@@ -251,11 +251,31 @@ namespace WolfArena.Tour.Tests
 
             static Vector2 ToScreen(Vector2 window) => new Vector2(window.x, Screen.height - window.y);
 
-            public void Down(Vector2 window) => drag.Down(entry.View, FINGER, ToScreen(window), ScreenSize);
+            bool holds;     // the drag took the finger
+            Vector2 at;     // where it is, in screen pixels
 
-            public void Move(Vector2 window) => turn(entry, drag.Move(FINGER, ToScreen(window)));
+            public void Down(Vector2 window)
+            {
+                at = ToScreen(window);
+                holds = drag.Down(entry.View, FINGER, at, ScreenSize);
+            }
 
-            public void Up() => drag.Up(FINGER);
+            /// <summary>The finger moves. Between two moves the lobby's own Update has read the screen's touches, where a scripted
+            /// finger is not, and has let go of it (HeroDrag.Touches: a finger that is gone without a lift): so it is put down
+            /// again where it was, in the same frame as the move.</summary>
+            public void Move(Vector2 window)
+            {
+                if (holds && drag.Pointer == HeroDrag.NONE)
+                    drag.Down(entry.View, FINGER, at, ScreenSize);
+                at = ToScreen(window);
+                turn(entry, drag.Move(FINGER, at));
+            }
+
+            public void Up()
+            {
+                holds = false;
+                drag.Up(FINGER);
+            }
         }
 
         /// <summary>Name edit from the pencil; a long name ends in "..." inside the player card.</summary>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
@@ -199,6 +200,44 @@ namespace WolfArena.UI.Tests
                 kit.Link.Card(id, name, kit.Env.Now - 10);
             }
             return social;
+        }
+
+        /// <summary>The panel's repaint of a frame: the pictures that asked for it (Canvas2D.QueueRedraw) draw themselves again.</summary>
+        void Draw()
+        {
+            MethodInfo repaint = root.panel.GetType().GetMethod("UpdateForRepaint",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+            Assert.That(repaint, Is.Not.Null, "this Unity's " + root.panel.GetType().FullName + ".UpdateForRepaint");
+            repaint.Invoke(root.panel, null);
+        }
+
+        /// <summary>The TEAM bar, a picture in a button, is drawn darker under a finger (lobby_team.gd: button_down and button_up
+        /// draw it again), and as it was once the finger is up or the phone took the touch away (a call, a gesture of its own),
+        /// not only when something else draws it the next time.</summary>
+        [TestCase("up")]
+        [TestCase("taken away")]
+        public void TheTeamBarIsDrawnPressedUnderAFingerOnly(string end)
+        {
+            var social = Lobby(0);
+            kit.Link.SetGroup("g1", (kit.Link.MyId, "NEO WOLF 7"), (SocialTestKit.Id("ann"), "ANN"));
+            kit.Link.FireGroup();
+            social.Process(1.0);
+            ScreenTree.LayOut(root);
+            var bar = root.Q<UiButton>("TeamBar");
+            var drawn = new List<bool>();
+            bar.Q<Canvas2D>("TeamBarArt").Draw += _ => drawn.Add(bar.IsPressed());
+            Draw();
+            Assert.That(drawn, Is.EqualTo(new[] { false }), "drawn as it came");
+            phone.Down(PhoneTouch.On(bar));
+            Draw();
+            Assert.That(drawn, Is.EqualTo(new[] { false, true }), "darker under the finger");
+            if (end == "up")
+                phone.Up();
+            else
+                phone.Cancel();
+            Draw();
+            Assert.That(drawn[drawn.Count - 1], Is.False, "the finger " + end + ": as it was");
+            social.Exit();
         }
 
         [Test]

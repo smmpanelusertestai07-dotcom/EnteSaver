@@ -1,8 +1,4 @@
 using System;
-#if UNITY_ANDROID && !UNITY_EDITOR
-using UnityEngine;
-using UnityEngine.Android;
-#endif
 using WolfArena.Core;
 using WolfArena.Server;
 
@@ -56,47 +52,19 @@ namespace WolfArena.UI
         /// starts from a lobby and ends back in one): the match is over (EndMatch: the phones' votes again for the next paid match,
         /// no match bound to the paid challenge), and `api` asks `localMatch` (game.gd local_match: LanHooks.LocalMatch) whether the
         /// match on now is PLAY WITHOUT INTERNET's, which is never a paid challenge's (ServerApi.LocalMatch, PaidMatchNow); a check
-        /// set before is kept. No server: nothing.
+        /// set before is kept. `installedCode`: the versionCode this app is installed with (App/Platform's
+        /// FileStore.InstalledVersionCode), which the server's min_version_code is compared with (ServerApi.InstalledCode). No server:
+        /// nothing.
         /// </summary>
-        public static void BackInLobby(ServerApi api, Func<bool> localMatch)
+        public static void BackInLobby(ServerApi api, Func<bool> localMatch, long installedCode)
         {
             if (api == null)
                 return;
             EndMatch(api);
             if (api.LocalMatch == null)
                 api.LocalMatch = localMatch;
-            api.InstalledCode = InstalledCode();
+            api.InstalledCode = installedCode;
         }
-
-        /// <summary>The versionCode this app is installed with (the phone's PackageManager; 0 anywhere else or when it does not say),
-        /// which the server's min_version_code is compared with (ServerApi.UpdateNeeded). Asked of the phone once.</summary>
-        static long InstalledCode()
-        {
-#if UNITY_ANDROID && !UNITY_EDITOR
-            if (installed < 0)
-            {
-                installed = 0;
-                try
-                {
-                    AndroidJavaObject context = AndroidApplication.currentContext;     // (Unity's own: never disposed here)
-                    using (AndroidJavaObject packages = context.Call<AndroidJavaObject>("getPackageManager"))
-                    using (AndroidJavaObject info = packages.Call<AndroidJavaObject>("getPackageInfo", context.Call<string>("getPackageName"), 0))
-                        installed = info.Get<int>("versionCode");
-                }
-                catch (Exception)
-                {
-                    // (not known: ServerApi.InstalledCode is this game's own number then)
-                }
-            }
-            return installed;
-#else
-            return 0;
-#endif
-        }
-
-#if UNITY_ANDROID && !UNITY_EDITOR
-        static long installed = -1;
-#endif
 
         /// <summary>
         /// W03 (the owner's rule, Unity only: a money part switched off is hidden, not greyed): whether the paid rooms show, for the

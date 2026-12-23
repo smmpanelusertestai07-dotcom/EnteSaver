@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
+using WolfArena.Game.Online;
 using WolfArena.Game.World;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -179,8 +180,8 @@ namespace WolfArena.UI.Tests
         };
 
         /// <summary>What DELETE MY DATA keeps of PHONE: the forgets the game's server still owes (DeviceRestore sends
-        /// them later), the engine's current log, a file the game does not write.</summary>
-        static readonly string[] KEPT = { "user://logs/godot.log", "user://notes.txt", "user://restore_forget.owed" };
+        /// them later), a file the game does not write.</summary>
+        static readonly string[] KEPT = { "user://notes.txt", "user://restore_forget.owed" };
 
         void FillPhone()
         {
@@ -207,32 +208,35 @@ namespace WolfArena.UI.Tests
         // ------------------------------------------------------------------ the constants and the texts
 
         [Test]
-        public void TheConstantsAndTheNoticesAreGodots()
+        public void TheConstantsAreGodotsAndTheTextsSayWhatGoesAndWhatStays()
         {
             Assert.That(SettingsAccount.RELAY_WAIT_S, Is.EqualTo(6.0));
             Assert.That(SettingsAccount.FLUSH_S, Is.EqualTo(1.2));
             Assert.That(SettingsAccount.SAVE_EXTENSIONS, Is.EqualTo(new[] { "json", "key", "bak", "tmp", "bin" }));
-            Assert.That(SettingsAccount.DELETE_TEXT, Is.EqualTo("Delete everything Wolf Arena keeps on this phone: your profile and player ID, "
-                + "level, stats and match history, friends, blocked players and chats, your settings and HUD layout? Online, the game "
-                + "also asks the relay to delete your player card and the friend requests and messages waiting there, and the game's "
-                + "server the copy that would bring your progress back after a reinstall."));
+            // (not Godot's words, "Delete everything ...": the game's server keeps the account with its coins and payments, the
+            // match results, bans and reports)
+            Assert.That(SettingsAccount.DELETE_TEXT, Is.EqualTo("DELETED ON THIS PHONE: your profile, player ID and its key, level, "
+                + "history, friends, blocked players, chats, settings and button layout.\nDELETED ON OUR SERVERS: your player card, "
+                + "waiting friend requests and messages, and the copy that can bring your progress back after a reinstall.\nSTAYS ON "
+                + "OUR SERVERS: your account with its coins, diamonds and payments, match results, bans and reports, for payments and "
+                + "fair play."));
             Assert.That(SettingsAccount.SURE_TEXT, Is.EqualTo("%s and all your progress will be gone for good: this cannot be undone. "
                 + "The game then starts again at the guest login."));
             Assert.That(CacheCleaner.CACHE_DIRS, Is.EqualTo(new[] { "shader_cache", "vulkan" }));
             Assert.That(CacheCleaner.LOG_DIR, Is.EqualTo("logs"));
             Assert.That(CacheCleaner.CURRENT_LOG, Is.EqualTo("godot.log"));
-            const string later = " The game's server did not confirm that it deleted the copy that would bring your progress back "
+            const string later = " The game's server did not confirm that it deleted the copy that can bring your progress back "
                 + "after a reinstall: the game asks again the next time it is online, and never takes that copy back on this phone.";
-            const string unreached = "The relay could not be reached: if this phone was ever online, the relay deletes your old player "
-                + "card and messages by itself once they are 7 days old (your card is renewed only while you are online).";
+            const string unreached = "The server for friends and chat could not be reached. If this phone was ever online, that server "
+                + "deletes your old player card and messages by itself once they are 7 days old (your card is renewed only while you are online).";
             Assert.That(Cloud.RELAY_KEEP_DAYS, Is.EqualTo(7));
-            Assert.That(SettingsAccount.DoneText(true), Is.EqualTo("Everything Wolf Arena kept on this phone is deleted, and the relay "
-                + "was asked to delete your player card, friend requests and messages."));
-            Assert.That(SettingsAccount.DoneText(false), Is.EqualTo("Everything Wolf Arena kept on this phone is deleted. " + unreached));
+            Assert.That(SettingsAccount.DoneText(true), Is.EqualTo("Your data on this phone is deleted, and the server for friends and "
+                + "chat was asked to delete your player card, friend requests and messages."));
+            Assert.That(SettingsAccount.DoneText(false), Is.EqualTo("Your data on this phone is deleted. " + unreached));
             Assert.That(SettingsAccount.DoneText(true, false), Is.EqualTo(SettingsAccount.DoneText(true) + later));
             Assert.That(SettingsAccount.DoneText(false, false), Is.EqualTo(SettingsAccount.DoneText(false) + later));
             // restore_unit.gd's checks
-            Assert.That(SettingsAccount.DoneText(true, false), Does.Contain("did not confirm that it deleted the copy that would bring your progress back"));
+            Assert.That(SettingsAccount.DoneText(true, false), Does.Contain("did not confirm that it deleted the copy that can bring your progress back"));
             Assert.That(SettingsAccount.DoneText(true, false), Does.Contain("never takes that copy back on this phone"));
             Assert.That(SettingsAccount.DoneText(true, true), Does.Not.Contain("copy"));
             Assert.That(SettingsAccount.DELETE_TEXT, Does.Contain("bring your progress back"));
@@ -240,12 +244,12 @@ namespace WolfArena.UI.Tests
             Assert.That(SettingsAccount.LEFT_TEXT, Is.EqualTo("Wolf Arena could not delete everything it kept on this phone: some of its "
                 + "files are still there (clearing the app's storage in the phone's settings deletes them)."));
             Assert.That(SettingsAccount.DoneText(true, true, false), Is.EqualTo(SettingsAccount.LEFT_TEXT
-                + " The relay was asked to delete your player card, friend requests and messages."));
+                + " The server for friends and chat was asked to delete your player card, friend requests and messages."));
             Assert.That(SettingsAccount.DoneText(false, false, false), Is.EqualTo(SettingsAccount.LEFT_TEXT + " " + unreached + later));
             Assert.That(SettingsAccount.DoneText(true, true, true), Is.EqualTo(SettingsAccount.DoneText(true)));
             foreach (bool told in new[] { true, false })
                 foreach (bool copy in new[] { true, false })
-                    Assert.That(SettingsAccount.DoneText(told, copy, false), Does.Not.Contain("is deleted").And.Not.Contain("Everything"));
+                    Assert.That(SettingsAccount.DoneText(told, copy, false), Does.Not.Contain("is deleted"));
             // cache_cleaner.gd size_text
             Assert.That(CacheCleaner.SizeText(0), Is.EqualTo("0 B"));
             Assert.That(CacheCleaner.SizeText(1023), Is.EqualTo("1023 B"));
@@ -285,7 +289,7 @@ namespace WolfArena.UI.Tests
             Assert.That(copy.Disabled, Is.False);
             Assert.That(copy.CustomMinimumSize, Is.EqualTo(new Vector2(130f, UiKit.TOUCH_MIN)));
             var plate = p.Body[1];
-            Assert.That(Texts(plate[0][0]), Is.EqualTo(new[] { "Player ID", "A guest profile: no account, kept only on this phone. Friends add you by this ID" }));
+            Assert.That(Texts(plate[0][0]), Is.EqualTo(new[] { "Player ID", "A guest profile: your progress is kept only on this phone. Friends add you by this ID" }));
             copy.EmitPressed();
             Assert.That(platform.Clipboard, Is.EqualTo(ME), "the whole ID to the clipboard");
             Assert.That(copy.text, Is.EqualTo("COPIED"));
@@ -499,7 +503,8 @@ namespace WolfArena.UI.Tests
             Assert.That(n, Is.EqualTo(11));
             Assert.That(left, Is.EqualTo(new[] { "notes.txt", "restore_forget.owed", "logs/godot.log", "keep/inner.json" }),
                 "the saves, backups, leftovers, keys and caches go, nothing else; a forget the game's server still owes stays");
-            Assert.That(SettingsAccount.Left(store, "user://erase_check"), Is.Empty, "nothing the erase deletes is left");
+            Assert.That(SettingsAccount.Left(store, "user://erase_check"), Is.EqualTo(new[] { "user://erase_check/logs/godot.log" }),
+                "nothing it deletes is left; the Godot game's last log goes with EraseAll");
             Assert.That(SettingsAccount.EraseFiles(null), Is.EqualTo(0));
         }
 
@@ -747,9 +752,9 @@ namespace WolfArena.UI.Tests
             Assert.That(SettingsAccount.Deleting, Is.False, "the run is over");
             var left = new List<string>(files.Files.Keys);
             left.Sort(StringComparer.Ordinal);
-            Assert.That(left, Is.EqualTo(KEPT), "every file of the game goes but the owed forgets and the current log");
+            Assert.That(left, Is.EqualTo(KEPT), "every file of the game goes but the owed forgets");
             Assert.That(text.text, Is.EqualTo(SettingsAccount.DoneText(false)), "the relay was never connected here: it could not be told");
-            Assert.That(text.text, Does.Contain("Everything Wolf Arena kept on this phone is deleted").And.Contain("could not be reached")
+            Assert.That(text.text, Does.Contain("Your data on this phone is deleted").And.Contain("could not be reached")
                 .And.Contain("by itself once they are 7 days old"));
             Assert.That(UiLayout.IsVisible(ok), Is.True, "the deletion ends with a notice");
             Assert.That(ok.text, Is.EqualTo("OK"));
@@ -825,7 +830,7 @@ namespace WolfArena.UI.Tests
             var p = OpenAccount();
             DeleteForever(p);
             var text = p.Q<Label>("EraseText");
-            Assert.That(text.text, Is.EqualTo("Reaching the relay to delete your player card..."));
+            Assert.That(text.text, Is.EqualTo("Reaching our server to delete your player card..."));
             Assert.That(game.Settings["challenges_from"], Is.EqualTo(GameState.CHALLENGES_NOBODY), "nobody can reach this player meanwhile");
             Assert.That(game.Settings["friend_requests"], Is.EqualTo(false));
             Assert.That(cloud.MyId, Is.EqualTo(ME), "nothing forgotten yet");
@@ -833,7 +838,7 @@ namespace WolfArena.UI.Tests
             for (int i = 1; i < 24; i++)
             {
                 SettingsAccount.Step(0.25);
-                Assert.That(text.text, Is.EqualTo("Reaching the relay to delete your player card..."), "still waiting after " + i + " steps");
+                Assert.That(text.text, Is.EqualTo("Reaching our server to delete your player card..."), "still waiting after " + i + " steps");
             }
             SettingsAccount.Step(0.25);
             Assert.That(text.text, Is.EqualTo("Deleting your data..."), "RELAY_WAIT_S at most");
@@ -859,10 +864,10 @@ namespace WolfArena.UI.Tests
             SettingsAccount.Step(0.25);
             cloud.Status = "online";
             SettingsAccount.Step(0.25);
-            Assert.That(text.text, Is.EqualTo("Reaching the relay to delete your player card..."), "the server has not answered");
+            Assert.That(text.text, Is.EqualTo("Reaching our server to delete your player card..."), "the server has not answered");
             restore.Pending(true);
             SettingsAccount.Step(0.125);
-            Assert.That(text.text, Is.EqualTo("Reaching the relay to delete your player card..."), "the next timer's timeout");
+            Assert.That(text.text, Is.EqualTo("Reaching our server to delete your player card..."), "the next timer's timeout");
             SettingsAccount.Step(0.125);
             Assert.That(text.text, Is.EqualTo("Deleting your data..."));
             SettingsAccount.Step(SettingsAccount.FLUSH_S);
@@ -927,6 +932,101 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void ASearchOnTheMatchServerEndsAsTheDeletionBegins()
+        {
+            // The port's own: SETTINGS opens over a running search. Godot's search needed the relay, which forget_me left; the
+            // match server's goes on without it, and a seat that came during the wait loaded a match over the waiting screen:
+            // the lobby's scene went, the run stopped, and nothing was deleted.
+            var restore = new FakeRestore { On = true, AnswerAtOnce = false };
+            var cloud = RegisterCloud(ME, restore);
+            cloud.Status = "online";
+            var desk = new TicketDesk();
+            var online = new LobbyOnline(desk.NewSearch, () => cloud);
+            var lobby = new FakeLobby();
+            ILobbyOnline was = LobbyHooks.Online;
+            LobbyHooks.Online = online;
+            try
+            {
+                Assert.That(online.Start(lobby, "quick", 1), Is.EqualTo(""));
+                Assert.That(online.SearchKind(), Is.EqualTo("quick"));
+                Assert.That(desk.Open, Is.EqualTo(1), "an ask is out");
+                var p = OpenAccount();
+                DeleteForever(p);
+                Assert.That(restore.Calls, Is.EqualTo(new[] { "forget " + ME }), "the wait for the server's answer");
+                Assert.That(desk.Leaves, Is.EqualTo(1), "the match server is told at once, while the key can sign it");
+                Assert.That(cloud.MyId, Is.EqualTo(ME));
+                Assert.That(online.SearchKind(), Is.EqualTo(""));
+                desk.Seat(0);                                   // (the ask that was out comes back with a seat)
+                online.Process(0.25);
+                Assert.That(lobby.Loads, Is.Empty, "no match loads over the waiting screen");
+                restore.Pending(true);
+                SettingsAccount.Step(0.25);
+                SettingsAccount.Step(SettingsAccount.FLUSH_S);
+                Assert.That(p.Q<Label>("EraseText").text, Is.EqualTo(SettingsAccount.DoneText(false)), "and everything is deleted");
+                Assert.That(desk.Leaves, Is.EqualTo(1), "once");
+            }
+            finally
+            {
+                LobbyHooks.Online = was;
+                Searches.ResetForTests();
+            }
+        }
+
+        [TestCase("searching", 4L)]
+        [TestCase("in_match", 0L)]          // (the leader's seat came first: this phone's own comes with its next ask, LobbyOnline.SeatComing)
+        public void AMemberIsOutOfTheTeamAsTheDeletionBeginsSoItsSearchLoadsNoMatch(string leaders, long needed)
+        {
+            // The port's own: a member's phone asks the match server too while its leader's search runs, and a member's phone
+            // cannot end that one (LobbyOnline.CancelSearch). ForgetMe leaves the team, but only after the wait: a seat that came
+            // before it loaded the team's match over the waiting screen, and nothing was deleted.
+            var restore = new FakeRestore { On = true, AnswerAtOnce = false };
+            var cloud = RegisterCloud(ME, restore);
+            cloud.Status = "online";
+            GDict Member(string id, string name) => new GDict { ["id"] = id, ["name"] = name, ["bundle"] = "default", ["team"] = 0L, ["slot"] = 0L };
+            void Team() => cloud.Group = new GDict
+            {
+                ["gid"] = "g1", ["leader"] = FRIEND, ["size"] = 2L, ["status"] = "searching", ["mode"] = "lonewolf",
+                ["members"] = new List<object> { Member(FRIEND, "RAVI"), Member(ME, "ASHA") },
+            };
+            Team();
+            cloud.SearchNeeded = 4;                             // (the leader's roster: its DUO search)
+            var desk = new TicketDesk();
+            var online = new LobbyOnline(desk.NewSearch, () => cloud);
+            var lobby = new FakeLobby();
+            ILobbyOnline was = LobbyHooks.Online;
+            LobbyHooks.Online = online;
+            try
+            {
+                online.Attach(lobby);
+                online.Process(0.1);
+                Assert.That((online.SearchKind(), desk.Open), Is.EqualTo(("group", 1)), "the member's phone asks too");
+                cloud.Group["status"] = leaders;
+                cloud.SearchNeeded = needed;
+                online.Process(0.1);
+                Assert.That((online.SearchKind(), desk.Leaves), Is.EqualTo(("group", 0)), "and goes on asking");
+                var p = OpenAccount();
+                DeleteForever(p);
+                Assert.That(restore.Calls, Is.EqualTo(new[] { "forget " + ME }), "the wait for the server's answer");
+                Assert.That(cloud.InGroup(), Is.False, "out of the team at once");
+                online.Process(0.1);
+                Assert.That(desk.Leaves, Is.EqualTo(1), "and out of its search");
+                Assert.That(cloud.MyId, Is.EqualTo(ME));
+                desk.Seat((int)WolfArena.Net.Protocol.Match.MatchMode.Duo);      // (the ask that was out comes back with a seat)
+                online.Process(0.25);
+                Assert.That(lobby.Loads, Is.Empty, "no match loads over the waiting screen");
+                restore.Pending(true);
+                SettingsAccount.Step(0.25);
+                SettingsAccount.Step(SettingsAccount.FLUSH_S);
+                Assert.That(p.Q<Label>("EraseText").text, Is.EqualTo(SettingsAccount.DoneText(false)), "and everything is deleted");
+            }
+            finally
+            {
+                LobbyHooks.Online = was;
+                Searches.ResetForTests();
+            }
+        }
+
+        [Test]
         public void TheEraseRunsTheDataLanesStepsInTheirOrder()
         {
             // Tools/ported_from/data.txt, carry-over rules 2 and 3: erase_files, CarryOver.EraseCopies,
@@ -973,9 +1073,10 @@ namespace WolfArena.UI.Tests
             Assert.That(said, Does.StartWith(SettingsAccount.LEFT_TEXT).And.Not.Contain("is deleted"));
             Assert.That(files.Exists(GameState.PROFILE_PATH), Is.True);
             Assert.That(SettingsAccount.Left(shut), Does.Contain(GameState.PROFILE_PATH).And.Contain("user://net_identity.key")
-                .And.Contain("user://shader_cache/s.cache").And.Contain("user://settings.json.unreadable-1700000000000"));
-            Assert.That(SettingsAccount.Left(shut), Does.Not.Contain("user://restore_forget.owed").And.Not.Contain("user://notes.txt")
-                .And.Not.Contain("user://logs/godot.log"), "what the erase keeps is not left behind");
+                .And.Contain("user://shader_cache/s.cache").And.Contain("user://settings.json.unreadable-1700000000000")
+                .And.Contain("user://logs/godot.log"));
+            Assert.That(SettingsAccount.Left(shut), Does.Not.Contain("user://restore_forget.owed").And.Not.Contain("user://notes.txt"),
+                "what the erase keeps is not left behind");
             Assert.That(UiLayout.IsVisible(Button(p, "EraseOk")), Is.True);
         }
 
@@ -1100,7 +1201,7 @@ namespace WolfArena.UI.Tests
             left.Sort(StringComparer.Ordinal);
             Assert.That(left, Is.EqualTo(KEPT), "then the files go");
             Assert.That(text.text, Is.EqualTo(SettingsAccount.DoneText(true)), "the notice: the relay was asked");
-            Assert.That(text.text, Does.Contain("the relay was asked to delete your player card, friend requests and messages"));
+            Assert.That(text.text, Does.Contain("was asked to delete your player card, friend requests and messages"));
         }
 
         /// <summary>The MQTT packets in the WebSocket messages a Cloud sent, in order: each one's first byte, its body

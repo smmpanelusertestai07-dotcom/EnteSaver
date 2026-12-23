@@ -14,6 +14,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.LanPlay
 {
+    [Category("Golden")]
     public class LanSessionTests
     {
         FakeClock clock;

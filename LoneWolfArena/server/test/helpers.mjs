@@ -274,6 +274,15 @@ export async function call(env, p, method, path, body, o = {}) {
 export const get = (env, p, path, o) => call(env, p, 'GET', path, undefined, o);
 export const post = (env, p, path, body = {}, o) => call(env, p, 'POST', path, body, o);
 
+// Many POSTs of one player at the same moment: each is sent again for as long as another of them took
+// a newer ts first, so every one gets its own answer, in whatever order their signatures were checked.
+export async function postOfMany(env, p, path, body = {}) {
+  for (let i = 1; ; i++) {
+    const r = await post(env, p, path, body);
+    if (r.status !== 409 || r.body.err !== 'ts' || i === 100) return r;
+  }
+}
+
 export async function hello(env, p, o = {}) {
   return post(env, p, '/v1/hello', { pk: p.pk, name: o.name ?? p.name, ver: o.ver ?? '1.11.1' }, o);
 }
@@ -403,7 +412,8 @@ export async function buyCoins(env, p, pack = 'p10', gw = null) {
   }
 }
 
-// A challenge: host creates it (fee, size), the others join; returns the tid.
+// A challenge: host creates it (fee, size), the others join; returns the tid. o.app: 'unity' as the
+// Unity game sends it (its results come from the online referee), none as the Godot game does.
 export async function challenge(env, host, others = [], o = {}) {
   const r = await post(env, host, '/v1/t/create', {
     code: o.code ?? '123456',
@@ -413,10 +423,11 @@ export async function challenge(env, host, others = [], o = {}) {
     rules: '',
     public: o.public ?? true,
     pw: false,
+    app: o.app,
   });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   for (const p of others) {
-    const j = await post(env, p, `/v1/t/${r.body.tid}/join`);
+    const j = await post(env, p, `/v1/t/${r.body.tid}/join`, { app: o.app });
     assert.equal(j.status, 200, JSON.stringify(j.body));
   }
   return r.body.tid;

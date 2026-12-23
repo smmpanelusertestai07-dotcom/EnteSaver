@@ -109,6 +109,7 @@ namespace WolfArena.UI
             };
             env.OpenOther ??= kind => OpenOther(lobby, kind);
             env.PillPlace ??= lobby.PillPlace;                                                      // [sp-lineup] lobby.pill_place()
+            env.PillWaits ??= lobby.PillWaits;
             env.WardrobeOpen ??= () => Wardrobe.IsOpenOn(lobby);                                    // [sp-lineup] lobby.wardrobe != null
             if (Services.TryGet(out IPlatform platform))
             {

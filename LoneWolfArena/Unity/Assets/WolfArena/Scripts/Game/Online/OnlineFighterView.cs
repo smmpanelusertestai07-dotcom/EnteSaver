@@ -293,6 +293,11 @@ namespace WolfArena.Game.Online
         /// The character model drawn for it (OnlineFighters puts it while it draws one; null: none, the capsule).
         public ICharacterModel Model { get; set; }
 
+        /// MuzzlePosition where this frame has the fighter: OnlineFighters moves the model after OnlineArenaView's frame (the
+        /// order of their Updates), so until then its gun hangs where the frame before had it, some 20 cm behind a run at 30 FPS.
+        public Vector3 MuzzleNow =>
+            Model != null ? Model.MuzzlePosition() + (feet - Model.Root.transform.position) : MuzzlePosition;
+
         /// The aim's pitch the room shows (Godot radians; the player's own look for the player).
         public float AimPitchGodot => pitch;
 

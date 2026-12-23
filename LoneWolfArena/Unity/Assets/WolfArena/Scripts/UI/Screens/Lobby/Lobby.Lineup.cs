@@ -67,6 +67,10 @@ namespace WolfArena.UI
         /// its own place under the hero's feet. (SocialEnv.PillPlace.)</summary>
         public Vector2? PillPlace() => pillAt;
 
+        /// <summary>The voice pill has a place of its own here (the lobby has a chat strip) and it is not known yet: nothing was
+        /// laid out so far. (SocialEnv.PillWaits.)</summary>
+        public bool PillWaits() => pillAt == null && ChatStrip != null && ChatStrip.panel != null && VisibleInTree(ChatStrip);
+
         readonly Dictionary<string, LobbyPlate> memberPlates = new Dictionary<string, LobbyPlate>(StringComparer.Ordinal);
         Dictionary<string, int> memberSlot = new Dictionary<string, int>(StringComparer.Ordinal);     // _member_slot
         readonly List<(string id, int slot, string bundle)> standing = new List<(string id, int slot, string bundle)>(LineupRules.SPOTS);
@@ -314,8 +318,8 @@ namespace WolfArena.UI
             if (ChatStrip == null || ChatStrip.panel == null)
                 return null;
             Rect r = ChatStrip.worldBound;
-            if (float.IsNaN(r.x) || float.IsNaN(r.y))
-                return null;
+            if (float.IsNaN(r.x) || float.IsNaN(r.y) || !(r.width > 0f))
+                return null;                                    // (on its panel, not laid out yet)
             GVec2 at = LineupRules.SoloPillSpot(new GVec2(r.x, r.y), PillSize);
             return new Vector2(at.x, at.y);
         }

@@ -31,8 +31,17 @@ namespace WolfArena.Core
         public const int HOST_MAX = 253;
         public const int LABEL_MAX = 63;
 
-        /// <summary>The domain all our live servers are under: no address under it is a test world's.</summary>
+        /// <summary>The domain all our live servers are under: no address under it is a test world's, but for the one name of
+        /// WORLD_FRONT.</summary>
         public const string LIVE_DOMAIN = "workers.dev";
+
+        /// <summary>
+        /// The front of the test world that stands on the live servers' own platform (LoneWolfArena/server/world,
+        /// CLOUDFLARE.txt): WORLD_FRONT.&lt;the account's name&gt;.LIVE_DOMAIN, that and nothing longer or shorter. No live
+        /// server has this name (a test holds LIVE_HOSTS to it), and the server's tool gives it to the front alone
+        /// (Tools/test_build_apk_args.sh holds the two names together).
+        /// </summary>
+        public const string WORLD_FRONT = "wolf-world-front";
 
         /// <summary>
         /// Our live servers by name: the accounts' server, the relay, the crash reports' server and the download site
@@ -185,20 +194,28 @@ namespace WolfArena.Core
         }
 
         /// <summary>
-        /// Whether `host` is a live server's of the game: LIVE_DOMAIN itself, any name under it, or one of LIVE_HOSTS
-        /// (compared without case and without a last dot, so no spelling of one passes).
+        /// Whether `host` is a live server's of the game: LIVE_DOMAIN itself, any name under it but the test world's own
+        /// front (WORLD_FRONT), or one of LIVE_HOSTS (compared without case and without a last dot, so no spelling of one
+        /// passes).
         /// </summary>
         public static bool IsLiveHost(string host)
         {
             string h = GStr.ToLower(host ?? "").TrimEnd('.');
-            if (h == LIVE_DOMAIN || h.EndsWith("." + LIVE_DOMAIN, StringComparison.Ordinal))
-                return true;
             foreach (string live in LIVE_HOSTS)
             {
                 if (h == live)
                     return true;
             }
-            return false;
+            return h == LIVE_DOMAIN || (h.EndsWith("." + LIVE_DOMAIN, StringComparison.Ordinal) && !IsWorldFront(h));
+        }
+
+        // WORLD_FRONT.<one part: the account's name>.LIVE_DOMAIN, whole
+        static bool IsWorldFront(string h)
+        {
+            string start = WORLD_FRONT + ".", end = "." + LIVE_DOMAIN;
+            int name = h.Length - start.Length - end.Length;
+            return name > 0 && h.StartsWith(start, StringComparison.Ordinal) && h.EndsWith(end, StringComparison.Ordinal)
+                && h.IndexOf('.', start.Length, name) < 0;
         }
 
         // ------------------------------------------------------------------ the world this build carries

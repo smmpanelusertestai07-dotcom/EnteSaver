@@ -88,9 +88,11 @@ namespace WolfArena.Game.Online
 
         /// game.gd team_match for a seat (the online match the lobby loads, LobbyFriends._on_net_session): {size, online,
         /// mode_id}, so the scene flow opens the TeamArenaNet scene (GameScenes.ArenaScene), the 1 vs 1 too (the match
-        /// server's room plays it there; the Godot game played its phone-to-phone 1 vs 1 in the arena). `other`: a 1 vs
-        /// 1's other player's name where the lobby knows it (a challenge's, a DUEL's, a SOLO room's, a quick match's from
-        /// its seat: MatchSeat.Vs): "vs", for the match card's VS <NAME> (Loading).
+        /// server's room plays it there; the Godot game played its phone-to-phone 1 vs 1 in the arena). And "vs", whom the
+        /// match card names (Loading), where this phone knows anybody: a 1 vs 1's `other` player's name (a challenge's, a
+        /// DUEL's, a SOLO room's, a quick match's from its seat: MatchSeat.Vs), a DUO's or SQUAD's {"with", "vs"} from its
+        /// quick match's seat (MatchSeat.With, Vs), else of the group or room it sits in (PlayersOf). PLAY AGAIN's new search
+        /// erases it (NetarenaHooks).
         public static GDict SeatMatch(MatchSeat seat, string other = "")
         {
             int size = SizeOf(seat != null ? seat.Mode : (int)MatchMode.Solo);
@@ -98,10 +100,94 @@ namespace WolfArena.Game.Online
             tm["size"] = (long)size;
             tm["online"] = true;
             tm["mode_id"] = size >= 4 ? "squad" : size == 2 ? "duo" : "solo";
-            if (size == 1 && !string.IsNullOrEmpty(other))
+            if (size > 1)
+            {
+                GDict known = GroupPlayers();
+                Name(known, "with", seat.With);
+                Name(known, "vs", seat.Vs);
+                if (!known.IsEmpty())
+                    tm["vs"] = known;
+            }
+            else if (!string.IsNullOrEmpty(other))
                 tm["vs"] = other;
             return tm;
         }
+
+        /// Whom the card of the online team match `tm` names: {"with": a teammate, "vs": a player of the other side}, each only
+        /// where this phone knows one before the match's own ROSTER; {} nobody (a player alone in the quick search, PLAY
+        /// AGAIN's new one). loading.gd team_info went through the session's roster by slot and named the last one of each
+        /// side. Here they come from the group or room this phone sat in as its seat came (SeatMatch), else from the match
+        /// server's own list of a room's players, the last wait answer of the search handed to the scene (a room's host closes
+        /// it as its own seat comes, mostly before the other players have theirs).
+        public static GDict PlayersOf(GDict tm) => tm?.Get("vs") as GDict ?? RoomPlayers(handed);
+
+        static void Name(GDict known, string whom, string said)
+        {
+            string name = Services.TryGet(out GameState game) ? game.CleanName(said) : said;
+            if (name.Length != 0)
+                known[whom] = name;
+        }
+
+        static GDict GroupPlayers()
+        {
+            if (Services.TryGet(out Cloud c) && c.Group.Get("members") is List<object> members)
+                foreach (object o in members)
+                    if (o is GDict m && string.Equals(m.Get("id") as string, c.MyId, StringComparison.Ordinal))
+                        return Named(members, m);
+            return new GDict();
+        }
+
+        // the list has no ids: this phone's player is the one with its name on its side, else the one in its place there (the
+        // match server gives the two sides slots in turns, each side's in the order its players came: matchmaker.js seatsOf)
+        static GDict RoomPlayers(MatchSearch s)
+        {
+            if (s == null || s.State != MatchSearchState.Seated || s.Seat == null || !(s.Lobby.Get("members") is List<object> members))
+                return new GDict();
+            string name = Services.TryGet(out GameState game) ? GV.Str(game.Profile.Get("name", "")) : "";
+            GDict me = null, placed = null;
+            int place = s.Seat.Slot / 2;
+            foreach (object o in members)
+            {
+                if (!(o is GDict m) || Whole(m.Get("team")) != s.Seat.Team)
+                    continue;
+                if (me == null && string.Equals(m.Get("name") as string, name, StringComparison.Ordinal))
+                    me = m;
+                if (place-- == 0)
+                    placed = m;
+            }
+            me = me ?? placed;
+            return me != null ? Named(members, me) : new GDict();
+        }
+
+        // the last player with a name on each side by slot (a list without slots: in its order), not `me`
+        static GDict Named(List<object> members, GDict me)
+        {
+            Services.TryGet(out GameState game);
+            var known = new GDict();
+            long with = 0, vs = 0;
+            foreach (object o in members)
+            {
+                if (!(o is GDict m) || ReferenceEquals(m, me))
+                    continue;
+                string name = m.Get("name") as string ?? "";
+                if (game != null)
+                    name = game.CleanName(name);
+                if (name.Length == 0)
+                    continue;
+                long slot = Whole(m.Get("slot"));
+                bool mate = Whole(m.Get("team")) == Whole(me.Get("team"));
+                if (slot < (mate ? with : vs))
+                    continue;
+                if (mate)
+                    with = slot;
+                else
+                    vs = slot;
+                known[mate ? "with" : "vs"] = name;
+            }
+            return known;
+        }
+
+        static long Whole(object v) => GV.IsNum(v) ? GV.Int(v) : 0L;
 
         // ------------------------------------------------------------------------------------- the texts
 

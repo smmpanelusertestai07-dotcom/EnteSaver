@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game.Online;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -88,6 +89,7 @@ namespace WolfArena.UI
         public const double BAR_Y = 0.955;
         public const double MATCH_BAR_Y = 0.913;
         public const double MATCH_BAR_W = 0.826;
+        const float INSIDE_W = 280f;                   // the match card's chips and sentence (px): its 304 with the frame around them
         public const double TRACK = 8.0;               // the hatched track's height (px)
         public const double FILL = 4.0;                // the fill's height (px)
         public const double SHOWN_MAX = 0.99;          // the line and the percent stop short of full: the screen is cut away
@@ -498,11 +500,14 @@ namespace WolfArena.UI
             modeL.name = "MatchMode";
             tRow.AddChild(modeL);
             bv.AddChild(tRow);
-            // HFlowContainer: the chips in rows, 4 px apart
+            // HFlowContainer: the chips in rows, 4 px apart. Both it and the sentence under it are INSIDE_W wide whatever they
+            // hold, as Godot's are (an autowrap sentence asks for no more than its minimum, a flow for no more than its widest
+            // chip); here either would widen the card until it holds them in one line, over the diagram.
             var chips = new VisualElement { name = "MatchChips", pickingMode = PickingMode.Ignore };
             chips.style.flexDirection = FlexDirection.Row;
             chips.style.flexWrap = Wrap.Wrap;
             chips.style.marginBottom = -4f;
+            chips.style.width = INSIDE_W;
             foreach (var c in (List<object>)info["chips"])
             {
                 var cp = new UiPanel();
@@ -518,7 +523,8 @@ namespace WolfArena.UI
             var desc = UiKit.Label(d0, said ? 16 : 14, said ? UiKit.ACCENT : UiKit.TEXT_DIM, said ? "heavy" : "semi");
             desc.name = "MatchDesc";
             desc.style.whiteSpace = WhiteSpace.Normal;
-            UiLayout.SetCustomMinimumSize(desc, new Vector2(280f, 0f));
+            UiLayout.SetCustomMinimumSize(desc, new Vector2(INSIDE_W, 0f));
+            desc.style.width = INSIDE_W;
             bv.AddChild(desc);
             // The logo, top right (the boot screen's place and size).
             var lg = MakeLogo("MatchLogo", viewport);
@@ -710,7 +716,8 @@ namespace WolfArena.UI
         /// team_info: "What the match card says about a DUO / SQUAD match (`tm`: Game.team_match): "2 VS 2" / "4 VS 4",
         /// FIRST TO n, and who plays: "WITH &lt;NAME&gt; VS BOTS" (a TEAM INVITE), "VS &lt;NAME&gt;" (a player found by
         /// the team search), "VS BOTS" (on this phone: TRAINING GROUND, or a search that found nobody, which says so:
-        /// "NO PLAYER FOUND: YOUR TEAM VS BOTS")."
+        /// "NO PLAYER FOUND: YOUR TEAM VS BOTS")." A match server's seat has no roster: "WITH &lt;NAME&gt;" and
+        /// "VS &lt;NAME&gt;" of the players this phone knows (Searches.PlayersOf), "VS PLAYER" for strangers.
         /// </summary>
         public static GDict TeamInfo(GDict tm, long rounds)
         {
@@ -742,7 +749,16 @@ namespace WolfArena.UI
             bool training = string.Equals(GV.Str(tm.Get("mode_id", "")), "training", StringComparison.Ordinal);
             var chips = new List<object> { GStr.Format("FIRST TO %d", rounds), GStr.Format("%d VS %d", n, n) };
             string desc = "Knock the other team down, revive your teammates, win the round together.";
-            if (online && mate.Length != 0)
+            if (online && roster.Count == 0)
+            {
+                // (a seat of the match server: the names this phone knows; both sides are players, never WITH <NAME> VS BOTS)
+                GDict known = Searches.PlayersOf(tm);
+                string with = GV.Str(known.Get("with", "")), vs = GV.Str(known.Get("vs", ""));
+                if (with.Length != 0)
+                    chips.Add(GStr.Format("WITH %s", with));
+                chips.Add(GStr.Format("VS %s", vs.Length != 0 ? vs : "PLAYER"));
+            }
+            else if (online && mate.Length != 0)
                 chips.Add(GStr.Format("WITH %s VS BOTS", mate));
             else if (online)
                 chips.Add(GStr.Format("VS %s", foe.Length != 0 ? foe : "PLAYER"));
@@ -855,11 +871,13 @@ namespace WolfArena.UI
         }
 
         /// <summary>_finish_boot: every finished file into the cache that outlives the screen; files still loading
-        /// (only after a timeout) are left to it. Audio.stream needs no call: the sounds stay loaded in the cache,
-        /// so a Resources.Load of one by name finds it in memory. Then the arena's shader warm-up under the root
-        /// (StartShaderWarmup, sp-fixnow), but not for a test that holds the screen or an automated run (Game.autotest:
-        /// IntroSting.AutomatedRun). Not here yet: CharacterModel.extra_animations (character_model.gd waits for the hero
-        /// lane, PLAN 0.2).</summary>
+        /// (only after a timeout) are left to it. Godot's also gives each sound to Audio.stream, ready to play. Not here: the
+        /// cache holds each sound's clip without its data (the import preloads none), nothing of it read or unpacked yet.
+        /// Audio.Stream does that when a sound is first asked for, a menu's at its first play, a match's under its LOADING
+        /// card (Audio.ReadyForMatch); one that the import keeps packed is unpacked as it plays.
+        /// Then the arena's shader warm-up under the root (StartShaderWarmup, sp-fixnow), but not for a test that holds the
+        /// screen or an automated run (Game.autotest: IntroSting.AutomatedRun). Not here yet:
+        /// CharacterModel.extra_animations (character_model.gd waits for the hero lane, PLAN 0.2).</summary>
         void FinishBoot()
         {
             int kept = 0, pending = 0;

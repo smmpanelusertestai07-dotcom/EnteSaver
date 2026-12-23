@@ -30,7 +30,7 @@ namespace WolfArena.UI.Tests
         public void NothingAskedForYet()
         {
             UiKit.NewScene();
-            Login.ForgetArtForTests();                  // (made of them)
+            Login.ForgetPictures();                     // (made of them)
             UiKit.ForgetPictures();
             Sweep();
         }
@@ -61,11 +61,11 @@ namespace WolfArena.UI.Tests
         [Test]
         public void AnIconThatAScreenAndTheHudShowIsInMemoryOnce()
         {
-            List<string> twice = Icons(HUD_ICONS).Intersect(Icons(SCREEN_ICONS)).ToList();
-            // (how many they are changes as files come and go; these three do lie in both)
-            Assert.That(twice, Is.SupersetOf(new[] { "v_medkit", "v_skull", "weapon_sidearm" }), "the icons whose file lies in both folders");
+            List<string> huds = Icons(HUD_ICONS), twice = huds.Intersect(Icons(SCREEN_ICONS)).ToList();
+            // (how many they are changes as files come and go; these three are on the screens and on the HUD)
+            Assert.That(huds, Is.SupersetOf(new[] { "v_medkit", "v_skull", "weapon_sidearm" }), "the icons of the HUD's folder");
             long once = 0;
-            foreach (string name in twice)
+            foreach (string name in huds)
             {
                 Texture2D hud = HudDraw.Tex(name);
                 Assert.That(hud, Is.Not.Null, name);
@@ -75,7 +75,8 @@ namespace WolfArena.UI.Tests
             }
             foreach (string name in twice)
                 Assert.That(InMemory(SCREEN_ICONS + name), Is.False, name + ": its second file stays on the disk");
-            TestContext.WriteLine(twice.Count + " icons that the screens and the HUD share: " + Mib(2 * once) + " in two caches, " + Mib(once) + " in one");
+            TestContext.WriteLine(huds.Count + " icons that the screens and the HUD may share: " + Mib(2 * once) + " in two caches, " + Mib(once)
+                + " in one; " + twice.Count + " of them have a second file");
             // an icon that only the HUD has, one that only the screens have, one that nobody has
             Assert.That(UiKit.IconTexture("weapon_lever"), Is.Not.Null.And.SameAs(Resources.Load<Texture2D>(HUD_ICONS + "weapon_lever")), "a screen finds the HUD's own too");
             Assert.That(UiKit.IconTexture("v_info"), Is.SameAs(Resources.Load<Texture2D>(SCREEN_ICONS + "v_info")));

@@ -164,8 +164,12 @@ namespace WolfArena.UI
             return t;
         }
 
-        /// <summary>Forgets the art made so far (_art): for tests.</summary>
-        public static void ForgetArtForTests() => art.Clear();
+        /// <summary>
+        /// Lets go of the portraits and name cards made so far (_art): each is a part of a picture of UiKit's and holds it, so
+        /// UiKit.ForgetPictures, the step of a phone that is short of memory (PhoneHost), comes after this. One that is asked
+        /// for again is made again.
+        /// </summary>
+        public static void ForgetPictures() => art.Clear();
 
         static Sprite Whole(Texture2D tex) => tex != null ? Part(tex, new Rect(0f, 0f, tex.width, tex.height)) : null;
 

@@ -18,23 +18,33 @@ export const MATCH_MAX = 30 * MINUTE;
 export const BEAT_EVERY = 30 * SECOND; // the client's beat interval (the server only needs BEAT_GAP)
 export const BEAT_GAP = 75 * SECOND;
 export const REPORT_WAIT = 120 * SECOND;
+// A player who has not reported and whose last beat is at most this old may still come back and
+// report: the votes of the other side alone pay it only once every player of his side is gone for
+// longer (src/settle.js byVotes, design/MONEY_AUTO.txt R11). Longer than BEAT_GAP on purpose: a
+// phone (or this server) without a connection for a few minutes takes nobody's vote.
+export const QUIT_WAIT = 5 * MINUTE;
 // Every roster player of a started challenge should enter its match (beat since START, or report)
-// within this long after START: until then a report waits; past it, a match nobody entered is void
-// and everybody refunded, the host fee too, why 'nostart' (design/MONEY_AUTO.txt R8), and in one
-// that some entered, the votes of those who entered decide: a player who has not entered has no
-// vote and never makes the match void (R9 as the owner decided it, Option A: src/settle.js
-// decide). Every game since 1.12.0 beats BEAT_EVERY after its match is on screen, so 5 minutes
-// leaves a slow phone time to load.
+// within this long after START: until then a report waits. Past it, a match that nobody of one side
+// (or nobody at all) entered is void and everybody refunded, the host fee too, why 'nostart'
+// (design/MONEY_AUTO.txt R8, R9); in one that players of both sides entered, the votes of those who
+// entered decide: a player who has not entered has no vote (src/settle.js decide). Every game since
+// 1.12.0 beats BEAT_EVERY after its match is on screen, so 5 minutes leaves a slow phone time to
+// load.
 export const NOSTART = 5 * MINUTE;
 // From NOSTART after START, a match with a roster player still missing is due (the cron reads it,
 // an account read settles it) for this long: the moment NOSTART decides (R8, R9). When it decides
-// nothing (R9: the players who entered play on, or have not reported yet), the next moment time
-// alone can decide is the first report's REPORT_WAIT or the deadline, as in any match: the room
-// takes no place in the cron's batch meanwhile. Two runs of the cron (every 5 minutes): one late
-// run is covered.
+// nothing (R9: both sides came, and the players who entered play on, or have not reported yet), the
+// next moment time alone can decide is the first report's REPORT_WAIT or the deadline, as in any
+// match: the room takes no place in the cron's batch meanwhile. Two runs of the cron (every 5
+// minutes): one late run is covered.
 export const NOSTART_DUE = 10 * MINUTE;
 export const INVITE_TTL = 10 * MINUTE;
 export const INVITE_GAP = 5 * MINUTE;
+// The most paid rooms one account may make in 24 hours, and twice as many it may join (the default of
+// the runtime setting `paid_rooms_day_max`; src/challenges.js create, join). A room played to its end
+// takes several minutes, so nobody comes near it by playing; every room and every fee is a row that is
+// kept for good.
+export const PAID_ROOMS_DAY = 100;
 
 export const RATE = 60; // calls per id ...
 export const RATE_WINDOW = MINUTE; // ... in this window
@@ -162,6 +172,14 @@ export const SWEEP_MISSES = 2;
 export const PAY_WAIT = 5 * SECOND;
 export const POLL_WAIT = 3 * SECOND;
 export const BUY_WAIT = 6 * SECOND;
+// How often a player's polls ask TranzUPI about an open order: once in POLL_GAP (a little under the 3 s
+// between two polls of the PAY page, so that each of those asks), and at most POLLS_A_MINUTE times a
+// minute for all his orders together (one PAY page, and the games' look at each unfinished order when
+// they start). Every other poll answers from the order's row (src/pay.js buyState).
+export const POLL_GAP = 2500;
+export const POLLS_A_MINUTE = 30;
+// One bank reference on two orders is looked for among the orders of this long (src/pay.js credit).
+export const SAME_UTR_WITHIN = 90 * DAY;
 
 // WITHDRAW (src/withdraw.js): the amounts a request may ask (the default of the runtime setting
 // `withdraw_amounts`: the owner's minimum 100 and maximum 100 for now) and how many requests an
@@ -186,6 +204,11 @@ export const WITHDRAW_SWEEP_N = 5;
 // WELCOME BONUS (src/accounts.js): DEPOSIT coins a NEW account gets once, in the batch that makes
 // it (the default of the runtime setting `signup_bonus`; 0 = off).
 export const SIGNUP_BONUS = 10;
+
+// A NEW RECOVERY CODE (src/accounts.js recoveryNew): the code it replaced still restores the account
+// this long, or until the phone says that it kept the new one: an answer that got lost takes no
+// player's only code.
+export const RECOVERY_KEEP = DAY;
 
 // GIFTS (src/gift.js, the spectator's SEND COINS): the amounts one gift may be (the default of
 // `gift_amounts`) and the most DEPOSIT coins one account may give away in an IST day (the default

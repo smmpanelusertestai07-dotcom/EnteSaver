@@ -47,7 +47,8 @@ Shader "WolfArena/Arena Greybox"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
-            // The graphics levels' sun shadows: off (LOW), one cascade (MEDIUM, HIGH), two (EXTREME).
+            // The graphics levels' sun shadows: off (LOW), in two splits from MEDIUM up (here with a hard edge: this shader
+            // has no variants for the soft one).
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/WolfArena/Shaders/WorldLook.hlsl"

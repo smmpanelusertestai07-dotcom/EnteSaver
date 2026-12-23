@@ -14,7 +14,7 @@ namespace WolfArena.UI
     /// <summary>
     /// scripts/settings_account.gd (pin 19eeff1; main has it as the pin), class SettingsAccount: "SettingsPanel's ACCOUNT
     /// tab, in the reference's account-section style (our own words; there is no account: a guest profile lives on this
-    /// phone only):
+    /// phone only)" (the game's server keeps one for the coins all the same, so no line here says that there is none) ":
     ///  - ACCOUNT: the player ID (the short code friends add you by) and COPY (the whole ID to the clipboard);
     ///  - TOOLS: CLEAR CACHE (SettingsPanel.cache_row);
     ///  - along the bottom, as links in the hint's place: DELETE MY DATA on the left (in a match a note instead: it
@@ -41,16 +41,18 @@ namespace WolfArena.UI
     /// SceneTree does. The files are the game's IFileStore's, and after erase_files the data lane's
     /// carry-over steps run in the order its rules ask (Tools/ported_from/data.txt, rules 2 and 3): the quarantine copies
     /// (CarryOver.EraseCopies), GameState.AfterDeleteMyData, and last the snapshot of the Godot files the Unity app made
-    /// at its first start (CarryOver.EraseSnapshot). Game.lan is the Lan of the Cloud the voice hub is given for it
-    /// (NetVoice.GameLan, App's LanHooks; none before the page PLAY WITHOUT INTERNET was used): Lan.ForgetMe is its stop()
-    /// and forget_me(). Not ported: Game.session and Game.match_notice (Arena.GameSession, Arena.MatchNotice: DELETE MY
-    /// DATA runs in the lobby, where they are empty), Game.autotest's skip of erase_files (the tests' stores are their
-    /// own). The port's own: the notice says Godot's "Everything Wolf Arena kept on this phone is deleted" only when none
-    /// of what the erase deletes is left (Left); otherwise LEFT_TEXT
+    /// at its first start (CarryOver.EraseSnapshot), then what only that snapshot held back (EraseAll). Game.lan is the Lan
+    /// of the Cloud the voice hub is given for it (NetVoice.GameLan, App's LanHooks; none before the page PLAY WITHOUT
+    /// INTERNET was used): Lan.ForgetMe is its stop() and forget_me(). Game.session and Game.match_notice are the arena's
+    /// (Arena.GameSession: a match without internet's stays until the next one; Arena.MatchNotice). Not ported:
+    /// Game.autotest's skip of erase_files (the tests' stores are their own). The port's own: the notice says that the
+    /// data on this phone is deleted only when none of what the erase deletes is left (Left); otherwise LEFT_TEXT
     /// says that some files are still there (a run whose files folder lets nothing be written or removed:
     /// FileStore.ClosedWhy). A PAID CUSTOM room not started yet is called off as the waiting screen opens and its answer waited
     /// for, CALL_OFF_WAIT_S at most (Tools/ported_from/gap_money.txt ASKED TWICE): Godot calls it off as it forgets the account,
-    /// and a call that only waited its turn then never goes. And the crash reports (Unity only:
+    /// and a call that only waited its turn then never goes. A search on the match server ends as the waiting screen opens
+    /// (DeleteRun.Begin: Godot's search went with the relay's key; this one would go on, and a seat in it would load a match
+    /// over the screen and end the deletion with nothing deleted). And the crash reports (Unity only:
     /// ICrashReports, App's CrashLog; SettingsCrash): ForgetEverything empties their log and deletes the reports not
     /// sent yet, and EraseAll has a player's OFF and this run's marker written again a frame later.
     /// </summary>
@@ -68,15 +70,19 @@ namespace WolfArena.UI
         /// session file a match is rejoined from, Cloud.resume_path).</summary>
         public static readonly ReadOnlyCollection<string> SAVE_EXTENSIONS = Array.AsReadOnly(new[] { "json", "key", "bak", "tmp", "bin" });
 
-        public const string DELETE_TEXT = "Delete everything Wolf Arena keeps on this phone: your profile and player ID, level, stats and "
-            + "match history, friends, blocked players and chats, your settings and HUD layout? Online, the game also asks "
-            + "the relay to delete your player card and the friend requests and messages waiting there, and the game's "
-            + "server the copy that would bring your progress back after a reinstall.";
+        /// <summary>The first question, a line each: what goes from the phone, what the servers are asked to delete, and what
+        /// they keep and why. (Not Godot's words, "Delete everything Wolf Arena keeps on this phone ...", which do not say that
+        /// the server keeps the account, its money and its matches.)</summary>
+        public const string DELETE_TEXT = "DELETED ON THIS PHONE: your profile, player ID and its key, level, history, friends, blocked "
+            + "players, chats, settings and button layout.\n"
+            + "DELETED ON OUR SERVERS: your player card, waiting friend requests and messages, and the copy that can bring your "
+            + "progress back after a reinstall.\n"
+            + "STAYS ON OUR SERVERS: your account with its coins, diamonds and payments, match results, bans and reports, for "
+            + "payments and fair play.";
 
         public const string SURE_TEXT = "%s and all your progress will be gone for good: this cannot be undone. The game then starts again at the guest login.";
 
-        /// <summary>The port's own first sentence of the notice when the erase left a file it deletes (Left): Godot's
-        /// says everything is deleted.</summary>
+        /// <summary>The port's own first sentence of the notice when the erase left a file it deletes (Left).</summary>
         public const string LEFT_TEXT = "Wolf Arena could not delete everything it kept on this phone: some of its files are still there "
             + "(clearing the app's storage in the phone's settings deletes them).";
 
@@ -121,7 +127,7 @@ namespace WolfArena.UI
             box.AddChild(copy);
             string kept = cloud != null && cloud.Restore != null && cloud.Restore.Enabled()
                 ? "A guest profile kept on this phone: a reinstall on it brings your progress back, under a new ID"
-                : "A guest profile: no account, kept only on this phone";
+                : "A guest profile: your progress is kept only on this phone";
             body.AddChild(panel.Plate("Player ID", box, kept + ". Friends add you by this ID"));
             body.AddChild(UiKit.Spacer(4f));
             body.AddChild(UiKit.Section("TOOLS"));
@@ -281,25 +287,25 @@ namespace WolfArena.UI
 
         /// <summary>done_text: "What the notice after the deletion says: everything on the phone is gone, whether the
         /// relay was asked to delete its copies (else when the relay deletes them by itself: Cloud.RELAY_KEEP_DAYS), and,
-        /// when the game's server did not say it deleted the restore copy, that it is asked again."</summary>
+        /// when the game's server did not say it deleted the restore copy, that it is asked again." (The words are the
+        /// port's: "your data", not Godot's "everything": a request the server still owes an answer for stays until it has
+        /// come; the relay is "the server for friends and chat".)</summary>
         public static string DoneText(bool told, bool copyTold = true) => DoneText(told, copyTold, true);
 
         /// <summary>DoneText with the port's own case: `allGone` false (the erase left a file it deletes: Left) begins
-        /// with LEFT_TEXT instead of Godot's "Everything Wolf Arena kept on this phone is deleted".</summary>
+        /// with LEFT_TEXT instead of "Your data on this phone is deleted".</summary>
         public static string DoneText(bool told, bool copyTold, bool allGone)
         {
-            string later = copyTold ? "" : " The game's server did not confirm that it deleted the copy that would bring "
+            string later = copyTold ? "" : " The game's server did not confirm that it deleted the copy that can bring "
                 + "your progress back after a reinstall: the game asks again the next time it is online, and never takes that "
                 + "copy back on this phone.";
-            string unreached = GStr.Format("The relay could not be reached: if this phone was ever "
-                + "online, the relay deletes your old player card and messages by itself once they are %d days old (your card "
-                + "is renewed only while you are online).", Cloud.RELAY_KEEP_DAYS);
+            string unreached = GStr.Format("The server for friends and chat could not be reached. If this phone was ever online, "
+                + "that server deletes your old player card and messages by itself once they are %d days old (your card is "
+                + "renewed only while you are online).", Cloud.RELAY_KEEP_DAYS);
+            const string asked = "server for friends and chat was asked to delete your player card, friend requests and messages.";
             if (!allGone)
-                return LEFT_TEXT + (told ? " The relay was asked to delete your player card, friend requests and messages." : " " + unreached) + later;
-            if (told)
-                return "Everything Wolf Arena kept on this phone is deleted, and the relay was asked to delete your player card, "
-                    + "friend requests and messages." + later;
-            return "Everything Wolf Arena kept on this phone is deleted. " + unreached + later;
+                return LEFT_TEXT + (told ? " The " + asked : " " + unreached) + later;
+            return "Your data on this phone is deleted" + (told ? ", and the " + asked : ". " + unreached) + later;
         }
 
         /// <summary>_erasing_screen: "The waiting screen over the panel (node "Erasing"): a dark box with the title, a
@@ -369,6 +375,8 @@ namespace WolfArena.UI
                 game.RoomRules = new GDict();
                 game.ResetSettings();
             }
+            WolfArena.Game.Arena.GameSession = null;
+            WolfArena.Game.Arena.MatchNotice = new List<object>();
             // The crash reports: no line logged before this goes into a report or the running marker.
             if (Services.TryGet(out ICrashReports crash))
                 crash.Forget();
@@ -381,14 +389,18 @@ namespace WolfArena.UI
         /// level that a save, its .bak / .tmp or the identity key is kept in (profile, settings, HUD layout, chats), and
         /// what CLEAR CACHE deletes (shader caches, old logs). Returns how many files went." Through the store's Remove
         /// (a store that writes nothing in this run removes nothing either).</summary>
-        public static int EraseFiles(IFileStore files, string root = "user://")
+        public static int EraseFiles(IFileStore files, string root = "user://") => EraseFiles(files, root, false);
+
+        // (`profileStays`: EraseAll's, whose last file the profile is)
+        static int EraseFiles(IFileStore files, string root, bool profileStays)
         {
             if (files == null)
                 return 0;
             int n = 0;
             foreach (string f in files.List(root) ?? Array.Empty<string>())
             {
-                if (SAVE_EXTENSIONS.Contains(Extension(f)) && files.Remove(CacheCleaner.Join(root, f)))
+                string path = CacheCleaner.Join(root, f);
+                if (SAVE_EXTENSIONS.Contains(Extension(f)) && !(profileStays && IsProfile(path)) && files.Remove(path))
                     n++;
             }
             n += CacheCleaner.Scan(files, root).files.Count;
@@ -400,7 +412,12 @@ namespace WolfArena.UI
         /// lane's carry-over steps in the order its rules ask (Tools/ported_from/data.txt, rules 2 and 3): erase_files,
         /// the quarantine copies of the saves (CarryOver.EraseCopies), GameState.AfterDeleteMyData (a save kept read-only
         /// and now gone is written again as on a first run), and last the snapshot of the Godot files (CarryOver.EraseSnapshot:
-        /// godot_snapshot_* with its late and half-made copies; its marker stays). Returns how many files went.
+        /// godot_snapshot_* with its late and half-made copies; its marker stays). Then what is still there (Left): a file the
+        /// first start could not copy is held back from every deletion until the snapshot is gone (FileStore.LeftOut), and it
+        /// is the player's as the others are: a key file that stayed could give the deleted account back, a chat file its
+        /// chats. And the profile last of all: with it gone the next start is the guest login, which says that nothing of the
+        /// player is left, so a run that ends in the middle of this (the phone ended the app) shows him at the next start, and
+        /// he can ask again. Returns how many files went.
         /// The usec lane: an account whose key is in the phone's key store has a note among the saves; the key goes
         /// with it (IdentityKeys.NotedAlias before the files, IdentityKeys.Erase after them), and so does every other
         /// of the game's keys there. Without a note or the key store's switch the store is not asked. The port's
@@ -411,24 +428,39 @@ namespace WolfArena.UI
             if (files == null)
                 return 0;
             string noted = IdentityKeys.NotedAlias(files);
-            int n = EraseFiles(files);
+            int n = EraseFiles(files, "user://", true);
             n += CarryOver.EraseCopies(files);
             if (Services.TryGet(out GameState game))
                 game.AfterDeleteMyData();
             if (Services.TryGet(out ICrashReports crash))
                 crash.AfterDeleteMyData();
             n += CarryOver.EraseSnapshot(files);
+            foreach (string path in Left(files))
+            {
+                if (!IsSnapshot(path.Substring(path.LastIndexOf('/') + 1)) && !IsProfile(path) && files.Remove(path))
+                    n++;
+            }
             IdentityKeys.Erase(files, noted);
+            if (files.Remove(GameState.PROFILE_PATH + ".bak"))
+                n++;
+            if (files.Remove(GameState.PROFILE_PATH))
+                n++;
+            CarryOver.EraseCopies(files);           // (what the lobby says of a save that could not be read goes with the save)
+            game?.AfterDeleteMyData();
             return n;
         }
 
+        /// <summary>The profile's file or its .bak (either is the player at the next start: GameState.LoadProfile).</summary>
+        static bool IsProfile(string path) => string.Equals(path, GameState.PROFILE_PATH, StringComparison.Ordinal)
+            || string.Equals(path, GameState.PROFILE_PATH + ".bak", StringComparison.Ordinal);
+
         /// <summary>The port's own (the notice never says a file is deleted that is still there): what of the files
         /// DELETE MY DATA deletes is under `root` now: a file at the top with a save's extension (SAVE_EXTENSIONS), a
-        /// quarantine copy (CarryOver.IsCopy), what CLEAR CACHE would delete, and an entry at the top named
-        /// SNAPSHOT_PREFIX... in any letter case (on a store that is a folder on the disk). A folder that cannot be read
-        /// counts as left (nothing shows it is empty). Kept by design, so never in it: restore_forget.owed (the forgets
-        /// the game's server still owes: DeviceRestore), the snapshot's marker, logs/godot.log, files the game does not
-        /// write.</summary>
+        /// quarantine copy (CarryOver.IsCopy), what CLEAR CACHE would delete, the Godot game's last log (CLEAR CACHE leaves
+        /// it to the engine that writes it: here none does), and an entry at the top named SNAPSHOT_PREFIX... in any letter
+        /// case (on a store that is a folder on the disk). A folder that cannot be read counts as left (nothing shows it is
+        /// empty). Kept by design, so never in it: restore_forget.owed (the forgets the game's server still owes:
+        /// DeviceRestore), the snapshot's marker, files the game does not write.</summary>
         public static List<string> Left(IFileStore files, string root = "user://")
         {
             var left = new List<string>();
@@ -442,6 +474,9 @@ namespace WolfArena.UI
                         left.Add(CacheCleaner.Join(root, f));
                 }
                 left.AddRange(CacheCleaner.Scan(files, root).files);
+                string log = CacheCleaner.Join(CacheCleaner.Join(root, CacheCleaner.LOG_DIR), CacheCleaner.CURRENT_LOG);
+                if (files.Exists(log))
+                    left.Add(log);
                 string abs = files.Abs(root);
                 if (!string.IsNullOrEmpty(abs) && Directory.Exists(abs))
                 {
@@ -449,7 +484,7 @@ namespace WolfArena.UI
                     foreach (string entry in Directory.GetFileSystemEntries(abs))
                     {
                         string name = Path.GetFileName(entry);
-                        if (name.StartsWith(SNAPSHOT_PREFIX, StringComparison.OrdinalIgnoreCase))
+                        if (IsSnapshot(name))
                             snapshots.Add(CacheCleaner.Join(root, name));
                     }
                     snapshots.Sort(StringComparer.Ordinal);
@@ -462,6 +497,9 @@ namespace WolfArena.UI
             }
             return left;
         }
+
+        /// <summary>Whether a name at the top of the files folder is a snapshot's (SNAPSHOT_PREFIX, in any letter case).</summary>
+        static bool IsSnapshot(string name) => name.StartsWith(SNAPSHOT_PREFIX, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>String.get_extension: what follows the name's last ".", "" without one.</summary>
         static string Extension(string name)
@@ -523,6 +561,11 @@ namespace WolfArena.UI
                 // signs it is still here.
                 if (Services.TryGet(out server))
                     server.DropPaid();
+                // The port's own: a search on the match server ends now, and is told so while the key can still sign it.
+                LobbyHooks.Online?.CancelSearch();
+                // (a team member's goes on until its leader stops it: out of the team now, not only with ForgetMe after the wait)
+                if (cloud != null && LobbyHooks.Online?.SearchKind() == "group" && !cloud.InRoom())
+                    cloud.LeaveGroup();
                 // First the restore stops (no save of this account may follow) and the game's server deletes this phone's
                 // restore copy, so the progress does not come back after a reinstall: signed now, while the key is still
                 // here (kept and sent again later while not confirmed: DeviceRestore.forget).
@@ -547,7 +590,7 @@ namespace WolfArena.UI
                     // reach this player meanwhile (a challenge or request is turned away).
                     Game.Settings["challenges_from"] = GameState.CHALLENGES_NOBODY;
                     Game.Settings["friend_requests"] = false;
-                    text.text = "Reaching the relay to delete your player card...";
+                    text.text = "Reaching our server to delete your player card...";
                 }
                 else if (CallingOff())
                     text.text = CALL_OFF_TEXT;

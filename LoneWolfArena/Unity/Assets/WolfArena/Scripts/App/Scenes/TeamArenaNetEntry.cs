@@ -96,6 +96,7 @@ namespace WolfArena.App
             eye.Session = Match.Session;
             eye.Arena = arena;
             eye.Controls = arena != null ? arena.Controls : null;
+            FirstMoment.InMatch(this, arena?.Hud, () => (arena?.Screens as OnlineScreens)?.ResultsView);
         }
 
         // sp-net: the match a closed app was in, as the lobby found it again (NetarenaRejoin: the seated search and the saved

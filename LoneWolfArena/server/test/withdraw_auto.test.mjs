@@ -14,7 +14,7 @@ import { CLAIM_WAIT, WITHDRAWS_PER_DAY, WITHDRAW_SWEEP_N, WITHDRAW_WAIT } from '
 import { DUE_ROOMS_SQL } from '../src/settle.js';
 import { istTime } from '../src/util.js';
 import { BACK_NOTES, HOME, WITHDRAW_NOTE, sweepWithdrawals } from '../src/withdraw.js';
-import { MIN, Player, SEC, T0, audit, clock, get, give, hello, makeEnv, makeKeys, post, q, q1, setCfg, sweep, wallet } from './helpers.mjs';
+import { MIN, Player, SEC, T0, audit, clock, get, give, hello, makeEnv, makeKeys, post, postOfMany, q, q1, setCfg, sweep, wallet } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -377,7 +377,7 @@ describe('W4: the same op again answers the request it made and takes nothing', 
     clock.set(T0);
     const env = freshEnv();
     const a = await player(env, 'OPRACE');
-    const rs = await Promise.all([0, 1, 2].map((i) => turns(i).then(() => post(env, a, '/v1/withdraw', { upi: UPI, amount: 100, op: OP }))));
+    const rs = await Promise.all([0, 1, 2].map((i) => turns(i).then(() => postOfMany(env, a, '/v1/withdraw', { upi: UPI, amount: 100, op: OP }))));
     for (const r of rs) assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(new Set(rs.map((r) => r.body.wid)).size, 1, 'one request');
     for (const r of rs) assert.deepEqual(omitNow(r.body), omitNow(rs[0].body));

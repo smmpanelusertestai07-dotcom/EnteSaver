@@ -31,13 +31,15 @@
 // say, which the view does itself: a ROUND that begins a round (its PREP: rules.js _nextRound takes every wall down
 // without a word), or that says a round began while the phone was away (another round number), empties the table; and a
 // wall whose 45 s (SHIELD.LIFETIME) and a margin of 2 s passed without its WALL_GONE leaves it (a phone that was away
-// missed it: the room sends no events to a phone while it is away). Each leaves with a WallGone that says why. (A phone
-// that joins or comes back is never told of the walls already standing: a gap of protocol v1, reported to the matchsrv
-// lane.)
+// missed it). Each leaves with a WallGone that says why. A phone that joins or comes back is told of every wall that stands
+// (an ordinary WALL with the HP it has left, also of those it was told of before) and of those that went, in its first
+// snapshot (the design's RECONNECT): how long one still stands the room cannot say there, only when it goes.
 //
 // THE COUNTS. Kills and deaths by slot are counted from the DOWN events told (rules.js _out: a death for every fighter
 // out, a kill for whoever the credit is when it is an enemy), and MyDamage sums your HITs on fighters: what this phone
-// was told, so a phone that was away has missed some; RESULT's are the room's own.
+// was told, so a phone that was away has missed some; RESULT's are the room's own. A phone that comes back is told the
+// round's DOWNs from a little before its line went on, in the first snapshot after the WELCOME (the design's RECONNECT):
+// one it had already is not told again.
 //
 // A NUMBER THAT IS NONE. YOUR STATE's place and speed are the wire's only floating-point numbers. The room writes none that
 // is not finite (codec.js), and no fighter of its is further out than the others' places can say (512 m). A snapshot with
@@ -101,6 +103,10 @@ namespace WolfArena.Net.Protocol.Match
 
         readonly int[] kills = new int[Ids];
         readonly int[] deaths = new int[Ids];
+        // how each slot is down this round, told or waiting (0 up, 1 knocked, 2 out), and whether the next snapshot is the
+        // first after a WELCOME (THE COUNTS)
+        readonly byte[] down = new byte[Ids];
+        bool back;
 
         bool hasEnded;
         MatchEnded end;
@@ -249,6 +255,8 @@ namespace WolfArena.Net.Protocol.Match
         /// Walls the view dropped: a round began, or their life passed without a WALL_GONE.
         public int WallsCleared { get; private set; }
         public int WallsExpired { get; private set; }
+        /// DOWNs left out: a comeback's first snapshot told them again.
+        public int DownsAgain { get; private set; }
         /// Times the queue of events waiting for the drawing grew past its room.
         public int QueueGrown { get; private set; }
 
@@ -273,6 +281,9 @@ namespace WolfArena.Net.Protocol.Match
             wallCount = 0;
             Array.Clear(kills, 0, Ids);
             Array.Clear(deaths, 0, Ids);
+            Array.Clear(down, 0, Ids);
+            back = false;
+            DownsAgain = 0;
             MyDamage = 0;
             hasEnded = false;
             end = default;
@@ -333,9 +344,11 @@ namespace WolfArena.Net.Protocol.Match
             Welcomes++;
             // the drawing starts again (a new timeline): it will not pass what waited for it where it was
             if (had && Others.KeptCount == 0) forced = drawnCount;
+            back = true;
             if (restarted)
             {
                 meFresh = true;
+                Array.Clear(down, 0, Ids);
                 ClearWalls(MatchWallGoneWhy.NewRound, hasMe ? me.Tick : 0);
             }
             Welcomed?.Invoke(new MatchWelcomed { Welcome = w, Again = again, Restarted = restarted });
@@ -371,14 +384,28 @@ namespace WolfArena.Net.Protocol.Match
             for (int i = 0; i < n; i++)
             {
                 ref readonly MatchEvent e = ref s.Events[i];
-                if (AsArrives(in e))
+                if (Had(in e)) DownsAgain++;
+                else if (AsArrives(in e))
                 {
                     ToldAsArrived++;
                     Tell(in e, s.Tick);
                 }
                 else Wait(in e, s.Tick);
             }
+            back = false;
             return true;
+        }
+
+        // Whether e is a DOWN of a comeback's first snapshot that this phone had before its line went: its victim is down so
+        // (or out) already.
+        bool Had(in MatchEvent e)
+        {
+            if (e.Kind == (byte)MatchEventKind.Revived) down[e.Slot] = 0;
+            if (e.Kind != (byte)MatchEventKind.Down) return false;
+            byte to = (byte)((e.Flags & DownFlags.Out) != 0 ? 2 : 1);
+            if (back && down[e.Victim] >= to) return true;
+            down[e.Victim] = to;
+            return false;
         }
 
         static bool IsPlace(in MatchMe m) => Near(m.X) && Near(m.Y) && Near(m.Z) && Near(m.Vx) && Near(m.Vy) && Near(m.Vz);
@@ -639,7 +666,11 @@ namespace WolfArena.Net.Protocol.Match
                 NewRound = newRound,
             };
             hasRound = true;
-            if (newRound) ClearWalls(MatchWallGoneWhy.NewRound, hasMe ? me.Tick : 0);
+            if (newRound)
+            {
+                ClearWalls(MatchWallGoneWhy.NewRound, hasMe ? me.Tick : 0);
+                Array.Clear(down, 0, Ids);
+            }
             RoundChanged?.Invoke(in round);
         }
 

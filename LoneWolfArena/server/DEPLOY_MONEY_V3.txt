@@ -1,4 +1,4 @@
-MONEY V3 DEPLOY LIST (wa-api, wa-pay, wa-admin; D1 migrations 0014 to 0020)
+MONEY V3 DEPLOY LIST (wa-api, wa-pay, wa-admin; D1 migrations 0014 to 0021)
 For the owner's yes or no (plan step S16). Nothing in this file is deployed. Nothing here is run
 until the owner approves this exact list; an unclear answer is not a yes. Secret NAMES only: no
 value of any secret is written here or anywhere else in this repository.
@@ -19,16 +19,18 @@ MONEY SAFETY); this file is the list and the order.
   step 2, the gift rules, REPORT A PLAYER, the INBOX's server side (0018, src/notify.js, the notes
   cron and wa-admin's notes of its own coin moves, with notes off: GET /v1/notes and POST
   /v1/notes/read answer 404 "off"), each challenge's app (0019), the match round-trip table (0020,
-  which only wa-match writes) and match_integrity_refuse, with every new rule switched off
-  (section 5). If the preflight finds anything live that is not as above, stop: the list is made
-  again.
+  which only wa-match writes), a new recovery code and the paid rooms of a day (0021) and
+  match_integrity_refuse, with every new rule that has a switch off (section 5).
+  Part of this wa-api, with no switch: the rule that decides a paid room (design/SERVER.txt DECIDING
+  A CHALLENGE), and that create and join read the bans (match_actions 0011, player_bans 0014).
+  If the preflight finds anything live that is not as above, stop: the list is made again.
 
 1. PREFLIGHT (read only; in LoneWolfArena/server, with a Cloudflare login)
   npm test                                          all pass
   npx wrangler deployments list                     in server/, pay/ and admin/: note each Worker's
                                                     current version id (the way back, section 8)
   npx wrangler d1 migrations list wolf-arena --remote
-                                                    must list 0014 to 0020 (seven files) as not
+                                                    must list 0014 to 0021 (eight files) as not
                                                     applied, and nothing else
   npx wrangler secret list                          in server/, pay/ and admin/: the names only
   npx wrangler d1 time-travel info wolf-arena       note the bookmark (the database is never rolled
@@ -50,6 +52,9 @@ MONEY SAFETY); this file is the list and the order.
     0019_challenge_app.sql  challenges.app (DEFAULT 'godot'): the new wa-api reads it in every
                          challenge call (src/challenges.js, src/settle.js) and in GET /v1/lobby.
     0020_net_stats.sql   new table only: wa-match's round-trip counts, only while net_stats is on.
+    0021_recovery_rooms.sql  accounts.rec_old, accounts.rec_old_until, two indexes (the replaced
+                         recovery code; a day's paid rooms). Before the new wa-api: without it its
+                         three recovery calls answer 503 "maintenance".
   Each one only adds tables or columns with a default: the running v2 Workers work on with them.
   They must come before the new Workers: without 0015 the new wa-api answers 503 "maintenance" to
   gifts and recoveries, without 0016 the new wa-admin logs nobody in (its login reads the
@@ -59,7 +64,7 @@ MONEY SAFETY); this file is the list and the order.
   result, and a paid room's match ticket), and the 5-minute cron's rooms part fails (logged). So
   0019 goes in BEFORE the wa-api deploy, as this step does.
   wa-pay's own migrations (pay/migrations, its table d1_migrations_pay) have nothing new.
-  If another lane's migration takes a number from 0014 to 0020 first, the integrator renumbers
+  If another lane's migration takes a number from 0014 to 0021 first, the integrator renumbers
   these files before any deploy (an applied migration is never edited or renumbered).
 
 3. SECRETS (npx wrangler secret put <NAME> in the Worker's folder; never in a file, [vars], a chat
@@ -89,7 +94,7 @@ MONEY SAFETY); this file is the list and the order.
                              Unset: no limit, as today. The number is the owner's choice.
     COLLUSION_RULES          NEW, optional JSON: the thresholds of the review marks in WITHDRAWALS.
                              Unset: the code's defaults {"same_loser": 3, "gift_loser": 1,
-                             "free_pct": 50, "free_min": 100, "new_upi": 1}.
+                             "free_pct": 50, "free_min": 100, "no_show": 1, "new_upi": 1}.
 
 4. WORKERS, in this order (in each folder: npx wrangler deploy)
   a. wa-api    LoneWolfArena/server       after 2 and 3. Its [vars] stay TEST_MODE "false" and
@@ -125,6 +130,9 @@ MONEY SAFETY); this file is the list and the order.
     gift_receive_max           0
     match_friends_only         off   (the match server's quick matches: wa-match is not deployed)
     paid_same_app              off   (a paid challenge may be joined from the other app)
+    paid_sizes                 1,2,4 (every size of a paid room can be made, as today)
+    paid_rooms_day_max         100   (the most paid rooms one account makes in 24 hours; it joins
+                                     twice as many. 0: no limit, as today)
     match_integrity_refuse     off   (no match ticket and no paid create or join is refused for an
                                      APK not signed with the game's key)
     relay_exact_subs           off   (read only by the new wa-relay: section 9)
@@ -156,6 +164,8 @@ MONEY SAFETY); this file is the list and the order.
                                wa-admin is live: from then on a request must be taken with I AM
                                PAYING THIS NOW before its UPI ID shows, and one that nobody
                                pays goes back to its player by itself.
+    paid_sizes 1               for paid rooms of one player a side only, until the owner opens the
+                               team sizes (2, 4) for money. paid_rooms_day_max stays 100.
     paid_same_app on           to keep each paid room to one app: a paid room with players of
                                both apps (Godot and Unity) can START, which moves its fees, and
                                then cannot meet (the Unity game refuses a match with the other
@@ -163,7 +173,8 @@ MONEY SAFETY); this file is the list and the order.
 
 6. CHECKS RIGHT AFTER (read only; no live account is made)
   - GET https://wa-api.wolfarena.workers.dev/v1/status answers 200; its cfg shows paid_min_version
-    "", adult_only false, buy_day_max_inr 0 and features.direct_strangers true.
+    "", adult_only false, buy_day_max_inr 0, paid_sizes [1, 2, 4] and features.direct_strangers
+    true.
   - tools/check_bought.sql again: off 0.
   - The admin panel: the password alone logs in (two-step login is off until turned on); HOME,
     ORDERS, WITHDRAWALS and SETTINGS open; HOME shows LAST BACKUP with the date of the last copy (not
@@ -187,10 +198,14 @@ MONEY SAFETY); this file is the list and the order.
   game, else "godot"). A match ticket, or a paid room's create or join, may carry the game's
   integrity report: it is never stored, and with match_integrity_refuse off nothing is refused
   for it. The round-trip table of 0020 stays empty: only wa-match writes it, and only while
-  net_stats is on. A signed call whose time is more than 12 hours past the later of the
-  server's clock and the account's last call is refused, 409 "clock" (design/SERVER.txt AUTH): a
-  phone whose clock runs more than 12 hours fast sees SERVER NOT REACHABLE until its clock is
-  right.
+  net_stats is on. A paid room is decided by the rule of section 0, a room that is under way at the
+  deploy too. A new recovery code leaves the old one good for 24 hours, or until the phone has kept
+  the new one; the host can take a player out of his open room (the fee goes back at once); an
+  account past 100 paid rooms in 24 hours gets 429 "slow". While wa-api cannot read its settings,
+  every call that a setting can close answers 503 "maintenance". A signed call whose time is more
+  than 12 hours past the later of the server's clock and the account's last call is refused, 409
+  "clock" (design/SERVER.txt AUTH): a phone whose clock runs more than 12 hours fast sees SERVER NOT
+  REACHABLE until its clock is right.
   For the owner (wa-admin):
     - ADD and BONUS TO ALL give COINS (DEPOSIT) only: ADD to DIAMONDS (WINNING) is refused.
       DIAMONDS come only from prizes; MINUS still takes from either wallet.
@@ -216,8 +231,9 @@ MONEY SAFETY); this file is the list and the order.
 8. THE WAY BACK
   Workers only, the last deployed first: wa-admin, then wa-pay, then wa-api, each with
   npx wrangler rollback (in its folder; the version ids noted in the preflight). The database is
-  never rolled back: 0014 to 0020 only add tables and columns with defaults, which the v2
-  Workers' statements never name.
+  never rolled back: 0014 to 0021 only add tables, indexes and columns with defaults, which the v2
+  Workers' statements never name (0021 too: the wa-api from before it passes all its own tests on
+  that schema).
   After a wa-admin rollback the login is the password alone again (v2 never reads the two-step
   columns), and the new pages are gone until the redeploy. An order credited by hand, or closed
   with SETTLED WITH ADD, stays paid: every v2 payment check credits only an order that is pending
@@ -254,6 +270,7 @@ MONEY SAFETY); this file is the list and the order.
   - ADMIN_MINT_DAY_MAX: a number of COINS a day, or no limit.
   - COLLUSION_RULES: the defaults above, or other thresholds.
   - REC_KEY in this deploy (recommended), and when recovery_keyed goes on.
+  - paid_sizes: 1 only at first, or all three (section 5).
   - TRANZUPI_HOOK_TOKEN now or later.
   - Later, each on its own: buy_day_max_inr, the gift rules' figures, paid_min_version with the
     release that reports 1.14.1 (section 5), adult_only and reserved_names once the games are ready.

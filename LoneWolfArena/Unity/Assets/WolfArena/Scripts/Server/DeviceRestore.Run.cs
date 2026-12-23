@@ -35,6 +35,9 @@
 //   copy only (no call, no file, off unless a test gives the phone's id). A key derivation that ends without keys (an
 //   exception: Godot's worker cannot) ends what waited for them as a call that failed: the first look-up with no copy
 //   ("error"), a look or a save again SAVE_RETRY_MS later.
+// - A PHONE WITH A WRONG DATE (Tools/ported_from/gap_small_tools.txt): DELETE MY DATA's forgets carry the server's time
+//   (ForgetTime), and one refused for its time is signed again for the time the answer says (SignAgain); Godot's keep the
+//   phone's, which the server refuses for half a day or for good.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -686,7 +689,8 @@ namespace WolfArena.Server
         /// kept (OwedPath) with this account's id until the server answers; the first goes now. done(told) once:
         /// whether the server deleted the copy (or holds none it could give out); false when it did not say so (it is
         /// asked again later, and the copy is never taken here). Where the restore's calls may not leave this build the
-        /// forgets are kept as with no internet: done(false).
+        /// forgets are kept as with no internet: done(false). [Unity only] On a phone whose date is wrong they carry the
+        /// server's time (ForgetTime, SignAgain), as ServerApi's own calls do there.
         /// </summary>
         public void Forget(ICloudLink cloud, Action<bool> done)
         {
@@ -697,11 +701,7 @@ namespace WolfArena.Server
                 return;
             }
             string id = cloud.MyId;
-            long baseTs = Math.Max(NowMs(), (server != null ? server.LastTs() : 0) + 1) + FORGET_AHEAD_MS;
-            string body = GodotJson.Stringify(new GDict());
-            var copies = new List<object>();
-            for (long k = 0; k < FORGET_COPIES; k++)
-                copies.Add(new List<object>(ServerApi.SignedHeaders(cloud, "POST", FORGET_PATH, body, baseTs + k * 1000)));
+            List<object> copies = SignForgets(cloud, ForgetTime());
             GDict owedNow = OwedNow();
             var goneNow = new List<object>((List<object>)owedNow["gone"]);
             goneNow.Remove(id);
@@ -713,16 +713,73 @@ namespace WolfArena.Server
             copies.AddRange((List<object>)owedNow["copies"]);
             WriteOwed(copies, goneNow);         // (this account's first; a full phone: sent all the same, not again later)
             owedBusy = false;                   // (an older account's forget still out: this one queues behind it)
-            SendForget(done);
+            SendForget(done, cloud);
+        }
+
+        /// FORGET_COPIES forgets signed now, the first FORGET_AHEAD_MS after `ts` and each next one a second later.
+        static List<object> SignForgets(ICloudLink cloud, long ts)
+        {
+            string body = GodotJson.Stringify(new GDict());
+            var copies = new List<object>();
+            for (long k = 0; k < FORGET_COPIES; k++)
+                copies.Add(new List<object>(ServerApi.SignedHeaders(cloud, "POST", FORGET_PATH, body, ts + FORGET_AHEAD_MS + k * 1000)));
+            return copies;
+        }
+
+        /// How far ahead of its own clock the server takes a call's time (server/src/config.js TS_AHEAD: 409 "clock" past it).
+        const long DATE_OFF_MS = 12 * 3600 * 1000;
+
+        /// The time DELETE MY DATA's forgets follow: now, and the newest call signed so far. Now is the phone's own while the
+        /// server takes its date, as for every other call (a forget for the server's earlier time could be older than one of
+        /// them), and the server's once it is wrong (ServerOffset: every answer says it); a call signed for a time the server
+        /// takes from nobody was never taken.
+        long ForgetTime()
+        {
+            long now = NowMs();
+            if (server == null)
+                return now;
+            if (Math.Abs(server.ServerOffset) > DATE_OFF_MS)
+                now += server.ServerOffset;
+            long last = server.LastTs();
+            return last > now + DATE_OFF_MS ? now : Math.Max(now, last + 1);
+        }
+
+        /// <summary>
+        /// [Unity only] A forget refused for its time while the key that signed it is still here: this phone's date is ahead
+        /// (409 "clock"), or behind ("ts": the account's last call is newer than every copy kept). The answer says the
+        /// server's time, so that account's forgets are signed again for it, in place of the refused ones: whether they
+        /// were. (Godot asks again a minute later for the same time, until the server takes it: half a day, or never.)
+        /// </summary>
+        bool SignAgain(ICloudLink cloud, List<object> sent, ServerReply r)
+        {
+            string id = Signer(sent);
+            object now = r.Data.Get("now"), last = r.Data.Get("last");
+            if (!cloud.HasIdentity() || cloud.MyId != id || !GV.IsNum(now))
+                return false;
+            GDict owedNow = OwedNow();
+            var kept = (List<object>)owedNow["copies"];
+            long ts = GV.Int(now);
+            if (r.Err == "ts")
+            {
+                long taken = GV.IsNum(last) ? GV.Int(last) : 0;
+                if (taken <= 0 || kept.Exists(h => Signer(h) == id && TimeOf(h) > taken))
+                    return false;                   // (the next copy is newer: sent as it is)
+                ts = Math.Max(ts, taken + 1);
+            }
+            List<object> copies = SignForgets(cloud, ts);
+            copies.AddRange(kept.FindAll(h => Signer(h) != id));
+            WriteOwed(copies, new List<object>((List<object>)owedNow["gone"]));
+            return true;
         }
 
         /// (send_owed) Sends the first forget DELETE MY DATA left (OwedPath), as it was signed: the key that signed it
         /// is gone.
-        public void SendOwed() => SendForget(null);
+        public void SendOwed() => SendForget(null, null);
 
         /// (_send_forget) done(told) as Forget's (null: nobody waits). Nothing goes while one is out, none is owed, or
-        /// the restore's calls may not leave this build: done(false).
-        void SendForget(Action<bool> done)
+        /// the restore's calls may not leave this build: done(false). `cloud`: the key that signed it, for a time the server
+        /// refuses (SignAgain: once for each reason, as ServerApi's own calls); null: it goes as it is.
+        void SendForget(Action<bool> done, ICloudLink cloud, bool clockAgain = false, bool tsAgain = false)
         {
             var copies = (List<object>)OwedNow()["copies"];
             if (owedBusy || copies.Count == 0 || !CallsOn())
@@ -737,9 +794,15 @@ namespace WolfArena.Server
             server.RequestSigned(FORGET_PATH, Texts(sent), r =>
             {
                 owedBusy = false;
+                bool clock = r.Err == "clock" && !clockAgain, ts = r.Err == "ts" && !tsAgain;
+                if (cloud != null && (clock || ts) && SignAgain(cloud, sent, r))
+                {
+                    SendForget(done, cloud, clockAgain || clock, tsAgain || ts);
+                    return;
+                }
                 string next = ForgetAnswered(sent, r.Err);
                 if (next == "again")
-                    SendForget(done);
+                    SendForget(done, cloud, clockAgain, tsAgain);
                 else
                     done?.Invoke(next == "told");
             });
@@ -797,14 +860,20 @@ namespace WolfArena.Server
         }
 
         /// (_signer) The account id a signed request's headers name (X-WA-Id), "" when there is none.
-        internal static string Signer(object headers)
+        internal static string Signer(object headers) => Header(headers, "X-WA-Id: ");
+
+        /// The time a signed request's headers name (X-WA-Ts), 0 when there is none.
+        static long TimeOf(object headers) =>
+            long.TryParse(Header(headers, "X-WA-Ts: "), NumberStyles.None, CultureInfo.InvariantCulture, out long ts) ? ts : 0;
+
+        static string Header(object headers, string name)
         {
             if (headers is IEnumerable list && !(headers is string) && !(headers is GDict))
             {
                 foreach (object h in list)
                 {
-                    if (h is string s && s.StartsWith("X-WA-Id: ", StringComparison.Ordinal))
-                        return s.Substring(9);
+                    if (h is string s && s.StartsWith(name, StringComparison.Ordinal))
+                        return s.Substring(name.Length);
                 }
             }
             return "";

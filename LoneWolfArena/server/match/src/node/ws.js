@@ -6,17 +6,20 @@
 //
 // Bounded per socket: a message of at most MAX_MESSAGE bytes in at most MAX_FRAMES frames is read
 // (more closes it with 1009; the room's own limits are far below: LIMITS; a phone sends every
-// message in one frame), at most MAX_PINGS_PER_S pings in any one second are answered (one more
-// closes it with 1008: a ping costs a pong on the one thread every room runs on, and the room's
-// message bucket never sees it; a phone's keep-alive pings are seconds apart), and at most
-// MAX_BUFFERED bytes wait to go out to a phone that does not read (more and the socket is dropped;
-// the phone comes back: RECONNECT).
+// message in one frame), at most MAX_PINGS_PER_S pings in any one second are answered and at most
+// MAX_PONGS_PER_S pongs read (one more closes it with 1008: they cost time on the one thread every
+// room runs on, and the room's message bucket never sees them; a phone's keep-alive pings or pongs
+// are seconds apart), once the host closes it at most MAX_CLOSING bytes are still read (what was on
+// its way and the phone's answer; more and it is cut), and at most MAX_BUFFERED bytes wait to go out
+// to a phone that does not read (more and the socket is dropped; the phone comes back: RECONNECT).
 import { createHash } from 'node:crypto';
 
 export const WS = {
   MAX_MESSAGE: 4096,            // bytes of one message from a phone (all its fragments), at most
   MAX_FRAMES: 16,               // frames of one message (its first and its continuations), at most
   MAX_PINGS_PER_S: 8,           // pings answered in one second (from its first ping), at most
+  MAX_PONGS_PER_S: 100,         // pongs read in one second (from its first pong), at most
+  MAX_CLOSING: 16384,           // bytes read once the host has closed the socket, at most
   MAX_BUFFERED: 512 * 1024,     // bytes waiting to go out to one phone, at most
   CLOSE_MS: 3000,               // a closing socket is cut after this, answered or not
 };
@@ -52,6 +55,24 @@ export function checkUpgrade(req) {
 export const switching = (accept) =>
   `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`;
 
+/** Counts frames by the second (from its first one). */
+class PerSecond {
+  constructor() {
+    this.at = 0;                    // when the second's first one came (ms) ..
+    this.n = 0;                     // .. and those since
+  }
+
+  /** One more: whether the second now has more than max. */
+  over(max) {
+    const t = Date.now();
+    if (t - this.at >= 1000 || t < this.at) {
+      this.at = t;
+      this.n = 0;
+    }
+    return ++this.n > max;
+  }
+}
+
 /** A close code a peer may send (RFC 6455 7.4, and 1012 to 1014 as registered since). */
 const peerCode = (c) => (c >= 1000 && c <= 1014 && c !== 1004 && c !== 1005 && c !== 1006) || (c >= 3000 && c <= 4999);
 
@@ -71,8 +92,9 @@ export class ServerSocket {
     this.done = false;
     this.buf = null;                // bytes come in and not read yet
     this.frag = null;               // a message in fragments: {text, parts (its frames), len}
-    this.pingAt = 0;                // the pings' second: when its first ping came (ms) ..
-    this.pings = 0;                 // .. and the pings since
+    this.pings = new PerSecond();
+    this.pongs = new PerSecond();
+    this.closing = 0;               // bytes come in since the host closed it
     this.timer = null;
     socket.setNoDelay(true);
     socket.on('data', (d) => this._data(d));
@@ -165,6 +187,10 @@ export class ServerSocket {
 
   _data(chunk) {
     if (this.state === CLOSED) return;
+    if (this.state === CLOSING && (this.closing += chunk.length) > (this.limits.MAX_CLOSING ?? WS.MAX_CLOSING)) {
+      this.socket.destroy();                            // ('close' follows)
+      return;
+    }
     const b = this.buf ? Buffer.concat([this.buf, chunk]) : chunk;
     let at = 0;
     for (;;) {
@@ -244,16 +270,15 @@ export class ServerSocket {
     if (op === 0x9) {
       if (this.state !== OPEN) return;
       // a ping: pong with its bytes, at most MAX_PINGS_PER_S in a second (a flood fails the socket)
-      const t = Date.now();
-      if (t - this.pingAt >= 1000 || t < this.pingAt) {
-        this.pingAt = t;
-        this.pings = 0;
-      }
-      if (++this.pings > (this.limits.MAX_PINGS_PER_S ?? WS.MAX_PINGS_PER_S)) return this._fail(1008);
+      if (this.pings.over(this.limits.MAX_PINGS_PER_S ?? WS.MAX_PINGS_PER_S)) return this._fail(1008);
       this._write(0xa, p);
       return;
     }
-    if (op === 0xa) return;                             // pong
+    if (op === 0xa) {
+      // a pong: nothing to do, but a flood of them fails the socket too
+      if (this.pongs.over(this.limits.MAX_PONGS_PER_S ?? WS.MAX_PONGS_PER_S)) this._fail(1008);
+      return;
+    }
     // close: its code (if any) checked, answered with the same code, and the end
     if (p.length === 1) return this._fail(1002);
     if (p.length >= 2) {

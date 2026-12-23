@@ -48,6 +48,8 @@
 - No element of a char[] is changed in place (r[i]++, r[i] += 1, ref r[i]) in Assets/WolfArena/Scripts/**: on the phone
   other elements may then be read before the change is stored (char_in_place_problems tells why; no test on this machine
   can see it).
+- No text of the C# under Assets/WolfArena (Scripts and Tests) holds half a character, "\\ud800" without its other half:
+  the phone's build stores another sign in its place (half_character_problems; no test on this machine can see it).
 - ProjectSettings: companyName "Wolf Arena", no Unity Cloud project or organization id, every Unity
   service and data opt-in off; the Android saves in internal storage (AndroidPreferredDataLocation 2,
   ForceInternal, as the Godot game's user://; ForceSDCardPermission 0, write access internal); no
@@ -1188,6 +1190,66 @@ def char_in_place_problems(text):
     return sorted(found)
 
 
+_HALF_CHARACTER = re.compile(r"\\u([dD][89a-fA-F][0-9a-fA-F]{2})")
+_LOW_HALF_NEXT = re.compile(r"\\u[dD][c-fC-F][0-9a-fA-F]{2}")
+_HIGH_HALF_BEFORE = re.compile(r"\\u[dD][89abAB][0-9a-fA-F]{2}\Z")
+_PLUS_A_TEXT = re.compile(r"\s*\+\s*\$?\"")
+_A_TEXT_PLUS = re.compile(r"\"\s*\+\s*\Z")
+HALF_CHARACTER_WHY = ("a text holds half a character (%s without its other half): IL2CPP stores each text of the source as UTF-8, which "
+                      "has no half characters, so the phone's app has U+FFFD there; make it while the game runs: new string('%s', 1)")
+
+
+def half_character_problems(text):
+    """A string literal with half a character ("a\\ud800b", or '\\ud800' + "b", which the compiler makes one literal of) in one
+    C# file: [(line, why)] in line order.
+
+    Seen on 23 Dec 2026: two tests that passed in the Editor and under .NET failed in the phone's app, whose build had
+    turned the half of an emoji in their texts into U+FFFD. A text that is typed, read or cut while the game runs keeps its
+    halves. new string(new[] { 'a', '\\ud800' }) and new string('\\ud800', 1) are made then, so they are right on a phone too."""
+    if _HALF_CHARACTER.search(text) is None:
+        return []
+    code = blank_csharp(text)
+    found = []
+    for m in _HALF_CHARACTER.finditer(text):
+        at, end = m.span()
+        before = len(text[:at]) - len(text[:at].rstrip("\\"))
+        if before % 2 == 1:
+            continue        # ("\\\\ud800": a backslash and five letters)
+        start = code.rfind("\n", 0, at) + 1
+        if code[at] != " ":
+            continue        # (not inside a literal or a comment: a name's escape)
+        quotes = [i for i in range(start, at) if code[i] == '"']
+        if len(quotes) % 2 == 1:
+            opening = quotes[-1]
+            if "@" in code[max(0, opening - 2):opening]:
+                continue    # (a verbatim string has no escapes)
+            high = m.group(1)[1] in "89abAB"
+            if _LOW_HALF_NEXT.match(text, end) if high else _HIGH_HALF_BEFORE.search(text[max(0, at - 6):at]):
+                continue
+        elif code[at - 1:at] == "'" and code[end:end + 1] == "'":
+            if not (_PLUS_A_TEXT.match(code, end + 1) or _A_TEXT_PLUS.search(code[start:at - 1])):
+                continue    # (a char on its own)
+        else:
+            continue        # (a comment)
+        found.append((code.count("\n", 0, at) + 1, HALF_CHARACTER_WHY % (m.group(), m.group())))
+    return sorted(set(found))
+
+
+def half_character_scan(root):
+    """half_character_problems over every .cs file under root's Assets/WolfArena (the tests too: a phone runs them)."""
+    out = []
+    for base, dirs, files in walk(os.path.join(root, "Assets", "WolfArena")):
+        dirs.sort()
+        for name in sorted(files):
+            if name.endswith(".cs"):
+                path = os.path.join(base, name)
+                with open(path, encoding="utf-8-sig", errors="replace") as f:
+                    text = f.read()
+                for line, why in half_character_problems(text):
+                    out.append("%s:%d: %s" % (os.path.relpath(path, root), line, why))
+    return out
+
+
 def culture_scan(root):
     """The rules that read code (the culture rule, a char[] changed in place) over every .cs file under root's
     Assets/WolfArena/Scripts: one line per finding."""
@@ -1295,7 +1357,7 @@ def main():
             problem(line)
     for line in godot_version_problems(ROOT) + release_table_problems(ROOT) + port_map_problems(ROOT):
         problem(line)
-    for line in culture_scan(ROOT):
+    for line in culture_scan(ROOT) + half_character_scan(ROOT):
         problem(line)
 
     settings = os.path.join(ROOT, "ProjectSettings", "ProjectSettings.asset")

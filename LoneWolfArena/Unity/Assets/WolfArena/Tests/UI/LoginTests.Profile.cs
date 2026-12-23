@@ -277,7 +277,7 @@ namespace WolfArena.UI.Tests
         {
             Services.Reset();
             Services.Register<IUiFonts>(fonts);
-            Login.ForgetArtForTests();
+            Login.ForgetPictures();
             Assert.That(Login.AvatarTexture("desert"), Is.Null, "the outfits are Game.avatar_ids()'s");
             Services.Register<GameState>(game);
             Assert.That(Login.AvatarTexture("desert"), Is.Not.Null, "asked again once there is one");

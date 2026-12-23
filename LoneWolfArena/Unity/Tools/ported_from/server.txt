@@ -28,7 +28,9 @@ scripts/server_api.gd 2e3ed58 2e3ed58
   (ServerConfig.BaseUrlFrom, ServerConfig.PlayerBuild): ServerQueueTests (the dead port without the variable, the
   variable over it, a player build's BASE_URL), StatusProbeUrlTests (the debug overlay's probe asks BaseUrl() too);
   a player build's own wiring (the #else of ServerConfig.PlayerBuild and EnvUrl, which only an APK runs):
-  Dotnet/WolfArena.PlayerBuild.Tests PlayerBuildServerTests (Server built with a player's defines). CATCH-UP gguard,
+  Dotnet/WolfArena.PlayerBuild.Tests PlayerBuildServerTests (Server built with a player's defines). The goldens app,
+  which holds the tests and no game, is no player build either: its build alone has the define WA_GOLDENS (ServerQueueTests
+  OnAPhoneTheGoldensAppAloneMayBeGivenAnotherServer, ReleaseModeTests). CATCH-UP gguard,
   DONE at 2e3ed58 (the Godot game's own dead default, outside an exported game: base_url_for): signing.json's base
   and signed cases without LW_SERVER_URL say http://127.0.0.1:9 now, so ServerSigningTests.GoldenBaseUrl reads every
   case as a run's that is no player build (BaseUrlFrom(env, false); ServerConfig.DeadUrl without the variable), and
@@ -196,10 +198,11 @@ scripts/server_api.gd 2e3ed58 2e3ed58
   Cloud.InSession() (the referee's match has no relay session); ServerApi.ResultDue() = PaidMatchNow() and the
   IPaidResult's ResultDue is the one choke point (ReportResult, the results screen's plate, the prize banner), Beat
   returns while !PaidMatchNow(); UnbindPaid when the result is reported, the room match ends or never came
-  (RoomsHooks.EndMatch) and a lobby shows (Lobby.Ready); a new Paid unbinds. The lobby's notice before TRAINING or a
-  bot match while PaidStartedUnbound (TakePaidNotice, once a challenge; RoomTexts.PAID_NOT_STARTED_TITLE "PAID MATCH"
-  is this port's, G1 names no title): the host's text while its /start's roster is seated (StartAgainNow, RosterKey:
-  the server's sameRoster), everyone else's otherwise. The pin's checks that report or beat bind first
+  (RoomsHooks.EndMatch) and a lobby shows (Lobby.Ready); a new Paid unbinds. While a paid challenge holds this phone no
+  TRAINING, bot or local match starts: the lobby (Lobby.LoadMatch) and PLAY WITHOUT INTERNET (App's LanHooks) say why each
+  time (LocalMatchWhy, Godot's local_match_why: PAID_ROOM_TEXT before its START, PAID_WAIT_TEXT from then on; the title is
+  PAID_MATCH_TITLE), and one whose match never comes is let go once its room is gone (ForgetUnplayed, ServerApi.Seat.cs;
+  gap_money.txt THE SEAT OF A STARTED PAID MATCH). The pin's checks that report or beat bind first
   (ServerUnitTests.ItsRoomsMatch, RefereeMatchStarts; ServerPaidGoldenTests binds a started "paid" step and checks
   the pin's result_due on PaidResult.ResultDue(Paid)); the G1_* tests in ServerUnitTests.Paid.cs.
   The paid result sent again (Not as Godot at the pin: Godot's fix of the same bug, in the same commit): a /result the

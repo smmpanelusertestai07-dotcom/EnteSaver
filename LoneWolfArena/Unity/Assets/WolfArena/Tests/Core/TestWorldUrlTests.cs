@@ -39,6 +39,8 @@ namespace WolfArena.Core.Tests
         [TestCase("1.2.3.example", "000000000000000000000000")]
         [TestCase("workers.dev.example", Gate)]                                       // (another domain, whatever it starts with)
         [TestCase("notworkers.dev", Gate)]
+        [TestCase("wolf-world-front.wolfarena.workers.dev", Gate)]                    // (the world beside the live servers: its front)
+        [TestCase("wolf-world-front.another-name.workers.dev", Gate)]
         public void AnAddressIsHttpsAHostAndAGate(string host, string gate)
         {
             string text = "https://" + host + "/" + gate;
@@ -133,6 +135,13 @@ namespace WolfArena.Core.Tests
                 ("https://workers.dev/" + Gate, "a live server's"),
                 ("https://anything.workers.dev/" + Gate, "a live server's"),
                 ("https://a.b.c.workers.dev/" + Gate, "a live server's"),
+                // the test world beside them has one name; nothing that only looks like it
+                ("https://wolf-world-front.workers.dev/" + Gate, "a live server's"),
+                ("https://wolf-world-front.a.b.workers.dev/" + Gate, "a live server's"),
+                ("https://x.wolf-world-front.wolfarena.workers.dev/" + Gate, "a live server's"),
+                ("https://wolf-world-fronts.wolfarena.workers.dev/" + Gate, "a live server's"),
+                ("https://my-wolf-world-front.wolfarena.workers.dev/" + Gate, "a live server's"),
+                ("https://wolf-world-api.wolfarena.workers.dev/" + Gate, "a live server's"),
             })
                 yield return new TestCaseData(text, why);
         }
@@ -163,6 +172,8 @@ namespace WolfArena.Core.Tests
             Assert.That(TestWorldUrl.IsLiveHost("workers.dev"), Is.True);
             foreach (string other in new[] { null, "", "world.invalid", "xworkers.dev", "workers.dev.example", "workers-dev.example" })
                 Assert.That(TestWorldUrl.IsLiveHost(other), Is.False, other ?? "null");
+            Assert.That(TestWorldUrl.IsLiveHost(TestWorldUrl.WORLD_FRONT + ".wolfarena.workers.dev"), Is.False, "the test world's front is no live server");
+            Assert.That(TestWorldUrl.LIVE_HOSTS, Has.None.StartsWith(TestWorldUrl.WORLD_FRONT), "and no live server has its name");
         }
 
         [Test]

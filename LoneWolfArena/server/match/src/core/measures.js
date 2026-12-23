@@ -14,7 +14,8 @@
 //               never from a still look onto the target
 // R and S read only ticks with the phone's own input: on a tick whose input was missing the room
 // held the last one (TIMING), so a stalled phone's look stands still and then jumps, and a shot
-// there is the room's held trigger, not the player's decision.
+// there is the room's held trigger, not the player's decision. Nor do they read the second after the
+// room itself stood still (stood): a player turned onto his enemy meanwhile, and is on him at once.
 //   H heads     the same hits, and the ones with a head part that was not the drag headshot
 //   A range     gun shots aimed within 3 degrees of a standing enemy in sight more than 40 m away,
 //               and the ones that hit one of those enemies
@@ -66,7 +67,13 @@ export class Measures {
     this.held = new Uint8Array(N * RING);              // 1: no input of the phone's on that tick
     this.enc = new Float64Array(N * N).fill(-1);       // an open encounter's start (view time), else -1
     this.lastHit = new Float64Array(N * N).fill(-1e9); // the tick of the viewer's last gun hit on the target
+    this.quiet = -1;                                   // R and S read nothing up to this tick (stood)
     this.c = new Int32Array(N * K);
+  }
+
+  /** The room stood still after tick n: what a player saw and turned to meanwhile it knows nothing of. */
+  stood(n) {
+    this.quiet = n + this.M.REACT_WINDOW;
   }
 
   /** After the step of tick n: every fighter's look on it, and whether the phone gave it. */
@@ -103,7 +110,7 @@ export class Measures {
     const s0 = Math.max(n - this.back + 1, m.fightStart);
     if (!this._lookAt(v.slot, s0, _d)) return;
     C.poseAt(t, s0 < n ? s0 : -1, _pose);
-    C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, C.POSES[_pose.stance].chest, _p);
+    C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, C.POSES[_pose.stance].chest, _p, _pose.ax, _pose.az);
     if (offBody(_d, rig.ox, rig.oy, rig.oz, _p, this.M.BODY_R) <= this.M.ENC_OFF) return;
     this.enc[k] = s0;
     this.c[v.slot * K + ENC]++;
@@ -116,13 +123,13 @@ export class Measures {
   shot(f, rig, dragged, tally) {
     const m = this.match, n = m.tick, N = this.N, c = this.c, base = f.slot * K;
     const view = f.view >= 0 ? f.view : n;
-    const own = !this._heldNow(f.slot);                // the phone's own trigger and look on this tick
+    const own = n > this.quiet && !this._heldNow(f.slot);   // the phone's own trigger and look on this tick
     // A: the enemies in sight more than 40 m away that the shot was aimed at
     let aimed = 0, rangeHit = false;
     for (const o of m.fighters) {
       if (!o || o.team === f.team || !o.standing() || this.seenUntil[f.slot * N + o.slot] < n) continue;
       C.poseAt(o, view, _pose);
-      C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, C.POSES[_pose.stance].chest, _p);
+      C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, C.POSES[_pose.stance].chest, _p, _pose.ax, _pose.az);
       const dx = _p.x - rig.ox, dy = _p.y - rig.oy, dz = _p.z - rig.oz, l = Math.hypot(dx, dy, dz);
       if (l <= this.M.RANGE_M) continue;
       if (angle(rig.dx, rig.dy, rig.dz, dx / l, dy / l, dz / l) > this.M.RANGE_CONE) continue;
@@ -159,8 +166,8 @@ export class Measures {
   _snapped(f, t, rig, n, view) {
     C.poseAt(t, view, _pose);
     const pose = C.POSES[_pose.stance];
-    C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, pose.chest, _p);
-    C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, pose.head, _h);
+    C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, pose.chest, _p, _pose.ax, _pose.az);
+    C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, pose.head, _h, _pose.ax, _pose.az);
     const ry = f.recoilYaw * DEG, rp = f.recoilPitch * DEG;
     for (let j = n; j >= n - 1; j--) {
       // (a held tick does not turn; the still window below holds the turn's start tick)
@@ -226,7 +233,7 @@ export class Measures {
   }
 }
 
-const _pose = { x: 0, y: 0, z: 0, yaw: 0, stance: 0 };
+const _pose = { x: 0, y: 0, z: 0, yaw: 0, stance: 0, ax: 0, az: 0 };
 const _p = { x: 0, y: 0, z: 0 };
 const _h = { x: 0, y: 0, z: 0 };
 const _d = { x: 0, y: 0, z: 0 };

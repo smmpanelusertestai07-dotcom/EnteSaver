@@ -402,7 +402,7 @@ namespace WolfArena.Core.Crypto.Tests
             Assert.That(KeyCodec.TextBuffer(""), Is.Empty);
             Assert.That(KeyCodec.TextBuffer("a"), Is.EqualTo(new byte[] { 0x61, 0 }));
             Assert.That(KeyCodec.TextBuffer("é\U0001F43A"), Is.EqualTo(new byte[] { 0xc3, 0xa9, 0xf0, 0x9f, 0x90, 0xba, 0 }));
-            Assert.That(KeyCodec.TextBuffer("\ud800"), Is.EqualTo(new byte[] { 0xef, 0xbf, 0xbd, 0 }), "a lone surrogate is U+FFFD");
+            Assert.That(KeyCodec.TextBuffer(new string('\ud800', 1)), Is.EqualTo(new byte[] { 0xef, 0xbf, 0xbd, 0 }), "a lone surrogate is U+FFFD");
             Assert.That(KeyCodec.FileBuffer(new byte[] { 1, 2 }), Is.EqualTo(new byte[] { 1, 2, 0 }));
             Assert.That(KeyCodec.ParsePrivate(KeyCodec.TextBuffer(""), out KeyError why), Is.Null);
             Assert.That(why, Is.EqualTo(KeyError.Empty));

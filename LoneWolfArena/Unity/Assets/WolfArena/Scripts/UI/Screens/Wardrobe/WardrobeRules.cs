@@ -61,7 +61,10 @@ namespace WolfArena.UI
         /// to 16 px over the bottom; the grid's gaps (both ways) and the column's.</summary>
         public const int GRID_GAP = 10;
         public const float COL_LEFT = 26f + 150f + 12f;
-        public const float COL_RIGHT = COL_LEFT + 3f * 168f + 2f * GRID_GAP;
+        /// <summary>The list's bar (UiScrollBar.DEFAULT_SCROLL_MIN): Godot's column grows by it, as its ScrollContainer's minimum
+        /// is the content and the shown bar.</summary>
+        public const float LIST_BAR = 8f;
+        public const float COL_RIGHT = COL_LEFT + 3f * 168f + 2f * GRID_GAP + LIST_BAR;
         public const float COL_TOP = 74f;
         public const float COL_BOTTOM = -16f;
 

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { DAY, IST_OFFSET } from '../src/config.js';
-import { MIN, NOTES_GONE, Player, T0, audit, bought, buyCoins, challenge, clock, fakePay, get, giftsWithinBought, give, hello, makeEnv, makeKeys, players, post, q, q1, setCfg, startWith, wallet } from './helpers.mjs';
+import { MIN, NOTES_GONE, Player, T0, audit, bought, buyCoins, challenge, clock, fakePay, get, giftsWithinBought, give, hello, makeEnv, makeKeys, players, post, postOfMany, q, q1, setCfg, startWith, wallet } from './helpers.mjs';
 import worker from '../src/index.js';
 
 before(async () => {
@@ -18,7 +18,7 @@ after(() => clock.restore());
 const realEnv = (cfg) => makeEnv({ TEST_MODE: 'false' }, { signup_bonus: 0, ...cfg });
 let ops = 0;
 const newOp = () => `op_${String(++ops).padStart(4, '0')}_0123456789ab`;
-const gift = (env, from, to, amount, op = newOp()) => post(env, from, '/v1/gift', { to: typeof to === 'string' ? to : to.id, amount, op });
+const gift = (env, from, to, amount, op = newOp()) => postOfMany(env, from, '/v1/gift', { to: typeof to === 'string' ? to : to.id, amount, op });
 const W = (coins, win_coins) => ({ coins, win_coins, deposit: coins - win_coins });
 const giftRows = (env) => q(env, "SELECT pid, d, w, ref, note FROM ledger WHERE kind = 'gift' ORDER BY n");
 

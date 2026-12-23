@@ -7,10 +7,10 @@
 // time with the queue near where the clock steers it; 5 FPS, the limit, comes late, never early. A paused app, a frozen
 // line and a reconnect send no catch-up and are on time again within a second; a reconnect keeps D; the round trip
 // stepping up and down; a way up that slows a little (THE LATE HOLD: on time again within a second); a room that
-// stalls and skips ticks; a way up that slows down and drains (and one slow for longer than the line at its best is
-// remembered: one burst early, once); a line that stays slower (on time again within seconds, itself again at any moment
-// and again and again); the phone's clock passing 2^32 ms; the line's jitter, the contract's limit. An honest phone is
-// never near KICK IMPOSSIBLE. Each test prints its numbers (the lane's report quotes them).
+// stalls and skips ticks, once and twice; a way up that slows down and drains (and one slow for longer than the line at
+// its best is remembered: one burst early, once); a line that stays slower (on time again within seconds, itself again
+// at any moment and again and again); the phone's clock passing 2^32 ms; the line's jitter, the contract's limit. An
+// honest phone is never near KICK IMPOSSIBLE. Each test prints its numbers (the lane's report quotes them).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -594,6 +594,42 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(after.OnTimeShare, Is.AtLeast(0.999));
             Assert.That(after.QueueMean, Is.EqualTo(2).Within(0.2));
             Assert.That(after.TickErrorMax, Is.AtMost(1.0), "tick_now follows the room's new clock");
+        }
+
+        [Test]
+        public void ARoomThatStandsStillTwiceIsFollowedAtOnceBothTimes()
+        {
+            // The second time comes before the room has stepped past the newest tick the phone sent in the first: the
+            // early bit tells of this run's ticks, and not only of those of the run the first early rebase replaced
+            // (THE LINE AT ITS BEST). 12 matches each: the room stands still 400 to 1700 ms, 100 to 1000 ms apart.
+            double[] stands = { 400, 700, 1000, 1700 }, moves = { 100, 300, 1000 };
+            foreach ((double wayMs, double fps) in new[] { (40.0, 60.0), (40.0, 12.0), (100.0, 30.0), (200.0, 60.0) })
+            {
+                string name = "the room stood still twice, " + F(2 * wayMs, "0") + " ms there and back, " + F(fps, "0") + " FPS";
+                double sum = 0, worst = 1;
+                for (int k = 0; k < 12; k++)
+                {
+                    var m = new SimMatch((ulong)(300 + k), 2, wayMs, wayMs, 5);
+                    m.Phone.FrameMs = 1000 / fps;
+                    double at = 12000 + k * 13.7;
+                    for (int i = 0; i < 2; i++, at += stands[k % 4] + moves[k % 3])
+                    {
+                        m.RunUntil(at - 10);
+                        m.Room.StallFrom = at;
+                        m.Room.StallUntil = at + stands[k % 4];
+                    }
+                    // from a round trip and three frames after the second standstill's end on
+                    double from = at - moves[k % 3] + 2 * wayMs + 3000 / fps + 45;
+                    m.RunUntil(from + 1500);
+                    double share = Look(m, from, from + 1000).OnTimeShare;
+                    sum += share / 12;
+                    worst = Math.Min(worst, share);
+                    Assert.That(m.Room.Duplicate, Is.EqualTo(0), name + ": no tick twice");
+                    Assert.That(m.Room.Kicks, Is.EqualTo(0), name);
+                }
+                TestContext.WriteLine(name + ": on time in the second after it " + F(100 * sum, "0.0") + " %, at worst " + F(100 * worst, "0.0") + " %");
+                Assert.That(sum, Is.AtLeast(0.95), name);
+            }
         }
 
         [Test]

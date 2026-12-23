@@ -48,8 +48,17 @@ namespace WolfArena.Server.Tests
                 + "first. You can also withdraw your diamonds first (COINS, WITHDRAW)."));
             Assert.That(DeleteMoneyNote.Note(false, 0, 0, false), Is.EqualTo("Coins and diamonds stay on the game's server. Only "
                 + "your recovery code brings them back (RESTORE COINS). Make sure you have it written down."));
+        }
+
+        [Test]
+        public void TheCodesOwnLinesSayToKeepItSecret()
+        {
+            // Not as Godot, whose two lines end in "It is never sent anywhere.": RESTORE COINS sends the code to the game's
+            // server, and any player who types it there gets the coins (/v1/recover asks for nothing else).
             Assert.That(DeleteMoneyNote.CODE_TEXT, Is.EqualTo("Write this code down. RESTORE COINS on a new phone or after a "
-                + "reinstall takes it and brings your coins and diamonds back. It is never sent anywhere."));
+                + "reinstall takes it and brings your coins and diamonds back. Show it to nobody: whoever has it can take them."));
+            Assert.That(CoinsTexts.RECOVERY_WHY, Is.EqualTo("Write it down to keep your coins and diamonds on a new phone: "
+                + "RESTORE COINS there takes it. Show it to nobody: whoever has it can take them."));
         }
 
         [Test]

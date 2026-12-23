@@ -228,6 +228,10 @@ namespace WolfArena.UI
         /// solo view's spot over the chat strip), its top-left in panel points; null (Vector2.INF): under the hero.</summary>
         public Func<Vector2?> PillPlace;
 
+        /// <summary>The lobby has a place for the voice pill and does not know it yet: its elements get their places with the
+        /// first layout, after the first frame (Godot's have them at once). The pill is not drawn until then.</summary>
+        public Func<bool> PillWaits;
+
         /// <summary>Game.cloud: the game's online service once something asked for it (null before): the rooms' part of
         /// lobby_friends.gd process and on_lobby_exit (SocialLobby.Rooms). Null with CloudService: no rooms' part.</summary>
         public Func<Cloud> GameCloud;

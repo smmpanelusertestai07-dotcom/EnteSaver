@@ -729,7 +729,7 @@ namespace WolfArena.UI.Tests
         Cloud OwnCloudRooms()
         {
             var cloud = new Cloud(null, clock, null, null, null, null) { MyId = "a", Status = "online", Restore = new LookingUp() };
-            RoomsHooks.Link = SocialRooms.Link(cloud, null, () => clock.Ms);
+            RoomsHooks.Link = SocialRooms.Link(cloud);
             return cloud;
         }
 

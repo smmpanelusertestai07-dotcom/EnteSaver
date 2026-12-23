@@ -91,9 +91,9 @@ export async function verifySig(key, text, sigB64) {
 // Whether the challenge `c` (an SQL name: the table or its alias) has a roster player who has not
 // entered its match: no beat since START (START sets each one's beat to the START time) and no
 // report. While one has not, nothing decides the match before NOSTART after START; from then on it
-// is void when nobody entered it, else the votes of those who entered decide and a missing player
-// has no vote (src/settle.js decide, whose isMissing is this rule in JS: design/MONEY_AUTO.txt R8,
-// R9).
+// is void when nobody of one side entered it, else the votes of those who entered decide and a
+// missing player has no vote (src/settle.js decide, whose isMissing is this rule in JS:
+// design/MONEY_AUTO.txt R8, R9).
 export const missingSql = (c) =>
   `(${c}.started > 0 AND EXISTS (SELECT 1 FROM entries x WHERE x.tid = ${c}.tid AND x.st = 'in' AND x.vote IS NULL AND x.beat <= ${c}.started))`;
 
@@ -236,6 +236,13 @@ export async function authenticate(cx) {
   await take(cx, h, acct);
   if (cx.gate) await accountGate(cx, acct);
   return acct;
+}
+
+// The caller's row as a call's own batch reads it. The account may go between authenticate and that
+// batch (the admin panel's DELETE): 401 "hello" then, as for an id the server does not know.
+export function present(row) {
+  if (!row) throw new HttpError(401, 'hello');
+  return row;
 }
 
 // The gates that ask for the 18+ statement while the runtime setting adult_only is on.

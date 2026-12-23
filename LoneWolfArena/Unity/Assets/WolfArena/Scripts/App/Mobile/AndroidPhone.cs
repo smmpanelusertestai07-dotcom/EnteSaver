@@ -1,14 +1,15 @@
 // The mobile lane (sp-mobile): Assets/WolfArena/Scripts/App/Mobile/AndroidPhone.cs. The Android services PhoneHost asks
-// (ConnectivityManager, PowerManager, AudioManager, SystemClock, the files folder's free space, the app's page in the
-// settings), through Unity's JNI
-// helpers; asked every second or few, never per frame. Every call is guarded: a missing service, an old Android or a
-// refused call answers "nothing to say" and is logged once, so no phone and no setting can crash the game through here.
-// Off a phone (the Editor, tests) it answers as a phone with nothing to say. Tests: Tests/App/PhoneHostTests.cs gives
-// PhoneHost a stand-in (IPhoneCalls).
+// (ConnectivityManager, PowerManager, AudioManager, ActivityManager, SystemClock, the files folder's free space, the app's
+// page in the settings), through Unity's JNI helpers; asked every second or few, never per frame, and for the memory on
+// another thread. Every call is guarded: a missing service, an old Android or a refused call answers "nothing to say"
+// and is logged once, so no phone and no setting can crash the game through here. Off a phone (the Editor, tests) it
+// answers as a phone with nothing to say. Tests: Tests/App/PhoneHostTests.cs gives PhoneHost a stand-in (IPhoneCalls).
 using System;
 using UnityEngine;
 using WolfArena.Core;
 #if UNITY_ANDROID && !UNITY_EDITOR
+using System.Diagnostics;
+using System.Threading;
 using UnityEngine.Android;
 #endif
 
@@ -41,6 +42,14 @@ namespace WolfArena.App
         /// <summary>The bytes the game may still write in its files folder (getFilesDir().getUsableSpace()); -1 where it
         /// cannot tell.</summary>
         long FreeBytes();
+
+        /// <summary>Asks for the phone's memory (ActivityManager.getMemoryInfo()): MemoryTold has the answer some frames later. The
+        /// question goes to another process, which reads the kernel's own counts for it: more than a frame of a cheap phone
+        /// should wait for, so it is asked on another thread. One question at a time.</summary>
+        void AskMemory();
+
+        /// <summary>The answer to AskMemory, once; false while there is none (asked every frame: nothing is allocated).</summary>
+        bool MemoryTold(out PhoneMemory memory);
     }
 
     /// <summary>Android's answers through JNI (see the file's head).</summary>
@@ -270,6 +279,107 @@ namespace WolfArena.App
                 return -1;
             }
         }
+
+        // The question about the memory. What it needs of Java is found once, on the main thread: Java's objects are held for the
+        // app's life, and with its methods and fields they are good on every thread. The other thread only calls and reads.
+        const int NOT_ASKED = 0, ASKED = 1, TOLD = 2, REFUSED = 3, NEVER = 4;
+        volatile int memoryStep;              // (written last there, read first here: it hands memoryNow over)
+        PhoneMemory memoryNow;
+        AndroidJavaObject activities, memoryInfo;      // ActivityManager, and the MemoryInfo that it fills in
+        bool activitiesLooked;
+        IntPtr getMemoryInfo, availMem, threshold, lowMemory;
+        jvalue[] memoryArgs;
+        WaitCallback askMemory;
+
+        public void AskMemory()
+        {
+            if (memoryStep == ASKED || memoryStep == NEVER || (askMemory == null && !FindMemory()))
+                return;
+            memoryStep = ASKED;
+            ThreadPool.QueueUserWorkItem(askMemory);
+        }
+
+        bool FindMemory()
+        {
+            try
+            {
+                AndroidJavaObject am = Service("activity", ref activities, ref activitiesLooked);
+                if (am != null)
+                {
+                    memoryInfo = new AndroidJavaObject("android.app.ActivityManager$MemoryInfo");
+                    getMemoryInfo = AndroidJNI.GetMethodID(am.GetRawClass(), "getMemoryInfo", "(Landroid/app/ActivityManager$MemoryInfo;)V");
+                    availMem = AndroidJNI.GetFieldID(memoryInfo.GetRawClass(), "availMem", "J");
+                    threshold = AndroidJNI.GetFieldID(memoryInfo.GetRawClass(), "threshold", "J");
+                    lowMemory = AndroidJNI.GetFieldID(memoryInfo.GetRawClass(), "lowMemory", "Z");
+                    if (!JavaThrew() && getMemoryInfo != IntPtr.Zero && availMem != IntPtr.Zero && threshold != IntPtr.Zero && lowMemory != IntPtr.Zero)
+                    {
+                        memoryArgs = new[] { new jvalue { l = memoryInfo.GetRawObject() } };
+                        Action read = ReadMemory;
+                        askMemory = _ => AndroidJNI.InvokeAttached(read);      // (Java wants to know a thread that calls it)
+                        return true;
+                    }
+                    Failed("ActivityManager.MemoryInfo", new MissingMemberException());
+                }
+            }
+            catch (Exception e)
+            {
+                Failed("ActivityManager.getMemoryInfo", e);
+            }
+            memoryStep = NEVER;
+            return false;
+        }
+
+        void ReadMemory()       // (the other thread)
+        {
+            int step = REFUSED;
+            try
+            {
+                long before = Stopwatch.GetTimestamp();
+                AndroidJNI.CallVoidMethod(activities.GetRawObject(), getMemoryInfo, memoryArgs);
+                if (!JavaThrew())
+                {
+                    IntPtr info = memoryArgs[0].l;
+                    long free = AndroidJNI.GetLongField(info, availMem), limit = AndroidJNI.GetLongField(info, threshold);
+                    bool low = AndroidJNI.GetBooleanField(info, lowMemory);
+                    memoryNow = new PhoneMemory(free, limit, low, (Stopwatch.GetTimestamp() - before) * 1000.0 / Stopwatch.Frequency);
+                    step = TOLD;
+                }
+            }
+            catch (Exception)
+            {
+                step = REFUSED;                // (MemoryTold says it, on the main thread)
+            }
+            memoryStep = step;
+        }
+
+        /// <summary>The last call of AndroidJNI ended in one of Java's exceptions (it is cleared: the thread can go on).</summary>
+        static bool JavaThrew()
+        {
+            IntPtr thrown = AndroidJNI.ExceptionOccurred();
+            if (thrown == IntPtr.Zero)
+                return false;
+            AndroidJNI.ExceptionClear();
+            AndroidJNI.DeleteLocalRef(thrown);
+            return true;
+        }
+
+        public bool MemoryTold(out PhoneMemory memory)
+        {
+            int step = memoryStep;
+            if (step == TOLD)
+            {
+                memory = memoryNow;
+                memoryStep = NOT_ASKED;
+                return true;
+            }
+            memory = default;
+            if (step == REFUSED)
+            {
+                memoryStep = NEVER;           // (a phone that refuses once is not asked again)
+                Failed("ActivityManager.getMemoryInfo", new InvalidOperationException());
+            }
+            return false;
+        }
 #else
         // ---------------------------------------------------------------- not on a phone: nothing to say
 
@@ -281,6 +391,13 @@ namespace WolfArena.App
         public bool OpenAppSettings() => false;
         public bool ShouldExplain(string permission) => false;
         public long FreeBytes() => -1;
+        public void AskMemory() { }
+
+        public bool MemoryTold(out PhoneMemory memory)
+        {
+            memory = default;
+            return false;
+        }
 #endif
     }
 }

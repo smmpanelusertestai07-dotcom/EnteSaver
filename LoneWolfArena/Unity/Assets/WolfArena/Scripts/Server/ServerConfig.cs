@@ -223,13 +223,15 @@ namespace WolfArena.Server
         /// BaseUrl and never reads LW_SERVER_URL. The Unity Editor (its EditMode and PlayMode tests, uwrun's shots)
         /// and dotnet (the engine-free tests) are not. The defines say which, as EnvUrl reads them (UNITY_EDITOR;
         /// dotnet has no UNITY_5_3_OR_NEWER): this assembly is engine-free, so not UnityEngine's Application.isEditor,
-        /// which agrees with them in every Unity run.
+        /// which agrees with them in every Unity run. The goldens app is none either: it holds tests, no game, and its build
+        /// alone has the define WA_GOLDENS (WolfArena.EditorTools.GoldenBuild.Define), so that the server suites run on a phone
+        /// too, each against its own stand-in.
         /// </summary>
         public static bool PlayerBuild
         {
             get
             {
-#if UNITY_EDITOR || !UNITY_5_3_OR_NEWER
+#if UNITY_EDITOR || !UNITY_5_3_OR_NEWER || WA_GOLDENS
                 return false;
 #else
                 return true;
@@ -239,12 +241,13 @@ namespace WolfArena.Server
 
         /// <summary>
         /// The environment's LW_SERVER_URL (tests, a local server), read only where Godot reads it: never in an
-        /// exported game (Godot's "template" feature; here any player build), so a phone always talks to
-        /// BASE_URL. In the Unity Editor and under dotnet it is read (and without it they talk to DeadUrl).
+        /// exported game (Godot's "template" feature; here any player build: the read is not even in its code), so a
+        /// player's phone always talks to BASE_URL. In the Unity Editor, under dotnet and in the goldens app it is read (and
+        /// without it they talk to DeadUrl).
         /// </summary>
         public static string EnvUrl()
         {
-#if UNITY_EDITOR || !UNITY_5_3_OR_NEWER
+#if UNITY_EDITOR || !UNITY_5_3_OR_NEWER || WA_GOLDENS
             return Environment.GetEnvironmentVariable("LW_SERVER_URL") ?? "";
 #else
             return "";

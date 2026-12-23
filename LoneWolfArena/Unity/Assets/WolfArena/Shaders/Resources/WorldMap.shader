@@ -101,7 +101,7 @@ Shader "WolfArena/World Map"
             #pragma target 3.0
             #pragma vertex Vert
             #pragma fragment Frag
-            // The graphics levels: sun shadows off (LOW) or with one or two cascades, soft on HIGH and EXTREME;
+            // The graphics levels: sun shadows off (LOW) or, from MEDIUM up, in two splits with soft edges;
             // per-pixel additional lights (the fill) on every level (Forward: the project's rendering path).
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH

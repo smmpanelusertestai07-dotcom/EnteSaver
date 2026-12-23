@@ -1,15 +1,16 @@
 // lane gap_camera: Assets/WolfArena/Scripts/Net.Protocol/Match/MatchWallSpot.cs, assembly WolfArena.Net.Protocol
-// (engine-free, C# 9). WHERE THE ROOM WILL PUT A SHIELD WALL DOWN (server/match/src/core/combat.js wallSpot, which is
+// (engine-free, C# 9). WHERE THE ROOM WILL PUT A SHIELD WALL DOWN (server/match/src/core/combat.js ghostSpot, which is
 // fighter.gd shield_spot with player.gd wall_distance): along the aim, flat, nearer looking down and farther looking up,
 // 0.7 m short of what the map or a wall has in the way, at the thrower's own feet's height, facing along the aim; past
 // the thrower's own lying body, in front of a fighter in the way; nowhere when there is no room. The room alone puts the
-// wall down (WALL): this is for the ghost of the wall in hand (Game/Online/MatchControls.WallGhost.cs).
+// wall down (WALL; combat.js wallSpot: this spot on the wire's grid, at most 8 mm from it along each axis, next to a body
+// up to 4 cm): this is for the ghost of the wall in hand (Game/Online/MatchControls.WallGhost.cs).
 //   - The bodies' rules are the game's own (Core.Rules FighterBodies.WallLeast, WallClearOfBodies) on a roster of this
 //     one's own: Other puts each fighter near where the phone draws it, Clear takes them away.
 //   - The way ahead (`open`) is the caller's to measure: how far a ray runs free along the flat aim from RayUp over the
 //     feet, on the map and the walls (Reach is far enough).
 // Units: Godot's space, metres, radians. Allocates nothing once each fighter was there.
-// The golden: Goldens/Match/wall_spot.json, made by the server's wallSpot.
+// The golden: Goldens/Match/wall_spot.json, made by the server's ghostSpot.
 using System;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Combat;
@@ -24,7 +25,7 @@ namespace WolfArena.Net.Protocol.Match
         public const double RayUp = 1.0;
         /// How far that ray is worth asking: no wall goes farther (WallDistance's 3.4 m and the 0.6 m it looks past it).
         public const double Reach = 4.0;
-        // combat.js wallSpot: it looks this far past the spot, stands this far short of what it meets, and no nearer than this
+        // combat.js ghostSpot: it looks this far past the spot, stands this far short of what it meets, and no nearer than this
         const double Past = 0.6, Short = 0.7, Nearest = 0.9;
         const int MostOthers = 16;         // (a match has at most 8 fighters)
 

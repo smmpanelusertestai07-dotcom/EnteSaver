@@ -10,7 +10,7 @@ import {
 } from '../src/reports.js';
 import { rulesOf } from '../src/reportcheck.js';
 import { istDate, istDay } from '../src/util.js';
-import { D1Shim, MIGRATION_FILES, MIN, T0, clock, get, makeEnv, makeKeys, migrationSql, players, post, q, q1, sweep } from './helpers.mjs';
+import { D1Shim, MIGRATION_FILES, MIN, T0, clock, get, makeEnv, makeKeys, migrationSql, players, post, postOfMany, q, q1, sweep } from './helpers.mjs';
 import { TEST_RULES, addMatch, veteran } from './report_helpers.mjs';
 
 before(async () => {
@@ -240,7 +240,7 @@ test(`send: calls that overlap cannot pass the caps: ${REPORTS_PER_DAY} of 25 at
   // place) leave exactly REPORTS_PER_DAY reports and as many slots of the day
   const env = makeEnv();
   const [a, b] = await players(env, 2);
-  const all = await Promise.all(Array.from({ length: 25 }, (_, i) => send(env, a, body(b, { ctx_id: `q-par${i}` }))));
+  const all = await Promise.all(Array.from({ length: 25 }, (_, i) => postOfMany(env, a, '/v1/reports/send', body(b, { ctx_id: `q-par${i}` }))));
   const statuses = all.map((r) => (r.status === 200 ? 200 : `${r.status} ${r.body.err}`));
   assert.deepEqual(statuses.filter((x) => x === 200).length, REPORTS_PER_DAY, JSON.stringify(statuses));
   assert.deepEqual(statuses.filter((x) => x !== 200), Array(25 - REPORTS_PER_DAY).fill('429 reports'));

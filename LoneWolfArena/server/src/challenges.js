@@ -1,4 +1,4 @@
-// PAID CUSTOM challenges: the list, create, the challenge page, join, leave, cancel, invite,
+// PAID CUSTOM challenges: the list, create, the challenge page, join, leave, kick, cancel, invite,
 // start, beat and result.
 //
 // Every coin change is one D1 batch (one transaction) that starts with a conditional statement
@@ -7,13 +7,14 @@
 // runs only where that token is stamped, so the balance change, its ledger row and the entry
 // change happen together or not at all. The schema adds a second net (balances never negative,
 // one entry per player and challenge, one live entry per player).
-import { INVITE_GAP, INVITE_TTL, LOBBY_INVITES, MATCH_MAX, OPEN_LIST, OPEN_MAX, SIZES } from './config.js';
-import { authenticate } from './auth.js';
+import { DAY, INVITE_GAP, INVITE_TTL, LOBBY_INVITES, MATCH_MAX, OPEN_LIST, OPEN_MAX, SIZES } from './config.js';
+import { authenticate, present } from './auth.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { cfgOf } from './settings.js';
-import { integrityOf, refuseIntegrity, votesInRoom } from './match.js';
-import { loadSnap, refund, refundTail, settleActive, settleSnap, snapStatements, toSnap } from './settle.js';
+import { integrityOf, refereeThere, refuseBanned, refuseIntegrity, votesInRoom } from './match.js';
+import { loadSnap, refereed, refereedSql, refund, refundTail, settleActive, settleSnap, snapStatements, toSnap } from './settle.js';
 import { noteRows } from './notify.js';
+import { KICKED } from './pay.js';
 import { ID_RE, cleanText, randomHex } from './util.js';
 
 const PAID = new Set(['paid', 'in', 'won', 'lost']);
@@ -88,11 +89,25 @@ export const appOf = (v) => (v === undefined || v === null ? 'godot' : APPS.has(
 // of a paid room is never refused for it (its player paid). Only the sig is read; the report is never
 // stored or logged.
 
+// A BANNED PLAYER (src/match.js refuseBanned: the bans a match ticket refuses) neither makes nor joins a
+// paid room: 403 "banned" {until, level, reason} at the same place, before any coin moves. A ban that
+// comes after he paid takes nothing from him: the room goes on with him, and its seat is his.
+
+// ROOMS A DAY (the runtime setting paid_rooms_day_max, 0: no limit): how many rooms an account makes in
+// 24 hours, and pays into, twice as many, counted inside each gate, so two calls at once never pass it
+// together: 429 "slow" {what: "paid_rooms"}, nothing written. Nothing else is ever refused for it: a
+// leave, a cancel and a START always go. (Every room and every fee is a row that is kept for good.)
+const overDay = () => new HttpError(429, 'slow', { what: 'paid_rooms' });
+const madeSql = (host, since) => `(SELECT COUNT(*) FROM challenges d WHERE d.host = ${host} AND d.created > ${since})`;
+const feesSql = (pid, since) => `(SELECT COUNT(*) FROM ledger l WHERE l.pid = ${pid} AND l.kind = 'fee' AND l.at > ${since})`;
+
 // POST /v1/t/create {code, name, size, fee, rules, public, pw, app?, integrity?} -> {tid, coins,
 // win_coins}. The host needs the fee in coins but pays nothing now: the fee is taken at the start (a
-// cancel before that costs nothing). fee: one of the runtime setting `fees`. app: "unity" from the
-// Unity game (none: the Godot game), kept on the challenge. 403 "integrity" (THE INTEGRITY REPORT),
-// 409 "busy" (an active challenge already), 402 "coins".
+// cancel before that costs nothing). fee: one of the runtime setting `fees`; size: one of `paid_sizes`
+// (one of SIZES that is not offered now: 403 "off" {what: "paid_size"}). app: "unity" from the Unity
+// game (none: the Godot game), kept on the challenge. 403 "integrity" (THE INTEGRITY REPORT), 403
+// "banned" (A BANNED PLAYER), 409 "busy" (an active challenge already), 402 "coins", 429 "slow" (ROOMS A
+// DAY).
 export async function create(cx) {
   const b = parseJson(cx.raw);
   const cfg = await cfgOf(cx);
@@ -106,7 +121,9 @@ export async function create(cx) {
   const app = appOf(b.app);
   if (code === null || name === null || size === null || fee === null || rules === null || pub === null || pw === null || app === null) throw bad();
   const me = await authenticate(cx);
+  if (!cfg.paid_sizes.includes(size)) throw new HttpError(403, 'off', { what: 'paid_size' });
   refuseIntegrity(cfg, integrityOf(b.integrity));
+  await refuseBanned(cx.env, me.id, cx.now);
   const acct = await settleActive(cx.env, me, cx.now);
   if (acct.active) throw new HttpError(409, 'busy');
   if (acct.coins < fee) throw new HttpError(402, 'coins');
@@ -114,23 +131,29 @@ export async function create(cx) {
   const tid = randomHex(8);
   const op = randomHex(16);
   const now = cx.now;
+  const most = cfg.paid_rooms_day_max;
   const r = await db.batch([
     db
       .prepare(`INSERT INTO challenges (tid, op, host, host_name, name, code, fee, size, total, public, pw, rules, created, deadline, app)
         SELECT ?1, ?2, a.id, a.name, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14 FROM accounts a
         WHERE a.id = ?3 AND a.closed = 0 AND a.coins >= ?6
-          AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.pid = ?3 AND e.st IN ('paid', 'in'))`)
-      .bind(tid, op, acct.id, name, code, fee, size, 2 * size, pub ? 1 : 0, pw ? 1 : 0, rules, now, now + OPEN_MAX, app),
+          AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.pid = ?3 AND e.st IN ('paid', 'in'))
+          AND (?15 = 0 OR ${madeSql('?3', '?16')} < ?15)`)
+      .bind(tid, op, acct.id, name, code, fee, size, 2 * size, pub ? 1 : 0, pw ? 1 : 0, rules, now, now + OPEN_MAX, app, most, now - DAY),
     db
       .prepare(`INSERT INTO entries (tid, pid, name, amt, st, joined, op, held)
         SELECT tid, host, host_name, fee, 'paid', created, op, 0 FROM challenges WHERE tid = ?1 AND op = ?2`)
       .bind(tid, op),
-    db.prepare('SELECT coins, win_coins, (SELECT tid FROM entries WHERE pid = ?1 AND st IN (\'paid\', \'in\')) AS active FROM accounts WHERE id = ?1').bind(acct.id),
+    db
+      .prepare(`SELECT coins, win_coins, (SELECT tid FROM entries WHERE pid = ?1 AND st IN ('paid', 'in')) AS active,
+          ${madeSql('?1', '?2')} AS made FROM accounts WHERE id = ?1`)
+      .bind(acct.id, now - DAY),
   ]);
-  const after = r[2].results[0];
+  const after = present(r[2].results[0]);
   if (r[0].meta.changes !== 1) {
-    if (after?.active) throw new HttpError(409, 'busy');
-    if (!after || after.coins < fee) throw new HttpError(402, 'coins');
+    if (after.active) throw new HttpError(409, 'busy');
+    if (after.coins < fee) throw new HttpError(402, 'coins');
+    if (most > 0 && after.made >= most) throw overDay();
     throw new HttpError(409, 'state');
   }
   return ok({ tid, coins: after.coins, win_coins: after.win_coins }, now);
@@ -168,21 +191,26 @@ export async function getOne(cx, tid) {
 
 // POST /v1/t/<tid>/join {app?, integrity?} -> {coins, win_coins}: pays the fee (DEPOSIT coins first,
 // WINNING coins for the rest: entries.win_amt). 409 "state" (not open), "full", "busy"; 402 "coins";
-// 403 "integrity" (THE INTEGRITY REPORT), before anything else of the challenge is read.
+// 403 "integrity" (THE INTEGRITY REPORT) and "banned" (A BANNED PLAYER), before anything else of the
+// challenge is read; 403 "kicked" (kick); 429 "slow" (ROOMS A DAY).
 // While the runtime setting paid_same_app is on, a join from another app than the challenge's
 // (app: "unity" from the Unity game, none from the Godot game) is 409 "other_app" and pays nothing:
 // the two games' matches never meet. Joining a challenge one is in already answers ok (a repeated
-// call changes nothing, and is never refused for its integrity report: he paid).
+// call changes nothing, and is never refused for its integrity report or a ban: he paid).
 export async function join(cx, tid) {
   const b = parseJson(cx.raw);
   const app = appOf(b.app);
   if (app === null) throw bad();
   const me = await authenticate(cx);
   const cfg = await cfgOf(cx);
-  if (me.active !== tid) refuseIntegrity(cfg, integrityOf(b.integrity));
+  if (me.active !== tid) {
+    refuseIntegrity(cfg, integrityOf(b.integrity));
+    await refuseBanned(cx.env, me.id, cx.now);
+  }
   const acct = await settleActive(cx.env, me, cx.now);
   if (acct.active === tid) return ok({ coins: acct.coins, win_coins: acct.win_coins }, cx.now);
   const sameApp = cfg.paid_same_app === true;
+  const most = 2 * cfg.paid_rooms_day_max;
   const db = cx.env.DB;
   const op = randomHex(16);
   const now = cx.now;
@@ -196,10 +224,11 @@ export async function join(cx, tid) {
           AND (?5 = 0 OR c.app = ?6)
           AND (SELECT COUNT(*) FROM entries x WHERE x.tid = ?1 AND x.st = 'paid') < c.total
           AND NOT EXISTS (SELECT 1 FROM entries y WHERE y.pid = ?2 AND y.st IN ('paid', 'in'))
+          AND (?7 = 0 OR ${feesSql('?2', '?8')} < ?7)
         ON CONFLICT (tid, pid) DO UPDATE SET st = 'paid', amt = excluded.amt, name = excluded.name,
           joined = excluded.joined, op = excluded.op, held = 1, win_amt = excluded.win_amt, team = -1, beat = 0, vote = NULL, voted = 0, cheat = 0, prize = 0
         WHERE entries.st = 'left'`)
-      .bind(tid, acct.id, op, now, sameApp ? 1 : 0, app),
+      .bind(tid, acct.id, op, now, sameApp ? 1 : 0, app, most, now - DAY),
     db
       .prepare(`UPDATE accounts SET coins = coins - (SELECT amt FROM entries WHERE tid = ?1 AND pid = ?2),
           win_coins = win_coins - (SELECT win_amt FROM entries WHERE tid = ?1 AND pid = ?2) WHERE id = ?2 AND ${mine}`)
@@ -211,19 +240,22 @@ export async function join(cx, tid) {
       .bind(tid, acct.id, op, now),
     db
       .prepare(`SELECT a.coins, a.win_coins, (SELECT tid FROM entries WHERE pid = ?2 AND st IN ('paid', 'in')) AS active,
-          c.state, c.deadline, c.total, c.fee, c.app, (SELECT COUNT(*) FROM entries WHERE tid = ?1 AND st = 'paid') AS paid
+          c.state, c.deadline, c.total, c.fee, c.app, (SELECT COUNT(*) FROM entries WHERE tid = ?1 AND st = 'paid') AS paid,
+          (SELECT st FROM entries WHERE tid = ?1 AND pid = ?2) AS st, ${feesSql('?2', '?3')} AS fees
         FROM accounts a LEFT JOIN challenges c ON c.tid = ?1 WHERE a.id = ?2`)
-      .bind(tid, acct.id),
+      .bind(tid, acct.id, now - DAY),
   ]);
-  const s = r[3].results[0];
+  const s = present(r[3].results[0]);
   if (r[0].meta.changes === 1 || s.active === tid) return ok({ coins: s.coins, win_coins: s.win_coins }, now);
   if (s.state === null) throw new HttpError(404, 'none');
   // ("error" besides "err": the field the Unity game's paid rooms were told to read)
   if (sameApp && s.app !== app) throw new HttpError(409, 'other_app', { error: 'other_app' });
   if (s.active) throw new HttpError(409, 'busy');
   if (s.state !== 'open' || s.deadline <= now) throw new HttpError(409, 'state');
+  if (s.st === 'refunded') throw new HttpError(403, 'kicked');
   if (s.paid >= s.total) throw new HttpError(409, 'full');
   if (s.coins < s.fee) throw new HttpError(402, 'coins');
+  if (most > 0 && s.fees >= most) throw overDay();
   throw new HttpError(409, 'state');
 }
 
@@ -271,9 +303,62 @@ export async function leave(cx, tid) {
       .bind(tid, acct.id, op, cx.now),
     db.prepare('SELECT a.coins, a.win_coins, (SELECT st FROM entries WHERE tid = ?1 AND pid = ?2) AS st FROM accounts a WHERE a.id = ?2').bind(tid, acct.id),
   ]);
-  const s = r[3].results[0];
-  // not in it, or out already (left, or refunded at start or by a timeout): nothing to give back
+  const s = present(r[3].results[0]);
+  // not in it, or out already (left, kicked, or refunded at start or by a timeout): nothing to give back
   if (r[0].meta.changes === 1 || s.st === null || s.st === 'left' || s.st === 'refunded') return ok({ coins: s.coins, win_coins: s.win_coins }, cx.now);
+  throw new HttpError(409, 'state');
+}
+
+// POST /v1/t/<tid>/kick {id} -> {}: the host of an open challenge takes a player out of it. His fee
+// comes back as at his own leave (its row says KICKED: src/pay.js refundWhy), his place is free, and he
+// does not join this challenge again (403 "kicked"): his entry is 'refunded', which no join takes up,
+// where a leave makes it 'left'. One who left already is kept out too (nothing is given back twice).
+// Sent again: ok, nothing more happens.
+// 400 "bad": the host's own id (he cancels); 403 "host"; 404 "none": no such challenge, or he was never
+// in it; 409 "state": not open any more.
+export async function kick(cx, tid) {
+  const { id } = parseJson(cx.raw);
+  if (typeof id !== 'string' || !ID_RE.test(id)) throw bad();
+  const acct = await authenticate(cx);
+  if (id === acct.id) throw bad();
+  const c = await hostAndState(cx, tid);
+  if (!c) throw new HttpError(404, 'none');
+  if (c.host !== acct.id) throw new HttpError(403, 'host');
+  const db = cx.env.DB;
+  const op = randomHex(16);
+  const now = cx.now;
+  // the money statements and the note run while the entry still says 'paid'
+  const PAID_ENTRY = "e.tid = ?1 AND e.pid = ?2 AND e.op = ?3 AND e.st = 'paid'";
+  const r = await db.batch([
+    db
+      .prepare(`UPDATE entries SET op = ?3 WHERE tid = ?1 AND pid = ?2 AND st IN ('paid', 'left')
+        AND EXISTS (SELECT 1 FROM challenges WHERE tid = ?1 AND state = 'open')`)
+      .bind(tid, id, op),
+    db
+      .prepare(`UPDATE accounts SET coins = coins + (SELECT amt FROM entries WHERE tid = ?1 AND pid = ?2),
+          win_coins = win_coins + (SELECT win_amt FROM entries WHERE tid = ?1 AND pid = ?2)
+        WHERE id = ?2 AND EXISTS (SELECT 1 FROM entries e WHERE ${PAID_ENTRY})`)
+      .bind(tid, id, op),
+    db
+      .prepare(`INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
+        SELECT e.pid, e.amt, e.win_amt, 'refund', e.tid, ?4, a.coins, '${KICKED}' FROM entries e JOIN accounts a ON a.id = e.pid WHERE ${PAID_ENTRY}`)
+      .bind(tid, id, op, now),
+    ...noteRows(db, await cfgOf(cx), {
+      kind: 'room_kicked',
+      from: 'entries e JOIN accounts a ON a.id = e.pid',
+      where: PAID_ENTRY,
+      params: [tid, id, op],
+      pid: 'e.pid',
+      ref: 'e.tid',
+      num: 'e.amt',
+      at: now,
+    }),
+    db.prepare("UPDATE entries SET st = 'refunded' WHERE tid = ?1 AND pid = ?2 AND op = ?3").bind(tid, id, op),
+    db.prepare('SELECT c.state, (SELECT e.st FROM entries e WHERE e.tid = ?1 AND e.pid = ?2) AS st FROM challenges c WHERE c.tid = ?1').bind(tid, id),
+  ]);
+  const s = r.at(-1).results[0];
+  if (r[0].meta.changes === 1 || (s.state === 'open' && s.st === 'refunded')) return ok({}, now);
+  if (s.st === null) throw new HttpError(404, 'none');
   throw new HttpError(409, 'state');
 }
 
@@ -351,7 +436,9 @@ async function startedAgain(cx, snap, roster, mine) {
 // POST /v1/t/<tid>/start {roster: [{id, team}]} -> {pot, coins, win_coins}: host only, open only. Every
 // roster player must have paid (409 "unpaid" + ids); paid players left out get their fee back.
 // The host, when in the roster, pays the fee now (402 "coins" when short). Sent again for a room it
-// started, with the same roster: the same answer, nothing taken again (startedAgain).
+// started, with the same roster: the same answer, nothing taken again (startedAgain). A room of the
+// Unity game starts only while its referee is there: 503 "match_off", and nothing was taken
+// (src/match.js refereeThere).
 export async function start(cx, tid) {
   const roster = parseRoster(parseJson(cx.raw).roster);
   if (!roster) throw bad();
@@ -369,6 +456,7 @@ export async function start(cx, tid) {
   if (unpaid.length) throw new HttpError(409, 'unpaid', { ids: unpaid });
   const hostOwes = (e) => !!e && e.held === 0 && roster.some((p) => p.id === e.pid);
   if (hostOwes(snap.entries.find((e) => e.pid === acct.id)) && acct.coins < c.fee) throw new HttpError(402, 'coins');
+  if (refereed(c)) await refereeThere(cx.env, acct.id, roster, cx.now);
 
   const db = cx.env.DB;
   const cfg = await cfgOf(cx); // (the INBOX's switch: notify.js)
@@ -431,7 +519,9 @@ export async function start(cx, tid) {
   throw new HttpError(409, 'state');
 }
 
-// POST /v1/t/<tid>/beat -> {state}: a roster player, while started (every BEAT_EVERY).
+// POST /v1/t/<tid>/beat -> {state}: a roster player, while started (every BEAT_EVERY). In a room of
+// the Unity game only from his seat in the online referee's room on (src/match.js seat): before it
+// 409 "referee", and he has not entered the match (src/settle.js refereed, decide).
 export async function beat(cx, tid) {
   parseJson(cx.raw);
   const acct = await authenticate(cx);
@@ -439,7 +529,8 @@ export async function beat(cx, tid) {
   const r = await db.batch([
     db
       .prepare(`UPDATE entries SET beat = ?3 WHERE tid = ?1 AND pid = ?2 AND st = 'in'
-        AND EXISTS (SELECT 1 FROM challenges WHERE tid = ?1 AND state = 'started')`)
+        AND EXISTS (SELECT 1 FROM challenges c WHERE c.tid = ?1 AND c.state = 'started'
+          AND (NOT ${refereedSql('c')} OR EXISTS (SELECT 1 FROM match_seats WHERE tid = ?1 AND account = ?2)))`)
       .bind(tid, acct.id, cx.now),
     ...snapStatements(db, tid),
   ]);
@@ -453,6 +544,7 @@ export async function beat(cx, tid) {
   }
   if (r[0].meta.changes !== 1) {
     if (snap.c.state !== 'started') throw new HttpError(409, 'state');
+    if (refereed(snap.c) && snap.entries.some((e) => e.pid === acct.id && e.st === 'in')) throw new HttpError(409, 'referee');
     throw new HttpError(403, 'player');
   }
   return ok({ state }, cx.now);
@@ -463,11 +555,12 @@ const outcomeOf = (snap) => (snap.c.outcome ? JSON.parse(snap.c.outcome) : null)
 // POST /v1/t/<tid>/result {win_team, cheat?} -> {settled, outcome?, coins, win_coins}: a roster player's
 // view of the end (0 | 1: the side that won; -1: a draw / no result). A player's first report
 // counts; cheat = true (this phone's own Guard ended its match) drops its vote. While a roster
-// player has not entered the match, reports wait (settled false) up to NOSTART after START: then
-// the votes of those who entered decide, and the missing player has no vote (src/settle.js
-// decide, MONEY_AUTO R9). A player who took a seat in the online referee's room of this challenge
-// votes through that room: 409 "referee" (src/match.js; every other player's report counts, and
-// waits for the room's report while he has no vote: src/settle.js byVotes).
+// player has not entered the match, reports wait (settled false) up to NOSTART after START: then a
+// match nobody of one side entered is void, and in any other the votes of those who entered decide
+// (src/settle.js decide, MONEY_AUTO R9). A side is paid with a vote of the other side, or once
+// nobody of that is there any more (byVotes). A player who took a seat in the online referee's room
+// of this challenge votes through that room, and so does every roster player of a room of the Unity
+// game: 409 "referee" (src/match.js votesInRoom).
 export async function result(cx, tid) {
   const b = parseJson(cx.raw);
   if (b.win_team !== 0 && b.win_team !== 1 && b.win_team !== -1) throw bad();
@@ -495,14 +588,14 @@ export async function result(cx, tid) {
   if (snap.c.state === 'open') throw new HttpError(409, 'state');
   const me = snap.entries.find((e) => e.pid === acct.id);
   if (!me || me.team < 0) throw new HttpError(403, 'player');
-  let { coins, win_coins } = r[4].results[0];
+  let { coins, win_coins } = present(r[4].results[0]);
   if (snap.c.state === 'started') {
     const s = await settleSnap(cx.env, snap, now, acct.id);
     if (s.done) ({ coins, win_coins } = s);
     if (s.done || s.raced) {
       const [c2, e2, a2] = await db.batch([...snapStatements(db, tid), coinsOf(db, acct.id)]);
       snap = toSnap(c2, e2);
-      ({ coins, win_coins } = a2.results[0]);
+      ({ coins, win_coins } = present(a2.results[0]));
     }
   }
   const settled = snap.c.state === 'done' || snap.c.state === 'refunded';

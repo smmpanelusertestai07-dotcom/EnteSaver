@@ -57,6 +57,7 @@ namespace WolfArena.Game
         IPlayerControls player;
         readonly int[] fingerIds = new int[MaxFingers];
         readonly byte[] fingerKinds = new byte[MaxFingers];
+        Touch[] touches = new Touch[MaxFingers];   // the frame's (kept: HandInput allocates nothing)
         Vector2 lastMouse;
         Stick stick;
         GUIStyle buttonStyle;
@@ -102,13 +103,12 @@ namespace WolfArena.Game
             var vs = new Vector2(Screen.width, Screen.height);
             Rect safe = Screen.safeArea;
             var inset = new Vector2(safe.xMin, Mathf.Max(vs.x - safe.xMax, 0f));
-            for (int i = 0; i < Input.touchCount; i++)
-            {
-                Touch t = Input.GetTouch(i);
-                var pos = new Vector2(t.position.x, vs.y - t.position.y);
-                var rel = new Vector2(t.deltaPosition.x, -t.deltaPosition.y);
-                Finger(t.fingerId, t.phase, pos, rel, vs, inset);
-            }
+            int count = Input.touchCount;
+            if (count > touches.Length)
+                touches = new Touch[count];
+            for (int i = 0; i < count; i++)
+                touches[i] = Input.GetTouch(i);
+            Touches(touches, count, vs, inset);
             if (Application.isEditor)
             {
                 EditorInput(vs, inset);
@@ -127,6 +127,28 @@ namespace WolfArena.Game
                 player.SetSprint(true);
             else if (sprintOff)
                 player.SetSprint(false);
+        }
+
+        /// <summary>One frame of the screen's touches (Unity's, y up from the bottom), the first `count` of `now`: each one's
+        /// event (Finger). A finger that is not among them has gone without a lift (the app in the background, the screen off,
+        /// a call): it is up, as in the match's controls (TouchRouter).</summary>
+        public void Touches(Touch[] now, int count, Vector2 vs, Vector2 inset)
+        {
+            for (int slot = 0; slot < MaxFingers; slot++)
+            {
+                bool gone = fingerKinds[slot] != KindNone && fingerIds[slot] != MouseFinger;
+                for (int i = 0; gone && i < count; i++)
+                    gone = now[i].fingerId != fingerIds[slot];
+                if (gone)
+                    Up(slot);
+            }
+            for (int i = 0; i < count; i++)
+            {
+                Touch t = now[i];
+                var pos = new Vector2(t.position.x, vs.y - t.position.y);
+                var rel = new Vector2(t.deltaPosition.x, -t.deltaPosition.y);
+                Finger(t.fingerId, t.phase, pos, rel, vs, inset);
+            }
         }
 
         /// <summary>

@@ -4,11 +4,17 @@
 // calls the room's object, the Node host makes the room in its process). A room that could not be
 // made is given up (its players search again on their next ask), and a seat in a room still being
 // made for another ask is a "wait": a phone never gets a seat in a room that does not exist yet.
+//
+// THE MACHINE STANDS STILL. A host with a timer says every second that it runs (running). When that word is late, the
+// machine stood still: the asks of all that time lie unread, and nobody has stopped asking. So the matchmaker's clock
+// leaves the standstill out (as core/room.js _clock does), and those who wait keep their places, their time and their
+// lobby. A host that never says so (the Cloudflare host) keeps the plain clock.
 import { MODE } from '../core/codec.js';
 import { MM, Matchmaker, askOf } from '../core/matchmaker.js';
 
 export const MM_PATH = '/v1/mm';
 export const MAX_ASK = 16384;              // bytes of one ask, at most
+const SECOND = 1000, LATE = 2000;          // the host's word comes every second; later than this, the machine stood still
 
 export function randomHex(bytes) {
   const b = crypto.getRandomValues(new Uint8Array(bytes));
@@ -25,10 +31,13 @@ export class HostMatchmaker {
    */
   constructor(makeRoom, now = () => Date.now(), { fits, full, back } = {}) {
     this.makeRoom = makeRoom;
+    this.hostNow = now;
+    this.stood = 0;                   // ms the machine stood still, in all
+    this.ran = null;                  // when the host said last that it runs (null: it never did)
     this.made = null;                 // the rooms the ask on its way asked for
     this.making = new Set();          // ids of rooms being made (an ask waits for its makeRoom)
     this.mm = new Matchmaker({
-      now,
+      now: () => this._clock(),
       roomId: (prefix) => prefix + randomHex(12),
       code: randomCode,
       make: (config) => this.made.push(config),
@@ -36,6 +45,22 @@ export class HostMatchmaker {
       full,
       back,
     });
+  }
+
+  /** The matchmaker's clock, ms: the host's less what the machine stood still. */
+  _clock() {
+    const at = this.hostNow();
+    if (this.ran !== null && at - this.ran > SECOND + LATE) {
+      this.stood += at - this.ran - SECOND;
+      this.ran = at - SECOND;
+    }
+    return at - this.stood;
+  }
+
+  /** The host runs (its timer, every second). */
+  running() {
+    this._clock();
+    this.ran = this.hostNow();
   }
 
   /** One ask (wa-api's signed POST /v1/mm, its JSON): the answer. */

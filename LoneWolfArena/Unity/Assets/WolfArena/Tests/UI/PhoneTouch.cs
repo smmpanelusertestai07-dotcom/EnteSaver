@@ -218,6 +218,18 @@ namespace WolfArena.UI.Tests
 
         public void GetTheFocus() => focusChanged.Invoke(null, new object[] { true });
 
+        // ------------------------------------------------------------------ the phone's back
+
+        /// <summary>The phone's back, where it comes to the app as a key: Unity hands it to the Input System as Escape, on a
+        /// keyboard it makes for the first one, pressed and let go between two frames; and a frame.</summary>
+        public void Back()
+        {
+            var keyboard = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
+            input.Press(keyboard.escapeKey, queueEventOnly: true);
+            input.Release(keyboard.escapeKey, queueEventOnly: true);
+            Frame();
+        }
+
         // ------------------------------------------------------------------ a mouse
 
         Mouse TheMouse => mouse ??= InputSystem.AddDevice<Mouse>();

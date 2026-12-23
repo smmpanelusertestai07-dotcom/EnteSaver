@@ -5,7 +5,9 @@
 // (godot_snapshot_<versionCode>/, its late and half-made copies); what DELETE MY DATA keeps by design stays; the next
 // start is a first run; a file it could not delete is named, so the notice never says it is gone; the app's frame loop
 // erases the files when the lobby's scene goes during FLUSH_S (SettingsAccount.Step in App's Pump). The port's own: the
-// crash reports' log (CrashLog, Unity only) keeps no line logged before DELETE MY DATA, and a player's OFF. The panel's
+// crash reports' log (CrashLog, Unity only) keeps no line logged before DELETE MY DATA, and a player's OFF. And the one
+// that asks the whole question (NothingAboutThePlayerIsLeftOnThePhone): both games' files, written by the game's own code
+// where it writes them and full of the player, then not one byte of the player anywhere on the phone. The panel's
 // half (asking twice, CANCEL, the lobby only, the waits, the notices) is Tests/UI/SettingsAccountTests.
 using System;
 using System.Collections.Generic;
@@ -48,13 +50,10 @@ namespace WolfArena.App.Tests
         };
 
         /// What DELETE MY DATA keeps by design: the forgets the game's server still owes (DeviceRestore sends them
-        /// later), the snapshot's marker (it says the snapshot is erased, so no later start takes the new guest's files
-        /// for the Godot game's), the engine's current log (CacheCleaner's rule), a file the game does not write, a
-        /// hidden file.
-        static readonly string[] Kept =
-        {
-            ".hidden", "logs/godot.log", "notes.txt", "restore_forget.owed", FileStore.SNAPSHOT_MARKER,
-        };
+        /// later, and drops the file once the server has confirmed), the snapshot's marker (it says the snapshot is erased,
+        /// so no later start takes the new guest's files for the Godot game's), a file the game does not write, a hidden
+        /// file.
+        static readonly string[] Kept = { ".hidden", "notes.txt", "restore_forget.owed", FileStore.SNAPSHOT_MARKER };
 
         string dir;
         TestLines log;
@@ -225,32 +224,312 @@ namespace WolfArena.App.Tests
             Assert.That(CarryOver.Lines(), Is.Empty);
         }
 
-        [Test]
-        public void ASaveTheSnapshotLeftOutStaysOnceAndIsNamed()
+        [TestCase(NetChat.CHAT_PATH)]
+        [TestCase(GameState.PROFILE_PATH)]
+        [TestCase(GameState.SETTINGS_PATH)]
+        [TestCase("user://net_identity.key")]
+        [TestCase("user://settings.json.bak")]
+        public void AFileTheFirstCopyCouldNotReadGoesTheFirstTimeToo(string path)
         {
-            // data.txt rule 3: a file the first start could not copy is held back from the game's writes until the
-            // snapshot is erased, and erase_files runs before that erase: DELETE MY DATA leaves it once (Left names it,
-            // so the notice is LEFT_TEXT's), and the next DELETE MY DATA deletes it.
+            // data.txt rule 3: a file the first start could not copy is held back from every write and deletion until the
+            // snapshot is erased, which comes last. DELETE MY DATA left it there once: the notice said that some files are
+            // still there, the next start read the deleted player's key or chats again, and the new guest's profile was not
+            // saved in this run.
             GodotPhone();
-            FileStore.SnapshotOpenHookForTests = (path, attempt) =>
+            FileStore.SnapshotOpenHookForTests = (file, attempt) =>
             {
-                if (path == NetChat.CHAT_PATH)
+                if (file == path)
                     throw new IOException("cannot be read");
             };
             FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
             FileStore.SnapshotOpenHookForTests = null;
-            Assert.That(store.LeftOut, Is.EqualTo(new[] { Rel(NetChat.CHAT_PATH) }));
+            Assert.That(store.LeftOut, Is.EqualTo(new[] { Rel(path) }));
             Services.Register<IFileStore>(store);
+            GameState game = NewGame(store);
+            Services.Register(game);
+            game.LoadAll();
+            int before = PlatformTestKit.Files(dir).Count;
 
-            SettingsAccount.EraseAll(store);
-            Assert.That(SettingsAccount.Left(store), Is.EqualTo(new[] { NetChat.CHAT_PATH }));
-            Assert.That(File.Exists(Path.Combine(dir, Rel(NetChat.CHAT_PATH))), Is.True);
-            Assert.That(SnapshotEntries(), Is.Empty);
-            Assert.That(SettingsAccount.DoneText(false, true, false), Does.StartWith(SettingsAccount.LEFT_TEXT));
-
-            Assert.That(SettingsAccount.EraseAll(store), Is.EqualTo(1));
-            Assert.That(SettingsAccount.Left(store), Is.Empty);
+            SettingsAccount.ForgetEverything();
+            log.Lines.Clear();
+            int erased = SettingsAccount.EraseAll(store);
+            Assert.That(SettingsAccount.Left(store), Is.Empty, "the notice may say everything is deleted");
             Assert.That(PlatformTestKit.Files(dir).Keys, Is.EqualTo(Kept));
+            Assert.That(erased, Is.EqualTo(before - Kept.Length), "each file counted once");
+            Assert.That(log.Lines, Has.None.StartsWith("error: [FileStore] refused: remove " + Snapshot), "no snapshot's path is asked for");
+            Assert.That(CarryOver.Lines(), Is.Empty, "the lobby tells the new guest of no save that could not be read");
+            Assert.That(game.SettingsReadOnly || game.ProfileReadOnly, Is.False);
+            game.Profile["name"] = "NEWGUEST";
+            game.SaveProfile();
+            game.SaveSettings();
+            Assert.That(store.ReadText(GameState.PROFILE_PATH), Does.Contain("NEWGUEST"), "the new guest's saves are written in this run");
+            Assert.That(store.Exists(GameState.SETTINGS_PATH), Is.True);
+        }
+
+        // ------------------------------------------------------------ nothing about the player
+
+        /// What tells of the player in this test's files (made up): the name, the player ID, a friend's name and ID, a chat
+        /// line, the recovery code, an order.
+        const string NAME = "NIGHTWOLF", ID = "00112233445566778899aabbccddeeff", FRIEND = "SHADOWFOX", FRIEND_ID = "ffeeddccbbaa99887766554433221100";
+        const string CHAT = "MEET ME AT NINE", CODE = "RECOVER-7731", ORDER = "ORDER-55120";
+        static readonly string[] Player = { NAME, ID, FRIEND, FRIEND_ID, CHAT, CODE, ORDER };
+
+        /// The files on the phone, in every folder and hidden ones too, that tell of the player in their name or their bytes.
+        List<string> Telling()
+        {
+            var telling = new List<string>();
+            foreach (KeyValuePair<string, byte[]> f in PlatformTestKit.Files(dir))
+            {
+                string bytes = Encoding.GetEncoding("ISO-8859-1").GetString(f.Value);
+                if (Player.Any(p => f.Key.Contains(p) || bytes.Contains(p)))
+                    telling.Add(f.Key);
+            }
+            return telling;
+        }
+
+        /// The player's data as this run's GameState and NetChat hold it, saved twice (the second save leaves the first as .bak).
+        static void PlayAndSave(GameState game)
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                game.Profile["name"] = NAME;
+                game.Profile["friends"] = new GDict { { FRIEND_ID, new GDict { { "name", FRIEND } } } };
+                game.SaveProfile();
+                game.SaveSettings();
+                GDict hud = HudLayout.ToSave(HudLayout.Current(new GDict()));
+                ((GDict)hud["jump"])["o"] = 0.4;
+                game.SaveHudLayout(hud);
+                NetChat.Add(FRIEND_ID, 1780000000 + k, false, CHAT);
+            }
+        }
+
+        [Test]
+        public void NothingAboutThePlayerIsLeftOnThePhone()
+        {
+            string tells = string.Join(" ", Player);
+            NetChat.ILink chats = NetChat.Link;
+            try
+            {
+                // The Godot game's phone: the saves both games write alike, by the game's own code; then every other file by the
+                // name the code gives it, each with a .bak and a write cut short; a log; the engine's cache. ("on": a
+                // crash_prefs.json without it turns the crash reports off.)
+                var old = new FileStore(dir, log);
+                Services.Register<IFileStore>(old);
+                Services.Register<IClock>(clock);
+                Services.Register<ILog>(log);
+                GameState was = NewGame(old);
+                Services.Register(was);
+                NetChat.Link = new SocialLinks(was, null);
+                was.LoadAll();
+                PlayAndSave(was);
+                foreach (string save in Saves)
+                {
+                    foreach (string end in new[] { "", ".bak", ".tmp" })
+                    {
+                        if (end.Length != 0 || !File.Exists(Path.Combine(dir, Rel(save))))
+                            PlatformTestKit.Put(dir, Rel(save) + end, "{\"on\": true, \"a\": \"" + tells + "\"}");
+                    }
+                }
+                foreach (string rel in new[] { "logs/godot.log", "logs/godot2026-11-01T10.00.00.log", "shader_cache/2f/a1.cache" })
+                    PlatformTestKit.Put(dir, rel, tells);
+
+                // The Unity app's first start: it copies them all, but for three it cannot read.
+                NetChat.ResetForTest();
+                var unread = new[] { GameState.PROFILE_PATH + ".tmp", GameState.SETTINGS_PATH + ".bak", ServerApi.RECOVERY_PATH };
+                FileStore.SnapshotOpenHookForTests = (file, attempt) =>
+                {
+                    if (unread.Contains(file))
+                        throw new IOException("cannot be read");
+                };
+                FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+                FileStore.SnapshotOpenHookForTests = null;
+                Assert.That(store.SnapshotMade, Is.True);
+                Assert.That(store.LeftOut, Is.EquivalentTo(unread.Select(Rel)));
+                Services.Register<IFileStore>(store);
+                GameState game = NewGame(store);
+                Services.Register(game);
+                NetChat.Link = new SocialLinks(game, null);
+                game.LoadAll();
+                Assert.That(game.Profile["name"], Is.EqualTo(NAME), "the Godot game's player goes on here");
+                Assert.That(game.SettingsReadOnly || game.ProfileReadOnly, Is.False);
+
+                // The player plays on: the saves, two of whose ways the first copy's leftovers stand in (set aside in a late copy);
+                // a save's quarantine copy, a write of this app's cut short; a crash report and the running marker.
+                PlayAndSave(game);
+                Assert.That(store.LeftOut, Is.EqualTo(new[] { Rel(ServerApi.RECOVERY_PATH) }), "the other two were set aside");
+                string[] late = SnapshotEntries().Where(n => n.StartsWith(Snapshot + FileStore.LATE, StringComparison.Ordinal)).ToArray();
+                Assert.That(late, Is.Not.Empty);
+                Assert.That(CarryOver.Quarantine(store, clock, log, GameState.PROFILE_PATH, "a test's"), Is.Not.Empty);
+                PlatformTestKit.Put(dir, Rel(GameState.PROFILE_PATH) + FileStore.WRITING, tells);
+                DiagLog diag = CrashLog.Start(store, clock, null);
+                LogAssert.Expect(LogType.Exception, new Regex(NAME));
+                try
+                {
+                    throw new InvalidOperationException(NAME + " fell off the map");
+                }
+                catch (InvalidOperationException e)
+                {
+                    Debug.LogException(e);
+                }
+                Pump.StepForTests(0.0);
+                diag.SceneChanged("Lobby");
+
+                List<string> before = Telling();
+                foreach (string save in Saves.Where(x => x != GameState.SETTINGS_PATH && x != GameState.HUD_PATH && x != DiagPrefs.PATH && x != DiagLog.MARKER))
+                    Assert.That(before, Does.Contain(Rel(save)), "it tells of the player before");
+                Assert.That(PlatformTestKit.Files(dir).Keys, Has.Some.StartsWith("crash_q_").And.Some.EqualTo(Rel(DiagLog.MARKER)),
+                    "a crash report waits to be sent (it and the marker name no player: DiagReport scrubs them)");
+                Assert.That(before.Where(f => late.Any(l => f.StartsWith(l + "/", StringComparison.Ordinal))).Select(Path.GetFileName),
+                    Is.EquivalentTo(unread.Take(2).Select(Rel)), "the two set aside");
+                Assert.That(before, Does.Contain(Snapshot + "/" + Rel(NetChat.CHAT_PATH)));
+                Assert.That(before.Count, Is.GreaterThan(60), string.Join("\n", before));
+
+                // DELETE MY DATA, as its run does it, and the app's next frame (the crash log writes again there).
+                SettingsAccount.ForgetEverything();
+                SettingsAccount.EraseAll(store);
+                Pump.StepForTests(0.0);
+
+                Assert.That(Telling(), Is.Empty, "not a byte of the player on the phone");
+                Assert.That(Directory.GetFileSystemEntries(dir, "*", SearchOption.AllDirectories).Where(e => Player.Any(e.Contains)), Is.Empty, "nor a folder's name");
+                Assert.That(PlatformTestKit.Files(dir).Keys, Is.EqualTo(new[] { Rel(DiagLog.MARKER), FileStore.SNAPSHOT_MARKER }),
+                    "this run's fresh marker of the crash reports, and the word that no start copies the files again");
+                Assert.That(GodotJson.Stringify(game.Profile), Is.EqualTo(GodotJson.Stringify(GameState.DefaultProfile())), "nor in the game's memory");
+                Assert.That(NetChat.Messages(FRIEND_ID), Is.Empty);
+            }
+            finally
+            {
+                NetChat.Link = chats;
+                CrashLog.Stop();
+                Pump.ResetForTests();
+            }
+        }
+
+        // ------------------------------------------------------------ the app ended in the middle of it
+
+        /// The game's store in an app that the phone ends in the middle of DELETE MY DATA: its first `steps` changes reach the
+        /// disk (a file that goes, the marker's word that the snapshot is erased, a file of the snapshot), nothing after them.
+        sealed class EndedStore : IFileStore, ISnapshotKeeper
+        {
+            readonly FileStore disk;
+            int steps;
+
+            public EndedStore(FileStore disk, int steps)
+            {
+                this.disk = disk;
+                this.steps = steps;
+                FileStore.SnapshotEraseHookForTests = path =>
+                {
+                    if (!Goes())
+                        throw new IOException("the app was ended");
+                };
+            }
+
+            /// Whether a change was asked for that the disk never saw.
+            public bool Ended { get; private set; }
+
+            bool Goes()
+            {
+                if (steps > 0)
+                {
+                    steps--;
+                    return true;
+                }
+                Ended = true;
+                return false;
+            }
+
+            public string Root => disk.Root;
+            public string Abs(string userPath) => disk.Abs(userPath);
+            public bool Exists(string userPath) => disk.Exists(userPath);
+            public string ReadText(string userPath) => disk.ReadText(userPath);
+            public byte[] ReadBytes(string userPath) => disk.ReadBytes(userPath);
+            public string[] List(string userDirPath) => disk.List(userDirPath);
+            public bool WriteText(string userPath, string text) => Goes() && disk.WriteText(userPath, text);
+            public bool WriteBytes(string userPath, byte[] data) => Goes() && disk.WriteBytes(userPath, data);
+            public bool Rename(string fromUserPath, string toUserPath) => Goes() && disk.Rename(fromUserPath, toUserPath);
+            public bool Remove(string userPath) => disk.Exists(userPath) && Goes() && disk.Remove(userPath);
+            int ISnapshotKeeper.EraseSnapshotForDeleteMyData() => Goes() ? ((ISnapshotKeeper)disk).EraseSnapshotForDeleteMyData() : 0;
+        }
+
+        [Test]
+        public void EndedInTheMiddleTheNextStartShowsThePlayerOrNothingOfHimIsLeft()
+        {
+            // The phone can end the app at any moment. The guest login at the next start tells the player that everything is
+            // deleted, so it may come only with nothing of the player left on the phone. Ended before that the player is still
+            // there: DELETE MY DATA can be asked again, and leaves nothing. (Once the profile went among the first files: the
+            // guest login came over the recovery code, the settings and the whole first copy, and nobody would delete them.)
+            NetChat.ILink chats = NetChat.Link;
+            Services.Register<IClock>(clock);
+            Services.Register<ILog>(log);
+            var untrue = new List<string>();
+            int shown = 0, gone = 0;
+            try
+            {
+                GameState Start(FileStore on)
+                {
+                    CarryOver.ResetForTests();
+                    NetChat.ResetForTest();
+                    Services.Register<IFileStore>(on);
+                    GameState g = NewGame(on);
+                    Services.Register(g);
+                    NetChat.Link = new SocialLinks(g, null);
+                    g.LoadAll();
+                    return g;
+                }
+                bool ended = true;
+                for (int steps = 0; ended; steps++)
+                {
+                    PlatformTestKit.RemoveFolder(dir);
+                    dir = PlatformTestKit.NewFolder();
+                    // The Godot game's phone; the Unity app's first start, whose copy cannot take the key; the player plays on.
+                    GameState was = Start(new FileStore(dir, log));
+                    was.Profile["guest_ok"] = true;
+                    PlayAndSave(was);
+                    foreach (string save in new[] { ServerApi.RECOVERY_PATH, "user://net_identity.key", "user://match_resume.bin" })
+                        PlatformTestKit.Put(dir, Rel(save), ID + " " + CODE);
+                    PlatformTestKit.Put(dir, "logs/godot.log", NAME);
+                    PlatformTestKit.Put(dir, "shader_cache/2f/a1.cache", "s");
+                    FileStore.SnapshotOpenHookForTests = (file, attempt) =>
+                    {
+                        if (file == "user://net_identity.key")
+                            throw new IOException("cannot be read");
+                    };
+                    FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+                    FileStore.SnapshotOpenHookForTests = null;
+                    PlayAndSave(Start(store));
+                    Assert.That(CarryOver.Quarantine(store, clock, log, GameState.PROFILE_PATH, "a test's"), Is.Not.Empty);
+
+                    SettingsAccount.ForgetEverything();
+                    var phone = new EndedStore(store, steps);
+                    SettingsAccount.EraseAll(phone);
+                    FileStore.SnapshotEraseHookForTests = null;
+                    ended = phone.Ended;
+
+                    FileStore next = FileStore.OpenForGame(dir, Version, clock, log);
+                    GameState again = Start(next);
+                    if (!GameScenes.GuestOk(again))
+                    {
+                        gone++;
+                        string[] left = Telling().Union(SettingsAccount.Left(next).Select(Rel)).ToArray();
+                        if (left.Length > 0)
+                            untrue.Add("ended after " + steps + " changes: the guest login over " + string.Join(", ", left));
+                        continue;
+                    }
+                    shown++;
+                    Assert.That(again.Profile["name"], Is.EqualTo(NAME));
+                    SettingsAccount.ForgetEverything();
+                    SettingsAccount.EraseAll(next);
+                    Assert.That(Telling(), Is.Empty, "ended after " + steps + " changes and asked again");
+                    Assert.That(SettingsAccount.Left(next), Is.Empty);
+                }
+            }
+            finally
+            {
+                NetChat.Link = chats;
+            }
+            Assert.That(untrue, Is.Empty);
+            Assert.That(gone, Is.GreaterThanOrEqualTo(1), "the whole run: nothing left");
+            Assert.That(shown, Is.GreaterThan(20), "ended at every change before");
         }
 
         [Test]
@@ -453,6 +732,29 @@ namespace WolfArena.App.Tests
                 "the reader finds every path the game's code names");
             Assert.That(IdentityKeys.NotePath("user://net_identity.key"), Is.EqualTo("user://net_identity_keystore.json"));
             Assert.That(IdentityKeys.NotePath("user://net_identity_host.key"), Is.EqualTo("user://net_identity_host_keystore.json"));
+        }
+
+        [Test]
+        public void TheGamesCodeKeepsNothingOutsideItsFilesFolder()
+        {
+            // Android's preferences (PlayerPrefs: shared_prefs/) and the app's other folders are out of EraseAll's reach. The
+            // engine keeps the screen's size and mode there by itself; the game's code keeps nothing. Two sources write files
+            // themselves: FileStore (user://, what EraseAll deletes) and CoinsBuy (DOWNLOAD QR: the player's own picture in the
+            // phone's gallery, which the Godot game leaves there too).
+            if (!Application.isEditor)
+                Assert.Ignore("reads the project's source: the Editor only");
+            string root = Path.Combine(Application.dataPath, "WolfArena", "Scripts");
+            var writes = new Regex(@"\bFile\.(WriteAll|AppendAll|Create|Copy|Move|OpenWrite|Replace)|new FileStream|new StreamWriter|DownloadHandlerFile"
+                + @"|PlayerPrefs\s*\.\s*Set|SharedPreferences|temporaryCachePath|getCacheDir|getExternalFilesDir|openFileOutput");
+            var found = new List<string>();
+            foreach (string file in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories))
+            {
+                if (file.Substring(root.Length + 1).StartsWith("Editor", StringComparison.Ordinal))
+                    continue;
+                if (writes.IsMatch(File.ReadAllText(file)))
+                    found.Add(Path.GetFileName(file));
+            }
+            Assert.That(found, Is.EquivalentTo(new[] { "FileStore.cs", "CoinsBuy.cs" }), "DELETE MY DATA must delete what the others keep");
         }
 
         /// The texts of a C# source's string literals ("...", @"...", $"...", $@"..." and @$"..."; an interpolated

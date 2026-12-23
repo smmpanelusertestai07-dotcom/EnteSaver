@@ -172,7 +172,7 @@ namespace WolfArena.EditorTools
                     options.scenes = new[] { GoldenBuild.ScenePath };
                     // The test assemblies (and NUnit, which the Test Framework otherwise filters out of a player).
                     options.options |= BuildOptions.IncludeTestAssemblies;
-                    options.extraScriptingDefines = new[] { "UNITY_INCLUDE_TESTS" };
+                    options.extraScriptingDefines = GoldenBuild.Defines;
                 }
                 if (fast != null)
                     what += ", " + PrepareFast(fast);

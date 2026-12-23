@@ -12,6 +12,7 @@ namespace WolfArena.Server.Tests
     /// server counts in its paid room no more reads why (removed by the host, the room closed) and that its fee is back. The
     /// server here is a stand-in that answers as server/src/challenges.js does. Nothing here talks to a network.
     /// </summary>
+    [Category("Golden")]
     public class ServerKickTests
     {
         const string TestServer = "http://127.0.0.1:47845";

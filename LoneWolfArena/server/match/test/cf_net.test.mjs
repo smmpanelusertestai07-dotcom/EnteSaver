@@ -251,7 +251,7 @@ test('the object with paid_rtt_cap_ms on: a paid room\'s first join is measured 
   assert.deepEqual(a.got.map((m) => m.type), [S.PING], 'measured first');
   for (let k = 1; k <= 3; k++) {
     for (let i = 0; i < 60 && pings(a).length < k; i++) t.mock.timers.tick(1000 / 60);
-    t.mock.timers.tick(190);
+    for (let i = 0; i < 19; i++) t.mock.timers.tick(10);     // the answer's way; the room's machine runs meanwhile
     if (!a.closed) obj.webSocketMessage(a, frame({ type: CT.PONG, time: pings(a)[k - 1].time }));
   }
   assert.equal(a.last(S.KICK).reason, KICK.SLOW_LINE);

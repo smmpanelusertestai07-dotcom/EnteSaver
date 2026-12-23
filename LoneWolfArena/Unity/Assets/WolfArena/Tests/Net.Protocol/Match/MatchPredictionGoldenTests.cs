@@ -133,7 +133,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 d.StartsWith("ar:", StringComparison.Ordinal)), Is.Null, string.Join("\n", differ));
         }
 
-        static MatchGunNumbers RoomNumbers(List<object> w) => new MatchGunNumbers {
+        internal static MatchGunNumbers RoomNumbers(List<object> w) => new MatchGunNumbers {
             MoveMult = MatchVectors.D(w[0]),
             FireMove = MatchVectors.D(w[1]),
             Equip = MatchVectors.D(w[2]),
@@ -175,6 +175,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             List<object> snaps = MatchVectors.Arr(run["snapshots"]);
 
             var p = MatchPrediction.OnMap();
+            p.BodyRules = false;            // ("plain": the step alone; with them MatchPredictionBodiesGoldenTests)
             List<object> rows = MatchVectors.Arr(Root["weapons"]);
             for (int i = 0; i < rows.Count; i++) p.SetNumbers(i, RoomNumbers(MatchVectors.Arr(rows[i])));
             p.OnWelcome(new MatchWelcome {
@@ -301,7 +302,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         }
 
         // the file's tick: [mx, my, yaw, pitch, buttons, hand, stance], as the wire has them
-        static MatchInputTick TickOf(List<object> v) => new MatchInputTick {
+        internal static MatchInputTick TickOf(List<object> v) => new MatchInputTick {
             MoveX = (sbyte)MatchVectors.L(v[0]),
             MoveY = (sbyte)MatchVectors.L(v[1]),
             Yaw = (ushort)MatchVectors.L(v[2]),
@@ -312,7 +313,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         };
 
         // the file's snapshot: [tick, phase, ack_seq, queue, YOUR STATE's wire fields], read as MatchView reads it
-        static MatchSelf SelfOf(List<object> s, Dictionary<string, int> at)
+        internal static MatchSelf SelfOf(List<object> s, Dictionary<string, int> at)
         {
             long L(string f) => MatchVectors.L(s[at[f]]);
             float F(string f) => (float)MatchVectors.D(s[at[f]]);

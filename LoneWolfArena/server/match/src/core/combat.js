@@ -14,7 +14,7 @@ import { WEAPONS, WEAPON_IDS, KIT, ARMOUR, FIGHTER, PLAYER, GRENADE, SHIELD } fr
 import HIT from './gen/hit_shapes.js';
 import { LAYER_WORLD, LAYER_SHIELD, MASK_SIGHT } from './world.js';
 import { MoveState, STAND, CROUCH, PRONE, setStance, fighterNumbers, resetMove } from './motion.js';
-import { partsOf, PRONE_FIRE_CONE } from './bodies.js';
+import { partsOf, tiltFor, PRONE_FIRE_CONE } from './bodies.js';
 import { RECOIL_KEEP, q } from './codec.js';
 
 export const N = fighterNumbers(FIGHTER);
@@ -299,12 +299,31 @@ export const POSES = STANCE_KEYS.map((k) => {
   };
 });
 
-/** A point of a pose (its frame) for a fighter at p facing yaw: into out. */
-export function posePoint(px, py, pz, yaw, local, out) {
+/**
+ * fighter.gd _draw_offsets and _update_hitboxes: the lean [x, z] (angles in the pose's frame) of a
+ * lying fighter's pose and hit shapes with the floor under it (bodies.js tiltFor, along the way they
+ * are turned: the aim's yaw), as every phone draws it; none on its feet. Into out.
+ */
+export function leanOf(m, out) {
+  if (m.stance === PRONE) return tiltFor(m.body, m.yaw, out);
+  out[0] = 0; out[1] = 0;
+  return out;
+}
+const _lean = new Float64Array(2);
+
+/** A point of a pose (its frame) for a fighter at p facing yaw, leaning by (ax, az) (leanOf): into out. */
+export function posePoint(px, py, pz, yaw, local, out, ax = 0, az = 0) {
+  let x = local[0], y = local[1], z = local[2];
+  if (ax !== 0 || az !== 0) {
+    // Basis(UP, yaw) * Basis.from_euler(Vector3(ax, 0, az)) (bodies.js partsAt: the z turn first, then the x)
+    const ca = Math.cos(ax), sa = Math.sin(ax), cz = Math.cos(az), sz = Math.sin(az);
+    const u = cz * x - sz * y, v = sz * x + cz * y;
+    x = u; y = ca * v - sa * z; z = sa * v + ca * z;
+  }
   const c = Math.cos(yaw), s = Math.sin(yaw);
-  out.x = px + c * local[0] + s * local[2];
-  out.y = py + local[1];
-  out.z = pz - s * local[0] + c * local[2];
+  out.x = px + c * x + s * z;
+  out.y = py + y;
+  out.z = pz - s * x + c * z;
   return out;
 }
 
@@ -349,15 +368,22 @@ function rayCapsule(ox, oy, oz, dx, dy, dz, ax, ay, az, bx, by, bz, r) {
 }
 
 /**
- * The first hit shape of a fighter at p facing yaw in stance s that the ray o + t d (d unit) meets
- * with t < maxT: into out {t, zone}; false when none.
+ * The first hit shape of a fighter at p facing yaw in stance s, leaning by (ax, az) (leanOf), that
+ * the ray o + t d (d unit) meets with t < maxT: into out {t, zone}; false when none.
  */
-export function rayFighter(s, px, py, pz, yaw, ox, oy, oz, dx, dy, dz, maxT, out) {
+export function rayFighter(s, px, py, pz, yaw, ox, oy, oz, dx, dy, dz, maxT, out, ax = 0, az = 0) {
   const pose = POSES[s];
   const c = Math.cos(yaw), sn = Math.sin(yaw);
   const wx = ox - px, wy = oy - py, wz = oz - pz;
-  const lox = c * wx - sn * wz, loy = wy, loz = sn * wx + c * wz;
-  const ldx = c * dx - sn * dz, ldy = dy, ldz = sn * dx + c * dz;
+  let lox = c * wx - sn * wz, loy = wy, loz = sn * wx + c * wz;
+  let ldx = c * dx - sn * dz, ldy = dy, ldz = sn * dx + c * dz;
+  if (ax !== 0 || az !== 0) {            // into the leaning frame: posePoint's turns back, the x first
+    const ca = Math.cos(ax), sa = Math.sin(ax), cz = Math.cos(az), sz = Math.sin(az);
+    let u = ca * loy + sa * loz;
+    loz = ca * loz - sa * loy; loy = cz * u - sz * lox; lox = cz * lox + sz * u;
+    u = ca * ldy + sa * ldz;
+    ldz = ca * ldz - sa * ldy; ldy = cz * u - sz * ldx; ldx = cz * ldx + sz * u;
+  }
   const qy = loy - pose.cy;
   const b = lox * ldx + qy * ldy + loz * ldz;
   const cc = lox * lox + qy * qy + loz * loz - pose.reach * pose.reach;
@@ -436,6 +462,7 @@ export class Fighter {
     this.hx = new Float64Array(HISTORY); this.hy = new Float64Array(HISTORY); this.hz = new Float64Array(HISTORY);
     this.hyaw = new Float64Array(HISTORY);
     this.hs = new Uint8Array(HISTORY);
+    this.hax = new Float64Array(HISTORY); this.haz = new Float64Array(HISTORY);   // (leanOf)
     this.stats = newStats();
   }
 
@@ -454,6 +481,8 @@ export class Fighter {
     this.hx[i] = b.x; this.hy[i] = b.y; this.hz[i] = b.z;
     this.hyaw[i] = this.m.yaw;
     this.hs[i] = this.m.stance;
+    leanOf(this.m, _lean);
+    this.hax[i] = _lean[0]; this.haz[i] = _lean[1];
   }
 
   forget() {
@@ -472,10 +501,16 @@ export class Fighter {
       let dy = this.hyaw[i1] - this.hyaw[i0];
       dy -= TAU * Math.round(dy / TAU);
       out.yaw = this.hyaw[i0] + dy * f;
-      out.stance = f < 0.5 ? this.hs[i0] : this.hs[i1];
+      const i = f < 0.5 ? i0 : i1;
+      out.stance = this.hs[i];
+      // (lying on both ticks its lean goes with its yaw; else it has the one of its stance's tick)
+      const both = this.hs[i0] === this.hs[i1];
+      out.ax = both ? lerp(this.hax[i0], this.hax[i1], f) : this.hax[i];
+      out.az = both ? lerp(this.haz[i0], this.haz[i1], f) : this.haz[i];
     } else {
       out.x = this.hx[i0]; out.y = this.hy[i0]; out.z = this.hz[i0];
       out.yaw = this.hyaw[i0]; out.stance = this.hs[i0];
+      out.ax = this.hax[i0]; out.az = this.haz[i0];
     }
     return true;
   }
@@ -486,6 +521,8 @@ export function poseAt(f, view, out) {
   if (view < 0 || !f.at(view, out)) {
     const b = f.m.body;
     out.x = b.x; out.y = b.y; out.z = b.z; out.yaw = f.m.yaw; out.stance = f.m.stance;
+    leanOf(f.m, _lean);
+    out.ax = _lean[0]; out.az = _lean[1];
   }
   return out;
 }
@@ -674,17 +711,19 @@ export function aimRig(world, f, rig) {
   return rig;
 }
 
-/** CharacterModel.muzzle_position at the fighter's aim (spine3 + the muzzle turned by the pitch). */
+/** CharacterModel.muzzle_position at the fighter's aim (spine3, leaning with a lying body, + the muzzle turned by the pitch). */
 export function muzzle(f, out) {
   const b = f.m.body, pose = POSES[f.m.stance];
   const pitch = clamp(f.pitch, PITCH_MIN, PITCH_MAX);
   const mp = pose.muzzlePivot, mo = pose.muzzleOffset;
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
-  const lx = mp[0] + mo[0], ly = mp[1] + cp * mo[1] - sp * mo[2], lz = mp[2] + sp * mo[1] + cp * mo[2];
+  const lx = mo[0], ly = cp * mo[1] - sp * mo[2], lz = sp * mo[1] + cp * mo[2];
   const c = Math.cos(f.m.yaw), s = Math.sin(f.m.yaw);
-  out.x = b.x + c * lx + s * lz;
-  out.y = b.y + ly;
-  out.z = b.z - s * lx + c * lz;
+  leanOf(f.m, _lean);
+  posePoint(b.x, b.y, b.z, f.m.yaw, mp, out, _lean[0], _lean[1]);
+  out.x += c * lx + s * lz;
+  out.y += ly;
+  out.z += -s * lx + c * lz;
   return out;
 }
 
@@ -711,8 +750,8 @@ function closestOnSegment(ox, oy, oz, dx, dy, dz, a, b, out) {
 
 const _pA = { x: 0, y: 0, z: 0 }, _pB = { x: 0, y: 0, z: 0 }, _pC = { x: 0, y: 0, z: 0 };
 const _hd = { x: 0, y: 0, z: 0 }, _ch = { x: 0, y: 0, z: 0 };
-const _pose = { x: 0, y: 0, z: 0, yaw: 0, stance: 0 };
-const _pose2 = { x: 0, y: 0, z: 0, yaw: 0, stance: 0 };
+const _pose = { x: 0, y: 0, z: 0, yaw: 0, stance: 0, ax: 0, az: 0 };
+const _pose2 = { x: 0, y: 0, z: 0, yaw: 0, stance: 0, ax: 0, az: 0 };
 
 /**
  * player.gd _zone_on, from the rig's camera along its view, on a fighter posed at p: 0 off them
@@ -721,7 +760,7 @@ const _pose2 = { x: 0, y: 0, z: 0, yaw: 0, stance: 0 };
 export function zoneOn(rig, p) {
   const pose = POSES[p.stance];
   const band = ASSIST.head_band;
-  posePoint(p.x, p.y, p.z, p.yaw, pose.head, _hd);
+  posePoint(p.x, p.y, p.z, p.yaw, pose.head, _hd, p.ax, p.az);
   const tx = _hd.x - rig.cx, ty = _hd.y - rig.cy, tz = _hd.z - rig.cz;
   const hd = Math.hypot(tx, ty, tz);
   const toHead = angleTo(rig.dx, rig.dy, rig.dz, tx, ty, tz);
@@ -729,8 +768,8 @@ export function zoneOn(rig, p) {
   const uy = ty + band;
   if (rig.dy > uy / Math.hypot(tx, uy, tz) && toHead < 25 * DEG) return 0;
   // _body_miss_angle: a capsule from the feet to the top of the head with the body's half width
-  posePoint(p.x, p.y, p.z, p.yaw, pose.bottom, _pA);
-  posePoint(p.x, p.y, p.z, p.yaw, pose.top, _pB);
+  posePoint(p.x, p.y, p.z, p.yaw, pose.bottom, _pA, p.ax, p.az);
+  posePoint(p.x, p.y, p.z, p.yaw, pose.top, _pB, p.ax, p.az);
   closestOnSegment(rig.cx, rig.cy, rig.cz, rig.dx, rig.dy, rig.dz, _pA, _pB, _pC);
   const qx = _pC.x - rig.cx, qy = _pC.y - rig.cy, qz = _pC.z - rig.cz;
   const dist = Math.hypot(qx, qy, qz);
@@ -752,8 +791,8 @@ export function redTarget(match, f, rig, view, aim) {
     const zone = zoneOn(rig, p);
     if (!zone) continue;
     const pose = POSES[p.stance];
-    posePoint(p.x, p.y, p.z, p.yaw, pose.chest, _ch);
-    posePoint(p.x, p.y, p.z, p.yaw, pose.head, _hd);
+    posePoint(p.x, p.y, p.z, p.yaw, pose.chest, _ch, p.ax, p.az);
+    posePoint(p.x, p.y, p.z, p.yaw, pose.head, _hd, p.ax, p.az);
     if (Math.hypot(_ch.x - rig.cx, _ch.y - rig.cy, _ch.z - rig.cz) > d.range * 1.6) continue;
     if (!match.world.clear(rig.ex, rig.ey, rig.ez, _ch.x, _ch.y, _ch.z, MASK_SIGHT, 0.05)
       && !match.world.clear(rig.ex, rig.ey, rig.ez, _hd.x, _hd.y, _hd.z, MASK_SIGHT, 0.05)) continue;
@@ -772,8 +811,8 @@ function magnetDir(match, rig, aim, view, out) {
   if (aim.target < 0 || aim.zone === 1 || rig.scoped) return out;
   const p = poseAt(match.fighters[aim.target], view, _pose2);
   const pose = POSES[p.stance];
-  posePoint(p.x, p.y, p.z, p.yaw, pose.pelvis, _pA);
-  posePoint(p.x, p.y, p.z, p.yaw, pose.shoulders, _pB);
+  posePoint(p.x, p.y, p.z, p.yaw, pose.pelvis, _pA, p.ax, p.az);
+  posePoint(p.x, p.y, p.z, p.yaw, pose.shoulders, _pB, p.ax, p.az);
   closestOnSegment(rig.ox, rig.oy, rig.oz, rig.dx, rig.dy, rig.dz, _pA, _pB, _pC);
   const along = Math.max((_pC.x - rig.ox) * rig.dx + (_pC.y - rig.oy) * rig.dy + (_pC.z - rig.oz) * rig.dz, 0);
   const fx = rig.ox + rig.dx * along - _pC.x, fy = rig.oy + rig.dy * along - _pC.y, fz = rig.oz + rig.dz * along - _pC.z;
@@ -810,8 +849,8 @@ export function dragHeadDir(match, f, rig, view, out) {
     if (o === f || !o.alive || o.team === f.team) continue;
     const p = poseAt(o, view, _pose2);
     const pose = POSES[p.stance];
-    posePoint(p.x, p.y, p.z, p.yaw, pose.head, _hd);
-    posePoint(p.x, p.y, p.z, p.yaw, pose.chest, _ch);
+    posePoint(p.x, p.y, p.z, p.yaw, pose.head, _hd, p.ax, p.az);
+    posePoint(p.x, p.y, p.z, p.yaw, pose.chest, _ch, p.ax, p.az);
     if (Math.hypot(_ch.x - rig.cx, _ch.y - rig.cy, _ch.z - rig.cz) > ASSIST.range_hip) continue;
     const chestP = pitchTo(rig, _ch.x, _ch.y, _ch.z);
     const headLo = pitchTo(rig, _hd.x, _hd.y - band, _hd.z);
@@ -875,7 +914,7 @@ export function traceShot(match, shooter, ox, oy, oz, dx, dy, dz, maxT, view, tr
   for (const o of match.fighters) {
     if (o === shooter || !o.alive || o.team === shooter.team) continue;
     const p = poseAt(o, view, _pose);
-    if (rayFighter(p.stance, p.x, p.y, p.z, p.yaw, ox, oy, oz, dx, dy, dz, tr.t, _ray)) {
+    if (rayFighter(p.stance, p.x, p.y, p.z, p.yaw, ox, oy, oz, dx, dy, dz, tr.t, _ray, p.ax, p.az)) {
       tr.t = _ray.t; tr.what = WHAT.FIGHTER; tr.victim = o.slot; tr.zone = _ray.zone; tr.box = -1; tr.wall = -1;
     }
   }
@@ -1328,7 +1367,8 @@ export function explodeFrag(match, g) {
   for (const f of match.fighters) {
     if (!f.alive) continue;
     const b = f.m.body;
-    posePoint(b.x, b.y, b.z, f.m.yaw, POSES[f.m.stance].chest, _ch);
+    leanOf(f.m, _lean);
+    posePoint(b.x, b.y, b.z, f.m.yaw, POSES[f.m.stance].chest, _ch, _lean[0], _lean[1]);
     const d = Math.hypot(_ch.x - px, _ch.y - py, _ch.z - pz);
     if (d > GRENADE.RADIUS) continue;
     if (!match.world.clear(px, py, pz, _ch.x, _ch.y, _ch.z, MASK_SIGHT, 0)) continue;

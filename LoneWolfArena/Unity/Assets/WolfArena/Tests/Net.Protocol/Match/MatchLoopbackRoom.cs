@@ -42,6 +42,8 @@
 // the fighter is out, held still (the lobby, the BREAK, the END) or knocked; and what the room does to them by itself:
 // a round's start (StartRound: standing, the gun, or the fists until a pick), the pick (GiveGun), a knock (Knock: prone)
 // and a revive (Revive: standing).
+// For the own shots' tests (MatchOwnShotTests): Stepping hears each input tick as the room steps it, Dressing has each SNAPSHOT
+// before it goes; a referee of the test's own plays the fighter with its gun between the two and tells it in YOUR STATE.
 using System;
 using System.Collections.Generic;
 using WolfArena.Net.Protocol.Match;
@@ -147,6 +149,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public bool FreshMoves;             // the first SNAPSHOT of every socket has the moved bit (the file's head)
         public bool Silent;                 // the room sends nothing more (its loop goes on)
         public bool Hold;                   // the phone's frames wait on the line (taken all at once when it ends)
+        public Action<long, MatchInputTick> Stepping;   // the input of this seq (its own, or the last one again) is stepped
+        public Action<MatchSnapshot> Dressing;          // a SNAPSHOT about to go
 
         // what happened
         public int Opens, Hellos, Welcomes, Inputs, InputTicks, Late, Early, PhonePings, PhonePongs, Readies, Picks, Leaves;
@@ -551,6 +555,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 else last.Buttons &= MatchButtons.Held;     // missing: the held values again, no press (TIMING)
                 if (OwnHands) Want(in last);
                 if (player != null && Phase != MatchPhase.Lobby && !Out && !Frozen) Move(in last);
+                Stepping?.Invoke(NextSeq, last);
                 NextSeq++;
             }
             if (Phase == MatchPhase.Prep && Tick - prepAt >= PrepTicks)
@@ -624,6 +629,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             }
             qflags = 0;
             Snapshots++;
+            Dressing?.Invoke(rm.Snapshot);
             Down(c, rm);
         }
 

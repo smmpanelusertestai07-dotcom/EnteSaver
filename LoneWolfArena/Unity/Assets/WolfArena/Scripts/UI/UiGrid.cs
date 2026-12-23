@@ -22,9 +22,11 @@ namespace WolfArena.UI
     /// <para>A child's minimum size is Godot's get_combined_minimum_size: its custom_minimum_size (minWidth and minHeight)
     /// or what it shows, whichever is larger (Minimum): a text's width and its lines' height, a box's children and the
     /// separations between them, a panel's child and margins. So two texts of a table never lie on each other.</para>
-    /// <para>The grid places its children itself (absolutely, as Godot's fit_child_in_rect does), sorted when built, again
-    /// before each layout while it is shown, when a layout gives it another size and when a text in it changes. A frame
-    /// in which nothing changed measures no text, changes no style and allocates nothing.</para>
+    /// <para>The grid places its children itself (absolutely, as Godot's fit_child_in_rect does), sorted when it comes to a
+    /// panel, again before each layout while it is shown, when a layout gives it another size and when a text in it changes.
+    /// Before that, while its page is built, there is no screen its texts could be measured for (UI Toolkit writes a warning
+    /// with its stack for each): it waits. A frame in which nothing changed measures no text, changes no style and allocates
+    /// nothing.</para>
     /// </summary>
     public class UiGrid : VisualElement, ISortsChildren
     {
@@ -68,6 +70,7 @@ namespace WolfArena.UI
         {
             style.flexShrink = 0f;
             schedule.Execute(Sort).Every(0);
+            RegisterCallback<AttachToPanelEvent>(_ => Sort());
             RegisterCallback<GeometryChangedEvent>(_ => Sort());    // (its width is known: the columns share it in this layout)
             RegisterCallback<ChangeEvent<string>>(_ => Sort());     // (a text in it changed: its cell follows in this layout)
         }
@@ -114,7 +117,7 @@ namespace WolfArena.UI
         /// <summary>How many texts the grid has measured so far (tests: a quiet frame measures none).</summary>
         public int TextsMeasured { get; private set; }
 
-        /// <summary>add_child: adds and sorts at once.</summary>
+        /// <summary>add_child: adds, and sorts at once when it is on a panel.</summary>
         public T AddChild<T>(T child) where T : VisualElement
         {
             Add(child);
@@ -124,9 +127,10 @@ namespace WolfArena.UI
 
         /// <summary>NOTIFICATION_SORT_CHILDREN: the column widths and row heights from the shown children's minimum
         /// sizes, the grid's minimum size from them, the expanding columns' share of its width, then each child in its
-        /// cell. Sets only what changed.</summary>
+        /// cell. Sets only what changed. (Nothing before it is on a panel, where it is called as it comes there.)</summary>
         public void Sort()
         {
+            if (panel == null) return;
             int shown = 0;
             textAt = 0;
             for (int i = 0; i < childCount; i++)

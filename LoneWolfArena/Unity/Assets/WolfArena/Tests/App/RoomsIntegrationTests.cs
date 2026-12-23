@@ -88,7 +88,7 @@ namespace WolfArena.App.Tests
             cloud = new Cloud(null, clock, null, null, null, null) { MyId = "a", Status = "online", Restore = new LookupRunning() };
             api.Cloud = cloud;
             NetRooms.Link = new SocialLinks(game, () => cloud);  // (the social classes' Game and Cloud: NetHost.CloudService)
-            link = SocialRooms.Link(cloud, api, () => clock.TicksMs);
+            link = SocialRooms.Link(cloud, api);
             RoomsHooks.Link = link;
             RoomsIntegration.Install();
         }
@@ -307,7 +307,7 @@ namespace WolfArena.App.Tests
         }
 
         /// A key lookup that never ends (IRestoreLink.Busy): the Cloud makes no key and opens no socket.
-        sealed class LookupRunning : IRestoreLink
+        internal sealed class LookupRunning : IRestoreLink
         {
             public bool Enabled() => true;
             public bool Busy() => true;

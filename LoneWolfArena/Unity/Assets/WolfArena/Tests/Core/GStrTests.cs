@@ -158,7 +158,7 @@ namespace WolfArena.Core.Tests
             bad.AssertNone(changed);
             // Whole texts: unchanged ones come back as they are, mapped ones in place, pairs kept together.
             Assert.That(GStr.ToUpper("a\U00010428b\u00DF"), Is.EqualTo("A\U00010400B\u00DF"));
-            Assert.That(GStr.ToLower("\U00010400X\uD800y"), Is.EqualTo("\U00010428x\uD800y"));
+            Assert.That(GStr.ToLower("\U00010400X" + new string('\uD800', 1) + "y"), Is.EqualTo("\U00010428x" + new string('\uD800', 1) + "y"));
             Assert.That(GStr.ToUpper(null), Is.EqualTo(""));
             Assert.That(log.TakeProblems(), Is.Empty);
         }
@@ -295,8 +295,8 @@ namespace WolfArena.Core.Tests
             }
             bad.AssertNone(count);
             // A lone UTF-16 surrogate (no Godot String holds one) is U+FFFD wherever its value matters.
-            Assert.That(Hex(GStr.Utf8("a\uD800")), Is.EqualTo("61efbfbd"));
-            Assert.That(GStr.Hash("\uDC00"), Is.EqualTo(GStr.Hash("\uFFFD")));
+            Assert.That(Hex(GStr.Utf8("a" + new string('\uD800', 1))), Is.EqualTo("61efbfbd"));
+            Assert.That(GStr.Hash(new string('\uDC00', 1)), Is.EqualTo(GStr.Hash("\uFFFD")));
             Assert.That(GStr.FromBase64(null), Is.Empty);
             Assert.That(GStr.FromUtf8(null), Is.EqualTo(""));
             Assert.That(log.TakeProblems(), Is.Empty);

@@ -156,6 +156,20 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.IsVisible(Pill), Is.False, "PROFILE is open");
         }
 
+        [Test]
+        public void Pill_NotDrawnUntilTheLobbyKnowsItsPlace()
+        {
+            // the lobby's first picture, before Unity has laid it out: not at the hero's feet for one picture, then elsewhere
+            kit.Env.PillWaits = true;
+            Pill.Process(0.016);
+            Assert.That(UiLayout.IsVisible(Pill), Is.False, "its place is not known yet");
+            kit.Env.PillWaits = false;
+            kit.Env.Pill = new Vector2(120f, 300f);
+            Pill.Process(0.016);
+            Assert.That(UiLayout.IsVisible(Pill), Is.True);
+            Assert.That((Pill.style.left.value.value, Pill.style.top.value.value), Is.EqualTo((120f, 300f)), "drawn at its place from the first");
+        }
+
         // ---------------------------------------------------------------- the popups
 
         [Test]

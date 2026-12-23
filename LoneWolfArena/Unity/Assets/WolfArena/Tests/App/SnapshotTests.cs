@@ -166,9 +166,9 @@ namespace WolfArena.App.Tests
         public void DeleteMyDataErasesTheSnapshotAndKeepsItsMarker()
         {
             // The decision (a) of 10 Dec 2026 (Tools/ported_from/data.txt, carry-over rule 3: PLAN 2.5a's one
-            // exception): settings_account.gd's DELETE_TEXT promises to delete "everything Wolf Arena keeps on this phone:
-            // your profile and player ID, level, stats and match history, friends, blocked players and chats, your settings
-            // and HUD layout", and the snapshot holds every one of them, so DELETE MY DATA erases it too: the ui lane's
+            // exception): SettingsAccount.DELETE_TEXT promises to delete on this phone "your profile, player ID and its key,
+            // level, history, friends, blocked players, chats, settings and button layout", and the snapshot holds every one
+            // of them, so DELETE MY DATA erases it too: the ui lane's
             // port of run_delete calls CarryOver.EraseSnapshot last, after erase_files, EraseCopies and
             // GameState.AfterDeleteMyData. The marker stays: without it the next start would snapshot the new guest's
             // files as the Godot game's.

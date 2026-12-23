@@ -1649,6 +1649,7 @@
     if (m === 'same_loser' && w.loser) return `${w.loser.name} lost to them ${plural(w.loser.n, 'time', 'times')} in ${GIFTS_SEEN_D} days`;
     if (m === 'gift_loser') return `Got ${num(w.gifts_losers)} coins as gifts from players who lost to them`;
     if (m === 'free_coins') return `${Math.round((w.won_free * 100) / Math.max(1, w.won))}% of their wins came from players who never bought coins`;
+    if (m === 'no_show') return `${plural(w.no_shows, 'win', 'wins')} in ${GIFTS_SEEN_D} days with nobody of the other side in the match`;
     if (m === 'new_upi') return 'A new UPI ID: not the one of their first withdrawal';
     return m;
   }
@@ -2994,13 +2995,13 @@
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
     ['THE GAME', ['maintenance', 'notice', 'features', 'room_pass', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
-    ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
+    ['MONEY', ['packs', 'fees', 'paid_sizes', 'paid_rooms_day_max', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
     ['OWNER RULES', ['paid_min_version', 'adult_only', 'reserved_names', 'buy_day_max_inr']],
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
-    ['THE RELAY', ['relay_exact_subs', 'relay_replay_check']],
+    ['THE RELAY', ['relay_exact_subs', 'relay_replay_check', 'relay_signed_door']],
     ['INBOX', ['notes']],
     ['ONLINE MATCHES', ['net_stats', 'paid_rtt_cap_ms']],
   ];
@@ -3023,6 +3024,25 @@
       old: `${OLD} show their own old packs; buying one fails until the player updates.`,
     },
     fees: { title: 'ROOM FEES', type: 'list', unit: 'coin', what: 'The entry fees (COINS) a player can pick for a PAID ROOM.', old: `${OLD} offer 5, 10, 20, 30, 40 and 50; a fee missing here fails (SERVER NOT REACHABLE).` },
+    paid_sizes: {
+      title: 'PAID ROOM SIZES',
+      type: 'list',
+      unit: 'user',
+      label: 'PLAYERS A SIDE',
+      hint: 'One or more of 1, 2 and 4, with commas.',
+      what: 'How many players a side a new PAID ROOM can have. A room that is open already goes on.',
+      old: `${OLD} still offer 1, 2 and 4; a size missing here fails (PAID ROOMS ARE SWITCHED OFF FOR NOW).`,
+    },
+    paid_rooms_day_max: {
+      title: 'PAID ROOMS A DAY',
+      type: 'int',
+      min: 0,
+      max: 1000,
+      unit: 'rooms',
+      zero: 'no limit',
+      what: 'The most PAID ROOMS one player can make in 24 hours; he can join twice as many. 0: no limit.',
+      old: 'Every game version: past it the game says TOO MANY REQUESTS, TRY LATER.',
+    },
     withdraw_amounts: { title: 'WITHDRAWAL AMOUNTS', type: 'list', unit: 'gem', what: 'How many DIAMONDS a player can withdraw at a time (1 diamond = ₹1).', old: `${OLD} offer 50 and 100; an amount missing here fails (they say CHECK UPI ID).` },
     withdraw_min_bought: {
       title: 'BUY BEFORE WITHDRAW',
@@ -3193,6 +3213,12 @@
       what: 'A relay login whose signed time was used before, or is 5 minutes behind the newest, is refused.',
       old: 'Every login of the games signs a new time: phones sign in as before.',
     },
+    relay_signed_door: {
+      title: 'RELAY: SIGNED LINES ONLY',
+      type: 'flag',
+      what: 'The relay opens a line only when its request brings the account\'s sign-in, as the new game does.',
+      old: 'Versions up to 1.14.1 bring none: with it on they get no line. Turn on once the new game is out.',
+    },
     net_stats: {
       title: 'ROUND-TRIP COUNTS',
       type: 'flag',
@@ -3328,7 +3354,7 @@
       const paint = () => preview.replaceChildren(...parts().map((p) => (/^[0-9]{1,6}$/.test(p) ? h('span.pill', null, icon(m.unit), h('b', { text: num(Number(p)) })) : h('span.pill.off', null, h('b', { text: p })))));
       paint();
       input.addEventListener('input', paint);
-      const f = field('NEW AMOUNTS', input, { hint: `Up to 8 different whole numbers from 1 to ${num(100000)}, with commas.`, after: preview });
+      const f = field(m.label || 'NEW AMOUNTS', input, { hint: m.hint || `Up to 8 different whole numbers from 1 to ${num(100000)}, with commas.`, after: preview });
       return {
         field: f,
         read() {
@@ -3749,6 +3775,7 @@
     ['order_credit', 'Order CREDITED'],
     ['order_settled', 'Order SETTLED WITH ADD'],
     ['order_upi_refunded', 'Order REFUNDED BY UPI'],
+    ['order_same_utr', 'ONE BANK REFERENCE ON TWO ORDERS'],
     ['withdrawal_claimed', 'I AM PAYING THIS NOW'],
     ['withdrawal_paid', 'Withdrawal PAID'],
     ['withdrawal_bounced', 'Withdrawal BOUNCED'],
@@ -3784,6 +3811,7 @@
     order_credit: ['coin', 'money'],
     order_settled: ['check', 'money'],
     order_upi_refunded: ['refund', 'good'],
+    order_same_utr: ['alert', 'bad'],
     withdrawal_claimed: ['withdraw', 'info'],
     withdrawal_paid: ['check', 'good'],
     withdrawal_bounced: ['refund', 'bad'],
@@ -3855,6 +3883,8 @@
     inr: 'Paid',
     coins: 'COINS',
     utr: 'UTR',
+    other: 'Other order',
+    other_player: 'Other player',
     adds: 'ADDs of this amount since the order',
     paid_at: 'Payment came',
     until: 'Goes back by itself',
@@ -3910,6 +3940,8 @@
       let text;
       if (k === 'player' && player) text = who(v, d.to && d.to !== v ? undefined : d.name);
       else if (k === 'to') text = who(v, d.name);
+      else if (k === 'other') text = h('a.mono.ref', { href: hrefOf('tx', { tab: 'orders', q: v }), text: v });
+      else if (k === 'other_player') text = who(v);
       else if (k === 'inr') text = rupees(v);
       else if (k === 'paid_at') text = when(v);
       else if (k === 'until') text = v.before === v.after ? when(v.after) : [v.before, v.after].map((x) => (x ? when(x) : 'never')).join(' → ');

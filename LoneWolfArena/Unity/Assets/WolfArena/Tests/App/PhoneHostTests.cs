@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
@@ -14,6 +15,7 @@ using WolfArena.Core;
 using WolfArena.Game;
 using WolfArena.Game.World;
 using WolfArena.Net;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.UI;
 using Object = UnityEngine.Object;
@@ -23,7 +25,7 @@ namespace WolfArena.App.Tests
     /// <summary>
     /// PlayMode: the mobile lane's PhoneHost (App/Mobile/PhoneHost.cs) on a phone of the test's own (IPhoneCalls), its
     /// frames stepped by hand: the screen's rule per scene, a phone call (in a match too), the heat, the network's and
-    /// the other lines (where, when and one at a time; the lobby's own notice), low memory, a resume, a new audio device
+    /// the other lines (where, when and one at a time; the lobby's own notice), low memory (told and asked), a resume, a new audio device
     /// (the music, the ambience and the voice chat's talkers play on), a new start's host, and PhoneNotice's slide, stay
     /// and fade. PhoneHostLobbyTests below: the background with the Lobby scene loaded.
     /// </summary>
@@ -37,6 +39,9 @@ namespace WolfArena.App.Tests
             public int Thermal;
             public bool Saver;
             public long Free = -1;
+            public PhoneMemory? Memory;                 // null: a phone that does not answer
+            public int MemoryAsked;
+            int memoryIn;                               // the answer comes in the frame after the question
             public int SettingsOpened;
             public readonly List<string> Asked = new List<string>();
 
@@ -46,6 +51,18 @@ namespace WolfArena.App.Tests
             public int ThermalStatus() => Thermal;
             public bool PowerSave() => Saver;
             public long FreeBytes() => Free;
+
+            public void AskMemory()
+            {
+                MemoryAsked++;
+                memoryIn = 2;
+            }
+
+            public bool MemoryTold(out PhoneMemory memory)
+            {
+                memory = Memory ?? default;
+                return memoryIn > 0 && --memoryIn == 0 && Memory.HasValue;
+            }
 
             public bool OpenAppSettings()
             {
@@ -110,10 +127,14 @@ namespace WolfArena.App.Tests
             fighting = PhoneHost.Fighting;
             memoryMb = PhoneHost.MemoryMb;
             PhoneHost.MemoryMb = () => 5600;                         // a "6 GB" phone
+            // a match's warm-up camera draws for 0.6 s, in the tests after it too: none here, and those that other tests left stand still
             warmUpEffects = Arena.WarmUpEffects;
-            Arena.WarmUpEffects = ctx => { };                        // (its camera would draw on in the tests after a match's)
+            Arena.WarmUpEffects = ctx => { };
+            foreach (Camera c in Object.FindObjectsByType<Camera>(FindObjectsSortMode.None))
+                if (c.name == "WarmUpCamera")
+                    c.enabled = false;
             UiKit.NewScene();
-            Login.ForgetArtForTests();
+            Login.ForgetPictures();
             UiKit.ForgetPictures();
             CharacterModel.ForgetOutfits();
             touch = false;
@@ -565,6 +586,66 @@ namespace WolfArena.App.Tests
             host.Step(MemoryTrim.GAP_S);
             host.Life.MemoryLow();
             Assert.That(Said("memory low: unused assets freed"), Is.EqualTo(2));
+        }
+
+        const long MB = 1024 * 1024;
+
+        /// <summary>From Android 14 on the phone tells a running app nothing when memory is short, and then closes it: so it is asked every
+        /// ten seconds, and a phone that is short is a warning to everybody who hears those.</summary>
+        [Test]
+        public void APhoneShortOfMemoryThatSaysNothingIsAskedAndCountsAsAWarning()
+        {
+            int warned = 0;
+            host.Life.LowMemory += () => warned++;
+            host.EnterScene(SceneNames.Lobby);
+            phone.Memory = new PhoneMemory(900 * MB, 216 * MB, false, 0.42);
+            host.Step(0.1);
+            Assert.That(phone.MemoryAsked, Is.EqualTo(1), "as the game starts");
+            for (int i = 0; i < 598; i++)
+                host.Step(0.1);
+            Assert.That(phone.MemoryAsked, Is.EqualTo(6), "in a minute");
+            Assert.That(warned, Is.Zero, "enough is free");
+            Assert.That(Said("memory: 900.0 MB free, enough (short is under 432.0 MB; asked on another thread in 0.42 ms)"), Is.EqualTo(1), "the first answer is in the log, the others are not");
+            Assert.That(lines.FindAll(l => l.StartsWith("WolfArena: phone memory", StringComparison.Ordinal)), Has.Count.EqualTo(1));
+
+            phone.Memory = new PhoneMemory(400 * MB, 216 * MB, false, 1.5);
+            for (int i = 0; i < 102; i++)
+                host.Step(0.1);
+            Assert.That(warned, Is.EqualTo(1), "within ten seconds");
+            Assert.That(Said("memory: 400.0 MB free, short (short is under 432.0 MB; asked on another thread in 1.50 ms)"), Is.EqualTo(1));
+            Assert.That(Said("memory low: unused assets freed"), Is.EqualTo(1), "what the lobby does not use goes, as after the phone's own warning");
+            for (int i = 0; i < 480; i++)
+                host.Step(0.1);
+            Assert.That(warned, Is.EqualTo(1), "not again in the same minute");
+            for (int i = 0; i < 160; i++)
+                host.Step(0.1);
+            Assert.That(warned, Is.EqualTo(2), "still short a minute later");
+            Assert.That(Said("memory low: unused assets freed"), Is.EqualTo(2));
+        }
+
+        /// <summary>The phone's own word is enough; back from the background it is asked at once; one that does not answer is no worse off.</summary>
+        [Test]
+        public void ThePhonesOwnWordCountsAndAResumeAsksAtOnce()
+        {
+            int warned = 0;
+            host.Life.LowMemory += () => warned++;
+            host.EnterScene(SceneNames.Lobby);
+            for (int i = 0; i < 300; i++)
+                host.Step(0.1);
+            Assert.That(phone.MemoryAsked, Is.EqualTo(3).Within(1), "it is asked ...");
+            Assert.That(warned, Is.Zero, "... and does not answer");
+            Assert.That(lines.FindAll(l => l.StartsWith("WolfArena: phone memory", StringComparison.Ordinal)), Is.Empty);
+
+            int asked = phone.MemoryAsked;
+            phone.Memory = new PhoneMemory(2000 * MB, 216 * MB, true, 0.3);
+            host.Life.SetPaused(true);
+            host.Life.SetPaused(false);
+            host.Step(0.1);
+            Assert.That(phone.MemoryAsked, Is.EqualTo(asked + 1), "other apps took memory meanwhile");
+            Assert.That(warned, Is.Zero, "the answer is not there in the same frame: nobody waits for it");
+            host.Step(0.1);
+            Assert.That(warned, Is.EqualTo(1));
+            Assert.That(Said("memory: 2000.0 MB free, short by the phone's own word (short is under 432.0 MB; asked on another thread in 0.30 ms)"), Is.EqualTo(1));
         }
 
         /// <summary>Whether a picture (by the name a screen or the HUD asks for) is in memory; asking loads nothing.</summary>
@@ -1149,6 +1230,7 @@ namespace WolfArena.App.Tests
                 yield return SceneManager.UnloadSceneAsync(lobby);
             }
             SocialIntegration.ResetForTests();
+            LanHooks.ResetForTests();
             NetHost.ResetForTests();
             LobbyHooks.BackInLobby = backInLobby;
             LobbyHooks.OpenFriends = openFriends;
@@ -1204,6 +1286,54 @@ namespace WolfArena.App.Tests
             Assert.That(SavedMusic(), Is.EqualTo(17L), "the open panel's settings written as the app goes away");
             host.Life.SetPaused(false);
             yield return null;
+        }
+
+        /// <summary>A field of the Lan's (or its Cloud's) that only its own code writes.</summary>
+        static void Put(object of, string field, string value)
+        {
+            FieldInfo f = of.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(f, Is.Not.Null, field);
+            f.SetValue(of, value);
+        }
+
+        /// <summary>PLAY WITHOUT INTERNET: a host waits until his friend has typed the code, and the page closes with the screen, so
+        /// the game would be gone while the friend still types. HOST and JOIN hold the screen on from the tap to the match (the
+        /// Lan's own words for where it is; no socket is opened here), and let it go as they end. (The invites do not count them:
+        /// lobby_coins.gd busy_for_invites asks the online Cloud alone.)</summary>
+        [UnityTest]
+        public IEnumerator AHostWhoWaitsForHisFriendKeepsHisScreenOn()
+        {
+            Services.Register<ILog>(new TestLines());          // what LanHooks.LanService takes
+            Services.Register<IClock>(clock);
+            Services.Register<IFileStore>(new FileStore(folder, new TestLines()));
+            Services.Register<IServerLink>(new NoServer());
+            yield return LoadTheLobby();
+            Assert.That(PhoneHost.LobbyWaits(), Is.False, "nobody asked for the Lan yet");
+            Lan lan = LanHooks.LanService();
+            Assert.That(PhoneHost.LobbyWaits(), Is.False, "PLAY WITHOUT INTERNET was opened: neither HOST nor JOIN yet");
+            Put(lan, "Want", "host");
+            Assert.That(PhoneHost.LobbyWaits(), Is.True, "HOST: this phone's key is being made");
+            Put(lan, "Want", "");
+            lan.Role = "host";
+            Assert.That(PhoneHost.LobbyWaits(), Is.True, "HOST: the code is on the screen");
+            Assert.That(entry.View.BusyForInvites(), Is.True, "(without the Cloud the lobby takes no invite anyway)");
+            lan.Role = "join";
+            Assert.That(PhoneHost.LobbyWaits(), Is.True, "JOIN: it looks for the host");
+            lan.Role = "";
+            Put(lan.Cloud, "Room", "lan");
+            lan.Cloud.Opponent["name"] = "ANN";
+            Assert.That(PhoneHost.LobbyWaits(), Is.True, "the two phones pair: the host's player is asked first");
+            Put(lan.Cloud, "Room", "");
+            Assert.That(PhoneHost.LobbyWaits(), Is.False);
+
+            lan.Role = "host";
+            host.Step(PhoneHost.CALL_CHECK_S);
+            host.Step(ScreenAwake.MENU_IDLE_S * 2.0);
+            Assert.That(host.ScreenKeptOn, Is.True, "ten minutes without a touch: the host's screen is on");
+            lan.Role = "";                                     // CANCEL, or the page closed
+            host.Step(PhoneHost.CALL_CHECK_S);
+            host.Step(ScreenAwake.MENU_IDLE_S + 1.0);
+            Assert.That(host.ScreenKeptOn, Is.False, "then a menu left alone");
         }
 
         /// <summary>The reviewer's case (round 3): START pressed in the real lobby (Lobby.LoadMatch: START greyed, the match

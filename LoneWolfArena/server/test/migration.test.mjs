@@ -778,3 +778,53 @@ test('challenge app: old challenges get app godot; other values are refused; eve
   }
   audit(env);
 });
+
+// A NEW RECOVERY CODE, AND ROOMS A DAY (0021): two columns of accounts (rec_old, rec_old_until) and two
+// indexes, on lived8() with every migration before it, as the deploy applies them. Every row is kept, no
+// account has an old code yet, nothing else changes, and the server works on it: an account from before
+// gets a new code, and the one it had still restores it for a day.
+const RECOVERY = MIGRATION_FILES.filter((f) => f >= '0021' && f < '0022');
+
+test('recovery codes and rooms a day (0021): two new columns and two indexes only; every row as it was; a code from before the change restores beside the new one', async () => {
+  clock.set(T0);
+  assert.deepEqual(RECOVERY, ['0021_recovery_rooms.sql'], 'the migration this test is about');
+  const [a, b, c] = [new Player('ALPHA'), new Player('BRAVO'), new Player('CHARLIE')];
+  const { DB } = lived8(a, b, c);
+  for (const f of MIGRATION_FILES.filter((x) => x > '0008' && x < RECOVERY[0])) DB.db.exec(migrationSql(f));
+  const env = { DB, TEST_MODE: 'false', IP_KEY };
+  // an account of the time before, with the code its hello gave, and a room it made
+  const old = new Player('DELTA');
+  const code = (await hello(env, old)).body.recovery;
+  give(env, old, 40);
+  const tables = q(env, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").map((r) => r.name);
+  const before = Object.fromEntries(tables.map((t) => [t, q(env, `SELECT * FROM ${t} ORDER BY rowid`)]));
+  const objects = (db) => db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => ({ ...r }));
+  const objectsBefore = objects(DB.db);
+
+  for (const f of RECOVERY) DB.db.exec(migrationSql(f));
+
+  assert.equal(q1(env, 'PRAGMA integrity_check').integrity_check, 'ok');
+  for (const t of tables) {
+    const want = t === 'accounts' ? before[t].map((r) => ({ ...r, rec_old: null, rec_old_until: 0 })) : before[t];
+    assert.deepEqual(q(env, `SELECT * FROM ${t} ORDER BY rowid`), want, `${t}: every row kept`);
+  }
+  const objectsAfter = objects(DB.db);
+  for (const o of objectsBefore.filter((x) => x.name !== 'accounts')) assert.deepEqual(objectsAfter.find((x) => x.name === o.name), o, o.name);
+  assert.deepEqual(
+    objectsAfter.filter((o) => !objectsBefore.some((x) => x.name === o.name)).map((o) => `${o.type} ${o.name}`).sort(),
+    ['index accounts_rec_old', 'index challenges_host_day'],
+  );
+  assert.deepEqual(schema(DB.db), schema(freshUpTo(RECOVERY[0]).db), 'the same schema as a database made from nothing');
+  audit(env);
+
+  // the server on it, with whatever comes later
+  migrateAfter(DB, RECOVERY[0]);
+  const next = new Player('ECHO');
+  await hello(env, next);
+  const had = q1(env, 'SELECT coins FROM accounts WHERE id = ?', old.id).coins;
+  assert.equal((await post(env, old, '/v1/recovery/new', {})).status, 200);
+  const r = await post(env, next, '/v1/recover', { code });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(q1(env, "SELECT d FROM ledger WHERE pid = ? AND kind = 'recover_in'", next.id).d, had);
+  audit(env);
+});

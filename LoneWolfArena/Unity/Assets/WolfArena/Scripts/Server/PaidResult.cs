@@ -118,18 +118,22 @@ namespace WolfArena.Server
             });                                                                                         // REFEREE
         }
 
-        /// What the server settled of a challenge whose match no results screen reports (ServerApi.ReadPaidEnd): WAITING_LINE at
-        /// once, then its outcome line for this player (the first read at once, the next ones ReadOutcome's).
-        internal static void ReadSettled(ServerApi api, string tid, long fee, string me, Action<string> onLine)   // REFEREE
+        /// What the server settled of the challenge `paid` when this phone has no vote in it (the referee's match: RefereeResult,
+        /// and ServerApi.ReadPaidEnd for one that no results screen reports): WAITING_LINE at once, then its outcome line for this
+        /// player (the first read at once, the next ones ReadOutcome's).
+        internal static void ReadSettled(ServerApi api, GDict paid, Action<string> onLine)              // REFEREE
         {
-            onLine(ServerApi.WAITING_LINE);                                                             // REFEREE
+            string tid = ServerApi.TextAt(paid, "tid") ?? "";                                           // REFEREE
+            long fee = ServerApi.IntAt(paid, "fee", 0);                                                 // REFEREE
+            string me = api.Cloud != null ? api.Cloud.MyId : "";                                        // REFEREE
+            onLine?.Invoke(ServerApi.WAITING_LINE);                                                     // REFEREE
             if (tid == "")                                                                              // REFEREE
                 return;                                                                                 // REFEREE
             api.Request("GET", "/v1/t/" + tid, null, r =>                                               // REFEREE
             {
                 string line = r.Ok ? ServerApi.PageLine(r.Data, me, fee) : ServerApi.WAITING_LINE;      // REFEREE
                 if (line != ServerApi.WAITING_LINE)                                                     // REFEREE
-                    onLine(line);                                                                       // REFEREE
+                    onLine?.Invoke(line);                                                               // REFEREE
                 else                                                                                    // REFEREE
                     ReadOutcome(api, tid, fee, me, ServerApi.RESULT_TRIES, onLine);                     // REFEREE
             });                                                                                         // REFEREE
@@ -280,7 +284,7 @@ namespace WolfArena.Server
             paidEnd = null;                                                                             // REFEREE
             if (was == null || onLine == null)                                                          // REFEREE
                 return false;                                                                           // REFEREE
-            PhoneVotes.ReadSettled(this, TextAt(was, "tid") ?? "", IntAt(was, "fee", 0), Cloud != null ? Cloud.MyId : "", onLine);   // REFEREE
+            PhoneVotes.ReadSettled(this, was, onLine);                                                  // REFEREE
             return true;                                                                                // REFEREE
         }
 

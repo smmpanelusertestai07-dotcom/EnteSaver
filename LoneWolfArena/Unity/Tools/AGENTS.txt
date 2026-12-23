@@ -455,9 +455,15 @@ CODE AND TESTS
     temporary folder has it: those that check our code against values made outside it (Goldens/<Area> from
     the Godot game at the pin, or another tool's numbers, read from the files the game or the tool wrote:
     values typed by hand are a unit test, as Wa1Tests beside Wa1GoldenTests) and plain unit tests alike. A
-    single test that can not run there (it counts allocations, reads sources, needs a switch no phone's
-    build has), or that is long and runs no method of the game the others do not run, is marked
-    [Category("NotOnThePhone")] and stays out; the Editor and dotnet run it as before. GoldenWholeAppTests,
+    single test that can not run there (it counts allocations, reads sources, needs the relay's switch, which
+    no phone's build has), or that is long and runs no method of the game the others do not run, is marked
+    [Category("NotOnThePhone")] and stays out; the Editor and dotnet run it as before. On a test of an assembly that
+    needs Unity's engine (Tests/Game, Tests/UI, Tests/Editor, Tests/Tour) the mark has no effect: the app has none of
+    those. A server test names its stand-in in LW_SERVER_URL as everywhere (ServerUrlEnv): the goldens APK alone is
+    built with WA_GOLDENS, which lets ServerConfig read it on a phone; no APK of the game has that define. The golden
+    files no such suite reads stay out of the APK (GoldenBuild.NotRead): a suite that comes to need one takes its line
+    out there. A text of such a suite holds no half character ("\ud800" alone): IL2CPP stores the texts of the source
+    as UTF-8 and puts U+FFFD there; new string('\ud800', 1) keeps it (check_project.py finds one). GoldenWholeAppTests,
     asked for by name, runs every suite of the app in the Editor and tells its time (180 s of the processor
     at most). The goldens APK runs exactly those, on a phone,
     under IL2CPP, with the app's culture de-DE (the phone's settings are never changed), so such a suite
@@ -663,7 +669,8 @@ TEST-WORLD BUILD (the integrator's alone: online matches of two test phones on a
       UW_ENV=<env.sh> Tools/build_apk.sh --test-world <file> <worktree> <out>-TESTWORLD.apk
   makes one. <file> holds the world's address, one line https://<host>/<gate>, the gate 24 to 40 characters a-z
   and 0-9 (Scripts/Core/TestWorldUrl.cs has the rule and what the world serves: the accounts' server under
-  <address>/v1, the relay at <address>/mqtt, the match rooms at wss://<host>/v1/match without the gate). THE
+  <address>/v1, the relay at <address>/mqtt, the match rooms at wss://<host>/v1/match without the gate; no name
+  under the live servers' domain is taken but the front of server/world/CLOUDFLARE.txt's own world). THE
   ADDRESS IS A SECRET (a certificate makes the host's name public, so the gate alone keeps strangers out): keep
   the file outside every repository, never put the address into a command line, a log, a commit, a screenshot
   or a report; the tools show https://<host hidden> only.

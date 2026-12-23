@@ -271,6 +271,10 @@ namespace WolfArena.EditorTools.Tests
             Put("World/make_map_colliders.py", "print()");
             Put("Core/index.json.meta", "guid");                       // Unity's and code
             Put("Core/Helper.cs", "class Helper {}");
+            Put("Match/local_match.mjs", "process.exit()");            // a server for a test on this machine
+            Put("Money/seed.sql", "SELECT 1;");
+            Put("UI/Screens/Any/any.json", "{}");                      // only suites with the engine read these
+            Put("World/fx_frames_90.json", "[]");
             Put(".git/x.json", "{}");                                  // dot folders and files
             Put("Core/.DS_Store", "x");
             string into = Path.Combine(root, "Packed");
@@ -300,6 +304,50 @@ namespace WolfArena.EditorTools.Tests
             GoldenFile first = run.Files[0];
             Assert.Throws<IOException>(() => GoldenRunFile.Unpack(work, first, new byte[first.Bytes - 1]));
             Assert.Throws<IOException>(() => GoldenRunFile.Unpack(work, first, null));
+        }
+
+        /// <summary>
+        /// The golden files the build leaves out for being read by no suite of the app (GoldenBuild.NotRead): each line stands
+        /// for a file, and no test of the app's names one. A suite whose file stayed behind would fail on the phone alone,
+        /// after an APK build. (A name that a packed file has too says nothing here: Match/motion_vectors.json,
+        /// Tour/index.json.)
+        /// </summary>
+        [Test]
+        public void WhatTheBuildLeavesOutNoSuiteOfTheAppReads()
+        {
+            string goldens = Path.GetFullPath("Goldens");
+            var packed = new HashSet<string>(StringComparer.Ordinal);
+            var leftOut = new List<string>();
+            foreach (string file in Directory.GetFiles(goldens, "*", SearchOption.AllDirectories))
+            {
+                string path = file.Substring(goldens.Length + 1).Replace('\\', '/');
+                if (GoldenBuild.Packs(path))
+                    packed.Add(Path.GetFileName(path));
+                else if (Array.Exists(GoldenBuild.NotRead, line => GoldenBuild.Fits(path, line)))
+                    leftOut.Add(path);
+            }
+            foreach (string line in GoldenBuild.NotRead)
+                Assert.That(leftOut.Exists(path => GoldenBuild.Fits(path, line)), Is.True, "a file of Goldens/ for " + line);
+            leftOut.RemoveAll(path => packed.Contains(Path.GetFileName(path)));
+            Assert.That(leftOut.Count, Is.GreaterThan(40), "files with a name of their own");
+
+            var readers = new List<string>();
+            foreach (string assembly in GoldenWholeAppTests.TestAssembliesOfTheApp())
+            {
+                string area = assembly.Substring("WolfArena.".Length, assembly.Length - "WolfArena.".Length - ".Tests".Length);
+                string tests = Path.Combine(UnityEngine.Application.dataPath, "WolfArena", "Tests", area);
+                foreach (string file in Directory.GetFiles(tests, "*.cs", SearchOption.AllDirectories))
+                {
+                    string code = File.ReadAllText(file);
+                    foreach (string path in leftOut)
+                    {
+                        string end = Path.GetFileName(path) + "\"";
+                        if (code.Contains("\"" + end) || code.Contains("/" + end))
+                            readers.Add(area + "/" + Path.GetFileName(file) + " names " + path);
+                    }
+                }
+            }
+            Assert.That(readers, Is.Empty, "a suite of the app needs it: take its line out of GoldenBuild.NotRead");
         }
 
         /// <summary>Runs <paramref name="run"/> as the player runs the runner's coroutine: what it yields (a web request, a

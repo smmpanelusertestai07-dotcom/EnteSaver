@@ -82,9 +82,12 @@ older read none of them: OLD GAMES below)
   changed. A key with no row, or whose stored value does not pass its check, has its default: a bad
   row can never break the game, and reading the settings never throws.
 - An isolate reads the table at most once every 30 s (SETTINGS_TTL), so a change is everywhere within
-  about 30 s. When the read fails it keeps the values it knew (else the defaults) and asks again 5 s
-  later (SETTINGS_RETRY). The relay reads chat_keep_h the same way at its hourly alarm.
-- GET /v1/status shows all of them as `cfg` (every setting is public).
+  about 30 s. When the read fails it keeps the values it knew (else the defaults, and then the calls
+  a setting can close are closed: What they close) and asks again 5 s later (SETTINGS_RETRY). The
+  relay reads chat_keep_h the same way at its hourly alarm.
+- GET /v1/status shows them as `cfg`, but for those no game needs (src/settings.js HIDDEN; the server
+  applies them all the same). The ones that are not in this list are in server/README.txt (MONEY V3
+  STEP 1 and STEP 2): each is off by default.
     key               default                  a value is taken when it is
     fees              [5,10,20,30,40,50]       1..8 different whole numbers 1..100000 (kept rising)
     packs             p10: 10 coins, "10.00"   1..8 {id: 1..12 of a-z 0-9, each id once, coins
@@ -110,18 +113,26 @@ older read none of them: OLD GAMES below)
     withdraw_min_bought 10                     0..100000 (whole rupees an account must have paid
                                                for coins before it may withdraw; 0 = off: POST
                                                /v1/withdraw, A WITHDRAWAL NEEDS A PURCHASE)
+    paid_sizes        [1,2,4]                  one or more of 1, 2 and 4, each once (kept rising):
+                                               the players a side a paid room can be made with
+    paid_rooms_day_max 100                     0..1000 (the paid rooms one account may make in 24
+                                               hours; it may join twice as many; 0 = no limit; not
+                                               in cfg)
 - What they close (src/index.js; checked before the body is read and before the caller is checked):
     paid      POST /v1/t/create, /v1/t/<tid>/join, /invite, /start
     buy       POST /v1/buy
     withdraw  POST /v1/withdraw
-    gift      POST /v1/gift
-    money     POST /v1/recover
+    gift      POST /v1/gift, GET /v1/gift/limits
+    money     POST /v1/recover, /v1/recovery/new, /v1/recovery/saved
   maintenance (not "") closes all of them: 503 "maintenance" {msg: the text}. features.<gate> = false
-  closes its own routes: 403 "off" {what: "paid" | "buy" | "withdraw" | "gift"}. Never closed:
+  closes its own routes: 403 "off" {what: "paid" | "buy" | "withdraw" | "gift"}. While the server
+  could not read its settings at all (an isolate that has just started, the database not answering)
+  all of them are closed too: 503 "maintenance" {msg: "Please try again in a minute."}, until a read
+  works: what the owner closed is never opened by a read that failed. Never closed:
   /v1/status, /v1/hello, every read (me, lobby, the open list, a challenge's page, /v1/tx, an
-  order's state), a challenge's leave and cancel (they give fees back), a withdrawal's cancel (it
-  gives diamonds back), beat and result (a running match goes on to its end), the restore calls, the
-  payment webhook, /v1/pay/done and the cron.
+  order's state), a challenge's leave, kick and cancel (they give fees back), a withdrawal's cancel
+  (it gives diamonds back), beat and result (a running match goes on to its end), the restore calls,
+  the payment webhook, /v1/pay/done and the cron.
 - OLD GAMES: 1.12.0 and 1.13.0 read none of these settings. They keep their own lists (room fees 5,
   10, 20, 30, 40, 50; packs c10 = 10 coins for Rs 1, c100 = 100 for Rs 10, c500 = 500 for Rs 50,
   c1000 = 1000 for Rs 100; withdrawals of 50 and 100) and show no notice, maintenance text or
@@ -274,6 +285,8 @@ POST /v1/t/create {code, name, size, fee, rules, public, pw, app?, integrity?}  
                                      -> {tid, coins, win_coins}
      - code: the custom room's 6-digit ID; size 1 | 2 | 4 (players a side); fee: one of cfg.fees;
        name 1..24 chars; rules <= 300 chars (RoomRules.text).
+     - A size that cfg.paid_sizes does not have now: 403 "off" {what: "paid_size"} (the create page
+       offers only those of cfg.paid_sizes). A room made before goes on: join, START and all.
      - app: "unity" from the Unity game; absent (every Godot version) or "godot": the Godot game.
        Kept on the challenge (challenges.app, migration 0019). Any other value: 400 "bad".
      - integrity: the game's own check of itself, as on a match ticket (MATCH_SERVER.txt TICKETS,
@@ -282,26 +295,39 @@ POST /v1/t/create {code, name, size, fee, rules, public, pw, app?, integrity?}  
        after the caller is checked: nothing is made and no coin moves. A paid room's seat is never
        refused for it, so this check, and the join's, are where such a game is stopped before it
        pays. Never stored, never logged.
+     - A BANNED PLAYER (one a ban keeps out of the online matches: MATCH_SERVER.txt ANTI-CHEAT,
+       REPORT A PLAYER) makes no paid room and joins none: 403 "banned" {until (unix s, 0: for
+       good), level, reason}, the answer of his match ticket, before any coin moves. A ban that
+       comes after he paid changes nothing of that room: he gets his ticket for it, may leave it
+       while it is open, and its result counts for him as for the others.
      - Nothing is taken at create (the host's fee is taken at START), but the host must have the
        fee: 402 "coins". One active challenge per player (host or not): 409 "busy". It stays open
        at most OPEN_MAX (deadline = created + 20 min).
+     - ROOMS A DAY: at most paid_rooms_day_max (100) rooms made by one account in 24 hours, whatever
+       became of them, then 429 "slow" {what: "paid_rooms"}; counted inside the INSERT, so two
+       creates at once cannot pass it together.
 GET  /v1/t/<tid>                     -> {t: CARD + {state, started, ended, pot, outcome, deadline},
                                           players: [{id, name, team, st, prize}],
                                           me: {st, team, prize} | null}
      state: "open" | "started" | "done" | "refunded". st (an entry): "paid" | "left" | "in" | "won"
      | "lost" | "refunded". outcome: {win_team: 0|1|-1, prize_each, winners: [id], why} once
-     decided (why: votes | draw | split | novotes | noreport | nowinner | timeout | cancel |
-     nostart).
+     decided (why: votes | draw | split | novotes | unconfirmed | noreport | nowinner | timeout |
+     cancel | nostart | admin).
      No such challenge: 404 "none" (also for every call below). A read settles it when due.
 POST /v1/t/<tid>/join {app?, integrity?}  [paid]
                                      -> {coins, win_coins}  (pays the fee, DEPOSIT first; open only;
                                                            409 "full" when paid == total; 409 "busy";
                                                            402 "coins"; a repeat answers ok; one who
-                                                           left may join again and pays again)
+                                                           left may join again and pays again; one
+                                                           the host kicked: 403 "kicked")
      - app: as on create (absent: the Godot game; another value: 400 "bad").
      - integrity: as on create: while match_integrity_refuse is on, sig=mismatch is 403 "integrity"
        before anything of the challenge is read (no entry, nothing paid, no ledger row); a member's
        repeated join still answers ok (he paid).
+     - A banned player: 403 "banned", as on create; a member's repeated join still answers ok.
+     - Entry fees a day: at most twice paid_rooms_day_max (200) paid by one account in 24 hours, the
+       ones given back included, then 429 "slow" {what: "paid_rooms"} and nothing is paid. Leave,
+       cancel, START and the end of a match are never refused for it.
      - PAID ROOMS ACROSS APPS: while the runtime setting paid_same_app is on (default OFF; wa-admin
        SETTINGS, THE GAME: PAID ROOMS: SAME APP ONLY), a join from another app than the
        challenge's is HTTP 409 with the body {"ok": false, "err": "other_app", "error":
@@ -315,6 +341,16 @@ POST /v1/t/<tid>/leave {}            -> {coins, win_coins}  (open only: the fee 
                                                            to its wallet; the host's leave is a cancel;
                                                            not in it or out already: ok, nothing
                                                            changes; after the start: 409 "state")
+POST /v1/t/<tid>/kick {id}           -> {}                  (host only, 403 "host"; open only: takes
+                                                           that player out of the room)
+     - His fee comes back as at his own leave (each part to its wallet, one refund row), his place is
+       free at once, and he does not join this room again: 403 "kicked" (any other room he may). One
+       who left before it is kept out too; nothing is given back twice. A repeat answers ok.
+     - He reads it in the room's page (GET /v1/t/<tid>: state "open", me.st "refunded"), in
+       /v1/lobby (active ""), in /v1/tx ("Refund: <room> (removed by the host)") and in the INBOX
+       while `notes` is on (kind room_kicked). His own leave after it answers ok with his wallets.
+     - 400 "bad": the host's own id (he cancels); 404 "none": no such room, or he was never in it;
+       409 "state": the room is not open any more. Never closed by the settings: it gives a fee back.
 POST /v1/t/<tid>/cancel {}           -> {coins, win_coins}  (host only, 403 "host"; open only:
                                                            everybody's fee back; a repeat answers ok)
 POST /v1/t/<tid>/invite {}  [paid]   -> {}                  (host, open + public; once a challenge and
@@ -329,6 +365,11 @@ POST /v1/t/<tid>/start {roster: [{id, team}]}  [paid]
        a team; both teams used (else 400 "bad").
      - Paid players not in the roster get their fee back. state -> started, pot = fee x roster,
        deadline = now + MATCH_MAX (30 min).
+     - A room of the Unity game (app "unity") is played on a match server and decided by it alone, so
+       it starts only while that server is there: 503 "match_off" when none is set for such a match,
+       when wa-api has no key for its tickets, or when it does not answer wa-api within 3 s. Asked
+       last, after everything above; nothing was taken and the room stays open: START again later, or
+       cancel. (The ask takes the caller out of a quick match he still waits for there.)
      - START SENT AGAIN (its answer was lost; MONEY_AUTO R7): for a room this host started, with
        the same roster and the same teams (in any order), the answer again: {pot, coins,
        win_coins} as they are now. Nothing is taken again. Another roster or other teams, another
@@ -337,6 +378,9 @@ POST /v1/t/<tid>/start {roster: [{id, team}]}  [paid]
        refunded by NOSTART.)
 POST /v1/t/<tid>/beat {}             -> {state}             (a roster player, while started: every 30 s;
                                                            403 "player"; 409 "state" once it ended)
+     - In a challenge of the Unity game (app "unity") a roster player beats from his seat in the
+       online referee's room on (a ticket wa-api gave him for it): before it, 409 "referee" and
+       nothing is written. He asks for his ticket first; the room itself goes on.
 POST /v1/t/<tid>/result {win_team, cheat?}
                                      -> {settled, outcome?, coins, win_coins}
      - A roster player's view of the end: win_team 0 | 1 (the winning side), -1 a draw / no result.
@@ -344,12 +388,16 @@ POST /v1/t/<tid>/result {win_team, cheat?}
      - A player's first report counts; later ones change nothing. Not a roster player: 403
        "player"; not started yet: 409 "state". Once decided: settled = true + outcome.
      - While a roster player has not entered the match (no beat since START, no report), a report
-       waits: settled = false up to NOSTART (5 min) after START; then the votes of those who
-       entered decide, the missing player having no vote (DECIDING A CHALLENGE; MONEY_AUTO R9).
+       waits: settled = false up to NOSTART (5 min) after START. Then a match nobody of one side
+       entered is void, and in any other the votes of those who entered decide, the missing player
+       having no vote (DECIDING A CHALLENGE; MONEY_AUTO R9).
+     - A report for the reporter's own side waits (settled = false) for a player of the other side
+       who is in the match: for his report, or until he is gone for QUIT_WAIT (5 min).
      - A player who took a seat in the online referee's room of this challenge (a ticket wa-api
-       gave him for it: MATCH_SERVER.txt RESULTS, PAID ROOMS) votes through that room: 409
-       "referee". Every other roster player's report counts as above, and while a seated player
-       has no vote it waits for the room's report (DECIDING A CHALLENGE: he is present).
+       gave him for it: MATCH_SERVER.txt RESULTS, PAID ROOMS) votes through that room, and so does
+       every roster player of a challenge of the Unity game (app "unity"), seated or not: 409
+       "referee". Any other roster player's report counts as above; a seated player counts as one
+       who is there and has not reported, until the room reports (DECIDING A CHALLENGE).
 POST /v1/recover {code}  [money]     -> {coins, win_coins, bought, bonus_back}  (moves the coins,
                                                            both wallets (and old paid_coins), of
                                                            the account that code belongs to onto
@@ -372,11 +420,23 @@ POST /v1/recover {code}  [money]     -> {coins, win_coins, bought, bonus_back}  
        to end, then RESTORE again. 1.12.0 and 1.13.0 do not read mine: they say "THAT PHONE IS IN
        A PAID CHALLENGE: TRY AGAIN WHEN ITS MATCH IS OVER" for both.
 POST /v1/recovery/new {}  [money]    -> {recovery}         (a new recovery code for the caller's
-                                                           account, "ABCD-EFGH-JKLM", kept in
-                                                           place of the old one, which then
-                                                           recovers nothing; 403 "closed": a
-                                                           closed account. No game calls it yet:
+                                                           account, "ABCD-EFGH-JKLM", in place of
+                                                           the one it had; 403 "closed": a closed
+                                                           account. No game calls it yet:
                                                            server/README.txt MONEY V3 STEP 1)
+     - The answer can get lost on its way, so the code the account had still recovers it too: for
+       RECOVERY_KEEP (24 h) after the newest such call, or until the phone says that it kept the new
+       one (/v1/recovery/saved). Asked again before that, the code that stays is the one from before
+       the first call. Whichever code is used, both are used up.
+POST /v1/recovery/saved {code}  [money]
+                                     -> {saved: true}      (the phone kept this code: the one it
+                                                           replaced recovers nothing from now on.
+                                                           404 "code": not the account's newest
+                                                           code, nothing changes; a repeat answers
+                                                           ok; 403 "closed")
+     - The game writes the new code down first and shows it, then sends this, again at its next
+       start until it is answered. After 404 "code" its code is not the one the account has: it
+       offers a new one.
 POST /v1/buy {pack}  [buy]           -> {oid, pack, coins, inr, qr_svg (base64 SVG), ttl (s), pay_url}
      - A UPI order through TranzUPI. pack: the id of one of cfg.packs (400 "bad" else); its coins
        and price are kept with the order (a later change of the packs does not change it). 501
@@ -467,6 +527,12 @@ POST /v1/buy {pack}  [buy]           -> {oid, pack, coins, inr, qr_svg (base64 S
        TranzUPI about it (the cron never selects it, GET /v1/buy/<oid> does not ask), its reason
        promises no coins (below) and it holds no admin DELETE; only its webhook still decides it,
        as a closed order's. Nothing in the database was changed for it.
+     - ONE BANK REFERENCE ON TWO ORDERS: a payment's UTR is one bank transfer's. An order credited
+       with the UTR of another paid order (of the last 90 days) is credited all the same, and the
+       owner gets one mark to look at both: a row of the panel's AUDIT LOG on the order (user SERVER,
+       action order_same_utr; detail: utr, other (that order), player, other_player, inr) and a line
+       in the Worker's log. A UTR that is no reference (empty, a word without a digit) counts for
+       nothing. The mark is written after the credit and never holds it back.
      - Every call to TranzUPI gives up after a few seconds: PAY_WAIT (5 s) for the cron and the
        webhook, POLL_WAIT (3 s) for GET /v1/buy/<oid>, BUY_WAIT (6 s) for POST /v1/buy's two
        calls together. A gateway that never answers holds no call and no cron run.
@@ -506,7 +572,10 @@ GET  /v1/buy/<oid>                   -> {oid, state: pending|paid|failed|expired
                                           pack's; once paid, what was credited), paid_coins,
                                           balance, win_coins, bought, reason}
      - An open order is asked about first (POLL_WAIT); without an answer in time the stored state
-       answers. expired: a pending order whose QR ran out or that is closed (the reason says
+       answers. The polls of one order ask TranzUPI at most once in POLL_GAP (2.5 s: every poll of
+       a page that asks every 3 s), those of all of a player's orders POLLS_A_MINUTE (30) times a
+       minute; every other poll answers from the order's row. The webhook and the cron ask whatever
+       the polls do. expired: a pending order whose QR ran out or that is closed (the reason says
        whether it is still checked); the words are those 1.12.0 and 1.13.0 know, which take paid,
        failed and expired as final. reason (new: older games ignore it): where the order stands
        (BUY COINS, the list above).
@@ -529,9 +598,10 @@ POST /ntoaa/api/payment-webhook, /api/payment-webhook
        the hex HMAC-SHA256 of the sorted fields under the API key.
      - Answers: 200 "OK" when check-order-status settles the order (SUCCESS: credited; FAILURE:
        failed and watched), when it was settled before (paid, orphan, refunded by UPI, closed
-       with what was paid)
-       and for an order that is not ours; 503 "not confirmed yet" otherwise (no answer in time, or
-       another word: its status can lag its webhook), so that TranzUPI sends it again; 400 a body
+       with what was paid) and for an order that is not ours (one of our own form that the database
+       does not have is named in the Worker's log, 5 lines a minute at most: a payment for it cannot
+       be credited); 503 "not confirmed yet" otherwise (no answer in time, or another word: its
+       status can lag its webhook), so that TranzUPI sends it again; 400 a body
        that cannot be read, 401 a wrong verify_key or signature, 413 over 8 KB, 405 not a POST. A
        refused call is logged (a wrong guess about TranzUPI's form shows there); the cron credits
        the payment all the same.
@@ -705,8 +775,9 @@ COIN HISTORY (GET /v1/tx reason; src/pay.js REASONS: one entry per ledger kind)
     seen playing | no result was reported | no result was agreed | players did not agree | the
     result was not confirmed | draw or no result | no winner: DECIDING A CHALLENGE, each within the
     64 characters 1.13 keeps with a room name of 24); at its start, "left
-    out of the match"; at any other moment, "you left"; after the admin panel's FORCE REFUND,
-    "refunded by admin".
+    out of the match"; at any other moment, "you left", or "removed by the host" (POST
+    /v1/t/<tid>/kick: that row's note is "kicked"); after the admin panel's FORCE REFUND, "refunded
+    by admin".
   - A ": <note>" part is left out when the note is "" (withdraw_back: the withdrawal's note then).
   - A withdrawal that came back without the owner (by 'SERVER': the cron; by 'PLAYER': a cancel;
     POST /v1/withdraw, NO REQUEST WAITS FOR GOOD) is told as what happened: its request row "Withdrawal
@@ -720,51 +791,61 @@ COIN HISTORY (GET /v1/tx reason; src/pay.js REASONS: one entry per ledger kind)
     player's name): the game shows it as text, never markup.
 
 DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read and the cron)
-- present = roster players who reported (a report with cheat = true is dropped: that player is not
-  counted at all), plus those who did not report whose last beat is within BEAT_GAP (75 s) of the
-  first report, while that report is less than REPORT_WAIT (120 s) old; after that, while at most
-  half of the roster reported, also those still beating (last beat within BEAT_GAP of now); and,
-  while the online referee's room of the challenge has not reported, every roster player seated in
-  it who has no vote (his vote is the room's report, and his phone's own gets 409 "referee":
-  MATCH_SERVER.txt PAID ROOMS). (A player who left the match stops beating: it has no vote; a
-  player who never reports loses its vote 2 min after the first report, unless the match visibly
-  goes on or his vote is the room's to give.)
-- A win_team with more votes than half of `present` wins; when every present player reported (or
-  the deadline passed and the first report is REPORT_WAIT old) and no side has that majority, or
-  the majority says -1: REFUND everybody. The why: 'split' (every present player reported, no
-  side has the majority; 'novotes' when no vote counts), 'unconfirmed' (the deadline, and a present
-  player never reported), 'draw' (the majority says -1), 'noreport' (the deadline, no report).
+- A result needs both sides. Every roster player should enter the match: a beat since START (a
+  phone beats 30 s after its match starts), a report, or a ticket wa-api gave him for the online
+  referee's room of the challenge (it sets his beat: MATCH_SERVER.txt PAID ROOMS). While one has
+  not, nothing decides the match before NOSTART (5 min) after START (a report waits: /result
+  answers settled = false). From then on (MONEY_AUTO R8, and R9 as the owner decided it on 11 Dec
+  2026):
+  - nobody of one side entered it, or nobody at all (the relay was down, every app closed, START's
+    answer never reached the host's game): refund all, the host fee too, why 'nostart', whatever
+    the players who came report. That is the only refund a player's absence brings.
+  - players of both sides entered it: the votes of those who entered decide (the next points). A
+    missing player has no vote, is not waited for and does not make the match void while another
+    player of his side is in it; his team's result is his.
+  A player who entered the match and left it is in it. Each settle decides on what it reads, and
+  its batch holds only while the number of missing players, the number of votes and the referee's
+  report are what it read: a beat, a ticket or a report that comes before puts that player in the
+  match, and the next settle decides on what is there.
+- present = the players in the match who reported (a report with cheat = true is dropped: that
+  player is not counted at all), plus those who did not report yet and are still there: their last
+  beat is within BEAT_GAP (75 s) of the first report and, once that report is REPORT_WAIT (120 s)
+  old, within BEAT_GAP of now. However many reported, a player who is still playing is waited for.
+- A side is paid (why 'votes') when more than half of `present` say that it won, and
+  - a present player of the OTHER side says so too; or
+  - nobody of the other side is there any more: none of them is present, and whoever of them did
+    not report beat last more than QUIT_WAIT (5 min) ago. (Until then nothing is decided: a phone
+    without a connection for a few minutes can come back and report.)
+  The votes of one side alone never pay it while a player of the other side is there and does not
+  say the same.
+- Everybody is refunded, why: 'draw' (more than half of `present` say -1); 'split' (every present
+  player reported, and no side is paid by the point before; 'novotes' when no vote counts);
+  'unconfirmed' (past the deadline, the first report REPORT_WAIT old, and a present player never
+  reported); 'noreport' (past the deadline, no report at all).
+- The online referee (MATCH_SERVER.txt PAID ROOMS): the report of the challenge's room is the vote
+  of every roster player it seated, in place of one his phone sent before he took his seat. Until
+  it comes, or the deadline, a seated player has no vote and is `present`: the votes of the others
+  decide when they are enough with him counted, else the match waits for it. In a challenge of the
+  Unity game (app "unity") the referee alone gives the result: its phones never report (409
+  "referee"), a player enters the match only by his seat, and the room's report decides at once: a
+  player it did not seat has no vote and is not waited for.
 - Winners = the roster players of the winning team (also ones who left mid-match). Each gets
   floor(pot / winners) into WINNING; the remainder goes to the winner with the lowest id. House
   cut: 0.
-- Timeouts: open longer than OPEN_MAX (20 min) -> refund all. Started past its deadline -> decided
-  from the reports there are (no report at all -> refund all).
-- Every roster player should enter the match: a beat since START (a phone beats 30 s after its
-  match starts), a report, or a ticket wa-api gave him for the online referee's room of the
-  challenge (it sets his beat: MATCH_SERVER.txt PAID ROOMS). While one has not, nothing decides the
-  match before NOSTART (5 min) after START (a report waits: /result answers settled = false). From
-  then on (MONEY_AUTO R8, and R9 as the owner decided it on 10 Dec 2026, Option A): no roster
-  player entered: refund all, the host fee too, why 'nostart' (the relay was down, every app
-  closed, or START's answer never reached the host's game); that is the only refund a player's
-  absence brings. Else the votes of those who entered decide exactly as above: a missing player has
-  no vote, is never present and never makes the match void, and his team's result is his. So 1v1
-  with one missing: the report of the one who entered decides at NOSTART (with no report: refund
-  all at the deadline, why 'noreport'); a 2v2 whose fourth player never came is paid when two of
-  the three who came report the same winning team. Each settle decides on what it reads, and its
-  batch holds only while the numbers of missing players and of votes are what it read: a beat or a
-  report that comes before puts that player in the match, and the next settle decides on what is
-  there. A player who entered the match and left it is in it: the votes decide (it has no vote once
-  it stops beating). (The owner's TODO, not built: the server confirms each player's arrival from
-  its own record, the relay's or the match server's list of who joined, before a result counts;
-  until then "entered" is the app's word, a beat or a report. The online referee's ticket, not live
-  yet, is the first record of the server's own.)
+- Timeouts: open longer than OPEN_MAX (20 min) -> refund all ('timeout'). Started past its deadline
+  -> decided from the reports there are, at latest QUIT_WAIT after it (no report at all -> refund
+  all).
+- (The owner's TODO, not built: the server confirms each player's arrival from its own record, the
+  relay's or the match server's list of who joined, before a result counts; until then "entered" is
+  the app's word, a beat or a report. The online referee's ticket, not live yet, is the first record
+  of the server's own.)
 - The cron (every 5 min) settles the due challenges (a few a run: past the deadline, the first
   report REPORT_WAIT old (with a roster player not in the match, only from NOSTART after START),
   or a roster player not in the match, from NOSTART after START for 10 min; the batch takes first
   the ones past their deadline, then those no roster player holds open, then the rest, each by
-  deadline: a player holds a match open while he is in it without a report and still beating, or,
-  before any report, while he is in it at all, or while he is seated in the referee's room and it
-  has not reported) and deletes old per-IP rows,
+  deadline: a match both sides came to is held open while a player is in it without a report and
+  beat within QUIT_WAIT, or, before any report, while one is in it at all, or while one is seated in
+  the referee's room and it has not reported) and deletes old per-IP rows,
   then returns the withdrawal requests whose time ran out (POST /v1/withdraw, NO REQUEST WAITS FOR
   GOOD: at most 5 a run, the oldest first), then asks TranzUPI about the open coin orders whose
   check has come (BUY COINS, THE ORDER CHECKS: at most 5 a run). Each part runs whatever the others
@@ -776,11 +857,11 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   same D1 batch (one transaction) as the balance change; a challenge settles once (a state guard in
   the same batch), so a repeat can never pay twice.
 
-TABLES (migrations/0001..0020, applied in order; D1 runs each file as one batch; what 0014-0018 add,
+TABLES (migrations/0001..0021, applied in order; D1 runs each file as one batch; what 0014-0018 add,
 the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBOX, is in server/README.txt)
   accounts     id, pk, name, ver, coins, win_coins, paid_coins, last_ts, rate_win, rate_n, created,
                seen, daily_day, rec_hash, closed, closed_at, moved_to, op, blocked (0007),
-               bought_paise (0009)
+               bought_paise (0009), rec_old, rec_old_until (0021)
   challenges   tid, host, host_name, name, code, fee, size, total, public, pw, rules, created,
                invited, state, started, ended, deadline, pot, first_report, outcome, op,
                app ('godot' | 'unity', default 'godot': the app it was made in; 0019)
@@ -858,23 +939,55 @@ the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBO
   0020 adds net_stats, a new table only: wa-match's round-trip counts by Cloudflare data centre,
   day, kind and bucket (MATCH_SERVER.txt ROUND TRIPS), written only while the runtime setting
   net_stats is on; nothing of a player. It is applied before net_stats is switched on.
+  0021 adds accounts.rec_old and rec_old_until (POST /v1/recovery/new: the hash of the code the
+  newest one replaced, and until when it still recovers; none and 0 for every account there is) with
+  the index accounts_rec_old, and the index challenges_host_day (host, created: the rooms an account
+  made in 24 hours). It is applied before the wa-api that reads them.
 
 THE RELAY (wa-relay, relay/; the contract's part C)
 - wss://wa-relay.wolfarena.workers.dev/mqtt: MQTT 3.1.1 over WebSocket (subprotocol "mqtt"), the
   part the game speaks (scripts/cloud.gd): CONNECT (clean session, a user name and a password),
   SUBSCRIBE / UNSUBSCRIBE (QoS 0, "+" and "#"), PUBLISH QoS 0 with or without retain, PINGREQ,
-  DISCONNECT. GET /status -> {"ok":true}; /mqtt without a WebSocket upgrade: 426; any other path 404;
+  DISCONNECT. No permessage-deflate (relay/src/front.js): neither game asks for it.
+  GET /status -> {"ok":true}; /mqtt without a WebSocket upgrade: 426; any other path 404;
   a hub that does not answer: 503 (one line in the log, without the request). Every answer but the
   upgrade's carries X-Content-Type-Options: nosniff (relay/src/front.js).
 - One Durable Object ("hub") holds every connection. WebSocket Hibernation: a connection's account
   id, subscriptions and accept time live in the socket's attachment (with a daily budget, also what
   it counted that is not written down yet). Its own SQLite storage keeps the retained messages
-  (table retained: topic, payload, at) and the daily budget's counts (table budget: id, day, n). It
-  reads the accounts and the runtime settings from D1 and writes nothing there
-  (relay/test/no_money_writes.test.mjs holds the relay, wa-match and wa-dl to the writes they have).
-  Its own log lines have no IP, key, code or account id; Workers Logs without invocation logs, and
-  after a deploy one of the code's log events is checked to carry no request field either (else
-  Workers Logs are turned off for wa-relay: server/README.txt DEPLOY step 4).
+  (table retained: topic, payload, at), the daily budget's counts (table budget: id, day, n), the
+  replay check's logins (table logins: id, ts, at) and what A LINE THAT IS OVER needs (table strays:
+  who, an account, or for an address 16 bits of a number made from it, which some 65,000 addresses
+  share: no row names one; full, until when its messages that bring nothing count; until, it is let
+  in no more before this). It reads the accounts and the runtime settings from D1 and writes nothing
+  there (relay/test/no_money_writes.test.mjs holds the relay, wa-match and wa-dl to the writes they
+  have). Its own log lines have no IP, key, code or account id; Workers Logs without invocation
+  logs, and after a deploy one of the code's log events is checked to carry no request field either
+  (else Workers Logs are turned off for wa-relay: server/README.txt DEPLOY step 4).
+- OPENING A LINE (relay/src/door.js): the request that opens the WebSocket brings the account's
+  sign-in in three headers, with the names a signed API call's have:
+      X-WA-Id: <account id>   X-WA-Ts: <unix ms>   X-WA-Sig: <base64 signature over LOGIN's text>
+  It is the sign-in of the CONNECT that follows: one signature for both. (Headers, never the
+  address.) The Worker checks it before the hub is asked: its form, its time (12 h, as LOGIN's), the
+  account's row (one row of D1), the signature. One that is not right, or of a closed account: 403
+  "no". A database that does not answer: 503. Then the line is that account's alone: a CONNECT of
+  another one gets CONNACK 5. The hub itself says 403 for an account that has used up its DAILY
+  BUDGET or is let in no more (A LINE THAT IS OVER).
+  A request with none of the three signs in by its CONNECT alone, as the Godot games do (1.14.1 and
+  before send none). With the runtime setting relay_signed_door on (off by default: wa-admin
+  SETTINGS > THE RELAY; read at most once every 30 s by each isolate) it gets 403 too, and never
+  reaches the hub; with none of the settings ever read, 503. A request with any of the three is
+  always checked, whatever the setting.
+  The Unity game (Unity/Tools/ported_from/gap_relay_door.txt) brings them with every try, signed anew
+  on the server's clock. It waits a 401 or 403 out as a CONNACK 5 (minutes), and takes any other
+  answer for a broken line (1 s, 2, 4 ...).
+  THE OWNER'S LIST for the day the new app goes out: (1) this wa-relay is deployed before that day
+  (an older one does not know the setting; the new app signs in there by its CONNECT). (2) Once the
+  old app has to update (min_version_code above its 32, which the new app's own number must be too),
+  relay_signed_door ON: a phone still on 1.14.1 or before gets no line from then on (its lobby says
+  NO INTERNET: RETRYING ...). While its game is open it goes on asking, after 1 s, 2, 4 ... and then
+  every 30 s, whatever min_version_code says: about 120 requests an hour for each such phone (the
+  Worker's alone, the hub is not asked). So ON when few of them are left.
 - LOGIN: the first packet must be CONNECT. User name = the account id; password = "<unix ms>.<base64
   signature>": the account key's signature (the API's signing) over the text
       WA1
@@ -883,9 +996,11 @@ THE RELAY (wa-relay, relay/; the contract's part C)
       <unix ms>
       e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   CONNACK 0: in. CONNACK 5 and the socket is closed: no such account (no hello yet), a closed
-  account, a bad signature, a time more than 12 h off (phones with a wrong clock still get in), or a
-  database that does not answer. An account keeps its 3 newest connections (a fourth closes the
-  oldest).
+  account, a bad signature, a time more than 12 h off (phones with a wrong clock still get in),
+  another account than the one whose sign-in the socket's request brought, one that is let in no
+  more or has used up its DAILY BUDGET. A database that does not answer is no refusal: the socket is
+  closed with 1011 and without a CONNACK, and the games try again within seconds. An account keeps
+  its 3 newest connections (a fourth closes the oldest).
   THE REPLAY CHECK (audit D3; only while the runtime setting relay_replay_check is on, off by
   default: wa-admin SETTINGS > THE RELAY): a password signs in again for 12 h, so a copied one could
   sign in as its account. With the check on, the hub keeps per account the time of its newest login
@@ -918,26 +1033,58 @@ THE RELAY (wa-relay, relay/; the contract's part C)
   by default: wa-admin SETTINGS > THE RELAY): any other filter with a wildcard gets SUBACK 0x80
   (r/+, g/+, g/<gid>/#, c/+, gc/+, mm/+, lobby/#, p/#, ...: one socket hearing every match room,
   group, code room or search at once); exact filters as before (relay/src/mqtt.js gamesWildcard).
+  A socket that has such a filter already (from before the setting was on, or from a moment when the
+  settings could not be read) is closed when the alarm comes, within 5 minutes.
   WHO TALKS TO THIS RELAY: the code of Godot 1.12.0 and 1.13.0, and of 1.14.0 before lane/net was
   merged (ab0fb966, 5 Dec), connects to public MQTT brokers (cloud.gd BROKERS), not to wa-relay;
   1.14.0 built after it, 1.14.1 and the Unity port sign in here. Neither relay check touches the
   phones on public brokers.
 - RETAINED: only on p/, rm/, fr/, fa/, fm/ as above; an empty retained publish deletes the stored
   copy; at most 8 KB a message, 128 kept per writer and 5000 in all (past those a message is passed
-  on but not kept). A new subscription gets the stored messages it matches, flagged retained.
+  on but not kept). One that is stored as it is already is passed on too, and written again only
+  after an hour (SAME_MS). A new subscription gets the stored messages it matches, flagged retained;
+  a filter the connection listens to already brings them no second time.
 - LIMITS: a payload over 16 KB (the game reads none over 4096), more than 120 packets a second (a
-  WebSocket message without a whole packet in it counts as one), more than 1 KB of a packet not yet
-  whole before sign-in (the game's CONNECT is about 430 bytes, sent whole), more than 40
-  subscriptions, a malformed packet, or anything but CONNECT first: the socket is closed.
-  At 2000 sockets a new one gets 503 (after the sockets that did not sign in within 30 s are
-  closed).
+  WebSocket message without a whole packet in it counts as one), a text message, one over 128 KB,
+  more than 4 KB before sign-in (all messages together, each at least 16 bytes) or 1 KB of a packet
+  not yet whole (the game's CONNECT is about 430 bytes, sent whole), more than an account's sockets
+  may send together (64 KB a second, 256 KB at once), more than 40 subscriptions, a malformed packet,
+  or anything but CONNECT first: the socket is closed. What an account's messages may reach and bring
+  has limits of the same kind (relay/src/hub.js HEARD, LOBBY, SLOW, STORED): what is over one is not
+  passed on, or comes with a later SUBSCRIBE.
+  At 2000 sockets a new one takes the place of one that has not signed in, and gets 503 when there is
+  none; of one address at most 200 that have not signed in.
+- A LINE THAT IS OVER: once the hub has closed a socket it reads nothing more of it, and it counts
+  what still comes (so does what comes beside the CONNECT before the sign-in, and a message over 128
+  KB; a long one counts once more for every 16 KB of it). An account's sockets may send 2,000 such
+  messages together and one a second more, and so may those of one address that never signed in: a
+  phone that comes out of a tunnel as its line is closed has about 800 under way at the most, any
+  other a hundred or two. The count is written down every 20 of them: a hub that hibernates goes on
+  from there. Past the 2,000 the account is let in no more until the next day (IST), the address for
+  10 minutes (requests without a sign-in alone: thousands of phones may share it; those whose
+  address is not known are one address), and the hub ends itself with every line it has. The phones
+  open theirs again after 1 to 4 s; matches, rooms and groups go on. What is in the hub's storage
+  stays (stored messages, budgets, who is let in no more, the alarm); the counts only the sockets
+  held are written down first (waited for 2 s at the most), and each phone subscribes again. At most
+  once a minute, by when every phone is back and its line has held 30 s; within that minute 5,000
+  more are borne first. The log says it in one line ("every line was ended").
 - DAILY BUDGET (only with the Worker secret RELAY_LIMITS, JSON {"day", "save"}; without it, or with
   one that cannot be read, none): every packet a signed-in socket sends counts against its
-  account's budget for the IST day. Past it every socket of the account is closed and its logins
-  get CONNACK 5 until the next day (the game tries again some minutes later, as for any refusal).
+  account's budget for the IST day, one and one more for each whole KB of it, and a message as much
+  again for every 100 phones that hear it (HEARD_BY); so does every row of the hub's storage that is
+  read (one) or written (WRITE_COST) for it: the stored messages a SUBSCRIBE brings, a message that
+  is stored, the count of all stored messages (once after the hub woke or its hourly run), the count
+  of the budget itself as it is written down. Past the budget every socket of the account is closed
+  and its logins get CONNACK 5 until the next day (the game tries again some minutes later, as for
+  any refusal).
   Each socket writes its count down in the hub's storage every "save" packets and when it closes;
   the rest stays in its attachment, so a hub that hibernates goes on from the sockets' own counts.
   The numbers live in the secret only.
+- WITHOUT ITS STORAGE (it does not answer; past a day's rows of the free plan Cloudflare refuses
+  more until 00:00 UTC) the hub goes on: live messages need none. Nothing is stored then, a SUBSCRIBE
+  brings no stored messages, the budget counts in memory, one line in the log says so, and the
+  storage is asked again every 10 s (STORE_REST). Only THE REPLAY CHECK needs it: with that on, a
+  sign-in is then a fault (1011), not a refusal.
 - RETENTION (an alarm every hour): deleted are chat lines (fm/) older than cfg.chat_keep_h (default
   24 h), every other retained message older than 7 days, and every retained message of an account
   that is gone or closed (a topic names its writer, and for fr/fa/fm its receiver); the sockets of
@@ -946,7 +1093,9 @@ THE RELAY (wa-relay, relay/; the contract's part C)
   for an account's sake (the times still apply) and the alarm comes again an hour later.
   Between two runs, while sockets are signed in, the alarm comes every 5 minutes (RECHECK_EVERY)
   and reads their accounts again (the same query): the sockets of an account closed or blocked
-  meanwhile are closed; its retained messages go at the next hourly run.
+  meanwhile are closed; its retained messages go at the next hourly run. It also forgets the counts
+  that are over and who may come in again (table strays), and comes every 5 minutes while an address
+  is in there.
 
 ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: server/README.txt)
 - THE PRIVATE LINK: https://wa-admin.wolfarena.workers.dev/<ADMIN_PATH>/. ADMIN_PATH is a Worker
@@ -1180,8 +1329,8 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   ROOMS: GET rooms?state=open|running|done|refunded|all -> {list, next, counts}: the paid challenges
     with their entries (the host first, then as they joined, the ones who left last; the rooms past
     their deadline marked) and their outcome ({win_team, prize_each, winners, why}; why, for one
-    with no winner: cancel, timeout, noreport, novotes, split, draw, nowinner, admin, nostart (R8:
-    nobody entered the match)). FORCE REFUND: POST
+    with no winner: cancel, timeout, noreport, novotes, split, unconfirmed, draw, nowinner, admin,
+    nostart (R8, R9: nobody of one side, or nobody at all, entered the match)). FORCE REFUND: POST
     rooms/refund {tid,
     reason, op} -> {again, state}: an open or running challenge becomes 'refunded' (outcome
     "admin") and every live entry's fee goes back to the wallets it came from, through the refund
@@ -1462,11 +1611,21 @@ ERROR CODES -> TEXT
   SERVER NOT REACHABLE and keeps trying, unlike "closed").
   clock (409: X-WA-Ts more than 12 h ahead, AUTH; a game that does not know the code shows SERVER
   NOT REACHABLE until the phone's clock is right).
+  banned (403 {until, level, reason} on a paid room's create and join, as on a match ticket: a ban
+  keeps this player out; until: unix s, 0 for good; a game that does not know the code shows SERVER
+  NOT REACHABLE).
+  kicked (403 on a paid room's join: its host took this player out of it; any other he may join).
+  match_off (503 on START of a paid room of the Unity game, as on a match ticket: no match server
+  is there now; no fee was taken, the room stays open: START again in a minute, or cancel).
+  referee (409 on /beat and /result: the online referee's room gives this player's result; never
+  shown: the game goes on as before, asks for its ticket and reads the room until it is decided).
   Codes of the runtime settings, the wallets, gifts and restore (the game's own words for them):
-  maintenance {msg} (show msg), off {what}, win, deposit {deposit}, amount {amounts}, to, cap
-  {left}, op, rate; busy {mine: true} on RESTORE COINS (this phone's own account is in a paid
-  room: leave it, or wait for its match to end, then restore); buy {need, bought} on WITHDRAW (a
-  purchase of at least Rs <need> first: POST /v1/withdraw; 1.13.0 shows SERVER NOT REACHABLE).
+  maintenance {msg} (show msg), off {what} (what "paid_size": this room size is not offered now),
+  slow {what: "paid_rooms"} (the account's paid rooms of 24 hours are used up), win, deposit
+  {deposit}, amount {amounts}, to, cap {left}, op, rate; busy {mine: true} on RESTORE COINS (this
+  phone's own account is in a paid room: leave it, or wait for its match to end, then restore); buy
+  {need, bought} on WITHDRAW (a purchase of at least Rs <need> first: POST /v1/withdraw; 1.13.0
+  shows SERVER NOT REACHABLE).
   Withdrawals (MONEY_AUTO W3, W4): op on POST /v1/withdraw (this op made a request with another UPI
   ID or amount); claimed {until} and state {state} on POST /v1/withdraw/cancel (the owner is paying
   it now, or, with until 0, it was made while the automatic return was off and waits for the
@@ -1475,6 +1634,8 @@ ERROR CODES -> TEXT
 CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   FEES [5,10,20,30,40,50] (cfg.fees); START_COINS 200; DAILY_COINS 50 (both test mode only);
   OPEN_MAX 20 min; MATCH_MAX 30 min; BEAT_EVERY 30 s (client); BEAT_GAP 75 s; REPORT_WAIT 120 s;
+  QUIT_WAIT 5 min; SIZES 1, 2, 4 (cfg.paid_sizes); PAID_ROOMS_DAY 100 (paid_rooms_day_max);
+  RECOVERY_KEEP 24 h;
   INVITE_TTL 10 min; INVITE_GAP 5 min; RATE 60 a minute; TS_AHEAD 12 h (AUTH); MAX_ACCOUNTS 100
   (cfg.max_accounts);
   NEW_ACCOUNTS_PER_IP 20 a day; the IP hashed with IP_KEY; IP rows kept 2 days; body <= 4 KB
@@ -1487,7 +1648,8 @@ CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   without a usable word); ORDER_GIVE_UP 7 days (after an order's last check: then closed without
   an answer); ORDER_SWEEP_N 5; ORDER_SWEEP_MS 20 s; ORDERS_WATCHED_FROM 11 Dec 2026, 00:00 IST
   (an unfinished order made before it is the owner's to settle by hand: no check asks about it);
-  SWEEP_MISSES 2; PAY_WAIT 5 s; POLL_WAIT 3 s; BUY_WAIT 6 s;
+  SWEEP_MISSES 2; PAY_WAIT 5 s; POLL_WAIT 3 s; BUY_WAIT 6 s; POLL_GAP 2.5 s; POLLS_A_MINUTE 30;
+  SAME_UTR_WITHIN 90 days;
   WITHDRAW_AMOUNTS [100] (cfg.withdraw_amounts); WITHDRAWS_PER_DAY 3; WITHDRAW_MIN_BOUGHT 10
   rupees (cfg.withdraw_min_bought; 0 = off); WITHDRAW_WAIT 72 h; CLAIM_WAIT 24 h; WITHDRAW_SWEEP_N 5;
   NOSTART 5 min; SIGNUP_BONUS 10
@@ -1501,9 +1663,14 @@ CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   admin panel has REFUNDED BY UPI: hello, THE CREDIT ON RETURN). Worker secrets: TRANZUPI_KEY;
   IP_KEY (32 random bytes, base64: the per-IP counters' key, hello) (never in a file).
   The relay's (relay/src/hub.js): CLOCK_SLACK 12 h; MAX_PAYLOAD 16 KB; MAX_RETAINED 5000;
-  MAX_RETAINED_PAYLOAD 8 KB; MAX_RETAINED_PER_ID 128; MAX_SUBS 40; RATE_PER_S 120; CONNECT_PART 1 KB;
-  MAX_CONNS 2000; MAX_CONNS_PER_ID 3; CONNECT_WAIT 30 s; PRUNE_EVERY 1 h; RECHECK_EVERY 5 min;
-  KEEP_MAX 7 days; CHECK_CHUNK 400. Worker secret: RELAY_LIMITS (the daily budget; unset: none).
+  MAX_RETAINED_PAYLOAD 8 KB; MAX_RETAINED_PER_ID 128; SAME_MS 1 h; MAX_SUBS 40; RATE_PER_S 120;
+  CONNECT_PART 1 KB; MAX_MESSAGE 128 KB; CONNECT_MESSAGE 4 KB; BYTES_PER_S 64 KB; BYTES_BURST 256 KB;
+  STORED_PER_S 128 KB; STORED_BURST 4 MB; HEARD_PER_S 1000; HEARD_BURST 4000; LOBBY_PER_S 0.1;
+  LOBBY_BURST 10; SLOW_PER_S 8 KB; SLOW_BURST 128 KB; SLOW_EACH 256; MAX_CONNS 2000; MAX_STRANGE 200;
+  MAX_CONNS_PER_ID 3; CONNECT_WAIT 30 s; PRUNE_EVERY 1 h; RECHECK_EVERY 5 min; KEEP_MAX 7 days;
+  CHECK_CHUNK 400; STORE_REST 10 s; WRITE_COST 50; HEARD_BY 100; STRAY_BURST 2000; STRAY_PER_S 1;
+  STRAY_SAVE 20; STRAY_PART 16 KB; STRAY_LEAST 16 bytes; SHUT_PLACE 10 min; END_REST 60 s;
+  STRAY_MORE 5000; END_WAIT 2 s. Worker secret: RELAY_LIMITS (the daily budget; unset: none).
   The admin panel's (admin/src): ITER 40000 (a stored row may have 10000..100000); PW_MIN 12; PW_MAX
   256; SESSION_MAX 12 h; IDLE_MAX 2 h; SEEN_STEP 1 min; REAUTH_MAX 5 min; SESSIONS_PER_USER 10;
   FAIL_IP_MAX 5 in 15 min; FAIL_ALL_MAX 30 an hour; LOCK 15 min; PAGE 50; COINS_MAX 100000 (one ADD

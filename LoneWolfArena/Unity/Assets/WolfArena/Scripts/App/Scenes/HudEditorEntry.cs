@@ -38,6 +38,7 @@ namespace WolfArena.App
             View = new HudEditor();
             Document.rootVisualElement.Add(View);
             View.Ready(UiRoot.CanvasSize(new Vector2(Screen.width, Screen.height)), transform);
+            FirstMoment.OnPage(this);
         }
 
         // Android back (KeyCode.Escape: Godot's NOTIFICATION_WM_GO_BACK_REQUEST). The editor has no frame work of its own

@@ -29,5 +29,5 @@ Where this port differs, and why:
     again only when what it is changed (its role, ID, team size, rules, password). While a popup is open it waits.
   A HOST ALONE      reads LISTED IN CUSTOM ROOM: WAITING FOR PLAYERS, or PRIVATE ROOM: SEND ITS ID AND PASSWORD TO YOUR FRIENDS: Godot
     has both lines but never shows them (they are for a host who is not in the room, and a host always is: room_inside).
-  A PAID MARK       stands still on the sheet and on PAID CUSTOM's tab: the glint that runs over it in Godot (prize_banner.gd
-    glint_on) is not ported yet.
+  A PAID MARK       is an element of its own over the button (Scripts/UI/Screens/Rooms/PaidMark.cs): the glint that runs over it
+    (prize_banner.gd glint_on, GlintTicker) draws the mark alone again, where Godot draws the whole button.

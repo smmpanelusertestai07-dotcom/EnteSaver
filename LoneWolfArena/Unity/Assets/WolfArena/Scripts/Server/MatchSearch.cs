@@ -57,8 +57,9 @@ namespace WolfArena.Server
         public string Url = "";
         /// The ticket: HELLO carries it as it is (MatchSocket.Connect). A secret: never logged, printed or written.
         public string Ticket = "";
-        /// A quick 1 vs 1's other player as the server names it ("": every other seat, a server from before it), not cleaned.
-        public string Vs = "";
+        /// Whom the match card of a quick 1 vs 1, DUO or SQUAD names, as the server says it, not cleaned: a player of the
+        /// other side, and a teammate ("": nobody there has a name, every other room's seat, a server from before it).
+        public string Vs = "", With = "";
 
         /// The seat without its ticket (for the log).
         public override string ToString()
@@ -408,6 +409,7 @@ namespace WolfArena.Server
             return new MatchSeat
             {
                 Room = room, Slot = (int)slot, Team = (int)team, Mode = (int)mode, Url = url, Ticket = ticket, Vs = data.Get("vs") as string ?? "",
+                With = data.Get("with") as string ?? "",
             };
         }
 

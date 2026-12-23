@@ -92,7 +92,14 @@ namespace WolfArena.Game.World
 
         /// Play begins (also in an Editor that keeps the last play's statics).
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        public static void Begin() => ended = false;
+        public static void Begin()
+        {
+            ended = false;
+            screenHas = 0;
+            screenPipeline = null;
+            RenderPipelineManager.beginContextRendering -= BeforeAFrame;
+            RenderPipelineManager.beginContextRendering += BeforeAFrame;
+        }
 
         /// Every asset the game wrote gets its own render scale back (play ends; tests). Scale3D stays as it is.
         public static void RestoreRenderScales()
@@ -165,21 +172,36 @@ namespace WolfArena.Game.World
         {
             if (asked <= 1)
                 return 1;
-            RenderTextureDescriptor target = ViewFormats(1, 1);
-            if (!gpuCounts.TryGetValue(target.graphicsFormat, out int has))
-            {
-                for (int n = 2; n <= MOST; n *= 2)
-                {
-                    target.msaaSamples = n;
-                    if (gpuSamples(target) == n)
-                        has |= n;
-                }
-                gpuCounts.Add(target.graphicsFormat, has);
-            }
+            int has = Counts(ViewFormats(1, 1));
             for (int n = asked; n <= MOST; n *= 2)
                 if ((has & n) != 0)
                     return n;
             return 1;
+        }
+
+        // the counts besides 1 the GPU has for `target`'s colour format, asked once
+        static int Counts(RenderTextureDescriptor target)
+        {
+            if (gpuCounts.TryGetValue(target.graphicsFormat, out int has))
+                return has;
+            for (int n = 2; n <= MOST; n *= 2)
+            {
+                target.msaaSamples = n;
+                if (gpuSamples(target) == n)
+                    has |= n;
+            }
+            gpuCounts.Add(target.graphicsFormat, has);
+            return has;
+        }
+
+        /// Whether a view kept in `color` (the glow's buffer) can have every count of samples the view's own format can: the
+        /// levels' counts are asked for that one (Samples), and a colour with fewer than its depth is an error in every frame.
+        public static bool HasTheViewsSamples(GraphicsFormat color)
+        {
+            RenderTextureDescriptor view = ViewFormats(1, 1), other = view;
+            other.graphicsFormat = color;
+            int counts = Counts(view);
+            return (Counts(other) & counts) == counts;
         }
 
         /// A texture drawn exactly as the game's 3D view is at a level that asks for `asked` samples: in the formats URP
@@ -206,16 +228,8 @@ namespace WolfArena.Game.World
             return new RenderTextureDescriptor(width, height) { graphicsFormat = color, depthStencilFormat = depth };
         }
 
-        /// Gives the screen's own buffer `samples` samples a pixel. Only a player on a phone has a buffer that can take more
-        /// than one (never the Editor). Tests put theirs in.
-        public static Action<int> ScreenSamples = samples =>
-        {
-            if (SystemInfo.supportsMultisampledBackBuffer && Screen.msaaSamples != samples)
-                Screen.SetMSAASamples(samples);
-        };
-
         /// The asset that draws now gets the samples its level asks for (the scene's, Msaa, else the asset's own) as this GPU
-        /// has them, and the screen's own buffer follows. The first other count keeps the asset's own for RestoreMsaa.
+        /// has them. The first other count keeps the asset's own for RestoreMsaa.
         static void ApplySamples(UniversalRenderPipelineAsset urp)
         {
             bool kept = shippedMsaa.TryGetValue(urp, out int own);
@@ -234,7 +248,6 @@ namespace WolfArena.Game.World
                 }
                 urp.msaaSampleCount = gets;
             }
-            ApplyScreenSamples(urp);
         }
 
         /// Every asset the game wrote gets its own MSAA back (the lobby goes, play ends; tests). Msaa stays as it is.
@@ -259,15 +272,89 @@ namespace WolfArena.Game.World
                 QualitySettings.names[level], (long)asked, (long)asked, (long)gets));
         }
 
-        /// The screen's buffer gets the asset's samples while the 3D view is drawn at full size: URP then draws it straight
-        /// into that buffer, whose samples the asset's value alone does not change. URP itself sets them only as it makes
-        /// a level's pipeline, and takes them down to 1 for good once a smaller view (a texture of its own first, the
-        /// arena's below HIGH) is drawn: without this the lobby after a match, and the arena back at full size after the
-        /// dynamic resolution, would draw without MSAA. A smaller view is URP's to handle.
-        static void ApplyScreenSamples(UniversalRenderPipelineAsset urp)
+        // ---------------------------------------------------------------- the screen's own buffer
+
+        /// Whether the screen's own buffer can have more than one sample a pixel: only a player's on a phone (never the
+        /// Editor's). Tests put theirs in, as for the three below.
+        public static Func<bool> ScreenKeepsSamples = () => SystemInfo.supportsMultisampledBackBuffer;
+
+        /// Gives the screen's own buffer `samples` samples a pixel.
+        public static Action<int> ScreenSamples = samples =>
         {
-            if (Mathf.Abs(1f - urp.renderScale) < FULL_SIZE)
-                ScreenSamples?.Invoke(Mathf.Max(urp.msaaSampleCount, 1));
+            if (ScreenKeepsSamples() && Screen.msaaSamples != samples)
+                Screen.SetMSAASamples(samples);
+        };
+
+        /// Whether a view that goes into a texture keeps the samples its level asks for. Where a device cannot store them
+        /// (OpenGL ES, on the older phones), URP gives every view one (UniversalRenderPipelineCore.cs
+        /// CreateRenderTextureDescriptor), and only the screen's own buffer can smooth the edges.
+        public static Func<bool> TexturesKeepSamples = () => SystemInfo.supportsStoreAndResolveAction;
+
+        /// Whether this device's screen can be drawn into directly. Where it cannot, URP draws into a texture first.
+        public static Func<bool> ScreenTakesAView = () =>
+            TakesAView(Display.main.requiresSrgbBlitToBackbuffer, SystemInfo.supportsMultisampleAutoResolve, TexturesKeepSamples());
+
+        /// URP's own answer to that (UniversalRenderer.cs RequiresIntermediateColorTexture): not where linear colours have to be
+        /// turned into the screen's first (`needsABlit`), nor where the view has samples and the screen does not turn them into
+        /// pixels by itself (`resolves`). A view has none where no texture keeps them (`keeps`): it goes straight into the screen.
+        public static bool TakesAView(bool needsABlit, bool resolves, bool keeps) => !needsABlit && (resolves || !keeps);
+
+        /// Whether a level that asks for smooth edges has them only while its view is drawn straight into the screen's own
+        /// buffer, so that whatever needs the view in a texture costs them (GlowPass.Wanted).
+        public static bool EdgesNeedTheScreen() => !TexturesKeepSamples() && ScreenKeepsSamples() && ScreenTakesAView();
+
+        static int screenHas;                   // the samples the screen was given last (0: not yet) ...
+        static object screenPipeline;           // ... and the pipeline that drew then
+
+        static void BeforeAFrame(ScriptableRenderContext context, List<Camera> cameras) =>
+            SetTheScreen(cameras, RenderPipelineManager.currentPipeline);
+
+        /// Before a frame is drawn: the screen's own buffer gets the samples that frame needs of it.
+        ///  - 1 where the 3D view goes into a texture first (IntoATexture) and the screen only takes the finished picture: on
+        ///    every phone with the glow, from MEDIUM up. With the view's 4 samples it was a second buffer of 41 MB at
+        ///    2400 x 1080, and its depth as much again.
+        ///  - the view's own where URP draws it straight into the screen: the asset's value alone does not change them.
+        ///  - 1 where no world is drawn (the loading screen): the interface smooths its own edges.
+        /// Only here, once a frame, from what that frame is drawn with: a match or the lobby sets its level, scale, samples and
+        /// look one after the other, and a word at each of them made one buffer for the old look and another for the new. The
+        /// word is given when it changes, and again to a new pipeline, which gives the screen its asset's count as it is made
+        /// (UniversalRenderPipeline.cs, its constructor: QualitySettings.antiAliasing). URP takes a screen down to 1 by itself in
+        /// a frame of one camera that goes through a texture (ScriptableRenderer.cs AdjustAndGetScreenMSAASamples); as no word
+        /// is repeated, the two cannot change it back and forth.
+        public static void SetTheScreen(List<Camera> cameras, object pipeline)
+        {
+            UniversalRenderPipelineAsset urp = Drawing();
+            if (urp == null)
+                return;
+            int needs = 0;                      // (0: no camera draws to the screen, whose samples then do not matter)
+            for (int i = 0; i < cameras.Count; i++)
+                needs = Mathf.Max(needs, ScreenNeeds(cameras[i], urp));
+            if (needs == 0 || (needs == screenHas && ReferenceEquals(pipeline, screenPipeline)))
+                return;
+            screenHas = needs;
+            screenPipeline = pipeline;
+            ScreenSamples?.Invoke(needs);
+        }
+
+        static int ScreenNeeds(Camera camera, UniversalRenderPipelineAsset urp)
+        {
+            if (camera.targetTexture != null || camera.cameraType != CameraType.Game)
+                return 0;
+            bool world = MapLook.IsOn || LobbyLook.IsOn;
+            // (the asset's count as this GPU has it: while the game loads, no scene has given the asset one yet)
+            return world && camera.allowMSAA && !IntoATexture(camera, urp) ? Samples(urp.msaaSampleCount) : 1;
+        }
+
+        /// Whether URP draws `camera`, one that draws to the screen, into a texture of its own first (UniversalRenderer.cs
+        /// RequiresIntermediateColorTexture and HasPassesRequiringIntermediateTexture): the glow, whose passes ask for one, a
+        /// render scale that is not full size, HDR, a part of the screen only, a screen that cannot be drawn into. Not asked for,
+        /// since no camera of the game has it: URP's post-processing, its copies of the colour and the depth, a stack of cameras,
+        /// deferred lights.
+        public static bool IntoATexture(Camera camera, UniversalRenderPipelineAsset urp)
+        {
+            Rect part = camera.rect;
+            return GlowPass.Draws(camera) || Mathf.Abs(1f - urp.renderScale) >= FULL_SIZE || (urp.supportsHDR && camera.allowHDR)
+                || part.x != 0f || part.y != 0f || part.width < 1f || part.height < 1f || !ScreenTakesAView();
         }
     }
 }

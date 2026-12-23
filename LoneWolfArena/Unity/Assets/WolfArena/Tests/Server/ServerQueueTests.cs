@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using WolfArena.Core;
 
@@ -131,14 +133,14 @@ namespace WolfArena.Server.Tests
         // ------------------------------------------------------------------ the dead port (the owner's rule: local
         // tests never touch the live servers)
 
-        /// (a) This run is not a player build (dotnet; the Unity Editor alike): without LW_SERVER_URL its server is
-        /// ServerConfig.DeadUrl, the discard port of this machine, never BASE_URL. The port counts as a test server, so
+        /// (a) This run is not a player build (dotnet; the Unity Editor and the goldens app alike): without LW_SERVER_URL its
+        /// server is ServerConfig.DeadUrl, the discard port of this machine, never BASE_URL. The port counts as a test server, so
         /// every call goes there and, with nothing listening (FakeHttp without an answer: CANT_CONNECT), ends as with no
         /// internet ("net"); none goes to the live server.
-        [Test, Category("NotOnThePhone")]   // (it asks what the Editor and dotnet do: neither is a player's build)
+        [Test]
         public void WithoutLwServerUrlTheCallsGoToTheDeadPortNeverTheLiveServer()
         {
-            Assert.That(ServerConfig.PlayerBuild, Is.False, "dotnet, as the Unity Editor, is no player build");
+            Assert.That(ServerConfig.PlayerBuild, Is.False, "dotnet, as the Unity Editor and the goldens app, is no player build");
             Assert.That(ServerConfig.DeadUrl, Is.EqualTo("http://127.0.0.1:9"), "the discard port of this machine");
             Assert.That(ServerConfig.BaseUrlFrom("", false) == ServerConfig.DeadUrl && ServerConfig.BaseUrlFrom(null, false) == ServerConfig.DeadUrl,
                 Is.True, "the seam: no variable outside a player build");
@@ -196,6 +198,42 @@ namespace WolfArena.Server.Tests
             foreach (string env in new[] { "", null, "http://127.0.0.1:47841", "https://x.test/api/", ServerConfig.DeadUrl })
                 Assert.That(ServerConfig.BaseUrlFrom(env, true), Is.EqualTo(ServerApi.BASE_URL), "a player build with " + (env ?? "null"));
             Assert.That(ServerConfig.BasePath(ServerConfig.BaseUrlFrom("", true)), Is.EqualTo(""), "its signed paths start at /v1");
+        }
+
+        /// (d) The goldens app holds these tests and no game, so it is no player build either and they all run on a phone: its
+        /// own build has the define that says so, and it alone. Held to the scripts: ServerConfig reads the define in its two
+        /// answers, GoldenBuild gives it a name, and BuildTools hands it to the goldens build. So a phone with the game can be
+        /// sent to no other server (Dotnet/WolfArena.PlayerBuild.Tests: the code it runs; ReleaseModeTests: its defines).
+        [Test, Category("NotOnThePhone")]   // (it reads the game's own scripts)
+        public void OnAPhoneTheGoldensAppAloneMayBeGivenAnotherServer()
+        {
+            const string define = "WA_GOLDENS";
+            var named = new List<string>();
+            foreach (var file in ScriptSources.All)
+            {
+                if (file.Value.Contains(define))
+                    named.Add(file.Key);
+            }
+            Assert.That(named, Is.EqualTo(new[] { "Server/ServerConfig.cs" }), "the game's scripts that name it");
+            var asked = new List<string>();
+            foreach (Match line in Regex.Matches(ScriptSources.All["Server/ServerConfig.cs"], "#if [^\n]*" + define + "[^\n]*\n[^\n]*"))
+                asked.Add(Regex.Replace(line.Value.Trim(), "\\s+", " "));
+            Assert.That(asked, Is.EqualTo(new[]
+            {
+                "#if UNITY_EDITOR || !UNITY_5_3_OR_NEWER || WA_GOLDENS return false;",
+                "#if UNITY_EDITOR || !UNITY_5_3_OR_NEWER || WA_GOLDENS return Environment.GetEnvironmentVariable(\"LW_SERVER_URL\") ?? \"\";",
+            }), "PlayerBuild and EnvUrl");
+
+            string editor = Path.Combine(Path.GetDirectoryName(Golden.Root()) ?? "", "Assets", "WolfArena", "Scripts", "Editor");
+            foreach (string path in Directory.GetFiles(editor, "*.cs", SearchOption.AllDirectories))
+            {
+                string file = Path.GetFileName(path), code = ScriptSources.Code(File.ReadAllText(path));
+                Assert.That(code.Contains(define), Is.EqualTo(file == "GoldenBuild.cs"), file + " names it");
+                Assert.That(code.Contains("GoldenBuild.Define"), Is.EqualTo(file == "BuildTools.cs"), file + " uses it");
+            }
+            string build = ScriptSources.Code(File.ReadAllText(Path.Combine(editor, "BuildTools.cs")));
+            Assert.That(Regex.Matches(build, "GoldenBuild\\.Define").Count, Is.EqualTo(1), "one build is given it");
+            Assert.That(Regex.IsMatch(build, "if \\(goldens\\)\\s*\\{[^{}]*\\{[^{}]*\\}[^{}]*= GoldenBuild\\.Defines;[^{}]*\\}"), Is.True, "the goldens build");
         }
 
         /// request_signed and drop_queued (DeviceRestore's DELETE MY DATA): the restore calls waiting are answered

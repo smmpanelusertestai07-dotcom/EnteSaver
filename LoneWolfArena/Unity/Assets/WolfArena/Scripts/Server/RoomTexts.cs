@@ -136,7 +136,7 @@ namespace WolfArena.Server
         public static bool PaidShown(bool featureOn, bool callsOn) => featureOn && callsOn;
 
         /// <summary>room_list.gd PAID_HELP.</summary>
-        public const string PAID_HELP = "PAID CUSTOM rooms ask an ENTRY FEE in coins from every player, the host too: the winners share the PRIZE POOL as diamonds, which can be withdrawn. Every fee comes back if the match does not start or no result is agreed. VIEW DETAILS shows everything about a room before you join. Free rooms are on the CUSTOM ROOM tab.";
+        public const string PAID_HELP = "PAID CUSTOM rooms ask an ENTRY FEE in coins from every player, the host too: the winners share the PRIZE POOL as diamonds, which can be withdrawn. Every fee comes back if the match does not start or has no winner. VIEW DETAILS shows everything about a room before you join. Free rooms are on the CUSTOM ROOM tab.";
 
         /// <summary>lobby_friends.gd PAGE_HELP["room"]: the create page's guide.</summary>
         public const string CREATE_HELP = "A new room is PUBLIC: listed for every player online, with a padlock when it has a password. Pick the ROOM TYPE PRIVATE for a room that is not listed, joined with its ID and password only. The host picks SOLO, DUO or SQUAD; players take the places they tap. Only the host starts, empty places stay empty.";
@@ -383,7 +383,7 @@ namespace WolfArena.Server
         };
 
         public const string HELP_PUBLIC = "PUBLIC: every player online sees the room's name, your name and its ID in CUSTOM ROOM while it is open (a password stays yours; with one, they need it to join). PRIVATE: it is not listed; only players you give the ID and password join.";
-        public const string HELP_FEE = "Coins every player pays to play, you too: the winners share the pool as diamonds, which can be withdrawn; every fee comes back if the match does not start or no result is agreed. Add coins on the COINS page.";
+        public const string HELP_FEE = "Coins every player pays to play, you too: the winners share the pool as diamonds, which can be withdrawn; every fee comes back if the match does not start or has no winner. Add coins on the COINS page.";
         public const string HELP_MODE = "Custom rooms play LONE WOLF on CARGO CAGE: rounds of one life each, the gun picked as the room's rules say.";
         public const string HELP_GUN = "PICK: the pick panel as in every match (each side picks for two rounds). ONE GUN: everyone holds the chosen gun all match. RANDOM: a gun drawn for every two rounds, the same for everyone.";
 
@@ -594,7 +594,7 @@ namespace WolfArena.Server
         }
 
         public const string FREE_NOTE = "No entry fee and no prize: just the match.";
-        public const string REFUND_NOTE = "No start, or no agreed result: every fee comes back.";
+        public const string REFUND_NOTE = "No start, or no winner: every fee comes back.";
         public const string PW_ASKED = "The host's password is asked when you join.";
 
         /// <summary>The note at the foot of the sheet (room_details._show): `state` is PaidState / FreeState.</summary>
@@ -629,7 +629,7 @@ namespace WolfArena.Server
         // FEE question and NOT ENOUGH COINS, are the coins lane's one copy: CoinsPopups, with CoinsTexts' words)
 
         /// <summary>LobbyCoins.FEE_RULES.</summary>
-        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or no result is agreed.";
+        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner.";
 
         /// <summary>LobbyCoins.fee_text: a paid room's fee and what happens to it (the room page's PAID chip).</summary>
         public static string FeeText(long fee) => GStr.Format("ENTRY FEE %d COINS. %s", fee, FEE_RULES);

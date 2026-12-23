@@ -250,6 +250,7 @@ namespace WolfArena.UI.Tests
         {
             GroupAnswers.Add(accept);
             GroupInviteIn = new GDict();
+            GroupChanged?.Invoke();                 // (the cloud says so within the answer: Cloud.AnswerGroupInvite)
         }
 
         public bool SetGroupTeam(string id, long team, long slot)
@@ -353,6 +354,7 @@ namespace WolfArena.UI.Tests
         public string Clip = "";
         public Vector2? Hero = new Vector2(640f, 400f);
         public Vector2? Pill;
+        public bool PillWaits;
         public readonly List<string> Calls = new List<string>();
         public readonly SocialEnv Env;
 
@@ -381,6 +383,7 @@ namespace WolfArena.UI.Tests
                 RefreshSizeBox = () => Calls.Add("size box"),
                 HeroScreenPoint = () => Hero,
                 PillPlace = () => Pill,
+                PillWaits = () => PillWaits,
             };
         }
     }

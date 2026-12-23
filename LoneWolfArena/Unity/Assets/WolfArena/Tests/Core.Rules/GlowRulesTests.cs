@@ -13,6 +13,7 @@ using WolfArena.Core.Rules;
 
 namespace WolfArena.Core.Rules.Tests
 {
+    [Category("Golden")]
     public sealed class GlowRulesTests
     {
         const string Pin = "c75d998";

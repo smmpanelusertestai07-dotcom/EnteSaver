@@ -4,7 +4,8 @@
 //    with a notice, BUSY declines), else GROUP INVITE "<NAME> invites you to their group" with BLOCK (asked first), DECLINE
 //    (also X and back) and ACCEPT; behind a busy popup or a loading match it waits and shows when that popup closes
 //    (SocialFriends' _on_modal_closed: ShowWaitingInvite). A version the server no longer takes: ACCEPT declines it and
-//    shows UPDATE NEEDED.
+//    shows UPDATE NEEDED. An invite nobody answered in Cloud.INVITE_TIMEOUT_MS takes its popup with it and a notice says so
+//    (not as Godot: there the popup stayed, with a yellow ACCEPT that did nothing any more).
 //  - GROUP CODE (OpenPad): a keypad for a friend's Cloud.CODE_LEN-digit group code: light grey keys CodeKey_<0-9>,
 //    CodeKeyBack (yellow), CodeKeyGo (the yellow tick: Cloud.join_group_code) and CodeKeyPaste above them; the line under
 //    it follows Cloud.code_state and the pad closes once the join it started let this player in.
@@ -36,6 +37,7 @@ namespace WolfArena.UI
         string padDigits = "";
         bool padAsked;
         bool listening;
+        string inviter = "";            // whose GROUP INVITE stands on the screen, not answered yet ("": none)
         readonly List<Ask> asks = new List<Ask>();
 
         /// <summary>One open ask_toast: its notice, its row, the time left and its two answers.</summary>
@@ -69,6 +71,7 @@ namespace WolfArena.UI
                 return;
             listening = true;
             Link.GroupInvited += OnGroupInvited;
+            Link.GroupChanged += OnInviteOver;
             Link.CodeAsked += OnCodeAsked;
         }
 
@@ -78,7 +81,9 @@ namespace WolfArena.UI
                 return;
             listening = false;
             Link.GroupInvited -= OnGroupInvited;
+            Link.GroupChanged -= OnInviteOver;
             Link.CodeAsked -= OnCodeAsked;
+            inviter = "";
             for (int i = asks.Count - 1; i >= 0; i--)
                 asks[i].Panel.RemoveFromHierarchy();
             asks.Clear();
@@ -120,15 +125,37 @@ namespace WolfArena.UI
                 ShowGroupInvite(GV.Str(gi.Get("name", "PLAYER")));
         }
 
+        /// <summary>The invite on the screen is no more, and nobody answered it (Cloud.TickInvites: it waited too long): its popup
+        /// goes, as a duel challenge's does (SocialFriends.OnInviteCancelled), and a notice says why.</summary>
+        void OnInviteOver()
+        {
+            if (inviter == "" || !Link.GroupInviteFrom().IsEmpty())
+                return;
+            string who = inviter;
+            inviter = "";
+            if (s.Dialogs.Modal?.Q<Label>("GroupInviteText") == null)
+                return;                 // (another popup has taken its place)
+            s.Dialogs.CloseModal();
+            s.Toast(GStr.Format("%s'S GROUP INVITE RAN OUT", who), "ASK FOR A NEW ONE", () => { });
+        }
+
+        /// <summary>This player's word on the invite on the screen.</summary>
+        void Answer(bool accept)
+        {
+            inviter = "";
+            Link.AnswerGroupInvite(accept);
+        }
+
         /// <summary>_show_group_invite: GROUP INVITE: "&lt;NAME&gt; invites you to their group", BLOCK (asked first), DECLINE
         /// (also X and back) and ACCEPT (Cloud.answer_group_invite(true): this player joins the group; no match starts).</summary>
         public void ShowGroupInvite(string who)
         {
             UiBox v = s.Dialogs.OpenModal("GROUP INVITE", 680f);
             v.name = "GroupInvitePopup";
+            inviter = who;
             Action decline = () =>
             {
-                Link.AnswerGroupInvite(false);
+                Answer(false);
                 s.Dialogs.CloseModal();
             };
             s.Dialogs.OnBack = decline;
@@ -151,11 +178,11 @@ namespace WolfArena.UI
             {
                 if (s.Env.NeedsUpdate())
                 {
-                    Link.AnswerGroupInvite(false);
+                    Answer(false);
                     s.Env.ShowUpdatePanel?.Invoke();
                     return;
                 }
-                Link.AnswerGroupInvite(true);
+                Answer(true);
                 s.Dialogs.CloseModal();
             };
             row.AddChild(block);
@@ -178,7 +205,7 @@ namespace WolfArena.UI
             };
             s.Dialogs.Confirm("BLOCK PLAYER", SocialTexts.BlockQuestion(who, Game, Link), "BLOCK", () =>
             {
-                Link.AnswerGroupInvite(false);
+                Answer(false);
                 if (id != "")
                     Game.Block(id, who);
             }, back, true);

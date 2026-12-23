@@ -75,6 +75,16 @@ describe('split and packet', () => {
     assert.equal(split(Uint8Array.from([0x30, 0xff, 0xff, 0xff])).bad, false, 'not complete yet');
   });
 
+  test('with a most it stops at the first packet over it: the rest is not looked at', () => {
+    const ping = [0xc0, 0];
+    const pings = (n, ...more) => Uint8Array.from([...Array.from({ length: n }, () => ping).flat(), ...more]);
+    assert.deepEqual([split(pings(5), 1000, 5).packets.length, split(pings(5), 1000, 5).rest.length], [5, 0]);
+    for (const more of [[], ping, [0x30, 0xff, 0xff, 0xff, 0xff, 0x01]]) {
+      const s = split(pings(6, ...more), 1000, 5);
+      assert.deepEqual([s.packets.length, s.bad, [...s.rest]], [6, false, more]);
+    }
+  });
+
   test('the builders: CONNACK, SUBACK (granted and refused), UNSUBACK, PINGRESP, PUBLISH with and without retain', () => {
     assert.deepEqual([...connack(0)], [0x20, 2, 0, 0]);
     assert.deepEqual([...connack(5)], [0x20, 2, 0, 5]);
@@ -125,6 +135,11 @@ describe('parsers', () => {
     assert.equal(parseSub(Uint8Array.from([0, 1]), true), null, 'no filter');
     assert.equal(parseSub(Uint8Array.from([0]), true), null);
     assert.equal(parseSub(Uint8Array.from([0, 1, 0, 5, 97]), true), null, 'cut short');
+    // with a most: one filter more is none
+    for (const [make, qos] of [[subscribePacket, true], [unsubscribePacket, false]]) {
+      const some = (n) => body(make(1, ...Array.from({ length: n }, (_, i) => R(`r/${i}`))));
+      assert.deepEqual([parseSub(some(3), qos, 3).topics.length, parseSub(some(4), qos, 3)], [3, null]);
+    }
   });
 });
 

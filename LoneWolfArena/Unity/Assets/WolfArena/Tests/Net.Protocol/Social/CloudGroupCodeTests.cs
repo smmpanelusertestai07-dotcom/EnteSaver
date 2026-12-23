@@ -377,6 +377,106 @@ namespace WolfArena.Net.Protocol.Tests.Social
             r.Until(() => InGroupOf(b, a) && Members(a) == 2, 0.016, 400);
         }
 
+        // ---------------------------------------------------------------- an outfit changed in the group (Unity only)
+
+        /// What `of` wears in the group as the phone `on` shows it ("" when it is not in it).
+        static string OutfitOf(MemRelay.Phone on, MemRelay.Phone of)
+        {
+            foreach (object o in on.C.GroupMembers())
+            {
+                if (o is GDict m && GV.Str(m["id"]) == of.Id)
+                    return GV.Str(m["bundle"]);
+            }
+            return "";
+        }
+
+        /// Seen on two phones on 23 Dec: who changed the outfit after the group had come together stood there in the old one on the
+        /// other phone, for as long as the group lasted.
+        [Test]
+        public void AnOutfitChangedInTheGroup_IsSeenByTheOthers()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            GroupOfTwo(r, a, b);
+            r.Run(2.0, 0.05);
+            Assert.That(OutfitOf(a, b) + " " + OutfitOf(b, a), Is.EqualTo("default default"), "as they came in");
+            int leaders = 0, members = 0;
+            a.C.GroupChanged += () => leaders++;
+            b.C.GroupChanged += () => members++;
+
+            b.Game.Profile["bundle"] = "phantom";
+            r.Run(Cloud.CARD_CHANGE_S + 0.5, 0.05);
+            Assert.That(OutfitOf(a, b), Is.EqualTo("phantom"), "the leader sees the member's new outfit");
+            Assert.That(leaders, Is.EqualTo(1), "one change: the leader's line-up is made once");
+
+            a.Game.Profile["bundle"] = "royal";
+            r.Run(Cloud.CARD_CHANGE_S + 0.5, 0.05);
+            Assert.That(OutfitOf(b, a), Is.EqualTo("royal"), "the member sees the leader's");
+            Assert.That(OutfitOf(a, a), Is.EqualTo("royal"), "the leader's list, which its matches begin from, has it too");
+            Assert.That(OutfitOf(a, b) + " " + OutfitOf(b, b), Is.EqualTo("phantom phantom"), "the member's stays");
+            Assert.That(members, Is.LessThanOrEqualTo(2), "the member's line-up is made once a change");
+            Assert.That(InGroupOf(b, a) && Members(a) == 2 && Members(b) == 2, Is.True, "still one group of two");
+        }
+
+        [Test]
+        public void ARunOfTapsInTheWardrobe_MakesOneMessage()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            GroupOfTwo(r, a, b);
+            r.Run((Cloud.GVK_FOR_MS + 1000) / 1000.0, 0.1);      // (the voice keys given and their repeats over)
+            string room = R + "/g/" + GV.Str(a.C.Group["gid"]);
+            a.C.GrpBeatT = 1e9;                                    // (the group's own beats are silent: what is counted is the change's)
+            b.C.GrpBeatT = 1e9;
+            int announced = b.SaidOn(R + "/lobby").Count, rosters = a.SaidOn(room).Count, others = b.SaidOn(room).Count;
+            foreach (string id in new[] { "desert", "neon", "shadow", "wolf" })
+            {
+                b.Game.Profile["bundle"] = id;
+                r.Run(0.2, 0.05);
+            }
+            r.Run(Cloud.CARD_CHANGE_S + 0.5, 0.05);
+            Assert.That(OutfitOf(a, b), Is.EqualTo("wolf"), "the last one");
+            Assert.That(b.SaidOn(R + "/lobby").Count - announced, Is.EqualTo(1), "one announce, which the lobby had before this too");
+            Assert.That(a.SaidOn(room).Count - rosters, Is.EqualTo(1), "one roster of the leader's");
+            Assert.That(b.SaidOn(room).Count - others, Is.EqualTo(0), "the member says nothing in the group's room");
+        }
+
+        /// A leader up to 1.13 keeps in its list what each one wore when it came in.
+        [Test]
+        public void ALeaderOfAnOlderVersion_DoesNotBringTheOldOutfitBack()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            GroupOfTwo(r, a, b);
+            a.Game.Profile["bundle"] = "royal";
+            r.Run(Cloud.CARD_CHANGE_S + 1.0, 0.05);
+            Assert.That(OutfitOf(b, a), Is.EqualTo("royal"));
+            foreach (object o in (List<object>)a.C.Group["members"])
+                ((GDict)o)["bundle"] = "default";
+            int changed = 0;
+            b.C.GroupChanged += () => changed++;
+            int heard = b.HeardOn(R + "/g/" + GV.Str(a.C.Group["gid"])).Count;
+            a.C.SendGroupRoster();
+            r.Run(0.5, 0.05);
+            Assert.That(b.HeardOn(R + "/g/" + GV.Str(a.C.Group["gid"])).Count, Is.GreaterThan(heard), "the old list came");
+            Assert.That(OutfitOf(b, a), Is.EqualTo("royal"), "what the leader's own announce said stands");
+            Assert.That(changed, Is.EqualTo(0), "and nothing is drawn again");
+        }
+
+        [Test]
+        public void AnAnnounceThatIsNotThePlayersOwn_ChangesNobodysOutfit()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            GroupOfTwo(r, a, b);
+            b.Game.Profile["bundle"] = "phantom";
+            r.Run(Cloud.CARD_CHANGE_S + 0.5, 0.05);
+            GDict own = b.SaidOn(R + "/lobby").FindLast(d => GV.Str(d.Get("t", "")) == "hi");
+            Assert.That(own, Is.Not.Null);
+            GDict forged = GodotJson.ParseString(GodotJson.Stringify(own)) as GDict;
+            forged["bundle"] = "desert";                          // (the member's id and key, its signature over another text)
+            forged["ts"] = GV.Int(own["ts"]) + 1;
+            a.C.OnLobby(forged);
+            r.Run(0.5, 0.05);
+            Assert.That(OutfitOf(a, b), Is.EqualTo("phantom"));
+        }
+
         [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void InviteJoinDuel_TheMembersPhoneTakesTheLeadersDuelAtOnce()
         {

@@ -254,6 +254,7 @@ try:
 except OSError as error:
     no("the live servers are not known (%s: %s)" % (sys.argv[1], error.strerror))
 domain = re.search(r"\bconst\s+string\s+LIVE_DOMAIN\s*=\s*\"([^\"]+)\"", rule)
+front = re.search(r"\bconst\s+string\s+WORLD_FRONT\s*=\s*\"([^\"]+)\"", rule)
 names = re.search(r"\bLIVE_HOSTS\s*=\s*new\[\]\s*\{(.*?)\};", rule, re.S)
 live = re.findall(r"\"([^\"]+)\"", names.group(1)) if names else []
 if domain is None or not live:
@@ -280,7 +281,9 @@ if not slash:
 part = r"(?!-)[a-z0-9-]{1,63}(?<!-)"
 if len(host) > 253 or not re.fullmatch(part + r"(\." + part + r")+", host) or not re.search(r"[a-z]", host.rsplit(".", 1)[1]):
     no("the host is no full name (name.domain, no number address)")
-if host == domain.group(1) or host.endswith("." + domain.group(1)) or host in live:
+# (one name under the live servers domain is the test world on their own platform: its front, <front>.<account>.<domain>)
+world = front is not None and re.fullmatch(re.escape(front.group(1)) + r"\." + part + r"\." + re.escape(domain.group(1)), host)
+if host in live or host == domain.group(1) or (host.endswith("." + domain.group(1)) and not world):
     no("the address is a live server\x27s of the game: a test world is never one")
 if "/" in gate:
     no("the address has more than one part after its host, or a slash at its end")

@@ -1,11 +1,12 @@
 // WHAT HAPPENED AFTER THE COPY (README.txt RESTORE DRILL, steps 6 and 7), with the game's own code:
 // wa-backup's copy, then two payouts and two coin orders after it, then the copy in a new database.
 // Entered by hand in the panel before wa-api uses the new database, everybody has what he had; the
-// other way round wa-api's cron gives the DIAMONDS of a payout that was sent back to the player.
+// other way round wa-api's cron gives the DIAMONDS of a payout that was sent back to the player. And
+// the paid rooms that were under way at the copy's time: every fee goes back.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
-import { D1Shim, MIN, T0, audit, buyCoins, clock, fakePay, get, give, hello, makeKeys, players, post, q, q1, sweep, wallet } from '../../test/helpers.mjs';
+import { D1Shim, MIN, SEC, T0, audit, buyCoins, challenge, clock, fakePay, get, give, hello, makeKeys, players, post, q, q1, startWith, sweep, wallet } from '../../test/helpers.mjs';
 import { DAY } from '../../src/config.js';
 import { adminEnv, loggedIn, newOp } from '../../admin/test/helpers.mjs';
 import { restoreSql } from '../src/restore.js';
@@ -127,6 +128,46 @@ describe('a copy that is some days old', () => {
     assert.equal((await add()).status, 404);
     assert.equal((await hello(next, late)).status, 200);
     assert.equal((await add()).status, 200);
+    audit(next);
+  });
+});
+
+describe('the paid rooms that were under way at the copy\'s time', () => {
+  test('step 7\'s statement, before wa-api\'s cron runs on the copy: every fee goes back, also when one player had reported', async () => {
+    const sql = /--command "(UPDATE entries SET beat = [^"]+)"/.exec(DRILL)?.[1];
+    assert.ok(sql, 'the statement is in the guide');
+    const env = adminEnv({ TEST_MODE: 'false' }, { signup_bonus: 100 });
+    withMigrations(env.DB.db);
+    const ps = await players(env, 6);
+    const rooms = [];
+    for (const [a, b] of [[ps[0], ps[1]], [ps[2], ps[3]], [ps[4], ps[5]]]) {
+      const tid = await challenge(env, a, [b], { size: 1, fee: 50 });
+      await startWith(env, a, tid, [[a, 0], [b, 1]]);
+      rooms.push(tid);
+    }
+    for (let i = 0; i < 4; i++) {
+      clock.add(30 * SEC);
+      for (const [n, tid] of rooms.entries()) for (const p of ps.slice(2 * n, 2 * n + 2)) assert.equal((await post(env, p, `/v1/t/${tid}/beat`, {})).status, 200);
+    }
+    // the copy is made in the middle of them: nobody of the first room has reported, one player of the
+    // second; the third is over (both said the same)
+    assert.equal((await post(env, ps[2], `/v1/t/${rooms[1]}/result`, { win_team: 0 })).status, 200);
+    for (const p of [ps[4], ps[5]]) assert.equal((await post(env, p, `/v1/t/${rooms[2]}/result`, { win_team: 0 })).status, 200);
+    const copies = backupDb();
+    assert.equal((await backup({ DB: env.DB, BACKUP: copies }, clock.t)).state, 'ok');
+
+    clock.add(2 * DAY);
+    const next = { ...env, DB: restored(copies) };
+    const others = "SELECT * FROM entries WHERE tid NOT IN (SELECT tid FROM challenges WHERE state = 'started') OR vote IS NOT NULL ORDER BY tid, pid";
+    const before = q(next, others);
+    next.DB.db.exec(sql.replace('unixepoch()', String(Math.floor(clock.t / 1000)))); // (the tests' clock)
+    assert.deepEqual(q(next, others), before, 'no other row is touched');
+    for (let i = 0; i < 2; i++) {
+      clock.add(4 * MIN);
+      await sweep(next);
+    }
+    assert.deepEqual(rooms.map((tid) => q1(next, 'SELECT state FROM challenges WHERE tid = ?', tid).state), ['refunded', 'refunded', 'done']);
+    assert.deepEqual(ps.slice(0, 4).map((p) => wallet(next, p).coins), [100, 100, 100, 100]);
     audit(next);
   });
 });

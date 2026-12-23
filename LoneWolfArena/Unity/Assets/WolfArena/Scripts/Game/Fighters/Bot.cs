@@ -197,7 +197,8 @@ namespace WolfArena.Game
         /// fighter.gd _draw_offsets(delta) for a bot: the offset a nudge for room left eases out (model.position =
         /// global_basis.inverse() * _ease_off, in the bot's own frame) and a lying body leans with its slope (model.rotation
         /// x and z), turned the way the tick left it (body_turn). The capsule without the model stands on its centre. The
-        /// other phone's fighter (RemoteFighter: no body of its own here) draws its body as its phone does.
+        /// other phone's fighter (RemoteFighter) has its body here too and leans with its slope the same way; no nudge
+        /// moves that body, so it has no offset to ease.
         /// </summary>
         public void DrawBody(float delta)
         {

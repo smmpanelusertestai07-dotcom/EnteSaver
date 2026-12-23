@@ -15,17 +15,19 @@ namespace WolfArena.UI.Tests
     /// PhoneKeys: UI Toolkit's TouchScreenKeyboard, whose text the field takes over ten times a second): the bar sits where
     /// Android says the keyboard ends, Android is asked a few times a second and only while a field is typed in, what the
     /// game does to a field's text reaches the keyboard, which would bring the old text back, the keyboard goes with its
-    /// field, and its done key is the field's ENTER.
+    /// field, and its done key is the field's ENTER, while the phone's back only puts the keyboard away, in whatever order
+    /// its key and the keyboard's end come.
     /// </summary>
     public class KeyboardLiftPhoneTests
     {
         const double FRAME = 1.0 / 60.0;
+        const int SOON = 8;                                  // frames: the done key has counted by then
         static readonly Vector2 WINDOW = new Vector2(2142f, 960f);
 
         /// <summary>A phone whose window is WINDOW: its keyboard's height, what closed it, and how often it was asked.</summary>
-        sealed class Phone : IPlatform, IKeyboardDoneKey
+        sealed class Phone : SilentPhone, IKeyboardDoneKey
         {
-            public int Keyboard, Asked, AskedWhatClosedIt;
+            public int AskedWhatClosedIt;
             public bool ByItsDoneKey;
 
             public bool KeyboardDoneKey
@@ -36,6 +38,12 @@ namespace WolfArena.UI.Tests
                     return ByItsDoneKey;
                 }
             }
+        }
+
+        /// <summary>One that does not say what closed its keyboard.</summary>
+        class SilentPhone : IPlatform
+        {
+            public int Keyboard, Asked;
 
             public int VirtualKeyboardHeight
             {
@@ -94,10 +102,13 @@ namespace WolfArena.UI.Tests
             /// <summary>The player types: the keyboard has it at once, the field after its next look (Poll).</summary>
             public void Type(string text) => Text += text;
 
-            /// <summary>UI Toolkit's look at the keyboard, ten times a second (TouchScreenTextEditorEventHandler): the
-            /// field takes its text over, as typed; of a keyboard that is closed it lets go, and of the focus.</summary>
+            /// <summary>UI Toolkit's look at the keyboard, ten times a second while the field has the focus
+            /// (TouchScreenTextEditorEventHandler): the field takes its text over, as typed; of a keyboard that is closed
+            /// it lets go, and of the focus.</summary>
             public void Poll()
             {
+                if (!field.HasFocus)
+                    return;
                 if (!string.Equals(Text, field.Text, StringComparison.Ordinal))
                 {
                     field.SetValueWithoutNotify(Text);
@@ -357,7 +368,7 @@ namespace WolfArena.UI.Tests
             Assert.That(submitted, Is.Empty);
             keys.Type("FX");                                 // the field has not looked since
             PressDone(keys);
-            Frames(1);
+            Frames(SOON);
             Assert.That(submitted, Is.EqualTo(new[] { "NEO WOLF" }), "text_submitted, with the last letter the field takes");
             Assert.That(f.HasFocus || Shown || kb.Processing, Is.False, "and the typing is over");
             keys.Poll();
@@ -417,7 +428,7 @@ namespace WolfArena.UI.Tests
             f.Focus();
             Frames(1);
             PressDone(keys);
-            Frames(1);
+            Frames(SOON);
             Assert.That(submitted.Count, Is.EqualTo(1), "the next keyboard's done key counts");
         }
 
@@ -431,7 +442,7 @@ namespace WolfArena.UI.Tests
             chat.Focus();
             keys.Type("SEE YOU THERE");
             PressDone(keys);
-            Frames(1);
+            Frames(SOON);
             Assert.That(submitted, Is.EqualTo(new[] { "SEE YOU THERE" }));
             Assert.That(chat.HasFocus, Is.True, "a chat goes on (kb_keep)");
             Assert.That(keys.Opened, Is.EqualTo(2), "its keyboard opened again");
@@ -442,13 +453,14 @@ namespace WolfArena.UI.Tests
             Assert.That(kb.Ok.text, Is.EqualTo("SEND"));
             keys.Type("OK");
             PressDone(keys);
-            Frames(1);
+            Frames(SOON);
             Assert.That(submitted, Is.EqualTo(new[] { "SEE YOU THERE", "OK" }));
         }
 
         [TestCase(false, false)]
         [TestCase(false, true)]
         [TestCase(true, false)]
+        [TestCase(true, true)]
         public void OkAndTheDoneKeySubmitOnce(bool keep, bool doneFirst)
         {
             var f = Field(keep ? "ChatField" : "NameField", keep);
@@ -467,6 +479,218 @@ namespace WolfArena.UI.Tests
             Assert.That(submitted, Is.EqualTo(new[] { "NEO" }));
             Assert.That(f.HasFocus, Is.EqualTo(keep));
         }
+
+        /// <summary>UI Toolkit lets go of a closed keyboard and of the focus in whatever frame it looks: the done key counts
+        /// all the same, and once.</summary>
+        [Test]
+        public void TheDoneKeyCountsWheneverTheFieldLetsGo([Values(false, true)] bool chat, [NUnit.Framework.Range(1, SOON)] int look)
+        {
+            var f = Field(chat ? "ChatField" : "NameField", chat);
+            var keys = new PhoneKeys(f);
+            phone.Keyboard = 645;
+            f.Focus();
+            keys.Type("NEO");
+            Frames(30);
+            PressDone(keys);
+            Frames(look);
+            keys.Poll();
+            Frames(SOON - look);
+            Assert.That(submitted, Is.EqualTo(new[] { "NEO" }));
+            Assert.That(f.HasFocus, Is.EqualTo(chat), "a chat goes on (kb_keep)");
+            Assert.That(keys.Opened, Is.EqualTo(chat ? 2 : 1));
+            Frames(60);
+            Assert.That(submitted.Count, Is.EqualTo(1), "once");
+        }
+
+        /// <summary>The window says that the keyboard is gone before the keyboard's own status does.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TheKeyboardsHeightGoesFirst(bool doneKey)
+        {
+            var f = Field("NameField");
+            var keys = new PhoneKeys(f);
+            phone.Keyboard = 645;
+            f.Focus();
+            keys.Type("NEO");
+            Frames(30);
+            phone.ByItsDoneKey = doneKey;
+            phone.Keyboard = 0;
+            Frames(15);                                      // (the height is asked a few times a second)
+            keys.Status = TouchScreenKeyboard.Status.Done;
+            keys.Poll();
+            Frames(SOON);
+            Assert.That(submitted, Is.EqualTo(doneKey ? new[] { "NEO" } : Array.Empty<string>()));
+            Assert.That(f.HasFocus || Shown || kb.Processing, Is.False, "the typing is over");
+        }
+
+        /// <summary>The page goes, or another field is typed in, before the done key has counted: nothing is taken.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AFieldThatIsLeftBeforeTheDoneKeyCounts(bool forAnother)
+        {
+            var f = Field("NameField");
+            var g = Field("RoomCode");
+            var keys = new PhoneKeys(f);
+            var next = new PhoneKeys(g);
+            phone.Keyboard = 645;
+            f.Focus();
+            keys.Type("NEO");
+            Frames(30);
+            PressDone(keys);
+            Frames(2);
+            if (forAnother)
+                g.Focus();
+            else
+                page.Clear();
+            Frames(60);
+            Assert.That(submitted, Is.Empty);
+            Assert.That(kb.Field, Is.EqualTo(forAnother ? g : null));
+            Assert.That(Shown, Is.EqualTo(forAnother), "the bar is the next field's");
+            Assert.That(next.Opened, Is.EqualTo(forAnother ? 1 : 0));
+        }
+
+        // ------------------------------------------------------------------ the phone's back
+
+        /// <summary>The phone's back, where it comes to the app as a key: the Input System has it as Escape, and UI Toolkit
+        /// sends the page its event of it (TheBackKeysWholeWay): to the field that is typed in, to the panel when none is.</summary>
+        void BackKey()
+        {
+            var panel = page.panel;
+            using var e = NavigationCancelEvent.GetPooled();
+            e.target = panel.focusController.focusedElement as VisualElement ?? panel.visualTree;
+            panel.visualTree.SendEvent(e);
+        }
+
+        /// <summary>That key puts the keyboard away as well: the app's Android part does it itself, by the very call it makes
+        /// for the done key, so the phone says "by its done key" of both.</summary>
+        void ClosedByTheApp(PhoneKeys keys) => PressDone(keys);
+
+        /// <summary>Whatever is half-written stays unsent: only the key tells the phone's back from the done key. `key`: the
+        /// frames from the keyboard's end to the key's event: before it (as the phones of the test runs do: the keyboard is
+        /// still going when its key is here), in the same frame (0: before the app's look at the keyboard, 1: after it), and
+        /// up to five frames later.</summary>
+        [Test]
+        public void ThePhonesBackTakesNothing([Values(false, true)] bool chat, [Values(-10, -3, -1, 0, 1, 2, 3, 4, 5, 6)] int key)
+        {
+            var f = Field(chat ? "ChatField" : "NameField", chat);
+            var keys = new PhoneKeys(f);
+            phone.Keyboard = 645;
+            f.Focus();
+            keys.Type("NEO");
+            Frames(30);
+            if (key <= 0)
+            {
+                BackKey();
+                Frames(-key);
+            }
+            ClosedByTheApp(keys);
+            Frames(Math.Max(key, 1));
+            if (key > 0)
+                BackKey();
+            Frames(2);
+            keys.Poll();
+            phone.Keyboard = 0;
+            Frames(60);
+            Assert.That(submitted, Is.Empty);
+            Assert.That(f.Text, Is.EqualTo("NEO"), "it stays in its field");
+            Assert.That(f.HasFocus || Shown || kb.Processing, Is.False, "the typing is over");
+            Assert.That(keys.Opened, Is.EqualTo(1), "and the keyboard stays away");
+            phone.Keyboard = 645;
+            f.Focus();
+            Frames(30);
+            PressDone(keys);
+            Frames(SOON);
+            Assert.That(submitted, Is.EqualTo(new[] { "NEO" }), "the next keyboard's done key counts");
+        }
+
+        /// <summary>The keyboard's height goes before its status, and the key is there before both or after them.</summary>
+        [Test]
+        public void ThePhonesBackWhereTheHeightGoesFirst([Values(-3, 0, 3)] int key)
+        {
+            var f = Field("NameField");
+            var keys = new PhoneKeys(f);
+            phone.Keyboard = 645;
+            f.Focus();
+            keys.Type("NEO");
+            Frames(30);
+            if (key <= 0)
+            {
+                BackKey();
+                Frames(-key);
+            }
+            phone.ByItsDoneKey = true;
+            phone.Keyboard = 0;
+            for (int i = 0; i < 20 && f.HasFocus; i++)
+                Frames(1);                                   // (the height is asked a few times a second)
+            keys.Status = TouchScreenKeyboard.Status.Done;
+            if (key > 0)
+            {
+                Frames(key);
+                BackKey();
+            }
+            Frames(60);
+            Assert.That(submitted, Is.Empty);
+            Assert.That(f.HasFocus || Shown || kb.Processing, Is.False, "the typing is over");
+        }
+
+        [Test]
+        public void APhoneThatDoesNotSayWhatClosedItsKeyboardTakesNothing()
+        {
+            Services.Register<IPlatform>(new SilentPhone { Keyboard = 645 });
+            var f = Field("NameField");
+            var keys = new PhoneKeys(f);
+            f.Focus();
+            keys.Type("NEO");
+            Frames(30);
+            keys.Status = TouchScreenKeyboard.Status.Done;
+            Frames(3);
+            keys.Poll();
+            Frames(60);
+            Assert.That(submitted, Is.Empty);
+            Assert.That(f.Text, Is.EqualTo("NEO"));
+            Assert.That(f.HasFocus || Shown, Is.False, "the typing is over");
+        }
+
+        /// <summary>The key itself, the whole way it takes in the app (PhoneTouch): pressed and let go between two frames, as
+        /// a phone's is; a few frames before the keyboard is gone, or after it, when no field has the focus any more.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TheBackKeysWholeWay(bool afterTheEnd)
+        {
+            var f = Field("NameField");
+            var keys = new PhoneKeys(f);
+            phone.Keyboard = 645;
+            using var screen = new PhoneTouch(page) { EveryFrame = () => Frames(1) };
+            screen.TapOn(f);
+            Assert.That(f.HasFocus, Is.True, "typed in");
+            keys.Type("NEO");
+            screen.Frames(30);
+            keys.Poll();
+            if (!afterTheEnd)
+            {
+                screen.Back();
+                screen.Frames(2);
+            }
+            ClosedByTheApp(keys);
+            screen.Frames(2);
+            if (afterTheEnd)
+            {
+                Assert.That(f.HasFocus, Is.False, "it has no keyboard any more");
+                screen.Back();
+            }
+            phone.Keyboard = 0;
+            screen.Frames(30);
+            Assert.That(submitted, Is.Empty);
+            Assert.That(f.HasFocus || Shown || kb.Processing, Is.False, "the typing is over");
+            phone.Keyboard = 645;
+            screen.TapOn(f);
+            screen.Frames(30);
+            PressDone(keys);
+            screen.Frames(SOON);
+            Assert.That(submitted, Is.EqualTo(new[] { "NEO" }), "the next keyboard's done key counts");
+        }
+
+        // ------------------------------------------------------------------ what ENTER does
 
         /// <summary>What a field's ENTER does may take the field away or give the focus to another one.</summary>
         [TestCase("closes the page")]

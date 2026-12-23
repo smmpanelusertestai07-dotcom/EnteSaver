@@ -20,6 +20,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.LanPlay
 {
+    [Category("Golden")]
     public class LanTalkTests
     {
         /// RemoteFighter.STATE_SIZE (remote_fighter.gd): a fighter's state.

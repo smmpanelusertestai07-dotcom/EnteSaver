@@ -12,6 +12,9 @@
 //     distance from where it went down (LOOK.curve: Player.LookTravel, as player.gd _stroke_rate), at the General
 //     sensitivity setting (sens_general: Player.LookDegPerPx), the pitch at LOOK.pitch of the yaw's rate, kept to
 //     PITCH_MIN .. PITCH_MAX (Player.Look);
+//   - a finger this frame's poll leaves out is up, as the HUD's TouchRouter has it: the app sent to the background, a call or
+//     the screen turned off takes the fingers away without a lift (no Ended, no Canceled), and the stick or the stroke lets
+//     go in that same frame; a new touch with a held finger's id is a new finger (its old one's lift never came);
 //   - in the Editor the mouse with its left button held is one more finger, W A S D move at a full push over the stick
 //     (player.gd _keyboard_fallback) with SHIFT to sprint, and SPACE jumps (a press).
 // No button on the screen yet (JUMP, FIRE and the rest are the HUD's). It writes Wish's stick, look and SPRINT each
@@ -37,7 +40,12 @@ namespace WolfArena.Game.Online
         bool lookHeld;
         int lookFinger;
         Vector2 stroke;                 // player.gd _stroke: the look finger from where it went down (screen heights)
+        bool stickSeen, lookSeen;       // this frame's poll has the finger
         Vector2 lastMouse;
+
+        /// The screen's fingers of a frame (UnityEngine.Input's touches; the tests put their own).
+        public Func<int> TouchCount = () => Input.touchCount;
+        public Func<int, Touch> TouchAt = Input.GetTouch;
 
         /// The move stick's state (for the tests).
         public TempTouchDriver.Stick MoveStick => stick;
@@ -52,14 +60,17 @@ namespace WolfArena.Game.Online
             var vs = new Vector2(Screen.width, Screen.height);
             Rect safe = Screen.safeArea;
             var inset = new Vector2(safe.xMin, Mathf.Max(vs.x - safe.xMax, 0f));
-            for (int i = 0; i < Input.touchCount; i++)
+            stickSeen = lookSeen = false;
+            int fingers = TouchCount();
+            for (int i = 0; i < fingers; i++)
             {
-                Touch t = Input.GetTouch(i);
+                Touch t = TouchAt(i);
                 Finger(t.fingerId, t.phase, new Vector2(t.position.x, vs.y - t.position.y),
                     new Vector2(t.deltaPosition.x, -t.deltaPosition.y), vs, inset);
             }
             if (Application.isEditor)
                 EditorMouse(vs, inset);
+            LostFingers();
             Step(Time.deltaTime);
             if (Application.isEditor)
                 Keyboard();
@@ -77,32 +88,57 @@ namespace WolfArena.Game.Online
             switch (phase)
             {
                 case TouchPhase.Began:
+                    Lift(id);                       // (a held finger's id again: the lift of the one before never came)
                     if (!stick.Held && TempTouchDriver.InJoyZone(pos, vs))
                     {
                         stickFinger = id;
+                        stickSeen = true;
                         stick.Start(pos, vs, TempTouchDriver.StickRadius(vs, inset));
                     }
                     else if (!lookHeld)
                     {
                         lookFinger = id;
-                        lookHeld = true;
+                        lookHeld = lookSeen = true;
                         stroke = Vector2.zero;
                     }
                     break;
                 case TouchPhase.Moved:
                 case TouchPhase.Stationary:
                     if (stick.Held && id == stickFinger)
+                    {
+                        stickSeen = true;
                         stick.Drag(pos, TempTouchDriver.StickRadius(vs, inset));
-                    else if (lookHeld && id == lookFinger && rel != Vector2.zero)
-                        Look(rel, vs.y);
+                    }
+                    else if (lookHeld && id == lookFinger)
+                    {
+                        lookSeen = true;
+                        if (rel != Vector2.zero)
+                            Look(rel, vs.y);
+                    }
                     break;
                 default:
-                    if (stick.Held && id == stickFinger)
-                        stick.Release();
-                    else if (lookHeld && id == lookFinger)
-                        lookHeld = false;
+                    Lift(id);
                     break;
             }
+        }
+
+        // finger `id` is up: the stick or the stroke it held lets go
+        void Lift(int id)
+        {
+            if (stick.Held && id == stickFinger)
+                stick.Release();
+            else if (lookHeld && id == lookFinger)
+                lookHeld = false;
+        }
+
+        // a held finger that is not in this frame's poll is up (TouchRouter: a touch can vanish without Ended or Canceled, as
+        // when the app goes to the background)
+        void LostFingers()
+        {
+            if (stick.Held && !stickSeen)
+                stick.Release();
+            if (lookHeld && !lookSeen)
+                lookHeld = false;
         }
 
         /// <summary>

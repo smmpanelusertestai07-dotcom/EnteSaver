@@ -13,6 +13,7 @@ namespace WolfArena.Server.Tests
     /// server answers, and before another new one is asked for; an answer that never came, a full phone, a code that is not
     /// the newest and a server without these calls are each said as they are.
     /// </summary>
+    [Category("Golden")]
     public class NewRecoveryCodeTests
     {
         const string TestServer = "http://127.0.0.1:47841";

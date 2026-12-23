@@ -7,7 +7,8 @@
 //     pixels; compress/mode=1 (lossy WebP: the photos and portraits, the key art; Godot keeps every pixel in GPU
 //     memory, the WebP is only how the file is stored) -> Unity's high-quality GPU compression, on Android ASTC 4x4
 //     (8 bits a pixel) whatever the project's default there (ETC2's 4 bits a pixel band the key art's soft
-//     vignette): a third of the memory of the pixels and as sharp to the eye;
+//     vignette): a third of the memory of the pixels and as sharp to the eye. One big picture that Godot keeps lossless,
+//     the lobby's skyline, goes the same way on the phone (Packed);
 //   mipmaps/generate -> mipmaps (the icons and the logo are drawn smaller than their pixels: Godot draws them
 //     TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, ui.gd icon() and loading.gd make_logo), filtered between mip levels;
 //     none for what is drawn at about its size (the key art, the settings pictures);
@@ -33,10 +34,14 @@ namespace WolfArena.EditorTools
         /// Godot's compress/mode=1 (lossy) at the pin: these files, and every file in these folders.
         static readonly string[] Lossy = { "keyart.jpg", "keyart_clean.jpg", "mode_lonewolf.jpg", "avatars/", "banners/" };
 
+        /// Not as Godot, which keeps its pixels: so big that the phone gets it packed as the lossy ones, 1 MB for 4, and it looks
+        /// the same (44 to 48 dB: Tools/ported_from/gap_small_looks.txt).
+        static readonly string[] Packed = { "lobby_skyline.png" };
+
         /// Godot's mipmaps/generate=false at the pin: these files, and every file in these folders.
         static readonly string[] NoMipmaps = { "boot_splash.png", "keyart.jpg", "keyart_clean.jpg", "settings/" };
 
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
 
         void OnPreprocessTexture()
         {
@@ -44,8 +49,23 @@ namespace WolfArena.EditorTools
                 Apply(ti, assetPath.Substring(Folder.Length));
         }
 
+        /// Unity's import packs a picture with mipmaps only when both its sides are powers of two, and leaves another one as it is
+        /// without a word, whatever its settings ask for: the twelve name cards (600 x 200), the LONE WOLF picture (640 x 360) and
+        /// the skyline (2048 x 384) were 12.5 MB of plain pixels on the phone. They are packed here, once their mipmaps are
+        /// made, at their own size (CharacterImport does the same with the head's picture).
+        void OnPostprocessTexture(Texture2D picture)
+        {
+            if (assetPath.StartsWith(Folder, StringComparison.Ordinal) && IsPacked(assetPath.Substring(Folder.Length))
+                && context.selectedBuildTarget == BuildTarget.Android && picture.mipmapCount > 1
+                && !(Mathf.IsPowerOfTwo(picture.width) && Mathf.IsPowerOfTwo(picture.height)))
+                EditorUtility.CompressTexture(picture, TextureFormat.ASTC_4x4, TextureCompressionQuality.Normal);
+        }
+
         /// True when Godot imports the file (its path under assets/ui, "icons/v_tick.png") lossy.
         public static bool IsLossy(string path) => Listed(Lossy, path);
+
+        /// True when the phone gets the file (its path under assets/ui) packed: ASTC 4x4, a byte a pixel.
+        public static bool IsPacked(string path) => IsLossy(path) || Listed(Packed, path);
 
         /// True when Godot makes mipmaps for the file (its path under assets/ui).
         public static bool HasMipmaps(string path) => !Listed(NoMipmaps, path);
@@ -72,14 +92,14 @@ namespace WolfArena.EditorTools
             ti.mipmapEnabled = mips;
             ti.mipmapFilter = TextureImporterMipFilter.BoxFilter;
             ti.ignoreMipmapLimit = true;
-            bool lossy = IsLossy(path);
-            ti.textureCompression = lossy ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Uncompressed;
+            bool packed = IsPacked(path);
+            ti.textureCompression = IsLossy(path) ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Uncompressed;
             var android = ti.GetPlatformTextureSettings("Android");
-            if (lossy || android.overridden)
+            if (packed || android.overridden)
             {
-                android.overridden = lossy;
-                android.format = lossy ? TextureImporterFormat.ASTC_4x4 : TextureImporterFormat.Automatic;
-                android.textureCompression = ti.textureCompression;
+                android.overridden = packed;
+                android.format = packed ? TextureImporterFormat.ASTC_4x4 : TextureImporterFormat.Automatic;
+                android.textureCompression = packed ? TextureImporterCompression.CompressedHQ : ti.textureCompression;
                 android.maxTextureSize = 2048;
                 ti.SetPlatformTextureSettings(android);
             }

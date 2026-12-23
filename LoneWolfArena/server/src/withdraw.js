@@ -51,7 +51,7 @@
 // While a request waits, /v1/tx shows in its note when it comes back by itself, that moment in
 // `until`, and in `cancel` whether the player may cancel it now (withdrawalView; an answered request
 // keeps the three fields it always had).
-import { authenticate } from './auth.js';
+import { authenticate, present } from './auth.js';
 import { CLAIM_WAIT, DAY, MINUTE, WITHDRAWS_PER_DAY, WITHDRAW_SWEEP_N, WITHDRAW_WAIT, autoReturn } from './config.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { noteRows } from './notify.js';
@@ -302,16 +302,16 @@ export async function withdraw(cx) {
     db.prepare(BY_OP_SQL).bind(acct.id, op),
     statement(db, READ_WHY, P),
   ]);
-  const a = r[3].results[0];
+  const a = present(r[3].results[0]);
   if (r[0].meta.changes === 1) {
     return answer({ ...a, wid, pid: acct.id, upi, amount: b.amount, state: 'requested', note: '', created: cx.now, claimed_at: 0, auto_return: auto }, cx.now);
   }
-  if (op !== '' && a && a.wid !== null) return replay(a); // the same op at the same moment: that one made it
+  if (op !== '' && a.wid !== null) return replay(a); // the same op at the same moment: that one made it
   const why = r.at(-1).results[0];
   if (why && wait > 0 && why.restored !== null && why.restored + wait > cx.now) {
     throw new HttpError(403, 'off', { what: 'withdraw', why: 'restored', until: why.restored + wait });
   }
   if (why && Number(why.today) >= WITHDRAWS_PER_DAY) throw new HttpError(429, 'slow');
-  if (a && a.bought_paise < need * 100) throw new HttpError(402, 'buy', { need, bought: rupeesOf(a.bought_paise) });
-  throw new HttpError(402, a && a.coins >= b.amount ? 'win' : 'coins');
+  if (a.bought_paise < need * 100) throw new HttpError(402, 'buy', { need, bought: rupeesOf(a.bought_paise) });
+  throw new HttpError(402, a.coins >= b.amount ? 'win' : 'coins');
 }

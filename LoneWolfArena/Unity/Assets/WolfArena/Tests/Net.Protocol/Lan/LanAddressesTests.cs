@@ -7,6 +7,7 @@ using NUnit.Framework;
 
 namespace WolfArena.Net.Protocol.Tests.LanPlay
 {
+    [Category("Golden")]
     public class LanAddressesTests
     {
         const string LO = "127.0.0.1", LO6 = "0:0:0:0:0:0:0:1", WIFI = "192.168.1.23", MOBILE = "10.61.2.3", TUNNEL = "10.8.0.2",

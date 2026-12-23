@@ -2,7 +2,7 @@
 // WolfArena.Game.Online). THE SEE-THROUGH WALL ONLINE (scripts/player.gd _update_item_preview; offline
 // Game/Fighters/Player.Items.cs UpdateItemPreview): with a shield wall in hand (QUICK WALL off) its ghost stands where the
 // wall would go: the wall's own mesh in the ghost material, no shadow, on the actors' layer; none when there is no room.
-// Where it goes the ROOM decides (server/match combat.js wallSpot): MatchWallSpot is that rule, on the own fighter as the
+// Where it goes the ROOM decides (server/match combat.js ghostSpot): MatchWallSpot is that rule, on the own fighter as the
 // phone shows it, the aim it sends, the map's and the walls' colliders and the other fighters as they are drawn.
 // MatchControls shows it in every frame. Allocates nothing once it was shown.
 using System;

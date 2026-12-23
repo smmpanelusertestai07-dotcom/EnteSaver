@@ -198,6 +198,49 @@ namespace WolfArena.Game.Tests
             }
         }
 
+        // (Unity's touches: y up from the bottom)
+        static Touch Now(int id, TouchPhase phase, Vector2 at) =>
+            new Touch { fingerId = id, phase = phase, position = new Vector2(at.x, Vs.y - at.y) };
+
+        /// <summary>A touch that is gone without a lift (the app in the background, the screen off, a call) is up, as in the match's
+        /// controls (TouchRouter): the player ran on and the look was held, and no finger took them over.</summary>
+        [Test]
+        public void AFingerThatIsGoneWithoutALiftIsUp()
+        {
+            var parent = new GameObject("TempTouchDriverTests");
+            var camera = new GameObject("TempTouchDriverTests camera", typeof(Camera)).GetComponent<Camera>();
+            try
+            {
+                var arena = Arena.Create(parent.transform, new GreyboxMap(), GreyboxMap.NewMotionWorld(), camera);
+                var player = arena.Player;
+                var driver = TempTouchDriver.Attach(parent, player);
+                Vector2 left = new Vector2(400f, 700f), right = new Vector2(1500f, 600f);
+                void Frame(params Touch[] now) => driver.Touches(now, now.Length, Vs, Vector2.zero);
+                Frame(Now(0, TouchPhase.Began, left), Now(1, TouchPhase.Began, right));
+                Frame(Now(0, TouchPhase.Moved, left - new Vector2(0f, 90f)), Now(1, TouchPhase.Stationary, right));
+                Assert.That((driver.MoveStick.Held, player.LookHeld), Is.EqualTo((true, true)), "one runs, one looks");
+                Frame(Now(1, TouchPhase.Stationary, right));
+                Assert.That((driver.MoveStick.Held, player.LookHeld), Is.EqualTo((false, true)), "the stick's finger is gone: he stands");
+                Assert.That(driver.MoveStick.Vec, Is.EqualTo(Vector2.zero));
+                Frame(Now(1, TouchPhase.Stationary, right), Now(2, TouchPhase.Began, left));
+                Assert.That(driver.MoveStick.Held, Is.True, "the next finger has the stick");
+                Frame();
+                Assert.That((driver.MoveStick.Held, player.LookHeld), Is.EqualTo((false, false)), "the app went away under both");
+                // (the Editor's mouse is no touch: Finger alone tells of it)
+                driver.Finger(int.MinValue, TouchPhase.Began, right, Vector2.zero, Vs, Vector2.zero);
+                Frame();
+                Assert.That(player.LookHeld, Is.True);
+                driver.Finger(int.MinValue, TouchPhase.Ended, right, Vector2.zero, Vs, Vector2.zero);
+            }
+            finally
+            {
+                foreach (var r in parent.GetComponentsInChildren<Renderer>())
+                    Object.DestroyImmediate(r.sharedMaterial);
+                Object.DestroyImmediate(parent);
+                Object.DestroyImmediate(camera.gameObject);
+            }
+        }
+
         [Test]
         public void TheInputPhaseRunsRightAfterTheInputManagerBeforeThePhysics()
         {

@@ -90,9 +90,10 @@ namespace WolfArena.App
         /// from the top of the screen): the keyboard's top edge while it is up, a bar's where one is shown.
         int VisibleFrameBottom();
         /// Whether the activity's text input still wants its keyboard (GameActivity's: the games-activity library's
-        /// InputConnection.getSoftKeyboardActive()): its done key takes that back before the keyboard goes, the phone's back
-        /// hides the keyboard alone. Null: not known (another activity, or a build that gave the library's fields other
-        /// names: R8 needs a keep rule for GameActivity.mSurfaceView and its view's mInputConnection).
+        /// InputConnection.getSoftKeyboardActive()): no more once the app has put it away itself, as Unity's Android part
+        /// does for the done key, and for the phone's back where it gets that as a key (it hands the key on first). A
+        /// keyboard that goes by itself is still wanted. Null: not known (another activity, or a build that gave the
+        /// library's fields other names: R8 needs a keep rule for GameActivity.mSurfaceView and its view's mInputConnection).
         bool? KeyboardWanted();
 
         // ---------------------------------------------------------------- Unity and the desktop
@@ -446,6 +447,7 @@ namespace WolfArena.App
 
         /// Not Godot's (IKeyboardDoneKey). With GameActivity, this app's Android entry, TouchScreenKeyboard.status is Done
         /// whatever closed the keyboard (its glue only tells that it is no longer to be seen), so its text input is asked.
+        /// (It says the same of the phone's back that came as a key: KeyboardLift tells that one by the key.)
         public bool KeyboardDoneKey
         {
             get

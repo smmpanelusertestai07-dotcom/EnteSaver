@@ -1,8 +1,8 @@
 // Accounts: status, hello (creates the account: the welcome bonus; daily coins), me, the lobby poll,
 // recovery.
-import { API_VERSION, DAILY_COINS, LEDGER_SHOWN, PK_MAX, START_COINS, returnCredit, testMode } from './config.js';
+import { API_VERSION, DAILY_COINS, LEDGER_SHOWN, PK_MAX, RECOVERY_KEEP, START_COINS, returnCredit, testMode } from './config.js';
 import { apiLimits } from './limits.js';
-import { ACCOUNT_SQL, authHeaders, authenticate, checkAhead, keyFor, missingSql, readAccount, signedText, take, verifySig } from './auth.js';
+import { ACCOUNT_SQL, authHeaders, authenticate, checkAhead, keyFor, missingSql, present, readAccount, signedText, take, verifySig } from './auth.js';
 import { invitesStatement, card } from './challenges.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { ipDayHash } from './iphash.js';
@@ -163,7 +163,7 @@ export async function me(cx) {
   const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
   const db = cx.env.DB;
   const [a, l] = await db.batch([db.prepare(ACCOUNT_SQL).bind(acct.id), db.prepare(LEDGER_SQL).bind(acct.id, LEDGER_SHOWN)]);
-  const s = a.results[0];
+  const s = present(a.results[0]);
   return ok(
     { id: s.id, coins: s.coins, win_coins: s.win_coins, paid_coins: s.paid_coins, bought: rupeesOf(s.bought_paise), active: s.active || '', ledger: l.results },
     cx.now
@@ -184,7 +184,7 @@ export async function lobby(cx) {
   const stmts = [db.prepare(ACCOUNT_SQL).bind(acct.id), invitesStatement(db, acct.id, since, cx.now)];
   if (inbox) stmts.push(inboxStatement(db, acct.id, cx.now, verOf(cx.url.searchParams.get('v'))));
   const [a, inv, box] = await db.batch(stmts);
-  const mine = a.results[0];
+  const mine = present(a.results[0]);
   return ok(
     {
       coins: mine.coins,
@@ -203,7 +203,9 @@ const MINE = Object.freeze({ mine: true });
 
 // POST /v1/recover {code} -> {coins, win_coins, bought, bonus_back}: moves the coins of the account
 // the code belongs to (the whole balance with its winning part, and old paid_coins) onto the
-// caller's account and closes that one for good: its restore blob goes too; a code works once.
+// caller's account and closes that one for good: its restore blob goes too; a code works once. The
+// code is the account's newest, or the one that replaced within its time (recoveryNew): whichever is
+// used, both are used up.
 // The old account's BOUGHT total (src/withdraw.js) is added to the caller's in the same batch (the
 // old account keeps its own: an order of it paid later adds to both, src/pay.js credit), so a
 // player who bought on an old phone may still withdraw after restoring. The old account's gift
@@ -228,11 +230,16 @@ export async function recover(cx) {
   // the code in every form an account may keep it in (recHashes: keyed with REC_KEY, keyed with
   // REC_KEY_OLD, plain; null for a form there is no key for)
   const look = (await recHashes(cx.env, letters)).look;
-  const OLD_SQL = `SELECT a.id, a.rec_hash, e.tid AS active, c.state, c.deadline, c.first_report, c.started,
-      ${missingSql('c')} AS missing FROM accounts a
-    LEFT JOIN entries e ON e.pid = a.id AND e.st IN ('paid', 'in') LEFT JOIN challenges c ON c.tid = e.tid
-    WHERE a.rec_hash IN (?1, ?2, ?3) AND a.closed = 0`;
-  let old = await db.prepare(OLD_SQL).bind(...look).first();
+  // (hash: the one of the account's codes that this is, as the account keeps it)
+  const oldAccount = () =>
+    db
+      .prepare(`SELECT a.id, CASE WHEN a.rec_hash IN (?1, ?2, ?3) THEN a.rec_hash ELSE a.rec_old END AS hash,
+          e.tid AS active, c.state, c.deadline, c.first_report, c.started, ${missingSql('c')} AS missing FROM accounts a
+        LEFT JOIN entries e ON e.pid = a.id AND e.st IN ('paid', 'in') LEFT JOIN challenges c ON c.tid = e.tid
+        WHERE (a.rec_hash IN (?1, ?2, ?3) OR (a.rec_old IN (?1, ?2, ?3) AND a.rec_old_until > ?4)) AND a.closed = 0`)
+      .bind(...look, cx.now)
+      .first();
+  let old = await oldAccount();
   if (!old) {
     if (look[0] === null) recSay(cx.env, 'a keyed recovery form is unavailable (REC_KEY is not usable): a code kept with it cannot be found');
     throw new HttpError(404, 'code');
@@ -240,7 +247,7 @@ export async function recover(cx) {
   if (old.id === acct.id) throw new HttpError(409, 'self');
   if (old.active && isDue(old.state, old.deadline, old.first_report, cx.now, old.started, old.missing)) {
     await settleTid(cx.env, old.active, cx.now);
-    old = (await db.prepare(OLD_SQL).bind(...look).first()) || old;
+    old = (await oldAccount()) || old;
   }
   if (old.active) throw new HttpError(409, 'busy');
   if (acct.active) throw new HttpError(409, 'busy', MINE);
@@ -250,13 +257,14 @@ export async function recover(cx) {
   const moved = 'EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND op = ?2)';
   // ?1 the old account, ?2 op, ?3 the caller, ?4 now, ?5 the code's hash as that account keeps it
   const r = await db.batch([
-    // the gate: neither account in a live challenge (the caller may have joined one since the read)
+    // the gate: the code still that account's, neither account in a live challenge (the caller may
+    // have joined one since the read)
     db
-      .prepare(`UPDATE accounts SET closed = 1, closed_at = ?4, moved_to = ?3, rec_hash = NULL, op = ?2
-        WHERE id = ?1 AND rec_hash = ?5 AND closed = 0 AND id != ?3
+      .prepare(`UPDATE accounts SET closed = 1, closed_at = ?4, moved_to = ?3, rec_hash = NULL, rec_old = NULL, rec_old_until = 0, op = ?2
+        WHERE id = ?1 AND (rec_hash = ?5 OR (rec_old = ?5 AND rec_old_until > ?4)) AND closed = 0 AND id != ?3
           AND NOT EXISTS (SELECT 1 FROM entries WHERE pid IN (?1, ?3) AND st IN ('paid', 'in'))
           AND EXISTS (SELECT 1 FROM accounts m WHERE m.id = ?3 AND m.closed = 0)`)
-      .bind(old.id, op, acct.id, now, old.rec_hash),
+      .bind(old.id, op, acct.id, now, old.hash),
     db
       .prepare(`UPDATE accounts SET coins = coins + (SELECT o.coins FROM accounts o WHERE o.id = ?1),
           paid_coins = paid_coins + (SELECT o.paid_coins FROM accounts o WHERE o.id = ?1),
@@ -303,10 +311,10 @@ export async function recover(cx) {
       .bind(acct.id, old.id, now),
   ]);
   if (r[0].meta.changes !== 1) {
-    const again = await db.prepare(OLD_SQL).bind(...look).first();
+    const again = await oldAccount();
     if (!again) throw new HttpError(404, 'code'); // used meanwhile
     if (again.active) throw new HttpError(409, 'busy');
-    if ((await readAccount(cx.env, acct.id))?.active) throw new HttpError(409, 'busy', MINE); // joined one meanwhile
+    if (present(await readAccount(cx.env, acct.id)).active) throw new HttpError(409, 'busy', MINE); // joined one meanwhile
     throw new HttpError(409, 'state');
   }
   const mine = r.at(-1).results[0];
@@ -375,15 +383,40 @@ export async function recHashes(env, letters, keyed = false) {
   return { store: keyed === true && k1 !== null ? k1 : plain, look: [k1, k2, plain] };
 }
 
+// A NEW CODE (accounts.rec_hash; rec_old, rec_old_until: migration 0021)
 // POST /v1/recovery/new {} -> {recovery: "ABCD-EFGH-JKLM"}: a new recovery code for the caller's
-// account, kept in place of the one it had (the old code no longer restores anything). A closed
-// account is refused (403 "closed", as by any call).
+// account, in place of the one it had. The answer can get lost on its way, and nobody has seen the new
+// code then: so the code it had still restores the account too, for RECOVERY_KEEP after the newest
+// such call, or until the phone says that it kept the new one (recoverySaved). Asked again before
+// that, the code that stays is still the one from before the first call, never the one in between
+// that no phone said it had. A closed account is refused (403 "closed", as by any call).
 export async function recoveryNew(cx) {
   parseJson(cx.raw);
   const acct = await authenticate(cx);
   const recovery = newRecoveryCode();
   const { store } = await recHashes(cx.env, recovery.replaceAll('-', ''), (await cfgOf(cx)).recovery_keyed);
-  const r = await cx.env.DB.prepare('UPDATE accounts SET rec_hash = ?2 WHERE id = ?1 AND closed = 0 RETURNING id').bind(acct.id, store).first();
+  const r = await cx.env.DB
+    .prepare(`UPDATE accounts SET rec_old = CASE WHEN rec_old_until > ?3 THEN rec_old ELSE rec_hash END, rec_old_until = ?4, rec_hash = ?2
+      WHERE id = ?1 AND closed = 0 RETURNING id`)
+    .bind(acct.id, store, cx.now, cx.now + RECOVERY_KEEP)
+    .first();
   if (!r) throw new HttpError(403, 'closed');
   return ok({ recovery }, cx.now);
+}
+
+// POST /v1/recovery/saved {code} -> {saved: true}: the phone kept `code` (and showed it): the code it
+// replaced restores nothing from now on. Only for the account's newest code: 404 "code" for any other
+// one, and nothing changes (the phone's code is not the account's: it asks for a new one). Sent again,
+// it answers the same.
+export async function recoverySaved(cx) {
+  const letters = recoveryLetters(parseJson(cx.raw).code);
+  if (!letters) throw bad();
+  const acct = await authenticate(cx);
+  const { look } = await recHashes(cx.env, letters);
+  const r = await cx.env.DB
+    .prepare('UPDATE accounts SET rec_old = NULL, rec_old_until = 0 WHERE id = ?1 AND closed = 0 AND rec_hash IN (?2, ?3, ?4) RETURNING id')
+    .bind(acct.id, ...look)
+    .first();
+  if (!r) throw new HttpError(404, 'code');
+  return ok({ saved: true }, cx.now);
 }

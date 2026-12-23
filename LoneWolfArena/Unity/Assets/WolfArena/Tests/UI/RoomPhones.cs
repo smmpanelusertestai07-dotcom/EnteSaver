@@ -117,7 +117,7 @@ namespace WolfArena.UI.Tests
             env ??= new RoomsEnv();
             env.Ticks = () => Relay.Clock.TicksMs;
             env.PlayerName = () => GV.Str(p.Game.Profile["name"]);
-            var s = new RoomsScreen(SocialRooms.Link(p.C, null, () => Relay.Clock.TicksMs), Server, env);
+            var s = new RoomsScreen(SocialRooms.Link(p.C), Server, env);
             pages.Add(s);
             s.Open("room");
             return s;

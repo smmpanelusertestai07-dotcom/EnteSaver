@@ -81,6 +81,17 @@
 // fight goes on. The screen shows the last one's fighter: so the own fighter takes the last one the frame reads, and before
 // it only one that moved the fighter (a round's place: a cut, and what is replayed after it starts there).
 //
+// THE OWN SHOTS (design PREDICTION: the phone "may show its own guess at once"; MatchOwnShots). The room's SHOT of a shot of the
+// player's own comes a round trip, the queue and the snapshot's turn after the finger: 115 to 200 ms. The prediction fires it on
+// the very tick that takes the trigger to the room, so the shot is told there (ShotPredicted, inside step 6, once a shot) for the
+// flash, the sound, the kick and the tracer; the room's SHOT of it (View.Shot, Mine) then finds it shown (TakeShown) and adds only
+// what the room alone knows, what the shot met. One the room never made is told too (ShotRefused), its kept kick to be taken back.
+// The magazine, the hits and the damage are YOUR STATE's and the HITs' as ever.
+//   - The share of the kick the player's aim keeps (RECOIL_KEEP) goes into Input's pitch by the handler: the next tick has it, as
+//     the room counts it ("in its aim from its next input on": combat.js applyRecoil), also the second one due in the same frame.
+//   - The bolt action's scope comes down with the shot on the screen; the ticks hold ADS until the room told the shot
+//     (MatchOwnShots.HoldsScope).
+//
 // Zero allocations per frame and per message: every part allocates nothing once made (their heads), and nothing here
 // does either.
 using System;
@@ -119,6 +130,12 @@ namespace WolfArena.Net.Protocol.Match
         bool roundReset;
         double roundResetYaw;
 
+        /// A shot of the player's own, on the input tick the prediction fires it, ahead of the room's SHOT (THE OWN SHOTS): once a
+        /// shot, inside Frame. A handler may move Input's pitch (the kick kept in the aim): the next tick due takes it.
+        public event MatchHandler<MatchOwnShot> ShotPredicted;
+        /// One told by ShotPredicted that the room did not make.
+        public event MatchHandler<MatchOwnShot> ShotRefused;
+
         /// A match client whose sockets come from `net` (the game's INetFactory; the tests' LoopbackNet), its own
         /// fighter predicted by `prediction` (null: YOUR STATE as it is: THE OWN FIGHTER).
         public MatchClient(INetFactory net, MatchPrediction prediction = null)
@@ -126,6 +143,7 @@ namespace WolfArena.Net.Protocol.Match
             Socket = new MatchSocket(net);
             Packer = new MatchInputPacker(Clock, Socket);
             Own = new MatchOwnFighter(prediction);
+            OwnShots = new MatchOwnShots(prediction);
             if (prediction == null) return;
             // (the shield walls the fighter runs against: told as their snapshot is read, before its YOUR STATE is taken)
             View.WallUp += (in MatchWall w) => prediction.WallUp(w.Id, w.X, w.Y, w.Z, w.Yaw);
@@ -139,6 +157,8 @@ namespace WolfArena.Net.Protocol.Match
         public MatchInputPacker Packer { get; }
         public MatchView View { get; } = new MatchView();
         public MatchOwnFighter Own { get; }
+        /// The player's own shots shown ahead of the room's word (THE OWN SHOTS).
+        public MatchOwnShots OwnShots { get; }
         /// The others and the frags in the air, drawn a little in the past (View.Others).
         public MatchOthers Others => View.Others;
 
@@ -178,6 +198,7 @@ namespace WolfArena.Net.Protocol.Match
             Packer.Reset();
             View.Reset();
             Own.Reset();
+            OwnShots.Forget();
             Input = default;
             wantReady = false;
             readySocket = -1;
@@ -227,6 +248,22 @@ namespace WolfArena.Net.Protocol.Match
             input.Hand = (byte)MatchKit.Gun;
         }
 
+        /// For a SHOT of the player's own as it is told (View.Shot, Mine), once: `seq` is the input tick it went on, and true says
+        /// it was shown then already (`shown`: ShotPredicted's), so only the room's part of it is left to show.
+        public bool TakeShown(in MatchShot told, out uint seq, out MatchOwnShot shown)
+        {
+            // (the SHOT says only its snapshot's tick; that one's YOUR STATE says how long ago the last shot was)
+            long tick = told.Tick;
+            if (View.HasMe && View.Me.Tick == told.Tick && !double.IsNaN(View.Me.SinceShotS))
+            {
+                double since = MatchQuant.JsRound(View.Me.SinceShotS * MatchProtocol.TickHz);
+                if (since < View.Welcome.SnapEvery) tick -= (long)since;
+            }
+            long s = tick - Clock.D;
+            seq = unchecked((uint)s);
+            return OwnShots.Told(s, told.Weapon, out shown);
+        }
+
         /// Leaving for good: LEAVE, then the socket closes (MatchSocket.Leave).
         public void Leave() => Socket.Leave();
 
@@ -261,18 +298,23 @@ namespace WolfArena.Net.Protocol.Match
             {
                 // (every frame but between a KICK read and its close, when no tick may go: see the file's head)
                 int due = Packer.Begin(nowMs);
+                Own.Prediction?.Late(Clock.LateLine, nowMs);
                 if (due > 0)
                 {
                     MatchInputSample s = Input;
                     s.ViewTick = View.Others.RenderTick;
                     if (stands) s.Stance = (byte)MatchStance.Stand;     // (HAND AND STANCE WHILE THE ROOM TAKES NONE)
                     if (armed) s.Hand = (byte)MatchKit.Gun;
+                    if (s.Hand == (byte)MatchKit.Gun && OwnShots.HoldsScope) s.Held |= MatchButtons.Ads;    // (THE OWN SHOTS)
                     for (int i = 0; i < due; i++)
                     {
+                        s.Pitch = Input.Pitch;                          // (a shot told just now may have moved it)
                         MatchInputTick t = Packer.Add(in s);
                         Own.Sent(Packer.LastSeq, in t, nowMs);
+                        if (OwnShots.Sent(Packer.LastSeq, out MatchOwnShot shot)) ShotPredicted?.Invoke(in shot);
                     }
                 }
+                Own.Prediction?.Left(Clock.NewestSent);
             }
             Own.Advance(nowMs);
         }
@@ -294,6 +336,7 @@ namespace WolfArena.Net.Protocol.Match
                     int restarts = Others.Restarts;
                     View.OnMessage(m, nowMs);
                     Own.OnWelcome(in m.Welcome);
+                    OwnShots.Forget();
                     ownWaits = false;
                     freshSocket = true;
                     if (Others.Restarts != restarts) placed = false;    // (the room started again from its save)
@@ -307,6 +350,8 @@ namespace WolfArena.Net.Protocol.Match
                     Clock.OnSnapshot(m.Snapshot, nowMs);
                     if (View.OnMessage(m, nowMs) && View.HasMe && View.Me.Tick == m.Snapshot.Tick)
                     {
+                        // (whom the own fighter meets: the others where this one has them, before its YOUR STATE is stepped on)
+                        Own.Prediction?.See(m.Snapshot.Others, m.Snapshot.OtherCount);
                         ownWaits = true;
                         ownAck = m.Snapshot.AckSeq;
                         ownPhase = View.Phase;
@@ -335,6 +380,8 @@ namespace WolfArena.Net.Protocol.Match
         {
             ownWaits = false;
             Own.OnSnapshot(in View.Me, ownAck, ownPhase, nowMs);
+            OwnShots.Taken(ownAck);
+            while (OwnShots.Refused(out MatchOwnShot shot)) ShotRefused?.Invoke(in shot);
         }
 
         void SendReadyIfOwed()
@@ -365,6 +412,7 @@ namespace WolfArena.Net.Protocol.Match
             roundResetYaw = team >= 0 && team % 2 == 1 ? SpawnBYaw : SpawnAYaw;
             roundReset = true;
             RoundResets++;
+            OwnShots.Forget();                                      // (the last round's: over)
             ResetForRound(ref Input, roundResetYaw);
         }
     }

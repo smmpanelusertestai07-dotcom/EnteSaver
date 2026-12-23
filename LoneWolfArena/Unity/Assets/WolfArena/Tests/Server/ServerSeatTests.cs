@@ -14,6 +14,7 @@ namespace WolfArena.Server.Tests
     /// for its seat. A started challenge without a match is let go (Godot's _forget_unplayed). The server here is a stand-in that
     /// answers as server/src/challenges.js does. Nothing here talks to a network.
     /// </summary>
+    [Category("Golden")]
     public class ServerSeatTests
     {
         const string TestServer = "http://127.0.0.1:47842";

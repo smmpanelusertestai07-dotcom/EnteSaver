@@ -16,8 +16,8 @@ scripts/lobby.gd c8cd64b 85611a0   unity/sp-lineup F05, the stage's looks: _buil
   fix22 (the lobby's edges, the phone test of 21 Dec): STAGE_QUALITY's MSAA steps reach the picture (MEDIUM and HIGH
   2x, EXTREME 4x: LobbyLookRules.Msaa; a match has the levels' own, 2x from HIGH up): LobbyEntry.ApplyQuality sets
   GraphicsLevels.Msaa, the MSAA of the URP asset the quality level draws with, and OnDestroy gives each asset its own
-  back (_exit_tree). The screen's own buffer follows while the view is at full size (GraphicsLevels.ApplyScreenSamples:
-  URP then draws straight into it). LobbyEntry.StageCamera, the hook nothing ever set, is gone. LOW has no
+  back (_exit_tree). The screen's own buffer has them only in a frame that draws the view straight into it
+  (GraphicsLevels.SetTheScreen: gap_small_looks.txt). LobbyEntry.StageCamera, the hook nothing ever set, is gone. LOW has no
   anti-aliasing in either game: lobby.gd asks for FXAA there (LobbyLookRules.Fxaa), which Godot's Compatibility renderer
   does not have. Tests: Tests/Game/World/PerfGovernorTests.cs (GraphicsLevelsTests), Tests/App/LobbySceneTests.cs
   (TheStageHasItsOwnAntiAliasingAndAMatchHasTheLevelsOwnAfterIt)

@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Build;
+using UnityEditor.Compilation;
 using UnityEngine;
 using WolfArena.Core;
 
@@ -183,6 +185,29 @@ namespace WolfArena.EditorTools.Tests
 #endif
             Assert.That(live, Is.False, "the Editor that compiled this test has no live-writes define (ServerConfig.LiveWrites: "
                 + "the Server tests, ServerQueueTests)");
+        }
+
+        /// What each APK of the game is compiled with, as Unity itself lists it for a phone (the project's settings, the
+        /// assemblies' own defines) and as its build adds to it: never the define that lets the goldens app, which is no game,
+        /// be given another server (ServerConfig.PlayerBuild, EnvUrl).
+        [Test]
+        public void NoBuildOfTheGameHasTheGoldensAppsDefine()
+        {
+            Assert.That(GoldenBuild.Defines, Is.EqualTo(new[] { "UNITY_INCLUDE_TESTS", "WA_GOLDENS" }), "the goldens app's");
+            var seen = new List<string>();
+            foreach (UnityEditor.Compilation.Assembly assembly in CompilationPipeline.GetAssemblies(AssembliesType.PlayerWithoutTestAssemblies))
+            {
+                if (!assembly.name.StartsWith("WolfArena.", StringComparison.Ordinal))
+                    continue;
+                seen.Add(assembly.name);
+                Assert.That(assembly.defines, Does.Not.Contain(GoldenBuild.Define).And.Not.Contain("UNITY_EDITOR"), assembly.name);
+                Assert.That(assembly.defines, Does.Contain("UNITY_5_3_OR_NEWER"), assembly.name + ": a player's build");
+            }
+            Assert.That(seen, Does.Contain("WolfArena.Server").And.Contain("WolfArena.App"));
+            foreach (var plan in new[] { Test(), Release(), LiveTest(), TestWorld() })
+                Assert.That(ReleaseMode.WithDefines(null, plan) ?? new string[0], Does.Not.Contain(GoldenBuild.Define), plan.Package + " " + plan.VersionName);
+            foreach (NamedBuildTarget target in new[] { NamedBuildTarget.Android, NamedBuildTarget.Standalone })
+                Assert.That(ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(target), GoldenBuild.Define), Is.False, target.TargetName);
         }
 
         [Test]

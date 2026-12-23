@@ -124,11 +124,13 @@ namespace WolfArena.Core
 
     /// What closed the phone's keyboard. Not in IPlatform, as Godot has no such question: its Android code hands the
     /// keyboard's done key on as ENTER, while Unity's only closes the keyboard, as the phone's back does. App's Platform
-    /// asks Android which of the two it was; a platform without this leaves it to the keyboard's own status.
+    /// asks Android; where a platform has no answer, it was not the done key (UI's KeyboardLift).
     public interface IKeyboardDoneKey
     {
-        /// True when the keyboard that a field had open, and that is closed now, was closed by its done key; false when it
-        /// was the phone's back or the keyboard's own hide key. Asked before the field lets go of the keyboard.
+        /// True when the app itself put away the keyboard that a field had open and that is closed now: it does so for the
+        /// keyboard's done key, and for the phone's back where that comes to the app as a key, so who asks looks for that
+        /// key too. False when the keyboard went by itself: for the phone's back which it took, or for its own hide key.
+        /// Asked before the field lets go of the keyboard.
         bool KeyboardDoneKey { get; }
     }
 

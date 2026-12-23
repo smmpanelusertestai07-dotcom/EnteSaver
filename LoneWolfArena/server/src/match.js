@@ -13,11 +13,11 @@
 // a host's own key once set (MATCH_SERVER_KEY_CF, MATCH_SERVER_KEY_NODE: hostKey). The keys' rule and
 // the room pass are the hosts' own code (match/src/host/sign.js hostKey, roomPass): one place.
 // The tables are migration 0011's and 0013's (match_seats). Nothing here moves a coin: a paid room's
-// report writes the votes of the roster players it seated and the challenge is then settled by the
-// usual rule (settle.js).
+// report is the vote of every roster player it seated and the challenge is then settled by the usual
+// rule (settle.js).
 import { authenticate } from './auth.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
-import { loadSnap, settleTid } from './settle.js';
+import { loadSnap, refereedSql, settleTid } from './settle.js';
 import { cfgOf } from './settings.js';
 import { ID_RE, TID_RE, isInt, randomHex } from './util.js';
 import { REASONS, banHolds, breakerTrips, flagsOf, nextBan, scoreMatch } from '../match/src/core/anticheat.js';
@@ -26,7 +26,7 @@ import { MODE } from '../match/src/core/codec.js';
 import { MM, modeOfSides } from '../match/src/core/matchmaker.js';
 import { RULES_TEXT_MAX, rulesOfText } from '../match/src/core/rules_text.js';
 import { checkSigned, hostKey, roomPass, signedJson } from '../match/src/host/sign.js';
-import { outfitId, signTicket } from '../match/src/host/ticket.js';
+import { hmacKey, outfitId, signTicket } from '../match/src/host/ticket.js';
 
 export const TICKET_PATH = '/v1/match/ticket';
 export const REPORT_PATH = '/v1/match/report';
@@ -40,6 +40,7 @@ export const REPORT_MAX = 256 * 1024;            // bytes of one report (a 100-p
 export const TICKET_MAX = 8 * 1024;
 const MM_PATH = '/v1/mm';
 const HOST_TIMEOUT_MS = 5000;
+const START_ASK_MS = 3000;                        // (START's batch comes after it, and the game waits 8 s)
 const VOID = 2;                                   // RESULT reason
 const Q_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const CODE_RE = /^[0-9]{6}$/;
@@ -83,12 +84,12 @@ export { hostKey, roomPass };
 const wsUrl = (base, room, pass = null) => `${base.replace(/^http/, 'ws')}/v1/match/${pass === null ? room : `${room}_${pass}`}`;
 
 /** One signed ask to a host's matchmaker: its answer ({ok, ...}); 503 "match_off" when it cannot. */
-async function askHost(env, host, body, now) {
+async function askHost(env, host, body, now, wait = HOST_TIMEOUT_MS) {
   const s = await signedJson(hostKey(env, host.name), 'POST', MM_PATH, body, now);
   if (!s) throw new HttpError(503, 'match_off');
   let res;
   try {
-    res = await host.fetch(new Request(`${host.url}${MM_PATH}`, { method: 'POST', headers: s.headers, body: s.body, signal: AbortSignal.timeout(HOST_TIMEOUT_MS) }));
+    res = await host.fetch(new Request(`${host.url}${MM_PATH}`, { method: 'POST', headers: s.headers, body: s.body, signal: AbortSignal.timeout(wait) }));
   } catch {
     throw new HttpError(503, 'match_off');
   }
@@ -103,6 +104,21 @@ async function askHost(env, host, body, now) {
     throw new HttpError(503, 'match_off');
   }
   return out;
+}
+
+/**
+ * Before a START takes the fees of a room only the referee decides (src/settle.js refereed: the Unity
+ * game's, whose phones play on a match server and never report): 503 "match_off" unless the seats of
+ * this roster [{id, team}] can be given out, that is the host of such a room is set, wa-api has the
+ * key of its tickets, and the host answers a signed ask within START_ASK_MS (the ask takes the caller
+ * out of whatever he waits for there: his own match begins).
+ */
+export async function refereeThere(env, account, roster, now) {
+  const on = (team) => roster.filter((p) => p.team === team).length;
+  const host = hostFor(hostsOf(env), modeOfSides(on(0), on(1)));
+  if (!host || !(await hmacKey(env.MATCH_TICKET_KEY))) throw new HttpError(503, 'match_off');
+  const out = await askHost(env, host, { account, leave: true }, now, START_ASK_MS);
+  if (out.ok !== true) throw new HttpError(503, 'match_off');
 }
 
 // the matchmaker's refusals as this API's errors
@@ -213,6 +229,12 @@ const STANDING_SQL = `SELECT
 const OWNER_BAN_SQL = `SELECT until, reason, at FROM player_bans WHERE account = ?1 AND lifted = 0 AND (until = 0 OR until > ?2)
   ORDER BY until = 0 DESC, until DESC, at DESC LIMIT 1`;
 
+// Both reads as one batch: [the automatic ban with the group's trust, the owner's ban].
+const standingStatements = (db, account, nowS, group = []) => [
+  db.prepare(STANDING_SQL).bind(account, nowS, JSON.stringify([account, ...group])),
+  db.prepare(OWNER_BAN_SQL).bind(account, nowS),
+];
+
 // x lasts longer than y: for good beats any end, else the later end; the same end: the newer ban.
 function longer(x, y) {
   if ((x.until === 0) !== (y.until === 0)) return x.until === 0;
@@ -236,11 +258,23 @@ export function standingOf(auto, owner, nowS) {
 }
 
 /**
+ * 403 "banned" {until, level, reason} (standingOf) while a ban of this account holds, the ticket's own
+ * check: where a paid challenge is made or joined (src/challenges.js), before any coin moves. His
+ * seat in a room he paid for is never refused for one (ticket).
+ */
+export async function refuseBanned(env, account, now) {
+  const nowS = Math.floor(now / 1000);
+  const [auto, owner] = await env.DB.batch(standingStatements(env.DB, account, nowS));
+  const ban = standingOf(auto.results[0] ?? null, owner.results[0] ?? null, nowS);
+  if (ban) throw new HttpError(403, 'banned', ban);
+}
+
+/**
  * A paid challenge's room, bound to the referee at the first ask of one of its players while it is
  * started, whatever the phones voted before. Its id is t-<tid>-<16 random hex>: the tid of an open
  * challenge is public (GET /v1/t/open), the room's id only its players' tickets carry. Binding it
  * changes no player's vote: each roster player votes through the room only once he took a seat in
- * it himself (seat), and a vote his phone sent before stays (a player's first vote counts).
+ * it himself (seat).
  */
 async function paidRoom(cx, acct, tid, hosts) {
   const db = cx.env.DB;
@@ -258,8 +292,7 @@ async function paidRoom(cx, acct, tid, hosts) {
     if (!host) throw new HttpError(503, 'match_off');
     // any started challenge, also one a phone has reported on: a player who comes to the room after
     // another one's phone report gets his seat, his entering and his vote all the same (review of
-    // 11 Dec 2026, R-1: a room refused once a phone had voted kept the others out of the match,
-    // and from NOSTART that one report decided alone)
+    // 11 Dec 2026, R-1)
     await db
       .prepare(`INSERT INTO match_paid (tid, room, host, at) SELECT ?1, ?2, ?3, ?4
         WHERE EXISTS (SELECT 1 FROM challenges WHERE tid = ?1 AND state = 'started')
@@ -276,12 +309,12 @@ async function paidRoom(cx, acct, tid, hosts) {
 
 /**
  * A seat in a paid challenge's room, given to one of its roster players (his ticket is signed):
- * from now on the room's report is his vote, unless he voted before (a player's first vote counts),
- * and his phone's own report gets 409 "referee" (match_seats). Until the room reports he counts as
- * present: the other players' votes wait for his (src/settle.js seatSql, byVotes; the deadline
- * ends the wait). The ask also counts as his entering the match, as a beat does (entries.beat: the
- * server's own record that he came, MONEY_AUTO R8 and R9). Both only while the challenge is started
- * and he is on its roster; the beat never goes back.
+ * from now on the room's report is his vote, in place of one his phone sent before, and his phone's
+ * own report gets 409 "referee" (match_seats). Until the room reports, or the deadline, he counts as
+ * a player who is there without a report: what the others' votes do not decide waits for the room's
+ * (src/settle.js pending, byVotes). The ask also counts as his entering the match, as a beat does
+ * (entries.beat: the server's own record that he came, MONEY_AUTO R8 and R9). Both only while the
+ * challenge is started and he is on its roster; the beat never goes back.
  */
 async function seat(env, tid, account, now) {
   const db = env.DB;
@@ -319,9 +352,9 @@ function meetingOf(a, cfg) {
 // "new" | "NNNNNN", team?, rules?, start?} (a custom room) | {..., tid} (a paid challenge's room) |
 // {leave: true}; any of them but leave also {blocked?, challenges_from?, friends?} (meetingOf) and
 // {integrity?} (THE INTEGRITY REPORT).
-// -> a seat {room, slot, team, mode, url, ticket[, vs: a quick 1 v 1's other player's name]} | {wait, retry_ms, ...} | {left}.
-// 403 "banned" {until, level, reason} (standingOf); 403 "integrity" (sig=mismatch while
-// match_integrity_refuse is on; never for a paid room's seat); 403 "nobody" (meetingOf); 503
+// -> a seat {room, slot, team, mode, url, ticket[, vs, with: an opponent's and a teammate's name, of a quick match]} | {wait, retry_ms, ...} | {left}.
+// 403 "banned" {until, level, reason} (standingOf) and 403 "integrity" (sig=mismatch while
+// match_integrity_refuse is on), neither ever for a paid room's seat; 403 "nobody" (meetingOf); 503
 // "match_off" (no host, or it cannot be reached).
 export async function ticket(cx) {
   const a = askOfBody(parseJson(cx.raw));
@@ -336,17 +369,17 @@ export async function ticket(cx) {
     return ok({ left: true }, now);
   }
   const nowS = Math.floor(now / 1000);
-  const [stand, owned] = await env.DB.batch([
-    env.DB.prepare(STANDING_SQL).bind(acct.id, nowS, JSON.stringify([acct.id, ...(a.group ?? [])])),
-    env.DB.prepare(OWNER_BAN_SQL).bind(acct.id, nowS),
-  ]);
+  const [stand, owned] = await env.DB.batch(standingStatements(env.DB, acct.id, nowS, a.group ?? []));
   const st = stand.results[0] ?? null;
   const ban = standingOf(st, owned.results[0] ?? null, nowS);
-  if (ban) throw new HttpError(403, 'banned', ban);
   const cfg = await cfgOf(cx);
-  // (a paid room's seat never: its player paid its fee; such a game is refused where a paid
-  // challenge is made or joined, before it pays)
-  if (!a.tid) refuseIntegrity(cfg, a.sig);
+  // (a paid room's seat never: its player paid its fee; a banned player and such a game are refused
+  // where a paid challenge is made or joined, before they pay. The room itself keeps out whoever it
+  // removed: match/src/core/room.js)
+  if (!a.tid) {
+    if (ban) throw new HttpError(403, 'banned', ban);
+    refuseIntegrity(cfg, a.sig);
+  }
   const meeting = meetingOf(a, cfg);
   let host;
   let mode = a.mode;
@@ -376,21 +409,28 @@ export async function ticket(cx) {
   const t = await signTicket(env.MATCH_TICKET_KEY, { room: out.room, account: acct.id, slot: out.slot, team: out.team, mode: out.mode, name: acct.name, outfit: a.outfit }, now);
   if (!t) throw new HttpError(503, 'match_off');
   if (paid) await seat(env, a.tid, acct.id, now);
-  const vs = typeof out.vs === 'string' && out.vs !== '' ? { vs: out.vs.slice(0, 64) } : {};
-  return ok({ room: out.room, slot: out.slot, team: out.team, mode: out.mode, url: wsUrl(host.url, out.room, pass), ticket: t, ...vs }, now);
+  const names = {};
+  for (const k of ['vs', 'with']) if (typeof out[k] === 'string' && out[k] !== '') names[k] = out[k].slice(0, 64);
+  return ok({ room: out.room, slot: out.slot, team: out.team, mode: out.mode, url: wsUrl(host.url, out.room, pass), ticket: t, ...names }, now);
 }
 
 // ------------------------------------------------------------ the phones' votes on a referee's room
 
 /**
- * Whether this roster player votes through the referee's room of this paid challenge: he took a
- * seat in it (match_seats). His phone's own vote (POST /v1/t/<tid>/result) is then refused, 409
- * "referee"; the other players of the challenge keep theirs, bound or not. (Every decision reads
- * match_seats, src/settle.js seatSql: a wa-api without migration 0013 cannot work, so an error here
+ * Whether the vote of this player of the paid challenge is the referee's room's to give: he took a
+ * seat in it (match_seats), or he is on the roster of a room of the Unity game, whose phones never
+ * report (src/settle.js refereed). His phone's own vote (POST /v1/t/<tid>/result) is then refused,
+ * 409 "referee"; the other players of a challenge keep theirs, bound or not. (Every decision reads
+ * match_seats, src/settle.js EN_SQL: a wa-api without migration 0013 cannot work, so an error here
  * is an error, never "no seat".)
  */
 export async function votesInRoom(env, tid, account) {
-  return !!(await env.DB.prepare('SELECT 1 AS x FROM match_seats WHERE tid = ?1 AND account = ?2').bind(tid, account).first('x'));
+  return !!(await env.DB
+    .prepare(`SELECT 1 AS x WHERE EXISTS (SELECT 1 FROM match_seats WHERE tid = ?1 AND account = ?2)
+      OR EXISTS (SELECT 1 FROM entries e JOIN challenges c ON c.tid = e.tid
+        WHERE e.tid = ?1 AND e.pid = ?2 AND e.team >= 0 AND ${refereedSql('c')})`)
+    .bind(tid, account)
+    .first('x'));
 }
 
 // ------------------------------------------------------------ POST /v1/match/report
@@ -477,8 +517,8 @@ async function applyTamper(env, id, t, now) {
 /**
  * A host's report of a match's end: its row kept, every player's scores (anticheat.js), the bans
  * they bring, and for a referee-bound paid room its verdict as the vote of every roster player it
- * seated who has not voted yet (the challenge is then settled by the usual rule). All of it once
- * per report (its id), in one batch.
+ * seated (the challenge is then settled by the usual rule). All of it once per report (its id), in
+ * one batch.
  */
 async function applyResult(env, id, host, r, now) {
   const db = env.DB;
@@ -542,17 +582,17 @@ async function applyResult(env, id, host, r, now) {
       .bind(id, op, JSON.stringify(actions), now, r.room),
   ];
   // a paid room the referee decides: its verdict (the winning team; -1 for a draw or a VOID) is the
-  // vote of each roster player it seated, as his own report would be: a player's first vote counts
-  // (one his phone sent before he took his seat stays), and a player who never took a seat keeps
-  // his phone's vote. One player's ticket never decides for another. (Until this report, a seated
-  // player without a vote is present and the others' votes wait for his: src/settle.js seatSql.)
+  // vote of each roster player it seated, in place of one his phone sent before he took his seat:
+  // who sat in the room says what the room saw. A player who never took a seat keeps his phone's
+  // vote (in a room of the Unity game there is none). One player's ticket never decides for another.
+  // (Until this report they have no vote before the deadline: src/settle.js byVotes.)
   const verdict = r.reason !== VOID && (r.winner === 0 || r.winner === 1) ? r.winner : -1;
   if (tid) {
     statements.push(
       db.prepare(`UPDATE match_paid SET verdict = ?4, reported = ?5 WHERE tid = ?3 AND room = ?6 AND host = ?7 AND verdict IS NULL AND ${gate}`)
         .bind(id, op, tid, verdict, now, r.room, host),
       db
-        .prepare(`UPDATE entries SET vote = ?4, voted = ?5, cheat = 0 WHERE tid = ?3 AND st = 'in' AND vote IS NULL
+        .prepare(`UPDATE entries SET vote = ?4, voted = ?5, cheat = 0 WHERE tid = ?3 AND st = 'in'
           AND pid IN (SELECT account FROM match_seats WHERE tid = ?3)
           AND EXISTS (SELECT 1 FROM match_paid WHERE tid = ?3 AND room = ?6 AND host = ?7) AND ${gate}`)
         .bind(id, op, tid, verdict, now, r.room, host),
@@ -567,7 +607,8 @@ async function applyResult(env, id, host, r, now) {
   const res = await db.batch(statements);
   if (res[0].meta.changes !== 1) return false;
   if (actions.some((x) => x.l > 0)) await checkBreaker(env, 'AIM', now);
-  if (tid && res[res.length - 2].meta.changes > 0) await settleTid(env, tid, now);
+  // (the report, or a vote it gave: what can be decided now is decided at once)
+  if (tid && (res.at(-3).meta.changes > 0 || res.at(-2).meta.changes > 0)) await settleTid(env, tid, now);
   return true;
 }
 

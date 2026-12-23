@@ -1,7 +1,8 @@
 // The mobile lane (sp-mobile): Assets/WolfArena/Scripts/Core/Mobile/PhonePolicy.cs. Engine-free. The rules the engine
 // half (App/Mobile/PhoneHost.cs) follows when the phone tells it something: when the screen may sleep, what counts as a
-// phone call, when the phone is too hot and the graphics step down, how often memory is freed, what the player reads
-// about the network, and what he reads (and what stays shut) while the phone cannot keep his account. Unity-only work
+// phone call, when the phone is too hot and the graphics step down, when it is short of memory and how often some is
+// freed, what the player reads about the network, and what he reads (and what stays shut) while the phone cannot keep
+// his account. Unity-only work
 // (no Godot source: Tools/ported_from/unity_only.txt, "the phone's life"; gap_keep.txt for StorageGate).
 // Tests: Tests/Core/Mobile/PhonePolicyTests.cs.
 using System;
@@ -212,6 +213,67 @@ namespace WolfArena.Core
         {
             if (now - last < GAP_S)
                 return false;
+            last = now;
+            return true;
+        }
+    }
+
+    /// <summary>The phone's memory, as Android's ActivityManager.getMemoryInfo() tells it (bytes).</summary>
+    public readonly struct PhoneMemory
+    {
+        /// <summary>Less than this many times the limit is short: the phone is about to close apps.</summary>
+        public const int NEAR = 2;
+
+        /// <summary>What apps can still get (availMem).</summary>
+        public readonly long Free;
+        /// <summary>With less free than this the phone takes memory back by closing apps (threshold); 0: not known.</summary>
+        public readonly long Limit;
+        /// <summary>The phone says itself that it is short (lowMemory).</summary>
+        public readonly bool Low;
+        /// <summary>What the question cost where it was asked (milliseconds), for the log.</summary>
+        public readonly double Ms;
+
+        public PhoneMemory(long free, long limit, bool low, double ms = 0.0)
+        {
+            Free = free;
+            Limit = limit;
+            Low = low;
+            Ms = ms;
+        }
+
+        public bool Short => Low || (Limit > 0 && Free >= 0 && Free < NEAR * Limit);
+    }
+
+    /// <summary>
+    /// A phone short of memory that says nothing: from Android 14 on a running app gets no warning (onTrimMemory's RUNNING levels are
+    /// not sent any more), so Unity's Application.lowMemory stays silent until the phone closes the game. The phone is asked instead,
+    /// every CHECK_S, and one that is short counts as a warning: at once, then again after GAP_S at the earliest. While it stays
+    /// short, each further one waits twice as long as the one before it (MAX_GAP_S at most): the first let go of what there
+    /// was, and every sweep holds a weak phone's picture still for a moment.
+    /// </summary>
+    public sealed class MemoryWatch
+    {
+        public const double CHECK_S = 10.0;
+        public const double GAP_S = 60.0;
+        public const double MAX_GAP_S = 480.0;
+
+        double last = double.NegativeInfinity;      // the last warning, and how long the next one waits
+        double wait = GAP_S;
+        bool still;                                 // the phone has been short since then
+
+        /// <summary>The phone's answer at `now` seconds (a clock that only goes forward): true when it counts as a warning now.</summary>
+        public bool Check(double now, PhoneMemory memory)
+        {
+            if (!memory.Short)
+            {
+                wait = GAP_S;
+                still = false;
+                return false;
+            }
+            if (now - last < wait)
+                return false;
+            wait = still ? Math.Min(2.0 * wait, MAX_GAP_S) : GAP_S;
+            still = true;
             last = now;
             return true;
         }

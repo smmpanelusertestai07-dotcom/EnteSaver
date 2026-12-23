@@ -38,7 +38,7 @@ namespace WolfArena.Server
         public const string TEXT = "You get a new recovery code for your coins and diamonds: write it down. The code you had before stops working then.";
         public const string ASKING = "ASKING THE SERVER...";
         public const string SHOWN_TITLE = "YOUR NEW CODE";
-        /// Under a new code (CoinsTexts.RECOVERY_WHY says of the first one that it is never sent anywhere).
+        /// Under a new code (CoinsTexts.RECOVERY_WHY: the first one's).
         public const string WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. The code you had before stops working. Show your code to nobody.";
 
         /// ACCOUNT's line while no code is kept: usually, once a new one was made (or may have been) and is not here, once the

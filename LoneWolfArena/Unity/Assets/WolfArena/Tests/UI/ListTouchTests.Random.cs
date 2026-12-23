@@ -137,8 +137,8 @@ namespace WolfArena.UI.Tests
             int Roll(int n) => dice.Next(n);
             phone.EveryFrame = () =>
             {
-                p.Below.PhysicsStep(TICK);
-                p.Above.PhysicsStep(TICK);
+                p.Below.Step(TICK);
+                p.Above.Step(TICK);
             };
 
             // ---- what Godot makes of it
@@ -280,7 +280,7 @@ namespace WolfArena.UI.Tests
             Vector2 Glide(UiScroll list)
             {
                 for (int i = 0; i < 2000 && list.Dragging; i++)
-                    list.PhysicsStep(TICK);
+                    list.Step(TICK);
                 Assert.That(list.Dragging, Is.False, list.name + " has a finger or glides for ever, " + Told());
                 return new Vector2(0f, list.ScrollVertical);
             }

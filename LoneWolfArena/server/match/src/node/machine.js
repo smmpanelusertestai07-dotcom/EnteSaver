@@ -466,6 +466,7 @@ export class Machine {
 
   /** Once a second. */
   _look() {
+    this.desk.mm.running();
     for (const p of this.procs) {
       if (!p.child) continue;
       p.quiet++;

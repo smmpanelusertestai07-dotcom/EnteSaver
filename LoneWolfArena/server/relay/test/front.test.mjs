@@ -13,6 +13,7 @@ after(() => clock.restore());
 test('every answer but the WebSocket\'s says nosniff: /status, 404, 426; only /mqtt with an upgrade reaches the hub', async () => {
   const calls = [];
   const env = {
+    ...makeEnv(),
     HUB: {
       idFromName: (name) => (calls.push(['id', name]), `id:${name}`),
       get: (id, o) => (calls.push(['get', id, o]), { fetch: (req) => (calls.push(['fetch', new URL(req.url).pathname]), new Response('the hub')) }),
@@ -41,6 +42,32 @@ test('every answer but the WebSocket\'s says nosniff: /status, 404, 426; only /m
   assert.deepEqual(NOSNIFF, { 'x-content-type-options': 'nosniff' });
 });
 
+test('the hub\'s answer is given on as it is; a request that offers permessage-deflate gets its line without', async () => {
+  const was = globalThis.Response;
+  // (Node's Response takes no 101 and no webSocket)
+  class Answer {
+    constructor(body, init) {
+      Object.assign(this, { status: init.status, webSocket: init.webSocket, headers: new Headers(init.headers) });
+    }
+  }
+  const offer = { upgrade: 'websocket', 'sec-websocket-extensions': 'permessage-deflate; client_max_window_bits' };
+  const ask = (headers, answer) => front(new Request('https://relay.example/mqtt', { headers }), { ...makeEnv(), HUB: { idFromName: (n) => n, get: () => ({ fetch: async () => answer }) } });
+  globalThis.Response = Answer;
+  try {
+    const line = new Answer(null, { status: 101, webSocket: { the: 'line' }, headers: { 'sec-websocket-protocol': 'mqtt' } });
+    assert.equal(await ask({ upgrade: 'websocket' }, line), line);
+    const plain = await ask(offer, line);
+    assert.deepEqual([plain.status, Object.fromEntries(plain.headers)], [101, { 'sec-websocket-extensions': 'none', 'sec-websocket-protocol': 'mqtt' }]);
+    assert.equal(plain.webSocket, line.webSocket);
+    for (const status of [403, 503]) {
+      const no = new Answer('no', { status });
+      assert.equal(await ask(offer, no), no);
+    }
+  } finally {
+    globalThis.Response = was;
+  }
+});
+
 test('a hub that does not answer: 503 with nosniff, and one line in the log without the request', async () => {
   const boom = () => {
     throw new Error('hub gone for https://relay.example/mqtt?who=x');
@@ -56,7 +83,7 @@ test('a hub that does not answer: 503 with nosniff, and one line in the log with
     console.error = (...a) => lines.push(a.join(' '));
     let r;
     try {
-      r = await front(new Request('https://relay.example/mqtt?who=x', { headers: { upgrade: 'websocket' } }), { HUB });
+      r = await front(new Request('https://relay.example/mqtt?who=x', { headers: { upgrade: 'websocket' } }), { ...makeEnv(), HUB });
     } finally {
       console.error = was;
     }
@@ -75,7 +102,7 @@ test('the hub\'s 503 (full) says nosniff too', async () => {
   };
   try {
     const hub = await makeHubFor(makeEnv());
-    for (let i = 0; i < MAX_CONNS; i++) new Client(hub);
+    for (let i = 0; i < MAX_CONNS; i++) hub.conn(new Client(hub).ws).id = 'f'.repeat(32); // signed in, every one
     const r = await hub.fetch(new Request('https://relay.example/mqtt', { headers: { upgrade: 'websocket' } }));
     assert.deepEqual([r.status, await r.text(), r.headers.get('x-content-type-options')], [503, 'full', 'nosniff']);
   } finally {

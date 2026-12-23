@@ -3,6 +3,7 @@
 // Linietsky, Ariel Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
 using System;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace WolfArena.UI
 {
@@ -53,11 +54,33 @@ namespace WolfArena.UI
 
         /// <summary>StyleBox.draw: adds what the box draws for a control of `rect` (its local pixels) to `mesh`.</summary>
         public virtual void Draw(UiMesh mesh, Rect rect) { }
+
+        /// <summary>The box painted into a control's content (UiButton's and UiPanel's, under all else of it): Draw's
+        /// triangles, over `scratch` (the caller's, empty before and after); a box with a picture paints that.</summary>
+        public virtual void Paint(MeshGenerationContext mgc, UiMesh scratch, Rect rect)
+        {
+            Draw(scratch, rect);
+            scratch.Paint(mgc);
+        }
     }
 
     /// <summary>Godot's StyleBoxEmpty: draws nothing, keeps no margin.</summary>
     public sealed class StyleBoxEmpty : StyleBox
     {
+    }
+
+    /// <summary>Godot's StyleBoxTexture as the game uses it: a part of a picture stretched over the control, under its text
+    /// (texture, region_rect, modulate_color, the content margins; no texture margins, no tiling). Drawn by the controls that
+    /// paint their box with StyleBox.Paint (UiButton, UiPanel).</summary>
+    public sealed class StyleBoxTexture : StyleBox
+    {
+        public Texture Texture;
+        /// <summary>region_rect, as UI Toolkit reads a picture: 0..1 of the texture, v up (Login.UvOf).</summary>
+        public Rect Region = new Rect(0f, 0f, 1f, 1f);
+        public Color ModulateColor = Color.white;
+
+        public override void Paint(MeshGenerationContext mgc, UiMesh scratch, Rect rect) =>
+            UiMesh.PaintTexture(mgc, Texture, rect, ModulateColor, Region);
     }
 
     /// <summary>

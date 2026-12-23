@@ -4,15 +4,15 @@ import { adult, hello, lobby, me, recover, status } from './accounts.js';
 import { gift, giftLimits } from './gift.js';
 import { cancelWithdrawal, sweepWithdrawals, withdraw } from './withdraw.js';
 import { buy, buyState, done, sweepOrders, tx, webhook, webhookPath } from './pay.js';
-import { beat, cancel, create, getOne, invite, join, leave, openList, result, start } from './challenges.js';
+import { beat, cancel, create, getOne, invite, join, kick, leave, openList, result, start } from './challenges.js';
 import { RESTORE_BODY } from './config.js';
 import { HttpError, fail, readBody } from './http.js';
 import { NOTES_CRON, notesList, notesRead, sweepNotes } from './notify.js';
 import { REPORT_MAX, REPORT_PATH, TICKET_MAX, TICKET_PATH, report, ticket } from './match.js';
 import { REPORTS_BODY, REPORTS_PATH, REPORTS_SEND_PATH, myReports, sendReport, sweepReports } from './reports.js';
 import { restoreFind, restoreForget, restoreSave } from './restore.js';
-import { recoveryNew } from './accounts.js';
-import { cfgOf } from './settings.js';
+import { recoveryNew, recoverySaved } from './accounts.js';
+import { cfgOf, isFallback } from './settings.js';
 import { sweep } from './settle.js';
 import { EMPTY_SHA256, sha256Hex } from './util.js';
 
@@ -23,9 +23,11 @@ import { EMPTY_SHA256, sha256Hex } from './util.js';
 //                 closed while `maintenance` has a text (503 "maintenance" {msg}) and by its own
 //                 switch features.<gate> = false (403 "off" {what});
 //   'money'       closed by `maintenance` only.
-// Never closed: status, hello, adult, every read, a challenge's leave and cancel (they give fees back),
-// a withdrawal's cancel (it gives diamonds back), beat and result (a running match goes on to its
-// end), an order's state (a payment made is always credited), the restore calls, the payment
+// While this isolate could not read the settings at all (settings.js isFallback) each of them answers
+// 503 "maintenance" {msg}: what the owner closed is never opened by a read that failed.
+// Never closed: status, hello, adult, every read, a challenge's leave, kick and cancel (they give fees
+// back), a withdrawal's cancel (it gives diamonds back), beat and result (a running match goes on to
+// its end), an order's state (a payment made is always credited), the restore calls, the payment
 // webhook, the cron and the match server's two calls (src/match.js: a ticket, a host's report;
 // they move no coins). The one read that closes: GET /v1/gift/limits, with gifts ('gift').
 const ROUTES = new Map([
@@ -40,6 +42,7 @@ const ROUTES = new Map([
   ['/v1/t/create', ['POST', create, 'paid']],
   ['/v1/recover', ['POST', recover, 'money']],
   ['/v1/recovery/new', ['POST', recoveryNew, 'money']],
+  ['/v1/recovery/saved', ['POST', recoverySaved, 'money']],
   ['/v1/buy', ['POST', buy, 'buy']],
   ['/v1/pay/done', ['GET', done]],
   ['/v1/tx', ['GET', tx]],
@@ -59,15 +62,17 @@ const ROUTES = new Map([
 const ACTIONS = {
   join: [join, 'paid'],
   leave: [leave],
+  kick: [kick],
   cancel: [cancel],
   invite: [invite, 'paid'],
   start: [start, 'paid'],
   beat: [beat],
   // (a player who took a seat in the online referee's room of a paid challenge votes through that
-  // room: his phone's own result gets 409 "referee", src/challenges.js result, src/match.js)
+  // room, and so does every player of a room of the Unity game: his phone's own result gets 409
+  // "referee", src/challenges.js result, src/match.js votesInRoom)
   result: [result],
 };
-const TID_PATH = /^\/v1\/t\/([0-9a-f]{16})(?:\/(join|leave|cancel|invite|start|beat|result))?$/;
+const TID_PATH = /^\/v1\/t\/([0-9a-f]{16})(?:\/(join|leave|kick|cancel|invite|start|beat|result))?$/;
 const OID_PATH = /^\/v1\/buy\/(WA[0-9A-F]{24})$/;
 
 function routeOf(path) {
@@ -86,6 +91,7 @@ function routeOf(path) {
 // Refuses a call of a gated route that the settings close now.
 async function closed(cx, gate) {
   const cfg = await cfgOf(cx);
+  if (isFallback(cfg)) throw new HttpError(503, 'maintenance', { msg: 'Please try again in a minute.' });
   if (cfg.maintenance) throw new HttpError(503, 'maintenance', { msg: cfg.maintenance });
   if (gate !== 'money' && !cfg.features[gate]) throw new HttpError(403, 'off', { what: gate });
 }

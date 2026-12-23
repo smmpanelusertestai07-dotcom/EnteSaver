@@ -1,0 +1,61 @@
+# What a real phone draws, and what lay in its memory for nothing (22 Dec, from 524c8cda, after the third phone run): what of these
+# Godot files is done another way here, "<path> <pin> <the file's last commit at the pin>", then what and where. When the pin
+# moves: port what changed in these functions.
+scripts/map_builder.gd c75d998 03aa3499   _build_environment and
+scripts/lobby.gd c75d998 c3824e5c   _build_stage: glow_enabled. Godot's Compatibility renderer makes its ten-bit buffer without a question (drivers/gles3/storage/render_scene_buffers_gles3.cpp); here the device is tried once, while the game loads, and the game's log says what came of it. Scripts/Game/World/GlowPass.cs Prepare, Choose, Try; ShaderWarmup.cs BuildStage. Tests: GlowPassTests, ShaderWarmupTests TheGlowIsTriedUnderLoadingOnEveryLevel
+scripts/arena.gd c75d998 6e8fb98d   apply_graphics and
+scripts/lobby.gd c75d998 c3824e5c   _apply_quality: msaa_3d. In Godot the samples are the 3D buffer's alone: the finished picture is put into a screen that has none (RegularConfigChooser asks Android for no samples). So here too whenever the view is drawn into a picture of its own; see below for when it is not. Scripts/Game/World/GraphicsLevels.cs SetTheScreen, IntoATexture. Tests: Tests/Game/World/PerfGovernorTests.cs GraphicsLevelsTests
+assets/ui/lobby_skyline.png c75d998 98bf98b7
+assets/textures/muzzle_flash.png c75d998 571bf90a   Godot keeps their pixels in the phone's memory (compress/mode=0); here they are packed there. Their files are Godot's, byte for byte. Scripts/Editor/Import/UiImport.cs Packed, WorldImport.cs BigSprite. Tests: UiArtTests and SharedArtTests, ThePacked...
+assets/ui/banners c75d998 fba92e7d
+assets/ui/mode_lonewolf.jpg c75d998 98bf98b7
+assets/textures/wall_grime.png c75d998 98bf98b7   packed on the phone by their own settings (ui.txt, world.txt), but Unity did not do it: see below. UiImport.cs and WorldImport.cs OnPostprocessTexture. Tests: UiArtTests ThePackedPicturesArePackedOnThePhone, SharedArtTests EveryTextureIsPackedOnThePhone
+assets/ui/icons c75d998 65f9cbc1   one file for each: an icon that the HUD draws too lies in Resources/Art/Hud alone, where the screens look first (Scripts/UI/UiKit.cs Picture), the others in Resources/Art/UI/icons. The guns' pictures there are older ones than the HUD's, another lane's. Tests: UiArtTests TheImagesTheScreensDrawAreCopied, NoIconLiesInBothFolders; UiPicturesTests
+assets/audio/lobby_music.ogg c75d998 571bf90a   Godot plays it from its packed data; so does this app now. Its .meta (loadType 1). Tests: Tests/App/LongSoundsTests.cs
+
+The glow on a real phone. Unity was asked three things about each ten-bit picture and said no to the third for all of them, so a phone whose driver has everything (its own list says so) had no glow at any level. What Unity means, by its own documentation and as asked in a run with a real renderer:
+  Render   a texture can be made to be drawn into: without it new RenderTexture throws. Needed.
+  Blend    see-through things can be drawn over it. Needed for the 3D buffer (smoke, light beams, the ice), and asked by the render pipeline for its own ten-bit frame. Now seen in the trial.
+  Linear   "regular texture sampling": pictures from files. No for the ten-bit formats and for the pipeline's own HDR frame (B10G11R11), which every bloom reads smoothly. Not about this, and not asked any more; the log still says it.
+  The view's samples: a buffer with fewer samples than its depth is an error in every frame. Asked, for every count of samples the view's own format has.
+The trial: a picture of 4 x 4 made with the samples of HIGH, two colours drawn over each other half see-through, read half-way between two pixels by the glow's own shader and compared with what must come out (6 of 256 off at most). 0.6 ms, the first one 0.2 s with a computer's software renderer, which compiles the shaders first.
+What it can be kept in, the first that works is taken (a view of 2400 x 1080 with 4 samples a pixel; a phone's graphics chip keeps the samples in its own small memory while it draws, where the driver lets it):
+  A2B10G10R10, Godot's own           4 bytes a pixel, 41.5 MB with its samples, 10.4 without; a step is 1 of the picture's 256
+  A2R10G10B10                        the same with red and blue changed over
+  B10G11R11, floats                  the same size; in the bright half a step is 2 of 256 for red and green and 4 for blue, in the dark finer than Godot's
+  none                               the picture without a glow, as on LOW
+  The frame without the glow has 4 bytes a pixel too. Eight bits are no choice: a quarter of the values leaves 64 steps, and every wall has bands. Sixteen are 8 bytes: for the Editor's OpenGL only.
+  The lobby on HIGH, 1560 x 720, drawn with each (uwrun shot), against the same with sixteen bits: ten bits 44.8 dB, floats 48.3 dB, without a glow 31.1 dB. No bands in the evening sky, looked at six times as large.
+
+The screen's own buffer had the level's samples whenever the view was drawn at full size. With the glow (MEDIUM and up) nothing but the finished picture goes into it, so a second buffer with samples was made for nothing: 41.5 MB at 2400 x 1080 with 4 samples, as much again for its depth.
+  When the view goes into a picture of its own, by the render pipeline's code (UniversalRenderer.RequiresIntermediateColorTexture, ScriptableRenderPass.requiresIntermediateTexture): the glow; a render scale that is not 1 (it takes less than 5 in 100 for none); HDR; a camera for a part of the screen; a view with samples whose screen cannot turn them into pixels by itself; a screen that cannot take the light's own values. Where no picture keeps its samples (OpenGL ES: SystemInfo.supportsStoreAndResolveAction) the pipeline gives each view one, so there is nothing to turn, and a full-size view without the glow goes straight into the screen, whose own samples smooth it. Post-processing, stacked cameras and copies of the picture do so too: this game has none.
+  When the word is given: as a frame begins, after the pipeline's own word and before the cameras draw. A new graphics level is a new pipeline, which sets the screen to its own samples as it is made; and in a frame with one camera into a picture of its own the pipeline takes them away again, but not in a frame with a second camera (the effects' warm-up, the minimap's picture). So the buffer was made two times for one change, now once, and only when it changes. The count is one the graphics chip has, also while the game loads and no scene has set a level yet.
+  LOW (no glow, 1 sample) to HIGH and back, the lobby after a match, the render scale under 1 and back to it: with the glow the screen's buffer is never made again; without the glow it is made once for each change, in the frame that needs it, so no frame is without its smooth edges.
+  The warm-ups: the world's programs are made for the picture the view is drawn into, with the level's samples; the glow's last one, which draws on the screen, is made on the screen itself, by the loading screen's own camera. A run without a graphics device (the Editor of the tests) draws neither them nor the effects' (Effects.WarmUp): a picture has one sample there, whatever it was asked for, and each frame would be an error. Tests: Tests/App/EffectsWarmUpTests.cs.
+
+Pictures that lay in the phone's memory as plain pixels. Unity's import packs a picture that has mipmaps only when both its sides are powers of two, and says nothing when it leaves one as it is. Twelve name cards, the LONE WOLF picture and the map's wall_grime were such; the import rules pack them now themselves, once their mipmaps are made. Sizes in MB, with mipmaps; how close the packed picture stays to its file, over black and over white (38 dB is what an eye may begin to see; each was looked at three times as large beside its file):
+  the 12 name cards, 600 x 200      7.32 -> 1.84 as ASTC 4x4   45.6 to 53.7 dB
+  mode_lonewolf.jpg, 640 x 360      1.17 -> 0.29 as ASTC 4x4   45.8 dB
+  wall_grime.png, 512 x 768         1.50 -> 0.23 as ASTC 6x6   46.9 dB (ETC2, the other textures' format, takes no such size with mipmaps)
+  lobby_skyline.png, 2048 x 384     4.00 -> 1.00 as ASTC 4x4   48.2 and 46.9 dB
+  muzzle_flash.png, 512 x 512       1.00 -> 0.25 as ASTC 4x4   47.5 and 47.9 dB
+  In the app's file these sixteen take about 2.4 MB, their pixels took 4.4.
+  Left as they are: glow.png (0.25: a soft round light, which would get steps); floor_hatch.png is packed already (1.33 as ETC2, 38.6 and 38.8 dB; the next smaller format of the same quality would save 0.4 and lose some of its edge).
+
+Twenty-six icons lay in both icon folders, the same file twice. Since the screens and the HUD share one picture (gap_memory.txt) nobody loaded the second one. Without them the app's file is 0.2 MB smaller (199,716 bytes, counted in the app built last; 6.2 MB once unpacked).
+
+The lobby's music (27.4 s, stereo) was unpacked whole when the lobby opened: 4.62 MB, all on the main thread. It lies in memory packed now, 0.38 MB, the same data as in the app's file, and is unpacked as it plays, on the mixer's own thread: all 27 s of it take this computer 44 to 57 ms, so two thousandths of one core while the music plays, and about one hundredth of a cheap phone's. Only the lobby plays it. Read from the file as it plays (streaming) it would take 0.19 MB, with the storage read all the time: not worth it.
+  It starts at once and goes round without a gap: what follows its last frame is its first one, heard in the mix itself.
+  The ambience of a match (20 s, 1.69 MB; it would be 0.23) stays unpacked: the voice chat's gate reads the game's own sounds while the microphone runs, and a packed one cannot be read.
+
+A phone short of memory that says nothing (no Godot source: "the phone's life" in unity_only.txt). Android told a running app when memory got short (onTrimMemory's RUNNING levels, Unity's Application.lowMemory); from version 14 on it does not send them any more, and closes the game. So the game asks: ActivityManager.getMemoryInfo, every 10 s and as the app comes back to the front.
+  Short is what the phone calls low itself, or less free than twice the limit under which it closes apps. That counts as the phone's own warning did: what the scene that is up does not use goes, and the sweep waits for the end of a fight (gap_memory.txt).
+  At once, then once a minute at most; while the phone stays short each further one waits twice as long as the one before, 8 minutes at most: the first took what there was, and a sweep holds a weak phone's picture still for a moment.
+  The question goes to another process, so it is asked on another thread and its answer read some frames later: no frame waits for it. What it costs there is in the game's log with the first answer ("WolfArena: phone memory: ..."), and so is every answer that counts as a warning. It was never measured on a phone.
+  Scripts/Core/Mobile/PhonePolicy.cs PhoneMemory, MemoryWatch; Scripts/App/Mobile/PhoneHost.cs CheckMemory, AndroidPhone.cs AskMemory, MemoryTold. Tests: PhonePolicyTests, PhoneHostTests.
+
+Where this port differs, and why:
+- A phone on which no such picture works draws without the glow. Godot would draw into a buffer that is not complete.
+- A phone without Vulkan (OpenGL ES; what counts is that no picture keeps a view's samples) draws the glow only on levels that ask for no smooth edges: a match on MEDIUM. In the lobby from MEDIUM up and in a match from HIGH up it keeps its edges and leaves the glow out: the pipeline gives a view in a picture of its own one sample there, so both together cannot be had, and steps along every edge are seen sooner than a lamp that does not shine. Godot has both. GlowPass.cs Shows, GraphicsLevels.cs EdgesNeedTheScreen. Test: GraphicsLevelsTests TheGlowNeverCostsALevelItsSmoothEdges
+- Without the glow at full size the view is drawn straight into the screen, whose buffer then has the level's samples: one picture less to copy. Godot always draws its 3D buffer first.
+- Two pictures that Godot keeps as plain pixels are packed on the phone, the lobby's skyline and the muzzle flash: 5 MB, now 1.25, and no difference to be seen.

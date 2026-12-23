@@ -19,6 +19,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.LanPlay
 {
+    [Category("Golden")]
     public class LanTabTests
     {
         const string HostIp = "192.168.1.10";

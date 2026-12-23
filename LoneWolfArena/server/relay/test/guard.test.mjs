@@ -1,10 +1,11 @@
 // The relay's two off-by-default checks (relay/src/hub.js; SERVER.txt THE RELAY):
-//   relay_exact_subs   (audit D1): a filter with a wildcard the games never use gets SUBACK 0x80;
+//   relay_exact_subs   (audit D1): a filter with a wildcard the games never use gets SUBACK 0x80, and
+//                      a socket that has one already is closed at the next alarm;
 //   relay_replay_check (audit D3): a login whose signed ts was used before, or is more than
 //                      REPLAY_SLACK older than the account's newest login, gets CONNACK 5.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { CLOCK_SLACK, MAX_SUBS, REPLAY_SLACK } from '../src/hub.js';
+import { CLOCK_SLACK, MAX_SUBS, PRUNE_EVERY, RECHECK_EVERY, REPLAY_SLACK } from '../src/hub.js';
 import { ROOT, gamesWildcard, hasWildcard } from '../src/mqtt.js';
 import { MIN, SEC, T0, clock, makeEnv, makeKeys, players, setCfg } from '../../test/helpers.mjs';
 import { Client, makeHubFor, publish, relayPass, subscribePacket } from './fakes.mjs';
@@ -90,6 +91,55 @@ describe('relay_exact_subs (D1)', () => {
       assert.ok(s.publishes().includes('r/0f1e2d3c4b5a6978=a room\'s packet'), 'the room\'s own subscriber hears it');
       setCfg(env, 'relay_exact_subs', false);
       assert.deepEqual(await codes(w, 6, 'r/+'), [0], 'off again: as before');
+    } finally {
+      setCfg(env, 'relay_exact_subs', false);
+    }
+  });
+
+  test('on: a socket that has such a filter already is closed when the alarm comes, within minutes; the games\' sockets stay', async () => {
+    const { env, ps, hub } = await setup(3);
+    const [a, b, c] = ps;
+    const game = await online(hub, a);
+    const filters = gamesFilters(a.id);
+    assert.deepEqual(await codes(game, 1, ...filters), filters.map(() => 0));
+    const look = async () => {
+      clock.add(RECHECK_EVERY);
+      await hub.alarm();
+    };
+    // it subscribed before the setting was on
+    const early = await online(hub, b);
+    assert.deepEqual(await codes(early, 1, 'p/+', 'g/#'), [0, 0]);
+    await look();
+    assert.equal(early.closed, false, 'off: it stays');
+    setCfg(env, 'relay_exact_subs', true);
+    try {
+      await look();
+      assert.deepEqual([early.closed, game.closed], [true, false]);
+      const again = await online(hub, b);
+      assert.deepEqual(await codes(again, 1, 'p/+', 'g/#'), [0, 0x80], 'it may come back, without that filter');
+      // it subscribed while the settings could not be read and the hub, just awake, had none from before
+      setCfg(env, 'relay_exact_subs', true);
+      const { prepare } = env.DB;
+      env.DB.prepare = () => {
+        throw new Error('D1 down');
+      };
+      assert.deepEqual(await codes(again, 2, 'r/+'), [0]);
+      await look();
+      assert.equal(again.closed, false, 'they still cannot be read: nobody is closed');
+      env.DB.prepare = prepare;
+      await look();
+      assert.deepEqual([again.closed, game.closed], [true, false]);
+      // the alarm of the retention run looks as well
+      setCfg(env, 'relay_exact_subs', false);
+      const late = await online(hub, c);
+      assert.deepEqual(await codes(late, 1, 'mm/#'), [0]);
+      setCfg(env, 'relay_exact_subs', true);
+      clock.set(T0 + PRUNE_EVERY);
+      await hub.alarm();
+      assert.deepEqual([late.closed, game.closed], [true, false]);
+      const o = await online(hub, b);
+      await o.send(publish(R('r/0f1e2d3c4b5a6978'), 'a room\'s packet'));
+      assert.ok(game.publishes().includes('r/0f1e2d3c4b5a6978=a room\'s packet'), 'and it hears what it asked for');
     } finally {
       setCfg(env, 'relay_exact_subs', false);
     }

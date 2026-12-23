@@ -8,8 +8,10 @@ import { packet, publishPacket, split } from '../src/mqtt.js';
 
 // ctx.storage.sql: exec(sql, ...params) -> a cursor (iterable, toArray, one), on node:sqlite.
 class Cursor {
-  constructor(rows) {
+  constructor(rows, read, written) {
     this.rows = rows;
+    this.rowsRead = read;
+    this.rowsWritten = written;
   }
 
   toArray() {
@@ -29,15 +31,50 @@ class Cursor {
 export class FakeSql {
   constructor() {
     this.db = new DatabaseSync(':memory:');
+    this.broken = false; // set: every use of the storage throws (as past the free plan's rows of a day)
+    this.asked = 0; // uses while it was broken
     this.log = []; // every statement run
+    this.read = 0; // rows all of them read ...
+    this.written = 0; // ... and wrote
   }
 
+  // The rows a statement read and wrote, as the runtime counts them (workerd's cursor, rowsRead and
+  // rowsWritten: what Cloudflare bills): a row returned or counted is one read; a new row is one
+  // written and one more for each index of its table, a replaced or a deleted one is one.
   exec(sql, ...params) {
+    this.check();
     this.log.push(sql);
     const st = this.db.prepare(sql);
-    if (st.columns().length > 0) return new Cursor(st.all(...params).map((r) => ({ ...r })));
-    st.run(...params);
-    return new Cursor([]);
+    let rows = [];
+    let read = 0;
+    let written = 0;
+    if (st.columns().length > 0) {
+      rows = st.all(...params).map((r) => ({ ...r }));
+      read = /^SELECT COUNT\(\*\)/.test(sql) ? rows[0].n : rows.length;
+    } else {
+      const table = /^INSERT INTO (\w+)/.exec(sql)?.[1];
+      const was = table ? this.size(table) : 0;
+      const run = st.run(...params);
+      if (table || /^DELETE/.test(sql)) written = Number(run.changes);
+      if (table && this.size(table) > was) written += this.indexes(table);
+    }
+    this.read += read;
+    this.written += written;
+    return new Cursor(rows, read, written);
+  }
+
+  check() {
+    if (!this.broken) return;
+    this.asked++;
+    throw new Error('Exceeded allowed rows written in Durable Objects free tier.');
+  }
+
+  size(table) {
+    return this.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+  }
+
+  indexes(table) {
+    return this.db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND tbl_name = ?").get(table).n;
   }
 
   plan(sql) {
@@ -60,6 +97,11 @@ export class FakeSocket {
     this.closed = null;
     this.att = null;
     this.saves = 0; // serializeAttachment calls
+  }
+
+  // 1: open; 2: closing
+  get readyState() {
+    return this.closed ? 2 : 1;
   }
 
   send(b) {
@@ -88,28 +130,49 @@ export class FakeCtx {
     this.sockets = [];
     this.alarm = null;
     this.kv = new Map(); // storage.get / put
+    const sql = new FakeSql();
     this.storage = {
-      sql: new FakeSql(),
-      get: async (k) => structuredClone(this.kv.get(k)),
+      sql,
+      get: async (k) => (sql.check(), structuredClone(this.kv.get(k))),
       put: async (k, v) => {
+        sql.check();
         this.kv.set(k, structuredClone(v));
       },
-      getAlarm: async () => this.alarm,
+      getAlarm: async () => (sql.check(), this.alarm),
       setAlarm: async (t) => {
+        sql.check();
         this.alarm = t;
       },
       deleteAlarm: async () => {
         this.alarm = null;
       },
+      sync: async () => {
+        sql.check();
+        this.safe = sql.log.length;
+      },
     };
+    this.safe = 0; // the statements that are on the disk (storage.sync), as far as this counts them
+    this.ended = null; // why the object ended itself (abort), and what it had written and not waited for:
+    this.lost = [];
+  }
+
+  // The runtime ends the object: every socket it has is gone, without a word to the object, and so is what it
+  // had written and not waited for. (The next request starts a new one: makeHubFor with this ctx.)
+  abort(reason) {
+    this.ended = reason;
+    const { log } = this.storage.sql;
+    this.lost = log.slice(this.safe).filter((x) => !/^SELECT/.test(x));
+    for (const ws of this.sockets) ws.closed ??= { code: 1006, reason: '' };
+    this.sockets.length = 0;
   }
 
   acceptWebSocket(ws) {
     this.sockets.push(ws);
   }
 
+  // (The runtime lists a socket the hub closed too, until its other side has answered; here, always.)
   getWebSockets() {
-    return this.sockets.filter((w) => !w.closed);
+    return [...this.sockets];
   }
 
   blockConcurrencyWhile(fn) {
@@ -152,13 +215,29 @@ export const DISCONNECT = Uint8Array.from([0xe0, 0]);
 // The relay password the game makes: "<ms>.<base64 signature over relayText(ms)>".
 export const relayPass = (p, ts = Date.now(), key = p.sk) => `${ts}.${sign('sha256', Buffer.from(relayText(ts), 'utf8'), key).toString('base64')}`;
 
-// One phone's socket on the hub.
+// The same sign-in as the headers of the request that opens the line (src/door.js).
+export function lineHeaders(p, ts = Date.now(), key = p.sk) {
+  const [at, sig] = relayPass(p, ts, key).split('.');
+  return { 'x-wa-id': p.id, 'x-wa-ts': at, 'x-wa-sig': sig };
+}
+
+// One phone's socket on the hub (from: where it comes from, hub.js fromOf; 0: not known; by: the account
+// whose sign-in its request brought; '': none).
 export class Client {
-  constructor(hub, now = Date.now()) {
+  constructor(hub, now = Date.now(), from = 0, by = '') {
     this.hub = hub;
     this.ws = new FakeSocket();
-    this.accepted = hub.accept(this.ws, now);
+    this.accepted = hub.accept(this.ws, now, from, by);
     this.seen = 0;
+  }
+
+  // The phone answers the hub's close, closes the socket itself or hangs up: the runtime says so to the hub
+  // and lists the socket no more.
+  async end() {
+    this.ws.closed ??= { code: 1006, reason: '' };
+    await this.hub.webSocketClose(this.ws);
+    const all = this.hub.ctx.sockets;
+    if (all.includes(this.ws)) all.splice(all.indexOf(this.ws), 1);
   }
 
   // Each argument is one WebSocket message (a packet, or several glued together).

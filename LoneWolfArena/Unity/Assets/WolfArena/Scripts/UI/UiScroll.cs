@@ -23,7 +23,7 @@ namespace WolfArena.UI
     /// up, whoever took it (FingerWatch); once it has moved more than
     /// `ScrollDeadzone` px down or up the list follows it (the press of the button under the finger is dropped:
     /// the container takes the pointer, NOTIFICATION_SCROLL_BEGIN); on release it glides on at the finger's last
-    /// speed, slowing by 1000 px/s each second, measured and moved on Godot's 60 physics ticks a second. A mouse
+    /// speed, slowing by 1000 px/s each second, measured and moved once a frame (Step). A mouse
     /// drag scrolls it too (Godot drags only where a touch screen is, and project.godot's emulate_touch_from_mouse
     /// makes the mouse one); a wheel notch moves it an eighth of a page. Ported from the Godot Engine (MIT): its
     /// notice ships as Licences.txt's Godot Engine entry.
@@ -33,11 +33,12 @@ namespace WolfArena.UI
         /// <summary>ScrollContainer.ScrollMode (Godot's values).</summary>
         public enum ScrollMode { Disabled = 0, Auto = 1, ShowAlways = 2, ShowNever = 3, Reserve = 4 }
 
-        /// <summary>project.godot physics/common/physics_ticks_per_second and max_physics_steps_per_frame.</summary>
-        public const int PHYSICS_TICKS = 60, MAX_PHYSICS_STEPS = 6;
-
         /// <summary>The glide's slowing (scroll_container.cpp: 1000 px/s each second).</summary>
         public const float DECELERATION = 1000f;
+
+        /// <summary>Seconds a frame counts for at most, as in the Godot game (main.cpp: max_physics_steps_per_frame, 6 of 1/60 s):
+        /// a glide goes on from where it was when the app comes back from the background.</summary>
+        const float LONGEST_FRAME = 0.1f;
 
         readonly VisualElement viewport;
         readonly UiScrollBar vbar;
@@ -46,7 +47,7 @@ namespace WolfArena.UI
         // ScrollContainer's touch drag
         bool dragTouching, dragTouchingDeaccel, beyondDeadzone;
         Vector2 dragSpeed, dragAccum, lastDragAccum, dragFrom, lastPointer;
-        float timeSinceMotion, physicsTime;
+        float timeSinceMotion;
         int dragPointer = PointerId.invalidPointerId;
         readonly FingerWatch finger;
 
@@ -218,7 +219,6 @@ namespace WolfArena.UI
             dragTouchingDeaccel = false;
             beyondDeadzone = false;
             timeSinceMotion = 0f;
-            physicsTime = 0f;
         }
 
         /// <summary>The finger moved to `at`.</summary>
@@ -283,11 +283,13 @@ namespace WolfArena.UI
             }
         }
 
-        /// <summary>One physics tick of NOTIFICATION_INTERNAL_PHYSICS_PROCESS: the speed measured while the finger
-        /// is down (every tick once it has rested 0.1 s), the glide after it is up.</summary>
-        public void PhysicsStep(float delta)
+        /// <summary>One frame of NOTIFICATION_INTERNAL_PROCESS, `delta` seconds long: while the finger is down the speed is
+        /// taken in the frame of the press, in every frame it moves the list in, and in every one once 0.1 s have gone by
+        /// without that; the glide after it is up. So a finger that is down for a moment and never leaves the dead zone
+        /// throws the list only by what it moved in the very frame of its press.</summary>
+        public void Step(float delta)
         {
-            if (!dragTouching) return;
+            if (!dragTouching || delta <= 0f) return;
             if (dragTouchingDeaccel)
             {
                 float y = (float)vbar.Value + dragSpeed.y * delta;
@@ -333,22 +335,10 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------ every frame
 
-        void Tick(TimerState t)
+        void Tick()
         {
             UpdateScrollbars();
-            if (!dragTouching)
-            {
-                physicsTime = 0f;
-                return;
-            }
-            const float dt = 1f / PHYSICS_TICKS;
-            physicsTime += t.deltaTime / 1000f;
-            for (int steps = 0; physicsTime >= dt && steps < MAX_PHYSICS_STEPS && dragTouching; steps++)
-            {
-                physicsTime -= dt;
-                PhysicsStep(dt);
-            }
-            if (physicsTime > dt) physicsTime = 0f;   // a long frame: Godot drops the ticks past max_physics_steps_per_frame
+            Step(Mathf.Min(Time.unscaledDeltaTime, LONGEST_FRAME));   // (the match stands still under the pause menu's lists)
         }
     }
 

@@ -15,7 +15,7 @@ FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the two crons: the sweep every 5 minutes, and the notes
                              cron at minutes 3, 8, .. 58 (THE INBOX below; src/notify.js NOTES_CRON)
-  migrations/0001..0020      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0021      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
                              (MONEY SAFETY below), 0016_money_v3.sql the columns of MONEY V3
@@ -26,7 +26,9 @@ FILES
                              0019_challenge_app.sql the app a paid challenge was made in
                              (paid_same_app, SETTINGS below), 0020_net_stats.sql the match
                              server's round-trip counts (design/MATCH_SERVER.txt ROUND TRIPS; a
-                             new table only).
+                             new table only), 0021_recovery_rooms.sql the replaced recovery code
+                             of an account (rec_old, rec_old_until) and two indexes (POST
+                             /v1/recovery/new and paid_rooms_day_max: SETTINGS below).
                              Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
@@ -36,8 +38,8 @@ FILES
   src/auth.js                signatures, timestamps, the rate limit, the key cache
   src/accounts.js            status, hello (the welcome bonus), me, lobby, recover
   src/names.js               the reserved names (reserved_names: MONEY V3 STEP 2 below)
-  src/challenges.js          the open list, create, the challenge page, join, leave, cancel,
-                             invite, start, beat, result
+  src/challenges.js          the open list, create, the challenge page, join, leave, kick,
+                             cancel, invite, start, beat, result
   src/settle.js              the decision rule, refunds, payouts, the sweep
   src/limits.js              API_LIMITS, the request limits' optional secret (THE HIDDEN NUMBERS)
   src/pay.js                 buy (TranzUPI), an order's state, the webhook, /v1/tx and its reasons
@@ -263,6 +265,9 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      and only while the runtime setting net_stats is on) comes before net_stats is switched on:
      without it the counts are logged as not written and dropped (design/MATCH_SERVER.txt ROUND
      TRIPS).
+     0021 (two columns of accounts with defaults, two indexes; nothing that is there changes) comes
+     before the wa-api that reads it: without it POST /v1/recover, /v1/recovery/new and
+     /v1/recovery/saved answer 503 "maintenance"; every other call works.
   3. First, once: set the secret IP_KEY (32 random bytes, base64) on wa-api before deploying this
      version (from LoneWolfArena/server; one line: node hands the new key straight to wrangler,
      which reads it from the pipe, so it is never on the screen, in the clipboard or in the shell
@@ -375,7 +380,7 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
     MATCH_SERVER_KEY_CF   wa-api and wa-match: the Cloudflare match host's own key (MATCH SERVER
                           below; without it, the shared MATCH_SERVER_KEY as before).
     MATCH_SERVER_KEY_NODE wa-api and the Node host: the Node host's own key (the same).
-  SETTINGS (off or 0 by default)
+  SETTINGS (off or 0 by default, but the two whose default is named)
     withdraw_restore_wait_h   WITHDRAWAL WAIT AFTER RESTORE: for that many hours (0 to 720) after
                               RESTORE COINS moved coins into an account, its withdrawal requests
                               are refused: 403 "off" {what: "withdraw", why: "restored", until}.
@@ -389,6 +394,14 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                               Godot game sends none) is refused, 409 "other_app", and pays nothing
                               (SERVER.txt /v1/t/<tid>/join). Off: every join as before. Needs
                               migration 0019 (as the wa-api that reads it does).
+    paid_sizes                PAID ROOM SIZES (players a side; default 1, 2, 4; one or more of
+                              them): the sizes a paid room can be made with; another one is
+                              refused, 403 "off" {what: "paid_size"}. Rooms that are open go on.
+                              In cfg, for the games' create pages (a game that does not read it
+                              yet still offers all three).
+    paid_rooms_day_max        PAID ROOMS A DAY (0 to 1000; default 100; 0: no limit): the most
+                              paid rooms one account makes in 24 hours; it joins twice as many.
+                              Past it 429 "slow" {what: "paid_rooms"}, and nothing is written.
     relay_exact_subs          RELAY: NO WIDE LISTENING: a relay subscription with a wildcard other
                               than the games' own (p/+, rm/+, fr|fa|fm/<me>/+) gets SUBACK 0x80
                               (SERVER.txt THE RELAY, TOPICS). Every released version uses only
@@ -413,12 +426,16 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                               room starts only with every player in (else VOID at 60 s: no
                               result). Both: design/MATCH_SERVER.txt ROUND TRIPS.
   POST /v1/recovery/new {} -> {recovery: "ABCD-EFGH-JKLM"}: a new recovery code for the caller's
-  account, kept in place of the old one (which restores nothing any more); closed by maintenance as
-  the other money calls are; a closed account gets 403 "closed". No game calls it yet.
+  account. The one it had restores the account for 24 hours more, or until the phone says that it
+  kept the new one: POST /v1/recovery/saved {code} -> {saved: true} (404 "code": not the newest).
+  Both are closed by maintenance as the other money calls are; a closed account gets 403 "closed".
+  POST /v1/t/<tid>/kick {id}: the host takes a player out of his open paid room; the fee goes back
+  to the player, who cannot join that room again (SERVER.txt). Never closed, as leave and cancel.
   503 "maintenance" {msg}: besides a maintenance text (the money calls, as before), wa-api answers
   it to a call that reads a column or table the database does not have yet (a wa-api deployed
   before its migration; it was 500 "server"; one log line, with the error's message only), and to
-  a withdrawal while the settings cannot be read at all (no request is taken on the defaults).
+  every call the settings can close (create, join, invite, start, buy, withdraw, gift, the recovery
+  calls) while they cannot be read at all: nothing is opened on the defaults.
   The games show the message and try again.
 
 MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on the owner's go)
@@ -518,14 +535,19 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
       refused or moved. same_loser (one player lost at least 3 of the paid rooms whose prize it
       took), gift_loser (at least 1 coin of gifts from players who lost such rooms), free_coins (at
       least 50 % of its wins, and at least 100 coins, were the fees of players who never bought
-      coins; off unless both are met), new_upi (the UPI ID is not the one of its first withdrawal
-      in this life of the account, in any case). COLLUSION_RULES {same_loser, gift_loser, free_pct,
-      free_min, new_upi}: any of them, whole numbers, 0 = that mark off; a field out of range keeps
+      coins; off unless both are met), no_show (at least 1 of those rooms had nobody of the losing
+      side in the match), new_upi (the UPI ID is not the one of its first withdrawal in this life of
+      the account, in any case). COLLUSION_RULES {same_loser, gift_loser, free_pct, free_min,
+      no_show, new_upi}: any of them, whole numbers, 0 = that mark off; a field out of range keeps
       its default and the log names it once. No IP address or device is stored for them.
     THE AUDIT LOG keeps a UPI ID masked (B8; admin/src/db.js UPI_MASKED): the first 2 characters,
       "***@" and the bank's handle ("pl***@okaxis") in the rows of CLAIM, PAID, REJECT and BOUNCED
       (rows written before this deploy keep what they have). The withdrawal itself keeps the
       whole ID: the owner pays to it.
+    ONE BANK REFERENCE ON TWO ORDERS, a row of the user SERVER in the AUDIT LOG (action
+      order_same_utr; detail: utr, other, player, other_player, inr): wa-api credited an order
+      whose UTR is on another paid order too. One bank transfer has one UTR, so the owner looks at
+      both orders and at the bank's list: did two payments come? The row takes nothing back.
   WA-API (B8): a coin order tells TranzUPI a random word of that order alone as remark1, no longer
     the player's account id (src/pay.js buy); the order id is what the owner looks up in ORDERS.
 
@@ -546,17 +568,18 @@ notes, OFF by default; deployed only on the owner's go)
     a coin order paid (paid: the account the coins went to; paid_short when what came was less
     than one coin's price; paid_back when CREDIT_ON_RETURN credits an old order at a hello); a
     room's fee back (room_refund: every player but a host who closed his own room; room_out: a
-    paid player left out at START); a room started (room_start: the roster but the host); a room
-    won or lost (room_won with the prize, room_lost); a withdrawal the cron returned late
-    (wd_late); a gift (gift: the receiver); a recovery (moved_away: the old account). The admin
-    panel's moves, the same way: CREDIT THIS ORDER (paid), BONUS TO ALL (bonus_all: every open
-    account), FORCE REFUND (room_refund), ADD and MINUS (coins_add; coins_minus, or
-    diamonds_minus from the WINNING wallet), a withdrawal's PAID, REJECT and BOUNCED (wd_paid,
-    wd_back, wd_bounced), and DELETE of a player whose withdrawal waits (wd_back, to the account
-    the player uses now); a DELETE also removes the deleted account's messages, phones and read
-    marks. test/notify_hooks.test.mjs and admin/test/notify_hooks.test.mjs prove each, and that
-    with notes off every batch is exactly the one without the INBOX; test/notes_modes.test.mjs
-    runs the money tests (wa-admin's too) again with notes on and with the tables dropped.
+    paid player left out at START; room_kicked: a player the host took out of his open room); a
+    room started (room_start: the roster but the host); a room won or lost (room_won with the
+    prize, room_lost); a withdrawal the cron returned late (wd_late); a gift (gift: the receiver); a
+    recovery (moved_away: the old account). The admin panel's moves, the same way: CREDIT THIS
+    ORDER (paid), BONUS TO ALL (bonus_all: every open account), FORCE REFUND (room_refund), ADD and
+    MINUS (coins_add; coins_minus, or diamonds_minus from the WINNING wallet), a withdrawal's PAID,
+    REJECT and BOUNCED (wd_paid, wd_back, wd_bounced), and DELETE of a player whose withdrawal waits
+    (wd_back, to the account the player uses now); a DELETE also removes the deleted account's
+    messages, phones and read marks. test/notify_hooks.test.mjs and admin/test/notify_hooks.test.mjs
+    prove each, and that with notes off every batch is exactly the one without the INBOX;
+    test/notes_modes.test.mjs runs the money tests (wa-admin's too) again with notes on and with the
+    tables dropped.
   GET /v1/notes?v=<version code> (signed): {notes, unread, n, c, keep_days}: the newest 50 messages
     of the caller's account since it was made, and the messages to everybody showing now for that
     version code (none with a version bound when v is missing); each {id, kind, title, body, go,

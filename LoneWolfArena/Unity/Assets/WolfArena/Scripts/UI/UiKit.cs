@@ -150,7 +150,8 @@ namespace WolfArena.UI
         /// <summary>
         /// One picture of the interface: loaded at its first ask and kept, as ui.gd's and hud_draw.gd's caches keep theirs, but
         /// for ForgetPictures. An icon is the HUD's copy of it where there is one (Art/Hud: Godot's present files; Godot has one
-        /// folder for the screens and the HUD, this project the same files twice), so an icon that both show is in memory once.
+        /// folder for the screens and the HUD, this project each icon in the one or the other), so an icon that both show is in the
+        /// app and in memory once.
         /// </summary>
         public sealed class Picture
         {

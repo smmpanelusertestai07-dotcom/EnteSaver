@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Save;
@@ -134,6 +135,33 @@ namespace WolfArena.UI.Tests
             Assert.That(Row(y).Q<UiButton>("Duel_" + Code(y)), Is.Null, "no duel with a player who is offline");
             Assert.That(Row(y).Q<Label>("RowLevel").text, Is.EqualTo("LV 3"), "the level on the name's banner");
             Assert.That(UiLayout.GetMeta(Row(y).Q("RowAvatar"), "avatar"), Is.EqualTo("howler"), "the picture from their card");
+        }
+
+        /// <summary>The banner of a row lies under the player's name: it is the button's StyleBox (Godot's order: the StyleBox,
+        /// the text, then what a Draw handler paints). Painted by a Draw handler it hid every friend's name and code.</summary>
+        [Test]
+        public void TheNameStandsOverItsBanner()
+        {
+            string y = Id("player-y");
+            kit.Link.Card(y, "YURI", Now - 300);
+            social.Friends.Open("online");
+            var who = Find<UiButton>("Player_" + Code(y));
+            Assert.That(who.text, Is.EqualTo("YURI  #" + Code(y)));
+            Rect band = default;
+            foreach (var (mode, shade) in new[] { (UiButton.DrawMode.Normal, 0.55f), (UiButton.DrawMode.Hover, 0.7f),
+                (UiButton.DrawMode.Pressed, 0.4f), (UiButton.DrawMode.HoverPressed, 0.4f) })
+            {
+                var box = who.DrawnStyleBox(mode) as StyleBoxTexture;
+                Assert.That(box, Is.Not.Null, mode + ": the banner is what the button draws under its text");
+                Assert.That(box.Texture, Is.Not.Null, mode.ToString());
+                Assert.That(box.ModulateColor, Is.EqualTo(new Color(shade, shade, shade)), mode + ": darkened for the name");
+                Assert.That(box.GetMargin(StyleBox.Side.Left), Is.EqualTo(14f), mode.ToString());
+                Assert.That(box.GetMargin(StyleBox.Side.Right), Is.EqualTo(40f), mode + ": the name ends before the \">\"");
+                band = box.Region;
+            }
+            Sprite art = SocialKit.BannerArt("");
+            Assert.That(band.height, Is.EqualTo(art.rect.height * 0.5f / art.texture.height).Within(1e-5f), "the middle half of the banner");
+            Assert.That(band.center.y, Is.EqualTo(art.rect.center.y / art.texture.height).Within(1e-5f));
         }
 
         [Test]

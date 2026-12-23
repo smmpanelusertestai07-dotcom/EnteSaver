@@ -7,7 +7,12 @@
 // dead zone, SPRINT held once pushed forward past the ring for 0.12 s and let go under 0.85 of it, all of it gone when
 // the finger lifts; a look stroke turning Wish's yaw and pitch as player.gd add_look does at a new install's General
 // sensitivity (LOOK.curve's travel, the same however the drag is cut), the pitch kept to PITCH_MIN .. PITCH_MAX, a new
-// stroke starting the curve over; the stick and a look stroke at once, each its own finger; a frame allocating nothing.
+// stroke starting the curve over; the stick and a look stroke at once, each its own finger; a frame allocating nothing. In
+// the component's own frames (Update on, the screen's touches the test's: TouchCount, TouchAt) a finger that vanishes without
+// a lift (the app in the background, a call, the screen off) lets go of the stick and of the look, the other one stays, and
+// a new touch with a held finger's id is a new finger (TouchRouter's rules).
+using System.Collections;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
@@ -178,6 +183,103 @@ namespace WolfArena.Game.Online.Tests
             controls.Step(Frame);
             Assert.That(session.Wish.MoveY, Is.EqualTo(0.0));
             Assert.That(session.Wish.Yaw, Is.EqualTo(YawOf(0.05)).Within(1e-6), "the look stays where the stroke left it");
+        }
+
+        // ------------------------------------------------------------------ the component's own frames
+
+        readonly List<Touch> touches = new List<Touch>();
+
+        // the component's own Update from now on, the screen's touches this test's
+        void OnTheScreen()
+        {
+            touches.Clear();
+            controls.TouchCount = () => touches.Count;
+            controls.TouchAt = i => touches[i];
+            controls.enabled = true;
+        }
+
+        // a touch at `x` of the width and `y` of the height from the top (Unity's own places: y from the bottom)
+        static Touch At(int id, TouchPhase phase, float x, float y) => new Touch
+        {
+            fingerId = id, phase = phase, position = new Vector2(x * Screen.width, (1f - y) * Screen.height),
+        };
+
+        const float StickX = 0.15f, StickY = 0.7f, LookX = 0.75f, LookY = 0.5f;
+
+        // the stick (finger 0) pushed to the top of its zone and a look stroke (finger 1), until the push sprints
+        IEnumerator RunningAndLooking()
+        {
+            touches.Add(At(0, TouchPhase.Began, StickX, StickY));
+            touches.Add(At(1, TouchPhase.Began, LookX, LookY));
+            yield return null;
+            for (float t = 0f; t < 5f && !Sprinting; t += Time.deltaTime)     // (by the clock: an empty scene's frame is a part of a ms)
+            {
+                touches[0] = At(0, TouchPhase.Moved, StickX, 0.02f);
+                touches[1] = At(1, TouchPhase.Stationary, LookX, LookY);
+                yield return null;
+            }
+            Assert.That(Sprinting, Is.True, "pushed forward past the ring");
+            Assert.That(session.Wish.MoveY, Is.EqualTo(1.0).Within(1e-3));
+            Assert.That(controls.MoveStick.Held && controls.LookHeld, Is.True, "both held, the look's finger standing still too");
+        }
+
+        [UnityEngine.TestTools.UnityTest]
+        public IEnumerator FingersThatVanishWithoutALiftLetGoOfTheStickAndTheLook()
+        {
+            OnTheScreen();
+            IEnumerator held = RunningAndLooking();
+            while (held.MoveNext())
+                yield return held.Current;
+            touches.Clear();                            // the app went to the background: no Ended, no Canceled
+            yield return null;
+            Assert.That(controls.MoveStick.Held, Is.False, "TouchRouter: a finger the poll leaves out is up");
+            Assert.That(controls.LookHeld, Is.False);
+            Assert.That(session.Wish.MoveX, Is.EqualTo(0.0), "the fighter stands");
+            Assert.That(session.Wish.MoveY, Is.EqualTo(0.0));
+            Assert.That(Sprinting, Is.False);
+
+            touches.Add(At(0, TouchPhase.Began, LookX, LookY));        // back: the first finger, its id the lost stick's
+            yield return null;
+            Assert.That(controls.LookHeld, Is.True, "a look stroke now");
+            Assert.That(controls.MoveStick.Held, Is.False);
+        }
+
+        [UnityEngine.TestTools.UnityTest]
+        public IEnumerator OneFingerThatVanishesLeavesTheOtherOneHeld()
+        {
+            OnTheScreen();
+            IEnumerator held = RunningAndLooking();
+            while (held.MoveNext())
+                yield return held.Current;
+            touches.RemoveAt(1);
+            touches[0] = At(0, TouchPhase.Stationary, StickX, 0.02f);
+            yield return null;
+            Assert.That(controls.LookHeld, Is.False, "the look's finger is gone");
+            Assert.That(controls.MoveStick.Held, Is.True, "the stick's stands still on the screen");
+            Assert.That(Sprinting, Is.True);
+            touches[0] = At(1, TouchPhase.Began, LookX, LookY);
+            yield return null;
+            Assert.That(controls.MoveStick.Held, Is.False, "the stick's is gone");
+            Assert.That(controls.LookHeld, Is.True, "a new look stroke");
+            Assert.That(session.Wish.MoveY, Is.EqualTo(0.0));
+        }
+
+        [Test]
+        public void ANewTouchWithAHeldFingersIdIsANewFinger()
+        {
+            Down(1, StickPlace);
+            Push(new Vector2(0f, -1f));
+            controls.Step(Frame);
+            Assert.That(session.Wish.MoveY, Is.EqualTo(1.0).Within(1e-4));
+            Down(1, LookPlace);                         // (the app was away between the two: no frame without the finger)
+            controls.Step(Frame);
+            Assert.That(controls.MoveStick.Held, Is.False, "TouchRouter: its lift never came");
+            Assert.That(controls.LookHeld, Is.True);
+            Assert.That(session.Wish.MoveY, Is.EqualTo(0.0));
+            Down(1, StickPlace);
+            Assert.That(controls.LookHeld, Is.False);
+            Assert.That(controls.MoveStick.Held, Is.True);
+            Assert.That(controls.MoveStick.Center.y, Is.EqualTo(StickPlace.y).Within(1e-3), "its base where it went down now");
         }
 
         [Test]

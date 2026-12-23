@@ -59,12 +59,12 @@ namespace WolfArena.Net.Protocol.Tests.Social
         }
 
         /// Two phones online that list each other (their names, outfits and keys, as presence lists them): A "LEADA",
-        /// B "JOINB".
-        internal static (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) TwoPhones()
+        /// B "JOINB". `ownKeys`: with keys made for them, so accounts of their own on a server that a test talks to.
+        internal static (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) TwoPhones(bool ownKeys = false)
         {
             var r = new MemRelay();
-            MemRelay.Phone a = r.Add("A", 1, "LEADA");
-            MemRelay.Phone b = r.Add("B", 2, "JOINB");
+            MemRelay.Phone a = r.Add("A", ownKeys ? 0 : 1, "LEADA");
+            MemRelay.Phone b = r.Add("B", ownKeys ? 0 : 2, "JOINB");
             r.Online();
             a.C.Peers[b.Id] = new GDict { { "name", "JOINB" }, { "bundle", "default" }, { "pk", b.C.PkPem }, { "seen", r.Clock.TicksMs }, { "ts", 0L } };
             b.C.Peers[a.Id] = new GDict { { "name", "LEADA" }, { "bundle", "default" }, { "pk", a.C.PkPem }, { "seen", r.Clock.TicksMs }, { "ts", 0L } };
@@ -72,9 +72,9 @@ namespace WolfArena.Net.Protocol.Tests.Social
         }
 
         /// A third phone C, online, that A and B list too.
-        internal static MemRelay.Phone Third(MemRelay r, MemRelay.Phone a, MemRelay.Phone b)
+        internal static MemRelay.Phone Third(MemRelay r, MemRelay.Phone a, MemRelay.Phone b, bool ownKey = false)
         {
-            MemRelay.Phone c = r.Add("C", 3, "THIRDC");
+            MemRelay.Phone c = r.Add("C", ownKey ? 0 : 3, "THIRDC");
             c.C.StartLobby();
             c.Ws.State = WsState.Open;
             r.Until(() => c.C.Connected, 0.016, 60);

@@ -39,8 +39,8 @@
 // imports it, turned by GodotSpace.GlbTurn) at the frag's place, the GLB's origin at the ball's centre as Godot's
 // add_child puts it; without the model, grenade.gd's fallback, a 0.07 m ball (SphereMesh radius 0.07) of
 // Color(0.25, 0.3, 0.2). On the World layer: Godot draws it on visual layer 1 (Layers.cs: a renderer goes on the
-// layer of its Godot visual layer), with no collider. It is drawn upright: the room sends no turn of a frag, and
-// grenade.gd's random spin (angular_velocity) is the look of one throw on one phone.
+// layer of its Godot visual layer), with no collider. It is drawn upright here: the room sends no turn of a frag, and
+// grenade.gd's random spin (angular_velocity) is the look of one throw on one phone (OnlineFragSounds.Turn).
 //
 // Godot space to Unity space by GodotSpace (z mirrored, yaw negated). Nothing is allocated per frame: the capsules and
 // the frags are made the first time their slot or frag id is drawn and kept, hidden when not drawn.

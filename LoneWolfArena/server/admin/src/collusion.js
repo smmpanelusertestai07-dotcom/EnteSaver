@@ -9,15 +9,16 @@
 //   gift_loser  it got at least `gift_loser` coins as gifts from players who lost such rooms
 //   free_coins  at least free_pct % of what it won, and at least free_min coins, were the entry fees
 //               of players who never bought coins (welcome bonuses played over to one account)
+//   no_show     at least `no_show` of those rooms had nobody of the losing side in the match
 //   new_upi     (new_upi 1) the request's UPI ID is not the one of this account's first withdrawal
-// The thresholds come from the wa-admin secret COLLUSION_RULES (JSON, any of the five fields), with
+// The thresholds come from the wa-admin secret COLLUSION_RULES (JSON, any of the six fields), with
 // the defaults below for each field it does not give; 0 switches that mark off. A field out of its
 // range, or text that is not a JSON object, leaves the defaults in its place, and the log names the
 // first such field once.
-export const COLLUSION_DEFAULTS = Object.freeze({ same_loser: 3, gift_loser: 1, free_pct: 50, free_min: 100, new_upi: 1 });
-const RANGES = { same_loser: [0, 1000], gift_loser: [0, 1e9], free_pct: [0, 100], free_min: [0, 1e9], new_upi: [0, 1] };
+export const COLLUSION_DEFAULTS = Object.freeze({ same_loser: 3, gift_loser: 1, free_pct: 50, free_min: 100, no_show: 1, new_upi: 1 });
+const RANGES = { same_loser: [0, 1000], gift_loser: [0, 1e9], free_pct: [0, 100], free_min: [0, 1e9], no_show: [0, 1000], new_upi: [0, 1] };
 
-// The rules of a secret's text: {...the five numbers, bad: the first unusable field ('json' for text
+// The rules of a secret's text: {...the six numbers, bad: the first unusable field ('json' for text
 // that does not parse; '' when all is well)}. Never throws.
 export function collusionRulesOf(text) {
   if (text === undefined || text === null || text === '') return Object.freeze({ ...COLLUSION_DEFAULTS, bad: '' });
@@ -53,12 +54,13 @@ export function collusionRules(env) {
 }
 
 // The marks of one request (x: its row with won, won_free, loser {pid, name, n} or null,
-// gifts_losers and new_upi, all null for a deleted account), in this order.
+// gifts_losers, no_shows and new_upi, all null for a deleted account), in this order.
 export function marksOf(x, rules) {
   const m = [];
   if (rules.same_loser > 0 && x.loser && x.loser.n >= rules.same_loser) m.push('same_loser');
   if (rules.gift_loser > 0 && x.gifts_losers >= rules.gift_loser) m.push('gift_loser');
   if (rules.free_pct > 0 && x.won_free > 0 && x.won_free >= rules.free_min && x.won_free * 100 >= rules.free_pct * x.won) m.push('free_coins');
+  if (rules.no_show > 0 && x.no_shows >= rules.no_show) m.push('no_show');
   if (rules.new_upi > 0 && x.new_upi === 1) m.push('new_upi');
   return m;
 }

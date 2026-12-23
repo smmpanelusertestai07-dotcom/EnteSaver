@@ -9,6 +9,8 @@
 // light, impact_kind()'s table, warm_up(), and the effect shader's C# twin (Effects.Fragment) against every sample of
 // Godot's frame (and the texels of the PNGs it reads against Godot's import's). Not checked: eliminated()'s
 // ELIMINATED tag (not drawn yet: Effects.cs says why) and the random parts (a muzzle flash's roll, each particle's draw).
+// Each on a runner that makes and frees its nodes as Godot does, and on one that keeps them, as a match's (kept:
+// EffectsRunner.Keep, where a node freed is one switched off; EffectPoolTests holds what is Unity's own there).
 // When each effect shows at the game's frame rates, made where the game makes it: EffectFramesTests.cs.
 // Ported Godot tests: tests/run_tests.gd's effects block (configure), tests/anim_check.gd _check_bullet_holes and
 // tests/hud_feedback_unit.gd _test_impact_kind.
@@ -101,6 +103,15 @@ namespace WolfArena.Game.Tests.World
 
         EffectsRunner Runner => Effects.Scene(ctx.transform);
 
+        /// The scene's runner, `kept`: one that keeps its nodes (a match's).
+        EffectsRunner RunnerThat(bool kept)
+        {
+            EffectsRunner r = Runner;
+            if (kept)
+                r.Keep();
+            return r;
+        }
+
         static string S(double v) => v.ToString("R", CultureInfo.InvariantCulture);
 
         static string S(int v) => v.ToString(CultureInfo.InvariantCulture);
@@ -145,14 +156,15 @@ namespace WolfArena.Game.Tests.World
         /// Godot's visual layers as the port's layer: 1 the default (Layers.World, which the minimap sees), 4 the actors.
         static int LayerOf(object godotLayers) => (int)Num(godotLayers) == 4 ? Layers.Actors : Layers.World;
 
-        /// The runner's children from `first` on: what a call added.
-        static List<GameObject> Added(EffectsRunner r, int first)
-        {
-            var list = new List<GameObject>();
-            for (int i = first; i < r.transform.childCount; i++)
-                list.Add(r.transform.GetChild(i).gameObject);
-            return list;
-        }
+        /// Whether a node is there: not freed, and not one a runner keeps, switched off.
+        static bool There(GameObject g) => g != null && g.activeSelf;
+
+        /// The runner's children that are there.
+        static List<GameObject> Nodes(EffectsRunner r) =>
+            r.transform.Cast<Transform>().Select(t => t.gameObject).Where(There).ToList();
+
+        /// What a call added: the runner's children that are there now and were not among `before`.
+        static List<GameObject> Added(EffectsRunner r, List<GameObject> before) => Nodes(r).Where(g => !before.Contains(g)).ToList();
 
         /// Ticks of 1 ms until each node is freed, in seconds (as make_fx_dump.gd _lifetimes counts Godot's frames).
         static double[] Lives(EffectsRunner r, IList<GameObject> nodes, int cap = 3000)
@@ -163,7 +175,7 @@ namespace WolfArena.Game.Tests.World
             {
                 r.Tick(DT);
                 for (int i = 0; i < nodes.Count; i++)
-                    if (lives[i] < 0.0 && nodes[i] == null)
+                    if (lives[i] < 0.0 && !There(nodes[i]))
                     {
                         lives[i] = Math.Round(f * 0.001, 6);
                         left--;
@@ -385,9 +397,9 @@ namespace WolfArena.Game.Tests.World
         // ---------------------------------------------------------------- tracer, muzzle flash
 
         [Test]
-        public void Tracer_IsGodots()
+        public void Tracer_IsGodots([Values] bool kept)
         {
-            EffectsRunner r = Runner;
+            EffectsRunner r = RunnerThat(kept);
             All(() =>
             {
                 int n = 0;
@@ -395,7 +407,7 @@ namespace WolfArena.Game.Tests.World
                 {
                     Dictionary<string, object> s = Obj(e);
                     string what = "tracer " + S(n++);
-                    int first = r.transform.childCount;
+                    List<GameObject> first = Nodes(r);
                     Effects.Tracer(ctx.transform, U(s["from"]), U(s["to"]));
                     List<GameObject> made = Added(r, first);
                     if (s["made"] == null)
@@ -422,9 +434,9 @@ namespace WolfArena.Game.Tests.World
         }
 
         [Test]
-        public void MuzzleFlash_IsGodots()
+        public void MuzzleFlash_IsGodots([Values] bool kept)
         {
-            EffectsRunner r = Runner;
+            EffectsRunner r = RunnerThat(kept);
             Effects.LoadTextures();
             Assert.IsNotNull(Effects.MuzzleTex, "Resources/Art/Textures/muzzle_flash");
             All(() =>
@@ -435,7 +447,7 @@ namespace WolfArena.Game.Tests.World
                     Dictionary<string, object> c = Obj(e);
                     string what = "muzzle flash " + S(n++);
                     Effects.LightsEnabled = Bool(c["lights"]);
-                    int first = r.transform.childCount;
+                    List<GameObject> first = Nodes(r);
                     Effects.MuzzleFlash(ctx.transform, U(c["pos"]), U(c["dir"]), Bool(c["big"]));
                     List<GameObject> made = Added(r, first);
                     List<object> nodes = Arr(c["nodes"]);
@@ -505,9 +517,9 @@ namespace WolfArena.Game.Tests.World
         }
 
         [Test]
-        public void Bursts_AreGodots()
+        public void Bursts_AreGodots([Values] bool kept)
         {
-            EffectsRunner r = Runner;
+            EffectsRunner r = RunnerThat(kept);
             All(() =>
             {
                 Dictionary<string, object> bursts = Obj(Golden["bursts"]);
@@ -786,7 +798,7 @@ namespace WolfArena.Game.Tests.World
         // ---------------------------------------------------------------- the hit splash
 
         [Test]
-        public void HitSplash_IsGodots()
+        public void HitSplash_IsGodots([Values] bool kept)
         {
             Dictionary<string, object> s = Obj(Golden["splash"]);
             Dictionary<string, object> sprite = Obj(s["sprite"]);
@@ -797,7 +809,7 @@ namespace WolfArena.Game.Tests.World
                 Assert.AreEqual(0, Runner.transform.childCount, "no splash texture: no splash (Godot returns too)");
             }
             SplashStandIn();
-            EffectsRunner r = Runner;
+            EffectsRunner r = RunnerThat(kept);
             All(() =>
             {
                 // the pool: six splashes, the sprite each uses (by its place)
@@ -849,8 +861,8 @@ namespace WolfArena.Game.Tests.World
                         old.Release();
                         UnityEngine.Object.DestroyImmediate(old.gameObject);
                     }
+                    EffectsRunner fresh = RunnerThat(kept);
                     Effects.HitSplash(ctx.transform, U(0f, 1.2f, -4f), kind == "head");
-                    EffectsRunner fresh = Runner;
                     GameObject sp = fresh.transform.Cast<Transform>().First(c => c.name == "HitSplash").gameObject;
                     int frame = 0;
                     foreach (object e in Arr(Obj(s["tween"])[kind]))
@@ -877,11 +889,11 @@ namespace WolfArena.Game.Tests.World
         // ---------------------------------------------------------------- explosion, impact_kind, warm_up
 
         [Test]
-        public void Explosion_IsGodots()
+        public void Explosion_IsGodots([Values] bool kept)
         {
             Dictionary<string, object> x = Obj(Golden["explosion"]);
-            EffectsRunner r = Runner;
-            int first = r.transform.childCount;
+            EffectsRunner r = RunnerThat(kept);
+            List<GameObject> first = Nodes(r);
             Effects.Explosion(ctx.transform, U(-3f, 0.2f, -8f));
             List<GameObject> made = Added(r, first);
             GameObject ball = made.FirstOrDefault(g => g.name == "Fireball"), light = made.FirstOrDefault(g => g.name == "ExplosionLight");
@@ -926,14 +938,14 @@ namespace WolfArena.Game.Tests.World
                     {
                         r.Tick(DT);
                         frame++;
-                        if (ballLife < 0.0 && ball == null)
+                        if (ballLife < 0.0 && !There(ball))
                             ballLife = Math.Round(frame * 0.001, 6);
-                        if (lightLife < 0.0 && light == null)
+                        if (lightLife < 0.0 && !There(light))
                             lightLife = Math.Round(frame * 0.001, 6);
                     }
                     string what = "at " + S(t) + " s";
-                    Check((ball != null) == (a[1] != null), what + ": the ball " + (ball != null ? "there" : "gone"));
-                    if (ball != null && a[1] != null)
+                    Check(There(ball) == (a[1] != null), what + ": the ball " + (There(ball) ? "there" : "gone"));
+                    if (There(ball) && a[1] != null)
                     {
                         Near(ball.transform.localScale.x, V3(a[1]).x, what + ": the ball's scale", 1e-4);
                         // its transparency stays 0 (the Compatibility renderer does not draw it); its material's alpha
@@ -941,8 +953,8 @@ namespace WolfArena.Game.Tests.World
                         Check(Num(a[2]) == 0.0, what + ": Godot's ball keeps its transparency 0");
                         Near(ballMat.GetVector("_BaseColor").w * Effects.Modulate(ball).a, Num(a[4]), what + ": the ball's alpha", 1e-4);
                     }
-                    Check((light != null) == (a[3] != null), what + ": the light " + (light != null ? "there" : "gone"));
-                    if (light != null && a[3] != null)
+                    Check(There(light) == (a[3] != null), what + ": the light " + (There(light) ? "there" : "gone"));
+                    if (There(light) && a[3] != null)
                         Near(light.GetComponent<Light>().intensity, Num(a[3]), what + ": the light's energy", 1e-4);
                 }
                 Freed(ballLife, Num(gb["life_s"]), "the ball");
@@ -1009,7 +1021,7 @@ namespace WolfArena.Game.Tests.World
             Dictionary<string, object> w = Obj(Golden["warm_up"]);
             SplashStandIn();
             EffectsRunner r = Runner;
-            int first = r.transform.childCount;
+            List<GameObject> first = Nodes(r);
             Effects.WarmUp(ctx.transform);
             List<GameObject> made = Added(r, first);
             All(() =>
@@ -1050,6 +1062,19 @@ namespace WolfArena.Game.Tests.World
                 double[] life = Lives(r, new List<GameObject> { cam });
                 Freed(life[0], Num(vp["life_s"]), "the camera");
             });
+        }
+
+        /// A run without a GPU (the Null device: these tests and the machines that build) has no programs to make: the camera is
+        /// there and draws nothing. It drew for 0.6 s into a texture whose samples that device does not make, an error of URP's in
+        /// every one of those frames, in whatever test had them.
+        [Test]
+        public void WarmUp_DrawsOnlyWhereThereIsAGpu()
+        {
+            EffectsRunner r = Runner;
+            Effects.WarmUp(ctx.transform);
+            Camera cam = r.GetComponentInChildren<Camera>(true);
+            Assert.That(cam, Is.Not.Null, "the warm-up camera");
+            Assert.That(cam.enabled, Is.EqualTo(SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null));
         }
 
         // ---------------------------------------------------------------- the effect shader against Godot's frame

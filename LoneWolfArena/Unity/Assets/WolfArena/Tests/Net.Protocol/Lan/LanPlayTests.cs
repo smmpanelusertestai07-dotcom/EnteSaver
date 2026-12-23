@@ -26,6 +26,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.LanPlay
 {
+    [Category("Golden")]
     public class LanPlayTests
     {
         const string HostIp = "192.168.1.10";
@@ -1653,7 +1654,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 udp.Inbox.Enqueue(new FakeUdp.Packet(MadeUpBeacon(ThreeHosts[i], i == 2 ? 4 : Lan.PROTOCOL), "192.168.1." + GV.Str(31 + i), (int)Lan.DISCOVERY_PORT));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void AJoinPageThatListsHostsAllocatesNothingAFrame()
         {
             TwoPhones();

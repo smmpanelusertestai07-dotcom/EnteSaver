@@ -148,8 +148,9 @@ namespace WolfArena.App.Tests
             yield return ZoneSurvival(p, b);
         }
 
-        // The character models play no clip: they go by the machine's clock, which nobody can give them (CharacterModel.Now),
-        // and the bot aims at the hit zones on their bones, so each run would be another match. The zones stand where the
+        // The character models play no clip: their clips go by this test's clock (CharacterModel.Now), but also by the frames,
+        // and how many there are before the fight, while the navigation bakes, is the machine's affair; and the bot aims at the
+        // hit zones on their bones, so each run would be another match. The zones stand where the
         // stance's skeleton has them, as they do until a model's first pose (FighterBase.PlaceHitZones). That the zones follow
         // the bones is ZonesOnBonesTests' to say.
         void HoldTheModelsStill()

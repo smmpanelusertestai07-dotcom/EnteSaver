@@ -302,7 +302,7 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   away by the phone's clock since boot, the focus, the network as NetSample, a phone call, the heat, a new audio
   device, low memory, each listener told once per change; IPhoneControls: hold the screen on, open the game's page
   in Android's settings, whether Android wants a permission's reason first), PhonePolicy.cs (engine-free:
-  ScreenAwake, PhoneCall, HeatSteps, MemoryTrim, NetNotes with the Godot game's offline words, PhoneLines: where a
+  ScreenAwake, PhoneCall, HeatSteps, MemoryTrim, MemoryWatch, NetNotes with the Godot game's offline words, PhoneLines: where a
   line shows and its text and caption, Backoff). Not as Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET is hidden
   behind UI's LobbyRules.LAN_SHOWN, so NetNotes.STILL_WORKS is "TRAINING STILL WORKS." as ServerApi.UPDATE_OFFLINE is
   (Godot's words: "PRACTICE AND PLAY WITHOUT INTERNET STILL WORK."), and the offline line reads YOU ARE OFFLINE -
@@ -310,15 +310,17 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   Scripts/App/Mobile/PhoneHost.cs (Unity's pause, focus, low memory, audio device and scene messages; asks Android
   for the network every 2 s, a call every 1 s, the heat and battery saver every 5 s; what the game does: the screen
   never sleeps in a match, its loading or the boot, and a menu left alone 5 minutes sleeps as the phone's setting
-  unless the lobby waits for others (Lobby.BusyForInvites: a search, a room, a group, START's loading) or a part
-  holds it; the lobby's open SETTINGS panel writes the settings as the app goes to the background; a call silences
+  unless the lobby waits for others (Lobby.BusyForInvites: a search, a room, a group, START's loading; and a HOST or
+  JOIN of PLAY WITHOUT INTERNET, from the tap on, which ends with the screen: Godot keeps the screen on at all times)
+  or a part holds it; the lobby's open SETTINGS panel writes the settings as the app goes to the background; a call silences
   the game (AudioListener.pause), pauses the voice chat's microphone as the background does, and a match does what
   it does when the app goes to the background; a new audio device restarts the looping music and ambience
   (Audio.RouteChanged), the voice chat's started players with their waiting words (UnityVoiceIo.RouteChanged,
   UnityVoicePlayer.PlayOn) and a running microphone; a hot phone lowers the graphics one step as SETTINGS does, AUTO
   off, with a line for the player; a memory warning, at most every 30 s, lets go of what the scene that is up does
   not use and frees the unused assets, never in a fight, and a phone with 3 GB or less does so as each scene comes
-  (gap_memory.txt); a line when the internet
+  (gap_memory.txt); a phone that sends no warning (Android 14 and later) is asked for its memory every 10 s, and when it is
+  short that counts as one (gap_small_looks.txt); a line when the internet
   went, came back or a Wi-Fi needs a sign-in, from what the player last read (a state at the start or from a match
   is told in the next menu); a save that failed, a start or a resume with under 32 MB free shows PHONE STORAGE FULL
   (Core's DiskWatch; FileStore.WriteFailed, and FileStore's writes reach the storage before their rename); the lines
@@ -328,7 +330,7 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   log line; a new start's services get a new host, and a host whose app was reset (tests: Services.Reset) goes by
   itself),
   AndroidPhone.cs (JNI: ConnectivityManager, AudioManager.getMode, PowerManager thermal status and power save,
-  SystemClock.elapsedRealtime, the files folder's usable space, the app's settings page,
+  ActivityManager.getMemoryInfo on another thread, SystemClock.elapsedRealtime, the files folder's usable space, the app's settings page,
   shouldShowRequestPermissionRationale; each call guarded), PhoneNotice.cs (the line where the lobby's notices are
   not, as they look, above every scene, never taking a touch, gone with its scene). Scripts/App/RegisterMobile.cs
   (AppRoot's step after the platform's: Services IPhoneLife and IPhoneControls). Scripts/Editor/MobileManifestSetup.cs
@@ -600,9 +602,13 @@ DIFFERENT FROM GODOT (line_edit.cpp gui_input, the ENTER of the phone's keyboard
   Godot's Android code sends the engine an ENTER for the keyboard's done key: LineEdit.text_submitted, and the keyboard is
   put away after it for every field. Unity's keyboard only closes, with the status Done for the done key and for the
   phone's back alike, so KeyboardLift asks what closed it (IKeyboardDoneKey, Scripts/Core/Services/Services.cs: on Android
-  the text input's own flag, which its done key takes back and the phone's back does not) and submits for the done key
-  alone, once. A field with the meta "kb_keep" (a chat) then opens its keyboard again: the next line is typed at once, as
-  after the bar's SEND. Tests: Tests/App/PlatformTests.cs (WhatClosedTheKeyboard), Tests/UI/KeyboardLiftPhoneTests.cs.
+  the text input's own flag, which is down once the app has put the keyboard away itself). Unity's Android part does that
+  for the done key, but for the phone's back as well where that comes to the app as a key; so KeyboardLift looks for that
+  key too (UI Toolkit's NavigationCancelEvent, which comes from the Input System: the old Input Manager gives no key while
+  the keyboard is up), up to DONE_AFTER frames after the keyboard's end, and submits for the done key alone, once, those
+  few frames later; in doubt it submits nothing. A field with the meta "kb_keep" (a chat) then opens its keyboard again:
+  the next line is typed at once, as after the bar's SEND. Tests: Tests/App/PlatformTests.cs (WhatClosedTheKeyboard),
+  Tests/UI/KeyboardLiftPhoneTests.cs.
 DIFFERENT FROM GODOT (results_screen.gd _stat_row, _team_cells): the row of a player who left keeps its numbers in place
   Godot puts the LEFT mark beside the name (SOLO: the name's box grows by it; DUO and SQUAD: before the name's cell), so that
   row's numbers stand up to 18 px (SOLO) or 27 px (DUO, SQUAD) beside their headings. Here the mark takes its room from the
@@ -612,3 +618,25 @@ DIFFERENT FROM GODOT (hud_team.gd _draw_panel): the widest name in the team's li
   Godot writes a name that is too long for its place smaller, but not under 8 px, and draws it whole: fourteen wide letters
   still run under KNOCKED, OUT or LEFT at that size, more so beside the leader's flag. Here such a name ends in "..." (one
   character) before the word (HudTeam.CutText). Test: Tests/UI.Hud/HudTeamTests.cs (ANameEndsBeforeTheWordThatFollowsIt).
+DIFFERENT FROM GODOT (settings_account.gd's dialog, lobby_coins.gd's ACCOUNT box): what is said under the recovery code
+  Godot says "It is never sent anywhere." RESTORE COINS sends the code to the game's server, which moves the coins by it,
+  and a new code is sent once more when the player has seen it (ServerApi.Account.cs: the server then takes only that one).
+  So both lines say what matters instead: "Show it to nobody: whoever has it can take them." (CoinsTexts.RECOVERY_WHY,
+  DeleteMoneyNote.CODE_TEXT). Test: Tests/Server/DeleteMoneyNoteTests.cs (TheCodesOwnLinesSayToKeepItSecret).
+DIFFERENT FROM GODOT (lobby_coins.gd FEE_RULES, room_list.gd PAID_HELP, the room form's ENTRY FEE help, room_details.gd's note): when every fee comes back
+  Godot says "if the match does not start or no result is agreed": there the players' phones voted on the winner. A paid
+  match here is played on the match server, which names the winner, so these lines say "or has no winner"
+  (CoinsTexts.FEE_RULES, RoomTexts.FEE_RULES, PAID_HELP, HELP_FEE, REFUND_NOTE). Tests: Tests/Server/RoomTextsTests.cs
+  (Every_Fee_Comes_Back_Without_A_Winner), Tests/UI/LobbyGoldenTests.cs.
+DIFFERENT FROM GODOT (settings_online.gd's CHAT row and hint, settings_account.gd's Player ID row): who the match chat goes to, and no "no account"
+  Godot's match chat went to the opponent. Here text, quick messages and voice stay in the player's own team while anybody
+  who was not in the player's group plays (Core.Rules' TalkReach), so the row says "with your team". And the hint and the
+  Player ID row began with "No account": there is no password, but the game's server does keep an account for the coins.
+  Tests: Tests/UI/SettingsPanelTests.cs (ONLINE_ROWS, ONLINE_HINT), Tests/UI/SettingsAccountTests.cs.
+DIFFERENT FROM GODOT (settings_account.gd DELETE_TEXT, done_text, _delete_all's waiting line): DELETE MY DATA says what goes and what stays
+  Godot's question was "Delete everything Wolf Arena keeps on this phone ...?" and did not say that the game's server keeps
+  the account with its coins, diamonds and payments, the match results, the bans and the reports. The port's says it in three
+  lines (DELETED ON THIS PHONE, DELETED ON OUR SERVERS, STAYS ON OUR SERVERS ... for payments and fair play), its notice
+  "Your data on this phone is deleted" (a request the server still owes an answer for stays until it came), and the relay is
+  "the server for friends and chat". Scripts/UI/Screens/Settings/SettingsAccount.cs. Tests: Tests/UI/SettingsAccountTests.cs
+  (TheConstantsAreGodotsAndTheTextsSayWhatGoesAndWhatStays), Tests/UI/EveryPage.cs ("SETTINGS delete, all full").
