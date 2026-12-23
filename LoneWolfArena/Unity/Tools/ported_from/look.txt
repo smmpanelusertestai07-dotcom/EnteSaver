@@ -77,3 +77,7 @@ NEW IN UNITY, no Godot source (the game's own look): THE MATCH SCREEN'S MARKS
   Tests: Tests/UI/Canvas/HudDrawTests.cs (TheMatchScreensMarksKeepClearOfGoldAndRead), Tests/UI.Hud/HudPanelsTests.cs
   (ThePickIsMadeOfTheMenusPlates, TheScoreboardSaysWhatTheRoundsAreFor), Tests/UI.Hud/HudInfoTests.cs
   (AHeadshotIsToldFromABodyHitAndFromAKill), Tests/UI/ModeHelpTests.cs.
+NEW IN UNITY, no Godot source (the game's own look): THE WARDROBE'S STRIP
+  The strip under WARDROBE's items is a card of the kit over the page's ink (WardrobeRules.cs INFO_HEAD .05 .42 .48 ->
+  0E3B43 at .95, INFO_BODY .06 .06 .07 -> 0A1A1F at .9), its mark EQUIPPED in 3FE0C5: the teal word did not read on the
+  strip's old blue. Test: Tests/UI/WardrobeTests.cs (TheInfoStripsWordsReadOnIt).

@@ -232,6 +232,23 @@ namespace WolfArena.UI.Tests
 
         // ------------------------------------------------------------------ outfits
 
+        /// The strip under the items is the kit's card over the page's ink: its name, its mark EQUIPPED and its line read on it.
+        [Test]
+        public void TheInfoStripsWordsReadOnIt()
+        {
+            var (_, w) = Open();
+            foreach (Color under in new[] { UiKit.PAGE_TOP, UiKit.PAGE_BOTTOM, YARD_LIGHT })
+            {
+                Color head = PaletteTests.Over(WardrobeRules.INFO_HEAD, under), body = PaletteTests.Over(WardrobeRules.INFO_BODY, under);
+                Assert.That(PaletteTests.Contrast(w.InfoName.style.color.value, head), Is.GreaterThanOrEqualTo(4.5), "the name");
+                Assert.That(PaletteTests.Contrast(w.InfoState.style.color.value, head), Is.GreaterThanOrEqualTo(4.5), "EQUIPPED");
+                Assert.That(PaletteTests.Contrast(w.InfoDesc.style.color.value, body), Is.GreaterThanOrEqualTo(4.5), "the line");
+            }
+        }
+
+        // the lightest the lobby's yard gets under WARDROBE's own veil
+        static readonly Color YARD_LIGHT = new Color(0.35f, 0.36f, 0.36f);
+
         [Test]
         public void ACardPutsTheOutfitOnTheHeroAndEquipSavesIt()
         {
