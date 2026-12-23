@@ -23,7 +23,11 @@
 //                           challenge's code is answered (Cloud.TakeChallengeCode once asked for; RefuseChallengeCode
 //                           when it cannot be: the challenger hears it at once, as _on_net_session's
 //                           end_session("left")).
+//   another version         OtherVersion: a player of another version of the game (lobby_friends.gd _other_version): its
+//                           notice over the bare lobby or a custom room's page (whose OK and back lead to that page
+//                           again), over any other page only the FRIENDS window's line.
 using System;
+using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
@@ -38,10 +42,11 @@ namespace WolfArena.UI
         /// one who accepted could not take the code, or the challenger's lobby could not start the room).
         public const string LEFT_BEFORE = "The other player left before the match began. Nothing was counted.";
 
-        /// lobby_friends.gd _other_version's notice.
+        /// lobby_friends.gd _other_version's notice and its line in the FRIENDS window (_net_note).
         public const string ANOTHER_VERSION = "ANOTHER VERSION";
         public const string OTHER_VERSION_TEXT =
             "%s plays another version of the game: the match did not start. Both players need the latest update.";
+        public const string OTHER_VERSION_LINE = "%s PLAYS ANOTHER VERSION";
 
         double codeT;
         string codeSent = "";            // the code the running room ticket sends (again every AGAIN_S)
@@ -156,12 +161,14 @@ namespace WolfArena.UI
         /// phone. Its `code` was not taken here (said once a code, however often the owner sends it); a challenge's other
         /// phone said so in the match room (the challenge is over on the Cloud: its ticket stops, as ChallengeLeft's); or a
         /// group's member did to its leader, a room's to its host: the ticket stops with nobody else to come, else the match
-        /// starts without that player (_numbers_member). The notice's text, "" when nothing is said.
+        /// starts without that player (_numbers_member). The notice's text, "" when nothing is said (SayOtherVersion: how the
+        /// lobby says it over what is open there).
         public string OtherVersion(Cloud c, string kind, string code, string id, string name)
         {
             if (c == null || !ReferenceEquals(c, cloudOf()))
                 return "";
             string ended = "";
+            bool asked = false;                          // (this phone's own challenge: its player hears a no)
             if (!string.IsNullOrEmpty(code))
             {
                 if (string.Equals(code, codeTaken, StringComparison.Ordinal))
@@ -175,6 +182,7 @@ namespace WolfArena.UI
                 bool mine = t != null && t.Running && t.Owner && challenge == string.Equals(t.Kind, "challenge", StringComparison.Ordinal);
                 if (!challenge && !(mine && t.OtherVersion(id, name)))
                     return "";
+                asked = challenge && (mine || heldRoom.Length != 0);
                 heldRoom = "";
                 if (mine)
                 {
@@ -188,14 +196,57 @@ namespace WolfArena.UI
             string text = OtherVersionText(name);
             if (ended.Length != 0)
                 RoomTickets.TellEnded(ended, text);
-            ISearchLobby l = lobby;
-            if (l != null && l.Dialogs != null && !l.StartDisabled)
-                l.Dialogs.Notice(ANOTHER_VERSION, text);
+            SayOtherVersion(name, text, asked);
             return text;
         }
 
         static string OtherVersionText(string name) =>
             GStr.Format(OTHER_VERSION_TEXT, string.IsNullOrEmpty(name) ? RoomTickets.OTHER_PLAYER : name);
+
+        /// What this lobby shows of it, as lobby_friends.gd does: `asked`, this phone's own challenge, comes as a no
+        /// (_on_net_answered: the TEAM's invite popup reads DECLINED), any other as a match that never got going
+        /// (_on_net_invite_failed: the popup of the challenge taken here, CONNECTING, gives way); then _other_version: the
+        /// FRIENDS window's line, and the notice when nothing is open or over a custom room's page (NoticeOverRooms). Any other
+        /// page or popup stays as the player has it. Nothing while a match loads.
+        void SayOtherVersion(string name, string text, bool asked)
+        {
+            ISearchLobby l = lobby;
+            if (l == null || l.Dialogs == null || l.StartDisabled)
+                return;
+            string who = string.IsNullOrEmpty(name) ? RoomTickets.OTHER_PLAYER : name;
+            SocialLobby social = SocialHooks.Current;
+            if (asked)
+                social?.Env.InviteAnswered?.Invoke(false, who);
+            else if (l.Dialogs.Modal?.Q<UiButton>("AcceptButton") != null)
+                l.Dialogs.CloseModal();
+            social?.Friends.Note(GStr.Format(OTHER_VERSION_LINE, who));
+            VisualElement open = l.Dialogs.Modal;
+            // (the results' stand-in lobby, RematchLobby, is its own popup: it reads the title)
+            if (open == null || ReferenceEquals(open, l.Root) || OverRooms(open))
+                NoticeOverRooms(l.Dialogs, ANOTHER_VERSION, text);
+        }
+
+        // lobby_friends.gd's on_rooms: CUSTOM ROOM was the lobby's last page of its kind (_net_kind in ["room", "rooms"]) and
+        // what is open (`open`) carries the live room list (its meta "rooms_live"): the room's page, the list, a question there
+        bool OverRooms(VisualElement open) =>
+            open != null && RoomsHost.RoomsKindOn(ServedLobby) && UiLayout.HasMeta(open, "rooms_live");
+
+        /// A notice whose OK and back lead to the custom room's page (or the list) it came over again, the live room list
+        /// going on under it; over anything else they close it.
+        void NoticeOverRooms(IPopupFrame dialogs, string title, string text)
+        {
+            bool onRooms = OverRooms(dialogs.Modal);
+            Lobby served = ServedLobby;
+            string page = RoomsHost.Screen?.Page ?? "rooms";
+            dialogs.Notice(title, text);
+            if (!onRooms)
+                return;
+            Action back = () => RoomsHost.Open(served, page);
+            UiLayout.SetMeta(dialogs.Modal, "rooms_live", true);
+            dialogs.OnBack = back;
+            if (dialogs.Modal.Q<UiButton>("NoticeOk") is UiButton ok)
+                ok.Pressed += back;
+        }
 
         /// Every frame, after the room ticket's: a challenge called off here while its room ticket runs (CANCEL, BLOCK:
         /// the Cloud no longer holds it) stops that ticket; the code of this phone's room for an accepted challenge, the
