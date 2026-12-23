@@ -82,6 +82,12 @@ namespace WolfArena.Core.Rules
         /// <summary>env.environment.glow_enabled = g >= 1.</summary>
         public static bool Glow(int g) => Level(g) >= 1;
 
+        /// <summary>Whether two levels draw as much on this phone: the 3D picture's size, its samples, the sun's shadow and the glow
+        /// are the same. (EXTREME draws HIGH's picture on a screen of up to 900 lines where the big shadow is not held.)</summary>
+        public static bool DrawAlike(int a, int b, int shortSide, bool big) =>
+            Scale3D(a, shortSide) == Scale3D(b, shortSide) && Msaa(a) == Msaa(b) && Glow(a) == Glow(b)
+            && SunShadow(a) == SunShadow(b) && SunShadowMap(a, big) == SunShadowMap(b, big);
+
         /// <summary>Without its glow (LOW) the renderer's 3D buffer is 8-bit and clips at 1.0 (MapLook.BufferClips).</summary>
         public static bool BufferClips(int g) => !Glow(g);
     }
