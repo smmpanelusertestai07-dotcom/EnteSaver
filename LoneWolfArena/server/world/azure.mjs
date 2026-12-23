@@ -229,13 +229,13 @@ rm -f "$K"`),
   ${mail ? `echo 'CERTS=email ${mail}' >>env.new` : ':'}
   ${over ? `cat >>env.new <<'E'
 ${envFile(vars)}E
-  mv over.new over.yaml
   ` : ''}grep -q '^COMMIT=${commit}$' env.new
   bash -n setup.new
   chmod 700 setup.new
   echo '0 waiting to begin' >"$S"
   mv compose.new compose.yaml
-  mv setup.new setup.sh
+  ${over ? `mv over.new over.yaml
+  ` : ''}mv setup.new setup.sh
   mv env.new world.env
   rm -f stopped
   systemctl restart --no-block world.service

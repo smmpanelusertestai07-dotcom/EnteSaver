@@ -509,6 +509,23 @@ test('Azure: --procs goes into the first text and into an update, another number
   assert.deepEqual([env().MATCH_PROCS, env().MATCH_CPUS, d.vm().machine.read('/opt/world/over.yaml'), later.kept.procs], ['1', '1.5', MANY, 1]);
 });
 
+test('Azure: an update that the machine does not take leaves every file of it as it was', async (t) => {
+  const files = { ...FILES };
+  const d = await TOOLS.azure(t, files);
+  const up = await d.tool('up', 'main', '--procs', '1', '--go');
+  assert.equal(up.code, 0, up.text);
+  // (a damaged file: the new ones are looked at before any of them takes the place of an old one)
+  const { machine } = d.vm();
+  writeFileSync(join(machine.root, 'opt/world/world.env'), machine.read('/opt/world/world.env').replace(/^COMMIT=.*\n/m, ''));
+  const all = () => Object.fromEntries(['compose.yaml', 'over.yaml', 'setup.sh', 'world.env'].map((f) => [f, machine.read(`/opt/world/${f}`)]));
+  const before = all();
+  Object.assign(files, { 'compose.yaml': `${COMPOSE}# another one\n`, 'many.yaml': `${MANY}# another one\n` });
+  const r = await d.tool('update', 'next', '--go');
+  assert.equal(r.code, 1, r.text);
+  assert.match(r.text, /the machine did not take the update; it runs on as before$/m);
+  assert.deepEqual(all(), before);
+});
+
 test('the provider that takes one text: --procs is laid into it, stays, and is read back from the machine', async (t) => {
   const d = await TOOLS.vps(t, FILES, { machines: [rented({ cpus: 4 })] });
   const last = () => d.calls.findLast((c) => c.method === 'POST' && c.path.endsWith('/docker')).body;
