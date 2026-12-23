@@ -47,6 +47,7 @@ kit() {
   git -C "$n" fetch -q --depth 1 --filter=blob:none origin "$1"
   git -C "$n" checkout -q FETCH_HEAD
   [ "$(git -C "$n" rev-parse HEAD)" = "$1" ]
+  sync -f "$n" # (whole on the disk before it gets its name: the power may go right after)
   mv "$n" "$W/at/$1"
 }
 if [ $# = 1 ]; then

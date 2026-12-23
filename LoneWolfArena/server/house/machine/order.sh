@@ -26,7 +26,7 @@ change() { # <KEY> <value> [<KEY> <value> ...]
   was=$(door)
   WHY='the disk does not take it'
   rm -rf "$W/before.new"
-  if ! { mkdir "$W/before.new" && cp -p "$W/house.env" "$W/limits.env" "$W/before.new/" && mv -T "$W/before.new" "$W/before"; }; then
+  if ! { mkdir "$W/before.new" && cp -p "$W/house.env" "$W/limits.env" "$W/before.new/" && sync "$W/before.new/house.env" "$W/before.new/limits.env" && mv -T "$W/before.new" "$W/before"; }; then
     rm -rf "$W/before.new"
     return 1
   fi # (from here on a restart of the machine goes back to it: begin.sh)

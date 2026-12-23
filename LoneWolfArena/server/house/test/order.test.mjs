@@ -157,6 +157,15 @@ test('a machine that stops in the middle of a change comes back as it was before
   assert.ok(!m.has('before'));
 });
 
+test('whose power goes in the middle of a change finds whole files: they are on the disk before they get their names', () => {
+  const m = up();
+  const next = repository().again();
+  writeFileSync(join(m.T, 'bin/sync'), `#!/bin/bash\necho "sync $*, and there is: $(cd "$ROOT/opt/house" && ls -d at/${next} before 2>/dev/null | tr '\\n' ' ')" >>"$T/calls"\n`, { mode: 0o755 });
+  const r = give(m, order(m, `run ${next}`));
+  assert.equal(last(m), `done run ${next}`);
+  assert.deepEqual(r.calls.filter((c) => c.startsWith('sync ')), ['sync -f /opt/house/at/new, and there is: ', `sync /opt/house/before.new/house.env /opt/house/before.new/limits.env, and there is: at/${next} `]);
+});
+
 test('join: only after a good match with itself; then the live wa-api is asked for nothing else and tests are over', () => {
   const m = up();
   m.set('check.bad', '');

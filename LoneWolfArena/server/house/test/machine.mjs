@@ -136,7 +136,7 @@ if [ -n "$f" ]; then cat "$T/door" 2>/dev/null || printf 401; exit; fi
 case "$url" in *download.docker.com*) echo a key >"$out" ;; *) [ -e "$T/order" ] || exit 22; cp "$T/order" "$out" ;; esac`);
   stub('journalctl', 'cat "$T/journal" 2>/dev/null || true');
   stub('dpkg', held);
-  for (const name of ['fallocate', 'mkswap', 'swapon', 'swapoff', 'sysctl', 'chown']) stub(name, name === 'fallocate' ? 'touch "${@: -1}"' : '');
+  for (const name of ['fallocate', 'mkswap', 'swapon', 'swapoff', 'sysctl', 'chown', 'sync']) stub(name, name === 'fallocate' ? 'touch "${@: -1}"' : '');
   writeFileSync(join(root, 'etc/fstab'), 'LABEL=cloudimg-rootfs / ext4 defaults 0 1\n');
   writeFileSync(join(root, 'etc/os-release'), 'NAME="Ubuntu"\nVERSION_ID="24.04"\n');
   writeFileSync(join(root, 'proc/meminfo'), `MemTotal:       ${memory} kB\nMemFree:         100000 kB\nMemAvailable:   ${Math.round(memory * 0.6)} kB\nSwapTotal:       1048576 kB\nSwapFree:        1048576 kB\n`);
