@@ -71,11 +71,95 @@ namespace WolfArena.Game.Tests
             Assert.That(ra.sharedMaterials, Has.Length.EqualTo(ra.sharedMesh.subMeshCount), "the hull's submesh drawn");
             Assert.That(ra.sharedMaterials[ra.sharedMaterials.Length - 1], Is.SameAs(CharacterModel.OutlineMaterial()));
             a.SetOutline(false);
-            Assert.That(ra.sharedMaterials, Is.EqualTo(rb.sharedMaterials), "back to the shared set");
+            b.SetOutline(false);
+            Assert.That(ra.sharedMaterials, Is.EqualTo(rb.sharedMaterials), "one's own side: a shared set again");
             a.SetVisible(false);
             Assert.That(ra.enabled, Is.False, "visible = false");
             a.SetVisible(true);
             Assert.That(ra.enabled, Is.True);
+        }
+
+        static Vector4 Edge(Material m) => m.GetVector("_Edge");
+
+        static void HasEdge(CharacterModel m, Color colour, string who)
+        {
+            Vector3 linear = MapLook.SrgbToLinear(new Vector3(colour.r, colour.g, colour.b));
+            Material[] worn = m.BodyRenderer.sharedMaterials;
+            int own = worn.Length - (m.Outlined && worn[worn.Length - 1] == CharacterModel.OutlineMaterial() ? 1 : 0);
+            Assert.That(own, Is.GreaterThan(0), who);
+            for (int i = 0; i < own; i++)
+                Assert.That(Edge(worn[i]), Is.EqualTo(new Vector4(linear.x, linear.y, linear.z, 1f)), who + ": " + worn[i].name);
+        }
+
+        /// In a match every fighter's edge is lit in his side's colour, in the character's pieces or in a body of its own:
+        /// vermilion on the other side's, teal on one's own; in the lobby, where nobody has a side, there is none.
+        [Test]
+        public void AFightersEdge_IsLitInHisSidesColour()
+        {
+            foreach (string bundle in new[] { "default", "wolf" })
+            {
+                CharacterModel enemy = Make(bundle), own = Make(bundle), mate = Make(bundle), lobby = Make(bundle);
+                enemy.SetOutline(true);
+                own.SetOutline(false);
+                mate.SetOutline(false);
+                Assert.That((enemy.Side, own.Side, lobby.Side), Is.EqualTo((FighterSide.Enemy, FighterSide.Own, FighterSide.None)), bundle);
+                Assert.That((enemy.Outlined, own.Outlined, lobby.Outlined), Is.EqualTo((true, false, false)), bundle);
+                HasEdge(enemy, CharacterModel.EDGE_ENEMY, bundle + ", an enemy");
+                HasEdge(own, CharacterModel.EDGE_OWN, bundle + ", the player");
+                Assert.That(mate.BodyRenderer.sharedMaterials, Is.EqualTo(own.BodyRenderer.sharedMaterials), bundle + ": one set a side");
+                foreach (Material m in lobby.BodyRenderer.sharedMaterials)
+                    Assert.That(Edge(m), Is.EqualTo(Vector4.zero), bundle + ", in the lobby: " + m.name);
+                enemy.SetOutline(false);
+                HasEdge(enemy, CharacterModel.EDGE_OWN, bundle + ", changed to one's own side");
+            }
+        }
+
+        /// The edge light lies on the rim alone, more on the shoulders than under the arms, and it takes more of a fighter the
+        /// farther he is: a quarter of the rim near, 0.6 at 25 m and beyond.
+        [Test]
+        public void TheEdgeLight_GrowsWithTheDistance()
+        {
+            Assert.That(CharacterModel.EdgeCover(0f, 1f, 3f), Is.EqualTo(0.25f).Within(1e-5f), "a near fighter's shoulder");
+            Assert.That(CharacterModel.EdgeCover(0f, 1f, 25f), Is.EqualTo(0.6f).Within(1e-5f), "a far one's");
+            Assert.That(CharacterModel.EdgeCover(0f, 1f, 60f), Is.EqualTo(0.6f).Within(1e-5f), "and no more");
+            foreach (float up in new[] { -1f, 0f, 1f })
+                foreach (float facing in new[] { 0f, 0.3f, 0.6f, 0.9f })
+                {
+                    float before = 0f;
+                    for (float d = 2f; d <= 30f; d += 1f)
+                    {
+                        float cover = CharacterModel.EdgeCover(facing, up, d);
+                        Assert.That(cover, Is.GreaterThanOrEqualTo(before).And.LessThanOrEqualTo(0.6f + 1e-5f), "at " + d + " m");
+                        before = cover;
+                    }
+                }
+            Assert.That(CharacterModel.EdgeCover(1f, 0f, 4f), Is.LessThan(0.001f), "what looks at the camera is himself");
+            Assert.That(CharacterModel.EdgeCover(1f, 0f, 30f), Is.LessThan(0.001f));
+            Assert.That(CharacterModel.EdgeCover(0f, 1f, 10f), Is.GreaterThan(CharacterModel.EdgeCover(0f, -1f, 10f)), "from above");
+        }
+
+        /// The names of what a pass's program reads of the materials and the frame.
+        static HashSet<string> Reads(string shader, ShaderType stage)
+        {
+            ShaderData.VariantCompileInfo info = ShaderUtil.GetShaderData(MapMaterials.LoadShader(shader)).GetSubshader(0).GetPass(0)
+                .CompileVariant(stage, Array.Empty<string>(), ShaderCompilerPlatform.GLES3x, BuildTarget.Android, true);
+            Assert.That(info.Success, Is.True, shader);
+            var read = new HashSet<string>(StringComparer.Ordinal);
+            foreach (ShaderData.ConstantBufferInfo b in info.ConstantBuffers)
+                foreach (ShaderData.ConstantInfo f in b.Fields)
+                    read.Add(f.Name);
+            return read;
+        }
+
+        /// The outline is a pixel wider on LOW, whose picture is drawn smaller: its program picks the width by the level.
+        [Test]
+        public void TheOutline_IsWiderOnLow()
+        {
+            Material outline = CharacterModel.OutlineMaterial();
+            Assert.That(outline.GetFloat("_WidthPx"), Is.EqualTo(2f));
+            Assert.That(outline.GetFloat("_WidthLowPx"), Is.EqualTo(3f));
+            Assert.That(Reads(CharacterModel.OutlineShader, ShaderType.Vertex), Is.SupersetOf(new[] { "_WidthPx", "_WidthLowPx", "_WorldPasses" }));
+            Assert.That(Reads(CharacterModel.SurfaceShader, ShaderType.Fragment), Is.SupersetOf(new[] { "_Edge", "_EdgeShape" }));
         }
 
         [Test]
