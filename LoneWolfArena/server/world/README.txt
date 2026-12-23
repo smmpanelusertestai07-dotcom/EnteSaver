@@ -241,7 +241,9 @@ HOW MANY PLAYERS A MACHINE HOLDS (linode.mjs load)
   100 players. Then the asks for a match alone, and the same phones through the front. No world, no account and
   no key of anybody is on it, and a world that runs beside it is not touched.
   HOW TO READ THE TABLE: "players" played in time; "against 1" is how many times those of one process that is.
-  PASS: 2.6 times with three processes, 1.8 times with two. NOT VALID beside a line: the phones or another
+  PASS: 2.6 times with three processes, 1.8 times with two. FAIL with a little less than that can be the
+  machine and not the server: two of its cores are often two threads of one real core, and those do less than
+  two real ones. What it holds is "players" all the same. NOT VALID beside a line: the phones or another
   program took the processor, so that line says nothing about the server. --json <file> keeps the numbers.
   THE MACHINE ALWAYS GOES AGAIN: at the end, after an error, when its answers stop, after Ctrl+C, when the
   window is closed, and after 3 hours whatever it does. Leave this computer on until the last line, NOTHING OF

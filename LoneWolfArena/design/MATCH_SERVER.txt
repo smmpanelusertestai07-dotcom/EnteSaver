@@ -1638,7 +1638,8 @@ LOAD TEST (measured 10 Dec 2026 on a shared development machine; never against C
   * Its table has a line for each mode and number of processes: rooms, players, players a core, the
     players against those of one process, late, worst, skipped, the CPU of the parent, how busy the
     phones and each room process were. PASS: three processes hold at least 2.6 times the players of
-    one, two at least 1.8 times.
+    one, two at least 1.8 times. (The cores of a rented machine are often threads, two to a real
+    core, and one process has a real core alone: a little less than 2.6 can then be the machine.)
   * NOT VALID, which the table says by itself: a phones' process was more than 85 % busy, or the
     server waited for a CPU more than 2 % of the time. Such a line tells of the phones or of another
     program and says nothing about the server.
