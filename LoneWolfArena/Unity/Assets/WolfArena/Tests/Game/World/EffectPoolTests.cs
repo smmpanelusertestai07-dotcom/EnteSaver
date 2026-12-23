@@ -16,9 +16,7 @@ using System.Diagnostics;
 using System.Globalization;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
-using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.Game.Tests.World
 {
@@ -208,8 +206,14 @@ namespace WolfArena.Game.Tests.World
         public void AfterTheWarmUpAShotAllocatesNothing([Values(0, 3)] int level)
         {
             Effects.Configure(level, true);
-            Warmed();
-            Assert.That(AFight, Is.Not.AllocatingGCMemory());
+            // (each window is the first fight after a warm-up)
+            QuietFrame.AllocatesNothing(AFight, "two blasts at a wall and on a body, a wall and a frag", () =>
+            {
+                DropRunners();
+                Warmed();
+            });
+            Assert.That(() => QuietFrame.AllocatesNothing(AFight, "it", DropRunners), Throws.TypeOf<AssertionException>(),
+                "(without a warm-up the same fight does)");
         }
 
         [Test]
@@ -351,8 +355,8 @@ namespace WolfArena.Game.Tests.World
                 now += 1000;
                 Effects.ImpactSound(ctx.transform, Vector3.zero, crate);
                 Assert.That(heard.Last, Is.EqualTo("impact_wood"));
-                now += 1000;
-                Assert.That(() => Effects.ImpactSound(ctx.transform, Vector3.zero, crate), Is.Not.AllocatingGCMemory());
+                QuietFrame.AllocatesNothing(() => Effects.ImpactSound(ctx.transform, Vector3.zero, crate),
+                    "a hit on a crate that was hit before", () => now += 1000);
             }
             finally
             {
