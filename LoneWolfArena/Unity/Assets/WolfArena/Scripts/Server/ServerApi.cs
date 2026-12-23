@@ -291,6 +291,9 @@ namespace WolfArena.Server
         public long WinCoins { get; private set; }
         /// An older server's apart-kept bought coins (now always 0; counted in total_coins).
         public long PaidCoins { get; private set; }
+        /// The whole rupees this account bought coins for so far (the server's "bought"), which a withdrawal is held to
+        /// (WithdrawMinBought); -1 while no answer said it. Not in Godot (gap_money.txt THE MINIMUM BEFORE A WITHDRAWAL).
+        public long Bought { get; private set; } = -1;
         /// The server's test mode (GET /v1/status), and the daily coins this run's hello brought (0: none today, or
         /// not asked yet).
         public bool TestMode { get; private set; }

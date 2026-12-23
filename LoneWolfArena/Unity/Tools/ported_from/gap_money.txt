@@ -26,6 +26,14 @@ Where this port differs, and why:
     by ServerApi.CleanCfg under that key only when the server says it (DefaultCfg's keys stay Godot's, held by the goldens) and
     read with PaidSizes; a PAID room's create page shows these sizes alone, and follows new ones as it follows new fees (below).
     Tests: Tests/Server/ServerOffersTests.cs, Tests/UI/RoomCreatePageTests.cs ThePaidFormFollowsWhatTheServerOffers.
+  THE MINIMUM BEFORE A WITHDRAWAL   the server pays diamonds out only to an account that bought coins for at least its setting
+    withdraw_min_bought (rupees; 0: no such rule), and refuses another one's request (402 "buy"). Godot says it only then. Here
+    WITHDRAW says it before: the minimum in how it works (CoinsTexts.WithdrawHow; without the number until the server said
+    it), and, when this account's own total ("bought" of /v1/me, /v1/lobby and the others: ServerApi.Bought) is below it, what is
+    still to be bought, in the refusal's words, over a greyed WITHDRAW (CoinsTexts.BuyFirstLine). ServerApi.CleanCfg keeps the
+    key only when the server says it, as paid_sizes (ServerApi.WithdrawMinBought). Tests: Tests/Server/ServerOffersTests.cs,
+    ServerUnitTests TheRupeesBoughtFollowTheServer, CoinsTextsTests, Tests/UI/Coins/CoinsPagesTests.cs
+    WithdrawSaysWhatMustBeBoughtBeforeARequest.
   UPDATE NEEDED   min_version_code is compared with the versionCode the app is installed with (ServerApi.InstalledCode, given by
     RoomsHooks.BackInLobby: the phone's PackageManager, the same read as App/Platform's FileStore.InstalledVersionCode), not with
     VERSION_CODE as in Godot, whose release carries that very number; a release of this game has its own above it. A test build

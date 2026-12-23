@@ -112,8 +112,16 @@ namespace WolfArena.Server
                         sizes.Add(size);
             if (sizes.Count > 0)
                 output["paid_sizes"] = sizes;                // (PaidSizes: every size without it)
+            long bought = CleanInt(c.Get("withdraw_min_bought"), 0, AMOUNT_MAX, -1);
+            if (bought >= 0)
+                output["withdraw_min_bought"] = bought;      // (WithdrawMinBought: not known without it)
             return output;
         }
+
+        /// The rupees an account must have bought coins for before it can withdraw (the server's setting withdraw_min_bought;
+        /// 0: no such rule), -1 while the server has not said it. Bought is held to it. Not in Godot (gap_money.txt THE MINIMUM
+        /// BEFORE A WITHDRAWAL).
+        public long WithdrawMinBought() => Cfg.TryGetValue("withdraw_min_bought", out object v) ? GV.Int(v) : -1;
 
         /// Whether a JSON value is a number (an int or a float: never a bool).
         public static bool IsNum(object v) => GV.IsNum(v);

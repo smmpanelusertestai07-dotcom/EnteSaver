@@ -346,6 +346,7 @@ namespace WolfArena.Server
         internal void TakeCoins(GDict data, string key = "coins", bool whole = false, bool prize = false)
         {
             TakePaid(data);
+            TakeBought(data);
             if (!IsNum(data.Get(key)))
                 return;
             long n = Math.Max(GV.Int(data[key]), 0);
@@ -389,6 +390,18 @@ namespace WolfArena.Server
                 CoinsChanged?.Invoke(Coins);
             }
         }
+
+        /// Bought from an answer that carries "bought" (WITHDRAW follows: CoinsChanged). Not in Godot.
+        void TakeBought(GDict data)
+        {
+            long n = CleanInt(data.Get("bought"), 0, BOUGHT_READ_MAX, -1);
+            if (n < 0 || n == Bought)
+                return;
+            Bought = n;
+            CoinsChanged?.Invoke(Coins);
+        }
+
+        const long BOUGHT_READ_MAX = 1000000000;        // (rupees: past any account's; a number above it is not one)
 
         /// Every coin the player owns: the coins and the bought ones (the coin pill, the COINS page's total); -1 while
         /// not known.

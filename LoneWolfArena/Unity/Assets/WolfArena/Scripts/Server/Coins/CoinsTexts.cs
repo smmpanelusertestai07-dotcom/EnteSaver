@@ -313,6 +313,31 @@ namespace WolfArena.Server
             return NeedText(GV.Int(amounts[0]));
         }
 
+        /// The line under the amounts when this account has not bought enough coins yet to withdraw, in the words of the server's
+        /// refusal (ServerApi.WithdrawErr of 402 "buy"): `min` the rupees it needs (ServerApi.WithdrawMinBought), `bought` those it
+        /// has (ServerApi.Bought); "" when it has them, for 0 (no such rule) and while either is not known (-1: the server says
+        /// then). Not in Godot (gap_money.txt THE MINIMUM BEFORE A WITHDRAWAL).
+        public static string BuyFirstLine(long min, long bought)
+        {
+            if (min <= 0 || bought < 0 || bought >= min)
+                return "";
+            return bought > 0 ? GStr.Format(ServerApi.WITHDRAW_BUY_MORE_FMT, min - bought) : GStr.Format(ServerApi.WITHDRAW_BUY_FMT, min);
+        }
+
+        /// WITHDRAW_HOW with what must be bought first after its first sentence (`min` as BuyFirstLine's: 0 none, -1 without the
+        /// number). Not in Godot.
+        public static string WithdrawHow(long min)
+        {
+            if (min == 0)
+                return WITHDRAW_HOW;
+            int first = WITHDRAW_HOW.IndexOf(". ", StringComparison.Ordinal) + 1;
+            return WITHDRAW_HOW.Substring(0, first)
+                + (min > 0 ? GStr.Format(WITHDRAW_BOUGHT_FMT, min) : WITHDRAW_BOUGHT) + WITHDRAW_HOW.Substring(first);
+        }
+
+        const string WITHDRAW_BOUGHT_FMT = " To withdraw, you must have bought coins for at least ₹%d in all.";
+        const string WITHDRAW_BOUGHT = " To withdraw, you must have bought coins before.";
+
         /// "YOU NEED 100 DIAMONDS TO WITHDRAW".
         public static string NeedText(long amount) => GStr.Format("YOU NEED %d DIAMONDS TO WITHDRAW", amount);
 
