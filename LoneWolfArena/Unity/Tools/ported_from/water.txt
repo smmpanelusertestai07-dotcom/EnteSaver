@@ -1,0 +1,8 @@
+# THE WATER RISES (the flood lane, 23 Dec): a hall's safe place that is no circle: muddy water comes in over the floor
+# and rises by the round's clock. The Godot game never had it: no Godot source, so no pin, and no line here names a
+# Godot file (Tools/port_meter.py counts none). One line for each thing and its values. The match server has the same
+# rule (server/match/src/core/water.js); a value of it is changed there and here, and the numbers are written again.
+THE RULE   Scripts/Core.Rules/WaterRules.cs (engine-free): the level by the round's clock, in ticks and millionths of a metre; who is dry, wet, loud or hurt in it; the next step and the ticks to it. Golden: Goldens/Match/water_rules.json (server/match/test/water_vectors.mjs, the server's own code). Tests: Tests/Core.Rules/WaterRulesTests.cs.
+  COACH SHED   0:20 the water comes, 0:50 0.45 m, 1:20 0.9 m, 1:36.5 1.15 m and there it stays (4 vs 4: 0:20, 1:00, 1:40, 2:02), by the clock alone, never by who is left. Feet are wet from 0.02 m, steps loud from 0.45 m, HP go from 0.9 m; at 1.15 m from 0.05 m.
+  HP   5, 10, 20 a second: the zone's own steps (first 10 s in it, the next 10, then), whole ticks counted.
+  CALL_S 10   s before it hurts that everyone is called to the dry place; from then on it is where computer players go, a round place of 5 m in the hall's middle.
