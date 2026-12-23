@@ -614,8 +614,8 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
 
 THE INBOX (NOTES step N1a: wa-api src/notify.js, migration 0018_notify.sql; the runtime setting
 notes, OFF by default; deployed only on the owner's go)
-  What it is: a list of short messages to one player about his own money, kept 30 days, that the
-  game shows on an INBOX page (the games' INBOX page is not built yet: it is the next client step).
+  What it is: a list of short messages to one player about his own money, kept 30 days, that the new
+  game shows on its page INBOX (the Godot versions have none: for them nothing changes).
   Each message is written by the same batch that made the coin move it tells of, with that move's
   own FROM and WHERE, so it exists exactly when the move does; a refused or repeated move writes
   none. Messages to everybody (note_casts) are for the panel's NOTIFY page, which is not built

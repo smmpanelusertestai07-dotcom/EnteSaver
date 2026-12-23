@@ -3224,7 +3224,7 @@
       title: 'INBOX MESSAGES',
       type: 'flag',
       what: 'Each coin move also leaves a message in the INBOX of the player it reached.',
-      old: 'No game shows an INBOX yet: leave it off. On any money error turn it off at once.',
+      old: 'Only the new game has the page. On any money error turn it off at once.',
     },
     support: {
       title: 'SUPPORT IN THE GAME',
