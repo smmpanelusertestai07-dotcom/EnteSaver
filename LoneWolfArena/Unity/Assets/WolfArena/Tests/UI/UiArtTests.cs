@@ -19,8 +19,8 @@ namespace WolfArena.UI.Tests
     /// are copied into Resources/Art/UI under the same names, byte for byte the pin's files, and
     /// Scripts/Editor/Import/UiImport.cs
     /// imports each one as Godot imports it: Goldens/UI/ui_art.json holds every assets/ui file at the pin with the
-    /// [params] of its .import file, its size and its SHA-256. An icon that the HUD draws lies in Resources/Art/Hud
-    /// (HudDraw.Tex looks there first), the drawn guns there alone; Goldens/UI/pictures.json holds every picture and model
+    /// [params] of its .import file, its size and its SHA-256. An icon that the HUD draws, the guns' too, lies in
+    /// Resources/Art/Hud alone: the screens find it there (UiKit.Picture). Goldens/UI/pictures.json holds every picture and model
     /// of the game (assets), and each one that this game has too is Godot's file, but for the few named here. Both are made
     /// again with make_ui.gd "--art" when a picture of the Godot game changes; then copy the changed files over their copies.
     /// </summary>
@@ -30,14 +30,6 @@ namespace WolfArena.UI.Tests
         const string GODOT_FOLDER = "assets/ui/";
         const string ICONS = GODOT_FOLDER + "icons/";
         const string HUD_FOLDER = "Assets/WolfArena/Resources/Art/Hud/";
-
-        /// <summary>The guns' pictures that only HudDraw.Tex draws (the HUD, the guns' page, the help of a mode): they lie in
-        /// Art/Hud alone. The sidearm lies in both folders: HOW TO PLAY shows it with UiKit.Icon.</summary>
-        static readonly string[] OnlyTheHuds =
-        {
-            "weapon_ak", "weapon_ar", "weapon_bizon", "weapon_groza", "weapon_kar98k", "weapon_lever", "weapon_m1917",
-            "weapon_pistol", "weapon_sg", "weapon_sks", "weapon_smg", "weapon_sniper",
-        };
 
         /// <summary>The pictures and models of the game that are not Godot's file, and why.</summary>
         static readonly Dictionary<string, string> Differ = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -102,18 +94,19 @@ namespace WolfArena.UI.Tests
             Assert.That(copies, Does.Contain("keyart_clean.jpg"));
             Assert.That(copies, Does.Contain("logo.png"));
             Assert.That(copies, Does.Contain("emblem.png"));
-            // ui.gd icon() and glyph_button(): any icon by name, but the guns that only the HUD's drawing shows
-            int icons = 0;
+            // ui.gd icon() and glyph_button(): any icon by name, from here or, when the HUD draws it, from Art/Hud
+            int icons = 0, huds = 0;
             foreach (var path in files.Keys)
             {
                 if (!path.StartsWith(ICONS, StringComparison.Ordinal)) continue;
                 icons++;
-                string name = Path.GetFileNameWithoutExtension(path);
-                Assert.That(copies.Contains(path.Substring(GODOT_FOLDER.Length)), Is.EqualTo(Array.IndexOf(OnlyTheHuds, name) < 0),
-                    path + (Array.IndexOf(OnlyTheHuds, name) < 0 ? ": an icon of the screens'" : ": only weight here, HudDraw.Tex finds Art/Hud's"));
-                // hud_draw.gd tex(): every icon, the guns' too, and Godot's file wherever it lies
+                string rel = path.Substring(GODOT_FOLDER.Length), name = Path.GetFileNameWithoutExtension(path);
+                if (!copies.Contains(rel)) huds++;
+                // hud_draw.gd tex() and ui.gd icon_texture(): every icon, the guns' too, and Godot's file wherever it lies
                 Texture2D drawn = HudDraw.Tex(name);
                 Assert.That(drawn, Is.Not.Null, "HudDraw.Tex(" + name + ")");
+                Assert.That(UiKit.IconTexture(name), Is.SameAs(drawn), "the icon " + path);
+                Assert.That(AssetDatabase.GetAssetPath(drawn), Is.EqualTo((copies.Contains(rel) ? FOLDER + "icons/" : HUD_FOLDER) + name + ".png"), "the icon " + path);
                 Assert.That(Sha256(AssetDatabase.GetAssetPath(drawn)), Is.EqualTo((string)Obj(files[path])["sha256"]), name + " as the HUD draws it");
             }
             Assert.That(icons, Is.EqualTo(60), "assets/ui/icons at the pin");
@@ -142,23 +135,20 @@ namespace WolfArena.UI.Tests
             var lobby = new[] { "mode_lonewolf.jpg", "lobby_skyline.png" };
             foreach (var pic in lobby)
                 Assert.That(copies, Does.Contain(pic), "the lobby's picture " + pic);
-            Assert.That(copies.Count, Is.EqualTo(3 + (60 - OnlyTheHuds.Length) + 29 + pics.Length + lobby.Length),
+            Assert.That(copies.Count, Is.EqualTo(3 + (60 - huds) + 29 + pics.Length + lobby.Length),
                 "only what the kit, LOADING, the studio mark, the login, the settings and the lobby draw (the other lanes copy theirs)");
         }
 
+        /// <summary>One file for an icon that the screens and the HUD show: the HUD's, which both load. A second one here was never
+        /// loaded and only made the app bigger.</summary>
         [Test]
-        public void NoIconLiesHereUnderANameThatTheHudHasWithAnotherPicture()
+        public void NoIconLiesInBothFolders()
         {
-            int both = 0;
-            foreach (string icon in Copies())
-            {
-                if (!icon.StartsWith("icons/", StringComparison.Ordinal)) continue;
-                string hud = HUD_FOLDER + icon.Substring("icons/".Length);
-                if (!File.Exists(hud)) continue;
-                both++;
-                Assert.That(Sha256(FOLDER + icon), Is.EqualTo(Sha256(hud)), icon + ": the picture that the HUD draws under this name");
-            }
-            Assert.That(both, Is.GreaterThan(20), "the icons that lie in both folders");
+            var twice = new List<string>();
+            foreach (string rel in Copies())
+                if (rel.StartsWith("icons/", StringComparison.Ordinal) && File.Exists(HUD_FOLDER + rel.Substring("icons/".Length)))
+                    twice.Add(rel);
+            Assert.That(twice, Is.Empty, "copies of icons that " + HUD_FOLDER + " has: take them out here");
         }
 
         [Test]

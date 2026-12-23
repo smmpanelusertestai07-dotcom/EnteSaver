@@ -10,6 +10,7 @@ assets/textures/muzzle_flash.png c75d998 571bf90a   Godot keeps their pixels in 
 assets/ui/banners c75d998 fba92e7d
 assets/ui/mode_lonewolf.jpg c75d998 98bf98b7
 assets/textures/wall_grime.png c75d998 98bf98b7   packed on the phone by their own settings (ui.txt, world.txt), but Unity did not do it: see below. UiImport.cs and WorldImport.cs OnPostprocessTexture. Tests: UiArtTests ThePackedPicturesArePackedOnThePhone, SharedArtTests EveryTextureIsPackedOnThePhone
+assets/ui/icons c75d998 65f9cbc1   one file for each: an icon that the HUD draws too lies in Resources/Art/Hud alone, where the screens look first (Scripts/UI/UiKit.cs Picture), the others in Resources/Art/UI/icons. The guns' pictures there are older ones than the HUD's, another lane's. Tests: UiArtTests TheImagesTheScreensDrawAreCopied, NoIconLiesInBothFolders; UiPicturesTests
 assets/audio/lobby_music.ogg c75d998 571bf90a   Godot plays it from its packed data; so does this app now. Its .meta (loadType 1). Tests: Tests/App/LongSoundsTests.cs
 
 The glow on a real phone. Unity was asked three things about each ten-bit picture and said no to the third for all of them, so a phone whose driver has everything (its own list says so) had no glow at any level. What Unity means, by its own documentation and as asked in a run with a real renderer:
@@ -38,7 +39,10 @@ Pictures that lay in the phone's memory as plain pixels. Unity's import packs a 
   wall_grime.png, 512 x 768         1.50 -> 0.23 as ASTC 6x6   46.9 dB (ETC2, the other textures' format, takes no such size with mipmaps)
   lobby_skyline.png, 2048 x 384     4.00 -> 1.00 as ASTC 4x4   48.2 and 46.9 dB
   muzzle_flash.png, 512 x 512       1.00 -> 0.25 as ASTC 4x4   47.5 and 47.9 dB
+  In the app's file these sixteen take about 2.4 MB, their pixels took 4.4.
   Left as they are: glow.png (0.25: a soft round light, which would get steps); floor_hatch.png is packed already (1.33 as ETC2, 38.6 and 38.8 dB; the next smaller format of the same quality would save 0.4 and lose some of its edge).
+
+Twenty-six icons lay in both icon folders, the same file twice. Since the screens and the HUD share one picture (gap_memory.txt) nobody loaded the second one. Without them the app's file is 0.2 MB smaller (199,716 bytes, counted in the app built last; 6.2 MB once unpacked).
 
 The lobby's music (27.4 s, stereo) was unpacked whole when the lobby opened: 4.62 MB, all on the main thread. It lies in memory packed now, 0.38 MB, the same data as in the app's file, and is unpacked as it plays, on the mixer's own thread: all 27 s of it take this computer 44 to 57 ms, so two thousandths of one core while the music plays, and about one hundredth of a cheap phone's. Only the lobby plays it. Read from the file as it plays (streaming) it would take 0.19 MB, with the storage read all the time: not worth it.
   It starts at once and goes round without a gap: what follows its last frame is its first one, heard in the mix itself.
