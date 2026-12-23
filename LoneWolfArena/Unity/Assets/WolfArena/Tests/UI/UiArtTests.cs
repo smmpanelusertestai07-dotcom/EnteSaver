@@ -66,6 +66,7 @@ namespace WolfArena.UI.Tests
         static readonly Dictionary<string, string> Ours = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["Resources/Art/Textures/sandbags.png"] = "the shield wall's sand bags (Tools/art/make_pictures.py)",
+            ["Resources/Art/Textures/window_view.png"] = "the river outside the hall's windows (the same script)",
         };
 
         /// <summary>Where the game's pictures come from: a folder here -> Godot's.</summary>
