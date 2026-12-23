@@ -423,6 +423,59 @@ namespace WolfArena.UI.Tests
             Assert.That(HudDraw.LIGHT_FONT, Does.EndWith("/" + HudFonts.LIGHT_FILE + ".ttf"), "HudFonts loads LIGHT_FONT's file");
         }
 
+        // ----------------------------------------------------------------------------------------------- the drop
+
+        static CanvasCall[] Drop(double level)
+        {
+            var ci = new RecordingCanvas();
+            HudDraw.Drop(ci, new Vector2(100f, 50f), 40.0, level, HudDraw.BLUE, Color.white, 2.0);
+            return ci.Calls.ToArray();
+        }
+
+        /// The water drop (ours: no Godot call draws it): its tip up in the middle, a round belly at its foot, convex, as wide as
+        /// DROP_W says; the water stands level from its foot up.
+        [Test]
+        public void ADropStandsOnItsBellyAndItsWaterStandsLevel()
+        {
+            CanvasCall[] full = Drop(1.0);
+            Assert.That(full.Length, Is.EqualTo(2), "the water and the edge");
+            Assert.That(full[0].Op, Is.EqualTo("draw_colored_polygon"));
+            Assert.That(full[1].Op, Is.EqualTo("draw_polyline"));
+            var line = (Vector2[])full[1]["points"];
+            Assert.That(line[0], Is.EqualTo(new Vector2(100f, 30f)), "the tip");
+            Assert.That(line[line.Length - 1], Is.EqualTo(line[0]), "closed");
+            Assert.That((bool)full[1]["antialiased"], Is.True, "a smooth edge");
+            float left = float.MaxValue, right = float.MinValue, foot = float.MinValue;
+            foreach (Vector2 p in line)
+            {
+                left = Math.Min(left, p.x);
+                right = Math.Max(right, p.x);
+                foot = Math.Max(foot, p.y);
+            }
+            Assert.That(foot, Is.EqualTo(70f).Within(0.01f));
+            Assert.That(right - left, Is.EqualTo(40.0 * HudDraw.DROP_W).Within(0.4));
+            Assert.That((left + right) * 0.5f, Is.EqualTo(100f).Within(0.01f), "even on both sides");
+            for (int i = 0; i + 2 < line.Length; i++)
+            {
+                Vector2 a = line[i + 1] - line[i], b = line[i + 2] - line[i + 1];
+                Assert.That(a.x * b.y - a.y * b.x, Is.GreaterThan(-1e-3f), "convex at point " + (i + 1));
+            }
+            Assert.That(Drop(0.0).Length, Is.EqualTo(1), "an empty one is its edge alone");
+            foreach (double level in new[] { 0.1, 0.35, 0.6, 0.8, 0.95 })
+            {
+                var water = (Vector2[])Drop(level)[0]["points"];
+                float top = float.MaxValue;
+                foreach (Vector2 p in water)
+                    top = Math.Min(top, p.y);
+                Assert.That(70f - top, Is.EqualTo(40.0 * level).Within(0.01), "water to " + level);
+                int atTop = 0;
+                foreach (Vector2 p in water)
+                    if (Math.Abs(p.y - top) < 1e-3f)
+                        atTop++;
+                Assert.That(atTop, Is.EqualTo(2), "a level surface at " + level);
+            }
+        }
+
         // ----------------------------------------------------------------------------------------------- art
 
         /// Resources/Art/Hud holds the HUD's icons, each Godot's file byte for byte (hud_draw_helpers.json's SHA-256)
@@ -550,6 +603,10 @@ namespace WolfArena.UI.Tests
             HudDraw.Band(ci, new Rect(10f, 20f, 300f, 30f), Color.clear, HudDraw.SHADOW);
             HudDraw.Vband(ci, new Rect(10f, 60f, 300f, 30f), HudDraw.PANEL_BG, Color.clear);
             HudDraw.CloseButton(ci, new Vector2(1240f, 40f), 28.0);
+            HudDraw.CutPlate(ci, new Rect(480f, 8f, 320f, 43f), 10.0, HudDraw.PANEL_BG);
+            HudDraw.Drop(ci, new Vector2(560f, 28f), 21.0, 1.0, HudDraw.BLUE, HudDraw.BLUE, 1.5);
+            HudDraw.Drop(ci, new Vector2(540f, 28f), 21.0, 0.4, HudDraw.BLUE, Color.white, 1.5);
+            HudDraw.Drop(ci, new Vector2(520f, 28f), 21.0, 0.0, HudDraw.BLUE, Color.white, 1.5);
             HudDraw.Text(ci, HudDraw.TimeText(125.4), new Vector2(640f, 30f), 30, Color.white, 1, 0, "light");
             HudDraw.Text(ci, "999 ms", new Vector2(100.5f, 50.25f), 15, Color.white, 1, 2);
             HudDraw.Text(ci, "x2", new Vector2(640f, 300f), 24, HudDraw.YELLOW, 1, 2, "heavy", HudDraw.SHADOW);

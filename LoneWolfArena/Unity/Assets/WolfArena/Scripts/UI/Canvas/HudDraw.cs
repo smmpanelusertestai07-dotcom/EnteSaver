@@ -109,6 +109,9 @@ namespace WolfArena.UI
         static readonly List<Vector2> Ticks = new List<Vector2>(8);
         static readonly List<Vector2> Dots = new List<Vector2>(112);
         static readonly Vector2[] Five = new Vector2[5];
+        /// Drop's outline for a drop one unit high round (0, 0): the tip, then round the belly from the right to the left.
+        static readonly Vector2[] DropShape = MakeDrop();
+        static readonly List<Vector2> DropPoints = new List<Vector2>(DROP_POINTS + 4);
         static readonly Vector2[] Four = new Vector2[4];
         static readonly Vector2[] BandPoints = new Vector2[4];
         static readonly Color[] BandColors = new Color[4];
@@ -359,7 +362,80 @@ namespace WolfArena.UI
             ci.DrawMultiline(Dots, new Color(1f, 1f, 1f, (float)(0.24 * opacity)), (float)Maxf(1.6, r * 0.026), true);
         }
 
+        // ------------------------------------------------------------------------------------ the water drop
+
+        /// A drop's width as a share of its height, and the points round its belly.
+        public const double DROP_W = 0.72;
+        const int DROP_POINTS = 17;
+
+        /// The belly is a circle DROP_W wide at the drop's foot; the sides run from the tip along its tangents (so the
+        /// whole outline is convex).
+        static Vector2[] MakeDrop()
+        {
+            double r = DROP_W * 0.5, cy = 0.5 - r;
+            double from = Math.Acos(r / (cy + 0.5));                // (the angle from straight up to where a side meets the belly)
+            var pts = new Vector2[DROP_POINTS + 1];
+            pts[0] = new Vector2(0f, -0.5f);
+            for (int i = 0; i < DROP_POINTS; i++)
+            {
+                double a = from + (TAU - from * 2.0) * i / (DROP_POINTS - 1);
+                pts[i + 1] = new Vector2((float)(Math.Sin(a) * r), (float)(cy - Math.Cos(a) * r));
+            }
+            return pts;
+        }
+
+        /// Half the drop's width at `y` (-0.5 the tip, 0.5 the foot), of a drop one unit high.
+        static double DropHalf(double y)
+        {
+            double r = DROP_W * 0.5, cy = 0.5 - r;
+            Vector2 side = DropShape[1];
+            return y <= side.y ? side.x * (y + 0.5) / (side.y + 0.5) : Math.Sqrt(Math.Max(r * r - (y - cy) * (y - cy), 0.0));
+        }
+
+        /// A water drop with its tip up, `h` high round `c`: `level` (0 to 1) of its height full of `water`, its edge a line
+        /// `width` wide in `line`. A full one takes one polygon and its edge; nothing is allocated.
+        public static void Drop(ICanvas2D ci, Vector2 c, double h, double level, Color water, Color line, double width)
+        {
+            float k = (float)h;
+            if (level >= 1.0)
+            {
+                DropPoints.Clear();
+                foreach (Vector2 p in DropShape)
+                    DropPoints.Add(c + p * k);
+                ci.DrawColoredPolygon(DropPoints, water);
+            }
+            else if (level > 0.02)
+            {
+                double top = 0.5 - level;
+                double half = DropHalf(top);
+                DropPoints.Clear();
+                DropPoints.Add(c + new Vector2((float)(-half * h), (float)(top * h)));
+                DropPoints.Add(c + new Vector2((float)(half * h), (float)(top * h)));
+                for (int i = 1; i < DropShape.Length; i++)
+                    if (DropShape[i].y > top + 0.01)
+                        DropPoints.Add(c + DropShape[i] * k);
+                ci.DrawColoredPolygon(DropPoints, water);
+            }
+            DropPoints.Clear();
+            foreach (Vector2 p in DropShape)
+                DropPoints.Add(c + p * k);
+            DropPoints.Add(c + DropShape[0] * k);
+            ci.DrawPolyline(DropPoints, line, (float)width, true);
+        }
+
         // ------------------------------------------------------------------------------- plates and bands
+
+        /// The house plate: a straight plate with its upper left corner cut off.
+        public static void CutPlate(ICanvas2D ci, Rect r, double cut, Color col)
+        {
+            float c = (float)Minf(cut, Minf(r.width, r.height) * 0.5);
+            Five[0] = new Vector2(r.x, r.y + c);
+            Five[1] = new Vector2(r.x + c, r.y);
+            Five[2] = new Vector2(r.xMax, r.y);
+            Five[3] = new Vector2(r.xMax, r.yMax);
+            Five[4] = new Vector2(r.x, r.yMax);
+            ci.DrawColoredPolygon(Five, col);
+        }
 
         /// Weapon slot background with its top-right corner cut off (the reference panel shape).
         public static void SlotRect(ICanvas2D ci, Rect r, double chamfer, Color col)

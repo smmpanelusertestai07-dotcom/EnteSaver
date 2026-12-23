@@ -39,3 +39,13 @@ NEW IN UNITY, no Godot source (the game's own look): THE FORMS OF THE KIT
 NEW IN UNITY, no Godot source (the game's own look): PICTURES WITH YELLOW PAINTED IN
   Resources/Art/UI/banners/banner_3.png and banner_5.png are painted again in teal by Tools/look/make_look.py, from the
   same script the first ones came from (tools/media/make_banners.py). Tests: Tests/UI/UiArtTests.cs (Differ).
+NEW IN UNITY, no Godot source (the game's own look): THE SCORE STRIP
+  One straight dark plate at the top of a match in place of two slanted score boxes (HUD.Info.cs ScoreStrip,
+  DrawScoreBar): 20 % of the canvas wide (0.36 to 0.46 of the unit), from 1 to 7 % of its height, the house cut at its
+  upper left, the clock in its middle. On each side stands a drop for every round the match needs (HudDraw.Drop), in
+  place of the number of rounds won: a won round fills one, from the clock outwards, in its side's colour; the round
+  just won fills its drop in 0.5 s from the tick of the break's score on. No words and no numbers but the clock's. A
+  practice on the target dummy counts no rounds and has no drops. The thin line of each side's HP at the plate's foot,
+  the clock's red in the last seconds and the tap that opens the scoreboard are as they were.
+  Tests: Tests/UI.Hud/HudInfoTests.cs (TheScoreStripIsOneStraightDarkPlateAtTheTop and the six after it),
+  Tests/UI/Canvas/HudDrawTests.cs (ADropStandsOnItsBellyAndItsWaterStandsLevel).
