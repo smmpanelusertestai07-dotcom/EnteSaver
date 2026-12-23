@@ -57,9 +57,9 @@ namespace WolfArena.UI.Hud
         public const double ROUND_BANNER_TIME = 1.9;
         public const double KILL_BANNER_TIME = 2.3;
         public const double KILL_X_TIME = 0.9;
-        /// The weapon panel's magazine bar turns orange from this share of a magazine down.
+        /// The weapon panel's magazine bar turns coral from this share of a magazine down.
         public const double LOW_MAG = 0.5;
-        public static readonly Color AMMO_LOW = new Color(0.933f, 0.671f, 0.314f);
+        public static readonly Color AMMO_LOW = UiKit.BAD;
         public const double SPRINT_PUSH = 1.0;       // joystick deflection (in ring radii) that counts as past the ring
         public const double SPRINT_HOLD = 0.12;      // seconds past the ring before the sprint locks
         public const double JOY_ZONE_X = 0.4;        // floating joystick: the left 40 % of the screen

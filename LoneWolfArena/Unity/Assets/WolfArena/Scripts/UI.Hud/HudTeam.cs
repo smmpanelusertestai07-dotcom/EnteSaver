@@ -6,7 +6,7 @@
 // team arena), so a stand-in arena drives it in the tests:
 //  - the TEAM LIST under the minimap (the reference's place): a TEAM header, then a row per member in slot order (the
 //    player too): a number box in the member's colour (SLOT_COLORS: 1 white, 2 lime, 3 blue, 4 dark teal), the name (the
-//    player's yellow), the leader's flag (Leader) and a thin HP bar; KNOCKED: a red cross and the bleed-out bar (green
+//    player's light teal), the leader's flag (Leader) and a thin HP bar; KNOCKED: a red cross and the bleed-out bar (green
 //    while a teammate revives them); OUT: grey; LEFT: grey with LEFT. No "+" rows: nobody can be invited into a
 //    running match. It takes the first free place of: under the zone strip, right of the minimap, beside or under
 //    HudNet's buttons (never on a button: PanelRect);
@@ -691,7 +691,7 @@ namespace WolfArena.UI.Hud
             Rect pr = PanelRect();
             double hh = HEAD_H * u;
             double rh = ROW_H * u;
-            // The header: a dark bar with a small flag and TEAM, a thin yellow line under it.
+            // The header: a dark bar with a small flag and TEAM, a thin light teal line under it.
             Rect head = Rc(pr.x, pr.y, pr.width, hh);
             ci.DrawRect(head, new Color(0.04f, 0.04f, 0.05f, 0.72f));
             ci.DrawRect(Rc(head.x, head.yMax - 2.0, head.width, 2.0), A(HudDraw.YELLOW, 0.85));

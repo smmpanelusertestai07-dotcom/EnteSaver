@@ -142,7 +142,7 @@ namespace WolfArena.UI.Hud
         static void AwayString(ICanvas2D ci, string f, Vector2 at, string txt, int fs)
         {
             ci.DrawStringOutline(f, at, txt, HAlign.Left, -1f, fs, Math.Max(3, fs / 6), new Color(0f, 0f, 0f, 0.8f));
-            ci.DrawString(f, at, txt, HAlign.Left, -1f, fs, new Color(1.0f, 0.85f, 0.3f));
+            ci.DrawString(f, at, txt, HAlign.Left, -1f, fs, HudDraw.YELLOW);
         }
 
         /// "%s RECONNECTING..." % name, made once a name.
@@ -191,7 +191,7 @@ namespace WolfArena.UI.Hud
 
         /// _draw_editor: what the HUD editor shows: the crosshair, the score bar, the HP block, the zone strip, a sample
         /// feed line, the weapon panel, every control and the gear as in a match, and each widget's label (under it, or
-        /// above, left, right: the first spot clear of the other labels and widgets), the selected one's in yellow with
+        /// above, left, right: the first spot clear of the other labels and widgets), the selected one's in light teal with
         /// its ring. The network layer's buttons are drawn by its preview (AttachNetPreview); their labels only once
         /// one is picked up.
         void DrawEditor(ICanvas2D ci, GVec2 vs, double u)
@@ -600,7 +600,7 @@ namespace WolfArena.UI.Hud
             if (id == "swap" || (id == "reload" && !act))
             {
                 // SWITCH: two arrows chasing each other (it trades the hand's slot); RELOAD: one round the magazine
-                // (while it reloads, the gold progress ring takes its place)
+                // (while it reloads, the progress ring takes its place)
                 var mark = new Color(1f, 1f, 1f, (float)((en ? 0.85 : 0.38) * o));
                 if (id == "swap")
                     DrawCycleArrows(ci, c, r, mark, 2, 80.0);

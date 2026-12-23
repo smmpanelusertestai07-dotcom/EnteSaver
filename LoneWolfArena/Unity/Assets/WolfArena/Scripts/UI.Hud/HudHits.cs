@@ -2,9 +2,9 @@
 // ticks round the crosshair that pop in and fade; a headshot's larger and in the headshot colour, a kill's larger still,
 // thicker and red), the damage numbers (bold slanted digits with a dark edge) and the incoming-damage marks (a tapered
 // red arc round the crosshair with a pointer toward the shooter). The HIT FEEDBACK settings page is going away in the
-// Godot game, so the look here is FIXED at its defaults: the marker WHITE, the headshot colour YELLOW, a body hit's
-// number YELLOW (HudDraw.DMG_BODY) and a headshot's red (number_color's rule: the yellow head colour is too close to
-// it), FLOAT numbers (each hit its own number rising from where it hit), the X without the ring bloom; the marker,
+// Godot game, so the look here is FIXED: the marker white, a headshot's coral and a kill's red; a body hit's number
+// cream (HudDraw.DMG_BODY) and a headshot's vermilion (HudDraw.DMG_HEAD): ours, the first game's were yellow
+// (Tools/ported_from/look.txt), FLOAT numbers (each hit its own number rising from where it hit), the X without the ring bloom; the marker,
 // the hit sound and the damage direction always on. Of those settings only "Damage numbers" (damage_numbers) stays:
 // the HUD reads it. Per frame nothing is allocated (a number's digits are made once per value).
 using System;
@@ -22,12 +22,14 @@ namespace WolfArena.UI.Hud
             new Color(1f, 1f, 1f), new Color(1.0f, 0.22f, 0.18f), new Color(1.0f, 0.86f, 0.16f), new Color(0.4f, 1.0f, 0.42f),
             new Color(0.22f, 0.92f, 1.0f),
         };
-        /// HEADSHOT COLOR's list (a headshot's ticks and its damage numbers): the first, YELLOW, is the fixed look's.
+        /// HEADSHOT COLOR's list (a headshot's ticks and its damage numbers); the fixed look has its own (HEAD_MARK).
         public static readonly Color[] HEAD_COLORS =
         {
             new Color(1.0f, 0.86f, 0.12f), new Color(1.0f, 0.55f, 0.12f), new Color(1.0f, 0.2f, 0.16f), new Color(1.0f, 0.42f, 0.8f),
             new Color(0.22f, 0.92f, 1.0f),
         };
+        /// The fixed look's headshot ticks: between a hit's white and a kill's red.
+        public static readonly Color HEAD_MARK = UiKit.BAD;
         /// DAMAGE COLOR's list (a body hit's damage number): the first, HudDraw.DMG_BODY, is the fixed look's.
         public static readonly Color[] DAMAGE_COLORS =
         {
@@ -40,9 +42,8 @@ namespace WolfArena.UI.Hud
         public const int DMG_FLOAT = 0;
         public const int DMG_STACK = 1;
 
-        /// The fixed look: the first entry of each colour list, FLOAT numbers, the X alone (hit_ring off).
+        /// The fixed look: the first entry of the other two colour lists, FLOAT numbers, the X alone (hit_ring off).
         const int MARKER_COLOR = 0;
-        const int HEAD_COLOR = 0;
         const int DAMAGE_COLOR = 0;
         public const int DAMAGE_STYLE = DMG_FLOAT;
         public const bool HIT_RING = false;
@@ -76,29 +77,12 @@ namespace WolfArena.UI.Hud
             if (kind == "kill")
                 return KILL_COLOR;
             if (kind == "head")
-                return HEAD_COLORS[HEAD_COLOR];
+                return HEAD_MARK;
             return MARKER_COLORS[MARKER_COLOR];
         }
 
-        /// A damage number's colour: the body's; for the head the headshot colour, or, when that is too close to the
-        /// body's to tell apart, red (orange next to a red body).
-        public static Color NumberColor(bool head)
-        {
-            Color body = DAMAGE_COLORS[DAMAGE_COLOR];
-            if (!head)
-                return body;
-            Color h = HEAD_COLORS[HEAD_COLOR];
-            if (CloseColors(h, body))
-                h = !CloseColors(HEAD_COLORS[2], body) ? HEAD_COLORS[2] : HEAD_COLORS[1];
-            return h;
-        }
-
-        /// Whether two colours are too alike to tell a headshot's number from a body hit's.
-        public static bool CloseColors(Color a, Color b)
-        {
-            float dr = a.r - b.r, dg = a.g - b.g, db = a.b - b.b;
-            return Math.Sqrt(dr * dr + dg * dg + db * db) < 0.35;
-        }
+        /// A damage number's colour: a body hit's, a headshot's.
+        public static Color NumberColor(bool head) => head ? HudDraw.DMG_HEAD : DAMAGE_COLORS[DAMAGE_COLOR];
 
         /// How long a marker of this kind stays.
         public static double Life(string kind) => kind == "kill" ? KILL_T : MARK_T;

@@ -126,7 +126,26 @@ namespace WolfArena.UI.Tests
         public static readonly Dictionary<string, (Color his, Color ours)> Hud = new Dictionary<string, (Color, Color)>(StringComparer.Ordinal)
         {
             { "FIRE_BG", (new Color(0.09f, 0.071f, 0.051f, 0.92f), UiColor.WithAlpha(Palette.PageBottom, 0.92f)) },
+            // what is on, chosen or worth a look
+            { "ON_INK", (new Color(0.996f, 0.886f, 0.475f), Palette.AccentLine) },
+            { "GOLD", (new Color(1f, 0.8f, 0.26f), Palette.AccentLine) },
+            { "YELLOW", (new Color(1f, 0.82f, 0.22f), Palette.AccentLine) },
+            // danger and warnings
+            { "RED", (new Color(0.93f, 0.2f, 0.18f), Palette.Danger) },
+            { "DMG_HEAD", (new Color(0.898f, 0.224f, 0.208f), Palette.Danger) },
+            { "FEED_HEAD", (new Color(1f, 0.6f, 0.18f), Palette.Bad) },
+            // plain words, numbers and the health line
+            { "DMG_BODY", (new Color(0.93f, 0.86f, 0.36f), Palette.Text) },
+            { "FEED_ELIM", (new Color(0.85f, 0.78f, 0.32f), Palette.TextDim) },
+            { "HP_WHITE", (new Color(0.933f, 0.886f, 0.851f), new Color(0.949f, 0.965f, 0.961f)) },
+            // the grounds over the match
+            { "PANEL_BG", (new Color(0.035f, 0.04f, 0.05f, 0.9f), UiColor.WithAlpha(Palette.PageBottom, 0.92f)) },
+            { "SLOT_BG", (new Color(0.035f, 0.04f, 0.05f), Palette.PageBottom) },
+            { "CARD_BG", (new Color(0.11f, 0.12f, 0.14f, 0.92f), UiColor.WithAlpha(Palette.Card, 0.92f)) },
         };
+
+        /// <summary>... and one that has no name there: a panel's X.</summary>
+        static readonly (Color his, Color ours) CloseMark = (new Color(1f, 0.45f, 0.2f), Palette.Text);
 
         /// <summary>A golden document of the match screen with those colours in it (a colour's alpha stays the golden's): what a
         /// helper is given and what it draws alike. Changes and returns `golden`.</summary>
@@ -144,12 +163,15 @@ namespace WolfArena.UI.Tests
             {
                 if (l.Count == 4 && l[0] is double r && l[1] is double g && l[2] is double b && l[3] is double a)
                 {
-                    foreach (var pair in Hud.Values)
-                        if (Mathf.Abs((float)r - pair.his.r) <= EPS && Mathf.Abs((float)g - pair.his.g) <= EPS && Mathf.Abs((float)b - pair.his.b) <= EPS)
-                        {
-                            Set(l, UiColor.WithAlpha(pair.ours, (float)a));
-                            return;
-                        }
+                    bool Is(Color c) => Mathf.Abs((float)r - c.r) <= EPS && Mathf.Abs((float)g - c.g) <= EPS && Mathf.Abs((float)b - c.b) <= EPS;
+                    if (Is(CloseMark.his)) Set(l, UiColor.WithAlpha(CloseMark.ours, (float)a));
+                    else
+                        foreach (var pair in Hud.Values)
+                            if (Is(pair.his))
+                            {
+                                Set(l, UiColor.WithAlpha(pair.ours, (float)a));
+                                break;
+                            }
                     return;
                 }
                 foreach (var v in l) WalkHud(v);

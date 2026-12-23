@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Security.Cryptography;
 using NUnit.Framework;
 using UnityEditor;
@@ -508,6 +509,40 @@ namespace WolfArena.UI.Tests
         {
             float a = deg * Mathf.Deg2Rad;
             return t.GetPixel(Mathf.RoundToInt(95.5f + Mathf.Sin(a) * r), Mathf.RoundToInt(95.5f + Mathf.Cos(a) * r)).a > 0.5f;
+        }
+
+        // ----------------------------------------------------------------------------------------------- the marks
+
+        /// Gold belongs to a reward alone (coins, a level, a win), so the match screen has none: every colour of it keeps clear of
+        /// it, and what is on, chosen or gone wrong reads on the grounds it stands on (ours: Tools/ported_from/look.txt).
+        [Test]
+        public void TheMatchScreensMarksKeepClearOfGoldAndRead()
+        {
+            int colours = 0;
+            foreach (FieldInfo f in typeof(HudDraw).GetFields(BindingFlags.Public | BindingFlags.Static))
+                if (f.FieldType == typeof(Color))
+                {
+                    var c = (Color)f.GetValue(null);
+                    Color.RGBToHSV(c, out float hue, out float sat, out float val);
+                    Assert.That(sat > 0.35f && val > 0.5f && hue * 360f > 28f && hue * 360f < 70f, Is.False, f.Name + " is a gold: " + c);
+                    colours++;
+                }
+            Assert.That(colours, Is.GreaterThan(20), "the palette was read");
+            foreach (Color picture in new[] { Color.white, Color.black })
+            {
+                Color panel = PaletteTests.Over(HudDraw.PANEL_BG, picture), card = PaletteTests.Over(HudDraw.CARD_BG, panel);
+                Color chosen = PaletteTests.Over(UiColor.WithAlpha(UiKit.ACCENT, 0.22f), card);
+                foreach (Color ground in new[] { panel, card, chosen })
+                {
+                    Assert.That(PaletteTests.Contrast(HudDraw.YELLOW, ground), Is.GreaterThanOrEqualTo(4.5), "a mark on " + ground);
+                    Assert.That(PaletteTests.Contrast(new Color(0.72f, 0.76f, 0.82f), ground), Is.GreaterThanOrEqualTo(4.5), "small words on " + ground);
+                }
+                Assert.That(PaletteTests.Contrast(HudDraw.RED, PaletteTests.Over(new Color(0f, 0f, 0f, 0.5f), panel)), Is.GreaterThanOrEqualTo(4.5),
+                    "the last seconds of a countdown");
+            }
+            var hall = new Color(0.45f, 0.45f, 0.45f);
+            foreach (Color disc in new[] { HudDraw.BTN_BG, HudDraw.SMALL_BG })
+                Assert.That(PaletteTests.Contrast(HudDraw.ON_INK, PaletteTests.Over(disc, hall)), Is.GreaterThanOrEqualTo(4.5), "a glyph that is on, on its disc");
         }
 
         // ----------------------------------------------------------------------------------------------- the drop

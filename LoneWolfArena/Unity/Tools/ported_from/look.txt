@@ -64,3 +64,16 @@ NEW IN UNITY, no Godot source (the game's own look): THE FOUR MEMBERS
   his mark is dark ink (SLOT_INK). The leader's crown and flag are the light teal 3FE0C5: gold is for rewards alone.
   Tests: Tests/Core.Rules/LineupRulesTests.cs (TheFourMembersHaveOurFourColours), Tests/UI.Hud/HudTeamTests.cs
   (TheFourMembersAreToldApartAndRead, ATeammatesNumberReadsOnHisDotOnTheMinimap).
+NEW IN UNITY, no Godot source (the game's own look): THE MATCH SCREEN'S MARKS
+  HudDraw's colours (their names stay): what is on or chosen, in place of three yellows -> light teal 3FE0C5 (GOLD,
+  YELLOW, ON_INK); danger, a headshot's number and the last seconds -> E8452C (RED, DMG_HEAD); a headshot's hit mark,
+  its line in the list of eliminations, the last rounds in a magazine and the noise mark -> FF7D66 (FEED_HEAD,
+  HEAD_MARK, AMMO_LOW); a body hit's number -> cream F3EBD8 (DMG_BODY); a teammate's elimination and the armour's signs
+  -> A9B3AE; the health line -> F2F6F5; the grounds over the match -> 0A1A1F and 0E3B43 (PANEL_BG, SLOT_BG, CARD_BG); a
+  panel's X -> cream. Blue for us and orange for them stay.
+  The pick between two rounds, its cards, SELECT and the scoreboard are the menus' plates with the house cut and without
+  corner brackets or shine (HudPanels.cs); SELECT is teal with ink on it; the chosen card has a teal line and tick. The
+  scoreboard says ROUND n and FIRST TO n and how it is closed (TAP THE SCORE TO CLOSE).
+  Tests: Tests/UI/Canvas/HudDrawTests.cs (TheMatchScreensMarksKeepClearOfGoldAndRead), Tests/UI.Hud/HudPanelsTests.cs
+  (ThePickIsMadeOfTheMenusPlates, TheScoreboardSaysWhatTheRoundsAreFor), Tests/UI.Hud/HudInfoTests.cs
+  (AHeadshotIsToldFromABodyHitAndFromAKill), Tests/UI/ModeHelpTests.cs.

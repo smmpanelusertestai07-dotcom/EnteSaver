@@ -27,7 +27,7 @@ namespace WolfArena.UI.Tests
         {
             if (golden == null)
             {
-                golden = OurLook.Of((Dictionary<string, object>)CanvasGolden.Load("UI", "smallui_help.json"));
+                golden = OurLook.OfHud(OurLook.Of((Dictionary<string, object>)CanvasGolden.Load("UI", "smallui_help.json")));
                 Assert.That((string)golden["pin"], Is.EqualTo(PIN), "smallui_help.json is main " + PIN + "'s" + REGENERATE);
             }
             return golden;

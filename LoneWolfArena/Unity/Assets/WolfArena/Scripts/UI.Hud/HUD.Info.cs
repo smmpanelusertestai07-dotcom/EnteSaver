@@ -344,7 +344,7 @@ namespace WolfArena.UI.Hud
             return 12.0 * sc;
         }
 
-        /// Heal in progress: medkit icon with a gold progress ring and the seconds left, under the crosshair.
+        /// Heal in progress: medkit icon with a progress ring and the seconds left, under the crosshair.
         void DrawHeal(ICanvas2D ci, Vector2 c, double u)
         {
             if (!player.Healing)
@@ -494,7 +494,7 @@ namespace WolfArena.UI.Hud
             public bool Stacked;
         }
 
-        /// The HP block's geometry on `vs`. Inline like the reference: [helmet][vest] HP 200/200 [bar], measured on the
+        /// The HP block's geometry on `vs`. Inline: [helmet][vest] HP 200/200 [bar], measured on the
         /// widest label. Short of room (16:9 between the medkit and grenade buttons) the block shifts between the bottom
         /// buttons; only a very narrow gap puts the label above the bar.
         public HpGeom HpGeometry(ICanvas2D ci, Vector2 vs, double u)
@@ -546,12 +546,12 @@ namespace WolfArena.UI.Hud
                     healingRem = Math.Min(HudPlayer.HEAL_RATE * Math.Min(healLeft, HudPlayer.HEAL_AMOUNT / HudPlayer.HEAL_RATE), mx - hp);
             }
             HpGeom g = HpGeometry(ci, vs, u);
-            double by = vs.y * 0.948;            // (the reference's height, a little over the bottom edge)
+            double by = vs.y * 0.948;            // (a little over the bottom edge)
             double bh = Math.Max(4.0, 0.0105 * u);
             string label = HpLabel();
             double x0 = g.X0, barW = g.BarW;
             Rect bar = Rc(x0 + g.Fixed, by - bh * 0.5, barW, bh);
-            ci.DrawRect(bar, new Color(0f, 0f, 0f, 0.4f));       // (a bare bar like the reference's: a dark track)
+            ci.DrawRect(bar, new Color(0f, 0f, 0f, 0.4f));       // (a bare bar: a dark track)
             double frac = GMath.Clampf(hp / mx, 0.0, 1.0);
             double lag = GMath.Clampf(lagHp / mx, 0.0, 1.0);
             if (lag > frac)
@@ -573,7 +573,7 @@ namespace WolfArena.UI.Hud
         void ArmorIcon(ICanvas2D ci, Vector2 c, double sz, string iconName, int level)
         {
             HudDraw.Disk(ci, c, sz * 0.5, new Color(0f, 0f, 0f, 0.45f));
-            HudDraw.Icon(ci, HudDraw.Tex(iconName), c + P(-sz * 0.06, 0.0), P(sz * 0.6, sz * 0.6), new Color(1.0f, 0.8f, 0.18f));
+            HudDraw.Icon(ci, HudDraw.Tex(iconName), c + P(-sz * 0.06, 0.0), P(sz * 0.6, sz * 0.6), UiKit.TEXT_DIM);
             for (int i = 0; i < level; i++)
             {
                 double y = c.y + sz * (0.12 + i * 0.12);
@@ -599,7 +599,7 @@ namespace WolfArena.UI.Hud
                     DrawFeedLine(ci, k.Parts, tw, k.Icon, y, fs, a);
                     continue;
                 }
-                // A dark plate keeps the line readable over the white shirt, the yellow pads and the floor.
+                // A dark plate keeps the line readable over the white shirt, the pads and the floor.
                 ci.DrawRect(Rc(vs.x * 0.5 - tw * 0.5 - fs * 0.6, y - fs * 0.72, tw + fs * 1.2, fs * 1.44),
                     new Color(0.03f, 0.03f, 0.04f, (float)(0.5 * a)));
                 HudDraw.TextParts(ci, k.Parts, P(vs.x * 0.5, y), fs, 1, 3, FEED_FONT, a);
@@ -635,7 +635,7 @@ namespace WolfArena.UI.Hud
             HudDraw.TextParts(ci, parts, P(x0 + iw + tw * 0.5, y), fs, 1, 3, FEED_FONT, a);
         }
 
-        /// The firing noise cue: a small yellow warning triangle at the bottom centre for NOISE_CUE_S after each of
+        /// The firing noise cue: a small coral warning triangle at the bottom centre for NOISE_CUE_S after each of
         /// the player's shots (others can hear where you are).
         void DrawNoiseCue(ICanvas2D ci, Vector2 vs, double u)
         {
@@ -650,9 +650,9 @@ namespace WolfArena.UI.Hud
             tri[0] = c + P(0.0, -h * 0.6);
             tri[1] = c + P(h * 0.6, h * 0.45);
             tri[2] = c + P(-h * 0.6, h * 0.45);
-            ci.DrawColoredPolygon(tri, A(HudDraw.YELLOW, 0.9 * a));
-            ci.DrawLine(c + P(0.0, -h * 0.25), c + P(0.0, h * 0.12), new Color(0.1f, 0.08f, 0.02f, (float)a), (float)Math.Max(1.5, h * 0.12));
-            HudDraw.Disk(ci, c + P(0.0, h * 0.28), Math.Max(1.0, h * 0.06), new Color(0.1f, 0.08f, 0.02f, (float)a));
+            ci.DrawColoredPolygon(tri, A(UiKit.BAD, 0.9 * a));
+            ci.DrawLine(c + P(0.0, -h * 0.25), c + P(0.0, h * 0.12), A(UiKit.INK, a), (float)Math.Max(1.5, h * 0.12));
+            HudDraw.Disk(ci, c + P(0.0, h * 0.28), Math.Max(1.0, h * 0.06), A(UiKit.INK, a));
         }
 
         // ------------------------------------------------------------------ top: score bar, zone
