@@ -47,6 +47,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/UI/banners/banner_9.png"] = "the same: a storm over the power line",
             ["Resources/Art/UI/banners/banner_12.png"] = "the same: the gold cup on teal rays",
             ["Resources/Art/Aura/aura_wolf.png"] = "our own light behind his shoulder (the same script): a breaking wave",
+            ["Resources/Art/Hud/badge_elim.png"] = "our own badge of an elimination (the same script): a flash of six points on a dark plate",
             ["Resources/Art/character/character.glb"] = "without its 21 pictures: they lie beside it, packed for the phone (CharacterPictures.cs)",
             ["Resources/Art/character/meshy/hero_75.glb"] = "the header's line about the tool that made it; the rest is Godot's",
             ["Resources/Art/character/meshy/orange.glb"] = "the same line",
@@ -120,7 +121,9 @@ namespace WolfArena.UI.Tests
                 Assert.That(drawn, Is.Not.Null, "HudDraw.Tex(" + name + ")");
                 Assert.That(UiKit.IconTexture(name), Is.SameAs(drawn), "the icon " + path);
                 Assert.That(AssetDatabase.GetAssetPath(drawn), Is.EqualTo((copies.Contains(rel) ? FOLDER + "icons/" : HUD_FOLDER) + name + ".png"), "the icon " + path);
-                Assert.That(Sha256(AssetDatabase.GetAssetPath(drawn)), Is.EqualTo((string)Obj(files[path])["sha256"]), name + " as the HUD draws it");
+                string at = AssetDatabase.GetAssetPath(drawn);
+                if (!Differ.ContainsKey(at.Substring("Assets/WolfArena/".Length)))
+                    Assert.That(Sha256(at), Is.EqualTo((string)Obj(files[path])["sha256"]), name + " as the HUD draws it");
             }
             Assert.That(icons, Is.EqualTo(60), "assets/ui/icons at the pin");
             // login.gd avatar_texture and banner_texture: every drawn profile picture, every name card and the

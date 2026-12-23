@@ -7,6 +7,7 @@ service. Deterministic: every run gives the same files.
   name cards         banner_7 NIGHT TRAIN, banner_8 BLOOD MOON, banner_9 THUNDERHEAD, banner_12 CHAMPION (600 x 200; the
                      player's name stands on the left half, which stays calm)
   the aura           aura_wolf: a wave of light behind the shoulder (512 x 512, one channel: the shader gives it its colour)
+  the badge          badge_elim: the mark of an elimination (384 x 384, see-through round it)
 
 They are of one place and one hour: working India in the monsoon, low warm light under slate clouds, wet ground, river
 water, brick and zinc. Each is one big shape with a dark outline, one bright accent, light from one side, and reads at
@@ -1743,6 +1744,81 @@ def champion(b):
     return b.picture(204, 0.16, 0.35)
 
 
+# ================================================================ the badge of an elimination
+def cut_round(cx, cy, r, cut):
+    """A round plate with its upper left corner cut straight, `cut` of its radius from the middle."""
+    pts = []
+    for i in range(240):
+        t = 2 * math.pi * i / 240
+        x, y = math.cos(t) * r, math.sin(t) * r
+        over = -(x + y) / math.sqrt(2) - cut * r
+        if over > 0:                                                                            # beyond the cut: down onto it
+            x, y = x + over / math.sqrt(2), y + over / math.sqrt(2)
+        pts.append((cx + x, cy + y))
+    return pts
+
+
+def badge(b):
+    """A round dark plate with one cut corner, on it a flash of six points with one bite out of it. See-through round it."""
+    cx, cy = 192.0, 192.0
+    plate, rim, well = (b.shape(cut_round(cx, cy, r, c)) for r, c in ((186, 0.80), (176, 0.795), (158, 0.785)))
+    b.col[:] = lin("060C0F")
+    h = np.clip(np.minimum(b.depth(rim, 12), b.depth(1 - well, 12)), 0, 9)
+    c = b.lit(b.normals(h, 0.8), lin("C9BFA6") * np.ones_like(b.col), key=(-0.55, -0.62, 0.56), key_c=(1.0, 0.98, 0.92), key_k=1.05, amb=(0.12, 0.14, 0.15), spec=0.10, gloss=12)
+    b.put(b.soft(np.clip(rim - well, 0, 1), 0.5), c)
+    b.put(b.soft(well, 0.5), ramp([(0.0, lin("1C4650")), (0.55, lin("0F2A32")), (1.0, lin("081519"))], np.hypot(b.x - 150, b.y - 140) / 220))
+    b.dim(b.edge(well, -5, -6) * 0.55)
+    # the flash: six points of uneven length, each with a light and a dark side
+    reach, inner = (148, 128, 142, 134, 148, 124), 65.0
+    lean = math.radians(-90 + 9)
+    tip = [(cx + r * math.cos(lean + i * math.pi / 3), cy + r * math.sin(lean + i * math.pi / 3)) for i, r in enumerate(reach)]
+    dent = [(cx + inner * math.cos(lean + (i + 0.5) * math.pi / 3), cy + inner * math.sin(lean + (i + 0.5) * math.pi / 3)) for i in range(6)]
+    star = [q for pair in zip(tip, dent) for q in pair]
+    # the bite: three teeth marks at the point that looks to the upper right
+    bx, by = (tip[1][0] - cx) * 0.80 + cx, (tip[1][1] - cy) * 0.80 + cy
+    a = lean + math.pi / 3
+    marks = [(bx + math.cos(a + math.pi / 2) * k * 21 - math.cos(a) * abs(k) * -3, by + math.sin(a + math.pi / 2) * k * 21 - math.sin(a) * abs(k) * -3, 20.0 - 2 * abs(k)) for k in (-1, 0, 1)]
+    bite = np.zeros((b.H, b.W), F)
+    for x, y, r in marks:
+        bite = np.maximum(bite, (b.far(x, y) < r).astype(F))
+    bite = np.maximum(bite, b.shape([(bx + math.cos(a + u) * 70, by + math.sin(a + u) * 70) for u in np.linspace(-0.62, 0.62, 9)] + [(bx, by)]))
+    whole = b.shape(star)
+    left = whole * (1 - bite)
+    b.glow(b.blur(left, 14) * well, VERMILION, 0.40)
+    outline(b, left, 6.0, lin("05090B"))
+    face = np.zeros((b.H, b.W, 3), F)
+    light = np.array([-0.55, -0.83])
+    for i in range(6):
+        for q, sg in ((dent[i - 1], -1), (dent[i], 1)):
+            m = b.shape([(cx, cy), tip[i], q]) > 0
+            ax, ay = tip[i][0] - cx, tip[i][1] - cy
+            n = np.array([-ay, ax]) * sg / math.hypot(ax, ay)                                    # the way this side looks
+            k = 0.5 + 0.5 * float(n @ light)
+            face[m] = lin("B0240E") * (1 - k) + lin("FF5A34") * k
+    core = b.far(cx, cy)
+    face = face * (1 - np.exp(-(core / 30) ** 2))[..., None] + (lin("FFE9CF") * 1.05) * np.exp(-(core / 30) ** 2)[..., None]
+    b.put(b.soft(left, 0.4), face)
+    b.glow(b.soft(b.edge(left, -1.6, -2.0), 0.4), lin("FFC9A8"), 0.35)
+    # what is left of the point: three crumbs that fly off
+    for r, u, size in ((136, 0.02, 11), (147, 0.20, 7), (122, -0.30, 6)):
+        x, y = cx + math.cos(a + u) * r, cy + math.sin(a + u) * r
+        k = b.shape([(x + math.cos(a + v) * size, y + math.sin(a + v) * size) for v in (0.2, 2.2, 4.4)])
+        outline(b, k, 4.0, lin("05090B"))
+        b.put(b.soft(k, 0.4), lin("F2553A"))
+    return cutout(b, b.soft(plate, 0.4))
+
+
+def cutout(b, alpha):
+    """The board as a see-through picture: the colours are kept clean up to the edge."""
+    c = np.clip(b.col, 0, None)
+    c = np.where(c > 0.80, 0.80 + 0.20 * (1 - np.exp(-(c - 0.80) / 0.20)), c)
+    cells = lambda q: q.reshape(b.h, b.ss, b.w, b.ss, -1).mean(axis=(1, 3))                        # noqa: E731
+    al = cells(alpha[..., None])
+    c = cells(c * alpha[..., None]) / np.maximum(al, 1e-4)
+    out = np.concatenate([srgb(c) * (al > 1e-3), np.clip(al, 0, 1)], -1)
+    return Image.fromarray((out * 255 + 0.5).astype(np.uint8), "RGBA")
+
+
 # ================================================================ light that is a mask: the shader gives it its colour
 def wave_of_light(b):
     """A wave of light that rises behind his left shoulder, curls over away from him and breaks into spray; it fades out to
@@ -1840,6 +1916,7 @@ PICTURES = {
     "banner_9": (thunderhead, BANNERS, 600, 200, 3),
     "banner_12": (champion, BANNERS, 600, 200, 3),
     "aura_wolf": (wave_of_light, ("Aura",), 512, 512, 2),
+    "badge_elim": (badge, ("Hud",), 384, 384, 3),
 }
 
 

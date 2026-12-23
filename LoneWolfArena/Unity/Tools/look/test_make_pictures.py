@@ -81,8 +81,22 @@ class Pictures(unittest.TestCase):
         a = np.asarray(img)
         self.assertEqual(max(a[:2].max(), a[-2:].max(), a[:, :2].max(), a[:, -2:].max()), 0)
 
+    def test_the_badge_is_a_round_plate_with_one_cut_corner_and_reads_at_28_points(self):
+        img = picture("badge_elim")
+        self.assertEqual(img.mode, "RGBA")
+        alpha = np.asarray(img)[..., 3]
+        self.assertEqual(max(alpha[0].max(), alpha[-1].max(), alpha[:, 0].max(), alpha[:, -1].max()), 0, "clear of its edges")
+        self.assertEqual(alpha[192, 192], 255)
+        at = [alpha[y, x] for x, y in ((62, 62), (322, 62), (322, 322), (62, 322))]                # 184 points from the middle
+        self.assertEqual([a > 200 for a in at], [False, True, True, True], "the upper left corner is cut")
+        small = np.asarray(img.resize((28, 28), Image.LANCZOS), float)
+        red = (small[..., 0] > 150) & (small[..., 0] > 1.8 * small[..., 2]) & (small[..., 3] > 200)
+        self.assertGreater(red.sum(), 40, "the vermilion flash")
+        dark = (small[..., :3].max(axis=2) < 80) & (small[..., 3] > 200)
+        self.assertGreater(dark.sum(), 60, "on a dark plate")
+
     def test_the_files_are_what_the_script_draws(self):
-        for name in ("howler", "neon_fang", "banner_8", "aura_wolf"):
+        for name in ("howler", "neon_fang", "banner_8", "aura_wolf", "badge_elim"):
             with self.subTest(name):
                 d = mp.apart(mp.draw(name), mp.place(name))
                 self.assertIsNotNone(d)
