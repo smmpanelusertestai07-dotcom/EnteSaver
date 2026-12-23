@@ -112,6 +112,7 @@ test('quick 1 v 1: wait, then a seat and a ticket for each; the room made on its
   assert.equal(claims.expires, Math.floor(Date.now() / 1000) + 120);
   const sa = await ask(env, a, { mode: MODE.SOLO });
   assert.deepEqual([sa.body.room, sa.body.slot, sa.body.team], [room, 0, 0]);
+  assert.deepEqual([sa.body.vs, sb.body.vs], [b.name, a.name], 'each seat names the other player (the match card)');
   assert.notEqual((await readTicket(TICKET_KEY, sa.body.ticket)).nonce, claims.nonce, 'a fresh nonce for every ticket');
   assert.deepEqual(cf.made[0].players.map((p) => p.account), [a.id, b.id]);
   clock.set(T0);
@@ -351,6 +352,18 @@ test('leave: out of the queue on every host', async () => {
   assert.deepEqual([l.status, l.body.left], [200, true]);
   assert.equal((await ask(env, b, { mode: MODE.SOLO })).body.wait, true, 'a is gone');
   assert.ok((await ask(env, c, { mode: MODE.SOLO })).body.room);
+});
+
+test('a seat\'s other player as a host says it: a text of 64 letters at most, else left out', async () => {
+  for (const [vs, want] of [[undefined, undefined], ['', undefined], [7, undefined], [{ a: 1 }, undefined], ['WOLF', 'WOLF'], ['w'.repeat(65), 'w'.repeat(64)]]) {
+    const cf = { fetch: async () => new Response(JSON.stringify({ ok: true, room: 'q-1', slot: 0, team: 0, mode: MODE.SOLO, vs })) };
+    const { env } = setup({ MATCH: cf });
+    const [a] = await players(env, 1);
+    const r = await ask(env, a, { mode: MODE.SOLO });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.vs, want, JSON.stringify(vs));
+    assert.equal('vs' in r.body, want !== undefined);
+  }
 });
 
 test('custom room: a code, its lobby, the owner\'s start; the room plays the rules sent', async () => {
