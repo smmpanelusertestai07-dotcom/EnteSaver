@@ -130,7 +130,7 @@ test('the outbox: the machine\'s clock is set right between two tries: a report 
       st.status = 200;
       // as its host does: one timer for the time that next() says, a flush, and so on
       let waited = 0;
-      for (let ms = wait; st.box.size && waited <= 2 * wait; ms = Math.max(0, st.box.next() - st.now)) {
+      for (let i = 0, ms = wait; st.box.size && i < 5; i++, ms = Math.max(0, st.box.next() - st.now)) {
         st.now += ms;
         waited += ms;
         await st.box.flush();

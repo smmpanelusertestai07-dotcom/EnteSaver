@@ -13,6 +13,7 @@ import { join as pathJoin } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { clock } from '../src/node/desk.js';
 import { NODE, NodeHost, AddressLimits, addressKey, addressOf, configOf, startNodeHost } from '../src/node/server.js';
 import { NodeStore } from '../src/node/store.js';
 import { ROOM_DEFAULTS } from '../src/core/limits.js';
@@ -340,6 +341,13 @@ test('the machine\'s clock is set back or on: who comes back is let in as ever, 
     } finally {
       await h.host.stop();
     }
+  }
+  // a host that is told of no clock, as main.js makes it, times them by the machine's own that nobody sets
+  const { host } = await startHost();
+  try {
+    assert.equal(host.addresses.now, clock);
+  } finally {
+    await host.stop();
   }
 });
 
