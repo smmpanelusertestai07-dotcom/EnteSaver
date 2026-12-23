@@ -447,6 +447,11 @@ namespace WolfArena.UI
                 list.Add(m);
             server.StartChallenge(ServerApi.RosterFrom(list, link.GroupSize()), r =>
             {
+                if (server.Paid.IsEmpty())
+                {
+                    starting(false);                    // (its host closed the room while the server answered: nothing to say of a START)
+                    return;
+                }
                 if (r.Ok)
                 {
                     Go(starting);

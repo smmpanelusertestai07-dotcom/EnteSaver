@@ -928,6 +928,28 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Log, Is.EqualTo(new[] { "notice:CANNOT START:WHY state" }));
         }
 
+        /// The host closes the room while /start is on its way: its answer, whatever it is, starts nothing and says nothing (he sees the
+        /// rooms' list; a match that has begun brings its seat: ServerApi.TakeBack).
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Start_Answered_After_The_Room_Was_Closed_Says_Nothing(bool taken)
+        {
+            server.RoomPaidNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host" };
+            server.PaidNow = server.RoomPaidNow;
+            server.NextStart = new ServerReply { Ok = taken, Err = taken ? "" : "unpaid" };
+            server.Defer = true;
+            link.StartAnswer = "ONLY THE HOST CAN START";       // (the room's own word, once it is closed)
+            var states = new List<bool>();
+            flow.Start(states.Add);
+            Assert.That(states, Is.EqualTo(new[] { true }), "STARTING while the server answers");
+            server.RoomPaidNow = new GDict();
+            server.PaidNow = new GDict();
+            server.Pending[0](null);
+            Assert.That(view.Log, Is.Empty);
+            Assert.That(link.Calls, Is.Empty, "no match is started");
+            Assert.That(states, Is.EqualTo(new[] { true, false }));
+        }
+
         [Test]
         public void Start_A_Paid_Room_Refused_Before_The_Fees_Move()
         {
