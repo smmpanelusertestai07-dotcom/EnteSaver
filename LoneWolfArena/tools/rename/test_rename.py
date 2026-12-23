@@ -844,9 +844,14 @@ class ThePapers(unittest.TestCase):
         coming = {"server/SITE.txt": "server/site/", "site/brand.json": "server/site/", "tools/qa/release_codes.py": "tools/qa/release_identity.py",
                   "server/DEPLOY_MATCH_CF.txt": "server/world/look_match_cf.mjs", "tools/mark/mark.py": "tools/mark/"}
         coming = {name for name, neighbour in coming.items() if not any(f.startswith(GAME + neighbour) for f in files)}
+        made = {"Unity/Tools/ported_from/mark.txt": "tools/mark/mark.py"}       # (a file that a step makes: its program names it)
+        for name, program in made.items():
+            if program not in coming:
+                with open(os.path.join(REPO, GAME, program), encoding="utf-8") as f:
+                    self.assertIn(name, f.read())
         named = set(re.findall(r"[\w*][\w./*-]*\.(?:py|sh|txt|cfg|json)\b", text)) - {"env.sh"}      # (env.sh is the build machine's own)
         self.assertGreater(len(named), 15)
-        for name in sorted(named - coming):
+        for name in sorted(named - coming - set(made)):
             self.assertTrue([f for f in files if fnmatch.fnmatch("/" + f, "*/" + name)], name)
         run = re.search(r"(?s)rename\.py --name.*?--check\n", text).group(0)
         with open(rename.__file__, encoding="utf-8") as f:
