@@ -75,8 +75,8 @@ test('a player in a paid room: his page and the BAN sheet say that a ban does no
   const line = 'IN A PAID ROOM NOW: a ban does not stop this match, and a prize they win stays theirs.';
   assert.ok(page.text().includes(line), page.text());
   assert.ok(page.text().includes('To stop it: FORCE REFUND on ROOMS (every fee goes back). BLOCK stops their WITHDRAW too.'));
-  const rooms = [...page.doc.querySelector('.warn-line').querySelectorAll('a')].map((a) => a.getAttribute('href'));
-  assert.deepEqual(rooms, ['#/rooms?state=running', `#/tx?ref=${tid}`]);
+  const links = [...page.doc.querySelector('.warn-line').querySelectorAll('a')].map((a) => [page.text(a), a.getAttribute('href')]);
+  assert.deepEqual(links, [[tid, `#/tx?ref=${tid}`], ['RUNNING ROOMS', '#/rooms?state=running']]);
   assert.ok(!page.text().includes('out of the match they paid for'));
   await page.press('BAN');
   assert.ok(page.text(page.sheet()).includes(line), 'and before the ban is given');

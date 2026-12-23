@@ -192,6 +192,11 @@ describe('THE WEB LOOK (design/SERVER.txt): the panel takes the site\'s design s
     for (const r of RULES) for (const [p, v] of r.decls) if (p === 'outline') assert.doesNotMatch(v, /^(?:none|0)$/, `${r.sel} takes the focus ring away`);
   });
 
+  test('every link is as big as a finger: none is made without a class that gives it its tap area', () => {
+    // (a button, a tab, a chip, or a.nm and a.ref inside a line; tools/ui_smoke.mjs measures each one)
+    assert.deepEqual(JS.split('\n').filter((l) => /\bh\(\s*'a'/.test(l)).map((l) => l.trim()), []);
+  });
+
   test('panel.css styles only what the page draws: every class it names is in panel.js or index.html', () => {
     const page = JS + HTML;
     const classes = new Set(RULES.flatMap((r) => [...r.sel.matchAll(/\.([a-z][a-z0-9-]*)/g)].map((x) => x[1])));

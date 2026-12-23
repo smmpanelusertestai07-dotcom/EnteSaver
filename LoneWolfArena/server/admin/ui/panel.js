@@ -4284,13 +4284,12 @@
       null,
       icon('alert'),
       h(
-        'span',
+        'div',
         null,
         'IN A PAID ROOM NOW: a ban does not stop this match, and a prize they win stays theirs. ',
-        'To stop it: FORCE REFUND on ',
-        h('a', { href: hrefOf('rooms', { state: 'running' }), text: 'ROOMS' }),
-        ' (every fee goes back). BLOCK stops their WITHDRAW too. ',
+        'To stop it: FORCE REFUND on ROOMS (every fee goes back). BLOCK stops their WITHDRAW too. ',
         h('a.mono.ref', { href: hrefOf('tx', { ref: tid }), text: tid }),
+        h('div.btns', null, h('a.btn.btn-sm', { href: hrefOf('rooms', { state: 'running' }) }, icon('rooms'), 'RUNNING ROOMS')),
       ),
     );
 
