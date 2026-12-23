@@ -208,7 +208,7 @@ export class MatchRoom {
     this.conns = new Map();
     this.nonces = new Map();                        // a ticket's nonce -> the slot it let in (Player.nonces: each slot's)
     this.tick = 0;
-    this.t0 = -1;                                   // when tick 0 was; as every time in here, by the room's own clock
+    this.zero = -1;                                 // when tick 0 was; as every time in here, by the room's own clock
     this.stood = 0;                                 // ms its host's clock is ahead of that: the machine stood still (_clock)
     this.hostAt = host.now();                       // its host's clock as it was read last
     this.createdAt = this.hostAt;
@@ -265,9 +265,9 @@ export class MatchRoom {
 
   /** The room's clock starts (tick 0 now). */
   start() {
-    if (this.t0 >= 0) return;
-    this.t0 = this._clock();
-    this._persist(this.t0);
+    if (this.zero >= 0) return;
+    this.zero = this._clock();
+    this._persist(this.zero);
     this._schedule();
   }
 
@@ -419,16 +419,21 @@ export class MatchRoom {
     const at = this.host.now();
     if (this.hostAt - at > 1000 / TICK_HZ) this.stood -= this.hostAt - at;     // (set back)
     this.hostAt = at;
-    if (this.t0 >= 0 && !this.finished) {
+    if (this.zero >= 0 && !this.finished) {
       const skipped = this._due(at - this.stood) - this.tick - LIMITS.CATCH_UP;
       if (skipped > 0) this._stoodStill(skipped);
     }
     return at - this.stood;
   }
 
+  /** When tick 0 would have been by its host's clock had the room never stood still (load/ measures the loop by it). */
+  get t0() {
+    return this.zero < 0 ? -1 : this.zero + this.stood;
+  }
+
   /** The tick the loop should be at (a timer exactly on time is due). */
   _due(now) {
-    return Math.floor(((now - this.t0) * TICK_HZ) / 1000 + 1e-6);
+    return Math.floor(((now - this.zero) * TICK_HZ) / 1000 + 1e-6);
   }
 
   /** The room is more than CATCH_UP ticks behind: the rest is skipped, and counted; its clock stood still for it. */
@@ -457,7 +462,7 @@ export class MatchRoom {
 
   _schedule() {
     if (this.finished) return;
-    const due = this.t0 + ((this.tick + 1) * 1000) / TICK_HZ;
+    const due = this.zero + ((this.tick + 1) * 1000) / TICK_HZ;
     this.host.setTimer(() => this.wake(), Math.max(0, due - this._clock()));
   }
 
@@ -639,7 +644,7 @@ export class MatchRoom {
     }
     this.restarts = (s.restarts | 0) + 1;
     if (!resumed) {
-      this.t0 = now - (this.tick * 1000) / TICK_HZ;
+      this.zero = now - (this.tick * 1000) / TICK_HZ;
       this._tooLate();
     }
     this._flush(now);
@@ -683,7 +688,7 @@ export class MatchRoom {
     }
     const down = Math.max(0, now - s.savedAt);       // the room's clocks stood still meanwhile
     this.tick = s.tick;
-    this.t0 = now - (s.tick * 1000) / TICK_HZ;
+    this.zero = now - (s.tick * 1000) / TICK_HZ;
     this.createdAt = s.createdAt + down;
     this.firstJoin = s.firstJoin >= 0 ? s.firstJoin + down : -1;
     this.lateTicks = s.lateTicks | 0;

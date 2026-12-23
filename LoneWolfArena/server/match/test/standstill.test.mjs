@@ -476,6 +476,27 @@ test('a machine whose clock is set back: the match goes on without a pause', () 
   assert.deepEqual(room.slots.map((p) => [p.counts.early, p.counts.dropped]), [[0, 0], [0, 0]], 'every message is read');
 });
 
+test('how late the room is, as the load test asks from outside: a standstill is over once it goes on', () => {
+  const { host, room } = makeRoom();
+  join(room, 2);
+  /** How long after its time the timer comes for the tick after the last one (load/node_host.mjs), ms. */
+  const late = (h, r) => h.timer.at - (r.t0 + ((r.tick + 1) * 1000) / 60);
+  assert.equal(room.t0, host.t);
+  for (const ms of [0, 1000, 250, 9000]) {
+    host.t += ms;
+    host.advance(500);
+    assert.ok(Math.abs(late(host, room)) < 0.01, `${late(host, room)} ms, ${ms} ms after a standstill`);
+  }
+  host.t -= 20000;                                         // (its clock is set back)
+  host.timer.at -= 20000;
+  host.advance(500);
+  assert.ok(Math.abs(late(host, room)) < 0.01, `${late(host, room)} ms`);
+  room.saveNow();
+  const { host: h, room: r } = restart(host, { down: 2000 });
+  h.advance(500);
+  assert.ok(Math.abs(late(h, r)) < 0.01, `${late(h, r)} ms, made again from its save`);
+});
+
 test('a room that stood still and is made again from its save goes on from its own clock', () => {
   const { host, room } = makeRoom();
   join(room, 1);
