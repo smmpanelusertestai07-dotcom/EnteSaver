@@ -42,7 +42,8 @@
 // and outline as it will be drawn), lies under the map for the one frame in which its animator starts, and is off then until
 // the room shows its fighter; who is in sight before his turn is drawn with his model, a few frames later, never as a capsule.
 // Once all are made, one a frame again: each gun's file read (a hidden model holds it for a moment; in a team match nobody
-// is told an unseen one's gun) and the round's gun in the hands of those out of sight.
+// is told an unseen one's gun) and the round's gun in the hands of those out of sight, in every round (a pick holds for two);
+// where each has a gun of his own (a team match) the one he had in the round before: he keeps it unless he picks another.
 // THE PLAYER'S OWN FIGHTER is a model too (player.gd's own, fighter.gd setup_fighter in the ROSTER's outfit, which the
 // room has from the player's ticket): at MatchOwnFighter's place (YOUR STATE as the screen shows it), driven by YOUR STATE
 // as fighter.gd drives the player's model:
@@ -314,7 +315,8 @@ namespace WolfArena.Game.Online
         void Make(MatchView view, MatchOthers drawn, int round)
         {
             int me = view.Slot;
-            if ((uint)me < Ids && Lacks(view, me))
+            // (not before the ROSTER names him: it says what he wears)
+            if ((uint)me < Ids && (view.HasMe || view.TryGetPlayer(me, out _)) && Lacks(view, me))
             {
                 Dress(view, me);
                 return;
@@ -329,7 +331,7 @@ namespace WolfArena.Game.Online
                 }
             }
             Puppet hidden = null, unarmed = null;
-            int gun = view.HasRound ? view.Round.Gun : MatchProtocol.None;
+            int gun = view.HasRound ? view.Round.Gun : MatchProtocol.None, arm = -1;
             for (int i = 0; i < view.RosterCount; i++)
             {
                 ref readonly MatchRosterPlayer r = ref view.Player(i);
@@ -345,8 +347,12 @@ namespace WolfArena.Game.Online
                 if (slot == me || p.Model == null || p.Shown || p.Drawn == stamp)
                     continue;
                 hidden ??= p;
-                if (IsGun(gun) && p.Held != gun && p.Gun != gun)
-                    unarmed ??= p;
+                int his = IsGun(gun) || !view.TeamMode ? gun : p.Gun;
+                if (unarmed == null && IsGun(his) && p.Held != his && (p.Gun != his || p.Round != round))
+                {
+                    unarmed = p;
+                    arm = his;
+                }
             }
             if (hidden == null)
                 return;
@@ -359,7 +365,7 @@ namespace WolfArena.Game.Online
                 return;
             }
             if (unarmed != null)
-                Hold(unarmed, gun, round);
+                Hold(unarmed, arm, round);
         }
 
         // whether a slot has no model yet, or one in another outfit than the ROSTER's

@@ -453,6 +453,116 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(audio.Calls, Has.No.Member(Draw));
         }
 
+        // round_rules.gd PICK_ROUNDS: one pick holds for two rounds, so every second round's gun is the one he was last seen with
+        [Test]
+        public void TheSameGunInTheNextRoundIsInHisHandsBeforeHeIsSeenAgainToo()
+        {
+            Welcome(MatchMode.Duo);
+            DuoRoster();
+            Round(MatchPhase.Prep, 1, 0, 600, gun: 3);
+            PrepFrames();
+            tick = 600;
+            Round(MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600, gun: 3);
+            others.Add(O(2, -4, 5, weapon: 3));
+            others.Add(O(3, -4, 8, weapon: 3));
+            Frame();
+            FakeModel foe = Model(2), other = Model(3);
+            others[1] = O(3, -4, 8, OtherFlags.Seen | OtherFlags.Dead, hp: 0, weapon: 3);
+            Frame();
+            Assert.That(other.Calls, Has.Member("PlayDeath"));
+            others.Clear();
+            Frame();
+            foe.Calls.Clear();
+            other.Calls.Clear();
+            Round(MatchPhase.Prep, 2, 7200, 7800, gun: 3);
+            PrepFrames();
+            string gun = "EquipWeapon " + OnlineGuns.Of(3).Model;
+            Assert.That(foe.Calls, Is.EqualTo(new[] { "Revive", gun }), "reset_for_round while nobody sees him, once");
+            Assert.That(other.Calls, Is.EqualTo(new[] { "Revive", gun }), "the one who fell too");
+            foe.Calls.Clear();
+            other.Calls.Clear();
+            others.Add(O(2, -4, 5, weapon: 3));
+            others.Add(O(3, -4, 8, weapon: 3));
+            Frame();
+            foreach (FakeModel m in new[] { foe, other })
+                Assert.That(m.Calls, Has.No.Member("Revive").And.No.Member(gun), "nothing is put in his hands in the frame he appears in");
+            Assert.That(audio.Calls, Has.No.Member(Draw));
+        }
+
+        // round_rules.gd: every third round of a 1 v 1 waits for a new pick; until it is made nobody has a gun
+        [Test]
+        public void AnUnseenFightersHandsWaitForTheNewPick()
+        {
+            Welcome(MatchMode.Solo);
+            msg.Clear();
+            msg.Type = RoomMsg.Roster;
+            Add(0, 0, "WOLF", "default");
+            Add(1, 1, "FOE", "default");
+            Assert.That(View.OnMessage(msg, now), Is.True);
+            Round(MatchPhase.Prep, 2, 0, 180, gun: 3);
+            PrepFrames();
+            tick = 180;
+            Round(MatchPhase.Fight, 2, 180, 180 + 110 * 60, 180, gun: 3);
+            others.Add(O(1, -4, 5, weapon: 3));
+            Frame();
+            FakeModel foe = Model(1);
+            others.Clear();
+            Frame();
+            foe.Calls.Clear();
+            Round(MatchPhase.Prep, 3, 7200, 7800);
+            PrepFrames();
+            Assert.That(foe.Calls, Is.Empty, "nothing for a gun that is not picked yet");
+            Round(MatchPhase.Prep, 3, 7200, 7800, gun: 5);
+            PrepFrames();
+            Assert.That(foe.Calls, Is.EqualTo(new[] { "Revive", "EquipWeapon " + OnlineGuns.Of(5).Model }));
+        }
+
+        // a team match: each has a gun of his own (ROUND names none), and keeps it into the next round unless he picks another
+        [Test]
+        public void WhereEachHasHisOwnGunAnUnseenOneHasLastRoundsInHisHands()
+        {
+            DuoFighting();
+            others.Add(O(2, -4, 5, weapon: 3));
+            others.Add(O(3, -4, 8, weapon: 5));
+            Frame();
+            FakeModel foe = Model(2), other = Model(3), mate = Model(1);
+            others.Clear();
+            Frame();
+            foe.Calls.Clear();
+            other.Calls.Clear();
+            mate.Calls.Clear();
+            PrepFrames();
+            Assert.That(foe.Calls, Is.Empty, "the same round: he has it in his hands still");
+            Round(MatchPhase.Prep, 2, 7200, 7800);
+            PrepFrames();
+            Assert.That(foe.Calls, Is.EqualTo(new[] { "Revive", "EquipWeapon " + OnlineGuns.Of(3).Model }));
+            Assert.That(other.Calls, Is.EqualTo(new[] { "Revive", "EquipWeapon " + OnlineGuns.Of(5).Model }));
+            Assert.That(mate.Calls, Is.Empty, "one never seen: nobody knows his gun");
+            foe.Calls.Clear();
+            other.Calls.Clear();
+            others.Add(O(2, -4, 5, weapon: 3));
+            others.Add(O(3, -4, 8, weapon: 0));         // (this one picked another)
+            Frame();
+            Assert.That(foe.Calls, Has.No.Member("Revive").And.No.Member("EquipWeapon " + OnlineGuns.Of(3).Model));
+            Assert.That(other.Calls, Has.Member("EquipWeapon " + OnlineGuns.Of(0).Model).And.No.Member("Revive"));
+            Assert.That(audio.Calls, Has.No.Member(Draw));
+        }
+
+        [Test]
+        public void ThePlayersOwnModelWaitsForTheRosterToSayWhatHeWears()
+        {
+            Welcome(MatchMode.Duo);
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            fighters.Step(0.016f);
+            Assert.That(made, Is.Empty, "a frame between the WELCOME and the ROSTER: nobody knows his outfit yet");
+            DuoRoster();
+            fighters.Step(0.016f);
+            Assert.That(made.Count, Is.EqualTo(1));
+            Assert.That(Model(0).Made, Is.EqualTo("default"));
+            PrepFrames();
+            Assert.That(Model(0).Calls, Has.No.Member("ApplyBundle default"), "dressed once");
+        }
+
         bool ReadOnce(string line)
         {
             int n = 0;
@@ -588,6 +698,64 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(foe.Animating, Is.True);
             Assert.That(foe.WeaponId, Is.EqualTo(OnlineGuns.Of(2).Model));
             Assert.That(after, Is.EqualTo(before), "no object, mesh, material, picture or renderer is made for him");
+        }
+
+        [UnityEngine.TestTools.UnityTest]
+        public IEnumerator TheFrameHeAppearsInInTheNextRoundMakesNothingWithTheGamesOwnModelEither()
+        {
+            OnlineFighters.ResetSeams();                // (the game's CharacterModel)
+            Welcome(MatchMode.Duo);
+            DuoRoster();
+            Round(MatchPhase.Prep, 1, 0, 600, gun: 2);
+            for (int i = 0; i < 40; i++)
+            {
+                fighters.Step(0.016f);
+                yield return null;
+            }
+            tick = 600;
+            Round(MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600, gun: 2);
+            others.Add(O(2, -4, 5, weapon: 2));
+            Frame();
+            yield return null;
+            others[0] = O(2, -4, 5, OtherFlags.Seen | OtherFlags.Dead, hp: 0, weapon: 2);     // (he falls, and is out of sight)
+            for (int i = 0; i < 5; i++)
+            {
+                Frame();
+                yield return null;
+            }
+            others.Clear();
+            Frame();
+            yield return null;
+            Round(MatchPhase.Prep, 2, 7200, 7800, gun: 2);
+            for (int i = 0; i < 40; i++)
+            {
+                fighters.Step(0.016f);
+                yield return null;
+            }
+            others.Add(O(2, -4, 5, weapon: 2));
+            for (int i = 0; i < SnapsAFrame; i++)
+                Snap();
+            session.Draw();
+            arena.Step(0.016f);
+            var had = new HashSet<int>();
+            foreach (Transform t in Resources.FindObjectsOfTypeAll<Transform>())
+                had.Add(t.GetInstanceID());
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            fighters.Step(0.016f);
+            double step = clock.Elapsed.TotalMilliseconds;
+            string news = "";
+            foreach (Transform t in Resources.FindObjectsOfTypeAll<Transform>())
+                if (!had.Contains(t.GetInstanceID()))
+                    news += t.name + " ";
+            TestContext.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "the frame he appears in, the next round: {0:0.0} ms in Step", step));
+            yield return null;
+            var foe = fighters.ModelOf(2) as CharacterModel;
+            Assert.That(foe, Is.Not.Null);
+            Assert.That(foe.gameObject.activeInHierarchy, Is.True, "in sight");
+            Assert.That(foe.Animating, Is.True, "on his feet again");
+            Assert.That(foe.WeaponId, Is.EqualTo(OnlineGuns.Of(2).Model));
+            Assert.That(news, Is.Empty, "no object is made in that frame");
         }
 
         // ------------------------------------------------------------------ the hands
