@@ -651,6 +651,9 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 23 Dec): real recordings for the gun
   The same change, second part: three takes of each shot and each bullet hit (Audio.THREE_TAKES: name, name_2, name_3, one at
   random and never the one before: Audio.TakeOf, NextTake for the tests), and each gun's own reload (reload_<weapon id>:
   WeaponDef.ReloadSound, OnlineGun.ReloadSound), as long as its reload, with the bolt or the pump inside. It goes with the
-  fighter (Sound3D.MoveTo), stops when the reload is given up (FighterBase.GiveUpReload, OnlineOwnSounds) and plays its mono
-  clip (Audio.StaysMono). Godot's reload_mag, reload_shell and pump are not in Resources/Audio any more. Tests: AudioTests
-  (AShotTakesOneOfItsThreeTakes..., AReloadKeepsItsMonoClip...), FighterCombatTests and OnlineFightersTests (the reload's sound).
+  fighter (Sound3D.MoveTo), stops when the reload is given up (FighterBase.GiveUpReload and SetLoadout, OnlineOwnSounds) and
+  plays its mono clip (Audio.StaysMono). Godot's reload_mag, reload_shell and pump are not in Resources/Audio any more. Online,
+  a shot out of sight (NOISE names no gun) is heard as the round's gun where all have the same, else as the M4A1
+  (OnlineArenaView.TellNoise). Tests: AudioTests (AShotTakesOneOfItsThreeTakes..., AReloadKeepsItsMonoClip...,
+  EachGunsReloadIsHeardAsLongAsItTakes), FighterCombatTests and OnlineFightersTests (the reload's sound), OnlineArenaViewTests
+  (WhereAllHaveTheSameGun...).

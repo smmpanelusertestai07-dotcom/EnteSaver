@@ -84,8 +84,9 @@
 //            flash; at 0 it breaks), down; a new round's or an expired one goes quietly
 //   NOISE    someone the room does not show (rounded to 2 m): on_gunshot's or on_footstep's marks on a stand-in fighter
 //            placed there, and the sound (a footstep's as fighter.gd's loud run; a shot's, whose gun the room does not
-//            say, as the M4A1's: NOISE_SHOT_SOUND); a fighter the room shows makes its own steps here (OnlineFighters, its
-//            run's on_footstep: Footstep)
+//            say, as the round's gun where all have the same, in the 1 vs 1 and with a room's one gun, else as the M4A1's:
+//            NOISE_SHOT_SOUND); a fighter the room shows makes its own steps here (OnlineFighters, its run's on_footstep:
+//            Footstep)
 // THE PAUSE (arena.gd open_pause / close_pause online, pause_menu.gd _process): the gear opens flow's PauseMenu through
 // Screens (IMatchScreens: the app's OnlineScreens) and the match never stands still: the HUD lets go of everything and the
 // controls take nothing while it is open; the end of a round (a BREAK) or of the match (END) closes it, as arena.gd
@@ -133,7 +134,7 @@ namespace WolfArena.Game.Online
         public const string TEAM_PICK_NOTE = "EVERY FIGHTER PICKS A GUN";
         /// arena.gd's tips on the profile's first match (hud.tips_time).
         public const float FIRST_TIPS_S = 9f;
-        /// A shot NOISE's sound: the room does not say the gun (see the file's head).
+        /// A shot NOISE's sound where each fighter has a gun of his own: the room does not say which (see the file's head).
         public const string NOISE_SHOT_SOUND = "ar_shot";
         /// How far a hidden attacker is put along a HURT's direction, metres (a frag's blast: FRAG_FROM_M).
         public const float HIDDEN_FROM_M = 10f;
@@ -1727,7 +1728,9 @@ namespace WolfArena.Game.Online
                 }
                 return;
             }
-            PlayAt(NOISE_SHOT_SOUND, at, 2.0, UnityEngine.Random.Range(0.95f, 1.05f), 120.0);
+            MatchView v = View;
+            OnlineGun all = v != null && v.HasRound && v.Round.Gun < MatchProtocol.PickableCount ? OnlineGuns.Of(v.Round.Gun) : null;
+            PlayAt(all != null ? all.Sound : NOISE_SHOT_SOUND, at, 2.0, UnityEngine.Random.Range(0.95f, 1.05f), 120.0);
             Gunshot(f);
         }
 
