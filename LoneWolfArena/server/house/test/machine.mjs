@@ -116,7 +116,9 @@ export function machine({ cores = 2, memory = 8000000, dockerKey = '9DC858229FC7
     chmodSync(join(bin, name), 0o755);
   };
   stub('systemctl', '');
-  stub('apt-get', 'case "$*" in *docker-ce*) touch "$T/docker.there" ;; esac');
+  // (held: so many calls find the packages in the hand of another program, as at the first start of a new machine)
+  const held = 'n=$(cat "$T/held" 2>/dev/null || echo 0); [ "$n" = 0 ] || { echo $((n - 1)) >"$T/held"; echo "E: Could not get lock. It is held by process 1234" >&2; exit 100; }';
+  stub('apt-get', `case "$*" in *' update') ${held} ;; *docker-ce*) touch "$T/docker.there" ;; esac`);
   stub('dpkg-query', '[ -e "$T/docker.there" ] || exit 1; printf installed');
   stub('gpg', `for k in ${dockerKey}; do printf 'pub:-:4096:1:8D81803C0EBFCD88:1487788586:::-:::scESCA::::::23::0:\\nfpr:::::::::%s:\\nsub:-:4096:1:7EA0A9C3F273FCD8:1487788586::::::s::::::23:\\nfpr:::::::::D3306A018370199E527AE7997EA0A9C3F273FCD8:\\n' $k; done`);
   stub('docker', DOCKER);
@@ -133,7 +135,8 @@ while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; https://*) url=$1 ;; -w
 if [ -n "$f" ]; then cat "$T/door" 2>/dev/null || printf 401; exit; fi
 case "$url" in *download.docker.com*) echo a key >"$out" ;; *) [ -e "$T/order" ] || exit 22; cp "$T/order" "$out" ;; esac`);
   stub('journalctl', 'cat "$T/journal" 2>/dev/null || true');
-  for (const name of ['dpkg', 'fallocate', 'mkswap', 'swapon', 'swapoff', 'sysctl', 'chown']) stub(name, name === 'fallocate' ? 'touch "${@: -1}"' : '');
+  stub('dpkg', held);
+  for (const name of ['fallocate', 'mkswap', 'swapon', 'swapoff', 'sysctl', 'chown']) stub(name, name === 'fallocate' ? 'touch "${@: -1}"' : '');
   writeFileSync(join(root, 'etc/fstab'), 'LABEL=cloudimg-rootfs / ext4 defaults 0 1\n');
   writeFileSync(join(root, 'etc/os-release'), 'NAME="Ubuntu"\nVERSION_ID="24.04"\n');
   writeFileSync(join(root, 'proc/meminfo'), `MemTotal:       ${memory} kB\nMemFree:         100000 kB\nMemAvailable:   ${Math.round(memory * 0.6)} kB\nSwapTotal:       1048576 kB\nSwapFree:        1048576 kB\n`);

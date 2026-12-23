@@ -17,6 +17,15 @@ put() { # <file>: takes what comes in, if it is not there already (the file new:
   : >"$W/new"
 }
 
+again() { # <command ...>: until it works, for some minutes: a new machine's own first update may have the packages in its hand
+  local i
+  for ((i = 0; i < 30; i++)); do
+    ! "$@" || return 0
+    sleep "${PAUSE:-10}"
+  done
+  return 1
+}
+
 mkdir -p "$W/facts" "$W/seen" "$W/box"
 chown 1000:1000 "$W/seen" "$W/box" # (the keeper writes there, and runs as nobody in particular)
 ln -sfn "at/$(val COMMIT)/LoneWolfArena/server" "$W/now.new"
@@ -112,9 +121,9 @@ Components: stable
 Signed-By: $K
 END
   step '4 Docker, its packages'
-  dpkg --force-confold --configure -a # (an install that a restart cut off)
-  apt-get -q -o Acquire::Retries=5 -o DPkg::Lock::Timeout=600 update
-  apt-get -q -y -o Acquire::Retries=5 -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold --no-install-recommends install \
+  again dpkg --force-confold --configure -a # (an install that a restart cut off)
+  again apt-get -q -o Acquire::Retries=5 -o DPkg::Lock::Timeout=600 update
+  again apt-get -q -y -o Acquire::Retries=5 -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold --no-install-recommends install \
     docker-ce docker-ce-cli containerd.io docker-compose-plugin chrony unattended-upgrades
 fi
 if [ -e "$W/new" ]; then

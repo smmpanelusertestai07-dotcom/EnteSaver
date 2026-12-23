@@ -111,6 +111,22 @@ test('Docker\'s signing key with another fingerprint: nothing is installed, and 
   assert.ok(!m.has('/etc/apt/keyrings/docker.asc'));
 });
 
+test('a new machine that is busy with its own first update: the setup waits for the packages, and does not call that a fault', () => {
+  const m = machine();
+  m.set('held', '3\n');
+  m.run('start');
+  const r = m.run('begin');
+  assert.equal(r.code, 0, r.said);
+  assert.doesNotMatch(r.said, /FAILED/);
+  assert.equal(m.read('/run/house.state'), `done ${repository().first}\n`);
+  // and one that never lets go of them is a fault, said where it is; the service then tries it all again
+  const never = machine();
+  never.set('held', '999\n');
+  never.run('start');
+  assert.notEqual(never.run('begin').code, 0);
+  assert.match(never.read('/run/house.state'), /^FAILED at: 4 Docker, its packages/);
+});
+
 test('another system than Ubuntu 24.04 is said at once', () => {
   const m = machine();
   m.run('start');
