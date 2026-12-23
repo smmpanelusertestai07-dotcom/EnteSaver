@@ -157,6 +157,22 @@ class HowItIsWritten(unittest.TestCase):
         t.becomes(self.PAGE, "A Wolf Arena fighter, of a WOLF ARENA team\n", "A Sample Named fighter, of a SAMPLE NAMED team\n")
         self.assertEqual([rename.article(w) for w in ("unit", "hour", "one", "Ice", "Zoo", "UMBRA")], ["a", "an", "a", "an", "a", "an"])
 
+    def test_an_abbreviation_in_the_name_keeps_its_capitals(self):
+        """It is given as it is to be read, small letters beside it; a name all in capitals gets one capital a word, and that is said."""
+        rows = ("name", "name in one word: the APK", "folders, assemblies and files")
+        before = "WOLF ARENA, Wolf Arena, wolf arena, 'Wolf%20Arena', WolfArena-1.0.0.apk, a Wolf Arena team of a WOLF ARENA\n"
+        for name, after in (("Sample QX", "SAMPLE QX, Sample QX, sample qx, 'Sample%20QX', SampleQX-1.0.0.apk, a Sample QX team of a SAMPLE QX\n"),
+                            ("FX Sample", "FX SAMPLE, FX Sample, fx sample, 'FX%20Sample', FXSample-1.0.0.apk, an FX Sample team of an FX SAMPLE\n"),
+                            ("UK sample", "UK SAMPLE, UK Sample, uk sample, 'UK%20Sample', UKSample-1.0.0.apk, a UK Sample team of a UK SAMPLE\n"),
+                            ("SAMPLE QX", "SAMPLE QX, Sample Qx, sample qx, 'Sample%20Qx', SampleQx-1.0.0.apk, a Sample Qx team of a SAMPLE QX\n")):
+            t = Tree(self, *rows)
+            values = ["--name", name, *SAMPLE[2:]]
+            t.becomes(self.PAGE, before, after, values=values)
+            said = t.run("--check", values=values, code=0)
+            self.assertIn("CHANGE: 0 places", said)
+            self.assertEqual('--name "Sample QX"' in said, name == "SAMPLE QX", said)
+        self.assertIn('--name "AB Cd"', Tree(self, *rows).run("--check", values=["--name", "AB CD", *SAMPLE[2:]], code=0))
+
     def test_the_package_with_every_kind_of_dot(self):
         t = Tree(self, "package")
         t.becomes(SCRIPTS + "Core/X.cs", r'"com.lonewolf.arena" "com.lonewolf.arena.unity" "COM.LONEWOLF.ARENA" "\tcom.lonewolf.arena"' + "\n",

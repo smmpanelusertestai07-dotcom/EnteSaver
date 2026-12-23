@@ -15,7 +15,7 @@ WORD = the same in one word and small letters, DOMAIN = the bare domain. Before 
     Two copies at two places, one with the owner, compared by sha256sum: without this key the game never gets an update.
  4. Every branch is merged, the tests are green, the tree is clean. words.sample.txt is copied out of the repository and filled in.
  5. python3 LoneWolfArena/tools/rename/rename.py --name "NAME" --short FIRSTWORD --package a.b.c --domain DOMAIN \
-      --cert NUMBER --words FILE --check
+      --cert NUMBER --words FILE --check        (a NAME that holds an abbreviation: as it is to be read, "Two WDS")
     It may say neither NOT KNOWN (a place without a row: the row goes into table.txt, no place is changed by hand) nor OPEN (an old
     word without a new one). Then the same with --write, and with --check again: 0 places. git diff --stat shows no .meta file, no
     picture, and of the old game export_presets.cfg and tools/ci/emulator_test.sh alone. Commit. A branch merged later, or goldens

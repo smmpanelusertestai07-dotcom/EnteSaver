@@ -4,7 +4,7 @@
     rename.py --name "TWO WORDS" --short WORD --package a.b.c --domain example.com
               [--cert SHA256] [--words FILE] --check | --write [--root DIR] [--places] [--kept]
 
-  --name     the new name, in letters and spaces (HOW IT IS WRITTEN below)
+  --name     the new name, in letters and spaces; with an abbreviation in it as it is to be read, "Two WDS" (HOW IT IS WRITTEN)
   --short    the one word that stands for it where the old short name stood (the test app's label)
   --package  the new Android package; the test apps and the build stamp get the same endings as before
   --domain   the new domain; the servers' names on it are table.txt's rows [address ...]
@@ -22,7 +22,8 @@ So after a merge it is simply run again: it changes what is new, leaves what is 
 
 HOW IT IS WRITTEN: a place keeps its own way of writing: TWO WORDS, Two Words, two words, TwoWords, twowords,
 Two%20Words, a phrase that a line end parts, a package with dots, slashes or escaped dots, a text as the hex digits of its
-bytes (some goldens hold what the old game said in this way). "a" and "an" before the name follow the new word.
+bytes (some goldens hold what the old game said in this way). "a" and "an" before the name follow the new word. A name
+given all in capitals is "Two Wds" in a sentence; one given with small letters keeps the capitals it was given with.
 What it never touches: file and folder names, .meta files (so every GUID stays), line endings, encodings and a file's
 own rights. Only this folder's files name the old words after a run.
 
@@ -115,21 +116,27 @@ class New:
 
     @property
     def title(self):
-        return " ".join(w[:1].upper() + w[1:].lower() for w in self.words)
+        return titled(" ".join(self.words))
 
     @property
     def joined(self):
         return self.title.replace(" ", "")
 
 
-def cased(old, new):
-    """`new` (words with spaces) in the letter case of `old`: all capitals, no capital, or a capital a word."""
+def titled(text):
+    """A capital a word. A text that has capitals and small letters keeps its capitals: "Two WDS" has an abbreviation."""
+    keep = text not in (text.upper(), text.lower())
+    return " ".join(w[:1].upper() + (w[1:] if keep else w[1:].lower()) for w in text.split(" "))
+
+
+def cased(old, new, title=None):
+    """`new` (words with spaces) in the letter case of `old`: all capitals, no capital, or a capital a word (`title`)."""
     letters = [c for c in old if c.isalpha()]
     if letters and all(c.isupper() for c in letters):
         return new.upper()
     if letters and all(c.islower() for c in letters):
         return new.lower()
-    return " ".join(w[:1].upper() + w[1:].lower() for w in new.split(" "))
+    return title or titled(new)
 
 
 def spaced(old, new):
@@ -150,7 +157,9 @@ def dotted(old, new):
 
 
 def article(word):
-    """"a" or "an" before `word`."""
+    """"a" or "an" before `word`; two or three capitals are read letter by letter ("an FX", "a UK")."""
+    if re.match(r"[A-Z]{2,3}(?![A-Za-z])", word):
+        return "an" if word[0] in "AEFHILMNORSX" else "a"
     w = word.lower()
     if w.startswith(("one", "once", "eu", "uni", "use", "usu", "uti", "ura")):
         return "a"
@@ -289,7 +298,7 @@ class Row:
         """What @key@ stands for; `match`: the place, for the keys that end in "~" (written as it was there)."""
         new = self.new
         plain = {"NAME": new.upper, "Name": new.title, "name": new.title.lower(), "Joined": new.joined, "JOINED": new.joined.upper(),
-                 "joined": new.joined.lower(), "SHORT": new.short.upper(), "Short": new.short.capitalize(), "short": new.short.lower(),
+                 "joined": new.joined.lower(), "SHORT": new.short.upper(),
                  "package": new.package, "domain": new.domain, "cert": new.cert,
                  "package_parts": '", "'.join(new.package.split(".")),
                  "package_end": new.package[-15:].replace(".", "\\.")}      # (all a phone writes of an app's name in a crash's line)
@@ -301,11 +310,9 @@ class Row:
             return None
         there = match.groupdict().get("n") or match.group(0)
         if key == "name~":
-            return spaced(there, cased(there, new.title))
+            return spaced(there, cased(there, new.title, new.title))
         if key == "joined~":
-            return cased(there, new.title).replace(" ", "")
-        if key == "short~":
-            return cased(there, new.short)
+            return cased(there, new.title, new.title).replace(" ", "")
         if key == "package~":
             return dotted(there, new.package.upper() if there.isupper() else new.package)
         if key == "domain~":
@@ -640,7 +647,7 @@ def one_text(path, text, rows, words, work, once, at=None):
                 before = ARTICLE.search(text, max(0, a - 8), a)
                 if before and taken.free(before.start(), a):
                     said = before.group(1)
-                    want = article(new.lstrip())
+                    want = article(row.new.title if row.becomes == "@name~@" else new.lstrip().lower())
                     if said.lower() != want:
                         want = want.upper() if said.isupper() and new[:2].isupper() and len(want) > 1 else want
                         new = (want[:1].upper() + want[1:] if said[0].isupper() else want) + before.group(2) + new
@@ -805,6 +812,11 @@ def warnings(root, new):
     out = []
     if len(new.upper) > 13:
         out.append("the name has %d characters: a phone's home screen shows about 11 to 13 of them" % len(new.upper))
+    letters = [w for w in new.words if len(w) < 4 and w.isupper()]
+    if letters and new.title != " ".join(new.words):
+        keep = letters if len(letters) < len(new.words) else letters[:1]
+        out.append('in a sentence the name is "%s"; if %s is an abbreviation, give the name as it is to be read: --name "%s"'
+                   % (new.title, " or ".join(keep), " ".join(w if w in keep else titled(w) for w in new.words)))
     folded = re.sub(r"[^a-z]", "", new.title.lower()).replace("l", "i").replace("rn", "m").replace("vv", "w")
     if len(folded) < 6:
         out.append('the name is short: with the setting reserved_names on, a player name that holds "%s" is refused' % new.joined.lower())
@@ -834,7 +846,7 @@ def by_row(places):
 
 def say(work, rows, new, args, write):
     order = {r.name: i for i, r in enumerate(rows)}
-    print("NEW: %s | %s | %s | %s | %s" % (new.upper, new.joined, new.short.upper(), new.package, new.domain))
+    print("NEW: %s | %s | %s | %s | %s | %s" % (new.upper, new.title, new.joined, new.short.upper(), new.package, new.domain))
     print("CHANGE: %d places in %d files" % (len(work.changed), len(work.texts)))
     for name, places in sorted(by_row(work.changed).items(), key=lambda x: order[x[0]]):
         print("  %-34s %5d in %3d files" % (name, len(places), len({p.path for p in places})))
