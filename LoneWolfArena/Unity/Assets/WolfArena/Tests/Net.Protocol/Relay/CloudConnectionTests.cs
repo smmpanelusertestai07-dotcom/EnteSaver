@@ -953,7 +953,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         [Test]
         public void ARequestThatCannotBeAnsweredNowIsALinkThatFailed()
         {
-            foreach (int status in new[] { 503, 500, 502, 404, 426, 429, 0 })
+            foreach (int status in new[] { 503, 500, 502, 404, 426, 429, 302, 0 })
             {
                 var r = new RelayRig(1);
                 r.C.StartLobby();

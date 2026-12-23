@@ -86,10 +86,10 @@ namespace WolfArena.Net.Tests
                     lock (all)
                         all.Add(conn);
                     string refusal = Refusal;
-                    bool open = conn.Handshake(refusal);
-                    if (conn.Head != null)
-                        Requests.Enqueue(conn.Head);
-                    if (open)
+                    bool asked = conn.ReadHead();
+                    if (asked)
+                        Requests.Enqueue(conn.Head);     // (before the answer: whoever has that finds the request here)
+                    if (asked && conn.Handshake(refusal))
                     {
                         conn.Start();
                         accepted.Add(conn);
@@ -149,8 +149,8 @@ namespace WolfArena.Net.Tests
             stream = client.GetStream();
         }
 
-        /// <summary>Reads the request and answers it: with a link, or with `refusal` (LocalWsServer.Refusal); whether it is a link.</summary>
-        internal bool Handshake(string refusal = null)
+        /// <summary>Reads the request (Head); false when the client hung up first.</summary>
+        internal bool ReadHead()
         {
             var head = new StringBuilder();
             while (!head.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal))
@@ -161,6 +161,12 @@ namespace WolfArena.Net.Tests
                 head.Append((char)b);
             }
             Head = head.ToString();
+            return true;
+        }
+
+        /// <summary>Answers the request: with a link, or with `refusal` (LocalWsServer.Refusal); whether it is a link.</summary>
+        internal bool Handshake(string refusal)
+        {
             if (refusal != null)
             {
                 byte[] no = Encoding.ASCII.GetBytes(refusal.Length > 0 ? "HTTP/1.1 " + refusal + "\r\nContent-Length: 2\r\n\r\nno" : "");
@@ -168,7 +174,7 @@ namespace WolfArena.Net.Tests
                 return false;
             }
             string key = null;
-            string[] lines = head.ToString().Split(new[] { "\r\n" }, StringSplitOptions.None);
+            string[] lines = Head.Split(new[] { "\r\n" }, StringSplitOptions.None);
             Path = lines[0].Split(' ')[1];
             foreach (string line in lines)
             {

@@ -340,6 +340,25 @@ namespace WolfArena.Net.Tests
             ws.Close(-1);
         }
 
+        /// <summary>An answer that names another address is no link, and nobody is asked there: the lines go to the address the link
+        /// was opened for and to no other.</summary>
+        [TestCase("301 Moved Permanently", 301)]
+        [TestCase("302 Found", 302)]
+        [TestCase("307 Temporary Redirect", 307)]
+        public void AnotherAddressInTheAnswerIsNotAsked(string refusal, int status)
+        {
+            using (var other = new LocalWsServer())
+            {
+                foreach (string scheme in new[] { "ws://", "http://" })
+                {
+                    UnityWebSocketPeer ws = Refused(refusal + "\r\nLocation: " + other.Url().Replace("ws://", scheme), Lines);
+                    Assert.That(ws.GetHandshakeStatus(), Is.EqualTo(status));
+                }
+                Assert.That(server.Requests.Count, Is.EqualTo(4), "two tries, each asked twice");
+                Assert.That(other.Requests, Is.Empty);
+            }
+        }
+
         /// <summary>A link that brings no lines (the match server's) is asked for once: who refused it does not matter there.</summary>
         [Test]
         public void ARefusedRequestWithoutLinesIsNotAskedAgain()
