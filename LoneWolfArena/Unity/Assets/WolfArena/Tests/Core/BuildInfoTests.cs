@@ -100,12 +100,12 @@ namespace WolfArena.Core.Tests
         public void TheUnityTestAppNumbersItsOwnBuilds()
         {
             // Build n: version code 1000 + n (above every code a release may carry), name "<Version>-unity.<n>".
-            // UNITY-TEST-1 went out as 1001: the next test build is 2.
-            Assert.That(BuildInfo.UnityBuild, Is.EqualTo(2));
-            Assert.That(BuildInfo.UnityVersionCode, Is.EqualTo(1002));
+            // UNITY-TEST-1 went out as 1001; this is the third test app.
+            Assert.That(BuildInfo.UnityBuild, Is.EqualTo(3));
+            Assert.That(BuildInfo.UnityVersionCode, Is.EqualTo(1003));
             Assert.That(BuildInfo.UnityVersionCode, Is.EqualTo(BuildInfo.TestCodeBase + BuildInfo.UnityBuild));
             Assert.That(BuildInfo.UnityVersionCode, Is.GreaterThan(BuildInfo.VersionCode));
-            Assert.That(BuildInfo.UnityVersionName, Is.EqualTo("1.14.1-unity.2"));
+            Assert.That(BuildInfo.UnityVersionName, Is.EqualTo("1.14.1-unity.3"));
             Assert.That(BuildInfo.UnityVersionName,
                 Is.EqualTo(BuildInfo.Version + "-unity." + BuildInfo.UnityBuild.ToString(CultureInfo.InvariantCulture)));
         }
@@ -115,7 +115,7 @@ namespace WolfArena.Core.Tests
         {
             // 31 (an early test APK of 1.14.0) and 1001 (UNITY-TEST-1, "1.14.0-unity.1"); a build that goes out adds its
             // code there, and this test then wants UnityBuild one higher.
-            Assert.That(BuildInfo.IssuedTestCodes, Does.Contain(1001));
+            Assert.That(BuildInfo.IssuedTestCodes, Does.Contain(1001).And.Contain(1002));
             Assert.That(BuildInfo.IssuedTestCodes, Does.Contain(31));
             foreach (int issued in BuildInfo.IssuedTestCodes)
                 Assert.That(BuildInfo.UnityVersionCode, Is.GreaterThan(issued), "a test code that went out: " + issued);

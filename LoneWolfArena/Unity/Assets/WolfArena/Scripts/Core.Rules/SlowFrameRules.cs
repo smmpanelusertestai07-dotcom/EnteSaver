@@ -1,0 +1,128 @@
+// A test build's watch over long pictures (frames), its engine-free half (App/SpeedTest/SlowFrames is the engine's; never
+// in a release build, no Godot source): which pictures are told, how the engine's late answer about a picture's parts finds
+// it, and the line the log gets. In a normal picture nothing is allocated; a line is made only for a picture that has
+// already hung, and for so many of a match at most.
+using System;
+using System.Globalization;
+using System.Text;
+using WolfArena.Core;
+
+namespace WolfArena.Core.Rules
+{
+    /// <summary>The watch over long pictures (see the file's head).</summary>
+    public sealed class SlowFrameRules
+    {
+        /// <summary>The word in front of its lines in the log.</summary>
+        public const string TAG = "SLOWFRAME";
+
+        /// <summary>The most lines of a match (and of the time between two).</summary>
+        public const int MOST_LINES = 60;
+
+        /// <summary>The pictures a line waits for the answer about its parts (the engine has it some pictures later); then it
+        /// is told without them.</summary>
+        public const int WAIT = 8;
+
+        /// <summary>The long pictures that can wait at once (more in WAIT pictures: the oldest is told as it is).</summary>
+        public const int PENDING = 4;
+
+        struct Slow
+        {
+            public bool On;
+            public double Ms, At, Main, Draw, Gpu;
+            public int Marks, Garbage, Waited;
+            public string Phase, Scene;
+        }
+
+        readonly Slow[] slow = new Slow[PENDING];
+        readonly StringBuilder text = new StringBuilder(256);
+        int left = MOST_LINES;
+        int next;               // where the next one goes: the oldest
+
+        /// <summary>The lines this match may still have.</summary>
+        public int Left => left;
+
+        /// <summary>A match begins, or is over: its own MOST_LINES from here on.</summary>
+        public void Begin()
+        {
+            left = MOST_LINES;
+        }
+
+        /// <summary>Whether a picture of `ms` is told: longer than a hang is felt, not while something loads.</summary>
+        public static bool Told(double ms, bool loading) => ms > SpeedTestRules.LONG_MS && !loading;
+
+        /// <summary>
+        /// A long picture (Told): `marks` what else happened in it (FrameMarks), `garbage` how many collections, `phase` and
+        /// `at` the match's phase and the seconds since its fight began (below 0: not in a match), `scene` the scene. Returns
+        /// the line of one that had to make room for it, else null.
+        /// </summary>
+        public string Long(double ms, int marks, int garbage, string phase, double at, string scene)
+        {
+            string line = slow[next].On ? Tell(next) : null;
+            slow[next] = new Slow
+            {
+                On = true, Ms = ms, Marks = marks, Garbage = garbage, Phase = phase ?? "", At = at, Scene = scene ?? "",
+                Main = double.NaN, Draw = double.NaN, Gpu = double.NaN,
+            };
+            next = (next + 1) % PENDING;
+            return line;
+        }
+
+        /// <summary>
+        /// The engine's answer about a picture that took `total` ms: its parts (the processor's main and drawing part, the
+        /// graphics chip; 0 or NaN: not known). It belongs to the oldest waiting picture that long (within a twentieth, or
+        /// 3 ms); other pictures' answers are passed by. Returns that picture's line, else null.
+        /// </summary>
+        public string Parts(double total, double main, double draw, double gpu)
+        {
+            if (!(total > 0.0))
+                return null;
+            for (int n = 0; n < PENDING; n++)
+            {
+                int i = (next + n) % PENDING;
+                if (!slow[i].On || Math.Abs(slow[i].Ms - total) > Math.Max(3.0, 0.05 * slow[i].Ms))
+                    continue;
+                slow[i].Main = main;
+                slow[i].Draw = draw;
+                slow[i].Gpu = gpu;
+                return Tell(i);
+            }
+            return null;
+        }
+
+        /// <summary>One more picture went by: the line of one that has waited WAIT of them, else null.</summary>
+        public string Step()
+        {
+            string line = null;
+            for (int n = 0; n < PENDING; n++)
+            {
+                int i = (next + n) % PENDING;
+                if (slow[i].On && ++slow[i].Waited >= WAIT && line == null)
+                    line = Tell(i);
+            }
+            return line;
+        }
+
+        // The line of the i-th, which goes; null once the match has had its lines.
+        string Tell(int i)
+        {
+            Slow s = slow[i];
+            slow[i] = default;
+            if (left <= 0)
+                return null;
+            left--;
+            text.Clear();
+            text.Append(TAG).Append(' ').Append(SpeedTestReport.Whole(s.Ms)).Append(" ms: cpu ").Append(Part(s.Main))
+                .Append(" draw ").Append(Part(s.Draw)).Append(" gpu ").Append(Part(s.Gpu)).Append(", garbage ")
+                .Append(s.Garbage.ToString(CultureInfo.InvariantCulture)).Append(", ");
+            if (s.At >= 0.0)
+                text.Append(s.Phase).Append(' ').Append(SpeedTestReport.One(s.At)).Append(" s, ");
+            text.Append(s.Scene).Append(", with ");
+            FrameMarks.Write(s.Marks, text);
+            if (left == 0)
+                text.Append(" (the last line of this match)");
+            return text.ToString();
+        }
+
+        static string Part(double ms) => ms > 0.0 ? SpeedTestReport.One(ms) : "-";
+    }
+}
