@@ -381,8 +381,8 @@ namespace WolfArena.UI
         readonly EventCallback<PointerCancelEvent> onCancel;
         readonly EventCallback<PointerCaptureEvent> onTaken;
         readonly EventCallback<PointerCaptureOutEvent> onGivenBack;
-        readonly EventCallback<DetachFromPanelEvent> onDetach;
-        VisualElement root, holder;
+        readonly EventCallback<DetachFromPanelEvent> onDetach, onPressedGone;
+        VisualElement root, holder, pressed;
 
         static FingerWatch() => Application.focusChanged += OnAppFocus;
 
@@ -400,6 +400,7 @@ namespace WolfArena.UI
             onTaken = e => { if (e.pointerId == Pointer) HeldBy(e.target as VisualElement); };
             onGivenBack = e => { if (e.pointerId == Pointer && e.target == holder) HeldBy(null); };
             onDetach = _ => End(false);
+            onPressedGone = _ => { if (root.panel.GetCapturingElement(Pointer) == null) root.CapturePointer(Pointer); };
         }
 
         /// <summary>The pointer followed now, or PointerId.invalidPointerId.</summary>
@@ -433,6 +434,12 @@ namespace WolfArena.UI
         public void Stop()
         {
             if (Pointer == PointerId.invalidPointerId) return;
+            if (pressed != null)
+            {
+                pressed.UnregisterCallback(onPressedGone);
+                if (root.panel != null && root.HasPointerCapture(Pointer)) root.ReleasePointer(Pointer);
+                pressed = null;
+            }
             Pointer = PointerId.invalidPointerId;
             HeldBy(null);
             root.UnregisterCallback(onDown, TrickleDown.TrickleDown);
@@ -451,6 +458,18 @@ namespace WolfArena.UI
             if (Pointer == PointerId.invalidPointerId) return;
             Stop();
             ended?.Invoke(cameUp);
+        }
+
+        /// <summary>The finger went down on `element`. If that leaves the panel while the finger is down (a pop-up that a
+        /// press beside it closes, a page that goes) and no other element has the finger, the root takes it until it is up:
+        /// in Godot such a finger is nobody's either. UI Toolkit would give its release to the element that is gone (it
+        /// keeps what the press came upon, when no move came before it, until the pointer moves), and that calls nobody: the
+        /// finger seemed to be down still, and the next press on the very same spot was taken for this one once more.</summary>
+        void WentDownOn(VisualElement element)
+        {
+            if (element == null || element == root) return;
+            pressed = element;
+            pressed.RegisterCallback(onPressedGone);
         }
 
         /// <summary>`element` took the pointer (null: nobody has it): from now on only it gets the finger's events.</summary>
@@ -537,8 +556,13 @@ namespace WolfArena.UI
             if (touch < 0 || touch >= touches.Length) return;   // a mouse presses once
             var finger = touches[touch] ??= new FingerWatch(null, null, null);
             var panel = (e.currentTarget as VisualElement)?.panel;
-            if (finger.Pointer == e.pointerId && finger.root == panel?.visualTree) finger.OnDownAgain(e);
-            else finger.Follow(panel, e.pointerId, e.position);
+            if (finger.Pointer == e.pointerId && finger.root == panel?.visualTree)
+            {
+                finger.OnDownAgain(e);
+                return;
+            }
+            finger.Follow(panel, e.pointerId, e.position);
+            finger.WentDownOn(e.target as VisualElement);
         }
 
         // ------------------------------------------------------------------ the app loses the focus

@@ -12,10 +12,11 @@ namespace WolfArena.UI.Tests
     /// <summary>
     /// Two fingers that do whatever two fingers may, by the roll of a die (always the same one): they go down on
     /// anything, wobble, drag, flick, cross each other, come up in any order or are taken away, while the page under
-    /// them closes, hides, is built anew, switches a button off or opens a pop-up, or the app loses the focus. What the
-    /// buttons then report is what Godot's would (Hand: BaseButton's press_attempt and pressing_inside, ui.gd on_tap,
-    /// ScrollContainer's dead zone and its glide), no list moves that no finger dragged, and after each gesture nothing
-    /// is held, nothing is lit, no finger is remembered and the next tap is one press of the button under it.
+    /// them closes, hides, is built anew, switches a button off or opens a pop-up, a cover over it goes at the press, or
+    /// the app loses the focus. What the buttons then report is what Godot's would (Hand: BaseButton's press_attempt and
+    /// pressing_inside, ui.gd on_tap, ScrollContainer's dead zone and its glide), no list moves that no finger dragged,
+    /// and after each gesture nothing is held, nothing is lit, no finger is remembered and the next tap is one press of
+    /// the button under it.
     /// </summary>
     public partial class ListTouchTests
     {
@@ -239,6 +240,9 @@ namespace WolfArena.UI.Tests
                 return new Vector2(Mathf.Round(r.xMin + 3f + (float)dice.NextDouble() * (r.width - 6f)), Mathf.Round(r.yMin + 3f + (float)dice.NextDouble() * (r.height - 6f)));
             }
 
+            // two fingers are never as near as this (FingerWatch.FINGER: a release has the place of the last one that moved)
+            bool Near(Vector2 at, int other) => hands[other].Down && Vector2.Distance(at, hands[other].At) < 50f;
+
             Vector2 Next(int f)
             {
                 var h = hands[f];
@@ -247,7 +251,7 @@ namespace WolfArena.UI.Tests
                 to = new Vector2(Mathf.Clamp(Mathf.Round(to.x), 5f, 1275f), Mathf.Clamp(Mathf.Round(to.y), 5f, 715f));
                 if (Mathf.Abs(Mathf.Abs(to.y - h.From.y) - UiKit.SCROLL_DEADZONE) < 1f)
                     to.y = h.From.y;           // (the dead zone's edge itself: ADragScrollsTheListAndPressesNothing)
-                return to;
+                return Near(to, 1 - f) ? h.At : to;
             }
 
             void Move(int f, bool frame = true)
@@ -307,6 +311,14 @@ namespace WolfArena.UI.Tests
                         if (hands[1 - f].Down && Roll(2) == 0)
                             continue;
                         var at = Somewhere();
+                        if (Near(at, 1 - f))
+                            continue;
+                        if (Roll(8) == 0)
+                        {
+                            var cover = Placed(new VisualElement { name = "a cover that goes at the press" }, 0f, 0f, 1280f, 720f);
+                            cover.RegisterCallback<PointerDownEvent>(_ => cover.RemoveFromHierarchy());
+                            ScreenTree.LayOut(root);
+                        }
                         said.Add("finger " + f + " down at " + P(at) + " on " + (Around<UiButton>(root.panel.Pick(at))?.name ?? root.panel.Pick(at)?.name ?? "nothing"));
                         Pressed(f, at);
                         phone.Down(at, f);

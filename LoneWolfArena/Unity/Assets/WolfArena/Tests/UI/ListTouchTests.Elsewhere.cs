@@ -74,6 +74,93 @@ namespace WolfArena.UI.Tests
             Assert.That(log, Is.EqualTo(new[] { "ROW 3" }), "the next tap does");
         }
 
+        /// <summary>A pop-up that goes at the press beside it (the lobby's TEAM box) leaves its finger to nobody, and the page
+        /// hears of the finger's end. UI Toolkit keeps the release for what the press came upon, though that is gone, when no
+        /// move came before the press (a tap on the very spot of the last one): the page heard nothing, and the next tap
+        /// there was taken for the same press once more.</summary>
+        [Test]
+        public void TheTapAfterOneThatClosedAPopupCounts(
+            [Values("a pop-up", "a part of a pop-up", "a button")] string on,
+            [Values("it comes up", "it moves and comes up", "the phone takes it away", "the app loses the focus")] string end)
+        {
+            var rows = Buttons(14);
+            var sc = List(PLACE, rows);
+            root.Add(sc);
+            Show(sc);
+            phone.TapOn(rows[2]);                // (the next press there comes without a move)
+            log.Clear();
+            var at = PhoneTouch.On(rows[2]);
+            var popup = Placed(on == "a button" ? Buttons(1, "OVER ")[0] : new VisualElement { name = "Popup" }, 0f, 0f, 1280f, 720f);
+            var pressed = popup;
+            if (on == "a part of a pop-up")
+            {
+                pressed = new VisualElement { name = "Part" };
+                pressed.style.height = 720f;
+                popup.Add(pressed);
+            }
+            // (a button lets nobody after it hear of its press)
+            popup.RegisterCallback<PointerDownEvent>(_ => popup.RemoveFromHierarchy(), on == "a button" ? TrickleDown.TrickleDown : TrickleDown.NoTrickleDown);
+            ScreenTree.LayOut(root);
+            Assert.That(root.panel.Pick(at), Is.EqualTo(pressed));
+            phone.Down(at);
+            Assert.That(popup.panel, Is.Null, "the press closes it");
+            switch (end)
+            {
+                case "it comes up":
+                    phone.Up();
+                    break;
+                case "it moves and comes up":
+                    phone.Slide(at - new Vector2(0f, 120f), 4);
+                    phone.Up();
+                    break;
+                case "the phone takes it away":
+                    phone.Cancel();
+                    break;
+                default:
+                    phone.LoseTheFocus();
+                    phone.GetTheFocus();
+                    break;
+            }
+            Assert.That(OpenWatches(), Is.Empty, "the finger is gone");
+            Assert.That(root.panel.GetCapturingElement(PointerId.touchPointerIdBase), Is.Null, "and nobody has it");
+            Assert.That(log, Is.Empty, "it pressed nothing");
+            Assert.That(sc.ScrollVertical, Is.EqualTo(0f), "and dragged nothing");
+            // (back in the app, a touch on the very pixel of the last one comes to the panel's corner: the Input System's own)
+            phone.Tap(end == "the app loses the focus" ? at + new Vector2(8f, 4f) : at);
+            Assert.That(log, Is.EqualTo(new[] { "ROW 2" }), "the next tap");
+            AssertDark(rows, "after it");
+        }
+
+        /// <summary>A row whose text is made anew under the finger keeps the finger.</summary>
+        [Test]
+        public void WhatHasTheFingerKeepsItWhenOnlyAPartOfItGoes(
+            [Values("a button", "a line of UiKit.OnTap")] string on, [Values("at the press", "while it rests")] string when)
+        {
+            VisualElement target = on == "a button" ? Buttons(1)[0] : new UiPanel { name = "Line" };
+            if (on != "a button")
+                UiKit.OnTap(target, () => log.Add("ROW 0"), 0);
+            Placed(target, 100f, 100f, 400f, 80f);
+            var part = new VisualElement { name = "Part" };
+            part.style.position = Position.Absolute;
+            part.style.width = 400f;
+            part.style.height = 80f;
+            target.Add(part);
+            if (when == "at the press")
+                part.RegisterCallback<PointerDownEvent>(_ => part.RemoveFromHierarchy());
+            ScreenTree.LayOut(root);
+            var at = PhoneTouch.On(target);
+            Assert.That(root.panel.Pick(at), Is.EqualTo(part));
+            phone.Down(at);
+            phone.Frame();
+            part.RemoveFromHierarchy();
+            phone.Frame();
+            phone.Up();
+            Assert.That(log, Is.EqualTo(new[] { "ROW 0" }), "the tap counts all the same");
+            phone.Tap(at);
+            Assert.That(log.Count, Is.EqualTo(2), "and so does the next one");
+            AssertDarkAll("after them");
+        }
+
         [Test]
         public void APressOnTheBarsGroovePagesOnce()
         {
