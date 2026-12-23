@@ -771,6 +771,58 @@ namespace WolfArena.App.Tests
             Assert.That(InMemory(icon), Is.False, "the match's picture in the lobby");
         }
 
+        static HashSet<string> SoundsInMemory() => new HashSet<string>(Resources.FindObjectsOfTypeAll<AudioClip>().Select(c => c.name));
+
+        /// <summary>The boot screen asks for the game's files at once and nothing holds one of them before all are in
+        /// (BootLoads.Finish): a sweep meanwhile throws away what has come, and the boot loads it all again on the main thread,
+        /// the screen frozen. A phone short of memory, or one that warns meanwhile, sweeps as the next scene comes.</summary>
+        [UnityTest]
+        public IEnumerator TheBootsFilesStayWhileTheyLoad([Values(false, true)] bool warned)
+        {
+            Audio.ResetForTests();                              // (what another test's match and boot left in memory)
+            foreach (LoadingCache held in Resources.FindObjectsOfTypeAll<LoadingCache>())
+                Object.DestroyImmediate(held.gameObject);
+            yield return Resources.UnloadUnusedAssets();
+            HashSet<string> before = SoundsInMemory();
+            List<string> sounds = BootLoads.SOUNDS.Where(s => !before.Contains(s)).ToList();
+            Assert.That(sounds, Has.Count.GreaterThan(4), "sounds that nobody holds");
+            string art = NotInMemory(1, PAGES)[0];
+            PhoneHost.MemoryMb = () => warned ? 5600 : 2800;
+            var boot = new BootLoads();
+            try
+            {
+                host.EnterScene(SceneNames.Loading);
+                UiKit.Texture(art);
+                boot.Start();                                   // (LoadingEntry's start, before the host's first frame)
+                host.Step(1.0 / 60.0);
+                if (warned)
+                    host.Life.MemoryLow();
+                // asked for after a sweep would have been: in only once the sweep is over (looked at, a request loads its file)
+                ResourceRequest last = Resources.LoadAsync<Texture2D>("Art/UI/logo");
+                float until = Time.realtimeSinceStartup + 30f;
+                while (!last.isDone && Time.realtimeSinceStartup < until)
+                    yield return null;
+                yield return null;
+                yield return null;
+                Assert.That(sounds.Except(SoundsInMemory()), Is.Empty, "loaded, and gone before the boot could take them");
+                Assert.That(boot.Poll(), Is.EqualTo(1.0));
+                boot.Finish(out int kept, out int pending);
+                Assert.That(pending, Is.Zero);
+                Assert.That(kept, Is.GreaterThan(sounds.Count), "the sounds, the models");
+                Assert.That(InMemory(art), Is.True);
+
+                host.EnterScene(SceneNames.Login);
+                host.Step(1.0 / 60.0);
+                yield return UntilSwept(art);
+                Assert.That(InMemory(art), Is.False, "the boot's own picture goes as the next scene comes");
+                Assert.That(sounds.Except(SoundsInMemory()), Is.Empty, "what the boot took stays");
+            }
+            finally
+            {
+                Object.DestroyImmediate(LoadingCache.Holder().gameObject);
+            }
+        }
+
         /// <summary>The outfits that nobody wears in the next scene as well, and its sounds a moment later.</summary>
         [Test]
         public void APhoneShortOfMemoryLetsGoOfEachScenesSoundsAndOutfits([Values(2800, 3700)] int mb)

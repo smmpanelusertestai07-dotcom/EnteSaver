@@ -21,7 +21,8 @@
 //    unused assets swept and the garbage collected: what is on the screen stays. Never a full sweep in a fight, where it
 //    would be a hitch: it waits for the round's end, the pause menu or the next scene. A phone with 3 GB of memory or less,
 //    or one that was short of it once, does not wait for a warning (newer Androids send none): as a scene comes it lets go
-//    of what the one before it used, with a sweep in the new scene's first frame, and of that one's sounds a moment later;
+//    of what the one before it used, with a sweep in the new scene's first frame, and of that one's sounds a moment later.
+//    Nothing of it while the game starts: the boot screen's files are loading then, and a sweep would throw them away;
 //  - the storage full: a line for the player when a save failed (FileStore.WriteFailed), or at the start or a resume,
 //    while the files folder has less than 32 MB free (Core's DiskWatch; the saves themselves stay whole);
 //  - the network: a line when the internet went or came back, or a sign-in page holds the Wi-Fi, from what the player
@@ -337,7 +338,7 @@ namespace WolfArena.App
             UiKit.NewScene();
             CoinsFrame.For(null);         // (the COINS page's frame is the last lobby's: it would keep that whole lobby in memory)
             int mb = MemoryMb();
-            sceneDue = shortOfMemory || (mb > 0 && mb <= SMALL_PHONE_MB);
+            sceneDue = (shortOfMemory || (mb > 0 && mb <= SMALL_PHONE_MB)) && !Starting();
             if (sceneDue)
                 LetGoOfPictures(false);
             soundsT = sceneDue ? SOUNDS_S : 0.0;
@@ -608,6 +609,11 @@ namespace WolfArena.App
             if (!trim.Ask(now))
                 return;
             shortOfMemory = true;
+            if (Starting())
+            {
+                Say("memory low: the game starts, what it does not use goes with the next scene");
+                return;
+            }
             int pictures = LetGoOfPictures(!Audio.MatchScene(SceneName));
             int sounds = LetGoOfSounds(), outfits = LetGoOfOutfits();
             Say("memory low: let go of " + pictures.ToString(CultureInfo.InvariantCulture) + " pictures, "
@@ -616,6 +622,11 @@ namespace WolfArena.App
             sweepDue = true;
             SweepOutOfTheFight();
         }
+
+        /// <summary>The bootstrap's or the boot screen's scene is up: there is no scene before it to let go of, and nothing holds
+        /// the files of the boot that have come in until all have (BootLoads.Finish): swept, each would be loaded once more, on
+        /// the main thread and all in one frame.</summary>
+        bool Starting() => SceneName == SceneNames.Bootstrap || SceneName == SceneNames.Loading;
 
         /// <summary>The pictures of the scenes before this one leave the interface's caches, `itsOwn` too when asked (a match
         /// keeps its own: one that it shows again would be loaded in the fight). The login's pictures of the profile are made
