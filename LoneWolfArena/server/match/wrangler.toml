@@ -1,7 +1,7 @@
 # Wolf Arena match server (see src/cf/index.js and design/MATCH_SERVER.txt): the referee of every
 # online match, one Durable Object per room (MatchRoomObject, SQLite storage), and one matchmaker
-# (MatchmakerObject), created near India ("apac", a best-effort hint given when an object is first
-# reached). The D1 binding is the game's database, as wa-relay has it (this Worker has no
+# (MatchmakerObject), both made in Singapore, the nearest place to India that has objects
+# (src/cf/place.js). The D1 binding is the game's database, as wa-relay has it (this Worker has no
 # migrations of its own: the results go to wa-api, design RESULTS).
 # DEPLOY only on the owner's go, and before the wa-api that binds it (MATCH): ../DEPLOY_MATCH_CF.txt
 # has the order, the keys, the checks, the price and the way back. This host makes a match only while
