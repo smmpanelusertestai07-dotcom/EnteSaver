@@ -119,6 +119,77 @@ namespace WolfArena.UI.Tests
             Assert.That(page.Flow.Draft.FeeShown, Is.EqualTo(fee), "nothing was chosen");
         }
 
+        List<string> Named(string prefix)
+        {
+            var names = new List<string>();
+            foreach (VisualElement e in page.Query<VisualElement>().Where(v => v.name != null && v.name.StartsWith(prefix, System.StringComparison.Ordinal)).ToList())
+                names.Add(e.name);
+            return names;
+        }
+
+        /// The owner takes a team size of the paid rooms away, or changes the fees: a PAID room's form offers only what the server takes
+        /// (a free room's every size), and follows the change while it is open: where it stood, with the choice kept while it is still
+        /// offered and a line that says so when it is not (lobby_friends.gd _on_config_changed).
+        [Test]
+        public void ThePaidFormFollowsWhatTheServerOffers()
+        {
+            server.SizeList = new List<object> { 1L, 2L };
+            Open("room");
+            Assert.That(Named("RoomMode_"), Is.EqualTo(new[] { "RoomMode_1", "RoomMode_2", "RoomMode_4" }), "a free room: every size");
+            Open("room", paid: true);
+            Assert.That(Named("RoomMode_"), Is.EqualTo(new[] { "RoomMode_1", "RoomMode_2" }), "a paid one: the sizes offered");
+            Assert.That(Named("RoomFee_"), Is.EqualTo(new[] { "RoomFee_5", "RoomFee_10", "RoomFee_20", "RoomFee_50" }));
+            page.Flow.Draft.SetFee(20);
+            page.Flow.Draft.SetSize(2);
+            page.Note("SOMETHING THE PLAYER READS");
+            Scroll.ScrollVertical = 10000f;
+            window.LayOut();
+            float at = Scroll.ScrollVertical;
+            Assert.That(at, Is.GreaterThan(20f));
+
+            // the settings came again, the same: nothing is drawn anew
+            UiScroll before = Scroll;
+            server.TellConfig();
+            Assert.That(Scroll, Is.SameAs(before));
+
+            // other fees, the one picked still among them
+            server.FeeList = new List<object> { 20L, 100L };
+            server.TellConfig();
+            window.LayOut();
+            Assert.That(Named("RoomFee_"), Is.EqualTo(new[] { "RoomFee_20", "RoomFee_100" }));
+            Assert.That(page.Flow.Draft.Fee, Is.EqualTo(20));
+            Assert.That(page.NoteText, Is.EqualTo("SOMETHING THE PLAYER READS"), "nothing was taken from him");
+            Assert.That(Scroll.ScrollVertical, Is.EqualTo(at).Within(NEAR), "where it stood");
+
+            // the fee picked is gone
+            server.FeeList = new List<object> { 5L, 10L };
+            server.TellConfig();
+            Assert.That(page.Flow.Draft.Fee, Is.EqualTo(10));
+            Assert.That(UiLayout.GetMeta(page.Q("RoomFee_10"), "on"), Is.EqualTo(true));
+            Assert.That(page.NoteText, Is.EqualTo(ServerApi.FEE_GONE_TEXT));
+
+            // the team size picked is gone
+            server.SizeList = new List<object> { 1L };
+            server.TellConfig();
+            Assert.That(Named("RoomMode_"), Is.EqualTo(new[] { "RoomMode_1" }));
+            Assert.That(page.Flow.Draft.Size, Is.EqualTo(1));
+            Assert.That(page.NoteText, Is.EqualTo(ServerApi.SIZE_OFF_TEXT));
+
+            // a question over the form keeps its place; a free room's form does not change
+            page.Flow.CreatePage(true);
+            page.AskPin("123456", "ROOM", false, new GDict(), new GDict());
+            VisualElement question = page.Q("Modal");
+            server.FeeList = new List<object> { 50L };
+            server.TellConfig();
+            Assert.That(page.Q("Modal"), Is.SameAs(question));
+            page.Flow.CreatePage(false);
+            before = Scroll;
+            server.FeeList = new List<object> { 5L };
+            server.SizeList = new List<object> { 2L };
+            server.TellConfig();
+            Assert.That(Scroll, Is.SameAs(before));
+        }
+
         [Test]
         public void TheHeadNamesThePageAndExplainsIt()
         {
@@ -180,6 +251,33 @@ namespace WolfArena.UI.Tests
             At(page, "Rule_speed", form.x + 182f, fields + 56f, 190f, 48f);
             foreach (VisualElement e in page.Query<VisualElement>().Where(v => v is UiButton || v is UiLineEdit).ToList())
                 Assert.That(e.worldBound.xMax, Is.LessThanOrEqualTo(w + NEAR), e.name + " is on the screen");
+        }
+
+        static Vector2[] Points(Canvas2D art)
+        {
+            art.Rebuild();
+            var p = new Vector2[art.Geometry.VertexCount];
+            System.Array.Copy(art.Geometry.Positions, p, p.Length);
+            return p;
+        }
+
+        /// A PAID room's fees end with the PAID CUSTOM mark (the cup and its coin), before their "?" (room_create.gd RoomFeeMark).
+        [Test]
+        public void ThePaidMarkStandsBehindTheFees()
+        {
+            Open("room");
+            Assert.That(page.Q("RoomFeeMark"), Is.Null, "not on a free room's form");
+            Open("room", paid: true);
+            Rect last = page.Q("RoomFee_50").worldBound;
+            At(page, "RoomFeeMark", last.xMax + 14f, last.y, 40f, 56f);
+            At(page, "RoomHelp_fee", last.xMax + 66f, last.y, 56f, 56f);
+            var art = page.Q("RoomFeeMark").Q<Canvas2D>();
+            art.Size = art.contentRect.size;
+            var godots = new Canvas2D { Size = new Vector2(40f, 56f) };
+            godots.Draw += ci => PaidArt.DrawPaidIcon(ci, new Vector2(20f, 28f), 32f);
+            Vector2[] drawn = Points(art);
+            Assert.That(drawn, Is.Not.Empty);
+            Assert.That(drawn, Is.EqualTo(Points(godots)));
         }
 
         static PolyCanvas.Op[] Drawn(System.Action<PolyCanvas> draw)

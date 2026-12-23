@@ -62,6 +62,20 @@
 	}
 }
 
+# what the match server says of its processes: numbers only, behind the gate (never in the live front)
+(gated) {
+	@gated {
+		method GET
+		path_regexp ^/{$GATE}/match$
+	}
+	handle @gated {
+		rewrite * /state
+		reverse_proxy match:8080 {
+			import behind
+		}
+	}
+}
+
 # what every program behind the front is asked with: the caller's own address where Cloudflare would
 # put it, whatever the caller wrote there, and no header that speaks to the runtime itself (MF-...)
 (behind) {

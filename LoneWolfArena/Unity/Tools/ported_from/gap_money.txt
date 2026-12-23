@@ -1,0 +1,107 @@
+# The paid rooms' lane (22 Dec: what a paid room, BUY COINS and WITHDRAW still lacked before they are switched on):
+# "<path> <pin> <the file's last commit at the pin>", then what of it is ported here and where. The pin is main when the
+# lane began. The rest of each file is its own lane's (server.txt, rooms.txt, gap_rooms.txt, lobby.txt).
+scripts/lobby_friends.gd 3ee736e7 c3824e5   _on_config_changed and _paid_form_open: RoomsScreen.Create.cs OnConfigChanged, PaidFormOpen, RoomsFlow.FollowOffers.
+
+Where this port differs, and why:
+  EVERY ANSWER HAS ITS WORDS   Godot says SERVER NOT REACHABLE for every code its ERR_TEXT does not have. Here
+    (Scripts/Server/ServerApi.Answers.cs; ERR_TEXT stays Godot's, held by ServerConstsTests) "banned" (until when, or for
+    good: the words of a match search refused for the same ban), "kicked", "match_off", "adult", "update", "name" and
+    "clock" have words of their own (MORE_ERR_TEXT); an answer's fields are read where they say more than its code
+    (AnswerText: 403 "off" for a team size, or for this account alone after RESTORE COINS until a time; 429 "slow" for the
+    day's most paid rooms, or the day's spending limit); a code this build does not know says the server's own `msg`, else
+    the old line. SaysClosed: only an answer about the part itself opens NOT AVAILABLE RIGHT NOW and switches the part off
+    for the page (ServerApi.Queue.cs OnReply). "update" opens UPDATE NEEDED (RoomsFlow.PaidError). RESTORE COINS says THAT
+    CODE DID NOT WORK only for an answer with no words at all (CoinsTexts.RestoreError). BUY COINS' line wraps
+    (CoinsBuy.Start). Tests: Tests/Server/ServerAnswersTests.cs, Tests/UI/RoomsFlowTests.cs, Tests/UI/Coins/CoinsPagesTests.cs
+    TheAnswersOwnReasonIsShownWhole, Tests/UI/Search/SearchesTests.cs TheTextsOfASearchThatEnded.
+  A PHONE WHOSE DATE IS AHEAD   the server refuses a call signed with a time half a day or more past its own (409 "clock").
+    Godot's run is refused from then on, its date set right or not. Here the time refused is forgotten, and that call and the
+    later ones of the run are signed with the server's time (ServerApi.HeadersFor: the phone's clock and ServerOffset); a
+    second refusal is the call's answer, whose words say that the date is wrong. The COINS page says it too when the first
+    hello was refused for it, or for the player's name (ServerApi.HelloWhy, CoinsTexts.OfflineNote). Tests:
+    ServerAnswersTests AWrongDateIsSignedWithTheServersTimeOnceMore, ASecondWrongDateIsTheAnswer,
+    ARefusedHelloSaysWhyOnTheCoinsPage.
+  THE TEAM SIZES OF THE PAID ROOMS   the server's setting paid_sizes (some of 1, 2, 4; one that does not say it: all) is kept
+    by ServerApi.CleanCfg under that key only when the server says it (DefaultCfg's keys stay Godot's, held by the goldens) and
+    read with PaidSizes; a PAID room's create page shows these sizes alone, and follows new ones as it follows new fees (below).
+    Tests: Tests/Server/ServerOffersTests.cs, Tests/UI/RoomCreatePageTests.cs ThePaidFormFollowsWhatTheServerOffers.
+  UPDATE NEEDED   min_version_code is compared with the versionCode the app is installed with (ServerApi.InstalledCode, given by
+    RoomsHooks.BackInLobby: the phone's PackageManager, the same read as App/Platform's FileStore.InstalledVersionCode), not with
+    VERSION_CODE as in Godot, whose release carries that very number; a release of this game has its own above it. A test build
+    (codes above BuildInfo.TestCodeBase) is compared as VERSION_CODE. Test: ServerOffersTests
+    TheMinimumVersionIsComparedWithTheInstalledOne.
+  THE SEAT OF A STARTED PAID MATCH   in Godot a paid match is phone to phone and begins with its room's START; here the match
+    server keeps a seat for every player of the START's roster for a minute, and a player's fee is in the match from the START
+    on. So the challenge stays the phone's for ServerApi.SEAT_S (60 s) after its START whatever its room shows (its host closed
+    it for the match, fell silent, this phone's net was away), its ticket ({tid}) goes again at most RoomTicket.PAID_RETRY_S (4 s)
+    after a passing error, "full", "match_off" and no answer among them (MatchSearch.GiveUpS, PassingMaxS), a lobby that shows anew
+    goes on asking (the host's too: ServerApi.ForgetPlayed keeps the challenge while SeatLeft), and leaving the lobby gives no
+    paid seat back. A seat that does not come says why and what becomes of the fees, and a player the START did not take that his
+    is back (RoomTexts.NoSeatText). The match that ticket brings is the challenge's by the ticket itself (ServerApi.SeatFound;
+    Godot's bind_match and room_match_of read it from the room's code): a friend's 1 vs 1 taken inside the room never is. A player
+    whose phone never heard the START: its /leave goes until it is answered (ServerApi.CALL_OFF_GAP_S, CALL_OFF_TRIES); refused
+    with "state", the challenge is read, and one that started less than SEAT_S ago with this player in it is taken back and its
+    seat asked for (ServerApi.TakeBack). room_paid_again, start_paid's second /start and _forget_unplayed are Godot's (main, newer
+    than server.txt's pin: TRAINING lets go of a started challenge whose room is gone). While the host has its seat and this
+    phone's is still to come the open room page keeps STARTING... and who plays (IRoomsLink.ClosedForMatch; Godot's phone is in
+    the match by then).
+    Tests: Tests/Server/ServerSeatTests.cs, Tests/UI/Search/PaidSeatTests.cs (whole phones: PaidPhones.cs),
+    Tests/UI/RoomsFlowTests.cs Start_*, Tests/UI/RoomPageCloudTests.cs APlayersPageKeepsTheRoomWhileItsOwnSeatIsStillToCome.
+  A PAID ROOM THIS PHONE DOES NOT KNOW   /v1/lobby and /v1/me name the paid room this account is in. When this phone has none (the
+    answer to its CREATE or JOIN was lost, the app was ended before its /leave went) Godot waits until that room's own time is
+    over, every other paid room answering YOU ARE ALREADY IN A PAID CHALLENGE meanwhile. Here the lobby on screen leaves it
+    (POST /v1/t/<tid>/leave: a player's fee back, a host's room called off), once each time the server names it, while nothing of
+    this phone's own is on: no challenge, room, join, search, ticket or match (ServerApi.Stray.cs FollowStray); a room that has
+    started refuses it (409 "state") and is asked no more. A CREATE or JOIN answered "busy" asks the lobby at once, so the next
+    tap goes. Tests: Tests/Server/ServerStrayTests.cs.
+  KICK IN A PAID ROOM   Godot's KICK closes the relay's room to a player; its fee stays in the paid room until that is over. Here
+    the host's KICK also goes to the game's server (POST /v1/t/<tid>/kick {id}: ServerApi.Kick.cs KickPaid), again every
+    ServerApi.KICK_GAP_S until an answer comes, and its question says that the fee goes back (RoomTexts.KickText). The host's page
+    names in one bar under the seats who paid and is not in the room, RoomTexts.ABSENT_AFTER_MS after it was first seen so, each to
+    be KICKed from there (RoomsScreen.Absent.cs; asked every RoomTexts.POLL_S: ServerApi.FetchRoll); the relay's room then stays
+    closed to them too (Cloud.KickFromGroup takes one who is not in it). The one put out reads that the host removed him and that
+    the fee is back: from the relay's KICK (RoomsHost.OutOfPaid; not once the match's START came to his phone, which put the fee in
+    it: ServerApi.StartKnown), or from the server when the lobby's poll names no paid room any more (ServerApi.PutOut,
+    RoomsHost.OnPutOut: also for a room the server closed, whose host reads that every fee is back: his own is taken at START only).
+    Tests: Tests/Server/ServerKickTests.cs, Tests/UI/RoomAbsentTests.cs, Tests/UI/Search/PaidKickTests.cs, Tests/UI/RoomsHostTests.cs
+    AKickOutOfAPaidRoomSaysThatTheFeeIsBack and the two after it, Tests/UI/RoomPopupsTextTests.cs EveryPopupOfAPaidRoomIsReadable.
+  ASKED TWICE   Money whose answer was lost. Godot sends WITHDRAW again as a new request; here each request the player confirmed has
+    its own ID ("op", ServerApi.Withdraw): the same UPI ID and amount confirmed again is the same request until the server says that
+    it made it (a refusal does not end it), and the server answers with what it made: REQUEST SENT says that one as it is by now,
+    PAID or REJECTED with the operator's note too (CoinsWithdraw.Done, CoinsTexts.WithdrawNext). Nothing sends a withdrawal again by
+    itself; after no answer both wallets are read, which show whether it went. PAYMENT RECEIVED (and "+N COINS ADDED" for a payment
+    found later) says the coins of the server's answer, not the order's (ServerApi.BuyState with coins, PayWatch, CheckOrders).
+    DELETE MY DATA calls a paid room not started yet off as its waiting screen opens and waits for the answer,
+    SettingsAccount.CALL_OFF_WAIT_S at most (Godot calls it off in the moment it forgets the account, and drops the call when
+    another one was on its way); the restore's call, kept until it is heard, goes after it (ServerApi.RequestSigned).
+    Tests: Tests/Server/ServerUnitTests.Once.cs, CoinsTextsTests.ThePaymentsOwnCoinsAreSaid,
+    CoinsPageTests.AReceivedPaymentSaysTheCoinsItBrought, CoinsPagesTests.ARequestSentShowsItsPanel and the one after it,
+    SettingsAccountTests.APaidRoomIsCalledOffBeforeTheAccountGoes.
+  A BOT MATCH WHILE A PAID ROOM HOLDS THE PHONE   Godot's rule (main, newer than server.txt's pin: server_api.gd local_match_why,
+    lobby.gd load_match, tests/paid_guard_unit.gd), in the place of the notice this game showed once before: TRAINING, the target
+    dummy and a team filled with bots start only when no paid challenge holds the phone (ServerApi.LocalMatchWhy, Lobby.LoadMatch).
+    Tests: ServerUnitTests.Paid.cs G1_NoBotMatchWhileAPaidRoomHoldsThePhone, LobbyTests NoBotMatchStartsWhileAPaidRoomHoldsThePhone.
+  A MATCH THE MATCH SERVER DECIDES   Godot's paid match is settled by both phones' votes. The match whose seat came by the paid
+    ticket is decided by the match server: this phone's beats begin with the seat, their "referee" answer is no error, and no vote
+    goes, also when its room was gone before the ticket went (ServerApi.SeatFound).
+    Test: ServerUnitTests.Referee.cs AMatchOfTheMatchServerBeatsOnceSeatedAndIsNeverVotedOn.
+  A PAID MATCH WITHOUT RESULTS   a match that ends with no results screen (called off, the other side gone before the first fight,
+    the line lost for good) says why in the lobby's notice; of a paid one the notice also says what the game's server settled:
+    PAID MATCH: with the fee that comes back, the prize or ENTRY LOST (Lobby.SayPaidEnd, ServerApi.ReadPaidEnd,
+    RoomTexts.PaidEndText). A player who left it himself gets no notice, as in Godot.
+    Tests: ServerUnitTests.Referee.cs APaidMatchWithoutAResultsScreenIsReadOnceForTheLobby and the one after it,
+    LobbyMatchNoticeTests APaidMatch*, RoomsTests The_End_Of_A_Paid_Match_Is_Kept_For_The_Lobbys_Notice.
+  FIRST TO 7   no match goes past round 9 (arena_rules.gd MAX_ROUNDS), so first to 7 can end 5-4. This phone's pages say so where
+    the goal is chosen or read: the create page (ROUNDS (AT MOST 9)), a room's tags and a paid card (FIRST TO 7 (AT MOST 9
+    ROUNDS)), the rule table (7 (MAX 9 ROUNDS)). RoomRules.Summary and Table keep Godot's words (goldens; a free room's card
+    carries them to other phones). Tests: RoomRulesTests AGoalThatMayNotBeReachedSaysHowManyRoundsThereAre, RoomTextsTests,
+    EveryPage's rooms.
+  THE PAID CARDS   Godot makes every card of PAID CUSTOM again when one of them changed, and draws each again every 0.4 s and through
+    its glint. Here a card is made once for its room (its tid) and kept while that is listed, as the free list's rows are
+    (gap_pages.txt), so a finger that came down on it presses that room whatever the others do; it is drawn again only when what it
+    shows changed, its time left once a second (RoomsScreen.PaidCards.cs). The mark is an element of its own, drawn again only while it
+    glints and on the screen: the tab's, a card's, VIEW DETAILS' and the ENTRY chip's (PaidMark.cs; gap_pages.txt's A PAID MARK is
+    done with it). CREATE PAID stays hidden, not greyed, while paid rooms are closed (rooms.txt W03). The drawings are Godot's own,
+    call by call: Goldens/Money/paid_rooms.json. Tests: Tests/UI/PaidListTests.cs, Tests/UI/PaidCardArtTests.cs,
+    Tests/UI/RoomPopupsTextTests.cs PaidCustomIsReadable, EveryPage's rooms.

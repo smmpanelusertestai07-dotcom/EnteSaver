@@ -659,6 +659,57 @@ namespace WolfArena.Game.Tests
             Assert.That(rows[0].Has("hp_max") && !rows[0].Has("team"), Is.True, "the 1 vs 1's rows");
         }
 
+        // arena.gd _ready, which team_arena.gd's runs with super(): what the integrity check found before this match counts
+        // for it too (Guard says each reason once a session), whatever the match's size.
+        [Test]
+        public void TheCheckBeforeAMatchIsTheSameForEveryTeamSize([Values(1, 2, 4)] int playersATeam,
+            [Values("signature", "speed", "memory")] string reason)
+        {
+            var guard = new Guard("test", "dev", null, null, log);
+            Services.Register(guard);
+            guard.Flag(reason);                         // (before the match)
+            object xp = game.Profile.Get("xp", 0L);
+            int history = ((System.Collections.IList)game.Profile["history"]).Count;
+            Arena a;
+            if (playersATeam == 1)
+            {
+                a = Arena.Create(parent.transform, new GreyboxMap(), GreyboxMap.NewMotionWorld(), camera, hud, false);
+                a.Screens = screens;
+            }
+            else
+            {
+                a = NewTeam(playersATeam);
+            }
+            a.Tick(Dt);
+            Assert.That(a.Phase, Is.EqualTo(ArenaPhase.End), "the match ends as it starts");
+            Assert.That(a.Invalid, Is.True);
+            Assert.That(hud.Calls.FindAll(c => c.StartsWith("ShowCenter INTEGRITY CHECK FAILED|3|60|", StringComparison.Ordinal)),
+                Is.EqualTo(new[] { "ShowCenter INTEGRITY CHECK FAILED|3|60|this match will not count (" + reason + ")" }), "said once, as Godot says it");
+            foreach (IFighterView f in a.Fighters)
+                Assert.That(Frozen((FighterBase)f), Is.True, "everyone stands still");
+            TickFor(a, Arena.RESULTS_DELAY_VOID_S + 0.1);
+            Assert.That(screens.Calls.FindAll(c => c == "ShowResults"), Has.Count.EqualTo(1), "the results after RESULTS_DELAY_VOID_S");
+            Assert.That(screens.Shown["invalid"], Is.EqualTo(true));
+            Assert.That(screens.Shown["won"], Is.EqualTo(false));
+            Assert.That(screens.Shown["xp"], Is.EqualTo(0L));
+            Assert.That(game.Profile.Get("xp", 0L), Is.EqualTo(xp), "no XP");
+            Assert.That(((System.Collections.IList)game.Profile["history"]).Count, Is.EqualTo(history), "nothing in the profile");
+        }
+
+        [Test]
+        public void ACleanMatchStartsItsPrepForEveryTeamSize([Values(1, 2, 4)] int playersATeam)
+        {
+            var guard = new Guard("test", "dev", null, null, log);
+            Services.Register(guard);
+            guard.Flag("save");                         // (a profile that was changed: its own rule, not the match's)
+            Arena a = playersATeam == 1
+                ? Arena.Create(parent.transform, new GreyboxMap(), GreyboxMap.NewMotionWorld(), camera, hud, false)
+                : NewTeam(playersATeam);
+            TickFor(a, 0.1);
+            Assert.That(a.Phase, Is.EqualTo(ArenaPhase.Prep));
+            Assert.That(a.Invalid, Is.False);
+        }
+
         // ---------------------------------------------------------------- fakes
 
         /// <summary>One AddTeamFeed line.</summary>

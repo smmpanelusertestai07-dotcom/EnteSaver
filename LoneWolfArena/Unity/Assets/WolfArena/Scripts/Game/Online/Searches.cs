@@ -89,8 +89,8 @@ namespace WolfArena.Game.Online
         /// game.gd team_match for a seat (the online match the lobby loads, LobbyFriends._on_net_session): {size, online,
         /// mode_id}, so the scene flow opens the TeamArenaNet scene (GameScenes.ArenaScene), the 1 vs 1 too (the match
         /// server's room plays it there; the Godot game played its phone-to-phone 1 vs 1 in the arena). `other`: a 1 vs
-        /// 1's other player's name where the lobby knows it (a challenge's, a DUEL's, a SOLO room's): "vs", for the match
-        /// card's VS <NAME> (Loading).
+        /// 1's other player's name where the lobby knows it (a challenge's, a DUEL's, a SOLO room's, a quick match's from
+        /// its seat: MatchSeat.Vs): "vs", for the match card's VS <NAME> (Loading).
         public static GDict SeatMatch(MatchSeat seat, string other = "")
         {
             int size = SizeOf(seat != null ? seat.Mode : (int)MatchMode.Solo);
@@ -265,7 +265,8 @@ namespace WolfArena.Game.Online
         }
 
         /// status_line: CONNECTING... while the match server has not answered the search, else "" (the tab's estimate
-        /// / STILL SEARCHING...).
+        /// / STILL SEARCHING...). Its OPPONENT FOUND: <NAME> stood there while the other phone answered the quick challenge:
+        /// here the seat loads the match at once, whose card says VS <NAME>.
         public string StatusLine() => Searching && !Held && Searches.Connecting(Search) ? CONNECTING : "";
 
         void OnSeated(MatchSeat seat)

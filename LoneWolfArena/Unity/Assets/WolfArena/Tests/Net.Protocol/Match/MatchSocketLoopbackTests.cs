@@ -16,6 +16,7 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchSocketLoopbackTests
     {
         const double FrameMs = 1000.0 / 60;

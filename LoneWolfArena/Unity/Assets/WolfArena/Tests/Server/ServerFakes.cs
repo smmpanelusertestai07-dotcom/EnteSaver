@@ -371,13 +371,17 @@ namespace WolfArena.Server.Tests
         public double UnixTime => UnixMs / 1000.0;
     }
 
-    /// <summary>LW_SERVER_URL set for a block (the base URL's tests), as it was again after it.</summary>
+    /// <summary>LW_SERVER_URL set for a block (the base URL's tests), as it was again after it. A player's build never reads
+    /// it (ServerConfig.EnvUrl): its calls are for the live server, and a test build's stay on the phone (MaySend). So on a
+    /// phone (the goldens app) a test that needs another server is ignored here, with these words, and counts as SKIP.</summary>
     public sealed class ServerUrlEnv : IDisposable
     {
         readonly string was;
 
         public ServerUrlEnv(string url)
         {
+            if (ServerConfig.PlayerBuild && ServerConfig.BaseUrlFrom(url, false) != ServerApi.BaseUrl())
+                Assert.Ignore("a player's build has no other server than the live one: this test needs " + ServerConfig.BaseUrlFrom(url, false));
             was = Environment.GetEnvironmentVariable("LW_SERVER_URL");
             Environment.SetEnvironmentVariable("LW_SERVER_URL", string.IsNullOrEmpty(url) ? null : url);
         }

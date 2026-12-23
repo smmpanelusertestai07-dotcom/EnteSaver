@@ -18,6 +18,7 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchViewTests
     {
         const double TickMs = 1000.0 / 60;
@@ -211,7 +212,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         // --- the room's vectors ----------------------------------------------------------------------------------------
 
-        [Test, Category("Golden")]
+        [Test]
         public void TheRoomsSnapshotVectorIsToldEventByEventInTheGamesUnits()
         {
             // WELCOME: you are slot 1 of team 1, a 1 v 1; ROSTER: slot 0 is team 0
@@ -317,7 +318,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(t.Noise.Tick, Is.EqualTo(7202));
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void TheRoomsOtherVectorsAreKeptAndTold()
         {
             var v = new MatchView();
@@ -911,7 +912,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void NothingIsAllocatedPerSnapshotOrFrame()
         {
             // A squad's frames with every handler listening: a snapshot every other frame with 7 others and 8 to 11 events

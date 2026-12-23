@@ -12,6 +12,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public class TestWorldBuildTests
     {
         const string Gate = "0123456789abcdefghijklmn";
@@ -95,11 +96,13 @@ namespace WolfArena.Server.Tests
         [TestCase("GET", "/v1/gift/limits")]
         [TestCase("POST", "/v1/recover")]
         [TestCase("POST", "/v1/recovery/new")]
+        [TestCase("POST", "/v1/recovery/saved")]
         [TestCase("GET", "/v1/t/open")]
         [TestCase("GET", "/v1/t/open?code=042917")]
         [TestCase("POST", "/v1/t/create")]
         [TestCase("GET", "/v1/t/0123456789abcdef")]
         [TestCase("POST", "/v1/t/0123456789abcdef/join")]
+        [TestCase("POST", "/v1/t/0123456789abcdef/kick")]
         [TestCase("POST", "/v1/t/0123456789abcdef/result")]
         public void MoneyNeverGoes(string method, string path)
         {
@@ -210,7 +213,7 @@ namespace WolfArena.Server.Tests
 
         /// A new path of the game must be decided in TestWorldBuild: every "/v1/..." string of the scripts is a call it sends,
         /// one of the money's, or one of the few that are no call of wa-api's.
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (it reads the game's own scripts)
         public void EveryPathTheScriptsNameIsDecided()
         {
             var other = new Dictionary<string, string>(StringComparer.Ordinal)

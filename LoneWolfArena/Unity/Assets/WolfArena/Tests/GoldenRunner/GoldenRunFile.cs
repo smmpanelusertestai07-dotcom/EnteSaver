@@ -104,6 +104,17 @@ namespace WolfArena.Goldens
             return to;
         }
 
+        /// <summary>"3 golden files (1234 bytes)": what lies in &lt;folder&gt;/Goldens, counted on the disk.</summary>
+        public static string OnDisk(string folder)
+        {
+            string[] files = Directory.GetFiles(Path.Combine(folder, GoldensFolder), "*", SearchOption.AllDirectories);
+            long bytes = 0;
+            foreach (string file in files)
+                bytes += new FileInfo(file).Length;
+            return files.Length.ToString(CultureInfo.InvariantCulture) + (files.Length == 1 ? " golden file (" : " golden files (")
+                   + bytes.ToString(CultureInfo.InvariantCulture) + " bytes)";
+        }
+
         /// <summary>A test assembly's name: letters, digits and dots.</summary>
         static string CheckAssembly(string name)
         {

@@ -18,14 +18,50 @@ namespace WolfArena.UI.Tests
     /// are copied into Resources/Art/UI under the same names, byte for byte the pin's files, and
     /// Scripts/Editor/Import/UiImport.cs
     /// imports each one as Godot imports it: Goldens/UI/ui_art.json holds every assets/ui file at the pin with the
-    /// [params] of its .import file, its size and its SHA-256.
+    /// [params] of its .import file, its size and its SHA-256. An icon that the HUD draws lies in Resources/Art/Hud
+    /// (HudDraw.Tex looks there first), the drawn guns there alone; Goldens/UI/pictures.json holds every picture and model
+    /// of the game (assets), and each one that this game has too is Godot's file, but for the few named here. Both are made
+    /// again with make_ui.gd "--art" when a picture of the Godot game changes; then copy the changed files over their copies.
     /// </summary>
     public sealed class UiArtTests
     {
         const string FOLDER = "Assets/WolfArena/Resources/Art/UI/";
         const string GODOT_FOLDER = "assets/ui/";
+        const string ICONS = GODOT_FOLDER + "icons/";
+        const string HUD_FOLDER = "Assets/WolfArena/Resources/Art/Hud/";
 
-        static Dictionary<string, object> Files() => Obj(Load("ui_art.json")["files"]);
+        /// <summary>The guns' pictures that only HudDraw.Tex draws (the HUD, the guns' page, the help of a mode): they lie in
+        /// Art/Hud alone. The sidearm lies in both folders: HOW TO PLAY shows it with UiKit.Icon.</summary>
+        static readonly string[] OnlyTheHuds =
+        {
+            "weapon_ak", "weapon_ar", "weapon_bizon", "weapon_groza", "weapon_kar98k", "weapon_lever", "weapon_m1917",
+            "weapon_pistol", "weapon_sg", "weapon_sks", "weapon_smg", "weapon_sniper",
+        };
+
+        /// <summary>The pictures and models of the game that are not Godot's file, and why.</summary>
+        static readonly Dictionary<string, string> Differ = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Resources/Art/character/character.glb"] = "without its 21 pictures: they lie beside it, packed for the phone (CharacterPictures.cs)",
+            ["Resources/Art/character/meshy/hero_75.glb"] = "the header's line about the tool that made it; the rest is Godot's",
+            ["Resources/Art/character/meshy/orange.glb"] = "the same line",
+            ["Resources/Art/character/meshy/purple.glb"] = "the same line",
+            ["Resources/Art/character/meshy/yellow.glb"] = "the same line",
+        };
+
+        /// <summary>Where the game's pictures come from: a folder here -> Godot's.</summary>
+        static readonly string[,] Folders =
+        {
+            { "Resources/Art/UI/", "assets/ui/" }, { "Resources/Art/Hud/", "assets/ui/icons/" }, { "Resources/Boot/", "assets/ui/" },
+            { "Resources/Art/Textures/", "assets/textures/" }, { "Resources/Art/Aura/", "assets/textures/" },
+            { "Resources/Art/character/", "assets/character/" }, { "Resources/Art/props/", "assets/props/" },
+            { "Resources/Art/weapons/", "assets/props/" }, { "Icons/", "assets/icon/" },
+        };
+
+        static readonly string[] Pictures = { ".png", ".jpg", ".jpeg", ".webp", ".svg", ".tga", ".exr", ".hdr", ".glb" };
+
+        const string PIN = "c75d998";        // make_ui.gd's ART_PIN
+
+        static Dictionary<string, object> Files() => Obj(Load("ui_art.json", PIN)["files"]);
 
         /// <summary>Every file of the folder (its path under it, '/'-separated), but the .meta files and the
         /// README.txt core put there; ordinal order.</summary>
@@ -42,11 +78,14 @@ namespace WolfArena.UI.Tests
             return list;
         }
 
-        static string Sha256(string path)
+        static string Sha256(string path) => Sha256(File.ReadAllBytes(path), 0);
+
+        /// <summary>Of the bytes from `at` on (`count` of them; all without a count).</summary>
+        static string Sha256(byte[] bytes, int at, int count = -1)
         {
             using (var sha = SHA256.Create())
             {
-                var hash = sha.ComputeHash(File.ReadAllBytes(path));
+                var hash = sha.ComputeHash(bytes, at, count < 0 ? bytes.Length - at : count);
                 var b = new StringBuilder(hash.Length * 2);
                 foreach (var x in hash) b.Append(x.ToString("x2", CultureInfo.InvariantCulture));
                 return b.ToString();
@@ -62,15 +101,21 @@ namespace WolfArena.UI.Tests
             Assert.That(copies, Does.Contain("keyart_clean.jpg"));
             Assert.That(copies, Does.Contain("logo.png"));
             Assert.That(copies, Does.Contain("emblem.png"));
-            // ui.gd icon() and glyph_button(): any icon by name
+            // ui.gd icon() and glyph_button(): any icon by name, but the guns that only the HUD's drawing shows
             int icons = 0;
             foreach (var path in files.Keys)
             {
-                if (!path.StartsWith(GODOT_FOLDER + "icons/", StringComparison.Ordinal)) continue;
+                if (!path.StartsWith(ICONS, StringComparison.Ordinal)) continue;
                 icons++;
-                Assert.That(copies, Does.Contain(path.Substring(GODOT_FOLDER.Length)), "the icon " + path);
+                string name = Path.GetFileNameWithoutExtension(path);
+                Assert.That(copies.Contains(path.Substring(GODOT_FOLDER.Length)), Is.EqualTo(Array.IndexOf(OnlyTheHuds, name) < 0),
+                    path + (Array.IndexOf(OnlyTheHuds, name) < 0 ? ": an icon of the screens'" : ": only weight here, HudDraw.Tex finds Art/Hud's"));
+                // hud_draw.gd tex(): every icon, the guns' too, and Godot's file wherever it lies
+                Texture2D drawn = HudDraw.Tex(name);
+                Assert.That(drawn, Is.Not.Null, "HudDraw.Tex(" + name + ")");
+                Assert.That(Sha256(AssetDatabase.GetAssetPath(drawn)), Is.EqualTo((string)Obj(files[path])["sha256"]), name + " as the HUD draws it");
             }
-            Assert.That(icons, Is.EqualTo(54), "assets/ui/icons at the pin");
+            Assert.That(icons, Is.EqualTo(60), "assets/ui/icons at the pin");
             // login.gd avatar_texture and banner_texture: every drawn profile picture, every name card and the
             // outfits' portraits (bundle_<id>.png, cropped)
             int art = 0;
@@ -96,8 +141,82 @@ namespace WolfArena.UI.Tests
             var lobby = new[] { "mode_lonewolf.jpg", "lobby_skyline.png" };
             foreach (var pic in lobby)
                 Assert.That(copies, Does.Contain(pic), "the lobby's picture " + pic);
-            Assert.That(copies.Count, Is.EqualTo(3 + 54 + 29 + pics.Length + lobby.Length),
+            Assert.That(copies.Count, Is.EqualTo(3 + (60 - OnlyTheHuds.Length) + 29 + pics.Length + lobby.Length),
                 "only what the kit, LOADING, the studio mark, the login, the settings and the lobby draw (the other lanes copy theirs)");
+        }
+
+        [Test]
+        public void NoIconLiesHereUnderANameThatTheHudHasWithAnotherPicture()
+        {
+            int both = 0;
+            foreach (string icon in Copies())
+            {
+                if (!icon.StartsWith("icons/", StringComparison.Ordinal)) continue;
+                string hud = HUD_FOLDER + icon.Substring("icons/".Length);
+                if (!File.Exists(hud)) continue;
+                both++;
+                Assert.That(Sha256(FOLDER + icon), Is.EqualTo(Sha256(hud)), icon + ": the picture that the HUD draws under this name");
+            }
+            Assert.That(both, Is.GreaterThan(20), "the icons that lie in both folders");
+        }
+
+        [Test]
+        public void HowToPlayShowsTheGamesOwnIcons()
+        {
+            var files = Files();
+            var groups = new List<HowToPlay.Group>(HowToPlay.GROUPS) { HowToPlay.MODES };
+            int guns = 0;
+            foreach (HowToPlay.Group group in groups)
+                foreach (HowToPlay.Item item in group.Items)
+                {
+                    Texture2D icon = UiKit.IconTexture(item.Icon);
+                    Assert.That(icon, Is.Not.Null, item.Title + ": " + item.Icon);
+                    Assert.That(Sha256(AssetDatabase.GetAssetPath(icon)), Is.EqualTo((string)Obj(files[ICONS + item.Icon + ".png"])["sha256"]),
+                        item.Title + ": " + item.Icon + " is Godot's present picture");
+                    if (item.Icon.StartsWith("weapon_", StringComparison.Ordinal)) guns++;
+                }
+            Assert.That(guns, Is.EqualTo(1), "THE KIT's sidearm");
+        }
+
+        [Test]
+        public void EveryPictureThatBothGamesHaveIsGodotsFile()
+        {
+            const string ROOT = "Assets/WolfArena/";
+            var golden = Load("pictures.json", PIN);
+            var godot = Obj(golden["files"]);
+            var parts = Obj(golden["binary_parts"]);
+            var wrong = new List<string>();
+            var differ = new HashSet<string>(StringComparer.Ordinal);
+            int same = 0;
+            foreach (string file in Directory.GetFiles(ROOT, "*", SearchOption.AllDirectories))
+            {
+                string rel = file.Replace('\\', '/').Substring(ROOT.Length);
+                if (Array.IndexOf(Pictures, Path.GetExtension(rel).ToLowerInvariant()) < 0) continue;
+                string his = null;
+                for (int i = 0; i < Folders.GetLength(0) && his == null; i++)
+                    if (rel.StartsWith(Folders[i, 0], StringComparison.Ordinal))
+                        his = Folders[i, 1] + rel.Substring(Folders[i, 0].Length);
+                if (his == null || !godot.ContainsKey(his))
+                    wrong.Add(rel + ": the Godot game has no such picture (any more)");
+                else if (Sha256(file) == (string)godot[his])
+                    same++;
+                else if (Differ.ContainsKey(rel))
+                    differ.Add(rel);
+                else
+                    wrong.Add(rel + ": not the file of " + his);
+            }
+            Assert.That(wrong, Is.Empty, "pictures that are older than the game's, or its no more");
+            Assert.That(differ, Is.EquivalentTo(Differ.Keys), "the ones that differ on purpose");
+            // the four bodies: another line in the header, the meshes and the pictures are Godot's to the byte
+            foreach (string rel in Differ.Keys)
+            {
+                if (!rel.Contains("/meshy/")) continue;
+                byte[] glb = File.ReadAllBytes(ROOT + rel);
+                int bin = 20 + BitConverter.ToInt32(glb, 12);
+                Assert.That(Sha256(glb, bin + 8, BitConverter.ToInt32(glb, bin)),
+                    Is.EqualTo((string)parts["assets/character/" + rel.Substring("Resources/Art/character/".Length)]), rel + ": its binary part");
+            }
+            TestContext.WriteLine(same + " pictures and models are Godot's files, " + differ.Count + " differ on purpose, the Godot game has " + godot.Count);
         }
 
         [Test]

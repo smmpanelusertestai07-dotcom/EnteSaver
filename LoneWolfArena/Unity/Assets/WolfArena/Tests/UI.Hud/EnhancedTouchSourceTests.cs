@@ -8,9 +8,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.EnhancedTouch;
-using UnityEngine.TestTools.Constraints;
 using InputTouchPhase = UnityEngine.InputSystem.TouchPhase;
-using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.UI.Hud.Tests
 {
@@ -198,18 +196,23 @@ namespace WolfArena.UI.Hud.Tests
                 BeginTouch(3, new Vector2(1100f, 200f), queueEventOnly: true);
                 InputSystem.Update();
                 router.Update(space);
-                for (int i = 1; i <= 4; i++)
+                int moves = 0;
+                void Move()
                 {
-                    MoveTouch(1, new Vector2(100f + i, 600f), queueEventOnly: true);
-                    MoveTouch(2, new Vector2(900f, 400f - i), queueEventOnly: true);
-                    MoveTouch(3, new Vector2(1100f - i, 200f), queueEventOnly: true);
+                    moves++;
+                    MoveTouch(1, new Vector2(100f + moves, 600f), queueEventOnly: true);
+                    MoveTouch(2, new Vector2(900f, 400f - moves), queueEventOnly: true);
+                    MoveTouch(3, new Vector2(1100f - moves, 200f), queueEventOnly: true);
                     InputSystem.Update();
-                    if (i < 4)
-                        router.Update(space);
                 }
-                Assert.That(() => router.Update(space), Is.Not.AllocatingGCMemory());
+                for (int i = 0; i < 3; i++)
+                {
+                    Move();
+                    router.Update(space);
+                }
+                QuietFrame.AllocatesNothing(() => router.Update(space), "a frame of three moving fingers", Move);
                 Assert.That(counter.Downs, Is.EqualTo(3));
-                Assert.That(counter.Drags, Is.EqualTo(3 * 4), "each finger, each frame");
+                Assert.That(counter.Drags, Is.EqualTo(3 * moves), "each finger, each frame");
                 Assert.That(counter.Ups, Is.EqualTo(0));
             }
         }

@@ -280,6 +280,27 @@ namespace WolfArena.Game.Tests
             Assert.That(remote.HpValue, Is.EqualTo(200.0 - dmg + 0.5));
         }
 
+        /// <summary>A match between two phones has no teams: at 0 HP it is out at once, so its tick has nobody knocked to
+        /// bleed while its phone is away (RemoteFighter.cs's head).</summary>
+        [Test]
+        public void AwayAndDecidedHereItIsOutAtZeroNeverKnocked()
+        {
+            Player p = arena.Player;
+            Assert.That(remote.Team, Is.EqualTo(-1));
+            int knocks = 0;
+            remote.KnockedDown += (victim, by, head) => knocks++;
+            remote.SetAway(true, true);
+            for (int i = 0; i < 20 && remote.IsAlive; i++)
+            {
+                remote.TakeDamage(60.0, "body", p, p.transform.position);
+                remote.NetTick(Dt);
+                Assert.That(remote.Knocked, Is.False, "hit " + i);
+            }
+            Assert.That(remote.IsAlive, Is.False);
+            Assert.That(remote.HpValue, Is.EqualTo(0.0));
+            Assert.That(knocks, Is.EqualTo(0));
+        }
+
         [Test]
         public void AwayItStandsStillWhereItWas()
         {

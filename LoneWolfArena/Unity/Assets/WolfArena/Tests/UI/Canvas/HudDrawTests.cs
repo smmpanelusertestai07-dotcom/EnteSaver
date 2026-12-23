@@ -12,9 +12,7 @@ using System.Security.Cryptography;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
-using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.UI.Tests
 {
@@ -572,7 +570,7 @@ namespace WolfArena.UI.Tests
             int commands = c.Geometry.Commands.Count, texts = c.Geometry.Texts.Count;
             Assert.That(c.Errors, Is.EqualTo(0));
             Assert.That(texts, Is.EqualTo(2 * 2 + 1 + 2 + 2 + 2 + 3 * 2), "every text drawn, its outline first");
-            Assert.That(() => c.Rebuild(), Is.Not.AllocatingGCMemory());
+            QuietFrame.AllocatesNothing(c.Rebuild, "a frame of the HUD");
             Assert.That(c.Geometry.Commands.Count, Is.EqualTo(commands));
             Assert.That(c.Geometry.Texts.Count, Is.EqualTo(texts));
             Assert.That(measured, Is.GreaterThan(0.0));

@@ -10,6 +10,7 @@ using NUnit.Framework;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class NetTeamMatchTests
     {
         const string FILE = "net_team_match.txt";
@@ -55,7 +56,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         }
 
         // Under dotnet and in the Unity Editor (Godot's editor binary) fill_s reads LW_FILL_S itself.
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (a player's build never reads LW_FILL_S)
         public void FillSReadsLwFillSOutsideAPlayerBuild()
         {
             string before = Environment.GetEnvironmentVariable("LW_FILL_S");

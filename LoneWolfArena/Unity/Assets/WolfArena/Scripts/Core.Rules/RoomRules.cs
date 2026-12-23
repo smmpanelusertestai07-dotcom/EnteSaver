@@ -358,6 +358,25 @@ namespace WolfArena.Core.Rules
             };
         }
 
+        /// The last round of a match to `goal` wins that can end before a side has them (first to 7: round 9, 5-4 then wins it:
+        /// ArenaRules.LastRound), 0 for a goal whose rounds are all played. The pages say it beside the goal. Not in Godot
+        /// (Tools/ported_from/gap_money.txt FIRST TO 7): Table and Summary stay Godot's, a room's card carries them to other phones.
+        public static long MostRounds(long goal)
+        {
+            long last = ArenaRules.LastRound(goal);
+            return last < 2 * goal - 1 ? last : 0;
+        }
+
+        /// Summary as this phone's own pages show it: a goal that may not be reached says how many rounds there are at most.
+        public static List<string> Lines(GDict r, bool team = false)
+        {
+            List<string> lines = Summary(r, team);
+            long most = lines.Count != 0 ? MostRounds(GV.Int(Sanitize(r)["rounds"])) : 0;
+            if (most > 0)
+                lines[0] += " (AT MOST " + GV.Str(most) + " ROUNDS)";
+            return lines;
+        }
+
         /// The rules as short lines for the room's lobby (SlotPanel's RULES strip, the room tab).
         public static List<string> Summary(GDict r, bool team = false)
         {

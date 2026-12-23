@@ -38,7 +38,8 @@ extends SceneTree
 ##              spawn_b -> zone_center (north of the east high ground) is longer than its own two legs by the high
 ##              ground's south end (spawn_b -> high_ground_b_south -> zone_center, a self-check)
 ##   closest    NavigationServer3D.map_get_closest_point(map, p), arena.gd closest_nav_point(p), for probe points
-##              inside obstacles, on roofs, on the ramp, on the pallet stacks and at the spawns
+##              inside obstacles, on roofs, on the ramp, on the pallet stacks and at the spawns, and for spots of the
+##              hall's floor under the high ground and its ramp (the floor beside them, never what is over them)
 
 const SOURCES := ["scripts/map_builder.gd", "scripts/map_kit.gd", "scripts/fighter.gd",
 	"assets/props/container_open_colliders.json"]
@@ -73,6 +74,11 @@ const POINTS := {
 	"corner_b_north": Vector3(19.5, 0.0, -13.5),
 	"corner_b_south": Vector3(19.5, 0.0, 13.5),
 	"high_ground_b_south": Vector3(5.5, 0.0, -6.75),        # by the east high ground's south end
+	"under_high_ground_a": Vector3(-5.9, 0.0, -3.0),        # on the hall's floor inside the closed containers of the
+	"under_high_ground_b": Vector3(5.9, 0.0, 3.0),          # high ground, as a bot's spot in the closing zone can be
+	"under_high_ground_a_end": Vector3(-5.9, 0.0, 5.2),     # (the zone knows no walls): the floor beside them is
+	"under_high_ground_b_goal": Vector3(5.0, 0.0, 2.6),     # nearer than the roof straight over the spot
+	"under_ramp_a": Vector3(-7.2, 0.0, 2.75),               # under the west ramp's upper end: the floor beside it too
 }
 const PATHS := [["spawn_a", "spawn_b"], ["spawn_a", "high_ground_a_roof"], ["spawn_a", "high_ground_b_roof"],
 	["spawn_a", "open_container_a"], ["spawn_a", "corner_b_north"], ["spawn_a", "corner_b_south"],
@@ -394,6 +400,8 @@ func _self_checks(data: Dictionary) -> void:
 			_check(q[1] < 1.0 and flat > 1.5, "%s is not on the mesh" % c.name)
 		elif c.name in ["high_ground_a_roof", "high_ground_b_roof"]:
 			_check(q[1] > 2.5 and flat < 0.01, "%s is on the mesh" % c.name)
+		elif c.name.begins_with("under_"):
+			_check(p[1] == 0.0 and q[1] < 1.0 and flat > 1.0, "%s is on the floor beside it" % c.name)
 		elif c.name.begins_with("pallets_"):
 			# the 2- and 3-high stacks are taller than agent_max_climb (0.25), yet climbed: the hall floor (y = 0, on
 			# a cell boundary) is quantized into the cell above it (the mesh is two cells over it: mesh.floor_y), so

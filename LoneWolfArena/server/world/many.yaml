@@ -1,0 +1,16 @@
+# THE MATCH SERVER ON ALL CORES OF A MACHINE (README.txt in this folder, MORE CORES), laid over compose.yaml
+# or match_only.yaml:  docker compose -f compose.yaml -f many.yaml ...
+# MATCH_PROCS processes hold the rooms, and the two that all players go through get the processors, the
+# memory and the open files for them. The tools write the numbers from their one setting, --procs N
+# (procs.mjs says how); by hand they go into world.env. MATCH_FULL_AT: how full a process may be, in
+# percent of a core, before new players hear that the server is full (without it: 70).
+services:
+  match:
+    cpus: ${MATCH_CPUS:?}
+    mem_limit: ${MATCH_MEM:?}
+    pids_limit: ${MATCH_PIDS:?}
+    environment: { MATCH_PROCS: "${MATCH_PROCS:?}", MATCH_FULL_AT: "${MATCH_FULL_AT:-}" }
+  front:
+    cpus: ${FRONT_CPUS:?}
+    mem_limit: 512m
+    ulimits: { nofile: 16384 }

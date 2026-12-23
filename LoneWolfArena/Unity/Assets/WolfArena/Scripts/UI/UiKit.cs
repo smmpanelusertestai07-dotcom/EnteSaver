@@ -63,7 +63,10 @@ namespace WolfArena.UI
             new KeyValuePair<string, string>("res://assets/textures/", "Art/Textures/"),   // the world lane's
         };
 
-        static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+        /// <summary>ICON_DIR's folder as Unity has it, and the pictures asked for so far, by the path they were asked by.</summary>
+        const string ICONS = "Art/UI/icons/";
+        static readonly Dictionary<string, Picture> pictures = new Dictionary<string, Picture>(StringComparer.Ordinal);
+        static int scenes;              // how many scenes have come (NewScene)
 
         /// <summary>The app's fonts (IUiFonts, registered by AppRoot's RegisterUi).</summary>
         public static IUiFonts Fonts => Services.Get<IUiFonts>();
@@ -133,13 +136,79 @@ namespace WolfArena.UI
         /// </summary>
         public static Texture2D Texture(string path)
         {
-            if (path == null) return null;
-            if (textures.TryGetValue(path, out var found)) return found;
-            string res = ResourcePathOf(path);
-            var t = res != null ? Resources.Load<Texture2D>(res) : null;
-            if (t == null) t = null;   // Unity's missing object is null here, as Godot's
-            textures[path] = t;
-            return t;
+            return path != null ? PictureOf(path).Get() : null;
+        }
+
+        /// <summary>The picture texture(path) gives, for a drawing that asks for it in every frame (HudDraw.Tex).</summary>
+        public static Picture PictureOf(string path)
+        {
+            if (!pictures.TryGetValue(path, out var p))
+                pictures[path] = p = new Picture(path);
+            return p;
+        }
+
+        /// <summary>
+        /// One picture of the interface: loaded at its first ask and kept, as ui.gd's and hud_draw.gd's caches keep theirs, but
+        /// for ForgetPictures. An icon is the HUD's copy of it where there is one (Art/Hud: Godot's present files; Godot has one
+        /// folder for the screens and the HUD, this project the same files twice), so an icon that both show is in memory once.
+        /// </summary>
+        public sealed class Picture
+        {
+            readonly string path;
+            Texture2D texture;
+            bool looked;                // loaded, or looked for and not there (texture null)
+            int asked;                  // `scenes` at the last ask
+
+            internal Picture(string path) => this.path = path;
+
+            /// <summary>The picture for the scene that is up now; null when there is none. Allocates nothing once it is loaded.</summary>
+            public Texture2D Get()
+            {
+                asked = scenes;
+                if (!looked)
+                {
+                    looked = true;
+                    texture = Load();
+                }
+                return texture;
+            }
+
+            Texture2D Load()
+            {
+                string res = ResourcePathOf(path);
+                if (res == null) return null;
+                Texture2D t = res.StartsWith(ICONS, StringComparison.Ordinal)
+                    ? Resources.Load<Texture2D>(HudDraw.ICON_RESOURCES + res.Substring(ICONS.Length)) : null;
+                if (t == null) t = Resources.Load<Texture2D>(res);
+                return t != null ? t : null;   // Unity's missing object is null here, as Godot's
+            }
+
+            /// <summary>Lets go of a picture that the scene that is up has not asked for, or (`its` too) of any; false when there is none.</summary>
+            internal bool Forget(bool its)
+            {
+                if (texture == null || (asked == scenes && !its)) return false;
+                texture = null;
+                looked = false;
+                return true;
+            }
+        }
+
+        /// <summary>Another scene is up (PhoneHost.EnterScene): a picture is its own once it has asked for it.</summary>
+        public static void NewScene() => scenes++;
+
+        /// <summary>
+        /// The low-memory step's part (PhoneHost): lets go of the pictures that nothing has asked for since the scene that is up
+        /// came (in a match the lobby's, in the lobby the HUD's); with `itsOwn` of the scene's own as well (in a menu: those of the
+        /// pages closed again). The next sweep (Resources.UnloadUnusedAssets) frees those that nothing else holds: a picture on the
+        /// screen is its element's too, and stays. A picture asked for again is loaded again. Returns how many it let go of.
+        /// </summary>
+        public static int ForgetPictures(bool itsOwn = false)
+        {
+            int n = 0;
+            foreach (var p in pictures.Values)
+                if (p.Forget(itsOwn))
+                    n++;
+            return n;
         }
 
         /// <summary>The Resources.Load name of a Godot art path ("logo.png" -> "Art/UI/logo"); null outside the

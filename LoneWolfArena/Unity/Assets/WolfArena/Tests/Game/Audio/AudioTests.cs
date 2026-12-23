@@ -3,10 +3,16 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Profiling;
+using UnityEngine.TestTools;
+using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Save;
+using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.Game.Tests
 {
@@ -403,6 +409,234 @@ namespace WolfArena.Game.Tests
             double far = Audio.Gain3D(12.0, 4.0, 140.0) * Math.Sqrt(0.5);
             Assert.That(BalanceLeft(blast.volume, blast.panStereo), Is.EqualTo(far).Within(1e-5));
             Assert.That(BalanceRight(blast.volume, blast.panStereo), Is.EqualTo(far).Within(1e-5));
+        }
+
+        // ---------------------------------------------------------------- a match's sounds, ready before its fight
+
+        /// <summary>The code whose sounds a match plays: the arenas', the fighters', the items', the HUD's (the Audio itself only
+        /// names sounds).</summary>
+        static IEnumerable<string> TheFightsCode()
+        {
+            string scripts = Path.Combine(Application.dataPath, "WolfArena", "Scripts");
+            foreach (string folder in new[] { "Game", "UI.Hud" })
+                foreach (string file in Directory.GetFiles(Path.Combine(scripts, folder), "*.cs", SearchOption.AllDirectories))
+                    if (!file.Replace('\\', '/').Contains("/Game/Audio/"))
+                        yield return File.ReadAllText(file);
+        }
+
+        static Dictionary<string, double> MatchSounds()
+        {
+            var list = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach ((string name, double loudestDb) in Audio.MATCH_SOUNDS)
+                list.Add(name, loudestDb);
+            return list;
+        }
+
+        [Test]
+        public void TheMatchsSoundsAreTheOnesTheFightPlaysEachAsLoudAsItGoes()
+        {
+            Dictionary<string, double> list = MatchSounds();
+            foreach (string name in list.Keys)
+                Assert.That(GodotSounds, Does.Contain(name));
+            var onTheScreen = new Regex("\\bPlay\\(\"(\\w+)\", (-?\\d+(?:\\.\\d+)?)");
+            var inTheWorld = new Regex("\\bPlayAt\\(\"(\\w+)\"");
+            int plays = 0, places = 0;
+            foreach (string code in TheFightsCode())
+            {
+                foreach (Match m in onTheScreen.Matches(code))
+                {
+                    string name = m.Groups[1].Value;
+                    double db = double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+                    Assert.That(list, Does.ContainKey(name), "Play(\"" + name + "\")");
+                    Assert.That(list[name], Is.GreaterThanOrEqualTo(db), name + " is played at " + m.Groups[2].Value + " dB");
+                    plays++;
+                }
+                foreach (Match m in inTheWorld.Matches(code))
+                {
+                    // ("impact_" and what was hit: every sound that starts so)
+                    foreach (string name in GodotSounds)
+                        if (m.Groups[1].Value.EndsWith("_", StringComparison.Ordinal)
+                            ? name.StartsWith(m.Groups[1].Value, StringComparison.Ordinal) : name == m.Groups[1].Value)
+                        {
+                            Assert.That(list, Does.ContainKey(name), "PlayAt(\"" + m.Groups[1].Value + "\")");
+                            Assert.That(list[name], Is.EqualTo(Audio.IN_WORLD), name + " plays at a place");
+                            places++;
+                        }
+                }
+                // and every other sound the code names (one of a list, one of two); the ambience loads as it starts
+                foreach (string name in GodotSounds)
+                    if (name != "match_ambience" && code.Contains("\"" + name + "\""))
+                        Assert.That(list, Does.ContainKey(name), "\"" + name + "\"");
+            }
+            Assert.That(plays, Is.GreaterThan(15), "the scan finds the plays");
+            Assert.That(places, Is.GreaterThan(20));
+            foreach (KeyValuePair<string, WeaponDef> gun in Weapons.DEFS)
+                if (!gun.Value.Melee)
+                    Assert.That(list[gun.Value.Sound], Is.EqualTo(Audio.IN_WORLD), gun.Key + ": another's shot plays where it is fired");
+        }
+
+        /// <summary>A sound of a match as loud as the fight plays it: at a place half a metre from the camera, or on the screen.</summary>
+        AudioSource Loudest(string name, double loudestDb)
+        {
+            if (loudestDb == Audio.IN_WORLD)
+                return audio.SourceOf(audio.PlayAt(name, new GVec3(0.3f, 0f, -0.4f), 4.0, 1.0, 140.0));
+            audio.Play(name, loudestDb);
+            return audio.Players[0];
+        }
+
+        static string Mib(long bytes) => (bytes / 1048576.0).ToString("0.00", CultureInfo.InvariantCulture) + " MiB";
+
+        [Test]
+        public void EverySoundOfAMatchIsReadyBeforeItsFight()
+        {
+            audio.SetBus(Audio.SFX, 90);        // (game.gd's default)
+            Ears(Vector3.zero, Quaternion.identity);
+            audio.EnterScene(SceneNames.Lobby);
+            Assert.That(audio.StereoCopies, Is.EqualTo(0), "nothing for the lobby");
+            foreach ((string name, double _) in Audio.MATCH_SOUNDS)
+                Resources.Load<AudioClip>(Audio.DIR + name).UnloadAudioData();      // (packed, as the game's start leaves them)
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            audio.EnterScene(SceneNames.Arena);
+            double ms = clock.Elapsed.TotalMilliseconds;
+            int ready = audio.StereoCopies;
+            Assert.That(ready, Is.GreaterThan(30));
+            long bytes = 0, frames = 0;
+            foreach ((string name, double loudestDb) in Audio.MATCH_SOUNDS)
+            {
+                AudioSource s = Loudest(name, loudestDb);
+                bool loud = loudestDb == Audio.IN_WORLD || Audio.DbToLinear(loudestDb) * 0.9 > Audio.UNITY_MONO_CENTRE;
+                Assert.That(s.clip.channels, Is.EqualTo(loud ? 2 : 1), name + (loud ? ": louder than its mono clip goes" : ": never that loud"));
+                Assert.That(s.clip.loadState, Is.EqualTo(AudioDataLoadState.Loaded), name + ": its data is there");
+                bytes += Profiler.GetRuntimeMemorySizeLong(s.clip);
+                if (loud)
+                {
+                    frames += s.clip.samples;
+                    Assert.That(audio.Stream(name).loadState, Is.EqualTo(AudioDataLoadState.Unloaded), name + ": in memory once");
+                }
+            }
+            Assert.That(audio.StereoCopies, Is.EqualTo(ready), "no copy was made in the fight");
+            TestContext.WriteLine("a match's sounds: ready in " + ms.ToString("0", CultureInfo.InvariantCulture) + " ms, " + ready
+                + " stereo copies of " + frames + " frames, " + Mib(bytes) + " in all; made in the fight they would leave "
+                + Mib(12 * frames) + " of garbage");
+            audio.EnterScene(SceneNames.Lobby);
+            audio.EnterScene(SceneNames.Arena);
+            string sting = "victory_sting";
+            Assert.That(() => audio.Play(sting, 0.0), Is.Not.AllocatingGCMemory(), "a play makes nothing");
+            audio.EnterScene(SceneNames.TeamArena);
+            audio.EnterScene(SceneNames.TeamArenaNet);
+            Assert.That(audio.StereoCopies, Is.EqualTo(ready), "the next match finds them ready");
+        }
+
+        [Test]
+        public void WithTheEffectsTurnedDownNoCopyIsMade()
+        {
+            audio.SetBus(Audio.SFX, 60);        // +3 dB is 0.85 then: every sound fits its mono clip
+            Ears(Vector3.zero, Quaternion.identity);
+            audio.EnterScene(SceneNames.TeamArena);
+            Assert.That(audio.StereoCopies, Is.EqualTo(0));
+            foreach ((string name, double loudestDb) in Audio.MATCH_SOUNDS)
+            {
+                AudioSource s = Loudest(name, loudestDb);
+                Assert.That(s.clip, Is.SameAs(audio.Stream(name)), name);
+                Assert.That(s.clip.loadState, Is.EqualTo(AudioDataLoadState.Loaded), name + ": its data is there");
+            }
+            Assert.That(audio.StereoCopies, Is.EqualTo(0));
+            // Turned up in the pause menu: the copy is made at the first play that needs it, as before.
+            audio.SetBus(Audio.SFX, 100);
+            Assert.That(Loudest("explosion", Audio.IN_WORLD).clip.channels, Is.EqualTo(2));
+            Assert.That(audio.StereoCopies, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AFightNeverUnpacksASoundWhoseCopyWent([Values(false, true)] bool inTheFight)
+        {
+            // A match at full volume keeps its sounds as their copies alone. A headset pulled out takes the copies, and with the
+            // effects turned down the files themselves play: in the next match, or in this one (the pause menu has the volume too).
+            audio.SetBus(Audio.SFX, 90);
+            Ears(Vector3.zero, Quaternion.identity);
+            audio.EnterScene(SceneNames.Arena);
+            Assert.That(audio.Stream("explosion").loadState, Is.EqualTo(AudioDataLoadState.Unloaded), "the copy alone");
+            if (!inTheFight)
+                audio.EnterScene(SceneNames.Lobby);
+            audio.SetBus(Audio.SFX, 60);
+            audio.RouteChanged();
+            if (!inTheFight)
+                audio.EnterScene(SceneNames.TeamArena);
+            Assert.That(audio.StereoCopies, Is.EqualTo(0));
+            foreach ((string name, double _) in Audio.MATCH_SOUNDS)
+                Assert.That(audio.Stream(name).loadState, Is.EqualTo(AudioDataLoadState.Loaded), name + ": its data is there");
+        }
+
+        [Test]
+        public void ASoundMadeReadyPlaysItsCopyAtEveryVolumeAtGodotsLevel()
+        {
+            audio.SetBus(Audio.SFX, 90);
+            Ears(Vector3.zero, Quaternion.identity);
+            audio.EnterScene(SceneNames.Arena);
+            // the results' kills tick at -8 dB: Unity gives a stereo clip at full level in each channel, as Godot a mono one
+            audio.Play("kill_confirm", -8.0);
+            AudioSource p = TheOnlyBusyPlayer();
+            Assert.That(p.clip.channels, Is.EqualTo(2));
+            Assert.That(p.volume, Is.EqualTo(Audio.DbToLinear(-8.0) * 0.9).Within(1e-6));
+            // a jump 12 m to the right: quiet, Godot's left and right of it
+            AudioSource jump = audio.SourceOf(audio.PlayAt("jump", new GVec3(12f, 0f, 0f), -9.0));
+            double gain = Audio.Gain3D(12.0, -9.0, 90.0) * 0.9;
+            Audio.Pan3D(1.0, out double left, out double right);
+            Assert.That(jump.clip.channels, Is.EqualTo(2));
+            Assert.That(BalanceLeft(jump.volume, jump.panStereo), Is.EqualTo(gain * left).Within(1e-6), "Godot's left");
+            Assert.That(BalanceRight(jump.volume, jump.panStereo), Is.EqualTo(gain * right).Within(1e-6), "Godot's right");
+            // each channel is the sound itself
+            var mono = Resources.Load<AudioClip>(Audio.DIR + "jump");
+            Assert.That(mono.LoadAudioData(), Is.True);
+            var a = new float[mono.samples];
+            var b = new float[mono.samples * 2];
+            Assert.That(mono.GetData(a, 0), Is.True);
+            Assert.That(jump.clip.GetData(b, 0), Is.True);
+            for (int i = 0; i < a.Length; i++)
+                if (b[2 * i] != a[i] || b[2 * i + 1] != a[i])
+                    Assert.Fail("frame " + i + ": " + b[2 * i] + ", " + b[2 * i + 1] + " for " + a[i]);
+        }
+
+        /// <summary>The samples of a clip as they are in memory now, or null where it has none.</summary>
+        static float[] Samples(AudioClip clip)
+        {
+            var data = new float[clip.samples * clip.channels];
+            return clip.GetData(data, 0) ? data : null;
+        }
+
+        [Test]
+        public void TheCopiesKeepTheirSoundWhenThePhonesAudioStartsAgain()
+        {
+            // A headset in or out: Unity's audio starts again on the new device. (AudioSettings.Reset is that start.)
+            audio.SetBus(Audio.SFX, 90);
+            Ears(Vector3.zero, Quaternion.identity);
+            audio.EnterScene(SceneNames.Arena);
+            audio.Play("victory_sting", 0.0);
+            AudioClip copy = TheOnlyBusyPlayer().clip;
+            Assert.That(copy.channels, Is.EqualTo(2));
+            float[] before = Samples(copy), grunt = Samples(audio.Stream("grunt_1"));
+            Assert.That(before, Has.Some.GreaterThan(0.05f));
+            Assert.That(grunt, Has.Some.GreaterThan(0.05f));
+            int ready = audio.StereoCopies;
+            LogAssert.ignoreFailingMessages = true;     // (a machine without a sound card says so at each start of its audio)
+            try
+            {
+                Assert.That(AudioSettings.Reset(AudioSettings.GetConfiguration()), Is.True);
+                Assert.That(Samples(copy), Is.Null, "Unity has dropped what code gave a clip");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+            audio.RouteChanged();
+            Assert.That(audio.StereoCopies, Is.EqualTo(ready), "a match goes on: every copy anew");
+            audio.Play("victory_sting", 0.0);
+            Assert.That(Samples(TheOnlyBusyPlayer().clip), Is.EqualTo(before), "the sting as it was");
+            Assert.That(Samples(audio.Stream("grunt_1")), Is.EqualTo(grunt), "a sound that is a file kept its own");
+            // in a menu they wait for the next match
+            audio.EnterScene(SceneNames.Lobby);
+            audio.RouteChanged();
+            Assert.That(audio.StereoCopies, Is.EqualTo(0));
         }
 
         /// <summary>The test scene's own cameras and listeners (and SetUp's listener), off for one test; TearDown puts them back.</summary>

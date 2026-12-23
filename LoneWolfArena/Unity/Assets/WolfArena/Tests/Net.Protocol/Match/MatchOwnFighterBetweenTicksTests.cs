@@ -18,6 +18,7 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchOwnFighterBetweenTicksTests
     {
         const double TickMs = 1000.0 / 60;
@@ -187,12 +188,12 @@ namespace WolfArena.Net.Protocol.Tests.Match
         }
 
         [TestCase(120, 0)]
-        [TestCase(90, 0)]
-        [TestCase(90, 2)]
+        [TestCase(90, 0, Category = "NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        [TestCase(90, 2, Category = "NotOnThePhone")]
         [TestCase(60, 0)]
-        [TestCase(60, 4)]
+        [TestCase(60, 4, Category = "NotOnThePhone")]
         [TestCase(45, 2)]
-        [TestCase(30, 2)]
+        [TestCase(30, 2, Category = "NotOnThePhone")]
         public void ARunningFighterMovesByTheTimeThatPassedInEveryFrame(double hz, double uneven)
         {
             Shown whole = Play(hz, uneven, false), between = Play(hz, uneven, true);
@@ -210,9 +211,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
         // The screen goes from one rate to another (a warm phone's, the setting), or leaves a frame out now and then: the
         // picture still moves by the time between the frames shown.
         [TestCase(90, 60, 0)]
-        [TestCase(60, 90, 0)]
-        [TestCase(120, 72, 0)]
-        [TestCase(60, 30, 0)]
+        [TestCase(60, 90, 0, Category = "NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        [TestCase(120, 72, 0, Category = "NotOnThePhone")]
+        [TestCase(60, 30, 0, Category = "NotOnThePhone")]
         [TestCase(90, 90, 7)]
         [TestCase(60, 60, 3)]
         public void AScreenOfAnotherRateAndFramesLeftOutAreFollowed(double hz, double later, int leftOut)

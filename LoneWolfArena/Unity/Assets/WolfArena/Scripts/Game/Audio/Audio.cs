@@ -3,6 +3,7 @@
 // [sp-voice] SfxPeak: net_voice.gd out_loud()'s "SFX" bus peak, the voice gate's (Register sets UnityVoiceIo.SfxPeak).
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using WolfArena.Core;
@@ -24,7 +25,8 @@ namespace WolfArena.Game
     ///    clip at pan 0 out at 0.707 (-3 dB) in each. So a 2D mono sound plays at sqrt(2) times its volume, and
     ///    one that would need more than Unity's 1.0 (a 0 dB sound with the effects at 71% or more: the kill
     ///    confirm, the stings, countdown_go) plays a stereo copy of its clip at its own volume. A stereo clip
-    ///    (the lobby music) comes out at full level in both.
+    ///    (the lobby music) comes out at full level in both. The copies a match can need are made while it loads
+    ///    (ReadyForMatch), not in its fight; a sound that has its copy plays it at every volume, by the same laws.
     ///  - PlayAt is Godot's AudioStreamPlayer3D as play_at sets it up (unit_size 8, max_distance, Godot's
     ///    max_db +3 and panning 1.0, the project's 3D panning strength 0.5), heard from the camera as Godot hears
     ///    it from the current Camera3D: the gain Gain3D(distance) (the inverse-distance law, faded linearly to
@@ -244,16 +246,7 @@ namespace WolfArena.Game
                 Let(v.Source);
                 v.InUse = false;
             }
-            foreach (var copy in stereoCopies.Values)
-            {
-                if (copy == null)
-                    continue;
-                if (Application.isPlaying)
-                    Destroy(copy);
-                else
-                    DestroyImmediate(copy);
-            }
-            stereoCopies.Clear();
+            ForgetCopies();
             cache.Clear();
         }
 
@@ -282,6 +275,141 @@ namespace WolfArena.Game
                 s.LoadAudioData();
             cache[soundName] = s;
             return s;
+        }
+
+        // ---------------------------------------------------------------- a match's sounds, ready before its fight
+
+        /// <summary>A sound of a match that plays at a place in the world (play_at): close by it goes as loud as MAX_DB.</summary>
+        public const double IN_WORLD = double.PositiveInfinity;
+
+        /// <summary>
+        /// The sounds of a match (the arenas', the fighters', the items', the HUD's), each with the loudest volume_db it is
+        /// played at on the screen (play), or IN_WORLD. AudioTests holds the list to the code of the fight. The ambience is
+        /// not among them: it loads as it starts, under the same LOADING card.
+        /// </summary>
+        public static readonly ReadOnlyCollection<(string Name, double LoudestDb)> MATCH_SOUNDS = Array.AsReadOnly(new[]
+        {
+            ("ar_shot", IN_WORLD), ("smg_shot", IN_WORLD), ("sg_shot", IN_WORLD), ("pistol_shot", IN_WORLD), ("sniper_shot", IN_WORLD),
+            ("weapon_draw", IN_WORLD), ("reload_mag", IN_WORLD), ("reload_shell", IN_WORLD), ("pump", IN_WORLD), ("dry_click", -6.0),
+            ("punch_swish", IN_WORLD), ("punch_hit", IN_WORLD), ("bullet_whiz", IN_WORLD), ("explosion", IN_WORLD),
+            ("impact_concrete", IN_WORLD), ("impact_metal", IN_WORLD), ("impact_wood", IN_WORLD),
+            ("footstep_1", IN_WORLD), ("footstep_2", IN_WORLD), ("footstep_3", IN_WORLD), ("footstep_4", IN_WORLD),
+            ("jump", IN_WORLD), ("land", IN_WORLD), ("grenade_throw", IN_WORLD), ("shield_deploy", IN_WORLD), ("shield_break", IN_WORLD),
+            ("heal", IN_WORLD), ("heal_done", IN_WORLD),
+            ("hit_body", -6.0), ("hit_head", -2.0), ("hurt", -6.0), ("grunt_1", -8.0), ("grunt_2", -8.0), ("grunt_3", -8.0),
+            ("kill_confirm", 0.0), ("countdown_beep", -2.0), ("countdown_go", 0.0), ("victory_sting", 0.0), ("defeat_sting", 0.0),
+            ("ui_select", -6.0), ("ui_click", -4.0), ("ui_back", -6.0),
+        });
+
+        /// <summary>
+        /// A scene has opened (OnActiveSceneChanged; tests call it). A match's: the screen still shows its LOADING card, and its
+        /// sounds are made ready under it.
+        /// </summary>
+        public void EnterScene(string scene)
+        {
+            inMatch = MatchScene(scene);
+            if (inMatch)
+                ReadyForMatch();
+        }
+
+        /// <summary>Whether a match is played in `scene`.</summary>
+        public static bool MatchScene(string scene) =>
+            scene == SceneNames.Arena || scene == SceneNames.TeamArena || scene == SceneNames.TeamArenaNet;
+
+        bool inMatch;       // the scene that is up is a match's
+
+        /// <summary>
+        /// loading.gd warms every sound up before the first match (Audio.stream). Here each sound of a match gets its data (the
+        /// files are packed: the explosion's 1.9 s take a weak phone some 20 ms to unpack) and, where the fight can play it
+        /// louder than its mono clip goes with the effects' volume as it is now, its stereo copy: neither is left to its first
+        /// play in the fight. The mono data behind a copy is let go, so the sound is in memory once. What is ready already
+        /// costs nothing again (the next match).
+        /// </summary>
+        void ReadyForMatch()
+        {
+            foreach ((string name, double loudestDb) in MATCH_SOUNDS)
+            {
+                var clip = Stream(name);
+                if (clip == null || CopyOf(name) != null)
+                    continue;
+                if (clip.channels == 1 && !stereoCopies.ContainsKey(name) && Outgrows(loudestDb))
+                {
+                    if (StereoCopy(name, clip) != null && !Ringing(clip))
+                        clip.UnloadAudioData();
+                }
+                else if (clip.loadState != AudioDataLoadState.Loaded)
+                    clip.LoadAudioData();       // (its copy went with the phone's audio device, and at this volume it needs none)
+            }
+        }
+
+        /// <summary>Whether a sound played at `loudestDb` (IN_WORLD: at MAX_DB) needs more than Unity's 1.0 on its mono clip.</summary>
+        bool Outgrows(double loudestDb)
+        {
+            double bus = busSfx * busMaster;
+            return loudestDb == IN_WORLD ? DbToLinear(MAX_DB) * bus > 1.0 : DbToLinear(loudestDb) * bus / UNITY_MONO_CENTRE > 1.0;
+        }
+
+        /// <summary>
+        /// The low-memory step's part (PhoneHost): the sounds that the scene that is up does not play give up their data, at once and without a
+        /// sweep: in a match the lobby's music and the other menus' (the music alone is 4.6 MB unpacked), elsewhere a match's
+        /// sounds, their stereo copies and its ambience. One that is still sounding stays, and so do the menus' clicks, which the
+        /// pause menu makes too. A sound given up loads again at its next play, a match's as the next match loads
+        /// (ReadyForMatch). Returns how many went.
+        /// </summary>
+        public int LetGo()
+        {
+            var names = new List<string>();
+            foreach (var kept in cache)
+                if (kept.Value != null && OfAMatch(kept.Key) != inMatch && !kept.Key.StartsWith("ui_", StringComparison.Ordinal))
+                    names.Add(kept.Key);
+            int n = 0;
+            foreach (string name in names)
+            {
+                AudioClip clip = cache[name], copy = CopyOf(name);
+                if (Ringing(clip) || (copy != null && Ringing(copy)))
+                    continue;
+                clip.UnloadAudioData();
+                Free(copy);
+                stereoCopies.Remove(name);
+                cache.Remove(name);
+                n++;
+            }
+            return n;
+        }
+
+        static bool OfAMatch(string soundName)
+        {
+            foreach ((string name, double _) in MATCH_SOUNDS)
+                if (name == soundName)
+                    return true;
+            return soundName == "match_ambience";
+        }
+
+        /// <summary>Whether a source is playing the clip (a sound still ringing out), or the music or the ambience goes on with it.</summary>
+        bool Ringing(AudioClip clip)
+        {
+            if ((musicWanted && music.clip == clip) || (ambienceWanted && ambience.clip == clip))
+                return true;
+            foreach (var p in players)
+                if (p != null && p.clip == clip && IsPlaying(p))
+                    return true;
+            foreach (var v in voices3D)
+                if (v.InUse && v.Source.clip == clip && IsPlaying(v.Source))
+                    return true;
+            return false;
+        }
+
+        /// <summary>How many sounds have their stereo copy now (tests read it).</summary>
+        public int StereoCopies
+        {
+            get
+            {
+                int n = 0;
+                foreach (var copy in stereoCopies.Values)
+                    if (copy != null)
+                        n++;
+                return n;
+            }
         }
 
         /// <summary>Whether `soundName` loops (audio.gd LOOPING: _make_looping loops its stream).</summary>
@@ -328,42 +456,75 @@ namespace WolfArena.Game
 
         /// <summary>
         /// The clip a 2D source plays for `soundName` at `linear` (its volume with its bus): a mono clip, unless
-        /// Unity's 0.707 centre would need more than 1.0 to give Godot's level; then its stereo copy (made once).
+        /// Unity's 0.707 centre would need more than 1.0 to give Godot's level; then its stereo copy (made once, and
+        /// played at every volume from then on).
         /// </summary>
         AudioClip ClipFor2D(string soundName, AudioClip clip, double linear)
         {
-            if (clip.channels != 1 || linear / UNITY_MONO_CENTRE <= 1.0)
+            if (clip.channels != 1)
                 return clip;
-            return StereoCopy(soundName, clip) ?? clip;
+            return CopyOf(soundName) ?? (linear / UNITY_MONO_CENTRE <= 1.0 ? clip : StereoCopy(soundName, clip) ?? clip);
         }
+
+        /// <summary>The sound's stereo copy where it has one, else null (nothing is made).</summary>
+        AudioClip CopyOf(string soundName) => stereoCopies.TryGetValue(soundName, out var copy) && copy != null ? copy : null;
 
         /// <summary>
         /// A stereo clip with the mono clip's samples in both channels (Unity plays a stereo clip at full level in
         /// each), made once per sound; null where Unity cannot give the samples (then the mono clip plays, at most
-        /// 3 dB below Godot).
+        /// 3 dB below Godot). Copied piece by piece through two small buffers: whole, a sting would leave 1.6 MB of
+        /// garbage behind.
         /// </summary>
         AudioClip StereoCopy(string soundName, AudioClip mono)
         {
             if (stereoCopies.TryGetValue(soundName, out var made))
                 return made;
             made = null;
-            if (mono.loadState == AudioDataLoadState.Loaded || mono.LoadAudioData())
+            int length = mono.samples;
+            if (length > 0 && (mono.loadState == AudioDataLoadState.Loaded || mono.LoadAudioData()))
             {
-                var samples = new float[mono.samples];
-                if (mono.samples > 0 && mono.GetData(samples, 0))
+                copyMono ??= new float[COPY_FRAMES];
+                copyBoth ??= new float[2 * COPY_FRAMES];
+                made = AudioClip.Create(soundName + " (stereo)", length, 2, mono.frequency, false);
+                for (int at = 0; at < length; at += COPY_FRAMES)
                 {
-                    var both = new float[samples.Length * 2];
-                    for (int i = 0; i < samples.Length; i++)
+                    int n = Math.Min(COPY_FRAMES, length - at);
+                    if (!mono.GetData(new Span<float>(copyMono, 0, n), at))
                     {
-                        both[2 * i] = samples[i];
-                        both[2 * i + 1] = samples[i];
+                        Free(made);
+                        made = null;
+                        break;
                     }
-                    made = AudioClip.Create(mono.name + " (stereo)", mono.samples, 2, mono.frequency, false);
-                    made.SetData(both, 0);
+                    for (int i = 0; i < n; i++)
+                    {
+                        copyBoth[2 * i] = copyMono[i];
+                        copyBoth[2 * i + 1] = copyMono[i];
+                    }
+                    made.SetData(new ReadOnlySpan<float>(copyBoth, 0, 2 * n), at);
                 }
             }
             stereoCopies[soundName] = made;
             return made;
+        }
+
+        void ForgetCopies()
+        {
+            foreach (var copy in stereoCopies.Values)
+                Free(copy);
+            stereoCopies.Clear();
+        }
+
+        const int COPY_FRAMES = 4096;
+        float[] copyMono, copyBoth;       // StereoCopy's buffers (made with the first copy)
+
+        static void Free(AudioClip copy)
+        {
+            if (copy == null)
+                return;
+            if (Application.isPlaying)
+                Destroy(copy);
+            else
+                DestroyImmediate(copy);
         }
 
         /// <summary>
@@ -401,9 +562,10 @@ namespace WolfArena.Game
             var ears = Ears();
             src.clip = s;
             // Unity's mono law gives Godot's two channels up to a gain of 1.0: a sound that starts louder plays its
-            // stereo copy, whose balance law gives them up to 1.0 each (the class's HOW IT SOUNDS LIKE GODOT).
-            if (s.channels == 1 && HeardFrom(v, ears, out double gain, out _) && gain > 1.0)
-                src.clip = StereoCopy(soundName, s) ?? s;
+            // stereo copy, whose balance law gives them up to 1.0 each (the class's HOW IT SOUNDS LIKE GODOT); one that
+            // has its copy plays it at every volume.
+            if (s.channels == 1)
+                src.clip = CopyOf(soundName) ?? (HeardFrom(v, ears, out double gain, out _) && gain > 1.0 ? StereoCopy(soundName, s) ?? s : s);
             v.TwoChannels = src.clip.channels == 2;
             src.loop = Looping(soundName);
             src.pitch = pitch > 0.0 ? (float)pitch : 1f;   // a new Godot player: pitch_scale 1.0 unless set
@@ -589,6 +751,7 @@ namespace WolfArena.Game
                 if (v.InUse)
                     Release(v);
             StepAside();
+            EnterScene(to.name);
         }
 
         /// <summary>
@@ -679,12 +842,17 @@ namespace WolfArena.Game
         /// phone's audio device changed (a headset in or out, Bluetooth on or off: AudioSettings.OnAudioConfigurationChanged
         /// with a new device; App's PhoneHost calls it). Unity's audio starts again on the new device with its sources
         /// stopped, so the looping music and ambience the game asked for and did not stop play again, at their volume now
-        /// (a one-shot sound is not repeated). Returns how many went on again.
+        /// (a one-shot sound is not repeated). It keeps the data of the sounds that are files, not that of clips made by
+        /// code: the stereo copies are silent from then on, so they are made anew, a match's at once. Returns how many went
+        /// on again.
         /// </summary>
         public int RouteChanged()
         {
             if (!built)
                 return 0;
+            ForgetCopies();
+            if (inMatch)
+                ReadyForMatch();
             int again = 0;
             if (musicWanted && music != null && music.clip != null && music.loop && !IsPlaying(music))
             {

@@ -1,6 +1,7 @@
 // A stand-in for the front (Caddy, ../Caddyfile) in the tests that run without Docker: the same ways
 // in and nothing more, in Node, without TLS. faults (a test of the check itself): what this front
-// does wrong on purpose.
+// does wrong on purpose; tickets: so many calls for one get through, then the match server is full;
+// full: so many calls for one hear that it is full, and then it is not any more.
 import http from 'node:http';
 import net from 'node:net';
 
@@ -20,7 +21,7 @@ export async function freePort() {
 }
 
 export async function standIn({ gate, faults = {} }) {
-  const to = { api: '', relay: '', match: '' };       // the programs behind it, set once they run
+  const to = { api: '', relay: '', match: '', state: '' };   // the programs behind it, set once they run (state: another one than match for what it says of its processes)
   const at = (url) => ({ host: new URL(url).hostname, port: Number(new URL(url).port) });
   const none = (res) => {
     res.writeHead(404, { 'content-length': faults.body ? 2 : 0, ...(faults.server ? { server: 'stand-in' } : {}) });
@@ -30,7 +31,9 @@ export async function standIn({ gate, faults = {} }) {
     const open = faults.open ? /^(?:\/[a-z0-9]*)?(\/v1\/.*)$/ : new RegExp(`^/${gate}(/v1/.*)$`);
     const m = open.exec(req.url);
     const host = `127.0.0.1:${server.address().port}`;
-    if (!m || (req.method !== 'GET' && req.method !== 'POST') || req.headers.host !== host) {
+    // (what the match server says of its processes: the snippet "gated" of ../Caddyfile.common)
+    const state = req.method === 'GET' && req.url === `/${gate}/match` && to.match !== '';
+    if ((!m && !state) || (req.method !== 'GET' && req.method !== 'POST') || req.headers.host !== host) {
       none(res);
       return;
     }
@@ -38,11 +41,16 @@ export async function standIn({ gate, faults = {} }) {
       res.writeHead(413, { 'content-length': 0, connection: 'close' }).end();
       return;
     }
-    const up = http.request({ ...at(to.api), path: m[1], method: req.method, headers: { ...req.headers, 'cf-connecting-ip': '203.0.113.9' } }, (r) => {
+    if (m?.[1] === '/v1/match/ticket' && ((faults.tickets !== undefined && --faults.tickets < 0) || faults.full-- > 0)) {
+      res.writeHead(503, { 'content-type': 'application/json' }).end('{"ok":false,"err":"full"}');
+      return;
+    }
+    const up = http.request({ ...at(state ? to.state || to.match : to.api), path: state ? '/state' : m[1], method: req.method, headers: { ...req.headers, 'cf-connecting-ip': '203.0.113.9' } }, (r) => {
       res.writeHead(r.statusCode, r.headers);
       r.pipe(res);
     });
-    up.on('error', () => none(res));
+    // (the program behind is not there: "quiet" in ../Caddyfile.common)
+    up.on('error', () => (res.headersSent ? res.destroy() : res.writeHead(502, { 'content-length': 0 }).end()));
     req.pipe(up);
   });
   server.on('upgrade', (req, socket, head) => {

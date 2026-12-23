@@ -11,6 +11,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public sealed class DiagReportTests
     {
         // [what the phone wrote, what is stored] for log lines and Android's exit description (every rule):

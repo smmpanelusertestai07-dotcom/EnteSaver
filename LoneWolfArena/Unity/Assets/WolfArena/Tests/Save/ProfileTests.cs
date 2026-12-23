@@ -13,6 +13,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Save.Tests
 {
+    [Category("Golden")]
     public class ProfileTests
     {
         const string Path0 = "user://profile.json";

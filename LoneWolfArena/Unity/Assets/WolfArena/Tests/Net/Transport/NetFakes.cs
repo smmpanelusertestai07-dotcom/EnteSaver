@@ -157,6 +157,7 @@ namespace WolfArena.Net.Tests
             internal RecordingSocket(RecordingNetFactory owner) => this.owner = owner;
 
             public string[] SupportedProtocols { get; set; } = new string[0];
+            public string[] HandshakeHeaders { get; set; } = new string[0];
             public double HeartbeatInterval { get; set; }
             public int InboundBufferSize { get; set; }
             public int OutboundBufferSize { get; set; }
@@ -179,6 +180,7 @@ namespace WolfArena.Net.Tests
             public int GetCloseCode() => -1;
             public string GetCloseReason() => "";
             public string GetSelectedProtocol() => "";
+            public int GetHandshakeStatus() => 0;
         }
     }
 

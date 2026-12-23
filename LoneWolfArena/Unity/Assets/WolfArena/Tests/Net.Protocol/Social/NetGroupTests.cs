@@ -12,6 +12,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class NetGroupTests
     {
         const string FILE = "net_group.txt";

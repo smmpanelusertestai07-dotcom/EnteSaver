@@ -6,7 +6,8 @@
 // THE SNAPSHOT (PLAN 2.5a): OpenForGame copies every file of the folder into godot_snapshot_<versionCode>/ on the
 // Unity app's first start, before anything writes, and the game's writes never write into, rename or delete a
 // snapshot folder or its marker afterwards (every write of the store refuses them). A file it cannot read is named in
-// the marker and never written until a later start has copied it beside the snapshot (<snapshot>.late-<unix ms>/).
+// the marker and never written until a later start has copied it beside the snapshot (<snapshot>.late-<unix ms>/); a
+// save's .bak or .tmp that cannot be read goes there as it is when the save needs its place (SetAsideUnread).
 // What the game can make again (the Godot engine's caches: CacheCleaner.CACHE_DIRS, the only big folders there) is left
 // out, so that a phone with little room left can still keep the player's own files. A copy that cannot be made is told:
 // Core's StorageGate (the lobby's popup and line, BUY and the paid rooms shut: Tools/ported_from/gap_keep.txt).
@@ -47,15 +48,16 @@ namespace WolfArena.App
         /// Folders deeper than this under the files folder are not copied into the snapshot (the Godot game keeps its
         /// files at the top; only a folder that links back into itself goes this deep).
         public const int SNAPSHOT_DEPTH = 16;
-        /// How often the snapshot tries to open a file before it leaves it out (another program may hold it for a
-        /// moment), SNAPSHOT_RETRY_MS apart.
+        /// How often the snapshot tries to open and read a file before it leaves it out (another program may hold it for
+        /// a moment, storage that wears out reads it the second time), SNAPSHOT_RETRY_MS apart.
         public const int SNAPSHOT_OPEN_TRIES = 3;
         public const int SNAPSHOT_RETRY_MS = 100;
         /// The marker's line for a file the snapshot left out (it could not be read): "left out: <path below the
         /// files folder>". Nothing writes that file until a later start has copied it (a late copy).
         public const string LEFT_OUT = "left out: ";
         /// <snapshot folder>.late-<unix ms>/: a later start's copy of files the snapshot left out, made whole as the
-        /// snapshot is (a .partial-<ms> folder first) and, like it, never changed.
+        /// snapshot is (a .partial-<ms> folder first), or a save's .bak or .tmp it left out, moved there (SetAsideUnread);
+        /// like the snapshot, never changed.
         public const string LATE = ".late-";
         /// The marker's line once the snapshot is erased: "erased: <unix ms> <why>", why BY_DELETE_MY_DATA or
         /// BY_WINDOW_END. From then on no start makes a snapshot or a late copy, and each start erases what an erase cut
@@ -72,12 +74,15 @@ namespace WolfArena.App
         /// counts them and tells the player when the phone's storage is full (App/Mobile/PhoneHost.cs).
         public static event Action<string> WriteFailed;
 
-        /// Tests only: runs before each file is copied into the snapshot, with its user:// path; an exception thrown
-        /// here is a copy that failed (a full phone).
+        /// Tests only: runs before each file is copied into the snapshot (or an unread .bak or .tmp moved beside it), with
+        /// its user:// path; an exception thrown here is a copy that failed (a full phone).
         public static Action<string> SnapshotCopyHookForTests;
         /// Tests only: runs before each try to open a file for the snapshot, with its user:// path and the try (0,
         /// 1, ...); an exception thrown here is that try failing to open the file (one the phone cannot read now).
         public static Action<string, int> SnapshotOpenHookForTests;
+        /// Tests only: runs before each read of a file for the snapshot (into its copy, then once more to check the copy),
+        /// with its user:// path and how many of its bytes were read before; an exception thrown here is that read failing.
+        public static Action<string, long> SnapshotReadHookForTests;
         /// Tests only: runs after each file is copied into the snapshot and before the copy is checked against the
         /// file, with its user:// path and the copy's full path (a test changes the copy: a copy that is not the file).
         public static Action<string, string> SnapshotCopiedHookForTests;
@@ -86,6 +91,9 @@ namespace WolfArena.App
         public static Action<string> SnapshotEraseHookForTests;
 
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
+
+        // (game.gd write_json: where a new save is written first, and the old one's name once the new one takes its place)
+        const string FIRST = ".tmp", BACKUP = ".bak";
 
         readonly string root;
         readonly ILog log;
@@ -119,8 +127,8 @@ namespace WolfArena.App
         /// godot_snapshot_<versionCode>/ and checked byte for byte before the store writes anything; then the marker
         /// is written. When that copy cannot be made the store writes nothing in this run (ClosedWhy says why; the
         /// next start tries again) and the copy it began is removed: the files themselves are only ever read. A file
-        /// that cannot be opened (SNAPSHOT_OPEN_TRIES tries) is left out and named in the marker, and the store never
-        /// writes it until a later start has copied it (LeftOut). migrationWindow is the build's
+        /// that cannot be opened, or has a read error (SNAPSHOT_OPEN_TRIES tries), is left out and named in the marker, and
+        /// the store never writes it until a later start has copied it (LeftOut). migrationWindow is the build's
         /// CarryOver.MIGRATION_WINDOW (RegisterPlatform hands it over; PLAN 2.5b): a build whose window has ended makes
         /// no snapshot, and its first start erases the one an earlier build made (the decision (b) of 10 Dec
         /// 2026), keeping the marker or writing one. Any start finishes an erase that was cut short.
@@ -214,9 +222,13 @@ namespace WolfArena.App
 
         /// FileAccess.open(WRITE) + store_buffer: these bytes in place of the file (made when missing; its folder must
         /// exist, as Godot's). The bytes go to the file's own .unity.tmp first and only then take its name, so the file
-        /// is the old one or the new one whole, never a part.
+        /// is the old one or the new one whole, never a part. The .tmp a save begins with puts one that cannot be read out of
+        /// the way first (SetAsideUnread).
         public bool WriteBytes(string userPath, byte[] data)
         {
+            if (data != null && leftOut.Count > 0 && Relative(userPath, out string first) && first.EndsWith(FIRST, StringComparison.Ordinal)
+                && !leftOut.Contains(first.Substring(0, first.Length - FIRST.Length)))
+                SetAsideUnread(first);
             if (data == null || !Writable("write", userPath, out string rel) || rel.Length == 0)
                 return false;
             try
@@ -244,11 +256,15 @@ namespace WolfArena.App
 
         /// DirAccess.rename_absolute: the file takes the new name, replacing a file there (one rename: the target is
         /// the old file or the new one, never neither). False when the source is missing or a folder, or the
-        /// target's folder is missing.
+        /// target's folder is missing. A save that becomes its .bak puts one that cannot be read out of the way first
+        /// (SetAsideUnread).
         public bool Rename(string fromUserPath, string toUserPath)
         {
-            if (!Writable("rename", fromUserPath, out string from) || from.Length == 0
-                || !Writable("rename", toUserPath, out string to) || to.Length == 0)
+            if (!Writable("rename", fromUserPath, out string from) || from.Length == 0)
+                return false;
+            if (leftOut.Count > 0 && Relative(toUserPath, out string backup) && backup == from + BACKUP && File.Exists(Full(from)))
+                SetAsideUnread(backup);
+            if (!Writable("rename", toUserPath, out string to) || to.Length == 0)
                 return false;
             try
             {
@@ -568,10 +584,7 @@ namespace WolfArena.App
             }
             if (pending.Count == 0)
                 return;
-            long ms = clock != null ? clock.UnixMs : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            string final = Full(SnapshotFolder + LATE + ms.ToString(CultureInfo.InvariantCulture));
-            while (Directory.Exists(final) || File.Exists(final) || Directory.Exists(Staging(final, ms)) || File.Exists(Staging(final, ms)))
-                final = Full(SnapshotFolder + LATE + (++ms).ToString(CultureInfo.InvariantCulture));
+            string final = NewLateFolder(clock, out long ms);
             string staging = Staging(final, ms);
             var made = new List<string>();
             var copied = new List<string>();
@@ -582,18 +595,7 @@ namespace WolfArena.App
                 made.Add(staging);
                 foreach (string rel in pending)
                 {
-                    string dst = staging;
-                    string[] parts = rel.Split('/');
-                    for (int k = 0; k < parts.Length - 1; k++)
-                    {
-                        dst = Path.Combine(dst, parts[k]);
-                        if (!Directory.Exists(dst))
-                        {
-                            Directory.CreateDirectory(dst);
-                            made.Add(dst);
-                        }
-                    }
-                    if (CopyFile(Full(rel), Path.Combine(dst, parts[parts.Length - 1]), USER + rel, made) >= 0)
+                    if (CopyFile(Full(rel), PlaceIn(staging, rel, made), USER + rel, made) >= 0)
                         copied.Add(rel);
                 }
                 if (copied.Count > 0)
@@ -619,6 +621,60 @@ namespace WolfArena.App
                 leftOut.Add(rel);
                 log?.Warn("[LoneWolf] snapshot: " + rel + (failed ? " was not copied" : " could not be read again")
                           + "; nothing writes it until a later start copies it");
+            }
+        }
+
+        /// A late copy's folder that is not there yet (nor one half made): <snapshot>.late-<unix ms>, from now on.
+        string NewLateFolder(IClock clock, out long ms)
+        {
+            ms = clock != null ? clock.UnixMs : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            string final = Full(SnapshotFolder + LATE + ms.ToString(CultureInfo.InvariantCulture));
+            while (Directory.Exists(final) || File.Exists(final) || Directory.Exists(Staging(final, ms)) || File.Exists(Staging(final, ms)))
+                final = Full(SnapshotFolder + LATE + (++ms).ToString(CultureInfo.InvariantCulture));
+            return final;
+        }
+
+        /// The full path of the file `rel` (a path below the files folder) in `folder`, the folders it lies in made there.
+        static string PlaceIn(string folder, string rel, List<string> made)
+        {
+            string[] parts = rel.Split('/');
+            for (int k = 0; k < parts.Length - 1; k++)
+            {
+                folder = Path.Combine(folder, parts[k]);
+                if (!Directory.Exists(folder))
+                {
+                    Directory.CreateDirectory(folder);
+                    made.Add(folder);
+                }
+            }
+            return Path.Combine(folder, parts[parts.Length - 1]);
+        }
+
+        /// The .tmp or the .bak that an earlier save left behind, as the next one needs its place (game.gd write_json), when
+        /// the snapshot left it out: it goes into a late copy's folder of its own as it is. The save beside it reads well, so
+        /// nothing says that anything is wrong, and no start may ever read this file again: held back, it would keep that save
+        /// from being written for good. A rename reads nothing of it and needs no room, so nothing of the Godot game's is
+        /// written over. Where it cannot be done the file stays left out where it is, and the save is refused.
+        void SetAsideUnread(string rel)
+        {
+            if (closedWhy != null || !leftOut.Contains(rel) || string.IsNullOrEmpty(SnapshotFolder))
+                return;
+            var made = new List<string>();
+            try
+            {
+                SnapshotCopyHookForTests?.Invoke(USER + rel);
+                string late = NewLateFolder(clock, out _);
+                Directory.CreateDirectory(late);
+                made.Add(late);
+                File.Move(Full(rel), PlaceIn(late, rel, made));
+                leftOut.Remove(rel);
+                log?.Print("[LoneWolf] snapshot: " + rel + ", which could not be read, is kept as it is in " + Path.GetFileName(late));
+            }
+            catch (Exception e)
+            {
+                RemoveCopy(made);
+                if (!leftOutSaid.Contains(rel))         // (once: the refusal that follows is said once too)
+                    log?.Error("[LoneWolf] snapshot: " + rel + " could not be moved: " + e.GetType().Name + ": " + e.Message);
             }
         }
 
@@ -720,7 +776,7 @@ namespace WolfArena.App
 
         /// Copies every file of srcDir (and of the folders below it) into dstDir, checking each copy byte for byte.
         /// At the top the snapshots (and copies being made), the marker and the engine's caches (IsCache) are left out.
-        /// A file that cannot be opened for reading is left out and listed in unreadable (the game cannot read it
+        /// A file that cannot be opened, or read to its end, is left out and listed in unreadable (the game cannot read it
         /// either), a folder too deep in tooDeep; anything else that goes wrong throws.
         void CopyFolder(string srcDir, string relDir, string dstDir, int depth, List<string> made, List<string> unreadable,
             List<string> tooDeep, ref long files, ref long bytes)
@@ -764,49 +820,89 @@ namespace WolfArena.App
             }
         }
 
-        /// Copies the file src to dst (a new file) and checks the copy byte for byte: returns its length, or -1 when
-        /// the file cannot be opened for reading in SNAPSHOT_OPEN_TRIES tries (then nothing is made). A copy that is
-        /// not the file, or anything else that goes wrong, throws.
-        static long CopyFile(string src, string dst, string userPath, List<string> made)
+        /// The old game's file itself could not be opened or read (its copy's trouble is any other exception).
+        sealed class UnreadableException : Exception
         {
-            FileStream input = OpenToCopy(src, userPath);
-            if (input == null)
-                return -1;
-            made.Add(dst);
-            using (input)
-            using (var output = new FileStream(dst, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                input.CopyTo(output, 81920);
-            SnapshotCopiedHookForTests?.Invoke(userPath, dst);
-            long length = SameFile(src, dst);
-            if (length < 0)
-                throw new IOException("the copy of " + userPath.Substring(USER.Length) + " is not the file");
-            return length;
+            public UnreadableException(Exception why) : base(why.Message, why) { }
         }
 
-        /// The file opened for reading, or null when SNAPSHOT_OPEN_TRIES tries, SNAPSHOT_RETRY_MS apart, could not.
-        static FileStream OpenToCopy(string src, string userPath)
+        /// Copies the file src to dst (a new file) and checks the copy byte for byte: returns its length, or -1 when
+        /// the file cannot be read in SNAPSHOT_OPEN_TRIES tries, SNAPSHOT_RETRY_MS apart: it does not open, or it opens
+        /// and a read of it fails (storage that wears out). Then no part of a copy is left. A copy that is not the file,
+        /// or anything else that goes wrong (a full phone), throws.
+        static long CopyFile(string src, string dst, string userPath, List<string> made)
         {
+            made.Add(dst);
             for (int attempt = 0; ; attempt++)
             {
                 try
                 {
-                    SnapshotOpenHookForTests?.Invoke(userPath, attempt);
-                    return new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    return CopyOnce(src, dst, userPath, attempt);
                 }
-                catch (Exception)
+                catch (UnreadableException)
                 {
+                    if (File.Exists(dst))
+                        File.Delete(dst);                   // (what came over before the read that failed)
                     if (attempt + 1 >= SNAPSHOT_OPEN_TRIES)
-                        return null;
+                        return -1;
                     Thread.Sleep(SNAPSHOT_RETRY_MS);
                 }
             }
         }
 
-        /// The files' length when both hold the same bytes, else -1.
-        static long SameFile(string a, string b)
+        static long CopyOnce(string src, string dst, string userPath, int attempt)
         {
-            using (var fa = new FileStream(a, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            using (var fb = new FileStream(b, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (FileStream input = OpenOld(src, userPath, attempt))
+            using (var output = new FileStream(dst, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                var buffer = new byte[81920];
+                long total = 0;
+                for (int n; (n = ReadOld(input, buffer, userPath, total)) > 0; total += n)
+                    output.Write(buffer, 0, n);
+            }
+            SnapshotCopiedHookForTests?.Invoke(userPath, dst);
+            long length = SameFile(src, dst, userPath);
+            if (length < 0)
+                throw new IOException("the copy of " + userPath.Substring(USER.Length) + " is not the file");
+            return length;
+        }
+
+        /// The old game's file opened for reading (with its userPath for its copy, without one for the check of it);
+        /// UnreadableException when it does not open.
+        static FileStream OpenOld(string src, string userPath = null, int attempt = 0)
+        {
+            try
+            {
+                if (userPath != null)
+                    SnapshotOpenHookForTests?.Invoke(userPath, attempt);
+                return new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            }
+            catch (Exception e)
+            {
+                throw new UnreadableException(e);
+            }
+        }
+
+        /// The next bytes of the old game's file, as many as fit in `buffer` (fewer only at its end), after the `before`
+        /// ones read already; UnreadableException when the read fails.
+        static int ReadOld(Stream input, byte[] buffer, string userPath, long before)
+        {
+            try
+            {
+                SnapshotReadHookForTests?.Invoke(userPath, before);
+                return ReadFully(input, buffer);
+            }
+            catch (Exception e)
+            {
+                throw new UnreadableException(e);
+            }
+        }
+
+        /// The length of the old game's file and of its copy when both hold the same bytes, else -1.
+        static long SameFile(string old, string copy, string userPath)
+        {
+            using (FileStream fa = OpenOld(old))
+            using (var fb = new FileStream(copy, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
                 if (fa.Length != fb.Length)
                     return -1;
@@ -815,7 +911,7 @@ namespace WolfArena.App
                 long total = 0;
                 while (true)
                 {
-                    int na = ReadFully(fa, ba);
+                    int na = ReadOld(fa, ba, userPath, total);
                     int nb = ReadFully(fb, bb);
                     if (na != nb)
                         return -1;

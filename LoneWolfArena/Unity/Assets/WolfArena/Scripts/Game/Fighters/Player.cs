@@ -90,6 +90,7 @@ namespace WolfArena.Game
         bool scopeHold;                // _scope_hold: a sniper's FIRE held through the scope (hold_fire_scope)
         bool crosshairOnTarget;        // crosshair_on_target: the crosshair's line meets a fighter (the red crosshair)
         readonly PlayerRecoil recoil = new PlayerRecoil();
+        double shakeX, shakeY;          // the last drawn frame's shake (degrees), sideways and up
         bool lookHeld;                 // player.gd _look_held: a look stroke (the look area, not FIRE) is down
         readonly Vector2[] stroke = new Vector2[2];    // _stroke: the finger from where it went down (screen heights): a
         readonly bool[] strokePlain = new bool[2];     // look stroke, FIRE's drag; _stroke_plain: that one at the full rate
@@ -339,13 +340,17 @@ namespace WolfArena.Game
             Body.position = model != null ? bodyAt : bodyAt + Vector3.up * (float)(FighterMotion.StanceHeight(motion.Stance) * 0.5);
             PlaceHitZones(motion.BodyTurn);
             // player.gd _process: the climb, its sideways part and the kick ease back; the view takes them with the
-            // shake (the global randf(), as Godot's), the zoom the gun's sight.
+            // shake (the global randf(), as Godot's), the zoom the gun's sight. A frame in which no time passes (the pause
+            // menu: Godot's tree is paused then and runs no _process) keeps the last one's shake: the picture stands still.
             recoil.Ease(Weapon().SinceShot, delta);
-            double sx = (Pcg32.Global.Randf() - 0.5) * recoil.Shake * 0.6;
-            double sy = (Pcg32.Global.Randf() - 0.5) * recoil.Shake * 0.6;
+            if (delta > 0f)
+            {
+                shakeX = (Pcg32.Global.Randf() - 0.5) * recoil.Shake * 0.6;
+                shakeY = (Pcg32.Global.Randf() - 0.5) * recoil.Shake * 0.6;
+            }
             Rig.Scoped = IsScoped();
-            Rig.PitchAdd = (recoil.Pitch + sy + recoil.Punch) * DegToRad;
-            Rig.Follow(drawn, CamYTarget(), AimYaw + free.x + (recoil.Yaw + sx) * DegToRad, AimPitch + free.y,
+            Rig.PitchAdd = (recoil.Pitch + shakeY + recoil.Punch) * DegToRad;
+            Rig.Follow(drawn, CamYTarget(), AimYaw + free.x + (recoil.Yaw + shakeX) * DegToRad, AimPitch + free.y,
                 motion.Stance == MotionStance.Prone, motion.Ads, delta);
             // _update_fade: head_position() is the head's hit zone, which Godot's _process puts on the drawn model's
             // bones (fighter.gd _update_hitboxes: the head bone HEAD_LIFT along head_up()); without the character model

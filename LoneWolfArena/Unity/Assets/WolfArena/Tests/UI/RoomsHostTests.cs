@@ -671,6 +671,39 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.IsVisible(s.Q("RoomFeeWhen")), Is.True, "the host's fee line");
         }
 
+        /// <summary>INVITE ALL ONLINE says INVITING... until the server answered, whatever the page shows again meanwhile, then INVITED; after
+        /// a no it can be tapped again.</summary>
+        [Test]
+        public void InviteAllSaysInvitingUntilTheAnswer()
+        {
+            InMyRoom();
+            server.RoomPaidNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host", ["tid"] = "t1" };
+            server.HoldInvites = true;
+            server.NextInvite = new ServerReply { Ok = false, Err = "net" };
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            UiButton Invite() => s.Q<UiButton>("RoomInviteAll");
+            Assert.That((Invite().text, Invite().Disabled), Is.EqualTo(("INVITE ALL ONLINE", false)));
+            Invite().EmitPressed();
+            for (int i = 0; i < 5; i++)
+            {
+                Assert.That((Invite().text, Invite().Disabled), Is.EqualTo(("INVITING...", true)), "look " + i);
+                RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            }
+            server.Invites[0]();
+            Assert.That((Invite().text, Invite().Disabled), Is.EqualTo(("INVITE ALL ONLINE", false)), "a no: again");
+            server.NextInvite = new ServerReply { Ok = true };
+            Invite().EmitPressed();
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(Invite().text, Is.EqualTo("INVITING..."));
+            server.Invites[1]();
+            Assert.That((Invite().text, Invite().Disabled), Is.EqualTo(("INVITED", true)));
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That((Invite().text, Invite().Disabled), Is.EqualTo(("INVITED", true)), "it stays so");
+            Assert.That(server.Calls.FindAll(c => c == "invite_all").Count, Is.EqualTo(2));
+        }
+
         // ------------------------------------------------------------------ the room's page as this phone is now (review R1)
 
         /// <summary>A first run's restore look-up under way (IRestoreLink.Busy): the Cloud begins no key and no link then, so
@@ -892,7 +925,7 @@ namespace WolfArena.UI.Tests
             s.Back();                                   // (STAY)
             Assert.That(s.PopupOpen, Is.False);
             RoomsHost.Process(view, RoomsHost.REFRESH_S);
-            Assert.That(s.Q<Label>("RuleValue_rounds").text, Is.EqualTo("7"), "built at the refresh after it closed");
+            Assert.That(s.Q<Label>("RuleValue_rounds").text, Is.EqualTo("7 (MAX 9 ROUNDS)"), "built at the refresh after it closed");
             Assert.That(s.Q<Label>("RoomsTitle").text, Is.EqualTo("MINE"));
         }
 
@@ -1022,6 +1055,70 @@ namespace WolfArena.UI.Tests
             link.Fire();
             Assert.That(view.Dialogs.Modal, Is.Null);
             Assert.That(link.RoomNotice, Is.EqualTo("THE ROOM WAS CLOSED"), "kept for the lobby that shows next");
+        }
+
+        /// <summary>A KICK out of the room this phone's player paid for: the relay's notice says that the fee is back too; another
+        /// room's (a free one), and that of a paid match which has started, as it is.</summary>
+        [Test]
+        public void AKickOutOfAPaidRoomSaysThatTheFeeIsBack()
+        {
+            var view = Make();
+            RoomsHost.LobbyReady(view, false);
+            server.PaidNow = new GDict { ["tid"] = "t1", ["code"] = "123456", ["role"] = "player", ["fee"] = 20L };
+            link.RoomNotice = "THE HOST REMOVED YOU FROM ROOM 123456";
+            link.Fire();
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("THE HOST REMOVED YOU FROM ROOM 123456. YOUR ENTRY FEE IS BACK."));
+            view.Dialogs.CloseModal();
+            link.RoomNotice = "THE HOST REMOVED YOU FROM ROOM 654321";
+            link.Fire();
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("THE HOST REMOVED YOU FROM ROOM 654321"));
+            view.Dialogs.CloseModal();
+            server.StartKnownNow = true;
+            link.RoomNotice = "THE HOST REMOVED YOU FROM ROOM 123456";
+            link.Fire();
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("THE HOST REMOVED YOU FROM ROOM 123456"), "its match has started: the fee is in it");
+        }
+
+        /// <summary>The game's server says that this phone's player is out of the paid room (IRoomsServer.PutOut) while the relay's
+        /// room does not know: the phone leaves it and the lobby says why, over the room's page too, whose OK leads to the list.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TheServersWordThatHeIsOutEndsTheRoomHereAndIsSaid(bool onThePage)
+        {
+            link.JoinState = "in";
+            link.Joining = "123456";
+            link.InRoomNow = true;
+            var view = Make();
+            RoomsHost.LobbyReady(view, false);
+            if (onThePage)
+                view.OpenRoomPage();
+            server.TellPutOut("123456", "THE HOST REMOVED YOU FROM ROOM 123456. YOUR ENTRY FEE IS BACK.");
+            Assert.That(link.Calls, Has.Member("leave"), "the relay's room is left");
+            VisualElement n = view.Dialogs.Modal;
+            Assert.That(n.Q<Label>("Title").text + ": " + n.Q<Label>("NoticeText").text, Is.EqualTo("CUSTOM ROOM: THE HOST REMOVED YOU FROM ROOM 123456. YOUR ENTRY FEE IS BACK."));
+            Assert.That(link.RoomNotice, Is.EqualTo(""), "said once");
+            link.InRoomNow = false;
+            n.Q<UiButton>("NoticeOk").EmitPressed();
+            if (onThePage)
+                Assert.That(Shown(view).Page, Is.EqualTo("rooms"), "OK: the list of rooms");
+            else
+                Assert.That(view.Dialogs.Modal, Is.Null, "OK: the bare lobby again");
+            RoomsHost.Leave(view);
+            server.TellPutOut("123456", "AGAIN");
+            Assert.That(view.Dialogs.Modal == null || onThePage, Is.True, "a lobby that left hears nothing");
+        }
+
+        /// <summary>A host whose paid room the server closed (its time was over): the room is closed here too.</summary>
+        [Test]
+        public void TheServersWordThatAHostsRoomIsOverClosesIt()
+        {
+            link.RoomCode = "123456";
+            link.InRoomNow = true;
+            var view = Make();
+            RoomsHost.LobbyReady(view, false);
+            server.TellPutOut("123456", "ROOM 123456 IS CLOSED. EVERY ENTRY FEE IS BACK.");
+            Assert.That(link.Calls, Has.Member("close"));
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("ROOM 123456 IS CLOSED. EVERY ENTRY FEE IS BACK."));
         }
 
         /// <summary>_on_room_changed's notice over the room's own page: said by the lobby (not the page), and its OK and Android

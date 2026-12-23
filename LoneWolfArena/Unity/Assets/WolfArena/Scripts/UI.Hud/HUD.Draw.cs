@@ -8,6 +8,7 @@ using System.Globalization;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Game;
+using WolfArena.Game.Online;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Hud
@@ -97,10 +98,12 @@ namespace WolfArena.UI.Hud
 
         readonly List<string> awayLines = new List<string>(4);
         readonly Dictionary<string, string> awayTexts = new Dictionary<string, string>(StringComparer.Ordinal);
+        int rejoinLeft;                 // the seconds in rejoinText
+        string rejoinText;
 
         /// Online: "<NAME> RECONNECTING..." over every fighter whose player is AWAY (RemoteFighter.away: frozen until it
         /// is back), at the top of the screen while it is behind the camera; this phone's own "RECONNECTING..." while it
-        /// rejoins its match (Cloud.rejoining).
+        /// rejoins its match (Cloud.rejoining), in the phase before a round with the seconds left (RejoinText).
         void DrawAway(ICanvas2D ci, Vector2 vs, double u)
         {
             Camera cam = player?.Camera;
@@ -112,7 +115,7 @@ namespace WolfArena.UI.Hud
             double top = vs.y * 0.2;
             awayLines.Clear();
             if (arena.Online && NetLink != null && NetLink.Rejoining())
-                awayLines.Add("RECONNECTING...");
+                awayLines.Add(RejoinText(arena.Phase == 0 ? RejoinLeft(arena) : 0));
             for (int i = 0; i < fighters.Count; i++)
             {
                 IFighterView x = fighters[i];
@@ -150,6 +153,26 @@ namespace WolfArena.UI.Hud
                 awayTexts[name] = t = name + " RECONNECTING...";
             return t;
         }
+
+        /// This phone's own line, with the `left` seconds it has to come back (0: without; Unity only, as the count itself).
+        /// In a fight they stand in the middle of the screen (OnlineMatch.Reconnect.cs), where the phase before a round has
+        /// its own block and ShowCenter says nothing: the player saw RECONNECTING... and not for how long. Made once a second.
+        string RejoinText(int left)
+        {
+            if (left <= 0)
+                return "RECONNECTING...";
+            if (left != rejoinLeft || rejoinText == null)
+            {
+                rejoinLeft = left;
+                rejoinText = "RECONNECTING... " + left.ToString(CultureInfo.InvariantCulture);
+            }
+            return rejoinText;
+        }
+
+        /// The whole seconds the way back into the match of the view `a` stays open: OnlineMatch.RejoinLeft, the match being
+        /// on the view's own object; 0 for a match that counts none (Godot's relay match).
+        public static int RejoinLeft(IArenaView a) =>
+            a is Component view && view != null && view.TryGetComponent(out OnlineMatch match) ? match.RejoinLeft : 0;
 
         // ------------------------------------------------------------------ the HUD editor's preview
 

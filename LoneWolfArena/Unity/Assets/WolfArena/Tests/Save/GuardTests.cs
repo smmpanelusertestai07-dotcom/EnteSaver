@@ -15,6 +15,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Save.Tests
 {
+    [Category("Golden")]
     public class GuardTests
     {
         internal const string TestId = "test-device-0001";     // make_save.gd TEST_ID (secret "dev")

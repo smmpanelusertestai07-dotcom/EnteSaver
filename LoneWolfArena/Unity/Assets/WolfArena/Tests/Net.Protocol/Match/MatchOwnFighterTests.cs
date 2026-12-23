@@ -12,6 +12,7 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchOwnFighterTests
     {
         const double Eps = 1e-12;
@@ -213,7 +214,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void NothingIsAllocated()
         {
             var f = new MatchOwnFighter();

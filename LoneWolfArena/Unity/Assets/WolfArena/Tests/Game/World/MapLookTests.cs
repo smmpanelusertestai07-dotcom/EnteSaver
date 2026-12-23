@@ -3,8 +3,8 @@
 // 4.7.2's Compatibility renderer at the pin; its header says what each part holds): what the frame shows for a scene
 // colour (the tone map and the adjustment, grey and coloured), the depth fog, the sky's ambient light on every height of
 // normal, the sky behind everything; and that MapBuilder turns the look on for the world shaders and off again.
-// Tolerances in bytes of the frame: 1 where Godot draws what the port draws; the glow (not drawn: MapLook says why) may
-// add up to 3 where a channel passes its threshold; the sky 2 (Godot rasterises it on its own pass).
+// Tolerances in bytes of the frame: 1 where Godot draws what the port draws; the glow (a pass of its own, GlowPass, not
+// in these sums) may add up to 3 where a channel passes its threshold; the sky 2 (Godot rasterises it on its own pass).
 using System;
 using System.Collections.Generic;
 using System.Globalization;

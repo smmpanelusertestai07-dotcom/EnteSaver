@@ -252,6 +252,21 @@ namespace WolfArena.UI.Tests
             Assert.That(api.LocalMatch, Is.SameAs(lanCheck), "a check set before is kept");
         }
 
+        /// <summary>The match server's paid match that ends with no results screen is still known when the lobby's notice asks for it: the
+        /// end is taken before the phones' votes come back.</summary>
+        [Test]
+        public void The_End_Of_A_Paid_Match_Is_Kept_For_The_Lobbys_Notice([Values(false, true)] bool phones)
+        {
+            ServerApi api = PaidHost("t1", "t1", true);
+            Bind(api, true);
+            api.PaidResult = phones ? (IPaidResult)new PhoneVotes() : new RefereeResult();
+            RoomsHooks.BackInLobby(api, () => false);
+            Assert.That(api.PaidResult, Is.InstanceOf<PhoneVotes>());
+            var lines = new List<string>();
+            Assert.That(api.ReadPaidEnd(x => lines.Add(x)), Is.EqualTo(!phones));
+            Assert.That(lines.Count > 0, Is.EqualTo(!phones), "what the server settled is said");
+        }
+
         [Test]
         public void PrizeBanner_Shows_Only_For_The_Paid_Challenges_Own_Match()
         {

@@ -6,8 +6,7 @@
 // _seal, the roster and the replay they drop, are Cloud.Groups.cs / Cloud.Seek.cs's, STEP 3). room_check.gd and
 // relay_e2e_check.gd chat between two phones over the mock relay (STEP 2e); relay_unit.gd _topics' retained writes
 // need the card, the request and the room card too (STEP 2c, 3). The phones are LobbyPhone's (CloudLobbyTests.cs),
-// NetChat's store the one of the whole test (its statics: Godot's NetChat is one for the app), on SocialFiles. Not
-// [Category("Golden")]: no value is checked against a golden.
+// NetChat's store the one of the whole test (its statics: Godot's NetChat is one for the app), on SocialFiles.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -19,6 +18,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class CloudChatTests
     {
         FakeClock clock;

@@ -1,11 +1,10 @@
 // The CUSTOM ROOM list page, ported from scripts/room_list.gd: the kind tabs (CUSTOM ROOM / PAID CUSTOM), the team-size side tabs with
-// their live counts, the head's count and OPEN ONLY, the free rooms' rows (PublicRoom_<code>) and the PAID cards (PaidRoom_<code>),
-// the empty states and the bottom bar (REFRESH, the room ID field, PASTE, SEARCH, QUICK JOIN, CREATE). The words are
-// Server/RoomTexts.cs's; a tap on a row's join mark joins (RoomsFlow.RoomTapped), on the rest of the row opens VIEW DETAILS; a PAID
-// card's JOIN asks the fee first (RoomsFlow.JoinPaid).
+// their live counts, the head's count and OPEN ONLY, the free rooms' rows (PublicRoom_<code>), their empty state and the bottom bar
+// (REFRESH, the room ID field, PASTE, SEARCH, QUICK JOIN, CREATE); the PAID cards are RoomsScreen.PaidCards.cs. The words are
+// Server/RoomTexts.cs's; a tap on a row's join mark joins (RoomsFlow.RoomTapped), on the rest of the row opens VIEW DETAILS.
 // Node names: RoomsKind_free|paid, RoomsTab_<0|1|2|4>, RoomsOpenOnly, RoomsCount, RoomsList, PublicRoom_<code> (PublicJoin_<code>),
-// PaidRoom_<code> (PaidJoin_<code>, PaidDetails_<code>), RoomsMore, RoomsClock, RoomsEmpty (RoomsEmptyCreate), PaidEmpty
-// (PaidEmptyCreate), PaidClosed, RoomsBar, RoomsRefresh, RoomsIdField, RoomsPaste, RoomsJoin, RoomsQuick, RoomsCreate.
+// RoomsMore, RoomsClock, RoomsEmpty (RoomsEmptyCreate), RoomsBar, RoomsRefresh, RoomsIdField, RoomsPaste, RoomsJoin, RoomsQuick,
+// RoomsCreate.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -18,10 +17,8 @@ namespace WolfArena.UI
     public sealed partial class RoomsScreen
     {
         public const float ROW_H = 88f;
-        public const float PAID_ROW_H = 146f;
         public const float JOIN_W = 104f;
         public static readonly Color PLAYING_GOLD = new Color(1f, 0.8f, 0.28f);
-        public static readonly Color GOLD_DARK = new Color(0.16f, 0.11f, 0.03f, 0.97f), GOLD_MID = new Color(0.36f, 0.25f, 0.05f, 0.97f);
 
         static long refreshUntil;                  // (the countdown outlives the page being built again)
         long refreshLeft;                          // the seconds REFRESH shows (0: its mark)
@@ -92,6 +89,7 @@ namespace WolfArena.UI
             list.name = "RoomsList";
             UiLayout.SetSizeFlagsHorizontal(list, UiLayout.SIZE_EXPAND_FILL);
             freeRows.Clear();
+            paidCards.Clear();
             listScroll.Add(list);
             col.AddChild(listScroll);
             BuildBar(col);
@@ -103,6 +101,8 @@ namespace WolfArena.UI
         {
             bool on = Flow.RoomsPaid == paid;
             UiButton b = DrawnButton(paid ? "RoomsKind_paid" : "RoomsKind_free", new Vector2(paid ? 250f : 220f, UiKit.TOUCH_MIN), (ci, _) => DrawKindTab(ci, paid, on), null);
+            if (paid)
+                b.Add(new PaidMark("PaidMark", 34f, 0.4).At(32f));
             UiLayout.SetMeta(b, "on", on);
             b.Pressed += () =>
             {
@@ -117,7 +117,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>kind_tab's drawing: a plate with its lower right corner cut, yellow with a darker foot while its list is shown, else
-        /// dark with a fine edge; PAID CUSTOM in gold, its mark before its word (it does not glint).</summary>
+        /// dark with a fine edge; PAID CUSTOM in gold, its word behind its mark (PaidMark).</summary>
         public static void DrawKindTab(ICanvas2D ci, bool paid, bool on)
         {
             Vector2 s = ci.Size;
@@ -132,8 +132,6 @@ namespace WolfArena.UI
                 edge[plate.Length] = plate[0];
                 ci.DrawPolyline(edge, paid ? UiColor.WithAlpha(UiKit.ACCENT, 0.7f) : new Color(1f, 1f, 1f, 0.2f), 1.5f);
             }
-            if (paid)
-                PaidArt.DrawPaidIcon(ci, new Vector2(32f, s.y * 0.5f), 34f);
             HudDraw.Text(ci, paid ? "PAID CUSTOM" : "CUSTOM ROOM", new Vector2(paid ? 56f : 16f, s.y * 0.5f), 21,
                 on ? UiKit.INK : paid ? PaidArt.GOLD_HI : UiKit.TEXT, 0, 0, "heavy");
         }
@@ -355,19 +353,26 @@ namespace WolfArena.UI
                 freeRows.Add(row);
                 shownRows.Add(row.Code);
             }
+            StandInOrder(list, freeRows);
+            if (moved)
+                link.MovedMs = ticks;
+        }
+
+        /// <summary>The list holds `rows` in their order and nothing else: what is none of them goes, a row that stands elsewhere now moves
+        /// without leaving the page (a finger on it keeps its press).</summary>
+        static void StandInOrder<T>(UiBox list, List<T> rows) where T : VisualElement
+        {
             for (int i = list.childCount - 1; i >= 0; i--)
-                if (!(list[i] is RoomRow r) || had.Contains(r))
+                if (!(list[i] is T r) || !rows.Contains(r))
                     list.RemoveAt(i);
-            for (int i = 0; i < freeRows.Count; i++)
+            for (int i = 0; i < rows.Count; i++)
             {
-                RoomRow row = freeRows[i];
+                T row = rows[i];
                 if (row.parent != list)
                     list.Insert(i, row);
                 else if (list[i] != row)
-                    row.PlaceBehind(list[i]);            // (moved without leaving the page: a finger on a row keeps its press)
+                    row.PlaceBehind(list[i]);
             }
-            if (moved)
-                link.MovedMs = ticks;
         }
 
         /// <summary>A line under the rows (RoomsMore, RoomsClock): in the middle, wrapped.</summary>
@@ -463,160 +468,6 @@ namespace WolfArena.UI
                 join.name = "PublicJoin_" + code;
                 return next;
             }
-        }
-
-        static Label Ellipsis(Label l) => UiKit.Ellipsis(l);
-
-        // ---------------------------------------------------------------- PAID CUSTOM
-
-        void FillPaid()
-        {
-            if (server.OpenMs < 0 || env.Ticks() - server.OpenMs > RoomTexts.PAID_POLL_MS)
-                server.FetchOpen(false);
-            string shut = server.ClosedWhy("paid");
-            List<object> all = shut != "" ? new List<object>() : server.OpenList;
-            List<object> rooms = ServerApi.PaidRooms(all, Flow.RoomsSize);
-            if (Flow.RoomsOpenOnly)
-                rooms = rooms.FindAll(c => !RoomTexts.PaidFull((GDict)c));
-            foreach (KeyValuePair<long, UiButton> t in tabs)
-            {
-                long k = ServerApi.PaidRooms(all, t.Key).Count;
-                string text = RoomTexts.TabText((string)UiLayout.GetMeta(t.Value, "word"), k);
-                if (t.Value.text != text)
-                    t.Value.text = text;
-            }
-            countLabel.text = RoomTexts.PaidCountText(all);
-            bool reach = server.Reachable();
-            var sig = new System.Text.StringBuilder("paid|" + Flow.RoomsSize + "|" + Flow.RoomsOpenOnly + "|" + reach + "|" + (server.OpenMs >= 0) + "|" + shut);
-            foreach (object o in rooms)
-            {
-                var c = (GDict)o;
-                sig.Append('|').Append(GV.Str(c.Get("tid", ""))).Append(':').Append(GV.Str(c.Get("code", ""))).Append(':').Append(GV.Int(c.Get("fee", 0L)))
-                    .Append(':').Append(GV.Int(c.Get("paid", 0L))).Append(':').Append(GV.Int(c.Get("size", 1L))).Append(':').Append(GV.Str(c.Get("rules", "")));
-            }
-            if (sig.ToString() == signature)
-                return;
-            signature = sig.ToString();
-            if (createBtn != null)
-                UiLayout.SetVisible(createBtn, shut == "");    // (no CREATE PAID while paid rooms are closed, W03: the list says why)
-            list.Clear();
-            shownRows = new List<string>();
-            if (shut != "")
-            {
-                list.Add(PaidClosed(shut));
-                return;
-            }
-            if (rooms.Count == 0)
-            {
-                list.Add(PaidEmpty(reach, all.Count > 0));
-                return;
-            }
-            foreach (object o in rooms)
-            {
-                var c = (GDict)o;
-                list.Add(PaidRow(c));
-                shownRows.Add(GV.Str(c.Get("code", "")));
-            }
-        }
-
-        VisualElement PaidClosed(string why)
-        {
-            var box = VBox(14);
-            box.name = "PaidClosed";
-            box.Alignment = UiBox.AlignmentMode.Center;
-            UiLayout.SetCustomMinimumSize(box, new Vector2(620f, 300f));
-            box.AddChild(Wrapped(why, 24, UiKit.ACCENT, "heavy", 620f, "PaidClosedNote"));
-            box.AddChild(Wrapped(RoomTexts.PaidClosedSub(why), 17, UiKit.TEXT_DIM, "semi", 620f, "PaidClosedSub"));
-            return box;
-        }
-
-        VisualElement PaidEmpty(bool reach, bool listNotEmpty)
-        {
-            string text = RoomTexts.PaidEmptyText(reach, listNotEmpty, server.Full, server.Full ? server.FullText() : "", Flow.RoomsSize != 0, out string sub, out bool canCreate);
-            var box = VBox(12);
-            box.name = "PaidEmpty";
-            box.Alignment = UiBox.AlignmentMode.Center;
-            UiLayout.SetCustomMinimumSize(box, new Vector2(0f, 300f));
-            box.AddChild(UiKit.Label(text, 28, UiKit.TEXT, "heavy"));
-            box.AddChild(Wrapped(sub, 17, UiKit.TEXT_DIM, "semi", 700f, "PaidEmptySub"));
-            if (canCreate)
-            {
-                var make = UiKit.HeroButton("CREATE PAID ROOM", 28, new Vector2(380f, 72f));
-                make.name = "PaidEmptyCreate";
-                make.Pressed += () => Flow.CreatePage(true);
-                box.AddChild(make);
-            }
-            return box;
-        }
-
-        /// <summary>One PAID CUSTOM card: its name, host and ID, ENTRY (coins), PRIZE POOL (diamonds), players paid / places, a padlock, its rules in one line and the time left; JOIN over VIEW DETAILS.</summary>
-        VisualElement PaidRow(GDict c)
-        {
-            string code = GV.Str(c.Get("code", ""));
-            long fee = GV.Int(c.Get("fee", 0L));
-            long size = GV.Int(c.Get("size", 1L));
-            bool full = RoomTexts.PaidFull(c);
-            var row = new UiButton { name = "PaidRoom_" + code };
-            row.focusable = false;
-            UiLayout.SetSizeFlagsHorizontal(row, UiLayout.SIZE_EXPAND_FILL);
-            row.CustomMinimumSize = new Vector2(0f, PAID_ROW_H);
-            StyleBox box = UiKit.Chamfer(GOLD_MID, 14, 2, full ? UiColor.WithAlpha(PaidArt.GOLD_LO, 0.6f) : PaidArt.GOLD_HI, 0f, new[] { "bl" });
-            foreach (string s in UiButton.STYLE_NAMES)
-                if (s != "focus")
-                    row.AddThemeStyleboxOverride(s, box);
-            var inner = HBox(14);
-            inner.pickingMode = PickingMode.Ignore;
-            UiKit.FullRect(inner);
-            inner.style.paddingLeft = 14f;
-            inner.style.paddingRight = 14f;
-            inner.style.paddingTop = 8f;
-            var c1 = VBox(4);
-            c1.pickingMode = PickingMode.Ignore;
-            UiLayout.SetSizeFlagsHorizontal(c1, UiLayout.SIZE_EXPAND_FILL);
-            string host = GV.Str(c.Get("host_name", ""));
-            c1.AddChild(Ellipsis(UiKit.Label(GStr.ToUpper(GV.Str(c.Get("name", "PAID ROOM"))), 22, UiKit.TEXT, "heavy")));
-            c1.AddChild(Ellipsis(UiKit.Label("HOST " + (host != "" ? host : "PLAYER"), 16, new Color(1f, 1f, 1f, 0.8f), "bold")));
-            string w = RoomTexts.SizeWord(size);
-            c1.AddChild(Ellipsis(UiKit.Label(GStr.Format("ID:%s  ·  LONE WOLF %s %d VS %d", code, w != "" ? w : "SOLO", size, size), 15, new Color(1f, 1f, 1f, 0.7f), "bold")));
-            string rl = RoomTexts.RulesLine(c);
-            string left = ServerApi.LeftText(ServerApi.TimeLeft(c, env.UnixMs() + server.ServerOffset));
-            c1.AddChild(Ellipsis(UiKit.Label("RULES: " + (rl != "" ? rl : "CLASSIC") + (left != "" ? "   " + left : ""), 15, UiKit.ACCENT, "bold")));
-            inner.AddChild(c1);
-            var c2 = VBox(2);
-            c2.pickingMode = PickingMode.Ignore;
-            UiLayout.SetCustomMinimumSize(c2, new Vector2(150f, 0f));
-            c2.AddChild(UiKit.Label("ENTRY", 15, new Color(1f, 1f, 1f, 0.7f), "heavy"));
-            c2.AddChild(UiKit.Label(fee.ToString(System.Globalization.CultureInfo.InvariantCulture), 36, UiKit.TEXT, "number"));
-            inner.AddChild(c2);
-            var c3 = VBox(2);
-            c3.pickingMode = PickingMode.Ignore;
-            UiLayout.SetCustomMinimumSize(c3, new Vector2(170f, 0f));
-            c3.AddChild(UiKit.Label("PRIZE POOL UP TO", 15, PaidArt.GEM_BLUE, "heavy"));
-            Label pool = UiKit.Label(ServerApi.Pool(fee, size).ToString(System.Globalization.CultureInfo.InvariantCulture), 36, PaidArt.GEM_BLUE, "number");
-            pool.name = "PaidPool_" + code;
-            c3.AddChild(pool);
-            inner.AddChild(c3);
-            var c4 = VBox(2);
-            c4.pickingMode = PickingMode.Ignore;
-            UiLayout.SetCustomMinimumSize(c4, new Vector2(110f, 0f));
-            c4.AddChild(UiKit.Label("PLAYERS" + (GV.Truthy(c.Get("pw", false)) ? "  PW" : ""), 15, new Color(1f, 1f, 1f, 0.7f), "heavy"));
-            c4.AddChild(UiKit.Label(GStr.Format("%d / %d", GV.Int(c.Get("paid", 0L)), GV.Int(c.Get("total", 2L))), 24, full ? UiColor.Lightened(UiKit.BAD, 0.25f) : UiKit.TEXT, "number"));
-            inner.AddChild(c4);
-            var actions = VBox(6);
-            UiLayout.SetCustomMinimumSize(actions, new Vector2(140f, 0f));
-            var join = UiKit.Button(full ? "FULL" : "JOIN", 22, "primary", new Vector2(130f, UiKit.TOUCH_MIN));
-            join.name = "PaidJoin_" + code;
-            join.Disabled = full;
-            join.Pressed += () => Flow.JoinPaid(c);
-            actions.AddChild(join);
-            var more = UiKit.Button("VIEW DETAILS", 17, "dark", new Vector2(130f, UiKit.TOUCH_MIN));
-            more.name = "PaidDetails_" + code;
-            more.Pressed += () => OpenDetails(c, true);
-            actions.AddChild(more);
-            inner.AddChild(actions);
-            row.Add(inner);
-            row.Pressed += () => OpenDetails(c, true);
-            return row;
         }
     }
 }

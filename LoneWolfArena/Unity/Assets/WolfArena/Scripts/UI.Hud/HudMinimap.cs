@@ -15,6 +15,7 @@
 // Ariel Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -51,8 +52,8 @@ namespace WolfArena.UI.Hud
         double opacity = 1.0;
         Vector2 size;
         Rect placed = new Rect(float.NaN, float.NaN, 0f, 0f);
-        Texture src;
-        Texture2D tex;
+        Texture src;                    // the arena's render last looked at
+        Texture2D tex;                  // the same, made ready (MapTexture)
 
         /// The minimap's element (an absolute box over the HUD that clips its canvas) drawn with `fonts`.
         public HudMinimap(IUiFonts fonts = null)
@@ -96,70 +97,71 @@ namespace WolfArena.UI.Hud
 
         public void Dispose()
         {
-            Kill(tex);
-            tex = null;
+            tex = null;                 // (the arena's)
             src = null;
-        }
-
-        static void Kill(UnityEngine.Object o)
-        {
-            if (o == null)
-                return;
-            if (Application.isPlaying)
-                UnityEngine.Object.Destroy(o);
-            else
-                UnityEngine.Object.DestroyImmediate(o);
         }
 
         // ------------------------------------------------------------------ the map's render
 
-        /// A mipmapped copy of the arena's render (it is drawn ~2.5x smaller than rendered), darker and punchier
-        /// (the render is lit like the hall): Godot's adjust_bcs(0.6, 1.3, 1.25) on its RGBA8 pixels.
+        /// The arena's render, made ready once: darker and punchier (it is lit like the hall: Godot's adjust_bcs(0.6, 1.3,
+        /// 1.25) on its RGBA8 pixels), with mipmaps (it is drawn ~2.5x smaller than rendered), sent to the GPU and then given
+        /// up by the CPU. In the render's own texture: Godot makes a second picture of it, which a phone would hold beside
+        /// the first. It stays the arena's, who frees it with the match; one the CPU has given up already was made ready
+        /// before (by a HUD made anew in the same match) and is drawn as it is.
         Texture2D MapTexture()
         {
             Texture s = arena.MinimapTexture;
             if (!ReferenceEquals(s, src))
             {
                 src = s;
-                Kill(tex);
-                tex = null;
-                if (s is Texture2D t && t != null && t.isReadable)
-                    tex = Processed(t);
+                tex = s as Texture2D;
+                if (tex != null && tex.isReadable)
+                {
+                    Adjust(tex);
+                    tex.filterMode = FilterMode.Trilinear;      // TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+                    tex.Apply(true, true);
+                }
             }
             return tex;
         }
 
-        public static Texture2D Processed(Texture2D source)
+        /// The render's pixels as hud_minimap.gd _map_texture adjusts them, in `t` itself, on the CPU: the arena's RGBA8
+        /// where they lie (nothing is allocated), any other format through a copy.
+        public static void Adjust(Texture2D t)
         {
-            Color32[] px = source.GetPixels32();
-            AdjustBcs(px, 0.6f, 1.3f, 1.25f);
-            var t = new Texture2D(source.width, source.height, TextureFormat.RGBA32, true)
+            const float BRIGHTNESS = 0.6f, CONTRAST = 1.3f, SATURATION = 1.25f;
+            if (t.format == TextureFormat.RGBA32)
             {
-                name = "HudMinimap", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear,
-                hideFlags = HideFlags.DontSave,
-            };
+                NativeArray<Color32> own = t.GetPixelData<Color32>(0);
+                for (int i = 0; i < own.Length; i++)
+                    own[i] = Adjusted(own[i], BRIGHTNESS, CONTRAST, SATURATION);
+                return;
+            }
+            Color32[] px = t.GetPixels32();
+            AdjustBcs(px, BRIGHTNESS, CONTRAST, SATURATION);
             t.SetPixels32(px);
-            t.Apply(true, false);
-            return t;
         }
 
-        /// Godot's Image.adjust_bcs on RGBA8 pixels: brightness scales, contrast from mid grey, saturation from the
-        /// pixel's grey; stored back as Godot stores a channel (clamped, truncated).
+        /// Godot's Image.adjust_bcs on RGBA8 pixels.
         public static void AdjustBcs(Color32[] px, float brightness, float contrast, float saturation)
         {
             for (int i = 0; i < px.Length; i++)
-            {
-                Color32 c = px[i];
-                float r = c.r / 255f * brightness, g = c.g / 255f * brightness, b = c.b / 255f * brightness;
-                r = 0.5f + (r - 0.5f) * contrast;
-                g = 0.5f + (g - 0.5f) * contrast;
-                b = 0.5f + (b - 0.5f) * contrast;
-                float center = (r + g + b) / 3f;
-                r = center + (r - center) * saturation;
-                g = center + (g - center) * saturation;
-                b = center + (b - center) * saturation;
-                px[i] = new Color32(Byte(r), Byte(g), Byte(b), c.a);
-            }
+                px[i] = Adjusted(px[i], brightness, contrast, saturation);
+        }
+
+        /// Image.adjust_bcs on one pixel: brightness scales, contrast from mid grey, saturation from the pixel's grey;
+        /// stored back as Godot stores a channel (clamped, truncated).
+        static Color32 Adjusted(Color32 c, float brightness, float contrast, float saturation)
+        {
+            float r = c.r / 255f * brightness, g = c.g / 255f * brightness, b = c.b / 255f * brightness;
+            r = 0.5f + (r - 0.5f) * contrast;
+            g = 0.5f + (g - 0.5f) * contrast;
+            b = 0.5f + (b - 0.5f) * contrast;
+            float center = (r + g + b) / 3f;
+            r = center + (r - center) * saturation;
+            g = center + (g - center) * saturation;
+            b = center + (b - center) * saturation;
+            return new Color32(Byte(r), Byte(g), Byte(b), c.a);
         }
 
         static byte Byte(float v) => (byte)GMath.Clampf(v * 255.0, 0.0, 255.0);

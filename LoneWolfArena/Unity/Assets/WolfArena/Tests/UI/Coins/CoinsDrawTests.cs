@@ -5,8 +5,6 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools.Constraints;
-using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.UI.Tests
 {
@@ -77,8 +75,10 @@ namespace WolfArena.UI.Tests
         {
             var ci = new QuietCanvas();
             var c = new Vector2(44f, 44f);
+            int runs = 0;
             Action frames = () =>
             {
+                runs++;
                 for (int i = 0; i <= 60; i++)
                 {
                     float k = i / 60f;
@@ -90,8 +90,8 @@ namespace WolfArena.UI.Tests
             frames();
             int polygons = ci.Polygons;
             Assert.That(polygons, Is.GreaterThan(61 + 30), "the fangs, most of the shines, the glints' arms");
-            Assert.That(() => frames(), Is.Not.AllocatingGCMemory(), "61 frames of the coin's shine and the gem's glint");
-            Assert.That(ci.Polygons, Is.EqualTo(2 * polygons));
+            QuietFrame.AllocatesNothing(() => frames(), "61 frames of the coin's shine and the gem's glint");
+            Assert.That(ci.Polygons, Is.EqualTo(runs * polygons), "all drawn in each");
         }
     }
 }

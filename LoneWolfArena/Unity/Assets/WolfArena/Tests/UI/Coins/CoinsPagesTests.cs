@@ -523,19 +523,24 @@ namespace WolfArena.UI.Tests
             http.Hold = true;
             Find<UiButton>("ConfirmOk").EmitPressed();
             Assert.That(http.LastPath, Is.EqualTo("/v1/withdraw"));
-            Assert.That(http.Sent[http.Sent.Count - 1].Body, Is.EqualTo(GodotJson.Stringify(new GDict { ["upi"] = "name@bank", ["amount"] = 100L })));
+            var body = (GDict)GodotJson.ParseString(http.Sent[http.Sent.Count - 1].Body);
+            string op = GV.Str(body.Get("op", ""));
+            Assert.That(op, Is.Not.Empty, "the request's own ID (not in Godot: gap_money.txt ASKED TWICE)");
+            Assert.That(http.Sent[http.Sent.Count - 1].Body, Is.EqualTo(GodotJson.Stringify(new GDict { ["upi"] = "name@bank", ["amount"] = 100L, ["op"] = op })));
             Assert.That(Text("WithdrawNote"), Is.EqualTo("SENDING..."));
             Assert.That(Find<Label>("WithdrawNote").style.color.value, Is.EqualTo(UiKit.ACCENT));
             Assert.That(Find<UiButton>("WithdrawGo").Disabled, Is.True);
             api.SetCfg(ServerApi.CleanCfg(new GDict { ["notice"] = "X" }));   // (a change meanwhile: still greyed)
             Assert.That(Find<UiButton>("WithdrawGo").Disabled, Is.True);
-            http.Release();                                    // /v1/withdraw: no answer
+            http.Release();                                    // /v1/withdraw: no answer (the wallets are read again)
+            Assert.That(http.LastPath, Is.EqualTo("/v1/me"));
             Assert.That(Find<UiButton>("WithdrawGo").Disabled, Is.False);
             Assert.That(Text("WithdrawNote"), Is.EqualTo("SERVER NOT REACHABLE"));
             // again: 402 buy {need, bought}
             Find<UiButton>("WithdrawGo").EmitPressed();
             http.Answer(402, new GDict { ["ok"] = false, ["err"] = "buy", ["need"] = 10L, ["bought"] = 0L });
             Find<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(GV.Str(((GDict)GodotJson.ParseString(http.Sent[http.Sent.Count - 1].Body)).Get("op", "")), Is.EqualTo(op), "confirmed again after no answer: the same request");
             Assert.That(Text("WithdrawNote"), Is.EqualTo("BUY COINS FOR AT LEAST ₹10 FIRST, THEN WITHDRAW"));
             Assert.That(Find<Label>("WithdrawNote").style.color.value, Is.EqualTo(UiColor.Lightened(UiKit.BAD, 0.2f)));
             // and taken
@@ -556,6 +561,27 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.GetMeta(Find<UiButton>("TxFilter_withdrawals"), "on"), Is.EqualTo(true));
         }
 
+        /// <summary>Confirmed again after its answer was lost: the server answers with that request as it is by now, which its operator may
+        /// have answered meanwhile (not in Godot: gap_money.txt ASKED TWICE).</summary>
+        [TestCase("requested", "Waiting to be paid.", "REQUESTED", CoinsTexts.WITHDRAW_NEXT)]
+        [TestCase("paid", "Bank ref 4711", "PAID", "NOTE: Bank ref 4711")]
+        [TestCase("rejected", "Wrong UPI ID", "REJECTED", "NOTE: Wrong UPI ID")]
+        [TestCase("paid", "", "PAID", "")]
+        public void ARequestConfirmedAgainIsSaidAsItIsByNow(string state, string note, string pill, string next)
+        {
+            Wallets(1010, 250);
+            CoinsWithdraw.Open(frame, "name@bank");
+            Find<UiButton>("WithdrawGo").EmitPressed();
+            Find<UiButton>("ConfirmOk").EmitPressed();         // (no answer)
+            Assert.That(Text("WithdrawNote"), Is.EqualTo("SERVER NOT REACHABLE"));
+            Find<UiButton>("WithdrawGo").EmitPressed();
+            http.Answer(200, new GDict { ["ok"] = true, ["wid"] = "W1", ["amount"] = 100L, ["state"] = state, ["note"] = note, ["coins"] = 910L, ["win_coins"] = 150L });
+            Find<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(Text("WithdrawId"), Is.EqualTo("W1"));
+            Assert.That(UiLayout.GetMeta(Find<VisualElement>("WithdrawState"), "text"), Is.EqualTo(pill));
+            Assert.That(Text("WithdrawNext"), Is.EqualTo(next));
+        }
+
         [Test]
         public void WithdrawClosedSaysWhy()
         {
@@ -568,6 +594,34 @@ namespace WolfArena.UI.Tests
             Assert.That(Find<UiButton>("WithdrawGo").Disabled, Is.True);
             Assert.That(Find<UiLineEdit>("WithdrawUpi").Text, Is.EqualTo("name@bank"));
             Assert.That(Text("WithdrawNote"), Is.EqualTo(""));
+        }
+
+        /// <summary>The answers that say more than their code (ServerApi.Answers.cs): WITHDRAW after RESTORE COINS says until when it
+        /// waits and stays open for later; BUY COINS says the day's spending limit in the server's words, on lines of its own inside
+        /// the popup.</summary>
+        [Test]
+        public void TheAnswersOwnReasonIsShownWhole()
+        {
+            Wallets(1010, 250);
+            CoinsWithdraw.Open(frame, "name@bank");
+            Find<UiButton>("WithdrawGo").EmitPressed();
+            http.Answer(403, new GDict { ["ok"] = false, ["err"] = "off", ["what"] = "withdraw", ["why"] = "restored", ["until"] = 1766491200000L });
+            Find<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(Text("WithdrawNote"), Is.EqualTo("COINS WERE RESTORED ON THIS PHONE: WITHDRAWALS OPEN AGAIN 23 DEC 2025  ·  17:30 IST"));
+            Assert.That(Find<VisualElement>("WithdrawClosed"), Is.Null, "WITHDRAW itself is not switched off");
+            Assert.That(Find<UiButton>("WithdrawGo").Disabled, Is.False);
+
+            CoinsPage.PaidCustomShown = () => true;             // (money on: ADD COINS shows)
+            using var window = new GodotWindow(fonts);
+            window.Show(host);
+            CoinsPage.Open(host);
+            http.Answer(429, new GDict { ["ok"] = false, ["err"] = "slow", ["why"] = "spend", ["limit"] = 500L, ["msg"] = "Your coin purchases have a limit of Rs 500 a day. Try again later." });
+            ((UiButton)Find<UiGrid>("CoinsPacks")[0]).EmitPressed();
+            window.LayOut();
+            Assert.That(Text("BuyWait"), Is.EqualTo("YOUR COIN PURCHASES HAVE A LIMIT OF RS 500 A DAY. TRY AGAIN LATER."));
+            Assert.That(new PageTexts(host).Faults(), Is.Empty);
+            Label l = Find<Label>("BuyWait");
+            Assert.That(l.worldBound.xMax, Is.LessThanOrEqualTo(Find<VisualElement>("Frame").worldBound.xMax - 14f), "inside the popup");
         }
 
         // ------------------------------------------------------------------ ACCOUNT, RESTORE COINS

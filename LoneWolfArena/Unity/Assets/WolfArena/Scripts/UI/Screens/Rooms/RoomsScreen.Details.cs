@@ -34,6 +34,7 @@ namespace WolfArena.UI
         bool dGone;
         bool dAsking;
         long dPollAt;
+        List<object> dSeen;                              // (a paid room: the list last read here: IRoomsServer.OpenList is a new one at each answer)
         string dState = "";
         UiPanel dChipBox;
         Label dChip, dCount, dPoolHead, dPool, dShare, dCoins, dGems, dNote, dJoinWord;
@@ -65,6 +66,7 @@ namespace WolfArena.UI
             dGone = false;
             dAsking = false;
             dPollAt = 0;
+            dSeen = server.OpenList;
             dState = "";
             popup = new VisualElement { name = "RoomDetails", pickingMode = PickingMode.Ignore };
             UiKit.FullRect(popup);
@@ -115,7 +117,12 @@ namespace WolfArena.UI
         {
             var head = HBox(14);
             if (dPaid)
-                head.AddChild(CoinsDraw.Drawn(60f, (ci, size) => PaidArt.DrawPaidIcon(ci, size * 0.5f, 52f), "DetailsMark"));
+            {
+                var mark = new PaidMark("DetailsMark", 52f);
+                UiLayout.SetCustomMinimumSize(mark, new Vector2(60f, 60f));
+                UiLayout.SetSizeFlagsVertical(mark, UiLayout.SIZE_SHRINK_CENTER);
+                head.AddChild(mark);
+            }
             var names = VBox(0);
             names.Alignment = UiBox.AlignmentMode.Center;
             UiLayout.SetSizeFlagsHorizontal(names, UiLayout.SIZE_EXPAND_FILL);
@@ -260,6 +267,7 @@ namespace WolfArena.UI
                 row.AddChild(p.Icon);
                 p.Name.name = "Name";
                 p.Name.style.unityTextAlign = TextAnchor.MiddleLeft;
+                p.Name.style.flexBasis = 0f;             // (an ellipsis label's minimum width is 0 in Godot: a wide name leaves HOST its room)
                 UiLayout.SetSizeFlagsHorizontal(p.Name, UiLayout.SIZE_EXPAND_FILL);
                 row.AddChild(p.Name);
                 p.Host.name = "Host";
@@ -303,6 +311,7 @@ namespace WolfArena.UI
             var foot = HBox(18);
             var left = VBox(2);
             left.Alignment = UiBox.AlignmentMode.Center;
+            left.style.flexBasis = 0f;                   // (the room JOIN leaves, not a long note's own width: it breaks to the next line)
             UiLayout.SetSizeFlagsHorizontal(left, UiLayout.SIZE_EXPAND_FILL);
             if (dPaid)
             {
@@ -354,23 +363,24 @@ namespace WolfArena.UI
             return l;
         }
 
-        /// <summary>_tick: look at the room again; a paid room's page every POLL_S (at once when its players changed).</summary>
+        /// <summary>_tick: look at the room again; a paid room's page every POLL_S, and at once when a new list says that it is gone or that
+        /// its players changed.</summary>
         public void DetailsTick()
         {
             if (popup == null || dRoom == null)
                 return;
             if (dPaid)
             {
-                GDict c = ServerApi.PaidCard(server.OpenList, GV.Str(dRoom.Get("code", "")), GV.Str(dRoom.Get("host", "")));
-                dListed = !c.IsEmpty();
-                if (dListed)
+                if (server.OpenList != dSeen)
                 {
-                    if (GV.Int(c.Get("paid", 0L)) != PlacesTaken())
-                        dPollAt = 0;                 // (its players changed: the server's page says who, at once)
-                    dRoom = (GDict)GV.Deep(c);
+                    dSeen = server.OpenList;
+                    GDict c = ServerApi.CardByTid(dSeen, GV.Str(dRoom.Get("tid", "")));
+                    dListed = !c.IsEmpty();
+                    if (!dListed || GV.Int(c.Get("paid", 0L)) != PlacesTaken())
+                        dPollAt = 0;                 // (the server's page says why, or who)
+                    if (dListed)
+                        dRoom = (GDict)GV.Deep(c);
                 }
-                else
-                    dPollAt = 0;
                 if (env.Ticks() >= dPollAt && !dAsking && dState != "closed" && dState != "started" && dState != "shut")
                     AskPage();
             }

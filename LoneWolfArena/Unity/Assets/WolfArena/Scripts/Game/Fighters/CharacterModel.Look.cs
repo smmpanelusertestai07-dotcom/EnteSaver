@@ -557,6 +557,15 @@ namespace WolfArena.Game
         static void ReleaseBody(Look l)
         {
             bodyLooks.Remove(l.Key);
+            FreeMaterials(l);
+            FreeFar(l);
+            foreach (Texture2D t in new[] { l.Albedo, l.Normal, l.Orm, l.Glow })
+                if (t != null)
+                    Resources.UnloadAsset(t);
+        }
+
+        static void FreeMaterials(Look l)
+        {
             for (int k = 0; k < l.Sets.Length; k++)
             {
                 Material[] set = l.Sets[k];
@@ -564,21 +573,47 @@ namespace WolfArena.Game
                     continue;
                 foreach (Material m in set)
                     if (m != null && m != outlineMaterial)
-                        DestroyMaterial(m);
+                        Free(m);
                 l.Sets[k] = null;
             }
-            FreeFar(l);
-            foreach (Texture2D t in new[] { l.Albedo, l.Normal, l.Orm, l.Glow })
-                if (t != null)
-                    Resources.UnloadAsset(t);
         }
 
-        static void DestroyMaterial(Material m)
+        static void Free(UnityEngine.Object made)
         {
             if (Application.isPlaying)
-                Destroy(m);
+                Destroy(made);
             else
-                DestroyImmediate(m);
+                DestroyImmediate(made);
+        }
+
+        /// <summary>How many of character.glb's outfits are ready to wear now, each with its mesh, materials and pictures.</summary>
+        public static int Outfits => outfitLooks.Count;
+
+        /// <summary>
+        /// The low-memory step's part (PhoneHost): the outfits of character.glb that no model wears now go, as a body does
+        /// with the last model wearing it: each one's mesh, its simpler ones for a far fighter and its materials at once, its
+        /// pictures with the next sweep (Resources.UnloadUnusedAssets). Godot keeps every outfit, inside the one GLB; here one
+        /// stays from its first wearing until this. Worn again it is made again. Returns how many went.
+        /// </summary>
+        public static int ForgetOutfits()
+        {
+            var worn = new HashSet<Look>();
+            foreach (CharacterModel m in FindObjectsByType<CharacterModel>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (m.look != null)
+                    worn.Add(m.look);
+            var gone = new List<Look>();
+            foreach (Look l in outfitLooks.Values)
+                if (!worn.Contains(l))
+                    gone.Add(l);
+            foreach (Look l in gone)
+            {
+                outfitLooks.Remove(l.Key);
+                FreeMaterials(l);
+                FreeFar(l);
+                if (l.Mesh != null)
+                    Free(l.Mesh);
+            }
+            return gone.Count;
         }
 
         /// <summary>

@@ -16,7 +16,6 @@
 //   while the host keeps saying so; the host back opens the same room (its KICKs kept), or tells the players who
 //   asked "rend" (signed) when it will not. (Godot's SpyCloud.left, the topics it unsubscribed: Cloud.Subs here.)
 // The phones: Godot makes a key for each; here the golden test keys 1 to 3 and TestKeys' three (made once a run).
-// Not [Category("Golden")]: the keys are only the phones' identities.
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -26,6 +25,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class CloudRoomsUnitTests
     {
         static readonly string R = Cloud.ROOT;
@@ -468,7 +468,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
                 c.C.CloseRoom();
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (it opens a room by an ID it chose: never in a player's build)
         public void RoomHeld_MenusUnit()
         {
             LobbyPhone host = Phone(1), guest = Phone(2), thief = Phone(3);

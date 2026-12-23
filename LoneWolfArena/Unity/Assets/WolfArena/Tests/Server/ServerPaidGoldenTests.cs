@@ -22,6 +22,7 @@ namespace WolfArena.Server.Tests
     /// scenario's started challenge plays its own room's match (bound here as MatchStarting binds it), the pin's
     /// result_due is the IPaidResult's, and ResultDue() is that while the match is the challenge's (PaidMatchNow).
     /// </summary>
+    [Category("Golden")]
     public class ServerPaidGoldenTests
     {
         const string GOLDEN = "paid.json";

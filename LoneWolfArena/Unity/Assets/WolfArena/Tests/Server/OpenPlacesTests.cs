@@ -51,8 +51,10 @@ namespace WolfArena.Server.Tests
                 "every call of ServerApi and every crash report (IHttp): only the world's calls start"),
             P("Net/StatusProbe.cs", Request, 1, "if (!ServerConfig.MayOpen(url))",
                 "the debug overlay's GET /v1/status, to ServerApi.BaseUrl"),
-            P("Net/Transport/UnityWebSocketPeer.cs", Socket, 1, "if (!ServerConfig.MayOpen(url))",
-                "every WebSocket (NetFactory.NewWebSocket): the relay's link and the match's"),
+            P("Net/Transport/UnityWebSocketPeer.cs", Socket, 4, "if (!ServerConfig.MayOpen(url))",
+                "every WebSocket (NetFactory.NewWebSocket): the relay's link and the match's; and a refused request asked once more for "
+                + "its status (StatusAsync: a socket, its stream, its TLS), of the same url in the same link"),
+            P("Net/Transport/UnityWebSocketPeer.cs", LookUp, 1, "if (!ServerConfig.MayOpen(url))", "that second request's host: the url's own"),
             P("Net/Transport/UnityUdpPeer.cs", LookUp, 1, "ServerConfig.MayLookUp ? Dns.GetHostAddresses(host)",
                 "the raw sockets' one look-up of a name (UnityTcpPeer's too)"),
             P("Net/Transport/UnityUdpPeer.cs", Socket, 1, "this(LookUp)",

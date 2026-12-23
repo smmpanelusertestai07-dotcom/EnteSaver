@@ -47,6 +47,8 @@ namespace WolfArena.UI
             var l = UiKit.Label(CoinsTexts.CREATING, 22, UiKit.TEXT, "heavy");
             l.name = "BuyWait";
             l.style.unityTextAlign = TextAnchor.MiddleLeft;
+            l.style.whiteSpace = WhiteSpace.Normal;           // (not in Godot, whose words fit one line: gap_money.txt)
+            UiLayout.SetSizeFlagsHorizontal(l, UiLayout.SIZE_EXPAND_FILL);
             UiLayout.SetSizeFlagsVertical(l, UiLayout.SIZE_FILL);
             row.AddChild(l);
             VisualElement modal = frame.Modal;
@@ -56,11 +58,11 @@ namespace WolfArena.UI
                     return;                          // (the player went back meanwhile: the order is the last one)
                 if (r.Ok)
                     OpenPay(frame, r.Data);
-                else if (r.Err == "maintenance" || r.Err == "off")
+                else if (ServerApi.SaysClosed(r.Err, r.Data))
                     CoinsPage.ClosedNotice(frame, "buy", () => CoinsPage.Open(frame));
                 else
                 {
-                    l.text = ServerApi.BuyErrText(r.Err);
+                    l.text = ServerApi.BuyErrText(r.Err, r.Data);
                     l.style.color = UiKit.BAD;
                     UiLayout.SetVisible(spin, false);
                 }
@@ -187,7 +189,7 @@ namespace WolfArena.UI
             col.AddChild(note);
             save.Pressed += () => SaveQr(white, order, ok => note.text = ok ? CoinsTexts.SAVED : CoinsTexts.SCREENSHOT);
             // PayWatch: the clock every frame and the order's state every BUY_POLL_S; it goes with the page
-            var watch = new PayWatch(order, api != null ? api.BuyState : (Action<string, Action<bool, string, string>>)null);
+            var watch = new PayWatch(order, api != null ? api.BuyState : (Action<string, Action<bool, string, string, long>>)null);
             watch.Ends += state =>
             {
                 if (state == "paid")

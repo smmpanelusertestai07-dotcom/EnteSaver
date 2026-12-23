@@ -299,6 +299,9 @@ namespace WolfArena.UI.Tests
             const long until = 1796000000L;
             Assert.That(Searches.BannedText(until), Is.EqualTo(
                 GStr.Format("YOUR ACCOUNT CANNOT PLAY ONLINE MATCHES UNTIL %s.", ServerApi.IstText(until * 1000))));
+            // (a paid room refused for the same ban says the same)
+            Assert.That(ServerApi.ErrText("banned", new GDict { ["until"] = until }), Is.EqualTo(Searches.BannedText(until)));
+            Assert.That(ServerApi.ErrText("banned", new GDict { ["until"] = 0L }), Is.EqualTo(Searches.BannedText(0)));
         }
 
         [Test]

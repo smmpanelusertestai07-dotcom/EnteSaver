@@ -128,16 +128,17 @@ namespace WolfArena.TestWorldBuild.Tests
             var log = new TestLog();
             ServerApi api = Api(http, log);
             var got = new List<ServerReply>();
-            foreach (string path in new[] { "/v1/buy", "/v1/withdraw", "/v1/gift", "/v1/recover", "/v1/t/create", "/v1/t/0123456789abcdef/join", "/v1/none" })
+            foreach (string path in new[] { "/v1/buy", "/v1/withdraw", "/v1/gift", "/v1/recover", "/v1/recovery/new", "/v1/recovery/saved",
+                "/v1/t/create", "/v1/t/0123456789abcdef/join", "/v1/none" })
                 api.Request("POST", path, new GDict(), got.Add);
             foreach (string path in new[] { "/v1/tx", "/v1/buy/WA0123456789ABCDEF01234567", "/v1/t/open" })
                 api.Request("GET", path, null, got.Add);
             api.Request("POST", "/v1/match/ticket", new GDict { ["q"] = "abc", ["tid"] = "0123456789abcdef" }, got.Add);
             api.Request("POST", "/v1/buy", new GDict(), got.Add);
             Assert.That(http.Sent, Is.Empty);
-            Assert.That(got.Count, Is.EqualTo(12));
+            Assert.That(got.Count, Is.EqualTo(14));
             Assert.That(got.All(r => !r.Ok && r.Err == "net"), Is.True, "answered as with no network");
-            Assert.That(log.Lines.Count, Is.EqualTo(11), "each refused call once in the log: " + string.Join(" | ", log.Lines));
+            Assert.That(log.Lines.Count, Is.EqualTo(13), "each refused call once in the log: " + string.Join(" | ", log.Lines));
             foreach (string line in log.Lines)
             {
                 Assert.That(line, Does.StartWith("[LoneWolf] server: TEST WORLD - NOT FOR PLAYERS: not sent, answered \"net\": "));

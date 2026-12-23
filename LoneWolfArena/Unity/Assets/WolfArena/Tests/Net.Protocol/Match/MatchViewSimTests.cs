@@ -17,6 +17,7 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchViewSimTests
     {
         const double Tau = 2 * Math.PI;

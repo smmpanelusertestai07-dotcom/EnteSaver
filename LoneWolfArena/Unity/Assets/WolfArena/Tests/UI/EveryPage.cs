@@ -55,14 +55,20 @@ namespace WolfArena.UI.Tests
             public GDict Group => new GDict();
         }
 
-        /// The server of a player with the fullest wallets and every kind of row in TRANSACTIONS; it answers nothing else.
+        /// The recovery code the server below makes, in its widest letters.
+        const string NEW_CODE = "WWWW-MMMM-WWWW";
+
+        /// The server of a player with the fullest wallets and every kind of row in TRANSACTIONS, who gets a new recovery code; it
+        /// answers nothing else.
         sealed class RichHttp : IHttp
         {
             public void Send(HttpReq req, Action<HttpResp> done)
             {
                 GDict said = req.Url.EndsWith("/v1/me", StringComparison.Ordinal)
                     ? new GDict { ["ok"] = true, ["coins"] = 1999999998L, ["win_coins"] = 999999999L, ["ledger"] = new List<object>(), ["active"] = "" }
-                    : req.Url.EndsWith("/v1/tx", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["rows"] = Rows(), ["orders"] = new List<object> { Order("pending"), Order("failed") } } : null;
+                    : req.Url.EndsWith("/v1/tx", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["rows"] = Rows(), ["orders"] = new List<object> { Order("pending"), Order("failed") } }
+                    : req.Url.EndsWith("/v1/hello", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["coins"] = 1999999998L, ["fresh"] = false, ["recovery"] = "" }
+                    : req.Url.EndsWith("/v1/recovery/new", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["recovery"] = NEW_CODE } : null;
                 if (said != null) done(new HttpResp { Code = 200, Body = new UTF8Encoding(false).GetBytes(GodotJson.Stringify(said)) });
             }
 
@@ -252,7 +258,11 @@ namespace WolfArena.UI.Tests
                 Popup("ENTRY FEE", () => CoinsPopups.ConfirmFee(frame, new GDict { ["tid"] = "t1", ["code"] = "424242", ["fee"] = 20L, ["size"] = 2L, ["name"] = "Friday brawl" }, () => { }));
                 Popup("BONUS", () => CoinsPopups.ShowBonus(frame));
                 foreach (string upi in new[] { "name@bank", "a.very.long.name.of.a.player.1234567890@somebank" })
+                {
                     Popup("REQUEST SENT " + upi, () => CoinsWithdraw.Done(frame, "W1234567890", 100000, upi));
+                    GDict answered = new GDict { ["state"] = "rejected", ["note"] = GStr.Left(LONG + " " + LONG, (int)ServerApi.TX_NOTE_MAX) };
+                    Popup("A REQUEST ANSWERED MEANWHILE " + upi, () => CoinsWithdraw.Done(frame, "W1234567890", 100000, upi, answered));
+                }
                 Popup("COINS", () => CoinsPage.Open(frame));
                 Popup("COINS at the diamonds", () => CoinsPage.Open(frame, "win"));
                 Popup("WITHDRAW", () => CoinsWithdraw.Open(frame));
@@ -275,6 +285,7 @@ namespace WolfArena.UI.Tests
                 Popup("PAY, leave", () => CoinsBuy.AskLeave(frame, order));
                 Popup("PAY, cancel", () => CoinsBuy.AskLeave(frame, order, true));
                 Popup("PAID CHALLENGE, its fee", () => lobby.Dialogs.Notice("PAID CHALLENGE", RoomTexts.FeeText(ServerApi.FEE_MAX)));
+                Popup("CANNOT START, a paid match", () => lobby.Dialogs.Notice(RoomTickets.CANNOT_START, RoomTexts.NoSeatText(Searches.OTHER_APP_TEXT, false)));
 
                 // the same pages for a player with the fullest wallets, with the most and the largest packs and amounts a server offers
                 api = new ServerApi(new RichHttp(), services.Clock, services.Files, null, services.Log) { Cloud = new KeyedPhone() };
@@ -307,6 +318,18 @@ namespace WolfArena.UI.Tests
                 offer.Erase("features");
                 api.SetCfg(ServerApi.CleanCfg(offer));
                 Popup("BUY COINS", () => CoinsBuy.Start(frame, "p1"));
+
+                // not Godot's: a new recovery code while none is kept on the phone, and a phone that could not copy the old game's files
+                // (a client of its own: the last one still waits for BUY COINS' answer)
+                api = new ServerApi(new RichHttp(), services.Clock, services.Files, null, services.Log) { Cloud = new KeyedPhone() };
+                Services.Register(api);
+                api.Hello();
+                Assert.That(api.HelloOk, Is.True, "the server knows the account");
+                Popup("COINS, no recovery code", () => CoinsPage.Open(frame));
+                Popup("GET A NEW CODE", () => frame.Modal.Q<UiButton>("CoinsNewCode").EmitPressed());
+                Popup("YOUR NEW CODE", () => frame.Modal.Q<UiButton>("NewCodeGo").EmitPressed());
+                Assert.That(frame.Modal.Q<Label>("CoinsRecoveryCode")?.text, Is.EqualTo(NEW_CODE), "the new code came");
+                Popup("NOTHING IS SAVED NOW", () => lobby.Dialogs.Notice(Said("NOT_COPIED_TITLE"), Said("NOT_COPIED_TEXT")));
 
                 // lobby_lan.gd: the window's steps, for the host and for the one who joins
                 services.Game.Profile["name"] = WIDE;
@@ -352,6 +375,16 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        /// A part of the app these tests build no code against.
+        static Type AppType(string name) => Type.GetType("WolfArena.App." + name + ", WolfArena.App", true);
+
+        /// What the app's scene flow gives the lobby to say (SceneFlow, its constant `name`).
+        static string Said(string name) => (string)AppType("SceneFlow").GetField(name).GetRawConstantValue();
+
+        /// LICENCES with the texts that ship (App's Licences gives them when the game starts).
+        static List<(string title, string text)> Notices() =>
+            (List<(string title, string text)>)AppType("Licences").GetMethod("Pages", Type.EmptyTypes).Invoke(null, null);
+
         /// GET /v1/lobby's invite to a paid room.
         public static GDict Invite(string room, string host, long size, long fee) => new GDict
         {
@@ -370,6 +403,7 @@ namespace WolfArena.UI.Tests
             {
                 Services.Register<ISceneFlow>(new FakeSceneFlow());
                 Services.Register(new ServerApi(new NoHttp(), services.Clock, services.Files, null, services.Log));
+                HowToPlay.Notices = Notices;
                 foreach (bool inMatch in new[] { true, false })
                 {
                     using var window = new GodotWindow(services.Fonts, w, h);
@@ -393,6 +427,17 @@ namespace WolfArena.UI.Tests
                             p.OpenHelp();
                             return p.Sheet;
                         });
+                        // not Godot's: LICENCES at its foot, open, then each of its texts under its button
+                        VisualElement Tapped(string button)
+                        {
+                            p.Sheet.Q<UiButton>(button).EmitPressed();
+                            return p.Sheet;
+                        }
+                        Page("SETTINGS help, LICENCES" + at, window, look, () => Tapped("HowToLicencesShow"));
+                        int texts = 0;
+                        for (; p.Sheet.Q<UiButton>("HowToLicence" + texts) is UiButton title; texts++)
+                            Page("SETTINGS help, LICENCES " + title.text + at, window, look, () => Tapped(title.name));
+                        Assert.That(texts, Is.GreaterThan(5), "its texts");
                         continue;
                     }
                     foreach (var ask in new (string, Action)[] { ("reset", p.AskReset), ("delete", () => SettingsAccount.AskDelete(p)), ("code", () => SettingsAccount.ShowCode(p, "ABCD-EFGH-JKLM")) })
@@ -414,6 +459,7 @@ namespace WolfArena.UI.Tests
             }
             finally
             {
+                HowToPlay.Notices = null;
                 ReportHooks.ResetForTests();
                 LobbyHooks.ResetForTests();
                 Environment.SetEnvironmentVariable("LW_SERVER_URL", urlWas);
@@ -551,6 +597,20 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        /// The scoreboard after a match of `team` against `team`: the player's side, then the other one, whose first player left.
+        static List<GDict> Players(string who, int team)
+        {
+            var rows = new List<GDict>();
+            for (int i = 0; i < 2 * team; i++)
+                rows.Add(new GDict
+                {
+                    ["me"] = i == 0, ["ally"] = i < team, ["name"] = i == 0 ? who : i % 2 == 0 ? NAME : WIDE, ["bot"] = i > 0 && i != team,
+                    ["status"] = i == team ? "left" : "", ["kills"] = i == 0 ? 12L : i, ["deaths"] = 3L, ["assists"] = i == 0 ? 11L : 0L, ["damage"] = i == 0 ? 2410L : 90L * i,
+                    ["knocks"] = 1L * i, ["revives"] = 2L, ["headshots"] = 1L, ["accuracy"] = i == 0 ? 100.0 : 30.4, ["hp"] = 0L,
+                });
+            return rows;
+        }
+
         /// What a match shows before it, over itself and after it: the team search, the loading screens, pause, ban, report, the
         /// results, the HUD's editor.
         public static void MatchScreens(int w, int h, Look look)
@@ -601,30 +661,31 @@ namespace WolfArena.UI.Tests
                         });
                 }
                 foreach (string who in new[] { "NEO WOLF 7", WIDE })
-                    using (var window = new GodotWindow(services.Fonts, w, h))
-                    {
-                        services.Game.Profile["name"] = who;
-                        var s = new ResultsScreen();
-                        window.Root.Add(s);
-                        s.Setup(new GDict
+                    foreach (int team in new[] { 1, 2, 4 })
+                        using (var window = new GodotWindow(services.Fonts, w, h))
                         {
-                            ["won"] = true, ["draw"] = false, ["invalid"] = false, ["kills"] = 3L, ["damage"] = 412L, ["headshots"] = 1L,
-                            ["accuracy"] = 41.6, ["time"] = 187.0, ["xp"] = 250L, ["enemy"] = NAME, ["mode"] = "TRAINING GROUND",
-                            ["mode_id"] = "training", ["map"] = "CARGO CAGE", ["weapon"] = "M4", ["score_player"] = 3L, ["score_bot"] = 1L,
-                            ["hp_left"] = 120L, ["difficulty"] = "NORMAL", ["taken"] = 140L, ["deaths"] = 1L, ["assists"] = 0L,
-                            ["enemy_id"] = "", ["local"] = false, ["opponent_left"] = false,
-                        }, null, view);
-                        window.Show(s);
-                        for (int i = 1; i <= 2; i++)
-                        {
-                            int page = i;
-                            Page("RESULTS " + i + " " + who, window, look, () =>
+                            services.Game.Profile["name"] = who;
+                            var s = new ResultsScreen { Scoreboard = () => Players(who, team) };
+                            window.Root.Add(s);
+                            s.Setup(new GDict
                             {
-                                s.ShowPage(page);
-                                return s;
-                            });
+                                ["won"] = true, ["draw"] = false, ["invalid"] = false, ["kills"] = 3L, ["damage"] = 412L, ["headshots"] = 1L,
+                                ["accuracy"] = 41.6, ["time"] = 187.0, ["xp"] = 250L, ["enemy"] = NAME, ["mode"] = "TRAINING GROUND",
+                                ["mode_id"] = "training", ["map"] = "CARGO CAGE", ["weapon"] = "M4", ["score_player"] = 3L, ["score_bot"] = 1L,
+                                ["hp_left"] = 120L, ["difficulty"] = "NORMAL", ["taken"] = 140L, ["deaths"] = 1L, ["assists"] = 0L,
+                                ["enemy_id"] = "", ["local"] = false, ["opponent_left"] = false, ["team"] = team > 1, ["team_size"] = (long)team,
+                            }, null, view);
+                            window.Show(s);
+                            for (int i = team == 1 ? 1 : 2; i <= 2; i++)      // (a team's first page is the 1 vs 1's)
+                            {
+                                int page = i;
+                                Page("RESULTS " + i + (team == 1 ? " " : team == 2 ? " of a DUO " : " of a SQUAD ") + who, window, look, () =>
+                                {
+                                    s.ShowPage(page);
+                                    return s;
+                                });
+                            }
                         }
-                    }
                 IntroSting.AutomatedRun = true;             // (the studio mark over the boot screen is gone)
                 using (var window = new GodotWindow(services.Fonts, w, h))
                 {
@@ -705,9 +766,11 @@ namespace WolfArena.UI.Tests
                     return screen;
                 });
                 void Tap(string button) => screen.Q<UiButton>(button).EmitPressed();
+                string RoundsStep() => screen.Q<UiButton>("Rule_rounds").text;
                 GDict all = RoomRules.Classic(4);
                 all["gun"] = "fixed";
                 all["name"] = WIDE + " ROOM";
+                all["rounds"] = 7L;                              // (the longest value of the rule table: MAX 9 ROUNDS)
                 link.Listed.Add(new GDict
                 {
                     ["code"] = "483920", ["id"] = "h7", ["name"] = WIDE + " ROOM", ["host"] = WIDE, ["size"] = 4L, ["filled"] = 7L, ["total"] = 8L,
@@ -718,6 +781,33 @@ namespace WolfArena.UI.Tests
                 screen.Back();
                 At("ROOM PASSWORD", () => screen.AskPin("483920", WIDE + " ROOM", true, link.Listed[0], new GDict()));
                 screen.Back();
+                server.Open = new List<object>
+                {
+                    new GDict
+                    {
+                        ["tid"] = "t1", ["code"] = "483920", ["host"] = "h7", ["host_name"] = WIDE, ["name"] = WIDE + " ROOM", ["fee"] = 500L, ["size"] = 4L, ["paid"] = 7L,
+                        ["total"] = 8L, ["pw"] = true, ["rules"] = RoomRules.Text(all), ["created"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    },
+                };
+                At("PAID CUSTOM", () =>
+                {
+                    screen.Flow.RoomsPaid = true;
+                    screen.Open("rooms");
+                });
+                At("PAID CUSTOM, VIEW DETAILS", () => Tap("PaidDetails_483920"));
+                screen.Back();
+                At("PAID CUSTOM closed", () =>
+                {
+                    server.Closed = LONG;
+                    screen.Tick();
+                });
+                server.Closed = "";
+                At("PAID CUSTOM empty", () =>
+                {
+                    server.Open = new List<object>();
+                    screen.Tick();
+                });
+                screen.Flow.RoomsPaid = false;
                 foreach (bool paid in new[] { false, true })
                 {
                     string kind = paid ? " paid" : "";
@@ -725,6 +815,12 @@ namespace WolfArena.UI.Tests
                     At("CREATE ROOM game" + kind, () => Tap("RoomPage_game"));
                 }
                 At("CREATE ROOM game, one gun", () => Tap("Rule_gun_fixed"));
+                At("CREATE ROOM game, first to 7", () =>
+                {
+                    for (int i = 0; i < RoomRules.ROUNDS.Count && RoundsStep() != "FIRST TO 7"; i++)
+                        Tap("Rule_rounds");
+                });
+                Assert.That(RoundsStep(), Is.EqualTo("FIRST TO 7"));
                 link.RoomCode = "654321";
                 link.RoomRules = all;
                 link.JoinedRules = all;

@@ -6,6 +6,7 @@ using NUnit.Framework;
 
 namespace WolfArena.Core.Tests
 {
+    [Category("Golden")]
     public class PhoneLifeTests
     {
         sealed class Lines : ILog

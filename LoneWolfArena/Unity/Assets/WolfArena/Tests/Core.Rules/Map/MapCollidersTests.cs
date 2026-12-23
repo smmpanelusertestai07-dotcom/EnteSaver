@@ -11,6 +11,7 @@ using WolfArena.Core.Rules.Map;
 
 namespace WolfArena.Core.Rules.Tests.Map
 {
+    [Category("Golden")]
     public class MapCollidersTests
     {
         const string REGENERATE = " (regenerate: python3 Goldens/World/make_map_colliders.py)";

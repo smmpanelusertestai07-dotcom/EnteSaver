@@ -13,6 +13,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public sealed class DiagLogTests
     {
         const string NRE = "NullReferenceException: Object reference not set to an instance of an object";
@@ -563,7 +564,7 @@ namespace WolfArena.Server.Tests
 
         /// App's frame loop runs Process every frame: a frame with nothing to do allocates nothing (before a sender is
         /// there, and after the first flush).
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void AQuietFrameAllocatesNothing()
         {
             DiagLog log = Started();

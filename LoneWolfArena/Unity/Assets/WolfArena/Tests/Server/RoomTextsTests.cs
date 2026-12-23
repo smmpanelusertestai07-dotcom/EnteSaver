@@ -8,6 +8,7 @@ using WolfArena.Core.Rules;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public sealed class RoomTextsTests
     {
         static GDict Card(string code, long filled = 1, long total = 2, bool pw = false, bool playing = false, long sv = 3, long size = 1) => new GDict
@@ -207,6 +208,9 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.FeeLine(50, 2), Does.Contain("EVERY PLAYER PAYS 50 COINS"));
             Assert.That(RoomTexts.FeeLine(50, 2), Does.Contain("UP TO 200 DIAMONDS"));
             Assert.That(RoomTexts.StepText("rounds", 5), Is.EqualTo("FIRST TO 5"));
+            Assert.That(RoomTexts.StepName("rounds", 5), Is.EqualTo("ROUNDS"));
+            Assert.That(RoomTexts.StepName("rounds", 7) + "  " + RoomTexts.StepText("rounds", 7), Is.EqualTo("ROUNDS (AT MOST 9)  FIRST TO 7"), "it can end 5-4");
+            Assert.That(RoomTexts.StepName("jump", 100), Is.EqualTo("JUMP HEIGHT"));
             Assert.That(RoomTexts.StepText("speed", 125), Is.EqualTo("125%"));
             Assert.That(RoomTexts.StepText("hp", 200), Is.EqualTo("200"));
             Assert.That(RoomTexts.CreateHead("game"), Is.EqualTo("GAME SETTINGS"));
@@ -565,10 +569,27 @@ namespace WolfArena.Server.Tests
         {
             GDict classic = new GDict { ["size"] = 1L, ["rules"] = RoomRules.Text(RoomRules.Classic(1)) };
             Assert.That(RoomTexts.RulesLine(classic), Is.EqualTo(string.Join("  ·  ", RoomRules.Summary(RoomRules.Classic(1), false))));
+            GDict seven = RoomRules.Classic(4);
+            seven["rounds"] = 7L;
+            Assert.That(RoomTexts.RulesLine(new GDict { ["size"] = 4L, ["rules"] = RoomRules.Text(seven) }), Does.StartWith("FIRST TO 7 (AT MOST 9 ROUNDS)"));
+            foreach (RoomRules.TableRow row in RoomRules.Table(seven, true))
+                Assert.That(RoomTexts.RuleValue(row), Is.EqualTo(row.Key == "rounds" ? "7 (MAX 9 ROUNDS)" : row.Value), row.Label);
+            foreach (RoomRules.TableRow row in RoomRules.Table(RoomRules.Classic(1), false))
+                Assert.That(RoomTexts.RuleValue(row), Is.EqualTo(row.Value), row.Label);
             GDict typed = new GDict { ["size"] = 1L, ["rules"] = "fast and furious" };
             Assert.That(RoomTexts.RulesLine(typed), Is.EqualTo("FAST AND FURIOUS"));
             GDict none = new GDict { ["size"] = 1L };
             Assert.That(RoomTexts.RulesLine(none), Is.EqualTo(""));
+        }
+
+        /// A started paid match this phone got no seat in: its notice says why and what becomes of the entry fees; one whom the START did
+        /// not take has his back already.
+        [Test]
+        public void ASeatThatDidNotComeSaysWhatBecomesOfTheFees()
+        {
+            Assert.That(RoomTexts.NoSeatText(ServerApi.NO_ANSWER, false), Is.EqualTo("SERVER NOT REACHABLE\nIF NOBODY PLAYED IT, EVERY ENTRY FEE COMES BACK BY ITSELF."));
+            Assert.That(ServerApi.PAID_AGAIN_TEXT, Does.EndWith(" " + RoomTexts.PAID_UNPLAYED), "Godot's words for it");
+            Assert.That(RoomTexts.NoSeatText(ServerApi.NO_ANSWER, true), Is.EqualTo("THIS PAID MATCH STARTED WITHOUT YOU: YOUR ENTRY FEE IS BACK."));
         }
     }
 }

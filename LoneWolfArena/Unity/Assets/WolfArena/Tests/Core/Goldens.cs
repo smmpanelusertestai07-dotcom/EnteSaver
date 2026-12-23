@@ -307,6 +307,13 @@ namespace WolfArena.Core.Tests
 
         public void Bits(string label, string field, double expected, double actual) => Value(label, field, expected, actual);
 
+        /// A value that comes out of a function of the C library: the golden's bit for bit, or, where that library
+        /// itself gives the function another last digit (`differs`), a step or two beside it (LibraryDigits).
+        public void FromLibrary(string label, string field, double expected, double actual, bool differs)
+        {
+            if (!LibraryDigits.Passes(expected, actual, differs)) Add(label, field, Goldens.Show(expected), Goldens.Show(actual));
+        }
+
         public void Log(string label, string field, IList<string> expected, IList<string> actual)
         {
             bool same = expected.Count == actual.Count;

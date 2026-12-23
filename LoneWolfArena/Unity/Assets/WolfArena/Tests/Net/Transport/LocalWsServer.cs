@@ -2,7 +2,8 @@
 // 127.0.0.1 at a port the system picks, standing where make_transport.gd puts Godot's own server (TCPServer +
 // WebSocketPeer.accept_stream). It reads every frame the client sends (masked, as RFC 6455 wants of a client), the
 // control frames too (the heartbeat's), answers a close with a close of the same code (EchoClose) and sends what a
-// test tells it, or cuts the TCP link without a word (Drop). Nothing here leaves the machine.
+// test tells it, or cuts the TCP link without a word (Drop). It keeps each request as it came (Requests), and answers
+// with something else than a link when it is told to (Refusal). Nothing here leaves the machine.
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -37,6 +38,12 @@ namespace WolfArena.Net.Tests
         readonly List<WsConn> all = new List<WsConn>();
         readonly Thread thread;
         volatile bool stopping;
+
+        /// <summary>Every request that came for a link, its head as it was written.</summary>
+        internal readonly ConcurrentQueue<string> Requests = new ConcurrentQueue<string>();
+
+        /// <summary>What a request is answered with instead of a link: "403 Forbidden", or "" to close without a word; null: a link.</summary>
+        internal volatile string Refusal;
 
         /// <summary>protocol: the subprotocol the server picks when the client asks for it (null: it picks none).</summary>
         internal LocalWsServer(string protocol = "mqtt")
@@ -78,11 +85,17 @@ namespace WolfArena.Net.Tests
                     var conn = new WsConn(client, protocol);
                     lock (all)
                         all.Add(conn);
-                    if (conn.Handshake())
+                    string refusal = Refusal;
+                    bool asked = conn.ReadHead();
+                    if (asked)
+                        Requests.Enqueue(conn.Head);     // (before the answer: whoever has that finds the request here)
+                    if (asked && conn.Handshake(refusal))
                     {
                         conn.Start();
                         accepted.Add(conn);
                     }
+                    else if (refusal != null)
+                        client.Close();
                 }
                 catch (Exception)
                 {
@@ -123,9 +136,10 @@ namespace WolfArena.Net.Tests
         /// <summary>The server sent a close of its own (the client's close is then its answer: not answered again).</summary>
         volatile bool closeSent;
 
-        /// <summary>The request's Sec-WebSocket-Protocol (null when the client asked for none) and its path.</summary>
+        /// <summary>The request's Sec-WebSocket-Protocol (null when the client asked for none), its path and its whole head.</summary>
         internal string AskedProtocol;
         internal string Path;
+        internal string Head;
 
         internal WsConn(TcpClient client, string protocol)
         {
@@ -135,7 +149,8 @@ namespace WolfArena.Net.Tests
             stream = client.GetStream();
         }
 
-        internal bool Handshake()
+        /// <summary>Reads the request (Head); false when the client hung up first.</summary>
+        internal bool ReadHead()
         {
             var head = new StringBuilder();
             while (!head.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal))
@@ -145,8 +160,21 @@ namespace WolfArena.Net.Tests
                     return false;
                 head.Append((char)b);
             }
+            Head = head.ToString();
+            return true;
+        }
+
+        /// <summary>Answers the request: with a link, or with `refusal` (LocalWsServer.Refusal); whether it is a link.</summary>
+        internal bool Handshake(string refusal)
+        {
+            if (refusal != null)
+            {
+                byte[] no = Encoding.ASCII.GetBytes(refusal.Length > 0 ? "HTTP/1.1 " + refusal + "\r\nContent-Length: 2\r\n\r\nno" : "");
+                stream.Write(no, 0, no.Length);
+                return false;
+            }
             string key = null;
-            string[] lines = head.ToString().Split(new[] { "\r\n" }, StringSplitOptions.None);
+            string[] lines = Head.Split(new[] { "\r\n" }, StringSplitOptions.None);
             Path = lines[0].Split(' ')[1];
             foreach (string line in lines)
             {

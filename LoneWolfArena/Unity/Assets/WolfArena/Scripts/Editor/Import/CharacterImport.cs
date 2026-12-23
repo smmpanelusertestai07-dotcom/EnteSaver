@@ -10,7 +10,9 @@
 // it bumps GetVersion. One thing is not Godot's: it keeps the pictures of character.glb uncompressed (compress/mode=0),
 // 58 MB for all 21; here they are ASTC 6x6 on the phone, 6.5 MB, and look the same (38 to 63 dB: for all but the
 // eyelashes closer to the original than ETC2, which could not hold the head's picture at all: it is 453 wide, no multiple
-// of four). The GLBs themselves have no rule (WorldImport.cs says why: glTFast's defaults are Godot's).
+// of four). That one is compressed here, once its mipmaps are made: Unity's import compresses a picture with mipmaps only
+// when both its sides are powers of two, and leaves another one as it is without a word, whatever its settings ask for (a
+// phone shows it all the same). The GLBs themselves have no rule (WorldImport.cs says why: glTFast's defaults are Godot's).
 using System;
 using System.IO;
 using UnityEditor;
@@ -25,7 +27,7 @@ namespace WolfArena.EditorTools
         /// The pictures of character.glb's materials (CharacterModel.PicturePrefix).
         public const string Pictures = "Assets/WolfArena/Resources/Art/character/character_";
 
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
 
         void OnPreprocessTexture()
         {
@@ -33,6 +35,14 @@ namespace WolfArena.EditorTools
                 return;
             if (assetPath.StartsWith(BodiesFolder, StringComparison.Ordinal) || assetPath.StartsWith(Pictures, StringComparison.Ordinal))
                 ApplyTexture(ti, Path.GetFileNameWithoutExtension(assetPath));
+        }
+
+        /// The head's picture on the phone (the class's summary); for the others the import does it itself.
+        void OnPostprocessTexture(Texture2D picture)
+        {
+            if (assetPath.StartsWith(Pictures, StringComparison.Ordinal) && context.selectedBuildTarget == BuildTarget.Android
+                && !(Mathf.IsPowerOfTwo(picture.width) && Mathf.IsPowerOfTwo(picture.height)))
+                EditorUtility.CompressTexture(picture, TextureFormat.ASTC_6x6, TextureCompressionQuality.Normal);
         }
 
         /// A body map's or a picture's import settings (the name is the file's without its extension: hero_75_normal ...).

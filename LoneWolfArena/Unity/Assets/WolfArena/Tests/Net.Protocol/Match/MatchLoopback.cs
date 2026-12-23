@@ -68,7 +68,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         // what the phone asked for
         public string Url;
-        public string[] Protocols;
+        public string[] Protocols, Headers;
         public double Heartbeat;
         public int Inbound, Outbound, MaxQueued;
 
@@ -176,6 +176,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public LoopbackPeer(LoopbackNet net) => this.net = net;
 
         public string[] SupportedProtocols { get; set; } = new string[0];
+        public string[] HandshakeHeaders { get; set; } = new string[0];
         public double HeartbeatInterval { get; set; }
         public int InboundBufferSize { get; set; } = 65535;
         public int OutboundBufferSize { get; set; } = 65535;
@@ -202,6 +203,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             {
                 Url = url,
                 Protocols = (string[])(SupportedProtocols ?? new string[0]).Clone(),
+                Headers = (string[])(HandshakeHeaders ?? new string[0]).Clone(),
                 Heartbeat = HeartbeatInterval,
                 Inbound = InboundBufferSize,
                 Outbound = OutboundBufferSize,
@@ -306,5 +308,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public string GetCloseReason() => closeReason;
 
         public string GetSelectedProtocol() => selected;
+        public int GetHandshakeStatus() => 0;
     }
 }

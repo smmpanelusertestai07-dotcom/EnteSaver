@@ -12,6 +12,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public sealed class IntegritySignalsTests
     {
         const string CleanStatus = "Name:\tcom.lonewolf.arena\nState:\tR (running)\nTracerPid:\t0\nUid:\t10234\n";

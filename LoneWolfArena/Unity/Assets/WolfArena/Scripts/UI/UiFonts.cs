@@ -200,11 +200,15 @@ namespace WolfArena.UI
         }
 
         /// <summary>Tests: destroys the font assets this instance made (the app keeps its fonts for its life), once
-        /// TextCore has done what it still had to do with them (ApplyPendingAtlases).</summary>
+        /// TextCore has done what it still had to do with them (ApplyPendingAtlases) and keeps nothing of them
+        /// (ForgetCharacters).</summary>
         public void Dispose()
         {
             if (made.Count > 0)
+            {
                 ApplyPendingAtlases();
+                ForgetCharacters();
+            }
             foreach (var asset in made)
             {
                 if (asset == null) continue;
@@ -243,6 +247,48 @@ namespace WolfArena.UI
 #endif
             }
             update.Invoke(null, null);
+        }
+
+        /// <summary>
+        /// TextCore's text generators (TextHandle.s_Generators, one for each job thread, and TextGenerator's own) keep the
+        /// characters they end a cut-off text and underline with (m_Ellipsis, m_Underline: internal, found by name), each
+        /// with the font asset it came from, from text to text: where the next text's font has not drawn its "..." yet, a
+        /// job goes on with the one it has. With that asset destroyed, the next cut-off label throws in the panel's update
+        /// (a NullReferenceException on the asset's material) and the panel draws nothing more. So what a generator keeps
+        /// of this instance's fonts goes first: it looks for the character again, as a new one does. In the Editor it fails
+        /// where this Unity has none of the names (then find where TextCore keeps them now).
+        /// </summary>
+        void ForgetCharacters()
+        {
+            const System.Reflection.BindingFlags ANY = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance
+                | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            Type generator = typeof(TFontAsset).Assembly.GetType("UnityEngine.TextCore.Text.TextGenerator");
+            Type handle = typeof(TFontAsset).Assembly.GetType("UnityEngine.TextCore.Text.TextHandle");
+            var own = generator?.GetField("s_TextGenerator", ANY);
+            var each = handle?.GetField("s_Generators", ANY);
+            var ellipsis = generator?.GetField("m_Ellipsis", ANY);
+            var underline = generator?.GetField("m_Underline", ANY);
+            var font = ellipsis?.FieldType.GetField("fontAsset", ANY);
+            if (own == null || each == null || underline == null || underline.FieldType != ellipsis.FieldType || font == null)
+            {
+#if UNITY_EDITOR
+                throw new InvalidOperationException("TextCore's text generators keep their characters elsewhere in this Unity: "
+                    + "find where (UiFonts.ForgetCharacters)");
+#else
+                return;
+#endif
+            }
+            var generators = new List<object> { own.GetValue(null) };
+            if (each.GetValue(null) is Array threads)
+                foreach (object g in threads)
+                    generators.Add(g);
+            foreach (object g in generators)
+            {
+                if (g == null) continue;
+                foreach (var kept in new[] { ellipsis, underline })
+                    if (font.GetValue(kept.GetValue(g)) is TFontAsset asset && made.Contains(asset))
+                        kept.SetValue(g, Activator.CreateInstance(kept.FieldType));
+            }
         }
 
         static void Destroy(UnityEngine.Object o)

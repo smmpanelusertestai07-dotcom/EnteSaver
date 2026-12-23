@@ -104,11 +104,57 @@ namespace WolfArena.UI
         /// <summary>Marks an element that stands for one of Godot's CanvasLayers (a layer of its own over a UI, as the
         /// lobby's SearchLayer and the match loading's layer) but sits in the same UI Toolkit parent as the Controls it
         /// is drawn over, as a later child. It is no Control: Godot's checks for "a visible Control put on top of me"
-        /// (`get_child(i) as Control` is null for a CanvasLayer) pass it by (IsCanvasLayer: SettingsPanel.Covered).</summary>
-        public static void MarkCanvasLayer(VisualElement e) => SetMeta(e, CanvasLayerMeta, true);
+        /// (`get_child(i) as Control` is null for a CanvasLayer) pass it by (IsCanvasLayer: SettingsPanel.Covered).
+        /// `layer` is its CanvasLayer.layer (KeepCanvasLayers).</summary>
+        public static void MarkCanvasLayer(VisualElement e, int layer = 1) => SetMeta(e, CanvasLayerMeta, layer);
 
         /// <summary>True for an element MarkCanvasLayer marked.</summary>
         public static bool IsCanvasLayer(VisualElement e) => HasMeta(e, CanvasLayerMeta);
+
+        /// <summary>CanvasLayer.layer of an element MarkCanvasLayer marked; 0 for a Control (the canvas under every layer).</summary>
+        public static int CanvasLayer(VisualElement e) => GetMeta(e, CanvasLayerMeta) is int layer ? layer : 0;
+
+        /// <summary>
+        /// Godot draws a CanvasLayer over every lower one and over the plain canvas, whenever it was added, and asks it
+        /// first about a touch. Here a later child is over an earlier one, so what is added to `parent` while one of its
+        /// layers is up covers it: this puts the layers back over the other children, by their numbers (equal ones keep
+        /// their order). Run each frame by a parent with such layers, and by who shows something on one; while the order
+        /// is right it only looks and allocates nothing.
+        /// </summary>
+        public static void KeepCanvasLayers(VisualElement parent)
+        {
+            int n = parent.childCount, over = int.MaxValue;
+            bool right = true;
+            for (int i = n - 1; i >= 0 && right; i--)
+            {
+                int layer = CanvasLayer(parent[i]);
+                right = layer <= over;
+                over = layer;
+            }
+            if (right)
+                return;
+            // the lowest layer to the front, then the next one over it ...
+            for (int done = 0; ; )
+            {
+                int next = int.MaxValue;
+                for (int i = 0; i < n; i++)
+                {
+                    int layer = CanvasLayer(parent[i]);
+                    if (layer > done && layer < next)
+                        next = layer;
+                }
+                if (next == int.MaxValue)
+                    return;
+                for (int i = 0, left = n; left > 0; left--)
+                {
+                    if (CanvasLayer(parent[i]) == next)
+                        parent[i].BringToFront();       // (the next child is at `i` now)
+                    else
+                        i++;
+                }
+                done = next;
+            }
+        }
 
         const string CanvasLayerMeta = "wa_canvas_layer";
 

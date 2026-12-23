@@ -18,6 +18,7 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchOthersSimTests
     {
         static string S(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);

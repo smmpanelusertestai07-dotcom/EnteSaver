@@ -5,7 +5,10 @@
 // snapshot's interval apart in the room's ticks (never the phone's frame time), and only where the drawing is between two
 // snapshots: a frag carried on or held over a late line has no way of its own to read. A frag first seen past its bounce
 // (a phone that joined late) is heard at its next one; one heard before the connection was lost is not heard again after.
-// Allocates nothing.
+// Turn: _ready's angular_velocity (each axis randf_range(-8, 8)). The room sends no turn of a frag, as no Godot phone told
+// another its frag's: the spin is the look of one throw on one phone. In the air it turns about its spin; from its first
+// touch on it rolls with the way it is drawn going, as the floor's friction makes a ball do, and of its spin only the part
+// about the upright goes on. Allocates nothing.
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Combat;
@@ -13,8 +16,8 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Game.Online
 {
-    /// The frags' first bounce as heard (see the file's head).
-    internal sealed class OnlineFragSounds
+    /// The frags' first bounce as heard, and their turn (see the file's head).
+    public sealed class OnlineFragSounds
     {
         /// grenade.gd: Audio.play_at("land", global_position, -14.0, 1.6).
         public const double LAND_DB = -14.0, LAND_PITCH = 1.6;
@@ -30,6 +33,8 @@ namespace WolfArena.Game.Online
             public double At;                   // ticks
             public double X, Y, Z, Vx, Vy, Vz;  // metres, m/s, Godot space
             public double Span;                 // s between the two places the velocity is of
+            public bool Turns;                  // it has its spin (Turn)
+            public Vector3 Spin, Drawn;         // rad/s, and where it was last drawn (Unity space)
         }
 
         readonly Flight[] flights = new Flight[256];
@@ -85,5 +90,40 @@ namespace WolfArena.Game.Online
                 f.Z = g.Z;
             }
         }
+
+        /// One frame of `delta` seconds of the frags' turn, after Step (their first touch): on the frags `session` drew
+        /// (MatchSession.FragOf: at their places, upright until turned here).
+        public void Turn(MatchOthers drawn, MatchSession session, float delta)
+        {
+            for (int i = 0; i < drawn.FragCount; i++)
+            {
+                int id = drawn.Frag(i).Id;
+                Transform frag = session.FragOf(id);
+                if (frag == null)
+                    continue;
+                ref Flight f = ref flights[id];
+                Vector3 at = frag.position;
+                if (!f.Turns)
+                {
+                    f.Turns = true;
+                    f.Spin = new Vector3(RandomSpin(), RandomSpin(), RandomSpin());
+                    f.Drawn = at;
+                    frag.rotation = Quaternion.identity;
+                }
+                f.Spin *= (float)GrenadeRules.DampFactor(delta, GrenadeRules.ANGULAR_DAMP);
+                Vector3 turn = f.Spin * delta;                  // (radians about its own direction)
+                if (f.Heard)
+                {
+                    Vector3 roll = Vector3.Cross(Vector3.up, at - f.Drawn) / GrenadeRules.BALL_RADIUS;
+                    turn = new Vector3(roll.x, turn.y, roll.z);
+                }
+                f.Drawn = at;
+                float angle = turn.magnitude;
+                if (angle > 0f)
+                    frag.rotation = Quaternion.AngleAxis(angle * Mathf.Rad2Deg, turn / angle) * frag.rotation;
+            }
+        }
+
+        static float RandomSpin() => (float)Pcg32.Global.RandfRange(-GrenadeRules.SPIN, GrenadeRules.SPIN);
     }
 }

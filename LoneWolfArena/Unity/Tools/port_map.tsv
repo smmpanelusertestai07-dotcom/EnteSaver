@@ -48,7 +48,6 @@ autoload/game.gd	write_json	PORTED	Save/GameState.cs:1743
 autoload/guard.gd	_check_signature	PORTED	Save/Guard.cs:298
 autoload/guard.gd	sign_dict	PORTED	Save/Guard.cs:265
 autoload/guard.gd	signer_digests	PORTED	Save/Guard.cs:326
-autoload/guard.gd	tampered	PART	Game/Arena/Arena.Net.cs:208
 autoload/guard.gd	verify_dict	PORTED	Save/Guard.cs:276
 scripts/aim_spine_modifier.gd	_process_modification_with_delta	PORTED	Game/Fighters/CharacterModel.Hands.cs:319
 scripts/aim_spine_modifier.gd	_turn	PORTED	Game/Fighters/CharacterModel.Hands.cs:330
@@ -66,6 +65,7 @@ scripts/arena.gd	_net_wall_at	PORTED	Game/Arena/Arena.Net.cs:799
 scripts/arena.gd	_next_round	PORTED	Game/Arena/Arena.Round.cs:346
 scripts/arena.gd	_on_fighter_died	PORTED	Game/Arena/Arena.Round.cs:155
 scripts/arena.gd	_on_nav_map_changed	SKIP	Game/Arena/Arena.cs:959
+scripts/arena.gd	_on_tampered	PORTED	Game/Arena/Arena.Net.cs:1064; Game/Online/OnlineEnd.cs:205
 scripts/arena.gd	_ready	PORTED	Game/Arena/Arena.cs:277; Game/Arena/ArenaSetup.cs:57; Game/Online/OnlineArenaView.cs:318
 scripts/arena.gd	_refill_practice_ammo	PORTED	Game/Arena/Arena.cs:636
 scripts/arena.gd	_rejoined_quietly	PORTED	Game/Arena/Arena.Net.cs:679
@@ -254,6 +254,7 @@ scripts/cloud.gd	_on_seek	SKIP	Net.Protocol/Cloud/Cloud.QuickMatch.cs:8
 scripts/cloud.gd	_on_state_msg	PORTED	Net.Protocol/Cloud/Cloud.MatchRoom.cs:381
 scripts/cloud.gd	_on_talk	PORTED	Net.Protocol/Cloud/Cloud.MatchRoom.Talk.cs:103
 scripts/cloud.gd	_on_voice_msg	PORTED	Net.Protocol/Cloud/Cloud.MatchRoom.cs:297
+scripts/cloud.gd	_other_numbers	PORTED	Net.Protocol/Cloud/Cloud.MatchRoom.cs:53; Net.Protocol/Cloud/Cloud.MatchCodes.cs:86
 scripts/cloud.gd	_pair_close	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
 scripts/cloud.gd	_pair_on	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
 scripts/cloud.gd	_pair_tags	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
@@ -347,7 +348,6 @@ scripts/cloud.gd	mk_text	PORTED	Net.Protocol/Cloud/Cloud.MatchTalk.cs:686
 scripts/cloud.gd	multi_from_file	PORTED	Net.Protocol/Cloud/Cloud.SessionFile.cs:142
 scripts/cloud.gd	my_card	PORTED	Net.Protocol/Cloud/Cloud.Cards.cs:82
 scripts/cloud.gd	my_look	PORTED	Net.Protocol/Cloud/Cloud.Groups.cs:454
-scripts/cloud.gd	numbers_clash	PORTED	Net.Protocol/Cloud/Cloud.MatchCodes.cs:86; UI/Screens/Search/LobbyOnline.Codes.cs:148
 scripts/cloud.gd	paid_match	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
 scripts/cloud.gd	pair_up	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
 scripts/cloud.gd	pairs	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
@@ -374,7 +374,7 @@ scripts/cloud.gd	same_numbers	PORTED	Net.Protocol/Cloud/Cloud.Rooms.cs:1052
 scripts/cloud.gd	say_goodbye	PORTED	Net.Protocol/Cloud/Cloud.Lobby.cs:164
 scripts/cloud.gd	seek_start	SKIP	Net.Protocol/Cloud/Cloud.QuickMatch.cs:8
 scripts/cloud.gd	seek_text	SKIP	Net.Protocol/Cloud/Cloud.QuickMatch.cs:8
-scripts/cloud.gd	send_chat	PART	Core.Rules/Net/TalkReach.cs:25
+scripts/cloud.gd	send_chat	PORTED	Net.Protocol/Cloud/Cloud.MatchRoom.Talk.cs:32; Core.Rules/Net/TalkReach.cs:25
 scripts/cloud.gd	send_seek	SKIP	Net.Protocol/Cloud/Cloud.QuickMatch.cs:8
 scripts/cloud.gd	start_directory	PORTED	Net.Protocol/Cloud/Cloud.Cards.cs:46
 scripts/cloud.gd	start_room_match	PORTED	Net.Protocol/Cloud/Cloud.Rooms.cs:350; Net.Protocol/Cloud/Cloud.MatchCodes.cs:383
@@ -468,12 +468,11 @@ scripts/fighter.gd	set_crouch	PORTED	Game/Fighters/Bot.Brain.cs:662
 scripts/fighter.gd	setup_fighter	PORTED	Game/Fighters/FighterBase.cs:186
 scripts/fighter.gd	sidearm	PORTED	Game/Fighters/FighterBase.cs:224
 scripts/fighter.gd	stance_plan	PORTED	Core.Rules/Motion/FighterBodies.cs:764
-scripts/fighter.gd	stance_refused	PORTED	Game/Fighters/FighterBase.cs:309; Game/Online/MatchControls.cs:286; UI.Hud/HUD.Hits.cs:107
 scripts/fighter.gd	start_heal	PORTED	Game/Fighters/FighterBase.cs:609; Game/Online/OnlineOwnSounds.cs:52
 scripts/fighter.gd	start_reload	PORTED	Game/Fighters/FighterBase.cs:438; Game/Online/OnlineOwnSounds.cs:52
 scripts/fighter.gd	take_damage	PORTED	Game/Fighters/FighterBase.cs:483; Game/Online/OnlineArenaView.cs:1270
 scripts/fighter.gd	whiz_point	PORTED	Core.Rules/Combat/FighterRules.cs:171
-scripts/grenade.gd	_ready	PART	Game/Fighters/Grenade.cs:237; Game/Online/MatchSession.cs:310; Game/Online/OnlineFragSounds.cs:39
+scripts/grenade.gd	_ready	PART	Game/Fighters/Grenade.cs:85; Game/Online/MatchSession.cs:310; Game/Online/OnlineFragSounds.cs:96; Game/Online/OnlineArenaView.cs:304
 scripts/gun_hold_ik.gd	_process_modification_with_delta	PORTED	Game/Fighters/CharacterModel.Hands.cs:345
 scripts/gun_hold_ik.gd	_reach	PORTED	Game/Fighters/CharacterModel.Hands.cs:406
 scripts/gun_hold_ik.gd	_turn	PORTED	Game/Fighters/CharacterModel.Hands.cs:435
@@ -738,10 +737,10 @@ scripts/lobby.gd	face_light	PORTED	App/Scenes/LobbyStage.cs:693
 scripts/lobby.gd	fill_needed	PORTED	UI/Screens/Lobby/LobbyRules.cs:90
 scripts/lobby.gd	in_room_now	PORTED	UI/Screens/Rooms/RoomTab.cs:52
 scripts/lobby.gd	invite_for_duel	PORTED	UI/Screens/Lobby/Lobby.cs:633; UI/Screens/Social/SocialLobby.cs:220
-scripts/lobby.gd	load_match	PART	UI/Screens/Lobby/Lobby.cs:697; Server/ServerApi.Paid.cs:325
+scripts/lobby.gd	load_match	PORTED	UI/Screens/Lobby/Lobby.cs:714
 scripts/lobby.gd	member_slots	PORTED	Core.Rules/LineupRules.cs:139
 scripts/lobby.gd	open_room_page	PORTED	UI/Screens/Lobby/Lobby.cs:908
-scripts/lobby.gd	start_practice	PORTED	UI/Screens/Lobby/Lobby.cs:654; UI/Screens/Search/LobbyOnline.cs:343
+scripts/lobby.gd	start_practice	PORTED	UI/Screens/Lobby/Lobby.cs:670; UI/Screens/Search/LobbyOnline.cs:343
 scripts/lobby_aura.gd	_make_embers	PORTED	Game/World/LobbyAura.cs:305
 scripts/lobby_aura.gd	_make_foot_glow	PORTED	Game/World/LobbyAura.cs:271
 scripts/lobby_aura.gd	_on_clip	PORTED	Game/World/LobbyAura.cs:403
@@ -833,7 +832,7 @@ scripts/lobby_friends.gd	_id_matches	PORTED	UI/Screens/Social/SocialTexts.cs:85
 scripts/lobby_friends.gd	_in_this_room	PORTED	UI/Screens/Rooms/RoomsScreen.Invite.cs:60
 scripts/lobby_friends.gd	_look_holds	PORTED	UI/Screens/Rooms/RoomsFlow.cs:163
 scripts/lobby_friends.gd	_offline_players	PORTED	UI/Screens/Social/SocialTexts.cs:528
-scripts/lobby_friends.gd	_on_config_changed	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:555
+scripts/lobby_friends.gd	_on_config_changed	PORTED	UI/Screens/Rooms/RoomsScreen.Create.cs:111
 scripts/lobby_friends.gd	_on_net_answered	PORTED	UI/Screens/Social/SocialFriends.cs:815
 scripts/lobby_friends.gd	_on_net_ended	PORTED	App/NetarenaHooks.cs:520; UI/Screens/Search/LobbyOnline.Codes.cs:112
 scripts/lobby_friends.gd	_on_net_invite_cancelled	PORTED	UI/Screens/Social/SocialFriends.cs:795
@@ -843,8 +842,8 @@ scripts/lobby_friends.gd	_on_net_session	PORTED	UI/Screens/Search/LobbyOnline.cs
 scripts/lobby_friends.gd	_on_open_changed	PORTED	UI/Screens/Rooms/RoomsScreen.cs:93
 scripts/lobby_friends.gd	_on_room_group_changed	PORTED	UI/Screens/Rooms/RoomsHost.cs:204
 scripts/lobby_friends.gd	_on_rooms_changed	PORTED	UI/Screens/Rooms/RoomsScreen.cs:91; UI/Screens/Rooms/RoomsHost.cs:199
-scripts/lobby_friends.gd	_other_version	PART	UI/Screens/Search/LobbyOnline.Codes.cs:148
-scripts/lobby_friends.gd	_paid_form_open	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:555
+scripts/lobby_friends.gd	_other_version	PORTED	UI/Screens/Search/LobbyOnline.Codes.cs:211; UI/Screens/Search/RoomTickets.cs:640
+scripts/lobby_friends.gd	_paid_form_open	PORTED	UI/Screens/Rooms/RoomsScreen.Create.cs:124
 scripts/lobby_friends.gd	_player_row	PORTED	UI/Screens/Social/SocialFriends.cs:280
 scripts/lobby_friends.gd	_refresh_friends	PORTED	UI/Screens/Social/SocialFriends.cs:193; UI/Screens/Rooms/RoomsScreen.List.cs:270; UI/Screens/Rooms/RoomsScreen.cs:291
 scripts/lobby_friends.gd	_say_welcome_back	PORTED	UI/Screens/Social/SocialLobby.cs:109
@@ -1082,11 +1081,11 @@ scripts/net_group.gd	pack_roster	PORTED	Net.Protocol/Group/NetGroup.cs:294
 scripts/net_group.gd	pick_units	PORTED	Net.Protocol/Group/NetGroup.cs:368
 scripts/net_group.gd	roster_from	PORTED	Net.Protocol/Group/NetGroup.cs:307
 scripts/net_group.gd	unit_from	PORTED	Net.Protocol/Group/NetGroup.cs:411
-scripts/net_match.gd	_on_seeker	PART	UI/Screens/Search/LobbyOnline.cs:543; Server/MatchMeeting.cs:31
+scripts/net_match.gd	_on_seeker	PORTED	UI/Screens/Search/LobbyOnline.cs:543; Server/MatchMeeting.cs:31
 scripts/net_match.gd	_saw	SKIP	Server/MatchSearch.cs:1
 scripts/net_match.gd	open	PORTED	UI/Screens/Search/LobbyOnline.cs:173
 scripts/net_match.gd	skip_ms	SKIP	Server/MatchSearch.cs:1
-scripts/net_match.gd	status_line	PART	Game/Online/Searches.cs:243
+scripts/net_match.gd	status_line	PORTED	Game/Online/Searches.cs:270; UI/Screens/Search/LobbyOnline.cs:656
 scripts/net_ping.gd	lobby_chip	PORTED	UI/Screens/Lobby/PingChip.cs:59
 scripts/net_ping.gd	show_number	PORTED	UI/Screens/Lobby/PingChip.cs:127
 scripts/net_ping.gd	wifi	PORTED	UI/Screens/Lobby/PingChip.cs:34
@@ -1161,14 +1160,14 @@ scripts/player_banner.gd	from_member	PORTED	Server/RoomPrize.cs:184
 scripts/player_banner.gd	host_corner	PORTED	UI/Screens/Rooms/PlayerBanner.cs:103
 scripts/prize_banner.gd	attach	PORTED	UI/Screens/Rooms/PrizeBanner.cs:47
 scripts/prize_banner.gd	counted	PORTED	Server/RoomPrize.cs:69
-scripts/prize_banner.gd	draw_paid_icon	PART	UI/Screens/Rooms/PaidArt.cs:116
+scripts/prize_banner.gd	draw_paid_icon	PORTED	UI/Screens/Rooms/PaidArt.cs:116
 scripts/prize_banner.gd	glint_at	PORTED	Server/RoomPrize.cs:82
-scripts/prize_banner.gd	glint_on	PART	UI/Screens/Coins/CoinsDraw.cs:323
+scripts/prize_banner.gd	glint_on	PORTED	UI/Screens/Rooms/PaidMark.cs:42
 scripts/prize_banner.gd	glinting	PORTED	Server/RoomPrize.cs:79
 scripts/prize_banner.gd	prize_amount	PORTED	Server/RoomPrize.cs:63
 scripts/remote_fighter.gd	_clock_ms	PORTED	Game/Fighters/RemoteFighter.cs:530
 scripts/remote_fighter.gd	_lean_on_floor	PORTED	Game/Fighters/RemoteFighter.cs:414
-scripts/remote_fighter.gd	_physics_process	PART	Game/Fighters/RemoteFighter.cs:316
+scripts/remote_fighter.gd	_physics_process	PORTED	Game/Fighters/RemoteFighter.cs:319
 scripts/remote_fighter.gd	_placed_by_net	PORTED	Core.Rules/Net/NetSmoother.cs:62
 scripts/remote_fighter.gd	_trip_ms	PORTED	Game/Fighters/RemoteFighter.cs:406
 scripts/remote_fighter.gd	ahead_motion	PORTED	Game/Fighters/RemoteFighter.cs:386
@@ -1253,26 +1252,26 @@ scripts/room_details.gd	open_free	PORTED	UI/Screens/Rooms/RoomsScreen.Details.cs
 scripts/room_details.gd	places_taken	PORTED	UI/Screens/Rooms/RoomsScreen.Details.cs:418
 scripts/room_details.gd	rules_of	PORTED	Server/RoomTexts.cs:551
 scripts/room_details.gd	rules_text	PORTED	Server/RoomTexts.cs:559
-scripts/room_list.gd	_at_right	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:599
+scripts/room_list.gd	_at_right	PORTED	UI/Screens/Rooms/RoomsScreen.PaidCards.cs:188
 scripts/room_list.gd	build_bar	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:141
 scripts/room_list.gd	build_head	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:51
 scripts/room_list.gd	build_tabs	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:70
 scripts/room_list.gd	count_down	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:205
 scripts/room_list.gd	digits	PORTED	Server/RoomTexts.cs:242
 scripts/room_list.gd	draw_lock	PORTED	UI/Screens/Rooms/RoomsScreen.RowArt.cs:216
-scripts/room_list.gd	draw_paid_row	PART	UI/Screens/Rooms/RoomsScreen.List.cs:553
+scripts/room_list.gd	draw_paid_row	PORTED	UI/Screens/Rooms/RoomsScreen.PaidCards.cs:230
 scripts/room_list.gd	draw_row	PORTED	UI/Screens/Rooms/RoomsScreen.RowArt.cs:89
 scripts/room_list.gd	empty	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:397
 scripts/room_list.gd	fill	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:270
-scripts/room_list.gd	fill_paid	PART	UI/Screens/Rooms/RoomsScreen.List.cs:472
-scripts/room_list.gd	fit_words	PORTED	UI/UiKit.cs:252
+scripts/room_list.gd	fill_paid	PORTED	UI/Screens/Rooms/RoomsScreen.PaidCards.cs:31
+scripts/room_list.gd	fit_words	PORTED	UI/Screens/Rooms/RoomsScreen.PaidCards.cs:294
 scripts/room_list.gd	icon_button	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:219
-scripts/room_list.gd	kind_tab	PART	UI/Screens/Rooms/RoomsScreen.List.cs:102
+scripts/room_list.gd	kind_tab	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:100
 scripts/room_list.gd	looking	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:316
-scripts/room_list.gd	paid_actions	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:599
-scripts/room_list.gd	paid_closed	PART	UI/Screens/Rooms/RoomsScreen.List.cs:522
-scripts/room_list.gd	paid_empty	PART	UI/Screens/Rooms/RoomsScreen.List.cs:533
-scripts/room_list.gd	paid_row	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:553
+scripts/room_list.gd	paid_actions	PORTED	UI/Screens/Rooms/RoomsScreen.PaidCards.cs:150
+scripts/room_list.gd	paid_closed	PORTED	UI/Screens/Rooms/RoomsScreen.PaidCards.cs:95
+scripts/room_list.gd	paid_empty	PORTED	UI/Screens/Rooms/RoomsScreen.PaidCards.cs:111
+scripts/room_list.gd	paid_row	PORTED	UI/Screens/Rooms/RoomsScreen.PaidCards.cs:141
 scripts/room_list.gd	row	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:420
 scripts/room_list.gd	rules_line	PORTED	Server/RoomTexts.cs:257
 scripts/room_list.gd	shown	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:385
@@ -1284,7 +1283,7 @@ scripts/room_page.gd	_draw_bubble	PORTED	UI/Screens/Rooms/RoomsScreen.Chat.cs:21
 scripts/room_page.gd	_drop	SKIP	UI/Screens/Rooms/RoomsScreen.cs:339
 scripts/room_page.gd	_glyph_button	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:371
 scripts/room_page.gd	_info_panel	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:239
-scripts/room_page.gd	_paid_parts	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:503
+scripts/room_page.gd	_paid_parts	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:509
 scripts/room_page.gd	_panel	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:229
 scripts/room_page.gd	_players_panel	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:409
 scripts/room_page.gd	_toggle_rules	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:352
@@ -1299,14 +1298,13 @@ scripts/room_page.gd	follow_status	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:5
 scripts/room_page.gd	mode_line	PORTED	Server/RoomTexts.cs:658
 scripts/room_page.gd	over	PORTED	UI/Screens/Rooms/RoomsScreen.cs:306
 scripts/room_page.gd	own_strip	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:215
-scripts/room_page.gd	paid_start_first	SKIP	UI/Screens/Rooms/RoomsFlow.cs:399
+scripts/room_page.gd	paid_start_first	PORTED	UI/Screens/Rooms/RoomsFlow.cs:426
 scripts/room_page.gd	refill	PORTED	UI/Screens/Rooms/RoomsScreen.Chat.cs:78
 scripts/room_page.gd	rule_grid	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:331
 scripts/room_page.gd	shut	PORTED	UI/Screens/Rooms/RoomsScreen.cs:339
 scripts/room_page.gd	start_back	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:758
 scripts/room_page.gd	start_coins_text	PORTED	Server/RoomTexts.cs:730
-scripts/room_page.gd	start_free_room	PORTED	UI/Screens/Rooms/RoomsFlow.cs:403; UI/Screens/Search/RoomTickets.cs:398; UI/Screens/Search/LobbyOnline.Codes.cs:192
-scripts/room_page.gd	start_paid	PART	UI/Screens/Rooms/RoomsFlow.cs:399
+scripts/room_page.gd	start_paid	PORTED	UI/Screens/Rooms/RoomsFlow.cs:426
 scripts/room_page.gd	tell	PORTED	UI/Screens/Rooms/RoomsScreen.cs:396
 scripts/room_rules.gd	_choice	PORTED	Core.Rules/RoomRules.cs:163
 scripts/room_rules.gd	active	PORTED	Core.Rules/RoomRules.cs:98
@@ -1332,7 +1330,7 @@ scripts/round_rules.gd	zone_radius_at	PORTED	Core.Rules/RoundRules.cs:85
 scripts/round_rules.gd	zone_t	PORTED	Core.Rules/RoundRules.cs:65
 scripts/server_api.gd	_bonus_gone	PORTED	Server/ServerApi.Saves.cs:100
 scripts/server_api.gd	_closed_now	PORTED	Server/ServerApi.Config.cs:261
-scripts/server_api.gd	_forget_unplayed	NOT	-
+scripts/server_api.gd	_forget_unplayed	PORTED	Server/ServerApi.Seat.cs:60
 scripts/server_api.gd	_lobby_shown	PORTED	Server/ServerApi.Queue.cs:158
 scripts/server_api.gd	_on_reply	PORTED	Server/ServerApi.Queue.cs:404
 scripts/server_api.gd	_set_coins	PORTED	Server/ServerApi.Account.cs:272
@@ -1341,7 +1339,7 @@ scripts/server_api.gd	_start_came	PORTED	Server/ServerApi.Paid.cs:183
 scripts/server_api.gd	_take_coins	PORTED	Server/ServerApi.Account.cs:294
 scripts/server_api.gd	_write_orders	PORTED	Server/ServerApi.Shop.cs:247
 scripts/server_api.gd	base_url_for	PORTED	Server/ServerApi.cs:395
-scripts/server_api.gd	bind_match	PART	Server/ServerApi.Paid.cs:257
+scripts/server_api.gd	bind_match	PORTED	Server/ServerApi.Seat.cs:107
 scripts/server_api.gd	bonus_back_of	PORTED	Server/ServerApi.Account.cs:249
 scripts/server_api.gd	bonus_row	PORTED	Server/ServerApi.Saves.cs:19
 scripts/server_api.gd	bonus_seen	PORTED	Server/ServerApi.Saves.cs:56
@@ -1368,7 +1366,7 @@ scripts/server_api.gd	drop_queued	PORTED	Server/ServerApi.Queue.cs:254
 scripts/server_api.gd	drop_recovery	PORTED	Server/ServerApi.Saves.cs:133
 scripts/server_api.gd	err_why	PORTED	Server/ServerApi.Config.cs:351
 scripts/server_api.gd	fee_choices	PORTED	Server/ServerApi.Shop.cs:349
-scripts/server_api.gd	follow_paid	PART	Server/ServerApi.Paid.cs:157
+scripts/server_api.gd	follow_paid	PORTED	Server/ServerApi.Paid.cs:157
 scripts/server_api.gd	full_text	PORTED	Server/ServerApi.Config.cs:380
 scripts/server_api.gd	headers_for	PORTED	Server/ServerApi.cs:431
 scripts/server_api.gd	hello_body	PORTED	Server/ServerApi.cs:458
@@ -1381,7 +1379,7 @@ scripts/server_api.gd	kept_orders	PORTED	Server/ServerApi.Shop.cs:170
 scripts/server_api.gd	kept_recovery	PORTED	Server/ServerApi.Saves.cs:122
 scripts/server_api.gd	last_order	PORTED	Server/ServerApi.Shop.cs:254
 scripts/server_api.gd	ledger_word	PORTED	Server/ServerApi.Account.cs:374
-scripts/server_api.gd	local_match_why	PART	App/LanHooks.cs:204; UI/Screens/Lobby/Lobby.cs:698
+scripts/server_api.gd	local_match_why	PORTED	Server/ServerApi.Paid.cs:325
 scripts/server_api.gd	maintenance	PORTED	Server/ServerApi.Config.cs:314
 scripts/server_api.gd	mark_order	PORTED	Server/ServerApi.Shop.cs:273
 scripts/server_api.gd	match_is_paid	PORTED	Server/ServerApi.Paid.cs:310
@@ -1400,9 +1398,9 @@ scripts/server_api.gd	pool	PORTED	Server/ServerApi.Rooms.cs:212
 scripts/server_api.gd	request_signed	PORTED	Server/ServerApi.Queue.cs:245
 scripts/server_api.gd	restore_pending	PORTED	Server/ServerApi.Account.cs:183
 scripts/server_api.gd	result_due	PORTED	Server/PaidResult.cs:242
-scripts/server_api.gd	room_match_of	PART	Server/ServerApi.Paid.cs:257
+scripts/server_api.gd	room_match_of	SKIP	UI/Screens/Search/RoomTickets.cs:593
 scripts/server_api.gd	room_paid	PORTED	Server/ServerApi.Paid.cs:366
-scripts/server_api.gd	room_paid_again	PART	UI/Screens/Rooms/RoomsFlow.cs:399
+scripts/server_api.gd	room_paid_again	PORTED	Server/ServerApi.Seat.cs:50
 scripts/server_api.gd	roster_from	PORTED	Server/ServerApi.Paid.cs:391
 scripts/server_api.gd	signed_headers	PORTED	Server/ServerApi.cs:440
 scripts/server_api.gd	signed_text	PORTED	Server/ServerApi.cs:401

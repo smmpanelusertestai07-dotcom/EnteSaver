@@ -9,6 +9,7 @@ namespace WolfArena.Server.Tests
     /// scripts/server_api.gd at the pin 2e3ed58): base_url / base_path, signed_text, signed_headers, headers_for,
     /// hello_body. Plus tests/server_unit.gd _base_path (BasePath: the request as the queue sends it too).
     /// </summary>
+    [Category("Golden")]
     public class ServerSigningTests
     {
         [Test]

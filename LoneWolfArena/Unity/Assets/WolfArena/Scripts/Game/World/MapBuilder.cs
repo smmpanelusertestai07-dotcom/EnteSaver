@@ -75,11 +75,10 @@ namespace WolfArena.Game.World
         public const float SUN_SPECULAR = 1.0f;
         public const float FILL_SPECULAR = 0.2f;
         // The sun's shadow, Godot's values (shadow_bias, shadow_normal_bias, shadow_blur; directional_shadow_mode
-        // PARALLEL_2_SPLITS with split_1 0.22, max_distance 48 m, fade_start 0.8). URP takes a light's shadow distance,
-        // cascades, split, atlas size and bias from the level's URP asset (core's ProjectSetup: today 20 / 30 / 40 / 50 m,
-        // one cascade below EXTREME): the integrator's list (48 m, two cascades split at 0.22, the atlas 2048, 4096 on
-        // EXTREME: arena.gd apply_graphics). Godot's biases are in its own units (scaled to its texels differently from
-        // URP's), so they are kept here as data, checked against the dump, and tuned on URP's side with a screenshot pair.
+        // PARALLEL_2_SPLITS with split_1 0.22, max_distance 48 m, fade_start 0.8). URP keeps a shadow's reach, its splits,
+        // its fade and its map's size in the level's URP asset: ProjectSetup's LevelValues writes these numbers there
+        // (MEDIUM up), and arena.gd apply_graphics' map, 2048, 4096 on EXTREME. Godot's biases are in its own units (scaled
+        // to its texels differently from URP's), so they and the blur are kept here as data, checked against the dump.
         public const float SUN_SHADOW_BIAS = 0.04f;
         public const float SUN_SHADOW_NORMAL_BIAS = 1.2f;
         public const float SUN_SHADOW_BLUR = 1.2f;
@@ -302,10 +301,9 @@ namespace WolfArena.Game.World
         /// every frame).
         public IReadOnlyList<Collider> BarrierBodies() => barrierBodies;
 
-        /// [sp-lineup] map_builder.gd apply_quality's soft-shadow filter, which URP keeps per light and per pipeline asset
-        /// (this assembly has no URP reference): the integrator's URP code sets this and gets the map's sun and the
-        /// graphics level at each ApplyQuality, to give the light URP's filter for ArenaLookRules.SunSoftFilter
-        /// (UniversalAdditionalLightData.softShadowQuality: Low for SOFT_LOW, Medium for SOFT_MEDIUM). Null: nothing done.
+        /// [sp-lineup] map_builder.gd apply_quality's soft-shadow filter, which URP keeps with the light: SunShadow.cs sets
+        /// this at the game's start and gets the map's sun and the graphics level at each ApplyQuality, to give the light
+        /// URP's filter for ArenaLookRules.SunSoftFilter (Low for SOFT_LOW, Medium for SOFT_MEDIUM). Null: nothing done.
         public static Action<Light, int> SunShadowQuality { get; set; }
 
         /// "Graphics quality 0..3 (LOW..EXTREME): minor decoration hidden on LOW, small props cast shadows on HIGH /

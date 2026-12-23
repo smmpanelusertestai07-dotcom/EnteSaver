@@ -189,7 +189,7 @@ namespace WolfArena.UI
                         return;               // (the lobby went: a fee paid comes back by itself, ServerApi.follow_paid)
                     if (!r.Ok)
                     {
-                        PaidError(r.Err, backTo);
+                        PaidError(r.Err, backTo, r.Data);
                         return;
                     }
                     then();
@@ -202,23 +202,29 @@ namespace WolfArena.UI
         /// once the page closed: RoomsEnv.Shown; over the page in its popup's place: IRoomsView.Asking). Not in Godot ([sp-coins],
         /// the paid rooms across apps: Tools/ported_from/unity_only.txt): a paid room of the other version of the game
         /// (ServerApi.OTHER_APP) is always said in a PAID CHALLENGE popup, over the page that asked too (whose status line says it
-        /// under the popup).</summary>
-        public void PaidError(string err, string kind)
+        /// under the popup). Nor in Godot (gap_money.txt): the answer's own fields are read too (data: until when, which part), and
+        /// "update" opens UPDATE NEEDED.</summary>
+        public void PaidError(string err, string kind, GDict data = null)
         {
             if (err == "coins")
             {
                 view.NotEnough(0, () => Open(kind));
                 return;
             }
-            if (err == "maintenance" || err == "off")
+            if (ServerApi.SaysClosed(err, data))
             {
                 view.ClosedNotice(() => Open(kind));
                 return;
             }
-            string text = ServerApi.ErrText(!string.IsNullOrEmpty(err) ? err : "net");
+            string text = ServerApi.ErrText(!string.IsNullOrEmpty(err) ? err : "net", data);
             bool onPage = Page == kind && env.Shown() && !view.Asking;
             if (onPage)
                 view.Note(text);
+            if (err == "update")
+            {
+                env.ShowUpdateNeeded();
+                return;
+            }
             if (!onPage || err == ServerApi.OTHER_APP)  // [sp-coins] the other app's room: a popup over the page too
                 view.Notice("PAID CHALLENGE", text);
         }
@@ -308,7 +314,22 @@ namespace WolfArena.UI
                 return;
             }
             Draft.ForForm(paid, paid ? server.PickFee(Draft.Fee) : 0);
+            if (paid)
+                FollowOffers();
             Open("room");
+        }
+
+        /// <summary>lobby_friends.gd _on_config_changed, its draft: the ENTRY FEE picked kept while the server still takes it, else the
+        /// one it offers in its place; the team size too (not in Godot: gap_money.txt). What the page says of it ("": nothing was
+        /// taken away).</summary>
+        public string FollowOffers()
+        {
+            long fee = Draft.Fee, size = Draft.Size;
+            Draft.Fee = server.PickFee(fee);
+            long offered = server.PickSize(size);
+            if (offered != size)
+                Draft.SetSize(offered);                 // (CLASSIC follows the mode's rounds)
+            return Draft.Fee != fee ? ServerApi.FEE_GONE_TEXT : offered != size ? ServerApi.SIZE_OFF_TEXT : "";
         }
 
         /// <summary>create_room: CREATE ROOM. A free room opens at once; a paid one is made on the server first.</summary>
@@ -371,7 +392,7 @@ namespace WolfArena.UI
                 }
                 if (!r.Ok)
                 {
-                    PaidError(r.Err, "room");
+                    PaidError(r.Err, "room", r.Data);
                     return;
                 }
                 if (link.RoomCode != "" || link.JoinState == "asking" || link.JoinState == "in")
@@ -397,12 +418,16 @@ namespace WolfArena.UI
         /// START of the host: a PAID room first sends the seated players and their sides to the game's server (start_challenge);
         /// the match starts (IRoomsLink.RoomStart: the online lane's ticket hook) only when the server took them. Anything else says
         /// why over the page. `starting` is called with true while the server answers, then false when START is possible again.
+        /// A PAID room whose START went while its match did not begin sends it again first (ServerApi.RoomPaidAgain): the server
+        /// takes nothing twice, and players who came after the first START cannot play (PAID_AGAIN_TEXT).
         /// [sp-e2e] R2-2: a PAID room asks IRoomsLink.RoomStartWhy first (a player of the Godot game too), so a START that cannot
         /// go moves no fee (Godot's START is dimmed by room_page.gd status, which has no other app).
         /// </summary>
         public void Start(Action<bool> starting)
         {
             GDict paid = server.RoomPaid();
+            if (paid == null || paid.IsEmpty())
+                paid = server.RoomPaidAgain();          // (room_page.gd paid_start_first: its START went, its match did not)
             if (paid == null || paid.IsEmpty())
             {
                 Go(starting);
@@ -422,17 +447,24 @@ namespace WolfArena.UI
                 list.Add(m);
             server.StartChallenge(ServerApi.RosterFrom(list, link.GroupSize()), r =>
             {
+                if (server.Paid.IsEmpty())
+                {
+                    starting(false);                    // (its host closed the room while the server answered: nothing to say of a START)
+                    return;
+                }
                 if (r.Ok)
                 {
                     Go(starting);
                     return;
                 }
                 starting(false);
-                string why = server.ErrWhy(r.Err, "paid");     // (a maintenance, paid rooms switched off: and why)
+                string why = server.ErrWhy(r.Err, "paid", r.Data);     // (a maintenance, paid rooms switched off: and why)
                 if (r.Err == "coins")
                     why = RoomTexts.StartCoinsText(GV.Int(server.Paid.Get("fee", 0L)));
                 if (r.Err == "unpaid")
                     why = RoomTexts.UnpaidText(why, ServerApi.UnpaidNames(r.Data.Get("ids", new List<object>()), list));
+                if (r.Err == "state" && GV.Truthy(server.Paid.Get("started", false)))
+                    why = ServerApi.PAID_AGAIN_TEXT;    // (G1: START again, and the players changed or its time is over)
                 view.Notice("CANNOT START", why);
             });
         }

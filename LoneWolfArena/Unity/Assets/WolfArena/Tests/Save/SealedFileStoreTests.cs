@@ -12,6 +12,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Save.Tests
 {
+    [Category("Golden")]
     public sealed class SealedFileStoreTests
     {
         /// A stand-in for the key store's AES-GCM: a 12-byte IV, the bytes XOR 0x5A, a 4-byte check; Open refuses a

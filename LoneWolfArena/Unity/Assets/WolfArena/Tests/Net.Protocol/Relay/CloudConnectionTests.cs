@@ -19,11 +19,13 @@
 // then what the pace still holds). The lobby's announce, cards and rooms (the social lane's) are stubs meanwhile: no
 // test counts their packets.
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
@@ -475,6 +477,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
     // ==================================================================================================================
     // The connection frame by frame (relay_unit.gd, run_tests.gd, net_security_unit.gd).
 
+    [Category("Golden")]
     public class CloudConnectionTests
     {
         string mqttUrl;
@@ -547,7 +550,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         /// The port's own line, LiveRelayGate.TEST_BUILD_LINE: a build its gate keeps offline says it whatever it is doing
         /// (its key being made, the wait for the server's hello, after a try), in the ONLINE window and in the room list. A
         /// build with live writes on, a test relay and a Cloud without the gate never say it: Godot's lines.
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (a player's build never reads LW_MQTT_URL)
         public void OnlyABuildItsGateKeepsOfflineSaysThatOnlineIsOff()
         {
             const string LINE = "ONLINE IS OFF IN THIS TEST BUILD: TRAINING STILL WORKS.";
@@ -590,7 +593,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
 
         /// A dev build logs in to a test relay (LW_MQTT_URL, the checks' mock relay on this machine: tests/mqtt_mock.gd),
         /// at once, as cloud.gd does with a test relay.
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (a player's build never reads LW_MQTT_URL)
         public void ADevBuildLogsInToATestRelay()
         {
             Environment.SetEnvironmentVariable("LW_MQTT_URL", "ws://127.0.0.1:47821");
@@ -694,6 +697,280 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                 r.Frame();
             Assert.That(r.Connects().Count, Is.EqualTo(1), "one CONNECT on a link");
             Assert.That(r.Net.Made.Count, Is.EqualTo(1));
+        }
+
+        // ---------------------------------------------------------------- the request that opens the link (gap_relay_door.txt)
+
+        /// What a request brings as ServerApi writes it on every call: the account, the time and the signature.
+        static string[] SignIn(int key, long ts)
+        {
+            string pass = Cloud.RelayPassword(ts, RelayGolden.Key(key));
+            return new[]
+            {
+                "X-WA-Id: " + Id(key), "X-WA-Ts: " + ts.ToString(CultureInfo.InvariantCulture), "X-WA-Sig: " + pass.Substring(pass.IndexOf('.') + 1),
+            };
+        }
+
+        [Test]
+        public void TheRequestForTheLinkBringsTheSignInOfItsConnect()
+        {
+            foreach (bool? gate in new bool?[] { null, true })       // (as in a release build: through its gate)
+            {
+                var r = new RelayRig(2, liveWrites: gate);
+                r.Server.ServerOffset = -13L * 3600 * 1000;
+                FakeWebSocketPeer ws = r.Open();
+                long ts = r.C.UnixMs() + r.Server.ServerOffset;
+                Assert.That(ws.Url, Is.EqualTo(Cloud.RelayUrl()));
+                Assert.That(ws.Url, Does.Not.Contain("?").And.Not.Contain(Id(2)), "never in the address");
+                Assert.That(ws.Brought, Is.EqualTo(SignIn(2, ts)), "the account, the time on the server's clock, the signature");
+                Assert.That(r.Connects()[0].Password, Is.EqualTo(Cloud.RelayPassword(ts, RelayGolden.Key(2))), "one signature for both");
+                Assert.That(r.Log.Lines, Is.Empty);
+            }
+        }
+
+        [Test]
+        public void EveryTryBringsASignInOfItsOwn()
+        {
+            var r = new RelayRig(1);
+            FakeWebSocketPeer first = r.Open();
+            long ts = r.C.UnixMs();
+            Assert.That(first.Brought, Is.EqualTo(SignIn(1, ts)));
+            first.ClosedBy(-1);
+            r.Frame();
+            r.Clock.UnixTime += 3.5;                       // (the wall clock goes on)
+            r.Server.ServerOffset = 600000;                // (and the server's hello has told its own)
+            r.FramesUntil(() => r.Net.Made.Count == 2, 0.25, 8);
+            Assert.That(r.C.UnixMs(), Is.EqualTo(ts + 3500));
+            Assert.That(r.Ws.Brought, Is.EqualTo(SignIn(1, ts + 3500 + 600000)), "made for this try");
+            r.Ws.State = WsState.Open;
+            r.Clock.UnixTime += 2.0;                       // (two seconds until it is open: its sign-in stays its request's)
+            r.Frame();
+            Assert.That(r.Connects()[0].Password, Is.EqualTo(Cloud.RelayPassword(ts + 3500 + 600000, RelayGolden.Key(1))));
+        }
+
+        /// A key store as far as a signature goes: golden key n signs what it is given, unless Refuses says no; each
+        /// signature's thread is kept.
+        sealed class ThreadKeeper : IHeldRsaKey
+        {
+            readonly CryptoKey key;
+            internal readonly ConcurrentQueue<int> Threads = new ConcurrentQueue<int>();
+            internal Func<bool> Refuses = () => false;
+
+            internal ThreadKeeper(int n) => key = RelayGolden.Key(n);
+
+            public byte[] SignDigestInfo(byte[] digestInfo)
+            {
+                Threads.Enqueue(Thread.CurrentThread.ManagedThreadId);
+                if (Refuses())
+                    return null;
+                var digest = new byte[32];              // (a SHA-256 DigestInfo ends with its digest)
+                Buffer.BlockCopy(digestInfo, digestInfo.Length - 32, digest, 0, 32);
+                return GCrypto.Sign(HashType.Sha256, digest, key);
+            }
+
+            public byte[] DecryptPkcs1(byte[] cipher) => null;
+        }
+
+        /// A rig whose key `keeper` keeps, golden key 1's as the relay knows it.
+        static RelayRig RigWith(ThreadKeeper keeper)
+        {
+            var r = new RelayRig(0);
+            r.C.UseKey(CryptoKey.Held(RelayGolden.Key(1).SaveToString(true), keeper));
+            Assert.That(r.C.MyId, Is.EqualTo(Id(1)));
+            return r;
+        }
+
+        /// The open try fails, and the next one's wait begins: frames until the last quarter of a second of it.
+        static void FailAndWait(RelayRig r)
+        {
+            r.Ws.ClosedBy(-1);
+            r.Frame();
+            r.FramesUntil(() => r.C.RetryT <= 0.25, 0.25, 130);     // (retry_delay: 30 s at most)
+        }
+
+        static void WaitForTheWorker(RelayRig r) =>
+            Assert.That(SpinWait.SpinUntil(() => r.C.NextSignIn.Ready, 60000), Is.True, "a worker made the next try's sign-in");
+
+        /// A signature is the slowest thing a link asks of a phone, and a match goes on while the relay cannot be reached: a
+        /// worker makes the next try's, in the wait before it.
+        [Test]
+        public void TheNextTrysSignInIsMadeInTheWaitBeforeItByAWorker()
+        {
+            var keeper = new ThreadKeeper(1);
+            RelayRig r = RigWith(keeper);
+            r.C.StartLobby();
+            Assert.That(keeper.Threads, Is.EqualTo(new[] { Thread.CurrentThread.ManagedThreadId }), "the first try signs at once");
+            for (int n = 2; n <= 6; n++)
+            {
+                r.Clock.UnixTime += 7.5;
+                FailAndWait(r);
+                WaitForTheWorker(r);
+                long bytes = GC.GetAllocatedBytesForCurrentThread();      // (Unity's Mono counts none: dotnet's run does)
+                for (int i = 0; i < 100; i++)
+                    r.C.Process(0.0);
+                Assert.That(GC.GetAllocatedBytesForCurrentThread() - bytes, Is.EqualTo(0), "the wait's frames allocate nothing");
+                Assert.That(r.Net.Made.Count, Is.EqualTo(n - 1), "the wait is not over");
+                r.FramesUntil(() => r.Net.Made.Count == n, 0.25, 2);
+                Assert.That(r.Ws.Brought, Is.EqualTo(SignIn(1, r.C.UnixMs())), "try " + n + ": a sign-in of its own");
+                int[] threads = keeper.Threads.ToArray();
+                Assert.That(threads.Length, Is.EqualTo(n), "one signature a try");
+                Assert.That(threads[n - 1], Is.Not.EqualTo(Thread.CurrentThread.ManagedThreadId), "not in a frame of the game");
+                Assert.That(r.C.NextSignIn.Ready, Is.False, "and for that try alone");
+            }
+            Assert.That(r.Log.Lines, Is.Empty);
+        }
+
+        /// ... the first one's too, when it waits for the server's hello.
+        [Test]
+        public void SoIsTheFirstTrysWhileItWaitsForTheServersHello()
+        {
+            var keeper = new ThreadKeeper(1);
+            RelayRig r = RigWith(keeper);
+            r.Server.HelloOk = false;
+            r.C.StartLobby();
+            Assert.That(r.Net.Made, Is.Empty, "no account yet, as far as this phone knows");
+            r.Frame(0.1);
+            WaitForTheWorker(r);
+            r.Server.HelloOk = true;
+            r.Server.ServerOffset = 1500;                 // (its answer tells its clock: a second and a half ahead)
+            r.FramesUntil(() => r.Net.Made.Count == 1, 0.1, 3);
+            Assert.That(r.Ws.Brought, Is.EqualTo(SignIn(1, r.C.UnixMs())), "made a moment before");
+            Assert.That(keeper.Threads.Count, Is.EqualTo(1));
+            Assert.That(keeper.Threads, Has.No.Member(Thread.CurrentThread.ManagedThreadId));
+        }
+
+        /// What a worker made ahead is for this account's next try, seconds later: the player's clock and account may change
+        /// in between, and a phone may sleep the night (its tick clock stands still: the wall clock tells).
+        [Test]
+        public void ASignInMadeAheadIsUsedOnlyForThisAccountAndTheseSeconds()
+        {
+            foreach (string what in new[] { "nothing", "the server's clock", "the account", "a night" })
+            {
+                var r = new RelayRig(1);
+                r.C.StartLobby();
+                FailAndWait(r);
+                WaitForTheWorker(r);
+                int account = 1;
+                switch (what)
+                {
+                    case "the server's clock":
+                        r.Server.ServerOffset = -13L * 3600 * 1000;
+                        break;
+                    case "the account":
+                        r.C.UseKey(RelayGolden.Key(2));
+                        account = 2;
+                        break;
+                    case "a night":
+                        r.Clock.UnixTime += 13 * 3600;
+                        break;
+                }
+                r.Frame(0.25);                         // (the wait's last frame: the try)
+                Assert.That(r.Net.Made.Count, Is.EqualTo(2), what);
+                Assert.That(r.Ws.Brought, Is.EqualTo(SignIn(account, r.C.UnixMs() + r.Server.ServerOffset)), what);
+                r.Ws.State = WsState.Open;
+                r.Frame();
+                Assert.That(r.Connects()[0].User, Is.EqualTo(Id(account)), what);
+                Assert.That(r.Connects()[0].Password, Is.EqualTo(Cloud.RelayPassword(r.C.UnixMs() + r.Server.ServerOffset, RelayGolden.Key(account))), what);
+            }
+        }
+
+        /// A worker that is not done when the wait is over, or whose key store gave it no signature: the try signs as the
+        /// first one does, and waits for nobody.
+        [Test]
+        public void WithoutAWorkersSignInTheTrySignsItself()
+        {
+            int here = Thread.CurrentThread.ManagedThreadId;
+            foreach (bool slow in new[] { false, true })
+            {
+                var keeper = new ThreadKeeper(1);
+                var over = new ManualResetEventSlim();
+                RelayRig r = RigWith(keeper);
+                r.C.StartLobby();
+                bool ended = false;
+                keeper.Refuses = () =>
+                {
+                    if (Thread.CurrentThread.ManagedThreadId == here)
+                        return false;
+                    if (!slow)
+                        return true;
+                    bool refuse = !over.Wait(60000);      // (it signs in the end, when nobody asks any more)
+                    Volatile.Write(ref ended, true);
+                    return refuse;
+                };
+                FailAndWait(r);
+                if (!slow)
+                    WaitForTheWorker(r);
+                r.Frame(0.25);
+                Assert.That(r.Net.Made.Count, Is.EqualTo(2));
+                Assert.That(r.Ws.Brought, Is.EqualTo(SignIn(1, r.C.UnixMs())), slow ? "the worker is still at it" : "the worker got none");
+                Assert.That(Volatile.Read(ref ended), Is.False, "nobody waits for it");
+                over.Set();
+            }
+        }
+
+        /// A request refused with 401 or 403 is waited out as a CONNACK 5 (_on_refused): the same words, the same waits.
+        [Test]
+        public void ARequestThatIsRefusedIsWaitedOutAsARefusedLogin()
+        {
+            foreach (int status in new[] { 401, 403 })
+            {
+                var r = new RelayRig(1);
+                r.Server.HelloOk = false;
+                r.C.StartLobby();
+                r.FramesUntil(() => r.Ws != null, 0.25, 24);
+                r.Ws.RefusedWith(status);
+                r.Frame();
+                Assert.That(r.C.Ws, Is.Null);
+                Assert.That(r.C.SentConnect, Is.False, "it never came to a CONNECT");
+                Assert.That(r.C.Status, Is.EqualTo("offline"));
+                Assert.That(r.C.RelayRefused, Is.EqualTo("hello"), "no account yet, as far as this phone knows");
+                Assert.That(r.Server.Hellos, Is.EqualTo(1), "the server's hello first");
+                Assert.That(r.C.RetryT, Is.GreaterThanOrEqualTo(30.0));
+                Assert.That(r.C.OfflineLine(), Is.EqualTo("THE GAME'S SERVER HAS NOT LET THIS PHONE IN YET: RETRYING..."));
+
+                r.Server.HelloOk = true;                   // the hello answers: the account is there
+                r.C.Process(0.0);
+                Assert.That(r.C.RetryT, Is.GreaterThan(0.0).And.LessThanOrEqualTo(1.0), "the relay again within a second");
+                r.FramesUntil(() => r.Net.Made.Count == 2, 0.25, 8);
+                r.Ws.RefusedWith(status);
+                r.Frame();
+                Assert.That(r.C.RelayRefused, Is.EqualTo("refused"));
+                Assert.That(r.C.RetryT, Is.EqualTo(Cloud.REFUSED_RETRY_S * (1.0 + Cloud.RETRY_JITTER * 0.5)), "REFUSED_RETRY_S, with its jitter");
+                r.FramesUntil(() => r.Net.Made.Count == 3, 1.0, 400);
+                Assert.That(r.Ws.Brought, Is.EqualTo(SignIn(1, r.C.UnixMs())));
+
+                r.Server.Closed = true;                    // the server closed this account meanwhile
+                r.Ws.RefusedWith(status);
+                r.Frame();
+                Assert.That(r.C.RelayRefused, Is.EqualTo("closed"));
+                Assert.That(r.C.RetryT, Is.EqualTo(Cloud.REFUSED_RETRY_S));
+                Assert.That(r.Server.Hellos, Is.EqualTo(1));
+                Assert.That(r.Log.Lines, Is.Empty, "nothing of a sign-in in the log");
+            }
+        }
+
+        /// Any other answer (503: the relay can not say now) and none at all are a link that failed: tried again after 1, 2, 4 s.
+        [Test]
+        public void ARequestThatCannotBeAnsweredNowIsALinkThatFailed()
+        {
+            foreach (int status in new[] { 503, 500, 502, 404, 426, 429, 302, 0 })
+            {
+                var r = new RelayRig(1);
+                r.C.StartLobby();
+                for (int n = 1; n <= 4; n++)
+                {
+                    Assert.That(r.Net.Made.Count, Is.EqualTo(n));
+                    r.Ws.RefusedWith(status);
+                    r.Frame();
+                    Assert.That(r.C.Ws, Is.Null);
+                    Assert.That(r.C.RelayRefused, Is.EqualTo(""), "no refusal: " + status);
+                    Assert.That(r.C.FailN, Is.EqualTo(n));
+                    Assert.That(r.C.RetryT, Is.EqualTo(Math.Pow(2.0, n - 1)), "retry_delay " + n);
+                    Assert.That(r.C.OfflineLine(), Is.EqualTo("NO INTERNET: RETRYING... TRAINING STILL WORKS"));
+                    r.FramesUntil(() => r.Net.Made.Count == n + 1, 0.25, 40);
+                }
+                Assert.That(r.Server.Hellos, Is.EqualTo(0));
+            }
         }
 
         // ---------------------------------------------------------------- the start-up order (relay_unit.gd _start_order)
@@ -1121,7 +1398,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void StartLobbyLoadsTheKeyOrMakesItThenLogsIn()
         {
             var r = new RelayRig(0);

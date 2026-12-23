@@ -6,11 +6,9 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Net;
 using WolfArena.Net.Protocol;
-using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.Game.Tests
 {
@@ -281,11 +279,11 @@ namespace WolfArena.Game.Tests
             playing.Add(source);
             playedTo[source] = 6000;
             audio.SfxPeak();                                 // (the first one makes its buffer)
-            Assert.That(() =>
+            QuietFrame.AllocatesNothing(() =>
             {
                 for (int n = 0; n < 60; n++)
                     audio.SfxPeak();
-            }, Is.Not.AllocatingGCMemory(), "a second of frames while the microphone runs");
+            }, "a second of frames while the microphone runs");
         }
     }
 }

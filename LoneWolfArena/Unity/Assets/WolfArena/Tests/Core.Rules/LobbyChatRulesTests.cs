@@ -7,6 +7,7 @@ using WolfArena.Core.Rules;
 
 namespace WolfArena.Core.Rules.Tests
 {
+    [Category("Golden")]
     public sealed class LobbyChatRulesTests
     {
         const float PILL_W = 112f;      // VoiceButtons.PILL.x (voice_buttons.gd PILL)

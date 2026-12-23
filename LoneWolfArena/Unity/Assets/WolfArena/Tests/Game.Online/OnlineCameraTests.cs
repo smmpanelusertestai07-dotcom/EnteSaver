@@ -15,12 +15,10 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Game.World;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
-using Is = UnityEngine.TestTools.Constraints.Is;
 using Object = UnityEngine.Object;
 
 namespace WolfArena.Game.Online.Tests
@@ -470,8 +468,11 @@ namespace WolfArena.Game.Online.Tests
             OnlineGun gun = OnlineGuns.Of("ar");
             for (int i = 0; i < 3; i++)
                 eye.Show(new GVec3(0f, 0f, 0f), MatchStance.Stand, 0.1, 0.1, 0, 0, true, gun, Frame);
-            Assert.That(() => eye.Show(new GVec3(0.1f, 0f, 0f), MatchStance.Crouch, 0.2, 0.1, 0.01, 0.02, false, gun, Frame),
-                Is.Not.AllocatingGCMemory());
+            QuietFrame.AllocatesNothing(() =>
+            {
+                eye.Show(new GVec3(0.1f, 0f, 0f), MatchStance.Crouch, 0.2, 0.1, 0.01, 0.02, false, gun, Frame);
+                eye.Show(new GVec3(0f, 0f, 0f), MatchStance.Stand, 0.1, 0.1, 0, 0, true, gun, Frame);
+            }, "a frame that crouches out of the aim, and one back");
         }
     }
 }

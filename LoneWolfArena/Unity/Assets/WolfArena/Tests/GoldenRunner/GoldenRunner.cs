@@ -138,31 +138,17 @@ namespace WolfArena.Goldens
                 Fail("cannot make the folder " + work + ": " + e.Message, run.Assemblies.Count);
                 yield break;
             }
-            long total = 0;
-            foreach (GoldenFile file in run.Files)
+            string unpackError = null;
+            yield return UnpackAll(source, work, run.Files, Read, unpacked, e => unpackError = e);
+            if (unpackError != null)
             {
-                bytes = null;
-                error = null;
-                yield return Read(Url(source, GoldenRunFile.GoldensFolder + "/" + file.Path), b => bytes = b, e => error = e);
-                string unpackError = null;
-                try
-                {
-                    GoldenRunFile.Unpack(work, file, bytes);
-                }
-                catch (Exception e)
-                {
-                    unpackError = bytes == null ? error : e.Message;
-                }
-                if (unpackError != null)
-                {
-                    Fail("cannot unpack Goldens/" + file.Path + ": " + unpackError, run.Assemblies.Count);
-                    yield break;
-                }
-                unpacked.Add(file);
-                total += file.Bytes;
+                Fail(unpackError, run.Assemblies.Count);
+                yield break;
             }
+            string onDisk;
             try
             {
+                onDisk = GoldenRunFile.OnDisk(work);
                 Directory.SetCurrentDirectory(work);
             }
             catch (Exception e)
@@ -170,9 +156,8 @@ namespace WolfArena.Goldens
                 Fail("cannot make " + work + " the current directory: " + e.Message, run.Assemblies.Count);
                 yield break;
             }
-            Say(GoldenRun.Prefix + "runner: " + Number(run.Files.Count) + " golden files (" + total.ToString(CultureInfo.InvariantCulture)
-                + " bytes) unpacked into the current directory " + Directory.GetCurrentDirectory() + "; the temporary folder "
-                + Path.GetTempPath());
+            Say(GoldenRun.Prefix + "runner: " + onDisk + " unpacked into the current directory " + Directory.GetCurrentDirectory()
+                + "; the temporary folder " + Path.GetTempPath());
 
             // 3. The suites, on a thread of their own (the screen keeps drawing): the runner's own checks first. In
             // German still: nothing of the app should have changed the culture since Awake (this APK has no scene of
@@ -276,9 +261,45 @@ namespace WolfArena.Goldens
             return url.ToString();
         }
 
+        /// <summary>Reads one packed file, a path or a URL: <paramref name="got"/> hears its bytes, or
+        /// <paramref name="failed"/> why there are none.</summary>
+        public delegate IEnumerator Reader(string path, Action<byte[]> got, Action<string> failed);
+
+        /// <summary>
+        /// Unpacks the packed golden files, one after the other: reads each from <paramref name="source"/>/Goldens/ with
+        /// <paramref name="read"/>, writes it into <paramref name="work"/>/Goldens/ and adds it to <paramref name="done"/>.
+        /// The first one that could not be read or written ends it: <paramref name="failed"/> hears its name and why.
+        /// </summary>
+        public static IEnumerator UnpackAll(string source, string work, IEnumerable<GoldenFile> files, Reader read,
+            ICollection<GoldenFile> done, Action<string> failed)
+        {
+            foreach (GoldenFile file in files)
+            {
+                byte[] bytes = null;
+                string error = null;
+                yield return read(Url(source, GoldenRunFile.GoldensFolder + "/" + file.Path), b => bytes = b, e => error = e);
+                string unpackError = null;
+                try
+                {
+                    GoldenRunFile.Unpack(work, file, bytes);
+                }
+                catch (Exception e)
+                {
+                    // (a read that failed says why; one that says nothing is told by what is missing)
+                    unpackError = string.IsNullOrEmpty(error) ? e.Message : error;
+                }
+                if (unpackError != null)
+                {
+                    failed("cannot unpack Goldens/" + file.Path + ": " + unpackError);
+                    yield break;
+                }
+                done.Add(file);
+            }
+        }
+
         /// <summary>Reads a file of StreamingAssets: inside the APK on Android (a jar: URL, through UnityWebRequest),
         /// a plain file elsewhere.</summary>
-        static IEnumerator Read(string path, Action<byte[]> got, Action<string> failed)
+        public static IEnumerator Read(string path, Action<byte[]> got, Action<string> failed)
         {
             if (path.IndexOf("://", StringComparison.Ordinal) < 0)
             {
@@ -301,8 +322,10 @@ namespace WolfArena.Goldens
             using (UnityWebRequest request = UnityWebRequest.Get(path))
             {
                 yield return request.SendWebRequest();
+                // (UnityWebRequest answers null for a file of 0 bytes: an empty file is a file. Unpack knows each file's
+                // size, so one that came back empty and should not have still fails)
                 if (request.result == UnityWebRequest.Result.Success)
-                    got(request.downloadHandler.data);
+                    got(request.downloadHandler.data ?? Array.Empty<byte>());
                 else
                     failed(request.error + " (" + path + ")");
             }

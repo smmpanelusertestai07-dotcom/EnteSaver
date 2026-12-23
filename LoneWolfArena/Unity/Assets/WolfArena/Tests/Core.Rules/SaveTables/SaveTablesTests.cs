@@ -10,6 +10,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Core.Rules.Tests
 {
+    [Category("Golden")]
     public class SaveTablesTests
     {
         static GoldenObject golden, settingRanges;

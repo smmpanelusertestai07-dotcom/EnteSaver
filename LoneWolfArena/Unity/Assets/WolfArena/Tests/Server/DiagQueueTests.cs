@@ -9,6 +9,7 @@ using NUnit.Framework;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public sealed class DiagQueueTests
     {
         const long HOUR = 3600000L;

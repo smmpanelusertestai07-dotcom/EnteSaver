@@ -15,7 +15,14 @@
 //    (NetVoice.RestartInput, as after the focus came back);
 //  - the phone too hot: the graphics level one step down with a line for the player (Core's HeatSteps; the level as
 //    SETTINGS sets it: lane sp-fixnow's AUTO stops, as a pick in SETTINGS stops it);
-//  - memory low: the unused assets let go and the garbage collected, at most every 30 s (Core's MemoryTrim);
+//  - memory low, at most every 30 s (Core's MemoryTrim): what the scene that is up does not use is let go of (in a match
+//    the lobby's pictures and music; in a menu the HUD's icons, the fight's sounds and the pictures of every page that is
+//    closed again; the outfits nobody wears: UiKit.ForgetPictures, Audio.LetGo, CharacterModel.ForgetOutfits), then the
+//    unused assets swept and the garbage collected: what is on the screen stays. Never a full sweep in a fight, where it
+//    would be a hitch: it waits for the round's end, the pause menu or the next scene. A phone with 3 GB of memory or less,
+//    or one that was short of it once, does not wait for a warning (newer Androids send none): as a scene comes it lets go
+//    of what the one before it used, with a sweep in the new scene's first frame, and of that one's sounds a moment later.
+//    Nothing of it while the game starts: the boot screen's files are loading then, and a sweep would throw them away;
 //  - the storage full: a line for the player when a save failed (FileStore.WriteFailed), or at the start or a resume,
 //    while the files folder has less than 32 MB free (Core's DiskWatch; the saves themselves stay whole);
 //  - the network: a line when the internet went or came back, or a sign-in page holds the Wi-Fi, from what the player
@@ -63,6 +70,14 @@ namespace WolfArena.App
         public const string NET_ICON = "v_online";
         public const string INFO_ICON = "v_info";
 
+        /// <summary>A phone with this much memory (MB, as the system counts it: a "3 GB" phone has some 2800) or less is short of it.</summary>
+        public const int SMALL_PHONE_MB = 3072;
+        /// <summary>How often a sweep that waits for a fight's end looks whether it is over (seconds).</summary>
+        public const double SWEEP_CHECK_S = 0.5;
+        /// <summary>How long after a scene came a phone short of memory lets go of the sounds of the one before (seconds):
+        /// the new scene has stopped its music by then, and its last sounds have rung out.</summary>
+        public const double SOUNDS_S = 3.0;
+
         /// <summary>The app's one host (null before RegisterMobile, and after ResetForTests).</summary>
         public static PhoneHost Current { get; private set; }
 
@@ -84,6 +99,12 @@ namespace WolfArena.App
         /// </summary>
         public static Func<string, string, string, bool> LobbyToast = ToLobbyNotices;
 
+        /// <summary>Tests: the phone's memory in MB.</summary>
+        public static Func<int> MemoryMb = () => SystemInfo.systemMemorySize;
+
+        /// <summary>Tests: a fight is running (asked only while a sweep waits).</summary>
+        public static Func<bool> Fighting = () => Current != null && Current.InFight();
+
         static readonly object LobbyHold = new object();     // the hold the lobby's waits take (KeepScreenOn)
 
         readonly HashSet<object> holds = new HashSet<object>();
@@ -100,6 +121,11 @@ namespace WolfArena.App
         bool listening;
         bool served;              // the app's IPhoneLife (ServeTheApp)
         bool powerSave;
+        bool shortOfMemory;       // a warning came: from then on as a small phone (SMALL_PHONE_MB)
+        bool sceneDue;            // the scene that came has its first frame to come: a phone short of memory sweeps in it
+        double soundsT;           // the last scene's sounds go in this many seconds (0: they stay)
+        bool sweepDue;            // a low-memory sweep waits for the fight's end ...
+        double sweepT;            // ... and looks again in this many seconds
         bool callPaused;          // the sound and the voice were paused for a call
         bool lobbyWaited;         // LobbyHold is taken
         LobbyEntry lobby;         // the Lobby scene's entry, found once per scene
@@ -309,6 +335,14 @@ namespace WolfArena.App
         public void EnterScene(string name)
         {
             SceneName = name ?? "";
+            UiKit.NewScene();
+            CoinsFrame.For(null);         // (the COINS page's frame is the last lobby's: it would keep that whole lobby in memory)
+            int mb = MemoryMb();
+            sceneDue = (shortOfMemory || (mb > 0 && mb <= SMALL_PHONE_MB)) && !Starting();
+            if (sceneDue)
+                LetGoOfPictures(false);
+            soundsT = sceneDue ? SOUNDS_S : 0.0;
+            sweepDue = false;
             lastTouch = now;              // a new screen counts as the player's
             sceneFor = 0.0;
             lineLeft = 0.0;               // a line went with its scene (the lobby's notice with the lobby) ...
@@ -373,6 +407,22 @@ namespace WolfArena.App
             {
                 heatT = HEAT_CHECK_S;
                 CheckHeat(HEAT_CHECK_S);
+            }
+            if (sceneDue)
+            {
+                // (the scene has started: its fighters are dressed, its screens hold their pictures. Unity's own sweep of a
+                // scene change comes too early for what the scene before used: the map's pictures and the HUD's icons stayed)
+                sceneDue = false;
+                LetGoOfOutfits();
+                Sweep();
+            }
+            if (soundsT > 0.0 && (soundsT -= dt) <= 0.0)
+                LetGoOfSounds();
+            if (sweepDue)
+            {
+                sweepT -= dt;
+                if (sweepT <= 0.0)
+                    SweepOutOfTheFight();
             }
             int failures = Volatile.Read(ref writeFailures);
             if (failures != seenFailures)
@@ -553,13 +603,81 @@ namespace WolfArena.App
             return lobby != null ? lobby.View : null;
         }
 
+        /// <summary>The phone is short of memory (Unity's Application.lowMemory): what the scene that is up does not use goes.</summary>
         void OnMemoryLow()
         {
             if (!trim.Ask(now))
                 return;
+            shortOfMemory = true;
+            if (Starting())
+            {
+                Say("memory low: the game starts, what it does not use goes with the next scene");
+                return;
+            }
+            int pictures = LetGoOfPictures(!Audio.MatchScene(SceneName));
+            int sounds = LetGoOfSounds(), outfits = LetGoOfOutfits();
+            Say("memory low: let go of " + pictures.ToString(CultureInfo.InvariantCulture) + " pictures, "
+                + sounds.ToString(CultureInfo.InvariantCulture) + " sounds and " + outfits.ToString(CultureInfo.InvariantCulture)
+                + " outfits not in use");
+            sweepDue = true;
+            SweepOutOfTheFight();
+        }
+
+        /// <summary>The bootstrap's or the boot screen's scene is up: there is no scene before it to let go of, and nothing holds
+        /// the files of the boot that have come in until all have (BootLoads.Finish): swept, each would be loaded once more, on
+        /// the main thread and all in one frame.</summary>
+        bool Starting() => SceneName == SceneNames.Bootstrap || SceneName == SceneNames.Loading;
+
+        /// <summary>The pictures of the scenes before this one leave the interface's caches, `itsOwn` too when asked (a match
+        /// keeps its own: one that it shows again would be loaded in the fight). The login's pictures of the profile are made
+        /// of them: made again when they show. How many left.</summary>
+        static int LetGoOfPictures(bool itsOwn)
+        {
+            WolfArena.UI.Login.ForgetArtForTests();
+            return UiKit.ForgetPictures(itsOwn);
+        }
+
+        /// <summary>The sounds that the scene that is up does not play give up their data (no sweep is needed); how many did.</summary>
+        static int LetGoOfSounds() => Services.TryGet(out Audio audio) ? audio.LetGo() : 0;
+
+        /// <summary>The outfits that nobody wears now go (how many did), and with them the boot's hold on the pictures of the
+        /// one that the player wore at the start: while it is worn its models hold them.</summary>
+        static int LetGoOfOutfits()
+        {
+            var boot = FindAnyObjectByType<LoadingCache>(FindObjectsInactive.Include);
+            if (boot != null)
+                boot.Kept.RemoveAll(asset => asset is Texture2D);
+            return CharacterModel.ForgetOutfits();
+        }
+
+        /// <summary>The unused assets freed and the garbage collected: now, or once no fight is running (looked at every
+        /// SWEEP_CHECK_S): on a weak phone the sweep holds the picture still for a moment.</summary>
+        void SweepOutOfTheFight()
+        {
+            sweepT = SWEEP_CHECK_S;
+            if (Fighting())
+                return;
+            sweepDue = false;
             Say("memory low: unused assets freed");
+            Sweep();
+        }
+
+        static void Sweep()
+        {
             Resources.UnloadUnusedAssets();
             GC.Collect();
+        }
+
+        /// <summary>A round is being fought and its time goes on (not behind the pause menu of a match on this phone).</summary>
+        bool InFight()
+        {
+            if (!Audio.MatchScene(SceneName))
+                return false;
+            var arena = FindAnyObjectByType<Arena>();
+            if (arena != null)
+                return arena.Phase == ArenaPhase.Fight && !arena.Paused;
+            var online = FindAnyObjectByType<OnlineArenaView>();
+            return online != null && online.Phase == (int)ArenaPhase.Fight;
         }
 
         // ---------------------------------------------------------------- IPhoneControls

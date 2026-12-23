@@ -420,7 +420,7 @@ namespace WolfArena.Net.Protocol.Tests.Identity
 
         // ---------------------------------------------------------------- Cloud's identity (Cloud.Identity)
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void WithTheSwitchOffAFirstRunMakesItsKeyFileAndNeverAsksTheStore()
         {
             Services.Register<IIdentityKeystore>(store);
@@ -437,7 +437,7 @@ namespace WolfArena.Net.Protocol.Tests.Identity
                 "the match-resume keys of its private text, as Godot's");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void WithTheSwitchOnAFirstRunKeepsItsKeyInTheStoreAndTheNextRunFindsItByItsNote()
         {
             Services.Register<IIdentityKeystore>(store);
@@ -638,7 +638,7 @@ namespace WolfArena.Net.Protocol.Tests.Identity
             Assert.That(restore.Calls, Is.EqualTo(new[] { "begin_lookup" }), "nothing settled: not a first run after all");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void OnceTheMigrationWindowHasEndedANewKeyIsMadeOnlyOverANoteKnownToGiveNoAccount()
         {
             IdentityKeys.MigrationWindowForTests = false;            // (a build whose migration window has ended)

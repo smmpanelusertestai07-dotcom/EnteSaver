@@ -17,9 +17,14 @@
 // - the word 'restart' (1012: the room's host starts again): the way back stays open 90 s from it, as long as a room that
 //   starts again holds the slot (60 s to be back + its 30 s), whether the first line or a socket of the way back read it;
 //   the seconds left counted down in the middle of the screen after 2 s of a lost line, and taken away with the way back;
+//   in the phase before a round, which has the middle of the screen for itself, on the HUD's own RECONNECTING... line;
 // - the room's KICKs: RESTARTED (MATCH CALLED OFF, a counted match ENDED), BAD_VERSION (UPDATE NEEDED, nothing
 //   recorded, no way back), FLOOD (INTEGRITY CHECK FAILED, the results INVALID after 3.2 s, nothing recorded),
 //   ROOM_FULL before the match (ROOM FULL, THE MATCH DID NOT START);
+// - this phone's guard finding something (arena.gd _on_tampered): in the fight INTEGRITY CHECK FAILED with its reason, the
+//   room left at once (LEAVE, {leave: true}, no way back), the results INVALID after 3.2 s, nothing recorded; found before
+//   the match, the same at once and back to the lobby after the words; after the RESULT only the record stays out; heard no
+//   more once the scene is gone;
 // - the other side gone before the first fight (the room's RESULT from its first PREP): OPPONENT LEFT / THE MATCH DID
 //   NOT START, the notice naming the other team, nothing recorded, the old room left and back 2.6 s later;
 // - the RESULT: the band, the results after results_delay with the decided match recorded once (HISTORY won), the scene
@@ -47,6 +52,8 @@ using WolfArena.Game.Online;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Save;
 using WolfArena.Server;
+using WolfArena.UI;
+using WolfArena.UI.Hud;
 
 namespace WolfArena.App.Tests
 {
@@ -438,6 +445,66 @@ namespace WolfArena.App.Tests
             Assert.That(hud.Words[hud.Words.Count - 1], Is.EqualTo("ShowCenter CONNECTION LOST|THE MATCH COUNTS AS LEFT"), "the end's words, not the count's");
         }
 
+        // what the game's HUD writes on the screen now
+        static List<string> Written(HUD on)
+        {
+            var canvas = new RecordingCanvas();
+            on.DrawOn(canvas);
+            var texts = new List<string>();
+            foreach (CanvasCall c in canvas.Calls)
+                if (c.Op == "draw_string")
+                    texts.Add((string)c["text"]);
+            return texts;
+        }
+
+        [Test]
+        public void ALineLostBeforeARoundShowsItsSecondsOnTheHudsOwnLine()
+        {
+            // In the PREP the middle of the screen is the prep's own block (hud.gd show_center drops words there), so the
+            // count of the fight never showed: RECONNECTING... stood there for up to a minute and a half, without a number.
+            Seat();
+            Frame();
+            ScriptedPeer p = net.Last;
+            Join(p, MatchPhase.Prep, 1, 0, 100 * 60);
+            Assert.That(arena.Phase, Is.EqualTo(0), "the phase before round 1");
+            var eye = new GameObject("eye").AddComponent<Camera>();
+            matchGo.GetComponent<MatchControls>().ViewCamera = eye;
+            HUD screen = HUD.Create(null, null, false);
+            try
+            {
+                screen.Bind(hud.BoundControls, hud.BoundArena);
+                Assert.That(Written(screen).FindAll(t => t.StartsWith("RECONNECTING", StringComparison.Ordinal)), Is.Empty, "the line is up");
+                net.RefuseNew = true;
+                Close(p, 1012);
+                Run(1900);
+                Assert.That(match.RejoinLeft, Is.EqualTo(89));
+                Assert.That(Written(screen), Does.Contain("RECONNECTING... 89"));
+                Run(60000);
+                Assert.That(Written(screen), Does.Contain("RECONNECTING... 29"), "it counts down");
+                Assert.That(Written(screen), Does.Not.Contain("RECONNECTING..."), "one line");
+                Assert.That(match.Rejoining, Is.True);
+
+                // back in, and the line lost once more in the fight: the seconds are in the middle of the screen there
+                net.RefuseNew = false;
+                Run(1100);
+                p = net.Last;
+                Join(p, MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600);
+                Assert.That(match.Rejoined, Is.EqualTo(1));
+                Assert.That(Written(screen).FindAll(t => t.StartsWith("RECONNECTING", StringComparison.Ordinal)), Is.Empty);
+                net.RefuseNew = true;
+                Close(p, 1006);
+                Run(3000);
+                Assert.That(match.RejoinLeft, Is.InRange(27, 28));
+                Assert.That(arena.Phase, Is.EqualTo(1));
+                Assert.That(Written(screen), Does.Contain("RECONNECTING...").And.Not.Contain("RECONNECTING... " + match.RejoinLeft));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(screen.gameObject);
+                UnityEngine.Object.DestroyImmediate(eye.gameObject);
+            }
+        }
+
         [Test]
         public void AServerBackAMinuteAfterTheWordRestartHasThePlayerInTheMatchAgain()
         {
@@ -730,6 +797,95 @@ namespace WolfArena.App.Tests
             Assert.That(r.Get("xp"), Is.EqualTo(0L));
             Assert.That(History().Count, Is.EqualTo(0), "a match that does not count is not recorded");
             Assert.That(end.WentBack, Is.False, "the results' own way out");
+        }
+
+        // this phone's guard, registered before the match's first frame, with what it found before
+        static Guard GuardWith(params string[] found)
+        {
+            var guard = new Guard("0123456789abcdef", "", new List<string>(), null, new NetarenaHooksTests.LinesLog());
+            foreach (string reason in found)
+                guard.Flag(reason);
+            Services.Register<Guard>(guard);
+            return guard;
+        }
+
+        [Test]
+        public void TheGuardFindingSomethingInTheFightMakesItInvalidAndLeavesTheRoom()
+        {
+            Guard guard = GuardWith();
+            ScriptedPeer p = InRoundOnesFight();
+            guard.Flag("memory");
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Tampered));
+            Assert.That(hud.Words, Has.Member("ShowCenter INTEGRITY CHECK FAILED|this match will not count (memory)"));
+            Assert.That(arena.Invalid, Is.True);
+            Frame();
+            Assert.That(p.Out[p.Out.Count - 1][0], Is.EqualTo(ClientMsg.Leave), "out of the room at once: the other side wins there");
+            Assert.That(asks[asks.Count - 1].Get("leave"), Is.EqualTo(true));
+            Run(2900);
+            Assert.That(screens.Results.Count, Is.EqualTo(0));
+            Run(500);
+            Assert.That(screens.Results.Count, Is.EqualTo(1), "the results after RESULTS_DELAY_VOID_S");
+            GDict r = screens.Results[0];
+            Assert.That(r.Get("invalid"), Is.EqualTo(true));
+            Assert.That(r.Get("won"), Is.EqualTo(false));
+            Assert.That(r.Get("xp"), Is.EqualTo(0L));
+            Run(3000);
+            Assert.That(History().Count, Is.EqualTo(0), "a match that does not count is not recorded, not as LEFT either");
+            Assert.That(net.Peers.Count, Is.EqualTo(1), "no way back");
+            Assert.That(end.WentBack, Is.False, "the results' own way out");
+            Assert.That(done, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void WhatTheGuardFoundBeforeTheMatchEndsItAtOnce()
+        {
+            GuardWith("speed", "signature");
+            Seat();
+            Frame();
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Tampered));
+            Assert.That(hud.Words, Has.Member("ShowCenter INTEGRITY CHECK FAILED|this match will not count (signature)"), "_ready's order");
+            Assert.That(asks[asks.Count - 1].Get("leave"), Is.EqualTo(true), "the seat given back");
+            Run(2800);
+            Assert.That(end.WentBack, Is.False, "the words first");
+            Run(400);
+            Assert.That(end.WentBack, Is.True, "not counted: back to the lobby");
+            Assert.That(screens.Results.Count, Is.EqualTo(0));
+            Assert.That(History().Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TheGuardFindingSomethingAfterTheResultOnlyKeepsItOutOfTheRecord()
+        {
+            Guard guard = GuardWith();
+            ScriptedPeer p = InRoundOnesFight();
+            Say(p, m =>
+            {
+                m.Type = RoomMsg.Result;
+                m.Result.Winner = 0;
+                m.Result.Reason = (byte)ResultReason.RoundsWon;
+                m.Result.Tick = 1200;
+            });
+            Frame();
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Result));
+            guard.Flag("speed");
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Result), "decided already");
+            Assert.That(arena.Invalid, Is.True);
+            Assert.That(hud.Words, Has.No.Member("ShowCenter INTEGRITY CHECK FAILED|this match will not count (speed)"));
+            Run(3500);
+            Assert.That(screens.Results.Count, Is.EqualTo(1));
+            Assert.That(screens.Results[0].Get("invalid"), Is.EqualTo(true));
+            Assert.That(History().Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TheGuardIsHeardNoMoreOnceTheMatchsSceneIsGone()
+        {
+            Guard guard = GuardWith();
+            InRoundOnesFight();
+            UnityEngine.Object.DestroyImmediate(matchGo);
+            int said = hud.Words.Count;
+            guard.Flag("memory");
+            Assert.That(hud.Words.Count, Is.EqualTo(said));
         }
 
         [Test]
@@ -1046,6 +1202,7 @@ namespace WolfArena.App.Tests
             }
 
             public string[] SupportedProtocols { get; set; } = new string[0];
+            public string[] HandshakeHeaders { get; set; } = new string[0];
             public double HeartbeatInterval { get; set; }
             public int InboundBufferSize { get; set; }
             public int OutboundBufferSize { get; set; }
@@ -1086,6 +1243,7 @@ namespace WolfArena.App.Tests
             public int GetCloseCode() => closeCode;
             public string GetCloseReason() => closeReason;
             public string GetSelectedProtocol() => "";
+            public int GetHandshakeStatus() => 0;
         }
 
         /// The screens over the match: the results opened, each with its result.

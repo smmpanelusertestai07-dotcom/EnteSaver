@@ -7,6 +7,7 @@ using WolfArena.Core.Rules.Net;
 
 namespace WolfArena.Core.Rules.Tests
 {
+    [Category("Golden")]
     public sealed class RemotePackTests
     {
         const double Step = 2.0 * Math.PI / RemotePack.FACING_STEPS;

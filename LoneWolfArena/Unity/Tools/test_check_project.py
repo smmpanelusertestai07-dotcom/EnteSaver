@@ -3,10 +3,10 @@
 from outside the Unity registry, forbidden packages at any depth (the NavMesh passes, Unity AI does not),
 packages missing from Licences.txt, C# that hands Unity a signing key, the assembly layers, the release
 build's keys file in any folder of a worktree, a shell script's unchecked mktemp, a version that differs from
-the Godot game's, the culture rule (C# that reads, writes, cases, compares or sorts by the phone's language
-or by .NET's own tables), the release build's hardening (settings, link.xml, manifest values, addresses) and the one
-release switch (the live-writes define, the test app's project, the Godot releases' table). Tools/dotnet_test.sh runs
-them (a second, no Unity).
+the Godot game's, a row of the port meter's map that names no function of that game, the culture rule (C# that
+reads, writes, cases, compares or sorts by the phone's language or by .NET's own tables), the release build's
+hardening (settings, link.xml, manifest values, addresses) and the one release switch (the live-writes define, the
+test app's project, the Godot releases' table). Tools/dotnet_test.sh runs them (a second, no Unity).
 
     python3 Tools/test_check_project.py
 """
@@ -19,6 +19,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_project as cp  # noqa: E402
+import port_meter  # noqa: E402
 
 LICENCES = """com.unity.ugui 2.0.0 (uGUI), com.unity.burst 1.8.31 (used by Collections)
 com.unity.test-framework.performance 3.7.0
@@ -302,6 +303,94 @@ class GodotVersion(unittest.TestCase):
     def test_a_unity_folder_on_its_own_is_skipped(self):
         os.remove(os.path.join(self.godot, "project.godot"))
         self.assertEqual(cp.godot_version_problems(self.unity), [])
+
+
+class PortMap(unittest.TestCase):
+    """Tools/port_map.tsv's rows against the Godot game around the Unity folder: the port meter looks a verdict up by the
+    function's name, so a row that names a signal, a variable or a function since renamed counts for nothing."""
+
+    HEAD = "godot file\tfunc\tstatus\twhere\n"
+    GUARD = """extends Node
+signal tampered(reason: String)
+var flags := []
+
+func flag(reason: String) -> void:
+	tampered.emit(reason)
+static func digests() -> Array:
+	return []
+
+class Row extends Control:
+	# func dropped(x: int) -> void:
+	func _draw() -> void:
+		pass
+"""
+
+    def setUp(self):
+        self.godot = tempfile.mkdtemp(prefix="check_project_test_")
+        self.addCleanup(shutil.rmtree, self.godot)
+        self.unity = os.path.join(self.godot, "Unity")
+        self.write("project.godot", "[application]\n")
+        self.write("autoload/guard.gd", self.GUARD)
+        self.write("scripts/arena.gd", "func _on_tampered(reason: String) -> void:\n\tpass\n")
+
+    def write(self, path, text):
+        full = os.path.join(self.godot, *path.split("/"))
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def found(self, *rows):
+        self.write("Unity/Tools/port_map.tsv", self.HEAD + "".join("\t".join(row) + "\n" for row in rows))
+        return cp.port_map_problems(self.unity)
+
+    def test_functions_that_are_there_pass(self):
+        self.assertEqual(self.found(("autoload/guard.gd", "flag", "PORTED", "Save/Guard.cs:240"),
+                                    ("autoload/guard.gd", "digests", "SKIP", "-"),
+                                    ("autoload/guard.gd", "_draw", "NOT", ""),
+                                    ("scripts/arena.gd", "_on_tampered", "PART", "Game/Arena/Arena.Net.cs:1064")), [])
+
+    def test_a_signal_a_variable_and_a_commented_function_fail(self):
+        for name in ("tampered", "flags", "dropped", "Flag", ""):
+            found = self.found(("scripts/arena.gd", "_on_tampered", "PART", "x"), ("autoload/guard.gd", name, "PORTED", "x"))
+            self.assertEqual(len(found), 1, (name, found))
+            self.assertIn("port_map.tsv:3: autoload/guard.gd has no function " + name, found[0])
+
+    def test_a_file_that_is_not_there_fails(self):
+        for name in ("scripts/guard.gd", "tests/guard.gd", "guard.gd", "scripts/../autoload/guard.gd"):
+            found = self.found((name, "flag", "PORTED", "x"))
+            self.assertEqual(len(found), 1, (name, found))
+            self.assertIn("port_map.tsv:2: the Godot game has no " + name, found[0])
+
+    def test_a_function_named_twice_fails(self):
+        found = self.found(("autoload/guard.gd", "flag", "PORTED", "x"), ("autoload/guard.gd", "flag", "PART", "x"))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("port_map.tsv:3: autoload/guard.gd flag has a row already (line 2)", found[0])
+
+    def test_a_row_without_its_four_cells_fails(self):
+        found = self.found(("autoload/guard.gd", "flag", "PORTED"))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("port_map.tsv:2: not a row", found[0])
+
+    def test_a_map_that_is_not_there_fails(self):
+        self.assertEqual(len(cp.port_map_problems(self.unity)), 1)
+
+    def test_a_unity_folder_on_its_own_is_skipped(self):
+        os.remove(os.path.join(self.godot, "project.godot"))
+        self.assertEqual(self.found(("autoload/guard.gd", "tampered", "PORTED", "x")), [])
+
+    def test_this_worktree_passes(self):
+        self.assertEqual(cp.port_map_problems(cp.ROOT), [])
+
+    def test_it_reads_the_functions_the_meter_reads(self):
+        godot = os.path.join(cp.ROOT, "..")
+        if not os.path.isfile(os.path.join(godot, "project.godot")):
+            self.skipTest("a Unity folder on its own")
+        for folder in ("scripts", "autoload"):
+            for name in sorted(os.listdir(os.path.join(godot, folder))):
+                if name.endswith(".gd"):
+                    with open(os.path.join(godot, folder, name), encoding="utf-8") as f:
+                        text = f.read()
+                    self.assertEqual({f[0] for f in port_meter.parse_gd(text)[1]}, set(cp.GDSCRIPT_FUNC.findall(text)), name)
 
 
 class CultureLexer(unittest.TestCase):

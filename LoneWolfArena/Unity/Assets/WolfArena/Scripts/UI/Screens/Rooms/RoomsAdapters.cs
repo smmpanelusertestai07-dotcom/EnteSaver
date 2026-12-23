@@ -59,15 +59,22 @@ namespace WolfArena.UI
         public void JoinChallenge(GDict card, Action<ServerReply> done) => api.JoinChallenge(card, done);
         public void StartChallenge(List<object> roster, Action<ServerReply> done) => api.StartChallenge(roster, done);
         public void InviteAll(Action<ServerReply> done) => api.InviteAll(done);
+        public void KickPaid(string id) => api.KickPaid(id);
+        public void FetchRoll(Action<bool, List<GDict>> done) => api.FetchRoll(done);
+        public event Action<string, string> PutOut { add => api.PutOut += value; remove => api.PutOut -= value; }
         public GDict Paid => api.Paid;
         public GDict RoomPaid() => api.RoomPaid(api.Cloud);
+        public GDict RoomPaidAgain() => api.RoomPaidAgain(api.Cloud);
+        public bool PaidStartKnown() => api.StartKnown();
         public long Coins => api.Coins;
         public long TotalCoins() => api.TotalCoins();
         public long DepositCoins => api.DepositCoins;
         public string DepositText() => api.WalletText(api.DepositCoins);
         public string WinText() => api.WalletText(api.WinCoins);
         public string RefusedWhy(string err, string what) => api.RefusedWhy(err, what);
-        public string ErrWhy(string err, string what) => api.ErrWhy(err, what);
+        public string ErrWhy(string err, string what, GDict data) => api.ErrWhy(err, what, data);
+        public List<object> PaidSizes() => api.PaidSizes();
+        public long PickSize(long size) => api.PickSize(size);
         public event Action ConfigChanged { add => api.ConfigChanged += value; remove => api.ConfigChanged -= value; }
         public event Action OpenChanged { add => api.OpenChanged += value; remove => api.OpenChanged -= value; }
         public event Action CoinsChanged
@@ -85,14 +92,13 @@ namespace WolfArena.UI
     {
         readonly Cloud cloud;
         readonly RoomOps ops;
-        readonly Func<long> ticks;
-        long listenMs = -100000;
 
+        /// <summary>`ticks`: not needed any more (the Cloud's own clock says when its room cards were asked for); SocialRooms.Link hands it
+        /// over still.</summary>
         public CloudRoomsLink(Cloud cloud, RoomOps ops, Func<long> ticks = null)
         {
             this.cloud = cloud;
             this.ops = ops;
-            this.ticks = ticks ?? (() => UiTime.TicksMs);
         }
 
         NetRooms Hub => NetRooms.Hub();
@@ -102,19 +108,9 @@ namespace WolfArena.UI
         public string OfflineLine => cloud.OfflineLine();
         public string WaitingFor() => cloud.WaitingFor();
         public string MyId => cloud.MyId;
-        public long RoomsListenMs => listenMs;
-
-        public void StartLobby()
-        {
-            listenMs = ticks();
-            cloud.StartLobby();
-        }
-
-        public void RefreshRooms()
-        {
-            listenMs = ticks();
-            ops?.RefreshRooms?.Invoke();
-        }
+        public long RoomsListenMs => cloud.RoomsAskedAt();
+        public void StartLobby() => cloud.StartLobby();
+        public void RefreshRooms() => ops?.RefreshRooms?.Invoke();
 
         public List<GDict> Rooms(long t, long size, bool openOnly) => Hub.List(t, size, openOnly);
         public long HiddenForTime(long t) => Hub.HiddenForTime(t);
@@ -137,6 +133,7 @@ namespace WolfArena.UI
         public bool RoomWaitingHost() => cloud.RoomWaitingHost();
         public bool RoomHeld() => cloud.RoomHeld();
         public string RoomNotice { get => cloud.RoomNotice; set => cloud.RoomNotice = value; }
+        public bool ClosedForMatch() => cloud.HeldRoomNotice().Length != 0;
 
         public bool InGroup() => cloud.InGroup();
         public bool InRoom() => cloud.InRoom();

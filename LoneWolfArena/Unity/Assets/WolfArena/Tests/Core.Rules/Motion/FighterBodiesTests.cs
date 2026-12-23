@@ -12,6 +12,7 @@ namespace WolfArena.Core.Rules.Tests
     /// never ends up inside a wall, a crate or another fighter (the owner's two rules). Unit tests: the numbers are
     /// fighter.gd's rules worked out by hand; the Godot goldens of the same cases come with Goldens/Body.
     /// </summary>
+    [Category("Golden")]
     public sealed class FighterBodiesTests
     {
         const double Reach = 0.72;          // two standing capsules' radii (0.36 + 0.36)

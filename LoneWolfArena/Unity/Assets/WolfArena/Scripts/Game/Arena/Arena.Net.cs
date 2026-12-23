@@ -43,7 +43,7 @@ namespace WolfArena.Game
         // UI.BAD (the Game assembly does not reference the UI's palette)
         static readonly Color NetBad = new Color(0.95f, 0.30f, 0.24f);
         static readonly List<object> NoData = new List<object>();      // (never written: an event without data)
-        static readonly string[] TamperReasons = { "signature", "speed", "memory" };
+        internal static readonly string[] TamperReasons = { "signature", "speed", "memory" };     // (OnlineEnd's too)
 
         ISession session;
         bool sessionRead;

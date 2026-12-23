@@ -24,6 +24,8 @@
 //   --name azure | sslip    the world's name: the one Azure gives (the usual one), or <address>.sslip.io,
 //                    the way out on a day when Let's Encrypt gives no certificate to names under azure.com
 //   --mail <address> an e-mail address for the front, so that Caddy may ask a second authority by itself
+//   --procs N        a machine with more cores (--size): N processes hold the match server's rooms (three
+//                    quarters of the cores are right). It stays so with every update, until another N is said
 //   --group <name>   the resource group that azure_setup.sh made, when it is not wolf-world
 //   --show           ids, names and addresses too (never the gate, never a key)
 //   --file <path>    where the world's address is kept (world.json in the folder .lonewolf of the home
@@ -45,7 +47,7 @@
 import { constants, generateKeyPairSync, privateDecrypt, randomInt } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { HOME, STATE, envFile, packed, setupText, startUp } from './cloudinit.mjs';
-import { MINUTE, Stop, Usage, answered, checkOutside, clientOf, commitOf, desk, filesOf, gitOf, keyOfNobody, readWorld, saveWorld, started, wordsOf } from './machine.mjs';
+import { MINUTE, Stop, Usage, answered, checkOutside, clientOf, commitOf, countOf, desk, filesOf, gitOf, keyOfNobody, manyOf, readWorld, saveWorld, started, wordsOf } from './machine.mjs';
 import { repoOf } from './vps.mjs';
 
 const LOGIN = 'https://login.microsoftonline.com';
@@ -214,21 +216,26 @@ rm -f "$K"`),
   uptime | sed 's/.*load average: /load /'
   docker stats --no-stream --format '{{.Label "com.docker.compose.service"}} {{.CPUPerc}} processor, {{.MemUsage}}' || docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} processor, {{.MemUsage}}'
 } | answer`),
-  // everything is made beside the old files and looked at before it takes their place
-  update: ({ commit, compose, host, mail }) => script('update', `{
+  // everything is made beside the old files and looked at before it takes their place. over, vars: the
+  // overlay and its variables (manyOf in machine.mjs)
+  update: ({ commit, compose, host, mail, over, vars = {} }) => script('update', `{
   exec 2>&1
   set -e
   umask 077
   base64 -d <<<'${packed(compose)}' | gunzip >compose.new
-  base64 -d <<<'${packed(setupText('azure'))}' | gunzip >setup.new
-  sed -e 's/^COMMIT=.*/COMMIT=${commit}/'${host ? ` -e 's/^HOST=.*/HOST=${host}/'` : ''}${mail ? ` -e '/^CERTS=/d'` : ''} world.env >env.new
+  ${over ? `base64 -d <<<'${packed(over)}' | gunzip >over.new
+  ` : ''}base64 -d <<<'${packed(setupText('azure', Boolean(over)))}' | gunzip >setup.new
+  sed -e 's/^COMMIT=.*/COMMIT=${commit}/'${host ? ` -e 's/^HOST=.*/HOST=${host}/'` : ''}${mail ? ` -e '/^CERTS=/d'` : ''}${over ? ` -e '/^\\(${Object.keys(vars).join('\\|')}\\)=/d'` : ''} world.env >env.new
   ${mail ? `echo 'CERTS=email ${mail}' >>env.new` : ':'}
-  grep -q '^COMMIT=${commit}$' env.new
+  ${over ? `cat >>env.new <<'E'
+${envFile(vars)}E
+  ` : ''}grep -q '^COMMIT=${commit}$' env.new
   bash -n setup.new
   chmod 700 setup.new
   echo '0 waiting to begin' >"$S"
   mv compose.new compose.yaml
-  mv setup.new setup.sh
+  ${over ? `mv over.new over.yaml
+  ` : ''}mv setup.new setup.sh
   mv env.new world.env
   rm -f stopped
   systemctl restart --no-block world.service
@@ -250,6 +257,9 @@ export function stateOf(text) {
   }
   return s;
 }
+/** In how many processes the match server runs, from what the machine's check said of it (check.mjs); undefined: it said nothing of processes. */
+const procsIn = (s) => Number(s.check.map((l) => /^ +(\d+) process(?:es hold| holds) the rooms\b/.exec(l)?.[1]).findLast(Boolean)) || undefined;
+const coresOf = (size) => Number(/^Standard_[A-Z]+(\d+)/.exec(size)?.[1] ?? 2);
 const STOPPED = /^STOPPED/;                         // (by itself, before its outgoing data costs money: sent.sh in cloudinit.mjs)
 const good = (name, p) => Boolean(p) && (LASTING.includes(name) ? p.state === 'running' && p.health === 'healthy' : p.code === 0);
 const badOf = (s, names = PARTS) => names.filter((n) => !good(n, s.parts[n]));
@@ -513,7 +523,7 @@ export async function run(argv, {
   };
   const keep = ({ host, gate, commit }) => {
     if (world.host && world.host !== host) tell('NOTE        the world has another address than the one that was kept here: the test app has to be built again');
-    world = { provider: 'azure', host, gate, url: `https://${host}/${gate}`, commit, ...(world.good ? { good: world.good } : {}) };
+    world = { provider: 'azure', host, gate, url: `https://${host}/${gate}`, commit, ...(world.good ? { good: world.good } : {}), ...(world.procs ? { procs: world.procs, base: commit } : {}) };
     saveWorld(o, world);
   };
   // before anything is shown that the machine's programs say: its name and its gate have to be known here,
@@ -597,10 +607,12 @@ export async function run(argv, {
     tell(`            Besides: every read and write of the disk (at most ${DISK_WORK.toFixed(2)} an hour while it runs, mostly much less), what is sent out after 100 GB in a month (about 11 for each GB), and tax`);
     account();
   };
-  const machine = async (host, { commit, compose }) => {
-    const text = startUp({ provider: 'azure', compose, vars: { HOST: host, COMMIT: commit, REPO: o.repo ?? repoOf(git(['remote', 'get-url', 'origin'])), ...(o.mail ? { MAIL: o.mail } : {}) } });
+  const machine = async (host, { commit, compose, procs, over, vars, line }) => {
+    const text = startUp({ provider: 'azure', compose, over, vars: { HOST: host, COMMIT: commit, REPO: o.repo ?? repoOf(git(['remote', 'get-url', 'origin'])), ...(o.mail ? { MAIL: o.mail } : {}), ...vars } });
     const sizes = o.size ? [o.size] : USUAL;
     price(sizes);
+    if (line) tell(line);
+    world.procs = procs;                            // (kept with the address, once the machine has one)
     const lines = [
       `${sizes.join(', or if the account can not have it ')}; Ubuntu 24.04 LTS, 32 GB Standard SSD, Trusted Launch`,
       `the start-up text, ${Buffer.byteLength(text)} bytes, commit ${commit.slice(0, 12)}; no secret is in it: the machine makes its gate itself`,
@@ -742,14 +754,18 @@ export async function run(argv, {
     if (host && host !== world.host) tell('NOTE        the machine has kept another name than the one it was asked to take');
     if (bad.length === 0) saveWorld(o, world = { ...world, good: commit });
     tell('its check, from here:');
-    const from = await outside(filesOf(o).url, { env, say: tell });
+    const from = await outside(filesOf(o).url, { env, say: tell, procs: world.procs });
     if (bad.length) throw new Stop(`the world is not good yet: see above${back()}`);
     if (!from) throw new Stop('the world is good on the machine itself, but not from here: see above. The firewall is between (the command firewall looks at it), and this network, which may not let that name through: a phone on mobile data tells them apart');
     tell(`THE WORLD IS UP. Its address is in ${o.file ?? 'world.json and world.url in the folder .lonewolf of your home folder'}`);
     return true;
   };
-  const refresh = async ({ commit, compose }) => {
+  const refresh = async (what, cores) => {
     const s = await theState();
+    // (with the kept file lost, the machine's own check still says in how many processes it runs)
+    const had = world.procs ?? procsIn(s);
+    const { commit, compose, procs, over, vars, line } = manyOf(git, what, { procs: o.procs ?? had, cores });
+    world = { ...world, procs };
     const stopped = STOPPED.test(s.setup);
     if (stopped) tell(`   ${s.setup}\n   this command starts it again (a restart of the machine does not)`);
     else if (!s.setup.startsWith('done ') && (s.commit === commit || !/^FAILED/.test(s.setup))) {
@@ -758,15 +774,16 @@ export async function run(argv, {
       return tell(`   ${s.setup}\nthe machine is still setting itself up on this commit: up --go waits for it`);
     }
     const host = o.name ? nameOf(await get(p.address)) : null;
-    if (s.commit === commit && !host && !o.mail && !stopped && badOf(s).length === 0) {
+    if (s.commit === commit && procs === had && !host && !o.mail && !stopped && badOf(s).length === 0) {
       tell(`OK          the world runs on ${commit.slice(0, 12)} already`);
       return d.go ? settled({ commit }) : true;
     }
+    if (line) tell(line);
     tell(`${d.go ? 'SEND' : 'WOULD SEND'}  POST ${short(p.run)}`);
     tell(`            commit ${commit.slice(0, 12)} in the place of ${s.commit.slice(0, 12)}; its compose.yaml, ${compose.length} characters${host ? '; another name' : ''}${o.mail ? '; an e-mail address for the certificates' : ''}`);
     tell('            the gate, the accounts and the certificates stay on the machine');
     if (!d.go) return true;
-    const said = (await ask('update', { commit, compose, host, mail: o.mail })).trim();
+    const said = (await ask('update', { commit, compose, host, mail: o.mail, over, vars })).trim();
     if (said !== 'taken') {
       tell(`   ${said.slice(-400)}`);
       throw new Stop('the machine did not take the update; it runs on as before');
@@ -793,23 +810,25 @@ export async function run(argv, {
         if (vm.properties.provisioningState === 'Failed') throw new Stop('the machine is there, but Azure could not finish what was last done to it: status says more; when it is new and empty, down --go and up again');
         if (powerOf(vm) !== 'running') throw new Stop(`the machine is "${powerOf(vm)}": wake --go`);
         await wall();
-        await refresh(what);
+        await refresh(what, coresOf(vm.properties.hardwareProfile.vmSize));
       } else {
+        const it = manyOf(git, what, { procs: o.procs, cores: coresOf(o.size ?? USUAL[0]) });
         if (mine(await maybe(p.disk), 'the disk')) throw new Stop('the disk of an earlier machine is still there, with its database: down --go takes it away, and then up again');
         await wall();
         await make('the network', 'net', NET, ['a network with one part, for one machine']);
         const a = await address();
         await make('the network card', 'card', cardBody(p), ['the address and the firewall on it']);
         const host = a || d.go ? nameOf(a) : 'the-name-azure-gives.centralindia.cloudapp.azure.com';
-        if (await machine(host, what)) await settled({ commit: what.commit, host });
+        if (await machine(host, it)) await settled({ commit: what.commit, host });
       }
       if (!d.go) tell('nothing was sent that changes anything (--go sends it)');
     },
     update: async () => {
       const what = commitOf(git, o.words[0], tell, { go: d.go, unpushed: o.unpushed });
       await begin();
-      tell(about(await awake()));
-      await refresh(what);
+      const vm = await awake();
+      tell(about(vm));
+      await refresh(what, coresOf(vm.properties.hardwareProfile.vmSize));
       if (!d.go) tell('nothing was sent that changes anything (--go sends it)');
     },
     status: async () => {
@@ -850,7 +869,7 @@ export async function run(argv, {
       tell(bad.length ? `NOT GOOD    ${bad.join(', ')}` : `OK          ${LASTING.join(', ')}`);
       await known();
       if (!world.host) throw new Stop('the machine has no address to give yet: look with status');
-      const from = await outside(filesOf(o).url, { env, say: tell, look: true });
+      const from = await outside(filesOf(o).url, { env, say: tell, look: true, procs: world.procs });
       tell(from ? 'OK          it answers from outside' : 'NOT GOOD    it does not answer from outside');
       return bad.length === 0 && from;
     },
@@ -917,7 +936,7 @@ export async function run(argv, {
   };
 
   return answered('azure.mjs', commands, d, say, async () => {
-    o = wordsOf(argv, ['go', 'show', 'unpushed'], ['size', 'name', 'mail', 'group', 'file', 'repo']);
+    o = wordsOf(argv, ['go', 'show', 'unpushed'], ['size', 'name', 'mail', 'group', 'file', 'repo', 'procs']);
     d.go = o.go;
     d.show = o.show;
     if (!Object.hasOwn(commands, o.command ?? '')) throw new Usage(o.command ? `what is ${o.command}?` : 'what shall it do?');
@@ -925,6 +944,7 @@ export async function run(argv, {
     if (o.name !== undefined && !['azure', 'sslip'].includes(o.name)) throw new Usage('--name is azure or sslip');
     if (o.group !== undefined && !/^[A-Za-z0-9_-]{1,64}$/.test(o.group)) throw new Usage('--group needs the name of a resource group');
     if (o.repo !== undefined && !/^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9_./-]+$/.test(o.repo)) throw new Usage('--repo needs an https address without a name or a key in it');
+    countOf(o);
     hide(o.mail, '<mail>', true);
     if (o.mail !== undefined) {
       try {

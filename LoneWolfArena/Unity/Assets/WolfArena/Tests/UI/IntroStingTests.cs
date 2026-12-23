@@ -3,11 +3,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools.Constraints;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Save;
-using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.UI.Tests
 {
@@ -413,11 +411,10 @@ namespace WolfArena.UI.Tests
         [Test]
         public void AFrameOfTheMarkAllocatesNothing()
         {
-            var host = new VisualElement();
             IntroSting.ShowForTest = true;
-            var s = IntroSting.PlayOver(host);
-            s.Process(1.0 / 60.0);               // the first frame: its clock starts
-            Assert.That(() =>
+            VisualElement host = null;
+            IntroSting s = null;
+            QuietFrame.AllocatesNothing(() =>
             {
                 for (int k = 0; k < 70; k++)     // the fade in, the hold and the cut to black (1.17 s)
                 {
@@ -425,7 +422,12 @@ namespace WolfArena.UI.Tests
                     s.Process(1.0 / 60.0);
                     IntroSting.Playing(host);
                 }
-            }, Is.Not.AllocatingGCMemory());
+            }, "the fade in, the hold and the cut to black", () =>
+            {
+                host = new VisualElement();
+                s = IntroSting.PlayOver(host);
+                s.Process(1.0 / 60.0);           // the first frame: its clock starts
+            });
             Assert.That(s.Mark.Modulate.a, Is.EqualTo(0f), "cut to black");
             Assert.That(s.Done, Is.False, "the black gap");
         }

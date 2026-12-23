@@ -947,7 +947,9 @@ namespace WolfArena.UI.Hud
         /// The setting show_fps: the FPS line under the minimap's zone strip.
         internal bool ShowFps => SettingOn("show_fps", false);
 
-        static double Opacity(GDict w) => GV.Float(w.Get("o", 1.0));
+        /// A widget's opacity: its layout entry's "o", solid without one. (Every widget asks in every frame: a default given
+        /// to Get would be a number boxed anew each time.)
+        internal static double Opacity(GDict w) => w.TryGetValue("o", out object o) ? GV.Float(o) : 1.0;
 
         static Vector2 V(GVec2 g) => new Vector2(g.x, g.y);
 

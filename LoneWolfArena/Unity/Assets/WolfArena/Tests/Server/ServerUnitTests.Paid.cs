@@ -628,8 +628,8 @@ namespace WolfArena.Server.Tests
             return api;
         }
 
-        /// A paid challenge started (its /start answered) whose room match never started, then TRAINING: not its match.
-        /// No /beat, no /result, no result due; the lobby's notice once.
+        /// A paid challenge started (its /start answered) whose room match never started: no TRAINING while it is this phone's
+        /// (LocalMatchWhy); its room gone it is let go, and a TRAINING match then is not its match: no /beat, no /result, nothing due.
         [Test]
         public void G1_TrainingAfterAStartedChallengeIsNotItsMatch()
         {
@@ -638,15 +638,14 @@ namespace WolfArena.Server.Tests
             Assert.That(ServerApi.Flag(api.Paid, "started") && !api.PaidBound && api.PaidStartedUnbound() && !api.ResultDue(), Is.True,
                 "G1: START taken, no match bound: nothing due yet");
             cloud.RoomTid = "";                                  // (the room's start failed and it closed: the lobby)
-            Assert.That(api.TakePaidNotice(), Is.EqualTo(RoomTexts.PAID_NOT_STARTED), "G1: the notice (the host out of its room: the fees come back)");
-            Assert.That(api.TakePaidNotice(), Is.EqualTo(""), "G1: once a challenge");
+            Assert.That(api.LocalMatchWhy(), Is.EqualTo(ServerApi.PAID_WAIT_TEXT), "G1: started and not over: no other match starts");
             api.Process(ServerApi.BEAT_S + 1.0);                 // (the TRAINING match runs, off the lobby)
             api.Process(ServerApi.BEAT_S + 1.0);
             var lines = new List<string>();
             api.ReportResult(0, false, x => lines.Add(x));       // (its results screen)
             Assert.That(http.Sent.Count == 0 && lines.Count == 0 && !api.ResultDue(), Is.True, "G1: TRAINING beats and reports nothing of the challenge");
-            Assert.That(ServerApi.Flag(api.Paid, "started") && !ServerApi.Flag(api.Paid, "reported"), Is.True,
-                "G1: the challenge stays as it is: the server voids it (no roster player in a match)");
+            Assert.That(api.Paid.IsEmpty(), Is.True, "G1: a challenge whose room is gone without its match is let go (Godot's _forget_unplayed): the server gives the fees back");
+            Assert.That(api.LocalMatchWhy(), Is.EqualTo(""), "G1: let go: any match may start");
         }
 
         /// The relay match of the challenge's own room: bound at its start, beats, exactly one /result; reported: unbound.
@@ -659,14 +658,14 @@ namespace WolfArena.Server.Tests
             api.Paid = Dict("tid", "t9", "role", "host", "fee", 10L, "code", "111111", "size", 1L, "started", false, "team", 0L);
             api.MatchStarting(cloud);
             Assert.That(api.PaidBound && api.PaidMatchNow() && api.ResultDue() && !api.PaidStartedUnbound(), Is.True, "G1: its room's match: bound, its result due");
-            Assert.That(api.TakePaidNotice(), Is.EqualTo(""), "G1: no notice for a bound match");
+            Assert.That(api.LocalMatchWhy(), Is.EqualTo(ServerApi.PAID_WAIT_TEXT), "G1: its match is on: no other one");
             api.Process(ServerApi.BEAT_S + 0.5);
             Assert.That(Posts("t9", "beat"), Is.EqualTo(1), "G1: its match beats");
             http.Answer(200, Dict("ok", true, "settled", true, "outcome", Dict("win_team", -1L, "refund", true)));
             api.ReportResult(0, false, null);
             api.ReportResult(0, false, null);
             Assert.That(Posts("t9", "result"), Is.EqualTo(1), "G1: one /result");
-            Assert.That(!api.PaidBound && !api.ResultDue() && api.TakePaidNotice() == "", Is.True, "G1: reported: unbound, nothing more due or said");
+            Assert.That(!api.PaidBound && !api.ResultDue() && api.LocalMatchWhy() == "", Is.True, "G1: reported: unbound, nothing more due or said");
         }
 
         /// A match of another room (or none of a room) while the challenge is started: never bound, nothing reported.
@@ -692,11 +691,11 @@ namespace WolfArena.Server.Tests
             Assert.That(api.PaidBound, Is.False, "G1: a room hosted under another tid: not bound either");
         }
 
-        /// The host's /start answered, its room start refused, START again: a started challenge's room page goes straight to
-        /// the room start (RoomPaid: none once started, RoomsFlow.Start: no second /start), and the match that then starts
-        /// is bound, the challenge not marked started a second time.
+        /// The host's /start answered, its room start refused, START again: RoomPaid is none once started, RoomPaidAgain the
+        /// challenge (RoomsFlow.Start sends /start again), and the match that then starts is bound, the challenge not marked
+        /// started a second time.
         [Test]
-        public void G1_StartAgainBindsWithoutASecondStart()
+        public void G1_StartAgainBindsTheMatchThatThenStarts()
         {
             using var env = new ServerUrlEnv(TestServer);
             ServerApi api = StartedHost("t9");
@@ -704,7 +703,7 @@ namespace WolfArena.Server.Tests
             api.PaidChanged += () => changed++;
             long startedMs = GV.Int(api.Paid["started_ms"]);
             clock.TicksMs += 5000;
-            Assert.That(api.RoomPaid(cloud).IsEmpty() && api.PaidStartedUnbound(), Is.True, "G1: started, no match yet: START again sends no /start");
+            Assert.That(api.RoomPaid(cloud).IsEmpty() && api.PaidStartedUnbound() && !api.RoomPaidAgain(cloud).IsEmpty(), Is.True, "G1: started, no match yet: START sends /start again");
             api.MatchStarting(cloud);
             Assert.That(api.PaidBound && api.ResultDue() && changed == 0 && GV.Int(api.Paid["started_ms"]) == startedMs && http.Sent.Count == 0, Is.True,
                 "G1: its match starts: bound, started_ms kept (the beats' MATCH_MAX_MS counts from the first START)");
@@ -735,7 +734,7 @@ namespace WolfArena.Server.Tests
                     posts++;
             }
             Assert.That(gets == 1 && posts == 0, Is.True, "G1: the referee reads once and votes never");
-            Assert.That(!api.PaidBound && !api.ResultDue() && api.TakePaidNotice() == "", Is.True, "G1: reported: unbound, no notice");
+            Assert.That(!api.PaidBound && !api.ResultDue() && api.LocalMatchWhy() == "", Is.True, "G1: reported: unbound, any match may start");
         }
 
         /// The match bound to the challenge is over or never came (RoomsHooks.EndMatch, Lobby.Ready: UnbindPaid): no more
@@ -763,27 +762,27 @@ namespace WolfArena.Server.Tests
             Assert.That(api.PaidMatchNow() && api.ResultDue(), Is.True, "G1: the LAN match over, the room's match bound: due again");
         }
 
-        /// The notice's two texts (the host may START again only while its /start's roster is seated, the server's
-        /// sameRoster), RosterKey, a new challenge's fresh binding and notice.
+        /// local_match_why (Godot's tests/paid_guard_unit.gd): a match against bots starts only while no paid challenge holds this
+        /// phone; said every time it is asked. Another challenge has no match bound to it.
         [Test]
-        public void G1_TheNoticeSaysWhetherTheHostCanStartAgain()
+        public void G1_NoBotMatchWhileAPaidRoomHoldsThePhone()
         {
             using var env = new ServerUrlEnv(TestServer);
-            ServerApi api = StartedHost("t9");
-            Assert.That(api.StartAgainNow(), Is.True, "G1: the host in its room, the same players seated");
-            Assert.That(api.TakePaidNotice(), Is.EqualTo(RoomTexts.PAID_NOT_STARTED_HOST), "G1: the host's text: START again");
-            cloud.Group = Dict("members", List(Dict("id", "h", "team", 0L, "slot", 0L), Dict("id", "p3", "team", 1L, "slot", 2L)));
-            Assert.That(api.StartAgainNow(), Is.False, "G1: another player seated: the server does not take that roster");
-            cloud.Group = Dict("members", List(Dict("id", "h", "team", 1L, "slot", 2L), Dict("id", "p2", "team", 0L, "slot", 0L)));
-            Assert.That(api.StartAgainNow(), Is.False, "G1: the same players on other sides: not the same roster");
-            Assert.That(ServerApi.RosterKey(List(Dict("id", "p2", "team", 1L), Dict("id", "h", "team", 0L)))
-                == ServerApi.RosterKey(List(Dict("id", "h", "team", 0L), Dict("id", "p2", "team", 1L))), Is.True, "G1: a roster's key ignores its order");
-            Assert.That(ServerApi.RosterKey(List(Dict("id", "h", "team", 0L), Dict("team", 1L), "x")), Is.EqualTo("h:0"), "G1: items without an id or side left out");
+            ServerApi api = Api();
+            Assert.That(api.LocalMatchWhy(), Is.EqualTo(""), "no paid challenge: any match may start");
+            api.Paid = Dict("tid", "t9", "role", "player", "code", "111111", "fee", 10L, "size", 1L, "started", false);
+            Assert.That(api.LocalMatchWhy(), Is.EqualTo("YOU ARE IN A PAID ROOM: LEAVE IT FIRST."), "seated in a paid room before its START");
+            api.Paid["started"] = true;
+            Assert.That(api.LocalMatchWhy(), Is.EqualTo("YOUR PAID MATCH HAS NOT STARTED: TAP START IN THE ROOM AGAIN, OR LEAVE THE ROOM. "
+                + "IF NOBODY PLAYS IT, EVERY ENTRY FEE COMES BACK BY ITSELF."), "its START went, its result due: the paid match comes first");
+            Assert.That(api.LocalMatchWhy(), Is.EqualTo(ServerApi.PAID_WAIT_TEXT), "asked again: said again");
+            api.Paid["reported"] = true;
+            Assert.That(api.LocalMatchWhy(), Is.EqualTo(""), "its result sent: any match may start");
+            Assert.That(ServerApi.PAID_MATCH_TITLE, Is.EqualTo("PAID MATCH"));
             api.PaidBound = true;
             api.Paid = Dict("tid", "t10", "role", "player", "code", "222222", "fee", 10L, "size", 1L, "started", true);
-            Assert.That(!api.PaidBound && !api.StartAgainNow(), Is.True, "G1: another challenge: nothing bound, no START roster");
-            Assert.That(api.TakePaidNotice(), Is.EqualTo(RoomTexts.PAID_NOT_STARTED), "G1: a new challenge's notice (a player: the fees come back)");
-            Assert.That(api.TakePaidNotice(), Is.EqualTo(""));
+            Assert.That(api.PaidBound, Is.False, "another challenge: no match is bound to it");
+            Assert.That(api.LocalMatchWhy(), Is.EqualTo(ServerApi.PAID_WAIT_TEXT));
         }
 
 #if !UNITY_5_3_OR_NEWER

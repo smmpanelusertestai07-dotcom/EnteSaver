@@ -11,6 +11,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Save.Tests
 {
+    [Category("Golden")]
     public class HudLayoutTests
     {
         static GoldenObject v5, geometry, migrations;
@@ -34,7 +35,7 @@ namespace WolfArena.Save.Tests
 
         // ------------------------------------------------------------ the goldens (Godot 4.7.2, make_hud.gd)
 
-        [Test, Category("Golden")]
+        [Test]
         public void TheTablesAreHudLayoutGds()
         {
             GoldenObject g = V5;
@@ -67,7 +68,7 @@ namespace WolfArena.Save.Tests
                 Vec(HudLayout.SizeRange(id), ranges[id], "size_range(" + id + ")");
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void TheDefaultLayoutAndItsSaveAreGodots()
         {
             GDict def = HudLayout.Resolve(new GDict());
@@ -79,7 +80,7 @@ namespace WolfArena.Save.Tests
             Assert.That(HudLayout.Resolve(null).Keys(), Is.EqualTo(def.Keys()), "no layout at all: the defaults");
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void EveryDefaultWidgetsPixelsAreGodotsOnEveryScreenAndCutout()
         {
             GDict def = HudLayout.Resolve(new GDict());
@@ -148,7 +149,7 @@ namespace WolfArena.Save.Tests
             Assert.That(HudLayout.PingBox(gear, rvs, new GRect2(), TextWidth).Shown, Is.False, "ping_box: {}");
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void PlacePicksTheAnchorAndPlaceAsGodot()
         {
             var cases = (List<object>)Geometry["place"];
@@ -167,7 +168,7 @@ namespace WolfArena.Save.Tests
             }
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void EverySavedLayoutResolvesAndSavesAsGodot()
         {
             var cases = (List<object>)Migrations["cases"];

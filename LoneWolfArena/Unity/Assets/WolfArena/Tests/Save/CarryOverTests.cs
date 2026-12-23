@@ -13,6 +13,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Save.Tests
 {
+    [Category("Golden")]
     public class CarryOverTests
     {
         const string Settings = "user://settings.json";

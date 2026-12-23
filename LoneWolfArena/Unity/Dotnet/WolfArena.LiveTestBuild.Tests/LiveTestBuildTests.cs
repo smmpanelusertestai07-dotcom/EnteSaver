@@ -53,8 +53,8 @@ namespace WolfArena.LiveTestBuild.Tests
             Assert.That(ServerConfig.MaySendCall("POST", "/v1/match/ticket", live, Ask("mode", 1L), Mine), Is.False, "never the public queue");
             Assert.That(ServerConfig.MaySendCall("POST", "/v1/match/ticket", live, Ask("tid", "0123456789abcdef"), Mine), Is.False,
                 "never a paid challenge's room");
-            foreach (string path in new[] { "/v1/buy", "/v1/withdraw", "/v1/gift", "/v1/recover", "/v1/t/create",
-                         "/v1/t/0123456789abcdef/join", "/v1/restore/save", "/v1/reports/send" })
+            foreach (string path in new[] { "/v1/buy", "/v1/withdraw", "/v1/gift", "/v1/recover", "/v1/recovery/new",
+                         "/v1/recovery/saved", "/v1/t/create", "/v1/t/0123456789abcdef/join", "/v1/restore/save", "/v1/reports/send" })
             {
                 Assert.That(ServerConfig.MaySend("POST", path, live), Is.False, "POST " + path);
                 Assert.That(ServerConfig.MaySendCall("POST", path, live, new GDict(), Mine), Is.False, "POST " + path);

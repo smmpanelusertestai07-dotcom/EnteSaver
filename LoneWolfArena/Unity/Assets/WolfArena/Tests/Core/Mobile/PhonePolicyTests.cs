@@ -4,6 +4,7 @@ using NUnit.Framework;
 
 namespace WolfArena.Core.Tests
 {
+    [Category("Golden")]
     public class PhonePolicyTests
     {
         [Test]

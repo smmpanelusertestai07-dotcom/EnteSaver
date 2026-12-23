@@ -16,6 +16,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public class MatchMeetingTests
     {
         readonly List<GDict> asked = new List<GDict>();

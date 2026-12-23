@@ -208,6 +208,7 @@ namespace WolfArena.UI
             b.focusable = false;
             b.CustomMinimumSize = new Vector2(0f, ROW_H);
             UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_EXPAND_FILL);
+            b.style.flexBasis = 0f;                 // (the two of a row are equally wide, whatever they say)
             b.AddThemeFontOverride("bold");
             b.AddThemeFontSizeOverride(19);
             var corners = new[] { "br" };

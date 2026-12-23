@@ -14,9 +14,18 @@
 //           the owner starts it; until then each ask answers who is in.
 //   paid    wa-api gives the roster of a PAID CUSTOM challenge it has checked and the room's id
 //           (t-<tid>-<16 random hex>); the seats follow the roster, the same on every ask.
+// A quick 1 v 1's seat also names the other player (vs: the match card's VS <NAME>), as the Godot game's
+// quick challenge did; the players of every other room know each other's names before it, or read them in it.
 // A seat is kept for KEEP_MS: an ask with the same q gets the same seat again (a lost answer, a
 // phone that asks for a fresh ticket); an ask with another q is a new search and gives it up.
 // Only phones of this server's protocol and numbers get a room (others: "version", update first).
+//
+// A HOST THAT CAN BE FULL answers two more questions (the Node host with MATCH_FULL_AT: node/
+// place.js; without them nothing below changes). A new search and a new code are turned away
+// ("full") while the host has no room for them; who waits already keeps his place and is never sent
+// away: a set that is full waits until a room can be made, and the oldest play first. The owner's
+// START hears "full" too, and his lobby and its code stay. A paid room is never asked about: its
+// fee is taken.
 //
 // WHO MAY MEET WHOM (design MATCHMAKING: BLOCKS AND FRIENDS ONLY). An ask may carry the player's
 // block list (blocked: accounts) and, only while wa-api's runtime setting match_friends_only is on and
@@ -163,7 +172,10 @@ function seatsOf(sides) {
 export class Matchmaker {
   /**
    * host: { now() ms, roomId(prefix) a fresh unique room id, code() a fresh 6-digit code,
-   * make(config) makes the room (core/room.js's config) }.
+   * make(config) makes the room (core/room.js's config) }; and, for a host that can be full:
+   * fits(mode, n) whether a room of n players can be made now, full(mode, n) whether a new search
+   * for one is turned away; and back: true for a host that says of every room good(id) or drop(id):
+   * a lobby whose START got no room is then there again.
    */
   constructor(host) {
     this.host = host;
@@ -172,6 +184,7 @@ export class Matchmaker {
     this.seats = new Map();          // account -> {room, slot, team, mode, q, until}
     this.codes = new Map();          // code -> a custom room waiting for its start
     this.inCode = new Map();         // account -> the code of the custom room it is in
+    this.starting = new Map();       // room id -> the lobby it was started from, until it is made (host.back)
     this.made = new Map();           // paid room id -> until (made already)
     this.swept = -Infinity;
   }
@@ -181,7 +194,7 @@ export class Matchmaker {
    * group: [accounts] | null, code: null | 'new' | 6 digits, team: 0 | 1 | null, rules, start,
    * paid: {room, roster: [{account, team}], rules} | null, leave, blocked: [accounts] | null,
    * friends: [accounts] | null (friends only: the only accounts it may meet)}.
-   * -> a seat {ok, room, slot, team, mode} | {ok, wait, retry_ms, ...} | {ok: false, err}.
+   * -> a seat {ok, room, slot, team, mode[, vs]} | {ok, wait, retry_ms, ...} | {ok: false, err}.
    */
   ask(a) {
     const now = this.host.now();
@@ -203,11 +216,13 @@ export class Matchmaker {
   }
 
   _answer(s) {
-    return { ok: true, room: s.room, slot: s.slot, team: s.team, mode: s.mode };
+    const out = { ok: true, room: s.room, slot: s.slot, team: s.team, mode: s.mode };
+    if (s.vs) out.vs = s.vs;
+    return out;
   }
 
   _seat(p, room, mode, now) {
-    const s = { room, slot: p.slot, team: p.team, mode, q: p.q ?? '', until: now + MM.KEEP_MS };
+    const s = { room, slot: p.slot, team: p.team, mode, q: p.q ?? '', until: now + MM.KEEP_MS, vs: p.vs ?? '' };
     this.seats.delete(p.account);                 // (re-inserted: the map stays oldest first)
     this.seats.set(p.account, s);
     capOldest(this.seats, MM.SEATS);
@@ -215,12 +230,28 @@ export class Matchmaker {
   }
 
   /**
-   * A room that could not be made (the host's make failed): its seats are given up, so its
-   * players' next asks search again.
+   * A room that could not be made (the host's make failed) or that is gone: its seats are given up,
+   * so its players' next asks search again.
    */
   drop(room) {
+    const lobby = this.starting.get(room);
+    if (lobby) this._lobbyBack(lobby, room);
     for (const [acc, s] of this.seats) if (s.room === room) this.seats.delete(acc);
     this.made.delete(room);
+  }
+
+  /** A room that is made. */
+  good(room) {
+    this.starting.delete(room);
+  }
+
+  /** The lobby of a START that got no room, with its code: who is still in it goes on there. */
+  _lobbyBack(c, room) {
+    this.starting.delete(room);
+    for (const acc of [...c.members.keys()]) if (this.seats.get(acc)?.room !== room) c.members.delete(acc);   // (gone elsewhere since)
+    if (!c.members.has(c.owner) || this.codes.has(c.code)) return;
+    this.codes.set(c.code, c);
+    for (const acc of c.members.keys()) this.inCode.set(acc, c.code);
   }
 
   // ------------------------------------------------------------ quick match
@@ -240,7 +271,10 @@ export class Matchmaker {
     let b = this.buckets.get(key);
     if (!b) this.buckets.set(key, (b = new Map()));
     const old = b.get(a.account);
-    if (!old && this.where.size >= MM.WAITING) return { ok: false, err: 'full' };
+    if (!old && (this.where.size >= MM.WAITING || this._turnedAway(b, group, a.mode, shape ? 2 * shape : b.size + 1, now))) {
+      if (b.size === 0) this.buckets.delete(key);
+      return { ok: false, err: 'full' };
+    }
     b.set(a.account, {
       account: a.account, name: a.name ?? '', outfit: a.outfit ?? '', q: a.q ?? '',
       group: group.join(','), size: group.length, last: now,
@@ -252,6 +286,32 @@ export class Matchmaker {
     const seat = this.seats.get(a.account);
     if (seat) return this._answer(seat);
     return { ok: true, wait: true, retry_ms: MM.POLL_MS, waiting: b.size };
+  }
+
+  /**
+   * Is a new search in bucket b turned away (a room of n in this mode)? Never when the player's
+   * party waits there already: it plays together or not at all.
+   */
+  _turnedAway(b, group, mode, n, now) {
+    if (!this.host.full) return false;
+    const party = group.join(',');
+    for (const x of group) {
+      const e = b.get(x);
+      if (e && e.group === party && now - e.last < MM.STALE_MS) return false;
+    }
+    return this.host.full(mode, n);
+  }
+
+  /** Has the host no room for n players now? */
+  _noRoom(mode, n) {
+    return !!this.host.fits && !this.host.fits(mode, n);
+  }
+
+  /** How many players wait for this mode. */
+  waitFor(mode) {
+    let n = 0;
+    for (const trust of ['n', 'low']) n += this.buckets.get(`${mode}:${trust}`)?.size ?? 0;
+    return n;
   }
 
   /**
@@ -307,9 +367,11 @@ export class Matchmaker {
     for (const first of this._starts(units, a)) {
       const sides = this._sides(units, first, size);
       if (!sides) continue;
+      if (this._noRoom(a.mode, 2 * size)) return;                    // (they wait on, in their order)
       const players = seatsOf(sides.map((s) => s.map((e) => ({ account: e.account, q: e.q }))));
       const room = this.host.roomId(PREFIX.quick);
       this._make({ id: room, mode: a.mode, teams: 2, maxPlayers: players.length, numbers: a.numbers, players, rules: null });
+      if (a.mode === MODE.SOLO) for (const p of players) p.vs = sides[1 - p.team][0].name;
       this._seatAll(key, b, players, room, a.mode, now);
       return;
     }
@@ -359,7 +421,9 @@ export class Matchmaker {
       }
       take.sort((x, y) => x.at - y.at);                              // its teams oldest first
       const ready = total >= MM.BR_MAX || (take.length >= 2 && now - take[0].since >= MM.BR_WAIT_MS);
-      if (ready) return this._startBr(key, b, take, a, now);
+      if (!ready) continue;
+      if (!this._noRoom(MODE.BR, total)) this._startBr(key, b, take, a, now);
+      return;
     }
   }
 
@@ -404,7 +468,7 @@ export class Matchmaker {
   _custom(a, now) {
     this._unwait(a.account);
     if (a.code === 'new') {
-      if (this.codes.size >= MM.CODES) return { ok: false, err: 'full' };
+      if (this.codes.size >= MM.CODES || this.host.full?.(MODE.SOLO, 2)) return { ok: false, err: 'full' };   // (the smallest room)
       this._leaveCodes(a.account);
       let code;
       do code = this.host.code(); while (this.codes.has(code));
@@ -506,9 +570,11 @@ export class Matchmaker {
     const sides = [0, 1].map((t) => ordered.filter((m) => m.team === t).map((m) => ({ account: m.account, q: m.q })));
     const players = seatsOf(sides);
     const mode = modeOfSides(sides[0].length, sides[1].length);
+    if (this._noRoom(mode, players.length)) return { ok: false, err: 'full' };       // (the lobby and its code stay)
     const room = this.host.roomId(PREFIX.custom);
     this._make({ id: room, mode, teams: 2, maxPlayers: players.length, numbers: c.numbers, players, rules: c.rules });
     this._dropCode(c);
+    if (this.host.back) this.starting.set(room, c);
     for (const p of players) this._seat(p, room, mode, now);
     return this._answer(this.seats.get(a.account));
   }

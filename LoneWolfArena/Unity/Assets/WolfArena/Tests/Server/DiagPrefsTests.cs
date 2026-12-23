@@ -7,6 +7,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public sealed class DiagPrefsTests
     {
         static long Utc(int y, int mo, int d, int h, int mi, int s = 0, int ms = 0) =>

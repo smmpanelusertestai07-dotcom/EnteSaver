@@ -168,7 +168,7 @@ namespace WolfArena.UI
 
         /// <summary>
         /// slot_panel.gd rules_strip: the room's rules for its lobby: the room's name and a strip of tags (FIRST TO 5, HP 100, ONE GUN...:
-        /// RoomRules.Summary): node "RoomRules" with "RoomName" and "RuleTag_&lt;n&gt;", the first tag on yellow.
+        /// RoomRules.Lines): node "RoomRules" with "RoomName" and "RuleTag_&lt;n&gt;", the first tag on yellow.
         /// </summary>
         public static VisualElement RulesStrip(GDict rules, bool team)
         {
@@ -185,7 +185,7 @@ namespace WolfArena.UI
                 box.Add(nm);
             }
             int n = 0;
-            foreach (string t in Core.Rules.RoomRules.Summary(s, team))
+            foreach (string t in Core.Rules.RoomRules.Lines(s, team))
             {
                 Label tag = UiKit.Label(t, 17, n == 0 ? UiKit.INK : UiKit.TEXT, "heavy");
                 tag.name = "RuleTag_" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);

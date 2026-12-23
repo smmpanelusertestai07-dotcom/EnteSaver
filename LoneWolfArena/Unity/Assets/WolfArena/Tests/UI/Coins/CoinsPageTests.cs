@@ -17,12 +17,20 @@ namespace WolfArena.UI.Tests
         /// <summary>tests/server_unit.gd QR_B64: 29 x 29, white, three 7 x 7 finder squares.</summary>
         const string QR_B64 = "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOSIgaGVpZ2h0PSIyOSIgdmlld0JveD0iMCAwIDI5IDI5Ij48cmVjdCB3aWR0aD0iMjkiIGhlaWdodD0iMjkiIGZpbGw9IiNmZmYiLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNyIgaGVpZ2h0PSI3IiBmaWxsPSIjMDAwIi8+PHJlY3QgeD0iMjAiIHk9IjIiIHdpZHRoPSI3IiBoZWlnaHQ9IjciIGZpbGw9IiMwMDAiLz48cmVjdCB4PSIyIiB5PSIyMCIgd2lkdGg9IjciIGhlaWdodD0iNyIgZmlsbD0iIzAwMCIvPjwvc3ZnPg==";
 
-        /// <summary>The network: every request kept, none answered.</summary>
+        /// <summary>The network: every request kept, none answered (but the next one, once, with Next).</summary>
         sealed class SilentHttp : IHttp
         {
             public readonly List<HttpReq> Sent = new List<HttpReq>();
+            public GDict Next;
 
-            public void Send(HttpReq req, Action<HttpResp> done) => Sent.Add(req);
+            public void Send(HttpReq req, Action<HttpResp> done)
+            {
+                Sent.Add(req);
+                GDict answer = Next;
+                Next = null;
+                if (answer != null)
+                    done(new HttpResp { Result = 0, Code = 200, Body = new System.Text.UTF8Encoding(false).GetBytes(GodotJson.Stringify(answer)) });
+            }
         }
 
         /// <summary>A phone with its key made: its calls wait for the network (which never answers).</summary>
@@ -48,6 +56,7 @@ namespace WolfArena.UI.Tests
 
         UiFonts fonts;
         ServerApi api;
+        SilentHttp http;
         VisualElement host;
         IPopupFrame frame;
         string urlWas;
@@ -61,7 +70,8 @@ namespace WolfArena.UI.Tests
             fonts = new UiFonts();
             Services.Register<IUiFonts>(fonts);
             Services.Register<IAudio>(new FakeAudio());
-            api = new ServerApi(new SilentHttp(), new FakeClock(), new FakeFiles(), null, new FakeLog());
+            http = new SilentHttp();
+            api = new ServerApi(http, new FakeClock(), new FakeFiles(), null, new FakeLog());
             Services.Register(api);
             host = new VisualElement();
             frame = CoinsFrame.For(host);
@@ -350,6 +360,19 @@ namespace WolfArena.UI.Tests
             Assert.That(Text("PayEndText"), Is.EqualTo("PAYMENT FAILED"));
             Find<UiButton>("PayAgain").EmitPressed();
             Assert.That(Text("BuyWait"), Is.EqualTo("CREATING ORDER..."));
+        }
+
+        /// <summary>PAYMENT RECEIVED says what the payment brought (the answer's coins), not what the order was for (not as in Godot:
+        /// Tools/ported_from/gap_money.txt ASKED TWICE).</summary>
+        [Test]
+        public void AReceivedPaymentSaysTheCoinsItBrought()
+        {
+            GDict order = Order();
+            PayWatch watch = CoinsBuy.OpenPay(frame, order);
+            api.Cloud = new KeyedPhone();
+            http.Next = new GDict { ["ok"] = true, ["state"] = "paid", ["coins"] = 120L, ["balance"] = 130L, ["win_coins"] = 0L };
+            watch.Step(0, ServerApi.BUY_POLL_S, out _);
+            Assert.That(Text("PayEndText"), Is.EqualTo("PAYMENT RECEIVED  +120 COINS"));
         }
 
         // ------------------------------------------------------------------ one popup stack with the lobby

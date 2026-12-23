@@ -18,6 +18,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Save.Tests
 {
+    [Category("Golden")]
     public class GoldenRoundTripTests
     {
         const string SettingsPath = "user://settings.json";

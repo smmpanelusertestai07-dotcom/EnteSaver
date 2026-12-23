@@ -14,6 +14,7 @@ namespace WolfArena.Server.Tests
     /// (clean_code, kept_recovery, keep_recovery's bytes), each case as Godot gave it; and the two files as Godot
     /// wrote them (files.json, Goldens/Server/files/): read back here, and written here byte for byte the same.
     /// </summary>
+    [Category("Golden")]
     public class ServerAccountGoldenTests
     {
         const string GOLDEN = "account.json";

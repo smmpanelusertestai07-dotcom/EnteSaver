@@ -1312,7 +1312,7 @@ namespace WolfArena.Game.Tests.World
                     node == "Sun" ? MapBuilder.SUN_SPECULAR : MapBuilder.FILL_SPECULAR, 1e-6);
                 if (node == "Sun")
                 {
-                    // the sun's shadow settings, kept as data for the URP assets (MapBuilder: the integrator's list)
+                    // the sun's shadow settings: the levels' URP assets take them from here (ProjectSetup LevelValues)
                     Near(problems, "Sun shadow_bias", Num(g["shadow_bias"]), MapBuilder.SUN_SHADOW_BIAS, 1e-6);
                     Near(problems, "Sun shadow_normal_bias", Num(g["shadow_normal_bias"]), MapBuilder.SUN_SHADOW_NORMAL_BIAS, 1e-6);
                     Near(problems, "Sun shadow_blur", Num(g["shadow_blur"]), MapBuilder.SUN_SHADOW_BLUR, 1e-6);

@@ -87,6 +87,8 @@ namespace WolfArena.Net.Tests
             Assert.That(ws.GetSelectedProtocol(), Is.EqualTo(NetGolden.Transport("ws.default.selected_protocol")));
             Assert.That(ws.GetCurrentOutboundBufferedAmount(), Is.EqualTo(NetGolden.TransportInt("ws.default.buffered")));
             Assert.That(ws.GetAvailablePacketCount(), Is.EqualTo(NetGolden.TransportInt("ws.default.count")));
+            Assert.That(ws.HandshakeHeaders, Is.Empty, "WSLPeer's handshake_headers: none");
+            Assert.That(ws.GetHandshakeStatus(), Is.EqualTo(0));
         }
 
         [Test]
@@ -262,6 +264,170 @@ namespace WolfArena.Net.Tests
             List<WsState> seen = PollUntil(ws, () => ws.GetReadyState() == WsState.Closed);
             Assert.That(seen, Has.No.Member(WsState.Open));
             Assert.That(ws.GetCloseCode(), Is.EqualTo(-1));
+        }
+
+        // ------------------------------------------------------------------ the request's own lines, and its refusal
+
+        static readonly string[] Lines = { "X-One: 0123456789abcdef", "X-Two: 1796400000123", "X-Three: aZ+/9==" };
+
+        /// <summary>A request's lines by their names, those every WebSocket request has left out.</summary>
+        static List<string> OwnLines(string head)
+        {
+            var own = new List<string>();
+            foreach (string line in head.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string name = line.Split(':')[0].ToLowerInvariant();
+                if (!line.StartsWith("GET ", StringComparison.Ordinal) && name != "host" && name != "connection" && name != "upgrade"
+                    && !name.StartsWith("sec-websocket-", StringComparison.Ordinal))
+                    own.Add(line);
+            }
+            return own;
+        }
+
+        /// <summary>A try at a server that answers with `refusal`: the peer once it is closed.</summary>
+        UnityWebSocketPeer Refused(string refusal, string[] lines)
+        {
+            server ??= new LocalWsServer();
+            server.Refusal = refusal;
+            var ws = new UnityWebSocketPeer { SupportedProtocols = new[] { "mqtt" }, HandshakeHeaders = lines };
+            Assert.That(ws.ConnectToUrl(server.Url()), Is.EqualTo(0));
+            List<WsState> seen = PollUntil(ws, () => ws.GetReadyState() == WsState.Closed);
+            Assert.That(seen, Has.No.Member(WsState.Open), "never open");
+            Assert.That(ws.GetCloseCode(), Is.EqualTo(-1), "Godot's close code of a link that did not open");
+            Assert.That(ws.GetCloseReason(), Is.EqualTo(""));
+            return ws;
+        }
+
+        /// <summary>Godot's handshake_headers: lines "Name: value" of the request that opens the link, as they are given.</summary>
+        [Test]
+        public void TheRequestForALinkBringsTheLinesItIsGiven()
+        {
+            UnityWebSocketPeer ws = OpenPeer(out WsConn conn, w => w.HandshakeHeaders = Lines);
+            Assert.That(OwnLines(conn.Head), Is.EqualTo(Lines));
+            Assert.That(ws.GetHandshakeStatus(), Is.EqualTo(0), "it opened: nothing refused it");
+            Assert.That(server.Requests.Count, Is.EqualTo(1));
+            ws.Close(-1);
+            OpenPeer(out WsConn bare).Close(-1);
+            Assert.That(OwnLines(bare.Head), Is.Empty, "none given: Godot's request");
+        }
+
+        /// <summary>The status a request with lines of its own was refused with. (ClientWebSocket does not say it: the same request
+        /// is asked once more, and only its status read.)</summary>
+        [TestCase("403 Forbidden", 403)]
+        [TestCase("401 Unauthorized", 401)]
+        [TestCase("503 Service Unavailable", 503)]
+        [TestCase("404 Not Found", 404)]
+        public void ARefusedRequestSaysItsStatus(string refusal, int status)
+        {
+            UnityWebSocketPeer ws = Refused(refusal, Lines);
+            Assert.That(ws.GetHandshakeStatus(), Is.EqualTo(status));
+            string[] asked = server.Requests.ToArray();
+            Assert.That(asked.Length, Is.EqualTo(2), "asked twice, not more");
+            foreach (string head in asked)
+            {
+                Assert.That(head, Does.StartWith("GET /mqtt HTTP/1.1\r\nHost: 127.0.0.1:" + server.Port + "\r\n"));
+                Assert.That(OwnLines(head), Is.EqualTo(Lines));
+                foreach (string line in new[] { "Connection: Upgrade", "Upgrade: websocket", "Sec-WebSocket-Version: 13", "Sec-WebSocket-Protocol: mqtt" })
+                    Assert.That(head, Does.Contain("\r\n" + line + "\r\n"));
+                Assert.That(head, Does.Match("\r\nSec-WebSocket-Key: [A-Za-z0-9+/]{22}==\r\n"));
+            }
+
+            // the same peer's next try, let in: nothing of the refusal stays
+            server.Refusal = null;
+            Assert.That(ws.ConnectToUrl(server.Url()), Is.EqualTo(0));
+            Assert.That(ws.GetHandshakeStatus(), Is.EqualTo(0));
+            PollUntil(ws, () => ws.GetReadyState() == WsState.Open);
+            ws.Close(-1);
+        }
+
+        /// <summary>An answer that names another address is no link, and nobody is asked there: the lines go to the address the link
+        /// was opened for and to no other.</summary>
+        [TestCase("301 Moved Permanently", 301)]
+        [TestCase("302 Found", 302)]
+        [TestCase("307 Temporary Redirect", 307)]
+        public void AnotherAddressInTheAnswerIsNotAsked(string refusal, int status)
+        {
+            using (var other = new LocalWsServer())
+            {
+                foreach (string scheme in new[] { "ws://", "http://" })
+                {
+                    UnityWebSocketPeer ws = Refused(refusal + "\r\nLocation: " + other.Url().Replace("ws://", scheme), Lines);
+                    Assert.That(ws.GetHandshakeStatus(), Is.EqualTo(status));
+                }
+                Assert.That(server.Requests.Count, Is.EqualTo(4), "two tries, each asked twice");
+                Assert.That(other.Requests, Is.Empty);
+            }
+        }
+
+        /// <summary>A link that brings no lines (the match server's) is asked for once: who refused it does not matter there.</summary>
+        [Test]
+        public void ARefusedRequestWithoutLinesIsNotAskedAgain()
+        {
+            Assert.That(Refused("403 Forbidden", new string[0]).GetHandshakeStatus(), Is.EqualTo(0));
+            Assert.That(server.Requests.Count, Is.EqualTo(1));
+        }
+
+        /// <summary>No answer at all is no refusal: the line is closed without a word, nobody listens, or the certificate's side
+        /// of a wss:// address does not speak TLS (and then no line of the request was ever written).</summary>
+        [Test]
+        public void NoAnswerIsNoStatus()
+        {
+            Assert.That(Refused("", Lines).GetHandshakeStatus(), Is.EqualTo(0), "closed without a word");
+            var ws = new UnityWebSocketPeer { SupportedProtocols = new[] { "mqtt" }, HandshakeHeaders = Lines };
+            Assert.That(ws.ConnectToUrl("ws://127.0.0.1:" + ClosedPort() + "/mqtt"), Is.EqualTo(0));
+            PollUntil(ws, () => ws.GetReadyState() == WsState.Closed);
+            Assert.That(ws.GetHandshakeStatus(), Is.EqualTo(0), "nobody there");
+
+            var got = new List<byte>();
+            var plain = new TcpListener(IPAddress.Loopback, 0);
+            plain.Start();
+            var reader = new Thread(() =>
+            {
+                try
+                {
+                    using (TcpClient c = plain.AcceptTcpClient())
+                    {
+                        var b = new byte[4096];
+                        int n = c.GetStream().Read(b, 0, b.Length);
+                        for (int i = 0; i < n; i++)
+                            got.Add(b[i]);
+                        byte[] no = Encoding.ASCII.GetBytes("HTTP/1.1 403 Forbidden\r\n\r\n");
+                        c.GetStream().Write(no, 0, no.Length);
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }) { IsBackground = true };
+            reader.Start();
+            Assert.That(ws.ConnectToUrl("wss://127.0.0.1:" + ((IPEndPoint)plain.LocalEndpoint).Port + "/mqtt"), Is.EqualTo(0));
+            PollUntil(ws, () => ws.GetReadyState() == WsState.Closed);
+            plain.Stop();
+            reader.Join(5000);
+            Assert.That(ws.GetHandshakeStatus(), Is.EqualTo(0), "no TLS there: what it says is not listened to");
+            Assert.That(got.Count, Is.GreaterThan(5));
+            Assert.That(got[0], Is.EqualTo(0x16), "TLS's own first bytes");
+            Assert.That(Encoding.ASCII.GetString(got.ToArray()), Does.Not.Contain("X-One").And.Not.Contain("GET "));
+        }
+
+        /// <summary>A peer that is let go while its request is asked again: nothing is left running, and its next link is its own.</summary>
+        [Test]
+        public void AClosedPeerWaitsForNoAnswer()
+        {
+            server = new LocalWsServer { Refusal = "403 Forbidden" };
+            var ws = new UnityWebSocketPeer { SupportedProtocols = new[] { "mqtt" }, HandshakeHeaders = Lines };
+            Assert.That(ws.ConnectToUrl(server.Url()), Is.EqualTo(0));
+            DateTime end = DateTime.UtcNow.AddSeconds(5);
+            while (server.Requests.IsEmpty && DateTime.UtcNow < end)
+                Thread.Sleep(1);
+            ws.Close();
+            Assert.That(ws.GetReadyState(), Is.EqualTo(WsState.Closed));
+            Assert.That(ws.GetHandshakeStatus(), Is.EqualTo(0));
+            server.Refusal = null;
+            Assert.That(ws.ConnectToUrl(server.Url()), Is.EqualTo(0));
+            PollUntil(ws, () => ws.GetReadyState() == WsState.Open);
+            Assert.That(ws.GetHandshakeStatus(), Is.EqualTo(0));
+            ws.Close(-1);
         }
 
         /// <summary>HEARTBEAT_S: the link's own PINGs, without a message of the game's, as Godot's heartbeat_interval.</summary>

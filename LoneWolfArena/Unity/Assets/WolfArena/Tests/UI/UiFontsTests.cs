@@ -180,6 +180,65 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        /// <summary>
+        /// Nor does TextCore keep a character of theirs. Each of its text generators keeps the "..." of the last text it
+        /// found one for, with that text's font asset, and ends a later cut-off text with it while that text's own font has
+        /// not drawn one. An asset destroyed meanwhile made the next cut-off label throw in the panel's update
+        /// (NullReferenceException), and the panel drew nothing more: the menus' tests failed after any test whose own
+        /// panel was drawn before them in the same Editor. Dispose makes the generators forget them (ForgetCharacters).
+        /// </summary>
+        [Test]
+        public void DisposedFontsLeaveTextCoreNoCharacterOfTheirs()
+        {
+            var own = new UiFonts();
+            var semi = own.FontAsset("semi");
+            var host = new GameObject("FontsHost");
+            try
+            {
+                var root = UiRoot.Create(host.transform, own).rootVisualElement;
+                var label = UiKit.Ellipsis(new UnityEngine.UIElements.Label("A NAME THAT IS TOO LONG FOR ITS PLACE"));
+                label.style.unityFontDefinition = UnityEngine.UIElements.FontDefinition.FromSDFFont(semi);
+                label.style.width = 60;
+                root.Add(label);
+                ScreenTree.LayOut(root);
+                Assert.That(KeptFonts(), Does.Contain(semi), "a text generator keeps the characters it found in the label's font");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+            own.Dispose();
+            foreach (var kept in KeptFonts())
+                Assert.That(kept != null, Is.True, "a character a text generator keeps still has its font asset");
+        }
+
+        /// <summary>The font assets of the characters TextCore's text generators keep (internal: UiFonts.ForgetCharacters
+        /// says where), destroyed ones too.</summary>
+        static List<FontAsset> KeptFonts()
+        {
+            const System.Reflection.BindingFlags ANY = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance
+                | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            var assembly = typeof(FontAsset).Assembly;
+            var generator = assembly.GetType("UnityEngine.TextCore.Text.TextGenerator", true);
+            var generators = new List<object> { generator.GetField("s_TextGenerator", ANY).GetValue(null) };
+            var threads = (System.Array)assembly.GetType("UnityEngine.TextCore.Text.TextHandle", true).GetField("s_Generators", ANY).GetValue(null);
+            if (threads != null)
+                foreach (object g in threads)
+                    generators.Add(g);
+            var fonts = new List<FontAsset>();
+            foreach (object g in generators)
+            {
+                if (g == null) continue;
+                foreach (string name in new[] { "m_Ellipsis", "m_Underline" })
+                {
+                    object kept = generator.GetField(name, ANY).GetValue(g);
+                    var asset = (FontAsset)kept.GetType().GetField("fontAsset", ANY).GetValue(kept);
+                    if (!(asset is null)) fonts.Add(asset);
+                }
+            }
+            return fonts;
+        }
+
         /// <summary>The atlases waiting for their Apply in TextCore's queue (FontAsset's internal
         /// k_FontAssets_AtlasTexturesUpdateQueue, found by name).</summary>
         static int Waiting()

@@ -27,6 +27,8 @@ FILES
                          cf_edge.mjs is check.mjs behind Cloudflare's edge
   azure_setup.sh         what the owner of an Azure account runs once, in Azure's own Cloud Shell
   cloudinit.mjs          what such a machine does by itself at its first start; machine.mjs: what the two share
+  many.yaml, procs.mjs   the match server on all cores of a machine: MORE CORES below
+  load.yaml              a machine that is there for the load test only: HOW MANY PLAYERS A MACHINE HOLDS below
   check.mjs              THE CHECK: plays the world from outside as two phones would
   match_only.yaml, Caddyfile.match_only
                          for later: a match host of the live game (A MATCH HOST OF THE LIVE GAME below)
@@ -39,6 +41,7 @@ THE ADDRESS
     https://<host>/<gate>/v1/...      wa-api (it sees, and the phone signs, the path without the gate)
     wss://<host>/<gate>/mqtt          the relay
     wss://<host>/v1/match/<room>      a match (without the gate: each needs its own signed ticket)
+    https://<host>/<gate>/match       how full the match server's processes are: MORE CORES below
     anything else                     404 with an empty body, always the same
   vps.mjs makes the gate at the first up and keeps the address on this computer, in the folder .lonewolf
   of the home folder, readable by its owner only: world.json (what the tool needs) and world.url (the
@@ -108,7 +111,8 @@ GOOD TO KNOW
     and no crash server here. Everything else is as this repository has it, but one number: how many
     accounts one address may make in a day, and this world in all (world.mjs NEW_ACCOUNTS), because test
     phones share an address.
-  - Every check on the machine leaves two accounts and one match in the database.
+  - Every check on the machine leaves two accounts and one match in the database; with a match server in
+    several processes four accounts and two matches for each of them.
   - The front cannot count connections by address (standard Caddy has nothing for it): the gate, its
     timeouts and the limits of its container stand there, and the match server counts its own sockets.
     A caller over IPv6 comes in through Docker's own proxy, so all of them count as one address.
@@ -118,7 +122,7 @@ GOOD TO KNOW
       processor           1 %        9 %         20 %          30 %        (of one processor)
       memory              220 MB     229 MB      242 MB        263 MB
     From nothing to healthy: 39 s, and before that about 165 MB of images; again: about 13 s.
-    compose.yaml keeps the three parts together at 1.9 processors and 2 GB at most.
+    compose.yaml keeps the three parts together at 1.9 processors and 2 GB at most (many.yaml gives more).
 
 TRYING IT HERE
   Without Docker: the tests (check.test.mjs plays a real match on a whole world, with a stand-in for the
@@ -189,6 +193,62 @@ AT ANOTHER PROVIDER (azure.mjs, linode.mjs)
   ANY OTHER MACHINE with Docker, a name of its own and ports 80 and 443 open runs the same compose.yaml with
   the first four variables (no CERTS, no here.yaml): the certificate is then a real one. The images are there
   for x86 and for Arm (tried on x86 only). Then, from here: node world/check.mjs <a file with the address>.
+
+MORE CORES (--procs N, --cores N)
+  One process of the match server uses one core, however many the machine has. With --procs N one process
+  takes all calls and N others hold the rooms, each on a core of its own; a match stays in its process to the
+  end. Three quarters of the cores are right for N: the front, which everything a player sends and gets goes
+  through, and the system need the rest. The address, the game and the database are the same, and without
+  the word everything is as it always was.
+    node world/linode.mjs up <commit> --cores 4 --go      a machine with 4 cores (or 8) in the place of 2, its
+                                                          match server in 3 (or 6) processes. It costs twice
+                                                          (or four times) as much: plan says the price
+    node world/linode.mjs up <commit> --procs 1 --go      the usual machine with 2 cores
+    node world/azure.mjs up <commit> --size Standard_D4als_v7 --procs 3 --go
+    node world/vps.mjs up <commit> --procs 3 --go         (this machine is bought with its cores)
+  N stays with every update. Another N: update <commit> --procs N --go; at Akamai (Linode) with --fresh too,
+  which makes the disk new, so the test accounts are gone then. Back to the way without processes: down, up.
+  The tool works out what the two parts may take then (procs.mjs) and lays many.yaml over compose.yaml. At
+  most: MATCH_CPUS cores, MATCH_MEM of memory and MATCH_PIDS threads for the match server, FRONT_CPUS cores
+  for the front:
+      cores   MATCH_PROCS (N)   MATCH_CPUS   MATCH_MEM   MATCH_PIDS   FRONT_CPUS
+        2            1              1.5         768m         100         0.35
+        4            3              3.5        1404m         172         1.05
+        8            6              6.5        2424m         280         2.1
+  A process that is 70 % busy, or comes late, takes no new room. When all of them are like that, new players
+  hear that the server is full, and the matches that run stay smooth.
+  HOW FULL IT IS: https://<host>/<gate>/match, numbers only (rooms, players, busy and late in percent, of each
+  process). check.mjs --procs N prints it before and during its matches, plays two for each process, and is
+  not good when one of them does not run or took no room; the tools ask it so by themselves.
+  BY HAND, on any other machine: a line of the table goes into world.env (MATCH_PROCS=3, MATCH_CPUS=3.5 and so
+  on; MATCH_FULL_AT=60 there is another number than 70), and
+    docker compose -p wolf-world -f world/compose.yaml -f world/many.yaml --env-file world.env up -d
+  The same with match_only.yaml in the place of compose.yaml, but MATCH_MEM=1536m and FRONT_CPUS=0.5 at least:
+  that file gives as much already.
+
+HOW MANY PLAYERS A MACHINE HOLDS (linode.mjs load)
+  How many play on one machine with no late moment, and whether three processes hold about three times the
+  players of one, can only be measured on a machine that does nothing else. One command rents such a machine
+  at Akamai (Linode), measures, and gives it back. From LoneWolfArena/server, with the token as for up:
+    node world/linode.mjs load <commit>         what it costs, what it makes, what it deletes: nothing is sent
+    node world/linode.mjs load <commit> --go    the whole way, about an hour. The commit has to be pushed
+    node world/linode.mjs load --away --go      deletes what is left when this computer went away in the middle
+  THE PRICE is said first. The machine (world-load, 8 cores) is 0.26 dollars an hour (22 Dec 2026), and every
+  hour that is begun counts: two, most likely, about 57 rupees with GST. An account that may not make such a
+  machine yet takes --cores 4: half the price, and one process and two are tried.
+  WHAT RUNS THERE is match/load/many.mjs: the match server on one half of the cores, phones that play on the
+  other. Matches are added until the server comes late: with one process, two and three, for 1 v 1, 4 v 4 and
+  100 players. Then the asks for a match alone, and the same phones through the front. No world, no account and
+  no key of anybody is on it, and a world that runs beside it is not touched.
+  HOW TO READ THE TABLE: "players" played in time; "against 1" is how many times those of one process that is.
+  PASS: 2.6 times with three processes, 1.8 times with two. FAIL with a little less than that can be the
+  machine and not the server: two of its cores are often two threads of one real core, and those do less than
+  two real ones. What it holds is "players" all the same. NOT VALID beside a line: the phones or another
+  program took the processor, so that line says nothing about the server. --json <file> keeps the numbers.
+  THE MACHINE ALWAYS GOES AGAIN: at the end, after an error, when its answers stop, after Ctrl+C, when the
+  window is closed, and after 3 hours whatever it does. Leave this computer on until the last line, NOTHING OF
+  THE LOAD TEST RUNS OR COSTS ANY MORE. Did the computer itself go away (no power, no network for an hour), the
+  machine may still be there and cost money: load --away --go, or in Cloud Manager: Linodes, world-load, Delete.
 
 A MATCH HOST OF THE LIVE GAME (match_only.yaml: for later, and never without the owner's yes)
   The match server's Node host (design/MATCH_SERVER.txt HOSTS AND STORAGE) behind the same kind of front,

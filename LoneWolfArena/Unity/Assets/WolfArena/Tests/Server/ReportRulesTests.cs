@@ -7,6 +7,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public sealed class ReportRulesTests
     {
         const string THEM = "0123456789abcdef0123456789abcdef";

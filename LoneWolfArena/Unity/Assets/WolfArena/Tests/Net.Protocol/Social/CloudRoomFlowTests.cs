@@ -6,8 +6,7 @@
 // first: RoomStartWith), CLOSE, KICK and a host that goes away; a wrong password, another build's gun numbers, and the
 // times a join waits: JOIN_TIMEOUT_MS with its asks again, ANSWER_WAIT_MS for an answer without a host tied,
 // HELD_GAP_MS while the host holds it ("rwait"), and its end ("rend"). What went on the wire is checked as Godot's
-// code makes and reads it (cloud.gd on main: the ask's fields, the signed answer's text, the tags). Not
-// [Category("Golden")]: the keys are only the phones' identities.
+// code makes and reads it (cloud.gd on main: the ask's fields, the signed answer's text, the tags).
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -16,6 +15,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class CloudRoomFlowTests
     {
         const string Pin = "4321";
@@ -175,7 +175,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(tickets, Is.EqualTo(2), "no second ticket");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void SoloRoom_Start_TellsTheGuestInTheRoomsOwnMessage()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -200,7 +200,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
 
         // ---------------------------------------------------------------- CLOSE, KICK, the host gone
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void Close_EveryPlayerHearsTheRoomIsClosed()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -228,7 +228,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.JoinState, Is.EqualTo("none"));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void Kick_ThePlayerIsOutAndNotLetInAgain()
         {
             var r = new MemRelay();
@@ -266,7 +266,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(c.C.InRoom(), Is.False);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void HostGoesAway_ThePlayerHearsItAfterTheGroupsTimeout()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -286,7 +286,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.JoinState, Is.EqualTo(""));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void PlayerLeaves_TheHostsRosterLosesIt()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -301,7 +301,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
 
         // ---------------------------------------------------------------- the answers a join can get
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void WrongPassword_IsAnsweredWrongOnceTheAnswerWaitIsOver()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -325,7 +325,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(Members(a), Is.EqualTo(1));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void WrongPassword_ToAJoinTiedToTheHost_CountsAtOnce()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -336,7 +336,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.JoinCard()["id"], Is.EqualTo(a.Id), "TRY ANOTHER PASSWORD asks the same host");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void FullRoom_IsAnsweredFull()
         {
             var r = new MemRelay();
@@ -352,7 +352,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(c.C.InRoom(), Is.False);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void OtherGunNumbers_HostRefusesAndPlayerReadsAnotherVersion()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -430,7 +430,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.Said.FindAll(s => s.topic.StartsWith(R + "/c/", StringComparison.Ordinal)), Is.Empty);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void SeatedPlayer_AsksNoMore_ItsGroupsBeatsTellTheRoomIsThere()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -443,7 +443,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.InRoom(), Is.True);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void HeldJoin_WaitsHeldGap_ThenRendEndsIt()
         {
             (MemRelay r, MemRelay.Phone h, MemRelay.Phone p) = TwoPhones();
@@ -467,7 +467,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(p.C.JoinState, Is.EqualTo("closed"));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void HeldJoin_FromAnyoneButTheTiedHost_CountsForNothing()
         {
             var r = new MemRelay();
@@ -484,7 +484,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(p.C.JoinState, Is.EqualTo("asking"), "another phone cannot end a join tied to its host");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void UnsignedAnswer_CountsOnlyWhenNoSignedOneCameWithinTheAnswerWait()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -562,7 +562,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         /// The card's host is ShareName() (ProfileToShare: the profile's name while it verified, else cleaned): a
         /// profile that verifies again with the same name object (GameState.Profile set to itself) is a new card at
         /// once, not when something else changes.
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void PublicRoom_TheCardsHostFollowsTheShareRule()
         {
             (MemRelay r, MemRelay.Phone a, _) = TwoPhones();

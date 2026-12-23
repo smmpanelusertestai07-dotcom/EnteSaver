@@ -10,7 +10,6 @@ using System.Globalization;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.AI;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -39,7 +38,6 @@ namespace WolfArena.App.Tests
     {
         const float PhaseWaitS = 90f;      // the longest wait for a phase (real seconds: a break is 10.5 s of real time)
 
-        Scene scene;
         GameObject root;
         Camera camera;
         string folder;
@@ -69,14 +67,7 @@ namespace WolfArena.App.Tests
         {
             if (!Services.TryGet<IUiFonts>(out _))
                 UiServices.Register();                   // (the pause menu's fonts, as the Bootstrap's services have them)
-            scene = SceneManager.CreateScene("RoundsCheck " + Time.frameCount.ToString(CultureInfo.InvariantCulture));
-            SceneManager.SetActiveScene(scene);
-            for (int i = SceneManager.sceneCount - 1; i >= 0; i--)
-            {
-                Scene other = SceneManager.GetSceneAt(i);
-                if (other != scene && other.isLoaded)
-                    yield return SceneManager.UnloadSceneAsync(other);     // (as a scene load would: nothing else in play)
-            }
+            yield return OwnScene.Only("RoundsCheck");
             NavMesh.RemoveAllNavMeshData();
             root = new GameObject("RoundsCheckSceneTests");
             camera = new GameObject("RoundsCheckSceneTests camera", typeof(Camera)).GetComponent<Camera>();

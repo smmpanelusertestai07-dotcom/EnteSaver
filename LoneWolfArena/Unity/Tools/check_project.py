@@ -27,6 +27,10 @@
   in export_presets.cfg; scripts/server_api.gd VERSION_CODE), as tests/server_unit.gd checks the Godot side:
   a pin that moves them fails here until BuildInfo.cs follows (Tools/ported_from/core.txt). A Unity folder
   without the Godot game around it (no ../project.godot) skips this.
+- Every row of Tools/port_map.tsv (the port meter's verdicts) names a function of the Godot game in the same worktree
+  (../scripts, ../autoload), once: the meter looks a verdict up by the function's name, so a row that names a
+  signal, a variable or a function since renamed counts for nothing. A Godot change that renames or drops one
+  changes its row too. Skipped without ../project.godot.
 - The culture rule (PLAN 2.9) over Assets/WolfArena/Scripts/** (the Godot game reads and writes 1.5 in every
   language, cases letters by its own rules and compares and sorts strings by code point; C# follows the phone's
   language unless told otherwise): no float / double / decimal Parse or TryParse (or Convert.ToDouble, ToSingle,
@@ -687,6 +691,54 @@ def godot_version_problems(root):
     return out
 
 
+PORT_MAP = os.path.join("Tools", "port_map.tsv")
+# A function of a GDScript file, its inner classes' too (the ones Tools/port_meter.py reads).
+GDSCRIPT_FUNC = re.compile(r"^[ \t]*(?:static[ \t]+)?func[ \t]+([A-Za-z_]\w*)[ \t]*\(", re.M)
+
+
+def port_map_problems(root):
+    """The rows of Tools/port_map.tsv against the Godot game around the Unity folder `root` (../scripts,
+    ../autoload): one line per row that names a file or a function that is not there, or one an earlier row
+    names. None without ../project.godot (a Unity folder on its own)."""
+    godot = os.path.normpath(os.path.join(root, ".."))
+    if not os.path.isfile(os.path.join(godot, "project.godot")):
+        return []
+    functions = {}      # "scripts/x.gd" -> its functions
+    for folder in ("scripts", "autoload"):
+        for base, _, files in os.walk(os.path.join(godot, folder)):
+            for name in files:
+                if name.endswith(".gd"):
+                    path = os.path.join(base, name)
+                    with open(path, encoding="utf-8", errors="replace") as f:
+                        functions[os.path.relpath(path, godot).replace(os.sep, "/")] = set(GDSCRIPT_FUNC.findall(f.read()))
+    try:
+        with open(os.path.join(root, PORT_MAP), encoding="utf-8") as f:
+            rows = f.read().split("\n")
+    except OSError as error:
+        return ["%s: cannot read it (%s): it holds the port meter's verdicts" % (PORT_MAP, error.strerror)]
+    out = []
+    seen = {}
+    for number, row in enumerate(rows, 1):
+        if number == 1 or not row:      # (the head; the end of the file)
+            continue
+        cells = row.split("\t")
+        if len(cells) != 4:
+            out.append("%s:%d: not a row (the Godot file, the function, the verdict, where the C# is; tabs between)"
+                       % (PORT_MAP, number))
+            continue
+        name, func = cells[:2]
+        if name not in functions:
+            out.append("%s:%d: the Godot game has no %s" % (PORT_MAP, number, name))
+        elif func not in functions[name]:
+            out.append("%s:%d: %s has no function %s: the port meter looks a verdict up by the function's name, so this "
+                       "row counts for nothing (name the function it means, or take it out)" % (PORT_MAP, number, name, func))
+        elif (name, func) in seen:
+            out.append("%s:%d: %s %s has a row already (line %d)" % (PORT_MAP, number, name, func, seen[name, func]))
+        else:
+            seen[name, func] = number
+    return out
+
+
 # ---- The culture rule (PLAN 2.9) --------------------------------------------------------------------------------
 CULTURE_SCOPE = os.path.join("Assets", "WolfArena", "Scripts")
 # A line that really means a culture (none should): `// culture-ok: <why>` on the line the finding names.
@@ -1241,7 +1293,7 @@ def main():
                   live_test_switch_problems, test_world_switch_problems):
         for line in check(ROOT):
             problem(line)
-    for line in godot_version_problems(ROOT) + release_table_problems(ROOT):
+    for line in godot_version_problems(ROOT) + release_table_problems(ROOT) + port_map_problems(ROOT):
         problem(line)
     for line in culture_scan(ROOT):
         problem(line)

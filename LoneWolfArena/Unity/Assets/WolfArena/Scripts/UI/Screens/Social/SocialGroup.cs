@@ -353,10 +353,10 @@ namespace WolfArena.UI
             {
                 layer = new VisualElement { name = "AskLayer", pickingMode = PickingMode.Ignore };
                 UiKit.FullRect(layer);
-                UiLayout.MarkCanvasLayer(layer);    // (lobby_net.gd ask_toast: a CanvasLayer, layer 21: it covers no SETTINGS)
+                UiLayout.MarkCanvasLayer(layer, SocialKit.ASK_LAYER);       // (it covers no SETTINGS)
                 root.Add(layer);
             }
-            layer.BringToFront();
+            UiLayout.KeepCanvasLayers(root);        // (over the notices and a popup opened since, under a match's loading)
             var p = new UiPanel { name = "AskToast" };
             p.Panel = UiKit.Chamfer(new Color(0.05f, 0.05f, 0.045f, 0.96f), 12, 2, UiColor.WithAlpha(UiKit.ACCENT, 0.9f), 14f, new[] { "tl", "br" });
             int slot = FreeToastSlot();

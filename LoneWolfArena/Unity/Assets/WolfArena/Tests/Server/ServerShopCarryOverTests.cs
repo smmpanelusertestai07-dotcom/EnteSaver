@@ -21,6 +21,7 @@ namespace WolfArena.Server.Tests
     /// order's keys are not (the integrator's D3: the list replaces them). An order Godot stops on (a value of a type
     /// its int() or String() cannot take) is left out, not quarantined, and the log says so once.
     /// </summary>
+    [Category("Golden")]
     public class ServerShopCarryOverTests
     {
         const string TestServer = "http://127.0.0.1:47841";

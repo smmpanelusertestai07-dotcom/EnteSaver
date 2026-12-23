@@ -407,7 +407,7 @@ namespace WolfArena.Game.Tests.World
 
             Match();                                         // (the level's one line in the log)
             Assert.That(lines, Has.Count.EqualTo(1));
-            Assert.That(() => Match(), UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "300 frames, five windows");
+            QuietFrame.AllocatesNothing(Match, "300 frames, five windows");
             Assert.That(g.Scale, Is.EqualTo(1.0));
         }
 

@@ -148,6 +148,11 @@ namespace WolfArena.Game.Tests
             GVec3 closest = arena.ClosestNavPoint(spawnA);
             Assert.That(Flat(closest, spawnA), Is.LessThan(1e-3), "spawn A is on the mesh (Godot's closest: itself, 0.5 m up)");
             Assert.That(closest.y, Is.InRange(0f, MapNavMesh.GODOT_FLOOR_LIFT), "Unity's mesh floats over the floor, lower than Godot's");
+            // a spot of the closing zone on the hall's floor inside the high ground's containers (nav_dump.json's
+            // under_high_ground_b_goal): the floor beside them, as Godot's, not their roof 2.6 m over it
+            GVec3 under = arena.ClosestNavPoint(new GVec3(5f, 0f, 2.6f));
+            Assert.That(under.y, Is.LessThan(MapNavMesh.GODOT_FLOOR_LIFT), "on the floor: " + V(under));
+            Assert.That(Flat(under, new GVec3(3.75f, 0f, 2.6f)), Is.LessThanOrEqualTo(0.35), "Godot's point beside the containers: " + V(under));
 
             // dummy_spot(): Godot's candidate, DUMMY_SIDES' -14 at DUMMY_DISTS' 10 m (nearer the middle, crates and the
             // container's ramp stand in the way), within SPOT_ROOM of it, on the spawn's floor

@@ -19,6 +19,7 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchClockSimTests
     {
         /// What the room saw of the phone in [From, To) of simulated time.
@@ -730,14 +731,14 @@ namespace WolfArena.Net.Protocol.Tests.Match
         /// 1 or 2 s, seeds 1 to 3 each. No tick comes early, none twice, nowhere near KICK IMPOSSIBLE (before, at 600 ms
         /// and 60 FPS: 288 to 365 early, and kicks), and from 5 s after the line is back the ticks are on time again.
         [TestCase(60.0, 450.0)]
-        [TestCase(60.0, 600.0)]
-        [TestCase(60.0, 1000.0)]
-        [TestCase(30.0, 450.0)]
-        [TestCase(30.0, 600.0)]
-        [TestCase(30.0, 1000.0)]
-        [TestCase(10.0, 450.0)]
+        [TestCase(60.0, 600.0, Category = "NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        [TestCase(60.0, 1000.0, Category = "NotOnThePhone")]
+        [TestCase(30.0, 450.0, Category = "NotOnThePhone")]
+        [TestCase(30.0, 600.0, Category = "NotOnThePhone")]
+        [TestCase(30.0, 1000.0, Category = "NotOnThePhone")]
+        [TestCase(10.0, 450.0, Category = "NotOnThePhone")]
         [TestCase(10.0, 600.0)]
-        [TestCase(10.0, 1000.0)]
+        [TestCase(10.0, 1000.0, Category = "NotOnThePhone")]
         public void AnUplinkThatSlowsAndThenDrainsSendsNothingEarly(double fps, double upMs)
         {
             foreach (double holdS in new[] { 5.0, 10.0 })

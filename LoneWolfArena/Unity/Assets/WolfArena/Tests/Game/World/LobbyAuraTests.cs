@@ -332,13 +332,19 @@ namespace WolfArena.Game.Tests.World
             Assert.That(mat.GetFloat("_Outline"), Is.EqualTo(1f));
 
             // the frame's read allocates nothing (an int compared; a fade stepped)
-            clips.PoseChoice = "lobby_hip";
-            clips.PlayLobby(true, rng);
-            Assert.That(() =>
+            QuietFrame.AllocatesNothing(() =>
             {
                 for (int i = 0; i < 20; i++)
                     frame();
-            }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not));
+            }, "20 frames from the start of another clip", () =>
+            {
+                clips.PoseChoice = CharacterClips.STANCE;
+                clips.PlayLobby(true, rng);
+                frame();
+                aura.StepFade(LobbyAura.OUTLINE_FADE + 0.1f);
+                clips.PoseChoice = "lobby_hip";
+                clips.PlayLobby(true, rng);
+            });
 
             // nothing to follow, no fade: it sleeps
             aura.StepFade(LobbyAura.OUTLINE_FADE + 0.1f);

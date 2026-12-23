@@ -13,7 +13,7 @@
 //   GroupApps.ROOM_OTHER_APP), a host of this port keeps it;
 // - the table's rules: a member never heard is not refused, one heard again as this port's is no longer, the table goes
 //   with its group.
-// Not [Category("Golden")]: Unity-only behaviour, no Godot values.
+// Unity-only behaviour, no Godot values.
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -23,6 +23,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class CloudAppsTests
     {
         static readonly string R = Cloud.ROOT;
@@ -82,7 +83,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             b.C.AnswerGroupInvite(true);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void TwoPhonesOfThisPort_EveryMessageSaysTheApp_AndNobodyIsRefused()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -101,7 +102,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(a.C.AppsHeard.Notice, Is.EqualTo(""));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AMemberOfTheGodotGame_TheLeaderNamesIt_AndThatMemberStays()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();

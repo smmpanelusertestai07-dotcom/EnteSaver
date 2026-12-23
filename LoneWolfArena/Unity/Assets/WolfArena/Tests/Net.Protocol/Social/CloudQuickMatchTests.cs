@@ -18,8 +18,7 @@
 //   what starts the session (the room's "join": _on_room, the relay lane's Cloud.RoomCrypto.cs, STEP 3b).
 // The challenge halves of the lobby's own cases (_lobby_announce, _older_builds, _floods, _inbox_classes,
 // _junk_senders) are CloudLobbyTests.cs's. The phones are LobbyPhone's (CloudLobbyTests.cs): Godot's test keys,
-// "connected" on a FakeWebSocketPeer with no relay behind it. Not [Category("Golden")]: no value is checked against a
-// golden.
+// "connected" on a FakeWebSocketPeer with no relay behind it.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -32,6 +31,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class CloudQuickMatchTests
     {
         [SetUp]

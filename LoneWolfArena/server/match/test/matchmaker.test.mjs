@@ -102,6 +102,29 @@ test('1 v 1: two players make a room; the first gets the same seat on its next a
   assert.deepEqual(mm.stats(), { waiting: {}, codes: 0, seats: 2 });
 });
 
+test('1 v 1: each seat of a quick match names the other player (vs), the same on every ask; no other room does', () => {
+  const { host, ask } = setup();
+  assert.equal('vs' in ask(1), false, 'nobody is found yet');
+  const b = ask(2);
+  assert.equal(b.vs, 'p1');
+  assert.equal(ask(1).vs, 'p2');
+  assert.equal(ask(1).vs, 'p2', 'asked again: the same');
+  assert.deepEqual(host.made[0].players.map((p) => Object.keys(p).sort()), [['account', 'slot', 'team'], ['account', 'slot', 'team']], 'the room is not told');
+  ask(3, { name: '' });
+  const d = ask(4);
+  assert.equal(typeof d.room, 'string');
+  assert.equal('vs' in d, false, 'a player without a name');
+  for (const i of [11, 12, 13]) ask(i, { mode: MODE.DUO });
+  const duo = ask(14, { mode: MODE.DUO });
+  assert.equal(typeof duo.room, 'string');
+  assert.equal('vs' in duo, false, 'a team');
+  const code = ask(21, { code: 'new' }).code;
+  ask(22, { code, team: 1 });
+  const custom = ask(21, { code, start: true });
+  assert.equal(typeof custom.room, 'string');
+  assert.equal('vs' in custom, false, 'a custom room: its players know each other');
+});
+
 test('DUO: groups play as one team, the oldest first (even a group complete only now)', () => {
   const { host, ask } = setup();
   const g = [acc(1), acc(2)];

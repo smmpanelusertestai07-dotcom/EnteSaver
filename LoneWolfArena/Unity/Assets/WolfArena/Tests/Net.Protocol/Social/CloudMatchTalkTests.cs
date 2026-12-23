@@ -35,6 +35,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         internal static void UseGameOf(MemRelay.Phone p) => Services.Register(p.Game);
     }
 
+    [Category("Golden")]
     public class CloudMatchTalkTests
     {
         const string TalkRoom = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
@@ -135,7 +136,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             return NetVoice.Encode(samples);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void EachPhoneLearnsTheOthersIdsOnTheirSeats()
         {
             Match m = Enter(false);
@@ -150,6 +151,56 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(m.A.C.VoiceMate(m.C.Id) || m.C.C.VoiceMate(m.A.Id), Is.False, "CHARLIE: the other team");
             Assert.That(m.A.C.VoiceMates(), Is.EqualTo(1));
             Assert.That(m.C.C.VoiceMates(), Is.EqualTo(0), "CHARLIE's teammate never came");
+        }
+
+        /// cloud.gd send_chat's answers to a TEAM line, asked in its order (OFF, EMPTY, WAIT, NO TEAM, OLD TEAM, ""), in the
+        /// room a match on the match server talks in.
+        [Test]
+        public void ATeamLineGetsSendChatsAnswers()
+        {
+            Match m = Enter();
+            Cloud a = m.A.C, c = m.C.C;
+            var bravo = (GDict)a.Vkeys[m.B.Id];
+            bravo["v2"] = false;                                // (a build before 1.10: it takes no TEAM lines)
+            Assert.That(a.TeamLineMates().Takers, Is.EqualTo(0L));
+            Assert.That(a.SendChat("hold here", true), Is.EqualTo("OLD TEAM"));
+            bravo["v2"] = true;
+            Assert.That(a.SendChat("   ", true), Is.EqualTo("EMPTY"));
+            Assert.That(a.SendChat("hold here", true), Is.EqualTo(""), "nothing went before it: no wait");
+            Assert.That(a.SendChat("now", true), Is.EqualTo("WAIT"));
+            Assert.That(a.SendChat("   ", true), Is.EqualTo("EMPTY"), "an empty line is told so first");
+            m.R.Run(NetChat.RATE_S - 0.2);
+            Assert.That(a.SendChat("now", true), Is.EqualTo("WAIT"));
+            m.A.Game.Settings["chat"] = false;
+            Assert.That(a.SendChat("now", true), Is.EqualTo("OFF"), "CHAT off in SETTINGS");
+            m.A.Game.Settings["chat"] = true;
+            m.R.Run(0.3);
+            Assert.That(a.SendChat("now", true), Is.EqualTo(""));
+            Assert.That(c.SendChat("anyone", true), Is.EqualTo("NO TEAM"), "CHARLIE's teammate never came");
+            m.R.Run(0.3);
+            Assert.That(m.Chat, Is.EqualTo(new[] { "B:A:team:HOLD HERE", "B:A:team:NOW" }), "BRAVO alone reads the two that went");
+            a.LeaveMatchTalk();
+            Assert.That(a.SendChat("gone", true), Is.EqualTo("OFF"), "out of the match");
+        }
+
+        /// (hud_net.gd send) The line this phone's own feed shows as YOU (NetChat.Clean) is the one the teammate reads: emoji
+        /// left out, at most MATCH_MAX characters, no space left where the cut falls on one.
+        [Test]
+        public void ATeamLineWithEmojiOrTooLongIsReadAsItsSenderSeesIt()
+        {
+            Match m = Enter();
+            Assert.That(m.A.C.SendChat("\U0001F43A \U0001F525", true), Is.EqualTo("EMPTY"), "nothing but emoji");
+            string whole = new string('W', (int)NetChat.MATCH_MAX), less = whole.Substring(1);
+            string[] typed = { "rush \U0001F525\U0001F525 b!", whole, whole + "ait", less + " \U0001F525 and more" };
+            string[] read = { "RUSH B!", whole, whole, less };
+            for (int i = 0; i < typed.Length; i++)
+            {
+                Assert.That(m.A.C.SendChat(typed[i], true), Is.EqualTo(""), typed[i]);
+                Assert.That(NetChat.Clean(typed[i], NetChat.MATCH_MAX), Is.EqualTo(read[i]), "the sender's own feed");
+                m.R.Run(NetChat.RATE_S + 0.1);
+                Assert.That(m.Chat.Count, Is.EqualTo(i + 1), "BRAVO alone reads it");
+                Assert.That(m.Chat[i], Is.EqualTo("B:A:team:" + read[i]));
+            }
         }
 
         [Test]
@@ -180,7 +231,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(m.C.C.SendChat("HELLO", true), Is.EqualTo("NO TEAM"), "CHARLIE has no teammate in the room");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void TalkWithStrangersIsOffUntilTheOwnerAnswers()
         {
             bool strangers = TalkReach.STRANGERS;
@@ -205,7 +256,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(m.Voice.Count, Is.EqualTo(1), "no voice to everyone from a stranger");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void APacketUnderAnotherMembersIdIsDropped()
         {
             Match m = Enter();
@@ -224,7 +275,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(m.Chat, Does.Contain("B:A:team:STILL HERE"), "ALPHA is still heard");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ASeatTwoIdsClaimGivesNeither()
         {
             Match m = Enter(false);
@@ -265,7 +316,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             m.C.C.Publish(Topic, m.C.C.Seal(d, id, n, Aes, Mac));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AQuietRoomIsNeitherEndedNorKeptBusy()
         {
             Match m = Enter();
@@ -284,7 +335,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(m.Ended, Is.Empty, "silence ends nothing: who left is the match server's ROSTER");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void WhatTheMatchHudReadsEveryFrameMakesNothing()
         {
             Match m = Enter();
@@ -318,7 +369,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(made, Is.EqualTo(0L), "1000 frames of the HUD's reads (" + sum + ")");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void LeavingEndsThisPhonesSessionOnly()
         {
             Match m = Enter();
@@ -333,7 +384,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(m.A.C.SendChat("BYE", true), Is.EqualTo("OFF"));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ASeatLeftForGoodIsNoTeammateMore()
         {
             Match m = Enter();
@@ -360,7 +411,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             return seats;
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ATeammatePutOutCannotOpenTheTeamsTalkAnyMore()
         {
             var m = new Match { R = new MemRelay() };
@@ -418,7 +469,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         /// R2-1: the match server sends WELCOME and ROSTER as two messages, and a phone can read them in two frames. ALPHA
         /// enters with no seat (and its pair keys made meanwhile), its seats a frame later: it says nothing before them, and
         /// once they came its tags' layout is the match's four seats and the TEAM lines go both ways.
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void SeatsThatComeAfterTheEntryStillTalkBothWays()
         {
             Match m = Phones();
@@ -448,10 +499,10 @@ namespace WolfArena.Net.Protocol.Tests.Social
         /// while its GROUP key goes at once and can reach BRAVO before CHARLIE's claim (dropped there: nobody's packet counts
         /// before its claim). BRAVO still gets both teammates' GROUP keys: it says "vp" as it learns each one.
         [TestCase(60)]
-        [TestCase(150)]
-        [TestCase(250)]
-        [TestCase(350)]
-        [TestCase(600)]
+        [TestCase(150, Category = "NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        [TestCase(250, Category = "NotOnThePhone")]
+        [TestCase(350, Category = "NotOnThePhone")]
+        [TestCase(600, Category = "NotOnThePhone")]
         public void ALateJoinerGetsEveryTeammatesGroupKey(int sinceMs)
         {
             Match m = Phones();
@@ -565,7 +616,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0L), "1000 frames (" + sum + ")");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AStrangerInTheMatchKeepsTalkToEveryoneOff()
         {
             Match m = Phones();
@@ -603,7 +654,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(n.A.C.SendChat("HI ALL"), Is.EqualTo("OFF"));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AOneVsOneKeepsTalkToEveryoneOffWithAGroupMate()
         {
             Match m = Phones();
@@ -635,7 +686,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         // OnMatchRoomCode (an accepted challenge's code, out of a session) and this lane's OnRoom (a match's talk room,
         // only while InMatchTalk). Each one ignores the other's messages.
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void InATalkRoomNoMatchCodeOrByeReachesTheLobby()
         {
             var heard = new List<string>();
@@ -710,7 +761,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             }
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void TheVoiceChannelIsMatchInTheRoom()
         {
             Match m = Enter();

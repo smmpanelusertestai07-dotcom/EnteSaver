@@ -17,6 +17,13 @@
 // Ignored when nothing listens on 127.0.0.1:47850. Nothing here talks to anything but 127.0.0.1 (LW_SERVER_URL, set for
 // the test only, points ServerApi there: a test server, ServerConfig.MaySend). A run whose own LW_SERVER_URL names a stack
 // on this machine (http://127.0.0.1:<port>) looks for that port instead (LocalMatchStack, sp-net: a lane's own port).
+//
+// THE MACHINE. The match runs by the clock, in this process's frames and in the stack's process. One of them held up for more
+// than 6 ticks makes the room skip ticks of its own (room.js CATCH_UP): those the phone sent for them come early, and some
+// twice as the phone goes back for them, though the phone did nothing wrong. So the test measures how long the match was held
+// up (Watch), and no more of the player's ticks may be early, or twice, than the hold-ups lasted: none at all on a machine that
+// keeps up. A tick counted impossible and one dropped have no such excuse. The limits count a frame as 0.1 s at the most
+// (Time.time), so they only end a test that hangs, and the stick is held until the room moved the fighter.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -25,6 +32,7 @@ using System.Net.Sockets;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
@@ -44,10 +52,19 @@ namespace WolfArena.App.Tests
         static string Api => LocalMatchStack.Api;
         const float WaitS = 30f;
 
+        /// The room makes up for this much of a hold-up at once and skips the rest of it (6 ticks: room.js CATCH_UP).
+        const double SkipMs = 6000.0 / MatchProtocol.TickHz;
+        /// The room's answer takes three frames at the most when nothing is held up: asked in one, read in the second after it.
+        const double AnswerMs = 3000.0 / 60;
+
         string urlBefore;
         int frameRateBefore;
+        int collidersBefore;
         string folder;
         readonly List<MatchClient> others = new List<MatchClient>();
+        string watched;                 // the room, while the match is watched (THE MACHINE)
+        Call watching;                  // the call to it that is out,
+        double askedAt, heldMs;         // since when, and how long the match was held up so far
 
         /// A phone's key made for the run (cloud.gd's identity: an RSA-2048 key, the id the first 32 hex of the SHA-256
         /// of its public PEM), signing as Cloud.sign_text does.
@@ -83,20 +100,44 @@ namespace WolfArena.App.Tests
         {
             urlBefore = Environment.GetEnvironmentVariable("LW_SERVER_URL");
             frameRateBefore = Application.targetFrameRate;
+            collidersBefore = Colliders();
+            watched = null;
+            watching = null;
+            heldMs = 0;
         }
 
-        [TearDown]
-        public void PutBack()
+        static int Colliders() => Object.FindObjectsByType<Collider>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+
+        /// The match's scene goes with the test (its entry, the map it built and every collider of the map), before the
+        /// services do, so that nothing in it asks for them afterwards. The classes after this one in the same Editor find
+        /// an empty scene, not a map their own rays and fighters meet.
+        [UnityTearDown]
+        public IEnumerator LeaveAnEmptyScene()
         {
             foreach (MatchClient c in others)
                 c.Close();
             others.Clear();
+            foreach (TeamArenaNetEntry e in Object.FindObjectsByType<TeamArenaNetEntry>(FindObjectsSortMode.None))
+            {
+                if (e.Match != null)
+                    e.Match.Quit();
+            }
+            yield return null;
+            Scene was = SceneManager.GetActiveScene();
+            if (was.IsValid() && was.isLoaded && was.name == SceneNames.TeamArenaNet)
+            {
+                SceneManager.SetActiveScene(SceneManager.CreateScene("TeamArenaNetSceneTests.Empty "
+                    + Time.frameCount.ToString(CultureInfo.InvariantCulture)));
+                yield return SceneManager.UnloadSceneAsync(was);
+            }
             Services.Reset();
             Environment.SetEnvironmentVariable("LW_SERVER_URL", urlBefore);
             Application.targetFrameRate = frameRateBefore;
             if (folder != null)
                 PlatformTestKit.RemoveFolder(folder);
             folder = null;
+            Assert.That(Object.FindAnyObjectByType<TeamArenaNetEntry>(), Is.Null, "the match's entry is gone with its scene");
+            Assert.That(Colliders(), Is.LessThanOrEqualTo(collidersBefore), "no collider of the match's map is left for the next class");
         }
 
         static bool Listening(int port)
@@ -153,6 +194,20 @@ namespace WolfArena.App.Tests
             double now = NowMs();
             foreach (MatchClient c in others)
                 c.Frame(now);
+            Watch(http);
+        }
+
+        /// The room is asked again as soon as its answer is there: a hold-up of the stack's process (the loop that answers is
+        /// the one that runs the room) and one of this process's frames both make the answer that is out come late.
+        void Watch(UnityHttp http)
+        {
+            if (watched == null || (watching != null && !watching.Done))
+                return;
+            double now = NowMs();
+            if (watching != null && now - askedAt > SkipMs)
+                heldMs += now - askedAt + AnswerMs;         // (and until the phone has heard of it)
+            watching = Ask(http, "GET", "/local/room?id=" + watched);
+            askedAt = now;
         }
 
         [UnityTest]
@@ -178,7 +233,9 @@ namespace WolfArena.App.Tests
             Services.Register(api);
             Services.Register<IServerLink>(api);
             Services.Register<INetFactory>(net);
-            var game = new GameState(new FileStore(folder, log), null, null, null);
+            // (its settings and profile loaded: the PREP's end saves the gun picked, and without them it threw there)
+            var game = new GameState(new FileStore(folder, log), new Clock(), null, log);
+            game.LoadAll();
             Services.Register(game);
 
             Assert.That(SceneEntry.EntryFor(SceneNames.TeamArenaNet), Is.EqualTo(typeof(TeamArenaNetEntry)), "the scene's entry");
@@ -187,11 +244,11 @@ namespace WolfArena.App.Tests
             OnlineMatch.Open(game, new SceneFlow(), 2);
             Assert.That(GameScenes.ArenaScene(game.TeamMatch), Is.EqualTo(SceneNames.TeamArenaNet), "game.gd arena_scene: an online team match");
             TeamArenaNetEntry entry = null;
-            float until = Time.realtimeSinceStartup + WaitS;
+            float until = Time.time + WaitS;
             while (entry == null || entry.Match == null)
             {
                 entry = Object.FindAnyObjectByType<TeamArenaNetEntry>();
-                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "TeamArenaNetEntry begins the online match");
+                Assert.That(Time.time, Is.LessThan(until), "TeamArenaNetEntry begins the online match");
                 yield return null;
             }
             OnlineMatch match = entry.Match;
@@ -200,23 +257,23 @@ namespace WolfArena.App.Tests
 
             // the seats: the player's through its search; once it waits in the queue, the stack's three phones ask for
             // the room's other seats (wa-api's matchmaker makes the DUO room of the four)
-            until = Time.realtimeSinceStartup + WaitS;
+            until = Time.time + WaitS;
             while (match.State == OnlineMatchState.Searching && match.Search.Lobby.IsEmpty())
             {
                 Pump(api, http);
                 Assert.That(match.State, Is.Not.EqualTo(OnlineMatchState.Failed), "the search: " + match.Err);
-                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the search's first answer (" + match.Search.State + ", "
+                Assert.That(Time.time, Is.LessThan(until), "the search's first answer (" + match.Search.State + ", "
                     + match.Search.Asks + " asks, err '" + match.Search.Err + "')");
                 yield return null;
             }
             Call seatsAsked = Ask(http, "POST", "/local/seats", "{\"mode\":2,\"n\":3}");
-            until = Time.realtimeSinceStartup + WaitS;
+            until = Time.time + WaitS;
             while (!seatsAsked.Done || match.State == OnlineMatchState.Searching)
             {
                 Pump(api, http);
                 Assert.That(match.State, Is.Not.EqualTo(OnlineMatchState.Failed), "the search: " + match.Err);
                 Assert.That(!seatsAsked.Done || seatsAsked.Text.Contains("\"seats\""), Is.True, "/local/seats: " + seatsAsked.Text);
-                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "a seat within " + WaitS + " s (search " + match.Search.State + ", "
+                Assert.That(Time.time, Is.LessThan(until), "a seat within " + WaitS + " s (search " + match.Search.State + ", "
                     + match.Search.Asks + " asks, err '" + match.Search.Err + "'; the stack's phones: "
                     + (seatsAsked.Done ? seatsAsked.Text : "asking") + ")");
                 yield return null;
@@ -229,6 +286,7 @@ namespace WolfArena.App.Tests
             Assert.That(mine.Url, Does.StartWith("ws://127.0.0.1:"), "the local host's seat (MatchSocket.AllowLocalWs: a local test server's)");
             Assert.That(match.Session.AllowLocalWs, Is.True);
             Assert.That(match.Search.Asks, Is.GreaterThanOrEqualTo(1));
+            watched = mine.Room;
             foreach (object o in seats)
             {
                 var s = (GDict)o;
@@ -241,12 +299,12 @@ namespace WolfArena.App.Tests
 
             // the match starts: everyone here and READY, then the round (PREP: the barriers up, moving allowed)
             MatchClient me = match.Session.Client;
-            until = Time.realtimeSinceStartup + WaitS;
+            until = Time.time + WaitS;
             while (!(me.View.HasRound && me.View.Phase != MatchPhase.Lobby && me.Own.Has))
             {
                 Pump(api, http);
                 Assert.That(match.State, Is.Not.EqualTo(OnlineMatchState.Over), "the socket ended: " + match.End + " " + match.Kick);
-                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the match starts (phase " + me.View.Phase + ", WELCOME "
+                Assert.That(Time.time, Is.LessThan(until), "the match starts (phase " + me.View.Phase + ", WELCOME "
                     + me.View.HasWelcome + ", READY sent " + me.ReadySentOnSocket + ")");
                 yield return null;
             }
@@ -254,20 +312,23 @@ namespace WolfArena.App.Tests
             Assert.That(me.View.Slot, Is.EqualTo(mine.Slot), "WELCOME's slot: the seat's");
             Assert.That(me.View.Team, Is.EqualTo(mine.Team));
 
-            // the player's stick: forward for 2 s (the controls off: the test's hand on Wish)
+            // the player's stick: forward for 2 s, and on until the room moved the fighter (the controls off: the test's
+            // hand on Wish)
             entry.Controls.enabled = false;
             double x0 = me.Own.X, z0 = me.Own.Z;
+            double Moved() => Math.Sqrt((me.Own.X - x0) * (me.Own.X - x0) + (me.Own.Z - z0) * (me.Own.Z - z0));
             match.Session.Wish.MoveY = 1.0;
-            float moveUntil = Time.realtimeSinceStartup + 2f;
-            while (Time.realtimeSinceStartup < moveUntil)
+            float began = Time.time;
+            until = began + WaitS;
+            while (Time.time < began + 2f || (Moved() <= 1.0 && Time.time < until))
             {
                 Pump(api, http);
                 yield return null;
             }
             match.Session.Wish.MoveY = 0.0;
-            double moved = Math.Sqrt((me.Own.X - x0) * (me.Own.X - x0) + (me.Own.Z - z0) * (me.Own.Z - z0));
-            Debug.Log("WolfArena test: online: the stick moved the fighter " + moved.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
-                + " m on the room in 2 s (phase " + me.View.Phase + ")");
+            double moved = Moved();
+            Debug.Log("WolfArena test: online: the stick moved the fighter " + moved.ToString("0.00", CultureInfo.InvariantCulture)
+                + " m on the room in " + (Time.time - began).ToString("0.0", CultureInfo.InvariantCulture) + " s (phase " + me.View.Phase + ")");
             Assert.That(moved, Is.GreaterThan(1.0), "the room moved the player's fighter by its INPUTs (YOUR STATE)");
             Assert.That(match.Session.Me, Is.Not.Null);
             Assert.That(match.Session.Me.gameObject.activeSelf, Is.True, "the player's capsule");
@@ -288,11 +349,11 @@ namespace WolfArena.App.Tests
             // the player leaves: LEAVE, then the socket closes here (MatchSocket.Leave: End Closed; the room ends the slot on
             // its side, its report below says left); then the others
             match.Leave();
-            until = Time.realtimeSinceStartup + WaitS;
+            until = Time.time + WaitS;
             while (match.State != OnlineMatchState.Over)
             {
                 Pump(api, http);
-                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the match is over after LEAVE");
+                Assert.That(Time.time, Is.LessThan(until), "the match is over after LEAVE");
                 yield return null;
             }
             Assert.That(match.Left, Is.True);
@@ -300,11 +361,11 @@ namespace WolfArena.App.Tests
             Assert.That(match.End, Is.EqualTo(MatchSocketEnd.Closed), "the socket closed here after LEAVE");
             foreach (MatchClient c in others)
                 c.Leave();
-            until = Time.realtimeSinceStartup + WaitS;
+            until = Time.time + WaitS;
             while (others.Exists(c => c.Socket.State != MatchSocketState.Closed))
             {
                 Pump(api, http);
-                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the others leave too");
+                Assert.That(Time.time, Is.LessThan(until), "the others leave too");
                 yield return null;
             }
 
@@ -313,14 +374,14 @@ namespace WolfArena.App.Tests
             // host's report
             GDict mineThere = null;
             string roomText = "";
-            until = Time.realtimeSinceStartup + WaitS;
+            until = Time.time + WaitS;
             while (true)
             {
                 Call roomAsked = Ask(http, "GET", "/local/room?id=" + mine.Room);
                 while (!roomAsked.Done)
                 {
                     Pump(api, http);
-                    Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the stack answers");
+                    Assert.That(Time.time, Is.LessThan(until), "the stack answers");
                     yield return null;
                 }
                 GDict room = Parse(roomAsked, "/local/room");
@@ -338,9 +399,9 @@ namespace WolfArena.App.Tests
                 Assert.That(mineThere, Is.Not.Null, "the player's account in the room: " + roomText);
                 if (allLeft)
                     break;
-                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the room ends every slot after LEAVE: " + roomText);
-                float askAgain = Time.realtimeSinceStartup + 0.2f;
-                while (Time.realtimeSinceStartup < askAgain)
+                Assert.That(Time.time, Is.LessThan(until), "the room ends every slot after LEAVE: " + roomText);
+                float askAgain = Time.time + 0.2f;
+                while (Time.time < askAgain)
                 {
                     Pump(api, http);
                     yield return null;
@@ -350,17 +411,27 @@ namespace WolfArena.App.Tests
             while (!reportAsked.Done)
             {
                 Pump(api, http);
-                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the stack answers");
+                Assert.That(Time.time, Is.LessThan(until), "the stack answers");
                 yield return null;
             }
-            Debug.Log("WolfArena test: online: the room's counts of the player's ticks: " + GodotJson.Stringify(mineThere.Get("counts")));
+            watched = null;
+            while (!watching.Done)
+            {
+                Pump(api, http);
+                Assert.That(Time.time, Is.LessThan(until), "the stack answers");
+                yield return null;
+            }
+            long heldTicks = (long)Math.Ceiling(heldMs * MatchProtocol.TickHz / 1000.0);
+            string said = GodotJson.Stringify(mineThere.Get("counts")) + ", the match held up for " + heldTicks.ToString(CultureInfo.InvariantCulture)
+                + " ticks";
+            Debug.Log("WolfArena test: online: the room's counts of the player's ticks: " + said);
             Assert.That(GV.Truthy(mineThere.Get("joined")), Is.True);
             Assert.That(GV.Truthy(mineThere.Get("left")), Is.True, "left");
             var counts = (GDict)mineThere.Get("counts");
-            Assert.That(GV.Int(counts.Get("impossible", 0L)), Is.EqualTo(0), "no tick the room counts impossible");
-            Assert.That(GV.Int(counts.Get("duplicate", 0L)), Is.EqualTo(0), "no tick sent twice");
-            Assert.That(GV.Int(counts.Get("early", 0L)), Is.EqualTo(0), "no tick sent early");
-            Assert.That(GV.Int(counts.Get("dropped", 0L)), Is.EqualTo(0), "no tick the room dropped");
+            Assert.That(GV.Int(counts.Get("impossible", 0L)), Is.EqualTo(0), "no tick the room counts impossible: " + said);
+            Assert.That(GV.Int(counts.Get("dropped", 0L)), Is.EqualTo(0), "no tick the room dropped: " + said);
+            Assert.That(GV.Int(counts.Get("duplicate", 0L)), Is.LessThanOrEqualTo(heldTicks), "no tick sent twice (THE MACHINE): " + said);
+            Assert.That(GV.Int(counts.Get("early", 0L)), Is.LessThanOrEqualTo(heldTicks), "no tick sent early (THE MACHINE): " + said);
             GDict report = Parse(reportAsked, "/local/report");
             Assert.That((List<object>)report.Get("actions"), Is.Empty, "no ban, no kick for cheating: " + GodotJson.Stringify(report));
         }

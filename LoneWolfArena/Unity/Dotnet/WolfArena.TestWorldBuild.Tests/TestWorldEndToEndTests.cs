@@ -129,6 +129,7 @@ namespace WolfArena.TestWorldBuild.Tests
             public Line(Front front) => this.front = front;
 
             public string[] SupportedProtocols { get; set; } = Array.Empty<string>();
+            public string[] HandshakeHeaders { get; set; } = Array.Empty<string>();
             public double HeartbeatInterval { get; set; }
             public int InboundBufferSize { get; set; } = 65535;
             public int OutboundBufferSize { get; set; } = 65535;
@@ -212,6 +213,7 @@ namespace WolfArena.TestWorldBuild.Tests
             public int GetCloseCode() => code;
             public string GetCloseReason() => "";
             public string GetSelectedProtocol() => "";
+            public int GetHandshakeStatus() => 0;
         }
 
         // ------------------------------------------------------------------ the phones

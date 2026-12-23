@@ -118,6 +118,23 @@ namespace WolfArena.Server
             });                                                                                         // REFEREE
         }
 
+        /// What the server settled of a challenge whose match no results screen reports (ServerApi.ReadPaidEnd): WAITING_LINE at
+        /// once, then its outcome line for this player (the first read at once, the next ones ReadOutcome's).
+        internal static void ReadSettled(ServerApi api, string tid, long fee, string me, Action<string> onLine)   // REFEREE
+        {
+            onLine(ServerApi.WAITING_LINE);                                                             // REFEREE
+            if (tid == "")                                                                              // REFEREE
+                return;                                                                                 // REFEREE
+            api.Request("GET", "/v1/t/" + tid, null, r =>                                               // REFEREE
+            {
+                string line = r.Ok ? ServerApi.PageLine(r.Data, me, fee) : ServerApi.WAITING_LINE;      // REFEREE
+                if (line != ServerApi.WAITING_LINE)                                                     // REFEREE
+                    onLine(line);                                                                       // REFEREE
+                else                                                                                    // REFEREE
+                    ReadOutcome(api, tid, fee, me, ServerApi.RESULT_TRIES, onLine);                     // REFEREE
+            });                                                                                         // REFEREE
+        }
+
         /// (_read_outcome) GET /v1/t/<tid> RESULT_GAP_S later (a timer of the frame loop: CreateTimer), up to `tries`
         /// times, until it says the line; LATER_LINE after the last read, or at once for Godot's tests' client (in no
         /// tree). A null onLine: nothing.
@@ -250,6 +267,21 @@ namespace WolfArena.Server
             paidResult.ReportResult(this, win, cheat, onLine);                                          // REFEREE
             if (Flag(Paid, "reported"))                                                                 // REFEREE
                 UnbindPaid();                                                                           // REFEREE
+        }
+
+        GDict paidEnd;                                                                                  // REFEREE (UnbindPaid: the match server's paid match whose result no results screen asked for; null none)
+
+        /// The lobby's: the match server's paid match that was on here ended with no results screen: onLine gets what the server
+        /// settled of it (WAITING_LINE at once, then the prize, ENTRY LOST, the fee back or LATER_LINE). Once a match. False: there is
+        /// none, or no onLine (nobody to tell: it is let go). Not in Godot (gap_money.txt A PAID MATCH WITHOUT RESULTS).
+        public bool ReadPaidEnd(Action<string> onLine)                                                  // REFEREE
+        {
+            GDict was = paidEnd;                                                                        // REFEREE
+            paidEnd = null;                                                                             // REFEREE
+            if (was == null || onLine == null)                                                          // REFEREE
+                return false;                                                                           // REFEREE
+            PhoneVotes.ReadSettled(this, TextAt(was, "tid") ?? "", IntAt(was, "fee", 0), Cloud != null ? Cloud.MyId : "", onLine);   // REFEREE
+            return true;                                                                                // REFEREE
         }
 
         /// The side a results screen reports as the winner (win_team): this player's side (`myTeam`, 0 BLUE, 1 ORANGE)

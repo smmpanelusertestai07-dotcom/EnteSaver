@@ -289,7 +289,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             Assert.That(files.Ops, Is.EqualTo(KeySaved), "nor saved again");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void TheLogSaysHowLongTheNewKeyTookAndNothingOfIt()
         {
             // [Unity only] the login shows CREATING... while the key is made: its seconds are in the log (CryptoKey.MadeHow)
@@ -388,7 +388,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ALookUpStillRunningHoldsBackTheFirstKey()
         {
             // _begin_identity: nothing begins while DeviceRestore is busy (a look-up of an earlier begin still
@@ -408,7 +408,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             Assert.That(c.HasIdentity(), Is.True);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void WithNoRestoreLinkTheNewKeyIsUsedAtOnce()
         {
             // Restore is null until RegisterNet gives the server lane's DeviceRestore: nothing to look up
@@ -676,7 +676,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ATmpLeftByARunStoppedWhileItSavedIsNoKeyFile()
         {
             // a .tmp cut short (the app killed while it saved) and no key file: a first run, nothing quarantined;
@@ -697,7 +697,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             Assert.That(Ascii(files.Files[KeyPath]), Is.EqualTo(c.Key.SaveToString()));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AKeyFileThatAppearsWhileTheNewKeyIsMadeIsNeverWrittenOver()
         {
             // no build writes one meanwhile; were one there, it is the account: the new key is dropped
@@ -716,7 +716,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             Assert.That(restore.Calls, Is.EqualTo(new[] { "begin_lookup" }), "no copy taken, nothing settled: not a first run after all");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AKeyThatCouldNotBeMadeIsBegunAgainOnTheNextAsk()
         {
             // Godot's generate_rsa gives null where it fails (the next _begin_identity begins again); the system's

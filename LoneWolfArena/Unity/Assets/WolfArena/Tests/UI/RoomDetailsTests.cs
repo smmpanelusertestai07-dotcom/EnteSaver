@@ -23,6 +23,7 @@ namespace WolfArena.UI.Tests
         UiFonts fonts;
         GodotWindow window;
         RoomsScreen page;
+        long clock;
 
         [SetUp]
         public void SetUp()
@@ -35,7 +36,8 @@ namespace WolfArena.UI.Tests
             Services.Register<IAudio>(audio);
             link = new FakeRoomsLink();
             server = new FakeRoomsServer();
-            page = new RoomsScreen(link, server, new RoomsEnv { Ticks = () => 5_000_000 });
+            clock = 5_000_000;
+            page = new RoomsScreen(link, server, new RoomsEnv { Ticks = () => clock });
         }
 
         [TearDown]
@@ -319,6 +321,75 @@ namespace WolfArena.UI.Tests
             Assert.That(page.Q("DetailsPool").Q<Label>("Text").text, Is.EqualTo((size * 20) + " DIAMONDS"));
             Assert.That(page.Q("DetailsCoins").Q<Label>("Text").text, Is.EqualTo("100 COINS"));
             Assert.That(JoinShows(), Is.EqualTo("JOIN FOR 10"));
+        }
+
+        /// `n` seconds of the open sheet (its look at the room once a second).
+        void Seconds(int n)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                clock += 1000;
+                page.DetailsTick();
+            }
+        }
+
+        /// The server's page of a paid room is asked for every 8 s, and once at once when a new list says that the room is gone or that its
+        /// players changed. (A room that was gone was asked for every second.)
+        [Test]
+        public void APaidRoomsPageIsAskedForAtOnceOnlyWhenTheListSaysSo()
+        {
+            window = new GodotWindow(fonts);
+            window.Show(page);
+            server.Open = new List<object> { Paid(2, 1, 10) };
+            server.PageNow = new GDict { ["state"] = "open", ["deadline"] = 0L, ["paid"] = 1L, ["names"] = new List<object>(), ["host_in"] = true, ["pot"] = 40L };
+            page.Flow.RoomsPaid = true;
+            page.Open("rooms");
+            page.Q<UiButton>("PaidDetails_483920").EmitPressed();
+            page.DetailsTick();
+            Assert.That(server.PageAsks, Is.EqualTo(new[] { "t1" }), "asked for as the sheet opens");
+            Seconds(7);
+            Assert.That(server.PageAsks.Count, Is.EqualTo(1));
+            Seconds(1);
+            Assert.That(server.PageAsks.Count, Is.EqualTo(2), "every 8 s");
+            server.Open = new List<object>();
+            Seconds(1);
+            Assert.That(server.PageAsks.Count, Is.EqualTo(3), "gone from the list: at once");
+            Assert.That(page.DetailsState, Is.EqualTo("open"), "its page says that it is open: the list is the older one");
+            Seconds(7);
+            Assert.That(server.PageAsks.Count, Is.EqualTo(3), "and not every second");
+            Seconds(1);
+            Assert.That(server.PageAsks.Count, Is.EqualTo(4));
+            server.Open = new List<object> { Paid(2, 2, 10) };
+            server.PageNow["paid"] = 2L;
+            Seconds(1);
+            Assert.That(server.PageAsks.Count, Is.EqualTo(5), "its players changed: at once");
+            Assert.That(Word("DetailsCount"), Is.EqualTo("2 / 4"));
+            Seconds(3);
+            Assert.That(server.PageAsks.Count, Is.EqualTo(5));
+        }
+
+        /// Another paid room of the same host, or one that took the same number, is not the one on the sheet: that one is gone.
+        [Test]
+        public void AHostsNextPaidRoomIsNotTheOneOnTheSheet()
+        {
+            window = new GodotWindow(fonts);
+            window.Show(page);
+            server.Open = new List<object> { Paid(1, 1, 10) };
+            page.Flow.RoomsPaid = true;
+            page.Open("rooms");
+            page.Q<UiButton>("PaidDetails_483920").EmitPressed();
+            page.DetailsTick();
+            GDict next = Paid(1, 2, 50);
+            next["tid"] = "t2";
+            server.Open = new List<object> { next };
+            server.PageNow = new GDict { ["state"] = "gone" };
+            Seconds(1);
+            Assert.That(page.Q("DetailsEntry").Q<Label>("Text").text, Is.EqualTo("10 COINS"));
+            Assert.That(Word("DetailsState"), Is.EqualTo("ROOM CLOSED"));
+            Assert.That(page.Q<UiButton>("DetailsJoin").Disabled, Is.True);
+            Assert.That(server.PageAsks, Is.EqualTo(new[] { "t1", "t1" }));
+            Seconds(20);
+            Assert.That(server.PageAsks.Count, Is.EqualTo(2), "known: not asked for again");
         }
 
         /// Too few coins: the note says how many are missing, in red (room_details.gd _show).

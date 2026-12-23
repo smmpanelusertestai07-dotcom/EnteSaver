@@ -112,9 +112,9 @@ namespace WolfArena.Server
         public const double CFG_SOON_S = 30.0;
         public const double CFG_NOW_S = 2.0;
         public static readonly IReadOnlyList<string> CFG_BAD_PATHS = new[] { "/v1/t/create", "/v1/buy", "/v1/withdraw" };
-        /// server_api.gd VERSION_CODE at the pin (compared with the server's min_version_code: UpdateNeeded): a ported
-        /// constant, never the Unity test app's versionCode (1000 + n); at the switch-over it becomes the release's
-        /// versionCode, as the Godot game keeps the two equal (export_presets.cfg's version/code; BuildInfo.VersionCode).
+        /// server_api.gd VERSION_CODE at the pin (BuildInfo.VersionCode): what this game says it is, in every build, a
+        /// release of the Unity game too. Godot compares the server's min_version_code with it; here the installed
+        /// app's own code is compared (InstalledCode), which a release of this game has above it.
         /// (hello's "ver" is the version NAME, BuildInfo.Version: HelloBody.)
         public const long VERSION_CODE = 32;
         /// What a setting may be (clean_cfg; at least what the server lets the owner set, server/src/settings.js):
@@ -310,7 +310,8 @@ namespace WolfArena.Server
         /// The paid challenge this phone is in (empty: none): {tid, fee, code, host, role, size, name, public, team,
         /// players, started, started_ms, lobby, invited, reported, beat_over} (CreateChallenge or JoinChallenge make it,
         /// FollowPaid follows it, MatchStarting or StartChallenge start it; set: tests only). Not at the pin (G1, the
-        /// paid guard: ServerApi.Paid.cs): a new one, or none, has no match bound to it (PaidBound) and no START roster.
+        /// paid guard: ServerApi.Paid.cs): a new one, or none, has no match bound to it (PaidBound) and no seat asked for
+        /// (SeatLeft). One the server gave back (TakeBack) has its `rules` too.
         public GDict Paid
         {
             get => paid;
@@ -318,7 +319,8 @@ namespace WolfArena.Server
             {
                 paid = value;
                 paidBound = false;
-                startRoster = null;
+                seatMs = NO_SEAT;
+                stray = "";                          // (the server's word of before is old now)
             }
         }
         GDict paid = new GDict();
@@ -363,6 +365,7 @@ namespace WolfArena.Server
 
         GDict cfg;
         long lastSentTs;                                     // (_last_ts) the time of the newest call signed here
+        bool serverTime;                                     // this phone's date is wrong (409 "clock"): this run signs with the server's
         /// (_win_known) an answer said the WINNING part (or the whole account without one: 0).
         internal bool WinKnown;
         /// (_cfg_t) the next GET /v1/status, s (counts down while the lobby shows; tests hold it still).
@@ -409,8 +412,10 @@ namespace WolfArena.Server
         /// A request's time: the clock in ms, and always above the last one sent.
         public static long NextTs(long nowMs, long last) => Wa1.NextTs(nowMs, last);
 
-        /// What the game says for an error code of the server ("" for none).
-        public static string ErrText(string err)
+        /// What the game says for an error code of the server ("" for none). data: its whole answer, whose fields may say
+        /// more than the code (AnswerText), and whose own words a code this build does not know is said with; without
+        /// them NO_ANSWER, as in Godot.
+        public static string ErrText(string err, GDict data = null)
         {
             if (string.IsNullOrEmpty(err))
                 return "";
@@ -418,7 +423,10 @@ namespace WolfArena.Server
                 return OTHER_APP_TEXT;              // [sp-coins] the paid rooms across apps (not in Godot's ERR_TEXT)
             if (err == DAY_CAP_ERR)
                 return DAY_CAP_TEXT;
-            return ERR_TEXT.TryGetValue(err, out string text) ? text : NO_ANSWER;
+            string said = data == null ? "" : KnowsErr(err) ? AnswerText(err, data) : ServersWords(data);
+            if (said != "")
+                return said;
+            return ERR_TEXT.TryGetValue(err, out string text) || MORE_ERR_TEXT.TryGetValue(err, out text) ? text : NO_ANSWER;
         }
 
         /// NO_ANSWER, or DAY_CAP_TEXT while the latest answer was Cloudflare's daily cap page (DayCapped).
@@ -433,10 +441,11 @@ namespace WolfArena.Server
         public static bool IsDayCapPage(string text) => !string.IsNullOrEmpty(text) && dayCapPage.IsMatch(text);
 
         /// The signed headers of a request (X-WA-Id, X-WA-Ts, X-WA-Sig; a POST's Content-Type), its time taken now
-        /// (NextTs over Cloud.unix_ms(): the clock's UnixMs).
+        /// (NextTs over Cloud.unix_ms(): the clock's UnixMs; once the server refused this phone's date, 409 "clock",
+        /// the server's own time: serverTime).
         public string[] HeadersFor(ICloudLink cloud, string method, string path, string body)
         {
-            long ts = NextTs(clock.UnixMs, lastSentTs);
+            long ts = NextTs(clock.UnixMs + (serverTime ? ServerOffset : 0), lastSentTs);
             lastSentTs = ts;
             return SignedHeaders(cloud, method, path, body, ts);
         }

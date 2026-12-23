@@ -6,6 +6,7 @@ namespace WolfArena.Server.Tests
 {
     /// <summary>Ported from tests/server_unit.gd (_signing, _base_path). Against Godot's own outputs:
     /// Wa1GoldenTests.</summary>
+    [Category("Golden")]
     public class Wa1Tests
     {
         const string EmptySha = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";

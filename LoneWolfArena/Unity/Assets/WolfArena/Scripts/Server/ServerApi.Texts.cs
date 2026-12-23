@@ -35,9 +35,12 @@ namespace WolfArena.Server
         public static string PackText(GDict p) =>
             GStr.StripEdges(GStr.Format("%d COINS %s", GV.Int(p.Get("coins", 0L)), InrText(p.Get("inr", 0L))));
 
-        /// What BUY COINS says for an error code.
-        public static string BuyErrText(string err) =>
-            err != null && BUY_ERR_TEXT.TryGetValue(err, out string text) ? text : ErrText(err);
+        /// What BUY COINS says for an error code; data: the whole answer (its own reason: AnswerText).
+        public static string BuyErrText(string err, GDict data = null)
+        {
+            string said = data != null && err != null ? AnswerText(err, data) : "";
+            return said == "" && err != null && BUY_ERR_TEXT.TryGetValue(err, out string text) ? text : ErrText(err, data);
+        }
 
         /// What WITHDRAW says for an error code; data: the answer, for 402 "buy" {need, bought} (whole rupees: what
         /// the rule needs bought in all, and what this account has bought so far) how much more to buy. A code it
@@ -51,7 +54,7 @@ namespace WolfArena.Server
                 if (need > 0)
                     return bought > 0 && bought < need ? GStr.Format(WITHDRAW_BUY_MORE_FMT, need - bought) : GStr.Format(WITHDRAW_BUY_FMT, need);
             }
-            return err != null && WITHDRAW_ERR_TEXT.TryGetValue(err, out string text) ? text : ErrText(err);
+            return err != null && WITHDRAW_ERR_TEXT.TryGetValue(err, out string text) ? text : ErrText(err, data);
         }
 
         /// A withdrawal's state as its chip says it (REQUESTED, PAID, REJECTED).

@@ -15,6 +15,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class CloudRoomCodeTests
     {
         const string Pin = "4321";
@@ -78,7 +79,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
 
         // ---------------------------------------------------------------- the START and the code
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void SoloRoom_StartIsTheRoomsOwnMessage_NoChallengeAndNoWordOfOne()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, _) = Room(1);
@@ -106,7 +107,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(a.C.RoomNotice + b.C.RoomNotice, Is.EqualTo(""));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void DuoRoom_TheHostsCodeReachesEveryPlayerInTheRoom()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, MemRelay.Phone c) = Room(2, true);
@@ -122,7 +123,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.SendMatchCode("room", Code), Is.False, "only the host sends it");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void TheCodeIsTheStartToo_ForAPhoneThatMissedIt()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, _) = Room(2);
@@ -146,7 +147,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(Status(b), Is.Not.EqualTo("in_match"));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void OnlyTheHostsOwnWordCounts()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, MemRelay.Phone c) = Room(2, true);
@@ -189,7 +190,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(heard, Has.Count.EqualTo(4), "the old code sent again counts for nothing");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ACodeCountsOnlyForAPlayerStillInThatRoom()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, MemRelay.Phone c) = Room(2, true);
@@ -345,7 +346,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(changed, Is.EqualTo(1));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void TheRoomItsHostClosedForTheMatch_KeepsItsRulesTheHostsNameAndThisPhonesSide()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, _) = Room(1);
@@ -385,7 +386,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.HeldRoomNotice() + b.C.RoomNotice, Is.EqualTo(""));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AKickAfterTheStartIsSaidAtOnce()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, _) = Room(2);
@@ -397,7 +398,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.HeldRoomNotice(), Is.EqualTo(""));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AStartThatDidNotGo_TheRoomIsAsBefore()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, _) = Room(2);
@@ -419,7 +420,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.RoomNotice, Is.EqualTo("THE HOST CLOSED ROOM " + id), "a plain CLOSE ROOM is said at once");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ARosterThatSaysTheMatchStarted_IsTheStartForAPhoneThatMissedIt()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, _) = Room(1);

@@ -7,9 +7,8 @@
 // the environment's ambient light (WorldAmbient) on the diffuse only (the Godot environment's reflected light is
 // disabled: no reflections). sunLit 0 is a wall: map_builder.gd's sun and fill light leave LAYER_WALLS out of their cull
 // masks. The fog and the tone are WorldLook.hlsl's (WorldOutputLit, at the end of each fragment), which needs the sun's
-// light apart from the rest: Godot draws the sun in a pass of its own when it casts shadows. The fill's specular is
-// map_builder.gd's light_specular 0.2 (_WorldFillSpecular; the map's only additional light is its fill), which the
-// renderer counts twice for a lamp (light_data.specular_amount = light_specular x 2.0; the sun's once).
+// light apart from the rest: Godot draws the sun in a pass of its own when it casts shadows. How much of its highlight a
+// light gives is WORLD_SUN_SPECULAR's and WorldLightSpecular's (the shield wall's ice takes them too: ShieldIce.shader).
 // The lobby's stage has its own sums (WorldStage.hlsl), in the variants with _WORLD_STAGE.
 // Ported from the Godot Engine (the dielectric reflectance F0 and the diffuse of light_compute:
 // drivers/gles3/shaders/scene.glsl), MIT: Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md);
@@ -27,6 +26,14 @@ float4 _WorldAmbientBelow2;
 float4 _WorldAmbientAbove;       // the same above the horizon
 float4 _WorldAmbientAbove2;
 float _WorldFillSpecular;        // the fill light's light_specular (MapBuilder; the lobby's lights': LobbyLook)
+
+// How much a light's highlight counts: Godot's light_specular as its Compatibility renderer hands it to light_compute. A
+// DirectionalLight3D's goes there once (its default is 1.0: the sun's; the map's fill has 0.2), a lamp's twice
+// (specular_amount = light_specular x 2.0; an OmniLight3D's and a SpotLight3D's default is 0.5). The game's own pictures
+// of each: Goldens/World/highlight_dump.json, HighlightTests.
+#define WORLD_SUN_SPECULAR 1.0
+#define WORLD_LAMP_SPECULAR 1.0
+
 // [sp-lineup] The punctual light Godot's Compatibility renderer draws in an additive pass of its own because it casts
 // shadows (the lobby's key light from MEDIUM up: LobbyLook): xyz its position, w 1 while it does (0: none). WorldLit
 // hands its light on where WorldOutputLit puts such a pass, and the main light, which then casts none, to the base pass.
@@ -49,6 +56,23 @@ bool WorldIsOwnLight(uint i)
 #endif
     float3 d = p - _WorldOwnLight.xyz;
     return dot(d, d) < 1e-4;
+}
+
+// How much the highlight of the object's additional light i counts: the map's fill's (the only directional one: URP keeps
+// a 0 in its position's w) or a lamp's (a shot's flash, an explosion's light).
+half WorldLightSpecular(uint i)
+{
+#if USE_CLUSTER_LIGHT_LOOP
+    int index = (int)i;
+#else
+    int index = GetPerObjectLightIndex(i);
+#endif
+#if USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
+    float lamp = _AdditionalLightsBuffer[index].position.w;
+#else
+    float lamp = _AdditionalLightsPosition[index].w;
+#endif
+    return lamp < 0.5 && _WorldLookOn > 0.5 ? (half)_WorldFillSpecular : (half)WORLD_LAMP_SPECULAR;
 }
 
 // The environment's ambient light for a surface facing normalWS (unit): Godot's sky ambient (map_builder.gd: the
@@ -92,17 +116,16 @@ half3 WorldLit(half3 albedo, half alpha, half metallic, half specular, half roug
     half3 direct = 0.0h;
     half3 own = 0.0h;                // [sp-lineup] _WorldOwnLight's
 #if defined(_ADDITIONAL_LIGHTS)
-    half fillSpecular = _WorldLookOn > 0.5 ? 2.0h * (half)_WorldFillSpecular : 1.0h;
     uint count = GetAdditionalLightsCount();
     for (uint i = 0u; i < count; ++i)
     {
         Light light = GetAdditionalLight(i, positionWS, half4(1, 1, 1, 1));
         light.shadowAttenuation = lerp(1.0h, light.shadowAttenuation, receiveShadows);
-        // URP's LightingPhysicallyBased with the light's specular amount (Godot's light_specular)
+        // URP's LightingPhysicallyBased (the sun's above: its highlight counts in full) with the light's own amount
         half3 radiance = light.color * (light.distanceAttenuation * light.shadowAttenuation
             * saturate(dot(normalWS, light.direction)));
         half3 lit = (brdf.diffuse + brdf.specular * DirectBRDFSpecular(brdf, normalWS, light.direction, viewWS)
-            * fillSpecular) * radiance;
+            * WorldLightSpecular(i)) * radiance;
         if (WorldIsOwnLight(i))
             own += lit;
         else

@@ -11,6 +11,7 @@ using WolfArena.Core.Rules.Motion;
 namespace WolfArena.Core.Rules.Tests
 {
     [TestFixture]
+    [Category("Golden")]
     public sealed class WeaponsTests
     {
         [SetUp]

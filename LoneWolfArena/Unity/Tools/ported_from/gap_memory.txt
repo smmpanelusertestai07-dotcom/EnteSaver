@@ -1,0 +1,44 @@
+# The game in a phone with 2 or 3 GB of memory (22 Dec, from b98bc0fa): what of these Godot files is done another way here, or was
+# missing, "<path> <pin> <the file's last commit at the pin>", then what and where. When the pin moves: port what changed in
+# these functions.
+scripts/ui.gd c75d998 686658f8   texture's cache, and
+scripts/hud_draw.gd c75d998 65f9cbc1   _tex's: one cache for the screens and the HUD (Scripts/UI/UiKit.cs Picture, PictureOf; Scripts/UI/Canvas/HudDraw.cs Tex), which can let go of pictures (UiKit.ForgetPictures). Tests: UiPicturesTests
+autoload/audio.gd c75d998 faf0b6b4   stream, play, play_at: a match's sounds and their stereo copies are ready before its fight (Godot needs no copies: data.txt says why Unity does), made as its scene comes, again after a new audio device. Scripts/Game/Audio/Audio.cs EnterScene, ReadyForMatch, MATCH_SOUNDS, RouteChanged. And stream's cache lets go of what the scene that is up does not play (LetGo). Tests: AudioTests, which reads the list of a match's sounds off the fight's own code
+scripts/hud_minimap.gd c75d998 23554b2d   _map_texture (the arena's render through adjust_bcs, with mipmaps): made in the render's own texture (Scripts/UI.Hud/HudMinimap.cs MapTexture, Adjust; the render: Scripts/Game/Arena/ArenaMinimap.cs). Tests: HudMemoryTests; the adjusted pixels are held to Godot's as before (HudInfoTests)
+scripts/hud.gd c75d998 766bef42   _opacity: read without a number made anew for each widget in each frame. Scripts/UI.Hud/HUD.cs, HudNet.cs. Tests: HudMemoryTests AFrameOfTheHudInAFightAllocatesNothing
+scripts/arena.gd c75d998 6e8fb98d   _ready's checks before a match, which team_arena.gd and team_arena_net.gd run too with super(): the same for every team size. Scripts/Game/Arena/Arena.cs CheckBeforeTheMatch. Tests: ArenaTeamRoundsTests
+scripts/player.gd c75d998 8246fdb1   the camera's shake: its offsets change only while the time goes on (a paused Godot tree runs no _process). Scripts/Game/Fighters/Player.cs. Tests: PlayerMotionTests ThePictureStandsStillWhileTheTimeDoes
+scripts/effects.gd c75d998 16bbdcae   warm_up: the texture it draws into has the formats and the samples of the match's view (a phone's Vulkan makes a program for each). Scripts/Game/Effects/Effects.cs WarmUp. Tests: GlowPassTests TheEffectsWarmUpsTextureHasTheMatchsFormatsAndSamples
+assets/character/character_skin_head.jpg c75d998 321f1aa0   the picture of the older outfits' head, 453 pixels wide: compressed on the phone at its own size (Scripts/Editor/Import/CharacterImport.cs). Tests: CharacterPicturesTests
+
+What the scenes hold, by Unity's own count in the Editor: pictures + meshes + sounds, in MB (MemoryScenesTests' way through the scenes, each time in an Editor just started: DESERT worn, twelve name cards and six outfit cards looked at in the lobby and closed again, then two SQUAD matches in TRAINING GROUND). The bots' outfits are drawn by lot, so the meshes of two matches differ by some MB; 29 MB of each line are the Editor's own pictures and meshes.
+  before, on every phone; a warning gave nothing back, in a match or in the lobby
+    the lobby as the game starts   42.0 +  8.9 +  4.6 =  55.5
+    the two matches                72.9 + 40.5 +  6.9 = 120.4   and   73.7 + 46.4 +  6.9 = 127.0   (sounds: up to 13.8 as the fight goes on, each loud one's copy at its first play)
+    the lobby after each           70.8 + 27.0 +  6.9 = 104.7   and   71.6 + 32.8 +  6.9 = 111.4
+  now, a phone with 3 GB or less
+    the lobby as the game starts   39.9 +  8.9 +  4.6 =  53.4
+    the two matches                57.9 + 46.3 +  9.2 = 113.4   and   55.5 + 36.9 +  9.2 = 101.6
+    the lobby after each           42.2 + 13.4 +  4.7 =  60.3   and   42.3 + 14.4 +  4.7 =  61.3
+  now, one with more memory, which warned in the first match
+    the lobby as the game starts   39.9 +  8.9 +  4.6 =  53.4
+    the first match                70.6 + 43.0 + 13.8 = 127.4   and after the warning   57.1 + 42.9 + 9.2 = 109.3
+    the second                     57.2 + 42.5 +  9.2 = 108.8
+    the lobby after each           42.2 + 14.7 +  4.7 =  61.6   and   42.3 + 15.2 +  4.7 =  62.1
+  The character's 40 animations (9.7 MB) are in memory at all times, as before. In the whole app, walked through from its start with every page of the lobby opened, nothing holds a lobby or a match that is over; but the text field the player touched last keeps its lobby (1.6 MB of pictures) until he touches the next one: the engine's focus holds it.
+
+What went, one by one (HudMemoryTests, UiPicturesTests, AudioTests, CharacterPicturesTests):
+  the minimap's picture 8.3 MB -> 2.4: it was there twice, each with its pixels on the CPU as well. And 1.8 MB less garbage as a match begins
+  the 32 icons that the screens and the HUD share 17.6 MB when both had shown them -> 8.8
+  the older outfits' head 2.36 MB -> 0.27 (45.6 dB from the original): one worn outfit's pictures 4.53 -> 2.44. The sizes in gap_looks.txt are true from here on: they were worked out from the settings, and Unity leaves a picture with mipmaps uncompressed, without a word, when a side is no power of two
+  the stereo copies of a match's 33 loud sounds: 7.5 MB as before, but made while the match loads (33 ms here) and not in the fight, where they left 11 MB of garbage besides
+  the lobby's music 4.6 MB in a match, a match's sounds 9.2 MB in the lobby -> none
+  an older outfit that nobody wears any more: 3 to 6 MB of meshes and about 1 of pictures, up to four of them after a SQUAD match -> none
+
+When: a phone that warns (Application.lowMemory, at most every 30 s) lets go at once, and its sweep (Resources.UnloadUnusedAssets, which holds a weak phone's picture still for a moment) waits until no fight is running. A phone with 3 GB or less, or one that warned once, lets go as each scene comes and sweeps in its first frame: Android tells an app that is up nothing about the memory from its version 14 on. Not while the game starts (the boot screen): nothing holds the boot's 88 files before the last of them is in, so a sweep between threw away what had come, and all of it was loaded a second time in one frame, the screen still. Scripts/App/Mobile/PhoneHost.cs. Tests: PhoneHostTests, MemoryScenesTests. What the scene that is up shows or asks for is never let go of.
+
+Where this port differs, and why:
+- Godot's caches (ui.gd, hud_draw.gd, audio.gd) keep all that they ever loaded, and its character.glb keeps every outfit. Here what a scene does not use goes, on a phone that is short of memory: this port took more of it from scene to scene (on a phone, the build before: 301 MB in the lobby as it starts, 373 in a match, 385 back in the lobby, 394 after the next). A phone with more memory keeps it, as Godot does, until it warns.
+- An icon that lies in both icon folders (Resources/Art/Hud and Resources/Art/UI/icons) is the HUD's file for both: Godot has one folder, and the HUD's copies are its present files.
+- The minimap's picture has no pixels on the CPU after it went to the GPU: nothing can read it back, and nothing does.
+- A picture that was let go of is loaded again from the app at its next ask, in a menu and not in a fight: a match keeps its own.

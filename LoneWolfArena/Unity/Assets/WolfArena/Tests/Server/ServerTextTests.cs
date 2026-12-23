@@ -12,6 +12,7 @@ namespace WolfArena.Server.Tests
     /// closed_why, refused_why, err_why and full_text in 13 settings states; coins_text, wallet_text, inr_text,
     /// pack_text, wd_state_text, left_text, ist_text.
     /// </summary>
+    [Category("Golden")]
     public class ServerTextTests
     {
         [Test]

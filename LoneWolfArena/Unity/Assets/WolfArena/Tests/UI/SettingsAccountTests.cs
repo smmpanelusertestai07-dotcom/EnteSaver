@@ -869,6 +869,63 @@ namespace WolfArena.UI.Tests
             Assert.That(text.text, Is.EqualTo(SettingsAccount.DoneText(false, true)), "the server confirmed: nothing about the copy");
         }
 
+        /// <summary>A paid room not started yet (the port's own: Tools/ported_from/gap_money.txt ASKED TWICE): its /cancel goes out,
+        /// signed, before the account does, also while another call was on its way, and is waited for: CALL_OFF_WAIT_S at most.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void APaidRoomIsCalledOffBeforeTheAccountGoes(bool answered)
+        {
+            string was = Environment.GetEnvironmentVariable("LW_SERVER_URL");
+            Environment.SetEnvironmentVariable("LW_SERVER_URL", "http://127.0.0.1:47841");
+            try
+            {
+                var restore = new FakeRestore { On = true };
+                var cloud = RegisterCloud(ME, restore);
+                cloud.Status = "online";
+                var http = new HeldHttp();
+                var server = new ServerApi(http, clock, files, game, log) { Cloud = new KeyedPhone() };
+                Services.Register(server);
+                var paid = new GDict { ["tid"] = "t1", ["role"] = "host", ["fee"] = 20L, ["code"] = "123456", ["size"] = 1L, ["started"] = false };
+                typeof(ServerApi).GetProperty("Paid").GetSetMethod(true).Invoke(server, new object[] { paid });
+                server.FetchTx();                                // (TRANSACTIONS was opened: this call is on its way)
+                var p = OpenAccount();
+                DeleteForever(p);
+                var text = p.Q<Label>("EraseText");
+                Assert.That(text.text, Is.EqualTo(SettingsAccount.CALL_OFF_TEXT));
+                Assert.That(cloud.MyId, Is.EqualTo(ME), "nothing forgotten yet");
+                Assert.That(http.Paths, Is.EqualTo(new[] { "/v1/tx" }));
+                http.AnswerNext(200, new GDict { ["ok"] = true, ["rows"] = new List<object>(), ["orders"] = new List<object>() });
+                Assert.That(http.Paths, Is.EqualTo(new[] { "/v1/tx", "/v1/t/t1/cancel" }), "its turn came: it is out");
+                if (answered)
+                {
+                    SettingsAccount.Step(0.25);
+                    Assert.That(cloud.MyId, Is.EqualTo(ME));
+                    http.AnswerNext(200, new GDict { ["ok"] = true, ["coins"] = 40L });
+                    SettingsAccount.Step(0.25);
+                }
+                else
+                {
+                    for (int i = 1; i < 8; i++)
+                    {
+                        SettingsAccount.Step(0.25);
+                        Assert.That(cloud.MyId, Is.EqualTo(ME), "still waiting after " + i + " steps");
+                    }
+                    SettingsAccount.Step(0.25);
+                }
+                Assert.That(text.text, Is.EqualTo("Deleting your data..."));
+                Assert.That(cloud.MyId, Is.EqualTo(""));
+                Assert.That(server.CallingOff, Is.False);
+                Assert.That(http.Paths.Count, Is.EqualTo(2), "once");
+                SettingsAccount.Step(SettingsAccount.FLUSH_S);
+                Assert.That(SettingsAccount.Deleting, Is.False);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("LW_SERVER_URL", was);
+            }
+        }
+
         [Test]
         public void TheEraseRunsTheDataLanesStepsInTheirOrder()
         {
@@ -1116,6 +1173,40 @@ namespace WolfArena.UI.Tests
             public string Where(string alias) => "unknown";
         }
 
+        /// <summary>The game's server: every call waits for AnswerNext.</summary>
+        sealed class HeldHttp : IHttp
+        {
+            public readonly List<string> Paths = new List<string>();
+            readonly Queue<Action<HttpResp>> held = new Queue<Action<HttpResp>>();
+
+            public void Send(HttpReq req, Action<HttpResp> done)
+            {
+                Paths.Add(req.Url.Substring(ServerApi.BaseUrl().Length));
+                held.Enqueue(done);
+            }
+
+            public void AnswerNext(int code, GDict body) =>
+                held.Dequeue()(new HttpResp { Result = 0, Code = code, Body = new UTF8Encoding(false).GetBytes(GodotJson.Stringify(body)) });
+        }
+
+        /// <summary>A phone with its key made (its calls are signed and sent).</summary>
+        sealed class KeyedPhone : ICloudLink
+        {
+            public string MyId => ME;
+            public bool HasIdentity() => true;
+            public bool InMatchNow() => false;
+            public void ProgressBack() { }
+            public string PublicKeyPem() => "";
+            public string SignText(string text) => "c2ln";
+            public string RoomTid => "";
+            public string JoinState => "";
+            public string JoiningCode() => "";
+            public string RoomStartedCode() => "";
+            public bool InSession() => false;
+            public bool SessionMulti => false;
+            public GDict Group => new GDict();
+        }
+
         /// <summary>The restore as DELETE MY DATA reaches it (IRestoreLink): its calls in order; Forget answers at once
         /// (AnswerAtOnce, with ToldCopy) or when the test calls Pending.</summary>
         sealed class FakeRestore : IRestoreLink
@@ -1161,6 +1252,7 @@ namespace WolfArena.UI.Tests
 
             public RelaySocket(IFileStore files) { this.files = files; }
             public string[] SupportedProtocols { get; set; } = new string[0];
+            public string[] HandshakeHeaders { get; set; } = new string[0];
             public double HeartbeatInterval { get; set; }
             public int InboundBufferSize { get; set; }
             public int OutboundBufferSize { get; set; }
@@ -1189,6 +1281,7 @@ namespace WolfArena.UI.Tests
             public int GetCloseCode() => 1000;
             public string GetCloseReason() => "";
             public string GetSelectedProtocol() => "mqtt";
+            public int GetHandshakeStatus() => 0;
         }
 
         /// <summary>The Cloud's sockets (INetFactory): the one RelaySocket.</summary>

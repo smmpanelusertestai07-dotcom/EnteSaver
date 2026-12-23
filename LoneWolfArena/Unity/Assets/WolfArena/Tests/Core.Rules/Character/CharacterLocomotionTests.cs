@@ -10,6 +10,7 @@ using T = WolfArena.Core.Rules.Character.CharacterAnimTree;
 
 namespace WolfArena.Core.Rules.Tests
 {
+    [Category("Golden")]
     public sealed class CharacterLocomotionTests
     {
         const double Dt = 1.0 / 60.0;
@@ -265,7 +266,7 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.Tree.LocoPosition.y, Is.EqualTo(0f).Within(Eps));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void TheLocomotionAllocatesNothingPerTick()
         {
             var r = new Rig(true) { TurnRate = 0.5 };

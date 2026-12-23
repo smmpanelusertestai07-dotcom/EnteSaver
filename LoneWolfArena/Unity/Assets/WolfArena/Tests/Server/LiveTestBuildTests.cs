@@ -10,6 +10,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public class LiveTestBuildTests
     {
         const string Live = ServerConfig.BaseUrl;
@@ -92,11 +93,13 @@ namespace WolfArena.Server.Tests
         [TestCase("GET", "/v1/gift/limits")]
         [TestCase("POST", "/v1/recover")]
         [TestCase("POST", "/v1/recovery/new")]
+        [TestCase("POST", "/v1/recovery/saved")]
         [TestCase("GET", "/v1/t/open")]
         [TestCase("POST", "/v1/t/create")]
         [TestCase("GET", "/v1/t/0123456789abcdef")]
         [TestCase("POST", "/v1/t/0123456789abcdef/join")]
         [TestCase("POST", "/v1/t/0123456789abcdef/leave")]
+        [TestCase("POST", "/v1/t/0123456789abcdef/kick")]
         [TestCase("POST", "/v1/t/0123456789abcdef/result")]
         [TestCase("POST", "/v1/restore/save")]
         [TestCase("POST", "/v1/restore/find")]

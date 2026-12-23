@@ -299,7 +299,10 @@ namespace WolfArena.Server.Tests
             var wd = new List<string>();
             api.Withdraw("name@bank", 100, r => wd.Add((r.Ok ? "true " : "false ") + GV.Str(r.Data.Get("wid", "")) + " " + r.Err));
             HttpReq last = http.Sent[http.Sent.Count - 1];
-            Assert.That(PathOf(last) == "/v1/withdraw" && Same(GodotJson.ParseString(last.Body), Dict("upi", "name@bank", "amount", 100.0))
+            var sent = GodotJson.ParseString(last.Body) as GDict;
+            Assert.That(sent != null && sent.Has("op"), Is.True, "withdraw: its own ID too (not in Godot: ServerUnitTests.Once.cs)");
+            sent.Erase("op");
+            Assert.That(PathOf(last) == "/v1/withdraw" && Same(sent, Dict("upi", "name@bank", "amount", 100.0))
                 && string.Join(", ", wd) == "true W1 " && api.Coins == 910 && api.WinCoins == 100 && api.DepositCoins == 810, Is.True,
                 "withdraw: POST /v1/withdraw {upi, amount}; both wallets follow (100 diamonds out)");
             Assert.That(ServerApi.WithdrawErr("win") == "NOT ENOUGH DIAMONDS: ONLY DIAMONDS CAN BE WITHDRAWN, NOT COINS"

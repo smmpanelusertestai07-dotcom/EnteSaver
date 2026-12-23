@@ -3,8 +3,9 @@
 // renderer): the sun's pass of its own when it casts shadows, the 8-bit buffer on LOW, the blends of transparent
 // surfaces in the encoded 3D buffer, and a material's albedo and emission (the product made linear, Godot's cubic).
 // MapLook's twin (Encode, Post, Buffer, Mix, Add) is what WorldLook.hlsl, WorldLighting.hlsl and WorldMap.shader draw
-// for an opaque surface; for a blended one the port tones each fragment and URP blends the toned colours, and this
-// test measures how far that is from Godot (the bounds WorldLook.hlsl, WorldBarrier.shader and ZoneWall.cs state).
+// for an opaque surface, and for a blended one while the glow is on (GlowPass keeps the buffer). Without it (LOW, the
+// minimap) the port tones each fragment and URP blends the toned colours, and this test measures how far that is from Godot
+// (the bounds WorldLook.hlsl, WorldBarrier.shader and ZoneWall.cs state).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -44,8 +45,8 @@ namespace WolfArena.Game.Tests.World
         static int Miss(int[] want, int[] got) =>
             Math.Max(Math.Abs(want[0] - got[0]), Math.Max(Math.Abs(want[1] - got[1]), Math.Abs(want[2] - got[2])));
 
-        /// A buffer value whose light passes the glow's threshold in a channel: there Godot's glow (not drawn by the
-        /// port) adds light around it, so Godot may show more, never less.
+        /// A buffer value whose light passes the glow's threshold in a channel: there Godot's glow (here a pass of its own,
+        /// GlowPass, not in the twin's sums) adds light around it, so Godot may show more, never less.
         static bool Glows(Vector3 buffer) =>
             Mathf.Max(MapLook.SrgbToLinear(buffer.x), Mathf.Max(MapLook.SrgbToLinear(buffer.y), MapLook.SrgbToLinear(buffer.z)))
             > MapLook.GLOW_HDR_THRESHOLD;

@@ -9,6 +9,7 @@ namespace WolfArena.Server.Tests
     /// inputs (JSON text as an answer brings it; "ints": its whole numbers as the game's own literals). An output
     /// that is not a String is compared as JSON.stringify's text (sorted keys; an int and a float stay apart).
     /// </summary>
+    [Category("Golden")]
     public class ServerCleanTests
     {
         [Test]

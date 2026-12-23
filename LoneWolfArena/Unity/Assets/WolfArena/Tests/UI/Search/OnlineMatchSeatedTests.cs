@@ -33,6 +33,7 @@ namespace WolfArena.UI.Tests
             public WsState State = WsState.Connecting;
 
             public string[] SupportedProtocols { get; set; }
+            public string[] HandshakeHeaders { get; set; }
             public double HeartbeatInterval { get; set; }
             public int InboundBufferSize { get; set; }
             public int OutboundBufferSize { get; set; }
@@ -63,6 +64,7 @@ namespace WolfArena.UI.Tests
             public int GetCloseCode() => 1000;
             public string GetCloseReason() => "";
             public string GetSelectedProtocol() => "";
+            public int GetHandshakeStatus() => 0;
         }
 
         sealed class OneSocket : INetFactory

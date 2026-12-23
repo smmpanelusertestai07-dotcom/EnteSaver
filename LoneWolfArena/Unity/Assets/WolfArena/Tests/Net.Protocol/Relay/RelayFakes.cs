@@ -192,13 +192,15 @@ namespace WolfArena.Net.Protocol.Tests.Relay
     /// Godot's WebSocketPeer as a test scripts it, frame by frame: the test sets State (what get_ready_state gives
     /// after the next poll), queues what the relay sends (Arrive: each one WebSocket message, read by get_packet in
     /// order), what connect_to_url gives (ConnectResult: 0 is OK, 1 FAILED) and what a closed socket reports
-    /// (CloseCode, CloseReason; -1 and "" until a close frame came, as Godot's). It keeps what Cloud set (the URL,
-    /// the protocols, the buffer sizes, the heartbeat), every message Cloud sent, and its polls and closes. Before
+    /// (CloseCode, CloseReason; -1 and "" until a close frame came, as Godot's; HandshakeStatus: the request itself was
+    /// refused with it). It keeps what Cloud set (the URL, the protocols, the buffer sizes, the heartbeat, the lines its
+    /// request brought: Brought), every message Cloud sent, and its polls and closes. Before
     /// connect_to_url its settings are Godot's defaults and its state is STATE_CLOSED; connect_to_url that works
     /// leaves STATE_CONNECTING, close() STATE_CLOSING (Godot's: CLOSED comes with a later poll).
     internal sealed class FakeWebSocketPeer : IWebSocketPeer
     {
         public string[] SupportedProtocols { get; set; } = new string[0];
+        public string[] HandshakeHeaders { get; set; } = new string[0];
         public double HeartbeatInterval { get; set; }
         public int InboundBufferSize { get; set; } = 65535;
         public int OutboundBufferSize { get; set; } = 65535;
@@ -207,8 +209,10 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         public WsState State = WsState.Closed;
         public int ConnectResult;
         public int CloseCode = -1;
+        public int HandshakeStatus;
         public string CloseReason = "";
         public string Url;
+        public string[] Brought;
         public int Connects, Polls, Closes;
         public readonly List<byte[]> Sent = new List<byte[]>();
         readonly Queue<byte[]> incoming = new Queue<byte[]>();
@@ -223,6 +227,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         {
             Connects++;
             Url = url;
+            Brought = (string[])HandshakeHeaders.Clone();
             if (ConnectResult == 0)
                 State = WsState.Connecting;
             return ConnectResult;
@@ -251,6 +256,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         public int GetCloseCode() => CloseCode;
         public string GetCloseReason() => CloseReason;
         public string GetSelectedProtocol() => State == WsState.Open ? "mqtt" : "";
+        public int GetHandshakeStatus() => HandshakeStatus;
 
         /// The relay closes the link (a close frame with `code`, or -1: the network went away without one).
         public void ClosedBy(int code, string reason = "")
@@ -258,6 +264,13 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             State = WsState.Closed;
             CloseCode = code;
             CloseReason = reason;
+        }
+
+        /// The request for the link is refused: answered with this HTTP status, and no link.
+        public void RefusedWith(int status)
+        {
+            State = WsState.Closed;
+            HandshakeStatus = status;
         }
     }
 

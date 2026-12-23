@@ -10,10 +10,8 @@
 // stroke starting the curve over; the stick and a look stroke at once, each its own finger; a frame allocating nothing.
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
-using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.Game.Online.Tests
 {
@@ -191,7 +189,7 @@ namespace WolfArena.Game.Online.Tests
             var rel = new Vector2(3f, -2f);
             controls.Finger(2, TouchPhase.Moved, LookPlace, rel, Vs, Vector2.zero);      // the settings read once before
             controls.Step(Frame);
-            Assert.That(() =>
+            QuietFrame.AllocatesNothing(() =>
             {
                 for (int i = 0; i < 1000; i++)
                 {
@@ -199,7 +197,7 @@ namespace WolfArena.Game.Online.Tests
                     controls.Finger(2, TouchPhase.Moved, LookPlace, rel, Vs, Vector2.zero);
                     controls.Step(Frame);
                 }
-            }, Is.Not.AllocatingGCMemory(), "1000 frames of the stick and a look stroke");
+            }, "1000 frames of the stick and a look stroke");
         }
     }
 }

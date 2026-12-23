@@ -9,6 +9,7 @@ using WolfArena.Core;
 namespace WolfArena.Core.Rules.Tests
 {
     [TestFixture]
+    [Category("Golden")]
     public sealed class BotNavAgentTests
     {
         static GVec3 V(float x, float y, float z) => new GVec3(x, y, z);

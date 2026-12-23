@@ -7,6 +7,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public sealed class RoomPrizeTests
     {
         static GDict P(long fee, long size, long players = 0) => new GDict { ["fee"] = fee, ["size"] = size, ["players"] = players };

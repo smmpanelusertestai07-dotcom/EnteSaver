@@ -232,8 +232,8 @@ namespace WolfArena.Net.Protocol
         {
             // A client id of its own for every connection (MQTT allows 23 characters): an id anyone could work
             // out would let anyone who logs in throw this player off where a relay keeps one link per id.
-            SendPacket(ConnectPacket("lw" + GStr.HexEncode(GCrypto.GenerateRandomBytes(10)), MyId,
-                RelayPassword(UnixMs() + server.ServerOffset, Key)));
+            // [C#: the password is the sign-in this link's request brought (Connect), not a second signature.]
+            SendPacket(ConnectPacket("lw" + GStr.HexEncode(GCrypto.GenerateRandomBytes(10)), MyId, linkPass));
             SentConnect = true;
         }
 
@@ -257,6 +257,15 @@ namespace WolfArena.Net.Protocol
         /// signs) of relay_text(ts) with `key`; ts in unix ms, on the server's clock.
         public static string RelayPassword(long ts, CryptoKey key) =>
             ts.ToString(CultureInfo.InvariantCulture) + "." + SignWith(key, RelayText(ts));
+
+        /// What the request that opens the link brings (the port's own: server/relay/src/door.js reads it): the account, and
+        /// the time and the signature of its CONNECT's password (relay_password), as header lines with the names that every
+        /// call to the game's server has (ServerApi.SignedHeaders). Never in the address, and never in a log.
+        public static string[] SignInHeaders(string id, string password)
+        {
+            int dot = password.IndexOf('.');
+            return new[] { "X-WA-Id: " + id, "X-WA-Ts: " + password.Substring(0, dot), "X-WA-Sig: " + password.Substring(dot + 1) };
+        }
 
         /// Whether a message of this phone's is overdue (the link is dead): its own announce on its way back
         /// since echo_ms (echo_ts not 0), or a PINGREQ since pingreq_ms (not 0), ECHO_WAIT_MS ago or more.

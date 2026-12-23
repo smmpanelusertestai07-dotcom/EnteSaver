@@ -16,6 +16,7 @@ namespace WolfArena.Server.Tests
     /// read and written as Godot's own code reads and writes them (Goldens/Server/restore.json "files" and files/, made
     /// by make_restore.gd).
     /// </summary>
+    [Category("Golden")]
     public class RestoreRunTests
     {
         const string TestServer = "http://127.0.0.1:47841";

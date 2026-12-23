@@ -35,6 +35,8 @@ namespace WolfArena.Game.Tests.World
         /// How far apart the two meshes' edges may lie at a point: both simplify their contours to within
         /// edge_max_error (1.3) cells of the voxels' edge.
         const double CONTOUR = 1.3 * CELL;
+        /// How much farther than the mesh's nearest point an answer may be (m).
+        const float NEAREST_WITHIN = 0.05f;
 
         static Dictionary<string, object> dump;
         GameObject parent;
@@ -555,9 +557,9 @@ namespace WolfArena.Game.Tests.World
                 Dictionary<string, object> c = Obj(o);
                 string name = Str(c["name"]);
                 Vector3 want = ToUnity(Nums(c["closest"]));
-                if (!NavMesh.SamplePosition(ToUnity(Nums(c["pos"])), out NavMeshHit hit, 10f, NavMesh.AllAreas))
+                if (!Arena.ClosestOnMesh(ToUnity(Nums(c["pos"])), out NavMeshHit hit, out _))
                 {
-                    problems.Add(name + ": no mesh point within 10 m");
+                    problems.Add(name + ": no mesh point within " + F(Arena.NAV_REACH) + " m");
                     continue;
                 }
                 string line = name + ": Godot " + V(ToGodot(want)) + ", Unity " + V(ToGodot(hit.position)) + " (Godot space)";
@@ -567,6 +569,124 @@ namespace WolfArena.Game.Tests.World
                     problems.Add(line);
             }
             None(problems, "closest point(s) differ from Godot's (arena.gd closest_nav_point)");
+        }
+
+        /// The nearest point of Godot's mesh to a place (map_get_closest_point: every polygon asked), Godot space.
+        sealed class GodotNearest
+        {
+            readonly List<Bounds> boxes = new List<Bounds>();
+            readonly List<Vector3[]> triangles = new List<Vector3[]>();
+
+            public GodotNearest()
+            {
+                (List<Vector3> verts, List<int[]> polys) = GodotMesh();
+                foreach (int[] p in polys)
+                    for (int k = 1; k + 1 < p.Length; k++)
+                    {
+                        var t = new[] { verts[p[0]], verts[p[k]], verts[p[k + 1]] };
+                        var box = new Bounds(t[0], Vector3.zero);
+                        box.Encapsulate(t[1]);
+                        box.Encapsulate(t[2]);
+                        triangles.Add(t);
+                        boxes.Add(box);
+                    }
+            }
+
+            public Vector3 To(Vector3 p)
+            {
+                float best = float.PositiveInfinity;
+                Vector3 at = p;
+                for (int i = 0; i < triangles.Count; i++)
+                {
+                    if (boxes[i].SqrDistance(p) >= best)
+                        continue;
+                    Vector3 c = OnTriangle(p, triangles[i][0], triangles[i][1], triangles[i][2]);
+                    if ((c - p).sqrMagnitude < best)
+                    {
+                        best = (c - p).sqrMagnitude;
+                        at = c;
+                    }
+                }
+                return at;
+            }
+
+            /// The triangle's point nearest to `p`: a corner, a point of an edge, or `p` straight onto its plane.
+            static Vector3 OnTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+            {
+                Vector3 ab = b - a, ac = c - a, ap = p - a, bp = p - b, cp = p - c;
+                float d1 = Vector3.Dot(ab, ap), d2 = Vector3.Dot(ac, ap);
+                if (d1 <= 0f && d2 <= 0f)
+                    return a;
+                float d3 = Vector3.Dot(ab, bp), d4 = Vector3.Dot(ac, bp);
+                if (d3 >= 0f && d4 <= d3)
+                    return b;
+                float vc = d1 * d4 - d3 * d2;
+                if (vc <= 0f && d1 >= 0f && d3 <= 0f)
+                    return a + ab * (d1 / (d1 - d3));
+                float d5 = Vector3.Dot(ab, cp), d6 = Vector3.Dot(ac, cp);
+                if (d6 >= 0f && d5 <= d6)
+                    return c;
+                float vb = d5 * d2 - d1 * d6;
+                if (vb <= 0f && d2 >= 0f && d6 <= 0f)
+                    return a + ac * (d2 / (d2 - d6));
+                float va = d3 * d6 - d5 * d4;
+                if (va <= 0f && d4 >= d3 && d5 >= d6)
+                    return b + (c - b) * ((d4 - d3) / (d4 - d3 + d5 - d6));
+                float sum = va + vb + vc;
+                return a + ab * (vb / sum) + ac * (vc / sum);
+            }
+        }
+
+        /// <summary>
+        /// Every half metre of the hall, on its floor (where the closing zone's spots are), in a jump and at the height of the
+        /// high ground's roof: what the arena answers is the nearest point of the mesh, as Godot's map_get_closest_point is
+        /// (a look that reaches less far finds nothing); and it costs a few looks at the mesh. NavMesh.SamplePosition asked
+        /// for 64 m at once answers 140 of the floor's spots with a roof.
+        /// Against Godot's own mesh: on the floor every spot is answered on Godot's level, and no answer is farther than the
+        /// two meshes' edges lie apart (in a jump some spots are as near to a roof as to the floor). At the roof's height only
+        /// Godot's mesh has the top crate of the high grounds' steps (1 m beside the roof), so there an answer can be a metre
+        /// farther than Godot's.
+        /// </summary>
+        [TestCase(0f, 0.5, 0, 2.5)]
+        [TestCase(1.1f, 0.5, 40, 3.2)]
+        [TestCase(2.6f, 1.5, 100, 4.0)]
+        public void TheClosestPointIsTheNearestAllOverTheHall(float height, double fartherAtMost, int otherLevelAtMost, double looksAtMost)
+        {
+            map.Nav.Bake(false);
+            var godot = new GodotNearest();
+            Vector3 lift = Vector3.up * (MapNavMesh.GODOT_FLOOR_LIFT - Arena.NAV_FLOOR_LIFT);
+            var problems = new List<string>();
+            int spots = 0, otherLevel = 0, total = 0, worst = 0;
+            double farthest = 0.0;
+            for (float x = -27.5f; x < 27.6f; x += 0.5f)
+                for (float z = -15.5f; z < 15.6f; z += 0.5f)
+                {
+                    var p = new Vector3(x, height, z);
+                    spots++;
+                    Assert.IsTrue(Arena.ClosestOnMesh(new Vector3(x, height, -z), out NavMeshHit hit, out int looks), "a point for " + V(p));
+                    total += looks;
+                    worst = Math.Max(worst, looks);
+                    // both meshes measured alike: Unity's as high over the floor as Godot's is
+                    Vector3 at = ToGodot(hit.position) + lift, want = godot.To(p), got = godot.To(at);
+                    double farther = Vector3.Distance(p, got) - Vector3.Distance(p, want);
+                    farthest = Math.Max(farthest, farther);
+                    float less = Vector3.Distance(p, at) - NEAREST_WITHIN;
+                    if (less > 0f && NavMesh.SamplePosition(new Vector3(x, height - lift.y, -z), out NavMeshHit nearer, less, NavMesh.AllAreas))
+                        problems.Add(V(p) + ": the answer " + V(at) + ", nearer lies " + V(ToGodot(nearer.position) + lift) + " (Godot space)");
+                    if (farther > fartherAtMost)
+                        problems.Add(V(p) + ": the answer " + V(at) + ", Godot's " + V(want) + " (Godot space), " + F(farther) + " m farther");
+                    if (Math.Abs(want.y - got.y) > LEVEL)
+                        otherLevel++;
+                }
+            double mean = total / (double)spots;
+            string stats = "the closest point of " + spots + " spots " + F(height) + " m up: at most " + F(farthest) + " m farther than Godot's; "
+                + otherLevel + " on another level than Godot's; looks at the mesh: " + F(mean) + " a spot, at most " + worst;
+            TestContext.WriteLine(stats);
+            Debug.Log("WolfArena: " + stats);
+            None(problems, "closest point(s) not the nearest (" + stats + ")");
+            Assert.LessOrEqual(otherLevel, otherLevelAtMost, stats);
+            Assert.LessOrEqual(worst, 6, stats);
+            Assert.LessOrEqual(mean, looksAtMost, stats);
         }
 
         // ---------------------------------------------------------------- the threaded bake

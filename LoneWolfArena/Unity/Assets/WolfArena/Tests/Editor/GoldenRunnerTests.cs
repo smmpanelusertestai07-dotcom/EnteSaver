@@ -3,6 +3,7 @@
 // tests drive its engine (GoldenRun) in the Editor as the runner drives it there, on the sample suites of
 // GoldenRunnerSamples.cs and on core's own golden suites, and check what the build packs and what run.txt says.
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -10,6 +11,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading;
 using NUnit.Framework;
+using UnityEngine.TestTools;
 using WolfArena.Core;
 using WolfArena.EditorTools.Tests.GoldenRunnerSamples;
 using WolfArena.Goldens;
@@ -22,6 +24,9 @@ namespace WolfArena.EditorTools.Tests
         public const string Samples = "GoldenRunnerSample";
 
         const string SamplePrefix = "[LoneWolf] golden WolfArena.EditorTools.Tests.GoldenRunnerSamples.";
+
+        /// <summary>What a sample whose attribute throws while NUnit reads it says (NotInTheAppAttribute).</summary>
+        const string NotLoaded = "An exception was thrown while loading the test. System.MissingMethodException: the build left it out";
 
         CultureInfo culture, uiCulture, defaultCulture, defaultUiCulture;
         string temp;
@@ -82,10 +87,10 @@ namespace WolfArena.EditorTools.Tests
         [Test]
         public void CoresOwnGoldenSuitePassesThroughTheRunnerInGerman()
         {
-            // Core's golden suite: Wa1GoldenTests (the server's signed text against Goldens/Server/wa1.json, what the
-            // Godot game itself signs), found by its category as the goldens APK finds it, and run in German. Wa1Tests
-            // and BuildInfoTests hold values typed by hand: unit tests, not golden suites. Other lanes' golden suites
-            // may run beside it in the same assemblies.
+            // Core's and the server's golden suites, found by their category as the goldens APK finds them, and run in
+            // German: Wa1GoldenTests (the server's signed text against Goldens/Server/wa1.json, what the Godot game itself
+            // signs), and the suites whose values are typed by hand, which run on a phone as well (Wa1Tests, BuildInfoTests).
+            // A suite that needs more of the machine than Goldens and a temporary folder has no mark and never runs there.
             GoldenRun.UseCulture(GoldenRun.Culture);
             var lines = new List<string>();
             foreach (string name in new[] { "WolfArena.Server.Tests", "WolfArena.Core.Tests" })
@@ -95,8 +100,10 @@ namespace WolfArena.EditorTools.Tests
                 lines.AddRange(GoldenRun.Run(assembly, GoldenRun.Category).ConvertAll(r => r.Line));
             }
             Assert.That(lines, Does.Contain("[LoneWolf] golden WolfArena.Server.Tests.Wa1GoldenTests PASS 5 / FAIL 0"));
-            foreach (string unit in new[] { "Wa1Tests", "BuildInfoTests", "FrameMeterTests" })
-                Assert.That(lines, Has.None.Contains("." + unit + " "), "a suite without the category is not a golden suite");
+            foreach (string there in new[] { "Server.Tests.Wa1Tests", "Core.Tests.BuildInfoTests", "Core.Tests.FrameMeterTests" })
+                Assert.That(lines, Has.Some.Contains("." + there + " PASS "), "a suite that needs nothing of the machine runs in the app");
+            foreach (string here in new[] { "LicencesTests", "OpenPlacesTests", "ServerCodeTests", "LocalMoneyTests", "LoopbackHttpTests" })
+                Assert.That(lines, Has.None.Contains("." + here + " "), "a suite without the category never runs in the app");
         }
 
         [Test]
@@ -107,11 +114,14 @@ namespace WolfArena.EditorTools.Tests
             Assert.That(lines, Is.EqualTo(new[]
             {
                 SamplePrefix + "AllPass PASS 4 / FAIL 0",
+                SamplePrefix + "DoesNotLoad PASS 0 / FAIL 1 its tests did not load: " + NotLoaded,
                 SamplePrefix + "InGerman PASS 2 / FAIL 0",
                 SamplePrefix + "OneFails PASS 1 / FAIL 1 Second: Expected: 2 But was: 3",
+                SamplePrefix + "OneMarkedTestDoesNotLoad PASS 0 / FAIL 1 its tests did not load: " + NotLoaded,
                 SamplePrefix + "OnlyOneTestMarked PASS 1 / FAIL 0",
                 SamplePrefix + "SetUpThrows PASS 0 / FAIL 2 A: OneTimeSetUp: System.InvalidOperationException : no fixture here",
                 SamplePrefix + "Skips PASS 1 / FAIL 0 / SKIP 1",
+                SamplePrefix + "SomeLeftOut PASS 2 / FAIL 0",
             }));
             heard.Sort(StringComparer.Ordinal);
             Assert.That(heard, Is.EqualTo(lines), "each suite heard as it ended");
@@ -132,7 +142,7 @@ namespace WolfArena.EditorTools.Tests
         {
             // A run that selects their category by hand finds them all ignored; no category, nothing at all.
             List<string> lines = RunSamples(GoldenRun.Culture, new List<string>(), false);
-            Assert.That(lines.Count, Is.EqualTo(6));
+            Assert.That(lines.Count, Is.EqualTo(9));
             Assert.That(lines, Has.All.Contains(" PASS 0 / FAIL 0"));
             Switch.Armed = true;
             Assert.That(GoldenRun.Run(typeof(Switch).Assembly, "NoSuchCategory"), Is.Empty);
@@ -201,6 +211,7 @@ namespace WolfArena.EditorTools.Tests
             Assert.That(GoldenBuild.RunFileName, Is.EqualTo(GoldenRunFile.Name));
             Assert.That(GoldenBuild.RunHead, Is.EqualTo(GoldenRunFile.Head));
             Assert.That(GoldenRun.Category, Is.EqualTo("Golden"));
+            Assert.That(GoldenRun.LeftOut, Is.EqualTo("NotOnThePhone"));
             Assert.That(GoldenRun.Culture, Is.EqualTo("de-DE"));
         }
 
@@ -289,6 +300,105 @@ namespace WolfArena.EditorTools.Tests
             GoldenFile first = run.Files[0];
             Assert.Throws<IOException>(() => GoldenRunFile.Unpack(work, first, new byte[first.Bytes - 1]));
             Assert.Throws<IOException>(() => GoldenRunFile.Unpack(work, first, null));
+        }
+
+        /// <summary>Runs <paramref name="run"/> as the player runs the runner's coroutine: what it yields (a web request, a
+        /// coroutine of its own) is waited for, one Editor update at a time.</summary>
+        static IEnumerator AsTheRunnerRunsIt(IEnumerator run)
+        {
+            while (run.MoveNext())
+            {
+                if (run.Current is IEnumerator inner)
+                {
+                    IEnumerator part = AsTheRunnerRunsIt(inner);
+                    while (part.MoveNext())
+                        yield return null;
+                }
+                else if (run.Current is UnityEngine.AsyncOperation asked)
+                {
+                    while (!asked.isDone)
+                        yield return null;
+                }
+                else
+                {
+                    yield return null;
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AnEmptyFileIsAFileOnThePhoneToo()
+        {
+            // The packed files come out of the APK through UnityWebRequest, which answers null, not an empty array, for a
+            // file of 0 bytes (Goldens/Save/profile/empty.json: a save file that a full disk left empty). A file:// URL
+            // goes the same way here.
+            string root = Temp();
+            string goldens = Path.Combine(root, "Goldens");
+            foreach (var (path, text) in new[] { ("Core/a.json", "[1]"), ("Save/profile/empty.json", ""), ("Save/z.json", "{}") })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(goldens, path)));
+                File.WriteAllText(Path.Combine(goldens, path), text, new UTF8Encoding(false));
+            }
+            string packed = Path.Combine(root, "Packed"), work = Path.Combine(root, "Work");
+            GoldenRunFile run = GoldenRunFile.Parse(GoldenBuild.RunText(new[] { "WolfArena.Core.Tests" }, GoldenBuild.Pack(goldens, packed)));
+            Assert.That(run.Files.ConvertAll(f => f.Path + " " + f.Bytes.ToString(CultureInfo.InvariantCulture)),
+                Is.EqualTo(new[] { "Core/a.json 3", "Save/profile/empty.json 0", "Save/z.json 2" }));
+
+            var done = new List<GoldenFile>();
+            string failed = null;
+            yield return AsTheRunnerRunsIt(GoldenRunner.UnpackAll(new Uri(packed).AbsoluteUri, work, run.Files, GoldenRunner.Read, done, e => failed = e));
+            Assert.That(failed, Is.Null);
+            Assert.That(done.ConvertAll(f => f.Path), Is.EqualTo(run.Files.ConvertAll(f => f.Path)));
+            foreach (GoldenFile file in run.Files)
+            {
+                string there = Path.Combine(work, GoldenRunFile.GoldensFolder, file.Path);
+                Assert.That(File.Exists(there), Is.True, file.Path);
+                Assert.That(File.ReadAllBytes(there), Is.EqualTo(File.ReadAllBytes(Path.Combine(goldens, file.Path))), file.Path);
+            }
+            Assert.That(GoldenRunFile.OnDisk(work), Is.EqualTo("3 golden files (5 bytes)"));
+
+            // The runner's line counts the disk, not the list: with one file gone it says so.
+            File.Delete(Path.Combine(work, GoldenRunFile.GoldensFolder, "Save/profile/empty.json"));
+            Assert.That(GoldenRunFile.OnDisk(work), Is.EqualTo("2 golden files (5 bytes)"));
+        }
+
+        [Test]
+        public void AFileThatCouldNotBeReadFailsTheRunWithItsName()
+        {
+            var files = new List<GoldenFile> { new GoldenFile("Core/a.json", 3), new GoldenFile("Save/b.json", 2), new GoldenFile("Save/c.json", 1) };
+            // How the read of the second file ends, and what the run says of it.
+            foreach (var (how, end, says) in new (string, Action<Action<byte[]>, Action<string>>, string)[]
+            {
+                ("the APK does not have it", (got, failed) => failed("404 Not Found"), "404 Not Found"),
+                ("an error without a text", (got, failed) => failed(null), "nothing read, the build packed 2"),
+                ("no bytes", (got, failed) => got(null), "nothing read, the build packed 2"),
+                ("no answer at all", (got, failed) => { }, "nothing read, the build packed 2"),
+                ("an empty answer for a file that is not empty", (got, failed) => got(new byte[0]), "0 bytes read, the build packed 2"),
+                ("half of it", (got, failed) => got(new byte[1]), "1 bytes read, the build packed 2"),
+            })
+            {
+                string work = Path.Combine(Temp(), "Work");
+                IEnumerator Read(string path, Action<byte[]> got, Action<string> failed)
+                {
+                    if (path == "packed/Goldens/Save/b.json")
+                        end(got, failed);
+                    else
+                        got(new byte[path == "packed/Goldens/Core/a.json" ? 3 : 1]);
+                    yield break;
+                }
+                var done = new List<GoldenFile>();
+                var heard = new List<string>();
+                IEnumerator run = AsTheRunnerRunsIt(GoldenRunner.UnpackAll("packed", work, files, Read, done, heard.Add));
+                while (run.MoveNext())
+                {
+                }
+                Assert.That(heard.Count, Is.EqualTo(1), how);
+                Assert.That(heard[0], Does.StartWith("cannot unpack Goldens/Save/b.json: "), how);
+                Assert.That(heard[0], Does.Contain(says), how);
+                Assert.That(done.ConvertAll(f => f.Path), Is.EqualTo(new[] { "Core/a.json" }), how + ": neither it nor what comes after it counts");
+                Assert.That(GoldenRunFile.OnDisk(work), Is.EqualTo("1 golden file (3 bytes)"), how);
+                Directory.Delete(temp, true);
+            }
         }
 
         [Test]

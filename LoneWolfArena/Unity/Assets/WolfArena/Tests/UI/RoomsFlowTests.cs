@@ -44,6 +44,8 @@ namespace WolfArena.UI.Tests
         public bool RoomWaitingHost() => false;
         public bool RoomHeld() => false;
         public string RoomNotice { get; set; } = "";
+        public bool ClosedForMatchNow;
+        public bool ClosedForMatch() => ClosedForMatchNow;
         public bool InGroup() => Group;
         public bool InRoom() => InRoomNow;
         public bool IsGroupLeader() => Leader;
@@ -124,6 +126,11 @@ namespace WolfArena.UI.Tests
             return 10;
         }
 
+        public List<object> SizeList = new List<object> { 1L, 2L, 4L };
+        public List<object> PaidSizes() => new List<object>(SizeList);
+        public long PickSize(long size) => SizeList.Contains(size) ? size : GV.Int(SizeList[0]);
+        /// <summary>The server's settings changed (Server.config_changed).</summary>
+        public void TellConfig() => ConfigChanged?.Invoke();
         public string ClosedWhy(string what) => Closed;
         /// <summary>W03's switch (RoomsHooks.PaidShown): false hides the paid rooms.</summary>
         public bool PaidOn = true;
@@ -131,8 +138,10 @@ namespace WolfArena.UI.Tests
         public bool Update;
         public bool UpdateNeeded() => Update;
         public bool Reachable() => Reach;
-        public bool Full => false;
-        public string FullText() => "";
+        /// <summary>The server holds all the accounts it takes: its line ("" while it has room).</summary>
+        public string FullNow = "";
+        public bool Full => FullNow != "";
+        public string FullText() => FullNow;
         public List<object> OpenList => Open;
         public long OpenMs => 1;
         public long ServerOffset => 0;
@@ -146,7 +155,14 @@ namespace WolfArena.UI.Tests
                 done(true, new List<object>());
         }
 
-        public void FetchChallenge(string tid, Action<bool, GDict> done) => done(false, new GDict());
+        /// <summary>The paid rooms whose page was asked for, and what comes back (null: no answer).</summary>
+        public List<string> PageAsks = new List<string>();
+        public GDict PageNow;
+        public void FetchChallenge(string tid, Action<bool, GDict> done)
+        {
+            PageAsks.Add(tid);
+            done(PageNow != null, PageNow ?? new GDict());
+        }
         public GDict CardFor(string code, string hostId) => ServerApi.PaidCard(Open, code, hostId);
         void Answer(ServerReply r, Action<ServerReply> done)
         {
@@ -174,16 +190,58 @@ namespace WolfArena.UI.Tests
             Answer(NextStart, done);
         }
 
-        public void InviteAll(Action<ServerReply> done) => done(new ServerReply { Ok = true });
+        /// <summary>INVITE ALL ONLINE's answer; HoldInvites: it waits in Invites.</summary>
+        public ServerReply NextInvite = new ServerReply { Ok = true };
+        public bool HoldInvites;
+        public List<Action> Invites = new List<Action>();
+        public void InviteAll(Action<ServerReply> done)
+        {
+            Calls.Add("invite_all");
+            ServerReply r = NextInvite;
+            void Say()
+            {
+                if (r.Ok)
+                    RoomPaidNow["invited"] = true;               // (ServerApi.InviteAll)
+                done(r);
+            }
+            if (HoldInvites)
+                Invites.Add(Say);
+            else
+                Say();
+        }
+
+        public void KickPaid(string id) => Calls.Add("kick_paid:" + id);
+        /// <summary>Who paid for the hosted room, as the server says it (null: no answer).</summary>
+        public List<GDict> RollNow = new List<GDict>();
+        public int RollAsks;
+        public void FetchRoll(Action<bool, List<GDict>> done)
+        {
+            RollAsks++;
+            done(RollNow != null, RollNow == null ? null : new List<GDict>(RollNow));
+        }
+        public event Action<string, string> PutOut;
+        /// <summary>The server's word that this phone is out of its paid room (ServerApi.PutOut).</summary>
+        public void TellPutOut(string code, string why) => PutOut?.Invoke(code, why);
         public GDict Paid => PaidNow;
         public GDict RoomPaid() => RoomPaidNow;
+        public GDict RoomPaidAgainNow = new GDict();
+        public GDict RoomPaidAgain() => RoomPaidAgainNow;
+        public bool StartKnownNow;
+        public bool PaidStartKnown() => StartKnownNow;
         public long Coins => CoinsNow;
         public long TotalCoins() => Total;
         public long DepositCoins => Total;
         public string DepositText() => Total.ToString();
         public string WinText() => "0";
         public string RefusedWhy(string err, string what) => "REFUSED";
-        public string ErrWhy(string err, string what) => "WHY " + err;
+        /// <summary>The whole answer the last ErrWhy was asked with.</summary>
+        public GDict WhyData;
+        public string ErrWhy(string err, string what, GDict data)
+        {
+            WhyData = data;
+            return "WHY " + err;
+        }
+
         public event Action ConfigChanged;
         public event Action OpenChanged;
         public event Action CoinsChanged;
@@ -434,6 +492,100 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Log, Is.EqualTo(new[] { "notice:PAID CHALLENGE:" + ServerApi.OTHER_APP_TEXT }));
         }
 
+        static ServerReply Refused(int code, string err, params object[] more)
+        {
+            var data = new GDict { ["ok"] = false, ["err"] = err };
+            for (int i = 0; i + 1 < more.Length; i += 2)
+                data[(string)more[i]] = more[i + 1];
+            return new ServerReply { Ok = false, Err = err, Code = code, Data = data };
+        }
+
+        /// <summary>The server's answers Godot has no words for (Tools/ported_from/gap_money.txt): each says on the page what it is,
+        /// with what the answer adds (until when a ban goes, which team size is off); none is SERVER NOT REACHABLE, none closes the
+        /// paid rooms for it, and the call is not made again by itself.</summary>
+        [Test]
+        public void Every_No_To_A_Paid_Room_Says_What_It_Is()
+        {
+            GDict pc = PaidCardOf("444444", 20);
+            server.Open.Add(pc);
+            void Pay(ServerReply no, string words)
+            {
+                view.Log.Clear();
+                server.Calls.Clear();
+                server.NextJoin = no;
+                flow.JoinPaid(pc);
+                view.LastOk();
+                Assert.That(view.Log[view.Log.Count - 1], Is.EqualTo("note:" + words), no.Err);
+                Assert.That(server.Calls.FindAll(c => c == "pay:t1").Count, Is.EqualTo(1), "asked once: " + no.Err);
+                Assert.That(link.Calls, Is.Empty, "no room joined");
+            }
+
+            Pay(Refused(403, "kicked"), "THE HOST REMOVED YOU FROM THIS ROOM");
+            Pay(Refused(403, "banned", "until", 1766491200L, "level", 1L), "YOUR ACCOUNT CANNOT PLAY ONLINE MATCHES UNTIL 23 DEC 2025  ·  17:30 IST.");
+            Pay(Refused(403, "adult", "what", "paid", "msg", "x"), "PAID ROOMS, BUYING AND WITHDRAWING ARE FOR PLAYERS 18 OR OLDER");
+            Pay(Refused(409, "clock"), "THIS PHONE'S DATE AND TIME ARE WRONG: SET THEM TO AUTOMATIC, THEN TRY AGAIN");
+            Pay(Refused(429, "slow", "what", "paid_rooms"), "TOO MANY PAID ROOMS TODAY: TRY AGAIN TOMORROW");
+            Pay(Refused(418, "weird", "msg", "The kettle is on."), "THE KETTLE IS ON.");
+            Pay(Refused(418, "weird"), ServerApi.NO_ANSWER);
+        }
+
+        [Test]
+        public void Create_Paid_A_Size_Not_Offered_Or_Too_Many_Rooms_Stays_On_The_Form()
+        {
+            flow.CreatePage(true);
+            flow.Draft.SetFee(20);
+            foreach (KeyValuePair<ServerReply, string> no in new[]
+                     {
+                         new KeyValuePair<ServerReply, string>(Refused(403, "off", "what", "paid_size"), "THIS ROOM SIZE IS NOT OFFERED RIGHT NOW: PICK ANOTHER ONE"),
+                         new KeyValuePair<ServerReply, string>(Refused(429, "slow", "what", "paid_rooms"), "TOO MANY PAID ROOMS TODAY: TRY AGAIN TOMORROW"),
+                     })
+            {
+                view.Log.Clear();
+                server.Calls.Clear();
+                server.NextCreate = no.Key;
+                flow.CreateRoom();
+                Assert.That(server.Calls, Is.EqualTo(new[] { "create:654321:20" }), "asked once");
+                Assert.That(view.Log, Is.EqualTo(new[] { "note:CREATING THE PAID ROOM...", "note:" + no.Value }), "the form stays, with why");
+                Assert.That(flow.Draft.Creating, Is.False);
+                Assert.That(link.Calls, Is.Empty, "no room opens");
+            }
+        }
+
+        /// <summary>403 "update" (this build must update before it plays paid rooms): the lobby's UPDATE NEEDED, whose button leads to
+        /// the update; the page under it says so too.</summary>
+        [Test]
+        public void A_Build_Too_Old_For_Paid_Rooms_Is_Shown_Update_Needed()
+        {
+            int updates = 0;
+            flow = new RoomsFlow(link, server, new RoomsEnv { Ticks = () => 1000000, PlayerName = () => "ANNA", ShowUpdateNeeded = () => updates++ }, view);
+            GDict pc = PaidCardOf("444444", 20);
+            server.Open.Add(pc);
+            server.NextJoin = Refused(403, "update", "what", "paid", "msg", "Update the game to play paid rooms.", "update_url", "");
+            flow.JoinPaid(pc);
+            view.LastOk();
+            Assert.That(updates, Is.EqualTo(1));
+            Assert.That(view.Log[view.Log.Count - 1], Is.EqualTo("note:UPDATE THE GAME TO PLAY PAID ROOMS"));
+            Assert.That(view.Log, Has.None.StartsWith("notice:"));
+            Assert.That(link.Calls, Is.Empty);
+        }
+
+        /// <summary>START while the match server is off (503 "match_off": nothing was taken): CANNOT START and why; the room stays as it
+        /// is and START can be tapped again.</summary>
+        [Test]
+        public void Start_While_The_Match_Server_Is_Off_Keeps_The_Room()
+        {
+            server.RoomPaidNow = PaidCardOf("444444", 20);
+            server.PaidNow = server.RoomPaidNow;
+            server.NextStart = Refused(503, "match_off");
+            var said = new List<bool>();
+            flow.Start(said.Add);
+            Assert.That(view.Log, Is.EqualTo(new[] { "notice:CANNOT START:WHY match_off" }), "(ServerApi.ErrWhy's words)");
+            Assert.That(server.WhyData, Is.SameAs(server.NextStart.Data), "asked with the whole answer");
+            Assert.That(said, Is.EqualTo(new[] { true, false }), "STARTING..., then START again");
+            Assert.That(link.Calls, Has.None.EqualTo("start"), "no match begins");
+            Assert.That(link.Calls, Has.None.EqualTo("close"), "the room stays open");
+        }
+
         /// <summary>lobby_friends.gd _paid_error ("and not RoomPage.asking(self)"): while the page asks something (LEAVE THIS ROOM?, ROOM
         /// PASSWORD) its status line is under the popup and its words end with it: the server's no to a fee is a PAID CHALLENGE
         /// notice then.</summary>
@@ -566,6 +718,22 @@ namespace WolfArena.UI.Tests
             Assert.That(flow.Draft.Fee, Is.EqualTo(10L));
             Assert.That(view.Log, Does.Contain("note:THIS ENTRY FEE IS NOT OFFERED RIGHT NOW: PICK ONE AGAIN"));
             Assert.That(server.Calls, Is.Empty);
+        }
+
+        /// <summary>A PAID room's form opens on a team size the server offers (cfg.paid_sizes): the draft's own while it is one, else the
+        /// smallest; a free room's form keeps every size.</summary>
+        [Test]
+        public void The_Paid_Form_Opens_On_A_Size_That_Is_Offered()
+        {
+            flow.Draft.SetSize(4);
+            server.SizeList = new List<object> { 1L, 2L };
+            flow.CreatePage(false);
+            Assert.That(flow.Draft.Size, Is.EqualTo(4), "a free room: as it was");
+            flow.CreatePage(true);
+            Assert.That(flow.Draft.Size, Is.EqualTo(1));
+            flow.Draft.SetSize(2);
+            flow.CreatePage(true);
+            Assert.That(flow.Draft.Size, Is.EqualTo(2), "offered: kept");
         }
 
         [Test]
@@ -718,11 +886,11 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void Start_Refused_After_The_Paid_Start_Gives_START_Back_And_Tries_Again_Without_A_Second_Start()
+        public void Start_Refused_After_The_Paid_Start_Gives_START_Back_And_Sends_The_Start_Again()
         {
             // G1, the paid guard: /start took the roster but the room's start was refused: START comes back (the room page's
-            // OnStart enables it on starting(false)); the challenge is started now (ServerApi.RoomPaid: none), so START again
-            // goes straight to the room start, whose match ServerApi.MatchStarting then binds
+            // OnStart enables it on starting(false)); the challenge is started now (ServerApi.RoomPaid: none, RoomPaidAgain: this
+            // one), so START again sends /start again as Godot's paid_start_first does: the same players, nothing taken twice
             server.RoomPaidNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host" };
             server.PaidNow = new GDict { ["fee"] = 20L };
             link.StartAnswer = "A PLAYER IS JOINING";
@@ -731,13 +899,57 @@ namespace WolfArena.UI.Tests
             Assert.That(server.Calls, Is.EqualTo(new[] { "start_challenge:2" }));
             Assert.That(states, Is.EqualTo(new[] { true, false }), "STARTING, then START again");
             Assert.That(view.Log, Does.Contain("notice:CANNOT START:A PLAYER IS JOINING"));
+            server.RoomPaidAgainNow = server.RoomPaidNow;
             server.RoomPaidNow = new GDict();
+            server.PaidNow = new GDict { ["fee"] = 20L, ["started"] = true };
             link.StartAnswer = "";
             states.Clear();
             flow.Start(states.Add);
-            Assert.That(server.Calls, Is.EqualTo(new[] { "start_challenge:2" }), "no second /start");
+            Assert.That(server.Calls, Is.EqualTo(new[] { "start_challenge:2", "start_challenge:2" }), "/start again first");
             Assert.That(link.Calls, Is.EqualTo(new[] { "start", "start" }));
-            Assert.That(states, Is.EqualTo(new[] { true }));
+            Assert.That(states, Is.EqualTo(new[] { true, true }), "STARTING while the server answers, then the match's start");
+        }
+
+        [Test]
+        public void Start_Again_With_Other_Players_Says_Why_They_Cannot_Play()
+        {
+            server.RoomPaidAgainNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host", ["started"] = true };
+            server.PaidNow = server.RoomPaidAgainNow;
+            server.NextStart = new ServerReply { Ok = false, Err = "state", Code = 409 };
+            var states = new List<bool>();
+            flow.Start(states.Add);
+            Assert.That(link.Calls, Is.Empty, "no match with players who have no place in it");
+            Assert.That(states, Is.EqualTo(new[] { true, false }), "START comes back");
+            Assert.That(view.Log, Is.EqualTo(new[] { "notice:CANNOT START:ONLY THE PLAYERS OF THE FIRST START CAN PLAY THIS PAID MATCH, AND ITS TIME MAY BE OVER: "
+                + "LEAVE THE ROOM. IF NOBODY PLAYED IT, EVERY ENTRY FEE COMES BACK BY ITSELF." }));
+            // the first START's own refusal keeps its words
+            view.Log.Clear();
+            server.RoomPaidNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host" };
+            server.PaidNow = server.RoomPaidNow;
+            flow.Start(_ => { });
+            Assert.That(view.Log, Is.EqualTo(new[] { "notice:CANNOT START:WHY state" }));
+        }
+
+        /// The host closes the room while /start is on its way: its answer, whatever it is, starts nothing and says nothing (he sees the
+        /// rooms' list; a match that has begun brings its seat: ServerApi.TakeBack).
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Start_Answered_After_The_Room_Was_Closed_Says_Nothing(bool taken)
+        {
+            server.RoomPaidNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host" };
+            server.PaidNow = server.RoomPaidNow;
+            server.NextStart = new ServerReply { Ok = taken, Err = taken ? "" : "unpaid" };
+            server.Defer = true;
+            link.StartAnswer = "ONLY THE HOST CAN START";       // (the room's own word, once it is closed)
+            var states = new List<bool>();
+            flow.Start(states.Add);
+            Assert.That(states, Is.EqualTo(new[] { true }), "STARTING while the server answers");
+            server.RoomPaidNow = new GDict();
+            server.PaidNow = new GDict();
+            server.Pending[0](null);
+            Assert.That(view.Log, Is.Empty);
+            Assert.That(link.Calls, Is.Empty, "no match is started");
+            Assert.That(states, Is.EqualTo(new[] { true, false }));
         }
 
         [Test]

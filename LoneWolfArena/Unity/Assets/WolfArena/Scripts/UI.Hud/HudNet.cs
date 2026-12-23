@@ -363,7 +363,7 @@ namespace WolfArena.UI.Hud
         public float Opacity(string id)
         {
             GDict w = Widget(id);
-            return w != null ? (float)GV.Float(w.Get("o", 1.0)) : 1f;
+            return w != null ? (float)HUD.Opacity(w) : 1f;
         }
 
         /// _touch.values().has(id): a finger holds the button.

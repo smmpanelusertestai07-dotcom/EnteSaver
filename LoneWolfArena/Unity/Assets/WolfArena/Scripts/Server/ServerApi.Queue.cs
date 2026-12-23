@@ -27,8 +27,10 @@ namespace WolfArena.Server
             public bool Auth;                        // signed: every call but GET /v1/status and the restore look-up
             public bool HelloAgain;                  // (hello_again) a 401 "hello" sent it again once
             public bool TsAgain;                     // (ts_again) a 409 "ts" sent it again once
+            public bool ClockAgain;                  // a 409 "clock" sent it again once (not in Godot: gap_money.txt)
             public bool Reopen;                      // (reopen) a blocked account's hello: sent although it is closed
             public string[] Pre;                     // (pre) headers signed beforehand (request_signed)
+            public bool First;                       // asked for with `front`: not even such a call goes before it
         }
 
         List<Job> queue = new List<Job>();
@@ -84,16 +86,18 @@ namespace WolfArena.Server
         /// after every node's _process and the answers that came in it: the calls deferred, then the timers, which
         /// count that frame's time (process_timers: CheckOrders' next GET /v1/buy/<oid> once CHECK_GAP_S has gone by,
         /// the lobby's QUIT once its paid challenge was called off or QUIT_WAIT_S went by, a result read again
-        /// RESULT_GAP_S later). Then _process: the paid challenge follows its room; the runtime settings while the
-        /// lobby shows (unsigned: before any key exists too); hello until it is answered, then the lobby's poll every
-        /// POLL_S; a blocked account's hello every BLOCKED_RETRY_S; the paid match's beats; a paid result the server has
-        /// not answered, again when its time comes (ResendResults).
+        /// RESULT_GAP_S later). Then _process: the paid challenge follows its room (one called off with no answer goes again:
+        /// FollowCallOff); the runtime settings while the lobby shows (unsigned: before any key exists too); hello until it is
+        /// answered, then the lobby's poll every POLL_S; a blocked account's hello every BLOCKED_RETRY_S; the paid match's
+        /// beats; a paid result the server has not answered, again when its time comes (ResendResults).
         public void Process(double delta)
         {
             RunDeferred();
             ProcessTimers(frameDelta);
             frameDelta = delta;
             FollowPaid();
+            FollowCallOff(delta);
+            FollowKicks(delta);
             ICloudLink cloud = Cloud;
             bool shown = LobbyShown();
             if (shown && focused)
@@ -143,6 +147,8 @@ namespace WolfArena.Server
                     PollLobby();
                     settleAsk = settleAsk || !Unsure.IsEmpty();    // (a restore with no answer: with every poll until the ledger says)
                 }
+                FollowStray();
+                FollowStillIn();
             }
             if (settleAsk && restoring == 0)
             {
@@ -220,7 +226,7 @@ namespace WolfArena.Server
         /// status and the restore look-up (a phone with no key yet asks it: DeviceRestore).
         public void Request(string method, string path, object body, Action<ServerReply> done = null, bool front = false)
         {
-            var job = new Job { Method = method, Path = path, Body = body, Done = done, Auth = path != STATUS_PATH && path != RESTORE_FIND_PATH };
+            var job = new Job { Method = method, Path = path, Body = body, Done = done, Auth = path != STATUS_PATH && path != RESTORE_FIND_PATH, First = front };
             if (Closed && job.Auth)
             {
                 Answer(job, false, new GDict(), ShutErr());       // (the account is closed: nothing is sent)
@@ -241,10 +247,14 @@ namespace WolfArena.Server
         /// Queues a POST with an empty body signed beforehand (SignedHeaders): DeviceRestore's forget, whose key is
         /// deleted right after, or long before a later run sends it again. It goes ahead of the calls waiting, as it
         /// was signed: never signed again (no hello first, no newer time) and its answer changes nothing here (a
-        /// "closed" is the deleted account's, not this phone's). done as Request's.
+        /// "closed" is the deleted account's, not this phone's). done as Request's. Not in Godot: a paid room called off
+        /// goes before it (DELETE MY DATA: the entry fees first; this call is kept and sent again when it was not heard).
         public void RequestSigned(string path, string[] headers, Action<ServerReply> done)
         {
-            queue.Insert(0, new Job { Method = "POST", Path = path, Body = new GDict(), Done = done, Auth = true, Pre = headers ?? new string[0] });
+            int at = 0;
+            while (at < queue.Count && queue[at].First)
+                at++;
+            queue.Insert(at, new Job { Method = "POST", Path = path, Body = new GDict(), Done = done, Auth = true, Pre = headers ?? new string[0] });
             Pump();
         }
 
@@ -394,7 +404,8 @@ namespace WolfArena.Server
         static string Utf8Text(byte[] bytes) => bytes == null || bytes.Length == 0 ? "" : GStr.FromUtf8(bytes);
 
         /// (_on_reply) An answer: the server's clock (ServerOffset, from its "now"); 401 "hello": hello, then the
-        /// call once more; 409 "ts": a time above the server's last, once more; 403 "closed" / "blocked": the
+        /// call once more; 409 "ts": a time above the server's last, once more; 409 "clock": this phone's date is wrong,
+        /// once more with the server's time; 403 "closed" / "blocked": the
         /// account closed; 503 "maintenance" and 403 "off": the settings at once; 400 "bad" from a call that sends
         /// what the settings offer: the settings soon. An "ok" that is not true is not ok. One that is not a bool (no
         /// server sends one: http.js ok() and fail() write true or false) is not ok here and the queue goes on, as in
@@ -428,6 +439,16 @@ namespace WolfArena.Server
                 lastSentTs = Math.Max(lastSentTs, IsNum(last) ? GV.Int(last) : 0);
                 queue.Insert(0, job);
             }
+            else if (!ok && code == 409 && err == "clock" && !job.ClockAgain)
+            {
+                // (not in Godot, whose run is refused until the app starts again, its date set right or not) this phone's date is
+                // half a day or more ahead: the time refused was never taken, so it is forgotten here too, and the call goes once
+                // more with the server's time, as every later one of this run
+                job.ClockAgain = true;
+                serverTime = true;
+                lastSentTs = 0;
+                queue.Insert(0, job);
+            }
             else
             {
                 if (!ok && code == 403 && (err == "closed" || err == "blocked"))
@@ -435,7 +456,7 @@ namespace WolfArena.Server
                 else if (!ok && code == 503 && err == "maintenance")
                     ClosedNow(true, CleanText(data.Get("msg"), CFG_TEXT_MAX), "");
                 else if (!ok && code == 403 && err == "off")
-                    ClosedNow(false, "", data.Get("what") is string what ? what : "");
+                    ClosedNow(false, "", SaysClosed(err, data) ? Said(data, "what") : "");   // (a size, or this account alone: nothing switched off)
                 else if (!ok && code == 400 && err == "bad" && Has(CFG_BAD_PATHS, job.Path))
                     CfgSoon();                       // (a fee, pack or amount the owner may have taken away)
                 Answer(job, ok, data, ok ? "" : (err != "" ? err : (DayCapped ? DAY_CAP_ERR : "net")), code);

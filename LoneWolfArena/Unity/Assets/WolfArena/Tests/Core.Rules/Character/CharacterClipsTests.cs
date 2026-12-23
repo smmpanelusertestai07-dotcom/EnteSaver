@@ -10,6 +10,7 @@ using C = WolfArena.Core.Rules.Character.CharacterClips;
 
 namespace WolfArena.Core.Rules.Tests
 {
+    [Category("Golden")]
     public sealed class CharacterClipsTests
     {
         const double Dt = 1.0 / 60.0;

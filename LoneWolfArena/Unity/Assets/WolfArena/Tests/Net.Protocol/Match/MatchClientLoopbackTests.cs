@@ -22,6 +22,7 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchClientLoopbackTests
     {
         const double FrameMs = 1000.0 / 60;
@@ -538,6 +539,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             public uint PingTime;
 
             public string[] SupportedProtocols { get; set; }
+            public string[] HandshakeHeaders { get; set; }
             public double HeartbeatInterval { get; set; }
             public int InboundBufferSize { get; set; }
             public int OutboundBufferSize { get; set; }
@@ -574,6 +576,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             public int GetCloseCode() => -1;
             public string GetCloseReason() => "";
             public string GetSelectedProtocol() => "";
+            public int GetHandshakeStatus() => 0;
         }
 
         sealed class QuietNet : INetFactory
@@ -599,7 +602,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void NothingIsAllocatedPerFrame()
         {
             // A 1 v 1 at 60 FPS: a SNAPSHOT every other tick (YOUR STATE moving, the other walking), the room's PING every

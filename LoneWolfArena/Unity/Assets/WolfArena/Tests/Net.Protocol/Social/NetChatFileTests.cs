@@ -22,6 +22,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class NetChatFileTests
     {
         const string CHAT = "user://chat.json";

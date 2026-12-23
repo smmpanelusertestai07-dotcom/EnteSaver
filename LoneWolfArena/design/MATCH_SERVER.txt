@@ -64,10 +64,16 @@ PIECES (server/match/)
                    net.js (the round-trip counts and settings: ROUND TRIPS).
 - src/node/        the Node host (HOSTS AND STORAGE): main.js (the one command), server.js (HTTP,
                    the routes, the address limits, the rooms), ws.js (the WebSocket server, RFC
-                   6455) and store.js (the SQLite file: the saves and the outbox).
+                   6455), store.js (the SQLite file: the saves and the outbox) and place.js (what a
+                   room costs and when the host is full: LATE AND FULL). For a machine with several
+                   cores: machine.js (the parent, which starts the processes and gives them their
+                   sockets), desk.js (its matchmaker, and which process a room goes to) and rooms.js
+                   (one process with its rooms): SEVERAL PROCESSES.
 - load/            the load test (LOAD TEST): load.mjs (the command), phones.mjs (the phones),
                    node_host.mjs (the Node host it measures) and cf_worker.js (its helper Worker in
-                   workerd).
+                   workerd). For a machine with several cores: many.mjs (the command),
+                   many_parts.mjs (the match server and the phones as it starts them) and
+                   empty_rooms.mjs (rooms that cost nothing, to measure the parent alone).
 - wrangler.toml    the Cloudflare host's config (no preview addresses; Workers Logs keep what the
                    code writes, without invocation logs: no request's url, headers or address;
                    after a deploy one of the code's log events is checked to carry no request
@@ -965,7 +971,8 @@ TICKETS
   itself honestly, so it is one sign among others, never the only one.
   Answers: a seat {"ok": true, "room", "slot", "team", "mode", "url": "wss://<host>/v1/match/<room>"
   (on the Cloudflare host, while room_pass is on, "<room>_<pass>": PROTOCOL V1: GENERAL),
-  "ticket"}; a wait {"ok": true, "wait": true, "retry_ms", and "waiting" (quick) or the lobby
+  "ticket"}, with "vs", the other player's name, in a quick 1 v 1 (the match card's VS <NAME>; none
+  when that player has no name); a wait {"ok": true, "wait": true, "retry_ms", and "waiting" (quick) or the lobby
   "code", "owner", "members" (custom)}: ask again with the same q after retry_ms; or {"ok": true,
   "left": true}. Errors {"ok": false, "err", ...}: 400 bad, 400 group, 403 banned {until: <unix s,
   0 for good>, level}, 403 integrity (sig=mismatch while match_integrity_refuse is on; never a paid
@@ -1006,7 +1013,8 @@ MATCHMAKING
   and its trust, asks the host's matchmaker (POST /v1/mm, signed: HOSTS AND STORAGE) and signs a
   ticket for the seat it gets (TICKETS).
 - A search: the phone makes a random q (1 to 64 of A-Z a-z 0-9 _ -) and asks with it every
-  retry_ms (2 s) until it gets a seat {room, slot, team, mode}; a player not heard from for 10 s
+  retry_ms (2 s) until it gets a seat {room, slot, team, mode}, and vs, the other player's name, in
+  a quick 1 v 1 (never in the room's own setup); a player not heard from for 10 s
   waits no more. A seat is kept 45 min: an ask with the same q gets the same seat again (a lost
   answer; a fresh ticket for a reconnect); an ask with another q is a new search and gives the
   seat up; leave leaves the queue, the custom room and the seat.
@@ -1184,10 +1192,11 @@ HOSTS AND STORAGE (free first)
   node:crypto: no dependency). One command, from server/match/:
       MATCH_TICKET_KEY=... MATCH_SERVER_KEY_NODE=... MATCH_API_URL=https://<wa-api> node src/node/main.js
   (and PORT 8080, MATCH_HOST 127.0.0.1, MATCH_DB match.db, the SQLite file, on a disk that outlives
-  the process). The keys are secrets in the environment, never in a file; a key missing is logged
-  and then works as on Cloudflare (every ticket refused; no ask taken, no report sent). It listens
-  on localhost; the integrator puts TLS in front (a reverse proxy with a certificate) and gives
-  wa-api its https address (MATCH_NODE_URL). Its routes are the Worker's: GET /v1/match/<room id>
+  the process, MATCH_FULL_AT and MATCH_PROCS below, ROOM_LIMITS as on Cloudflare). The keys are
+  secrets in the environment, never in a file; a key missing is logged and then works as on
+  Cloudflare (every ticket refused; no ask taken, no report sent). It listens on localhost; the
+  integrator puts TLS in front (a reverse proxy with a certificate) and gives wa-api its https
+  address (MATCH_NODE_URL). Its routes are the Worker's: GET /v1/match/<room id>
   (a room it does not have: KICK ROOM_CLOSED) and wa-api's signed POST /v1/mm (its matchmaker in
   the process makes the room before it answers: MATCHMAKING).
   - its store (store.js): rooms (each running room's last save) and outbox (its reports); the
@@ -1206,6 +1215,85 @@ HOSTS AND STORAGE (free first)
     headers within 10 s and all of it within 15 s. Behind a proxy on the same machine or a private
     network the address is the last one of X-Forwarded-For (the proxy must set it). A closed room
     still answers a late socket with its KICK for 2 minutes, then it is forgotten.
+  - LATE AND FULL (src/node/place.js; the setting MATCH_FULL_AT, 30 to 95, in % of a core: without
+    it nothing of this runs and the host is never full). A room costs, by its players: up to 2 of
+    them 4 % of a core, 4: 6, 8: 7, 16: 8, 32: 9, 50: 10, 75: 15, 100: 19 (2, 8, 50 and 100 as
+    measured in LOAD TEST, the rest estimated). The process measures itself over the last 10 s: how
+    busy its loop was, how many of its rooms' timers came more than 8 ms (half a tick) after they
+    were due (without a room, a timer of its own, ten a second), and the ticks its rooms skipped.
+    How loaded it is: what it measures or what its rooms cost, whichever is higher, their cost
+    corrected by what the rooms really needed over the last minute (0.3 to 2 times the table).
+    A new room is made while the load and its cost stay within MATCH_FULL_AT, and while the timers
+    come on time: 1 % of them late or one skipped tick, and the loop at least 30 % busy or its 99 %
+    value over 33 ms (a hiccup of a shared machine shuts no idle process), and no new room is made
+    until 10 s in a row were under 0.5 %. Who plays there stays. While players wait for a BR, a room
+    of up to 8 leaves it a place for twice as many as wait (100 at most).
+    With no room to make, a new search and a new code get "full" (wa-api answers 503, and the game
+    has its text for it), and nobody who waits is sent away: a set that is full waits until there is
+    room, the oldest first; the owner's START gets "full" and his lobby and its code stay. A paid
+    room is made all the same (its fee is taken; up to 10 % of a core over the limit without a word,
+    past that with a line in the log).
+  - SEVERAL PROCESSES (src/node/machine.js; the setting MATCH_PROCS: 1 to 32, or auto, which is
+    three quarters of the cores and at least 1; without it the one process above runs, and
+    nothing of machine.js does). A process uses one core, so a machine keeps its rooms in
+    several of them (rooms.js: each one a host as above that does not listen, with a file of its
+    own) under one parent. The parent has what a machine has once: the port, the limits per
+    address, the matchmaker (desk.js: who waits, the codes and the seats, in memory only) and which
+    process has which room. It runs no room, and no byte of a match passes through it: the matches
+    go on while it stands still. What it times itself (an address's new sockets, who waits) is on a
+    clock nobody sets: the machine's own may be set on or back, and only the signatures need it to
+    be right. Urls, room ids and asks are as with one process, and a room stays in its process to
+    its end.
+    * A phone's socket: the parent checks the request, counts its address and hands the connection
+      itself to the room's process, which answers once the parent has let go of it. One at a time
+      is on its way to a process; 1,024 may wait for that (more: 503), and up to 4,096 bytes that
+      came with the request go along (more: 400). While the room's process is starting, and for a
+      room nobody has as long as not every process has said which rooms it has, the socket is held
+      for 3 s (512 of them at most), then gets 503: the phone comes again a second later. It never
+      hears ROOM_CLOSED by mistake.
+    * A new room goes to the process with the lowest load that has a place for it, at the same load
+      to the one with the fewest rooms (LATE AND FULL; MATCH_FULL_AT is 70 where it is not set, and
+      the loads of all processes together stay under MATCH_PROCS times that). The process has 1 s
+      to make it. If it does not, the room's players search again, and a custom room's lobby is
+      there again with its code. When no process has a place, new searches hear "full" as above,
+      and a paid room goes to the process with the lowest load.
+    * A paid room is made once. Until every process has said which rooms it has, while one was
+      asked to make it and has not answered, and while its result waits for wa-api, no other is
+      made. An ask that cannot be answered for that reason gets HTTP 503 and the phone asks again;
+      it never hears "wait", which an app that was closed takes for a lost seat. A leave is done at
+      any time; while no process could make a paid room its answer is that 503 as well, so it also
+      says whether one could be made now.
+    * The files: process 0 has MATCH_DB itself, process i <name>.<i>.db beside it, so several
+      processes find the rooms and reports of the one before them. With fewer processes than
+      before, each file that is left over gets one process more, which takes no new room: once its
+      last room is over and its reports are with wa-api, it deletes the file and ends. The way back
+      to the one process without the setting: MATCH_PROCS=1 until GET /state shows one process,
+      then none (without that the one process only names the files in its log: what is in them
+      waits).
+    * A process that dies is started again after 250 ms, then after twice as long each time up to
+      5 s, and after five deaths within a minute only a minute later. It makes its rooms again from
+      its file (PERSISTENCE), and their phones come back with the tickets they have. The other
+      processes' matches, who waits and the codes notice nothing. A room that is not in the file
+      any more is forgotten, and its players search again. A process the parent has not heard for
+      3 looks (one a second) gets no new room, after 10 it is ended and started again: looks and
+      not seconds, because a machine that stood still for a while finds every process silent, and
+      none of them hangs.
+    * A file that SQLite calls corrupt, or no database, is put aside with its log as
+      <file>.bad-<ms>; a new one begins, and the reports that can still be read go into it. So too
+      when a process ends five times in a row before its first word while another one did start (and
+      when it is reading the file put aside that ends it, five times more, then its reports stay
+      there and the process starts without them). In any other trouble (a full disk, a locked file)
+      the file stays, the reports in it wait, and the process tries again.
+    * GET /state says how the parent and each process are: rooms, players, how busy and how late
+      (the last 10 s), reports that wait, deaths. Numbers only, no id, account, address or key; it
+      is for the machine itself: a live host's proxy passes the two routes above and nothing else.
+      The log says the same in one line, once a minute and at each change. GET / answers 503
+      instead of 404 once no process was ready for 30 s (for a health check).
+    * SIGTERM or SIGINT to the parent: as above for every process, within 4 s. When the parent
+      dies, its processes save their rooms and end by themselves, and the next one makes them
+      again. A fault in the parent that nothing caught is logged and it goes on (it has no match
+      and no file); the sixth within a minute ends it with an error, for whoever keeps it running
+      to start it again.
   It is the host for BR rooms: it pays for its machine, not per message (LOAD TEST).
 - Both hosts speak the same protocol with the same tickets: a phone goes where the ticket's url
   says and cannot tell them apart. The load test runs against both (LOAD TEST).
@@ -1540,9 +1628,40 @@ LOAD TEST (measured 10 Dec 2026 on a shared development machine; never against C
   stretches 63 % at p99) with nothing late, at 4 and at 8 ticks an INPUT. One process runs all its
   rooms on one core: about 3 rooms of 100 at once on a core like these, leaving room for their
   snapshot ticks; a machine with 2 cores (one for the TLS proxy and the system) and 1 GB holds
-  that. More rooms at once need another process on another core or machine (wa-api names one Node
-  host today: MATCH_NODE_URL). Its larger cost is bandwidth: up to 2.5 MB a second out for a
-  100-player match.
+  that. More rooms at once need more processes, one a core (HOSTS AND STORAGE: SEVERAL PROCESSES),
+  or another machine (wa-api names one Node host today: MATCH_NODE_URL). Its larger cost is
+  bandwidth: up to 2.5 MB a second out for a 100-player match.
+- A MACHINE WITH SEVERAL CORES (SEVERAL PROCESSES) has a load test of its own, from server/:
+      node match/load/many.mjs --procs 1,2,3 --modes solo,squad,br --seconds 60
+  * It starts the real parent with one room process, two and three (full at 95 % of a core here:
+    the ticks say when it is enough) and asks it for one room more every second as wa-api does,
+    signed, with 2, 8 or 100 players who search. The phones are those above, in processes of their
+    own (load/many_parts.mjs). When 1 % of a process's ticks come more than 8 ms late for 5 seconds
+    in a row, or no new room is given for 15, a tenth of the rooms ends; the others all come to
+    FIGHT, and then --seconds are measured. Still late: a tenth less again, twice at most.
+  * Its table has a line for each mode and number of processes: rooms, players, players a core, the
+    players against those of one process, late, worst, skipped, the CPU of the parent, how busy the
+    phones and each room process were. PASS: three processes hold at least 2.6 times the players of
+    one, two at least 1.8 times. (The cores of a rented machine are often threads, two to a real
+    core, and one process has a real core alone: a little less than 2.6 can then be the machine.)
+  * NOT VALID, which the table says by itself: a phones' process was more than 85 % busy, or the
+    server waited for a CPU more than 2 % of the time. Such a line tells of the phones or of another
+    program and says nothing about the server.
+  * --asks 10,100,333: so many asks a second at the parent alone while it keeps 1,000 and 10,000
+    seats (load/empty_rooms.mjs stands in for the rooms): its CPU and its 99 % answer time.
+    --by front: half of the rooms once more through the front, what a phone costs there.
+    --server-cores and --phone-cores keep the two sides apart. npm test runs a short one
+    (test/load_many.test.mjs), which looks at the form of the table and at no number.
+  * It needs a machine that does nothing else. One command rents one with 8 cores for about an
+    hour, prints the table and deletes the machine again, whatever comes in between:
+      node world/linode.mjs load <commit> --go
+    (world/README.txt, HOW MANY PLAYERS A MACHINE HOLDS; without --go it only says what it costs
+    and what it does).
+  * No numbers of it yet: on the shared development machine it says NOT VALID, as it should. Until
+    the command has run, 2.6 times is what is asked for, not what was seen. Known are what a room
+    costs its thread (above) and, as CPU time from the same shared machine, what an ask costs the
+    parent: a whole signed one 0.44 ms; of the matchmaker alone, 0.3 ms with 100 to 300 players
+    waiting, 0.6 with 1,000 and 6.8 with 4,900.
 - THE PLAN FOR 100 PLAYERS: BR rooms run on the Node host (above). On Cloudflare a 100-player room
   would need its sending cut and spread, none of it built: snapshots spread over the snap_every
   ticks (a third of the phones on each tick: the same rate for every phone, the heaviest tick a

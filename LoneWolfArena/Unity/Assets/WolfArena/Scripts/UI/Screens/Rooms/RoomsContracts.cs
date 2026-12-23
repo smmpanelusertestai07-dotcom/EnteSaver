@@ -69,6 +69,9 @@ namespace WolfArena.UI
         bool RoomHeld();
         /// <summary>Cloud.room_notice (set to "" once said): why this phone is out of a room (KICK, closed, its host gone).</summary>
         string RoomNotice { get; set; }
+        /// <summary>The host closed the room for the match its START began, and this phone's own seat is still to come
+        /// (Cloud.HeldRoomNotice): nothing is said yet, and the room's page stays as it was.</summary>
+        bool ClosedForMatch();
 
         // ---- the room's group
         bool InGroup();
@@ -107,7 +110,7 @@ namespace WolfArena.UI
         void CloseRoom();
         /// <summary>Cloud.room_take(team, slot): false when the place is taken.</summary>
         bool RoomTake(long team, long slot);
-        /// <summary>Cloud.kick_from_group(id).</summary>
+        /// <summary>Cloud.kick_from_group(id): also one who is not in the room (never let in while it is open).</summary>
         void KickFromGroup(string id);
         /// <summary>
         /// Cloud.room_start: the host's START. "" when the match starts, else why it cannot (CANNOT START). THE HOOK:
@@ -133,6 +136,10 @@ namespace WolfArena.UI
         List<object> Fees();
         List<object> CreateFees(bool paidTab);
         long PickFee(long fee);
+        /// <summary>The team sizes a paid room may be made for now (ServerApi.PaidSizes), and the draft's kept while it is one of
+        /// them, else the smallest (PickSize).</summary>
+        List<object> PaidSizes();
+        long PickSize(long size);
         string ClosedWhy(string what);
         /// <summary>W03: the paid rooms show (RoomsHooks.PaidShown: the server's paid switch on and this build may make the paid
         /// calls); false: the PAID CUSTOM tab, CREATE PAID, the ENTRY FEE and a room's paid chip are hidden, not greyed.</summary>
@@ -153,10 +160,21 @@ namespace WolfArena.UI
         void JoinChallenge(GDict card, Action<ServerReply> done);
         void StartChallenge(List<object> roster, Action<ServerReply> done);
         void InviteAll(Action<ServerReply> done);
+        /// <summary>The host's KICK in its paid room on the game's server (ServerApi.KickPaid), and who paid for that room but its
+        /// host, [{id, name}] (FetchRoll: done(false, null) with no answer).</summary>
+        void KickPaid(string id);
+        void FetchRoll(Action<bool, List<GDict>> done);
+        /// <summary>This phone's account is out of its paid room without having left it: the room's ID, why (ServerApi.PutOut).</summary>
+        event Action<string, string> PutOut;
         /// <summary>Server.paid: the paid challenge this phone is in ({} none).</summary>
         GDict Paid { get; }
         /// <summary>Server.room_paid(cloud): the challenge of the room this phone sits in ({} for a free room).</summary>
         GDict RoomPaid();
+        /// <summary>Server.room_paid_again(cloud): the paid challenge this room's START went for while its match did not begin
+        /// (empty: none), which START sends again.</summary>
+        GDict RoomPaidAgain();
+        /// <summary>The START of the paid challenge this phone is in came (ServerApi.StartKnown): its fee is in the match.</summary>
+        bool PaidStartKnown();
         /// <summary>Server.coins (-1: not known) and its total (coins plus diamonds).</summary>
         long Coins { get; }
         long TotalCoins();
@@ -164,7 +182,7 @@ namespace WolfArena.UI
         string DepositText();
         string WinText();
         string RefusedWhy(string err, string what);
-        string ErrWhy(string err, string what);
+        string ErrWhy(string err, string what, GDict data);
         /// <summary>Server.config_changed, open_changed and coins_changed.</summary>
         event Action ConfigChanged;
         event Action OpenChanged;

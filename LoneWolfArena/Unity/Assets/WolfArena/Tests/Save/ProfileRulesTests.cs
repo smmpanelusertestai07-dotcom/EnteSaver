@@ -14,6 +14,7 @@ using WolfArena.Core.Rules;
 
 namespace WolfArena.Save.Tests
 {
+    [Category("Golden")]
     public class ProfileRulesTests
     {
         const string Tmp = "user://profile.json.tmp";

@@ -26,12 +26,10 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
 using WolfArena.Net.Protocol.Tests.Social;
-using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.Game.Online.Tests
 {
@@ -966,7 +964,7 @@ namespace WolfArena.Game.Online.Tests
                 arena.Step(0.05f);
                 arena.PlaceDeadView(cam, 0.05f);
                 arena.SpectateNext();
-                Assert.That(() =>
+                QuietFrame.AllocatesNothing(() =>
                 {
                     tick += 1;
                     arena.Step(0.05f);
@@ -974,7 +972,7 @@ namespace WolfArena.Game.Online.Tests
                     arena.ReviveProgress(arena.FighterAt(2));
                     arena.StatusOf(arena.FighterAt(1));
                     arena.SpectateNext();
-                }, Is.Not.AllocatingGCMemory());
+                }, "a frame of a dead player who watches his team");
             }
             finally
             {

@@ -19,6 +19,7 @@ namespace WolfArena.Server.Tests
     /// dotnet test (then TheFilesAreWhatThisBuildWrites writes the folder), then read_from_unity.gd with the folder as
     /// its argument.
     /// </summary>
+    [Category("Golden")]
     public class ServerFromUnityTests
     {
         const string FOLDER = "from_unity";

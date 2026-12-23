@@ -137,6 +137,9 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                 Assert.That(p.C.OutQ, Is.Empty, "phone " + p.Name + "'s queue went out");
             }
             b.C.DirWants["node"] = true;                 // B lists the player cards (ROOT/p/+)
+            // (the phones ask for their links at the wall clock's time of the first frame, in which their CONNECTs leave: a
+            // CONNECT's sign-in is the one its link's request brought, gap_relay_door.txt)
+            clock.UnixTime = (unix0 + 16 + 0.5) / 1000.0;
             a.C.StartLobby();
             b.C.StartLobby();
             a.Ws.State = WsState.Open;

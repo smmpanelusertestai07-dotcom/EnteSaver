@@ -9,8 +9,7 @@
 // STEP 4) comes with those steps. The
 // phones are Godot's test keys 1 to 3 (RelayGolden.Key: the GDScript makes keys for its phones), each
 // with its own GameState, on the clock they share, "connected" on an open FakeWebSocketPeer with no relay behind it:
-// what a phone publishes waits in its queue (or went on the wire), and LobbyPhone reads it back. Not
-// [Category("Golden")]: the keys are only the phones' identities, no value is checked against a golden.
+// what a phone publishes waits in its queue (or went on the wire), and LobbyPhone reads it back.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -176,6 +175,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         }
     }
 
+    [Category("Golden")]
     public class CloudLobbyTests
     {
         const string Stranger = "0123456789abcdef0123456789abcdef";

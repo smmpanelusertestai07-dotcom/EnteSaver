@@ -369,6 +369,7 @@ namespace WolfArena.UI
             {
                 var cell = new UiBox(true) { Separation = -4 };
                 UiLayout.SetSizeFlagsHorizontal(cell, UiLayout.SIZE_EXPAND_FILL);
+                cell.style.flexBasis = 0f;               // (each half the plate, whatever its number)
                 cells.AddChild(cell);
                 cell.AddChild(UiKit.Label(c.Item1, 10, UiKit.TEXT_DIM, "bold"));
                 var n = UiKit.Label(c.Item2.ToString(), 22, UiKit.TEXT, "number");
