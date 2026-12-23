@@ -173,6 +173,8 @@ namespace WolfArena.UI
         /// <summary>Server.room_paid_again(cloud): the paid challenge this room's START went for while its match did not begin
         /// (empty: none), which START sends again.</summary>
         GDict RoomPaidAgain();
+        /// <summary>The START of the paid challenge this phone is in came (ServerApi.StartKnown): its fee is in the match.</summary>
+        bool PaidStartKnown();
         /// <summary>Server.coins (-1: not known) and its total (coins plus diamonds).</summary>
         long Coins { get; }
         long TotalCoins();

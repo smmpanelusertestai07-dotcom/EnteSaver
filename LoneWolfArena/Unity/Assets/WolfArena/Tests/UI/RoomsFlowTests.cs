@@ -226,6 +226,8 @@ namespace WolfArena.UI.Tests
         public GDict RoomPaid() => RoomPaidNow;
         public GDict RoomPaidAgainNow = new GDict();
         public GDict RoomPaidAgain() => RoomPaidAgainNow;
+        public bool StartKnownNow;
+        public bool PaidStartKnown() => StartKnownNow;
         public long Coins => CoinsNow;
         public long TotalCoins() => Total;
         public long DepositCoins => Total;

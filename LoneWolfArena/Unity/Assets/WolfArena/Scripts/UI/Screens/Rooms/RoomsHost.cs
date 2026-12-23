@@ -368,10 +368,11 @@ namespace WolfArena.UI
         }
 
         /// <summary>The notice of a KICK out of the room this phone's player paid for: the fee is back too (the host's KICK and this
-        /// phone's own /leave both give it back). Every other notice as it is.</summary>
+        /// phone's own /leave both give it back; not once its START came, which put the fee in the match). Every other notice as it
+        /// is.</summary>
         static string OutOfPaid(string why)
         {
-            string code = heardServer != null ? GV.Str(heardServer.Paid.Get("code", "")) : "";
+            string code = heardServer != null && !heardServer.PaidStartKnown() ? GV.Str(heardServer.Paid.Get("code", "")) : "";
             return code != "" && Cloud.SaysKicked(why, code) ? GStr.Format(ServerApi.REMOVED_FMT, code) : why;
         }
 

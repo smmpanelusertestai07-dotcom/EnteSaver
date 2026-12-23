@@ -1058,7 +1058,7 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>A KICK out of the room this phone's player paid for: the relay's notice says that the fee is back too; another
-        /// room's (a free one) as it is.</summary>
+        /// room's (a free one), and that of a paid match which has started, as it is.</summary>
         [Test]
         public void AKickOutOfAPaidRoomSaysThatTheFeeIsBack()
         {
@@ -1072,6 +1072,11 @@ namespace WolfArena.UI.Tests
             link.RoomNotice = "THE HOST REMOVED YOU FROM ROOM 654321";
             link.Fire();
             Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("THE HOST REMOVED YOU FROM ROOM 654321"));
+            view.Dialogs.CloseModal();
+            server.StartKnownNow = true;
+            link.RoomNotice = "THE HOST REMOVED YOU FROM ROOM 123456";
+            link.Fire();
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("THE HOST REMOVED YOU FROM ROOM 123456"), "its match has started: the fee is in it");
         }
 
         /// <summary>The game's server says that this phone's player is out of the paid room (IRoomsServer.PutOut) while the relay's

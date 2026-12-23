@@ -9,6 +9,7 @@
 //   SeatLeft       the seconds left of it (0: no seat to ask for): the lobby's ticket (UI's RoomTickets.cs) asks as long
 //   SeatFound      its ticket brought the match: that match is the challenge's, whatever the room shows by then
 //   SeatOver       no seat came; `refused`: the match server said that there is none for this phone
+//   StartKnown     its START came to this phone, whatever became of the seat: the fee is in the match
 //   a /leave or /cancel no answer came to goes again every CALL_OFF_GAP_S (it changes nothing when it was heard already); one
 //                  the server refuses with "state" says that the match has started without this phone hearing of it: the
 //                  challenge is read (GET /v1/t/<tid>), and with this player on its roster and its START less than SEAT_S ago
@@ -106,6 +107,11 @@ namespace WolfArena.Server
             if (refused)
                 seatNo = PaidTid();
         }
+
+        /// Whether the paid challenge's START came to this phone (a player's "started" comes with his seat only): its fee is in the
+        /// match, and leaving the room does not bring it back.
+        public bool StartKnown() =>
+            !Paid.IsEmpty() && (Flag(Paid, "started") || SeatLeft() > 0.0 || (seatNo != "" && seatNo == PaidTid()));
 
         /// The ticket asked for with the challenge `asked` (Paid as it was then) brought its match: that match is the challenge's
         /// (PaidMatchNow: its beats, its result, its prize), whatever its room shows by now. A challenge let go a moment before is

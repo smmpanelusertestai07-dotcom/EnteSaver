@@ -65,6 +65,7 @@ namespace WolfArena.UI
         public GDict Paid => api.Paid;
         public GDict RoomPaid() => api.RoomPaid(api.Cloud);
         public GDict RoomPaidAgain() => api.RoomPaidAgain(api.Cloud);
+        public bool PaidStartKnown() => api.StartKnown();
         public long Coins => api.Coins;
         public long TotalCoins() => api.TotalCoins();
         public long DepositCoins => api.DepositCoins;

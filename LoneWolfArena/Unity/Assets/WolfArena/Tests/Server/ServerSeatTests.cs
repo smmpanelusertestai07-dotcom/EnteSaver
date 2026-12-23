@@ -467,6 +467,26 @@ namespace WolfArena.Server.Tests
             Assert.That(api.Paid.IsEmpty(), Is.True);
         }
 
+        /// A player's phone knows of the START from the moment its seat is asked for, also once there is none for it.
+        [Test]
+        public void TheStartIsKnownFromItsSeatsFirstAskOn()
+        {
+            Assert.That(api.StartKnown(), Is.False, "in no paid room");
+            InTheRoom();
+            Assert.That(api.StartKnown(), Is.False, "before the START");
+            api.SeatAsked();
+            Assert.That(api.StartKnown(), Is.True);
+            api.SeatOver(true);
+            Assert.That((api.SeatLeft(), api.StartKnown()), Is.EqualTo((0.0, true)), "no seat: its fee is in the match still");
+            api.Paid = Dict("tid", "t10", "role", "player", "code", "333333", "fee", 20L, "size", 1L, "started", false);
+            Assert.That(api.StartKnown(), Is.False, "the next room");
+            api.SeatAsked();
+            api.SeatFound(api.Paid);
+            Assert.That(api.StartKnown(), Is.True);
+            api.Paid = new GDict();
+            Assert.That(api.StartKnown(), Is.False, "in none again");
+        }
+
         [Test]
         public void TheRoomIsReadAgainWhileNothingAnswers()
         {
