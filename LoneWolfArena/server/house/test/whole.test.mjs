@@ -28,12 +28,16 @@ async function port() {
   return p;
 }
 
-/** The front as ../Caddyfile says it (the real one read that file: HOUSE.txt, WHAT IS PROVEN). ask: where asks come in; box: its folder. */
+/** The front as ../Caddyfile says it (the real one read that file: HOUSE.txt, WHAT IS PROVEN). ask: where asks come in, and how many of them hear "full"; box: its folder. */
 async function front(to, { ask, box }) {
   const s = createServer((req, res) => {
     const none = () => req.resume().on('end', () => res.writeHead(404, { 'content-length': 0 }).end());
     if (req.method === 'GET' && (req.url === '/house/box' || req.url === '/house/well') && existsSync(join(box, req.url.slice(7)))) return res.end(readFileSync(join(box, req.url.slice(7))));
     if (req.method !== 'POST' || req.url !== ask.is) return none();
+    if (ask.full > 0) {
+      ask.full -= 1;
+      return req.resume().on('end', () => res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":false,"err":"full"}'));
+    }
     return req.pipe(request({ host: '127.0.0.1', port: to, path: '/v1/mm', method: 'POST', headers: req.headers }, (r) => {
       res.writeHead(r.statusCode, r.headers);
       r.pipe(res);
@@ -97,8 +101,11 @@ test('a host that is not joined: strangers get nothing, two phones play a whole 
   assert.deepEqual(one.bad(), [], one.lines.join('\n'));
   assert.ok(one.lines.some((l) => /not joined yet/.test(l)) && one.lines.some((l) => /a socket without a ticket is shut: kick 7/.test(l)), one.lines.join('\n'));
 
+  // (a match server whose ticks came late, as on a machine that has only just started, is full until ten good seconds are over)
+  ask.full = 3;
   const two = said();
-  await fight(base, keys, two.say, { seconds: 3 });
+  await fight(base, keys, two.say, { seconds: 3, patience: 240000 });
+  assert.match(two.lines[0], /^ok two seats in one room: slot 0, slot 1, after it said "full" for \d+ s$/);
   // (how evenly the ticks come on a busy test computer says nothing of the host)
   assert.deepEqual([two.lines.length, two.bad().filter((l) => !/^NOT OK the pace/.test(l))], [5, []], two.lines.join('\n'));
   for (const secret of Object.values(keys)) assert.ok(!two.lines.join().includes(secret));
@@ -108,6 +115,13 @@ test('a host that is not joined: strangers get nothing, two phones play a whole 
     if (s.procs[0].outbox === 0 && s.procs[0].rooms === 0) break;
     assert.ok(Date.now() < end, JSON.stringify(s.procs));
   }
+
+  // one that stays full is said, and is no match
+  ask.full = Infinity;
+  const never = said();
+  assert.equal(await fight(base, keys, never.say, { patience: 1200 }), false);
+  assert.match(never.bad().join(), /two seats in one room: it takes no new room: full, for \d s$/);
+  ask.full = 0;
 
   // keys of another machine get no seat; and once players come here, no test match is played among them
   const wrong = said();

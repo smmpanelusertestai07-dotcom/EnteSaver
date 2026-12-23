@@ -134,8 +134,12 @@ async function stranger(base, room, ticket) {
   }
 }
 
-/** One whole 1 v 1, asked for as wa-api asks. keys: { ticket, server }: what the machine made. */
-export async function fight(base, keys, say, { ask = ASK, seconds = 12 } = {}) {
+/**
+ * One whole 1 v 1, asked for as wa-api asks. keys: { ticket, server }: what the machine made. patience: so long (ms) it asks
+ * again while the match server says that it is full: it says so for ten seconds and more after its ticks came late, and on
+ * a machine that has only just started they do.
+ */
+export async function fight(base, keys, say, { ask = ASK, seconds = 12, patience = 90000 } = {}) {
   const who = [0, 1].map((i) => ({ account: randomBytes(16).toString('hex'), name: `CHECK ${i}`, outfit: 'night', q: `check-${randomBytes(6).toString('hex')}` }));
   const call = async (v) => {
     const s = await signedJson(keys.server, 'POST', MM_PATH, v, Date.now());
@@ -143,21 +147,26 @@ export async function fight(base, keys, say, { ask = ASK, seconds = 12 } = {}) {
     return { status: r.status, ...(r.body.length ? JSON.parse(r.body) : {}) };
   };
   const seats = [null, null];
-  let last = null;
+  let full = 0, waited = 0;
   try {
-    for (const end = Date.now() + 30000; Date.now() < end && !(seats[0] && seats[1]); await sleep(500)) {
+    for (let end = Date.now() + 30000; Date.now() < end && !(seats[0] && seats[1]); await sleep(500)) {
       for (const i of [0, 1]) {
         if (seats[i]) continue;
-        last = await call({ ...who[i], mode: MODE.SOLO, proto: PROTO, numbers: NUMBERS_V });
+        const last = await call({ ...who[i], mode: MODE.SOLO, proto: PROTO, numbers: NUMBERS_V });
         if (last.status === 404) return say(false, 'two seats in one room', 'this host is joined, players come here: no test match among them'), false;
-        if (last.ok !== true) throw new Error(`the answer is ${last.status} ${last.err ?? ''}`);
-        if (last.room) seats[i] = last;
+        if (last.err === 'full') {
+          full ||= Date.now();
+          waited = Math.ceil((Date.now() - full) / 1000);
+          if (Date.now() - full >= patience) throw new Error(`it takes no new room: full, for ${waited} s`);
+          end = Date.now() + 30000;
+        } else if (last.ok !== true) throw new Error(`the answer is ${last.status} ${last.err ?? ''}`);
+        else if (last.room) seats[i] = last;
       }
     }
   } catch (e) {
     return say(false, 'two seats in one room', why(e)), false;
   }
-  if (!say(seats[0] !== null && seats[1] !== null && seats[0].room === seats[1].room, 'two seats in one room', seats.map((s) => (s ? `slot ${s.slot}` : 'none')).join(', '))) return false;
+  if (!say(seats[0] !== null && seats[1] !== null && seats[0].room === seats[1].room, 'two seats in one room', `${seats.map((s) => (s ? `slot ${s.slot}` : 'none')).join(', ')}${full ? `, after it said "full" for ${waited} s` : ''}`)) return false;
   const now = Date.now();
   const url = `${base.replace(/^http/, 'ws')}/v1/match/${seats[0].room}`;
   const of = (key, i) => signTicket(key, { ...who[i], room: seats[i].room, slot: seats[i].slot, team: seats[i].team, mode: seats[i].mode }, now);
