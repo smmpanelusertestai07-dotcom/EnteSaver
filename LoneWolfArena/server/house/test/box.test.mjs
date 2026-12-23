@@ -149,6 +149,9 @@ test('box: the keys go into files that only their owner reads, and are never sai
   assert.equal(r.code, 0, r.said);
   for (const secret of ['a1a1a1', 'b2b2b2', OP.seal.key]) assert.ok(!r.said.includes(secret));
   assert.match(r.said, /npx wrangler secret bulk \S+house-g1\.secrets\.json/);
+  // (first the match with the keys, then join, then wa-api: so no player is ever sent to a machine that does not hear him)
+  const at_ = ['check.mjs match.example.in --keys', 'order g1 join', 'wrangler secret bulk', 'MATCH_NODE_URL = "https://match.example.in"', 'keys-gone'].map((w) => r.said.indexOf(w));
+  assert.ok(at_[0] > 0 && at_.every((x, i) => i === 0 || x > at_[i - 1]), at_.join());
   for (const [f, want] of [['house-g1.json', { v: 1, name: 'g1', host: 'match.example.in', ticket: 'a1'.repeat(32), server: 'b2'.repeat(32), own: OWN.pub }], ['house-g1.secrets.json', { MATCH_TICKET_KEY_NODE: 'a1'.repeat(32), MATCH_SERVER_KEY_NODE: 'b2'.repeat(32) }]]) {
     assert.deepEqual(JSON.parse(readFileSync(join(r.dir, f), 'utf8')), want);
     assert.equal(statSync(join(r.dir, f)).mode & 0o777, 0o600);

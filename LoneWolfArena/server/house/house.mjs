@@ -145,12 +145,15 @@ const COMMANDS = {
     say(`OPENED      the keys of ${box.name} are in two files that only you can read:`);
     say(`            ${file}: for the check from outside and for the order limits`);
     say(`            ${secrets}: for wa-api`);
-    say('NEXT        in LoneWolfArena/server, logged in at the live account:');
+    say(`NEXT        1 node house/check.mjs ${o.words[0]} --keys ${file}`);
+    say('              a whole 1 v 1 of two simulated phones, before any player comes');
+    say(`            2 the order join: node house/house.mjs order ${box.name} join, then published (HOUSE.txt, ORDERS)`);
+    say('            3 once the state says that it is joined, in LoneWolfArena/server, logged in at the live account:');
     say(`              npx wrangler secret bulk ${secrets}`);
-    say(`            and MATCH_NODE_URL = "https://${o.words[0]}" in [vars] of wrangler.toml, then npx wrangler deploy`);
-    say('            (MATCH_TICKET_KEY_NODE is a key for this host alone. A wa-api that does not know it yet signs with');
-    say('            MATCH_TICKET_KEY for every host: HOUSE.txt, JOINING, says what to do then)');
-    say(`THEN        the order join; and once players are on it, the order keys-gone and both files deleted`);
+    say(`              and MATCH_NODE_URL = "https://${o.words[0]}" in [vars] of wrangler.toml, then npx wrangler deploy`);
+    say('              (MATCH_TICKET_KEY_NODE is a key for this host alone: a wa-api that does not know the name yet signs');
+    say('              with MATCH_TICKET_KEY for every host, and HOUSE.txt, JOINING, says what to do then)');
+    say('            4 players are on it? The order keys-gone, and both files deleted');
   },
 
   async state(o, say) {

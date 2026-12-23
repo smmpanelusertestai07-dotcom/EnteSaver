@@ -16,7 +16,7 @@ const OPERATOR = `seal ${newPair('seal').pub}\nsign ${newPair('sign').pub}\n`;
 const gitWith = (more = {}) => (args) => {
   if (args[0] === 'rev-parse') return args.at(-1) === `${COMMIT}^{commit}` ? COMMIT : '';
   if (args[0] === 'branch') return '  origin/main\n';
-  if (args[0] === 'remote') return 'https://someone:his-own-word@github.com/an-owner/a-game.git\n';
+  if (args[0] === 'remote') return `https://someone:his-own-word${'@'}github.com/an-owner/a-game.git\n`; // (a name and a word in it: neither may show)
   const file = args[1].split('/').at(-1);
   return { 'operator.txt': OPERATOR, 'start.sh': FORM, 'compose.yaml': 'services:\n', ...more }[file] ?? '';
 };

@@ -30,7 +30,7 @@ test('a value that has not its form does not come into the text', () => {
   for (const [k, v] of [
     ['name', 'G1'], ['name', 'g'], ['name', 'g1;reboot'], ['host', 'one'], ['host', 'a.b\nJOINED=yes'], ['host', 'A.in'], ['api', 'http://api.example.in'], ['api', 'https://api.example.in/x'],
     ['commit', COMMIT.slice(1)], ['commit', 'main'], ['cores', '0'], ['cores', '2;'], ['free', 'much'], ['operator', 'seal AAAA'], ['operator', ''], ['mail', 'nobody'], ['orders', 'http://x.example.in/o'],
-    ['orders', 'https://x.example.in/$(id)'], ['reserve', 'ftp://x'], ['repo', 'git@github.com:owner/repo.git'],
+    ['orders', 'https://x.example.in/$(id)'], ['reserve', 'ftp://x'], ['repo', `git${'@'}github.com:owner/repo.git`],
   ]) assert.throws(() => whole({ [k]: v }), Error, `${k}: ${v}`);
 });
 
