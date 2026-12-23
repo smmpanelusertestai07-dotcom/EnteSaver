@@ -15,6 +15,7 @@
 #   becomes  the new text. @NAME@ @Name@ @Joined@ @joined@ @SHORT@ @package@ @domain@ @cert@ @api@ ... are the new values; one that
 #            ends in "~" is written as the old one was there (capitals, a line end inside, escaped dots, "a" or "an"); \1 a group;
 #            @domain_alone~@ for a pattern: the domain, but not where the package holds the same letters
+#            @title_fits~@ @bar_fits~@ a size in a style sheet: the old one, or a smaller one for a long name
 #   words    of a LOOK row: small letters; one of them is in everything the row finds (how the program finds its way fast)
 #   stays    of a WORDS row: "yes" = it holds no wolf's word, so without a new one it stays and nothing is open
 #   most     of a WORDS row: how many characters the new one may have (how much room its screens give it)
@@ -610,6 +611,20 @@ files = Unity/**
 what = WOLF(?= WORLD TEST)
 becomes = @SHORT@
 why = the label of the marked test app on our test phones: short, so that it is read whole under its icon
+
+[the download page's title, a long word]
+do = CHANGE
+files = server/dl/site/site.css
+what = (?<=--fs-h1: )clamp\([^;\n]*\)(?=;)
+becomes = @title_fits~@
+why = the title has room for ten letters a word, from a phone 320 px wide to a computer (measured in a browser): a longer word gets smaller letters, or it is cut at the edge
+
+[the download page's top bar, a long name]
+do = CHANGE
+files = server/dl/site/site.css
+what = (?<=font: 400 var\()--fs-h3(?=\) / 1 var\(--font-title\);\n  letter-spacing: var\(--track-brand\);\n  text-decoration: none;)
+becomes = @bar_fits~@
+why = on a phone 360 px wide twelve letters fit beside the DOWNLOAD button (measured in a browser): a longer name gets smaller ones, or it runs under the button
 
 [the panel's sentence on refused names]
 do = CHANGE

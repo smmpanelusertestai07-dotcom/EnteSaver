@@ -317,6 +317,12 @@ class Row:
             own, dot, rest = new.hosts[match.group("w").lower()].partition(".")
             tail = there[len("wa-") + len(match.group("w")):]
             return dotted(there, (own.upper() if match.group("w").isupper() else own) + dot + (rest.upper() if tail.isupper() else rest))
+        if key == "title_fits~":            # (a size in a style sheet: smaller for a word of more than ten letters)
+            longest = max(len(w) for w in new.words)
+            return there if longest <= 10 else "calc(%s * %.2f)" % (there, 1050 // longest / 100)
+        if key == "bar_fits~":              # (the style sheet's sizes from 26 to 13 px: the first that has room for the name)
+            sizes = (("h3", 12), ("h4", 14), ("xl", 15), ("l", 17), ("m", 19), ("s", 22))
+            return next(("--fs-" + size for size, most in sizes if len(new.upper) <= most), "--fs-xs")
         if key == "word":
             return new.new_words[(self.scope, self.old)]
         if key == "word~":

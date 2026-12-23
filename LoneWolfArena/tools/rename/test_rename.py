@@ -208,6 +208,19 @@ class HowItIsWritten(unittest.TestCase):
                       'what: "Names with admin, staff, owner or the game\'s name, also look-alikes, are refused.",\n', values=values)
             self.assertIn("CHANGE: 0 places", t.run("--check", values=values, code=0))
 
+    def test_a_long_name_gets_smaller_letters_on_the_download_page(self):
+        """Ten letters a word fit in its title and twelve in its top bar on a phone: up to there nothing changes."""
+        css = ("  --fs-h1: %s;\n.brand {\n  font: 400 var(--fs-%s) / 1 var(--font-title);\n  letter-spacing: var(--track-brand);\n  text-decoration: none;\n}\n"
+               ".foot-brand {\n  font: 400 var(--fs-h3) / 1 var(--font-title);\n  letter-spacing: var(--track-brand);\n}\n")
+        size = "clamp(64px, min(20vw, 15svh), 136px)"
+        for name, title, bar in (("AB CD", size, "h3"), ("SAMPLE NAMED", size, "h3"), ("ELEVENLETTE AB", "calc(%s * 0.95)" % size, "h4"),
+                                 ("TENLETTERS ABCD", size, "xl"), ("FOUR WORDS OF NAMES", size, "m"),
+                                 ("EXTRAORDINARY SOMETHING", "calc(%s * 0.80)" % size, "xs"), ("NAMEDTHIR LETTERSAND THREEMORE", size, "xs")):
+            t = Tree(self, "the download page's title, a long word", "the download page's top bar, a long name")
+            values = ["--name", name, *SAMPLE[2:]]
+            t.becomes(GAME + "server/dl/site/site.css", css % (size, "h3"), css % (title, bar), values=values)
+            self.assertIn("CHANGE: 0 places", t.run("--check", values=values, code=0))
+
     def test_a_package_that_holds_the_domain_is_no_address(self):
         """The app's own test counts every text that names an address: com.sample.app is none, dl.sample.app is one."""
         path = SCRIPTS.replace("Scripts", "Tests") + "Server/OpenPlacesTests.cs"
