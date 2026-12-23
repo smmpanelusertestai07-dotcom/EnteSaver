@@ -263,7 +263,7 @@ namespace WolfArena.UI.Hud
             string label = EditorLabel(id);
             string kind = HudLayout.Kind(id);
             bool round = kind == "button" || kind == "joy";
-            // Labels keep clear of the selection ring (r + 5) and of the fire button's dotted halo.
+            // Labels keep clear of the selection ring (r + 5) and of the fire button's drag area.
             Rect lr0 = round ? GrowR(r, (id == "fire_r" ? HudLayout.Radius(w, vs) * FIRE_HALO : 0.0) + 6.0) : r;
             double lw = HudDraw.TextWidth(ci, label, lfs, "bold") + 8.0;
             double lh = lfs * 1.2;
@@ -555,7 +555,7 @@ namespace WolfArena.UI.Hud
                 }
             }
             // One button language (HudDraw's palette): the disc and its glyph, then what the button's kind adds: FIRE
-            // its notched ring and band, an ITEM button its arc and count, SCOPE its zoom label (inside the disc, under
+            // its teal ring, an ITEM button its arc and count, SCOPE its zoom label (inside the disc, under
             // a smaller reticle).
             string zl = "";
             GVec2 goff = GVec2.ZERO;
@@ -570,7 +570,7 @@ namespace WolfArena.UI.Hud
             }
             if (id == "fire_r")
             {
-                // FIRE: held, it grows (the reference's x1.22) instead of lighting up; the colours stay.
+                // FIRE: held, it grows (HudDraw.FIRE_BAND) instead of lighting up; the colours stay.
                 double k = !editorMode ? FireGrowth() : 1.0;
                 HudDraw.Button(ci, V(c), r * k, glyph, o, false, act, en, gscale, V(goff), HudDraw.FIRE_BG);
                 HudDraw.FireFrame(ci, V(c), r, o, k);

@@ -56,7 +56,8 @@ namespace WolfArena.UI.Tests
         public void Load()
         {
             fonts = new UiFonts();
-            calls = (Dictionary<string, object>)CanvasGolden.Load("Hud", "hud_draw_calls.json");
+            // (with the colours that are ours in both what a helper is given and what it draws: OurLook.Hud)
+            calls = OurLook.OfHud((Dictionary<string, object>)CanvasGolden.Load("Hud", "hud_draw_calls.json"));
             helpers = (Dictionary<string, object>)CanvasGolden.Load("Hud", "hud_draw_helpers.json");
         }
 
@@ -202,6 +203,19 @@ namespace WolfArena.UI.Tests
             throw new ArgumentException("no case of HudDraw for " + fn + " with " + N(a.Count) + " arguments");
         }
 
+        /// What FIRE's frame is of Godot's calls (Tools/ported_from/look.txt, THE FIRE SIGN): of the band, the ring, its ticks and the
+        /// dotted halo the ring alone, in our teal, solid, HudDraw.FIRE_RING wide, on the inside of the same edge.
+        static List<Dictionary<string, object>> OurFire(List<Dictionary<string, object>> godot, double opacity)
+        {
+            var ring = godot.Find(c => (string)c["op"] == "draw_arc" && ((List<object>)c["color"])[0] is double r && r > 0.5);
+            double edge = D(ring["radius"]) + D(ring["width"]) * 0.5, width = Math.Max(2.0, edge * HudDraw.FIRE_RING);
+            Color teal = Palette.Accent;
+            ring["radius"] = edge - width * 0.5;
+            ring["width"] = width;
+            ring["color"] = new List<object> { (double)teal.r, (double)teal.g, (double)teal.b, opacity };
+            return new List<Dictionary<string, object>> { ring };
+        }
+
         // ------------------------------------------------------------------------------------- next to Godot
 
         /// Every case of every drawing helper makes Godot's calls, in Godot's order, with Godot's arguments (numbers
@@ -234,6 +248,8 @@ namespace WolfArena.UI.Tests
                 }
                 run.Add(fn);
                 var want = CanvasGolden.Calls(c);
+                if (fn == "fire_frame")
+                    want = OurFire(want, D(args[2]));
                 if (rec.Calls.Count != want.Count)
                     failures.Add(at + N(rec.Calls.Count) + " calls, Godot made " + N(want.Count) + ": " + string.Join("; ", rec.Calls));
                 else
@@ -403,10 +419,16 @@ namespace WolfArena.UI.Tests
                 { "LIGHT_EMBOLDEN", HudDraw.LIGHT_EMBOLDEN }, { "FIRE_HALO", HudDraw.FIRE_HALO }, { "FIRE_BAND", HudDraw.FIRE_BAND },
             };
             Assert.That(ours.Keys, Is.EquivalentTo(godot.Keys), "hud_draw.gd's constants" + Regenerate);
+            Assert.That(OurLook.Hud.Keys, Is.SubsetOf(godot.Keys), "the ones that are ours");
             foreach (var kv in godot)
             {
                 switch (ours[kv.Key])
                 {
+                    case Color c when OurLook.Hud.TryGetValue(kv.Key, out var pair):
+                        Assert.That(C(kv.Value), Is.EqualTo(pair.his), kv.Key + ": Godot's");
+                        Assert.That(new[] { c.r, c.g, c.b, c.a }, Is.EqualTo(new[] { pair.ours.r, pair.ours.g, pair.ours.b, pair.ours.a }).Within(0.003f),
+                            kv.Key + ": ours");
+                        break;
                     case Color c:
                         var g = (List<object>)kv.Value;
                         Assert.That(new[] { c.r, c.g, c.b, c.a }, Is.EqualTo(new[] { (float)D(g[0]), (float)D(g[1]), (float)D(g[2]), (float)D(g[3]) }),
@@ -421,6 +443,71 @@ namespace WolfArena.UI.Tests
                 }
             }
             Assert.That(HudDraw.LIGHT_FONT, Does.EndWith("/" + HudFonts.LIGHT_FILE + ".ttf"), "HudFonts loads LIGHT_FONT's file");
+        }
+
+        // ----------------------------------------------------------------------------------------------- FIRE
+
+        /// The FIRE button is told from every other one by its ring: one solid teal line round an ink disc, the white flash in it.
+        /// Held, the ring grows with its disc; nothing else is drawn round it.
+        [Test]
+        public void TheFireSignIsOneSolidTealRing()
+        {
+            var at = new Vector2(640f, 360f);
+            foreach (double grow in new[] { 1.0, 1.1, HudDraw.FIRE_BAND })
+            {
+                var ci = new RecordingCanvas();
+                HudDraw.FireFrame(ci, at, 60.0, 0.85, grow);
+                Assert.That(ci.Calls.Count, Is.EqualTo(1), "the ring and nothing else, x " + N(grow));
+                CanvasCall ring = ci.Calls[0];
+                Assert.That(ring.Op, Is.EqualTo("draw_arc"));
+                var teal = (Color)ring["color"];
+                Assert.That(new[] { teal.r, teal.g, teal.b }, Is.EqualTo(new[] { Palette.Accent.r, Palette.Accent.g, Palette.Accent.b }), "the game's teal");
+                Assert.That(teal.a, Is.EqualTo(0.85f), "as strong as the button is");
+                Assert.That((float)ring["radius"] + (float)ring["width"] * 0.5f, Is.EqualTo((float)(60.0 * grow)).Within(1e-3f), "its outer edge is the disc's");
+                Assert.That((float)ring["width"], Is.InRange((float)(4.0 * grow), (float)(6.0 * grow)), "wide enough to see beside the thumb");
+                Assert.That((float)ring["end_angle"] - (float)ring["start_angle"], Is.EqualTo(Mathf.PI * 2f).Within(1e-4f), "closed");
+            }
+            Color disc = UiColor.WithAlpha(HudDraw.FIRE_BG, 1f);
+            Assert.That(PaletteTests.Contrast(HudDraw.FIRE_LINE, disc), Is.GreaterThanOrEqualTo(3.0), "the ring on its disc");
+            Assert.That(PaletteTests.Contrast(Color.white, disc), Is.GreaterThanOrEqualTo(12.0), "the flash on its disc");
+        }
+
+        /// The flash in it has six points (ours: Tools/look/make_look.py, fire): a circle through them meets it six times.
+        [Test]
+        public void TheFireSignIsAFlashOfSixPoints()
+        {
+            var t = new Texture2D(2, 2);
+            try
+            {
+                Assert.That(t.LoadImage(File.ReadAllBytes(IconsFolder + "v_fire.png")), Is.True);
+                Assert.That((t.width, t.height), Is.EqualTo((192, 192)));
+                foreach (float r in new[] { 60f, 66f })
+                {
+                    int points = 0;
+                    bool was = On(t, r, 359f);
+                    for (int a = 0; a < 360; a++)
+                    {
+                        bool on = On(t, r, a);
+                        if (on && !was)
+                            points++;
+                        was = on;
+                    }
+                    Assert.That(points, Is.EqualTo(6), "points at " + r + " px from the middle");
+                }
+                Assert.That(t.GetPixel(96, 96).a, Is.EqualTo(1f), "a bright core");
+                foreach (Color32 p in t.GetPixels32())
+                    Assert.That((p.r, p.g, p.b), Is.EqualTo(((byte)255, (byte)255, (byte)255)), "white, tinted by the HUD");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(t);
+            }
+        }
+
+        static bool On(Texture2D t, float r, float deg)
+        {
+            float a = deg * Mathf.Deg2Rad;
+            return t.GetPixel(Mathf.RoundToInt(95.5f + Mathf.Sin(a) * r), Mathf.RoundToInt(95.5f + Mathf.Cos(a) * r)).a > 0.5f;
         }
 
         // ----------------------------------------------------------------------------------------------- the drop
@@ -478,8 +565,11 @@ namespace WolfArena.UI.Tests
 
         // ----------------------------------------------------------------------------------------------- art
 
-        /// Resources/Art/Hud holds the HUD's icons, each Godot's file byte for byte (hud_draw_helpers.json's SHA-256)
-        /// at Godot's size, imported as its Godot .import says (HudImport: lossless, mipmapped, sampled between
+        /// The icons that are ours (Tools/look/make_look.py).
+        static readonly string[] OurIcons = { "v_fire" };
+
+        /// Resources/Art/Hud holds the HUD's icons, each Godot's file byte for byte (hud_draw_helpers.json's SHA-256; but
+        /// OurIcons) at Godot's size, imported as its Godot .import says (HudImport: lossless, mipmapped, sampled between
         /// mipmaps, clamped, never shrunk) and loaded by HudDraw.Tex.
         [Test]
         public void TheIconsAreGodotsFilesImportedAsGodotImportsThem()
@@ -495,7 +585,11 @@ namespace WolfArena.UI.Tests
             {
                 string path = IconsFolder + name + ".png";
                 Assert.That(sha.ContainsKey(name), name + ": one of Godot's icons (assets/ui/icons)");
-                Assert.That(Hex(hash.ComputeHash(File.ReadAllBytes(path))), Is.EqualTo((string)sha[name]), path + ": Godot's file" + Regenerate);
+                string file = Hex(hash.ComputeHash(File.ReadAllBytes(path)));
+                if (Array.IndexOf(OurIcons, name) >= 0)
+                    Assert.That(file, Is.Not.EqualTo((string)sha[name]), path + ": our own file");
+                else
+                    Assert.That(file, Is.EqualTo((string)sha[name]), path + ": Godot's file" + Regenerate);
                 var ti = AssetImporter.GetAtPath(path) as TextureImporter;
                 Assert.That(ti, Is.Not.Null, path + ": imported as a texture");
                 string at = path + ": ";

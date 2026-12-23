@@ -6,7 +6,7 @@ namespace WolfArena.UI.Tests
 {
     /// <summary>
     /// The wanted differences from the first game's look (Tools/ported_from/look.txt), in one place. The goldens under
-    /// Goldens/UI were written by the first game and stay as they are: a test that reads a colour or a cut corner from one asks
+    /// Goldens/UI and Goldens/Hud were written by the first game and stay as they are: a test that reads a colour or a cut corner from one asks
     /// here what became of it. The table knows the first game's colour tokens, the kit's own colours and the shades both kits make
     /// of them (hovered, pressed, disabled); a colour that is not in it is the same in both games.
     /// </summary>
@@ -119,6 +119,41 @@ namespace WolfArena.UI.Tests
         {
             Walk(golden, more);
             return golden;
+        }
+
+        /// <summary>The match screen's colours (HudDraw) that are ours, by hud_draw.gd's names: his, and what the game's palette
+        /// gives in its place.</summary>
+        public static readonly Dictionary<string, (Color his, Color ours)> Hud = new Dictionary<string, (Color, Color)>(StringComparer.Ordinal)
+        {
+            { "FIRE_BG", (new Color(0.09f, 0.071f, 0.051f, 0.92f), UiColor.WithAlpha(Palette.PageBottom, 0.92f)) },
+        };
+
+        /// <summary>A golden document of the match screen with those colours in it (a colour's alpha stays the golden's): what a
+        /// helper is given and what it draws alike. Changes and returns `golden`.</summary>
+        public static Dictionary<string, object> OfHud(Dictionary<string, object> golden)
+        {
+            WalkHud(golden);
+            return golden;
+        }
+
+        static void WalkHud(object o)
+        {
+            if (o is Dictionary<string, object> d)
+                foreach (var v in d.Values) WalkHud(v);
+            else if (o is List<object> l)
+            {
+                if (l.Count == 4 && l[0] is double r && l[1] is double g && l[2] is double b && l[3] is double a)
+                {
+                    foreach (var pair in Hud.Values)
+                        if (Mathf.Abs((float)r - pair.his.r) <= EPS && Mathf.Abs((float)g - pair.his.g) <= EPS && Mathf.Abs((float)b - pair.his.b) <= EPS)
+                        {
+                            Set(l, UiColor.WithAlpha(pair.ours, (float)a));
+                            return;
+                        }
+                    return;
+                }
+                foreach (var v in l) WalkHud(v);
+            }
         }
 
         static void Walk(object o, (Color his, Color ours)[] more)

@@ -42,7 +42,7 @@ namespace WolfArena.UI.Hud
         };
         static readonly Dictionary<string, double> GLYPH_SCALE = new Dictionary<string, double>(StringComparer.Ordinal)
         {
-            ["fire_r"] = 0.54, ["fire_l"] = 0.54, ["scope"] = 0.58, ["jump"] = 0.72, ["crouch"] = 0.72, ["prone"] = 0.84,
+            ["fire_r"] = 0.64, ["fire_l"] = 0.64, ["scope"] = 0.58, ["jump"] = 0.72, ["crouch"] = 0.72, ["prone"] = 0.84,
             ["sprint"] = 0.72, ["medkit"] = 0.52, ["wall"] = 0.54, ["grenade"] = 0.62, ["settings"] = 0.56,
             ["freelook"] = 0.56, ["reload"] = 0.4, ["swap"] = 0.5, ["repick"] = 0.78,
         };
@@ -64,7 +64,7 @@ namespace WolfArena.UI.Hud
         public const double SPRINT_HOLD = 0.12;      // seconds past the ring before the sprint locks
         public const double JOY_ZONE_X = 0.4;        // floating joystick: the left 40 % of the screen
         public const double FIRE_TRAVEL = 1.25;      // how far a held FIRE button follows the finger (x its radius)
-        public const double FIRE_HALO = 0.42;        // FIRE's dotted ring past its disc (x its radius; HudDraw.FIRE_HALO - 1)
+        public const double FIRE_HALO = 0.42;        // FIRE's drag area past its disc (x its radius; HudDraw.FIRE_HALO - 1)
         public const double FIRE_GROW = HudDraw.FIRE_BAND;   // FIRE held: its disc drawn this much larger
         public const double FIRE_GROW_S = 0.08;      // ... eased in over this long, and back as long on release
         public const double FEED_LIFE_SOLO = 3.5;    // the 1 vs 1's lines stay a short while (team lines FEED_LIFE)

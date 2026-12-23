@@ -51,15 +51,17 @@ namespace WolfArena.UI
         //   ITEM buttons (item_arc + count_badge): the same disc, a thin white arc round its left side and the
         //     count as small digits at the lower right INSIDE the disc (red at none); the item in hand: the
         //     arc and the glyph ON_INK.
-        //   FIRE (fire_frame): the darkest, almost opaque disc, a thin light ring on its edge with four
-        //     short ticks, a faint dark band and a dotted halo round it; held, the disc with its ring and
-        //     glyph grows over the band (HUD.fire_scale), its colours unchanged, the halo staying put.
+        //   FIRE (fire_frame): the darkest, almost opaque disc in one solid ring of the game's teal, a muzzle flash of
+        //     six points in it (ours: Tools/ported_from/look.txt, THE FIRE SIGN); held, the disc with its ring and
+        //     glyph grows (HUD.fire_scale), its colours unchanged.
         //   SMALL utility buttons (small_disc / glyph_button): the gear, voice, chat, marker, CHANGE GUN:
         //     a smaller, a little darker two-tone disc, the same glyph rules, never a text label.
         /// (with a widget's 85 %: the ground behind a button keeps 3/4 of its light, as the reference's)
         public static readonly Color BTN_BG = new Color(0.075f, 0.08f, 0.09f, 0.44f);
-        /// FIRE's disc: near-black warm brown, almost opaque (the reference's)
-        public static readonly Color FIRE_BG = new Color(0.09f, 0.071f, 0.051f, 0.92f);
+        /// FIRE's disc: the game's ink, almost opaque
+        public static readonly Color FIRE_BG = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.92f);
+        /// FIRE's ring: the game's teal, solid
+        public static readonly Color FIRE_LINE = UiKit.ACCENT;
         public static readonly Color BTN_BG_PRESSED = new Color(0.3f, 0.31f, 0.33f, 0.66f);
         /// two_tone: the darker inner disc's share of the radius
         public const double DISC_INNER = 0.78;
@@ -96,18 +98,18 @@ namespace WolfArena.UI
         public const string LIGHT_FONT = "res://assets/fonts/number_light.ttf";
         /// (without that file: the number face, thinner strokes)
         public const double LIGHT_EMBOLDEN = -0.6;
-        /// FIRE's dotted halo (the drag area), x its resting radius
+        /// FIRE's drag area, x its resting radius (nothing is drawn there; the HUD editor's labels keep clear of it)
         public const double FIRE_HALO = 1.42;
-        /// FIRE's faint dark band, x its resting radius
+        /// FIRE held: its disc and ring, x its resting radius
         public const double FIRE_BAND = 1.22;
+        /// FIRE's ring's width, x the disc's radius
+        public const double FIRE_RING = 0.075;
 
         const double PI = Math.PI;
         const double TAU = Math.PI * 2.0;
 
         /// _tex: icon name -> its picture in UiKit's cache, one for the HUD and the screens (null for no name).
         static readonly Dictionary<string, UiKit.Picture> TexCache = new Dictionary<string, UiKit.Picture>(StringComparer.Ordinal);
-        static readonly List<Vector2> Ticks = new List<Vector2>(8);
-        static readonly List<Vector2> Dots = new List<Vector2>(112);
         static readonly Vector2[] Five = new Vector2[5];
         /// Drop's outline for a drop one unit high round (0, 0): the tip, then round the belly from the right to the left.
         static readonly Vector2[] DropShape = MakeDrop();
@@ -327,39 +329,12 @@ namespace WolfArena.UI
             ci.DrawArc(c, (float)(r - 1.5), (float)DegToRad(96.0), (float)DegToRad(318.0), 40, col, (float)Maxf(1.6, r * 0.055), true);
         }
 
-        /// FIRE's frame (the reference's): a thin light-grey ring on the disc's edge with four short ticks at 12, 3,
-        /// 6 and 9 o'clock, a faint dark band round the disc out to FIRE_BAND x its resting radius `r`, and the dotted
-        /// halo (the drag area) at FIRE_HALO x `r`. Its colours never change; held, the caller draws the disc `grow` x
-        /// larger (HUD.fire_scale) and the ring and ticks go with its edge, over the band (the grown disc covers it),
-        /// while the halo stays where it is, as the reference's. (The ticks and the dots are one draw command each.)
+        /// FIRE's frame (ours): one solid teal ring along the disc's edge, inside it. Held, the caller draws the disc `grow` x its
+        /// resting radius `r` (HUD.fire_scale) and the ring goes with its edge; its colour never changes.
         public static void FireFrame(ICanvas2D ci, Vector2 c, double r, double opacity, double grow = 1.0)
         {
-            double rd = r * grow;
-            if (FIRE_BAND > grow + 0.01)
-                ci.DrawArc(c, (float)(r * (grow + FIRE_BAND) * 0.5), 0f, (float)TAU, 72, new Color(0f, 0f, 0f, (float)(0.16 * opacity)),
-                    (float)(r * (FIRE_BAND - grow)), true);
-            var line = new Color(0.86f, 0.86f, 0.86f, (float)(0.66 * opacity));
-            double lw = Maxf(1.5, rd * 0.032);
-            ci.DrawArc(c, (float)(rd - lw * 0.5), 0f, (float)TAU, 96, line, (float)lw, true);
-            Ticks.Clear();
-            for (int k = 0; k < 4; k++)
-            {
-                Vector2 d = FromAngle(TAU * k / 4.0);
-                Ticks.Add(c + d * (float)(rd - rd * 0.09));
-                Ticks.Add(c + d * (float)(rd - lw * 0.5));
-            }
-            ci.DrawMultiline(Ticks, line, (float)(lw * 1.15), true);
-            Dots.Clear();
-            const int n = 56;
-            for (int i = 0; i < n; i++)
-            {
-                double a = TAU * i / n;
-                Vector2 p = c + FromAngle(a) * (float)r * (float)FIRE_HALO;
-                Vector2 t = FromAngle(a + PI * 0.5) * (float)Maxf(0.8, r * 0.012);
-                Dots.Add(p - t);
-                Dots.Add(p + t);
-            }
-            ci.DrawMultiline(Dots, new Color(1f, 1f, 1f, (float)(0.24 * opacity)), (float)Maxf(1.6, r * 0.026), true);
+            double rd = r * grow, lw = Maxf(2.0, rd * FIRE_RING);
+            ci.DrawArc(c, (float)(rd - lw * 0.5), 0f, (float)TAU, 96, Alpha(FIRE_LINE, opacity), (float)lw, true);
         }
 
         // ------------------------------------------------------------------------------------ the water drop

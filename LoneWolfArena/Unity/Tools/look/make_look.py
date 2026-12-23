@@ -4,17 +4,18 @@ model, no outside service. Deterministic: every run gives the same files.
 
   banners   banner_3 HIVE and banner_5 SHARDS: the shapes of LoneWolfArena/tools/media/make_banners.py in flood teal (the
             marigold of the first ones is kept for rewards)
+  fire      v_fire, the FIRE button's sign: a muzzle flash of six points round the open muzzle, white on nothing
 
 The files go to Unity's Assets/WolfArena/Resources/Art (their .meta stay as they are; UiArtTests names every picture that
 is ours). A file whose pixels did not change is not written again.
-usage: python3 Tools/look/make_look.py [banners ...] [--out folder]   (no name: all of them)"""
+usage: python3 Tools/look/make_look.py [banners fire ...] [--out folder]   (no name: all of them)"""
 from __future__ import annotations
 
 import os
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ART = os.path.normpath(os.path.join(HERE, "..", "..", "Assets", "WolfArena", "Resources", "Art"))
@@ -58,7 +59,34 @@ def banners(out):
         save(mb.finish(mb.BANNERS[n - 1](np.random.default_rng(1000 + n)), 2000 + n), "UI", "banners", "banner_%d.png" % n, out=out)
 
 
-PARTS = {"banners": banners}
+# ---------------------------------------------------------------- FIRE
+FLASH = (95, 78, 90, 74, 93, 80)            # how far its six points reach (px of its 192), from the top round to the right
+
+
+def fire(out):
+    n, k = 192, 8                           # its size, and how much finer it is drawn
+
+    def star(size):
+        """The flash's outline, `size` of its full size: six points of uneven length, turned a little."""
+        pts = []
+        for i, reach in enumerate(FLASH):
+            for turn, r in ((60 * i + 10, reach), (60 * i + 40, 40)):
+                a = np.radians(turn)
+                pts.append(((n / 2 + np.sin(a) * r * size) * k, (n / 2 - np.cos(a) * r * size) * k))
+        return pts
+
+    img = Image.new("L", (n * k, n * k), 0)
+    draw = ImageDraw.Draw(img)
+    for size, ink in ((1.0, 255), (0.62, 0), (0.39, 255)):     # the flame, the dark gap in it, the bright core
+        draw.polygon(star(size), fill=ink)
+    # worn points: blurred by a pixel or so and cut again
+    soft = np.asarray(img.filter(ImageFilter.GaussianBlur(1.3 * k))) > 118
+    out_img = np.full((n, n, 4), 255, np.uint8)
+    out_img[..., 3] = np.asarray(Image.fromarray((soft * 255).astype(np.uint8)).resize((n, n), Image.BOX))
+    save(Image.fromarray(out_img), "Hud", "v_fire.png", out=out)
+
+
+PARTS = {"banners": banners, "fire": fire}
 
 
 def main():

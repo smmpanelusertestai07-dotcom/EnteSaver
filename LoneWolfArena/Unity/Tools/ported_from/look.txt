@@ -49,3 +49,10 @@ NEW IN UNITY, no Godot source (the game's own look): THE SCORE STRIP
   the clock's red in the last seconds and the tap that opens the scoreboard are as they were.
   Tests: Tests/UI.Hud/HudInfoTests.cs (TheScoreStripIsOneStraightDarkPlateAtTheTop and the six after it),
   Tests/UI/Canvas/HudDrawTests.cs (ADropStandsOnItsBellyAndItsWaterStandsLevel).
+NEW IN UNITY, no Godot source (the game's own look): THE FIRE SIGN
+  The fire button is a dark disc in one solid teal ring, 7.5 % of its radius wide (HudDraw.FireFrame, FIRE_RING): no
+  dots round it, no ticks. The sign on it is a muzzle flash of six uneven points with a dark gap and a bright core
+  (Resources/Art/Hud/v_fire.png, painted by Tools/look/make_look.py, part "fire"), drawn at 0.64 of the button (0.54
+  before). FIRE_BG is the pages' lower ink. Place, size and touch of every button are as they were.
+  Tests: Tests/UI/Canvas/HudDrawTests.cs (TheFireSignIsOneSolidTealRing, TheFireSignIsAFlashOfSixPoints),
+  Tests/UI/UiArtTests.cs (Differ).

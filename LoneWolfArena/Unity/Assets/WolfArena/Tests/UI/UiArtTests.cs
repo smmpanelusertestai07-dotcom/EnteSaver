@@ -41,6 +41,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/character/meshy/yellow.glb"] = "the same line",
             ["Resources/Art/UI/banners/banner_3.png"] = "in our own teal, not yellow (Tools/look/make_look.py)",
             ["Resources/Art/UI/banners/banner_5.png"] = "the same",
+            ["Resources/Art/Hud/v_fire.png"] = "FIRE's own sign, a flash of six points (Tools/look/make_look.py)",
         };
 
         /// <summary>Where the game's pictures come from: a folder here -> Godot's.</summary>
@@ -165,8 +166,10 @@ namespace WolfArena.UI.Tests
                 {
                     Texture2D icon = UiKit.IconTexture(item.Icon);
                     Assert.That(icon, Is.Not.Null, item.Title + ": " + item.Icon);
-                    Assert.That(Sha256(AssetDatabase.GetAssetPath(icon)), Is.EqualTo((string)Obj(files[ICONS + item.Icon + ".png"])["sha256"]),
-                        item.Title + ": " + item.Icon + " is Godot's present picture");
+                    string path = AssetDatabase.GetAssetPath(icon);
+                    if (!Differ.ContainsKey(path.Substring("Assets/WolfArena/".Length)))
+                        Assert.That(Sha256(path), Is.EqualTo((string)Obj(files[ICONS + item.Icon + ".png"])["sha256"]),
+                            item.Title + ": " + item.Icon + " is Godot's present picture");
                     if (item.Icon.StartsWith("weapon_", StringComparison.Ordinal)) guns++;
                 }
             Assert.That(guns, Is.EqualTo(1), "THE KIT's sidearm");
