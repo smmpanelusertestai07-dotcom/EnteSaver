@@ -680,7 +680,10 @@ COMBAT (all on the room)
   range; the fists reach 2 m.
 - Hit shapes: fighter.gd's hitboxes (a head sphere of 0.12 m and capsules along the bones: neck,
   chest, belly, shoulders, hips, arms, legs, feet) in each stance's pose, taken from the game
-  (src/core/gen/hit_shapes.js), turned with the fighter's yaw. Zones: head, body (arms too), limb (legs
+  (src/core/gen/hit_shapes.js), turned with the fighter's yaw, and lying on a slope steeper than 4.5
+  degrees laid along it (combat.js leanOf: fighter.gd's _draw_offsets and _update_hitboxes, from the
+  floor normal), where every phone draws them; so are the points its aim rules, a frag's blast, the
+  sight checks and the lying shooter's own muzzle go by. Zones: head, body (arms too), limb (legs
   and feet).
 - Damage: damage_at (falloff from falloff_start to range, down to min_damage) x zone_mult (head x
   head_mult, decaying to head_far_mult with distance; limb x limb_mult) x pen_mult, then the
@@ -718,7 +721,7 @@ COMBAT (all on the room)
   every body, at most 4 cm from the ghost along an axis (test/wall_wire.test.mjs).
 
 LAG COMPENSATION
-- The room keeps every fighter's last 26 ticks (433 ms) of position, yaw and stance (combat.js
+- The room keeps every fighter's last 26 ticks (433 ms) of position, yaw, stance and lean (combat.js
   HISTORY: the deepest rewind, the tick after it to interpolate toward, and room to spare).
 - A shot made with input tick seq is traced against the others where the shooter saw them: at view =
   view_tick + view_frac / 256 + i (INPUT), interpolated between the two kept ticks around it. On a

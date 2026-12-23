@@ -1220,6 +1220,7 @@ export class MatchRoom {
     const dx = b.x - vb.x, dz = b.z - vb.z;
     if (dx * dx + dz * dz + (b.y - vb.y) ** 2 > LIMITS.SIGHT_M * LIMITS.SIGHT_M) return false;
     const pose = C.POSES[t.m.stance], yaw = t.m.yaw;
+    C.leanOf(t.m, _lean);                              // (a lying one lies along a slope)
     const hl = Math.hypot(dx, dz) || 1;
     const sx = (-dz / hl) * LIMITS.SIDE_M, sz = (dx / hl) * LIMITS.SIDE_M;
     const moving = Math.hypot(b.vx, b.vz) > 0.5 || Math.abs(b.vy) > 0.5;
@@ -1229,13 +1230,13 @@ export class MatchRoom {
       const ox = b.x + (ahead ? b.vx * LIMITS.AHEAD_S : 0);
       const oy = b.y + (ahead ? b.vy * LIMITS.AHEAD_S : 0);
       const oz = b.z + (ahead ? b.vz * LIMITS.AHEAD_S : 0);
-      C.posePoint(ox, oy, oz, yaw, pose.chest, _p);
+      C.posePoint(ox, oy, oz, yaw, pose.chest, _p, _lean[0], _lean[1]);
       pts[k++] = _p.x; pts[k++] = _p.y; pts[k++] = _p.z;
       pts[k++] = _p.x + sx; pts[k++] = _p.y; pts[k++] = _p.z + sz;
       pts[k++] = _p.x - sx; pts[k++] = _p.y; pts[k++] = _p.z - sz;
-      C.posePoint(ox, oy, oz, yaw, pose.head, _p);
+      C.posePoint(ox, oy, oz, yaw, pose.head, _p, _lean[0], _lean[1]);
       pts[k++] = _p.x; pts[k++] = _p.y; pts[k++] = _p.z;
-      C.posePoint(ox, oy, oz, yaw, pose.bottom, _p);
+      C.posePoint(ox, oy, oz, yaw, pose.bottom, _p, _lean[0], _lean[1]);
       pts[k++] = _p.x; pts[k++] = _p.y; pts[k++] = _p.z;
     }
     const world = this.match.world;
@@ -1508,6 +1509,7 @@ export class MatchRoom {
 }
 
 const _p = { x: 0, y: 0, z: 0 };
+const _lean = new Float64Array(2);
 const _end = { x: 0, y: 0, z: 0, what: 0 };
 const _pts = new Float64Array(30);
 

@@ -1,7 +1,7 @@
 // Combat on the room (src/core/combat.js): the weapon's state, the damage numbers, the hit shapes,
 // the shot from the camera's ray with the cover check from the muzzle, lag compensation, the drag
 // headshot the room judges, the fists, the frag, the shield wall's spot, the med kit, the recoil
-// and the knock. A small match stands in for rules.js: a flat floor, the fighters, the room's
+// and the knock; one lying on a ramp is hit along it. A small match stands in for rules.js: a flat floor, the fighters, the room's
 // random numbers and lists of what it was told.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -11,6 +11,7 @@ import * as C from '../src/core/combat.js';
 import { WEAPON_IDS, WEAPONS, FIGHTER, GRENADE, PLAYER, SHIELD } from '../src/core/gen/weapons.js';
 import { q, RECOIL_KEEP } from '../src/core/codec.js';
 import { meOf } from '../src/core/snapshot.js';
+import { MatchRoom } from '../src/core/room.js';
 
 const DT = 1 / 60;
 const id = (name) => WEAPON_IDS.indexOf(name);
@@ -335,6 +336,143 @@ test('lag compensation: the shot meets the target where the shooter saw it', () 
   assert.equal(at.x, b.m.body.x);
   C.poseAt(b, 103.25, at);
   assert.ok(Math.abs(at.x - 0.325) < 1e-6);
+});
+
+// A steel ramp as CARGO's (28.6 degrees, 2.4 m wide), rising toward +x, the middle of its top at (0, 2, 0).
+const SLOPE = (28.6 * Math.PI) / 180;
+const RAMP_N = [-Math.sin(SLOPE), Math.cos(SLOPE), 0];
+const RAMP = {
+  c: [-RAMP_N[0] * 0.15, 2 - RAMP_N[1] * 0.15, 0], h: [2.7, 0.15, 1.2],
+  ax: [Math.cos(SLOPE), Math.sin(SLOPE), 0], ay: RAMP_N, az: [0, 0, 1],
+};
+
+/** A fighter lying still on the ramp's middle, facing yaw. */
+function lieOnRamp(match, team, yaw) {
+  const f = addFighter(match, team, 30, 30, yaw), b = f.m.body;
+  b.place(0, 2.4, 0);
+  b.floor = false;
+  for (let i = 0; i < 60; i++) stepMove(match.mover, f.m, C.N);
+  assert.ok(setStance(match.mover, f.m, C.N, PRONE));
+  for (let i = 0; i < 60; i++) stepMove(match.mover, f.m, C.N);
+  assert.ok(b.floor && Math.abs(b.fny - RAMP_N[1]) < 0.001 && Math.abs(b.x) < 0.3, 'on the ramp');
+  return f;
+}
+
+/** A point of the lying pose along the ramp: the pose's up on the ramp's normal, its length along the slope the way it faces. */
+function onRamp(f, l, yaw = f.m.yaw, b = f.m.body) {
+  const [nx, ny, nz] = RAMP_N;
+  const hx = -Math.sin(yaw), hz = -Math.cos(yaw), hy = -(hx * nx + hz * nz) / ny, k = Math.hypot(1, hy);
+  const ax = hx / k, ay = hy / k, az = hz / k;                                 // ahead, along the slope
+  const rx = ay * nz - az * ny, ry = az * nx - ax * nz, rz = ax * ny - ay * nx; // ahead x up
+  return {
+    x: b.x + rx * l[0] + nx * l[1] - ax * l[2], y: b.y + ry * l[0] + ny * l[1] - ay * l[2],
+    z: b.z + rz * l[0] + nz * l[1] - az * l[2],
+  };
+}
+
+/** One who shoots from a stand 3 m up at z = 9 (or -9), the ramp in clear view. */
+function onStand(match, team, side, gun) {
+  const f = addFighter(match, team, -30, 30, side > 0 ? 0 : Math.PI, gun);
+  f.m.body.place(0, 3, 9 * side);
+  for (let i = 0; i < 5; i++) stepMove(match.mover, f.m, C.N);
+  assert.ok(f.m.body.floor && f.m.body.y > 2.9, 'on the stand');
+  f.ads = true;
+  return f;
+}
+const STANDS = [box(0, 1.5, 9, 2, 1.5, 1), box(0, 1.5, -9, 2, 1.5, 1)];
+
+test('lying on a ramp a fighter is hit where every phone draws it: along the slope, not level', () => {
+  // the hit shape farthest down the legs, by its middle
+  const P = C.POSES[PRONE], mids = [];
+  for (let i = 0; i < P.n; i++) if (P.zones[i] === C.ZONE.LIMB) mids.push([0, 1, 2].map((k) => (P.shapes[i * 7 + k] + P.shapes[i * 7 + 3 + k]) / 2));
+  const foot = mids.sort((u, v) => v[2] - u[2])[0];
+  for (const [name, yaw] of [['up', -Math.PI / 2], ['down', Math.PI / 2], ['across', 0], ['across the other way', Math.PI],
+    ['up at a slant', -Math.PI / 2 + 0.6], ['down at a slant', Math.PI / 2 + 0.6]]) {
+    const match = makeMatch([RAMP, ...STANDS]);
+    const a = onStand(match, 0, Math.cos(yaw) > 0.1 ? -1 : 1, 'sniper');       // (the side it faces: its head in front)
+    const b = lieOnRamp(match, 1, yaw);
+    b.hp = b.hpMax = 1e6;
+    const head = onRamp(b, P.head), level = point(b, 'head');
+    assert.ok(Math.hypot(head.x - level.x, head.y - level.y, head.z - level.z) > 0.15, `${name}: the slope moves the head`);
+    aimAt(match, a, head);
+    assert.ok(C.tryFire(match, a, -1, false));
+    assert.deepEqual(match.hits.map((h) => h.zone), [C.ZONE.HEAD], `${name}: the head where it is drawn`);
+    if (Math.abs(Math.cos(yaw)) > 0.7) continue;                               // (its legs behind it)
+    ticks(match, 120, a);
+    match.hits.length = 0;
+    aimAt(match, a, onRamp(b, foot));
+    assert.ok(C.tryFire(match, a, -1, false));
+    assert.deepEqual(match.hits.map((h) => h.zone), [C.ZONE.LIMB], `${name}: the foot where it is drawn`);
+  }
+});
+
+test('and rewound: where it lay on the ramp when the shooter saw it, turned as it turned', () => {
+  const match = makeMatch([RAMP, ...STANDS]);
+  const a = onStand(match, 0, 1, 'sniper');
+  const b = lieOnRamp(match, 1, 2.2), from = 2.2, to = 2.8;
+  const at = { x: b.m.body.x, y: b.m.body.y, z: b.m.body.z };
+  for (let n = 100; n < 110; n++) {
+    b.m.yaw = n < 105 ? from : to;
+    b.remember(n);
+  }
+  b.m.body.place(20, 0, 20);                              // gone since, on its feet on the flat
+  b.m.stance = 0;
+  b.m.body.fnx = 0; b.m.body.fny = 1; b.m.body.fnz = 0;
+  b.remember(110);
+  b.hp = b.hpMax = 1e6;
+  for (const [view, yaw] of [[102, from], [104.5, (from + to) / 2], [107.25, to]]) {
+    match.hits.length = 0;
+    ticks(match, 120, a);
+    aimAt(match, a, onRamp(b, C.POSES[PRONE].head, yaw, at));
+    assert.ok(C.tryFire(match, a, view, false));
+    assert.deepEqual(match.hits.map((h) => h.zone), [C.ZONE.HEAD], `seen at tick ${view}`);
+  }
+  // a stance change between two ticks takes the lean of the tick its stance is from
+  const seen = { x: 0, y: 0, z: 0, yaw: 0, stance: 0, ax: 0, az: 0 };
+  C.poseAt(b, 109.25, seen);
+  assert.ok(seen.stance === PRONE && Math.hypot(seen.ax, seen.az) > 0.3, `lying: leaning ${seen.ax}, ${seen.az}`);
+  C.poseAt(b, 109.75, seen);
+  assert.deepEqual([seen.stance, seen.ax, seen.az], [0, 0, 0]);
+});
+
+test('a frag reaches the chest of one lying on a ramp where it lies', () => {
+  const match = makeMatch([RAMP]);
+  addFighter(match, 0, 0, 9, 0);
+  const b = lieOnRamp(match, 1, Math.PI / 2);
+  const chest = onRamp(b, C.POSES[PRONE].chest), level = point(b, 'chest');
+  // past the chest from the level pose's: RADIUS less 5 cm from the one, more than RADIUS from the other
+  const u = [chest.x - level.x, chest.y - level.y, chest.z - level.z], l = Math.hypot(...u), k = (GRENADE.RADIUS - 0.05) / l;
+  assert.ok(l > 0.1, `${l} m apart`);
+  C.explodeFrag(match, { x: chest.x + u[0] * k, y: chest.y + u[1] * k - 0.25, z: chest.z + u[2] * k, thrower: 0 });
+  assert.equal(match.hits.length, 1, 'within its RADIUS of the chest');
+  assert.equal(match.hits[0].dmg, C.hitPoints(C.blastAt(GRENADE.RADIUS - 0.05), C.ZONE.BODY));
+});
+
+test('the room tells a phone of an enemy of whom it sees only the head of a body lying up a ramp', () => {
+  const match = makeMatch([RAMP, box(0, 0.6, 9, 2, 0.6, 1)]);
+  const b = lieOnRamp(match, 1, -Math.PI / 2);
+  const head = onRamp(b, C.POSES[PRONE].head), level = point(b, 'head');
+  assert.ok(head.y - level.y > 0.1, `${head.y - level.y} m higher`);
+  // cover beside the ramp, its top between the head as it lies and as a level one would
+  const top = level.y + 0.075;
+  match.world = new World({ boxes: [box(0, -0.5, 0, 80, 0.5, 80), RAMP, box(0, 0.6, 9, 2, 0.6, 1), box(0, top / 2, 1.5, 4, top / 2, 0.1)],
+    barriers: [], map_rect: [-80, -80, 160, 160] }, 4);
+  const a = addFighter(match, 0, -30, 30, 0);
+  a.m.body.place(head.x, 1.2, 9);
+  assert.ok(Math.abs(a.m.body.y + C.POSES[0].eye - head.y) < 0.35, 'its eye about as high as that head');
+  assert.ok(MatchRoom.prototype._sight.call({ match }, a, C.aimRig(match.world, a, _rig), b));
+  b.m.body.place(b.m.body.x, b.m.body.y - 0.12, 0);        // (with its head lower than the cover: not)
+  assert.ok(!MatchRoom.prototype._sight.call({ match }, a, C.aimRig(match.world, a, _rig), b));
+});
+
+test('the red crosshair is on the head of one lying on a ramp where it is drawn', () => {
+  const match = makeMatch([RAMP]);
+  const a = addFighter(match, 0, 0, 9, 0);
+  const b = lieOnRamp(match, 1, Math.PI);
+  const aim = { target: -1, zone: 0 };
+  aimAt(match, a, onRamp(b, C.POSES[PRONE].head));
+  C.redTarget(match, a, C.aimRig(match.world, a, _rig), -1, aim);
+  assert.deepEqual(aim, { target: b.slot, zone: 1 }, 'on the head');
 });
 
 test('friendly fire is off; a fighter\'s own frag still hurts it', () => {

@@ -110,7 +110,7 @@ export class Measures {
     const s0 = Math.max(n - this.back + 1, m.fightStart);
     if (!this._lookAt(v.slot, s0, _d)) return;
     C.poseAt(t, s0 < n ? s0 : -1, _pose);
-    C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, C.POSES[_pose.stance].chest, _p);
+    C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, C.POSES[_pose.stance].chest, _p, _pose.ax, _pose.az);
     if (offBody(_d, rig.ox, rig.oy, rig.oz, _p, this.M.BODY_R) <= this.M.ENC_OFF) return;
     this.enc[k] = s0;
     this.c[v.slot * K + ENC]++;
@@ -129,7 +129,7 @@ export class Measures {
     for (const o of m.fighters) {
       if (!o || o.team === f.team || !o.standing() || this.seenUntil[f.slot * N + o.slot] < n) continue;
       C.poseAt(o, view, _pose);
-      C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, C.POSES[_pose.stance].chest, _p);
+      C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, C.POSES[_pose.stance].chest, _p, _pose.ax, _pose.az);
       const dx = _p.x - rig.ox, dy = _p.y - rig.oy, dz = _p.z - rig.oz, l = Math.hypot(dx, dy, dz);
       if (l <= this.M.RANGE_M) continue;
       if (angle(rig.dx, rig.dy, rig.dz, dx / l, dy / l, dz / l) > this.M.RANGE_CONE) continue;
@@ -166,8 +166,8 @@ export class Measures {
   _snapped(f, t, rig, n, view) {
     C.poseAt(t, view, _pose);
     const pose = C.POSES[_pose.stance];
-    C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, pose.chest, _p);
-    C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, pose.head, _h);
+    C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, pose.chest, _p, _pose.ax, _pose.az);
+    C.posePoint(_pose.x, _pose.y, _pose.z, _pose.yaw, pose.head, _h, _pose.ax, _pose.az);
     const ry = f.recoilYaw * DEG, rp = f.recoilPitch * DEG;
     for (let j = n; j >= n - 1; j--) {
       // (a held tick does not turn; the still window below holds the turn's start tick)
@@ -233,7 +233,7 @@ export class Measures {
   }
 }
 
-const _pose = { x: 0, y: 0, z: 0, yaw: 0, stance: 0 };
+const _pose = { x: 0, y: 0, z: 0, yaw: 0, stance: 0, ax: 0, az: 0 };
 const _p = { x: 0, y: 0, z: 0 };
 const _h = { x: 0, y: 0, z: 0 };
 const _d = { x: 0, y: 0, z: 0 };
