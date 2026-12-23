@@ -9,6 +9,9 @@ import { Counter } from '../src/count.js';
 import { CHROME, FACEBOOK, INSTAGRAM, LINKS, NOW, RAW, client, days, envWith, fakeApk, finished, sha } from './helpers.mjs';
 
 const DAY = istDay(NOW);
+// The clock stands still here: a finished download is counted at the clock's own time, and a run over
+// midnight in India would find a day's numbers on two days.
+Date.now = () => NOW;
 const from = (page) => ({ 'user-agent': CHROME, referer: `https://kelpvarn.example${page}` });
 const live = async (apk = fakeApk()) => {
   const env = await envWith(apk);
