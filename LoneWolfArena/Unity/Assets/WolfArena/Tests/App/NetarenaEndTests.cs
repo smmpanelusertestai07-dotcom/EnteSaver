@@ -17,6 +17,7 @@
 // - the word 'restart' (1012: the room's host starts again): the way back stays open 90 s from it, as long as a room that
 //   starts again holds the slot (60 s to be back + its 30 s), whether the first line or a socket of the way back read it;
 //   the seconds left counted down in the middle of the screen after 2 s of a lost line, and taken away with the way back;
+//   in the phase before a round, which has the middle of the screen for itself, on the HUD's own RECONNECTING... line;
 // - the room's KICKs: RESTARTED (MATCH CALLED OFF, a counted match ENDED), BAD_VERSION (UPDATE NEEDED, nothing
 //   recorded, no way back), FLOOD (INTEGRITY CHECK FAILED, the results INVALID after 3.2 s, nothing recorded),
 //   ROOM_FULL before the match (ROOM FULL, THE MATCH DID NOT START);
@@ -51,6 +52,8 @@ using WolfArena.Game.Online;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Save;
 using WolfArena.Server;
+using WolfArena.UI;
+using WolfArena.UI.Hud;
 
 namespace WolfArena.App.Tests
 {
@@ -440,6 +443,66 @@ namespace WolfArena.App.Tests
             Assert.That(match.RejoinLeft, Is.EqualTo(0));
             Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Lost), "not back within 90 s");
             Assert.That(hud.Words[hud.Words.Count - 1], Is.EqualTo("ShowCenter CONNECTION LOST|THE MATCH COUNTS AS LEFT"), "the end's words, not the count's");
+        }
+
+        // what the game's HUD writes on the screen now
+        static List<string> Written(HUD on)
+        {
+            var canvas = new RecordingCanvas();
+            on.DrawOn(canvas);
+            var texts = new List<string>();
+            foreach (CanvasCall c in canvas.Calls)
+                if (c.Op == "draw_string")
+                    texts.Add((string)c["text"]);
+            return texts;
+        }
+
+        [Test]
+        public void ALineLostBeforeARoundShowsItsSecondsOnTheHudsOwnLine()
+        {
+            // In the PREP the middle of the screen is the prep's own block (hud.gd show_center drops words there), so the
+            // count of the fight never showed: RECONNECTING... stood there for up to a minute and a half, without a number.
+            Seat();
+            Frame();
+            ScriptedPeer p = net.Last;
+            Join(p, MatchPhase.Prep, 1, 0, 100 * 60);
+            Assert.That(arena.Phase, Is.EqualTo(0), "the phase before round 1");
+            var eye = new GameObject("eye").AddComponent<Camera>();
+            matchGo.GetComponent<MatchControls>().ViewCamera = eye;
+            HUD screen = HUD.Create(null, null, false);
+            try
+            {
+                screen.Bind(hud.BoundControls, hud.BoundArena);
+                Assert.That(Written(screen).FindAll(t => t.StartsWith("RECONNECTING", StringComparison.Ordinal)), Is.Empty, "the line is up");
+                net.RefuseNew = true;
+                Close(p, 1012);
+                Run(1900);
+                Assert.That(match.RejoinLeft, Is.EqualTo(89));
+                Assert.That(Written(screen), Does.Contain("RECONNECTING... 89"));
+                Run(60000);
+                Assert.That(Written(screen), Does.Contain("RECONNECTING... 29"), "it counts down");
+                Assert.That(Written(screen), Does.Not.Contain("RECONNECTING..."), "one line");
+                Assert.That(match.Rejoining, Is.True);
+
+                // back in, and the line lost once more in the fight: the seconds are in the middle of the screen there
+                net.RefuseNew = false;
+                Run(1100);
+                p = net.Last;
+                Join(p, MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600);
+                Assert.That(match.Rejoined, Is.EqualTo(1));
+                Assert.That(Written(screen).FindAll(t => t.StartsWith("RECONNECTING", StringComparison.Ordinal)), Is.Empty);
+                net.RefuseNew = true;
+                Close(p, 1006);
+                Run(3000);
+                Assert.That(match.RejoinLeft, Is.InRange(27, 28));
+                Assert.That(arena.Phase, Is.EqualTo(1));
+                Assert.That(Written(screen), Does.Contain("RECONNECTING...").And.Not.Contain("RECONNECTING... " + match.RejoinLeft));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(screen.gameObject);
+                UnityEngine.Object.DestroyImmediate(eye.gameObject);
+            }
         }
 
         [Test]
