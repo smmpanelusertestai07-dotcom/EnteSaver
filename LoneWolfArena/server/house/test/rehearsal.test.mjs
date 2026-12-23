@@ -48,9 +48,12 @@ case "$1 $2" in
   *) exec "$R" "$@" ;;
 esac`);
   const config = [[`url.file://${repository().dir}.insteadOf`, REPO.replace(/\.git$/, '')], ['safe.directory', '*'], ['protocol.file.allow', 'always']];
+  // (a version that starts and does not get well: the machine goes back by itself)
+  const sick = repository().again();
+  writeFileSync(join(m.T, 'sick'), sick);
   const r = spawnSync('bash', ['house/rehearsal.sh', repository().first], {
     cwd: SERVER, encoding: 'utf8', timeout: 600000,
-    env: { PATH: `${join(m.T, 'bin')}:/usr/bin:/bin`, ROOT: m.root, T: m.T, HOME: m.T, PAUSE: '0.05', GIT_CONFIG_COUNT: '3', ...Object.fromEntries(config.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])) },
+    env: { PATH: `${join(m.T, 'bin')}:/usr/bin:/bin`, ROOT: m.root, T: m.T, HOME: m.T, PAUSE: '0.05', WELL_S: '5', SICK: sick, GIT_CONFIG_COUNT: '3', ...Object.fromEntries(config.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])) },
   });
   const all = `${r.stdout}${r.stderr}`;
   // (the stand-in for Docker is there all the time: the line that says so is right)
@@ -59,6 +62,7 @@ esac`);
   assert.match(r.stdout, /\nNOT GOOD {4}2 of it\n$/);
   assert.equal(r.status, 1);
   assert.equal(m.env('house.env').HOST, 'rehearsal.example.in'); // (it had another name in between)
+  assert.ok(r.stdout.includes('\nok          and what ran before is back by itself\n'), all);
   for (const o of ['check: done', 'restart: done', 'limits: done', 'run: failed', 'run: done', 'keys-gone: done', 'keys-again: done', 'host: done', 'stop: done', 'load: done', 'join: done']) assert.ok(r.stdout.includes(`\nok          the order ${o}\n`), `${o}\n${all}`);
   assert.equal(m.env('house.env').JOINED, 'yes');
   // (what it kills is the match server, and not the line that kills it)
