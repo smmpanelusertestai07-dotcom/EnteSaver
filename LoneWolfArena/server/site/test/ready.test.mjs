@@ -8,12 +8,11 @@ import { factsOf, withFacts } from '../tools/apk.mjs';
 import { claim, fileChecks, folderChecks, pageFaults, placeChecks, report, said, siteChecks } from '../tools/ready.mjs';
 import { PART_BYTES, moneyWord } from '../../dl/src/build.js';
 import { makeApk } from './apk-maker.mjs';
-import { Assets, RAW, SITE, client, envWith, finished, sha } from './helpers.mjs';
+import { Assets, FINAL, RAW, SITE, client, envWith, finished, sha } from './helpers.mjs';
 import { PAGE_HEADERS } from '../src/headers.js';
 
 const APK = makeApk();
 const done = (o = {}) => withFacts(finished(o), factsOf(APK), '2026-12-26');
-const FINAL = (name) => `status: final 2026-12-26\ntitle: ${name}\n\n# Who we are\nThis is the text of {studio} for {name}, {domain}.`;
 const film = existsSync(new URL('pictures/trailer.mp4', SITE)); // (the trailer may be left out)
 const list = readJson('pictures/list.json').map((p) => ({ ...p, drawn: undefined, leave_out: (p.file === 'trailer.mp4' && !film) || undefined })); // as if every picture were the real one
 const ours = (p) => (p.leave_out ? p : { ...p, drawn: drawnHash(readFile(`pictures/${p.file}`)) }); // and as if it were still our drawing
