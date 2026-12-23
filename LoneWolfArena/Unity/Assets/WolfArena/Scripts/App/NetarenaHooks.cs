@@ -164,6 +164,7 @@ namespace WolfArena.App
             talk.Net = Net;
             talk.ServerRoom = () => SeatRoom(match);
             arena.PlayerIdOf = talk.IdOf;
+            arena.RoomId = () => SeatRoom(match);
             rematch.IdOf = talk.IdOf;
             rematch.RoomId = () => SeatRoom(match);
             Net.Talk = talk;
@@ -228,7 +229,7 @@ namespace WolfArena.App
                 match.Quit();
         }
 
-        // the server match's room id, the seat's ("" no seat yet): the talk room's key (OnlineTalk)
+        // the server match's room id, the seat's ("" no seat yet): the talk room's key (OnlineTalk), the match a report names
         static string SeatRoom(OnlineMatch match)
         {
             MatchSeat seat = match != null && match.Search != null ? match.Search.Seat : null;

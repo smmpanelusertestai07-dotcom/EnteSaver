@@ -397,6 +397,15 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(arena.KnownIdOf(3), Is.EqualTo(""), "FOE2's phone never came: no id");
             Assert.That(arena.KnownIdOf(0), Is.EqualTo(""), "(this phone's own seat is no opponent)");
             Assert.That(GV.Str(arena.MatchResult(false, 0, 0)["enemy_id"]), Is.EqualTo(foe.Id), "the results' enemy_id");
+            // [pmatch] each other player's row of the results says his account, the result the match's room: REPORT is for exactly him
+            Assert.That(arena.MatchResult(false, 0, 0).Get("match_room"), Is.EqualTo(""), "no room told");
+            arena.RoomId = () => server;
+            GDict result = arena.MatchResult(false, 0, 0);
+            Assert.That(result.Get("match_room"), Is.EqualTo(server));
+            var said = new List<string>();
+            foreach (object row in (List<object>)result["rows"])
+                said.Add(GV.Str(((GDict)row).Get("id", "says none")));
+            Assert.That(said, Is.EqualTo(new[] { "", mate.Id, foe.Id, "" }), "the player's own row, MATE's, FOE1's, and FOE2's, whose phone never came");
             Assert.That(net.VoiceMate(mate.Id) && !net.VoiceMate(foe.Id), Is.True, "MATE is a teammate, FOE1 is not");
             Assert.That(net.VoiceMates(), Is.EqualTo(1));
             Assert.That(net.SessionRoster[1].Get("id"), Is.EqualTo(mate.Id), "the HUD's roster carries the heard ids");

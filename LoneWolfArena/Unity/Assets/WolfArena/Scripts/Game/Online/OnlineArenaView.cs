@@ -104,7 +104,9 @@
 // so PlayerIdOf is the ids the match's talk room heard on the seats (NetarenaHooks: OnlineTalk.IdOf); with none known
 // (or PlayerIdOf unset) there is nobody to ask (no ADD FRIEND), as Godot shows none without the opponent's id. The same
 // ids (KnownIdOf) are the results' "enemy_id" (_match_result: the 1 vs 1's opponent; a team match's other-team player
-// last in the roster whose id is known, by name): HISTORY's "id", RECENT and the results' ADD FRIEND.
+// last in the roster whose id is known, by name): HISTORY's "id", RECENT and the results' ADD FRIEND. And each other
+// player's row says his ("id": ScoreboardRows), the result the match's room ("match_room": RoomId): REPORT on the results
+// is for exactly that player and that match (new in Unity: pmatch lane).
 // THE VICTORY (arena.gd / team_arena.gd _conclude): the match won (a forfeit too) sets VictoryCam, a team's only with the
 // player up (alive, not knocked): OnlineFighters plays the player's model's victory pose (play_victory), and the scene's
 // camera holds its turn (player.gd victory_cam: the view stays as it was).
@@ -2059,7 +2061,7 @@ namespace WolfArena.Game.Online
                 { "weapon", g != null ? g.Name : "" }, { "score_player", (long)ScorePlayer }, { "score_bot", (long)ScoreBot },
                 { "hp_left", hpLeft }, { "difficulty", "ONLINE" }, { "taken", (long)taken }, { "shots", (long)shots },
                 { "hits", (long)shotHits }, { "deaths", room ? (long)rp.Deaths : (long)(v != null ? v.Deaths(me) : 0) },
-                { "enemy_id", enemyId }, { "local", false }, { "opponent_left", false },
+                { "enemy_id", enemyId }, { "local", false }, { "opponent_left", false }, { "match_room", RoomId?.Invoke() ?? "" },
             };
             if (TeamMode)
             {
@@ -2327,6 +2329,10 @@ namespace WolfArena.Game.Online
         /// saying them is an owner question.
         public Func<int, string> PlayerIdOf;
 
+        /// The match's room on the match server, its seat's (NetarenaHooks; "" or unset: not known): the results' "match_room",
+        /// the match a REPORT names.
+        public Func<string> RoomId;
+
         /// watched_player_id(f): the account id behind the opponent watched (arena.gd: the 1 vs 1's bot, online, a player
         /// id the game knows as one), "" for anyone else or when it is not known.
         public string WatchedPlayerId(IFighterView f)
@@ -2365,6 +2371,7 @@ namespace WolfArena.Game.Online
         /// player first, then the player's team, then the others: what this phone was told (damage and headshots its own
         /// only) until the room's RESULT is in, then the room's kills, deaths, damage, headshots and leavers for every
         /// fighter (RoomRow: team_arena_net.gd's tables from the "fin" numbers, the same on every phone); accuracy its own.
+        /// And "id": the account behind another player's row where it is known (KnownIdOf, "" else and on the own).
         public IReadOnlyList<GDict> ScoreboardRows()
         {
             var rows = new List<GDict>(fighters.Count);
@@ -2394,7 +2401,7 @@ namespace WolfArena.Game.Online
                         { "accuracy", me && shots > 0 ? GMath.Roundi((double)shotHits / shots * 100.0) : 0L },
                         { "rounds", (long)(team >= 0 ? v.Score(team) : 0) }, { "weapon", g != null ? g.Name : "" },
                         { "deaths", room ? (long)rp.Deaths : (long)v.Deaths(f.Slot) }, { "team", (long)team }, { "ally", ally },
-                        { "slot", (long)f.Slot },
+                        { "slot", (long)f.Slot }, { "id", me ? "" : KnownIdOf(f.Slot) },
                         { "status", left ? "left" : (!f.Alive ? "out" : (f.Knocked ? "knocked" : "up")) },
                         { "knocks", (long)knocksOf[f.Slot] }, { "revives", (long)revivesOf[f.Slot] }, { "bot", false },
                     });

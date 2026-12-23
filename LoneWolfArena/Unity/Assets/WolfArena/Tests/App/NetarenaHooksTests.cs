@@ -1049,6 +1049,58 @@ namespace WolfArena.App.Tests
             }
         }
 
+        /// REPORT after a DUO on the match server (pmatch lane; new in Unity): each other player of it whose account the match's talk heard,
+        /// the teammate too, from his own row of the results the match itself opens; the sheet is for him and for this match, by the
+        /// room of its seat.
+        [Test]
+        public void EveryOtherPlayerOfATeamMatchIsReportedFromItsResults()
+        {
+            game.TeamMatch = DuoMatch.Duplicate();
+            NetarenaHooks.NewHud = _ => hud;
+            var fonts = new UiFonts();
+            Services.Register<IUiFonts>(fonts);
+            var heroes = ResultsScreen.HeroFactory;
+            ResultsScreen.HeroFactory = () => null;
+            ReportHooks.ResetForTests();
+            var go = new GameObject("Online match (report test)");
+            try
+            {
+                var m = go.AddComponent<OnlineMatch>();
+                m.SeatFiles = new MemoryStore();
+                m.UnixMs = () => 5000000L;
+                Assert.That(m.BeginSeated(SeatedSearch((int)MatchMode.Duo, Room), new ConnectingNet(), false), Is.True);
+                m.Session.enabled = false;
+                OnlineArenaView arena = NetarenaHooks.Attach(entryGo.transform, m, null, null, null);
+                MatchView v = m.Session.Client.View;
+                DuoRoom(v);
+                Assert.That(arena.PlayerIdOf.Target, Is.SameAs(go.GetComponent<OnlineTalk>()), "the ids the match's talk room hears");
+                arena.PlayerIdOf = slot => slot == 1 ? MateId : slot == 2 ? Foe1Id : "";      // (FOE2's phone never came to the talk room)
+                RoomResult(v, 0, ResultReason.RoundsWon);
+                arena.ShowResults();
+                ResultsScreen s = ((OnlineScreens)arena.Screens).ResultsView;
+                Assert.That(s, Is.Not.Null);
+                Assert.That(s.Result.Get(ResultsScreen.MATCH_ROOM_KEY), Is.EqualTo(Room), "the seat's room");
+                string[] ids = { "", MateId, Foe1Id, "" }, names = { "WOLF", "MATE", "FOE1", "FOE2" };
+                for (int i = 0; i < ids.Length; i++)
+                {
+                    var report = s.Q("TeamRow_" + i).Q<UiButton>("Report");
+                    Assert.That(report != null, Is.EqualTo(ids[i].Length > 0), names[i]);
+                    if (report == null)
+                        continue;
+                    report.EmitPressed();
+                    ReportTarget t = ReportHooks.Current.Target;
+                    Assert.That((t.Id, t.Name, t.Ctx, t.CtxId), Is.EqualTo((ids[i], names[i], ReportRules.CTX_MATCH, Room)));
+                }
+            }
+            finally
+            {
+                ReportHooks.ResetForTests();
+                UnityEngine.Object.DestroyImmediate(go);
+                ResultsScreen.HeroFactory = heroes;
+                fonts.Dispose();
+            }
+        }
+
         /// results_screen.gd _hide_match_hud over a match on the match server, which has no Arena behind the results: the HUD
         /// OnlineScreens holds goes away under them (the app's own hook, on the game's HUD).
         [Test]

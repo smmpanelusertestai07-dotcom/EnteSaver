@@ -35,3 +35,13 @@ Where this port differs, and why:
     30: 44/48/81 -> 15/16/18; 60: 66/89/96 -> 30/31/35 (the same with TLS); 100: 115/156/185 -> 50/51/55; 150: 168/234/247 ->
     75/78/81; 200: 222/306/333 -> 100/101/105. Tests: Tests/Net/Transport/UnityWebSocketPeerTests.cs (ASmallMessageLeavesAtOnce,
     TheRequestIsTheOneClientWebSocketWrites, AnAnswerIsALinkForBothWaysOrForNone, WhereAStepByHandIsMissingTheLinkOpensTheOldWay).
+  REPORT ON EACH PLAYER'S ROW   (REPORT A PLAYER is new in Unity: no Godot source.) After a DUO or SQUAD the results had one REPORT, on
+    the head of the other team's table, for the one player the result names as the enemy: no teammate and none of the others could be
+    reported there, and no report from the results said which match it was about. Now every other player's own row has it at its end,
+    for exactly his account (the ids the match's talk room heard on the seats: OnlineArenaView.KnownIdOf; the own row, a bot's and one
+    whose id was never heard have none) and for the match by its room on the match server (the result's "match_room"), where the
+    accounts server has each account with its seat. The button is 68 x 44 with words 14 high, in a place 72 wide that every row of
+    both tables and their headings have then, so the numbers stay under them; those rows are 56 high for a finger (Godot's 44, a
+    SQUAD's 36) and the two tables up to 1264 wide together where the screen has the room (Godot's 1120; screen - 80 as before). Without
+    such a row everything is as it was, and a 1 vs 1's REPORT stays on the head of the other player's table, for its match now too.
+    Tests: Tests/UI/ResultsReportTests.cs, NetarenaHooksTests.cs (EveryOtherPlayerOfATeamMatch...), OnlineTeamViewTests.cs (TheSeatsIds...).
