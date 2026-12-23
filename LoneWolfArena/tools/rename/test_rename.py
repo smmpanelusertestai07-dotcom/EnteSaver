@@ -256,6 +256,18 @@ class HowItIsWritten(unittest.TestCase):
         said = Tree(self, row).run("--check", values=["--name", "AB CD", "--short", "AB", "--package", "ab.cd", "--domain", "ab.cd"], code=2)
         self.assertIn("--package", said)
 
+    def test_the_load_tests_rule_for_its_server_knows_the_new_domain(self):
+        """Scripted players play in a test world only. The rule and its own test get the game's domain, whole and once."""
+        t = Tree(self, *(name for name in ROWS if name.startswith("live hosts: the load test's")))
+        rule = ("/** Whether a host is one of the live game's by its name (%swa-api, wa-match and so on: the wrangler.toml files), or anything else. */\n"
+                "export const isLiveName = (host) => %s/(^|\\.)wa-[a-z0-9-]*\\./.test(host) || (/\\.(workers|pages)\\.dev$/.test(host));\n")
+        tried = "  for (const host of [%s'wa-api.example.workers.dev', 'wa-match.example.workers.dev']) {\n  for (const host of [%s'world.example', 'wave.example']) {\n"
+        for path, text, before, after in (
+                ("server/match/load/fill.mjs", rule, ("", ""), ("its own domain, any name under it, ", "host === 'sample-named.example' || host.endsWith('.sample-named.example') || ")),
+                ("server/match/test/fill.test.mjs", tried, ("", ""), ("'sample-named.example', 'match.sample-named.example', ", "'xsample-named.example', 'sample-named.example.example', "))):
+            t.becomes(GAME + path, text % before, text % after)
+            self.assertIn("CHANGE: 0 places", t.run("--check", code=0))
+
     def test_a_text_that_a_golden_holds_in_hex(self):
         """What the old game said stands in some goldens as the bytes of its text: they are read, and written again as they were."""
         t = Tree(self, "name", "word: the mode")

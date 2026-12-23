@@ -336,6 +336,38 @@ once = yes
 done = s/"api\\\.\[a-z0-9\.-\]\*"/
 why = the test moves the first live server of the app's list to another name: it has a new name there
 
+[live hosts: the load test's rule]
+do = CHANGE
+files = server/match/load/fill.mjs
+what = (?P<h>^export const isLiveName = \(host\) => )(?P<r>/\(\^\|\\\.\)wa-)
+becomes = \g<h>host === '@domain@' || host.endsWith('.@domain@') || \g<r>
+done = ^export const isLiveName = \(host\) => host === '@domain@' \|\| host\.endsWith\('\.@domain@'\) \|\|
+why = scripted players play in a test world only, and the live servers have a domain of their own now
+
+[live hosts: the load test's rule in words]
+do = CHANGE
+files = server/match/load/fill.mjs
+what = (?P<h>the live game's by its name \()(?P<r>wa-api,)
+becomes = \g<h>its own domain, any name under it, \g<r>
+done = the live game's by its name \(its own domain, any name under it, wa-api,
+why = the comment says what the rule does
+
+[live hosts: the load test's test]
+do = CHANGE
+files = server/match/test/fill.test.mjs
+what = (?P<h>^  for \(const host of \[)(?P<r>'wa-api\.)
+becomes = \g<h>'@domain@', 'match.@domain@', \g<r>
+done = ^  for \(const host of \['@domain@', 'match\.@domain@',
+why = the new part of the rule has its test
+
+[live hosts: the load test's test, a name beside the domain]
+do = CHANGE
+files = server/match/test/fill.test.mjs
+what = (?P<h>^  for \(const host of \[)(?P<r>'world\.)
+becomes = \g<h>'x@domain@', '@domain@.example', \g<r>
+done = ^  for \(const host of \['x@domain@', '@domain@\.example',
+why = and with a name that only ends or starts like it
+
 [places that name an address: what an address is]
 do = CHANGE
 files = Unity/Assets/WolfArena/Tests/Server/OpenPlacesTests.cs
