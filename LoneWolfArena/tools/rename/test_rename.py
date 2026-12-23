@@ -148,6 +148,9 @@ class HowItIsWritten(unittest.TestCase):
         t = Tree(self, "name")
         t.becomes(GAME + "design/x.txt", "the players of Wolf\n  Arena are\n", "the players of Sample\n  Named are\n")
         t.becomes(SCRIPTS + "App/X.cs", "        /// what Wolf\n        /// Arena keeps\n", "        /// what Sample\n        /// Named keeps\n")
+        t.becomes(GAME + "design/dos.txt", "# the players of Wolf\r\n# Arena are\r\n", "# the players of Sample\r\n# Named are\r\n")
+        one = Tree(self, "name")                # (a name of one word needs no second line: the rest moves up)
+        one.becomes(GAME + "design/x.txt", "the players of Wolf\n  Arena are\nWOLF\r\nARENA\r\n", "the players of Sample are\nSAMPLE\r\n", values=["--name", "SAMPLE", *SAMPLE[2:]])
 
     def test_a_and_an_follow_the_new_name(self):
         t = Tree(self, "name")
