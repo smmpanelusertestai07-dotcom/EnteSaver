@@ -26,9 +26,9 @@
 // buffer (Post). The sun, when it casts shadows (MEDIUM up), is drawn in an additive pass of its own that adds
 // linear_to_srgb(its light x (1 - fog)) to that buffer; without the glow (LOW) the buffer is 8-bit and clips at 1.0
 // (Buffer, SetLevel: the world shaders do the same for an opaque surface). Transparent surfaces are blended in that buffer
-// (Mix, Add), which a per-fragment look cannot do: the port tones each fragment and URP blends the toned colours, up to
-// 58 bytes off Godot for a black half-alpha patch (WorldLook.hlsl: blends); the decals' alpha curve brings theirs to
-// within 10 (DECAL_ALPHA_CURVE). The exact fix, a post pass, is the integrator's decision.
+// (Mix, Add): with the glow here too (GlowPass keeps the buffer and tones it at the end). Without it (LOW, the minimap)
+// each fragment is toned by itself and URP blends the toned colours, up to 58 bytes off Godot for a black half-alpha
+// patch (WorldLook.hlsl: blends); the decals' alpha curve brings theirs to within 10 (DECAL_ALPHA_CURVE).
 // [sp-lineup] THE LOBBY'S LOOK (LobbyLook: lobby.gd's stage environment) uses the same global values: whichever look
 // turned on last draws, and when it turns off, the other one, still on, draws again (Apply, Clear, LobbyTurnedOn,
 // LobbyTurnedOff; the shader warm-up's map can outlive the boot screen into the lobby, and an arena's map is built
