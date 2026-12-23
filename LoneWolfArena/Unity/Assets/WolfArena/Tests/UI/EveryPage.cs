@@ -55,14 +55,20 @@ namespace WolfArena.UI.Tests
             public GDict Group => new GDict();
         }
 
-        /// The server of a player with the fullest wallets and every kind of row in TRANSACTIONS; it answers nothing else.
+        /// The recovery code the server below makes, in its widest letters.
+        const string NEW_CODE = "WWWW-MMMM-WWWW";
+
+        /// The server of a player with the fullest wallets and every kind of row in TRANSACTIONS, who gets a new recovery code; it
+        /// answers nothing else.
         sealed class RichHttp : IHttp
         {
             public void Send(HttpReq req, Action<HttpResp> done)
             {
                 GDict said = req.Url.EndsWith("/v1/me", StringComparison.Ordinal)
                     ? new GDict { ["ok"] = true, ["coins"] = 1999999998L, ["win_coins"] = 999999999L, ["ledger"] = new List<object>(), ["active"] = "" }
-                    : req.Url.EndsWith("/v1/tx", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["rows"] = Rows(), ["orders"] = new List<object> { Order("pending"), Order("failed") } } : null;
+                    : req.Url.EndsWith("/v1/tx", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["rows"] = Rows(), ["orders"] = new List<object> { Order("pending"), Order("failed") } }
+                    : req.Url.EndsWith("/v1/hello", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["coins"] = 1999999998L, ["fresh"] = false, ["recovery"] = "" }
+                    : req.Url.EndsWith("/v1/recovery/new", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["recovery"] = NEW_CODE } : null;
                 if (said != null) done(new HttpResp { Code = 200, Body = new UTF8Encoding(false).GetBytes(GodotJson.Stringify(said)) });
             }
 
@@ -313,6 +319,18 @@ namespace WolfArena.UI.Tests
                 api.SetCfg(ServerApi.CleanCfg(offer));
                 Popup("BUY COINS", () => CoinsBuy.Start(frame, "p1"));
 
+                // not Godot's: a new recovery code while none is kept on the phone, and a phone that could not copy the old game's files
+                // (a client of its own: the last one still waits for BUY COINS' answer)
+                api = new ServerApi(new RichHttp(), services.Clock, services.Files, null, services.Log) { Cloud = new KeyedPhone() };
+                Services.Register(api);
+                api.Hello();
+                Assert.That(api.HelloOk, Is.True, "the server knows the account");
+                Popup("COINS, no recovery code", () => CoinsPage.Open(frame));
+                Popup("GET A NEW CODE", () => frame.Modal.Q<UiButton>("CoinsNewCode").EmitPressed());
+                Popup("YOUR NEW CODE", () => frame.Modal.Q<UiButton>("NewCodeGo").EmitPressed());
+                Assert.That(frame.Modal.Q<Label>("CoinsRecoveryCode")?.text, Is.EqualTo(NEW_CODE), "the new code came");
+                Popup("NOTHING IS SAVED NOW", () => lobby.Dialogs.Notice(Said("NOT_COPIED_TITLE"), Said("NOT_COPIED_TEXT")));
+
                 // lobby_lan.gd: the window's steps, for the host and for the one who joins
                 services.Game.Profile["name"] = WIDE;
                 var game = new NoLan { State = services.Game };
@@ -357,6 +375,16 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        /// A part of the app these tests build no code against.
+        static Type AppType(string name) => Type.GetType("WolfArena.App." + name + ", WolfArena.App", true);
+
+        /// What the app's scene flow gives the lobby to say (SceneFlow, its constant `name`).
+        static string Said(string name) => (string)AppType("SceneFlow").GetField(name).GetRawConstantValue();
+
+        /// LICENCES with the texts that ship (App's Licences gives them when the game starts).
+        static List<(string title, string text)> Notices() =>
+            (List<(string title, string text)>)AppType("Licences").GetMethod("Pages", Type.EmptyTypes).Invoke(null, null);
+
         /// GET /v1/lobby's invite to a paid room.
         public static GDict Invite(string room, string host, long size, long fee) => new GDict
         {
@@ -375,6 +403,7 @@ namespace WolfArena.UI.Tests
             {
                 Services.Register<ISceneFlow>(new FakeSceneFlow());
                 Services.Register(new ServerApi(new NoHttp(), services.Clock, services.Files, null, services.Log));
+                HowToPlay.Notices = Notices;
                 foreach (bool inMatch in new[] { true, false })
                 {
                     using var window = new GodotWindow(services.Fonts, w, h);
@@ -398,6 +427,17 @@ namespace WolfArena.UI.Tests
                             p.OpenHelp();
                             return p.Sheet;
                         });
+                        // not Godot's: LICENCES at its foot, open, then each of its texts under its button
+                        VisualElement Tapped(string button)
+                        {
+                            p.Sheet.Q<UiButton>(button).EmitPressed();
+                            return p.Sheet;
+                        }
+                        Page("SETTINGS help, LICENCES" + at, window, look, () => Tapped("HowToLicencesShow"));
+                        int texts = 0;
+                        for (; p.Sheet.Q<UiButton>("HowToLicence" + texts) is UiButton title; texts++)
+                            Page("SETTINGS help, LICENCES " + title.text + at, window, look, () => Tapped(title.name));
+                        Assert.That(texts, Is.GreaterThan(5), "its texts");
                         continue;
                     }
                     foreach (var ask in new (string, Action)[] { ("reset", p.AskReset), ("delete", () => SettingsAccount.AskDelete(p)), ("code", () => SettingsAccount.ShowCode(p, "ABCD-EFGH-JKLM")) })
@@ -419,6 +459,7 @@ namespace WolfArena.UI.Tests
             }
             finally
             {
+                HowToPlay.Notices = null;
                 ReportHooks.ResetForTests();
                 LobbyHooks.ResetForTests();
                 Environment.SetEnvironmentVariable("LW_SERVER_URL", urlWas);

@@ -93,6 +93,7 @@ namespace WolfArena.Server.Tests
         [TestCase("GET", "/v1/gift/limits")]
         [TestCase("POST", "/v1/recover")]
         [TestCase("POST", "/v1/recovery/new")]
+        [TestCase("POST", "/v1/recovery/saved")]
         [TestCase("GET", "/v1/t/open")]
         [TestCase("POST", "/v1/t/create")]
         [TestCase("GET", "/v1/t/0123456789abcdef")]
