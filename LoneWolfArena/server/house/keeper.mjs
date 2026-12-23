@@ -66,7 +66,7 @@ export class Keeper {
       this.write('seen', 'load', `${at} ${how} ${plain(l.failed || l.at).split('\n')[0]}\n${(l.lines ?? []).slice(-60).map(plain).join('\n')}\n`);
     }
     const keys = this.read('keys').trim();
-    if (this.now() - this.last < BOX_MS && this.had === (keys !== '')) return;
+    if (Math.abs(this.now() - this.last) < BOX_MS && this.had === (keys !== '')) return; // (abs: a clock may be put back)
     this.last = this.now();
     this.had = keys !== '';
     const state = { v: 1, name: this.name, at, host: this.read('host'), match, why, most: this.most, check: this.read('check'), load: this.read('load'), words: this.read('words') };

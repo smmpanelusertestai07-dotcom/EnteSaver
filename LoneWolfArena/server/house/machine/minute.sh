@@ -74,7 +74,9 @@ fi
 # What has to go goes first: that needs no room on the disk. Then what can fail, and none of it keeps an order away.
 if [ -e "$W/facts/keys" ] && [ $((now - $(cat "$W/boxed"))) -ge 86400 ]; then rm -f "$W/facts/keys"; fi
 # (who asks whether all is well, asks this file: an old one is no answer. The keeper writes it new all the time)
-if [ -e "$W/box/well" ] && [ $((now - $(stat -c %Y "$W/box/well"))) -ge 180 ]; then rm -f "$W/box/well"; fi
+if [ -e "$W/box/well" ] && [ "$(age "$(stat -c %Y "$W/box/well")")" -ge 180 ]; then rm -f "$W/box/well"; fi
+# (made while this clock was ahead: until that time comes, no order would count. Once one was done, its number stands)
+if [ ! -e "$W/orders.log" ] && [ "$(cat "$W/number")" -gt "$now" ]; then echo "$now" | take "$W/number" || true; fi
 "${BASH_SOURCE[0]}" facts || echo 'house: it could not write down how it is'
 words | take "$W/facts/words" 644 || true
 
