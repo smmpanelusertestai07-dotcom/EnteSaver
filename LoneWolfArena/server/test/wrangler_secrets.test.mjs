@@ -1,7 +1,8 @@
 // E3: no wrangler.toml of any Worker carries a secret. Secrets are set with npx wrangler secret put
 // <NAME> and live only in Cloudflare; a wrangler.toml is in the repository for everyone to read.
 // The check reads every wrangler*.toml under server/ (comments dropped) and fails when
-//   - a [vars] table holds a name that is not one of the plain switches and addresses below,
+//   - a [vars] table holds a name that is not one of the plain switches and addresses
+//     (test/secret_names.mjs),
 //   - a secret's name is given a value anywhere in the file (any table, any environment),
 //   - a value looks like a key or a token (a private key block, a known token prefix, or a long run
 //     of letters and digits), except the ids of Cloudflare databases and KV stores, which are not
@@ -13,22 +14,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ALLOWED_VARS, SECRET_NAMES } from './secret_names.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-
-// Plain settings a [vars] table may hold: switches and public addresses, never a secret.
-const ALLOWED_VARS = new Set([
-  'TEST_MODE', 'MAX_ACCOUNTS', 'WITHDRAW_AUTO_RETURN', 'CREDIT_ON_RETURN', 'MATCH_CF_URL',
-  'MATCH_NODE_URL',
-]);
-
-// Every secret the Workers read (README.txt SECRETS, THE KEYS, THE HIDDEN NUMBERS and the rest).
-const SECRET_NAMES = new Set([
-  'ADMIN_PATH', 'TOKEN', 'IP_KEY', 'DIAG_IP_KEY', 'TRANZUPI_KEY', 'TRANZUPI_HOOK_TOKEN',
-  'PAY_WEBHOOK_SECRET', 'REC_KEY', 'REC_KEY_OLD', 'MATCH_TICKET_KEY', 'MATCH_SERVER_KEY',
-  'MATCH_SERVER_KEY_CF', 'MATCH_SERVER_KEY_NODE', 'REPORT_RULES', 'RELAY_LIMITS', 'DIAG_RULES',
-  'AC_RULES', 'ROOM_LIMITS', 'API_LIMITS', 'ADMIN_TOTP_KEY', 'ADMIN_MINT_DAY_MAX', 'COLLUSION_RULES',
-]);
 
 // Keys whose values are Cloudflare resource ids (a database's UUID, a KV store's 32 hex digits).
 const ID_KEYS = new Set(['database_id', 'preview_database_id', 'id', 'preview_id']);

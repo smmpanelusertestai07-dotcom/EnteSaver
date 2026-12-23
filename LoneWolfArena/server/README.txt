@@ -118,9 +118,10 @@ FILES
   tools/fill_bought.sql      fills accounts.bought_paise again (migration 0009's own fill; DEPLOY)
   tools/check_bought.sql     counts the accounts whose bought_paise is not that fill's (reads only;
                              DEPLOY)
-  DEPLOY_MONEY_V3.txt        the money v3 deploy list for the owner's yes: the Workers, the
-                             migrations, the secret names, the switches and their values, the
-                             order, the way back, and what is not in it
+  DEPLOY_MONEY_V3.txt        the next live update as one list, for the owner's yes: what is live, the
+                             order, each step with its check and its way back, the migrations, the
+                             secrets by name, the first value of every setting, and what is not in it
+                             (test/deploy_list.test.mjs holds it to the code)
   SCALE.txt                  what has to change before the player count grows (a design note,
                              nothing built): the relay's hub split, the monthly archive of
                              match_results to R2, the cost knobs, and the count by which each
@@ -234,6 +235,8 @@ TEST WORLD (world/; all of it: world/README.txt)
   Its tests (offline, a few minutes; not part of npm test): node --test world/test/*.test.mjs
 
 DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
+  The next live update has its own list, from what is live today: DEPLOY_MONEY_V3.txt. Here is what each
+  part of a deploy does.
   The order matters: the database first, then wa-api, then wa-relay, then wa-admin, then wa-dl.
   wa-match (MATCH SERVER below) is deployed only on the owner's go, and before the wa-api that
   binds it.
