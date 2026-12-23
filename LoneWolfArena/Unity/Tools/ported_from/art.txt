@@ -28,7 +28,8 @@ NEW IN UNITY, no Godot source (the game's own look): THE LIGHT BEHIND HIS SHOULD
   edges black, nothing of it before his face.
   Tests: Tests/Game/World/LobbyAuraTests.cs (TheWaveBreaksAboveHisShoulderAndLeavesHisFaceClear), Tests/UI/UiArtTests.cs (Differ).
 NEW IN UNITY, no Godot source (the game's own look): THE BADGE OF AN ELIMINATION
-  Resources/Art/Hud/badge_elim.png: a round dark plate with its upper left corner cut, the house's cut, and on it a vermilion
-  flash of six points with a bite out of one; the first game has a tooth in a crosshair on a shield. Drawn by
-  Tools/look/make_pictures.py (badge). Where and how big the HUD draws it (HUD.Bands.cs) is the first game's.
-  Tests: Tests/UI/UiArtTests.cs (Differ; TheImagesTheScreensDrawAreCopied asks it too).
+  Resources/Art/Hud/badge_elim.png: a round dark plate with its upper left corner cut, the house's cut, and on it a muzzle
+  flash of six spikes, vermilion with a white hot middle and a bite out of the flank of one; the first game has a tooth in a
+  crosshair on a shield. Drawn by Tools/look/make_pictures.py (badge). Where and how big the HUD draws it (HUD.Bands.cs) is
+  the first game's. Tests: Tests/UI/UiArtTests.cs (Differ; TheImagesTheScreensDrawAreCopied asks it too), and
+  Tools/look/test_make_pictures.py counts the six spikes: with five of them it would be a red star, an order's.

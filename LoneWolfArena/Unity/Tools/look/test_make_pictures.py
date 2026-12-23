@@ -95,6 +95,15 @@ class Pictures(unittest.TestCase):
         dark = (small[..., :3].max(axis=2) < 80) & (small[..., 3] > 200)
         self.assertGreater(dark.sum(), 60, "on a dark plate")
 
+    def test_the_badge_is_a_flash_of_six_spikes_and_no_red_star(self):
+        t = np.radians(np.arange(0, 360, 0.5))
+        for size in (384, 86, 28):                                                              # drawn, on a small phone, tiny
+            a = np.asarray(picture("badge_elim").resize((size, size), Image.LANCZOS), float)
+            y, x = (size / 2 + np.stack([np.sin(t), np.cos(t)]) * 0.25 * size).astype(int)      # a ring half way out on the spikes
+            on = (a[y, x, 0] > 150) & (a[y, x, 0] > 1.8 * a[y, x, 2])
+            self.assertEqual(6, int((on & ~np.roll(on, 1)).sum()), "%d points wide: five would be an order's star" % size)
+            self.assertGreater(a[size // 2, size // 2, :3].min(), 170, "white hot in the middle")
+
     def test_the_files_are_what_the_script_draws(self):
         for name in ("howler", "neon_fang", "banner_8", "aura_wolf", "badge_elim"):
             with self.subTest(name):

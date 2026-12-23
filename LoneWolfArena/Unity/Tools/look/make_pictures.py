@@ -1760,50 +1760,47 @@ def cut_round(cx, cy, r, cut):
     return pts
 
 
+def flash(cx, cy, reach, dent, first, k=1.0):
+    """A muzzle flash's outline: six spikes that reach differently far, `dent` between two of them; `first`: where the first
+    one looks (degrees, 0 right, 90 down); all of it `k` times as big."""
+    at = lambda r, a: (cx + r * k * math.cos(math.radians(a)), cy + r * k * math.sin(math.radians(a)))  # noqa: E731
+    return [q for i, r in enumerate(reach) for q in (at(r, first + 60 * i), at(dent, first + 60 * i + 30))]
+
+
 def badge(b):
-    """A round dark plate with one cut corner, on it a flash of six points with one bite out of it. See-through round it."""
+    """A round dark plate with one cut corner, on it a flash of six spikes: vermilion at their ends, white hot in the middle, a
+    bite out of the flank of one of them. All six can be counted: with one less it is a red star. See-through round it."""
     cx, cy = 192.0, 192.0
     plate, rim, well = (b.shape(cut_round(cx, cy, r, c)) for r, c in ((186, 0.80), (176, 0.795), (158, 0.785)))
     b.col[:] = lin("060C0F")
-    h = np.clip(np.minimum(b.depth(rim, 12), b.depth(1 - well, 12)), 0, 9)
+    h = b.soft(np.clip(np.minimum(b.depth(rim, 12), b.depth(1 - well, 12)), 0, 9), 0.9)
     c = b.lit(b.normals(h, 0.8), lin("C9BFA6") * np.ones_like(b.col), key=(-0.55, -0.62, 0.56), key_c=(1.0, 0.98, 0.92), key_k=1.05, amb=(0.12, 0.14, 0.15), spec=0.10, gloss=12)
     b.put(b.soft(np.clip(rim - well, 0, 1), 0.5), c)
     b.put(b.soft(well, 0.5), ramp([(0.0, lin("1C4650")), (0.55, lin("0F2A32")), (1.0, lin("081519"))], np.hypot(b.x - 150, b.y - 140) / 220))
     b.dim(b.edge(well, -5, -6) * 0.55)
-    # the flash: six points of uneven length, each with a light and a dark side
-    reach, inner = (148, 128, 142, 134, 148, 124), 65.0
-    lean = math.radians(-90 + 9)
-    tip = [(cx + r * math.cos(lean + i * math.pi / 3), cy + r * math.sin(lean + i * math.pi / 3)) for i, r in enumerate(reach)]
-    dent = [(cx + inner * math.cos(lean + (i + 0.5) * math.pi / 3), cy + inner * math.sin(lean + (i + 0.5) * math.pi / 3)) for i in range(6)]
-    star = [q for pair in zip(tip, dent) for q in pair]
-    # the bite: three teeth marks at the point that looks to the upper right
-    bx, by = (tip[1][0] - cx) * 0.80 + cx, (tip[1][1] - cy) * 0.80 + cy
-    a = lean + math.pi / 3
-    marks = [(bx + math.cos(a + math.pi / 2) * k * 21 - math.cos(a) * abs(k) * -3, by + math.sin(a + math.pi / 2) * k * 21 - math.sin(a) * abs(k) * -3, 20.0 - 2 * abs(k)) for k in (-1, 0, 1)]
-    bite = np.zeros((b.H, b.W), F)
-    for x, y, r in marks:
-        bite = np.maximum(bite, (b.far(x, y) < r).astype(F))
-    bite = np.maximum(bite, b.shape([(bx + math.cos(a + u) * 70, by + math.sin(a + u) * 70) for u in np.linspace(-0.62, 0.62, 9)] + [(bx, by)]))
-    whole = b.shape(star)
-    left = whole * (1 - bite)
-    b.glow(b.blur(left, 14) * well, VERMILION, 0.40)
+    how = cx, cy, (150, 124, 144, 118, 148, 126), 56.0, -80
+    star = flash(*how)
+    # the bite: three teeth marks in the right flank of the spike at the top, the middle one the deepest
+    (tx, ty), (dx, dy) = star[0], star[1]
+    n = math.hypot(dx - tx, dy - ty)
+    along, out = ((dx - tx) / n, (dy - ty) / n), ((ty - dy) / n * -1, (dx - tx) / n * -1)
+    mx, my, bite = tx + (dx - tx) * 0.60, ty + (dy - ty) * 0.60, np.zeros((b.H, b.W), F)
+    for k in (-1, 0, 1):
+        deep = 6.0 - 3.5 * abs(k)
+        bite = np.maximum(bite, (b.far(mx + along[0] * k * 14.7 - out[0] * deep, my + along[1] * k * 14.7 - out[1] * deep) < 14).astype(F))
+    left = b.shape(star) * (1 - bite)
+    b.glow(b.blur(left, 14) * well, VERMILION, 0.45)
     outline(b, left, 6.0, lin("05090B"))
-    face = np.zeros((b.H, b.W, 3), F)
-    light = np.array([-0.55, -0.83])
-    for i in range(6):
-        for q, sg in ((dent[i - 1], -1), (dent[i], 1)):
-            m = b.shape([(cx, cy), tip[i], q]) > 0
-            ax, ay = tip[i][0] - cx, tip[i][1] - cy
-            n = np.array([-ay, ax]) * sg / math.hypot(ax, ay)                                    # the way this side looks
-            k = 0.5 + 0.5 * float(n @ light)
-            face[m] = lin("B0240E") * (1 - k) + lin("FF5A34") * k
-    core = b.far(cx, cy)
-    face = face * (1 - np.exp(-(core / 30) ** 2))[..., None] + (lin("FFE9CF") * 1.05) * np.exp(-(core / 30) ** 2)[..., None]
-    b.put(b.soft(left, 0.4), face)
-    b.glow(b.soft(b.edge(left, -1.6, -2.0), 0.4), lin("FFC9A8"), 0.35)
-    # what is left of the point: three crumbs that fly off
-    for r, u, size in ((136, 0.02, 11), (147, 0.20, 7), (122, -0.30, 6)):
-        x, y = cx + math.cos(a + u) * r, cy + math.sin(a + u) * r
+    b.put(b.soft(left, 0.4), ramp([(0.0, lin("FFB347")), (0.32, lin("FF7A38")), (0.58, lin("F04E2D")), (1.0, lin("CC341C"))], b.far(cx, cy) / 150))
+    b.glow(b.soft(b.edge(left, -1.8, -2.2), 0.4), lin("FFC9A8"), 0.45)
+    b.dim(b.soft(b.edge(left, 1.8, 2.4), 0.4) * 0.35)
+    heart = b.shape(flash(*how, 0.42)) * (1 - bite)
+    b.glow(b.blur(heart, 9) * left, lin("FFB347"), 0.8)
+    b.put(b.soft(heart, 0.8), lin("FFF3DC") * 1.05)
+    # what was bitten off: three crumbs that fly away
+    for far, u, size in ((30, -0.5, 10), (44, 0.30, 8), (52, -0.15, 6)):
+        a = math.atan2(out[1], out[0]) + u
+        x, y = mx + math.cos(a) * far, my + math.sin(a) * far
         k = b.shape([(x + math.cos(a + v) * size, y + math.sin(a + v) * size) for v in (0.2, 2.2, 4.4)])
         outline(b, k, 4.0, lin("05090B"))
         b.put(b.soft(k, 0.4), lin("F2553A"))
