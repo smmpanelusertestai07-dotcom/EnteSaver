@@ -31,6 +31,14 @@ namespace WolfArena.UI.Tests
         const string ICONS = GODOT_FOLDER + "icons/";
         const string HUD_FOLDER = "Assets/WolfArena/Resources/Art/Hud/";
 
+        /// <summary>The game's own pictures that fill a page (Tools/look/monsoon_hall.py paints them), none of them Godot's: their
+        /// folder, each file and what it shows (Tools/ported_from/look.txt).</summary>
+        const string LOOK_FOLDER = "Resources/Art/Look/";
+        static readonly Dictionary<string, string> Large = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["results_place.jpg"] = "the hall the results' hero stands in",
+        };
+
         /// <summary>The pictures and models of the game that are not Godot's file, and why.</summary>
         static readonly Dictionary<string, string> Differ = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -183,6 +191,7 @@ namespace WolfArena.UI.Tests
             var golden = Load("pictures.json", PIN);
             var godot = Obj(golden["files"]);
             var parts = Obj(golden["binary_parts"]);
+            var large = new HashSet<string>(StringComparer.Ordinal);
             var wrong = new List<string>();
             var differ = new HashSet<string>(StringComparer.Ordinal);
             int same = 0;
@@ -194,7 +203,9 @@ namespace WolfArena.UI.Tests
                 for (int i = 0; i < Folders.GetLength(0) && his == null; i++)
                     if (rel.StartsWith(Folders[i, 0], StringComparison.Ordinal))
                         his = Folders[i, 1] + rel.Substring(Folders[i, 0].Length);
-                if (his == null || !godot.ContainsKey(his))
+                if (rel.StartsWith(LOOK_FOLDER, StringComparison.Ordinal) && Large.ContainsKey(rel.Substring(LOOK_FOLDER.Length)))
+                    large.Add(rel.Substring(LOOK_FOLDER.Length));
+                else if (his == null || !godot.ContainsKey(his))
                     wrong.Add(rel + ": the Godot game has no such picture (any more)");
                 else if (Sha256(file) == (string)godot[his])
                     same++;
@@ -203,6 +214,7 @@ namespace WolfArena.UI.Tests
                 else
                     wrong.Add(rel + ": not the file of " + his);
             }
+            Assert.That(large, Is.EquivalentTo(Large.Keys), "the game's own pictures that fill a page");
             Assert.That(wrong, Is.Empty, "pictures that are older than the game's, or its no more");
             Assert.That(differ, Is.EquivalentTo(Differ.Keys), "the ones that differ on purpose");
             // the four bodies: another line in the header, the meshes and the pictures are Godot's to the byte
@@ -296,6 +308,27 @@ namespace WolfArena.UI.Tests
                 Assert.That(tex.wrapModeV, Is.EqualTo(TextureWrapMode.Clamp), rel);
                 Assert.That(tex.filterMode, Is.EqualTo(mips ? FilterMode.Trilinear : FilterMode.Bilinear), rel);
                 Assert.That(tex.isReadable, Is.False, rel);
+            }
+        }
+
+        /// <summary>The game's own pictures fill a page: imported as the key art is, packed on the phone, no mipmaps, never made
+        /// smaller.</summary>
+        [Test]
+        public void TheGamesOwnPicturesAreImportedAsTheKeyArt()
+        {
+            foreach (string file in Large.Keys)
+            {
+                string path = "Assets/WolfArena/" + LOOK_FOLDER + file;
+                var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+                Assert.That(ti, Is.Not.Null, file);
+                Assert.That((ti.sRGBTexture, ti.mipmapEnabled, ti.isReadable, ti.ignoreMipmapLimit), Is.EqualTo((true, false, false, true)), file);
+                Assert.That((ti.npotScale, ti.wrapMode), Is.EqualTo((TextureImporterNPOTScale.None, TextureWrapMode.Clamp)), file);
+                Assert.That(ti.textureCompression, Is.EqualTo(TextureImporterCompression.CompressedHQ), file);
+                var android = ti.GetPlatformTextureSettings("Android");
+                Assert.That((android.overridden, android.format), Is.EqualTo((true, TextureImporterFormat.ASTC_4x4)), file + ": packed on the phone");
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                Assert.That(Math.Max(tex.width, tex.height), Is.InRange(1024, 2048), file + ": as sharp as a page needs");
+                Assert.That(new FileInfo(path).Length, Is.LessThan(600000), file + ": a small file in the app");
             }
         }
 

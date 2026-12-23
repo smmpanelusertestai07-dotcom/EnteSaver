@@ -135,3 +135,17 @@ NEW IN UNITY, no Godot source (the game's own look): THE HEALTH LINE
   were two other reds). HP 200/200 stays at its left end; the helmet and the vest stay as two signs, for they never
   wear.
   Tests: Tests/UI.Hud/HudInfoTests.cs (TheHealthLineIsBlocksOfTwenty, TheHpBarsLagHoldsThenFallsToTheHp).
+NEW IN UNITY, no Godot source (the game's own look): THE RESULTS' PLACE
+  The hero of the results stands in a hall that is open to a monsoon evening, not on a disc of light: one still
+  picture (Resources/Art/Look/results_place.jpg, rendered by Tools/look/monsoon_hall.py, view "result"), taken from
+  the same place and with the same lens as the hero's camera, with his film over it, a soft shadow at his feet and his
+  faint mirror on the wet ground (HeroView.cs, HeroPlace). A low warm sun lights him from his right, the cool sky from
+  his left; the key light 1.25 -> .85 and the arena's own sun leaves him out (his layer, HeroView.cs KeepTheSunsOff),
+  so that white cloth keeps its folds. His film is 512 x 640 -> 768 x 960 and stands .035 of its height lower in his
+  box, so that what he raises ends under the title's words; he himself stands 4 cm lower before the camera, so that all
+  of it is in the film. He has a gun in his hand: a pistol raised in a victory, a rifle held low in a defeat or a
+  draw. In a victory the pose is the one he chose in WARDROBE, as before. A soft veil
+  of the page's ink lies over the roof, the upper left corner and the nearest floor, where the page's words are, so
+  that each of them has a contrast of 4.5 or more; the yard and its sun are clear. The game's own pictures lie in
+  Resources/Art/Look and are imported as the key picture is (Scripts/Editor/Import/UiImport.cs).
+  Tests: Tests/UI/HeroPlaceTests.cs, Tests/UI/UiArtTests.cs (TheGamesOwnPicturesAreImportedAsTheKeyArt).
