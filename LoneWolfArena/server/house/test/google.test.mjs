@@ -69,7 +69,12 @@ case $verb in
     [ $kind != addresses ] || [ ! -e "$CLOUD/is/instances-$name" ] || no addresses 'is already being used by'
     [ $kind != networks ] || { [ ! -e "$CLOUD/is/subnets-$name" ] && [ ! -e "$CLOUD/is/firewall-rules-$name-web" ]; } || no networks 'is already being used by'
     rm -f "$CLOUD/is/$f" "$CLOUD/is/$f.text" ;;
-  start) ;;
+  start | reset)
+    has "$f"
+    read -r was rest <<<"$(awk '{print $3, $1, $2, $4}' "$CLOUD/is/$f")"
+    [ $verb = start ] || [ "$was" = RUNNING ] || no instances 'The resource is not ready'
+    awk '{$3 = "RUNNING"; print}' "$CLOUD/is/$f" >"$CLOUD/is/$f.n" && mv "$CLOUD/is/$f.n" "$CLOUD/is/$f"
+    rm -f "$CLOUD/hangs" ;;
   *) no "$kind" "what is $verb?" ;;
 esac
 `;
@@ -79,7 +84,7 @@ function account({ projects = ['my-project-1'], paid = ['my-project-1'], current
   mkdirSync(join(T, 'is'));
   mkdirSync(join(T, 'bin'));
   for (const [k, v] of Object.entries({ projects: `${projects.join('\n')}\n`, paid: `${paid.join('\n')}\n`, current, region, project, full, toomuch, refused, calls: '' })) writeFileSync(join(T, k), v);
-  const curl = `#!/bin/bash\n${box ? 'while [ $# -gt 1 ]; do [ "$1" != -o ] || o=$2; shift; done; [ -e "$CLOUD/is/instances-g1" ] && echo \'{"state":"x"}\' >"$o"' : 'exit 35'}\n`;
+  const curl = `#!/bin/bash\n${box ? 'while [ $# -gt 1 ]; do [ "$1" != -o ] || o=$2; shift; done; [ -e "$CLOUD/is/instances-g1" ] && [ ! -e "$CLOUD/hangs" ] && echo \'{"state":"x"}\' >"$o"' : 'exit 35'}\n`;
   for (const [k, v] of Object.entries({ gcloud: GCLOUD, curl })) {
     writeFileSync(join(T, 'bin', k), v);
     chmodSync(join(T, 'bin', k), 0o755);
@@ -109,7 +114,7 @@ async function lineOf(...more) {
   const code = await run(['paste', '--api', API, '--commit', COMMIT, '--repo', REPO, ...more], { out: (t) => { line += t; }, say: (t) => said.push(t), note: (t) => said.push(t), git: (args) => spawnSync('git', ['-C', repository().dir, ...args], { encoding: 'utf8' }).stdout });
   return { code, line, said: said.join('\n') };
 }
-const makes = (r) => r.calls.filter((c) => / (create|enable|delete|update|start) /.test(c)).map((c) => c.split(' ').filter((w) => !w.startsWith('--')).join(' '));
+const makes = (r) => r.calls.filter((c) => / (create|enable|delete|update|start|reset) /.test(c)).map((c) => c.split(' ').filter((w) => !w.startsWith('--')).join(' '));
 
 test('one paste makes all of it, in the order in which each part has what it needs, and its last line has nothing secret', async () => {
   const { line } = await lineOf();
@@ -141,8 +146,8 @@ test('one paste makes all of it, in the order in which each part has what it nee
 test('it calls nothing but its own list, always for the one project, and never the account\'s own matters', async () => {
   const { line } = await lineOf('--cores', '4', '--host', 'match.example.in');
   const a = account({ projects: ['old-one', 'my-project-1'], current: 'old-one' });
-  const seen = [line, line, line.replace(/google\.sh up .*$/m, 'google.sh look'), line.replace(/google\.sh up .*$/m, 'google.sh away')].flatMap((l) => a.paste(l).calls);
-  const list = /^(config get-value project|projects list|billing (projects|accounts) describe|billing budgets (list|create)|services enable|compute (regions|project-info|networks|networks subnets|firewall-rules|addresses|instances) describe|compute instances (list|create|update|delete|get-serial-port-output)|compute (networks|networks subnets|firewall-rules|addresses) (create|delete))( |$)/;
+  const seen = [line, line, ...['look', 'again', 'away'].map((what) => line.replace(/google\.sh up .*$/m, `google.sh ${what}`))].flatMap((l) => a.paste(l).calls);
+  const list = /^(config get-value project|projects list|billing (projects|accounts) describe|billing budgets (list|create)|services enable|compute (regions|project-info|networks|networks subnets|firewall-rules|addresses|instances) describe|compute instances (list|create|update|reset|delete|get-serial-port-output)|compute (networks|networks subnets|firewall-rules|addresses) (create|delete))( |$)/;
   for (const c of seen) {
     assert.match(c, list);
     if (/^(compute|services) /.test(c)) assert.match(c, / --project=my-project-1 --quiet$/, c);
@@ -184,6 +189,11 @@ test('no machine to be had: it says which were asked for and why not, and nothin
   assert.equal(all.code, 1);
   assert.match(all.last, /^HOUSE g1 - - - STOPPED at: 6 of 8: the machine: Mumbai has none now \(c3d-highcpu-8 a limit, t2d-standard-4 no room, t2d-standard-2 no room\): ZONE_RESOURCE_POOL_EXHAUSTED/);
   assert.deepEqual(full.is(), ['firewall-rules-house-web', 'networks-house', 'on', 'subnets-house']);
+  assert.match(all.said, /\nNothing is left that costs money\. Paste the same line again in an hour\.\n/);
+  // (one that was there before, for a name that leads to it, say, is not this line's to take away)
+  full.set('is/addresses-g1', 'PREMIUM\n');
+  assert.match(full.paste(line).said, /\nThe address stays, and costs a little every hour\. Paste the same line again in an hour\.\n/);
+  assert.ok(full.there('addresses-g1'));
 });
 
 test('a refusal goes into the line for the chat without the owner\'s mail address, project and number', async () => {
@@ -240,6 +250,29 @@ test('a machine that is not up yet is no fault: the line says so, how far it is,
   const r = account({ box: false }).paste(line);
   assert.equal(r.code, 0, r.said);
   assert.equal(r.last, 'HOUSE g1 203-0-113-7.sslip.io t2d-standard-8 asia-south1-a NOT READY YET, it says: 4 Docker, its packages');
+});
+
+test('again: a machine that hangs is switched off and on, keeps its place and its address, and it is said when it answers', async () => {
+  const { line } = await lineOf();
+  const again = line.replace(/google\.sh up .*$/m, 'google.sh again');
+  const a = account();
+  assert.match(a.paste(again).last, /^HOUSE g1 - - - STOPPED at: The machine is switched off and on: there is no machine$/);
+  a.paste(line);
+  const was = a.is();
+  a.set('hangs', '');
+  assert.match(a.paste(line.replace(/google\.sh up .*$/m, 'google.sh look')).last, /^HOUSE g1 203-0-113-7\.sslip\.io t2d-standard-8 asia-south1-a RUNNING, its box does not answer, it says: /);
+  const r = a.paste(again);
+  assert.equal(r.code, 0, r.said);
+  assert.equal(r.last, 'HOUSE g1 203-0-113-7.sslip.io t2d-standard-8 asia-south1-a ready');
+  assert.deepEqual(makes(r), ['compute instances reset g1']);
+  // one that is off is switched on
+  a.set('is/instances-g1', 'asia-south1-a t2d-standard-8 TERMINATED g1\n');
+  const off = a.paste(again);
+  assert.deepEqual([off.last, makes(off)], [r.last, ['compute instances start g1']]);
+  assert.deepEqual(a.is(), was);
+  // and no machine that is somebody else's
+  a.set('is/instances-g1', 'asia-south1-a e2-micro RUNNING \n');
+  assert.deepEqual(makes(a.paste(again)), []);
 });
 
 test('away takes only what the line has made', async () => {

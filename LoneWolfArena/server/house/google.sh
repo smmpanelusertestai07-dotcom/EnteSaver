@@ -5,6 +5,7 @@
 #
 #   google.sh up --api <https address> [--cores 8|4|2] [--host <name>] [--name g1] [--budget <a month>] [--project <id>]
 #   google.sh look [--name g1] [--project <id>]      only says how the machine is
+#   google.sh again [--name g1] [--project <id>]     switches it off and on, as with a switch, when it hangs
 #   google.sh away [--name g1] [--project <id>]      takes back all that up has made
 #
 # up makes, in one project and nowhere else: a network of its own where only 80 and 443 come in, a fixed address, one
@@ -58,7 +59,7 @@ while [ $# -gt 0 ]; do
   shift 2
 done
 form() { [[ $2 =~ $3 ]] || usage "$1 has not the form it should have"; }
-case $DOING in up | look | away) ;; *) usage 'up, look or away?' ;; esac
+case $DOING in up | look | again | away) ;; *) usage 'up, look, again or away?' ;; esac
 form --name "$NAME" '^[a-z][a-z0-9-]{0,28}[a-z0-9]$'
 form --cores "$CORES" '^[248]$'
 form --budget "$BUDGET" '^([1-9][0-9]{0,7})?$'
@@ -135,13 +136,23 @@ M=$(machine || true)
 if [ -n "$M" ]; then read -r ZONE SIZE RUNS OURS <<<"$M"; fi
 if [ -n "$M" ] && [ "${OURS:-}" != "$NAME" ]; then stop "there is a machine called $NAME that this line has not made" 'Nothing was changed.'; fi
 
-if [ "$DOING" = look ]; then
-  step 'How the machine is'
+if [ "$DOING" = look ] || [ "$DOING" = again ]; then
+  if [ "$DOING" = look ]; then step 'How the machine is'; else step 'The machine is switched off and on'; fi
   [ -n "$M" ] || stop 'there is no machine' ''
   C instances describe "$NAME" --zone="$ZONE" --format='value(metadata.items.user-data)' >"$T/text" 2>/dev/null || true
   [ -n "$HOST" ] || HOST=$(host_of "$T/text")
   echo "It is $RUNS, a $SIZE in $ZONE."
-  if box; then end ready; else end "$RUNS, its box does not answer, it says: $(said || true)"; fi
+  if [ "$DOING" = again ]; then
+    # (reset, and not off and then on: a machine that is off gives its place in Mumbai away)
+    if [ "$RUNS" = TERMINATED ]; then verb=start; else verb=reset; fi
+    C instances $verb "$NAME" --zone="$ZONE" >/dev/null 2>"$T/err" || stop "it does not: $(why)" ''
+    echo 'Done. It comes up by itself now (2 to 5 minutes).'
+    wait_for_it
+  elif box; then
+    end ready
+  else
+    end "$RUNS, its box does not answer, it says: $(said || true)"
+  fi
   exit 0
 fi
 
@@ -262,11 +273,11 @@ else
     tried+="${tried:+, }$kind $how"
   done
   if [ -z "$made" ]; then
-    said=$(why)
-    # (an address without a machine costs money)
-    if [ -n "$NEW" ] && C addresses delete "$NAME" --region="$REGION" >/dev/null 2>&1; then HOST=$NAMED; fi
-    [ -z "$fault" ] || stop "$said" 'Send the line.'
-    stop "Mumbai has none now ($tried): $said" 'Nothing is left that costs money. Paste the same line again in an hour.'
+    said=$(why) left='The address stays, and costs a little every hour.'
+    # (an address without a machine costs money. One that was there before this line is not its to take away)
+    if [ -n "$NEW" ] && C addresses delete "$NAME" --region="$REGION" >/dev/null 2>&1; then HOST=$NAMED left='Nothing is left that costs money.'; fi
+    [ -z "$fault" ] || stop "$said" "$left Send the line."
+    stop "Mumbai has none now ($tried): $said" "$left Paste the same line again in an hour."
   fi
   echo "Made: $SIZE in $ZONE."
 fi

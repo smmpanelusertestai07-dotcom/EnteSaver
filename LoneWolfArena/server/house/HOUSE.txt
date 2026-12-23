@@ -60,8 +60,8 @@ FROM "THE ACCOUNT IS OPEN" TO "PLAYERS ON IT"
   c3d-highcpu-8 or c2d-highcpu-8 (four faster cores with two threads each), then t2d-standard-4 and -2. None to be had?
   It says which it asked for and why not, and leaves nothing that costs money. The same line again is always safe, goes
   on where it stopped, and starts a machine that is switched off. In the same words, with look or away in the place of
-  up: how it is, and everything taken back. It never upgrades an account, never changes which bill a project belongs to,
-  and touches no other project.
+  up: how it is, and everything taken back; with again: a machine that hangs, switched off and on. It never upgrades an
+  account, never changes which bill a project belongs to, and touches no other project.
   BENGALURU (digitalocean.mjs). The owner makes an access token with the rights that stand in the head of the
   file, and an end date, and pastes it into the safe form (a network secret for api.digitalocean.com, sent as
   Authorization: Bearer), never into a chat. Then
@@ -200,8 +200,8 @@ DEAD AT 21:00 ON A SUNDAY
   2 house.mjs state <host>
       it answers           it says what is wrong. restart --now helps against most; run <the commit before> --now after a
                            new version
-      nothing answers      Mumbai: the owner pastes the line once more (it starts a machine that is off, and says how it
-                           is). Bengaluru: digitalocean.mjs state, then again --go: off and on, as with a switch
+      nothing answers      off and on, as with a switch. Mumbai: the owner pastes the line with again in the place of up.
+                           Bengaluru: digitalocean.mjs state, then again --go
   3 It is up again by itself after every restart: match server, front, certificate and keys stay. Its state is WELL,
     its two phones play: the panel back to OWN MACHINE.
   4 Not back in 15 minutes: the other house (up, then JOINING), or the same house under another name when the account
@@ -300,7 +300,7 @@ THE PROVIDERS' PAGES (read on 23 Dec 2026; in brackets the date on the page)
       by itself, so Docker's 1500 needs no change
     shell/docs/how-cloud-shell-works (10 Dec): it ends after 40 minutes without a hand on it; quotas-limits (17 Dec);
       open-in-cloud-shell (10 Dec): show=terminal opens the terminal alone
-    sdk/gcloud/reference: compute instances create, update, delete; addresses, networks, networks subnets,
+    sdk/gcloud/reference: compute instances create, update, reset, delete; addresses, networks, networks subnets,
       firewall-rules create; regions and project-info describe; instances get-serial-port-output; services enable;
       billing budgets create
   docs.digitalocean.com
