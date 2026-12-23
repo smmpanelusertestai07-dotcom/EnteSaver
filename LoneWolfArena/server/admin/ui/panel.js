@@ -3036,7 +3036,7 @@
       label: 'PLAYERS A SIDE',
       hint: 'One or more of 1, 2 and 4, with commas.',
       what: 'How many players a side a new PAID ROOM can have. A room that is open already goes on.',
-      old: `${OLD} still offer 1, 2 and 4; a size missing here fails (PAID ROOMS ARE SWITCHED OFF FOR NOW).`,
+      old: 'The Godot versions still offer 1, 2 and 4; for a missing one 1.14.1 says NOT AVAILABLE RIGHT NOW.',
     },
     paid_rooms_day_max: {
       title: 'PAID ROOMS A DAY',
@@ -3046,7 +3046,7 @@
       unit: 'rooms',
       zero: 'no limit',
       what: 'The most PAID ROOMS one player can make in 24 hours; he can join twice as many. 0: no limit.',
-      old: 'Every game version: past it the game says TOO MANY REQUESTS, TRY LATER.',
+      old: 'Past it the new game says TOO MANY PAID ROOMS TODAY, Godot versions TOO MANY REQUESTS, TRY LATER.',
     },
     withdraw_amounts: { title: 'WITHDRAWAL AMOUNTS', type: 'list', unit: 'gem', what: 'How many DIAMONDS a player can withdraw at a time (1 diamond = ₹1).', old: `${OLD} offer 50 and 100; an amount missing here fails (they say CHECK UPI ID).` },
     withdraw_min_bought: {
@@ -3169,7 +3169,7 @@
       unit: 'rupees',
       zero: 'no limit',
       what: 'The most rupees one player can spend on coins in 24 hours (paid and open orders). 0: no limit.',
-      old: 'Every game version: past it the game says TOO MANY ORDERS TODAY until the 24 hours pass.',
+      old: 'Past it the new game says what the limit is, the Godot versions TOO MANY ORDERS TODAY.',
     },
     notes: {
       title: 'INBOX MESSAGES',
@@ -3459,8 +3459,8 @@
     };
   }
 
-  // What games 1.13.0 and older do with a setting (they read none): said in its CHANGE sheet, at
-  // once and again before YES, not on every row of SETTINGS.
+  // What the games do with a setting, above all those that do not read it (1.13.0 and older read
+  // none): said in its CHANGE sheet, at once and again before YES, not on every row of SETTINGS.
   const oldLine = (m) => h('p.set-old', null, icon('phone'), h('span', { text: m.old }));
 
   // CHANGE: the editor, then NOW and NEW, then YES.

@@ -473,8 +473,8 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
                               new one included. BUY past it: 429 "slow" {why: "spend", limit, msg}
                               before TranzUPI is asked; two BUYs at once are counted again inside
                               the order's INSERT, so they cannot pass it together (the refused order
-                              is kept closed at once, as for ORDERS_PER_DAY). Every game version
-                              shows TOO MANY ORDERS TODAY.
+                              is kept closed at once, as for ORDERS_PER_DAY). The Unity game shows
+                              the msg, the Godot versions TOO MANY ORDERS TODAY.
   POST /v1/adult {"adult": true} -> {adult}: the player's "I am 18 or older" (accounts.adult = the
   moment of the first call; a later call changes nothing); signed like every call, never closed.
   The new wa-api reads accounts.adult only while adult_only is on and the version only while

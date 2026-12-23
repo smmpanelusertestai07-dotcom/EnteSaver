@@ -302,6 +302,34 @@ test('words that are true: what each switch of a match and of a paid room does t
   assert.ok(quoted(entry('relay_exact_subs')).includes('Every game version listens only so, the new game too: nothing changes for them.'));
 });
 
+test('words that are true: what the new game and the Godot versions say past the most paid rooms a day, past the spending limit, and for a room size that is not offered', () => {
+  // (each game's own words: a change there asks for the panel's words again)
+  const unity = readFileSync(new URL('../../../Unity/Assets/WolfArena/Scripts/Server/ServerApi.Answers.cs', import.meta.url), 'utf8');
+  const godot = readFileSync(new URL('../../../scripts/server_api.gd', import.meta.url), 'utf8');
+  const said = (src, re) => {
+    const m = re.exec(src);
+    assert.ok(m, `${re} was found`);
+    return m[1];
+  };
+  // 429 "slow" {what: "paid_rooms"}
+  const rooms = said(unity, /ROOMS_DAY_TEXT = "([^":]+): TRY AGAIN TOMORROW"/);
+  assert.match(unity, /case "slow" when Said\(data, "what"\) == "paid_rooms":\n\s+return ROOMS_DAY_TEXT;/);
+  const slow = said(godot, /\nconst ERR_TEXT := \{[\s\S]*?"slow": "([^"]+)"/);
+  assert.ok(quoted(entry('paid_rooms_day_max')).includes(`Past it the new game says ${rooms}, Godot versions ${slow}.`));
+  // 429 "slow" {why: "spend", msg}: the new game shows the server's words, which name the limit
+  assert.match(unity, /case "slow" when Said\(data, "why"\) == "spend":[\s\S]{0,80}?return ServersWords\(data\);/);
+  const orders = said(godot, /\nconst BUY_ERR_TEXT := \{"slow": "([^"]+)"/);
+  assert.ok(quoted(entry('buy_day_max_inr')).includes(`Past it the new game says what the limit is, the Godot versions ${orders}.`));
+  // 403 "off" {what: "paid_size"} on CREATE: the new game offers only the sizes of the settings; the Godot
+  // versions do not read them, and 1.14.1 opens its notice for a part that is closed (its title)
+  assert.ok(!godot.includes('paid_size'), 'the Godot game reads the sizes now');
+  const page = (f) => readFileSync(new URL(`../../../scripts/${f}`, import.meta.url), 'utf8');
+  assert.match(page('lobby_friends.gd'), /\nfunc _paid_error\([\s\S]*?\n\tif err in \["maintenance", "off"\]:\n\t\tLobbyCoins\.closed_notice\(/);
+  assert.match(page('lobby_coins.gd'), /\nstatic func closed_notice\([^\n]*\n[^\n]*\n\tvar v := lobby\.dialogs\.open_modal\(ServerApi\.CLOSED_TEXT,/);
+  const closed = said(godot, /\nconst CLOSED_TEXT := "([^"]+)"/);
+  assert.ok(quoted(entry('paid_sizes')).includes(`The Godot versions still offer 1, 2 and 4; for a missing one 1.14.1 says ${closed}.`));
+});
+
 test('REPORTS says what a ban here stops: online matches of the new game, not those of the Godot versions', () => {
   // (the ticket of an online match of the new game reads the ban, src/match.js standingOf; the Godot
   // versions, 1.14.1 and older, ask for no ticket: only BLOCK on PLAYERS keeps their players out)
