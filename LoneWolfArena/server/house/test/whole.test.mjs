@@ -8,7 +8,7 @@ import { createServer, request } from 'node:http';
 import { connect } from 'node:net';
 import { dirname, join, relative } from 'node:path';
 import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WRONG, doors, fight, run } from '../check.mjs';
 import { Keeper } from '../keeper.mjs';
 import { newPair, open } from '../seal.mjs';
@@ -75,8 +75,10 @@ test('a host that is not joined: strangers get nothing, two phones play a whole 
   Object.values(dirs).forEach((d) => mkdirSync(d));
   const keys = { ticket: randomBytes(32).toString('hex'), server: randomBytes(32).toString('hex') };
   const [at, reports] = [await port(), await port()];
-  // (nice: on a machine of its own nothing comes before it. Here it goes first where this user may say so, and else as it is)
-  const child = spawn('nice', ['-n', '-10', process.execPath, '--disable-warning=ExperimentalWarning', '--import', join(SERVER, 'house/nobody.mjs'), 'match/src/node/main.js'], {
+  // (this computer may be as busy as it likes: the match server goes first where this user may say so, and it stays open for new
+  // rooms however late its timers come. When late timers close it is place.js's rule, tested in match/test/place.test.mjs)
+  const calm = `data:text/javascript,${encodeURIComponent(`import { PLACE } from ${JSON.stringify(pathToFileURL(join(SERVER, 'match/src/node/place.js')).href)}; PLACE.IDLE = PLACE.WORST_MS = 1e9;`)}`;
+  const child = spawn('nice', ['-n', '-10', process.execPath, '--disable-warning=ExperimentalWarning', '--import', calm, '--import', join(SERVER, 'house/nobody.mjs'), 'match/src/node/main.js'], {
     cwd: SERVER, stdio: ['ignore', 'pipe', 'pipe'],
     env: { PATH: process.env.PATH, PORT: String(at), MATCH_PROCS: '1', MATCH_DB: join(dir, 'match.db'), MATCH_API_URL: `http://127.0.0.1:${reports}`, MATCH_TICKET_KEY: keys.ticket, MATCH_SERVER_KEY_NODE: keys.server, MATCH_FULL_AT: '80' },
   });
