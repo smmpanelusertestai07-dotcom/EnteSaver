@@ -11,6 +11,7 @@ import { inboxOf, inboxStatement, noteRows, notesOn, verOf } from './notify.js';
 import { creditOnReturn } from './pay.js';
 import { cfgOf, publicCfg } from './settings.js';
 import { isDue, settleActive, settleTid } from './settle.js';
+import { supportOn, unreadOf, unreadStatement } from './support.js';
 import { b64decode, cleanText, isInt, istDay, newRecoveryCode, randomHex, recoveryLetters, rupeesOf, sha256Hex, toHex, utf8 } from './util.js';
 
 // GET /v1/status (no auth) -> {v, test_mode, fees, cfg}: cfg is every runtime setting but
@@ -180,10 +181,15 @@ export async function lobby(cx) {
   const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
   const db = cx.env.DB;
   // the INBOX's count, only while `notes` is on (src/notify.js): off, the batch is its two statements
-  const inbox = notesOn(await cfgOf(cx));
+  const cfg = await cfgOf(cx);
+  const inbox = notesOn(cfg);
+  // (the same for the answers of SUPPORT he has not read: src/support.js, always the last statement)
+  const support = supportOn(cfg);
   const stmts = [db.prepare(ACCOUNT_SQL).bind(acct.id), invitesStatement(db, acct.id, since, cx.now)];
   if (inbox) stmts.push(inboxStatement(db, acct.id, cx.now, verOf(cx.url.searchParams.get('v'))));
-  const [a, inv, box] = await db.batch(stmts);
+  if (support) stmts.push(unreadStatement(db, acct.id));
+  const r = await db.batch(stmts);
+  const [a, inv, box] = r;
   const mine = present(a.results[0]);
   return ok(
     {
@@ -193,6 +199,7 @@ export async function lobby(cx) {
       active: mine.active || '',
       invites: inv.results.map((c) => card(c)),
       ...(inbox ? { inbox: inboxOf(box.results[0]) } : {}),
+      ...(support ? { support: unreadOf(r.at(-1).results[0]) } : {}),
     },
     cx.now
   );

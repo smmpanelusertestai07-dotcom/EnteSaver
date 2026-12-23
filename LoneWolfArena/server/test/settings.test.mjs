@@ -85,6 +85,7 @@ describe('checkSetting: every key', () => {
       'reserved_names',
       'buy_day_max_inr',
       'notes',
+      'support',
       'net_stats',
       'paid_rtt_cap_ms',
       'paid_sizes',

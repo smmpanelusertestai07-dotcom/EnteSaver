@@ -6,6 +6,7 @@
 import { HttpError, ok } from './http.js';
 import { GATED, NEW_OP, bad, change, newTok, opOf, stmt, textOf } from './db.js';
 import { SETTING_KEYS, checkSetting, defaults, forgetSettings, fromRows } from '../../src/settings.js';
+import { SUPPORT_TABLES } from '../../src/support.js';
 
 async function rows(db) {
   return (await db.prepare('SELECT k, v, at, by FROM config').all()).results;
@@ -41,11 +42,16 @@ function keyOf(v) {
 // on only once migration 0018 is applied (its five tables there).
 export const NOTES_TABLES = Object.freeze(['notes', 'push_devices', 'note_prefs', 'note_casts', 'push_runs']);
 const NOTES_TABLE_MSG = 'Apply migration 0018 (the INBOX tables) first: without them every coin move would fail.';
-export async function notesTables(db) {
-  const list = NOTES_TABLES.map((t) => `'${t}'`).join(', ');
+async function hasTables(db, names) {
+  const list = names.map((t) => `'${t}'`).join(', ');
   const row = await db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN (${list})`).first();
-  return row?.n === NOTES_TABLES.length;
+  return row?.n === names.length;
 }
+export const notesTables = (db) => hasTables(db, NOTES_TABLES);
+
+// The same for `support`: with it on, every player's lobby poll counts his unread answers in 0022's tables.
+const SUPPORT_TABLE_MSG = 'Apply migration 0022 (the SUPPORT tables) first: without them every lobby would fail.';
+export const supportTables = (db) => hasTables(db, SUPPORT_TABLES);
 
 // What a change of a setting answers: {again, value, other?}. value: the one in force now. A retry of
 // an old change did nothing, and the setting may have been set to something else since: other: true.
@@ -65,6 +71,7 @@ export async function setSetting(cx) {
   if (!r.ok) throw new HttpError(400, 'bad', { field: 'value', msg: r.err });
   const db = cx.env.DB;
   if (key === 'notes' && r.value === true && !(await notesTables(db))) throw new HttpError(409, 'notes_table', { msg: NOTES_TABLE_MSG });
+  if (key === 'support' && r.value === true && !(await supportTables(db))) throw new HttpError(409, 'support_table', { msg: SUPPORT_TABLE_MSG });
   const before = fromRows(cx.env, await rows(db))[key];
   const tok = newTok();
   // ?5 key, ?6 the value (JSON), ?7 before (JSON), ?8 reason

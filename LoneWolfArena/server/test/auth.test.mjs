@@ -74,6 +74,7 @@ describe('status', () => {
         adult_only: false,
         buy_day_max_inr: 0,
         notes: false,
+        support: false,
         paid_sizes: [1, 2, 4],
       },
       now: T0,

@@ -3003,6 +3003,7 @@
     ['CHAT', ['chat_keep_h']],
     ['THE RELAY', ['relay_exact_subs', 'relay_replay_check', 'relay_signed_door']],
     ['INBOX', ['notes']],
+    ['SUPPORT', ['support']],
     ['ONLINE MATCHES', ['net_stats', 'paid_rtt_cap_ms']],
   ];
   const SERVER_SIDE = 'Works for every game version: the server does it.';
@@ -3170,6 +3171,12 @@
       type: 'flag',
       what: 'Each coin move also leaves a message in the INBOX of the player it reached.',
       old: 'Turn off at once on any money error: coin moves then run exactly as before.',
+    },
+    support: {
+      title: 'SUPPORT IN THE GAME',
+      type: 'flag',
+      what: 'Players write to you from the game, and you answer them on the SUPPORT page.',
+      old: 'Only the new game has the page: players of older versions cannot write to you.',
     },
     reserved_names: {
       title: 'RESERVED NAMES',
