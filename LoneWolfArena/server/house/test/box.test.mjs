@@ -106,6 +106,14 @@ test('the keeper: a match server that says nothing is said, and well is gone; th
   assert.equal(h.text('seen', 'load'), `${AT + 40} done solo 40\nmode N rooms\nsolo 6 90\n`);
 });
 
+test('the keeper: when the machine\'s clock is put back, the box is new at once, and not when the old time comes again', async () => {
+  const h = await keeper();
+  await h.k.once();
+  h.pass(-86400000);
+  await h.k.once();
+  assert.equal(h.box().at, AT - 86400);
+});
+
 test('what is well, what is to be known, and what is wrong', () => {
   assert.deepEqual(look(state(), NOW).filter(([l]) => l !== 'ok'), []);
   const cases = [

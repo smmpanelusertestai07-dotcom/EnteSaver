@@ -112,11 +112,17 @@ well() { # <seconds> [<what the front answered before>]: waits so long until eve
     sleep "${PAUSE:-3}"
   done
 }
+age() { # <unix seconds>: how long ago that was. No time at all, or one that lies ahead (this clock was put back since): very long
+  local s=-1
+  [[ ! $1 =~ ^[1-9][0-9]{0,10}$ ]] || s=$(($(date +%s) - $1))
+  [ $s -ge 0 ] || s=9999999999
+  echo $s
+}
 quiet() { # no match runs (the keeper asks the match server all the time; a match server that is not there holds none)
-  local at=0 rooms=-
+  local at=- rooms=-
   docker inspect -f '{{.State.Running}}' house-match-1 2>/dev/null | grep -qx true || return 0
   read -r at rooms _ 2>/dev/null <"$W/seen/match" || true
-  [ "$rooms" = 0 ] && [ $(($(date +%s) - at)) -lt 60 ]
+  [ "$rooms" = 0 ] && [ "$(age "$at")" -lt 60 ]
 }
 
 prove() { # one whole 1 v 1 of two simulated phones, through the front by this machine's own name

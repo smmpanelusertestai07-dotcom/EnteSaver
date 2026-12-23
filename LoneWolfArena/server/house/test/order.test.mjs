@@ -1,7 +1,7 @@
 // Orders instead of a login (../machine/minute.sh, order.sh, night.sh): what counts as one, and what each does.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -81,6 +81,39 @@ test('an order waits while a match runs; now does not; one that waits is replace
   // an old word of the keeper is not taken for a quiet moment
   give(m, order(m, 'restart', { until: now() + 2 }), { PAUSE: '0.4' }, `${now() - 600} 0 0 0\n`);
   assert.match(last(m), /^lapsed restart/);
+});
+
+test('a moment without matches: only the keeper\'s word of this minute counts, whatever the clock did, and it is a word and no command', () => {
+  const m = up();
+  const words = [`${now()} 0 0 0`, `${now()} 3 6 0`, `${now() - 600} 0 0 0`, `${now() + 86400} 0 0 0`, 'x[$(echo>"$T/run.by.a.word")] 0 0 0', ''];
+  words.forEach((w, i) => writeFileSync(join(m.T, `w${i}`), `${w}\n`));
+  const all = `for i in $(seq 0 ${words.length - 1}); do cp "$T/w$i" "$W/seen/match"; if quiet; then echo yes; else echo no; fi; done`;
+  const r = spawnSync('bash', ['-c', `. ${m.path('now/house/machine/lib.sh')}; ${all}`], { encoding: 'utf8', env: { PATH: `${m.T}/bin:/usr/bin:/bin`, ROOT: m.root, T: m.T } });
+  assert.equal(r.stdout, 'yes\nno\nno\nno\nno\nno\n', r.stderr);
+  assert.ok(!existsSync(join(m.T, 'run.by.a.word')));
+});
+
+test('a machine whose clock was a day ahead when it was made hears its orders as soon as the clock is right', () => {
+  const m = up();
+  const clock = (ahead) => writeFileSync(join(m.T, 'bin/date'), `#!/bin/bash\nif [ "$*" = +%s ]; then echo $(($(/usr/bin/date +%s) + ${ahead})); else exec /usr/bin/date "$@"; fi\n`, { mode: 0o755 });
+  clock(86400);
+  rmSync(m.path('number'));
+  assert.equal(m.run('begin').code, 0);
+  clock(0);
+  assert.ok(Number(m.read('number')) > now() + 86000);
+  const text = order(m, 'keys-gone', { number: now() + 100, until: now() + 60 });
+  m.set('order', text);
+  assert.ok(m.run('minute').calls.includes('systemctl start --no-block house-order.service'));
+  m.write('seen/match', `${now()} 0 0 0\n`);
+  assert.equal(m.run('order').code, 0);
+  assert.equal(last(m), 'done keys-gone');
+  // and what was done stays done, also when the operator's own clock is ahead
+  assert.ok(!m.run('minute').calls.includes('systemctl start --no-block house-order.service'));
+  // what the keeper wrote before the clock was put back says nothing about now
+  m.write('box/well', 'well\n');
+  utimesSync(m.path('box/well'), now() + 86400, now() + 86400);
+  m.run('minute');
+  assert.ok(!m.has('box/well'));
 });
 
 test('run: the new commit is fetched first, and is on; one that is not healthy goes, and what ran before is back', () => {
