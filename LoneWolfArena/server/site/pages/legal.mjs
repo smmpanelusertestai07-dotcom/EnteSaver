@@ -10,7 +10,7 @@
 //
 // Only a final text can go live (tools/ready.mjs).
 import { dayText } from '../src/brand.js';
-import { crest, esc, mail, page } from './layout.mjs';
+import { crest, esc, mail, nb, page } from './layout.mjs';
 
 export function legalText(file) {
   const [, head, body] = /^((?:[a-z]+: [^\n]*\n)+)\n([\s\S]+)$/.exec(file.replace(/\r/g, '')) || [];
@@ -27,12 +27,15 @@ function html(s, text) {
     if (!Object.hasOwn(known, k)) throw new Error(`a legal text names {${k}}, which brand.json does not know`);
     return known[k];
   });
-  return text.split(/\n{2,}/).map((block) => {
+  const parts = [[]]; // what stands before the first heading, then each heading with its text
+  for (const block of text.split(/\n{2,}/)) {
     const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
-    if (lines.every((l) => l.startsWith('- '))) return `<ul>${lines.map((l) => `<li>${line(l.slice(2))}</li>`).join('')}</ul>`;
-    if (lines[0].startsWith('# ')) return `<h2>${line(lines[0].slice(2))}</h2>${lines.length > 1 ? `<p>${line(lines.slice(1).join(' '))}</p>` : ''}`;
-    return `<p>${line(lines.join(' '))}</p>`;
-  }).join('\n');
+    if (lines[0].startsWith('# ')) parts.push([`<h2>${line(lines.shift().slice(2))}</h2>`]);
+    if (!lines.length) continue;
+    const list = lines.every((l) => l.startsWith('- '));
+    parts.at(-1).push(list ? `<ul>${lines.map((l) => `<li>${line(l.slice(2))}</li>`).join('')}</ul>` : `<p>${line(lines.join(' '))}</p>`);
+  }
+  return parts.filter((x) => x.length).map((x) => `<section>\n${x.join('\n')}\n</section>`).join('\n');
 }
 
 export function legal(s, path, file) {
@@ -42,7 +45,7 @@ export function legal(s, path, file) {
     kind: 'plain',
     title: `${t.title}: ${s.name}`,
     description: `${t.title} of ${s.name} and its website.`,
-    main: `${crest(esc(t.title), t.from ? `In force from ${esc(dayText(t.from))}.` : '')}
+    main: `${crest(esc(t.title), t.from ? nb(`In force from ${esc(dayText(t.from))}.`) : '')}
 <div class="wrap text legal">
 ${html(s, t.body)}
 </div>`,

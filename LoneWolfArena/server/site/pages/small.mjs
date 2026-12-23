@@ -27,7 +27,7 @@ export const open = (s) => page(s, {
 <div class="wrap text">
 <p class="lead">You are in the small browser of another app, and it cannot save the game. Chrome can.</p>
 <p><a class="button" href="intent://${esc(s.domain)}/?s=direct#Intent;scheme=https;package=com.android.chrome;end">OPEN IN CHROME</a></p>
-<p class="lead">Or tap the three dots, then Open in browser.</p>
+<p class="lead">Or tap the three dots, then <b class="nb">Open in browser</b>.</p>
 <p class="more"><a href="/get?here=1&amp;s=direct" rel="nofollow">Try the download here all the same</a></p>
 </div>`,
 });

@@ -12,8 +12,9 @@ export const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ENT[c]);
 // script in its place, which our pages do not run, and nobody could read the address.
 export const mail = (s) => `<!--email_off--><a href="mailto:${esc(s.mail)}">${esc(s.mail)}</a><!--/email_off-->`;
 
-// "1 vs 1", "90 MB" and "Android 7.1" never break at the end of a line
-export const nb = (t) => t.replace(/(\d) (vs) (\d)/g, '$1\u00a0$2\u00a0$3').replace(/(\d) (MB|AM|PM|days|hours)\b/g, '$1\u00a0$2').replace(/(Android|Version) (\d)/g, '$1\u00a0$2');
+// "1 vs 1", "90 MB", "27 December" and "Android 7.1" never break at the end of a line
+const AFTER = /(\d) (MB|AM|PM|days|hours|January|February|March|April|May|June|July|August|September|October|November|December)\b/g;
+export const nb = (t) => t.replace(/(\d) (vs) (\d)/g, '$1\u00a0$2\u00a0$3').replace(AFTER, '$1\u00a0$2').replace(/(Android|Version) (\d)/g, '$1\u00a0$2');
 
 export const place = (p) => `<a href="${esc(p.url)}" rel="noopener">${esc(p.label)}</a>`;
 export const short = (p) => p.url.replace(/^https:\/\/(?:www\.)?/, '');
