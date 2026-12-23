@@ -231,6 +231,10 @@ const SPEC = {
   // GET /v1/lobby has no `inbox`, and the INBOX's endpoints answer 404 "off". Needs migration 0018
   // (wa-admin refuses to turn it on while the notes table is missing).
   notes: [() => false, flag],
+  // SUPPORT, off by default (support.js): on, a player writes to the team from the game and reads its
+  // answers there, and GET /v1/lobby has `support`; off, its three calls answer 404 "off". Needs
+  // migration 0022 (wa-admin refuses to turn it on while a table of it is missing).
+  support: [() => false, flag],
   // the match server's round trips, read by wa-match itself (design/MATCH_SERVER.txt ROUND TRIPS):
   // counted by data centre, and the paid rooms' cap on a join's round trip (ms); off by default
   net_stats: [() => false, flag],

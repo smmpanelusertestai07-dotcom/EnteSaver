@@ -454,7 +454,7 @@ button {
   display: none;
 }
 
-/* the number of withdrawals waiting, next to WITHDRAWALS */
+/* the number that waits, next to WITHDRAWALS and SUPPORT */
 .count {
   display: inline-grid;
   place-items: center;
@@ -1370,8 +1370,19 @@ legend.field-label {
 }
 
 .input[aria-invalid="true"],
-.select[aria-invalid="true"] {
+.select[aria-invalid="true"],
+.textarea[aria-invalid="true"] {
   border-color: var(--bad);
+}
+
+/* a long text: as high as what is typed, where the browser can (else it scrolls) */
+.textarea {
+  display: block;
+  min-height: 9em;
+  max-height: 60vh;
+  line-height: 1.5;
+  resize: vertical;
+  field-sizing: content;
 }
 
 .input[type="date"] {
@@ -2732,7 +2743,8 @@ ul.adds li {
   margin-top: var(--s-2);
 }
 
-.hero .copy {
+.hero .copy,
+.hero .btns {
   margin-top: var(--s-3);
 }
 
@@ -2791,6 +2803,94 @@ ul.adds li {
   .player {
     grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
     align-items: start;
+  }
+}
+
+/* ---------------------------------------------------------------- SUPPORT and TICKET */
+
+/* the newest words of a ticket in the list: two lines of them */
+.say-line {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* the talk: the player's words on the left, the team's on the right */
+.talk {
+  display: grid;
+  gap: var(--s-4);
+  margin: var(--s-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.say {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.say-team {
+  justify-items: end;
+}
+
+/* (overflow: accents piled on one letter stay in this box, off the words above it) */
+.say-words {
+  max-width: 88%;
+  padding: var(--s-2) var(--s-3);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.say-team .say-words {
+  border-color: var(--cyan-line);
+  background: var(--cyan-soft);
+}
+
+.sheet-body .say-words {
+  max-width: none;
+  background: var(--sunk);
+}
+
+/* (on a phone SEND ANSWER has a line of its own, the other two share one where they fit) */
+.say-acts {
+  display: grid;
+  gap: var(--s-2);
+}
+
+@container page (min-width: 320px) {
+  .say-acts {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+
+  .say-acts > .btn-primary {
+    grid-column: 1 / -1;
+  }
+}
+
+@container page (min-width: 560px) {
+  .say-acts {
+    display: flex;
+  }
+}
+
+/* on a wide screen the player stands on the left of the talk, on a phone under it */
+@container page (min-width: 1000px) {
+  .ticket > .player-main {
+    grid-area: 1 / 1;
+  }
+
+  .ticket > .player-side {
+    grid-area: 1 / 2;
   }
 }
 

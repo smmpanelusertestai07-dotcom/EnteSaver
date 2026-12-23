@@ -81,6 +81,7 @@ describe('a change', () => {
       ['reserved_names', true, true],
       ['buy_day_max_inr', 500, 500],
       ['notes', true, true],
+      ['support', true, true],
       ['net_stats', true, true],
       ['paid_rtt_cap_ms', 150, 150],
       ['paid_sizes', [4, 1], [1, 4]],
@@ -224,6 +225,24 @@ describe('a change', () => {
     assert.deepEqual((await set(b, 'notes', true)).body, { ok: true, again: false, value: true });
     assert.equal((await settings(env, Date.now())).notes, true);
   });
+});
+
+test('SUPPORT is off by default and turns on only once migration 0022 is applied', async () => {
+  clock.set(T0);
+  const env = adminEnv({ TEST_MODE: 'false' }, {});
+  const b = await loggedIn(env);
+  assert.equal(defaults(env).support, false);
+  assert.equal((await status(env)).support, false, 'shown in /v1/status');
+  env.DB.db.exec('ALTER TABLE support_days RENAME TO not_yet');
+  const r = await set(b, 'support', true);
+  assert.deepEqual([r.status, r.body.err], [409, 'support_table']);
+  assert.match(r.body.msg, /migration 0022/);
+  assert.equal(q1(env, "SELECT k FROM config WHERE k = 'support'"), null, 'nothing stored');
+  assert.deepEqual(logRows(env, 'setting').filter((x) => x.target === 'support'), [], 'no audit row');
+  assert.deepEqual((await set(b, 'support', false)).body, { ok: true, again: false, value: false }, 'off is always taken');
+  env.DB.db.exec('ALTER TABLE not_yet RENAME TO support_days');
+  assert.deepEqual((await set(b, 'support', true)).body, { ok: true, again: false, value: true });
+  assert.equal((await settings(env, Date.now())).support, true);
 });
 
 describe('wa-api obeys', () => {

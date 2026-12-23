@@ -82,10 +82,13 @@ LIVE TODAY (23 Dec 2026, evening)
                              on)
     0021_recovery_rooms.sql  accounts.rec_old and accounts.rec_old_until (the recovery code that a new
                              one replaced), an index for them and one for a day's paid rooms
+    0022_support.sql         new tables support_tickets, support_msgs and support_days (SUPPORT: used
+                             once the setting support is on)
          None of them deletes or changes anything that is there: each only adds a table, an index or a
          column with a default. The Workers that are live today work on with all of them: the tests of
          the commit that wa-api runs, 691 with the panel's, the webhook's, the relay's and the download
-         site's, passed on a database with 0014 to 0021 (23 Dec).
+         site's, passed on a database with 0014 to 0021 (23 Dec). 0022 is new tables only, which no
+         Worker of today reads.
          Always before the new Workers, which answer an error to what they cannot read: without 0019
          the lobby and the paid rooms, without 0014 the reports and every new paid room and match,
          without 0015 and 0021 gifts and recovery codes, without 0016 every login of the panel, without
@@ -154,7 +157,8 @@ LIVE TODAY (23 Dec 2026, evening)
   DO     npx wrangler deploy
   CHECK  - https://wa-api.wolfarena.workers.dev/v1/status answers 200. Its cfg has the new settings, as
            the server starts with them: paid_sizes [1, 2, 4], match_open true, adult_only false, notes
-           false, paid_min_version "", buy_day_max_inr 0. The settings that were there are as before.
+           false, support false, paid_min_version "", buy_day_max_inr 0. The settings that were there are
+           as before.
          - Step 0 e again: off 0.
          - After 10 minutes the dashboard (Workers & Pages, wa-api) shows runs of both cron schedules,
            none with an error. In its log no "wa-api sweep" line says that a part failed, and a line that
@@ -185,7 +189,7 @@ LIVE TODAY (23 Dec 2026, evening)
          ADMIN_TOTP_KEY (step 3), and the next right password logs in without a code.
   CHECK  - The private link shows LOG IN. The address without it, and any other path, is 404.
          - The first login needs the name and the password alone. HOME shows LAST BACKUP with the day of
-           step 1; ORDERS, WITHDRAWALS, ROOMS, GIFTS, REPORTS and SETTINGS open.
+           step 1; ORDERS, WITHDRAWALS, SUPPORT, ROOMS, GIFTS, REPORTS and SETTINGS open.
          - Once the panel's code has written a log line (it does only when something is wrong): its event
            in Workers Logs carries no address of a request, as that would hold the private link. If it
            does: enabled = false in admin/wrangler.toml, and deploy again (README.txt ADMIN PANEL, CHECK).
@@ -218,6 +222,7 @@ LIVE TODAY (23 Dec 2026, evening)
     reserved_names           off       RESERVED NAMES: step 12
     buy_day_max_inr          0         DAILY SPENDING LIMIT (0: none): step 12
     notes                    off       INBOX MESSAGES: step 12
+    support                  off       SUPPORT IN THE GAME: step 11
     match_integrity_refuse   off       REFUSE RE-SIGNED GAMES: step 12
     relay_replay_check       off       RELAY: NO REPEATED LOGIN: step 12
     net_stats                off       ROUND-TRIP COUNTS: read by wa-match only
@@ -279,10 +284,12 @@ LIVE TODAY (23 Dec 2026, evening)
             and not above the new game's own version code.
          c. relay_signed_door on, after b and once few phones still have the old game: they get no line
             then (design/SERVER.txt THE RELAY, THE OWNER'S LIST).
+         d. SUPPORT IN THE GAME (support) on, once somebody looks at the panel's page SUPPORT every day
+            (README.txt SUPPORT).
   CHECK  The new game on a phone that never had it: an account, the lobby, a free match, a paid room made
          and closed again (the fee is back). The old game says that a new version is out.
-  BACK   paid_min_version "", min_version_code 0, relay_signed_door off, each within about 30 s. wa-api
-         itself only goes forward from now on (step 5).
+  BACK   paid_min_version "", min_version_code 0, relay_signed_door off, support off, each within about
+         30 s. wa-api itself only goes forward from now on (step 5).
 
 12. LATER, ONE AT A TIME (each on the owner's word)
     recovery_keyed on          once REC_KEY is set and the owner has its copy, and wa-api will not go back
@@ -318,7 +325,7 @@ LIVE TODAY (23 Dec 2026, evening)
       has settled already: SETTLED WITH ADD.
     - CHECK lines under a withdrawal ask the owner to look; they hold and refuse nothing.
     - New rows of the audit log keep a UPI ID masked; the withdrawal itself keeps it whole.
-    - New pages: GIFTS, REPORTS and CRASHES (empty until the new game is out).
+    - New pages: GIFTS, REPORTS, SUPPORT and CRASHES (empty until the new game is out).
   TranzUPI is told a random word with each order, no longer the player's account id.
 
 14. NOT IN THIS LIST, AND WHY

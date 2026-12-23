@@ -15,7 +15,7 @@ FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the two crons: the sweep every 5 minutes, and the notes
                              cron at minutes 3, 8, .. 58 (THE INBOX below; src/notify.js NOTES_CRON)
-  migrations/0001..0021      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0022      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
                              (MONEY SAFETY below), 0016_money_v3.sql the columns of MONEY V3
@@ -28,7 +28,9 @@ FILES
                              server's round-trip counts (design/MATCH_SERVER.txt ROUND TRIPS; a
                              new table only), 0021_recovery_rooms.sql the replaced recovery code
                              of an account (rec_old, rec_old_until) and two indexes (POST
-                             /v1/recovery/new and paid_rooms_day_max: SETTINGS below).
+                             /v1/recovery/new and paid_rooms_day_max: SETTINGS below),
+                             0022_support.sql the tickets of SUPPORT (below; unused while the
+                             setting support is off).
                              Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
@@ -51,7 +53,8 @@ FILES
                              gift waits' edges; constants only, so wa-admin can use it too
   src/restore.js             restore after a reinstall
   src/iphash.js              the IP as a keyed hash (HMAC-SHA256 under the Worker secret IP_KEY):
-                             all that the per-IP counters (new accounts, restore look-ups) keep
+                             all that the per-IP counters (new accounts, restore look-ups,
+                             SUPPORT messages) keep
   src/reports.js             REPORT A PLAYER (REPORTS below): its two routes, what the server
                              decides by itself, the hourly upkeep
   src/notify.js              THE INBOX (below): the texts, the note statements the coin moves
@@ -59,6 +62,8 @@ FILES
                              /v1/notes/read, the lobby's count, the notes cron's upkeep
   src/reportcheck.js         the automatic check: the secret REPORT_RULES, the pooled numbers of a
                              player's refereed matches, the verdict
+  src/support.js             SUPPORT (below): its three calls, the lobby's count of the answers not
+                             read yet, the hourly upkeep
   src/http.js, src/util.js   answers, the body cap, JSON; hashes, base64, IST days, input checks
   relay/                     Worker "wa-relay" (relay/wrangler.toml: the D1 binding, the Durable
                              Object Hub): src/index.js the entry, src/hub.js the Durable Object
@@ -75,9 +80,9 @@ FILES
                              collusion.js: the mint limit and the review marks (MONEY V3 STEP 2
                              below);
                              home.js, withdrawals.js, users.js, books.js, rooms.js, runtime.js,
-                             log.js, reports.js, crashes.js, gifts.js: the pages); ui/ the page
-                             itself (index.html, panel.css, panel.js, icon.svg, served by the
-                             Worker with the game's two fonts from dl/site/);
+                             log.js, reports.js, support.js, crashes.js, gifts.js: the pages);
+                             ui/ the page itself (index.html, panel.css, panel.js, icon.svg,
+                             served by the Worker with the game's two fonts from dl/site/);
                              tools/make_admin.mjs (an admin user);
                              tools/ui_smoke.mjs (an optional check in a real browser)
   dl/                        Worker "wa-dl": the private download site of the APK (DOWNLOAD SITE
@@ -172,6 +177,11 @@ TEST
   automatic check with the tests' own rules only (shadow, ban, clear, quitting, the breaker, the
   cut after a ban), nothing automatic without REPORT_RULES, the ticket's reason, the upkeep, and
   the REPORTS page's decisions (once each, in the audit log).
+  For SUPPORT (test/support.test.mjs, admin/test/support.test.mjs, support_page.test.mjs): every
+  refusal and limit, also with calls at the same moment, a message that comes twice, words in any
+  script, a ref that is another player's, the answers not read yet, the way to a new phone, the
+  upkeep, a deleted account; and the pages: two admins at once, an answer that got lost on the way,
+  every state of a ticket and of what it is about, and a player's words always as text.
   For the gift rules (test/gift.test.mjs, admin/test/gifts.test.mjs, migration 0015 in
   test/migration.test.mjs): only bought coins go, the waits, the day limits, the switches, RESTORE
   COINS, REVERSE (all or part of a gift, once). For wa-diag and wa-backup: their own READMEs. The
@@ -271,6 +281,8 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      0021 (two columns of accounts with defaults, two indexes; nothing that is there changes) comes
      before the wa-api that reads it: without it POST /v1/recover, /v1/recovery/new and
      /v1/recovery/saved answer 503 "maintenance"; every other call works.
+     0022 (SUPPORT's tables, new tables only: SUPPORT below) comes before the setting support is
+     turned on (wa-admin refuses it before); while that is off no call of a player reads them.
   3. First, once: set the secret IP_KEY (32 random bytes, base64) on wa-api before deploying this
      version (from LoneWolfArena/server; one line: node hands the new key straight to wrangler,
      which reads it from the pipe, so it is never on the screen, in the clipboard or in the shell
@@ -283,8 +295,9 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      must name IP_KEY (it shows names only). Never in a file, [vars] or a chat; nobody needs to
      keep it (it is never typed again), and a new one (after a leak: the same line) only starts
      each IP's counts of the day afresh. It keys the hash that is all the per-IP counters
-     keep of an IP (PRIVACY below). Without it this wa-api makes no new account and answers no
-     restore look-up (500 "server"; the log says "IP_KEY is not set"); everything else works.
+     keep of an IP (PRIVACY below). Without it this wa-api makes no new account, answers no
+     restore look-up and takes no SUPPORT message (500 "server"; the log says "IP_KEY is not
+     set"); everything else works.
      On the day of the deploy each IP's counts start afresh: the rows of the wa-api before match
      nothing now, and the cron deletes them within 2 days. Not migrated; to drop them at
      once (it only starts the day's counts afresh once more), a few minutes after the deploy
@@ -603,8 +616,10 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
   at a glance, BONUS TO ALL, LAST BACKUP and NEW CRASHES: red when the last good copy is more than 8
   days old, the newest run failed or was cut off, or the last copy does not hold everything, with
-  what is missing), WITHDRAWALS (PAID / REJECT; the gifts a player got and its paid-room wins), PLAYERS (every player; ADD / MINUS coins, BLOCK, UNBLOCK, DELETE, GIFT SWITCHES,
-  its GIFTS card), TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE REFUND),
+  what is missing), WITHDRAWALS (PAID / REJECT; the gifts a player got and its paid-room wins),
+  SUPPORT (what the players write to the team, and its answers: SUPPORT below), PLAYERS (every
+  player; ADD / MINUS coins, BLOCK, UNBLOCK, DELETE, GIFT SWITCHES, its GIFTS card),
+  TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE REFUND),
   GIFTS (the coins players sent each other, TOP, REVERSE), SETTINGS (the runtime settings, no game
   update: the server obeys within about 30 s, every phone with a game that reads them within about 5
   minutes, as it asks again every CFG_REFRESH_S while its lobby shows, and the relay obeys
@@ -860,6 +875,83 @@ the admin panel's REPORTS page, admin/src/reports.js)
   reads them). The automatic bans are match_actions rows, which the ticket of every wa-api reads;
   the bans given on the REPORTS page hold only while this wa-api runs (an older one never reads
   player_bans) and hold again once it is back.
+
+SUPPORT (wa-api src/support.js, migration 0022_support.sql; the admin panel's pages SUPPORT and
+TICKET, admin/src/support.js; the runtime setting support, OFF by default; deployed only on the
+owner's go)
+  There is no support e-mail and no phone number: a player writes to the team in the game, and the
+  team answers in the admin panel. He picks what it is about (payment, withdraw, room, account, bug,
+  privacy, idea, other), may name an order, a withdrawal or a room of his own, and writes 10 to 500
+  characters in any script; the game adds its version code and the phone's model. No file, no
+  address and no number is asked for. Only the player and the team ever see a ticket, and he reads
+  THE TEAM, never who of it answered.
+  A TICKET IS
+    open      he wrote last and waits for the team
+    answered  the team wrote last; a word from him opens it again
+    closed    the team closed it, or it closed by itself 7 days after an answer without a word from
+              him. Nobody writes in it any more: for anything else he starts a new one
+  THE SWITCH: support (SETTINGS, SUPPORT IN THE GAME; the game reads it as cfg.support). Off: the
+  three calls answer 404 "off" and GET /v1/lobby has no `support`; the tickets stay, the panel's
+  pages work on, and an answer waits until it is on again. wa-admin refuses to turn it on (409
+  support_table) until migration 0022 is applied. The setting maintenance does not close the calls:
+  a player can ask for help then too.
+    GET  /v1/support       {open_max, left_today, keep_days, tickets}: his own, the newest change
+                           first, 10 at most: {id, topic, ref ("" none), state, at, upd, unread,
+                           msgs: [{who: "me" | "team", at, words}]}, the newest 20 messages of
+                           each, the oldest of them first
+    POST /v1/support/send  {id?, topic, ref?, words, ver, device} -> {id, left_today}: a new
+                           ticket or, with the id of one of his that is not closed, one more
+                           message in it. 400 "bad"; 429 "support_day" (5 messages a player and
+                           IST day); 409 "support_open" (2 of his wait already: no third one);
+                           409 "support_closed" (closed, gone, or not his); 503 "support_full"
+                           (the day's messages of the whole server are in: 500, the last 100 of
+                           them only from players who bought coins or have an account a day old;
+                           or those of his address: 50). Every limit is decided in the write
+                           itself, so calls sent at once never get past one together. A ref that
+                           is not his is left out without a word. The words he sent last, sent
+                           again while they wait (the answer got lost on the way), write nothing:
+                           the answer is the first one's
+    POST /v1/support/read  {id, at?} -> {unread}: that ticket's answers are read, all of them or
+                           those up to the time `at`; unread: what is left in all his tickets
+    GET  /v1/lobby         adds support {unread} while the switch is on: the answers he has not
+                           read, 10 at most
+  THE WORDS are kept as plain text (src/support.js cleanWords): line breaks, one empty line in a row
+  at most, single spaces, nothing that cannot be seen. The game and the panel show them as text.
+  THE PAGES (the admin panel; on a phone SUPPORT is under MORE). SUPPORT: WAITING (the longest wait
+  first, red after a day), ANSWERED and CLOSED (the newest first), each by topic; the menu and HOME
+  say how many wait, HOME since when. TICKET: the talk; the order, withdrawal or room it is about as
+  it stands now, with the way to it; the player (coins, diamonds, bans, his game and phone; the way
+  to his PLAYER page) and his other tickets; the answer, 800 characters at most, in the admin's own
+  words or from a ready one (admin/src/support.js READY: put into the box to be changed, never sent
+  by itself). SEND ANSWER, SEND AND CLOSE and CLOSE ask once more, and go through only while the
+  talk is still the one on the page: what another admin answered or the player wrote meanwhile is
+  read first, so two admins never send two answers by accident, and the typed words stay. Each is
+  one row of the AUDIT LOG: who, when, which ticket, never the words.
+  FIRST DO IT, THEN WRITE IT: an answer moves no coins. CREDIT THIS ORDER, REJECT and FORCE REFUND
+  come before the ready answer that tells of them. ACCOUNT DELETION is the other way round: the
+  answer first, DELETE on the PLAYER page a day later, as a deleted account takes its tickets along.
+  A blocked account gets 403 "blocked" here as everywhere: it can neither write nor read an answer.
+  KEPT: a ticket until 90 days after it was closed. All tickets of an account go when it is deleted;
+  a recovery code takes them along to the new phone. The day counters: 7 days. The upkeep runs in
+  the cron's first run of each hour whatever the switch says, at most 100 tickets a statement. No
+  backup copy holds a ticket (backup/README.txt WHAT IS COPIED).
+  WRITES: a message writes about 10 rows as D1 counts them (its indexes and the day counters
+  included), so a full day of 500 about 5,000. The lobby's count reads an index that holds only the
+  tickets with an answer not read yet: for most players no row at all.
+  DEPLOY (only on the owner's go):
+    1. The migration 0022_support.sql: npx wrangler d1 migrations apply wolf-arena --remote. New
+       tables only: the running Workers never read them.
+    2. wa-backup (cd backup && npx wrangler deploy), where it runs already: one from before this
+       part copies a table it does not know whole, the words of the tickets too (the first run of
+       this one drops such a copy).
+    3. wa-api (npx wrangler deploy): while the switch is off every call answers as before.
+    4. wa-admin (cd admin && npx wrangler deploy). SUPPORT says NOBODY IS WAITING; when it says
+       SUPPORT IS NOT SET UP, step 1 is missing.
+    5. SETTINGS, SUPPORT IN THE GAME: ON, once somebody looks at the page every day.
+  THE WAY BACK: the switch off; wa-api follows within about 30 s. A rollback of wa-api or wa-admin
+  works with the tables in place (nothing else reads them): the wa-api before does no upkeep, the
+  wa-admin before leaves the tickets of a player it deletes, and this wa-api's run at 04:00 IST
+  deletes those.
 
 DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
   The private page where players get the game: https://wa-dl.wolfarena.workers.dev/<TOKEN>/ (the
@@ -1178,5 +1270,9 @@ PRIVACY
     IST day (diag/README.txt PRIVACY). REPORT A PLAYER never tells a player who reported him; a
     report (its words and the chat lines its reporter copied) is deleted after 90 days and is in no
     backup copy.
+  - A SUPPORT ticket (his words and the answers, the game's version code, the phone's model) is seen
+    by the player and the team only. It is deleted 90 days after it was closed and with its account,
+    and is in no backup copy. No log line and no audit row has a word of it. Of his IP address only
+    the day's count is kept, under the keyed hash above.
   - The download site keeps nothing about who opens it or downloads: no IP, no user agent, no
     cookie, no analytics; its counter is a number per build and per day (DOWNLOAD SITE above).

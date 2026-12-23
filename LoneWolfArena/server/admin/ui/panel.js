@@ -8,7 +8,7 @@
 // Pages (the part after # in the address):
 //   #/home  #/withdrawals?state=  #/users?q=&sort=  #/user/<id>  #/tx?q=&kind=&from=&to=&ref=
 //   #/tx?tab=orders&state=&q=  #/rooms?state=  #/settings?key=  #/admin  #/log?action=&target=
-//   #/reports?view=  #/report/<id>
+//   #/support?view=&topic=  #/ticket/<id>  #/reports?view=  #/report/<id>
 //   #/crashes?view=  #/crash/<hash>
 //   #/gifts?pid=&from=&to=  #/gifts?tab=top&from=&to=
 // The frame: a side bar from 900 px; on a phone a top bar (the page's title, a back arrow) and a
@@ -871,12 +871,14 @@
   }
 
   // ---------------------------------------------------------------- the frame
-  const state = { user: null, expires: 0, waiting: null };
+  // (waiting: withdrawals, asking: support tickets: the numbers in the menus; null: not known yet)
+  const state = { user: null, expires: 0, waiting: null, asking: null };
   let F = null; // the frame's parts while someone is logged in
 
   const NAV = [
     ['home', 'HOME', 'home'],
     ['withdrawals', 'WITHDRAWALS', 'withdraw'],
+    ['support', 'SUPPORT', 'chat'],
     ['users', 'PLAYERS', 'users'],
     ['tx', 'TRANSACTIONS', 'tx'],
     ['rooms', 'ROOMS', 'rooms'],
@@ -894,6 +896,7 @@
     ['users', 'PLAYERS', 'users'],
   ];
   const MORE = [
+    ['support', 'SUPPORT', 'chat', 'What players write to you'],
     ['tx', 'TRANSACTIONS', 'tx', 'Coin history and coin orders'],
     ['rooms', 'ROOMS', 'rooms', 'Paid rooms and FORCE REFUND'],
     ['gifts', 'GIFTS', 'gift', 'Coins players sent each other'],
@@ -933,14 +936,14 @@
     if (!F) return;
     F.active = active;
     F.counts = [];
-    const count = () => {
+    const count = (k) => {
       const c = h('span.count');
-      F.counts.push(c);
+      F.counts.push([k, c]);
       return c;
     };
     const link = ([path, label, ico]) => {
       const on = path === active;
-      return h('a.nav-a', { href: `#/${path}`, cls: on ? 'on' : '', 'aria-current': on ? 'page' : null }, icon(ico), h('span', { text: label }), path === 'withdrawals' ? count() : null);
+      return h('a.nav-a', { href: `#/${path}`, cls: on ? 'on' : '', 'aria-current': on ? 'page' : null }, icon(ico), h('span', { text: label }), COUNTED[path] ? count(COUNTED[path]) : null);
     };
     const out = h('button.icon-btn', { type: 'button', title: 'Log out', 'aria-label': 'Log out' }, icon('logout'));
     out.addEventListener('click', logOut);
@@ -951,30 +954,38 @@
     );
     const tab = ([path, label, ico]) => {
       const on = path === active;
-      return h('a.tab-a', { href: `#/${path}`, cls: on ? 'on' : '', 'aria-current': on ? 'page' : null }, h('span.tab-pill', null, icon(ico)), h('span.tab-label', { text: label }), path === 'withdrawals' ? count() : null);
+      return h('a.tab-a', { href: `#/${path}`, cls: on ? 'on' : '', 'aria-current': on ? 'page' : null }, h('span.tab-pill', null, icon(ico)), h('span.tab-label', { text: label }), COUNTED[path] ? count(COUNTED[path]) : null);
     };
     const inMore = MORE.some(([p]) => p === active);
-    const more = h('button.tab-a', { type: 'button', cls: inMore ? 'on' : '', 'aria-haspopup': 'dialog' }, h('span.tab-pill', null, icon('more')), h('span.tab-label', { text: 'MORE' }));
+    const more = h('button.tab-a', { type: 'button', cls: inMore ? 'on' : '', 'aria-haspopup': 'dialog' }, h('span.tab-pill', null, icon('more')), h('span.tab-label', { text: 'MORE' }), count('asking'));
     more.addEventListener('click', openMore);
     F.tabbar.replaceChildren(...TABS.map(tab), more);
     paintCount();
   }
 
-  // The number of withdrawals waiting, next to WITHDRAWALS in the menus.
+  // How many wait, next to WITHDRAWALS and SUPPORT in the menus (on a phone SUPPORT is under MORE).
+  const COUNTED = { withdrawals: 'waiting', support: 'asking' };
+  const COUNT_WORDS = { waiting: ['withdrawal', 'withdrawals'], asking: ['support ticket', 'support tickets'] };
   function paintCount() {
     if (!F) return;
-    const n = state.waiting || 0;
-    for (const c of F.counts) {
+    for (const [k, c] of F.counts) {
+      const n = state[k] || 0;
       c.textContent = num(n);
-      c.title = `${plural(n, 'withdrawal', 'withdrawals')} waiting`;
+      c.title = `${plural(n, ...COUNT_WORDS[k])} waiting`;
       c.hidden = n <= 0;
     }
   }
 
-  function setWaiting(n) {
+  function setWaiting(n, k = 'waiting') {
     if (typeof n !== 'number') return;
-    state.waiting = Math.max(0, n);
+    state[k] = Math.max(0, n);
     paintCount();
+  }
+
+  // both, from HOME's answer (support: null before its tables are there)
+  function setCounts(d) {
+    setWaiting(d.withdrawals.n);
+    setWaiting(d.support ? d.support.n : 0, 'asking');
   }
 
   function openMore() {
@@ -986,7 +997,7 @@
         { 'aria-label': 'More pages' },
         MORE.map(([path, label, ico, sub]) => {
           const on = path === active;
-          const a = h('a.more-a', { href: `#/${path}`, cls: on ? 'on' : '', 'aria-current': on ? 'page' : null }, h('span.act-ico', null, icon(ico)), h('div', null, h('b', { text: label }), h('small', { text: sub })), icon('chev'));
+          const a = h('a.more-a', { href: `#/${path}`, cls: on ? 'on' : '', 'aria-current': on ? 'page' : null }, h('span.act-ico', null, icon(ico)), h('div', null, h('b', { text: label }), h('small', { text: sub })), COUNTED[path] && state[COUNTED[path]] ? h('span.count', { text: num(state[COUNTED[path]]) }) : null, icon('chev'));
           a.addEventListener('click', () => s.close(true));
           return a;
         }),
@@ -1008,12 +1019,14 @@
     } catch (e) {
       if (isAuthEnd(e)) return;
     }
+    drafts.clear();
     loggedOut('You are logged out.');
   }
 
   function loggedOut(message) {
     state.user = null;
     state.waiting = null;
+    state.asking = null;
     F = null;
     closeSheets();
     showLogin(message);
@@ -1112,9 +1125,9 @@
     frame();
     noteTrail();
     await route();
-    if (state.waiting === null && F) {
+    if ((state.waiting === null || state.asking === null) && F) {
       api('GET', 'home')
-        .then((d) => setWaiting(d.withdrawals.n))
+        .then(setCounts)
         .catch(() => {});
     }
   }
@@ -1411,7 +1424,7 @@
   async function pageHome(view) {
     const d = await api('GET', 'home');
     if (!view.live()) return;
-    setWaiting(d.withdrawals.n);
+    setCounts(d);
     const f = d.features || {};
     const banner = d.maintenance
       ? h(
@@ -1431,6 +1444,9 @@
     if (d.withdrawals.n > 0) {
       needs.push(act('#/withdrawals', 'withdraw', 'WITHDRAWALS WAITING', rupees(d.withdrawals.coins), `${plural(d.withdrawals.n, 'request', 'requests')} to pay by UPI`));
     }
+    if (d.support && d.support.n > 0) {
+      needs.push(act('#/support', 'chat', 'SUPPORT TICKETS WAITING', num(d.support.n), `The first since ${when(d.support.since)}`));
+    }
     if (d.orphans && d.orphans.n > 0) {
       needs.push(act(hrefOf('tx', { tab: 'orders', state: 'orphan' }), 'refund', 'PAYMENTS TO REFUND', rupees(d.orphans.inr), `${plural(d.orphans.n, 'payment', 'payments')} for deleted players: refund by UPI`));
     }
@@ -1445,7 +1461,7 @@
     }
     const needBox = needs.length
       ? h('div.grid.grid-acts', null, needs)
-      : h('div.calm', null, h('span.act-ico', null, icon('check')), h('div', null, h('b', { text: 'NOTHING NEEDS YOU NOW' }), h('span', { text: 'No withdrawals waiting, no payments to refund.' })));
+      : h('div.calm', null, h('span.act-ico', null, icon('check')), h('div', null, h('b', { text: 'NOTHING NEEDS YOU NOW' }), h('span', { text: `No withdrawals waiting, no payments to refund${d.support ? ', nobody waits in SUPPORT' : ''}.` })));
     const pct = d.limit > 0 ? Math.min(100, Math.round((d.accounts / d.limit) * 100)) : 100;
     const bar = h('i');
     bar.style.width = `${pct}%`;
@@ -3005,6 +3021,7 @@
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
     ['THE RELAY', ['relay_exact_subs', 'relay_replay_check', 'relay_signed_door']],
+    ['SUPPORT', ['support']],
     ['INBOX', ['notes']],
     ['ONLINE MATCHES ON CLOUDFLARE', ['room_pass', 'net_stats', 'paid_rtt_cap_ms']],
   ];
@@ -3176,6 +3193,12 @@
       type: 'flag',
       what: 'Each coin move also leaves a message in the INBOX of the player it reached.',
       old: 'No game shows an INBOX yet: leave it off. On any money error turn it off at once.',
+    },
+    support: {
+      title: 'SUPPORT IN THE GAME',
+      type: 'flag',
+      what: 'Players write to you from the game, and you answer them on the SUPPORT page.',
+      old: 'Only the new game has the page: players of older versions cannot write to you.',
     },
     reserved_names: {
       title: 'RESERVED NAMES',
@@ -3817,6 +3840,8 @@
     ['reports_clear', 'NO VIOLATION'],
     ['reports_ban', 'BAN'],
     ['bans_lift', 'Ban LIFTED'],
+    ['support_answer', 'Support ticket ANSWERED'],
+    ['support_close', 'Support ticket CLOSED'],
     ['crash_state', 'Crash state'],
   ];
   const ACTION_TEXT = Object.fromEntries(ACTIONS);
@@ -3853,6 +3878,8 @@
     reports_clear: ['check', 'good'],
     reports_ban: ['block', 'bad'],
     bans_lift: ['unlock', 'good'],
+    support_answer: ['chat', 'info'],
+    support_close: ['check', ''],
     crash_state: ['alert', 'info'],
   };
   const DETAIL_KEYS = {
@@ -3905,6 +3932,10 @@
     paid_at: 'Payment came',
     until: 'Goes back by itself',
     paid: 'Was paid',
+    ticket: 'Ticket',
+    topic: 'About',
+    closed: 'Closed with it',
+    answered: 'Had an answer',
   };
   const WD_WORD = { requested: 'WAITING', paid: 'PAID', rejected: 'REJECTED' };
   // the state of an order or a withdrawal in the words of its own page
@@ -3958,6 +3989,8 @@
       else if (k === 'to') text = who(v, d.name);
       else if (k === 'other') text = h('a.mono.ref', { href: hrefOf('tx', { tab: 'orders', q: v }), text: v });
       else if (k === 'other_player') text = who(v);
+      else if (k === 'ticket') text = h('a.ref', { href: ticketHref(v), text: `#${v}` });
+      else if (k === 'topic') text = TOPIC_TEXT[v] || v;
       else if (k === 'inr') text = rupees(v);
       else if (k === 'paid_at') text = when(v);
       else if (k === 'until') text = v.before === v.after ? when(v.after) : [v.before, v.after].map((x) => (x ? when(x) : 'never')).join(' → ');
@@ -4749,6 +4782,379 @@
     });
   }
 
+  // ---------------------------------------------------------------- SUPPORT
+  // What players write to the team from the game, and the team's answers (README.txt SUPPORT; the
+  // API: src/support.js). A player's words are a player's text: put in as text, like every name here.
+  const SUPPORT_TABS = [
+    ['waiting', 'WAITING'],
+    ['answered', 'ANSWERED'],
+    ['closed', 'CLOSED'],
+  ];
+  const SUPPORT_LEDE = {
+    waiting: 'Players who wait for an answer, the longest wait first.',
+    answered: 'The newest answer first. With no word from the player a ticket closes by itself after 7 days.',
+    closed: 'The newest first. A closed ticket is deleted after 90 days.',
+  };
+  // the topics, in the words of the game's SUPPORT page (the server's TOPICS)
+  const TOPIC_TEXT = {
+    payment: 'PAYMENT',
+    withdraw: 'WITHDRAWAL',
+    room: 'PAID ROOM',
+    account: 'ACCOUNT',
+    bug: 'BUG',
+    privacy: 'DATA & PRIVACY',
+    idea: 'IDEA',
+    other: 'SOMETHING ELSE',
+  };
+  const TICKET_RE = /^[1-9][0-9]{0,15}$/;
+  const ticketHref = (id) => `#/ticket/${encodeURIComponent(id)}`;
+  const supportOff = () => emptyBox('chat', 'SUPPORT IS NOT SET UP', 'Apply migration 0022 first: it makes the tables for the tickets.');
+  // how long a player waits (red after a day), or what became of the ticket
+  const waitBadge = (t) => {
+    const age = Date.now() - t.since;
+    return h('span.badge', { cls: age > DAY_MS ? 'b-bad' : 'b-warm', title: 'Waiting for' }, icon('clock', 'ico-sm'), lasted(age));
+  };
+  const ticketBadge = (t) => (t.state === 'open' ? waitBadge(t) : t.state === 'answered' ? badge('ANSWERED', 'info') : badge('CLOSED'));
+  const closedText = (t) => (t.closed_by ? `Closed by ${t.closed_by}` : 'Closed by itself');
+  const sinceText = (t) => `${t.state === 'open' ? 'Waiting since' : t.state === 'answered' ? 'Answered' : closedText(t)} ${when(t.since)}`;
+  // the players see no SUPPORT page while the setting is off
+  const supportOffBanner = () =>
+    h(
+      'div.banner.banner-info',
+      null,
+      icon('info'),
+      h(
+        'div.banner-body',
+        null,
+        h('b', { text: 'SUPPORT IS OFF IN THE GAME' }),
+        h('p', { text: 'Players cannot write now. They read an answer only once it is on again.' }),
+        h('div.btns', null, h('a.btn.btn-sm', { href: hrefOf('settings', { key: 'support' }) }, icon('settings'), 'CHANGE IN SETTINGS')),
+      ),
+    );
+
+  async function pageSupport(view, params) {
+    const v = SUPPORT_TABS.some(([k]) => k === params.get('view')) ? params.get('view') : 'waiting';
+    const topic = Object.hasOwn(TOPIC_TEXT, params.get('topic') || '') ? params.get('topic') : '';
+    const first = await api('GET', 'support', { view: v, topic });
+    if (!view.live()) return;
+    if (first.off) {
+      view.show(supportOff());
+      return;
+    }
+    const c = first.counts;
+    setWaiting(c.waiting, 'asking');
+    const [list, more] = pager({
+      first,
+      more: (after) => api('GET', 'support', { view: v, topic, after }),
+      row: ticketRow,
+      empty: topic
+        ? emptyBox('chat', 'NONE ABOUT THIS', 'Pick another topic, or ALL.')
+        : v === 'waiting'
+          ? emptyBox('check', 'NOBODY IS WAITING', 'What players write to the team shows up here.')
+          : emptyBox('chat', v === 'answered' ? 'NO ANSWERED TICKETS' : 'NO CLOSED TICKETS', ''),
+    });
+    view.show(
+      first.on ? null : supportOffBanner(),
+      h(
+        'nav.seg',
+        { 'aria-label': 'Tickets by state' },
+        SUPPORT_TABS.map(([k, label]) =>
+          h(
+            'a.seg-a',
+            { href: hrefOf('support', { view: k === 'waiting' ? '' : k, topic }), cls: k === v ? 'on' : '', 'aria-current': k === v ? 'page' : null },
+            label,
+            k === 'closed' ? null : h('span.seg-n', { cls: k === 'waiting' && c.waiting ? 'warm' : '', text: num(c[k]) }),
+          ),
+        ),
+      ),
+      h(
+        'nav.chips',
+        { 'aria-label': 'Topic' },
+        [['', 'ALL'], ...Object.entries(TOPIC_TEXT)].map(([k, label]) =>
+          h('a.chip', { href: hrefOf('support', { view: v === 'waiting' ? '' : v, topic: k }), cls: k === topic ? 'on' : '', 'aria-current': k === topic ? 'true' : null, text: label }),
+        ),
+      ),
+      h('p.lede', { text: SUPPORT_LEDE[v] }),
+      list,
+      more,
+    );
+  }
+
+  // one ticket of the list (a link to its page): who, what about, how long he waits, the newest words
+  function ticketRow(t) {
+    const gone = t.name === null;
+    return h(
+      'a.row.orow',
+      { href: ticketHref(t.id) },
+      h(
+        'div.who',
+        null,
+        avatar(t.pid, gone ? '' : t.name),
+        h(
+          'div',
+          null,
+          h('div.name.one', { text: gone ? `deleted player ${short(t.pid)}` : t.name || '(no name)' }),
+          h('div.meta', null, TOPIC_TEXT[t.topic] || t.topic, h('span.dotsep', { text: `#${t.id}` })),
+        ),
+      ),
+      h('div.cell-r', null, t.state === 'open' ? waitBadge(t) : t.unread ? badge('NOT READ YET') : null),
+      h('div.o-meta.say-line', { dir: 'auto', text: t.text || '-' }),
+      h('div.o-meta.meta', { text: `${sinceText(t)}${t.msgs > 1 && t.state !== 'closed' ? `, ${num(t.msgs)} messages` : ''}` }),
+    );
+  }
+
+  // The words typed for a ticket and not sent yet: kept while the admin looks at the player or the
+  // order and comes back, and when a refused answer loads the talk again.
+  const drafts = new Map();
+  const oneLine = (t) => t.replace(/\s+/g, ' ').trim();
+
+  async function pageTicket(view, params, id) {
+    if (!TICKET_RE.test(id)) throw new ApiError(400, { msg: 'That is not the number of a ticket.' });
+    const d = await api('GET', 'ticket', { id });
+    if (!view.live()) return;
+    if (d.off) {
+      view.show(supportOff());
+      return;
+    }
+    const t = d.ticket;
+    const a = d.player;
+    const name = a ? a.name || '(no name)' : `deleted player ${short(t.pid)}`;
+    view.title('TICKET', `Ticket ${t.id}, ${name}`);
+    setWaiting(d.waiting, 'asking');
+    // (an answer that went out although its reply got lost: here it is, so the box needs its words no
+    // more, and the same words sent again later are a new answer)
+    const ours = d.msgs.filter((m) => m.who === 'team');
+    const last = ours.at(-1);
+    if (last && last.admin === state.user && oneLine(last.text) === oneLine(drafts.get(t.id) || '')) {
+      drafts.delete(t.id);
+      opDone(`ticket:${t.id}`);
+    }
+
+    // who cannot read an answer, and why
+    const banners = [d.on ? null : supportOffBanner()];
+    if (!a) banners.push(bannerBox('bad', 'trash', 'DELETED', ['This account is not there any more: nobody reads an answer.']));
+    else if (a.state === 'blocked') banners.push(bannerBox('bad', 'block', 'BLOCKED', ['A blocked player cannot open SUPPORT in the game: they read no answer until you UNBLOCK them.']));
+    else if (a.state === 'moved') banners.push(bannerBox('info', 'phone', 'MOVED TO A NEW PHONE', ['The ticket goes along: they read an answer when they open SUPPORT on the new phone.']));
+
+    // the talk
+    const notRead = ours.slice(-t.unread || Infinity);
+    const talk = h(
+      'section.card',
+      null,
+      h('div.card-head', null, icon('chat'), h('h2.card-title', { text: TOPIC_TEXT[t.topic] || t.topic }), ticketBadge(t)),
+      h(
+        'div.card-body',
+        null,
+        h('p.meta', null, `Ticket #${t.id} of `, who(t.pid, a ? a.name : null)),
+        h('p.meta', { text: t.state === 'answered' ? `Closes by itself on ${dateOf(t.closes_at)} if the player writes no more.` : `${sinceText(t)}.` }),
+        d.older > 0 ? h('p.help', { text: `${plural(d.older, 'older message is', 'older messages are')} not shown.` }) : null,
+        h(
+          'ol.talk',
+          { 'aria-label': 'Messages, the oldest first' },
+          d.msgs.map((m) =>
+            h(
+              'li.say',
+              { cls: m.who === 'team' ? 'say-team' : '' },
+              h('div.say-words', { dir: 'auto', text: m.text }),
+              h('div.meta', null, h('b', { text: m.who === 'team' ? m.admin || 'the team' : name }), h('span.dotsep', { text: when(m.at) }), notRead.includes(m) ? h('span.dotsep', { text: 'not read yet' }) : null),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // the player, as on the page PLAYER
+    const ban = a ? banEnd([a.auto_ban, a.owner_ban]) : null;
+    const main = [
+      h(
+        'section.card.hero',
+        null,
+        avatar(t.pid, a ? a.name : '', true),
+        h(
+          'div.hero-text',
+          null,
+          h('h2.hero-name', { text: name }),
+          h('div.hero-badges', null, stateBadge(a ? a.state : 'deleted'), ban !== null ? badge('BANNED', 'bad') : null),
+          copyBox(t.pid, 'the player id'),
+          h('div.btns', null, h('a.btn.btn-sm', { href: userHref(t.pid) }, icon('user'), 'PLAYER PAGE')),
+        ),
+      ),
+    ];
+    if (a) {
+      main.push(
+        h(
+          'div.wallets',
+          null,
+          h('div.wallet', null, h('div.wallet-label', null, icon('coin'), 'COINS'), fit(h('div.wallet-value', { text: num(a.deposit) }))),
+          h('div.wallet', null, h('div.wallet-label', null, icon('gem'), 'DIAMONDS'), fit(h('div.wallet-value', { text: num(a.winning) }))),
+        ),
+      );
+    }
+    main.push(
+      card(
+        'DETAILS',
+        '',
+        kv([
+          ['PHONE', t.device],
+          ['GAME', t.ver ? verText(String(t.ver)) : a ? verText(a.ver) : '-'],
+          a ? ['JOINED', when(a.created)] : null,
+          a ? ['LAST SEEN', `${when(a.seen)} (${ago(a.seen)})`] : null,
+          a ? ['SPENT ON COINS', rupees(a.bought_inr)] : null,
+          a && a.state === 'moved' ? ['MOVED TO', who(a.moved_to)] : null,
+          ['BANS', ban === null ? 'None now' : h('a.ref', { href: reportHref(t.pid), text: `Banned ${endText(ban)}` })],
+        ]),
+      ),
+    );
+    if (d.others.length) {
+      main.push(
+        h(
+          'div',
+          null,
+          sectionHead('OTHER TICKETS OF THIS PLAYER'),
+          rowsOf(d.others, (o) =>
+            h('a.row.orow', { href: ticketHref(o.id) }, h('div', null, h('div.name', { text: TOPIC_TEXT[o.topic] || o.topic }), h('div.meta', { text: `#${o.id}, ${when(o.upd)}` })), h('div.cell-r', null, badge({ open: 'WAITING', answered: 'ANSWERED', closed: 'CLOSED' }[o.state] || o.state, o.state === 'open' ? 'warm' : ''))),
+          ),
+        ),
+      );
+    }
+    const next = d.next ? h('div.more', null, h('a.btn', { href: ticketHref(d.next) }, icon('clock'), 'NEXT TICKET THAT WAITS')) : null;
+    view.show(...banners, h('div.player.ticket', null, h('div.player-side', null, h('div.stack', null, talk, aboutCard(d), answerCard(d, name), next)), h('div.player-main', null, main)));
+  }
+
+  // What the ticket is about: the order, the withdrawal or the room as it stands now, in plain words.
+  function aboutCard(d) {
+    const b = d.about;
+    const link = (href, ico, text) => h('a.btn.btn-sm', { href }, icon(ico), text);
+    if (!b) {
+      // (about a payment, a withdrawal or a room, but he picked none in the game)
+      const tab = { payment: ['orders', 'COIN ORDERS'], withdraw: ['withdrawals', 'WITHDRAWALS'], room: ['rooms', 'ROOMS'] }[d.ticket.topic];
+      if (!tab) return null;
+      const a = link(userHref(d.ticket.pid), 'user', `THEIR ${tab[1]}`);
+      a.addEventListener('click', () => {
+        lastTab = { id: d.ticket.pid, key: tab[0] };
+      });
+      return card('WHAT IT IS ABOUT', 'search', h('p.help', { text: 'The player picked no certain one in the game.' }), h('div.btns', null, a));
+    }
+    if (b.gone) return card('WHAT IT IS ABOUT', 'search', h('p.help', null, h('span.mono', { text: b.ref }), ' is not there any more.'));
+    const about = (title, ico, name, mark, words, rows, ...links) =>
+      card(title, ico, h('div.room-top', null, h('span.name', { text: name }), mark), words, h('div', null, kv(rows)), h('div.btns', null, links));
+    if (b.kind === 'order') {
+      const words = b.reason ? h('p', { text: `The player reads: “${b.reason}”` }) : null;
+      return about(
+        'THE COIN ORDER', 'receipt', rupees(b.inr), badge(...(ORDER_LOOK[b.state] || [b.state, ''])), words,
+        [['COINS', money(b.coins, 'deposit')], ['MADE', when(b.created)], b.paid_at ? ['PAID', when(b.paid_at)] : null, b.utr ? ['UTR', h('span.mono', { text: b.utr })] : null],
+        link(hrefOf('tx', { tab: 'orders', q: b.ref }), 'receipt', 'OPEN THE ORDER'),
+      );
+    }
+    if (b.kind === 'withdrawal') {
+      const waits = b.state === 'requested';
+      const held = b.claimed_at > 0 && Date.now() - b.claimed_at < CLAIM_HOLDS_MS;
+      const words = held ? `${b.claimed_by} is paying it (since ${when(b.claimed_at)}).` : `Nobody pays it yet.${b.until ? ` Not paid by ${when(b.until)}: the DIAMONDS go back by themselves.` : ''}`;
+      return about(
+        'THE WITHDRAWAL', 'withdraw', rupees(b.amount), waits ? badge('WAITING', 'warm') : b.state === 'paid' ? badge('PAID', 'good') : badge(...WD_BACK[wdBack(b)]),
+        waits ? h('p', { text: words }) : wdDone(b),
+        [['DIAMONDS', money(b.amount, 'winning')], ['ASKED', when(b.created)]],
+        waits ? link('#/withdrawals', 'withdraw', 'OPEN WITHDRAWALS') : link(hrefOf('tx', { ref: b.ref }), 'tx', 'ITS COIN MOVES'),
+      );
+    }
+    const words = `This player: ${ENTRY_TEXT[b.st] || 'no entry found'}${b.prize ? `, prize ${num(b.prize)}` : ''}.${b.why ? ` No winner: ${WHY[b.why] || b.why}.` : ''}`;
+    return about(
+      'THE PAID ROOM', 'rooms', b.name || 'Room', roomBadge(b.state), h('p', { text: words }),
+      [['FEE', `${num(b.fee)}, ${b.size} v ${b.size}`], ['CODE', b.code], ['MADE', when(b.created)], b.ended ? ['ENDED', when(b.ended)] : null],
+      link(hrefOf('tx', { ref: b.ref }), 'tx', 'ITS COIN MOVES'),
+      b.state === 'open' || b.state === 'running' ? link(hrefOf('rooms', { state: b.state }), 'rooms', 'OPEN ROOMS') : null,
+    );
+  }
+
+  // The answer: a ready one to start with, the box, SEND ANSWER, SEND AND CLOSE, CLOSE (each asks
+  // once more, in a sheet that shows the words as the player reads them).
+  function answerCard(d, name) {
+    const t = d.ticket;
+    if (t.state === 'closed') {
+      return h('p.help', { text: `Closed: nobody writes in it any more. The player can write a new one. Deleted on ${dateOf(t.deleted_at)}.` });
+    }
+    // (it takes more than may be sent: a long text pasted into it is said to be too long, and does not
+    // go out without its end)
+    const box = h('textarea.textarea', { rows: 6, maxLength: 4 * d.max, dir: 'auto', value: drafts.get(t.id) || '' });
+    const left = h('span.count-line');
+    const count = () => {
+      const n = [...box.value.trim()].length;
+      left.textContent = `${num(n)} of ${num(d.max)}`;
+      left.classList.toggle('minus', n > d.max);
+      if (box.value.trim()) drafts.set(t.id, box.value);
+      else drafts.delete(t.id);
+    };
+    const fBox = field('YOUR ANSWER', box, { hint: 'The player reads it in the game, from THE TEAM.', after: h('div.field-row', null, left) });
+    box.addEventListener('input', count);
+    count();
+    const note = msgBox();
+    const ready = selectBox([['', 'PICK ONE, THEN CHANGE IT'], ...d.ready.map((r) => [r.key, r.title])], '');
+    ready.addEventListener('change', () => {
+      const r = d.ready.find((x) => x.key === ready.value);
+      if (!r) return;
+      // (beside words of his own: below them; in place of another ready one nobody changed)
+      const now = box.value.trim();
+      box.value = now && !d.ready.some((x) => x.text === now) ? `${now}\n\n${r.text}` : r.text;
+      ready.value = '';
+      fBox.setErr('');
+      count();
+      if (r.note) note.info(r.note);
+      else note.clear();
+    });
+    const send = (how) => () => {
+      const text = box.value.trim();
+      const n = [...text].length;
+      if (how !== 'close' && (!n || n > d.max)) {
+        fBox.setErr(n ? `${num(n)} characters are too many: at most ${num(d.max)}.` : 'Write the answer first, or pick a ready one.');
+        box.focus();
+        return;
+      }
+      ticketSheet(d, name, how, text);
+    };
+    return card(
+      'ANSWER',
+      'chat',
+      h(
+        'div.form',
+        null,
+        field('READY ANSWERS', ready),
+        note.el,
+        fBox,
+        h('div.say-acts', null, button('SEND ANSWER', 'check', 'btn-primary', send('answer')), button('SEND AND CLOSE', 'lock', '', send('both')), button('CLOSE', 'x', 'btn-ghost', send('close'))),
+      ),
+    );
+  }
+
+  // YES on an answer or a close. It goes through only while the talk is the one on the page: what
+  // another admin answered or the player wrote meanwhile is shown first, the typed words stay.
+  function ticketSheet(d, name, how, text) {
+    const t = d.ticket;
+    const [title, yes, line] = {
+      answer: ['SEND ANSWER', 'YES, SEND', 'The ticket stays open for a reply. It closes by itself after 7 days without one.'],
+      both: ['SEND AND CLOSE', 'YES, SEND AND CLOSE', 'The ticket is closed with it. For anything more the player writes a new one.'],
+      close: ['CLOSE THE TICKET', 'YES, CLOSE', t.state === 'open' ? 'The player gets no answer: they only see that it is closed. SEND AND CLOSE tells them why.' : 'The player sees that it is closed. For anything more they write a new one.'],
+    }[how];
+    const closing = how !== 'answer';
+    changeSheet({
+      title,
+      oneStep: true,
+      key: `ticket:${t.id}`,
+      top: [playerChip({ id: t.pid, name }), how === 'close' ? null : h('div.say-words', { dir: 'auto', text }), h('p.help', { text: line })],
+      submit: yes,
+      // (the op goes with the words, not with the talk they are sent over: a send whose reply got lost
+      // and that is pressed again after the page loaded anew goes out once all the same)
+      check: () => ({ payload: how === 'close' ? { id: t.id, seen: d.seen } : { id: t.id, text, close: closing, seen: d.seen }, sig: JSON.stringify([how, how === 'close' ? '' : text]) }),
+      run: (p, op) => api('POST', how === 'close' ? 'support/close' : 'support/answer', { ...p, op }),
+      conflict: decidedMeanwhile,
+      done(res) {
+        if (how !== 'close') drafts.delete(t.id);
+        route(true);
+        if (res.again) return 'Done already: nothing was sent twice.';
+        return how === 'close' ? 'Closed.' : closing ? 'Sent, and the ticket is closed.' : 'Sent: the player reads it in the game.';
+      },
+    });
+  }
+
   // ---------------------------------------------------------------- GIFTS
   // The coins players sent each other (GET gifts: newest first; one player's: the ones it sent and
   // the ones it got, with its totals) and who got and who sent the most (GET gifts/top).
@@ -5078,6 +5484,8 @@
   const ROUTES = {
     home: { title: 'HOME', nav: 'home', tab: true, skel: 'home', page: pageHome },
     withdrawals: { title: 'WITHDRAWALS', nav: 'withdrawals', tab: true, skel: 'queue', page: pageWithdrawals },
+    support: { title: 'SUPPORT', nav: 'support', skel: 'queue', page: pageSupport },
+    ticket: { title: 'TICKET', nav: 'support', parent: '#/support', skel: 'player', page: pageTicket },
     users: { title: 'PLAYERS', nav: 'users', tab: true, skel: 'users', page: pageUsers },
     user: { title: 'PLAYER', nav: 'users', parent: '#/users', skel: 'player', page: pageUser },
     tx: { title: 'TRANSACTIONS', nav: 'tx', skel: 'tx', page: pageTx },

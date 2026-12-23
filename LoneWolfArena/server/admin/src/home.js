@@ -4,6 +4,7 @@ import { GATED, NEW_OP, amountOf, bad, change, newTok, opOf, stmt, textOf } from
 import { mintLimit, mintOk, mintUsedSql, overMint } from './mint.js';
 import { cheapPack } from './runtime.js';
 import { notTwice, seenOf, twiceBefore } from './twice.js';
+import { supportWaiting } from './support.js';
 import { settings } from '../../src/settings.js';
 import { ADMIN_WAIT_MS, noteRows } from '../../src/notify.js';
 import { DAY, IST_OFFSET, MINUTE } from '../../src/config.js';
@@ -23,11 +24,11 @@ const PAISE = 'COALESCE(SUM(CAST(ROUND(CAST(inr AS REAL) * 100) AS INTEGER)), 0)
 //   REFUNDED BY UPI is 'upi_refunded' and no longer counts, nor does one credited when its phone
 //   made the account again: 'paid' then, in orders_today of that day, src/pay.js creditOnReturn).
 //   downloads: the download site's counter (downloadsOf). backup: wa-backup's copies (backupOf);
-//   crashes: the crash groups waiting (newCrashesOf).
+//   crashes: the crash groups waiting (newCrashesOf). support: the tickets that wait (supportWaiting).
 export async function home(cx) {
   const db = cx.env.DB;
   const today = istDay(cx.now) * DAY - IST_OFFSET;
-  const [r, cfg, downloads, backup, crashes] = await Promise.all([
+  const [r, cfg, downloads, backup, crashes, support] = await Promise.all([
     db
       .prepare(`SELECT
           (SELECT COUNT(*) FROM accounts) AS accounts,
@@ -55,6 +56,7 @@ export async function home(cx) {
     downloadsOf(db, cx.now),
     backupOf(cx.env, cx.now),
     newCrashesOf(cx.env, cx.now),
+    supportWaiting(db),
   ]);
   const rupees = (paise) => `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`;
   return ok({
@@ -62,6 +64,7 @@ export async function home(cx) {
     seen5m: r.seen5m, seen24h: r.seen24h, new_today: r.new_today, deposit: r.deposit, winning: r.winning, escrow: r.escrow,
     withdrawals: { n: r.wd_n, coins: r.wd_coins }, orders_today: { n: r.paid_n, inr: rupees(r.paid_paise) },
     by_hand_today: { n: r.hand_n, inr: rupees(r.hand_paise) },
+    support,
     orphans: { n: r.orphan_n, inr: rupees(r.orphan_paise) },
     rooms: { open: r.rooms_open, running: r.rooms_running },
     maintenance: cfg.maintenance, notice: cfg.notice, features: cfg.features, match_open: cfg.match_open,

@@ -121,6 +121,8 @@ older read none of them: OLD GAMES below)
                                                server is begun (ONLINE MATCHES CLOSED below)
     paid_sizes        [1,2,4]                  one or more of 1, 2 and 4, each once (kept rising):
                                                the players a side a paid room can be made with
+    support           false                    true or false: true, the game has its page for writing
+                                               to the team (server/README.txt SUPPORT)
     paid_rooms_day_max 100                     0..1000 (the paid rooms one account may make in 24
                                                hours; it may join twice as many; 0 = no limit; not
                                                in cfg)
@@ -839,7 +841,7 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   same D1 batch (one transaction) as the balance change; a challenge settles once (a state guard in
   the same batch), so a repeat can never pay twice.
 
-TABLES (migrations/0001..0021, applied in order; D1 runs each file as one batch; what 0014-0018 add,
+TABLES (migrations/0001..0022, applied in order; D1 runs each file as one batch; what 0014-0018 add,
 the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBOX, is in server/README.txt)
   accounts     id, pk, name, ver, coins, win_coins, paid_coins, last_ts, rate_win, rate_n, created,
                seen, daily_day, rec_hash, closed, closed_at, moved_to, op, blocked (0007),
@@ -925,6 +927,11 @@ the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBO
   newest one replaced, and until when it still recovers; none and 0 for every account there is) with
   the index accounts_rec_old, and the index challenges_host_day (host, created: the rooms an account
   made in 24 hours). It is applied before the wa-api that reads them.
+  0022 adds support_tickets, support_msgs and support_days, new tables only: what a player writes to
+  the team from the game, the team's answers, and how many messages a day brought. The three calls
+  (GET /v1/support, POST /v1/support/send, POST /v1/support/read), `support` of GET /v1/lobby and the
+  two pages of the admin panel are in server/README.txt, SUPPORT. It is applied before the runtime
+  setting support is switched on.
 
 THE RELAY (wa-relay, relay/; the contract's part C)
 - wss://wa-relay.wolfarena.workers.dev/mqtt: MQTT 3.1.1 over WebSocket (subprotocol "mqtt"), the
