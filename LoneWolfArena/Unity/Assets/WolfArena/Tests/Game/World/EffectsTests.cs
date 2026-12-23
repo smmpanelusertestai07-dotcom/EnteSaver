@@ -494,6 +494,35 @@ namespace WolfArena.Game.Tests.World
 
         // ---------------------------------------------------------------- bursts
 
+        /// The bursts whose colour is the game's own and not Godot's (Tools/ported_from/own_look.txt): what a shield wall of sand
+        /// bags throws about, drawn over what is behind it. Everything else of them is Godot's: how many, how fast, how long.
+        static readonly Dictionary<string, Color[]> OwnColours = new Dictionary<string, Color[]>(StringComparer.Ordinal)
+        {
+            ["shield_hit"] = new[] { Effects.SAND },
+            ["shield_break"] = new[] { Effects.JUTE, Effects.DUST },
+            ["shield_form"] = new[] { Effects.WATER, Effects.WATER, Effects.WATER, Effects.DUST },
+        };
+
+        /// The material of a call's burst number i: Godot's, or the game's own.
+        static string BurstMaterial(string call, int i, string godots) =>
+            OwnColours.TryGetValue(call, out Color[] own) ? Effects.MatKey(own[i], false, null, false) : godots;
+
+        [Test]
+        public void TheShieldWall_ThrowsSandDustAndWater_NoFrost()
+        {
+            All(() =>
+            {
+                foreach (Color c in new[] { Effects.SAND, Effects.JUTE, Effects.DUST })
+                    Check(c.r > c.g && c.g > c.b && c.r < 0.8f, Effects.ToHtml(c) + ": sand, jute and dust are warm, and not white");
+                Color w = Effects.WATER;
+                Check(w.g >= w.b && w.b - w.r < 0.08f && w.g < 0.85f, Effects.ToHtml(w) + ": muddy water, not pale blue");
+                Dictionary<string, object> bursts = Obj(Golden["bursts"]);
+                foreach (object e in Arr(bursts["calls"]))
+                    if (OwnColours.TryGetValue(Str(Obj(e)["call"]), out Color[] own))
+                        Check(own.Length == Arr(Obj(e)["bursts"]).Count, Str(Obj(e)["call"]) + ": a colour for each burst");
+            });
+        }
+
         /// make_fx_dump.gd _bursts()'s calls, made with the port (Unity space).
         void Call(string name)
         {
@@ -549,7 +578,8 @@ namespace WolfArena.Game.Tests.World
                         Check(b.Amount == (int)Num(g["amount"]), what + ": amount " + S(b.Amount) + ", Godot's " + S((int)Num(g["amount"])));
                         Near(b.Lifetime, Num(g["lifetime"]), what + ": lifetime", 1e-6);
                         NearV(b.Size, MeshSize(Str(g["mesh"])), what + ": the particle " + Str(g["mesh"]), 1e-6);
-                        Check(b.Material.name == Str(g["material"]), what + ": the material " + b.Material.name + ", Godot's " + Str(g["material"]));
+                        string material = BurstMaterial(name, i, Str(g["material"]));
+                        Check(b.Material.name == material, what + ": the material " + b.Material.name + ", wanted " + material);
                         NearV(b.GodotDirection, V3(g["direction"]), what + ": direction", 1e-5);
                         Near(EffectBurst.SPREAD, Num(g["spread"]), what + ": spread", 1e-9);
                         double[] v = Nums(g["velocity"]), sc = Nums(g["scale"]);

@@ -20,12 +20,13 @@ namespace WolfArena.Game.Tests
     /// Goldens/Arena/shield_wall.json, Godot's own shield_wall.gd at the pin (make_shield.gd): its constants; wall_mesh()'s
     /// noise and mesh (vertices, normals, triangles) and the Unity mesh made of it; a wall put down as deploy_shield puts
     /// one (its place and turn, its three box colliders on Layers.Shield where Godot's shapes stand, the movement's three
-    /// boxes, the slab at 0.04 of its height in its own ice, no shadow, the group, the deploy sound); the form tween's
+    /// boxes, the slab at 0.04 of its height in its own material, no shadow, the group, the deploy sound); the form tween's
     /// height through FORM_TIME; its life as Godot's _process, take_bullet and take_explosion run it (the flash, the
     /// damage, breaking at 0 HP with its sound, melting away at the end of LIFETIME with its fade); the shots', the sight
-    /// checks' and the camera's rays meeting it and a body walking into it stopping; the ice and ghost shaders built for
-    /// the phone's graphics APIs, the ice on a map lit and shown as the map's surfaces; the warm-up node. Its going
-    /// (Object.Destroy, its boxes leaving the movement's world) is PlayMode's: ShieldWallSceneTests.
+    /// checks' and the camera's rays meeting it and a body walking into it stopping. What it is made of is the game's own
+    /// (Tools/ported_from/own_look.txt): sand bags, solid, their picture level and upright on both faces; the bags' and the
+    /// ghost's shaders built for the phone's graphics APIs, the bags on a map lit and shown as the map's surfaces; the
+    /// warm-up node. Its going (Object.Destroy, its boxes leaving the movement's world) is PlayMode's: ShieldWallSceneTests.
     /// </summary>
     public class ShieldWallTests
     {
@@ -55,8 +56,8 @@ namespace WolfArena.Game.Tests
         [TearDown]
         public void RemoveTheScene()
         {
-            // the materials made here: each wall's own ice (Godot frees it with the node; Unity's OnDestroy, which EditMode
-            // does not send), a body's, and the shared ghost and warm-up ice (made again when next asked for)
+            // the materials made here: each wall's own (Godot frees it with the node; Unity's OnDestroy, which EditMode
+            // does not send), a body's, and the shared ghost and warm-up bags (made again when next asked for)
             var made = new HashSet<Material>();
             foreach (var r in parent.GetComponentsInChildren<Renderer>())
                 made.Add(r.sharedMaterial);
@@ -202,6 +203,71 @@ namespace WolfArena.Game.Tests
             Golden.Near(mesh.bounds.max, max, 1e-5f, "the mesh's bounds, high corner");
         }
 
+        /// <summary>The bags' picture on the slab: rows of 24 cm that lie level all along the wall, bags of 62 cm, both faces
+        /// upright (over the top the rows go down again), nowhere stretched or squeezed by more than its lumps.</summary>
+        [Test]
+        public void TheBagsLieLevelAndUprightOnBothFaces()
+        {
+            Mesh mesh = ShieldWallMesh.Shared;
+            Vector3[] points = mesh.vertices;
+            Vector2[] uv = mesh.uv;
+            Assert.That(uv.Length, Is.EqualTo(points.Length), "every vertex has its place in the picture");
+            double sizeX = ShieldWall.SIZE.x;
+            int faces = 0;
+            for (int i = 0; i < points.Length; i++)
+            {
+                // where along the curve: the angle about its centre (BEND behind the wall's middle: Unity's -Z)
+                double s = Math.Atan2(points[i].x, points[i].z + ShieldWall.BEND) * ShieldWall.BEND + sizeX * 0.5;
+                string at = "vertex " + i.ToString(CultureInfo.InvariantCulture) + " " + points[i];
+                Assert.That(uv[i].x * ShieldWallMesh.BAGS_ALONG, Is.EqualTo(s).Within(0.002), at + ": along the wall");
+                Assert.That(uv[i].y * ShieldWallMesh.BAGS_UP, Is.InRange(points[i].y - 0.03, points[i].y + 0.16), at + ": up its nearer face");
+                if (Math.Abs(mesh.normals[i].y) > 0.35 || s < 0.6 || s > sizeX - 0.6 || points[i].y > 1.6)
+                    continue;
+                Assert.That(uv[i].y * ShieldWallMesh.BAGS_UP, Is.EqualTo(points[i].y).Within(0.002), at + ": a face's rows are level");
+                faces++;
+            }
+            Assert.That(faces, Is.GreaterThan(400), "both faces, most of the slab");
+            Texture2D bags = Resources.Load<Texture2D>(ShieldWall.BagTexture);
+            Assert.That((bags.width / ShieldWallMesh.BAGS_ALONG) / (bags.height / ShieldWallMesh.BAGS_UP), Is.InRange(0.75, 1.34),
+                "a texel is about as wide as it is high");
+        }
+
+        /// <summary>The bags are jute: warm, neither blue nor white, and dark only in the gaps between them.</summary>
+        [Test]
+        public void TheBagsAreTheColourOfJute()
+        {
+            var picture = new Texture2D(2, 2, TextureFormat.RGB24, false);
+            try
+            {
+                Assert.That(ImageConversion.LoadImage(picture, System.IO.File.ReadAllBytes(
+                    "Assets/WolfArena/Resources/" + ShieldWall.BagTexture + ".png")), Is.True);
+                Color32[] texels = picture.GetPixels32();
+                long r = 0, g = 0, b = 0;
+                int blue = 0, dark = 0, white = 0;
+                foreach (Color32 c in texels)
+                {
+                    r += c.r;
+                    g += c.g;
+                    b += c.b;
+                    blue += c.b > c.r + 24 ? 1 : 0;
+                    dark += c.r + c.g + c.b < 210 ? 1 : 0;
+                    white += c.b > 215 ? 1 : 0;
+                }
+                float n = texels.Length;
+                Debug.Log("WolfArena test: the bags' picture is " + (r / n).ToString("0", CultureInfo.InvariantCulture) + ", "
+                    + (g / n).ToString("0", CultureInfo.InvariantCulture) + ", " + (b / n).ToString("0", CultureInfo.InvariantCulture)
+                    + " on average");
+                Assert.That(r > g && g > b && r / n < 185 && b / n > 80, Is.True, "clay to old cream");
+                Assert.That(blue / n, Is.LessThan(0.01f), "no blue in it (the sacks' stripes are a faded green)");
+                Assert.That(white, Is.Zero, "nor white");
+                Assert.That(dark / n, Is.InRange(0.02f, 0.16f), "the gaps between the bags, no more");
+            }
+            finally
+            {
+                Object.DestroyImmediate(picture);
+            }
+        }
+
         [Test]
         public void AWallStandsWhereGodotPutsItDown()
         {
@@ -251,7 +317,7 @@ namespace WolfArena.Game.Tests
                 Assert.That(layer, Is.EqualTo(MotionWorld.LayerShield));
                 Assert.That(world.IsSolid(wall.MotionBoxes[k]), Is.True);
             }
-            // the slab: the shared mesh in the wall's own ice, no shadow, at 0.04 of its height to rise
+            // the slab: the shared mesh in the wall's own material, no shadow, at 0.04 of its height to rise
             Transform visual = wall.Visual;
             Assert.That(visual.parent, Is.SameAs(t));
             Assert.That(visual.gameObject.layer, Is.EqualTo(Layers.World), "Godot's visual layer 1");
@@ -262,15 +328,15 @@ namespace WolfArena.Game.Tests
             var renderer = visual.GetComponent<MeshRenderer>();
             Assert.That(renderer.sharedMaterial, Is.SameAs(wall.Material));
             Assert.That(renderer.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), "cast_shadow off");
-            Assert.That(wall.Material.shader, Is.SameAs(ShieldWall.IceShader));
-            Assert.That(wall.Material.GetFloat("_Flash"), Is.EqualTo(1f), "white as it forms");
+            Assert.That(wall.Material.shader, Is.SameAs(ShieldWall.BagShader));
+            Assert.That(wall.Material.GetFloat("_Flash"), Is.EqualTo(1f), "dusty as it comes up");
             Assert.That(wall.Material.GetFloat("_Fade"), Is.EqualTo(1f));
             Assert.That(wall.Material.GetFloat("_Damage"), Is.EqualTo(0f));
             Assert.That(wall.Hp, Is.EqualTo(ShieldWall.MAX_HP));
             Assert.That(wall.Queued, Is.False);
             // _announce: the deploy sound where it stands (Godot space)
             Assert.That(audio.Calls, Is.EqualTo(new[] { "PlayAt shield_deploy 0 at (4, 0, -6)" }));
-            // another wall: its own ice, the same mesh, its own boxes after the first's
+            // another wall: its own material, the same mesh, its own boxes after the first's
             var second = ShieldWall.Place(parent.transform, world, new Vector3(-6f, 0f, 2f), Vector3.right);
             Assert.That(second.Material, Is.Not.SameAs(wall.Material));
             Assert.That(second.Visual.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(ShieldWallMesh.Shared));
@@ -294,7 +360,7 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
-        public void TheFoamRisesAsGodotsTween()
+        public void TheWallRisesAsGodotsTween()
         {
             var form = Golden.Obj(G["form"]);
             Assert.That(ShieldWall.FORM_FROM, Is.EqualTo(Golden.F(form["from"])));
@@ -379,39 +445,39 @@ namespace WolfArena.Game.Tests
         }
 
         /// <summary>shield_wall.gd _announce's Effects.shield_form(self, global_transform) and _break's
-        /// Effects.shield_break(self, global_position): a wall put down shows the forming foam where it stands (three
-        /// bursts along its base and the mist, turned with it), a broken one its shards where it stood, once; a wall
-        /// that melts away shows none.</summary>
+        /// Effects.shield_break(self, global_position): a wall put down throws up water and dust where it stands (three
+        /// bursts along its base and the dust, turned with it), a broken one its torn bags where it stood, once; a wall
+        /// whose time is up shows none.</summary>
         [Test]
-        public void TheFoamAndTheShardsAreTheEffectsWhereTheWallStands()
+        public void TheSplashAndTheTornBagsAreTheEffectsWhereTheWallStands()
         {
             var wall = PlaceGoldens(new MotionWorld());
             EffectsRunner fx = Effects.Scene(wall);
             Assert.That(fx, Is.Not.Null, "the effects of the wall's scene");
             Transform t = wall.transform;
-            Assert.That(fx.Bursts.Count, Is.EqualTo(4), "shield_form: three bursts along the base and the mist");
+            Assert.That(fx.Bursts.Count, Is.EqualTo(4), "shield_form: three bursts along the base and the dust");
             for (int k = 0; k < 3; k++)
                 Golden.Near(GodotVec.ToUnity(fx.Bursts[k].GodotOrigin),
-                    t.position + t.rotation * GodotVec.ToUnity(new Vector3((k - 1) * 1.1f, 0.15f, 0.15f)), 1e-5f, "foam " + k);
+                    t.position + t.rotation * GodotVec.ToUnity(new Vector3((k - 1) * 1.1f, 0.15f, 0.15f)), 1e-5f, "water " + k);
             Golden.Near(GodotVec.ToUnity(fx.Bursts[3].GodotOrigin),
-                t.position + t.rotation * GodotVec.ToUnity(new Vector3(0f, 0.8f, 0.3f)), 1e-5f, "the mist");
+                t.position + t.rotation * GodotVec.ToUnity(new Vector3(0f, 0.8f, 0.3f)), 1e-5f, "the dust");
             for (int k = 0; k < 4; k++)
                 Assert.That((fx.Bursts[k].GodotEmittedAt - fx.Bursts[k].GodotOrigin).magnitude, Is.LessThan(1e-5f),
                     "burst " + k + " emits where it stands, not at the scene's origin");
             Vector3 at = t.position;
             wall.TakeBullet(ShieldWall.MAX_HP);
             Assert.That(wall.Queued, Is.True, "broken");
-            Assert.That(fx.Bursts.Count, Is.EqualTo(6), "shield_break: the shards and their mist");
-            Golden.Near(GodotVec.ToUnity(fx.Bursts[4].GodotOrigin), at + Vector3.up, 1e-5f, "the shards over where it stood");
-            Golden.Near(GodotVec.ToUnity(fx.Bursts[5].GodotOrigin), at + Vector3.up * 0.8f, 1e-5f, "their mist");
+            Assert.That(fx.Bursts.Count, Is.EqualTo(6), "shield_break: the torn bags and their dust");
+            Golden.Near(GodotVec.ToUnity(fx.Bursts[4].GodotOrigin), at + Vector3.up, 1e-5f, "the torn bags over where it stood");
+            Golden.Near(GodotVec.ToUnity(fx.Bursts[5].GodotOrigin), at + Vector3.up * 0.8f, 1e-5f, "their dust");
             wall.TakeExplosion(250.0);
             Assert.That(fx.Bursts.Count, Is.EqualTo(6), "a wall already going breaks no more");
 
             var melting = ShieldWall.Place(parent.transform, new MotionWorld(), new Vector3(-6f, 0f, 2f), Vector3.right);
-            Assert.That(fx.Bursts.Count, Is.EqualTo(10), "its foam");
+            Assert.That(fx.Bursts.Count, Is.EqualTo(10), "its water and dust");
             melting.Process(ShieldWall.LIFETIME + 0.1);
             Assert.That(melting.Queued, Is.True, "melted away");
-            Assert.That(fx.Bursts.Count, Is.EqualTo(10), "no shards");
+            Assert.That(fx.Bursts.Count, Is.EqualTo(10), "no torn bags");
         }
 
         [Test]
@@ -477,21 +543,21 @@ namespace WolfArena.Game.Tests
         [Test]
         public void TheShadersShipAndBuildForThePhone()
         {
-            var ice = Resources.Load<Shader>(ShieldWall.IceShaderResource);
+            var bags = Resources.Load<Shader>(ShieldWall.BagShaderResource);
             var ghost = Resources.Load<Shader>(ShieldWall.GhostShaderResource);
-            Assert.That(ice, Is.Not.Null, "Resources/" + ShieldWall.IceShaderResource + ".shader");
+            Assert.That(bags, Is.Not.Null, "Resources/" + ShieldWall.BagShaderResource + ".shader");
             Assert.That(ghost, Is.Not.Null, "Resources/" + ShieldWall.GhostShaderResource + ".shader");
-            Assert.That(ice.name, Is.EqualTo(ShieldWall.IceShaderName));
+            Assert.That(bags.name, Is.EqualTo(ShieldWall.BagShaderName));
             Assert.That(ghost.name, Is.EqualTo(ShieldWall.GhostShaderName));
-            Assert.That(ShieldWall.IceShader, Is.SameAs(ice));
+            Assert.That(ShieldWall.BagShader, Is.SameAs(bags));
             Assert.That(ShieldWall.GhostShader, Is.SameAs(ghost));
-            Assert.That(ShaderUtil.ShaderHasError(ice), Is.False, Messages(ShaderUtil.GetShaderMessages(ice)));
+            Assert.That(ShaderUtil.ShaderHasError(bags), Is.False, Messages(ShaderUtil.GetShaderMessages(bags)));
             Assert.That(ShaderUtil.ShaderHasError(ghost), Is.False, Messages(ShaderUtil.GetShaderMessages(ghost)));
-            Assert.That(ice.renderQueue, Is.EqualTo((int)RenderQueue.Transparent), "drawn after the map, blended");
+            Assert.That(bags.renderQueue, Is.EqualTo((int)RenderQueue.Geometry), "solid: drawn with the map, over what is behind it");
             Assert.That(ghost.renderQueue, Is.EqualTo((int)RenderQueue.Transparent));
-            // the ice: the greybox (no fill; the sun's shadows or not) and what a graphics level can ask for on a map (LOW: no
+            // the bags: the greybox (no fill; the sun's shadows or not) and what a graphics level can ask for on a map (LOW: no
             // shadows; from MEDIUM up soft ones in two cascades; the rest for a level that changes), the fill as an additional light
-            int compiled = Compile(ice, new[]
+            int compiled = Compile(bags, new[]
                 {
                     new string[0], new[] { "_MAIN_LIGHT_SHADOWS" }, new[] { "_MAIN_LIGHT_SHADOWS_CASCADE" },
                     new[] { "_ADDITIONAL_LIGHTS" }, new[] { "_MAIN_LIGHT_SHADOWS", "_ADDITIONAL_LIGHTS" },
@@ -499,24 +565,24 @@ namespace WolfArena.Game.Tests
                     new[] { "_MAIN_LIGHT_SHADOWS_CASCADE", "_SHADOWS_SOFT", "_ADDITIONAL_LIGHTS" },
                 })
                 + Compile(ghost, new[] { new string[0] });
-            Assert.That(compiled, Is.EqualTo(32), "the ice's 7 keyword sets and the ghost's 1, each stage for each API");
+            Assert.That(compiled, Is.EqualTo(36), "the bags' 7 keyword sets and their depth, and the ghost's 1, each stage for each API");
         }
 
         [Test]
-        public void OnAMapTheIceTakesTheMapsLightAndLook()
+        public void OnAMapTheBagsTakeTheMapsLightAndLook()
         {
-            // The ice's colour as a match on a map draws it (the sun's shadows, the fill as an additional light): the
+            // The bags' colour as a match on a map draws it (the sun's shadows, the fill as an additional light): the
             // uniforms its fragment program reads, for each phone API (the compiler's reflection of the program, which
             // a compile for an external tool keeps; a global the program does not use is compiled out). They are the
             // fill (URP's additional lights and the map's light_specular for it), the map's look (MapLook: the
             // environment's ambient fit, the sun's own pass and the 8-bit buffer, the fog, the tone map and the
-            // adjustment) and, without a map's look, the greybox's two ambient colours.
-            var pass = ShaderUtil.GetShaderData(ShieldWall.IceShader).GetSubshader(0).GetPass(0);
+            // adjustment) and, without a map's look, the greybox's two ambient colours; and the wall's own three.
+            var pass = ShaderUtil.GetShaderData(ShieldWall.BagShader).GetSubshader(0).GetPass(0);
             string[] reads =
             {
                 "_AdditionalLightsCount", "_AdditionalLightsColor", "_WorldFillSpecular", "_WorldLookOn", "_WorldAmbientHorizon",
                 "_WorldAmbientAbove", "_WorldAmbientAbove2", "_WorldAmbientBelow", "_WorldAmbientBelow2", "_WorldPasses",
-                "_WorldFogColor", "_WorldFogParams", "_WorldTone", "_WorldAdjust", "_AmbientSky", "_AmbientGround",
+                "_WorldFogColor", "_WorldFogParams", "_WorldTone", "_WorldAdjust", "_AmbientSky", "_AmbientGround", "_Flash", "_Damage",
             };
             foreach (var api in PhoneApis)
             {
@@ -535,27 +601,25 @@ namespace WolfArena.Game.Tests
             Material ghost = ShieldWall.GhostMaterial();
             Assert.That(ShieldWall.GhostMaterial(), Is.SameAs(ghost), "ghost_material(): one, shared");
             Assert.That(ghost.shader, Is.SameAs(ShieldWall.GhostShader));
-            Material ice = ShieldWall.IceMaterial(), another = ShieldWall.IceMaterial();
+            Material bags = ShieldWall.BagMaterial(), another = ShieldWall.BagMaterial();
             try
             {
-                Assert.That(ice.shader, Is.SameAs(ShieldWall.IceShader));
-                Assert.That(another, Is.Not.SameAs(ice), "ice_material(): a new one each call (each wall's own)");
-                Assert.That(ice.GetFloat("_Flash"), Is.EqualTo(1f), "set_shader_parameter(\"flash\", 1.0)");
-                Assert.That(ice.GetVector("_AmbientSky"), Is.EqualTo(Greybox.AmbientAbove), "the greybox's light (no map's look)");
-                Assert.That(ice.GetVector("_AmbientGround"), Is.EqualTo(Greybox.AmbientBelow));
-                // (the uniforms' source colours, as Godot's: sRGB, the shader takes them to linear)
-                Assert.That(ice.GetVector("_Ice"), Is.EqualTo(new Vector4(0.56f, 0.80f, 0.98f, 0f)));
-                Assert.That(ice.GetVector("_Frost"), Is.EqualTo(new Vector4(0.93f, 0.97f, 1.0f, 0f)));
+                Assert.That(bags.shader, Is.SameAs(ShieldWall.BagShader));
+                Assert.That(another, Is.Not.SameAs(bags), "a new one each call (each wall's own)");
+                Assert.That(bags.GetFloat("_Flash"), Is.EqualTo(1f), "set_shader_parameter(\"flash\", 1.0)");
+                Assert.That(bags.GetVector("_AmbientSky"), Is.EqualTo(Greybox.AmbientAbove), "the greybox's light (no map's look)");
+                Assert.That(bags.GetVector("_AmbientGround"), Is.EqualTo(Greybox.AmbientBelow));
+                Assert.That(bags.GetTexture("_BaseMap"), Is.SameAs(Resources.Load<Texture2D>(ShieldWall.BagTexture)), "the bags' picture");
             }
             finally
             {
-                Object.DestroyImmediate(ice);
+                Object.DestroyImmediate(bags);
                 Object.DestroyImmediate(another);
             }
             var node = ShieldWall.WarmUpNode(parent.transform);
             Assert.That(node.transform.parent, Is.SameAs(parent.transform));
             Assert.That(node.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(ShieldWallMesh.Shared));
-            Assert.That(node.GetComponent<MeshRenderer>().sharedMaterial.shader, Is.SameAs(ShieldWall.IceShader));
+            Assert.That(node.GetComponent<MeshRenderer>().sharedMaterial.shader, Is.SameAs(ShieldWall.BagShader));
             Assert.That(node.transform.childCount, Is.EqualTo(1));
             var child = node.transform.GetChild(0);
             Assert.That(child.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(ShieldWallMesh.Shared));
@@ -599,19 +663,26 @@ namespace WolfArena.Game.Tests
             var data = ShaderUtil.GetShaderData(shader);
             Assert.That(data.SubshaderCount, Is.EqualTo(1), shader.name);
             var subshader = data.GetSubshader(0);
-            Assert.That(subshader.PassCount, Is.EqualTo(1), shader.name + ": one pass, URP's forward");
-            var pass = subshader.GetPass(0);
-            Assert.That(pass.FindTagValue(new ShaderTagId("LightMode")).name, Is.EqualTo("UniversalForward"), shader.name);
+            var lightMode = new ShaderTagId("LightMode");
+            Assert.That(subshader.GetPass(0).FindTagValue(lightMode).name, Is.EqualTo("UniversalForward"), shader.name + ": URP's forward");
+            // (a solid thing's second pass: its depth alone, which takes no keyword)
+            Assert.That(subshader.PassCount, Is.EqualTo(shader.renderQueue < (int)RenderQueue.Transparent ? 2 : 1), shader.name);
             int compiled = 0;
-            foreach (var keywords in keywordSets)
-                foreach (var api in PhoneApis)
-                    foreach (var stage in new[] { UnityEditor.Rendering.ShaderType.Vertex, UnityEditor.Rendering.ShaderType.Fragment })
-                    {
-                        var result = pass.CompileVariant(stage, keywords, api, BuildTarget.Android);
-                        Assert.That(result.Success, Is.True, shader.name + " " + stage + " for " + api + " with ["
-                            + string.Join(" ", keywords) + "]: " + Messages(result.Messages));
-                        compiled++;
-                    }
+            for (int i = 0; i < subshader.PassCount; i++)
+            {
+                var pass = subshader.GetPass(i);
+                if (i > 0)
+                    Assert.That(pass.FindTagValue(lightMode).name, Is.EqualTo("DepthOnly"), shader.name);
+                foreach (var keywords in i == 0 ? keywordSets : new[] { new string[0] })
+                    foreach (var api in PhoneApis)
+                        foreach (var stage in new[] { UnityEditor.Rendering.ShaderType.Vertex, UnityEditor.Rendering.ShaderType.Fragment })
+                        {
+                            var result = pass.CompileVariant(stage, keywords, api, BuildTarget.Android);
+                            Assert.That(result.Success, Is.True, shader.name + " " + stage + " for " + api + " with ["
+                                + string.Join(" ", keywords) + "]: " + Messages(result.Messages));
+                            compiled++;
+                        }
+            }
             return compiled;
         }
 

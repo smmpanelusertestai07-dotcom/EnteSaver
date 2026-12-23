@@ -67,6 +67,14 @@ namespace WolfArena.Game
         public const int SPLASH_POOL = 4;
         public const double SPLASH_LIFE = 0.25;
         public const int IMPACT_GAP_MS = 70;
+
+        /// What the shield wall's bags throw about, the game's own (Tools/ported_from/own_look.txt; the Godot game's wall threw
+        /// frost): sand and torn jute, dust, and water off the wet floor. sRGB; drawn over what is behind them (mixed, not
+        /// added: sand does not shine).
+        public static readonly Color SAND = new Color(0.70f, 0.61f, 0.46f, 1f);
+        public static readonly Color JUTE = new Color(0.56f, 0.48f, 0.36f, 1f);
+        public static readonly Color DUST = new Color(0.69f, 0.63f, 0.52f, 0.34f);
+        public static readonly Color WATER = new Color(0.70f, 0.77f, 0.74f, 0.72f);
         public const double ELIMINATED_S = 1.6;
 
         /// Resources names: the muzzle and glow sprites (world: Art/Textures) and the splat (the hud lane's copy of
@@ -459,17 +467,19 @@ namespace WolfArena.Game
 
         /// _burst(): amount particles (at least 2 after ParticleShare), speed between half and all of speed, boxes of
         /// size x size x 3 size, life seconds (a double, as GDScript's float: the burst's end compares its age with
-        /// it), freed 0.2 s after. pos and normal in Unity space.
+        /// it), freed 0.2 s after. pos and normal in Unity space. adds: the colour is light added to the picture, as all of
+        /// Godot's; else it is drawn over it.
         public static EffectBurst Burst(EffectsRunner parent, Vector3 pos, Vector3 normal, Color color, int amount,
-            float speed, float size, double life, float gravity = -9.0f)
+            float speed, float size, double life, float gravity = -9.0f, bool adds = true)
         {
             int n = Math.Max((int)Math.Round(amount * ParticleShare, MidpointRounding.AwayFromZero), 2);
             Vector3 at = GodotVec.ToGodot(pos), dir = GodotVec.ToGodot(normal), box = new Vector3(size, size, size * 3.0f);
+            Material mat = Mat(color, adds);
             EffectBurst b = parent.TakeBurst(n);
             if (b != null)
-                b.Again(at, dir, Mat(color), n, speed * 0.5f, speed, box, life, gravity, at);
+                b.Again(at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at);
             else
-                b = new EffectBurst(parent.transform, at, dir, Mat(color), n, speed * 0.5f, speed, box, life, gravity, at);
+                b = new EffectBurst(parent.transform, at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at);
             AddBurst(parent, b);
             return b;
         }
@@ -938,23 +948,23 @@ namespace WolfArena.Game
         /// Whether a WorldEffect material adds (Godot's BLEND_MODE_ADD) rather than mixes (BLEND_MODE_MIX).
         public static bool Adds(Material m) => (int)m.GetFloat("_DstBlend") == (int)BlendMode.One;
 
-        /// shield_hit(): cold blue sparks off a shield wall.
+        /// shield_hit(): sand out of a shield wall's bags.
         public static void ShieldHit(Component ctx, Vector3 pos, Vector3 normal)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            Burst(parent, pos, normal, new Color(0.4f, 0.95f, 1.0f, 1f), 8, 3.0f, 0.03f, 0.3, -2.0f);
+            Burst(parent, pos, normal, SAND, 8, 3.0f, 0.03f, 0.3, -2.0f, false);
         }
 
-        /// shield_break(): a shield wall shattering.
+        /// shield_break(): a shield wall bursting: torn bags and their dust.
         public static void ShieldBreak(Component ctx, Vector3 pos)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            Burst(parent, pos + Vector3.up, Vector3.up, new Color(0.78f, 0.93f, 1.0f, 1f), 46, 6.5f, 0.07f, 0.9);
-            Burst(parent, pos + Vector3.up * 0.8f, Vector3.up, new Color(0.85f, 0.95f, 1.0f, 0.3f), 14, 1.6f, 0.4f, 1.0, 0.4f);
+            Burst(parent, pos + Vector3.up, Vector3.up, JUTE, 46, 6.5f, 0.07f, 0.9, adds: false);
+            Burst(parent, pos + Vector3.up * 0.8f, Vector3.up, DUST, 14, 1.6f, 0.4f, 1.0, 0.4f, false);
         }
 
         /// eliminated(): a fighter eliminated (on every phone, whoever it is): one short white burst over the body
@@ -968,7 +978,7 @@ namespace WolfArena.Game
             EliminatedTag?.Invoke(parent, pos + Vector3.up * 1.9f);   // the tag: the UI assembly draws it once it sets the hook
         }
 
-        /// shield_form(): a wall forming: frozen foam bursts up along its base, with a puff of cold mist. wall: the
+        /// shield_form(): a wall coming up: water splashes off the wet floor along its base, with a puff of dust. wall: the
         /// shield wall's node (Godot's xf, its global transform; the wall is not scaled).
         public static void ShieldForm(Component ctx, Transform wall)
         {
@@ -984,10 +994,10 @@ namespace WolfArena.Game
                 return;
             for (int k = 0; k < 3; k++)
                 Burst(parent, position + rotation * GodotVec.ToUnity(new Vector3((k - 1) * 1.1f, 0.15f, 0.15f)), Vector3.up,
-                    new Color(0.85f, 0.95f, 1.0f, 0.9f), 10, 4.0f, 0.07f, 0.45);
+                    WATER, 10, 4.0f, 0.07f, 0.45, adds: false);
             // xf.basis.z: the wall's Godot +Z, Unity's back (-forward)
             Burst(parent, position + rotation * GodotVec.ToUnity(new Vector3(0f, 0.8f, 0.3f)), rotation * Vector3.back,
-                new Color(0.8f, 0.92f, 1.0f, 0.3f), 12, 1.5f, 0.35f, 0.9, 0.5f);
+                DUST, 12, 1.5f, 0.35f, 0.9, 0.5f, false);
         }
 
         /// explosion(): a fireball (three bursts and a ball growing to 7 times in 0.25 s) and from HIGH up a light fading
