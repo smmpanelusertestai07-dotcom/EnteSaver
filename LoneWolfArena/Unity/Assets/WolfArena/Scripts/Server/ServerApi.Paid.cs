@@ -266,16 +266,17 @@ namespace WolfArena.Server
         {
             Paid["started"] = true;
             Paid["started_ms"] = clock.TicksMs;
-            Paid["lobby"] = InTree ? SceneId() : 0L;
+            Paid["lobby"] = LobbyId();
             BeatT = BEAT_S;
             PaidChanged?.Invoke();
         }
 
         /// (_forget_played) A played challenge is forgotten when a lobby opens again after its match (BACK TO ROOM,
-        /// LOBBY): one whose scene is not the one the match started from.
+        /// LOBBY): one whose scene is not the one the match started from. Not one whose seat is still asked for (SeatLeft): the
+        /// lobby that shows anew (EDIT HUD and back) goes on asking.
         void ForgetPlayed()
         {
-            if (Paid.IsEmpty() || !Flag(Paid, "started") || !LobbyShown())
+            if (Paid.IsEmpty() || !Flag(Paid, "started") || !LobbyShown() || SeatLeft() > 0.0)
                 return;
             if (SceneId() != IntAt(Paid, "lobby", 0))
             {
@@ -589,6 +590,9 @@ namespace WolfArena.Server
 
         /// The scene on screen now (CurrentSceneId; 0 without it).
         long SceneId() => CurrentSceneId?.Invoke() ?? 0;
+
+        /// Paid's "lobby": the one a match starts from now (0 in no tree).
+        long LobbyId() => InTree ? SceneId() : 0L;
 
         /// room_paid's and next_invite's {}: one empty dictionary, made again once a caller wrote into it.
         GDict None()

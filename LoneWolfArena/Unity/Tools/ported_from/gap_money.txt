@@ -36,14 +36,15 @@ Where this port differs, and why:
     on. So the challenge stays the phone's for ServerApi.SEAT_S (60 s) after its START whatever its room shows (its host closed
     it for the match, fell silent, this phone's net was away), its ticket ({tid}) goes again at most RoomTicket.PAID_RETRY_S (4 s)
     after a passing error, "full", "match_off" and no answer among them (MatchSearch.GiveUpS, PassingMaxS), a lobby that shows anew
-    goes on asking, and leaving the lobby gives no paid seat back. The match that ticket brings is the challenge's by the ticket
-    itself (ServerApi.SeatFound; Godot's bind_match and room_match_of read it from the room's code): a friend's 1 vs 1 taken
-    inside the room never is. A player whose phone never heard the START: its /leave goes until it is answered
-    (ServerApi.CALL_OFF_GAP_S, CALL_OFF_TRIES); refused with "state", the challenge is read, and one that started less than
-    SEAT_S ago with this player in it is taken back and its seat asked for (ServerApi.TakeBack). room_paid_again, start_paid's
-    second /start and _forget_unplayed are Godot's (main, newer than server.txt's pin: TRAINING lets go of a started challenge
-    whose room is gone). While the host has its seat and this phone's is still to come the open room page keeps STARTING... and
-    who plays (IRoomsLink.ClosedForMatch; Godot's phone is in the match by then).
+    goes on asking (the host's too: ServerApi.ForgetPlayed keeps the challenge while SeatLeft), and leaving the lobby gives no
+    paid seat back. The match that ticket brings is the challenge's by the ticket itself (ServerApi.SeatFound; Godot's bind_match
+    and room_match_of read it from the room's code): a friend's 1 vs 1 taken inside the room never is. A player whose phone never
+    heard the START: its /leave goes until it is answered (ServerApi.CALL_OFF_GAP_S, CALL_OFF_TRIES); refused with "state", the
+    challenge is read, and one that started less than SEAT_S ago with this player in it is taken back and its seat asked for
+    (ServerApi.TakeBack). room_paid_again, start_paid's second /start and _forget_unplayed are Godot's (main, newer than
+    server.txt's pin: TRAINING lets go of a started challenge whose room is gone). While the host has its seat and this phone's is
+    still to come the open room page keeps STARTING... and who plays (IRoomsLink.ClosedForMatch; Godot's phone is in the match by
+    then).
     Tests: Tests/Server/ServerSeatTests.cs, Tests/UI/Search/PaidSeatTests.cs (whole phones: PaidPhones.cs),
     Tests/UI/RoomsFlowTests.cs Start_*, Tests/UI/RoomPageCloudTests.cs APlayersPageKeepsTheRoomWhileItsOwnSeatIsStillToCome.
   A PAID ROOM THIS PHONE DOES NOT KNOW   /v1/lobby and /v1/me name the paid room this account is in. When this phone has none (the

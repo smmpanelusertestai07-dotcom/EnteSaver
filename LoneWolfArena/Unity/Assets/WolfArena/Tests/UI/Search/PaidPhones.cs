@@ -405,6 +405,8 @@ namespace WolfArena.UI.Tests
             public bool Away, NoRelay;
             /// The room screens over its lobby (null: none).
             public Action<double> Screens;
+            /// The scene on its screen: another one each time a lobby shows (ServerApi.CurrentSceneId, as ServerHost gives it).
+            public long Scene = 1;
         }
 
         public readonly MemRelay Relay;
@@ -459,6 +461,7 @@ namespace WolfArena.UI.Tests
             ph.Line = Desk.NewLine(p.Name, p.Id, name);
             ph.On = Desk.Of(p.Name);
             ph.Api = new ServerApi(ph.Line, Relay.Clock, new FakeFiles(), p.Game, new FakeLog()) { Cloud = p.C };
+            ph.Api.CurrentSceneId = () => ph.Scene;
             ph.Online = new LobbyOnline(() => new MatchSearch(ph.Api), () => p.C);
             phones.Add(ph);
             Use(ph);
@@ -567,6 +570,19 @@ namespace WolfArena.UI.Tests
 
         /// THIRDC pays and comes in too.
         public void Third() => Join(AddThird(), 3);
+
+        /// Another scene for `seconds` (EDIT HUD) and the lobby again: a new scene, a new lobby.
+        public void AwayFromTheLobby(Phone p, double seconds)
+        {
+            Use(p);
+            p.Online.LobbyGone();
+            p.Scene++;
+            Run(seconds);
+            Use(p);
+            p.Scene++;
+            p.Lobby = new FakeLobby();
+            p.Online.Attach(p.Lobby);
+        }
 
         public static int Members(Phone p) => p.C.Group.Get("members") is List<object> m ? m.Count : 0;
 

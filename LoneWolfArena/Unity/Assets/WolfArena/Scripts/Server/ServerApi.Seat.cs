@@ -124,7 +124,10 @@ namespace WolfArena.Server
             paidBound = true;
             paidResult = new RefereeResult();                                                           // REFEREE
             if (Flag(Paid, "started"))
+            {
+                Paid["lobby"] = LobbyId();       // (its match loads from this lobby, which may not be its START's)
                 PaidChanged?.Invoke();
+            }
             else
                 MarkStarted();
             BeatT = 0.0;

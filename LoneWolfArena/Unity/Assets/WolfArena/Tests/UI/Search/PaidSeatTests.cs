@@ -102,22 +102,20 @@ namespace WolfArena.UI.Tests
             Assert.That(s, Is.LessThan(7.0));
         }
 
-        [Test]
-        public void ALobbyShownAnewAsksForTheSeatAgain()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ALobbyShownAnewAsksForTheSeatAgain(bool theHost)
         {
             r.Room(1);
             r.Desk.TicketErr = "full";              // (no seat yet)
             Assert.That(r.Start(), Is.EqualTo(""));
-            r.Until(() => r.B.Online.RoomBusy(), "B asks for its seat");
-            PaidPhones.Use(r.B);
-            r.B.Online.LobbyGone();
-            r.Run(3.0);
+            PaidPhones.Phone p = theHost ? r.A : r.B;
+            r.Until(() => p.Online.RoomBusy(), "it asks for its seat");
+            r.AwayFromTheLobby(p, 3.0);
             r.Desk.TicketErr = "";
-            Assert.That(r.Desk.Said, Does.Not.Contain("B unseat"), "its place is not given back: its fee is in the match");
-            PaidPhones.Use(r.B);
-            r.B.Lobby = new FakeLobby();
-            r.B.Online.Attach(r.B.Lobby);
-            r.Until(() => Loaded(r.B) && Loaded(r.A), "the next lobby asks for it", 12.0);
+            Assert.That(r.Desk.Said, Does.Not.Contain(p.P.Name + " unseat"), "its place is not given back: its fee is in the match");
+            r.Until(() => Loaded(r.A) && Loaded(r.B), "the next lobby asks for it", 12.0);
+            InThePaidMatch(r.A);
             InThePaidMatch(r.B);
         }
 

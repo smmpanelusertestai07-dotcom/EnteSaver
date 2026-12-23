@@ -277,6 +277,53 @@ namespace WolfArena.Server.Tests
             Assert.That(api.PaidMatchNow() || !api.Paid.IsEmpty(), Is.False);
         }
 
+        /// A lobby shown anew (CONTROLS' EDIT HUD and back) while the seat is asked for: the host's challenge is a started one from
+        /// its START on, and is this phone's until its seat came or is over. The match belongs to the lobby it loads from: it is
+        /// forgotten when the next one shows, as ever.
+        [Test]
+        public void ALobbyShownAnewKeepsTheChallengeItsSeatIsAskedFor()
+        {
+            long scene = 41;
+            api.InTree = true;
+            api.CurrentSceneId = () => scene;
+            StartedHost();
+            api.SeatAsked();
+            Run(3.0);
+            scene = 42;                             // (the HUD editor)
+            Run(1.0);
+            scene = 43;                             // (and the lobby again)
+            Run(5.0);
+            Assert.That(GV.Str(api.Paid.Get("tid", "")), Is.EqualTo("t9"), "the fee is in that match: its seat is still asked for");
+            Assert.That(api.SeatLeft(), Is.InRange(50.0, 52.0), "from the START on, not anew");
+            api.SeatFound(api.Paid.Duplicate());
+            Run(2.0);
+            Assert.That(api.PaidMatchNow() && GV.Str(api.Paid.Get("tid", "")) == "t9", Is.True, "its match loads from this lobby");
+            scene = 44;
+            api.ShownForTests = () => false;
+            Run(30.0);
+            api.ShownForTests = () => true;
+            scene = 45;
+            api.UnbindPaid();
+            Run(0.1);
+            Assert.That(api.Paid.IsEmpty(), Is.True, "the lobby after its match");
+        }
+
+        /// .. and one whose seat never came is let go by the lobby shown anew once its time is over, as Godot's.
+        [Test]
+        public void ALobbyShownAnewLetsGoOfAChallengeWithoutASeat()
+        {
+            long scene = 41;
+            api.InTree = true;
+            api.CurrentSceneId = () => scene;
+            StartedHost();
+            api.SeatAsked();
+            scene = 43;
+            Run(59.0);
+            Assert.That(api.Paid.IsEmpty(), Is.False);
+            Run(2.0);
+            Assert.That(api.Paid.IsEmpty() && desk.Said.Count == 0, Is.True, "nothing of it is sent: the server gives every fee back");
+        }
+
         // ------------------------------------------------------------------ a /leave or /cancel without an answer
 
         [Test]
