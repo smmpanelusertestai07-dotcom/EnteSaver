@@ -374,7 +374,7 @@ scripts/cloud.gd	same_numbers	PORTED	Net.Protocol/Cloud/Cloud.Rooms.cs:1052
 scripts/cloud.gd	say_goodbye	PORTED	Net.Protocol/Cloud/Cloud.Lobby.cs:164
 scripts/cloud.gd	seek_start	SKIP	Net.Protocol/Cloud/Cloud.QuickMatch.cs:8
 scripts/cloud.gd	seek_text	SKIP	Net.Protocol/Cloud/Cloud.QuickMatch.cs:8
-scripts/cloud.gd	send_chat	PART	Core.Rules/Net/TalkReach.cs:25
+scripts/cloud.gd	send_chat	PORTED	Net.Protocol/Cloud/Cloud.MatchRoom.Talk.cs:32; Core.Rules/Net/TalkReach.cs:25
 scripts/cloud.gd	send_seek	SKIP	Net.Protocol/Cloud/Cloud.QuickMatch.cs:8
 scripts/cloud.gd	start_directory	PORTED	Net.Protocol/Cloud/Cloud.Cards.cs:46
 scripts/cloud.gd	start_room_match	PORTED	Net.Protocol/Cloud/Cloud.Rooms.cs:350; Net.Protocol/Cloud/Cloud.MatchCodes.cs:383

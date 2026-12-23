@@ -181,6 +181,36 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(m.C.C.SendChat("HELLO", true), Is.EqualTo("NO TEAM"), "CHARLIE has no teammate in the room");
         }
 
+        /// cloud.gd send_chat's answers to a TEAM line, asked in its order (OFF, EMPTY, WAIT, NO TEAM, OLD TEAM, ""), in the
+        /// room a match on the match server talks in.
+        [Test]
+        public void ATeamLineGetsSendChatsAnswers()
+        {
+            Match m = Enter();
+            Cloud a = m.A.C, c = m.C.C;
+            var bravo = (GDict)a.Vkeys[m.B.Id];
+            bravo["v2"] = false;                                // (a build before 1.10: it takes no TEAM lines)
+            Assert.That(a.TeamLineMates(), Is.EqualTo((1L, 0L)));
+            Assert.That(a.SendChat("hold here", true), Is.EqualTo("OLD TEAM"));
+            bravo["v2"] = true;
+            Assert.That(a.SendChat("   ", true), Is.EqualTo("EMPTY"));
+            Assert.That(a.SendChat("hold here", true), Is.EqualTo(""), "nothing went before it: no wait");
+            Assert.That(a.SendChat("now", true), Is.EqualTo("WAIT"));
+            Assert.That(a.SendChat("   ", true), Is.EqualTo("EMPTY"), "an empty line is told so first");
+            m.R.Run(NetChat.RATE_S - 0.2);
+            Assert.That(a.SendChat("now", true), Is.EqualTo("WAIT"));
+            m.A.Game.Settings["chat"] = false;
+            Assert.That(a.SendChat("now", true), Is.EqualTo("OFF"), "CHAT off in SETTINGS");
+            m.A.Game.Settings["chat"] = true;
+            m.R.Run(0.3);
+            Assert.That(a.SendChat("now", true), Is.EqualTo(""));
+            Assert.That(c.SendChat("anyone", true), Is.EqualTo("NO TEAM"), "CHARLIE's teammate never came");
+            m.R.Run(0.3);
+            Assert.That(m.Chat, Is.EqualTo(new[] { "B:A:team:HOLD HERE", "B:A:team:NOW" }), "BRAVO alone reads the two that went");
+            a.LeaveMatchTalk();
+            Assert.That(a.SendChat("gone", true), Is.EqualTo("OFF"), "out of the match");
+        }
+
         [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void TalkWithStrangersIsOffUntilTheOwnerAnswers()
         {
