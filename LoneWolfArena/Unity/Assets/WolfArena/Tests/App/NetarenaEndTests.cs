@@ -1058,15 +1058,18 @@ namespace WolfArena.App.Tests
             Assert.That(done, Is.EqualTo(1), "once");
         }
 
-        [Test]
-        public void NoSeatTellsDoneAtOnce()
+        [TestCase("nobody", "NO MATCH FOUND", QuickSearch.NOBODY_TEXT)]
+        [TestCase("banned", "NO MATCH FOUND", Searches.BANNED_FOR_GOOD)]
+        [TestCase("version", ServerApi.UPDATE_TITLE, ServerApi.UPDATE_TEXT)]
+        public void NoSeatTellsDoneAtOnceAndSaysWhy(string err, string title, string text)
         {
-            replies[0](new ServerReply { Ok = false, Err = "banned" });
+            replies[0](new ServerReply { Ok = false, Err = err });
             Frame();
             Assert.That(match.State, Is.EqualTo(OnlineMatchState.Failed));
             Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.NoSeat));
             Assert.That(done, Is.EqualTo(1));
-            Assert.That(hud.Words, Is.Empty);
+            Assert.That(hud.Words, Is.EqualTo(new[] { "ShowCenter " + title + "|THE MATCH DID NOT START" }));
+            Assert.That(OnlineEnd.MatchNotice, Is.EqualTo(new List<object> { title, text }), "the lobby says why");
             Assert.That(History().Count, Is.EqualTo(0));
         }
 

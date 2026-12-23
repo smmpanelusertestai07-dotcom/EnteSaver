@@ -329,7 +329,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void WithoutASeatTheSceneSearchesTheLastMatchsMode()
         {
-            // (TeamArenaNet with no seat handed, PLAY AGAIN: the team match of the last online match; a 1 vs 1 never DUO)
+            // (TeamArenaNet with no seat handed: the team match of the last online match; a 1 vs 1 never DUO)
             GDict solo = Searches.SeatMatch(new MatchSeat { Mode = (int)MatchMode.Solo });
             Assert.That(Searches.ModeFor(solo), Is.EqualTo((int)MatchMode.Solo), "the 1 vs 1 seat's {size 1}");
             Assert.That(OnlineMatch.ModeFor(solo), Is.EqualTo((int)MatchMode.Duo), "(teams only: why not that one)");

@@ -3,7 +3,7 @@
 // WebSocketPeer.accept_stream). It reads every frame the client sends (masked, as RFC 6455 wants of a client), the
 // control frames too (the heartbeat's), answers a close with a close of the same code (EchoClose) and sends what a
 // test tells it, or cuts the TCP link without a word (Drop). It keeps each request as it came (Requests), and answers
-// with something else than a link when it is told to (Refusal). Nothing here leaves the machine.
+// with something else than a link when it is told to (Refusal, Answer). Nothing here leaves the machine.
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -44,6 +44,10 @@ namespace WolfArena.Net.Tests
 
         /// <summary>What a request is answered with instead of a link: "403 Forbidden", or "" to close without a word; null: a link.</summary>
         internal volatile string Refusal;
+
+        /// <summary>The bytes a request is answered with instead of the usual link's, made with its key's answer (what
+        /// Sec-WebSocket-Accept has to say); null: the usual ones.</summary>
+        internal volatile Func<string, byte[]> Answer;
 
         /// <summary>protocol: the subprotocol the server picks when the client asks for it (null: it picks none).</summary>
         internal LocalWsServer(string protocol = "mqtt")
@@ -89,7 +93,7 @@ namespace WolfArena.Net.Tests
                     bool asked = conn.ReadHead();
                     if (asked)
                         Requests.Enqueue(conn.Head);     // (before the answer: whoever has that finds the request here)
-                    if (asked && conn.Handshake(refusal))
+                    if (asked && conn.Handshake(refusal, Answer))
                     {
                         conn.Start();
                         accepted.Add(conn);
@@ -141,11 +145,15 @@ namespace WolfArena.Net.Tests
         internal string Path;
         internal string Head;
 
+        /// <summary>The client's own port: its end of this connection.</summary>
+        internal readonly int ClientPort;
+
         internal WsConn(TcpClient client, string protocol)
         {
             this.client = client;
             this.protocol = protocol;
             client.NoDelay = true;
+            ClientPort = ((IPEndPoint)client.Client.RemoteEndPoint).Port;
             stream = client.GetStream();
         }
 
@@ -164,8 +172,9 @@ namespace WolfArena.Net.Tests
             return true;
         }
 
-        /// <summary>Answers the request: with a link, or with `refusal` (LocalWsServer.Refusal); whether it is a link.</summary>
-        internal bool Handshake(string refusal)
+        /// <summary>Answers the request: with a link, with `instead` (LocalWsServer.Answer) in its place, or with `refusal`
+        /// (LocalWsServer.Refusal); whether it is a link for this side.</summary>
+        internal bool Handshake(string refusal, Func<string, byte[]> instead)
         {
             if (refusal != null)
             {
@@ -198,7 +207,7 @@ namespace WolfArena.Net.Tests
             if (protocol != null && AskedProtocol != null && Array.IndexOf(AskedProtocol.Split(','), protocol) >= 0)
                 answer.Append("Sec-WebSocket-Protocol: ").Append(protocol).Append("\r\n");
             answer.Append("\r\n");
-            byte[] bytes = Encoding.ASCII.GetBytes(answer.ToString());
+            byte[] bytes = instead != null ? instead(accept) : Encoding.ASCII.GetBytes(answer.ToString());
             stream.Write(bytes, 0, bytes.Length);
             return true;
         }

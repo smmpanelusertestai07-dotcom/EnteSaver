@@ -6,7 +6,8 @@
 // - the room's phases as arena.gd's (the LOBBY and a PREP 0, the FIGHT 1, END and VOID 2, the BREAK 3) and its clocks at
 //   the room's tick (the PREP's seconds, the fight's, the fight's time left);
 // - a team match's PREP: the pick panel on last_pick for the PREP less a second, "EVERY FIGHTER PICKS A GUN", the pick
-//   going out as PICK; a panel still open closed by the fight; a room's fixed gun as "WEAPON: <GUN>" with no panel;
+//   going out as PICK; a panel still open closed by the fight; a room's fixed gun as "WEAPON: <GUN>" with no panel; under
+//   the match's cover (OnlineCurtain) the panel, or the other side's pick, waits until it goes;
 // - the 1 vs 1's picker (the panel on preselected_pick, the cooldowns of the picks seen, the rounds' strip) and the one
 //   who watches ("<NAME> IS PICKING THE WEAPON", "<NAME> PICKED: <GUN>"), a round that keeps its gun ("WEAPON: <GUN>");
 // - ERROR BAD_PICK opening the panel again on the first gun the room allows with the refused gun marked, NOT_NOW closing
@@ -386,6 +387,56 @@ namespace WolfArena.Game.Online.Tests
             tick = 570;
             Refused(MatchErrorCode.BadPick);
             Assert.That(hud.Calls.Count, Is.EqualTo(1), "half a second left: no panel again");
+        }
+
+        [Test]
+        public void UnderTheMatchsCoverTheGunPageWaitsForThePrepThatIsLeft()
+        {
+            Duo();
+            arena.Covered = true;
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Round(MatchPhase.Prep, 1, 0, 600);
+            Assert.That(hud.Calls, Has.None.StartsWith("OpenWeaponPick"), "no page behind the cover for a finger to press");
+            Assert.That(hud.WeaponPicking(), Is.EqualTo(""));
+            tick = 120;
+            arena.Covered = false;
+            Assert.That(hud.Calls, Has.Member("OpenWeaponPick ar|7|-|-"), "as the cover goes: the PREP's 8 s left, less 1");
+            Assert.That(arena.PickNote, Is.EqualTo(OnlineArenaView.TEAM_PICK_NOTE));
+            hud.Pick("groza");
+            arena.Covered = true;
+            arena.Covered = false;
+            Assert.That(hud.Calls.FindAll(c => c.StartsWith("OpenWeaponPick", StringComparison.Ordinal)).Count, Is.EqualTo(1), "once a PREP");
+        }
+
+        [Test]
+        public void UnderTheMatchsCoverTheOtherSidesPickIsSaidAsItGoes()
+        {
+            Solo(rounds: 2);
+            arena.Covered = true;
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Round(MatchPhase.Prep, 1, 0, 600, picker: 1, mask: AllGuns);
+            Assert.That(hud.Calls, Has.None.StartsWith("WatchWeaponPick"));
+            Round(MatchPhase.Prep, 1, 0, 600, gun: 6, picker: 1, mask: AllGuns);
+            tick = 120;
+            arena.Covered = false;
+            Assert.That(arena.PickNote, Is.EqualTo("RIVAL PICKED: AK47"));
+            Assert.That(hud.WeaponPicking(), Is.EqualTo(""), "nothing left to watch");
+            Assert.That(arena.PickedWeapon, Is.EqualTo("ak"));
+        }
+
+        [Test]
+        public void AFightThatBeganUnderTheCoverOpensNoGunPage()
+        {
+            Duo();
+            arena.Covered = true;
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Round(MatchPhase.Prep, 1, 0, 600);
+            tick = 600;
+            Round(MatchPhase.Fight, 1, 600, 600 + 110 * 60, fightStart: 600);
+            arena.Covered = false;
+            Assert.That(hud.Calls, Has.None.StartsWith("OpenWeaponPick"));
+            Assert.That(arena.PickNote, Is.EqualTo(""));
+            Assert.That(arena.Counted, Is.True, "the match counts as ever");
         }
 
         // ------------------------------------------------------------------ round 1's count, the round's end, the pause

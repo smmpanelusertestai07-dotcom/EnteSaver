@@ -107,6 +107,7 @@ namespace WolfArena.App.Tests
             }
             NetarenaHooks.NewHud = null;
             OnlineEnd.MatchNotice = new List<object>();
+            NetarenaAgain.Forget();
             MatchmakeHooks.ResetForTests();
             if (matchmakeInstalled)
                 MatchmakeHooks.Install();       // (the app's hooks as the run had them)
