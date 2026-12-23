@@ -20,8 +20,7 @@
 // The player's and the bot's generators are seeded (SEED, the drags' own 20261203, 7 + level) and the clock is the
 // fixture's, so each case draws the same numbers every run (Godot's frames move with the machine's load; these do not).
 // The look's drags are in screen heights on Godot's 1280 x 720 view (ViewHeight; the look's rates are per screen height).
-// TODO(chars): the head zone's fit to every outfit's head (_check_head_fit, _dress, head_fit) needs the character
-// models' meshes: an Ignore'd stub below.
+// The head zone's fit to every outfit's head (_check_head_fit, _dress, head_fit) is HeadFitTests.cs.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -262,20 +261,6 @@ namespace WolfArena.Game.Tests
             Assert.That(hits, Is.GreaterThanOrEqualTo(40), "a " + name + " bot's hits: at least 40");
             Assert.That(share, Is.InRange(lo, hi), "a " + name + " bot's hits on the head: " + N(share * 100.0, "F0") + " % (want "
                 + N(lo * 100.0, "F0") + "-" + N(hi * 100.0, "F0") + " %)");
-        }
-
-        // --- _check_head_fit and _dress: TODO(zones) ----------------------------------------------------------------
-
-        // The head's hit zone fits the head the mesh has, in every outfit (CharacterModel.BUNDLE_INFO; _dress puts each on
-        // the bot and builds its zones again): the skin and hair skinned to the head bone (or an outfit's body of its own,
-        // BODY_TIP_SHARE (1 %) of it left out at the chin and at the crown), at least FIT_MIN_VERTICES (1000) of them
-        // (head_fit), reach from the chin to the crown; the zone's sphere ends within FIT_END_M (0.02 m) of both
-        // (fits_ends) and is at most FIT_SPARE_M (0.04 m) wider than the head on either side (fits_width). The meshes and
-        // their bones are the character models' (the chars lane).
-        [Test, Ignore("TODO(zones): head_share_check.gd _check_head_fit and _dress test where the head's zone sits on each outfit's "
-            + "head bone, which lane sp-zones is redoing (HitZone, CharacterModel: fighter.gd _update_hitboxes); ported on top of it")]
-        public void TheHeadZoneFitsTheHeadOfEveryOutfit()
-        {
         }
 
         // --- _check_no_drag ---------------------------------------------------------------------------------------
