@@ -321,6 +321,7 @@ namespace WolfArena.UI.Tests
                 all += bytes;
                 if (tex.mipmapCount > 1)
                     Assert.That((w, h), Is.EqualTo((1, 1)), rel + ": every mipmap");
+                Assert.That((tex.isDataSRGB, tex.ignoreMipmapLimit), Is.EqualTo((true, true)), rel + ": colours as in the file, never a smaller mipmap of it");
                 if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android) continue;    // (uwrun's is: the files as the app gets them)
                 Assert.That(tex.format, Is.EqualTo(TextureFormat.ASTC_4x4), rel + ": packed");
                 Assert.That(Profiler.GetRuntimeMemorySizeLong(tex), Is.EqualTo(bytes).Within(4096.0), rel + ": its size by Unity's own count");
