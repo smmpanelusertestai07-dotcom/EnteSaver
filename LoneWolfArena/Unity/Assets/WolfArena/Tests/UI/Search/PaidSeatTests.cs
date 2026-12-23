@@ -128,7 +128,7 @@ namespace WolfArena.UI.Tests
             r.Run(55.0);
             Assert.That(PaidPhones.Notice(r.A), Is.EqualTo(""), "the host waits for its player");
             r.Until(() => PaidPhones.Notice(r.A) != "", "then it reads that there is no match", 25.0);
-            Assert.That(PaidPhones.Notice(r.A), Does.StartWith("CANNOT START: "));
+            Assert.That(PaidPhones.Notice(r.A), Does.StartWith("CANNOT START: ").And.EndWith("\nIF NOBODY PLAYED IT, EVERY ENTRY FEE COMES BACK BY ITSELF."));
             Assert.That(r.Desk.State, Is.EqualTo("refunded"), "the server gave every fee back");
             Assert.That(r.A.Api.SeatLeft(), Is.EqualTo(0.0));
             r.A.Lobby.Dialogs.CloseModal();
@@ -138,6 +138,27 @@ namespace WolfArena.UI.Tests
             r.A.C.CloseRoom();
             r.Run(1.0);
             Assert.That(r.A.Api.Paid.IsEmpty(), Is.True, "out of it: no invite waits for it any more");
+        }
+
+        [Test]
+        public void APlayerWhoCameInDuringTheStartReadsThatItsFeeIsBack()
+        {
+            // C paid and came in while the host's START was on its way: the server took the players of the tap and gave C's fee back,
+            // and the room's START reaches C's phone all the same
+            r.Room(2);
+            System.Collections.Generic.List<object> tapped = r.InRoom();
+            r.Third();
+            Assert.That(r.Start(tapped), Is.EqualTo(""));
+            r.Until(() => PaidPhones.Notice(r.C) != "", "C reads why it does not play");
+            Assert.That(PaidPhones.Notice(r.C), Is.EqualTo("CUSTOM ROOM: THIS PAID MATCH STARTED WITHOUT YOU: YOUR ENTRY FEE IS BACK."));
+            Assert.That(r.C.On.St + " " + r.C.On.Coins, Is.EqualTo("refunded 100"));
+            r.Until(() => Loaded(r.A) && Loaded(r.B), "the others play");
+            InThePaidMatch(r.A);
+            InThePaidMatch(r.B);
+            r.C.Lobby.Dialogs.CloseModal();
+            r.Run(20.0);
+            Assert.That(r.C.Lobby.Loads, Is.Empty);
+            Assert.That(r.C.Api.Paid.IsEmpty(), Is.True, "it holds no room any more");
         }
 
         [Test]

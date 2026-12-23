@@ -678,7 +678,7 @@ namespace WolfArena.UI
         static string RoomWhy(RoomTicket t, string err)
         {
             if (!NobodyCame(err))
-                return Searches.FailText(err);
+                return t.Kind == "paid" ? RoomTexts.NoSeatText(Searches.FailText(err), err == "player") : Searches.FailText(err);
             switch (t.Kind)
             {
                 case "duel":

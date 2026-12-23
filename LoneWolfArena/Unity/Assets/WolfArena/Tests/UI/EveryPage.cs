@@ -275,6 +275,7 @@ namespace WolfArena.UI.Tests
                 Popup("PAY, leave", () => CoinsBuy.AskLeave(frame, order));
                 Popup("PAY, cancel", () => CoinsBuy.AskLeave(frame, order, true));
                 Popup("PAID CHALLENGE, its fee", () => lobby.Dialogs.Notice("PAID CHALLENGE", RoomTexts.FeeText(ServerApi.FEE_MAX)));
+                Popup("CANNOT START, a paid match", () => lobby.Dialogs.Notice(RoomTickets.CANNOT_START, RoomTexts.NoSeatText(Searches.OTHER_APP_TEXT, false)));
 
                 // the same pages for a player with the fullest wallets, with the most and the largest packs and amounts a server offers
                 api = new ServerApi(new RichHttp(), services.Clock, services.Files, null, services.Log) { Cloud = new KeyedPhone() };

@@ -580,5 +580,15 @@ namespace WolfArena.Server.Tests
             GDict none = new GDict { ["size"] = 1L };
             Assert.That(RoomTexts.RulesLine(none), Is.EqualTo(""));
         }
+
+        /// A started paid match this phone got no seat in: its notice says why and what becomes of the entry fees; one whom the START did
+        /// not take has his back already.
+        [Test]
+        public void ASeatThatDidNotComeSaysWhatBecomesOfTheFees()
+        {
+            Assert.That(RoomTexts.NoSeatText(ServerApi.NO_ANSWER, false), Is.EqualTo("SERVER NOT REACHABLE\nIF NOBODY PLAYED IT, EVERY ENTRY FEE COMES BACK BY ITSELF."));
+            Assert.That(ServerApi.PAID_AGAIN_TEXT, Does.EndWith(" " + RoomTexts.PAID_UNPLAYED), "Godot's words for it");
+            Assert.That(RoomTexts.NoSeatText(ServerApi.NO_ANSWER, true), Is.EqualTo("THIS PAID MATCH STARTED WITHOUT YOU: YOUR ENTRY FEE IS BACK."));
+        }
     }
 }

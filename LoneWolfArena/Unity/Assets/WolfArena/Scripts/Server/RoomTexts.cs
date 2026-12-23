@@ -780,5 +780,12 @@ namespace WolfArena.Server
         public static string PaidEndText(bool calledOff, string line) =>
             ServerApi.PAID_MATCH_TITLE + ": " + (calledOff && (line == ServerApi.WAITING_LINE || line == ServerApi.LATER_LINE) ? PAID_OFF_TEXT : line);
         public const string PAID_OFF_TEXT = "EVERY ENTRY FEE COMES BACK BY ITSELF.";
+
+        /// <summary>The notice of a started paid match this phone got no seat in (not in Godot: Tools/ported_from/gap_money.txt THE SEAT OF A
+        /// STARTED PAID MATCH): `why`, and what becomes of the entry fees; `without`: the START took other players, and this one's fee
+        /// is back since then.</summary>
+        public static string NoSeatText(string why, bool without) => without ? PAID_WITHOUT_YOU : why + "\n" + PAID_UNPLAYED;
+        public const string PAID_WITHOUT_YOU = "THIS PAID MATCH STARTED WITHOUT YOU: YOUR ENTRY FEE IS BACK.";
+        public const string PAID_UNPLAYED = "IF NOBODY PLAYED IT, EVERY ENTRY FEE COMES BACK BY ITSELF.";       // (server_api.gd PAID_AGAIN_TEXT's)
     }
 }

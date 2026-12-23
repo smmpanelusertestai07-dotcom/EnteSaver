@@ -338,7 +338,7 @@ namespace WolfArena.UI.Tests
             Assert.That(desk.Asks[0]["tid"], Is.EqualTo("0123456789abcdef"));
             desk.Fail("state");
             Assert.That(lobby.Texts(), Does.Contain(RoomTickets.CANNOT_START));
-            Assert.That(Notice(), Is.EqualTo("THIS CHALLENGE IS CLOSED"), "the server decides");
+            Assert.That(Notice(), Is.EqualTo("THIS CHALLENGE IS CLOSED\nIF NOBODY PLAYED IT, EVERY ENTRY FEE COMES BACK BY ITSELF."), "the server decides");
             Assert.That(desk.Asks.FindAll(a => a.Has("code")), Is.Empty, "no free room in its place");
         }
 

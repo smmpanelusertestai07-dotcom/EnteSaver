@@ -586,12 +586,16 @@ namespace WolfArena.UI.Tests
 
         public static int Members(Phone p) => p.C.Group.Get("members") is List<object> m ? m.Count : 0;
 
-        /// The host's START as the room screens send it (RoomsFlow.Start): the players first, then the match. "" when it goes.
-        public string Start()
+        /// The players in A's room now, as its START takes them.
+        public List<object> InRoom() => ServerApi.RosterFrom((List<object>)A.C.Group["members"], Desk.Size);
+
+        /// The host's START as the room screens send it (RoomsFlow.Start): the players first (`roster`: those of the tap, when others
+        /// came in since), then the match. "" when it goes.
+        public string Start(List<object> roster = null)
         {
             string said = null;
             Use(A);
-            A.Api.StartChallenge(ServerApi.RosterFrom((List<object>)A.C.Group["members"], Desk.Size), r =>
+            A.Api.StartChallenge(roster ?? InRoom(), r =>
             {
                 said = r.Ok ? A.C.RoomStartWith(() =>
                 {
