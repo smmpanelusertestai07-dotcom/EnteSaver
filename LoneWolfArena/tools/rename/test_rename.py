@@ -354,6 +354,24 @@ class TheFiles(unittest.TestCase):
         t.run("--write", code=0)
         self.assertIn("com.sample.named already", t.run("--write", values=[*SAMPLE[:4], "--package", "com.other.named", *SAMPLE[6:]], code=2))
 
+    def test_a_second_new_name_short_name_or_domain_is_refused_too(self):
+        """The old words are gone after the first run: a second name would change nothing, and nobody would be told."""
+        t = Tree(self, "name", "package", "the test world app's name", "live hosts: the game's own domain")
+        settings, hosts, project = GAME + "Unity/ProjectSettings/ProjectSettings.asset", SCRIPTS + "Core/TestWorldUrl.cs", "PlayerSettings:\n  productName: Wolf Arena\n"
+        t.put(settings, project)
+        t.put(hosts, '        public const string LIVE_DOMAIN = "workers.dev";\n')
+        t.put(INFO, 'const string ReleasePackage = "com.lonewolf.arena";\nconst string TestWorldLabel = "WOLF WORLD TEST";\n')
+        t.run("--write", code=0)
+        once = t.all()
+        for flag, value, has in (("--name", "OTHER NAMED", "Sample Named"), ("--name", "SAMPLE Named", "Sample Named"), ("--short", "NAMED", "SAMPLE"),
+                                 ("--domain", "other-named.example", "sample-named.example"), ("--package", "com.other.named", "com.sample.named")):
+            values = [x for pair in {**dict(zip(SAMPLE[::2], SAMPLE[1::2])), flag: value}.items() for x in pair]
+            self.assertIn("%s: this tree has %s already" % (flag, has), t.run("--write", values=values, code=2))
+        self.assertEqual(t.all(), once)
+        t.put(settings, project)                # (a branch that is merged later brings the old one back: that is no second name)
+        t.run("--write", code=0)
+        self.assertEqual(t.all(), once)
+
 
 class WhatItDoesNotKnow(unittest.TestCase):
     """A place no row covers stops the run, with its file and line, and nothing is written."""
@@ -456,6 +474,9 @@ class TheWordsFile(unittest.TestCase):
         said = t.run("--write", words=words, code=3)
         self.assertEqual(t.text(self.RULES), '"IRON BOARS", "STEEL JACKALS", "NEW WORD", "ASH RAVENS" // LONE WOLF, Lone Wolf, a Lone Wolf\n"NEW WORD", "IRON BOARS"\n')
         self.assertIn('LOOK AT: short "OLD WORD"', said)       # (it may also be another thing's name: that is said, and stops nothing)
+        said = t.run("--check", words=words.replace("NEW WORD", "2ND WORD"), code=3)
+        self.assertIn('LOOK AT: short "OLD WORD": neither it nor "2ND WORD" stands in LoneWolfArena/Unity/', said)
+        self.assertNotIn('LOOK AT: side "IRON WOLVES"', said)
 
     def test_what_a_words_file_may_not_say(self):
         t = self.tree()

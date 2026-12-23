@@ -776,39 +776,57 @@ def run_after(root, rows):
 
 def names_near(root, rows, new, renamed):
     """A new word that another thing of its kind has already: said before anything is written. In a tree that has the new
-    name the run before put it there, and a later branch brought the old one back: a line to look at, no reason to stop."""
-    problems = []
+    name the run before put it there, and a later branch brought the old one back: a line to look at, no reason to stop.
+    There a word that stands nowhere is said too: this program finds the old words only."""
+    problems, looks, files = [], [], files_of(root)
     for r in rows:
         if r.do != "WORDS" or r.near is None or r.open:
             continue
         word = new.new_words[(r.scope, r.old)]
-        for path in files_of(root):
+        for path in files:
             if path in r.near:
                 with open(os.path.join(root, path), encoding="utf-8", errors="replace") as f:
                     text = f.read()
-                has_old = re.search(r'"%s"' % re.escape(r.old), text)
-                if has_old and re.search(r'"%s"' % re.escape(word), text):
+                has_old, has_new = (re.search(r'"%s"' % re.escape(w), text) for w in (r.old, word))
+                if has_old and has_new:
                     problems.append('%s "%s": %s has a "%s" already' % (r.scope, r.old, path, word))
-    problems = sorted(set(problems))
+                elif not has_old and not has_new:
+                    looks.append('%s "%s": neither it nor "%s" stands in %s; a word that the run before put there stays' % (r.scope, r.old, word, path))
     if problems and not renamed:
-        raise Wrong("\n".join(problems))
-    return [p + ": right if the run before put it there" for p in problems]
+        raise Wrong("\n".join(sorted(set(problems))))
+    return sorted({p + ": right if the run before put it there" for p in problems} | set(looks)) if renamed else []
+
+
+# where a tree says itself what its game is called: the option, the file, its text there
+NOW = (("--package", "Assets/WolfArena/Scripts/Core/BuildInfo.cs", r'\bconst\s+string\s+ReleasePackage\s*=\s*"([^"]*)"'),
+       ("--short", "Assets/WolfArena/Scripts/Core/BuildInfo.cs", r'\bconst\s+string\s+TestWorldLabel\s*=\s*"(\S+)'),
+       ("--domain", "Assets/WolfArena/Scripts/Core/TestWorldUrl.cs", r'\bconst\s+string\s+GAME_DOMAIN\s*=\s*"([^"]*)"'),
+       ("--name", "ProjectSettings/ProjectSettings.asset", r"^  productName: (.+?)\s*$"))
 
 
 def tree_state(root, new):
-    """Whether this tree has the new name already, by its release package; one with another new name is refused."""
-    path = os.path.join(root, GAME, "Unity", "Assets", "WolfArena", "Scripts", "Core", "BuildInfo.cs")
-    try:
-        with open(path, encoding="utf-8-sig") as f:
-            m = re.search(r'\bconst\s+string\s+ReleasePackage\s*=\s*"([^"]*)"', f.read())
-    except OSError as error:
-        raise Wrong("%s: %s" % (path, error.strerror))
-    if m is None:
-        raise Wrong("%s: no ReleasePackage" % path)
-    if m.group(1) not in ("com.lonewolf.arena", new.package):
-        raise Wrong("this tree has the package %s already: take the files as they were before that run (git restore), then run again"
-                    % m.group(1))
-    return m.group(1) == new.package
+    """Whether this tree has the new name already, by its release package. One that has another new name, package, short
+    name or domain is refused: this program finds the old words only, so a second new one would change nothing."""
+    given = {"--package": new.package, "--short": new.short.upper(), "--domain": new.domain, "--name": new.title}
+    renamed = False
+    for flag, name, pattern in NOW:
+        path = os.path.join(root, GAME, "Unity", name)
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                m = re.search(pattern, f.read(), re.M)
+        except OSError as error:
+            if flag != "--package":
+                continue                    # (only the package has to be there)
+            raise Wrong("%s: %s" % (path, error.strerror))
+        if m is None:
+            if flag != "--package":
+                continue
+            raise Wrong("%s: no ReleasePackage" % path)
+        if m.group(1) != given[flag] and not OLD_HINTS.search(m.group(1)):
+            raise Wrong("%s: this tree has %s already: take the files as they were before that run (git restore), then run again"
+                        % (flag, m.group(1)))
+        renamed = renamed or flag == "--package" and m.group(1) == new.package
+    return renamed
 
 
 def warnings(root, new):
