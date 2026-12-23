@@ -13,7 +13,7 @@ import { FakeHost, TICK_MS, claims, tickOf } from './room_harness.mjs';
 
 export const ORDERS = ['timer', 'messages', 'between'];
 /** A paid room's id, as wa-api makes it. */
-export const PAID = 't-0123456789abcdef-fedcba9876543210';
+export const PAID = `t-${'5a'.repeat(8)}-${'c3'.repeat(8)}`;
 // MatchSocket.SilentMs, ConnectWaitMs and FirstWordWaitMs; OnlineMatch's REJOIN_WINDOW_MS and REJOIN_RETRY_MS
 const SILENT_MS = 5000, OPEN_MS = 10000, WORD_MS = 12000, BACK_MS = 30000, AGAIN_MS = 1000;
 const LATE = 1 << 5, EARLY = 1 << 6;          // SNAPSHOT byte 9
