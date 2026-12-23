@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Tests of .github/workflows/lonewolf-arena.yml, read as text (no YAML module, no network): what it
-downloads is checked before it is used, its actions are pinned, nothing of the private probe goes into
-a cache, and the job "changes" starts each job for the changes that need it (its real script, with a
-stand-in for gh). Run by tools/qa/run_checks.sh (step workflow).
+downloads is checked before it is used, its actions are pinned, nothing but the public npm packages goes
+into a cache, no job reads a secret, and the job "changes" starts each job for the changes that need it (its
+real script, with a stand-in for gh). Run by tools/qa/run_checks.sh (step workflow).
 
   python3 tools/qa/test_workflow.py
 """
@@ -68,7 +68,7 @@ class Workflow(unittest.TestCase):
     def setUp(self):
         self.jobs = jobs(read())
         self.steps = [(name, s) for name, job in self.jobs.items() for s in steps(job)]
-        self.assertGreater(len(self.steps), 30, "the steps are read")
+        self.assertGreater(len(self.steps), 20, "the steps are read")
 
     def test_every_download_is_checked_before_it_is_used(self):
         seen = 0
@@ -76,7 +76,7 @@ class Workflow(unittest.TestCase):
             got = len(re.findall(r"\b(?:curl|wget)\s", step))
             seen += got
             self.assertLessEqual(got, len(re.findall(r"\| sha(?:256|512)sum -c --quiet -", step)), "%s: %s" % (name, step[:90]))
-        self.assertGreaterEqual(seen, 4, "Godot, apkeep twice and Gradle")
+        self.assertGreaterEqual(seen, 1, "Godot and its templates, one line for both")
         # (Godot's own two sums, for the version the job names, whole)
         for key in ("GODOT_SHA512", "GODOT_TEMPLATES_SHA512"):
             self.assertRegex(self.jobs["android"], r'\n      %s: "[0-9a-f]{128}"' % key)
@@ -176,6 +176,20 @@ class Workflow(unittest.TestCase):
         self.assertNotIn("secrets.", job)
         self.assertNotIn("permissions:", job, "the workflow's own: to read the repository, no more")
         self.assertIn("persist-credentials: false", job)
+
+    def test_no_job_reads_a_secret(self):
+        # (GitHub's own token of the run is no secret of ours: "changes" asks with it which files changed)
+        self.assertNotRegex(read(), r"\bsecrets\s*[.\[]")
+
+    def test_the_rehearsal_of_a_match_host_runs_by_hand_and_alone(self):
+        self.assertRegex(self.jobs["match_host"], r"^    if: github\.event_name == 'workflow_dispatch' && inputs\.rehearsal != ''\n")
+        self.assertIn('run: house/rehearsal.sh "$GITHUB_SHA" "$LOAD"', self.jobs["match_host"])
+        self.assertNotIn("permissions:", self.jobs["match_host"])
+        for name in ("changes", "server", "unity_free"):
+            self.assertIn("if: github.event_name != 'workflow_dispatch' || inputs.rehearsal == ''", self.jobs[name], name)
+        for name in ("android", "world"):
+            self.assertIn("needs: changes", self.jobs[name], "it is left out with the job it waits for: " + name)
+        self.assertIn("inputs.rehearsal != '' && 'rehearsal' || 'ci'", read(), "a push does not end a rehearsal")
 
 
 if __name__ == "__main__":
