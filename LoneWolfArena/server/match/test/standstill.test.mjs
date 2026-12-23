@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LIMITS } from '../src/core/room.js';
-import { C as CT, KICK, PHASE, S } from '../src/core/codec.js';
+import { C as CT, KICK, NONE, PHASE, S } from '../src/core/codec.js';
 import { roomLimitsOf } from '../src/core/limits.js';
 import { TICK_MS, join, makeRoom, play, restart, tickOf } from './room_harness.mjs';
 import { FreePhone, ORDERS, fightOn, onMachine } from './standstill_harness.mjs';
@@ -81,6 +81,23 @@ test('a machine at its limit, that stands still for a moment again and again for
       nobodyPaid(w, what);
       w.m.advance(3000);
       everybodyPlays(w, what);
+    }
+  }
+});
+
+test('longer than a phone waits on a silent line: both come back, and the match goes on from where it stood', () => {
+  for (const paid of [false, true]) {
+    for (const first of ORDERS) {
+      for (const ms of [7000, 12000, 20000, 28000]) {
+        const what = `${ms} ms, the ${first} first${paid ? ', a paid room' : ''}`;
+        const w = fightOn(first, { paid }), tick = w.room.tick;
+        w.m.stand(ms);
+        assert.ok(w.room.tick <= tick + 2 * LIMITS.CATCH_UP, `${what}: the match stood still too`);
+        w.m.advance(5000);
+        nobodyPaid(w, what);
+        everybodyPlays(w, what);
+        assert.equal(w.room.match.phase, PHASE.FIGHT, what);
+      }
     }
   }
 });
@@ -291,6 +308,44 @@ test('the room\'s measure of a line is the line\'s: a standstill is none of it, 
       }
       w.room.slots.forEach((p, i) => assert.ok(Math.abs(p.rtt - was[i]) < 40, `${ms} ms, the ${first} first: ${Math.round(was[i])} -> ${Math.round(p.rtt)} ms`));
     }
+  }
+});
+
+test('as long as the room holds a place: the phones gave up, so the match is called off; nobody lost it, left it or cheated', () => {
+  for (const paid of [false, true]) {
+    for (const first of ORDERS) {
+      for (const ms of [LIMITS.HOLD_MS + 1000, 61000]) {
+        for (const phase of [PHASE.PREP, PHASE.FIGHT]) {
+          const what = `${ms} ms, phase ${phase}, the ${first} first${paid ? ', a paid room' : ''}`;
+          const { m, room, phones } = onMachine(first, { paid });
+          for (const p of phones) p.connect();
+          while (room.match.phase !== phase) m.advance(100);
+          m.advance(1000);
+          phones[1].cut();                                 // (his line was just lost: he gives up before the other does)
+          m.advance(100);
+          m.stand(ms);
+          m.advance(2000);
+          assert.deepEqual(m.results.map((r) => [r.winner, r.reason]), [[NONE, 2]], `${what}: void, a paid room's fees go back`);
+          assert.deepEqual(m.results[0].players.map((p) => [p.joined, p.left]), [[true, false], [true, false]], what);
+          assert.deepEqual(m.tampered, [], what);
+          for (const p of phones) assert.ok(p.gaveUp || String(p.kicks) === String(KICK.RESTARTED), `${what}: told ${p.kicks}`);
+          m.advance(20000);
+          assert.ok(room.finished, what);
+          assert.deepEqual(m.faults, [], what);
+        }
+      }
+    }
+  }
+  // one that was decided keeps its result
+  for (const first of ORDERS) {
+    const { m, room, phones } = fightOn(first);
+    room.match._conclude(0, 0);
+    m.advance(100);
+    m.stand(61000);
+    m.advance(2000);
+    assert.deepEqual(m.results.map((r) => [r.winner, r.reason]), [[0, 0]]);
+    assert.deepEqual(phones.map((p) => p.result && p.result.winner), [0, 0], `the ${first} first`);
+    assert.deepEqual(phones.map((p) => p.kicks), [[], []]);
   }
 });
 

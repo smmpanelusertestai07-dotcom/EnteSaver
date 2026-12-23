@@ -435,6 +435,16 @@ export class MatchRoom {
       c.tokenAt -= ms;                             // (the phones sent on: their buckets filled meanwhile)
       if (c.probe) this._probeAgain(c.probe);
     }
+    if (ms >= LIMITS.HOLD_MS && !this._over()) this._tooLate();
+  }
+
+  /**
+   * It is no use going on: the room was away for as long as it holds a place itself (or a restart cannot resume), and the
+   * phones gave up meanwhile. The match is VOID, and nobody is blamed for it (PERSISTENCE; RESULTS: a paid room's fees).
+   */
+  _tooLate() {
+    this.closedKick = KICK.RESTARTED;
+    this.match.voidMatch(this.tick);
   }
 
   _schedule() {
@@ -619,9 +629,8 @@ export class MatchRoom {
     }
     this.restarts = (s.restarts | 0) + 1;
     if (!resumed) {
-      this.closedKick = KICK.RESTARTED;
       this.t0 = now - (this.tick * 1000) / TICK_HZ;
-      this.match.voidMatch(this.tick);
+      this._tooLate();
     }
     this._flush(now);
     this._schedule();               // (a save is due at its first wake: saveTick is 0)
