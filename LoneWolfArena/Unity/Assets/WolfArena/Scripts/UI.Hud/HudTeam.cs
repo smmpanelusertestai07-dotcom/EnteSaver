@@ -66,7 +66,7 @@ namespace WolfArena.UI.Hud
 
         readonly HUD hud;
         readonly ITeamArenaView arena;
-        Canvas2D canvas;
+        Canvas2D canvas, list, over;                   // DrawHeads', and over it DrawList's and DrawOver's
         ICanvas2D measure;                             // what text widths are measured on: the canvas (a test's metrics)
         double time;
         double pressRevive, pressNext;                 // _pressed: seconds of press highlight
@@ -148,11 +148,18 @@ namespace WolfArena.UI.Hud
         /// wanted(a): a HUD bound to `a` gets the team layer: a team arena with more than one player a team.
         public static bool Wanted(IArenaView a) => a is ITeamArenaView t && t.TeamSize > 1;
 
-        /// Its element (an absolute full-screen canvas over the HUD and its minimap, under the panels) drawn with `fonts`.
+        /// Its element (an absolute full-screen canvas over the HUD and its minimap, under the panels) drawn with `fonts`: the
+        /// tags over the heads move with the camera in every picture, the list and the rest hardly ever change: a canvas each.
         public VisualElement MakeElement(IUiFonts fonts)
         {
-            canvas = new Canvas2D(fonts) { name = "Team" };
-            canvas.Draw += DrawOn;
+            canvas = new Canvas2D(fonts) { name = "Team", OnlyWhenChanged = true };
+            canvas.Draw += DrawHeads;
+            list = new Canvas2D(fonts) { name = "TeamList", OnlyWhenChanged = true };
+            list.Draw += DrawList;
+            canvas.Add(list);
+            over = new Canvas2D(fonts) { name = "TeamOver", OnlyWhenChanged = true };
+            over.Draw += DrawOver;
+            canvas.Add(over);
             measure = canvas;
             return canvas;
         }
@@ -639,35 +646,63 @@ namespace WolfArena.UI.Hud
 
         // ------------------------------------------------------------------ the frame
 
-        /// _process: the clock of its pulses and the press highlights (the HUD redraws it every frame).
+        /// _process: the clock of its pulses and the press highlights.
         public void Tick(double delta)
         {
             time += delta;
             pressRevive = Math.Max(pressRevive - delta, 0.0);
             pressNext = Math.Max(pressNext - delta, 0.0);
+        }
+
+        /// Its canvases ask for a redraw (the HUD, in every frame: HUD.QueueRedraws).
+        public void QueueRedraw()
+        {
             canvas?.QueueRedraw();
+            list?.QueueRedraw();
+            over?.QueueRedraw();
         }
 
         public bool Pressed(string id) => (id == "revive" ? pressRevive : id == "next" ? pressNext : 0.0) > 0.0;
 
         // ------------------------------------------------------------------ drawing
 
-        /// hud_team.gd _draw on `ci` (its canvas; a test's RecordingCanvas).
+        /// hud_team.gd _draw on `ci` (a test's RecordingCanvas): what its canvases show, one over the other.
         public void DrawOn(ICanvas2D ci)
         {
+            DrawHeads(ci);
+            DrawList(ci);
+            DrawOver(ci);
+        }
+
+        bool Drawn(ICanvas2D ci)
+        {
             measure = ci;
-            if (arena == null || hud.Layout.IsEmpty() || hud.EditorMode || Player() == null)
+            return arena != null && !hud.Layout.IsEmpty() && !hud.EditorMode && Player() != null;
+        }
+
+        /// Over the teammates themselves: the tags of those who stand, the markers of the knocked ones.
+        void DrawHeads(ICanvas2D ci)
+        {
+            if (!Drawn(ci) || hud.MatchOver)
+                return;
+            double u = U();
+            DrawTags(ci, u);
+            DrawMarkers(ci, Size, u);
+        }
+
+        void DrawList(ICanvas2D ci)
+        {
+            if (Drawn(ci))
+                DrawPanel(ci, U());
+        }
+
+        /// The player's own knock, REVIVE, SPECTATING.
+        void DrawOver(ICanvas2D ci)
+        {
+            if (!Drawn(ci) || hud.MatchOver)
                 return;
             Vector2 vs = Size;
             double u = U();
-            if (!hud.MatchOver)
-            {
-                DrawTags(ci, u);
-                DrawMarkers(ci, vs, u);
-            }
-            DrawPanel(ci, u);
-            if (hud.MatchOver)
-                return;
             DrawKnockedSelf(ci, vs, u);
             DrawReviving(ci, u);
             if (ReviveShown())

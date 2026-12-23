@@ -10,6 +10,8 @@
 // aspect expand), so one canvas unit is one panel point: the element fills its parent and its local space IS the
 // Godot canvas of a full-screen Control. Per frame nothing is allocated once the buffers have grown (text that
 // needs escaping or trimming, rare, builds its string).
+// A canvas that is asked for a redraw in every frame, as the match's are, need not be painted in every frame: with
+// OnlyWhenChanged its draw calls are added up first (CanvasSum) and it is painted only when they are not the ones on the glass.
 using System;
 using UnityEngine;
 using UnityEngine.TextCore.Text;
@@ -49,16 +51,28 @@ namespace WolfArena.UI
 
         readonly GeometryCanvas canvas = new GeometryCanvas();
         readonly FontMetrics metrics = new FontMetrics();
+        readonly CanvasSum sum;
         readonly ContextSink contextSink = new ContextSink();
         static readonly Vector2[] OutlineDirs = MakeOutlineDirs();
         IUiFonts fonts;
+        int fontsGiven;                 // how often Fonts was set
         bool loggedFonts;
+
+        ulong painted;                  // the number of the drawing on the glass (CanvasSum)...
+        IPanel paintedIn;               // ...the panel it was painted in...
+        bool known;                     // ...and whether both are true: painted, whole, with OnlyWhenChanged on
+        bool drawing;                   // the Draw handlers run (for the number alone, or for a repaint)
+        bool adding;                    // ...for a repaint whose calls are added up as they come
+
+        /// RedrawPhase has this canvas on its list.
+        internal bool Asked;
 
         /// `fonts` null: the registered IUiFonts (the ui lane's, made by AppRoot.RegisterUi), if any.
         public Canvas2D(IUiFonts fonts = null)
         {
             Fonts = fonts ?? (Services.TryGet<IUiFonts>(out var registered) ? registered : null);
             canvas.Metrics = metrics;
+            sum = new CanvasSum(metrics);
             // the touches are the TouchRouter's (hud.gd routes them per finger), never the canvas's
             pickingMode = PickingMode.Ignore;
             style.position = Position.Absolute;
@@ -78,6 +92,7 @@ namespace WolfArena.UI
             {
                 fonts = value;
                 metrics.Fonts = HudFonts.Of(value);
+                fontsGiven++;
             }
         }
 
@@ -98,8 +113,86 @@ namespace WolfArena.UI
         /// Calls the geometry layer refused (Godot draws nothing for them).
         public int Errors => canvas.Errors;
 
-        /// queue_redraw(): the element is drawn again before the next frame shows.
-        public void QueueRedraw() => MarkDirtyRepaint();
+        /// Off, as in Godot: every QueueRedraw() is a repaint. On: QueueRedraw() asks at the end of the frame (RedrawPhase)
+        /// whether the drawing changed: the Draw handlers run once on a canvas that only adds their calls up (CanvasSum), and
+        /// the element is painted again when that is not the drawing on the glass, or when it was never painted. So a handler
+        /// runs up to twice in a frame and must draw the same both times: what it counts or moves on belongs into its owner's
+        /// frame. A repaint UI Toolkit starts by itself (its size, its panel, its style) is made as ever.
+        public bool OnlyWhenChanged { get; set; }
+
+        /// How often the canvas was drawn for a repaint (Rebuild).
+        public int Paints { get; private set; }
+
+        /// A repaint was asked for (with OnlyWhenChanged: and found to be another drawing) and is not made yet.
+        public bool RepaintDue { get; private set; }
+
+        /// queue_redraw(): the element is drawn again before the next frame shows (with OnlyWhenChanged: if its drawing changed).
+        public void QueueRedraw()
+        {
+            if (!OnlyWhenChanged)
+                Repaint();
+            else if (!drawing)              // (from inside its own drawing it asks for nothing, as in Godot)
+                RedrawPhase.Ask(this);
+        }
+
+        /// The element is painted again before the next frame shows, changed or not.
+        public void Repaint()
+        {
+            RepaintDue = true;
+            MarkDirtyRepaint();
+        }
+
+        /// What the canvas would show now, drawn on `other` (OnlyWhenChanged's question asks a CanvasSum; the tests record it).
+        public void DrawTo(ICanvas2D other)
+        {
+            drawing = true;
+            try
+            {
+                Draw?.Invoke(other);
+            }
+            finally
+            {
+                drawing = false;
+            }
+        }
+
+        /// OnlyWhenChanged's question, asked and answered now.
+        internal void PaintIfChanged()
+        {
+            if (panel == null && Application.isPlaying)
+                return;                     // taken off the screen since it asked: painted anew when it is put back
+            if (!known || !ReferenceEquals(panel, paintedIn) || Changed())
+                Repaint();
+        }
+
+        bool Changed()
+        {
+            ReadPanel();
+            sum.Begin(Size, metrics.PixelsPerPoint, fontsGiven);
+            try
+            {
+                DrawTo(sum);
+            }
+            catch (Exception)
+            {
+                return true;                // the repaint runs into the same fault, where UI Toolkit reports it
+            }
+            return sum.Value != painted;
+        }
+
+        /// The size and the scale a repaint in the panel has (outside one they stay as they were set).
+        void ReadPanel()
+        {
+            if (panel != null)
+            {
+                var r = contentRect;
+                if (!float.IsNaN(r.width) && !float.IsNaN(r.height))
+                    Size = r.size;
+                if (scaledPixelsPerPoint > 0f)
+                    PixelsPerPoint = scaledPixelsPerPoint;
+            }
+            metrics.PixelsPerPoint = PixelsPerPoint > 0f ? PixelsPerPoint : 1f;
+        }
 
         /// What a repaint does first: a new drawing, from Clear() through the Draw event.
         public void Rebuild()
@@ -109,8 +202,29 @@ namespace WolfArena.UI
             canvas.Size = Size;
             canvas.HairlineWidth = 1f / ppp;
             canvas.Clear();
-            Draw?.Invoke(this);
+            known = false;
+            RepaintDue = false;
+            Paints++;
+            adding = OnlyWhenChanged;
+            if (adding)
+                sum.Begin(Size, ppp, fontsGiven);
+            drawing = true;
+            try
+            {
+                Draw?.Invoke(this);
+            }
+            finally
+            {
+                drawing = false;
+                adding = false;
+            }
             canvas.ResetTransform();
+            if (OnlyWhenChanged)
+            {
+                painted = sum.Value;
+                paintedIn = panel;
+                known = true;
+            }
         }
 
         /// What a repaint does next: hands the drawing to `sink` in drawing order.
@@ -132,13 +246,10 @@ namespace WolfArena.UI
 
         void Generate(MeshGenerationContext mgc)
         {
-            var r = contentRect;
-            if (!float.IsNaN(r.width) && !float.IsNaN(r.height))
-                Size = r.size;
-            if (panel != null && scaledPixelsPerPoint > 0f)
-                PixelsPerPoint = scaledPixelsPerPoint;
+            ReadPanel();
             Rebuild();
             contextSink.Context = mgc;
+            contextSink.Whole = true;
             try
             {
                 Paint(contextSink);
@@ -146,6 +257,7 @@ namespace WolfArena.UI
             finally
             {
                 contextSink.Context = null;
+                known &= contextSink.Whole;
             }
         }
 
@@ -322,12 +434,17 @@ namespace WolfArena.UI
         sealed class ContextSink : ICanvasSink
         {
             public MeshGenerationContext Context;
+            /// Everything handed over so far was taken.
+            public bool Whole;
 
             public void Mesh(CanvasGeometry g, in CanvasCommand c)
             {
                 var w = Context.Allocate(c.VertexCount, c.IndexCount, c.Texture);
                 if (w.vertexCount == 0)
-                    return;     // UI Toolkit ran out of memory for it (its own words)
+                {
+                    Whole = false;      // UI Toolkit ran out of memory for it (its own words)
+                    return;
+                }
                 for (int v = c.VertexStart, end = c.VertexStart + c.VertexCount; v < end; v++)
                     w.SetNextVertex(ToVertex(g.Positions[v], g.Colors[v], g.Uvs[v]));
                 for (int i = c.IndexStart, end = c.IndexStart + c.IndexCount; i + 2 < end; i += 3)
@@ -345,37 +462,77 @@ namespace WolfArena.UI
             }
         }
 
-        // ------------------------------------------------------------------------- ICanvas2D: the geometry layer
+        // --------------------------------------------- ICanvas2D: the geometry layer (and the number of what is painted)
 
         public void DrawRect(Rect rect, Color color, bool filled = true, float width = -1f, bool antialiased = false)
-            => canvas.DrawRect(rect, color, filled, width, antialiased);
+        {
+            if (adding)
+                sum.DrawRect(rect, color, filled, width, antialiased);
+            canvas.DrawRect(rect, color, filled, width, antialiased);
+        }
 
         public void DrawCircle(Vector2 center, float radius, Color color, bool filled = true, float width = -1f, bool antialiased = false)
-            => canvas.DrawCircle(center, radius, color, filled, width, antialiased);
+        {
+            if (adding)
+                sum.DrawCircle(center, radius, color, filled, width, antialiased);
+            canvas.DrawCircle(center, radius, color, filled, width, antialiased);
+        }
 
         public void DrawArc(Vector2 center, float radius, float startAngle, float endAngle, int pointCount, Color color, float width = -1f, bool antialiased = false)
-            => canvas.DrawArc(center, radius, startAngle, endAngle, pointCount, color, width, antialiased);
+        {
+            if (adding)
+                sum.DrawArc(center, radius, startAngle, endAngle, pointCount, color, width, antialiased);
+            canvas.DrawArc(center, radius, startAngle, endAngle, pointCount, color, width, antialiased);
+        }
 
         public void DrawLine(Vector2 from, Vector2 to, Color color, float width = -1f, bool antialiased = false)
-            => canvas.DrawLine(from, to, color, width, antialiased);
+        {
+            if (adding)
+                sum.DrawLine(from, to, color, width, antialiased);
+            canvas.DrawLine(from, to, color, width, antialiased);
+        }
 
         public void DrawPolyline(System.Collections.Generic.IReadOnlyList<Vector2> points, Color color, float width = -1f, bool antialiased = false)
-            => canvas.DrawPolyline(points, color, width, antialiased);
+        {
+            if (adding)
+                sum.DrawPolyline(points, color, width, antialiased);
+            canvas.DrawPolyline(points, color, width, antialiased);
+        }
 
         public void DrawMultiline(System.Collections.Generic.IReadOnlyList<Vector2> points, Color color, float width = -1f, bool antialiased = false)
-            => canvas.DrawMultiline(points, color, width, antialiased);
+        {
+            if (adding)
+                sum.DrawMultiline(points, color, width, antialiased);
+            canvas.DrawMultiline(points, color, width, antialiased);
+        }
 
         public void DrawColoredPolygon(System.Collections.Generic.IReadOnlyList<Vector2> points, Color color)
-            => canvas.DrawColoredPolygon(points, color);
+        {
+            if (adding)
+                sum.DrawColoredPolygon(points, color);
+            canvas.DrawColoredPolygon(points, color);
+        }
 
         public void DrawPolygon(System.Collections.Generic.IReadOnlyList<Vector2> points, System.Collections.Generic.IReadOnlyList<Color> colors)
-            => canvas.DrawPolygon(points, colors);
+        {
+            if (adding)
+                sum.DrawPolygon(points, colors);
+            canvas.DrawPolygon(points, colors);
+        }
 
         public void DrawString(string fontKind, Vector2 pos, string text, HAlign align, float width, int fontSize, Color color)
-            => canvas.DrawString(fontKind, pos, text, align, width, fontSize, color);
+        {
+            if (adding)
+                sum.DrawString(fontKind, pos, text, align, width, fontSize, color);
+            canvas.DrawString(fontKind, pos, text, align, width, fontSize, color);
+        }
 
         public void DrawStringOutline(string fontKind, Vector2 pos, string text, HAlign align, float width, int fontSize, int outlineSize, Color color)
-            => canvas.DrawStringOutline(fontKind, pos, text, align, width, fontSize, outlineSize, color);
+        {
+            if (adding)
+                sum.DrawStringOutline(fontKind, pos, text, align, width, fontSize, outlineSize, color);
+            canvas.DrawStringOutline(fontKind, pos, text, align, width, fontSize, outlineSize, color);
+        }
 
         public float StringWidth(string fontKind, string text, int fontSize) => canvas.StringWidth(fontKind, text, fontSize);
 
@@ -383,17 +540,46 @@ namespace WolfArena.UI
 
         public float FontDescent(string fontKind, int fontSize) => canvas.FontDescent(fontKind, fontSize);
 
-        public void DrawTextureRect(Texture texture, Rect rect, Color modulate) => canvas.DrawTextureRect(texture, rect, modulate);
+        public void DrawTextureRect(Texture texture, Rect rect, Color modulate)
+        {
+            if (adding)
+                sum.DrawTextureRect(texture, rect, modulate);
+            canvas.DrawTextureRect(texture, rect, modulate);
+        }
 
         public void DrawTextureRectRegion(Texture texture, Rect rect, Rect srcRect, Color modulate)
-            => canvas.DrawTextureRectRegion(texture, rect, srcRect, modulate);
+        {
+            if (adding)
+                sum.DrawTextureRectRegion(texture, rect, srcRect, modulate);
+            canvas.DrawTextureRectRegion(texture, rect, srcRect, modulate);
+        }
 
-        public void DrawSetTransform(Vector2 position, float rotation, Vector2 scale) => canvas.DrawSetTransform(position, rotation, scale);
+        public void DrawSetTransform(Vector2 position, float rotation, Vector2 scale)
+        {
+            if (adding)
+                sum.DrawSetTransform(position, rotation, scale);
+            canvas.DrawSetTransform(position, rotation, scale);
+        }
 
-        public void DrawSetTransform(Vector2 position, float rotation = 0f) => canvas.DrawSetTransform(position, rotation);
+        public void DrawSetTransform(Vector2 position, float rotation = 0f)
+        {
+            if (adding)
+                sum.DrawSetTransform(position, rotation);
+            canvas.DrawSetTransform(position, rotation);
+        }
 
-        public void DrawSetTransformMatrix(Transform2D transform) => canvas.DrawSetTransformMatrix(transform);
+        public void DrawSetTransformMatrix(Transform2D transform)
+        {
+            if (adding)
+                sum.DrawSetTransformMatrix(transform);
+            canvas.DrawSetTransformMatrix(transform);
+        }
 
-        public void ResetTransform() => canvas.ResetTransform();
+        public void ResetTransform()
+        {
+            if (adding)
+                sum.ResetTransform();
+            canvas.ResetTransform();
+        }
     }
 }
