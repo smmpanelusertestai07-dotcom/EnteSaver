@@ -274,11 +274,14 @@ namespace WolfArena.Game.World
 
         // ---------------------------------------------------------------- the screen's own buffer
 
-        /// Gives the screen's own buffer `samples` samples a pixel. Only a player on a phone has a buffer that can take more
-        /// than one (never the Editor). Tests put theirs in, as for the two below.
+        /// Whether the screen's own buffer can have more than one sample a pixel: only a player's on a phone (never the
+        /// Editor's). Tests put theirs in, as for the three below.
+        public static Func<bool> ScreenKeepsSamples = () => SystemInfo.supportsMultisampledBackBuffer;
+
+        /// Gives the screen's own buffer `samples` samples a pixel.
         public static Action<int> ScreenSamples = samples =>
         {
-            if (SystemInfo.supportsMultisampledBackBuffer && Screen.msaaSamples != samples)
+            if (ScreenKeepsSamples() && Screen.msaaSamples != samples)
                 Screen.SetMSAASamples(samples);
         };
 
@@ -295,6 +298,10 @@ namespace WolfArena.Game.World
         /// turned into the screen's first (`needsABlit`), nor where the view has samples and the screen does not turn them into
         /// pixels by itself (`resolves`). A view has none where no texture keeps them (`keeps`): it goes straight into the screen.
         public static bool TakesAView(bool needsABlit, bool resolves, bool keeps) => !needsABlit && (resolves || !keeps);
+
+        /// Whether a level that asks for smooth edges has them only while its view is drawn straight into the screen's own
+        /// buffer, so that whatever needs the view in a texture costs them (GlowPass.Wanted).
+        public static bool EdgesNeedTheScreen() => !TexturesKeepSamples() && ScreenKeepsSamples() && ScreenTakesAView();
 
         static int screenHas;                   // the samples the screen was given last (0: not yet) ...
         static object screenPipeline;           // ... and the pipeline that drew then

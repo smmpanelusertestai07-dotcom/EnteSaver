@@ -89,12 +89,21 @@ namespace WolfArena.Game.World
             if (!Enabled || camera.cameraType != CameraType.Game)
                 return false;
             if (WarmsTheBoot(camera))
-                return ArenaLookRules.Glow(ArenaLookRules.Level(GV.Int(Arena.Setting("graphics"))));
+                return InAMatch(ArenaLookRules.Level(GV.Int(Arena.Setting("graphics"))));
             // (a match's warm-up: its camera sits under the scene's effects)
             if (camera.targetTexture != null && camera.GetComponentInParent<EffectsRunner>() == null)
                 return false;
-            return MapLook.LobbyDraws ? LobbyLookRules.Glow(LobbyLook.Level) : MapLook.IsOn && ArenaLookRules.Glow(MapLook.Level);
+            return MapLook.LobbyDraws ? Shows(LobbyLookRules.Glow(LobbyLook.Level), LobbyLookRules.Msaa(LobbyLook.Level))
+                : MapLook.IsOn && InAMatch(MapLook.Level);
         }
+
+        static bool InAMatch(int level) => Shows(ArenaLookRules.Glow(level), ArenaLookRules.Msaa(level));
+
+        /// A level's glow, unless it would cost the level its smooth edges (`samples`: what it asks for a pixel): the glow needs the
+        /// view in a texture, and some older phones smooth edges only in the screen's own buffer. Steps along every edge of the
+        /// picture are seen sooner than a lamp that does not shine. By the level, not by how a frame is drawn: the glow must not
+        /// come and go with the dynamic resolution.
+        static bool Shows(bool glow, int samples) => glow && (samples <= 1 || !GraphicsLevels.EdgesNeedTheScreen());
 
         /// Whether `camera` draws with the glow, on this device: its view then goes into the 3D buffer, a texture, and the screen
         /// only gets the finished picture (GraphicsLevels.SetTheScreen).
@@ -155,6 +164,8 @@ namespace WolfArena.Game.World
                 Debug.LogWarning("WolfArena: no glow: " + why);
                 return false;
             }
+            if (GraphicsLevels.EdgesNeedTheScreen() && Guard.MarksLogged())
+                Debug.Log("WolfArena: the glow only on levels without smooth edges: no texture of this device keeps their samples");
             material = new Material(shader) { name = "Glow", hideFlags = HideFlags.HideAndDontSave };
             bufferPass = new BufferPass();
             lightPass = new LightPass();

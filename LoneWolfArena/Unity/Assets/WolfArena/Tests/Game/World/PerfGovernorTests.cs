@@ -463,7 +463,7 @@ namespace WolfArena.Game.Tests.World
         Func<UniversalRenderPipelineAsset> gamePipeline;
         Action<int> gameScreenSamples;
         Func<RenderTextureDescriptor, int> gameGpuSamples;
-        Func<bool> gameTakesAView;
+        Func<bool> gameTakesAView, gameTextures, gameScreen;
         readonly PhoneScreen screen = new PhoneScreen();
         Camera camera;                                      // the game's own, which draws to the screen
         float scale3D;
@@ -499,6 +499,10 @@ namespace WolfArena.Game.Tests.World
             GraphicsLevels.ScreenSamples = screen.Give;
             gameTakesAView = GraphicsLevels.ScreenTakesAView;
             GraphicsLevels.ScreenTakesAView = () => true;
+            gameTextures = GraphicsLevels.TexturesKeepSamples;
+            GraphicsLevels.TexturesKeepSamples = () => true;
+            gameScreen = GraphicsLevels.ScreenKeepsSamples;
+            GraphicsLevels.ScreenKeepsSamples = () => true;
             gameGpuSamples = GraphicsLevels.GpuSamples;
             Assert.That(MapLook.IsOn || LobbyLook.IsOn, Is.False, "no look is on before a test");
             mapLevelWas = MapLook.Level;
@@ -515,6 +519,8 @@ namespace WolfArena.Game.Tests.World
             GraphicsLevels.Msaa = 0;
             GraphicsLevels.ScreenSamples = gameScreenSamples;
             GraphicsLevels.ScreenTakesAView = gameTakesAView;
+            GraphicsLevels.TexturesKeepSamples = gameTextures;
+            GraphicsLevels.ScreenKeepsSamples = gameScreen;
             GraphicsLevels.RestoreRenderScales();
             GraphicsLevels.Pipeline = gamePipeline;
             GraphicsLevels.Scale3D = scale3D;
@@ -695,6 +701,7 @@ namespace WolfArena.Game.Tests.World
                 ("a screen that cannot be drawn into", false, () => { MapLook.Apply(); GraphicsLevels.ScreenTakesAView = () => false; }, 1),
                 ("no world: the loading screen", false, () => { }, 1),
                 ("a level without samples", false, () => { MapLook.Apply(); high.msaaSampleCount = 1; }, 1),
+                ("OpenGL ES: no glow at the cost of the edges", true, () => { MapLook.Apply(); GraphicsLevels.TexturesKeepSamples = () => false; }, 4),
             };
             foreach (var row in table)
             {
@@ -743,6 +750,64 @@ namespace WolfArena.Game.Tests.World
             int samples = keeps ? 4 : 1;                            // CreateRenderTextureDescriptor
             bool texture = needsABlit || (samples > 1 && !resolves);        // RequiresIntermediateColorTexture
             Assert.That(GraphicsLevels.TakesAView(needsABlit, resolves, keeps), Is.EqualTo(!texture));
+        }
+
+        /// On a phone whose textures keep no samples (OpenGL ES: URP gives every view in a texture one, whatever its level asks
+        /// for) the glow would cost a level its smooth edges. They stay, in the screen's own buffer, and the glow goes: in the
+        /// lobby from MEDIUM up, in a match from HIGH up. A match on MEDIUM asks for none and glows, and so does a level whose
+        /// edges are steps in any case (a screen without samples, or one that URP does not draw into). The warm-up of a match's
+        /// effects draws as the match does.
+        [Test]
+        public void TheGlowNeverCostsALevelItsSmoothEdges([Values(0, 1, 2, 3)] int level)
+        {
+            GraphicsLevels.GpuSamples = Gpu(NoTwo);
+            GraphicsLevels.Pipeline = () => high;
+            high.msaaSampleCount = ArenaLookRules.Msaa(level);
+            var ctx = new GameObject("GraphicsLevelsTests ctx");
+            EffectsRunner effects = Effects.Scene(ctx.transform);
+            RenderTexture picture = null;
+            void OnEveryPhone(string what, int asked, Camera warm)
+            {
+                for (int phone = 0; phone < 8; phone++)
+                {
+                    bool textures = (phone & 1) != 0, keeps = (phone & 2) != 0, takes = (phone & 4) != 0;
+                    GraphicsLevels.TexturesKeepSamples = () => textures;
+                    GraphicsLevels.ScreenKeepsSamples = () => keeps;
+                    GraphicsLevels.ScreenTakesAView = () => takes;
+                    bool costs = asked > 1 && !textures && keeps && takes;
+                    string text = what + ", level " + level + ", textures keep samples " + textures + ", the screen " + keeps + ", it takes a view " + takes;
+                    bool glow = GlowPass.Draws(camera);
+                    Assert.That(glow, Is.EqualTo(level >= 1 && !costs), text);
+                    if (warm != null)
+                        Assert.That(GlowPass.Draws(warm), Is.EqualTo(glow), text + ": the warm-up");
+                    screen.Frame(high, glow, camera);
+                    Assert.That(screen.Samples, Is.EqualTo(costs ? 4 : 1), text + ": the screen's samples");
+                }
+            }
+            try
+            {
+                using (APhoneThatGlows(true))
+                {
+                    MapLook.Apply();
+                    MapLook.SetLevel(level);
+                    GraphicsLevels.Scale3D = 1f;                    // (full size: the glow alone decides)
+                    Effects.WarmUp(ctx.transform);
+                    Camera warm = effects.GetComponentInChildren<Camera>();
+                    picture = warm.targetTexture;
+                    OnEveryPhone("a match", ArenaLookRules.Msaa(level), warm);
+                    LobbyLook.Apply(level, Vector3.up, Color.grey);
+                    GraphicsLevels.Msaa = LobbyLookRules.Msaa(level);
+                    OnEveryPhone("the lobby", LobbyLookRules.Msaa(level), null);
+                }
+            }
+            finally
+            {
+                effects.Release();
+                UnityEngine.Object.DestroyImmediate(effects.gameObject);
+                UnityEngine.Object.DestroyImmediate(ctx);
+                if (picture != null)
+                    UnityEngine.Object.DestroyImmediate(picture);
+            }
         }
 
         /// A player's way through the game on a phone without 2 samples, frame by frame: every view of the 3D world has its

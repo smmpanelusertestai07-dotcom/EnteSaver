@@ -56,5 +56,6 @@ A phone short of memory that says nothing (no Godot source: "the phone's life" i
 
 Where this port differs, and why:
 - A phone on which no such picture works draws without the glow. Godot would draw into a buffer that is not complete.
+- A phone without Vulkan (OpenGL ES; what counts is that no picture keeps a view's samples) draws the glow only on levels that ask for no smooth edges: a match on MEDIUM. In the lobby from MEDIUM up and in a match from HIGH up it keeps its edges and leaves the glow out: the pipeline gives a view in a picture of its own one sample there, so both together cannot be had, and steps along every edge are seen sooner than a lamp that does not shine. Godot has both. GlowPass.cs Shows, GraphicsLevels.cs EdgesNeedTheScreen. Test: GraphicsLevelsTests TheGlowNeverCostsALevelItsSmoothEdges
 - Without the glow at full size the view is drawn straight into the screen, whose buffer then has the level's samples: one picture less to copy. Godot always draws its 3D buffer first.
 - Two pictures that Godot keeps as plain pixels are packed on the phone, the lobby's skyline and the muzzle flash: 5 MB, now 1.25, and no difference to be seen.
