@@ -5,14 +5,12 @@ using System.Globalization;
 namespace WolfArena.Core
 {
     /// <summary>
-    /// The game's version, the same numbers as the Godot game: project.godot application/config/version
-    /// and the Android version code (export_presets.cfg version/code, scripts/server_api.gd VERSION_CODE:
-    /// the number the server's cfg.min_version_code is compared with). They change together with every
-    /// release. Version and VersionCode are what the game REPORTS to the server, in every build (the owner's
-    /// decision (c) of 17 Dec: the Unity game is the Godot game's 1.14.1); the Android versionCode and version
-    /// name an APK carries are separate numbers, stamped into each build by WolfArena.EditorTools.ReleaseMode:
-    /// a test build's UnityVersionCode and UnityVersionName, a release build's the ones Tools/build_apk.sh
-    /// --release is given (ReleaseCodeProblem and ReleaseNameProblem say which it takes).
+    /// The game's versions. Version and VersionCode are the last Godot game's (project.godot application/config/version and
+    /// the Android version code: export_presets.cfg version/code, scripts/server_api.gd VERSION_CODE); Tools/check_project.py
+    /// holds them to its files. The Android versionCode and version name an APK of this game carries are separate numbers,
+    /// stamped into each build by WolfArena.EditorTools.ReleaseMode: a test build's UnityVersionCode and UnityVersionName, a
+    /// release build's the ones Tools/build_apk.sh --release is given (ReleaseCodeProblem and ReleaseNameProblem say which it
+    /// takes). What the game tells its server it is goes by those: Reported.
     /// </summary>
     public static class BuildInfo
     {
@@ -29,7 +27,8 @@ namespace WolfArena.Core
         public const int TestCodeBase = 1000;
         public const int UnityBuild = 2;
         public const int UnityVersionCode = TestCodeBase + UnityBuild;
-        public const string UnityVersionName = Version + "-unity.2";   // "-unity." + UnityBuild (a test checks)
+        public const string TestNameMark = "-unity.";
+        public const string UnityVersionName = Version + TestNameMark + "2";   // ... + UnityBuild (a test checks)
 
         /// <summary>
         /// The Android versionCodes test builds of the Unity game already went out with (com.lonewolf.arena.unity):
@@ -164,6 +163,44 @@ namespace WolfArena.Core
         {
             return string.Equals(packageId, ReleasePackage, StringComparison.Ordinal);
         }
+
+        /// <summary>
+        /// The version the game tells its server it has: hello's "ver" (WolfArena.Server.ServerApi.HelloBodyFor), which the server
+        /// keeps with the account. The installed app's own (SetInstalled): a release's version name, a test build's or the Editor's
+        /// name with its "-unity." mark. Version until the app is known: what the Godot game says (its goldens).
+        ///
+        /// THE RULES THAT COMPARE VERSIONS (Tests/Server/ServerVersionRulesTests.cs):
+        ///   by this name   PAID ROOMS NEED VERSION (the server's paid_min_version, server/src/settings.js verAtLeast): number by
+        ///                  number ("1.15" is "1.15.0"); a name with a mark is older than every minimum, and none set takes every game
+        ///   by the code    MINIMUM GAME VERSION (the server's min_version_code): the app says UPDATE NEEDED below it
+        ///                  (ServerApi.UpdateNeeded with InstalledCode); crash reports (server/diag/src/diag.js: code_max, the code a
+        ///                  crash is FIXED in); the next build on the download site (server/dl/tools/pack.sh); Android's own update
+        /// The numbers of the online matches (Cloud, MatchSearch) and of PLAY WITHOUT INTERNET (Lan) are protocol numbers, no
+        /// version's.
+        /// </summary>
+        public static string Reported { get; private set; } = Version;
+
+        /// <summary>
+        /// The app this code runs in, by its package and version name (Application.identifier and Application.version), given
+        /// before the first scene (WolfArena.UI.RoomsHooks), so before the first hello.
+        /// </summary>
+        public static void SetInstalled(string packageId, string versionName) => Reported = ReportedVersion(packageId, versionName);
+
+        /// <summary>
+        /// What an app installed as `packageId` `versionName` tells its server it is: a release (the release package with a plain
+        /// version name: what Tools/build_apk.sh --version-name was given) its own version name; every other app its name with the
+        /// test builds' mark ("1.14.1-unity.2", "...-LIVETEST", "...-TESTWORLD"), or UnityVersionName when it has none, so nothing
+        /// but a release ever passes for one.
+        /// </summary>
+        public static string ReportedVersion(string packageId, string versionName)
+        {
+            if (IsReleasePackage(packageId) && TryVersionNumbers(versionName, out _))
+                return versionName;
+            return versionName != null && versionName.StartsWith(Version + TestNameMark, StringComparison.Ordinal) ? versionName : UnityVersionName;
+        }
+
+        /// <summary>Reported as it is before the app is known (tests: the value outlives a play mode in the same Editor).</summary>
+        public static void ResetForTests() => Reported = Version;
 
         /// <summary>One version the real game's package went out with: its version name and Android versionCode.</summary>
         public readonly struct ShippedVersion

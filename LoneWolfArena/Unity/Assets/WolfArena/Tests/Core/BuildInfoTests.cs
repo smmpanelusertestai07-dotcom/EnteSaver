@@ -12,10 +12,60 @@ namespace WolfArena.Core.Tests
         [Test]
         public void VersionIsTheGodotGamesVersion()
         {
-            // project.godot application/config/version and export_presets.cfg version/code (1.14.1, 32): what the game
-            // reports to the server in every build, the release too (the owner's decision (c) of 17 Dec).
+            // project.godot application/config/version and export_presets.cfg version/code (1.14.1, 32): the last Godot
+            // game's. A release of this game has its own, above them (AReleaseTellsTheServerItsOwnVersionName).
             Assert.That(BuildInfo.Version, Is.EqualTo("1.14.1"));
             Assert.That(BuildInfo.VersionCode, Is.EqualTo(32));
+        }
+
+        // WHAT THE GAME TELLS ITS SERVER IT IS (BuildInfo.Reported: hello's "ver"), by what the app is installed as
+
+        [TearDown]
+        public void TheAppIsNotKnownAgain() => BuildInfo.ResetForTests();
+
+        [Test]
+        public void AReleaseTellsTheServerItsOwnVersionName()
+        {
+            // (every name Tools/build_apk.sh --version-name takes: ReleaseNameProblem)
+            foreach (string name in new[] { "1.14.1", "1.15.0", "1.15", "2.0.0", "1.14.1.1", "9999.9999.9999.9999" })
+            {
+                Assert.That(BuildInfo.ReleaseNameProblem(name), Is.Null, name);
+                Assert.That(BuildInfo.ReportedVersion(BuildInfo.ReleasePackage, name), Is.EqualTo(name));
+                BuildInfo.SetInstalled(BuildInfo.ReleasePackage, name);
+                Assert.That(BuildInfo.Reported, Is.EqualTo(name));
+            }
+        }
+
+        [Test]
+        public void TheEditorAndATestBuildNeverTellTheServerTheyAreARelease()
+        {
+            // Their own names ("1.14.1-unity.2": the Editor and the test app; its -LIVETEST and -TESTWORLD builds): no plain
+            // version name, so the server's list of players tells them from every release.
+            string live = BuildInfo.UnityVersionName + BuildInfo.LiveTestSuffix, world = BuildInfo.UnityVersionName + BuildInfo.TestWorldSuffix;
+            Assert.That(BuildInfo.ReportedVersion("com.lonewolf.arena.unity", BuildInfo.UnityVersionName), Is.EqualTo(BuildInfo.UnityVersionName));
+            Assert.That(BuildInfo.ReportedVersion("com.lonewolf.arena.unity", live), Is.EqualTo(live));
+            Assert.That(BuildInfo.ReportedVersion(BuildInfo.TestWorldPackage, world), Is.EqualTo(world));
+            // a plain name without the release's package, the release's package without a plain name, or nothing known: a test build
+            foreach (string package in new[] { "com.lonewolf.arena.unity", BuildInfo.TestWorldPackage, "com.lonewolf.arena ", "", null })
+            {
+                foreach (string name in new[] { "1.15.0", "1.14.1", "2.0", "", null })
+                    Assert.That(BuildInfo.ReportedVersion(package, name), Is.EqualTo(BuildInfo.UnityVersionName), (package ?? "(null)") + " " + (name ?? "(null)"));
+            }
+            foreach (string name in new[] { "1.15.0-rc1", "1", "v1.15.0", " 1.15.0", "1.15.0\n", "", null })
+                Assert.That(BuildInfo.ReportedVersion(BuildInfo.ReleasePackage, name), Is.EqualTo(BuildInfo.UnityVersionName), name ?? "(null)");
+        }
+
+        [Test]
+        public void ItIsTheGodotGamesVersionUntilTheAppIsKnown()
+        {
+            // (the goldens' hello is the Godot game's: Tests/Server/ServerSigningTests.cs)
+            Assert.That(BuildInfo.Reported, Is.EqualTo(BuildInfo.Version));
+            BuildInfo.SetInstalled(BuildInfo.ReleasePackage, "1.15.0");
+            Assert.That(BuildInfo.Reported, Is.EqualTo("1.15.0"));
+            BuildInfo.SetInstalled("com.lonewolf.arena.unity", BuildInfo.UnityVersionName);
+            Assert.That(BuildInfo.Reported, Is.EqualTo(BuildInfo.UnityVersionName));
+            BuildInfo.ResetForTests();
+            Assert.That(BuildInfo.Reported, Is.EqualTo(BuildInfo.Version));
         }
 
         [Test]

@@ -339,16 +339,16 @@ namespace WolfArena.Server
         /// Whether this build is too old for the server: the online parts say UPDATE NEEDED.
         public bool UpdateNeeded() => GV.Int(Cfg["min_version_code"]) > InstalledCode;
 
-        /// The versionCode this app is installed with (RoomsHooks.BackInLobby gives the phone's). VERSION_CODE until it is
-        /// known, and for a test build: its codes are above every release's (BuildInfo.TestCodeBase), so it stands for the
-        /// release it was made from.
+        /// The versionCode this app is installed with (RoomsHooks.BackInLobby gives the phone's). A test build's codes are above
+        /// every release's (BuildInfo.TestCodeBase): it stands for the newest release it knows (BuildInfo.HighestRelease: the
+        /// last Godot game's VERSION_CODE until a release of this game is in the table), and so does a code not known (yet).
         public long InstalledCode
         {
             get => installedCode;
-            set => installedCode = value >= 1 && value <= BuildInfo.TestCodeBase ? value : VERSION_CODE;
+            set => installedCode = value >= 1 && value <= BuildInfo.TestCodeBase ? value : BuildInfo.HighestRelease().Code;
         }
 
-        long installedCode = VERSION_CODE;
+        long installedCode = BuildInfo.HighestRelease().Code;
 
         /// Where the update is ("" no link; a build that opens no web page has none: ServerConfig.MayOpenPage).
         public string UpdateUrl() => ServerConfig.MayOpenPage ? GV.Str(Cfg["update_url"]) : "";

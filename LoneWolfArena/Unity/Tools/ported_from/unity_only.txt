@@ -202,10 +202,15 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   GodotReleases (every version/name and version/code the Godot game's export_presets.cfg went out with, from its
   history: 1.0.0 = 1, then 1.8.0 = 21 to 1.14.1 = 32), UnityReleases (each Unity release, added after it went out),
   IssuedTestCodes (every test APK code that went out: 31, 1001), TestCodeBase, UnityBuild, ReleaseCodeProblem,
-  ReleaseNameProblem. The version the game reports to the server stays Version and VersionCode (1.14.1 and 32: owner
-  decision (c), 17 Dec). ProjectSetup.Check: the project's package is the test app's, its code a test build's, no
+  ReleaseNameProblem. Version and VersionCode stay the last Godot game's (1.14.1 and 32: owner decision (c), 17 Dec);
+  the version the game tells its server (hello's "ver", which the server's paid_min_version is compared with) is the one
+  the app is installed with: BuildInfo.Reported, given by UI/Screens/Rooms/RoomsHooks.cs before the first scene. A
+  release says its --version-name (the Godot game: project.godot's), the Editor and a test build their name with its
+  "-unity." mark. BuildInfo.Reported lists every rule that compares versions. ProjectSetup.Check: the project's package is the test app's, its code a test build's, no
   project define holds WA_LIVE_WRITES. Tools/check_project.py release_switch_problems and release_table_problems.
-  Tests: Tests/Core/BuildInfoTests.cs (dotnet: the codes, the names, no two builds share a code), Tests/Editor/
+  Tests: Tests/Core/BuildInfoTests.cs (dotnet: the codes, the names, no two builds share a code, what each build tells
+  its server), Tests/Server/ServerVersionRulesTests.cs (each rule, the server's by its own code), Tests/App/
+  InstalledVersionTests.cs (PlayMode: before the first scene), Tests/Editor/
   ReleaseModeTests.cs and ProjectSetupTests.cs (EditMode), Dotnet/WolfArena.PlayerBuild.Tests (a test APK's
   LiveWrites is false), Dotnet/WolfArena.ReleaseBuild.Tests (the release's is true), Tools/test_build_apk.sh,
   test_uwrun.sh, test_release_fence.sh and test_check_project.py.

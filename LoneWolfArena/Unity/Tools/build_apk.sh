@@ -35,8 +35,9 @@
 # the key folder is read. uwrun passes them on with the keys alone (WA_RELEASE_VERSION_CODE and
 # WA_RELEASE_VERSION_NAME), and BuildTools makes that one build com.lonewolf.arena with that version and the
 # live-writes define (ServerConfig.LiveWrites: only the release writes to the live server); the APK must then carry
-# exactly that package, code and name. The version the game reports to the server stays BuildInfo.Version and
-# VersionCode. From the key folder (LW_KEY_DIR in env.sh: the owner's backup of release.keystore,
+# exactly that package, code and name. The game tells its server this very name (BuildInfo.Reported: the owner's PAID
+# ROOMS NEED VERSION is compared with it) and compares the owner's MINIMUM GAME VERSION with this very code.
+# From the key folder (LW_KEY_DIR in env.sh: the owner's backup of release.keystore,
 # release.pass and save_secret) it takes what the Godot build compiles into its game (build_keys.gd, for
 # autoload/guard.gd): the release certificate's SHA-256 (and LW_EXTRA_SIGNERS', as the Godot build) and the
 # save secret (save_secret without its spaces and newlines, as the Godot build reads it: 32 or more hex

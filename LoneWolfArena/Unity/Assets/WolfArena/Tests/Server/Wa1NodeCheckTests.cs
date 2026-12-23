@@ -234,7 +234,7 @@ namespace WolfArena.Server.Tests
         }
 
         /// node's path, from the PATH (null: not there).
-        static string NodeOnPath()
+        internal static string NodeOnPath()
         {
             string exe = Environment.OSVersion.Platform == PlatformID.Win32NT ? "node.exe" : "node";
             foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))

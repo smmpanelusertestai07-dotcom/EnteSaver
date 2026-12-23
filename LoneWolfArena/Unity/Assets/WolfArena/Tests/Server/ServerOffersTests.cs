@@ -65,17 +65,19 @@ namespace WolfArena.Server.Tests
             Assert.That(With(null).PickSize(4), Is.EqualTo(4));
         }
 
-        /// The release 33 of a server whose minimum is 33 plays; with the minimum 34 it must update. VERSION_CODE (what every
-        /// build says it is) is compared only while the installed code is not known, and for a test build, whose codes are above
-        /// every release's.
+        /// The release 33 of a server whose minimum is 33 plays; with the minimum 34 it must update. The newest release this
+        /// build knows (BuildInfo.HighestRelease) is compared only while the installed code is not known, and for a test build,
+        /// whose codes are above every release's.
         [Test]
         public void TheMinimumVersionIsComparedWithTheInstalledOne()
         {
             var api = new ServerApi(null, new TestClock(), null, null, null);
             void Minimum(long code) => api.SetCfg(ServerApi.CleanCfg(Dict("min_version_code", code)));
-            Assert.That(api.InstalledCode, Is.EqualTo(ServerApi.VERSION_CODE));
-            Minimum(ServerApi.VERSION_CODE + 1);
-            Assert.That(api.UpdateNeeded(), Is.True, "not known: this game's own number");
+            int newest = BuildInfo.HighestRelease().Code;
+            Assert.That(newest, Is.GreaterThanOrEqualTo(ServerApi.VERSION_CODE), "the last Godot game's, or a release's of this game");
+            Assert.That(api.InstalledCode, Is.EqualTo(newest));
+            Minimum(newest + 1);
+            Assert.That(api.UpdateNeeded(), Is.True, "not known: the newest release's");
             api.InstalledCode = 33;
             Assert.That(ServerApi.VERSION_CODE, Is.LessThan(33));
             Minimum(33);
@@ -85,7 +87,7 @@ namespace WolfArena.Server.Tests
             foreach (long none in new long[] { 0, -5, BuildInfo.UnityVersionCode })
             {
                 api.InstalledCode = none;
-                Assert.That(api.InstalledCode, Is.EqualTo(ServerApi.VERSION_CODE), "no release's code: " + none);
+                Assert.That(api.InstalledCode, Is.EqualTo(newest), "no release's code: " + none);
             }
         }
     }

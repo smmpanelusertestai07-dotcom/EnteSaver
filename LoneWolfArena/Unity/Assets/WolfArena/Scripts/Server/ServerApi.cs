@@ -112,10 +112,9 @@ namespace WolfArena.Server
         public const double CFG_SOON_S = 30.0;
         public const double CFG_NOW_S = 2.0;
         public static readonly IReadOnlyList<string> CFG_BAD_PATHS = new[] { "/v1/t/create", "/v1/buy", "/v1/withdraw" };
-        /// server_api.gd VERSION_CODE at the pin (BuildInfo.VersionCode): what this game says it is, in every build, a
-        /// release of the Unity game too. Godot compares the server's min_version_code with it; here the installed
-        /// app's own code is compared (InstalledCode), which a release of this game has above it.
-        /// (hello's "ver" is the version NAME, BuildInfo.Version: HelloBody.)
+        /// server_api.gd VERSION_CODE at the pin (BuildInfo.VersionCode): the last Godot game's. Godot compares the server's
+        /// min_version_code with it; here the installed app's own code is compared (InstalledCode), which a release of this
+        /// game has above it. (hello's "ver" is the version NAME, BuildInfo.Reported: HelloBody.)
         public const long VERSION_CODE = 32;
         /// What a setting may be (clean_cfg; at least what the server lets the owner set, server/src/settings.js):
         /// anything else is dropped, and a list left empty is the default.
@@ -467,9 +466,10 @@ namespace WolfArena.Server
         // ------------------------------------------------------------------ the account
 
         /// hello's body: the public key exactly as Cloud keeps it (the PEM text whose SHA-256 makes the id: the
-        /// server checks both), the name (1 to NAME_MAX printable characters) and the version NAME (Godot's
-        /// application/config/version: BuildInfo.Version, never the Unity test app's own). server_api.gd's is
-        /// static and reads the Game autoload's profile; here the GameState is given (none, in tests: "PLAYER").
+        /// server checks both), the name (1 to NAME_MAX printable characters) and the version NAME the app is installed
+        /// with (BuildInfo.Reported: a release's own, which the server's paid_min_version is compared with; a test build's
+        /// with its mark; Godot's application/config/version until the app is known). server_api.gd's is static and reads
+        /// the Game autoload's profile; here the GameState is given (none, in tests: "PLAYER").
         public static GDict HelloBody(ICloudLink cloud, GameState game)
         {
             return HelloBodyFor(cloud, game != null ? game.CleanName(GV.Str(game.Profile.Get("name", ""))) : "");
@@ -482,7 +482,7 @@ namespace WolfArena.Server
             var body = new GDict();
             body["pk"] = cloud != null ? cloud.PublicKeyPem() : "";
             body["name"] = who != "" ? who : "PLAYER";
-            body["ver"] = GStr.Left(BuildInfo.Version, (int)VER_MAX);
+            body["ver"] = GStr.Left(BuildInfo.Reported, (int)VER_MAX);
             return body;
         }
     }

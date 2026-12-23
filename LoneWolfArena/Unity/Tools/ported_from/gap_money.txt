@@ -29,8 +29,8 @@ Where this port differs, and why:
   UPDATE NEEDED   min_version_code is compared with the versionCode the app is installed with (ServerApi.InstalledCode, given by
     RoomsHooks.BackInLobby: the phone's PackageManager, the same read as App/Platform's FileStore.InstalledVersionCode), not with
     VERSION_CODE as in Godot, whose release carries that very number; a release of this game has its own above it. A test build
-    (codes above BuildInfo.TestCodeBase) is compared as VERSION_CODE. Test: ServerOffersTests
-    TheMinimumVersionIsComparedWithTheInstalledOne.
+    (codes above BuildInfo.TestCodeBase) is compared as the newest release it knows (BuildInfo.HighestRelease). Tests:
+    ServerOffersTests TheMinimumVersionIsComparedWithTheInstalledOne, ServerVersionRulesTests.
   THE SEAT OF A STARTED PAID MATCH   in Godot a paid match is phone to phone and begins with its room's START; here the match
     server keeps a seat for every player of the START's roster for a minute, and a player's fee is in the match from the START
     on. So the challenge stays the phone's for ServerApi.SEAT_S (60 s) after its START whatever its room shows (its host closed
