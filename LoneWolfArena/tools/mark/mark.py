@@ -31,7 +31,8 @@ game's (UiArtTests), the panel's test that names the sign's colours, the licence
 WHEN IT STOPS with a plain sentence, and nothing is written (exit 2): a file is missing or no drawing, holds letters in a font
 that is not here, runs out of its frame or brings its own ground; the sign leaves the safe zone, or too little of its outline
 stands out on its ground, on a dark or on a light one; the logo is too wide for the lobby's bar; the one-colour sign has two
-colours, is half see-through, is another sign, or loses what the sign shows by colour.
+colours, is half see-through, is another sign, or loses what the sign shows by colour. The same when a file cannot be written:
+those before it get their old bytes back, so the sign is never half in its places.
 Exit 3: done, but something is open (it says what). Its test: python3 tools/mark/test_mark.py"""
 from __future__ import annotations
 
@@ -91,9 +92,11 @@ COLOUR = {"fill", "stroke", "stop-color"}
 PLACE = {"x", "y", "width", "height"}
 SAYS = COLOUR | PLACE | set("""d points rx ry cx cy r x1 y1 x2 y2 fx fy transform opacity fill-opacity fill-rule clip-rule clip-path
     mask stroke-width stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset stroke-opacity offset
-    stop-opacity gradientUnits gradientTransform spreadMethod clipPathUnits maskUnits maskContentUnits display visibility id""".split())
+    stop-opacity gradientUnits gradientTransform spreadMethod clipPathUnits maskUnits maskContentUnits display visibility
+    paint-order id""".split())
 SAYS_LETTERS = set("""font-family font-size font-weight font-style letter-spacing text-anchor dominant-baseline dx dy
     textLength""".split())
+LOST = {"transform-origin", "vector-effect", "mix-blend-mode", "marker", "marker-start", "marker-mid", "marker-end"}
 NO_NAME = {"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "inherit", ""}
 SHOWN_TWICE = ("The admin panel shows the sign twice on one page, and as soon as the first is hidden the second loses what it "
                "takes from there by name: draw the cut or shaded shapes themselves")
@@ -199,10 +202,13 @@ class Drawing:
                 raise Wrong("%s holds %s." % (self.name, WHY_NOT["filter"]))
             if k.startswith("on"):
                 raise Wrong("%s holds %s (%s)." % (self.name, WHY_NOT["script"], k))
+            if k in LOST and v not in ("none", "normal", "0", "0 0", "0px 0px"):
+                raise Wrong("%s says %s=\"%s\", which this tool does not know, and without it the drawing is another one: draw the "
+                            "shapes as they look." % (self.name, k, v))
             if k == "href" or k in SAYS and not (k == "id" and self.web) or tag in LETTERS and k in SAYS_LETTERS:
                 if k in COLOUR and v not in ("none", "inherit", "transparent") and "url(" not in v:
                     v = self.colour(v)
-                elif k in PLACE or k == "transform" or k in ("d", "points") and not re.search("[aA]", v):
+                elif k in PLACE or k in ("d", "points") and not re.search("[aA]", v):
                     v = short(v)                                                # an arc's flags may stand without a space: left alone
                 out += " %s=%s" % (k, quoteattr(v))
         return out
@@ -911,10 +917,12 @@ def run(args):
             data[name] = mark.data(name) if mark.same(name, new) else new
         data.update({name: text.encode() for name, text in told(mark, data).items()})
         changed = {name: new for name, new in data.items() if mark.data(name) != new}
+        if args.write:
+            put_all(mark, changed)
         for name in data:
             print("%-5s  %s" % ("same" if name not in changed else "NEW" if args.write else "OTHER", name))
         if args.write:
-            write(mark, changed)
+            tell_the_download_page(mark, changed)
         if not changed:
             print("all of it is in place")
     for line in mark.open:
@@ -922,12 +930,42 @@ def run(args):
     return (3 if mark.open else 0) if args.write else 1 if args.check and changed else 0
 
 
-def write(mark, changed):
-    for name, new in changed.items():
-        os.makedirs(os.path.dirname(mark.path(name)), exist_ok=True)
-        with open(mark.path(name), "wb") as f:
-            f.write(new)
-    if any(name.startswith(SERVER + "dl/site/") for name in changed):           # the page's worker keeps its files' sums
+def put_all(mark, files):
+    """All of `files` (path -> bytes) or none: each is made beside its place first (.tmp: a Unity that is open looks away), then
+    they take their places. When one cannot, those that have taken theirs get their old bytes back."""
+    old, beside = {name: mark.data(name) for name in files}, {name: mark.path(name) + ".tmp" for name in files}
+
+    def make(name, data):
+        with open(beside[name], "wb") as f:
+            f.write(data)
+
+    name = ""
+    try:
+        for name, data in files.items():
+            os.makedirs(os.path.dirname(beside[name]), exist_ok=True)
+            make(name, data)
+        for name in files:
+            os.replace(beside[name], mark.path(name))
+    except BaseException as e:
+        for back, data in old.items():
+            if mark.data(back) != data:
+                if data is None:
+                    os.remove(mark.path(back))
+                else:
+                    make(back, data)
+                    os.replace(beside[back], mark.path(back))
+        if isinstance(e, OSError):
+            raise Wrong("%s could not be written (%s): every file is as it was." % (name, e.strerror)) from None
+        raise
+    finally:
+        for at in beside.values():
+            if os.path.exists(at):
+                os.remove(at)
+
+
+def tell_the_download_page(mark, changed):
+    """Its worker keeps the sums of its files."""
+    if any(name.startswith(SERVER + "dl/site/") for name in changed):
         try:
             subprocess.run(["node", "dl/tools/site_assets.mjs"], cwd=mark.path(SERVER), check=True, stdout=subprocess.DEVNULL)
             print("NEW    %sdl/src/assets.js" % SERVER)
@@ -945,7 +983,7 @@ def main(argv):
     p.add_argument("--root", default=ROOT)
     try:
         return run(p.parse_args(argv))
-    except Wrong as e:
+    except (Wrong, OSError, UnicodeDecodeError) as e:                           # the last two: a file that nobody can read or write
         print("mark.py: %s" % e, file=sys.stderr)
         return 2
 

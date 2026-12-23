@@ -542,7 +542,7 @@ PISTOL_LINES = [[(61, 24), (68, 44)], [(73, 24), (80, 44)], [(85, 24), (92, 44)]
 
 
 def neon_sign(b):
-    """A neon sign on a wet brick wall: one of our own pistols in teal tubes, a vermilion arrow under it."""
+    """A neon sign on a wet brick wall: one of our own pistols in teal tubes, a straight vermilion arrow under it."""
     k, ox, oy = 0.79, -2.5, 27.0
 
     def at(p):
@@ -550,8 +550,10 @@ def neon_sign(b):
     wide = 4.2
     teal = [(curve(at(PISTOL_SLIDE), 8, True), 1.0, None), (curve(at(PISTOL_FRAME), 8), 1.0, None)]
     red = [(curve(at(p), 6), 0.86, None) for p in PISTOL_LINES]
-    shaft = curve([(34, 214), (60, 224), (110, 227), (160, 221), (200, 207)], 10)
-    red += [(shaft, 1.25, None), (curve([(183, 193, 1), (214, 201.5, 1), (194, 226, 1)], 4), 1.25, None)]
+    # the arrow is a straight one with corners, as sign makers bend them; a round one under a word or a thing is a shop's sign
+    y, tail, neck, tip = 215, 43, 177, 216
+    red += [(curve([(neck, y - 9, 1), (tail, y - 9, 1), (tail + 13, y, 1), (tail, y + 9, 1), (neck, y + 9, 1), (neck, y + 23, 1), (tip, y, 1), (neck, y - 23, 1), (neck, y - 9, 1)], 6), 1.1, None),
+            (curve([(tail + 34, y, 1), (neck + 9, y, 1)], 4), 0.8, None)]
     t = b.lines(teal, wide)
     r = b.lines(red, wide)
     tubes = np.maximum(t, r)
@@ -789,7 +791,7 @@ def round_(b, m, reach, k=0.75):
 
 
 def downpour(b):
-    """A rain hood from the front, the face in its shadow, two eyes that catch the light, rain running down."""
+    """A rain hood from the front, half the face lost in its shadow, two eyes that catch the light, rain running down."""
     b.col[:] = ramp([(0.0, lin("A9C2C0")), (0.24, lin("7C9A9C")), (0.60, lin("33545D")), (1.0, lin("0E222B"))], np.hypot((b.x - 58) / 225, (b.y - 40) / 255))
     b.col *= (1 + 0.34 * b.noise(41, 110, 0.6, 5, (1.5, 0.7)))[..., None]
     b.glow(rain(b, 42, 230, 0.16, (14, 38), 0.8), lin("B9D3D2"), 0.15)
@@ -802,7 +804,7 @@ def downpour(b):
     def cloth(poly, deep, folds, seed, k=1.0):
         m = b.shape(poly)
         outline(b, m, 3.0)
-        h = round_(b, m, deep) + creases(b, folds) + b.noise(seed, 60, 0.42, 3) * 2.6
+        h = b.blur(round_(b, m, deep), 1.5) + creases(b, folds) + b.noise(seed, 60, 0.42, 3) * 2.6
         wet = drops(b, seed + 1, b.depth(m, 5) > 4.5, 130, (0.8, 2.0))
         c = b.lit(b.normals(h + wet * 0.8, 1.15), coat * k * (1 + 0.12 * b.noise(seed + 2, 9, 0.6, 3))[..., None], rims=rims, **key)
         b.put(b.soft(m), c)
@@ -811,7 +813,7 @@ def downpour(b):
           [([(20, 264), (50, 234), (86, 210)], 8, 4.4), ([(236, 264), (206, 234), (170, 210)], 8, 4.4), ([(74, 264), (90, 238), (104, 220)], 6, 3.0),
            ([(182, 264), (166, 238), (152, 220)], 6, 3.0)], 51)
     hood = curve([(128, 9), (112, 13), (84, 30), (61, 58), (47, 94), (42, 134), (48, 172), (62, 204), (88, 224), (128, 231), (168, 224), (194, 204),
-                  (208, 172), (214, 134), (209, 94), (195, 58), (172, 30), (144, 13)], 8, True)
+                  (208, 172), (214, 134), (209, 94), (195, 58), (172, 30), (144, 13)], 24, True)
     face = curve([(128, 48), (112, 56), (93, 76), (81, 104), (78, 138), (86, 170), (103, 195), (128, 204), (153, 195), (170, 170), (178, 138), (175, 104),
                   (163, 76), (144, 56)], 8, True)
     m = cloth(hood, 24, [([(63, 78), (76, 60), (98, 40)], 8, 4.6), ([(50, 134), (62, 108), (80, 86)], 8, 4.4), ([(62, 200), (68, 176), (77, 156)], 7, 3.6),
@@ -836,21 +838,23 @@ def downpour(b):
         hh += 3.4 * np.exp(-(((b.x - ex) / 13) ** 2 + ((b.y - 109 - abs(ex - 128) * 0.02) / 3.6) ** 2))              # the brows
     hh += 3.4 * np.exp(-(((b.x - 128) / 12) ** 2 + ((b.y - 172.5) / 2.8) ** 2)) + 2.4 * np.exp(-(((b.x - 128) / 12) ** 2 + ((b.y - 166) / 2.0) ** 2)) \
         - 3.6 * np.exp(-(((b.x - 128) / 13) ** 2 + ((b.y - 169) / 1.1) ** 2))                                       # the mouth
-    c = b.lit(b.normals(b.blur(hh, 1.3), 1.05), lin("7F7268") * np.ones_like(b.col), key=(-0.80, -0.30, 0.52), key_c=(0.76, 0.98, 1.02), key_k=0.50, wrap=0.12,
-              amb=(0.006, 0.010, 0.012), rims=[((-1.0, 0.1), lin("A9CBCB"), 0.40, 0.9), ((1.0, 0.1), TEAL, 0.22, 1.0)])
-    deep = smooth(92, 146, b.y) * (0.30 + 0.70 * smooth(182, 104, b.x))
+    # wet skin with stubble; the light comes from the left only and the other half stays in the dark
+    skin = lin("8A7364") * (1 + 0.10 * b.noise(71, 9, 0.6, 3) - 0.55 * smooth(150, 172, b.y + 0.10 * np.abs(b.x - 128)) * (0.75 + 0.6 * b.noise(72, 1.6, 0.7, 2)))[..., None]
+    c = b.lit(b.normals(b.blur(hh, 1.2), 1.12), skin, key=(-0.90, -0.26, 0.34), key_c=(0.80, 0.99, 1.02), key_k=0.82, wrap=0.03, amb=(0.004, 0.007, 0.009), spec=0.28, gloss=16,
+              rims=[((-1.0, 0.0), lin("B9D8D6"), 0.45, 0.9), ((1.0, 0.1), TEAL, 0.16, 1.2)])
+    deep = smooth(96, 138, b.y) * (0.06 + 0.94 * smooth(143, 98, b.x))
     b.put(inside * b.soft(head, 1.4) * np.clip(deep, 0, 1), c)
-    # the eyes: narrow, wet, one light in each
-    for ex, s in ((108, 1), (148, -1)):
-        e = b.shape(curve([(ex - 10, 120.6 - 0.9 * s, 1), (ex - 3.5, 117.0 + 0.9 * s), (ex + 3.5, 117.0 - 0.9 * s), (ex + 10, 120.6 + 0.9 * s, 1), (ex + 3.5, 123.8), (ex - 3.5, 123.8)][::1], 8, True))
-        b.put(b.blur(e, 1.6) * 0.8, lin("05090B"))
-        b.put(b.soft(e, 0.4), ramp([(0.0, lin("C6DCD8")), (0.55, lin("7E9FA0")), (1.0, lin("2A444C"))], np.hypot((b.x - ex + 4) / 14, (b.y - 121) / 8)))
-        iris = b.disc(ex + 0.6, 119.8, 4.4) * e
-        b.put(iris, ramp([(0.0, lin("04100F")), (0.40, lin("04100F")), (0.52, lin("14C4B4")), (1.0, lin("0A5654"))], b.far(ex + 0.6, 119.8) / 4.4))
-        b.put(b.disc(ex - 1.1, 118.9, 1.45) * e, lin("FFFFFF") * 2.2)
-        b.put(b.edge(e, 0, -1.3) * 0.9, lin("020608"))
-        b.glow(b.blur(e, 3.2), lin("7FE6DA"), 0.42)
-        b.glow(b.blur(e, 9), TEAL, 0.38)
+    # the eyes: narrow, wet, deep under the brows; the left one catches more of the light
+    for ex, s, much in ((108, 1, 1.0), (148, -1, 0.80)):
+        e = b.shape(curve([(ex - 9.5, 121.0 - 0.7 * s, 1), (ex - 3.5, 118.0 + 0.8 * s), (ex + 3.5, 118.0 - 0.8 * s), (ex + 9.5, 121.0 + 0.7 * s, 1), (ex + 3.5, 123.7), (ex - 3.5, 123.7)], 8, True))
+        b.put(b.blur(e, 2.2) * 0.9, lin("04080A"))
+        b.put(b.soft(e, 0.45), ramp([(0.0, lin("B9CFCB")), (0.55, lin("5F7B7D")), (1.0, lin("0B1A20"))], np.hypot((b.x - ex + 4) / 12, (b.y - 121) / 7)) * much)
+        iris = b.disc(ex + 0.4, 120.2, 4.1) * e
+        b.put(iris, ramp([(0.0, lin("020707")), (0.42, lin("020707")), (0.56, lin("12B5A6") * much), (1.0, lin("08413F"))], b.far(ex + 0.4, 120.2) / 4.1))
+        b.put(b.disc(ex - 1.2, 119.4, 1.35) * e, lin("FFFFFF") * 2.0 * much)
+        b.put(b.edge(e, 0, -1.7) * 0.95, lin("020608"))
+        b.glow(b.blur(e, 3.2), lin("7FE6DA"), 0.40 * much)
+        b.glow(b.blur(e, 9), TEAL, 0.34 * much)
     b.dim(inside * smooth(114, 90, b.y), 0.9)
     # the cords of the hood
     for x, y1, sway in ((101, 246, -5), (155, 238, 5)):
@@ -1112,6 +1116,31 @@ def puffs(b, many, seed, warp=9.0, size=34, fine=0.35, octaves=5):
     return h
 
 
+def smoke(b, many, seed, swirl, wind, fine=0.40, steps=14):
+    """Smoke: soft balls [(x, y, r, how thick)] that the air has drawn out into wisps; how thick it is in each cell. swirl: how
+    wide the air's whirls are, wind: how far it has carried the smoke (points)."""
+    air = b.noise(seed, swirl, 0.50, 4)
+    gy, gx = np.gradient(air * b.ss)
+    k = wind / steps / (np.sqrt((gx * gx + gy * gy).mean()) + 1e-6)
+    x, y = b.x.copy(), b.y.copy()
+
+    def there():
+        return np.clip((y * b.ss - b.oy).astype(int), 0, b.H - 1), np.clip((x * b.ss - b.ox).astype(int), 0, b.W - 1)
+    for _ in range(steps):                                                     # back along the air to where each bit came from
+        at = there()
+        x, y = x - gy[at] * k, y + gx[at] * k
+    thick = np.zeros((b.H, b.W), F)
+    for cx, cy, r, much in many:
+        thick += much * np.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (r * r))
+    return b.blur(np.clip(thick * (1 + fine * b.noise(seed + 1, 22, 0.62, 5)[there()]), 0, None), 0.9)
+
+
+def lit_smoke(b, thick, dark, colour, light):
+    """How much of what is behind it the smoke covers, and its colour: bright where the light from the upper left comes in."""
+    before = b.shift(b.blur(thick, 3.5), 7, 9) + 0.6 * b.shift(b.blur(thick, 7), 15.4, 19.8)
+    return 1 - np.exp(-2.0 * thick), ramp([(0.0, dark), (0.45, colour), (1.0, light)], np.exp(-1.5 * before))
+
+
 def toxic(b):
     """A black hood, a gas mask with two green eyes, green smoke behind him before a tiled wall."""
     green, pale = lin("4FD12F"), lin("C8F6A0")
@@ -1132,22 +1161,17 @@ def toxic(b):
     alb = alb * (1 - gone)[..., None] + lin("3B3A2C") * gone[..., None]
     b.col[:] = b.lit(n, alb, key=(-0.5, -0.62, 0.60), key_c=(0.92, 1.0, 0.82), key_k=0.62, amb=(0.018, 0.026, 0.016), spec=0.55 * (1 - gone) * tile, gloss=42)
     b.col *= (1.05 - 0.90 * smooth(20, 235, np.hypot(b.x - 40, b.y - 10)))[..., None]
-    # the smoke: rolling up on both sides, the far cloud darker
+    # the smoke: it rolls up on both sides, the far cloud darker
     rng = np.random.default_rng(14)
-
-    def cloud(many, seed, colour, deep, soft, light=1.0):
-        h = b.blur(puffs(b, many, seed, 12, 52, 0.10, 3), soft)
-        thick = np.clip(h / deep, 0, 1) ** 1.35
-        c = b.lit(b.normals(h, 0.95), colour * np.ones_like(b.col), key=(-0.45, -0.78, 0.34), key_c=(0.95, 1.0, 0.72), key_k=0.95 * light, amb=(0.030, 0.075, 0.018), wrap=0.30)
-        return thick, c
-    for layer, (k, colour, light) in enumerate(((0.80, lin("2C5E22"), 0.8), (0.86, lin("4C9A32"), 1.0))):
+    near = lin("143619"), lin("479332"), lin("BDEE8A")
+    for layer, colours, k in ((0, (lin("0E2412"), lin("2A5F26"), lin("5E9A48")), 0.85), (1, near, 1.0)):
         many = []
         for sd in (-1, 1):
-            for i in range(17):
-                y = 262 - i * (12.5 - 3.4 * layer)
-                many.append((128 + sd * (rng.uniform(84, 140) - 0.10 * (262 - y)), y, rng.uniform(17, 33) * (0.60 + 0.5 * (y - 40) / 220)))
-        thick, c = cloud(many, 30 + layer * 7, colour, 17, 2.2, light)
-        b.put(thick * k, c)
+            for i in range(15):
+                t = i / 14
+                many.append((128 + sd * (120 - 26 * t + rng.uniform(-20, 20)), 270 - t * (222 - 46 * layer), rng.uniform(18, 34) * (1.0 - 0.45 * t), rng.uniform(0.5, 1.0) * (1.0 - 0.42 * t)))
+        m, c = lit_smoke(b, smoke(b, many, 30 + 7 * layer, 76, 27), *colours)
+        b.put(m * k, c)
     lights = dict(key=(-0.55, -0.62, 0.55), key_c=(0.86, 1.0, 0.86), amb=(0.010, 0.016, 0.010))
     rims = [((-1.0, -0.3), lin("A8E890"), 0.34, 1.3), ((1.0, -0.1), lin("4FD12F"), 0.75, 1.3)]
     # the hood
@@ -1213,9 +1237,9 @@ def toxic(b):
     b.put(b.soft(m), b.lit(n, alb, key_k=1.15, spec=0.45, gloss=16, rims=rims, **lights))
     b.glow(b.edge(m, 0, -1.4), lin("B8D8BC"), 0.35)
     # the smoke that drifts in front of him
-    many = [(x + rng.uniform(-6, 6), rng.uniform(244, 266) - 14 * abs(x - 128) / 128, rng.uniform(18, 30)) for x in range(-10, 270, 16)]
-    thick, c = cloud(many, 60, lin("58A83A"), 18, 2.4)
-    b.put(thick * 0.86 * smooth(200, 244, b.y), c)
+    many = [(x + rng.uniform(-8, 8), rng.uniform(252, 270) - 24 * (abs(x - 128) / 128) ** 2, rng.uniform(16, 26), rng.uniform(0.6, 1.2)) for x in range(-6, 266, 17)]
+    m, c = lit_smoke(b, smoke(b, many, 61, 66, 24), *near)
+    b.put(m * smooth(200, 242, b.y), c)
     return b.picture(107, 0.34)
 
 
@@ -1343,6 +1367,22 @@ def visor(b):
 
 
 # ================================================================ the name cards: the name stands on the left, so it stays calm
+def gravel(b, seed, top, foot, eye, near, count):
+    """Broken stone on the ground from y = top to foot, bigger towards us (eye: the height of the horizon, near: a stone's
+    size at the foot): how bright each stone is, and its edge that looks to the upper right."""
+    rng = np.random.default_rng(seed)
+    (tone, dt), (edge, de) = b._im(), b._im()
+    for y in np.sort(top + (foot - top) * rng.uniform(0, 1, count) ** 0.80):
+        r = near * (y - eye) / (foot - eye) * rng.uniform(0.55, 1.25)
+        x, n = rng.uniform(-3, b.w + 3), int(rng.integers(5, 8))
+        pts = [(x + math.cos(v) * r * rng.uniform(0.8, 1.15), y + math.sin(v) * r * 0.66 * rng.uniform(0.8, 1.15)) for v in np.sort(rng.uniform(0, 2 * math.pi, n))]
+        dt.polygon(b._px([(px, py + r * 0.35) for px, py in pts]), fill=6)                        # its shadow
+        dt.polygon(b._px(pts), fill=int(rng.uniform(70, 235)))
+        de.polygon(b._px(pts), fill=0)
+        de.line(b._px([(x + math.cos(v) * r * 0.86, y + math.sin(v) * r * 0.56) for v in (-1.9, -1.2, -0.5, 0.1)]), fill=int(rng.uniform(60, 255)), width=max(1, int(r * b.ss * 0.34)))
+    return np.asarray(tone, F) / 255.0, np.asarray(edge, F) / 255.0
+
+
 def night_train(b):
     """A night train comes out of blue mist; its lamp throws a cone of light to the left."""
     vx, vy = 724.0, 103.0                                                                       # where its lines run together
@@ -1358,8 +1398,8 @@ def night_train(b):
     # the ground: ballast, wet
     ground = smooth(131, 134, b.y)
     floor = ramp([(0.0, lin("22404A")), (0.35, lin("14262D")), (1.0, lin("0A1418"))], (b.y - 131) / 69)
-    stone = b.noise(11, 3.6, 0.8, 3, (2.0, 0.75)) * 0.8 + b.noise(12, 26, 0.6, 3, (2.6, 0.7)) * 0.35
-    b.put(ground, floor * (1 + 0.55 * stone * smooth(131, 180, b.y))[..., None])
+    stone, shine = gravel(b, 11, 131, 202, 98, 3.3, 7000)
+    b.put(ground, floor * (1 + 1.35 * (stone - 0.45) * smooth(131, 150, b.y) * (0.35 + 0.65 * np.exp(-((b.x - 330) / 170) ** 2)))[..., None])
 
     def way(x0, y0, t):
         """The point `t` times as far from the vanishing point as (x0, y0)."""
@@ -1379,7 +1419,7 @@ def night_train(b):
         rail = b.shape([p, q, (q[0] + w * 2.2, q[1] + w * 0.4), (p[0] + w, p[1])])
         b.put(b.soft(rail), lin("2A3A3E"))
         b.glow(b.soft(b.edge(rail, -0.5, -0.8), 0.3) * (0.30 + 1.0 * np.exp(-np.abs(b.x - 330) / 70)), lin("FFE2AE"), 1.0)
-    b.glow(lit_ground * ground * (0.65 + 0.7 * np.clip(stone, -0.6, 1)), lin("F2DDB8"), 0.17)
+    b.glow(lit_ground * ground * (0.30 + 0.85 * stone + 1.1 * shine), lin("F2DDB8"), 0.15)
 
     # the train: a front turned a little to us, its side running back into the mist
     front = [(362, 47), (372, 40), (420, 34), (432, 40), (432, 160), (362, 153)]
@@ -1458,14 +1498,16 @@ def night_train(b):
     far_c = smooth(20, 230, d)[..., None]
     b.glow(cone * thick, lin("FFE9C0") * (1 - far_c) + lin("9CC3D2") * far_c, 0.60)
     b.glow(np.exp(-(np.abs(a) / 0.40) ** 2) * (b.x < lamp[0] + 4) * np.exp(-d / 110) * thick, lin("BFD8DA"), 0.12)
+    paint = b.soft(b.shape(front))
+    clear = 1 - 0.80 * paint * smooth(9, 24, d)                                                  # the light hangs in the mist, not before the paint
     b.glow(b.blur(bulb, 5), lin("FFE0A0"), 1.9)
-    b.glow(b.blur(bulb, 16), lin("FFDDA8"), 1.4)
-    b.glow(np.exp(-d / 40), lin("CFE4E8"), 0.22)
+    b.glow(b.blur(bulb, 16) * clear, lin("FFDDA8"), 1.4)
+    b.glow(np.exp(-d / 40) * clear, lin("CFE4E8"), 0.22)
     ray = np.exp(-np.abs(b.y - lamp[1]) / 0.7) * np.exp(-np.abs(b.x - lamp[0]) / 30) + np.exp(-np.abs(b.x - lamp[0]) / 0.6) * np.exp(-np.abs(b.y - lamp[1]) / 11)
     b.glow(ray, lin("FFF0D0"), 0.45)
     # mist that lies over the track and round its far end
     low = np.exp(-((b.y - 150 - 6 * b.noise(31, 120, 0.5, 3)) / 17) ** 2) * (0.6 + 0.6 * b.noise(32, 90, 0.6, 5, (2.6, 0.7)))
-    b.put(np.clip(low, 0, 1) * smooth(170, 330, b.x) * 0.36, mist_c * 1.15)
+    b.put(np.clip(low, 0, 1) * smooth(170, 330, b.x) * 0.36 * (1 - 0.7 * paint), mist_c * 1.15)
     b.put(smooth(505, 610, b.x + 18 * haze) * 0.55, mist_c * 1.05)
     return b.picture(201, 0.22, sat=1.04)
 
@@ -1575,6 +1617,27 @@ def lightning(seed, p0, p1, rough=0.24, branches=5):
     return many
 
 
+def cumulus(b, rng, balls, seed, levels=2, per=7, k=0.46, warp=7.0):
+    """Heaped cloud: on every ball [(x, y, r)] smaller ones, and on these smaller ones again, their edges torn a little by
+    noise; how high it stands towards the eye."""
+    last = [(x, y, 0.0, r) for x, y, r in balls]
+    heap = list(last)
+    for _ in range(levels):
+        last = [(x + math.cos(a) * d * r, y + math.sin(a) * d * r * 0.92, z + 0.86 * r * math.sqrt(1 - d * d), r * k * rng.uniform(0.7, 1.3))
+                for x, y, z, r in last for a, d in [(rng.uniform(0, 2 * math.pi), math.sqrt(rng.uniform(0.12, 0.98))) for _ in range(per)]]
+        heap += last
+    X = b.x + b.noise(seed, 46, 0.55, 4) * warp + b.noise(seed + 1, 9, 0.6, 3) * warp * 0.22
+    Y = b.y + b.noise(seed + 2, 46, 0.55, 4) * warp + b.noise(seed + 3, 9, 0.6, 3) * warp * 0.22
+    h = np.zeros((b.H, b.W), F)
+    for x, y, z, r in heap:
+        R = r + warp * 1.7
+        x0, x1, y0, y1 = max(0, int((x - R) * b.ss)), min(b.W, int((x + R) * b.ss) + 1), max(0, int((y - R) * b.ss)), min(b.H, int((y + R) * b.ss) + 1)
+        if x1 > x0 and y1 > y0:
+            d = ((X[y0:y1, x0:x1] - x) ** 2 + (Y[y0:y1, x0:x1] - y) ** 2) / (r * r)
+            np.maximum(h[y0:y1, x0:x1], np.where(d < 1, z + r * np.sqrt(np.clip(1 - d, 0, 1)), 0), out=h[y0:y1, x0:x1])
+    return h
+
+
 def thunderhead(b):
     """Slate storm clouds, power line towers and a palm in the wind, one bolt."""
     ground = 178.0
@@ -1586,30 +1649,29 @@ def thunderhead(b):
     # rain that hangs under the clouds
     veil = b.noise(5, 60, 0.6, 4, (0.7, 7.0)) * 0.5 + 0.5
     b.put(np.clip(veil, 0, 1) * smooth(60, 120, b.y) * smooth(ground, 130, b.y) * (0.25 + 0.5 * np.exp(-((b.x - 330) / 110) ** 2)), lin("24373D"), 0.8)
-    # the clouds: three heaps, the near one darkest below and lit where the bolt starts
+    # the clouds: three heaps, the far one the lightest; large forms, on them smaller heads, all lit where the bolt starts
     rng = np.random.default_rng(7)
-    flash = np.hypot((b.x - root[0]) / 1.5, b.y - root[1] + 6)
-    for layer, (top, foot, dark, light, warp) in enumerate(((-30, 66, "3B4C52", 0.8, 16), (-24, 84, "2C3B41", 1.0, 14), (-20, 70, "1F2B30", 0.9, 12))):
+    flash_ = np.hypot((b.x - root[0]) / 1.5, b.y - root[1] + 6)
+    for layer, (top, foot, dark, light) in enumerate(((-26, 78, "4D6066", 0.95), (-28, 62, "35474E", 1.0), (-30, 34, "212E34", 0.95))):
         many = []
-        for _ in range(58):
-            x = rng.uniform(150 - 40 * layer, 640)
-            y = rng.uniform(top, foot - 24 * abs(x - 440) / 300 - 10 * (layer == 2))
-            many.append((x, y, rng.uniform(17, 38) * (0.75 + 0.35 * smooth(200, 460, x))))
-        for x in range(-20, 220, 26):
-            many.append((x, rng.uniform(-24, 6), rng.uniform(18, 30)))
-        h = puffs(b, many, 40 + layer * 5, warp, 56, 0.17, 4)
-        thick = np.clip(h / 11, 0, 1) ** 1.2
-        n = b.normals(b.blur(h, 1.7), 0.95)
-        c = b.lit(n, lin(dark) * np.ones_like(b.col), key=(-0.35, -0.85, 0.40), key_c=(0.88, 1.0, 1.05), key_k=1.15 * light, amb=(0.16, 0.19, 0.21), wrap=0.25)
-        c = c + np.clip(n[..., 1], 0, 1)[..., None] * lin("C98A50") * (0.18 * np.exp(-((b.x - 520) / 130) ** 2))[..., None]      # warm from below
-        inside = np.exp(-flash / 34) * 1.2 + np.exp(-flash / 88) * 0.32
-        way_ = np.clip(0.62 - 0.5 * n[..., 2] + 0.55 * np.clip(-(n[..., 0] * (b.x - root[0]) + n[..., 1] * (b.y - root[1] + 4)) / (flash + 12), -1, 1), 0.05, 1.3)
+        for _ in range(34):
+            x = rng.uniform(140 - 30 * layer, 640)
+            many.append((x, rng.uniform(top, foot - 26 * abs(x - 440) / 300), rng.uniform(15, 34) * (0.72 + 0.38 * smooth(200, 460, x))))
+        many += [(x, rng.uniform(-26, 4), rng.uniform(14, 26)) for x in range(-20, 200, 24)]
+        h = cumulus(b, rng, many, 40 + layer * 5)
+        wide = b.blur(h, 5.0)
+        n = b.normals(b.soft(h, 1.3) * 0.45 + wide * 1.05, 0.62)
+        c = b.lit(n, lin(dark) * np.ones_like(b.col), key=(-0.42, -0.80, 0.42), key_c=(0.88, 1.0, 1.05), key_k=1.5 * light, amb=(0.14, 0.17, 0.19), wrap=0.22)
+        c = c + np.clip(n[..., 1], 0, 1)[..., None] * lin("C98A50") * (0.24 * smooth(10, 80, b.y) * np.exp(-((b.x - 520) / 150) ** 2))[..., None]   # warm from below
+        inside = np.exp(-flash_ / 32) * 1.15 + np.exp(-flash_ / 88) * 0.36
+        way_ = np.clip(0.60 - 0.5 * n[..., 2] + 0.62 * np.clip(-(n[..., 0] * (b.x - root[0]) + n[..., 1] * (b.y - root[1] + 4)) / (flash_ + 12), -1, 1), 0.04, 1.3)
         c = c + (inside * way_)[..., None] * lin("BFEDE8")
+        c *= (1 - 0.50 * smooth(1.0, -8.0, h - wide))[..., None]                                    # the valleys between the heads
         c *= (0.42 + 0.58 * smooth(90, 380, b.x))[..., None]
-        b.put(thick, c)
-    # the bolt
+        b.put(b.soft(np.clip(h / 8.0, 0, 1), 0.7) ** 1.2, c)
+    # the bolt; it comes out of the cloud, its beginning is only a light in there
     arcs = lightning(17, root, hit, 0.17, 6)
-    m = b.lines(arcs, 2.7)
+    m = b.lines(arcs, 2.7) * smooth(root[1] - 2, root[1] + 20, b.y)
     b.glow(b.blur(m, 16), lin("2FB5AB"), 1.3)
     b.glow(b.blur(m, 5), lin("7FE0D6"), 1.5)
     b.put(b.soft(m, 0.25), lin("F4FFFB") * 2.0)
@@ -1885,10 +1947,12 @@ def wave_of_light(b):
                     spot(x2, y2, rng.uniform(0.9, 3.4) * (1.2 - 0.6 * v / (92 * size)), k * rng.uniform(0.4, 1.0))
                     if rng.uniform() < 0.35:
                         tails.append(([(x2, y2), (x2 - math.cos(a) * v * 0.2, y2 - math.sin(a) * v * 0.2 - 10 * t * size)], rng.uniform(0.4, 0.8), 0.1))
-    curl(curve([(84, 520), (108, 452), (134, 386), (162, 318), (196, 238), (244, 154), (312, 92), (390, 66), (452, 86), (486, 142), (484, 204), (454, 250), (414, 262)], 16),
-         curve([(392, 520), (372, 464), (346, 408), (322, 352), (312, 294), (320, 240), (346, 200), (384, 184), (418, 194), (434, 214), (434, 234), (424, 250), (408, 256)], 16), 130, 1.0, 0.40)
-    curl(curve([(300, 530), (318, 474), (340, 424), (372, 378), (412, 348), (452, 350), (474, 378), (468, 408), (444, 420)], 14),
-         curve([(420, 530), (410, 486), (402, 446), (406, 414), (420, 394), (438, 390), (450, 400), (450, 412), (440, 416)], 14), 46, 0.72, 0.34)
+    def slim(pts, n):                                                          # so narrow that the spray at the right flies out before the edge
+        return [(84 + (x - 84) * 0.925, y) for x, y in curve(pts, n)]
+    curl(slim([(84, 520), (108, 452), (134, 386), (162, 318), (196, 238), (244, 154), (312, 92), (390, 66), (452, 86), (486, 142), (484, 204), (454, 250), (414, 262)], 16),
+         slim([(392, 520), (372, 464), (346, 408), (322, 352), (312, 294), (320, 240), (346, 200), (384, 184), (418, 194), (434, 214), (434, 234), (424, 250), (408, 256)], 16), 130, 1.0, 0.40)
+    curl(slim([(300, 530), (318, 474), (340, 424), (372, 378), (412, 348), (452, 350), (474, 378), (468, 408), (444, 420)], 14),
+         slim([(420, 530), (410, 486), (402, 446), (406, 414), (420, 394), (438, 390), (450, 400), (450, 412), (440, 416)], 14), 46, 0.72, 0.34)
     light += 0.68 * dots + 0.42 * b.blur(dots, 5) + 0.24 * b.soft(b.lines(tails, 2.4), 0.6)
     # it fades to the bottom and before the edges, and leaves his face dark
     fade = smooth(502, 270, b.y) ** 1.1

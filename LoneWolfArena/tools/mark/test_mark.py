@@ -10,10 +10,12 @@ import io
 import json
 import os
 import re
+import resource
 import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 from PIL import Image
@@ -56,6 +58,8 @@ A_LITTLE = dict(GOOD, **{"sign.svg": svg(sign(water=119))})
 WRONG = {
     "no sign": ({"sign.svg": None}, "sign.svg is not in the folder"),
     "no drawing": ({"logo.svg": "a name"}, "logo.svg does not read as a drawing"),
+    "an empty sign": ({"sign.svg": svg("")}, "sign.svg is empty"),
+    "a sign nobody can see": ({"sign.svg": svg('<g opacity="0">%s</g>' % sign())}, "sign.svg is empty"),
     "no ground": ({"ground.txt": None}, "ground.txt is not in the folder"),
     "three colours of ground": ({"ground.txt": "colours 111111 222222 333333"}, "one or two are wanted"),
     "a ground nobody can read": ({"ground.txt": "colours red"}, 'ground.txt says "red"'),
@@ -71,9 +75,13 @@ WRONG = {
     "a picture": ({"logo.svg": svg('<image href="a.png"/>')}, "logo.svg holds a picture"),
     "a script": ({"sign.svg": svg(sign().replace("<circle", '<circle onclick="go()"'))}, "sign.svg holds a script"),
     "another file": ({"logo.svg": svg(sign() + '<use href="else.svg#a"/>', 660)}, "logo.svg needs another file (else.svg#a)"),
+    "what gets lost on the way": (
+        {"sign.svg": svg(sign().replace("<circle", '<circle transform-origin="50 50"'))}, 'sign.svg says transform-origin="50 50"'),
     "out of its frame": ({"sign.svg": svg(sign(), 170)}, "sign.svg runs out of its own frame at the right"),
     "its own ground": (
         {"sign.svg": svg('<path d="M0 0H200V200H0Z" fill="%s"/>' % RED + sign())}, "sign.svg brings a ground of its own"),
+    "its own white ground with round corners": (
+        {"sign.svg": svg('<rect width="200" height="200" rx="40" fill="#fff"/>' + sign())}, "Too little contrast: on a light ground"),
     "out of the safe zone": ({"ground.txt": "colours E8452C\nsize 112"}, "The sign leaves the safe zone"),
     "too thin": (
         {"sign.svg": svg('<path d="M10 10H590V70H10Z" fill="%s"/>' % RED, 600, 80)}, "times as long as it is wide: at 48 px"),
@@ -157,6 +165,12 @@ def everything():
     return {name: data(name) for name in names}
 
 
+def changed_since(before):
+    """Which files are not what they were (names only: a list of all their bytes would take an hour to compare in words)."""
+    now = everything()
+    return sorted(name for name in {*before, *now} if before.get(name) != now.get(name))
+
+
 def picture(name):
     with Image.open(io.BytesIO(data(name))) as img:
         return img.copy()
@@ -182,7 +196,7 @@ class InOrder(unittest.TestCase):
         self.assertEqual({*PICTURES, *TEXTS, mark.NOTE}, other | same)
         self.assertLessEqual({*PICTURES, *TEXTS[:3]}, other, "all that hold the sign itself or its sum; the lists may know it already")
         self.assertIn("server/site/pictures/ is not there yet", said)
-        self.assertEqual(before, everything())
+        self.assertEqual([], changed_since(before))
 
     def test_2_every_file_has_the_size_and_kind_of_the_one_before(self):
         kinds = {name: kind(name) for name in PICTURES}
@@ -252,7 +266,7 @@ class InOrder(unittest.TestCase):
         self.assertEqual(0, code, said)
         self.assertIn("all of it is in place", said)
         run(GOODS, "--write")
-        self.assertEqual(before, everything())
+        self.assertEqual([], changed_since(before))
         code, said = run(LITTLE, "--check")
         self.assertEqual(1, code, "a water line that is half a point lower is another picture")
         self.assertRegex(said, r"OTHER +\S+/icon_fg_432\.png\n")
@@ -264,7 +278,7 @@ class InOrder(unittest.TestCase):
         self.test_6_the_tests_that_hold_the_files_are_told()
         self.assertEqual(before.keys(), everything().keys())
         run(GOODS, "--write")
-        self.assertEqual(before, everything(), "and back again")
+        self.assertEqual([], changed_since(before), "and back again")
 
     def test_8_the_website_gets_its_six_pictures_when_its_folder_is_there(self):
         at = os.path.join(REPO, mark.SITE)
@@ -297,7 +311,7 @@ class InOrder(unittest.TestCase):
         self.assertEqual(total(SHARE)[:12], json.loads(text(mark.SITE + "list.json"))[0]["drawn"])
         before = everything()
         self.assertEqual(0, run(GOODS, "--write")[0])
-        self.assertEqual(before, everything(), "the sign goes on it once")
+        self.assertEqual([], changed_since(before), "the sign goes on it once")
         # another sign needs the picture without one
         code, said = run(OTHERS, "--check")
         self.assertIn("share-1200x630.jpg has another sign already: put the picture without it into the folder as share.jpg", said)
@@ -310,7 +324,7 @@ class InOrder(unittest.TestCase):
         before = everything()
         sheet = os.path.join(TMP, "sheet.png")
         self.assertEqual(0, run(OTHERS, "--sheet", sheet)[0])
-        self.assertEqual(before, everything())
+        self.assertEqual([], changed_since(before))
         with Image.open(sheet) as img:
             self.assertEqual((1800, 2160), img.size)
             self.assertGreater(len(img.resize((90, 108)).quantize(64).convert("RGB").getcolors()), 30)
@@ -325,7 +339,39 @@ class WhenItStops(unittest.TestCase):
                 self.assertEqual(2, code, said)
                 self.assertIn(WRONG[why][1], said)
                 self.assertEqual(1, said.count("\n"), "one sentence: " + said)
-        self.assertEqual(before, everything())
+        self.assertEqual([], changed_since(before))
+
+    def test_a_run_that_breaks_off_leaves_every_file_as_it_was(self):
+        self.assertEqual(1, run(GOODS, "--check")[0], "there is something to write, and all of it is painted")
+        before = everything()
+        # the disk is full in the middle of a picture: here no file can get longer than 20,000 bytes
+        most = resource.getrlimit(resource.RLIMIT_FSIZE)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (20000, most[1]))
+        try:
+            code, said = run(GOODS, "--write")
+        finally:
+            resource.setrlimit(resource.RLIMIT_FSIZE, most)
+        self.assertEqual([], changed_since(before))
+        self.assertEqual(2, code, said)
+        self.assertRegex(said, r"^mark\.py: \S+ could not be written \(.+\): every file is as it was\.\n$")
+        # or one of them cannot take its place, or somebody stops the tool there
+        real = os.replace
+        for what in (OSError(5, "Input/output error"), KeyboardInterrupt()):
+            calls = []
+
+            def third_fails(new, place):
+                calls.append(place)
+                if len(calls) == 3:
+                    raise what
+                real(new, place)
+
+            with self.subTest(repr(what)), mock.patch("os.replace", third_fails):
+                if isinstance(what, OSError):
+                    self.assertEqual(2, run(GOODS, "--write")[0])
+                else:
+                    self.assertRaises(KeyboardInterrupt, run, GOODS, "--write")
+                self.assertGreater(len(calls), 3, "the first two went back")
+            self.assertEqual([], changed_since(before))
 
     def test_the_drawings_stay_outside_of_the_repository(self):
         code, said = run(os.path.join(REPO, S, "admin"), "--write")
@@ -337,6 +383,9 @@ class WhenItStops(unittest.TestCase):
         arc, line = "M9 9a5.12345 5.12345 0 01.12345.5z", "M9.00001 9.12345h.5z"
         folder = put("numbers", {"sign.svg": svg('<path d="%s"/><path d="%s"/>' % (arc, line))})
         self.assertEqual('<path d="%s"/><path d="M9 9.123h.5z"/>' % arc, mark.Drawing(folder, "sign.svg", web=True).inner)
+        # drawn a thousand times as big and made small again; a line that lies under the colour
+        kept = '<g transform="scale(0.000488281)" paint-order="stroke"><path d="M9 9h9v9z"/></g>'
+        self.assertEqual(kept, mark.Drawing(put("made_small", {"sign.svg": svg(kept)}), "sign.svg", web=True).inner)
 
 
 if __name__ == "__main__":

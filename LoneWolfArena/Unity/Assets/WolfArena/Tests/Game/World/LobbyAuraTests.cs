@@ -486,8 +486,9 @@ namespace WolfArena.Game.Tests.World
             Assert.That(ring, Is.LessThan(0.1), "it keeps clear of the quad's edges");
             Assert.That(Box(left, 0.09, 1.50, 1.78).most, Is.LessThan(0.1), "nothing before his face");
             Assert.That(Box(0.14, 0.31, 1.39, 1.53).mean, Is.GreaterThan(0.2), "it rises behind his shoulder");
-            double crest = Box(0.32, 0.59, 1.67, 1.84).mean, hollow = Box(0.42, 0.49, 1.50, 1.61).mean;
+            double crest = Box(0.30, 0.55, 1.67, 1.84).mean, hollow = Box(0.38, 0.45, 1.50, 1.61).mean;
             Assert.That(crest > 0.4 && hollow < 0.1, Is.True, $"a bright crest breaks over a dark hollow ({crest:F2}, {hollow:F2})");
+            Assert.That(Box(right - 0.03, right, foot, top).mean, Is.LessThan(0.02), "its spray ends before the quad does: no straight cut");
             Assert.That(Box(left, right, foot, foot + 0.03).mean, Is.LessThan(0.25 * Box(left, right, 1.505, 1.64).mean), "it fades out at the bottom");
         }
 

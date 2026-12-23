@@ -6,8 +6,8 @@ NEW IN UNITY, no Godot source (the game's own look): THE PROFILE PICTURES
   The file names are ids in the players' saves and on the server and stay as they are; what they show:
     night_mask  a man with a dark scarf over nose and mouth, a warm lamp behind him
     howler      a huge moon behind a water tower and a palm, mirrored in flood water
-    frostbite   a rain hood from the front, two eyes in its shadow
-    neon_fang   a neon sign on a wet brick wall: the sidearm's outline and an arrow
+    frostbite   a rain hood from the front, half a face and two eyes in its shadow
+    neon_fang   a neon sign on a wet brick wall: the sidearm's outline and a straight arrow
     feral       a welder's mask before a shower of sparks
     claw_mark   a steel plate with three bullet holes, one just hit
     visor       the helmet as before, its visor mirrors the works in the evening
