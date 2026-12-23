@@ -154,5 +154,77 @@ namespace WolfArena.UI.Tests
             });
             Assert.That(pages, Is.EqualTo(2));
         }
+
+        /// results_screen.gd _column_head and _stat_row, page 2 of a 1 vs 1: a player's six numbers stand each under its column's
+        /// name: from 254 px on 141 each, 4 apart, in Godot on every one of these screens.
+        [Test]
+        public void TheNumbersOfAPlayerStandUnderTheirColumnsNames([ValueSource(nameof(SCREENS))] string screen)
+        {
+            int pages = 0;
+            Open(EveryPage.MatchScreens, screen, (page, root) =>
+            {
+                VisualElement table = root.Q("Stats");
+                if (table == null || !page.StartsWith("RESULTS 2", StringComparison.Ordinal)) return;
+                pages++;
+                Rect room = table.worldBound;
+                room.xMin += ResultsRules.NAME_W + UiBox.DEFAULT_SEPARATION;
+                Assert.That(room.width, Is.EqualTo(866f), page + ": right of the name");
+                int lines = 0;
+                foreach (VisualElement line in table.Children())
+                {
+                    if (line.childCount != 1 || line[0].childCount != 1 + ResultsRules.COLUMNS.Length) continue;
+                    lines++;
+                    var cells = new List<Rect>();
+                    for (int i = 1; i < line[0].childCount; i++) cells.Add(line[0][i].worldBound);
+                    AssertShared(screen + " " + page + " line " + lines, UiBox.DEFAULT_SEPARATION, cells, room);
+                }
+                Assert.That(lines, Is.EqualTo(4), page + ": the names and the numbers of both sides");
+            });
+            Assert.That(pages, Is.EqualTo(2));
+        }
+
+        /// results_screen.gd _build_team_tables and _team_cells, page 2 of a DUO and a SQUAD. In Godot on every one of these screens:
+        /// the two teams 550 px each; in each line, the columns' names too, the player's name 150 (its 2.3 parts of the line are
+        /// fewer than this minimum), K/D/A one and a half parts of the rest and the other five one each: 90 and 60. Here also
+        /// after a LEFT mark, which takes its room of the name (in Godot it stands before it and moves the line's numbers).
+        [Test]
+        public void TheNumbersOfATeamStandUnderTheirColumnsNames([ValueSource(nameof(SCREENS))] string screen)
+        {
+            int pages = 0;
+            Open(EveryPage.MatchScreens, screen, (page, root) =>
+            {
+                VisualElement teams = root.Q("TeamTables");
+                if (teams == null) return;
+                pages++;
+                page = screen + " " + page;
+                AssertShared(page, 20f, new List<Rect> { teams[0].worldBound, teams[1].worldBound }, teams.worldBound);
+                int lines = 0, left = 0;
+                for (int side = 0; side < 2; side++)
+                    foreach (VisualElement line in teams[side].Children())
+                    {
+                        if (line.Q("Value_0") == null) continue;        // (the side's name)
+                        lines++;
+                        string what = page + " " + line.name + ": ";
+                        Rect name = line.Q("Name").hierarchy.parent.worldBound;
+                        bool mark = line.Q("LeftMark") != null;
+                        if (mark) left++;
+                        else Assert.That(name.x, Is.EqualTo(line.worldBound.x + 4f).Within(1f), what + "the place of the name");
+                        float x = line.worldBound.x + 4f + 150f, part = (line.worldBound.xMax - 4f - x) / 6.5f;
+                        Assert.That(name.xMax, Is.EqualTo(x).Within(1f), what + "the end of the name");
+                        Assert.That(part, Is.EqualTo(60f).Within(1f), what + "one part");
+                        for (int i = 0; i < ResultsRules.TEAM_COLUMNS.Length; i++)
+                        {
+                            Rect cell = line.Q("Value_" + i).worldBound;
+                            float wide = i == 0 ? 1.5f * part : part;
+                            Assert.That(cell.width, Is.EqualTo(wide).Within(1f), what + "the width of " + ResultsRules.TEAM_COLUMNS[i]);
+                            Assert.That(cell.x, Is.EqualTo(x).Within(1f), what + "the place of " + ResultsRules.TEAM_COLUMNS[i]);
+                            x += wide;
+                        }
+                    }
+                Assert.That(lines, Is.EqualTo(page.Contains("DUO") ? 6 : 10), page + ": two heads and every player");
+                Assert.That(left, Is.EqualTo(1), page + ": one of them left");
+            });
+            Assert.That(pages, Is.EqualTo(4));
+        }
     }
 }

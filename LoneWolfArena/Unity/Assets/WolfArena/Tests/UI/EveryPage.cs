@@ -597,6 +597,20 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        /// The scoreboard after a match of `team` against `team`: the player's side, then the other one, whose first player left.
+        static List<GDict> Players(string who, int team)
+        {
+            var rows = new List<GDict>();
+            for (int i = 0; i < 2 * team; i++)
+                rows.Add(new GDict
+                {
+                    ["me"] = i == 0, ["ally"] = i < team, ["name"] = i == 0 ? who : i % 2 == 0 ? NAME : WIDE, ["bot"] = i > 0 && i != team,
+                    ["status"] = i == team ? "left" : "", ["kills"] = i == 0 ? 12L : i, ["deaths"] = 3L, ["assists"] = i == 0 ? 11L : 0L, ["damage"] = i == 0 ? 2410L : 90L * i,
+                    ["knocks"] = 1L * i, ["revives"] = 2L, ["headshots"] = 1L, ["accuracy"] = i == 0 ? 100.0 : 30.4, ["hp"] = 0L,
+                });
+            return rows;
+        }
+
         /// What a match shows before it, over itself and after it: the team search, the loading screens, pause, ban, report, the
         /// results, the HUD's editor.
         public static void MatchScreens(int w, int h, Look look)
@@ -647,30 +661,31 @@ namespace WolfArena.UI.Tests
                         });
                 }
                 foreach (string who in new[] { "NEO WOLF 7", WIDE })
-                    using (var window = new GodotWindow(services.Fonts, w, h))
-                    {
-                        services.Game.Profile["name"] = who;
-                        var s = new ResultsScreen();
-                        window.Root.Add(s);
-                        s.Setup(new GDict
+                    foreach (int team in new[] { 1, 2, 4 })
+                        using (var window = new GodotWindow(services.Fonts, w, h))
                         {
-                            ["won"] = true, ["draw"] = false, ["invalid"] = false, ["kills"] = 3L, ["damage"] = 412L, ["headshots"] = 1L,
-                            ["accuracy"] = 41.6, ["time"] = 187.0, ["xp"] = 250L, ["enemy"] = NAME, ["mode"] = "TRAINING GROUND",
-                            ["mode_id"] = "training", ["map"] = "CARGO CAGE", ["weapon"] = "M4", ["score_player"] = 3L, ["score_bot"] = 1L,
-                            ["hp_left"] = 120L, ["difficulty"] = "NORMAL", ["taken"] = 140L, ["deaths"] = 1L, ["assists"] = 0L,
-                            ["enemy_id"] = "", ["local"] = false, ["opponent_left"] = false,
-                        }, null, view);
-                        window.Show(s);
-                        for (int i = 1; i <= 2; i++)
-                        {
-                            int page = i;
-                            Page("RESULTS " + i + " " + who, window, look, () =>
+                            services.Game.Profile["name"] = who;
+                            var s = new ResultsScreen { Scoreboard = () => Players(who, team) };
+                            window.Root.Add(s);
+                            s.Setup(new GDict
                             {
-                                s.ShowPage(page);
-                                return s;
-                            });
+                                ["won"] = true, ["draw"] = false, ["invalid"] = false, ["kills"] = 3L, ["damage"] = 412L, ["headshots"] = 1L,
+                                ["accuracy"] = 41.6, ["time"] = 187.0, ["xp"] = 250L, ["enemy"] = NAME, ["mode"] = "TRAINING GROUND",
+                                ["mode_id"] = "training", ["map"] = "CARGO CAGE", ["weapon"] = "M4", ["score_player"] = 3L, ["score_bot"] = 1L,
+                                ["hp_left"] = 120L, ["difficulty"] = "NORMAL", ["taken"] = 140L, ["deaths"] = 1L, ["assists"] = 0L,
+                                ["enemy_id"] = "", ["local"] = false, ["opponent_left"] = false, ["team"] = team > 1, ["team_size"] = (long)team,
+                            }, null, view);
+                            window.Show(s);
+                            for (int i = team == 1 ? 1 : 2; i <= 2; i++)      // (a team's first page is the 1 vs 1's)
+                            {
+                                int page = i;
+                                Page("RESULTS " + i + (team == 1 ? " " : team == 2 ? " of a DUO " : " of a SQUAD ") + who, window, look, () =>
+                                {
+                                    s.ShowPage(page);
+                                    return s;
+                                });
+                            }
                         }
-                    }
                 IntroSting.AutomatedRun = true;             // (the studio mark over the boot screen is gone)
                 using (var window = new GodotWindow(services.Fonts, w, h))
                 {
