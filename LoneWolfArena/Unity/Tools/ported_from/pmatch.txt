@@ -3,6 +3,7 @@
 # is its own lane's (netarena.txt, matchmake.txt, unet.txt).
 scripts/team_arena_net.gd e54f2ce2 6e8fb98d   what the player sees until the match has begun (Scripts/Game/Online/OnlineCurtain.cs, App's OnlineScreens.Cover, below).
 scripts/results_screen.gd e54f2ce2 c3824e5c   _play_again after a match on the match server (App/NetarenaHooks.cs NetarenaAgain, below).
+engine:modules/websocket e54f2ce2 godot-4.7.2.stable.official.ed1daf0bf   WebSocketPeer sets TCP_NODELAY as it connects (Scripts/Net/Transport/UnityWebSocketPeer.cs, below; the rest: relay.txt).
 scripts/lobby_search.gd e54f2ce2 2550f36e   class SearchTab over the match's scene while that one searches itself (App's OnlineScreens.Cover; the tab is the lobby's own).
 
 Where this port differs, and why:
@@ -24,3 +25,13 @@ Where this port differs, and why:
     of the game leads there any more), now in the player's outfit, under the cover with MATCHING..., the lobby's search tab and
     its X; a search that ends without a seat says NO MATCH FOUND and why (new words). Tests: Tests/App/NetarenaAgainTests.cs,
     NetarenaHooksTests.cs (PlayAgainGoesBack..., TheScenesOwnSearch...), NetarenaEndTests.cs (NoSeat...), TeamArenaNetEndTests.cs.
+  SMALL MESSAGES LEAVE AT ONCE   as Godot's: its WebSocketPeer turns Nagle's algorithm off as it connects (setsockopt TCP_NODELAY, seen with
+    strace). Unity's ClientWebSocket never does and shows its socket to nobody, so every message waited until the one before it was
+    acknowledged. UnityWebSocketPeer now opens each link by hand, with ClientWebSocket's own steps and calls (the look-up, TCP, the
+    TLS call with the system's roots and the host's name, the request byte for byte, the checks of the answer) and the same
+    WebSocket at the end, on a socket that sends at once; ClientWebSocket stays for a phone where a step of that is missing.
+    Measured with this class on the phones' own class library (unityaot-linux) over a line with a delay: 30 messages of 74 bytes a
+    second, 30 back; the way of one, middle / nine of ten / longest, in ms, before -> now: round trip 10: 5/10/14 -> 5/6/10;
+    30: 44/48/81 -> 15/16/18; 60: 66/89/96 -> 30/31/35 (the same with TLS); 100: 115/156/185 -> 50/51/55; 150: 168/234/247 ->
+    75/78/81; 200: 222/306/333 -> 100/101/105. Tests: Tests/Net/Transport/UnityWebSocketPeerTests.cs (ASmallMessageLeavesAtOnce,
+    TheRequestIsTheOneClientWebSocketWrites, AnAnswerIsALinkForBothWaysOrForNone, WhereAStepByHandIsMissingTheLinkOpensTheOldWay).
