@@ -104,6 +104,38 @@ describe('the rule', () => {
     audit(env);
   });
 
+  test('what a game can say before its player tries: cfg.withdraw_min_bought and bought, both whole rupees, tell exactly what the withdrawal would answer', async () => {
+    clock.set(T0);
+    // (SERVER.txt CLIENT, WITHDRAW NEEDS A PURCHASE: a game that knows neither number says nothing)
+    const line = (need, bought) => (need > 0 && bought < need ? [need, bought] : null);
+    const env = realEnv({ packs: [{ id: 'p10', coins: 10, inr: '10.00' }, { id: 'odd', coins: 5, inr: '5.50' }] });
+    const [a] = await players(env, 1, 'B');
+    give(env, a, 0, 900);
+    const said = [];
+    const step = async (what) => {
+      const need = (await cfgOf(env)).withdraw_min_bought;
+      const all = [(await hello(env, a)).body, (await get(env, a, '/v1/me')).body, (await get(env, a, '/v1/lobby')).body].map((r) => r.bought);
+      assert.ok(Number.isInteger(need) && Number.isInteger(all[0]), what);
+      assert.deepEqual(new Set(all), new Set([all[0]]), what);
+      const before = line(need, all[0]);
+      const w = await withdraw(env, a);
+      if (before) refused(w, ...before, what);
+      else assert.equal(w.status, 200, what);
+      said.push(before);
+    };
+    await step('nothing bought');
+    await buyCoins(env, a, 'odd');
+    await step('Rs 5.50 bought: Rs 5 told, Rs 5 to go');
+    await buyCoins(env, a, 'odd');
+    await step('Rs 11 bought');
+    setCfg(env, 'withdraw_min_bought', 12);
+    await step('Rs 12 needed');
+    setCfg(env, 'withdraw_min_bought', 0);
+    await step('no such rule');
+    assert.deepEqual(said, [[10, 0], [10, 5], null, [12, 11], null]);
+    audit(env);
+  });
+
   test('a bought total under the need is "buy" before "win" and "coins"; with enough bought, those come as before', async () => {
     clock.set(T0);
     const env = realEnv();
