@@ -176,6 +176,7 @@ namespace WolfArena.UI
                 var b = SocialKit.TopTab(cap, tab == key, 18, new Vector2(0f, 56f));
                 b.name = "SocialTab_" + key;
                 UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_EXPAND_FILL);
+                b.style.flexBasis = 0f;             // (Godot shares the row equally, not what the texts leave of it)
                 b.Pressed += () =>
                 {
                     if (tab != key)

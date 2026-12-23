@@ -7,6 +7,7 @@ using System.Globalization;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
+using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
 {
@@ -98,6 +99,60 @@ namespace WolfArena.UI.Tests
                 AssertShared(screen + " " + page, 16f, new List<Rect> { row[0].worldBound, voice.worldBound }, row.worldBound);
             });
             Assert.That(pages, Is.GreaterThan(0));
+        }
+
+        /// lobby_social.gd open: the lobby's side panel: FRIENDS and RECENT share what the ">" beside them leaves.
+        [Test]
+        public void TheTabsOfTheSidePanelAreEquallyWide([ValueSource(nameof(SCREENS))] string screen)
+        {
+            int pages = 0;
+            Open(EveryPage.Social, screen, (page, root) =>
+            {
+                if (!page.StartsWith("SIDE PANEL", StringComparison.Ordinal)) return;
+                pages++;
+                VisualElement friends = root.Q("SocialTab_friends"), recent = root.Q("SocialTab_recent");
+                Rect free = friends.hierarchy.parent.worldBound;
+                free.xMin = root.Q("SocialClose").worldBound.xMax;
+                AssertShared(screen + " " + page, 0f, new List<Rect> { friends.worldBound, recent.worldBound }, free);
+            });
+            Assert.That(pages, Is.EqualTo(3));
+        }
+
+        /// The REPORT sheet (not in Godot): its reasons stand two in a row, one column under the other.
+        [Test]
+        public void TheReasonsOfAReportAreEquallyWide([ValueSource(nameof(SCREENS))] string screen)
+        {
+            int pages = 0;
+            Open(EveryPage.MatchScreens, screen, (page, root) =>
+            {
+                if (!page.StartsWith("REPORT", StringComparison.Ordinal)) return;
+                pages++;
+                var rows = new List<VisualElement>();
+                foreach (KeyValuePair<string, string> reason in ReportRules.REASONS)
+                {
+                    VisualElement row = root.Q("ReportReason_" + reason.Key).hierarchy.parent;
+                    if (!rows.Contains(row)) rows.Add(row);
+                }
+                Assert.That(rows, Has.Count.EqualTo(3), page);
+                foreach (VisualElement row in rows)
+                    AssertShared(screen + " " + page + " " + ((UiButton)row[0]).text, 8f, new List<Rect> { row[0].worldBound, row[1].worldBound }, row.worldBound);
+            });
+            Assert.That(pages, Is.EqualTo(3));
+        }
+
+        /// results_screen.gd _hero_plate: ELIMINATIONS and DAMAGE under the hero (page 1).
+        [Test]
+        public void TheTwoNumbersUnderTheHeroAreEquallyWide([ValueSource(nameof(SCREENS))] string screen)
+        {
+            int pages = 0;
+            Open(EveryPage.MatchScreens, screen, (page, root) =>
+            {
+                if (!page.StartsWith("RESULTS 1", StringComparison.Ordinal)) return;
+                pages++;
+                VisualElement kills = root.Q("HeroKills").hierarchy.parent, damage = root.Q("HeroDamage").hierarchy.parent;
+                AssertShared(screen + " " + page, 6f, new List<Rect> { kills.worldBound, damage.worldBound }, kills.hierarchy.parent.worldBound);
+            });
+            Assert.That(pages, Is.EqualTo(2));
         }
     }
 }
