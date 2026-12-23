@@ -113,6 +113,11 @@ namespace WolfArena.Server
         /// The total under the wallets: "TOTAL  250".
         public static string TotalText(ServerApi api) => "TOTAL  " + api.WalletText(api.TotalCoins());
 
+        /// The old phone's line once its coins went to another one: where they are and (not in Godot: gap_doors.txt) how this phone
+        /// plays online again.
+        public const string MOVED_TEXT = "THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE, SO ITS COINS ARE THERE NOW. "
+            + "TO PLAY ONLINE ON THIS PHONE AGAIN: SETTINGS, ACCOUNT, DELETE MY DATA. THE GAME THEN STARTS NEW.";
+
         /// Why the server cannot be used from this page (CoinsOffline; "" when it can).
         public static string OfflineNote(ServerApi api)
         {
@@ -121,7 +126,7 @@ namespace WolfArena.Server
             if (api.AccountBlocked)
                 return GStr.Format("%s: ITS COINS AND ONLINE PLAY ARE OFF UNTIL IT IS UNBLOCKED", ServerApi.ErrText("blocked"));
             if (api.Closed)
-                return GStr.Format("%s: THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE, SO ITS COINS ARE THERE NOW", ServerApi.ErrText("closed"));
+                return GStr.Format("%s: %s", ServerApi.ErrText("closed"), MOVED_TEXT);
             if (api.Coins < 0 && api.HelloWhy != "")
                 return api.HelloWhy;                     // (not in Godot: a name or a date the player puts right)
             if (api.Coins < 0)
@@ -386,7 +391,9 @@ namespace WolfArena.Server
         /// Godot's ends in "It is never sent anywhere.": RESTORE COINS sends it to the game's server, which gives the coins
         /// to whoever sends it.
         public const string RECOVERY_WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. Show it to nobody: whoever has it can take them.";
-        public const string RESTORE_LINE = "Coins on an old phone? Type its recovery code here.";
+        /// Not Godot's words (gap_doors.txt), which speak of an old phone alone: the game installed again on the same phone starts a
+        /// new account too.
+        public const string RESTORE_LINE = "Had coins before, on another phone or before a reinstall? Type that recovery code here.";
         public const string RESTORE_TITLE = "RESTORE COINS";
         public const string RESTORE_TEXT = "Type the recovery code of your old phone: its coins and diamonds move onto this phone, and the old account closes.";
         public const string CODE_HINT = "ABCD-EFGH-JKLM";
