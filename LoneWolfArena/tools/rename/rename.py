@@ -53,7 +53,7 @@ NOT_OURS = {".git", ".godot", ".wrangler", ".gradle", ".idea", ".vs", ".vscode",
 
 DOES = ("CHANGE", "KEEP", "WORDS", "LOOK", "MAKE")
 FIELDS = {"do", "files", "not", "in", "what", "line", "becomes", "why", "once", "done", "scope", "old", "exact", "stays", "near",
-          "most", "all", "words", "run", "folder", "when", "fill"}
+          "most", "all", "words", "run", "folder", "when", "fill", "with", "column"}
 AROUND = 200                    # letters on each side of an old word that a row may look at
 
 # a gap between two words of a phrase: a space, a URL's %20, or a line end with the next line's indent and comment mark
@@ -213,7 +213,8 @@ class Places:
 
 KINDS = {"code", "string", "comment", "text", "hex"}      # which part of a file a place is in (class Kinds)
 MACRO = re.compile(r"@([A-Za-z._]+~?)@")
-PIECE = re.compile(r"@([A-Za-z._]+~?)@|\\g<(\w+)>|\\(\d)|\\([nt\\])")
+WORD = r"@([a-z][a-z ]*):([^@\n]+)@"     # the words file's new word for an old one, @size:DUO@, or for the one that a group holds, @size:<w>@
+PIECE = re.compile(r"@([A-Za-z._]+~?)@|" + WORD + r"|\\g<(\w+)>|\\(\d)|\\([nt\\])")
 
 
 class Row:
@@ -243,6 +244,7 @@ class Row:
         self.scope, self.old = fields.get("scope"), fields.get("old")
         self.exact = fields.get("exact") == "yes"
         self.stays = fields.get("stays") == "yes"
+        self.column = fields.get("column") == "yes"
         self.most = int(fields["most"]) if "most" in fields else None
         self.near = Places(fields["near"]) if "near" in fields else None
         what = fields.get("what")
@@ -263,7 +265,7 @@ class Row:
         if self.do == "LOOK" and "path" not in self.kinds and not self.words:
             raise Wrong("%s [%s]: LOOK needs words (small letters; one of them is in everything it finds)" % (TABLE, name))
         if self.do == "WORDS":
-            self.words = [max(re.findall("[a-z]+", self.old.lower()), key=len)]
+            self.words = [max(re.findall("[a-z0-9]+", self.old.lower()), key=len)]
         self.what = self.pattern(what) if what is not None else None
         self.line = self.pattern(fields["line"]) if "line" in fields else None
         self.done = self.pattern(fields["done"]) if "done" in fields else None
@@ -272,6 +274,7 @@ class Row:
             raise Wrong("%s [%s]: CHANGE needs becomes" % (TABLE, name))
         if self.once and self.done is None:
             raise Wrong("%s [%s]: once needs done (how the place looks afterwards)" % (TABLE, name))
+        self.named = re.findall(WORD, "%s %s" % (self.becomes or "", fields.get("with", "")))      # (the words of the words file that it writes)
 
     def pattern(self, text):
         def macro(m):
@@ -337,9 +340,19 @@ class Row:
             return spaced(there, cased(there, new.new_words[(self.scope, self.old)]))
         return None
 
+    def ready(self, match):
+        """Whether each word that this row writes has a new one. If not, the place is left to the rows below, which go word by
+        word and say what is open."""
+        return all(self.word(scope, old, match) is not None for scope, old in self.named)
+
+    def word(self, scope, old, match):
+        return self.new.new_words.get((scope, match.group(old[1:-1]) if old.startswith("<") else old))
+
     def new_text(self, match):
         def piece(m):
-            key, name, number, sign = m.groups()
+            key, scope, old, name, number, sign = m.groups()
+            if scope is not None:
+                return self.word(scope, old, match)
             if key is not None:
                 value = self.value(key, match)
                 if value is None:
@@ -385,9 +398,13 @@ def read_table(path, new):
     rows = [Row(name, f, new) for name, f in fields if f.get("do") != "ADDRESS"]
     if not any(r.do == "LOOK" for r in rows):
         raise Wrong("%s: no LOOK row (what the program looks for)" % path)
+    asked = {(r.scope, r.old) for r in rows if r.do == "WORDS"}
     for r in rows:
         if r.do == "LOOK" and r.what.search(new.cert or ""):
             raise Wrong("--cert: %s (%s [%s])" % (r.why, TABLE, r.name))
+        for scope, old in r.named:
+            if (scope, old) not in asked and not (old.startswith("<") and any(s == scope for s, _ in asked)):
+                raise Wrong('%s [%s]: the table has no %s "%s"' % (TABLE, r.name, scope, old))
     return rows
 
 
@@ -423,7 +440,7 @@ def read_words(path, rows, new):
         if row.exact:
             if not re.fullmatch(r"[A-Za-z0-9 ,.'!?-]+", word):
                 problems.append(where + "letters, digits, spaces and , . ' ! ? - only")
-        elif not re.fullmatch(r"[A-Z0-9]+(?:[ '-][A-Z0-9]+)*", word):
+        elif not re.fullmatch(r"[A-Z0-9]+(?:(?:%s |['-])[A-Z0-9]+)*" % (",?" if "," in old else ""), word):
             problems.append(where + "capital letters, digits and single spaces only (each place writes it in its own way)")
         if OLD_HINTS.search(word):
             problems.append(where + '"%s" holds one of the old words' % word)
@@ -586,7 +603,7 @@ def in_hex(words):
 def one_text(path, text, rows, words, work, once, at=None):
     """Applies the rows, in the table's order, to one file's text: the new text, and the places into `work`. `at`: this
     text stands in that line of the file as hex digits."""
-    kinds, taken, edits = Kinds(path, text, at is not None), Taken(), []
+    kinds, taken, known, edits = Kinds(path, text, at is not None), Taken(), Taken(), []
     low, parts = text.lower(), {}
 
     def found(row):
@@ -636,6 +653,12 @@ def one_text(path, text, rows, words, work, once, at=None):
                 continue
             if row.line is not None and not row.line.search(line_at(text, a)):
                 continue
+            if not row.ready(m):
+                if row.done is not None:
+                    once[row.name].append("%s:%d" % (path, number(a)))
+                if known.free(a, b):        # (a row knows the place: the rows below say what is open in it)
+                    known.take(a, b)
+                continue
             taken.take(a, b)
             if row.done is not None:
                 once[row.name].append("%s:%d" % (path, number(a)))
@@ -656,6 +679,10 @@ def one_text(path, text, rows, words, work, once, at=None):
                         want = want.upper() if said.isupper() and new[:2].isupper() and len(want) > 1 else want
                         new = (want[:1].upper() + want[1:] if said[0].isupper() else want) + before.group(2) + new
                         start = before.start()
+            if row.column:                  # in a table: what stands behind it keeps its column
+                gap = re.compile(" {2,}").match(text, b)
+                if gap:
+                    new, b = new.ljust(gap.end() - start - 1) + " ", gap.end()
             if new != text[start:b]:
                 edits.append((start, b, new))
                 work.changed.append(Place(path, number(a), row, show(start, b), new))
@@ -665,7 +692,7 @@ def one_text(path, text, rows, words, work, once, at=None):
         for m in found(row):
             if not kinds.fits(row, m.start()):
                 continue
-            if not taken.covers(*m.span()):
+            if not taken.covers(*m.span()) and not known.covers(*m.span()):
                 work.unknown.append("%s:%d: %s" % (path, number(m.start()), show(*m.span())))
     edits.sort()
     out, last = [], 0
