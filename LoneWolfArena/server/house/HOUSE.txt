@@ -50,14 +50,15 @@ FROM "THE ACCOUNT IS OPEN" TO "PLAYERS ON IT"
     30       owner        in the panel: SETTINGS > MATCH SERVER > OWN MACHINE
     31       two phones   play one real match; the state says 1 room, 2 players
 
-  MUMBAI (google.sh). The owner opens the provider's browser shell, https://shell.cloud.google.com , on the
-  phone, pastes the line and presses "Authorize". It says each of its 8 steps, asks nothing, and ends with one
-  line for the chat (address, size, zone). It switches on machines and budgets, reads how many cores the account
-  may use, makes a network where only 80 and 443 come in, a fixed address, one machine (t2d-standard-8, else -4,
-  else -2, whole cores; zone a, b or c) and a budget that writes mails. The same line again is always safe, goes
-  on where it stopped, and starts a machine that is switched off. In the same words, with look or away in the
-  place of up: how it is, and everything taken back. It never upgrades an account, never changes which bill a
-  project belongs to, and touches no other project.
+  MUMBAI (google.sh). The owner opens the provider's browser shell on the phone, only its terminal,
+  https://shell.cloud.google.com/cloudshell/editor?show=terminal , pastes the line and presses "Authorize". (Where
+  a long press does not paste, the keyboard's own clipboard does; and the provider's phone app has the same shell.)
+  It says each of its 8 steps, asks nothing, and ends with one line for the chat (address, size, zone). It switches
+  on machines and budgets, reads how many cores the account may use, makes a network where only 80 and 443 come in,
+  a fixed address, one machine (t2d-standard-8, else -4, else -2, whole cores; zone a, b or c) and a budget that
+  writes mails. The same line again is always safe, goes on where it stopped, and starts a machine that is switched
+  off. In the same words, with look or away in the place of up: how it is, and everything taken back. It never
+  upgrades an account, never changes which bill a project belongs to, and touches no other project.
   BENGALURU (digitalocean.mjs). The owner makes an access token with the rights that stand in the head of the
   file, and an end date, and pastes it into the safe form (a network secret for api.digitalocean.com, sent as
   Authorization: Bearer), never into a chat. Then
@@ -267,7 +268,8 @@ THE PROVIDERS' PAGES (read on 23 Dec 2026; in brackets the date on the page)
       256 KB at most; cloud-init reads the field user-data (docs.cloud-init.io, datasources gce and digitalocean)
     compute/docs/troubleshooting/viewing-serial-port-output (17 Dec)
     network-tiers/docs/overview (10 Dec); billing/docs/how-to/budgets (14 Dec); free/docs/free-cloud-features (22 Dec)
-    shell/docs/how-cloud-shell-works (10 Dec): it ends after 40 minutes without a hand on it; quotas-limits (17 Dec)
+    shell/docs/how-cloud-shell-works (10 Dec): it ends after 40 minutes without a hand on it; quotas-limits (17 Dec);
+      open-in-cloud-shell (10 Dec): show=terminal opens the terminal alone
     sdk/gcloud/reference: compute instances create, update, delete; addresses, networks, networks subnets,
       firewall-rules create; regions and project-info describe; instances get-serial-port-output; services enable;
       billing budgets create
