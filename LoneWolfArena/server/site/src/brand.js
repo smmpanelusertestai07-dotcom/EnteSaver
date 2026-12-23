@@ -73,7 +73,7 @@ function mailOf(raw) {
 export function siteOf(raw) {
   if (!STATES.includes(raw.state)) throw new Error(`brand.json: state is one of ${STATES.join(', ')}, not ${raw.state}`);
   const places = PLACES.filter(([key]) => raw.handles[key]).map(([key, label, url]) => ({ key, label, handle: raw.handles[key], url: url(raw.handles[key]) }));
-  const day = dayText(raw.launch.day);
+  const day = raw.launch.day === '' ? '' : dayText(raw.launch.day); // "": put off, and no new day is known yet
   const hour = hourText(raw.launch.hour);
   return {
     state: raw.state,
@@ -84,7 +84,7 @@ export function siteOf(raw) {
     origin: `https://${raw.domain}`,
     places,
     telegram: places.find((p) => p.key === 'telegram') || null,
-    launch: { iso: raw.launch.day, day, text: hour ? `${day}, ${hour}` : day },
+    launch: { iso: raw.launch.day, day, text: day && hour ? `${day}, ${hour}` : day },
     mail: mailOf(raw),
     officer: isPlaceholder(raw.contact.complaints_officer) ? '' : raw.contact.complaints_officer, // "": not known yet
     seller: raw.contact.seller || null, // null: nothing is sold in the game

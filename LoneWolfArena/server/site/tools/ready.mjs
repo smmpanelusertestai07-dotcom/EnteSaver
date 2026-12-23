@@ -67,6 +67,7 @@ export function folderChecks(raw, { list, legal = (n) => readFile(`legal/${n}.tx
   const contact = [];
   if (!isPerson(String(raw.contact.complaints_officer).trim())) contact.push('the grievance officer must be a person with first name and family name ("complaints_officer" in site/private.json, never in brand.json: this repository is public)');
   if (!raw.handles.telegram) contact.push('no Telegram handle: the warning and the paused page lead there');
+  if (!raw.launch.day) contact.push('the day of the launch is not set ("launch" in brand.json)');
   if (!Number.isInteger(raw.launch.hour)) contact.push('the hour of the launch is not set (0 to 23)');
   contact.push(...sellerFaults(raw));
   ask('contact, complaints and the hour of the launch are filled in', contact, raw.contact.seller ? [] : ['no seller stands on /support: right while nothing is sold in the game (SITE.txt, section 3)']);

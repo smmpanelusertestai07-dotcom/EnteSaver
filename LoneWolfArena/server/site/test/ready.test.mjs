@@ -53,6 +53,7 @@ test('each missing thing is a NO with its reason', () => {
   one(contact({ complaints_officer: 'OFFICER' }), {}, /contact/, /site\/private\.json/);
   one(contact({ mail: 'support@another.example' }), {}, /pages can be made/, /what stands before the "@"/);
   one({ ...done(), launch: { day: '2026-12-27', hour: null } }, {}, /contact/, /hour of the launch/);
+  one({ ...done(), launch: { day: '', hour: 18 } }, {}, /contact/, /day of the launch/);
   one({ ...done(), handles: { telegram: '' } }, {}, /contact/, /no Telegram handle/);
   one(done(), { legal: (n) => FINAL(n).replace('final 2026-12-26', 'draft') }, /Privacy and Terms/, /is a draft.*owner's yes/);
   one(done(), { legal: (n) => `${FINAL(n)} TODO` }, /Privacy and Terms/, /not finished/);

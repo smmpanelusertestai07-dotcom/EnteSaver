@@ -45,6 +45,18 @@ test('the home page has one thing to do in each state', () => {
   assert.match(alone, /Comes out on/);
 });
 
+test('the launch is put off and no new day is known: the pages say "soon", and name no day', () => {
+  const site = made({ state: 'soon', launch: { day: '', hour: 'HOUR' } });
+  const home = html(site, '/');
+  assert.match(textOf(home), /Comes out soon NEWS ON TELEGRAM/);
+  assert.match(textOf(home), /The download opens here soon NEWS ON TELEGRAM/);
+  assert.match(meta(home, 'description'), /about 90 MB\. Comes out soon\.$/i);
+  assert.match(meta(home, 'og:description'), /^Comes out soon\. Free\./);
+  assert.doesNotMatch(home, /datePublished/);
+  assert.match(textOf(html(site, '/check')), /as soon as the download is open\./);
+  for (const p of PAGES) assert.doesNotMatch(textOf(html(site, p)), /\b20\d\d\b|undefined|Comes out on|opens here on|is open:/, p);
+});
+
 test('the words of the safety box and of the steps are the ones that were agreed', () => {
   const text = textOf(html(made(), '/'));
   assert.ok(text.includes('Download Kelpvarn only from kelpvarn.example. We never send the game as a file on WhatsApp, Telegram or SMS. The game never asks for your OTP, UPI PIN, SMS, contacts or accessibility. Keep Play Protect on.'));

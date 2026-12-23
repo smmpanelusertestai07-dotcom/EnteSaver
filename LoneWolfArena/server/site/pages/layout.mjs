@@ -37,7 +37,8 @@ export function action(s, again = false) {
     return `<p class="day"><strong>The download is paused.</strong> We are working on our server. The button is back here as soon as that is done.</p>
 ${news}`;
   }
-  return `<p class="day">${again ? 'The download opens here on' : 'Comes out on'} <strong>${nb(esc(s.launch.text))}</strong></p>
+  const when = s.launch.text ? `${again ? 'The download opens here on' : 'Comes out on'} <strong>${nb(esc(s.launch.text))}</strong>` : `<strong>${again ? 'The download opens here soon' : 'Comes out soon'}</strong>`;
+  return `<p class="day">${when}</p>
 ${news}
 <p class="facts">${nb(`${esc(s.app.size[0].toUpperCase() + s.app.size.slice(1))}, for Android ${esc(s.app.android)} or newer`)}</p>`;
 }
