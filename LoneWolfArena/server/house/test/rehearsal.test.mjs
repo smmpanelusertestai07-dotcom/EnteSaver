@@ -37,9 +37,6 @@ case "$1" in stat) echo '600 0' ;; pkill) echo "$*" >>"$T/killed" ;; *) exec "$@
   is-enabled*) echo masked ;;
 esac`);
   stub('dpkg-query', '[ ! -e "$T/docker.there" ] || printf installed');
-  // (a program that such a machine has at a port of the front: the front stands beside it)
-  stub('hostname', 'echo "10.1.0.4 172.17.0.1 "');
-  stub('ss', `[ "$*" = '-Hltnp ( sport = :80 or sport = :443 )' ] && echo 'LISTEN 0 4096 127.0.0.2:443 0.0.0.0:* users:(("another",pid=7,fd=3))'`);
   // (the operator's tool is the real one for the keys, the text and the orders. The machine cannot be reached from here: what it
   // says of itself is well before it is joined, and afterwards its disk is full)
   stub('node', `R="${process.execPath}"
@@ -63,9 +60,6 @@ esac`);
   assert.equal(r.status, 1);
   for (const o of ['check: done', 'restart: done', 'limits: done', 'run: failed', 'run: done', 'keys-gone: done', 'stop: done', 'load: done', 'join: done']) assert.ok(r.stdout.includes(`\nok          the order ${o}\n`), `${o}\n${all}`);
   assert.equal(m.env('house.env').JOINED, 'yes');
-  assert.match(r.stdout, /^NOTE {8}another one is at 80 or 443, and the front beside it: LISTEN .*"another"/m);
-  assert.deepEqual([m.env('house.env').HTTP_PORT, m.env('house.env').HTTPS_PORT], ['20080', '20443']);
-  assert.deepEqual(readFileSync(join(m.T, 'calls'), 'utf8').split('\n').filter((l) => l.startsWith('iptables -t nat ')), [80, 443].flatMap((p) => ['127.0.0.1', '10.1.0.4'].map((a) => `iptables -t nat -I OUTPUT -d ${a} -p tcp --dport ${p} -j REDIRECT --to-ports ${20000 + p}`)));
   // (what it kills is the match server, and not the line that kills it)
   const kill = /^pkill -9 -f (.+)$/m.exec(readFileSync(join(m.T, 'killed'), 'utf8'));
   assert.match('node --disable-warning=ExperimentalWarning match/src/node/main.js', new RegExp(kill[1]));

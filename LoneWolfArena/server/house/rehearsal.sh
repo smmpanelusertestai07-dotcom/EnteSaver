@@ -79,21 +79,10 @@ sudo systemctl stop docker.socket docker.service containerd.service 2>/dev/null 
 dpkg-query -W -f '${Package}\n' | { grep -E '^(docker|containerd|moby)' || true; } | xargs -r sudo DEBIAN_FRONTEND=noninteractive apt-get -q -y purge >/dev/null
 sudo rm -rf "$R/var/lib/docker" "$R/var/lib/containerd" "$R/etc/docker" "$R"/etc/apt/sources.list.d/docker* "$R"/etc/apt/keyrings/docker* "$R/usr/libexec/docker" "$R/usr/local/lib/docker"
 ok 'no Docker is there' is "$(command -v docker || true)" ''
-ME=$(hostname -I | cut -d ' ' -f 1)
-OTHER=$(sudo ss -Hltnp '( sport = :80 or sport = :443 )')
 
 part 'the start text, as root'
 node house/house.mjs keys "$D/operator.json" "$D/operator.txt" >/dev/null
 node house/house.mjs text --name $NAME --host $HOST --api https://api.example.in --commit "$COMMIT" --operator "$D/operator.txt" --mail local_certs >"$D/start"
-# (80 and 443 are the front's. A machine made for tests may have a program of its own there, through which it reaches the
-# world: it stays. The front then listens at 20080 and 20443, and what this machine asks itself at 80 and 443 is led there)
-if [ -n "$OTHER" ]; then
-  echo "NOTE        another one is at 80 or 443, and the front beside it: $OTHER"
-  for p in 80 443; do
-    for a in 127.0.0.1 "$ME"; do sudo iptables -t nat -I OUTPUT -d "$a" -p tcp --dport $p -j REDIRECT --to-ports $((20000 + p)); done
-  done
-  sed -i 's/^JOINED=no$/&\nHTTP_PORT=20080\nHTTPS_PORT=20443/' "$D/start"
-fi
 sudo bash "$D/start"
 said=
 for ((i = 0; i < 400; i++)); do
@@ -120,7 +109,7 @@ ok 'the firewall inside is whole' is "$(sudo cat "$W/fire")" 'set'
 image=$(sudo docker inspect -f '{{.Config.Image}}' house-match-1)
 ok 'no container reaches the address where the provider tells a machine about itself' sudo docker run --rm "$image" node -e \
   'require("net").connect({ host: "169.254.169.254", port: 80, timeout: 4000 }).on("connect", () => process.exit(1)).on("timeout", () => process.exit(0)).on("error", () => process.exit(0))'
-echo "$ME $HOST" | sudo tee -a "$R/etc/hosts" >/dev/null
+echo "$(hostname -I | cut -d ' ' -f 1) $HOST" | sudo tee -a "$R/etc/hosts" >/dev/null
 front=$(sudo docker volume inspect -f '{{.Mountpoint}}' house_front)
 sudo cat "$front/caddy/pki/authorities/local/root.crt" | tee "$D/root.crt" >/dev/null
 export NODE_EXTRA_CA_CERTS=$D/root.crt

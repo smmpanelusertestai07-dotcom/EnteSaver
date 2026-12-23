@@ -251,9 +251,9 @@ WHAT IS PROVEN, AND WHAT ONLY A REAL MACHINE CAN PROVE
     house/rehearsal.sh <a pushed commit> [solo | solo,squad,br | no]
   runs the start text as root, Docker from nothing, a match server that dies, every order and the load test, and ends
   with GOOD. It needs no key and calls nobody of ours. It takes Docker and SSH away from that machine for good. (Some of
-  the machines made for tests have a program of their own at 443, through which they reach the world: it stays, the front
-  stands beside it, and that is said.) What it leaves open: cloud-init, a public certificate, a real restart, the
-  provider's own part, the ping.
+  the machines made for tests have a program of their own at 443 of an inner address: it stays, and the front takes the
+  ports of 127.0.0.1 alone.) What it leaves open: cloud-init, a public certificate, a real restart, the provider's own
+  part, the ping.
 
 WHY IT IS BUILT THIS WAY
   - A script and not a cloud-config: it is the same text in the field, in a console and in a test.
