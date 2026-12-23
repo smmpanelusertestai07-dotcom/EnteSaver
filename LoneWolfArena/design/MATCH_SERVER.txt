@@ -1405,8 +1405,10 @@ HOSTS AND STORAGE (free first)
     A new room is made while the load and its cost stay within MATCH_FULL_AT, and while the timers
     come on time: 1 % of them late or one skipped tick, and the loop at least 30 % busy or its 99 %
     value over 33 ms (a hiccup of a shared machine shuts no idle process), and no new room is made
-    until 10 s in a row were under 0.5 %. Who plays there stays. While players wait for a BR, a room
-    of up to 8 leaves it a place for twice as many as wait (100 at most).
+    until 10 s in a row were under 0.5 %, or for a loop under 30 % busy until 10 s in a row had no
+    skipped tick and a 99 % value within 33 ms (nor does it keep one shut). Who plays there stays.
+    While players wait for a BR, a room of up to 8 leaves it a place for twice as many as wait (100
+    at most).
     With no room to make, a new search and a new code get "full" (wa-api answers 503, and the game
     has its text for it), and nobody who waits is sent away: a set that is full waits until there is
     room, the oldest first; the owner's START gets "full" and his lobby and its code stay. A paid
