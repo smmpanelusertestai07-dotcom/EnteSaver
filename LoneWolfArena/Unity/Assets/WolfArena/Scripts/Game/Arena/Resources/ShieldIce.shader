@@ -8,9 +8,9 @@
 // light lights them through Godot's light_compute (Burley's diffuse, Schlick-GGX's specular at the light's
 // light_specular, its energy x PI against the BRDF's 1 / PI). On a map (its look on: _WorldLookOn) the ice takes the
 // light and the look of the map's lit surfaces (Assets/WolfArena/Shaders/WorldLighting.hlsl and WorldLook.hlsl): the
-// environment's ambient (WorldAmbient), the sun (light_specular 0.5, Light3D's default) with the graphics level's
+// environment's ambient (WorldAmbient), the sun (its highlight in full: WORLD_SUN_SPECULAR) with the graphics level's
 // shadows, map_builder.gd's fill as URP's additional light (its cull mask leaves out only LAYER_WALLS, so it reaches the
-// wall; light_specular _WorldFillSpecular), and WorldOutputLit's fog and tone map with the sun's light apart (Godot
+// wall; its highlight a fifth: WorldLightSpecular), and WorldOutputLit's fog and tone map with the sun's light apart (Godot
 // draws a sun that casts shadows in a pass of its own); toned per fragment, as every blended world surface is
 // (WorldLook.hlsl: blends). Without a map's look (the greybox): the greybox's ambient (two hemisphere colours, linear:
 // _AmbientSky, _AmbientGround, set from Greybox) and the colour as it is. No reflections (the map's environment has its
@@ -47,8 +47,8 @@ Shader "WolfArena/Shield Ice"
             #pragma target 3.0
             #pragma vertex Vert
             #pragma fragment Frag
-            // The graphics levels' sun shadows (off on LOW, one cascade on MEDIUM and HIGH, two on EXTREME; soft from
-            // HIGH up) and the map's fill light, as the map's own shaders (WorldMap.shader) take them.
+            // The graphics levels' sun shadows (off on LOW, from MEDIUM up two cascades with soft edges) and the map's
+            // fill light, as the map's own shaders (WorldMap.shader) take them.
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
@@ -126,9 +126,9 @@ Shader "WolfArena/Shield Ice"
                 return 0.5 / lerp(2.0 * nDotL * nDotV, nDotL + nDotV, alpha);
             }
 
-            // light_compute for one light: diffuse_burley (before the albedo) and specular_schlick_ggx at the light's
-            // light_specular, added to diffuseLight and specularLight. A Unity light's colour is Godot's colour x
-            // energy: Godot's x PI cancels the BRDFs' 1 / PI.
+            // light_compute for one light: diffuse_burley (before the albedo) and specular_schlick_ggx, counted
+            // lightSpecular times (Godot's specular_amount), added to diffuseLight and specularLight. A Unity light's
+            // colour is Godot's colour x energy: Godot's x PI cancels the BRDFs' 1 / PI.
             void LightCompute(Light light, float3 normal, float3 view, float roughness, float3 f0, float lightSpecular,
                 inout float3 diffuseLight, inout float3 specularLight)
             {
@@ -182,19 +182,18 @@ Shader "WolfArena/Shield Ice"
                 float3 albedo = WorldSrgbToLinear(col);
                 emission = WorldSrgbToLinear(emission);
                 float3 f0 = 0.16 * specular * specular;                      // F0: metallic 0
-                // the sun: its light_specular is Light3D's default (map_builder.gd sets none)
+                // the sun: map_builder.gd sets no light_specular, so it is DirectionalLight3D's own, 1.0
                 Light sun = GetMainLight(TransformWorldToShadowCoord(input.positionWS), input.positionWS, half4(1, 1, 1, 1));
                 float3 sunDiffuse = 0.0, sunSpecular = 0.0;
-                LightCompute(sun, normal, view, roughness, f0, 0.5, sunDiffuse, sunSpecular);
-                // the map's fill (its only additional light), at map_builder.gd's light_specular
+                LightCompute(sun, normal, view, roughness, f0, WORLD_SUN_SPECULAR, sunDiffuse, sunSpecular);
+                // the map's fill at map_builder.gd's light_specular, and a shot's or an explosion's light
                 float3 fillDiffuse = 0.0, fillSpecular = 0.0;
             #if defined(_ADDITIONAL_LIGHTS)
-                float lightSpecular = _WorldLookOn > 0.5 ? _WorldFillSpecular : 0.5;
                 uint count = GetAdditionalLightsCount();
                 for (uint i = 0u; i < count; ++i)
                 {
                     Light light = GetAdditionalLight(i, input.positionWS, half4(1, 1, 1, 1));
-                    LightCompute(light, normal, view, roughness, f0, lightSpecular, fillDiffuse, fillSpecular);
+                    LightCompute(light, normal, view, roughness, f0, WorldLightSpecular(i), fillDiffuse, fillSpecular);
                 }
             #endif
                 float3 ambientLight = _WorldLookOn > 0.5 ? (float3)WorldAmbient((half3)normal)
