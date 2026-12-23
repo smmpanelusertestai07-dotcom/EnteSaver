@@ -89,7 +89,10 @@
 #    not one git ignores, nor one outside the project), nothing for a project in no git work tree; never a caller's
 #    WA_COMMIT, and no other command's Editor gets one;
 #  - THE PROCESSOR: the Editor's own session gets UW_CPU_NICE (default -5), 0 leaves it, no other value of the kind passes
-#    (checked where the kernel shares by session and the test may set it: as root);
+#    (checked where the kernel shares by session and the test may set it: as root); so does every session of an APK build
+#    with UW_APK_CPU_NICE (default -16), and its time limit counts only while it has a processor or asks for none: a build
+#    that other work keeps from the processor goes on past it, one that hangs or gets next to nothing for four times as
+#    long is stopped, and the next build finds what the stopped one made;
 #  - the Unity CLI's access token, in the Editor's log, stays out of the log uwrun keeps in the worktree.
 # Exit code 0: all passed; 1: a check failed (each printed); 3: no temporary folder.
 set -uo pipefail
@@ -106,7 +109,7 @@ cleanup() {
     p="${f#/proc/}"
     kill -KILL "${p%/environ}" 2> /dev/null
   done
-  for p in $(cat "$T/vbcs.pids" 2> /dev/null) ${DECOY:-} ${HOLDER:-} ${S2:-} ${CLIENT:-}; do
+  for p in $(cat "$T/vbcs.pids" 2> /dev/null) ${DECOY:-} ${HOLDER:-} ${S2:-} ${CLIENT:-} ${BUSY:-}; do
     kill -KILL "$p" 2> /dev/null
   done
   rm -rf -- "${T:?}"
@@ -347,13 +350,21 @@ if [ "${FAKE_MODE:-ok}" = leak ]; then
 else
   echo '{"GradleProjectCreateInfo":{"UseCustomKeystore":false,"KeystorePassword":""}}' > "$proj/Library/Bee/Player1-inputdata.json"
 fi
+# (with FAKE_OBJECTS_SEEN: the compiled files that earlier builds left in this slot, and one more of this build's)
+if [ -n "${FAKE_OBJECTS_SEEN:-}" ]; then
+  mkdir -p "$proj/Library/Bee/objects"
+  ls "$proj/Library/Bee/objects" > "$FAKE_OBJECTS_SEEN"
+  : > "$proj/Library/Bee/objects/$(($(grep -c . "$FAKE_OBJECTS_SEEN") + 1)).o"
+fi
 if [ -n "${FAKE_CLI_SEEN:-}" ]; then
   { echo "method=$method"; python3 "${0%/*}/asmdefs.py" "$proj/Assets/WolfArena/Tests"; } > "$FAKE_CLI_SEEN"
 fi
 # A release build (its keys file in the slot): what Unity makes from it holds the keys' values, as a real build's
 # files do (the compiled scripts, IL2CPP's metadata, the staging area, the .meta, the log and the output). With
 # FAKE_KEYS_SEEN it records the file's mode as the build saw it and the key variables of its environment.
-# FAKE_MODE fail ends the build without an APK; hang never ends it.
+# FAKE_MODE fail ends the build without an APK; hang never ends it; work keeps the processor FAKE_CPU busy, as compilers do,
+# for FAKE_WORK_S seconds by the clock; session starts an Editor and a Gradle, each in a session of its own, which write
+# their session's share of the processor to FAKE_SHARE_SEEN.editor and .gradle.
 keys="$proj/Assets/WolfArena/Scripts/App/BuildKeys.Release.cs"
 if [ -f "$keys" ]; then
   secret="$(sed -n 's/.*saveSecret = "\([0-9a-f]*\)".*/\1/p' "$keys")"
@@ -398,6 +409,10 @@ fi
 case "${FAKE_MODE:-ok}" in
   fail) exit 1 ;;
   hang) while :; do sleep 1; done ;;
+  work) taskset -c "$FAKE_CPU" bash -c 'while [ "$SECONDS" -lt "$0" ]; do :; done' "$FAKE_WORK_S" ;;
+  session)
+    for who in editor gradle; do FAKE_SHARE_SEEN="$FAKE_SHARE_SEEN.$who" "${0%/*}/Unity" -logFile /dev/null & done
+    wait ;;
 esac
 case "$method" in
   *.BuildGoldensApk) python3 "${0%/*}/goldens_apk.py" "$out" "${FAKE_MODE:-ok}" ;;
@@ -2067,6 +2082,67 @@ FAKE_COMMIT_SEEN="$T/commit.seen" bash "$UWRUN" compile "$QG" > /dev/null 2>&1
 check "no other command's Editor gets one" grep -qxF "commit=unset" "$T/commit.seen"
 unset WA_COMMIT
 check "the repository is as it was: git's own files are only read" bash -c '[ -z "$(git -C "$0" status --porcelain -- LoneWolfArena/Unity)" ]' "$QG"
+
+# 21. AN APK BUILD ON A BUSY MACHINE (THE PROCESSOR): its sessions' share, and its time limit, which other work does not use up.
+#     The other work here: ten busy loops, each in a session of its own, on the one processor the build may use.
+busy_apk() { bash "$UWRUN" apk "$T/wt" "$T/out/busy.apk" 2>&1; }
+unwatched() { local i; for i in $(seq 1 40); do pgrep -f "$T/slots/[0-9]/Logs/uwrun-apk.used" > /dev/null || return 0; sleep 0.25; done; return 1; }
+if [ "$(id -u)" = 0 ] && [ "$(cat /proc/sys/kernel/sched_autogroup_enabled 2> /dev/null)" = 1 ]; then
+  FAKE_MODE=session FAKE_SHARE_SEEN="$T/share21" busy_apk > /dev/null
+  check "an APK build's Editor gets a bigger share of the processor (nice -16)" grep -q "nice -16$" "$T/share21.editor"
+  check "  and so does its Gradle, in a session of its own" grep -q "nice -16$" "$T/share21.gradle"
+  FAKE_MODE=session FAKE_SHARE_SEEN="$T/share21" UW_ENV="$(env_set UW_APK_CPU_NICE 0)" busy_apk > /dev/null
+  check "  UW_APK_CPU_NICE=0 leaves both" grep -q "nice 0$" "$T/share21.editor" "$T/share21.gradle"
+else
+  echo "test_uwrun: (no root, or a kernel that does not share by session: an APK build's share is not checked)"
+fi
+for bad in x -21 20 1.5; do
+  out="$(UW_ENV="$(env_set UW_APK_CPU_NICE "$bad")" busy_apk)"
+  rc=$?
+  check "UW_APK_CPU_NICE='$bad' is a setup problem" bash -c '[ "$0" = 3 ] && grep -qF "UW_APK_CPU_NICE must be" <<< "$1"' "$rc" "$out"
+done
+if grep -qE '^[0-9]+ [0-9]+ [0-9]+$' /proc/self/schedstat 2> /dev/null && command -v taskset > /dev/null; then
+  CPU="$(python3 -I -c 'import os; print(max(os.sched_getaffinity(0)))')"
+  plain="$(env_set UW_APK_CPU_NICE 0)"
+  BUSY=""
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    setsid taskset -c "$CPU" bash -c 'while [ "$SECONDS" -lt 200 ]; do :; done' < /dev/null > /dev/null 2>&1 &
+    BUSY+=" $!"
+  done
+  rm -f "$T/out/busy.apk"
+  out="$(FAKE_MODE=work FAKE_CPU="$CPU" FAKE_WORK_S=12 UW_TIMEOUT=6 UW_ENV="$plain" busy_apk)"
+  rc=$?
+  check "an APK build that other work keeps from the processor goes on past its time limit" \
+    bash -c '[ "$0" = 0 ] && test -s "$1"' "$rc" "$T/out/busy.apk"
+  check "  and both times are said" grep -qE "^uwrun: time: [0-5]s with the processor \((1[2-9]|2[0-3])s by the clock\)$" <<< "$out"
+  out="$(FAKE_MODE=work FAKE_CPU="$CPU" FAKE_WORK_S=100 UW_TIMEOUT=5 UW_ENV="$plain" busy_apk)"
+  rc=$?
+  check "one that gets next to nothing is stopped at four times its limit by the clock" \
+    bash -c '[ "$0" = 4 ] && grep -qE "timed out after [0-4]s with the processor \(2[0-9]s by the clock\)" <<< "$1"' "$rc" "$out"
+  # shellcheck disable=SC2086
+  { kill -KILL $BUSY; wait $BUSY; } 2> /dev/null
+  BUSY=""
+else
+  echo "test_uwrun: (a kernel that does not count what a thread waits for a processor, or no taskset: an APK build's time is not checked)"
+fi
+# (a build that hangs asks for no processor; the slot of the last APK build is the second one here)
+two="$(env_set UW_SLOTS 2)"
+rm -f "$T"/slots/[12].last
+rm -rf "$T"/slots/[12]/Library/Bee/objects
+echo 2 > "$T/slots/apk.last"
+out="$(FAKE_MODE=hang FAKE_OBJECTS_SEEN="$T/objects.seen" UW_TIMEOUT=4 UW_ENV="$two" busy_apk)"
+rc=$?
+check "an APK build that hangs is stopped at its time limit" \
+  bash -c '[ "$0" = 4 ] && grep -qE "timed out after [4-9]s with the processor \(([4-9]|1[0-5])s by the clock\)" <<< "$1"' "$rc" "$out"
+check "  nothing of it is left" none_left 2
+FAKE_OBJECTS_SEEN="$T/objects.seen" UW_ENV="$two" busy_apk > /dev/null
+check "  and the next build goes on from what it had made" grep -qx "1.o" "$T/objects.seen"
+FAKE_MODE=hang UW_TIMEOUT=600 bash "$UWRUN" apk "$T/wt" "$T/out/busy.apk" > /dev/null 2>&1 &
+U=$!
+for i in $(seq 1 80); do pgrep -f "$T/fake/unity-cli" > /dev/null && break; sleep 0.25; done
+{ kill -KILL "$U"; wait "$U"; } 2> /dev/null
+check "after SIGKILL of its uwrun nothing watches an APK build any more" unwatched
+check "  and nothing of the build is left" none_left
 
 if [ "$FAILS" = 0 ]; then
   echo "test_uwrun: OK"

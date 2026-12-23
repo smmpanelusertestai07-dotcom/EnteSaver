@@ -110,9 +110,11 @@
 # 2) before it waits for a slot: no Editor starts. An APK never holds them: a player build compiles their read
 # out (the #if of ServerConfig.EnvUrl and Cloud.RelayUrl) and talks to the live servers as the released game
 # does (ServerConfig.PlayerBuild, RelayConfig.PlayerBuild), and the build reads no LW_ variable; the Editor that
-# builds it has the dead ones too. The one exception is a person's, for one run: `uwrun test` with
-# LW_LIVE_STATUS=1 lets Tests/Net/Http/LiveStatusTests name the live server in-process, past this check, and ask
-# it for GET /v1/status (read only); uwrun says so when it is set. No gate, script or agent sets it.
+# builds it has the dead ones too. (The goldens APK alone, the tests on a phone, keeps the server's read, as the
+# Editor does: WA_GOLDENS. A phone gives an app no such variable; its tests set their own.)
+# The one exception is a person's, for one run: `uwrun test` with LW_LIVE_STATUS=1 lets
+# Tests/Net/Http/LiveStatusTests name the live server in-process, past this check, and ask it for GET /v1/status
+# (read only); uwrun says so when it is set. No gate, script or agent sets it.
 # THE SERVER'S CODE (sp-release). A slot holds only the project, so the suites that run the server's code with node
 # (the local match stack, the WA1 check: Tests/Server/ServerCode.cs) would find none there: `uwrun test` gives its
 # Editor LW_SERVER_CODE, the worktree's LoneWolfArena/server (read only; the node scripts run from the worktree's
@@ -170,6 +172,14 @@
 # with twenty agents on the machine an Editor and all its compilers get as much of it as one script of theirs, whatever
 # `nice` says (that counts only inside a session). So a run sets its Editor's session to UW_CPU_NICE (default -5: about
 # three times a plain session's share; 0 leaves it) once it runs. That needs root; without it nothing changes.
+# An APK build is hours of C++ in one session, it is the only one on the machine (THE APK TURN) and other work waits for
+# it: every session of its run (the Editor's with its compilers, Gradle's) gets UW_APK_CPU_NICE (default -16: 35 times a
+# plain session's share, so it comes before the tests while it runs; 0 leaves them). And its time limit is not the clock's:
+# only the time in which the build had a processor, or asked for none, counts. What its threads stood in the queue for a
+# processor that others had does not (the kernel counts it for each thread: /proc/<pid>/task/<tid>/schedstat); without that,
+# a build that does its work well is stopped for the others' (399 of 878 C++ files in 45 minutes, once). A build that hangs
+# asks for no processor: it is stopped at its limit. By the clock a build ends at four times its limit, whatever it had.
+# A stopped build loses nothing: what it has made stays in the slot (Library/Bee), and the next APK build goes there.
 # THE COPY into a slot is by content: a file that says the same keeps its date there. Unity's build tool compiles by
 # date, and every worktree has its own dates for the same 3,000 files: with them each run compiled every assembly again.
 # A run also tries the free slot first that had its worktree last, an APK build the one that built the last APK; but one
@@ -191,7 +201,8 @@
 #   2 usage (and a server or relay not on this machine: THE DEAD SERVERS) | 3 setup problem (env.sh, the
 #   project or a tool missing; too little free disk) | 4 timed out
 #   5 no slot in time (or too little memory all that time; for a shot, an APK build: no turn in time)
-# Times: UW_TIMEOUT (seconds; default compile 1200, test 2400, apk 3600, shot 1200, setup 1800), UW_WAIT_S
+# Times: UW_TIMEOUT (seconds; default compile 1200, test 2400, apk 3600 (of the processor: THE PROCESSOR), shot 1200,
+# setup 1800), UW_WAIT_S
 # (the wait for a slot, a shot's for its turn, an APK build's for its turn; default 5400).
 # Machine paths live only in env.sh (UW_ENV, which the launcher sets), never in this file.
 set -uo pipefail
@@ -204,7 +215,7 @@ usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 # THE MACHINE'S SETTINGS: env.sh's alone (a caller's would skip the memory check or the APK turn, or jump the line);
 # the defaults below hold where env.sh has none. (UW_MEMINFO, UW_MEMGROUP and UW_RUN_LOG: the self-test's env.sh sets them.)
 unset UW_SLOTS UW_EDITORS_MAX UW_MIN_FREE_MB UW_EDITOR_MB UW_EDITOR_START_S UW_APK_MAX UW_JOB_WORKERS UW_GRADLE_HEAP_MB UW_CPU_NICE \
-  UW_SHOT_END_S UW_PRIORITY_LANES UW_PRIORITY_AGE_S UW_MEMINFO UW_MEMGROUP UW_RUN_LOG UW_WARM_DIR
+  UW_APK_CPU_NICE UW_SHOT_END_S UW_PRIORITY_LANES UW_PRIORITY_AGE_S UW_MEMINFO UW_MEMGROUP UW_RUN_LOG UW_WARM_DIR
 # shellcheck disable=SC1090
 . "$UW_ENV"
 for v in UNITY_EDITOR UNITY_CLI UW_SLOT_DIR; do
@@ -225,6 +236,7 @@ APK_MAX="${UW_APK_MAX:-1}"
 JOB_WORKERS="${UW_JOB_WORKERS:-2}"
 GRADLE_HEAP_MB="${UW_GRADLE_HEAP_MB:-2048}"
 CPU_NICE="${UW_CPU_NICE:--5}"            # (THE PROCESSOR, above)
+APK_CPU_NICE="${UW_APK_CPU_NICE:--16}"
 SHOT_END_S="${UW_SHOT_END_S:-30}"        # (A SHOT, above)
 MEMINFO="${UW_MEMINFO:-/proc/meminfo}"   # (the kernel's; the self-test's stand-in in the self-test)
 MEMGROUP="${UW_MEMGROUP:-}"              # (the folder of uwrun's memory group in the kernel's file system: memory_group)
@@ -410,6 +422,8 @@ check_limits() {
     || fail_setup "UW_GRADLE_HEAP_MB must be the MB of heap an APK build's Gradle gets, 512 to 16384 (default 2048; 0: Unity's default, 4096), not '$GRADLE_HEAP_MB'"
   [[ "$CPU_NICE" =~ ^(0|-?[1-9]|-?1[0-9]|-20)$ ]] \
     || fail_setup "UW_CPU_NICE must be the nice value of an Editor's session, -20 to 19 (default -5; 0: none), not '$CPU_NICE'"
+  [[ "$APK_CPU_NICE" =~ ^(0|-?[1-9]|-?1[0-9]|-20)$ ]] \
+    || fail_setup "UW_APK_CPU_NICE must be the nice value of an APK build's sessions, -20 to 19 (default -16; 0: none), not '$APK_CPU_NICE'"
   [[ "$SHOT_END_S" =~ ^(0|[1-9][0-9]{0,2})$ ]] && [ "$SHOT_END_S" -le 600 ] \
     || fail_setup "UW_SHOT_END_S must be the seconds a shot's Editor has to end once its picture is taken, 0 to 600 (default 30), not '$SHOT_END_S'"
   JOB_ARGS=()
@@ -734,6 +748,7 @@ RUN_WHAT=""      # (a test run's platform and filter, one word: the run log)
 cleanup() {
   local rc=$?
   queue_leave
+  watch_end
   if [ -n "$RUN_PID" ] && kill -0 "$RUN_PID" 2> /dev/null; then
     kill -TERM -- "-$RUN_PID" 2> /dev/null || kill -TERM "$RUN_PID" 2> /dev/null || true
     sleep 3 6>&- 7>&- 8>&- 9>&-
@@ -1088,6 +1103,91 @@ open(sys.argv[2], "wb").write(data)' "$from" "$to" "$SLOT_DIR" "$PROJECT" 2> /de
   fi
 }
 
+# Watches an APK build's processes from its start to its end, every 2 s (THE PROCESSOR, above): gives each session of the
+# run UW_APK_CPU_NICE, once, and writes the seconds of its time limit that are used up to $WATCHED. Of the time between two
+# looks its threads ran for so long and stood in the queue for so long; together, but at most all the processors for all
+# that time, is what they could have run; the part of it that they did not run does not count. It ends when uwrun does,
+# whatever ends that, and holds no lock.
+WATCH_PID=""
+watch_build() {
+  WATCHED="$SLOT_DIR/Logs/uwrun-apk.used"
+  rm -f "$WATCHED"
+  python3 -I -c 'import os
+import sys
+import time
+
+token, nice, out = b"\0UW_RUN_TOKEN=" + sys.argv[1].encode() + b"\0", int(sys.argv[2]), sys.argv[3]
+uwrun, own, processors = os.getppid(), os.getsid(0), len(os.sched_getaffinity(0))
+
+
+def read(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:
+        return b""
+
+
+ours, shared, times, used, last = {}, set(), {}, 0.0, time.monotonic()
+while os.getppid() == uwrun:
+    # the sessions with a process that carries the token (never uwrun itself: the run starts in its session)
+    procs, sessions = {}, {}
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        stat = read("/proc/" + pid + "/stat").rpartition(b")")[2].split()
+        if len(stat) < 20:
+            continue
+        procs[pid], start = int(stat[3]), stat[19]
+        if ours.get(pid, (None,))[0] != start:
+            environ = read("/proc/" + pid + "/environ")
+            if environ:
+                ours[pid] = (start, token in b"\0" + environ)
+        if pid in ours and ours[pid] == (start, True) and procs[pid] != own:
+            sessions[procs[pid]] = pid
+    for session in set(sessions) - shared:
+        shared.add(session)
+        if nice:
+            try:
+                with open("/proc/" + sessions[session] + "/autogroup", "w") as f:
+                    f.write(str(nice))
+            except OSError:
+                pass
+    # nanoseconds run and nanoseconds in the queue, of every thread since the last look
+    ran, stood, seen = 0, 0, {}
+    for pid, session in procs.items():
+        if session not in sessions:
+            continue
+        try:
+            threads = os.listdir("/proc/" + pid + "/task")
+        except OSError:
+            continue
+        for thread in threads:
+            now = [int(n) for n in read("/proc/" + pid + "/task/" + thread + "/schedstat").split()[:2]]
+            if len(now) < 2:
+                continue
+            was = times.get(thread, (0, 0))
+            if now[0] < was[0] or now[1] < was[1]:
+                was = (0, 0)   # (a new thread under an old number)
+            ran, stood, seen[thread] = ran + now[0] - was[0], stood + now[1] - was[1], now
+    times = seen
+    passed, last = time.monotonic() - last, time.monotonic()
+    could = min((ran + stood) / 1e9, processors * passed)
+    lost = min(passed, could) * max(0.0, 1.0 - ran / 1e9 / could) if could > 0 else 0.0
+    used += passed - lost
+    with open(out + ".new", "w") as f:
+        f.write("%d\n" % used)
+    os.replace(out + ".new", out)
+    time.sleep(2)
+' "$TOKEN" "$APK_CPU_NICE" "$WATCHED" < /dev/null > /dev/null 2>&1 6>&- 7>&- 8>&- 9>&- &
+  WATCH_PID=$!
+}
+
+watch_end() {
+  [ -n "$WATCH_PID" ] || return 0
+  kill -KILL "$WATCH_PID" 2> /dev/null   # (a build that ends at once: a SIGTERM is lost while the helper is still a copy of this shell)
+  wait "$WATCH_PID" 2> /dev/null
+  WATCH_PID=""
+}
+
 # This run's Editor gets its share of the processor (THE PROCESSOR, above). True once it is set.
 share_cpu() {
   local e pid
@@ -1103,25 +1203,32 @@ share_cpu() {
   return 1
 }
 
-# Runs a command in its own session under a time limit. Sets RC (124 = timed out). The command keeps the
-# slot's lock (fd 8: no second Editor on this slot while it lives; an APK build's turn, fd 6, and a shot's,
-# fd 7, alike) but not the start lock (fd 9), which goes as soon as its Editor runs. Its own limit (timeout,
-# $1 + 60 s) holds even when uwrun is gone, and setpriv's parent-death signal stops it as soon as uwrun dies,
-# even by SIGKILL. The memory available is sampled every 2 s (MEM_LOW) and printed as the command ends.
+# Runs a command in its own session under a time limit (an APK build's is not the clock's: THE PROCESSOR). Sets RC
+# (124 = timed out). The command keeps the slot's lock (fd 8: no second Editor on this slot while it lives; an APK
+# build's turn, fd 6, and a shot's, fd 7, alike) but not the start lock (fd 9), which goes as soon as its Editor runs.
+# Its own limit (timeout, 60 s more by the clock) holds even when uwrun is gone, and setpriv's parent-death signal stops
+# it as soon as uwrun dies, even by SIGKILL. The memory available is sampled every 2 s (MEM_LOW) and printed as the
+# command ends.
 # With SHOT_DONE set, a line of the Editor's log ($LOG) that says that all of its work is done, an Editor that does not
 # end within UW_SHOT_END_S seconds after it is ended here, and the run is as good as one that ended by itself (RC=0).
 SHOT_DONE=""
 run_timed() {
-  local limit="$1" out="$2"
+  local limit="$1" out="$2" most="$1"
   shift 2
-  local -a guard=(timeout -k 30 "$((limit + 60))")
+  [ "$CMD" != apk ] || most=$((limit * 4))   # (seconds by the clock)
+  local -a guard=(timeout -k 30 "$((most + 60))")
   if command -v setpriv > /dev/null; then
     guard=(setpriv --pdeathsig TERM "${guard[@]}")
   fi
   UW_RUN_SLOT_DIR="$SLOT_DIR" UW_RUN_TOKEN="$TOKEN" setsid "${guard[@]}" "$@" > "$out" 2>&1 < /dev/null 9>&- &
   RUN_PID=$!
-  local t=0 shown=0 shared=0 done_at=""
+  local from=$SECONDS t used times shown=0 shared=0 done_at=""   # (t, used, times: run_time)
+  if [ "$CMD" = apk ]; then
+    watch_build
+    shared=1
+  fi
   while kill -0 "$RUN_PID" 2> /dev/null; do
+    run_time
     [ "$shared" = 1 ] || ! share_cpu || shared=1
     if [ "$START_HELD" = 1 ] && { [ "$t" -ge 30 ] || run_editor_running; }; then
       release_start_lock   # (the Editor counts now: the next run sees it)
@@ -1138,25 +1245,40 @@ run_timed() {
       mem_at_end
       return
     fi
-    if [ "$t" -ge "$limit" ]; then
-      say "timed out after ${limit}s: stopping the Editor"
+    if [ "$used" -ge "$limit" ] || [ "$t" -ge "$most" ]; then
+      say "timed out after $times: stopping the Editor"
       stop_run
       RC=124
       mem_at_end
       return
     fi
     if [ $((t - shown)) -ge 120 ]; then
-      say "... ${t}s"
+      say "... $times"
       shown=$t
     fi
     sleep 2 6>&- 7>&- 8>&- 9>&-   # (uwrun's own helpers never hold a lock after uwrun is gone)
-    t=$((t + 2))
   done
   wait "$RUN_PID"
   RC=$?
   RUN_PID=""
+  if [ "$CMD" = apk ]; then
+    run_time
+    watch_end
+    say "time: $times"
+  fi
   release_start_lock
   mem_at_end
+}
+
+# How long run_timed's command has run: t by the clock, used as its limit counts it, times in words (an APK build's: both).
+run_time() {
+  t=$((SECONDS - from))
+  used=$t
+  times="${t}s"
+  if [ -n "$WATCH_PID" ] && kill -0 "$WATCH_PID" 2> /dev/null; then
+    read -r used 2> /dev/null < "$WATCHED" || used=0
+    times="${used}s with the processor (${t}s by the clock)"
+  fi
 }
 
 # Ends the command that run_timed started: SIGTERM, and SIGKILL for what is left 10 s later (an Editor in a session of its
@@ -1171,6 +1293,7 @@ stop_run() {
   kill -KILL -- "-$RUN_PID" 2> /dev/null || true
   wait "$RUN_PID" 2> /dev/null
   RUN_PID=""
+  watch_end
   release_start_lock
 }
 
