@@ -183,6 +183,26 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(a.SendChat("gone", true), Is.EqualTo("OFF"), "out of the match");
         }
 
+        /// (hud_net.gd send) The line this phone's own feed shows as YOU (NetChat.Clean) is the one the teammate reads: emoji
+        /// left out, at most MATCH_MAX characters, no space left where the cut falls on one.
+        [Test]
+        public void ATeamLineWithEmojiOrTooLongIsReadAsItsSenderSeesIt()
+        {
+            Match m = Enter();
+            Assert.That(m.A.C.SendChat("\U0001F43A \U0001F525", true), Is.EqualTo("EMPTY"), "nothing but emoji");
+            string whole = new string('W', (int)NetChat.MATCH_MAX), less = whole.Substring(1);
+            string[] typed = { "rush \U0001F525\U0001F525 b!", whole, whole + "ait", less + " \U0001F525 and more" };
+            string[] read = { "RUSH B!", whole, whole, less };
+            for (int i = 0; i < typed.Length; i++)
+            {
+                Assert.That(m.A.C.SendChat(typed[i], true), Is.EqualTo(""), typed[i]);
+                Assert.That(NetChat.Clean(typed[i], NetChat.MATCH_MAX), Is.EqualTo(read[i]), "the sender's own feed");
+                m.R.Run(NetChat.RATE_S + 0.1);
+                Assert.That(m.Chat.Count, Is.EqualTo(i + 1), "BRAVO alone reads it");
+                Assert.That(m.Chat[i], Is.EqualTo("B:A:team:" + read[i]));
+            }
+        }
+
         [Test]
         public void TeamLinesMarkersAndTeamVoiceReachTheTeammateOnly()
         {
