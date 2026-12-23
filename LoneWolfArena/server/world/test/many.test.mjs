@@ -509,6 +509,8 @@ test('Azure: --procs goes into the first text and into an update, another number
   const two = await d.tool('update', 'next', '--procs', '2', '--go');
   assert.equal(two.code, 0, two.text);
   assert.deepEqual([env().MATCH_PROCS, env().MATCH_CPUS, two.kept.procs, d.asked.at(-1).procs], ['2', '2.5', 2, 2]);
+  const names = d.vm().machine.read('/opt/world/world.env').trim().split('\n').map((l) => l.split('=')[0]);
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], 'each variable is there once');
   assert.match((await d.tool('update', 'next', '--procs', '2')).text, /the world runs on beef00000000 already/);
   // the kept file is lost: the machine's own check has said how many there are
   rmSync(d.file);
@@ -755,6 +757,7 @@ test('load: whatever comes in between, the machine is deleted', { timeout: 30000
     ['this account may not make such a machine', { faults: { limit: true } }, /^NOT DONE {4}POST \/linode\/instances: the account may not make this yet: [^\n]*; one with 4 cores it may have all the same: load next --cores 4 --go$/m],
     ['deleting is refused at first', { faults: { busy: 3 }, at: (k) => (k > 3 ? null : {}) }, /^NOTE {8}not deleted yet: DELETE \/linode\/instances: Linode says no, HTTP 400 \(Linode busy\.\); it is tried again and again$/m],
     ['the line is down for ten minutes when it is deleted', { at: (k, { p }) => (k > 3 ? (p.faults.down ??= p.clock.at + 20 * MINUTE, null) : {}) }, /^NOTE {8}not deleted yet: GET \/linode\/instances[^\n]*: no answer/m],
+    ['and for fifty', { at: (k, { p }) => (k > 3 ? (p.faults.down ??= p.clock.at + 60 * MINUTE, null) : {}) }, /^NOTE {8}not deleted yet: GET \/linode\/instances[^\n]*: no answer[^]*^THE COST {4}2 hours are begun: /m],
     ['Ctrl+C before the machine is made', { on: [[POST_WALL, ({ signal }) => signal()]] }, /^STOP {8}Ctrl\+C: /m],
     ['Ctrl+C while it is made', { on: [[POST, ({ signal }) => signal()]] }, /^STOP {8}Ctrl\+C: /m],
     ['Ctrl+C while its answer is lost', { faults: { lost: /^POST \/linode\/instances$/, late: MINUTE }, on: [[POST, ({ signal }) => signal()]] }, /^STOP {8}Ctrl\+C: /m],
@@ -1073,8 +1076,11 @@ test('check.mjs names the process that took no room', { timeout: 300000 }, async
 
   takes = [0, 1];
   const before = (await d.counts()).matches;
+  d.faults.full = 1;                                // (for a moment only: that is no fault of the server, and is waited out)
   const good = await d.play({ first });
   assert.ok(good.ok, `${good.text}\n${d.lines.join('\n')}`);
+  assert.ok(d.faults.full <= 0);
+  delete d.faults.full;
   assert.match(good.text, /\n {6}2 processes hold the rooms; one that is 70 % busy counts as full\n/);
   assert.match(good.text, /\n {6}before the matches:\n {6}process 0: 0 rooms, 0 players, busy 1 %, late 0 %, commit beef00000000\n {6}process 1: 0 rooms, 0 players, busy 1 %, late 0 %, commit beef00000000\n/);
   assert.match(good.text, /\n {6}while the 4 matches are played:\n {6}process 0: 2 rooms, 4 players, busy 9 %, late 0 %, commit beef00000000\n {6}process 1: 2 rooms, 4 players, [^\n]*\nPASS {2}every process of the match server took a room {2}\(4 matches on 2\)\n/);

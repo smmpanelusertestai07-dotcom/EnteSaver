@@ -125,7 +125,8 @@ test('with --serve it says on its port how far it is, also while the match serve
     await new Promise((x) => setTimeout(x, 200));
   }
   assert.equal(load.failed, '');
-  assert.ok([...ats].some((a) => /^solo, 1 process, through the front: /.test(a)), `asked while the match server had the port: ${[...ats].join(' | ')}`);
+  // (its last word on that way it says again once it has its port back, so that one proves nothing)
+  assert.ok([...ats].some((a) => /^solo, 1 process, through the front: .*, until all fight$/.test(a)), `asked while the match server had the port: ${[...ats].join(' | ')}`);
   assert.deepEqual([load.result.rows.length, load.result.asks.map((a) => [a.seats, a.rate]), load.result.front.map((f) => [f.mode, f.procs, f.players > 0])], [1, [[20, 20]], [['solo', 1, true]]]);
   assert.ok(load.lines.includes(HEAD) && load.lines.some((l) => l.startsWith('THROUGH THE FRONT')) && load.lines.some((l) => l.startsWith('ASKS AT THE PARENT')));
   assert.deepEqual(load.lines.slice(-load.result.lines.length), load.result.lines, 'the last word is the verdict');
