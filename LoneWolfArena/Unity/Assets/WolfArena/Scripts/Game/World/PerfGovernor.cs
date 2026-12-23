@@ -20,8 +20,9 @@
 //    most of lines), so with Godot's 0.6 of the screen a level of 0.5 could not get smaller at all, however slow the phone.
 //    At a scale of 1 it is Godot's. A screen that changes its size (a phone that unfolds, two apps side by side) sets the
 //    level's own scale again (FollowTheScreen);
-//  - a match whose pictures stay too slow with nothing left to draw smaller goes one graphics level down between two rounds
-//    and says so (Core.Rules SlowPictures); AUTO picks no level the phone cannot hold (PhoneHolds.Most);
+//  - a match whose pictures stay too slow with nothing left to draw smaller goes a graphics level down between two rounds and
+//    says so, unless the processor is the slow part (Core.Rules SlowPictures); AUTO picks no level the phone cannot hold
+//    (PhoneHolds.Most);
 //  - Game.autotest, Game.auto_graphics_pending, Game.settings.graphics, auto_graphics_first_pass() and
 //    finish_auto_graphics() are AutoGraphics' (game.gd's AUTO graphics block), the service AppRoot registers;
 //  - reset() is ResetLevel (Reset is a message name of Unity's own) and _process's body after the clock is Process.
@@ -142,9 +143,11 @@ namespace WolfArena.Game.World
         readonly List<float> probeBusy = new List<float>(512);
         double tickMs;                   // ms between two refreshes of the screen (0: unknown)
         readonly float[] heldMs = new float[HELD_FRAMES];      // the frames of the window HeldFromOutside is asked about ...
-        readonly float[] heldBusy = new float[HELD_FRAMES];    // ... and the work of each (0: not known)
+        readonly float[] heldBusy = new float[HELD_FRAMES];    // ... and the work of each (0: not known) ...
+        readonly float[] heldChip = new float[HELD_FRAMES];    // ... and the graphics chip's own (0: not known)
         int heldCount;
         bool heldSaid;                   // the log has its line for this level
+        bool processorSaid;              // TheProcessorIsSlow has said so for this level
         ulong timingStart;               // FrameTimingManager's last frame ...
         int timingAge;                   // ... and for how many frames it has been the last
         IArenaView view;                 // the scene's round phase (none in the lobby)
@@ -213,6 +216,7 @@ namespace WolfArena.Game.World
             refreshT = 0.0;
             heldCount = 0;
             heldSaid = false;
+            processorSaid = false;
             slow.AnotherLevel();
             StopProbe();
         }
@@ -416,13 +420,28 @@ namespace WolfArena.Game.World
             if (blockT > 0.0 || Scale - Lowest < STEP * Ceiling * 0.5)
             {
                 // nothing left to draw smaller, or it does not help
-                Fought(SLOW_HOLD, Auto != null && SlowPictures.TooSlow(Auto.Graphics, avg, TargetS));
+                Fought(SLOW_HOLD, Auto != null && SlowPictures.TooSlow(Auto.Graphics, avg, TargetS) && !TheProcessorIsSlow());
                 return;
             }
             if (sinceRaise < RAISE_TRIAL)
                 raiseWait = Math.Min(raiseWait * 2.0, RAISE_MAX);      // that step up was one too many
             stepAvg = avg;
             StepBy(-1);
+        }
+
+        /// The slow frames of the window are the processor's (SlowPictures.TheProcessorIsSlow). A test build's log says it once for
+        /// a level: "WolfArena: graphics stay at HIGH: median frame 50.0 ms, busy 45.0 ms, target 16.7 ms, the graphics chip only
+        /// 20.0 ms".
+        bool TheProcessorIsSlow()
+        {
+            double busyMs = MedianOf(heldBusy, heldCount), chipMs = MedianOf(heldChip, heldCount);
+            if (!SlowPictures.TheProcessorIsSlow(busyMs, chipMs, TargetS))
+                return false;
+            if (!processorSaid && Guard.MarksLogged())
+                Debug.Log("WolfArena: graphics stay at " + LevelName(Auto.Graphics) + ": "
+                    + FramesText(MedianOf(heldMs, heldCount), busyMs, TargetS * 1000.0) + ", the graphics chip only " + Ms(chipMs));
+            processorSaid = true;
+            return true;
         }
 
         /// The 3D scale so many steps up: a whole number of steps below the level's own (small ones, one after the other, drift).
@@ -440,14 +459,16 @@ namespace WolfArena.Game.World
 
         // ---------------------------------------------------------------- held from outside (Unity's own)
 
-        /// A frame of the window: its length, and what its CPU and GPU were busy, the longer of the two (0 unless both are
-        /// known: HELD_KNOWN_MS).
+        /// A frame of the window: its length, and what its CPU and GPU were busy, the longer of the two and the GPU's own (0 unless
+        /// both are known: HELD_KNOWN_MS).
         void Remember(double frame, double cpuMs, double gpuMs)
         {
             if (heldCount >= HELD_FRAMES)
                 return;
             heldMs[heldCount] = (float)(frame * 1000.0);
-            heldBusy[heldCount] = cpuMs >= HELD_KNOWN_MS && gpuMs >= HELD_KNOWN_MS ? (float)Math.Max(cpuMs, gpuMs) : 0f;
+            bool known = cpuMs >= HELD_KNOWN_MS && gpuMs >= HELD_KNOWN_MS;
+            heldBusy[heldCount] = known ? (float)Math.Max(cpuMs, gpuMs) : 0f;
+            heldChip[heldCount] = known ? (float)gpuMs : 0f;
             heldCount++;
         }
 

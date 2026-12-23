@@ -36,6 +36,10 @@ namespace WolfArena.Core.Rules
         // take (PerfGovernor.SLOW)
         const double GOOD_FPS = 40.0, MARGIN = 1.15;
 
+        // a graphics chip that works under this share of the processor's time is clearly not what a picture waits for (a phone that
+        // counts the processor's wait for the chip as its work tells two times that are nearly the same)
+        const double CLEARLY = 0.8;
+
         double slowFor;
         bool said, taken;
 
@@ -44,6 +48,13 @@ namespace WolfArena.Core.Rules
         /// a second of 60 keeps it; one whose phone shows every other picture of its screen, 30, does not. LOW has none under it.</summary>
         public static bool TooSlow(int level, double averageS, double targetS) =>
             level > 0 && averageS > Math.Max(targetS, 1.0 / GOOD_FPS) * MARGIN;
+
+        /// <summary>Whether the processor is what makes the pictures late: the longer of the two works for a picture (`busyMs`) misses
+        /// the target and the graphics chip's own (`chipMs`) is clearly shorter. The processor has as much to do at every level (19
+        /// to 20 ms from LOW to EXTREME on the first phone that was measured), so a lower one would take the looks and give
+        /// nothing. Not known (0): no.</summary>
+        public static bool TheProcessorIsSlow(double busyMs, double chipMs, double targetS) =>
+            chipMs > 0.0 && busyMs > targetS * 1000.0 && chipMs < busyMs * CLEARLY;
 
         /// <summary>The level a match goes down to from `level`: the next one that draws less on this phone, and at once what the
         /// phone can hold (`most`: PhoneHolds.Most) from a level above that. The step from EXTREME to HIGH alone changes hardly
