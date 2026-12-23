@@ -7,7 +7,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { FEATURES, SHOTS } from '../pages/home.mjs';
 import { PHONE_SAYS, QUESTIONS } from '../pages/help.mjs';
 import { siteFiles } from '../tools/files.mjs';
-import { RAW, SITE, finished } from './helpers.mjs';
+import { RAW, SITE, finished, read } from './helpers.mjs';
 import { textOf } from './html.mjs';
 
 const UNITY = new URL('../../Unity/', SITE);
@@ -77,4 +77,11 @@ test('the help says how an account is really deleted: the button in the game alo
   const [, answer] = QUESTIONS(site).map((r) => r.map(textOf)).find(([t]) => /delete my account/.test(t));
   assert.match(answer, /^Write to support@kelpvarn\.example with your player ID \(Settings, ACCOUNT shows it\) and something that shows it is yours\./, 'first the mail: the button takes the player ID away with it');
   assert.match(answer, /We delete the account.*Then .*DELETE MY DATA.*That button alone does not delete the account\./);
+});
+
+test('the terms do not claim what others made: the app lists those parts, and the terms say where', () => {
+  for (const word of ['HOW TO PLAY', 'LICENCES']) assert.ok(SAYS.has(word), `the app does not say ${word}`);
+  const terms = read('legal/terms.txt');
+  assert.doesNotMatch(terms, /made (?:it|them|everything|all of it) ourselves/i);
+  if (/^status: draft/.test(terms)) assert.match(terms, /Parts that others made, such as its lettering, stand in the game with their licences: HOW TO PLAY, LICENCES\./);
 });
