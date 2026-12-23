@@ -25,7 +25,8 @@ Names say little about a port that gave its members other names: Tools/port_map.
 function these rules could not find (22 Dec: both sides opened, and checked again by others), and its verdict wins:
   PORTED  under another name, or merged   PART  a part is missing: counts 0.5   NOT  missing
   SKIP    needs no port (left out of the counts)
-  Whoever ports one of its functions changes its row in the same commit. --by-name counts without it.
+  Whoever ports one of its functions changes its row in the same commit (check_project.py refuses a row that names no
+  function of the Godot game). --by-name counts without it.
 Godot engine callbacks are "lifecycle": lines counted, no same-name match required.
 Lines still to port = lines of unmatched non-lifecycle functions
   + lifecycle lines (x --lifecycle-share) when the file has no C# counterpart at all

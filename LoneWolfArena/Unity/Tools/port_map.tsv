@@ -48,7 +48,6 @@ autoload/game.gd	write_json	PORTED	Save/GameState.cs:1743
 autoload/guard.gd	_check_signature	PORTED	Save/Guard.cs:298
 autoload/guard.gd	sign_dict	PORTED	Save/Guard.cs:265
 autoload/guard.gd	signer_digests	PORTED	Save/Guard.cs:326
-autoload/guard.gd	tampered	PART	Game/Arena/Arena.Net.cs:208
 autoload/guard.gd	verify_dict	PORTED	Save/Guard.cs:276
 scripts/aim_spine_modifier.gd	_process_modification_with_delta	PORTED	Game/Fighters/CharacterModel.Hands.cs:319
 scripts/aim_spine_modifier.gd	_turn	PORTED	Game/Fighters/CharacterModel.Hands.cs:330
@@ -66,6 +65,7 @@ scripts/arena.gd	_net_wall_at	PORTED	Game/Arena/Arena.Net.cs:799
 scripts/arena.gd	_next_round	PORTED	Game/Arena/Arena.Round.cs:346
 scripts/arena.gd	_on_fighter_died	PORTED	Game/Arena/Arena.Round.cs:155
 scripts/arena.gd	_on_nav_map_changed	SKIP	Game/Arena/Arena.cs:959
+scripts/arena.gd	_on_tampered	PART	Game/Arena/Arena.Net.cs:1064; Game/Online/OnlineArenaView.cs:1724
 scripts/arena.gd	_ready	PORTED	Game/Arena/Arena.cs:277; Game/Arena/ArenaSetup.cs:57; Game/Online/OnlineArenaView.cs:318
 scripts/arena.gd	_refill_practice_ammo	PORTED	Game/Arena/Arena.cs:636
 scripts/arena.gd	_rejoined_quietly	PORTED	Game/Arena/Arena.Net.cs:679
@@ -254,6 +254,7 @@ scripts/cloud.gd	_on_seek	SKIP	Net.Protocol/Cloud/Cloud.QuickMatch.cs:8
 scripts/cloud.gd	_on_state_msg	PORTED	Net.Protocol/Cloud/Cloud.MatchRoom.cs:381
 scripts/cloud.gd	_on_talk	PORTED	Net.Protocol/Cloud/Cloud.MatchRoom.Talk.cs:103
 scripts/cloud.gd	_on_voice_msg	PORTED	Net.Protocol/Cloud/Cloud.MatchRoom.cs:297
+scripts/cloud.gd	_other_numbers	PORTED	Net.Protocol/Cloud/Cloud.MatchRoom.cs:53; Net.Protocol/Cloud/Cloud.MatchCodes.cs:86
 scripts/cloud.gd	_pair_close	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
 scripts/cloud.gd	_pair_on	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
 scripts/cloud.gd	_pair_tags	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
@@ -347,7 +348,6 @@ scripts/cloud.gd	mk_text	PORTED	Net.Protocol/Cloud/Cloud.MatchTalk.cs:686
 scripts/cloud.gd	multi_from_file	PORTED	Net.Protocol/Cloud/Cloud.SessionFile.cs:142
 scripts/cloud.gd	my_card	PORTED	Net.Protocol/Cloud/Cloud.Cards.cs:82
 scripts/cloud.gd	my_look	PORTED	Net.Protocol/Cloud/Cloud.Groups.cs:454
-scripts/cloud.gd	numbers_clash	PORTED	Net.Protocol/Cloud/Cloud.MatchCodes.cs:86; UI/Screens/Search/LobbyOnline.Codes.cs:148
 scripts/cloud.gd	paid_match	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
 scripts/cloud.gd	pair_up	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
 scripts/cloud.gd	pairs	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
@@ -468,7 +468,6 @@ scripts/fighter.gd	set_crouch	PORTED	Game/Fighters/Bot.Brain.cs:662
 scripts/fighter.gd	setup_fighter	PORTED	Game/Fighters/FighterBase.cs:186
 scripts/fighter.gd	sidearm	PORTED	Game/Fighters/FighterBase.cs:224
 scripts/fighter.gd	stance_plan	PORTED	Core.Rules/Motion/FighterBodies.cs:764
-scripts/fighter.gd	stance_refused	PORTED	Game/Fighters/FighterBase.cs:309; Game/Online/MatchControls.cs:286; UI.Hud/HUD.Hits.cs:107
 scripts/fighter.gd	start_heal	PORTED	Game/Fighters/FighterBase.cs:609; Game/Online/OnlineOwnSounds.cs:52
 scripts/fighter.gd	start_reload	PORTED	Game/Fighters/FighterBase.cs:438; Game/Online/OnlineOwnSounds.cs:52
 scripts/fighter.gd	take_damage	PORTED	Game/Fighters/FighterBase.cs:483; Game/Online/OnlineArenaView.cs:1270
@@ -1305,7 +1304,6 @@ scripts/room_page.gd	rule_grid	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:331
 scripts/room_page.gd	shut	PORTED	UI/Screens/Rooms/RoomsScreen.cs:339
 scripts/room_page.gd	start_back	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:758
 scripts/room_page.gd	start_coins_text	PORTED	Server/RoomTexts.cs:730
-scripts/room_page.gd	start_free_room	PORTED	UI/Screens/Rooms/RoomsFlow.cs:403; UI/Screens/Search/RoomTickets.cs:398; UI/Screens/Search/LobbyOnline.Codes.cs:192
 scripts/room_page.gd	start_paid	PART	UI/Screens/Rooms/RoomsFlow.cs:399
 scripts/room_page.gd	tell	PORTED	UI/Screens/Rooms/RoomsScreen.cs:396
 scripts/room_rules.gd	_choice	PORTED	Core.Rules/RoomRules.cs:163

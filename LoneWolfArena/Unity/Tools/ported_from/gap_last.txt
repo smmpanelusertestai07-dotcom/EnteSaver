@@ -1,0 +1,15 @@
+# The last rows of Tools/port_map.tsv that no lane had (22 Dec, lane last-parts, from 74d73f1d): what each of these Godot
+# functions still lacked, and where it is now. "<path> <pin> <the file's last commit at the pin>", then what and where; the
+# rest of each file is in its own lane's tracker. The pin is main's (the Godot game as it is now).
+
+ROWS THAT NAMED NO FUNCTION of the Godot game: the port meter looks a verdict up by the function's name, so they counted for
+nothing. check_project.py refuses such a row now (port_map_problems).
+  guard.gd tampered (a signal) is now arena.gd _on_tampered: what a match does once the guard has found something.
+  cloud.gd numbers_clash (a variable) is now cloud.gd _other_numbers, which sets it and ends the match before it begins:
+    Cloud.MatchRoom.cs OtherNumbers for PLAY WITHOUT INTERNET, Cloud.MatchCodes.cs (the event OtherVersion) online.
+    _numbers_member sets it too, lobby_friends.gd _other_version reads it: both have a row of their own.
+  fighter.gd stance_refused (a signal) is out: _physics_process sends it (one of the engine's callbacks, which the meter counts
+    with their file), hud.gd _no_room answers it and has its row (FighterBase.cs TellStanceRefused, MatchControls.cs
+    TellRefused online, HUD.Hits.cs).
+  room_page.gd start_free_room is out: a free room's START is the button of _action_row, which calls cloud.gd room_start; both
+    have their rows (RoomsFlow.cs Start and Go, RoomTickets.cs TicketStart).
