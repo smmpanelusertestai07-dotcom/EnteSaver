@@ -10,6 +10,7 @@ import { handle } from '../match/src/cf/room_do.js';
 import { makeMatchmakerObject } from '../match/src/cf/mm_do.js';
 import { PROTO } from '../match/src/core/codec.js';
 import { NUMBERS_V } from '../match/src/core/gen/weapons.js';
+import { FakeCtx } from '../match/test/cf_fakes.mjs';
 import { MM } from '../match/src/core/matchmaker.js';
 import { RULES_TEXT_MAX } from '../match/src/core/rules_text.js';
 import { MAX_ASK } from '../match/src/host/mm.js';
@@ -37,10 +38,11 @@ class Base {
 function setup() {
   const asks = [];
   const hostEnv = {
-    MATCH_SERVER_KEY: SERVER_KEY,
+    MATCH_SERVER_KEY_CF: SERVER_KEY,
+    MATCH_TICKET_KEY: TICKET_KEY,
     ROOM: { idFromName: (name) => ({ name }), get: () => ({ make: async () => true }) },
   };
-  const mm = new (makeMatchmakerObject(Base))({}, hostEnv);
+  const mm = new (makeMatchmakerObject(Base))(new FakeCtx(), hostEnv);
   hostEnv.MM = { idFromName: (name) => ({ name }), get: () => mm };
   const cf = {
     fetch: async (req) => {

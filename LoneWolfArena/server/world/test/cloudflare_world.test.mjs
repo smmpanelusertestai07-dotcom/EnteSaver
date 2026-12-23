@@ -98,9 +98,10 @@ test('each Worker gets what it needs: no address of its own, no log, the world\'
 test('the game\'s settings are read as a machine\'s world reads them, and what is new in them is refused', () => {
   for (const f of ['wrangler.toml', 'relay/wrangler.toml']) {
     const { vars, crons, objects, compatibilityDate } = machineOf(join(SERVER, f));
-    assert.deepEqual(wranglerOf(join(SERVER, f)), { vars, crons, objects, compatibilityDate });
+    assert.deepEqual(wranglerOf(join(SERVER, f)), { vars, crons, objects, compatibilityDate, update: null });
   }
-  assert.deepEqual(wranglerOf(join(SERVER, 'match/wrangler.toml')).objects, { ROOM: 'MatchRoomObject', MM: 'MatchmakerObject' });
+  const match = wranglerOf(join(SERVER, 'match/wrangler.toml'));
+  assert.deepEqual([match.objects, match.update], [{ ROOM: 'MatchRoomObject', MM: 'MatchmakerObject' }, { mode: 'deferred', max_delay: 3600 }]);
   const file = join(dir, 'new.toml');
   for (const more of ['[[kv_namespaces]]\nbinding = "KV"', '[[services]]\nbinding = "PAY"', '[[d1_databases]]\nbinding = "MORE"', 'compatibility_flags = ["x"]', 'what is this']) {
     writeFileSync(file, `name = "wa-api"\ncompatibility_date = "2026-11-01"\n${more}\n`);
@@ -136,7 +137,7 @@ test('check.mjs plays its match on it, and the day knows what it cost', async (t
   assert.ok(d.n.ms > 12000 && d.n.ms < 1000 * 200 * d.matches, `${d.n.ms} ms awake`);
   assert.ok(d.n.requests >= 40 && d.n.shelfWritten >= 5 && d.n.dbRead > 0 && d.n.dbWritten >= 2, JSON.stringify(d.n));
   assert.deepEqual([d.open, d.over], [true, false]);
-  assert.deepEqual(w.outside, [], 'no Worker called anything outside');
+  assert.deepEqual([...new Set(w.outside)], ['GET https://www.cloudflare.com/cdn-cgi/trace'], 'the matchmaker looks where it stands; no Worker called anything else outside');
   // the clock: wa-api's sweep ran without any cron trigger
   await until('the sweep', async () => (await (await w.db()).prepare("SELECT COUNT(*) AS n FROM ip_days WHERE h = 'old'").first()).n === 0);
   assert.deepEqual(w.said.filter((l) => /^(error|warn)/.test(l)), []);

@@ -119,6 +119,9 @@ older read none of them: OLD GAMES below)
                                                /v1/withdraw, A WITHDRAWAL NEEDS A PURCHASE)
     match_open        true                     true or false: false, no new match on the match
                                                server is begun (ONLINE MATCHES CLOSED below)
+    match_host        "cf"                     "cf" or "node": which of the two match servers makes
+                                               the new matches (server/README.txt MATCH SERVER; not
+                                               in cfg)
     paid_sizes        [1,2,4]                  one or more of 1, 2 and 4, each once (kept rising):
                                                the players a side a paid room can be made with
     support           false                    true or false: true, the game has its page for writing

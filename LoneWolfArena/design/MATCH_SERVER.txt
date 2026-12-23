@@ -60,8 +60,11 @@ PIECES (server/match/)
 - src/cf/          the Cloudflare host "wa-match": index.js (the Worker: GET /v1/match/<room id>,
                    a WebSocket upgrade, goes to that room's Durable Object; wa-api's signed POST
                    /v1/mm to the matchmaker's; nothing else is public), room_do.js (the MatchRoom
-                   Durable Object around core/room.js), mm_do.js (the matchmaker's object) and
-                   net.js (the round-trip counts and settings: ROUND TRIPS).
+                   Durable Object around core/room.js), line.js (its lines), mm_do.js (the
+                   matchmaker's object), door.js (what has to be set before this host plays, and the
+                   url's pass), guard.js (how many rooms it may make), place.js (where they stand),
+                   shelf.js (an object's own storage) and net.js (the round-trip counts and settings:
+                   ROUND TRIPS).
 - src/node/        the Node host (HOSTS AND STORAGE): main.js (the one command), server.js (HTTP,
                    the routes, the address limits, the rooms), ws.js (the WebSocket server, RFC
                    6455), store.js (the SQLite file: the saves and the outbox) and place.js (what a
@@ -82,22 +85,20 @@ PIECES (server/match/)
 
 PROTOCOL V1: GENERAL
 - One WebSocket per player: wss://<wa-match host>/v1/match/<room id> on the Node host,
-  wss://<wa-match host>/v1/match/<room id>_<pass> on the Cloudflare host while the owner's runtime
-  setting room_pass is on (off: /v1/match/<room id> there too). The url and the ticket come from
-  wa-api (TICKETS). A room id is 1 to 64 of A-Z a-z 0-9 _ - (else HTTP 404; a request that is not
-  a WebSocket upgrade gets 426). Binary frames only; a text frame closes the socket (KICK
+  wss://<wa-match host>/v1/match/<room id>_<pass> on the Cloudflare host. The url and the ticket
+  come from wa-api (TICKETS). A room id is 1 to 64 of A-Z a-z 0-9 _ - (else HTTP 404; a request that
+  is not a WebSocket upgrade gets 426). Binary frames only; a text frame closes the socket (KICK
   BAD_MESSAGE).
 - The room pass (src/host/sign.js): pass = base64url(the first 16 bytes of HMAC-SHA256(
   MATCH_SERVER_KEY_CF, "WAM1-ROOM\n" room id)), 22 characters without padding, so a room id that
   carries one is 1 to 41 characters (the whole part stays within the 64). wa-api makes the pass
-  when it answers a seat on the Cloudflare host while room_pass is on (src/match.js). The
-  Cloudflare host checks it before it names a room's object (src/cf/room_do.js roomOf): with
-  room_pass on, a part without the right pass is HTTP 404 and reaches no object; with room_pass off
-  (the default), wa-api's urls carry the room id alone, and the host takes those as well as parts
-  with their pass. The host reads room_pass from the game's database itself (the row of the table
-  config, as wa-api reads it: only true is on), at most once every 30 s per isolate; a read that
-  fails keeps the value known, and with none the pass is asked for (as when on). So wa-api and
-  wa-match deploy in either order (HOSTS AND STORAGE, DEPLOYING). With no key of at least 32
+  when it answers a seat on the Cloudflare host while the owner's runtime setting room_pass is on
+  (src/match.js). The Cloudflare host checks it before it names a room's object (src/cf/door.js
+  roomOf): a part without the right pass is HTTP 404 and reaches no object, whatever the setting
+  says. With room_pass off (the default) that host makes no match: every ask gets match_off, a match
+  that goes on is played to its end. It reads room_pass from the game's database itself (the row of
+  the table config, as wa-api reads it: only true is on), at most once every 30 s per isolate; a read
+  that fails keeps the value known, and with none it counts as on. With no key of at least 32
   characters, every part is a 404 (no room is reached). A phone takes the url as it comes: the
   part is one name to it.
 - Every message is one frame. Byte 0 is its type. All numbers are little-endian. i8/i16/i32 are
@@ -766,8 +767,8 @@ so a room made again after a restart goes on with the same values (a read that f
 turns a running room's cap off); with both off nothing is kept and a restart reads them again. The
 Worker reads neither (its one read stays room_pass). The Node host has neither: it never measures a
 join and counts nothing, so a paid room is measured only on the Cloudflare host (wa-api makes paid
-rooms there while MATCH_CF_URL and the MATCH binding are set; with the Node host alone, or a battle
-royale, a paid room's join is not measured).
+rooms there while MATCH_CF_URL and the MATCH binding are set and the runtime setting match_host is not
+"node"; on the Node host, a battle royale among them, a paid room's join is not measured).
 - net_stats (true / false; default false): the round trips are counted by the Cloudflare data
   centre each phone came through (its colo code: three capital letters, an airport's), the day and
   a bucket, into D1 net_stats (migration 0020). Nothing of a player is kept: no address, account,
@@ -1007,8 +1008,10 @@ PERSISTENCE
   reason 2, reported as any result) and a socket gets KICK RESTARTED.
 - A restart nobody comes back to within the 30 s: VOID, and so is one of 20 s or more that a side does
   not come back from (RECONNECT). No slot order decides a winner.
-- A deploy restarts every object on Cloudflare (its sockets close): a match going on resumes as
-  above, so a deploy costs at most the round going on.
+- A deploy waits for the matches that go on at Cloudflare, an hour at most (match/wrangler.toml
+  code_update_strategy); no match lasts as long. An object that restarts all the same (a fault, a move,
+  a deploy with the mode immediate) loses its lines: a match going on resumes as above, so it costs at
+  most the round going on.
 
 TICKETS
 - wa-api POST /v1/match/ticket (src/match.js; signed exactly like every /v1 call: SERVER.txt AUTH;
@@ -1061,7 +1064,7 @@ TICKETS
   before the switch went on). A phone can lie: the switch only stops a re-signed game that reports
   itself honestly, so it is one sign among others, never the only one.
   Answers: a seat {"ok": true, "room", "slot", "team", "mode", "url": "wss://<host>/v1/match/<room>"
-  (on the Cloudflare host, while room_pass is on, "<room>_<pass>": PROTOCOL V1: GENERAL),
+  (on the Cloudflare host "<room>_<pass>": PROTOCOL V1: GENERAL),
   "ticket"}, of a quick 1 v 1, DUO or SQUAD with "vs", the name of a player of the other side, and
   "with", a teammate's (the match card's VS <NAME> and WITH <NAME>: the last of each side by slot that
   has a name; none when nobody there has one); a wait {"ok": true, "wait": true, "retry_ms", and "waiting" (quick) or the lobby
@@ -1168,7 +1171,8 @@ MATCHMAKING
 - A restart (a deploy, a move of its object, the Node host's process): the queue lives in memory, so
   the waiting phones ask again with their q and wait anew, custom codes not started yet are gone
   (the owner makes a new one), and the rooms made go on (a phone in one keeps its ticket:
-  RECONNECT).
+  RECONNECT). At Cloudflare the object also sleeps, and forgets who waits, once nobody has asked it
+  anything for 10 s: the rooms that go on, each with its seats, are in its own storage (src/cf/guard.js).
 - Bounded: at most 100,000 seats kept and 10,000 paid rooms remembered (the oldest go first); the
   upkeep (who stopped asking, old codes and seats) runs at most once a second, on an ask.
 
@@ -1271,30 +1275,38 @@ HOSTS AND STORAGE (free first)
 - Both hosts read DUEL_GUN, who says the gun of a quick 1 v 1: pick (a player; also when it is not
   set) or deal (the server: ROOM LIFECYCLE 3). Another word stops the start and the log says which
   there are (Cloudflare: the matchmaker's object does not start, every ask fails with that sentence).
-- The Cloudflare host (src/cf/, Worker "wa-match"): one Durable Object per room, named by the
-  room id (with room_pass on, only once its pass checks: PROTOCOL V1: GENERAL; then no other name
-  reaches or makes an object) and placed near India (location hint "apac" on the first call), the
-  tick a setTimeout chain, the sockets accepted with the hibernation API as wa-relay's (a running
-  match never hibernates). The matchmaker makes a room by calling its object's make(config) (an
+- WHICH HOST. wa-api makes a battle royale on the Node host, and everything else on the one the owner
+  chose (the runtime setting match_host: "cf", its default, or "node"), or on the other when only that
+  is set up (server/src/match.js hostFor). After a switch what goes on stays where it is: for as long
+  as a room code and the seats of its START live, wa-api asks the host of before too.
+- The Cloudflare host (src/cf/, Worker "wa-match"; server/DEPLOY_MATCH_CF.txt: its live start, its price
+  and its way back): one Durable Object per room, named by the room id (only once the url's pass
+  checks: PROTOCOL V1: GENERAL; no other name reaches or makes an object) and placed near India
+  (place.js: the matchmaker in the south-east of Asia-Pacific, each room beside it), the tick a
+  setTimeout chain, the sockets taken with accept() (line.js; a running match never hibernates). It
+  makes matches only with MATCH_TICKET_KEY, its own MATCH_SERVER_KEY_CF and room_pass on (door.js: else
+  every ask gets match_off), and only so many at once and a day (guard.js: 50 and 1,000, or the rows
+  match_cf_rooms and match_cf_day of the table config; past them "full"). GET /v1/mm/count, signed as an
+  ask is, says how many there are. The matchmaker makes a room by calling its object's make(config) (an
   RPC call from our own Worker; no public request can); until then a socket for it gets KICK
   ROOM_CLOSED. For tests, a few small matches a day on the free plan, or the Workers Paid plan
   (COST AND THE FREE PLAN). Rooms of up to 8 players only, until a measured test on the deployed
   host says more fit (the local load test fits 50 in one object, not 100: LOAD TEST); BR rooms go
   to the Node host. Its store (room_do.js):
   - the object's own SQLite storage, one small table written only once a room is made (a socket
-    for a room id nobody made writes nothing): "room" the save (one row, replaced at each save),
-    "net" the ROUND TRIPS settings read for the room (only while one is on) and "out:<report id>"
-    the outbox. The result and the save's removal are one transaction.
+    for a room id nobody made writes nothing): "net" the ROUND TRIPS settings read for the room (only
+    while one is on) and "out:<report id>" the outbox; beside it "room", the save (one value, replaced
+    at each save: shelf.js). The result and the save's removal are one transaction.
   - its reports go to wa-api through the service binding API (src/host/report.js); wa-api writes
     every table, for both hosts the same way (the Worker keeps the game's D1 binding, as wa-relay;
-    it reads one row there, the runtime setting room_pass, and a room's object the two settings of
-    ROUND TRIPS; its one write there is the round-trip counts, net_stats, only while that setting
-    is on).
+    it reads there the runtime setting room_pass, the matchmaker's object the guard's two numbers, and
+    a room's object the two settings of ROUND TRIPS; its one write there is the round-trip counts,
+    net_stats, only while that setting is on).
   - its alarm: while the room runs, never more than 120 s away (set again when it fires), so an
     object that restarted and that nobody came back to still wakes, makes its room again (VOID
-    after the 30 s hold) and reports it; then the outbox's next try. A restarted object reads its
-    storage before anything reaches it, closes the sockets the old instance had (1012: the phones
-    come back with their tickets) and refuses a make() while its reports are on their way.
+    after the 30 s hold) and reports it; then the outbox's next try. The lines of the old instance
+    ended with it (the phones come back with their tickets); the new one reads its storage before
+    anything reaches it, and refuses a make() while its reports are on their way.
   - once the room has closed and wa-api has every report: the storage and the alarm are deleted
     (an object with no storage costs nothing).
 - The Node host (src/node/): one Node.js process holds many rooms, on any Linux VM or container
@@ -1426,21 +1438,17 @@ HOSTS AND STORAGE (free first)
   key of its own, at least 32 characters: MATCH_SERVER_KEY_CF (a wrangler secret of wa-match; it makes the room passes
   too) and MATCH_SERVER_KEY_NODE (the Node host's environment); wa-api holds both, signs an ask with
   that host's key and checks a report with the key of the host it names, so one host's key cannot
-  speak for the other. Until wa-api does so, a host without its own key uses the one key both had
-  before, MATCH_SERVER_KEY (sign.js hostKey); with its own key set, that one is never read. On
-  Cloudflare a Worker cannot reach another Worker of the same account through its workers.dev
-  address, so wa-api reaches wa-match through a service binding (MATCH) and wa-match reaches wa-api
-  through one (API).
-- DEPLOYING (server/README.txt MATCH SERVER has the commands): the database's migrations (0011,
-  0013) first; then wa-match with its keys (MATCH_TICKET_KEY, MATCH_SERVER_KEY_CF); then wa-api with
-  the same keys, its binding MATCH and MATCH_CF_URL (wa-match first, so that the binding has a
-  Worker to name); then, with both running and no match going on, the owner turns room_pass on.
-  The room pass does not make the order matter: while room_pass is off (the default) wa-api hands
-  out urls without a pass and wa-match takes them, and wa-match always takes a url with its pass.
-  Each side follows a change of room_pass within about 30 s, so in the minute after one, a join
-  may fail once (the phone asks again): while wa-api's copy of the setting says off and wa-match's
-  still (or already) says on, a url without its pass gets 404. That is so when turning room_pass
-  off again too (wa-api may follow first); once both sides follow it, every url works.
+  speak for the other. A Node host without its own key uses the one key both had before,
+  MATCH_SERVER_KEY (sign.js hostKey); with its own key set, that one is never read. The Cloudflare host
+  never reads it (door.js). On Cloudflare a Worker cannot reach another Worker of the same account
+  through its workers.dev address, so wa-api reaches wa-match through a service binding (MATCH) and
+  wa-match reaches wa-api through one (API).
+- DEPLOYING (server/DEPLOY_MATCH_CF.txt has the commands and the checks): the database's migrations
+  (0011, 0013) first; room_pass on; then wa-match with its keys (MATCH_TICKET_KEY,
+  MATCH_SERVER_KEY_CF); then wa-api with the same keys, its binding MATCH and MATCH_CF_URL (wa-match
+  first, so that the binding has a Worker to name). wa-api and wa-match each follow a change of
+  room_pass within about 30 s: in the minute after one an ask may get match_off, or a join fail, once
+  (the phone asks again).
 
 LIMITS (per socket and per room)
 - A client message is at most 96 bytes (HELLO at most 1030): bigger is KICK TOO_BIG.
@@ -1615,9 +1623,8 @@ WHAT AN ATTACKER CAN STILL DO
   its chance; 34 in 300 ms for a 1 v 1 is over 110 a second, where the Node host lets one address
   open 20), kept up for the 30 s a dropped player's slot is held. On Cloudflare nothing limits one
   address: such a stream of requests is a flood of the room's object (its 1,000 a second).
-- While room_pass is off (PROTOCOL V1: GENERAL): open sockets to room ids nobody handed out. Each
-  reaches a Durable Object of that name, which has no room (KICK ROOM_CLOSED, nothing written) but
-  counts against the free plan's requests. With room_pass on, such a name gets 404 and no object.
+- Open sockets to room ids nobody handed out: on Cloudflare such a name gets 404 and no object
+  (PROTOCOL V1: GENERAL); on the Node host KICK ROOM_CLOSED.
 
 COST AND THE FREE PLAN (Cloudflare's own pages, read 5 Dec 2026: durable-objects/platform/pricing
 and limits, both modified 13 Nov 2026; workers/platform/pricing)
@@ -1723,8 +1730,8 @@ LOAD TEST (measured 10 Dec 2026 on a shared development machine; never against C
   Twice in 4 runs at 2 players workerd stood still for about 200 ms although its thread was not
   busy (and, the one time it was measured, not waiting for a CPU either); never on the Node host.
 - The same room with the standard WebSocket API (accept() and listeners) instead of the
-  hibernation API cost the same at 50 players (4.4 and 4.6 ms a tick against 4.7): the room keeps
-  the hibernation API.
+  hibernation API cost the same at 50 players (4.4 and 4.6 ms a tick against 4.7). The room measured
+  here had the hibernation API; since 23 Dec it has accept() (src/cf/line.js).
 - ONE CLOUDFLARE ROOM (the owner, 9 Dec: can a 50-player match run on Cloudflare alone?):
   * Yes, as far as one object goes: at 50 players its thread is 28 % busy and its busiest tick-long
     stretches 76 to 83 % (p99), so it keeps time with a margin; it gets 826 messages a second,

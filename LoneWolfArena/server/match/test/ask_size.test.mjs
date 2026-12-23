@@ -13,7 +13,7 @@ import { RULES_TEXT_MAX, rulesOfText } from '../src/core/rules_text.js';
 import { MAX_ASK } from '../src/host/mm.js';
 import { signHeaders } from '../src/host/sign.js';
 import { Base, FakeCtx } from './cf_fakes.mjs';
-import { SERVER_KEY, acc, ask, paidId, startHost } from './node_kit.mjs';
+import { SERVER_KEY, TICKET_KEY, acc, ask, paidId, startHost } from './node_kit.mjs';
 
 const BLOCKS = 200, FRIENDS = 50;
 const WIDE = 'ह';                                       // (3 bytes; as a \u escape 6)
@@ -55,7 +55,8 @@ test('the largest ask of every kind is within what a host reads; so is one of al
 async function hosts() {
   const node = await startHost();
   const env = {
-    MATCH_SERVER_KEY: SERVER_KEY,
+    MATCH_SERVER_KEY_CF: SERVER_KEY,
+    MATCH_TICKET_KEY: TICKET_KEY,
     ROOM: { idFromName: (name) => ({ name }), get: () => ({ make: async () => true }) },
     MM: { idFromName: (name) => ({ name }), get: () => mm },
   };

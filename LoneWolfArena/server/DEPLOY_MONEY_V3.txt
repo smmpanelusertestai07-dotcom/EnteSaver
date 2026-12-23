@@ -222,6 +222,7 @@ LIVE TODAY (23 Dec 2026, evening)
     paid_min_version         ""        PAID ROOMS NEED VERSION: step 11
     relay_signed_door        off       RELAY: SIGNED LINES ONLY: step 11
     room_pass                off       ROOM PASS: with wa-match, step 10
+    match_host               cf        MATCH SERVER, which one makes the new matches: step 10
     recovery_keyed           off       KEYED RECOVERY CODES: step 12
     adult_only               off       18+ FOR MONEY: step 12
     reserved_names           off       RESERVED NAMES: step 12
@@ -266,12 +267,15 @@ LIVE TODAY (23 Dec 2026, evening)
 10. THE MATCH SERVER (a yes of its own. README.txt MATCH SERVER, design/MATCH_SERVER.txt HOSTS AND
     STORAGE. It runs at Cloudflare, as wa-match, or on a machine of our own, as the Node host, or as both:
     the owner's choice)
-  DO     a. The host first, with its keys of step 3. wa-match: README.txt MATCH SERVER, DEPLOY steps 1 and
-            2. The Node host: its one command, its keys and ROOM_LIMITS in the machine's environment, and
-            https in front of it.
+  DO     a. The host first, with its keys of step 3. wa-match: DEPLOY_MATCH_CF.txt, its own list (its step
+            7 is b here). The Node host: its one command, its keys and ROOM_LIMITS in the machine's
+            environment, and https in front of it; house/HOUSE.txt is the kit for a rented machine. On
+            both, DUEL_GUN (no secret) says who picks the gun of a quick 1 v 1: README.txt MATCH SERVER.
          b. wa-api gets the same keys, and AC_RULES (wa-admin too). In its wrangler.toml the binding MATCH
             and MATCH_CF_URL for wa-match, MATCH_NODE_URL for the machine; then npx wrangler deploy.
-         c. With wa-match: room_pass on.
+         c. With wa-match: room_pass on. It makes no match without it.
+            With wa-match and our own machine side by side: MATCH SERVER (match_host) says which of them
+            makes the new matches. With one alone there is nothing to choose.
          d. NEW ONLINE MATCHES (match_open) on, and at once the check.
   CHECK  Two phones of our own, on two networks, play a free match to its end; each of them loses its line
          once and comes back. Both show the same result. Then a paid room of the two: the fees go, the

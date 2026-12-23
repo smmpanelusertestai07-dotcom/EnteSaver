@@ -9,6 +9,7 @@ import { handle } from '../match/src/cf/room_do.js';
 import { makeMatchmakerObject } from '../match/src/cf/mm_do.js';
 import { MODE, PROTO } from '../match/src/core/codec.js';
 import { NUMBERS_V } from '../match/src/core/gen/weapons.js';
+import { FakeCtx } from '../match/test/cf_fakes.mjs';
 import { INTEGRITY_MAX, integrityOf } from '../src/match.js';
 import { T0, audit, clock, makeEnv, makeKeys, players, post, q, q1, setCfg, startWith } from './helpers.mjs';
 
@@ -33,10 +34,11 @@ function setup() {
   const made = [];
   const asks = [];
   const hostEnv = {
-    MATCH_SERVER_KEY: SERVER_KEY,
+    MATCH_SERVER_KEY_CF: SERVER_KEY,
+    MATCH_TICKET_KEY: TICKET_KEY,
     ROOM: { idFromName: (name) => ({ name }), get: () => ({ make: async (config) => (made.push(config), true) }) },
   };
-  const mm = new (makeMatchmakerObject(Base))({}, hostEnv);
+  const mm = new (makeMatchmakerObject(Base))(new FakeCtx(), hostEnv);
   hostEnv.MM = { idFromName: (name) => ({ name }), get: () => mm };
   const cf = {
     fetch: async (req) => {

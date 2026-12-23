@@ -239,6 +239,9 @@ const SPEC = {
   // counted by data centre, and the paid rooms' cap on a join's round trip (ms); off by default
   net_stats: [() => false, flag],
   paid_rtt_cap_ms: [() => 0, range(0, RTT_CAP_MAX_MS)],
+  // which match server makes the new rooms of up to 8 players (match.js hostFor): the one at Cloudflare
+  // ('cf') or the machine ('node'); with only one set up, that one
+  match_host: [() => 'cf', (v) => (v === 'cf' || v === 'node' ? yes(v) : no('cf or node'))],
   // paid challenges (challenges.js create): the sizes (players a side) a room can be made with, every
   // size by default; a room that is open already goes on. The games' create pages show these.
   paid_sizes: [() => SIZES, sizes],
@@ -254,7 +257,7 @@ export const HIDDEN = Object.freeze([
   'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
   'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
   'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
-  'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'paid_rooms_day_max',
+  'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'match_host', 'paid_rooms_day_max',
 ]);
 
 // cfg without the HIDDEN keys: what GET /v1/status shows.

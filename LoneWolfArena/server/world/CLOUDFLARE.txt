@@ -127,16 +127,18 @@ THE NUMBERS (read on Cloudflare's own pages on 22 Dec 2026, for a free account)
 WHERE IT STANDS
   A Worker runs in the data centre at which the phone's request arrives, as a rule the one next to it. A room,
   the matchmaker, the relay's hub and the day are objects, and each stands in one place for its whole life; each
-  new room is a new one. The code asks for Asia-Pacific (apac), and Cloudflare has none of them in India. As
-  measured on the site to which Cloudflare's own page points (22 Dec 2026), from the data centre next to the
-  phone to an object made so, and back:
+  new room is a new one. Cloudflare has none of them in India. The matchmaker finds itself a place in Singapore
+  when it is first asked, and makes each room beside itself (match/src/cf/place.js). As measured on the site to
+  which Cloudflare's own page points (22 Dec 2026), from the data centre next to the phone to an object there,
+  and back:
     Chennai, Bengaluru, Kochi    33 ms        Mumbai, Ahmedabad    50 ms, 47 ms      Singapore    11 ms
     Delhi, Kolkata               65 ms        Hyderabad            79 ms
-  By these times that is Singapore nearly always; asked from elsewhere it may be Hong Kong, Japan or Korea. The
-  way from the phone to its data centre comes on top, about 10 to 40 ms. So a match has about 50 to 110 ms there
-  and back from India and 20 to 50 from Singapore, where a machine in Mumbai would have about 20 to 70 from
-  India. The database stands there as well, and an answer that asks it several times takes some tenths of a
-  second.
+  The hub and the day ask for all of Asia-Pacific (apac): of 100 such objects 41 come to Singapore, 18 to Hong
+  Kong and 41 to Japan and Korea, two to four times as far (the same site, 23 Dec 2026). No match waits for
+  them. The way from the phone to its data centre comes on top, about 10 to 40 ms. So a match has about 50 to
+  110 ms there and back from India and 20 to 50 from Singapore, where a machine in Mumbai would have about 20 to
+  70 from India. The database stands in that part of the world as well, and an answer that asks it several times
+  takes some tenths of a second.
     https://developers.cloudflare.com/durable-objects/reference/data-location/
     https://where.durableobjects.live/
 
@@ -160,8 +162,9 @@ THE TOOL
   tool says so. The same command again is always safe: after one that was cut off, and beside another one, where
   it stops and says why (the database remembers for 3 minutes that somebody is at work). down says what is left,
   which is nothing of this world; it takes away nothing it did not make, and when a match is under way, which
-  ends with it, it says that too. An update restarts the rooms: the phones in a match lose their line for some
-  seconds and come back.
+  ends with it, it says that too. An update waits for the matches that go on: a room keeps its code until it is
+  over (match/wrangler.toml). If a room starts again all the same, its phones lose their line for some seconds,
+  come back and play the round again.
   The address is in the kept file (README.txt THE ADDRESS), and only there: Cloudflare gives a secret back to
   nobody. When the file is lost, up <commit> --new-gate --go makes a new address, and the test app has to be
   built again. So keep a copy of it at a safe place. The file also has what an earlier world used of the day:

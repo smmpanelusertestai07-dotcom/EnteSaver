@@ -3030,7 +3030,7 @@
 
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
-    ['THE GAME', ['maintenance', 'notice', 'features', 'match_open', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
+    ['THE GAME', ['maintenance', 'notice', 'features', 'match_open', 'match_host', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
     ['MONEY', ['packs', 'fees', 'paid_sizes', 'paid_rooms_day_max', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
@@ -3226,7 +3226,7 @@
     room_pass: {
       title: 'ROOM PASS',
       type: 'flag',
-      what: 'Cloudflare room links carry a pass; wa-match refuses others. Turn on once wa-api and wa-match run.',
+      what: 'wa-match makes matches only while this is on: its room links carry a pass. Off: no new match there.',
       old: CF_ONLY,
     },
     match_open: {
@@ -3271,6 +3271,13 @@
       what: 'The relay opens a line only when its request brings the account\'s sign-in, as the new game does.',
       old: 'Versions up to 1.14.1 bring none: with it on they get no line. Turn on once the new game is out.',
     },
+    match_host: {
+      title: 'MATCH SERVER',
+      type: 'choice',
+      options: [['cf', 'CLOUDFLARE'], ['node', 'OWN MACHINE']],
+      what: 'Where new matches are made. Running matches, lobbies and started paid rooms stay where they are.',
+      old: SERVER_SIDE,
+    },
     net_stats: {
       title: 'ROUND-TRIP COUNTS',
       type: 'flag',
@@ -3297,6 +3304,8 @@
     if (key === 'packs') return Array.isArray(v) ? v.map((p) => `${p.id}: ${num(p.coins)} coins for ${rupees(p.inr)}`).join('; ') : '-';
     if (Array.isArray(v)) return v.map(num).join(', ');
     if (typeof v === 'number') return v === 0 && SET[key] && SET[key].zero ? `0 (${SET[key].zero})` : num(v);
+    const choice = SET[key] && SET[key].options && SET[key].options.find(([o]) => o === v);
+    if (choice) return choice[1];
     if (typeof v === 'string') return v === '' ? '(empty)' : v;
     if (typeof v === 'boolean') return v ? 'ON' : 'OFF';
     return JSON.stringify(v);
@@ -3428,6 +3437,10 @@
       const r = switchRow(m.title, '', v === true);
       return { field: group('SWITCH', h('div', null, r.el)), read: () => r.input.checked };
     }
+    if (m.type === 'choice') {
+      const box = selectBox(m.options, v);
+      return { field: field('NEW VALUE', box), read: () => box.value };
+    }
     if (m.type === 'features') {
       const rows = FEATURES.map(([k, t, sub]) => [k, switchRow(t, sub, v[k] !== false)]);
       const g = group('SWITCHES', h('div', null, rows.map(([, r]) => r.el)));
@@ -3508,7 +3521,8 @@
     const ed = editorFor(s, m);
     const note = textInput({ maxLength: 120, enterKeyHint: 'done' });
     const fNote = field('NOTE FOR THE AUDIT LOG', note, { opt: 'OPTIONAL' });
-    const reset = s.stored ? h('button.btn.btn-ghost.btn-sm', { type: 'button' }, icon('refund'), 'RESET TO DEFAULT') : null;
+    // (a choice is changed back by choosing: the server keeps when, src/match.js AFTER A SWITCH)
+    const reset = s.stored && m.type !== 'choice' ? h('button.btn.btn-ghost.btn-sm', { type: 'button' }, icon('refund'), 'RESET TO DEFAULT') : null;
     const now = (v) => h('div', null, h('span.lbl', { text: 'NOW' }), settingView(s.key, v, m));
     changeSheet({
       title: m.title,

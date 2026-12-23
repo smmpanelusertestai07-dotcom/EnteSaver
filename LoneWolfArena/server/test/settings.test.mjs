@@ -89,6 +89,7 @@ describe('checkSetting: every key', () => {
       'support',
       'net_stats',
       'paid_rtt_cap_ms',
+      'match_host',
       'paid_sizes',
       'paid_rooms_day_max',
     ]);
@@ -445,7 +446,7 @@ describe('the loader', () => {
       'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
       'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
       'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
-      'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'paid_rooms_day_max',
+      'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'match_host', 'paid_rooms_day_max',
     ]);
     for (const k of HIDDEN) assert.ok(SETTING_KEYS.includes(k), k);
     clock.set(T0);

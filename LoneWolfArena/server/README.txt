@@ -139,6 +139,8 @@ FILES
   tools/fill_bought.sql      fills accounts.bought_paise again (migration 0009's own fill; DEPLOY)
   tools/check_bought.sql     counts the accounts whose bought_paise is not that fill's (reads only;
                              DEPLOY)
+  DEPLOY_MATCH_CF.txt        the live start of wa-match, the match server at Cloudflare, as one list, for
+                             the owner's yes
   DEPLOY_MONEY_V3.txt        the next live update as one list, for the owner's yes: what is live, the
                              order, each step with its check and its way back, the migrations, the
                              secrets by name, the first value of every setting, and what is not in it
@@ -412,17 +414,23 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                           Cashfree; none is connected). Without it their calls answer 404 and
                           nothing is kept; with it only their signed calls are kept.
     MATCH_SERVER_KEY_CF   wa-api and wa-match: the Cloudflare match host's own key (MATCH SERVER
-                          below; without it, the shared MATCH_SERVER_KEY as before).
-    MATCH_SERVER_KEY_NODE wa-api and the Node host: the Node host's own key (the same).
-  SETTINGS (off or 0 by default, but the two whose default is named)
+                          below; without it that host makes no match).
+    MATCH_SERVER_KEY_NODE wa-api and the Node host: the Node host's own key (without it, the shared
+                          MATCH_SERVER_KEY as before).
+  SETTINGS (off or 0 by default, but the three whose default is named)
     withdraw_restore_wait_h   WITHDRAWAL WAIT AFTER RESTORE: for that many hours (0 to 720) after
                               RESTORE COINS moved coins into an account, its withdrawal requests
                               are refused: 403 "off" {what: "withdraw", why: "restored", until}.
     recovery_keyed            KEYED RECOVERY CODES: new and renewed codes are kept with REC_KEY.
                               Set REC_KEY first: without a usable one the codes stay in the plain
                               form (the log says so once).
-    room_pass                 ROOM PASS: the pass in the urls of Cloudflare match rooms (MATCH
-                              SERVER below).
+    room_pass                 ROOM PASS: the pass in the urls of Cloudflare match rooms; wa-match
+                              makes matches only while it is on (MATCH SERVER below).
+    match_host                MATCH SERVER (cf or node; default cf): which of the two match servers
+                              makes the new matches, once wa-api has both; a BR is always on the
+                              Node host. What goes on stays where it is: after a switch a seat, a
+                              room code and a started paid room are found on the other one too
+                              (src/match.js AFTER A SWITCH).
     paid_same_app             PAID ROOMS: SAME APP ONLY: a join of the Godot game (it sends no app)
                               into a paid challenge of the Unity game (app "unity" on create and
                               join) is refused, 409 "other_app", and pays nothing (SERVER.txt
@@ -1121,9 +1129,10 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
 MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
   The referee of online matches: wa-match on Cloudflare (rooms of up to 8 players, a Durable Object
   each, and the matchmaker) and the Node host on a machine of its own (BR rooms; MATCH_SERVER.txt
-  HOSTS AND STORAGE). Not deployed yet, and deployed only on the owner's go: until wa-api has a host
-  (the binding MATCH with MATCH_CF_URL, or MATCH_NODE_URL), POST /v1/match/ticket answers 503
-  "match_off" and the game plays as it does today.
+  HOSTS AND STORAGE). With both, the runtime setting match_host says which of them makes the new
+  matches (SETTINGS > MATCH SERVER). Not deployed yet, and deployed only on the owner's go: until
+  wa-api has a host (the binding MATCH with MATCH_CF_URL, or MATCH_NODE_URL), POST /v1/match/ticket
+  answers 503 "match_off" and the game plays as it does today.
 
   THE KEYS (Worker secrets, npx wrangler secret put <NAME>; never in a file, [vars] or a chat; each
   at least 32 characters):
@@ -1134,16 +1143,17 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
     MATCH_SERVER_KEY_NODE   on wa-api and in the Node host's environment, the same value
   A host without its own key, and wa-api for that host, use the one shared MATCH_SERVER_KEY
   instead, the same on both sides; once a host's own key is set, the shared one is never read for
-  it (one rule for both sides: match/src/host/sign.js hostKey).
+  it (one rule for both sides: match/src/host/sign.js hostKey). wa-match alone wants its own: without
+  MATCH_TICKET_KEY, MATCH_SERVER_KEY_CF or room_pass on it answers every ask "match_off", and its log
+  says which of the three is missing (match/src/cf/door.js).
 
   THE ROOM PASS (the runtime setting room_pass, off by default: SETTINGS > ROOM PASS in the admin
   panel). On: wa-api writes each Cloudflare room's pass into the room's url,
-  /v1/match/<room id>_<pass>, and wa-match refuses a url without the pass of its room (404, no
-  Durable Object named). Off: wa-api's urls carry the room id alone, and wa-match takes those as
-  well as urls with a pass. wa-match reads the setting itself from the game's database (at most
-  once every 30 s; when it cannot read it and knows no value yet, it asks for the pass). So wa-api
-  and wa-match can be deployed in either order: with room_pass off every url works, and a url with
-  its pass always does.
+  /v1/match/<room id>_<pass>, and wa-match makes matches. Off: wa-match makes none (its answer to
+  every ask is "match_off"); a match that goes on is played to its end, and its players come back to
+  it with the url they have. On or off, wa-match knows a room by its url with the pass alone: any
+  other url is a 404, and no Durable Object is named. It reads the setting itself from the game's
+  database (at most once every 30 s; when it cannot read it and knows no value yet, it counts as on).
 
   NEW ONLINE MATCHES (the runtime setting match_open, on by default: SETTINGS > NEW ONLINE MATCHES).
   Off, no new match on the match server is begun, free or paid: a ticket for a quick match or a
@@ -1189,32 +1199,20 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
   accounts of any age count towards ANY_ACCOUNTS.
   NO SECRET IN A WRANGLER.TOML (E3): test/wrangler_secrets.test.mjs reads every Worker's wrangler.toml
   and fails when a [vars] table holds anything but the plain switches and addresses (TEST_MODE,
-  MAX_ACCOUNTS, WITHDRAW_AUTO_RETURN, CREDIT_ON_RETURN, MATCH_CF_URL, MATCH_NODE_URL), when any
-  secret's name has a value there, or when a value looks like a key or a token. Its list of secrets
+  MAX_ACCOUNTS, WITHDRAW_AUTO_RETURN, CREDIT_ON_RETURN, MATCH_CF_URL, MATCH_NODE_URL, DUEL_GUN), when
+  any secret's name has a value there, or when a value looks like a key or a token. Its list of secrets
   is checked against the names the Workers' code reads. Checked 18 Dec: no wrangler.toml holds one.
 
-  DEPLOY (the order: the database, wa-match, wa-api, then room_pass on)
-    1. Migrations 0011 and 0013 (the match tables) are in place: DEPLOY above, step 2.
-    2. In match/: npx wrangler secret put MATCH_TICKET_KEY, then MATCH_SERVER_KEY_CF (paste each
-       when asked); npx wrangler deploy. Its service binding API names wa-api, which is there.
-       CHECK: npx wrangler secret list (in match/) names both keys; its address answers 404 at /
-       and 401 to a POST /v1/mm that is not signed. Once the code has written a log line, open one
-       of its log events in Workers Logs (the dashboard: Workers & Pages, wa-match, Logs) and
-       confirm it carries no request url, headers or IP; if it does, turn [observability] off in
-       match/wrangler.toml (enabled = false) and deploy again.
-    3. wa-api: the same keys in server/ (MATCH_TICKET_KEY, MATCH_SERVER_KEY_CF; and
-       MATCH_SERVER_KEY_NODE once there is a Node host); in wrangler.toml a service binding MATCH to
-       the service wa-match, and MATCH_CF_URL (wa-match's https address) in [vars]; then npx
-       wrangler deploy. wa-match comes first, so that the binding has a Worker to name.
-    4. With both deployed and no match running, room_pass on (SETTINGS > ROOM PASS). wa-api and
-       wa-match each follow it within about 30 s: in that time a join may fail once (the phone asks
-       again).
-    The Node host: its one command, its keys and its address (MATCH_NODE_URL in wa-api's [vars]):
-    MATCH_SERVER.txt HOSTS AND STORAGE.
-    THE WAY BACK: room_pass off (once wa-match follows it, it takes both forms of url again). It
-    is not at once: in the about 30 s each side takes to follow, wa-api may already hand out a url
-    without the pass that wa-match still refuses (404), so a join may fail once, as in step 4.
-    wa-api deployed again without MATCH and MATCH_CF_URL hands out no seat on wa-match.
+  DEPLOY
+    wa-match has its own list, for the owner's yes: DEPLOY_MATCH_CF.txt (the plan and its limits, the
+    two keys, room_pass, wa-match and then wa-api, each with its check; the first match, the price, a
+    new version, the way back).
+    The Node host: its one command, its keys and its address (MATCH_NODE_URL in wa-api's [vars], with
+    MATCH_SERVER_KEY_NODE on wa-api): MATCH_SERVER.txt HOSTS AND STORAGE. The kit that puts it on a
+    rented machine: house/HOUSE.txt.
+    WHO SAYS THE GUN of a quick 1 v 1: DUEL_GUN, pick (one of its two players; also without it) or deal
+    (the server), no secret: in the [vars] of match/wrangler.toml and in the Node host's environment,
+    the same word on both.
 
 LIMITS TO KEEP IN MIND (free plan)
   - The plan's Worker requests of a day are for the whole game (Cloudflare's dashboard shows how many
