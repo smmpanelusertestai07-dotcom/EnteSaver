@@ -157,8 +157,9 @@ LIVE TODAY (23 Dec 2026, evening)
            false, paid_min_version "", buy_day_max_inr 0. The settings that were there are as before.
          - Step 0 e again: off 0.
          - After 10 minutes the dashboard (Workers & Pages, wa-api) shows runs of both cron schedules,
-           none with an error. In its log each "wa-api sweep" line says 0 failed, and none that a part
-           failed. An event that the code wrote carries no address of a request, no header and no IP.
+           none with an error. In its log no "wa-api sweep" line says that a part failed, and a line that
+           counts failures says 0 failed. An event that the code wrote carries no address of a request,
+           no header and no IP.
          - A phone with the old game and an account of before: the lobby, the COINS page and the list of
            rooms open.
   BACK   npx wrangler rollback <the version of step 0 b>. It asks when a secret was put since: yes. Before
@@ -301,7 +302,8 @@ LIVE TODAY (23 Dec 2026, evening)
 13. WHAT CHANGES AT ONCE (with the settings of step 8)
   For the players, who still have the old game
     - A gift can send only coins that were bought on this account (README.txt MONEY SAFETY).
-    - A paid room is one player against one, among players of the old game.
+    - A paid room is one player against one, among players of the old game. That game still offers two and
+      four a side: for such a room it says NOT AVAILABLE RIGHT NOW, and no coin moves.
     - A phone whose date is more than 12 hours ahead sees SERVER NOT REACHABLE until its date is right AND
       the game was closed and opened again.
     - While the server cannot read its settings, buying, gifts, withdrawals and paid rooms answer
@@ -338,6 +340,6 @@ LIVE TODAY (23 Dec 2026, evening)
   - This list as it stands: yes or no.
   - The numbers that the private notes have for steps 3 and 8: as they are there, or others.
   - WELCOME BONUS and PLAYER LIMIT for a public link, and Workers Paid before it: README.txt LIMITS TO
-    KEEP IN MIND says what the free plan holds.
+    KEEP IN MIND says which of the free plan's limits count, the private notes have the numbers.
   - TRANZUPI_HOOK_TOKEN now or later.
   - Where the match server runs, the day of step 10 and the hour of step 11.
