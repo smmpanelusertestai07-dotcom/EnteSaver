@@ -73,7 +73,8 @@ case $WHAT in
     "$W/begin.sh" "$ARG" || fail 'its files could not be fetched'
     for f in "$W/at/$ARG/LoneWolfArena/server/house/machine/"*.sh; do bash -n "$f" || fail 'the kit of that commit does not read'; done
     change COMMIT "$ARG" || fail "$WHY"
-    # (the three newest stay: what ran before is among them)
+    # (the three that ran last stay)
+    touch "$W/at/$ARG"
     find "$W/at" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %f\n' | sort -rn | cut -d ' ' -f 2 | tail -n +4 | grep -vx "$ARG" | while read -r f; do rm -rf "${W:?}/at/$f"; done || true
     ;;
   restart)

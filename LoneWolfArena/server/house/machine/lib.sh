@@ -66,10 +66,10 @@ run_env() {
   } | take "$W/run.env"
 }
 
-house() { # docker compose for the commit in house.env; MORE: one more overlay
+house() { # docker compose for the commit in house.env; MORE: one more overlay; LIMIT: so many seconds at most
   local k
   k=$(kit)
-  docker compose -p house --env-file "$W/house.env" --env-file "$W/keys.env" --env-file "$W/limits.env" --env-file "$W/run.env" \
+  ${LIMIT:+timeout -k 10 "$LIMIT"} docker compose -p house --env-file "$W/house.env" --env-file "$W/keys.env" --env-file "$W/limits.env" --env-file "$W/run.env" \
     -f "$k/world/match_only.yaml" -f "$k/world/many.yaml" -f "$k/house/house.yaml" ${MORE:+-f "$k/house/$MORE"} "$@"
 }
 once() { # <network> <file of the kit> [<argument> ...]: one program in the match server's own image, for a moment. What it needs comes on its input

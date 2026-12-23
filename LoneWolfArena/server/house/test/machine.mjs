@@ -69,7 +69,7 @@ case "$1" in
     [ -e "$T/docker.there" ] || exit 1
     case " $* " in
       *' version '*) exit 0 ;;
-      *' pull '*) exit 0 ;;
+      *' pull '*) [ ! -e "$T/silent" ] || exec sleep 20 ;; # (a store of images that says nothing more)
       *' up -d '*)
         c=$(sed -n 's/^COMMIT=//p' "$ROOT/opt/house/house.env")
         case "$*" in *' front keeper') l='front keeper' ;; *) l='match front keeper' ;; esac

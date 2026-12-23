@@ -156,10 +156,27 @@ test('run: the new commit is fetched first, and is on; one that is not healthy g
   });
   give(m, order(m, `run ${blind}`));
   assert.equal(last(m), `failed run ${blind}: its look once a minute does not work. It is as it was before`);
+  again((dir) => writeFileSync(join(dir, 'house/machine/minute.sh'), readFileSync(new URL('../machine/minute.sh', import.meta.url)))); // (whole again, for the tests that follow)
   give(m, order(m, 'run 0000000000000000000000000000000000000000'));
   assert.equal(last(m), 'failed run 0000000000000000000000000000000000000000: its files could not be fetched');
   assert.ok(!m.has('at/new'), 'and half of them do not stay');
   assert.equal(m.env('house.env').COMMIT, next);
+});
+
+test('the versions that stay on the machine: the three that ran last, and not the three that came last', () => {
+  const m = up();
+  const { first, again } = repository();
+  utimesSync(m.path(`at/${first}`), now() - 9000, now() - 9000);
+  const later = ['1', '2', '3'].map((c, i) => {
+    m.write(`at/${c.repeat(40)}/a`, '');
+    utimesSync(m.path(`at/${c.repeat(40)}`), now() - 5000 + i, now() - 5000 + i);
+    return c.repeat(40);
+  });
+  give(m, order(m, `run ${first}`));
+  const next = again();
+  give(m, order(m, `run ${next}`));
+  assert.equal(last(m), `done run ${next}`);
+  assert.deepEqual([...later, first, next].map((c) => m.has(`at/${c}`)), [false, false, true, true, true], 'what ran before is among them');
 });
 
 test('a disk that is full in the middle of an order: what the machine is stays whole, it starts again, and no order is lost', () => {
