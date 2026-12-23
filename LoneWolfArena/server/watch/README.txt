@@ -230,9 +230,10 @@ WHAT IT CANNOT SEE
     only when it has ended.
   - How many rooms the match server at Cloudflare has at this moment: it tells only who has its key, and that key can do more
     than ask. matchfull counts the matches that ended, so it is a little behind.
-  - Searches for a match. No server counts them yet. The check searches and the night count read a table search_slots in the
-    game's database once there is one: slot (unix time / 10 minutes), host (cf, node), mode, begun, seated, gone, wait_s (the
-    seconds those who got a seat waited, together), key (slot, host, mode).
+  - Every search for a match. A match server tells its counts with its answers (../match/src/host/searches.js), so
+    the last ones before it starts again are lost. They stand in search_slots in the game's database: slot (unix time / 10
+    minutes), host (cf, node), mode, begun, seated, gone, wait_s (the seconds those who got a seat waited, together), key
+    (slot, host, mode).
   - How many days a certificate has left: no Worker can read that. A broken one shows at once (site), and a machine of ours
     counts its own days (machine).
   - A player who moves to a new phone gets a new account: they count as a new player, and as one who did not come back.

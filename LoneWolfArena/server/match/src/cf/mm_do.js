@@ -20,6 +20,7 @@ import { ownKey, whyOff } from './door.js';
 import { COUNT_PATH, Guard } from './guard.js';
 import { ALL_ASIA, ELSEWHERE, NEAR_INDIA, Place, SOUTH_EAST, atMm } from './place.js';
 import { Shelf } from './shelf.js';
+import { SEARCHES } from '../host/searches.js';
 
 export { MAX_ASK, MM_PATH };
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -51,7 +52,7 @@ export async function readCapped(req, max) {
   return out;
 }
 
-const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
+const json = (value, status = 200, more = {}) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json', ...more } });
 
 /** The Worker's POST /v1/mm: a signed ask, handed to the matchmaker's object (match_off while this host does not play). */
 export async function handleMm(req, env) {
@@ -66,8 +67,8 @@ export async function handleMm(req, env) {
   } catch {
     return json({ ok: false, err: 'bad' }, 400);
   }
-  const out = await atMm(env, (mm, last) => mm.ask(v, last));
-  return json(out, out.ok === false && out.err === 'bad' ? 400 : 200);
+  const { searches, ...out } = await atMm(env, (mm, last) => mm.ask(v, last, true));
+  return json(out, out.ok === false && out.err === 'bad' ? 400 : 200, searches && { [SEARCHES]: JSON.stringify(searches) });
 }
 
 /**
@@ -114,12 +115,15 @@ export function makeMatchmakerObject(Base, { where = null } = {}) {
     /**
      * One ask (the RPC of this Worker's POST /v1/mm, its signature checked): the answer. wa-api asks "leave" before it
      * starts a paid challenge too: "full" while its room could not be made (who only leaves has left all the same).
+     * tell: with what is new of the searches, when it is time (host/searches.js).
      */
-    async ask(v, last = false) {
+    async ask(v, last = false, tell = false) {
       if (await this.place.elsewhere() && !last) return ELSEWHERE;
       await this.guard.fresh();
       const out = await this.mm.ask(v);
-      return out.left && !this.guard.free(true) ? { ok: false, err: 'full' } : out;
+      const answer = out.left && !this.guard.free(true) ? { ok: false, err: 'full' } : out;
+      const searches = tell ? this.mm.told() : null;
+      return searches ? { ...answer, searches } : answer;
     }
 
     /** Makes a room on its object, as near to India as there are any (tried twice); false when it could not. */

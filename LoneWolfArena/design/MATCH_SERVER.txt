@@ -56,7 +56,8 @@ PIECES (server/match/)
                    re-run of the generator (the files say how).
 - src/host/        what both hosts share: ticket.js (the ticket check: TICKETS), sign.js (the signed
                    requests between wa-api and a host), report.js (the reports and their outbox:
-                   RESULTS) and mm.js (the matchmaker's part on a host: MATCHMAKING).
+                   RESULTS), mm.js (the matchmaker's part on a host: MATCHMAKING) and searches.js
+                   (how many search, and what comes of it: counts only).
 - src/cf/          the Cloudflare host "wa-match": index.js (the Worker: GET /v1/match/<room id>,
                    a WebSocket upgrade, goes to that room's Durable Object; wa-api's signed POST
                    /v1/mm to the matchmaker's; nothing else is public), room_do.js (the MatchRoom
@@ -1175,6 +1176,10 @@ MATCHMAKING
   anything for 10 s: the rooms that go on, each with its seats, are in its own storage (src/cf/guard.js).
 - Bounded: at most 100,000 seats kept and 10,000 paid rooms remembered (the oldest go first); the
   upkeep (who stopped asking, old codes and seats) runs at most once a second, on an ask.
+- Counted: how many searches for a quick match begin, get a seat, and end without one, and the
+  seconds those with a seat waited, by mode; nothing about who (src/host/searches.js).
+  The host tells wa-api what is new in the header x-wa-searches of an answer, once a minute at most
+  or as soon as nobody waits any more; wa-api adds it up in D1 search_slots (migration 0024).
 
 RESULTS
 - At END the room gives its host one row (room.js _resultRow): room, mode, winner (a team; 255

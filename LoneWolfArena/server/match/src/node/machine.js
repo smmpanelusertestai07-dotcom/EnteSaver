@@ -323,7 +323,7 @@ export class Machine {
     this.desk = new Desk({
       procs: this.procs, where: this.where, limit: this.limit, count: cfg.procs, makeMs: this.numbers.MAKE_MS, now: clock, log, duelGun: this.duelGun,
     });
-    const way = { key: cfg.serverKey, now: () => Date.now(), log, ask: (v) => (this.stopping ? { ok: false, err: 'off' } : this.desk.ask(v)) };
+    const way = { key: cfg.serverKey, now: () => Date.now(), log, ask: (v) => (this.stopping ? { ok: false, err: 'off' } : this.desk.ask(v)), told: () => this.desk.mm.told() };
     this.server = serverOf(
       limits,
       (req, res) => this.safe(() => this._request(req, res, way), () => res.destroy()),

@@ -844,7 +844,7 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   same D1 batch (one transaction) as the balance change; a challenge settles once (a state guard in
   the same batch), so a repeat can never pay twice.
 
-TABLES (migrations/0001..0023, applied in order; D1 runs each file as one batch; what 0014-0018 add,
+TABLES (migrations/0001..0024, applied in order; D1 runs each file as one batch; what 0014-0018 add,
 the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBOX, is in server/README.txt)
   accounts     id, pk, name, ver, coins, win_coins, paid_coins, last_ts, rate_win, rate_n, created,
                seen, daily_day, rec_hash, closed, closed_at, moved_to, op, blocked (0007),
@@ -937,6 +937,8 @@ the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBO
   setting support is switched on.
   0023 adds site_days (day, source, ver, visits, started, done), a new table only: the public
   website's numbers per IST day, which only wa-site writes (server/SITE.txt).
+  0024 adds search_slots (slot, host, mode, begun, seated, gone, wait_s), a new table only: how many
+  searched for a quick match in each ten minutes, and what came of it (MATCH_SERVER.txt MATCHMAKING).
 
 THE RELAY (wa-relay, relay/; the contract's part C)
 - wss://wa-relay.wolfarena.workers.dev/mqtt: MQTT 3.1.1 over WebSocket (subprotocol "mqtt"), the

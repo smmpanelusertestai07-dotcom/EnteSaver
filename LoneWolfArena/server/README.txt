@@ -15,7 +15,7 @@ FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the two crons: the sweep every 5 minutes, and the notes
                              cron at minutes 3, 8, .. 58 (THE INBOX below; src/notify.js NOTES_CRON)
-  migrations/0001..0023      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0024      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
                              (MONEY SAFETY below), 0016_money_v3.sql the columns of MONEY V3
@@ -31,7 +31,9 @@ FILES
                              /v1/recovery/new and paid_rooms_day_max: SETTINGS below),
                              0022_support.sql the tickets of SUPPORT (below; unused while the
                              setting support is off), 0023_site.sql the public website's numbers
-                             per day (SITE.txt; only wa-site writes them).
+                             per day (SITE.txt; only wa-site writes them), 0024_searches.sql how
+                             many searched for a quick match and what came of it (src/match.js
+                             SEARCHES COUNTED).
                              Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
@@ -304,6 +306,8 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      turned on (wa-admin refuses it before); while that is off no call of a player reads them.
      0023 (site_days, a new table only) is the public website's: without it the site works and its
      numbers are not kept (SITE.txt).
+     0024 (search_slots, a new table only) comes before the match servers: without it the searches are
+     not counted (the log says so), and every one goes on.
   3. First, once: set the secret IP_KEY (32 random bytes, base64) on wa-api before deploying this
      version (from LoneWolfArena/server; one line: node hands the new key straight to wrangler,
      which reads it from the pipe, so it is never on the screen, in the clipboard or in the shell

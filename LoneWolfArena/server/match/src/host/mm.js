@@ -11,6 +11,7 @@
 // lobby. A host that never says so (the Cloudflare host) keeps the plain clock.
 import { MODE } from '../core/codec.js';
 import { MM, Matchmaker, askOf } from '../core/matchmaker.js';
+import { Searches } from './searches.js';
 
 export const MM_PATH = '/v1/mm';
 export const MAX_ASK = 16384;              // bytes of one ask, at most (the largest, 200 blocks and 50 friends in it: 9,553)
@@ -48,11 +49,13 @@ export class HostMatchmaker {
     this.last = this.least = -Infinity;   // the time said last; the least there may be (_clock)
     this.made = null;                 // the rooms the ask on its way asked for
     this.making = new Set();          // ids of rooms being made (an ask waits for its makeRoom)
+    this.searches = new Searches();
     this.mm = new Matchmaker({
       now: () => this._clock(),
       roomId: (prefix) => prefix + randomHex(12),
       code: randomCode,
       make: (config) => this.made.push(config),
+      search: (mode, what, ms) => this.searches.add(mode, what, ms),
       fits,
       full,
       back,
@@ -78,6 +81,11 @@ export class HostMatchmaker {
   running() {
     this._clock();
     this.ran = this.hostNow();
+  }
+
+  /** What is new of the searches, once it is time to tell it (searches.js); else null. */
+  told() {
+    return this.searches.told(this.hostNow(), this.mm.where.size > 0);
   }
 
   /** One ask (wa-api's signed POST /v1/mm, its JSON): the answer. */

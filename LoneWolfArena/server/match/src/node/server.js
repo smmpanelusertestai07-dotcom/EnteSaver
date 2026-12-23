@@ -31,6 +31,7 @@ import { OUTBOX } from '../host/report.js';
 import { clock } from './desk.js';
 import { Meter, choose, costOf, heard, newPlace } from './place.js';
 import { NodeStore, fileOf, filesBeside } from './store.js';
+import { SEARCHES } from '../host/searches.js';
 import { ServerSocket, WS, checkUpgrade, switching } from './ws.js';
 
 export const NODE = {
@@ -231,12 +232,12 @@ export function enter(socket, { accept, head, room, limits, sockets, live, gone 
 /**
  * Every HTTP request that is no upgrade. key: MATCH_SERVER_KEY_NODE; now, log: the host's; ask(v):
  * the matchmaker's answer to one of wa-api's asks (err "bad": HTTP 400; err "off": HTTP 503, it
- * cannot be answered now).
+ * cannot be answered now); told(): what is new of the searches (host/searches.js).
  */
-export async function answer(req, res, { key, now, log, ask }) {
+export async function answer(req, res, { key, now, log, ask, told }) {
   try {
     const path = pathOf(req.url);
-    if (path === MM_PATH) return await answerAsk(req, res, key, now, ask);
+    if (path === MM_PATH) return await answerAsk(req, res, key, now, ask, told);
     const m = PATH.exec(path);
     if (!m || !ROOM_ID.test(m[1])) return reply(res, 404, 'not found');
     if (req.method !== 'GET') return reply(res, 405, 'GET only', { allow: 'GET' });
@@ -251,7 +252,7 @@ export async function answer(req, res, { key, now, log, ask }) {
 const ASK_STATUS = { bad: 400, off: 503 };
 
 /** wa-api's POST /v1/mm: a signed ask for this host's matchmaker. */
-async function answerAsk(req, res, key, now, ask) {
+async function answerAsk(req, res, key, now, ask, told) {
   if (req.method !== 'POST') return reply(res, 405, 'POST only', { allow: 'POST' });
   const body = await readBody(req, MAX_ASK);
   if (!body) {
@@ -266,6 +267,8 @@ async function answerAsk(req, res, key, now, ask) {
     return json(res, 400, { ok: false, err: 'bad' });
   }
   const out = await ask(v);
+  const searches = told();
+  if (searches) res.setHeader(SEARCHES, JSON.stringify(searches));
   return json(res, (out.ok === false && ASK_STATUS[out.err]) || 200, out);
 }
 
@@ -303,7 +306,7 @@ export class NodeHost {
       duelGun, ...(fullAt === null ? {} : { fits, full: (mode, n) => !fits(mode, n) }),
     });
     this.stopping = false;
-    const way = { key: serverKey, now, log, ask: (v) => this.mm.ask(v) };
+    const way = { key: serverKey, now, log, ask: (v) => this.mm.ask(v), told: () => this.mm.told() };
     this.server = serverOf(limits, (req, res) => answer(req, res, way), (req, socket, head) => this._upgrade(req, socket, head));
     this.sweeper = setInterval(() => this.addresses.sweep(), 60000);
     this.runs = setInterval(() => this.mm.running(), 1000);

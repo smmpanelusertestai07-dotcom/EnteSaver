@@ -284,10 +284,12 @@ export class Matchmaker {
       if (b.size === 0) this.buckets.delete(key);
       return { ok: false, err: 'full' };
     }
+    const same = !!old && old.q === a.q && now - old.last < MM.STALE_MS;
+    if (old && !same) this._search(a.mode, 'gone');
+    if (!same) this._search(a.mode, 'begun');
     b.set(a.account, {
       account: a.account, name: a.name ?? '', outfit: a.outfit ?? '', q: a.q ?? '',
-      group: group.join(','), size: group.length, last: now,
-      since: old && old.q === a.q && now - old.last < MM.STALE_MS ? old.since : now,
+      group: group.join(','), size: group.length, last: now, since: same ? old.since : now,
       blocked: blockSet(a.blocked), friends: friendSet(a.friends),   // (this search's own, latest ask)
     });
     this.where.set(a.account, key);
@@ -452,6 +454,7 @@ export class Matchmaker {
   /** A quick room's players: out of their bucket, into their seats. */
   _seatAll(key, b, players, room, mode, now) {
     for (const p of players) {
+      this._search(mode, 'seated', now - b.get(p.account).since);
       b.delete(p.account);
       this.where.delete(p.account);
       this._seat(p, room, mode, now);
@@ -474,8 +477,13 @@ export class Matchmaker {
     this.where.delete(account);
     const b = this.buckets.get(key);
     if (!b) return;
-    b.delete(account);
+    if (b.delete(account)) this._search(parseInt(key, 10), 'gone');
     if (b.size === 0) this.buckets.delete(key);
+  }
+
+  /** Tells a host that counts them (its search) of a player's search for a quick match: 'begun', 'seated' after ms, or 'gone' without a seat. */
+  _search(mode, what, ms = 0) {
+    this.host.search?.(mode, what, ms);
   }
 
   // ------------------------------------------------------------ custom rooms (codes)
@@ -639,6 +647,7 @@ export class Matchmaker {
         if (now - e.last >= MM.STALE_MS) {
           b.delete(acc);
           this.where.delete(acc);
+          this._search(parseInt(key, 10), 'gone');
         }
       }
       if (b.size === 0) this.buckets.delete(key);

@@ -1,6 +1,5 @@
-// SEARCHES FOR A MATCH THAT WERE GIVEN UP, of the last half hour. A match server knows who searches, but none counts it
-// yet: this check reads the table search_slots once one does (README.txt, WHAT IT CANNOT SEE, has its columns: one row
-// for ten minutes, a mode and a host). Until then it says "not there".
+// SEARCHES FOR A MATCH THAT WERE GIVEN UP, of the last half hour: the match servers count them, wa-api keeps the counts in
+// the table search_slots (one row for ten minutes, a mode and a host).
 import { AGENT, bad, ok } from '../say.js';
 import { minutes } from '../look.js';
 

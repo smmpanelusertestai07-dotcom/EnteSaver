@@ -26,6 +26,7 @@ import { acOf } from './limits.js';
 import { MODE } from '../match/src/core/codec.js';
 import { MM, modeOfSides } from '../match/src/core/matchmaker.js';
 import { RULES_TEXT_MAX, rulesOfText } from '../match/src/core/rules_text.js';
+import { SEARCHES } from '../match/src/host/searches.js';
 import { checkSigned, hostKey, roomPass, signedJson } from '../match/src/host/sign.js';
 import { hmacKey, outfitId, signTicket } from '../match/src/host/ticket.js';
 
@@ -109,7 +110,34 @@ async function askHost(env, host, body, now, wait = HOST_TIMEOUT_MS) {
     console.error(`wa-api: the match host ${host.name} answered ${res.status}`);
     throw new HttpError(503, 'match_off');
   }
+  const searches = res.headers.get(SEARCHES);
+  if (searches !== null) await countSearches(env, host.name, searches, now);
   return out;
+}
+
+// SEARCHES COUNTED (match/src/host/searches.js): beside some of its answers a host tells how many searches for a quick match
+// began, got a seat and ended without one since it told last, and the seconds waited: [[mode, begun, seated, gone,
+// seconds], ...]. They are added up in search_slots (migration 0024), one row for ten minutes, a host and a mode, and rows
+// older than SEARCH_DAYS go. Only totals, for the owner's numbers (watch/README.txt): when they cannot be written the
+// search goes on.
+const SEARCH_SLOT_MS = 10 * 60000;
+const SEARCH_DAYS = 60;
+const SEARCH_MOST = 1000000;
+async function countSearches(env, host, told, now) {
+  try {
+    const rows = JSON.parse(told);
+    if (rows.length > 4 || !rows.every((r) => r.length === 5 && isInt(r[0], 1, 4) && r.every((n) => isInt(n, 0, SEARCH_MOST)))) throw new Error('no counts');
+    const slot = Math.floor(now / SEARCH_SLOT_MS);
+    const add = env.DB.prepare(`INSERT INTO search_slots (slot, host, mode, begun, seated, gone, wait_s) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+      ON CONFLICT (slot, host, mode) DO UPDATE SET begun = begun + excluded.begun, seated = seated + excluded.seated,
+        gone = gone + excluded.gone, wait_s = wait_s + excluded.wait_s`);
+    await env.DB.batch([
+      ...rows.map((r) => add.bind(slot, host, ...r)),
+      env.DB.prepare('DELETE FROM search_slots WHERE slot < ?1').bind(slot - (SEARCH_DAYS * 86400000) / SEARCH_SLOT_MS),
+    ]);
+  } catch (e) {
+    console.error('wa-api: searches not counted:', e && e.message ? e.message : String(e));
+  }
 }
 
 /**
