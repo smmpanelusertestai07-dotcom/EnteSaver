@@ -16,6 +16,7 @@ import matchfull from './matchfull.js';
 import matchlate from './matchlate.js';
 import matchouts from './matchouts.js';
 import networks from './networks.js';
+import night from './night.js';
 import orphans from './orphans.js';
 import pay from './pay.js';
 import payments from './payments.js';
@@ -35,7 +36,7 @@ export const CHECKS = [
   // can they play?
   accounts, networks, matchfull, matchlate, matchouts, searches, machine, crashes,
   // what runs out, what waits, what should have run
-  requests, tickets, backup, domain,
+  requests, tickets, backup, night, domain,
   // and the watch itself
   eyes,
 ];

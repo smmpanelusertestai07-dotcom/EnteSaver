@@ -107,8 +107,6 @@ describe('a run', () => {
     assert.deepEqual(rows.map((r) => r.id).sort(), CHECKS.map((c) => c.id).sort());
     assert.deepEqual(rows.filter((r) => r.state !== 'ok').map((r) => `${r.id} ${r.state} ${r.kind}`).sort(),
       ['machine off no_machine', 'requests off no_key', 'searches off not_there', 'tickets off not_there'].filter((l) => rows.some((r) => l.startsWith(`${r.id} ${r.state}`))));
-    const [first] = rowsOf(w.own, "SELECT v FROM marks WHERE k = 'first'");
-    assert.equal(first.v, String(dayOf(NOW)));
   });
 
   test('how often and how fast an address answered is kept for the day', async () => {

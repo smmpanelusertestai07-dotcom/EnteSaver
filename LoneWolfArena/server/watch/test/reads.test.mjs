@@ -29,7 +29,8 @@ function wholeTables(db, sql) {
 
 /** The whole tables a statement may go through, and why that is little. */
 const MAY = {
-  'SCAN accounts': /SUM\(coins\)/,                                      // the sum of everything: once an hour
+  'SCAN accounts': /SUM\(coins\)|AS back30/,                           // the sum of everything: once an hour; the night count
+  'SCAN support_tickets': /WHERE at >= \?1 AND at < \?2/,               // the night count (a ticket is kept for 90 days)
   'SCAN accounts USING COVERING INDEX sqlite_autoindex_accounts_2': /^SELECT COUNT\(\*\) AS n FROM accounts$/,   // only at the very first look
   'SCAN entries USING INDEX entries_live': /amt \* held/,               // only the entries of rooms under way are in this index
   'SCAN pay_orders USING INDEX pay_orders_due': /next_check/,           // only open orders are in this one

@@ -153,13 +153,14 @@ describe('crashes', () => {
     crash(w, NOW - 2 * HOUR, 3, { first: NOW - 9 * DAY });
     crash(w, NOW - DAY, 90, { first: NOW - 9 * DAY });
     assert.deepEqual(await looks(w, 'crashes'), ['bad many', { n: 6, kinds: 0, hits: 0, players: 200, per100: 3 }]);
-    if (!rowsOf(w.own, "SELECT 1 AS yes FROM sqlite_master WHERE name = 'nights'").length) return;
     const today = dayOf(NOW);
     night(w, today - 1, 8, 400);
     night(w, today - 2, 8, 400);
     assert.equal((await looks(w, 'crashes'))[0], 'bad many', 'two nights are no usual yet');
     night(w, today - 3, 8, 400);
     assert.equal((await looks(w, 'crashes'))[0], 'ok', 'two for a hundred are usual here, so three are not twice of it');
+    w.own.db.exec(`UPDATE nights SET v = NULL, mark = 'missing' WHERE k = 'players' AND day = ${today - 3}`);
+    assert.equal((await looks(w, 'crashes'))[0], 'bad many', 'a night without its players says nothing');
   });
   test('without the players of today it does not guess', async () => {
     const w = world();

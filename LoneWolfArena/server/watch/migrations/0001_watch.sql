@@ -31,7 +31,7 @@ CREATE TABLE speeds (
   PRIMARY KEY (day, id)
 ) WITHOUT ROWID;
 
--- Single facts: 'run' (the last run: when, how long, how many calls, how many rows it read), 'first' (its first day).
+-- Single facts: 'run' (the last run: when, how long, how many calls, how many rows it read) and what other files name.
 CREATE TABLE marks (
   k TEXT PRIMARY KEY,
   v TEXT NOT NULL,                       -- JSON

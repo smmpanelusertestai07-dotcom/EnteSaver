@@ -1,11 +1,11 @@
 // ONE RUN of the watch, every five minutes: which checks are due, their looks all at once, what they said kept, and then
-// the call (call.js).
+// the call (call.js). The night count (night.js) has its first part before all that, at midnight, and its second after it.
 import { LONGEST, call } from './call.js';
 import { CHECKS } from './checks/all.js';
 import { lookAt, lookout } from './look.js';
+import { countMidnight, countOneDay, doneSoFar } from './night.js';
 import { keepMark, keepRows, keepSpeeds, next } from './state.js';
 import { MINUTE } from '../../src/config.js';
-import { istDay } from '../../src/util.js';
 
 const OFTEN = 5;                                  // minutes: the checks of every run
 // Of the ones that look more rarely, so many in one run at most: the free plan gives a run 10 ms of its processor, so
@@ -46,7 +46,19 @@ export async function run(env, now, o = {}) {
     own.prepare('SELECT * FROM checks'), own.prepare('SELECT * FROM troubles WHERE over = 0 OR over > ?1').bind(now - LONGEST), own.prepare('SELECT k, v FROM marks'),
   ])).map((r) => r.results);
   const before = new Map(checked.map((r) => [r.id, r]));
+  const kept = new Map(marks.map((m) => [m.k, JSON.parse(m.v)]));
   const cx = lookout(env, now, before, o);
+
+  let night = doneSoFar(kept.get('night'), now);
+  const count = async (part) => {
+    try {
+      night = await part(own, cx, night, now);
+    } catch (e) {
+      console.error(`wa-watch: the night count: ${String(e?.message ?? e).slice(0, 200)}`);         // (the next run tries again)
+    }
+  };
+  await count(countMidnight);
+
   const rows = new Map(before);
   for (const id of rows.keys()) if (!checks.some((c) => c.id === id)) rows.delete(id);     // (a check there is no more)
   const look = async (c) => {
@@ -68,9 +80,10 @@ export async function run(env, now, o = {}) {
       at: now, took: clock() - from, looks: looked.length, asked: cx.calls,
       calls: readers.reduce((n, r) => n + r.calls, 0) + 2, rows: readers.reduce((n, r) => n + r.rows, 0),
     }, now),
-    own.prepare('INSERT INTO marks (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT (k) DO NOTHING').bind('first', String(istDay(now)), now),
+    ...(kept.has('night') ? [] : [keepMark(own, 'night', night, now)]),
   ]);
-  const { changes, keep } = await call(env, cx, checks, rows, { troubles, hello: marks.some((m) => m.k === 'hello') }, now);
+  const { changes, keep } = await call(env, cx, checks, rows, { troubles, hello: kept.has('hello') }, now);
   if (changes.length || keep.length) await own.batch([...changes, ...keep.map(([k, v]) => keepMark(own, k, v, now))]);
+  await count(countOneDay);
   return { rows, looked };
 }
