@@ -300,6 +300,8 @@ export class NodeHost {
     const way = { key: serverKey, now, log, ask: (v) => this.mm.ask(v) };
     this.server = serverOf(limits, (req, res) => answer(req, res, way), (req, socket, head) => this._upgrade(req, socket, head));
     this.sweeper = setInterval(() => this.addresses.sweep(), 60000);
+    this.runs = setInterval(() => this.mm.running(), 1000);
+    this.runs.unref();
     this.sweeper.unref();
   }
 
@@ -471,6 +473,7 @@ export class NodeHost {
     if (this.stopping) return;
     this.stopping = true;
     clearInterval(this.sweeper);
+    clearInterval(this.runs);
     clearInterval(this.seconds);
     clearTimeout(this.own);
     this.server.close();
