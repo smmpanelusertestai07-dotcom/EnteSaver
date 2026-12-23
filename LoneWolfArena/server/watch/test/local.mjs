@@ -2,9 +2,9 @@
 // by hand: what a test with node:sqlite cannot show, that the real D1 takes every statement, and how many rows it says
 // it read. Nothing here calls anything outside this machine.
 //
-//   node watch/test/local.mjs [players, 10000]      from the folder server
+//   node watch/test/local.mjs [players, 10000]      from the folder server (0: only the first part)
 //
-// First one run against the real wa-api, wa-pay and wa-relay beside it. Then a whole day of runs, midnight and the hourly
+// First one run against the real wa-api, wa-pay and wa-relay beside it, and its two pages. Then a whole day of runs, midnight and the hourly
 // sums among them, with so many players in the database and new rows every five minutes: calls and rows, the most in one
 // run and in all. README.txt (WHAT IT COSTS) has these numbers.
 import { readFileSync, readdirSync } from 'node:fs';
@@ -18,6 +18,8 @@ const MIN = 60000;
 const DAY = 1440 * MIN;
 const IST = 330 * MIN;
 const players = Number(process.argv[2] ?? 10000);
+const WORD = 'made-up-word-of-a-local-try';
+const KEY = 'made-up-key-of-a-local-try-0123456789';
 
 /** A Worker's main module and every file of ours it imports. */
 function modulesOf(main) {
@@ -54,7 +56,7 @@ const start = async (services) => {
     cf: false, host: '127.0.0.1', port: 0, log: new Log(LogLevel.NONE), logRequests: false,
     handleStructuredLogs: ({ level, message }) => { if (level !== 'log' && level !== 'info') log.push(`${level}: ${message}`); },
     workers: [
-      worker('wa-watch', 'watch/', { d1Databases: databases, bindings: { SITE_URL: 'https://play.example' }, outboundService: outside, ...services }),
+      worker('wa-watch', 'watch/', { d1Databases: databases, bindings: { SITE_URL: 'https://play.example', OK_WORD: WORD, NUMBERS_KEY: KEY }, outboundService: outside, ...services }),
       worker('wa-api', '', { d1Databases: { DB: 'game' }, bindings: { TEST_MODE: 'false', MAX_ACCOUNTS: '100000', IP_KEY: Buffer.alloc(32, 7).toString('base64') } }),
       worker('wa-pay', 'pay/', { d1Databases: { DB: 'game' } }),
       worker('wa-relay', 'relay/', { d1Databases: { DB: 'game' }, durableObjects: { HUB: { className: 'Hub', useSQLite: true } } }),
@@ -95,11 +97,15 @@ const only = async (p) => (await p).results;
   for (const x of rows) console.log(`  ${x.id.padEnd(12)} ${x.state} ${x.kind} ${x.n} ${x.ms === null ? '' : `${x.ms} ms`}`);
   const missing = CHECKS.map((c) => c.id).filter((id) => !rows.some((x) => x.id === id));
   console.log(`  not in the first run: ${missing.join(', ') || 'none'}`);
+  const page = async (path, headers) => { const a = await watch.fetch(`https://wa-watch.example${path}`, { headers }); return [a.status, await a.text()]; };
+  const [first, again] = [await page('/numbers', { 'x-watch-key': KEY }), await page('/numbers', { 'x-watch-key': KEY })];
+  console.log(`  /ok/<word>: ${(await page(`/ok/${WORD}`)).join(' ').trim()}; /ok/another: ${(await page('/ok/another-word-of-a-try')).join(' ').trim()}; /: ${(await page('/'))[0]}`);
+  console.log(`  /numbers: ${first[0]}, ${first[1].length} characters, ${Object.keys(JSON.parse(first[1]).checks).length} checks, the same answer again: ${first[1] === again[1]}; without the key ${(await page('/numbers'))[0]}`);
   await mf.dispose();
 }
 
 // ---- a day of runs --------------------------------------------------------------------------------------------------
-{
+if (players > 0) {
   const said = (body, status = 200) => async () => Answer.json(body, { status });
   const { mf, db, watch } = await start({ serviceBindings: {
     API: async (req) => (new URL(req.url).pathname === '/v1/status' ? Answer.json({ ok: true, cfg: { max_accounts: 100000 } }) : Answer.json({ ok: false, err: 'hello' }, { status: 401 })),

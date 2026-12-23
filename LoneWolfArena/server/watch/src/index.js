@@ -4,11 +4,13 @@
 //
 //   scheduled                one run (run.js)
 //   GET, HEAD /ok/<word>     for an alarm outside (ok.js)
+//   GET /numbers             for the agent (numbers.js)
 //   everything else          404
 //
 // This main module exports only the handlers (../../relay/test/entry.test.mjs says why).
 import { CHECKS } from './checks/all.js';
 import { isSecret, nothing } from './http.js';
+import { numbersPage } from './numbers.js';
 import { okPage } from './ok.js';
 import { run } from './run.js';
 
@@ -18,6 +20,7 @@ export default {
     const [, page, word, more] = pathname.split('/');
     if (req.method !== 'GET' && req.method !== 'HEAD') return nothing();
     if (page === 'ok' && more === undefined && isSecret(word, env.OK_WORD)) return okPage(CHECKS, env, Date.now());
+    if (pathname === '/numbers' && req.method === 'GET' && isSecret(req.headers.get('x-watch-key'), env.NUMBERS_KEY, 32)) return numbersPage(env, Date.now());
     return nothing();
   },
 
