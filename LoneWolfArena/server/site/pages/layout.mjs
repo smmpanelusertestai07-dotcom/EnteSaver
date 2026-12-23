@@ -77,7 +77,7 @@ const foot = (s) => `<footer class="foot">
 <div class="wrap">
 <p class="who"><strong>${esc(s.name)}</strong> is made by ${esc(s.studio)}.</p>
 <nav aria-label="All pages"><ul>
-<li><a href="/">Home</a></li><li><a href="/support">Help</a></li><li><a href="/check">Check your file</a></li><li><a href="/support#contact">Contact and complaints</a></li><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li>
+<li><a href="/">Home</a></li><li><a href="/support">Help</a></li><li><a href="/check">Check your file</a></li><li><a href="/privacy">Privacy</a></li><li><a href="/support#contact">Contact and complaints</a></li><li><a href="/terms">Terms</a></li>
 </ul></nav>
 ${s.places.length ? `<nav aria-label="${esc(s.name)} elsewhere"><ul>
 ${s.places.map((p) => `<li>${place(p)}</li>`).join('')}

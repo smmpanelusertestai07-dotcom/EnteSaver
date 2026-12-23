@@ -15,6 +15,9 @@ export const RIGHTS = {
 };
 
 const pairs = (hex) => hex.toUpperCase().match(/.{2}/g).join(':');
+// a command as it is typed: a line never breaks inside a word of it ("-hashfile")
+const command = (t) => `<code>${esc(t).split(' ').map((w) => `<span>${w}</span>`).join(' ')}</code>`;
+const SHA = '<span class="nb">SHA-256</span>';
 
 export function check(s) {
   const a = s.app;
@@ -25,8 +28,8 @@ export function check(s) {
 <div><dt>Size</dt><dd>${esc(a.bytes.toLocaleString('en-IN'))} bytes</dd></div>
 <div><dt>Android</dt><dd>${esc(a.android)} or newer</dd></div>
 <div><dt>Name of the app inside Android</dt><dd class="code">${esc(a.package)}</dd></div>
-<div><dt>SHA-256 of the file</dt><dd class="code">${esc(a.sha256)}</dd></div>
-<div><dt>SHA-256 of our signature</dt><dd class="code">${esc(pairs(a.certificate_sha256))}</dd></div>
+<div><dt>SHA-256 of the file</dt><dd class="code sha">${esc(a.sha256)}</dd></div>
+<div><dt>SHA-256 of our signature</dt><dd class="code key">${esc(pairs(a.certificate_sha256))}</dd></div>
 </dl>`
     : `<p>The numbers of the file stand here as soon as the download is open${s.state === 'soon' ? `: ${esc(s.launch.text)}` : ''}.</p>`;
   const main = `${crest('Check your file', `Is the file on your phone really ours? These numbers tell you.`)}
@@ -37,13 +40,13 @@ ${numbers}
 </section>
 <section aria-labelledby="compare">
 <h2 id="compare">How to compare</h2>
-<p>A single changed letter in the file gives a completely different SHA-256. If yours is the same as ours, the file is ours and it arrived whole.</p>
+<p>A single changed letter in the file gives a completely different ${SHA}. If yours is the same as ours, the file is ours and it arrived whole.</p>
 <ul class="how">
-<li><b>On the phone:</b> some file apps show the SHA-256 or "checksum" of a file in its details.</li>
-<li><b>On Windows:</b> <code>certutil -hashfile ${esc(a.file)} SHA256</code></li>
-<li><b>On a Mac:</b> <code>shasum -a 256 ${esc(a.file)}</code></li>
-<li><b>On Linux:</b> <code>sha256sum ${esc(a.file)}</code></li>
-<li><b>Our signature</b> stays the same in every version: <code>apksigner verify --print-certs ${esc(a.file)}</code></li>
+<li><b>On the phone:</b> some file apps show the ${SHA} or "checksum" of a file in its details.</li>
+<li><b>On Windows:</b> ${command(`certutil -hashfile ${a.file} SHA256`)}</li>
+<li><b>On a Mac:</b> ${command(`shasum -a 256 ${a.file}`)}</li>
+<li><b>On Linux:</b> ${command(`sha256sum ${a.file}`)}</li>
+<li><b>Our signature</b> stays the same in every version: ${command(`apksigner verify --print-certs ${a.file}`)}</li>
 </ul>
 <p>Android compares the signature by itself: a file that somebody else has signed does not install over our game.</p>
 </section>

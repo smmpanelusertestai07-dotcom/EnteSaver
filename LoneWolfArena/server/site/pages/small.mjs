@@ -12,7 +12,7 @@ export const notFound = (s) => page(s, {
   main: `${crest('This page does not exist')}
 <div class="wrap text">
 <p class="lead">The address may have a typing mistake, or the page is gone.</p>
-<p><a class="button" href="/">TO THE START</a></p>
+<p><a class="button" href="/">HOME PAGE</a></p>
 <p class="more"><a href="/support">Or look in Help</a></p>
 </div>`,
 });

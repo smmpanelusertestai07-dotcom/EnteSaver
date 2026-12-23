@@ -37,6 +37,10 @@ export const safety = (s) => `<section class="board" aria-labelledby="safe">
 
 const NAME = (s) => esc(s.name);
 
+// the screens that get the wide picture: a tablet held upright takes the one made for phones
+// (pages/site.css says the same)
+export const WIDE = '(min-width: 560px) and (orientation: landscape)';
+
 export const DESCRIPTION = (s) => `${s.name} is a free online gun game for Android: 1 vs 1, duo and squad fights with friends and team voice. ${s.app.size[0].toUpperCase() + s.app.size.slice(1)}. Get the official APK here.`;
 
 // What search engines read about the site, the studio and the game (schema.org). No stars, no
@@ -75,11 +79,11 @@ export function home(s) {
   const shots = SHOTS.filter(([name]) => s.use(name));
   const [tw, th] = s.size('trailer-poster.webp');
   const main = `<section class="first">
-<picture><source media="(min-width: 768px)" srcset="${s.at('hero-wide.webp')}" width="${s.size('hero-wide.webp')[0]}" height="${s.size('hero-wide.webp')[1]}">${image(s, 'hero-phone.webp', 'A player in a rain cape stands in a flooded yard; two opponents wait across the water', ' fetchpriority="high"')}</picture>
+<picture><source media="${WIDE}" srcset="${s.at('hero-wide.webp')}" width="${s.size('hero-wide.webp')[0]}" height="${s.size('hero-wide.webp')[1]}">${image(s, 'hero-phone.webp', 'A player in a rain cape stands in a flooded yard; two opponents wait across the water', ' fetchpriority="high"')}</picture>
 <div class="wrap title"><h1>${s.title.html}</h1></div>
 <div class="sea" aria-hidden="true"></div>
 <div class="wrap go">
-<p class="say">${nb('Free gun fights on your phone: 1 vs 1, duo or squad.')}</p>
+<p class="say"><span>Free gun fights on your phone:</span> <span>${nb('1 vs 1, duo or squad.')}</span></p>
 <div class="act">
 ${action(s)}
 </div>
@@ -105,7 +109,7 @@ ${FEATURES.map(([t, d]) => `<li><h3>${nb(esc(t))}</h3><p>${nb(esc(d))}</p></li>`
 <section class="install" aria-labelledby="install">
 <h2 id="install">How to install</h2>
 ${stepList(s)}
-<p class="more"><a href="/support">Your phone says something else? Look it up in Help</a></p>
+<p class="more">Your phone says something else? <a href="/support">Look it up in Help</a></p>
 </section>
 ${safety(s)}
 </div>
@@ -123,8 +127,8 @@ ${action(s, true)}
     description: DESCRIPTION(s),
     shareTitle: `${s.name}: 1v1 and squad gun game for Android`,
     shareText: `Free. ${size}. Play with your friends.`,
-    preload: `<link rel="preload" href="${s.at('hero-phone.webp')}" as="image" type="image/webp" media="(max-width: 767px)" fetchpriority="high">
-<link rel="preload" href="${s.at('hero-wide.webp')}" as="image" type="image/webp" media="(min-width: 768px)" fetchpriority="high">
+    preload: `<link rel="preload" href="${s.at('hero-phone.webp')}" as="image" type="image/webp" media="not all and ${WIDE}" fetchpriority="high">
+<link rel="preload" href="${s.at('hero-wide.webp')}" as="image" type="image/webp" media="${WIDE}" fetchpriority="high">
 `,
     data: data(s),
     main,

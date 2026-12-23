@@ -2,7 +2,7 @@
 // states, the tags, what is said, how heavy it is, and that a phone or a screen reader can use it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FEATURES, SHOTS } from '../pages/home.mjs';
+import { FEATURES, SHOTS, WIDE } from '../pages/home.mjs';
 import { RIGHTS } from '../pages/check.mjs';
 import { legalText } from '../pages/legal.mjs';
 import { moneyWord } from '../../dl/src/build.js';
@@ -288,4 +288,18 @@ test('five pictures and four features, each a short true sentence', () => {
   assert.equal(FEATURES.length, 4);
   for (const [, alt, text] of SHOTS) assert.ok(alt.length > 20 && text.length < 45, text);
   for (const [t, d] of FEATURES) assert.ok(t.length < 30 && d.length < 170, t);
+});
+
+test('a phone loads one main picture, never both, and the numbers of the file break in even lines', () => {
+  const page = html(made(), '/');
+  const loads = [...page.matchAll(/<link rel="preload" href="([^"]+)" as="image" type="image\/webp" media="([^"]+)"/g)].map((m) => [m[1], m[2]]);
+  assert.equal(loads.length, 2);
+  assert.equal(loads[0][1], `not all and ${WIDE}`, 'the phone picture is for every screen that does not get the wide one');
+  assert.equal(loads[1][1], WIDE);
+  assert.ok(page.includes(`<source media="${WIDE}" srcset="${loads[1][0]}"`), 'the page shows what was loaded early');
+  assert.ok(page.includes(`<img src="${loads[0][0]}"`));
+  const css = read('pages/site.css');
+  assert.ok(css.includes(`@media ${WIDE.replace(/: /g, ':')}{.first picture img{`), 'the style sheet asks the same question');
+  assert.match(css, /\.numbers \.sha\{max-width:16\.5ch\}/);
+  assert.match(css, /\.numbers \.key\{max-width:24\.5ch\}/);
 });

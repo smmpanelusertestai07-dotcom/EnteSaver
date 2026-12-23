@@ -4,8 +4,9 @@
    button), vermilion is danger (only the line "stop"), marigold is for rewards (not on this site).
 
    tools/files.mjs writes the addresses of the files into url(...) and the size at which the game's
-   name fills the screen into NAME_VW, NAME_PX and NAME_LINES. Old phones read this too (Android 7.1 has Chrome 119 at most, some have an older
-   one): where a newer property is used, the line before it is the plain one. */
+   name fills the screen into NAME_VW, NAME_PX and NAME_LINES. Old phones read this too (Android 7.1
+   has Chrome 119 at most, some have an older one): where a newer property is used, the line before
+   it is the plain one. */
 @font-face{font-family:Khand;src:url(khand-700.woff2) format("woff2");font-weight:700;font-display:swap}
 :root{
   --ink:#0e2329;--deep:#0a191e;--plate:#163239;--cream:#f3ebd8;--soft:#c3c7bd;--quiet:#94a29f;
@@ -24,10 +25,12 @@ h1,h2,h3{font-family:var(--head);font-weight:700;color:var(--cream);margin:0;lin
 h2{font-size:38px;font-size:clamp(36px,9.6vw,58px);margin-bottom:22px}
 h3{font-size:27px;line-height:1.1}
 p,ul,ol,dl{margin:0;padding:0}
+p,li,figcaption{text-wrap:pretty}
 ul,ol{list-style:none}
 b,strong{color:var(--cream);font-weight:600}
 a{color:var(--cream);text-decoration-color:var(--teal-lit);text-decoration-thickness:2px;text-underline-offset:4px}
 code{font:500 .9em/1.5 ui-monospace,"Roboto Mono",Menlo,Consolas,monospace;color:var(--cream);overflow-wrap:anywhere;word-break:break-word}
+code span,.nb{white-space:nowrap}
 :focus{outline:3px solid var(--cream);outline-offset:3px}
 :focus:not(:focus-visible){outline:0}
 .wrap{max-width:1160px;margin:0 auto;padding-left:var(--gap);padding-right:var(--gap)}
@@ -59,7 +62,8 @@ code{font:500 .9em/1.5 ui-monospace,"Roboto Mono",Menlo,Consolas,monospace;color
 .sea::after{content:"";position:absolute;top:86px;bottom:0;left:0;right:0;background:var(--ink)}
 .home .sea{margin-top:-46px;margin-top:calc(-.35 * var(--name) - 12px);height:calc(.35 * var(--name) + 62px)}
 .go{position:relative;z-index:3;margin-top:-22px}
-.say{color:var(--cream);font-size:20px;line-height:1.42;margin-bottom:24px;text-wrap:pretty}
+.say{color:var(--cream);font-size:20px;line-height:1.42;margin-bottom:24px;text-wrap:balance}
+.say span{display:inline-block}
 
 /* the other pages: the same water under a strip of sky */
 .crest{position:relative;padding-top:104px;background:linear-gradient(#20343b,#3c5057 55%,#6f7a76)}
@@ -121,15 +125,23 @@ details div{padding:0 34px 20px 2px}
 .numbers dt{color:var(--quiet);font-size:15px}
 .numbers dd{margin:2px 0 0;color:var(--cream)}
 .numbers .code{font:500 15px/1.55 ui-monospace,"Roboto Mono",Menlo,Consolas,monospace;overflow-wrap:anywhere;word-break:break-all}
+/* in even lines, so that two of them can be compared by eye: 16 letters, or 8 pairs */
+.numbers .sha{max-width:16.5ch}
+.numbers .key{max-width:24.5ch}
 
 .foot{background:var(--deep);padding:40px 0 48px;font-size:16px}
-.foot ul{display:flex;flex-wrap:wrap}
-.foot li{margin-right:26px}
+.foot ul{display:grid;grid-template-columns:3fr 2fr}
+.foot nav+nav{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 .foot li a{display:inline-flex;align-items:center;min-width:48px;min-height:48px;color:var(--soft);text-decoration:none}
 .who{margin-bottom:14px}
 
 /* a narrow phone: the way to "Check your file" is at the end of the page */
 @media (max-width:479px){.plain .top nav a+a{display:none}}
+@media (min-width:640px){
+  .foot ul{display:flex;flex-wrap:wrap}
+  .foot li{margin-right:26px}
+  .foot nav+nav{margin:0;padding:0;border:0}
+}
 
 @media (hover:hover){
   .button:hover{background:#17b5a9}
@@ -140,26 +152,44 @@ details div{padding:0 34px 20px 2px}
 @media (min-width:768px){
   :root{--gap:40px}
   body{font-size:18px}
-  .first picture img{height:56vh;height:clamp(420px,70vh,800px);object-position:50% 62%}
-  .go{display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-gap:56px;align-items:start;margin-top:-14px}
-  .say{font-size:29px;line-height:1.35;margin:0}
+  .first picture img{height:56vh;height:clamp(420px,70vh,800px)}
+  .go{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-gap:40px;align-items:start;margin-top:-14px}
+  .say{font-size:26px;line-height:1.35;margin:0}
   .crest{padding-top:130px}
   section{padding-top:100px}
-  .shots ul{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-gap:22px;max-width:1160px;margin:0 auto;padding:0 var(--gap);overflow:visible}
+  .shots ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:26px 22px;max-width:1160px;margin:0 auto;padding:0 var(--gap);overflow:visible}
   .shots li{max-width:none;margin:0}
-  .shots li:first-child{grid-column:span 2;grid-row:span 2}
+  .shots li:first-child{grid-column:span 2}
   .shots li:first-child figcaption{font-size:19px;color:var(--cream)}
   .play ul{display:grid;grid-template-columns:1fr 1fr;grid-gap:18px 48px}
   .board{padding:40px 40px 0}
   .board .stop{margin:28px -40px 0;padding:20px 40px 22px}
   .again{margin-top:0;padding-bottom:110px}
   .again h2{margin:0}
-  .foot .wrap{display:grid;grid-template-columns:1fr auto}
-  .who{margin:0;padding-top:12px;grid-row:span 2}
+  .numbers .sha{max-width:32.5ch}
+  .numbers .key{max-width:48.5ch}
 }
+/* the wide picture (pages/home.mjs shows it on the same screens) */
+@media (min-width:560px) and (orientation:landscape){.first picture img{object-position:50% 62%}}
+/* a phone held sideways: the button is on its first screen too */
+@media (min-width:560px) and (max-height:500px){
+  :root{--name:calc(25vh/NAME_LINES)}
+  .first picture img{height:50vh;min-height:0;object-position:50% 52%}
+  .go{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-gap:32px;align-items:start}
+  .first .day{margin-bottom:10px}
+  .first .day strong{font-size:23px}
+  .first .button{min-height:56px;font-size:27px}
+}
+@supports (width:min(1px,2px)){@media (min-width:560px) and (max-height:500px){:root{--name:min(NAME_VWvw,34vh/NAME_LINES)}}}
 
 /* wide: every part has its heading in the left column, like a printed page */
 @media (min-width:1024px){
+  .go{grid-template-columns:minmax(0,1fr) 380px;grid-gap:56px}
+  .say{font-size:29px}
+  .shots ul{grid-template-columns:repeat(4,minmax(0,1fr));grid-gap:22px}
+  .shots li:first-child{grid-row:span 2}
+  .foot .wrap{display:grid;grid-template-columns:1fr auto}
+  .who{margin:0;padding-top:12px;grid-row:span 2}
   .row{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,9fr);grid-gap:0 48px;align-items:start}
   .row h2{position:sticky;top:36px}
   .pair{display:grid;grid-template-columns:minmax(0,1fr) 440px;grid-gap:72px;align-items:end}
