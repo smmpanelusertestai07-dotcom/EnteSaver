@@ -1,7 +1,7 @@
 // Orders instead of a login (../machine/minute.sh, order.sh, night.sh): what counts as one, and what each does.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -224,6 +224,23 @@ test('the keys leave the box after a day or by an order, and come back by anothe
   assert.ok(!m.has('facts/keys'));
   m.run('begin');
   assert.ok(!m.has('facts/keys'), 'a restart does not put them back');
+});
+
+test('once a minute: what has to go goes, and an order is heard, also when the machine cannot write down how it is', () => {
+  const m = up();
+  m.write('box/well', 'well\n');
+  utimesSync(m.path('box/well'), now() - 200, now() - 200);
+  m.write('boxed', `${now() - 86401}\n`);
+  m.room(0);
+  m.run('minute');
+  m.room(null);
+  assert.ok(!m.has('box/well'), 'whoever looks from outside hears of a full disk, too');
+  assert.ok(!m.has('facts/keys'));
+  // one of the things that it says of itself cannot be had
+  rmSync(m.path('/proc/uptime'));
+  m.set('order', order(m, 'restart'));
+  assert.ok(m.run('minute').calls.includes('systemctl start --no-block house-order.service'));
+  assert.notEqual(m.run('minute', ['facts']).code, 0, 'an order that changes the version still hears of it');
 });
 
 test('load: many.mjs in the place of the match server, its table kept, and the match server is back', () => {

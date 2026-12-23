@@ -67,13 +67,16 @@ words() { # the last lines of all that writes any, in the order of their times, 
     | sed -E "s/${h//./\\.}/<host>/g; s/[0-9]{1,3}(\.[0-9]{1,3}){3}/<address>/g; s/([0-9A-Fa-f]{0,4}:){3,7}[0-9A-Fa-f]{0,4}/<address>/g; s/[A-Za-z0-9+_=-]{24,}/<id>/g" | cut -c 1-300
 }
 
-facts | take "$W/facts/host" 644
-[ "${1:-}" != facts ] || exit 0
-words | take "$W/facts/words" 644 || true
-
+if [ "${1:-}" = facts ]; then
+  facts | take "$W/facts/host" 644
+  exit
+fi
+# What has to go goes first: that needs no room on the disk. Then what can fail, and none of it keeps an order away.
 if [ -e "$W/facts/keys" ] && [ $((now - $(cat "$W/boxed"))) -ge 86400 ]; then rm -f "$W/facts/keys"; fi
 # (who asks whether all is well, asks this file: an old one is no answer. The keeper writes it new all the time)
 if [ -e "$W/box/well" ] && [ $((now - $(stat -c %Y "$W/box/well"))) -ge 180 ]; then rm -f "$W/box/well"; fi
+"${BASH_SOURCE[0]}" facts || echo 'house: it could not write down how it is'
+words | take "$W/facts/words" 644 || true
 
 # The first address every minute; the second one every other minute, in case the first is slow or away.
 for a in "$(val ORDERS)" "$([ $((now / 60 % 2)) = 0 ] || val RESERVE)"; do
