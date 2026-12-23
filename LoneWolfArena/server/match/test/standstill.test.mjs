@@ -460,6 +460,27 @@ test('as long as the room holds a place: the phones gave up, so the match is cal
   }
 });
 
+test('one long standstill after the other, and only the faster line is back in between: called off as well, and nobody lost it', () => {
+  for (const paid of [false, true]) {
+    for (const first of ORDERS) {
+      for (const [ms, gap, times] of [[20000, 150, 2], [12000, 100, 3]]) {
+        const what = `${times} times ${ms} ms, the ${first} first${paid ? ', a paid room' : ''}`;
+        const { m, phones } = fightOn(first, { paid, each: [{ way: 30 }, { way: 200 }] });
+        for (let i = 0; i < times; i++) {
+          m.stand(ms);
+          m.advance(gap);
+        }
+        m.advance(60000);
+        assert.deepEqual(m.results.map((r) => [r.winner, r.reason]), [[NONE, 2]], `${what}: void, a paid room's fees go back`);
+        assert.deepEqual(m.results[0].players.map((p) => [p.joined, p.left]), [[true, false], [true, false]], what);
+        assert.deepEqual(m.tampered, [], what);
+        for (const p of phones) assert.ok(p.gaveUp || p.result || String(p.kicks) === String(KICK.RESTARTED), `${what}: told ${p.kicks}`);
+        assert.deepEqual(m.faults, [], what);
+      }
+    }
+  }
+});
+
 test('a machine whose clock is set back: the match goes on without a pause', () => {
   const { host, room } = makeRoom();
   const phones = join(room, 2);

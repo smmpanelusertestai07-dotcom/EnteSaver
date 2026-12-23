@@ -441,19 +441,20 @@ export class MatchRoom {
     const ms = (skipped * 1000) / TICK_HZ;
     this.lateTicks += skipped;
     this.stood += ms;
-    this.skips.add(this.hostAt - this.stood, skipped);
+    const lost = this.skips.add(this.hostAt - this.stood, skipped);
     this.measures.stood(this.tick);
     for (const p of this.slots) p.told = UNTOLD;
     for (const c of this.conns.values()) {
       c.tokenAt -= ms;                             // (the phones sent on: their buckets filled meanwhile)
       if (c.probe) this._probeAgain(c.probe);
     }
-    if (ms >= LIMITS.HOLD_MS && !this._over()) this._tooLate();
+    if ((lost * 1000) / TICK_HZ >= LIMITS.HOLD_MS && !this._over()) this._tooLate();
   }
 
   /**
-   * It is no use going on: the room was away for as long as it holds a place itself (or a restart cannot resume), and the
-   * phones gave up meanwhile. The match is VOID, and nobody is blamed for it (PERSISTENCE; RESULTS: a paid room's fees).
+   * It is no use going on: the room was away for as long as it holds a place itself (or a restart cannot resume), at once
+   * or in standstills right after each other, and the phones gave up meanwhile, or one of them did. The match is VOID, and
+   * nobody is blamed for it (PERSISTENCE; RESULTS: a paid room's fees).
    */
   _tooLate() {
     this.closedKick = KICK.RESTARTED;
