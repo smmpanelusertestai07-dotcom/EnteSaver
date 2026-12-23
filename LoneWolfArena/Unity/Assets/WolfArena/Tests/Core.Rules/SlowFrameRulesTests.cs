@@ -127,8 +127,10 @@ namespace WolfArena.Core.Rules.Tests
             {
                 FrameMarks.Heat, FrameMarks.Network, FrameMarks.Call, FrameMarks.ScreenRate, FrameMarks.Memory, FrameMarks.Level,
                 FrameMarks.Size3D, FrameMarks.Picture, FrameMarks.Sound, FrameMarks.Asset, FrameMarks.Page, FrameMarks.BotWay,
-                FrameMarks.Save, FrameMarks.Log, FrameMarks.Server, FrameMarks.Sweep,
+                FrameMarks.Save, FrameMarks.Log, FrameMarks.Server, FrameMarks.Sweep, FrameMarks.Wall, FrameMarks.Blast,
+                FrameMarks.Fall,
             };
+            Assert.That(all, Has.Length.EqualTo(FrameMarks.Count));
             var names = new List<string>();
             foreach (int mark in all)
             {
@@ -138,6 +140,9 @@ namespace WolfArena.Core.Rules.Tests
             }
             Assert.That(names, Has.None.EqualTo("-"));
             Assert.That(names, Is.Unique);
+            text.Clear();
+            FrameMarks.Write(FrameMarks.Wall | FrameMarks.Blast | FrameMarks.Fall, text);
+            Assert.That(text.ToString(), Is.EqualTo("wall, blast, fall"));
         }
 
         [Test]

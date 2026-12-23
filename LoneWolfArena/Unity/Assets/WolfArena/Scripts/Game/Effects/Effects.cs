@@ -990,6 +990,7 @@ namespace WolfArena.Game
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
+            FrameMarks.Set(FrameMarks.Fall);
             Burst(parent, pos + Vector3.up * 1.0f, Vector3.up, new Color(1f, 1f, 1f, 0.85f), 12, 2.6f, 0.05f, 0.5, -4.0f);
             EliminatedTag?.Invoke(parent, pos + Vector3.up * 1.9f);   // the tag: the UI assembly draws it once it sets the hook
         }
@@ -1027,6 +1028,7 @@ namespace WolfArena.Game
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
+            FrameMarks.Set(FrameMarks.Blast);
             Burst(parent, pos, Vector3.up, new Color(1.0f, 0.6f, 0.15f, 1f), 40, 11.0f, 0.12f, 0.55, -4.0f);
             Burst(parent, pos, Vector3.up, new Color(1.0f, 0.85f, 0.4f, 1f), 20, 6.0f, 0.25f, 0.3, 0.0f);
             Burst(parent, pos + Vector3.up * 0.3f, Vector3.up, new Color(0.25f, 0.23f, 0.22f, 0.6f), 18, 2.5f, 0.6f, 1.6, 1.0f);

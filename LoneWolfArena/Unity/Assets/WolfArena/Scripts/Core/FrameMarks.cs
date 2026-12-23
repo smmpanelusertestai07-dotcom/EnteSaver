@@ -39,10 +39,15 @@ namespace WolfArena.Core
         public const int Server = 1 << 14;
         public const int Sweep = 1 << 15;
 
+        /// <summary>The heavy moments of a fight: a shield wall put up, a grenade's blast, a fighter eliminated.</summary>
+        public const int Wall = 1 << 16;
+        public const int Blast = 1 << 17;
+        public const int Fall = 1 << 18;
+
         static readonly string[] NAMES =
         {
             "heat", "network", "call", "screen rate", "memory", "level", "3D size", "picture", "sound", "asset", "page",
-            "bot way", "save", "log", "server", "sweep",
+            "bot way", "save", "log", "server", "sweep", "wall", "blast", "fall",
         };
 
         /// <summary>How many marks there are, and the i-th one's name (its bit is 1 &lt;&lt; i).</summary>

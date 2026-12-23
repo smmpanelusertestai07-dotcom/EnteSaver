@@ -714,7 +714,7 @@ NEW IN UNITY, no Godot source (the speed work before the release, 24 Dec): what 
   THE WATCH OVER LONG PICTURES (Scripts/App/SpeedTest/SlowFrames.cs, Scripts/Core.Rules/SlowFrameRules.cs): a log line
   SLOWFRAME for each frame over 50 ms outside of loading, with what else happened in it (Scripts/Core/FrameMarks.cs: one
   static int, a bit a suspect; one line each in PhoneHost, PerfGovernor, GraphicsLevels, ArenaSetup, the loaders, the pages,
-  Bot.Move, FileStore, DebugOverlay). A release build sets the bits too, and nothing reads them there.
+  Bot.Move, FileStore, DebugOverlay, ShieldWall, Effects). A release build sets the bits too, and nothing reads them there.
   THE PLATE (App/DebugOverlay.cs) also says how long the processor and the graphics chip work on a frame and the level.
   All three read Unity's FrameTimingManager through one reader (Scripts/App/SpeedTest/FrameTimes.cs).
   Tests: Tests/Core.Rules/SpeedTestRulesTests.cs, SlowFrameRulesTests.cs; Tests/App/SpeedTestWatchTests.cs,
