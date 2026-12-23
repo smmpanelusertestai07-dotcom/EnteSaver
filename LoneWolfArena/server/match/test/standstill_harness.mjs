@@ -100,6 +100,7 @@ export class FreePhone {
     this.play = null;            // what its player does in the tick it makes now (else it only looks round)
     this.snap = null;            // the newest snapshot it has
     this.shown = SHOWN;          // so many ticks behind it the others are shown
+    this.unread = null;          // it stands still itself (nap): what came meanwhile
   }
 
   get in() { return this.sock !== null && this.sock.in; }
@@ -158,8 +159,26 @@ export class FreePhone {
     if (code === 1000 || code === 4000 + KICK.IDLE || code === 4000 + KICK.NO_HELLO) this._back();
   }
 
+  /**
+   * It stands still itself for ms (its app was paused, one long frame): it makes no tick and reads nothing. Then its clock
+   * starts again where it takes the room to be by now, and only then it reads what came (MatchClock.Seen).
+   */
+  nap(ms) {
+    this.unread = [];
+    this.m.later(ms, () => {
+      const box = this.unread;
+      this.unread = null;
+      this._run(this.next + Math.round(ms / TICK_MS), this.m.t);
+      for (const [sock, bytes] of box) this.receive(sock, bytes);
+    });
+  }
+
   receive(sock, bytes) {
     if (this.sock !== sock || this.dead) return;
+    if (this.unread) {
+      this.unread.push([sock, bytes]);
+      return;
+    }
     this.heardAt = this.m.t;
     const m = decodeServer(bytes);
     if (m.type === S.PING) this.send(sock, { type: CT.PONG, time: m.time });
@@ -205,8 +224,8 @@ export class FreePhone {
   /** A frame: one tick of input, 2 an INPUT; a line that said nothing for too long is cut. */
   _frame(sock) {
     if (this.sock !== sock) return;
-    if (this.m.t - this.heardAt >= SILENT_MS) return this.cut();
-    if (this.m.t >= this.runAt - 1e-6) {
+    if (!this.unread && this.m.t - this.heardAt >= SILENT_MS) return this.cut();
+    if (!this.unread && this.m.t >= this.runAt - 1e-6) {
       const look = this.made++ & 0xffff;
       this.looks[look] = this.m.t;
       if (this.pending.length === 0) this.first = this.next;

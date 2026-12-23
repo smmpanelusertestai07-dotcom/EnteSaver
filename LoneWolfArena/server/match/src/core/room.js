@@ -66,6 +66,7 @@ export const PERSIST = {
 const RING = 64;                                // seqs remembered (duplicates)
 const HELD = BTN.FIRE | BTN.ADS | BTN.SPRINT | BTN.REVIVE;
 const Q_LATE = 1 << 5, Q_EARLY = 1 << 6;
+const KNOWS = -1, UNTOLD = -2, TELLING = -3;    // Player.told
 const BANNED_FOR = new Set([KICK.BAD_MESSAGE, KICK.TOO_BIG, KICK.FLOOD, KICK.IMPOSSIBLE]);
 const KICK_NAME = Object.fromEntries(Object.entries(KICK).map(([k, v]) => [v, k]));
 const U32 = 4294967296;
@@ -149,6 +150,12 @@ class Player {
     this.awaySince = -1;         // ms; -1: here (or not held yet)
     this.shown = -1;             // the newest tick its phone said it was showing (INPUT's view)
     this.heard = -1;             // the tick up to which its phone surely got everything (the PINGs it answered)
+    // The room stood still and its phone's clock went on: its ticks come early until it heard so (_badTick).
+    this.told = KNOWS;           // it KNOWS; UNTOLD; TELLING it now; or told: the time in the PING right behind that snapshot
+    this.sent = -1;              // the newest tick it sent
+    this.run = -1;               // the first of the ticks it sends one after the other now (_newRun)
+    this.back = false;           // told that it is early, and not gone back since
+    this.again = 0;              // it went back: so many of the ticks it sends again the room can have already
     this.nextSeq = 0;
     this.queue = new Map();      // seq -> a cleaned input tick
     this.recv = new Float64Array(RING).fill(-1);
@@ -207,7 +214,7 @@ export class MatchRoom {
     this.createdAt = this.hostAt;
     this.firstJoin = -1;
     this.lateTicks = 0;
-    this.skips = new Window(this.lim.WINDOW_S);     // the ticks the room itself skipped of late (_stoodStill)
+    this.skips = new Window(LIMITS.WINDOW_S);       // the ticks the room itself skipped of late (_stoodStill)
     this.endAt = -1;
     this.resultSent = false;
     this.finished = false;          // over, its sockets closed (closed() is the host's call)
@@ -431,6 +438,7 @@ export class MatchRoom {
     this.stood += ms;
     this.skips.add(this.hostAt - this.stood, skipped);
     this.measures.stood(this.tick);
+    for (const p of this.slots) p.told = UNTOLD;
     for (const c of this.conns.values()) {
       c.tokenAt -= ms;                             // (the phones sent on: their buckets filled meanwhile)
       if (c.probe) this._probeAgain(c.probe);
@@ -500,8 +508,10 @@ export class MatchRoom {
       else if (!c.player && now - c.openedAt >= 2 * LIMITS.HELLO_MS) this._kick(c, KICK.BAD_TICKET, '');   // no answer from the ticket check
       else if (now - c.lastRx >= LIMITS.IDLE_MS) this._kick(c, KICK.IDLE, '');
       else if (c.player && now - c.pingAt >= LIMITS.PING_MS) {
+        const time = Math.floor(now) >>> 0;
         c.pingAt = now;
-        this._send(c, { type: S.PING, time: Math.floor(now) >>> 0 });
+        if (c.player.told === TELLING) c.player.told = time;
+        this._send(c, { type: S.PING, time });
       }
     }
     const phase = this.match.phase;
@@ -837,6 +847,8 @@ export class MatchRoom {
   // ------------------------------------------------------------ inputs (TIMING)
 
   _inputs(p, msg, now) {
+    if (msg.seq !== p.sent + 1) this._newRun(p, msg.seq, now);
+    p.sent = msg.seq + msg.count - 1;
     const view0 = msg.viewTick + msg.viewFrac / 256;
     p.shown = Math.max(p.shown, Math.min(msg.viewTick + msg.count - 1, this.tick));
     for (let i = 0; i < msg.count; i++) {
@@ -845,7 +857,7 @@ export class MatchRoom {
       const rel = s - p.nextSeq;
       if (p.recv[k] === s) {
         p.counts.duplicate++;
-        this._badTick(p, rel, now);
+        this._badTick(p, rel, now, false);
         continue;
       }
       if (rel < 0) {
@@ -864,7 +876,7 @@ export class MatchRoom {
       if (rel >= LIMITS.QUEUE || p.queue.size >= LIMITS.QUEUE) {
         p.counts.early++;
         p.qflags |= Q_EARLY;
-        this._badTick(p, rel, now);
+        this._badTick(p, rel, now, true);
         continue;
       }
       p.recv[k] = s;
@@ -896,15 +908,38 @@ export class MatchRoom {
   }
 
   /**
-   * Early and duplicate ticks: more than BAD_TICKS within WINDOW_S is no honest phone. rel: how far this one is ahead
-   * of the tick the room steps next. What the room skipped itself is not held against a phone: its clock went on while
-   * the machine stood still, so its ticks are that much further ahead, until a snapshot tells it so and it goes back
-   * (a round trip; over ticks still on their way, which come twice then). None of those counts, for as long as a tick
-   * counts at all; one further ahead than that counts as ever, and all of them are dropped as ever.
+   * Its ticks do not go on from the last one it sent. It jumped on: it stood still itself, and its clock starts again where
+   * it takes the room to be (after a standstill of the room's too far on, whatever it heard before). Or it went back: it
+   * heard that it is early. Either way a snapshot before the room has stepped the first of them tells its phone nothing of
+   * them (MatchClock: it is of the ticks before).
    */
-  _badTick(p, rel, now) {
+  _newRun(p, seq, now) {
+    p.run = seq;
+    if (seq > p.sent) {
+      if (this.skips.add(now, 0) > 0) p.told = UNTOLD;
+    } else if (p.back) {
+      p.back = false;
+      p.again = p.nextSeq + LIMITS.QUEUE - seq;
+    }
+  }
+
+  /**
+   * Early and duplicate ticks: more than BAD_TICKS within WINDOW_S is no honest phone. rel: how far this one is ahead of
+   * the tick the room steps next. What the room skipped itself is not held against a phone. Its clock went on while the
+   * machine stood still, so its ticks are that much further ahead: none of them counts until it heard so. And once it goes
+   * back as it is told to, the ticks it sends again come twice where the room has them: once each, and none of those counts.
+   * Who goes on as before though he heard, who sends more of them twice and who is further ahead than the room fell behind
+   * counts as ever, and all of them are dropped as ever.
+   */
+  _badTick(p, rel, now, early) {
     const lost = this.skips.add(now, 0);
-    if (lost > 0 && rel < LIMITS.QUEUE + LIMITS.CATCH_UP + lost) return;
+    if (lost > 0) {
+      if (early && p.told !== KNOWS && rel < LIMITS.QUEUE + LIMITS.CATCH_UP + lost) return;
+      if (!early && p.again > 0) {
+        p.again--;
+        return;
+      }
+    }
     const n = p.bad.add(now);
     if (n > this.lim.BAD_TICKS && p.conn) this._kick(p.conn, KICK.IMPOSSIBLE, `${n} early or duplicate input ticks in ${this.lim.WINDOW_S} s`);
   }
@@ -1010,6 +1045,7 @@ export class MatchRoom {
     let rtt = (Math.floor(now) >>> 0) - msg.time;
     if (rtt < 0) rtt += U32;
     if (rtt > 30000) return;                     // not one of ours
+    if (msg.time === p.told) p.told = KNOWS;
     p.rtt = p.rtt < 0 ? rtt : p.rtt + (rtt - p.rtt) / 8;
     p.heard = Math.max(p.heard, this.tick - Math.ceil((rtt * TICK_HZ) / 1000) - 1);
     if (p.conn && ++p.conn.pongs === NET.SETTLE_PONGS) this._netSample(p.conn, KIND.ROOM, p.rtt);
@@ -1314,6 +1350,7 @@ export class MatchRoom {
   _snapHead(p) {
     const events = p.events.length > 255 ? p.events.splice(0, 255) : p.events.splice(0);
     const queue = Math.min(p.queue.size, 31) | p.qflags;
+    if ((p.qflags & Q_EARLY) !== 0) this._tellsEarly(p);
     p.qflags = 0;
     return { events, queue, ackSeq: p.joined && p.nextSeq > 0 ? p.nextSeq - 1 : NO_SEQ };
   }
@@ -1325,6 +1362,14 @@ export class MatchRoom {
    */
   _shows(p, o, n, fresh) {
     return this.sees(p.slot, o.slot, n) || (fresh && !o.alive);
+  }
+
+  /** The snapshot going out says "early" to p; its answer to a PING right behind it says that it heard (_pong). */
+  _tellsEarly(p) {
+    p.back = true;
+    if (p.told !== UNTOLD || p.nextSeq <= p.run) return;
+    p.told = TELLING;
+    if (p.conn) p.conn.pingAt = -Infinity;
   }
 
   /** p's SNAPSHOT as a message (the reference: _snapshotBytes gives its encodeServer bytes). */

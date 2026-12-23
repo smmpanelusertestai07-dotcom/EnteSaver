@@ -64,6 +64,7 @@ test('a second standstill before the phones found back from the first, and a thi
         w.m.advance(12000);
         nobodyPaid(w, what);
         everybodyPlays(w, what);
+        assert.ok(w.room.slots.every((p) => p.bad.sum === 0), `${what}: not one of their ticks is held against them`);
       }
     }
   }
@@ -71,7 +72,7 @@ test('a second standstill before the phones found back from the first, and a thi
 
 test('a machine at its limit, that stands still for a moment again and again for a minute: nobody pays', () => {
   for (const first of ORDERS) {
-    for (const [ms, gap] of [[200, 500], [250, 500], [400, 700], [1000, 1000]]) {
+    for (const [ms, gap] of [[200, 450], [200, 500], [250, 500], [400, 700], [1000, 1000]]) {
       const what = `${ms} ms every ${gap} ms, the ${first} first`;
       const w = fightOn(first, { limits: STRICT, each: [{ way: 40 }, { way: 200 }] });
       for (const end = w.m.t + 60000; w.m.t < end;) {
@@ -79,6 +80,7 @@ test('a machine at its limit, that stands still for a moment again and again for
         w.m.advance(gap);
       }
       nobodyPaid(w, what);
+      assert.ok(w.room.slots.every((p) => p.bad.sum === 0), `${what}: not one of their ticks is held against them`);
       w.m.advance(3000);
       everybodyPlays(w, what);
     }
@@ -103,17 +105,126 @@ test('longer than a phone waits on a silent line: both come back, and the match 
 });
 
 test('told by the room that it is early, a phone goes back over ticks still on the line: those that come twice are its fault neither', () => {
-  for (const [stood, kicks] of [[300, []], [0, [KICK.IMPOSSIBLE]]]) {
+  // (short standstills one after the other: many come twice then)
+  const w = fightOn('messages', { limits: STRICT, each: [{ way: 80 }, { way: 100 }] });
+  const twice = w.phones.map(() => []), most = [0, 0], { WINDOW_S, BAD_TICKS } = w.room.lim;
+  for (const end = w.m.t + 20000; w.m.t < end;) {
+    w.m.stand(180);
+    w.m.advance(150);
+    for (const { slot, counts } of w.room.slots) {
+      twice[slot].push([w.m.t, counts.duplicate]);
+      while (w.m.t - twice[slot][0][0] > WINDOW_S * 1000) twice[slot].shift();
+      most[slot] = Math.max(most[slot], counts.duplicate - twice[slot][0][1]);
+    }
+  }
+  assert.ok(Math.max(...most) > BAD_TICKS, `${most} came twice within a few seconds`);
+  nobodyPaid(w, 'gone back again and again');
+  assert.ok(w.room.slots.every((p) => p.bad.sum === 0), 'not one of them is held against them');
+});
+
+test('a phone that stood still itself while the machine did takes the room for further on than it is: that is no fault of its either', () => {
+  for (const limits of [undefined, STRICT]) {
+    for (const first of ORDERS) {
+      for (const [ms, at, nap] of [[1000, 700, 200], [2200, 1800, 300], [4300, 3900, 200], [4300, 4200, 900], [2200, 2250, 400]]) {
+        const what = `${ms} ms, the phone ${nap} ms from ${at} on, the ${first} first${limits ? ', the strictest numbers' : ''}`;
+        const w = fightOn(first, { limits, each: [{ way: 40 }, { way: 150 }] });
+        for (const p of w.phones) w.m.later(at, () => p.nap(nap));
+        w.m.stand(ms);
+        w.m.advance(12000);
+        assert.ok(w.room.slots.some((p) => p.counts.early > (ms * 60) / 1000), `${what}: early for longer than the room stood`);
+        nobodyPaid(w, what);
+        everybodyPlays(w, what);
+        assert.ok(w.room.slots.every((p) => p.bad.sum === 0), `${what}: not one of their ticks is held against them`);
+      }
+    }
+  }
+});
+
+test('the same ticks again and again are no way back: put out after a standstill as without one', () => {
+  for (const stood of [0, 300]) {
     const { m, room, phones: [a] } = fightOn('timer', { limits: STRICT });
     m.stand(stood);
     const p = room.players[0], on = [...p.queue.keys()].sort((x, y) => x - y);
     assert.ok(on.length >= 2);
-    for (let i = 0; i < 40; i++) {                       // (short standstills one after the other make as many)
+    for (let i = 0; i < 60; i++) {
       a.send(a.sock, { type: CT.INPUT, count: 2, seq: on[on.length - 2], viewTick: 0, viewFrac: 0, ticks: [tickOf({}), tickOf({})] });
     }
     m.advance(200);
-    assert.ok(p.counts.duplicate > 60, `${p.counts.duplicate} came twice`);
-    assert.deepEqual(a.kicks, kicks, stood ? 'after a standstill' : 'without one as ever');
+    assert.deepEqual(a.kicks, [KICK.IMPOSSIBLE], `after ${stood} ms: ${p.counts.duplicate} came twice`);
+  }
+});
+
+/** Ticks of its own from now on: `ahead` ticks on, `pace` times as many as the time has, whatever the room says. */
+function ownTicks(a, ahead, pace) {
+  const { m, sock } = a;
+  let seq = a.next + ahead;
+  const next = () => {
+    if (a.sock !== sock) return;
+    a.send(sock, { type: CT.INPUT, count: 2, seq, viewTick: 0, viewFrac: 0, ticks: [tickOf({}), tickOf({})] });
+    seq += 2;
+    m.later((2 * TICK_MS) / pace, next);
+  };
+  a._frame = () => {};
+  next();
+}
+
+/** Ticks as no honest phone sends them. */
+const DISHONEST = {
+  'every tick twice': (a) => {
+    const send = a.send.bind(a);
+    a.send = (sock, msg) => {
+      send(sock, msg);
+      if (msg.type === CT.INPUT) send(sock, msg);
+    };
+  },
+  'far ahead of the room all the time': (a) => ownTicks(a, 40, 1),
+  'a clock that runs half again as fast': (a) => ownTicks(a, 0, 1.5),
+  'a clock that runs a little fast': (a) => ownTicks(a, 0, 1.05),
+};
+
+test('ticks as no honest phone sends them: put out as soon as on a machine that never stands still, but for what it stood', () => {
+  for (const limits of [undefined, STRICT]) {
+    for (const first of ['timer', 'messages']) {
+      for (const [cheat, starts] of Object.entries(DISHONEST)) {
+        /** The ms until he is put out, and how often the machine stood still in them: for ms once, or again and again. */
+        const out = (ms, again = 0) => {
+          const w = fightOn(first, { limits, each: [{ way: 40 }, { way: 150 }] }), { m, phones: [a, b] } = w, from = m.t;
+          const until = (t) => { while (a.kicks.length === 0 && m.t < Math.min(t, from + 40000)) m.advance(10); };
+          let times = 0;
+          starts(a);
+          until(m.t + 500);
+          for (; ms > 0 && a.kicks.length === 0 && m.t < from + 40000; until(m.t + (again || 40000))) {
+            m.stand(ms);
+            times++;
+          }
+          until(Infinity);
+          const what = `${cheat}, ${ms} ms${again ? ' again and again' : ''}, the ${first} first${limits ? ', the strictest numbers' : ''}`;
+          assert.deepEqual(a.kicks, [KICK.IMPOSSIBLE], what);
+          assert.deepEqual(m.tampered.map((x) => [x[0], x[1], x[3]]), [['acct-0', 'IMPOSSIBLE', 0]], what);
+          assert.deepEqual(b.kicks, [], what);
+          // (each time his phone hears of it a round trip after the machine goes on)
+          return { what, ms: m.t - from, stood: times * (ms + 2 * a.way) };
+        };
+        const never = out(0).ms;
+        for (const x of [out(200), out(1000), out(4300), out(200, 1000), out(500, 1000)]) {
+          assert.ok(x.ms <= never + x.stood + 100, `${x.what}: after ${x.ms} ms, else after ${never}; for the standstills ${x.stood}`);
+        }
+      }
+    }
+  }
+});
+
+test('who heard that he is early and goes on as before is put out from then on as ever', () => {
+  for (const at of [100, 400, 700, 1000]) {                // (whenever the room's PING of every second is due)
+    const { m, phones: [a, b] } = fightOn('timer');
+    ownTicks(a, 0, 1);                                     // (in time as long as the room never stands still)
+    m.advance(at);
+    assert.deepEqual(a.kicks, []);
+    m.stand(1000);
+    const from = m.t;
+    while (a.kicks.length === 0 && m.t - from < 20000) m.advance(10);
+    assert.deepEqual([a.kicks, b.kicks], [[KICK.IMPOSSIBLE], []]);
+    assert.ok(m.t - from <= (LIMITS.BAD_TICKS + 1) * TICK_MS + 3 * a.way + 60, `${m.t - from} ms after the machine went on`);
   }
 });
 
