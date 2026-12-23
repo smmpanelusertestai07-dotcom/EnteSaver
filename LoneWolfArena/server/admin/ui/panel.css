@@ -1332,6 +1332,7 @@ legend.field-label {
 }
 
 .field-err {
+  scroll-margin: var(--s-3);
   color: var(--bad);
   font-size: var(--fs-s);
   font-weight: 600;
@@ -2555,6 +2556,10 @@ ul.adds li {
 
 .pack-ed .field-label {
   font-size: var(--fs-xs);
+}
+
+.pack-ed > .field-err {
+  grid-column: 1 / -1;
 }
 
 .pack-ed .icon-btn {

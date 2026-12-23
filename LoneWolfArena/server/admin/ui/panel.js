@@ -426,7 +426,8 @@
   // A labelled control with its hint and its error line (setErr), both read out with it; while
   // the error shows it stands in for the hint (one message, never the same one twice).
   //   o.opt: a word after the label (OPTIONAL); o.box: what to show instead of the control (a
-  //   wrapper around it); o.after: something under it (a counter, a preview).
+  //   wrapper around it); o.after: something under it (a counter, a preview). .err: the error line
+  //   (a row of narrow fields puts it under the whole row).
   function field(label, control, o = {}) {
     if (!control.id) control.id = uid('f');
     const hint = o.hint ? h('p.field-hint', { id: `${control.id}-h`, text: o.hint }) : null;
@@ -442,6 +443,7 @@
       if (t) control.setAttribute('aria-invalid', 'true');
       else control.removeAttribute('aria-invalid');
     };
+    el.err = err;
     control.addEventListener('input', () => {
       if (!err.hidden) el.setErr('');
     });
@@ -459,6 +461,7 @@
       err.hidden = !t;
       if (hint) hint.hidden = !!t;
     };
+    el.err = err;
     return el;
   }
 
@@ -771,9 +774,11 @@
     let step = 1;
     let c = null;
 
+    // the wrong field gets the keyboard, and its error line is in sight, not under the buttons
     const focusIn = (f) => {
       const el = f.querySelector('input:not([type=radio]):not([type=checkbox]), select, textarea, input');
       if (el) el.focus();
+      f.err.scrollIntoView({ block: 'nearest' });
     };
 
     function showForm(first) {
@@ -3408,7 +3413,7 @@
         const fCoins = field('COINS', coins);
         const fInr = field('PRICE ₹', inr);
         const del = h('button.icon-btn', { type: 'button', title: 'Remove this pack', 'aria-label': 'Remove this pack' }, icon('trash'));
-        const row = { el: h('div.pack-ed', null, fId, fCoins, fInr, del), id, coins, inr, fId, fCoins, fInr };
+        const row = { el: h('div.pack-ed', null, fId, fCoins, fInr, del, fId.err, fCoins.err, fInr.err), id, coins, inr, fId, fCoins, fInr };
         del.addEventListener('click', () => {
           rows.splice(rows.indexOf(row), 1);
           row.el.remove();
