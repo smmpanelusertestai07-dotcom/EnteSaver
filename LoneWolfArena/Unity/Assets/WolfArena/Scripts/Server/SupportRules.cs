@@ -237,6 +237,9 @@ namespace WolfArena.Server
         public const string NOT_SENT_NET = "NO INTERNET: NOT SENT. YOUR WORDS ARE STILL HERE: TRY AGAIN.";
         public const string NOT_SENT_BUSY = ServerApi.DAY_CAP_TEXT + ": NOT SENT. YOUR WORDS ARE STILL HERE.";
         public const string NOT_SENT = "NOT SENT. YOUR WORDS ARE STILL HERE: TRY AGAIN LATER.";
+        /// The same over the lobby, when he has left the page by then: a tap opens it at his words.
+        public const string NOT_SENT_NOTE = "YOUR MESSAGE TO THE TEAM WAS NOT SENT";
+        public const string NOT_SENT_TAP = "TAP TO SEE IT";
 
         // ------------------------------------------------------------------ the topics
 

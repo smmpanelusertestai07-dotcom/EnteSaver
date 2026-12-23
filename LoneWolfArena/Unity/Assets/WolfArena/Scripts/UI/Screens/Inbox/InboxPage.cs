@@ -791,41 +791,67 @@ namespace WolfArena.UI
 
         void Send(InboxWrite write, long id, string topic, string words)
         {
-            string pick = id > 0 ? "" : write.Pick, key = InboxDrafts.KeyOf(id, topic);
+            string me = link.MyId, pick = id > 0 ? "" : write.Pick, key = InboxDrafts.KeyOf(id, topic);
+            InboxDrafts.Go(me, key);
             write.SetBusy(true);
             link.Send(id, topic, pick, words, a =>
             {
-                if (a.Ok)
-                    InboxDrafts.Drop(key);              // (it went, also when the page is gone meanwhile)
-                if (!Alive)
-                    return;
-                if (a.Ok)
-                    Added(a, id, topic, pick, words);
-                if (!ReferenceEquals(Write, write))
-                    return;                             // (he looks at something else)
-                if (a.Ok)
-                {
-                    write.Empty();
-                    SupportTicket t = Ticket(a.Id);
-                    if (t != null)
-                        ShowTalk(t, a.Text);
-                }
-                else
-                {
-                    write.SetBusy(false);
-                    write.Say(a.Text, false);
-                }
-                AskList();                              // (what the server has now: also after a refusal)
+                InboxDrafts.Came(me, key, a.Ok, a.Text);
+                InboxPage now = Of(lobby);              // (he can have closed this page meanwhile, and opened it again)
+                bool open = now != null && now.Alive;
+                if (!a.Ok && !(open && now.WritesAt(key)))
+                    PillFx.Toast?.Invoke(lobby, SupportRules.NOT_SENT_NOTE, SupportRules.NOT_SENT_TAP, () => OpenAt(lobby, id, topic), "v_info", SocialKit.TOAST_TOP);
+                if (open)
+                    now.SentCame(a, id, topic, pick, words);
             });
         }
 
-        /// <summary>What was sent, in the list at once (the server's own follows).</summary>
+        /// <summary>He looks at the box where these words are written.</summary>
+        bool WritesAt(string key) => Tab == SUPPORT && Write != null && At == key;
+
+        /// <summary>A message's answer, on the page that is open by then: its box says what became of it, SUPPORT's first page has the
+        /// question at once.</summary>
+        void SentCame(SupportSent a, long id, string topic, string pick, string words)
+        {
+            bool here = WritesAt(InboxDrafts.KeyOf(id, topic));
+            if (a.Ok)
+                Added(a, id, topic, pick, words);
+            if (here && a.Ok)
+                ShowTalk(Ticket(a.Id), a.Text);
+            else if (here)
+            {
+                Write.SetBusy(false);
+                Write.Say(a.Text, false);
+            }
+            else if (a.Ok && Tab == SUPPORT && At == "")
+                ShowHome();
+            AskList();                                  // (what the server has now: also after a refusal)
+        }
+
+        /// <summary>The words that did not go, in their box again: a new question's page, or its question's talk (SUPPORT's first page
+        /// while the questions are not in yet).</summary>
+        static void OpenAt(Lobby lobby, long id, string topic)
+        {
+            InboxPage p = Of(lobby);
+            if (p == null)
+                p = Open(lobby, SUPPORT);
+            else
+                p.Show(SUPPORT);
+            if (id <= 0)
+                p.ShowForm(topic);
+            else if (p.Ticket(id) is SupportTicket t)
+                p.ShowTalk(t);
+        }
+
+        /// <summary>What was sent, in the list at once (the server's own follows). The same message sent again after its answer was
+        /// lost can be there already: the server keeps it once.</summary>
         void Added(SupportSent a, long id, string topic, string pick, string words)
         {
             if (list == null || !list.Ok)
                 list = new SupportList { Ok = true };
             list.LeftToday = a.LeftToday;
             long now = link.NowMs;
+            string clean = SupportRules.CleanWords(words);
             SupportTicket t = Ticket(a.Id);
             if (t == null)
                 t = new SupportTicket { Id = a.Id, Topic = topic, Ref = SupportRules.RefOf(pick), At = now };
@@ -833,7 +859,9 @@ namespace WolfArena.UI
                 list.Tickets.Remove(t);
             t.State = SupportRules.OPEN;
             t.Upd = now;
-            t.Msgs.Add(new SupportMsg { Mine = true, At = now, Words = SupportRules.CleanWords(words) });
+            SupportMsg last = t.Msgs.Count > 0 ? t.Msgs[t.Msgs.Count - 1] : null;
+            if (last == null || !last.Mine || last.Words != clean)
+                t.Msgs.Add(new SupportMsg { Mine = true, At = now, Words = clean });
             list.Tickets.Insert(0, t);
             homeAt = 0f;                                    // (it is the first of MY QUESTIONS now)
         }

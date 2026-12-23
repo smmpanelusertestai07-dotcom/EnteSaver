@@ -44,6 +44,8 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 23 Dec): THE INBOX and SUPPORT, no s
   Not Godot's in ported parts: the lobby's poll (ServerApi.PollLobby) names this game's version ("&v=32") and takes the
   two counts of its answer; DELETE MY DATA forgets them (ServerApi.Forget); the five calls are on the test world's list
   (TestWorldBuild.Calls).
+  A message on its way: InboxDrafts knows it, so its box opened again still says SENDING...; that it did not go is said by
+  the lobby's toast (PillFx.Toast) when the player looks at something else by then.
   The page (Scripts/UI/Screens/Inbox): InboxPage.cs (INBOX and SUPPORT, two side tabs of one LobbyDialogs page: the
   messages, read once they were shown; MY QUESTIONS and the eight topics; a topic with what helps at once and the
   player's own orders, withdrawals or rooms to pick from; a question's talk), InboxWrite.cs (the box, its counter, what

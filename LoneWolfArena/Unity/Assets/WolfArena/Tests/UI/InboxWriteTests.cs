@@ -19,12 +19,28 @@ namespace WolfArena.UI.Tests
 
         InboxScreen screen;
         FakeInboxLink link;
+        readonly List<string> toasts = new List<string>();      // what the top of the lobby said ..
+        Action toastTap;                                        // .. and what a tap on it does
 
         [SetUp]
-        public void SetUp() => Use(1280, 720);
+        public void SetUp()
+        {
+            Use(1280, 720);
+            toasts.Clear();
+            PillFx.Toast = (lobby, text, caption, onTap, icon, top) =>
+            {
+                Assert.That(lobby, Is.SameAs(screen.Lobby));
+                toasts.Add(text + " | " + caption);
+                toastTap = onTap;
+            };
+        }
 
         [TearDown]
-        public void TearDown() => screen.Dispose();
+        public void TearDown()
+        {
+            PillFx.Toast = null;
+            screen.Dispose();
+        }
 
         void Use(int w, int h)
         {
@@ -128,6 +144,7 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Shows("SupportLine"), Is.True, "also after the list was asked for again");
             UiKitTests.AssertColor(write.Line.style.color.value, UiKit.BAD, "it did not go: red");
             Assert.That(write.Send.Disabled, Is.False);
+            Assert.That(toasts, Is.Empty, "it is said where he looks, not a second time");
             screen.Type(WORDS + " Please look.");
             Assert.That(screen.Shows("SupportLine"), Is.False, "over once he types on");
             link.SentSaid = SentOk(3, 4);
@@ -228,6 +245,134 @@ namespace WolfArena.UI.Tests
             link.SentDone(SentOk(4, 4));
             Assert.That(screen.Modal, Is.Null);
             Assert.That(screen.Form("idea").Words.Text, Is.EqualTo(""));
+        }
+
+        // ------------------------------------------------------------------ he does not wait for the answer
+
+        /// SEND in IDEA, then back to SUPPORT's first page, or (`closed`) out of the page and in again.
+        void SendAndLeave(bool closed)
+        {
+            screen.Form("idea");
+            screen.Type(WORDS);
+            screen.Tap("SupportSend");
+            if (!closed)
+            {
+                screen.Page.Back();
+                return;
+            }
+            screen.Lobby.Dialogs.CloseModal();
+            screen.Open(InboxPage.SUPPORT);
+        }
+
+        /// <summary>The topic opened again while its message is still on its way: the box says SENDING... as before, so that he does
+        /// not send it twice, and the answer comes to the page that is open by then.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OpenedAgainWhileItIsOnItsWayTheBoxStillSaysSo(bool closed)
+        {
+            SendAndLeave(closed);
+            screen.Tap("SupportTopic_bug");
+            Assert.That(screen.Page.Write.Busy, Is.False, "another topic's box is free");
+            screen.Page.Back();
+            screen.Tap("SupportTopic_idea");
+            InboxWrite write = screen.Page.Write;
+            Assert.That(write.Busy, Is.True);
+            Assert.That(write.Words.Text, Is.EqualTo(WORDS));
+            Assert.That(write.Words.Editable, Is.False);
+            Assert.That(write.Send.text, Is.EqualTo("SENDING..."));
+            Assert.That(write.Send.Disabled, Is.True);
+            link.ListSaid = ListOf(4, Ticket(4, "idea", "open", false, "", Me(NOW, WORDS)));
+            link.SentDone(SentOk(4, 4));
+            screen.Settle();
+            Assert.That(screen.Page.At, Is.EqualTo("#4"));
+            Assert.That(screen.Text("SupportLine"), Is.EqualTo("WE GOT IT. THE ANSWER COMES HERE, MOSTLY WITHIN 24 HOURS."));
+            Assert.That((screen.Page.Write.Busy, screen.Page.Write.Words.Text), Is.EqualTo((false, "")));
+            Assert.That(link.Sent.Count, Is.EqualTo(1));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OnTheFirstPageMyQuestionsHasItOnceItWent(bool closed)
+        {
+            SendAndLeave(closed);
+            Assert.That(screen.Find("SupportRow_4"), Is.Null);
+            link.Hold = true;                                   // (the server's own list takes longer)
+            link.SentDone(SentOk(4, 4));
+            screen.Settle();
+            Assert.That(screen.Texts("SupportTopic"), Is.EqualTo(new[] { "IDEA" }));
+            Assert.That(screen.Texts("SupportLast"), Is.EqualTo(new[] { "YOU: " + WORDS }));
+            Assert.That(link.ListDone, Is.Not.Null, "and that list is asked for");
+            Assert.That(toasts, Is.Empty);
+        }
+
+        /// <summary>It did not go, and he looks at something else by then: the top of the lobby says so. A tap there opens his words
+        /// again, with the reason under them until he changes them.</summary>
+        [TestCase("the first page")]
+        [TestCase("another topic")]
+        [TestCase("INBOX")]
+        [TestCase("the lobby")]
+        public void ThatItDidNotGoIsSaidWhereverHeIs(string at)
+        {
+            SendAndLeave(false);
+            if (at == "another topic")
+                screen.Tap("SupportTopic_bug");
+            else if (at == "INBOX")
+                screen.Tap("InboxTab");
+            else if (at == "the lobby")
+                screen.Lobby.Dialogs.CloseModal();
+            link.SentDone(NotSent("net", 0));
+            Assert.That(toasts, Is.EqualTo(new[] { "YOUR MESSAGE TO THE TEAM WAS NOT SENT | TAP TO SEE IT" }));
+            Assert.That(UiKit.StringWidth("semi", SupportRules.NOT_SENT_NOTE, 20) + UiKit.StringWidth("bold", SupportRules.NOT_SENT_TAP, 14), Is.LessThan(SocialKit.TOAST_W - 90f), "(there is room for all of it)");
+            toastTap();
+            screen.Settle();
+            InboxPage page = InboxPage.Of(screen.Lobby);
+            Assert.That(page.At, Is.EqualTo("idea"));
+            Assert.That((page.Write.Words.Text, page.Write.Busy, page.Write.Send.Disabled), Is.EqualTo((WORDS, false, false)));
+            Assert.That(screen.Text("SupportLine"), Is.EqualTo("NO INTERNET: NOT SENT. YOUR WORDS ARE STILL HERE: TRY AGAIN."));
+            Assert.That(screen.Shows("SupportLine"), Is.True);
+            page.Write.Words.Text = WORDS + " Please look.";
+            page.Write.Words.EmitTextChanged();
+            Assert.That(screen.Shows("SupportLine"), Is.False);
+        }
+
+        /// <summary>The same for a reply: the tap opens its question's talk.</summary>
+        [Test]
+        public void AReplyThatDidNotGoIsSaidTooAndItsTalkOpensAgain()
+        {
+            link.ListSaid = ListOf(4, Ticket(7, "bug", "answered", false, "", Me(NOW - HOUR, "I fell through the floor."), Team(NOW - MIN, "Which map?")));
+            screen.Talk(7);
+            screen.Type("It was Cargo Cage.");
+            screen.Tap("SupportSend");
+            screen.Page.Back();
+            screen.Tap("SupportRow_7");
+            Assert.That(screen.Page.Write.Busy, Is.True);
+            screen.Page.Back();
+            link.SentDone(NotSent("slow", 429));
+            Assert.That(toasts.Count, Is.EqualTo(1));
+            toastTap();
+            screen.Settle();
+            Assert.That(screen.Page.At, Is.EqualTo("#7"));
+            Assert.That(screen.Page.Write.Words.Text, Is.EqualTo("It was Cargo Cage."));
+            Assert.That(screen.Text("SupportLine"), Is.EqualTo("NOT SENT. YOUR WORDS ARE STILL HERE: TRY AGAIN LATER."));
+        }
+
+        /// <summary>His message had gone, only the answer to it was lost. He sends it again: the server keeps it once, and once it stands
+        /// in the talk.</summary>
+        [Test]
+        public void SentAgainAfterALostAnswerItStandsThereOnce()
+        {
+            screen.Form("idea");
+            screen.Type(WORDS);
+            screen.Tap("SupportSend");
+            link.ListSaid = ListOf(4, Ticket(4, "idea", "open", false, "", Me(NOW, WORDS)));
+            link.SentDone(NotSent("net", 0));
+            screen.Settle();
+            screen.Tap("SupportSend");
+            link.Hold = true;
+            link.SentDone(SentOk(4, 4));
+            screen.Settle();
+            Assert.That(screen.Page.At, Is.EqualTo("#4"));
+            Assert.That(screen.Texts("SupportMsgWords"), Is.EqualTo(new[] { WORDS }));
         }
 
         // ------------------------------------------------------------------ the phone's keyboard
