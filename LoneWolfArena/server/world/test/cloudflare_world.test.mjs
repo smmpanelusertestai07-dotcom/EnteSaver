@@ -221,6 +221,11 @@ test('a used up day closes the world: nobody waits for a match any more, and the
     return got.status === 503 && got.err === 'full';
   });
   assert.deepEqual((await two[1].call('POST', '/v1/match/ticket', { q: 'search-2', code: 'new', proto: PROTO, numbers: NUMBERS_V })).err, 'full', 'no custom room either');
+  // (who hears that began to search and goes without a seat: the matchmaker tells wa-api both beside its answer)
+  const n = await (await w.db()).prepare('SELECT host, mode, SUM(begun) AS begun, SUM(seated) AS seated, SUM(gone) AS gone FROM search_slots GROUP BY host, mode').all();
+  assert.equal(n.results.length, 1, 'the searches are counted, and a room with a code is none');
+  assert.ok(n.results[0].begun > 0);
+  assert.deepEqual(n.results[0], { host: 'cf', mode: 1, begun: n.results[0].begun, seated: 0, gone: n.results[0].begun });
   assert.equal((await two[0].call('GET', '/v1/lobby')).status, 200, 'and everything else goes on');
   // all of it
   await w.day('add', { ...nothing(), objects: 40000 });

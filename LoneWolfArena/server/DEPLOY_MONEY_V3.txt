@@ -270,10 +270,10 @@ LIVE TODAY (23 Dec 2026, evening)
 10. THE MATCH SERVER (a yes of its own. README.txt MATCH SERVER, design/MATCH_SERVER.txt HOSTS AND
     STORAGE. It runs at Cloudflare, as wa-match, or on a machine of our own, as the Node host, or as both:
     the owner's choice)
-  DO     a. The host first, with its keys of step 3. wa-match: DEPLOY_MATCH_CF.txt, its own list (its step
-            7 is b here). The Node host: its one command, its keys and ROOM_LIMITS in the machine's
-            environment, and https in front of it; house/HOUSE.txt is the kit for a rented machine. On
-            both, DUEL_GUN (no secret) says who picks the gun of a quick 1 v 1: README.txt MATCH SERVER.
+  DO     a. The host first, with its keys of step 3. wa-match: DEPLOY_MATCH_CF.txt, its own list (its steps
+            4, 7 and 8 are c, b and d here). The Node host: its one command, its keys and ROOM_LIMITS in the
+            machine's environment, and https in front of it; house/HOUSE.txt is the kit for a rented machine.
+            On both, DUEL_GUN (no secret) says who picks the gun of a quick 1 v 1: README.txt MATCH SERVER.
          b. wa-api gets the same keys, and AC_RULES (wa-admin too). In its wrangler.toml the binding MATCH
             and MATCH_CF_URL for wa-match, MATCH_NODE_URL for the machine; then npx wrangler deploy.
          c. With wa-match: room_pass on. It makes no match without it.

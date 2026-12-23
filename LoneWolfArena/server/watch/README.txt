@@ -107,7 +107,8 @@ WHAT EACH MESSAGE MEANS, AND WHAT THE AGENT DOES THEN
   api slow, login slow: which statement is slow: npx wrangler d1 insights wolf-arena.
   match down, off, slow: the match server's log. off: it lacks a key or a setting, and its log says which. A machine of
       ours: ask it for its state (../house). When the other match server is well, propose to the owner to change MATCH
-      SERVER in the panel's SETTINGS.
+      SERVER in the panel's SETTINGS. When there is no other one, propose NEW ONLINE MATCHES: off, until this one is
+      back: so nobody pays for a room that cannot be played. This check rests while it is off.
   relay down, slow: npx wrangler tail wa-relay; right after a deploy: rollback.
   pay down, slow: the same with wa-pay. No payment is lost meanwhile: the accounts server asks about every order by itself.
   site down, certificate, slow: the website's Worker and its name at Cloudflare. A certificate renews by itself; when it did

@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { END_MS, handle, makeRoomObject, passAsked, PASS_RETRY, PASS_TTL, ROOM_ID, WATCH_MS } from '../src/cf/room_do.js';
 import { MAX_ASK, makeMatchmakerObject, readCapped } from '../src/cf/mm_do.js';
 import { LIFE_MS } from '../src/cf/guard.js';
-import { END_S } from '../src/core/rules.js';
+import { END_S, RESULT_REASON } from '../src/core/rules.js';
 import { MM } from '../src/core/matchmaker.js';
 import { PROTO } from '../src/core/codec.js';
 import { checkSigned, passedRoom, signHeaders } from '../src/host/sign.js';
@@ -279,13 +279,13 @@ test('the object: it takes no line for a room nobody made, and says ROOM_CLOSED;
 });
 
 /** An object whose room is `config`'s, with n phones let in. */
-function playing(n = 2, ctx = new FakeCtx()) {
+function playing(n = 2, ctx = new FakeCtx(), env = {}) {
   const config = { ...CONFIG, mode: n > 2 ? MODE.DUO : MODE.SOLO, maxPlayers: n, players: Array.from({ length: n }, (_, s) => ({ slot: s, team: s % 2, account: `acct-${s}` })) };
   const admit = (ticket) => {
     const s = Number(ticket.slice(1));
     return { room: 'r1', account: `acct-${s}`, slot: s, team: s % 2, mode: config.mode, expires: FAR, nonce: `${s}`.padStart(16, '0'), name: `P${s}` };
   };
-  const obj = new (makeRoomObject(Base, { admit }))(ctx, {});
+  const obj = new (makeRoomObject(Base, { admit }))(ctx, env);
   obj.make(config);
   const ws = config.players.map(({ slot }) => {
     const w = new FakeSocket();
@@ -413,6 +413,92 @@ test('the object: a report only it has (its storage would not take it) keeps it 
   await turn();
   await turn();
   assert.ok(ctx.ended);
+});
+
+test('the object: a result whose first write failed is kept with its next try, and it is what goes to wa-api, whatever the last save says', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  t.mock.method(console, 'error', () => {});
+  const got = [];
+  let status = 503;
+  const env = {
+    MATCH_SERVER_KEY_CF: SERVER_KEY,
+    API: { fetch: async (req) => (got.push(JSON.parse(await req.text())), new Response('{}', { status })) },
+  };
+  const { obj, ctx, ws: [a, b] } = playing(2, new FakeCtx(), env);
+  const { storage } = ctx;
+  const lands = storage.transactionSync.bind(storage);
+  storage.transactionSync = (fn) => {
+    storage.transactionSync = lands;
+    return lands(() => {
+      fn();
+      throw new Error('the disk is full');
+    });
+  };
+  ticks(t, 2);
+  b.on.message({ data: frame({ type: CT.LEAVE }) });
+  ticks(t, 2);
+  assert.equal(a.last(S.RESULT).winner, 0);
+  await until(() => obj.outbox.entries.get('r1:r')?.tries === 1 && obj.outbox.sending === null, 'tried once');
+  assert.deepEqual(storage.kept()['out:r1:r'], obj.outbox.entries.get('r1:r'));
+  assert.equal(obj.unkept.size, 0);
+  // the object is made anew: the report goes, and no other
+  obj.host().clearTimer();
+  t.mock.timers.setTime(Date.now() + 2 * 60000);
+  status = 200;
+  const again = new (makeRoomObject(Base))(new FakeCtx(storage), env);
+  await until(() => storage.kept() === null, 'the storage emptied');
+  assert.equal(again.room, null);
+  assert.deepEqual(got.map((r) => [r.id, r.row.winner, r.row.reason]), Array(2).fill(['r1:r', 0, RESULT_REASON.LEFT]));
+});
+
+test('the object: at the limit of what the account may spend its storage takes nothing any more: the match is played to its end, and its result goes to wa-api all the same, also when that is away for a moment', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  t.mock.method(console, 'error', () => {});
+  for (const away of [0, 1]) {
+    const got = [];
+    let tries = 0;
+    const env = {
+      MATCH_SERVER_KEY_CF: SERVER_KEY,
+      API: { fetch: async (req) => {
+        if (tries++ < away) return new Response('{}', { status: 503 });
+        got.push(JSON.parse(await req.text()));
+        return new Response('{}', { status: 200 });
+      } },
+      MM: { idFromName: (name) => ({ name }), get: () => ({ over: async () => { throw new Error('at its limit'); } }) },
+    };
+    const ctx = new FakeCtx();
+    const { storage } = ctx;
+    const obj = new (makeRoomObject(Base, { admit: devAdmit }))(ctx, env);
+    obj.make(CONFIG);
+    const ws = ['t0', 't1'].map((tk) => {
+      const w = new FakeSocket();
+      obj.take(w);
+      w.on.message({ data: hello(tk) });
+      w.on.message({ data: frame({ type: CT.READY, ready: 1 }) });
+      return w;
+    });
+    ticks(t, 2);
+    const no = () => { throw new Error('at its limit'); };
+    Object.assign(storage, { sql: { exec: no }, kv: { get: no, put: no, delete: no }, transactionSync: (fn) => fn() });
+    for (const op of ['put', 'setAlarm', 'deleteAlarm', 'deleteAll', 'sync']) storage[op] = async () => no();
+    ticks(t, 7 * SECOND);
+    const m = obj.room.match;
+    assert.deepEqual([m.phase, ws[0].closed, ws[1].closed], [PHASE.PREP, null, null], 'it goes on');
+    m.scores[0] = m.goal;
+    m.leave(1, obj.room.tick);
+    ticks(t, 2);
+    assert.equal(ws[0].last(S.RESULT).winner, 0);
+    await until(() => tries === 1 && obj.outbox.sending === null, 'tried at once');
+    ticks(t, 11 * SECOND);
+    assert.ok(obj.room.finished);
+    for (const w of ws) w.on.close({ code: 1000, reason: '', wasClean: true });
+    // (nobody is there any more, and no alarm comes: a report that did not go is only in this object)
+    ticks(t, OUTBOX.FIRST_MS / 1000 * SECOND);
+    await until(() => got.length === 1, `with wa-api, which was away ${away} times`);
+    assert.deepEqual([got[0].id, got[0].row.winner, tries], ['r1:r', 0, away + 1]);
+    await turn();
+    obj.host().clearTimer();
+  }
 });
 
 test('the object: tickets are checked with MATCH_TICKET_KEY; with no key every one is refused (never a ban)', async () => {
@@ -572,6 +658,42 @@ test('the object: the room saves in its own storage; a restarted object goes on 
   again.host().clearTimer();
 });
 
+test('the object: an alarm its storage did not take is set with the next save, and by the runtime\'s next call of alarm() once the match is over', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  t.mock.method(console, 'error', () => {});
+  const storage = new FakeStorage();
+  const setAlarm = storage.setAlarm.bind(storage);
+  let refuses = 1;
+  storage.setAlarm = async (...a) => {
+    if (refuses-- > 0) throw new Error('not now');
+    return setAlarm(...a);
+  };
+  const env = { MATCH_SERVER_KEY_CF: SERVER_KEY, API: { fetch: async () => new Response('{}', { status: 503 }) } };
+  const obj = new (makeRoomObject(Base, { admit: devAdmit }))(new FakeCtx(storage), env);
+  obj.make(CONFIG);
+  const [a, b] = [new FakeSocket(), new FakeSocket()];
+  for (const [ws, tk] of [[a, 't0'], [b, 't1']]) {
+    obj.take(ws);
+    obj.webSocketMessage(ws, hello(tk));
+    obj.webSocketMessage(ws, frame({ type: CT.READY, ready: 1 }));
+  }
+  await turn();
+  assert.equal(storage.alarm, null);
+  ticks(t, 7 * SECOND);
+  assert.ok(storage.alarm > Date.now() && storage.alarm <= Date.now() + WATCH_MS, 'the watch is there again');
+  // over, the report not taken: the next try's alarm fails, and the runtime calls again what threw
+  obj.webSocketMessage(b, 'not a frame');
+  await until(() => storage.kept()['out:r1:r']?.tries === 1 && obj.outbox.sending === null, 'kept');
+  ticks(t, 11 * SECOND);
+  assert.ok(obj.room.finished);
+  storage.alarm = null;
+  refuses = 1;
+  await assert.rejects(obj.alarm(), /not now/);
+  assert.equal(storage.alarm, null);
+  await obj.alarm();
+  assert.ok(storage.alarm > Date.now() && storage.alarm <= Date.now() + OUTBOX.FIRST_MS, 'its next try');
+});
+
 test('the object: what it sends its players never waits for a save of the room or for its alarm; a result is safe before anyone hears of it', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
   const storage = new FakeStorage();
@@ -646,6 +768,35 @@ test('the object: a restarted object with a report due sends it at once', async 
   await until(() => got.length === 1 && storage.kept() === null, 'sent, then the storage emptied');
   assert.deepEqual(got[0], report);
   assert.equal(obj.outbox.size, 0);
+});
+
+test('the object: a storage that did not answer as it started is not an empty one: the report that is kept there still goes', async () => {
+  const got = [];
+  const env = {
+    MATCH_SERVER_KEY_CF: SERVER_KEY,
+    API: { fetch: async (req) => (got.push(JSON.parse(await req.text())), new Response('{}', { status: 200 })) },
+  };
+  const storage = new FakeStorage();
+  storage.sql.exec('CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID');
+  const report = { id: 'r1:r', host: 'cf', kind: 'result', row: { room: 'r1', players: [] } };
+  storage.sql.exec('INSERT INTO kv VALUES (?, ?)', 'out:r1:r', JSON.stringify({ report, at: Date.now(), tries: 1, next: Date.now() }));
+  const { exec } = storage.sql;
+  let away = 1;
+  storage.sql.exec = (...a) => {
+    if (away-- > 0) throw new Error('not now');
+    return exec(...a);
+  };
+  // (its alarm: the runtime makes the object and calls it, again when one of the two threw)
+  for (let i = 0; i < 2; i++) {
+    try {
+      await new (makeRoomObject(Base))(new FakeCtx(storage), env).alarm();
+      break;
+    } catch (e) {
+      assert.match(String(e), /not now/);
+    }
+  }
+  await until(() => storage.kept() === null, 'the storage emptied');
+  assert.deepEqual(got, [report]);
 });
 
 test('the object: with its own key MATCH_SERVER_KEY_CF the reports are signed with it, never with the shared key', async () => {
