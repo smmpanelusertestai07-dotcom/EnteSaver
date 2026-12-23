@@ -31,8 +31,10 @@
 # carry-over rehearsal and the switch-over), with the Android versionCode and version name given here (never from
 # the environment): the code above every code the game went out with and at most 1000, the name 2 to 4 plain
 # numbers not below the last release's (the project's BuildInfo.cs: GodotReleases, UnityReleases and the rules of
-# ReleaseCodeProblem and ReleaseNameProblem, which release_version_problem reads); anything else is refused before
-# the key folder is read. uwrun passes them on with the keys alone (WA_RELEASE_VERSION_CODE and
+# ReleaseCodeProblem and ReleaseNameProblem, which release_version_problem reads) and the name of no release of this
+# game before it; anything else is refused before the key folder is read. So is a project with a change that is in no
+# commit (uncommitted): a release says at its start which commit it was built from, and nothing else may be in it.
+# uwrun passes them on with the keys alone (WA_RELEASE_VERSION_CODE and
 # WA_RELEASE_VERSION_NAME), and BuildTools makes that one build com.lonewolf.arena with that version and the
 # live-writes define (ServerConfig.LiveWrites: only the release writes to the live server); the APK must then carry
 # exactly that package, code and name. The game tells its server this very name (BuildInfo.Reported: the owner's PAID
@@ -201,6 +203,17 @@ in_git_tree() {  # <path> (its folder must exist)
   dir="$(dirname "$1")"
   git -C "$dir" rev-parse --is-inside-work-tree > /dev/null 2>&1 || return 1
   ! git -C "$dir" check-ignore -q -- "$1" 2> /dev/null
+}
+
+# The files of a project that are in no commit, as `git status --porcelain` names them, the first ten; nothing when there
+# are none, or when git does not know the project. uwrun asks the same (commit_of) for the APK's first log line, and
+# check_java_log refuses a release for what it finds: here it is asked before the build, which takes half an hour.
+uncommitted() {  # <project>
+  local -a git=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git --no-optional-locks -C "$1")
+  local found
+  "${git[@]}" rev-parse --verify -q 'HEAD^{commit}' > /dev/null 2>&1 || return 0
+  found="$("${git[@]}" status --porcelain -- . 2> /dev/null)" || found="?? (git cannot say which)"
+  [ -z "$found" ] || sed -n '1,10p' <<< "$found"
 }
 
 # The keys are in the APK: the save secret and every signer in IL2CPP's metadata, which holds the build's
@@ -427,7 +440,8 @@ package_allowed() {  # <release 0|1> <package>
 
 # Why a release's Android versionCode and version name cannot be the release's, as one line; nothing (exit 0) when they
 # can. The rules and the versions the game went out with are the project's BuildInfo.cs (GodotReleases, UnityReleases,
-# TestCodeBase; ReleaseCodeProblem and ReleaseNameProblem, which BuildTools applies again: ReleaseMode).
+# TestCodeBase; ReleaseCodeProblem and ReleaseNameProblem, which BuildTools applies again: ReleaseMode). And a name is given
+# to one release of this game: LoneWolfArena/tools/qa/release_codes.py takes it into the lists once.
 release_version_problem() {  # <code> <name> <BuildInfo.cs>
   python3 -I - "$1" "$2" "$3" <<'PY'
 import re
@@ -455,6 +469,13 @@ def numbers(version):
     return [int(x) for x in version.split(".")]
 
 
+def plain(version):  # ("1.15" is "1.15.0")
+    n = numbers(version) or []
+    while n and n[-1] == 0:
+        n.pop()
+    return n
+
+
 shipped = table("GodotReleases") + table("UnityReleases")
 base = re.search(r"\bconst\s+int\s+TestCodeBase\s*=\s*([0-9]+)\s*;", text)
 if not shipped or base is None:
@@ -478,6 +499,10 @@ n = max(len(want), len(floor or []))
 if floor is not None and want + [0] * (n - len(want)) < floor + [0] * (n - len(floor)):
     sys.exit("build_apk: the release's version name %s is lower than %s (the highest release's): players would see the "
              "version go back" % (name, highest[0]))
+for given, number in table("UnityReleases"):
+    if plain(given) == plain(name):
+        sys.exit("build_apk: the release's version name %s is the name of the release with the code %d: a new release has a "
+                 "new name (tools/qa/release_codes.py takes no name twice into the lists)" % (name, number))
 PY
 }
 
@@ -780,7 +805,7 @@ PY
 
 main() {
   local release=0 worktree out project package licences work cand signer="" keystore pass_file key_alias
-  local secret="" signers_text code="" name="" live=0 accounts="" why world=0 address="" hard=0 certificate=""
+  local secret="" signers_text code="" name="" live=0 accounts="" why world=0 address="" hard=0 certificate="" loose=""
   local -a signers=() launch=()
   # THE TEST-WORLD BUILD: --test-world <file with the address> first, and never with --release or --live-test
   if [ "${1:-}" = "--test-world" ]; then
@@ -941,6 +966,14 @@ main() {
       || ! grep -qF "const string ReleasePackage = \"$RELEASE_PACKAGE\";" "$project/$BUILD_INFO"; then
       say "the project's game or its ../tools/release_identity.txt names another package than $RELEASE_PACKAGE:"
       say "  LoneWolfArena/tools/qa/release_identity.py says which place is not in step, and the one command that ends it"
+      exit 3
+    fi
+    # (what check_java_log would refuse after the build)
+    loose="$(uncommitted "$project")"
+    if [ -n "$loose" ]; then
+      say "a release is built from a commit and nothing else, and these files of the project are in none (git status):"
+      sed 's/^/  /' <<< "$loose"
+      say "commit them, or take them out of the project, before the release is built"
       exit 3
     fi
     say "release: $RELEASE_PACKAGE $name (versionCode $code)"

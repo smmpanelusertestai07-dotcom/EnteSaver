@@ -526,14 +526,16 @@ class GivenOut(unittest.TestCase):
         before = [self.read(path) for path in self.LISTS]
         self.assertIn("nothing to do", self.add(code, name))
         self.assertEqual([self.read(path) for path in self.LISTS], before)
-        # what the release build asks (Unity/Tools/build_apk.sh): this code never again, the next one is free
-        for number, wants in ((code, 1), (code + 1, 0)):
-            script = 'source "$1/Unity/Tools/build_apk.sh"; set +e; release_version_problem "$2" "$3" "$4"'
-            run = subprocess.run(["bash", "-c", script, "-", GAME, str(number), name, self.at(self.LISTS[2])],
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            self.assertEqual(run.returncode, wants, run.stdout)
-        # and the second release goes above the first (two codes later: the one between is skipped)
+        # what the release build asks (Unity/Tools/build_apk.sh): this code and this name never again (as "add" itself), the
+        # next ones are free
         major = "%d.0" % (int(name.split(".")[0]) + 1)
+        for number, called, wants in ((code, major, 1), (code + 1, name, 1), (code + 1, major, 0)):
+            script = 'source "$1/Unity/Tools/build_apk.sh"; set +e; release_version_problem "$2" "$3" "$4"'
+            run = subprocess.run(["bash", "-c", script, "-", GAME, str(number), called, self.at(self.LISTS[2])],
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            self.assertEqual(run.returncode, wants, (number, called, run.stdout))
+        self.assertEqual(self.tool("add", code + 1, name)[0], 2)
+        # and the second release goes above the first (two codes later: the one between is skipped)
         self.assertIn("%d %s 2027-01-02; %d skipped 2027-01-02" % (code + 2, major, code + 1), self.add(code + 2, major))
         self.assertIn('", %d),\n            new ShippedVersion("%s", %d),\n        };' % (code, major, code + 2), self.read(self.LISTS[2]))
         self.assertIn("the next free code is %d; a version name above %s" % (code + 3, major), self.tool()[1])

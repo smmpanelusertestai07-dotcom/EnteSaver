@@ -73,9 +73,9 @@ expect fail "a project of any other package is refused" package_allowed 0 com.lo
 # The release's version: the project's BuildInfo.cs (the versions the game went out with, and the rules of
 # ReleaseCodeProblem and ReleaseNameProblem, which ReleaseMode applies again in the Editor). The numbers here follow its
 # tables: LAST is the last release that went out, NEXT the next one, and a second BuildInfo.cs has NEXT in its table too,
-# as LoneWolfArena/tools/qa/release_codes.py writes it there when it goes out.
+# as LoneWolfArena/tools/qa/release_codes.py writes it there when it goes out; a third has the Godot game's releases alone.
 BI="$here/../$BUILD_INFO"
-VERSIONS="$(python3 -B - "$QA" "$BI" "$WORK/BuildInfo.cs" << 'PY'
+VERSIONS="$(python3 -B - "$QA" "$BI" "$WORK/BuildInfo.cs" "$WORK/GodotInfo.cs" << 'PY'
 import sys
 sys.path.insert(0, sys.argv[1])
 import release_codes as lists
@@ -84,12 +84,14 @@ code, name = max((int(code), name) for name, code in lists.SHIPPED_RE.findall(te
 major, minor = name.split(".")[:2]
 after = "%s.%d.0" % (major, int(minor) + 1)
 open(sys.argv[3], "w", encoding="utf-8").write(lists.with_release(text, code + 1, after))
-print(code, name, code + 1, after)
+godot = lists.table_re("UnityReleases").sub(lambda m: m[1] + "{ };", text)
+open(sys.argv[4], "w", encoding="utf-8").write(godot)
+print(code, name, code + 1, after, max((int(code), name) for name, code in lists.SHIPPED_RE.findall(godot))[1])
 PY
 )" || { echo "test_build_apk: cannot read the releases in $BUILD_INFO"; exit 3; }
-read -r LAST LAST_NAME NEXT NEXT_NAME <<< "$VERSIONS"
+read -r LAST LAST_NAME NEXT NEXT_NAME GODOT_NAME <<< "$VERSIONS"
 expect 0 "a release above the last one that went out ($LAST_NAME, versionCode $LAST)" release_version_problem "$NEXT" "$NEXT_NAME" "$BI"
-expect 0 "  ... the same name with a higher code" release_version_problem "$((LAST + 2))" "$LAST_NAME" "$BI"
+expect 0 "  ... the Godot game's last name with a higher code" release_version_problem "$((LAST + 2))" "$GODOT_NAME" "$WORK/GodotInfo.cs"
 expect 0 "  ... up to versionCode 1000" release_version_problem 1000 99.0 "$BI"
 expect fail "a release code at the last release's is refused" release_version_problem "$LAST" "$NEXT_NAME" "$BI"
 said "  ... saying why" "at or below $LAST ($LAST_NAME"
@@ -109,6 +111,10 @@ expect fail "a release that went out raises the floor of the code" release_versi
 said "  ... saying why" "at or below $NEXT ($NEXT_NAME"
 expect fail "  ... and of the name" release_version_problem "$((NEXT + 1))" "$LAST_NAME" "$WORK/BuildInfo.cs"
 expect 0 "  ... and the next release goes above it" release_version_problem "$((NEXT + 1))" "$NEXT_NAME.1" "$WORK/BuildInfo.cs"
+expect fail "  ... not with its name again (the lists would not take it, after the build)" \
+  release_version_problem "$((NEXT + 1))" "$NEXT_NAME" "$WORK/BuildInfo.cs"
+said "  ... saying why" "is the name of the release with the code $NEXT: a new release has a new name"
+expect fail "  ... however it is written" release_version_problem "$((NEXT + 1))" "${NEXT_NAME%.0}" "$WORK/BuildInfo.cs"
 expect fail "no BuildInfo.cs: nothing is decided" release_version_problem "$NEXT" "$NEXT_NAME" "$WORK/none/BuildInfo.cs"
 expect 0 "a release that was built says what comes before it leaves the machine" release_next_steps "$NEXT" "$NEXT_NAME"
 said "  ... the command that writes it into the lists" "python3 LoneWolfArena/tools/qa/release_codes.py add $NEXT $NEXT_NAME "
@@ -572,6 +578,32 @@ grep -qx "leaks none" "$STUB_LOG" \
 [ -z "$(find "$WORK/out" "$WORK/repo" "$WORK/tmp" -name 'BuildKeys.Release.cs*')" ] && ! grep -rqaF -- "$SECRET" "$WORK/repo" "$WORK/tmp" \
   && echo "ok:   ... nor after it" || { echo "FAILED: the keys are left after the build"; FAILS=$((FAILS + 1)); }
 nothing_left "and its build folder is gone"
+# A release names the commit it was built from and nothing else in its first log line, which is asked of the APK (above): a
+# project with a change that is in no commit is refused before the key folder is read and before the long build.
+mkdir -p "$WORK/tree"
+cp -R "$WORK/proj" "$WORK/tools" "$WORK/tree/"
+git init -q "$WORK/tree"
+git -C "$WORK/tree" add -A
+git -C "$WORK/tree" -c user.name=stand-in -c user.email=stand-in -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q -m "stand-in"
+: > "$STUB_LOG"
+script fail "build_apk.sh --release builds a project whose files are all in a commit" "${REL[@]}" "$WORK/tree/proj" "$WORK/repo/rel.apk"
+said "  ... (and signs only an APK of $RELEASE_PACKAGE)" "not signed"
+grep -q "^apk " "$STUB_LOG" && echo "ok:   ... it built" || { echo "FAILED: it did not build"; FAILS=$((FAILS + 1)); }
+echo "// a change" >> "$WORK/tree/proj/Assets/WolfArena/Scripts/App/BuildKeys.cs"
+echo "a new file" > "$WORK/tree/proj/Assets/WolfArena/new.txt"
+: > "$STUB_LOG"
+script fail "build_apk.sh --release refuses a project with changes that are in no commit" "${REL[@]}" "$WORK/tree/proj" "$WORK/repo/rel.apk"
+said "  ... saying why" "a release is built from a commit and nothing else"
+said "  ... and which" " M proj/Assets/WolfArena/Scripts/App/BuildKeys.cs"
+said "  ... each of them" "?? proj/Assets/WolfArena/new.txt"
+[ ! -s "$STUB_LOG" ] && ! grep -q "release key" "$WORK/out.txt" && echo "ok:   ... before the key folder is read or anything is built" \
+  || { echo "FAILED: it read the key or built"; FAILS=$((FAILS + 1)); }
+# (no key in the key folder: said, and nothing is built)
+mv "$KS" "$WORK/release.keystore.kept"
+script fail "build_apk.sh --release without a key in the key folder" "${REL[@]}" "$WORK/proj" "$WORK/repo/rel.apk"
+said "  ... says what to do, and never to make a new one" "Never make a new one."
+[ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
+mv "$WORK/release.keystore.kept" "$KS"
 script fail "build_apk.sh refuses a test build of a project that holds the real game's package" "$WORK/realproj" "$WORK/out/dbg.apk"
 said "  ... saying why" "the real game's package: a project never does"
 

@@ -202,6 +202,39 @@ done << 'EOF'
 1.14.1-unity.2-TESTWORLD|WOLF ARENA|0|1
 1.14.1-unity.2|WOLF WORLD TEST|0|1
 EOF
+# A RELEASE IS BUILT FROM A COMMIT and nothing else: which files of the project are in none (uncommitted: the question uwrun
+# asks for the APK's first log line), so that a build that would be refused at its end is not begun. A change beside the
+# Unity project, a file git ignores and a project git does not know say nothing.
+TREE="$T/tree"
+in_tree() { git -C "$TREE" -c user.name=stand-in -c user.email=stand-in -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+loose() {  # <what> <the lines, joined by "|">
+  local got
+  got="$(uncommitted "$TREE/game" | paste -sd'|')"
+  if [ "$got" = "$2" ]; then ok "files in no commit: $1"; else bad "files in no commit: $1 (want '$2', got '$got')"; fi
+}
+mkdir -p "$TREE/game/Assets"
+echo one > "$TREE/game/Assets/a.txt"
+echo one > "$TREE/beside.txt"
+printf '*.log\n' > "$TREE/.gitignore"
+loose "a project git does not know" ""
+git init -q "$TREE"
+loose "a repository without a commit" ""
+in_tree add -- .gitignore beside.txt game/Assets/a.txt && in_tree commit -q -m one
+loose "none" ""
+echo two > "$TREE/beside.txt"
+echo two > "$TREE/game/Assets/unity.log"
+loose "none (a change beside the project, a file git ignores)" ""
+echo two > "$TREE/game/Assets/a.txt"
+echo new > "$TREE/game/Assets/b.txt"
+loose "a change and a new file" " M game/Assets/a.txt|?? game/Assets/b.txt"
+in_tree add -- game/Assets/b.txt
+loose "a file that is added but in no commit yet" " M game/Assets/a.txt|A  game/Assets/b.txt"
+for n in 01 02 03 04 05 06 07 08 09 10 11 12; do echo new > "$TREE/game/Assets/c$n.txt"; done
+if [ "$(uncommitted "$TREE/game" | wc -l)" = 10 ]; then ok "  (the first ten of many)"; else bad "  (the first ten of many)"; fi
+ASKED='"${git[@]}" status --porcelain -- . 2> /dev/null'
+if grep -qF "$ASKED" "$here/uwrun.sh" && grep -qF "$ASKED" "$here/build_apk.sh"; then ok "  (asked as uwrun asks it: commit_of)"
+else bad "  (asked as uwrun asks it: commit_of)"; fi
+
 # (the script's own copies of them are the game's: BuildInfo.cs)
 for pair in "TestWorldPackage=$WORLD_PACKAGE" "TestWorldLabel=$WORLD_LABEL" "TestWorldBanner=$WORLD_BANNER" "TestWorldResource=$WORLD_TEXT" \
   "TestWorldSuffix=-TESTWORLD"; do
