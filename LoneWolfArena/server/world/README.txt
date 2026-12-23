@@ -20,6 +20,11 @@ FILES
   vps.mjs                THE TOOL: puts the world on a machine through the provider's own API (Hostinger)
   azure.mjs, linode.mjs  the same for a machine at Microsoft Azure (Central India) and at Akamai (Linode,
                          Mumbai), which these two also make: AT ANOTHER PROVIDER below
+  cloudflare.mjs         the same without a machine: in a Cloudflare account that is there already.
+                         CLOUDFLARE.txt has all about it (what it is, how few matches a day it holds and
+                         why); cf_front.js, cf_api.js, cf_relay.js, cf_match.js are its four Workers,
+                         cf_day.js and cf_count.js its brake, cf_build.mjs makes them ready,
+                         cf_edge.mjs is check.mjs behind Cloudflare's edge
   azure_setup.sh         what the owner of an Azure account runs once, in Azure's own Cloud Shell
   cloudinit.mjs          what such a machine does by itself at its first start; machine.mjs: what the two share
   check.mjs              THE CHECK: plays the world from outside as two phones would
@@ -173,6 +178,13 @@ AT ANOTHER PROVIDER (azure.mjs, linode.mjs)
   Nothing can be run on a machine there without SSH: so no logs, and no look from inside. update writes the
   commit into the machine's tags, and the machine follows them within a minute; update --fresh makes its disk
   new instead. It costs the same switched off: only down stops the price.
+
+  CLOUDFLARE, WITHOUT A MACHINE, in an account that is there already. READ CLOUDFLARE.txt FIRST: the live game
+  may run in the same account, and then it shares its day with this world.
+    node world/cloudflare.mjs usage | plan <commit> | up <commit> --go | update <commit> --go | status |
+    health | down --go
+  It costs nothing, stands in some minutes and has the same address, check and habits, but it holds only a few
+  matches a day and stands in Singapore.
 
   ANY OTHER MACHINE with Docker, a name of its own and ports 80 and 443 open runs the same compose.yaml with
   the first four variables (no CERTS, no here.yaml): the certificate is then a real one. The images are there
