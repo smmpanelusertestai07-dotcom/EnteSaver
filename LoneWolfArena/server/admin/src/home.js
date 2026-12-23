@@ -9,6 +9,8 @@ import { settings } from '../../src/settings.js';
 import { ADMIN_WAIT_MS, noteRows } from '../../src/notify.js';
 import { DAY, IST_OFFSET, MINUTE } from '../../src/config.js';
 import { istDay } from '../../src/util.js';
+import { CHECKS } from '../../watch/src/checks/all.js';
+import { Words, fill } from '../../watch/src/words.js';
 
 // The rupees of some orders together, in paise.
 const PAISE = 'COALESCE(SUM(CAST(ROUND(CAST(inr AS REAL) * 100) AS INTEGER)), 0)';
@@ -25,10 +27,11 @@ const PAISE = 'COALESCE(SUM(CAST(ROUND(CAST(inr AS REAL) * 100) AS INTEGER)), 0)
 //   made the account again: 'paid' then, in orders_today of that day, src/pay.js creditOnReturn).
 //   downloads: the download site's counter (downloadsOf). backup: wa-backup's copies (backupOf);
 //   crashes: the crash groups waiting (newCrashesOf). support: the tickets that wait (supportWaiting).
+//   watch: what the program that watches saw last (watchOf).
 export async function home(cx) {
   const db = cx.env.DB;
   const today = istDay(cx.now) * DAY - IST_OFFSET;
-  const [r, cfg, downloads, backup, crashes, support] = await Promise.all([
+  const [r, cfg, downloads, backup, crashes, support, watch] = await Promise.all([
     db
       .prepare(`SELECT
           (SELECT COUNT(*) FROM accounts) AS accounts,
@@ -57,6 +60,7 @@ export async function home(cx) {
     backupOf(cx.env, cx.now),
     newCrashesOf(cx.env, cx.now),
     supportWaiting(db),
+    watchOf(cx.env, cx.now),
   ]);
   const rupees = (paise) => `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`;
   return ok({
@@ -67,6 +71,7 @@ export async function home(cx) {
     support,
     orphans: { n: r.orphan_n, inr: rupees(r.orphan_paise) },
     rooms: { open: r.rooms_open, running: r.rooms_running },
+    watch,
     maintenance: cfg.maintenance, notice: cfg.notice, features: cfg.features, match_open: cfg.match_open,
     packs_cheap: cheapPack(cfg.packs) !== null, downloads, backup, crashes,
   });
@@ -122,6 +127,24 @@ function backupOf(env, now) {
       db_size: size.results[0] ? size.results[0].size : 0,
       late: !g || now - g.started > BACKUP_LATE,
     };
+  });
+}
+
+const WATCH_ASLEEP = 15 * MINUTE; // (it looks every five minutes)
+
+// THE WATCH (wa-watch's own database, the binding WATCH; ../../watch/README.txt), only SELECTs: {at: when it
+// looked last, asleep: that was too long ago, red: what is bad twice in a row, the longest first: [{what: the
+// watch's own sentence, since}]}.
+function watchOf(env, now) {
+  return other('WATCH', env.WATCH, async (db) => {
+    const [last, red] = await db.batch([
+      db.prepare('SELECT COALESCE(MAX(at), 0) AS at FROM checks'),
+      db.prepare("SELECT id, bad_kind AS kind, bad_since AS since, n FROM checks WHERE state = 'bad' AND bad_n > 1 ORDER BY bad_since, id"),
+    ]);
+    const { at } = last.results[0];
+    const words = new Words(CHECKS);
+    const what = (r) => fill(words.text(`${r.id}.${r.kind}.what`), JSON.parse(r.n)) || `${r.id}: ${r.kind}`;
+    return { at, asleep: now - at > WATCH_ASLEEP, red: red.results.map((r) => ({ what: what(r), since: r.since })) };
   });
 }
 

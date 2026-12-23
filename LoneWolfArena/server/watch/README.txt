@@ -190,7 +190,10 @@ PUTTING IT ONLINE
   7. Try the call: DELETE FROM marks WHERE k = 'hello' (npx wrangler d1 execute wa-watch --remote --command "..."): within
      five minutes the bot says again that it is awake.
   8. The alarm outside gets https://<the address>/ok/<OK_WORD>, asked every five minutes.
-  Back: npx wrangler delete takes the watch away. Nobody else needs it, and its database stays.
+  9. The panel's HOME shows what it saw: the database_id of step 1 into the block WATCH of ../admin/wrangler.toml, the #
+     before its lines away, and npx wrangler deploy in ../admin.
+  Back: npx wrangler delete takes the watch away. Nobody else needs it, and its database stays. (Was step 9 done: the # back
+  before the block WATCH and a deploy of ../admin, or HOME says that the watch is asleep.)
   Later: when the match server at Cloudflare is online, take the # away from its binding MATCH in wrangler.toml and deploy
   again (a binding to a Worker that is not there stops the deploy). Until then the check match says "off", and nobody is told
   when there is no match server.

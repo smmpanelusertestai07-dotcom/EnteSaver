@@ -1406,6 +1406,21 @@
     return out;
   }
 
+  // THE WATCH (wa-watch; ../../watch/README.txt): each thing that is wrong now is a red line over HOME, in its own words;
+  // while its database is not connected to the panel (admin/wrangler.toml) HOME says nothing of it
+  function watchBanners(w) {
+    if (!w || w.err) return [];
+    const red = (ico, title, text) => h('div.banner.banner-bad', null, icon(ico), h('div.banner-body', null, h('b', { text: title }), h('p', { text })));
+    if (w.asleep) return [red('clock', 'THE WATCH IS ASLEEP', `${w.at ? `It looked last at ${when(w.at)}.` : 'It has not looked yet.'} When something breaks now, nobody is told.`)];
+    return w.red.map((r) => red('alert', r.what.replace(/\.$/, '').toUpperCase(), `Since ${when(r.since)}.`));
+  }
+
+  function watchSection(w) {
+    if (!w) return null;
+    const card = w.err ? ['-', 'Its database did not answer.'] : [w.asleep ? 'ASLEEP' : w.red.length ? `${num(w.red.length)} WRONG` : 'ALL IS WELL', w.at ? `Looked at ${when(w.at)}` : 'Not looked yet'];
+    return h('section.section', null, sectionHead('THE WATCH'), h('div.grid.grid-2', null, stat(null, 'EVERY FIVE MINUTES', 'clock', ...card)));
+  }
+
   function backupStat(bk) {
     if (!bk) return stat(null, 'LAST BACKUP', 'clock', 'NOT SET UP', 'The backup database is not connected yet.');
     if (bk.err) return stat(null, 'LAST BACKUP', 'clock', '-', 'The backup database did not answer.');
@@ -1469,6 +1484,7 @@
     const give = button('GIVE A BONUS', 'gift', 'btn-primary', () => bonusSheet(() => route(true)));
     view.show(
       banner,
+      ...watchBanners(d.watch),
       ...backupBanners(d.backup),
       h('section.section', null, sectionHead('NEEDS YOU', h('span.meta', { text: `As of ${timeOf(Date.now())}, India time` })), needBox),
       h(
@@ -1497,6 +1513,7 @@
         ),
       ),
       downloadsSection(d.downloads),
+      watchSection(d.watch),
       h('section.section', null, sectionHead('BACKUP AND CRASHES'), h('div.grid.grid-2', null, backupStat(d.backup), crashStat(d.crashes))),
       // (a box, not a section: its two cards are the sections, each with its heading)
       h(

@@ -50,3 +50,10 @@ database_id = "5aaeb518-dd41-4adc-a99a-89f1f7a036ef"
 binding = "BACKUP"
 database_name = "wolf-arena-backup"
 database_id = "c7b5c999-1047-432e-943e-d909892d90dc"
+
+# What the watch sees (wa-watch's own database: HOME's THE WATCH), only SELECTs. Once ../watch/wrangler.toml has the
+# id of its database, put the same id here, take the # away and deploy wa-admin; until then HOME says nothing of it.
+#[[d1_databases]]
+#binding = "WATCH"
+#database_name = "wa-watch"
+#database_id = "00000000-0000-0000-0000-000000000000"

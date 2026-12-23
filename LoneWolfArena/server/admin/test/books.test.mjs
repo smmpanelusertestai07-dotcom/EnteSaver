@@ -299,6 +299,8 @@ test('HOME: the numbers at a glance', async () => {
     backup: null, crashes: null,
     // the players who wait for an answer (admin/test/support.test.mjs): nobody wrote here
     support: { n: 0, since: 0 },
+    // what the watch saw (admin/test/home_watch.test.mjs): its database is not bound here
+    watch: null,
   });
   assert.ok(open && running);
 });

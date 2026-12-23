@@ -631,7 +631,9 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
   at a glance, BONUS TO ALL, LAST BACKUP and NEW CRASHES: red when the last good copy is more than 8
   days old, the newest run failed or was cut off, or the last copy does not hold everything, with
-  what is missing), WITHDRAWALS (PAID / REJECT; the gifts a player got and its paid-room wins),
+  what is missing; THE WATCH, what wa-watch saw last: a red line for each thing that is wrong now,
+  and one when the watch itself has stopped), WITHDRAWALS (PAID / REJECT; the gifts a player got and
+  its paid-room wins),
   SUPPORT (what the players write to the team, and its answers: SUPPORT below), PLAYERS (every
   player; ADD / MINUS coins, BLOCK, UNBLOCK, DELETE, GIFT SWITCHES, its GIFTS card),
   TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE REFUND),
@@ -668,7 +670,8 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     npx wrangler deploy
       admin/wrangler.toml: name "wa-admin", workers_dev = true (wa-admin.wolfarena.workers.dev),
       preview_urls = false, the D1 binding DB (database "wolf-arena", the same database_id as
-      wa-api), DIAG and BACKUP (CRASHES, LAST BACKUP: the databases of wa-diag and wa-backup), the
+      wa-api), DIAG and BACKUP (CRASHES, LAST BACKUP: the databases of wa-diag and wa-backup), WATCH
+      (THE WATCH; a # stands before each line of its block until wa-watch has its database), the
       page's files bundled as text, Workers Logs without invocation logs; no secret in it. Until
       ADMIN_PATH is set, every path answers 404.
     node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
