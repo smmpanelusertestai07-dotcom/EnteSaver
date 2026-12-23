@@ -4,10 +4,12 @@
 // smoothing and its body among the others' Core.Rules/Net/NetSmoother.cs, its drawn body Bot.Net.cs; fighter.gd's
 // held_recently and net_arms are FighterBase.Net.cs. The arena's session code (arena.gd: _on_net_state, _on_net_event,
 // _on_peer_away, net_hit ...) is STEP 2's Arena.Net.cs. Goldens: Goldens/Duel/push.json and stream.json (make_opponent.gd),
-// made by remote_fighter.gd itself. What it does beyond the Godot game is in Tools/ported_from/gap_lan_motion.txt. The
-// DUO / SQUAD parts (knocked, the knock HP, the bleed while away, hits from the host's bots) serve the team matches
-// over a session (TeamArenaNet), which the match server plays in Unity: they are marked TODO(squad) where the team
-// modes' knock is needed, and never happen in the 1 vs 1 (team -1 never knocks).
+// made by remote_fighter.gd itself. What it does beyond the Godot game is in Tools/ported_from/gap_lan_motion.txt.
+// NO TEAM MATCH comes over a session here: a match between two phones is always the 1 vs 1 (LanTab.OnSession empties
+// Game.team_match; team -1 never knocks), and DUO / SQUAD are played on the match server, whose room bleeds a knocked
+// fighter on while its phone is away. So of remote_fighter.gd's DUO / SQUAD parts (a knocked state's knock HP, hits from
+// the host's bots, none from a teammate) the bleed of one knocked while its phone is away is not here: it cannot happen
+// (Tools/ported_from/gap_last.txt).
 using System;
 using UnityEngine;
 using WolfArena.Core;
@@ -64,9 +66,6 @@ namespace WolfArena.Game
         bool hasAhead;                          // (_ahead is not empty)
         // _held_ms: the kit index each of its states reported, with when (this phone's clock, ms)
         readonly long[] heldMs = { NotHeld, NotHeld, NotHeld };
-        // knock_hp as its states report it while knocked (DUO / SQUAD only). TODO(squad): FighterBase's knock HP once the
-        // team modes keep it; the 1 vs 1 never knocks.
-        double knockHp;
 
         /// <summary>
         /// hp_left: its HP as this phone's own hits leave it: its reports come back a round trip late, so a hit shows (and
@@ -285,7 +284,7 @@ namespace WolfArena.Game
                 // Knocked on its phone: the number is its knock HP (shown once the referee's word knocked it here too);
                 // its HP is 0 meanwhile.
                 if (motion.Knocked)
-                    knockHp = GMath.Clampf(s[RemotePack.HP], 0.0, FighterRules.KNOCK_HP);
+                    KnockHp = GMath.Clampf(s[RemotePack.HP], 0.0, FighterRules.KNOCK_HP);
                 return;
             }
             double reported = GMath.Clampf(s[RemotePack.HP], 0.0, HpMax);
@@ -331,9 +330,7 @@ namespace WolfArena.Game
                 ShowAhead(false);
                 Locomotion = Vector2.zero;
                 StandModel(netFloor, delta);    // model.update_locomotion(Vector2.ZERO, stance, _net_floor, delta)
-                // TODO(squad): knocked and away, decided here, it bleeds out here as a fighter run here does (knock_hp down
-                // by KNOCK_HP / BLEED_S a second, then knock_finished, "bleed"): the team matches only.
-                return;
+                return;                         // (nobody knocked to bleed: the head)
             }
             if (netPos == GVec3.INF)
             {
@@ -467,10 +464,10 @@ namespace WolfArena.Game
                 return dmg0;
             }
             if (!motion.Alive || RoundOver || attacker == null || attacker == this
-                || !((attacker is IFighterView view && view.IsPlayer) || attacker.NetLocal) || AllyOf(attacker, this))
+                || !((attacker is IFighterView view && view.IsPlayer) || attacker.NetLocal) || AllyOf(attacker))
                 return 0.0;
             LastHitCause = cause ?? "";
-            double dmg = GMath.Clampf(HitPoints(amount, zone), 0.0, motion.Knocked ? knockHp : HpLeft);
+            double dmg = GMath.Clampf(HitPoints(amount, zone), 0.0, motion.Knocked ? KnockHp : HpLeft);
             if (!motion.Knocked)
                 HpLeft -= dmg;
             hitSentAt = Now();
@@ -556,11 +553,6 @@ namespace WolfArena.Game
         static long TicksMsec() => (long)(Clock() * 1000.0);
 
         long HeldAt(int index) => index >= 0 && index < heldMs.Length ? heldMs[index] : NotHeld;
-
-        // fighter.gd ally_of(other): on the same team (team modes only; never itself). TODO(squad): FighterBase's own once
-        // the team modes keep the teams there.
-        static bool AllyOf(FighterBase f, FighterBase other) =>
-            f is IFighterView a && other is IFighterView b && other != f && a.Team >= 0 && b.Team == a.Team;
 
         // A place in the arena's own Godot space (a state's, a shot's) in Unity's world space.
         Vector3 ArenaPoint(GVec3 p)

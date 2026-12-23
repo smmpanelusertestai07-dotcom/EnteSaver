@@ -1167,7 +1167,7 @@ scripts/prize_banner.gd	glinting	PORTED	Server/RoomPrize.cs:79
 scripts/prize_banner.gd	prize_amount	PORTED	Server/RoomPrize.cs:63
 scripts/remote_fighter.gd	_clock_ms	PORTED	Game/Fighters/RemoteFighter.cs:530
 scripts/remote_fighter.gd	_lean_on_floor	PORTED	Game/Fighters/RemoteFighter.cs:414
-scripts/remote_fighter.gd	_physics_process	PART	Game/Fighters/RemoteFighter.cs:316
+scripts/remote_fighter.gd	_physics_process	PORTED	Game/Fighters/RemoteFighter.cs:319
 scripts/remote_fighter.gd	_placed_by_net	PORTED	Core.Rules/Net/NetSmoother.cs:62
 scripts/remote_fighter.gd	_trip_ms	PORTED	Game/Fighters/RemoteFighter.cs:406
 scripts/remote_fighter.gd	ahead_motion	PORTED	Game/Fighters/RemoteFighter.cs:386

@@ -2,6 +2,8 @@
 # functions still lacked, and where it is now. "<path> <pin> <the file's last commit at the pin>", then what and where; the
 # rest of each file is in its own lane's tracker. The pin is main's (the Godot game as it is now).
 
+scripts/remote_fighter.gd c3244975 4d28e5f3   _physics_process: RemoteFighter.NetTick (its lines: gap_lan_motion.txt). The one line without C# is the bleed of a knocked fighter whose phone is away, decided here. That is a team match over a phone-to-phone session, which cannot happen in the Unity game: the only such session is PLAY WITHOUT INTERNET's, always 1 vs 1 (LanTab.OnSession empties team_match: LanTabTests, LanHooksTests), its fighters have no team, and one without a team is out at 0 HP, never knocked (RemoteFighterTests.AwayAndDecidedHereItIsOutAtZeroNeverKnocked). DUO and SQUAD online are the match server's, whose room bleeds a knocked fighter on while its phone is away (server/match/src/core/rules.js, rules.test.mjs).
+
 ROWS THAT NAMED NO FUNCTION of the Godot game: the port meter looks a verdict up by the function's name, so they counted for
 nothing. check_project.py refuses such a row now (port_map_problems).
   guard.gd tampered (a signal) is now arena.gd _on_tampered: what a match does once the guard has found something.
