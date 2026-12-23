@@ -1,0 +1,22 @@
+# The small-ui lane (23 Dec: what the third run on a phone found in the lists and pages): "<path> <pin> <the file's last
+# commit at the pin>", then what of it is ported again here and where. The pin is main's (the Godot game as it is now). The
+# rest of each file is in ui.txt and its own lanes' trackers. What the phone's BACK does to the keyboard: unity_only.txt.
+scripts/ui.gd f6ddca5 686658f   drag_scroll's list under a finger (the engine's ScrollContainer): when the finger's speed is taken and how the list glides on with it: Scripts/UI/UiScroll.cs Step, Tick. Tests: Tests/UI/UiKitControlsTests.cs AFingersSpeedThrowsTheListAsFarAsGodots (the numbers below), Tests/App/ListGlideTests.cs (each frame of the app counts for its own time).
+
+HOW FAR A FINGER THROWS A LIST, in Godot 4.7.2 (scroll_container.cpp, NOTIFICATION_INTERNAL_PROCESS). It takes the finger's
+speed once a frame, by the frame's own time: in the frame of the press, in every frame the list moved in, and in every frame
+once 0.1 s have gone by without that. So what a finger did inside the dead zone (12 px) in the very frame of its press does
+throw the list, and nothing else inside it. The port took the speed on 60 ticks a second of its own, from times in whole
+milliseconds: at 60 frames a second and 10 px in 30 ms it threw the list 58 px, for some fingers 129, where Godot's goes 15
+or none, and at 30 and 100 px in 100 ms it went 2117 px where Godot's goes 616.
+Measured with the engine itself (headless, --fixed-fps): a ScrollContainer of 600 x 500 with 4000 px in it, as drag_scroll
+sets it up, standing at 1000; a finger that goes up in a straight line and lets go, its place told 120 times a second, before
+the frame's process. How far the list went until it stood still (px), for a finger that comes down 1, 5, 9 and 13 sixteenths
+of a frame after the frame's start:
+  frames a second   10 px in 30 ms   14 px in 40 ms   40 px in 60 ms       100 px in 100 ms
+  30                0 16 5 0         44 26 16 2       173 90 167 273       616 616 608 616
+  45                34 9 9 0         45 12 15 5       62 324 324 170       745 381 381 745
+  60                15 15 0 0        22 22 8 2        262 262 256 256      599 599 608 608
+  61                15 15 0 0        22 22 2 2        269 269 264 264      616 616 625 625
+  90                32 0 0 0         41 5 2 2         156 534 162 156      377 385 1225 377
+  120               0 0 0 0          5 2 2 2          253 253 253 253      595 595 595 595

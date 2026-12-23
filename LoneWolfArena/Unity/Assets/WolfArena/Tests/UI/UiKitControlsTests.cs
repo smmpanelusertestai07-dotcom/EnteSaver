@@ -13,7 +13,7 @@ namespace WolfArena.UI.Tests
     /// builds it (classes, stored properties, theme overrides, names, meta, children, tap sounds), the slider grip's
     /// pixels ("knob"), and what the controls do: the segmented group, the sliders and the stepper (Godot's Range and
     /// Slider), the draw signals' shapes, the tooltip's place, the scroll bar's sizes and the touch scroll (Godot's
-    /// ScrollContainer, tick by tick).
+    /// ScrollContainer, frame by frame).
     /// </summary>
     public partial class UiKitTests
     {
@@ -685,7 +685,7 @@ namespace WolfArena.UI.Tests
             int started = 0, ended = 0;
             sc.ScrollStarted += () => started++;
             sc.ScrollEnded += () => ended++;
-            const float TICK = 1f / UiScroll.PHYSICS_TICKS;
+            const float TICK = 1f / 60f;
             sc.Press(1, new Vector2(40f, 500f));
             Assert.That(sc.Dragging, Is.True);
             sc.Move(new Vector2(40f, 495f));
@@ -696,15 +696,15 @@ namespace WolfArena.UI.Tests
             Assert.That(bar.Value, Is.EqualTo(8.0), "from there it follows the finger (the dead zone is not made up)");
             sc.Move(new Vector2(40f, 477f));
             Assert.That(bar.Value, Is.EqualTo(18.0));
-            sc.PhysicsStep(TICK);   // the speed: 18 px in a tick
+            sc.Step(TICK);   // the speed: 18 px in a frame
             sc.Release();
             Assert.That(sc.Dragging, Is.True, "it glides on");
-            sc.PhysicsStep(TICK);
+            sc.Step(TICK);
             Assert.That(bar.Value, Is.EqualTo(36.0).Within(1e-3), "at 1080 px/s");
             int ticks = 1;
             while (sc.Dragging && ticks < 1000)
             {
-                sc.PhysicsStep(TICK);
+                sc.Step(TICK);
                 ticks++;
             }
             Assert.That(ticks, Is.EqualTo(65), "1000 px/s less each second: 1080 px/s stops in the 65th tick");
@@ -719,28 +719,97 @@ namespace WolfArena.UI.Tests
             UiKit.DragScroll(sc, new UiBox(true));
             var bar = sc.GetVScrollBar();
             bar.SetRange(1000.0, 300.0);
-            const float TICK = 1f / UiScroll.PHYSICS_TICKS;
+            const float TICK = 1f / 60f;
             bar.Value = 690.0;
             sc.Press(1, new Vector2(0f, 500f));
             sc.Move(new Vector2(0f, 470f));
-            sc.PhysicsStep(TICK);
+            sc.Step(TICK);
             sc.Release();
-            sc.PhysicsStep(TICK);
+            sc.Step(TICK);
             Assert.That(bar.Value, Is.EqualTo(700.0), "held at the end");
             Assert.That(sc.Dragging, Is.False, "the glide stops there");
             // a touch during a glide stops it
             bar.Value = 100.0;
             sc.Press(1, new Vector2(0f, 500f));
             sc.Move(new Vector2(0f, 470f));
-            sc.PhysicsStep(TICK);
+            sc.Step(TICK);
             sc.Release();
-            sc.PhysicsStep(TICK);
+            sc.Step(TICK);
             double gliding = bar.Value;
             sc.Press(2, new Vector2(0f, 300f));
-            sc.PhysicsStep(TICK);
+            sc.Step(TICK);
             Assert.That(bar.Value, Is.EqualTo(gliding), "the new touch holds the list");
             sc.Release();
             Assert.That(sc.Dragging, Is.False, "a touch that did not move: no glide");
+        }
+
+        /// <summary>A finger goes down, `px` up in `ms` at an even speed, and comes up: how far the list has come when it
+        /// stands still again, for a press 1, 5, 9 and 13 sixteenths of a frame after the frame's start. `godots` is what
+        /// Godot 4.7.2's own ScrollContainer (dead zone 12) says to the same fingers: measured in the engine, a touch screen
+        /// that gives 120 places a second, handed over before the frame's process (Tools/ported_from/gap_small_ui.txt).
+        /// 10 px in 30 ms is a tap with a twitch: it threw the list by 58 px, and Godot's stays or comes 15 px.</summary>
+        [TestCase(60, 10f, 30f, new[] { 15, 15, 0, 0 })]
+        [TestCase(60, 14f, 40f, new[] { 22, 22, 8, 2 })]
+        [TestCase(60, 40f, 60f, new[] { 262, 262, 256, 256 })]
+        [TestCase(60, 100f, 100f, new[] { 599, 599, 608, 608 })]
+        [TestCase(61, 10f, 30f, new[] { 15, 15, 0, 0 })]
+        [TestCase(61, 14f, 40f, new[] { 22, 22, 2, 2 })]
+        [TestCase(61, 40f, 60f, new[] { 269, 269, 264, 264 })]
+        [TestCase(61, 100f, 100f, new[] { 616, 616, 625, 625 })]
+        [TestCase(30, 10f, 30f, new[] { 0, 16, 5, 0 })]
+        [TestCase(30, 14f, 40f, new[] { 44, 26, 16, 2 })]
+        [TestCase(30, 40f, 60f, new[] { 173, 90, 167, 273 })]
+        [TestCase(30, 100f, 100f, new[] { 616, 616, 608, 616 })]
+        [TestCase(45, 10f, 30f, new[] { 34, 9, 9, 0 })]
+        [TestCase(45, 14f, 40f, new[] { 45, 12, 15, 5 })]
+        [TestCase(45, 40f, 60f, new[] { 62, 324, 324, 170 })]
+        [TestCase(45, 100f, 100f, new[] { 745, 381, 381, 745 })]
+        [TestCase(90, 10f, 30f, new[] { 32, 0, 0, 0 })]
+        [TestCase(90, 14f, 40f, new[] { 41, 5, 2, 2 })]
+        [TestCase(90, 40f, 60f, new[] { 156, 534, 162, 156 })]
+        [TestCase(90, 100f, 100f, new[] { 377, 385, 1225, 377 })]
+        [TestCase(120, 10f, 30f, new[] { 0, 0, 0, 0 })]
+        [TestCase(120, 14f, 40f, new[] { 5, 2, 2, 2 })]
+        [TestCase(120, 40f, 60f, new[] { 253, 253, 253, 253 })]
+        [TestCase(120, 100f, 100f, new[] { 595, 595, 595, 595 })]
+        public void AFingersSpeedThrowsTheListAsFarAsGodots(int fps, float px, float ms, int[] godots)
+        {
+            for (int i = 0; i < 4; i++)      // (Godot's scroll_vertical is a whole number, the rest cut off: 600 less a hair is its 599)
+                Assert.That(Thrown(fps, px, ms, (4 * i + 1) / 16.0), Is.InRange(godots[i] - 0.01f, godots[i] + 1.01f), (4 * i + 1) + "/16 of a frame");
+        }
+
+        static float Thrown(int fps, float px, float ms, double phase)
+        {
+            const double PLACES = 1000.0 / 120.0;
+            var sc = new UiScroll();
+            UiKit.DragScroll(sc, new UiBox(true));
+            var bar = sc.GetVScrollBar();
+            bar.SetRange(4000.0, 500.0);
+            bar.Value = 1000.0;
+            double frame = 1000.0 / fps, down = phase * frame, up = down + ms;
+            bool pressed = false, lifted = false;
+            for (int n = 1; n < 2000 && !(lifted && !sc.Dragging); n++)
+            {
+                double now = n * frame;     // the frame hears of all that was before this
+                if (!pressed && down < now)
+                {
+                    sc.Press(1, new Vector2(300f, 400f));
+                    pressed = true;
+                }
+                if (pressed && !lifted)
+                {
+                    double at = up < now ? 1.0 : Math.Floor((now - down) / PLACES) * PLACES / ms;
+                    sc.Move(new Vector2(300f, 400f - px * (float)at));
+                    if (up < now)
+                    {
+                        sc.Release();
+                        lifted = true;
+                    }
+                }
+                sc.Step(1f / fps);
+            }
+            Assert.That(lifted && !sc.Dragging, Is.True, "it stands still");
+            return (float)bar.Value - 1000f;
         }
 
         // ------------------------------------------------------------------ icon, glyph_button, close_button

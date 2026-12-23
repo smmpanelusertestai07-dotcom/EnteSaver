@@ -15,7 +15,7 @@ namespace WolfArena.UI.Tests
     /// </summary>
     public partial class ListTouchTests
     {
-        const float TICK = 1f / UiScroll.PHYSICS_TICKS;
+        const float TICK = 1f / 60f;
 
         /// <summary>Row 3 of a list of buttons, and where the finger goes down on it.</summary>
         VisualElement StartRow(string what, out VisualElement start)
@@ -129,7 +129,7 @@ namespace WolfArena.UI.Tests
         public void TheListGlidesOnAfterAFlickAndATapStopsIt(string from)
         {
             var sc = ListWith(from, out var rows, out var start);
-            phone.EveryFrame = () => sc.PhysicsStep(TICK);
+            phone.EveryFrame = () => sc.Step(TICK);
             phone.TapOn(rows[0]);
             log.Clear();
             var at = PhoneTouch.On(start);
@@ -223,7 +223,7 @@ namespace WolfArena.UI.Tests
             Assert.That(log, Is.EqualTo(new[] { "ROW 5" }), "the tap after it");
             Assert.That(sc.ScrollVertical, Is.EqualTo(0f));
             // nor does it stop a glide
-            phone.EveryFrame = () => sc.PhysicsStep(TICK);
+            phone.EveryFrame = () => sc.Step(TICK);
             var plate = PhoneTouch.On(rows[2]);
             phone.Down(plate);
             for (int i = 1; i <= 3; i++)
