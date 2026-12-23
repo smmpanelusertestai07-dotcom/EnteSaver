@@ -276,7 +276,7 @@ test('a visitor in the small browser of any other app is told what to do when DO
   const home = textOf(html(site, '/'));
   assert.match(home, /Nothing happens, or your phone says something else\? Look it up in Help/);
   const text = textOf(html(site, '/support'));
-  assert.match(text, /Nothing happens when you tap DOWNLOAD You may be in the small browser of another app, such as Telegram\. Tap the three dots, then Open in browser, and tap DOWNLOAD there\./);
+  assert.match(text, /Nothing happens when you tap DOWNLOAD You may be in the small browser of another app, such as Telegram\. Tap the three dots, then Open in browser\. Or open Chrome yourself and type kelpvarn\.example\./);
   assert.match(textOf(html(site, '/open')), /The game is for Android phones\. There is no version for iPhone\./, 'an iPhone meets that page too, and its button does nothing there');
 });
 
