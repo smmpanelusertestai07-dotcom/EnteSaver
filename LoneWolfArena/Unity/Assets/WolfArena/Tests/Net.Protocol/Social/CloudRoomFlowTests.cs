@@ -357,6 +357,24 @@ namespace WolfArena.Net.Protocol.Tests.Social
         }
 
         [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void AfterAKick_WhatComesUnderTheFormerKeysHasABudgetOfItsOwn()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, MemRelay.Phone c, string _) = RoomOfThree();
+            string[] k = Keys(a).Split(' ');
+            a.C.KickFromGroup(c.Id);
+            r.Until(() => !c.C.InRoom() && Members(b) == 2 && Keys(b) == Keys(a), 0.016, 200);
+            long n = GV.Int(((GDict)a.C.Grp["their"]).Get(b.Id, -1L)) + 1000;
+            r.Turn = p =>                       // (every frame more comes under the former keys than is checked in it, none of it signed)
+            {
+                for (int i = 0; p == a && i < 5; i++)
+                    a.C.OnGroup(c.C.Seal(new GDict { { "k", "gbeat" }, { "sg", "none" } }, b.Id, n++, GStr.HexDecode(k[0]), GStr.HexDecode(k[1])));
+            };
+            r.Run(1.0);
+            Assert.That(b.C.RoomTake(0, 3), Is.True);
+            r.Until(() => SeatOf(a, b) == (0L, 3L) && SeatOf(b, b) == (0L, 3L), 0.016, 30);     // (what is said under the keys of now counts at once)
+        }
+
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AFullRoomsNewKeys_FitOneMessage()
         {
             (MemRelay r, MemRelay.Phone a, _) = TwoPhones();
@@ -438,6 +456,35 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(Keys(a), Is.EqualTo(before), "once");
             r.Run(2.0);
             Assert.That(Members(a), Is.EqualTo(1), "he does not get in");
+        }
+
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void ABlockOfOneWhoIsNotInTheRoom_ChangesTheKeysHeWasLetInWith()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, MemRelay.Phone c, string code) = RoomOfThree();
+            string before = Keys(a);
+            a.C.DropPlayer(new string('e', 32));
+            Assert.That(Keys(a), Is.EqualTo(before), "one who never had them");
+            c.C.LeaveJoin();
+            r.Until(() => Members(a) == 2 && Members(b) == 2, 0.016, 200);
+            Assert.That(Keys(a), Is.EqualTo(before), "he has gone by himself");
+            a.C.DropPlayer(c.Id);
+            r.Until(() => Keys(a) != before && Keys(b) == Keys(a), 0.016, 200);
+            before = Keys(a);
+            a.C.DropPlayer(c.Id);
+            Assert.That(Keys(a), Is.EqualTo(before), "once");
+
+            // the same for one on the way in, whose place is free again
+            MemRelay.Phone d = r.Add("D", 0, "FOURTHD");
+            r.Online();
+            d.C.JoinRoom(code, Pin);
+            r.Until(() => d.C.InRoom(), 0.016, 600);
+            Assert.That(MemberOf(a, d.Id), Is.Null);
+            a.C.DropPlayer(d.Id);
+            Assert.That(((GDict)a.C.Grp["invited"]).Has(d.Id), Is.False);
+            r.Until(() => Keys(a) != before && Keys(b) == Keys(a), 0.016, 200);
+            r.Run(1.0);
+            Assert.That((Members(a), Members(b)), Is.EqualTo((2, 2)));
         }
 
         [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)

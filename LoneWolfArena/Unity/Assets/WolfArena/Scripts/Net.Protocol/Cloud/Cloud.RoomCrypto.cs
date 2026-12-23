@@ -205,8 +205,9 @@ namespace WolfArena.Net.Protocol
 
         // ---------------------------------------------------------------- NEW KEYS [C#: not in cloud.gd]
         // A group's keys (a custom room is a group) are made with it, and everyone who is let in gets them; in the Godot game they
-        // stay for its life. Here they change when the leader puts somebody out (KickFromGroup: REMOVE, a room's KICK, BLOCK):
-        // the leader makes new ones and says them once, under the ones so far, wrapped for each player who is in or on the way in,
+        // stay for its life. Here they change when the leader puts somebody out (KickFromGroup: REMOVE, a room's KICK, BLOCK), also
+        // one who was let in and is not in the list (DropPlayer: a BLOCK of a player who has gone, or is on the way in): the
+        // leader makes new ones and says them once, under the ones so far, wrapped for each player who is in or on the way in,
         // and what is said from then on is sealed with them. Nobody has to be there at that moment: a phone keeps the former keys,
         // and what still comes under them counts with its sender's own signature alone (a line that was on its way), and gets a
         // player who has missed the change the new ones, from the leader, under the keys that player has. In _grp: "kg" the
@@ -316,14 +317,15 @@ namespace WolfArena.Net.Protocol
 
         /// Whether what `f` (a member, or one on the way in) said under the former `keys` counts: signed by that player, and not
         /// heard before. The leader gives `f` the keys of now again, under those, and the roster behind them. (The leader's own
-        /// words under former keys are those, for another player.)
+        /// words under former keys are those, for another player.) These signatures are checked on a budget of their own ("gF"):
+        /// however much comes under former keys, what the members say under the keys of now is checked as ever ("gM": OnGroup).
         bool FormerCounts(GDict d, string f, GDict keys)
         {
             bool leads = GV.Str(Group.Get("leader", "")) == MyId;
             if (!leads && f == GV.Str(Group.Get("leader", "")))
                 return false;
             long n = GV.Int(d["n"]);
-            if (n <= GV.Int(GrpTable("their").Get(f, -1L)) || !(d.Get("sg") is string sg) || !Bucket("gM", 40.0, 40.0)
+            if (n <= GV.Int(GrpTable("their").Get(f, -1L)) || !(d.Get("sg") is string sg) || !Bucket("gF", 20.0, 20.0)
                 || !VerifySigned(leads ? LetInKey(f) : MemberKey(f), GroupMsgText(GV.Str(Grp.Get("gid", "")), f, n, d), sg))
                 return false;
             if (leads && Bucket("gkey" + f, 0.5, 2.0))

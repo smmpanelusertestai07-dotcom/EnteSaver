@@ -230,6 +230,12 @@ namespace WolfArena.Net.Protocol
                 else if (IsGroupLeader())
                     KickFromGroup(id);
             }
+            else if (!Group.IsEmpty() && IsGroupLeader() && GrpTable("pks").Has(id))
+            {
+                GrpTable("invited").Erase(id);
+                NewGroupKeys(id);              // [C#: let in once and not in the list, gone again or on the way in: Cloud.RoomCrypto.cs]
+                GroupChanged?.Invoke();
+            }
         }
 
         /// DELETE MY DATA (SettingsAccount): asks the relay to delete what this phone's id left there or
