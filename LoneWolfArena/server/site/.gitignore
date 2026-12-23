@@ -1,0 +1,3 @@
+# what tools/build.mjs writes, and wrangler's own folder
+build/
+.wrangler/
