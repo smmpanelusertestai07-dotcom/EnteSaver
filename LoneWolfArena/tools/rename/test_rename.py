@@ -200,6 +200,14 @@ class HowItIsWritten(unittest.TestCase):
         t.becomes(GAME + "server/dl/test/x.mjs", r"""'WolfArena-1.14.0.apk' `/${T}/WolfArena-1.0.0.apk` /WolfArena-1\.1\.apk/ "WolfArena.apk" 'Unity/Assets/WolfArena/Scripts/X.cs'""" + "\n",
                   r"""'SampleNamed-1.14.0.apk' `/${T}/SampleNamed-1.0.0.apk` /SampleNamed-1\.1\.apk/ "SampleNamed.apk" 'Unity/Assets/WolfArena/Scripts/X.cs'""" + "\n")
 
+    def test_a_long_name_leaves_the_panels_sentence_on_its_line(self):
+        t = Tree(self, "the panel's sentence on refused names", "name")
+        long = ["--name", "EXTRAORDINARY SOMETHING", "--short", "EXTRAORDINARY", *SAMPLE[4:]]
+        for values in (SAMPLE, long):
+            t.becomes(GAME + "server/admin/ui/panel.js", "what: 'Names with admin, staff, owner or wolf arena, also look-alikes, are refused.',\n",
+                      'what: "Names with admin, staff, owner or the game\'s name, also look-alikes, are refused.",\n', values=values)
+            self.assertIn("CHANGE: 0 places", t.run("--check", values=values, code=0))
+
     def test_a_package_that_holds_the_domain_is_no_address(self):
         """The app's own test counts every text that names an address: com.sample.app is none, dl.sample.app is one."""
         path = SCRIPTS.replace("Scripts", "Tests") + "Server/OpenPlacesTests.cs"

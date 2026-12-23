@@ -611,6 +611,13 @@ what = WOLF(?= WORLD TEST)
 becomes = @SHORT@
 why = the label of the marked test app on our test phones: short, so that it is read whole under its icon
 
+[the panel's sentence on refused names]
+do = CHANGE
+files = server/admin/ui/panel.js
+what = '(Names with [a-z, ]*owner or )wolf arena(, also look-alikes, are refused\.)'
+becomes = "\1the game's name\2"
+why = a sentence of the panel has at most 100 letters (its test counts them): a name of 23 letters would make this one 107 long
+
 [name]
 do = CHANGE
 files = Unity/** server/** design/** tools/qa/** /.github/workflows/lonewolf-arena.yml
