@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -18,7 +17,7 @@ namespace WolfArena.UI.Tests
     /// LOADING's boot screen (scripts/loading.gd, pin 19eeff1) against Goldens/UI/loading.json: the constants, the
     /// percent text and the progress steps; the five boot timelines frame by frame (the shown progress, the line's
     /// texts, when the load counts as done and when the screen goes on through the scene flow, the timeout on a
-    /// FakeClock); the screen's tree at two sizes, the logo's place and the progress line's drawing; the boot
+    /// FakeClock); the screen's tree at two sizes, the logo's place and the rising water; the boot
     /// loads' list against the game's files, their weighting, the cache, and each file loading by its name. The
     /// MATCH card (main's loading.gd, f706aaf: the lobby's way into a match): its words (match_info, team_info), the
     /// texts of its tree, each topic's drawing, its line frame by frame and its way on to the arena.
@@ -140,9 +139,7 @@ namespace WolfArena.UI.Tests
             {
                 ["TIMEOUT_S"] = Loading.TIMEOUT_S, ["LOADING_S"] = Loading.LOADING_S, ["VISIBLE_MIN"] = Loading.VISIBLE_MIN,
                 ["STATUS_S"] = Loading.STATUS_S, ["MATCH_MIN_S"] = Loading.MATCH_MIN_S, ["MATCH_MAX_S"] = Loading.MATCH_MAX_S,
-                ["BAR_X"] = Loading.BAR_X, ["BAR_W"] = Loading.BAR_W, ["BAR_Y"] = Loading.BAR_Y,
-                ["MATCH_BAR_Y"] = Loading.MATCH_BAR_Y, ["MATCH_BAR_W"] = Loading.MATCH_BAR_W, ["TRACK"] = Loading.TRACK,
-                ["FILL"] = Loading.FILL, ["SHOWN_MAX"] = Loading.SHOWN_MAX, ["BOOT_RATE"] = Loading.BOOT_RATE,
+                ["SHOWN_MAX"] = Loading.SHOWN_MAX, ["BOOT_RATE"] = Loading.BOOT_RATE,
                 ["BOOT_DONE"] = Loading.BOOT_DONE, ["LOGO_W"] = Loading.LOGO_W, ["LOGO_MAX_H"] = Loading.LOGO_MAX_H,
                 ["LOGO_RIGHT"] = Loading.LOGO_RIGHT, ["LOGO_TOP"] = Loading.LOGO_TOP,
             };
@@ -175,6 +172,8 @@ namespace WolfArena.UI.Tests
             }
             Assert.That(Loading.TOPIC_KEYS, Is.EqualTo(Strings(L()["topics_order"])), "TOPICS' order (a random pick's)");
             var known = new HashSet<string>(numbers.Keys, StringComparer.Ordinal) { "LAST_STATUS", "PROPS", "TIPS", "TOPICS" };
+            // (the place and size of loading.gd's line: ours is water, TheProgressIsWaterThatRises)
+            known.UnionWith(new[] { "BAR_X", "BAR_W", "BAR_Y", "MATCH_BAR_Y", "MATCH_BAR_W", "TRACK", "FILL" });
             foreach (var key in c.Keys)
                 Assert.That(known.Contains(key), Is.True, "loading.gd has a constant the port does not check: " + key);
         }
@@ -646,8 +645,6 @@ namespace WolfArena.UI.Tests
             Assert.That(Loading.TeamRoundsToWin(), Is.EqualTo(Golden.I(context["Loading.team_rounds_to_win()"])),
                 "no platform (an exported game's): TEAM_ROUNDS_TO_WIN");
             Assert.That(GameState.ROUNDS_TO_WIN, Is.EqualTo(Golden.I(context["Game.ROUNDS_TO_WIN"])));
-            Assert.That(Loading.MatchStatus("TRAINING GROUND"), Is.EqualTo("LOADING TRAINING GROUND (CARGO CAGE)..."));
-            Assert.That(Loading.MatchStatus("LONE WOLF"), Is.EqualTo("LOADING LONE WOLF (CARGO CAGE)..."));
         }
 
         /// <summary>A node of a golden tree by its name (depth first; null: none).</summary>
@@ -698,7 +695,11 @@ namespace WolfArena.UI.Tests
             card.Q("MatchChips").Query<Label>().ForEach(l => shown.Add(l.text));
             Assert.That(shown, Is.EqualTo(chips), "the chips");
             Assert.That(card.Q<Label>("MatchDesc").text, Is.EqualTo(GoldenText(GoldenNamed(g, "MatchDesc"))));
-            Assert.That(card.Status.text, Is.EqualTo(GoldenText(GoldenNamed(g, "ProgressStatus"))));
+            // (loading.gd's one long line "LOADING TRAINING GROUND (CARGO CAGE)..." is a word beside the percent here: the mode
+            // stands in the card, the arena's name over it)
+            Assert.That(GoldenText(GoldenNamed(g, "ProgressStatus")), Is.EqualTo("LOADING " + card.Q<Label>("MatchMode").text + " ("
+                + card.Q<Label>("MatchArena").text + ")..."), "the same three things");
+            Assert.That(card.Status.text, Is.EqualTo("LOADING"));
             Assert.That(card.Status.name, Is.EqualTo("ProgressStatus"));
             Assert.That(card.Pct.text, Is.EqualTo(GoldenText(GoldenNamed(g, "ProgressPct"))));
             var tips = new List<string>();
@@ -708,8 +709,70 @@ namespace WolfArena.UI.Tests
             Assert.That(tips, Does.Contain(GoldenText(GoldenNamed(g, "ProgressTip"))), "(the golden's tip is one of main's too)");
             Assert.That(card.Q<Canvas2D>("TeachCard"), Is.Not.Null, "the topic's drawing");
             Assert.That(card.Q<Canvas2D>("ProgressLine"), Is.SameAs(card.Bar));
-            Assert.That(card.Q("StatusBand"), Is.Not.Null);
+            Assert.That(card.Bar.parent, Is.SameAs(card), "the water is the page's own, under a camera's cutout too");
             Assert.That(card.Q("MatchLogo"), Is.Not.Null, "the logo top right");
+        }
+
+        /// <summary>The page is read from the lower left: the arena's name, the match's card, the percent over the water, all on one
+        /// edge; the topic's title and drawing above and beside them, the tip under the drawing. Nothing lies on anything else,
+        /// every word of every drawing stands on the page and every tip fits its two lines.</summary>
+        [TestCase(1280, 720)]
+        [TestCase(1600, 720)]
+        [TestCase(1280, 960)]
+        public void WhereWhatAndHowFarStandAtTheLowerLeft(int w, int h)
+        {
+            foreach (string topic in Loading.TOPIC_KEYS)
+            {
+                Loading.TopicForTest = topic;
+                using var window = new GodotWindow(fonts, w, h);
+                var over = new VisualElement();
+                window.Show(over);
+                Loading page = Loading.StartMatch(over, new Vector2(w, h));
+                window.LayOut();
+                Rect Of(string name) => page.Q(name).worldBound;
+                Rect arena = Of("MatchArena"), card = Of("MatchCard"), pct = Of("ProgressPct"), word = Of("ProgressStatus"), tip = Of("ProgressTip"),
+                    water = Of("ProgressLine"), head = Of("TeachHead"), drawing = Of("TeachCard"), logo = Of("MatchLogo");
+                string at = topic + " at " + w + " x " + h + ": ";
+                Assert.That(page.Q<Label>("MatchArena").text, Is.EqualTo("CARGO CAGE"), "LobbyRules.ARENA");
+                foreach (Rect r in new[] { arena, card, pct })
+                    Assert.That(r.x, Is.EqualTo(Loading.EDGE_X).Within(1f), at + "one left edge");
+                Assert.That(arena.y, Is.GreaterThan(h * 0.45f), at + "in the lower half");
+                Assert.That(card.y, Is.GreaterThanOrEqualTo(arena.yMax), at + "the card under the arena's name");
+                Assert.That(pct.y, Is.GreaterThanOrEqualTo(card.yMax), at + "the percent under the card");
+                Assert.That(word.x, Is.GreaterThanOrEqualTo(pct.xMax), at + "LOADING beside the percent");
+                Assert.That(new[] { water.x, water.width, water.yMax }, Is.EqualTo(new[] { 0f, w, h }).Within(0.5f), at + "the water over the whole foot");
+                Assert.That(pct.yMax, Is.LessThanOrEqualTo(water.y), at + "the percent over the water's highest");
+                Assert.That(tip.yMax, Is.LessThanOrEqualTo(water.y), at + "the tip too");
+                Assert.That(tip.xMax, Is.EqualTo(w - Loading.EDGE_X).Within(1f), at + "the tip ends as far from its side");
+                Assert.That(tip.x, Is.GreaterThan(word.xMax), at + "the tip clear of LOADING");
+                Assert.That(head.yMax, Is.LessThan(arena.y), at + "the topic's title over the match");
+                Assert.That(logo.x, Is.GreaterThan(head.xMax), at + "the logo clear of the title");
+                Assert.That(drawing.x, Is.GreaterThan(card.xMax), at + "the drawing clear of the card");
+                Assert.That(drawing.yMax, Is.LessThan(tip.y), at + "the drawing over the tip");
+                Assert.That(drawing.y, Is.GreaterThan(logo.yMax), at + "the drawing under the logo");
+                var ci = new RecordingCanvas(new FontMetrics(fonts)) { Size = drawing.size };
+                Loading.TeachCard.Paint(ci, topic, Loading.TEAM_ROUNDS_TO_WIN);
+                foreach (CanvasCall c in ci.Calls)
+                {
+                    if (c.Op != "draw_string") continue;
+                    var pos = (Vector2)c["pos"] + drawing.position;
+                    float wide = UiKit.StringWidth((string)c["font"], (string)c["text"], (int)c["font_size"]);
+                    var word1 = new Rect(pos.x, pos.y - (int)c["font_size"], wide, (int)c["font_size"]);
+                    string says = at + c["text"] + " " + word1;
+                    Assert.That(word1.xMin, Is.GreaterThan(0f), says);
+                    Assert.That(word1.xMax, Is.LessThan(w), says);
+                    foreach (Rect r in new[] { arena, card, pct, head, tip, logo })
+                        Assert.That(word1.Overlaps(r), Is.False, says + " lies on " + r);
+                }
+                Label line = page.Tip;
+                foreach (string t in Loading.TIPS)
+                {
+                    Vector2 need = line.MeasureTextSize(GStr.ToUpper(t), tip.width, VisualElement.MeasureMode.Exactly, 0f, VisualElement.MeasureMode.Undefined);
+                    Assert.That(need.y, Is.LessThanOrEqualTo(tip.height), at + "the tip fits: " + t);
+                }
+                foreach (string most in new[] { "99%", "88%" })
+                    Assert.That(UiKit.StringWidth("heavy", most, 38), Is.LessThan(pct.width), at + "the percent fits: " + most);
+            }
         }
 
         [Test]
@@ -790,7 +853,8 @@ namespace WolfArena.UI.Tests
             card.Q("MatchChips").Query<Label>().ForEach(l => chips.Add(l.text));
             Assert.That(chips, Is.EqualTo(new[] { "FIRST TO 4", "2 VS 2", "VS BOTS", "BOT: NORMAL" }));
             Assert.That(card.Q<Label>("MatchDesc").text, Is.EqualTo("Knock the other team down, revive your teammates, win the round together."));
-            Assert.That(card.Status.text, Is.EqualTo("LOADING TRAINING GROUND (CARGO CAGE)..."));
+            Assert.That(card.Q<Label>("MatchMode").text, Is.EqualTo("TRAINING GROUND"));
+            Assert.That(card.Status.text, Is.EqualTo("LOADING"));
             // the online 1 vs 1: the session's opponent (the online lane's Game.session)
             game.TeamMatch = new GDict();
             game.Online = true;
@@ -809,10 +873,35 @@ namespace WolfArena.UI.Tests
         public void TheBootScreenIsLoadingGds(string screen, float w, float h)
         {
             var view = Boot(new FakeBootLoads(), w, h);
-            AssertNode(view, Golden.Obj(Golden.Obj(L()["screens"])[screen]), screen);
+            AssertNode(view, OurBoot(Golden.Obj(Golden.Obj(L()["screens"])[screen])), screen);
             Assert.That(view.Art, Is.SameAs(view.Q<UiTextureRect>("KeyArt")));
             Assert.That(view.Bar, Is.SameAs(view.Q<Canvas2D>("ProgressLine")));
             Assert.That(view.Text, Is.SameAs(view.Q<Label>("ProgressText")));
+        }
+
+        /// <summary>The golden boot screen with what ours has otherwise (Tools/ported_from/look.txt, THE LOADING PAGE): the progress is
+        /// water over the page's whole foot, under the words' layer; the words stand big at the lower left over it; the picture
+        /// grows dark from FOOT_DARK down.</summary>
+        static Dictionary<string, object> OurBoot(Dictionary<string, object> g)
+        {
+            var kids = Golden.List(g["children"]);
+            var words = Golden.List(GoldenNamed(g, "Content")["children"]);
+            Dictionary<string, object> bar = GoldenNamed(g, "ProgressLine"), text = Golden.Obj(GoldenNamed(g, "ProgressText")["props"]);
+            words.Remove(bar);
+            kids.Insert(kids.Count - 1, bar);
+            const double foot = (float)(1.0 - Loading.WATER_H);
+            bar["props"] = new Dictionary<string, object> { ["mouse_filter"] = "Ignore", ["anchor_top"] = foot, ["anchor_right"] = 1.0, ["anchor_bottom"] = 1.0 };
+            foreach (var put in new Dictionary<string, object>
+                     {
+                         ["anchor_left"] = 0.0, ["anchor_right"] = (double)0.6f, ["anchor_top"] = foot, ["anchor_bottom"] = foot, ["offset_left"] = (double)Loading.EDGE_X,
+                         ["offset_top"] = -54.0, ["offset_bottom"] = -8.0, ["horizontal_alignment"] = "Left", ["theme_override_font_sizes/font_size"] = 30.0,
+                     })
+                text[put.Key] = put.Value;
+            var shade = Golden.Obj(Golden.Obj(Golden.Obj(Golden.Obj(kids[2])["props"])["texture"])["gradient"]);
+            var stops = Golden.List(shade["offsets"]);
+            Assert.That(Golden.F(stops[2]), Is.EqualTo(0.86f), "his foot");
+            stops[2] = (double)Loading.FOOT_DARK;
+            return g;
         }
 
         [Test]
@@ -1195,99 +1284,65 @@ namespace WolfArena.UI.Tests
             Assert.That(l.style.whiteSpace.value, Is.EqualTo(WhiteSpace.NoWrap), what + ": one line");
         }
 
-        // ------------------------------------------------------------------ the progress line
+        // ------------------------------------------------------------------ the water
 
-        static readonly Regex BarKey = new Regex(@"^\(([0-9.]+), ([0-9.]+)\) at ([0-9.e-]+)$");
+        /// <summary>The progress is water in the picture's foot (Tools/ported_from/look.txt, THE LOADING PAGE): it is there from the
+        /// start, only ever rises, fills its place at the end and never leaves it; two waves in the kit's teals under one thin
+        /// light edge.</summary>
+        [Test]
+        public void TheProgressIsWaterThatRises()
+        {
+            foreach (var size in new[] { new Vector2(1280f, 86.4f), new Vector2(1600f, 86.4f), new Vector2(1280f, 115.2f) })
+            {
+                double before = double.MaxValue;
+                foreach (double frac in new[] { 0.0, 0.01, 0.25, 0.5, 0.75, 0.99, 1.0 })
+                {
+                    string at = size + " at " + frac.ToString("0.##", CultureInfo.InvariantCulture);
+                    var rec = new RecordingCanvas { Size = size };
+                    Loading.DrawWater(rec, size, frac);
+                    Assert.That(rec.Calls.ConvertAll(c => c.Op), Is.EqualTo(new[] { "draw_polygon", "draw_polygon", "draw_polyline" }), at);
+                    var edge = (Vector2[])rec.Calls[2]["points"];
+                    double level = 0.0;
+                    foreach (var p in edge)
+                    {
+                        level += p.y / edge.Length;
+                        Assert.That(p.y, Is.InRange(0f, size.y), at + ": inside its place");
+                    }
+                    Assert.That(level, Is.EqualTo(Loading.WaterTop(size.y, frac)).Within(0.5), at + ": the waves swing about the level");
+                    Assert.That(level, Is.LessThan(before), at + ": higher than before");
+                    before = level;
+                    Assert.That(size.y - level, Is.GreaterThanOrEqualTo(size.y * 0.15), at + ": there is water from the start");
+                    Assert.That(edge[0].x, Is.EqualTo(0f), at + ": from one side of the picture");
+                    Assert.That(edge[edge.Length - 1].x, Is.EqualTo(size.x), at + ": to the other");
+                    for (int i = 0; i < 2; i++)
+                    {
+                        var body = (Vector2[])rec.Calls[i]["points"];
+                        Assert.That(body[body.Length - 2], Is.EqualTo(size), at + ": down to the foot");
+                        Assert.That(body[body.Length - 1], Is.EqualTo(new Vector2(0f, size.y)), at + ": down to the foot");
+                        var depth = (Color[])rec.Calls[i]["colors"];
+                        Assert.That(depth.Length, Is.EqualTo(body.Length), at);
+                        for (int k = 0; k < depth.Length; k++)
+                            Assert.That(depth[k], Is.EqualTo(k >= depth.Length - 2 ? Loading.WATER_DEEP : i == 0 ? Loading.WATER_BEHIND : Loading.WATER), at);
+                    }
+                    Assert.That(Loading.WATER.a, Is.LessThan(0.75f), "the picture shows through the water near its top");
+                    Assert.That(Loading.WATER_DEEP.a, Is.GreaterThan(0.9f), "and it is deep at the foot");
+                    Assert.That((Color)rec.Calls[2]["color"], Is.EqualTo(UiKit.ACCENT_LINE), at);
+                }
+                Assert.That(before, Is.LessThan(size.y * 0.12), size + ": at the end it fills its place");
+            }
+        }
 
         [Test]
-        public void TheProgressLineIsDrawnAsDrawLineBarDrawsIt()
+        public void TheRisingWaterAllocatesNothing()
         {
-            var bars = Golden.Obj(L()["draw_line_bar"]);
-            Assert.That(bars.Count, Is.EqualTo(14));
-            foreach (var pair in bars)
+            var ci = new GeometryCanvas();
+            double frac = 0.0;
+            QuietFrame.AllocatesNothing(() =>
             {
-                var m = BarKey.Match(pair.Key);
-                Assert.That(m.Success, Is.True, "a golden key the test reads: " + pair.Key);
-                var size = new Vector2(float.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture),
-                    float.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture));
-                double frac = double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
-                var rec = new RecordingCanvas { Size = size };
-                Loading.DrawLineBar(rec, size, frac);
-                var ops = Golden.List(pair.Value);
-                Assert.That(rec.Calls.Count, Is.EqualTo(ops.Count), pair.Key + ": the calls");
-                for (int i = 0; i < ops.Count; i++)
-                    AssertOp(rec.Calls[i], Golden.List(ops[i]), pair.Key + " #" + i);
-            }
-        }
-
-        static void AssertOp(CanvasCall call, List<object> op, string what)
-        {
-            string kind = (string)op[0];
-            Assert.That(call.Op, Is.EqualTo("draw_" + kind), what);
-            what += " " + kind;
-            switch (kind)
-            {
-                case "rect":
-                    var r = (Rect)call["rect"];
-                    var g = Golden.List(op[1]);
-                    Assert.That(new[] { r.x, r.y, r.width, r.height },
-                        Is.EqualTo(new[] { Golden.F(g[0]), Golden.F(g[1]), Golden.F(g[2]), Golden.F(g[3]) }), what + " rect");
-                    AssertColorExact((Color)call["color"], op[2], what);
-                    Assert.That((bool)call["filled"], Is.EqualTo((bool)op[3]), what + " filled");
-                    Assert.That((float)call["width"], Is.EqualTo(Golden.F(op[4])), what + " width");
-                    Assert.That((bool)call["antialiased"], Is.EqualTo((bool)op[5]), what + " antialiased");
-                    break;
-                case "multiline":
-                    var pts = (Vector2[])call["points"];
-                    if (op[1] is Dictionary<string, object> sum)
-                    {
-                        // more than 40 points: the golden keeps the count, the first and the last segment
-                        Assert.That(pts.Length, Is.EqualTo(Golden.I(sum["points"])), what + " points");
-                        var first = Golden.List(sum["first"]);
-                        var last = Golden.List(sum["last"]);
-                        Assert.That(pts[0], Is.EqualTo(Vec(first[0])), what + " first");
-                        Assert.That(pts[1], Is.EqualTo(Vec(first[1])), what + " first");
-                        Assert.That(pts[pts.Length - 2], Is.EqualTo(Vec(last[0])), what + " last");
-                        Assert.That(pts[pts.Length - 1], Is.EqualTo(Vec(last[1])), what + " last");
-                    }
-                    else
-                    {
-                        var all = Golden.List(op[1]);
-                        Assert.That(pts.Length, Is.EqualTo(all.Count), what + " points");
-                        for (int i = 0; i < all.Count; i++)
-                            Assert.That(pts[i], Is.EqualTo(Vec(all[i])), what + " point " + i);
-                    }
-                    AssertColorExact((Color)call["color"], op[2], what);
-                    Assert.That((float)call["width"], Is.EqualTo(Golden.F(op[3])), what + " width");
-                    Assert.That((bool)call["antialiased"], Is.EqualTo((bool)op[4]), what + " antialiased");
-                    break;
-                case "circle":
-                    Assert.That((Vector2)call["position"], Is.EqualTo(Vec(op[1])), what + " position");
-                    Assert.That((float)call["radius"], Is.EqualTo(Golden.F(op[2])), what + " radius");
-                    AssertColorExact((Color)call["color"], op[3], what);
-                    Assert.That((bool)call["filled"], Is.EqualTo((bool)op[4]), what + " filled");
-                    Assert.That((float)call["width"], Is.EqualTo(Golden.F(op[5])), what + " width");
-                    Assert.That((bool)call["antialiased"], Is.EqualTo((bool)op[6]), what + " antialiased");
-                    break;
-                case "line":
-                    Assert.That((Vector2)call["from"], Is.EqualTo(Vec(op[1])), what + " from");
-                    Assert.That((Vector2)call["to"], Is.EqualTo(Vec(op[2])), what + " to");
-                    AssertColorExact((Color)call["color"], op[3], what);
-                    Assert.That((float)call["width"], Is.EqualTo(Golden.F(op[4])), what + " width");
-                    Assert.That((bool)call["antialiased"], Is.EqualTo((bool)op[5]), what + " antialiased");
-                    break;
-                default:
-                    Assert.Fail(what + ": a call draw_line_bar does not make");
-                    break;
-            }
-        }
-
-        /// <summary>A colour to the bit (Godot's float32 colour).</summary>
-        static void AssertColorExact(Color actual, object golden, string what)
-        {
-            var c = Golden.List(golden);
-            Assert.That(new[] { actual.r, actual.g, actual.b, actual.a },
-                Is.EqualTo(new[] { Golden.F(c[0]), Golden.F(c[1]), Golden.F(c[2]), Golden.F(c[3]) }), what + " color");
+                ci.Clear();
+                frac = frac < 0.9 ? frac + 0.01 : 0.0;
+                Loading.DrawWater(ci, new Vector2(1600f, 86.4f), frac);
+            }, "the water, a frame of the loading");
         }
 
         // ------------------------------------------------------------------ the shade's pixels

@@ -511,12 +511,12 @@ namespace WolfArena.UI.Tests
             for (int i = 0; i < plates.Count; i++)
                 for (int j = i + 1; j < plates.Count; j++)
                     Assert.That(LineupRules.Intersects(R(plates[i]), R(plates[j])), Is.False, plates[i].name + " clear of " + plates[j].name);
-            Rect card = view.ModeCard.worldBound;
+            Rect card = view.FootBar.worldBound;
             GRect2 cardTaken = new GRect2(card.x, card.y, card.width, card.height).Grow(4f);
             foreach (LobbyPlate p in plates)
-                Assert.That(LineupRules.Intersects(cardTaken, R(p)), Is.False, p.name + " clear of the mode card");
+                Assert.That(LineupRules.Intersects(cardTaken, R(p)), Is.False, p.name + " clear of the foot's bar");
             Assert.That(view.MemberPlates[cat].At.y + view.MemberPlates[cat].Size.y, Is.LessThanOrEqualTo(card.y - 8f + 0.01f),
-                "CAT over the mode card, moved up just clear of it");
+                "CAT over the foot's bar, moved up just clear of it");
             Vector2? pill = view.PillPlace();
             Assert.That(pill.HasValue, Is.True, "pill_place: beside the hero's plate in the row");
             Assert.That(pill.Value.x, Is.EqualTo(hero.At.x + hero.Size.x + LineupRules.PILL_GAP).Within(0.51f));

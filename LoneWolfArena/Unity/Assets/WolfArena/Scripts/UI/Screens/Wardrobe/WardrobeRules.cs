@@ -68,9 +68,9 @@ namespace WolfArena.UI
         public const float COL_TOP = 74f;
         public const float COL_BOTTOM = -16f;
 
-        /// <summary>The info strip: the header's teal (its top-left corner cut) and the body's near-black (bottom-right).</summary>
-        public static readonly Color INFO_HEAD = new Color(0.05f, 0.42f, 0.48f, 0.95f);
-        public static readonly Color INFO_BODY = new Color(0.06f, 0.06f, 0.07f, 0.9f);
+        /// <summary>The info strip: its header a card of the kit's with the upper left corner cut, its body the page's deep ink.</summary>
+        public static readonly Color INFO_HEAD = UiColor.WithAlpha(UiKit.CARD, 0.95f);
+        public static readonly Color INFO_BODY = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.9f);
 
         /// <summary>The row of BACK and EQUIP bottom right: its offsets from the bottom-right corner, 14 px apart; BACK
         /// light 170 x 64 (26 px), EQUIP the hero button 240 x 64 (38 px).</summary>

@@ -1,7 +1,8 @@
 // tests only: Assets/WolfArena/Tests/UI/MatchCardTests.cs (EditMode, WolfArena.UI.Tests).
 // The match's own card on the loading screen (loading.gd _build_match) in a live panel:
 //   its place   beside where Godot 4.7 puts it: MatchCard, MatchChips, each chip and MatchDesc of main's loading.gd, read with
-//               get_global_rect in a headless run at 1280 x 720 and 1600 x 720 (the same on both: it stands on the left)
+//               get_global_rect in a headless run at 1280 x 720 and 1600 x 720 (the same on both: it stands on the left; how far
+//               down is ours, LoadingTests.WhereWhatAndHowFarStandAtTheLowerLeft)
 //   its names   whom an online DUO's or SQUAD's card names (team_info, which read the session's roster there; here
 //               Searches.PlayersOf: the group or room this phone sits in, the match server's list of a room's players)
 using System;
@@ -176,7 +177,7 @@ namespace WolfArena.UI.Tests
                 if (Mathf.Abs(card.x - CARD_X) > 1.5f || Mathf.Abs(card.width - CARD_W) > 1.5f)
                     wrong.AppendLine(m.what + ": the card's place is " + card);
                 if (card.xMax > l.Q("TeachCard").worldBound.x || card.yMax > l.Q("ProgressLine").worldBound.y - 40f)
-                    wrong.AppendLine(m.what + ": the card " + card + " lies over the diagram or the line at the foot");
+                    wrong.AppendLine(m.what + ": the card " + card + " lies over the diagram or the water at the foot");
             }
             Assert.That(wrong.ToString(), Is.EqualTo(""));
         }
@@ -315,7 +316,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(chip.worldBound.xMax, Is.LessThanOrEqualTo(INSIDE_X + INSIDE_W + 0.5f), chip.Q<Label>().text);
                 Assert.That(card.Contains(chip.worldBound.center), Is.True, chip.Q<Label>().text);
             }
-            Assert.That(card.yMax, Is.LessThan(l.Q("ProgressLine").worldBound.y - 40f), "well over the line at the foot");
+            Assert.That(card.yMax, Is.LessThan(l.Q("ProgressLine").worldBound.y - 40f), "well over the water at the foot");
         }
     }
 }

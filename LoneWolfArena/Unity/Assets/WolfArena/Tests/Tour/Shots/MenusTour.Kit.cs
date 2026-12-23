@@ -190,19 +190,6 @@ namespace WolfArena.Tour.Tests
             at.Touch(0, w1, false);
         }
 
-        /// <summary>_tap_art(c): a tap on a SELECT MODE card's art (its upper middle: the mode, never the DUEL tick or
-        /// the "?").</summary>
-        IEnumerator TapArt(VisualElement c)
-        {
-            if (c == null || c.panel == null)
-            {
-                Check(false, "tap target exists");
-                yield break;
-            }
-            Rect r = c.worldBound;
-            yield return TapAt(r.position + new Vector2(r.width * 0.5f, (float)MenusRules.TAP_ART_Y));
-        }
-
         /// <summary>
         /// _back(): Android back as the app delivers it: the back button is KeyCode.Escape, which each screen's scene
         /// entry hands to its screen (LobbyEntry, LoadingEntry, the arena's own Update), and the results host here.

@@ -84,11 +84,23 @@ namespace WolfArena.UI
         /// plate's cut), for a tab of `s`.</summary>
         public static void DrawTabSelected(PolyCanvas ci, Vector2 s)
         {
+            TabBarPoints(s);
+            ci.DrawColoredPolygon(tabBar, ACCENT);
+        }
+
+        /// <summary>The same on a drawn button's canvas (the mode page's list).</summary>
+        public static void DrawTabSelected(ICanvas2D ci, Vector2 s)
+        {
+            TabBarPoints(s);
+            ci.DrawColoredPolygon(tabBar, ACCENT);
+        }
+
+        static void TabBarPoints(Vector2 s)
+        {
             tabBar[0] = new Vector2(0f, 10f);
             tabBar[1] = new Vector2(TAB_BAR, 10f - TAB_BAR);
             tabBar[2] = new Vector2(TAB_BAR, s.y);
             tabBar[3] = new Vector2(0f, s.y);
-            ci.DrawColoredPolygon(tabBar, ACCENT);
         }
 
         /// <summary>ui.gd radial_glow: "Soft radial glow (cached per colour): `col` in the middle fading out at the

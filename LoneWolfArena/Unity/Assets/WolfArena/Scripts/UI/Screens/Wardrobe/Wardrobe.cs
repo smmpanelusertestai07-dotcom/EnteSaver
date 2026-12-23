@@ -204,7 +204,7 @@ namespace WolfArena.UI
             infoName = UiKit.Label("", 24, UiKit.TEXT, "bold");
             UiLayout.SetSizeFlagsHorizontal(infoName, UiLayout.SIZE_EXPAND_FILL);
             ihh.AddChild(infoName);
-            infoState = UiKit.Label("", 16, UiKit.ACCENT, "heavy");
+            infoState = UiKit.Label("", 16, UiKit.ACCENT_LINE, "heavy");
             infoState.style.unityTextAlign = TextAnchor.MiddleLeft;
             ihh.AddChild(infoState);
             ih.AddChild(ihh);
