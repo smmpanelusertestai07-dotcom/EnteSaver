@@ -6,7 +6,7 @@ scripts/cloud.gd e54f2ce2 2e3ed582   _settle_identity: whose name and look a pro
 autoload/game.gd e54f2ce2 f660128b   block and its list: Scripts/Save/GameState.cs, with its own length (below), and the muted players beside it.
 scripts/net_voice.gd e54f2ce2 faf0b6b4   set_muted and is_muted: Scripts/Net.Protocol/Voice/NetVoice.cs (SetMuted, IsMuted, Muted), over the save's list.
 scripts/net_chat.gd e54f2ce2 40655386   group_messages and group_unread: Scripts/Net.Protocol/Chat/NetChat.cs, without the lines of a muted or blocked player.
-scripts/lobby_profile.gd e54f2ce2 fb35d02b   _fill_blocked and _blocked_key: Scripts/UI/Screens/Social/SocialProfile.cs, the muted players under the blocked ones.
+scripts/lobby_profile.gd e54f2ce2 fb35d02b   _fill_blocked and _blocked_key: Scripts/UI/Screens/Social/SocialProfile.cs, the muted players under the blocked ones. _build_card: its note says that other players see the career too, unless SHOW MY CAREER is off (Godot: that it stays on this phone; a card has carried it since version 3).
 
 Where this port differs, and why:
   WELCOME BACK BRINGS THE NAME TOO   A new install looks for this phone's copy from PLAY AS GUEST on, and the player may type a

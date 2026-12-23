@@ -833,7 +833,8 @@ namespace WolfArena.UI
             since.name = "CardSince";
             v.AddChild(since);
             cardBox.AddChild(UiKit.Spacer(10f));
-            cardBox.AddChild(SocialKit.Wrapped("Other players see this name card. Your career and history stay on this phone.", 15,
+            // (Godot says that the career stays on this phone: Tools/ported_from/gap_social.txt)
+            cardBox.AddChild(SocialKit.Wrapped("Other players see this name card, and your career unless you turn SHOW MY CAREER off.", 15,
                 UiKit.TEXT_DIM, "semi", cardW));
         }
 

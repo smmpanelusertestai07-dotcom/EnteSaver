@@ -172,6 +172,8 @@ namespace WolfArena.UI.Tests
             Assert.That(InCard<Label>("CardOutfit").text, Is.EqualTo("NEON STRIKER"));
             Assert.That(InCard<Label>("CardOutfit").style.color.value, Is.EqualTo(SocialTexts.OutfitColor("neon")));
             Assert.That(InCard<Label>("CardSince").text, Is.EqualTo("PLAYING SINCE 5 NOV 2025"));
+            Assert.That(TextIn(social.Profile.Card, "Other players see this name card, and your career unless you turn SHOW MY CAREER off."),
+                Is.Not.Null, "what of it other players see: the settings' SHOW MY CAREER decides for the career");
             Assert.That(InCard<Label>("AvatarChange").text, Is.EqualTo("CHANGE"));
             Assert.That(UiLayout.GetMeta(InCard<VisualElement>("CardHead"), "banner"), Is.EqualTo("default"));
             var copy = InCard<UiButton>("CardCopy");
