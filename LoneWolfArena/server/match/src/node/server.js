@@ -18,14 +18,18 @@
 // last one of its X-Forwarded-For.
 import { createServer, STATUS_CODES } from 'node:http';
 import { BlockList, isIP } from 'node:net';
+import { availableParallelism } from 'node:os';
+import { basename } from 'node:path';
 import { MatchRoom } from '../core/room.js';
 import { ROOM_DEFAULTS, roomLimitsOf } from '../core/limits.js';
-import { S, KICK, encodeServer } from '../core/codec.js';
+import { isPaidRoom } from '../core/netcheck.js';
+import { MODE, S, KICK, encodeServer } from '../core/codec.js';
 import { KEY_MIN, ticketAdmit } from '../host/ticket.js';
 import { HOST_KEY, SHARED_KEY, checkSigned, hostKey } from '../host/sign.js';
 import { HostMatchmaker, MAX_ASK, MM_PATH } from '../host/mm.js';
 import { OUTBOX } from '../host/report.js';
-import { NodeStore } from './store.js';
+import { Meter, choose, costOf, heard, newPlace } from './place.js';
+import { NodeStore, fileOf, filesBeside } from './store.js';
 import { ServerSocket, WS, checkUpgrade, switching } from './ws.js';
 
 export const NODE = {
@@ -112,19 +116,20 @@ export class AddressLimits {
   }
 }
 
-function refuse(socket, status, headers = {}, body = '') {
+/** Answers an upgrade request with a refusal and ends its connection. */
+export function refuse(socket, status, headers = {}, body = '') {
   const head = [`HTTP/1.1 ${status} ${STATUS_CODES[status]}`, 'connection: close', 'content-type: text/plain', `content-length: ${Buffer.byteLength(body)}`];
   for (const [k, v] of Object.entries(headers)) head.push(`${k}: ${v}`);
   socket.end(`${head.join('\r\n')}\r\n\r\n${body}`);
   setTimeout(() => socket.destroy(), 1000).unref();
 }
 
-function reply(res, status, body, headers = {}) {
+export function reply(res, status, body, headers = {}) {
   res.writeHead(status, { 'content-type': 'text/plain', ...headers });
   res.end(body);
 }
 
-function json(res, status, value) {
+export function json(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json' });
   res.end(JSON.stringify(value));
 }
@@ -150,19 +155,131 @@ function readBody(req, max) {
   });
 }
 
-const pathOf = (url) => {
+export const pathOf = (url) => {
   const q = url.indexOf('?');
   return q < 0 ? url : url.slice(0, q);
 };
 
+// ------------------------------------------------------------ the way in (one process here, and
+// the parent of several: machine.js, whose processes hold the rooms)
+
+/** An HTTP server with the host's time limits: request(req, res), upgrade(req, socket, head). */
+export function serverOf(limits, request, upgrade) {
+  const server = createServer(request);
+  server.headersTimeout = limits.HEADERS_MS;
+  server.requestTimeout = limits.REQUEST_MS;
+  server.on('upgrade', upgrade);
+  return server;
+}
+
+/** Listens: the server's address, or what went wrong. */
+export function listen(server, port, host) {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      server.off('error', reject);
+      resolve(server.address());
+    });
+  });
+}
+
+/**
+ * An upgrade request looked at, and its address counted: {id: the room's, accept, addr}, or null
+ * when it was refused here. Who gets an answer releases addr once the socket is done.
+ */
+export function door(req, socket, addresses, stopping) {
+  socket.on('error', () => {});
+  if (stopping) return refuse(socket, 503, {}, 'restarting'), null;
+  const m = PATH.exec(pathOf(req.url));
+  if (!m || !ROOM_ID.test(m[1])) return refuse(socket, 404, {}, 'not found'), null;
+  const hs = checkUpgrade(req);
+  if (!hs.accept) return refuse(socket, hs.status, hs.headers, hs.body), null;
+  const addr = addressOf(req);
+  const no = addresses.take(addr);
+  if (no) return refuse(socket, no, { 'retry-after': '1' }, no === 429 ? 'too many from this address' : 'busy'), null;
+  return { id: m[1], accept: hs.accept, addr };
+}
+
+/**
+ * A socket that came through the door goes into its room (null: no such room, KICK ROOM_CLOSED).
+ * accept: the door's; head: the bytes that came with the request; limits: ws.js WS; sockets: the set
+ * it is in while it is open; live(): whether its room still listens; gone(): once, when it is done.
+ */
+export function enter(socket, { accept, head, room, limits, sockets, live, gone }) {
+  socket.write(switching(accept));
+  const ws = new ServerSocket(socket, {
+    limits,
+    onMessage: (data, text) => {
+      if (room && live()) room.message(ws, data, text);
+    },
+    onClose: () => {
+      gone();
+      sockets.delete(ws);
+      if (room && live()) room.closed(ws);
+    },
+  });
+  sockets.add(ws);
+  if (room) room.open(ws);
+  else {
+    ws.send(encodeServer({ type: S.KICK, reason: KICK.ROOM_CLOSED }));
+    ws.close(4000 + KICK.ROOM_CLOSED);
+  }
+  ws.start(head);
+}
+
+/**
+ * Every HTTP request that is no upgrade. key: MATCH_SERVER_KEY_NODE; now, log: the host's; ask(v):
+ * the matchmaker's answer to one of wa-api's asks (err "bad": HTTP 400; err "off": HTTP 503, it
+ * cannot be answered now).
+ */
+export async function answer(req, res, { key, now, log, ask }) {
+  try {
+    const path = pathOf(req.url);
+    if (path === MM_PATH) return await answerAsk(req, res, key, now, ask);
+    const m = PATH.exec(path);
+    if (!m || !ROOM_ID.test(m[1])) return reply(res, 404, 'not found');
+    if (req.method !== 'GET') return reply(res, 405, 'GET only', { allow: 'GET' });
+    return reply(res, 426, 'websocket only');
+  } catch (e) {
+    log(`wa-match: a request failed: ${e && e.stack ? e.stack : e}`);
+    if (!res.headersSent) reply(res, 500, 'error');
+    else res.destroy();
+  }
+}
+
+const ASK_STATUS = { bad: 400, off: 503 };
+
+/** wa-api's POST /v1/mm: a signed ask for this host's matchmaker. */
+async function answerAsk(req, res, key, now, ask) {
+  if (req.method !== 'POST') return reply(res, 405, 'POST only', { allow: 'POST' });
+  const body = await readBody(req, MAX_ASK);
+  if (!body) {
+    res.setHeader('connection', 'close');
+    return json(res, 413, { ok: false, err: 'big' });
+  }
+  if (!(await checkSigned(key, req.headers, 'POST', MM_PATH, body, now()))) return json(res, 401, { ok: false, err: 'sig' });
+  let v;
+  try {
+    v = JSON.parse(decoder.decode(body));
+  } catch {
+    return json(res, 400, { ok: false, err: 'bad' });
+  }
+  const out = await ask(v);
+  return json(res, (out.ok === false && ASK_STATUS[out.err]) || 200, out);
+}
+
 /**
  * The host. ticketKey, serverKey: MATCH_TICKET_KEY and this host's MATCH_SERVER_KEY_NODE; store: a
  * NodeStore; now: the clock (ms); log(line); limits: NODE's numbers; ws: the sockets' (ws.js WS);
- * roomLimits: THE HIDDEN NUMBERS of its rooms (core/limits.js roomLimitsOf of ROOM_LIMITS).
+ * roomLimits: THE HIDDEN NUMBERS of its rooms (core/limits.js roomLimitsOf of ROOM_LIMITS); fullAt:
+ * MATCH_FULL_AT (null: never full); measure: whether it measures how loaded and how late it is
+ * (place.js: it does with fullAt).
  */
 export class NodeHost {
-  constructor({ ticketKey, serverKey, store, now = () => Date.now(), log = (line) => console.error(line), limits = NODE, ws = WS, roomLimits = ROOM_DEFAULTS }) {
-    this.serverKey = serverKey;
+  constructor({
+    ticketKey, serverKey, store, now = () => Date.now(), log = (line) => console.error(line), limits = NODE, ws = WS, roomLimits = ROOM_DEFAULTS,
+    fullAt = null, measure = fullAt !== null,
+  }) {
     this.roomLimits = roomLimits;
     this.store = store;
     this.now = now;
@@ -174,12 +291,14 @@ export class NodeHost {
     this.timers = new Map();                    // room id -> its one timer
     this.sockets = new Set();
     this.addresses = new AddressLimits(limits, now);
-    this.mm = new HostMatchmaker((config) => this.make(config), now);
+    this.fullAt = fullAt;
+    this.meter = null;
+    if (measure) this._measure();
+    const fits = (mode, n) => this._takes(n, { br: mode === MODE.BR ? 0 : this.mm.gathering() });
+    this.mm = new HostMatchmaker((config) => this.make(config), now, fullAt === null ? {} : { fits, full: (mode, n) => !fits(mode, n) });
     this.stopping = false;
-    this.server = createServer((req, res) => this._request(req, res));
-    this.server.headersTimeout = limits.HEADERS_MS;
-    this.server.requestTimeout = limits.REQUEST_MS;
-    this.server.on('upgrade', (req, socket, head) => this._upgrade(req, socket, head));
+    const way = { key: serverKey, now, log, ask: (v) => this.mm.ask(v) };
+    this.server = serverOf(limits, (req, res) => answer(req, res, way), (req, socket, head) => this._upgrade(req, socket, head));
     this.sweeper = setInterval(() => this.addresses.sweep(), 60000);
     this.sweeper.unref();
   }
@@ -188,29 +307,29 @@ export class NodeHost {
   restore() {
     for (const [id, saved] of this.store.saves()) {
       const room = MatchRoom.restore(this._host(id), saved);
-      if (room) this.rooms.set(id, room);
-      else this.store.drop(id);
+      if (room) {
+        this.rooms.set(id, room);
+        this.skipped?.set(room, room.lateTicks);
+      } else this.store.drop(id);
     }
     if (this.store.outbox.size) this.store.send();
   }
 
   listen(port, host) {
-    return new Promise((resolve, reject) => {
-      this.server.once('error', reject);
-      this.server.listen(port, host, () => {
-        this.server.off('error', reject);
-        resolve(this.server.address());
-      });
-    });
+    return listen(this.server, port, host);
   }
 
   /**
    * Makes a room (the matchmaker's call): true when made, or when this host has it already (it
-   * keeps its first make, as a Cloudflare room's object does).
+   * keeps its first make, as a Cloudflare room's object does), or when it is over and its result
+   * still waits in the outbox (nothing is made then: its sockets hear KICK ROOM_CLOSED).
    */
   make(config) {
     if (this.stopping) return false;
-    if (this.rooms.has(config.id)) return true;
+    if (this.rooms.has(config.id) || this.store.isOver(config.id)) return true;
+    if (this.fullAt !== null && isPaidRoom(config.id) && !this._takes(config.maxPlayers, { paid: true })) {
+      this.log('wa-match: full, and a paid room is made all the same');
+    }
     let room;
     try {
       room = new MatchRoom(this._host(config.id), config);
@@ -228,7 +347,7 @@ export class NodeHost {
     return {
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
       now: this.now,
-      setTimer: (fn, ms) => {
+      setTimer: this.meter ? this._timed(id) : (fn, ms) => {
         clearTimeout(this.timers.get(id));
         this.timers.set(id, setTimeout(fn, ms));
       },
@@ -251,77 +370,96 @@ export class NodeHost {
   /** A room has closed: its save goes; it answers late sockets a while, then it is forgotten. */
   _done(id) {
     this._stopTimer(id);
-    this.store.drop(id);
-    setTimeout(() => {
-      const room = this.rooms.get(id);
-      if (room && room.finished) this.rooms.delete(id);
-    }, this.limits.LINGER_MS).unref();
+    setTimeout(() => this._forget(id), this.limits.LINGER_MS).unref();
+    this.store.drop(id);                        // (last: it throws while the disk is full)
+  }
+
+  _forget(id) {
+    const room = this.rooms.get(id);
+    if (room && room.finished) this.rooms.delete(id);
+  }
+
+  // ------------------------------------------------------------ late and full (place.js)
+
+  /** Begins to measure: the rooms' timers from now on, and the numbers of every second. */
+  _measure() {
+    const { active, idle } = performance.eventLoopUtilization();
+    this.meter = new Meter(active, idle);
+    this.place = newPlace();
+    this.skipped = new WeakMap();               // a room -> its lateTicks at the last second
+    this.seconds = setInterval(() => this._second(), 1000);
+    this.seconds.unref();
+    this._ownTimer();
+  }
+
+  /** A room's setTimer that also looks how late its timer came. */
+  _timed(id) {
+    let fn = null, due = 0;
+    const run = () => {
+      this.meter.came(performance.now() - due);
+      fn();
+    };
+    return (f, ms) => {
+      clearTimeout(this.timers.get(id));
+      fn = f;
+      due = performance.now() + ms;
+      this.timers.set(id, setTimeout(run, ms));
+    };
+  }
+
+  /** While no room's timer runs, one of its own is looked at, ten a second. */
+  _ownTimer() {
+    const due = performance.now() + 100;
+    this.own = setTimeout(() => {
+      if (this.timers.size === 0) this.meter.came(performance.now() - due);
+      this._ownTimer();
+    }, 100);
+    this.own.unref();
+  }
+
+  /** The matches that run here now: how many, their players on the line, and what they cost. */
+  _running() {
+    let rooms = 0, players = 0, sum = 0;
+    for (const room of this.rooms.values()) {
+      if (room.finished || room.match.result) continue;
+      rooms++;
+      sum += costOf(room.maxPlayers);
+      for (const p of room.slots) if (p.conn) players++;
+    }
+    return { rooms, players, sum };
+  }
+
+  /** A second is over: the numbers of the last ten. */
+  _second() {
+    let skipped = 0;
+    for (const room of this.rooms.values()) {
+      skipped += room.lateTicks - (this.skipped.get(room) ?? 0);
+      this.skipped.set(room, room.lateTicks);
+    }
+    const running = this._running(), { active, idle } = performance.eventLoopUtilization();
+    const was = this.place.shut;
+    heard(this.place, { ...this.meter.second(active, idle, skipped, running.sum), ...running });
+    const { shut, late, worst } = this.place;
+    if (this.fullAt === null || shut === was) return;
+    this.log(shut ? `wa-match: ${late} % of its timers come late (${worst} ms at worst): no new room` : 'wa-match: on time again: new rooms');
+  }
+
+  /** Is there room for n players here now (place.js choose: paid, br)? Asked only while MATCH_FULL_AT is set. */
+  _takes(n, o) {
+    Object.assign(this.place, this._running());
+    return choose([this.place], { n, limit: this.fullAt, ...o }) !== null;
   }
 
   _upgrade(req, socket, head) {
-    socket.on('error', () => {});
-    if (this.stopping) return refuse(socket, 503, {}, 'restarting');
-    const m = PATH.exec(pathOf(req.url));
-    if (!m || !ROOM_ID.test(m[1])) return refuse(socket, 404, {}, 'not found');
-    const hs = checkUpgrade(req);
-    if (!hs.accept) return refuse(socket, hs.status, hs.headers, hs.body);
-    const addr = addressOf(req);
-    const no = this.addresses.take(addr);
-    if (no) return refuse(socket, no, { 'retry-after': '1' }, no === 429 ? 'too many from this address' : 'busy');
-    socket.write(switching(hs.accept));
-    const room = this.rooms.get(m[1]) ?? null;
-    const ws = new ServerSocket(socket, {
-      limits: this.wsLimits,
-      onMessage: (data, text) => {
-        if (room && !this.stopping) room.message(ws, data, text);
-      },
-      onClose: () => {
-        this.addresses.release(addr);
-        this.sockets.delete(ws);
-        if (room && !this.stopping) room.closed(ws);
-      },
+    const at = door(req, socket, this.addresses, this.stopping);
+    if (at) this.enter(socket, at.id, at.accept, head, () => this.addresses.release(at.addr));
+  }
+
+  /** A socket for the room id: gone() once it is done. */
+  enter(socket, id, accept, head, gone) {
+    enter(socket, {
+      accept, head, room: this.rooms.get(id) ?? null, limits: this.wsLimits, sockets: this.sockets, live: () => !this.stopping, gone,
     });
-    this.sockets.add(ws);
-    if (room) room.open(ws);
-    else {
-      ws.send(encodeServer({ type: S.KICK, reason: KICK.ROOM_CLOSED }));
-      ws.close(4000 + KICK.ROOM_CLOSED);
-    }
-    ws.start(head);
-  }
-
-  async _request(req, res) {
-    try {
-      const path = pathOf(req.url);
-      if (path === MM_PATH) return await this._ask(req, res);
-      const m = PATH.exec(path);
-      if (!m || !ROOM_ID.test(m[1])) return reply(res, 404, 'not found');
-      if (req.method !== 'GET') return reply(res, 405, 'GET only', { allow: 'GET' });
-      return reply(res, 426, 'websocket only');
-    } catch (e) {
-      this.log(`wa-match: a request failed: ${e && e.stack ? e.stack : e}`);
-      if (!res.headersSent) reply(res, 500, 'error');
-      else res.destroy();
-    }
-  }
-
-  /** wa-api's POST /v1/mm: a signed ask for this host's matchmaker. */
-  async _ask(req, res) {
-    if (req.method !== 'POST') return reply(res, 405, 'POST only', { allow: 'POST' });
-    const body = await readBody(req, MAX_ASK);
-    if (!body) {
-      res.setHeader('connection', 'close');
-      return json(res, 413, { ok: false, err: 'big' });
-    }
-    if (!(await checkSigned(this.serverKey, req.headers, 'POST', MM_PATH, body, this.now()))) return json(res, 401, { ok: false, err: 'sig' });
-    let v;
-    try {
-      v = JSON.parse(decoder.decode(body));
-    } catch {
-      return json(res, 400, { ok: false, err: 'bad' });
-    }
-    const out = await this.mm.ask(v);
-    return json(res, out.ok === false && out.err === 'bad' ? 400 : 200, out);
   }
 
   /**
@@ -333,6 +471,8 @@ export class NodeHost {
     if (this.stopping) return;
     this.stopping = true;
     clearInterval(this.sweeper);
+    clearInterval(this.seconds);
+    clearTimeout(this.own);
     this.server.close();
     for (const id of [...this.timers.keys()]) this._stopTimer(id);
     for (const room of this.rooms.values()) if (!room.finished) room.saveNow();
@@ -354,9 +494,11 @@ const LOCAL_RE = /^http:\/\/(127\.0\.0\.1|localhost)(:[0-9]{1,5})?$/;
  * 127.0.0.1, the reverse proxy in front), MATCH_DB (the SQLite file: match.db), MATCH_API_URL
  * (wa-api's https address; http only to this machine, for tests), and the secrets
  * MATCH_TICKET_KEY and MATCH_SERVER_KEY_NODE (this host's own; until wa-api signs with a key per
- * host, the shared MATCH_SERVER_KEY when it is not set: sign.js hostKey). Throws on a value that
+ * host, the shared MATCH_SERVER_KEY when it is not set: sign.js hostKey). MATCH_FULL_AT (30 to 95):
+ * no new room past this many % of a core (place.js); none: never full. MATCH_PROCS (1 to 32, or
+ * auto: three quarters of the cores): so many processes (machine.js). Throws on a value that
  * cannot be right; warnings for what is missing (the host runs, refusing what needs it, as the
- * Cloudflare host does).
+ * Cloudflare host does). An optional setting is in the answer only when it is set.
  */
 export function configOf(env) {
   const port = env.PORT === undefined || env.PORT === '' ? 8080 : Number(env.PORT);
@@ -373,10 +515,22 @@ export function configOf(env) {
   // THE HIDDEN NUMBERS (core/limits.js): the keys not used are named, never a value
   const roomLimits = roomLimitsOf(env.ROOM_LIMITS);
   if (roomLimits.ignored.length) warnings.push(`ROOM_LIMITS: ${roomLimits.ignored.join(', ')} not used (the code's own values instead)`);
-  return {
+  const config = {
     port, host: env.MATCH_HOST || '127.0.0.1', db: env.MATCH_DB || 'match.db', api: raw || null,
     ticketKey: env.MATCH_TICKET_KEY, serverKey, warnings, roomLimits,
   };
+  const full = env.MATCH_FULL_AT ?? '';
+  if (full !== '') {
+    config.fullAt = /^[0-9]{2}$/.test(full) ? Number(full) : 0;
+    if (config.fullAt < 30 || config.fullAt > 95) throw new Error('MATCH_FULL_AT: 30 to 95 (% of a core)');
+  }
+  const procs = env.MATCH_PROCS ?? '';
+  if (procs !== '') {
+    config.procs = /^[0-9]{1,2}$/.test(procs) ? Number(procs) : 0;
+    if (procs === 'auto') config.procs = Math.min(32, Math.max(1, Math.floor(0.75 * availableParallelism())));
+    if (config.procs < 1 || config.procs > 32) throw new Error('MATCH_PROCS: 1 to 32, or auto');
+  }
+  return config;
 }
 
 /** A POST to wa-api (the outbox's way): the Response, its body read (the connection is free again). */
@@ -390,8 +544,16 @@ export const postTo = (base) => async (path, headers, body) => {
 export async function startNodeHost(cfg, log = (line) => console.error(line)) {
   for (const w of cfg.warnings) log(`wa-match: ${w}`);
   const store = new NodeStore({ file: cfg.db, post: cfg.api ? postTo(cfg.api) : null, key: cfg.serverKey, log });
-  const host = new NodeHost({ ticketKey: cfg.ticketKey, serverKey: cfg.serverKey, store, log, roomLimits: cfg.roomLimits ?? ROOM_DEFAULTS });
+  const host = new NodeHost({
+    ticketKey: cfg.ticketKey, serverKey: cfg.serverKey, store, log, roomLimits: cfg.roomLimits ?? ROOM_DEFAULTS, fullAt: cfg.fullAt ?? null,
+  });
   host.restore();
+  try {
+    const left = filesBeside(cfg.db).map((i) => basename(fileOf(cfg.db, i)));
+    if (left.length) log(`wa-match: ${left.join(', ')}: from a machine with more processes; their rooms and reports wait until MATCH_PROCS=1`);
+  } catch (e) {
+    log(`wa-match: the folder of ${basename(cfg.db)} cannot be listed (${e.code}): files of more processes would not be named here`);
+  }
   const a = await host.listen(cfg.port, cfg.host);
   log(`wa-match: listening on ${a.address} port ${a.port}; ${host.rooms.size} rooms restored`);
   return host;

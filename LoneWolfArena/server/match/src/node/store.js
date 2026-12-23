@@ -3,12 +3,58 @@
 // room, replaced at each save) and outbox (the reports on their way to wa-api: host/report.js). A
 // room's result goes into the outbox and its save out of rooms in one transaction. Reports go
 // through post(path, headers, body) -> a Response; one that did not go is tried again on a timer.
+import { readdirSync } from 'node:fs';
+import { basename, dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Outbox, resultReport, tamperReport } from '../host/report.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, state TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, entry TEXT NOT NULL) WITHOUT ROWID;`;
+
+/** SQLite's files of one database: the file itself, its log and the log's index. */
+export const SIDE_FILES = ['', '-wal', '-shm'];
+
+const stem = (db) => db.replace(/\.db$/, '');
+
+/** The file of process i of a machine with several (machine.js): MATCH_DB itself, then <name>.<i>.db beside it. */
+export const fileOf = (db, i) => (i === 0 || db === ':memory:' ? db : `${stem(db)}.${i}.db`);
+
+/** The processes whose files lie beside MATCH_DB (never 0). */
+export function filesBeside(db) {
+  if (db === ':memory:') return [];
+  const name = `${stem(basename(db))}.`;
+  const out = [];
+  for (const f of readdirSync(dirname(db))) {
+    const i = f.startsWith(name) && f.endsWith('.db') ? f.slice(name.length, -3) : '';
+    if (/^[1-9][0-9]{0,3}$/.test(i)) out.push(Number(i));
+  }
+  return out.sort((a, b) => a - b);
+}
+
+/**
+ * The reports that can still be read in a broken file (machine.js has put it aside): [[id, entry]],
+ * from both ends up to the pages that do not read.
+ */
+export function reportsIn(file) {
+  const out = new Map();
+  let db = null;
+  try {
+    db = new DatabaseSync(file, { readOnly: true });       // (it stays as it was found)
+    for (const way of ['ASC', 'DESC']) {
+      try {
+        for (const { id, v } of db.prepare(`SELECT id, entry AS v FROM outbox ORDER BY id ${way}`).iterate()) out.set(id, JSON.parse(v));
+      } catch {
+        // (as far as it reads)
+      }
+    }
+  } catch {
+    // (it does not even open)
+  } finally {
+    db?.close();
+  }
+  return [...out];
+}
 
 export class NodeStore {
   /**
@@ -82,6 +128,24 @@ export class NodeStore {
         this.send();
       },
     };
+  }
+
+  /** A report from another file (reportsIn): it waits here from now on. */
+  take(id, entry) {
+    this.sql.putOut.run(id, JSON.stringify(entry));
+    this.outbox.load(id, entry);
+  }
+
+  /** Whether this room's match is over with its result still on its way to wa-api. */
+  isOver(id) {
+    return this.outbox.entries.has(`${id}:r`);
+  }
+
+  /** The rooms that are over with their result still on its way. */
+  over() {
+    const out = [];
+    for (const id of this.outbox.entries.keys()) if (id.endsWith(':r')) out.push(id.slice(0, -2));
+    return out;
   }
 
   /** A room that has closed: its save goes (its result took it already, but for a fault). */

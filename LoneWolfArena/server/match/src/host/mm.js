@@ -4,6 +4,7 @@
 // calls the room's object, the Node host makes the room in its process). A room that could not be
 // made is given up (its players search again on their next ask), and a seat in a room still being
 // made for another ask is a "wait": a phone never gets a seat in a room that does not exist yet.
+import { MODE } from '../core/codec.js';
 import { MM, Matchmaker, askOf } from '../core/matchmaker.js';
 
 export const MM_PATH = '/v1/mm';
@@ -18,7 +19,11 @@ export function randomHex(bytes) {
 export const randomCode = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
 
 export class HostMatchmaker {
-  constructor(makeRoom, now = () => Date.now()) {
+  /**
+   * fits, full: the two questions of a host that can be full (none: it never is); back: a lobby
+   * whose START got no room is there again (core/matchmaker.js; node/desk.js asks for it).
+   */
+  constructor(makeRoom, now = () => Date.now(), { fits, full, back } = {}) {
     this.makeRoom = makeRoom;
     this.made = null;                 // the rooms the ask on its way asked for
     this.making = new Set();          // ids of rooms being made (an ask waits for its makeRoom)
@@ -27,6 +32,9 @@ export class HostMatchmaker {
       roomId: (prefix) => prefix + randomHex(12),
       code: randomCode,
       make: (config) => this.made.push(config),
+      fits,
+      full,
+      back,
     });
   }
 
@@ -46,7 +54,10 @@ export class HostMatchmaker {
     for (const config of made) {
       const ok = await this.makeRoom(config);     // (never throws: each host catches its own faults)
       this.making.delete(config.id);
-      if (ok) continue;
+      if (ok) {
+        this.mm.good(config.id);
+        continue;
+      }
       this.mm.drop(config.id);                    // its players search again on their next ask
       if (out.room === config.id) lost = true;
     }
@@ -57,5 +68,10 @@ export class HostMatchmaker {
   /** How many wait (the hosts' stats). */
   stats() {
     return this.mm.stats();
+  }
+
+  /** How many wait for a BR: a full host keeps it a place (node/place.js choose). */
+  gathering() {
+    return this.mm.waitFor(MODE.BR);
   }
 }
