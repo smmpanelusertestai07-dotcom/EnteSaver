@@ -351,15 +351,41 @@ test('early ticks are dropped: sending faster than 60 a second does not move a f
   assert.equal(a.code, null, 'not yet beyond any honest phone');
 });
 
-test('IMPOSSIBLE: more than 240 early or duplicate ticks within 10 s kicks and bans', () => {
+test('more than 240 early or duplicate ticks within 10 s: the line is closed as a silent one (IDLE), no report; the phone comes back with its ticket', () => {
   const { host, room, a, b } = fighting();
-  const seq = room.players[0].nextSeq;
-  const t = tickOf({}, a);
-  for (let i = 0; i < 40 && a.code === null; i++) a.input(seq + 20 + i * 8, new Array(8).fill(t), room.tick);
-  assert.equal(a.code, 4000 + KICK.IMPOSSIBLE);
-  assert.deepEqual(host.tampered.map((x) => [x[0], x[1], x[3]]), [['acct-0', 'IMPOSSIBLE', 0]]);
-  assert.match(host.tampered[0][2], /^IMPOSSIBLE 24\d early or duplicate input ticks in 10 s, room room-1$/);
-  assert.equal(b.code, null);
+  const p = room.players[0], t = tickOf({ my: 1 }, a);
+  const bad = () => p.counts.early + p.counts.duplicate;
+  // 8 ticks a message, every one of them early
+  const early = (ph) => ph.input(p.nextSeq + 20, new Array(8).fill(t), room.tick);
+  while (bad() + 8 <= LIMITS.BAD_TICKS) early(a);
+  assert.equal(a.code, null, 'at the limit: not yet');
+  const body = room.match.fighters[0].m.body, { x, z } = body;
+  early(a);
+  assert.deepEqual([a.code, a.last(S.KICK).reason, bad()], [4000 + KICK.IDLE, KICK.IDLE, LIMITS.BAD_TICKS + 1]);
+  early(a);
+  assert.equal(bad(), LIMITS.BAD_TICKS + 1, 'nothing of that line is read any more');
+  assert.deepEqual([p.left, p.conn, host.tampered, b.code], [false, null, [], null], 'its place is held, nobody is told');
+  play(host, room, [b], 60);
+  assert.deepEqual([body.x, body.z], [x, z], 'and not one of those ticks moved it');
+  // back on a new line, with the same D: that one is counted by itself (the 10 s are not over yet)
+  const a2 = new Phone(room);
+  a2.hello('t0');
+  assert.equal(a2.D, a.D);
+  early(a2);
+  play(host, room, [a2, b], 30, (ph) => (ph === a2 ? { my: 1 } : {}));
+  assert.deepEqual([a2.code, p.conn !== null], [null, true]);
+  assert.ok(Math.hypot(body.x - x, body.z - z) > 1, 'it plays on');
+  // the same ticks again count too
+  a2.input(p.nextSeq, new Array(8).fill(t), room.tick);
+  const at = bad();
+  for (let i = 0; i < 3; i++) a2.input(p.nextSeq, new Array(8).fill(t), room.tick);
+  assert.equal(bad() - at, 24);
+  // forgotten after 10 s
+  play(host, room, [a2, b], LIMITS.WINDOW_S * 60 + 60);
+  for (let i = 0; i < LIMITS.BAD_TICKS / 8; i++) early(a2);
+  assert.equal(a2.code, null);
+  early(a2);
+  assert.deepEqual([a2.code, p.left, host.tampered, host.results], [4000 + KICK.IDLE, false, [], []], 'and so on: never a report');
 });
 
 test('impossible values are clamped and counted; more than 30 in a match kicks and bans', () => {

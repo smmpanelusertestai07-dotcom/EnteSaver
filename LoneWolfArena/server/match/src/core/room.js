@@ -33,7 +33,7 @@ export const LIMITS = {
   BUCKET_DEPTH: 400,
   FLOOD: 160,               // dropped by the bucket within WINDOW_S: KICK FLOOD
   WINDOW_S: 10,
-  BAD_TICKS: 240,           // early or duplicate input ticks within WINDOW_S: KICK IMPOSSIBLE
+  BAD_TICKS: 240,           // early or duplicate input ticks within WINDOW_S: the line is closed (KICK IDLE)
   BAD_VALUES: 30,           // input ticks with impossible values in a match: KICK IMPOSSIBLE
   QUEUE: 12,                // input ticks a player may have waiting (early beyond)
   LATE_KEEP: 30,            // a late tick's presses are kept up to this many ticks late (a FIRE tap: behind the newest)
@@ -112,6 +112,12 @@ class Window {
     this.b[this.sec % n] += k;
     this.sum += k;
     return this.sum;
+  }
+
+  /** Nothing counted yet. */
+  clear() {
+    this.sec = -1;
+    this.sum = 0;
   }
 }
 
@@ -968,13 +974,17 @@ export class MatchRoom {
   }
 
   /**
-   * Early and duplicate ticks: more than BAD_TICKS within WINDOW_S is no honest phone. rel: how far this one is ahead of
-   * the tick the room steps next. What the room skipped itself is not held against a phone. Its clock went on while the
-   * machine stood still, so its ticks are that much further ahead: none of them counts until it heard so. And once it goes
-   * back as it is told to, the ticks it sends again come twice where the room has them: once each, and none of those counts.
-   * Who goes on as before though he heard (longer than the few ticks that are on their way then: he is not waited for again
+   * Early and duplicate ticks: dropped, never stepped, so nobody is a step further on for them. More than BAD_TICKS within
+   * WINDOW_S: the phone's clock and the room's have parted, and its line is closed as a silent one is (IDLE). It comes back
+   * with its ticket and goes on from the room's tick (RECONNECT); its place is held, its new line is counted by itself, and
+   * nothing is reported: an honest phone sends such ticks too, when the machine stood still together with its clock, for the
+   * room cannot see that. rel: how far this one is ahead of the tick the room steps next.
+   * What the room did see that it skipped is not even held against the line. The phone's clock went on while the machine
+   * stood still, so its ticks are that much further ahead: none of them counts until it heard so. And once it goes back as
+   * it is told to, the ticks it sends again come twice where the room has them: once each, and none of those counts. Who
+   * goes on as before though he heard (longer than the few ticks that are on their way then: he is not waited for again
    * until one of his ticks came in time), who sends more of them twice and who is further ahead than the room fell behind
-   * counts as ever, and all of them are dropped as ever.
+   * counts as ever.
    */
   _badTick(p, rel, now, early) {
     // what the room lost of late or, if that is more, all this phone has yet to hear of: so far ahead can it be, and so much
@@ -989,8 +999,9 @@ export class MatchRoom {
       }
     }
     if (early) p.deaf++;
-    const n = p.bad.add(now);
-    if (n > this.lim.BAD_TICKS && p.conn) this._kick(p.conn, KICK.IMPOSSIBLE, `${n} early or duplicate input ticks in ${this.lim.WINDOW_S} s`);
+    if (p.bad.add(now) <= this.lim.BAD_TICKS || !p.conn) return;
+    p.bad.clear();
+    this._kick(p.conn, KICK.IDLE, '');
   }
 
   /**
