@@ -14,14 +14,14 @@ const WORKERS = `query($a: string!, $from: Time!, $to: Time!) { viewer { account
 const DATABASES = `query($a: string!, $day: Date!) { viewer { accounts(filter: { accountTag: $a }) {
   all: d1AnalyticsAdaptiveGroups(limit: 1, filter: { date_geq: $day, date_leq: $day }) { sum { rowsRead rowsWritten } } } } }`;
 
-const says = (what) => [`{pct} % of the ${what} the free plan gives for a day are used up.`,
+const says = (what) => [`{pct} % of the ${what} that the free plan gives for a day are used up.`,
   'When they are all used up, nothing works any more until 05:30 in the morning: no login, no match, no website.',
   'In the Cloudflare dashboard: Workers & Pages, Plans, the paid plan (5 dollars a month). Nothing else is needed.'];
 
 export default {
   id: 'requests',
   every: 30,
-  says: { requests: says('requests'), reads: says('rows read'), writes: says('rows written') },
+  says: { requests: says('requests'), reads: says('database reads'), writes: says('database writes') },
   over: 'A new day: the free plan has its full portion again.',
   async look(cx) {
     if (cx.set.PLAN === 'paid') return off('no_limit');

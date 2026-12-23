@@ -1,4 +1,6 @@
-// ONE RUN of the watch, every five minutes: which checks are due, their looks all at once, and what they said kept.
+// ONE RUN of the watch, every five minutes: which checks are due, their looks all at once, what they said kept, and then
+// the call (call.js).
+import { LONGEST, call } from './call.js';
 import { CHECKS } from './checks/all.js';
 import { lookAt, lookout } from './look.js';
 import { keepMark, keepRows, keepSpeeds, next } from './state.js';
@@ -20,6 +22,8 @@ export function due(checks, before, now) {
     if (!was) return Infinity;
     const min = (now - was.at) / MINUTE;
     if (min < OFTEN - 1) return 0;                                      // (this very run began twice)
+    // (a table that is not there yet: asking for it costs the others a second ask, only_read.js)
+    if (was.state === 'off' && was.kind === 'not_there') return min / BLIND;
     if (c.every <= OFTEN) return 1;
     // the first bad look, and the first good one after a trouble, are not sure yet: once more in the next run
     if (was.bad_n === 1 || (was.ok_n === 1 && was.state !== 'unknown')) return Infinity;
@@ -38,7 +42,10 @@ export async function run(env, now, o = {}) {
   const { checks = CHECKS, clock = Date.now } = o;
   const from = clock();
   const own = env.WATCH;
-  const before = new Map((await own.prepare('SELECT * FROM checks').all()).results.map((r) => [r.id, r]));
+  const [checked, troubles, marks] = (await own.batch([
+    own.prepare('SELECT * FROM checks'), own.prepare('SELECT * FROM troubles WHERE over = 0 OR over > ?1').bind(now - LONGEST), own.prepare('SELECT k, v FROM marks'),
+  ])).map((r) => r.results);
+  const before = new Map(checked.map((r) => [r.id, r]));
   const cx = lookout(env, now, before, o);
   const rows = new Map(before);
   for (const id of rows.keys()) if (!checks.some((c) => c.id === id)) rows.delete(id);     // (a check there is no more)
@@ -63,5 +70,7 @@ export async function run(env, now, o = {}) {
     }, now),
     own.prepare('INSERT INTO marks (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT (k) DO NOTHING').bind('first', String(istDay(now)), now),
   ]);
+  const { changes, keep } = await call(env, cx, checks, rows, { troubles, hello: marks.some((m) => m.k === 'hello') }, now);
+  if (changes.length || keep.length) await own.batch([...changes, ...keep.map(([k, v]) => keepMark(own, k, v, now))]);
   return { rows, looked };
 }

@@ -1,17 +1,23 @@
 // THE WATCH ("wa-watch", README.txt): looks every five minutes whether the accounts server, the match server, the relay,
-// the pay page and the website answer, whether the coins fit the book and whether anything waits too long, and remembers
-// it in a database of its own. It writes to nobody else's and switches nothing.
+// the pay page and the website answer, whether the coins fit the book and whether anything waits too long, remembers it
+// in a database of its own and tells the owner. It writes to nobody else's and switches nothing.
 //
-//   scheduled   one run (run.js)
-//   fetch       404
+//   scheduled                one run (run.js)
+//   GET, HEAD /ok/<word>     for an alarm outside (ok.js)
+//   everything else          404
 //
 // This main module exports only the handlers (../../relay/test/entry.test.mjs says why).
+import { CHECKS } from './checks/all.js';
+import { isSecret, nothing } from './http.js';
+import { okPage } from './ok.js';
 import { run } from './run.js';
 
-const nothing = () => new Response('Not found\n', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
-
 export default {
-  async fetch() {
+  async fetch(req, env) {
+    const { pathname } = new URL(req.url);
+    const [, page, word, more] = pathname.split('/');
+    if (req.method !== 'GET' && req.method !== 'HEAD') return nothing();
+    if (page === 'ok' && more === undefined && isSecret(word, env.OK_WORD)) return okPage(CHECKS, env, Date.now());
     return nothing();
   },
 

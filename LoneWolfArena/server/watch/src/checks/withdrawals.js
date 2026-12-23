@@ -10,7 +10,7 @@ export default {
   every: 5,
   again: 12,
   says: {
-    waiting: ['{n} withdrawals wait, the oldest for {h} hours.', 'These players won and wait for their money.', 'In the panel: WITHDRAWALS: CLAIM, pay, PAID.'],
+    waiting: ['{n} withdrawals wait, the oldest for {h} hours.', 'These players won and wait for their money.', 'In the panel: WITHDRAWALS, the oldest first: I AM PAYING THIS NOW, pay it, then PAID.'],
   },
   over: 'No withdrawal waits longer than a day.',
   async look(cx) {

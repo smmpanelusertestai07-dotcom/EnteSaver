@@ -8,7 +8,7 @@ export default {
   every: 180,
   again: 24,
   says: {
-    waiting: ['{n} payments came in for accounts that are not there any more.', 'Somebody paid and got nothing.', 'In the panel: ORDERS, state ORPHAN: send the money back by UPI and press REFUNDED BY UPI.'],
+    waiting: ['{n} payments came in for accounts that are not there any more.', 'Somebody paid and got nothing.', 'In the panel: HOME, PAYMENTS TO REFUND: press REFUNDED BY UPI, then send the money back.'],
   },
   over: 'No payment waits for a refund any more.',
   async look(cx) {

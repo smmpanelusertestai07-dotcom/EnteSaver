@@ -39,13 +39,16 @@ describe('the reader', () => {
   });
 });
 
-/** Every kind of request a look may make: to look at something, and one that is refused at the door. */
-const LOOKS = [/^(?:API|RELAY|PAY|SITE|MACHINE|OUTSIDE) GET /, /^(?:MATCH|MACHINE) POST \/v1\/mm$/, /^OUTSIDE POST https:\/\/api\.cloudflare\.com\/client\/v4\/graphql$/];
+/** Every kind of request it may make: to look at something, one that is refused at the door, and a message to the owner. */
+const LOOKS = [
+  /^(?:API|RELAY|PAY|SITE|MACHINE|OUTSIDE) GET /, /^(?:MATCH|MACHINE) POST \/v1\/mm$/, /^OUTSIDE POST https:\/\/api\.cloudflare\.com\/client\/v4\/graphql$/,
+  /^OUTSIDE POST https:\/\/api\.telegram\.org\/bot[^/]+\/sendMessage$/,
+];
 
 describe('a whole day of runs', () => {
   // (rows of every table, by the generator of the weekly copy's own tests: nothing fits, much is wrong)
   const crowded = () => {
-    const w = world({ MATCH_NODE_URL: MACHINE, CF_ACCOUNT: '0'.repeat(32), CF_READ: 'x' });
+    const w = world({ MATCH_NODE_URL: MACHINE, CF_ACCOUNT: '0'.repeat(32), CF_READ: 'x', CALL_BOT: `1:${'x'.repeat(35)}`, CALL_CHAT: '1' });
     seed(w.db, 1, 20);
     tickets(w)({ since: NOW - 30 * HOUR });
     visits(w)({ day: 20814, source: 'ig', visits: 5 });
@@ -67,7 +70,7 @@ describe('a whole day of runs', () => {
         assert.deepEqual(db.asked.filter((s) => !/^\s*SELECT\b/i.test(s)), []);
       }
       assert.deepEqual([...new Set(w.asked)].filter((r) => !LOOKS.some((l) => l.test(r))), []);
-      assert.ok(w.sent.every(({ url, init }) => init.body === undefined || url === 'https://api.cloudflare.com/client/v4/graphql'));
+      assert.ok(w.sent.every(({ url, init }) => init.body === undefined || /^https:\/\/api\.(?:cloudflare|telegram)\.(?:com|org)\//.test(url)));
     }
   }));
   test('nothing that is remembered holds a text of theirs: numbers and our own words only', () => quiet(async () => {

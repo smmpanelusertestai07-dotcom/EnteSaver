@@ -10,7 +10,7 @@
 //   last    it looks after all the others, at their rows
 //
 // It answers with say.js. It may throw, or not answer at all: then it cannot tell, and the others go on.
-import { NotThere, Reader } from './only_read.js';
+import { MISSING, NotThere, Reader } from './only_read.js';
 import { blind, off } from './say.js';
 import { MINUTE } from '../../src/config.js';
 
@@ -54,10 +54,10 @@ export function lookout(env, now, before = new Map(), o = {}) {
     before,
     lookMs,
     calls: 0,                                               // requests sent
-    money: new Reader('DB', DB),
-    crashes: new Reader('DIAG', DIAG),
-    copies: new Reader('BACKUP', BACKUP),
-    own: new Reader('WATCH', WATCH),
+    money: new Reader('DB', DB, o.dbPauseMs),
+    crashes: new Reader('DIAG', DIAG, o.dbPauseMs),
+    copies: new Reader('BACKUP', BACKUP, o.dbPauseMs),
+    own: new Reader('WATCH', WATCH, o.dbPauseMs),
 
     /** The numbers a check kept at its last look ({} when it never did). */
     kept: (id) => parsed(before.get(id)?.keep ?? '{}') ?? {},
@@ -112,8 +112,6 @@ export function lookout(env, now, before = new Map(), o = {}) {
   };
   return cx;
 }
-
-const MISSING = /no such (?:table|column)/i;
 
 /** One check's look: always an answer, whatever it does. */
 export async function lookAt(check, cx) {

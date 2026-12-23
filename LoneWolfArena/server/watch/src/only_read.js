@@ -3,21 +3,27 @@
 // after another and refuses every other statement before it leaves this Worker.
 //
 // All that is asked in the same moment goes out together, as one batch: one call instead of a dozen, and D1 runs a batch
-// as one transaction, so sums that belong together are of the same moment. When one of them cannot be answered (a table
-// that is not there yet), each check's own statements go out again by themselves, so that only this one check is blind.
+// as one transaction, so sums that belong together are of the same moment. When that is not answered, each check's own
+// statements go out once more by themselves: a stumble of the database is over by then, and a table that is not there yet
+// makes only its own check blind.
 const READS = /^\s*SELECT\b/i;
 const WRITES = /;|\b(?:INSERT|UPDATE|DELETE|REPLACE|CREATE|DROP|ALTER|ATTACH|DETACH|PRAGMA|VACUUM|REINDEX|ANALYZE|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE)\b/i;
 
 /** The database is not bound to this Worker (wrangler.toml). */
 export class NotThere extends Error {}
 
+/** What the database says when a table is not there (yet). */
+export const MISSING = /no such (?:table|column)/i;
+const PAUSE_MS = 2000;                            // ... else it is asked again this long after
+
 /** Whether a statement only reads. */
 export const onlyReads = (sql) => READS.test(sql) && !WRITES.test(sql);
 
 export class Reader {
-  constructor(name, db) {
+  constructor(name, db, pauseMs = PAUSE_MS) {
     this.name = name;
     this.db = db ?? null;
+    this.pauseMs = pauseMs;
     this.waiting = [];
     this.calls = 0;                       // what this run cost: calls, and rows read as D1 counts them
     this.rows = 0;
@@ -39,10 +45,12 @@ export class Reader {
     try {
       this.answer(all, await this.send(all.flatMap((g) => g.list)));
     } catch (e) {
-      if (all.length === 1) {
+      const missing = MISSING.test(String(e?.message));
+      if (missing && all.length === 1) {
         all[0].no(e);
         return;
       }
+      if (!missing) await new Promise((go) => { setTimeout(go, this.pauseMs); });
       await Promise.all(all.map(async (g) => {
         try {
           this.answer([g], await this.send(g.list));

@@ -16,10 +16,10 @@ export default {
   after: ['api', 'login'],
   again: 24,
   says: {
-    full: ['No new player can come in: all {cap} accounts are taken.', 'Everybody who installs the game now is refused. Players who have an account play on.', 'In the panel: SETTINGS, "Most accounts", a higher number.'],
-    near: ['{n} of {cap} accounts are taken.', 'When they are all taken, new players are refused.', 'In the panel: SETTINGS, "Most accounts", a higher number.'],
+    full: ['No new player can come in: all {cap} accounts are taken.', 'Everybody who installs the game now is refused. Players who have an account play on.', 'In the panel: SETTINGS, PLAYER LIMIT, a higher number.'],
+    near: ['{n} of {cap} accounts are taken.', 'When they are all taken, new players are refused.', 'In the panel: SETTINGS, PLAYER LIMIT, a higher number.'],
   },
-  over: 'New players can come in again.',
+  over: 'There is room for new players again.',
   async look(cx) {
     const full = cx.kept('ledger');
     const [{ cfg }, [[r]]] = await Promise.all([
