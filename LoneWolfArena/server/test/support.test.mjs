@@ -268,6 +268,7 @@ describe('the words', () => {
       'میرے سکے ابھی تک نہیں آئے',
       'இன்னும் வரவில்லை, உதவுங்கள்',
       'Thanks 👍🏽 ❤️ 👨‍👩‍👧',
+      '\u2764\ufe0f\u200d\u{1f525} 1\ufe0f\u20e3 \u263a\ufe0e', // (an emoji mark and a joiner in a row)
       '<b>bold</b> & "quoted" <script>alert(1)</script>',
       'first line\nsecond line\n\nthird line',
     ];
@@ -283,10 +284,21 @@ describe('the words', () => {
       ['private\ue000use\u{f0000}', 'privateuse'],
       ['fill\u3164er\u115f\u{e0041}', 'filler'],
       ['a\u00a0\u2003\u3000b', 'a b'],
+      // (joiners and emoji marks that join nothing: at the start, after a space, a third one in a row)
+      ['\u200d one\u200d \u200ctwo\ufe0f', 'one\u200d two\ufe0f'],
+      ['one\n\u200c\n\ufe0ftwo', 'one\n\ntwo'],
+      ['a\u200d\u200d\u200c\ufe0fb', 'a\u200d\u200db'],
+      ['\u2800one\u2800 \u2800two', 'one two'],
     ]) assert.equal(cleanWords(raw, 1, 500), want, JSON.stringify(raw));
     assert.equal(cleanWords('x'.repeat(500), 10, 500), 'x'.repeat(500));
     assert.equal(cleanWords('😀'.repeat(500), 10, 500), '😀'.repeat(500), 'characters are counted, not their halves');
     for (const v of ['x'.repeat(501), 'x'.repeat(9), ' \n '.repeat(50), '\u200b'.repeat(50), '', undefined, null, 5, ['a'], {}]) assert.equal(cleanWords(v, 10, 500), null, String(v).slice(0, 20));
+    // nothing to read is no message, no answer, and no nine letters more beside one
+    for (const v of ['\u200d', '\u200c', '\ufe0e', '\ufe0f', '\u2800', '\u200d ', '\u200c\n', '\u200d\ufe0f\u2800']) {
+      for (const [words, min, max] of [[v.repeat(50), 10, 500], [v, 1, 800], [`a${v.repeat(50)}`, 10, 500]]) {
+        assert.equal(cleanWords(words, min, max), null, Buffer.from(words).toString('hex').slice(0, 40));
+      }
+    }
   });
 
   test('what a body may be: 400 "bad" for its words, topic or id; the version and the phone are never a reason', async () => {

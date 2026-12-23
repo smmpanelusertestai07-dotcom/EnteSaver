@@ -66,6 +66,10 @@ async function needOn(cx) {
 // halves of a character. Kept: the line break, the joiners U+200C and U+200D (Indian scripts and
 // emoji are written with them) and the two emoji marks U+FE0E and U+FE0F.
 const UNSEEN = /(?![\n\t\u200c\u200d\ufe0e\ufe0f])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Default_Ignorable_Code_Point}]/gu;
+// ... but only where they join something: one at the start or after a space goes, and in a row the
+// third and what follows, so that words nobody can see are no message. (U+2800, the blank of Braille,
+// is a space.)
+const LOOSE = /(^|[\s\u2800]|[\u200c\u200d\ufe0e\ufe0f]{2})[\u200c\u200d\ufe0e\ufe0f]+/g;
 
 /**
  * Typed text as a ticket keeps it, the player's and the team's (admin/src/support.js): plain text,
@@ -77,7 +81,8 @@ export function cleanWords(v, min, max) {
   const t = v
     .replace(/\r\n?|[\v\f\u0085\u2028\u2029]/g, '\n')
     .replace(UNSEEN, '')
-    .replace(/[^\S\n]+/g, ' ')
+    .replace(LOOSE, '$1')
+    .replace(/(?:[^\S\n]|\u2800)+/g, ' ')
     .replace(/ ?\n ?/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
