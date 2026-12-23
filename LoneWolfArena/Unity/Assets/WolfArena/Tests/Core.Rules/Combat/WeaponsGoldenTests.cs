@@ -200,9 +200,22 @@ namespace WolfArena.Core.Rules.Tests
             }
         }
 
+        /// The guns whose shot is their own in Unity (Tools/ported_from/unity_only.txt); Godot plays them with another gun's at a pitch.
+        static readonly Dictionary<string, string> OWN_SHOTS = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "ak", "ak_shot" }, { "groza", "groza_shot" }, { "bizon", "bizon_shot" }, { "lever", "lever_shot" }, { "m1917", "m1917_shot" },
+            { "sidearm", "sidearm_shot" }, { "kar98k", "kar98k_shot" }, { "sks", "sks_shot" },
+        };
+
         static void FieldIs(WeaponDef d, string key, object want)
         {
             string what = d.Id + " " + key;
+            if (OWN_SHOTS.TryGetValue(d.Id, out string shot) && (key == "sound" || key == "pitch"))
+            {
+                Assert.That(d.Sound, Is.EqualTo(shot), what);
+                Assert.That(d.Pitch, Is.EqualTo(1.0), what);
+                return;
+            }
             switch (key)
             {
                 case "name": Assert.That(d.Name, Is.EqualTo(S(want)), what); return;

@@ -796,6 +796,20 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
+        public void WhereAllHaveTheSameGunAShotOutOfSightIsHeardAsThatGuns([Values(false, true)] bool roomsOneGun)
+        {
+            if (roomsOneGun)
+                Welcome(MatchMode.Duo, gunMode: GunMode.Fixed, gun: 11);
+            else
+                Welcome(MatchMode.Solo);
+            Roster((0, 0, "WOLF"), (1, 1, "RIVAL"));
+            ToRoundOnesFight(gun: 11);
+            arena.TellNoise(new MatchNoise { What = NoiseWhat.Gunshot, X = -8, Y = 0, Z = 4 });
+            Assert.That(audio.Calls, Has.Member("PlayAt kar98k_shot 2"));
+            Assert.That(audio.Calls, Has.No.Member("PlayAt " + OnlineArenaView.NOISE_SHOT_SOUND + " 2"));
+        }
+
+        [Test]
         public void TheOwnShotKicksTheAimAndSoundsAsPerformShotDoes()
         {
             Duo();

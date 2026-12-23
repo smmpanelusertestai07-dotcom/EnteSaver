@@ -31,6 +31,7 @@ namespace WolfArena.Game.Tests
             Audio.IsPlaying = s => s != null && playing.Contains(s);
             Audio.PlayedTo = s => s != null && playedTo.TryGetValue(s, out int at) ? at : 0;
             Audio.OutputRate = () => outRate;
+            Audio.NextTake = (last, count) => 0;        // (a shot by its own name)
             UnityVoiceIo.SfxPeak = null;
             audio = Audio.CreateForTests();
         }
@@ -47,6 +48,7 @@ namespace WolfArena.Game.Tests
             Audio.IsPlaying = Audio.DefaultIsPlaying;
             Audio.PlayedTo = Audio.DefaultPlayedTo;
             Audio.OutputRate = Audio.DefaultOutputRate;
+            Audio.NextTake = Audio.DefaultNextTake;
             UnityVoiceIo.SfxPeak = null;
         }
 

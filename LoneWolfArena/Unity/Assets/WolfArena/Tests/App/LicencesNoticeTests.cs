@@ -86,7 +86,7 @@ namespace WolfArena.App.Tests
         {
             string text = Licences.Text();
             var order = new List<string> { Licences.GAME + "\n\n", Licences.CHARACTER + "\n\n", Licences.FONTS + "\n",
-                GStr.StripEdges(FontLicence()) + "\n\n", Licences.BODIES + "\n\n", Licences.PICTURES + "\n\n",
+                GStr.StripEdges(FontLicence()) + "\n\n", Licences.BODIES + "\n\n", Licences.PICTURES + "\n\n", Licences.SOUNDS + "\n\n",
                 Licences.ENGINE + "\n\n", Licences.COMPONENTS + "\n" };
             foreach (Licences.Entry e in Licences.ENTRIES)
             {
@@ -319,7 +319,7 @@ namespace WolfArena.App.Tests
             titles.AddRange(Licences.TEXT_TITLES);
             titles.Add(Licences.UNICODE_TITLE);
             Assert.That(pages.ConvertAll(p => p.title), Is.EqualTo(titles));
-            Assert.That(pages[0].text, Is.EqualTo(string.Join("\n\n", Licences.GAME, Licences.CHARACTER, Licences.BODIES, Licences.PICTURES,
+            Assert.That(pages[0].text, Is.EqualTo(string.Join("\n\n", Licences.GAME, Licences.CHARACTER, Licences.BODIES, Licences.PICTURES, Licences.SOUNDS,
                 Licences.FONTS, Licences.ENGINE)));
             Assert.That(pages[2].text, Is.EqualTo(GStr.StripEdges(FontLicence())));
             var said = new HashSet<string>();

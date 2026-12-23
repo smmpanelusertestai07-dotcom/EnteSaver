@@ -558,7 +558,7 @@ namespace WolfArena.Game.Tests
             Assert.That(audio.Calls, Is.EqualTo(new[] { "Play dry_click -6" }));
             p.Tick();
             Assert.That(p.Reloading, Is.True, "_try_fire: an empty magazine reloads");
-            Assert.That(audio.Calls.Last(), Is.EqualTo("PlayAt reload_mag -4"));
+            Assert.That(audio.Calls.Last(), Is.EqualTo("PlayAt reload_ar -4"));
             p.SetFiring(false);
             int ticks = 1;
             while (p.Reloading && ticks < 400)
@@ -796,6 +796,51 @@ namespace WolfArena.Game.Tests
             Assert.That(arena.Player.Trace(new Vector3(490f, 50f, 0f), Vector3.right, 100f, Layers.HitscanMask, out RaycastHit hit), Is.True);
             Assert.That(hit.collider.name, Is.EqualTo("FighterCombatTests box 0"));
             Assert.That(hit.distance, Is.EqualTo(9.9f).Within(1e-3f));
+        }
+
+        [Test]
+        public void TheReloadsSoundStopsWhenTheReloadIsGivenUp()
+        {
+            Audio sounds = Audio.CreateForTests();
+            try
+            {
+                Services.Register<IAudio>(sounds);
+                Player p = arena.Player;
+                void Reload()
+                {
+                    p.Weapon().Ammo = 1;
+                    Assert.That(p.StartReload(), Is.True);
+                    Assert.That(p.ReloadSoundPlaying, Is.True);
+                }
+                Assert.That(p.ReloadSoundPlaying, Is.False);
+                Reload();
+                p.SwitchWeapon(Weapons.FISTS);
+                Assert.That(p.ReloadSoundPlaying, Is.False, "switch_weapon");
+                p.SwitchWeapon(Weapons.GUN);
+                p.TakeDamage(100.0, "zone", null, p.transform.position, "zone");
+                Reload();
+                p.UseMedkit();
+                Assert.That(p.Healing, Is.True);
+                Assert.That(p.ReloadSoundPlaying, Is.False, "start_heal");
+                p.CancelHeal();
+                Reload();
+                p.TakeDamage(500.0, "zone", null, p.transform.position, "zone");
+                Assert.That(p.Alive, Is.False);
+                Assert.That(p.ReloadSoundPlaying, Is.False, "die");
+                p.ResetForRound(map.SpawnA, map.SpawnAYaw);
+                Reload();
+                p.ResetForRound(map.SpawnA, map.SpawnAYaw);
+                Assert.That(p.ReloadSoundPlaying, Is.False, "reset_for_round");
+                Reload();
+                p.SetLoadout("sg");
+                Assert.That(p.ReloadSoundPlaying, Is.False, "set_loadout: the training ground's CHANGE GUN");
+            }
+            finally
+            {
+                sounds.Shutdown();
+                UnityEngine.Object.DestroyImmediate(sounds.gameObject);
+                Services.Register<IAudio>(audio);
+            }
         }
 
         [Test]
