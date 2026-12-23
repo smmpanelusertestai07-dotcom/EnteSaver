@@ -123,6 +123,8 @@ test('what is well, what is to be known, and what is wrong', () => {
   const shut = (more) => state({ match: { ...MATCH, procs: [proc({ state: 'late', late: 0.9, ...more }), proc({ state: 'late', late: 0, rooms: 0, players: 0 })] } });
   assert.deepEqual([{ rooms: 0, players: 0 }, {}, { rooms: 0, players: 0, up_s: 40 }, { rooms: 0, players: 0, state: 'on' }].map((more) => level(shut(more), 'pace')), ['bad', 'look', 'look', 'look']);
   assert.match(look(shut({ rooms: 0, players: 0 }), NOW).find(([, w]) => w === 'pace')[2], /no new match.*order restart/i);
+  const says = (more) => look(state({ match: { ...MATCH, ...more } }), NOW).find(([, w]) => w === 'matches')[2];
+  assert.deepEqual([{ duel_gun: 'deal' }, { duel_gun: 'pick' }, {}].map((more) => /the server deals the gun/.test(says(more))), [true, false, false]);
   // (the last day before a leap second, the clock's program says so instead of Normal: the time is right all the same)
   assert.equal(level(state({}, ['-0.000001234 Normal', '-0.000001234 Insert second']), 'clock'), 'ok');
   assert.match(look(state({}, ['-0.000001234 Normal', '0.000000000 Not synchronised']), NOW).find(([, w]) => w === 'clock')[2], /not synchronised/i);
@@ -205,17 +207,17 @@ test('a box that somebody saved from a browser opens as well', async () => {
 test('order: eight lines, signed; limits are sealed for the one machine, and none of them shows', async () => {
   const { dir } = await tool(['nothing']);
   writeFileSync(join(dir, 'house-g1.json'), JSON.stringify({ v: 1, name: 'g1', own: OWN.pub }));
-  writeFileSync(join(dir, 'values'), '# hidden\nMATCH_FULL_AT=75\nROOM_LIMITS={"BUCKET_RATE": 71, "MEASURE": {"A": 1.5}}\n');
+  writeFileSync(join(dir, 'values'), '# hidden\nMATCH_FULL_AT=75\nROOM_LIMITS={"BUCKET_RATE": 71, "MEASURE": {"A": 1.5}}\nDUEL_GUN=deal\n');
   const out = join(dir, 'g1.txt');
   const r = await tool(['order', 'g1', 'limits', '--values', join(dir, 'values'), '--out', out]);
   assert.equal(r.code, 0, r.said);
   const text = readFileSync(out, 'utf8');
   const lines = text.split('\n');
   assert.deepEqual(lines.slice(0, 6), ['house 1', `number ${AT}`, 'machine g1', `from ${AT - 120}`, `until ${AT + 86400}`, 'when quiet']);
-  assert.equal(open(OWN.key, 'limits of g1', lines[6].split(' ')[2]).toString(), 'MATCH_FULL_AT=75\nROOM_LIMITS=\'{"BUCKET_RATE":71,"MEASURE":{"A":1.5}}\'\n');
+  assert.equal(open(OWN.key, 'limits of g1', lines[6].split(' ')[2]).toString(), 'MATCH_FULL_AT=75\nROOM_LIMITS=\'{"BUCKET_RATE":71,"MEASURE":{"A":1.5}}\'\nDUEL_GUN=deal\n');
   assert.ok(verify(OP.sign.pub, text.slice(0, text.indexOf('signed')), lines[7].slice(7)));
   assert.ok(!`${text}${r.said}`.includes('BUCKET'));
-  for (const wrong of ['MATCH_FULL_AT=20', 'ROOM_LIMITS={"a":"$(id)"}', 'ROOM_LIMITS={', 'MATCH_PROCS=2']) {
+  for (const wrong of ['MATCH_FULL_AT=20', 'ROOM_LIMITS={"a":"$(id)"}', 'ROOM_LIMITS={', 'MATCH_PROCS=2', 'DUEL_GUN=x', 'DUEL_GUN=']) {
     writeFileSync(join(dir, 'values'), `${wrong}\n`);
     assert.equal((await tool(['order', 'g1', 'limits', '--values', join(dir, 'values'), '--out', out])).code, 1, wrong);
   }

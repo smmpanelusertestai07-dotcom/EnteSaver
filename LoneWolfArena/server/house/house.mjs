@@ -179,8 +179,9 @@ const COMMANDS = {
     if (!machine || !what) throw new Usage('order: for which machine, and what?');
     if (what === 'limits') {
       const lines = read(o.values ?? '', 'the file with the values (--values)').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => {
-        const [, k, v] = /^(MATCH_FULL_AT|ROOM_LIMITS)=(.*)$/.exec(l) ?? [];
+        const [, k, v] = /^(MATCH_FULL_AT|ROOM_LIMITS|DUEL_GUN)=(.*)$/.exec(l) ?? [];
         if (k === 'MATCH_FULL_AT' && /^(?:3\d|[4-8]\d|9[0-5])$/.test(v)) return `${k}=${v}`;
+        if (k === 'DUEL_GUN' && /^(?:pick|deal)$/.test(v)) return `${k}=${v}`;
         if (k === 'ROOM_LIMITS' && /^[A-Za-z0-9_":,.{}[\] -]*$/.test(v)) {
           try {
             if (JSON.parse(v)) return `${k}='${JSON.stringify(JSON.parse(v))}'`;
@@ -188,7 +189,7 @@ const COMMANDS = {
             // (said below, without the value)
           }
         }
-        throw new Stop(`a line of the values has not its form${k ? `: ${k}` : ''}: MATCH_FULL_AT=<30 to 95>, ROOM_LIMITS=<JSON on one line>`);
+        throw new Stop(`a line of the values has not its form${k ? `: ${k}` : ''}: MATCH_FULL_AT=<30 to 95>, DUEL_GUN=<pick or deal>, ROOM_LIMITS=<JSON on one line>`);
       });
       const m = JSON.parse(read(machineFile(o, machine), `the file of ${machine} (house.mjs box makes it)`));
       what = `limits ${seal(m.own, `limits of ${machine}`, lines.map((l) => `${l}\n`).join(''))}`;

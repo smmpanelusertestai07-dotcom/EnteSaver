@@ -84,7 +84,7 @@ case $WHAT in
   limits)
     { cat "$W/own.key"; echo "limits of $(val NAME)"; echo "$ARG"; } | once none house/seal.mjs open | take "$W/limits.new" || { rm -f "$W/limits.new"; fail 'they do not open: they were sealed for another machine'; }
     # (one line each, of characters that mean nothing to a shell or to compose)
-    if grep -vqxE "MATCH_FULL_AT=(3[0-9]|[4-8][0-9]|9[0-5])|ROOM_LIMITS='\{[]A-Za-z0-9_\":,.{} [-]*\}'" "$W/limits.new"; then
+    if grep -vqxE "MATCH_FULL_AT=(3[0-9]|[4-8][0-9]|9[0-5])|DUEL_GUN=(pick|deal)|ROOM_LIMITS='\{[]A-Za-z0-9_\":,.{} [-]*\}'" "$W/limits.new"; then
       rm -f "$W/limits.new"
       fail 'they have not the form they should have'
     fi

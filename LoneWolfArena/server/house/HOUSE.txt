@@ -115,8 +115,11 @@ ORDERS
     restart              the match server and the front once more
     join                 players may come (JOINING). Only when the machine's own match was good
     host <name>          another name. It has to lead here already. Then MATCH_NODE_URL too
-    limits --values <file>   numbers that are not public: lines MATCH_FULL_AT=<30 to 95> and ROOM_LIMITS=<JSON>. They
-                         are sealed for this one machine (the first file of JOINING has the key), and never shown
+    limits --values <file>   the match server's settings, some of them not public: lines MATCH_FULL_AT=<30 to 95>,
+                         ROOM_LIMITS=<JSON> and DUEL_GUN=<pick or deal> (deal: the server deals the gun of a quick 1 v 1;
+                         the Cloudflare host has its own setting of that name). The file is the whole of it: what is not
+                         in it is as when nobody has set it. It is sealed for this one machine (the first file of
+                         JOINING has the key), and never shown
     keys-gone, keys-again    the two keys out of the box, or into it for a day
     check                its own 1 v 1 once more; only while it is not joined
     load [solo,squad,br] HOW MANY PLAYERS IT HOLDS

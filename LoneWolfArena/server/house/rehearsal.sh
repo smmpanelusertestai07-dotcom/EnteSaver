@@ -131,9 +131,9 @@ ok 'with the same keys' is "$(sudo sha256sum "$W/keys.env")" "$before"
 part 'the orders'
 works check
 works restart
-printf 'MATCH_FULL_AT=60\nROOM_LIMITS={}\n' >"$D/values"
+printf 'MATCH_FULL_AT=60\nROOM_LIMITS={}\nDUEL_GUN=deal\n' >"$D/values"
 works limits --values "$D/values"
-ok 'the match server has them' is "$(sudo docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' house-match-1 | grep '^MATCH_FULL_AT=')" MATCH_FULL_AT=60
+ok 'the match server has them' is "$(sudo docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' house-match-1 | grep -E '^(MATCH_FULL_AT|DUEL_GUN)=' | sort | xargs)" 'DUEL_GUN=deal MATCH_FULL_AT=60'
 fails run $BEFORE
 works run "$COMMIT"
 works keys-gone

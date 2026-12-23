@@ -4,10 +4,12 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { newPair, open, seal, sign } from '../seal.mjs';
 import { orderOf } from '../start.mjs';
 import { API, HOST, machine, repository, up } from './machine.mjs';
 
+const SERVER = fileURLToPath(new URL('../..', import.meta.url));
 const now = () => Math.floor(Date.now() / 1000);
 let count = 0;
 /** An order for g1 as the operator writes it; more: what is different. */
@@ -163,7 +165,7 @@ test('host: another name, and back when no certificate comes for it', () => {
 test('limits: only this machine can open them, only in their form, and none of them shows', () => {
   const m = up();
   const own = m.read('own.pub').trim();
-  const values = "MATCH_FULL_AT=80\nROOM_LIMITS='{\"BUCKET_RATE\":71}'\n";
+  const values = "MATCH_FULL_AT=80\nROOM_LIMITS='{\"BUCKET_RATE\":71}'\nDUEL_GUN=deal\n";
   const r = give(m, order(m, `limits ${seal(own, 'limits of g1', values)}`));
   assert.equal(m.read('limits.env'), values);
   assert.equal(m.mode('limits.env'), '600');
@@ -172,6 +174,7 @@ test('limits: only this machine can open them, only in their form, and none of t
   for (const [what, why] of [
     [seal(newPair('seal').pub, 'limits of g1', values), /they do not open/], [seal(own, 'limits of g2', values), /they do not open/], [seal(own, 'limits of g1', 'MATCH_FULL_AT=20\n'), /not the form/],
     [seal(own, 'limits of g1', "ROOM_LIMITS='{}' MATCH_API_URL=x\n"), /not the form/], [seal(own, 'limits of g1', 'ROOM_LIMITS=\'{"a":"$(id)"}\'\n'), /not the form/], [seal(own, 'limits of g1', 'MATCH_PROCS=9\n'), /not the form/],
+    [seal(own, 'limits of g1', 'DUEL_GUN=dealt\n'), /not the form/],
   ]) {
     give(m, order(m, `limits ${what}`));
     assert.match(last(m), why);
@@ -179,6 +182,9 @@ test('limits: only this machine can open them, only in their form, and none of t
   }
   give(m, order(m, `limits ${seal(own, 'limits of g1', '')}`));
   assert.equal(m.read('limits.env'), '', 'and back to the code\'s own');
+  // and each of them is handed to the match server: without a word, it is as when nobody has set it
+  const overlays = ['world/many.yaml', 'house/house.yaml'].map((f) => readFileSync(join(SERVER, f), 'utf8')).join('');
+  for (const name of ['MATCH_FULL_AT', 'ROOM_LIMITS', 'DUEL_GUN']) assert.ok(overlays.includes(` ${name}: "\${${name}:-}"`), name);
 });
 
 test('the keys leave the box after a day or by an order, and come back by another', () => {

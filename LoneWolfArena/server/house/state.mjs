@@ -63,7 +63,7 @@ export function look(s, now) {
   else if (!procs.length) say(level(!stopped, true), 'matches', `the match server does not say how it is${s.why ? ` (${s.why})` : ''}`);
   else {
     const start = procs.filter((p) => p.state === 'start').length;
-    say(level(start === procs.length, start > 0), 'matches', `${sum('rooms')} rooms, ${sum('players')} players in ${procs.length} process${procs.length === 1 ? '' : 'es'}${start ? `, ${start} not ready` : ''}${s.most ? `; the most since ${day(s.most.since)}: ${s.most.players} players (${day(s.most.at)})` : ''}`);
+    say(level(start === procs.length, start > 0), 'matches', `${sum('rooms')} rooms, ${sum('players')} players in ${procs.length} process${procs.length === 1 ? '' : 'es'}${start ? `, ${start} not ready` : ''}${s.match.duel_gun === 'deal' ? '; the server deals the gun of a quick 1 v 1' : ''}${s.most ? `; the most since ${day(s.most.since)}: ${s.most.players} players (${day(s.most.at)})` : ''}`);
     // (a process whose timers come late takes no new room until ten calm seconds are over. All of them, and nobody plays: then every phone hears "full")
     const shut = !sum('rooms') && procs.every((p) => p.state === 'late' && Number(p.up_s) >= 60);
     say(level(shut || top('late') >= 5, top('late') >= 1 || procs.some((p) => p.state === 'late')), 'pace', `the busiest process ${n1(top('busy'))} % busy (full at ${s.match.full_at} %), ${n1(top('late'))} % of its ticks late, at worst ${Math.round(top('worst'))} ms${shut ? '. It takes no new match although nobody plays: does that stay for a minute, the order restart ends it' : ''}`);
