@@ -20,6 +20,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Threading;
+using NUnit.Framework;
 using NUnit.Framework.Api;
 using NUnit.Framework.Interfaces;
 using NUnit.Framework.Internal;
@@ -165,13 +166,15 @@ namespace WolfArena.Goldens
         /// marked <see cref="LeftOut"/>) through NUnit, in the culture of the calling thread, and returns how each suite
         /// did, in the order they finished; <paramref name="finished"/> hears each one as it ends (on NUnit's thread).
         /// What failed outside every suite (the tests did not load, a [SetUpFixture] failed) is one more failed result,
-        /// named after the assembly. An assembly with no test in the category gives none.
+        /// named after the assembly; a suite whose own tests did not load is a failed one too. An assembly with no test in
+        /// the category gives none.
         /// </summary>
         public static List<SuiteResult> Run(Assembly assembly, string category, Action<SuiteResult> finished = null)
         {
             var listener = new SuiteListener(finished);
             string name = assembly.GetName().Name;
             var runner = new NUnitTestAssemblyRunner(new DefaultTestAssemblyBuilder());
+            var filter = new SuiteFilter(category);
             // Unity's NUnit lets a host take over how test classes are made and test methods called (the Test
             // Framework does, for its own run on the Editor's main thread). This run is NUnit's own, on a thread of
             // its own, as on the phone: plain construction and calls; the host's hooks are put back after it.
@@ -179,10 +182,10 @@ namespace WolfArena.Goldens
             Func<Func<object>, object> methodHook = Reflect.MethodCallWrapper;
             Reflect.ConstructorCallWrapper = null;
             Reflect.MethodCallWrapper = null;
+            ITest tree;
             ITestResult all;
             try
             {
-                ITest tree;
                 try
                 {
                     tree = runner.Load(assembly, new Dictionary<string, object>());
@@ -197,7 +200,7 @@ namespace WolfArena.Goldens
                     listener.Add(new SuiteResult(name, 0, 1, 0, "its tests did not load: " + OneLine(tree.Properties.Get(PropertyNames.SkipReason) as string)));
                     return listener.Results;
                 }
-                all = runner.Run(listener, new SuiteFilter(category));
+                all = runner.Run(listener, filter);
             }
             finally
             {
@@ -210,7 +213,72 @@ namespace WolfArena.Goldens
                 int fail = Math.Max(1, all.FailCount - counted);
                 listener.Add(new SuiteResult(name, 0, fail, 0, OneLine(all.Message)));
             }
+            foreach (ITest lost in NotLoaded(tree, filter))
+            {
+                if (Marked(lost.TypeInfo.Type, category))
+                    listener.Add(new SuiteResult(lost.FullName, 0, 1, 0, "its tests did not load: " + WhyNotLoaded(lost)));
+            }
             return listener.Results;
+        }
+
+        /// <summary>
+        /// The test classes under <paramref name="test"/> that NUnit could not load: an attribute of the class or of one of
+        /// its tests threw, as one does whose code the build left out of the app. NUnit keeps neither its tests nor its
+        /// categories then, so <paramref name="filter"/> does not find such a class any more: it would be gone from a run
+        /// that looks green.
+        /// </summary>
+        static IEnumerable<ITest> NotLoaded(ITest test, ITestFilter filter)
+        {
+            if (test is TestFixture)
+            {
+                if (test.RunState == RunState.NotRunnable && !filter.Pass(test))
+                    yield return test;
+                yield break;
+            }
+            foreach (ITest child in test.Tests)
+            {
+                foreach (ITest lost in NotLoaded(child, filter))
+                    yield return lost;
+            }
+        }
+
+        /// <summary>Is the class, or a test of it, in the category? (Its own attributes say it, not NUnit; when they cannot be
+        /// read either, it is: better one failure too many than a suite nobody misses.)</summary>
+        static bool Marked(Type suite, string category)
+        {
+            try
+            {
+                if (Has(suite, category))
+                    return true;
+                foreach (MethodInfo test in suite.GetMethods())
+                {
+                    if (Has(test, category))
+                        return true;
+                }
+                return false;
+            }
+            catch (Exception)
+            {
+                return true;
+            }
+        }
+
+        static bool Has(MemberInfo member, string category)
+        {
+            foreach (CategoryAttribute mark in member.GetCustomAttributes(typeof(CategoryAttribute), true))
+            {
+                if (mark.Name == category)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>NUnit's reason, without the calls under it: they would fill the line.</summary>
+        static string WhyNotLoaded(ITest suite)
+        {
+            string why = suite.Properties.Get(PropertyNames.SkipReason) as string ?? "";
+            int calls = why.IndexOf("\n  at ", StringComparison.Ordinal);
+            return OneLine(calls < 0 ? why : why.Substring(0, calls));
         }
 
         /// <summary>"&lt;test&gt;: &lt;message&gt;" of the first test under <paramref name="result"/> that failed, or the

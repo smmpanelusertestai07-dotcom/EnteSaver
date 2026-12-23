@@ -25,6 +25,9 @@ namespace WolfArena.EditorTools.Tests
 
         const string SamplePrefix = "[LoneWolf] golden WolfArena.EditorTools.Tests.GoldenRunnerSamples.";
 
+        /// <summary>What a sample whose attribute throws while NUnit reads it says (NotInTheAppAttribute).</summary>
+        const string NotLoaded = "An exception was thrown while loading the test. System.MissingMethodException: the build left it out";
+
         CultureInfo culture, uiCulture, defaultCulture, defaultUiCulture;
         string temp;
 
@@ -111,8 +114,10 @@ namespace WolfArena.EditorTools.Tests
             Assert.That(lines, Is.EqualTo(new[]
             {
                 SamplePrefix + "AllPass PASS 4 / FAIL 0",
+                SamplePrefix + "DoesNotLoad PASS 0 / FAIL 1 its tests did not load: " + NotLoaded,
                 SamplePrefix + "InGerman PASS 2 / FAIL 0",
                 SamplePrefix + "OneFails PASS 1 / FAIL 1 Second: Expected: 2 But was: 3",
+                SamplePrefix + "OneMarkedTestDoesNotLoad PASS 0 / FAIL 1 its tests did not load: " + NotLoaded,
                 SamplePrefix + "OnlyOneTestMarked PASS 1 / FAIL 0",
                 SamplePrefix + "SetUpThrows PASS 0 / FAIL 2 A: OneTimeSetUp: System.InvalidOperationException : no fixture here",
                 SamplePrefix + "Skips PASS 1 / FAIL 0 / SKIP 1",
@@ -137,7 +142,7 @@ namespace WolfArena.EditorTools.Tests
         {
             // A run that selects their category by hand finds them all ignored; no category, nothing at all.
             List<string> lines = RunSamples(GoldenRun.Culture, new List<string>(), false);
-            Assert.That(lines.Count, Is.EqualTo(7));
+            Assert.That(lines.Count, Is.EqualTo(9));
             Assert.That(lines, Has.All.Contains(" PASS 0 / FAIL 0"));
             Switch.Armed = true;
             Assert.That(GoldenRun.Run(typeof(Switch).Assembly, "NoSuchCategory"), Is.Empty);
