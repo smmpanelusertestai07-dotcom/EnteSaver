@@ -266,6 +266,41 @@ describe('a ticket', () => {
     assert.deepEqual(said(await get(env, c, '/v1/support')), [403, 'blocked']);
     audit(env);
   });
+
+  test('a phone whose account was deleted and that began again: its new tickets go where its new player goes, and nobody of before reads them', async () => {
+    clock.set(T0);
+    const env = makeEnv({}, ON);
+    const [phone, before, after] = [new Player('PHONE'), new Player('BEFORE'), new Player('AFTER')];
+    const drop = (p) => env.DB.db.prepare('DELETE FROM accounts WHERE id = ?').run(p.id);
+    const move = async (code, to) => {
+      setCfg(env, 'support', false);
+      assert.equal((await post(env, to, '/v1/recover', { code })).status, 200);
+      setCfg(env, 'support', true);
+      clock.add(MIN);
+    };
+    const code = (await hello(env, phone)).body.recovery;
+    await hello(env, before);
+    await move(code, before);
+    // the team deletes the closed account; the phone's next player writes, and moves to another phone
+    drop(phone);
+    const code2 = (await hello(env, phone)).body.recovery;
+    await write(env, phone, { words: 'I play on this phone now.' });
+    assert.deepEqual((await mine(env, before)).tickets, []);
+    await hello(env, after);
+    await move(code2, after);
+    assert.deepEqual((await mine(env, before)).tickets, [], 'he left that phone long ago');
+    assert.deepEqual([row(env, 1).pid, (await mine(env, after)).tickets.map((t) => t.id), row(env, 1).pid], [phone.id, [1], after.id]);
+    // the other way round: the account he moved to is gone, and that phone begins again
+    const [old, next] = [new Player('OLD'), new Player('NEXT')];
+    const code3 = (await hello(env, old)).body.recovery;
+    await hello(env, next);
+    const { id } = (await write(env, old)).body;
+    await move(code3, next);
+    drop(next);
+    await hello(env, next);
+    assert.deepEqual((await mine(env, next)).tickets, []);
+    assert.equal(row(env, id).pid, old.id);
+  });
 });
 
 describe('the words', () => {

@@ -214,12 +214,14 @@ export const moveTickets = (db, from, op, to) =>
   db.prepare('UPDATE support_tickets SET pid = ?3 WHERE pid = ?1 AND EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND op = ?2)').bind(from, op, to);
 
 // Those of a move made while `support` was off come at his first look: the recover_in row in his
-// ledger names the account he came from, and so on back from that one. Rows of an earlier life of an
-// id (one the panel deleted, back since) do not count. (CROSS JOIN: in this order, so only his own
-// rows of the ledger are read.)
-const WAS = (pid) => `(WITH RECURSIVE was (id) AS (SELECT ${pid} UNION SELECT l.ref FROM was CROSS JOIN accounts a ON a.id = was.id
-      CROSS JOIN ledger l ON l.pid = a.id AND l.kind = 'recover_in' AND l.at >= a.created LIMIT 20)
-    SELECT was.id FROM was CROSS JOIN accounts a ON a.id = was.id WHERE a.closed = 1 AND a.moved_to <> '')`;
+// ledger names the account he came from, followed while that one says itself that it moved to his, and
+// so on back from it. An id that began again (the panel deleted its account, the phone came back) is
+// another player's: neither its rows from before nor where it moves to since are followed. (CROSS JOIN:
+// in this order, so only his own rows of the ledger are read.) His own id is the first.
+const WAS = (pid) => `(WITH RECURSIVE was (id) AS (SELECT ${pid} UNION SELECT o.id FROM was CROSS JOIN accounts a ON a.id = was.id
+      CROSS JOIN ledger l ON l.pid = a.id AND l.kind = 'recover_in' AND l.at >= a.created
+      CROSS JOIN accounts o ON o.id = l.ref AND o.moved_to = a.id LIMIT 20)
+    SELECT id FROM was)`;
 const MOVED_SQL = `UPDATE support_tickets SET pid = ?1 WHERE pid <> ?1 AND pid IN ${WAS('?1')}`;
 const TICKETS = `SELECT id, topic, ref, state, at, upd, unread FROM support_tickets WHERE pid = ?1 ORDER BY upd DESC, id DESC LIMIT ${TICKETS_SHOWN}`;
 const TALK_SQL = `SELECT m.ticket, m.who, m.at, m.words FROM (${TICKETS}) t JOIN support_msgs m ON m.ticket = t.id
@@ -288,7 +290,7 @@ export async function supportRead(cx) {
  * is another account, else gone, with all their words.
  */
 export function dropTickets(pid, home, gate) {
-  const his = `(SELECT id FROM support_tickets WHERE pid = ${pid} OR pid IN ${WAS(pid)})`;
+  const his = `(SELECT id FROM support_tickets WHERE pid IN ${WAS(pid)})`;
   return [
     `UPDATE support_tickets SET pid = ${home} WHERE id IN ${his} AND ${home} <> ${pid} AND ${gate}`,
     `DELETE FROM support_msgs WHERE ticket IN ${his} AND ${gate}`,
