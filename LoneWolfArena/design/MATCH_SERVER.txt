@@ -1003,17 +1003,18 @@ TICKETS
     paid room    {q, proto, numbers, tid, outfit?}: a started PAID CUSTOM challenge of the caller
     leave        {leave: true}: out of the queue, the custom room and the seat, on every host
   q is the search's random id (MATCHMAKING); group the accounts of the caller's group, itself in it.
-  The body is at most 8 KB (8,192 bytes: src/match.js TICKET_MAX; most other calls take 4 KB,
+  The body is at most 16 KB (16,384 bytes: src/match.js TICKET_MAX; most other calls take 4 KB,
   SERVER.txt AUTH); past it 413 "big", read no further. The largest ask this contract allows, each
-  field in its form at its longest (q 64, group 4, outfit 64, code 6, rules 400, tid, blocked and
-  friends 50 ids each, integrity 79) and every character of outfit and rules written as a 6-byte
-  \u escape, is 6,784 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character) at most
-  5,392. So a custom room's ask with both lists and a long rules text always reaches its checks
+  field in its form at its longest (q 64, group 4, outfit 64, code 6, rules 400, tid, blocked 200
+  and friends 50 ids, integrity 79) and every character of outfit and rules written as a 6-byte
+  \u escape, is 12,034 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character) at most
+  10,642. So a custom room's ask with both lists and a long rules text always reaches its checks
   (at 4 KB it could get 413 first).
   Every ask but leave may also carry who the player may meet (MATCHMAKING: BLOCKS AND FRIENDS
   ONLY), each field optional; an old phone sends none and nothing changes for it:
     blocked          the player's block list: a list of account ids (32 lowercase hex each), at
-                     most 50 (the games keep 50 blocks at most), a repeated id counted once
+                     most 200 (the Unity game keeps 200 blocks at most, the Godot game 50), a
+                     repeated id counted once
     challenges_from  his DUEL CHALLENGES FROM, as the games keep it: 0 EVERYONE, 1 FRIENDS ONLY,
                      2 NOBODY (absent: 0)
     friends          his friends: a list of account ids as blocked, at most 50 (the games keep 50
@@ -1395,7 +1396,8 @@ HOSTS AND STORAGE (free first)
   matchmaker (POST /v1/mm) and a host reports to wa-api (POST /v1/match/report). Each carries
   X-WAM-Ts (unix ms) and X-WAM-Sig = base64url(HMAC-SHA256(the host's key, "WAM1\n" method "\n"
   path "\n" ts "\n" the body's SHA-256 in hex)); the receiver takes a time within 60 s of its own
-  clock only, and an ask of at most 16 KB. A copy sent again within the 60 s changes nothing: an ask
+  clock only, and an ask of at most 16 KB (src/host/mm.js MAX_ASK; the largest, a team's search with
+  200 blocks and 50 friends, is 9.6 KB: test/ask_size.test.mjs). A copy sent again within the 60 s changes nothing: an ask
   answers the same seat again, a report carries its own id. Each host has a key of its own, at
   least 32 characters: MATCH_SERVER_KEY_CF (a wrangler secret of wa-match; it makes the room passes
   too) and MATCH_SERVER_KEY_NODE (the Node host's environment); wa-api holds both, signs an ask with

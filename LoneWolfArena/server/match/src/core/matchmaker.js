@@ -52,7 +52,7 @@ export const MM = {
   WAITING: 5000,             // players waiting at most, all buckets together
   SEATS: 100000,             // seats kept at most (the oldest go first)
   MADE: 10000,               // paid rooms remembered at most (the oldest go first)
-  BLOCKED_MAX: 50,           // accounts in an ask's block list (the games keep 50 blocks at most)
+  BLOCKED_MAX: 200,          // accounts in an ask's block list (the game keeps so many blocks at most; wa-api reads this)
   FRIENDS_MAX: 50,           // accounts in an ask's friends-only list (the games keep 50 friends at most)
   STARTS: 8,                 // with lists in a bucket: the oldest groups a room is tried around, each ask
 };

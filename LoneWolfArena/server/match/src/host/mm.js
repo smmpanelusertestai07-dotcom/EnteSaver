@@ -13,7 +13,7 @@ import { MODE } from '../core/codec.js';
 import { MM, Matchmaker, askOf } from '../core/matchmaker.js';
 
 export const MM_PATH = '/v1/mm';
-export const MAX_ASK = 16384;              // bytes of one ask, at most
+export const MAX_ASK = 16384;              // bytes of one ask, at most (the largest, 200 blocks and 50 friends in it: 9,553)
 const SECOND = 1000, LATE = 2000;          // the host's word comes every second; later than this, the machine stood still
 
 export function randomHex(bytes) {
