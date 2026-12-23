@@ -24,6 +24,7 @@ namespace WolfArena.UI
 
         int pointer = NONE;
         Vector2 last;
+        Touch[] touches = new Touch[10];   // the frame's (kept: Poll allocates nothing)
 
         /// <summary>_drag_index: the pointer that turns the hero now, NONE when none.</summary>
         public int Pointer => pointer;
@@ -76,27 +77,47 @@ namespace WolfArena.UI
         public float Poll(Lobby lobby)
         {
             var vs = new Vector2(Screen.width, Screen.height);
-            float dx = 0f;
-            if (Input.touchCount > 0)
-            {
-                for (int i = 0; i < Input.touchCount; i++)
-                {
-                    var t = Input.GetTouch(i);
-                    if (t.phase == TouchPhase.Began)
-                        Down(lobby, t.fingerId, t.position, vs);
-                    else if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled)
-                        Up(t.fingerId);
-                    else if (t.phase == TouchPhase.Moved)
-                        dx += Move(t.fingerId, t.position);
-                }
+            int count = Input.touchCount;
+            if (count > touches.Length)
+                touches = new Touch[count];
+            for (int i = 0; i < count; i++)
+                touches[i] = Input.GetTouch(i);
+            float dx = Touches(lobby, touches, count, vs);
+            if (count > 0)
                 return dx;
-            }
             if (Input.GetMouseButtonDown(0))
                 Down(lobby, MOUSE, Input.mousePosition, vs);
             else if (pointer == MOUSE && !Input.GetMouseButton(0))
                 Up(MOUSE);
             else if (pointer == MOUSE)
                 dx = Move(MOUSE, Input.mousePosition);
+            return dx;
+        }
+
+        /// <summary>One frame of the screen's touches, the first `count` of `now` (began: Down, moved: Move, ended or cancelled:
+        /// Up). A finger that is not among them has gone without a lift (the app in the background, the screen off, a call): it
+        /// is up, as in the match's controls (TouchRouter). Returns how far across the drag went.</summary>
+        public float Touches(Lobby lobby, Touch[] now, int count, Vector2 vs)
+        {
+            bool gone = pointer != NONE && pointer != MOUSE;
+            for (int i = 0; gone && i < count; i++)
+                gone = now[i].fingerId != pointer;
+            if (gone)
+                pointer = NONE;
+            float dx = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                Touch t = now[i];
+                if (t.phase == TouchPhase.Began)
+                {
+                    Up(t.fingerId);         // (gone and there again between two frames)
+                    Down(lobby, t.fingerId, t.position, vs);
+                }
+                else if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled)
+                    Up(t.fingerId);
+                else if (t.phase == TouchPhase.Moved)
+                    dx += Move(t.fingerId, t.position);
+            }
             return dx;
         }
     }

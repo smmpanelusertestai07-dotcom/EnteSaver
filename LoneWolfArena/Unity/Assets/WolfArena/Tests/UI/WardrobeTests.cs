@@ -557,6 +557,47 @@ namespace WolfArena.UI.Tests
             Assert.That(drag.Down(view, 2, At(0.9f, 0.3f), VIEW), Is.True, "the popup gone");
         }
 
+        static Touch Finger(int id, TouchPhase phase, Vector2 at) => new Touch { fingerId = id, phase = phase, position = at };
+
+        /// <summary>A touch that is gone without a lift (the app in the background, the screen off, a call) is up, as in the match's
+        /// controls (TouchRouter): the next finger turns the hero, and a finger with the same number from its own place (it
+        /// turned him by the whole way from the old one).</summary>
+        [Test]
+        public void AFingerThatIsGoneWithoutALiftTurnsTheHeroNoMore()
+        {
+            var view = Make();
+            var drag = new HeroDrag();
+            Vector2 p = At(0.35f, 0.5f), q = At(0.6f, 0.4f);
+            float Frame(params Touch[] now) => drag.Touches(view, now, now.Length, VIEW);
+            Assert.That(Frame(Finger(0, TouchPhase.Began, p)), Is.EqualTo(0f));
+            Assert.That(Frame(Finger(0, TouchPhase.Moved, p + new Vector2(40f, 0f))), Is.EqualTo(40f));
+            Assert.That(Frame(Finger(0, TouchPhase.Stationary, p + new Vector2(40f, 0f))), Is.EqualTo(0f));
+            Assert.That(drag.Pointer, Is.EqualTo(0), "it rests on the screen");
+            // the app went away under the finger: no word of its lift
+            Assert.That(Frame(), Is.EqualTo(0f));
+            Assert.That(drag.Pointer, Is.EqualTo(HeroDrag.NONE), "gone: up");
+            Frame(Finger(1, TouchPhase.Began, q));
+            Assert.That(drag.Pointer, Is.EqualTo(1), "another finger turns him");
+            Assert.That(Frame(Finger(1, TouchPhase.Moved, q - new Vector2(15f, 0f))), Is.EqualTo(-15f));
+            // gone, and in the same frame another one is there
+            Frame(Finger(2, TouchPhase.Began, p));
+            Assert.That(drag.Pointer, Is.EqualTo(2), "the one that is there");
+            // its number again at once: a new finger, from its own place
+            Assert.That(Frame(Finger(2, TouchPhase.Began, q)), Is.EqualTo(0f));
+            Assert.That(Frame(Finger(2, TouchPhase.Moved, q + new Vector2(5f, 0f))), Is.EqualTo(5f), "from where it went down");
+            // and one that goes down again outside the zone has him no more
+            Frame(Finger(2, TouchPhase.Began, At(0.95f, 0.5f)));
+            Assert.That(drag.Pointer, Is.EqualTo(HeroDrag.NONE));
+            // a touch among others is not gone, and the mouse (the editor's) is no touch
+            Frame(Finger(3, TouchPhase.Began, p));
+            Frame(Finger(4, TouchPhase.Began, q), Finger(3, TouchPhase.Stationary, p));
+            Assert.That(drag.Pointer, Is.EqualTo(3));
+            Frame(Finger(3, TouchPhase.Ended, p));
+            Assert.That(drag.Down(view, HeroDrag.MOUSE, p, VIEW), Is.True);
+            Frame();
+            Assert.That(drag.Pointer, Is.EqualTo(HeroDrag.MOUSE));
+        }
+
         [Test]
         public void WithNoHeroOrNoStageNothingBreaks()
         {
