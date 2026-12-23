@@ -1294,7 +1294,7 @@
     ['paid', 'PAID ROOMS', 'Rooms with an entry fee and a prize'],
     ['withdraw', 'WITHDRAWALS', 'Players can ask for their diamonds as rupees'],
     ['gift', 'GIFTS', 'Players can send coins to each other'],
-    ['direct_strangers', 'DIRECT WITH STRANGERS', 'A free match goes phone to phone with players who are not friends'],
+    ['direct_strangers', 'DIRECT WITH STRANGERS', 'Godot versions only: a free match goes phone to phone with players who are not friends'],
   ];
 
   function stat(href, label, ico, value, sub, extra) {
@@ -1433,6 +1433,9 @@
     }
     if (d.orphans && d.orphans.n > 0) {
       needs.push(act(hrefOf('tx', { tab: 'orders', state: 'orphan' }), 'refund', 'PAYMENTS TO REFUND', rupees(d.orphans.inr), `${plural(d.orphans.n, 'payment', 'payments')} for deleted players: refund by UPI`));
+    }
+    if (d.packs_cheap) {
+      needs.push(act(hrefOf('settings', { key: 'packs' }), 'withdraw', 'WITHDRAW IS OFF ON EVERY PHONE', 'COIN PACKS', 'A pack sells a coin for less than ₹1. Change it in SETTINGS.', true));
     }
     const limitHref = hrefOf('settings', { key: 'max_accounts' });
     if (d.accounts >= d.limit) {
@@ -2545,7 +2548,7 @@
           h('div.receipt-big', null, icon('coin'), num(r.escrow), h('small', { text: `back to ${plural(held.length, 'player', 'players')}` })),
           h('dl', null, h('dt', { text: 'ROOM' }), h('dd', { text: `${r.name || 'Room'} (${r.code})` }), held.length ? [h('dt', { text: 'BACK TO' }), h('dd', null, held.map((e) => h('div', { text: `${e.name || short(e.pid)}: ${feeText(e)}` })))] : null),
         ),
-        h('p.help', { text: 'Each fee goes back to the wallet it came from. The room ends at once.' }),
+        h('p.help', { text: 'Each fee goes back to the wallet it came from. The room ends at once: a match under way pays nobody.' }),
       ],
       fields: [fReason],
       submit: 'YES, REFUND',
@@ -2994,7 +2997,7 @@
 
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
-    ['THE GAME', ['maintenance', 'notice', 'features', 'match_open', 'room_pass', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
+    ['THE GAME', ['maintenance', 'notice', 'features', 'match_open', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
     ['MONEY', ['packs', 'fees', 'paid_sizes', 'paid_rooms_day_max', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
@@ -3003,9 +3006,11 @@
     ['CHAT', ['chat_keep_h']],
     ['THE RELAY', ['relay_exact_subs', 'relay_replay_check', 'relay_signed_door']],
     ['INBOX', ['notes']],
-    ['ONLINE MATCHES', ['net_stats', 'paid_rtt_cap_ms']],
+    ['ONLINE MATCHES ON CLOUDFLARE', ['room_pass', 'net_stats', 'paid_rtt_cap_ms']],
   ];
   const SERVER_SIDE = 'Works for every game version: the server does it.';
+  // (match/src/node reads none of the runtime settings; design MATCH_SERVER.txt ROUND TRIPS)
+  const CF_ONLY = 'Only for rooms on Cloudflare (wa-match): our own match server does not know this setting.';
   const SET = {
     maintenance: {
       title: 'MAINTENANCE',
@@ -3020,7 +3025,7 @@
     packs: {
       title: 'COIN PACKS',
       type: 'packs',
-      what: 'The packs BUY COINS sells: an id, its COINS and its price (default: 1 coin = ₹1).',
+      what: 'The packs BUY COINS sells: an id, its COINS and its price, ₹1 a coin or more.',
       old: `${OLD} show their own old packs; buying one fails until the player updates.`,
     },
     fees: { title: 'ROOM FEES', type: 'list', unit: 'coin', what: 'The entry fees (COINS) a player can pick for a PAID ROOM.', old: `${OLD} offer 5, 10, 20, 30, 40 and 50; a fee missing here fails (SERVER NOT REACHABLE).` },
@@ -3113,7 +3118,7 @@
       min: 0,
       max: 1000000,
       zero: 'no minimum',
-      what: 'Phones with an older game (its version code) are asked to update. 0: no minimum.',
+      what: 'An older game (its version code) has to update before it plays online. 0: no minimum.',
       old: `${OLD} do not read it, so they are never asked.`,
     },
     update_url: {
@@ -3147,7 +3152,8 @@
       max: 19,
       what: 'Paid rooms only for this game version or newer, such as 1.14.1. Empty: every version.',
       empty: 'Empty: every version',
-      old: 'The server checks the version each phone gave; older phones get UPDATE NEEDED.',
+      // (the version NAME each phone gave at its hello; a phone below it gets UPDATE NEEDED)
+      old: "Never higher than the newest game's own version: that would keep everybody out.",
     },
     adult_only: {
       title: '18+ FOR MONEY',
@@ -3169,7 +3175,7 @@
       title: 'INBOX MESSAGES',
       type: 'flag',
       what: 'Each coin move also leaves a message in the INBOX of the player it reached.',
-      old: 'Turn off at once on any money error: coin moves then run exactly as before.',
+      old: 'No game shows an INBOX yet: leave it off. On any money error turn it off at once.',
     },
     reserved_names: {
       title: 'RESERVED NAMES',
@@ -3181,7 +3187,7 @@
       title: 'ROOM PASS',
       type: 'flag',
       what: 'Cloudflare room links carry a pass; wa-match refuses others. Turn on once wa-api and wa-match run.',
-      old: SERVER_SIDE,
+      old: CF_ONLY,
     },
     match_open: {
       title: 'NEW ONLINE MATCHES',
@@ -3192,8 +3198,8 @@
     match_friends_only: {
       title: 'FRIENDS ONLY IN MATCHMAKING',
       type: 'flag',
-      what: 'Online quick matches follow each player\'s DUEL CHALLENGES FROM: FRIENDS meets only friends, NOBODY cannot search. Blocks always count.',
-      old: 'Only the new game sends it; older versions search as before.',
+      what: 'Quick matches obey DUEL CHALLENGES FROM: FRIENDS meets friends only, NOBODY cannot search.',
+      old: 'Only the new game sends it; Godot versions search as before. A BLOCKED list always counts.',
     },
     paid_same_app: {
       title: 'PAID ROOMS: SAME APP ONLY',
@@ -3204,14 +3210,14 @@
     match_integrity_refuse: {
       title: 'REFUSE RE-SIGNED GAMES',
       type: 'flag',
-      what: 'A game not signed with our key gets no quick or custom seat and cannot make or join a paid room.',
-      old: 'Only builds that send the check can be refused; older versions play as before.',
+      what: 'A game that reports a signature that is not ours gets no quick match and no custom room.',
+      old: 'Only a game that sends the report is refused; paid rooms too, once games send it there.',
     },
     relay_exact_subs: {
       title: 'RELAY: NO WIDE LISTENING',
       type: 'flag',
       what: 'A phone may listen with a wildcard only as the games do: cards, room cards, its own letters.',
-      old: 'Every version from 1.12 to 1.14.1 listens only so: nothing changes for them.',
+      old: 'Every game version listens only so, the new game too: nothing changes for them.',
     },
     relay_replay_check: {
       title: 'RELAY: NO REPEATED LOGIN',
@@ -3229,7 +3235,7 @@
       title: 'ROUND-TRIP COUNTS',
       type: 'flag',
       what: 'wa-match counts round trips by Cloudflare data centre and day. Nothing of a player is kept.',
-      old: SERVER_SIDE,
+      old: CF_ONLY,
     },
     paid_rtt_cap_ms: {
       title: 'PAID ROOM LAG LIMIT',
@@ -3239,7 +3245,7 @@
       unit: 'ms',
       zero: 'off',
       what: 'A paid room keeps out round trips over this; not full in 60 s, it is called off. 0: off. Plan: 150.',
-      old: SERVER_SIDE,
+      old: CF_ONLY,
     },
   };
   const OLD_PACKS = ['c10', 'c100', 'c500', 'c1000'];
@@ -3293,6 +3299,8 @@
   function settingRow(s) {
     const m = SET[s.key] || { title: s.key.toUpperCase(), type: 'json', what: '' };
     const on = s.key === 'maintenance' && !!s.value;
+    // (packs saved before the API refused them: admin/src/runtime.js cheapPack)
+    const cheap = m.type === 'packs' && Array.isArray(s.value) && s.value.some((p) => Number(p.inr) < p.coins);
     const change = h('button.btn.btn-sm', { type: 'button', 'aria-label': `Change ${m.title}` }, 'CHANGE');
     change.addEventListener('click', () => settingSheet(s, m));
     // (a setting at its default says nothing more: only a changed one has its CHANGED and who did
@@ -3302,10 +3310,11 @@
     else if (s.stored) meta = `Default: ${settingPlain(s.key, s.def)} · changed by ${s.by || '-'}${s.at ? `, ${when(s.at)}` : ''}`;
     return h(
       'div.set',
-      { id: `set-${s.key}`, cls: s.bad ? 'bad-set' : on ? 'hot-set' : '' },
-      h('h3.set-title', null, m.title, s.bad ? badge('NOT VALID', 'bad') : on ? badge('ON', 'bad') : s.stored ? badge('CHANGED', 'info') : null),
+      { id: `set-${s.key}`, cls: s.bad ? 'bad-set' : on || cheap ? 'hot-set' : '' },
+      h('h3.set-title', null, m.title, s.bad ? badge('NOT VALID', 'bad') : on ? badge('ON', 'bad') : cheap ? badge('WITHDRAW OFF', 'bad') : s.stored ? badge('CHANGED', 'info') : null),
       change,
       h('p.set-what', { text: m.what }),
+      cheap ? h('div.msg.msg-bad', null, icon('alert'), h('span', { text: 'A pack sells a coin for less than ₹1: every phone has turned WITHDRAW off.' })) : null,
       h('div.set-now', null, settingView(s.key, s.value, m)),
       meta ? h('p.set-meta', { text: meta }) : null,
     );
@@ -3430,6 +3439,7 @@
             if (c === null) throw new Problem(`1 to ${num(1000000)}.`, r.fCoins);
             const p = r.inr.value.trim();
             if (!/^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(p) || Number(p) < 1 || Number(p) > 100000) throw new Problem('₹1 to ₹1,00,000.', r.fInr);
+            if (Number(p) < c) throw new Problem('A coin costs ₹1 or more: with a cheaper one every phone turns WITHDRAW off.', r.fInr);
             return { id, coins: c, inr: p };
           });
         },
@@ -4083,9 +4093,9 @@
     leave: 'Not cleared: too few refereed matches, or they left too many of them.',
     error: 'The automatic check failed: the logs of wa-api say why.',
   };
-  // what a ban here does: the ticket of an online match of the new game reads it; the current
-  // game asks for no ticket, so only BLOCK keeps its players out
-  const BAN_SCOPE = ['A ban here stops online matches in the new game only.', 'For players of the current game (1.13, 1.14), use BLOCK on PLAYERS.'];
+  // what a ban here does: the ticket of an online match of the new game reads it; the Godot
+  // versions ask for no ticket, so only BLOCK keeps their players out
+  const BAN_SCOPE = ['A ban here stops online matches in the new game only.', 'For players of the Godot versions (1.14.1 and older), use BLOCK on PLAYERS.'];
   // a ban's length (the server's BAN_DAYS; 0: for good)
   const BAN_LENGTHS = [
     ['1', '1 DAY'],
@@ -4264,9 +4274,25 @@
     view.show(...banners, h('div.player', null, h('div.player-main', null, main), h('div.player-side', null, tabs)));
   }
 
-  // a live paid entry: an automatic ban waits for its end; one given here keeps him out of it
+  // a live paid entry: an automatic ban waits for its end; one given here leaves that room as it is (his
+  // fee is paid, so his seat stays his: ../../src/match.js ticket, ../../src/challenges.js A BANNED
+  // PLAYER). FORCE REFUND ends the room: nobody wins, and a match under way pays nobody. BLOCK refuses
+  // every coin action (WITHDRAW, GIFT, another paid room) and every new ticket
   const paidLine = (tid) =>
-    h('div.warn-line', null, icon('alert'), h('span', null, 'IN A PAID ROOM NOW: a ban keeps them out of the match they paid for. ', h('a.mono.ref', { href: hrefOf('tx', { ref: tid }), text: tid })));
+    h(
+      'div.warn-line',
+      null,
+      icon('alert'),
+      h(
+        'span',
+        null,
+        'IN A PAID ROOM NOW: a ban does not stop this match, and a prize they win stays theirs. ',
+        'To stop it: FORCE REFUND on ',
+        h('a', { href: hrefOf('rooms', { state: 'running' }), text: 'ROOMS' }),
+        ' (every fee goes back). BLOCK stops their WITHDRAW too. ',
+        h('a.mono.ref', { href: hrefOf('tx', { ref: tid }), text: tid }),
+      ),
+    );
 
   // one report: who, why, where, the words and copied lines as typed, and what became of it
   function reportRow(r) {

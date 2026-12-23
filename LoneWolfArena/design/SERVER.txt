@@ -95,7 +95,8 @@ older read none of them: OLD GAMES below)
                       p50: 50, "50.00"         1..1000000, inr "1.00".."100000.00"; 10, "10" and
                       p100: 100, "100.00"      "10.5" are taken and kept as "10.00", "10.50"};
                       p500: 500, "500.00"      never the id c10, c100, c500 or c1000 (OLD GAMES)
-                                               (1 coin = Rs 1: BUY COINS below)
+                                               (1 coin = Rs 1: BUY COINS below; the admin panel
+                                               saves no pack that sells one for less: SETTINGS)
     withdraw_amounts  [100]                    as fees (the owner: minimum 100, maximum 100 for now)
     features          {buy, paid, withdraw,    an object; each switch given is true or false, one
                       gift} all true           left out is on, other names are ignored
@@ -476,13 +477,12 @@ POST /v1/buy {pack}  [buy]           -> {oid, pack, coins, inr, qr_svg (base64 S
      - THE PACKS: 1 coin = Rs 1, as one diamond pays Rs 1 (the owner's decision, 5 Dec 2026). The
        defaults (cfg.packs, src/config.js PACKS): p10 = 10 coins for Rs 10, p50 = 50 for Rs 50,
        p100 = 100 for Rs 100, p500 = 500 for Rs 500. The ids are new on purpose: 1.12.0 and 1.13.0
-       have their packs fixed in them at 10 coins a rupee (c10 = 10 coins for Rs 1, c100, c500,
-       c1000), which let a player buy a coin at Rs 0.10 and withdraw a diamond at Rs 1. Those ids
-       are never sold again (cfg.packs never has them: RUNTIME SETTINGS, OLD GAMES), so an old
-       game's BUY gets 400 "bad" and is never charged a price its button does not show; 1.14.0
-       shows the packs of cfg. An order made before keeps its coins and price. The server does
-       not check a pack's price per coin: a pack under Rs 1 a coin is the owner's choice (the
-       1.14.0 game then closes its WITHDRAW page: withdraw_priced).
+       have their packs fixed in them at another price (c10 = 10 coins for Rs 1, c100, c500, c1000).
+       Those ids are never sold again (cfg.packs never has them: RUNTIME SETTINGS, OLD GAMES), so an
+       old game's BUY gets 400 "bad" and is never charged a price its button does not show; 1.14.0
+       and later show the packs of cfg. An order made before keeps its coins and price. While a pack
+       in cfg sells a coin for less than Rs 1, the games (1.14.0 and later, and the Unity one) close
+       their WITHDRAW page (withdraw_priced); so the admin panel saves no such pack (SETTINGS).
      - A payment counts only after TranzUPI's check-order-status says SUCCESS for the order, with
        the amount paid. Three things ask it: the webhook, GET /v1/buy/<oid> (an open order) and
        the cron (THE ORDER CHECKS below), so a payment is credited by itself whichever of them
@@ -1206,9 +1206,10 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
     {today, week, all: {started, done}, builds: the 3 newest builds downloaded, {build, ver, started,
     done, first, last}}; week = the last 7 IST days, today included; first, last = the first and the
     last day it was downloaded, as the start of that IST day in ms; null while the table downloads is
-    not there: migration 0010 not applied). The page shows DOWNLOADS (today and the last 7 days:
-    finished, and started; the newest build: its version and downloads since its first day) only
-    when downloads is not null. NEEDS YOU comes first, then AT A GLANCE; on a phone MONEY IN THE
+    not there: migration 0010 not applied); packs_cheap: true while a pack in force sells a coin for
+    less than Rs 1 (NEEDS YOU says so: SETTINGS below). The page shows DOWNLOADS (today and the last
+    7 days: finished, and started; the newest build: its version and downloads since its first day)
+    only when downloads is not null. NEEDS YOU comes first, then AT A GLANCE; on a phone MONEY IN THE
     GAME and DOWNLOADS are one card each, a row for each number.
   BONUS TO ALL (on HOME): GET bonus/preview?amount=&wallet=&reason=&once= -> {count, total}; POST
     bonus {amount 1..10000, wallet: deposit (default) | winning, reason 1..80, once, expect, op} ->
@@ -1362,10 +1363,13 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   SETTINGS: GET settings -> {list: [{key, value (in force), def, stored, bad, at, by}]}. POST
     settings {key, value, reason?, op}: the value is checked by the loader's own check (400 "bad"
     {field: "value", msg} says what is allowed) and stored as checked; POST settings/reset {key, op}
-    deletes the row (the default again). The server follows within about 30 s (RUNTIME SETTINGS), a
-    phone within about 5 minutes (its game asks every CFG_REFRESH_S while the lobby shows, every
-    CFG_MAINT_S during a maintenance), the relay's chat_keep_h within an hour (its hourly alarm):
-    the page says so (SETTINGS, the message after a save, CHAT KEPT FOR).
+    deletes the row (the default again). packs: a list with a pack that sells a coin for less than
+    Rs 1, what one diamond pays out, is refused too (admin/src/runtime.js cheapPack): with one every
+    phone closes its WITHDRAW page by itself (BUY COINS, THE PACKS). A list saved before that rule
+    stays in force, and HOME and SETTINGS say what it does. The server follows within about 30 s
+    (RUNTIME SETTINGS), a phone within about 5 minutes (its game asks every CFG_REFRESH_S while the
+    lobby shows, every CFG_MAINT_S during a maintenance), the relay's chat_keep_h within an hour (its
+    hourly alarm): the page says so (SETTINGS, the message after a save, CHAT KEPT FOR).
   ADMIN: the password change, the sessions, and GET log?action=&target=&before= -> the audit log,
     newest first, with the player each row is about.
 - BLOCK: closed = 1 and blocked = 1. The API answers every signed call 403 "blocked"; the relay

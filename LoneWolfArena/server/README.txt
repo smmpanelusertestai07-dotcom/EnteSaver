@@ -414,12 +414,14 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                               whose game reports "integrity": "v1 sig=mismatch ..." (its APK is
                               not signed with the game's key) is refused, 403 "integrity" (design
                               MATCH_SERVER.txt TICKETS: THE INTEGRITY REPORT), and so is the
-                              create or join of a paid challenge, before any coin moves
-                              (SERVER.txt /v1/t/create). A paid room's seat is never refused: its
-                              player paid. The report is never stored or logged; a game that
-                              sends none, or another form, plays as before.
-    net_stats                 ROUND-TRIP COUNTS (ONLINE MATCHES): wa-match counts the round trips
-                              of its sockets by day, Cloudflare data centre, kind and bucket into
+                              create or join of a paid challenge that brings such a report, before
+                              any coin moves (SERVER.txt /v1/t/create). A paid room's seat is never
+                              refused: its player paid. The report is never stored or logged; a
+                              game that sends none, or another form, plays as before.
+    net_stats                 ROUND-TRIP COUNTS (SETTINGS > ONLINE MATCHES ON CLOUDFLARE, as
+                              room_pass and paid_rtt_cap_ms: the Node host, our own match server,
+                              reads none of the three): wa-match counts the round trips of its
+                              sockets by day, Cloudflare data centre, kind and bucket into
                               the table net_stats (migration 0020); nothing of a player is kept.
     paid_rtt_cap_ms           PAID ROOM LAG LIMIT (0 to 1000 ms; 0 off, planned 150): a paid
                               room's first join of a slot gets in only once the room measured its
@@ -447,8 +449,9 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
   SETTINGS
     features.direct_strangers  SWITCHES > DIRECT WITH STRANGERS (ON by default, as before): a free
                               match's direct path (phone to phone) also with players who are not
-                              friends. The games obey it (Godot 1.14.1 and Unity read
-                              cfg.features.direct_strangers); it closes no call of the server.
+                              friends. Godot 1.14.1 obeys it (cfg.features.direct_strangers); the
+                              Unity game plays every online match on the match server, so nothing
+                              changes there. It closes no call of the server.
     paid_min_version          PAID ROOMS NEED VERSION ("" by default: every version): a version name
                               such as 1.14.1. A paid room's create, join, invite and start refuse a
                               game whose last hello gave an older version: 403 "update" {what:
@@ -842,7 +845,8 @@ the admin panel's REPORTS page, admin/src/reports.js)
   VIOLATION FOUND; reports another ban decided stay ACTION TAKEN). Every decision is
   in the AUDIT LOG. A ban, automatic or given there, stops the tickets of the new game's online
   matches only (403 "banned" with until, level and reason): games 1.13 and 1.14 ask for no
-  ticket, so BLOCK on PLAYERS keeps their players out.
+  ticket, so BLOCK on PLAYERS keeps their players out. The paid room a player is in goes on with
+  him (he paid; SERVER.txt /v1/t/create): the page says so, and that FORCE REFUND on ROOMS ends it.
   KEPT: a report 90 days (one still waiting after 30 days is closed: its reporter reads CLOSED), a
   stored check 90 days, the day counters 7 days (the cron's run in the first 5 minutes of each
   hour, at most 100 rows a statement); the bans given on the REPORTS page for good (the account's

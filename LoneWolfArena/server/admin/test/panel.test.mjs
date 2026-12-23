@@ -87,7 +87,7 @@ function quoted(src = js) {
     .filter((l) => !l.trim().startsWith('//'))
     .map((l) => l.replace(/(^|\s)\/\/\s.*$/, ''))
     .join('\n');
-  return [...code.matchAll(/(['"`])((?:(?!\1)[^\\\n])*)\1/g)].map((m) => m[2].replace(/\$\{[^}]*\}/g, 'XXXXXXXX'));
+  return [...code.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g)].map((m) => m[2].replace(/\\(['"`])/g, '$1').replace(/\$\{[^}]*\}/g, 'XXXXXXXX'));
 }
 
 test("the panel's words are short: no text over 100 characters", () => {
@@ -264,12 +264,50 @@ test("REPORTS: a reporter's words and copied chat lines go in as text only, the 
   assert.ok(quoted(row).includes('Copied by the reporter: the server cannot check chat.'));
 });
 
-test('REPORTS says what a ban here stops: online matches of the new game, not the current game', () => {
-  // (the ticket of an online match of the new game reads the ban, src/match.js standingOf; games
-  // 1.13 and 1.14 ask for no ticket: only BLOCK on PLAYERS keeps their players out)
+// One setting's entry in SET: its source.
+function entry(key) {
+  const m = js.match(new RegExp(`\\n    ${key}: \\{([\\s\\S]*?)\\n    \\},`));
+  assert.ok(m, `${key} has its entry on SETTINGS`);
+  return m[1];
+}
+
+test('words that are true: the settings that only the Cloudflare match host knows say so, in a group of their own', () => {
+  const at = (f) => readFileSync(new URL(`../../match/src/${f}`, import.meta.url), 'utf8');
+  const node = readdirSync(new URL('../../match/src/node/', import.meta.url)).map((f) => at(`node/${f}`)).join('\n');
+  const keys = ['room_pass', 'net_stats', 'paid_rtt_cap_ms'];
+  assert.match(js, new RegExp(`\\['ONLINE MATCHES ON CLOUDFLARE', \\[${keys.map((k) => `'${k}'`).join(', ')}\\]\\]`));
+  assert.match(js, /\n {2}const CF_ONLY = 'Only for rooms on Cloudflare \(wa-match\): our own match server does not know this setting\.';\n/);
+  for (const k of keys) {
+    assert.match(entry(k), /\n {6}old: CF_ONLY,/, k);
+    assert.ok(!node.includes(k), `our own match server (match/src/node) knows ${k} now: say so in panel.js (CF_ONLY)`);
+  }
+  assert.ok(!/\brttCap\b/.test(node), 'our own match server measures a paid join now: say so in panel.js (CF_ONLY)');
+});
+
+test('words that are true: what each switch of a match and of a paid room does today, in the new game and in the Godot versions', () => {
+  // DIRECT WITH STRANGERS: the Godot versions' free matches go phone to phone; the new game plays every
+  // online match on the match server
+  assert.ok(quoted().includes('Godot versions only: a free match goes phone to phone with players who are not friends'));
+  // FRIENDS ONLY: src/match.js meetingOf (NOBODY: 403 "nobody"; the block list counts, on or off)
+  assert.ok(quoted(entry('match_friends_only')).includes('Quick matches obey DUEL CHALLENGES FROM: FRIENDS meets friends only, NOBODY cannot search.'));
+  // REFUSE RE-SIGNED GAMES: only what a game reports is refused (src/match.js integrityOf), and a paid
+  // room only where its create or join brings the report (src/challenges.js)
+  const words = quoted(entry('match_integrity_refuse'));
+  assert.ok(words.includes('A game that reports a signature that is not ours gets no quick match and no custom room.'), words.join(' | '));
+  assert.ok(words.includes('Only a game that sends the report is refused; paid rooms too, once games send it there.'), words.join(' | '));
+  // PAID ROOMS NEED VERSION: compared with the version NAME a game gave at its hello
+  assert.ok(quoted(entry('paid_min_version')).includes("Never higher than the newest game's own version: that would keep everybody out."));
+  // INBOX MESSAGES: no game has a page that shows them
+  assert.ok(quoted(entry('notes')).includes('No game shows an INBOX yet: leave it off. On any money error turn it off at once.'));
+  assert.ok(quoted(entry('relay_exact_subs')).includes('Every game version listens only so, the new game too: nothing changes for them.'));
+});
+
+test('REPORTS says what a ban here stops: online matches of the new game, not those of the Godot versions', () => {
+  // (the ticket of an online match of the new game reads the ban, src/match.js standingOf; the Godot
+  // versions, 1.14.1 and older, ask for no ticket: only BLOCK on PLAYERS keeps their players out)
   const m = /\n {2}const BAN_SCOPE = \['([^']+)', '([^']+)'\];/.exec(js);
   assert.ok(m, 'BAN_SCOPE was found');
-  assert.equal(`${m[1]} ${m[2]}`, 'A ban here stops online matches in the new game only. For players of the current game (1.13, 1.14), use BLOCK on PLAYERS.');
+  assert.equal(`${m[1]} ${m[2]}`, 'A ban here stops online matches in the new game only. For players of the Godot versions (1.14.1 and older), use BLOCK on PLAYERS.');
   for (const name of ['pageReports', 'pageReport', 'banSheet']) assert.match(body(name), /\{ text: BAN_SCOPE\.join\(' '\) \}/, name);
 });
 
