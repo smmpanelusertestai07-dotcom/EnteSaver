@@ -24,6 +24,7 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchOwnShotTests
     {
         static object sink;
@@ -451,7 +452,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void NothingIsAllocated()
         {
             // the client's part of a frame: a tick with the trigger held or not, a snapshot every other one that acks 8 ticks behind and

@@ -102,6 +102,8 @@ namespace WolfArena.Game.Tests
             List<object> rows = L(flight["rows"]);
             Physics.simulationMode = SimulationMode.Script;
             Grenade g = Grenade.Spawn(root.transform, null, U(start["position"]), U(start["linear_velocity"]));
+            // (the golden's own spin for the random one: the bounce turns part of it into its roll, up to 0.13 m/s of it)
+            g.Body.angularVelocity = -U(start["angular_velocity"]);
             Assert.That(g.Body.mass, Is.EqualTo(0.45f));
             Assert.That(g.Body.linearDamping, Is.Zero, "Godot's damping is PhysicsTick's");
             int firstBounce = -1;
