@@ -618,3 +618,8 @@ DIFFERENT FROM GODOT (hud_team.gd _draw_panel): the widest name in the team's li
   Godot writes a name that is too long for its place smaller, but not under 8 px, and draws it whole: fourteen wide letters
   still run under KNOCKED, OUT or LEFT at that size, more so beside the leader's flag. Here such a name ends in "..." (one
   character) before the word (HudTeam.CutText). Test: Tests/UI.Hud/HudTeamTests.cs (ANameEndsBeforeTheWordThatFollowsIt).
+DIFFERENT FROM GODOT (settings_account.gd's dialog, lobby_coins.gd's ACCOUNT box): what is said under the recovery code
+  Godot says "It is never sent anywhere." RESTORE COINS sends the code to the game's server, which moves the coins by it,
+  and a new code is sent once more when the player has seen it (ServerApi.Account.cs: the server then takes only that one).
+  So both lines say what matters instead: "Show it to nobody: whoever has it can take them." (CoinsTexts.RECOVERY_WHY,
+  DeleteMoneyNote.CODE_TEXT). Test: Tests/Server/DeleteMoneyNoteTests.cs (TheCodesOwnLinesSayToKeepItSecret).

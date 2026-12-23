@@ -347,7 +347,9 @@ namespace WolfArena.Server
         public const string SAVED_TITLE = "SAVED YOUR CODE?";
         public const string SAVED_TEXT = "The code is shown only here, once. Without it, coins and diamonds cannot move to a new phone.";
         public const string SAVED_OK = "I SAVED IT";
-        public const string RECOVERY_WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. It is never sent anywhere.";
+        /// Godot's ends in "It is never sent anywhere.": RESTORE COINS sends it to the game's server, which gives the coins
+        /// to whoever sends it.
+        public const string RECOVERY_WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. Show it to nobody: whoever has it can take them.";
         public const string RESTORE_LINE = "Coins on an old phone? Type its recovery code here.";
         public const string RESTORE_TITLE = "RESTORE COINS";
         public const string RESTORE_TEXT = "Type the recovery code of your old phone: its coins and diamonds move onto this phone, and the old account closes.";

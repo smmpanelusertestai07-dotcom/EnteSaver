@@ -1,7 +1,7 @@
 // What DELETE MY DATA (scripts/settings_account.gd ask_delete, show_code, money_now and money_note: the Godot game's change
 // of 15 Dec 2026; WolfArena.UI's SettingsAccount) says about the coins and diamonds, the part that needs no screen: its
-// words (the same drafts as the Godot game's: the owner may reword them in both), money_note and money_now over the
-// game's server's wallets. The question and SAVE RECOVERY CODE build from these (UI/Screens/Settings/SettingsAccount.cs);
+// words (the same drafts as the Godot game's: the owner may reword them in both; but CODE_TEXT's end), money_note and
+// money_now over the game's server's wallets. The question and SAVE RECOVERY CODE build from these (UI/Screens/Settings/SettingsAccount.cs);
 // tests: Tests/Server/DeleteMoneyNoteTests.cs (the words and money_now) and Tests/UI/SettingsAccountTests.cs (the flow).
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -16,8 +16,9 @@ namespace WolfArena.Server
         public const string MONEY_SAVE = "Save the code first.";
         public const string MONEY_NO_CODE = "Make sure you have it written down.";
         public const string MONEY_WITHDRAW = "You can also withdraw your diamonds first (COINS, WITHDRAW).";
+        /// Godot's ends in "It is never sent anywhere.": RESTORE COINS sends it to the game's server.
         public const string CODE_TEXT = "Write this code down. RESTORE COINS on a new phone or after a reinstall takes it and brings your "
-            + "coins and diamonds back. It is never sent anywhere.";
+            + "coins and diamonds back. Show it to nobody: whoever has it can take them.";
 
         /// money_now: DELETE MY DATA's word on the money now (Note over the game's server's wallets): none when this
         /// phone has no player ID (`myId` "": Game.cloud's) or the server holds no account for it (ServerApi.Full), or a
