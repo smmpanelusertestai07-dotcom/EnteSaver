@@ -386,14 +386,18 @@ namespace WolfArena.UI
         /// level that a save, its .bak / .tmp or the identity key is kept in (profile, settings, HUD layout, chats), and
         /// what CLEAR CACHE deletes (shader caches, old logs). Returns how many files went." Through the store's Remove
         /// (a store that writes nothing in this run removes nothing either).</summary>
-        public static int EraseFiles(IFileStore files, string root = "user://")
+        public static int EraseFiles(IFileStore files, string root = "user://") => EraseFiles(files, root, false);
+
+        // (`profileStays`: EraseAll's, whose last file the profile is)
+        static int EraseFiles(IFileStore files, string root, bool profileStays)
         {
             if (files == null)
                 return 0;
             int n = 0;
             foreach (string f in files.List(root) ?? Array.Empty<string>())
             {
-                if (SAVE_EXTENSIONS.Contains(Extension(f)) && files.Remove(CacheCleaner.Join(root, f)))
+                string path = CacheCleaner.Join(root, f);
+                if (SAVE_EXTENSIONS.Contains(Extension(f)) && !(profileStays && IsProfile(path)) && files.Remove(path))
                     n++;
             }
             n += CacheCleaner.Scan(files, root).files.Count;
@@ -408,7 +412,9 @@ namespace WolfArena.UI
         /// godot_snapshot_* with its late and half-made copies; its marker stays). Then what is still there (Left): a file the
         /// first start could not copy is held back from every deletion until the snapshot is gone (FileStore.LeftOut), and it
         /// is the player's as the others are: a key file that stayed could give the deleted account back, a chat file its
-        /// chats. Returns how many files went.
+        /// chats. And the profile last of all: with it gone the next start is the guest login, which says that nothing of the
+        /// player is left, so a run that ends in the middle of this (the phone ended the app) shows him at the next start, and
+        /// he can ask again. Returns how many files went.
         /// The usec lane: an account whose key is in the phone's key store has a note among the saves; the key goes
         /// with it (IdentityKeys.NotedAlias before the files, IdentityKeys.Erase after them), and so does every other
         /// of the game's keys there. Without a note or the key store's switch the store is not asked. The port's
@@ -419,27 +425,31 @@ namespace WolfArena.UI
             if (files == null)
                 return 0;
             string noted = IdentityKeys.NotedAlias(files);
-            int n = EraseFiles(files);
+            int n = EraseFiles(files, "user://", true);
             n += CarryOver.EraseCopies(files);
             if (Services.TryGet(out GameState game))
                 game.AfterDeleteMyData();
             if (Services.TryGet(out ICrashReports crash))
                 crash.AfterDeleteMyData();
             n += CarryOver.EraseSnapshot(files);
-            int late = 0;
             foreach (string path in Left(files))
             {
-                if (!IsSnapshot(path.Substring(path.LastIndexOf('/') + 1)) && files.Remove(path))
-                    late++;
-            }
-            if (late > 0)
-            {
-                CarryOver.EraseCopies(files);       // (what the lobby says of a save that could not be read goes with the save)
-                game?.AfterDeleteMyData();
+                if (!IsSnapshot(path.Substring(path.LastIndexOf('/') + 1)) && !IsProfile(path) && files.Remove(path))
+                    n++;
             }
             IdentityKeys.Erase(files, noted);
-            return n + late;
+            if (files.Remove(GameState.PROFILE_PATH + ".bak"))
+                n++;
+            if (files.Remove(GameState.PROFILE_PATH))
+                n++;
+            CarryOver.EraseCopies(files);           // (what the lobby says of a save that could not be read goes with the save)
+            game?.AfterDeleteMyData();
+            return n;
         }
+
+        /// <summary>The profile's file or its .bak (either is the player at the next start: GameState.LoadProfile).</summary>
+        static bool IsProfile(string path) => string.Equals(path, GameState.PROFILE_PATH, StringComparison.Ordinal)
+            || string.Equals(path, GameState.PROFILE_PATH + ".bak", StringComparison.Ordinal);
 
         /// <summary>The port's own (the notice never says a file is deleted that is still there): what of the files
         /// DELETE MY DATA deletes is under `root` now: a file at the top with a save's extension (SAVE_EXTENSIONS), a

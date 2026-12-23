@@ -222,10 +222,15 @@ tests/menus_unit.gd 19eeff1 723a866   Tests/Save/MenusUnitTests: _history_left_b
 #     snapshot left out is held back from the game's writes any more; erase_files runs before the erase, so
 #     SettingsAccount.EraseAll then deletes what is still there (SettingsAccount.Left): DELETE MY DATA removes such a
 #     file the first time (until 23 Dec only the next DELETE MY DATA did, so a key file, a recovery code or the chats
-#     could stay). A marker that cannot be rewritten is warned about and the erase goes ahead. The Godot fallback build
-#     knows no snapshot: its DELETE MY DATA leaves it, for a Unity build's DELETE MY DATA or (b) to erase. Tests:
+#     could stay). The profile's own file goes last of all, its .bak just before it: once it is gone the next start is
+#     the guest login, and that tells the player that nothing of his is left. So when the phone ends the app in the
+#     middle of the erase, the next start still shows him and he can ask again (until 23 Dec the profile went among
+#     the first files: the guest login could come over the recovery code, the settings and the whole snapshot). A
+#     marker that cannot be rewritten is warned about and the erase goes ahead. The Godot fallback build knows no
+#     snapshot: its DELETE MY DATA leaves it, for a Unity build's DELETE MY DATA or (b) to erase. Tests:
 #     Tests/App/DeleteMyDataTests (AFileTheFirstCopyCouldNotReadGoesTheFirstTimeToo,
-#     NothingAboutThePlayerIsLeftOnThePhone), Tests/App/SnapshotTests
+#     NothingAboutThePlayerIsLeftOnThePhone, EndedInTheMiddleTheNextStartShowsThePlayerOrNothingOfHimIsLeft),
+#     Tests/App/SnapshotTests
 #     (DeleteMyDataErasesTheSnapshotAndKeepsItsMarker,
 #     DeleteMyDataErasesTheLateAndHalfMadeCopiesAndTheGuardOfWhatTheSnapshotLeftOut,
 #     TheEndOfTheMigrationWindowErasesTheSnapshotAndKeepsItsMarker, ABuildAfterTheWindowMakesNoSnapshot,

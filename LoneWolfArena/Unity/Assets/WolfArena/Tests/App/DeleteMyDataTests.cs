@@ -404,6 +404,134 @@ namespace WolfArena.App.Tests
             }
         }
 
+        // ------------------------------------------------------------ the app ended in the middle of it
+
+        /// The game's store in an app that the phone ends in the middle of DELETE MY DATA: its first `steps` changes reach the
+        /// disk (a file that goes, the marker's word that the snapshot is erased, a file of the snapshot), nothing after them.
+        sealed class EndedStore : IFileStore, ISnapshotKeeper
+        {
+            readonly FileStore disk;
+            int steps;
+
+            public EndedStore(FileStore disk, int steps)
+            {
+                this.disk = disk;
+                this.steps = steps;
+                FileStore.SnapshotEraseHookForTests = path =>
+                {
+                    if (!Goes())
+                        throw new IOException("the app was ended");
+                };
+            }
+
+            /// Whether a change was asked for that the disk never saw.
+            public bool Ended { get; private set; }
+
+            bool Goes()
+            {
+                if (steps > 0)
+                {
+                    steps--;
+                    return true;
+                }
+                Ended = true;
+                return false;
+            }
+
+            public string Root => disk.Root;
+            public string Abs(string userPath) => disk.Abs(userPath);
+            public bool Exists(string userPath) => disk.Exists(userPath);
+            public string ReadText(string userPath) => disk.ReadText(userPath);
+            public byte[] ReadBytes(string userPath) => disk.ReadBytes(userPath);
+            public string[] List(string userDirPath) => disk.List(userDirPath);
+            public bool WriteText(string userPath, string text) => Goes() && disk.WriteText(userPath, text);
+            public bool WriteBytes(string userPath, byte[] data) => Goes() && disk.WriteBytes(userPath, data);
+            public bool Rename(string fromUserPath, string toUserPath) => Goes() && disk.Rename(fromUserPath, toUserPath);
+            public bool Remove(string userPath) => disk.Exists(userPath) && Goes() && disk.Remove(userPath);
+            int ISnapshotKeeper.EraseSnapshotForDeleteMyData() => Goes() ? ((ISnapshotKeeper)disk).EraseSnapshotForDeleteMyData() : 0;
+        }
+
+        [Test]
+        public void EndedInTheMiddleTheNextStartShowsThePlayerOrNothingOfHimIsLeft()
+        {
+            // The phone can end the app at any moment. The guest login at the next start tells the player that everything is
+            // deleted, so it may come only with nothing of the player left on the phone. Ended before that the player is still
+            // there: DELETE MY DATA can be asked again, and leaves nothing. (Once the profile went among the first files: the
+            // guest login came over the recovery code, the settings and the whole first copy, and nobody would delete them.)
+            NetChat.ILink chats = NetChat.Link;
+            Services.Register<IClock>(clock);
+            Services.Register<ILog>(log);
+            var untrue = new List<string>();
+            int shown = 0, gone = 0;
+            try
+            {
+                GameState Start(FileStore on)
+                {
+                    CarryOver.ResetForTests();
+                    NetChat.ResetForTest();
+                    Services.Register<IFileStore>(on);
+                    GameState g = NewGame(on);
+                    Services.Register(g);
+                    NetChat.Link = new SocialLinks(g, null);
+                    g.LoadAll();
+                    return g;
+                }
+                bool ended = true;
+                for (int steps = 0; ended; steps++)
+                {
+                    PlatformTestKit.RemoveFolder(dir);
+                    dir = PlatformTestKit.NewFolder();
+                    // The Godot game's phone; the Unity app's first start, whose copy cannot take the key; the player plays on.
+                    GameState was = Start(new FileStore(dir, log));
+                    was.Profile["guest_ok"] = true;
+                    PlayAndSave(was);
+                    foreach (string save in new[] { ServerApi.RECOVERY_PATH, "user://net_identity.key", "user://match_resume.bin" })
+                        PlatformTestKit.Put(dir, Rel(save), ID + " " + CODE);
+                    PlatformTestKit.Put(dir, "logs/godot.log", NAME);
+                    PlatformTestKit.Put(dir, "shader_cache/2f/a1.cache", "s");
+                    FileStore.SnapshotOpenHookForTests = (file, attempt) =>
+                    {
+                        if (file == "user://net_identity.key")
+                            throw new IOException("cannot be read");
+                    };
+                    FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+                    FileStore.SnapshotOpenHookForTests = null;
+                    PlayAndSave(Start(store));
+                    Assert.That(CarryOver.Quarantine(store, clock, log, GameState.PROFILE_PATH, "a test's"), Is.Not.Empty);
+
+                    SettingsAccount.ForgetEverything();
+                    var phone = new EndedStore(store, steps);
+                    SettingsAccount.EraseAll(phone);
+                    FileStore.SnapshotEraseHookForTests = null;
+                    ended = phone.Ended;
+
+                    FileStore next = FileStore.OpenForGame(dir, Version, clock, log);
+                    GameState again = Start(next);
+                    if (!GameScenes.GuestOk(again))
+                    {
+                        gone++;
+                        string[] left = Telling().Union(SettingsAccount.Left(next).Select(Rel)).ToArray();
+                        if (left.Length > 0)
+                            untrue.Add("ended after " + steps + " changes: the guest login over " + string.Join(", ", left));
+                        continue;
+                    }
+                    shown++;
+                    Assert.That(again.Profile["name"], Is.EqualTo(NAME));
+                    SettingsAccount.ForgetEverything();
+                    SettingsAccount.EraseAll(next);
+                    Assert.That(Telling(), Is.Empty, "ended after " + steps + " changes and asked again");
+                    Assert.That(SettingsAccount.Left(next), Is.Empty);
+                }
+            }
+            finally
+            {
+                NetChat.Link = chats;
+            }
+            Assert.That(untrue, Is.Empty);
+            Assert.That(gone, Is.GreaterThanOrEqualTo(1), "the whole run: nothing left");
+            Assert.That(shown, Is.GreaterThan(20), "ended at every change before");
+        }
+
         [Test]
         public void ARunThatWritesNothingDeletesNothingAndSaysSo()
         {
