@@ -144,5 +144,22 @@ namespace WolfArena.Server.Tests
             Assert.That(http.Sent.FindAll(r => FakeHttp.PathOf(r).Contains("/v1/t/")).Count, Is.EqualTo(2), "nothing of it after that");
             Assert.That(http.Sent.Count, Is.GreaterThanOrEqualTo(sent));
         }
+
+        /// .. and one that still waits its turn goes before the call that ends the account (DeviceRestore's forget, signed beforehand),
+        /// which goes before every other call waiting.
+        [Test]
+        public void ACallOffWaitingItsTurnGoesBeforeTheAccountsLastCall()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            ServerApi api = Api();
+            api.Paid = Dict("tid", "t1", "role", "host", "fee", 20L, "code", "123456", "size", 1L, "started", false);
+            http.Hold = true;
+            api.FetchTx();                               // (a call on its way)
+            api.FetchMe();
+            api.DropPaid();
+            api.RequestSigned("/v1/restore/forget", new[] { "X-WA-Id: a", "X-WA-Ts: 1", "X-WA-Sig: b" }, null);
+            http.Release();
+            Assert.That(http.Sent.ConvertAll(FakeHttp.PathOf), Is.EqualTo(new[] { "/v1/tx", "/v1/t/t1/cancel", "/v1/restore/forget", "/v1/me" }));
+        }
     }
 }

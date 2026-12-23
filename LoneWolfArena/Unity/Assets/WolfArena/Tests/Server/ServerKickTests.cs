@@ -37,7 +37,17 @@ namespace WolfArena.Server.Tests
             public int LostTimes;
             public int Busy;                             // the next so many /kick calls answer 429
             public long Coins = 80;
+            public bool Hold;                            // the answers wait for Release (what they answer has happened)
+            Action held;
             public readonly List<string> Said = new List<string>();
+
+            public void Release()
+            {
+                Hold = false;
+                Action now = held;
+                held = null;
+                now?.Invoke();
+            }
 
             public int Times(string call) => Said.FindAll(s => s == call).Count;
 
@@ -75,7 +85,11 @@ namespace WolfArena.Server.Tests
                 KeyValuePair<int, GDict> a = Answer(req.Method, path, body);
                 a.Value["ok"] = a.Key == 200;
                 a.Value["now"] = clock.UnixMs;
-                done(new HttpResp { Result = 0, Code = a.Key, Body = new UTF8Encoding(false).GetBytes(GodotJson.Stringify(a.Value)) });
+                var resp = new HttpResp { Result = 0, Code = a.Key, Body = new UTF8Encoding(false).GetBytes(GodotJson.Stringify(a.Value)) };
+                if (Hold)
+                    held = () => done(resp);
+                else
+                    done(resp);
             }
 
             KeyValuePair<int, GDict> Answer(string method, string path, GDict body)
@@ -366,6 +380,23 @@ namespace WolfArena.Server.Tests
             Run(ServerApi.POLL_S + 1.0);
             Assert.That(said, Is.EqualTo(new[] { "123456: ROOM 123456 IS CLOSED. EVERY ENTRY FEE IS BACK." }));
             Assert.That(api.Paid.IsEmpty() && api.Coins == had, Is.True);
+        }
+
+        [Test]
+        public void ThePlayerWhoLeftBeforeTheRoomAnsweredIsToldNothing()
+        {
+            InARoom();
+            desk.Refund(cloud.MyId);
+            desk.Hold = true;
+            api.SetActive("");
+            Run(0.5);
+            Assert.That(desk.Times("read"), Is.EqualTo(1), "the room is asked, its answer is on its way");
+            api.DropPaid();                                   // (his own LEAVE)
+            Assert.That(api.Paid.IsEmpty(), Is.True);
+            desk.Release();
+            Run(5.0);
+            Assert.That(desk.Times("leave"), Is.EqualTo(1));
+            Assert.That(said, Is.Empty, "an answer about a room he has left");
         }
 
         [Test]
