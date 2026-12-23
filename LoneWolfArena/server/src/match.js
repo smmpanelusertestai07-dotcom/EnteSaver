@@ -23,6 +23,7 @@ import { ID_RE, TID_RE, isInt, randomHex } from './util.js';
 import { REASONS, banHolds, breakerTrips, flagsOf, nextBan, scoreMatch } from '../match/src/core/anticheat.js';
 import { acOf } from './limits.js';
 import { MODE } from '../match/src/core/codec.js';
+import { mapList } from '../match/src/core/maps.js';
 import { MM, modeOfSides } from '../match/src/core/matchmaker.js';
 import { RULES_TEXT_MAX, rulesOfText } from '../match/src/core/rules_text.js';
 import { checkSigned, hostKey, roomPass, signedJson } from '../match/src/host/sign.js';
@@ -34,8 +35,8 @@ export const REPORT_MAX = 256 * 1024;            // bytes of one report (a 100-p
 // Bytes of one ticket ask (most other calls take MAX_BODY, 4,096: too few once both id lists are
 // full). The largest ask the contract allows (askOfBody: each field in its form at its longest,
 // both id lists at 50, and every character of the free texts, outfit 64 and rules 400, written as
-// a 6-byte \u escape) is 6,784 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character)
-// at most 5,392. 8 KB holds either with room for an encoder's spacing, and what wa-api sends on to
+// a 6-byte \u escape) is 6,857 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character)
+// at most 5,465. 8 KB holds either with room for an encoder's spacing, and what wa-api sends on to
 // a host stays well under the host's own cap on an ask (MAX_ASK, 16 KB).
 export const TICKET_MAX = 8 * 1024;
 const MM_PATH = '/v1/mm';
@@ -172,13 +173,15 @@ export function refuseIntegrity(cfg, sig) {
 function askOfBody(b) {
   const a = {
     q: '', mode: 0, proto: 0, numbers: 0, group: null, outfit: '', code: null, team: null, rules: null, start: b.start === true,
-    tid: null, leave: b.leave === true, blocked: null, from: CHALLENGES.EVERYONE, friends: null, sig: null,
+    tid: null, leave: b.leave === true, blocked: null, from: CHALLENGES.EVERYONE, friends: null, sig: null, maps: null,
   };
   if (b.start !== undefined && typeof b.start !== 'boolean') return null;
   if (b.leave !== undefined && typeof b.leave !== 'boolean') return null;
   if (a.leave) return a;
   if (typeof b.q !== 'string' || !Q_RE.test(b.q) || !isInt(b.proto, 0, 0xffff) || !isInt(b.numbers, 0, 0xffff)) return null;
   Object.assign(a, { q: b.q, proto: b.proto, numbers: b.numbers });
+  if (b.maps !== undefined) a.maps = mapList(b.maps);
+  if (a.maps === undefined) return null;
   a.sig = integrityOf(b.integrity);
   a.blocked = idList(b.blocked, MM.BLOCKED_MAX);
   a.friends = idList(b.friends, MM.FRIENDS_MAX);
@@ -389,7 +392,7 @@ export async function ticket(cx) {
   if (!host) throw new HttpError(503, 'match_off');
   const out = await askHost(env, host, {
     account: acct.id, name: acct.name, outfit: a.outfit, q: a.q, mode, proto: a.proto, numbers: a.numbers, low: st?.low === 1,
-    group: a.group, code: a.code, team: a.team, rules: a.rules, start: a.start, paid, ...meeting,
+    group: a.group, code: a.code, team: a.team, rules: a.rules, start: a.start, paid, maps: a.maps, ...meeting,
   }, now);
   if (out.ok !== true) {
     const [status, err] = REFUSED[out.err] ?? [503, 'match_off'];
@@ -411,7 +414,8 @@ export async function ticket(cx) {
   if (paid) await seat(env, a.tid, acct.id, now);
   const names = {};
   for (const k of ['vs', 'with']) if (typeof out[k] === 'string' && out[k] !== '') names[k] = out[k].slice(0, 64);
-  return ok({ room: out.room, slot: out.slot, team: out.team, mode: out.mode, url: wsUrl(host.url, out.room, pass), ticket: t, ...names }, now);
+  const map = isInt(out.map, 1, 255) ? { map: out.map } : {};         // (a host names it when it is not the first arena)
+  return ok({ room: out.room, slot: out.slot, team: out.team, mode: out.mode, ...map, url: wsUrl(host.url, out.room, pass), ticket: t, ...names }, now);
 }
 
 // ------------------------------------------------------------ the phones' votes on a referee's room

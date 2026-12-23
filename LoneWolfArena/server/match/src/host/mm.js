@@ -27,9 +27,10 @@ export const randomCode = () => String(100000 + (crypto.getRandomValues(new Uint
 export class HostMatchmaker {
   /**
    * fits, full: the two questions of a host that can be full (none: it never is); back: a lobby
-   * whose START got no room is there again (core/matchmaker.js; node/desk.js asks for it).
+   * whose START got no room is there again (core/matchmaker.js; node/desk.js asks for it); maps:
+   * the host's own list of each mode's maps (none: the code's own, core/maps.js).
    */
-  constructor(makeRoom, now = () => Date.now(), { fits, full, back } = {}) {
+  constructor(makeRoom, now = () => Date.now(), { fits, full, back, maps } = {}) {
     this.makeRoom = makeRoom;
     this.hostNow = now;
     this.stood = 0;                   // ms the machine stood still, in all
@@ -44,6 +45,7 @@ export class HostMatchmaker {
       fits,
       full,
       back,
+      maps,
     });
   }
 

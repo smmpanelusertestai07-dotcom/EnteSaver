@@ -8,6 +8,7 @@ import { handle } from '../match/src/cf/room_do.js';
 import { makeMatchmakerObject } from '../match/src/cf/mm_do.js';
 import { PROTO } from '../match/src/core/codec.js';
 import { NUMBERS_V } from '../match/src/core/gen/weapons.js';
+import { MAPS_MAX } from '../match/src/core/maps.js';
 import { MM } from '../match/src/core/matchmaker.js';
 import { RULES_TEXT_MAX } from '../match/src/core/rules_text.js';
 import { MAX_ASK } from '../match/src/host/mm.js';
@@ -65,7 +66,7 @@ const WIDE = '\u0939'; // a letter that is not ASCII (Devanagari HA)
 const largestCustom = () => ({
   q: 'Q'.repeat(64), proto: PROTO, numbers: NUMBERS_V, code: 'new', team: 1, rules: WIDE.repeat(RULES_TEXT_MAX), start: false,
   outfit: WIDE.repeat(64), blocked: ids(MM.BLOCKED_MAX, 1), challenges_from: 2, friends: ids(MM.FRIENDS_MAX, 101),
-  integrity: `v1 sig=mismatch${' abcde=1'.repeat(8)}`,
+  integrity: `v1 sig=mismatch${' abcde=1'.repeat(8)}`, maps: Array.from({ length: MAPS_MAX }, (_, i) => 255 - i),
 });
 
 test('the largest custom room ask the contract allows fits the cap, every free character a 6-byte escape: it is served (it was 413 at 4,096 bytes)', async () => {
@@ -94,10 +95,10 @@ test('every field an ask may carry, each at its longest and every free character
   // the union of every kind's fields (a tid makes it a paid room's ask: there is no such challenge)
   const all = { ...largestCustom(), mode: 4, proto: 0xffff, numbers: 0xffff, group: ids(4, 201), code: '123456', tid: 'f'.repeat(16), leave: false };
   const text = asciiJson(all);
-  assert.equal(bytes(text), 6784, 'the size TICKET_MAX\'s comment gives');
+  assert.equal(bytes(text), 6857, 'the size TICKET_MAX\'s comment gives');
   assert.ok(bytes(text) <= TICKET_MAX, `${bytes(text)} bytes`);
   // the same ask as the games' own JSON writes it (raw UTF-8: 3 bytes for this letter)
-  assert.equal(bytes(JSON.stringify(all)), 5392);
+  assert.equal(bytes(JSON.stringify(all)), 5465);
   const r = await call(env, a, 'POST', TICKET_PATH, text);
   assert.deepEqual([r.status, r.body.err], [404, 'none'], 'read and checked to its end: no such paid challenge');
   // the cap holds: TICKET_MAX bytes are read, one more is refused before anything else
