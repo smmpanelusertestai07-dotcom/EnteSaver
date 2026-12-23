@@ -116,6 +116,10 @@ FILES
                              alone, with a KV namespace and a secret of its own (qa/README.txt)
   world/                     no Worker: wa-api, wa-relay and the match server together on one machine
                              of our own, for test phones (TEST WORLD below; world/README.txt)
+  house/                     no Worker: the kit for the live game's match server on a rented machine:
+                             what the machine sets up by itself, how it is looked at and told what to
+                             do, and the check from outside (house/HOUSE.txt; its tests, offline and
+                             not part of npm test: node --test house/test/*.test.mjs)
   test/*.test.mjs            wa-api's tests (a D1 stand-in on node:sqlite, real RSA keys)
   relay/test/*.test.mjs      the relay's tests (stand-ins for the Durable Object's storage, sockets
                              and alarm; the game's own packets)

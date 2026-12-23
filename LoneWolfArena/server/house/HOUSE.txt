@@ -1,0 +1,295 @@
+A HOUSE FOR THE LIVE MATCHES (server/house/)
+The match server of the live game on a rented machine, at any provider, within half an hour after its
+account is open. Written 23 Dec 2026. No machine has run it yet: WHAT IS PROVEN says what is known.
+
+WHAT IT IS
+  One text starts it. The text goes to a new machine with Ubuntu 24.04 in the field "user data" of its
+  provider, and the machine does the rest by itself: it shuts SSH, fetches this folder and the match server
+  from the public repository by the commit's hash, installs Docker, makes its own keys and starts the match
+  server (match/) behind a front with a certificate, with as many processes as it has cores for. Nothing in
+  the text is secret, so it may be pasted, shown and logged.
+  Nobody logs in to such a machine, not even we. What it says is one sealed file, the BOX, that only the
+  operator can open; what it does is one small signed file, the ORDER, that only the operator can write.
+  A new machine is NOT JOINED: no player comes to it, and it reports to nobody. It plays a whole 1 v 1 with
+  itself at each start, and the check from outside plays one too. Only the order join lets wa-api in.
+
+  start.sh, start.mjs      the start text: its form, and what fills it in
+  machine/                 what runs on the machine: setup, once a minute, orders, by night
+  house.yaml, load.yaml    laid over world/match_only.yaml and world/many.yaml;  Caddyfile: the front
+  keeper.mjs, state.mjs    the box, and what is well, worth knowing or wrong;  seal.mjs: sealing and signing
+  nobody.mjs               stands in for wa-api until the machine is joined
+  house.mjs                THE OPERATOR'S TOOL: keys, text, paste, box, state, order
+  check.mjs                THE CHECK FROM OUTSIDE, with a whole 1 v 1
+  google.sh                Mumbai: one paste in the provider's browser shell
+  digitalocean.mjs         Bengaluru: one command over the provider's API
+  operator.txt             the operator's two public keys (house.mjs keys makes it)
+  orders/<machine>.txt     the newest order for each machine
+  rehearsal.sh             all of it once on a throw-away machine (WHAT IS PROVEN)
+  test/                    node --disable-warning=ExperimentalWarning --test house/test/*.test.mjs (offline)
+
+BEFORE ANY ACCOUNT IS OPEN (once, 10 minutes)
+  All commands here and below run in LoneWolfArena/server, with Node 22.13 or newer (behind a proxy 22.21).
+    node house/house.mjs keys <private file> house/operator.txt
+  makes the operator. The private file opens every machine's box and signs every order: it never goes into the
+  repository, a chat or a log, and a second copy lies at another safe place. It is found by itself as
+  operator.json in the folder .lonewolf of the home folder (else --keys <file>). Lost? The machines go on, but
+  nobody can read or order them any more: a new operator, new machines, and the move below.
+  operator.txt is public: it is committed and PUSHED, for a machine and the paste take it from the commit.
+    node house/house.mjs paste --api https://<the live wa-api> --commit <that commit>
+  writes the one line for Mumbai. For Bengaluru, digitalocean.mjs plan shows all that up would send.
+
+FROM "THE ACCOUNT IS OPEN" TO "PLAYERS ON IT"
+  The times are estimates; the first real machine will tell.
+    minute   who          what
+    0        owner        says that the account is open
+    0 - 5    see below    the machine is made
+    5 - 20   the machine  sets itself up: each step is a line on its screen and in its state
+    20       operator     house.mjs state: WELL;  house.mjs box;  check.mjs with the keys: GOOD
+    22       operator     the order join, published on the branch main; done within minutes
+    26       operator     the two keys and MATCH_NODE_URL to wa-api (JOINING)
+    30       owner        in the panel: SETTINGS > MATCH SERVER > OWN MACHINE
+    31       two phones   play one real match; the state says 1 room, 2 players
+
+  MUMBAI (google.sh). The owner opens the provider's browser shell on the phone, only its terminal,
+  https://shell.cloud.google.com/cloudshell/editor?show=terminal , pastes the line and presses "Authorize". (Where
+  a long press does not paste, the keyboard's own clipboard does; and the provider's phone app has the same shell.)
+  It says each of its 8 steps, asks nothing, and ends with one line for the chat (address, size, zone). It switches
+  on machines and budgets, reads how many cores the account may use, makes a network where only 80 and 443 come in,
+  a fixed address, one machine (t2d-standard-8, else -4, else -2, whole cores; zone a, b or c) and a budget that
+  writes mails. The same line again is always safe, goes on where it stopped, and starts a machine that is switched
+  off. In the same words, with look or away in the place of up: how it is, and everything taken back. It never
+  upgrades an account, never changes which bill a project belongs to, and touches no other project.
+  BENGALURU (digitalocean.mjs). The owner makes an access token with the rights that stand in the head of the
+  file, and an end date, and pastes it into the safe form (a network secret for api.digitalocean.com, sent as
+  Authorization: Bearer), never into a chat. Then
+    node house/digitalocean.mjs up --api https://<the live wa-api> --commit <hash> --go
+  makes an address that stays, a look from outside every minute, the machine (4 cores of its own; --cores 8 or 2)
+  and an alarm by mail. An account that is new gets machines with cores of their own only after a payment in
+  advance; the tool then takes back what it has made and says so. state, again and away are the other words.
+  ANY OTHER HOUSE. A machine with Ubuntu 24.04 (x86, two cores or more, 4 GB or more), a fixed address, 80 and
+  443 open. Its "user data" is what this writes:
+    node house/house.mjs text --name h1 --host <name> --api https://<the live wa-api> --commit <hash>
+      --operator house/operator.txt [--cores N] [--free-gb N]
+  No such field at that provider? The text, run once as root in its console, does the same.
+  <name> may be the address itself, written 203-0-113-7.sslip.io: a public service that gives each address a
+  name, enough for a certificate. A name of the game's own is better for the long run, and not the one that the
+  Cloudflare host may have: an A record without any proxy in front, then the order host (ORDERS).
+
+JOINING (nobody plays on the machine before)
+  1 node house/house.mjs box <host>          opens the box with its two keys into two files that only you can read:
+                                             house-<machine>.json, and house-<machine>.secrets.json for wa-api
+  2 node house/check.mjs <host> --keys <the first file>       ends with GOOD. It also proves that the keys are the
+                                             machine's own. (Behind a proxy that passes no sockets it leaves the match
+                                             out: then "own match" in the state has to be ok, from this day.)
+  3 node house/house.mjs order <machine> join, and publish it. The state then says "joined yes".
+  4 wa-api, logged in at the live account:   npx wrangler secret bulk <the second file>
+                                             MATCH_NODE_URL = "https://<host>" in [vars] of wrangler.toml
+                                             npx wrangler deploy
+    From now on BR and every room of a game without another host is made here.
+  5 the panel's MATCH SERVER (the setting match_host): OWN MACHINE. New matches are made here from then on, within
+    about half a minute. Running matches, lobbies, room codes and started paid rooms stay where they are.
+  6 when players are on it: the order keys-gone, and both files deleted. (The keys leave the box by themselves a day
+    after the machine was made. Needed again? The order keys-again puts them back for a day.)
+  THE TWO KEYS. MATCH_SERVER_KEY_NODE signs what wa-api and this machine say to each other. MATCH_TICKET_KEY_NODE is
+  the key for this machine's tickets alone, so a machine that is lost takes no other host's tickets with it. wa-api
+  has to know that name (src/match.js ticketKey). One that does not signs every host's tickets with MATCH_TICKET_KEY,
+  and this machine then refuses all of them. There is only one other way: in an hour without matches MATCH_TICKET_KEY
+  gets the machine's value, at wa-api and at the Cloudflare host. A phone that is in a match at that moment cannot
+  come back into it.
+
+LEAVING (a machine is taken away from wa-api)
+  1 the panel's MATCH SERVER: CLOUDFLARE. New matches of up to 8 players are made there; those here go on.
+  2 wait until the state says 0 rooms, and 0 results that wait for wa-api: what still waits is signed with this
+    machine's key, and lost once wa-api has another one.
+  3 MATCH_NODE_URL out of [vars], npx wrangler deploy. BR has no host then: only a machine of our own holds it.
+  4 the machine: away (THROWING EVERYTHING AWAY), or the order stop while it stays as a reserve.
+
+ORDERS
+    node house/house.mjs order <machine> <order> [--now] [--hours N]
+  writes and signs orders/<machine>.txt. It counts once it lies on the branch main: the machine asks for it every
+  minute, at the raw file (up to five minutes old there) and every other minute at the provider's API of the
+  repository, which has it at once. The state says how it went.
+    run <commit>         another version. Its files are fetched first; what ran before comes back by itself when the
+                         new one is not well within four minutes, or when the machine restarts in the middle. The
+                         three newest versions stay on the machine: back to one of them needs no network
+    restart              the match server and the front once more
+    join                 players may come (JOINING). Only when the machine's own match was good
+    host <name>          another name. It has to lead here already. Then MATCH_NODE_URL too
+    limits --values <file>   the match server's settings, some of them not public: lines MATCH_FULL_AT=<30 to 95>,
+                         ROOM_LIMITS=<JSON> and DUEL_GUN=<pick or deal> (deal: the server deals the gun of a quick 1 v 1;
+                         the Cloudflare host has its own setting of that name). The file is the whole of it: what is not
+                         in it is as when nobody has set it. It is sealed for this one machine (the first file of
+                         JOINING has the key), and never shown
+    keys-gone, keys-again    the two keys out of the box, or into it for a day
+    check                its own 1 v 1 once more; only while it is not joined
+    load [solo,squad,br] HOW MANY PLAYERS IT HOLDS
+    stop                 the match server off; the machine and its state stay. restart brings it back
+  Without --now an order waits for a moment without matches, a day at most (--hours). With --now it is done at once:
+  after run, restart, join, host and limits the phones of a match lose their line for some seconds and come back, and the
+  round goes on when the match server is there again within a minute. load and stop end the matches.
+  An order for another machine, with another signature, with a number not higher than the last one, too early, too
+  late, or not whole does nothing; the state names what it saw. A newer order takes the place of one that waits.
+
+THE STATE
+    node house/house.mjs state <host> [--log]
+  says in plain words, each line ok, LOOK (know it) or WRONG (do something), and ends with 1 when something is
+  wrong: how old it is, where the setup is, joined or not, the three parts and their restarts, rooms and players and
+  the most of the day, how busy and how late the busiest process is, results that wait for wa-api, processor, memory,
+  disk, clock, certificate, what was sent this month, the firewall, a restart that waits, the last orders, its own
+  match, the load test, and the last lines of its logs without addresses, names, ids or tickets.
+  It is new every half minute. This computer does not reach the machine? Any phone's browser shows the box at
+  https://<host>/house/box ; that text may be sent on, and --at <file> opens it.
+  https://<host>/house/well answers 200 only while nothing is wrong: for any service that looks every minute and
+  writes a mail. (digitalocean.mjs sets one up.)
+
+HOW MANY PLAYERS IT HOLDS
+  Before players are on it: the order load. The match server for players makes room, and match/load/many.mjs plays with
+  hundreds of simulated phones on the machine itself, half of the cores for each side. It takes about an hour, two at
+  most; then the match server is back. Its table is in the state: for each kind of match and each number of processes
+  the most players whose ticks all came in time. The machine itself holds its matches in three quarters as many
+  processes as it has cores (8 cores: 6, 4: 3, 2: 1); so it holds the players of one process times that number. Take
+  two thirds of it, and let the number of accounts follow it. (MATCH_FULL_AT is 70 where the order limits has not said
+  otherwise: about there the machine takes no new match.)
+  What the machine then really does stands in "matches" (the most of the day) and "pace": 1 % of late ticks is a
+  sign, 5 % is wrong. A full machine takes no new match and says so ("full"); the matches in it do not suffer. It says
+  the same for some twenty seconds after its own timers came late. Does "pace" stay WRONG with "no new match although
+  nobody plays": the order restart.
+  A player of a 1 v 1 needs about 5 KB a second on the wire: 200 GB are about 10,000 hours of playing.
+
+WHEN IT DOES NOT COME UP
+  Look first: house.mjs state (it asks at port 80 when there is no certificate yet, and says so). No box at all? The
+  machine's screen has the same steps, each with "house:" in front: google.sh look shows the newest one; at the other
+  house the control panel opens the screen as "Recovery Console". A step that fails is tried again every 30 seconds,
+  and the text of the last lines says why.
+    1, 2   the first steps               no line at all: the text did not reach the machine, or it is not Ubuntu 24.04
+    4      Docker and its packages       the machine is still busy with its own first update (it waits, for some minutes),
+                                         or the archive or its key does not answer; it tries again by itself
+    8      the images                    no answer from the image store; it asks a second one by itself
+    9      the match server              the state's parts and last lines say which part, and why
+    the state is there, but no certificate     the name does not lead here, or 80 and 443 are not open, or the
+                                         authority gives this name no more (five in a week; its answer is in the last
+                                         lines): the order host with another name. The same address has a second one
+                                         at once, 203-0-113-7.nip.io
+    "own match" NOT GOOD                 its line says at which step; the order check plays it again
+  Fifteen minutes without a new line: away, and up again. That is quicker than looking, and nothing is lost.
+
+TWO MACHINES SIDE BY SIDE
+  Each has a name of its own (--name g1, b1, ...), and with it its own keys, box and orders. wa-api sends its players
+  to one of them: to MATCH_NODE_URL. The other one is a reserve that stands ready, not joined, and costs the same. The
+  Cloudflare host is a third one, there all the time, for matches of up to 8 players. (Players on two machines at once
+  would need a list of hosts in wa-api.)
+
+A MOVE TO ANOTHER HOUSE, IN UNDER AN HOUR
+  Best in the early morning. The old machine goes on until the end.
+    0      the new machine: up, box, check, join (JOINING 1 to 3)
+    25     the panel's MATCH SERVER: CLOUDFLARE. The old machine's matches end by themselves
+    40     its state says 0 rooms and 0 results that wait: JOINING 4 with the new machine's file and address
+    45     the panel's MATCH SERVER: OWN MACHINE
+    50     two phones play one match. The old machine: away
+  Without the Cloudflare host nobody can start a match between 25 and 45.
+
+DEAD AT 21:00 ON A SUNDAY
+  1 AT ONCE, on the phone: the panel, SETTINGS > MATCH SERVER > CLOUDFLARE. Half a minute later new
+    matches of up to 8 players are made there. A match that was on the machine is over for its players, unless the machine
+    is back within a minute.
+  2 house.mjs state <host>
+      it answers           it says what is wrong. restart --now helps against most; run <the commit before> --now after a
+                           new version
+      nothing answers      Mumbai: the owner pastes the line once more (it starts a machine that is off, and says how it
+                           is). Bengaluru: digitalocean.mjs state, then again --go: off and on, as with a switch
+  3 It is up again by itself after every restart: match server, front, certificate and keys stay. Its state is WELL,
+    its two phones play: the panel back to OWN MACHINE.
+  4 Not back in 15 minutes: the other house (up, then JOINING), or the same house under another name when the account
+    may have two machines. Do not repair the dead one while players wait.
+  What nobody loses: accounts, coins, results that wa-api has. What is lost: the matches of that minute.
+
+THROWING EVERYTHING AWAY
+  1 LEAVING 1 to 3.
+  2 Mumbai: the same line with away in the place of up. Bengaluru: node house/digitalocean.mjs away --go. Both say what
+    they take away, and end with "nothing of it is left that costs money". In Mumbai the budget stays, it costs nothing.
+  3 npx wrangler secret delete MATCH_SERVER_KEY_NODE and MATCH_TICKET_KEY_NODE; house-<machine>*.json and
+    orders/<machine>.txt deleted; the access token deleted in the provider's panel.
+  The machine's keys and results exist nowhere else: gone is gone.
+
+WHAT IS OPEN, AND WHAT IS SHUT
+  - Two ports, 80 and 443. SSH is off and masked before anything else starts, and nobody has a password: a key that
+    nobody holds is registered where a provider would otherwise send one by mail, and taken out afterwards.
+  - The front knows four addresses: a match's socket (each needs a signed ticket), the signed ask of wa-api, the box,
+    and whether all is well. Anything else gets the same empty 404.
+  - Inside, no container reaches the address where a provider tells a machine about itself. One caller gets 600
+    connections at most and 50 new ones a second: enough for a whole mobile network behind one address.
+  - The machine has no right in the account it stands in, and no key of the game but its own two.
+  - Updates come every night at about 03:35 in India, Docker's too. A restart that one of them needs happens between
+    03:50 and 05:30, and only while no match runs; else the next night. After three nights the state says LOOK.
+  - The parts run without rights, on a read-only disk, each with its limits. The images are named by their hash.
+
+WHAT IS PROVEN, AND WHAT ONLY A REAL MACHINE CAN PROVE
+  Proven here on 23 Dec 2026, in a container without Docker:
+  - the start text, the setup, every order with its way back, the restart by night and the look once a minute run as they
+    are in a folder of their own, with stand-ins for the system's own commands (setup.test, order.test);
+  - sealing and signing between node and the machine's openssl, both ways (seal.test, setup.test, order.test);
+  - keeper, box and state against the real match server; a whole 1 v 1 of two simulated phones through check.mjs against
+    the real match server's process behind a small front (whole.test);
+  - by hand, the same over the real front (Caddy 2.11.9 with this Caddyfile, ports 80 and 443): 14 of 15 lines good, 806
+    inputs and 700 pictures without one missing. The last line was the certificate, which was the front's own;
+  - the three overlays together, as docker compose 5.7.1 reads them; the scripts under shellcheck 0.10;
+  - each of the 30 different calls of google.sh, read by the provider's own command reader (SDK 570.0.0, nothing sent),
+    and every call of both houses, its order and its failures against stand-ins (google.test, digitalocean.test).
+  Only a real machine can prove: cloud-init and the install of Docker; a public certificate; the firewall's rules; the
+  restart by night; the ping from India; how long it all takes; how many players it holds. None of this needs a player:
+  a machine that is not joined can be made, looked at, loaded and thrown away for a few hours' cost.
+  And before any account is open: on a throw-away Ubuntu 24.04 with a user who may sudo (a machine that the repository's
+  tests run on is one), in LoneWolfArena/server
+    house/rehearsal.sh <a pushed commit> [solo | solo,squad,br | no]
+  runs the start text as root, Docker from nothing, a match server that dies, every order and the load test, and ends with
+  GOOD. It needs no key and calls nobody of ours. It takes Docker and SSH away from that machine for good. What it leaves
+  open: cloud-init, a public certificate, a real restart, the provider's own part, the ping.
+
+WHY IT IS BUILT THIS WAY
+  - A script and not a cloud-config: it is the same text in the field, in a console and in a test.
+  - The kit comes by git with the commit's hash, which is its own checksum, and stays on the machine: after a restart
+    nothing waits for a network. (The test world fetches its code at each start.)
+  - The cores are counted on the machine: the text need not know which size the account got.
+  - Not joined until an order says so, and a 1 v 1 with itself at each start: a machine that cannot hold a match is
+    known before a player is sent there.
+  - The orders join, host, check and keys-again and the word again are more than was planned: each is something for which
+    one would otherwise need a login.
+  - An order's number is the time at which it was written, and a new machine starts with the time of its birth. So an old
+    order in the repository does nothing on a new machine of the same name.
+  - The box is there on port 80 as well, for when the certificate is what is missing. Read so, nothing proves that it is
+    our machine, and the tool says that. Keys are never taken from there.
+  - Google: three services are switched on, not two: a budget needs the one for bills. Its mails count what is used also
+    while a credit pays for it; else none would come before the credit is gone. The address is of the Standard tier. The
+    project's own network is left alone, the machine stands in one of its own.
+  - DigitalOcean: no firewall of the provider in front. When the machine is moved to another computer there, that one cuts
+    every running match, and it would shut nothing more. No measuring agent and no agent for a login: the machine measures
+    itself. The look from outside comes before the machine, for its address keeps the name.
+  - The names of the machines do not have the game's name: names with a certificate are public.
+  - Arm is the same text: both images are there for it under the same hash. x86 is what was tried.
+
+THE PROVIDERS' PAGES (read on 23 Dec 2026; in brackets the date on the page)
+  docs.cloud.google.com
+    compute/resource-usage (18 Dec): T2D cores have a limit of their own; compute/quotas-limits (17 Dec)
+    compute/docs/general-purpose-machines (22 Dec), regions-zones (23 Dec): T2D in asia-south1-a, -b and -c
+    compute/docs/images/os-details (17 Dec): ubuntu-2404-lts-amd64 of ubuntu-os-cloud
+    compute/docs/instances/startup-scripts/linux, compute/docs/metadata/setting-custom-metadata (17 Dec): a value of
+      256 KB at most; cloud-init reads the field user-data (docs.cloud-init.io, datasources gce and digitalocean)
+    compute/docs/troubleshooting/viewing-serial-port-output (17 Dec)
+    network-tiers/docs/overview (10 Dec); billing/docs/how-to/budgets (14 Dec); free/docs/free-cloud-features (22 Dec)
+    vpc/docs/mtu (10 Dec): packets of 1460 bytes at most; the provider lowers what a connection from outside agrees on
+      by itself, so Docker's 1500 needs no change
+    shell/docs/how-cloud-shell-works (10 Dec): it ends after 40 minutes without a hand on it; quotas-limits (17 Dec);
+      open-in-cloud-shell (10 Dec): show=terminal opens the terminal alone
+    sdk/gcloud/reference: compute instances create, update, delete; addresses, networks, networks subnets,
+      firewall-rules create; regions and project-info describe; instances get-serial-port-output; services enable;
+      billing budgets create
+  docs.digitalocean.com
+    reference/api/reference (22 Dec): droplets (user_data: 64 KiB at most), account, sizes, ssh-keys, reserved-ips and
+      -actions, uptime, droplet-actions, billing; reference/api/scopes (7 Aug); create-personal-access-token (27 May)
+    products/droplets: provide-user-data (23 Sep), pricing (21 Dec: by the second; switched off it costs the same)
+    platform/regional-availability (17 Dec); platform/account/resource-limits (10 Nov) and view-resource-limits (18 Dec)
+    products/networking: firewalls limits (4 Aug), reserved-ips limits (13 Nov) and pricing; products/uptime
+  docs.aws.amazon.com, EC2 user data: 16 KB at most, the least of all: start.mjs LIMIT is this one (Linode's too)
+  docs.docker.com: engine/install/ubuntu (its key), engine/network/packet-filtering-firewalls (the chain DOCKER-USER)
+  chrony 4.5, client.c: the columns of chronyc -c tracking.  sslip.io (nip.io is the same service): how its names
+  work, and that the authority gives them 250,000 certificates and not the usual 50
