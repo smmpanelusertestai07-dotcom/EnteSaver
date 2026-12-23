@@ -184,16 +184,24 @@ namespace WolfArena.Game.Online.Tests
         [Test]
         public void EveryThrowHasItsOwnSpin_TheNextUnderTheSameIdToo()
         {
-            Pcg32.Global.Seed = 99;
             var turns = new Quaternion[3];
             for (int n = 0; n < 3; n++)
             {
                 int id = n == 1 ? 8 : 7;                        // (the room counts its ids round)
+                Vector3 spin = SpinAfter(99 + (ulong)n);
+                Quaternion want = Quaternion.identity;
                 Throw(1.5, 4, -12);
                 for (int i = 0; i < 12; i++)
+                {
                     Frame(id);
+                    if (!Drawn(id))
+                        continue;
+                    spin *= Damp;
+                    want = Turned(spin * Dt, want);
+                }
                 turns[n] = session.FragOf(id).rotation;
                 Assert.That(Quaternion.Angle(turns[n], Quaternion.identity), Is.GreaterThan(5f), "throw " + n + " turns");
+                Assert.That(Quaternion.Angle(turns[n], want), Is.LessThan(0.1f), "about its own spin, from upright");
                 for (int i = 0; i < 12; i++)
                     Frame(-1);
                 Assert.That(Drawn(id), Is.False, "(gone)");
