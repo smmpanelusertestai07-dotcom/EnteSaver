@@ -2,6 +2,7 @@
 # commit at the pin>", then what of it is ported here and where. The pin is main when the lane began. The rest of each file
 # is its own lane's (server.txt, lobby.txt, ui.txt).
 scripts/device_restore.gd f6ddca5f d933fd0b   forget, _send_forget: the time DELETE MY DATA's forgets are signed for (Scripts/Server/DeviceRestore.Run.cs Forget, ForgetTime, SignAgain).
+autoload/game.gd f6ddca5f f660128b   goto_login, goto_lobby, goto_arena, goto_hud_editor and the results over a match: only what a finger may press as the new page comes (App/Scenes/FirstMoment.cs, below); the ways themselves are core.txt's and lobby.txt's.
 scripts/server_api.gd f6ddca5f 988a3446   local_match_why for PLAY WITHOUT INTERNET: the page asks the server's client (App's LanHooks.LocalMatchWhy, ServerApi.LocalMatchWhy); PaidGuard, which gap_lan_page.txt names, was its double and is gone, and so are TakePaidNotice and PaidNoticeFirst, which gap_lan_page.txt and lobby.txt name.
 
 Where this port differs, and why:
@@ -12,3 +13,12 @@ Where this port differs, and why:
     hours off that the server takes (server/src/config.js TS_AHEAD); a date it takes stays the phone's, as the account's other
     calls carry it. Where nothing was heard yet, the refusal says the time, and the forgets are signed once more for it while
     the key is still here. Tests: Tests/Server/RestoreRunTests.cs APhoneADayOffDeletesItsCopyAtOnce and the four after it.
+  LOBBY TAPPED TWICE STARTS NO MATCH   In Godot it does: change_scene_to_file blocks one long frame, the second tap waits in the
+    queue and goes to the lobby's START, which lies where the results' LOBBY was (tried with Godot 4.7.2 and the game's own
+    lobby: 130 ms after the first tap and later, START was pressed). Unity waits in the same way, and on a phone the lobby
+    stands half a second after the tap. Here a page that comes after a tap on the page before it takes no press on a button
+    that starts, leaves or sends something from a finger that went down before the page was to be seen or within 0.4 s after
+    (App/Scenes/FirstMoment.cs: why 0.4, which buttons); every other tap counts at once. The pages: the lobby, a room's page
+    over it (START lies where BACK TO ROOM was), the login, the HUD editor, a round's gun page and the results over a match;
+    their scenes' entries ask for it. The results' second page is as in Godot: CONTINUE and LOBBY, two taps on one place, go
+    on to the lobby. Tests: Tests/App/FirstMomentTests.cs.

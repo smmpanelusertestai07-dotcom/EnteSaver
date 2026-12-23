@@ -37,6 +37,7 @@ namespace WolfArena.App
             View = new Login();
             Document.rootVisualElement.Add(View);
             View.Ready(UiRoot.CanvasSize(new Vector2(Screen.width, Screen.height)));
+            FirstMoment.OnPage(this);
         }
 
         // Android back first (KeyCode.Escape: Godot's NOTIFICATION_WM_GO_BACK_REQUEST), then the frame (Godot's

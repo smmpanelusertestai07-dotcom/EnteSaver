@@ -64,6 +64,7 @@ namespace WolfArena.App
             View.Lineup = Stage;                    // [sp-lineup] the group's line-up stands on this stage (lobby.gd show_group_members)
             Document.rootVisualElement.Add(View);
             View.Ready(UiRoot.CanvasSize(new Vector2(Screen.width, Screen.height)));
+            FirstMoment.OnPage(this, RoomPage);     // (START lies where the results' LOBBY was)
             screenW = Screen.width;
             screenH = Screen.height;
         }
@@ -128,6 +129,10 @@ namespace WolfArena.App
             Stage?.SetQuality(g, effects);
             PerfGovernor.Attach(gameObject, scale, false);
         }
+
+        /// <summary>The room's page while it is over the lobby (null: it is not): it comes back by itself after a room's match, its
+        /// START where the results' BACK TO ROOM was, and from the lobby's START, which lies there too (FirstMoment).</summary>
+        static object RoomPage() => RoomsHost.Screen is { Page: "room" } room && room.panel != null ? room : null;
 
         /// <summary>lobby.gd _input: a touch that starts in the drag zone (_in_drag_zone: WARDROBE's while it is open)
         /// with nothing open over the lobby (_modal_open) turns the hero as it moves (LobbyRules.TurnYaw), until it lifts;

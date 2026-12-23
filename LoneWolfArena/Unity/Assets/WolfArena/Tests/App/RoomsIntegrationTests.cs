@@ -307,7 +307,7 @@ namespace WolfArena.App.Tests
         }
 
         /// A key lookup that never ends (IRestoreLink.Busy): the Cloud makes no key and opens no socket.
-        sealed class LookupRunning : IRestoreLink
+        internal sealed class LookupRunning : IRestoreLink
         {
             public bool Enabled() => true;
             public bool Busy() => true;

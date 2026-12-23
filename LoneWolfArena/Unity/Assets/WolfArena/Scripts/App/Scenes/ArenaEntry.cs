@@ -69,6 +69,7 @@ namespace WolfArena.App
             Arena = Arena.Create(transform, new MapBuilder(), camera, Hud, PracticeToPlay());
             Screens = new MatchScreens(this);
             Arena.Screens = Screens;
+            FirstMoment.InMatch(this, Hud, () => Screens.ResultsView);
             if (Hud == null && Arena.Player != null)        // (no player: the session ended during the load)
                 Driver = TempTouchDriver.Attach(gameObject, Arena.Player);
             Debug.Log("WolfArena: " + Arena.ModeName + " on " + Arena.Map.MapName + " against "
