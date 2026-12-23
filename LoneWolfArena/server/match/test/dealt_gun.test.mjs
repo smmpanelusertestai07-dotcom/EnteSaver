@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process';
 import { test as plain } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { MatchRoom } from '../src/core/room.js';
-import { Match, GUN_MODE, STATUS, ticksOf } from '../src/core/rules.js';
+import { Match, GUN_MODE, RESULT_REASON, STATUS, ticksOf } from '../src/core/rules.js';
 import * as C from '../src/core/combat.js';
 import { MM, Matchmaker, askOf } from '../src/core/matchmaker.js';
 import { C as CT, ERR, MODE, NONE, PHASE, PROTO, S } from '../src/core/codec.js';
@@ -217,6 +217,12 @@ plain('a host that starts again in the middle of a wait: both phones come back t
     while (r2.match.phase !== PHASE.PREP) play(h2, r2, back, 30);
   }
   assert.equal(r2.match.gun, dealt[2], 'round 5');
+  // a save that has lost its guns is one that cannot be read: the match is called off, nobody plays on with others
+  const lost = structuredClone(host.saved), errors = [];
+  delete lost.round.dealt;
+  host.error = (e) => errors.push(e.message);
+  const { host: h3, room: r3 } = restart(host, { saved: lost });
+  assert.deepEqual([errors, r3.match.phase, h3.results.map((r) => r.reason)], [['not a dealt round start'], PHASE.VOID, [RESULT_REASON.VOID]]);
 });
 
 // ---------------------------------------------------------------- the setting, on every host
