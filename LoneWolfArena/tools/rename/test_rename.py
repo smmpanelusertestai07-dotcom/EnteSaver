@@ -6,6 +6,7 @@ class runs the program, --check only, on the repository this file is in: a place
 name changes and after it (then with the name the repository has now).
 """
 import contextlib
+import fnmatch
 import io
 import json
 import os
@@ -43,6 +44,29 @@ def rows_of(text):
 
 
 ROWS = rows_of(table_text())
+
+
+def size_of(path):
+    """A picture's width and height, read from its first bytes: PNG, JPEG or WebP."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        kind, at = data[12:16], data[20:]
+        if kind == b"VP8X":
+            return int.from_bytes(at[4:7], "little") + 1, int.from_bytes(at[7:10], "little") + 1
+        if kind == b"VP8L":
+            bits = int.from_bytes(at[1:5], "little")
+            return (bits & 0x3fff) + 1, (bits >> 14 & 0x3fff) + 1
+        return int.from_bytes(at[6:8], "little") & 0x3fff, int.from_bytes(at[8:10], "little") & 0x3fff
+    at = 2
+    while data[:2] == b"\xff\xd8" and at < len(data):
+        kind, length = data[at + 1], int.from_bytes(data[at + 2:at + 4], "big")
+        if 0xc0 <= kind <= 0xcf and kind not in (0xc4, 0xc8, 0xcc):
+            return int.from_bytes(data[at + 7:at + 9], "big"), int.from_bytes(data[at + 5:at + 7], "big")
+        at += 2 + length
+    raise ValueError("no picture this test can read: " + path)
 
 
 class Tree:
@@ -452,6 +476,53 @@ class TheTable(unittest.TestCase):
                          ("[x]\ndo = KEEP\nfiles = **\nwhat = x\n", "no why"), ("[x]\ndo = GO\nfiles = **\nwhat = x\nwhy = y\n", "do is one of"),
                          ("[x]\ndo = KEEP\nfile = **\nwhat = x\nwhy = y\n", "no field file"), ("[x]\ndo = KEEP\nfiles = **\nwhat = (\nwhy = y\n", "[x]")):
             self.assertIn(why, Tree(self, "name", more=row).run("--check", code=2), row)
+
+
+class ThePapers(unittest.TestCase):
+    """how_to.txt and art_list.txt: every file they name is there, and every picture has the size that is written."""
+
+    def paper(self, name):
+        with open(os.path.join(HERE, name), encoding="utf-8") as f:
+            return f.read()
+
+    def test_the_guide_names_files_and_options_that_are_there(self):
+        text, files = self.paper("how_to.txt"), rename.files_of(REPO)
+        website = any(f.startswith(GAME + "server/site/") for f in files)
+        named = set(re.findall(r"[\w*][\w./*-]*\.(?:py|sh|txt|cfg|json)\b", text)) - {"env.sh"}      # (env.sh is the build machine's own)
+        self.assertGreater(len(named), 15)
+        for name in sorted(named):
+            if website or name not in ("server/SITE.txt", "site/brand.json"):                    # (they come with the website)
+                self.assertTrue([f for f in files if fnmatch.fnmatch("/" + f, "*/" + name)], name)
+        run = re.search(r"(?s)rename\.py --name.*?--check\n", text).group(0)
+        with open(rename.__file__, encoding="utf-8") as f:
+            program = f.read()
+        for option in re.findall(r"--[a-z-]+", run + " --write --places"):
+            self.assertIn('add_argument("%s"' % option, program)
+
+    def test_every_picture_of_the_art_list_has_the_size_that_is_written(self):
+        """It holds the new pictures too: they take the old ones' names and sizes (the logo alone may be wider)."""
+        where = {"U": "Unity/Assets/WolfArena/", "S": "server/"}
+        folder, each, seen = "", (), 0
+        for line in self.paper("art_list.txt").splitlines():
+            if re.match(r"\d\. ", line):
+                head = re.match(r"\d\. .*\(([US])/(\S+), each (\d+) x (\d+) PNG", line)
+                folder, each = (where[head[1]] + head[2] + "/", (int(head[3]), int(head[4]))) if head else ("", ())
+            row = re.match(r" ([US])/(\S+/)(\S+\.(?:png|jpg|webp)(?:, \S+\.png)*) +(\d+) x (\d+) ", line)
+            one = re.match(r" (\w+\.png) ", line) if folder else None
+            pages = re.match(r" (shot-\w+(?:, shot-\w+)*): (.*)", line)
+            wanted = []
+            if row:
+                wanted = [(where[row[1]] + row[2] + name, (int(row[4]), int(row[5]))) for name in row[3].split(", ")]
+            elif one:
+                wanted = [(folder + one[1], each)]
+            elif pages:
+                wanted = [("server/dl/site/" + name + end, (int(w), int(h))) for name in pages[1].split(", ")
+                          for end, w, h in re.findall(r"(\S*\.webp) (\d+) x (\d+)", pages[2])]
+            for path, size in wanted:
+                got = size_of(os.path.join(REPO, GAME, path))
+                self.assertEqual(got[path.endswith("/logo.png"):], size[path.endswith("/logo.png"):], path)
+                seen += 1
+        self.assertGreaterEqual(seen, 43)
 
 
 class TheRepository(unittest.TestCase):
