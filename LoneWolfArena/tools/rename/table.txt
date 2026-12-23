@@ -634,7 +634,7 @@ why = a test's name that the site does not serve: the right one in lower case
 
 [name in one word: files a player gets]
 do = CHANGE
-files = server/** design/** tools/qa/cloudphone/** Unity/Assets/WolfArena/Scripts/Server/Coins/** Unity/Assets/WolfArena/Scripts/UI/Screens/Coins/** Unity/Goldens/Coins/** Unity/Assets/WolfArena/Tests/UI/Coins/** Unity/Assets/WolfArena/Tests/Server/Coins/**
+files = server/** design/** tools/qa/** Unity/Assets/WolfArena/Scripts/Server/Coins/** Unity/Assets/WolfArena/Scripts/UI/Screens/Coins/** Unity/Goldens/Coins/** Unity/Assets/WolfArena/Tests/UI/Coins/** Unity/Assets/WolfArena/Tests/Server/Coins/**
 what = (?<![A-Za-z/])WolfArena(?=Cash|Coins|[-_][^/]|\*|\\?\.apk|(?:'|")[;,)])
 becomes = @joined~@
 why = the APK's file name in a visitor's downloads, and the folder and the name of a saved QR picture in the phone's gallery
@@ -968,6 +968,12 @@ do = KEEP
 files = tools/**
 what = (?<=["'])WolfArena(?=["'])
 why = the project's folder, as a part of a path
+
+[the phone tool's test: commands as samples]
+do = KEEP
+files = tools/qa/test_vsphone.py
+what = (?<=grep )lonewolf(?=")|(?<=packages )com\.lonewolf(?=")
+why = commands that the tool for our test phones lets through or refuses: the word they look for could be any
 
 [the old game's release tests: a folder]
 do = KEEP
