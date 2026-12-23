@@ -159,6 +159,7 @@ namespace WolfArena.UI.Hud
         public void OpenPick(IReadOnlyList<string> options, string preselect, double seconds, Action<string> onPick, int roundIndex = 1,
             IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null, string watch = "", int last = 0)
         {
+            FrameMarks.Set(FrameMarks.Page);
             pickOptions.Clear();
             if (options != null)
                 pickOptions.AddRange(options);
@@ -268,6 +269,7 @@ namespace WolfArena.UI.Hud
             if (pickOpen)
                 return;
             boardOpen = true;
+            FrameMarks.Set(FrameMarks.Page);
             rowsT = 0.0;
             anim = 0.0;
             HUD.Play("ui_select", -8.0);

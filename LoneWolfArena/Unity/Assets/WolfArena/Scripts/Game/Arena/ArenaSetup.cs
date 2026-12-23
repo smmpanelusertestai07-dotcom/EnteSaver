@@ -120,6 +120,7 @@ namespace WolfArena.Game
             if (on.HasValue && on.Value.level == g && on.Value.effects == effects)
                 return;
             on = (g, effects);
+            FrameMarks.Set(FrameMarks.Level);
             int level = ArenaLookRules.Level(g);
             // first: the level's URP asset (its MSAA, its shadow map) draws the match, and the switch undoes nothing
             // set below

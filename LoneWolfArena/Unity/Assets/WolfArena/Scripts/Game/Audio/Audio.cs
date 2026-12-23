@@ -270,6 +270,7 @@ namespace WolfArena.Game
                 return null;
             if (cache.TryGetValue(soundName, out var known))
                 return known;
+            FrameMarks.Set(FrameMarks.Sound);
             var s = Resources.Load<AudioClip>(DIR + soundName);
             if (s != null)
                 s.LoadAudioData();

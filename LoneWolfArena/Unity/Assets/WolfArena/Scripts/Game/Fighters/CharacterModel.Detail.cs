@@ -13,6 +13,7 @@ using System;
 using System.Collections.Generic;
 using Unity.Collections;
 using UnityEngine;
+using WolfArena.Core;
 using UnityEngine.Rendering;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Game.Online;
@@ -152,6 +153,7 @@ namespace WolfArena.Game
         {
             var meshes = new List<Mesh>();
             var edges = new List<float>();
+            FrameMarks.Set(FrameMarks.Asset);
             var detail = Resources.Load<CharacterDetail>(l.IsBody ? l.Path + "_far" : GlbPath + "_far");
             if (detail != null)
             {

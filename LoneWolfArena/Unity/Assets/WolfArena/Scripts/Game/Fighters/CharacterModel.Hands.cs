@@ -678,6 +678,7 @@ namespace WolfArena.Game
         {
             if (!gunGlbs.TryGetValue(modelName, out GameObject g))
             {
+                FrameMarks.Set(FrameMarks.Asset);
                 g = Resources.Load<GameObject>(WeaponsPath + modelName);
                 gunGlbs[modelName] = g;
             }
@@ -771,6 +772,7 @@ namespace WolfArena.Game
             if (!kitLoaded)
             {
                 kitLoaded = true;
+                FrameMarks.Set(FrameMarks.Asset);
                 kitGlb = Resources.Load<GameObject>(KitPath);
             }
             Transform hand = Bone("hand_l");

@@ -28,13 +28,16 @@ namespace WolfArena.Core.Rules
         struct Slow
         {
             public bool On;
-            public double Ms, At, Main, Draw, Gpu;
+            public double Ms, At, Main, Wait, Draw, Gpu;
+            public double Off;          // how far the answer it has is from its ms (none yet: infinity)
             public int Marks, Garbage, Waited;
             public string Phase, Scene;
         }
 
         readonly Slow[] slow = new Slow[PENDING];
         readonly StringBuilder text = new StringBuilder(256);
+        readonly int[] seen = new int[FrameMarks.Count];     // in how many of the match's pictures each mark was set
+        int pictures, longs;
         int left = MOST_LINES;
         int next;               // where the next one goes: the oldest
 
@@ -45,6 +48,44 @@ namespace WolfArena.Core.Rules
         public void Begin()
         {
             left = MOST_LINES;
+            pictures = longs = 0;
+            Array.Clear(seen, 0, seen.Length);
+        }
+
+        /// <summary>A picture of the match, of `ms`, with its `marks`: counted for Sum.</summary>
+        public void Count(double ms, int marks)
+        {
+            pictures++;
+            if (Told(ms, false))
+                longs++;
+            for (int i = 0; i < seen.Length && marks != 0; i++, marks >>= 1)
+                seen[i] += marks & 1;
+        }
+
+        /// <summary>
+        /// The line at a match's end: its pictures, how many of them were long (also those that got no line), and in what part
+        /// of all of them each mark was set: a mark that is in many pictures is in many long ones by chance alone. null: no
+        /// picture was counted.
+        /// </summary>
+        public string Sum(string scene)
+        {
+            if (pictures == 0)
+                return null;
+            text.Clear();
+            text.Append(TAG).Append(" sum ").Append(scene).Append(": ").Append(pictures.ToString(CultureInfo.InvariantCulture))
+                .Append(" pictures, ").Append(longs.ToString(CultureInfo.InvariantCulture)).Append(" over 50 ms; marks in all pictures:");
+            bool any = false;
+            for (int i = 0; i < seen.Length; i++)
+            {
+                if (seen[i] == 0)
+                    continue;
+                text.Append(any ? ", " : " ").Append(FrameMarks.Name(i)).Append(' ')
+                    .Append(SpeedTestReport.One(100.0 * seen[i] / pictures)).Append(" %");
+                any = true;
+            }
+            if (!any)
+                text.Append(" -");
+            return text.ToString();
         }
 
         /// <summary>Whether a picture of `ms` is told: longer than a hang is felt, not while something loads.</summary>
@@ -61,7 +102,7 @@ namespace WolfArena.Core.Rules
             slow[next] = new Slow
             {
                 On = true, Ms = ms, Marks = marks, Garbage = garbage, Phase = phase ?? "", At = at, Scene = scene ?? "",
-                Main = double.NaN, Draw = double.NaN, Gpu = double.NaN,
+                Main = double.NaN, Wait = double.NaN, Draw = double.NaN, Gpu = double.NaN, Off = double.PositiveInfinity,
             };
             next = (next + 1) % PENDING;
             return line;
@@ -69,27 +110,38 @@ namespace WolfArena.Core.Rules
 
         /// <summary>
         /// The engine's answer about a picture that took `total` ms: its parts (the processor's main and drawing part, the
-        /// graphics chip; 0 or NaN: not known). It belongs to the oldest waiting picture that long (within a twentieth, or
-        /// 3 ms); other pictures' answers are passed by. Returns that picture's line, else null.
+        /// graphics chip; 0 or NaN: not known) and how long the main part waited for the screen. It belongs to the waiting
+        /// picture it is closest to: as long (within a twentieth, or 3 ms) it is that one's, whose line is returned; nearly as
+        /// long (within a quarter, or 8 ms) it is kept, for when no closer one comes (the engine measures a picture from
+        /// another point of it than the watch). Other pictures' answers are passed by: null.
         /// </summary>
-        public string Parts(double total, double main, double draw, double gpu)
+        public string Parts(double total, double main, double draw, double gpu, double wait = 0.0)
         {
             if (!(total > 0.0))
                 return null;
+            int of = -1;
+            double off = double.PositiveInfinity;
             for (int n = 0; n < PENDING; n++)
             {
                 int i = (next + n) % PENDING;
-                if (!slow[i].On || Math.Abs(slow[i].Ms - total) > Math.Max(3.0, 0.05 * slow[i].Ms))
+                double far = Math.Abs(slow[i].Ms - total);
+                if (!slow[i].On || far > Math.Max(8.0, 0.25 * slow[i].Ms) || far >= slow[i].Off || far >= off)
                     continue;
-                slow[i].Main = main;
-                slow[i].Draw = draw;
-                slow[i].Gpu = gpu;
-                return Tell(i);
+                of = i;
+                off = far;
             }
-            return null;
+            if (of < 0)
+                return null;
+            slow[of].Main = main;
+            slow[of].Wait = wait;
+            slow[of].Draw = draw;
+            slow[of].Gpu = gpu;
+            slow[of].Off = off;
+            return off <= Math.Max(3.0, 0.05 * slow[of].Ms) ? Tell(of) : null;
         }
 
-        /// <summary>One more picture went by: the line of one that has waited WAIT of them, else null.</summary>
+        /// <summary>One more picture went by: the line of one that has waited WAIT of them (with the closest answer, if any), else
+        /// null.</summary>
         public string Step()
         {
             string line = null;
@@ -112,8 +164,9 @@ namespace WolfArena.Core.Rules
             left--;
             text.Clear();
             text.Append(TAG).Append(' ').Append(SpeedTestReport.Whole(s.Ms)).Append(" ms: cpu ").Append(Part(s.Main))
-                .Append(" draw ").Append(Part(s.Draw)).Append(" gpu ").Append(Part(s.Gpu)).Append(", garbage ")
-                .Append(s.Garbage.ToString(CultureInfo.InvariantCulture)).Append(", ");
+                .Append(" wait ").Append(SpeedTestReport.One(s.Wait)).Append(" draw ").Append(Part(s.Draw))
+                .Append(" gpu ").Append(Part(s.Gpu)).Append(", garbage ").Append(s.Garbage.ToString(CultureInfo.InvariantCulture))
+                .Append(", ");
             if (s.At >= 0.0)
                 text.Append(s.Phase).Append(' ').Append(SpeedTestReport.One(s.At)).Append(" s, ");
             text.Append(s.Scene).Append(", with ");

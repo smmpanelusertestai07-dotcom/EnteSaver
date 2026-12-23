@@ -25,8 +25,8 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(w.Long(134.4, FrameMarks.Heat | FrameMarks.ScreenRate, 1, "FIGHT", 45.23, "TeamArena"), Is.Null, "its parts are not known yet");
             Assert.That(w.Parts(16.7, 5.0, 4.0, 9.0), Is.Null, "the answer about a picture before it");
             Assert.That(w.Step(), Is.Null);
-            Assert.That(w.Parts(133.0, 120.12, 12.0, 0.0), Is.EqualTo(
-                "SLOWFRAME 134 ms: cpu 120.1 draw 12.0 gpu -, garbage 1, FIGHT 45.2 s, TeamArena, with heat, screen rate"));
+            Assert.That(w.Parts(133.0, 120.12, 12.0, 0.0, 3.0), Is.EqualTo(
+                "SLOWFRAME 134 ms: cpu 120.1 wait 3.0 draw 12.0 gpu -, garbage 1, FIGHT 45.2 s, TeamArena, with heat, screen rate"));
             Assert.That(w.Parts(133.0, 120.12, 12.0, 0.0), Is.Null, "told once");
         }
 
@@ -39,8 +39,26 @@ namespace WolfArena.Core.Rules.Tests
             for (int i = 0; i < 2 * SlowFrameRules.WAIT; i++)
                 lines.Add(w.Step());
             Assert.That(lines.Take(SlowFrameRules.WAIT - 1), Is.All.Null);
-            Assert.That(lines[SlowFrameRules.WAIT - 1], Is.EqualTo("SLOWFRAME 70 ms: cpu - draw - gpu -, garbage 0, Lobby, with -"));
+            Assert.That(lines[SlowFrameRules.WAIT - 1], Is.EqualTo("SLOWFRAME 70 ms: cpu - wait - draw - gpu -, garbage 0, Lobby, with -"));
             Assert.That(lines.Skip(SlowFrameRules.WAIT), Is.All.Null);
+        }
+
+        /// <summary>The engine measures a picture from another point of it than the watch does: an answer nearly as long is kept
+        /// for it, the closest of several, and told when no closer one comes.</summary>
+        [Test]
+        public void TheClosestAnswerIsThePicturesOwn()
+        {
+            var w = new SlowFrameRules();
+            w.Long(60.0, 0, 0, "FIGHT", 3.0, "Arena");
+            Assert.That(w.Parts(52.0, 1.0, 1.0, 1.0), Is.Null, "the picture before it, nearly as long: it may be the one");
+            Assert.That(w.Parts(61.0, 2.0, 1.0, 1.0), Does.StartWith("SLOWFRAME 60 ms: cpu 2.0 "), "as long: it is");
+            w.Long(60.0, 0, 0, "FIGHT", 4.0, "Arena");
+            foreach ((double total, double main) in new[] { (69.0, 3.0), (66.0, 4.0), (70.0, 5.0), (16.7, 6.0) })
+                Assert.That(w.Parts(total, main, 1.0, 1.0), Is.Null, "none is as long");
+            string line = null;
+            for (int i = 0; i < SlowFrameRules.WAIT; i++)
+                line ??= w.Step();
+            Assert.That(line, Does.StartWith("SLOWFRAME 60 ms: cpu 4.0 "), "66 is the closest");
         }
 
         [Test]
@@ -74,6 +92,24 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(Tell(), Is.Null);
             w.Begin();
             Assert.That(Tell(), Is.Not.Null, "the next match has its own");
+        }
+
+        /// <summary>A mark that most pictures have is in most long ones too: the match's last line says how often each was set at
+        /// all, and counts the long pictures that got no line of their own.</summary>
+        [Test]
+        public void TheLineAtAMatchsEndSaysHowOftenEachMarkIsSet()
+        {
+            var w = new SlowFrameRules();
+            Assert.That(w.Sum("Arena"), Is.Null, "no picture, no line");
+            for (int i = 0; i < 199; i++)
+                w.Count(16.7, i < 60 ? FrameMarks.BotWay : i == 60 ? FrameMarks.Heat | FrameMarks.Log : 0);
+            w.Count(120.0, FrameMarks.Heat);
+            Assert.That(w.Sum("Arena"), Is.EqualTo(
+                "SLOWFRAME sum Arena: 200 pictures, 1 over 50 ms; marks in all pictures: heat 1.0 %, bot way 30.0 %, log 0.5 %"));
+            w.Begin();
+            Assert.That(w.Sum("Arena"), Is.Null, "the next match counts its own");
+            w.Count(20.0, 0);
+            Assert.That(w.Sum("TeamArena"), Is.EqualTo("SLOWFRAME sum TeamArena: 1 pictures, 0 over 50 ms; marks in all pictures: -"));
         }
 
         [Test]
@@ -114,6 +150,7 @@ namespace WolfArena.Core.Rules.Tests
                 {
                     FrameMarks.Set(FrameMarks.BotWay);
                     int marks = FrameMarks.Take();
+                    w.Count(16.7, marks);
                     if (SlowFrameRules.Told(16.7, false))
                         w.Long(16.7, marks, 0, "", 0.0, "");
                     w.Parts(16.7, 5.0, 4.0, 9.0);

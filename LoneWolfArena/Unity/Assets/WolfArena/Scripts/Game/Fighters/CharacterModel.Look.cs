@@ -703,6 +703,7 @@ namespace WolfArena.Game
             string file = e != null ? GV.Str(e.Get("file", "")) : "";
             if (file.Length == 0)
                 return null;
+            FrameMarks.Set(FrameMarks.Asset);
             var src = Resources.Load<GameObject>(BodyDir + Path.GetFileNameWithoutExtension(file));
             if (src == null)
                 return null;

@@ -698,6 +698,7 @@ namespace WolfArena.UI
         /// the preview pane on the preview pages; a finger drag on the rows scrolls them (a tap still presses).</summary>
         public void ShowTab(int i)
         {
+            FrameMarks.Set(FrameMarks.Page);
             current = Mathf.Clamp(i, 0, TABS.Count - 1);
             int m = MenuOf(current);
             foreach (var pair in menuButtons)
