@@ -700,6 +700,39 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(after, Is.EqualTo(before), "no object, mesh, material, picture or renderer is made for him");
         }
 
+        // every model of a match is made now, whoever is seen: with the match they go, all they were made of too
+        [UnityEngine.TestTools.UnityTest]
+        public IEnumerator OneMatchAfterAnotherLeavesNoMoreOfItsModelsThanOne()
+        {
+            int[] first = null;
+            for (int match = 0; match < 3; match++)
+            {
+                OnlineFighters.ResetSeams();            // (the game's CharacterModel)
+                Welcome(MatchMode.Duo);
+                DuoRoster();
+                Round(MatchPhase.Prep, 1, 0, 600, gun: 2);
+                for (int i = 0; i < 30; i++)
+                {
+                    fighters.Step(0.016f);
+                    yield return null;
+                }
+                tick = 600;
+                Round(MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600, gun: 2);
+                others.Add(O(2, -4, 5, weapon: 2));     // (only one of the three is ever seen)
+                Frame();
+                yield return null;
+                Assert.That(fighters.ModelOf(3), Is.Not.Null);
+                NothingLeft();
+                yield return null;                      // (what is destroyed at a frame's end)
+                yield return null;
+                int[] left = Things();
+                TestContext.WriteLine("after match " + (match + 1) + ": " + string.Join(" ", left));
+                PuppetsOverASessionThatHearsTheTest();
+                first ??= left;
+                Assert.That(left, Is.EqualTo(first), "objects, meshes, materials, pictures, renderers after match " + (match + 1));
+            }
+        }
+
         [UnityEngine.TestTools.UnityTest]
         public IEnumerator TheFrameHeAppearsInInTheNextRoundMakesNothingWithTheGamesOwnModelEither()
         {

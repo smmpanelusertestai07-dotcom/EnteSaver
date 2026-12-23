@@ -957,6 +957,77 @@ namespace WolfArena.Game.Online.Tests
             }
         }
 
+        // SQUAD at its loudest: all eight hold the trigger for two seconds, the quickest gun and the one with the most pellets among
+        // theirs, and a frag goes off; at the lowest and the highest graphics.
+        [Test]
+        public void ASquadsFireMakesNothingAndAllocatesNothing([Values(0, 3)] int level)
+        {
+            double share = Effects.ParticleShare;
+            bool lights = Effects.LightsEnabled;
+            GameObject wall = WallAhead();
+            try
+            {
+                Effects.Configure(level, true);
+                Services.Reset();
+                Services.Register<IAudio>(new SilentAudio());
+                arena.BindHud(null);
+                Welcome(MatchMode.Squad);
+                Roster((0, 0, "WOLF"), (1, 0, "MATE1"), (2, 0, "MATE2"), (3, 0, "MATE3"), (4, 1, "FOE1"), (5, 1, "FOE2"), (6, 1, "FOE3"), (7, 1, "FOE4"));
+                ToRoundOnesFight();
+                Effects.WarmUp(arena);
+                EffectsRunner r = Drawn();
+                byte lever = (byte)OnlineGuns.IndexOf("lever"), smg = (byte)OnlineGuns.IndexOf("smg"), ar = (byte)OnlineGuns.IndexOf("ar");
+                byte[] guns = { lever, smg, ar, smg, lever, smg, ar, smg };
+                int[] every = { 13, 5, 6, 5, 13, 5, 6, 5 };     // (ticks: weapons.gd's interval, 0.21, 0.0705 and 0.1 s)
+                uint at = 700;
+                int shots = 0;
+                TestDelegate fight = () =>
+                {
+                    for (int f = 0; f < 120; f++)
+                    {
+                        at++;
+                        for (int s = 0; s < guns.Length; s++)
+                        {
+                            if (f % every[s] != 0)
+                                continue;
+                            shots++;
+                            arena.TellShot(new MatchShot
+                            {
+                                Tick = at, Shooter = (byte)s, Weapon = guns[s], X = -10 + 3 * s, Y = 1.2, Z = -12, Mine = s == 0,
+                                What = f % 3 == 0 ? ShotWhat.Fighter : ShotWhat.Map,
+                            });
+                            if (s == 0)
+                                arena.TellHit(new MatchHit { Tick = at, Victim = 4, Zone = HitZone.Body, Damage = 30 });
+                        }
+                        if (f == 60)
+                            arena.TellBoom(new MatchBoom { Id = 1, X = 4, Y = 0, Z = -8 });
+                        arena.Step(1f / 60);
+                        r.Tick(1.0 / 60);
+                    }
+                };
+                TestDelegate settled = () =>
+                {
+                    for (int f = 0; f < 150; f++)
+                        r.Tick(1.0 / 60);
+                };
+                settled();                              // (the warm-up's own are over)
+                int[] before = Things();
+                fight();
+                Assert.That(Things(), Is.EqualTo(before), "while they are in the air");
+                settled();
+                Assert.That(Things(), Is.EqualTo(before), "and after them");
+                Assert.That(shots, Is.GreaterThan(100), "(all of them fired)");
+                Assert.That(r.NextHole, Is.GreaterThan(0), "(and were drawn)");
+                QuietFrame.AllocatesNothing(fight, "two seconds of eight guns and a frag");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(wall);
+                Effects.ParticleShare = share;
+                Effects.LightsEnabled = lights;
+            }
+        }
+
         // The room's word of a shot comes a round trip after it: by then the player has turned and walked on, and the recoil on
         // his view is another. The shell's marks lie round the line the room shot along: the aim and the place of the shot's
         // own input tick, with the recoil that was left on it before the shot's own kick.

@@ -7,7 +7,7 @@
 // - a node that comes again is as one made now: the default layer after the warm-up's, no scale, colour, light or particle of
 //   its last time; the same random numbers give the same particles in the same places, drawn as many;
 // - what an impact sounds like is asked once for a collider;
-// - the scene's end frees the meshes that wait too.
+// - the scene's end frees the meshes that wait too, and one match after another leaves no more behind than one.
 // That a kept effect shows where, how long and as strong as Godot's is EffectsTests' and EffectFramesTests' (their checks run
 // on a runner that keeps and on one that does not).
 using System;
@@ -376,6 +376,26 @@ namespace WolfArena.Game.Tests.World
             // (the boxes, the quads and the ball stay, one of each: Effects.Boxes, Effects.Quads)
             int shared = Effects.Boxes.Count + Effects.Quads.Count + 2;
             Assert.That(Resources.FindObjectsOfTypeAll<Mesh>().Length, Is.LessThanOrEqualTo(before + shared));
+        }
+
+        // a match keeps its effects to its end: the next one makes its own, and nothing of any of them stays
+        [Test]
+        public void OneMatchAfterAnotherLeavesNoMoreThanOne()
+        {
+            int[] first = null;
+            for (int match = 0; match < 3; match++)
+            {
+                Warmed();
+                int[] ready = Things();
+                for (int i = 0; i < 10; i++)
+                    BlastAtTheWall();                   // (more than were ready: kept too)
+                AFight();
+                Assert.That(Things()[1], Is.GreaterThanOrEqualTo(ready[1]));
+                DropRunners();
+                int[] left = Things();
+                first ??= left;
+                Assert.That(left, Is.EqualTo(first), "after match " + (match + 1).ToString(CultureInfo.InvariantCulture));
+            }
         }
 
         // what one blast costs, for the log: not a check of the clock
