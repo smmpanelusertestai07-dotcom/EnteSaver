@@ -547,7 +547,7 @@
 				"process/size_limit": 0
 			},
 			"importer": "texture",
-			"sha256": "18461b358c23f9710774943a0ce1db1697a92ef7be45a7a2d6ba13a9aaf40241",
+			"sha256": "83d32971bcef94e2c3eb270c36ac20f68db6f998beebf4c75aa90452c44ed7f6",
 			"size": [300,400],
 			"type": "CompressedTexture2D"
 		},
@@ -566,7 +566,7 @@
 				"process/size_limit": 0
 			},
 			"importer": "texture",
-			"sha256": "cf167e8a9fdb80395d15cc6683ccb031400a87e9538f5c7467e6604ad9d03baa",
+			"sha256": "37f5631c511c997a2859789531bf481dde0d0ecc43d4021b18ee65c40197e377",
 			"size": [300,400],
 			"type": "CompressedTexture2D"
 		},
@@ -2055,7 +2055,7 @@
 	},
 	"godot": "4.7.2-stable (official)",
 	"made_by": "LoneWolfArena/Unity/Goldens/UI/make_ui.gd",
-	"pin": "3ead7a2",
+	"pin": "fb63d34",
 	"sources": ["assets/ui"],
 	"what": "assets/ui: every image of the game's UI (UI.texture, UI.icon_texture, HudDraw.tex), with its Godot import ([remap] importer and type, the [params] that decide how it is stored and drawn: compress/mode 0 lossless, 1 lossy; mipmaps/generate), its size in pixels and the SHA-256 of the file"
 }
