@@ -18,6 +18,13 @@ scripts/settings_account.gd c3244975 2c00cfdb   forget_everything: SettingsAccou
     stays: unity_snapshot_done (the word that no later start copies the files again); restore_forget.owed, only while the server has not answered the signed forgets in it (DeviceRestore drops the file with the last answer, as Godot's does); the QR picture the player saved to the phone's gallery (Godot leaves it too); the key store's key of SealedFileStore (no file is left for it to open; not used while SEAL_SECRETS is off).
     never the game's: the engine's own PlayerPrefs file holds the screen's size and mode and the engine's version; Unity's services and diagnostics are off; the phone's backup of the app is off, as in the Godot game.
 
+NO VERDICT UNTIL 23 Dec (the meter guessed them from a tracker's words, a quarter each; read side by side now, all three PORTED):
+  device_restore.gd pbkdf2_sha256: DeviceRestore.Pbkdf2Sha256 over Core.Crypto's Pbkdf2 (the same bytes, an empty password's
+    32 zeros and fewer than 1 round included: ServerRestoreGoldenTests.Pbkdf2IsGodots, Godot's own 15 answers).
+  lobby.gd _modal_open: Lobby.ModalOpen: Godot's four (a popup, the TEAM box, SETTINGS, PROFILE), and START's match card, which in
+    Godot lies over everything as a layer of its own (LobbyTests, SocialOnLobbyTests, WardrobeTests).
+  results_screen.gd team_again_offered: ResultsRules.TeamAgainOffered, line by line (ResultsScreenTests).
+
 ROWS THAT NAMED NO FUNCTION of the Godot game: the port meter looks a verdict up by the function's name, so they counted for
 nothing. check_project.py refuses such a row now (port_map_problems).
   guard.gd tampered (a signal) is now arena.gd _on_tampered: what a match does once the guard has found something.

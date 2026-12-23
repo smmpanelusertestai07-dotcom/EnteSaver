@@ -407,6 +407,7 @@ scripts/device_restore.gd	fields_of	PORTED	Server/DeviceRestore.cs:324
 scripts/device_restore.gd	gone_ids	PORTED	Server/DeviceRestore.Run.cs:877
 scripts/device_restore.gd	judge	PORTED	Server/DeviceRestore.Run.cs:258
 scripts/device_restore.gd	open_blob	PORTED	Server/DeviceRestore.cs:392
+scripts/device_restore.gd	pbkdf2_sha256	PORTED	Server/DeviceRestore.cs:256; Core.Crypto/Pbkdf2.cs:45
 scripts/device_restore.gd	read_owed	PORTED	Server/DeviceRestore.Run.cs:833
 scripts/device_restore.gd	seal	PORTED	Server/DeviceRestore.cs:359
 scripts/device_restore.gd	send_owed	PORTED	Server/DeviceRestore.Run.cs:701
@@ -726,6 +727,7 @@ scripts/lobby.gd	_dress_stage	PORTED	App/Scenes/LobbyStage.Wardrobe.cs:169
 scripts/lobby.gd	_input	PORTED	UI/Screens/Lobby/Lobby.cs:1024; UI/Screens/Wardrobe/HeroDrag.cs:42
 scripts/lobby.gd	_main_view	PORTED	App/Scenes/LobbyStage.Wardrobe.cs:64; Core.Rules/LineupRules.cs:179
 scripts/lobby.gd	_mark_start	PORTED	UI/Screens/Lobby/Lobby.cs:162
+scripts/lobby.gd	_modal_open	PORTED	UI/Screens/Lobby/Lobby.cs:1016
 scripts/lobby.gd	_move_camera	PORTED	App/Scenes/LobbyStage.Wardrobe.cs:91
 scripts/lobby.gd	_on_add	PORTED	UI/Screens/Lobby/Lobby.Chat.cs:239; Core.Rules/LobbyChatRules.cs:100
 scripts/lobby.gd	_on_viewport_resized	PORTED	App/Scenes/LobbyStage.Wardrobe.cs:123; App/Scenes/LobbyEntry.cs:86
@@ -1213,6 +1215,7 @@ scripts/results_screen.gd	paid_team	PORTED	UI/Screens/Results/ResultsRules.cs:17
 scripts/results_screen.gd	room_match	PORTED	UI/Screens/Results/ResultsScreen.cs:187
 scripts/results_screen.gd	show_page	PORTED	UI/Screens/Results/ResultsScreen.cs:714
 scripts/results_screen.gd	side_names	PORTED	UI/Screens/Results/ResultsRules.cs:112
+scripts/results_screen.gd	team_again_offered	PORTED	UI/Screens/Results/ResultsRules.cs:206
 scripts/results_screen.gd	value_name	PORTED	UI/Screens/Results/ResultsRules.cs:154
 scripts/results_screen.gd	won_line	PORTED	UI/Screens/Results/ResultsRules.cs:169
 scripts/room_create.gd	_cell_label	PORTED	UI/Screens/Rooms/RoomsScreen.Create.cs:242
