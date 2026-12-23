@@ -52,7 +52,7 @@ namespace WolfArena.UI.Tests
 
         static readonly string[] Pictures = { ".png", ".jpg", ".jpeg", ".webp", ".svg", ".tga", ".exr", ".hdr", ".glb" };
 
-        const string PIN = "71fd8ba";        // make_ui.gd's ART_PIN
+        const string PIN = "3ead7a2";        // make_ui.gd's ART_PIN
 
         static Dictionary<string, object> Files() => Obj(Load("ui_art.json", PIN)["files"]);
 

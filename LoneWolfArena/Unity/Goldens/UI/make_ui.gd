@@ -72,7 +72,7 @@ extends SceneTree
 
 const PIN := "19eeff1"
 ## The commit whose assets ui_art.json and pictures.json hold ("--art"; the last change to them is of 23 Dec 2026).
-const ART_PIN := "71fd8ba"
+const ART_PIN := "3ead7a2"
 const SRC_UI := "res://scripts/ui.gd"
 const SRC_LOADING := "res://scripts/loading.gd"
 const SRC_INTRO := "res://scripts/intro_sting.gd"
