@@ -53,13 +53,13 @@ while :; do
   if [ "$WHEN" = now ] || quiet; then
     exec 9>"$R/run/house.lock" # (not while the machine sets itself up)
     flock -w 3600 9 || exit 0
-    if [ "$WHEN" = now ] || quiet; then break; fi
+    # (that may have taken long, and another one may have come in its place)
+    if ours "$O" && { [ "$WHEN" = now ] || quiet; }; then break; fi
     exec 9>&-
   fi
   note waits 'for a moment without matches'
   sleep "${PAUSE:-10}"
 done
-ours "$O" || exit 0
 note begun
 echo "$N" | take "$W/number"
 rm -f "$O"

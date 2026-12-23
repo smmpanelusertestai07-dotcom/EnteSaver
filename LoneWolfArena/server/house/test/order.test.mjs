@@ -83,6 +83,15 @@ test('an order waits while a match runs; now does not; one that waits is replace
   assert.match(last(m), /^lapsed restart/);
 });
 
+test('one that says now waits for the machine\'s own setup; what takes its place meanwhile is done as it says itself', () => {
+  const m = up();
+  m.set('other', order(m, 'stop', { until: now() + 25 }));
+  writeFileSync(join(m.T, 'bin/flock'), '#!/bin/bash\n[ ! -e "$T/other" ] || mv "$T/other" "$ROOT/opt/house/order.next"\nexec /usr/bin/flock "$@"\n', { mode: 0o755 });
+  const r = give(m, order(m, 'restart', { when: 'now' }), { ROOMS: '3', PAUSE: '0.4' }, `${now()} 3 6 0\n`);
+  assert.match(last(m), /^lapsed stop/);
+  assert.ok(!r.calls.some((c) => / stop -t 20 match$/.test(c)), 'a match runs, and it did not say now');
+});
+
 test('a moment without matches: only the keeper\'s word of this minute counts, whatever the clock did, and it is a word and no command', () => {
   const m = up();
   const words = [`${now()} 0 0 0`, `${now()} 3 6 0`, `${now() - 600} 0 0 0`, `${now() + 86400} 0 0 0`, 'x[$(echo>"$T/run.by.a.word")] 0 0 0', ''];
