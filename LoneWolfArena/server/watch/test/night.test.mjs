@@ -136,6 +136,20 @@ describe('a run that comes twice, late, or not at all', () => {
     await runs(w, at(28, '00:05'));
     assert.equal(nights(w).players, 100);
   }));
+  test('one that says nothing at all does not keep the looks waiting', () => quiet(async (log) => {
+    const w = await awake();
+    people(w);
+    w.o.lookMs = 40;
+    const { batch } = w.db;
+    w.db.batch = () => new Promise(() => {});
+    w.answers.RELAY = () => { throw new TypeError('gone'); };
+    await w.run(at(28, '00:00'), 'relay');
+    assert.equal(w.says('relay'), 'bad down');
+    assert.match(log[0], /the night count: no answer in time/);
+    w.db.batch = batch;
+    await runs(w, at(28, '00:05'));
+    assert.equal(nights(w).players, 100);
+  }));
 });
 
 describe('the rest of the day', () => {
@@ -221,6 +235,23 @@ describe('the rest of the day', () => {
     await runs(v, at(28, '00:00'), at(28, '00:35'), at(28, '01:35'), at(28, '02:35'), at(28, '03:35'));
     assert.equal(nights(v).crashes, 'null missing');
     assert.equal(JSON.parse(rowsOf(v.own, "SELECT v FROM marks WHERE k = 'night'")[0].v).rest, D, 'and then it is left at that');
+  }));
+});
+
+describe('a database that says nothing at all', () => {
+  test('costs only its own numbers, and is asked again an hour later', () => quiet(async () => {
+    const w = await awake();
+    await runs(w, at(27, '00:00'), at(27, '00:35'));
+    match(w, at(27, '10:00'));
+    crash(w, at(27, '10:00'), 3);
+    w.o.lookMs = 40;
+    const { batch } = w.diag;
+    w.diag.batch = () => new Promise(() => {});
+    await runs(w, at(28, '00:00'), at(28, '00:35'));
+    assert.deepEqual(pick(nights(w), 'matches.1', 'crashes'), { 'matches.1': 1, crashes: 'null missing' });
+    w.diag.batch = batch;
+    await runs(w, at(28, '01:35'));
+    assert.deepEqual(pick(nights(w), 'matches.1', 'crashes'), { 'matches.1': 1, crashes: 3 });
   }));
 });
 
