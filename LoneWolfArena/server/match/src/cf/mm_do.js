@@ -129,12 +129,14 @@ export function makeMatchmakerObject(Base, { where = null } = {}) {
     /** Makes a room on its object, as near to India as there are any (tried twice); false when it could not. */
     async makeRoom(config) {
       const first = this.guard.take(config, this.seatsIn(config));
+      let lost = false;                             // (a try that was not answered may have made it)
       for (const hint of [NEAR_INDIA.has(this.place.city) ? undefined : SOUTH_EAST, ALL_ASIA]) {
         try {
           const made = await this.env.ROOM.get(this.env.ROOM.idFromName(config.id), hint).make(config);
-          if (first && made === false) this.guard.give(config);     // (it was there before: a paid one whose match is over)
+          if (first && made === false && !lost) this.guard.give(config);     // (it was there before: a paid one whose match is over)
           return true;
         } catch (e) {
+          lost = true;
           console.error('wa-match: a room could not be made:', e && e.stack ? e.stack : String(e));
         }
       }

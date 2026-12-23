@@ -59,7 +59,8 @@ export class Guard {
 
   /** The owner's two numbers, as they were within GUARD_TTL. Only the first ask of an object waits for them. */
   async fresh() {
-    if (this.readAt !== null && this.now() - this.readAt < GUARD_TTL) return;
+    const age = this.now() - this.readAt;     // (less than nothing: the clock was set back)
+    if (this.readAt !== null && age >= 0 && age < GUARD_TTL) return;
     this.reading ??= this.read().finally(() => { this.reading = null; });
     if (this.readAt === null) await this.reading;
   }

@@ -572,6 +572,42 @@ test('the object: the room saves in its own storage; a restarted object goes on 
   again.host().clearTimer();
 });
 
+test('the object: an alarm its storage did not take is set with the next save, and by the runtime\'s next call of alarm() once the match is over', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  t.mock.method(console, 'error', () => {});
+  const storage = new FakeStorage();
+  const setAlarm = storage.setAlarm.bind(storage);
+  let refuses = 1;
+  storage.setAlarm = async (...a) => {
+    if (refuses-- > 0) throw new Error('not now');
+    return setAlarm(...a);
+  };
+  const env = { MATCH_SERVER_KEY_CF: SERVER_KEY, API: { fetch: async () => new Response('{}', { status: 503 }) } };
+  const obj = new (makeRoomObject(Base, { admit: devAdmit }))(new FakeCtx(storage), env);
+  obj.make(CONFIG);
+  const [a, b] = [new FakeSocket(), new FakeSocket()];
+  for (const [ws, tk] of [[a, 't0'], [b, 't1']]) {
+    obj.take(ws);
+    obj.webSocketMessage(ws, hello(tk));
+    obj.webSocketMessage(ws, frame({ type: CT.READY, ready: 1 }));
+  }
+  await turn();
+  assert.equal(storage.alarm, null);
+  ticks(t, 7 * SECOND);
+  assert.ok(storage.alarm > Date.now() && storage.alarm <= Date.now() + WATCH_MS, 'the watch is there again');
+  // over, the report not taken: the next try's alarm fails, and the runtime calls again what threw
+  obj.webSocketMessage(b, 'not a frame');
+  await until(() => storage.kept()['out:r1:r']?.tries === 1 && obj.outbox.sending === null, 'kept');
+  ticks(t, 11 * SECOND);
+  assert.ok(obj.room.finished);
+  storage.alarm = null;
+  refuses = 1;
+  await assert.rejects(obj.alarm(), /not now/);
+  assert.equal(storage.alarm, null);
+  await obj.alarm();
+  assert.ok(storage.alarm > Date.now() && storage.alarm <= Date.now() + OUTBOX.FIRST_MS, 'its next try');
+});
+
 test('the object: what it sends its players never waits for a save of the room or for its alarm; a result is safe before anyone hears of it', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
   const storage = new FakeStorage();

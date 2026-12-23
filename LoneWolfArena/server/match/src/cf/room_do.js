@@ -91,6 +91,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       this.room = null;
       this.timer = null;
       this.alarmAt = -1;                            // the alarm set (ms; -1 none)
+      this.armed = null;                            // ... and the storage's word that it is
       this.wiped = false;
       this.shelf = new Shelf(ctx.storage);
       const api = env?.API;
@@ -185,16 +186,18 @@ export function makeRoomObject(Base, { admit = null } = {}) {
 
     /**
      * The alarm: a restarted object restored its room on the way here; the reports go again. A room older than any match
-     * can be (guard.js LIFE_MS) is VOID.
+     * can be (guard.js LIFE_MS) is VOID. It throws when the next alarm could not be set: the runtime calls it again then.
      */
     async alarm() {
       this.alarmAt = -1;
+      this.armed = null;
       const { room } = this;
       if (room && !room.finished) {
         if (Date.now() - room.createdAt >= LIFE_MS) room.match.voidMatch(room.tick);
         this.watch();
       }
       await this.send();
+      await this.armed;
     }
 
     /** The match is over: the matchmaker, told once, can make one room more (guard.js). */
@@ -212,7 +215,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       }
     }
 
-    /** While the room runs, an alarm at most WATCH_MS away (set again when it fires). */
+    /** While the room runs, an alarm at most WATCH_MS away (set again when it fires; one that was not taken, with the next save). */
     watch() {
       this.arm(Date.now() + WATCH_MS);
     }
@@ -220,8 +223,11 @@ export function makeRoomObject(Base, { admit = null } = {}) {
     arm(at) {
       if (this.alarmAt >= 0 && this.alarmAt <= at) return;
       this.alarmAt = at;
-      this.ctx.storage.setAlarm(at, { allowUnconfirmed: this.lines.size > 0 })       // (shelf.js: no player waits for it)
-        .catch((e) => console.error('wa-match: no alarm:', String(e)));
+      this.armed = this.ctx.storage.setAlarm(at, { allowUnconfirmed: this.lines.size > 0 });       // (shelf.js: no player waits for it)
+      this.armed.catch((e) => {
+        if (this.alarmAt === at) this.alarmAt = -1;
+        console.error('wa-match: no alarm:', String(e));
+      });
     }
 
     /** Sends what the outbox has due; then the next try's alarm, or the storage emptied once all is done. */
@@ -347,7 +353,10 @@ export function makeRoomObject(Base, { admit = null } = {}) {
     /** The room's store (core/room.js): its save, its result and its tampering kicks. */
     store() {
       return {
-        save: (state) => this.shelf.save(state, this.lines.size > 0),
+        save: (state) => {
+          this.shelf.save(state, this.lines.size > 0);
+          this.watch();
+        },
         result: (row) => {
           try {
             this.ctx.storage.transactionSync(() => {    // both land, or neither
