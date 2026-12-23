@@ -207,10 +207,10 @@ export async function supportSend(cx) {
 // row in his ledger names it, and so on back from that one): the tickets he wrote there are his here
 // too. Rows of an earlier life of an id (one the panel deleted, back since) do not count. (CROSS JOIN:
 // in this order, so only his own rows of the ledger are read.)
-const MOVED_SQL = `UPDATE support_tickets SET pid = ?1 WHERE pid <> ?1 AND pid IN (
-    WITH RECURSIVE was (id) AS (SELECT ?1 UNION SELECT l.ref FROM was CROSS JOIN accounts a ON a.id = was.id
+const WAS = (pid) => `(WITH RECURSIVE was (id) AS (SELECT ${pid} UNION SELECT l.ref FROM was CROSS JOIN accounts a ON a.id = was.id
       CROSS JOIN ledger l ON l.pid = a.id AND l.kind = 'recover_in' AND l.at >= a.created LIMIT 20)
     SELECT was.id FROM was CROSS JOIN accounts a ON a.id = was.id WHERE a.closed = 1 AND a.moved_to <> '')`;
+const MOVED_SQL = `UPDATE support_tickets SET pid = ?1 WHERE pid <> ?1 AND pid IN ${WAS('?1')}`;
 const TICKETS = `SELECT id, topic, ref, state, at, upd, unread FROM support_tickets WHERE pid = ?1 ORDER BY upd DESC, id DESC LIMIT ${TICKETS_SHOWN}`;
 const TALK_SQL = `SELECT m.ticket, m.who, m.at, m.words FROM (${TICKETS}) t JOIN support_msgs m ON m.ticket = t.id
   AND m.n > COALESCE((SELECT n FROM support_msgs WHERE ticket = t.id ORDER BY n DESC LIMIT 1 OFFSET ${MSGS_SHOWN}), 0)
@@ -269,14 +269,31 @@ export async function supportRead(cx) {
   return ok(unreadOf(r[1].results[0]), cx.now);
 }
 
+// ------------------------------------------------------------ an account the panel deletes
+
+/**
+ * The statements that take a player's tickets along, for the batch that deletes his account
+ * (admin/src/users.js remove), before its row goes. pid, home, gate: SQL (the account; the one its
+ * player uses now, itself unless a recovery code moved him; what must hold). On to `home` when that
+ * is another account, else gone, with all their words.
+ */
+export function dropTickets(pid, home, gate) {
+  const his = `(SELECT id FROM support_tickets WHERE pid = ${pid} OR pid IN ${WAS(pid)})`;
+  return [
+    `UPDATE support_tickets SET pid = ${home} WHERE id IN ${his} AND ${home} <> ${pid} AND ${gate}`,
+    `DELETE FROM support_msgs WHERE ticket IN ${his} AND ${gate}`,
+    `DELETE FROM support_tickets WHERE id IN ${his} AND ${gate}`,
+  ];
+}
+
 // ------------------------------------------------------------ the upkeep (once an hour)
 
 /**
  * From the cron once an hour (src/index.js), whatever the setting says: closes the tickets answered
  * AUTO_CLOSE_D days ago without a word from the player since, deletes the ones closed KEEP_D days ago
  * with their messages, and old day counters; once a day (04:00 IST) also the tickets of a player who
- * has no account any more (the panel's DELETE takes them along: this is for one that stopped half
- * way). Each statement reads through an index and changes SWEEP_ROWS tickets at most; the rest goes at
+ * has no account any more (the panel's DELETE takes them along: this is for an account that went in
+ * any other way). Each statement reads through an index and changes SWEEP_ROWS tickets at most; the rest goes at
  * the next run. Without migration 0022 it does nothing. -> {closed, deleted, orphans}: tickets.
  */
 export async function sweepSupport(env, now) {
