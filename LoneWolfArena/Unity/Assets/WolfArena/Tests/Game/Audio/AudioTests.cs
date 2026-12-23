@@ -548,6 +548,26 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void AFightNeverUnpacksASoundWhoseCopyWent([Values(false, true)] bool inTheFight)
+        {
+            // A match at full volume keeps its sounds as their copies alone. A headset pulled out takes the copies, and with the
+            // effects turned down the files themselves play: in the next match, or in this one (the pause menu has the volume too).
+            audio.SetBus(Audio.SFX, 90);
+            Ears(Vector3.zero, Quaternion.identity);
+            audio.EnterScene(SceneNames.Arena);
+            Assert.That(audio.Stream("explosion").loadState, Is.EqualTo(AudioDataLoadState.Unloaded), "the copy alone");
+            if (!inTheFight)
+                audio.EnterScene(SceneNames.Lobby);
+            audio.SetBus(Audio.SFX, 60);
+            audio.RouteChanged();
+            if (!inTheFight)
+                audio.EnterScene(SceneNames.TeamArena);
+            Assert.That(audio.StereoCopies, Is.EqualTo(0));
+            foreach ((string name, double _) in Audio.MATCH_SOUNDS)
+                Assert.That(audio.Stream(name).loadState, Is.EqualTo(AudioDataLoadState.Loaded), name + ": its data is there");
+        }
+
+        [Test]
         public void ASoundMadeReadyPlaysItsCopyAtEveryVolumeAtGodotsLevel()
         {
             audio.SetBus(Audio.SFX, 90);

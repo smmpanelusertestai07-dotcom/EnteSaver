@@ -330,10 +330,15 @@ namespace WolfArena.Game
             foreach ((string name, double loudestDb) in MATCH_SOUNDS)
             {
                 var clip = Stream(name);
-                if (clip == null || clip.channels != 1 || stereoCopies.ContainsKey(name) || !Outgrows(loudestDb))
+                if (clip == null || CopyOf(name) != null)
                     continue;
-                if (StereoCopy(name, clip) != null && !Ringing(clip))
-                    clip.UnloadAudioData();
+                if (clip.channels == 1 && !stereoCopies.ContainsKey(name) && Outgrows(loudestDb))
+                {
+                    if (StereoCopy(name, clip) != null && !Ringing(clip))
+                        clip.UnloadAudioData();
+                }
+                else if (clip.loadState != AudioDataLoadState.Loaded)
+                    clip.LoadAudioData();       // (its copy went with the phone's audio device, and at this volume it needs none)
             }
         }
 
