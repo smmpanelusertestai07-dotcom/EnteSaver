@@ -275,13 +275,16 @@ class HowItIsWritten(unittest.TestCase):
         """The old game and the old test apps are on our test phones: the tool may start, stop and remove them as before."""
         t = Tree(self, "our test phones: the old apps", "package")
         path, old = GAME + "tools/qa/cloudphone/tool.py", '"com.lonewolf.arena", "com.lonewolf.arena.unity", "com.lonewolf.arena.unity.goldens", "com.lonewolf.arena.world"'
-        t.put(path, 'PACKAGE = "com.lonewolf.arena"\nOURS = {PACKAGE, %s}\n' % old)
-        for _ in range(2):
-            t.run("--write", code=0)
-            got = {}
-            exec(t.text(path), got)
-            self.assertEqual(got["PACKAGE"], "com.sample.named")
-            self.assertEqual(got["OURS"], {a + b for a in ("com.lonewolf.arena", "com.sample.named") for b in ("", ".unity", ".unity.goldens", ".world")})
+        ends = ("", ".unity", ".unity.goldens", ".world")
+        for more in ((), (".more",)):           # (an app that comes later gets its new name with the others)
+            t.put(INFO, 'public const string ReleasePackage = "com.lonewolf.arena";\n')
+            t.put(path, 'PACKAGE = "com.lonewolf.arena"\nOURS = {PACKAGE, %s}\nOTHER = {}\n' % ", ".join([old] + ['"com.lonewolf.arena%s"' % m for m in more]))
+            for _ in range(2):
+                t.run("--write", code=0)
+                got = {}
+                exec(t.text(path), got)
+                self.assertEqual(got["PACKAGE"], "com.sample.named")
+                self.assertEqual(got["OURS"], {"com.lonewolf.arena" + e for e in ends} | {"com.sample.named" + e for e in ends + more})
 
     def test_a_text_that_a_golden_holds_in_hex(self):
         """What the old game said stands in some goldens as the bytes of its text: they are read, and written again as they were."""
