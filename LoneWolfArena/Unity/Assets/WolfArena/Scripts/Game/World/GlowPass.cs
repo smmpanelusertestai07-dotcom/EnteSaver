@@ -96,6 +96,10 @@ namespace WolfArena.Game.World
             return MapLook.LobbyDraws ? LobbyLookRules.Glow(LobbyLook.Level) : MapLook.IsOn && ArenaLookRules.Glow(MapLook.Level);
         }
 
+        /// Whether `camera` draws with the glow, on this device: its view then goes into the 3D buffer, a texture, and the screen
+        /// only gets the finished picture (GraphicsLevels.SetTheScreen).
+        public static bool Draws(Camera camera) => Wanted(camera) && Prepare();
+
         /// The camera of the boot's warm-up (it sits under it), which makes the programs of the first match. How that match
         /// draws, the look cannot say yet: its level is HIGH until a match sets one (MapLook.Level), and the lobby, which
         /// opens while the warm-up still draws, has a look of its own. So the settings' level decides (Wanted), and the
@@ -118,7 +122,7 @@ namespace WolfArena.Game.World
         /// Before URP records each camera's frame: the camera's two passes, or none.
         static void Begin(ScriptableRenderContext context, Camera camera)
         {
-            bool on = Wanted(camera) && Prepare();
+            bool on = Draws(camera);
             Shader.SetGlobalFloat(GlowId, on ? 1f : 0f);
             if (!on)
                 return;

@@ -15,6 +15,7 @@ using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.TestTools;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game.World;
 using WolfArena.Save;
 using static WolfArena.Game.Tests.World.GodotChecks;
@@ -462,8 +463,11 @@ namespace WolfArena.Game.Tests.World
         Func<UniversalRenderPipelineAsset> gamePipeline;
         Action<int> gameScreenSamples;
         Func<RenderTextureDescriptor, int> gameGpuSamples;
-        readonly List<int> screen = new List<int>();        // the samples asked for the screen's own buffer
+        Func<bool> gameTakesAView;
+        readonly PhoneScreen screen = new PhoneScreen();
+        Camera camera;                                      // the game's own, which draws to the screen
         float scale3D;
+        int mapLevelWas;
 
         [OneTimeSetUp]
         public void MakeTheAssets()
@@ -488,11 +492,18 @@ namespace WolfArena.Game.Tests.World
             high.renderScale = 1f;
             low.msaaSampleCount = 1;
             high.msaaSampleCount = 2;
+            low.supportsHDR = high.supportsHDR = false;     // (as the project's four)
             GraphicsLevels.Pipeline = () => low;
             gameScreenSamples = GraphicsLevels.ScreenSamples;
             screen.Clear();
-            GraphicsLevels.ScreenSamples = screen.Add;
+            GraphicsLevels.ScreenSamples = screen.Give;
+            gameTakesAView = GraphicsLevels.ScreenTakesAView;
+            GraphicsLevels.ScreenTakesAView = () => true;
             gameGpuSamples = GraphicsLevels.GpuSamples;
+            Assert.That(MapLook.IsOn || LobbyLook.IsOn, Is.False, "no look is on before a test");
+            mapLevelWas = MapLook.Level;
+            camera = new GameObject("GraphicsLevelsTests camera").AddComponent<Camera>();
+            GraphicsLevels.Begin();                         // (nothing is known of the screen)
         }
 
         [TearDown]
@@ -503,9 +514,17 @@ namespace WolfArena.Game.Tests.World
             GraphicsLevels.GpuSamples = gameGpuSamples;
             GraphicsLevels.Msaa = 0;
             GraphicsLevels.ScreenSamples = gameScreenSamples;
+            GraphicsLevels.ScreenTakesAView = gameTakesAView;
             GraphicsLevels.RestoreRenderScales();
             GraphicsLevels.Pipeline = gamePipeline;
             GraphicsLevels.Scale3D = scale3D;
+            while (LobbyLook.IsOn)
+                LobbyLook.Clear();
+            while (MapLook.IsOn)
+                MapLook.Clear();
+            MapLook.SetLevel(mapLevelWas);
+            GlowPass.Enabled = true;
+            UnityEngine.Object.DestroyImmediate(camera.gameObject);
         }
 
         [Test]
@@ -578,28 +597,307 @@ namespace WolfArena.Game.Tests.World
             Assert.That(high.msaaSampleCount, Is.EqualTo(2));
         }
 
-        /// A full-size view is drawn straight into the screen's own buffer, whose samples URP does not change with the
-        /// asset's: they follow at full size, and after a smaller view (for which URP takes them down to 1).
-        [Test]
-        public void TheScreensSamplesFollowTheAssetsWhileTheViewIsAtFullSize()
+        // ---------------------------------------------------------------- the screen's own buffer
+
+        /// The screen of a phone, and what URP does with it as it draws a frame: a new level's pipeline gives it the samples of its
+        /// asset (UniversalRenderPipeline.cs, the constructor), then the frame's cameras are announced (beginContextRendering), and
+        /// in a frame of one camera whose view goes into a texture URP takes it down to 1 by itself (ScriptableRenderer.cs
+        /// AdjustAndGetScreenMSAASamples).
+        sealed class PhoneScreen
         {
+            public int Samples { get; private set; } = 1;
+            /// The samples it had as something was drawn, each time they were others than in the frame before: a buffer made anew.
+            public readonly List<int> Made = new List<int>();
+            /// How often the game itself gave it samples, and how often URP took them away again: a buffer made for nothing.
+            public int Words { get; private set; }
+            public int TakenDown { get; private set; }
+
+            UniversalRenderPipelineAsset asset;
+            object pipeline;
+            int drawn = 1;
+
+            public void Give(int samples)
+            {
+                Samples = samples;
+                Words++;
+            }
+
+            public void Clear()
+            {
+                Samples = drawn = 1;
+                Words = TakenDown = 0;
+                Made.Clear();
+                asset = null;
+            }
+
+            /// One frame of these cameras; `texture`: the one that draws to the screen goes through a texture of URP's own.
+            /// The samples a pixel its view is drawn with.
+            public int Frame(UniversalRenderPipelineAsset urp, bool texture, params Camera[] cameras)
+            {
+                if (urp != asset)
+                {
+                    asset = urp;
+                    pipeline = new object();
+                    Samples = Math.Max(urp.msaaSampleCount, 1);
+                }
+                GraphicsLevels.SetTheScreen(new List<Camera>(cameras), pipeline);
+                if (texture && cameras.Length == 1 && Samples > 1)
+                {
+                    Samples = 1;
+                    TakenDown++;
+                }
+                if (Samples != drawn)
+                    Made.Add(drawn = Samples);
+                return texture ? Math.Max(urp.msaaSampleCount, 1) : Samples;
+            }
+        }
+
+        /// The glow as on a phone that draws it, or that does not.
+        static IDisposable APhoneThatGlows(bool glows)
+        {
+            var says = GlowPass.UnitySays;
+            var trial = GlowPass.Trial;
+            GlowPass.UnitySays = (format, usage) => glows;
+            GlowPass.Trial = (format, samples) => null;
+            return new Undo(() =>
+            {
+                GlowPass.UnitySays = says;
+                GlowPass.Trial = trial;
+            });
+        }
+
+        sealed class Undo : IDisposable
+        {
+            readonly Action undo;
+            public Undo(Action undo) => this.undo = undo;
+            public void Dispose() => undo();
+        }
+
+        /// What the screen needs, one frame each on HIGH (4 samples a pixel here): the view's samples where URP draws straight
+        /// into it, else 1: the finished picture alone.
+        [Test]
+        public void OnlyAViewDrawnStraightIntoTheScreenGivesItItsSamples()
+        {
+            var table = new (string what, bool glows, Action set, int want)[]
+            {
+                ("a map with the glow", true, () => MapLook.Apply(), 1),
+                ("the lobby with the glow", true, () => LobbyLook.Apply(2, Vector3.up, Color.grey), 1),
+                ("a map on a phone without the glow", false, () => MapLook.Apply(), 4),
+                ("the lobby there", false, () => LobbyLook.Apply(2, Vector3.up, Color.grey), 4),
+                ("the glow switched off", true, () => { MapLook.Apply(); GlowPass.Enabled = false; }, 4),
+                ("a scale that URP takes for full size", false, () => { MapLook.Apply(); high.renderScale = 0.96f; }, 4),
+                ("the dynamic resolution's first step", false, () => { MapLook.Apply(); high.renderScale = 0.95f; }, 1),
+                ("a view larger than the screen", false, () => { MapLook.Apply(); high.renderScale = 1.5f; }, 1),
+                ("HDR", false, () => { MapLook.Apply(); high.supportsHDR = true; }, 1),
+                ("a camera without HDR on such an asset", false, () => { MapLook.Apply(); high.supportsHDR = true; camera.allowHDR = false; }, 4),
+                ("a camera without samples", false, () => { MapLook.Apply(); camera.allowMSAA = false; }, 1),
+                ("a half of the screen", false, () => { MapLook.Apply(); camera.rect = new Rect(0f, 0f, 0.5f, 1f); }, 1),
+                ("a screen that cannot be drawn into", false, () => { MapLook.Apply(); GraphicsLevels.ScreenTakesAView = () => false; }, 1),
+                ("no world: the loading screen", false, () => { }, 1),
+                ("a level without samples", false, () => { MapLook.Apply(); high.msaaSampleCount = 1; }, 1),
+            };
+            foreach (var row in table)
+            {
+                TearDown();
+                SetUp();
+                high.msaaSampleCount = 4;
+                GraphicsLevels.Pipeline = () => high;
+                using (APhoneThatGlows(row.glows))
+                {
+                    row.set();
+                    GraphicsLevels.SetTheScreen(new List<Camera> { camera }, this);
+                    Assert.That(screen.Samples, Is.EqualTo(row.want), row.what);
+                    Assert.That(screen.Words, Is.EqualTo(1), row.what + ": one word");
+                }
+            }
+        }
+
+        /// A player's way through the game on a phone without 2 samples, frame by frame: every view of the 3D world has its
+        /// level's samples in its first frame already, and the screen is made anew once for each change that needs it: never
+        /// on a phone with the glow; without it as the view goes straight into it and as it no longer does.
+        [Test]
+        public void EveryFrameHasItsSamplesAndTheScreenIsMadeOnceForEachChange([Values] bool glows)
+        {
+            GraphicsLevels.GpuSamples = Gpu(NoTwo);
+            UniversalRenderPipelineAsset on = high;
+            GraphicsLevels.Pipeline = () => on;
+            bool world = false;
+            var other = new GameObject("GraphicsLevelsTests other camera").AddComponent<Camera>();
+            var picture = new RenderTexture(16, 16, 16);
+            other.targetTexture = picture;
+            other.transform.SetParent(camera.transform);
+            void Frames(string what, int samples, bool texture, bool two = false)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    int got = two ? screen.Frame(on, texture, other, camera) : screen.Frame(on, texture, camera);
+                    if (world)
+                        Assert.That(got, Is.EqualTo(samples), what + ", frame " + i + ": the view's samples");
+                    if (texture || !world)
+                        Assert.That(screen.Samples, Is.EqualTo(1), what + ", frame " + i + ": the screen only takes the picture");
+                }
+            }
+            void Lobby(int level, UniversalRenderPipelineAsset asset, float to)        // LobbyEntry.ApplyQuality
+            {
+                on = asset;
+                GraphicsLevels.Msaa = LobbyLookRules.Msaa(level);
+                GraphicsLevels.Scale3D = to;
+                if (!LobbyLook.IsOn)
+                    LobbyLook.Apply(level, Vector3.up, Color.grey);
+                LobbyLook.SetLevel(level);
+                world = true;
+            }
+            void Match(int level, UniversalRenderPipelineAsset asset)                   // ArenaSetup.Begin, Apply
+            {
+                on = asset;
+                if (!MapLook.IsOn)
+                    MapLook.Apply();
+                GraphicsLevels.Scale3D = ArenaLookRules.Scale3D(level);
+                MapLook.SetLevel(level);
+                world = true;
+            }
+            void Gone()
+            {
+                while (LobbyLook.IsOn)
+                    LobbyLook.Clear();
+                while (MapLook.IsOn)
+                    MapLook.Clear();
+                GraphicsLevels.Msaa = 0;                                                // LobbyEntry.OnDestroy
+                world = false;
+            }
+            using (APhoneThatGlows(glows))
+            {
+                Frames("the boot screen", 1, false);
+                Lobby(2, high, 1f);
+                Frames("the lobby on HIGH", 4, glows);
+                Lobby(0, low, 0.85f);
+                Frames("LOW in the settings", 1, true);
+                Lobby(2, high, 1f);
+                Frames("HIGH again", 4, glows);
+                Gone();
+                Frames("the loading screen", 1, false);
+                Match(2, high);
+                Frames("a match on HIGH, its effects' warm-up beside it (URP leaves the screen alone in a frame of two)", 4, glows, true);
+                Frames("the match", 4, glows);
+                GraphicsLevels.Scale3D = 0.95f;
+                Frames("the dynamic resolution's first step", 4, true);
+                GraphicsLevels.Scale3D = 0.9f;
+                Frames("... its second", 4, true);
+                GraphicsLevels.Scale3D = 1f;
+                Frames("... and back", 4, glows);
+                Match(0, low);
+                Frames("LOW in the pause menu", 1, true);
+                Match(2, high);
+                Frames("HIGH in the pause menu", 4, glows);
+                Gone();
+                Frames("the loading screen again", 1, false);
+                Lobby(2, high, 1f);
+                Frames("the lobby after the match", 4, glows);
+            }
+            other.targetTexture = null;
+            UnityEngine.Object.DestroyImmediate(picture);
+            Assert.That(screen.Made, Is.EqualTo(glows ? new int[0]
+                : new[] { 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4 }), "the buffers of the screen, one after the other");
+            Assert.That(screen.TakenDown, Is.EqualTo(0), "none made with samples that URP took away in the same frame");
+            Assert.That(screen.Words, Is.EqualTo(glows ? 5 : 12), "a word a change, none for a frame like the one before");
+        }
+
+        /// A frame in which no camera draws to the screen (the minimap's picture, the boot's warm-up, a page over an empty
+        /// scene) changes nothing, and beside the game's camera such a one does not count.
+        [Test]
+        public void AFrameOfOtherCamerasLeavesTheScreenAsItIs()
+        {
+            high.msaaSampleCount = 4;
             GraphicsLevels.Pipeline = () => high;
-            GraphicsLevels.Scale3D = 1f;
-            Assert.That(screen, Is.EqualTo(new[] { 2 }), "HIGH in a match");
-            GraphicsLevels.Msaa = 4;
-            Assert.That(screen, Is.EqualTo(new[] { 2, 4 }), "EXTREME in the lobby");
-            GraphicsLevels.Msaa = 0;
-            Assert.That(screen, Is.EqualTo(new[] { 2, 4, 2 }), "the lobby gone");
-            GraphicsLevels.Scale3D = 0.95f;                        // the dynamic resolution: a step down ...
-            GraphicsLevels.Scale3D = 0.9f;
-            GraphicsLevels.Msaa = 2;
-            Assert.That(screen, Is.EqualTo(new[] { 2, 4, 2 }), "a smaller view has its samples in a texture of its own");
-            GraphicsLevels.Scale3D = 1f;                           // ... and back
-            Assert.That(screen, Is.EqualTo(new[] { 2, 4, 2, 2 }), "full size again: the samples again");
-            low.renderScale = 0.7f;
-            GraphicsLevels.Pipeline = () => low;
-            GraphicsLevels.Msaa = 1;
-            Assert.That(screen, Has.Count.EqualTo(4), "LOW is never at full size");
+            using (APhoneThatGlows(false))
+            {
+                MapLook.Apply();
+                Assert.That(screen.Frame(high, false, camera), Is.EqualTo(4));
+                var other = new GameObject("GraphicsLevelsTests minimap").AddComponent<Camera>();
+                var picture = new RenderTexture(16, 16, 16);
+                try
+                {
+                    other.targetTexture = picture;
+                    screen.Frame(high, false, other);
+                    screen.Frame(high, false);
+                    other.targetTexture = null;
+                    other.cameraType = CameraType.Preview;
+                    screen.Frame(high, false, other);
+                    other.cameraType = CameraType.Game;
+                    other.targetTexture = picture;
+                    Assert.That(screen.Frame(high, false, other, camera), Is.EqualTo(4), "beside the game's own");
+                    Assert.That((screen.Made.Count, screen.Words), Is.EqualTo((1, 1)));
+                    // two that draw to it (a scene over another): the one drawn straight into it has its samples
+                    other.targetTexture = null;
+                    other.rect = new Rect(0f, 0f, 0.5f, 0.5f);
+                    Assert.That(screen.Frame(high, false, other, camera), Is.EqualTo(4));
+                    Assert.That((screen.Made.Count, screen.Words), Is.EqualTo((1, 1)));
+                }
+                finally
+                {
+                    other.targetTexture = null;
+                    UnityEngine.Object.DestroyImmediate(other.gameObject);
+                    UnityEngine.Object.DestroyImmediate(picture);
+                }
+            }
+        }
+
+        /// The render pipeline's own word that a frame begins (RenderPipeline.BeginContextRendering), said by a pipeline that
+        /// draws nothing.
+        sealed class AFrameBegins : UnityEngine.Rendering.RenderPipeline
+        {
+            protected override void Render(UnityEngine.Rendering.ScriptableRenderContext context, List<Camera> cameras) { }
+            public static void Say(List<Camera> cameras) => BeginContextRendering(default, cameras);
+        }
+
+        [Test]
+        public void TheScreenIsSetAsAFrameBegins_AndAFrameAllocatesNothing()
+        {
+            high.msaaSampleCount = 4;
+            GraphicsLevels.Pipeline = () => high;
+            var cameras = new List<Camera> { camera };
+            using (APhoneThatGlows(false))
+            {
+                MapLook.Apply();
+                AFrameBegins.Say(cameras);
+                Assert.That((screen.Samples, screen.Words), Is.EqualTo((4, 1)));
+                GraphicsLevels.Begin();                             // (play begins again: one ear, not two)
+                AFrameBegins.Say(cameras);
+                Assert.That((screen.Samples, screen.Words), Is.EqualTo((4, 2)));
+                QuietFrame.AllocatesNothing(() => GraphicsLevels.SetTheScreen(cameras, null), "a frame straight into the screen");
+            }
+            using (APhoneThatGlows(true))
+            {
+                GraphicsLevels.SetTheScreen(cameras, null);
+                Assert.That(screen.Samples, Is.EqualTo(1));
+                QuietFrame.AllocatesNothing(() => GraphicsLevels.SetTheScreen(cameras, null), "a frame with the glow");
+            }
+            GraphicsLevels.End();
+            GraphicsLevels.SetTheScreen(cameras, this);
+            Assert.That(screen.Words, Is.EqualTo(3), "play has ended: nothing more");
+        }
+
+        /// The glow's last pass draws the finished picture into the screen, and on Vulkan its program belongs to that kind of
+        /// target. The loading screen's own camera makes it while the warm-up's map stands under it, on a screen with the one
+        /// sample it has from then on in the lobby and in a match.
+        [Test]
+        public void TheGlowsLastProgramIsMadeOnTheScreenItselfWhileTheGameLoads()
+        {
+            high.msaaSampleCount = 4;
+            GraphicsLevels.Pipeline = () => high;
+            using (APhoneThatGlows(true))
+            {
+                MapLook.SetLevel(2);                                // (as the app starts: no match has set one)
+                MapLook.Apply();                                    // ShaderWarmup.BuildStage: MapBuilder.Build
+                Assert.That(GlowPass.Draws(camera), Is.True, "the loading screen's camera");
+                screen.Frame(high, true, camera);
+                int loading = screen.Samples;
+                MapLook.Clear();
+                LobbyLook.Apply(2, Vector3.up, Color.grey);
+                screen.Frame(high, true, camera, camera);           // (more than one camera: URP leaves the screen alone)
+                Assert.That((loading, screen.Samples), Is.EqualTo((1, 1)));
+                Assert.That(screen.Made, Is.Empty);
+            }
         }
 
         [Test]
@@ -660,11 +958,12 @@ namespace WolfArena.Game.Tests.World
             GraphicsLevels.Pipeline = () => high;
             GraphicsLevels.Scale3D = 1f;                           // ArenaSetup.Apply: the level's own samples
             Assert.That(high.msaaSampleCount, Is.EqualTo(4), "HIGH in a match asks for 2");
-            Assert.That(screen, Is.EqualTo(new[] { 4 }), "drawn straight into the screen's buffer");
+            MapLook.Apply();
+            GlowPass.Enabled = false;
+            Assert.That(screen.Frame(high, false, camera), Is.EqualTo(4), "drawn straight into the screen's buffer");
             GraphicsLevels.Scale3D = 0.9f;                         // the dynamic resolution: a texture of URP's own
             Assert.That(high.msaaSampleCount, Is.EqualTo(4), "a smaller view too");
             GraphicsLevels.Scale3D = 1f;
-            screen.Clear();
             GraphicsLevels.Msaa = 2;                               // the lobby at HIGH
             Assert.That(GraphicsLevels.Msaa, Is.EqualTo(2), "what the lobby asks for");
             Assert.That(high.msaaSampleCount, Is.EqualTo(4));
@@ -672,9 +971,11 @@ namespace WolfArena.Game.Tests.World
             GraphicsLevels.Pipeline = () => low;                   // the lobby at MEDIUM, whose asset has none of its own
             GraphicsLevels.Msaa = 2;
             Assert.That(low.msaaSampleCount, Is.EqualTo(4));
+            Assert.That(screen.Frame(low, false, camera), Is.EqualTo(4), "at full size");
             GraphicsLevels.Msaa = 1;                               // ... and at LOW
             Assert.That(low.msaaSampleCount, Is.EqualTo(1), "none asked, none given");
-            Assert.That(screen, Is.EqualTo(new[] { 4, 4, 1 }));
+            Assert.That(screen.Frame(low, false, camera), Is.EqualTo(1));
+            Assert.That(screen.Made, Is.EqualTo(new[] { 4, 1 }));
             GraphicsLevels.Pipeline = () => high;
             GraphicsLevels.Msaa = 0;                               // a match at HIGH: 2 asked again, not the 4 it got
             Assert.That(high.msaaSampleCount, Is.EqualTo(4));
@@ -698,17 +999,21 @@ namespace WolfArena.Game.Tests.World
             {
                 GraphicsLevels.GpuSamples = Gpu(Every);
                 GraphicsLevels.Pipeline = () => high;
+                MapLook.Apply();
+                GlowPass.Enabled = false;                          // (straight into the screen)
                 GraphicsLevels.Scale3D = 1f;
                 GraphicsLevels.Msaa = 2;
                 Assert.That(high.msaaSampleCount, Is.EqualTo(2));
+                Assert.That(screen.Frame(high, false, camera), Is.EqualTo(2));
                 GraphicsLevels.Msaa = 4;
                 Assert.That(high.msaaSampleCount, Is.EqualTo(4), "EXTREME's own 4");
-                Assert.That(screen, Is.EqualTo(new[] { 2, 2, 4 }));
+                Assert.That(screen.Frame(high, false, camera), Is.EqualTo(4));
                 Assert.That(lines, Is.Empty, "nothing to say: every level gets what it asks for");
                 GraphicsLevels.GpuSamples = Gpu(new int[0]);
                 GraphicsLevels.Msaa = 2;
                 Assert.That(high.msaaSampleCount, Is.EqualTo(1), "a count the GPU has not is never asked of it");
-                Assert.That(screen, Is.EqualTo(new[] { 2, 2, 4, 1 }));
+                Assert.That(screen.Frame(high, false, camera), Is.EqualTo(1));
+                Assert.That(screen.Made, Is.EqualTo(new[] { 2, 4, 1 }));
             }
             finally
             {
