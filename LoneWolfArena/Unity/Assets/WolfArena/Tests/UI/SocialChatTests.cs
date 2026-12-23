@@ -355,6 +355,45 @@ namespace WolfArena.UI.Tests
             Assert.That(social.Chat.IsOpen, Is.False, "out of the group: its channel closes");
         }
 
+        /// <summary>[Unity only] A player muted here (NetVoice.SetMuted) says nothing in the TEAM chat either: neither in the
+        /// window, open or opened again, nor on its tab's count; UNMUTE brings the lines back.</summary>
+        [Test]
+        public void TeamChannel_AMutedPlayersLinesAreGoneFromTheWindowAndTheCount()
+        {
+            string bob = Id("bob"), cat = Id("cat");
+            NetVoice.ResetForTests();
+            NetChat.ResetForTest();
+            kit.Link.OwnGroupChat = true;
+            kit.Link.SetGroup("g7", (Me, "NEO WOLF 7"), (bob, "BOB"), (cat, "CAT"));
+            NetChat.GroupAdd("g7", kit.Env.Now, false, "BOB", "ONE", bob);
+            NetChat.GroupAdd("g7", kit.Env.Now, false, "CAT", "TWO", cat);
+            NetChat.GroupAdd("g7", kit.Env.Now, false, "BOB", "THREE", bob);
+            social.Chat.Open(ann, "ANN", "");
+            Assert.That(InChat<UiButton>("ChatTab_team").text, Is.EqualTo("TEAM  3"));
+            NetVoice.SetMuted(bob, true);
+            social.Chat.Open(ann, "ANN", "");
+            Assert.That(InChat<UiButton>("ChatTab_team").text, Is.EqualTo("TEAM  1"), "CAT's alone is counted");
+            Tap("ChatTab_team");
+            Assert.That(Said(), Is.EqualTo(new[] { "TWO" }));
+            NetVoice.SetMuted(bob, false);
+            social.Process(0.6);
+            Assert.That(Said(), Is.EqualTo(new[] { "ONE", "TWO", "THREE" }), "UNMUTE");
+            NetVoice.SetMuted(cat, true);
+            social.Process(0.6);
+            Assert.That(Said(), Is.EqualTo(new[] { "ONE", "THREE" }), "muted while the window is open");
+            NetVoice.ResetForTests();
+            NetChat.ResetForTest();
+        }
+
+        /// <summary>What the conversation's lines say, in order.</summary>
+        List<string> Said()
+        {
+            var said = new List<string>();
+            foreach (VisualElement row in social.Chat.List.Children())
+                said.Add(row.Query<UiPanel>().Last()?.Q<Label>()?.text ?? row.name);
+            return said;
+        }
+
         [Test]
         public void RoomChannel_IsNamedRoom()
         {

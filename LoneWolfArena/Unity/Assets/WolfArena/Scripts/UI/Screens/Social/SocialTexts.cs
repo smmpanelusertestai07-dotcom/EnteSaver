@@ -10,6 +10,7 @@ using System.Collections.ObjectModel;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -35,7 +36,7 @@ namespace WolfArena.UI
         /// <summary>PAGE_HELP: the guide behind each tab's "?" (the FRIENDS window's three).</summary>
         public static readonly ReadOnlyDictionary<string, string> PAGE_HELP = Texts(
             "online", "Players online now can be challenged: DUEL 1 VS 1. ADD FRIEND works for every player, online or not (an offline player gets the request when they come back).",
-            "friends", "Search any player by ID or name. Friend requests reach players who are offline too. Friends who are online can be challenged to a 1 vs 1 duel.",
+            "friends", "Search a player by ID or name. The whole ID (their COPY button gives it) finds a friend this phone does not see. Friend requests reach players who are offline too. Friends who are online can be challenged to a 1 vs 1 duel.",
             "requests", "Players who asked to be your friend. ACCEPT adds them to your friends on both phones.");
 
         /// <summary>The list rows' fixed columns (_player_row) and the most offline players ALL PLAYERS lists.</summary>
@@ -201,6 +202,36 @@ namespace WolfArena.UI
                 return "";
             return foundById > 1 ? SEVERAL_IDS : START_ONLY;
         }
+
+        /// <summary>[Unity only] The player a search names by the whole ID, as ids are written ("" when it is no whole ID).</summary>
+        public static string WholeId(string query) => query != null && query.Length == 32 && IsIdQuery(query) ? GStr.ToLower(query) : "";
+
+        public const string LOOKING_FOR_ID = "LOOKING FOR THIS PLAYER...";
+        public const string OWN_ID = "THIS IS YOUR OWN ID. YOUR FRIEND SEARCHES FOR IT ON THEIR PHONE.";
+        public const string BLOCKED_ID = "YOU BLOCKED THIS PLAYER. TAP BLOCKED, THEN UNBLOCK, TO FIND THEM.";
+        public const string ID_OFFLINE = "YOU ARE NOT ONLINE. THIS PLAYER IS LOOKED FOR AS SOON AS YOU ARE.";
+        public const string PASTE_ID = "THIS PHONE DOES NOT SEE EVERY PLAYER. PASTE YOUR FRIEND'S WHOLE ID TO FIND THEM: THEIR COPY BUTTON GIVES IT.";
+
+        /// <summary>What a search that lists nobody says. [Unity only: Godot's knows only NO PLAYER MATCHES. A whole ID is asked for
+        /// at the relay, which keeps a player's card for Cloud.RELAY_KEEP_DAYS after they were last online.]</summary>
+        public static string NobodyText(string query, ISocialLink link, GameState game)
+        {
+            string id = WholeId(query);
+            if (id == "")
+                return GStr.Format("NO PLAYER MATCHES \"%s\"", query);
+            if (id == link.MyId)
+                return OWN_ID;
+            if (game != null && game.IsBlocked(id))
+                return BLOCKED_ID;
+            if (link.Status != "online")
+                return ID_OFFLINE;
+            return link.CardAsked(id) == "asking" ? LOOKING_FOR_ID
+                : GStr.Format("NOBODY WITH THIS ID WAS ONLINE IN THE LAST %d DAYS. CHECK THE ID, OR ASK YOUR FRIEND TO OPEN THE GAME ONCE.",
+                    Cloud.RELAY_KEEP_DAYS);
+        }
+
+        /// <summary>[Unity only] The line under it: the start of an ID finds only who this phone sees ("" for a name or a whole ID).</summary>
+        public static string NobodyHint(string query) => IsIdQuery(query) && WholeId(query) == "" ? PASTE_ID : "";
 
         /// <summary>id_part2: the 2ND PART of a player's ID, its characters 9 to 16.</summary>
         public static string IdPart2(string id) => GStr.ToUpper(GStr.Substr(id ?? "", 8, 8));
@@ -395,8 +426,9 @@ namespace WolfArena.UI
         }
 
         /// <summary>known_name: a player's name when this phone knows it (friends and requests, the lobby, the player
-        /// cards, the name kept with a block, recent opponents, HISTORY), else "".</summary>
-        public static string KnownName(string id, GameState game, ISocialLink link)
+        /// cards, the name kept with a block or a mute, recent opponents, HISTORY), else "". `listed`: their entry in BLOCKED
+        /// or MUTED when it is at hand (a long list asks for every one of its players).</summary>
+        public static string KnownName(string id, GameState game, ISocialLink link, GDict listed = null)
         {
             GDict p = game?.Profile;
             if (p == null || id == null)
@@ -410,15 +442,15 @@ namespace WolfArena.UI
                 return GV.Str(peer.Get("name", ""));
             if (link != null && link.Directory.Get(id) is GDict card)
                 return GV.Str(card.Get("name", ""));
-            foreach (object o in Items(p, "blocked"))
+            if (listed != null && GV.Str(listed.Get("name", "")) != "")
+                return GV.Str(listed.Get("name", ""));
+            foreach (string k in new[] { "blocked", "muted", "recent" })
             {
-                if (o is GDict e && GV.Str(e.Get("id", "")) == id && GV.Str(e.Get("name", "")) != "")
-                    return GV.Str(e.Get("name", ""));
-            }
-            foreach (object o in Items(p, "recent"))
-            {
-                if (o is GDict e && GV.Str(e.Get("id", "")) == id && GV.Str(e.Get("name", "")) != "")
-                    return GV.Str(e.Get("name", ""));
+                foreach (object o in Items(p, k))
+                {
+                    if (o is GDict e && GV.Str(e.Get("id", "")) == id && GV.Str(e.Get("name", "")) != "")
+                        return GV.Str(e.Get("name", ""));
+                }
             }
             foreach (object o in Items(p, "history"))
             {
@@ -438,10 +470,11 @@ namespace WolfArena.UI
             return "PLAYER";
         }
 
-        /// <summary>who_label: a player as BLOCKED names them: "NAME  #CODE", or "#CODE" while their name is unknown.</summary>
-        public static string WhoLabel(string id, GameState game, ISocialLink link)
+        /// <summary>who_label: a player as BLOCKED names them: "NAME  #CODE", or "#CODE" while their name is unknown
+        /// (`listed`: KnownName's).</summary>
+        public static string WhoLabel(string id, GameState game, ISocialLink link, GDict listed = null)
         {
-            string who = KnownName(id, game, link);
+            string who = KnownName(id, game, link, listed);
             string code = FriendCode(id);
             return who != "" ? GStr.Format("%s  #%s", who, code) : "#" + code;
         }
@@ -461,6 +494,11 @@ namespace WolfArena.UI
         public const string BLOCKED_NOTE = "Their challenges, friend requests and room requests are ignored, and they are left out of your lists. Tap a player to see their card.";
         public const string NO_BLOCKED = "NO BLOCKED PLAYERS";
         public const string NO_BLOCKED_TEXT = "To block a player, tap their name in the ONLINE window and choose BLOCK on their card.";
+
+        /// <summary>[Unity only] MUTED, the second part of BLOCKED.</summary>
+        public const string MUTED_NOTE = "You do not hear their voice or see their chat lines, stickers and marks. They can still invite you: BLOCK stops that too.";
+        public const string NO_MUTED = "NO MUTED PLAYERS";
+        public const string NO_MUTED_TEXT = "To mute a player, tap the MIC button in a match, a team or a room, then MUTE beside their name.";
 
         /// <summary>The UNBLOCK question.</summary>
         public static string UnblockQuestion(string who) =>

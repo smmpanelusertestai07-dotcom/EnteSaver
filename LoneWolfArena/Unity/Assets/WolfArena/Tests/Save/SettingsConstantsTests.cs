@@ -33,6 +33,13 @@ namespace WolfArena.Save.Tests
             { "LOBBY_POSES", "Game.LOBBY_POSES" },          // RANDOM (1.14): sp-fixnow, the wardrobe save
         };
 
+        /// The constants whose value is this game's own, on purpose (Tools/ported_from/gap_social.txt): name -> the value. The
+        /// golden keeps Godot's, which this one differs from.
+        static readonly Dictionary<string, object> OwnValues = new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            { "MAX_BLOCKED", 200 },                         // 50 in game.gd
+        };
+
         [Test]
         public void EveryConstantOfGameGdIsAGameStateMemberWithGodotsValueAndTypes()
         {
@@ -48,6 +55,13 @@ namespace WolfArena.Save.Tests
                 FieldInfo f = typeof(GameState).GetField(name, BindingFlags.Public | BindingFlags.Static);
                 Assert.That(f, Is.Not.Null, "GameState." + name);
                 Assert.That(f.IsLiteral || f.IsInitOnly, Is.True, name + " cannot be changed (const or static readonly)");
+                if (OwnValues.TryGetValue(name, out object own))
+                {
+                    Assert.That(f.GetValue(null), Is.EqualTo(own), name + ": this game's own");
+                    Assert.That(((GoldenObject)constants[name])["value"], Is.Not.EqualTo(own), name + ": not Godot's any more");
+                    ported.Add(name);
+                    continue;
+                }
                 var entry = (GoldenObject)(Array.IndexOf(SettingsV12, name) >= 0 ? v12[name]
                     : PastThePin.TryGetValue(name, out string key) ? later[key] : constants[name]);
                 AssertSame(f.GetValue(null), entry["value"], entry["types"], name, true);

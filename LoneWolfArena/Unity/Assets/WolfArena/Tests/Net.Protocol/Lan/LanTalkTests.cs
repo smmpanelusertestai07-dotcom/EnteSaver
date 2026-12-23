@@ -481,6 +481,62 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
 
         // ---------------------------------------------------------------- send_marker, live_markers
 
+        /// [Unity only] A mute stops all a player says, not the voice alone (NetVoice.SetMuted; a block does too, as in Godot).
+        [Test]
+        public void AMutedPlayersLinesStickersAndMarksStayAway()
+        {
+            game.Settings["chat"] = true;
+            Cloud cl = AllHuman();
+            byte[] raw = GCrypto.GenerateRandomBytes(64);
+            Cloud mate = Sealer("b", raw);
+            cl.Vkeys = new GDict { ["b"] = Key(raw, "m:r1") };
+            var got = new List<string>();
+            cl.ChatFrom += (x, f, team) => got.Add(Line(x, f, team));
+            cl.StickerFrom += (i, f) => got.Add("sticker " + GV.Str(i) + "|" + f);
+            cl.MarkerFrom += (f, pos) => got.Add("mark|" + f);
+            void Everything()
+            {
+                got.Clear();
+                foreach (GDict d in new[]
+                {
+                    new GDict { ["k"] = "tc", ["s"] = Seal(mate, "PUSH LEFT") }, new GDict { ["k"] = "tq", ["s"] = Seal(mate, GV.Str(NetChat.TEAM_BASE + 1)) },
+                    new GDict { ["k"] = "tm", ["s"] = Seal(mate, "4.00,0.50,-6.25") },
+                })
+                {
+                    cl.Buckets.Clear();
+                    Room(cl, d, "b");
+                }
+                foreach (GDict d in new[]
+                {
+                    new GDict { ["k"] = "chat", ["x"] = "HELLO" }, new GDict { ["k"] = "qc", ["i"] = 0L }, new GDict { ["k"] = "stk", ["i"] = 2L },
+                })
+                {
+                    cl.Buckets.Clear();
+                    Room(cl, d, "c");
+                }
+            }
+            var all = new[]
+            {
+                Line("PUSH LEFT", "b", true), Line(NetChat.TEAM_QUICK[1], "b", true), "mark|b",
+                Line("HELLO", "c", false), Line(NetChat.QUICK[0], "c", false), "sticker 2|c",
+            };
+            Everything();
+            Assert.That(got, Is.EqualTo(all));
+            Assert.That(cl.LiveMarkers().Has("b"), Is.True);
+            NetVoice.SetMuted("b", true);
+            Assert.That(cl.LiveMarkers().Has("b"), Is.False, "the mark that stood there goes too");
+            Everything();
+            Assert.That(got, Is.EqualTo(new[] { all[3], all[4], all[5] }), "the teammate muted");
+            Assert.That(cl.Markers.Has("b"), Is.False);
+            NetVoice.SetMuted("c", true);
+            Everything();
+            Assert.That(got, Is.Empty, "both");
+            NetVoice.SetMuted("b", false);
+            NetVoice.SetMuted("c", false);
+            Everything();
+            Assert.That(got, Is.EqualTo(all), "and both again");
+        }
+
         [Test]
         public void AMarkerGoesToTheTeamAtMostOnceIn2sAndLives15s()
         {

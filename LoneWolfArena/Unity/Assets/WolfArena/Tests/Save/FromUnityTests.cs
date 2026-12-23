@@ -2,7 +2,7 @@
 // be able to take over a phone the Unity build has used: Godot 4.7.2, with the game's own code at the pin (09a26717,
 // the game at 1.14.1 and later: settings v12, which this build writes since sp-release ported it; make_save.gd's pin
 // 19eeff1 before), reads the settings, profile and HUD layout files this port wrote and holds what the Unity game held.
-// Goldens/Save/from_unity/<phone>/ holds six phones as this build leaves them (FromUnity.Phones: GameState on a
+// Goldens/Save/from_unity/<phone>/ holds seven phones as this build leaves them (FromUnity.Phones: GameState on a
 // MemoryFiles, its Guard keyed for make_save.gd's test device, "test-device-0001" with the secret "dev", the clock at
 // its CLOCK_UNIX; the HUD layout written by GameState.WriteJson, the writer of game.gd's save_hud_layout, from layouts
 // in the HUD editor's form: the hud lane's HudLayout, which makes that form, gets its own reverse golden in
@@ -14,8 +14,9 @@
 // These tests hold that to what this build held when it wrote each phone (every setting; the whole profile, verified,
 // nothing flagged, nothing saved over; the layout taken, each widget where it was put) and to what this build reads
 // from the same files; and Godot's own save of what it read must be the file it read, byte for byte, but where the
-// file holds keys of a later version (this build keeps them, Godot drops them) or a layout as read ("_v": 5.0, which
-// the editor's save writes as 5). [Category("Golden")]: they read Goldens/Save and write nothing but MemoryFiles, so
+// file holds keys of a later version (this build keeps them, Godot drops them), this game's own (the muted players, more
+// blocks than the 50 of the Godot game: ProfileTests.AsGodotKeepsIt) or a layout as read ("_v": 5.0, which the editor's
+// save writes as 5). [Category("Golden")]: they read Goldens/Save and write nothing but MemoryFiles, so
 // core's IL2CPP golden runner runs them on the phone, in de-DE.
 // To make the phones again (a change to what this build writes, a new phone): WA_MAKE_GOLDENS=save with the explicit
 // FromUnityGoldenMaker (Tools/dotnet_test.sh "FullyQualifiedName~FromUnityGoldenMaker"), then read_from_unity.gd;
@@ -48,7 +49,7 @@ namespace WolfArena.Save.Tests
             + "current(); then persist_settings(), save_profile(), save_hud_layout(HudLayout.to_save(HudLayout.current()))";
 
         /// The phones (Goldens/Save/from_unity/<name>/), in the folder's order.
-        internal static readonly string[] Names = { "corners", "cut_short", "later_keys", "migrated", "new", "played" };
+        internal static readonly string[] Names = { "corners", "cut_short", "later_keys", "migrated", "muted", "new", "played" };
 
         /// The files a phone may hold: the three saves and write_json's companions.
         internal static readonly string[] UserFiles =
@@ -69,6 +70,8 @@ namespace WolfArena.Save.Tests
             public GDict SettingsHeld, ProfileHeld, HudHeld;
             /// The file holds keys of a later version, which this build keeps and writes back and Godot drops.
             public bool SettingsLater, ProfileLater;
+            /// The profile holds what only this game keeps (ProfileTests.AsGodotKeepsIt): Godot's own save is without it.
+            public bool ProfileOwn;
             /// The layout is in the HUD editor's form (HudLayout.to_save: "_v" an int, places and sizes at 0.0001,
             /// the opacity at 0.01), which the editor's next save writes again byte for byte; else it is a layout as
             /// read_json read it (every number a float, "_v": 5.0), as save_hud_layout(hud_layout) writes it.
@@ -84,6 +87,7 @@ namespace WolfArena.Save.Tests
                 ["cut_short"] = CutShort(),
                 ["later_keys"] = LaterKeys(),
                 ["migrated"] = Migrated(),
+                ["muted"] = Muted(),
                 ["new"] = New(),
                 ["played"] = Played(),
             };
@@ -293,6 +297,36 @@ namespace WolfArena.Save.Tests
             Held(p, gs);
             p.HudFrom = HudFile;
             p.HudHeld = asRead;
+            return Done(p, files, gs, log);
+        }
+
+        static Phone Muted()
+        {
+            var p = new Phone
+            {
+                About = "muted: this game's own lists: a player who muted three others (the key \"muted\", which the Godot game never "
+                    + "had) and blocked 60 (the Godot game keeps 50)",
+            };
+            Begin(out MemoryFiles files, out FakeClock clock, out RecordingLog log);
+            GameState gs = Start(files, clock, log, p);
+            gs.PersistSettings();
+            gs.Profile["name"] = "QUIET ONE";
+            gs.Profile["name_set"] = true;
+            gs.Profile["guest_ok"] = true;
+            gs.AddFriend(ProfileTests.Id("friend-a"), "Alpha One");
+            for (int i = 0; i < 60; i++)
+            {
+                string n = i.ToString(CultureInfo.InvariantCulture);
+                clock.Advance(60, 60);
+                gs.Block(ProfileTests.Id("rude-" + n), i % 2 == 0 ? "RUDE " + n : "");
+            }
+            gs.Mute(ProfileTests.Id("friend-a"), "Alpha One");
+            clock.Advance(60, 60);
+            gs.Mute(ProfileTests.Id("loud-a"), "Zo\u00eb");
+            gs.Mute(ProfileTests.Id("rude-0"));
+            files.Files.Remove(GameState.PROFILE_PATH + ".bak");     // (as on the phone "new": the save alone says it all)
+            Held(p, gs);
+            p.ProfileOwn = true;
             return Done(p, files, gs, log);
         }
 
@@ -550,9 +584,10 @@ namespace WolfArena.Save.Tests
             Assert.That(g["signed_text"], Is.EqualTo(GodotJson.Stringify(check["data"], "", true)), phone + ": the canonical text both games sign");
             // The profile as the Unity game held it, in the form it signed (Guard's canonical: a whole float is an int).
             var loaded = (GoldenObject)g["loaded"];
-            AssertHolds(Guard.Canonical(p.ProfileHeld), loaded["value"], loaded["types"], phone + " profile: what Godot holds is what the Unity game held");
-            Assert.That(g["saved_back_same"], Is.EqualTo(!p.ProfileLater), phone + (p.ProfileLater
-                ? ": Godot's save_profile drops the later version's keys this build kept"
+            AssertHolds(Guard.Canonical(ProfileTests.AsGodotKeepsIt(p.ProfileHeld)), loaded["value"], loaded["types"],
+                phone + " profile: what Godot holds is what the Unity game held");
+            Assert.That(g["saved_back_same"], Is.EqualTo(!p.ProfileLater && !p.ProfileOwn), phone + (p.ProfileLater || p.ProfileOwn
+                ? ": Godot's save_profile drops the later version's keys this build kept, and what only this game keeps"
                 : ": Godot's save_profile writes the file it read, byte for byte (the same signature)"));
         }
 
@@ -621,7 +656,10 @@ namespace WolfArena.Save.Tests
             if (profile.Has("loaded"))
             {
                 var loaded = (GoldenObject)profile["loaded"];
-                GuardDictTests.AssertTyped(gs.Profile, loaded["value"], loaded["types"], phone + " profile: this build reads what Godot read");
+                GuardDictTests.AssertTyped(ProfileTests.AsGodotKeepsIt(gs.Profile), loaded["value"], loaded["types"],
+                    phone + " profile: this build reads what Godot read");
+                Assert.That(GodotJson.Stringify(gs.Profile, "", true), Is.EqualTo(GodotJson.Stringify(Made[phone].ProfileHeld, "", true)),
+                    phone + " profile: this build reads all it wrote, what only it keeps too");
             }
         }
 

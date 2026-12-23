@@ -57,6 +57,11 @@ namespace WolfArena.UI
                 back.Notice = false;
         };
 
+        /// <summary>Game.cloud_service() (App's LoginEntry gives NetHost.CloudService, as the lobby's SocialEnv has it): the
+        /// game's Cloud, made on its first use. PLAY AS GUEST asks for the player's key with it: on a first start nothing
+        /// has made the Cloud before. Null (a page of a test): the Cloud Services has, if any.</summary>
+        public Func<Cloud> CloudService;
+
         double idT;
         string avatar = "", banner = "";
         bool markProfile;
@@ -108,13 +113,12 @@ namespace WolfArena.UI
         /// <summary>Game (the autoload): the app's GameState, which RegisterData registers first thing.</summary>
         static GameState Game() => Services.Get<GameState>();
 
-        /// <summary>Game.cloud_service(): the app's Cloud, which RegisterNet registers; null where there is none yet
-        /// (then no key is made here and the player ID stays CREATING).</summary>
-        static Cloud CloudService() => Services.TryGet<Cloud>(out var c) ? c : null;
+        /// <summary>Game.cloud: the game's Cloud once something made it (CloudService), null until then.</summary>
+        static Cloud GameCloud() => Services.TryGet<Cloud>(out var c) ? c : null;
 
         /// <summary>Game.cloud.restore's notice: the app's Cloud's DeviceRestore (Cloud.Restore, Core's IRestoreNotice);
         /// null with no Cloud, before RegisterNet gave it one, or with a restore that has no notice.</summary>
-        static IRestoreNotice CloudRestore() => CloudService()?.Restore as IRestoreNotice;
+        static IRestoreNotice CloudRestore() => GameCloud()?.Restore as IRestoreNotice;
 
         // ---------------------------------------------------------------- shared helpers
 
@@ -209,14 +213,14 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- the step
 
         /// <summary>_open_profile (PLAY AS GUEST): the profile step (built the first time) in place of the guest step,
-        /// fading in over 0.25 s; the phone starts making its key (Cloud.prepare_identity: the player ID). The markers
-        /// on the next frame (_mark_profile).</summary>
+        /// fading in over 0.25 s; the phone starts making its key (Cloud.prepare_identity: the player ID) and looks for the
+        /// progress it had before a reinstall. The markers on the next frame (_mark_profile).</summary>
         void OpenProfile()
         {
             if (step != "guest" || modal != null)
                 return;
             step = "profile";
-            CloudService()?.PrepareIdentity();
+            (CloudService?.Invoke() ?? GameCloud())?.PrepareIdentity();
             if (profileUi == null)
                 BuildProfile();
             UiLayout.SetVisible(profileUi, true);
@@ -633,7 +637,7 @@ namespace WolfArena.UI
                 return;
             }
             idT += delta;
-            var cloud = CloudService();
+            var cloud = GameCloud();
             string id = cloud != null ? cloud.MyId ?? "" : "";
             if (id != "")
             {

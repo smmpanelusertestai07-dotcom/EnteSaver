@@ -1,7 +1,8 @@
 // Social lane: the FRIENDS window (scripts/lobby_friends.gd on main, its friends part): the page FRIENDS with the
 // side tabs FRIENDS (your ID and its 2ND PART with COPY, the search by ID or name, the requests link, the friends
 // with CHAT), REQUESTS (ACCEPT / DECLINE) and PLAYERS (players online now with DUEL 1 VS 1 and ADD FRIEND, then ALL
-// PLAYERS: every player card, last seen), BLOCKED at the foot (PROFILE's BLOCKED). A tap on a player's name opens their
+// PLAYERS: every player card, last seen), BLOCKED at the foot (PROFILE's BLOCKED). [Unity only: a search for a whole ID
+// asks for that one player's card, so it finds a friend this phone does not see.] A tap on a player's name opens their
 // card (SocialProfile.OpenPlayer). The online service's signals while the lobby is up: a friend request's popup (or a
 // notice over another popup; none with FRIEND REQUESTS off), a duel challenge's popup (DECLINE, ACCEPT, BLOCK), a
 // challenge that was declined, cancelled or could not get going, a friend's chat message as a notice (none with
@@ -113,7 +114,10 @@ namespace WolfArena.UI
             page.foot.AddChild(blk);
             UiBox v = page.body;
             if (kind == "friends")
+            {
                 BuildFriendsTab(v);
+                AskWholeId();
+            }
             else
             {
                 var head = UiKit.Section(SocialTexts.PAGE_HEADS[kind], 21);
@@ -179,6 +183,7 @@ namespace WolfArena.UI
             Action search = () =>
             {
                 friendQuery = SocialTexts.FriendQuery(le.Text, Game);
+                AskWholeId();
                 netSig = "-";
                 Refresh();
             };
@@ -186,6 +191,24 @@ namespace WolfArena.UI
             le.TextSubmitted += _ => search();
             me.AddChild(go);
             v.AddChild(me);
+        }
+
+        /// <summary>[Unity only] A search for a whole ID asks for that one player's card: this phone sees only who is online and
+        /// keeps the newest Cloud.MAX_DIRECTORY cards of the others.</summary>
+        void AskWholeId()
+        {
+            string id = SocialTexts.WholeId(friendQuery);
+            Link.AskCard(id != "" && !Game.IsBlocked(id) ? id : "");
+        }
+
+        /// <summary>The window is gone: the player cards are let go.</summary>
+        void LetCardsGo()
+        {
+            if (!dirOn)
+                return;
+            dirOn = false;
+            Link.StopDirectory("window");
+            Link.AskCard("");
         }
 
         /// <summary>_refresh_friends: the open list follows the service (players, requests, invites, cards); rebuilt only
@@ -471,9 +494,12 @@ namespace WolfArena.UI
                 }
                 if (found == 0)
                 {
-                    netList.AddChild(UiKit.Label(GStr.Format("NO PLAYER MATCHES \"%s\"", friendQuery), 18, UiKit.TEXT_DIM, "semi"));
+                    var nobody = SocialKit.Wrapped(SocialTexts.NobodyText(friendQuery, Link, Game), 18, UiKit.TEXT_DIM, "semi");
+                    nobody.name = "SearchNobody";
+                    UiLayout.SetSizeFlagsHorizontal(nobody, UiLayout.SIZE_EXPAND_FILL);
+                    netList.AddChild(nobody);
                 }
-                string hint = SocialTexts.IdSearchHint(friendQuery, byId);
+                string hint = found == 0 ? SocialTexts.NobodyHint(friendQuery) : SocialTexts.IdSearchHint(friendQuery, byId);
                 if (hint != "")
                 {
                     var hl = SocialKit.Wrapped(hint, 16, UiKit.TEXT_DIM, "semi");
@@ -531,11 +557,7 @@ namespace WolfArena.UI
             Link.InviteAnswered -= OnAnswered;
             Link.FriendChatChanged -= OnFriendMessage;
             Dialogs.ModalClosed -= OnModalClosed;
-            if (dirOn)
-            {
-                dirOn = false;
-                Link.StopDirectory("window");
-            }
+            LetCardsGo();
             Link.CancelInvite();
         }
 
@@ -563,11 +585,8 @@ namespace WolfArena.UI
                     scrollBack = -1f;
                 }
             }
-            if (dirOn && Dialogs.Modal == null)
-            {
-                dirOn = false;
-                Link.StopDirectory("window");
-            }
+            if (Dialogs.Modal == null)
+                LetCardsGo();
             if (Alive(netList))
             {
                 netRefreshT -= delta;

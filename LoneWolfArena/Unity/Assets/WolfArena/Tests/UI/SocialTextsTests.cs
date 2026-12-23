@@ -142,6 +142,11 @@ namespace WolfArena.UI.Tests
             ((List<object>)g.Profile["blocked"]).Clear();
             Assert.That(SocialTexts.BlockQuestion("NEWCOMER", g, kit.Link), Does.Not.Contain("oldest"));
 
+            // [Unity only] and the one kept with a mute
+            string z = SocialTestKit.Id("muted-z");
+            g.Mute(z, "Zed");
+            Assert.That(SocialTexts.WhoLabel(z, g, kit.Link), Is.EqualTo("ZED  #" + SocialTexts.FriendCode(z)));
+
             // the names this phone knows a player by, in Godot's order
             string y = SocialTestKit.Id("player-y");
             Assert.That(SocialTexts.KnownName(y, g, kit.Link), Is.EqualTo(""));
@@ -189,6 +194,10 @@ namespace WolfArena.UI.Tests
             Assert.That(SocialTexts.FriendQuery("dead beef", kit.Game), Is.EqualTo("DEAD BEEF"), "a short name stays a name");
             Assert.That(SocialTexts.IdSearchHint(code16, 1), Is.EqualTo(""));
             Assert.That(SocialTexts.IdSearchHint(code16, 2), Does.StartWith("SEVERAL PLAYERS"));
+            // [Unity only] the whole ID, and only that, names the player to ask for
+            Assert.That(SocialTexts.WholeId(up), Is.EqualTo(id));
+            foreach (string no in new[] { null, "", "WOLF 7", code16, up.Substring(1), up.Substring(1) + "G" })
+                Assert.That(SocialTexts.WholeId(no), Is.EqualTo(""), no);
 
             Assert.That(SocialTexts.IdNeedsCheck(SocialTexts.FriendCode(id), id), Is.True);
             Assert.That(SocialTexts.IdNeedsCheck(GStr.Left(up, 12), id), Is.True);

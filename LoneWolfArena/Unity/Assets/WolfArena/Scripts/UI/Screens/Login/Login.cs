@@ -183,7 +183,7 @@ namespace WolfArena.UI
                     + "keeps and everything it shares."),
                 ("Stored only on this phone", "Your player name, profile picture, name card and outfit, your settings and "
                     + "control layout, your match stats, match history and level, your friends list, friend requests and "
-                    + GStr.Format("blocked players, your last %d chat messages with each friend, and the random key pair behind your player ID "
+                    + GStr.Format("blocked and muted players, your last %d chat messages with each friend, and the random key pair behind your player ID "
                     + "(your name, look, level and match counts also have an encrypted restore copy on the game's server, and "
                     + "the game's server keeps the results of your online matches: below). ", (long)CHAT_HISTORY_MAX)
                     + "So that a crash can be reported, the game also keeps its last log lines and the crash reports waiting "

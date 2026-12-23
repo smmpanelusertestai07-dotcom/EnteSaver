@@ -332,7 +332,7 @@ namespace WolfArena.UI.Tests
             foreach (var what in new[]
             {
                 "random player ID, name, outfit and public key", "name card (profile picture, banner and signature line) and level",
-                "the time you were last online", "whether you are in a match right now (only that, nothing about the match)", "match history", "blocked players", "end-to-end encrypted",
+                "the time you were last online", "whether you are in a match right now (only that, nothing about the match)", "match history", "blocked and muted players", "end-to-end encrypted",
                 "career summary (matches, wins, kills, K/D and headshot rate) unless you turn SHOW MY CAREER off",
                 GStr.Format("last %d chat messages with each friend", (long)Login.CHAT_HISTORY_MAX), "only your friend's phone can read it",
                 "keeps your last unread message", "never a blocked player", "sent only while you speak", "never stored",

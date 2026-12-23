@@ -181,7 +181,9 @@ namespace WolfArena.Save
         /// value types (MergeInto), so every key a save may hold is listed here; the HMAC signature covers the whole
         /// dictionary. Player ids are the 32 hex characters of Cloud.my_id. The profile page (LobbyProfile) shows them:
         /// CAREER the counters, HISTORY "history", NAME CARD the avatar, banner and signature, BLOCKED "blocked". Ints
-        /// are long, as Godot's; Profile starts as a copy (DefaultProfile()).
+        /// are long, as Godot's; Profile starts as a copy (DefaultProfile()). One key more is this game's own (MUTED_KEY):
+        /// it is not here, as a profile has it only while somebody is muted; every other one is the Godot game's, byte for
+        /// byte.
         public static readonly ReadOnlyDictionary<string, object> DEFAULT_PROFILE = Values(
             "profile_version", (long)PROFILE_VERSION,
             "name", "ROOKIE", "bundle", "default", "matches", 0L, "wins", 0L, "kills", 0L, "xp", 0L,
@@ -238,7 +240,13 @@ namespace WolfArena.Save
         public const int MAX_FRIENDS = 50;
         public const int MAX_REQUESTS = 50;            // each of friend_in and friend_out
         public const int MAX_RECENT = 20;
-        public const int MAX_BLOCKED = 50;
+        public const int MAX_BLOCKED = 200;            // (game.gd: 50) with MatchMeeting.BLOCKED_MAX and the servers' limit
+        /// [Unity only] The profile's "muted": [{"id", "name" ("" when unknown), "t"}], the muted players, oldest first, as
+        /// "blocked" holds the blocked ones (Mute). It is there only while somebody is muted. A build older than it (the
+        /// Godot game too) reads such a file as any other: the profile's version is the same and the signature covers it;
+        /// an older Unity build keeps the key it does not know and writes it back.
+        internal const string MUTED_KEY = "muted";
+        public const int MAX_MUTED = 200;
         public const int MAX_HISTORY = 20;
         public static readonly ReadOnlyCollection<string> HISTORY_RESULTS = Array.AsReadOnly(new[] { "won", "lost", "draw", "left", "ended" });
         /// The name card backgrounds, in the order of their art assets/ui/banners/banner_<n>.png (EMBER RIDGE, GOLD
@@ -753,31 +761,30 @@ namespace WolfArena.Save
                 SaveProfile();
         }
 
-        public bool IsBlocked(string id)
-        {
-            IList blocked = ArrayOf(Profile.Get("blocked"));
-            if (id == null || blocked == null)
-                return false;
-            foreach (object e in blocked)
-            {
-                if (e is GDict d && d.Get("id") is string other && other == id)
-                    return true;
-            }
-            return false;
-        }
+        public bool IsBlocked(string id) => PlaceOf(ArrayOf(Profile.Get("blocked")), id) >= 0;
 
         /// The blocked ids as a set (id -> true): for filtering long lists (ALL PLAYERS).
-        public GDict BlockedIds()
+        public GDict BlockedIds() => IdsOf(ArrayOf(Profile.Get("blocked")));
+
+        /// Where `id` stands in a saved list of players (blocks, mutes), -1 when it is not there.
+        static int PlaceOf(IList players, string id)
+        {
+            for (int i = 0; id != null && players != null && i < players.Count; i++)
+            {
+                if (players[i] is GDict d && d.Get("id") is string other && other == id)
+                    return i;
+            }
+            return -1;
+        }
+
+        /// The ids of a saved list of players as a set (id -> true).
+        static GDict IdsOf(IList players)
         {
             var ids = new GDict();
-            IList blocked = ArrayOf(Profile.Get("blocked"));
-            if (blocked != null)
+            for (int i = 0; players != null && i < players.Count; i++)
             {
-                foreach (object e in blocked)
-                {
-                    if (e is GDict d && d.Get("id") is string id)
-                        ids[id] = true;
-                }
+                if (players[i] is GDict d && d.Get("id") is string id)
+                    ids[id] = true;
             }
             return ids;
         }
@@ -811,18 +818,68 @@ namespace WolfArena.Save
         public void Unblock(string id)
         {
             IList blocked = ArrayOf(Profile.Get("blocked"));
-            if (id == null || blocked == null)
+            int at = PlaceOf(blocked, id);
+            if (at < 0)
                 return;
-            for (int i = 0; i < blocked.Count; i++)
-            {
-                if (blocked[i] is GDict d && d.Get("id") is string other && other == id)
-                {
-                    blocked.RemoveAt(i);
-                    SaveProfile();
-                    return;
-                }
-            }
+            blocked.RemoveAt(at);
+            SaveProfile();
         }
+
+        /// [Unity only: the Godot game forgets a mute at its end] Mutes a player: their voice, typed lines, quick lines and
+        /// marks are neither heard nor shown (NetVoice, Cloud's match room, the chat pages). Nothing else changes: a friend
+        /// stays a friend and their invitations still come (a block stops those). Kept as a block is, with the name (`who`,
+        /// cleaned; "" when unknown) and the time, so it holds after a restart and MUTED can name the player. At most
+        /// MAX_MUTED players: one more lets the oldest go. Saved at once.
+        public void Mute(string id, string who = "")
+        {
+            if (!IsId(id) || PlaceOf(ArrayOf(Profile.Get(MUTED_KEY)), id) >= 0)
+                return;
+            List<object> muted = Items(MUTED_KEY);
+            muted.Add(Dict("id", id, "name", CleanName(who), "t", UnixNow()));
+            while (muted.Count > MAX_MUTED)
+                muted.RemoveAt(0);
+            mutedOf = null;
+            SaveProfile();
+        }
+
+        /// Lifts the mute of `id` (saved at once); nothing when there is none. The last one takes the key with it.
+        public void Unmute(string id)
+        {
+            IList muted = ArrayOf(Profile.Get(MUTED_KEY));
+            int at = PlaceOf(muted, id);
+            if (at < 0)
+                return;
+            muted.RemoveAt(at);
+            if (muted.Count == 0)
+                Profile.Erase(MUTED_KEY);
+            mutedOf = null;
+            SaveProfile();
+        }
+
+        /// Whether this player muted `id`. The speaking indicators ask it every frame, so it is a set's answer, nothing
+        /// allocated: made again when the profile's list is another one or another length, and by Mute and Unmute.
+        public bool IsMuted(string id)
+        {
+            IList list = ArrayOf(Profile.Get(MUTED_KEY));
+            if (id == null || list == null || list.Count == 0)
+                return false;
+            if (!ReferenceEquals(mutedOf, list) || mutedCount != list.Count)
+            {
+                mutedSet.Clear();
+                foreach (string muted in IdsOf(list).Keys())
+                    mutedSet.Add(muted);
+                mutedOf = list;
+                mutedCount = list.Count;
+            }
+            return mutedSet.Contains(id);
+        }
+
+        readonly HashSet<string> mutedSet = new HashSet<string>(StringComparer.Ordinal);
+        IList mutedOf;
+        int mutedCount;
+
+        /// The muted ids as a set (id -> true), as BlockedIds().
+        public GDict MutedIds() => IdsOf(ArrayOf(Profile.Get(MUTED_KEY)));
 
         /// A random player name (two short words and two digits, at most 14 characters), from Godot's global random
         /// numbers (Pcg32.Global: pick_random is randi() % size, then randi_range(1, 99)), so seed(s) gives Godot's
@@ -978,6 +1035,15 @@ namespace WolfArena.Save
 
         /// The level of profile p (Level() is Profile's): what Cloud's card and look take from ProfileToShare().
         public static int LevelOf(GDict p) => ToInt32(1 + IntOr(p?.Get("xp"), 0) / XP_PER_LEVEL);
+
+        /// Whether profile (or restore copy) `a` has played more than `b`: more XP, or as much of it in more matches. Not in
+        /// game.gd (Tools/ported_from/gap_social.txt): the fuller one keeps its name and look when progress comes back
+        /// (Cloud's SettleIdentity).
+        public static bool PlayedMore(GDict a, GDict b)
+        {
+            long xpA = IntOr(a?.Get("xp"), 0), xpB = IntOr(b?.Get("xp"), 0);
+            return xpA != xpB ? xpA > xpB : IntOr(a?.Get("matches"), 0) > IntOr(b?.Get("matches"), 0);
+        }
 
         /// How far into the level the player is, 0 <= p < 1 (the level bar).
         public double LevelProgress() => (double)(IntOr(Profile.Get("xp"), 0) % XP_PER_LEVEL) / XP_PER_LEVEL;
@@ -1360,11 +1426,13 @@ namespace WolfArena.Save
             var unknown = new GDict();
             foreach (KeyValuePair<string, object> e in data)
             {
-                if (!DEFAULT_PROFILE.ContainsKey(e.Key))
+                if (e.Key != MUTED_KEY && !DEFAULT_PROFILE.ContainsKey(e.Key))
                     unknown[e.Key] = e.Value;
             }
             profileUnknown = unknown;
             MergeInto(Profile, data);
+            if (data.Has(MUTED_KEY))
+                Profile[MUTED_KEY] = data[MUTED_KEY];      // (SanitizeProfile cleans it, or takes it away again)
             if (!ok)
                 guard.Flag("save");
             SanitizeProfile();
@@ -1405,7 +1473,7 @@ namespace WolfArena.Save
         /// whole number 0..COUNTER_MAX (wins never above matches, hits never above shots, headshots never above hits),
         /// the flags bools, "created" a time up to UNIX_MAX, the avatar, banner and poses known ones, the signature
         /// cleaned (SIGNATURE_MAX), one set of numbers per RECORD_MODES mode, and the friends, requests, recent
-        /// players, blocks and HISTORY checked entry by entry (valid ids each once, names cleaned, at most their
+        /// players, blocks, mutes and HISTORY checked entry by entry (valid ids each once, names cleaned, at most their
         /// MAX_*). A value of another type (a profile set by hand) reads as its default; a name that is not a text
         /// reads as str() of it (Godot 4's String() of one stops _sanitize_profile half way with a script error).
         internal void SanitizeProfile() => Sanitize(Profile);
@@ -1464,7 +1532,12 @@ namespace WolfArena.Save
                 }
             }
             p["recent"] = recent;
-            p["blocked"] = BlockedList(p.Get("blocked"));
+            p["blocked"] = BlockedList(p.Get("blocked"), MAX_BLOCKED);
+            List<object> muted = BlockedList(p.Get(MUTED_KEY), MAX_MUTED);
+            if (muted.Count > 0)
+                p[MUTED_KEY] = muted;
+            else
+                p.Erase(MUTED_KEY);
             var history = new List<object>();
             IList savedHistory = ArrayOf(p.Get("history"));
             if (savedHistory != null)
@@ -1551,9 +1624,10 @@ namespace WolfArena.Save
             return ids;
         }
 
-        /// _blocked_list: the saved blocks (DEFAULT_PROFILE "blocked"): valid ids only, each once, at most MAX_BLOCKED,
-        /// names cleaned. A bare id, as builds before the name was kept saved a block, is a block without a name.
-        static List<object> BlockedList(object saved)
+        /// _blocked_list: the saved blocks (DEFAULT_PROFILE "blocked"), and the mutes the same way: valid ids only, each
+        /// once, at most `limit` (MAX_BLOCKED, MAX_MUTED), names cleaned. A bare id, as builds before the name was kept
+        /// saved a block, is a block without a name.
+        static List<object> BlockedList(object saved, int limit)
         {
             var blocks = new List<object>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -1564,7 +1638,7 @@ namespace WolfArena.Save
             {
                 GDict d = e as GDict ?? Dict("id", e);
                 object id = d.Get("id");
-                if (blocks.Count < MAX_BLOCKED && IsId(id) && seen.Add((string)id))
+                if (blocks.Count < limit && IsId(id) && seen.Add((string)id))
                 {
                     blocks.Add(Dict("id", id, "name", d.Get("name") is string who ? Clean(who, NAME_MAX) : "",
                         "t", Count(d.Get("t"), UNIX_MAX)));

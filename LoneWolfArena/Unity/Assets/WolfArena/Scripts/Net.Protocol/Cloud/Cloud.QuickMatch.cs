@@ -324,6 +324,7 @@ namespace WolfArena.Net.Protocol
             HiNew.Clear();
             Directory.Clear();
             DirWants.Clear();
+            ForgetAsk();
             RoomsWants.Clear();
             NetRooms.Hub().Reset();
             RoomAgain = new GDict();           // (no room to come back to: room_resume)
