@@ -7,7 +7,8 @@
 // faults: rate (this many first calls get 429), denied (a pattern of calls answered 403), lost (a pattern of calls: the first of
 // them is done, but the line breaks before the answer), cut (this many changes are taken, then the line is dead), most (more
 // cores than this the account may not have: 422), dark (the machine never answers), late (the list shows a new machine only
-// after so many ms), odd (a pattern of calls answered with a page that is no JSON).
+// after so many ms), odd (a pattern of calls answered with a page that is no JSON), tired (a line that has carried one call is
+// closed when a second one comes on it, as a server does that waited too long for it).
 import http from 'node:http';
 import { clockOf } from '../../world/test/provider.mjs';
 
@@ -97,7 +98,10 @@ export async function ocean({ clock = clockOf(), faults = {}, bearer = 'the-word
     }
   };
 
+  const lines = new WeakSet();
   const server = http.createServer(async (req, res) => {
+    if (faults.tired && lines.has(req.socket)) return req.socket.destroy();
+    lines.add(req.socket);
     let text = '';
     for await (const p of req) text += p;
     const u = new URL(req.url, 'http://127.0.0.1');

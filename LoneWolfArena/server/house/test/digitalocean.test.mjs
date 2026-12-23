@@ -130,6 +130,15 @@ test('cut off at any call, the same line goes on and makes nothing twice', async
   }
 });
 
+test('a provider that closes a line between two calls: each call has a line of its own, so no change is lost on it', async (t) => {
+  const d = await desk(t, { faults: { tired: true } });
+  const r = await d.tool(...UP);
+  assert.equal(r.code, 0, r.text);
+  whole(d);
+  const gone = await d.tool('away', '--go');
+  assert.equal(gone.code, 0, gone.text);
+});
+
 test('a name of the operator\'s own, and another one later', async (t) => {
   const d = await desk(t);
   const r = await d.tool(...UP, '--host', 'match.example.in', '--name', 'b2');

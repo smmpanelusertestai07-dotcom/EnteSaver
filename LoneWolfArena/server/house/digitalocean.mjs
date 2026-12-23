@@ -124,8 +124,10 @@ export async function run(argv, {
     }
     calls.splice(0, calls.length, ...callsOf({ own, ...known }));
   };
+  // (each call on a line of its own: one that is kept may be closed over there just when the next change goes out on it, and
+  // then nobody knows whether that was done)
   const send = clientOf({
-    api, calls, tell, sleep, now, leaks: d.leaks, headers: async () => ({ authorization: `Bearer ${token}` }),
+    api, calls, tell, sleep, now, leaks: d.leaks, headers: async () => ({ authorization: `Bearer ${token}`, connection: 'close' }),
     wrong: (status, answer, method, path) => Object.assign(new Stop(`${method} ${d.short(path)}: ${wrongOf(status, answer)}`), { status, lost: method !== 'GET' && status >= 500 }),
   });
   const part = (body, key, path) => {
