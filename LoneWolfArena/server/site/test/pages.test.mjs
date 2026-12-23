@@ -324,6 +324,7 @@ test('the name fills the screen, long or short, and never runs over the edge', (
 test('a long name, address, handle or file name goes on in the next line, never past the edge of a narrow phone', () => {
   const css = read('pages/site.css');
   assert.match(css, /\nbody\{[^}]*overflow-wrap:break-word/, 'every text inherits it');
+  assert.match(css, /\n\.top \.name span\{[^}]*overflow-wrap:anywhere/, 'in the bar on top it makes room for the word beside it');
   // the words of a command stay whole while they fit into a line, and only then
   assert.match(css, /\ncode span\{display:inline-block;max-width:100%\}/);
   assert.doesNotMatch(css, /code span[^{]*\{[^}]*nowrap/);

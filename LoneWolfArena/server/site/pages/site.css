@@ -43,7 +43,9 @@ code span{display:inline-block;max-width:100%}
 .top{position:absolute;z-index:4;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:6px var(--gap) 26px;background:linear-gradient(rgba(14,35,41,.86),rgba(14,35,41,0))}
 .top a{display:inline-flex;align-items:center;min-height:48px;color:var(--cream);text-decoration:none;font-weight:600;font-size:16px}
 .top nav a{min-width:48px;justify-content:center;margin-left:14px}
-.top .name{min-width:48px;font-family:var(--head);font-weight:700;font-size:26px}
+.top .name{min-width:48px;font-family:var(--head);font-weight:700;font-size:26px;line-height:1.05}
+.top .name span{min-width:0;overflow-wrap:anywhere}
+.top nav{flex:none}
 .top .name img{margin-right:10px}
 
 /* the button: the same painted plate as in the game */
