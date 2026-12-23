@@ -311,6 +311,30 @@ test('once a minute: what has to go goes, and an order is heard, also when the m
   assert.notEqual(m.run('minute', ['facts']).code, 0, 'an order that changes the version still hears of it');
 });
 
+test('the last lines: of all that writes any, in the order of their times, without an address, the machine\'s name, an id or a ticket', () => {
+  const m = up();
+  const id = '0123456789abcdef', at = '2026-12-27T06:31:0', stack = `at file:///code/${'c'.repeat(40)}/LoneWolfArena/server/match/src/node/rooms.js:97:7`;
+  m.set('logs/house-match-1', [
+    `${at}2.123456789Z wa-match: report q-${id} refused by wa-api after 3 tries`,
+    `${at}4.5Z wa-match: report t-12-${id} given up after 30 tries`,
+    `${at}5.5Z wa-match: a socket failed: 203.0.113.9:51234 [2001:db8:1:2::7]:443 ${'aB3'.repeat(20)}.${'cD-4_'.repeat(9)} of ${'0a'.repeat(16)}`,
+    `${at}6.5Z wa-match: a room failed: Error: no ${stack}`,
+    '    a line without a time',
+    '',
+  ].join('\n'));
+  m.set('logs/house-front-1', `${at}3.5Z {"level":"error","msg":"no certificate for ${HOST}"}\n`);
+  m.set('journal', `${at}1+00:00 g1 setup.sh[812]: house: 9 the match server\n`);
+  assert.equal(m.run('minute').code, 0);
+  assert.deepEqual(m.read('facts/words').trim().split('\n'), [
+    `${at}1 machine: house: 9 the match server`,
+    `${at}2 match: wa-match: report <id> refused by wa-api after 3 tries`,
+    `${at}3 front: {"level":"error","msg":"no certificate for <host>"}`,
+    `${at}4 match: wa-match: report <id> given up after 30 tries`,
+    `${at}5 match: wa-match: a socket failed: <address>:51234 [<address>]:443 <id>.<id> of <id>`,
+    `${at}6 match: wa-match: a room failed: Error: no ${stack.replace('c'.repeat(40), '<id>')}`,
+  ]);
+});
+
 test('load: many.mjs in the place of the match server, its table kept, and the match server is back', () => {
   const m = up();
   const r = give(m, order(m, 'load solo,squad'));
