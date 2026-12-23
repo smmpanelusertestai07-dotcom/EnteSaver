@@ -58,7 +58,8 @@ esac`);
   assert.equal(r.stdout.split('\nok          the state: well, but for the certificate\n').length, 2, all);
   assert.match(r.stdout, /\nNOT GOOD {4}2 of it\n$/);
   assert.equal(r.status, 1);
-  for (const o of ['check: done', 'restart: done', 'limits: done', 'run: failed', 'run: done', 'keys-gone: done', 'stop: done', 'load: done', 'join: done']) assert.ok(r.stdout.includes(`\nok          the order ${o}\n`), `${o}\n${all}`);
+  assert.equal(m.env('house.env').HOST, 'rehearsal.example.in'); // (it had another name in between)
+  for (const o of ['check: done', 'restart: done', 'limits: done', 'run: failed', 'run: done', 'keys-gone: done', 'keys-again: done', 'host: done', 'stop: done', 'load: done', 'join: done']) assert.ok(r.stdout.includes(`\nok          the order ${o}\n`), `${o}\n${all}`);
   assert.equal(m.env('house.env').JOINED, 'yes');
   // (what it kills is the match server, and not the line that kills it)
   const kill = /^pkill -9 -f (.+)$/m.exec(readFileSync(join(m.T, 'killed'), 'utf8'));
