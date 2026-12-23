@@ -319,7 +319,7 @@ function meetingOf(a, cfg) {
 // "new" | "NNNNNN", team?, rules?, start?} (a custom room) | {..., tid} (a paid challenge's room) |
 // {leave: true}; any of them but leave also {blocked?, challenges_from?, friends?} (meetingOf) and
 // {integrity?} (THE INTEGRITY REPORT).
-// -> a seat {room, slot, team, mode, url, ticket[, vs: a quick 1 v 1's other player's name]} | {wait, retry_ms, ...} | {left}.
+// -> a seat {room, slot, team, mode, url, ticket[, vs, with: an opponent's and a teammate's name, of a quick match]} | {wait, retry_ms, ...} | {left}.
 // 403 "banned" {until, level, reason} (standingOf); 403 "integrity" (sig=mismatch while
 // match_integrity_refuse is on; never for a paid room's seat); 403 "nobody" (meetingOf); 503
 // "match_off" (no host, or it cannot be reached).
@@ -376,8 +376,9 @@ export async function ticket(cx) {
   const t = await signTicket(env.MATCH_TICKET_KEY, { room: out.room, account: acct.id, slot: out.slot, team: out.team, mode: out.mode, name: acct.name, outfit: a.outfit }, now);
   if (!t) throw new HttpError(503, 'match_off');
   if (paid) await seat(env, a.tid, acct.id, now);
-  const vs = typeof out.vs === 'string' && out.vs !== '' ? { vs: out.vs.slice(0, 64) } : {};
-  return ok({ room: out.room, slot: out.slot, team: out.team, mode: out.mode, url: wsUrl(host.url, out.room, pass), ticket: t, ...vs }, now);
+  const names = {};
+  for (const k of ['vs', 'with']) if (typeof out[k] === 'string' && out[k] !== '') names[k] = out[k].slice(0, 64);
+  return ok({ room: out.room, slot: out.slot, team: out.team, mode: out.mode, url: wsUrl(host.url, out.room, pass), ticket: t, ...names }, now);
 }
 
 // ------------------------------------------------------------ the phones' votes on a referee's room

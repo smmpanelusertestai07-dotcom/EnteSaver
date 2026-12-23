@@ -1026,8 +1026,9 @@ TICKETS
   itself honestly, so it is one sign among others, never the only one.
   Answers: a seat {"ok": true, "room", "slot", "team", "mode", "url": "wss://<host>/v1/match/<room>"
   (on the Cloudflare host, while room_pass is on, "<room>_<pass>": PROTOCOL V1: GENERAL),
-  "ticket"}, with "vs", the other player's name, in a quick 1 v 1 (the match card's VS <NAME>; none
-  when that player has no name); a wait {"ok": true, "wait": true, "retry_ms", and "waiting" (quick) or the lobby
+  "ticket"}, of a quick 1 v 1, DUO or SQUAD with "vs", the name of a player of the other side, and
+  "with", a teammate's (the match card's VS <NAME> and WITH <NAME>: the last of each side by slot that
+  has a name; none when nobody there has one); a wait {"ok": true, "wait": true, "retry_ms", and "waiting" (quick) or the lobby
   "code", "owner", "members" (custom)}: ask again with the same q after retry_ms; or {"ok": true,
   "left": true}. Errors {"ok": false, "err", ...}: 400 bad, 400 group, 403 banned {until: <unix s,
   0 for good>, level}, 403 integrity (sig=mismatch while match_integrity_refuse is on; never a paid
@@ -1068,8 +1069,9 @@ MATCHMAKING
   and its trust, asks the host's matchmaker (POST /v1/mm, signed: HOSTS AND STORAGE) and signs a
   ticket for the seat it gets (TICKETS).
 - A search: the phone makes a random q (1 to 64 of A-Z a-z 0-9 _ -) and asks with it every
-  retry_ms (2 s) until it gets a seat {room, slot, team, mode}, and vs, the other player's name, in
-  a quick 1 v 1 (never in the room's own setup); a player not heard from for 10 s
+  retry_ms (2 s) until it gets a seat {room, slot, team, mode}, and in a quick 1 v 1, DUO or SQUAD
+  vs, an opponent's name, and with, a teammate's (never in the room's own setup); a player not heard
+  from for 10 s
   waits no more. A seat is kept 45 min: an ask with the same q gets the same seat again (a lost
   answer; a fresh ticket for a reconnect); an ask with another q is a new search and gives the
   seat up; leave leaves the queue, the custom room and the seat.

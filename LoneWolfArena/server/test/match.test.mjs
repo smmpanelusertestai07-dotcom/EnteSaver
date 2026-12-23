@@ -354,15 +354,16 @@ test('leave: out of the queue on every host', async () => {
   assert.ok((await ask(env, c, { mode: MODE.SOLO })).body.room);
 });
 
-test('a seat\'s other player as a host says it: a text of 64 letters at most, else left out', async () => {
-  for (const [vs, want] of [[undefined, undefined], ['', undefined], [7, undefined], [{ a: 1 }, undefined], ['WOLF', 'WOLF'], ['w'.repeat(65), 'w'.repeat(64)]]) {
-    const cf = { fetch: async () => new Response(JSON.stringify({ ok: true, room: 'q-1', slot: 0, team: 0, mode: MODE.SOLO, vs })) };
+test('a seat\'s other players as a host says them (vs, with): texts of 64 letters at most, else left out', async () => {
+  for (const word of ['vs', 'with']) for (const [vs, want] of [[undefined, undefined], ['', undefined], [7, undefined], [{ a: 1 }, undefined], ['WOLF', 'WOLF'], ['w'.repeat(65), 'w'.repeat(64)]]) {
+    const cf = { fetch: async () => new Response(JSON.stringify({ ok: true, room: 'q-1', slot: 0, team: 0, mode: MODE.SOLO, [word]: vs })) };
     const { env } = setup({ MATCH: cf });
     const [a] = await players(env, 1);
     const r = await ask(env, a, { mode: MODE.SOLO });
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.equal(r.body.vs, want, JSON.stringify(vs));
-    assert.equal('vs' in r.body, want !== undefined);
+    assert.equal(r.body[word], want, `${word} ${JSON.stringify(vs)}`);
+    assert.equal(word in r.body, want !== undefined);
+    assert.equal((word === 'vs' ? 'with' : 'vs') in r.body, false);
   }
 });
 

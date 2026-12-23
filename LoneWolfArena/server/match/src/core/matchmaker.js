@@ -14,8 +14,9 @@
 //           the owner starts it; until then each ask answers who is in.
 //   paid    wa-api gives the roster of a PAID CUSTOM challenge it has checked and the room's id
 //           (t-<tid>-<16 random hex>); the seats follow the roster, the same on every ask.
-// A quick 1 v 1's seat also names the other player (vs: the match card's VS <NAME>), as the Godot game's
-// quick challenge did; the players of every other room know each other's names before it, or read them in it.
+// A quick 1 v 1's, DUO's or SQUAD's seat also names whom the match card names (vs: VS <NAME>, a player of the
+// other side; with: WITH <NAME>, a teammate), the last of each side by slot, as the Godot game's card did; the
+// players of every other room know each other's names before it, or read them in it.
 // A seat is kept for KEEP_MS: an ask with the same q gets the same seat again (a lost answer, a
 // phone that asks for a fresh ticket); an ask with another q is a new search and gives it up.
 // Only phones of this server's protocol and numbers get a room (others: "version", update first).
@@ -169,6 +170,12 @@ function seatsOf(sides) {
   return out.map((p, slot) => ({ ...p, slot }));
 }
 
+/** The name of a side's last player that has one (loading.gd team_info: the last by slot), never of `me`; '': nobody. */
+function lastName(side, me = '') {
+  for (let i = side.length - 1; i >= 0; i--) if (side[i].name && side[i].account !== me) return side[i].name;
+  return '';
+}
+
 export class Matchmaker {
   /**
    * host: { now() ms, roomId(prefix) a fresh unique room id, code() a fresh 6-digit code,
@@ -194,7 +201,7 @@ export class Matchmaker {
    * group: [accounts] | null, code: null | 'new' | 6 digits, team: 0 | 1 | null, rules, start,
    * paid: {room, roster: [{account, team}], rules} | null, leave, blocked: [accounts] | null,
    * friends: [accounts] | null (friends only: the only accounts it may meet)}.
-   * -> a seat {ok, room, slot, team, mode[, vs]} | {ok, wait, retry_ms, ...} | {ok: false, err}.
+   * -> a seat {ok, room, slot, team, mode[, vs][, with]} | {ok, wait, retry_ms, ...} | {ok: false, err}.
    */
   ask(a) {
     const now = this.host.now();
@@ -218,11 +225,12 @@ export class Matchmaker {
   _answer(s) {
     const out = { ok: true, room: s.room, slot: s.slot, team: s.team, mode: s.mode };
     if (s.vs) out.vs = s.vs;
+    if (s.with) out.with = s.with;
     return out;
   }
 
   _seat(p, room, mode, now) {
-    const s = { room, slot: p.slot, team: p.team, mode, q: p.q ?? '', until: now + MM.KEEP_MS, vs: p.vs ?? '' };
+    const s = { room, slot: p.slot, team: p.team, mode, q: p.q ?? '', until: now + MM.KEEP_MS, vs: p.vs ?? '', with: p.with ?? '' };
     this.seats.delete(p.account);                 // (re-inserted: the map stays oldest first)
     this.seats.set(p.account, s);
     capOldest(this.seats, MM.SEATS);
@@ -371,7 +379,10 @@ export class Matchmaker {
       const players = seatsOf(sides.map((s) => s.map((e) => ({ account: e.account, q: e.q }))));
       const room = this.host.roomId(PREFIX.quick);
       this._make({ id: room, mode: a.mode, teams: 2, maxPlayers: players.length, numbers: a.numbers, players, rules: null });
-      if (a.mode === MODE.SOLO) for (const p of players) p.vs = sides[1 - p.team][0].name;
+      for (const p of players) {
+        p.vs = lastName(sides[1 - p.team]);
+        p.with = lastName(sides[p.team], p.account);
+      }
       this._seatAll(key, b, players, room, a.mode, now);
       return;
     }

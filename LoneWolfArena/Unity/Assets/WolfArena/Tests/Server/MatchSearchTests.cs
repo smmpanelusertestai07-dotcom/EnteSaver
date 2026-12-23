@@ -155,7 +155,7 @@ namespace WolfArena.Server.Tests
         }
 
         [Test]
-        public void AQuickDuelsSeatNamesTheOtherPlayer()
+        public void AQuickMatchsSeatNamesAnOpponentAndATeammate()
         {
             foreach ((object vs, string want) in new (object, string)[] { ("WOLF7", "WOLF7"), (null, ""), (7.0, ""), ("", "") })
             {
@@ -167,7 +167,18 @@ namespace WolfArena.Server.Tests
                 Give(Ok(answer));
                 Assert.That(s.State, Is.EqualTo(MatchSearchState.Seated));
                 Assert.That(s.Seat.Vs, Is.EqualTo(want));
+                Assert.That(s.Seat.With, Is.EqualTo(""), "a 1 vs 1 has no teammate");
                 Assert.That(s.Seat.ToString(), Does.Not.Contain("WOLF7"), "no name in the log");
+                MatchSearch team = NewSearch();
+                team.Quick(2, 1, 2);
+                answer = SeatAnswer(mode: 2);
+                answer["vs"] = "KABIR";
+                if (vs != null)
+                    answer["with"] = vs;
+                Give(Ok(answer));
+                Assert.That(team.State, Is.EqualTo(MatchSearchState.Seated));
+                Assert.That((team.Seat.With, team.Seat.Vs), Is.EqualTo((want, "KABIR")));
+                Assert.That(team.Seat.ToString(), Does.Not.Contain("WOLF7").And.Not.Contain("KABIR"));
             }
         }
 

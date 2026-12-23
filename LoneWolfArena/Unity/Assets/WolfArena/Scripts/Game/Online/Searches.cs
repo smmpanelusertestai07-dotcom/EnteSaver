@@ -90,8 +90,9 @@ namespace WolfArena.Game.Online
         /// mode_id}, so the scene flow opens the TeamArenaNet scene (GameScenes.ArenaScene), the 1 vs 1 too (the match
         /// server's room plays it there; the Godot game played its phone-to-phone 1 vs 1 in the arena). And "vs", whom the
         /// match card names (Loading), where this phone knows anybody: a 1 vs 1's `other` player's name (a challenge's, a
-        /// DUEL's, a SOLO room's, a quick match's from its seat: MatchSeat.Vs), a DUO's or SQUAD's {"with", "vs"} of the group
-        /// or room it sits in (PlayersOf). PLAY AGAIN's new search erases it (NetarenaHooks).
+        /// DUEL's, a SOLO room's, a quick match's from its seat: MatchSeat.Vs), a DUO's or SQUAD's {"with", "vs"} from its
+        /// quick match's seat (MatchSeat.With, Vs), else of the group or room it sits in (PlayersOf). PLAY AGAIN's new search
+        /// erases it (NetarenaHooks).
         public static GDict SeatMatch(MatchSeat seat, string other = "")
         {
             int size = SizeOf(seat != null ? seat.Mode : (int)MatchMode.Solo);
@@ -102,6 +103,8 @@ namespace WolfArena.Game.Online
             if (size > 1)
             {
                 GDict known = GroupPlayers();
+                Name(known, "with", seat.With);
+                Name(known, "vs", seat.Vs);
                 if (!known.IsEmpty())
                     tm["vs"] = known;
             }
@@ -117,6 +120,13 @@ namespace WolfArena.Game.Online
         /// server's own list of a room's players, the last wait answer of the search handed to the scene (a room's host closes
         /// it as its own seat comes, mostly before the other players have theirs).
         public static GDict PlayersOf(GDict tm) => tm?.Get("vs") as GDict ?? RoomPlayers(handed);
+
+        static void Name(GDict known, string whom, string said)
+        {
+            string name = Services.TryGet(out GameState game) ? game.CleanName(said) : said;
+            if (name.Length != 0)
+                known[whom] = name;
+        }
 
         static GDict GroupPlayers()
         {

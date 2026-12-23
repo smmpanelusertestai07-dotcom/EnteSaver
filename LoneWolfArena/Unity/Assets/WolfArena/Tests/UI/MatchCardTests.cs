@@ -263,6 +263,29 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void AQuickMatchsCardNamesTheStrangersItsSeatNames()
+        {
+            // (the match server's words, the last of each side by slot: matchmaker.js lastName; cleaned here as every name)
+            MatchSeat seat = Seat(MatchMode.Squad);
+            seat.With = "meera!";
+            seat.Vs = "KABIR";
+            game.TeamMatch = Searches.SeatMatch(seat, "KABIR");
+            Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 4 VS 4, WITH MEERA, VS KABIR"), "a player alone in the quick search");
+            Together(2, ("a", "ASHA", 0, 0), ("b", "RAVI", 0, 1));
+            seat = Seat(MatchMode.Duo);
+            seat.Vs = "KABIR";
+            game.TeamMatch = Searches.SeatMatch(seat, "RAVI");             // (RoomTickets.OtherPlayer: a group's only other player)
+            Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 2 VS 2, WITH RAVI, VS KABIR"), "a friend is in the team, never on the other side");
+            seat.With = "RAVI";
+            game.TeamMatch = Searches.SeatMatch(seat, "RAVI");
+            Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 2 VS 2, WITH RAVI, VS KABIR"));
+            cloud.Group = new GDict();
+            seat.With = seat.Vs = "";
+            game.TeamMatch = Searches.SeatMatch(seat);
+            Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 2 VS 2, VS PLAYER"), "players without a name, or a match server from before it");
+        }
+
+        [Test]
         public void AloneOrInANewSearchTheCardNamesNobody()
         {
             game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Squad));
