@@ -74,7 +74,7 @@ namespace WolfArena.Game.Tests.World
         static readonly (string file, int width, int height, bool alpha)[] Own =
         {
             ("sandbags.png", 512, 512, false), ("hazard_stripes.png", 1024, 256, false), ("signs.png", 1024, 512, true),
-            ("floor_hatch.png", 512, 512, true),
+            ("floor_hatch.png", 1024, 512, true),
         };
 
         /// Godot samples the map's textures with 4x anisotropic filtering: map_kit.gd _std() sets

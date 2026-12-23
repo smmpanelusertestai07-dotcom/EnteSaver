@@ -42,6 +42,7 @@ namespace WolfArena.Game.Tests.World
             RampSideTile = new Vector2(4f, 1f),
             RampSide = new Color(1f, 1f, 1f),
             CrateBraces = true,
+            HatchPart = Vector2.one,
             GateCurtain = new Color(1f, 0.13f, 0.07f),
             GateCurtainAmount = new Vector4(0.12f, 0.16f, 0.5f, 1.3f),
             GateDrift = 0f,

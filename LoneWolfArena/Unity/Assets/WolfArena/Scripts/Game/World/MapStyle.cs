@@ -49,6 +49,11 @@ namespace WolfArena.Game.World
         public Color RampSide;
         /// Whether a plank lies slantwise across each side of a crate.
         public bool CrateBraces;
+        /// The hall's number, painted on its shutters and walls: the colour of the paint, times the old cream of the floor marks'
+        /// picture, whose right half it is (floor_hatch.png); null: no number. And how much of that picture a frame on the floor
+        /// is: its left half (all of it in the Godot game's, which has no number).
+        public Color? NumberPaint;
+        public Vector2 HatchPart = new Vector2(0.5f, 1f);
 
         // ---- the two starts while they are closed (WorldBarrier.shader; colours in sRGB, light added to what is behind)
         /// The curtain across a start's mouth; how strong it is: everywhere, in level bands, in an upright grid, at its foot; and
@@ -100,6 +105,7 @@ namespace WolfArena.Game.World
             RampSideTile = new Vector2(2f, 2f),
             RampSide = Hex("ece1c6"),
             CrateBraces = false,
+            NumberPaint = new Color(0.40f, 0.525f, 0.53f),       // bottle green
             GateCurtain = Hex("e3efe8"),
             GateCurtainAmount = new Vector4(0.10f, 0f, 0f, 0.42f),
             GateDrift = 0.12f,

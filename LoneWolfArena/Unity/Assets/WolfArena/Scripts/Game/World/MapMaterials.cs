@@ -360,7 +360,7 @@ namespace WolfArena.Game.World
                 // (the same for a box: MapKit.Box, as Godot's, shows a picture the wrong way round on its sides, and the boards
                 // have numbers)
                 Uv(SetTex(Std("hazard_box", new Color(1f, 1f, 1f), 0.6f, 0.05f), "hazard_stripes"), -0.25f, 1f),
-                Hatch(),
+                Hatch(s),
                 Decals(),
                 Std("pipe_red", s.Pipe, 0.45f, 0.3f),
                 Std("conduit", new Color(0.62f, 0.64f, 0.66f), 0.45f, 0.6f),
@@ -416,12 +416,15 @@ namespace WolfArena.Game.World
             return m;
         }
 
-        static MapMaterialDef Hatch()
+        static MapMaterialDef Hatch(MapStyle s)
         {
             MapMaterialDef m = SetTex(Std("hatch", new Color(1f, 1f, 1f), 0.7f), "floor_hatch");
             m.Transparency = 1;
             m.DepthDrawMode = 2;
             m.CullMode = 0;
+            // the picture is two, side by side: the frame, and the hall's number, which takes its paint from its vertices
+            m = Uv(m, s.HatchPart.x, s.HatchPart.y);
+            m.VertexColorAsAlbedo = s.NumberPaint.HasValue;
             return m;
         }
 

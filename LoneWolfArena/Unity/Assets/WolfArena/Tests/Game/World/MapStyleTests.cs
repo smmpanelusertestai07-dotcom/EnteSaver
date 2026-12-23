@@ -47,22 +47,26 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
-        /// Its mean colour, sRGB 0..1.
-        static Vector3 Mean(string texture)
+        /// Its mean colour, sRGB 0..1: of what is not see-through, right of `from` (0 the whole picture, 0.5 its right half).
+        static Vector3 Mean(string texture, float from = 0f)
         {
-            if (means.TryGetValue(texture, out Vector3 mean))
+            string id = texture + from.ToString("F2", CultureInfo.InvariantCulture);
+            if (means.TryGetValue(id, out Vector3 mean))
                 return mean;
             double r = 0, g = 0, b = 0;
-            Color32[] px = Picture(texture).pixels;
-            foreach (Color32 p in px)
+            int n = 0;
+            (Color32[] px, int width) = Picture(texture);
+            for (int i = 0; i < px.Length; i++)
             {
-                r += p.r;
-                g += p.g;
-                b += p.b;
+                if (px[i].a < 128 || i % width < from * width)
+                    continue;
+                r += px[i].r;
+                g += px[i].g;
+                b += px[i].b;
+                n++;
             }
-            double n = 255.0 * px.Length;
-            mean = new Vector3((float)(r / n), (float)(g / n), (float)(b / n));
-            means[texture] = mean;
+            mean = new Vector3((float)(r / n), (float)(g / n), (float)(b / n)) / 255f;
+            means[id] = mean;
             return mean;
         }
 
@@ -354,6 +358,88 @@ namespace WolfArena.Game.Tests.World
                     }
                 }
                 Assert.AreEqual(2 * (4 + 1) * 2, read, "two starts: a beam's four sides and a board on the floor, two triangles each");
+            }
+        }
+
+        /// The hall's number is painted on both shutters and on both long walls, upright and the right way round for who stands
+        /// before it, just in front of the metal and clear of the containers' tops; it is seen well on both, quietly, on LOW too,
+        /// and it is drawn with the floor's marks: the map has no renderer and no material more than without it.
+        [Test]
+        public void HallsNumber_IsPaintedOnTheShuttersAndTheWalls()
+        {
+            MapStyle own = MapStyle.Of(MapStyle.CARGO_CAGE);
+            Assert.That(own.NumberPaint.HasValue && !GodotRow.Row.NumberPaint.HasValue, Is.True, "ours alone");
+            (int renderers, int materials) Drawn(MapBuilder map)
+            {
+                MeshRenderer[] all = map.Root.GetComponentsInChildren<MeshRenderer>(true);
+                return (all.Length, all.Sum(r => r.sharedMaterials.Length));
+            }
+            var bare = new MapStyle();
+            foreach (System.Reflection.FieldInfo f in typeof(MapStyle).GetFields())
+                if (!f.IsStatic && !f.IsLiteral)
+                    f.SetValue(bare, f.GetValue(own));
+            bare.NumberPaint = null;
+            (int, int) without;
+            using (var b = new Built(bare))
+            {
+                without = Drawn(b.Map);
+                Material frame = b.Map.Batches["floor"].sharedMaterials.First(m => m.name == "hatch");
+                Assert.That(frame.GetTextureScale("_BaseMap"), Is.EqualTo(new Vector2(0.5f, 1f)), "a map without a number has the frame alone on its floor");
+            }
+            using (var b = new Built(own))
+            {
+                Assert.That(Drawn(b.Map), Is.EqualTo(without), "renderers and their materials");
+                b.Map.ApplyQuality(0);
+                MeshRenderer floor = b.Map.Batches["floor"];
+                Assert.That(floor.gameObject.activeInHierarchy, Is.True, "on LOW");
+                Mesh mesh = floor.GetComponent<MeshFilter>().sharedMesh;
+                int marks = Array.FindIndex(floor.sharedMaterials, m => m.name == "hatch");
+                Vector3[] at = mesh.vertices;
+                Vector2[] uv = mesh.uv;
+                Color[] paint = mesh.colors;
+                int[] t = mesh.GetTriangles(marks);
+                var places = new List<Vector3>();
+                for (int i = 0; i + 5 < t.Length; i += 6)
+                {
+                    int[] quad = t.Skip(i).Take(6).ToArray();
+                    Vector3 size = quad.Select(k => at[k]).Aggregate(Vector3.Max) - quad.Select(k => at[k]).Aggregate(Vector3.Min);
+                    Vector3 middle = quad.Aggregate(Vector3.zero, (sum, k) => sum + at[k]) / 6f;       // (each corner of the diagonal twice)
+                    if (size.y < 0.1f)
+                    {
+                        Assert.That(quad.All(k => paint[k] == Color.white && uv[k].x <= 1f), Is.True, "a frame on the floor, as it was, at " + middle);
+                        continue;
+                    }
+                    places.Add(middle);
+                    Assert.That(Mathf.Abs(size.x - size.y), Is.LessThan(1e-3f), "as wide as high");
+                    Assert.That(middle.y - size.y / 2f, Is.GreaterThan(1.3f), "its foot");
+                    Assert.That(15f - Mathf.Abs(middle.z), Is.InRange(0.09f, 0.16f), "in front of the wall's metal, " + middle);
+                    // who stands in the hall and looks at it (Unity space: his right is up x towards him, turned)
+                    Vector3 right = Vector3.Cross(Vector3.up, new Vector3(0f, 0f, Mathf.Sign(middle.z)));
+                    foreach (int k in quad)
+                    {
+                        Assert.That(uv[k].x > 1.5f, Is.EqualTo(Vector3.Dot(at[k] - middle, right) > 0f), "the picture's right half, the right way round");
+                        Assert.That(uv[k].y > 0.5f, Is.EqualTo(at[k].y > middle.y), "upright");
+                        Assert.That((Rgb(paint[k]) - Rgb(own.NumberPaint.Value)).magnitude, Is.LessThan(0.01f), "its paint");
+                    }
+                }
+                Assert.That(places.Count, Is.EqualTo(4), string.Join(" ", places));
+                foreach (Vector3 p in places)
+                    Assert.That(places.Any(q => (q + p - Vector3.up * 2f * p.y).magnitude < 1e-3f), Is.True, "the same for both sides: " + p);
+
+                // seen: the paint against the shutter and the wall behind it, on LOW and with the sun's own pass
+                Vector3 number = Vector3.Scale(Mean("floor_hatch", 0.5f), Rgb(own.NumberPaint.Value));
+                foreach ((string name, Vector3 behind, bool wall) in new[]
+                {
+                    ("the shutter", Vector3.Scale(Mean("metal_painted"), Rgb(MapMaterials.Def("shutter").Albedo)), false),
+                    ("the upper wall", Vector3.Scale(Mean("wall_grime"), Rgb(own.WallUpper)), true),
+                })
+                    foreach (int level in new[] { 0, 2 })
+                        foreach (Vector3 n in new[] { Vector3.forward, Vector3.back })
+                        {
+                            Vector3 a = Lab(Shown(b.Map, number, n, level)), c = Lab(Shown(b.Map, behind, n, level, wall));
+                            Assert.That((a - c).magnitude, Is.GreaterThan(15f), name + " on level " + level);
+                            Assert.That(Chroma(a), Is.LessThan(LOUD), "quiet");
+                        }
             }
         }
 

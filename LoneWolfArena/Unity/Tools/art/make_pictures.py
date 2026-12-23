@@ -17,8 +17,8 @@ The names and what they are:
                              danger level. It repeats both ways. (The name is the Godot game's, which had stripes there.)
   signs         1024 x 512   the enamel plates, 4 x 2 of 256: A, B, 1, 2; a small gauge board, a painted arrow, a plate with an
                              arrow (the way out of a start), SAFE; see-through around them
-  floor_hatch   512 x 512    the frame painted round a place on the floor, with a mark every sixteenth, worn by feet and wheels;
-                             see-through inside
+  floor_hatch   1024 x 512   left: the frame painted round a place on the floor, with a mark every sixteenth, worn by feet and
+                             wheels, see-through inside. Right: the hall's number, a 9, brushed on by hand, 470 pixels high
 
 The colours are the style's: clay 8F8069, river green 6B7F70, old cream CFC4AB, slate 6E787C, brick 96685A, bottle green
 55695C; loud are only flood teal 0FA69B and vermilion E8452C."""
@@ -27,7 +27,7 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RESOURCES = os.path.normpath(os.path.join(HERE, "..", "..", "Assets", "WolfArena", "Resources"))
@@ -252,10 +252,35 @@ def floor_hatch(size=512, seed=11):
         a = np.maximum(a, smooth(30.0, 31.5, p) * smooth(41.0, 39.5, p) * smooth(30.0, 31.5, q) * smooth(100.0, 98.0, q))
     gone = smooth(0.55, 1.25, noise(size, size, 1.4, rng, low=3, high=90) + 0.5 * noise(size, size, 0.6, rng, low=30))
     a = a * (1.0 - 0.94 * gone) * (0.90 + 0.05 * noise(size, size, 0.8, rng, low=8))
-    out = np.empty((size, size, 4))
+    out = np.empty((size, size * 2, 4))
     out[..., :3] = rgb(CREAM) * 1.02
-    out[..., 3] = np.clip(a, 0.0, 0.94)
+    out[:, :size, 3] = np.clip(a, 0.0, 0.94)
+    number, tone = painted_number("9", size)
+    out[:, size:, :3] *= tone[..., None]
+    out[:, size:, 3] = number
     return picture(out)
+
+
+def painted_number(text, size, high=470, seed=9):
+    """A number painted on sheet metal with a wide brush: how much paint there is (0..1), and how light it is. In the old cream:
+    the wall's own paint colour is the game's (MapStyle.NumberPaint)."""
+    rng = np.random.default_rng(seed)
+    font = letters("ui_bold", 1000)
+    x0, y0, x1, y1 = font.getbbox(text)
+    font = letters("ui_bold", 1000.0 * high / (y1 - y0))
+    im = Image.new("L", (size * 4, size * 4), 0)
+    big = letters("ui_bold", 4000.0 * high / (y1 - y0))
+    x0, y0, x1, y1 = big.getbbox(text)
+    ImageDraw.Draw(im).text((size * 2 - (x0 + x1) / 2, size * 2 - (y0 + y1) / 2), text, font=big, fill=255)
+    shape = np.asarray(im.resize((size, size), Image.LANCZOS)).astype(float) / 255.0
+    # the brush's edge is not quite straight, the paint is thin in places and gone in a few
+    soft = np.asarray(im.resize((size, size), Image.LANCZOS).filter(ImageFilter.GaussianBlur(2.2))).astype(float) / 255.0
+    edge = smooth(0.40, 0.60, soft + 0.075 * noise(size, size, 0.9, rng, low=6, high=70))
+    hairs = noise(size, size, 1.0, rng, low=4, high=160, stretch=(1.0, 0.06))          # long along x: the brush went across
+    gone = smooth(1.55, 2.15, noise(size, size, 1.35, rng, low=4, high=90) + 0.45 * noise(size, size, 0.6, rng, low=30))
+    much = np.minimum(edge, smooth(0.0, 0.05, shape + soft)) * (0.93 + 0.035 * hairs) * (1.0 - 0.9 * gone)
+    tone = 1.0 + 0.045 * hairs + 0.03 * noise(size, size, 1.7, rng, low=1, high=10)
+    return np.clip(much, 0.0, 0.97), tone
 
 
 PICTURES = {"sandbags": sandbags, "hazard_stripes": hazard_stripes, "signs": signs, "floor_hatch": floor_hatch}

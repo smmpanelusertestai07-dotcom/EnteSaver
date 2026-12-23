@@ -535,7 +535,8 @@ namespace WolfArena.Game.World
             var pts = new Vector3[4];
             for (int i = 0; i < 4; i++)
                 pts[i] = P(c + b * loc[i] + V(0, 0.01, 0));
-            kit.Quad("floor", "hatch", pts, new[] { V2(0, 0), V2(1, 0), V2(1, 1), V2(0, 1) }, Vector3.up);
+            kit.Quad("floor", "hatch", pts, new[] { V2(0, 0), V2(1, 0), V2(1, 1), V2(0, 1) }, Vector3.up,
+                style.NumberPaint.HasValue ? Color.white : (Color?)null);
         }
 
         void HazardStrip(Vector3 a, Vector3 b, double width = 0.45)
@@ -711,6 +712,28 @@ namespace WolfArena.Game.World
             Sign(6, V(-HX - 1.6, 1.45, AL_HW - 0.08), V(0, 0, -1), 0.75, true);
             Sign(side == 0 ? 2 : 3, V(-12.0, 4.1, -HZ + 0.1), V(0, 0, 1), 1.5);
             Sign(4, V(-HX + 0.1, 2.0, 9.0 - 1.0), V(1, 0, 0), 0.9);
+            // the hall's number: on the shutter, and on the wall three bays further
+            WallNumber(V(-6.0, 3.0, -HZ + 0.15), V(0, 0, 1), 2.9);
+            WallNumber(V(12.0, 4.5, -HZ + 0.1), V(0, 0, 1), 2.4);
+        }
+
+        /// The hall's number (MapStyle.NumberPaint) on a wall or a shutter: centre c, facing n, its height in metres (470 of the
+        /// picture's 512 pixels). It is part of the floor marks' picture and drawn with them, on every graphics level: no
+        /// material and no draw call more.
+        void WallNumber(Vector3 c, Vector3 n, double height)
+        {
+            if (!style.NumberPaint.HasValue)
+                return;
+            Vector3 wn = Dir(n).normalized;
+            Vector3 right = Vector3.Cross(Vector3.up, wn).normalized;    // viewer's right when facing it
+            Vector3 wc = P(c);
+            float hs = (float)(height * 0.5 * 512.0 / 470.0);
+            var pts = new[]
+            {
+                wc - right * hs + Vector3.up * hs, wc + right * hs + Vector3.up * hs, wc + right * hs - Vector3.up * hs,
+                wc - right * hs - Vector3.up * hs,
+            };
+            kit.Quad("floor", "hatch", pts, new[] { V2(1, 0), V2(2, 0), V2(2, 1), V2(1, 1) }, wn, style.NumberPaint);
         }
 
         /// "Pipes, conduits, electrical boxes and lamps on the walls (visual only)."
