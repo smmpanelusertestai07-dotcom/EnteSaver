@@ -352,7 +352,10 @@ namespace WolfArena.Net.Tests
 
         void TeamLine(Phone from, Phone to, string text)
         {
-            Assert.That(from.Cloud.SendChat(text, true), Is.EqualTo(""), text);
+            // (the chat's own pace, a line every NetChat.RATE_S, is waited out: the way back may be shorter. No other answer is)
+            string said = "WAIT";
+            RunUntil(() => (said = from.Cloud.SendChat(text, true)) != "WAIT", 10.0, "the chat's pace over");
+            Assert.That(said, Is.EqualTo(""), text);
             RunUntil(() => to.Team.Contains(text), 20.0, "\"" + text + "\" heard");
         }
 
