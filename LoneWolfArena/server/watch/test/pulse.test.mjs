@@ -21,9 +21,10 @@ const night = (o = {}) => ({
   rooms: 40, rooms_sum: 1200, rooms_back: 2, tickets: 5, messages: 9, 'searches.1': 400, 'given_up.1': 40, 'waited.1': 10, 'searches.4': 100, 'given_up.4': 60, 'waited.4': 55, ...o,
 });
 const check = (o = {}) => ({ state: 'ok', kind: '', at: NOW - MIN, since: 0, bad_since: 0, dark: 0, ms: null, n: {}, ...o });
+const MARKS = { run: { at: NOW - 2 * MIN }, night: { first: D }, hello: 1, call: { status: 200 } };
 const said = (o = {}) => ({
   ok: true, at: NOW, day: D + 1, nights: { [D]: night(), [D - 1]: night(), [D - 7]: night() }, marked: {}, checks: { api: check(), match: check() }, troubles: [], speeds: [],
-  marks: { run: { at: NOW - 2 * MIN }, night: { first: D } }, set: ['SITE_URL', 'MATCH', 'CALL_BOT', 'CALL_CHAT', 'OK_WORD'], ...o,
+  marks: MARKS, set: ['SITE_URL', 'MATCH', 'CALL_BOT', 'CALL_CHAT', 'OK_WORD'], ...o,
 });
 /** The line that begins with name, without the name. */
 const line = (n, name) => pulse(n).find((l) => l.startsWith(name)).slice(16);
@@ -118,7 +119,15 @@ describe('what is red and what is missing', () => {
     });
     assert.equal(line(n, 'RED NOW'), 'match down for 3 h (the owner knows), payments stuck for 10 min; over since yesterday: site slow (30 min)');
     assert.equal(line(n, 'MISSING'), 'the watch cannot see: relay');
-    assert.match(line(said({ marks: { run: { at: NOW - 13 * MIN }, night: { first: D } } }), 'RED NOW'), /^THE WATCH ITSELF STANDS STILL for 13 min$/);
+    assert.match(line(said({ marks: { ...MARKS, run: { at: NOW - 13 * MIN } } }), 'RED NOW'), /^THE WATCH ITSELF STANDS STILL for 13 min$/);
+  });
+  test('a bot that does not reach the owner', () => {
+    const red = (o, set) => line(said({ marks: { ...MARKS, ...o }, ...(set && { set }) }), 'RED NOW');
+    assert.match(red({}), /^nothing/);
+    assert.equal(red({ call: { status: 403 } }), 'THE OWNER IS NOT REACHED: the bot’s last message was not taken (403)');
+    assert.equal(red({ hello: undefined, call: { status: 0 } }), 'THE OWNER IS NOT REACHED: the bot’s last message was not taken (no answer)');
+    assert.equal(red({ hello: undefined, call: undefined }), 'THE OWNER IS NOT REACHED: the bot never wrote a word: CALL_BOT or CALL_CHAT is not whole');
+    assert.match(red({ hello: undefined, call: undefined }, ['CALL_BOT', 'OK_WORD']), /^nothing/, 'no bot at all: that is in the line MISSING');
   });
   test('numbers that are gone, late, not counted yet; days that nobody counted; settings that are not there', () => {
     const gone = Object.fromEntries(Object.keys(night()).filter((k) => /^(?:players|after|back\d+)$/.test(k)).map((k) => [k, null]));

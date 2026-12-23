@@ -211,6 +211,8 @@ THE BOT (eight minutes on a phone; the owner does it, for the key is seen only o
   4. In the Cloudflare dashboard: Workers & Pages, wa-watch, Settings, Variables and Secrets: CALL_BOT and CALL_CHAT, both of
      the type Secret. Within five minutes the bot says that the watch is awake.
   A key that was seen by anybody else: /revoke at BotFather, and the new one goes to the same place.
+  node tools/pulse.mjs says under RED NOW when the bot does not reach the owner. 401 or 404: the key is wrong. 400: the number
+  of the chat is. 403: START was never pressed, or the bot is blocked. No answer, 429 or 5xx: the next run tries again.
 
 THE OWNER'S LANGUAGE
   The sentences stand in the checks in English. For another language: node tools/words.mjs lists them all, as name = text.
