@@ -353,6 +353,7 @@ namespace WolfArena.UI.Tests
         public string Clip = "";
         public Vector2? Hero = new Vector2(640f, 400f);
         public Vector2? Pill;
+        public bool PillWaits;
         public readonly List<string> Calls = new List<string>();
         public readonly SocialEnv Env;
 
@@ -381,6 +382,7 @@ namespace WolfArena.UI.Tests
                 RefreshSizeBox = () => Calls.Add("size box"),
                 HeroScreenPoint = () => Hero,
                 PillPlace = () => Pill,
+                PillWaits = () => PillWaits,
             };
         }
     }

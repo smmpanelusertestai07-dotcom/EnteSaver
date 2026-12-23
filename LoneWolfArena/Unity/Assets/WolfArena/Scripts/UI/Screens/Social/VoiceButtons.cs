@@ -307,12 +307,12 @@ namespace WolfArena.UI
             bool on = hero.HasValue && !(s.Env.WardrobeOpen != null && s.Env.WardrobeOpen());
             if (s.Profile.Layer != null)
                 on = false;
+            Vector2? beside = on ? s.Env.PillPlace?.Invoke() : null;       // (the group's line-up: beside the hero's name plate)
+            if (on && !beside.HasValue && s.Env.PillWaits != null && s.Env.PillWaits())
+                on = false;                  // (the lobby's first picture: its place comes with the first layout)
             if (on)
             {
-                Vector2 at = hero.Value - new Vector2(PILL.x * 0.5f, PILL.y * 0.5f);
-                Vector2? beside = s.Env.PillPlace?.Invoke();       // (the group's line-up: beside the hero's name plate)
-                if (beside.HasValue)
-                    at = beside.Value;
+                Vector2 at = beside ?? hero.Value - new Vector2(PILL.x * 0.5f, PILL.y * 0.5f);
                 Vector2 vs = parent != null ? parent.layout.size : new Vector2(float.NaN, float.NaN);
                 if (!float.IsNaN(vs.x) && !float.IsNaN(vs.y))
                 {

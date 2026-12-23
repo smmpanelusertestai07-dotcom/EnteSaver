@@ -93,6 +93,7 @@ namespace WolfArena.UI.Tests
             view = new Lobby { Lineup = stage };
             view.Ready(VIEW);
             kit.Env.Env.PillPlace = null;           // (the lobby's own: LobbyEnv fills each hook left null)
+            kit.Env.Env.PillWaits = null;
             kit.Env.Env.WardrobeOpen = null;
             kit.Env.Env.ShowLobby = null;
             social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
@@ -359,6 +360,27 @@ namespace WolfArena.UI.Tests
             GVec2 at = LineupRules.SoloPillSpot(new GVec2(r.x, r.y), new GVec2(VoiceButtons.PILL.x, VoiceButtons.PILL.y));
             Assert.That(view.PillPlace(), Is.EqualTo((Vector2?)new Vector2(at.x, at.y)), "_solo_pill_spot");
             Assert.That(kit.Env.Env.PillPlace(), Is.EqualTo(view.PillPlace()), "the voice pill reads it");
+        }
+
+        [Test]
+        public void TheVoicePillIsNotDrawnBeforeTheStripIsLaidOut()
+        {
+            // (the lobby's first frame on a phone: its elements are on the panel, their places come with the first layout)
+            Make();
+            Assert.That(kit.Env.Env.PillWaits(), Is.False, "off a panel nothing is laid out: under the hero, as Godot without a strip");
+            host = new GameObject("LobbyChatHost");
+            UiRoot.Create(host.transform, kit.Fonts).rootVisualElement.Add(view);
+            view.Process(FRAME);
+            Assert.That(view.PillPlace(), Is.Null, "nothing laid out yet");
+            Assert.That(kit.Env.Env.PillWaits(), Is.True);
+            view.style.width = VIEW.x;
+            view.style.height = VIEW.y;
+            view.style.right = StyleKeyword.Auto;
+            view.style.bottom = StyleKeyword.Auto;
+            ScreenTree.LayOut(view);
+            view.Process(FRAME);
+            Assert.That(view.PillPlace(), Is.Not.Null);
+            Assert.That(kit.Env.Env.PillWaits(), Is.False);
         }
 
         // ---------------------------------------------------------------- ADD
