@@ -4,8 +4,8 @@
 // RoomsFlow.Draft (it lives through a redraw, and the page keeps the place it was scrolled to); what CREATE comes to (the money first)
 // is RoomsFlow.CreateRoom.
 // Node names: RoomPage_<room|game>, RoomCreateHead (Help), RoomPublic_<yes|no>, RoomTypeLine, RoomName, RoomPin, RoomFee_<n>,
-// RoomFeeLine, RoomGameMode, RoomMap, RoomMode_<1|2|4>, RoomPlayers, RoomPreset_<classic|custom>, Rule_<rounds|hp|speed|jump|gun_id>
-// (fields), Rule_gun_<pick|fixed|random>, Rule_<key>_<yes|no>, RoomHelp_<key>, RoomCreate.
+// RoomFeeMark, RoomFeeLine, RoomGameMode, RoomMap, RoomMode_<1|2|4>, RoomPlayers, RoomPreset_<classic|custom>,
+// Rule_<rounds|hp|speed|jump|gun_id> (fields), Rule_gun_<pick|fixed|random>, Rule_<key>_<yes|no>, RoomHelp_<key>, RoomCreate.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -359,6 +359,12 @@ namespace WolfArena.UI
                     };
                     fees.AddChild(r);
                 }
+                var mark = new VisualElement { name = "RoomFeeMark", pickingMode = PickingMode.Ignore };
+                UiLayout.SetCustomMinimumSize(mark, new Vector2(40f, UiKit.TOUCH_MIN));
+                var art = new Canvas2D { name = "MarkArt" };
+                art.Draw += ci => PaidArt.DrawPaidIcon(ci, ci.Size * 0.5f, 32f);
+                mark.Add(art);
+                fees.AddChild(mark);
                 form.AddChild(FormRow("ENTRY FEE", fees, Help("fee", "ENTRY FEE", RoomTexts.HELP_FEE)));
                 form.AddChild(LineRow(RoomTexts.FeeLine(d.FeeShown, d.Size), UiKit.ACCENT, "RoomFeeLine"));
             }

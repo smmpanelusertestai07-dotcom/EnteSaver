@@ -253,6 +253,33 @@ namespace WolfArena.UI.Tests
                 Assert.That(e.worldBound.xMax, Is.LessThanOrEqualTo(w + NEAR), e.name + " is on the screen");
         }
 
+        static Vector2[] Points(Canvas2D art)
+        {
+            art.Rebuild();
+            var p = new Vector2[art.Geometry.VertexCount];
+            System.Array.Copy(art.Geometry.Positions, p, p.Length);
+            return p;
+        }
+
+        /// A PAID room's fees end with the PAID CUSTOM mark (the cup and its coin), before their "?" (room_create.gd RoomFeeMark).
+        [Test]
+        public void ThePaidMarkStandsBehindTheFees()
+        {
+            Open("room");
+            Assert.That(page.Q("RoomFeeMark"), Is.Null, "not on a free room's form");
+            Open("room", paid: true);
+            Rect last = page.Q("RoomFee_50").worldBound;
+            At(page, "RoomFeeMark", last.xMax + 14f, last.y, 40f, 56f);
+            At(page, "RoomHelp_fee", last.xMax + 66f, last.y, 56f, 56f);
+            var art = page.Q("RoomFeeMark").Q<Canvas2D>();
+            art.Size = art.contentRect.size;
+            var godots = new Canvas2D { Size = new Vector2(40f, 56f) };
+            godots.Draw += ci => PaidArt.DrawPaidIcon(ci, new Vector2(20f, 28f), 32f);
+            Vector2[] drawn = Points(art);
+            Assert.That(drawn, Is.Not.Empty);
+            Assert.That(drawn, Is.EqualTo(Points(godots)));
+        }
+
         static PolyCanvas.Op[] Drawn(System.Action<PolyCanvas> draw)
         {
             var c = new PolyCanvas();
