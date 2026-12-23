@@ -97,6 +97,12 @@ all = yes
 files = Unity/Goldens/**/*.gd
 why = they run inside the old game and write down what it says; after one of them ran, this program is run again over what it wrote
 
+[the other app's build]
+do = KEEP
+files = /.github/workflows/build.yml
+what = the Wolf Arena game
+why = a programmer's note in the build of the repository's other app: a change of that file would build that app
+
 [history of the database]
 do = KEEP
 all = yes
@@ -1013,7 +1019,7 @@ why = folders, assemblies and files keep their names: no player sees them (the p
 
 [folders, assemblies and files]
 do = KEEP
-files = ** /.github/workflows/lonewolf-arena.yml
+files = ** /.github/workflows/*.yml
 what = LoneWolfArena|(?<![A-Za-z])WolfArena(?=/|\.(?:[A-Z*{]|asmdef))|(?<=/)WolfArena(?![A-Za-z])|lonewolf-arena(?:\.yml|\\\.yml|-)
 why = the repository's folders, the assemblies, the workflow's file name: no player sees them; a new name would move every file
 
@@ -1096,7 +1102,7 @@ why = a new file with an old word in its name: a picture of a wolf belongs in ar
 
 [look: wolf]
 do = LOOK
-files = ** /.github/workflows/lonewolf-arena.yml
+files = ** /.github/**
 words = wolf w0lf wolves
 what = (?i)w[o0]lf|wolves
 why = the old name's own word, in any spelling and inside any longer word

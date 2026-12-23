@@ -432,6 +432,16 @@ class WhatItDoesNotKnow(unittest.TestCase):
         t.put(GAME + "Unity/Assets/WolfArena/Resources/Art/UI/wolf_badge.png", b"\x89PNG\0")
         self.assertIn("wolf_badge.png: a new file with an old word in its name", t.run("--check", code=1))
 
+    def test_every_workflow_file_is_looked_at(self):
+        """The repository has another app beside the game: its build stays as it is, and a new workflow with the old name is seen."""
+        t = Tree(self, "name", "folders, assemblies and files", "the other app's build")
+        other = '# A push that changes only the Wolf Arena game (its own folder and CI) is no build of this app.\n- "LoneWolfArena/**"\n- ".github/workflows/lonewolf-arena.yml"\n'
+        t.put(".github/workflows/build.yml", other)
+        t.becomes(".github/workflows/lonewolf-arena.yml", "name: Wolf Arena - build\n", "name: Sample Named - build\n")
+        self.assertEqual(t.text(".github/workflows/build.yml"), other)
+        t.put(".github/workflows/new.yml", "on: push\nname: Wolf Arena\n")
+        self.assertIn(".github/workflows/new.yml:2: name: Wolf Arena", t.run("--check", code=1))
+
     def test_a_file_that_is_no_utf8(self):
         t = Tree(self, "name")
         t.put(GAME + "server/old.txt", b"caf\xe9 Wolf Arena\n")
