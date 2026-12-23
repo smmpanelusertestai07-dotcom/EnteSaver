@@ -111,14 +111,24 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
-        /// A new runner for ctx's scene whose last frame was 1/fps s (the frame before frame 0).
-        EffectsRunner Fresh(int fps)
+        /// A new runner for ctx's scene whose last frame was 1/fps s (the frame before frame 0); `kept`: one that keeps its
+        /// nodes, as a match's (EffectsRunner.Keep: a node freed there is one switched off).
+        EffectsRunner Fresh(int fps, bool kept = false)
         {
             DropRunners();
             EffectsRunner r = Effects.Scene(ctx.transform);
+            if (kept)
+                r.Keep();
             r.Tick(1.0 / fps);
             return r;
         }
+
+        /// Whether a node is there: not freed, and not one a runner keeps, switched off.
+        static bool There(GameObject g) => g != null && g.activeSelf;
+
+        /// The runner's children that are there.
+        static List<GameObject> Nodes(EffectsRunner r) =>
+            r.transform.Cast<Transform>().Select(t => t.gameObject).Where(There).ToList();
 
         /// One frame: what its physics step makes, then what its process makes, then the runner's tick.
         void Frame(EffectsRunner r, int fps, Action physics, Action process)
@@ -220,7 +230,7 @@ namespace WolfArena.Game.Tests.World
         /// (effects.gd 5406d55), so its first update emits the particles there (Godot's own particles in frames 0 and 1;
         /// before the fix they came from the scene's origin). Effects.Burst, the port's path, at PLACE.
         [Test]
-        public void Bursts_ComeFromWhereTheyStand()
+        public void Bursts_ComeFromWhereTheyStand([Values] bool kept)
         {
             All(() =>
             {
@@ -230,7 +240,7 @@ namespace WolfArena.Game.Tests.World
                     string what = S(fps) + " fps";
                     Check(V3(place["at"]) == Place && Str(place["made"]) == "physics", what + ": the golden's probe is at PLACE");
                     Vector3 emitted = V3(place["emitted_at"]);
-                    EffectsRunner r = Fresh(fps);
+                    EffectsRunner r = Fresh(fps, kept);
                     EffectBurst b = null;
                     foreach (object row in Arr(place["frames"]))
                     {
@@ -291,7 +301,7 @@ namespace WolfArena.Game.Tests.World
         }
 
         [Test]
-        public void Calls_ShowOnGodotsFrames()
+        public void Calls_ShowOnGodotsFrames([Values] bool kept)
         {
             var skipped = new List<string>();
             All(() =>
@@ -303,20 +313,16 @@ namespace WolfArena.Game.Tests.World
                         Dictionary<string, object> call = Obj(e);
                         string name = Str(call["call"]), made = Str(call["made"]);
                         string what = S(fps) + " fps, " + name + " made in the " + made;
-                        EffectsRunner r = Fresh(fps);
+                        EffectsRunner r = Fresh(fps, kept);
                         var things = new List<Thing>();
                         void Make()
                         {
-                            int firstChild = r.transform.childCount, firstBurst = r.Bursts.Count;
+                            List<GameObject> before = Nodes(r);
+                            int firstBurst = r.Bursts.Count;
                             Call(name);
                             var bursts = r.Bursts.Skip(firstBurst).ToList();
-                            var nodes = new List<GameObject>();
-                            for (int i = firstChild; i < r.transform.childCount; i++)
-                            {
-                                GameObject go = r.transform.GetChild(i).gameObject;
-                                if (go != r.Holes && !bursts.Any(b => b.Node == go))
-                                    nodes.Add(go);
-                            }
+                            List<GameObject> nodes = Nodes(r).Where(go => !before.Contains(go) && go != r.Holes
+                                && !bursts.Any(b => b.Node == go)).ToList();
                             foreach (object t in Arr(call["things"]))
                             {
                                 string cls = Str(Obj(t)["class"]);
@@ -383,7 +389,7 @@ namespace WolfArena.Game.Tests.World
         /// material's, effects.gd 7305756; the port's shared material's x its own modulate) frame by frame (null once
         /// freed).
         [Test]
-        public void Explosion_FrameByFrame()
+        public void Explosion_FrameByFrame([Values] bool kept)
         {
             All(() =>
             {
@@ -391,7 +397,7 @@ namespace WolfArena.Game.Tests.World
                 {
                     Dictionary<string, object> x = Obj(Golden(fps)["explosion"]);
                     string what = S(fps) + " fps";
-                    EffectsRunner r = Fresh(fps);
+                    EffectsRunner r = Fresh(fps, kept);
                     GameObject ball = null, light = null;
                     foreach (object row in Arr(x["frames"]))
                     {
@@ -399,11 +405,10 @@ namespace WolfArena.Game.Tests.World
                         int f = (int)Num(a[0]);
                         FrameWith(r, fps, f, Str(x["made"]), () =>
                         {
-                            int first = r.transform.childCount;
+                            List<GameObject> before = Nodes(r);
                             Effects.Explosion(ctx.transform, U(0f, 0.2f, -8f));
-                            for (int i = first; i < r.transform.childCount; i++)
+                            foreach (GameObject go in Nodes(r).Where(g => !before.Contains(g)))
                             {
-                                GameObject go = r.transform.GetChild(i).gameObject;
                                 if (go.name == "Fireball")
                                     ball = go;
                                 else if (go.name == "ExplosionLight")
@@ -411,15 +416,15 @@ namespace WolfArena.Game.Tests.World
                             }
                         });
                         string at = what + ", frame " + S(f);
-                        Check((ball != null) == (a[1] != null), at + ": the ball " + (ball != null ? "there" : "gone"));
-                        if (ball != null && a[1] != null)
+                        Check(There(ball) == (a[1] != null), at + ": the ball " + (There(ball) ? "there" : "gone"));
+                        if (There(ball) && a[1] != null)
                         {
                             Near(ball.transform.localScale.x, Num(a[1]), at + ": the ball's scale", 1e-5);
                             Near(ball.GetComponent<MeshRenderer>().sharedMaterial.GetVector("_BaseColor").w * Effects.Modulate(ball).a,
                                 Num(a[3]), at + ": the ball's alpha", 1e-5);
                         }
-                        Check((light != null) == (a[2] != null), at + ": the light " + (light != null ? "there" : "gone"));
-                        if (light != null && a[2] != null)
+                        Check(There(light) == (a[2] != null), at + ": the light " + (There(light) ? "there" : "gone"));
+                        if (There(light) && a[2] != null)
                             Near(light.GetComponent<Light>().intensity, Num(a[2]), at + ": the light's energy", 1e-5);
                     }
                 }
@@ -431,7 +436,7 @@ namespace WolfArena.Game.Tests.World
         /// (sprite 0 again, its first tween still running: killed). Every sprite every frame: its place, scale, colour,
         /// alpha and whether it shows.
         [Test]
-        public void HitSplash_PoolAsGodots()
+        public void HitSplash_PoolAsGodots([Values] bool kept)
         {
             SplashStandIn();
             All(() =>
@@ -443,7 +448,7 @@ namespace WolfArena.Game.Tests.World
                     {
                         Dictionary<string, object> s = Obj(splash[scenario]);
                         string what = S(fps) + " fps, " + scenario;
-                        EffectsRunner r = Fresh(fps);
+                        EffectsRunner r = Fresh(fps, kept);
                         List<List<object>> calls = Arr(s["calls"]).Select(Arr).ToList();
                         foreach (object row in Arr(s["frames"]))
                         {

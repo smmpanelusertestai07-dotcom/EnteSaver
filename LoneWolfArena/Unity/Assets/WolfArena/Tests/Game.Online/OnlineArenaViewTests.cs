@@ -21,11 +21,14 @@
 //   zone, REVIVED with the reviver's gun, the knock and kill banners for the player's own, the scoreboard's rows;
 // - HIT and HURT to the controls' hit_landed and damaged (a hidden attacker put where the room says the hurt came from);
 // - another's shot heard and an enemy's revealed (never an ally's), NOISE's sound and marks, a frag's throw and blast;
-//   the player's own shot (the kick's kept share in the aim, perform_shot's sound, _melee's swish and hit);
+//   the player's own shot (the kick's kept share in the aim, perform_shot's sound, _melee's swish and hit); the same shown on
+//   its own input tick, a round trip ahead of the room's word (flash, sound, tracers, kick), and with the word only what it
+//   met; one the room refused taken back;
 // - the match result's keys (team_arena.gd's in a team match), the mode's name;
-// - a frame allocating nothing;
+// - a frame allocating nothing; after the LOADING's warm-up a shot making no object and allocating nothing;
 // - and on the loopback room (Tests/Net.Protocol/Match), with the session's own frames: the view moved over to a new
-//   client, round 1 followed from the lobby, a PICK reaching the room, the pause over a match that never stands still.
+//   client, round 1 followed from the lobby, a PICK reaching the room, the pause over a match that never stands still, and
+//   every shot of a held trigger seen and heard in the frame its input leaves in, once.
 // Nothing here leaves the machine (the loopback is in memory).
 using System;
 using System.Collections;
@@ -885,6 +888,144 @@ namespace WolfArena.Game.Online.Tests
             }
         }
 
+        static int[] Things() => new[]
+        {
+            Resources.FindObjectsOfTypeAll<Transform>().Length, Resources.FindObjectsOfTypeAll<Mesh>().Length,
+            Resources.FindObjectsOfTypeAll<Material>().Length, Resources.FindObjectsOfTypeAll<Component>().Length,
+        };
+
+        // Effects.WarmUp while LOADING (App/NetarenaHooks) keeps a match's effects ready: from then on the player's shell into a
+        // wall, one that meets a fighter and another's shell make no object, no mesh, no material and nothing on the heap.
+        // (The sounds and the HUD aside: these two fakes write down what they are told.)
+        [Test]
+        public void AfterTheLoadingAShellMakesNothingAndAllocatesNothing()
+        {
+            var wall = new GameObject("OnlineArenaViewTests wall") { layer = Layers.World };
+            try
+            {
+                Services.Reset();
+                Services.Register<IAudio>(new SilentAudio());
+                arena.BindHud(null);
+                Duo();
+                ToRoundOnesFight();
+                wall.transform.position = new Vector3(0f, 0f, 12.5f);
+                wall.AddComponent<BoxCollider>().size = new Vector3(60f, 60f, 1f);
+                Physics.SyncTransforms();
+                Effects.WarmUp(arena);
+                EffectsRunner r = Drawn();
+                byte sg = (byte)OnlineGuns.IndexOf("sg");
+                uint at = 700;
+                TestDelegate shells = () =>
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        at += 20;
+                        var e = new MatchShot { Tick = at, Shooter = 0, Weapon = sg, X = 0, Y = 1.2, Z = -12, What = ShotWhat.Map, Mine = true };
+                        arena.TellShot(e);
+                        arena.TellHit(new MatchHit { Tick = at + 1, Victim = 2, Zone = HitZone.Body, Damage = 30 });
+                        e.Tick = at + 1;
+                        e.What = ShotWhat.Fighter;
+                        arena.TellShot(e);
+                        e.Tick = at + 2;
+                        e.Shooter = 2;
+                        e.What = ShotWhat.Map;
+                        e.Mine = false;
+                        arena.TellShot(e);
+                        for (int f = 0; f < 18; f++)
+                            r.Tick(1.0 / 60);
+                    }
+                };
+                TestDelegate settled = () =>
+                {
+                    for (int f = 0; f < 150; f++)
+                        r.Tick(1.0 / 60);
+                };
+                settled();                              // (the warm-up's own are over)
+                int[] before = Things();
+                shells();
+                Assert.That(Things(), Is.EqualTo(before), "while they are in the air");
+                settled();
+                Assert.That(Things(), Is.EqualTo(before), "and after them");
+                Assert.That(r.NextHole, Is.GreaterThan(0), "(they were drawn)");
+                QuietFrame.AllocatesNothing(shells, "three shells, three that met a fighter and three of another's");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(wall);
+            }
+        }
+
+        // SQUAD at its loudest: all eight hold the trigger for two seconds, the quickest gun and the one with the most pellets among
+        // theirs, and a frag goes off; at the lowest and the highest graphics.
+        [Test]
+        public void ASquadsFireMakesNothingAndAllocatesNothing([Values(0, 3)] int level)
+        {
+            double share = Effects.ParticleShare;
+            bool lights = Effects.LightsEnabled;
+            GameObject wall = WallAhead();
+            try
+            {
+                Effects.Configure(level, true);
+                Services.Reset();
+                Services.Register<IAudio>(new SilentAudio());
+                arena.BindHud(null);
+                Welcome(MatchMode.Squad);
+                Roster((0, 0, "WOLF"), (1, 0, "MATE1"), (2, 0, "MATE2"), (3, 0, "MATE3"), (4, 1, "FOE1"), (5, 1, "FOE2"), (6, 1, "FOE3"), (7, 1, "FOE4"));
+                ToRoundOnesFight();
+                Effects.WarmUp(arena);
+                EffectsRunner r = Drawn();
+                byte lever = (byte)OnlineGuns.IndexOf("lever"), smg = (byte)OnlineGuns.IndexOf("smg"), ar = (byte)OnlineGuns.IndexOf("ar");
+                byte[] guns = { lever, smg, ar, smg, lever, smg, ar, smg };
+                int[] every = { 13, 5, 6, 5, 13, 5, 6, 5 };     // (ticks: weapons.gd's interval, 0.21, 0.0705 and 0.1 s)
+                uint at = 700;
+                int shots = 0;
+                TestDelegate fight = () =>
+                {
+                    for (int f = 0; f < 120; f++)
+                    {
+                        at++;
+                        for (int s = 0; s < guns.Length; s++)
+                        {
+                            if (f % every[s] != 0)
+                                continue;
+                            shots++;
+                            arena.TellShot(new MatchShot
+                            {
+                                Tick = at, Shooter = (byte)s, Weapon = guns[s], X = -10 + 3 * s, Y = 1.2, Z = -12, Mine = s == 0,
+                                What = f % 3 == 0 ? ShotWhat.Fighter : ShotWhat.Map,
+                            });
+                            if (s == 0)
+                                arena.TellHit(new MatchHit { Tick = at, Victim = 4, Zone = HitZone.Body, Damage = 30 });
+                        }
+                        if (f == 60)
+                            arena.TellBoom(new MatchBoom { Id = 1, X = 4, Y = 0, Z = -8 });
+                        arena.Step(1f / 60);
+                        r.Tick(1.0 / 60);
+                    }
+                };
+                TestDelegate settled = () =>
+                {
+                    for (int f = 0; f < 150; f++)
+                        r.Tick(1.0 / 60);
+                };
+                settled();                              // (the warm-up's own are over)
+                int[] before = Things();
+                fight();
+                Assert.That(Things(), Is.EqualTo(before), "while they are in the air");
+                settled();
+                Assert.That(Things(), Is.EqualTo(before), "and after them");
+                Assert.That(shots, Is.GreaterThan(100), "(all of them fired)");
+                Assert.That(r.NextHole, Is.GreaterThan(0), "(and were drawn)");
+                QuietFrame.AllocatesNothing(fight, "two seconds of eight guns and a frag");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(wall);
+                Effects.ParticleShare = share;
+                Effects.LightsEnabled = lights;
+            }
+        }
+
         // The room's word of a shot comes a round trip after it: by then the player has turned and walked on, and the recoil on
         // his view is another. The shell's marks lie round the line the room shot along: the aim and the place of the shot's
         // own input tick, with the recoil that was left on it before the shot's own kick.
@@ -963,6 +1104,322 @@ namespace WolfArena.Game.Online.Tests
             {
                 UnityEngine.Object.DestroyImmediate(wall);
                 others.PutBack();
+            }
+        }
+
+        // ------------------------------------------------------------------ the own shot ahead of the room's word
+
+        // the shown ones of the effects' kept nodes of a name
+        static int Active(EffectsRunner r, string name)
+        {
+            int n = 0;
+            if (r != null)
+                foreach (Transform t in r.transform)
+                    n += t.name == name && t.gameObject.activeSelf ? 1 : 0;
+            return n;
+        }
+
+        // the player on his feet with a gun or his fists (`gun` "fists") up, ready to fire, where nothing of the map stands near him
+        static MatchSelf Armed(string gun)
+        {
+            bool fists = gun == "fists";
+            OnlineGun d = OnlineGuns.Of(fists ? 0 : OnlineGuns.IndexOf(gun));
+            return new MatchSelf
+            {
+                X = -10, Y = 0.001, FloorNy = 1, Flags = (byte)(MeFlags.Alive | MeFlags.OnFloor), Hp = 200, SinceShotS = 5,
+                Hand = fists ? MatchKit.Fists : MatchKit.Gun, Gun = (byte)(fists ? 0 : OnlineGuns.IndexOf(gun)), GunMag = d.Mag, GunReserve = 90,
+                SideMag = 12, SideReserve = -1, Partner = MatchProtocol.None,
+            };
+        }
+
+        uint seq;       // the last input tick sent (Heard, Pull)
+
+        // MatchClient.Frame by hand: 40 input ticks with the trigger up, then a snapshot of `me` that has them all (a shot that waited for
+        // the room's word till now was refused)
+        void Heard(in MatchSelf me)
+        {
+            MatchClient client = session.Client;
+            controls.StateOverride = me;
+            MatchInputTick t = Trigger(in me, false);
+            for (int i = 0; i < 40; i++)
+                client.Own.Sent(++seq, in t, now);
+            client.Own.OnSnapshot(in me, seq, MatchPhase.Fight, now);
+            client.OwnShots.Taken(seq);
+            while (client.OwnShots.Refused(out MatchOwnShot gone))
+                arena.TellRefusedShot(in gone);
+        }
+
+        // ... then the tick with the trigger down: the prediction fires on it, and the shot is told
+        MatchOwnShot Pull(in MatchSelf me)
+        {
+            Heard(in me);
+            MatchClient client = session.Client;
+            MatchInputTick t = Trigger(in me, true);
+            client.Own.Sent(++seq, in t, now);
+            if (!client.OwnShots.Sent(seq, out MatchOwnShot shot))
+                Assert.Fail("the prediction fires on that tick");
+            client.Own.Advance(now, 1);
+            arena.TellPredicted(in shot);
+            return shot;
+        }
+
+        MatchInputTick Trigger(in MatchSelf me, bool down) => new MatchInputTick
+        {
+            Hand = (byte)me.Hand, Yaw = MatchQuant.Yaw16(session.Wish.Yaw), Pitch = MatchQuant.Pitch16(session.Wish.Pitch),
+            Buttons = down ? MatchButtons.Fire : (ushort)0,
+        };
+
+        // the room's SHOT of it, a round trip later
+        MatchShot Word(in MatchOwnShot s, ShotWhat what, double x = -10, double y = 1.2, double z = -12) => new MatchShot
+        {
+            Tick = (uint)(s.Seq + session.Client.Clock.D), Shooter = 0, Weapon = s.Weapon, X = x, Y = y, Z = z, What = what, Mine = true,
+        };
+
+        // a wall across the map, its face 12 m ahead of the player (Godot -Z)
+        static GameObject WallAhead()
+        {
+            var wall = new GameObject("OnlineArenaViewTests wall") { layer = Layers.World };
+            wall.transform.position = new Vector3(0f, 0f, 12.5f);
+            wall.AddComponent<BoxCollider>().size = new Vector3(80f, 80f, 1f);
+            Physics.SyncTransforms();
+            return wall;
+        }
+
+        [Test]
+        public void TheOwnShotIsShownOnItsInputTickAndTheRoomsWordAddsOnlyWhatItMet([Values("ar", "sg", "sniper")] string gun)
+        {
+            var others = new OtherColliders();
+            others.PutAside();
+            GameObject wall = WallAhead();
+            try
+            {
+                Duo();
+                ToRoundOnesFight();
+                OnlineCamera view = session.gameObject.AddComponent<OnlineCamera>();
+                view.enabled = false;
+                controls.Eye = view;
+                OnlineGun d = OnlineGuns.Of(OnlineGuns.IndexOf(gun));
+                string sound = "Play " + d.Sound + " -1";
+                double pitch = session.Wish.Pitch;
+                arena.Step(1f / 60);
+                audio.Calls.Clear();                    // (the fight's start)
+
+                MatchOwnShot shot = Pull(Armed(gun));
+                arena.Step(1f / 60);
+                EffectsRunner r = Drawn();
+                Assert.That(r, Is.Not.Null, "drawn in the frame it leaves in");
+                Assert.That(Active(r, "MuzzleFlash"), Is.EqualTo(1), "the flash");
+                Assert.That(Active(r, "Tracer"), Is.EqualTo(d.Pellets > 1 ? 3 : 1), "the tracers");
+                Assert.That(Count(audio.Calls, sound), Is.EqualTo(1), "the sound");
+                double kicked = session.Wish.Pitch, shaken = view.Shake, heard = controls.LastShotTime;
+                Assert.That(kicked, Is.GreaterThan(pitch), "the kick's kept share in the aim");
+                Assert.That(session.Client.Input.Pitch, Is.EqualTo(kicked - pitch).Within(1e-9), "and in what the next tick sends");
+                Assert.That(shaken, Is.EqualTo(d.Pellets > 1 ? 0.35 : 0.1).Within(1e-9), "the view's shake");
+                Assert.That(heard, Is.GreaterThan(-99.0), "the HUD's noise clock");
+                Assert.That(r.NextHole, Is.EqualTo(0), "no mark: what it met is the room's to say");
+                Assert.That(r.Bursts, Is.Empty, "no spark, no dust");
+                Assert.That(Splashes(r), Is.EqualTo(0));
+                Assert.That(audio.Calls.Count, Is.EqualTo(1), "nothing else is heard: " + string.Join(", ", audio.Calls));
+
+                for (int i = 0; i < 8; i++)             // the round trip
+                {
+                    now += FrameMs;
+                    r.Tick(1.0 / 60);
+                    arena.Step(1f / 60);
+                }
+                int flashes = Active(r, "MuzzleFlash"), tracers = Active(r, "Tracer");      // (a freed node goes with the engine's frame)
+                arena.TellShot(Word(in shot, ShotWhat.Map));
+                arena.Step(1f / 60);
+                Assert.That(r.NextHole, Is.EqualTo(d.Pellets), "the marks, with the room's word");
+                Assert.That(((Vector3)r.HoleSlot(0).GetColumn(3)).x, Is.EqualTo(-10f).Within(0.01f), "the first where the room says");
+                Assert.That(Active(r, "MuzzleFlash"), Is.EqualTo(flashes), "no second flash");
+                Assert.That(Active(r, "Tracer"), Is.EqualTo(tracers), "no second tracer");
+                Assert.That(Count(audio.Calls, sound), Is.EqualTo(1), "no second sound");
+                Assert.That(session.Wish.Pitch, Is.EqualTo(kicked), "no second kick");
+                Assert.That(view.Shake, Is.EqualTo(shaken), "no second shake");
+                Assert.That(controls.LastShotTime, Is.EqualTo(heard));
+
+                // a second SHOT is another shot, one that was not shown: all of it now
+                arena.TellShot(Word(in shot, ShotWhat.Map));
+                Assert.That(Active(r, "MuzzleFlash"), Is.EqualTo(flashes + 1));
+                Assert.That(Active(r, "Tracer"), Is.GreaterThan(tracers));
+                Assert.That(Count(audio.Calls, sound), Is.EqualTo(2));
+                Assert.That(session.Wish.Pitch, Is.GreaterThan(kicked));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(wall);
+                others.PutBack();
+            }
+        }
+
+        [Test]
+        public void TheHitsSparkAndTheFistsHitWaitForTheRoomsWord()
+        {
+            Duo();
+            ToRoundOnesFight();
+            MatchOwnShot shot = Pull(Armed("ar"));
+            arena.Step(1f / 60);
+            EffectsRunner r = Drawn();
+            Assert.That(r.Bursts, Is.Empty);
+            Assert.That(Splashes(r), Is.EqualTo(0));
+            arena.TellHit(new MatchHit { Tick = (uint)(shot.Seq + session.Client.Clock.D), Victim = 2, Zone = HitZone.Body, Damage = 30 });
+            arena.TellShot(Word(in shot, ShotWhat.Fighter));
+            Assert.That(r.Bursts.Count, Is.EqualTo(1), "the sparks off the body");
+            Assert.That(Splashes(r), Is.EqualTo(1), "and its splash");
+            Assert.That(Count(audio.Calls, "Play ar_shot -1"), Is.EqualTo(1));
+
+            audio.Calls.Clear();
+            shot = Pull(Armed("fists"));
+            arena.Step(1f / 60);
+            Assert.That(audio.Calls, Is.EqualTo(new[] { "PlayAt punch_swish -8" }), "_melee: the swish with the jab");
+            arena.TellShot(Word(in shot, ShotWhat.Fighter, z: -1));
+            Assert.That(audio.Calls, Is.EqualTo(new[] { "PlayAt punch_swish -8", "PlayAt punch_hit -4" }), "the hit with the room's word");
+            Assert.That(r.Bursts.Count, Is.EqualTo(2));
+        }
+
+        // The room draws no cone of a shell for the phone: the tracers of the third and the sixth pellet are this phone's own guess, a round
+        // trip before the marks. He has turned and run on by then, and each mark still comes where its tracer went.
+        [Test]
+        public void AShellsMarksComeWhereItsTracersWent()
+        {
+            var others = new OtherColliders();
+            others.PutAside();
+            GameObject wall = WallAhead();
+            try
+            {
+                Duo();
+                ToRoundOnesFight();
+                MatchSelf me = Armed("sg");
+                MatchOwnShot shot = Pull(in me);
+                arena.Step(1f / 60);
+                EffectsRunner r = Drawn();
+                Vector3 muzzle = ((OnlineFighterView)arena.Player).MuzzleNow;
+                var ends = new List<Vector3>();
+                foreach (Transform t in r.transform)
+                    if (t.name == "Tracer" && t.gameObject.activeSelf)
+                        ends.Add(muzzle + (t.position - muzzle) / 0.55f);       // (Effects.Tracer: its middle at 0.55 of the way)
+                Assert.That(ends.Count, Is.EqualTo(3));
+                foreach (Vector3 end in ends)
+                    Assert.That(end.z, Is.EqualTo(12f).Within(0.02f), "on the wall");
+
+                session.Wish.Yaw = 0.5;
+                me.X = -7;
+                me.SinceShotS = 0;
+                controls.StateOverride = me;
+                session.Client.Own.OnSnapshot(in me, shot.Seq, MatchPhase.Fight, now);
+                session.Client.Own.Advance(now, 1);
+                arena.Step(1f / 60);
+                Assert.That(((OnlineFighterView)arena.Player).MuzzleNow.x, Is.GreaterThan(muzzle.x + 1.5f), "(he is somewhere else)");
+                arena.TellShot(Word(in shot, ShotWhat.Map, x: -9.9));
+                Assert.That(r.NextHole, Is.EqualTo(8));
+                Assert.That(((Vector3)r.HoleSlot(0).GetColumn(3)).x, Is.EqualTo(-9.9f).Within(0.01f), "the first pellet's: the room's");
+                foreach (int pellet in new[] { 3, 6 })
+                {
+                    Vector3 mark = r.HoleSlot(pellet).GetColumn(3);
+                    float nearest = float.MaxValue;
+                    foreach (Vector3 end in ends)
+                        nearest = Mathf.Min(nearest, new Vector2(end.x - mark.x, end.y - mark.y).magnitude);
+                    Assert.That(nearest, Is.LessThan(0.02f), "pellet " + pellet + ": its mark at " + mark.ToString("F2"));
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(wall);
+                others.PutBack();
+            }
+        }
+
+        [Test]
+        public void AShotTheRoomRefusedIsTakenBackQuietly()
+        {
+            Duo();
+            ToRoundOnesFight();
+            session.Wish.Pitch = 0.1;
+            MatchSelf me = Armed("sniper");
+            Pull(in me);
+            arena.Step(1f / 60);
+            double kick = session.Wish.Pitch - 0.1;
+            Assert.That(kick, Is.GreaterThan(0.001));
+            int calls = audio.Calls.Count;
+            for (int i = 0; i < 40; i++)
+                arena.Step(1f / 60);
+            Assert.That(session.Wish.Pitch, Is.EqualTo(0.1 + kick), "it stays while the room may still tell it");
+
+            Heard(in me);                               // the room went past it without a shot
+            Assert.That(session.Client.OwnShots.RefusedCount, Is.EqualTo(1));
+            session.Wish.Pitch += 0.2;                  // (the thumb goes on meanwhile)
+            double last = session.Wish.Pitch;
+            for (int i = 0; i < 60; i++)
+            {
+                arena.Step(1f / 60);
+                Assert.That(last - session.Wish.Pitch, Is.InRange(0.0, 0.2 * kick), "no jolt: frame " + i);
+                last = session.Wish.Pitch;
+            }
+            Assert.That(session.Wish.Pitch, Is.EqualTo(0.3).Within(1e-9), "the kick is out of the aim again, the thumb's own turn stays");
+            Assert.That(audio.Calls.Count, Is.EqualTo(calls), "nothing is heard of it");
+            Assert.That(Drawn().NextHole, Is.EqualTo(0));
+
+            // at the lowest the aim goes, it stays there
+            Pull(in me);
+            Heard(in me);
+            Assert.That(session.Client.OwnShots.RefusedCount, Is.EqualTo(2));
+            double lowest = GMath.DegToRad(PlayerCamera.PITCH_MIN);
+            session.Wish.Pitch = lowest;
+            for (int i = 0; i < 60; i++)
+                arena.Step(1f / 60);
+            Assert.That(session.Wish.Pitch, Is.EqualTo(lowest));
+        }
+
+        // Effects.WarmUp while LOADING, then shots as the client tells them: on their input tick, with the room's word and one refused.
+        [Test]
+        public void AShotShownAheadMakesNothingAndAllocatesNothing()
+        {
+            GameObject wall = WallAhead();
+            try
+            {
+                Services.Reset();
+                Services.Register<IAudio>(new SilentAudio());
+                arena.BindHud(null);
+                Duo();
+                ToRoundOnesFight();
+                Effects.WarmUp(arena);
+                EffectsRunner r = Drawn();
+                MatchSelf sg = Armed("sg"), ar = Armed("ar"), fists = Armed("fists");
+                TestDelegate shots = () =>
+                {
+                    for (int k = 0; k < 6; k++)
+                    {
+                        MatchOwnShot shot = Pull(k % 3 == 0 ? sg : k % 3 == 1 ? ar : fists);
+                        for (int f = 0; f < 18; f++)
+                        {
+                            arena.Step(1f / 60);
+                            r.Tick(1.0 / 60);
+                            if (f == 6 && k < 5)        // (the last one the room never tells)
+                                arena.TellShot(Word(in shot, k % 2 == 0 ? ShotWhat.Map : ShotWhat.Fighter));
+                        }
+                    }
+                };
+                TestDelegate settled = () =>
+                {
+                    for (int f = 0; f < 150; f++)
+                        r.Tick(1.0 / 60);
+                };
+                settled();                              // (the warm-up's own are over)
+                shots();
+                settled();
+                int[] before = Things();
+                shots();
+                Assert.That(Things(), Is.EqualTo(before), "while they are in the air");
+                settled();
+                Assert.That(Things(), Is.EqualTo(before), "and after them");
+                Assert.That(session.Client.OwnShots.ToldShown, Is.EqualTo(10), "(they were shown ahead)");
+                Assert.That(session.Client.OwnShots.RefusedCount, Is.EqualTo(1));
+                QuietFrame.AllocatesNothing(shots, "shells, bullets and jabs shown ahead, told and one refused");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(wall);
             }
         }
 
@@ -1069,6 +1526,50 @@ namespace WolfArena.Game.Online.Tests
             screens.Resume();
             Assert.That(screens.PauseOpen, Is.False);
             Assert.That(controls.Deaf, Is.False);
+        }
+
+        // The session, the room and the arena's own frames: the trigger held, and every shot is seen and heard in the very frame its input
+        // tick leaves in (it was the frame the room's SHOT came: a round trip later), once, for each one the room made.
+        [UnityTest]
+        public IEnumerator OnTheLoopbackRoomEveryOwnShotIsShownInTheFrameItLeavesInAndOnce()
+        {
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true, PrepTicks = 60, OtherShown = false };
+            var referee = new MatchReferee(room, (byte)OnlineGuns.IndexOf("ar"));
+            controls.enabled = false;
+            arena.TickClock = null;
+            session.AllowLocalWs = true;
+            session.enabled = true;
+            arena.enabled = true;
+            Assert.That(session.Begin(net, LoopbackRoom.Url, LoopbackRoom.Ticket), Is.EqualTo(MatchConnect.Ok));
+            int told = 0;
+            session.Client.View.Shot += (in MatchShot e) => told += e.Mine ? 1 : 0;
+            session.Ready(true);
+            yield return Run(room, 2500);
+            Assert.That(session.Client.View.Phase, Is.EqualTo(MatchPhase.Fight));
+
+            const string Sound = "Play ar_shot -1";
+            int left = 0, ahead = 0;
+            uint sent = session.Client.Packer.LastSeq;
+            for (int i = 0; i < 120; i++)
+            {
+                session.Wish.Held = (ushort)(i < 90 ? MatchButtons.Fire : 0);
+                yield return Run(room, FrameMs);
+                // the shots on the ticks that left in this frame
+                for (uint s = sent + 1; s <= session.Client.Packer.LastSeq; s++)
+                    left += session.Client.Own.Prediction.ShotAt(s, out _) ? 1 : 0;
+                sent = session.Client.Packer.LastSeq;
+                int heard = Count(audio.Calls, Sound);
+                Assert.That(heard, Is.EqualTo(left), "frame " + i + ": heard as it leaves");
+                ahead += heard > told ? 1 : 0;
+            }
+            TestContext.WriteLine(referee.Shots.Count + " shots in the room, " + left + " heard; in " + ahead
+                + " of 120 frames one was shown that the room had not told yet");
+            Assert.That(referee.Shots.Count, Is.GreaterThan(8));
+            Assert.That(Count(audio.Calls, Sound), Is.EqualTo(referee.Shots.Count), "each once");
+            Assert.That(told, Is.EqualTo(referee.Shots.Count));
+            Assert.That(ahead, Is.GreaterThan(referee.Shots.Count), "ahead of the room's word");
+            Assert.That(session.Client.OwnShots.RefusedCount, Is.EqualTo(0));
         }
 
         // ------------------------------------------------------------------ the fakes (OnlineTeamViewTests' too)
@@ -1258,6 +1759,18 @@ namespace WolfArena.Game.Online.Tests
 
             public void AppPaused() => AppPauses++;
             public void Back() => Backs++;
+        }
+
+        // hears nothing (a call allocates nothing of its own)
+        sealed class SilentAudio : IAudio
+        {
+            public void Play(string soundName, double volumeDb = 0.0, double pitch = 1.0) { }
+            public void PlayAt(string soundName, GVec3 godotPos, double volumeDb = 0.0, double pitch = 1.0, double maxDistance = 90.0) { }
+            public void PlayMusic(string soundName, double volumeDb = -3.0) { }
+            public void StopMusic() { }
+            public void DuckMusic(double db) { }
+            public void PlayAmbience(string soundName, double volumeDb = -10.0) { }
+            public void StopAmbience() { }
         }
 
         /// autoload/audio.gd as the view calls it: "Play name db" and "PlayAt name db".

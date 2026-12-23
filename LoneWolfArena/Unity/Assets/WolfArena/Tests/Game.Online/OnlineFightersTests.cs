@@ -8,6 +8,10 @@
 // drawn (Draw) before the puppets' frame, and the sounds as OnlineArenaViewTests' audio fake hears them. As remote_fighter.gd, fighter.gd and
 // arena.gd drive a fighter's model:
 // - no model maker: no puppets, the capsules stay the bodies;
+// - every player of the ROSTER has his model before anybody shoots: one a frame, the player's own first, then who is in
+//   sight, then the rest, out of sight until the room shows him (a player who joins later the same way; who is in sight
+//   before his turn is not drawn, no capsule either); the guns read and the round's gun put in the hands while hidden; with
+//   the game's own model the frame an enemy appears in makes no object, mesh, material or graph;
 // - a model for each other fighter drawn, in its ROSTER outfit (a new outfit put on it; an empty one a bot's outfit,
 //   drawn once), at its feet facing its aim's yaw, the capsule not drawn under it, its muzzle the view's (remote_shot);
 //   put away while the room does not send it;
@@ -41,6 +45,7 @@
 // - a frame allocating nothing.
 // Nothing here leaves the machine (no socket: the room's word is the test's).
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
@@ -174,7 +179,7 @@ namespace WolfArena.Game.Online.Tests
                 Slot = (byte)slot, Team = (byte)team, Flags = (byte)flags, Name = name, Outfit = outfit,
             };
 
-        void Round(MatchPhase phase, int round, uint start, uint end, uint fightStart = 0)
+        void Round(MatchPhase phase, int round, uint start, uint end, uint fightStart = 0, int gun = MatchProtocol.None)
         {
             msg.Clear();
             msg.Type = RoomMsg.Round;
@@ -188,7 +193,7 @@ namespace WolfArena.Game.Online.Tests
             r.Scores[1] = 0;
             r.LastWinner = MatchProtocol.None;
             r.Flags = RoundFlags.Zone;
-            r.Gun = MatchProtocol.None;
+            r.Gun = (byte)gun;
             r.Picker = MatchProtocol.None;
             r.PickMask = 0;
             r.ZoneStartR = MatchQuant.ZoneR16(40);
@@ -197,15 +202,23 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(View.OnMessage(msg, now), Is.True);
         }
 
-        // a DUO in round 1's fight (PREP 0 .. 600, the fight from 600)
-        void DuoFighting()
+        // a DUO in round 1's fight (PREP 0 .. 600, in whose frames every model is made; the fight from 600)
+        void DuoFighting(string mate = "default")
         {
             Welcome(MatchMode.Duo);
-            DuoRoster();
+            DuoRoster(mate);
             Round(MatchPhase.Lobby, 0, 0, 0);
             Round(MatchPhase.Prep, 1, 0, 600);
+            PrepFrames();
             tick = 600;
             Round(MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600);
+        }
+
+        // more frames of the PREP than there are models and guns to make ready (one a frame)
+        void PrepFrames()
+        {
+            for (int i = 0; i < 40; i++)
+                fighters.Step(0.016f);
         }
 
         // another fighter as a SNAPSHOT carries it (seen, on the floor unless `flags` says otherwise), Godot space, radians
@@ -287,7 +300,7 @@ namespace WolfArena.Game.Online.Tests
             others.Add(O(1, 2, -3, yaw: Math.PI / 2));
             others.Add(O(2, -4, 5));
             Frame();
-            Assert.That(made.Count, Is.EqualTo(3), "one for each other fighter drawn, and the player's own");
+            Assert.That(made.Count, Is.EqualTo(4), "one for each player of the ROSTER (made in the PREP), nobody a second one");
             FakeModel mate = Model(1);
             Assert.That(mate, Is.Not.Null);
             Assert.That(mate.Made, Is.EqualTo("default"), "the ROSTER's outfit");
@@ -335,7 +348,7 @@ namespace WolfArena.Game.Online.Tests
             DuoRoster(mate: "fox");
             Frame();
             Assert.That(Model(1).Calls, Has.Member("ApplyBundle fox"));
-            Assert.That(made.Count, Is.EqualTo(2), "the same model (and the player's own)");
+            Assert.That(made.Count, Is.EqualTo(4), "the same model (and the three others')");
         }
 
         [Test]
@@ -352,7 +365,428 @@ namespace WolfArena.Game.Online.Tests
             others.Add(O(2, -4, 5));
             Frame();
             Assert.That(fighters.PlaceOf(2).gameObject.activeSelf, Is.True);
-            Assert.That(made.Count, Is.EqualTo(3), "the same model again (and the player's own)");
+            Assert.That(made.Count, Is.EqualTo(4), "the same model again (and the three others')");
+        }
+
+        // ------------------------------------------------------------------ before the fight
+
+        [Test]
+        public void EveryPlayersModelIsMadeInThePrepOneAFrameAndHiddenUntilHeIsSeen()
+        {
+            Welcome(MatchMode.Duo);
+            DuoRoster(mate: "fox");
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            for (int n = 1; n <= 4; n++)
+            {
+                fighters.Step(0.016f);
+                Assert.That(made.Count, Is.EqualTo(n), "one a frame");
+            }
+            Assert.That(Model(0), Is.SameAs(made[0]), "the player's own first");
+            Assert.That(Model(1).Made, Is.EqualTo("fox"), "in the ROSTER's outfit");
+            Round(MatchPhase.Prep, 1, 0, 600);
+            PrepFrames();
+            Assert.That(made.Count, Is.EqualTo(4), "each once");
+            for (int slot = 0; slot < 4; slot++)
+            {
+                Assert.That(fighters.PlaceOf(slot).gameObject.activeSelf, Is.False, "nobody is in sight yet");
+                Assert.That(arena.FighterAt(slot).Model, Is.Null, "his places are his own until he is drawn, not a waiting model's");
+                Assert.That(Model(slot).Calls, Has.Member("SetGlow 1"), "as he will be drawn: the glow");
+                Assert.That(Model(slot).Calls, Has.Member(slot < 2 ? "SetOutline 0" : "SetOutline 1"), "and the outline");
+                Assert.That(Model(slot).Calls, Has.No.Member("UpdateLocomotion"), "nothing drives him");
+            }
+            Assert.That(audio.Calls, Is.Empty, "nothing is heard of it");
+
+            others.Add(O(2, -4, 5));
+            FakeModel foe = Model(2);
+            foe.Calls.Clear();
+            Frame();
+            Assert.That(made.Count, Is.EqualTo(4), "the frame he steps into sight makes nothing");
+            Assert.That(Model(2), Is.SameAs(foe));
+            Assert.That(fighters.PlaceOf(2).gameObject.activeSelf, Is.True);
+            Assert.That(arena.FighterAt(2).Model, Is.SameAs(foe), "his hit boxes and his muzzle are the model's now");
+            Assert.That(foe.Calls, Has.No.Member("SetGlow 1").And.No.Member("SetOutline 1"), "his materials were made before");
+            Assert.That(foe.Calls, Has.Member("UpdateLocomotion"));
+            Assert.That(audio.Calls, Has.No.Member(Draw));
+        }
+
+        [Test]
+        public void TheRoundsGunIsInAHiddenFightersHandsBeforeHeIsSeen()
+        {
+            Welcome(MatchMode.Duo);
+            DuoRoster();
+            Round(MatchPhase.Prep, 1, 0, 600);
+            PrepFrames();
+            FakeModel foe = Model(2);
+            for (int w = 0; w <= OnlineGuns.SidearmIndex; w++)
+                Assert.That(ReadOnce("EquipWeapon " + OnlineGuns.Of(w).Model), Is.True, "every gun's file is read before the fight: " + w);
+            Round(MatchPhase.Prep, 1, 0, 600, gun: 3);
+            PrepFrames();
+            string gun = "EquipWeapon " + OnlineGuns.Of(3).Model;
+            Assert.That(foe.Calls[foe.Calls.Count - 1], Is.EqualTo(gun), "the round's gun, picked in the PREP");
+            foe.Calls.Clear();
+            others.Add(O(2, -4, 5, weapon: 3));
+            Frame();
+            Assert.That(foe.Calls, Has.No.Member(gun), "nothing is put in his hands in the frame he appears in");
+            Assert.That(foe.Calls, Has.No.Member("PlaySwap " + OnlineGuns.Of(3).Model));
+
+            // seen with the sidearm out first: that one is in his hands at once, without a draw
+            FakeModel other = Model(3);
+            other.Calls.Clear();
+            others.Add(O(3, -4, 8, weapon: OnlineGuns.SidearmIndex));
+            Frame();
+            Assert.That(other.Calls, Has.Member("EquipWeapon weapon_sidearm"));
+            Assert.That(audio.Calls, Has.No.Member(Draw));
+
+            // out of sight again as the next round's gun is picked: his model gets it there, on its feet
+            others.Clear();
+            Frame();
+            foe.Calls.Clear();
+            Round(MatchPhase.Prep, 2, 7200, 7800, gun: 5);
+            PrepFrames();
+            Assert.That(foe.Calls, Is.EqualTo(new[] { "Revive", "EquipWeapon weapon_sniper" }), "reset_for_round and the pick, once");
+            foe.Calls.Clear();
+            others.Add(O(2, -4, 5, weapon: 5));
+            Frame();
+            Assert.That(foe.Calls, Has.No.Member("Revive").And.No.Member("EquipWeapon weapon_sniper"));
+            Assert.That(audio.Calls, Has.No.Member(Draw));
+        }
+
+        // round_rules.gd PICK_ROUNDS: one pick holds for two rounds, so every second round's gun is the one he was last seen with
+        [Test]
+        public void TheSameGunInTheNextRoundIsInHisHandsBeforeHeIsSeenAgainToo()
+        {
+            Welcome(MatchMode.Duo);
+            DuoRoster();
+            Round(MatchPhase.Prep, 1, 0, 600, gun: 3);
+            PrepFrames();
+            tick = 600;
+            Round(MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600, gun: 3);
+            others.Add(O(2, -4, 5, weapon: 3));
+            others.Add(O(3, -4, 8, weapon: 3));
+            Frame();
+            FakeModel foe = Model(2), other = Model(3);
+            others[1] = O(3, -4, 8, OtherFlags.Seen | OtherFlags.Dead, hp: 0, weapon: 3);
+            Frame();
+            Assert.That(other.Calls, Has.Member("PlayDeath"));
+            others.Clear();
+            Frame();
+            foe.Calls.Clear();
+            other.Calls.Clear();
+            Round(MatchPhase.Prep, 2, 7200, 7800, gun: 3);
+            PrepFrames();
+            string gun = "EquipWeapon " + OnlineGuns.Of(3).Model;
+            Assert.That(foe.Calls, Is.EqualTo(new[] { "Revive", gun }), "reset_for_round while nobody sees him, once");
+            Assert.That(other.Calls, Is.EqualTo(new[] { "Revive", gun }), "the one who fell too");
+            foe.Calls.Clear();
+            other.Calls.Clear();
+            others.Add(O(2, -4, 5, weapon: 3));
+            others.Add(O(3, -4, 8, weapon: 3));
+            Frame();
+            foreach (FakeModel m in new[] { foe, other })
+                Assert.That(m.Calls, Has.No.Member("Revive").And.No.Member(gun), "nothing is put in his hands in the frame he appears in");
+            Assert.That(audio.Calls, Has.No.Member(Draw));
+        }
+
+        // round_rules.gd: every third round of a 1 v 1 waits for a new pick; until it is made nobody has a gun
+        [Test]
+        public void AnUnseenFightersHandsWaitForTheNewPick()
+        {
+            Welcome(MatchMode.Solo);
+            msg.Clear();
+            msg.Type = RoomMsg.Roster;
+            Add(0, 0, "WOLF", "default");
+            Add(1, 1, "FOE", "default");
+            Assert.That(View.OnMessage(msg, now), Is.True);
+            Round(MatchPhase.Prep, 2, 0, 180, gun: 3);
+            PrepFrames();
+            tick = 180;
+            Round(MatchPhase.Fight, 2, 180, 180 + 110 * 60, 180, gun: 3);
+            others.Add(O(1, -4, 5, weapon: 3));
+            Frame();
+            FakeModel foe = Model(1);
+            others.Clear();
+            Frame();
+            foe.Calls.Clear();
+            Round(MatchPhase.Prep, 3, 7200, 7800);
+            PrepFrames();
+            Assert.That(foe.Calls, Is.Empty, "nothing for a gun that is not picked yet");
+            Round(MatchPhase.Prep, 3, 7200, 7800, gun: 5);
+            PrepFrames();
+            Assert.That(foe.Calls, Is.EqualTo(new[] { "Revive", "EquipWeapon " + OnlineGuns.Of(5).Model }));
+        }
+
+        // a team match: each has a gun of his own (ROUND names none), and keeps it into the next round unless he picks another
+        [Test]
+        public void WhereEachHasHisOwnGunAnUnseenOneHasLastRoundsInHisHands()
+        {
+            DuoFighting();
+            others.Add(O(2, -4, 5, weapon: 3));
+            others.Add(O(3, -4, 8, weapon: 5));
+            Frame();
+            FakeModel foe = Model(2), other = Model(3), mate = Model(1);
+            others.Clear();
+            Frame();
+            foe.Calls.Clear();
+            other.Calls.Clear();
+            mate.Calls.Clear();
+            PrepFrames();
+            Assert.That(foe.Calls, Is.Empty, "the same round: he has it in his hands still");
+            Round(MatchPhase.Prep, 2, 7200, 7800);
+            PrepFrames();
+            Assert.That(foe.Calls, Is.EqualTo(new[] { "Revive", "EquipWeapon " + OnlineGuns.Of(3).Model }));
+            Assert.That(other.Calls, Is.EqualTo(new[] { "Revive", "EquipWeapon " + OnlineGuns.Of(5).Model }));
+            Assert.That(mate.Calls, Is.Empty, "one never seen: nobody knows his gun");
+            foe.Calls.Clear();
+            other.Calls.Clear();
+            others.Add(O(2, -4, 5, weapon: 3));
+            others.Add(O(3, -4, 8, weapon: 0));         // (this one picked another)
+            Frame();
+            Assert.That(foe.Calls, Has.No.Member("Revive").And.No.Member("EquipWeapon " + OnlineGuns.Of(3).Model));
+            Assert.That(other.Calls, Has.Member("EquipWeapon " + OnlineGuns.Of(0).Model).And.No.Member("Revive"));
+            Assert.That(audio.Calls, Has.No.Member(Draw));
+        }
+
+        [Test]
+        public void ThePlayersOwnModelWaitsForTheRosterToSayWhatHeWears()
+        {
+            Welcome(MatchMode.Duo);
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            fighters.Step(0.016f);
+            Assert.That(made, Is.Empty, "a frame between the WELCOME and the ROSTER: nobody knows his outfit yet");
+            DuoRoster();
+            fighters.Step(0.016f);
+            Assert.That(made.Count, Is.EqualTo(1));
+            Assert.That(Model(0).Made, Is.EqualTo("default"));
+            PrepFrames();
+            Assert.That(Model(0).Calls, Has.No.Member("ApplyBundle default"), "dressed once");
+        }
+
+        bool ReadOnce(string line)
+        {
+            int n = 0;
+            foreach (FakeModel m in made)
+                n += Count(m.Calls, line);
+            return n == 1;
+        }
+
+        [Test]
+        public void WhoJoinsLaterIsMadeInOneOfTheNextFramesBeforeHeIsShown()
+        {
+            DuoFighting();
+            others.Add(O(1, 2, 0));
+            Frame();
+            Assert.That(made.Count, Is.EqualTo(4));
+            msg.Clear();
+            msg.Type = RoomMsg.Roster;
+            Add(0, 0, "WOLF", "default");
+            Add(1, 0, "MATE", "default");
+            Add(2, 1, "FOE1", "default");
+            Add(3, 1, "FOE2", "default");
+            Add(4, 1, "FOE3", "royal");
+            Add(5, 0, "GONE", "royal", RosterFlags.Left);
+            Assert.That(View.OnMessage(msg, now), Is.True);
+            fighters.Step(0.016f);
+            Assert.That(made.Count, Is.EqualTo(5), "the newcomer's, not the one's who left for good");
+            Assert.That(Model(4).Made, Is.EqualTo("royal"));
+            fighters.Step(0.016f);
+            Assert.That(fighters.PlaceOf(4).gameObject.activeSelf, Is.False, "out of sight");
+            Assert.That(made.Count, Is.EqualTo(5));
+            others.Add(O(4, -4, 5));
+            Frame();
+            Assert.That(made.Count, Is.EqualTo(5));
+            Assert.That(fighters.PlaceOf(4).gameObject.activeSelf, Is.True);
+        }
+
+        [Test]
+        public void BackInARunningFightTheModelsComeOneAFrameWhoIsInSightFirst()
+        {
+            Welcome(MatchMode.Duo);
+            DuoRoster();
+            tick = 600;
+            Round(MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600);
+            others.Add(O(3, 2, 0));
+            others.Add(O(2, -4, 5));
+            Frame();
+            Assert.That(made.Count, Is.EqualTo(1), "one a frame, however many are in sight");
+            Assert.That(Model(0), Is.Not.Null, "the player's own first");
+            Assert.That(session.OtherOf(3).GetComponent<MeshRenderer>().enabled, Is.False, "nobody is a capsule meanwhile");
+            Assert.That(session.OtherOf(2).GetComponent<MeshRenderer>().enabled, Is.False);
+            Assert.That(arena.FighterAt(3).Model, Is.Null);
+            Frame();
+            Assert.That(Model(3), Is.Not.Null, "then who is in sight");
+            Assert.That(fighters.PlaceOf(3).gameObject.activeSelf, Is.True, "drawn in the frame his model is made in");
+            Assert.That(Model(2), Is.Null);
+            Frame();
+            Assert.That(Model(2), Is.Not.Null);
+            Assert.That(Model(1), Is.Null);
+            Frame();
+            Assert.That(Model(1), Is.Not.Null, "the one nobody sees last");
+            Assert.That(made.Count, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void ACharacterThatCannotBeMadeKeepsItsCapsule()
+        {
+            int asked = 0;
+            OnlineFighters.NewModel = (parent, bundle) =>
+            {
+                asked++;
+                return null;                            // (character.glb missing)
+            };
+            DuoFighting();
+            others.Add(O(1, 2, 0));
+            Frame();
+            Frame();
+            Assert.That(asked, Is.EqualTo(4), "asked once for each");
+            Assert.That(session.OtherOf(1).GetComponent<MeshRenderer>().enabled, Is.True, "the capsule is the body");
+            Assert.That(session.Me.GetComponent<MeshRenderer>().enabled, Is.True);
+        }
+
+        // everything a frame may not make in a fight
+        static int[] Things() => new[]
+        {
+            Resources.FindObjectsOfTypeAll<Transform>().Length, Resources.FindObjectsOfTypeAll<Mesh>().Length,
+            Resources.FindObjectsOfTypeAll<Material>().Length, Resources.FindObjectsOfTypeAll<Texture>().Length,
+            Resources.FindObjectsOfTypeAll<Renderer>().Length,
+        };
+
+        [UnityEngine.TestTools.UnityTest]
+        public IEnumerator TheFrameAnEnemyAppearsInMakesNothingWithTheGamesOwnModel()
+        {
+            OnlineFighters.ResetSeams();                // (the game's CharacterModel)
+            Welcome(MatchMode.Duo);
+            DuoRoster();
+            Round(MatchPhase.Prep, 1, 0, 600, gun: 2);
+            var clock = new System.Diagnostics.Stopwatch();
+            double worst = 0;
+            for (int i = 0; i < 40; i++)
+            {
+                clock.Restart();
+                fighters.Step(0.016f);
+                yield return null;
+                worst = Math.Max(worst, clock.Elapsed.TotalMilliseconds);
+            }
+            tick = 600;
+            Round(MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600);
+            Frame();
+            yield return null;
+            Frame();
+            yield return null;
+            // (the capsules of the two, MatchSession's: made by the room's first word of them)
+            others.Add(O(2, -4, 5, weapon: 2));
+            for (int i = 0; i < SnapsAFrame; i++)
+                Snap();
+            session.Draw();
+            arena.Step(0.016f);
+            int[] before = Things();
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            clock.Restart();
+            fighters.Step(0.016f);
+            double step = clock.Elapsed.TotalMilliseconds;
+            bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            yield return null;
+            double frame = clock.Elapsed.TotalMilliseconds;
+            int[] after = Things();
+            TestContext.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "the frame he appears in: {0:0.0} ms in Step, {1:0.0} ms with the models' own frame, {2} bytes; the PREP's longest frame {3:0.0} ms",
+                step, frame, bytes, worst));
+            var foe = fighters.ModelOf(2) as CharacterModel;
+            Assert.That(foe, Is.Not.Null);
+            Assert.That(foe.gameObject.activeInHierarchy, Is.True, "in sight");
+            Assert.That(foe.Animating, Is.True);
+            Assert.That(foe.WeaponId, Is.EqualTo(OnlineGuns.Of(2).Model));
+            Assert.That(after, Is.EqualTo(before), "no object, mesh, material, picture or renderer is made for him");
+        }
+
+        // every model of a match is made now, whoever is seen: with the match they go, all they were made of too
+        [UnityEngine.TestTools.UnityTest]
+        public IEnumerator OneMatchAfterAnotherLeavesNoMoreOfItsModelsThanOne()
+        {
+            int[] first = null;
+            for (int match = 0; match < 3; match++)
+            {
+                OnlineFighters.ResetSeams();            // (the game's CharacterModel)
+                Welcome(MatchMode.Duo);
+                DuoRoster();
+                Round(MatchPhase.Prep, 1, 0, 600, gun: 2);
+                for (int i = 0; i < 30; i++)
+                {
+                    fighters.Step(0.016f);
+                    yield return null;
+                }
+                tick = 600;
+                Round(MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600, gun: 2);
+                others.Add(O(2, -4, 5, weapon: 2));     // (only one of the three is ever seen)
+                Frame();
+                yield return null;
+                Assert.That(fighters.ModelOf(3), Is.Not.Null);
+                NothingLeft();
+                yield return null;                      // (what is destroyed at a frame's end)
+                yield return null;
+                int[] left = Things();
+                TestContext.WriteLine("after match " + (match + 1) + ": " + string.Join(" ", left));
+                PuppetsOverASessionThatHearsTheTest();
+                first ??= left;
+                Assert.That(left, Is.EqualTo(first), "objects, meshes, materials, pictures, renderers after match " + (match + 1));
+            }
+        }
+
+        [UnityEngine.TestTools.UnityTest]
+        public IEnumerator TheFrameHeAppearsInInTheNextRoundMakesNothingWithTheGamesOwnModelEither()
+        {
+            OnlineFighters.ResetSeams();                // (the game's CharacterModel)
+            Welcome(MatchMode.Duo);
+            DuoRoster();
+            Round(MatchPhase.Prep, 1, 0, 600, gun: 2);
+            for (int i = 0; i < 40; i++)
+            {
+                fighters.Step(0.016f);
+                yield return null;
+            }
+            tick = 600;
+            Round(MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600, gun: 2);
+            others.Add(O(2, -4, 5, weapon: 2));
+            Frame();
+            yield return null;
+            others[0] = O(2, -4, 5, OtherFlags.Seen | OtherFlags.Dead, hp: 0, weapon: 2);     // (he falls, and is out of sight)
+            for (int i = 0; i < 5; i++)
+            {
+                Frame();
+                yield return null;
+            }
+            others.Clear();
+            Frame();
+            yield return null;
+            Round(MatchPhase.Prep, 2, 7200, 7800, gun: 2);
+            for (int i = 0; i < 40; i++)
+            {
+                fighters.Step(0.016f);
+                yield return null;
+            }
+            others.Add(O(2, -4, 5, weapon: 2));
+            for (int i = 0; i < SnapsAFrame; i++)
+                Snap();
+            session.Draw();
+            arena.Step(0.016f);
+            var had = new HashSet<int>();
+            foreach (Transform t in Resources.FindObjectsOfTypeAll<Transform>())
+                had.Add(t.GetInstanceID());
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            fighters.Step(0.016f);
+            double step = clock.Elapsed.TotalMilliseconds;
+            string news = "";
+            foreach (Transform t in Resources.FindObjectsOfTypeAll<Transform>())
+                if (!had.Contains(t.GetInstanceID()))
+                    news += t.name + " ";
+            TestContext.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "the frame he appears in, the next round: {0:0.0} ms in Step", step));
+            yield return null;
+            var foe = fighters.ModelOf(2) as CharacterModel;
+            Assert.That(foe, Is.Not.Null);
+            Assert.That(foe.gameObject.activeInHierarchy, Is.True, "in sight");
+            Assert.That(foe.Animating, Is.True, "on his feet again");
+            Assert.That(foe.WeaponId, Is.EqualTo(OnlineGuns.Of(2).Model));
+            Assert.That(news, Is.Empty, "no object is made in that frame");
         }
 
         // ------------------------------------------------------------------ the hands
@@ -639,11 +1073,48 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(foe.Calls, Has.No.Member("PlayHit"), "no damage, no flinch");
         }
 
+        // fighter.gd perform_shot's model.on_fire and _melee's on_punch, which the own model online never got: with the shot as it is
+        // shown, from its muzzle where this frame has the fighter (the model itself is moved after the arena's frame).
+        [Test]
+        public void TheOwnShotKicksTheOwnModelAndLeavesItsMuzzleWhereItIsNow()
+        {
+            DuoFighting();
+            Frame();
+            FakeModel own = Model(0);
+            own.Calls.Clear();
+            arena.TellPredicted(new MatchOwnShot { Seq = 5, Id = 1, Weapon = 0 });
+            Assert.That(own.Calls, Is.Empty, "with the frame");
+            me.X = 0.25f;                               // (and he runs)
+            Frame();
+            Assert.That(Count(own.Calls, "OnFire"), Is.EqualTo(1), "perform_shot: on_fire");
+            Assert.That(own.Calls, Has.No.Member("OnPunch"));
+            Transform flash = null;
+            foreach (EffectsRunner r in UnityEngine.Object.FindObjectsByType<EffectsRunner>(FindObjectsSortMode.None))
+                foreach (Transform t in r.transform)
+                    if (t.name == "MuzzleFlash")
+                        flash = t;
+            Assert.That(flash, Is.Not.Null);
+            Vector3 at = FakeModel.Muzzle + new Vector3(0.25f, 0f, 0f) + arena.FighterAt(0).AimForward * 0.08f;
+            Assert.That(Vector3.Distance(flash.position, at), Is.LessThan(0.001f), "at " + flash.position.ToString("F3"));
+            Assert.That(arena.FighterAt(0).MuzzleNow, Is.EqualTo(FakeModel.Muzzle), "the model moved on: its own again");
+            Frame();
+            Assert.That(Count(own.Calls, "OnFire"), Is.EqualTo(1), "once");
+
+            own.Calls.Clear();
+            arena.TellPredicted(new MatchOwnShot { Seq = 60, Id = 2, Weapon = OnlineGuns.FistsIndex });
+            Frame();
+            Assert.That(own.Calls, Has.Member("OnPunch").And.No.Member("OnFire"), "_melee: on_punch");
+
+            // one that was not shown ahead: with the room's word
+            own.Calls.Clear();
+            arena.TellShot(new MatchShot { Tick = 400, Shooter = 0, Weapon = 0, X = 0, Y = 1, Z = -9, What = ShotWhat.Nothing, Mine = true });
+            Assert.That(own.Calls, Is.EqualTo(new[] { "OnFire" }));
+        }
+
         [Test]
         public void AnEmptyOutfitIsABotsOutfitDrawnOnceForTheSlot()
         {
-            DuoFighting();
-            DuoRoster(mate: "");
+            DuoFighting(mate: "");
             others.Add(O(1, 2, 0));
             Frame();
             string drawn = Model(1).Made;

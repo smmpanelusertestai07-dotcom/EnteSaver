@@ -28,8 +28,19 @@ namespace WolfArena.Net.Protocol.Match
         public byte Weapon;             // weapon index (MatchProtocol.WeaponIds)
         public double X, Y, Z;          // the end point, metres (pos16)
         public ShotWhat What;           // what it met there
-        /// Your own shot: its true end (the room's spread); your phone drew its own guess of it already.
+        /// Your own shot: its true end (the room's spread); your phone drew its own guess of it already (MatchOwnShot).
         public bool Mine;
+    }
+
+    /// The phone's own word, not the room's: a shot of the player's own as the prediction fires it on the input tick it goes out
+    /// on (MatchClient.ShotPredicted), a round trip before the room's SHOT of it. It is a picture's cause only (the flash, the
+    /// sound, the kick, the tracer): that it hit anything, or went at all, the room alone says.
+    public struct MatchOwnShot
+    {
+        public uint Seq;                // the input tick
+        public byte Weapon;             // weapon index (MatchProtocol.WeaponIds)
+        public int Id;                  // 1, 2, .. in the order they were shown
+        public MatchShotLine Line;      // what it was aimed with
     }
 
     /// HIT 2 (to the shooter: yours): your shot or frag took HP from a fighter, or a bullet of yours met a shield wall.

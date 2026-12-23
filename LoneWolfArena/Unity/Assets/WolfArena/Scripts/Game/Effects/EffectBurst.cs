@@ -18,6 +18,9 @@
 // stands at its place (effects.gd 5406d55), then emitting = true updates it at once (set_emitting at time 0): Godot's
 // particles come from the node's place (GodotEmittedAt, which is GodotOrigin; before that fix they came from the
 // parent's origin). Goldens/World/fx_frames_60.json and fx_frames_30.json ("place", "probes") hold what Godot draws.
+// USED AGAIN (Again): a match's scene keeps its bursts for the next shots (EffectsRunner.Keep), each made for at most Room
+// particles: a new burst takes one over with its own settings, from its first frame on as a new one, and makes no object, no
+// mesh and no array. Its mesh holds Room boxes, of which it writes and draws only its own Amount.
 // Goldens/World/fx_dump.json "emission" holds Godot's bounds of the velocities for these settings (made by Godot's own
 // CPUParticles3D: the direction's formula above is the one whose bounds match, not the older "uniform" one with its
 // square root, which Godot 4.7 no longer uses); Tests/Game/World/EffectsTests.cs checks this emission against them.
@@ -38,16 +41,19 @@ namespace WolfArena.Game
         public const float SCALE_MAX = 1.2f;
 
         public readonly GameObject Node;
-        public readonly int Amount;
-        public readonly double Lifetime;
-        public readonly Vector3 Size;               // the particle box (Godot BoxMesh size)
-        public readonly Vector3 GodotOrigin;
+        /// The most particles it can be made again for (the arrays' and the mesh's size).
+        public readonly int Room;
+        public int Amount { get; private set; }
+        public double Lifetime { get; private set; }
+        public Vector3 Size { get; private set; }               // the particle box (Godot BoxMesh size)
+        public Vector3 GodotOrigin { get; private set; }
         /// Where its particles come from (Godot space): where the node is when it emits, its own place (above).
-        public readonly Vector3 GodotEmittedAt;
-        public readonly Vector3 GodotDirection;
-        public readonly float VelocityMin, VelocityMax;
-        public readonly Vector3 GodotGravity;
-        public readonly Material Material;
+        public Vector3 GodotEmittedAt { get; private set; }
+        public Vector3 GodotDirection { get; private set; }
+        public float VelocityMin { get; private set; }
+        public float VelocityMax { get; private set; }
+        public Vector3 GodotGravity { get; private set; }
+        public Material Material { get; private set; }
 
         /// Godot space, one entry per particle.
         readonly Vector3[] pos, vel, axisX;
@@ -55,8 +61,12 @@ namespace WolfArena.Game
         readonly Vector3[] verts;
         readonly Mesh mesh;
         readonly MeshRenderer renderer;
+        int drawn;                                  // the boxes the mesh's submesh draws
         double time;
         bool emitted;
+
+        /// Put by for the next burst when its time is over (EffectsRunner.Keep), or null: freed then.
+        internal Action Rest;
 
         /// Made outside the physics step (Godot: during the process, which passes by a node added while it runs):
         /// the runner's next tick leaves it out once (EffectsRunner.Tick).
@@ -73,6 +83,61 @@ namespace WolfArena.Game
         /// godotEmitAt; godotPos (its node's place), godotDir and godotEmitAt in Godot space.
         public EffectBurst(Transform parent, Vector3 godotPos, Vector3 godotDir, Material material, int amount,
             float velocityMin, float velocityMax, Vector3 box, double life, float gravity, Vector3 godotEmitAt)
+            : this(parent, amount)
+        {
+            Again(godotPos, godotDir, material, amount, velocityMin, velocityMax, box, life, gravity, godotEmitAt);
+        }
+
+        /// The node, the mesh and the arrays of a burst of up to `room` particles (Again gives it its settings).
+        internal EffectBurst(Transform parent, int room)
+        {
+            Room = room;
+            pos = new Vector3[room];
+            vel = new Vector3[room];
+            axisX = new Vector3[room];
+            scale = new float[room];
+            verts = new Vector3[room * 8];
+            Node = new GameObject("Burst") { layer = Layers.World };       // Godot's visual layer 1, its default
+            if (parent != null)
+                Node.transform.SetParent(parent, false);
+            mesh = new Mesh { name = "Burst" };
+            mesh.MarkDynamic();
+            mesh.SetVertexBufferParams(verts.Length, new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3));
+            mesh.SetVertexBufferData(verts, 0, 0, verts.Length, 0, Quietly);
+            var tris = new ushort[room * 36];
+            for (int i = 0; i < room; i++)
+                for (int k = 0; k < 36; k++)
+                    tris[i * 36 + k] = (ushort)(i * 8 + BoxTris[k]);
+            mesh.SetIndexBufferParams(tris.Length, IndexFormat.UInt16);
+            mesh.SetIndexBufferData(tris, 0, 0, tris.Length, Quietly);
+            mesh.subMeshCount = 1;
+            Draw(room);
+            Node.AddComponent<MeshFilter>().sharedMesh = mesh;
+            renderer = Node.AddComponent<MeshRenderer>();
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.lightProbeUsage = LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            renderer.enabled = false;
+        }
+
+        /// The indices never change, and Step asks for the bounds.
+        const MeshUpdateFlags Quietly = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices
+            | MeshUpdateFlags.DontResetBoneBounds;
+
+        // the mesh draws the first `amount` of its boxes
+        void Draw(int amount)
+        {
+            if (drawn == amount)
+                return;
+            drawn = amount;
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, amount * 36) { vertexCount = amount * 8 }, Quietly);
+        }
+
+        /// A new burst of these settings on this one's node (the constructor's parameters; at most Room particles): as made
+        /// now, it emits on its next Step.
+        internal void Again(Vector3 godotPos, Vector3 godotDir, Material material, int amount, float velocityMin,
+            float velocityMax, Vector3 box, double life, float gravity, Vector3 godotEmitAt)
         {
             Amount = amount;
             Lifetime = life;
@@ -84,29 +149,11 @@ namespace WolfArena.Game
             VelocityMax = velocityMax;
             GodotGravity = new Vector3(0f, gravity, 0f);
             Material = material;
-            pos = new Vector3[amount];
-            vel = new Vector3[amount];
-            axisX = new Vector3[amount];
-            scale = new float[amount];
-            verts = new Vector3[amount * 8];
-            Node = new GameObject("Burst") { layer = Layers.World };       // Godot's visual layer 1, its default
-            if (parent != null)
-                Node.transform.SetParent(parent, false);
-            mesh = new Mesh { name = "Burst" };
-            mesh.MarkDynamic();
-            mesh.SetVertices(verts);
-            var tris = new int[amount * 36];
-            for (int i = 0; i < amount; i++)
-                for (int k = 0; k < 36; k++)
-                    tris[i * 36 + k] = i * 8 + BoxTris[k];
-            mesh.SetTriangles(tris, 0, false);
-            Node.AddComponent<MeshFilter>().sharedMesh = mesh;
-            renderer = Node.AddComponent<MeshRenderer>();
+            time = 0.0;
+            emitted = false;
+            SkipTick = false;
+            Draw(amount);
             renderer.sharedMaterial = material;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
-            renderer.lightProbeUsage = LightProbeUsage.Off;
-            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
             renderer.enabled = false;
         }
 
@@ -155,10 +202,12 @@ namespace WolfArena.Game
                 return;
             }
             float d = (float)delta;           // Godot: Vector3 * double, in real_t
+            Vector3 gravity = GodotGravity * d;
+            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
             for (int i = 0; i < Amount; i++)
             {
                 if (!first)
-                    vel[i] += GodotGravity * d;
+                    vel[i] += gravity;
                 // align_y: the Y axis along the velocity, X kept as near as it was
                 Vector3 y = vel[i].sqrMagnitude > 0f ? vel[i].normalized : new Vector3(0f, 1f, 0f);
                 Vector3 x = axisX[i];
@@ -182,11 +231,16 @@ namespace WolfArena.Game
                 for (int c = 0; c < 8; c++)
                 {
                     Vector3 g = o + ((c & 1) != 0 ? hx : -hx) + ((c & 2) != 0 ? hy : -hy) + ((c & 4) != 0 ? hz : -hz);
-                    verts[v + c] = new Vector3(g.x, g.y, -g.z);
+                    verts[v + c] = g = new Vector3(g.x, g.y, -g.z);
+                    low = Vector3.Min(low, g);
+                    high = Vector3.Max(high, g);
                 }
             }
-            mesh.SetVertices(verts);
-            mesh.RecalculateBounds();
+            mesh.SetVertexBufferData(verts, 0, 0, Amount * 8, 0, Quietly);
+            // of the boxes it draws alone (Mesh.RecalculateBounds takes every vertex: those of the burst before it too)
+            var bounds = new Bounds();
+            bounds.SetMinMax(low, high);
+            mesh.bounds = bounds;
             renderer.enabled = true;
         }
 

@@ -29,17 +29,29 @@
 // THE SHOTS' LINES (ShotAt): what a shot of the phone's own ticks was aimed with (combat.js aimRig: the place before that
 // tick's move, the tick's aim, the recoil before the shot's own kick), kept with its tick: the room's word of the shot (a
 // SHOT) comes a round trip later, when the fighter stands and looks elsewhere.
+// THE OWN SHOTS AHEAD OF THE ROOM'S WORD (design PREDICTION: "the phone may show its own guess at once (the muzzle flash, the
+// tracer, the recoil ...); hit markers and damage come only from HIT"): MatchOwnShots, at the end of this file. A shot is shown
+// on the input tick the prediction fires it, not a round trip later with the room's SHOT, and once: a snapshot may move it (a
+// tick that came late to the room fires later), the SHOT takes it off the list, and one the room went past is told as refused.
 //
-// NOT HERE YET: the body rules (design BODIES, bodies.js, which the sp-body lane ports to Core.Rules): the room keeps
-// fighters apart and out of the map around its step (a stance's room, the lying body's pads, the pushes). Here a stance
-// change needs only the head-room ray, a lying body lies along the aim and turns toward it unblocked (bodies.js
-// turnProne's first try: BodyYaw, which the step's own ProneYaw follows), FighterMotion steps without its body rules
-// (BodiesOn false: motion.js stepMove, which leaves the lying body as it lies; their state at FighterMotion.Spawn's
-// neutral values), and nothing pushes: where the room's body rules move the fighter (bodies.js counts each push:
-// a touch of another fighter, a pad against a wall, a stance with no room) the next snapshot corrects it, smoothed
-// (MatchOwnFighter). Nor what a press starts that the room alone can place or time (WALL, THROW, a revive, a heal's end):
-// YOUR STATE brings those. Goldens/Match/predict_vectors.json (made by the room's own code: predict_vectors.mjs) holds
-// this step to the room's within 1 mm and 1 cm/s (Tests/Net.Protocol/Match/MatchPredictionGoldenTests.cs).
+// THE BODY RULES (design BODIES and PREDICTION; bodies.js initBody, fitStance and moveBody): what the room runs around its
+// step to keep a fighter out of the map, the shield walls and the other fighters runs around this one in the same places
+// (MatchBodies, at the end of this file): a new stance's room (moved up to 9 cm to where it fits, lying down turned off the
+// aim, or refused), the lying body's turn as far as it fits, its pads' part of a move taken back, the push off another and out
+// of a wall. The others stand where the last snapshot saw them (See, which MatchClient calls before each YOUR STATE). Without
+// these the own fighter lying at a wall, in a corner, by another or changing its stance in a narrow place was drawn 5 cm to
+// most of a metre beside the room's place, and slid back.
+//   - FighterMotion itself steps without its body rules (BodiesOn false: motion.js stepMove; their state at
+//     FighterMotion.Spawn's neutral values). Those are fighter.gd's own (Core.Rules' FighterBodies), which the offline game
+//     plays by; the room's are other code with other answers (it steps the capsule alone and takes the pads' part back), and
+//     the phone has to be where the room is.
+//   - HOW A BODY LIES the wire does not say: YOUR STATE has no body yaw (the phone keeps its own: BodyYaw) and OTHER only the
+//     aim. MatchBodies.Begin puts aside what then cannot be true.
+//   - Not here: what a press starts that the room alone can place or time (WALL, THROW, a revive, a heal's end): YOUR STATE and
+//     the room's events bring those.
+// Goldens/Match (made by the room's own code: predict_vectors.mjs) holds this step to the room's: predict_bodies.json with the
+// body rules (Tests/Net.Protocol/Match/MatchPredictionBodiesGoldenTests.cs), predict_vectors.json without them (BodyRules off:
+// within 1 mm and 1 cm/s, MatchPredictionGoldenTests).
 //
 // THE SHIELD WALLS standing are boxes in the room's world (world.js addWall), which its step meets: so they stand in this
 // world too, from the room's WALL to its WALL_GONE (WallUp, WallGone: MatchClient passes on what MatchView tells; where the
@@ -96,6 +108,8 @@ namespace WolfArena.Net.Protocol.Match
         public GVec3 At;                                // the feet
         public double Yaw, Pitch;                       // the aim, radians
         public double RecoilPitchDeg, RecoilYawDeg;     // the room's part of the recoil on it
+        public byte Weapon;                             // the weapon it was fired with (MatchProtocol.WeaponIds)
+        public bool Ads;                                // down its sight
     }
 
     /// The phone's own fighter stepped ahead of the room (see the file's head).
@@ -136,6 +150,8 @@ namespace WolfArena.Net.Protocol.Match
 
         // the shield walls standing: each one's boxes in the world, by its id (-1: none)
         readonly int[] wallBoxes = new int[256 * ShieldWallBoxes.SHAPES];
+
+        readonly MatchBodies bodies;    // the room's body rules around the step (THE BODY RULES)
 
         // the ticks sent, at seq % Kept, and what the step made of each
         readonly MatchInputTick[] tickAt = new MatchInputTick[Kept];
@@ -179,7 +195,7 @@ namespace WolfArena.Net.Protocol.Match
         // the weapons' numbers, by the protocol's weapon index
         readonly MatchGunNumbers[] numbers = new MatchGunNumbers[MatchProtocol.WeaponIds.Count];
         // the weapon in hand (combat.js WeaponState's timers), and the other two's magazines, reserves and cooldowns
-        byte hand, gun;
+        byte hand, gun, weapon;     // (weapon: the one in hand, by the protocol's index)
         MatchGunNumbers def;
         double cooldown, reloadLeft;
         bool reloading;
@@ -199,6 +215,7 @@ namespace WolfArena.Net.Protocol.Match
             this.world = world ?? throw new ArgumentNullException(nameof(world));
             cargo = cargoCage;
             barriersOn = cargo && MapWorld.BarriersOn(world);
+            bodies = new MatchBodies(world);
             for (int i = 0; i < numbers.Length; i++) numbers[i] = MatchGunNumbers.Of(Weapons.Def(MatchProtocol.WeaponIds[i]));
             BodyRulesOff(ref m);
             Array.Fill(wallBoxes, -1);
@@ -213,6 +230,10 @@ namespace WolfArena.Net.Protocol.Match
 
         /// A prediction on CARGO CAGE (WELCOME's map 1, the only one: MapWorld.Build, the boxes the room steps against).
         public static MatchPrediction OnMap() => new MatchPrediction(MapWorld.Build(), true);
+
+        /// THE BODY RULES run around the step, as in the room. Off (tests): the capsule's step alone (motion.js), the lying body
+        /// turning unblocked.
+        public bool BodyRules { get; set; } = true;
 
         // ------------------------------------------------------------------------------------- readouts
 
@@ -279,6 +300,8 @@ namespace WolfArena.Net.Protocol.Match
         public int Replays { get; private set; }
         public long Steps { get; private set; }
         public long WallSteps { get; private set; }
+        /// The times the body rules moved the fighter (bodies.js pushes), the replays' too.
+        public long Pushes => bodies.Pushes;
 
         // ------------------------------------------------------------------------------------- the match
 
@@ -306,8 +329,13 @@ namespace WolfArena.Net.Protocol.Match
             ruleJump = Math.Sqrt(w.Jump / 100.0);
             hpMax = w.Hp;
             onMap = !cargo || w.Map == MatchProtocol.MapCargoCage;
+            bodies.Salt = w.You * 1999 + 7;     // bodies.js initBody
             Forget();
         }
+
+        /// The others as a snapshot has them (its Others), given before its YOUR STATE (OnSnapshot): the fighter is kept out of
+        /// them from then on.
+        public void See(MatchOther[] others, int count) => bodies.See(others, count);
 
         /// The room plays the map this prediction's world is (WELCOME's map).
         public bool OnTheMap => onMap;
@@ -321,7 +349,9 @@ namespace WolfArena.Net.Protocol.Match
             for (int k = 0; k < ShieldWallBoxes.SHAPES; k++)
             {
                 ShieldWallBoxes.BoxOf(k, at, along, out GVec3 center, out GVec3 half, out GVec3 ax, out GVec3 ay, out GVec3 az);
-                wallBoxes[id * ShieldWallBoxes.SHAPES + k] = world.AddBox(center, half, ax, ay, az, MotionWorld.LayerShield);
+                int box = world.AddBox(center, half, ax, ay, az, MotionWorld.LayerShield);
+                wallBoxes[id * ShieldWallBoxes.SHAPES + k] = box;
+                bodies.BoxUp(box);
             }
         }
 
@@ -331,7 +361,11 @@ namespace WolfArena.Net.Protocol.Match
             for (int k = 0; k < ShieldWallBoxes.SHAPES; k++)
             {
                 ref int box = ref wallBoxes[id * ShieldWallBoxes.SHAPES + k];
-                if (box >= 0) world.RemoveBox(box);
+                if (box >= 0)
+                {
+                    world.RemoveBox(box);
+                    bodies.BoxGone(box);
+                }
                 box = -1;
             }
         }
@@ -343,6 +377,7 @@ namespace WolfArena.Net.Protocol.Match
             anySent = false;
             hasBase = false;
             predicting = false;
+            bodies.SeeNobody();
         }
 
         /// The input tick `seq` went to the room as `t` (MatchInputPacker.Add's answer): kept, and the fighter steps
@@ -510,8 +545,11 @@ namespace WolfArena.Net.Protocol.Match
             else coolOf[0] = coolOf[1] = coolOf[2] = 0;
             Hold(me.Hand <= MatchKit.Side ? (byte)me.Hand : (byte)MatchKit.Fists);
             cooldown = own && Ms(coolAt[i]) == Ms(me.CooldownS) ? coolAt[i] : me.CooldownS;
-            reloading = me.Reloading;
-            reloadLeft = own && reloadingAt[i] && Ms(reloadAt[i]) == Ms(me.ReloadS) ? reloadAt[i] : me.ReloadS;
+            // (a reload's last moment, under half a ms, is 0 on the wire, the same as none: the magazine not yet full says which.
+            // Taken for none, an empty magazine began its reload over again here, and the shots after it went off the picture)
+            bool still = own && reloadingAt[i] && Ms(reloadAt[i]) == Ms(me.ReloadS) && (me.Reloading || magOf[hand] < def.Mag);
+            reloading = me.Reloading || still;
+            reloadLeft = still ? reloadAt[i] : me.ReloadS;
             firing = false;
             wasFiring = (want.Buttons & MatchButtons.Fire) != 0;
             since = double.IsNaN(me.SinceShotS) ? SinceLongAgo : (int)MatchQuant.JsRound(Ms(me.SinceShotS) * 60 / 1000.0);
@@ -536,10 +574,11 @@ namespace WolfArena.Net.Protocol.Match
             m.AimYaw = MatchQuant.YawOf16(want.Yaw);
             bodyYaw = made ? bodyYawAt[i] : m.AimYaw;
             BodyRulesOff(ref m);
+            if (BodyRules) bodies.Begin(in m, ref bodyYaw);
             m.ProneYaw = bodyYaw;
         }
 
-        // FighterMotion's body rules (BodiesOn: the room's bodies.js, not here yet, the file's head) off, and their state as
+        // FighterMotion's own body rules (BodiesOn: fighter.gd's; the head's THE BODY RULES) off, and their state as
         // FighterMotion.Spawn leaves it: no body among the world's, the lying body turning toward the aim (ProneGoalYaw NaN)
         // and lying level on a flat floor, the drawn body on the feet; and no basis yet (the node's identity, turned to the
         // aim in the first step: YOUR STATE carries none, nor does the room's motion.js), so a replay is YOUR STATE's and
@@ -570,6 +609,7 @@ namespace WolfArena.Net.Protocol.Match
             Steps++;
             const double dt = FighterMotion.Dt;
             // 1. the input (_look every tick; _input unless frozen)
+            bodies.Nudge = 0;
             m.AimYaw = MatchQuant.YawOf16(t.Yaw);
             if (!frozen) Input(in t);
             else
@@ -602,6 +642,8 @@ namespace WolfArena.Net.Protocol.Match
                             line.Pitch = MatchQuant.PitchOf16(t.Pitch);
                             line.RecoilPitchDeg = recoilPitch;
                             line.RecoilYawDeg = recoilYaw;
+                            line.Weapon = weapon;
+                            line.Ads = m.Ads;
                             OnFire();
                             since = 0;
                             quiet = 0;
@@ -612,12 +654,24 @@ namespace WolfArena.Net.Protocol.Match
             }
             TickWeapon(dt);
             Settle();
-            // 3. the movement (bodies.js moveBody without the body rules: the file's head); the step's lying body lies
-            // the way this one turned it (FighterMotion leaves it as it lies without BodiesOn)
+            // 3. the movement (bodies.js moveBody); the step's lying body lies the way this one turned it (FighterMotion leaves it
+            // as it lies without BodiesOn)
             m.FiringRecently = since < FireMoveTicks;
-            TurnProne(dt);
-            m.ProneYaw = bodyYaw;
-            m = FighterMotion.Step(m, world);
+            if (BodyRules)
+            {
+                bodies.TurnProne(in m, ref bodyYaw, dt);
+                StandForJump();
+                m.ProneYaw = bodyYaw;
+                GVec3 from = m.Position;
+                m = FighterMotion.Step(m, world);
+                bodies.AfterStep(ref m, in from, bodyYaw);
+            }
+            else
+            {
+                TurnProne(dt);
+                m.ProneYaw = bodyYaw;
+                m = FighterMotion.Step(m, world);
+            }
             if (m.OnWall || m.OnCeiling) WallSteps++;
             int i = Slot(seq);
             if (sentAt[i] && seqAt[i] == seq)
@@ -679,14 +733,39 @@ namespace WolfArena.Net.Protocol.Match
             if ((bt & MatchButtons.Heal) != 0) UseMedkit();
         }
 
-        // fighter.gd set_stance with the head-room ray (the body's room: not here, the file's head); a lying body lies
-        // along its facing (bodies.js planStance's first try)
+        // motion.js setStance: the head-room ray, then the body's room (bodies.js fitStance): moved a little to where it fits, or
+        // refused; a lying body lies along its facing, or turned off it where it must. (Without the body rules: along its facing.)
         void SetStance(Stance s)
         {
             Stance before = m.Stance;
             if (before == s) return;
-            if (FighterMotion.SetStance(ref m, s, world))
-                bodyYaw = WrapAngle(before == Stance.Prone ? bodyYaw : m.AimYaw);
+            if (!BodyRules)
+            {
+                if (FighterMotion.SetStance(ref m, s, world))
+                    bodyYaw = WrapAngle(before == Stance.Prone ? bodyYaw : m.AimYaw);
+                return;
+            }
+            if (!m.Alive || m.Knocked) return;
+            if (!bodies.Fits(in m, s, bodyYaw, out GVec3 at, out double yaw) || !FighterMotion.SetStance(ref m, s, world)) return;
+            bodies.Placed(ref m, in at);
+            bodyYaw = yaw;
+        }
+
+        // A jump from a crouch or lying down stands up in the step (stepMove, FighterMotion.Step): with no room for that it does
+        // not; where the room for it is a little beside, the step begins there, the fighter stopped (fitStance).
+        void StandForJump()
+        {
+            if (!m.WantJump || !m.OnFloor || m.Healing || m.Knocked || !m.Alive || m.Stance == Stance.Stand) return;
+            if (!bodies.Fits(in m, Stance.Stand, bodyYaw, out GVec3 at, out _))
+            {
+                m.WantJump = false;
+                return;
+            }
+            if (at.Equals(m.Position)) return;
+            FighterMotionState probe = m;
+            if (!FighterMotion.SetStance(ref probe, Stance.Stand, world)) return;   // (no head room: refused before the body's room)
+            bodies.Placed(ref m, in at);
+            m.MoveDir = new GVec2(0f, 0f);
         }
 
         // combat.js switchWeapon: canDraw; the reload of the one put away stops; the one drawn may fire after its
@@ -713,6 +792,7 @@ namespace WolfArena.Net.Protocol.Match
             int id = index == (byte)MatchKit.Gun ? gun
                 : index == (byte)MatchKit.Fists ? MatchProtocol.WeaponFists : MatchProtocol.WeaponSidearm;
             if (id >= numbers.Length) id = MatchProtocol.WeaponFists;
+            weapon = (byte)id;
             def = numbers[id];
             m.MoveMult = def.MoveMult;
             m.FireMove = def.FireMove;
@@ -787,7 +867,7 @@ namespace WolfArena.Net.Protocol.Match
         // combat.js proneFaces: lying, a shot goes once the body is within PRONE_FIRE_CONE of the aim
         bool ProneFaces() => m.Stance != Stance.Prone || Math.Abs(WrapAngle(bodyYaw - m.AimYaw)) <= ProneFireCone;
 
-        // bodies.js turnProne with nothing in the way: toward the aim at PRONE_TURN_RATE
+        // bodies.js turnProne with nothing in the way: toward the aim at PRONE_TURN_RATE (BodyRules off)
         void TurnProne(double dt)
         {
             if (m.Stance != Stance.Prone) return;
@@ -802,6 +882,7 @@ namespace WolfArena.Net.Protocol.Match
             if (!cargo || on == barriersOn) return;
             MapWorld.SetBarriers(world, on);
             barriersOn = on;
+            bodies.MapChanged();
         }
 
         /// bodies.js wrapAngle (wrapf(a, -PI, PI)).
@@ -812,5 +893,1008 @@ namespace WolfArena.Net.Protocol.Match
         }
 
         static int Ms(double seconds) => MatchQuant.Ms16(seconds);
+    }
+
+    /// THE BODY RULES around the predicted step (MatchPrediction's head): the room's server/match/src/core/bodies.js for the one
+    /// fighter this phone steps, among the map, the shield walls standing and the others where the last snapshot saw them. The
+    /// names are bodies.js' own (planStance, fitStance, turnProne, padsBack, keepApart, keepOut), and so are the numbers. What is
+    /// not: the shapes' touch is their closest distance (world.js finds the same way out and depth by Godot's axes), a push stops
+    /// at the map by halving it (motion.js sweeps it), and what the wire does not say (Begin).
+    /// Zero allocations: the arrays are made once, with room for the shield walls to come.
+    sealed class MatchBodies
+    {
+        /// The others looked at, at most (a room seats 8).
+        public const int Most = 16;
+        const double PadR = 0.28;                       // PRONE_PAD_R
+        // PRONE_PADS: the head and the arms with the gun, the hips, the legs, in the lying body's frame
+        static readonly double[] Pads = { 0.25, 0.30, -0.37, -0.02, 0.30, 0.44, 0.03, 0.30, 0.93 };
+        const int PadCount = 3;
+        // PRONE_TURNS: lying down, the turns off its facing it may lie at, the nearest first
+        static readonly double[] Turns =
+        {
+            0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, Math.PI * 0.75, -Math.PI * 0.75, Math.PI,
+        };
+        const double Slop = 0.002;                      // FIT_SLOP
+        // The room's boxes are in double precision, this world's in single: a body the room left lying at a wall as deep as it
+        // may be (padsBack: FIT_SLOP) is a millionth of a metre deeper here at times. keepOut leaves it, as the room does.
+        const double Hair = 0.00001;
+        const double NudgeMost = 0.09;                  // NUDGE_MAX
+        const double SoftPush = 0.04;                   // SOFT_PUSH
+        const double TiltLeast = 0.0785;                // TILT_MIN
+        static readonly double WallY = Math.Cos((float)(50 * Math.PI / 180)), TiltY = Math.Cos(TiltLeast);
+        static readonly double ProneReach = Reach();
+        // Begin: two bodies the wire has deeper in each other than this were not so in the room (it keeps them apart; the wire's
+        // places are 8 mm off at most): one of the two lies another way than taken here
+        const double Untrue = 0.012;
+        const int Part = 7;                             // a part: ax, ay, az, bx, by, bz, r (a pad: a = b)
+
+        struct Box
+        {
+            public double Cx, Cy, Cz, Hx, Hy, Hz;       // centre, half extents
+            public double Xx, Xy, Xz, Yx, Yy, Yz, Zx, Zy, Zz;   // the columns of its basis
+            public double LowX, LowY, LowZ, HighX, HighY, HighZ;
+            public bool There, Upright;
+        }
+
+        struct Other
+        {
+            public double X, Y, Z, R, H, Yaw;
+            public Stance Stance;
+            public bool Pads, On;                       // its pads count; it counts at all (Begin)
+        }
+
+        readonly MotionWorld world;
+        // (as many shield walls more than the world has when it is given as a room lets stand: world.js wallSlots)
+        const int MoreBoxes = 32 * ShieldWallBoxes.SHAPES;
+        Box[] boxes;
+        readonly int ofTheMap;                          // the world's boxes when it was given: its map's
+        int known;                                      // the world's boxes looked at
+        // the boxes near the fighter: those within NearM of where they were gathered last, each way
+        const double NearM = 3.0, NearSlack = 1.2;
+        int[] near;
+        int nearCount;
+        double nearX, nearY, nearZ;
+        bool gathered;
+
+        readonly Other[] others = new Other[Most];
+        int otherCount;
+        readonly double[] was = new double[Most];       // keepApart's _was
+        readonly int[] close = new int[Most];           // nearOf's _near
+
+        readonly double[] mine = new double[(1 + PadCount) * Part], theirs = new double[(1 + PadCount) * Part];
+        double tiltX, tiltZ;                            // tiltFor's
+        double awayX, awayZ;                            // apartFrom's
+        double p0, p1, p2, q0, q1, q2;                  // closestPoints' _cp
+
+        // the overlaps found: the way out (unit) and the depth of each (Contacts)
+        const int MostFound = 64;
+        readonly double[] fx = new double[MostFound], fy = new double[MostFound], fz = new double[MostFound], fd = new double[MostFound];
+        int found;
+
+        // planStance's _room
+        double roomX, roomY, roomZ;
+
+        /// How far this tick's stance changes moved the fighter (m.nudge): bodies.js zeroes it as the tick begins.
+        public double Nudge;
+        /// The side the fighter takes off a body it is right on top of (initBody's salt: its slot's own).
+        public double Salt = 7;
+        /// The times the rules moved the fighter (bodies.js pushes).
+        public long Pushes { get; private set; }
+
+        public MatchBodies(MotionWorld world)
+        {
+            this.world = world;
+            ofTheMap = world.Count;
+            boxes = new Box[ofTheMap + MoreBoxes];
+            near = new int[boxes.Length];
+            Known();
+        }
+
+        static double Reach()
+        {
+            double far = 0;
+            for (int i = 0; i < PadCount; i++)
+                far = Math.Max(far, Math.Sqrt(Pads[i * 3] * Pads[i * 3] + Pads[i * 3 + 1] * Pads[i * 3 + 1] + Pads[i * 3 + 2] * Pads[i * 3 + 2]));
+            return far + PadR;
+        }
+
+        // --------------------------------------------------------------------------------- the world
+
+        // the boxes added to the world since the last look
+        void Known()
+        {
+            if (known == world.Count) return;
+            if (boxes.Length < world.Count)
+            {
+                Array.Resize(ref boxes, world.Count + MoreBoxes);
+                near = new int[boxes.Length];
+            }
+            for (int i = known; i < world.Count; i++) BoxUp(i);
+            known = world.Count;
+        }
+
+        /// Box `i` stands in the world from now on, as it is there (a shield wall's, or its solidity changed).
+        public void BoxUp(int i)
+        {
+            if (i >= boxes.Length) return;              // (Known looks at it)
+            world.GetBox(i, out GVec3 c, out GVec3 h, out GVec3 x, out GVec3 y, out GVec3 z, out int layer);
+            ref Box b = ref boxes[i];
+            b.Cx = c.x; b.Cy = c.y; b.Cz = c.z;
+            b.Hx = h.x; b.Hy = h.y; b.Hz = h.z;
+            b.Xx = x.x; b.Xy = x.y; b.Xz = x.z;
+            b.Yx = y.x; b.Yy = y.y; b.Yz = y.z;
+            b.Zx = z.x; b.Zy = z.y; b.Zz = z.z;
+            double ex = Math.Abs(b.Xx) * b.Hx + Math.Abs(b.Yx) * b.Hy + Math.Abs(b.Zx) * b.Hz;
+            double ey = Math.Abs(b.Xy) * b.Hx + Math.Abs(b.Yy) * b.Hy + Math.Abs(b.Zy) * b.Hz;
+            double ez = Math.Abs(b.Xz) * b.Hx + Math.Abs(b.Yz) * b.Hy + Math.Abs(b.Zz) * b.Hz;
+            b.LowX = b.Cx - ex; b.LowY = b.Cy - ey; b.LowZ = b.Cz - ez;
+            b.HighX = b.Cx + ex; b.HighY = b.Cy + ey; b.HighZ = b.Cz + ez;
+            b.Upright = Math.Abs(b.Yy) > 0.9999999;
+            b.There = world.IsSolid(i) && (layer & MotionWorld.BodyMask) != 0;
+            gathered = false;
+        }
+
+        /// The map's boxes stand or not as they do now (its barriers went up or down).
+        public void MapChanged()
+        {
+            for (int i = 0; i < ofTheMap; i++) BoxUp(i);
+        }
+
+        /// Box `i` is out of the world.
+        public void BoxGone(int i)
+        {
+            if (i < boxes.Length) boxes[i].There = false;
+            gathered = false;
+        }
+
+        void Gather(double x, double y, double z)
+        {
+            Known();
+            if (gathered && Math.Abs(x - nearX) <= NearSlack && Math.Abs(y - nearY) <= NearSlack && Math.Abs(z - nearZ) <= NearSlack) return;
+            gathered = true;
+            nearX = x; nearY = y; nearZ = z;
+            nearCount = 0;
+            for (int i = 0; i < known; i++)
+            {
+                ref Box b = ref boxes[i];
+                if (b.There && b.LowX <= x + NearM && b.HighX >= x - NearM && b.LowZ <= z + NearM && b.HighZ >= z - NearM
+                    && b.LowY <= y + NearM && b.HighY >= y - NearM)
+                    near[nearCount++] = i;
+            }
+        }
+
+        // --------------------------------------------------------------------------------- the others
+
+        /// The others as a snapshot has them: the living ones where the wire says, lying ones along their aim and level (it says
+        /// neither how one lies nor what is under it).
+        public void See(MatchOther[] seen, int count)
+        {
+            otherCount = 0;
+            for (int i = 0; i < count && otherCount < Most; i++)
+            {
+                ref readonly MatchOther o = ref seen[i];
+                if ((o.Flags & OtherFlags.Dead) != 0) continue;
+                ref Other b = ref others[otherCount++];
+                b.Stance = (Stance)Math.Min(o.Flags & OtherFlags.StanceMask, (int)Stance.Prone);
+                b.R = FighterMotion.StanceRadius(b.Stance);
+                b.H = FighterMotion.StanceHeight(b.Stance);
+                b.X = MatchQuant.PosOf16(o.X); b.Y = MatchQuant.PosOf16(o.Y); b.Z = MatchQuant.PosOf16(o.Z);
+                b.Yaw = MatchQuant.YawOf16(o.Yaw);
+                b.On = b.Pads = true;
+            }
+        }
+
+        public void SeeNobody() => otherCount = 0;
+
+        /// The fighter stands where YOUR STATE puts it, lying along `bodyYaw`. Neither YOUR STATE nor the others' part of a
+        /// snapshot says how a body lies, and a wrong guess throws the fighter off what is not there: the room left nobody inside
+        /// a wall or another. So its own pads in a wall there: it lies the nearest way they fit. And another deeper in it than the
+        /// wire's rounding, one of the two lying: that one counts by its capsule alone, and not at all where that is in it too,
+        /// until the next snapshot.
+        public void Begin(in FighterMotionState m, ref double bodyYaw)
+        {
+            double x = m.Position.x, y = m.Position.y, z = m.Position.z;
+            bool lies = m.Stance == Stance.Prone;
+            if (lies && PadsInRoom(in m, x, y, z, bodyYaw) > 2 * Slop)
+            {
+                for (int k = 1; k <= 36; k++)
+                {
+                    double turn = k * (Math.PI / 36);
+                    double yaw = MatchPrediction.WrapAngle(bodyYaw + turn);
+                    if (PadsInRoom(in m, x, y, z, yaw) > Slop)
+                    {
+                        yaw = MatchPrediction.WrapAngle(bodyYaw - turn);
+                        if (PadsInRoom(in m, x, y, z, yaw) > Slop) continue;
+                    }
+                    bodyYaw = yaw;
+                    break;
+                }
+            }
+            for (int j = 0; j < otherCount; j++)
+            {
+                ref Other o = ref others[j];
+                o.On = o.Pads = true;
+                if (!lies && o.Stance != Stance.Prone) continue;
+                if (DepthIn(in m, bodyYaw, ref o) <= Untrue) continue;
+                o.Pads = false;
+                if (DepthIn(in m, bodyYaw, ref o) > Untrue) o.On = false;
+            }
+        }
+
+        // depthAmong for one of them
+        double DepthIn(in FighterMotionState m, double bodyYaw, ref Other o)
+        {
+            int n = PartsFor(in m, m.Stance, m.Position.x, m.Position.y, m.Position.z, bodyYaw, mine);
+            found = 0;
+            BodyContacts(n, ref o, 1, 0, 0);
+            return Deepest();
+        }
+
+        // --------------------------------------------------------------------------------- the parts
+
+        // tiltFor: the lean of a body lying along `yaw` on the floor the fighter stands on (its normal as YOUR STATE carries it)
+        void TiltFor(in FighterMotionState m, double yaw)
+        {
+            tiltX = 0;
+            tiltZ = 0;
+            if (!m.OnFloor) return;
+            double nx = MatchQuant.NOf16(MatchQuant.N16(m.FloorNormal.x)), ny = MatchQuant.NOf16(MatchQuant.N16(m.FloorNormal.y)),
+                nz = MatchQuant.NOf16(MatchQuant.N16(m.FloorNormal.z));
+            double l = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+            if (l < 1e-6) return;
+            nx /= l; ny /= l; nz /= l;
+            if (ny >= TiltY || ny <= 0.1) return;
+            double c = (float)Math.Cos(yaw), s = (float)Math.Sin(yaw);
+            double lx = nx * c - nz * s, lz = nx * s + nz * c;
+            tiltX = (float)Math.Atan2(lz, ny);
+            tiltZ = (float)Math.Asin(-lx < -1 ? -1 : -lx > 1 ? 1 : -lx);
+        }
+
+        // partsAt: the capsule's axis, then (pads) the lying body's pads; their count
+        static int PartsAt(bool pads, double x, double y, double z, double r, double h, double yaw, double[] to, double ax, double az)
+        {
+            to[0] = x; to[1] = y + r; to[2] = z; to[3] = x; to[4] = y + h - r; to[5] = z; to[6] = r;
+            if (!pads) return 1;
+            double c = (float)Math.Cos(yaw), sn = (float)Math.Sin(yaw);
+            double ca = (float)Math.Cos(ax), sa = (float)Math.Sin(ax), cz = (float)Math.Cos(az), sz = (float)Math.Sin(az);
+            for (int k = 0; k < PadCount; k++)
+            {
+                double a = Pads[k * 3], b = Pads[k * 3 + 1], d = Pads[k * 3 + 2];
+                int o = (k + 1) * Part;
+                double q0 = cz * a - sz * b, q1 = sz * a + cz * b;
+                double w1 = ca * q1 - sa * d, w2 = sa * q1 + ca * d;
+                to[o] = to[o + 3] = x + c * q0 + sn * w2;
+                to[o + 1] = to[o + 4] = y + w1;
+                to[o + 2] = to[o + 5] = z - sn * q0 + c * w2;
+                to[o + 6] = PadR;
+            }
+            return 1 + PadCount;
+        }
+
+        // partsFor: the fighter's body of stance `s` with its feet at (x, y, z), lying (prone) along `yaw` and leaning
+        int PartsFor(in FighterMotionState m, Stance s, double x, double y, double z, double yaw, double[] to)
+        {
+            double r = FighterMotion.StanceRadius(s), h = FighterMotion.StanceHeight(s);
+            if (s != Stance.Prone) return PartsAt(false, x, y, z, r, h, yaw, to, 0, 0);
+            TiltFor(in m, yaw);
+            return PartsAt(true, x, y, z, r, h, yaw, to, tiltX, tiltZ);
+        }
+
+        // --------------------------------------------------------------------------------- the overlaps
+
+        void Add(double x, double y, double z, double depth)
+        {
+            if (found == MostFound) return;
+            fx[found] = x; fy[found] = y; fz[found] = z; fd[found] = depth;
+            found++;
+        }
+
+        double Deepest()
+        {
+            double d = 0;
+            for (int i = 0; i < found; i++) d = Math.Max(d, fd[i]);
+            return d;
+        }
+
+        // roomContacts: the overlaps of `mine`'s parts from `first` on with the map and the walls. A pad's touch from above (a
+        // floor under it) is none: it rests there.
+        void RoomContacts(int n, int first)
+        {
+            Gather(mine[0], mine[1] - mine[6], mine[2]);
+            for (int k = first; k < n; k++)
+            {
+                int o = k * Part;
+                double x = mine[o], low = mine[o + 1], z = mine[o + 2], high = mine[o + 4], r = mine[o + 6];
+                for (int i = 0; i < nearCount; i++)
+                {
+                    ref Box b = ref boxes[near[i]];
+                    if (b.LowX > x + r || b.HighX < x - r || b.LowZ > z + r || b.HighZ < z - r || b.LowY > high + r || b.HighY < low - r) continue;
+                    if (!Touch(ref b, x, low, high, z, r, out double nx, out double ny, out double nz, out double depth)) continue;
+                    if (depth > 0.00001 && !(k > 0 && ny >= WallY)) Add(nx, ny, nz, depth);
+                }
+            }
+        }
+
+        // Whether an upright capsule (the segment from (x, low, z) to (x, high, z), `r` round it; a ball: low = high) is in box b:
+        // the way out (unit) and how deep.
+        static bool Touch(ref Box b, double x, double low, double high, double z, double r, out double nx, out double ny, out double nz, out double depth)
+        {
+            double at = low;
+            if (high > low)
+            {
+                // the point of the segment nearest the box
+                if (b.Upright) at = Math.Clamp(b.Cy, low, high);
+                else
+                {
+                    // (the distance to a box is convex along a line)
+                    double lo = low, hi = high;
+                    for (int i = 0; i < 24; i++)
+                    {
+                        double third = (hi - lo) / 3, a = lo + third, c = hi - third;
+                        if (Off(ref b, x, a, z) <= Off(ref b, x, c, z)) hi = c; else lo = a;
+                    }
+                    at = (lo + hi) * 0.5;
+                }
+            }
+            double dx = x - b.Cx, dy = at - b.Cy, dz = z - b.Cz;
+            double lx = dx * b.Xx + dy * b.Xy + dz * b.Xz, ly = dx * b.Yx + dy * b.Yy + dz * b.Yz, lz = dx * b.Zx + dy * b.Zy + dz * b.Zz;
+            double ox = lx - Math.Clamp(lx, -b.Hx, b.Hx), oy = ly - Math.Clamp(ly, -b.Hy, b.Hy), oz = lz - Math.Clamp(lz, -b.Hz, b.Hz);
+            double off = Math.Sqrt(ox * ox + oy * oy + oz * oz);
+            if (off >= r)
+            {
+                nx = ny = nz = depth = 0;
+                return false;
+            }
+            if (off > 1e-9)
+            {
+                depth = r - off;
+                ox /= off; oy /= off; oz /= off;
+                nx = ox * b.Xx + oy * b.Yx + oz * b.Zx;
+                ny = ox * b.Xy + oy * b.Yy + oz * b.Zy;
+                nz = ox * b.Xz + oy * b.Yz + oz * b.Zz;
+                return true;
+            }
+            // its middle is in the box: out by the nearest of its faces
+            double half = (high - low) * 0.5, mid = (high + low) * 0.5;
+            dy = mid - b.Cy;
+            depth = double.PositiveInfinity;
+            nx = ny = nz = 0;
+            Out(b.Xx, b.Xy, b.Xz, b.Hx, dx, dy, dz, half, r, ref nx, ref ny, ref nz, ref depth);
+            Out(b.Yx, b.Yy, b.Yz, b.Hy, dx, dy, dz, half, r, ref nx, ref ny, ref nz, ref depth);
+            Out(b.Zx, b.Zy, b.Zz, b.Hz, dx, dy, dz, half, r, ref nx, ref ny, ref nz, ref depth);
+            return true;
+        }
+
+        static void Out(double ax, double ay, double az, double h, double dx, double dy, double dz, double half, double r,
+            ref double nx, ref double ny, ref double nz, ref double depth)
+        {
+            double along = dx * ax + dy * ay + dz * az, d = h + half * Math.Abs(ay) + r - Math.Abs(along);
+            if (d >= depth) return;
+            depth = d;
+            double side = along < 0 ? -1 : 1;
+            nx = ax * side; ny = ay * side; nz = az * side;
+        }
+
+        // the distance of a point to box b
+        static double Off(ref Box b, double x, double y, double z)
+        {
+            double dx = x - b.Cx, dy = y - b.Cy, dz = z - b.Cz;
+            double lx = dx * b.Xx + dy * b.Xy + dz * b.Xz, ly = dx * b.Yx + dy * b.Yy + dz * b.Yz, lz = dx * b.Zx + dy * b.Zy + dz * b.Zz;
+            double ox = lx - Math.Clamp(lx, -b.Hx, b.Hx), oy = ly - Math.Clamp(ly, -b.Hy, b.Hy), oz = lz - Math.Clamp(lz, -b.Hz, b.Hz);
+            return ox * ox + oy * oy + oz * oz;
+        }
+
+        static double ReachOf(Stance s, double r) => s == Stance.Prone ? ProneReach : r;
+
+        // far: the other cannot touch a body reaching `reach` from its feet at (x, y, z)
+        static bool Far(ref Other o, double x, double y, double z, double reach)
+        {
+            double dx = o.X - x, dz = o.Z - z, d = reach + ReachOf(o.Stance, o.R) + 0.001;
+            return dx * dx + dz * dz > d * d || Math.Abs(o.Y - y) > 3;
+        }
+
+        // bodyContacts: the overlaps of `mine`'s parts from `first` on with the other: the way out of it (for a part right on one
+        // of its own, (apartX, 0, apartZ))
+        void BodyContacts(int n, ref Other o, double apartX, double apartZ, int first)
+        {
+            if (Far(ref o, mine[0], mine[1] - mine[6], mine[2], n > 1 ? ProneReach : mine[6])) return;
+            int on = PartsAt(o.Pads && o.Stance == Stance.Prone, o.X, o.Y, o.Z, o.R, o.H, o.Yaw, theirs, 0, 0);
+            for (int j = 0; j < on; j++)
+            {
+                int t = j * Part;
+                for (int k = first; k < n; k++)
+                {
+                    int p = k * Part;
+                    ClosestPoints(mine, p, theirs, t);
+                    double vx = p0 - q0, vy = p1 - q1, vz = p2 - q2;
+                    double dist = Math.Sqrt(vx * vx + vy * vy + vz * vz), depth = mine[p + 6] + theirs[t + 6] - dist;
+                    if (depth <= 0) continue;
+                    if (dist > 0.0001) Add(vx / dist, vy / dist, vz / dist, depth);
+                    else Add(apartX, 0, apartZ, depth);
+                }
+            }
+        }
+
+        // the closest points of segments a (at ia) and b (at ib) of two parts (Ericson)
+        void ClosestPoints(double[] a, int ia, double[] b, int ib)
+        {
+            double p1x = a[ia], p1y = a[ia + 1], p1z = a[ia + 2], p2x = b[ib], p2y = b[ib + 1], p2z = b[ib + 2];
+            double d1x = a[ia + 3] - p1x, d1y = a[ia + 4] - p1y, d1z = a[ia + 5] - p1z;
+            double d2x = b[ib + 3] - p2x, d2y = b[ib + 4] - p2y, d2z = b[ib + 5] - p2z;
+            double rx = p1x - p2x, ry = p1y - p2y, rz = p1z - p2z;
+            double lenA = d1x * d1x + d1y * d1y + d1z * d1z, lenB = d2x * d2x + d2y * d2y + d2z * d2z;
+            double f = d2x * rx + d2y * ry + d2z * rz;
+            double s = 0, t = 0;
+            if (lenA <= 1e-9 && lenB > 1e-9) t = Math.Clamp(f / lenB, 0, 1);
+            else if (lenA > 1e-9)
+            {
+                double c = d1x * rx + d1y * ry + d1z * rz;
+                if (lenB <= 1e-9) s = Math.Clamp(-c / lenA, 0, 1);
+                else
+                {
+                    double both = d1x * d2x + d1y * d2y + d1z * d2z, denom = lenA * lenB - both * both;
+                    s = denom > 1e-9 ? Math.Clamp((both * f - c * lenB) / denom, 0, 1) : 0;
+                    t = (both * s + f) / lenB;
+                    if (t < 0)
+                    {
+                        t = 0;
+                        s = Math.Clamp(-c / lenA, 0, 1);
+                    }
+                    else if (t > 1)
+                    {
+                        t = 1;
+                        s = Math.Clamp((both - c) / lenA, 0, 1);
+                    }
+                }
+            }
+            p0 = p1x + d1x * s; p1 = p1y + d1y * s; p2 = p1z + d1z * s;
+            q0 = p2x + d2x * t; q1 = p2y + d2y * t; q2 = p2z + d2z * t;
+        }
+
+        // apartFrom: away from the other on the floor (a side of the fighter's own when right on top of it)
+        void ApartFrom(in FighterMotionState m, ref Other o)
+        {
+            double x = m.Position.x - o.X, z = m.Position.z - o.Z, l = Math.Sqrt(x * x + z * z);
+            if (l > 0.001)
+            {
+                x /= l;
+                z /= l;
+            }
+            else
+            {
+                double a = Salt * 0.001;
+                x = (float)Math.Cos(a);
+                z = -(float)Math.Sin(a);
+            }
+            awayX = x;
+            awayZ = z;
+        }
+
+        // overlaps: every one of stance s's body at (x, y, z) lying along `yaw` (its parts from `first` on: 1 for the pads alone)
+        // with the map, the walls and the others
+        void Overlaps(in FighterMotionState m, Stance s, double x, double y, double z, double yaw, int first, bool fighters)
+        {
+            found = 0;
+            int n = PartsFor(in m, s, x, y, z, yaw, mine);
+            RoomContacts(n, first);
+            if (!fighters) return;
+            double reach = ReachOf(s, FighterMotion.StanceRadius(s));
+            for (int j = 0; j < otherCount; j++)
+            {
+                ref Other o = ref others[j];
+                if (!o.On || Far(ref o, x, y, z, reach)) continue;
+                ApartFrom(in m, ref o);
+                BodyContacts(n, ref o, awayX, awayZ, first);
+            }
+        }
+
+        // --------------------------------------------------------------------------------- a stance's room
+
+        // findRoom: the feet nearest (x, y, z) where stance s's body fits, at most `most` away with nothing of the map in between
+        bool FindRoom(in FighterMotionState m, Stance s, double x, double y, double z, double yaw, double most)
+        {
+            double ax = x, az = z;
+            for (int i = 0; i < 6; i++)
+            {
+                Overlaps(in m, s, ax, y, az, yaw, 0, true);
+                double px = 0, pz = 0;
+                for (int k = 0; k < found; k++)
+                {
+                    double depth = fd[k] - (fx[k] * px + fz[k] * pz);
+                    if (depth <= Slop * 0.5) continue;
+                    double side = Math.Sqrt(fx[k] * fx[k] + fz[k] * fz[k]);
+                    if (side < 0.25) continue;
+                    double push = (depth + Slop * 0.5) / side;
+                    px += fx[k] / side * push;
+                    pz += fz[k] / side * push;
+                }
+                if (Deepest() <= Slop)
+                {
+                    double top = Math.Min(FighterMotion.StanceHeight(m.Stance), FighterMotion.StanceHeight(s));
+                    if ((ax != x || az != z) && !WayClear(x, y, z, ax, az, top)) return false;
+                    roomX = ax; roomY = y; roomZ = az;
+                    return true;
+                }
+                if (Math.Sqrt(px * px + pz * pz) < 0.0005) return false;
+                ax += px;
+                az += pz;
+                if (Math.Sqrt((ax - x) * (ax - x) + (az - z) * (az - z)) > most) return false;
+            }
+            return false;
+        }
+
+        // wayClear: nothing of the map or a wall between feet (x, y, z) and (tx, y, tz), low, in the middle and high
+        bool WayClear(double x, double y, double z, double tx, double tz, double top)
+        {
+            if (Math.Sqrt((tx - x) * (tx - x) + (tz - z) * (tz - z)) < 0.01) return true;
+            for (int i = 0; i < 3; i++)
+            {
+                double k = i == 0 ? Math.Min(0.3, top * 0.5) : i == 1 ? top * 0.5 : Math.Max(top - 0.2, top * 0.5);
+                var from = new GVec3((float)x, (float)(y + k), (float)z);
+                var to = new GVec3((float)tx, (float)(y + k), (float)tz);
+                if (world.RayHits(from, to, MotionWorld.BodyMask) || world.RayHits(to, from, MotionWorld.BodyMask)) return false;
+            }
+            return true;
+        }
+
+        /// planStance with what of NUDGE_MAX is left on this tick: whether the fighter can take stance `s` now, where (`at`: its
+        /// feet, moved a little if it must) and lying which way. (fitStance: FighterMotion.SetStance takes it, then Placed.)
+        public bool Fits(in FighterMotionState m, Stance s, double bodyYaw, out GVec3 at, out double yaw)
+        {
+            double face = m.Stance == Stance.Prone ? bodyYaw : m.AimYaw, most = Math.Max(NudgeMost - Nudge, 0);
+            int turns = s == Stance.Prone ? Turns.Length : 1;
+            for (int i = 0; i < turns; i++)
+            {
+                yaw = MatchPrediction.WrapAngle(face + Turns[i]);
+                if (!FindRoom(in m, s, m.Position.x, m.Position.y, m.Position.z, yaw, most)) continue;
+                bool moved = roomX != m.Position.x || roomZ != m.Position.z;
+                at = moved ? new GVec3((float)roomX, (float)roomY, (float)roomZ) : m.Position;
+                return true;
+            }
+            at = m.Position;
+            yaw = face;
+            return false;
+        }
+
+        /// fitStance's move to `at` (Fits): it stops there.
+        public void Placed(ref FighterMotionState m, in GVec3 at)
+        {
+            if (at.Equals(m.Position)) return;
+            double dx = at.x - m.Position.x, dz = at.z - m.Position.z;
+            Nudge += Math.Sqrt(dx * dx + dz * dz);
+            m.Position = at;
+            m.Velocity = new GVec3(0f, m.Velocity.y, 0f);
+            Pushes++;
+        }
+
+        // --------------------------------------------------------------------------------- around the step
+
+        /// turnProne: lying, the body turns toward the aim at PRONE_TURN_RATE, as far as its pads fit
+        public void TurnProne(in FighterMotionState m, ref double bodyYaw, double dt)
+        {
+            if (m.Stance != Stance.Prone) return;
+            double diff = MatchPrediction.WrapAngle(m.AimYaw - bodyYaw);
+            if (Math.Abs(diff) < 0.001) return;
+            double now = PadsDepth(in m, bodyYaw), max = MatchPrediction.ProneTurnRate * dt;
+            double step = diff < -max ? -max : diff > max ? max : diff;
+            for (int i = 0; i < 3; i++)
+            {
+                double yaw = MatchPrediction.WrapAngle(bodyYaw + step * (i == 0 ? 1 : i == 1 ? 0.5 : 0.25));
+                if (PadsDepth(in m, yaw) > Math.Max(Slop, now)) continue;
+                bodyYaw = yaw;
+                return;
+            }
+        }
+
+        double PadsDepth(in FighterMotionState m, double yaw)
+        {
+            Overlaps(in m, Stance.Prone, m.Position.x, m.Position.y, m.Position.z, yaw, 1, true);
+            return Deepest();
+        }
+
+        double PadsInRoom(in FighterMotionState m, double x, double y, double z, double yaw)
+        {
+            Overlaps(in m, Stance.Prone, x, y, z, yaw, 1, false);
+            return Deepest();
+        }
+
+        /// moveBody after its step, from where the step began: the pads' part of the move taken back, then the body kept out of
+        /// the others and out of the map
+        public void AfterStep(ref FighterMotionState m, in GVec3 from, double bodyYaw)
+        {
+            PadsBack(ref m, in from, bodyYaw);
+            KeepApart(ref m, in from, bodyYaw);
+            KeepOut(ref m, bodyYaw);
+        }
+
+        void PadsBack(ref FighterMotionState m, in GVec3 from, double yaw)
+        {
+            if (m.Stance != Stance.Prone || m.Position.Equals(from)) return;
+            double bx = from.x, by = from.y, bz = from.z, dx = (double)m.Position.x - bx, dy = (double)m.Position.y - by, dz = (double)m.Position.z - bz;
+            double most = Math.Max(PadsInRoom(in m, bx, by, bz, yaw), Slop);
+            if (PadsInRoom(in m, m.Position.x, m.Position.y, m.Position.z, yaw) <= most) return;
+            double lo = 0, hi = 1;
+            for (int i = 0; i < 10; i++)
+            {
+                double t = (lo + hi) * 0.5;
+                if (PadsInRoom(in m, bx + dx * t, by + dy * t, bz + dz * t, yaw) > most) hi = t; else lo = t;
+            }
+            GVec3 was = m.Position;
+            Push(ref m, bx + dx * lo - was.x, by + dy * lo - was.y, bz + dz * lo - was.z);
+            AlongGone(ref m, dx, dy, dz);
+            if (!m.Position.Equals(was)) Pushes++;
+        }
+
+        // nearOf: the others whose bodies reach within `extra` of the fighter's; their count
+        int CloseOf(in FighterMotionState m, double extra)
+        {
+            double mineReach = ReachOf(m.Stance, FighterMotion.StanceRadius(m.Stance)) + extra;
+            int n = 0;
+            for (int j = 0; j < otherCount; j++)
+            {
+                ref Other o = ref others[j];
+                if (!o.On) continue;
+                double dx = o.X - m.Position.x, dz = o.Z - m.Position.z, d = mineReach + ReachOf(o.Stance, o.R) + 0.001;
+                if (dx * dx + dz * dz > d * d || Math.Abs(o.Y - m.Position.y) > 3 + extra) continue;
+                close[n++] = j;
+            }
+            return n;
+        }
+
+        // keepApart: what the move made of an overlap with another is taken back at once, against its side flat, on top of it or
+        // under it along the way out; what was there before eases out at half its depth a tick, at most SOFT_PUSH, to the side;
+        // the velocity into the other goes. Where that is blocked, back along its own move as far as that frees it.
+        void KeepApart(ref FighterMotionState m, in GVec3 from, double yaw)
+        {
+            if (otherCount == 0) return;
+            double mx = (double)m.Position.x - from.x, my = (double)m.Position.y - from.y, mz = (double)m.Position.z - from.z;
+            int nn = CloseOf(in m, Math.Sqrt(mx * mx + my * my + mz * mz) + 2 * SoftPush);
+            if (nn == 0) return;
+            int n0 = PartsFor(in m, m.Stance, from.x, from.y, from.z, yaw, mine);
+            for (int i = 0; i < nn; i++)
+            {
+                found = 0;
+                BodyContacts(n0, ref others[close[i]], 1, 0, 0);
+                was[close[i]] = Deepest();
+            }
+            GVec3 at = m.Position;
+            bool touched = false;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int n = PartsFor(in m, m.Stance, m.Position.x, m.Position.y, m.Position.z, yaw, mine);
+                double px = 0, py = 0, pz = 0;
+                for (int i = 0; i < nn; i++)
+                {
+                    ref Other o = ref others[close[i]];
+                    ApartFrom(in m, ref o);
+                    found = 0;
+                    BodyContacts(n, ref o, awayX, awayZ, 0);
+                    int k = -1;
+                    for (int c = 0; c < found; c++)
+                        if (k < 0 || fd[c] > fd[k]) k = c;
+                    if (k < 0) continue;
+                    touched = true;
+                    double ox = fx[k], oy = fy[k], oz = fz[k], depth = fd[k] - (ox * px + oy * py + oz * pz);
+                    if (depth <= 0.0005) continue;
+                    double made = Math.Min(Math.Max(depth - was[close[i]], 0), depth);
+                    double soft = pass == 0 ? Math.Min((depth - made) * 0.5, SoftPush) : 0;
+                    double side = Math.Sqrt(ox * ox + oz * oz);
+                    GVec3 v = m.Velocity;
+                    if (Math.Abs(oy) < WallY)
+                    {
+                        double hx = ox / side, hz = oz / side, t = made / side + soft;
+                        px += hx * t;
+                        pz += hz * t;
+                        double into = -(v.x * hx + v.z * hz);
+                        if (into > 0) m.Velocity = new GVec3((float)(v.x + hx * into), v.y, (float)(v.z + hz * into));
+                    }
+                    else
+                    {
+                        px += ox * made; py += oy * made; pz += oz * made;
+                        double sx = ox, sz = oz, sl = side;
+                        if (sl < 0.3)
+                        {
+                            sx = awayX;
+                            sz = awayZ;
+                            sl = 1;
+                        }
+                        px += sx / sl * soft;
+                        pz += sz / sl * soft;
+                        double into = -(v.x * ox + v.y * oy + v.z * oz);
+                        if (into > 0) m.Velocity = new GVec3((float)(v.x + ox * into), (float)(v.y + oy * into), (float)(v.z + oz * into));
+                    }
+                }
+                if (py < 0 && m.OnFloor) py = 0;            // (the floor holds it: the push to the side stays)
+                if (Math.Sqrt(px * px + py * py + pz * pz) < 0.0001) break;
+                Push(ref m, px, py, pz);
+            }
+            // squeezed: back the way it came, as far as that frees it
+            if (touched && MadeAt(in m, nn, m.Position.x, m.Position.y, m.Position.z, yaw) > Slop)
+            {
+                double bx = from.x, by = from.y, bz = from.z, dx = m.Position.x - bx, dy = m.Position.y - by, dz = m.Position.z - bz;
+                double lo = 0, hi = 1;
+                for (int i = 0; i < 10; i++)
+                {
+                    double t = (lo + hi) * 0.5;
+                    if (MadeAt(in m, nn, bx + dx * t, by + dy * t, bz + dz * t, yaw) > Slop) hi = t; else lo = t;
+                }
+                Push(ref m, bx + dx * lo - m.Position.x, by + dy * lo - m.Position.y, bz + dz * lo - m.Position.z);
+                AlongGone(ref m, dx, dy, dz);
+            }
+            if (!m.Position.Equals(at)) Pushes++;
+        }
+
+        // madeAt: the deepest of the overlaps with the near others at (x, y, z) beyond what was
+        double MadeAt(in FighterMotionState m, int nn, double x, double y, double z, double yaw)
+        {
+            int n = PartsFor(in m, m.Stance, x, y, z, yaw, mine);
+            double worst = 0;
+            for (int i = 0; i < nn; i++)
+            {
+                found = 0;
+                BodyContacts(n, ref others[close[i]], 1, 0, 0);
+                worst = Math.Max(worst, Deepest() - was[close[i]]);
+            }
+            return worst;
+        }
+
+        // alongGone: the velocity along a move taken back goes
+        static void AlongGone(ref FighterMotionState m, double dx, double dy, double dz)
+        {
+            double l = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            GVec3 v = m.Velocity;
+            double along = l > 1e-6 ? (v.x * dx + v.y * dy + v.z * dz) / l : 0;
+            if (along > 0) m.Velocity = new GVec3((float)(v.x - dx / l * along), (float)(v.y - dy / l * along), (float)(v.z - dz / l * along));
+        }
+
+        // keepOut: out of anything of the map or a wall the body is in by more than FIT_SLOP, along each overlap's own way out, and
+        // the velocity into it goes; never across a wall and only further out, else it stays
+        void KeepOut(ref FighterMotionState m, double yaw)
+        {
+            double x = m.Position.x, y = m.Position.y, z = m.Position.z;
+            double tx = 0, ty = 0, tz = 0, before = 0;
+            for (int i = 0; i < 3; i++)
+            {
+                found = 0;
+                RoomContacts(PartsFor(in m, m.Stance, x + tx, y + ty, z + tz, yaw, mine), 0);
+                if (i == 0) before = Deepest();
+                double sx = 0, sy = 0, sz = 0;
+                for (int k = 0; k < found; k++)
+                {
+                    double depth = fd[k] - (fx[k] * sx + fy[k] * sy + fz[k] * sz);
+                    if (depth <= Slop + Hair) continue;
+                    sx += fx[k] * depth;
+                    sy += fy[k] * depth;
+                    sz += fz[k] * depth;
+                }
+                if (Math.Sqrt(sx * sx + sy * sy + sz * sz) < 0.0005) break;
+                tx += sx;
+                ty += sy;
+                tz += sz;
+            }
+            if (tx == 0 && ty == 0 && tz == 0) return;
+            if ((tx != 0 || tz != 0) && !WayClear(x, y, z, x + tx, z + tz, FighterMotion.StanceHeight(m.Stance))) return;
+            found = 0;
+            RoomContacts(PartsFor(in m, m.Stance, x + tx, y + ty, z + tz, yaw, mine), 0);
+            if (Deepest() > before - 0.0005) return;
+            Pushes++;
+            m.Position = new GVec3((float)(x + tx), (float)(y + ty), (float)(z + tz));
+            double l = Math.Sqrt(tx * tx + ty * ty + tz * tz), nx = tx / l, ny = ty / l, nz = tz / l;
+            GVec3 v = m.Velocity;
+            double into = -(v.x * nx + v.y * ny + v.z * nz);
+            if (into > 0) m.Velocity = new GVec3((float)(v.x + nx * into), (float)(v.y + ny * into), (float)(v.z + nz * into));
+        }
+
+        // The mover's move_and_collide of a push: along (dx, dy, dz) as far as the capsule stays out of the map and the walls (what it
+        // leans on already is no stop: it may stay as deep in it).
+        void Push(ref FighterMotionState m, double dx, double dy, double dz)
+        {
+            double x = m.Position.x, y = m.Position.y, z = m.Position.z;
+            double r = FighterMotion.StanceRadius(m.Stance), h = FighterMotion.StanceHeight(m.Stance);
+            Gather(x, y, z);
+            double go = 1;
+            if (!Free(x, y, z, dx, dy, dz, 1, r, h))
+            {
+                double lo = 0, hi = 1;
+                for (int i = 0; i < 8; i++)
+                {
+                    double t = (lo + hi) * 0.5;
+                    if (Free(x, y, z, dx, dy, dz, t, r, h)) lo = t; else hi = t;
+                }
+                go = lo;
+            }
+            m.Position = new GVec3((float)(x + dx * go), (float)(y + dy * go), (float)(z + dz * go));
+        }
+
+        bool Free(double x, double y, double z, double dx, double dy, double dz, double t, double r, double h)
+        {
+            const double Lean = 0.0001;
+            double ax = x + dx * t, ay = y + dy * t, az = z + dz * t;
+            for (int i = 0; i < nearCount; i++)
+            {
+                ref Box b = ref boxes[near[i]];
+                if (b.LowX > ax + r || b.HighX < ax - r || b.LowZ > az + r || b.HighZ < az - r || b.LowY > ay + h || b.HighY < ay) continue;
+                if (!Touch(ref b, ax, ay + r, ay + h - r, az, r, out _, out _, out _, out double depth) || depth <= Lean) continue;
+                Touch(ref b, x, y + r, y + h - r, z, r, out _, out _, out _, out double at);
+                if (depth > at + Lean) return false;
+            }
+            return true;
+        }
+    }
+
+    /// The phone's own shots as they are shown ahead of the room's word (MatchPrediction's head, THE OWN SHOTS AHEAD): each once,
+    /// on the input tick the prediction first fires it, and which of them the room has told, moved or refused since. MatchClient
+    /// asks for each tick it sends (Sent) and each snapshot its own fighter takes (Taken, Refused), and pairs the room's SHOTs
+    /// with them (Told). Allocates nothing.
+    public sealed class MatchOwnShots
+    {
+        /// A shot the prediction fires within this many ticks of the tick another was shown on, which it no longer has anywhere, is
+        /// that one, moved: the trigger pressed once and shown once.
+        public const int MostMoved = 12;
+        /// room.js LATE_KEEP: what a tick asks for still counts this many ticks late. A SHOT that far behind is still the one shown,
+        /// and a shot without one is refused then.
+        public const int MostLate = 30;
+        /// So many refused with none of the room's in between: it does not fire as this phone thinks. The next ones are shown with
+        /// the room's word again, until it tells one.
+        public const int MostRefused = 2;
+        /// The most that wait (the quickest gun's, every fifth tick, over MatchPrediction.MostAhead and MostLate).
+        public const int MostWaiting = 32;
+
+        struct Waiting
+        {
+            public MatchOwnShot Shot;
+            public long At;             // the tick the prediction fires it on now
+        }
+
+        readonly MatchPrediction prediction;
+        readonly Waiting[] waiting = new Waiting[MostWaiting];      // the oldest first
+        int count, refusedInARow, made;
+        long ack = -1;
+
+        /// The shots of `prediction` (null: none is ever shown ahead).
+        public MatchOwnShots(MatchPrediction prediction) => this.prediction = prediction;
+
+        /// The shots shown whose SHOT the room has not told yet.
+        public int Count => count;
+        /// Counts: shots shown ahead; those a snapshot moved to another tick; the room's SHOTs that were shown before, and those
+        /// that were not; the shots shown that the room refused.
+        public int Shown => made;
+        public int Moved { get; private set; }
+        public int ToldShown { get; private set; }
+        public int ToldNew { get; private set; }
+        public int RefusedCount { get; private set; }
+
+        /// A shot through a bolt action's scope waits for the room's word: the player's sight comes down with the shot, but the
+        /// room must still have it up should the shot's tick come late (without it the bullet flies wide).
+        public bool HoldsScope
+        {
+            get
+            {
+                for (int i = 0; i < count; i++)
+                    if (waiting[i].Shot.Line.Ads && Scoped(waiting[i].Shot.Weapon)) return true;
+                return false;
+            }
+        }
+
+        static bool Scoped(byte weapon) => Weapons.Def(MatchProtocol.WeaponIds[weapon]).Scope == "sniper";
+
+        /// A new match, a new socket, a new round: nothing waits (and the counts go on).
+        public void Forget()
+        {
+            count = 0;
+            refusedInARow = 0;
+            ack = -1;
+        }
+
+        /// The prediction was just given input tick `seq` (MatchPrediction.Sent): true when a shot goes on it that was not shown
+        /// yet: `shot`, to be shown now.
+        public bool Sent(uint seq, out MatchOwnShot shot)
+        {
+            shot = default;
+            if (prediction == null || !prediction.ShotAt(seq, out MatchShotLine line)) return false;
+            for (int i = 0; i < count; i++)
+            {
+                ref Waiting w = ref waiting[i];
+                if (w.Shot.Weapon != line.Weapon || Stands(in w, seq) || Math.Abs(seq - (long)w.Shot.Seq) > MostMoved) continue;
+                if (w.At != seq) Moved++;
+                w.At = seq;
+                return false;
+            }
+            if (refusedInARow >= MostRefused) return false;
+            if (count == MostWaiting) Remove(0);
+            made++;
+            shot = new MatchOwnShot { Seq = seq, Weapon = line.Weapon, Id = made, Line = line };
+            waiting[count].Shot = shot;
+            waiting[count].At = seq;
+            count++;
+            return true;
+        }
+
+        /// The prediction took a snapshot (its ack_seq): where it fires the waiting ones now, stepped again from there.
+        public void Taken(uint ackSeq)
+        {
+            ack = ackSeq == MatchProtocol.NoSeq ? -1 : ackSeq;
+            if (prediction == null || !prediction.Predicting) return;
+            long end = prediction.NewestSeq + 1L;
+            for (int i = 0; i < count; i++)
+            {
+                ref Waiting w = ref waiting[i];
+                if (Stands(in w, end)) continue;
+                long from = Math.Max(ack + 1, (long)w.Shot.Seq - MostMoved), to = Math.Min(end - 1, (long)w.Shot.Seq + MostMoved);
+                if (i > 0) from = Math.Max(from, waiting[i - 1].At + 1);
+                for (long q = from; q <= to; q++)
+                {
+                    if (!prediction.ShotAt((uint)q, out MatchShotLine line) || line.Weapon != w.Shot.Weapon || Another(i, q)) continue;
+                    w.At = q;
+                    Moved++;
+                    break;
+                }
+            }
+        }
+
+        /// One shown that the room went past without firing it (Taken's ack, MostLate ticks on): true once for each, `shot` as it
+        /// was shown.
+        public bool Refused(out MatchOwnShot shot)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (ack - waiting[i].Shot.Seq < MostLate) continue;
+                shot = waiting[i].Shot;
+                Remove(i);
+                refusedInARow++;
+                RefusedCount++;
+                return true;
+            }
+            shot = default;
+            return false;
+        }
+
+        /// The room told a shot of the player's own with `weapon`, fired on input tick `seq` (a SHOT, Mine): true when it was shown
+        /// already, `shot` as it was shown; it waits no more.
+        public bool Told(long seq, byte weapon, out MatchOwnShot shot)
+        {
+            refusedInARow = 0;
+            int at = -1;
+            for (int i = 0; i < count && at < 0; i++)
+                if (waiting[i].At == seq && waiting[i].Shot.Weapon == weapon) at = i;
+            // else the oldest that fits: its tick came late to the room, or the room fired a little sooner than the prediction had it
+            // (two shots of a gun are never closer than its interval: it is no other)
+            for (int i = 0; i < count && at < 0; i++)
+            {
+                ref Waiting w = ref waiting[i];
+                if (w.Shot.Weapon != weapon) continue;
+                if (seq > w.At ? seq - w.Shot.Seq <= MostLate : w.At - seq < Apart(weapon)) at = i;
+            }
+            if (at < 0)
+            {
+                ToldNew++;
+                shot = default;
+                return false;
+            }
+            shot = waiting[at].Shot;
+            Remove(at);
+            ToldShown++;
+            return true;
+        }
+
+        // the ticks between two shots of a weapon with the trigger held
+        int Apart(byte weapon) => (int)Math.Ceiling(prediction.NumbersOf(weapon).Interval * MatchProtocol.TickHz - 1e-6);
+
+        // the prediction still fires a waiting one where it was last, before tick `end` and after what the room has stepped
+        bool Stands(in Waiting w, long end) => w.At > ack && w.At < end && prediction.ShotAt((uint)w.At, out _);
+
+        // another of those waiting is the shot on tick `q` (the ones before `i` are earlier: Taken)
+        bool Another(int i, long q)
+        {
+            for (int k = i + 1; k < count; k++)
+                if (waiting[k].At == q) return true;
+            return false;
+        }
+
+        void Remove(int i)
+        {
+            count--;
+            for (int k = i; k < count; k++) waiting[k] = waiting[k + 1];
+        }
     }
 }
