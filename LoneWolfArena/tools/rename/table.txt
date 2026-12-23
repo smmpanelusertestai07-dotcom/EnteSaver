@@ -10,10 +10,11 @@
 #
 # THE FIELDS
 #   files    path patterns under LoneWolfArena/ (one that starts with "/": from the repository's root); not = the same, left out
-#   in       for C# files: string, comment, code (default: anywhere); path: the file's own name
+#   in       for C# files: string, comment, code (default: anywhere); hex: a text that stands there as hex digits; path: the file's own name
 #   what     a regular expression; line = the whole line must match this too
 #   becomes  the new text. @NAME@ @Name@ @Joined@ @joined@ @SHORT@ @package@ @domain@ @cert@ @api@ ... are the new values; one that
-#            ends in "~" is written as the old one was there (capitals, a line end inside, escaped dots, "a" or "an"); \1 a group
+#            ends in "~" is written as the old one was there (capitals, a line end inside, escaped dots, "a" or "an"); \1 a group;
+#            @domain_alone~@ for a pattern: the domain, but not where the package holds the same letters
 #   words    of a LOOK row: small letters; one of them is in everything the row finds (how the program finds its way fast)
 #   stays    of a WORDS row: "yes" = it holds no wolf's word, so without a new one it stays and nothing is open
 #   most     of a WORDS row: how many characters the new one may have (how much room its screens give it)
@@ -110,8 +111,8 @@ why = files of the old game's phones, some signed: they must read as they were w
 [signed and hashed samples]
 do = KEEP
 all = yes
-files = Unity/Goldens/Crypto/** Unity/Goldens/Core/** Unity/Goldens/Lan/** Unity/Goldens/Relay/relay_mqtt.txt Unity/Goldens/Relay/voice.txt
-why = samples with their signature, hash or bytes on the wire beside them: the labels and topics in them stay (section 5)
+files = Unity/Goldens/Crypto/** Unity/Goldens/Core/** Unity/Goldens/Lan/** Unity/Goldens/Relay/relay_mqtt.txt Unity/Goldens/Save/filestore.json
+why = samples with their signature, hash, sealed or saved bytes beside them: the words, labels and topics in them stay
 
 [port notes of the old game's files]
 do = KEEP
@@ -319,10 +320,10 @@ why = the test moves the first live server of the app's list to another name: it
 do = CHANGE
 files = Unity/Assets/WolfArena/Tests/Server/OpenPlacesTests.cs
 what = (?P<h>\(\?:https\?\|wss\?\)://\|)(?P<n>workers\\\\\.dev)\)
-becomes = \g<h>\g<n>|@domain~@)
+becomes = \g<h>\g<n>|@domain_alone~@)
 once = yes
-done = workers\\\\\.dev\|@domain.@\)
-why = the test that lists every address in the code knows the new domain too
+done = workers\\\\\.dev\|(?:\(\?<![^()|]+\))?@domain.@(?:\(\?![^()|]+\))?\)
+why = the test that lists every address in the code knows the new domain too (a package that holds the domain is no address)
 
 [places that name an address: the update link]
 do = CHANGE
@@ -577,6 +578,25 @@ do = KEEP
 files = Unity/**
 what = app_userdata/Wolf Arena
 why = where the old game keeps its files
+
+[a sealed sample's words]
+do = KEEP
+files = Unity/Goldens/** Unity/Assets/WolfArena/Tests/**
+what = Wolf(?: Arena)?(?= (?:\u2713|\\u2713))
+why = a message with letters of every kind that the old game sealed: its sealed bytes stand beside it, so its words stay
+
+[a sealed session file's texts]
+do = KEEP
+files = Unity/Goldens/Relay/session_file.txt
+in = hex
+what = (?s).+
+why = what the old game wrote into a session file: the sealed file stands beside it (the relay's address in the file's first line is the game's own and changes)
+
+[a player's name in a saved profile]
+do = KEEP
+files = Unity/Goldens/Save/**
+what = (?<="name": ")NIGHT ALPHA(?=")
+why = how a player of the old game had named himself: the profile he saved is signed
 
 [a text whose width is measured with the old game's fonts]
 do = KEEP

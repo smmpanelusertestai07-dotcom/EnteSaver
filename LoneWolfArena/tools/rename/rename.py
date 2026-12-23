@@ -21,8 +21,8 @@ finds the places by what stands there (never by line number), and stops at any p
 So after a merge it is simply run again: it changes what is new, leaves what is done, and names what it does not know.
 
 HOW IT IS WRITTEN: a place keeps its own way of writing: TWO WORDS, Two Words, two words, TwoWords, twowords,
-Two%20Words, a phrase that a line end parts, a package with dots, slashes or escaped dots. "a" and "an" before the name
-follow the new word.
+Two%20Words, a phrase that a line end parts, a package with dots, slashes or escaped dots, a text as the hex digits of its
+bytes (some goldens hold what the old game said in this way). "a" and "an" before the name follow the new word.
 What it never touches: file and folder names, .meta files (so every GUID stays), line endings, encodings and a file's
 own rights. Only this folder's files name the old words after a run.
 
@@ -34,6 +34,7 @@ import argparse
 import bisect
 import collections
 import configparser
+import functools
 import json
 import os
 import re
@@ -97,6 +98,8 @@ class New:
             raise Wrong("--package: %s is not ours to use" % package)
         if not DOMAIN_RE.fullmatch(domain) or len(domain) > 200:
             raise Wrong("--domain: the bare domain in lower case, as example.com (no https://, no slash)")
+        if package == domain:
+            raise Wrong("--package: the same text as the domain; a package has its words the other way round (example.com -> com.example...)")
         if cert is not None:
             cert = cert.replace(":", "").strip().lower()
             if not re.fullmatch(r"[0-9a-f]{64}", cert):
@@ -198,6 +201,7 @@ class Places:
         return self.re.fullmatch(path) is not None
 
 
+KINDS = {"code", "string", "comment", "text", "hex"}      # which part of a file a place is in (class Kinds)
 MACRO = re.compile(r"@([A-Za-z._]+~?)@")
 PIECE = re.compile(r"@([A-Za-z._]+~?)@|\\g<(\w+)>|\\(\d)|\\([nt\\])")
 
@@ -219,8 +223,8 @@ class Row:
         self.fields = fields
         self.files = Places(fields.get("files", ""))
         self.but = Places(fields.get("not", ""))
-        self.kinds = set(fields.get("in", "code string comment text").split())
-        bad = self.kinds - {"code", "string", "comment", "text", "path"}
+        self.kinds = set(fields["in"].split()) if "in" in fields else KINDS
+        bad = self.kinds - KINDS - {"path"}
         if bad:
             raise Wrong("%s [%s]: in: %s" % (TABLE, name, ", ".join(sorted(bad))))
         self.whole = fields.get("all") == "yes"
@@ -306,6 +310,9 @@ class Row:
             return dotted(there, new.package.upper() if there.isupper() else new.package)
         if key == "domain~":
             return dotted(there, new.domain)
+        if key == "domain_alone~":          # (in a pattern: not where it is a part of the package)
+            before, held, after = new.package.partition(new.domain)
+            return dotted(there, new.domain if not held else "(?<!%s)%s" % (before, new.domain) if before else "%s(?!%s)" % (new.domain, after))
         if key == "host~":                  # (the server's own part and the domain each in the case they had)
             own, dot, rest = new.hosts[match.group("w").lower()].partition(".")
             tail = there[len("wa-") + len(match.group("w")):]
@@ -451,15 +458,20 @@ CSHARP = re.compile(r"""
 
 
 class Kinds:
-    """Which part of a C# file a place is in: "code", "string" or "comment"; any other file is "text"."""
+    """Which part of a C# file a place is in: "code", "string" or "comment"; any other file is "text", and a text that
+    stands in a file as hex digits is "hex"."""
 
-    def __init__(self, path, text):
+    def __init__(self, path, text, coded):
         self.text, self.starts, self.spans = text, None, []
-        self.csharp = path.endswith(".cs")
+        self.only = "hex" if coded else None if path.endswith(".cs") else "text"
+
+    def fits(self, row, index):
+        """Whether the row holds for this part. (A row for a part of C# files holds for the whole of any other file.)"""
+        return row.kinds == KINDS or self.only == "text" and row.kinds != {"hex"} or self.at(index) in row.kinds
 
     def at(self, index):
-        if not self.csharp:
-            return "text"
+        if self.only:
+            return self.only
         if self.starts is None:
             self.starts = []
             for m in CSHARP.finditer(self.text):
@@ -543,9 +555,21 @@ def parts_near(words, text, low):
     return out
 
 
-def one_text(path, text, rows, words, work, once):
-    """Applies the rows, in the table's order, to one file's text: the new text, and the places into `work`."""
-    kinds, taken, edits = Kinds(path, text), Taken(), []
+# a text written as hex digits, two for each byte (in small or in capital letters)
+HEX = re.compile(r"(?<![0-9A-Za-z])(?:(?:[0-9a-f]{2}){4,}|(?:[0-9A-F]{2}){4,})(?![0-9A-Za-z])")
+NO_TEXT = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\udc80-\udcff]")    # what no text has: bytes, a length before a text
+
+
+@functools.lru_cache(None)
+def in_hex(words):
+    """These words (given in small letters) as hex digits: in small letters, in capitals, and with a capital first."""
+    return tuple(sorted({form(w).encode().hex() for w in words for form in (str.lower, str.upper, str.capitalize)}))
+
+
+def one_text(path, text, rows, words, work, once, at=None):
+    """Applies the rows, in the table's order, to one file's text: the new text, and the places into `work`. `at`: this
+    text stands in that line of the file as hex digits."""
+    kinds, taken, edits = Kinds(path, text, at is not None), Taken(), []
     low, parts = text.lower(), {}
 
     def found(row):
@@ -560,9 +584,22 @@ def one_text(path, text, rows, words, work, once):
             yield from row.what.finditer(text, a, b)
     lines = [0] + [m.end() for m in re.finditer("\n", text)]
 
-    def number(index):
-        return bisect.bisect_right(lines, index)
+    def show(a, b):
+        return ("" if at is None else "in hex: ") + shown(text, a, b)
 
+    def number(index):
+        return bisect.bisect_right(lines, index) if at is None else at
+
+    if at is None and any(w in low for w in in_hex(words)):
+        for m in HEX.finditer(text):
+            inner = bytes.fromhex(m[0]).decode("utf-8", "surrogateescape")
+            if any(w in inner.lower() for w in words):
+                new = one_text(path, inner, rows, words, work, once, number(m.start()))
+                if new != inner and NO_TEXT.search(inner):
+                    work.unknown.append("%s:%d: in bytes, where a longer or shorter word does not fit: %s" % (path, number(m.start()), shown(inner, 0, 60)))
+                elif new != inner:
+                    new = new.encode("utf-8", "surrogateescape").hex()
+                    edits.append((*m.span(), new.upper() if m[0].isupper() else new))
     for row in rows:
         if row.do == "LOOK" or row.what is None or "path" in row.kinds or path not in row.files or path in row.but:
             continue
@@ -571,14 +608,14 @@ def one_text(path, text, rows, words, work, once):
             for m in made:
                 taken.take(*m.span())
                 once[row.name + " done"].append("%s:%d" % (path, number(m.start())))
-                work.kept.append(Place(path, number(m.start()), row, shown(text, *m.span()), None))
+                work.kept.append(Place(path, number(m.start()), row, show(*m.span()), None))
             if made and row.once:
                 continue
         for m in found(row):
             a, b = m.span()
             if (a == b and row.becomes is None) or not taken.free(a, b):
                 continue
-            if len(row.kinds) < 4 and kinds.at(a) not in row.kinds and kinds.csharp:
+            if not kinds.fits(row, a):
                 continue
             if row.line is not None and not row.line.search(line_at(text, a)):
                 continue
@@ -586,10 +623,10 @@ def one_text(path, text, rows, words, work, once):
             if row.once:
                 once[row.name].append("%s:%d" % (path, number(a)))
             if row.do == "KEEP" or (row.stays and row.open):
-                work.kept.append(Place(path, number(a), row, shown(text, a, b), None))
+                work.kept.append(Place(path, number(a), row, show(a, b), None))
                 continue
             if row.open:
-                work.open.append(Place(path, number(a), row, shown(text, a, b), None))
+                work.open.append(Place(path, number(a), row, show(a, b), None))
                 continue
             new = row.new_text(m)
             start = a
@@ -604,15 +641,15 @@ def one_text(path, text, rows, words, work, once):
                         start = before.start()
             if new != text[start:b]:
                 edits.append((start, b, new))
-                work.changed.append(Place(path, number(a), row, shown(text, start, b), new))
+                work.changed.append(Place(path, number(a), row, show(start, b), new))
     for row in rows:
         if row.do != "LOOK" or "path" in row.kinds or path not in row.files or path in row.but:
             continue
         for m in found(row):
-            if len(row.kinds) < 4 and kinds.at(m.start()) not in row.kinds and kinds.csharp:
+            if not kinds.fits(row, m.start()):
                 continue
             if not taken.covers(*m.span()):
-                work.unknown.append("%s:%d: %s" % (path, number(m.start()), shown(text, *m.span())))
+                work.unknown.append("%s:%d: %s" % (path, number(m.start()), show(*m.span())))
     edits.sort()
     out, last = [], 0
     for a, b, new in edits:
@@ -657,6 +694,7 @@ def look(root, rows):
     paths = [r for r in rows if r.do in ("KEEP", "LOOK") and "path" in r.kinds and not r.whole]
     need = [r for r in rows if r.what is not None and "path" not in r.kinds]
     words = tuple(sorted({w for r in need for w in r.words}))
+    coded = in_hex(words)
     for path in files:
         if path.startswith(OWN):
             continue
@@ -684,7 +722,7 @@ def look(root, rows):
             continue
         low = text.lower()
         mine = [r for r in need if path in r.files and path not in r.but]
-        if not any(w in low for w in words) and all(r.wide or r.do == "LOOK" for r in mine):
+        if all(r.wide or r.do == "LOOK" for r in mine) and not any(w in low for w in words) and not any(w in low for w in coded):
             continue
         new = one_text(path, text, mine, words, work, once)
         if new != text:

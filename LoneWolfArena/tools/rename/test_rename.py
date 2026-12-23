@@ -200,6 +200,65 @@ class HowItIsWritten(unittest.TestCase):
         t.becomes(GAME + "server/dl/test/x.mjs", r"""'WolfArena-1.14.0.apk' `/${T}/WolfArena-1.0.0.apk` /WolfArena-1\.1\.apk/ "WolfArena.apk" 'Unity/Assets/WolfArena/Scripts/X.cs'""" + "\n",
                   r"""'SampleNamed-1.14.0.apk' `/${T}/SampleNamed-1.0.0.apk` /SampleNamed-1\.1\.apk/ "SampleNamed.apk" 'Unity/Assets/WolfArena/Scripts/X.cs'""" + "\n")
 
+    def test_a_package_that_holds_the_domain_is_no_address(self):
+        """The app's own test counts every text that names an address: com.sample.app is none, dl.sample.app is one."""
+        path = SCRIPTS.replace("Scripts", "Tests") + "Server/OpenPlacesTests.cs"
+        row = "places that name an address: what an address is"
+        line = '(Address, new Regex("\\"[^\\"\\\\n]*(?:(?:https?|wss?)://|workers\\\\.dev%s)[^\\"\\\\n]*\\"")),\n'
+        for package, domain, more in (("com.sample.app", "sample.app", "|(?<!com\\\\.)sample\\\\.app"), ("sample.app.game", "sample.app", "|sample\\\\.app(?!\\\\.game)"),
+                                      ("app.sample", "sample.app", "|sample\\\\.app")):
+            values = ["--name", "SAMPLE NAMED", "--short", "SAMPLE", "--package", package, "--domain", domain]
+            t = Tree(self, row)
+            t.becomes(path, line % "", line % more, values=values)
+            t.run("--write", values=values, code=0)
+            self.assertEqual(t.text(path), line % more)
+            found = re.compile((line % more).split('Regex("')[1].rsplit('")', 1)[0].replace('\\"', '"').replace("\\\\", "\\"))
+            self.assertIsNone(found.search('"%s"' % package))
+            self.assertIsNotNone(found.search('"dl.%s"' % domain))
+        said = Tree(self, row).run("--check", values=["--name", "AB CD", "--short", "AB", "--package", "ab.cd", "--domain", "ab.cd"], code=2)
+        self.assertIn("--package", said)
+
+    def test_a_text_that_a_golden_holds_in_hex(self):
+        """What the old game said stands in some goldens as the bytes of its text: they are read, and written again as they were."""
+        t = Tree(self, "name", "word: the mode")
+        path = GAME + "Unity/Goldens/Relay/new.txt"
+        line = "const\tname=NOTE\ttext_hex=%s\tafter=%s\n"
+        t.becomes(path, line % ("ALLOW IT FOR WOLF ARENA IN SETTINGS".encode().hex(), '{"mode":"LONE WOLF","x":"\u2713"}'.encode().hex().upper()),
+                  line % ("ALLOW IT FOR SAMPLE NAMED IN SETTINGS".encode().hex(), '{"mode":"TRIAL MODE","x":"\u2713"}'.encode().hex().upper()),
+                  words="mode | LONE WOLF | TRIAL MODE\n")
+
+    def test_hex_that_holds_an_old_word_no_row_knows(self):
+        t = Tree(self, "name")
+        path = GAME + "Unity/Goldens/Relay/new.txt"
+        t.put(path, "first line\nx_hex=%s\n" % b"a wolf here".hex())
+        said = t.run("--check", code=1)
+        self.assertIn(path + ":2", said)
+        self.assertIn("a wolf here", said)
+        # bytes with a length of their own before the text: a longer or shorter name would not fit into them
+        t.put(path, "x_hex=%s\n" % b"\x00\x0aWOLF ARENA\x01".hex())
+        self.assertIn(path + ":1", t.run("--check", code=1))
+        # hex digits that are no text of ours, and a word that is there by chance between two bytes
+        t.put(path, "sum=%s\nx=%s\n" % ("0123456789abcdef" * 4, "a" + b"WOLF".hex() + "b"))
+        t.run("--check", code=0)
+
+    def test_the_words_of_a_sealed_sample_stay(self):
+        """A packet that the old game sealed or signed holds these words: beside it they stay as they were."""
+        t = Tree(self, "a sealed sample's words", "name")
+        code = 'static string Text() => "Wolf Arena \\u2713 \\u0928";   // WOLF ARENA\n'
+        t.becomes(SCRIPTS.replace("Scripts", "Tests") + "Net.Protocol/T.cs", code, code.replace("WOLF ARENA", "SAMPLE NAMED"))
+        for text in ("x_hex=%s\n" % "Wolf Arena \u2713 \u0928".encode().hex(), "x_hex=%s\n" % '{"x":"Wolf \u2713"}'.encode().hex()):
+            t.becomes(GAME + "Unity/Goldens/Relay/new.txt", text, text)
+        # the old game's session file: what it sealed stays as it is, but the line that names the game's own relay goes with it
+        t = Tree(self, "a sealed session file's texts", "addresses", "word: the mode")
+        head, sealed = "meta\trelay=wss://%s/mqtt\n", "json_hex=%s\n" % b'{"mode":"LONE WOLF","relay":"wss://wa-relay.wolfarena.workers.dev/mqtt"}'.hex()
+        t.becomes(GAME + "Unity/Goldens/Relay/session_file.txt", head % "wa-relay.wolfarena.workers.dev" + sealed,
+                  head % "relay.sample-named.example" + sealed, words="mode | LONE WOLF | TRIAL MODE\n")
+        t = Tree(self, "a player's name in a saved profile", "word: the outfit")
+        saved = '{"name": "NIGHT ALPHA", "bundle": "wolf"}\n'
+        t.put(GAME + "Unity/Goldens/Save/new.json", saved)
+        t.run("--write", words="outfit | NIGHT ALPHA | NIGHT SAMPLE\n", code=1)        # (the id beside it has its own row in the whole table)
+        self.assertEqual(t.text(GAME + "Unity/Goldens/Save/new.json"), saved)
+
 
 class TheFiles(unittest.TestCase):
     """What a run leaves as it was."""
@@ -445,7 +504,7 @@ class TheTable(unittest.TestCase):
     """table.txt and words.sample.txt themselves."""
 
     def test_every_row_has_its_reason_and_reads_with_any_name(self):
-        for name, short, package, domain in (("AB CD", "AB", "ab.cd", "ab.cd"), ("SAMPLE NAMED", "SAMPLE", "com.sample.named", "sample-named.example"),
+        for name, short, package, domain in (("AB CD", "AB", "cd.ab", "ab.cd"), ("SAMPLE NAMED", "SAMPLE", "com.sample.named", "sample-named.example"),
                                              ("EXTRAORDINARY SOMETHING", "EXTRAORDINARY", "example.extraordinary.something.game", "extraordinary-something.co.example")):
             rows = rename.read_table(os.path.join(HERE, rename.TABLE), rename.New(name, short, package, domain, CERT))
             self.assertGreater(len(rows), 50)
