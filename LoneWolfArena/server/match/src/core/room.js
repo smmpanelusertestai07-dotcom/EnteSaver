@@ -205,6 +205,7 @@ export class MatchRoom {
     this.createdAt = host.now();
     this.firstJoin = -1;
     this.lateTicks = 0;
+    this.skips = new Window(this.lim.WINDOW_S);     // the ticks the room itself skipped of late (_stoodStill)
     this.endAt = -1;
     this.resultSent = false;
     this.finished = false;          // over, its sockets closed (closed() is the host's call)
@@ -269,7 +270,7 @@ export class MatchRoom {
    * ticket is the new socket refused. Sockets with no ticket never keep a ticket holder out.
    */
   open(conn) {
-    const now = this.host.now();
+    const now = this._clock();
     if (this.finished) return this._kick(new Conn(conn, now, this.lim), this.closedKick, '');
     let waiting = 0, silent = null;
     for (const c of this.conns.values()) {        // (in the order they opened)
@@ -292,7 +293,7 @@ export class MatchRoom {
   }
 
   _message(c, data, text) {
-    const now = this.host.now();
+    const now = this._clock();
     c.lastRx = now;
     if (text || typeof data === 'string') return this._kick(c, KICK.BAD_MESSAGE, 'a text frame');
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
@@ -358,27 +359,18 @@ export class MatchRoom {
     if (!c) return;
     this.conns.delete(conn);
     c.closed = true;
-    if (c.player && c.player.conn === c) this._away(c.player, this.host.now());
+    if (c.player && c.player.conn === c) this._away(c.player, this._clock());
   }
 
-  /** The timer's call: steps the ticks that are due (at most CATCH_UP), then the timeouts. */
+  /** The timer's call: steps the ticks that are due (at most CATCH_UP: _clock), then the timeouts. */
   wake() {
     if (this.finished) return;
-    if (this._guard(() => this._wake(this.host.now()))) this._schedule();
+    if (this._guard(() => this._wake(this._clock()))) this._schedule();
   }
 
   _wake(now) {
-    const due = Math.floor(((now - this.t0) * TICK_HZ) / 1000 + 1e-6);    // (a timer exactly on time is due)
-    let n = 0;
-    while (this.tick < due && n < LIMITS.CATCH_UP) {
-      this._step(this.tick + 1, now);
-      n++;
-    }
-    if (this.tick < due) {                        // a stall: the rest is skipped and counted
-      const skipped = due - this.tick;
-      this.lateTicks += skipped;
-      this.t0 += (skipped * 1000) / TICK_HZ;
-    }
+    const due = this._due(now);
+    while (this.tick < due) this._step(this.tick + 1, now);
     this._timeouts(now);
     this._flush(now, true);
     this._persist(now);
@@ -405,6 +397,32 @@ export class MatchRoom {
   }
 
   // ------------------------------------------------------------ the loop
+
+  /**
+   * The time now, ms, for whatever the room does next. The machine stands still for a moment now and then (a garbage
+   * collection, a neighbour on the same computer, a copy of its disk): then the loop is behind. A message that waited
+   * is as often the first to find it so as the timer is, so every call asks here.
+   */
+  _clock() {
+    const now = this.host.now();
+    if (this.t0 >= 0 && !this.finished) {
+      const skipped = this._due(now) - this.tick - LIMITS.CATCH_UP;
+      if (skipped > 0) this._stoodStill(skipped, now);
+    }
+    return now;
+  }
+
+  /** The tick the loop should be at (a timer exactly on time is due). */
+  _due(now) {
+    return Math.floor(((now - this.t0) * TICK_HZ) / 1000 + 1e-6);
+  }
+
+  /** The room is more than CATCH_UP ticks behind: the rest is skipped, and counted. */
+  _stoodStill(skipped, now) {
+    this.lateTicks += skipped;
+    this.t0 += (skipped * 1000) / TICK_HZ;
+    this.skips.add(now, skipped);
+  }
 
   _schedule() {
     if (this.finished) return;
@@ -801,12 +819,12 @@ export class MatchRoom {
     for (let i = 0; i < msg.count; i++) {
       if (!p.conn) return;                       // kicked on the way
       const s = msg.seq + i, t = msg.ticks[i], k = s % RING;
+      const rel = s - p.nextSeq;
       if (p.recv[k] === s) {
         p.counts.duplicate++;
-        this._badTick(p, now);
+        this._badTick(p, rel, now);
         continue;
       }
-      const rel = s - p.nextSeq;
       if (rel < 0) {
         if (s > p.recv[k]) p.recv[k] = s;        // (a far older one must not make a newer one look new)
         p.counts.late++;
@@ -823,7 +841,7 @@ export class MatchRoom {
       if (rel >= LIMITS.QUEUE || p.queue.size >= LIMITS.QUEUE) {
         p.counts.early++;
         p.qflags |= Q_EARLY;
-        this._badTick(p, now);
+        this._badTick(p, rel, now);
         continue;
       }
       p.recv[k] = s;
@@ -854,8 +872,16 @@ export class MatchRoom {
     if (l.length > LIMITS.LATE_ASKS) l[1].presses |= l.shift().presses;
   }
 
-  /** Early and duplicate ticks: more than BAD_TICKS within WINDOW_S is no honest phone. */
-  _badTick(p, now) {
+  /**
+   * Early and duplicate ticks: more than BAD_TICKS within WINDOW_S is no honest phone. rel: how far this one is ahead
+   * of the tick the room steps next. What the room skipped itself is not held against a phone: its clock went on while
+   * the machine stood still, so its ticks are that much further ahead, until a snapshot tells it so and it goes back
+   * (a round trip; over ticks still on their way, which come twice then). None of those counts, for as long as a tick
+   * counts at all; one further ahead than that counts as ever, and all of them are dropped as ever.
+   */
+  _badTick(p, rel, now) {
+    const lost = this.skips.add(now, 0);
+    if (lost > 0 && rel < LIMITS.QUEUE + LIMITS.CATCH_UP + lost) return;
     const n = p.bad.add(now);
     if (n > this.lim.BAD_TICKS && p.conn) this._kick(p.conn, KICK.IMPOSSIBLE, `${n} early or duplicate input ticks in ${this.lim.WINDOW_S} s`);
   }
