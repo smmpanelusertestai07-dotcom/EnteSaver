@@ -329,7 +329,7 @@ Image.load_svg_from_buffer), ported to C# so the payment QR has the Godot game's
   Compiled into the game's code (libil2cpp.so, named above).
 
 Resources/Audio/: the gun shots (*_shot, *_shot_2, *_shot_3), the steps (footstep_*), the bullet hits (impact_*), explosion, punch_hit
-  Made for this game from free recordings: the gun shots from The Free Firearm Sound Effects Library by Still North Media,
+  Made for this game from free recordings: the gun shots from Still North Media's library of firearm sound effects,
   their mechanics, the steps, the bullet hits, the blast and the punch from the USC Sound Effect Archive (Internet
   Archive); the blast and the punch also hold our own synthesis. Both libraries: CC0 1.0 (public domain dedication),
   https://creativecommons.org/publicdomain/zero/1.0/. Cut, joined and processed by us. CC0 asks for no notice; the
