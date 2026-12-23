@@ -2,7 +2,7 @@
 // the common questions, and how to reach us. The phone's own messages stand here in its own words.
 // Help for more makers' phones is added when it was tried on a real one, not before.
 import { stepList } from './home.mjs';
-import { crest, esc, mail, page, short } from './layout.mjs';
+import { crest, esc, mail, nb, page, short } from './layout.mjs';
 
 const hand = (s) => (s.telegram ? `<a href="${esc(s.telegram.url)}" rel="noopener">${esc(short(s.telegram))}</a>` : mail(s));
 
@@ -30,7 +30,11 @@ export const QUESTIONS = (s) => [
   ['How do I delete my account?', `In the game: Settings, ACCOUNT, DELETE MY DATA. It deletes your profile, friends, chats and settings, on your phone and on our servers, and it asks twice. Some records stay for fair play, such as match results. If you want to know what we still have, or want it gone too, write to ${mail(s)} with your player ID (it stands in your profile).`],
 ];
 
-const fold = (rows) => `<div class="folds">${rows.map(([q, a]) => `<details><summary>${q}</summary><div><p>${a}</p></div></details>`).join('\n')}</div>`;
+const fold = (rows) => `<div class="folds">${rows.map(([q, a]) => `<details><summary>${nb(q)}</summary><div><p>${nb(a)}</p></div></details>`).join('\n')}</div>`;
+
+// THE FORM WITHOUT LOGIN comes here in a later step (server/SITE.txt, NOT BUILT YET): a page of the
+// Worker under /support/form, with form-action 'self' in src/headers.js for that page alone.
+const LATER_FORM = '';
 
 export function help(s) {
   const main = `${crest('Help', `Installing, common questions, and how to reach ${esc(s.studio)}.`)}
@@ -48,9 +52,7 @@ ${fold(QUESTIONS(s))}
 <section aria-labelledby="contact">
 <h2 id="contact">Contact and complaints</h2>
 <p>${s.telegram ? `The quickest way is Telegram: ${hand(s)}. ` : ''}By mail: ${mail(s)}. It is one address for everything: problems, questions about your data, deleting your account, the press. You need no account for it. If no answer comes, look into your spam folder.</p>
-<!-- THE FORM WITHOUT LOGIN comes here in a later step (server/SITE.txt, NOT BUILT YET): a page of
-     the Worker under /support/form, with form-action 'self' in src/headers.js for that page alone. -->
-<h3>Complaints</h3>
+${LATER_FORM}<h3>Complaints</h3>
 <p>Our grievance officer is <b>${esc(s.officer)}</b>: ${mail(s)}. Tell us what happened, when, and the name or player ID of the other person; a picture of the screen helps. Anybody can complain, also without the game.</p>
 <ul class="times">
 <li><b>24 hours</b> until you know that we have your complaint</li>

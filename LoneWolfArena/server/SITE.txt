@@ -130,6 +130,8 @@ needs none.
   Every place where we put our link has its own code: https://DOMAIN/tg in the Telegram channel,
   /yt1 under the first video. A new one: one line in site/links.json (tg, yt, ig or wa, then up to 20
   small letters, digits or "-"), run the tests, deploy. The game's UPDATE button uses /app.
+  A new post carries a code that was never posted before: chat apps keep the picture and the text of
+  an address they have seen once, so an old code would still show the page from before the launch.
   The numbers, per day in India:
     npx wrangler d1 execute wolf-arena --remote --command "SELECT date(day * 86400, 'unixepoch') AS day, source, ver, visits, started, done FROM site_days ORDER BY 1 DESC, source"
   visits: people who came through a short link. started and done: downloads. "direct" is everybody
@@ -152,7 +154,11 @@ needs none.
   search engines are told; state.mjs and apk.mjs set it, set it by hand after a change of the texts.
 
 NOT BUILT YET
-  The support form without login: its place is marked in site/pages/help.mjs (/support, "Contact and
-  complaints"). It needs a page of the Worker with form-action 'self' in its own headers, a table and
-  a limit per day. Until then mail and Telegram are the way to us.
+  The support form without login: its place is marked in site/pages/help.mjs (LATER_FORM; on /support
+  between the ways to reach us and "Complaints"). It needs a page of the Worker with form-action
+  'self' in its own headers, a table and a limit per day. Until then mail and Telegram are the way.
   A second language: /hi/ with the same pages, then hreflang tags in site/pages/layout.mjs.
+
+WHAT THE PAGES SAY OF THE GAME is compared with the app's own code (site/test/game.test.mjs reads the
+  folder Unity): when a rule or the name of a button changes in the app, that test says which sentence
+  has to follow.

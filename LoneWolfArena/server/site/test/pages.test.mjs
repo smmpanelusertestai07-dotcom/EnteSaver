@@ -124,6 +124,7 @@ test('no page runs a script, sets a style by hand or asks another server for any
       const page = html(site, p);
       for (const s of elements(page, 'script')) assert.equal(attr(s, 'type'), 'application/ld+json', `${p}: a script`);
       assert.doesNotMatch(page, /<style|\sstyle=|\son[a-z]+=|javascript:|<iframe|<form|<object|<embed|http-equiv/i, p);
+      assert.doesNotMatch(page, /<!--(?!\/?email_off-->)/, `${p}: a note of ours in a page for visitors`);
       for (const tag of ['img', 'source', 'video', 'audio', 'link']) {
         for (const t of elements(page, tag)) {
           for (const k of ['src', 'srcset', 'poster', 'href']) {
@@ -253,7 +254,8 @@ test('/support: how to reach us, who answers complaints and how fast, and the pl
   const text = textOf(page);
   assert.match(text, /Our grievance officer is Asha Example: support@kelpvarn\.example/);
   for (const t of ['24 hours', '7 days', '36 hours', '2 hours', 'spam folder', 'Auto Blocker', 'Only this time, Always allow, Don\'t allow', 'There is no version for iPhone']) assert.ok(text.includes(t), t);
-  assert.match(page, /<!-- THE FORM WITHOUT LOGIN comes here in a later step/);
+  assert.match(read('pages/help.mjs'), /\/\/ THE FORM WITHOUT LOGIN comes here in a later step[^\n]*\n[^\n]*\nconst LATER_FORM = '';/);
+  assert.match(read('pages/help.mjs'), /\$\{LATER_FORM\}<h3>Complaints<\/h3>/, 'between the ways to reach us and the complaints');
   // Cloudflare must not put a script in the place of an address
   assert.equal(page.match(/mailto:/g).length, page.match(/<!--email_off--><a href="mailto:[^"]+">[^<]+<\/a><!--\/email_off-->/g).length);
 });
