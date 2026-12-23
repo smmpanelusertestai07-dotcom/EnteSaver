@@ -290,25 +290,25 @@ namespace WolfArena.EditorTools
         /// What the URP asset of the graphics level `i` holds: ApplyRendering writes it, Check() holds the asset to it. HDR off
         /// everywhere, MSAA off (LOW, MEDIUM) or 2x (HIGH, EXTREME). The shadows are the Godot game's, from MEDIUM up:
         /// map_builder.gd's sun (48 m in two splits, the first to 0.22 of them, gone from 0.8 on), arena.gd apply_graphics'
-        /// shadow map (2048, 4096 on EXTREME; URP lays its two splits side by side in half of it), soft on each level
-        /// (map_builder.gd apply_quality: the finer filter on EXTREME; Game/World/SunShadow.cs gives it to the sun itself), and
-        /// the shadow of the lobby's key light (lobby.gd _apply_quality). An object takes five lights besides the sun: four of a
+        /// shadow map (2048; URP lays its two splits side by side in half of it), soft on each level (map_builder.gd
+        /// apply_quality), and the shadow of the lobby's key light (lobby.gd _apply_quality). EXTREME's bigger map and finer
+        /// filter are for the phones that hold them: a match gives them to the asset and the sun as it plays
+        /// (ArenaLookRules.SunShadowMap, Game/World/GraphicsLevels.cs, SunShadow.cs). An object takes five lights besides the sun: four of a
         /// kind as in the Godot game (project.godot max_lights_per_object) and the one of the other kind beside them (the
         /// lobby's fill light, the map's); with fewer the lobby's hero loses his face light and his fill light.
         /// </summary>
         static (string field, object value)[] LevelValues(int i)
         {
             bool shadows = i > 0;
-            int filter = (int)(i == 3 ? SoftShadowQuality.Medium : SoftShadowQuality.Low);
             return new (string, object)[]
             {
                 ("m_SupportsHDR", false),
                 ("m_MSAA", i >= 2 ? 2 : 1),
                 ("m_RenderScale", i == 0 ? 0.8f : 1f),
                 ("m_MainLightShadowsSupported", shadows),
-                ("m_MainLightShadowmapResolution", i == 3 ? 4096 : 2048),
+                ("m_MainLightShadowmapResolution", 2048),
                 ("m_SoftShadowsSupported", shadows),
-                ("m_SoftShadowQuality", filter),
+                ("m_SoftShadowQuality", (int)SoftShadowQuality.Low),
                 ("m_ShadowDistance", MapBuilder.SUN_SHADOW_MAX_DISTANCE),
                 ("m_ShadowCascadeCount", MapBuilder.SUN_SHADOW_SPLITS),
                 ("m_Cascade2Split", MapBuilder.SUN_SHADOW_SPLIT_1),

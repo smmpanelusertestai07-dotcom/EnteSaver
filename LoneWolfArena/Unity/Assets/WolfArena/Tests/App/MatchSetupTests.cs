@@ -72,6 +72,7 @@ namespace WolfArena.App.Tests
             Effects.ParticleShare = keepShare;
             GraphicsLevels.Scale3D = keepScale;
             GraphicsLevels.ShortSide = GraphicsLevels.TheScreensShortSide;
+            ThisPhone.AskTheDevice();
             if (QualitySettings.GetQualityLevel() != keepQuality)
                 QualitySettings.SetQualityLevel(keepQuality, true);
         }
@@ -168,6 +169,25 @@ namespace WolfArena.App.Tests
             side = 1800;
             Assert.That(Governors(match)[0].FollowTheScreen(), Is.True, "unfolded");
             Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(1080f / 1800f), "EXTREME's lines on the larger screen");
+        }
+
+        /// <summary>EXTREME's big shadow map only on a phone with the memory and the graphics chip for it; the match gone, each
+        /// asset has its own again.</summary>
+        [TestCase(true, 7400, "Adreno (TM) 740", 4096)]
+        [TestCase(true, 3700, "Adreno (TM) 740", 2048)]
+        [TestCase(false, 7400, "Mali-G57 MC2", 2048)]
+        public void ExtremesBigShadowIsForThePhonesThatHoldIt(bool online, int memoryMb, string gpu, int texels)
+        {
+            ThisPhone.Mobile = () => true;
+            ThisPhone.MemoryMb = () => memoryMb;
+            ThisPhone.Gpu = () => gpu;
+            GameObject match = Open(online);
+            Assert.That(GraphicsLevels.SunShadowMap, Is.EqualTo(2048), "HIGH");
+            game.Settings["graphics"] = 3L;
+            game.EmitSettingsChanged();
+            Assert.That(GraphicsLevels.SunShadowMap, Is.EqualTo(texels), "EXTREME");
+            UnityEngine.Object.DestroyImmediate(match);
+            Assert.That(GraphicsLevels.SunShadowMap, Is.EqualTo(0), "the match gone");
         }
 
         [Test]

@@ -64,6 +64,16 @@ namespace WolfArena.Core.Rules
         /// that has the sun's shadow (from MEDIUM up), the finer filter on EXTREME.</summary>
         public static SoftFilter SunSoftFilter(int g) => Level(g) >= 3 ? SoftFilter.SoftMedium : SoftFilter.SoftLow;
 
+        // Unity's own (Tools/ported_from/world.txt): the biggest shadow map a phone gets unless it holds a bigger one.
+        const int SHADOW_MAP = 2048;
+
+        /// <summary>The sun's shadow map on this phone, in texels: Godot's, but EXTREME's 4096 only where the phone holds it
+        /// (`big`: PhoneHolds.BigShadow). It is four times the work and the memory of 2048 for an edge a little finer.</summary>
+        public static int SunShadowMap(int g, bool big) => big ? ShadowAtlas(g) : Math.Min(ShadowAtlas(g), SHADOW_MAP);
+
+        /// <summary>The sun's soft-shadow filter on this phone: EXTREME's finer one goes with the big map alone.</summary>
+        public static SoftFilter SunShadowFilter(int g, bool big) => big ? SunSoftFilter(g) : SoftFilter.SoftLow;
+
         /// <summary>env.environment.glow_enabled = g >= 1.</summary>
         public static bool Glow(int g) => Level(g) >= 1;
 

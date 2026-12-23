@@ -72,7 +72,7 @@ namespace WolfArena.UI.Tests
             ("Medium: shadows and glow, 85 % resolution", "Medium: shadows and glow, a smaller 3D picture"),
             ("High: full resolution, smooth edges, lights on shots and blasts",
                 "High: a sharp 3D picture, smooth edges, lights on shots and blasts"),
-            ("Extreme: as High, with finer shadows", "Extreme: as High, sharper still, with finer shadows"),
+            ("Extreme: as High, with finer shadows", "Extreme: as High, sharper still; finer shadows on strong phones"),
         };
 
         /// <summary>The pin's golden with main's notes (MAIN_NOTES) in every text that has the pin's: the constants and

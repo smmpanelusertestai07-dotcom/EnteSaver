@@ -96,8 +96,9 @@ namespace WolfArena.Game
         /// Game.settings_changed. Every time `always`; the rest only when the level or the visual effects changed, so any
         /// other save (the gun pick's last_pick, the pause menu's sensitivity) leaves the frame-rate governor's lowered
         /// scale and its measurements alone: the level's Unity quality level (QualitySettings: LOW, MEDIUM, HIGH, EXTREME,
-        /// each with its URP asset, which holds the level's MSAA, 2x from HIGH up as vp.msaa_3d, and its main light's
-        /// shadow map, the shadow atlas Godot sizes with directional_shadow_atlas_set_size), the level's 3D scale
+        /// each with its URP asset, which holds the level's MSAA, 2x from HIGH up as vp.msaa_3d), its main light's
+        /// shadow map (the shadow atlas Godot sizes with directional_shadow_atlas_set_size; EXTREME's big one only on a phone
+        /// that holds it: ArenaLookRules.SunShadowMap, GraphicsLevels.SunShadowMap), the level's 3D scale
         /// (ArenaLookRules.Scale3D: arena.gd's LEVEL_SCALE_3D as the viewport's float, and no more lines than the level's;
         /// GraphicsLevels.Scale3D) handed to PerfGovernor.Attach, the sun's
         /// shadows from MEDIUM up (sun.shadow_enabled = g >= 1: soft, as the map makes them), `onLevel` (the outfits' glow:
@@ -122,9 +123,9 @@ namespace WolfArena.Game
                 return;
             on = (g, effects);
             int level = ArenaLookRules.Level(g);
-            // first: the level's URP asset (its MSAA, its shadow map) draws the match, and the switch undoes nothing
-            // set below
+            // first: the level's URP asset (its MSAA) draws the match, and the switch undoes nothing set below
             QualitySettings.SetQualityLevel(level, true);
+            GraphicsLevels.SunShadowMap = ArenaLookRules.SunShadowMap(level, ThisPhone.HoldsTheBigShadow());
             if (float.IsNaN(scaleBefore))
                 scaleBefore = GraphicsLevels.Scale3D;
             GraphicsLevels.Scale3D = ArenaLookRules.Scale3D(level, GraphicsLevels.ShortSide());
@@ -158,6 +159,7 @@ namespace WolfArena.Game
             if (!float.IsNaN(scaleBefore))
                 GraphicsLevels.Scale3D = scaleBefore;
             scaleBefore = float.NaN;
+            GraphicsLevels.SunShadowMap = 0;                    // each asset's own again
             if (effectsBefore.HasValue)
                 (Effects.LightsEnabled, Effects.ParticleShare) = effectsBefore.Value;
             effectsBefore = null;

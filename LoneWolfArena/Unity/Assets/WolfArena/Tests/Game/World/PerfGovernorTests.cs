@@ -731,6 +731,32 @@ namespace WolfArena.Game.Tests.World
             Assert.That(high.msaaSampleCount, Is.EqualTo(2));
         }
 
+        /// Unity's own: the sun's shadow map is the match's to set, on the asset that draws; each asset's own again as the match
+        /// goes, and as play ends.
+        [Test]
+        public void TheSunsShadowMapIsTheMatchsAndEachAssetGetsItsOwnBack()
+        {
+            low.mainLightShadowmapResolution = 1024;
+            high.mainLightShadowmapResolution = 2048;
+            Assert.That(GraphicsLevels.SunShadowMap, Is.EqualTo(0), "each asset's own, as the game starts");
+            GraphicsLevels.SunShadowMap = 1024;
+            Assert.That((low.mainLightShadowmapResolution, high.mainLightShadowmapResolution), Is.EqualTo((1024, 2048)), "as it is");
+            GraphicsLevels.Pipeline = () => high;                  // EXTREME, on a phone that holds its map
+            GraphicsLevels.SunShadowMap = 4096;
+            Assert.That((low.mainLightShadowmapResolution, high.mainLightShadowmapResolution), Is.EqualTo((1024, 4096)));
+            GraphicsLevels.SunShadowMap = 2048;                    // a second write keeps the first one's original
+            GraphicsLevels.SunShadowMap = 4096;
+            GraphicsLevels.SunShadowMap = 0;                       // the match goes
+            Assert.That((low.mainLightShadowmapResolution, high.mainLightShadowmapResolution), Is.EqualTo((1024, 2048)));
+            GraphicsLevels.SunShadowMap = 4096;
+            GraphicsLevels.End();                                  // the Editor's play mode ends in a match
+            Assert.That(high.mainLightShadowmapResolution, Is.EqualTo(2048), "the project's file is as it was");
+            GraphicsLevels.SunShadowMap = 4096;
+            Assert.That(high.mainLightShadowmapResolution, Is.EqualTo(2048), "and nothing is written after the end");
+            GraphicsLevels.Begin();
+            GraphicsLevels.SunShadowMap = 0;
+        }
+
         // ---------------------------------------------------------------- the screen's own buffer
 
         /// The screen of a phone, and what URP does with it as it draws a frame: a new level's pipeline gives it the samples of its
