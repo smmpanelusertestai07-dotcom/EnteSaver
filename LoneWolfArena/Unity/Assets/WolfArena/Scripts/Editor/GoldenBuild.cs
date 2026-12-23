@@ -44,14 +44,42 @@ namespace WolfArena.EditorTools
         public const string RunFileName = "run.txt";
         public const string RunHead = "wolfarena goldens 1";
 
+        /// <summary>The define that says that this app is no player's build (ServerConfig.PlayerBuild): it holds tests, not the
+        /// game, so its server is the one LW_SERVER_URL names, as in the Editor. The server suites name their stand-ins that
+        /// way on a phone too, and without a name it is the dead port, never the live server. No other build has it: a
+        /// player's can be sent to no other server than the live one (Dotnet/WolfArena.PlayerBuild.Tests).</summary>
+        public const string Define = "WA_GOLDENS";
+
+        /// <summary>The defines of this build's scripts, for this build alone (BuildPlayerOptions.extraScriptingDefines): the
+        /// test code's own (NUnit's assemblies need it) and Define.</summary>
+        public static readonly string[] Defines = { "UNITY_INCLUDE_TESTS", Define };
+
         /// <summary>The runner's scene, made for the build and deleted after it.</summary>
         public const string SceneFolder = "Assets/GoldenRunnerBuild";
         public const string ScenePath = SceneFolder + "/GoldenRunner.unity";
 
         /// <summary>Files of Goldens/ never packed: code and Unity's own kinds (Unity would compile or import them as
-        /// such), and the scripts that make the goldens (make_*.gd, *.py), which no test reads. Every other file is
-        /// packed, whatever its name says (a test reads Goldens/Social/chat/*.json.bak, the game's own backups).</summary>
-        public static readonly string[] NotPacked = { ".meta", ".cs", ".dll", ".asmdef", ".asmref", ".rsp", ".gd", ".uid", ".py" };
+        /// such), and the scripts and tables that make or check the goldens (make_*.gd, *.py, *.mjs, *.sh, *.sql), which no
+        /// suite of the app reads. Every other file is packed, whatever its name says (a test reads
+        /// Goldens/Social/chat/*.json.bak, the game's own backups), but NotRead's.</summary>
+        public static readonly string[] NotPacked =
+            { ".meta", ".cs", ".dll", ".asmdef", ".asmref", ".rsp", ".gd", ".uid", ".py", ".mjs", ".sh", ".sql" };
+
+        /// <summary>The golden files that only suites with the engine read (the screens, the world, the arena), or no suite: 5 MB
+        /// of 20 that a phone would unpack for nothing. Paths under Goldens/, a "*" for any text. A suite of the app that
+        /// comes to need one takes its line out of here (GoldenRunnerTests looks for their names in the app's suites).</summary>
+        public static readonly string[] NotRead =
+        {
+            "App/*", "Tour/*", "UI/*", "Wardrobe/*",
+            "Arena/camera.json", "Arena/dummy_spot.json", "Arena/facing.json", "Arena/greybox.json", "Arena/zone.json",
+            "Hud/canvas_bounds.json", "Hud/canvas_pixels.json", "Hud/draw_arc_points.json", "Hud/hud_draw_calls.json",
+            "Match/aim_rig.json", "Match/aim_rig_map.json", "Match/motion_vectors.json",
+            "Relay/transport.txt",
+            "Save/audio.json", "Save/filestore.json", "Save/platform.json", "Save/user_files.json",
+            "World/blend_dump.json", "World/fx_dump.json", "World/fx_frames_*.json", "World/glb_dump.json", "World/look_dump.json",
+            "World/map_tour.json", "World/nav_dump.json", "World/shared_art.json", "World/spawn_pair.json", "World/warmup_dump.json",
+            "World/zone_dump.json",
+        };
 
         /// <summary>What Prepare changed, for Restore.</summary>
         public sealed class Saved
@@ -105,7 +133,7 @@ namespace WolfArena.EditorTools
         }
 
         /// <summary>Is the file (its path under Goldens/, "/" between folders) packed? Not a dot file or one in a dot
-        /// folder, not one of NotPacked.</summary>
+        /// folder, not one of NotPacked or NotRead.</summary>
         public static bool Packs(string path)
         {
             foreach (string part in path.Split('/'))
@@ -119,7 +147,21 @@ namespace WolfArena.EditorTools
                 if (string.Equals(kind, not, StringComparison.OrdinalIgnoreCase))
                     return false;
             }
+            foreach (string name in NotRead)
+            {
+                if (Fits(path, name))
+                    return false;
+            }
             return true;
+        }
+
+        /// <summary>Is `path` a file that `name`, a line of NotRead, stands for (at most one "*", for any text)?</summary>
+        public static bool Fits(string path, string name)
+        {
+            int star = name.IndexOf('*');
+            return star < 0 ? path == name
+                : path.Length >= name.Length - 1 && path.StartsWith(name.Substring(0, star), StringComparison.Ordinal)
+                  && path.EndsWith(name.Substring(star + 1), StringComparison.Ordinal);
         }
 
         /// <summary>

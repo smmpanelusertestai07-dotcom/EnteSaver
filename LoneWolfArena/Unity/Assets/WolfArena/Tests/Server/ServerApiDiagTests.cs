@@ -16,16 +16,13 @@ namespace WolfArena.Server.Tests
     {
         const string TEST_DIAG = "http://127.0.0.1:47851";
 
-        /// LW_DIAG_URL set for a block, as it was again after it. A player's build never reads it (on a phone the test is
-        /// ignored: ServerUrlEnv).
+        /// LW_DIAG_URL set for a block, as it was again after it (read where LW_SERVER_URL is: ServerUrlEnv).
         sealed class DiagUrlEnv : IDisposable
         {
             readonly string was;
 
             public DiagUrlEnv(string url)
             {
-                if (ServerConfig.PlayerBuild && ServerConfig.DiagTargetFrom(url, false) != ServerConfig.DiagTarget())
-                    Assert.Ignore("a player's build has no other crash server than the live one: this test needs \"" + url + "\"");
                 was = Environment.GetEnvironmentVariable("LW_DIAG_URL");
                 Environment.SetEnvironmentVariable("LW_DIAG_URL", string.IsNullOrEmpty(url) ? null : url);
             }

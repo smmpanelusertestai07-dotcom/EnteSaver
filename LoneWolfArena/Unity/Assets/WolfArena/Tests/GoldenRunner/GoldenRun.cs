@@ -11,8 +11,8 @@
 // process, no socket to another program, no other file of the repository, nothing only a run outside a phone build has.
 // The single test of such a class that does need one of those is marked [Category("NotOnThePhone")] and stays out, and
 // so does a long one whose code the app's other tests run too: the whole app stays under 3 minutes (GoldenWholeAppTests).
-// A test that needs the game's server at another address than the live one says itself that a player's build has no
-// other (the server suites' ServerUrlEnv): it counts as SKIP on a phone.
+// The app is no player's build (the define WA_GOLDENS: GoldenBuild.cs, ServerConfig.PlayerBuild): a server suite names its
+// own stand-in in LW_SERVER_URL as in the Editor, and without a name the server is the dead port, never the live one.
 // No UnityEngine here: plain C# over NUnit.
 using System;
 using System.Collections.Generic;
@@ -63,8 +63,8 @@ namespace WolfArena.Goldens
         /// <summary>The NUnit category that keeps a single test of a golden suite, or a single case of one, out of the app
         /// ([Category("NotOnThePhone")] on the test, Category = "NotOnThePhone" in its [TestCase]). Either what it checks is
         /// only there on a developer's machine (how many bytes a thread allocated, which IL2CPP does not count; a source
-        /// file of the repository; a switch no phone build reads), or it repeats: it takes long, and it runs no method of
-        /// the game that the app's other tests do not run.</summary>
+        /// file of the repository; the relay's switch, which no phone build reads), or it repeats: it takes long, and it
+        /// runs no method of the game that the app's other tests do not run.</summary>
         public const string LeftOut = "NotOnThePhone";
 
         /// <summary>The culture the goldens app runs in (the app's own: the phone's settings are never changed).</summary>

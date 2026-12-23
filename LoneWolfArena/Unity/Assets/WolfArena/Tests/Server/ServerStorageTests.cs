@@ -11,6 +11,7 @@ namespace WolfArena.Server.Tests
     /// game's files could not be made, BUY, WITHDRAW, the paid rooms and the lobby's line say so in one plain line, no
     /// hello is said for a key that is not kept, and all of it is as the server says again the moment it is kept.
     /// </summary>
+    [Category("Golden")]
     public class ServerStorageTests
     {
         const string TestServer = "http://127.0.0.1:47841";

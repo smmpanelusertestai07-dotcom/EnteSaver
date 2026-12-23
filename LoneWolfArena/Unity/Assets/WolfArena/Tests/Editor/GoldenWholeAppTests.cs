@@ -37,7 +37,7 @@ namespace WolfArena.EditorTools.Tests
 
         /// <summary>The test assemblies uwrun builds into the goldens APK (its goldens_slot): those of the areas whose
         /// scripts have no engine references.</summary>
-        static List<string> TestAssembliesOfTheApp()
+        internal static List<string> TestAssembliesOfTheApp()
         {
             var names = new List<string>();
             foreach (string folder in Directory.GetDirectories(Path.Combine(UnityEngine.Application.dataPath, "WolfArena", "Scripts")))

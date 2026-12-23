@@ -13,6 +13,7 @@ namespace WolfArena.Server.Tests
     /// on its way and one that has started are left alone. The server here is a stand-in that answers as server/src does (one
     /// account, one fee at a time). Nothing here talks to a network.
     /// </summary>
+    [Category("Golden")]
     public class ServerStrayTests
     {
         const string TestServer = "http://127.0.0.1:47844";

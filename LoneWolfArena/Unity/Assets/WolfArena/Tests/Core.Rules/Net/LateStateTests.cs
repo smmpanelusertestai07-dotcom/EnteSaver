@@ -12,6 +12,7 @@ using WolfArena.Core.Rules.Net;
 
 namespace WolfArena.Core.Rules.Tests
 {
+    [Category("Golden")]
     public sealed class LateStateTests
     {
         static readonly int[] Late = { 3, 6, 9 };               // ticks past the newest state: 50, 100 and EXTRAP_MS = 150 ms
@@ -232,7 +233,7 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(ours, Is.LessThan(godots));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void ItAllocatesNothing()
         {
             MotionWorld world = WithAWall(0.3f, out GVec3 free, out GVec3 along);
