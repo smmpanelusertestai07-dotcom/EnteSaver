@@ -155,8 +155,10 @@ delete and multipart uploads over a Map, and the D1 stand-in):
   written a day: small on the paid plan. Turn it on for a week at a time; if it has to stay on, the
   next knob is net_stats_every (count one room in N).
 - paid_rtt_cap_ms (runtime setting, 0): 3 PINGs at most per paid join: nothing to pay.
-- room_pass (runtime setting): nothing to pay; with it on, wa-match itself answers an address without
-  its room's pass, and no object is asked.
+- room_pass (runtime setting): nothing to pay; wa-match makes matches only while it is on, and itself
+  answers an address without its room's pass: no object is asked.
+- match_cf_rooms and match_cf_day (rows of config; 50 and 1,000 without them): how many rooms wa-match
+  has at once and makes a day, so what it can cost at most (DEPLOY_MATCH_CF.txt 9 and 12).
 - relay_signed_door (runtime setting): nothing to pay; with it on, the Worker itself answers a request
   without an account's sign-in. It goes on once few phones are left on 1.14.1 or before (SERVER.txt
   THE RELAY, THE OWNER'S LIST).

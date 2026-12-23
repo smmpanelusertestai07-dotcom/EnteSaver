@@ -435,6 +435,10 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                               Node host. What goes on stays where it is: after a switch a seat, a
                               room code and a started paid room are found on the other one too
                               (src/match.js AFTER A SWITCH).
+    match_cf_rooms,           (not in the panel: the command is in DEPLOY_MATCH_CF.txt 9) how many
+    match_cf_day              rooms wa-match has at once (default 50) and makes a day in India
+                              (default 1000), for paid rooms a quarter more; past that a search,
+                              a new room and a start get 503 "full". 0: no new room at all.
     paid_same_app             PAID ROOMS: SAME APP ONLY: a join of the Godot game (it sends no app)
                               into a paid challenge of the Unity game (app "unity" on create and
                               join) is refused, 409 "other_app", and pays nothing (SERVER.txt
