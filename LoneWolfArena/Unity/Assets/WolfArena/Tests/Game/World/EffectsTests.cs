@@ -1064,6 +1064,19 @@ namespace WolfArena.Game.Tests.World
             });
         }
 
+        /// A run without a GPU (the Null device: these tests and the machines that build) has no programs to make: the camera is
+        /// there and draws nothing. It drew for 0.6 s into a texture whose samples that device does not make, an error of URP's in
+        /// every one of those frames, in whatever test had them.
+        [Test]
+        public void WarmUp_DrawsOnlyWhereThereIsAGpu()
+        {
+            EffectsRunner r = Runner;
+            Effects.WarmUp(ctx.transform);
+            Camera cam = r.GetComponentInChildren<Camera>(true);
+            Assert.That(cam, Is.Not.Null, "the warm-up camera");
+            Assert.That(cam.enabled, Is.EqualTo(SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null));
+        }
+
         // ---------------------------------------------------------------- the effect shader against Godot's frame
 
         /// The byte Godot's frame shows for the shader's colour (Effects.Fragment: linear, before the fog and the tone:

@@ -1092,6 +1092,9 @@ namespace WolfArena.Game
             // look_at_from_position(p + (0, 1, 6), p): Godot's -Z toward p, Unity's +Z
             Vector3 eye = p + GodotVec.ToUnity(new Vector3(0f, 1f, 6f));
             camGo.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(p - eye, Vector3.up));
+            // (nothing to draw where there is no GPU, as at the boot: no programs to make, and URP takes a texture whose samples
+            // the Null device does not make for an error in every frame)
+            cam.enabled = ShaderWarmup.CanRun;
             // _free_after(vp, 0.6): the viewport (here the camera and its target) goes with the timer
             parent.FreeAfter(camGo, 0.6, () =>
             {
