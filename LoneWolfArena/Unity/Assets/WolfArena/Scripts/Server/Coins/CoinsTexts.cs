@@ -129,6 +129,17 @@ namespace WolfArena.Server
             return "";
         }
 
+        /// The money parts, each on its own switch (the owner's rule W03, not in Godot, which shows all of them always: a money part
+        /// that is switched off is hidden, not greyed). All of them show while the paid rooms do (`paidShown`: RoomTexts.PaidShown),
+        /// a closed one then says why, as in Godot. Without the paid rooms ADD COINS and the packs with their BUY show while the
+        /// server sells coins (`buyOn`: ServerApi.Feature("buy")) ..
+        public static bool AddShown(bool paidShown, bool buyOn, bool callsOn) => paidShown || (callsOn && buyOn);
+
+        /// .. and the DIAMONDS with their WITHDRAW for a player who owns some (`diamonds`: 0 for none and while not known), also
+        /// while withdrawals are switched off: he sees that they are there, and WITHDRAW says why it waits. `callsOn`
+        /// (RoomTexts.PaidCallsOn): this build may make the money calls to its server; a player build shows no money before that.
+        public static bool DiamondsShown(bool paidShown, long diamonds, bool callsOn) => paidShown || (callsOn && diamonds > 0);
+
         /// closed_words: why the parts `whats` are closed, in one text: the maintenance's (once), else each part's own
         /// sentence when it is switched off (adding coins and withdrawals both off: OFF_BOTH); "" when all are open.
         public static string ClosedWords(ServerApi api, IReadOnlyList<string> whats)
