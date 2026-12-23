@@ -36,6 +36,8 @@ needs none.
   2. deploy (section 4, steps 3 and 4). Visitors see it about half a minute later.
   "live" is refused while the site is not ready. The other two go out at once; only a name or a handle
   in brand.json that is still a placeholder stops them, once the domain is ours.
+  The launch moves to another day: "launch" in brand.json ("day": "" while nobody knows the new one;
+  the pages then say "Comes out soon"), then deploy. A day that is over does not leave the page by itself.
 
 
 3. BEFORE THE FIRST DEPLOY

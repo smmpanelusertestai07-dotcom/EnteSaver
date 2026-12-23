@@ -66,6 +66,7 @@ test('the settings: the static files with our own page "not found", no secret, n
   assert.match(TOML, /^html_handling = "auto-trailing-slash"$/m);
   assert.match(TOML, /^directory = "\.\/build\/public"$/m);
   assert.match(TOML, /^invocation_logs = false$/m);
+  assert.match(TOML, /^preview_urls = false$/m, 'only what was deployed has an address');
   assert.doesNotMatch(TOML, /\[vars\]|routes?\s*=|custom_domain/, 'the domain is given to the deploy command, from brand.json');
   // wrangler runs it in the folder it is started in, which is LoneWolfArena/server (SITE.txt)
   const command = /\[build\]\ncommand = "node (\S+)"/.exec(TOML)[1];

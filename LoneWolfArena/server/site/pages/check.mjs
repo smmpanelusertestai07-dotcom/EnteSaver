@@ -31,7 +31,7 @@ export function check(s) {
 <div><dt>SHA-256 of the file</dt><dd class="code sha">${esc(a.sha256)}</dd></div>
 <div><dt>SHA-256 of our signature</dt><dd class="code key">${esc(pairs(a.certificate_sha256))}</dd></div>
 </dl>`
-    : `<p>The numbers of the file stand here as soon as the download is open${s.state === 'soon' ? `: ${esc(s.launch.text)}` : ''}.</p>`;
+    : `<p>The numbers of the file stand here as soon as the download is open${s.state === 'soon' && s.launch.text ? `: ${esc(s.launch.text)}` : ''}.</p>`;
   const main = `${crest('Check your file', `Is the file on your phone really ours? These numbers tell you.`)}
 <div class="wrap text">
 <section aria-labelledby="numbers">

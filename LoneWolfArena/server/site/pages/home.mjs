@@ -44,10 +44,11 @@ export const WIDE = '(min-width: 560px) and (orientation: landscape)';
 
 // What search engines and chat apps show of the page. Before the launch it says when, and promises
 // no download that is not there.
+const on = (day) => (day ? `on ${day}` : 'soon');
 const SIZE = (s) => `${s.app.size[0].toUpperCase()}${s.app.size.slice(1)}`;
 const TITLE = (s) => `${s.name}: 1v1 and Squad Gun Game${s.state === 'soon' ? ' for Android | Official Site' : ' | Official Android Download'}`;
-export const DESCRIPTION = (s) => `${s.name} is a free online gun game for Android: 1 vs 1, duo and squad fights with friends and team voice. ${SIZE(s)}. ${s.state === 'soon' ? `Comes out on ${s.launch.day}.` : 'Get the official APK here.'}`;
-const SHARED = (s) => (s.state === 'soon' ? `Comes out on ${s.launch.text}. Free. ${SIZE(s)}.` : `Free. ${SIZE(s)}. Play with your friends.`);
+export const DESCRIPTION = (s) => `${s.name} is a free online gun game for Android: 1 vs 1, duo and squad fights with friends and team voice. ${SIZE(s)}. ${s.state === 'soon' ? `Comes out ${on(s.launch.day)}.` : 'Get the official APK here.'}`;
+const SHARED = (s) => (s.state === 'soon' ? `Comes out ${on(s.launch.text)}. Free. ${SIZE(s)}.` : `Free. ${SIZE(s)}. Play with your friends.`);
 
 // What search engines read about the site, the studio and the game (schema.org). No stars, no
 // number of players: only what is true and stands on the page.
@@ -72,7 +73,7 @@ export function data(s) {
         playMode: ['MultiPlayer', 'CoOp'],
         gamePlatform: 'Android',
         ...(live ? { softwareVersion: s.app.version, fileSize: `${s.app.about_mb} MB`, downloadUrl: `${s.origin}/get` } : {}),
-        datePublished: s.launch.iso,
+        ...(s.launch.iso ? { datePublished: s.launch.iso } : {}),
         offers: { '@type': 'Offer', price: 0, priceCurrency: 'INR' },
         publisher: at('org'),
       },

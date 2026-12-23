@@ -45,6 +45,20 @@ test('the home page has one thing to do in each state', () => {
   assert.match(alone, /Comes out on/);
 });
 
+test('the launch is put off and no new day is known: the pages say "soon", and name no day', () => {
+  const site = made({ state: 'soon', launch: { day: '', hour: 18 } }); // (the old hour still stands there)
+  const home = html(site, '/');
+  assert.match(textOf(home), /Comes out soon NEWS ON TELEGRAM/);
+  assert.match(textOf(home), /The download opens here soon NEWS ON TELEGRAM/);
+  assert.match(meta(home, 'description'), /about 90 MB\. Comes out soon\.$/i);
+  assert.match(meta(home, 'og:description'), /^Comes out soon\. Free\./);
+  assert.doesNotMatch(home, /datePublished/);
+  assert.match(textOf(html(site, '/check')), /as soon as the download is open\./);
+  for (const p of PAGES.filter((x) => !['/privacy', '/terms'].includes(x))) { // (a legal text has the day from which it applies)
+    assert.doesNotMatch(textOf(html(site, p)), /\b20\d\d\b|\b6 PM\b|undefined|Comes out on|opens here on|is open:/, p);
+  }
+});
+
 test('the words of the safety box and of the steps are the ones that were agreed', () => {
   const text = textOf(html(made(), '/'));
   assert.ok(text.includes('Download Kelpvarn only from kelpvarn.example. We never send the game as a file on WhatsApp, Telegram or SMS. The game never asks for your OTP, UPI PIN, SMS, contacts or accessibility. Keep Play Protect on.'));
@@ -200,6 +214,12 @@ test('a screen reader and a keyboard can use every page', () => {
   if (site.site.use('trailer.mp4')) assert.match(html(site, '/'), /<video controls preload="none" playsinline/, 'the trailer costs nothing until it is tapped');
 });
 
+test('every colour, letter and size that the style sheet calls by a name has that name', () => {
+  const css = read('pages/site.css');
+  const names = new Set([...css.matchAll(/(--[a-z-]+):/g)].map((m) => m[1]));
+  for (const [, name] of css.matchAll(/var\((--[a-z-]+)/g)) assert.ok(names.has(name), name);
+});
+
 test('every text can be read against its ground, and every button is 48 px high', () => {
   const css = read('pages/site.css');
   const colour = Object.fromEntries([...css.matchAll(/--([a-z-]+):(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
@@ -298,6 +318,8 @@ test('/support names the seller as soon as something is sold in the game, and no
 
 test('/privacy and /terms show the texts of legal/, whatever stands there', () => {
   for (const [path, file] of [['/privacy', 'legal/privacy.txt'], ['/terms', 'legal/terms.txt']]) {
+    // (by these words tools/ready.mjs knows the note that stands here before the launch)
+    if (/^status: draft/.test(read(file))) assert.match(read(file), /This is a short note about this website\./, file);
     const page = html(made(), path);
     const { title, body } = legalText(read(file));
     assert.match(page, new RegExp(`<h1>${title}</h1>`));
