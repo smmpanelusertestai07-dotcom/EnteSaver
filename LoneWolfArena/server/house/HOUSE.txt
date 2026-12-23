@@ -46,7 +46,7 @@ FROM "THE ACCOUNT IS OPEN" TO "PLAYERS ON IT"
     20       operator     house.mjs state: WELL;  house.mjs box;  check.mjs with the keys: GOOD
     22       operator     the order join, published on the branch main; done within minutes
     26       operator     the two keys and MATCH_NODE_URL to wa-api (JOINING)
-    30       owner        in the panel: SETTINGS > ONLINE MATCHES > MATCH SERVER > OWN MACHINE
+    30       owner        in the panel: SETTINGS > MATCH SERVER > OWN MACHINE
     31       two phones   play one real match; the state says 1 room, 2 players
 
   MUMBAI (google.sh). The owner opens the provider's browser shell, https://shell.cloud.google.com , on the
@@ -179,7 +179,7 @@ A MOVE TO ANOTHER HOUSE, IN UNDER AN HOUR
   Without the Cloudflare host nobody can start a match between 25 and 45.
 
 DEAD AT 21:00 ON A SUNDAY
-  1 AT ONCE, on the phone: the panel, SETTINGS > ONLINE MATCHES > MATCH SERVER > CLOUDFLARE. Half a minute later new
+  1 AT ONCE, on the phone: the panel, SETTINGS > MATCH SERVER > CLOUDFLARE. Half a minute later new
     matches of up to 8 players are made there. A match that was on the machine is over for its players, unless the machine
     is back within a minute.
   2 house.mjs state <host>
