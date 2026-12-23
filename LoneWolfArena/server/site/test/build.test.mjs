@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from '../tools/build.mjs';
 import { PLACEHOLDERS } from '../src/brand.js';
 import { drawnHash, readFile, siteFiles } from '../tools/files.mjs';
-import { SITE, fakeTrailer, finished, json, read } from './helpers.mjs';
+import { FINAL, SITE, fakeTrailer, finished, json } from './helpers.mjs';
 
 // a copy of the folder, with the download code beside it, and another brand.json. then: what is done
 // in the copy after the build
@@ -30,7 +30,7 @@ function copy(raw, change = () => {}, then = () => {}) {
   return out;
 }
 
-const legal = (site, status) => { for (const n of ['privacy', 'terms']) writeFileSync(join(site, `legal/${n}.txt`), `status: ${status}\ntitle: ${n}\n\n# Who we are\nThe text of {studio} for {name}.\n`); };
+const legal = (site, status) => { for (const n of ['privacy', 'terms']) writeFileSync(join(site, `legal/${n}.txt`), FINAL(n).replace('final 2026-12-26', status)); };
 const list = (site, change) => writeFileSync(join(site, 'pictures/list.json'), JSON.stringify(json('pictures/list.json').map((p) => ({ ...p, leave_out: undefined, ...change(p) }))));
 const ours = (p) => ({ drawn: drawnHash(p.file === 'trailer.mp4' ? fakeTrailer() : readFile(`pictures/${p.file}`)) }); // as if it were still our drawing
 const real = () => ({ drawn: undefined });

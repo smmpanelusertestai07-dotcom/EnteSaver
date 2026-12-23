@@ -21,7 +21,7 @@ import { unstable_getMiniflareWorkerOptions as optionsOf } from 'wrangler';
 import { PART_BYTES } from '../../dl/src/build.js';
 import { PAGE_HEADERS } from '../src/headers.js';
 import { makeApk } from '../test/apk-maker.mjs';
-import { CHROME, FACEBOOK, INSTAGRAM, finished, sha } from '../test/helpers.mjs';
+import { CHROME, FACEBOOK, FINAL, INSTAGRAM, finished, sha } from '../test/helpers.mjs';
 import { factsOf, withFacts } from './apk.mjs';
 
 const SERVER = fileURLToPath(new URL('../../', import.meta.url));
@@ -37,7 +37,7 @@ for (const p of ['site', 'dl/src']) cpSync(join(SERVER, p), join(root, p), { rec
 symlinkSync(join(SERVER, 'node_modules'), join(root, 'node_modules'));
 writeFileSync(join(root, 'package.json'), '{"type":"module"}');
 writeFileSync(join(root, 'site/brand.json'), JSON.stringify(raw));
-for (const n of ['privacy', 'terms']) writeFileSync(join(root, `site/legal/${n}.txt`), readFileSync(join(SERVER, `site/legal/${n}.txt`), 'utf8').replace(/^status: .*/, 'status: final 2026-12-26'));
+for (const n of ['privacy', 'terms']) writeFileSync(join(root, `site/legal/${n}.txt`), FINAL(n));
 const list = JSON.parse(readFileSync(join(SERVER, 'site/pictures/list.json'), 'utf8')).map((p) => ({ ...p, drawn: undefined }));
 writeFileSync(join(root, 'site/pictures/list.json'), JSON.stringify(list));
 
