@@ -20,10 +20,10 @@ extends RefCounted
 ##   panel is light again (PANEL_SPOTS: the middle of each check, as the maps had it), and GOLD
 ##   STRIKE's mirrored pseudo-letters down its left thigh and the blurred picture on its left chest
 ##   are the cloth's black (DARK_BOXES). GOLD STRIKE's shoes had the check on their yellow panels, and
-##   all four bodies had other things that look like a brand's letters or a logo (on the jackets, the
-##   cap, the key tag, the shoes' tongues, heels and soles, a thigh, the hem tabs): the cloth is plain
-##   there (PAINTED_SPOTS: a square in the middle of each), NIGHT ALPHA's do not glow either, and what
-##   lies hidden behind them (a sock behind a tongue) is as it was (KEPT_SPOTS).
+##   all four bodies had other things that look like a brand's letters or a logo (on the jackets, a
+##   hood, the cap, the ear cups, the key tag, the shoes' tongues, heels and soles, a thigh, the hem
+##   tabs): the cloth is plain there (PAINTED_SPOTS: a square in the middle of each), NIGHT ALPHA's do
+##   not glow either, and what lies hidden behind them (a sock behind a tongue) is as it was (KEPT_SPOTS).
 ##   Read from the files, without the renderer.
 
 const DIR := "res://assets/character/meshy/"
@@ -66,6 +66,8 @@ const PAINTED_SPOTS := {
 		[1458, 1182, 3, "eab932", "the check, right shoe's outer side"],
 		[1018, 156, 3, "2e302c", "the badge on the cap's front"],
 		[646, 845, 3, "141919", "the script on the right chest"],
+		[729, 1744, 3, "c39327", "the blurred emblem on the left ear cup"],
+		[134, 836, 3, "c69729", "the blurred emblem on the right ear cup"],
 		[893, 194, 3, "d6a815", "the letters on the key tag"],
 		[605, 108, 3, "edc87c", "the badge on the left tongue"],
 		[974, 97, 3, "ebc66e", "the badge on the right tongue"],
@@ -76,6 +78,7 @@ const PAINTED_SPOTS := {
 		[900, 574, 3, "686367", "the check's strip on the right shoe's inner panel"],
 		[1775, 1346, 3, "5f616b", "the check's strip on the right shoe's outer panel"],
 		[1295, 1084, 3, "040406", "the letters down the right thigh"],
+		[516, 1623, 3, "b1b0c2", "the triangle and the stroke on the left chest"],
 		[293, 1580, 3, "aaa9bc", "the strokes under the chest pocket"],
 		[1474, 984, 3, "be5619", "the badge on the left tongue"],
 		[1451, 146, 3, "b14e11", "the badge on the right tongue"],
@@ -91,6 +94,7 @@ const PAINTED_SPOTS := {
 	],
 	"hero_75": [
 		[523, 488, 3, "151515", "the script on the right chest"],
+		[768, 768, 3, "141618", "the small emblem on the hood's back"],
 		[435, 741, 3, "131416", "the crown on the left chest"],
 		[1203, 566, 3, "17181c", "the script on the left ankle"],
 		[1427, 1686, 3, "242527", "the script inside the left ankle"],
@@ -118,6 +122,8 @@ const KEPT_SPOTS := {
 	"yellow": [
 		[1954, 153, 1, "201f1b", "the sock behind the left tongue"],
 		[2016, 786, 1, "24201c", "the sock behind the right tongue"],
+		[883, 147, 3, "261c00", "the hood behind the left ear cup"],
+		[756, 262, 3, "221701", "the hood behind the right ear cup"],
 	],
 	"orange": [
 		[468, 170, 3, "0d0200", "the sock behind the left tongue"],

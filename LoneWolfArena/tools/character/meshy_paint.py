@@ -13,12 +13,12 @@ tools/character/meshy_fit.py), where Meshy copied what must not ship or left an 
   colour of the jacket round it on the body). Each is a box on the map, the bones of the body part
   it is on (another part in the box is left alone) and the cloth's colour test;
 - ON_BODY (per body): what else looks like a brand's mark, letters or a logo: scripts and emblems on
-  the jackets, the cap and the key tag, labels on the shoes' tongues, heels and soles, letters down a
-  thigh, the rest of a check. Each is an outline drawn on the body as it is seen straight from one
-  side (centimetres in our rest pose, so it runs over the seams of the map), how deep it reaches, and
-  the cloth it lies on: what is not of the cloth's colour in there is painted with the cloth round it
-  on the body (body_fill). The game's own motif stays: the wolf's face, jaw and claws, the paws, the
-  flames.
+  the jackets, a hood, the cap, the ear cups and the key tag, labels on the shoes' tongues, heels and
+  soles, letters down a thigh, the rest of a check. Each is an outline drawn on the body as it is
+  seen straight from one side (centimetres in our rest pose, so it runs over the seams of the map),
+  how deep it reaches, and the cloth it lies on: what is not of the cloth's colour in there is
+  painted with the cloth round it on the body (body_fill). The game's own motif stays: the wolf's
+  face, jaw and claws, the paws, the flames.
 The fitter runs it on every body it writes (meshy_fit.py), so a body fitted again keeps it; run
 alone it paints the maps in place, and the glow map made of the base colour (meshy_glow.py) again. A
 painted map has nothing left to paint: the same output every run.
@@ -154,6 +154,9 @@ ON_BODY = {
          ((9.45, 138.4), (9.15, 137.2), (8.9, 136.0), (8.7, 134.9), (9.6, 132.7), (16.7, 133.3), (17.4, 135.2), (18.4, 138.0),
           (18.4, 140.2), (16.9, 140.2), (15.9, 138.3), (15.4, 137.3), (13.7, 139.4), (12.5, 139.2), (11.7, 137.4)),
          FRONT, "no cyan"),
+        ("the small emblem on the hood's back", "back",
+         ((-14.9, 155.0), (-13.4, 155.9), (-12.7, 155.7), (-12.3, 154.9), (-12.2, 153.4), (-13.2, 153.0), (-14.3, 153.3), (-14.9, 154.2)),
+         (-25.0, 0.0), "plain black"),
         ("the script on the left ankle", "left",
          ((-4.9, 12.9), (-2.4, 13.8), (0.4, 14.4), (2.5, 14.0), (2.3, 12.7), (0.0, 11.3), (-2.6, 10.2), (-4.6, 10.3)),
          (15.0, 40.0), "no cyan"),
@@ -202,6 +205,10 @@ ON_BODY = {
         ("the letters down the right thigh", "front",
          ((-18.9, 77.4), (-15.2, 77.4), (-15.2, 69.6), (-16.4, 65.0), (-16.8, 58.0), (-17.6, 53.6), (-20.0, 53.6), (-19.8, 60.0),
           (-19.2, 66.0)), (0.0, 20.0), "cold black"),
+        ("the triangle and the stroke on the left chest", "front",
+         ((12.75, 146.4), (14.0, 145.6), (17.4, 145.1), (17.4, 143.9), (15.4, 142.2), (15.0, 141.3), (12.7, 138.9), (12.0, 139.1),
+          (12.15, 142.0), (12.45, 145.0)),
+         FRONT, "pale cloth"),
         ("the strokes under the chest pocket", "front",
          ((8.6, 125.6), (9.7, 125.85), (10.4, 126.1), (11.3, 126.25), (11.3, 125.1), (9.9, 122.9), (9.9, 121.3), (8.5, 121.3)),
          (0.0, 20.0), "white cloth"),
@@ -226,6 +233,12 @@ ON_BODY = {
          ((-3.5, 176.6), (-0.3, 177.4), (2.6, 176.6), (2.6, 172.9), (-0.6, 172.45), (-3.5, 172.9)), (0.0, 20.0), "dark"),
         ("the script on the right chest", "front",
          ((-19.35, 140.6), (-15.2, 140.6), (-10.4, 139.6), (-10.4, 137.6), (-15.6, 134.3), (-19.2, 134.3)), FRONT, "dark grey"),
+        ("the blurred emblem on the left ear cup", "front",
+         ((5.9, 151.2), (6.2, 152.1), (7.0, 152.6), (8.2, 152.6), (8.3, 151.6), (7.7, 150.6), (7.3, 149.4), (6.6, 149.2), (5.9, 149.9)),
+         (6.2, 20.0), "shell yellow"),
+        ("the blurred emblem on the right ear cup", "front",
+         ((-8.9, 152.7), (-7.5, 152.7), (-6.2, 152.4), (-5.9, 151.5), (-5.9, 150.2), (-6.4, 149.2), (-7.7, 149.1), (-8.4, 150.2),
+          (-8.9, 151.5)), (6.2, 20.0), "shell yellow"),
         ("the letters on the key tag", "front",
          ((12.3, 86.2), (15.1, 85.9), (16.6, 80.9), (15.7, 79.7), (12.7, 79.7), (12.1, 81.5)), (12.0, 20.0), "gold"),
         ("the badge on the left tongue", "front", ((18.4, 18.8), (22.2, 18.8), (22.2, 14.9), (18.4, 14.9)), TOE, "bright"),
@@ -572,13 +585,16 @@ CLOTHS = {
     "black": lambda r, g, b: (np.maximum(np.maximum(r, g), b) <= 40.0) & (np.maximum(g, b) - r <= 14.0),
     "cold black": lambda r, g, b: (np.maximum(np.maximum(r, g), b) <= DARK_VALUE * 255.0) & (r - b <= 5.0),
     "no cyan": lambda r, g, b: np.maximum(g, b) - r <= 14.0,
+    "plain black": lambda r, g, b: np.maximum(g, b) - r <= 8.0,
     "light": lambda r, g, b: light(np.stack([r, g, b], -1)),
     "bright": lambda r, g, b: r >= 208.0,
     "gold": lambda r, g, b: (r >= 188.0) & (r - b >= 140.0),
+    "shell yellow": lambda r, g, b: (r >= 164.0) & (r - b >= 132.0),
     "orange": lambda r, g, b: (r >= 140.0) & (r - b >= 84.0),
     "full orange": lambda r, g, b: (r >= 150.0) & (r - b >= 120.0),
     "lilac": lambda r, g, b: b >= 145.0,
     "white cloth": lambda r, g, b: b >= 156.0,
+    "pale cloth": lambda r, g, b: (b >= 180.0) & (b - r >= 4.0),   # (the jacket in the light: not the grey in the triangle)
     "grey panel": lambda r, g, b: (np.maximum(r, b) >= 88.0) & (b >= 74.0),
     "silver": lambda r, g, b: g >= 136.0,
     "grey rubber": lambda r, g, b: g >= 88.0,
