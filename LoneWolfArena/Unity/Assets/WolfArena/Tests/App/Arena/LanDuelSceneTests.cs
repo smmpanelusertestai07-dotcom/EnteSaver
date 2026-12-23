@@ -62,8 +62,8 @@ namespace WolfArena.App.Tests
             }
         }
 
-        /// <summary>After everything of a frame is drawn.</summary>
-        [DefaultExecutionOrder(10000)]
+        /// <summary>After both fighters of a frame are drawn (the effects' runner alone comes later: EffectFramesTests).</summary>
+        [DefaultExecutionOrder(EffectsRunner.ORDER - 1)]
         sealed class Eyes : MonoBehaviour
         {
             public Action Look;
