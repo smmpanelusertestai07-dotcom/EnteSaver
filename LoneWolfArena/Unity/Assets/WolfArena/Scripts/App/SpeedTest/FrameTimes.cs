@@ -1,4 +1,5 @@
 using UnityEngine;
+using WolfArena.Core.Rules;
 
 namespace WolfArena.App
 {
@@ -73,24 +74,16 @@ namespace WolfArena.App
             }
         }
 
-        /// <summary>
-        /// A picture's parts from the engine's answer. The wait for the screen (Present) is not work. The engine's own panels
-        /// read the game thread's time as one without that wait (and the Editor's has none in it); should a phone's have it
-        /// inside, the two together are much longer than the picture itself: then it is taken off.
-        /// </summary>
-        public static Parts Of(in FrameTiming t)
+        /// <summary>A picture's parts from the engine's answer. The wait for the screen (Present) is not work
+        /// (PictureBeat.MainWork, as the frame-rate governor reads it).</summary>
+        public static Parts Of(in FrameTiming t) => new Parts
         {
-            double main = t.cpuMainThreadFrameTime, wait = t.cpuMainThreadPresentWaitTime;
-            bool inside = t.cpuFrameTime > 0.0 && main >= wait && main + wait > 1.25 * t.cpuFrameTime;
-            return new Parts
-            {
-                Total = t.cpuFrameTime,
-                Main = inside ? main - wait : main,
-                Wait = wait,
-                Draw = t.cpuRenderThreadFrameTime,
-                Gpu = t.gpuFrameTime,
-            };
-        }
+            Total = t.cpuFrameTime,
+            Main = PictureBeat.MainWork(t.cpuFrameTime, t.cpuMainThreadFrameTime, t.cpuMainThreadPresentWaitTime),
+            Wait = t.cpuMainThreadPresentWaitTime,
+            Draw = t.cpuRenderThreadFrameTime,
+            Gpu = t.gpuFrameTime,
+        };
 
         /// <summary>Tests only: nothing told yet, the engine's own answers.</summary>
         public static void ResetForTests()
