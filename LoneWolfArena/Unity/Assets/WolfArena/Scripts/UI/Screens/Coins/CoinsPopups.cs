@@ -281,7 +281,7 @@ namespace WolfArena.UI
             };
             art.Add(canvas);
             v.AddChild(art);
-            Label amt = UiKit.Label(CoinsTexts.BonusAmount(n), 46, UiKit.ACCENT, "heavy");
+            Label amt = UiKit.Label(CoinsTexts.BonusAmount(n), 46, UiKit.GOLD, "heavy");
             amt.name = "BonusAmount";
             amt.style.unityTextAlign = TextAnchor.UpperCenter;
             v.AddChild(amt);

@@ -324,6 +324,38 @@ namespace WolfArena.UI.Tests
             return null;
         }
 
+        /// <summary>The coins in a golden's draw calls in marigold: a coin is drawn from its dark edge up, and what follows that edge in
+        /// the accent (its disc, its ring, its mark) is the coin's. Changes and returns `golden`, which Of has been through.</summary>
+        public static Dictionary<string, object> Coins(Dictionary<string, object> golden)
+        {
+            WalkCoins(golden);
+            return golden;
+        }
+
+        static readonly Color COIN_DARK = new Color(0.45f, 0.28f, 0f);
+
+        static void WalkCoins(object o)
+        {
+            if (o is Dictionary<string, object> d)
+                foreach (var v in d.Values) WalkCoins(v);
+            if (!(o is List<object> l)) return;
+            bool coin = false;
+            foreach (var v in l)
+            {
+                if (!(v is Dictionary<string, object> call) || !call.ContainsKey("op") || !call.TryGetValue("color", out var col))
+                {
+                    coin = false;
+                    WalkCoins(v);
+                    continue;
+                }
+                var c = CanvasGolden.C(col);
+                bool Is(Color kit) => Mathf.Abs(c.r - kit.r) + Mathf.Abs(c.g - kit.g) + Mathf.Abs(c.b - kit.b) < 3f * EPS;
+                bool disc = Is(Palette.Accent), rim = Is(Palette.AccentEdge);
+                if (coin && (disc || rim)) Set((List<object>)col, UiColor.WithAlpha(disc ? Palette.Gold : Palette.GoldEdge, c.a));
+                else coin = call["op"] as string == "draw_circle" && Is(COIN_DARK);
+            }
+        }
+
         static void Set(List<object> l, Color c)
         {
             l[0] = (double)c.r;

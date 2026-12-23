@@ -169,7 +169,7 @@ namespace WolfArena.UI
                 c.widthFor = ci;
                 c.prizeW = (float)HudDraw.TextWidth(ci, "PRIZE", 22, "heavy");
             }
-            HudDraw.Text(ci, "PRIZE", new Vector2(54f, y), 22, UiKit.ACCENT, 0, 2, "heavy");
+            HudDraw.Text(ci, "PRIZE", new Vector2(54f, y), 22, UiKit.GOLD, 0, 2, "heavy");
             float gx = 54f + c.prizeW + 17f;
             PaidArt.DrawGem(ci, new Vector2(gx, y), 10.5f);
             HudDraw.Text(ci, c.prizeText, new Vector2(gx + 15f, y), 22, PaidArt.GEM_BLUE, 0, 2, "heavy");

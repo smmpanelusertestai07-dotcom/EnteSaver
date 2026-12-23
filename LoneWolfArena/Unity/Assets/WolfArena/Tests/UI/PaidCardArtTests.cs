@@ -24,7 +24,7 @@ namespace WolfArena.UI.Tests
         {
             if (golden == null)
             {
-                golden = OurLook.Of(Golden.Obj(CanvasGolden.Load("Money", "paid_rooms.json")));      // (in the game's own colours)
+                golden = OurLook.Coins(OurLook.Of(Golden.Obj(CanvasGolden.Load("Money", "paid_rooms.json"))));      // (in the game's own colours)
                 Assert.That((string)golden["pin"], Is.EqualTo(PIN), "paid_rooms.json is main " + PIN + "'s" + REGENERATE);
             }
             return golden;
