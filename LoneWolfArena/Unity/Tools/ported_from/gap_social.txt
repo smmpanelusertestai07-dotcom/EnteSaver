@@ -1,0 +1,13 @@
+# The social lane of 23 Dec (the login's player ID, mutes that last, a friend by his ID, a room's keys): "<path> <pin> <the
+# file's last commit at the pin>", then what of it is ported here and where. The pin is main when the lane began. The rest of
+# each file is its own lane's (relay.txt, social.txt, ui.txt, data.txt).
+scripts/login.gd e54f2ce2 c04d65bc   _open_profile: Game.cloud_service() is Login.CloudService, which App/Scenes/LoginEntry.cs sets to NetHost.CloudService (on a first start nothing made the Cloud before).
+scripts/cloud.gd e54f2ce2 2e3ed582   _settle_identity: whose name and look a profile keeps when a restore copy comes (Scripts/Net.Protocol/Cloud/Cloud.Identity.cs SettleIdentity, GameState.PlayedMore).
+
+Where this port differs, and why:
+  WELCOME BACK BRINGS THE NAME TOO   A new install looks for this phone's copy from PLAY AS GUEST on, and the player may type a
+    name and press CONFIRM before the server has answered. Godot then adds the copy's numbers to the new profile and keeps the
+    new name and look, and its next copy is saved with them over the player's own. Here the name and the look belong to the
+    one that has played more (XP, then matches): an empty new profile takes the copy's, a profile that has as much as the copy
+    or more keeps its own (its key was lost, not its progress). Tests: Tests/Net.Protocol/Relay/CloudIdentityTests.cs
+    (TheFullerOneKeepsItsNameAndLook), Tests/UI/LoginRestoreTests.cs.

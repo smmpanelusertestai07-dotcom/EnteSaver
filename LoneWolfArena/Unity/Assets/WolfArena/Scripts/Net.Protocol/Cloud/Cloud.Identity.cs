@@ -225,6 +225,9 @@ namespace WolfArena.Net.Protocol
         /// (_settle_identity) The first run's key is settled once the restore look-up is over: saved and used as
         /// before, and a copy the look-up opened gives the profile its progress (DeviceRestore.apply: the name and
         /// the look too while the login has not made the profile yet; the copy never holds a key). Then online.
+        /// [C#, not as Godot (gap_social.txt): the name and the look come back to a made profile too when the copy has played
+        /// more: a name typed while the answer was on its way is an empty profile's, and the next copy would be saved with it
+        /// over the player's own.]
         /// [C#: a key file there now (none was when the key was begun) is the account (PLAN 2.5b): it is loaded and
         /// the new key dropped, never saved over it; nothing is taken from the look-up then (not a first run). The usec
         /// lane: so is a key store's note there now, and a dropped key in the key store is deleted from it.]
@@ -254,7 +257,8 @@ namespace WolfArena.Net.Protocol
                 log?.Print("Cloud: this account's key is in the phone's key store (" + held.Where() + ").");
             if (back.Count > 0)
             {
-                Restore.Apply(back, game.Profile, !GV.Truthy(game.Profile.Get("guest_ok", false)));
+                bool look = !GV.Truthy(game.Profile.Get("guest_ok", false)) || GameState.PlayedMore(back, game.Profile);
+                Restore.Apply(back, game.Profile, look);
                 game.SaveProfile();
             }
             Restore?.Settled(MyId, back);

@@ -979,6 +979,15 @@ namespace WolfArena.Save
         /// The level of profile p (Level() is Profile's): what Cloud's card and look take from ProfileToShare().
         public static int LevelOf(GDict p) => ToInt32(1 + IntOr(p?.Get("xp"), 0) / XP_PER_LEVEL);
 
+        /// Whether profile (or restore copy) `a` has played more than `b`: more XP, or as much of it in more matches. Not in
+        /// game.gd (Tools/ported_from/gap_social.txt): the fuller one keeps its name and look when progress comes back
+        /// (Cloud's SettleIdentity).
+        public static bool PlayedMore(GDict a, GDict b)
+        {
+            long xpA = IntOr(a?.Get("xp"), 0), xpB = IntOr(b?.Get("xp"), 0);
+            return xpA != xpB ? xpA > xpB : IntOr(a?.Get("matches"), 0) > IntOr(b?.Get("matches"), 0);
+        }
+
         /// How far into the level the player is, 0 <= p < 1 (the level bar).
         public double LevelProgress() => (double)(IntOr(Profile.Get("xp"), 0) % XP_PER_LEVEL) / XP_PER_LEVEL;
 

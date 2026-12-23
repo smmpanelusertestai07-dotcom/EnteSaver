@@ -57,10 +57,12 @@ namespace WolfArena.Net.Protocol.Tests.Social
                 Name = name;
                 Game = new GameState(Files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, Log), Log);
                 Game.LoadAll();
-                Game.Profile["name"] = profileName;
+                if (profileName != null)
+                    Game.Profile["name"] = profileName;
                 C = new Cloud(Net, clock, Files, Game, new FakeServerLink { HelloOk = true }, Log);
                 C.randf = () => 0.5;
-                C.UseKey(key > 0 ? RelayGolden.Key(key) : GCrypto.GenerateRsa(2048));
+                if (key != NO_KEY)
+                    C.UseKey(key > 0 ? RelayGolden.Key(key) : GCrypto.GenerateRsa(2048));
             }
 
             internal string Id => C.MyId;
@@ -93,7 +95,11 @@ namespace WolfArena.Net.Protocol.Tests.Social
             }
         }
 
-        /// A phone with the golden key `key` (0: a key made for it, as a phone makes its own; it takes a second).
+        /// A phone the game was just put on: no key yet (its Cloud makes one when it is asked: PrepareIdentity).
+        internal const int NO_KEY = -1;
+
+        /// A phone with the golden key `key` (0: a key made for it, as a phone makes its own; it takes a second; NO_KEY:
+        /// none) and the player's name (null: as a new install has it).
         internal Phone Add(string name, int key, string profileName)
         {
             var p = new Phone(name, key, profileName, Clock);
