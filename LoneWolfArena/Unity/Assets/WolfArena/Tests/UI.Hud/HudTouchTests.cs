@@ -159,6 +159,43 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(player.Log, Is.EqualTo(new[] { "LookBegin", "AddLook 10 -5", "AddLook 3 4", "LookEnd" }));
         }
 
+        /// The canvas is 720 units high on every phone, its screen is not (a 1080 high phone: 1.5 pixels a unit). The player's
+        /// look holds a drag against Screen.height (IPlayerControls.AddLook: screen pixels), so what the HUD hands over must
+        /// be the same share of the screen's height as the finger's way on the glass: the look area, FIRE and the eye button.
+        [TestCase(1280f, 720f)]
+        [TestCase(1600f, 720f)]
+        [TestCase(2142f, 960f)]
+        [TestCase(2400f, 1080f)]
+        [TestCase(3120f, 1440f)]
+        public void ALookDragIsTheSameShareOfTheScreenOnEveryPhone(float width, float height)
+        {
+            CanvasSpace phone = CanvasSpace.OfScreen(width, height);
+            hud.Size = new Vector2(width / phone.Scale, height / phone.Scale);
+            game.Settings["freelook_button"] = true;
+            hud.ReloadLayout();
+            var size = new GVec2(hud.Size.x, hud.Size.y);
+            GVec2 fire = HudLayout.Center((GDict)hud.Layout["fire_r"], size);
+            GVec2 eye = HudLayout.Center((GDict)hud.Layout["freelook"], size);
+            var way = new Vector2(36f, -18f);            // canvas units: 5 % and 2.5 % of the 720 high canvas
+            foreach (Vector2 from in new[] { new Vector2(hud.Size.x * 0.5f, 360f), new Vector2(fire.x, fire.y), new Vector2(eye.x, eye.y) })
+            {
+                player.Log.Clear();
+                player.Drags.Clear();
+                source.Down(3, phone.ToScreen(from));
+                hud.PollTouches(phone);
+                hud.Process(Frame60);
+                source.Move(3, phone.ToScreen(from + way));
+                hud.PollTouches(phone);
+                hud.Process(Frame60);
+                source.Up(3);
+                hud.PollTouches(phone);
+                hud.Process(Frame60);
+                Assert.That(player.Drags.Count, Is.EqualTo(1), "from " + from + ": " + string.Join(" | ", player.Log));
+                Assert.That(player.Drags[0].x / height, Is.EqualTo(way.x / 720f).Within(1e-4f), "from " + from + ", sideways");
+                Assert.That(player.Drags[0].y / height, Is.EqualTo(way.y / 720f).Within(1e-4f), "from " + from + ", up");
+            }
+        }
+
         // ------------------------------------------------------------------ FIRE
 
         [Test]

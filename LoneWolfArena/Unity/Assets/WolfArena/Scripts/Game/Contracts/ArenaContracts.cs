@@ -79,7 +79,7 @@ namespace WolfArena.Game
         IFighterView Fighter { get; }
         Vector2 MoveDir { get; set; }                // move_dir: joystick, length 0..1, y forward
         void SetSprint(bool on);
-        void AddLook(Vector2 relPx, bool fromFireButton = false);
+        void AddLook(Vector2 relPx, bool fromFireButton = false);    // a drag in screen pixels (y down), not in canvas units
         void LookBegin();
         void LookEnd();
         void SetFiring(bool on);
@@ -94,7 +94,7 @@ namespace WolfArena.Game
         void UseGrenade();
         void ForgetAimHold();
         void StartFreeLook();
-        void AddFreeLook(Vector2 relPx);
+        void AddFreeLook(Vector2 relPx);             // the eye button's drag, in screen pixels too
         void EndFreeLook();
         bool IsFreeLooking();
         void CancelInput();

@@ -42,8 +42,11 @@ namespace WolfArena.UI.Hud
         /// screen's, the tests with theirs.
         public void PollTouches(in CanvasSpace space)
         {
+            pxPerUnit = space.Scale;
             router?.Update(space);
         }
+
+        float pxPerUnit = 1f;                  // screen pixels per canvas unit, of the last PollTouches (OnDrag's look drags)
 
         bool inputOn = true;                   // set_process_input: off while HudNet's chat panel, bubble or MIC MODE is open
         bool repickRefused;                    // the arena said CHANGE GUN is not supported (Arena.Repick threw)
@@ -315,7 +318,11 @@ namespace WolfArena.UI.Hud
             }
         }
 
-        // hud.gd _on_drag (the claim's Position is the finger's place already: FIRE's "pos")
+        // hud.gd _on_drag (the claim's Position is the finger's place already: FIRE's "pos"). `rel` comes in canvas units
+        // (the canvas is 720 high on every phone); the player's look takes screen pixels and holds them against
+        // Screen.height (IPlayerControls.AddLook), so the three look drags are turned into pixels here. In Godot both were
+        // canvas units. Handed over as they are, a drag turned the view by 720 / Screen.height of what it should: two
+        // thirds on a 1080 high phone, half on a 1440 high one, and the slow first stretch of a stroke lasted as much longer.
         void OnDrag(GVec2 pos, Vector2 rel, ref TouchClaim claim)
         {
             switch (claim.Kind)
@@ -331,14 +338,14 @@ namespace WolfArena.UI.Hud
                     }
                     break;
                 case KIND_LOOK:
-                    player.AddLook(rel, false);
+                    player.AddLook(rel * pxPerUnit, false);
                     break;
                 case KIND_FREE:
-                    player.AddFreeLook(rel);
+                    player.AddFreeLook(rel * pxPerUnit);
                     break;
                 case KIND_FIRE:
                     if (claim.Id == "fire_r")
-                        player.AddLook(rel, true);
+                        player.AddLook(rel * pxPerUnit, true);
                     break;
             }
         }

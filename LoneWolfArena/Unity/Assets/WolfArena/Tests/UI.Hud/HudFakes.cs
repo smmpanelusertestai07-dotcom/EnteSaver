@@ -54,8 +54,14 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         public void SetSprint(bool on) => Log.Add("SetSprint " + on);
-        public void AddLook(Vector2 relPx, bool fromFireButton = false) =>
+        /// The look drags as they came (AddLook's and AddFreeLook's), not rounded for the log.
+        public readonly List<Vector2> Drags = new List<Vector2>();
+
+        public void AddLook(Vector2 relPx, bool fromFireButton = false)
+        {
+            Drags.Add(relPx);
             Log.Add("AddLook " + N(relPx.x) + " " + N(relPx.y) + (fromFireButton ? " fire" : ""));
+        }
         public void LookBegin() => Log.Add("LookBegin");
         public void LookEnd() => Log.Add("LookEnd");
         public void SetFiring(bool on) => Act(nameof(SetFiring), "SetFiring " + on);
@@ -85,7 +91,11 @@ namespace WolfArena.UI.Hud.Tests
         public void UseGrenade() => Act(nameof(UseGrenade), "UseGrenade");
         public void ForgetAimHold() => Act(nameof(ForgetAimHold), "ForgetAimHold");
         public void StartFreeLook() => Log.Add("StartFreeLook");
-        public void AddFreeLook(Vector2 relPx) => Log.Add("AddFreeLook " + N(relPx.x) + " " + N(relPx.y));
+        public void AddFreeLook(Vector2 relPx)
+        {
+            Drags.Add(relPx);
+            Log.Add("AddFreeLook " + N(relPx.x) + " " + N(relPx.y));
+        }
         public void EndFreeLook() => Log.Add("EndFreeLook");
         public bool IsFreeLooking() => false;
         public void CancelInput() => Log.Add("CancelInput");
