@@ -1188,7 +1188,7 @@ scripts/results_screen.gd	_draw_xp	PORTED	UI/Screens/Results/ResultsScreen.cs:83
 scripts/results_screen.gd	_enemy_row	PORTED	UI/Screens/Results/ResultsScreen.cs:175
 scripts/results_screen.gd	_fit_cutout	PORTED	UI/Screens/Results/ResultsScreen.Fit.cs:35
 scripts/results_screen.gd	_forget_play_again	PORTED	UI/Screens/Results/ResultsScreen.Online.cs:326
-scripts/results_screen.gd	_hide_match_hud	PART	UI/Screens/Results/ResultsScreen.cs:169
+scripts/results_screen.gd	_hide_match_hud	PORTED	UI/Screens/Results/ResultsScreen.cs:183
 scripts/results_screen.gd	_name	PORTED	UI/Screens/Results/ResultsScreen.Online.cs:46
 scripts/results_screen.gd	_on_add_friend	PORTED	UI/Screens/Results/ResultsScreen.Online.cs:415
 scripts/results_screen.gd	_on_answered	PORTED	UI/Screens/Results/ResultsScreen.Online.cs:351
