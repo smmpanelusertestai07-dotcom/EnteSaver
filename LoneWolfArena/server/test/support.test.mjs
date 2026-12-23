@@ -357,11 +357,13 @@ describe('the words', () => {
     assert.deepEqual(said(await post(env, p, '/v1/support/send', '[]')), [400, 'bad']);
     assert.deepEqual(said(await write(env, p, { words: 'x'.repeat(9000) })), [413, 'big']);
     assert.equal(count(env, 'support_tickets'), 0);
-    // every character written as \u escapes: the longest words still fit the body
-    const long = '\u0939'.repeat(WORDS_MAX);
-    const escaped = JSON.stringify({ topic: 'other', words: long, ver: 40, device: 'Phone' }).replace(/[\u0900-\u097f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
-    assert.equal((await post(env, p, '/v1/support/send', escaped)).status, 200);
-    assert.equal((await mine(env, p)).tickets[0].msgs[0].words, long);
+    // every character written as \u escapes: the longest words still fit the body, emoji too
+    for (const c of ['\u0939', '\u{1F600}']) {
+      const long = c.repeat(WORDS_MAX);
+      const escaped = JSON.stringify({ topic: 'other', words: long, ver: 40, device: 'Phone' }).replace(/[^ -~]/g, (x) => `\\u${x.charCodeAt(0).toString(16).padStart(4, '0')}`);
+      assert.deepEqual(said(await post(env, p, '/v1/support/send', escaped)), [200, 'ok'], `${escaped.length} bytes`);
+      assert.equal((await mine(env, p)).tickets[0].msgs[0].words, long);
+    }
     const one = (o) => messageOf({ topic: 'bug', words: 'x'.repeat(20), ...o });
     assert.deepEqual([one({ id: 0 }).id, one({ id: null }).id], [0, 0], 'no id: a new ticket');
     for (const [device, want] of [['  Phone\n Model\u202e X ', 'Phone Model X'], ['d'.repeat(100), 'd'.repeat(DEVICE_MAX)], [undefined, ''], [7, ''], [null, '']]) assert.equal(one({ device }).device, want);
