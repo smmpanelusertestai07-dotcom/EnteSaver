@@ -19,7 +19,8 @@
 #   most     of a WORDS row: how many characters the new one may have (how much room its screens give it)
 #   fill     this letter is added at the end until the new text is as long as the old one was
 #   near     of a WORDS row: the files with the other names of its kind: the new one may be none of them
-#   MAKE     a row that names a program: after a change in `files` it is run in `folder` (a file made from other files)
+#   MAKE     a row that names a program (run = ...): after a change in `files` it is run in `folder`: it makes a file of other
+#            files again, or it is one of the repository's own checks; when = only if this file is there
 #   once     the place is there exactly once (or `done`, how it looks afterwards): if neither is there, the program stops
 #   @_@ @.@  in what: a gap between two words; a dot, plain or escaped or "/"; @start@: no letter before (an escape as \n may be)
 # THE ORDER COUNTS: a row takes what the rows above it left.
@@ -70,14 +71,17 @@ why = the crash reports: the app's DiagUrl
 [old game]
 do = KEEP
 all = yes
-files = scripts/** autoload/** scenes/** tests/** shaders/** assets/** addons/** certs/** android/** fonts/** project.godot export_presets.cfg *.gd *.tscn *.tres *.import *.uid *.cfg default_bus_layout.tres icon.*
-why = the old Godot game stays as it is: the phones that have it keep it, and its values and texts are the reference of the Unity app
+files = scripts/** autoload/** scenes/** tests/** shaders/** assets/** addons/** certs/** android/** fonts/** project.godot *.gd *.tscn *.tres *.import *.uid *.cfg default_bus_layout.tres icon.*
+not = export_presets.cfg
+why = the old Godot game stays as it is: the phones that have it keep it, and its values and texts are the reference of the Unity
+  app (its export presets: section 4, [package])
 
 [old game's build]
 do = KEEP
 all = yes
-files = tools/build_apk.sh tools/save_secret.sh tools/ci/** tools/agents/** tools/apk_* tools/permissions.txt tools/version_codes.txt tools/match/** tools/anim/** tools/qa/test_release_tools.py tools/qa/relay_e2e.sh tools/qa/soak.sh tools/qa/texture_import.py
-why = they build and test the old game: its package, its key's name, its folder on the build machine
+files = tools/build_apk.sh tools/save_secret.sh tools/ci/** tools/agents/** tools/apk_* tools/permissions.txt tools/version_codes.txt tools/match/** tools/anim/** tools/qa/relay_e2e.sh tools/qa/soak.sh tools/qa/texture_import.py
+not = tools/ci/emulator_test.sh
+why = they build and test the old game: its key's name, its folder on the build machine
 
 [picture tools]
 do = KEEP
@@ -126,6 +130,22 @@ becomes = \g<h>@cert@
 once = yes
 done = \bSIGNING_CERT_SHA256 = '@cert@'
 why = the download page shows the certificate a visitor can compare; pack.sh takes no APK signed with another
+
+[release's identity: the certificate]
+do = CHANGE
+files = tools/release_identity.txt
+what = (?P<h>^certificate )[0-9a-f]{64}$
+becomes = \g<h>@cert@
+done = ^certificate @cert@$
+why = the release build takes no other key than this one's (the same file has the package: section 4)
+
+[release's identity: the check]
+do = MAKE
+files = tools/release_identity.txt server/dl/src/page.js export_presets.cfg Unity/Assets/WolfArena/Scripts/Core/BuildInfo.cs
+folder = .
+when = tools/qa/release_identity.py
+run = python3 -B tools/qa/release_identity.py
+why = the repository's own check that every place has the same package and certificate: it names a place that differs
 
 [update hosts: app and its test]
 do = CHANGE
@@ -366,15 +386,6 @@ once = yes
 done = '@Name@', '@JOINED@', '@joined@ team', 'w0lf_arena', 'WOLFARENA', 'vvolf arena',
 why = both names are tried
 
-[download: the package of the game, in the test]
-do = CHANGE
-files = server/dl/test/pack.test.mjs
-what = (?P<h>      )// \(the game's package, as its Android presets have it\)\n.*'\.\./\.\./\.\./export_presets\.cfg'.*\n.*\[PKG\]\);\n
-becomes = \g<h>// (the game's package, as the app has it)\n\g<h>const info = readFileSync(new URL('../../../Unity/Assets/WolfArena/Scripts/Core/BuildInfo.cs', import.meta.url), 'utf8');\n\g<h>assert.equal(/ReleasePackage = "([^"]*)"/.exec(info)[1], PKG);\n
-once = yes
-done = \(the game's package, as the app has it\)
-why = the file on the page is the new app: its package is the one in the app's code, not the old game's
-
 [download: its files]
 do = MAKE
 files = server/dl/site/** server/dl/tools/site_assets.mjs
@@ -391,63 +402,6 @@ once = yes
 done = const game = \['Unity/Assets/WolfArena/Scripts/Save/GameState\.cs',
 why = the page says the mode's name as the app does, and only the new app has the new one
 
-[project check: the old game's package]
-do = CHANGE
-files = Unity/Tools/check_project.py
-what = (?P<h>^BUILD_INFO = os\.path\.join\("Assets", "WolfArena", "Scripts", "Core", "BuildInfo\.cs"\)\n)
-becomes = \g<h>GODOT_PACKAGE = "com.lonewolf.arena"   # the old game's: its export presets keep it, and no build of the Unity game has it\n
-once = yes
-done = ^GODOT_PACKAGE = "com\.lonewolf\.arena"
-why = the new app is an app of its own, so its package is no longer compared with the old game's
-
-[project check: the two packages differ]
-do = CHANGE
-files = Unity/Tools/check_project.py
-what = (?P<h>    if out:\n        return out\n)(?=    godot_values = \[\])
-becomes = \g<h>    if unity["ReleasePackage"] == GODOT_PACKAGE:\n        out.append("%s: ReleasePackage is %s, the Godot game's own: the Unity game is an app of its own" % (BUILD_INFO, GODOT_PACKAGE))\n    unity["GodotPackage"] = GODOT_PACKAGE\n
-once = yes
-done = unity\["GodotPackage"\] = GODOT_PACKAGE
-why = the check asks for more than before: the old game's presets keep their package, and the new app must not have it
-
-[project check: what is compared]
-do = CHANGE
-files = Unity/Tools/check_project.py
-what = \("package/unique_name", "ReleasePackage"\)\)
-becomes = ("package/unique_name", "GodotPackage"))
-once = yes
-done = \("package/unique_name", "GodotPackage"\)\)
-why = the same
-
-[project check's test: the old game's presets]
-do = KEEP
-files = Unity/Tools/test_check_project.py
-what = "1\.14\.[0-9]", "com\.lonewolf\.arena(?:\.beta)?"
-why = the old game's export presets in the test keep the old game's package
-
-[project check's test: a preset with another package]
-do = CHANGE
-files = Unity/Tools/test_check_project.py
-what = "ReleasePackage is com\.lonewolf\.arena, but the Godot game's
-becomes = "GodotPackage is com.lonewolf.arena, but the Godot game's
-once = yes
-done = "GodotPackage is com\.lonewolf\.arena, but the Godot game's
-why = the constant has another name now
-
-[project check's test: that preset's package]
-do = KEEP
-files = Unity/Tools/test_check_project.py
-what = "package/unique_name is com\.lonewolf\.arena\.beta"
-why = the old game's
-
-[project check's test: the two packages differ]
-do = CHANGE
-files = Unity/Tools/test_check_project.py
-what = (?P<h>    def test_the_same_version_passes\(self\):\n        self\.assertEqual\(cp\.godot_version_problems\(self\.unity\), \[\]\)\n)
-becomes = \g<h>\n    def test_the_godot_games_package_is_never_the_unity_games(self):\n        self.write(os.path.join(self.unity, cp.BUILD_INFO), self.BUILD_INFO.replace("@package@", cp.GODOT_PACKAGE))\n        found = cp.godot_version_problems(self.unity)\n        self.assertEqual(len(found), 1, found)\n        self.assertIn("ReleasePackage is %s, the Godot game's own" % cp.GODOT_PACKAGE, found[0])\n
-once = yes
-done = def test_the_godot_games_package_is_never_the_unity_games
-why = the new part of the check has its test
-
 [release package: what it is]
 do = CHANGE
 files = Unity/Assets/WolfArena/Scripts/Core/BuildInfo.cs
@@ -460,10 +414,10 @@ why = the comment says what is true now
 [release package: its test]
 do = CHANGE
 files = Unity/Assets/WolfArena/Tests/Core/BuildInfoTests.cs
-what = // export_presets\.cfg package/unique_name: the Godot game's package, the Unity game's after the switch-over\.\n
-becomes = // The Unity game's own package; the Godot game's (export_presets.cfg package/unique_name) is another app's.\n            Assert.That(BuildInfo.IsReleasePackage("com.lonewolf.arena"), Is.False, "the Godot game");\n
+what = (?P<h>            Assert\.That\(BuildInfo\.IsReleasePackage\(""\), Is\.False\);\n)
+becomes =             Assert.That(BuildInfo.IsReleasePackage("com.lonewolf.arena"), Is.False, "the Godot game on old phones");\n\g<h>
 once = yes
-done = Assert\.That\(BuildInfo\.IsReleasePackage\("com\.lonewolf\.arena"\), Is\.False, "the Godot game"\);
+done = Assert\.That\(BuildInfo\.IsReleasePackage\("com\.lonewolf\.arena"\), Is\.False, "the Godot game on old phones"\);
 why = the old package is no release of the new app, and a test says so
 
 [the signing key's name]
@@ -523,7 +477,7 @@ why = the same
 do = CHANGE
 files = Unity/Tools/ported_from/unity_only.txt
 what = \Z
-becomes = \n# THE NEW NAME (LoneWolfArena/tools/rename: its table.txt says what changed at each kind of place, and what stayed)\n  The app is @NAME@, an app of its own: the package @package@ (the Godot game keeps com.lonewolf.arena) and the servers'\n  names on @domain@ (the old addresses stay on for the Godot game's phones). The names of modes, maps, outfits, avatars,\n  banners, sides and phrases are the new ones where the words file gave one; the ids behind them, in the profile and on\n  the wire, are the Godot game's. The goldens that hold these texts were changed with them; no value of a rule changed.\n
+becomes = \n# THE NEW NAME (LoneWolfArena/tools/rename: its table.txt says what changed at each kind of place, and what stayed)\n  The app is @NAME@, an app of its own: the package @package@ (the Godot game on old phones keeps com.lonewolf.arena) and the servers'\n  names on @domain@ (the old addresses stay on for the Godot game's phones). The names of modes, maps, outfits, avatars,\n  banners, sides and phrases are the new ones where the words file gave one; the ids behind them, in the profile and on\n  the wire, are the Godot game's. The goldens that hold these texts were changed with them; no value of a rule changed.\n
 once = yes
 done = # THE NEW NAME \(LoneWolfArena/tools/rename(?:.*\n)*?.*no value of a rule changed\.
 why = a value of the Unity app that differs from the Godot game has its line there
@@ -552,17 +506,27 @@ why = the app and the servers talk to the new domain (section 1); the old addres
 
 [package: the old game's]
 do = KEEP
-files = Unity/**
+files = Unity/**/*.cs
+in = comment
 what = com@.@lonewolf@.@arena(?!@.@(?:unity|world|build))
 line = (?i)godot|export_presets
 why = the line speaks of the old game, which keeps its package
 
+[the old game's emulator test: a crash]
+do = CHANGE
+files = tools/ci/emulator_test.sh
+what = (?P<h>Fatal signal \.\*)lonewolf\\\.arena
+becomes = \g<h>@package_end@
+why = the phone writes the last 15 letters of the app's name into a crash's line: with the old ones there the test would see no crash
+
 [package]
 do = CHANGE
-files = Unity/** server/** design/** tools/qa/**
+files = Unity/** server/** design/** tools/qa/** tools/release_identity.txt export_presets.cfg tools/ci/emulator_test.sh
 what = (?:(?<![A-Za-z0-9_])|(?<=(?<![A-Za-z0-9_])L)|(?<=\\[nrt]))(?i:com@.@lonewolf@.@arena(?![a-z0-9_]))
 becomes = @package~@
-why = the app is a new app to the phone and to the store: the package, the test apps' (.unity, .world), the build stamp's class (.build)
+why = the app is a new app to the phone and to the store: the package, the test apps' (.unity, .world), the build stamp's class
+  (.build). The release's package is one for the whole repository, so the old game's export presets, which the checks compare it
+  with, have it too (no build of the old game goes out any more; the one on the phones keeps its own)
 
 [package in the notice of licences]
 do = CHANGE
@@ -595,6 +559,12 @@ why = the database, the test world's servers: names in our own account that no p
 # ======================================================================================================================
 # 6. THE NAME
 # ======================================================================================================================
+[the old game's name on a phone]
+do = KEEP
+files = export_presets.cfg
+what = (?<=package/name=")Wolf Arena(?=")
+why = the old game's label
+
 [the old game's folder on a phone]
 do = KEEP
 files = Unity/**
@@ -886,6 +856,12 @@ files = Unity/** server/** design/** tools/qa/** /.github/workflows/lonewolf-are
 what = \[LoneWolf\]|(?<![A-Za-z])WolfArena(?=: )|(?<![A-Za-z])WOLFARENA(?=[ :])
 why = the first word of the game's lines in the phone's log: the build script, the phone lab and the crash reports find the lines by it
 
+[the old game's emulator test: its marks]
+do = KEEP
+files = tools/ci/emulator_test.sh
+what = (?<=\\\[)LoneWolf(?=\\\])|(?<="\[)LoneWolf(?=\])
+why = the first word of the old game's lines in the phone's log
+
 [ids and names of files in the app]
 do = KEEP
 files = Unity/** server/**
@@ -960,6 +936,12 @@ files = server/world/** tools/qa/cloudphone/** server/README.txt
 what = \.lonewolf\b|(?<=:-)wolf-world(?=\})
 why = a folder on our own machines, and the test world's names in our own account
 
+[the old game's release tests: folders]
+do = KEEP
+files = tools/qa/test_release_tools.py
+what = (?<=")\.?lonewolf(?=")|(?<=")WolfArena(?=")
+why = folders of the build machine and of the project
+
 [notes in the code]
 do = KEEP
 files = Unity/**/*.cs
@@ -1010,3 +992,10 @@ files = Unity/Assets/WolfArena/Scripts/** Unity/Assets/WolfArena/Resources/** se
 in = string text
 what = \b(?:LONE|ALPHA|HOWL[A-Z]*|FANGS?|PACK)\b
 why = the new name must not hint at a wolf: a new text in capitals with one of these words wants a row
+
+[look: the old certificate]
+do = LOOK
+files = **
+words = 5083e747 50:83:e7:47
+what = (?i)5083e747[0-9a-f]*|50:83:e7:47(?::[0-9a-f]{2})*
+why = the old key's number: the new app is signed with another key

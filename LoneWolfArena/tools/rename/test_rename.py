@@ -354,18 +354,60 @@ class WhatIsAsked(unittest.TestCase):
             t.run("--write", "--cert", given, code=0)
             self.assertEqual(t.text(GAME + "server/dl/src/page.js"), "export const SIGNING_CERT_SHA256 = '%s';\n" % CERT)
 
+    def test_the_releases_package_and_certificate_are_one_in_the_whole_repository(self):
+        t = Tree(self, "release's identity: the certificate", "certificate", "the old game's emulator test: a crash", "the old game's emulator test: its marks",
+                 "the old game's name on a phone", "folders, assemblies and files", look=("look: wolf", "look: the old certificate"))
+        old = "5083e747" + "0" * 56
+        presets = GAME + "export_presets.cfg", 'export_path="build/LoneWolfArena.apk"\npackage/unique_name="%s"\npackage/name="Wolf Arena"\n'
+        crash = GAME + "tools/ci/emulator_test.sh", 'PKG=%s\ngrep "\\[LoneWolf\\] $1"\ngrep -qE "Process: %s|>>> %s|Fatal signal .*%s"\n'
+        both = GAME + "tools/release_identity.txt", "# the package of the release\npackage %s\ncertificate %s\n"
+        page = GAME + "server/dl/src/page.js", "export const SIGNING_CERT_SHA256 = '%s';\n"
+        for package, end in (("com.sample.named", "om.sample.named"), ("ab.cd", "ab.cd"), ("com.along.extraordinary", "g.extraordinary")):
+            t.put(INFO, 'public const string ReleasePackage = "com.lonewolf.arena";\n')
+            t.put(presets[0], presets[1] % "com.lonewolf.arena")
+            t.put(crash[0], crash[1] % ("com.lonewolf.arena", r"com\.lonewolf\.arena", r"com\.lonewolf\.arena", r"lonewolf\.arena"))
+            t.put(both[0], both[1] % ("com.lonewolf.arena", old))
+            t.put(page[0], page[1] % old)
+            values = [*SAMPLE[:4], "--package", package, *SAMPLE[6:]]
+            self.assertIn("--cert was not given", t.run("--check", values=values, code=3))
+            t.run("--write", "--cert", CERT, values=values, code=0)
+            self.assertEqual(t.text(presets[0]), presets[1] % package)
+            dots = package.replace(".", "\\.")
+            # (a phone writes the last 15 letters of an app's name into the line of a crash)
+            self.assertEqual(t.text(crash[0]), crash[1] % (package, dots, dots, end.replace(".", "\\.")))
+            self.assertEqual(t.text(both[0]), both[1] % (package, CERT))
+            self.assertEqual(t.text(page[0]), page[1] % CERT)
+            self.assertIn("CHANGE: 0 places", t.run("--check", "--cert", CERT, values=values, code=0))
+        t.put(GAME + "server/new.txt", "the key's number is %s\n" % ":".join(old[i:i + 2] for i in range(0, 64, 2)).upper())
+        self.assertIn("LoneWolfArena/server/new.txt:1", t.run("--check", "--cert", CERT, values=values, code=1))
+
+    def test_a_check_of_the_repositorys_own_is_asked_where_it_is_there(self):
+        row = "[asked]\ndo = MAKE\nfiles = server/**\nfolder = .\nwhen = tools/ask.py\nrun = %s tools/ask.py\nwhy = a test\n"
+        t = Tree(self, "name", more=row % sys.executable)
+        t.put(GAME + "server/a.txt", "Wolf Arena\n")
+        self.assertNotIn("[asked]", t.run("--write", code=0))
+        t.put(GAME + "tools/ask.py", "print('one place is not in step'); raise SystemExit('Sample' not in open('server/a.txt').read())\n")
+        t.put(GAME + "server/a.txt", "Wolf Arena\n")
+        self.assertIn("THEN after --write: [asked]", t.run("--check", code=0))
+        self.assertIn("THEN: [asked]", t.run("--write", code=0))
+        t.put(GAME + "tools/ask.py", "print('one place is not in step'); raise SystemExit(1)\n")
+        t.put(GAME + "server/a.txt", "Wolf Arena\n")
+        said = t.run("--write", code=3)
+        self.assertIn("NOT WELL ENDED: [asked]: cd LoneWolfArena/. && ", said)
+        self.assertIn("one place is not in step", said)
+
     def test_a_program_makes_its_file_again(self):
         row = "[made]\ndo = MAKE\nfiles = server/site/**\nfolder = server\nrun = %s make.py\nwhy = a test\n"
         t = Tree(self, "name", more=row % sys.executable)
         t.put(GAME + "server/make.py", "open('made.txt', 'w').write(open('site/a.txt').read())\n")
         t.put(GAME + "server/site/a.txt", "Wolf Arena\n")
-        self.assertIn("MADE AGAIN after --write: [made]", t.run("--check", code=0))
+        self.assertIn("THEN after --write: [made]", t.run("--check", code=0))
         t.run("--write", code=0)
         self.assertEqual(t.text(GAME + "server/made.txt"), "Sample Named\n")
-        self.assertNotIn("MADE AGAIN", t.run("--write", code=0))
+        self.assertNotIn("THEN", t.run("--write", code=0))
         t.put(GAME + "server/site/a.txt", "Wolf Arena\n")
         t.put(GAME + "server/make.py", "raise SystemExit(7)\n")
-        self.assertIn("NOT MADE AGAIN: [made]: run it by hand: cd LoneWolfArena/server", t.run("--write", code=3))
+        self.assertIn("NOT WELL ENDED: [made]: cd LoneWolfArena/server && ", t.run("--write", code=3))
 
 
 class TheTable(unittest.TestCase):

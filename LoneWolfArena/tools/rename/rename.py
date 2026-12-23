@@ -28,7 +28,7 @@ own rights. Only this folder's files name the old words after a run.
 
 EXIT CODES: 0 done, nothing open | 1 a place that no row covers (file:line; nothing was written) | 2 wrong use, a
 table or a words file that does not read, or a tree that has another new name already | 3 done, but something is
-open: old words without a new word, no certificate, or a file that its own program could not make again.
+open: old words without a new word, no certificate, or a program of the table that did not end well afterwards.
 """
 import argparse
 import bisect
@@ -51,7 +51,7 @@ NOT_OURS = {".git", ".godot", ".wrangler", ".gradle", ".idea", ".vs", ".vscode",
 
 DOES = ("CHANGE", "KEEP", "WORDS", "LOOK", "MAKE")
 FIELDS = {"do", "files", "not", "in", "what", "line", "becomes", "why", "once", "done", "scope", "old", "exact", "stays", "near",
-          "most", "all", "words", "run", "folder", "fill"}
+          "most", "all", "words", "run", "folder", "when", "fill"}
 AROUND = 200                    # letters on each side of an old word that a row may look at
 
 # a gap between two words of a phrase: a space, a URL's %20, or a line end with the next line's indent and comment mark
@@ -286,7 +286,8 @@ class Row:
         new = self.new
         plain = {"NAME": new.upper, "Name": new.title, "name": new.title.lower(), "Joined": new.joined, "JOINED": new.joined.upper(),
                  "joined": new.joined.lower(), "SHORT": new.short.upper(), "Short": new.short.capitalize(), "short": new.short.lower(),
-                 "package": new.package, "domain": new.domain, "cert": new.cert}
+                 "package": new.package, "domain": new.domain, "cert": new.cert,
+                 "package_end": new.package[-15:].replace(".", "\\.")}      # (all a phone writes of an app's name in a crash's line)
         if key in plain:
             return plain[key]
         if key in new.hosts:
@@ -498,7 +499,7 @@ class Work:
     def __init__(self):
         self.texts = {}                     # path -> the new bytes
         self.changed, self.kept, self.open, self.unknown = [], [], [], []
-        self.make = []                      # the MAKE rows whose files changed
+        self.make = []                      # the MAKE rows whose files changed: programs to run afterwards
 
 
 def line_at(text, index):
@@ -698,24 +699,26 @@ def look(root, rows):
                 work.unknown.append("%s: [%s] is there %d times, not once" % (found[1], r.name, len(found)))
             elif not found and not done:
                 work.unknown.append("[%s]: its place is gone (%s): %s" % (r.name, r.fields.get("files"), r.why))
-        if r.do == "MAKE" and any(p in r.files and p not in r.but for p in work.texts):
+        if r.do == "MAKE" and any(p in r.files and p not in r.but for p in work.texts) \
+                and ("when" not in r.fields or os.path.isfile(os.path.join(root, GAME, r.fields["when"]))):
             work.make.append(r)
     return work
 
 
-def make_again(root, rows):
-    """Runs the programs of the MAKE rows: the names of those that did not end well."""
+def run_after(root, rows):
+    """Runs the programs of the MAKE rows (one makes a file of other files again, one is a check): the names of those that
+    did not end well."""
     bad = []
     for r in rows:
         try:
             done = subprocess.run(r.fields["run"].split(), cwd=os.path.join(root, GAME, r.fields["folder"]), stdin=subprocess.DEVNULL,
                                   capture_output=True, text=True)
-            said = (done.stderr or done.stdout).strip() if done.returncode else ""
+            said = "\n".join(filter(None, (done.stdout.strip(), done.stderr.strip()))) if done.returncode else ""
         except OSError as error:
             done, said = None, str(error)
         if done is None or done.returncode:
             bad.append(r.name)
-            print("NOT MADE AGAIN: [%s]: run it by hand: cd %s/%s && %s   (%s)" % (r.name, GAME, r.fields["folder"], r.fields["run"], said[-300:]))
+            print("NOT WELL ENDED: [%s]: cd %s/%s && %s\n  %s" % (r.name, GAME, r.fields["folder"], r.fields["run"], said[-2000:].replace("\n", "\n  ")))
     return bad
 
 
@@ -794,7 +797,7 @@ def say(work, rows, new, args, write):
             for p in places:
                 print("      %s:%d: %s  ->  %s" % (p.path, p.line, p.before, p.after))
     for r in work.make:
-        print("MADE AGAIN%s: [%s] %s" % ("" if write else " after --write", r.name, r.fields["run"]))
+        print("THEN%s: [%s] %s" % ("" if write else " after --write", r.name, r.fields["run"]))
     print("KEEP: %d places" % len(work.kept))
     if args.kept:
         for name, places in sorted(by_row(work.kept).items(), key=lambda x: order[x[0]]):
@@ -852,7 +855,7 @@ def main(argv=None):
                 f.write(data)
                 f.truncate()
         print("WRITTEN: %d files" % len(work.texts))
-        if make_again(args.root, work.make):
+        if run_after(args.root, work.make):
             return 3
     return 3 if work.open else 0
 
