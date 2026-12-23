@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""The test of make_pictures.py and of the pictures it put into the game: their size and kind, that they read small, that
+no two look alike, and that the files are what the script draws. Run: python3 Tools/look/test_make_pictures.py"""
+import os
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import make_pictures as mp  # noqa: E402
+
+FACES = [n for n, p in mp.PICTURES.items() if p[1] == mp.AVATARS]
+
+
+def picture(name):
+    with Image.open(mp.place(name)) as img:
+        img.load()
+        return img
+
+
+def grey(img, size=None):
+    img = img.convert("RGB")
+    if size:
+        img = img.resize(size, Image.LANCZOS)
+    return np.asarray(img, float) @ np.array([0.2126, 0.7152, 0.0722])
+
+
+class Pictures(unittest.TestCase):
+    def test_every_picture_lies_in_the_game_in_its_size(self):
+        for name, (_, _, w, h, _) in mp.PICTURES.items():
+            with self.subTest(name):
+                img = picture(name)
+                self.assertEqual(img.size, (w, h))
+                self.assertTrue(os.path.exists(mp.place(name) + ".meta"), "Unity's settings for it")
+
+    def test_the_eight_profile_pictures_are_full_squares(self):
+        self.assertEqual(len(FACES), 8)
+        for name in FACES:
+            with self.subTest(name):
+                self.assertEqual(picture(name).mode, "RGB")
+
+    def test_a_profile_picture_reads_at_44_points(self):
+        for name in FACES:
+            with self.subTest(name):
+                g = grey(picture(name), (44, 44))
+                dark, light = np.percentile(g, (10, 97))
+                self.assertLess(dark, 45, "something dark in it")
+                self.assertGreater(light, 105, "something bright in it")
+
+    def test_no_two_profile_pictures_look_alike(self):
+        small = {n: np.asarray(picture(n).convert("RGB").resize((16, 16), Image.BOX), float) for n in FACES}
+        for i, a in enumerate(FACES):
+            for b in FACES[i + 1:]:
+                with self.subTest(a + " and " + b):
+                    self.assertGreater(np.abs(small[a] - small[b]).mean(), 22)
+
+    def test_the_files_are_what_the_script_draws(self):
+        for name in ("howler", "neon_fang"):
+            with self.subTest(name):
+                d = mp.apart(mp.draw(name), mp.place(name))
+                self.assertIsNotNone(d)
+                self.assertLess(d, 0.5)
+
+    def test_every_run_draws_the_same(self):
+        for name in ("howler", "claw_mark"):
+            with self.subTest(name):
+                self.assertEqual(mp.draw(name, 1).tobytes(), mp.draw(name, 1).tobytes())
+
+    def test_a_picture_that_did_not_change_is_not_written_again(self):
+        whole = dict(mp.PICTURES)
+        try:
+            fn, folder, w, h, _ = whole["howler"]
+            mp.PICTURES["howler"] = (fn, folder, w, h, 1)
+            with tempfile.TemporaryDirectory() as out:
+                self.assertEqual(mp.main(["howler", "--out", out, "--check"]), 1, "not there yet")
+                self.assertEqual(os.listdir(out), [], "--check writes nothing")
+                self.assertEqual(mp.main(["howler", "--out", out]), 0)
+                path = mp.place("howler", out)
+                os.utime(path, (1, 1))
+                self.assertEqual(mp.main(["howler", "--out", out]), 0)
+                self.assertEqual(os.path.getmtime(path), 1)
+                self.assertEqual(mp.main(["howler", "--out", out, "--check"]), 0)
+        finally:
+            mp.PICTURES.clear()
+            mp.PICTURES.update(whole)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -34,6 +34,14 @@ namespace WolfArena.UI.Tests
         /// <summary>The pictures and models of the game that are not Godot's file, and why.</summary>
         static readonly Dictionary<string, string> Differ = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["Resources/Art/UI/avatars/night_mask.png"] = "our own profile pictures (Tools/look/make_pictures.py): a man, his scarf and a lamp",
+            ["Resources/Art/UI/avatars/howler.png"] = "the same: the moon over flood water",
+            ["Resources/Art/UI/avatars/frostbite.png"] = "the same: a rain hood",
+            ["Resources/Art/UI/avatars/neon_fang.png"] = "the same: a neon sign",
+            ["Resources/Art/UI/avatars/feral.png"] = "the same: a welder's mask",
+            ["Resources/Art/UI/avatars/claw_mark.png"] = "the same: a steel plate with three holes",
+            ["Resources/Art/UI/avatars/visor.png"] = "the same: the helmet, its visor mirrors the works",
+            ["Resources/Art/UI/avatars/toxic.png"] = "the same: the gas mask, smoke before a tiled wall",
             ["Resources/Art/character/character.glb"] = "without its 21 pictures: they lie beside it, packed for the phone (CharacterPictures.cs)",
             ["Resources/Art/character/meshy/hero_75.glb"] = "the header's line about the tool that made it; the rest is Godot's",
             ["Resources/Art/character/meshy/orange.glb"] = "the same line",
@@ -221,7 +229,8 @@ namespace WolfArena.UI.Tests
                 string godot = GODOT_FOLDER + rel;
                 Assert.That(files.ContainsKey(godot), Is.True, rel + " is a file of the game's assets/ui at the pin");
                 var g = Obj(files[godot]);
-                Assert.That(Sha256(FOLDER + rel), Is.EqualTo((string)g["sha256"]), rel + ": the pin's bytes");
+                if (!Differ.ContainsKey("Resources/Art/UI/" + rel))
+                    Assert.That(Sha256(FOLDER + rel), Is.EqualTo((string)g["sha256"]), rel + ": the pin's bytes");
                 Assert.That((string)g["importer"], Is.EqualTo("texture"), rel);
                 Assert.That((string)g["type"], Is.EqualTo("CompressedTexture2D"), rel);
                 var size = List(g["size"]);

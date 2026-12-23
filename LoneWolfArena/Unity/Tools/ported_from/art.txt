@@ -1,0 +1,15 @@
+# The game's own small pictures: where they are not the first game's any more. They show working India in the monsoon; no
+# animal, no skull, no words. The first game keeps its own. No line names a file of the first game, so
+# Tools/port_meter.py counts none of it.
+NEW IN UNITY, no Godot source (the game's own look): THE PROFILE PICTURES
+  Resources/Art/UI/avatars/: all eight are drawn anew by Tools/look/make_pictures.py (its test: test_make_pictures.py).
+  The file names are ids in the players' saves and on the server and stay as they are; what they show:
+    night_mask  a man with a dark scarf over nose and mouth, a warm lamp behind him
+    howler      a huge moon behind a water tower and a palm, mirrored in flood water
+    frostbite   a rain hood from the front, two eyes in its shadow
+    neon_fang   a neon sign on a wet brick wall: the sidearm's outline and an arrow
+    feral       a welder's mask before a shower of sparks
+    claw_mark   a steel plate with three bullet holes, one just hit
+    visor       the helmet as before, its visor mirrors the works in the evening
+    toxic       the gas mask as before, green smoke before a tiled wall
+  Tests: Tests/UI/UiArtTests.cs (Differ).
