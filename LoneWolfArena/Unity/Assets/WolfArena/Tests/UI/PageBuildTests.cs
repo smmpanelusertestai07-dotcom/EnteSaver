@@ -1,10 +1,12 @@
 // tests only: Assets/WolfArena/Tests/UI/PageBuildTests.cs (EditMode, WolfArena.UI.Tests).
 // What it costs to open a page. Unity writes a warning, with the whole stack, for what a page does before it is on a panel
 // (a text that is measured there has no screen to be measured for), and on a phone the 138 of CREATE ROOM > GAME were a
-// standstill of 80 ms at every tap. So no page of the app (EveryPage) writes one while it is built, and its tables, whose
-// texts are measured when it comes to the panel, stand in their places from its first picture on.
+// standstill of 80 ms at every tap. So no page of the app (EveryPage, on a 16:9, a 4:3 and a 22:9 screen) writes one while
+// it is built, and its tables, whose texts are measured when it comes to the panel, stand in their places from its first
+// picture on.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -23,8 +25,16 @@ namespace WolfArena.UI.Tests
 
         static IEnumerable<string> Pages => ALL.Keys;
 
+        static readonly string[] SCREENS = { "1280x720", "1280x960", "1760x720" };
+
+        static void Open(string pages, string screen, EveryPage.Look look)
+        {
+            string[] s = screen.Split('x');
+            ALL[pages](int.Parse(s[0], CultureInfo.InvariantCulture), int.Parse(s[1], CultureInfo.InvariantCulture), look);
+        }
+
         [Test]
-        public void NoPageWritesAWarningWhileItIsBuilt([ValueSource(nameof(Pages))] string pages)
+        public void NoPageWritesAWarningWhileItIsBuilt([ValueSource(nameof(Pages))] string pages, [ValueSource(nameof(SCREENS))] string screen)
         {
             var warned = new List<string>();        // "page: N times what"
             var since = new List<string>();         // the lines written since the page before
@@ -37,7 +47,7 @@ namespace WolfArena.UI.Tests
             Application.logMessageReceived += Hear;
             try
             {
-                ALL[pages](1280, 720, (page, root) =>
+                Open(pages, screen, (page, root) =>
                 {
                     built++;
                     warned.AddRange(since.GroupBy(line => line).Select(same => page + ": " + same.Count() + " times " + same.Key));
@@ -81,7 +91,8 @@ namespace WolfArena.UI.Tests
         };
 
         [Test]
-        public void ItsTablesStandInTheirPlacesFromTheFirstPictureOn([ValueSource(nameof(Pages))] string pages)
+        public void ItsTablesStandInTheirPlacesFromTheFirstPictureOn(
+            [ValueSource(nameof(Pages))] string pages, [ValueSource(nameof(SCREENS))] string screen)
         {
             var first = new List<(string cell, Rect at)>();
             var moved = new List<string>();
@@ -89,7 +100,7 @@ namespace WolfArena.UI.Tests
             EveryPage.AtFirst = (page, root) => first = Cells(root);
             try
             {
-                ALL[pages](1280, 720, (page, root) =>
+                Open(pages, screen, (page, root) =>
                 {
                     List<(string cell, Rect at)> then = Cells(root);
                     Assert.That(then.Count, Is.EqualTo(first.Count), page);
