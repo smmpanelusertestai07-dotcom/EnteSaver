@@ -370,7 +370,7 @@ namespace WolfArena.UI.Hud
                     ci.DrawCircle(m.Pos, 10f, new Color(0.95f, 0.24f, 0.2f, (float)(0.95 * o)), false, 2.5f, true);
                 ci.DrawCircle(m.Pos, 7.5f, new Color(0f, 0f, 0f, (float)(0.6 * o)), true, -1f, true);
                 ci.DrawCircle(m.Pos, 6.2f, A(HudTeam.SlotColor(m.N), o), true, -1f, true);
-                HudDraw.Text(ci, HUD.Num(m.N), m.Pos + new Vector2(0f, 0.5f), 10, new Color(1f, 1f, 1f, (float)o), 1, 0, "number");
+                HudDraw.Text(ci, HUD.Num(m.N), m.Pos + new Vector2(0f, 0.5f), 10, A(HudTeam.SLOT_INK, o), 1, 0, "number");
             }
             // Enemy shots fired out of sight: small red marks where they were, fading.
             IReadOnlyList<HUD.MapMark> shots = hud.ShotsHeard;

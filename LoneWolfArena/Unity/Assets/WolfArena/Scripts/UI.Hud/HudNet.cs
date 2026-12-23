@@ -1200,7 +1200,7 @@ namespace WolfArena.UI.Hud
                 if (num > 0)
                 {
                     ci.DrawRect(new Rect(x, y + 1f, 22f, 20f), A(HudTeam.SlotColor(num), a));
-                    HudDraw.Text(ci, NumText(num), new Vector2(x + 11f, y + 11f), 14, ink0, 1, 0, "bold");
+                    HudDraw.Text(ci, NumText(num), new Vector2(x + 11f, y + 11f), 14, A(HudTeam.SLOT_INK, a), 1, 0, "bold");
                 }
                 else if (tag.Length != 0)
                 {
@@ -1208,7 +1208,7 @@ namespace WolfArena.UI.Hud
                     ci.DrawRect(new Rect(x, y + 3f, tw, 16f), A(UiKit.ORANGE, 0.85 * a));
                     HudDraw.Text(ci, tag, new Vector2(x + tw * 0.5f, y + 11f), 11, ink0, 1, 0, "bold");
                 }
-                Color ink = e.Mine ? UiKit.BLUE : num > 0 ? HudTeam.SlotColor(num) : UiKit.ORANGE;
+                Color ink = e.Mine ? UiKit.BLUE : num > 0 ? HudTeam.SlotWord(num) : UiKit.ORANGE;
                 HudDraw.Text(ci, e.WhoColon, new Vector2(x + lead, y + 11f), 16, A(ink, a), 0, 2);
                 if (stk >= 0)
                 {

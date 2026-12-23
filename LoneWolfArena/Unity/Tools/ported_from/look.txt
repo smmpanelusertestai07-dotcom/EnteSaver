@@ -56,3 +56,11 @@ NEW IN UNITY, no Godot source (the game's own look): THE FIRE SIGN
   before). FIRE_BG is the pages' lower ink. Place, size and touch of every button are as they were.
   Tests: Tests/UI/Canvas/HudDrawTests.cs (TheFireSignIsOneSolidTealRing, TheFireSignIsAFlashOfSixPoints),
   Tests/UI/UiArtTests.cs (Differ).
+NEW IN UNITY, no Godot source (the game's own look): THE FOUR MEMBERS
+  One set of four colours for a team's members, in the lobby's row and in the match alike (Core.Rules/LineupRules.cs
+  MATE_COLORS): white F2F6F5, lime A8D92A, blue 3F8CFF, dark teal 118877. The hero is the first; the ring under each,
+  his light and the line under his name in the lobby, his number, his dot on the minimap and his voice's mark in a match
+  take his (HudTeam.SLOT_COLORS). A name in a member's colour is a lighter tone of it (HudTeam.SlotWord), a number on
+  his mark is dark ink (SLOT_INK). The leader's crown and flag are the light teal 3FE0C5: gold is for rewards alone.
+  Tests: Tests/Core.Rules/LineupRulesTests.cs (TheFourMembersHaveOurFourColours), Tests/UI.Hud/HudTeamTests.cs
+  (TheFourMembersAreToldApartAndRead, ATeammatesNumberReadsOnHisDotOnTheMinimap).

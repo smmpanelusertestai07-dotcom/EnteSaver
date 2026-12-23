@@ -45,15 +45,22 @@ namespace WolfArena.Core.Rules
         public static readonly ReadOnlyCollection<float> MEMBER_YAWS =
             Array.AsReadOnly(new[] { (float)(Math.PI - 0.14), (float)(Math.PI + 0.3), (float)(Math.PI - 0.36) });
 
-        /// <summary>MEMBER_COLORS: each spot's colour (its platform's ring, its light, its plate's underline): purple,
-        /// orange, yellow.</summary>
-        public static readonly ReadOnlyCollection<GColor> MEMBER_COLORS = Array.AsReadOnly(new[]
+        /// <summary>The four colours a team's members are told apart by, in the match (HudTeam: the number boxes, the names over their
+        /// heads, the dots on the minimap) and in the lobby: white, lime, blue, dark teal. Ours, not lobby.gd's and hud_team.gd's
+        /// (Tools/ported_from/look.txt, THE FOUR MEMBERS): none of them is a reward's gold or a danger's red.</summary>
+        public static readonly ReadOnlyCollection<GColor> MATE_COLORS = Array.AsReadOnly(new[]
         {
-            new GColor(0.7f, 0.32f, 1f), new GColor(1f, 0.45f, 0.08f), new GColor(1f, 0.8f, 0.1f),
+            new GColor(0.949f, 0.965f, 0.961f), new GColor(0.659f, 0.851f, 0.165f), new GColor(0.247f, 0.549f, 1f),
+            new GColor(0.067f, 0.533f, 0.467f),
         });
 
-        /// <summary>HERO_RING: the hero's platform's ring (blue).</summary>
-        public static readonly GColor HERO_RING = new GColor(0.16f, 0.58f, 1f);
+        /// <summary>HERO_RING: the hero's platform's ring, the first of them.</summary>
+        public static readonly GColor HERO_RING = MATE_COLORS[0];
+
+        /// <summary>MEMBER_COLORS: each spot's colour (its platform's ring, its light, its plate's underline), the other
+        /// three.</summary>
+        public static readonly ReadOnlyCollection<GColor> MEMBER_COLORS =
+            Array.AsReadOnly(new[] { MATE_COLORS[1], MATE_COLORS[2], MATE_COLORS[3] });
 
         /// <summary>PLATFORM_R: the hero's round platform (radius, m); PLATFORM_R_MEMBER: a member's.</summary>
         public const float PLATFORM_R = 0.54f;
@@ -223,8 +230,9 @@ namespace WolfArena.Core.Rules
         public const double LINEUP_FRONT = 0.55;
         public const float PILL_GAP = 6f;
 
-        /// <summary>CROWN: the group leader's crown on his line-up plate (gold).</summary>
-        public static readonly GColor CROWN = new GColor(1f, 0.78f, 0.16f);
+        /// <summary>CROWN: the group leader's crown on his line-up plate, the look's light teal (UI's Palette.AccentLine; lobby_plate.gd's
+        /// was gold, which is kept for rewards).</summary>
+        public static readonly GColor CROWN = new GColor(0.247f, 0.878f, 0.773f);
 
         /// <summary>The leave glyph's touch: leave_rect().grow(6) (_gui_input).</summary>
         public const float LEAVE_GROW = 6f;
