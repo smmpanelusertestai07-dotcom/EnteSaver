@@ -44,7 +44,7 @@ namespace WolfArena.UI
 
         /// <summary>The room screens' IRoomsLink over the game's Cloud (the lobby sets RoomsHooks.Link to it): Online
         /// while the relay is up (cloud.status "online").</summary>
-        public static CloudRoomsLink Link(Cloud cloud, ServerApi api = null, Func<long> ticks = null) => new CloudRoomsLink(cloud, Ops(cloud, api), ticks);
+        public static CloudRoomsLink Link(Cloud cloud, ServerApi api = null) => new CloudRoomsLink(cloud, Ops(cloud, api));
 
         /// <summary>
         /// The host's START: "" when the match starts, else why not (the room page's notice). room_start's checks first

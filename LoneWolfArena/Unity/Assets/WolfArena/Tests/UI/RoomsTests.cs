@@ -225,11 +225,12 @@ namespace WolfArena.UI.Tests
 
         /// <summary>G1 where the paid rooms run: a lobby ready again (App's RoomsIntegration on LobbyHooks.BackInLobby) ends the paid
         /// match (the phones' votes again, nothing bound: no banner, no report) and gives the server the LAN check, which keeps a
-        /// PLAY WITHOUT INTERNET match from ever being the paid challenge's; a check set before is kept; no server: nothing.</summary>
+        /// PLAY WITHOUT INTERNET match from ever being the paid challenge's (a check set before is kept), and the version this app is
+        /// installed with; no server: nothing.</summary>
         [Test]
         public void BackInLobby_Ends_The_Paid_Match_And_Gives_The_Server_The_Lan_Check()
         {
-            RoomsHooks.BackInLobby(null, () => true);                 // (no server: nothing)
+            RoomsHooks.BackInLobby(null, () => true, 33);             // (no server: nothing)
             ServerApi api = PaidHost("t1", "t1", true);
             Bind(api, true);
             api.PaidResult = new RefereeResult();
@@ -237,7 +238,8 @@ namespace WolfArena.UI.Tests
             Assert.That(api.LocalMatch, Is.Null, "no LAN check before a lobby");
             bool lan = false;
             Func<bool> lanCheck = () => lan;
-            RoomsHooks.BackInLobby(api, lanCheck);
+            RoomsHooks.BackInLobby(api, lanCheck, 33);
+            Assert.That(api.InstalledCode, Is.EqualTo(33), "what the server's min_version_code is compared with");
             Assert.That(api.PaidResult, Is.InstanceOf<PhoneVotes>(), "the phones' votes again for the next paid match");
             Assert.That(api.PaidBound, Is.False, "no match bound to the challenge any more");
             Assert.That(api.ResultDue(), Is.False, "no banner, no report");
@@ -248,8 +250,9 @@ namespace WolfArena.UI.Tests
             Assert.That(api.PaidMatchNow(), Is.False, "a PLAY WITHOUT INTERNET match is never the paid challenge's");
             Assert.That(api.ResultDue(), Is.False);
             Func<bool> other = () => false;
-            RoomsHooks.BackInLobby(api, other);
+            RoomsHooks.BackInLobby(api, other, BuildInfo.UnityVersionCode);
             Assert.That(api.LocalMatch, Is.SameAs(lanCheck), "a check set before is kept");
+            Assert.That(api.InstalledCode, Is.EqualTo(ServerApi.VERSION_CODE), "a test build stands for the release it was made from");
         }
 
         /// <summary>The match server's paid match that ends with no results screen is still known when the lobby's notice asks for it: the
@@ -260,7 +263,7 @@ namespace WolfArena.UI.Tests
             ServerApi api = PaidHost("t1", "t1", true);
             Bind(api, true);
             api.PaidResult = phones ? (IPaidResult)new PhoneVotes() : new RefereeResult();
-            RoomsHooks.BackInLobby(api, () => false);
+            RoomsHooks.BackInLobby(api, () => false, 0);
             Assert.That(api.PaidResult, Is.InstanceOf<PhoneVotes>());
             var lines = new List<string>();
             Assert.That(api.ReadPaidEnd(x => lines.Add(x)), Is.EqualTo(!phones));

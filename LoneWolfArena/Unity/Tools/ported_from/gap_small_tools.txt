@@ -2,6 +2,7 @@
 # commit at the pin>", then what of it is ported here and where. The pin is main when the lane began. The rest of each file
 # is its own lane's (server.txt, lobby.txt, ui.txt).
 scripts/device_restore.gd f6ddca5f d933fd0b   forget, _send_forget: the time DELETE MY DATA's forgets are signed for (Scripts/Server/DeviceRestore.Run.cs Forget, ForgetTime, SignAgain).
+scripts/server_api.gd f6ddca5f 988a3446   local_match_why for PLAY WITHOUT INTERNET: the page asks the server's client (App's LanHooks.LocalMatchWhy, ServerApi.LocalMatchWhy); PaidGuard, which gap_lan_page.txt names, was its double and is gone, and so are TakePaidNotice and PaidNoticeFirst, which gap_lan_page.txt and lobby.txt name.
 
 Where this port differs, and why:
   A PHONE WITH A WRONG DATE DELETES ITS DATA AT ONCE   Godot signs the forgets with the phone's own clock. A day ahead, the

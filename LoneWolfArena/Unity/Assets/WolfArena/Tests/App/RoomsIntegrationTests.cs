@@ -88,7 +88,7 @@ namespace WolfArena.App.Tests
             cloud = new Cloud(null, clock, null, null, null, null) { MyId = "a", Status = "online", Restore = new LookupRunning() };
             api.Cloud = cloud;
             NetRooms.Link = new SocialLinks(game, () => cloud);  // (the social classes' Game and Cloud: NetHost.CloudService)
-            link = SocialRooms.Link(cloud, api, () => clock.TicksMs);
+            link = SocialRooms.Link(cloud, api);
             RoomsHooks.Link = link;
             RoomsIntegration.Install();
         }

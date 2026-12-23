@@ -6,7 +6,8 @@
 // every frame while it is on its panel; it leaving its panel lets its screen go. COINS' PAID CUSTOM (CoinsPage.OpenPaidCustom) opens
 // the lobby's CUSTOM ROOM list on its PAID CUSTOM tab, and its DIAMONDS hint shows only while the paid rooms do (W03:
 // CoinsPage.PaidCustomShown, RoomsHooks.PaidShown). G1 where the paid rooms run: each lobby that gets ready ends the paid match
-// and gives the game's server the LAN check (RoomsHooks.BackInLobby with LanHooks.LocalMatch). [sp-coins] A PAID CHALLENGE
+// and gives the game's server the LAN check and the app's own version (RoomsHooks.BackInLobby with LanHooks.LocalMatch and
+// FileStore.InstalledVersionCode). [sp-coins] A PAID CHALLENGE
 // INVITE's JOIN (SearchLobby.JoinPaid) is RoomsHost.JoinInvite; the invites show while the paid rooms do (the same switch).
 using UnityEngine;
 using WolfArena.Core;
@@ -85,7 +86,7 @@ namespace WolfArena.App
         static void OnBackInLobby(Lobby l)
         {
             if (Services.TryGet(out ServerApi api))
-                RoomsHooks.BackInLobby(api, LocalMatch);    // (G1: the match is over; a LAN match is never the paid one)
+                RoomsHooks.BackInLobby(api, LocalMatch, FileStore.InstalledVersionCode());   // (G1: the match is over; a LAN match is never the paid one)
             waiting = l;
             Pump.Add(Step);                     // (once: Pump.Add keeps one of each)
         }
