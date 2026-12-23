@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
 
 namespace WolfArena.Core.Rules
 {
@@ -24,25 +25,16 @@ namespace WolfArena.Core.Rules
 
         /// The ids of CharacterModel.BUNDLE_INFO: the outfits in the wardrobe's order. A game that does not know an
         /// id (an older one, or this one hearing a newer one) shows ROOKIE: bundle_info() falls back to the first
-        /// entry. (The rest of each entry, its name, rarity, text and aura, is the world lane's CharacterModel.)
+        /// entry. (The list and the rest of each entry, its name, rarity, text and body: the table Looks.)
         /// BLAZE RUNNER, VOID PHANTOM and GOLD STRIKE came after the pin: Goldens/Save/wardrobe_save.json
         /// (make_wardrobe_save.gd, at the commit whose wardrobe the port keeps) holds all nine; save_tables.json keeps
         /// the pin's six, the first six here. Without them a saved one read as ROOKIE at the next start.
-        public static readonly ReadOnlyCollection<string> BUNDLE_INFO_IDS = Array.AsReadOnly(new[] {
-            "default", "desert", "neon", "shadow", "royal", "wolf", "blaze", "phantom", "strike" });
+        public static readonly ReadOnlyCollection<string> BUNDLE_INFO_IDS = Looks.Ids;
 
         /// CharacterModel.bundle_info(id).id: `id` when an outfit has exactly that id (Godot's == on Strings:
         /// ordinal, case and spaces count), else the first outfit's, "default". GameState._sanitize_profile keeps a
         /// profile's "bundle" with it.
-        public static string BundleInfoId(string id)
-        {
-            for (int i = 0; i < BUNDLE_INFO_IDS.Count; i++)
-            {
-                if (string.Equals(BUNDLE_INFO_IDS[i], id, StringComparison.Ordinal))
-                    return BUNDLE_INFO_IDS[i];
-            }
-            return BUNDLE_INFO_IDS[0];
-        }
+        public static string BundleInfoId(string id) => Looks.Of(id).Id;
 
         /// CharacterModel.OUTLINE_COLORS: the enemy outline's colours (setting outline_color, by value): RED
         /// (default), YELLOW, PURPLE, WHITE, CYAN.

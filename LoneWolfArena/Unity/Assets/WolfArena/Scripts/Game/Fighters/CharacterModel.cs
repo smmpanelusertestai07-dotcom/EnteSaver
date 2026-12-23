@@ -38,7 +38,7 @@ namespace WolfArena.Game
         static readonly string[] ExtraGlbPaths = { "Art/character/anims_extra", "Art/character/anims_extra2" };
 
         /// <summary>BUNDLE_INFO's ids, in its order (an unknown id wears the first: ROOKIE).</summary>
-        public static readonly string[] BundleIds = { "default", "desert", "neon", "shadow", "royal", "wolf", "blaze", "phantom", "strike" };
+        public static readonly string[] BundleIds = CharacterBundles.Ids;
 
         public const float HAIR_SPECULAR = 0.2f;    // the sculpted hair's own little sheen
 
@@ -298,7 +298,7 @@ namespace WolfArena.Game
         // ------------------------------------------------------------------ bundles
 
         /// <summary>bundle_info(id).id: a known bundle's id, else ROOKIE's ("default").</summary>
-        public static string BundleId(string id) => Array.IndexOf(BundleIds, id) >= 0 ? id : BundleIds[0];
+        public static string BundleId(string id) => CharacterBundles.Id(id);
 
         /// <summary>
         /// apply_bundle(): wears a bundle: its own body (bundle_body.gd, BundleBody.key_of: NIGHT ALPHA and the three
