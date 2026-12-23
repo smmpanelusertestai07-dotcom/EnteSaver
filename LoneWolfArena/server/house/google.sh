@@ -10,8 +10,9 @@
 #
 # up makes, in one project and nowhere else: a network of its own where only 80 and 443 come in, a fixed address, one
 # machine that has no right in the account, and a budget that writes mails. The start text of the machine is start.sh of
-# the same commit: nothing in it is secret, and no key is made here. It switches on two services (machines, budgets),
-# never upgrades an account, never changes which bill a project belongs to, and never touches another project.
+# the same commit: nothing in it is secret, and no key is made here. It switches on three services (machines, budgets, and
+# the one for bills that a budget needs), never upgrades an account, never changes which bill a project belongs to, and
+# never touches another project.
 # Its last line is for the chat: the machine's address, size and zone, nothing secret.
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

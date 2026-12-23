@@ -201,7 +201,8 @@ DEAD AT 21:00 ON A SUNDAY
   2 house.mjs state <host>
       it answers           it says what is wrong. restart --now helps against most; run <the commit before> --now after a
                            new version
-      nothing answers      off and on, as with a switch. Mumbai: the owner pastes the line with again in the place of up.
+      nothing answers      off and on, as with a switch. Mumbai: the owner pastes the line with again in the place of up
+                           (and --host <name> in it, if the order host has given the machine another name since).
                            Bengaluru: digitalocean.mjs state, then again --go
   3 It is up again by itself after every restart: match server, front, certificate and keys stay. Its state is WELL,
     its two phones play: the panel back to OWN MACHINE.
