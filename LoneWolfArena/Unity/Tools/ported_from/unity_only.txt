@@ -60,7 +60,10 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 23 Dec): THE INBOX and SUPPORT, no s
   Tests: Tests/Server/NotesRulesTests.cs, SupportRulesTests.cs, ServerUnitTests.Queue.cs (the poll's path),
   TestWorldBuildTests.cs; Tests/UI/InboxPageTests.cs, InboxWriteTests.cs, InboxTalkTests.cs, InboxLayoutTests.cs,
   InboxButtonTests.cs, InboxScreen.cs (their lobby and their server's answers), EveryPage.Inbox (every text of it on
-  every screen size: PageTextTests.cs, PageBuildTests.cs).
+  every screen size: PageTextTests.cs, PageBuildTests.cs). On the server's own code: Goldens/Support/local_support.mjs
+  (the real wa-api and the real admin panel over one database in memory, on 127.0.0.1) with
+  Tests/Server/SupportLocalTests.cs (the calls; it starts the script itself, and is ignored without node or
+  server/src/support.js).
 NEW IN UNITY, no Godot source (the plan's S18 W04; Godot not patched): Cloudflare's daily request cap said as such
   Past the free plan's 100,000 requests a day (every Worker together) Cloudflare answers every call with its Error 1027
   page, not the server's JSON, until 00:00 UTC; Godot reads that as no answer ("net": SERVER NOT REACHABLE), so players
@@ -264,12 +267,12 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   (FromUnityTests: from_unity/ and read_by_godot.json) was made again and read with the game at 09a26717.
   THE NODE SUITES IN A UNITY SLOT (test health; tests and tools only): uwrun mirrors only the Unity project into a
   slot, so the suites that run the server's code with node (Tests/Server/Wa1NodeCheckTests, MatchSearchLocalTests,
-  ServerUnitTests.PacksMatchServer; Tests/Net.Protocol/Match/MatchLocalStackTests) find it through LW_SERVER_CODE, the
-  worktree's LoneWolfArena/server, which `uwrun test` gives the Editor (Tests/Server/ServerCode.cs and its Net.Protocol
-  copy; ServerCodeTests); their HTTP to the local stack goes on an IPv4 socket of its own (Tests/Server/LoopbackHttp.cs
-  and its Net.Protocol copy; LoopbackHttpTests), as the Editor's HttpClient opens a dual-stack IPv6 socket that a
-  machine without IPv6 refuses; Tests/Net/Transport/RelayEndToEndTests' mock relay is on the run's own local
-  LW_MQTT_URL port (RelayEndToEndPortTests). Tools/uwrun.sh and test_uwrun.sh.
+  SupportLocalTests, ServerUnitTests.PacksMatchServer; Tests/Net.Protocol/Match/MatchLocalStackTests) find it through
+  LW_SERVER_CODE, the worktree's LoneWolfArena/server, which `uwrun test` gives the Editor (Tests/Server/ServerCode.cs
+  and its Net.Protocol copy; ServerCodeTests); their HTTP to the local stack goes on an IPv4 socket of its own
+  (Tests/Server/LoopbackHttp.cs and its Net.Protocol copy; LoopbackHttpTests), as the Editor's HttpClient opens a
+  dual-stack IPv6 socket that a machine without IPv6 refuses; Tests/Net/Transport/RelayEndToEndTests' mock relay is on
+  the run's own local LW_MQTT_URL port (RelayEndToEndPortTests). Tools/uwrun.sh and test_uwrun.sh.
   THE LIVE-TEST BUILD (plan S28: the first online test on Cloudflare, two cloud test phones and their test accounts):
   one marked test APK that may talk to the live wa-api. Scripts/Server/LiveTestBuild.cs (its rules: GET /v1/status,
   POST /v1/hello, GET /v1/me, GET /v1/lobby and a custom room's POST /v1/match/ticket {code: "new" | six digits} or
