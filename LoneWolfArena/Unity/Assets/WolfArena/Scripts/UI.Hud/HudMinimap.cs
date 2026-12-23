@@ -61,7 +61,7 @@ namespace WolfArena.UI.Hud
             box = new VisualElement { name = "Minimap", pickingMode = PickingMode.Ignore };
             box.style.position = Position.Absolute;
             box.style.overflow = Overflow.Hidden;          // clip_contents
-            canvas = new Canvas2D(fonts) { name = "MinimapCanvas" };
+            canvas = new Canvas2D(fonts) { name = "MinimapCanvas", OnlyWhenChanged = true };
             canvas.Draw += DrawOn;
             box.Add(canvas);
         }
