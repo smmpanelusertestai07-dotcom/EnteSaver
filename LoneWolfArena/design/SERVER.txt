@@ -743,10 +743,14 @@ GIFTS (the spectator's SEND COINS; the contract's part E; src/gift.js)
   DELETE: the same phone's new account has the same id, and the old rows stay for the books.)
 
 RESTORE AFTER A REINSTALL (the contract's part D; src/restore.js)
-- A reinstall wipes the app's storage and with it the account's key. Before that, the phone leaves
-  the key here, encrypted on the phone with a key only that phone can make again; both that key and
-  the look-up id `dev` come from the phone's own install-independent id (OS.get_unique_id()). After
-  a reinstall the phone asks for its blob by `dev`, decrypts it and is the same account again.
+- A reinstall wipes the app's storage: the account's key and the player's progress. Before that, the
+  phone leaves a copy of the progress here (its name, its look, its level and its counts of matches,
+  wins and kills; never the key), encrypted on the phone with a key only that phone can make again;
+  both that key and the look-up id `dev` come from the phone's own install-independent id
+  (OS.get_unique_id()). After a reinstall the phone makes a new key, so it is a new account with a
+  new player ID: it asks for its blob by `dev`, decrypts it, and the new profile takes name, look,
+  level and counts from it (WELCOME BACK). The coins stay with the old player ID until its recovery
+  code moves them (POST /v1/recover).
     POST /v1/restore/save   (signed)   {dev: 64 lowercase hex, blob: base64, 4..8192 characters} -> {}
     POST /v1/restore/find   (unsigned) {dev} -> {blob} | 404 "none" | 429 "rate"
     POST /v1/restore/forget (signed)   {} -> {}
@@ -1415,14 +1419,21 @@ server/README.txt DOWNLOAD SITE)
   browser install apps: Allow from this source, on Android 7 Unknown sources; what Play Protect may
   say; installing over the old version keeps everything), and TERMS AND PRIVACY, which the footer
   links to: a private test build for your own use, not to be shared (the link or the file), as it
-  is; when you play, the game's own Terms of Use and Privacy Notice apply (in the game under
-  SETTINGS > ACCOUNT: the test checks the game still has them there); the site keeps only the
-  download count per build and per day (THE COUNTER), nothing about who (like any website it sees
-  the IP address while it sends the page or the file, and keeps none: its code never reads it, nor
-  the user agent, a cookie or the language), no cookies, ads or trackers, and the page is not in
-  search engines. One HTML document with a robots meta; no script, no inline style, no share tags
+  is (the public release: next); when you play, the game's own Terms of Use and Privacy Notice apply
+  (in the game under SETTINGS > ACCOUNT: the test checks the game still has them there); the site
+  keeps only the download count per build and per day (THE COUNTER), nothing about who (like any
+  website it sees the IP address while it sends the page or the file, and keeps none: its code never
+  reads it, nor the user agent, a cookie or the language), no cookies, ads or trackers, and the page is
+  not in search engines. One HTML document with a robots meta; no script, no inline style, no share tags
   (Open Graph, Twitter), no canonical link, no web app manifest; nothing from anywhere else; every
   address relative, so the token is never written in it, and nothing on it depends on who asks.
+  A PRIVATE TEST, OR THE PUBLIC RELEASE: the build's version says which (page.js isPublic). Up to the
+  old game's last release (LAST_PRIVATE), with a tag in the version, or with no build to offer it is
+  the private test above. A build with a higher plain version is the public release, the new game: the
+  page says that the game comes as it is, that a new game can have bugs, and to tell us in the game
+  (SETTINGS > ACCOUNT > SUPPORT), and nothing of a private test; it names the Android the new game
+  needs (7.1) and leaves out PLAY WITHOUT INTERNET, which that game does not show. Nothing has to be
+  switched: publishing the build does it. The pictures stay (dl/tools/make_site.py makes them).
   LIGHT FOR A SLOW PHONE: the first view (the page, its style sheet, both fonts, preloaded, the hero
   and the emblem) is 6 requests, about 100 KB on a phone and about 75 KB as sent (Cloudflare
   compresses the page and its style sheet). The screenshots are not in it, so they are lazy

@@ -1,8 +1,11 @@
-// RESTORE AFTER A REINSTALL (SERVER.txt; the contract's part D). The phone keeps its account key in
-// app storage, which a reinstall wipes. Before that, it leaves the key here, encrypted with a key
-// only that phone can make again (both derived from the phone's own install-independent id), under
-// a look-up id `dev` derived from the same id. After a reinstall the phone asks for its blob by
-// `dev`, decrypts it and is the same account again. The server never sees anything it could use:
+// RESTORE AFTER A REINSTALL (SERVER.txt; the contract's part D). A reinstall wipes the app's storage:
+// the account's key and the player's progress. Before that, the phone leaves a copy of the progress
+// here (name, look, level and counts; never the key), encrypted with a key only that phone can make
+// again, under a look-up id `dev`; both come from the phone's own install-independent id. After a
+// reinstall the phone makes a new key, so it is a new account with a new player ID: it asks for its
+// blob by `dev`, decrypts it, and the new profile takes name, look, level and counts from it. The
+// coins stay with the old player ID until its recovery code moves them (POST /v1/recover). The server
+// never sees anything it could use:
 //   - the blob is opaque (only its shape and size are checked) and is never logged;
 //   - `dev` is 256 bits the server cannot link to a phone; find answers only {blob} (no account
 //     id, no name), and the same 404 "none" for "no such dev" and "its account is closed";

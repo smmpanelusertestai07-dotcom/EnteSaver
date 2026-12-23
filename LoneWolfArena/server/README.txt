@@ -1014,6 +1014,11 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
   KV (parts of 20 MiB and a manifest, written by pack.sh); the page's pictures and fonts are in the
   Worker itself (dl/site/, about 750 KB).
 
+  A PRIVATE TEST, OR THE PUBLIC RELEASE: the version of the build on offer says which, and nothing has
+  to be switched (SERVER.txt DOWNLOAD SITE). With a plain version above 1.14.1, the old game's last one,
+  the page is the public release's: it says that a new game can have bugs and where to tell us, and
+  nothing of a private test. So this wa-dl is deployed before such a build is published.
+
   THE LINK: TOKEN is a Worker secret, 32 to 128 of A-Z a-z 0-9 _ -, never written in a file. The
   first wa-dl had it as a plain variable ([vars]) in a wrangler.toml outside the repository: the
   secret gets THE SAME VALUE, so every link already shared keeps working; then delete that old
