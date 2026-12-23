@@ -19,7 +19,11 @@ extends RefCounted
 ##   brand's check onto NIGHT ALPHA's and VOID PHANTOM's shoes (both shoes, both sides) the side
 ##   panel is light again (PANEL_SPOTS: the middle of each check, as the maps had it), and GOLD
 ##   STRIKE's mirrored pseudo-letters down its left thigh and the blurred picture on its left chest
-##   are the cloth's black (DARK_BOXES). Read from the files, without the renderer.
+##   are the cloth's black (DARK_BOXES). GOLD STRIKE's shoes had the check on their yellow panels, and
+##   all four bodies had other things that look like a brand's letters or a logo (on the jackets, the
+##   cap, the key tag, the shoes' tongues, heels and soles, a thigh, the hem tabs): the cloth is plain
+##   there (PAINTED_SPOTS: a square in the middle of each), and NIGHT ALPHA's do not glow either.
+##   Read from the files, without the renderer.
 
 const DIR := "res://assets/character/meshy/"
 const OURS := "res://assets/character/character.glb"
@@ -50,6 +54,65 @@ const DARK_BOXES := {
 	"yellow": [Rect2i(1366, 1370, 81, 111), Rect2i(1771, 7, 91, 57)],
 }
 const DARK_MAX := 0.3
+# PAINTED_SPOTS: for each mark painted over, a place in its middle as the maps had it: x, y, how far its
+# square reaches to each side (texels), the colour of the cloth there now, what stood there. Every texel
+# of the square is within PAINTED_NEAR of that colour in red, green and blue.
+const PAINTED_SPOTS := {
+	"yellow": [
+		[1564, 1003, 3, "e0ac2b", "the check, left shoe's outer side"],
+		[396, 556, 3, "dfb64e", "the check, left shoe's inner side"],
+		[1199, 516, 3, "e1b84e", "the check, right shoe's inner side"],
+		[1458, 1182, 3, "eab932", "the check, right shoe's outer side"],
+		[1018, 156, 3, "2d2e2a", "the badge on the cap's front"],
+		[646, 845, 3, "141919", "the script on the right chest"],
+		[893, 194, 3, "d6a815", "the letters on the key tag"],
+		[605, 108, 3, "edc87c", "the badge on the left tongue"],
+		[974, 97, 3, "ebc66f", "the badge on the right tongue"],
+	],
+	"orange": [
+		[216, 188, 3, "626269", "the check's strip on the left shoe's outer panel"],
+		[629, 228, 3, "656065", "the check's strip on the left shoe's inner panel"],
+		[900, 574, 3, "686367", "the check's strip on the right shoe's inner panel"],
+		[1775, 1346, 3, "5f616b", "the check's strip on the right shoe's outer panel"],
+		[1295, 1084, 3, "040406", "the letters down the right thigh"],
+		[293, 1580, 3, "aaa9bc", "the strokes under the chest pocket"],
+		[275, 84, 3, "b95516", "the badge on the left tongue"],
+		[498, 138, 3, "b15013", "the badge on the right tongue"],
+		[1284, 1728, 3, "c8500b", "the letters on the left hem tab"],
+		[1908, 179, 3, "cb540f", "the letters on the right hem tab"],
+	],
+	"purple": [
+		[1582, 1058, 3, "c1c4d4", "the rest of the check in the left shoe's inner panel"],
+		[1988, 794, 1, "cbced7", "the rest of the check in the right shoe's outer panel"],
+		[753, 106, 3, "c8ccd5", "the label on the left tongue"],
+		[51, 76, 3, "c5ccd4", "the label on the right tongue"],
+		[408, 1675, 3, "6d5dac", "the emblem on the left chest"],
+	],
+	"hero_75": [
+		[523, 488, 3, "151515", "the script on the right chest"],
+		[435, 741, 3, "121315", "the crown on the left chest"],
+		[1203, 566, 3, "17181c", "the script on the left ankle"],
+		[1427, 1686, 3, "242527", "the script inside the left ankle"],
+		[1347, 1546, 3, "1a1a1d", "the script inside the right ankle"],
+		[1419, 1295, 3, "1b1c20", "the script on the right ankle"],
+		[1873, 1475, 3, "303135", "the crown on the left heel"],
+		[1564, 1838, 3, "313236", "the crown on the right heel"],
+		[1891, 1527, 3, "171b1e", "the label on the left heel"],
+		[1556, 1911, 3, "17181a", "the label on the right heel"],
+		[1607, 40, 3, "d4d4d2", "the badge on the left tongue"],
+		[1985, 70, 3, "e1e3e2", "the badge on the right tongue"],
+		[1217, 534, 3, "161719", "the rest of the check behind the left shoe's outer panel"],
+		[1241, 537, 1, "d3d3d3", "the rest of the check in the left shoe's outer panel"],
+		[1411, 1260, 3, "15161a", "the rest of the check behind the right shoe's outer panel"],
+		[1290, 1555, 3, "cfcfce", "the rest of the check in the right shoe's inner panel"],
+		[678, 669, 3, "9d9ea0", "the emblem under the left sole"],
+		[1737, 1715, 3, "9a9ea1", "the emblem under the right sole"],
+		[555, 641, 3, "606366", "the letters under the left heel"],
+		[1936, 1170, 3, "5e6265", "the letters under the right heel"],
+	],
+}
+const PAINTED_NEAR := 0.08
+const GLOW_MAX := 0.02            # and of a body's glow map, at the same places
 
 var t: Node
 var lib: AnimationLibrary
@@ -86,11 +149,14 @@ func _all() -> void:
 
 
 ## Our paint on the maps (the file's help): the checks gone from the shoes, GOLD STRIKE's letters and
-## picture painted over. The base colour maps read as files (the same JPEGs the fitter wrote).
+## picture painted over, and what else looked like a brand's. The base colour maps read as files (the
+## same JPEGs the fitter wrote).
 func _painted(chars: Array) -> void:
 	var keys := {}
+	var glows := {}
 	for e: Dictionary in chars:
 		keys[String(e.get("key", ""))] = String((e.get("textures", {}) as Dictionary).get("albedo", ""))
+		glows[String(e.get("key", ""))] = String((e.get("glow", {}) as Dictionary).get("file", ""))
 	for key: String in PANEL_SPOTS:
 		var img := _albedo(key, keys)
 		if img == null:
@@ -118,6 +184,30 @@ func _painted(chars: Array) -> void:
 					var c := img.get_pixel(x, y)
 					brightest = maxf(brightest, maxf(c.r, maxf(c.g, c.b)))
 			_check(brightest <= DARK_MAX, "%s: the patch at %s is the cloth's black (brightest %.2f)" % [key, box, brightest])
+	_check(PAINTED_SPOTS.size() == chars.size(), "every body's marks are listed (%d of %d)" % [PAINTED_SPOTS.size(), chars.size()])
+	for key: String in PAINTED_SPOTS:
+		var img := _albedo(key, keys)
+		if img == null:
+			continue
+		var glow: Image = null
+		if String(glows.get(key, "")) != "":
+			glow = Image.new()
+			_check(glow.load_png_from_buffer(FileAccess.get_file_as_bytes(DIR + String(glows[key]))) == OK, "%s: its glow map reads" % key)
+			if glow.is_empty():
+				continue
+		for spot: Array in PAINTED_SPOTS[key]:
+			var want := Color.html(spot[3])
+			var off := 0.0
+			var lit := 0.0
+			for dy in range(-spot[2], spot[2] + 1):
+				for dx in range(-spot[2], spot[2] + 1):
+					var c := img.get_pixel(spot[0] + dx, spot[1] + dy)
+					off = maxf(off, maxf(absf(c.r - want.r), maxf(absf(c.g - want.g), absf(c.b - want.b))))
+					if glow != null:
+						var g := glow.get_pixel((spot[0] + dx) * glow.get_width() / img.get_width(), (spot[1] + dy) * glow.get_height() / img.get_height())
+						lit = maxf(lit, maxf(g.r, maxf(g.g, g.b)))
+			_check(off <= PAINTED_NEAR, "%s: plain cloth at (%d, %d), once %s (up to %.2f from the cloth's colour)" % [key, spot[0], spot[1], spot[4], off])
+			_check(lit <= GLOW_MAX, "%s: no glow at (%d, %d), once %s (%.2f)" % [key, spot[0], spot[1], spot[4], lit])
 
 
 func _albedo(key: String, files: Dictionary) -> Image:

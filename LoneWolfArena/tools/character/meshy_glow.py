@@ -56,19 +56,19 @@ def glow_map(albedo, spec):
     return albedo * w[..., None]
 
 
-def make(key, man):
+def make(key, man, dir_=DIR):
     entry = next((c for c in man.get("characters", []) if c.get("key") == key), None)
     if entry is None:
         raise SystemExit("%s: not in manifest.json" % key)
     spec = GLOWS[key]
-    src = os.path.join(DIR, entry["textures"]["albedo"])
+    src = os.path.join(dir_, entry["textures"]["albedo"])
     albedo = np.asarray(Image.open(src).convert("RGB"), dtype=np.float64) / 255.0
     glow = glow_map(albedo, spec)
     img = Image.fromarray(np.round(np.clip(glow, 0.0, 1.0) * 255.0).astype(np.uint8))
     if img.size != (GLOW_PX, GLOW_PX):
         img = img.resize((GLOW_PX, GLOW_PX), Image.LANCZOS)
     name = key + "_glow.png"
-    img.save(os.path.join(DIR, name), optimize=True)
+    img.save(os.path.join(dir_, name), optimize=True)
     share = float((np.asarray(img, dtype=np.float64).max(axis=-1) > 32.0).mean())
     entry["glow"] = {"file": name, "px": GLOW_PX, "energy": spec["energy"]}
     print("%s: %s, %d px, %.1f %% of its texels lit" % (key, name, GLOW_PX, 100.0 * share))

@@ -74,8 +74,9 @@ HOW THE FIT WORKS (all in glTF space: Y up, the character faces +Z, its left on 
    one) keeps back-face culling. manifest.json says which (open_edges, double_sided).
 7. Our paint over the maps before they are saved (tools/character/meshy_paint.py): the sportswear
    brand's check Meshy copied onto some shoes' side panels painted out with the panel round it (the
-   normal and roughness maps too), and each body's artefacts listed there painted over with the
-   cloth round them. Fitted again, a body gets the same paint.
+   normal and roughness maps too), and each body's artefacts and what else looks like a brand's
+   letters or a logo (scripts, emblems, labels), listed there, painted over with the cloth round
+   them. Fitted again, a body gets the same paint.
 """
 import argparse
 import io
