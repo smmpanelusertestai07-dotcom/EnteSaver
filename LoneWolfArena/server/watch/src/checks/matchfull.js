@@ -53,7 +53,7 @@ export default {
       most: atOnce(ended.map((r) => [r.at - ((r.steps ?? 0) * 1000) / 60, r.at])),
     };
     const keep = { to, n: counted };
-    if (seen.day === 0 || seen.rooms === 0) return { ...ok(seen, 'closed'), keep };     // (0: the owner lets no new match in)
+    if (seen.day === 0 || seen.rooms === 0) return { ...off('closed', seen), keep };    // (0: the owner lets no new match in)
     if (seen.today >= seen.day * NEAR) return { ...bad('day', seen), keep };
     return { ...(seen.most >= seen.rooms * NEAR ? bad('rooms', seen) : ok(seen)), keep };
   },

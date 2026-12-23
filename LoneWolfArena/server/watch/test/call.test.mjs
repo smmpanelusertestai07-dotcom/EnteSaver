@@ -7,7 +7,7 @@ import { holds, isNight } from '../src/call.js';
 import { AGENT } from '../src/say.js';
 import { Words, english, fill } from '../src/words.js';
 import { list, load } from '../tools/words.mjs';
-import { MIN, accounts, at, insertRow, json, quiet, rowsOf, world } from './helpers.mjs';
+import { MIN, accounts, at, insertRow, json, match, quiet, rowsOf, world } from './helpers.mjs';
 
 const NOW = at(27, '19:05');
 afterEach(() => clock.restore());
@@ -167,6 +167,25 @@ describe('when the owner is told', () => {
     assert.deepEqual(await w.go(NOW + 75 * MIN, 5, 'rooms'), []);
     w.db.db.exec("UPDATE challenges SET state = 'refunded'");
     assert.equal((await w.go(NOW + 85 * MIN, 5, 'rooms')).length, 1);
+  });
+  test('what the owner closed, or what is not there any more, is not said to be well', async () => {
+    const well = 'https://match.example/house/well';
+    const file = 'https://play.example/get';
+    for (const [id, breaks, ends] of [
+      ['machine', (w) => { w.answers[well] = gone; }, (w) => { w.env.MATCH_NODE_URL = undefined; }],
+      ['match', (w) => { w.answers.MATCH = gone; w.env.MATCH_NODE_URL = undefined; }, (w) => w.set('maintenance', 'Back at 9')],
+      ['file', (w) => { w.answers[file] = gone; }, (w) => { w.answers[file] = () => new Response('', { status: 302, headers: { location: '/' } }); }],
+      ['accounts', (w) => { w.set('max_accounts', 3); accounts(w, 3, { created: NOW }); }, (w) => w.set('max_accounts', 0)],
+      ['matchfull', (w) => { w.set('match_cf_day', 3); for (let i = 0; i < 3; i++) match(w, NOW - 5 * MIN); }, (w) => w.set('match_cf_day', 0)],
+    ]) {
+      const w = called({ MATCH_NODE_URL: 'https://match.example' });
+      const go = (m, minutes) => { clock.set(NOW + m * MIN); return w.go(NOW + m * MIN, minutes, id); };
+      breaks(w);
+      assert.equal((await go(0, 20)).length, 1, id);
+      ends(w);
+      assert.deepEqual(await go(25, 60), [], id);
+      assert.deepEqual([w.row(id).state, rowsOf(w.own, 'SELECT heard, over > 0 AS over FROM troubles')], ['off', [{ heard: 0, over: 1 }]], id);
+    }
   });
   test('at most four messages at once, the most important first', async () => {
     const w = called();

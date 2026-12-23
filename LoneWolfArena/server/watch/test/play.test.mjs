@@ -59,7 +59,7 @@ describe('room at the match server', () => {
   test('none let in, a number nobody can read, a machine of our own', async () => {
     const w = world();
     w.set('match_cf_day', 0);
-    assert.equal((await looks(w, 'matchfull'))[0], 'ok closed');
+    assert.equal((await looks(w, 'matchfull'))[0], 'off closed');
     w.set('match_cf_day', 'many');
     assert.deepEqual((await looks(w, 'matchfull'))[1].day, 1000);
     const m = world({ MATCH: undefined, MATCH_NODE_URL: MACHINE });

@@ -103,10 +103,13 @@ describe('the name of the website', () => {
     assert.deepEqual(await looks(w, 'domain', Date.UTC(2027, 10, 11)), ['bad ends', { days: 20 }]);
     assert.deepEqual(await looks(w, 'domain', Date.UTC(2027, 11, 20)), ['bad ends', { days: 0 }]);
   });
-  test('no answer, no name of our own', async () => {
+  test('no answer, a registry that tells nobody, no name of our own', async () => {
     const w = world();
-    w.answers['https://rdap.org/domain/play.example'] = () => json(429, {});
-    assert.equal((await looks(w, 'domain'))[0], 'unknown no_answer');
+    const answer = (status) => { w.answers['https://rdap.org/domain/play.example'] = () => json(status, {}); };
+    for (const [status, say] of [[429, 'unknown no_answer'], [500, 'unknown no_answer'], [200, 'unknown no_answer'], [403, 'off not_told'], [404, 'off not_told']]) {
+      answer(status);
+      assert.equal((await looks(w, 'domain'))[0], say, String(status));
+    }
     assert.equal((await looks(world({ SITE_URL: 'https://wa-site.made-up.workers.dev' }), 'domain'))[0], 'off no_name');
     assert.equal((await looks(world({ SITE_URL: undefined }), 'domain'))[0], 'off no_address');
   });

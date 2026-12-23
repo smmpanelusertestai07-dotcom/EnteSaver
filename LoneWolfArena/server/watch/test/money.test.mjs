@@ -180,7 +180,7 @@ describe('a new player can come in', () => {
     cap(w, 500);
     assert.equal(await looks(w, 'accounts'), 'ok', 'the panel raised it');
     cap(w, 0);
-    assert.equal(await looks(w, 'accounts'), 'ok closed');
+    assert.equal(await looks(w, 'accounts'), 'off closed');
   });
   test('between two full looks it counts on from the last one', async () => {
     const w = world();
