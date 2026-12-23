@@ -44,6 +44,9 @@ needs none.
      other deploys (applied later in its turn, it changes nothing):
        npx wrangler d1 execute wolf-arena --remote --file migrations/0023_site.sql
      Without the table the site works too; only the numbers are not kept.
+  5. Before the launch the account is on the plan "Workers Paid". The free plan ends at 100,000 calls a
+     day for all our servers together, and then no download starts until 05:30 in India. (The pages stay
+     even then: they are static files, free and without a limit.)
 
 
 4. DEPLOY
