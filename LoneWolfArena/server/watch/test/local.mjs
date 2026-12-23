@@ -4,9 +4,9 @@
 //
 //   node watch/test/local.mjs [players, 10000]      from the folder server (0: only the first part)
 //
-// First one run against the real wa-api, wa-pay and wa-relay beside it, and its two pages. Then a whole day of runs, midnight and the hourly
-// sums among them, with so many players in the database and new rows every five minutes: calls and rows, the most in one
-// run and in all. README.txt (WHAT IT COSTS) has these numbers.
+// First one run against the real wa-api, wa-pay and wa-relay beside it, and its two pages. Then a whole day of runs,
+// midnight and the hourly sums among them, with so many players in the database and new rows every five minutes: calls and
+// rows, the most in one run and in all. README.txt (WHAT IT COSTS) has these numbers.
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -130,7 +130,7 @@ if (players > 0) {
 
   let first = 0;
   let most = { rows: 0, calls: 0 };
-  const all = { rows: 0, calls: 0, written: 0, asked: 0 };
+  const all = { rows: 0, calls: 0, asked: 0 };
   const hours = new Map();
   const t = performance.now();
   for (let now = from; now < from + DAY; now += 5 * MIN) {
