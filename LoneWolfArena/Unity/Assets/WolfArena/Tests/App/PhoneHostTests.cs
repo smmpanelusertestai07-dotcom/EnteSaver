@@ -110,8 +110,12 @@ namespace WolfArena.App.Tests
             fighting = PhoneHost.Fighting;
             memoryMb = PhoneHost.MemoryMb;
             PhoneHost.MemoryMb = () => 5600;                         // a "6 GB" phone
+            // a match's warm-up camera draws for 0.6 s, in the tests after it too: none here, and those that other tests left stand still
             warmUpEffects = Arena.WarmUpEffects;
-            Arena.WarmUpEffects = ctx => { };                        // (its camera would draw on in the tests after a match's)
+            Arena.WarmUpEffects = ctx => { };
+            foreach (Camera c in Object.FindObjectsByType<Camera>(FindObjectsSortMode.None))
+                if (c.name == "WarmUpCamera")
+                    c.enabled = false;
             UiKit.NewScene();
             Login.ForgetArtForTests();
             UiKit.ForgetPictures();
