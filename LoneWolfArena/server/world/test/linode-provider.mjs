@@ -9,8 +9,10 @@
 // of network card this account takes), full (no free machine of the type), deaf (the machine never takes a new
 // tag), dark (it never answers), limit (a new account that may not make machines yet), odd (a pattern of calls
 // answered with a page that is no JSON), lost (a pattern of calls that are done, but the line breaks before the
-// answer), late (such a one is done only after so many ms), down (no line at all until this moment of the
-// clock), busy (so many first deletions are refused), slow (a machine that never starts).
+// answer), late (such a one, or an odd one, is done only after so many ms), down (no line at all until this moment
+// of the clock), busy (so many first deletions are refused), slow (a machine that never starts), bare ([a pattern
+// of calls, how many of them are answered with {} and nothing in it]), behind (the list shows a new machine only
+// after so many ms), held ([a pattern of calls, a function]: the first of them comes in when its promise is done).
 import http from 'node:http';
 import { clockOf } from './provider.mjs';
 
@@ -46,7 +48,7 @@ export async function linode({ clock = clockOf(), faults = {}, bearer = 'the-wor
     const w = wall && walls.find((x) => x.id === Number(wall[1]));
     if (wall && !w) return no(404, 'Not found');
     switch (`${method} ${path.replace(/\/\d+/, '/N')}`) {
-      case 'GET /linode/instances': return page(machines.map(seen));
+      case 'GET /linode/instances': return page(machines.filter((x) => !(clock.at - x.at.made < faults.behind)).map(seen));
       case 'GET /networking/firewalls': return page(walls);
       case 'GET /account/events': return page(events);
       case 'GET /regions/in-bom-2/availability': return { status: 200, body: ['g7-dedicated-4-2', 'g6-standard-2', 'g7-dedicated-8-4', 'g7-dedicated-16-8'].map((plan) => ({ region: 'in-bom-2', plan, available: faults.full !== plan })) };
@@ -55,6 +57,7 @@ export async function linode({ clock = clockOf(), faults = {}, bearer = 'the-wor
       case 'GET /linode/types/g7-dedicated-8-4': return { status: 200, body: { id: 'g7-dedicated-8-4', price: { hourly: 0.129, monthly: 86 }, region_prices: [] } };
       case 'GET /linode/types/g7-dedicated-16-8': return { status: 200, body: { id: 'g7-dedicated-16-8', price: { hourly: 0.26, monthly: 173 }, region_prices: [] } };
       case 'POST /networking/firewalls': {
+        if (walls.some((x) => x.label === body.label)) return no(400, 'Label must be unique', 'label');
         const x = { id: n += 7, status: 'enabled', created: iso(clock.at), entities: [], ...structuredClone(body) };
         Object.assign(x.rules, { version: 1, fingerprint: '997dd135', effective_rule_count: 1 });
         x.rules.inbound[0].description = null;
@@ -75,7 +78,7 @@ export async function linode({ clock = clockOf(), faults = {}, bearer = 'the-wor
         if (!walls.some((v) => v.id === on)) return no(400, 'firewall_id is not valid', 'firewall_id');
         const x = {
           id: n += 7, label: body.label, type: body.type, region: body.region, tags: body.tags, status: 'provisioning', created: iso(clock.at), has_user_data: true, specs: { vcpus: Number(body.type.split('-').at(-1)) }, ipv4: [`192.0.2.${77 + machines.length}`], ipv6: '2001:db8::77/128',
-          interface_generation: body.interface_generation, at: { start: 0, gone: null, text: body.metadata.user_data },
+          interface_generation: body.interface_generation, at: { start: 0, made: clock.at, gone: null, text: body.metadata.user_data },
         };
         start(x, 'provisioning');
         machines.push(x);
@@ -116,6 +119,11 @@ export async function linode({ clock = clockOf(), faults = {}, bearer = 'the-wor
     const body = text ? JSON.parse(text) : undefined;
     if (clock.at < faults.down) return req.socket.destroy();
     calls.push({ method: req.method, path: u.pathname, query: u.search, authorization: req.headers.authorization, body });
+    if (faults.held?.[0].test(`${req.method} ${u.pathname}`)) {
+      const [, comes] = faults.held;
+      delete faults.held;
+      await comes();
+    }
     if (faults.lost?.test(`${req.method} ${u.pathname}`)) {
       if (faults.late) waiting.push({ at: clock.at + faults.late, call: [req.method, u.pathname, body] });
       else answer(req.method, u.pathname, body);
@@ -131,7 +139,9 @@ export async function linode({ clock = clockOf(), faults = {}, bearer = 'the-wor
       return say({ ...no(429, 'Too many requests'), headers: { 'retry-after': '11' } });
     }
     if (req.headers.authorization !== `Bearer ${bearer}`) return say(no(401, 'Invalid Token'));
+    if (faults.bare?.[0].test(`${req.method} ${u.pathname}`) && faults.bare[1]-- > 0) return say({ status: 200, body: {} });
     if (faults.odd?.test(`${req.method} ${u.pathname}`)) {
+      if (faults.late) waiting.push({ at: clock.at + faults.late, call: [req.method, u.pathname, body] });
       res.writeHead(200, { 'content-type': 'text/html' });
       return res.end('<html>Please sign in to this network</html>');
     }

@@ -186,7 +186,7 @@ export async function run(argv, {
     api, calls, tell, sleep: nap, now, leaks: d.leaks, headers: async () => ({ authorization: `Bearer ${token}` }),
     wrong: (status, answer, method, path) => {
       const w = wrongOf(status, answer);
-      return Object.assign(new Stop(`${method} ${d.short(path)}: ${w.text}`), { status, ...w });
+      return Object.assign(new Stop(`${method} ${d.short(path)}: ${w.text}`), { status, lost: method !== 'GET' && (status >= 500 || status === 408), ...w });
     },
   });
   const get = async (path) => {
@@ -194,7 +194,11 @@ export async function run(argv, {
     if (body === null || typeof body !== 'object') throw new Stop(`GET ${path}: an answer that does not read (no JSON). Is it Linode that answers here?`);
     return body;
   };
-  const change = (method, path, body, lines) => d.change(send, method, path, body, lines);
+  const change = async (method, path, body, lines) => {
+    const r = await d.change(send, method, path, body, lines);
+    if (r && (r.body === null || typeof r.body !== 'object')) throw Object.assign(new Stop(`${method} ${d.short(path)}: an answer that does not read (no JSON). Is it Linode that answers here? (${LOST})`), { lost: true });
+    return r;
+  };
   let o = { words: [] };
   let world = {};
   const testing = () => o.command === 'load';
@@ -203,27 +207,36 @@ export async function run(argv, {
 
   // ---- what is there
   const mine = (x) => (x.tags ?? []).includes(TAG);
-  const the = async (path, label, what) => {
-    const { data = [], pages = 1 } = await get(path + ALL) ?? {};
+  const listed = async (path) => {
+    const { data, pages = 1 } = await get(path + ALL);
+    // (a list that does not read is not an empty one: nobody may take what costs money for gone)
+    if (!Array.isArray(data)) throw new Stop(`GET ${path}: an answer without its list. Is it Linode that answers here?`);
     if (pages > 1) throw new Stop('this account has more than a hundred of them: this tool is not for it');
-    const named = data.filter((x) => x.label === label);
+    return data;
+  };
+  // (which: only the one with this number, or true: whatever has the name)
+  const the = async (path, label, what, which) => {
+    const data = await listed(path);
+    const named = data.filter((x) => x.label === label && (which === true || x.id === which));
     if (named.some((x) => !mine(x))) throw new Stop(`${what}: something of this name is there that this tool did not make. It is left alone`);
     // (a world and a load test may be there side by side)
     const own = (x) => mine(x) && [MACHINE, WALL, LOAD].includes(x.label);
-    return { it: named[0] ?? null, test: data.find((x) => own(x) && x.label === LOAD) ?? null, others: data.filter((x) => x !== named[0] && !own(x)).length };
+    return { it: named[0] ?? null, test: data.find((x) => own(x) && x.label === LOAD && x !== named[0]) ?? null, others: data.filter((x) => x !== named[0] && !own(x)).length };
   };
   const wanted = (m) => m.tags.find((t) => COMMIT_TAG.test(t))?.slice(7) ?? '';
   const AWAY = 'When no load test runs at the moment: load --away --go deletes it';
-  const begin = async () => {
-    const m = await the('/linode/instances', names()[0], 'the machine');
-    const w = await the('/networking/firewalls', names()[1], 'the firewall');
+  const begin = async ({ machine = true, wall = true } = {}) => {
+    const m = await the('/linode/instances', names()[0], 'the machine', machine);
+    const w = await the('/networking/firewalls', names()[1], 'the firewall', wall);
     know(m.it, w.it);
     if (m.test && !testing()) tell(`NOTE        a machine of a load test is there too, and costs money. ${AWAY}`);
-    return { machine: m.it, wall: w.it, test: m.test, others: m.others };
+    return { machine: m.it, wall: w.it, test: testing() ? m.test ?? w.test : m.test, others: m.others };
   };
   const ALONE = 'this account has another machine, which this tool did not make. It works only in an account where its own is the only one';
+  let known = { machine: null, wall: null };        // (their numbers)
   const know = (m, w) => {
-    for (const x of [m, w]) if (x && !Number.isSafeInteger(x.id)) throw new Stop('Linode\'s answer has no number for it');
+    for (const x of [m, w]) if (x && !Number.isSafeInteger(x.id)) throw Object.assign(new Stop('Linode\'s answer has no number for it'), { lost: true });
+    known = { machine: m?.id ?? null, wall: w?.id ?? null };
     if (m) hide(m.id, '<machine>');
     calls.splice(0, calls.length, ...callsOf({ id: m?.id, wall: w?.id, more: more() }));
   };
@@ -380,24 +393,36 @@ export async function run(argv, {
 
   // ---- a load test: a machine of its own, and whatever comes in between, it is deleted at the end
   const PARTS = { machine: ['/linode/instances/', 'the machine and its disk'], wall: ['/networking/firewalls/', 'its firewall'] };
+  /** A machine by its number, for a list that shows a new one only a moment later (null: Linode knows none). */
+  const numbered = async (id, wall) => {
+    know({ id }, wall);
+    const m = await get(`/linode/instances/${id}`).catch((e) => {
+      if (e.status !== 404) throw e;
+      return null;
+    });
+    if (!m) know(null, wall);
+    return m;
+  };
   /**
    * Deletes what a load test made and looks until nothing of it is there: for an hour, whatever goes wrong on
-   * the way. unsure: something it asked for may still come, because no answer did. { done: false: it is still
-   * there, machine: whether there was one }
+   * the way. its: the numbers of its machine and of its firewall (null: it has none, true: whatever has the name),
+   * so that another load test keeps its own. unsure: something it asked for may still come, because no answer did.
+   * { done: false: it is still there, machine: whether there was one, test: something of another load test }
    */
-  const clear = async (unsure) => {
+  const clear = async (its, unsure = false) => {
     let had = {};
     let [asked, again, said, machine] = ['', 0, '', false];
     const from = now();
     for (let n = 0; n < 30 || now() < from + HOUR; n++, await nap(10000)) {
       try {
-        const x = await begin();
+        const x = await begin(its);
+        if (!x.machine && !machine && Number.isSafeInteger(its.machine)) x.machine = await numbered(its.machine, x.wall);
         for (const [k, [, what]] of Object.entries(PARTS)) if (had[k] && !x[k]) tell(`OK          ${what}: gone`);
         had = x;
         machine ||= Boolean(x.machine);
         // (the firewall stays until it is sure that no machine comes any more)
         const sure = !unsure || now() > from + 5 * MINUTE;
-        if (sure && !x.machine && !x.wall) return { done: true, machine };
+        if (sure && !x.machine && !x.wall) return { done: true, machine, test: x.test };
         if (!sure && !machine && !said) tell(said = '   no machine is there. An answer was lost, so it is looked for 5 minutes more');
         const next = x.machine ? 'machine' : sure ? 'wall' : '';
         const path = next && PARTS[next][0] + x[next].id;
@@ -482,7 +507,7 @@ export async function run(argv, {
     }
 
     // from here on there is something to delete
-    let [ending, heard, made, unsure, result, wrong] = [false, 0, null, false, null, null];
+    let [ending, heard, made, unsure, result, wrong, other] = [false, 0, null, false, null, null, null];
     const stop = (by, why) => {
       if (!cut && !ending) {
         cut = why;
@@ -512,13 +537,15 @@ export async function run(argv, {
         if (o.json) writeFileSync(o.json, `${JSON.stringify(result, null, 1)}\n`);
       } catch (e) {
         wrong = e;
-        unsure = Boolean(e.lost) || e.status >= 500;
+        unsure = Boolean(e.lost);
         const more4 = e.kind === 'account' && o.cores === 8 ? `; one with 4 cores it may have all the same: load ${word} --cores 4 --go` : '';
         if (!cut) tell(`NOT DONE    ${e.message.replace(` (${LOST})`, '')}${more4}`);
       }
       [ending, cut] = [true, null];
-      const { done, machine } = await clear(unsure);
+      // (what it made has a number; what it asked for without an answer is whatever has the name)
+      const { done, machine, test } = await clear({ ...known, ...(unsure && { [known.wall === null ? 'wall' : 'machine']: true }) }, unsure);
       made ||= machine;
+      other = test;
       if (!done) {
         tell(`THE MACHINE IS STILL THERE AND COSTS MONEY, ${cost.hourly} dollars an hour. As soon as this computer is online again:`);
         tell('            node world/linode.mjs load --away --go');
@@ -530,7 +557,7 @@ export async function run(argv, {
     }
     const hours = Math.max(1, Math.ceil((now() - from) / HOUR));
     if (made) tell(`THE COST    ${hours} hour${hours === 1 ? ' is' : 's are'} begun: ${(hours * cost.hourly).toFixed(2)} dollars, with 18 % GST about ${inRupees(hours * cost.hourly)} rupees`);
-    tell('NOTHING OF THE LOAD TEST RUNS OR COSTS ANY MORE');
+    tell(other ? `NOTHING OF THIS LOAD TEST IS THERE. Another one is, which was not started here, and it costs money. ${AWAY}` : 'NOTHING OF THE LOAD TEST RUNS OR COSTS ANY MORE');
     if (wrong && !(wrong instanceof Stop)) throw wrong;
     return result?.good === true;
   };
@@ -541,7 +568,7 @@ export async function run(argv, {
       return true;
     }
     if (d.go) {
-      const { done } = await clear(false);
+      const { done } = await clear({ machine: true, wall: true });
       tell(done ? 'NOTHING OF THE LOAD TEST RUNS OR COSTS ANY MORE' : `IT IS STILL THERE. By hand in Cloud Manager: Linodes, ${LOAD}, Delete`);
       return done;
     }
@@ -614,7 +641,7 @@ export async function run(argv, {
       if (!d.go) tell('the world and all it keeps: accounts, matches, keys, the certificate. The next up has another address');
       if (machine) {
         if (await change('DELETE', `/linode/instances/${machine.id}`, undefined, ['the machine and its disk'])) {
-          await until('the machine: away', 10 * MINUTE, async () => !(await get(`/linode/instances${ALL}`)).data.some((x) => x.id === machine.id), 10000);
+          await until('the machine: away', 10 * MINUTE, async () => !(await listed('/linode/instances')).some((x) => x.id === machine.id), 10000);
           tell('OK          the machine and its disk: gone');
         }
       }

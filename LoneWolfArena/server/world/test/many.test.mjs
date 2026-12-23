@@ -705,6 +705,10 @@ test('load: whatever comes in between, the machine is deleted', { timeout: 30000
     ['the answer to its making is lost', { faults: { lost: /^POST \/linode\/instances$/ } }, /^NOT DONE {4}POST \/linode\/instances: no answer \([A-Z_]+\)$[^]*^THE COST {4}1 hour is begun: /m],
     ['and it is made only two minutes after that', { faults: { lost: /^POST \/linode\/instances$/, late: 2 * MINUTE } }, /^NOT DONE {4}POST \/linode\/instances: no answer[^]*^ {3}no machine is there\. An answer was lost, so it is looked for 5 minutes more$[^]*^SEND {2}DELETE \/linode\/instances$[^]*^THE COST/m],
     ['the answer to its firewall is lost', { faults: { lost: /^POST \/networking\/firewalls$/ } }, /^NOT DONE {4}POST \/networking\/firewalls: no answer/m],
+    ['a page comes instead of an answer, and it is made two minutes after that', { faults: { odd: /^POST \/linode\/instances$/, late: 2 * MINUTE } }, /^NOT DONE {4}POST \/linode\/instances: an answer that does not read \(no JSON\)[^]*^ {3}no machine is there\. An answer was lost, so it is looked for 5 minutes more$[^]*^THE COST/m],
+    ['an answer without its number', { faults: { bare: [/^POST \/linode\/instances$/, 1] } }, /^NOT DONE {4}Linode's answer has no number for it$[^]*^ {3}no machine is there\. An answer was lost/m],
+    ['lists without a list when it is deleted', { at: (k, { p }) => (k > 3 ? (p.faults.bare ??= [/^GET \//, 3], null) : {}) }, /^NOTE {8}not deleted yet: GET \/linode\/instances: an answer without its list\. Is it Linode that answers here\?; it is tried again and again$[^]*^THE COST/m],
+    ['Ctrl+C at once, and the list does not show the new machine yet', { faults: { behind: 2 * MINUTE }, on: [[POST, ({ signal }) => signal()]] }, /^STOP {8}Ctrl\+C: [^]*^OK {10}the machine and its disk: gone$[^]*^THE COST/m],
     ['it never starts', { faults: { slow: true } }, /^NOT DONE {4}the machine's first start: not done after 15 minutes$/m],
     ['the test never answers', { faults: { dark: true } }, /^NOT DONE {4}the load test gave no answer in 25 minutes: the machine could not set itself up, or this network does not let its name through$/m],
     ['no answers any more in the middle', { at: (k) => (k > 3 ? null : {}) }, /^NOT DONE {4}the load test gave no answer any more, for 10 minutes$/m],
@@ -790,6 +794,41 @@ await started(import.meta.url, async ([end]) => {
     assert.deepEqual(JSON.parse(readFileSync(end, 'utf8')), [1, 0, 0, proxy ? '1' : 'itself', 4], `${signal}: made and deleted\n${said}`);
     if (!closed) assert.match(said, /\nSTOP {8}[^\n]+: the machine is deleted now\. A moment, please\n[^]*\nNOTHING OF THE LOAD TEST RUNS OR COSTS ANY MORE\n$/);
   }
+});
+
+test('load: two of them at the same time: each one deletes what it made itself, and nothing else', async (t) => {
+  // the second one gets its firewall while the wish of the first one for its own is still on its way
+  let second;
+  let on;
+  const beside = (d, word) => () => {
+    second = d.tool('load', word, '--go');
+    return new Promise((r) => (on = r));
+  };
+  const goes = [/^the machine sets itself up/, () => on?.()];
+  const d = await loading(t, { on: [goes] });
+  d.faults.held = [/^POST \/networking\/firewalls$/, beside(d, 'next')];
+  const first = await d.tool('load', 'main', '--go');
+  assert.equal(first.code, 1, first.text);
+  assert.match(first.text, /^NOT DONE {4}POST \/networking\/firewalls: Linode says no, HTTP 400 \(label: Label must be unique\)$/m);
+  assert.match(first.text, /\nNOTHING OF THIS LOAD TEST IS THERE\. Another one is, which was not started here, and it costs money\. When no load test runs at the moment: load --away --go deletes it$/);
+  assert.doesNotMatch(first.text, /DELETE|THE COST/);
+  const other = await second;
+  assert.equal(other.code, 0, other.text);
+  assert.match(other.text, /\nPASS {8}solo: [^]*\nNOTHING OF THE LOAD TEST RUNS OR COSTS ANY MORE$/);
+  assert.deepEqual([d.changes(), d.left()], [['POST /networking/firewalls', 'POST /networking/firewalls', 'POST /linode/instances', 'DELETE /linode/instances/N', 'DELETE /networking/firewalls/N'], [[], []]]);
+
+  // one is started while another one looks for the last time whether its own things are gone
+  on = null;
+  const e = await loading(t, { on: [goes, [/^ {12}its firewall$/, ({ p }) => {
+    if (!on) p.faults.held = [/^GET \/linode\/instances$/, beside(e, 'next')];
+  }]] });
+  const ended = await e.tool('load', 'main', '--go');
+  assert.equal(ended.code, 0, ended.text);
+  assert.match(ended.text, /\nOK {10}its firewall: gone\nTHE COST {4}1 hour is begun: [^\n]*\nNOTHING OF THIS LOAD TEST IS THERE\. Another one is, /);
+  const begun = await second;
+  assert.equal(begun.code, 0, begun.text);
+  const once = ['POST /networking/firewalls', 'POST /linode/instances', 'DELETE /linode/instances/N', 'DELETE /networking/firewalls/N'];
+  assert.deepEqual([e.changes(), e.left()], [[...once, ...once], [[], []]]);
 });
 
 test('load: a line that stays down for an hour is said loudly, and load --away deletes it later', async (t) => {
