@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { clock } from '../../test/helpers.mjs';
 import { numbersPage } from '../src/numbers.js';
 import { pulse } from '../tools/pulse.mjs';
-import { HOUR, MIN, accounts, at, dayOf, match, quiet, world } from './helpers.mjs';
+import { HOUR, MIN, accounts, at, dayOf, match, quiet, searches, world } from './helpers.mjs';
 
 afterEach(() => clock.restore());
 
@@ -65,6 +65,7 @@ describe('twelve lines', () => {
 describe('from the watch to the lines', () => {
   test('what the page /numbers says after a night', () => quiet(async () => {
     const w = world();
+    w.db.db.exec('DROP TABLE IF EXISTS search_slots');
     accounts(w, 8, { created: at(26, '20:00'), seen: at(26, '21:00') });
     accounts(w, 2, { created: at(26, '20:00'), seen: at(27, '21:00') });
     accounts(w, 3, { created: at(27, '20:00') });
@@ -78,7 +79,16 @@ describe('from the watch to the lines', () => {
     assert.equal(lines[3], 'back next day   20.0 % (2 of 10) | day before: not counted | week before: not counted');
     assert.equal(lines[5], 'matches         2 | day before: not counted | week before: not counted | solo 1, duo 1, squad 0, battle royale 0; not played to the end 50.0 %');
     assert.match(lines[10], /^RED NOW {9}backup none for 2 min$/, 'this world has no weekly copy');
+    assert.equal(lines[6], 'searches        not counted');
     assert.equal(lines[11], 'MISSING         searches: nobody counts them yet; not set: CALL_BOT, CALL_CHAT, OK_WORD');
+  }));
+  test('a night on which the searches are counted and there was none', () => quiet(async () => {
+    const w = world();
+    searches(w);
+    for (const t of [at(27, '18:00'), at(28, '00:00'), at(28, '00:35'), at(28, '08:35')]) { clock.set(t); await w.run(t); }
+    const lines = pulse(await (await numbersPage(w.env, NOW)).json());
+    assert.equal(lines[6], 'searches        nobody searched');
+    assert.equal(lines[11], 'MISSING         not set: CALL_BOT, CALL_CHAT, OK_WORD');
   }));
 });
 
@@ -140,6 +150,8 @@ describe('what is red and what is missing', () => {
     assert.equal(line(n, 'back after'), '3 days: not counted, 7 days: not counted, 14 days: not counted, 30 days: not counted');
     assert.equal(line(n, 'crashes'), 'not counted', 'for so many players nobody knows');
     assert.equal(line(n, 'MISSING'), 'cannot be counted any more: players, after, back1, back3, back7, back14, back30; searches: nobody counts them yet; who came back on Fri 25 Dec; not set: CALL_BOT, CALL_CHAT');
+    const silent = said({ nights: { [D]: { ...rest, players: 1, searches: null, given_up: null, waited: null } }, marked: { [D]: { searches: 'missing', given_up: 'missing', waited: 'missing' } } });
+    assert.equal(line(silent, 'MISSING'), 'cannot be counted any more: searches, given_up, waited', 'somebody counts them, but did not answer');
     const late = said({ marked: { [D]: { players: 'late', back1: 'late' } }, day: D + 2 });
     assert.equal(line(late, 'MISSING'), 'Mon 28 Dec is not counted; counted late, a little too high: players, back1');
   });

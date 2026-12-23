@@ -5,7 +5,7 @@ import { clock } from '../../test/helpers.mjs';
 import { atOnce } from '../src/checks/matchfull.js';
 import { REASONS } from '../src/checks/matchouts.js';
 import { REASONS as SERVERS_REASONS } from '../../match/src/core/anticheat.js';
-import { DAY, HOUR, MACHINE, MIN, accounts, at, crash, dayOf, insertRow, match, rowsOf, searches, world } from './helpers.mjs';
+import { DAY, HOUR, MACHINE, MIN, accounts, at, crash, dayOf, insertRow, match, searches, world } from './helpers.mjs';
 
 const NOW = at(27, '21:05');
 afterEach(() => clock.restore());
@@ -116,7 +116,7 @@ describe('players put out of matches', () => {
 describe('searches for a match', () => {
   test('nobody counts them yet: it says so and is no trouble', async () => {
     const w = world();
-    if (rowsOf(w.db, "SELECT 1 AS yes FROM sqlite_master WHERE name = 'search_slots'").length) return;
+    w.db.db.exec('DROP TABLE IF EXISTS search_slots');
     assert.deepEqual(await looks(w, 'searches'), ['off not_there', {}]);
   });
   test('more than half of the last half hour given up', async () => {

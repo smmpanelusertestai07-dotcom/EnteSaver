@@ -200,8 +200,14 @@ describe('the rest of the day', () => {
       rooms: 3, rooms_sum: 80, rooms_back: 1,
       downloads: 7, downloads_done: 5, 'visits.ig': 33, 'downloads.ig': 6, 'done.ig': 4, 'visits.other': 3, 'downloads.other': 1, 'done.other': 0,
       crashes: 6, crash_kinds: 2, tickets: 2, messages: 11,
-      'searches.1': 15, 'given_up.1': 5, 'waited.1': 15, 'searches.4': 2, 'given_up.4': 2,
+      'searches.1': 15, 'given_up.1': 5, 'waited.1': 15, 'searches.2': 0, 'given_up.2': 0, 'searches.3': 0, 'given_up.3': 0, 'searches.4': 2, 'given_up.4': 2,
     });
+  });
+  test('nobody searched for a match all day: that is a zero and no gap', async () => {
+    const w = await awake();
+    searches(w)(at(28, '00:00'), { begun: 1, seated: 1 });
+    await runs(w, at(27, '00:00'), at(27, '00:35'), at(28, '00:00'), at(28, '00:35'));
+    assert.deepEqual(pick(nights(w), 'searches.1', 'given_up.1', 'waited.1', 'searches.4', 'given_up.4'), { 'searches.1': 0, 'given_up.1': 0, 'waited.1': undefined, 'searches.4': 0, 'given_up.4': 0 });
   });
   test('of many sources the fifty with most visits have their own numbers, the others one together', async () => {
     const w = await awake();
@@ -215,6 +221,7 @@ describe('the rest of the day', () => {
   });
   test('a table that is not there yet has no number; a database that does not answer is asked three times, an hour apart', () => quiet(async () => {
     const w = await awake();
+    w.db.db.exec('DROP TABLE IF EXISTS search_slots');
     await runs(w, at(27, '00:00'), at(27, '00:35'));
     match(w, at(27, '10:00'));
     crash(w, at(27, '10:00'), 3);
