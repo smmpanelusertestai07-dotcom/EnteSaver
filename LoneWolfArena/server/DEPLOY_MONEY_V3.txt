@@ -139,6 +139,8 @@ LIVE TODAY (23 Dec 2026, evening)
                MATCH_TICKET_KEY        on wa-api and on every match host, the same value
                MATCH_SERVER_KEY_CF     on wa-api and on wa-match, the same value
                MATCH_SERVER_KEY_NODE   on wa-api and in the environment of a machine of our own
+               MATCH_TICKET_KEY_NODE   on wa-api: the ticket key of a machine that made its own
+               MATCH_TICKET_KEY_CF     not needed: the same for wa-match, should it ever have its own
                MATCH_SERVER_KEY        not needed: the one key of a host that has none of its own
                ROOM_LIMITS             on the match host. The private notes have the numbers.
                AC_RULES                on wa-api, and the same on wa-admin. The private notes have the

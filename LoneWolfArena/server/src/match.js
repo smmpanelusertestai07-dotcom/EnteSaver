@@ -11,8 +11,9 @@
 //   MATCH_NODE_URL (https address): the Node host: BR, and the rest while the owner's runtime setting
 //     match_host says so or there is no Cloudflare host.
 // Secrets: MATCH_TICKET_KEY (tickets) and MATCH_SERVER_KEY (wa-api <-> hosts), as the hosts have them;
-// a host's own key once set (MATCH_SERVER_KEY_CF, MATCH_SERVER_KEY_NODE: hostKey). The keys' rule and
-// the room pass are the hosts' own code (match/src/host/sign.js hostKey, roomPass): one place.
+// a host's own key once set (MATCH_SERVER_KEY_CF, MATCH_SERVER_KEY_NODE: hostKey), and its own for the
+// tickets (MATCH_TICKET_KEY_CF, MATCH_TICKET_KEY_NODE: ticketKey). The server keys' rule and the room
+// pass are the hosts' own code (match/src/host/sign.js hostKey, roomPass): one place.
 // The tables are migration 0011's and 0013's (match_seats). Nothing here moves a coin: a paid room's
 // report is the vote of every roster player it seated and the challenge is then settled by the usual
 // rule (settle.js).
@@ -87,6 +88,12 @@ export const hostFor = (hosts, mode, chosen) => (mode === MODE.BR || (chosen ===
 // speaks for the other, and every pass wa-api writes is one the host takes.
 export { hostKey, roomPass };
 
+/**
+ * The key a host's tickets are signed with here and checked with there: its own once it is set, else the
+ * one MATCH_TICKET_KEY. A host has one key and knows it as MATCH_TICKET_KEY; only wa-api has them all.
+ */
+export const ticketKey = (env, host) => (host === 'cf' ? env.MATCH_TICKET_KEY_CF : env.MATCH_TICKET_KEY_NODE) || env.MATCH_TICKET_KEY;
+
 // A room's address for the phone: with a pass, /v1/match/<room id>_<pass>.
 const wsUrl = (base, room, pass = null) => `${base.replace(/^http/, 'ws')}/v1/match/${pass === null ? room : `${room}_${pass}`}`;
 
@@ -150,7 +157,7 @@ async function countSearches(env, host, told, now) {
 export async function refereeThere(env, account, roster, now) {
   const on = (team) => roster.filter((p) => p.team === team).length;
   const host = hostFor(hostsOf(env), modeOfSides(on(0), on(1)), (await settings(env, now)).match_host);
-  if (!host || !(await hmacKey(env.MATCH_TICKET_KEY))) throw new HttpError(503, 'match_off');
+  if (!host || !(await hmacKey(ticketKey(env, host.name)))) throw new HttpError(503, 'match_off');
   const out = await askHost(env, host, { account, leave: true }, now, START_ASK_MS);
   if (out.ok !== true) throw new HttpError(503, 'match_off');
 }
@@ -505,7 +512,7 @@ export async function ticket(cx) {
     pass = await roomPass(hostKey(env, 'cf'), out.room);
     if (pass === null) throw new HttpError(503, 'match_off');
   }
-  const t = await signTicket(env.MATCH_TICKET_KEY, { room: out.room, account: acct.id, slot: out.slot, team: out.team, mode: out.mode, name: acct.name, outfit: a.outfit }, now);
+  const t = await signTicket(ticketKey(env, host.name), { room: out.room, account: acct.id, slot: out.slot, team: out.team, mode: out.mode, name: acct.name, outfit: a.outfit }, now);
   if (!t) throw new HttpError(503, 'match_off');
   if (paid) await seat(env, a.tid, acct.id, now);
   const names = {};
