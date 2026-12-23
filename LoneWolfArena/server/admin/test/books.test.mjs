@@ -297,6 +297,8 @@ test('HOME: the numbers at a glance', async () => {
     downloads: { today: { started: 0, done: 0 }, week: { started: 0, done: 0 }, all: { started: 0, done: 0 }, builds: [] },
     // the backup and crash databases (admin/test/home_backup.test.mjs): not bound here
     backup: null, crashes: null,
+    // the players who wait for an answer (admin/test/support.test.mjs): nobody wrote here
+    support: { n: 0, since: 0 },
   });
   assert.ok(open && running);
 });
