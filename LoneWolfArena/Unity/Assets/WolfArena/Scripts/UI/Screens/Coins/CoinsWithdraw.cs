@@ -14,7 +14,8 @@ namespace WolfArena.UI
     /// (WithdrawUpi, checked like name@bank), the amounts the server takes now (WithdrawAmounts: up to AMOUNT_ROW 200 px
     /// chips in a row, more in rows of AMOUNT_COLS that share the form's width; WithdrawAmount_&lt;n&gt;: the diamonds
     /// and their rupees; one the diamonds cannot cover is greyed and says how many more it needs), YOU NEED n DIAMONDS
-    /// TO WITHDRAW (WithdrawNeed) when none is covered, the note (WithdrawNote: why not), WITHDRAW (WithdrawGo: a
+    /// TO WITHDRAW (WithdrawNeed) when none is covered, else the coins that must be bought first when they are not (not in
+    /// Godot: gap_money.txt THE MINIMUM BEFORE A WITHDRAWAL), the note (WithdrawNote: why not), WITHDRAW (WithdrawGo: a
     /// confirm, then POST /v1/withdraw) and, short of diamonds, WIN DIAMONDS IN PAID CUSTOM ROOMS (CoinsWinHint). Right
     /// the DIAMONDS the player has (WithdrawHave), the rate (WithdrawRate) and how it works (WithdrawHow). Switched off
     /// (or a maintenance): NOT AVAILABLE RIGHT NOW and why on top (WithdrawClosed), WITHDRAW greyed. All of it but the
@@ -141,7 +142,7 @@ namespace WolfArena.UI
             Label rate = UiKit.Label("", 22, UiKit.TEXT, "heavy");
             rate.name = "WithdrawRate";
             side.AddChild(rate);
-            Label how = UiKit.Label(CoinsTexts.WITHDRAW_HOW, 16, UiKit.TEXT_DIM, "semi");
+            Label how = UiKit.Label("", 16, UiKit.TEXT_DIM, "semi");          // (Fill)
             how.name = "WithdrawHow";
             how.style.whiteSpace = WhiteSpace.Normal;
             side.AddChild(how);
@@ -159,9 +160,9 @@ namespace WolfArena.UI
 
         /// <summary>withdraw_fill: WITHDRAW's parts that follow the wallets and the settings: why it is closed
         /// (WithdrawClosed), the amounts offered now (the one picked kept when it still can be), YOU NEED n DIAMONDS TO
-        /// WITHDRAW, WITHDRAW's state (greyed while a request is sending too), the hint short of diamonds, the diamonds
-        /// and the rate (no rupees while a coin sells for less than a diamond pays out). The UPI ID typed and the note
-        /// stay.</summary>
+        /// WITHDRAW or the coins to buy first, WITHDRAW's state (greyed while a request is sending too), the hint short of
+        /// diamonds, the diamonds, the rate (no rupees while a coin sells for less than a diamond pays out) and how it works
+        /// (with the server's minimum bought). The UPI ID typed and the note stay.</summary>
         static void Fill(VisualElement root)
         {
             ServerApi api = Api;
@@ -196,13 +197,14 @@ namespace WolfArena.UI
                 };
             }
             var need = root.Q<Label>("WithdrawNeed");
-            need.text = CoinsTexts.NeedLine(amounts, have);
+            string short_ = CoinsTexts.NeedLine(amounts, have);
+            need.text = short_ != "" ? short_ : CoinsTexts.BuyFirstLine(api.WithdrawMinBought(), api.Bought);
             UiLayout.SetVisible(need, need.text != "");
             var go = root.Q<UiButton>("WithdrawGo");
             go.Disabled = why != "" || need.text != "" || amounts.Count == 0 || api.Closed || api.Full
                 || UiLayout.GetMeta(go, "sending", false) is bool sending && sending;
             var hint = root.Q<UiBox>("WithdrawHint");
-            bool hintOn = need.text != "" && CoinsPage.WinHintShown();     // (W03: no PAID CUSTOM hint while the paid rooms are hidden)
+            bool hintOn = short_ != "" && CoinsPage.WinHintShown();        // (W03: no PAID CUSTOM hint while the paid rooms are hidden)
             if (hintOn && hint.childCount == 0)
                 hint.AddChild(CoinsPage.WinHint());
             UiLayout.SetVisible(hint, hintOn);
@@ -213,6 +215,7 @@ namespace WolfArena.UI
             var rate = root.Q<Label>("WithdrawRate");
             rate.text = CoinsTexts.WithdrawRate(low);
             UiLayout.SetVisible(rate, priced && low > 0);            // (no rupee rate while a coin sells for less)
+            root.Q<Label>("WithdrawHow").text = CoinsTexts.WithdrawHow(api.WithdrawMinBought());
         }
 
         /// <summary>WithdrawFollow: keeps WITHDRAW in step with the wallets and the settings (Fill, once a frame at

@@ -112,8 +112,16 @@ namespace WolfArena.Server
                         sizes.Add(size);
             if (sizes.Count > 0)
                 output["paid_sizes"] = sizes;                // (PaidSizes: every size without it)
+            long bought = CleanInt(c.Get("withdraw_min_bought"), 0, AMOUNT_MAX, -1);
+            if (bought >= 0)
+                output["withdraw_min_bought"] = bought;      // (WithdrawMinBought: not known without it)
             return output;
         }
+
+        /// The rupees an account must have bought coins for before it can withdraw (the server's setting withdraw_min_bought;
+        /// 0: no such rule), -1 while the server has not said it. Bought is held to it. Not in Godot (gap_money.txt THE MINIMUM
+        /// BEFORE A WITHDRAWAL).
+        public long WithdrawMinBought() => Cfg.TryGetValue("withdraw_min_bought", out object v) ? GV.Int(v) : -1;
 
         /// Whether a JSON value is a number (an int or a float: never a bool).
         public static bool IsNum(object v) => GV.IsNum(v);
@@ -339,16 +347,16 @@ namespace WolfArena.Server
         /// Whether this build is too old for the server: the online parts say UPDATE NEEDED.
         public bool UpdateNeeded() => GV.Int(Cfg["min_version_code"]) > InstalledCode;
 
-        /// The versionCode this app is installed with (RoomsHooks.BackInLobby gives the phone's). VERSION_CODE until it is
-        /// known, and for a test build: its codes are above every release's (BuildInfo.TestCodeBase), so it stands for the
-        /// release it was made from.
+        /// The versionCode this app is installed with (RoomsHooks.BackInLobby gives the phone's). A test build's codes are above
+        /// every release's (BuildInfo.TestCodeBase): it stands for the newest release it knows (BuildInfo.HighestRelease: the
+        /// last Godot game's VERSION_CODE until a release of this game is in the table), and so does a code not known (yet).
         public long InstalledCode
         {
             get => installedCode;
-            set => installedCode = value >= 1 && value <= BuildInfo.TestCodeBase ? value : VERSION_CODE;
+            set => installedCode = value >= 1 && value <= BuildInfo.TestCodeBase ? value : BuildInfo.HighestRelease().Code;
         }
 
-        long installedCode = VERSION_CODE;
+        long installedCode = BuildInfo.HighestRelease().Code;
 
         /// Where the update is ("" no link; a build that opens no web page has none: ServerConfig.MayOpenPage).
         public string UpdateUrl() => ServerConfig.MayOpenPage ? GV.Str(Cfg["update_url"]) : "";

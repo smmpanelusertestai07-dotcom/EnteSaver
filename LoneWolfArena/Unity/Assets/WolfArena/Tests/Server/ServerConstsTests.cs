@@ -75,9 +75,14 @@ namespace WolfArena.Server.Tests
         }
 
         /// The consts that are not Godot's on purpose: [Godot's value, this game's]. OWNER CHANGE 15 Dec: PLAY WITHOUT
-        /// INTERNET is hidden in this game (UI's LobbyRules.LAN_SHOWN), so no text promises it: TRAINING instead.
-        static readonly Dictionary<string, (string godot, string ours)> NOT_AS_GODOT = new Dictionary<string, (string godot, string ours)>(StringComparer.Ordinal)
+        /// INTERNET is hidden in this game (UI's LobbyRules.LAN_SHOWN), so no text promises it: TRAINING instead. SERVER IS FULL:
+        /// Godot's words call the game a private test (gap_money.txt SERVER IS FULL).
+        internal static readonly Dictionary<string, (string godot, string ours)> NOT_AS_GODOT = new Dictionary<string, (string godot, string ours)>(StringComparer.Ordinal)
         {
+            ["SERVER_FULL_FMT"] = ("SERVER IS FULL: THIS IS A PRIVATE TEST (%d PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.",
+                "SERVER IS FULL (%d PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS."),
+            ["SERVER_FULL_TEXT"] = ("SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.",
+                "SERVER IS FULL (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS."),
             ["UPDATE_OFFLINE"] = ("PRACTICE AND PLAY WITHOUT INTERNET STILL WORK.", "TRAINING STILL WORKS."),
         };
 

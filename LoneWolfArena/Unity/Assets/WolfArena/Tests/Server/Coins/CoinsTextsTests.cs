@@ -188,6 +188,17 @@ namespace WolfArena.Server.Tests
             Assert.That(CoinsTexts.NeedLine(Amounts(100), -1), Is.EqualTo(""));
             Assert.That(CoinsTexts.NeedLine(Amounts(200, 500), 150), Is.EqualTo("YOU NEED 200 DIAMONDS TO WITHDRAW"));
             Assert.That(CoinsTexts.NeedLine(Amounts(), 0), Is.EqualTo(""));
+            // what must be bought first (not in Godot): the page's line, and its sentence in how it works
+            Assert.That(CoinsTexts.BuyFirstLine(10, 0), Is.EqualTo("BUY COINS FOR AT LEAST ₹10 FIRST, THEN WITHDRAW"), "as the server's refusal says it");
+            Assert.That(CoinsTexts.BuyFirstLine(25, 10), Is.EqualTo("BUY COINS FOR ₹15 MORE FIRST, THEN WITHDRAW"));
+            Assert.That(CoinsTexts.BuyFirstLine(10, 10) + CoinsTexts.BuyFirstLine(10, 500) + CoinsTexts.BuyFirstLine(0, 0), Is.EqualTo(""), "enough bought, or no such rule");
+            Assert.That(CoinsTexts.BuyFirstLine(-1, 0) + CoinsTexts.BuyFirstLine(10, -1), Is.EqualTo(""), "not known yet: the server says then");
+            Assert.That(CoinsTexts.WithdrawHow(0), Is.EqualTo(CoinsTexts.WITHDRAW_HOW), "no such rule: as Godot's");
+            Assert.That(CoinsTexts.WithdrawHow(10), Does.StartWith("Only diamonds (prizes of paid matches) can be withdrawn, not coins. "
+                + "To withdraw, you must have bought coins for at least ₹10 in all. The game's operator checks each request"));
+            Assert.That(CoinsTexts.WithdrawHow(-1), Does.StartWith("Only diamonds (prizes of paid matches) can be withdrawn, not coins. "
+                + "To withdraw, you must have bought coins before. The game's operator checks each request"), "a server that has not said how much");
+            Assert.That(CoinsTexts.WithdrawHow(10).Replace(" To withdraw, you must have bought coins for at least ₹10 in all.", ""), Is.EqualTo(CoinsTexts.WITHDRAW_HOW), "the rest as it was");
             Assert.That(CoinsTexts.WithdrawAsk(100), Is.EqualTo("WITHDRAW 100 DIAMONDS?"));
             Assert.That(CoinsTexts.WithdrawAskText(100, "name@bank"),
                 Is.EqualTo("₹100 to name@bank. The game's operator checks your request and pays it by hand; its state shows in TRANSACTIONS."));
@@ -257,13 +268,15 @@ namespace WolfArena.Server.Tests
         {
             ServerApi api = Api();
             string note = CoinsTexts.FullNote(api);
-            Assert.That(note, Is.EqualTo("This is a private test with 100 players max, and every spot is taken. The game asks again the next time it starts.\n\n"
+            Assert.That(note, Is.EqualTo("The server has room for 100 players, and every spot is taken. The game asks again the next time it starts.\n\n"
                 + "TRAINING still works."), "OWNER CHANGE 15 Dec: Godot's last sentence is \"PRACTICE and PLAY WITHOUT INTERNET still work.\"");
+            foreach (string said in new[] { note, api.FullText(), ServerApi.SERVER_FULL_TEXT })
+                Assert.That(GStr.ToUpper(said), Does.Not.Contain("PRIVATE").And.Not.Contain("TEST"), "the game is open to everybody");
             Assert.That(note, Does.Not.Contain("WITHOUT INTERNET"));
             Assert.That(GStr.ToUpper(note), Does.Not.Contain("OWNER"));
             Assert.That(note, Does.Contain("asks again"));
             api.SetCfg(ServerApi.CleanCfg(new GDict { ["max_accounts"] = 300L }));
-            Assert.That(CoinsTexts.FullNote(api), Does.Contain("300 players max"));
+            Assert.That(CoinsTexts.FullNote(api), Does.Contain("room for 300 players"));
             Assert.That(CoinsTexts.FULL_TITLE, Is.EqualTo("SERVER IS FULL"));
             // PillFx._on_added's toast
             Assert.That(CoinsTexts.AddedText(250), Is.EqualTo("+250 COINS ADDED"));

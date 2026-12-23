@@ -339,6 +339,21 @@ namespace WolfArena.App.Tests
             Assert.That(Licences.Pages(null, null), Has.Count.EqualTo(3), "without the files: the game, the parts, the Unicode licence");
         }
 
+        /// The Tcl licence asks for its whole notice with every copy of its code: the page has it right under the copyright lines
+        /// of its part, and so has the notice a build prints.
+        [Test]
+        public void TheTclLicenceIsUnderItsPartsCopyrightLines()
+        {
+            const string WHO = "Copyright (c) 1994 Sun Microsystems, Inc.";
+            string parts = Licences.Pages().Find(p => p.title == Licences.COMPONENTS).text;
+            foreach (string shown in new[] { parts, Licences.Text() })
+            {
+                int who = shown.IndexOf(WHO, StringComparison.Ordinal), licence = shown.IndexOf("\n\n" + GodotNotices.TclLicence, StringComparison.Ordinal);
+                Assert.That(who > 0 && licence > who && licence - who < 100, Is.True, "at " + who + ", its licence at " + licence);
+                Assert.That(shown, Does.Contain("terms specified in this license.)\n  The Mbed TLS"), "the next part begins on a line of its own");
+            }
+        }
+
         /// A release's log (ReleaseLog) writes no print line: the notice would only fill the crash report's last lines.
         [Test]
         public void AReleasePrintsNoNotice()

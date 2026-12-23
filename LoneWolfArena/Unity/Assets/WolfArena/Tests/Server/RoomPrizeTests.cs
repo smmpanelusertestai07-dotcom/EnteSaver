@@ -38,6 +38,28 @@ namespace WolfArena.Server.Tests
             Assert.That(PrizeBannerRules.Numbers(P(10, 4, 1)).Pot, Is.EqualTo(80), "a roster under 2: 2 x size");
         }
 
+        /// The server shares the pot among the players of the side that wins (server/src/settle.js payout): with uneven sides that
+        /// is not half the roster. The banner says what this phone's player gets when his side wins (`mates`: its players, he too).
+        /// Not as Godot (Tools/ported_from/gap_money.txt THE PRIZE OF UNEVEN SIDES).
+        [Test]
+        public void Numbers_UnevenSides_AreWhatThisPlayersWinPays()
+        {
+            PrizeInfo two = PrizeBannerRules.Numbers(P(10, 2, 3), 2);      // one of the two against one: pot 30
+            Assert.That(two.Pot, Is.EqualTo(30));
+            Assert.That(two.Prize, Is.EqualTo(15));
+            Assert.That(PrizeBannerRules.PrizeText(two, two.Prize), Is.EqualTo("PRIZE 15 EACH"));
+            PrizeInfo one = PrizeBannerRules.Numbers(P(10, 2, 3), 1);      // the one against two
+            Assert.That(one.Prize, Is.EqualTo(30));
+            Assert.That(PrizeBannerRules.PrizeText(one, one.Prize), Is.EqualTo("PRIZE 30"), "alone on his side: nobody shares it");
+            Assert.That(PrizeBannerRules.Numbers(P(10, 4, 5), 3).Prize, Is.EqualTo(16), "50 for three: 16 each at least, as the server divides it");
+            Assert.That(PrizeBannerRules.Numbers(P(10, 4, 5), 2).Prize, Is.EqualTo(25));
+            // even sides, a 1 vs 1, and a side not known: Godot's
+            Assert.That(PrizeBannerRules.Numbers(P(20, 2, 4), 2).Prize, Is.EqualTo(40));
+            Assert.That(PrizeBannerRules.PrizeText(PrizeBannerRules.Numbers(P(20, 1, 2), 1), 40), Is.EqualTo("PRIZE 40"));
+            foreach (long odd in new long[] { 0, -1, 3, 9 })
+                Assert.That(PrizeBannerRules.Numbers(P(10, 2, 3), odd).Prize, Is.EqualTo(PrizeBannerRules.Numbers(P(10, 2, 3)).Prize), "no side of a roster of 3 has " + odd);
+        }
+
         [Test]
         public void Numbers_OddValues()
         {

@@ -26,6 +26,9 @@ namespace WolfArena.Server
         NotEnough,
         /// <summary>Paid rooms are closed (NOT AVAILABLE RIGHT NOW and why).</summary>
         Closed,
+        /// <summary>A paid room's host has no room card on the list: it is looked for a moment longer (RoomsFlow.HOST_WAIT_MS),
+        /// then RoomTap.Note says that the host is not there. Nothing is joined or paid.</summary>
+        NoHost,
     }
 
     /// <summary>One decision of RoomTexts.Tap / JoinById / JoinPaid.</summary>
@@ -282,7 +285,7 @@ namespace WolfArena.Server
             if (Playing(live))
                 return new RoomTap(RoomTapKind.Note, "ROOM " + code + " IS PLAYING A MATCH: JOIN IT WHEN THE MATCH ENDS");
             if (GV.Int(live.Get("sv", 1L)) < SIGNS)
-                return new RoomTap(RoomTapKind.Note, "ROOM " + code + ": ITS HOST MUST UPDATE THE GAME FIRST (AN OLDER VERSION)");
+                return new RoomTap(RoomTapKind.Note, OldHost(code));
             if (GV.Truthy(live.Get("pw", false)))
                 return new RoomTap(RoomTapKind.AskPin);
             return new RoomTap(RoomTapKind.Join);
@@ -300,9 +303,19 @@ namespace WolfArena.Server
             return new RoomTap(RoomTapKind.AskPin, "", 0, true);
         }
 
+        /// <summary>The host's app signs no answers (a card below SIGNS): it has to update before anybody joins it from here.</summary>
+        public static string OldHost(string code) => "ROOM " + code + ": ITS HOST MUST UPDATE THE GAME FIRST (AN OLDER VERSION)";
+
+        /// <summary>Not in Godot: a paid room whose host is not there to let a player in (no room card of it on the list).</summary>
+        public static string NoHost(string code) => "ROOM " + code + ": ITS HOST IS OFFLINE OR PLAYS ANOTHER VERSION";
+
         /// <summary>lobby_friends.gd join_paid: JOIN on a PAID CUSTOM card. closedWhy: ServerApi.ClosedWhy("paid");
         /// short: LobbyCoins.short_of(fee) (the coins and diamonds known not to cover it); alreadyPaid: this phone's
-        /// paid challenge is this card's; hostCard: the host's listed room card (null when this phone has none).</summary>
+        /// paid challenge is this card's; hostCard: the host's listed room card (null when this phone has none).
+        /// Not as Godot (which pays the fee, asks for 15 s in vain and has it back later: Tools/ported_from/gap_money.txt): a
+        /// paid room is always PUBLIC, so a host who can let a player in has a card, and without one nothing is paid (NoHost),
+        /// said before the coins (nobody buys coins for a room nobody is in). A fee paid already is not asked for again: the
+        /// room is joined as it is.</summary>
         public static RoomTap JoinPaid(GDict pc, string closedWhy, bool short_, bool alreadyPaid, GDict hostCard)
         {
             string code = GV.Str(pc.Get("code", ""));
@@ -310,11 +323,13 @@ namespace WolfArena.Server
                 return new RoomTap(RoomTapKind.Closed);
             if (PaidFull(pc))
                 return new RoomTap(RoomTapKind.Note, "ROOM " + code + " IS FULL");
+            GDict card = hostCard != null && GV.Str(hostCard.Get("code", "")) == code ? hostCard : null;
+            if (card == null && !alreadyPaid)
+                return new RoomTap(RoomTapKind.NoHost, NoHost(code));
             if (short_ && !alreadyPaid)
                 return new RoomTap(RoomTapKind.NotEnough, "", GV.Int(pc.Get("fee", 0L)));
-            GDict card = hostCard != null && GV.Str(hostCard.Get("code", "")) == code ? hostCard : null;
             if (card != null && GV.Int(card.Get("sv", 1L)) < SIGNS)
-                return new RoomTap(RoomTapKind.Note, "ROOM " + code + ": ITS HOST MUST UPDATE THE GAME FIRST (AN OLDER VERSION)");
+                return new RoomTap(RoomTapKind.Note, OldHost(code));
             if (GV.Truthy(pc.Get("pw", false)) || (card != null && GV.Truthy(card.Get("pw", false))))
                 return new RoomTap(RoomTapKind.AskPin, "", 0, card == null);
             return new RoomTap(RoomTapKind.Join);

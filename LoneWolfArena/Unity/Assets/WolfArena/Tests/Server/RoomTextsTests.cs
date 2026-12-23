@@ -179,21 +179,30 @@ namespace WolfArena.Server.Tests
             ["fee"] = fee, ["paid"] = paid, ["total"] = total, ["pw"] = pw, ["rules"] = "", ["created"] = 1000L,
         };
 
+        /// <summary>JOIN on a paid room: closed, full, its host not there, too few coins, a host to update, a password, then the join.
+        /// Without the host's room card nothing is asked or paid (not as Godot: Tools/ported_from/gap_money.txt), except
+        /// for a fee that is paid already.</summary>
         [Test]
         public void Join_Paid_Order_Of_Answers()
         {
+            GDict host = Card("123456");
             Assert.That(RoomTexts.JoinPaid(Paid(10), "OFF", false, false, null).Kind, Is.EqualTo(RoomTapKind.Closed));
             Assert.That(RoomTexts.JoinPaid(Paid(10, 2), "", false, false, null).Note, Is.EqualTo("ROOM 123456 IS FULL"));
-            RoomTap nc = RoomTexts.JoinPaid(Paid(20), "", true, false, null);
+            RoomTap gone = RoomTexts.JoinPaid(Paid(20), "", false, false, null);
+            Assert.That(gone.Kind, Is.EqualTo(RoomTapKind.NoHost));
+            Assert.That(gone.Note, Is.EqualTo("ROOM 123456: ITS HOST IS OFFLINE OR PLAYS ANOTHER VERSION"));
+            Assert.That(RoomTexts.JoinPaid(Paid(20), "", true, false, null).Kind, Is.EqualTo(RoomTapKind.NoHost), "said before the coins: none are bought for it");
+            Assert.That(RoomTexts.JoinPaid(Paid(20, pw: true), "", false, false, null).Kind, Is.EqualTo(RoomTapKind.NoHost), "and before its password");
+            RoomTap nc = RoomTexts.JoinPaid(Paid(20), "", true, false, host);
             Assert.That(nc.Kind, Is.EqualTo(RoomTapKind.NotEnough));
             Assert.That(nc.Need, Is.EqualTo(20L));
             Assert.That(RoomTexts.JoinPaid(Paid(20), "", true, true, null).Kind, Is.EqualTo(RoomTapKind.Join), "the fee of this room is paid already");
             Assert.That(RoomTexts.JoinPaid(Paid(20), "", false, false, Card("123456", sv: 1)).Note,
                 Is.EqualTo("ROOM 123456: ITS HOST MUST UPDATE THE GAME FIRST (AN OLDER VERSION)"));
-            Assert.That(RoomTexts.JoinPaid(Paid(20, pw: true), "", false, false, null).Kind, Is.EqualTo(RoomTapKind.AskPin));
+            Assert.That(RoomTexts.JoinPaid(Paid(20, pw: true), "", false, false, host).Kind, Is.EqualTo(RoomTapKind.AskPin));
             Assert.That(RoomTexts.JoinPaid(Paid(20), "", false, false, Card("123456", pw: true)).Kind, Is.EqualTo(RoomTapKind.AskPin));
-            Assert.That(RoomTexts.JoinPaid(Paid(20), "", false, false, Card("654321", pw: true)).Kind, Is.EqualTo(RoomTapKind.Join), "another room's card is not this room's");
-            Assert.That(RoomTexts.JoinPaid(Paid(20), "", false, false, null).Kind, Is.EqualTo(RoomTapKind.Join));
+            Assert.That(RoomTexts.JoinPaid(Paid(20), "", false, false, Card("654321", pw: true)).Kind, Is.EqualTo(RoomTapKind.NoHost), "another room's card is not this room's");
+            Assert.That(RoomTexts.JoinPaid(Paid(20), "", false, false, host).Kind, Is.EqualTo(RoomTapKind.Join));
         }
 
         [Test]

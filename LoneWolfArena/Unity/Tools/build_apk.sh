@@ -31,19 +31,28 @@
 # carry-over rehearsal and the switch-over), with the Android versionCode and version name given here (never from
 # the environment): the code above every code the game went out with and at most 1000, the name 2 to 4 plain
 # numbers not below the last release's (the project's BuildInfo.cs: GodotReleases, UnityReleases and the rules of
-# ReleaseCodeProblem and ReleaseNameProblem, which release_version_problem reads); anything else is refused before
-# the key folder is read. uwrun passes them on with the keys alone (WA_RELEASE_VERSION_CODE and
+# ReleaseCodeProblem and ReleaseNameProblem, which release_version_problem reads) and the name of no release of this
+# game before it; anything else is refused before the key folder is read. So is a project with a change that is in no
+# commit (uncommitted): a release says at its start which commit it was built from, and nothing else may be in it.
+# uwrun passes them on with the keys alone (WA_RELEASE_VERSION_CODE and
 # WA_RELEASE_VERSION_NAME), and BuildTools makes that one build com.lonewolf.arena with that version and the
 # live-writes define (ServerConfig.LiveWrites: only the release writes to the live server); the APK must then carry
-# exactly that package, code and name. The version the game reports to the server stays BuildInfo.Version and
-# VersionCode. From the key folder (LW_KEY_DIR in env.sh: the owner's backup of release.keystore,
+# exactly that package, code and name. The game tells its server this very name (BuildInfo.Reported: the owner's PAID
+# ROOMS NEED VERSION is compared with it) and compares the owner's MINIMUM GAME VERSION with this very code. Before the APK
+# leaves the machine it goes into the lists of the versions that went out (LoneWolfArena/tools/qa/release_codes.py: `add`
+# writes all three, without it it says the next free code); the last lines here say so.
+# From the key folder (LW_KEY_DIR in env.sh: the owner's backup of release.keystore,
 # release.pass and save_secret) it takes what the Godot build compiles into its game (build_keys.gd, for
 # autoload/guard.gd): the release certificate's SHA-256 (and LW_EXTRA_SIGNERS', as the Godot build) and the
 # save secret (save_secret without its spaces and newlines, as the Godot build reads it: 32 or more hex
 # digits, or nothing is built: PLAN 2.5d; and the one whose SHA-256 the project's repository names,
 # LoneWolfArena/tools/save_secret.sha256, or nothing is built: tools/save_secret.sh, whose `record` the owner runs
-# once). It hands them to uwrun as the text of BuildKeys.Release.cs, the
-# release half of WolfArena.App.BuildKeys, on a pipe (UW_RELEASE_KEYS_FD: never a file, so no copy of the keys
+# once). The key must be the releases' own: the repository names the package and the SHA-256 of the certificate,
+# LoneWolfArena/tools/release_identity.txt (both public; the download site takes no other certificate), and a key with
+# another one builds nothing. THE ONE SWITCH to a new package and certificate (a new name of the game) is
+# LoneWolfArena/tools/qa/release_identity.py switch: it writes both there and into every place that names them.
+# It hands the keys to uwrun as the text of BuildKeys.Release.cs, the release half of WolfArena.App.BuildKeys, on a
+# pipe (UW_RELEASE_KEYS_FD: never a file, so no copy of the keys
 # lies anywhere while uwrun waits for a slot, nor after a kill): uwrun reads it before it waits, writes the file
 # only into its build slot, after the mirror (never into a worktree), and after the build wipes it and every
 # build file made from it. The APK must then hold the keys (IL2CPP's metadata) and be no debuggable build;
@@ -85,7 +94,20 @@
 # release build with stand-in keys and then looks for them everywhere (a long run).
 set -euo pipefail
 
-RELEASE_PACKAGE="com.lonewolf.arena"
+say() { echo "build_apk: $*"; }
+
+# THE RELEASE'S IDENTITY: its Android package and the SHA-256 of the certificate it is signed with, two lines of
+# LoneWolfArena/tools/release_identity.txt (the one switch for both, and for every place that names them, is in there).
+IDENTITY="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)/tools/release_identity.txt"
+PROJECT_IDENTITY="../tools/release_identity.txt"   # (beside the project that is built, as SAVE_SECRET_SHA below)
+release_identity() {  # <package | certificate> <the file>: prints it
+  local value form='[0-9a-f]{64}'
+  [ "$1" != package ] || form='[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+'
+  value="$(sed -n "s/^$1 //p" "$2" 2> /dev/null)" || value=""
+  [[ "$value" =~ ^$form$ ]] || { say "$2 does not name the release's $1 (one line: $1 <...>)" >&2; return 1; }
+  printf '%s\n' "$value"
+}
+RELEASE_PACKAGE="$(release_identity package "$IDENTITY")" || exit 3
 TEST_PACKAGE="com.lonewolf.arena.unity"   # (ProjectSetup.AndroidId: the only package a project holds)
 BUILD_INFO="Assets/WolfArena/Scripts/Core/BuildInfo.cs"   # (the versions the game went out with: release_version_problem)
 # The test-world build's own (BuildInfo.cs's TestWorld*: Tools/test_build_apk_args.sh holds the two together), and the
@@ -105,8 +127,6 @@ QA="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)/tools/qa"
 # The game's permissions (LoneWolfArena/CLAUDE.md, tools/build_apk.sh): vibration, the network (the server,
 # the online 1 vs 1, PLAY WITHOUT INTERNET) and the microphone for voice chat. Anything else fails the build.
 PERMS_OK="android\.permission\.(VIBRATE|INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_WIFI_MULTICAST_STATE|RECORD_AUDIO)|.*\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
-
-say() { echo "build_apk: $*"; }
 
 # The release half of WolfArena.App.BuildKeys (Tools/AGENTS.txt: RELEASE BUILD): where uwrun puts it in its
 # slot, the declaring half it needs (the data lane's) and the partial method it implements.
@@ -160,7 +180,7 @@ release_keys_text() {  # <save secret> <signer>...
   for s in "$@"; do list+="${list:+, }\"$s\""; done
   printf '%s\n' \
     "// WolfArena.App.BuildKeys, its release half: GENERATED by Tools/build_apk.sh --release for one build of" \
-    "// com.lonewolf.arena and written by uwrun into its build slot only, after the mirror; wiped there with every" \
+    "// $RELEASE_PACKAGE and written by uwrun into its build slot only, after the mirror; wiped there with every" \
     "// build file made from it after the build (PLAN 2.11). Never in a worktree, never in git." \
     "// Godot: res://build_keys.gd (LoneWolfArena/tools/build_apk.sh)." \
     "namespace WolfArena.App" \
@@ -183,6 +203,17 @@ in_git_tree() {  # <path> (its folder must exist)
   dir="$(dirname "$1")"
   git -C "$dir" rev-parse --is-inside-work-tree > /dev/null 2>&1 || return 1
   ! git -C "$dir" check-ignore -q -- "$1" 2> /dev/null
+}
+
+# The files of a project that are in no commit, as `git status --porcelain` names them, the first ten; nothing when there
+# are none, or when git does not know the project. uwrun asks the same (commit_of) for the APK's first log line, and
+# check_java_log refuses a release for what it finds: here it is asked before the build, which takes half an hour.
+uncommitted() {  # <project>
+  local -a git=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git --no-optional-locks -C "$1")
+  local found
+  "${git[@]}" rev-parse --verify -q 'HEAD^{commit}' > /dev/null 2>&1 || return 0
+  found="$("${git[@]}" status --porcelain -- . 2> /dev/null)" || found="?? (git cannot say which)"
+  [ -z "$found" ] || sed -n '1,10p' <<< "$found"
 }
 
 # The keys are in the APK: the save secret and every signer in IL2CPP's metadata, which holds the build's
@@ -409,7 +440,8 @@ package_allowed() {  # <release 0|1> <package>
 
 # Why a release's Android versionCode and version name cannot be the release's, as one line; nothing (exit 0) when they
 # can. The rules and the versions the game went out with are the project's BuildInfo.cs (GodotReleases, UnityReleases,
-# TestCodeBase; ReleaseCodeProblem and ReleaseNameProblem, which BuildTools applies again: ReleaseMode).
+# TestCodeBase; ReleaseCodeProblem and ReleaseNameProblem, which BuildTools applies again: ReleaseMode). And a name is given
+# to one release of this game: LoneWolfArena/tools/qa/release_codes.py takes it into the lists once.
 release_version_problem() {  # <code> <name> <BuildInfo.cs>
   python3 -I - "$1" "$2" "$3" <<'PY'
 import re
@@ -437,6 +469,13 @@ def numbers(version):
     return [int(x) for x in version.split(".")]
 
 
+def plain(version):  # ("1.15" is "1.15.0")
+    n = numbers(version) or []
+    while n and n[-1] == 0:
+        n.pop()
+    return n
+
+
 shipped = table("GodotReleases") + table("UnityReleases")
 base = re.search(r"\bconst\s+int\s+TestCodeBase\s*=\s*([0-9]+)\s*;", text)
 if not shipped or base is None:
@@ -460,7 +499,18 @@ n = max(len(want), len(floor or []))
 if floor is not None and want + [0] * (n - len(want)) < floor + [0] * (n - len(floor)):
     sys.exit("build_apk: the release's version name %s is lower than %s (the highest release's): players would see the "
              "version go back" % (name, highest[0]))
+for given, number in table("UnityReleases"):
+    if plain(given) == plain(name):
+        sys.exit("build_apk: the release's version name %s is the name of the release with the code %d: a new release has a "
+                 "new name (tools/qa/release_codes.py takes no name twice into the lists)" % (name, number))
 PY
+}
+
+# What is left to do before a release that was built leaves this machine, in its order.
+release_next_steps() {  # <code> <name>
+  say "before this APK leaves this machine:"
+  say "  1. python3 LoneWolfArena/tools/qa/release_codes.py add $1 $2   (the lists of the versions that went out); commit them"
+  say "  2. deploy the crash server (LoneWolfArena/server/diag/README.txt, DEPLOY 6): it takes no report from a build it does not know"
 }
 
 # The APK carries the version it was built with (the release: --version-code and --version-name, which ReleaseMode
@@ -477,6 +527,19 @@ key_fingerprint() {  # <keystore> <pass file> <alias>
   local listing
   listing="$("$KEYTOOL" -list -v -keystore "$1" -alias "$3" -storepass:file "$2" 2> /dev/null)" || return 1
   grep -m1 "SHA256:" <<< "$listing" | sed 's/.*SHA256: *//' | tr -d ':' | tr 'A-F' 'a-f'
+}
+
+# Is the key in the key folder the release's? Nothing (exit 0) when it is; else why, and what to do. Android installs an
+# update only over an app signed with the same key, so a release signed with another one reaches no phone that has the game.
+release_key_problem() {  # <the SHA-256 of the key's certificate> <the release's (release_identity.txt)>
+  [ "$1" != "$2" ] || return 0
+  say "the key in the key folder is NOT the release's: the SHA-256 of its certificate is"
+  say "  $1, and the releases are signed with"
+  say "  $2 (LoneWolfArena/tools/release_identity.txt)."
+  say "  No phone that has the game installs a build signed with another key, and the download site refuses it: put the owner's"
+  say "  backup of the release key back (release.keystore, release.pass). Only a new name of the game takes a new key, with"
+  say "  python3 LoneWolfArena/tools/qa/release_identity.py switch <package> <the new certificate's SHA-256>"
+  return 1
 }
 
 # Re-signs an APK with the key (all earlier signatures replaced). apksigner reads the store password from
@@ -742,7 +805,7 @@ PY
 
 main() {
   local release=0 worktree out project package licences work cand signer="" keystore pass_file key_alias
-  local secret="" signers_text code="" name="" live=0 accounts="" why world=0 address="" hard=0
+  local secret="" signers_text code="" name="" live=0 accounts="" why world=0 address="" hard=0 certificate="" loose=""
   local -a signers=() launch=()
   # THE TEST-WORLD BUILD: --test-world <file with the address> first, and never with --release or --live-test
   if [ "${1:-}" = "--test-world" ]; then
@@ -897,6 +960,22 @@ main() {
   if [ "$release" = 1 ]; then
     # (the versions the game went out with are the project's: BuildInfo.cs; ReleaseMode checks them again)
     release_version_problem "$code" "$name" "$project/$BUILD_INFO" || exit 2
+    # (whose release it is: the repository's of the project that is built, whose game names the package itself)
+    certificate="$(release_identity certificate "$project/$PROJECT_IDENTITY")" || exit 3
+    if [ "$(release_identity package "$project/$PROJECT_IDENTITY")" != "$RELEASE_PACKAGE" ] \
+      || ! grep -qF "const string ReleasePackage = \"$RELEASE_PACKAGE\";" "$project/$BUILD_INFO"; then
+      say "the project's game or its ../tools/release_identity.txt names another package than $RELEASE_PACKAGE:"
+      say "  LoneWolfArena/tools/qa/release_identity.py says which place is not in step, and the one command that ends it"
+      exit 3
+    fi
+    # (what check_java_log would refuse after the build)
+    loose="$(uncommitted "$project")"
+    if [ -n "$loose" ]; then
+      say "a release is built from a commit and nothing else, and these files of the project are in none (git status):"
+      sed 's/^/  /' <<< "$loose"
+      say "commit them, or take them out of the project, before the release is built"
+      exit 3
+    fi
     say "release: $RELEASE_PACKAGE $name (versionCode $code)"
     package="$RELEASE_PACKAGE"
     # (the keys have somewhere to go in the game before the key folder is read)
@@ -917,7 +996,8 @@ main() {
     secret="$(read_save_secret "$LW_KEY_DIR/save_secret" "$project/$SAVE_SECRET_SHA")" || exit 1
     signer="$(key_fingerprint "$keystore" "$pass_file" "$key_alias")" || signer=""
     [[ "$signer" =~ ^[0-9a-f]{64}$ ]] || { say "could not read the release certificate (keystore, alias or password)"; exit 1; }
-    say "release key, certificate SHA-256 $signer"
+    release_key_problem "$signer" "$certificate" || exit 1
+    say "release key, certificate SHA-256 $signer (the release's)"
     signers_text="$(release_signers "$signer")" || exit 1
     mapfile -t signers <<< "$signers_text"
     say "the game's release keys: the save secret (from the key folder) and ${#signers[@]} signer$([ "${#signers[@]}" = 1 ] || echo s)"
@@ -990,6 +1070,7 @@ main() {
   mv -f "$cand" "$out"
   ls -la "$out"
   say "OK ($([ "$release" = 1 ] && echo "release key and keys" || echo "debug key")$([ "$live" = 1 ] && echo ", live-test build: TEST BUILD - NOT FOR PLAYERS, the test phones only, delete it after the test")$([ "$world" = 1 ] && echo ", test-world build: $WORLD_BANNER, our own phones only, delete it with its world"), $(stat -c %s "$out") bytes)"
+  [ "$release" != 1 ] || release_next_steps "$code" "$name"
 }
 
 # Tools/test_build_apk.sh sources this file for its functions.

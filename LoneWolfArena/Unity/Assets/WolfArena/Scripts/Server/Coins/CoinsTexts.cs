@@ -129,6 +129,17 @@ namespace WolfArena.Server
             return "";
         }
 
+        /// The money parts, each on its own switch (the owner's rule W03, not in Godot, which shows all of them always: a money part
+        /// that is switched off is hidden, not greyed). All of them show while the paid rooms do (`paidShown`: RoomTexts.PaidShown),
+        /// a closed one then says why, as in Godot. Without the paid rooms ADD COINS and the packs with their BUY show while the
+        /// server sells coins (`buyOn`: ServerApi.Feature("buy")) ..
+        public static bool AddShown(bool paidShown, bool buyOn, bool callsOn) => paidShown || (callsOn && buyOn);
+
+        /// .. and the DIAMONDS with their WITHDRAW for a player who owns some (`diamonds`: 0 for none and while not known), also
+        /// while withdrawals are switched off: he sees that they are there, and WITHDRAW says why it waits. `callsOn`
+        /// (RoomTexts.PaidCallsOn): this build may make the money calls to its server; a player build shows no money before that.
+        public static bool DiamondsShown(bool paidShown, long diamonds, bool callsOn) => paidShown || (callsOn && diamonds > 0);
+
         /// closed_words: why the parts `whats` are closed, in one text: the maintenance's (once), else each part's own
         /// sentence when it is switched off (adding coins and withdrawals both off: OFF_BOTH); "" when all are open.
         public static string ClosedWords(ServerApi api, IReadOnlyList<string> whats)
@@ -178,11 +189,11 @@ namespace WolfArena.Server
         /// The SERVER IS FULL notice's title (PillFx._on_full: said once a run over the bare lobby).
         public const string FULL_TITLE = "SERVER IS FULL";
 
-        /// full_note: the SERVER IS FULL notice's text, with the server's own limit. Not as Godot (OWNER CHANGE 15 Dec:
-        /// PLAY WITHOUT INTERNET is hidden): its last sentence, Godot's "PRACTICE and PLAY WITHOUT INTERNET still work.",
-        /// says TRAINING, the lobby's own word.
+        /// full_note: the SERVER IS FULL notice's text, with the server's own limit. Not as Godot: its first sentence no longer
+        /// calls the game a private test (gap_money.txt SERVER IS FULL), and (OWNER CHANGE 15 Dec: PLAY WITHOUT INTERNET is
+        /// hidden) its last one, Godot's "PRACTICE and PLAY WITHOUT INTERNET still work.", says TRAINING, the lobby's own word.
         public static string FullNote(ServerApi api) =>
-            GStr.Format("This is a private test with %d players max, and every spot is taken. The game asks again the next time it starts.\n\nTRAINING still works.",
+            GStr.Format("The server has room for %d players, and every spot is taken. The game asks again the next time it starts.\n\nTRAINING still works.",
                 GV.Int(api.Cfg.Get("max_accounts", ServerApi.MAX_ACCOUNTS)));
 
         // ------------------------------------------------------------------ TRANSACTIONS (open_tx, TxFollow, tx_row)
@@ -312,6 +323,31 @@ namespace WolfArena.Server
                 return "";
             return NeedText(GV.Int(amounts[0]));
         }
+
+        /// The line under the amounts when this account has not bought enough coins yet to withdraw, in the words of the server's
+        /// refusal (ServerApi.WithdrawErr of 402 "buy"): `min` the rupees it needs (ServerApi.WithdrawMinBought), `bought` those it
+        /// has (ServerApi.Bought); "" when it has them, for 0 (no such rule) and while either is not known (-1: the server says
+        /// then). Not in Godot (gap_money.txt THE MINIMUM BEFORE A WITHDRAWAL).
+        public static string BuyFirstLine(long min, long bought)
+        {
+            if (min <= 0 || bought < 0 || bought >= min)
+                return "";
+            return bought > 0 ? GStr.Format(ServerApi.WITHDRAW_BUY_MORE_FMT, min - bought) : GStr.Format(ServerApi.WITHDRAW_BUY_FMT, min);
+        }
+
+        /// WITHDRAW_HOW with what must be bought first after its first sentence (`min` as BuyFirstLine's: 0 none, -1 without the
+        /// number). Not in Godot.
+        public static string WithdrawHow(long min)
+        {
+            if (min == 0)
+                return WITHDRAW_HOW;
+            int first = WITHDRAW_HOW.IndexOf(". ", StringComparison.Ordinal) + 1;
+            return WITHDRAW_HOW.Substring(0, first)
+                + (min > 0 ? GStr.Format(WITHDRAW_BOUGHT_FMT, min) : WITHDRAW_BOUGHT) + WITHDRAW_HOW.Substring(first);
+        }
+
+        const string WITHDRAW_BOUGHT_FMT = " To withdraw, you must have bought coins for at least ₹%d in all.";
+        const string WITHDRAW_BOUGHT = " To withdraw, you must have bought coins before.";
 
         /// "YOU NEED 100 DIAMONDS TO WITHDRAW".
         public static string NeedText(long amount) => GStr.Format("YOU NEED %d DIAMONDS TO WITHDRAW", amount);

@@ -194,18 +194,29 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   The Godot game keeps its release's package and version in export_presets.cfg and builds it as it is; the Unity
   project always holds the test app, and one switch makes the release: Tools/build_apk.sh --release --version-code
   <n> --version-name <x.y.z> (the code above every code the game went out with and at most 1000, the name not below
-  the last release's), handed by uwrun to that build's Editor alone with the release keys. Scripts/Editor/ReleaseMode.cs
+  the last release's), handed by uwrun to that build's Editor alone with the release keys. Whose release it is stands in
+  LoneWolfArena/tools/release_identity.txt (its package and its certificate's SHA-256; both builds refuse a key with
+  another certificate), and one command, tools/qa/release_identity.py switch, writes a new package and certificate there
+  and into every place that names them; without "switch" it says which place differs. Scripts/Editor/ReleaseMode.cs
   (Decide, Apply, WithDefines, Restore; BuildTools.BuildApk calls it for every build): the release is
   com.lonewolf.arena with that version and the define WA_LIVE_WRITES (BuildInfo.LiveWritesDefine), every other build
   the test app com.lonewolf.arena.unity with BuildInfo.UnityVersionName and UnityVersionCode (1000 + UnityBuild),
   live writes off. Scripts/Server/ServerConfig.cs LiveWrites: true only under that define. Scripts/Core/BuildInfo.cs:
   GodotReleases (every version/name and version/code the Godot game's export_presets.cfg went out with, from its
-  history: 1.0.0 = 1, then 1.8.0 = 21 to 1.14.1 = 32), UnityReleases (each Unity release, added after it went out),
+  history: 1.0.0 = 1, then 1.8.0 = 21 to 1.14.1 = 32), UnityReleases (each Unity release, written there before it goes
+  out by LoneWolfArena/tools/qa/release_codes.py add, which keeps it, tools/version_codes.txt and the crash server's
+  NEWEST the same and, without "add", says which one is behind and the next free code),
   IssuedTestCodes (every test APK code that went out: 31, 1001), TestCodeBase, UnityBuild, ReleaseCodeProblem,
-  ReleaseNameProblem. The version the game reports to the server stays Version and VersionCode (1.14.1 and 32: owner
-  decision (c), 17 Dec). ProjectSetup.Check: the project's package is the test app's, its code a test build's, no
-  project define holds WA_LIVE_WRITES. Tools/check_project.py release_switch_problems and release_table_problems.
-  Tests: Tests/Core/BuildInfoTests.cs (dotnet: the codes, the names, no two builds share a code), Tests/Editor/
+  ReleaseNameProblem. Version and VersionCode stay the last Godot game's (1.14.1 and 32: owner decision (c), 17 Dec);
+  the version the game tells its server (hello's "ver", which the server's paid_min_version is compared with) is the one
+  the app is installed with: BuildInfo.Reported, given by UI/Screens/Rooms/RoomsHooks.cs before the first scene. A
+  release says its --version-name (the Godot game: project.godot's), the Editor and a test build their name with its
+  "-unity." mark. BuildInfo.Reported lists every rule that compares versions. ProjectSetup.Check: the project's
+  package is the test app's, its code a test build's, no project define holds WA_LIVE_WRITES. Tools/check_project.py
+  release_switch_problems and release_table_problems.
+  Tests: Tests/Core/BuildInfoTests.cs (dotnet: the codes, the names, no two builds share a code, what each build tells
+  its server), Tests/Server/ServerVersionRulesTests.cs (each rule, the server's by its own code), Tests/App/
+  InstalledVersionTests.cs (PlayMode: before the first scene), Tests/Editor/
   ReleaseModeTests.cs and ProjectSetupTests.cs (EditMode), Dotnet/WolfArena.PlayerBuild.Tests (a test APK's
   LiveWrites is false), Dotnet/WolfArena.ReleaseBuild.Tests (the release's is true), Tools/test_build_apk.sh,
   test_uwrun.sh, test_release_fence.sh and test_check_project.py.
@@ -388,18 +399,21 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER from a play
   sent to them, a group invite from them), then GameState.Block; with no Cloud made yet, only the profile's block.
   Tests: Tests/UI/ReportPlacesTests.cs (ReportPlacesTests, GameReportLinkTests; EditMode).
 NEW IN UNITY, no Godot source (OWNER RULE W03: a money part that is switched off is hidden, not greyed): the lobby's
-  DIAMONDS pill and the COINS page's money parts (unity/sp-zones). Godot shows them always; Unity shows them only while
-  money shows, on the one switch the paid rooms read (CoinsPage.MoneyShown: CoinsPage.PaidCustomShown, which
-  App/RoomsIntegration.cs sets to RoomsHooks.PaidShown of the game's server, so a player build shows none while
-  ServerConfig.LiveWrites is off; unset: off). Scripts/UI/Screens/Lobby/LobbyWallets.cs: the DIAMONDS pill (GemPill)
-  hidden while money is off, the COINS pill in its place; FollowMoney, called by FollowWallets (the lobby's 4 Hz look),
-  hides it and brings it back as the switch turns. Scripts/UI/Screens/Coins/CoinsPage.cs: while money is off the page
-  has the COINS card without ADD COINS, no DIAMONDS card (nor its WITHDRAW), no ADD COINS packs with their BUY and pay
-  note, and CoinsClosed says only a maintenance's text (no word of buying or withdrawing); the open page is built again
-  on the server's new settings, so it follows the switch. While money shows, all of it is lobby_coins.gd's (a BUY the
-  server switched off is greyed with its why, as there). The paid rooms' parts (PAID CUSTOM tab, CREATE PAID, the paid
-  invites and their Settings row) were the rooms and coins lanes'. Tests: Tests/UI/Coins/MoneySwitchTests.cs
-  (MoneySwitchTests, MoneySwitchLobbyTests; EditMode); CoinsPageTests run with money on.
+  DIAMONDS pill and the COINS page's money parts (unity/sp-zones; each on its own switch: unity/relfix, 23 Dec). Godot
+  shows them always. Here all of them show while the paid rooms do (CoinsPage.PaidCustomShown, which
+  App/RoomsIntegration.cs sets to RoomsHooks.PaidShown of the game's server), as lobby_coins.gd's (a BUY or a WITHDRAW the
+  server switched off is greyed with its why, as there). Without the paid rooms each part follows its own switch
+  (CoinsTexts.AddShown, DiamondsShown): ADD COINS and the packs with their BUY and pay note the server's buy switch, the
+  DIAMONDS what the player owns: who has some always sees them, and withdraws them while the server's withdraw switch is on
+  (off: greyed with its why). A player build shows none of it while ServerConfig.LiveWrites is off (RoomTexts.PaidCallsOn),
+  nor while PaidCustomShown is not set. Scripts/UI/Screens/Lobby/LobbyWallets.cs: the DIAMONDS pill (GemPill:
+  CoinsPage.DiamondsShown), the COINS pill in its place; FollowMoney, called by FollowWallets (the lobby's 4 Hz look), hides
+  it and brings it back. Scripts/UI/Screens/Coins/CoinsPage.cs: the COINS card without ADD COINS and no packs (AddShown), no
+  DIAMONDS card (nor its WITHDRAW: DiamondsShown), and CoinsClosed says no word of a part that does not show (a
+  maintenance's text always); the open page is built again on the server's new settings or coins, so it follows them. The
+  paid rooms' parts (PAID CUSTOM tab, CREATE PAID, the paid invites and their Settings row) were the rooms and coins lanes'.
+  Tests: Tests/UI/Coins/MoneySwitchTests.cs (MoneySwitchTests, MoneySwitchLobbyTests; EditMode); CoinsPageTests run with
+  money on.
 
 NEW IN UNITY, no Godot source (OWNER CHANGE of 5 Dec 22:40, the match server; sp-talk lane, 17 Dec): the talk room of a
   match on the match server (Godot's matches ran phone to phone in a relay room; the match server shares none)

@@ -24,7 +24,8 @@ namespace WolfArena.UI.Tests
         public void StartLobby() => Calls.Add("lobby");
         public void RefreshRooms() => Calls.Add("refresh");
         public List<GDict> Rooms(long ticks, long size, bool openOnly) => Listed.FindAll(e => (size == 0 || GV.Int(e.Get("size", 1L)) == size) && (!openOnly || RoomTexts.Joinable(e)));
-        public long HiddenForTime(long ticks) => 0;
+        public long Hidden;
+        public long HiddenForTime(long ticks) => Hidden;
         public GDict CardOf(string hostId) => Listed.Find(e => GV.Str(e.Get("id", "")) == hostId) ?? new GDict();
         public GDict ByCode(string code) => Listed.Find(e => GV.Str(e.Get("code", "")) == code) ?? new GDict();
         public long WithCode(string code) => Listed.FindAll(e => GV.Str(e.Get("code", "")) == code).Count;
@@ -288,6 +289,7 @@ namespace WolfArena.UI.Tests
         FakeRoomsServer server;
         RecordingView view;
         RoomsFlow flow;
+        long now;
 
         static GDict Room(string code, string id = "h1", long filled = 1, long total = 2, bool pw = false, long sv = 3, bool playing = false) => new GDict
         {
@@ -299,13 +301,23 @@ namespace WolfArena.UI.Tests
             ["tid"] = tid, ["code"] = code, ["host"] = host, ["fee"] = fee, ["size"] = size, ["paid"] = paid, ["total"] = 2L * size, ["name"] = "PAID " + code, ["pw"] = false, ["rules"] = "",
         };
 
+        /// <summary>A paid room the phone sees whole: its card on the server's list, and its host's room card on the relay's.</summary>
+        GDict PaidRoom(string code, long fee)
+        {
+            GDict pc = PaidCardOf(code, fee);
+            server.Open.Add(pc);
+            link.Listed.Add(Room(code));
+            return pc;
+        }
+
         [SetUp]
         public void Make()
         {
+            now = 1000000;
             link = new FakeRoomsLink();
             server = new FakeRoomsServer();
             view = new RecordingView();
-            flow = new RoomsFlow(link, server, new RoomsEnv { Ticks = () => 1000000, PlayerName = () => "ANNA" }, view);
+            flow = new RoomsFlow(link, server, new RoomsEnv { Ticks = () => now, PlayerName = () => "ANNA" }, view);
         }
 
         // ---------------------------------------------------------------- the 6-digit join and taps
@@ -405,23 +417,278 @@ namespace WolfArena.UI.Tests
         [Test]
         public void Join_Paid_Asks_The_Fee_Pays_It_And_Joins()
         {
-            GDict pc = PaidCardOf("444444", 20);
-            server.Open.Add(pc);
+            GDict pc = PaidRoom("444444", 20);
             flow.JoinPaid(pc);
             Assert.That(view.Log, Is.EqualTo(new[] { "note:LOOKING AT ROOM 444444..." }).Or.Contain("fee:20"));
             Assert.That(view.Log, Does.Contain("fee:20"), "the fee is asked first");
             Assert.That(server.Calls, Does.Not.Contain("pay:t1"), "nothing is paid before the player says so");
             view.LastOk();
             Assert.That(server.Calls, Does.Contain("pay:t1"));
-            Assert.That(link.Calls, Does.Contain("join:444444::-"));
+            Assert.That(link.Calls, Does.Contain("join:444444::card"));
             Assert.That(view.Log, Does.Contain("note:PAYING THE ENTRY FEE..."));
+        }
+
+        const string LOOKING = "note:LOOKING AT ROOM 444444...", NO_HOST = "note:ROOM 444444: ITS HOST IS OFFLINE OR PLAYS ANOTHER VERSION";
+
+        void After(long ms)
+        {
+            now += ms;
+            flow.Follow();
+        }
+
+        void NothingPaidOrJoined()
+        {
+            Assert.That(server.Calls, Has.None.StartsWith("pay:"), "nothing paid");
+            Assert.That(link.Calls, Has.None.StartsWith("join:"), "no room joined");
+        }
+
+        /// <summary>JOIN on a paid room whose host has no room card on the list (he is gone, or his app is another version): it is
+        /// looked for HOST_WAIT_MS, then the page says so. No ENTRY FEE is asked, none is paid, no room is joined; the card that
+        /// comes later joins nothing by itself, the next JOIN asks the fee.</summary>
+        [Test]
+        public void Join_Paid_Without_Its_Host_Asks_No_Fee_And_Says_So()
+        {
+            GDict pc = PaidCardOf("444444", 20);
+            server.Open.Add(pc);
+            flow.JoinPaid(pc);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING }));
+            After(RoomsFlow.HOST_WAIT_MS - 1);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING }), "still looking");
+            After(1);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, NO_HOST }));
+            After(10000);
+            link.Listed.Add(Room("444444"));
+            After(400);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, NO_HOST }), "said once; nothing goes on by itself");
+            NothingPaidOrJoined();
+            flow.JoinPaid(pc);
+            Assert.That(view.Log[view.Log.Count - 1], Is.EqualTo("fee:20"), "his card is there: the next JOIN asks the fee");
+        }
+
+        /// <summary>The host's card comes while it is looked for: JOIN goes on by itself, with what the card says.</summary>
+        [Test]
+        public void Join_Paid_Goes_On_Once_Its_Hosts_Card_Is_There()
+        {
+            GDict pc = PaidCardOf("444444", 20);
+            server.Open.Add(pc);
+            flow.JoinPaid(pc);
+            link.Listed.Add(Room("111111", "h9"));
+            After(400);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING }), "(another host's card is not his)");
+            link.Listed.Add(Room("444444"));
+            After(400);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, "fee:20" }));
+            view.LastOk();
+            Assert.That(link.Calls, Is.EqualTo(new[] { "join:444444::card" }));
+
+            link.Listed.Clear();
+            view.Log.Clear();
+            flow.JoinPaid(pc);
+            link.Listed.Add(Room("444444", pw: true));
+            After(400);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, "pin:444444:PAID 444444:False" }), "a password: asked");
+            link.Listed.Clear();
+            view.Log.Clear();
+            flow.JoinPaid(pc);
+            link.Listed.Add(Room("444444", sv: 2));
+            After(400);
+            Assert.That(view.Log[1], Does.Contain("MUST UPDATE THE GAME"), "an old host: said, no fee asked");
+        }
+
+        /// <summary>A list that has only just begun to listen (an invite's JOIN over the lobby, REFRESH) has no card yet of anybody: the
+        /// host is looked for until the list had its LOOK_MS.</summary>
+        [Test]
+        public void Join_Paid_Right_After_The_List_Began_To_Listen_Waits_For_It()
+        {
+            link.RoomsListenMs = now - 100;
+            flow.JoinInvite(PaidCardOf("444444", 20));
+            Assert.That(view.Log, Is.EqualTo(new[] { "page:rooms", LOOKING }));
+            After(RoomTexts.LOOK_MS - 101);
+            Assert.That(view.Log, Is.EqualTo(new[] { "page:rooms", LOOKING }));
+            After(1);
+            Assert.That(view.Log, Is.EqualTo(new[] { "page:rooms", LOOKING, NO_HOST }));
+            NothingPaidOrJoined();
+        }
+
+        /// <summary>REFRESH, or the relay lost and back, while a host is looked for: the list begins again from nothing, so he is looked for
+        /// until it had its LOOK_MS again.</summary>
+        [Test]
+        public void A_List_That_Begins_Anew_While_A_Host_Is_Looked_For_Gets_Its_Time_Again()
+        {
+            GDict pc = PaidCardOf("444444", 20);
+            flow.JoinPaid(pc);
+            After(1000);
+            link.RoomsListenMs = now;                          // (every room card comes again from here on)
+            After(RoomTexts.LOOK_MS - 1);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING }), "still looking");
+            link.Listed.Add(Room("444444"));
+            After(1);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, "fee:20" }), "his card came with the others: JOIN goes on");
+
+            link.Listed.Clear();
+            view.Log.Clear();
+            flow.JoinPaid(pc);
+            After(500);
+            link.RoomsListenMs = now;
+            After(RoomTexts.LOOK_MS - 1);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING }));
+            After(1);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, NO_HOST }), "no card of his in the new list either");
+            NothingPaidOrJoined();
+        }
+
+        /// <summary>This phone itself goes off the relay while it looks: it can not know whether the host is there, so its own line is said
+        /// at the end; back in time, the look goes on.</summary>
+        [Test]
+        public void A_Phone_That_Goes_Offline_While_It_Looks_Says_That_Not_That_The_Host_Is_Gone()
+        {
+            GDict pc = PaidCardOf("444444", 20);
+            flow.JoinPaid(pc);
+            After(400);
+            link.Online = false;
+            After(RoomsFlow.HOST_WAIT_MS);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, "note:CONNECTING..." }));
+            NothingPaidOrJoined();
+
+            link.Online = true;
+            view.Log.Clear();
+            flow.JoinPaid(pc);
+            After(400);
+            link.Online = false;
+            After(400);
+            link.Online = true;
+            link.RoomsListenMs = now;
+            link.Listed.Add(Room("444444"));
+            After(400);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, "fee:20" }));
+        }
+
+        /// <summary>JOIN tapped again meanwhile does not begin the look anew; another room asked for, another page or a popup ends it
+        /// without a word.</summary>
+        [Test]
+        public void A_Look_For_A_Host_Is_One_At_A_Time_And_Ends_With_Its_Page()
+        {
+            GDict pc = PaidCardOf("444444", 20);
+            flow.JoinPaid(pc);
+            After(1000);
+            flow.JoinPaid(pc);
+            After(500);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, LOOKING, NO_HOST }), "from the first tap");
+
+            view.Log.Clear();
+            flow.JoinPaid(pc);
+            link.Listed.Add(Room("555555", "h5"));
+            flow.RoomTapped(Room("555555", "h5"));              // (another room: the server is asked about it)
+            Assert.That(link.Calls, Is.EqualTo(new[] { "join:555555::card" }));
+            link.Listed.Add(Room("444444"));
+            After(5000);
+            Assert.That(view.Log, Has.None.StartsWith("fee:"));
+            Assert.That(view.Log, Has.None.EqualTo(NO_HOST));
+
+            link.Listed.Clear();
+            view.Log.Clear();
+            flow.JoinPaid(pc);
+            flow.PageId++;                                     // (the player opened another page, or a popup)
+            link.Listed.Add(Room("444444"));
+            After(400);
+            After(5000);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING }));
+        }
+
+        /// <summary>A phone that is off the relay itself knows nothing of the host: the line that says so, at once.</summary>
+        [Test]
+        public void Join_Paid_While_This_Phone_Is_Offline_Says_That()
+        {
+            link.Online = false;
+            flow.JoinPaid(PaidCardOf("444444", 20));
+            After(5000);
+            Assert.That(view.Log, Is.EqualTo(new[] { "note:CONNECTING..." }));
+            NothingPaidOrJoined();
+        }
+
+        /// <summary>Rooms hidden because this phone's clock is wrong (the list says so too): that is why the host's card is not there.</summary>
+        [Test]
+        public void Join_Paid_With_A_Wrong_Clock_Names_The_Clock()
+        {
+            link.Hidden = 1;
+            flow.JoinPaid(PaidCardOf("444444", 20));
+            After(RoomsFlow.HOST_WAIT_MS);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, "note:" + RoomTexts.ClockText(1) }));
+            NothingPaidOrJoined();
+        }
+
+        /// <summary>The host went while the ENTRY FEE question was open: the player's yes pays nothing before the host is there again.</summary>
+        [Test]
+        public void A_Host_Who_Went_While_The_Fee_Was_Asked_Gets_No_Fee()
+        {
+            GDict pc = PaidRoom("444444", 20);
+            flow.JoinPaid(pc);
+            Assert.That(view.Log, Is.EqualTo(new[] { "fee:20" }));
+            link.Listed.Clear();
+            view.LastOk();
+            Assert.That(view.Log, Is.EqualTo(new[] { "fee:20", "page:rooms", LOOKING }));
+            After(RoomsFlow.HOST_WAIT_MS);
+            Assert.That(view.Log[view.Log.Count - 1], Is.EqualTo(NO_HOST));
+            NothingPaidOrJoined();
+
+            view.LastOk();                                     // (the same yes, his card back a moment later)
+            link.Listed.Add(Room("444444"));
+            After(400);
+            Assert.That(server.Calls, Is.EqualTo(new[] { "pay:t1" }));
+            Assert.That(link.Calls, Is.EqualTo(new[] { "join:444444::card" }));
+        }
+
+        /// <summary>A typed ID (and a row of the free list) whose look-up on the server finds a paid room: the same rule, after the
+        /// password; the room is joined at its host's card.</summary>
+        [Test]
+        public void A_Typed_Id_Of_A_Paid_Room_Pays_Only_With_Its_Host_There()
+        {
+            server.HoldCodes = true;
+            flow.JoinPublic("444444", "1234", new GDict(), new GDict());
+            server.CodeAsks[0](true, new List<object> { PaidCardOf("444444", 20) });
+            After(RoomsFlow.HOST_WAIT_MS);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, LOOKING, NO_HOST }));
+            NothingPaidOrJoined();
+
+            view.Log.Clear();
+            flow.JoinPublic("444444", "1234", new GDict(), new GDict());
+            link.Listed.Add(Room("444444", sv: 2));
+            server.CodeAsks[1](true, new List<object> { PaidCardOf("444444", 20) });
+            Assert.That(view.Log[1], Does.Contain("MUST UPDATE THE GAME"), "an old host: no fee");
+            NothingPaidOrJoined();
+
+            link.Listed[0] = Room("444444");
+            view.Log.Clear();
+            flow.JoinPublic("444444", "1234", new GDict(), new GDict());
+            server.CodeAsks[2](true, new List<object> { PaidCardOf("444444", 20) });
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, "fee:20" }));
+            view.LastOk();
+            Assert.That(link.Calls, Is.EqualTo(new[] { "join:444444:1234:card" }));
+        }
+
+        /// <summary>No fee moves for a room whose fee this phone paid already, nor is a player who sits in the room asked for its host's
+        /// card: both go on as before.</summary>
+        [Test]
+        public void A_Fee_Paid_Already_And_A_Room_Joined_Already_Need_No_Card()
+        {
+            GDict pc = PaidCardOf("444444", 20);
+            server.PaidNow = new GDict { ["tid"] = "t1" };
+            flow.JoinPaid(pc);
+            Assert.That(link.Calls, Is.EqualTo(new[] { "join:444444::-" }));
+            Assert.That(server.Calls, Is.Empty);
+            server.PaidNow = new GDict();
+            view.Log.Clear();
+            flow.PayInRoom(pc);
+            Assert.That(view.Log, Is.EqualTo(new[] { "fee:20" }));
+            view.LastOk();
+            Assert.That(server.Calls, Is.EqualTo(new[] { "pay:t1" }));
         }
 
         [Test]
         public void Join_Paid_Not_Enough_Coins_Asks_For_Coins_First()
         {
             server.Total = 5;
-            flow.JoinPaid(PaidCardOf("444444", 20));
+            flow.JoinPaid(PaidRoom("444444", 20));
             Assert.That(view.Log, Is.EqualTo(new[] { "notenough:20" }));
             Assert.That(server.Calls, Is.Empty);
         }
@@ -443,17 +710,16 @@ namespace WolfArena.UI.Tests
         [Test]
         public void Join_Paid_A_Password_Is_Asked_Before_The_Fee()
         {
-            GDict pc = PaidCardOf("444444", 20);
+            GDict pc = PaidRoom("444444", 20);
             pc["pw"] = true;
             flow.JoinPaid(pc);
-            Assert.That(view.Log, Is.EqualTo(new[] { "pin:444444:PAID 444444:True" }));
+            Assert.That(view.Log, Is.EqualTo(new[] { "pin:444444:PAID 444444:False" }));
         }
 
         [Test]
         public void A_Fee_The_Server_Refuses_Joins_No_Room()
         {
-            GDict pc = PaidCardOf("444444", 20);
-            server.Open.Add(pc);
+            GDict pc = PaidRoom("444444", 20);
             server.NextJoin = new ServerReply { Ok = false, Err = "coins" };
             flow.JoinPaid(pc);
             view.LastOk();
@@ -468,8 +734,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void A_Paid_Room_Of_The_Other_App_Is_Said_In_A_Popup_Even_On_The_Page()
         {
-            GDict pc = PaidCardOf("444444", 20);
-            server.Open.Add(pc);
+            GDict pc = PaidRoom("444444", 20);
             server.NextJoin = new ServerReply { Ok = false, Err = ServerApi.OTHER_APP, Code = 409 };
             flow.JoinPaid(pc);
             view.LastOk();
@@ -506,8 +771,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void Every_No_To_A_Paid_Room_Says_What_It_Is()
         {
-            GDict pc = PaidCardOf("444444", 20);
-            server.Open.Add(pc);
+            GDict pc = PaidRoom("444444", 20);
             void Pay(ServerReply no, string words)
             {
                 view.Log.Clear();
@@ -524,6 +788,7 @@ namespace WolfArena.UI.Tests
             Pay(Refused(403, "banned", "until", 1766491200L, "level", 1L), "YOUR ACCOUNT CANNOT PLAY ONLINE MATCHES UNTIL 23 DEC 2025  ·  17:30 IST.");
             Pay(Refused(403, "adult", "what", "paid", "msg", "x"), "PAID ROOMS, BUYING AND WITHDRAWING ARE FOR PLAYERS 18 OR OLDER");
             Pay(Refused(409, "clock"), "THIS PHONE'S DATE AND TIME ARE WRONG: SET THEM TO AUTOMATIC, THEN TRY AGAIN");
+            Pay(Refused(403, "integrity"), "INSTALL THE GAME FROM ITS OFFICIAL PAGE: THIS COPY CANNOT PLAY ONLINE");
             Pay(Refused(429, "slow", "what", "paid_rooms"), "TOO MANY PAID ROOMS TODAY: TRY AGAIN TOMORROW");
             Pay(Refused(418, "weird", "msg", "The kettle is on."), "THE KETTLE IS ON.");
             Pay(Refused(418, "weird"), ServerApi.NO_ANSWER);
@@ -558,8 +823,7 @@ namespace WolfArena.UI.Tests
         {
             int updates = 0;
             flow = new RoomsFlow(link, server, new RoomsEnv { Ticks = () => 1000000, PlayerName = () => "ANNA", ShowUpdateNeeded = () => updates++ }, view);
-            GDict pc = PaidCardOf("444444", 20);
-            server.Open.Add(pc);
+            GDict pc = PaidRoom("444444", 20);
             server.NextJoin = Refused(403, "update", "what", "paid", "msg", "Update the game to play paid rooms.", "update_url", "");
             flow.JoinPaid(pc);
             view.LastOk();
@@ -635,8 +899,7 @@ namespace WolfArena.UI.Tests
 
             alive = true;
             server.Pending.Clear();
-            GDict pc = PaidCardOf("444444", 20);
-            server.Open.Add(pc);
+            GDict pc = PaidRoom("444444", 20);
             flow.JoinPaid(pc);
             view.LastOk();
             Assert.That(server.Calls, Does.Contain("pay:t1"));

@@ -179,9 +179,12 @@ namespace WolfArena.Server
             long team = TeamOf(members, cloud.MyId);
             if (team >= 0)
                 SetPaidInt("team", team);            // (the side /result names: this player's at the room's START)
-            long seated = SeatedCount(members, IntAt(Paid, "size", 1));
-            if (seated >= 2)
-                SetPaidInt("players", seated);       // (the prize banner's pot: the fee of each player seated)
+            SeatedSides(members, IntAt(Paid, "size", 1), out long blue, out long orange);
+            if (blue + orange < 2)
+                return;
+            SetPaidInt("players", blue + orange);    // (the prize banner's pot: the fee of each player seated)
+            if (team >= 0)
+                PaidMates = team == 0 ? blue : orange;       // (.. and whom it is shared with when this side wins)
         }
 
         /// (_start_came) Whether the START of the paid challenge's room reached this phone (a player's:
@@ -431,6 +434,7 @@ namespace WolfArena.Server
                 if (r.Ok && TextAt(Paid, "tid") == tid && !Flag(Paid, "started"))
                 {
                     Paid["players"] = (long)roster.Count;
+                    PaidMates = SideCount(roster, IntAt(Paid, "team", -1));
                     MarkStarted();
                 }
                 done?.Invoke(r);
@@ -642,10 +646,23 @@ namespace WolfArena.Server
             return IntAt(d, "slot", 0, out slot);
         }
 
-        /// roster_from(members, size).size() without making the roster (follow_paid runs every frame).
-        static long SeatedCount(List<object> members, long size)
+        /// The players of a roster or of the server's page ([{team, ..}]) on the side `team` (0 BLUE, 1 ORANGE; -1: none).
+        static long SideCount(List<object> players, long team)
         {
-            long blue = 0, orange = 0;
+            long n = 0;
+            foreach (object o in players)
+            {
+                if (team >= 0 && o is GDict p && IntAt(p, "team", -1, out long side) && side == team)
+                    n++;
+            }
+            return n;
+        }
+
+        /// The players roster_from(members, size) seats on each side, without making the roster (follow_paid runs every frame).
+        static void SeatedSides(List<object> members, long size, out long blue, out long orange)
+        {
+            blue = 0;
+            orange = 0;
             foreach (object m in members)
             {
                 if (!Seat(m, out _, out long team, out _))
@@ -656,7 +673,8 @@ namespace WolfArena.Server
                     orange++;
             }
             long most = Math.Max(size, 0);
-            return Math.Min(blue, most) + Math.Min(orange, most);
+            blue = Math.Min(blue, most);
+            orange = Math.Min(orange, most);
         }
 
         /// String(d.get(key, "")): "" when the key is not there; null when its value is not a text (Godot's String()

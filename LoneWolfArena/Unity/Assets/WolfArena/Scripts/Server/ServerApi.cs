@@ -112,10 +112,9 @@ namespace WolfArena.Server
         public const double CFG_SOON_S = 30.0;
         public const double CFG_NOW_S = 2.0;
         public static readonly IReadOnlyList<string> CFG_BAD_PATHS = new[] { "/v1/t/create", "/v1/buy", "/v1/withdraw" };
-        /// server_api.gd VERSION_CODE at the pin (BuildInfo.VersionCode): what this game says it is, in every build, a
-        /// release of the Unity game too. Godot compares the server's min_version_code with it; here the installed
-        /// app's own code is compared (InstalledCode), which a release of this game has above it.
-        /// (hello's "ver" is the version NAME, BuildInfo.Version: HelloBody.)
+        /// server_api.gd VERSION_CODE at the pin (BuildInfo.VersionCode): the last Godot game's. Godot compares the server's
+        /// min_version_code with it; here the installed app's own code is compared (InstalledCode), which a release of this
+        /// game has above it. (hello's "ver" is the version NAME, BuildInfo.Reported: HelloBody.)
         public const long VERSION_CODE = 32;
         /// What a setting may be (clean_cfg; at least what the server lets the owner set, server/src/settings.js):
         /// anything else is dropped, and a list left empty is the default.
@@ -196,9 +195,10 @@ namespace WolfArena.Server
         /// a popup.
         public const string OTHER_APP_TEXT = "THIS PAID ROOM IS PLAYED ON ANOTHER VERSION OF THE GAME. A PAID ROOM ONLY TAKES PLAYERS ON THE SAME VERSION: PICK ANOTHER ROOM OR CREATE YOUR OWN.";
         /// A new account refused (403 "server_full"): what the lobby, the COINS page and PAID CUSTOM say (FullText:
-        /// with the server's own limit, cfg.max_accounts; SERVER_FULL_TEXT is it at the default).
-        public const string SERVER_FULL_FMT = "SERVER IS FULL: THIS IS A PRIVATE TEST (%d PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.";
-        public const string SERVER_FULL_TEXT = "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.";
+        /// with the server's own limit, cfg.max_accounts; SERVER_FULL_TEXT is it at the default). Not as Godot, whose words
+        /// call the game a private test (gap_money.txt SERVER IS FULL).
+        public const string SERVER_FULL_FMT = "SERVER IS FULL (%d PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.";
+        public const string SERVER_FULL_TEXT = "SERVER IS FULL (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.";
         public const string NO_ANSWER = "SERVER NOT REACHABLE";
         /// The Unity game's own (sp-fixnow, S18 W04): Cloudflare's answer once the free plan's daily request cap is
         /// reached (100,000 a day for every Worker together) is its Error 1027 page, not the server's JSON, until the
@@ -292,6 +292,9 @@ namespace WolfArena.Server
         public long WinCoins { get; private set; }
         /// An older server's apart-kept bought coins (now always 0; counted in total_coins).
         public long PaidCoins { get; private set; }
+        /// The whole rupees this account bought coins for so far (the server's "bought"), which a withdrawal is held to
+        /// (WithdrawMinBought); -1 while no answer said it. Not in Godot (gap_money.txt THE MINIMUM BEFORE A WITHDRAWAL).
+        public long Bought { get; private set; } = -1;
         /// The server's test mode (GET /v1/status), and the daily coins this run's hello brought (0: none today, or
         /// not asked yet).
         public bool TestMode { get; private set; }
@@ -321,9 +324,14 @@ namespace WolfArena.Server
                 paidBound = false;
                 seatMs = NO_SEAT;
                 stray = "";                          // (the server's word of before is old now)
+                PaidMates = 0;
             }
         }
         GDict paid = new GDict();
+        /// The players on this phone's side of Paid, this one too: those who share its pot when that side wins (the prize banner's
+        /// PrizeBannerRules.Numbers). As its room seats them until its START (FollowPaid), then as the server has them
+        /// (StartChallenge, TakeBack); 0 while not known. Not in Godot (gap_money.txt THE PRIZE OF UNEVEN SIDES).
+        public long PaidMates { get; private set; }
         /// The DEPOSIT wallet: the coins that were not won (bought coins: they pay entry fees first). Never negative;
         /// 0 while the coins are not known.
         public long DepositCoins => Math.Max(TotalCoins() - WinCoins, 0);
@@ -467,9 +475,10 @@ namespace WolfArena.Server
         // ------------------------------------------------------------------ the account
 
         /// hello's body: the public key exactly as Cloud keeps it (the PEM text whose SHA-256 makes the id: the
-        /// server checks both), the name (1 to NAME_MAX printable characters) and the version NAME (Godot's
-        /// application/config/version: BuildInfo.Version, never the Unity test app's own). server_api.gd's is
-        /// static and reads the Game autoload's profile; here the GameState is given (none, in tests: "PLAYER").
+        /// server checks both), the name (1 to NAME_MAX printable characters) and the version NAME the app is installed
+        /// with (BuildInfo.Reported: a release's own, which the server's paid_min_version is compared with; a test build's
+        /// with its mark; Godot's application/config/version until the app is known). server_api.gd's is static and reads
+        /// the Game autoload's profile; here the GameState is given (none, in tests: "PLAYER").
         public static GDict HelloBody(ICloudLink cloud, GameState game)
         {
             return HelloBodyFor(cloud, game != null ? game.CleanName(GV.Str(game.Profile.Get("name", ""))) : "");
@@ -482,7 +491,7 @@ namespace WolfArena.Server
             var body = new GDict();
             body["pk"] = cloud != null ? cloud.PublicKeyPem() : "";
             body["name"] = who != "" ? who : "PLAYER";
-            body["ver"] = GStr.Left(BuildInfo.Version, (int)VER_MAX);
+            body["ver"] = GStr.Left(BuildInfo.Reported, (int)VER_MAX);
             return body;
         }
     }

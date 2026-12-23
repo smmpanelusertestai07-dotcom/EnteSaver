@@ -49,7 +49,14 @@ namespace WolfArena.EditorTools.Tests
 
         static ReleaseMode.Plan Test() => ReleaseMode.Decide(false, false, false, false, null, null);
 
-        static ReleaseMode.Plan Release(string code = "33", string name = "1.15.0") => ReleaseMode.Decide(true, false, false, false, code, name);
+        // The next release, whichever went out last (BuildInfo.HighestRelease): the code after its, and a name above every release's.
+        static readonly BuildInfo.ShippedVersion Last = BuildInfo.HighestRelease();
+        static readonly string Code = Text(Last.Code + 1);
+        const string Name = "99.0.0";
+
+        static string Text(int code) => code.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        static ReleaseMode.Plan Release(string code = null, string name = Name) => ReleaseMode.Decide(true, false, false, false, code ?? Code, name);
 
         const string A = "0123456789abcdef0123456789abcdef";
         const string B = "fedcba9876543210fedcba9876543210";
@@ -95,39 +102,39 @@ namespace WolfArena.EditorTools.Tests
             var plan = Release();
             Assert.That(plan.Release, Is.True);
             Assert.That(plan.Package, Is.EqualTo(BuildInfo.ReleasePackage));
-            Assert.That(plan.VersionName, Is.EqualTo("1.15.0"));
-            Assert.That(plan.VersionCode, Is.EqualTo(33));
+            Assert.That(plan.VersionName, Is.EqualTo(Name));
+            Assert.That(plan.VersionCode, Is.EqualTo(Last.Code + 1));
             Assert.That(ReleaseMode.WithDefines(null, plan), Is.EqualTo(new[] { BuildInfo.LiveWritesDefine }));
             Assert.That(ReleaseMode.WithDefines(new[] { ReleaseHardening.Define }, plan),
                 Is.EqualTo(new[] { ReleaseHardening.Define, BuildInfo.LiveWritesDefine }));
             Assert.That(ReleaseMode.WithDefines(new[] { BuildInfo.LiveWritesDefine }, plan), Is.EqualTo(new[] { BuildInfo.LiveWritesDefine }), "once");
             Assert.That(plan.ToString(), Does.Contain("live writes on (WA_LIVE_WRITES)"));
-            // (the version the game reports to the server does not move: decision (c))
+            // (these two stay the last Godot game's: a release tells its server the version it was given, BuildInfo.Reported)
             Assert.That(BuildInfo.Version, Is.EqualTo("1.14.1"));
             Assert.That(BuildInfo.VersionCode, Is.EqualTo(32));
-            Assert.That(Release("1000", "1.14.1").VersionCode, Is.EqualTo(1000), "the top of the release codes, the last Godot name");
+            Assert.That(Release("1000", Last.Name).VersionCode, Is.EqualTo(1000), "the top of the release codes, the last release's name");
         }
 
         [Test]
         public void EverythingElseIsRefusedBeforeABuild()
         {
-            Refused(() => ReleaseMode.Decide(false, false, false, false, "33", "1.15.0"), "only for a release build");
-            Refused(() => ReleaseMode.Decide(false, false, false, false, "33", null), "only for a release build");
-            Refused(() => ReleaseMode.Decide(false, false, false, false, null, "1.15.0"), "only for a release build");
-            Refused(() => ReleaseMode.Decide(true, true, false, true, "33", "1.15.0"), "the goldens APK is never a release");
-            Refused(() => ReleaseMode.Decide(true, false, true, false, "33", "1.15.0"), "a fast test APK is never a release");
-            Refused(() => ReleaseMode.Decide(true, false, false, true, "33", "1.15.0"), "never a development build");
+            Refused(() => ReleaseMode.Decide(false, false, false, false, Code, Name), "only for a release build");
+            Refused(() => ReleaseMode.Decide(false, false, false, false, Code, null), "only for a release build");
+            Refused(() => ReleaseMode.Decide(false, false, false, false, null, Name), "only for a release build");
+            Refused(() => ReleaseMode.Decide(true, true, false, true, Code, Name), "the goldens APK is never a release");
+            Refused(() => ReleaseMode.Decide(true, false, true, false, Code, Name), "a fast test APK is never a release");
+            Refused(() => ReleaseMode.Decide(true, false, false, true, Code, Name), "never a development build");
             Refused(() => ReleaseMode.Decide(true, false, false, false, null, null), "no release version was given");
-            Refused(() => Release("", "1.15.0"), "must be the release's Android versionCode");
-            Refused(() => Release("033"), "must be the release's Android versionCode");
-            Refused(() => Release("33 "), "must be the release's Android versionCode");
-            Refused(() => Release("32"), "at or below 32 (1.14.1");
-            Refused(() => Release("31"), "at or below 32");
+            Refused(() => Release(""), "must be the release's Android versionCode");
+            Refused(() => Release("0" + Code), "must be the release's Android versionCode");
+            Refused(() => Release(Code + " "), "must be the release's Android versionCode");
+            Refused(() => Release(Text(Last.Code)), "at or below " + Text(Last.Code) + " (" + Last.Name);
+            Refused(() => Release("31"), "at or below " + Text(Last.Code));
             Refused(() => Release("1001"), "test builds'");
-            Refused(() => Release(BuildInfo.UnityVersionCode.ToString(System.Globalization.CultureInfo.InvariantCulture)), "test builds'");
-            Refused(() => Release("33", null), "is not 2 to 4 numbers");
-            Refused(() => Release("33", "1.15.0-unity.2"), "is not 2 to 4 numbers");
-            Refused(() => Release("33", "1.14.0"), "is lower than 1.14.1");
+            Refused(() => Release(Text(BuildInfo.UnityVersionCode)), "test builds'");
+            Refused(() => Release(Code, null), "is not 2 to 4 numbers");
+            Refused(() => Release(Code, Name + "-unity.2"), "is not 2 to 4 numbers");
+            Refused(() => Release(Code, "1.14.0"), "is lower than " + Last.Name);
             var test = Test();
             Assert.Throws<InvalidOperationException>(() => ReleaseMode.WithDefines(new[] { BuildInfo.LiveWritesDefine }, test),
                 "a test build whose defines hold the live-writes define");
@@ -136,11 +143,12 @@ namespace WolfArena.EditorTools.Tests
         [Test]
         public void TheStampIsForOneBuildAndPutBack()
         {
-            Assert.That(ReleaseMode.Apply(Release("34", "1.15.1"), saved), Does.Contain("release build com.lonewolf.arena 1.15.1 (versionCode 34)"));
+            int code = Last.Code + 2;
+            Assert.That(ReleaseMode.Apply(Release(Text(code), "99.0.1"), saved), Does.Contain("release build com.lonewolf.arena 99.0.1 (versionCode " + Text(code) + ")"));
             Assert.That(saved.IsChanged, Is.True);
             Assert.That(PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android), Is.EqualTo("com.lonewolf.arena"));
-            Assert.That(PlayerSettings.bundleVersion, Is.EqualTo("1.15.1"));
-            Assert.That(PlayerSettings.Android.bundleVersionCode, Is.EqualTo(34));
+            Assert.That(PlayerSettings.bundleVersion, Is.EqualTo("99.0.1"));
+            Assert.That(PlayerSettings.Android.bundleVersionCode, Is.EqualTo(code));
             ReleaseMode.Restore(saved);
             Assert.That(saved.IsChanged, Is.False);
             Assert.That(PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android), Is.EqualTo(identifier));
@@ -247,9 +255,9 @@ namespace WolfArena.EditorTools.Tests
         public void TheLiveTestBuildIsRefusedWithAnythingOfTheReleaseOrABadList()
         {
             Refused(() => ReleaseMode.Decide(true, false, false, false, null, null, A), "a live-test build is never a release");
-            Refused(() => ReleaseMode.Decide(true, false, false, false, "33", "1.15.0", A), "a live-test build is never a release");
-            Refused(() => ReleaseMode.Decide(false, false, false, false, "33", "1.15.0", A), "a live-test build is never a release");
-            Refused(() => ReleaseMode.Decide(false, false, false, false, null, "1.15.0", A), "a live-test build is never a release");
+            Refused(() => ReleaseMode.Decide(true, false, false, false, Code, Name, A), "a live-test build is never a release");
+            Refused(() => ReleaseMode.Decide(false, false, false, false, Code, Name, A), "a live-test build is never a release");
+            Refused(() => ReleaseMode.Decide(false, false, false, false, null, Name, A), "a live-test build is never a release");
             Refused(() => ReleaseMode.Decide(false, true, false, true, null, null, A), "the goldens APK, which is never a live-test build");
             Refused(() => ReleaseMode.Decide(false, false, true, false, null, null, A), "a fast test APK, which is never a live-test build");
             Refused(() => LiveTest(""), "WA_LIVE_TEST_ACCOUNTS: a live-test build names 1 to 4 test accounts, not 0");
@@ -348,9 +356,9 @@ namespace WolfArena.EditorTools.Tests
         public void TheTestWorldBuildIsRefusedWithAnythingElseOrABadAddress()
         {
             Refused(() => ReleaseMode.Decide(true, false, false, false, null, null, null, World), "a test-world build is never a release");
-            Refused(() => ReleaseMode.Decide(true, false, false, false, "33", "1.15.0", null, World), "a test-world build is never a release");
-            Refused(() => ReleaseMode.Decide(false, false, false, false, "33", null, null, World), "a test-world build is never a release");
-            Refused(() => ReleaseMode.Decide(false, false, false, false, null, "1.15.0", null, World), "a test-world build is never a release");
+            Refused(() => ReleaseMode.Decide(true, false, false, false, Code, Name, null, World), "a test-world build is never a release");
+            Refused(() => ReleaseMode.Decide(false, false, false, false, Code, null, null, World), "a test-world build is never a release");
+            Refused(() => ReleaseMode.Decide(false, false, false, false, null, Name, null, World), "a test-world build is never a release");
             Refused(() => ReleaseMode.Decide(false, false, false, false, null, null, A, World), "a test-world build is never the live-test build");
             Refused(() => ReleaseMode.Decide(false, false, false, false, null, null, "", World), "a test-world build is never the live-test build");
             Refused(() => ReleaseMode.Decide(false, true, false, true, null, null, null, World), "the goldens APK, which is never a test-world build");

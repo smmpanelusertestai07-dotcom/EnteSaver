@@ -40,12 +40,30 @@ namespace WolfArena.UI
         /// <summary>The DIAMONDS hint shows: its PAID CUSTOM leads somewhere (OpenPaidCustom) and the paid rooms show (PaidCustomShown).</summary>
         public static bool WinHintShown() => OpenPaidCustom != null && PaidCustomShown != null && PaidCustomShown();
 
-        /// <summary>[sp-zones] W03 (the owner's rule: a money part switched off is hidden, not greyed): money shows, on the
-        /// one switch the paid rooms read (PaidCustomShown: RoomsHooks.PaidShown of the game's server; unset: off). Off: the
-        /// lobby has no DIAMONDS pill (LobbyWallets.Pill) and this page no DIAMONDS card with its WITHDRAW, no ADD COINS
-        /// and no packs with their BUY (Follow.Fill, Wallets, WalletCard). On: all of it as lobby_coins.gd shows it.
-        /// Asked when a page is built or followed, never every frame (the switch's look-up allocates).</summary>
-        public static bool MoneyShown() => PaidCustomShown != null && PaidCustomShown();
+        /// <summary>[sp-zones] W03 (the owner's rule: a money part switched off is hidden, not greyed), each part on its own switch
+        /// (CoinsTexts.AddShown): this page's ADD COINS and its packs with their BUY (Follow.Fill, WalletCard). While the paid
+        /// rooms show (PaidCustomShown: RoomsHooks.PaidShown of the game's server) all of it is as lobby_coins.gd shows it;
+        /// PaidCustomShown unset: no money part shows. Asked when a page is built or followed, never every frame (the switches'
+        /// look-up allocates).</summary>
+        public static bool AddShown() => MoneySide(out ServerApi api, out bool calls)
+            && CoinsTexts.AddShown(PaidCustomShown(), api != null && api.Feature("buy"), calls);
+
+        /// <summary>W03: the DIAMONDS (the lobby's pill: LobbyWallets.Pill; this page's card with its WITHDRAW): with the paid rooms,
+        /// and without them for a player who owns some (CoinsTexts.DiamondsShown). Asked as AddShown.</summary>
+        public static bool DiamondsShown() => MoneySide(out ServerApi api, out bool calls)
+            && CoinsTexts.DiamondsShown(PaidCustomShown(), api != null && api.WalletsKnown() ? api.WinCoins : 0, calls);
+
+        /// <summary>W03: some money part shows (AddShown, DiamondsShown). None: nothing speaks of money.</summary>
+        public static bool MoneyShown() => AddShown() || DiamondsShown();
+
+        /// <summary>This game has its money parts set up (PaidCustomShown is App's); its server, and whether this build may make the
+        /// money calls to it (RoomTexts.PaidCallsOn).</summary>
+        static bool MoneySide(out ServerApi api, out bool calls)
+        {
+            api = Api;
+            calls = api != null && RoomTexts.PaidCallsOn(ServerApi.BaseUrl());
+            return PaidCustomShown != null;
+        }
 
         static ServerApi Api => Services.TryGet(out ServerApi api) ? api : null;
 
@@ -151,10 +169,10 @@ namespace WolfArena.UI
                     return;
                 float at = scroll.ScrollVertical;
                 col.Clear();
-                bool money = MoneyShown();          // [sp-zones] W03: the switch asked once a fill (the server's config turning fills again)
-                Wallets(frame, col, money);
-                if (money)
-                    Packs(frame, col);              // [sp-zones] W03: no ADD COINS packs (BUY) while money is off
+                bool add = AddShown();              // [sp-zones] W03: the switches asked once a fill (the server's config or coins turning fills again)
+                Wallets(frame, col, add, DiamondsShown());
+                if (add)
+                    Packs(frame, col);              // [sp-zones] W03: no ADD COINS packs (BUY) while they do not show
                 CoinsAccount.Fill(frame, col);
                 if (at > 0f)
                     col.schedule.Execute(() => scroll.ScrollVertical = at);
@@ -165,18 +183,18 @@ namespace WolfArena.UI
 
         /// <summary>_wallets: the two wallets side by side (CoinsTop), the total (CoinsTotal) with TRANSACTIONS
         /// (CoinsTx), the DIAMONDS hint (CoinsWinHint), why the server cannot be used (CoinsOffline) and what it
-        /// closed (CoinsClosed). [sp-zones] Not as Godot (W03, hidden not greyed) while money is off (`money`:
-        /// MoneyShown false): the COINS card alone, without ADD COINS, and CoinsClosed says no word of buying or
-        /// withdrawing (only a maintenance's text).</summary>
-        static void Wallets(IPopupFrame frame, UiBox col, bool money = true)
+        /// closed (CoinsClosed). [sp-zones] Not as Godot (W03, hidden not greyed): the COINS card without ADD COINS while it
+        /// does not show (`add`: AddShown), no DIAMONDS card while they do not (`diamonds`: DiamondsShown), and CoinsClosed says
+        /// no word of a part that does not show (a maintenance's text always).</summary>
+        static void Wallets(IPopupFrame frame, UiBox col, bool add, bool diamonds)
         {
             ServerApi api = Api;
             var row = new UiBox(false) { name = "CoinsTop" };
             row.Separation = 14;
             col.AddChild(row);
-            row.AddChild(WalletCard(frame, col, false, money));
-            if (money)
-                row.AddChild(WalletCard(frame, col, true));             // [sp-zones] W03: no DIAMONDS card (nor WITHDRAW) while money is off
+            row.AddChild(WalletCard(frame, col, false, add));
+            if (diamonds)
+                row.AddChild(WalletCard(frame, col, true));             // [sp-zones] W03: no DIAMONDS card (nor WITHDRAW) while they do not show
             var bar = new UiBox(false) { name = "CoinsTotalRow" };
             bar.Separation = 14;
             col.AddChild(bar);
@@ -202,7 +220,8 @@ namespace WolfArena.UI
                 l.style.whiteSpace = WhiteSpace.Normal;
                 col.AddChild(l);
             }
-            string shut = money ? CoinsTexts.ClosedWords(api, new[] { "buy", "withdraw" }) : api.Maintenance();     // [sp-zones] W03
+            string shut = CoinsTexts.ClosedWords(api, add && diamonds ? new[] { "buy", "withdraw" }      // [sp-zones] W03
+                : add ? new[] { "buy" } : diamonds ? new[] { "withdraw" } : new string[0]);
             if (shut != "" && !api.Closed && !api.Full)
                 col.AddChild(ClosedStrip(shut, "CoinsClosed"));
         }
@@ -304,9 +323,9 @@ namespace WolfArena.UI
         /// <summary>_wallet_card: COINS (CoinsWallet_coins: our coin, DEPOSIT, CoinsDepositCount, FOR ENTRY FEES,
         /// ADD COINS: CoinsAddGo, to the packs) or DIAMONDS (CoinsWallet_diamonds: our gem, WINNING, CoinsWinCount,
         /// YOU CAN WITHDRAW THESE, WITHDRAW: CoinsWithdraw). A part the server closed keeps its button, which then
-        /// says why (closed_notice). [sp-zones] W03: while money is off (`money` false) the COINS card has no ADD COINS
-        /// (its packs are not there) and does not say buying is closed.</summary>
-        static UiPanel WalletCard(IPopupFrame frame, UiBox col, bool gem, bool money = true)
+        /// says why (closed_notice). [sp-zones] W03: a card whose button does not show (`button` false: the COINS card's ADD
+        /// COINS) does not say that its part is closed.</summary>
+        static UiPanel WalletCard(IPopupFrame frame, UiBox col, bool gem, bool button = true)
         {
             ServerApi api = Api;
             var p = new UiPanel { name = gem ? "CoinsWallet_diamonds" : "CoinsWallet_coins" };
@@ -367,13 +386,13 @@ namespace WolfArena.UI
             n.name = gem ? "CoinsWinCount" : "CoinsDepositCount";
             nv.AddChild(n);
             string what = gem ? "withdraw" : "buy";
-            string why = money ? api.ClosedWhy(what) : "";          // [sp-zones] W03
+            string why = button ? api.ClosedWhy(what) : "";         // [sp-zones] W03
             var sub = UiKit.Label(why == "" ? (gem ? "YOU CAN WITHDRAW THESE" : "FOR ENTRY FEES") : ServerApi.CLOSED_TEXT, 15,
                 why == "" ? UiKit.TEXT_DIM : UiKit.ACCENT, "bold");
             sub.name = gem ? "CoinsWinSub" : "CoinsDepositSub";
             nv.AddChild(sub);
-            if (!money)
-                return p;                                           // [sp-zones] W03: no ADD COINS while money is off
+            if (!button)
+                return p;                                           // [sp-zones] W03: no ADD COINS while it does not show
             UiButton go = UiKit.Button(gem ? "WITHDRAW" : "ADD COINS", 20, why == "" ? "primary" : "dark", new Vector2(184f, 60f));
             go.name = gem ? "CoinsWithdraw" : "CoinsAddGo";
             UiLayout.SetSizeFlagsVertical(go, UiLayout.SIZE_SHRINK_CENTER);
