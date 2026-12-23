@@ -179,6 +179,27 @@ test('a room that never said that it is over is counted for no longer than a mat
   assert.deepEqual((await h.count()).days, { '2026-12-27': { 2: 3 } });
 });
 
+test('a room that was made, but its answer lost on the way, goes on: it is counted and its seats are kept; a paid one whose match is over is not counted again', async (t) => {
+  const h = host(t, { match_cf_rooms: 1, match_cf_day: 100 });
+  const there = new Set();
+  let lost = 1;
+  h.env.ROOM.get = ({ name }) => ({ make: async () => {
+    if (there.has(name)) return false;
+    there.add(name);
+    if (lost-- > 0) throw new Error('its answer is lost');
+    return true;
+  } });
+  const room = await h.pair(0);
+  const c = await h.count();
+  assert.deepEqual([c.now, c.days], [1, { '2026-12-27': { 2: 1 } }]);
+  assert.deepEqual(await h.ask(search(4)), FULL);
+  h.start();
+  assert.equal((await h.ask(search(0))).room, room, 'who comes back finds his seat');
+  there.add(paidRoom(1));
+  assert.equal((await h.ask(paid(paidRoom(1), 30, 31))).room, paidRoom(1));
+  assert.deepEqual([(await h.count()).now, (await h.count()).days], [1, c.days]);
+});
+
 test('each size of match is counted by itself, and the days of two months are kept', async (t) => {
   const h = host(t, { match_cf_rooms: 1000, match_cf_day: 1000 });
   await h.pair(0);
