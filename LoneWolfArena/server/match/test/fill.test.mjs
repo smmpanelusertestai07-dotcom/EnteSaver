@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { SERVER_KEY, TICKET_KEY, sleep, startHost, until } from './node_kit.mjs';
 import { FakeHost, Phone, TICK_MS, brawler, claims } from './room_harness.mjs';
 import { AIM, Field } from '../load/fill_brain.mjs';
-import { Filler, Refused, isLiveName, socketsOpen, testWorld } from '../load/fill.mjs';
+import { Crew, Filler, Refused, isLiveName, socketsOpen, testWorld } from '../load/fill.mjs';
 import { Phone as LoadPhone, mulberry32 } from '../load/phones.mjs';
 import { flagsOf } from '../src/core/anticheat.js';
 import { BTN, C as CT, MODE, PHASE, PROTO, S, decodeClient, q } from '../src/core/codec.js';
@@ -160,12 +160,13 @@ test('the map as they walk it: a way from everywhere to everywhere, and round a 
 
 // ------------------------------------------------------------ where they play
 
-/** A server on this machine that answers as answer(path) says: {status, body}. */
+/** A server on this machine that answers as answer(path) says: {status, body}, or {cut: true}: its line breaks. */
 async function serverOf(t, answer) {
   const asked = [];
   const server = createServer((req, res) => {
     asked.push(req.url);
-    const { status = 200, body = '' } = answer(req.url) ?? { status: 404 };
+    const { status = 200, body = '', cut = false } = answer(req.url) ?? { status: 404 };
+    if (cut) return req.socket.destroy();
     res.writeHead(status, { 'content-length': Buffer.byteLength(body) }).end(body);
   });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -275,6 +276,24 @@ test('the command says what is wrong with it, and does nothing then', async (t) 
   assert.match(p.text, /^nothing says that this is a test world\. .*world\.url\.test, and start again\n$/);
 });
 
+test('signing up: a player whose line breaks asks again; a world that takes no more accounts ends it with a word', async (t) => {
+  let hellos = 0, full = false;
+  const { url } = await serverOf(t, (path) => {
+    if (!path.endsWith('/v1/hello')) return { body: '{"ok":true,"wait":true,"retry_ms":2000,"waiting":2}' };
+    hellos++;
+    return full ? { status: 429, body: '{"ok":false,"err":"accounts"}' } : hellos === 2 ? { cut: true } : { body: '{"ok":true}' };
+  });
+  const lines = [], crew = new Crew(addressOf(url), { players: 2, say: (line) => lines.push(line) });
+  const over = crew.run();
+  await Promise.race([over, until(() => lines.includes('2 players have signed up'), () => lines.join())]);
+  crew.stop();
+  await over;
+  assert.equal(hellos, 3);
+  full = true;
+  await assert.rejects(new Crew(addressOf(url), { players: 2, say: () => {} }).run(), (e) => e instanceof Refused && /takes no more new accounts from here today/.test(e.message));
+  assert.equal(hellos, 4, 'nobody asks a second time then');
+});
+
 // ------------------------------------------------------------ the program in a test world on this machine
 
 const world = { host: null, front: null, api: null, dir: '', file: '', asked: new Set(), fetch: globalThis.fetch };
@@ -311,6 +330,18 @@ after(async () => {
   if (world.dir) rmSync(world.dir, { recursive: true, force: true });
 });
 
+/** An ask made again when its line breaks, as a phone does (a server shuts a line on which nothing came for 5 s). */
+async function again(ask) {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await ask();
+    } catch (e) {
+      if (tries === 5) throw e;
+      await sleep(200);
+    }
+  }
+}
+
 /** A phone of these tests in the world: its account, and once it has a seat its line (it walks about at random). */
 class Tester {
   constructor(t, name) {
@@ -322,12 +353,12 @@ class Tester {
   }
 
   async signUp() {
-    assert.equal((await this.account.hello()).ok, true);
+    assert.equal((await again(() => this.account.hello())).ok, true);
     return this;
   }
 
   ask(more) {
-    return this.account.call('POST', '/v1/match/ticket', { q: this.q, proto: PROTO, numbers: NUMBERS_V, ...more });
+    return again(() => this.account.call('POST', '/v1/match/ticket', { q: this.q, proto: PROTO, numbers: NUMBERS_V, ...more }));
   }
 
   /** Searches (more: a quick match's mode, or a room's code) until there is a seat, and sits down. */

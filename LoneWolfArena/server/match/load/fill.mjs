@@ -44,6 +44,7 @@ const TICKET = '/v1/match/ticket';                 // wa-api's route (server/src
 const ANSWER_MS = 15000;                           // one answer's time at most
 const PUMP_MS = 8;                                 // how often the phones look at their clock
 const AGAIN_MAX_MS = 30000;                        // an ask that failed is made again after a wait that doubles up to this
+const SIGN_UP_TRIES = 5;                           // a new account is asked for so many times at most
 const LONELY_MS = 2 * 3600 * 1000;                 // no match for so long: the end
 const PEOPLE = 8;                                  // of a 4 V 4
 
@@ -222,8 +223,7 @@ export class Crew {
   async run() {
     for (let n = 1; n <= this.count && !this.stopping; n++) {
       const p = { n, account: new Account(this.w.url, `FILL ${n}`), rand: mulberry32(this.seed + 7919 * n), q: '' };
-      const r = await this._hello(p);
-      if (!r.ok) throw new Refused(SORRY[r.err] ?? `player ${n} cannot sign up (${r.word ?? r.err})`);
+      await this._signUp(p);
       this.players.push(p);
     }
     this.moved = Date.now();
@@ -284,6 +284,16 @@ export class Crew {
   }
 
   _hello(p) { return this._call(p, '/v1/hello', { pk: p.account.pk, name: p.account.name, ver: 'fill' }); }
+
+  // (the same account again when its first answer was lost on the way)
+  async _signUp(p) {
+    for (let tries = 1, wait = 1000; !this.stopping; tries++, wait *= 2) {
+      const r = await this._hello(p);
+      if (r.ok) return;
+      if (SORRY[r.err] || !passes(r) || tries === SIGN_UP_TRIES) throw new Refused(SORRY[r.err] ?? `player ${p.n} cannot sign up (${r.word ?? r.err})`);
+      await this._rest(wait);
+    }
+  }
 
   async _life(p) {
     await this._rest(150 * p.n);                   // (one after the other, as people come)
