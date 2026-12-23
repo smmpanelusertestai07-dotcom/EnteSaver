@@ -13,6 +13,7 @@ using System.Globalization;
 using System.Text;
 using NUnit.Framework;
 using WolfArena.Core;
+using WolfArena.Core.Crypto;
 using WolfArena.Net.Protocol.Tests.Relay;
 using WolfArena.Save;
 
@@ -59,7 +60,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
                 Game.Profile["name"] = profileName;
                 C = new Cloud(Net, clock, Files, Game, new FakeServerLink { HelloOk = true }, Log);
                 C.randf = () => 0.5;
-                C.UseKey(RelayGolden.Key(key));
+                C.UseKey(key > 0 ? RelayGolden.Key(key) : GCrypto.GenerateRsa(2048));
             }
 
             internal string Id => C.MyId;
@@ -92,6 +93,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             }
         }
 
+        /// A phone with the golden key `key` (0: a key made for it, as a phone makes its own; it takes a second).
         internal Phone Add(string name, int key, string profileName)
         {
             var p = new Phone(name, key, profileName, Clock);

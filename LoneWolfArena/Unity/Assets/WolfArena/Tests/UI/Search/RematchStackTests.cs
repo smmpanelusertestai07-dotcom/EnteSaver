@@ -11,7 +11,8 @@
 //                     its RESULT): REMATCH as before, here asked for by B
 //   the same two      seated in one NEW room of the host on the two sides, its match begins with both, and they hear each other
 //                     in its own talk room
-// Ignored when nothing listens on the stack's port (the stack runs beside the run, never inside it):
+// Each test's phones have accounts of their own, and their frames run on the machine's time (StackPhones). Ignored when
+// nothing listens on the stack's port (the stack runs beside the run, never inside it; one may serve run after run):
 //   LW_MOCK_S=1800 node Goldens/Match/local_match.mjs 47897 0
 //   LW_SERVER_URL=http://127.0.0.1:47897 uwrun test <worktree> editmode WolfArena.UI.Tests.RematchStackTests
 // Nothing here talks to anything but 127.0.0.1.
@@ -19,8 +20,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
-using System.Net.Sockets;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
@@ -41,7 +40,6 @@ namespace WolfArena.UI.Tests
     {
         /// The longest wait of one step (a seat, the code over the relay, a round's PREP and BREAK).
         const double WaitS = 40.0;
-        const string Local = "http://127.0.0.1:";
 
         /// One phone: its results and search side (RematchPhone), its ServerApi on its own UnityHttp, the lobby it began in and
         /// every search it made (newest last).
@@ -59,16 +57,6 @@ namespace WolfArena.UI.Tests
             public MatchClient Client => Phone.Match != null && Phone.Match.Session != null ? Phone.Match.Session.Client : null;
         }
 
-        /// The machine's clock (wa-api checks a call's time against its own).
-        sealed class RealClock : IClock
-        {
-            readonly Stopwatch since = Stopwatch.StartNew();
-            public long TicksMs => since.ElapsedMilliseconds;
-            public long TicksUs => since.ElapsedTicks * 1000000L / Stopwatch.Frequency;
-            public double UnixTime => (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
-            public long UnixMs => (long)(UnixTime * 1000.0);
-        }
-
         MemRelay relay;
         MemRelay.Phone pa, pb;
         Side a, b;
@@ -78,40 +66,10 @@ namespace WolfArena.UI.Tests
         readonly Stopwatch frames = Stopwatch.StartNew();
         double lastS;
 
-        static int StackPort()
-        {
-            string url = Environment.GetEnvironmentVariable("LW_SERVER_URL") ?? "";
-            if (!url.StartsWith(Local, StringComparison.Ordinal))
-                return 0;
-            string rest = url.Substring(Local.Length);
-            int slash = rest.IndexOf('/');
-            if (slash >= 0)
-                rest = rest.Substring(0, slash);
-            return int.TryParse(rest, NumberStyles.None, CultureInfo.InvariantCulture, out int port) && port > 0 && port < 65536 ? port : 0;
-        }
-
-        static bool Listening(int port)
-        {
-            try
-            {
-                using (var tcp = new TcpClient())
-                    return tcp.ConnectAsync("127.0.0.1", port).Wait(500) && tcp.Connected;
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }
-
         [SetUp]
         public void SetUp()
         {
-            int port = StackPort();
-            if (port == 0 || port == 9 || !Listening(port))
-                Assert.Ignore("no local match stack: start it beside the run (node Goldens/Match/local_match.mjs 47897 0) and give "
-                    + "the run LW_SERVER_URL=http://127.0.0.1:47897");
-            api = Local + port.ToString(CultureInfo.InvariantCulture);
-            Assert.That(ServerConfig.IsTestServer(ServerApi.BaseUrl()), Is.True, "the stack is a test server");
+            api = StackPhones.Api();
             Services.Reset();
             Searches.ResetForTests();
             RoomTickets.ResetForTests();
@@ -125,7 +83,7 @@ namespace WolfArena.UI.Tests
             Services.Register<ISceneFlow>(new FakeSceneFlow());
             UiKit.MarginsForTest = new Vector2(-1f, -1f);
             ResultsScreen.HeroFactory = () => null;
-            (relay, pa, pb) = ChallengePhones.TwoPhones();
+            (relay, pa, pb) = ChallengePhones.TwoPhones(ownKeys: true);
             Services.Register<IClock>(relay.Clock);
             a = NewSide(pa, 0);
             b = NewSide(pb, 1);
@@ -166,7 +124,7 @@ namespace WolfArena.UI.Tests
         Side NewSide(MemRelay.Phone p, int slot)
         {
             var s = new Side { Http = new UnityHttp() };
-            s.Api = new ServerApi(s.Http, new RealClock(), p.Files, null, p.Log) { Cloud = p.C };
+            s.Api = new ServerApi(s.Http, new MachineClock(), p.Files, null, p.Log) { Cloud = p.C };
             s.Online = new LobbyOnline(() =>
             {
                 var m = new MatchSearch(s.Api);
@@ -202,16 +160,14 @@ namespace WolfArena.UI.Tests
         // match and its results; the test's own calls
         void Frame()
         {
-            double now = frames.Elapsed.TotalSeconds;
-            double dt = Math.Min(Math.Max(now - lastS, 0.001), 0.1);
-            lastS = now;
+            double dt = StackPhones.NextFrame(frames, ref lastS);
             relay.Frame(dt);
             foreach (Side s in new[] { a, b })
             {
                 s.Phone.Use();
                 s.Api.Process(dt);
                 s.Http.Process(dt);
-                s.Client?.Frame(now * 1000.0);
+                s.Client?.Frame(lastS * 1000.0);
                 if (s.Phone.Match != null)
                     s.Phone.Match.Step(dt);
                 s.Phone.Frame(dt);
