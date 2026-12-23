@@ -1368,7 +1368,8 @@ HOSTS AND STORAGE (free first)
   as on Cloudflare (every ticket refused; no ask taken, no report sent). Once it listens it logs one
   line: the address, how many rooms it made again, and DUEL_GUN. It listens on localhost; the
   integrator puts TLS in front (a reverse proxy with a certificate) and gives wa-api its https
-  address (MATCH_NODE_URL). Its routes are the Worker's: GET /v1/match/<room id>
+  address (MATCH_NODE_URL); server/house/HOUSE.txt is the kit for a rented machine, that front
+  included. Its routes are the Worker's: GET /v1/match/<room id>
   (a room it does not have: KICK ROOM_CLOSED) and wa-api's signed POST /v1/mm (its matchmaker in
   the process makes the room before it answers: MATCHMAKING).
   - its store (store.js): rooms (each running room's last save) and outbox (its reports); the

@@ -50,12 +50,12 @@ THE ORDER
          room_pass true; match_host is not there, or cf
 
 5. TWO KEYS
-  MATCH_TICKET_KEY       signs the players' tickets: the same on wa-api and wa-match, later on the machine too
+  MATCH_TICKET_KEY       signs the players' tickets: the same on wa-api and wa-match (a machine makes its own)
   MATCH_SERVER_KEY_CF    signs what wa-api and wa-match tell each other, and is in the pass of a room's
                          address: the same on both
   They are made at random, put on both Workers and shown nowhere. The file they are kept in goes to the
-  owner's own safe place, outside this repository, and is deleted here at the end: the machine needs the first
-  one later, the look (6) the second. In bash:
+  owner's own safe place, outside this repository, and is deleted here at the end: the look (6) needs the
+  second one. In bash:
 
     (umask 077; for K in MATCH_TICKET_KEY MATCH_SERVER_KEY_CF; do node -e \
       "console.log('$K=' + require('crypto').randomBytes(32).toString('base64url'))"; done > ~/wa_match_keys)
@@ -159,10 +159,11 @@ THE ORDER
         half of the lines are within 100 ms, or less than 80 of 100 within 150: up to there the referee makes
         up for it, beyond it aiming suffers. By price: this host costs more than a machine of 12 dollars a
         month from about 425 matches of 1 v 1 a day on, and more than one of 24 dollars from about 820.
-  HOW   a. The machine: design/MATCH_SERVER.txt HOSTS AND STORAGE, with MATCH_TICKET_KEY of step 5 and a key
-           of its own, MATCH_SERVER_KEY_NODE.
-        b. wa-api: npx wrangler secret put MATCH_SERVER_KEY_NODE; MATCH_NODE_URL (its https address) under
-           [vars]; deploy. BATTLE ROYALE is played there from then on, all else still here.
+  HOW   a. The machine: house/HOUSE.txt, up to a check that ends with GOOD and the order join. It makes its two
+           keys itself, and neither is one of step 5: MATCH_TICKET_KEY_NODE and MATCH_SERVER_KEY_NODE.
+        b. wa-api: both of them from the file that house.mjs box writes (npx wrangler secret bulk);
+           MATCH_NODE_URL (its https address, and not the name of 14: that one is this host's) under [vars];
+           deploy. BATTLE ROYALE is played there from then on, all else still here.
         c. In a quiet hour: SETTINGS > MATCH SERVER > OWN MACHINE. New matches are made there. Those that go
            on, room codes and started paid rooms stay here and are found here; nobody loses one. Then the two
            phones of step 8. Back: the same switch, CLOUDFLARE, at any time.
