@@ -236,11 +236,13 @@ namespace WolfArena.Game.World
             lampLimits.Restore();
         }
 
-        /// Play begins (also in an Editor that keeps the last play's statics).
+        /// Play begins (also in an Editor that keeps the last play's statics): nothing is set that a match or the lobby sets.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void Begin()
         {
             ended = false;
+            SunShadowMap = 0;
+            Lamps = 0;
             screenHas = 0;
             screenPipeline = null;
             pictures.Clear();
