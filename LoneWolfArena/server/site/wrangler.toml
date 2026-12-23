@@ -8,9 +8,10 @@ compatibility_date = "2026-11-01"
 workers_dev = true
 preview_urls = false
 
-# writes the pages into build/public before every deploy, and stops it when they are not fit to be seen
+# writes the pages into build/public before every deploy, and stops it when they are not fit to be
+# seen. wrangler runs it in the folder it is started in: always start it in LoneWolfArena/server
 [build]
-command = "node tools/build.mjs"
+command = "node site/tools/build.mjs"
 
 [assets]
 directory = "./build/public"

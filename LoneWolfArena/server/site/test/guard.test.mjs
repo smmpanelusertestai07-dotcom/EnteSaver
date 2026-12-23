@@ -1,7 +1,7 @@
 // What must stay true of the site's Worker whatever changes in it: what it may touch, what it may
 // look at, and which addresses call it (all others are static files, free and without a limit).
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { LINKS, SITE, read } from './helpers.mjs';
 
@@ -54,4 +54,7 @@ test('the settings: the static files with our own page "not found", no secret, n
   assert.match(TOML, /^directory = "\.\/build\/public"$/m);
   assert.match(TOML, /^invocation_logs = false$/m);
   assert.doesNotMatch(TOML, /\[vars\]|routes?\s*=|custom_domain/, 'the domain is given to the deploy command, from brand.json');
+  // wrangler runs it in the folder it is started in, which is LoneWolfArena/server (SITE.txt)
+  const command = /\[build\]\ncommand = "node (\S+)"/.exec(TOML)[1];
+  assert.ok(existsSync(new URL(`../${command}`, SITE)), `${command} is not there: a deploy could not make the pages`);
 });
