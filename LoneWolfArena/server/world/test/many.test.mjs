@@ -428,6 +428,12 @@ test('Linode: --cores is a machine with more cores that uses them, and only that
   assert.deepEqual(d.changes(), ['PUT /linode/instances/N', 'POST /linode/instances/N/rebuild']);
   assert.match(filesOf(Buffer.from(d.machines[0].at.text, 'base64').toString())['/opt/world/world.env'].content, /^MATCH_PROCS=2\nMATCH_CPUS=2\.5\n/m);
   assert.deepEqual([fresh.kept.procs, d.asked.at(-1).procs], [2, 2]);
+  // the file with its address is lost, so its disk is made new: with --cores it uses its cores again, as when it was made
+  rmSync(d.file);
+  const again = await d.tool('up', 'main', '--cores', '4', '--fresh', '--go');
+  assert.equal(again.code, 0, again.text);
+  assert.match(filesOf(Buffer.from(d.machines[0].at.text, 'base64').toString())['/opt/world/world.env'].content, /^MATCH_PROCS=3\nMATCH_CPUS=3\.5\n/m);
+  assert.deepEqual([again.kept.procs, d.asked.at(-1).procs], [3, 3]);
   // a machine keeps its size
   assert.match((await d.tool('up', 'main', '--cores', '8', '--go')).text, /STOPPED {5}the machine has 4 cores, [^\n]*down --go/);
   assert.equal((await d.tool('up', 'main', '--cores', '4')).code, 0);

@@ -252,7 +252,8 @@ export async function run(argv, {
     const cores = m ? coresOf(m) : o.cores ?? 2;
     if (o.cores && o.cores !== cores) throw new Stop(`the machine has ${cores} cores, and a machine keeps its size: down --go, and up with --cores ${o.cores}, make another one, with another address`);
     if (m && !o.fresh && o.procs && o.procs !== world.procs) throw new Usage(`--procs ${o.procs} works for a new disk only: with --fresh (its test accounts are gone then)`);
-    const procs = o.procs ?? (m ? world.procs : o.cores && rightFor(cores));
+    // (--cores says it for a new disk: of a machine that is made now, or of one whose kept file is lost)
+    const procs = o.procs ?? ((m && world.procs) || (o.cores && (!m || o.fresh) ? rightFor(cores) : undefined));
     if (!procs && cores > 2) tell(`NOTE        the match server uses one of the ${cores} cores of this machine: --procs ${rightFor(cores)} --fresh makes it use them`);
     return manyOf(git, what, { procs, cores });
   };
