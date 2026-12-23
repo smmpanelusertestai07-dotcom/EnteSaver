@@ -1,0 +1,11 @@
+# The doors' lane (23 Dec: what the phone shows of the money parts before the server has spoken, and the words and questions around
+# them): "<path> <pin> <the file's last commit at the pin>", then what of it is touched here and where. The pin is main when the
+# lane began. The rest of each file is its own lane's (server.txt, gap_money.txt, gap_keep.txt).
+scripts/lobby_coins.gd e54f2ce2 45b75c41   _wallets (the line of an account that moved) and _account (the line at RESTORE COINS): Scripts/Server/Coins/CoinsTexts.cs MOVED_TEXT, RESTORE_LINE.
+
+Where this port differs, and why:
+  WHERE THE COINS ARE NOW   Godot tells the phone whose recovery code was used on another one only that its coins are there now.
+    Such a phone gets no online match either, so the line also says how it plays online again: SETTINGS, ACCOUNT, DELETE MY DATA,
+    after which the game starts new. The line at RESTORE COINS asks for the code of another phone or of before a reinstall
+    (Godot's: "Coins on an old phone?"): a game installed again on the same phone starts a new account too. Tests:
+    CoinsTextsTests TheOldPhoneAndAPhoneInstalledAgainAreSpokenTo.

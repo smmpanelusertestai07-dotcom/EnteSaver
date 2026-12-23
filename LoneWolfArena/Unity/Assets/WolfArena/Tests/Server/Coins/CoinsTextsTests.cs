@@ -89,6 +89,22 @@ namespace WolfArena.Server.Tests
             Assert.That(CoinsTexts.DepositText(api) + "|" + CoinsTexts.WinText(api) + "|" + CoinsTexts.TotalText(api), Is.EqualTo("180|70|TOTAL  250"));
         }
 
+        /// <summary>The phone its coins went away from (RESTORE COINS on another one: 403 "closed") says where they are and how to play online
+        /// on it again; the line at RESTORE COINS also speaks to a player who installed the game again on the same phone.</summary>
+        [Test]
+        public void TheOldPhoneAndAPhoneInstalledAgainAreSpokenTo()
+        {
+            using var env = new ServerUrlEnv("http://127.0.0.1:47844");
+            var http = new FakeHttp();
+            var api = new ServerApi(http, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false, Cloud = new TestCloud() };
+            http.Answer(403, new GDict { ["ok"] = false, ["err"] = "closed" });
+            api.FetchMe();
+            Assert.That(api.Closed && !api.AccountBlocked, Is.True);
+            Assert.That(CoinsTexts.OfflineNote(api), Is.EqualTo("COINS MOVED TO ANOTHER PHONE: THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE, SO ITS COINS ARE THERE NOW. "
+                + "TO PLAY ONLINE ON THIS PHONE AGAIN: SETTINGS, ACCOUNT, DELETE MY DATA. THE GAME THEN STARTS NEW."));
+            Assert.That(CoinsTexts.RESTORE_LINE, Is.EqualTo("Had coins before, on another phone or before a reinstall? Type that recovery code here."));
+        }
+
         [Test]
         public void WhatTheServerClosed()
         {
