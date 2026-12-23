@@ -33,10 +33,12 @@ export default {
       if (!to.location.startsWith('/dl/')) return bad('down');
       const a = await cx.ask(at, to.location, { first: 4 });
       if (a.status !== 200) return bad('down');
-      if (!isZip(a.first) || (a.size > 0 && a.size < APP_MIN)) return bad('broken');
-      const byte = Math.floor((a.size * (Math.floor(cx.now / minutes(EVERY)) % PLACES)) / PLACES);
-      const b = await cx.ask(at, to.location, { first: 1, headers: { range: `bytes=${byte}-${byte}` } });
-      return b.status === 206 && b.first?.length === 1 ? inTime(a, { mb: Math.round(a.size / 1048576) }) : bad('broken');
+      if (!isZip(a.first)) return bad('broken');
+      const part = (n) => cx.ask(at, to.location, { first: 1, headers: { range: `bytes=${n}-${n}` } });
+      const size = a.size || (await part(0)).size;                     // (an answer on its way here can lose its length)
+      if (size > 0 && size < APP_MIN) return bad('broken');
+      const b = await part(Math.floor((size * (Math.floor(cx.now / minutes(EVERY)) % PLACES)) / PLACES));
+      return b.status === 206 && b.first?.length === 1 ? inTime(a, { mb: Math.round(size / 1048576) }) : bad('broken');
     });
   },
 };

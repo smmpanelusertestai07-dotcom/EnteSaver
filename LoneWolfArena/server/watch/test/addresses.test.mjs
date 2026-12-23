@@ -184,6 +184,23 @@ describe('file', () => {
     }
     assert.equal(places.size, 16, 'another place at each look');
   });
+  test('an answer that does not say how long the file is: a part of it says so, and every place is looked at all the same', async () => {
+    const w = world();
+    clock.set(NOW);
+    const size = 150 << 20;
+    w.answers[file] = (init) => {
+      const n = Number(/^bytes=(\d+)-\1$/.exec(init.headers?.range ?? '')?.[1] ?? -1);
+      return n < 0 ? new Response(new Uint8Array([0x50, 0x4b, 3, 4])) : new Response(new Uint8Array([7]), { status: 206, headers: { 'content-range': `bytes ${n}-${n}/${size}` } });
+    };
+    const places = new Set();
+    for (let i = 0; i < 16; i++) {
+      w.sent.length = 0;
+      const r = await w.look('file', NOW + i * 15 * 60000);
+      assert.deepEqual([r.state, r.n.mb], ['ok', 150]);
+      places.add(w.sent.at(-1).init.headers.range);
+    }
+    assert.equal(places.size, 16);
+  });
   test('the site is not live yet, or pauses: nothing to download, nothing wrong', async () => {
     const w = world();
     w.answers[`${SITE}/get`] = () => new Response('', { status: 302, headers: { location: '/' } });

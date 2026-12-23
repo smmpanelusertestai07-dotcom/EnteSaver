@@ -69,9 +69,9 @@ export function lookout(env, now, before = new Map(), o = {}) {
     },
 
     /**
-     * One request: { status (0: no answer in time), ms, json (null: none), location, type, size, first }. to: the
-     * name of a service binding, or an https address. first: how many of its first bytes are wanted; the rest of an
-     * answer that is not JSON is not fetched.
+     * One request: { status (0: no answer in time), ms, json (null: none), location, type, size (of the whole, also when
+     * only a part was asked for; 0: it does not say), first }. to: the name of a service binding, or an https address.
+     * first: how many of its first bytes are wanted; the rest of an answer that is not JSON is not fetched.
      */
     async ask(to, path, { first = 0, ...init } = {}) {
       const mine = set[to];
@@ -87,7 +87,7 @@ export function lookout(env, now, before = new Map(), o = {}) {
         a.status = res.status;
         a.location = res.headers.get('location') ?? '';
         a.type = res.headers.get('content-type') ?? '';
-        a.size = Number(res.headers.get('content-length')) || 0;
+        a.size = Number(/\/(\d+)$/.exec(res.headers.get('content-range') ?? '')?.[1] ?? res.headers.get('content-length')) || 0;
         if (first && res.body) {
           const body = res.body.getReader();
           const { value } = await within(body.read(), askMs);
