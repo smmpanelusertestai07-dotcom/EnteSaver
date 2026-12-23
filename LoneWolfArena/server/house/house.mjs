@@ -19,11 +19,11 @@
 //   --keys <file>    the operator's private file (without it: operator.json in the folder .lonewolf of the home
 //                    folder). It opens every machine's box and signs every order: never into the repository
 //   --log            state: all of the last lines, not only the newest ten
-//   --at <address>   box, state: the box somewhere else than https://<host>/house/box (a test)
+//   --at <file>      box, state: a box that somebody saved, when this computer does not reach the host: it is the text a
+//                    phone's browser shows at https://<host>/house/box, and it may be sent about
 //
 // It never prints a key. What it writes with keys in it is readable by its owner only, and it never overwrites
 // an operator's file.
-import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -66,13 +66,21 @@ const machineFile = (o, name) => join(o.folder ?? FOLDER, `house-${name}.json`);
 /** The box of a host: { box, sure: whether it came with the host's own certificate }. */
 async function boxOf(host, o, { plain = false } = {}) {
   if (!FORMS.HOST.test(host ?? '')) throw new Usage('which host? A name such as match.example.in');
+  const boxIn = (text) => {
+    try {
+      const b = JSON.parse(text);
+      if (b.v === 1 && typeof b.name === 'string' && typeof b.state === 'string') return b;
+    } catch {
+      // (said here, in words)
+    }
+    throw new Stop('that is not the box of a match host');
+  };
   const get = async (url) => {
     const r = await fetch(url, { signal: AbortSignal.timeout(20000), redirect: 'error', headers: { 'cache-control': 'no-cache' } });
     if (!r.ok) throw new Stop(`${host} answers ${r.status} for its box${r.status === 404 ? ': it is another machine, or it is not set up yet' : ''}`);
-    const b = JSON.parse(await r.text());
-    if (b?.v !== 1 || typeof b.name !== 'string' || typeof b.state !== 'string') throw new Stop('that is not the box of a match host');
-    return b;
+    return boxIn(await r.text());
   };
+  if (o.at && !/^https?:/.test(o.at)) return { box: boxIn(read(o.at, 'the saved box')), sure: true };
   try {
     return { box: await get(o.at ?? `https://${host}/house/box`), sure: true };
   } catch (e) {

@@ -119,6 +119,9 @@ test('what is well, what is to be known, and what is wrong', () => {
     ['order', 'look', { host: `${HOST}order 1 ${AT - 60} failed run x: it is ill\n` }], ['order', 'ok', { host: `${HOST}order 1 ${AT - 60} done restart\n` }], ['order', 'look', { host: `${HOST}refused ${AT - 60} it is for another machine\n` }],
   ];
   for (const [what, how, more, line] of cases) assert.equal(level(state(more, line), what), how, `${what}: ${line?.[1] ?? JSON.stringify(more).slice(0, 80)}`);
+  // (the last day before a leap second, the clock's program says so instead of Normal: the time is right all the same)
+  assert.equal(level(state({}, ['-0.000001234 Normal', '-0.000001234 Insert second']), 'clock'), 'ok');
+  assert.match(look(state({}, ['-0.000001234 Normal', '0.000000000 Not synchronised']), NOW).find(([, w]) => w === 'clock')[2], /not synchronised/i);
   // not joined, the machine's own match is what counts; and one that an order has stopped is not ill
   const no = HOST.replace('joined yes', 'joined no');
   assert.equal(level(state({ host: no, check: `${AT} bad x\nNOT OK      a\nNOT GOOD    1 of it` }), 'own match'), 'bad');
@@ -175,6 +178,21 @@ test('state: plain words, and it ends with 1 when something is wrong', async () 
   const none = await tool(['state', 'match.example.in'], { at: await web((_, res) => res.writeHead(404).end()) });
   assert.equal(none.code, 1);
   assert.match(none.said, /answers 404 for its box/);
+  const other = await tool(['state', 'match.example.in'], { at: await web((_, res) => res.end('<html>')) });
+  assert.match(other.said, /that is not the box of a match host/);
+});
+
+test('a box that somebody saved from a browser opens as well', async () => {
+  const h = await keeper();
+  await h.k.once();
+  const { dir } = await tool(['nothing']);
+  writeFileSync(join(dir, 'saved'), `\n${h.text('box', 'box')}\n`);
+  const r = await tool(['state', 'match.example.in'], { at: join(dir, 'saved') });
+  assert.equal(r.code, 0, r.said);
+  assert.match(r.said, /4 rooms, 8 players in 2 processes/);
+  writeFileSync(join(dir, 'saved'), 'half of');
+  assert.match((await tool(['state', 'match.example.in'], { at: join(dir, 'saved') })).said, /that is not the box of a match host/);
+  assert.match((await tool(['state', 'match.example.in'], { at: join(dir, 'nowhere') })).said, /the saved box is not there/);
 });
 
 test('order: eight lines, signed; limits are sealed for the one machine, and none of them shows', async () => {

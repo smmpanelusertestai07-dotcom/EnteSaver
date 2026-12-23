@@ -76,9 +76,10 @@ export function look(s, now) {
   if (all) say(level(free < all * 0.08, free < all * 0.2 || swapped > swap / 2), 'memory', `${free} of ${all} MB free${swapped ? `, ${swapped} MB of the reserve in use` : ''}`);
   const [disk, used] = (f.disk ?? []).map(Number);
   if (disk) say(level(used >= 90, used >= 75), 'disk', `${used} % of ${disk} GB in use`);
-  const [off, leap] = f.clock ?? [];
-  const right = leap === 'Normal' && Math.abs(Number(off)) < 1;
-  say(level(!right && (up > 900 || Math.abs(Number(off)) > 10), !right), 'clock', right ? 'right' : leap === undefined || leap === '-' ? 'nothing says whether it is right' : `${off} s off, ${leap}`);
+  // (chrony's words: Normal, Not synchronised; and Insert second, Delete second on the day before a leap second)
+  const [off, ...leap] = f.clock ?? [];
+  const right = /^(?:Normal|(?:Insert|Delete) second)$/.test(leap.join(' ')) && Math.abs(Number(off)) < 1;
+  say(level(!right && (up > 900 || Math.abs(Number(off)) > 10), !right), 'clock', right ? 'right' : leap.length === 0 || leap[0] === '-' ? 'nothing says whether it is right' : `${off} s off, ${leap.join(' ')}`);
   const left = f.cert?.[0];
   say(level(left === '-' || Number(left) < 4, Number(left) < 10), 'certificate', left === '-' ? 'there is none: does the name lead to this machine, and are ports 80 and 443 open?' : `${left} days left`);
   const [, tenths, gb] = f.sent ?? [];
