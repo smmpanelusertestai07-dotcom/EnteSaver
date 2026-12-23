@@ -76,7 +76,7 @@ WHAT IT CHECKS, AND WHY
                         off
   matchouts    15 min   players were not put out of matches by mistake              -          -
   searches     5 min    not more than half of the searches of the last half hour    -          -
-                        were given up (once they are counted: WHAT IT CANNOT SEE)
+                        were given up (the match servers count them)
   machine      5 min    a match machine of ours says that it is well                -          -
   crashes      15 min   not twice as many crashes for each player as in the last    -          -
                         seven nights (before that: 2 for 100 players), and no new

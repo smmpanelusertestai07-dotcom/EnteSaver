@@ -1274,7 +1274,8 @@ RUNNING IT (the Node host on a day with players: all that whoever runs it has to
 - IS IT UP? It logs "wa-match: machine on 127.0.0.1 port 8080; 3 processes; 0 rooms restored; DUEL_GUN=pick",
   and before it no line that begins "wa-match: no MATCH_". On the machine GET / is 404 (503: no process has
   been ready for 30 s); through the proxy GET /v1/match/x is 426 and POST /v1/mm 401. Then MATCH_NODE_URL goes
-  to wa-api, which says what is played here (server/src/match.js hostFor), and two phones play one match.
+  to wa-api. Where wa-match is there too, the setting match_host becomes "node" (HOSTS AND STORAGE, WHICH
+  HOST). Then two phones play one match.
 - IS IT WELL? Its line once a minute says the rooms, the players, how busy and how late each process is, who
   waits, and deaths. Well is: late under 0.5 %, busy under 70, no new deaths; and in GET /state an outbox of 0
   (the results that wait for wa-api: a few for a minute are nothing).
@@ -1296,8 +1297,9 @@ RUNNING IT (the Node host on a day with players: all that whoever runs it has to
                                  go by themselves once it is right
     "process 1 ended"            nothing to do: it is back within some seconds, and so are its matches
     "a room failed"              a fault in the code: that one match was called off. Keep the lines below it
-    it does not come back        wa-api without MATCH_NODE_URL: matches of up to 8 are made on wa-match when
-                                 that is there, else the phones hear match_off
+    it does not come back        where wa-match is there too: the setting match_host to "cf", and within half a
+                                 minute new matches of up to 8 are made there. Where it is not: the setting
+                                 match_open off until this host is back (SERVER.txt ONLINE MATCHES CLOSED)
 - While matches run: no snapshot, backup or move of the machine, and its clock is never set by a jump.
 
 HOSTS AND STORAGE (free first)
