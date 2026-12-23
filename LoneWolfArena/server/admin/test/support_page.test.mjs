@@ -459,6 +459,11 @@ describe('TICKET: the answer', () => {
     type(page, 'x'.repeat(ANSWER_MAX + 1));
     await page.press('SEND ANSWER');
     assert.ok(!page.sheet() && page.texts().includes('801 characters are too many: at most 800.'));
+    // (a browser cuts what is pasted at the box's own limit: a long text must reach the counter with its end)
+    type(page, `${'x'.repeat(ANSWER_MAX)} and this is its end.`.slice(0, box(page).maxLength));
+    await page.press('SEND ANSWER');
+    assert.ok(!page.sheet() && page.texts().includes('821 characters are too many: at most 800.'), 'no answer goes out without its end');
+    assert.ok(box(page).maxLength >= '\u{1F525}'.repeat(ANSWER_MAX).length, 'as many emoji as letters');
     type(page, '\u{1F525}'.repeat(ANSWER_MAX));
     await page.press('SEND ANSWER');
     await page.press('YES, SEND');

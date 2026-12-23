@@ -5041,7 +5041,9 @@
     if (t.state === 'closed') {
       return h('p.help', { text: `Closed: nobody writes in it any more. The player can write a new one. Deleted on ${dateOf(t.deleted_at)}.` });
     }
-    const box = h('textarea.textarea', { rows: 6, maxLength: d.max, dir: 'auto', value: drafts.get(t.id) || '' });
+    // (it takes more than may be sent: a long text pasted into it is said to be too long, and does not
+    // go out without its end)
+    const box = h('textarea.textarea', { rows: 6, maxLength: 4 * d.max, dir: 'auto', value: drafts.get(t.id) || '' });
     const left = h('span.count-line');
     const count = () => {
       const n = [...box.value.trim()].length;
