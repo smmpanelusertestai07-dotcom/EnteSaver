@@ -12,8 +12,8 @@ using WolfArena.Save;
 namespace WolfArena.Game
 {
     /// <summary>
-    /// audio.gd: sound effects and music, the sounds by their Godot names (the file stems of assets/audio,
-    /// copied by core to Resources/Audio and loaded by name). Godot's 14 AudioStreamPlayers on bus "SFX" for
+    /// audio.gd: sound effects and music, the sounds by their names (the file stems of Resources/Audio: Godot's of
+    /// assets/audio, and the ones only the Unity game has). Godot's 14 AudioStreamPlayers on bus "SFX" for
     /// Play, one for the music (bus "Music") and one for the ambience (bus "SFX"); PlayAt's AudioStreamPlayer3D
     /// in the scene; game.gd's buses Master, Music, SFX and Voice with apply_settings' volumes.
     ///
@@ -39,7 +39,7 @@ namespace WolfArena.Game
     ///    player's own loud sounds (the camera is about 3.8 m from the player: with the effects at 90% the
     ///    player's gunshot, +2 dB, is 1.23; a reload, heal_done or grenade throw, -4 dB, 1.16), for a gunshot
     ///    within about 8 m and an explosion within about 10 m. A sound whose gain is above 1.0 when it starts plays
-    ///    the stereo copy of its clip instead: for a stereo clip Unity's pan is a balance (each channel stays on
+    ///    the stereo copy of its clip instead (not a reload: StaysMono): for a stereo clip Unity's pan is a balance (each channel stays on
     ///    its own side; L = min(1, 1 - p), R = min(1, 1 + p) of the volume), so the volume is Godot's louder
     ///    channel and the pan makes the other one (StereoOut): Godot's two channels, each up to 1.0. (Godot's
     ///    loudest, max_db +3 straight ahead, is 0.999 in each.)
@@ -614,8 +614,8 @@ namespace WolfArena.Game
         /// <summary>
         /// audio.gd play_at(): "Plays a sound at a place in the world; returns its player (freed when it finishes,
         /// so a looping sound must be stopped by the caller), or null." `godotPos` is in Godot's space (GodotSpace
-        /// turns it). The sound stays where it started, heard from the camera, and goes with the scene (Godot's
-        /// player is a child of the current scene). Default when there is no such sound.
+        /// turns it). The sound stays where it started (or goes where Sound3D.MoveTo puts it), heard from the camera, and
+        /// goes with the scene (Godot's player is a child of the current scene). Default when there is no such sound.
         /// </summary>
         public Sound3D PlayAt(string soundName, GVec3 godotPos, double volumeDb = 0.0, double pitch = 1.0, double maxDistance = 90.0)
         {
