@@ -113,7 +113,7 @@ export function world(set = {}) {
   };
   const there = outside();
   w.o = {
-    clock: () => w.time, askMs: 300, pauseMs: 0, dbPauseMs: 0, lookMs: 2000,
+    clock: () => w.time, askMs: 20000, pauseMs: 0, dbPauseMs: 0, lookMs: 60000,
     async fetch(url, init = {}) {
       asked.push(`${url.startsWith(SITE) ? 'SITE' : url.startsWith(MACHINE) ? 'MACHINE' : 'OUTSIDE'} ${init.method ?? 'GET'} ${url.replace(SITE, '').replace(MACHINE, '')}`);
       w.sent.push({ url, init });

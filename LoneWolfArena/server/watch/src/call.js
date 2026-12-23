@@ -56,6 +56,8 @@ export function judge(checks, rows, troubles, now) {
       for (const t of before) t.heard = 0;
       troubles.push(open);
     } else if (open && r.bad_n === 0 && r.ok_n >= SURE && r.state !== 'unknown') open.over = now;
+    // (closed by the owner, or not there any more: over without a word, for nobody can say that it is well)
+    if (r.state === 'off') for (const t of mine) if (t.over) t.heard = 0;
 
     if (night && !holds(c.night, open?.kind ?? mine.at(-1)?.kind)) continue;
     if (open && !open.over) {

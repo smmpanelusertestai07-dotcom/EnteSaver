@@ -29,6 +29,7 @@ export default {
     const host = new URL(at).hostname;
     if (host.endsWith('.workers.dev')) return off('no_name');           // (Cloudflare's own name, nothing to renew)
     const a = await cx.ask(DIRECTORY, `/domain/${boughtName(host)}`, { redirect: 'follow', headers: { accept: 'application/rdap+json, application/json' } });
+    if (a.status === 403 || a.status === 404) return off('not_told');   // (not every registry tells, and not everybody)
     const end = Date.parse(a.json?.events?.find?.((e) => e?.eventAction === 'expiration')?.eventDate ?? '');
     if (a.status !== 200 || !Number.isFinite(end)) return blind('no_answer');
     const days = Math.floor((end - cx.now) / DAY);

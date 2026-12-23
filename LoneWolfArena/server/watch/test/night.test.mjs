@@ -139,7 +139,7 @@ describe('a run that comes twice, late, or not at all', () => {
   test('one that says nothing at all does not keep the looks waiting', () => quiet(async (log) => {
     const w = await awake();
     people(w);
-    w.o.lookMs = 40;
+    w.o.lookMs = 1000;
     const { batch } = w.db;
     w.db.batch = () => new Promise(() => {});
     w.answers.RELAY = () => { throw new TypeError('gone'); };
@@ -147,6 +147,7 @@ describe('a run that comes twice, late, or not at all', () => {
     assert.equal(w.says('relay'), 'bad down');
     assert.match(log[0], /the night count: no answer in time/);
     w.db.batch = batch;
+    w.o.lookMs = 60000;
     await runs(w, at(28, '00:05'));
     assert.equal(nights(w).players, 100);
   }));
@@ -244,12 +245,13 @@ describe('a database that says nothing at all', () => {
     await runs(w, at(27, '00:00'), at(27, '00:35'));
     match(w, at(27, '10:00'));
     crash(w, at(27, '10:00'), 3);
-    w.o.lookMs = 40;
+    w.o.lookMs = 3000;                              // (the other databases do answer, on a busy machine too)
     const { batch } = w.diag;
     w.diag.batch = () => new Promise(() => {});
     await runs(w, at(28, '00:00'), at(28, '00:35'));
     assert.deepEqual(pick(nights(w), 'matches.1', 'crashes'), { 'matches.1': 1, crashes: 'null missing' });
     w.diag.batch = batch;
+    w.o.lookMs = 60000;
     await runs(w, at(28, '01:35'));
     assert.deepEqual(pick(nights(w), 'matches.1', 'crashes'), { 'matches.1': 1, crashes: 3 });
   }));

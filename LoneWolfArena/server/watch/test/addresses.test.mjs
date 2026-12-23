@@ -105,7 +105,7 @@ describe('match', () => {
       const w = world();
       w.answers.MATCH = down;
       w.set(k, v);
-      assert.equal(await looks(w, 'match'), 'ok closed', k);
+      assert.equal(await looks(w, 'match'), 'off closed', k);
       assert.deepEqual(w.asked, []);
     }
     const w = world();
@@ -204,7 +204,7 @@ describe('file', () => {
   test('the site is not live yet, or pauses: nothing to download, nothing wrong', async () => {
     const w = world();
     w.answers[`${SITE}/get`] = () => new Response('', { status: 302, headers: { location: '/' } });
-    assert.equal(await looks(w, 'file'), 'ok not_out');
+    assert.equal(await looks(w, 'file'), 'off not_out');
   });
   test('gone, another file, too short, broken off in its middle', async () => {
     const w = world();

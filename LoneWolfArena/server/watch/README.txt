@@ -28,16 +28,17 @@ FILES
                          clock from outside); local.mjs is run by hand (WHAT IT COSTS)
 
 HOW IT DECIDES
-  A look says ok, bad, off (what it looks at is not set up) or "cannot tell". A check that throws, or takes longer than 100
-  seconds, cannot tell, and all the others go on. What does not answer is asked once more half a minute later before the
-  look is bad; an answer that takes more than 3 seconds is "slow". Runs whose moments are less than four minutes apart (one
-  that Cloudflare began twice, many that waited) are one: only the first of them looks and writes.
+  A look says ok, bad, off (what it looks at is not set up, or the owner closed it) or "cannot tell". A check that throws,
+  or takes longer than 100 seconds, cannot tell, and all the others go on. What does not answer is asked once more half a
+  minute later before the look is bad; an answer that takes more than 3 seconds is "slow". Runs whose moments are less than
+  four minutes apart (one that Cloudflare began twice, many that waited) are one: only the first of them looks and writes.
   A trouble is one that was bad in two looks in a row. It becomes one message: what is wrong, since when, how bad, what
   there is to do. The same trouble again after 6 hours at the earliest (12, 24 or 72 where nothing gets worse in between),
   and one silent line when two looks in a row are good again. When an important one was over and comes back, it is a new one
   once it has lasted 20 minutes: the players' places can be used up twice in a day, and the last word must not be that all is
-  well. One that comes and goes every ten minutes stays one message in 6 hours. What only falls with something else is not
-  told by itself: no login while the accounts server is down is one message, not two.
+  well. One that comes and goes every ten minutes stays one message in 6 hours. What the owner closed meanwhile (MAINTENANCE,
+  the website paused) ends without a word: nobody can say that it is well. What only falls with something else is not told by
+  itself: no login while the accounts server is down is one message, not two.
   From 00:30 to 07:30 in India only money, login and the match server are told ("night" below). What is still wrong at
   07:30 is told then.
   "Important" below means: the page for the alarm outside is red while this check is (THE ALARM OUTSIDE).
@@ -236,6 +237,8 @@ WHAT IT CANNOT SEE
     (slot, host, mode).
   - How many days a certificate has left: no Worker can read that. A broken one shows at once (site), and a machine of ours
     counts its own days (machine).
+  - Until when the website's name is paid for, where its registry does not tell: then the check domain is off, and a line in
+    the owner's calendar has to do.
   - A player who moves to a new phone gets a new account: they count as a new player, and as one who did not come back.
   - Phones that cannot reach us at all. The website and the servers are asked from inside Cloudflare, not from a phone in
     India.

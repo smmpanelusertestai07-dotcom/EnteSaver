@@ -3,7 +3,7 @@
 //
 // Counting every row at every look would read the whole table 288 times a day, so the count is that of the last full look
 // (ledger.js, once an hour) and what came in since, from the highest row number: one row read.
-import { bad, blind, ok } from '../say.js';
+import { bad, blind, off, ok } from '../say.js';
 import { status } from './api.js';
 
 const NEAR = 0.8;
@@ -30,7 +30,7 @@ export default {
     const n = full.at ? Math.max(0, full.accounts + r.n - full.top) : r.n;
     const cap = cfg.max_accounts;
     const seen = { n, cap, pct: cap ? Math.floor((n * 100) / cap) : 100 };
-    if (cap === 0) return ok(seen, 'closed');                          // (the owner's own way to let nobody new in)
+    if (cap === 0) return off('closed', seen);                         // (the owner's own way to let nobody new in)
     if (n >= cap) return bad('full', seen);
     return n >= cap * NEAR ? bad('near', seen) : ok(seen);
   },

@@ -1,7 +1,7 @@
 // THE FILE for download: /get leads to it, it is there and it is an Android app: its first bytes say so, the rest is not
 // fetched. It is kept in parts of some megabytes, so each look also asks for one byte somewhere else in it, at another
 // place each time: within four hours every part has been asked for once.
-import { AGENT, bad, inTime, off, ok } from '../say.js';
+import { AGENT, bad, inTime, off } from '../say.js';
 import { minutes } from '../look.js';
 import { siteOf } from './site.js';
 
@@ -29,7 +29,7 @@ export default {
     return cx.twice(async () => {
       const to = await cx.ask(at, '/get');
       if (to.status !== 302) return bad('down');
-      if (to.location === '/') return ok({}, 'not_out');               // (the site's own state: soon, or paused)
+      if (to.location === '/') return off('not_out');                  // (the site's own state: soon, or paused)
       if (!to.location.startsWith('/dl/')) return bad('down');
       const a = await cx.ask(at, to.location, { first: 4 });
       if (a.status !== 200) return bad('down');

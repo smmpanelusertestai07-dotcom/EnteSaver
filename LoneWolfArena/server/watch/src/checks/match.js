@@ -49,7 +49,7 @@ export default {
   over: 'The match server takes matches again.',
   async look(cx, was) {
     const set = await settings(cx).catch(() => ({}));       // (no answer from the database: the match server is asked all the same)
-    if (set.maintenance || set.match_open === false) return ok({}, 'closed');
+    if (set.maintenance || set.match_open === false) return off('closed');
     const host = hostOf(cx, set);
     if (!host) return off('no_host');
     const r = await cx.twice(async () => {
