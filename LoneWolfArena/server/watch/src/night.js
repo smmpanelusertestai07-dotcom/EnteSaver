@@ -19,6 +19,7 @@
 //   searches.M, given_up.M, waited.M  searches for a match, without one, and how many seconds the others waited
 //
 // A run that comes twice changes nothing: a number that is there stays, and only one that is missing is written again.
+import { within } from './look.js';
 import { MISSING, NotThere } from './only_read.js';
 import { keepMark } from './state.js';
 import { DAY, IST_OFFSET, MATCH_MAX, MINUTE } from '../../src/config.js';
@@ -29,6 +30,7 @@ const KEEP_TRYING = 7;                            // days: what is not counted b
 const REST_AT = 35 * MINUTE;                      // after midnight: a match lasts half an hour at most
 const AGAIN = 60 * MINUTE;                        // when a database did not answer, so much later ...
 const TRIES = 3;                                  // ... and so many times
+const WAIT_MS = 30000;                            // one that says nothing in this time did not answer: the looks wait for it
 // How many came back after midnight, of all: up to 1 in 100 the count is right, up to 1 in 10 it is marked "late", and past
 // that nobody knows any more. A count within ten minutes is right anyway.
 const RIGHT_WITHIN = 10 * MINUTE;
@@ -38,18 +40,19 @@ const SOURCES = 50;                               // the ones with most visits b
 const CODE = /^[a-z0-9_-]{1,16}$/i;
 
 const begins = (day) => day * DAY - IST_OFFSET;
+const onTime = (cx, asked) => within(asked, Math.min(WAIT_MS, cx.lookMs));
 
 /** The numbers that hang on the last visit, of the days given (one look through all accounts a day): rows per day. */
 export async function countPlayers(cx, days, now) {
   const sum = (c) => `COALESCE(SUM(${c}), 0)`;
-  const asked = await cx.money.ask(...days.map((day) => {
+  const asked = await onTime(cx, cx.money.ask(...days.map((day) => {
     const cohorts = BACK.map((n, i) => {
       const that = `created >= ?${i + 3} AND created < ?${i + 3} + ${DAY}`;
       return `${sum(that)} AS of${n}, ${sum(`${that} AND seen >= ?1`)} AS back${n}`;
     });
     return [`SELECT COUNT(*) AS accounts, ${sum('created >= ?1')} AS new, ${sum('seen >= ?1')} AS players, ${sum('seen >= ?2')} AS after, ${cohorts.join(', ')}
       FROM accounts WHERE created < ?2`, begins(day), begins(day + 1), ...BACK.map((n) => begins(day - n))];
-  }));
+  })));
   return days.map((day, i) => {
     const [r] = asked[i];
     const off = r.players ? r.after / r.players : 0;
@@ -113,7 +116,7 @@ export async function countRest(cx, day) {
   let whole = true;
   const parts = await Promise.all(REST.map(async ([names, count]) => {
     try {
-      return Object.entries(await count(cx, day, begins(day), begins(day + 1))).filter(([, v]) => v !== null).map(([k, v]) => ({ k, v, mark: 'ok' }));
+      return Object.entries(await onTime(cx, count(cx, day, begins(day), begins(day + 1)))).filter(([, v]) => v !== null).map(([k, v]) => ({ k, v, mark: 'ok' }));
     } catch (e) {
       if (e instanceof NotThere || MISSING.test(String(e?.message))) return [];
       console.error(`wa-watch: the night count: ${names[0]}: ${String(e?.message ?? e).slice(0, 200)}`);
