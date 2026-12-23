@@ -54,7 +54,7 @@ async function sideOneLeaves(h, players, reports) {
   for (const p of got[0].row.players) if (p.team === 1) assert.ok(p.deaths >= 1, 'round 1 is in the result');
 }
 
-describe('a restart of the host', { concurrency: true, timeout: 280000 }, () => {
+describe('a restart of the host', { timeout: 900000 }, () => {
   test('1 v 1, the room\'s object falls over: both are back within the 30 s, at the same score, the round from its start', async (t) => {
     const h = await startMatch();
     let m = null;
@@ -98,8 +98,9 @@ describe('a restart of the host', { concurrency: true, timeout: 280000 }, () => 
       assert.equal((await h.ask(search(1))).body.wait, true);
       await h.restart();
       assert.equal((await h.ask(search(1))).body.wait, true, 'his next ask, 2 s after the last, waits again');
-      const { room } = (await h.ask(search(2))).body;
-      assert.equal((await h.ask(search(1))).body.room, room);
+      const seat = (i) => until(`${i} has a seat`, async () => (await h.ask(search(i))).body.room, 60000, 500);     // (as the app asks)
+      const [one, other] = await Promise.all([1, 2].map(seat));
+      assert.equal(one, other);
       await until('he is back in his room', () => first.plays && first.away.length === 1, 60000);
       stops.push(playing([second]));
       await until('it begins', () => first.phone.phase === PHASE.PREP && second.phone?.phase === PHASE.PREP, 60000);

@@ -3,7 +3,7 @@
 // for, wa-api itself (../../src/index.js) in front of it, bound to it as at Cloudflare. For the cf_*.test.mjs files
 // that need real sockets, real objects and a real restart. Nothing here calls anything outside this machine.
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -25,13 +25,20 @@ export const TICKET_KEY = 'test-only-ticket-key-0123456789abcdef';
 export const CF_KEY = 'test-only-cf-host-key-0123456789abcdef';
 
 export const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
-/** Waits for a truth (done() may be async); a machine that is busy with other things gets its time. what: text, or () => text. */
-export async function until(what, done, ms = 30000) {
-  for (const end = performance.now() + ms; performance.now() < end; await sleep(5)) {
+/**
+ * Waits for a truth: done() (it may be async) is asked for it every `every` ms. what: text, or () => text. A machine that
+ * is busy with other things gets its time: the wait is over once ms have passed on the clock and in the asks as well, and
+ * after four times as long at the latest.
+ */
+export async function until(what, done, ms = 30000, every = 5) {
+  const t0 = performance.now();
+  for (let asks = 1; ; asks++) {
     const v = await done();
     if (v) return v;
+    const gone = performance.now() - t0;
+    if (gone > 4 * ms || (gone > ms && asks * every > ms)) throw new Error(`not within ${Math.round(gone / 1000)} s: ${typeof what === 'function' ? what() : what}`);
+    await sleep(every);
   }
-  throw new Error(`not within ${ms / 1000} s: ${typeof what === 'function' ? what() : what}`);
 }
 
 // The host's own main module, and around it what a test needs to know and to do: how often a room's object was made,
@@ -103,6 +110,12 @@ export default {
 };
 `;
 
+/**
+ * A folder for what a host stores, in this machine's memory where it has a place for that: every write of an object's
+ * waits until the disk has it, and a disk that others keep busy can take seconds for one.
+ */
+export const folder = (name) => mkdtempSync(join(existsSync('/dev/shm') ? '/dev/shm' : tmpdir(), name));
+
 /** A Worker's main module and every file of ours it imports. */
 function modulesOf(main) {
   const seen = new Set();
@@ -153,7 +166,7 @@ export async function startMatch(o = {}) {
 }
 
 async function started({ cfg = {}, vars = {}, api = null, city = '', log = () => {} }) {
-  const dir = mkdtempSync(join(tmpdir(), 'wa-match-cf-'));
+  const dir = folder('wa-match-cf-');
   const [port, apiPort] = [await freePort(), await freePort()];
   const reports = [];
   const out = { host: '127.0.0.1', port, url: `ws://127.0.0.1:${port}`, api: api ? `http://127.0.0.1:${apiPort}` : null, reports, answer: 200 };

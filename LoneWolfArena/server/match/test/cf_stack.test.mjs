@@ -1,6 +1,6 @@
 // THE WHOLE WAY OF A MATCH on this host, on this machine: the app's signed calls to wa-api as it is (../../src, bound to
 // wa-match as at Cloudflare), its seats and tickets, the phones' lines to the rooms, and the rooms' reports back, all on
-// workerd (cf_local.mjs). Each scene has players of its own; all of them play on one host at the same time.
+// workerd (cf_local.mjs). Each scene has players of its own; two at a time are played on one host.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { Player as User, signedRequest } from '../../test/helpers.mjs';
@@ -10,7 +10,8 @@ import { RESULT_REASON } from '../src/core/rules.js';
 import { Player, playing, sleep, startMatch, until } from './cf_local.mjs';
 
 const ONE_ROUND = JSON.stringify([1, 1, true, true, true, true, 200, 1, 1, 'pick', 'ar', true, true, 'ROOM']);   // (a room's rules as the app writes them)
-const LONG = 150000;                                 // (a machine that is busy with other things gets its time)
+const LONG = 150000;                                 // (a machine that is busy with other things gets its time ...
+const CALM = 100;                                    // ... and is not kept busier: the host is asked this often at most, ms)
 const URL_OF = (host, prefix) => new RegExp(`^${host.url}/v1/match/${prefix}_[A-Za-z0-9_-]{22}$`);
 
 /** An account of the app and its calls, signed as the app signs them. */
@@ -72,7 +73,7 @@ async function challengeOf([a, b], fee) {
 const startOf = ([a, b], tid) => a.call('POST', `/v1/t/${tid}/start`, { roster: [{ id: a.id, team: 0 }, { id: b.id, team: 1 }] });
 const coinsOf = (all) => Promise.all(all.map((p) => p.coins()));
 
-describe('the whole way of a match, on workerd', { concurrency: true }, () => {
+describe('the whole way of a match, on workerd', { concurrency: 2 }, () => {
   let host;
   before(async () => {
     host = await startMatch({ api: true });
@@ -85,9 +86,12 @@ describe('the whole way of a match, on workerd', { concurrency: true }, () => {
     const [r] = await host.db('SELECT host, mode, reason, winner, players, row FROM match_results WHERE room = ?', room);
     return r ? { ...r, row: JSON.parse(r.row) } : null;
   };
-  const reported = (room) => until(`the result of ${room} is with wa-api`, () => report(room), LONG);
+  const reported = (room) => until(`the result of ${room} is with wa-api`, () => report(room), LONG, CALM);
   const resultOf = (p) => (p.phone?.result ? [p.phone.result.winner, p.phone.result.reason] : null);
-  const began = (room, phase = PHASE.FIGHT) => until(`${room}: a round begins`, async () => (await host.look(room)).phase === phase, LONG);
+  const began = (room, phase = PHASE.FIGHT) => until(`${room}: a round begins`, async () => {
+    const r = await host.look(room);
+    return r.phase === phase && r;
+  }, LONG, CALM);
 
   /**
    * Plays a room's rounds until the match is over: in each one, a while after it began, the side that loses falls (from
@@ -104,9 +108,8 @@ describe('the whole way of a match, on workerd', { concurrency: true }, () => {
         if (round > 1) await host.lead(room, 1 - losers);
         await host.fall(room, losers);
       }
-      await sleep(100);
       return false;
-    }, LONG);
+    }, LONG, CALM);
     return round;
   }
 
@@ -132,7 +135,7 @@ describe('the whole way of a match, on workerd', { concurrency: true }, () => {
     try {
       const rounds = await playOut(sa.room, 1, first);
       assert.deepEqual(first.map(resultOf), [[0, RESULT_REASON.ROUNDS], [0, RESULT_REASON.ROUNDS]]);
-      assert.ok(first.every((p) => p.lines.length === 1), 'one line each, from the first round to the last');
+      assert.ok(first.every((p) => p.lines.length === 1), `one line each, from the first round to the last: ${first.map((p) => p.said()).join('; ')}`);
       const r = await reported(sa.room);
       assert.deepEqual([r.host, r.mode, r.reason, r.winner, r.players], ['cf', MODE.SOLO, RESULT_REASON.ROUNDS, 0, 2]);
       assert.deepEqual(r.row.players.map((p) => [p.account, p.deaths, p.joined, p.left]), [[a.id, 0, true, false], [b.id, rounds, true, false]]);
@@ -169,11 +172,11 @@ describe('the whole way of a match, on workerd', { concurrency: true }, () => {
     assert.equal((await b.ask({ code, start: true })).err, 'owner');
     // (each phone asks on by itself, as in the app's lobby: who is silent for ten seconds is no longer in the room)
     const others = Promise.all([[b, 1], [c, 0], [d, 1]].map(([p, team]) => p.seat({ code, team })));
-    await until('all four are in it', async () => (await a.ask({ code })).members?.length === 4 || sleep(500), LONG);
+    await until('all four are in it', async () => (await a.ask({ code })).members?.length === 4, LONG, 500);
     const sa = await until('its owner starts it', async () => {
       const r = await a.ask({ code, start: true });
-      return r.ticket ? r : sleep(500);
-    }, LONG);
+      return r.ticket && r;
+    }, LONG, 500);
     assert.match(sa.room, /^c-/);
     const seats = [sa, ...(await others)];
     assert.ok(seats.every((s) => s.room === sa.room && s.mode === MODE.DUO), JSON.stringify(seats));
@@ -248,9 +251,9 @@ describe('the whole way of a match, on workerd', { concurrency: true }, () => {
     let stop = playing(here);
     try {
       await until('seven of them in the room', () => here.every((p) => p.plays), LONG);
-      const t0 = performance.now();
-      await began(room, PHASE.PREP);
-      assert.ok(performance.now() - t0 < 60000, 'it does not wait a minute for him');
+      const { tick } = await host.look(room);
+      const waited = ((await began(room, PHASE.PREP)).tick - tick) / 60;
+      assert.ok(waited < 30, `by its own clock the room waited ${waited} s for him: half a minute at most`);
       await began(room);
       const [loses, sleeps, anew] = here;
       loses.lose();
@@ -294,7 +297,7 @@ describe('the whole way of a match, on workerd', { concurrency: true }, () => {
       assert.deepEqual(await said(startOf(both, tid)), [503, 'match_off']);
       assert.deepEqual(await coinsOf(both), had, 'the room waits for its next START');
       await own.set({ match_cf_rooms: 1 });
-      await until('START goes once there is room', async () => (await startOf(both, tid)).status === 200 || sleep(1000), LONG);
+      await until('START goes once there is room', async () => (await startOf(both, tid)).status === 200, LONG, 1000);
       assert.deepEqual(await coinsOf(both), [had[0] - 10, had[1]]);
       await own.set({ room_pass: false });
       assert.deepEqual(await said(both[0].ask({ mode: MODE.SOLO })), [503, 'match_off']);

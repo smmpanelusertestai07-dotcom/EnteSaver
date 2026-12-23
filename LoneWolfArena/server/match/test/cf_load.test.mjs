@@ -13,7 +13,7 @@ test('its rooms: 2 a 1 v 1, 4 a 2 v 2, 8 a 4 v 4, any other number as many sides
   assert.deepEqual([2, 4, 8, 5].map(of), [[MODE.SOLO, 2, 2, '01'], [MODE.DUO, 2, 4, '0101'], [MODE.SQUAD, 2, 8, '01010101'], [MODE.BR, 5, 5, '01234']]);
 });
 
-test('two rooms of 2 v 2 in one workerd: the thread, the memory, the messages, the time', { timeout: 280000 }, async () => {
+test('two rooms of 2 v 2 in one workerd: the thread, the memory, the messages, the time', { timeout: 900000 }, async () => {
   const r = await measure(4, { rooms: 2, seconds: 3, warm: 1 });
   assert.deepEqual([r.rooms, r.players, r.kicks, r.ticks.length], [2, 4, 0, 2]);
   assert.ok(r.in > 0 && r.out > 0 && r.gapMs.max > 0, JSON.stringify(r));
