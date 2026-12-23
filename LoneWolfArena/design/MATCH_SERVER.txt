@@ -2,6 +2,7 @@ WOLF ARENA MATCH SERVER (protocol v1): the referee every online match runs on
 ===========================================================================
 
 WHY AND WHAT
+- Whoever has to run it on a day with players reads RUNNING IT first; the rest is for who changes it.
 - Owner, 5 Dec 2026: the whole online match runs on our own server; nothing on a phone decides
   anything. ONE room per match is the referee (MatchRoom). A phone sends only its INPUTS (stick,
   look, buttons, numbered); the room steps every fighter itself and decides movement, shots, hits,
@@ -1250,6 +1251,45 @@ RESULTS
     vote's check ran just before): the room's report then takes its place. The online client sends
     no vote of its own for a challenge it asked a ticket for, and keeps beating a started challenge
     until its result, as the Godot game does.
+
+RUNNING IT (the Node host on a day with players: all that whoever runs it has to know; why it is so, below)
+- On a rented machine the kit server/house does all of this from one text, and says how it is without a login
+  (house/HOUSE.txt). By hand, from server/match/:  node src/node/main.js
+- THE SETTINGS, from the environment only. One that cannot be right stops the start and says why:
+    MATCH_TICKET_KEY, MATCH_SERVER_KEY_NODE   two secrets, the very values wa-api has for this host
+    MATCH_API_URL   wa-api's https address: the results go there
+    MATCH_DB        the file (match.db), on a disk that outlives the process
+    MATCH_PROCS     auto, on a small machine too: only the parent of SEVERAL PROCESSES starts one that died
+                    again, says how all of them are, and takes no more matches than they can hold
+    When not set: MATCH_FULL_AT 70, DUEL_GUN pick, PORT 8080, MATCH_HOST 127.0.0.1, ROOM_LIMITS the code's.
+- IS IT UP? It logs "wa-match: machine on 127.0.0.1 port 8080; 3 processes; 0 rooms restored; DUEL_GUN=pick",
+  and before it no line that begins "wa-match: no MATCH_". On the machine GET / is 404 (503: no process has
+  been ready for 30 s); through the proxy GET /v1/match/x is 426 and POST /v1/mm 401. Then MATCH_NODE_URL goes
+  to wa-api, which says what is played here (server/src/match.js hostFor), and two phones play one match.
+- IS IT WELL? Its line once a minute says the rooms, the players, how busy and how late each process is, who
+  waits, and deaths. Well is: late under 0.5 %, busy under 70, no new deaths; and in GET /state an outbox of 0
+  (the results that wait for wa-api: a few for a minute are nothing).
+- HOW MANY PLAYERS? By the table of LATE AND FULL a process at 70 holds 17 matches 1 v 1 (34 players), 10 of
+  4 v 4 (80) or 3 of 100. Once they run it goes by what they really cost: at best three times as many, at
+  worst half.
+- A NEW VERSION OR SETTING: SIGTERM, then the start, within a minute: every match goes on from the start of its
+  round and the phones come back by themselves; who waits asks again; the code of a room not started yet is
+  gone. A minute later every match that went on is called off. Best at 0 rooms.
+- WHEN SOMETHING IS WRONG
+    phones hear 503 match_off    wa-api does not reach it. When its log says "the match host node answered 401",
+                                 MATCH_SERVER_KEY_NODE differs, or the clocks do, by more than 60 s
+    phones are put out as they   MATCH_TICKET_KEY differs (KICK 3 BAD_TICKET)
+      join a match
+    phones hear 503 full         busy at 70: it is full; more processes, or a bigger machine. Late 1 % or more:
+                                 something else takes the processor or stops the machine; new matches come again
+                                 after 10 s on time. The matches in it go on either way
+    the outbox grows             wa-api does not take the results: its address, or the key. They wait 3 days and
+                                 go by themselves once it is right
+    "process 1 ended"            nothing to do: it is back within some seconds, and so are its matches
+    "a room failed"              a fault in the code: that one match was called off. Keep the lines below it
+    it does not come back        wa-api without MATCH_NODE_URL: matches of up to 8 are made on wa-match when
+                                 that is there, else the phones hear match_off
+- While matches run: no snapshot, backup or move of the machine, and its clock is never set by a jump.
 
 HOSTS AND STORAGE (free first)
 - core/room.js knows nothing of where it runs. Its host gives it:
