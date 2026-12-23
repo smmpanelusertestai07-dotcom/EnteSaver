@@ -20,9 +20,10 @@
 //    most of lines), so with Godot's 0.6 of the screen a level of 0.5 could not get smaller at all, however slow the phone.
 //    At a scale of 1 it is Godot's. A screen that changes its size (a phone that unfolds, two apps side by side) sets the
 //    level's own scale again (FollowTheScreen);
+//  - pictures that the processor makes late keep their size and their level: a smaller or simpler one would be as late
+//    (Core.Rules SlowPictures.TheProcessorIsSlow);
 //  - a match whose pictures stay too slow with nothing left to draw smaller goes a graphics level down between two rounds and
-//    says so, unless the processor is the slow part (Core.Rules SlowPictures); AUTO picks no level the phone cannot hold
-//    (PhoneHolds.Most);
+//    says so (Core.Rules SlowPictures); AUTO picks no level the phone cannot hold (PhoneHolds.Most);
 //  - Game.autotest, Game.auto_graphics_pending, Game.settings.graphics, auto_graphics_first_pass() and
 //    finish_auto_graphics() are AutoGraphics' (game.gd's AUTO graphics block), the service AppRoot registers;
 //  - reset() is ResetLevel (Reset is a message name of Unity's own) and _process's body after the clock is Process.
@@ -147,7 +148,7 @@ namespace WolfArena.Game.World
         readonly float[] heldChip = new float[HELD_FRAMES];    // ... and the graphics chip's own (0: not known)
         int heldCount;
         bool heldSaid;                   // the log has its line for this level
-        bool processorSaid;              // TheProcessorIsSlow has said so for this level
+        bool processorSaid;              // ... and the one of a slow processor
         ulong timingStart;               // FrameTimingManager's last frame ...
         int timingAge;                   // ... and for how many frames it has been the last
         IArenaView view;                 // the scene's round phase (none in the lobby)
@@ -407,9 +408,12 @@ namespace WolfArena.Game.World
         }
 
         /// Frames stayed long: a step down, unless the last one did not shorten them (then the GPU is not
-        /// what holds them back: that step is undone and lowering pauses).
+        /// what holds them back: that step is undone and lowering pauses). Unity's own: nor where the processor is the slow part, which
+        /// a smaller picture does not help and a lower level neither.
         void StepDown()
         {
+            double busyMs = MedianOf(heldBusy, heldCount), chipMs = MedianOf(heldChip, heldCount);
+            bool processor = SlowPictures.TheProcessorIsSlow(busyMs, chipMs, TargetS);
             if (stepAvg > 0.0 && avg > stepAvg * HELPED)
             {
                 stepAvg = 0.0;
@@ -418,10 +422,12 @@ namespace WolfArena.Game.World
                 blockLen = Math.Min(blockLen * 2.0, BLOCK_MAX);
                 return;
             }
-            if (blockT > 0.0 || Scale - Lowest < STEP * Ceiling * 0.5)
+            if (processor || blockT > 0.0 || Scale - Lowest < STEP * Ceiling * 0.5)
             {
                 // nothing left to draw smaller, or it does not help
-                Fought(SLOW_HOLD, Auto != null && SlowPictures.TooSlow(Auto.Graphics, avg, TargetS) && !TheProcessorIsSlow());
+                if (processor)
+                    SayTheProcessor(busyMs, chipMs);
+                Fought(SLOW_HOLD, !processor && Auto != null && SlowPictures.TooSlow(Auto.Graphics, avg, TargetS));
                 return;
             }
             if (sinceRaise < RAISE_TRIAL)
@@ -430,20 +436,17 @@ namespace WolfArena.Game.World
             StepBy(-1);
         }
 
-        /// The slow frames of the window are the processor's (SlowPictures.TheProcessorIsSlow). A test build's log says it once for
-        /// a level: "WolfArena: graphics stay at HIGH: median frame 50.0 ms, busy 45.0 ms, target 16.7 ms, the graphics chip only
-        /// 20.0 ms".
-        bool TheProcessorIsSlow()
+        /// The size stays, as the processor is the slow part. A test build's log says it once for a level: "WolfArena: the 3D resolution
+        /// stays at 100 %: median frame 50.0 ms, busy 45.0 ms, target 16.7 ms, the graphics chip only 20.0 ms".
+        void SayTheProcessor(double busyMs, double chipMs)
         {
-            double busyMs = MedianOf(heldBusy, heldCount), chipMs = MedianOf(heldChip, heldCount);
-            if (!SlowPictures.TheProcessorIsSlow(busyMs, chipMs, TargetS))
-                return false;
             if (!processorSaid && Guard.MarksLogged())
-                Debug.Log("WolfArena: graphics stay at " + LevelName(Auto.Graphics) + ": "
-                    + FramesText(MedianOf(heldMs, heldCount), busyMs, TargetS * 1000.0) + ", the graphics chip only " + Ms(chipMs));
+                Debug.Log(StaysText(busyMs) + ", the graphics chip only " + Ms(chipMs));
             processorSaid = true;
-            return true;
         }
+
+        string StaysText(double busyMs) => "WolfArena: the 3D resolution stays at " + (Scale * 100.0).ToString("0", CultureInfo.InvariantCulture)
+            + " %: " + FramesText(MedianOf(heldMs, heldCount), busyMs, TargetS * 1000.0);
 
         /// The 3D scale so many steps up: a whole number of steps below the level's own (small ones, one after the other, drift).
         void StepBy(int up)
@@ -496,8 +499,7 @@ namespace WolfArena.Game.World
                 return;
             heldSaid = true;
             if (Guard.MarksLogged())
-                Debug.Log("WolfArena: the 3D resolution stays at " + (Scale * 100.0).ToString("0", CultureInfo.InvariantCulture)
-                    + " %: " + FramesText(MedianOf(heldMs, heldCount), MedianOf(heldBusy, heldCount), TargetS * 1000.0) + HELD);
+                Debug.Log(StaysText(MedianOf(heldBusy, heldCount)) + HELD);
         }
 
         /// Whether slow frames are held back from outside the game: a battery saver, a 30 Hz screen mode, a heat limit on the
@@ -688,8 +690,8 @@ namespace WolfArena.Game.World
 
         /// What this frame's CPU and GPU were busy, in ms, as Godot's _probe_frame adds them up (the render time on the
         /// CPU with the process and physics time; the GPU's): FrameTimingManager's latest frame, the main thread's
-        /// work without its wait for the screen, or the render thread's when that is longer (Unity renders on a thread
-        /// of its own), and the GPU's. Both 0 when it has no frame to tell of, and once it has told the same one for
+        /// work without its wait for the screen (PictureBeat.MainWork), or the render thread's when that is longer (Unity renders on
+        /// a thread of its own), and the GPU's. Both 0 when it has no frame to tell of, and once it has told the same one for
         /// TIMING_OLD frames (it tells each some frames late, but a timer that stands still tells nothing of these).
         void MeasureRenderTime(out double cpuMs, out double gpuMs)
         {
@@ -701,7 +703,8 @@ namespace WolfArena.Game.World
             timingStart = t.frameStartTimestamp;
             if (timingAge >= TIMING_OLD)
                 return;
-            cpuMs = Math.Max(t.cpuMainThreadFrameTime - t.cpuMainThreadPresentWaitTime, t.cpuRenderThreadFrameTime);
+            cpuMs = Math.Max(PictureBeat.MainWork(t.cpuFrameTime, t.cpuMainThreadFrameTime, t.cpuMainThreadPresentWaitTime),
+                t.cpuRenderThreadFrameTime);
             gpuMs = t.gpuFrameTime;
         }
 
