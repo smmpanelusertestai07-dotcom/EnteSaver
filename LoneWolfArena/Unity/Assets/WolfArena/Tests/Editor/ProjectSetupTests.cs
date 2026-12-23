@@ -229,19 +229,20 @@ namespace WolfArena.EditorTools.Tests
             {
                 string what = QualitySettings.names[g] + ": ";
                 bool shadows = g >= 1;
-                // arena.gd apply_graphics: sun.shadow_enabled = g >= 1; the atlas 4096 if g >= 3 else 2048
+                // arena.gd apply_graphics: sun.shadow_enabled = g >= 1; the atlas 4096 if g >= 3 else 2048 (Unity's own: the
+                // asset holds what every phone can take, and a match gives a strong phone EXTREME's: GraphicsLevels.SunShadowMap)
                 Assert.That(ArenaLookRules.SunShadow(g), Is.EqualTo(shadows));
                 Assert.That(Field(g, "m_MainLightShadowsSupported").boolValue, Is.EqualTo(shadows), what + "the sun's shadow");
-                Assert.That(Field(g, "m_MainLightShadowmapResolution").intValue, Is.EqualTo(ArenaLookRules.ShadowAtlas(g)), what + "its map");
+                Assert.That(Field(g, "m_MainLightShadowmapResolution").intValue, Is.EqualTo(ArenaLookRules.SunShadowMap(g, false)), what + "its map");
                 // map_builder.gd: two splits over 48 m, the first to 0.22 of them, fading from 0.8 (Godot's default) on
                 Assert.That(Field(g, "m_ShadowDistance").floatValue, Is.EqualTo(48f), what + "its reach");
                 Assert.That(Field(g, "m_ShadowCascadeCount").intValue, Is.EqualTo(2), what + "its splits");
                 Assert.That(Field(g, "m_Cascade2Split").floatValue, Is.EqualTo(0.22f), what + "the first split");
                 Assert.That(Field(g, "m_CascadeBorder").floatValue, Is.EqualTo(0.2f).Within(1e-6f), what + "its fading end");
-                // apply_quality: soft on every level that has it, the finer filter (URP's Medium, 2) on EXTREME
+                // apply_quality: soft on every level that has it (the finer filter goes with EXTREME's big map: SunShadow)
                 Assert.That(Field(g, "m_SoftShadowsSupported").boolValue, Is.EqualTo(shadows), what + "soft");
                 Assert.That(Field(g, "m_SoftShadowQuality").intValue,
-                    Is.EqualTo(ArenaLookRules.SunSoftFilter(g) == ArenaLookRules.SoftFilter.SoftMedium ? 2 : 1), what + "the filter");
+                    Is.EqualTo(ArenaLookRules.SunShadowFilter(g, false) == ArenaLookRules.SoftFilter.SoftMedium ? 2 : 1), what + "the filter");
                 // lobby.gd _apply_quality: key_light.shadow_enabled = g >= 1
                 Assert.That(LobbyLookRules.KeyShadow(g), Is.EqualTo(shadows));
                 Assert.That(Field(g, "m_AdditionalLightShadowsSupported").boolValue, Is.EqualTo(shadows), what + "the lobby's key light");

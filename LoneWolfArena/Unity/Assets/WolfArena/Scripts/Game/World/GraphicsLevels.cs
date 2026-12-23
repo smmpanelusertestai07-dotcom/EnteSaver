@@ -12,7 +12,8 @@
 // Vulkan went up to 4 too): 2 became 1 and the edges were hard steps. So a level never asks a GPU for a count it has not:
 // every place that draws the 3D view, or a texture as it draws (the shader warm-up), takes its samples here.
 // speed (weak phones): a level's 3D picture has a most of lines, whatever the screen (ShortSide, PictureSize), and the
-// pictures inside the interface keep their own size meanwhile (DrawsAtItsOwnSize).
+// pictures inside the interface keep their own size meanwhile (DrawsAtItsOwnSize). The sun's shadow map is the match's to set
+// (SunShadowMap): the assets hold what every phone can take.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -83,6 +84,69 @@ namespace WolfArena.Game.World
 
         static UniversalRenderPipelineAsset Drawing() => ended ? null : Pipeline?.Invoke();
 
+        /// A value of the URP assets that a scene sets while it plays. Each asset's own is kept the first time it gets
+        /// another one, and goes back as play ends.
+        sealed class Kept
+        {
+            readonly Func<UniversalRenderPipelineAsset, int> read;
+            readonly Action<UniversalRenderPipelineAsset, int> write;
+            readonly Dictionary<UniversalRenderPipelineAsset, int> own = new Dictionary<UniversalRenderPipelineAsset, int>();
+
+            public Kept(Func<UniversalRenderPipelineAsset, int> read, Action<UniversalRenderPipelineAsset, int> write)
+            {
+                this.read = read;
+                this.write = write;
+            }
+
+            public void Set(UniversalRenderPipelineAsset urp, int value)
+            {
+                int now = read(urp);
+                if (now == value)
+                    return;
+                if (!own.ContainsKey(urp))
+                {
+                    own.Add(urp, now);
+                    HookEnd();
+                }
+                write(urp, value);
+            }
+
+            public void Restore()
+            {
+                foreach (KeyValuePair<UniversalRenderPipelineAsset, int> entry in own)
+                {
+                    if (entry.Key != null)
+                        write(entry.Key, entry.Value);
+                }
+                own.Clear();
+            }
+        }
+
+        // ---------------------------------------------------------------- the sun's shadow
+
+        static int sunShadowMap;
+        static readonly Kept shadowMaps = new Kept(urp => urp.mainLightShadowmapResolution, (urp, v) => urp.mainLightShadowmapResolution = v);
+
+        /// The sun's shadow map in texels (Godot's directional_shadow_atlas_set_size), for the asset that draws now. A match sets
+        /// its level's right after the level's QualitySettings (ArenaSetup.Apply): EXTREME's is bigger than its asset's on a
+        /// phone that holds it (ArenaLookRules.SunShadowMap). 0, as the game starts: each asset's own, which they all have back.
+        public static int SunShadowMap
+        {
+            get => sunShadowMap;
+            set
+            {
+                sunShadowMap = Mathf.Max(value, 0);
+                if (sunShadowMap == 0)
+                {
+                    shadowMaps.Restore();
+                    return;
+                }
+                UniversalRenderPipelineAsset urp = Drawing();
+                if (urp != null)
+                    shadowMaps.Set(urp, sunShadowMap);
+            }
+        }
+
         // ---------------------------------------------------------------- pictures of their own size
 
         // the cameras that draw a picture of a size of its own
@@ -130,6 +194,7 @@ namespace WolfArena.Game.World
             ended = true;
             RestoreRenderScales();
             RestoreMsaa();
+            shadowMaps.Restore();
         }
 
         /// Play begins (also in an Editor that keeps the last play's statics).

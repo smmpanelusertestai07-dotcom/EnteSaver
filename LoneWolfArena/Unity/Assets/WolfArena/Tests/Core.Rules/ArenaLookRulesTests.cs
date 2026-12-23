@@ -78,6 +78,20 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(PictureSize.Floor(own, 0.6, 0.05, 0), Is.EqualTo(own * 0.6).Within(1e-9), "a screen that is not known");
         }
 
+        /// <summary>Unity's own (Tools/ported_from/world.txt): EXTREME's big shadow map and its finer filter only on a phone that
+        /// holds them; every other level, and every other phone, has at most 2048 texels and the plain soft filter.</summary>
+        [Test]
+        public void TheBigShadowIsExtremesOnAPhoneThatHoldsIt()
+        {
+            for (int g = 0; g < ArenaLookRules.LEVELS; g++)
+            {
+                Assert.That(ArenaLookRules.SunShadowMap(g, true), Is.EqualTo(ArenaLookRules.ShadowAtlas(g)), "a strong phone, level " + g);
+                Assert.That(ArenaLookRules.SunShadowFilter(g, true), Is.EqualTo(ArenaLookRules.SunSoftFilter(g)));
+                Assert.That(ArenaLookRules.SunShadowMap(g, false), Is.EqualTo(2048), "any other phone, level " + g);
+                Assert.That(ArenaLookRules.SunShadowFilter(g, false), Is.EqualTo(ArenaLookRules.SoftFilter.SoftLow));
+            }
+        }
+
         [Test]
         public void ALevelOutOfRangeIsClamped()
         {

@@ -54,7 +54,7 @@ namespace WolfArena.UI
             "Low: the smallest 3D picture, no shadows or glow; runs best on older phones",
             "Medium: shadows and glow, a smaller 3D picture",
             "High: a sharp 3D picture, smooth edges, lights on shots and blasts",
-            "Extreme: as High, sharper still, with finer shadows",
+            "Extreme: as High, sharper still; finer shadows on strong phones",
         });
 
         /// <summary>The pages. The pin's tenth, HIT FEEDBACK, is gone (the owner's decision of 4 Dec; settings_panel.gd
