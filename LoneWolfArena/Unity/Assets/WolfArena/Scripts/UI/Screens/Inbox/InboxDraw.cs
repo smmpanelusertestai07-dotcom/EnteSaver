@@ -50,22 +50,56 @@ namespace WolfArena.UI
             return b;
         }
 
+        /// <summary>A round end's radius in a box `h` high whose ring is see-through: with the full half the ring's two arcs cross
+        /// by a unit where they meet, and what is painted there more than once stands out as specks (StyleBoxFlat).</summary>
+        static int RoundEnd(float h) => (int)(h * 0.5f) - 1;
+
+        const float COUNT_H = 24f, STATE_H = 30f;
+
+        /// <summary>The red circle of a count.</summary>
+        public static StyleBoxFlat CountBox()
+        {
+            StyleBoxFlat box = UiKit.Box(UiKit.BAD, RoundEnd(COUNT_H), 2, new Color(0f, 0f, 0f, 0.55f), 0f);
+            box.ContentMarginLeft = 5f;
+            box.ContentMarginRight = 5f;
+            return box;
+        }
+
         /// <summary>The unread count as a red circle on `host`'s top right corner (SocialKit.SetBadge's look), `x` and `y` its place
         /// there from that corner; hidden at 0 (and below: a part switched off).</summary>
         public static Label Count(VisualElement host, int n, float x, float y)
         {
-            Label badge = SocialKit.SetBadge(host, n > 0 ? n : 0);
-            badge.pickingMode = PickingMode.Ignore;
+            var badge = UiKit.Child(host, "UnreadBadge") as Label;
+            if (badge == null)
+            {
+                badge = UiKit.Label("", 14, UiKit.TEXT, "heavy");
+                badge.name = "UnreadBadge";
+                badge.pickingMode = PickingMode.Ignore;
+                badge.style.unityTextAlign = TextAnchor.MiddleCenter;
+                SocialKit.LabelBox(badge, CountBox());
+                UiLayout.SetCustomMinimumSize(badge, new Vector2(COUNT_H, COUNT_H));
+                badge.style.position = Position.Absolute;
+                badge.style.right = x;
+                badge.style.top = y;
+                host.Add(badge);
+            }
+            UiLayout.SetVisible(badge, n > 0);
             badge.text = NotesRules.CountText(n);
-            badge.style.left = StyleKeyword.Auto;
-            badge.style.right = x;
-            badge.style.top = y;
             return badge;
         }
 
         /// <summary>A question's state: ANSWERED green, WAITING FOR US yellow, CLOSED grey.</summary>
         public static Color StateColor(string state) =>
             state == SupportRules.ANSWERED ? CoinsDraw.GREEN : state == SupportRules.CLOSED ? UiKit.TEXT_DIM : UiKit.ACCENT;
+
+        /// <summary>The pill of a state in its colour.</summary>
+        public static StyleBoxFlat StateBox(Color col)
+        {
+            StyleBoxFlat box = UiKit.Box(UiColor.WithAlpha(col, 0.16f), RoundEnd(STATE_H), 2, UiColor.WithAlpha(col, 0.9f), 12f);
+            box.ContentMarginTop = 0f;
+            box.ContentMarginBottom = 0f;
+            return box;
+        }
 
         /// <summary>Its words in a rounded pill of that colour (node "SupportState").</summary>
         public static Label StatePill(string state)
@@ -74,11 +108,8 @@ namespace WolfArena.UI
             Label l = UiKit.Label(SupportRules.StateWord(state), 15, UiColor.Lightened(col, 0.2f), "heavy");
             l.name = "SupportState";
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
-            StyleBoxFlat box = UiKit.Box(UiColor.WithAlpha(col, 0.16f), 15, 2, UiColor.WithAlpha(col, 0.9f), 12f);
-            box.ContentMarginTop = 0f;
-            box.ContentMarginBottom = 0f;
-            SocialKit.LabelBox(l, box);
-            UiLayout.SetCustomMinimumSize(l, new Vector2(154f, 30f));
+            SocialKit.LabelBox(l, StateBox(col));
+            UiLayout.SetCustomMinimumSize(l, new Vector2(154f, STATE_H));
             UiLayout.SetSizeFlagsVertical(l, UiLayout.SIZE_SHRINK_CENTER);
             return l;
         }

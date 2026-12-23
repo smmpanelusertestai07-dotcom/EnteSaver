@@ -45,6 +45,39 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        /// <summary>The see-through ring of the red count and of a state's pill is painted once where its round ends meet: painted
+        /// more often it stood out there as dark specks, most of all on the yellow tab.</summary>
+        [Test]
+        public void TheRingsOfTheCountAndTheStateHaveNoSpecks()
+        {
+            foreach (var (box, w, h, layers) in new[]
+            {
+                (InboxDraw.CountBox(), 24f, 24f, 1), (InboxDraw.CountBox(), 29f, 24f, 1), (InboxDraw.StateBox(UiKit.ACCENT), 154f, 30f, 1),
+                (UiKit.Box(UiKit.BAD, 12, 2, new Color(0f, 0f, 0f, 0.55f), 0f), 24f, 24f, 3),        // (what this look finds in a circle of the full radius)
+            })
+            {
+                var mesh = new UiMesh();
+                box.Draw(mesh, new Rect(0f, 0f, w, h));
+                foreach (Vector2 p in new[] { new Vector2(1f, h * 0.5f + 0.3f), new Vector2(w - 1f, h * 0.5f - 0.3f) })
+                    Assert.That(Layers(mesh, p), Is.EqualTo(layers), w + " x " + h + " at " + p);
+            }
+        }
+
+        /// How many of the mesh's triangles paint the point.
+        static int Layers(UiMesh mesh, Vector2 p)
+        {
+            int n = 0;
+            for (int i = 0; i < mesh.Indices.Count; i += 3)
+            {
+                Vector2 a = mesh.Points[mesh.Indices[i]], b = mesh.Points[mesh.Indices[i + 1]], c = mesh.Points[mesh.Indices[i + 2]];
+                float ab = Side(a, b, p), bc = Side(b, c, p), ca = Side(c, a, p);
+                n += (ab > 0f && bc > 0f && ca > 0f) || (ab < 0f && bc < 0f && ca < 0f) ? 1 : 0;
+            }
+            return n;
+        }
+
+        static float Side(Vector2 a, Vector2 b, Vector2 p) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+
         [Test]
         public void ATapOnItOpensThePageAtWhatIsUnread()
         {
