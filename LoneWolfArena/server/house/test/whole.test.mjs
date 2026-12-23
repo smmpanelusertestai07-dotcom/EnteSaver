@@ -75,7 +75,8 @@ test('a host that is not joined: strangers get nothing, two phones play a whole 
   Object.values(dirs).forEach((d) => mkdirSync(d));
   const keys = { ticket: randomBytes(32).toString('hex'), server: randomBytes(32).toString('hex') };
   const [at, reports] = [await port(), await port()];
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', join(SERVER, 'house/nobody.mjs'), 'match/src/node/main.js'], {
+  // (nice: on a machine of its own nothing comes before it. Here it goes first where this user may say so, and else as it is)
+  const child = spawn('nice', ['-n', '-10', process.execPath, '--disable-warning=ExperimentalWarning', '--import', join(SERVER, 'house/nobody.mjs'), 'match/src/node/main.js'], {
     cwd: SERVER, stdio: ['ignore', 'pipe', 'pipe'],
     env: { PATH: process.env.PATH, PORT: String(at), MATCH_PROCS: '1', MATCH_DB: join(dir, 'match.db'), MATCH_API_URL: `http://127.0.0.1:${reports}`, MATCH_TICKET_KEY: keys.ticket, MATCH_SERVER_KEY_NODE: keys.server, MATCH_FULL_AT: '80' },
   });

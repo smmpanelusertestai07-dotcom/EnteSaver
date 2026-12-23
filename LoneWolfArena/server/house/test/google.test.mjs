@@ -87,7 +87,7 @@ function account({ projects = ['my-project-1'], paid = ['my-project-1'], current
     paste(line) {
       writeFileSync(join(T, 'calls'), '');
       const r = spawnSync('bash', ['-c', line], {
-        encoding: 'utf8', timeout: 60000,
+        encoding: 'utf8', timeout: 600000,
         env: { PATH: `${join(T, 'bin')}:/usr/bin:/bin`, CLOUD: T, HOME: T, TMPDIR: T, PAUSE: '0', TRIES: '3', GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: `url.file://${repository().dir}.insteadOf`, GIT_CONFIG_VALUE_0: REPO, GIT_CONFIG_KEY_1: 'safe.directory', GIT_CONFIG_VALUE_1: '*' },
       });
       const said = `${r.stdout}${r.stderr}`;

@@ -167,7 +167,7 @@ function hands(root, T, operator) {
     writeFileSync(calls, '');
     const file = program === 'start' ? join(T, 'start.sh') : program === 'begin' ? m.path('begin.sh') : m.path(`now/house/machine/${program}.sh`);
     const r = spawnSync('bash', [file, ...args], {
-      encoding: 'utf8', timeout: 60000,
+      encoding: 'utf8', timeout: 600000, // (against one that hangs: on a busy computer all of this may be slow)
       env: {
         PATH: `${bin}:/usr/bin:/bin`, ROOT: root, T, HOME: T, PAUSE: '0.05', GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: `url.file://${repository().dir}.insteadOf`, GIT_CONFIG_VALUE_0: REPO,
         GIT_CONFIG_KEY_1: 'safe.directory', GIT_CONFIG_VALUE_1: '*', ...env,
