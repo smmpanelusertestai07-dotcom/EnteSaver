@@ -235,6 +235,7 @@ namespace WolfArena.App.Tests
             var floor = Child(root, "Floor").GetComponent<MeshRenderer>().sharedMaterial;
             Assert.That(floor.GetTexture("_BaseMap"), Is.Not.Null, "floor_concrete.png");
             Assert.That(floor.GetTextureScale("_BaseMap"), Is.EqualTo(new Vector2(LobbyStage.FLOOR_UV, LobbyStage.FLOOR_UV)));
+            Assert.That(floor.GetFloat("_Roughness"), Is.EqualTo(LobbyStage.FLOOR_ROUGHNESS).And.LessThan(0.4f), "wet: it gives the sky back");
             var hex = Child(root, "HexPodium");
             Assert.That(Child(hex, "Podium").GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_BaseMap"), Is.Not.Null,
                 "diamond_plate.png");
@@ -269,16 +270,14 @@ namespace WolfArena.App.Tests
             Assert.That(size.x, Is.EqualTo(LobbyStage.SKYLINE_W).Within(1e-3f), "the card, not its plain blocks");
             Assert.That(size.y, Is.EqualTo(LobbyStage.SKYLINE_W * 384f / 2048f).Within(1e-3f), "as tall as the texture's shape");
             Assert.That(skyline.localPosition.y, Is.EqualTo(size.y * 0.42f).Within(1e-3f), "its lower 8 % under the floor");
-            int masts = 0, heads = 0;
-            foreach (Transform t in yard)
-            {
-                if (t.name == "Mast")
-                    masts++;
-                else if (t.name == "LampHead")
+            int heads = 0;
+            foreach (Transform t in yard.GetComponentsInChildren<Transform>(true))
+                if (t.name == "LampHead")
                     heads++;
-            }
-            Assert.That(masts, Is.EqualTo(2), "a floodlight mast either side");
-            Assert.That(heads, Is.EqualTo(4), "two lamp heads on each");
+            Assert.That(heads, Is.EqualTo(1), "one lamp");
+            foreach (string part in new[] { "Post", "Arm", "LampHead", "LampGlow", "LampStreak" })
+                Assert.That(Child(Child(yard, "Lamp"), part).GetComponent<MeshRenderer>().enabled, Is.True, part);
+            Assert.That(Child(yard, "StackShadows").GetComponent<MeshRenderer>().enabled, Is.True, "the stacks stand on their shadows");
 
             // the hero's lights: Godot's half-angle cones, aimed at him
             string[] names = { "KeyLight", "RimLight", "RimLight2", "FillLight", "FaceLight" };

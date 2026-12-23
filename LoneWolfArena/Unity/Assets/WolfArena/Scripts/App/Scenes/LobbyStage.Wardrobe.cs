@@ -164,7 +164,7 @@ namespace WolfArena.App
         /// ROOKIE's, without) gets it behind the hero, made once on his model with the settings' graphics level and
         /// VISUAL EFFECTS (followed from then on: LobbyAuraQuality) and the line-up's wolf, then shown or hidden; the
         /// podium's edge and light pool and the warm rim light (RimLight2) take its cyan (LobbyAura.EDGE_COLOR,
-        /// POOL_COLOR, RIM_COLOR), or the stage's own amber (PODIUM_EDGE, PODIUM_POOL, RIM2_COLOR).
+        /// POOL_COLOR, RIM_COLOR), or the stage's own (PODIUM_EDGE, PODIUM_POOL, RIM2_COLOR).
         /// </summary>
         public void DressStage()
         {

@@ -107,3 +107,23 @@ NEW IN UNITY, no Godot source (the game's own look): THE LOADING PAGE
   for the words.
   Tests: Tests/UI/LoadingTests.cs (WhereWhatAndHowFarStandAtTheLowerLeft, TheProgressIsWaterThatRises,
   TheRisingWaterAllocatesNothing, OurBoot), Tests/UI/MatchCardTests.cs.
+NEW IN UNITY, no Godot source (the game's own look): THE LOBBY'S YARD
+  The lobby's stage is a goods yard on an evening of the monsoon (LobbyStage.cs). Sky .12 .04 .32 -> slate .357 .404
+  .427 over one warm band .94 .75 .56 (SKY_CURVE .11 -> .06), sun 1 .62 .38 -> 1 .74 .48, ambient colour .58 .5 .62 ->
+  .54 .62 .64 at the same strength, haze .86 .58 .5 -> .60 .67 .67 (Core.Rules/LobbyLookRules.cs). The hero's cool edge
+  .3 .72 1 -> .55 .80 .86, his warm one 1 .55 .25 -> 1 .70 .42, the fill .75 .8 1 -> .76 .88 .90; the key and the face
+  light are as they were, and so are all places, strengths and ranges. The ground is wet: grey .25 .27 .27, roughness
+  .3. The stacks of containers wear worn, quiet paints and stand on soft shadows of their own; one lamp on a post with
+  its light on the wet ground replaces two floodlight masts. The podium is dark steel (.42 .42 .44 -> .16 .18 .19) with
+  a soft shadow round its foot; its edge is a thin line (.04 -> .016 m) in the menus' teal, its light on the ground less
+  than half as strong. A member's platform has one line round its upper edge, one thin ring and little light
+  on the ground (LobbyStage.Lineup.cs).
+  The far card is a picture of workshops, brick stacks, rain trees and palms under slate clouds
+  (Resources/Art/UI/lobby_skyline.png, rendered by Tools/look/monsoon_hall.py, view "yard"): no cranes. The sky's
+  reflection (Resources/Art/Sky/lobby_sky.bytes) is baked from the new sky.
+  The pictures of the stage's light in the goldens were made in the first game's colours: the tests prove the formulas
+  with those (Tests/Editor/StageLightTests.cs) and hold ours to their own rules.
+  Tests: Tests/App/LobbyStageLookTests.cs (TheYardIsAMonsoonsYard, EveryStackOnTheGroundLiesOnItsShadow,
+  ThePodiumIsADarkPlateWithAThinLineOnItsShadow, TheLampsLightRunsTowardTheCameraOnTheWetGround),
+  Tests/App/LobbySceneTests.cs, Tests/Editor/StageLightTests.cs
+  (TheLampsColoursAreAMonsoonEvenings, TheSkysFileIsWhatTheSkyGives), Tests/Game/World/LobbyLookTests.cs.

@@ -211,8 +211,8 @@ namespace WolfArena.Game.Tests.World
             const float E = 2e-5f;
             Assert.That(1f / MapLook.Filmic(LobbyLookRules.TONEMAP_WHITE), Is.EqualTo(1.2011038f).Within(E), "1 / filmic(white 4)");
             Vector3 fog = LobbyLook.FogColor;
-            Assert.That(new[] { fog.x, fog.y, fog.z }, Is.EqualTo(new[] { 0.7105665f, 0.2956998f, 0.2140411f }).Within(E),
-                "fog_light_color (0.86, 0.58, 0.5) made linear");
+            Assert.That(new[] { fog.x, fog.y, fog.z }, Is.EqualTo(new[] { 0.3185468f, 0.4064483f, 0.4064483f }).Within(E),
+                "the haze (0.60, 0.67, 0.67) made linear");
             Vector3 zero = Vector3.zero;
             Vector3 Grey(float v) => new Vector3(v, v, v);
             void Same(Vector3 got, Vector3 want, string what) =>
@@ -232,10 +232,10 @@ namespace WolfArena.Game.Tests.World
             Same(LobbyLook.Buffer(Grey(3f), zero, 0f, 0), Grey(1f), "LOW: clipped");
             Same(LobbyLook.Display(Grey(3f), zero, 0f, 0), Grey(0.8865526f), "LOW shown");
             Same(LobbyLook.Display(Grey(3f), zero, 0f, 1), Grey(1f), "MEDIUM shown: white");
-            // the exponential fog: 8.6 % at 20 m, toward its warm colour; the key light's pass fades with it
+            // the exponential fog: 8.6 % at 20 m, toward its cool colour; the key light's pass fades with it
             Assert.That(LobbyLookRules.FogAmount(20f), Is.EqualTo(0.0860688f).Within(1e-6f));
-            Same(LobbyLook.Display(Grey(0.2f), zero, 20f, 1), new Vector3(0.5660122f, 0.5204240f, 0.5105989f), "a 0.2 grey 20 m away");
-            Same(LobbyLook.Display(Grey(0.15f), Grey(0.4f), 20f, 1), new Vector3(0.9233330f, 0.9062525f, 0.9024508f),
+            Same(LobbyLook.Display(Grey(0.2f), zero, 20f, 1), new Vector3(0.5234933f, 0.5336476f, 0.5336476f), "a 0.2 grey 20 m away");
+            Same(LobbyLook.Display(Grey(0.15f), Grey(0.4f), 20f, 1), new Vector3(0.9074110f, 0.9112797f, 0.9112797f),
                 "0.15 lit and a 0.4 key, 20 m away");
         }
 

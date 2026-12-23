@@ -26,9 +26,11 @@ namespace WolfArena.Core.Rules
         public const float ADJUSTMENT_CONTRAST = 1.1f;
         public const float ADJUSTMENT_SATURATION = 1.18f;
 
-        /// <summary>fog_enabled: fog_light_color (0.86, 0.58, 0.5) (sRGB), fog_light_energy (Godot's default 1.0),
-        /// fog_density 0.0045, fog_sky_affect 0 (the sky stays clear), the fog mode Godot's default, exponential.</summary>
-        public const float FOG_R = 0.86f, FOG_G = 0.58f, FOG_B = 0.5f;
+        /// <summary>fog_enabled: fog_light_color (sRGB), fog_light_energy (Godot's default 1.0),
+        /// fog_density 0.0045, fog_sky_affect 0 (the sky stays clear), the fog mode Godot's default, exponential. The colour is
+        /// the game's own: a monsoon haze, slate green and light, not lobby.gd's (0.86, 0.58, 0.5) of a dusk
+        /// (Tools/ported_from/look.txt, THE LOBBY'S YARD).</summary>
+        public const float FOG_R = 0.60f, FOG_G = 0.67f, FOG_B = 0.67f;
         public const float FOG_LIGHT_ENERGY = 1f;
         public const float FOG_DENSITY = 0.0045f;
         public const float FOG_SKY_AFFECT = 0f;
