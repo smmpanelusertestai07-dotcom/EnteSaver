@@ -1414,7 +1414,7 @@ scripts/server_api.gd	wallets_known	PORTED	Server/ServerApi.Texts.cs:12
 scripts/server_api.gd	withdraw_priced	PORTED	Server/ServerApi.Config.cs:361
 scripts/settings_account.gd	_erasing_screen	PORTED	UI/Screens/Settings/SettingsAccount.cs:299
 scripts/settings_account.gd	ask_delete	PORTED	UI/Screens/Settings/SettingsAccount.cs:187
-scripts/settings_account.gd	forget_everything	PART	UI/Screens/Settings/SettingsAccount.cs:343
+scripts/settings_account.gd	forget_everything	PORTED	UI/Screens/Settings/SettingsAccount.cs:353
 scripts/settings_account.gd	money_note	PORTED	Server/Coins/DeleteMoneyNote.cs:41
 scripts/settings_account.gd	money_now	PORTED	Server/Coins/DeleteMoneyNote.cs:28
 scripts/settings_account.gd	run_delete	PORTED	UI/Screens/Settings/SettingsAccount.cs:247

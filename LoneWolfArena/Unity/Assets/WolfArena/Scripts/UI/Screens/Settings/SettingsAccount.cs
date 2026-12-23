@@ -41,16 +41,19 @@ namespace WolfArena.UI
     /// SceneTree does. The files are the game's IFileStore's, and after erase_files the data lane's
     /// carry-over steps run in the order its rules ask (Tools/ported_from/data.txt, rules 2 and 3): the quarantine copies
     /// (CarryOver.EraseCopies), GameState.AfterDeleteMyData, and last the snapshot of the Godot files the Unity app made
-    /// at its first start (CarryOver.EraseSnapshot). Game.lan is the Lan of the Cloud the voice hub is given for it
-    /// (NetVoice.GameLan, App's LanHooks; none before the page PLAY WITHOUT INTERNET was used): Lan.ForgetMe is its stop()
-    /// and forget_me(). Not ported: Game.session and Game.match_notice (Arena.GameSession, Arena.MatchNotice: DELETE MY
-    /// DATA runs in the lobby, where they are empty), Game.autotest's skip of erase_files (the tests' stores are their
+    /// at its first start (CarryOver.EraseSnapshot), then what only that snapshot held back (EraseAll). Game.lan is the Lan
+    /// of the Cloud the voice hub is given for it (NetVoice.GameLan, App's LanHooks; none before the page PLAY WITHOUT
+    /// INTERNET was used): Lan.ForgetMe is its stop() and forget_me(). Game.session and Game.match_notice are the arena's
+    /// (Arena.GameSession: a match without internet's stays until the next one; Arena.MatchNotice). Not ported:
+    /// Game.autotest's skip of erase_files (the tests' stores are their
     /// own). The port's own: the notice says Godot's "Everything Wolf Arena kept on this phone is deleted" only when none
     /// of what the erase deletes is left (Left); otherwise LEFT_TEXT
     /// says that some files are still there (a run whose files folder lets nothing be written or removed:
     /// FileStore.ClosedWhy). A PAID CUSTOM room not started yet is called off as the waiting screen opens and its answer waited
     /// for, CALL_OFF_WAIT_S at most (Tools/ported_from/gap_money.txt ASKED TWICE): Godot calls it off as it forgets the account,
-    /// and a call that only waited its turn then never goes. And the crash reports (Unity only:
+    /// and a call that only waited its turn then never goes. A search on the match server ends as the waiting screen opens
+    /// (DeleteRun.Begin: Godot's search went with the relay's key; this one would go on, and a seat in it would load a match
+    /// over the screen and end the deletion with nothing deleted). And the crash reports (Unity only:
     /// ICrashReports, App's CrashLog; SettingsCrash): ForgetEverything empties their log and deletes the reports not
     /// sent yet, and EraseAll has a player's OFF and this run's marker written again a frame later.
     /// </summary>
@@ -369,6 +372,8 @@ namespace WolfArena.UI
                 game.RoomRules = new GDict();
                 game.ResetSettings();
             }
+            WolfArena.Game.Arena.GameSession = null;
+            WolfArena.Game.Arena.MatchNotice = new List<object>();
             // The crash reports: no line logged before this goes into a report or the running marker.
             if (Services.TryGet(out ICrashReports crash))
                 crash.Forget();
@@ -400,7 +405,10 @@ namespace WolfArena.UI
         /// lane's carry-over steps in the order its rules ask (Tools/ported_from/data.txt, rules 2 and 3): erase_files,
         /// the quarantine copies of the saves (CarryOver.EraseCopies), GameState.AfterDeleteMyData (a save kept read-only
         /// and now gone is written again as on a first run), and last the snapshot of the Godot files (CarryOver.EraseSnapshot:
-        /// godot_snapshot_* with its late and half-made copies; its marker stays). Returns how many files went.
+        /// godot_snapshot_* with its late and half-made copies; its marker stays). Then what is still there (Left): a file the
+        /// first start could not copy is held back from every deletion until the snapshot is gone (FileStore.LeftOut), and it
+        /// is the player's as the others are: a key file that stayed could give the deleted account back, a chat file its
+        /// chats. Returns how many files went.
         /// The usec lane: an account whose key is in the phone's key store has a note among the saves; the key goes
         /// with it (IdentityKeys.NotedAlias before the files, IdentityKeys.Erase after them), and so does every other
         /// of the game's keys there. Without a note or the key store's switch the store is not asked. The port's
@@ -418,17 +426,28 @@ namespace WolfArena.UI
             if (Services.TryGet(out ICrashReports crash))
                 crash.AfterDeleteMyData();
             n += CarryOver.EraseSnapshot(files);
+            int late = 0;
+            foreach (string path in Left(files))
+            {
+                if (!IsSnapshot(path.Substring(path.LastIndexOf('/') + 1)) && files.Remove(path))
+                    late++;
+            }
+            if (late > 0)
+            {
+                CarryOver.EraseCopies(files);       // (what the lobby says of a save that could not be read goes with the save)
+                game?.AfterDeleteMyData();
+            }
             IdentityKeys.Erase(files, noted);
-            return n;
+            return n + late;
         }
 
         /// <summary>The port's own (the notice never says a file is deleted that is still there): what of the files
         /// DELETE MY DATA deletes is under `root` now: a file at the top with a save's extension (SAVE_EXTENSIONS), a
-        /// quarantine copy (CarryOver.IsCopy), what CLEAR CACHE would delete, and an entry at the top named
-        /// SNAPSHOT_PREFIX... in any letter case (on a store that is a folder on the disk). A folder that cannot be read
-        /// counts as left (nothing shows it is empty). Kept by design, so never in it: restore_forget.owed (the forgets
-        /// the game's server still owes: DeviceRestore), the snapshot's marker, logs/godot.log, files the game does not
-        /// write.</summary>
+        /// quarantine copy (CarryOver.IsCopy), what CLEAR CACHE would delete, the Godot game's last log (CLEAR CACHE leaves
+        /// it to the engine that writes it: here none does), and an entry at the top named SNAPSHOT_PREFIX... in any letter
+        /// case (on a store that is a folder on the disk). A folder that cannot be read counts as left (nothing shows it is
+        /// empty). Kept by design, so never in it: restore_forget.owed (the forgets the game's server still owes:
+        /// DeviceRestore), the snapshot's marker, files the game does not write.</summary>
         public static List<string> Left(IFileStore files, string root = "user://")
         {
             var left = new List<string>();
@@ -442,6 +461,9 @@ namespace WolfArena.UI
                         left.Add(CacheCleaner.Join(root, f));
                 }
                 left.AddRange(CacheCleaner.Scan(files, root).files);
+                string log = CacheCleaner.Join(CacheCleaner.Join(root, CacheCleaner.LOG_DIR), CacheCleaner.CURRENT_LOG);
+                if (files.Exists(log))
+                    left.Add(log);
                 string abs = files.Abs(root);
                 if (!string.IsNullOrEmpty(abs) && Directory.Exists(abs))
                 {
@@ -449,7 +471,7 @@ namespace WolfArena.UI
                     foreach (string entry in Directory.GetFileSystemEntries(abs))
                     {
                         string name = Path.GetFileName(entry);
-                        if (name.StartsWith(SNAPSHOT_PREFIX, StringComparison.OrdinalIgnoreCase))
+                        if (IsSnapshot(name))
                             snapshots.Add(CacheCleaner.Join(root, name));
                     }
                     snapshots.Sort(StringComparer.Ordinal);
@@ -462,6 +484,9 @@ namespace WolfArena.UI
             }
             return left;
         }
+
+        /// <summary>Whether a name at the top of the files folder is a snapshot's (SNAPSHOT_PREFIX, in any letter case).</summary>
+        static bool IsSnapshot(string name) => name.StartsWith(SNAPSHOT_PREFIX, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>String.get_extension: what follows the name's last ".", "" without one.</summary>
         static string Extension(string name)
@@ -523,6 +548,8 @@ namespace WolfArena.UI
                 // signs it is still here.
                 if (Services.TryGet(out server))
                     server.DropPaid();
+                // The port's own: a search on the match server ends now, and is told so while the key can still sign it.
+                LobbyHooks.Online?.CancelSearch();
                 // First the restore stops (no save of this account may follow) and the game's server deletes this phone's
                 // restore copy, so the progress does not come back after a reinstall: signed now, while the key is still
                 // here (kept and sent again later while not confirmed: DeviceRestore.forget).

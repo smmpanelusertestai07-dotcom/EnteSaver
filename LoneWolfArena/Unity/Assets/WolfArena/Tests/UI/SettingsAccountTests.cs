@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
+using WolfArena.Game.Online;
 using WolfArena.Game.World;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -179,8 +180,8 @@ namespace WolfArena.UI.Tests
         };
 
         /// <summary>What DELETE MY DATA keeps of PHONE: the forgets the game's server still owes (DeviceRestore sends
-        /// them later), the engine's current log, a file the game does not write.</summary>
-        static readonly string[] KEPT = { "user://logs/godot.log", "user://notes.txt", "user://restore_forget.owed" };
+        /// them later), a file the game does not write.</summary>
+        static readonly string[] KEPT = { "user://notes.txt", "user://restore_forget.owed" };
 
         void FillPhone()
         {
@@ -499,7 +500,8 @@ namespace WolfArena.UI.Tests
             Assert.That(n, Is.EqualTo(11));
             Assert.That(left, Is.EqualTo(new[] { "notes.txt", "restore_forget.owed", "logs/godot.log", "keep/inner.json" }),
                 "the saves, backups, leftovers, keys and caches go, nothing else; a forget the game's server still owes stays");
-            Assert.That(SettingsAccount.Left(store, "user://erase_check"), Is.Empty, "nothing the erase deletes is left");
+            Assert.That(SettingsAccount.Left(store, "user://erase_check"), Is.EqualTo(new[] { "user://erase_check/logs/godot.log" }),
+                "nothing it deletes is left; the Godot game's last log goes with EraseAll");
             Assert.That(SettingsAccount.EraseFiles(null), Is.EqualTo(0));
         }
 
@@ -747,7 +749,7 @@ namespace WolfArena.UI.Tests
             Assert.That(SettingsAccount.Deleting, Is.False, "the run is over");
             var left = new List<string>(files.Files.Keys);
             left.Sort(StringComparer.Ordinal);
-            Assert.That(left, Is.EqualTo(KEPT), "every file of the game goes but the owed forgets and the current log");
+            Assert.That(left, Is.EqualTo(KEPT), "every file of the game goes but the owed forgets");
             Assert.That(text.text, Is.EqualTo(SettingsAccount.DoneText(false)), "the relay was never connected here: it could not be told");
             Assert.That(text.text, Does.Contain("Everything Wolf Arena kept on this phone is deleted").And.Contain("could not be reached")
                 .And.Contain("by itself once they are 7 days old"));
@@ -927,6 +929,47 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void ASearchOnTheMatchServerEndsAsTheDeletionBegins()
+        {
+            // The port's own: SETTINGS opens over a running search. Godot's search needed the relay, which forget_me left; the
+            // match server's goes on without it, and a seat that came during the wait loaded a match over the waiting screen:
+            // the lobby's scene went, the run stopped, and nothing was deleted.
+            var restore = new FakeRestore { On = true, AnswerAtOnce = false };
+            var cloud = RegisterCloud(ME, restore);
+            cloud.Status = "online";
+            var desk = new TicketDesk();
+            var online = new LobbyOnline(desk.NewSearch, () => cloud);
+            var lobby = new FakeLobby();
+            ILobbyOnline was = LobbyHooks.Online;
+            LobbyHooks.Online = online;
+            try
+            {
+                Assert.That(online.Start(lobby, "quick", 1), Is.EqualTo(""));
+                Assert.That(online.SearchKind(), Is.EqualTo("quick"));
+                Assert.That(desk.Open, Is.EqualTo(1), "an ask is out");
+                var p = OpenAccount();
+                DeleteForever(p);
+                Assert.That(restore.Calls, Is.EqualTo(new[] { "forget " + ME }), "the wait for the server's answer");
+                Assert.That(desk.Leaves, Is.EqualTo(1), "the match server is told at once, while the key can sign it");
+                Assert.That(cloud.MyId, Is.EqualTo(ME));
+                Assert.That(online.SearchKind(), Is.EqualTo(""));
+                desk.Seat(0);                                   // (the ask that was out comes back with a seat)
+                online.Process(0.25);
+                Assert.That(lobby.Loads, Is.Empty, "no match loads over the waiting screen");
+                restore.Pending(true);
+                SettingsAccount.Step(0.25);
+                SettingsAccount.Step(SettingsAccount.FLUSH_S);
+                Assert.That(p.Q<Label>("EraseText").text, Is.EqualTo(SettingsAccount.DoneText(false)), "and everything is deleted");
+                Assert.That(desk.Leaves, Is.EqualTo(1), "once");
+            }
+            finally
+            {
+                LobbyHooks.Online = was;
+                Searches.ResetForTests();
+            }
+        }
+
+        [Test]
         public void TheEraseRunsTheDataLanesStepsInTheirOrder()
         {
             // Tools/ported_from/data.txt, carry-over rules 2 and 3: erase_files, CarryOver.EraseCopies,
@@ -973,9 +1016,10 @@ namespace WolfArena.UI.Tests
             Assert.That(said, Does.StartWith(SettingsAccount.LEFT_TEXT).And.Not.Contain("is deleted"));
             Assert.That(files.Exists(GameState.PROFILE_PATH), Is.True);
             Assert.That(SettingsAccount.Left(shut), Does.Contain(GameState.PROFILE_PATH).And.Contain("user://net_identity.key")
-                .And.Contain("user://shader_cache/s.cache").And.Contain("user://settings.json.unreadable-1700000000000"));
-            Assert.That(SettingsAccount.Left(shut), Does.Not.Contain("user://restore_forget.owed").And.Not.Contain("user://notes.txt")
-                .And.Not.Contain("user://logs/godot.log"), "what the erase keeps is not left behind");
+                .And.Contain("user://shader_cache/s.cache").And.Contain("user://settings.json.unreadable-1700000000000")
+                .And.Contain("user://logs/godot.log"));
+            Assert.That(SettingsAccount.Left(shut), Does.Not.Contain("user://restore_forget.owed").And.Not.Contain("user://notes.txt"),
+                "what the erase keeps is not left behind");
             Assert.That(UiLayout.IsVisible(Button(p, "EraseOk")), Is.True);
         }
 

@@ -248,6 +248,30 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
+        public void DeleteMyDataForgetsTheLastMatchsSessionAndItsNotice()
+        {
+            // settings_account.gd forget_everything: Game.session = null, Game.match_notice = []. A match without internet leaves
+            // its session, with the other player's name, until the next one; and what ended the last match waits for the next
+            // lobby: the new guest's.
+            Lan lan = LanHooks.LanService();
+            LanHooks.SetSession(lan);
+            lan.Cloud.Opponent = new GDict { { "id", "x" }, { "name", "SHADOWFOX" } };
+            Arena.MatchNotice = new List<object> { "MATCH ENDED", "SHADOWFOX LEFT" };
+            try
+            {
+                Assert.That(Loading.Session()?.opponent, Is.EqualTo("SHADOWFOX"), "the match card would name the last match's player");
+                SettingsAccount.ForgetEverything();
+                Assert.That(Arena.GameSession, Is.Null, "Game.session");
+                Assert.That(Loading.Session(), Is.Null);
+                Assert.That(GameScenes.TakePendingNotice(), Is.Null, "the new guest's lobby says nothing of the last match");
+            }
+            finally
+            {
+                Arena.MatchNotice = new List<object>();
+            }
+        }
+
+        [Test]
         public void ResetForTestsForgetsTheLanAndItsStep()
         {
             Lan lan = LanHooks.LanService();
