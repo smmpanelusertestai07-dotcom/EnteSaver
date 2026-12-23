@@ -267,6 +267,10 @@ namespace WolfArena.Net.Protocol.Match
         public ref readonly GVec3 Before => ref before;
         /// And where it was a tick earlier still (before the ack's own tick: by YOUR STATE's velocity).
         public ref readonly GVec3 BeforeThat => ref beforeThat;
+        /// How far tick Seq's stance changes moved it to where it fits (player.gd _nudged: 9 cm at most, 0 on nearly every
+        /// tick). Before and BeforeThat moved with it: between two ticks is the fighter's own move alone.
+        public double NudgedX => bodies.NudgeX;
+        public double NudgedZ => bodies.NudgeZ;
         /// The part of the recoil the room adds to the aim (degrees up, and to the left as the yaw counts) after input
         /// tick Seq, and before it: the head's THE RECOIL.
         public double RecoilPitchDeg => recoilPitch;
@@ -702,7 +706,7 @@ namespace WolfArena.Net.Protocol.Match
             Steps++;
             const double dt = FighterMotion.Dt;
             // 1. the input (_look every tick; _input unless frozen)
-            bodies.Nudge = 0;
+            bodies.Nudge = bodies.NudgeX = bodies.NudgeZ = 0;
             m.AimYaw = MatchQuant.YawOf16(t.Yaw);
             if (!frozen) Input(in t);
             else
@@ -764,6 +768,11 @@ namespace WolfArena.Net.Protocol.Match
                 TurnProne(dt);
                 m.ProneYaw = bodyYaw;
                 m = FighterMotion.Step(m, world);
+            }
+            if (bodies.Nudge > 0)
+            {
+                before = new GVec3((float)(before.x + bodies.NudgeX), before.y, (float)(before.z + bodies.NudgeZ));
+                beforeThat = new GVec3((float)(beforeThat.x + bodies.NudgeX), beforeThat.y, (float)(beforeThat.z + bodies.NudgeZ));
             }
             if (m.OnWall || m.OnCeiling) WallSteps++;
             int i = Slot(seq);
@@ -1069,6 +1078,8 @@ namespace WolfArena.Net.Protocol.Match
 
         /// How far this tick's stance changes moved the fighter (m.nudge): bodies.js zeroes it as the tick begins.
         public double Nudge;
+        /// And where to, all of them together.
+        public double NudgeX, NudgeZ;
         /// The side the fighter takes off a body it is right on top of (initBody's salt: its slot's own).
         public double Salt = 7;
         /// The times the rules moved the fighter (bodies.js pushes).
@@ -1555,6 +1566,8 @@ namespace WolfArena.Net.Protocol.Match
             if (at.Equals(m.Position)) return;
             double dx = at.x - m.Position.x, dz = at.z - m.Position.z;
             Nudge += Math.Sqrt(dx * dx + dz * dz);
+            NudgeX += dx;
+            NudgeZ += dz;
             m.Position = at;
             m.Velocity = new GVec3(0f, m.Velocity.y, 0f);
             Pushes++;

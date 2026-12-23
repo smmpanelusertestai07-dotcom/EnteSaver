@@ -204,6 +204,66 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(p.Replays, Is.EqualTo(1 + 28), "one for each snapshot");
         }
 
+        // fighter.gd _ease_off (EASE_S) and player.gd _nudged: lying down right beside cover the rules move the fighter a few
+        // centimetres to where it fits. It is there on that tick; the drawing, body and camera, starts from where it was and
+        // eases over within a quarter of a second, and no snapshot starts it again.
+        [Test]
+        public void ANudgeForRoomIsDrawnOverAQuarterOfASecond([Values(true, false)] bool snapshots)
+        {
+            MotionWorld w = Floor();
+            w.AddBox(new GVec3(1.46f, 1.5f, 0f), new GVec3(1f, 1.5f, 6f), 0f);     // a wall to its right, 0.46 m from its middle
+            MatchOwnFighter own = Predicting(w, out MatchPrediction p);
+            MatchInputTick lie = Tick(0, 0, 0, MatchStance.Prone);
+            MatchSelf me = Me(0, 0);
+            double t0 = 1000, by = 0;
+            for (uint i = 0; i < 24; i++)
+            {
+                uint seq = 10 + i;
+                double now = t0 + i * FrameMs, was = own.X;
+                own.Sent(seq, in lie, now);
+                own.Advance(now, 0);
+                if (i == 0)
+                {
+                    by = own.TruthX;
+                    TestContext.WriteLine("moved by " + F(by) + " m");
+                    Assert.That(p.State.Stance, Is.EqualTo(Stance.Prone));
+                    Assert.That(-by, Is.InRange(0.04, 0.09), "NUDGE_MAX: moved off the wall, no farther");
+                    Assert.That(own.X, Is.EqualTo(0).Within(1e-6), "drawn where it was");
+                    own.Sent(seq, in lie, now);         // (the clock gives a tick again)
+                    own.Advance(now, 0);
+                    Assert.That(own.X, Is.EqualTo(0).Within(1e-6), "no second ease");
+                }
+                Assert.That(own.TruthX, Is.EqualTo(by), "moved once");
+                // smoothstep's steepest, 1.5 / EASE_S, in a frame
+                Assert.That(Math.Abs(own.X - was), Is.LessThan(-by * 1.5 * FrameMs / 250 + 1e-6), "frame " + i);
+                double t = Math.Min((now - t0) / 250, 1), left = 1 - t * t * (3 - 2 * t);
+                Assert.That(own.X, Is.EqualTo(by - by * left).Within(1e-6), "frame " + i + ": _draw_offsets' smoothstep");
+                Assert.That(own.Z, Is.EqualTo(0).Within(1e-6));
+                if (snapshots && i % 2 == 1)
+                {
+                    // an honest room, 6 ticks behind the phone: before the nudge's tick, then after it
+                    if (seq - 6 >= 10)
+                    {
+                        me.X = by;
+                        me.Stance = MatchStance.Prone;
+                        me.StanceLockS = Math.Max(FighterMotion.StanceTime(Stance.Prone) - (seq - 6 - 10) * FighterMotion.Dt, 0);
+                    }
+                    double x = own.X;
+                    own.OnSnapshot(in me, seq - 6, MatchPhase.Fight, now);
+                    Assert.That(own.X, Is.EqualTo(x).Within(1e-6), "frame " + i + ": the snapshot moves nothing");
+                }
+            }
+            Assert.That(own.X, Is.EqualTo(own.TruthX), "there, to the bit");
+            Assert.That(own.Corrections, Is.EqualTo(0));
+
+            // moved by the room while it eases: a cut, the ease with it
+            own.Sent(34, Tick(0, 0), 2000);
+            own.Sent(35, in lie, 2016);
+            own.OnSnapshot(Me(-20, 5, moved: true), 35, MatchPhase.Fight, 2020);
+            Assert.That(own.X, Is.EqualTo(-20));
+            Assert.That(own.Z, Is.EqualTo(5));
+        }
+
         [Test]
         public void ThePushOfTheRoomIsSmoothedOver100MsAndOverTwoMetresOrMovedByTheRoomACut()
         {

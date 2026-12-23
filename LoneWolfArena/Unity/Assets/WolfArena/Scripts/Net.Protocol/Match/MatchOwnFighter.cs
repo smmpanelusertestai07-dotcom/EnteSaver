@@ -31,6 +31,11 @@
 // two physics ticks: a blend, up to one tick behind the truth and never past it (a fraction under 0, the picture's time
 // a little before the tick's: between the two places before). Without a fraction (1) it is the truth.
 //
+// A NUDGE FOR ROOM. Lying down, crouching or standing up right beside cover, the body rules move the fighter up to 9 cm to
+// where it fits, on that very tick. The drawing (body and camera: X, Y, Z) starts from where it was and eases there over
+// EaseMs, as fighter.gd's _ease_off and player.gd's drawn_position do; the places between two ticks move with the nudge
+// (player.gd _nudged), and a snapshot's replay of the same tick starts no second one.
+//
 // Zero allocations: numbers only (the prediction's too).
 using System;
 using WolfArena.Core;
@@ -45,6 +50,8 @@ namespace WolfArena.Net.Protocol.Match
         public const double SmoothMs = 100;
         /// The recoil's (RecoilPitchDeg): half as long, for the shots of a burst go along it.
         public const double RecoilSmoothMs = 50;
+        /// What a nudge for room left between the drawing and the fighter eases out over this (fighter.gd EASE_S), smoothly.
+        public const double EaseMs = 250;
         /// A difference over this is a cut, not a slide (the design's 2 m).
         public const double CutMetres = 2;
 
@@ -57,6 +64,9 @@ namespace WolfArena.Net.Protocol.Match
         double ox, oy, oz;          // the offset smoothed out (shown less truth, when the correction came)
         double offsetAt;            // when it came (the phone's ms)
         bool offsetOn;
+        double ex, ez, easeAt;      // what the last nudge left (drawn less where it fits), and when (_ease_from, _ease_t)
+        uint easeSeq;               // the input tick it was on
+        double easeX, easeZ;        // what is left of it in X and Z (_ease_off)
         // the recoil the room adds to the aim, degrees: after the newest tick, before it, and its own offset
         double rp, ry, rpBefore, ryBefore, rpOff, ryOff, recoilAt;
         readonly MatchPrediction prediction;
@@ -115,7 +125,8 @@ namespace WolfArena.Net.Protocol.Match
         public double TruthY => ty;
         public double TruthZ => tz;
 
-        /// What the screen shows now differs from where it goes toward by this (0 once the smoothing is done).
+        /// What the screen shows now differs from where it goes toward by this (0 once the smoothing is done), a nudge's
+        /// ease aside.
         public double OffsetNow { get; private set; }
 
         /// The fighter's stance, floor, velocity (m/s, Godot's space), run and sight as the screen draws them: the
@@ -154,6 +165,8 @@ namespace WolfArena.Net.Protocol.Match
             ox = oy = oz = 0;
             offsetAt = 0;
             offsetOn = false;
+            ex = ez = easeAt = easeX = easeZ = 0;
+            easeSeq = MatchProtocol.NoSeq;
             X = Y = Z = 0;
             OffsetNow = 0;
             Corrections = Cuts = MovedByRoom = 0;
@@ -171,6 +184,7 @@ namespace WolfArena.Net.Protocol.Match
             has = false;
             Predicted = false;
             AckSeq = MatchProtocol.NoSeq;
+            easeSeq = MatchProtocol.NoSeq;
         }
 
         /// A new socket's WELCOME (OnWelcome), which also gives the prediction the room's rules.
@@ -225,6 +239,16 @@ namespace WolfArena.Net.Protocol.Match
             ty = p.Position.y;
             tz = p.Position.z;
             Befores();
+            double nx = prediction.NudgedX, nz = prediction.NudgedZ;
+            if ((nx != 0 || nz != 0) && seq != easeSeq)     // (the same tick given again: eased already)
+            {
+                // fighter.gd set_stance: _ease_from = _ease_off + here - to
+                double left = EaseLeft(nowMs);
+                ex = ex * left - nx;
+                ez = ez * left - nz;
+                easeAt = nowMs;
+                easeSeq = seq;
+            }
             rp = prediction.RecoilPitchDeg;
             ry = prediction.RecoilYawDeg;
             rpBefore = prediction.RecoilPitchBeforeDeg;
@@ -297,7 +321,7 @@ namespace WolfArena.Net.Protocol.Match
                 return;
             }
             // what the screen shows at this moment, before the truth moves
-            double sx = X, sy = Y, sz = Z;
+            double sx = X - easeX, sy = Y, sz = Z - easeZ;
             if (has && offsetOn) Shown(nowMs, out sx, out sy, out sz);
             me = s;
             has = true;
@@ -315,6 +339,7 @@ namespace WolfArena.Net.Protocol.Match
                 Cuts++;
                 ox = oy = oz = 0;
                 offsetOn = false;
+                ex = ez = 0;
             }
             else if (d > 0)
             {
@@ -346,15 +371,25 @@ namespace WolfArena.Net.Protocol.Match
                 return;
             }
             Shown(nowMs, out double x, out double y, out double z);
-            X = x;
+            double left = EaseLeft(nowMs);
+            easeX = ex * left;
+            easeZ = ez * left;
+            X = x + easeX;
             Y = y;
-            Z = z;
+            Z = z + easeZ;
             double kept = RecoilKept(nowMs);
             RecoilPitchDeg = rp - (rp - rpBefore) * RecoilBack + rpOff * kept;
             RecoilYawDeg = ry - (ry - ryBefore) * RecoilBack + ryOff * kept;
             Base(out double bx, out double by, out double bz);
             double dx = x - bx, dy = y - by, dz = z - bz;
             OffsetNow = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
+        // the share of a nudge's offset the drawing still has (fighter.gd _draw_offsets: 1 - smoothstep)
+        double EaseLeft(double nowMs)
+        {
+            double t = (nowMs - easeAt) / EaseMs;
+            return t >= 1 ? 0 : t > 0 ? 1 - t * t * (3 - 2 * t) : 1;
         }
 
         double RecoilBack => Math.Min(1 - fraction, 1);
