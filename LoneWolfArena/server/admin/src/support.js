@@ -30,51 +30,53 @@ const VIEWS = { waiting: 'open', answered: 'answered', closed: 'closed' };
 export const READY = Object.freeze([
   {
     key: 'coins_wait', title: 'COINS NOT THERE YET', topics: ['payment'],
-    words: 'Thank you for writing. A UPI payment sometimes needs a while before we hear of it. The game checks your order by itself for 24 hours: once the payment is found, your coins are added, and TRANSACTIONS on the COINS page shows it.\n\nPlease do not pay again for the same coins. If the money has left your bank and the coins are still not there after 24 hours, write here with the UTR number your UPI app shows for the payment.',
+    text: 'Thank you for writing. A UPI payment sometimes needs a while before we hear of it. The game checks your order by itself for 24 hours: once the payment is found, your coins are added, and TRANSACTIONS on the COINS page shows it.\n\nPlease do not pay again for the same coins. If the money has left your bank and the coins are still not there after 24 hours, write here with the UTR number your UPI app shows for the payment.',
   },
   {
     key: 'order_paid', title: 'ORDER FOUND, COINS ADDED', topics: ['payment'],
-    words: 'We found your payment, and the coins of this order are in your account now. You can see them on the COINS page under TRANSACTIONS. Thank you for waiting, and sorry for the trouble.',
+    text: 'We found your payment, and the coins of this order are in your account now. You can see them on the COINS page under TRANSACTIONS. Thank you for waiting, and sorry for the trouble.',
+    note: 'Send it once the order reads PAID. Not yet? CREDIT THIS ORDER on its page first.',
   },
   {
     key: 'wd_way', title: 'WITHDRAWAL ON ITS WAY', topics: ['withdraw'],
-    words: 'Your withdrawal is on its way. We check each request and pay it by hand to the UPI ID you gave, so it can take up to 3 days. TRANSACTIONS on the COINS page shows PAID once it is sent. If we cannot pay it, your diamonds come back to your account.',
+    text: 'Your withdrawal is on its way. We check each request and pay it by hand to the UPI ID you gave, so it can take up to 3 days. TRANSACTIONS on the COINS page shows PAID once it is sent. If we cannot pay it, your diamonds come back to your account.',
   },
   {
     key: 'wd_upi', title: 'WRONG UPI ID OR NAME', topics: ['withdraw'],
-    words: 'We could not pay your withdrawal: the UPI ID you gave, or the name on it, is not right. Your diamonds are back in your account. Please check your UPI ID in your UPI app, then ask again on the WITHDRAW page. Give only a UPI ID of your own.',
+    text: 'We could not pay your withdrawal: the UPI ID you gave, or the name on it, is not right. Your diamonds are back in your account. Please check your UPI ID in your UPI app, then ask again on the WITHDRAW page. Give only a UPI ID of your own.',
     note: 'REJECT the withdrawal first: only then are the DIAMONDS back.',
   },
   {
     key: 'room_back', title: 'ROOM FEE GIVEN BACK', topics: ['room'],
-    words: 'We looked at your room. It did not end as it should, so your entry fee is back in your account: TRANSACTIONS on the COINS page shows it as REFUND. Sorry for the trouble, and good luck in your next match.',
+    text: 'We looked at your room. It did not end as it should, so your entry fee is back in your account: TRANSACTIONS on the COINS page shows it. Sorry for the trouble, and good luck in your next match.',
+    note: 'FORCE REFUND the room first, if its fees are still held.',
   },
   {
     key: 'recovery', title: 'HOW TO USE THE RECOVERY CODE', topics: ['account'],
-    words: 'To bring your coins and diamonds to a new phone: open COINS on the new phone, go to ACCOUNT and tap RESTORE COINS. Type the recovery code you wrote down: 12 letters, like ABCD-EFGH-JKLM. Your coins and diamonds then move to the new phone, and the account on the old phone closes.\n\nNever send your code to anyone, not even to us: whoever has it can take your coins. We never ask for it.',
+    text: 'To bring your coins and diamonds to a new phone: open COINS on the new phone and tap RESTORE COINS. Type the recovery code you wrote down: 12 letters, like ABCD-EFGH-JKLM. Your coins and diamonds then move to the new phone, and the account on the old phone closes.\n\nNo code written down? As long as you have the old phone, open COINS there and tap GET A NEW CODE.\n\nNever send your code to anyone, not even to us: whoever has it can take your coins. We never ask for it.',
   },
   {
     key: 'update', title: 'UPDATE THE GAME', topics: ['bug', 'other'],
-    words: 'Your game is an older version, and what you describe is put right in the newest one. Please get the update from our website and install it over the game you have. Do not delete the old one first: then your account, your coins and your settings stay.',
+    text: 'Your game is an older version, and what you describe is put right in the newest one. Please get the update from our website and install it over the game you have. Do not delete the old one first: then your account, your coins and your settings stay.',
   },
   {
     key: 'bug', title: 'BUG NOTED, THANK YOU', topics: ['bug'],
-    words: 'Thank you for telling us. We have noted this bug and are looking into it. If it happens again, please write here what you did just before it, on which map or page, and at what time: that helps us to find it faster.',
+    text: 'Thank you for telling us. We have noted this bug and are looking into it. If it happens again, please write here what you did just before it, on which map or page, and at what time: that helps us to find it faster.',
   },
   {
     key: 'delete', title: 'ACCOUNT DELETION', topics: ['privacy', 'account'],
-    words: 'As you asked, we delete your account. Your name, your coins and diamonds, your recovery code and these messages go with it, and nobody can bring them back. Only the list of your payments stays in our books.\n\nWe do it one day after this answer. If you have changed your mind, write here before that. If you open the game again later, it starts as new.',
+    text: 'As you asked, we delete your account. Your coins and diamonds, your recovery code and these messages are gone then, and nobody can bring them back. The records of payments, coins and paid rooms stay in our books.\n\nWe do it one day after this answer. If you have changed your mind, write here before that. If you open the game again later, it starts as new.',
     note: 'Send it first, and press DELETE on the PLAYER page a day later: a deleted account takes its tickets along, so the player could not read it any more.',
   },
   {
     key: 'one_ticket', title: 'PLEASE USE ONE TICKET', topics: [],
-    words: 'You have more than one ticket about the same thing. Please write everything in one of them: then one person sees it all and can help you faster. We close this one and answer you in the other.',
+    text: 'You have more than one ticket about the same thing. Please write everything in one of them: then one person sees it all and can help you faster. We close this one and answer you in the other.',
   },
 ]);
 
 const readyFor = (topic) => {
   const [first, rest] = [READY.filter((r) => r.topics.includes(topic)), READY.filter((r) => !r.topics.includes(topic))];
-  return [...first, ...rest].map(({ key, title, words, note }) => ({ key, title, words, note: note ?? '' }));
+  return [...first, ...rest].map(({ key, title, text, note }) => ({ key, title, text, note: note ?? '' }));
 };
 
 function idOf(v) {
@@ -86,7 +88,7 @@ function idOf(v) {
 // {waiting, answered} (the first page only, else null), list, next}: waiting: the longest wait first;
 // answered and closed: the newest first. A row: {id, pid, name (null: no such account), topic, ref,
 // state, at, since (waiting: since when he waits; else when it was answered or closed), unread (he has
-// not read the answer), closed_by ('': by itself), msgs (how many), who and words (the newest
+// not read the answer), closed_by ('': by itself), msgs (how many), who and text (the newest
 // message, its first PREVIEW characters)}. {off: true} before migration 0022.
 export async function support(cx) {
   const s = cx.url.searchParams;
@@ -105,7 +107,7 @@ export async function support(cx) {
   if (after) w.add(`(t.since ${than} $1 OR (t.since = $1 AND t.id ${than} $2))`, after.n, Number(after.key));
   const reads = [
     db
-      .prepare(`SELECT t.id, t.pid, a.name, t.topic, t.ref, t.state, t.at, t.since, t.unread, t.closed_by, m.who, substr(m.words, 1, ${PREVIEW}) AS words,
+      .prepare(`SELECT t.id, t.pid, a.name, t.topic, t.ref, t.state, t.at, t.since, t.unread, t.closed_by, m.who, substr(m.words, 1, ${PREVIEW}) AS text,
           (SELECT COUNT(*) FROM support_msgs WHERE ticket = t.id) AS msgs
         FROM support_tickets t LEFT JOIN accounts a ON a.id = t.pid
           LEFT JOIN support_msgs m ON m.n = (SELECT MAX(n) FROM support_msgs WHERE ticket = t.id)
@@ -178,11 +180,12 @@ async function aboutOf(cx, { ref, pid }) {
 // unread (answers he has not read), ver and device (his game's version code and his phone, as his
 // newest message said), closed_by, closes_at (answered: when it closes by itself), deleted_at
 // (closed: when it is deleted)}, msgs (its newest TALK_SHOWN, the oldest first: {n, who, admin, at,
-// words}), older (how many more there are), seen (the newest one's n: an answer sends it back),
-// player ({id, name, ver, created, seen, state, deposit, winning, bought_inr, auto_ban, owner_ban};
-// null: no such account), about (aboutOf), others (his OTHERS_SHOWN other tickets, the newest change
-// first), waiting (how many tickets wait, for the menu), max (ANSWER_MAX), ready (READY, those for
-// its topic first)}. {off: true} before migration 0022; 404 "none".
+// text}), older (how many more there are), seen (the newest one's n: an answer sends it back),
+// player ({id, name, ver, created, seen, state, deposit, winning, bought_inr, moved_to, auto_ban, owner_ban};
+// moved_to: the account a recovery code moved him to; null: no such account), about (aboutOf), others
+// (his OTHERS_SHOWN other tickets, the newest change first), waiting (how many tickets wait, for the
+// menu), next (the one of the others that waits longest; 0: none), max (ANSWER_MAX), ready (READY,
+// those for its topic first)}. {off: true} before migration 0022; 404 "none".
 export async function ticket(cx) {
   const id = idOf(Number(cx.url.searchParams.get('id')));
   const db = cx.env.DB;
@@ -191,14 +194,17 @@ export async function ticket(cx) {
   if (!t) throw new HttpError(404, 'none', { msg: 'No such ticket. A ticket goes with its account, and 90 days after it was closed.' });
   const [r, about, cfg] = await Promise.all([
     db.batch([
-      db.prepare(`SELECT n, who, admin, at, words FROM support_msgs WHERE ticket = ?1 ORDER BY n DESC LIMIT ${TALK_SHOWN}`).bind(id),
+      db.prepare(`SELECT n, who, admin, at, words AS text FROM support_msgs WHERE ticket = ?1 ORDER BY n DESC LIMIT ${TALK_SHOWN}`).bind(id),
       db.prepare('SELECT COUNT(*) AS n FROM support_msgs WHERE ticket = ?1').bind(id),
       db
-        .prepare(`SELECT a.id, a.name, a.ver, a.created, a.seen, a.closed, a.blocked, a.coins, a.win_coins, a.bought_paise, ${BANS}
+        .prepare(`SELECT a.id, a.name, a.ver, a.created, a.seen, a.closed, a.blocked, a.moved_to, a.coins, a.win_coins, a.bought_paise, ${BANS}
           FROM accounts a WHERE a.id = ?1`)
         .bind(t.pid, Math.floor(cx.now / 1000)),
       db.prepare(`SELECT id, topic, state, upd FROM support_tickets WHERE pid = ?1 AND id <> ?2 ORDER BY upd DESC, id DESC LIMIT ${OTHERS_SHOWN}`).bind(t.pid, id),
-      db.prepare("SELECT COUNT(*) AS n FROM support_tickets WHERE state = 'open'"),
+      db
+        .prepare(`SELECT COUNT(*) AS n, COALESCE((SELECT id FROM support_tickets WHERE state = 'open' AND id <> ?1 ORDER BY since, id LIMIT 1), 0) AS next
+          FROM support_tickets WHERE state = 'open'`)
+        .bind(id),
     ]),
     aboutOf(cx, t),
     settings(cx.env, cx.now),
@@ -217,12 +223,13 @@ export async function ticket(cx) {
     player: a
       ? {
           id: a.id, name: a.name, ver: a.ver, created: a.created, seen: a.seen, state: stateOf(a), deposit: a.coins - a.win_coins, winning: a.win_coins,
-          bought_inr: inrOf(a.bought_paise), auto_ban: a.auto_ban, owner_ban: a.owner_ban,
+          bought_inr: inrOf(a.bought_paise), moved_to: a.moved_to, auto_ban: a.auto_ban, owner_ban: a.owner_ban,
         }
       : null,
     about,
     others: r[3].results,
     waiting: r[4].results[0].n,
+    next: r[4].results[0].next,
     max: ANSWER_MAX,
     ready: readyFor(t.topic),
   });
@@ -260,7 +267,7 @@ function seenOf(b) {
   return b.seen;
 }
 
-// POST support/answer {id, words, close, seen, op} -> {again, state}: the team's answer: 1 to
+// POST support/answer {id, text, close, seen, op} -> {again, state}: the team's answer: 1 to
 // ANSWER_MAX characters as cleanWords leaves them (plain text with its line breaks); close: the ticket
 // is closed in the same step. seen: the newest message the page showed. The player's lobby counts it
 // as unread. 409 "state": closed, answered or written in since: nothing was sent.
@@ -268,12 +275,12 @@ export async function answerTicket(cx) {
   const b = cx.body;
   const id = idOf(b.id);
   const op = opOf(b);
-  const words = cleanWords(b.words, 1, ANSWER_MAX);
-  if (words === null) throw bad('words', `Write the answer: 1 to ${ANSWER_MAX} characters.`);
+  const text = cleanWords(b.text, 1, ANSWER_MAX);
+  if (text === null) throw bad('text', `Write the answer: 1 to ${ANSWER_MAX} characters.`);
   if (typeof b.close !== 'boolean') throw bad('close', 'Close the ticket: yes or no.');
   const tok = newTok();
-  // ?7 the words, ?8 close
-  const P = [op, tok, cx.now, cx.session.user, id, seenOf(b), words, b.close ? 1 : 0];
+  // ?7 the text, ?8 close
+  const P = [op, tok, cx.now, cx.session.user, id, seenOf(b), text, b.close ? 1 : 0];
   const s = (sql) => stmt(cx.env.DB, sql, P);
   const again = await decide(
     cx, id,

@@ -43,7 +43,7 @@ const open = async (b, id) => {
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return r.body;
 };
-const reply = (b, id, seen, o = {}) => b.post('support/answer', { id, seen, words: 'We are looking into it.', close: false, op: newOp(), ...o });
+const reply = (b, id, seen, o = {}) => b.post('support/answer', { id, seen, text: 'We are looking into it.', close: false, op: newOp(), ...o });
 const shut = (b, id, seen, o = {}) => b.post('support/close', { id, seen, op: newOp(), ...o });
 
 // A ticket straight into the tables (for the lists and what only time makes).
@@ -64,7 +64,7 @@ test('every call needs a login, the two changes also the header of the page', as
   const id = await write(env, p);
   const b = new Browser(env);
   const calls = [
-    ['GET', 'support'], ['GET', `ticket?id=${id}`], ['POST', 'support/answer', { id, seen: 1, words: 'x', close: false, op: newOp() }], ['POST', 'support/close', { id, seen: 1, op: newOp() }],
+    ['GET', 'support'], ['GET', `ticket?id=${id}`], ['POST', 'support/answer', { id, seen: 1, text: 'x', close: false, op: newOp() }], ['POST', 'support/close', { id, seen: 1, op: newOp() }],
   ];
   for (const [m, name, body] of calls) assert.deepEqual(said(await b.api(m, name, body)), [401, 'auth'], name);
   const o = await loggedIn(env);
@@ -99,17 +99,17 @@ describe('the lists', () => {
     let r = (await b.get('support')).body;
     assert.deepEqual([r.on, r.counts, r.next, r.list.map((t) => t.id)], [true, { waiting: 3, answered: 0 }, null, [first, second, third]]);
     assert.deepEqual(r.list[0], {
-      id: first, pid: a.id, name: a.name, topic: 'bug', ref: '', state: 'open', at: T0, since: T0, unread: false, closed_by: '', who: 'me', words: 'And one more word of the first.', msgs: 2,
+      id: first, pid: a.id, name: a.name, topic: 'bug', ref: '', state: 'open', at: T0, since: T0, unread: false, closed_by: '', who: 'me', text: 'And one more word of the first.', msgs: 2,
     });
     for (const id of [first, second]) {
       clock.add(MIN);
       assert.equal((await reply(b, id, (await open(b, id)).seen, { close: id === second })).status, 200);
     }
     clock.add(MIN);
-    assert.equal((await reply(b, third, (await open(b, third)).seen, { words: 'It is there now. <b>Look</b>' })).status, 200);
+    assert.equal((await reply(b, third, (await open(b, third)).seen, { text: 'It is there now. <b>Look</b>' })).status, 200);
     r = (await b.get('support', { view: 'answered' })).body;
     assert.deepEqual([r.counts, r.list.map((t) => [t.id, t.unread, t.who, t.closed_by])], [{ waiting: 0, answered: 2 }, [[third, true, 'team', ''], [first, true, 'team', '']]]);
-    assert.equal(r.list[0].words, 'It is there now. <b>Look</b>');
+    assert.equal(r.list[0].text, 'It is there now. <b>Look</b>');
     r = (await b.get('support', { view: 'closed' })).body;
     assert.deepEqual(r.list.map((t) => [t.id, t.closed_by, t.since]), [[second, 'owner', T0 + 5 * MIN]]);
     assert.deepEqual((await b.get('support')).body.list, []);
@@ -137,7 +137,7 @@ describe('the lists', () => {
     const waiting = await all({ view: 'waiting' });
     assert.deepEqual(waiting.map((t) => t.id), ids);
     assert.deepEqual([waiting[0].name, waiting[1].name], [null, a.name]);
-    assert.equal(waiting[0].words, '\u{1F525}'.repeat(200), 'the start of the newest message');
+    assert.equal(waiting[0].text, '\u{1F525}'.repeat(200), 'the start of the newest message');
     assert.deepEqual((await all({ topic: 'idea' })).map((t) => t.id), ids.filter((_, i) => i % 3 === 0));
     assert.deepEqual((await all({ view: 'closed' })).map((t) => t.id), old.reverse());
     assert.deepEqual((await all({ view: 'answered' })), []);
@@ -158,10 +158,10 @@ describe('a ticket', () => {
     assert.deepEqual(t.ticket, {
       id, pid: p.id, topic: 'account', state: 'open', at: T0, since: T0, unread: 0, ver: 41, device: 'Some Phone 12', closed_by: '', closes_at: 0, deleted_at: 0,
     });
-    assert.deepEqual(t.msgs, [{ n: 1, who: 'me', admin: '', at: T0, words: 'I lost my old phone.\nWhat now?' }]);
-    assert.deepEqual([t.on, t.older, t.seen, t.about, t.others, t.waiting, t.max], [true, 0, 1, null, [], 1, ANSWER_MAX]);
+    assert.deepEqual(t.msgs, [{ n: 1, who: 'me', admin: '', at: T0, text: 'I lost my old phone.\nWhat now?' }]);
+    assert.deepEqual([t.on, t.older, t.seen, t.about, t.others, t.waiting, t.next, t.max], [true, 0, 1, null, [], 1, 0, ANSWER_MAX]);
     assert.deepEqual(t.player, {
-      id: p.id, name: p.name, ver: account.ver, created: T0, seen: T0, state: 'open', deposit: wallet(env, p).deposit, winning: 25, bought_inr: '0.00', auto_ban: null, owner_ban: null,
+      id: p.id, name: p.name, ver: account.ver, created: T0, seen: T0, state: 'open', deposit: wallet(env, p).deposit, winning: 25, bought_inr: '0.00', moved_to: '', auto_ban: null, owner_ban: null,
     });
     // bans that hold, one that is over, one that was lifted; blocked
     const s = Math.floor(Date.now() / 1000);
@@ -182,7 +182,7 @@ describe('a ticket', () => {
     for (let i = 0; i < TALK_SHOWN + 5; i++) env.DB.db.prepare("INSERT INTO support_msgs (ticket, who, at, words) VALUES (?, 'me', ?, ?)").run(id, T0 + i, `Line ${i}`);
     t = await open(b, id);
     assert.deepEqual(t.others.map((x) => x.id), others.slice(2).reverse());
-    assert.deepEqual([t.msgs.length, t.older, t.msgs[0].words, t.msgs.at(-1).words, t.seen], [TALK_SHOWN, 6, 'Line 5', `Line ${TALK_SHOWN + 4}`, t.msgs.at(-1).n]);
+    assert.deepEqual([t.msgs.length, t.older, t.msgs[0].text, t.msgs.at(-1).text, t.seen], [TALK_SHOWN, 6, 'Line 5', `Line ${TALK_SHOWN + 4}`, t.msgs.at(-1).n]);
     env.DB.db.prepare('DELETE FROM accounts WHERE id = ?').run(p.id);
     assert.equal((await open(b, id)).player, null);
     for (const x of ['', '0', '-1', '1.5', 'x', '99999999999999999999']) assert.deepEqual(said(await b.get('ticket', { id: x })), [400, 'bad'], x);
@@ -267,8 +267,8 @@ describe('a ticket', () => {
     assert.equal(READY.length, 10);
     assert.equal(new Set(READY.map((r) => r.key)).size, READY.length);
     for (const r of READY) {
-      assert.equal(cleanWords(r.words, 1, ANSWER_MAX), r.words, r.key);
-      assert.match(r.words, /^[\n -~]+$/, `${r.key}: plain letters`);
+      assert.equal(cleanWords(r.text, 1, ANSWER_MAX), r.text, r.key);
+      assert.match(r.text, /^[\n -~]+$/, `${r.key}: plain letters`);
       assert.match(r.title, /^[A-Z0-9 ,]{3,40}$/, r.key);
       for (const t of r.topics) assert.ok(TOPICS.includes(t), `${r.key}: ${t}`);
     }
@@ -280,7 +280,7 @@ describe('a ticket', () => {
       const fits = READY.filter((r) => r.topics.includes(topic)).map((r) => r.key);
       assert.deepEqual(ready.slice(0, fits.length).map((r) => r.key), fits, topic);
       assert.deepEqual(ready.map((r) => r.key).sort(), READY.map((r) => r.key).sort(), topic);
-      assert.deepEqual(Object.keys(ready[0]), ['key', 'title', 'words', 'note']);
+      assert.deepEqual(Object.keys(ready[0]), ['key', 'title', 'text', 'note']);
     }
   });
 });
@@ -297,7 +297,7 @@ describe('ANSWER and CLOSE', () => {
   test('SEND ANSWER: the player reads it, from THE TEAM; one line in the log that says which ticket, never the words', async () => {
     const { env, p, id, b } = await setup();
     const words = 'We found it.\n\nYour coins are <b>there</b> now & "thank you".';
-    const r = await reply(b, id, (await open(b, id)).seen, { words: `  ${words}  ` });
+    const r = await reply(b, id, (await open(b, id)).seen, { text: `  ${words}  ` });
     assert.deepEqual(r.body, { ok: true, again: false, state: 'answered' });
     const [t] = await mine(env, p);
     assert.deepEqual([t.state, t.unread, t.upd, t.msgs], ['answered', true, T0 + HOUR, [{ who: 'me', at: T0, words: WORDS }, { who: 'team', at: T0 + HOUR, words }]]);
@@ -310,7 +310,7 @@ describe('ANSWER and CLOSE', () => {
     assert.deepEqual([now.ticket.state, now.ticket.unread, now.ticket.closes_at, now.msgs[1].admin, now.waiting], ['answered', 1, T0 + HOUR + AUTO_CLOSE_D * DAY, 'owner', 0]);
     // a second answer in a row, wanted: the page showed the first one
     clock.add(MIN);
-    assert.equal((await reply(b, id, now.seen, { words: 'One more thing.' })).status, 200);
+    assert.equal((await reply(b, id, now.seen, { text: 'One more thing.' })).status, 200);
     assert.deepEqual([await unread(env, p), row(env, id).since], [2, T0 + HOUR + MIN]);
     audit(env);
   });
@@ -351,7 +351,7 @@ describe('ANSWER and CLOSE', () => {
     const { env, p, id, b } = await setup();
     const c = await loggedIn(env, 'helper');
     const { seen } = await open(b, id);
-    const both = await Promise.all([reply(b, id, seen, { words: 'The answer of the one.' }), reply(c, id, seen, { words: 'The answer of the other.' })]);
+    const both = await Promise.all([reply(b, id, seen, { text: 'The answer of the one.' }), reply(c, id, seen, { text: 'The answer of the other.' })]);
     assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
     const late = both.find((r) => r.status === 409).body;
     const first = both[0].status === 200 ? 'owner' : 'helper';
@@ -396,7 +396,7 @@ describe('ANSWER and CLOSE', () => {
     const { env, p, id, b } = await setup();
     const { seen } = await open(b, id);
     for (const [o, field] of [
-      [{ words: '' }, 'words'], [{ words: ' \n \u200b ' }, 'words'], [{ words: 'x'.repeat(ANSWER_MAX + 1) }, 'words'], [{ words: 7 }, 'words'], [{ words: undefined }, 'words'],
+      [{ text: '' }, 'text'], [{ text: ' \n \u200b ' }, 'text'], [{ text: 'x'.repeat(ANSWER_MAX + 1) }, 'text'], [{ text: 7 }, 'text'], [{ text: undefined }, 'text'],
       [{ close: 1 }, 'close'], [{ close: undefined }, 'close'], [{ seen: 0 }, 'seen'], [{ seen: '1' }, 'seen'], [{ id: 0 }, 'id'], [{ id: String(id) }, 'id'], [{ op: 'x' }, 'op'],
     ]) {
       const r = await reply(b, id, seen, o);
@@ -405,17 +405,22 @@ describe('ANSWER and CLOSE', () => {
     assert.deepEqual([...said(await shut(b, id, 'x'))], [400, 'bad']);
     assert.equal(count(env, 'support_msgs'), 1);
     const long = '\u0928'.repeat(ANSWER_MAX);
-    assert.equal((await reply(b, id, seen, { words: `${long}\u202e` })).status, 200);
+    assert.equal((await reply(b, id, seen, { text: `${long}\u202e` })).status, 200);
     assert.equal((await mine(env, p))[0].msgs[1].words, long);
   });
 
-  test('HOME: how many wait and since when', async () => {
+  test('HOME: how many wait and since when; a ticket names the next one that waits', async () => {
     const { env, p, other, id, b } = await setup();
-    await write(env, other);
+    const second = await write(env, other);
+    clock.add(MIN);
+    const third = await write(env, other, { topic: 'idea', words: 'A second thing of mine.' });
+    assert.deepEqual([(await open(b, id)).next, (await open(b, second)).next, (await open(b, third)).next], [second, id, id]);
+    await shut(b, third, (await open(b, third)).seen);
     await write(env, p, { id, words: 'I wait since an hour ago.' });
     assert.deepEqual((await b.get('home')).body.support, { n: 2, since: T0 });
     await reply(b, id, (await open(b, id)).seen);
     assert.deepEqual((await b.get('home')).body.support, { n: 1, since: T0 + HOUR });
+    assert.deepEqual([(await open(b, id)).next, (await open(b, second)).next], [second, 0]);
     const [last] = q(env, "SELECT id FROM support_tickets WHERE state = 'open'");
     await shut(b, last.id, (await open(b, last.id)).seen);
     assert.deepEqual((await b.get('home')).body.support, { n: 0, since: 0 });
