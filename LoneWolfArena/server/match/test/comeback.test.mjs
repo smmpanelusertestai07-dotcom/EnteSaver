@@ -189,6 +189,23 @@ test('walls of the round before are nobody\'s: one that comes back in the next r
   assert.deepEqual(phones[1].last(S.SNAPSHOT).events.map((e) => e.kind), [EV.WALL], 'and no word of the round before');
 });
 
+test('who went out in the round before, and its walls that went: no word of them to one that was away then and comes back in the next', () => {
+  const { host, room, m, phones, knows } = fighting();
+  const id = wall(m, 0, 0, -1.5);
+  play(host, room, phones, 10);
+  drop(room, phones, 1);
+  const here = [phones[0]];
+  byId(m, id).life = 0.1;
+  play(host, room, here, 20);
+  assert.ok(!byId(m, id), 'the wall went');
+  hurt(m, 1, 0);
+  to(host, room, here, PHASE.BREAK);
+  to(host, room, here, PHASE.PREP);
+  back(room, phones, 1);
+  assert.deepEqual(phones[1].last(S.SNAPSHOT).events, []);
+  assert.deepEqual([knows[1].hear(phones[1]).feed, knows[1].all().how], [[], ['up', 'up']]);
+});
+
 test('who is out, knocked or up again: one that comes back in the round has the kill feed it missed, once, in order', () => {
   const { host, room, m, phones, knows } = fighting(3);
   const all = (from = 0) => phones.forEach((p, i) => { if (i >= from && p.open) knows[i].hear(p); });

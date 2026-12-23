@@ -152,6 +152,27 @@ test('a tap wholly in late ticks is one shot, along its own look and at its own 
   assert.deepEqual([yawOf(f), f.stats.shots - n0], [at(3.3), 5], 'held on: the gun\'s own interval');
 });
 
+test('of two taps in one late bunch the newest is fired, along its own look; the newest tick waits six steps at most, whatever comes', () => {
+  const { a, p, f, step } = fighting();
+  step(30);
+  const n0 = f.stats.shots, tap = (yaw) => ({ yaw, pitch: -0.5, buttons: BTN.FIRE }), up = (yaw) => ({ yaw, pitch: -0.5 });
+  send(a, p.nextSeq - 20, [tap(1), up(1), up(1.2), up(1.4), up(1.6), up(1.8), tap(2), up(2.5)]);
+  step();
+  assert.deepEqual([yawOf(f), f.stats.shots - n0], [at(2), 1]);
+  step(20);
+  assert.deepEqual([yawOf(f), f.stats.shots - n0], [at(2.5), 1]);
+  // ten ticks with a press each, more than any hand does: each has its step but the oldest, whose presses go along
+  const s = p.nextSeq - 10, press = (i) => ({ yaw: i / 10, buttons: i ? BTN.JUMP : BTN.WALL });
+  f.walls = 3;
+  send(a, s, [0, 1, 2, 3, 4].map(press));
+  send(a, s + 5, [5, 6, 7, 8, 9].map(press));
+  const walls = f.wallsUsed;
+  step();
+  assert.deepEqual([yawOf(f), f.wallsUsed - walls], [at(0.4), 1]);
+  step(5);
+  assert.equal(yawOf(f), at(0.9));
+});
+
 test('a tap far behind the newest tick is no longer meant: none after half a second of what the line kept', () => {
   const { a, p, f, step } = fighting();
   step(130);
@@ -298,6 +319,14 @@ test('the view of a stand-in is the late tick\'s own, one tick on each time it s
 test('presses in late ticks: once, at most 30 ticks late, as ever; a wall goes up where its own tick looked', () => {
   const { room, a, p, f, step } = fighting();
   step(60);
+  // the bound: 31 ticks late no press is kept, though the tick itself stands in; 30 late it is
+  send(a, p.nextSeq - 31, [{ yaw: 0.5, buttons: BTN.JUMP }]);
+  step(2);
+  assert.deepEqual([yawOf(f), f.m.body.floor], [at(0.5), true], 'none from a tick 31 late');
+  send(a, p.nextSeq - 30, [{ yaw: 0.6, buttons: BTN.JUMP }]);
+  step(2);
+  assert.deepEqual([yawOf(f), f.m.body.vy > 0], [at(0.6), true], 'one from a tick 30 late');
+  step(60);
   f.walls = 3;
   const s = p.nextSeq - 12;
   send(a, s, [{ yaw: 1 }, { yaw: 1.2, buttons: BTN.WALL }, { yaw: 1.4 }, { yaw: 1.6 }]);
@@ -307,9 +336,9 @@ test('presses in late ticks: once, at most 30 ticks late, as ever; a wall goes u
   assert.equal(q.yaw16(w[0].yaw), at(1.2));
   step();
   assert.equal(yawOf(f), at(1.6));
-  send(a, p.nextSeq - 31, [{ buttons: BTN.JUMP }]);
+  send(a, s - 1, [{ buttons: BTN.JUMP }]);
   step(2);
-  assert.ok(f.m.body.floor, 'none from a tick 31 late');
+  assert.ok(f.m.body.floor, 'none from one older than a late tick kept before');
   send(a, p.nextSeq - 8, [{ buttons: BTN.JUMP }, {}]);
   step(2);
   assert.ok(f.m.body.vy > 0, 'a JUMP 8 late');
@@ -368,6 +397,13 @@ test('away: standing still; back on a new socket: still until its own first tick
   a2.input(a2.welcome.nextSeq + 5, [tickOf({ my: 1, yaw: 2.5 }, a2)], room.tick);
   step();
   assert.deepEqual([yawOf(f), p.inp.my], [at(2.5), 1], 'its own late tick stands in');
+  // the line goes before the step a late tick's asks wait for: the wall goes up all the same, as ever; it fires no more
+  f.walls = 3;
+  const up = f.wallsUsed;
+  a2.input(p.nextSeq - 3, [tickOf({ yaw: 2.5, buttons: BTN.WALL }, a2), tickOf({ my: 1, yaw: 2.5, buttons: BTN.FIRE }, a2)], room.tick);
+  room.closed(a2);
+  step(5);
+  assert.deepEqual([f.wallsUsed - up, f.stats.shots - shots, p.inp.my, p.inp.buttons], [1, 0, 0, 0]);
   assert.equal(b.code, null);
   assert.equal(host.tampered.length, 0);
 });
