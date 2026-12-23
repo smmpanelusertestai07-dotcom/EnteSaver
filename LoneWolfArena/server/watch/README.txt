@@ -177,8 +177,9 @@ SETTINGS (all optional, all set with  npx wrangler secret put <NAME>  in this fo
   PER_ADDRESS             how many new accounts one network may make in a day, when the accounts server has another number
                           than its code.
 
-PUTTING IT ONLINE (every command in this folder, server/watch; after the accounts server, the relay, the pay page and the
-migrations of the game's database are live)
+PUTTING IT ONLINE
+  Every command in this folder, server/watch. After the accounts server, the relay, the pay page and the migrations of the
+  game's database are live.
   1. npx wrangler d1 create wa-watch               prints a database_id: it goes into wrangler.toml, binding WATCH
   2. npx wrangler d1 migrations apply wa-watch --remote
   3. npx wrangler deploy                           says the address. Within 15 minutes the first run is there.
@@ -192,6 +193,9 @@ migrations of the game's database are live)
   Later: when the match server at Cloudflare is online, take the # away from its binding MATCH in wrangler.toml and deploy
   again (a binding to a Worker that is not there stops the deploy). Until then the check match says "off", and nobody is told
   when there is no match server.
+  After the game got its database back from a copy (../backup/README.txt RESTORE DRILL): the new database's id goes into
+  wrangler.toml here too, binding DB, then deploy again. Else this Worker goes on watching the old one, where nothing happens
+  any more. It sees by itself that the book is another one and adds it up anew.
   Only one watch: a second one beside it would tell the owner everything twice. The free plan has five crons for the whole
   account; this one takes one of them.
 

@@ -54,6 +54,9 @@ describe('the README', () => {
     const tables = WATCH_MIGRATIONS.flatMap((f) => [...read(`migrations/${f}`).matchAll(/^CREATE TABLE (\w+)/gm)].map((m) => m[1]));
     for (const t of tables) assert.match(files, new RegExp(`\\b${t}\\b`));
   });
+  test('how it is put online says what to do when the game got its database back from a copy', () => {
+    assert.match(part('PUTTING IT ONLINE').join(' ').replace(/ +/g, ' '), /RESTORE DRILL.*binding DB.*deploy again/);
+  });
   test('the table a match server has to fill for the searches is the one the check reads', () => {
     const text = part('WHAT IT CANNOT SEE').join(' ');
     for (const c of ['slot', 'host', 'mode', 'begun', 'seated', 'gone', 'wait_s']) assert.match(text, new RegExp(`\\b${c}\\b`));
