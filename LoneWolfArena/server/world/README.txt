@@ -219,7 +219,7 @@ MORE CORES (--procs N, --cores N)
   hear that the server is full, and the matches that run stay smooth.
   HOW FULL IT IS: https://<host>/<gate>/match, numbers only (rooms, players, busy and late in percent, of each
   process). check.mjs --procs N prints it before and during its matches, plays two for each process, and is
-  not good when one of them took no room; the tools ask it so by themselves.
+  not good when one of them does not run or took no room; the tools ask it so by themselves.
   BY HAND, on any other machine: a line of the table goes into world.env (MATCH_PROCS=3, MATCH_CPUS=3.5 and so
   on; MATCH_FULL_AT=60 there is another number than 70), and
     docker compose -p wolf-world -f world/compose.yaml -f world/many.yaml --env-file world.env up -d

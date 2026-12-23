@@ -48,7 +48,8 @@ export async function standIn({ gate, faults = {} }) {
       res.writeHead(r.statusCode, r.headers);
       r.pipe(res);
     });
-    up.on('error', () => none(res));
+    // (the program behind is not there: "quiet" in ../Caddyfile.common)
+    up.on('error', () => (res.headersSent ? res.destroy() : res.writeHead(502, { 'content-length': 0 }).end()));
     req.pipe(up);
   });
   server.on('upgrade', (req, socket, head) => {

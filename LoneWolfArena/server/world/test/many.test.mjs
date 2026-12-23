@@ -997,6 +997,31 @@ test('the real match server in two processes: each of them takes a room, and the
   assert.deepEqual([await of(`/${GATE}/match`), await of('/state'), await of(`/${GATE}/state`)], [[200, true], [404, false], [404, false]]);
 });
 
+test('a process that does not come up: the check says which one, and one that only needs a moment is waited for', { timeout: 300000 }, async (t) => {
+  const dir = folder();
+  const until = join(dir, 'until');
+  writeFileSync(until, '');
+  writeFileSync(join(dir, 'test.json'), JSON.stringify({ 1: { die: true, until } }));
+  const d = await wholeWorld(t, { MATCH_PROCS: '2', MATCH_DB: join(dir, 'match.db') }, ['match/test/machine_main.mjs', JSON.stringify({ program: join(SERVER, 'match/test/machine_rooms.mjs'), numbers: { MAKE_MS: 60000, PAUSE_MS: 500 } })]);
+  // (the match rooms it cannot know of are not open for that long: that alone would say nothing of the reason)
+  const dead = await d.play({ look: true, procs: 2, patience: 0 });
+  assert.deepEqual(dead.failed, ['the match server runs in 2 processes'], dead.text);
+  assert.match(dead.text, /\nFAIL {2}the match server runs in 2 processes {2}\(it says 2, but process 1 does not run: it ended \d+ times? so far\)\n/);
+  assert.deepEqual((await d.play({ look: true, patience: 0 })).failed, ['every process of the match server runs']);
+  const soon = d.play({ look: true, procs: 2 });
+  setTimeout(() => rmSync(until), 1500);
+  const up = await soon;
+  assert.ok(up.ok, `${up.text}\n${d.lines.join('')}`);
+  assert.match(up.text, /\nPASS {2}the right ways in are open {2}\(200, 101, 101\)\n[^]*\nPASS {2}the match server runs in 2 processes {2}\(it says 2\)\n/);
+  // and a match server that is not there at all has not "one process"
+  d.match.kill('SIGKILL');
+  await new Promise((ok) => (d.match.exitCode !== null || d.match.signalCode ? ok() : d.match.on('exit', ok)));
+  const gone = await d.play({ look: true, procs: 2 });
+  assert.ok(gone.failed.includes('what the match server says of its processes'), gone.text);
+  assert.match(gone.text, /\nFAIL {2}what the match server says of its processes {2}\(HTTP 502\)$/);
+  assert.doesNotMatch(gone.text, /runs in one/);
+});
+
 test('a server that is full for a moment only: the check tries again, as a player does', async () => {
   const says = { new: [], start: [] };
   const asked = [];

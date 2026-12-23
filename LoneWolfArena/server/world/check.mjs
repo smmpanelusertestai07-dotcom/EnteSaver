@@ -18,8 +18,8 @@
 //   processes   a match server that runs its rooms in several processes (many.yaml) says how they are;
 //               one that runs in one says nothing, and then nothing of this is looked at. Two matches
 //               for each process are played at once, a line for each process says its rooms, players,
-//               how busy it is and how late, before and while they are played, and a process that took
-//               none of them is named. --procs: how many there have to be
+//               how busy it is and how late, before and while they are played, and a process that does
+//               not run, or took none of them, is named. --procs: how many there have to be
 //   stored      the result is in the database (--inside: only on the machine itself, where the
 //               world's own status can be asked)
 //
@@ -413,7 +413,8 @@ export async function playMatch(seats, seconds, seed = 1) {
 /** What the match server says of its processes (its GET /state): null when it runs in one and says nothing. */
 async function stateOf(w) {
   const r = await ask(w, 'GET', `/${w.gate}/match`);
-  if (r.status !== 200) return null;
+  if (r.status === 404) return null;
+  if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
   let s = null;
   try {
     s = JSON.parse(r.body);
@@ -480,6 +481,21 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
   }
   if (!step('the world answers', st?.ok === true, st ? `after ${Math.round((Date.now() - t0) / 1000)} s` : last)) return out;
 
+  // (what the match server says of its processes, when it has several. One that is only starting is waited for:
+  // until all of them are there, it cannot say of a match room that it does not know it)
+  let has = null;
+  let silent = null;                                // (why it says nothing)
+  let dead = [];
+  try {
+    for (const end = Date.now() + patience; ; await sleep(1000)) {
+      has = await stateOf(w);
+      dead = has?.procs.filter((p) => p.state === 'start') ?? [];
+      if (!dead.length || Date.now() >= end) break;
+    }
+  } catch (e) {
+    silent = e;
+  }
+
   // ---- the ways in
   await ways('every wrong way in: the same empty 404', async () => {
     const list = wrongWays(w.gate).filter(([, , , o]) => !(proxied && o?.headers));
@@ -503,7 +519,8 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
     }
     const big = await ask(w, 'POST', `/${w.gate}/v1/hello`, { body: Buffer.alloc(70000, 32), headers: { 'content-type': 'application/json' } });
     step('a body of more than 64 KB is refused', big.status === 413 && big.body.length === 0, `HTTP ${big.status}`);
-    step('the right ways in are open', good.map((r) => r.status).join() === (proxied ? '200' : '200,101,101'), good.map((r) => r.status).join(', '));
+    const open = (r, i) => r.status === (i ? 101 : 200) || (i === 2 && r.status === 503 && dead.length > 0);
+    step('the right ways in are open', good.every(open), good.map((r) => r.status).join(', '));
     step('no answer says what gave it', [want, big, ...good].every(mute), `headers ${[...new Set([want, big, ...good].flatMap((r) => Object.keys(r.headers)))].join(', ')}`);
   });
   if (!w.tls) skip('HTTP/2 and the certificate', 'this address has no TLS');
@@ -526,14 +543,12 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
   const f = st.cfg?.features ?? {};
   step('money is off, and so is the test mode', st.test_mode === false && ['buy', 'withdraw', 'gift', 'paid'].every((k) => f[k] === false), `features ${Object.keys(f).filter((k) => f[k]).join(', ') || 'none'} on`);
   // ---- the processes of the match server, when it has several
-  let has = null;                                   // (what it said first)
-  let count = 1;
-  await ways('what the match server says of its processes', async () => {
-    has = await stateOf(w);
-    if (has) count = has.procs.filter(lasting).length;
-    if (procs) step(`the match server runs in ${procs} process${procs === 1 ? '' : 'es'}`, has !== null && count === procs, has ? `it says ${count}` : 'it runs in one and says nothing of processes');
-    if (has) say(`      ${count} process${count === 1 ? ' holds' : 'es hold'} the rooms; one that is ${has.full_at} % busy counts as full`);
-  });
+  const count = has ? has.procs.filter(lasting).length : 1;
+  const not = dead.map((p) => `process ${p.n} does not run${p.deaths > 0 ? `: it ended ${p.deaths} time${p.deaths === 1 ? '' : 's'} so far` : ''}`).join('; ');
+  if (silent) step('what the match server says of its processes', false, whyOf(silent));
+  else if (procs) step(`the match server runs in ${procs} process${procs === 1 ? '' : 'es'}`, has !== null && count === procs && !not, has ? `it says ${count}${not ? `, but ${not}` : ''}` : 'it runs in one and says nothing of processes');
+  else if (not) step('every process of the match server runs', false, not);
+  if (has) say(`      ${count} process${count === 1 ? ' holds' : 'es hold'} the rooms; one that is ${has.full_at} % busy counts as full`);
   if (look || proxied) for (const p of has?.procs ?? []) say(lineOf(p));
   if (look) {
     out.ok = out.failed.length === 0;
@@ -611,8 +626,8 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
   };
   if (has) {
     await ways('what the match server says of its processes', async () => {
-      // (one that is just starting, or that a busy machine makes late, takes its rooms a little later)
-      for (const end = Date.now() + patience; ; await sleep(1000)) {
+      // (one that a busy machine makes late takes its rooms a little later; what does not run was waited for above)
+      for (const end = Date.now() + (dead.length ? 0 : patience); ; await sleep(1000)) {
         await lookAt();
         if (seen0?.procs.filter(lasting).every((p) => p.state === 'on') || Date.now() > end) break;
       }
