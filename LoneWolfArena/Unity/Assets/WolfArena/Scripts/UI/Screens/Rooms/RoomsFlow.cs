@@ -43,11 +43,11 @@ namespace WolfArena.UI
         long lookN;                       // _look_n: the room asked about last
 
         /// <summary>How long a paid room's host is looked for before its JOIN says that he is not there (AwaitHost): this many ms after
-        /// the tap, and never before RoomTexts.LOOK_MS after the list began to listen (its cards are still coming then).</summary>
+        /// the tap, and never before RoomTexts.LOOK_MS after the list last began to listen (its cards are still coming then).</summary>
         public const long HOST_WAIT_MS = 1500;
         GDict awaited;                    // the paid card whose host's room card is looked for (null: none)
         Action awaitedThen;               // ... and what goes on once it is there
-        long awaitedUntil, awaitedPage, awaitedN;
+        long awaitedFrom, awaitedPage, awaitedN;
 
         public readonly RoomDraft Draft = new RoomDraft();
         /// <summary>The page the player is on now (a join's answer for another page is dropped: _look_holds).</summary>
@@ -196,7 +196,7 @@ namespace WolfArena.UI
         /// <summary>
         /// Not in Godot (Tools/ported_from/gap_money.txt): `then` once the host of the paid room `pc` has its room card on the list
         /// (Follow); while there is none LOOKING AT ROOM..., and after HOST_WAIT_MS that its host is offline or plays another
-        /// version. A phone that is not on the relay itself has no list: its own line instead.
+        /// version. A phone that is not on the relay itself (when JOIN is tapped, or at the end) has no list: its own line instead.
         /// </summary>
         void AwaitHost(GDict pc, Action then)
         {
@@ -208,7 +208,7 @@ namespace WolfArena.UI
             string code = GV.Str(pc.Get("code", ""));
             bool again = awaited != null && LookHolds(awaitedPage, awaitedN) && GV.Str(awaited.Get("tid", "")) == GV.Str(pc.Get("tid", ""));
             if (!again)                                 // (JOIN tapped again: the look that is on goes on)
-                awaitedUntil = Math.Max(env.Ticks() + HOST_WAIT_MS, link.RoomsListenMs + RoomTexts.LOOK_MS);
+                awaitedFrom = env.Ticks();
             awaited = pc;
             awaitedThen = then;
             awaitedPage = PageId;
@@ -226,7 +226,9 @@ namespace WolfArena.UI
             Action then = awaitedThen;
             bool here = LookHolds(awaitedPage, awaitedN);
             bool there = here && !HostCard(pc).IsEmpty();
-            if (here && !there && env.Ticks() < awaitedUntil)
+            // (asked each time: REFRESH, or the relay lost and back, begins the list anew from nothing)
+            long until = Math.Max(awaitedFrom + HOST_WAIT_MS, link.RoomsListenMs + RoomTexts.LOOK_MS);
+            if (here && !there && env.Ticks() < until)
                 return;
             awaited = null;
             awaitedThen = null;
@@ -235,7 +237,8 @@ namespace WolfArena.UI
             else if (here)
             {
                 long hidden = link.HiddenForTime(env.Ticks());    // (his card may be hidden for this phone's clock: the list's words)
-                view.Note(hidden > 0 ? RoomTexts.ClockText(hidden) : RoomTexts.NoHost(GV.Str(pc.Get("code", ""))));
+                view.Note(!link.Online ? link.OfflineLine
+                    : hidden > 0 ? RoomTexts.ClockText(hidden) : RoomTexts.NoHost(GV.Str(pc.Get("code", ""))));
             }
         }
 

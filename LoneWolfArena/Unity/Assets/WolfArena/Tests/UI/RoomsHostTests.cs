@@ -1224,6 +1224,38 @@ namespace WolfArena.UI.Tests
             Assert.That(link.Calls, Has.None.StartsWith("join:"));
         }
 
+        /// <summary>A paid room's JOIN on a phone that is offline itself says what the phone waits for (RoomsFlow.AwaitHost), only as long as
+        /// it does: online again the line goes, on the paid list and on the free one (a typed ID), whose status line has no other.</summary>
+        [Test]
+        public void TheOfflineLineOfAPaidJoinGoesOnceThePhoneIsOnlineAgain()
+        {
+            var view = Make();
+            CoinsServer();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            foreach (bool paidList in new[] { true, false })
+            {
+                s.Flow.RoomsPaid = paidList;
+                s.Open("rooms");
+                link.Online = false;
+                link.OfflineLine = "CONNECTING...";
+                s.Flow.JoinPaid(PaidCard("444444", 20));
+                Assert.That(s.NoteText, Is.EqualTo("CONNECTING..."), "paid list " + paidList);
+                link.OfflineLine = "NO INTERNET: RETRYING... TRAINING STILL WORKS";
+                RoomsHost.Process(view, RoomsHost.REFRESH_S * 1.1);
+                Assert.That(s.NoteText, Is.EqualTo(link.OfflineLine), "what it waits for now, paid list " + paidList);
+                link.Online = true;
+                RoomsHost.Process(view, RoomsHost.REFRESH_S * 1.1);
+                Assert.That(s.NoteText, Is.EqualTo(""), "online again, paid list " + paidList);
+
+                link.Online = false;
+                s.Flow.JoinPaid(PaidCard("444444", 20));
+                s.Open("rooms");
+                Assert.That(s.NoteText, Is.EqualTo(paidList ? link.OfflineLine : ""), "the page opened again has no note, paid list " + paidList);
+                link.Online = true;
+            }
+        }
+
         /// <summary>
         /// audit_money F10 (lobby_friends.gd _pay_entry: LobbyCoins.confirm_fee(lobby, ...)): a PAID CUSTOM room's JOIN asks its
         /// ENTRY FEE with the coins lane's question (FeeHead, FeePool, FeeText, FeeLine: the one that follows the wallets) in the

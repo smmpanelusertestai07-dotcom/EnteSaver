@@ -72,11 +72,13 @@ Where this port differs, and why:
     FOUND and gets the fee back once the server closed the room. A paid room is always PUBLIC, so a host who can let a player
     in has his room card on the relay's list. Here JOIN (a PAID CUSTOM card's, an invite's, a typed ID's) wants that card
     first: without it the page says LOOKING AT ROOM ... for RoomsFlow.HOST_WAIT_MS (1.5 s, and never before the list has
-    listened for RoomTexts.LOOK_MS), then ITS HOST IS OFFLINE OR PLAYS ANOTHER VERSION; no ENTRY FEE is asked, none is paid and
-    nothing is joined. It is asked once more when the player says yes to the fee. A fee paid already goes on as in Godot
+    listened for RoomTexts.LOOK_MS, from anew when it begins again), then ITS HOST IS OFFLINE OR PLAYS ANOTHER VERSION, or, on a
+    phone that is offline itself, what it waits for, for as long as it does; no ENTRY FEE is asked, none is paid and nothing is
+    joined. It is asked once more when the player says yes to the fee. A fee paid already goes on as in Godot
     (RoomTexts.JoinPaid, NoHost; RoomsFlow.AwaitHost, PayAndJoin, Follow). Tests: Tests/Server/RoomTextsTests.cs
-    Join_Paid_Order_Of_Answers, Tests/UI/RoomsFlowTests.cs Join_Paid_*, A_Host_Who_Went_While_The_Fee_Was_Asked_Gets_No_Fee,
-    Tests/UI/RoomsHostTests.cs APaidRoomWhoseHostIsNotThereIsSaidOnThePageAndAsksNoFee, Tests/App/RoomsIntegrationTests.cs.
+    Join_Paid_Order_Of_Answers, Tests/UI/RoomsFlowTests.cs Join_Paid_*, A_Host_Who_Went_While_The_Fee_Was_Asked_Gets_No_Fee and
+    the two after Join_Paid_Right_After_The_List_Began_To_Listen_Waits_For_It, Tests/UI/RoomsHostTests.cs
+    APaidRoomWhoseHostIsNotThereIsSaidOnThePageAndAsksNoFee and the one after it, Tests/App/RoomsIntegrationTests.cs.
   A PAID ROOM THIS PHONE DOES NOT KNOW   /v1/lobby and /v1/me name the paid room this account is in. When this phone has none (the
     answer to its CREATE or JOIN was lost, the app was ended before its /leave went) Godot waits until that room's own time is
     over, every other paid room answering YOU ARE ALREADY IN A PAID CHALLENGE meanwhile. Here the lobby on screen leaves it

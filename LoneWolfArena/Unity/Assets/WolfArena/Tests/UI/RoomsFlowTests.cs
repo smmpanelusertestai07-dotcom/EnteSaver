@@ -510,6 +510,59 @@ namespace WolfArena.UI.Tests
             NothingPaidOrJoined();
         }
 
+        /// <summary>REFRESH, or the relay lost and back, while a host is looked for: the list begins again from nothing, so he is looked for
+        /// until it had its LOOK_MS again.</summary>
+        [Test]
+        public void A_List_That_Begins_Anew_While_A_Host_Is_Looked_For_Gets_Its_Time_Again()
+        {
+            GDict pc = PaidCardOf("444444", 20);
+            flow.JoinPaid(pc);
+            After(1000);
+            link.RoomsListenMs = now;                          // (every room card comes again from here on)
+            After(RoomTexts.LOOK_MS - 1);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING }), "still looking");
+            link.Listed.Add(Room("444444"));
+            After(1);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, "fee:20" }), "his card came with the others: JOIN goes on");
+
+            link.Listed.Clear();
+            view.Log.Clear();
+            flow.JoinPaid(pc);
+            After(500);
+            link.RoomsListenMs = now;
+            After(RoomTexts.LOOK_MS - 1);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING }));
+            After(1);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, NO_HOST }), "no card of his in the new list either");
+            NothingPaidOrJoined();
+        }
+
+        /// <summary>This phone itself goes off the relay while it looks: it can not know whether the host is there, so its own line is said
+        /// at the end; back in time, the look goes on.</summary>
+        [Test]
+        public void A_Phone_That_Goes_Offline_While_It_Looks_Says_That_Not_That_The_Host_Is_Gone()
+        {
+            GDict pc = PaidCardOf("444444", 20);
+            flow.JoinPaid(pc);
+            After(400);
+            link.Online = false;
+            After(RoomsFlow.HOST_WAIT_MS);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, "note:CONNECTING..." }));
+            NothingPaidOrJoined();
+
+            link.Online = true;
+            view.Log.Clear();
+            flow.JoinPaid(pc);
+            After(400);
+            link.Online = false;
+            After(400);
+            link.Online = true;
+            link.RoomsListenMs = now;
+            link.Listed.Add(Room("444444"));
+            After(400);
+            Assert.That(view.Log, Is.EqualTo(new[] { LOOKING, "fee:20" }));
+        }
+
         /// <summary>JOIN tapped again meanwhile does not begin the look anew; another room asked for, another page or a popup ends it
         /// without a word.</summary>
         [Test]
