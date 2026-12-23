@@ -98,9 +98,10 @@ test('each Worker gets what it needs: no address of its own, no log, the world\'
 test('the game\'s settings are read as a machine\'s world reads them, and what is new in them is refused', () => {
   for (const f of ['wrangler.toml', 'relay/wrangler.toml']) {
     const { vars, crons, objects, compatibilityDate } = machineOf(join(SERVER, f));
-    assert.deepEqual(wranglerOf(join(SERVER, f)), { vars, crons, objects, compatibilityDate });
+    assert.deepEqual(wranglerOf(join(SERVER, f)), { vars, crons, objects, compatibilityDate, update: null });
   }
-  assert.deepEqual(wranglerOf(join(SERVER, 'match/wrangler.toml')).objects, { ROOM: 'MatchRoomObject', MM: 'MatchmakerObject' });
+  const match = wranglerOf(join(SERVER, 'match/wrangler.toml'));
+  assert.deepEqual([match.objects, match.update], [{ ROOM: 'MatchRoomObject', MM: 'MatchmakerObject' }, { mode: 'deferred', max_delay: 3600 }]);
   const file = join(dir, 'new.toml');
   for (const more of ['[[kv_namespaces]]\nbinding = "KV"', '[[services]]\nbinding = "PAY"', '[[d1_databases]]\nbinding = "MORE"', 'compatibility_flags = ["x"]', 'what is this']) {
     writeFileSync(file, `name = "wa-api"\ncompatibility_date = "2026-11-01"\n${more}\n`);
