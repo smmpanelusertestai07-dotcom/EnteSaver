@@ -70,6 +70,8 @@ namespace WolfArena.Server
         public const string TITLE = "INBOX";
         public const string EMPTY = "NO MESSAGES YET.";
         public const string EMPTY_SUB = "When something happens with your coins, withdrawals or paid rooms, or the team has news, it comes here.";
+        /// The same while the game's money parts are switched off (then nothing of the game speaks of them).
+        public const string EMPTY_SUB_FREE = "When the team has news for you, it comes here.";
         public const string LOADING = "LOADING...";
         public const string NO_INTERNET = "NO INTERNET: YOUR MESSAGES COULD NOT BE LOADED.";
         public const string FAILED = "YOUR MESSAGES COULD NOT BE LOADED. TRY AGAIN LATER.";

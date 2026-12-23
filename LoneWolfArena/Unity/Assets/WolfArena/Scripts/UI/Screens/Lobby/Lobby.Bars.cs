@@ -22,6 +22,20 @@ namespace WolfArena.UI
         const float LOGO_X = 0.755f;
         float logoW;
 
+        /// <summary>The envelope of the INBOX and SUPPORT, left of FRIENDS (new in Unity: InboxButton).</summary>
+        public InboxButton Letters { get; private set; }
+
+        /// <summary>The logo on a top bar `w` wide: at LOGO_X, or beside the envelope while that stands there
+        /// (InboxButton.LogoPlace). Returns where it is (x, width).</summary>
+        Vector2 PlaceLogo(float w)
+        {
+            float x = w * LOGO_X - logoW * 0.5f;
+            Vector2 at = InboxButton.LogoPlace(w, x, logoW, Letters != null && Letters.Shown);
+            float from = -logoW * 0.5f + (at.x - x);        // (0 more where it stays)
+            UiKit.Anchor(Logo, LOGO_X, 0f, LOGO_X, 0f, from, 6f, from + at.y, 54f);
+            return at;
+        }
+
         public UiButton FriendsButton { get; private set; }
         public UiButton SettingsButton { get; private set; }
         public UiPanel BottomBar { get; private set; }
@@ -104,6 +118,9 @@ namespace WolfArena.UI
             topRight.AddChild(SettingsButton);
             Ping = new PingChip();      // the round trip to the relay, rightmost (net_ping.gd lobby_chip)
             topRight.AddChild(Ping);
+            Letters = new InboxButton(() => LobbyHooks.OpenInbox?.Invoke(this, ""));
+            Letters.ShownChanged += () => PlaceTopTabs(true);       // (the logo makes room for it)
+            root.Add(Letters);
         }
 
         /// <summary>The relay's round trip at the right end of the top bar (NetPing.lobby_chip).</summary>

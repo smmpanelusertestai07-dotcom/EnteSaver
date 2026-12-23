@@ -19,7 +19,7 @@ namespace WolfArena.UI.Tests
         static readonly Dictionary<string, Action<int, int, EveryPage.Look>> ALL = new Dictionary<string, Action<int, int, EveryPage.Look>>
         {
             ["the login and the wardrobe"] = EveryPage.LoginAndWardrobe, ["the lobby and the coins"] = EveryPage.LobbyAndCoins,
-            ["the settings"] = EveryPage.Settings, ["the friends"] = EveryPage.Social,
+            ["the settings"] = EveryPage.Settings, ["the friends"] = EveryPage.Social, ["the inbox"] = EveryPage.Inbox,
             ["the match"] = EveryPage.MatchScreens, ["the rooms"] = EveryPage.Rooms,
         };
 
@@ -117,7 +117,7 @@ namespace WolfArena.UI.Tests
                 EveryPage.AtFirst = null;
             }
             Assert.That(moved, Is.Empty);
-            if (pages != "the settings" && pages != "the match") Assert.That(seen, Is.GreaterThan(10), "it has tables");
+            if (pages != "the settings" && pages != "the match" && pages != "the inbox") Assert.That(seen, Is.GreaterThan(10), "it has tables");
         }
     }
 }

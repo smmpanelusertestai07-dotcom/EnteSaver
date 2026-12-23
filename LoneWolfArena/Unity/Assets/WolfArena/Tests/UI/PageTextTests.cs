@@ -219,6 +219,9 @@ namespace WolfArena.UI.Tests
         public void TheSettingsPagesAreReadable([ValueSource(nameof(SCREENS))] string screen) => Read(EveryPage.Settings, screen);
 
         [Test]
+        public void TheInboxsPagesAreReadable([ValueSource(nameof(SCREENS))] string screen) => Read(EveryPage.Inbox, screen);
+
+        [Test]
         public void TheFriendsPagesAreReadable([ValueSource(nameof(SCREENS))] string screen) => Read(EveryPage.Social, screen);
 
         [Test]

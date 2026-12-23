@@ -488,6 +488,69 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        /// The lobby with its envelope, and the page INBOX and SUPPORT behind it: every state of its two tabs, a message to the team
+        /// about each topic, a talk.
+        public static void Inbox(int w, int h, Look look)
+        {
+            const long NOW = FakeInboxLink.NOW, DAY = FakeInboxLink.DAY;
+            // (the longest title and text of a message, and the longest words of a player: NotesRules, SupportRules)
+            string title = new string('W', NotesRules.TITLE_MAX), body = new string('W', NotesRules.BODY_MAX), words = new string('W', SupportRules.WORDS_MAX);
+            string lines = string.Join("\n", LONG, LONG, LONG).Substring(0, 400);
+            using var screen = new InboxScreen(w, h);
+            FakeInboxLink link = screen.Link;
+            void On(string page, Action open) => Page(page, screen.Window, look, () =>
+            {
+                open();
+                return screen.Modal;
+            });
+
+            link.InboxUnread = 50;
+            link.SupportUnread = 10;
+            screen.Lobby.Letters.Follow();
+            Page("LOBBY with letters", screen.Window, look, () => screen.Lobby);
+
+            link.NotesSaid = FakeInboxLink.NoNotes("net", 0);
+            On("INBOX no internet", () => screen.Open(InboxPage.INBOX));
+            link.NotesSaid = FakeInboxLink.NotesOf(0, 0);
+            On("INBOX empty", () => screen.Open(InboxPage.INBOX));
+            link.NotesSaid = FakeInboxLink.NotesOf(9, 9, FakeInboxLink.Note("n9", title, body, "tx", NOW - DAY, false), FakeInboxLink.Note("n8", LONG, LONG, "update", NOW - 2 * DAY, false),
+                FakeInboxLink.Note("n7", title, body, "", NOW - 3 * DAY), FakeInboxLink.Note("n6", "A", "B", "", NOW - 40 * DAY));
+            On("INBOX messages", () => screen.Open(InboxPage.INBOX));
+
+            foreach (var (state, err, code) in new[] { ("off", "off", 404), ("blocked", "blocked", 403), ("no internet", "net", 0) })
+            {
+                link.ListSaid = FakeInboxLink.NoList(err, code);
+                On("SUPPORT " + state, () => screen.Open(InboxPage.SUPPORT));
+            }
+            var asked = new List<GDict>();
+            foreach (var (topic, state, about) in new[] { ("privacy", "answered", ""), ("other", "open", ""), ("withdraw", "open", FakeInboxLink.WITHDRAWAL), ("room", "closed", FakeInboxLink.ROOM) })
+                asked.Add(FakeInboxLink.Ticket(asked.Count + 1, topic, state, asked.Count == 0, about,
+                    FakeInboxLink.Me(NOW - 3 * DAY, lines), FakeInboxLink.Team(NOW - 2 * DAY, words), FakeInboxLink.Me(NOW - DAY, words)));
+            link.ListSaid = FakeInboxLink.ListOf(5, asked.ToArray());
+            On("SUPPORT questions", () => screen.Open(InboxPage.SUPPORT));
+            On("SUPPORT talk", () => screen.Talk(1));
+            On("SUPPORT all questions", () =>
+            {
+                screen.Open(InboxPage.SUPPORT);
+                screen.Tap("SupportAll");
+            });
+            On("SUPPORT closed talk", () => screen.Tap("SupportRow_4"));
+
+            link.ListSaid = FakeInboxLink.ListOf(5);
+            link.Tx = FakeInboxLink.SomeMoney();
+            On("SUPPORT first question", () => screen.Open(InboxPage.SUPPORT));
+            foreach (KeyValuePair<string, string> topic in SupportRules.TOPICS)
+                On("SUPPORT " + topic.Value, () => screen.Form(topic.Key));
+            On("SUPPORT not sent", () =>
+            {
+                link.SentSaid = FakeInboxLink.NotSent("net", 0);
+                screen.Type(words);
+                screen.Tap("SupportSend");
+            });
+            link.ListSaid = FakeInboxLink.ListOf(5, asked[1], asked[2]);
+            On("SUPPORT two questions wait", () => screen.Form("bug"));
+        }
+
         static GDict Played(string result, string mode, string enemy, string id, long score, long enemyScore, long t) => new GDict
         {
             ["result"] = result, ["mode"] = mode, ["enemy"] = enemy, ["id"] = id, ["score"] = score, ["enemy_score"] = enemyScore,

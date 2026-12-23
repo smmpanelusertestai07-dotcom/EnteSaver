@@ -158,7 +158,7 @@ namespace WolfArena.Server
             },
             ["account"] = new[]
             {
-                "A new phone, or a new install? Your recovery code brings your coins and diamonds: COINS, RESTORE COINS.",
+                "A new phone, or a new install? Your recovery code brings your coins back: COINS, RESTORE COINS.",
                 "No code written down? While you still have the old phone: COINS, GET A NEW CODE.",
                 "Never give your recovery code to anybody. We never ask for it.",
             },
