@@ -125,8 +125,11 @@ PATCHES = {
 # --- marks on the body: body key -> [(what, the side it is seen from, the outline, how deep, the
 # cloth)]. The outline: its corners in centimetres as seen straight from that side (SIDES: along the
 # body's x, to its left, or z, to its front, and up; from under it: x and z), how deep: from and to
-# along the look (cm), so what lies behind or in front is left alone. Of that, one piece of the mesh
-# is painted: the one most of the outline lies on (a stud or a draw-string over the cloth stays).
+# along the look (cm), so what lies far behind or in front is left alone. Of that, one part of the
+# surface is painted, one that hangs together facing the look: of those that hold PART_SHARE of the
+# outline's biggest part or more, the nearest (the shoe's tongue, not the sock behind it; a stud or a
+# draw-string over the cloth stays), and of it what is not hidden BEHIND_M or more behind itself (the
+# hem tab, not the trousers it hangs over; the tongue, not its rolled top's back).
 # The cloth (CLOTHS): the texels in the outline that are not of it are the mark; they and PATCH_GROW
 # texels round them take the cloth's colour round them on the body (body_fill: the cloth's texels
 # within CLOTH_M of the mark), at the outline's own edge running out over EDGE_M (where it crosses the
@@ -138,6 +141,8 @@ SIDES = {"front": (0, 1, 2, 1.0), "back": (0, 1, 2, -1.0), "left": (2, 1, 0, 1.0
 CLOTH_M = 0.012
 EDGE_M = 0.0015
 LEFT_SHARE = 0.015
+PART_SHARE = 0.25
+BEHIND_M = 0.015
 OUTER_L, INNER_L, INNER_R, OUTER_R = (21.0, 40.0), (10.0, 21.0), (-21.0, -10.0), (-40.0, -21.0)   # (the shoes)
 FRONT, TOE, HEEL, UNDER = (5.0, 20.0), (3.0, 20.0), (-20.0, 3.0), (-3.0, 8.0)
 ON_BODY = {
@@ -247,20 +252,19 @@ class Body:
         for k in range(joints.shape[1]):
             np.add.at(self.w, (np.arange(len(self.pos)), joints[:, k]), weights[:, k])
         self.names = list(names)
-        self._pieces = None
+        self._places = None
         self._covered = {}
 
-    @property
-    def pieces(self):
-        """Each triangle's piece of the mesh: those that hang together by their corners' places (a seam
-        of the map splits a corner in two at one place)."""
-        if self._pieces is None:
-            _, at = np.unique(np.round(self.pos / 2e-5).astype(np.int64), axis=0, return_inverse=True)
-            t = at.reshape(-1)[self.tris]
-            n = int(t.max()) + 1
-            joined = coo_matrix((np.ones(2 * len(t)), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), shape=(n, n))
-            self._pieces = connected_components(joined, directed=False)[1][t[:, 0]]
-        return self._pieces
+    def parts(self, tris):
+        """The parts of the surface that some triangles (their numbers) make: a number for each of them,
+        the same for those that hang together by their corners' places (a seam of the map splits a corner
+        in two at one place)."""
+        if self._places is None:
+            self._places = np.unique(np.round(self.pos / 2e-5).astype(np.int64), axis=0, return_inverse=True)[1].reshape(-1)
+        t = self._places[self.tris[tris]]
+        n = int(self._places.max()) + 1
+        joined = coo_matrix((np.ones(2 * len(t)), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), shape=(n, n))
+        return connected_components(joined, directed=False)[1][t[:, 0]]
 
     @classmethod
     def from_glb(cls, glb_path):
@@ -613,6 +617,21 @@ def to_outline(q, corners):
     return best
 
 
+def behind(q, depth, corners, depths):
+    """Which points (their places across the look (n, 2), how near they are to the looker (n)) lie
+    BEHIND_M or more behind one of some triangles (their corners' places (m, 3, 2) and nearness (m, 3))."""
+    out = np.zeros(len(q), bool)
+    for c, d in zip(corners, depths):
+        m = np.array([c[1] - c[0], c[2] - c[0]]).T
+        at = np.nonzero(~out & (q >= c.min(0)).all(1) & (q <= c.max(0)).all(1))[0]
+        if len(at) == 0 or abs(np.linalg.det(m)) < 1e-12:
+            continue
+        s = np.linalg.solve(m, (q[at] - c[0]).T).T
+        over = (s >= 0.0).all(1) & (s.sum(1) <= 1.0) & (d[0] + s @ (d[1:] - d[0]) - depth[at] >= BEHIND_M)
+        out[at[over]] = True
+    return out
+
+
 def on_body_texels(key, body, img):
     """A body's ON_BODY marks on its base colour map: [(what, the texels to paint (n, 2), their places
     on the body, how much of the paint each takes (1, less at the outline's edge), the cloth's texels
@@ -633,8 +652,13 @@ def on_body_texels(key, body, img):
         within = in_outline(p[:, (iu, iv)], cm)
         if not within.any():
             raise SystemExit("%s: nothing of the body under %s" % (key, what))
-        piece = body.pieces[t]
-        main = piece == np.bincount(piece[within]).argmax()
+        facing = np.unique(t)
+        part = body.parts(facing)[np.searchsorted(facing, t)]
+        held = np.bincount(part[within])
+        large = np.nonzero(held >= PART_SHARE * held.max())[0]
+        main = part == max(large, key=lambda k: sgn * p[within & (part == k), iw].mean())
+        c = body.pos[body.tris[np.unique(t[main])]]
+        main[main] = ~behind(p[main][:, (iu, iv)], sgn * p[main, iw], c[:, :, (iu, iv)], sgn * c[:, :, iw])
         px, p, within = px[main], p[main], within[main]
         beside = ndimage.binary_dilation(texel_mask(px, size), np.ones((3, 3), bool)) & ~body.covered(size)
         bx = np.argwhere(beside)[:, ::-1]

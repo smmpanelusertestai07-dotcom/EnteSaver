@@ -22,7 +22,8 @@ extends RefCounted
 ##   are the cloth's black (DARK_BOXES). GOLD STRIKE's shoes had the check on their yellow panels, and
 ##   all four bodies had other things that look like a brand's letters or a logo (on the jackets, the
 ##   cap, the key tag, the shoes' tongues, heels and soles, a thigh, the hem tabs): the cloth is plain
-##   there (PAINTED_SPOTS: a square in the middle of each), and NIGHT ALPHA's do not glow either.
+##   there (PAINTED_SPOTS: a square in the middle of each), NIGHT ALPHA's do not glow either, and what
+##   lies hidden behind them (a sock behind a tongue) is as it was (KEPT_SPOTS).
 ##   Read from the files, without the renderer.
 
 const DIR := "res://assets/character/meshy/"
@@ -63,11 +64,11 @@ const PAINTED_SPOTS := {
 		[396, 556, 3, "dfb64e", "the check, left shoe's inner side"],
 		[1199, 516, 3, "e1b84e", "the check, right shoe's inner side"],
 		[1458, 1182, 3, "eab932", "the check, right shoe's outer side"],
-		[1018, 156, 3, "2d2e2a", "the badge on the cap's front"],
+		[1018, 156, 3, "2e302c", "the badge on the cap's front"],
 		[646, 845, 3, "141919", "the script on the right chest"],
 		[893, 194, 3, "d6a815", "the letters on the key tag"],
 		[605, 108, 3, "edc87c", "the badge on the left tongue"],
-		[974, 97, 3, "ebc66f", "the badge on the right tongue"],
+		[974, 97, 3, "ebc66e", "the badge on the right tongue"],
 	],
 	"orange": [
 		[216, 188, 3, "626269", "the check's strip on the left shoe's outer panel"],
@@ -76,9 +77,9 @@ const PAINTED_SPOTS := {
 		[1775, 1346, 3, "5f616b", "the check's strip on the right shoe's outer panel"],
 		[1295, 1084, 3, "040406", "the letters down the right thigh"],
 		[293, 1580, 3, "aaa9bc", "the strokes under the chest pocket"],
-		[275, 84, 3, "b95516", "the badge on the left tongue"],
-		[498, 138, 3, "b15013", "the badge on the right tongue"],
-		[1284, 1728, 3, "c8500b", "the letters on the left hem tab"],
+		[1474, 984, 3, "be5619", "the badge on the left tongue"],
+		[1451, 146, 3, "b14e11", "the badge on the right tongue"],
+		[31, 1581, 3, "cc540f", "the letters on the left hem tab"],
 		[1908, 179, 3, "cb540f", "the letters on the right hem tab"],
 	],
 	"purple": [
@@ -90,7 +91,7 @@ const PAINTED_SPOTS := {
 	],
 	"hero_75": [
 		[523, 488, 3, "151515", "the script on the right chest"],
-		[435, 741, 3, "121315", "the crown on the left chest"],
+		[435, 741, 3, "131416", "the crown on the left chest"],
 		[1203, 566, 3, "17181c", "the script on the left ankle"],
 		[1427, 1686, 3, "242527", "the script inside the left ankle"],
 		[1347, 1546, 3, "1a1a1d", "the script inside the right ankle"],
@@ -99,19 +100,36 @@ const PAINTED_SPOTS := {
 		[1564, 1838, 3, "313236", "the crown on the right heel"],
 		[1891, 1527, 3, "171b1e", "the label on the left heel"],
 		[1556, 1911, 3, "17181a", "the label on the right heel"],
-		[1607, 40, 3, "d4d4d2", "the badge on the left tongue"],
+		[1967, 1988, 3, "e1e3e2", "the badge on the left tongue"],
 		[1985, 70, 3, "e1e3e2", "the badge on the right tongue"],
 		[1217, 534, 3, "161719", "the rest of the check behind the left shoe's outer panel"],
 		[1241, 537, 1, "d3d3d3", "the rest of the check in the left shoe's outer panel"],
 		[1411, 1260, 3, "15161a", "the rest of the check behind the right shoe's outer panel"],
 		[1290, 1555, 3, "cfcfce", "the rest of the check in the right shoe's inner panel"],
-		[678, 669, 3, "9d9ea0", "the emblem under the left sole"],
+		[678, 669, 3, "9d9ea1", "the emblem under the left sole"],
 		[1737, 1715, 3, "9a9ea1", "the emblem under the right sole"],
 		[555, 641, 3, "606366", "the letters under the left heel"],
 		[1936, 1170, 3, "5e6265", "the letters under the right heel"],
 	],
 }
 const PAINTED_NEAR := 0.08
+# KEPT_SPOTS (as PAINTED_SPOTS): what lies hidden behind a mark painted over keeps the map's own colour.
+const KEPT_SPOTS := {
+	"yellow": [
+		[1954, 153, 1, "201f1b", "the sock behind the left tongue"],
+		[2016, 786, 1, "24201c", "the sock behind the right tongue"],
+	],
+	"orange": [
+		[468, 170, 3, "0d0200", "the sock behind the left tongue"],
+		[505, 149, 3, "0f0100", "the sock behind the right tongue"],
+		[179, 1947, 3, "000000", "the trousers behind the left hem tab"],
+		[645, 1737, 3, "010000", "the trousers behind the right hem tab"],
+	],
+	"hero_75": [
+		[1611, 48, 1, "525155", "the back of the left tongue's top"],
+		[2025, 1000, 1, "7f8485", "the back of the right tongue's top"],
+	],
+}
 const GLOW_MAX := 0.02            # and of a body's glow map, at the same places
 
 var t: Node
@@ -196,18 +214,29 @@ func _painted(chars: Array) -> void:
 			if glow.is_empty():
 				continue
 		for spot: Array in PAINTED_SPOTS[key]:
-			var want := Color.html(spot[3])
-			var off := 0.0
+			var off := _off(img, spot)
 			var lit := 0.0
 			for dy in range(-spot[2], spot[2] + 1):
 				for dx in range(-spot[2], spot[2] + 1):
-					var c := img.get_pixel(spot[0] + dx, spot[1] + dy)
-					off = maxf(off, maxf(absf(c.r - want.r), maxf(absf(c.g - want.g), absf(c.b - want.b))))
 					if glow != null:
 						var g := glow.get_pixel((spot[0] + dx) * glow.get_width() / img.get_width(), (spot[1] + dy) * glow.get_height() / img.get_height())
 						lit = maxf(lit, maxf(g.r, maxf(g.g, g.b)))
 			_check(off <= PAINTED_NEAR, "%s: plain cloth at (%d, %d), once %s (up to %.2f from the cloth's colour)" % [key, spot[0], spot[1], spot[4], off])
 			_check(lit <= GLOW_MAX, "%s: no glow at (%d, %d), once %s (%.2f)" % [key, spot[0], spot[1], spot[4], lit])
+		for spot: Array in KEPT_SPOTS.get(key, []):
+			var off := _off(img, spot)
+			_check(off <= PAINTED_NEAR, "%s: %s at (%d, %d) is as it was (up to %.2f from its colour)" % [key, spot[4], spot[0], spot[1], off])
+
+
+## The farthest any texel of a spot's square (PAINTED_SPOTS, KEPT_SPOTS) is from its colour, in red, green and blue.
+func _off(img: Image, spot: Array) -> float:
+	var want := Color.html(spot[3])
+	var off := 0.0
+	for dy in range(-spot[2], spot[2] + 1):
+		for dx in range(-spot[2], spot[2] + 1):
+			var c := img.get_pixel(spot[0] + dx, spot[1] + dy)
+			off = maxf(off, maxf(absf(c.r - want.r), maxf(absf(c.g - want.g), absf(c.b - want.b))))
+	return off
 
 
 func _albedo(key: String, files: Dictionary) -> Image:
