@@ -3808,6 +3808,8 @@
     ['reports_clear', 'NO VIOLATION'],
     ['reports_ban', 'BAN'],
     ['bans_lift', 'Ban LIFTED'],
+    ['support_answer', 'Support ticket ANSWERED'],
+    ['support_close', 'Support ticket CLOSED'],
     ['crash_state', 'Crash state'],
   ];
   const ACTION_TEXT = Object.fromEntries(ACTIONS);
@@ -3844,6 +3846,8 @@
     reports_clear: ['check', 'good'],
     reports_ban: ['block', 'bad'],
     bans_lift: ['unlock', 'good'],
+    support_answer: ['chat', 'info'],
+    support_close: ['check', ''],
     crash_state: ['alert', 'info'],
   };
   const DETAIL_KEYS = {
@@ -3896,6 +3900,10 @@
     paid_at: 'Payment came',
     until: 'Goes back by itself',
     paid: 'Was paid',
+    ticket: 'Ticket',
+    topic: 'About',
+    closed: 'Closed with it',
+    answered: 'Had an answer',
   };
   const WD_WORD = { requested: 'WAITING', paid: 'PAID', rejected: 'REJECTED' };
   // the state of an order or a withdrawal in the words of its own page
