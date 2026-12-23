@@ -203,10 +203,15 @@ export async function supportSend(cx) {
 
 // ------------------------------------------------------------ GET /v1/support
 
-// A recovery code moved this player here from another account (accounts.js recover: the recover_in
-// row in his ledger names it, and so on back from that one): the tickets he wrote there are his here
-// too. Rows of an earlier life of an id (one the panel deleted, back since) do not count. (CROSS JOIN:
-// in this order, so only his own rows of the ledger are read.)
+// A recovery code moves a player from one account to another (accounts.js recover): his tickets go
+// along in that same batch (from, op: the old account, closed with that op; to: the new one).
+export const moveTickets = (db, from, op, to) =>
+  db.prepare('UPDATE support_tickets SET pid = ?3 WHERE pid = ?1 AND EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND op = ?2)').bind(from, op, to);
+
+// Those of a move made while `support` was off come at his first look: the recover_in row in his
+// ledger names the account he came from, and so on back from that one. Rows of an earlier life of an
+// id (one the panel deleted, back since) do not count. (CROSS JOIN: in this order, so only his own
+// rows of the ledger are read.)
 const WAS = (pid) => `(WITH RECURSIVE was (id) AS (SELECT ${pid} UNION SELECT l.ref FROM was CROSS JOIN accounts a ON a.id = was.id
       CROSS JOIN ledger l ON l.pid = a.id AND l.kind = 'recover_in' AND l.at >= a.created LIMIT 20)
     SELECT was.id FROM was CROSS JOIN accounts a ON a.id = was.id WHERE a.closed = 1 AND a.moved_to <> '')`;

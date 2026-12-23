@@ -11,7 +11,7 @@ import { inboxOf, inboxStatement, noteRows, notesOn, verOf } from './notify.js';
 import { creditOnReturn } from './pay.js';
 import { cfgOf, publicCfg } from './settings.js';
 import { isDue, settleActive, settleTid } from './settle.js';
-import { supportOn, unreadOf, unreadStatement } from './support.js';
+import { moveTickets, supportOn, unreadOf, unreadStatement } from './support.js';
 import { b64decode, cleanText, isInt, istDay, newRecoveryCode, randomHex, recoveryLetters, rupeesOf, sha256Hex, toHex, utf8 } from './util.js';
 
 // GET /v1/status (no auth) -> {v, test_mode, fees, cfg}: cfg is every runtime setting but
@@ -309,6 +309,7 @@ export async function recover(cx) {
       .bind(old.id, op, acct.id, now),
     // a closed account's key is never handed back (restore.js)
     db.prepare(`DELETE FROM restores WHERE pid = ?1 AND ${moved}`).bind(old.id, op),
+    ...(supportOn(await cfgOf(cx)) ? [moveTickets(db, old.id, op, acct.id)] : []),
     // moved_away to the old account, as its recover_out row (INBOX; before the last statement)
     ...noteRows(db, await cfgOf(cx), { kind: 'moved_away', from: 'accounts', where: 'id = ?1 AND op = ?2', params: [old.id, op, acct.id, now], pid: 'id', at: now }),
     // the caller's wallets, and the take-back when this batch wrote it (still the newest row)

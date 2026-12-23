@@ -212,7 +212,26 @@ describe('a ticket', () => {
     assert.deepEqual(list[1].msgs.length, 1);
   });
 
-  test('a recovery code moves his tickets with him, one phone after the other; the account that is blocked reads none', async () => {
+  test('a recovery code takes his tickets along at once: the new phone says there is an answer before he opens the page', async () => {
+    clock.set(T0);
+    const env = makeEnv({}, ON);
+    const [a, b, other] = [new Player('OLD'), new Player('NEW'), new Player('OTHER')];
+    const code = (await hello(env, a)).body.recovery;
+    await hello(env, other);
+    await write(env, a);
+    await write(env, other);
+    answer(env, 1);
+    await hello(env, b);
+    assert.deepEqual((await lobby(env, b)).support, { unread: 0 });
+    assert.equal((await post(env, b, '/v1/recover', { code: 'ABCD-EFGH-JKLM' })).status, 404);
+    assert.equal(row(env, 1).pid, a.id, 'a refused code moves nothing');
+    assert.equal((await post(env, b, '/v1/recover', { code })).status, 200);
+    assert.deepEqual([row(env, 1).pid, row(env, 2).pid], [b.id, other.id]);
+    assert.deepEqual((await lobby(env, b)).support, { unread: 1 });
+    audit(env);
+  });
+
+  test('also when he moved while SUPPORT was off, one phone after the other: at his first look; an account that is blocked reads none', async () => {
     clock.set(T0);
     const env = makeEnv({}, ON);
     const [a, b, c] = [new Player('OLD'), new Player('NEW'), new Player('NEWER')];
@@ -220,10 +239,13 @@ describe('a ticket', () => {
     await write(env, a);
     clock.add(MIN);
     const code2 = (await hello(env, b)).body.recovery;
+    setCfg(env, 'support', false);
     assert.equal((await post(env, b, '/v1/recover', { code })).status, 200);
     clock.add(MIN);
     await hello(env, c);
     assert.equal((await post(env, c, '/v1/recover', { code: code2 })).status, 200);
+    setCfg(env, 'support', true);
+    assert.equal(row(env, 1).pid, a.id);
     answer(env, 1);
     assert.deepEqual((await mine(env, c)).tickets.map((t) => [t.id, t.state, t.unread, t.msgs.length]), [[1, 'answered', true, 2]]);
     assert.equal(row(env, 1).pid, c.id);
