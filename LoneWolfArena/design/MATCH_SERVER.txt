@@ -1301,6 +1301,13 @@ HOSTS AND STORAGE (free first)
     headers within 10 s and all of it within 15 s. Behind a proxy on the same machine or a private
     network the address is the last one of X-Forwarded-For (the proxy must set it). A closed room
     still answers a late socket with its KICK for 2 minutes, then it is forgotten.
+  - its clocks: what the host times itself (an address's new sockets, who waits for a match) is on a
+    clock nobody sets, so a player whose line dropped comes back at once whatever happens to the
+    machine's own. The rooms are on the machine's: it may be set, or stand still for a moment, and
+    the match goes on (TIMING). The signatures, the tickets' expiry and the saves need it to be right
+    (NTP), and better slewed than stepped. Each such moment is still a hole in every match on the
+    machine: while matches run no snapshot, backup or move of it that stops it, and none of its
+    memory swapped out.
   - LATE AND FULL (src/node/place.js; the setting MATCH_FULL_AT, 30 to 95, in % of a core: without
     it nothing of this runs and the host is never full). A room costs, by its players: up to 2 of
     them 4 % of a core, 4: 6, 8: 7, 16: 8, 32: 9, 50: 10, 75: 15, 100: 19 (2, 8, 50 and 100 as

@@ -28,6 +28,7 @@ import { KEY_MIN, ticketAdmit } from '../host/ticket.js';
 import { HOST_KEY, SHARED_KEY, checkSigned, hostKey } from '../host/sign.js';
 import { HostMatchmaker, MAX_ASK, MM_PATH } from '../host/mm.js';
 import { OUTBOX } from '../host/report.js';
+import { clock } from './desk.js';
 import { Meter, choose, costOf, heard, newPlace } from './place.js';
 import { NodeStore, fileOf, filesBeside } from './store.js';
 import { ServerSocket, WS, checkUpgrade, switching } from './ws.js';
@@ -77,7 +78,7 @@ export function addressOf(req) {
   return addressKey(peer);
 }
 
-/** Sockets per address: open at once, and new ones through a bucket. */
+/** Sockets per address: open at once, and new ones through a bucket (now: a clock nobody sets, ms). */
 export class AddressLimits {
   constructor(limits, now) {
     this.limits = limits;
@@ -270,15 +271,17 @@ async function answerAsk(req, res, key, now, ask) {
 
 /**
  * The host. ticketKey, serverKey: MATCH_TICKET_KEY and this host's MATCH_SERVER_KEY_NODE; store: a
- * NodeStore; now: the clock (ms); log(line); limits: NODE's numbers; ws: the sockets' (ws.js WS);
+ * NodeStore; now: the machine's clock (ms: the signatures and the rooms, which take it being set:
+ * core/room.js _clock); steady: a clock nobody sets (what waits here is timed by it: an address's new
+ * sockets, who searches a match); log(line); limits: NODE's numbers; ws: the sockets' (ws.js WS);
  * roomLimits: THE HIDDEN NUMBERS of its rooms (core/limits.js roomLimitsOf of ROOM_LIMITS); fullAt:
  * MATCH_FULL_AT (null: never full); measure: whether it measures how loaded and how late it is
  * (place.js: it does with fullAt).
  */
 export class NodeHost {
   constructor({
-    ticketKey, serverKey, store, now = () => Date.now(), log = (line) => console.error(line), limits = NODE, ws = WS, roomLimits = ROOM_DEFAULTS,
-    fullAt = null, measure = fullAt !== null,
+    ticketKey, serverKey, store, now = () => Date.now(), steady = clock, log = (line) => console.error(line), limits = NODE, ws = WS,
+    roomLimits = ROOM_DEFAULTS, fullAt = null, measure = fullAt !== null,
   }) {
     this.roomLimits = roomLimits;
     this.store = store;
@@ -290,12 +293,12 @@ export class NodeHost {
     this.rooms = new Map();                     // room id -> MatchRoom (a closed one lingers)
     this.timers = new Map();                    // room id -> its one timer
     this.sockets = new Set();
-    this.addresses = new AddressLimits(limits, now);
+    this.addresses = new AddressLimits(limits, steady);
     this.fullAt = fullAt;
     this.meter = null;
     if (measure) this._measure();
     const fits = (mode, n) => this._takes(n, { br: mode === MODE.BR ? 0 : this.mm.gathering() });
-    this.mm = new HostMatchmaker((config) => this.make(config), now, fullAt === null ? {} : { fits, full: (mode, n) => !fits(mode, n) });
+    this.mm = new HostMatchmaker((config) => this.make(config), steady, fullAt === null ? {} : { fits, full: (mode, n) => !fits(mode, n) });
     this.stopping = false;
     const way = { key: serverKey, now, log, ask: (v) => this.mm.ask(v) };
     this.server = serverOf(limits, (req, res) => answer(req, res, way), (req, socket, head) => this._upgrade(req, socket, head));

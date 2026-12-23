@@ -14,7 +14,7 @@ import { choose, costOf, least, loadOf } from './place.js';
 
 const OFF = Object.freeze({ ok: false, err: 'off' });
 
-/** The clock all processes of a machine share, in ms (since the machine began). */
+/** The clock all processes of a machine share, in ms (since the machine began); nobody sets it. */
 export function clock() {
   const [s, ns] = process.hrtime();
   return s * 1000 + ns / 1e6;

@@ -68,12 +68,12 @@ async function fakeApi(status = () => 200) {
   return { got, url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((r) => server.close(r)) };
 }
 
-/** A host on a port of this machine (its store in a file, or in memory). */
-async function startHost({ file = ':memory:', post = null, limits = NODE, now } = {}) {
+/** A host on a port of this machine (its store in a file, or in memory); clocks: its own ones ({now, steady}). */
+async function startHost({ file = ':memory:', post = null, limits = NODE, now, clocks = {} } = {}) {
   const logged = [];
   const log = (line) => logged.push(line);
   const store = new NodeStore({ file, post, key: SERVER_KEY, log, now });
-  const host = new NodeHost({ ticketKey: TICKET_KEY, serverKey: SERVER_KEY, store, log, limits });
+  const host = new NodeHost({ ticketKey: TICKET_KEY, serverKey: SERVER_KEY, store, log, limits, ...clocks });
   host.restore();
   const { port } = await host.listen(0, '127.0.0.1');
   return { host, store, port, logged, url: `http://127.0.0.1:${port}`, ws: (room) => `ws://127.0.0.1:${port}/v1/match/${room}` };
@@ -307,6 +307,39 @@ test('address limits: sockets at once and new ones a second per address (IPv6 by
     assert.equal(await rawStatus(h.port, upgradeReq('/v1/match/x')), 101, 'its place free again');
   } finally {
     await h.host.stop();
+  }
+});
+
+test('the machine\'s clock is set back or on: who comes back is let in as ever, and who waits for a match waits no longer and no shorter', async () => {
+  for (const by of [-60_000, -5000, 3_600_000]) {
+    let wall = Date.now(), t = 5000;
+    const h = await startHost({ limits: { ...NODE, RATE: 1, BURST: 3 }, clocks: { now: () => wall, steady: () => t } });
+    const knock = () => rawStatus(h.port, upgradeReq('/v1/match/x'));
+    /** So many seconds go by, on both. */
+    const go = (s) => {
+      for (let i = 0; i < s; i++) {
+        wall += 1000;
+        t += 1000;
+        h.host.mm.running();                             // (as its timer does every second)
+      }
+    };
+    try {
+      h.host.make(config('x'));
+      assert.deepEqual([await knock(), await knock()], [101, 101]);
+      assert.equal((await h.host.mm.ask(askBody(1))).wait, true);
+      go(1);
+      wall += by;
+      assert.deepEqual([await knock(), await knock(), await knock()], [101, 101, 429], `${by} ms: the same three at once, and one a second`);
+      go(1);
+      assert.equal(await knock(), 101, `${by} ms`);
+      // the first one is still looked for: he asks every second or so, and one who comes now plays him
+      assert.deepEqual((await h.host.mm.ask(askBody(1))).waiting, 1);
+      // he gives up without a word, and nobody is sent to play against him later
+      go(MM.STALE_MS / 1000 + 1);
+      assert.deepEqual([(await h.host.mm.ask(askBody(2))).waiting, h.host.rooms.size], [1, 1], `${by} ms: alone, no room made`);
+    } finally {
+      await h.host.stop();
+    }
   }
 });
 
