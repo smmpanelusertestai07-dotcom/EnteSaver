@@ -137,6 +137,9 @@ ok 'the match server has them' is "$(sudo docker inspect -f '{{range .Config.Env
 fails run $BEFORE
 works run "$COMMIT"
 works keys-gone
+works keys-again
+works host second.example.in
+works host "$HOST"
 works stop
 works restart
 if [ "$LOAD" != no ]; then

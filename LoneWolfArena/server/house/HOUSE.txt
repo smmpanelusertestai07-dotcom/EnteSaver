@@ -249,10 +249,11 @@ WHAT IS PROVEN, AND WHAT ONLY A REAL MACHINE CAN PROVE
     and every call of both houses, its order and its failures against stand-ins (google.test, digitalocean.test).
   Proven on 23 Dec 2026 at 20:10 UTC on a real Ubuntu 24.04 with 4 cores (rehearsal.sh, below; Docker 29.10.2, compose
   5.8.1): 36 seconds from the start text to a match server behind its front, Docker's install and the images in it; its
-  own 1 v 1 good after 55 seconds, 721 pictures without one missing, ticks of 16.7 ms; SSH shut and the firewall whole; a
-  match server that was killed is back within 9 seconds, all of it after a restart of Docker within 21, with the same
-  keys; every order done, and the version that cannot run taken back; the load test of SOLO: 106 players in time in two
-  processes on two of the four cores. 13 minutes in all.
+  own 1 v 1 good after 55 seconds; one more through the front, 721 pictures without one missing, ticks of 16.7 ms; SSH
+  shut and the firewall whole; a match server that was killed is back within 9 seconds, all of it after a restart of
+  Docker within 21, with the same keys; every order done but host and keys-again, which the rehearsal has only since
+  then, and the version that cannot run taken back; the load test of SOLO: 106 players in time in two processes on two of
+  the four cores. 13 minutes in all.
   Only a rented machine can prove: cloud-init; a public certificate; what the firewall's rules hold back from outside;
   the restart by night; the ping from India; how long it takes there; how many players it holds. None of this needs a
   player: a machine that is not joined can be made, looked at, loaded and thrown away for a few hours' cost.
