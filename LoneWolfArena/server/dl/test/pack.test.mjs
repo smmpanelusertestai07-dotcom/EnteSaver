@@ -193,6 +193,7 @@ function pack(api, args, env = {}, input = 'yes\n') {
 function apk(size, name, text = '') {
   const b = randomBytes(size);
   b.set([0x50, 0x4b, 0x03, 0x04], 0);
+  b.fill(0, 4, 200); // (what the stand-in aapt2 reads is the text alone: random bytes can spell "PK=...;" too)
   b.write(text, 4);
   const path = join(dir, name);
   writeFileSync(path, b);
