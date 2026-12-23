@@ -10,7 +10,7 @@
 // out.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { moneyWord } from '../../dl/src/build.js';
+import { PART_BYTES, moneyWord } from '../../dl/src/build.js';
 import { placeholdersOf, siteOf } from '../src/brand.js';
 import { PAGE_HEADERS } from '../src/headers.js';
 import { legalText } from '../pages/legal.mjs';
@@ -183,7 +183,7 @@ export async function placeChecks(raw, ask = fetch) {
 }
 
 // After the deploy: the real site, as a visitor meets it. Nothing here is counted as a visit or a
-// download (the file is asked for its head and its beginning only).
+// download.
 export async function siteChecks(raw, ask = fetch) {
   const s = siteOf(raw);
   const out = [];
@@ -210,8 +210,13 @@ export async function siteChecks(raw, ask = fetch) {
   out.push({ title: 'every page of the real site answers', faults: pages }, { title: 'with our strict headers', faults: headers });
 
   const file = [];
+  const robot = { 'user-agent': 'link check bot' }; // (the Worker counts no robot)
+  const start = await get('/get', { headers: robot });
+  const to = start.headers.get('location') || '';
   if (s.state === 'live') {
     const path = `/dl/${s.app.file}?s=direct`;
+    if (start.status === 503) file.push('DOWNLOAD says "not ready": node site/tools/load_apk.mjs <file.apk> puts the file into the store');
+    else if (start.status !== 302 || to !== path) file.push(`DOWNLOAD does not lead to the file (${start.status} ${to})`);
     const head = await get(path, { method: 'HEAD' });
     const tag = head.headers.get('etag') || '';
     if (head.status !== 200) file.push(`the file answers ${head.status}`);
@@ -219,14 +224,17 @@ export async function siteChecks(raw, ask = fetch) {
       if (+head.headers.get('content-length') !== s.app.bytes) file.push(`the file has ${head.headers.get('content-length')} bytes, not ${s.app.bytes}`);
       if (!tag.includes(s.app.sha256.slice(0, 12))) file.push('the file is another one than brand.json says');
       if (head.headers.get('content-type') !== 'application/vnd.android.package-archive') file.push(`the file is sent as ${head.headers.get('content-type')}`);
-      const start = await get(path, { headers: { range: 'bytes=0-1023' } });
-      const bytes = Buffer.from(await start.arrayBuffer());
-      if (start.status !== 206 || bytes.length !== 1024 || bytes.toString('latin1', 0, 2) !== 'PK') file.push('a piece of the file does not come (a broken download could not go on)');
+      // a piece out of every part of the store: where one is missing, every download would break off
+      const parts = Math.ceil(s.app.bytes / PART_BYTES);
+      for (let i = 0; i < parts; i++) {
+        const from = i * PART_BYTES;
+        const last = Math.min(from + 1023, s.app.bytes - 1);
+        const r = await get(path, { headers: { ...robot, range: `bytes=${from}-${last}` } });
+        const bytes = Buffer.from(await r.arrayBuffer().catch(() => new ArrayBuffer(0)));
+        if (r.status !== 206 || bytes.length !== last - from + 1 || (!i && bytes.toString('latin1', 0, 2) !== 'PK')) file.push(`part ${i + 1} of ${parts} does not come: node site/tools/load_apk.mjs <file.apk> again`);
+      }
     }
-  } else {
-    const r = await get('/get', { headers: { 'user-agent': 'link check bot' } });
-    if (r.status !== 302) file.push(`DOWNLOAD answers ${r.status}, but nobody should get a file in state "${s.state}"`);
-  }
+  } else if (start.status !== 302 || to !== '/') file.push(`DOWNLOAD leads to ${to || start.status}, but nobody should get a file in state "${s.state}"`);
   out.push({ title: s.state === 'live' ? 'the file is handed over whole and in pieces' : 'nobody gets the file yet', faults: file });
   return out;
 }

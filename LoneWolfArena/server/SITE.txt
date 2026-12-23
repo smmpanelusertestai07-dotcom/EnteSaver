@@ -162,6 +162,8 @@ needs none.
 10. WHEN SOMETHING IS WRONG
   "The download is not ready" after DOWNLOAD   brand.json names a file that is not whole in the store:
                                                load_apk.mjs --list, then load_apk.mjs <file.apk> again
+  downloads break off at the same place        ready.mjs --after names the part that is missing in the
+                                               store; load_apk.mjs <file.apk> again
   the build says "NOT built"                   it names what is missing
   "the grievance officer must be a person"     site/private.json is not on this computer (section 3, step 6)
   a page without style, or a mail address that is a riddle   section 5, step 6

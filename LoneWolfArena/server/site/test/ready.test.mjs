@@ -6,9 +6,9 @@ import { existsSync } from 'node:fs';
 import { drawnHash, readFile, readJson, siteFiles } from '../tools/files.mjs';
 import { factsOf, withFacts } from '../tools/apk.mjs';
 import { claim, fileChecks, folderChecks, pageFaults, placeChecks, report, said, siteChecks } from '../tools/ready.mjs';
-import { moneyWord } from '../../dl/src/build.js';
+import { PART_BYTES, moneyWord } from '../../dl/src/build.js';
 import { makeApk } from './apk-maker.mjs';
-import { Assets, RAW, SITE, client, envWith, finished } from './helpers.mjs';
+import { Assets, RAW, SITE, client, envWith, finished, sha } from './helpers.mjs';
 import { PAGE_HEADERS } from '../src/headers.js';
 
 const APK = makeApk();
@@ -113,36 +113,65 @@ test('our pages elsewhere: a name that nobody has is found', async () => {
   assert.equal(dead.faults.length, 4);
 });
 
-test('after the deploy: the real site is asked page by page, and nothing of it is counted', async () => {
-  const world = async (raw, change = (r) => r) => { // the Worker behind the domain, with Cloudflare's static files in front
-    const env = await envWith(APK);
-    const { files } = siteFiles(raw, { list });
-    env.ASSETS = new Assets(Object.fromEntries([...files].filter(([a]) => a.endsWith('.html')).map(([a, c]) => [a === '/index.html' ? '/' : a.slice(0, -5), c])));
-    for (const [a, c] of files) if (!a.endsWith('.html')) env.ASSETS.pages[a] = c;
-    const ask = client(raw, env);
-    const web = async (url, o = {}) => {
-      const u = new URL(url);
-      assert.equal(u.host, 'kelpvarn.example');
-      const r = await ask(u.pathname + u.search, o.headers || {}, o.method || 'GET');
-      const own = /^\/(?:get|dl)/.test(u.pathname) ? {} : PAGE_HEADERS;
-      return change({ status: r.status, headers: new Headers({ ...Object.fromEntries(r.headers), ...own }), text: async () => r.text, arrayBuffer: async () => r.body.buffer.slice(r.body.byteOffset, r.body.byteOffset + r.body.length) }, u);
-    };
-    return { env, checks: await siteChecks(raw, web) };
+// The Worker behind the domain, with Cloudflare's static files in front, as ready.mjs --after asks it.
+// apk: the file in the store; spoil: what is wrong with the store; change: ... with an answer.
+async function world(raw, { apk = APK, spoil = () => {}, change = (r) => r } = {}) {
+  const env = await envWith(apk);
+  spoil(env.KV.map, `s:${sha(apk).slice(0, 12)}`);
+  const { files } = siteFiles(raw, { list });
+  env.ASSETS = new Assets(Object.fromEntries([...files].filter(([a]) => a.endsWith('.html')).map(([a, c]) => [a === '/index.html' ? '/' : a.slice(0, -5), c])));
+  for (const [a, c] of files) if (!a.endsWith('.html')) env.ASSETS.pages[a] = c;
+  const ask = client(raw, env);
+  const web = async (url, o = {}) => {
+    const u = new URL(url);
+    assert.equal(u.host, 'kelpvarn.example');
+    const r = await ask(u.pathname + u.search, o.headers || {}, o.method || 'GET');
+    const own = /^\/(?:get|dl)/.test(u.pathname) ? {} : PAGE_HEADERS;
+    return change({ status: r.status, headers: new Headers({ ...Object.fromEntries(r.headers), ...own }), text: async () => r.text, arrayBuffer: async () => r.body.buffer.slice(r.body.byteOffset, r.body.byteOffset + r.body.length) }, u);
   };
+  return { env, checks: await siteChecks(raw, web) };
+}
+
+test('after the deploy: the real site is asked page by page, and nothing of it is counted', async () => {
   const { env, checks } = await world(done());
   assert.deepEqual(no(checks), []);
   assert.deepEqual(checks.map((c) => c.title), ['every page of the real site answers', 'with our strict headers', 'the file is handed over whole and in pieces']);
   assert.equal(env.DB.db.prepare('SELECT COUNT(*) AS n FROM site_days').get().n, 0, 'the check is no visitor');
 
   assert.deepEqual(no((await world({ ...done(), state: 'soon' })).checks), []);
-  const other = await world(done(), (r, u) => (u.pathname === '/' ? { ...r, text: async () => '<html>parked</html>' } : r));
+  const other = await world(done(), { change: (r, u) => (u.pathname === '/' ? { ...r, text: async () => '<html>parked</html>' } : r) });
   assert.match(no(other.checks).join(), /is not the page we made.*DOWNLOAD is not there/);
-  const script = await world(done(), (r, u) => (u.pathname === '/support' ? { ...r, text: async () => `${await r.text()}<script src="/cdn-cgi/scripts/x/email-decode.min.js"></script>` } : r));
+  const script = await world(done(), { change: (r, u) => (u.pathname === '/support' ? { ...r, text: async () => `${await r.text()}<script src="/cdn-cgi/scripts/x/email-decode.min.js"></script>` } : r) });
   assert.match(no(script.checks).join(), /\/support: Cloudflare has put a script into it/);
-  const bare = await world(done(), (r) => { r.headers.delete('content-security-policy'); return r; });
+  const bare = await world(done(), { change: (r) => { r.headers.delete('content-security-policy'); return r; } });
   assert.match(no(bare.checks).join(), /content-security-policy is missing/);
   const none = await siteChecks(done(), async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }); });
   assert.match(no(none).join(), /answers no answer \(ENOTFOUND\)/);
+});
+
+test('after the deploy: DOWNLOAD itself is asked, and a piece of every part of the file', async () => {
+  const big = makeApk({ library: Buffer.alloc(PART_BYTES + 5000, 7) }); // (twice in the file: three parts)
+  const raw = withFacts(finished(), factsOf(big), '2026-12-26');
+  const found = async (spoil) => {
+    const { env, checks } = await world(raw, { apk: big, spoil });
+    assert.equal(env.DB.db.prepare('SELECT COUNT(*) AS n FROM site_days').get().n, 0, 'nothing of it is counted, not even the end of the file');
+    return no(checks);
+  };
+  assert.deepEqual(await found(() => {}), []);
+  const log = console.error;
+  console.error = () => {};
+  try {
+    for (const i of [1, 2]) {
+      const faults = await found((store, id) => store.delete(`${id}:00${i}`));
+      assert.equal(faults.length, 1);
+      assert.match(faults[0], new RegExp(`handed over whole.*: part ${i + 1} of 3 does not come: .*load_apk\\.mjs`));
+    }
+    assert.match((await found((store) => store.clear())).join(), /DOWNLOAD says "not ready".*load_apk\.mjs.* part 1 of 3 does not come/);
+  } finally {
+    console.error = log;
+  }
+  const { checks } = await world({ ...done(), state: 'soon' }, { change: (r, u) => { if (u.pathname === '/get') r.headers.set('location', '/dl/Kelpvarn-1.0.0.apk?s=direct'); return r; } });
+  assert.match(no(checks).join(), /nobody gets the file yet: DOWNLOAD leads to \/dl\//);
 });
 
 test('the name of the game is not a claim, whatever it is; a claim beside it still is', () => {
