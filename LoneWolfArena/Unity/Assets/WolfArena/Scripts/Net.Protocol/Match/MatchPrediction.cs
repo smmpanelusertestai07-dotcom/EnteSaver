@@ -29,6 +29,10 @@
 // THE SHOTS' LINES (ShotAt): what a shot of the phone's own ticks was aimed with (combat.js aimRig: the place before that
 // tick's move, the tick's aim, the recoil before the shot's own kick), kept with its tick: the room's word of the shot (a
 // SHOT) comes a round trip later, when the fighter stands and looks elsewhere.
+// THE OWN SHOTS AHEAD OF THE ROOM'S WORD (design PREDICTION: "the phone may show its own guess at once (the muzzle flash, the
+// tracer, the recoil ...); hit markers and damage come only from HIT"): MatchOwnShots, at the end of this file. A shot is shown
+// on the input tick the prediction fires it, not a round trip later with the room's SHOT, and once: a snapshot may move it (a
+// tick that came late to the room fires later), the SHOT takes it off the list, and one the room went past is told as refused.
 //
 // THE BODY RULES (design BODIES and PREDICTION; bodies.js initBody, fitStance and moveBody): what the room runs around its
 // step to keep a fighter out of the map, the shield walls and the other fighters runs around this one in the same places
@@ -104,6 +108,8 @@ namespace WolfArena.Net.Protocol.Match
         public GVec3 At;                                // the feet
         public double Yaw, Pitch;                       // the aim, radians
         public double RecoilPitchDeg, RecoilYawDeg;     // the room's part of the recoil on it
+        public byte Weapon;                             // the weapon it was fired with (MatchProtocol.WeaponIds)
+        public bool Ads;                                // down its sight
     }
 
     /// The phone's own fighter stepped ahead of the room (see the file's head).
@@ -189,7 +195,7 @@ namespace WolfArena.Net.Protocol.Match
         // the weapons' numbers, by the protocol's weapon index
         readonly MatchGunNumbers[] numbers = new MatchGunNumbers[MatchProtocol.WeaponIds.Count];
         // the weapon in hand (combat.js WeaponState's timers), and the other two's magazines, reserves and cooldowns
-        byte hand, gun;
+        byte hand, gun, weapon;     // (weapon: the one in hand, by the protocol's index)
         MatchGunNumbers def;
         double cooldown, reloadLeft;
         bool reloading;
@@ -539,8 +545,11 @@ namespace WolfArena.Net.Protocol.Match
             else coolOf[0] = coolOf[1] = coolOf[2] = 0;
             Hold(me.Hand <= MatchKit.Side ? (byte)me.Hand : (byte)MatchKit.Fists);
             cooldown = own && Ms(coolAt[i]) == Ms(me.CooldownS) ? coolAt[i] : me.CooldownS;
-            reloading = me.Reloading;
-            reloadLeft = own && reloadingAt[i] && Ms(reloadAt[i]) == Ms(me.ReloadS) ? reloadAt[i] : me.ReloadS;
+            // (a reload's last moment, under half a ms, is 0 on the wire, the same as none: the magazine not yet full says which.
+            // Taken for none, an empty magazine began its reload over again here, and the shots after it went off the picture)
+            bool still = own && reloadingAt[i] && Ms(reloadAt[i]) == Ms(me.ReloadS) && (me.Reloading || magOf[hand] < def.Mag);
+            reloading = me.Reloading || still;
+            reloadLeft = still ? reloadAt[i] : me.ReloadS;
             firing = false;
             wasFiring = (want.Buttons & MatchButtons.Fire) != 0;
             since = double.IsNaN(me.SinceShotS) ? SinceLongAgo : (int)MatchQuant.JsRound(Ms(me.SinceShotS) * 60 / 1000.0);
@@ -633,6 +642,8 @@ namespace WolfArena.Net.Protocol.Match
                             line.Pitch = MatchQuant.PitchOf16(t.Pitch);
                             line.RecoilPitchDeg = recoilPitch;
                             line.RecoilYawDeg = recoilYaw;
+                            line.Weapon = weapon;
+                            line.Ads = m.Ads;
                             OnFire();
                             since = 0;
                             quiet = 0;
@@ -781,6 +792,7 @@ namespace WolfArena.Net.Protocol.Match
             int id = index == (byte)MatchKit.Gun ? gun
                 : index == (byte)MatchKit.Fists ? MatchProtocol.WeaponFists : MatchProtocol.WeaponSidearm;
             if (id >= numbers.Length) id = MatchProtocol.WeaponFists;
+            weapon = (byte)id;
             def = numbers[id];
             m.MoveMult = def.MoveMult;
             m.FireMove = def.FireMove;
@@ -1707,6 +1719,182 @@ namespace WolfArena.Net.Protocol.Match
                 if (depth > at + Lean) return false;
             }
             return true;
+        }
+    }
+
+    /// The phone's own shots as they are shown ahead of the room's word (MatchPrediction's head, THE OWN SHOTS AHEAD): each once,
+    /// on the input tick the prediction first fires it, and which of them the room has told, moved or refused since. MatchClient
+    /// asks for each tick it sends (Sent) and each snapshot its own fighter takes (Taken, Refused), and pairs the room's SHOTs
+    /// with them (Told). Allocates nothing.
+    public sealed class MatchOwnShots
+    {
+        /// A shot the prediction fires within this many ticks of the tick another was shown on, which it no longer has anywhere, is
+        /// that one, moved: the trigger pressed once and shown once.
+        public const int MostMoved = 12;
+        /// room.js LATE_KEEP: what a tick asks for still counts this many ticks late. A SHOT that far behind is still the one shown,
+        /// and a shot without one is refused then.
+        public const int MostLate = 30;
+        /// So many refused with none of the room's in between: it does not fire as this phone thinks. The next ones are shown with
+        /// the room's word again, until it tells one.
+        public const int MostRefused = 2;
+        /// The most that wait (the quickest gun's, every fifth tick, over MatchPrediction.MostAhead and MostLate).
+        public const int MostWaiting = 32;
+
+        struct Waiting
+        {
+            public MatchOwnShot Shot;
+            public long At;             // the tick the prediction fires it on now
+        }
+
+        readonly MatchPrediction prediction;
+        readonly Waiting[] waiting = new Waiting[MostWaiting];      // the oldest first
+        int count, refusedInARow, made;
+        long ack = -1;
+
+        /// The shots of `prediction` (null: none is ever shown ahead).
+        public MatchOwnShots(MatchPrediction prediction) => this.prediction = prediction;
+
+        /// The shots shown whose SHOT the room has not told yet.
+        public int Count => count;
+        /// Counts: shots shown ahead; those a snapshot moved to another tick; the room's SHOTs that were shown before, and those
+        /// that were not; the shots shown that the room refused.
+        public int Shown => made;
+        public int Moved { get; private set; }
+        public int ToldShown { get; private set; }
+        public int ToldNew { get; private set; }
+        public int RefusedCount { get; private set; }
+
+        /// A shot through a bolt action's scope waits for the room's word: the player's sight comes down with the shot, but the
+        /// room must still have it up should the shot's tick come late (without it the bullet flies wide).
+        public bool HoldsScope
+        {
+            get
+            {
+                for (int i = 0; i < count; i++)
+                    if (waiting[i].Shot.Line.Ads && Scoped(waiting[i].Shot.Weapon)) return true;
+                return false;
+            }
+        }
+
+        static bool Scoped(byte weapon) => Weapons.Def(MatchProtocol.WeaponIds[weapon]).Scope == "sniper";
+
+        /// A new match, a new socket, a new round: nothing waits (and the counts go on).
+        public void Forget()
+        {
+            count = 0;
+            refusedInARow = 0;
+            ack = -1;
+        }
+
+        /// The prediction was just given input tick `seq` (MatchPrediction.Sent): true when a shot goes on it that was not shown
+        /// yet: `shot`, to be shown now.
+        public bool Sent(uint seq, out MatchOwnShot shot)
+        {
+            shot = default;
+            if (prediction == null || !prediction.ShotAt(seq, out MatchShotLine line)) return false;
+            for (int i = 0; i < count; i++)
+            {
+                ref Waiting w = ref waiting[i];
+                if (w.Shot.Weapon != line.Weapon || Stands(in w, seq) || Math.Abs(seq - (long)w.Shot.Seq) > MostMoved) continue;
+                if (w.At != seq) Moved++;
+                w.At = seq;
+                return false;
+            }
+            if (refusedInARow >= MostRefused) return false;
+            if (count == MostWaiting) Remove(0);
+            made++;
+            shot = new MatchOwnShot { Seq = seq, Weapon = line.Weapon, Id = made, Line = line };
+            waiting[count].Shot = shot;
+            waiting[count].At = seq;
+            count++;
+            return true;
+        }
+
+        /// The prediction took a snapshot (its ack_seq): where it fires the waiting ones now, stepped again from there.
+        public void Taken(uint ackSeq)
+        {
+            ack = ackSeq == MatchProtocol.NoSeq ? -1 : ackSeq;
+            if (prediction == null || !prediction.Predicting) return;
+            long end = prediction.NewestSeq + 1L;
+            for (int i = 0; i < count; i++)
+            {
+                ref Waiting w = ref waiting[i];
+                if (Stands(in w, end)) continue;
+                long from = Math.Max(ack + 1, (long)w.Shot.Seq - MostMoved), to = Math.Min(end - 1, (long)w.Shot.Seq + MostMoved);
+                if (i > 0) from = Math.Max(from, waiting[i - 1].At + 1);
+                for (long q = from; q <= to; q++)
+                {
+                    if (!prediction.ShotAt((uint)q, out MatchShotLine line) || line.Weapon != w.Shot.Weapon || Another(i, q)) continue;
+                    w.At = q;
+                    Moved++;
+                    break;
+                }
+            }
+        }
+
+        /// One shown that the room went past without firing it (Taken's ack, MostLate ticks on): true once for each, `shot` as it
+        /// was shown.
+        public bool Refused(out MatchOwnShot shot)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (ack - waiting[i].Shot.Seq < MostLate) continue;
+                shot = waiting[i].Shot;
+                Remove(i);
+                refusedInARow++;
+                RefusedCount++;
+                return true;
+            }
+            shot = default;
+            return false;
+        }
+
+        /// The room told a shot of the player's own with `weapon`, fired on input tick `seq` (a SHOT, Mine): true when it was shown
+        /// already, `shot` as it was shown; it waits no more.
+        public bool Told(long seq, byte weapon, out MatchOwnShot shot)
+        {
+            refusedInARow = 0;
+            int at = -1;
+            for (int i = 0; i < count && at < 0; i++)
+                if (waiting[i].At == seq && waiting[i].Shot.Weapon == weapon) at = i;
+            // else the oldest that fits: its tick came late to the room, or the room fired a little sooner than the prediction had it
+            // (two shots of a gun are never closer than its interval: it is no other)
+            for (int i = 0; i < count && at < 0; i++)
+            {
+                ref Waiting w = ref waiting[i];
+                if (w.Shot.Weapon != weapon) continue;
+                if (seq > w.At ? seq - w.Shot.Seq <= MostLate : w.At - seq < Apart(weapon)) at = i;
+            }
+            if (at < 0)
+            {
+                ToldNew++;
+                shot = default;
+                return false;
+            }
+            shot = waiting[at].Shot;
+            Remove(at);
+            ToldShown++;
+            return true;
+        }
+
+        // the ticks between two shots of a weapon with the trigger held
+        int Apart(byte weapon) => (int)Math.Ceiling(prediction.NumbersOf(weapon).Interval * MatchProtocol.TickHz - 1e-6);
+
+        // the prediction still fires a waiting one where it was last, before tick `end` and after what the room has stepped
+        bool Stands(in Waiting w, long end) => w.At > ack && w.At < end && prediction.ShotAt((uint)w.At, out _);
+
+        // another of those waiting is the shot on tick `q` (the ones before `i` are earlier: Taken)
+        bool Another(int i, long q)
+        {
+            for (int k = i + 1; k < count; k++)
+                if (waiting[k].At == q) return true;
+            return false;
+        }
+
+        void Remove(int i)
+        {
+            count--;
+            for (int k = i; k < count; k++) waiting[k] = waiting[k + 1];
         }
     }
 }

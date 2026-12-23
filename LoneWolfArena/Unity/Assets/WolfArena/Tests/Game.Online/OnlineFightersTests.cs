@@ -875,6 +875,44 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(foe.Calls, Has.No.Member("PlayHit"), "no damage, no flinch");
         }
 
+        // fighter.gd perform_shot's model.on_fire and _melee's on_punch, which the own model online never got: with the shot as it is
+        // shown, from its muzzle where this frame has the fighter (the model itself is moved after the arena's frame).
+        [Test]
+        public void TheOwnShotKicksTheOwnModelAndLeavesItsMuzzleWhereItIsNow()
+        {
+            DuoFighting();
+            Frame();
+            FakeModel own = Model(0);
+            own.Calls.Clear();
+            arena.TellPredicted(new MatchOwnShot { Seq = 5, Id = 1, Weapon = 0 });
+            Assert.That(own.Calls, Is.Empty, "with the frame");
+            me.X = 0.25f;                               // (and he runs)
+            Frame();
+            Assert.That(Count(own.Calls, "OnFire"), Is.EqualTo(1), "perform_shot: on_fire");
+            Assert.That(own.Calls, Has.No.Member("OnPunch"));
+            Transform flash = null;
+            foreach (EffectsRunner r in UnityEngine.Object.FindObjectsByType<EffectsRunner>(FindObjectsSortMode.None))
+                foreach (Transform t in r.transform)
+                    if (t.name == "MuzzleFlash")
+                        flash = t;
+            Assert.That(flash, Is.Not.Null);
+            Vector3 at = FakeModel.Muzzle + new Vector3(0.25f, 0f, 0f) + arena.FighterAt(0).AimForward * 0.08f;
+            Assert.That(Vector3.Distance(flash.position, at), Is.LessThan(0.001f), "at " + flash.position.ToString("F3"));
+            Assert.That(arena.FighterAt(0).MuzzleNow, Is.EqualTo(FakeModel.Muzzle), "the model moved on: its own again");
+            Frame();
+            Assert.That(Count(own.Calls, "OnFire"), Is.EqualTo(1), "once");
+
+            own.Calls.Clear();
+            arena.TellPredicted(new MatchOwnShot { Seq = 60, Id = 2, Weapon = OnlineGuns.FistsIndex });
+            Frame();
+            Assert.That(own.Calls, Has.Member("OnPunch").And.No.Member("OnFire"), "_melee: on_punch");
+
+            // one that was not shown ahead: with the room's word
+            own.Calls.Clear();
+            arena.TellShot(new MatchShot { Tick = 400, Shooter = 0, Weapon = 0, X = 0, Y = 1, Z = -9, What = ShotWhat.Nothing, Mine = true });
+            Assert.That(own.Calls, Is.EqualTo(new[] { "OnFire" }));
+        }
+
         [Test]
         public void AnEmptyOutfitIsABotsOutfitDrawnOnceForTheSlot()
         {

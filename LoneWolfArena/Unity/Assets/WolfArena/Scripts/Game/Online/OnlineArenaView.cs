@@ -58,12 +58,16 @@
 //   SHOT     another's: remote_fighter.gd remote_shot (its model's kick, the tracer from the muzzle to where the room's
 //            bullet stopped, the impact and its sound on the map or a wall, the whiz past the player's head, the muzzle
 //            flash, the shot's sound there at 2 dB heard to 120 m, on_gunshot's reveal and shot mark for an enemy);
-//            yours: fighter.gd perform_shot's drawing (the tracer, the spark on a fighter with the player's red splash,
-//            a head's in yellow (its HITs come just before it), the shield's hit on a wall, the impact on the map, the
-//            flash, the sound at -1 dB) and MatchControls.OwnShot (the recoil kept, the HUD's noise clock); the fists:
-//            _melee's spark, swish and hit. A shotgun's other pellets, which the SHOT does not tell, are drawn in this
-//            phone's own cone round the line of the shot's own input tick (OtherPellets, ShotLine): a picture, the hits
-//            stay the HITs'
+//            yours: fighter.gd perform_shot's drawing in two parts, for the room's word of it is 115 to 200 ms away.
+//            On the input tick it goes out on (the prediction fires it: MatchClient.ShotPredicted, TellPredicted, Step)
+//            MatchControls.OwnShot (the recoil kept, the HUD's noise clock), the model's kick, the tracer down the line it was
+//            aimed along, the flash, the sound at -1 dB; the fists' jab and swish. With the SHOT what the room alone
+//            knows: the spark on a fighter with the player's red splash, a head's in yellow (its HITs come just before
+//            it), the shield's hit on a wall, the impact on the map; the fists' spark and hit. One the room never made:
+//            what its kick left in the aim goes again (TellRefusedShot). One it made that was not shown (no prediction, or
+//            the prediction had none there): all of it with the SHOT. A shotgun's other pellets, which the SHOT does not
+//            tell, are drawn in this phone's own cone round the line of the shot's own input tick (OtherPellets, ShotLine):
+//            a picture, the hits stay the HITs'
 //   HIT      yours: hit_landed for the hit marker, the numbers and the kill's confirmation (MatchControls.TellHit: a
 //            shot's head part and body part, the kill with the last), the model's flinch (remote_fighter.gd
 //            take_damage); a wall's hit is the shield's own
@@ -145,6 +149,21 @@ namespace WolfArena.Game.Online
         const float BODY_M = 0.3f;
         const int BODY_STEPS = 6;
         readonly Pcg32 pelletRng = new Pcg32();
+        /// combat.js: how fast a kick settles once the gun is quiet (1 - exp(-9 dt)); what a refused shot's left in the aim
+        /// goes the same way.
+        const double KICK_BACK = 9.0;
+
+        // Your own shots as they were shown ahead of the room's word (TellPredicted), by MatchOwnShot.Id
+        struct OwnShown
+        {
+            public MatchOwnShot Shot;       // (Id 0: none)
+            public bool Waits;              // for this frame's Step to draw it
+            public double Kept;             // of its kick, in the aim (radians)
+            // what it was drawn with, so that each pellet's mark comes where its tracer went
+            public double Spread;           // its cone, degrees
+            public Vector3 Muzzle, Eye, Aim;
+            public ulong Pellets;           // pelletRng's place before them
+        }
 
         const int Ids = 256;
         const int UnseenCount = 8;
@@ -190,8 +209,16 @@ namespace WolfArena.Game.Online
         ArenaSetup setup;               // the match's set-up (SetUp), the offline match's own
         readonly OnlineFragSounds fragSounds = new OnlineFragSounds();      // grenade.gd's first bounce, heard
 
-        // the room's view the handlers are on
+        readonly OwnShown[] ownShown = new OwnShown[MatchOwnShots.MostWaiting];
+        int ownWaiting;                 // how many of them wait for Step
+        double takeBack;                // of refused shots' kicks still in the aim, radians
+        int takeBackRound;              // MatchClient.RoundResets then
+
+        // the room's view the handlers are on, and its client
         MatchView bound;
+        MatchClient boundClient;
+        MatchHandler<MatchOwnShot> onPredicted;
+        MatchHandler<MatchOwnShot> onRefusedShot;
         MatchHandler<MatchShot> onShot;
         MatchHandler<MatchHit> onHit;
         MatchHandler<MatchHurt> onHurt;
@@ -298,6 +325,8 @@ namespace WolfArena.Game.Online
             Bind();
             for (int i = 0; i < fighters.Count; i++)
                 ((OnlineFighterView)fighters[i]).Refresh();
+            DrawOwnShots();
+            TakeKicksBack(delta);
             StepTeam(delta);
             MatchView v = View;
             if (v != null)
@@ -333,8 +362,16 @@ namespace WolfArena.Game.Online
             if (bound != null)
                 Unsubscribe(bound);
             bound = v;
+            boundClient = v != null ? Client : null;
+            ownWaiting = 0;
+            takeBack = 0;
+            Array.Clear(ownShown, 0, ownShown.Length);
             if (v == null)
                 return;
+            onPredicted ??= TellPredicted;
+            onRefusedShot ??= TellRefusedShot;
+            boundClient.ShotPredicted += onPredicted;
+            boundClient.ShotRefused += onRefusedShot;
             onShot ??= TellShot;
             onHit ??= TellHit;
             onHurt ??= TellHurt;
@@ -376,6 +413,8 @@ namespace WolfArena.Game.Online
 
         void Unsubscribe(MatchView v)
         {
+            boundClient.ShotPredicted -= onPredicted;
+            boundClient.ShotRefused -= onRefusedShot;
             v.Shot -= onShot;
             v.Hit -= onHit;
             v.Hurt -= onHurt;
@@ -414,6 +453,7 @@ namespace WolfArena.Game.Online
             if (bound != null)
                 Unsubscribe(bound);
             bound = null;
+            boundClient = null;
             setup?.Leave();
             setup = null;
             zoneWall?.Dispose();
@@ -1023,33 +1063,153 @@ namespace WolfArena.Game.Online
             Gunshot(f);
         }
 
-        // your own shot as the room made it: the recoil and the noise clock (MatchControls), then perform_shot's drawing
+        /// Your own shot on the input tick it goes out on (MatchClient.ShotPredicted; the tests may call it): its kick at once,
+        /// so that the next tick's aim has what it keeps of it (the room counts it there: combat.js applyRecoil); the rest is
+        /// drawn by this frame's Step, once the fighter is where the frame has it.
+        public void TellPredicted(in MatchOwnShot s)
+        {
+            if (OnlineGuns.Of(s.Weapon) == null)
+                return;
+            ref OwnShown o = ref ownShown[s.Id % ownShown.Length];
+            if (!o.Waits)
+                ownWaiting++;
+            o.Shot = s;
+            o.Waits = true;
+            o.Kept = 0;
+            o.Spread = Controls != null ? Controls.CurrentSpread() : 0.0;   // (before this shot's own bloom)
+            if (Controls == null)
+                return;
+            double pitch = Session.Wish.Pitch;
+            Controls.OwnShot(s.Weapon, AppSeconds());
+            o.Kept = Session.Wish.Pitch - pitch;
+            Client.Input.Pitch += o.Kept;
+        }
+
+        /// One of those the room never made (MatchClient.ShotRefused; the tests may call it): nothing of it is left but what its
+        /// kick put into the aim, and that goes again as a kick settles. (The kick on the view is the prediction's: gone with it.)
+        public void TellRefusedShot(in MatchOwnShot s)
+        {
+            ref readonly OwnShown o = ref ownShown[s.Id % ownShown.Length];
+            if (o.Shot.Id != s.Id)
+                return;
+            takeBack += o.Kept;
+            takeBackRound = Client.RoundResets;
+        }
+
+        void TakeKicksBack(float delta)
+        {
+            if (takeBack == 0)
+                return;
+            if (takeBackRound != Client.RoundResets)
+            {
+                takeBack = 0;                // (a new round's aim is its own)
+                return;
+            }
+            double part = takeBack < 1e-4 ? takeBack : takeBack * (1.0 - Math.Exp(-KICK_BACK * delta));
+            takeBack -= part;
+            Session.Wish.Pitch = GMath.Clampf(Session.Wish.Pitch - part, GMath.DegToRad(PlayerCamera.PITCH_MIN),
+                GMath.DegToRad(PlayerCamera.PITCH_MAX));
+        }
+
+        void DrawOwnShots()
+        {
+            for (int i = 0; ownWaiting > 0 && i < ownShown.Length; i++)
+            {
+                if (ownShown[i].Waits)
+                    DrawOwnShot(ref ownShown[i]);
+            }
+        }
+
+        // perform_shot's and _melee's drawing of your own shot as far as it is the shooter's alone: whom and what it met is the
+        // room's to say. Its bullet goes down the middle of its cone here (the room draws the spread: no nearer guess of
+        // the true end), a shotgun's other pellets where their marks will be (OtherPellets).
+        void DrawOwnShot(ref OwnShown o)
+        {
+            o.Waits = false;
+            ownWaiting--;
+            OnlineGun d = OnlineGuns.Of(o.Shot.Weapon);
+            OnlineFighterView me = Me;
+            if (me == null)
+                return;
+            if (d.Melee)
+            {
+                Swing(me);
+                return;
+            }
+            o.Muzzle = me.MuzzleNow;
+            o.Aim = me.AimForward;
+            o.Eye = ShotLine(true, in o.Shot.Line, me, ref o.Aim);
+            o.Pellets = pelletRng.State;
+            float reach = Reach(d);
+            GVec3 cone = GodotSpace.ToGodot(o.Aim);
+            for (int i = 0; i < d.Pellets; i++)
+            {
+                Vector3 dir = i == 0 ? o.Aim : GodotSpace.ToUnity(Weapons.SpreadDir(cone, o.Spread, pelletRng));
+                if (i % 3 != 0)
+                    continue;
+                Pellet(o.Eye, dir, o.Muzzle, reach, out _, out Vector3 end);
+                Effects.Tracer(this, o.Muzzle, end);
+            }
+            Fire(me, d, o.Muzzle);
+        }
+
+        OnlineFighterView Me => player ?? FighterAt(View != null ? View.Slot : -1);
+
+        static float Reach(OnlineGun d) => (float)(Weapons.Def(d.Id).Range * 1.6);
+
+        // the shooter's own half of perform_shot: the model's kick, the flash, the sound
+        void Fire(OnlineFighterView me, OnlineGun d, Vector3 muzzle)
+        {
+            me.Model?.OnFire();
+            Effects.MuzzleFlash(this, muzzle, me.AimForward, d.Pellets > 1);
+            Play(d.Sound, -1.0, d.Pitch * UnityEngine.Random.Range(0.96f, 1.04f));
+        }
+
+        // and of _melee: the jab and its swish
+        void Swing(OnlineFighterView me)
+        {
+            me.Model?.OnPunch();
+            PlayAt("punch_swish", me.Position, -8.0, UnityEngine.Random.Range(0.95f, 1.08f));
+        }
+
+        // Your own shot as the room made it (the SHOT, Mine): what it met, and where. Everything else of it was shown on its own
+        // tick (DrawOwnShot), or is drawn now if it was not: once, whichever it is.
         void OwnShot(in MatchShot e, OnlineGun d, Vector3 end)
         {
             shots++;
             if (e.What == ShotWhat.Fighter)
                 shotHits++;
-            OnlineFighterView me = player ?? FighterAt(View != null ? View.Slot : -1);
+            OnlineFighterView me = Me;
             me?.Refresh();
+            uint seq = 0;
+            MatchOwnShot ahead = default;
+            bool shown = Client != null && Client.TakeShown(in e, out seq, out ahead);
+            int k = shown ? ahead.Id % ownShown.Length : 0;
+            shown = shown && ownShown[k].Shot.Id == ahead.Id;       // (told to a view before this one: nobody drew it)
+            if (shown && ownShown[k].Waits)
+                DrawOwnShot(ref ownShown[k]);
             Vector3 aim = me != null ? me.AimForward : Vector3.forward;     // (before this shot's own kick)
             double spread = Controls != null ? Controls.CurrentSpread() : 0.0;
-            Controls?.OwnShot(e.Weapon, AppSeconds());
+            if (!shown)
+                Controls?.OwnShot(e.Weapon, AppSeconds());
             if (me == null)
                 return;
             me.Refresh();
-            Vector3 feet = me.Position;
             bool head = e.What == ShotWhat.Fighter && MarkIsHead(e.Tick, end);
             if (d.Melee)
             {
                 if (e.What == ShotWhat.Fighter)
                     Effects.HitSpark(this, end, (me.HeadPosition - end).normalized, head, true);
-                PlayAt("punch_swish", feet, -8.0, UnityEngine.Random.Range(0.95f, 1.08f));
+                if (!shown)
+                    Swing(me);
                 if (e.What == ShotWhat.Fighter)
                     PlayAt("punch_hit", end, -4.0, UnityEngine.Random.Range(0.95f, 1.05f));
                 return;
             }
-            Vector3 muzzle = me.MuzzlePosition;
-            Effects.Tracer(this, muzzle, end);
+            // (from where it left the gun: by now the player has walked on)
+            Vector3 muzzle = shown ? ownShown[k].Muzzle : me.MuzzlePosition;
+            if (!shown)
+                Effects.Tracer(this, muzzle, end);
             Vector3 back = (muzzle - end).normalized;
             switch (e.What)
             {
@@ -1065,38 +1225,38 @@ namespace WolfArena.Game.Online
                     Effects.ImpactSound(this, end, col);
                     break;
             }
-            if (d.Pellets > 1)
-                OtherPellets(in e, d, me, muzzle, aim, spread);
-            Effects.MuzzleFlash(this, muzzle, me.AimForward, d.Pellets > 1);
-            Play(d.Sound, -1.0, d.Pitch * UnityEngine.Random.Range(0.96f, 1.04f));
+            if (shown)
+            {
+                ref readonly OwnShown o = ref ownShown[k];
+                ulong next = pelletRng.State;
+                pelletRng.State = o.Pellets;
+                OtherPellets(in e, d, o.Eye, muzzle, o.Aim, o.Spread, false);
+                pelletRng.State = next;
+                return;
+            }
+            MatchShotLine line = default;
+            bool known = Client?.Own.Prediction?.ShotAt(seq, out line) ?? false;
+            Vector3 eye = ShotLine(known, in line, me, ref aim);
+            OtherPellets(in e, d, eye, muzzle, aim, spread, true);
+            Fire(me, d, muzzle);
         }
 
         // perform_shot's other pellets: a SHOT tells the first one's end alone, so your shotgun's others are drawn where
-        // this phone's own cone round the shot's line lands them (every third's tracer, each one's mark). A picture only: whom
-        // they hit and for how much is the room's (HIT). A fighter this shot's HITs name stops those that pass through it.
-        void OtherPellets(in MatchShot e, OnlineGun d, OnlineFighterView me, Vector3 muzzle, Vector3 aim, double spread)
+        // this phone's own cone round the shot's line lands them (every third's tracer unless it was shown already, each one's
+        // mark). A picture only: whom they hit and for how much is the room's (HIT). A fighter this shot's HITs name stops those
+        // that pass through it.
+        void OtherPellets(in MatchShot e, OnlineGun d, Vector3 eye, Vector3 muzzle, Vector3 aim, double spread, bool tracers)
         {
-            Vector3 eye = ShotLine(in e, me, ref aim);
             OnlineFighterView f = headTick == e.Tick || bodyTick == e.Tick ? FighterAt(hitSlot) : null;
             GVec3 cone = GodotSpace.ToGodot(aim);
-            float reach = (float)(Weapons.Def(d.Id).Range * 1.6);
+            float reach = Reach(d);
             for (int i = 1; i < d.Pellets; i++)
             {
                 Vector3 dir = GodotSpace.ToUnity(Weapons.SpreadDir(cone, spread, pelletRng));
-                bool met = Physics.Raycast(eye, dir, out RaycastHit at, reach, Layers.CamMask, QueryTriggerInteraction.Ignore);
-                Vector3 end = met ? at.point : eye + dir * reach;
-                Vector3 toEnd = end - muzzle;
-                float md = toEnd.magnitude;
-                // (cover between the gun and that point stops the shot)
-                if (met && md > 0.3f && Physics.Raycast(muzzle, toEnd / md, out RaycastHit cover, md - 0.12f, Layers.CamMask,
-                    QueryTriggerInteraction.Ignore) && cover.collider != at.collider)
-                {
-                    at = cover;
-                    end = cover.point;
-                }
+                bool met = Pellet(eye, dir, muzzle, reach, out RaycastHit at, out Vector3 end);
                 bool head = false;
                 bool body = f != null && OnBody(f, muzzle, ref end, out head);
-                if (i % 3 == 0)
+                if (tracers && i % 3 == 0)
                     Effects.Tracer(this, muzzle, end);
                 if (body)
                     Effects.HitSpark(this, end, -dir, head && headTick == e.Tick, true);
@@ -1107,19 +1267,33 @@ namespace WolfArena.Game.Online
             }
         }
 
-        // The line your shot went along in the room (combat.js aimRig): its start, on the view's line level with the eye
+        // where a pellet that starts at `eye` along `dir` ends on the map or a wall (`at`), or at its reach (false); cover
+        // between the gun and that point stops it
+        static bool Pellet(Vector3 eye, Vector3 dir, Vector3 muzzle, float reach, out RaycastHit at, out Vector3 end)
+        {
+            bool met = Physics.Raycast(eye, dir, out at, reach, Layers.CamMask, QueryTriggerInteraction.Ignore);
+            end = met ? at.point : eye + dir * reach;
+            Vector3 toEnd = end - muzzle;
+            float md = toEnd.magnitude;
+            if (met && md > 0.3f && Physics.Raycast(muzzle, toEnd / md, out RaycastHit cover, md - 0.12f, Layers.CamMask,
+                QueryTriggerInteraction.Ignore) && cover.collider != at.collider)
+            {
+                at = cover;
+                end = cover.point;
+            }
+            return met;
+        }
+
+        // The line your shot goes along in the room (combat.js aimRig): its start, on the view's line level with the eye
         // (what stands between the camera and the player stops nothing), and its direction, `aim`. It is the line of the
-        // shot's own input tick (MatchPrediction.ShotAt): the room's word of the shot comes a round trip later, and since
-        // then you turned, walked on and the recoil is another. Without that tick: along the aim and the view of now.
-        Vector3 ShotLine(in MatchShot e, OnlineFighterView me, ref Vector3 aim)
+        // shot's own input tick, `s` (MatchPrediction.ShotAt): the room's word of the shot comes a round trip later, and since
+        // then you turned, walked on and the recoil is another. Without that tick (`known`): along the aim and the view of now.
+        Vector3 ShotLine(bool known, in MatchShotLine s, OnlineFighterView me, ref Vector3 aim)
         {
             Vector3 at = me.Position, cam = default;
             bool seen = false;
-            MatchClient client = Session != null ? Session.Client : null;
             OnlineCamera view = Controls != null ? Controls.Eye : null;
-            if (client != null && client.Own.Prediction != null && view != null
-                && client.Own.Prediction.ShotAt((uint)(e.Tick - client.Clock.D), out MatchShotLine s)
-                && view.ShotLine(in s, out cam, out Vector3 along))
+            if (known && view != null && view.ShotLine(in s, out cam, out Vector3 along))
             {
                 seen = true;
                 aim = along;
