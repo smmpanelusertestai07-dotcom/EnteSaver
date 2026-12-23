@@ -97,6 +97,9 @@ SAYS = COLOUR | PLACE | set("""d points rx ry cx cy r x1 y1 x2 y2 fx fy transfor
 SAYS_LETTERS = set("""font-family font-size font-weight font-style letter-spacing text-anchor dominant-baseline dx dy
     textLength""".split())
 LOST = {"transform-origin", "vector-effect", "mix-blend-mode", "marker", "marker-start", "marker-mid", "marker-end"}
+TURNS = re.compile(r"none|(?:(?:matrix|translate|scale|rotate|skewX|skewY)\s*\([-+\d.eE,\s]*\)[\s,]*)*")     # not a style sheet's 20deg
+LENGTHS = set("x y width height rx ry cx cy r x1 y1 x2 y2 dx dy stroke-width stroke-dasharray stroke-dashoffset".split())
+OF_A_BOX = {"linearGradient", "radialGradient", "mask", "clipPath"}             # their lengths are parts of the shape, not of the frame
 NO_NAME = {"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "inherit", ""}
 SHOWN_TWICE = ("The admin panel shows the sign twice on one page, and as soon as the first is hidden the second loses what it "
                "takes from there by name: draw the cut or shaded shapes themselves")
@@ -155,7 +158,7 @@ class Drawing:
         if not isinstance(el.tag, str) or not el.tag.startswith(SVG):
             return ""                                                           # a remark, or a drawing program's own notes
         tag, text = el.tag[len(SVG):], ""
-        if tag in SKIP:
+        if tag in SKIP or tag == "defs" and not len(el):
             return ""
         if tag in WHY_NOT:
             raise Wrong("%s holds %s." % (self.name, WHY_NOT[tag]))
@@ -202,9 +205,12 @@ class Drawing:
                 raise Wrong("%s holds %s." % (self.name, WHY_NOT["filter"]))
             if k.startswith("on"):
                 raise Wrong("%s holds %s (%s)." % (self.name, WHY_NOT["script"], k))
-            if k in LOST and v not in ("none", "normal", "0", "0 0", "0px 0px"):
+            if k in LOST and v not in ("none", "normal", "0", "0 0", "0px 0px") or k == "transform" and not TURNS.fullmatch(v):
                 raise Wrong("%s says %s=\"%s\", which this tool does not know, and without it the drawing is another one: draw the "
                             "shapes as they look." % (self.name, k, v))
+            if k in LENGTHS and "%" in v and tag not in OF_A_BOX:
+                raise Wrong("%s says %s=\"%s\", a part of the frame, and every file has another frame: write it as a number."
+                            % (self.name, k, v))
             if k == "href" or k in SAYS and not (k == "id" and self.web) or tag in LETTERS and k in SAYS_LETTERS:
                 if k in COLOUR and v not in ("none", "inherit", "transparent") and "url(" not in v:
                     v = self.colour(v)
