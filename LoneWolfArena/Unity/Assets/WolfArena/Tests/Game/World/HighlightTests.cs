@@ -1,8 +1,8 @@
 // How much a light's highlight counts in a match (Godot's light_specular), held to the Godot game's own pictures of the
 // highlights alone: Goldens/World/highlight_dump.json (make_highlight_dump.gd: small plates without diffuse light under the
 // map's sun, its fill and the flash of a shot, one light at a time). The numbers are the ones the shaders have
-// (Shaders/WorldLighting.hlsl, which the map's surfaces and the shield wall's ice both take), read from their text; the sums
-// are Godot's light_compute, as ShieldIce.shader has them (the test Editor has no graphics chip to run a shader on).
+// (Shaders/WorldLighting.hlsl, whose WorldLit the map's surfaces and the shield wall's bags both call), read from their text;
+// the sums are Godot's light_compute (the test Editor has no graphics chip to run a shader on).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -18,7 +18,7 @@ namespace WolfArena.Game.Tests.World
     public class HighlightTests
     {
         const string LIGHTING = "Assets/WolfArena/Shaders/WorldLighting.hlsl";
-        const string ICE = "Assets/WolfArena/Scripts/Game/Arena/Resources/ShieldIce.shader";
+        const string BAGS = "Assets/WolfArena/Scripts/Game/Arena/Resources/SandBags.shader";
 
         static Dictionary<string, object> golden;
 
@@ -72,15 +72,15 @@ namespace WolfArena.Game.Tests.World
 
         /// Both shaders take the numbers from one place, and none counts a light's once more on its own.
         [Test]
-        public void TheMapsSurfacesAndTheIceCountALightAlike()
+        public void TheMapsSurfacesAndTheShieldWallCountALightAlike()
         {
-            string lighting = File.ReadAllText(LIGHTING), ice = File.ReadAllText(ICE);
+            string lighting = File.ReadAllText(LIGHTING), bags = File.ReadAllText(BAGS);
             Assert.That(lighting, Does.Contain("DirectBRDFSpecular(brdf, normalWS, light.direction, viewWS)\n            * WorldLightSpecular(i)) * radiance;")
                 .And.Contain("? (half)_WorldFillSpecular : (half)WORLD_LAMP_SPECULAR;"), "the map's surfaces (the sun in full: LightingPhysicallyBased)");
             Assert.That(Defined("WORLD_SUN_SPECULAR"), Is.EqualTo(1f), "(URP's LightingPhysicallyBased, the map's sun, knows no other number)");
-            Assert.That(ice, Does.Contain("LightCompute(sun, normal, view, roughness, f0, WORLD_SUN_SPECULAR, ")
-                .And.Contain("LightCompute(light, normal, view, roughness, f0, WorldLightSpecular(i), "), "the ice");
-            foreach (string path in new[] { LIGHTING, ICE })
+            Assert.That(bags, Does.Contain("= WorldLit(albedo, ").And.Not.Contain("GetAdditionalLight(").And.Not.Contain("GetMainLight("),
+                "the shield wall: the map's own sum of the lights");
+            foreach (string path in new[] { LIGHTING, BAGS })
                 Assert.That(Regex.Matches(File.ReadAllText(path), "^[^/\n]*_WorldFillSpecular", RegexOptions.Multiline).Count,
                     Is.EqualTo(path == LIGHTING ? 2 : 0), path + ": its declaration and WorldLightSpecular read it, nothing else");
         }

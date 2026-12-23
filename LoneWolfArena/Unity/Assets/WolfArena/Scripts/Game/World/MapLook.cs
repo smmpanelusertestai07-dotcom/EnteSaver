@@ -10,7 +10,7 @@
 //    Godot's frames by Goldens/World/make_look_fit.py (within 1/255 on the golden's 77 normals);
 //  - the depth fog: mix(colour, fog colour, pow(smoothstep(38, 75, distance), 1) x 0.35);
 //  - what Godot's post pass does to a pixel: the Filmic tone map (white 6), the brightness, contrast (1.06) and
-//    saturation (1.18) adjustment, with Godot's own sRGB approximations;
+//    saturation adjustment (MapStyle's; 1.18 in Godot), with Godot's own sRGB approximations;
 //  - the sky: with its fog on, the Compatibility renderer draws the environment's procedural sky behind everything
 //    instead of background_color (a quirk of that renderer, ported as it shows), so the background is that sky as a
 //    Unity skybox (Shaders/Resources/WorldSky.shader; a camera shows it with clearFlags Skybox).
@@ -63,7 +63,8 @@ namespace WolfArena.Game.World
         public const float TONEMAP_WHITE = 6f;
         public const float ADJUSTMENT_BRIGHTNESS = 1f;
         public const float ADJUSTMENT_CONTRAST = 1.06f;
-        public const float ADJUSTMENT_SATURATION = 1.18f;
+        /// (Godot's 1.18 made every paint louder than it is: MapStyle, one row a map)
+        public static float ADJUSTMENT_SATURATION => MapStyle.Current.Saturation;
         public const float GLOW_INTENSITY = 0.55f;      // drawn by GlowPass (above)
         public const float GLOW_HDR_THRESHOLD = 1.05f;
         /// "light indoor haze on long views only: it starts beyond 38 m, so the top-down minimap render (camera 30 m above
@@ -108,6 +109,8 @@ namespace WolfArena.Game.World
         public static int Level { get; private set; } = 2;
 
         static int users;
+        /// The row of values the look was last written with (Apply: a map with another row writes its own).
+        static MapStyle written;
         // [sp-lineup] whether the lobby's look turned on after the map's (it draws: LobbyDraws), and the map's fill
         // light_specular (SetFillSpecular; -1: none set), written again when the map's look draws again
         static bool lobbyOver;
@@ -267,7 +270,7 @@ namespace WolfArena.Game.World
             lobbyOver = false;
             if (users++ == 0)
                 TurnOn();
-            else if (lobbyDrew)
+            else if (lobbyDrew || !ReferenceEquals(written, MapStyle.Current))
                 WriteGlobals();
             BindScene();
         }
@@ -287,6 +290,7 @@ namespace WolfArena.Game.World
         /// of a pass of its own but the sun, the fill's specular as MapBuilder set it).
         static void WriteGlobals()
         {
+            written = MapStyle.Current;
             Vector3 fog = FogColor;
             Shader.SetGlobalVector(FogColorId, new Vector4(fog.x, fog.y, fog.z, 0f));
             Shader.SetGlobalVector(FogParamsId, new Vector4(FOG_DEPTH_BEGIN, 1f / (FOG_DEPTH_END - FOG_DEPTH_BEGIN),

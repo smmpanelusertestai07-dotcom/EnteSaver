@@ -18,6 +18,15 @@ namespace WolfArena.Game.Tests.World
 {
     public class MapBlendTests
     {
+        IDisposable row;
+
+        /// The golden's own values (what the game ships with: MapStyleTests).
+        [SetUp]
+        public void SetUp() => row = GodotRow.Use();
+
+        [TearDown]
+        public void TearDown() => row.Dispose();
+
         static Dictionary<string, object> golden;
         static Dictionary<string, object> Golden => golden ?? (golden = LoadObject("World", "blend_dump.json"));
 

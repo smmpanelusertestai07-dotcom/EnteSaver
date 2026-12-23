@@ -26,12 +26,14 @@ namespace WolfArena.Game.Tests.World
         static readonly Color AMBIENT = new Color(0.1f, 0.08f, 0.12f, 1f);
 
         int mapLevelWas;
+        IDisposable row;
 
         [SetUp]
         public void SetUp()
         {
             Assert.That(LobbyLook.IsOn || MapLook.IsOn, Is.False, "no look is on before a test");
             mapLevelWas = MapLook.Level;
+            row = GodotRow.Use();               // the map's values here are the Godot game's
         }
 
         [TearDown]
@@ -42,6 +44,7 @@ namespace WolfArena.Game.Tests.World
             while (MapLook.IsOn)
                 MapLook.Clear();
             MapLook.SetLevel(mapLevelWas);
+            row.Dispose();
         }
 
         static Vector4 Global(int id) => Shader.GetGlobalVector(id);

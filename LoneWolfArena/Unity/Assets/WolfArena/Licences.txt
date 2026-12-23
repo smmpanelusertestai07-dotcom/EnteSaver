@@ -293,10 +293,9 @@ Scripts/Core.Rules/Motion/ShieldWallBoxes.cs - Basis::looking_at, its Euler angl
 shield wall's boxes stand where the Godot game's stand;
 Scripts/Game/Fighters/PlayerCamera.cs (SafeFraction, ProcessSpring) - GodotPhysics3D's cast_motion search and
 SpringArm3D's sweep at the physics tick, ported to C# so the camera stops at a wall where the Godot game's stops;
-Scripts/Game/Arena/ShieldWallMesh.cs, Scripts/Game/Arena/Resources/ShieldIce.shader and
-Scripts/Game/Arena/Resources/ShieldGhost.shader - the shield wall's mesh as SurfaceTool's generate_normals() and
-index() and the RenderingServer's normals make it, and the Compatibility renderer's light_compute and
-srgb_to_linear in the wall's shaders;
+Scripts/Game/Arena/ShieldWallMesh.cs and Scripts/Game/Arena/Resources/ShieldGhost.shader - the shield wall's mesh as
+SurfaceTool's generate_normals() and index() and the RenderingServer's normals make it, and the Compatibility
+renderer's srgb_to_linear in the preview's shader;
 Scripts/Core.Rules/Combat/GrenadeRules.cs (CcdFast, CcdVelocity) and Scripts/Game/Fighters/Grenade.cs
 (ContinuousVelocity) - GodotBodyPair3D::_test_ccd, a rigid body's continuous collision detection, so a thrown grenade
 stops at the floor where the Godot game's stops;
@@ -314,8 +313,8 @@ Easing Functions), the ease of the wall's rise
   Compiled into the game's code (libil2cpp.so, named above).
 
 Scripts/Game/Arena/FastNoiseLite.cs - FastNoiseLite's OpenSimplex2S noise with its FBM fractal, as the Godot Engine
-4.7.2 bundles it (thirdparty/misc/FastNoiseLite.h) under its FastNoiseLite resource, ported to C# so a shield
-wall's foam has the Godot game's shape
+4.7.2 bundles it (thirdparty/misc/FastNoiseLite.h) under its FastNoiseLite resource, ported to C# so the shield
+wall has the Godot game's shape
   MIT, Copyright (c) 2023 Jordan Peck and Contributors. Altered (C#, only the noise and fractal the resource's
   defaults take), as the file says. The copyright line and the MIT licence text go with the game. NOTICE.
   Compiled into the game's code (libil2cpp.so, named above).
@@ -341,6 +340,13 @@ the music), Resources/Boot/boot_splash.png
   tools/media/make_textures.py and make_warehouse_textures.py; the boot splash: tools/media/make_icon.py):
   ours. Copied unchanged from the Godot game (assets/props, assets/textures, assets/audio, assets/ui), but match_ambience
   and reload_*, new syntheses of ours.
+
+Resources/Art/Textures/sandbags.png (the shield wall's sand bags), hazard_stripes.png (the river gauge boards), signs.png
+(the enamel plates) and floor_hatch.png (the places painted on the floor, and the hall's number)
+  Made for this game with Tools/art/make_pictures.py, from arithmetic alone (shapes and seeded noise; no photo and no
+  other picture goes in), December 2026: ours. The letters and numbers on the boards and plates are drawn with the
+  game's own fonts (Resources/Fonts). "python3 Tools/art/make_pictures.py --check" says whether a file is what the
+  script makes.
 
 Resources/Art/UI/ with its avatars/, banners/, icons/ and settings/, Resources/Art/Hud/*.png and
 Resources/Art/Aura/*.png - the game's own pictures: the logo and the wolf emblem, the key art, the mode card, the

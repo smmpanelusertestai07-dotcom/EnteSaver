@@ -68,6 +68,15 @@ namespace WolfArena.Game.Tests.World
         /// ships in the APK. hex_pattern.png was the old shield wall's; shield_wall.gd now builds its look in code.
         static readonly string[] NotUsed = { "hex_pattern.png" };
 
+        /// The pictures that are the game's own (made by Tools/art/make_pictures.py; Tools/ported_from/own_look.txt says why),
+        /// with their sizes and whether they have a see-through part. Imported by the same rules as the copies. Three of them
+        /// stand under the name of one of the Godot game's: they are not its copy.
+        static readonly (string file, int width, int height, bool alpha)[] Own =
+        {
+            ("sandbags.png", 512, 512, false), ("hazard_stripes.png", 1024, 256, false), ("signs.png", 1024, 512, true),
+            ("floor_hatch.png", 1024, 512, true),
+        };
+
         /// Godot samples the map's textures with 4x anisotropic filtering: map_kit.gd _std() sets
         /// TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC (its container shader: filter_linear_mipmap_anisotropic), and
         /// project.godot keeps rendering/textures/default_filters/anisotropic_filtering_level at its default 2 (4x).
@@ -123,12 +132,13 @@ namespace WolfArena.Game.Tests.World
             return null;
         }
 
-        /// The textures the world lane copies: the golden's, but for the deferred and the unused ones.
+        /// The textures the world lane copies: the golden's, but for the deferred and the unused ones and those the game has its
+        /// own picture for.
         static List<SharedArtTexture> Copied()
         {
             List<SharedArtTexture> list = new List<SharedArtTexture>();
             foreach (SharedArtTexture t in G.textures)
-                if (Array.IndexOf(Deferred, t.file) < 0 && Array.IndexOf(NotUsed, t.file) < 0)
+                if (Array.IndexOf(Deferred, t.file) < 0 && Array.IndexOf(NotUsed, t.file) < 0 && Array.FindIndex(Own, o => o.file == t.file) < 0)
                     list.Add(t);
             return list;
         }
@@ -193,17 +203,43 @@ namespace WolfArena.Game.Tests.World
         }
 
         [Test]
-        public void TheTexturesFolderHoldsTheCopiesAndNothingElse()
+        public void TheTexturesFolderHoldsTheCopiesAndOurOwnAndNothingElse()
         {
             // everything under Resources ships in the APK; the deferred textures come with the hero merge
             SortedSet<string> expected = new SortedSet<string>(StringComparer.Ordinal);
             foreach (SharedArtTexture t in Copied())
                 expected.Add(t.file);
+            foreach ((string file, _, _, _) in Own)
+                expected.Add(file);
             SortedSet<string> found = new SortedSet<string>(StringComparer.Ordinal);
             foreach (string path in Directory.GetFiles(Full(TexturesFolder)))
                 if (!path.EndsWith(".meta", StringComparison.Ordinal))
                     found.Add(Path.GetFileName(path));
             Assert.That(found, Is.EqualTo(expected), TexturesFolder);
+        }
+
+        /// Our own pictures: at their sizes, colour, repeated, with mipmaps and 4x anisotropic filtering, packed on the phone (half
+        /// a byte a pixel, a byte with a see-through part), no copy for the CPU: as the copies.
+        [Test]
+        public void OurOwnPicturesAreImportedAsTheCopiesAre()
+        {
+            bool phone = EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android;      // (uwrun's: the files as the app gets them)
+            foreach ((string file, int width, int height, bool alpha) in Own)
+            {
+                Texture2D tex = Resources.Load<Texture2D>("Art/Textures/" + Stem(file));
+                Assert.That(tex, Is.Not.Null, file + " loads");
+                Assert.That((tex.width, tex.height), Is.EqualTo((width, height)), file + ": its size");
+                Assert.That(tex.mipmapCount > 1 && tex.isDataSRGB && !tex.isReadable, Is.True, file + ": mipmaps, sRGB, no CPU copy");
+                Assert.That((tex.wrapMode, tex.filterMode, tex.anisoLevel), Is.EqualTo((TextureWrapMode.Repeat, FilterMode.Trilinear, GodotAnisotropy)), file);
+                TextureImporter ti = AssetImporter.GetAtPath(TexturesFolder + file) as TextureImporter;
+                Assert.That(ti.DoesSourceTextureHaveAlpha(), Is.EqualTo(alpha), file + ": a see-through part");
+                Assert.That(ti.textureCompression, Is.EqualTo(TextureImporterCompression.Compressed), file + ": packed");
+                if (!phone)
+                    continue;
+                double bytes = Profiler.GetRuntimeMemorySizeLong(tex), most = width * height * (alpha ? 1.0 : 0.5) * 4.0 / 3.0 * 1.02 + 4096.0;
+                TestContext.WriteLine(file + ": " + (bytes / 1048576.0).ToString("F2", CultureInfo.InvariantCulture) + " MB on the phone (" + tex.format + ")");
+                Assert.That(bytes, Is.LessThan(most), file + ": " + tex.format);
+            }
         }
 
         [Test]
