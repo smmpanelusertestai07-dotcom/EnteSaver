@@ -71,7 +71,9 @@ PIECES (server/match/)
                    (one process with its rooms): SEVERAL PROCESSES.
 - load/            the load test (LOAD TEST): load.mjs (the command), phones.mjs (the phones),
                    node_host.mjs (the Node host it measures) and cf_worker.js (its helper Worker in
-                   workerd).
+                   workerd). For a machine with several cores: many.mjs (the command),
+                   many_parts.mjs (the match server and the phones as it starts them) and
+                   empty_rooms.mjs (rooms that cost nothing, to measure the parent alone).
 - wrangler.toml    the Cloudflare host's config (no preview addresses; Workers Logs keep what the
                    code writes, without invocation logs: no request's url, headers or address;
                    after a deploy one of the code's log events is checked to carry no request
