@@ -151,7 +151,7 @@ namespace WolfArena.UI.Hud
         /// Its element (an absolute full-screen canvas over the HUD and its minimap, under the panels) drawn with `fonts`.
         public VisualElement MakeElement(IUiFonts fonts)
         {
-            canvas = new Canvas2D(fonts) { name = "Team" };
+            canvas = new Canvas2D(fonts) { name = "Team", OnlyWhenChanged = true };
             canvas.Draw += DrawOn;
             measure = canvas;
             return canvas;
@@ -639,14 +639,16 @@ namespace WolfArena.UI.Hud
 
         // ------------------------------------------------------------------ the frame
 
-        /// _process: the clock of its pulses and the press highlights (the HUD redraws it every frame).
+        /// _process: the clock of its pulses and the press highlights.
         public void Tick(double delta)
         {
             time += delta;
             pressRevive = Math.Max(pressRevive - delta, 0.0);
             pressNext = Math.Max(pressNext - delta, 0.0);
-            canvas?.QueueRedraw();
         }
+
+        /// Its canvas asks for a redraw (the HUD, in every frame: HUD.QueueRedraws).
+        public void QueueRedraw() => canvas?.QueueRedraw();
 
         public bool Pressed(string id) => (id == "revive" ? pressRevive : id == "next" ? pressNext : 0.0) > 0.0;
 

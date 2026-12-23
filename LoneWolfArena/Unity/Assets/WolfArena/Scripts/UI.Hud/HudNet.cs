@@ -150,7 +150,7 @@ namespace WolfArena.UI.Hud
         public VisualElement MakeElement(IUiFonts f)
         {
             fonts = f;
-            canvas = new Canvas2D(f) { name = "HudNet" };
+            canvas = new Canvas2D(f) { name = "HudNet", OnlyWhenChanged = true };
             canvas.Draw += DrawOn;
             measure = canvas;
             host = canvas;
@@ -770,7 +770,7 @@ namespace WolfArena.UI.Hud
         // ------------------------------------------------------------------ the frame
 
         /// _process: the note's and the feed's clock, no hidden talking, the panels closed under the weapon pick, the
-        /// chat's channel to TEAM once every teammate takes TEAM lines; drawn again.
+        /// chat's channel to TEAM once every teammate takes TEAM lines.
         public void Tick(double delta)
         {
             time += delta;
@@ -786,9 +786,15 @@ namespace WolfArena.UI.Hud
                     SetChannel("team", false);
             }
             KeepTeamChannel();               // [sp-talk] TEAM while ALL is hidden (HudNet.Talk.cs)
-            TickPanels();
             StepTalk(delta);
+        }
+
+        /// Its canvas and the speaking marks of its open panel ask for a redraw (the HUD, in every frame: HUD.QueueRedraws).
+        public void QueueRedraw()
+        {
             canvas?.QueueRedraw();
+            for (int i = 0; i < marks.Count; i++)
+                marks[i].QueueRedraw();
         }
 
         /// [sp-voice, Unity only] The speaking indicators' frame (Core.Rules' TalkPulse): this phone's (the mic button)

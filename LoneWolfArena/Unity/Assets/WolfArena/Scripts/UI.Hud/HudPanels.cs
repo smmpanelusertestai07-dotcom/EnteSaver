@@ -59,7 +59,6 @@ namespace WolfArena.UI.Hud
         HUD hud;
         IArenaView arena;
         Canvas2D canvas;
-        bool drawn;
 
         bool pickOpen;
         readonly List<string> pickOptions = new List<string>(16);
@@ -117,7 +116,7 @@ namespace WolfArena.UI.Hud
         /// The panels' element (an absolute full-screen canvas over the HUD and its minimap) drawn with `fonts`.
         public VisualElement MakeElement(IUiFonts fonts)
         {
-            canvas = new Canvas2D(fonts) { name = "Panels" };
+            canvas = new Canvas2D(fonts) { name = "Panels", OnlyWhenChanged = true };
             canvas.Draw += DrawOn;
             return canvas;
         }
@@ -211,7 +210,7 @@ namespace WolfArena.UI.Hud
             watchLine = GStr.ToUpper(pickWatch) + " PICKS THE GUN FOR BOTH FIGHTERS";
             stripNote = "THE GUN " + (pickWatch != "" ? "PICKED" : "YOU PICK") + " RESTS FOR THE " + GV.Str(RoundRules.COOLDOWN_ROUNDS) +
                 " ROUNDS AFTER";
-            canvas?.QueueRedraw();
+            QueueRedraw();
         }
 
         /// close_pick: the panel closes without a callback (the arena picked for the player, or the pick watched arrived).
@@ -320,9 +319,10 @@ namespace WolfArena.UI.Hud
                     FetchRows();
                 }
             }
-            if (canvas != null && (Visible || drawn))
-                canvas.QueueRedraw();          // (and once more after closing: the last drawing goes)
         }
+
+        /// Its canvas asks for a redraw (the HUD, in every frame, a closed panel's too: the last drawing goes. HUD.QueueRedraws).
+        public void QueueRedraw() => canvas?.QueueRedraw();
 
         void FetchRows()
         {
@@ -590,7 +590,6 @@ namespace WolfArena.UI.Hud
         /// _draw on `ci` (the panels' canvas; a test's RecordingCanvas).
         public void DrawOn(ICanvas2D ci)
         {
-            drawn = Visible;
             if (pickOpen)
                 DrawPick(ci);
             else if (boardOpen)

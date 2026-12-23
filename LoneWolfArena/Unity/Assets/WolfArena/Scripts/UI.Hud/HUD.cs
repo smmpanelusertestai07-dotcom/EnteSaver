@@ -244,7 +244,7 @@ namespace WolfArena.UI.Hud
             icons.AddRange(HudKit.Icons());
             HudDraw.PreloadIcons(icons);
             doc = UiRoot.Create(this, fonts, "HUD UI");
-            canvas = new Canvas2D(fonts) { name = "Hud" };
+            canvas = new Canvas2D(fonts) { name = "Hud", OnlyWhenChanged = true };
             canvas.Draw += DrawOn;
             doc.rootVisualElement.Add(canvas);
             canvas.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
@@ -318,6 +318,7 @@ namespace WolfArena.UI.Hud
                 visible = value;
                 if (canvas != null)
                     canvas.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
+                QueueRedraws();                // (what went on while it was hidden)
             }
         }
 
@@ -870,10 +871,9 @@ namespace WolfArena.UI.Hud
             if (editorMode)
             {
                 PlaceMinimap();
-                canvas?.QueueRedraw();
-                minimap?.QueueRedraw();
                 team?.Tick(delta);         // (it draws nothing in the editor: redrawn blank)
                 netLayer?.Tick(delta);     // (the editor's preview)
+                QueueRedraws();
                 return;
             }
             if (player != null)
@@ -916,8 +916,32 @@ namespace WolfArena.UI.Hud
                 GameMarks.MarkUi("fire", canvas, V(HudLayout.Center(W("fire_r"), Vs)));
                 GameMarks.MarkUi("joystick", canvas, V(HudLayout.Center(W("joystick"), Vs)));
             }
-            canvas?.QueueRedraw();
-            minimap?.QueueRedraw();
+            QueueRedraws();
+        }
+
+        /// Every canvas of the HUD asks for a redraw, as hud.gd's _process does in every frame. They are painted only where
+        /// something changed (Canvas2D.OnlyWhenChanged: handing one picture's points and texts to UI Toolkit costs a phone more
+        /// than the rest of the match's frame), and all of them are asked in one place, so that none is forgotten. A hidden HUD
+        /// asks for nothing: it asks when it is shown again (Visible).
+        void QueueRedraws()
+        {
+            if (canvas == null || !visible)
+                return;
+            canvas.QueueRedraw();
+            minimap.QueueRedraw();
+            team?.QueueRedraw();
+            netLayer?.QueueRedraw();
+            panels.QueueRedraw();
+        }
+
+        /// Everything the HUD shows is painted anew, changed or not.
+        public void Repaint() => doc?.rootVisualElement.Query<Canvas2D>().ForEach(c => c.Repaint());
+
+        // Back from another app: what the graphics memory held meanwhile is not the HUD's to know.
+        void OnApplicationPause(bool paused)
+        {
+            if (!paused)
+                Repaint();
         }
 
         /// Keeps HudLayout.Inset at the screen's camera cutout (checked again every second: turning the phone over moves

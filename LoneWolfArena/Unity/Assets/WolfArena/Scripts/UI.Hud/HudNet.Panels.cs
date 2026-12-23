@@ -495,13 +495,6 @@ namespace WolfArena.UI.Hud
             }
         }
 
-        /// The panels' part of the frame: the speaking marks drawn again.
-        void TickPanels()
-        {
-            for (int i = 0; i < marks.Count; i++)
-                marks[i].QueueRedraw();
-        }
-
         /// A box `size` big (it takes its room in a row) with a canvas over it that `draw` draws on.
         VisualElement Drawn(Vector2 size, Action<ICanvas2D> draw, out Canvas2D cv)
         {
@@ -510,7 +503,7 @@ namespace WolfArena.UI.Hud
             box.style.width = size.x;
             box.style.height = size.y;
             UiLayout.SetCustomMinimumSize(box, size);
-            cv = new Canvas2D(fonts);
+            cv = new Canvas2D(fonts) { OnlyWhenChanged = true };
             cv.Draw += draw;
             box.Add(cv);
             return box;
