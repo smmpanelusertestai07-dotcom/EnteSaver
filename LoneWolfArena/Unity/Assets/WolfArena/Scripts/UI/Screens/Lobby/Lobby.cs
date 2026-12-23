@@ -205,7 +205,6 @@ namespace WolfArena.UI
             UiKit.FullRect(top);
             MainUi.Add(top);
             BuildTopBar(MainUi);
-            DropLogo();
             BuildRightColumn(MainUi);
             BuildBottomBar(MainUi);
             BuildChatStrip(MainUi);                 // [sp-lineup] ChatStrip (lobby.gd _build_ui)
@@ -218,8 +217,8 @@ namespace WolfArena.UI
         /// The search tab hangs over everything the lobby opens (WARDROBE, PROFILE, SETTINGS, popups), so the search
         /// stays in sight and its X in reach while the player looks around: SearchLayer (full rect, touches pass)
         /// holds a full-rect holder kept clear of a camera cutout with the tab in it. LobbyCoins.keep_tabs_clear:
-        /// the tab moves right on a screen too narrow for it to clear the wallet bar, the logo hides while the tab
-        /// would cover it, and the notice line runs up to the tab while it shows (PlaceTopTabs).
+        /// the tab moves right on a screen too narrow for it to clear the wallet bar, and the notice line runs up to
+        /// the tab while it shows (PlaceTopTabs).
         /// </summary>
         void BuildSearchLayer()
         {
@@ -235,25 +234,24 @@ namespace WolfArena.UI
             searchHolder.Add(Search);
             RoomTab = new RoomTab(OpenRoomPage);
             searchHolder.Add(RoomTab);
-            searchHolder.RegisterCallback<GeometryChangedEvent>(_ => PlaceTopTabs(false));     // (holder.resized)
+            searchHolder.RegisterCallback<GeometryChangedEvent>(_ => PlaceTopTabs());     // (holder.resized)
         }
 
         /// <summary>keep_tabs_clear's place: the search tab shifted right of the wallet bar (LobbyRules.TabShift) and
         /// the notice line's width up to it while it shows (LobbyRules.NoticeW), on a holder laid out
-        /// (GeometryChangedEvent) or a tab shown or hidden; on a tab shown or hidden (`shownChanged`) the logo hides
-        /// while the tab covers it.</summary>
-        void PlaceTopTabs(bool shownChanged)
+        /// (GeometryChangedEvent) or a tab shown or hidden.</summary>
+        void PlaceTopTabs()
         {
             if (searchHolder == null)
                 return;
             float w = searchHolder.layout.width;
             if (float.IsNaN(w) || w <= 0f)
                 w = Viewport.x;             // (not laid out yet: the canvas the lobby was built for)
-            PlaceTopTabs(w, shownChanged);
+            PlaceTopTabs(w);
         }
 
         /// <summary>keep_tabs_clear's place on a holder `holderW` wide (tests).</summary>
-        public void PlaceTopTabs(float holderW, bool shownChanged)
+        public void PlaceTopTabs(float holderW)
         {
             if (Search == null)
                 return;
@@ -277,21 +275,6 @@ namespace WolfArena.UI
                 NoticeLine.style.width = LobbyRules.NoticeW(Search.IsShown ? (roomShown ? bothLeft : tabLeft) : roomShown ? roomLeft : null);
                 RedrawOf(NoticeLine);
             }
-            if (Logo == null)
-                return;
-            // (the logo's place on the lobby's root, which has the holder's width: LOGO_X of it, logoW wide, or beside the envelope)
-            Vector2 logo = PlaceLogo(holderW);
-            float x0 = tabLeft[0], x1 = x0 + tw;
-            if (shownChanged)
-                UiLayout.SetVisible(Logo, !(Search.IsShown && x1 > logo.x && x0 < logo.x + logo.y));
-        }
-
-        /// <summary>The logo is on the boot screen, the login and every loading page; here the hero and the sky have the
-        /// room.</summary>
-        void DropLogo()
-        {
-            Logo?.RemoveFromHierarchy();
-            Logo = null;
         }
 
         /// <summary>_build_right_column, in the game's own arrangement: one joined bar (FootBar: LobbyRules.FOOT_LEFT ..
@@ -840,7 +823,7 @@ namespace WolfArena.UI
             if (kind.Length == 0 || online == null)
             {
                 if (Search.End())
-                    PlaceTopTabs(true);
+                    PlaceTopTabs();
                 searchWas = "";
                 return;
             }
@@ -853,7 +836,7 @@ namespace WolfArena.UI
             bool member = string.Equals(kind, "group", StringComparison.Ordinal) && IsMember();
             changed |= Search.Begin(member ? null : cancelSearch);
             if (changed)
-                PlaceTopTabs(true);
+                PlaceTopTabs();
             double elapsed = online.SearchElapsed();
             Search.Elapsed = elapsed >= 0.0 ? elapsed : Search.Elapsed + delta;
             Search.SetStatus(online.SearchStatus());
@@ -871,7 +854,7 @@ namespace WolfArena.UI
                 return;
             bool clear = Bare() && !Search.IsShown && !StartButton.Disabled;
             if (RoomTab.Follow(RoomsHooks.Link, clear))
-                PlaceTopTabs(false);
+                PlaceTopTabs();
         }
 
         /// <summary>Godot's canvas layers, as the lobby's children drawn in order (UiLayout.KeepCanvasLayers): over whatever

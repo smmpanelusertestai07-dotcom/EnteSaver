@@ -51,12 +51,12 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 23 Dec): THE INBOX and SUPPORT, no s
   UiLineEdit with several lines), InboxDraw.cs (the envelope, the red count, a question's state, the topics' marks:
   drawn, no picture files), InboxHooks.cs (what the page asks of the game: IInboxLink; the words typed and not sent,
   kept in memory for this account until the game ends, never on disk: InboxDrafts), InboxButton.cs (the envelope in the
-  lobby's top bar, beside FRIENDS, hidden while both parts are off; LogoPlace: on a 16:9 screen the logo makes room for
-  it). While the owner has the money parts switched off (W03 below: CoinsPage.MoneyShown) the topics PAYMENT, WITHDRAWAL
-  and PAID ROOM are not there, unless the account has an order, a withdrawal or a paid room of its own.
-  Not Godot's in ported parts: LobbyHooks.OpenInbox (Scripts/App/IntegrationHooks.cs sets it), Lobby.Letters and
-  Lobby.PlaceLogo (Lobby.Bars.cs, used by Lobby.PlaceTopTabs), the row "Support" of SETTINGS > ACCOUNT
-  (SettingsAccount.cs, marked MyReports.NEW_IN_UNITY, none in a match).
+  lobby's top bar, beside FRIENDS, hidden while both parts are off). While the owner has the money parts switched off
+  (W03 below: CoinsPage.MoneyShown) the topics PAYMENT, WITHDRAWAL and PAID ROOM are not there, unless the account has an
+  order, a withdrawal or a paid room of its own.
+  Not Godot's in ported parts: LobbyHooks.OpenInbox (Scripts/App/IntegrationHooks.cs sets it), Lobby.Letters
+  (Lobby.Bars.cs), the row "Support" of SETTINGS > ACCOUNT (SettingsAccount.cs, marked MyReports.NEW_IN_UNITY, none in a
+  match).
   Tests: Tests/Server/NotesRulesTests.cs, SupportRulesTests.cs, ServerUnitTests.Queue.cs (the poll's path),
   TestWorldBuildTests.cs; Tests/UI/InboxPageTests.cs, InboxWriteTests.cs, InboxTalkTests.cs, InboxLayoutTests.cs,
   InboxButtonTests.cs, InboxScreen.cs (their lobby and their server's answers), EveryPage.Inbox (every text of it on

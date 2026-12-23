@@ -16,25 +16,9 @@ namespace WolfArena.UI
         public UiButton EditName { get; private set; }
         public VisualElement WalletBar { get; private set; }
         public UiButton NoticeLine { get; private set; }
-        public UiTextureRect Logo { get; private set; }
-
-        /// <summary>The logo's centre: this share of the width (its anchor); logoW its width (48 px tall).</summary>
-        const float LOGO_X = 0.755f;
-        float logoW;
 
         /// <summary>The envelope of the INBOX and SUPPORT, left of FRIENDS (new in Unity: InboxButton).</summary>
         public InboxButton Letters { get; private set; }
-
-        /// <summary>The logo on a top bar `w` wide: at LOGO_X, or beside the envelope while that stands there
-        /// (InboxButton.LogoPlace). Returns where it is (x, width).</summary>
-        Vector2 PlaceLogo(float w)
-        {
-            float x = w * LOGO_X - logoW * 0.5f;
-            Vector2 at = InboxButton.LogoPlace(w, x, logoW, Letters != null && Letters.Shown);
-            float from = -logoW * 0.5f + (at.x - x);        // (0 more where it stays)
-            UiKit.Anchor(Logo, LOGO_X, 0f, LOGO_X, 0f, from, 6f, from + at.y, 54f);
-            return at;
-        }
 
         public UiButton FriendsButton { get; private set; }
         public UiButton SettingsButton { get; private set; }
@@ -50,8 +34,8 @@ namespace WolfArena.UI
         /// _build_top_bar: "Player card: profile picture with level badge, name + EDIT, level and a thin XP line. The
         /// whole card is a button that opens PROFILE (a big touch target); the pencil opens the name editor." Then the
         /// two wallets right of the card (LobbyWallets: COINS and DIAMONDS; a tap: the COINS page) over the server's
-        /// one-line notice, the logo centred at about 0.75 of the width, and FRIENDS, the gear and the ping chip
-        /// (PingChip: the relay's round trip) top right.
+        /// one-line notice, and FRIENDS, the gear and the ping chip (PingChip: the relay's round trip) top right. No logo
+        /// (Tools/ported_from/look.txt: it is on the boot screen, the login and every loading page).
         /// </summary>
         void BuildTopBar(VisualElement root)
         {
@@ -90,18 +74,6 @@ namespace WolfArena.UI
             NoticeLine = LobbyWallets.NoticeLine(this);
             Place(NoticeLine, LobbyRules.BAR_X, 60f, LobbyRules.NoticeW(null), UiKit.TOUCH_MIN);
             root.Add(NoticeLine);
-            // Logo wordmark centred at about 0.75 W (the reference's place), 48 px tall.
-            var lg = UiKit.Texture("logo.png");
-            if (lg != null)
-            {
-                Logo = new UiTextureRect { name = "Logo", pickingMode = PickingMode.Ignore };
-                Logo.Texture = lg;
-                Logo.StretchMode = UiTextureRect.STRETCH_KEEP_ASPECT_CENTERED;
-                float lw = 48f * lg.width / lg.height;
-                logoW = lw;
-                UiKit.Anchor(Logo, LOGO_X, 0f, LOGO_X, 0f, -lw * 0.5f, 6f, lw * 0.5f, 54f);
-                root.Add(Logo);
-            }
             var topRight = new UiBox(false) { name = "TopRight", pickingMode = PickingMode.Ignore };
             topRight.Alignment = UiBox.AlignmentMode.End;
             topRight.Separation = 8;
@@ -119,7 +91,6 @@ namespace WolfArena.UI
             Ping = new PingChip();      // the round trip to the relay, rightmost (net_ping.gd lobby_chip)
             topRight.AddChild(Ping);
             Letters = new InboxButton(() => LobbyHooks.OpenInbox?.Invoke(this, ""));
-            Letters.ShownChanged += () => PlaceTopTabs(true);       // (the logo makes room for it)
             root.Add(Letters);
         }
 

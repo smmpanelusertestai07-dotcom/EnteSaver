@@ -1266,11 +1266,11 @@ namespace WolfArena.UI.Tests
             view.Process(0.016);
             Assert.That(view.NoticeLine.style.width.value.value, Is.EqualTo(LobbyRules.NoticeW(null)));
             // a 19.5:9 screen: the tab stays centred
-            view.PlaceTopTabs(1560f, false);
+            view.PlaceTopTabs(1560f);
             Assert.That(view.Search.style.marginLeft.value.value, Is.EqualTo(-170f));
             online.Searching = "quick";
             view.Search.Begin(null);
-            view.PlaceTopTabs(1560f, true);
+            view.PlaceTopTabs(1560f);
             Assert.That(view.Search.style.marginLeft.value.value, Is.EqualTo(-170f), "shown too");
         }
 

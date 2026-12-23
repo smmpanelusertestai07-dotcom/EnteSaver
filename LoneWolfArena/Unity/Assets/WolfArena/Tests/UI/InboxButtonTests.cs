@@ -100,18 +100,16 @@ namespace WolfArena.UI.Tests
             new object[] { 1280, 720 }, new object[] { 1440, 720 }, new object[] { 1560, 720 }, new object[] { 1600, 720 }, new object[] { 1760, 720 }, new object[] { 1280, 960 },
         };
 
-        /// <summary>On every screen the envelope, its count, the logo, the friends, the settings, the ping and the room's tab stand
-        /// clear of each other. On a 16:9 one the logo makes room, and stands again as it did once the envelope is gone.</summary>
+        /// <summary>On every screen the envelope, its count, the friends, the settings, the ping and the room's tab stand clear of
+        /// each other.</summary>
         [TestCaseSource(nameof(SCREENS))]
         public void ItStandsClearOfTheTopBar(int w, int h)
         {
             screen = new InboxScreen(w, h);
             Lobby lobby = screen.Lobby;
-            Counts(-1, -1);
-            Rect logoAlone = lobby.Logo.worldBound;
             UiLayout.SetVisible(lobby.RoomTab, true);
             Counts(7, 7);
-            lobby.PlaceTopTabs(w, true);
+            lobby.PlaceTopTabs(w);
             screen.Settle();
             Rect tile = Letters.Tile.worldBound, badge = Letters.Q("UnreadBadge").worldBound;
             Assert.That(tile.size, Is.EqualTo(new Vector2(UiKit.TOUCH_MIN, UiKit.TOUCH_MIN)), "as big as FRIENDS and SETTINGS");
@@ -122,7 +120,6 @@ namespace WolfArena.UI.Tests
             {
                 ("the envelope", Rect.MinMaxRect(tile.x, Mathf.Min(tile.y, badge.y), Mathf.Max(tile.xMax, badge.xMax), tile.yMax)), ("FRIENDS", lobby.FriendsButton.worldBound),
                 ("SETTINGS", lobby.SettingsButton.worldBound), ("the ping", lobby.Ping.worldBound), ("the room's tab", lobby.RoomTab.worldBound),
-                ("the logo", lobby.Logo.worldBound),
             };
             for (int i = 0; i < all.Count; i++)
             {
@@ -130,26 +127,6 @@ namespace WolfArena.UI.Tests
                 for (int k = i + 1; k < all.Count; k++)
                     Assert.That(all[i].at.Overlaps(all[k].at), Is.False, all[i].name + " " + all[i].at + " and " + all[k].name + " " + all[k].at);
             }
-            Rect logo = lobby.Logo.worldBound;
-            Assert.That(logo.width, Is.GreaterThan(logoAlone.width * 0.8f), "the logo is still read");
-            if (w >= 1560)
-                Assert.That(logo, Is.EqualTo(logoAlone), "a wide phone has room for both");
-            Counts(-1, -1);
-            screen.Settle();
-            Assert.That(lobby.Logo.worldBound, Is.EqualTo(logoAlone), "the envelope gone: the logo as it was");
-        }
-
-        /// <summary>The search's tab hides a logo it covers, wherever that stands now.</summary>
-        [Test]
-        public void TheLogoBesideTheEnvelopeStillHidesUnderTheSearchsTab()
-        {
-            screen = new InboxScreen();
-            Counts(1, 0);
-            screen.Lobby.Search.Begin(null);
-            screen.Lobby.PlaceTopTabs(1280f, true);
-            Assert.That(UiLayout.IsVisible(screen.Lobby.Logo), Is.False, "16:9: the tab covers it");
-            screen.Lobby.PlaceTopTabs(1600f, true);
-            Assert.That(UiLayout.IsVisible(screen.Lobby.Logo), Is.True, "20:9: it does not");
         }
 
         [Test]
