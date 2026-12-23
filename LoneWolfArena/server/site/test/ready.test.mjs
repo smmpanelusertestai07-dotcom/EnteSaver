@@ -109,6 +109,14 @@ test('words: what a page says, the money list with its one exception, and claims
   for (const t of ['4 vs 4', 'two players aim', 'about 90 MB', 'Android 7.1 or newer', 'at the top of the page', 'within 24 hours']) assert.equal(claim(t), '', t);
 });
 
+test('our pages elsewhere: a name that is still a placeholder is not asked for, because that page is somebody else\'s', async () => {
+  const seen = [];
+  const answer = async (url) => { seen.push(url); return { status: 200, text: async () => 'tgme_page_title' }; };
+  const [r] = await placeChecks({ ...done(), handles: { telegram: 'TELEGRAM', youtube: 'kelpvarn_yt', instagram: 'INSTAGRAM', whatsapp: '' } }, answer);
+  assert.deepEqual(seen, ['https://www.youtube.com/@kelpvarn_yt']);
+  assert.deepEqual(r.faults, ['Telegram: our name there is not filled in yet', 'Instagram: our name there is not filled in yet']);
+});
+
 test('our pages elsewhere: a name that nobody has is found', async () => {
   const answer = (status, text = 'tgme_page_title') => ({ status, text: async () => text });
   const web = (o) => async (url) => { for (const [k, v] of Object.entries(o)) if (url.includes(k)) return v; return answer(200); };
