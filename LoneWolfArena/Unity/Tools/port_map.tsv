@@ -1398,7 +1398,7 @@ scripts/server_api.gd	pool	PORTED	Server/ServerApi.Rooms.cs:212
 scripts/server_api.gd	request_signed	PORTED	Server/ServerApi.Queue.cs:245
 scripts/server_api.gd	restore_pending	PORTED	Server/ServerApi.Account.cs:183
 scripts/server_api.gd	result_due	PORTED	Server/PaidResult.cs:242
-scripts/server_api.gd	room_match_of	SKIP	UI/Screens/Search/RoomTickets.cs:593
+scripts/server_api.gd	room_match_of	PORTED	UI/Screens/Search/RoomTickets.cs:592
 scripts/server_api.gd	room_paid	PORTED	Server/ServerApi.Paid.cs:366
 scripts/server_api.gd	room_paid_again	PORTED	Server/ServerApi.Seat.cs:50
 scripts/server_api.gd	roster_from	PORTED	Server/ServerApi.Paid.cs:391
