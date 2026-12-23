@@ -112,6 +112,27 @@ describe('SUPPORT', () => {
     assert.equal(inMenu(page), '', 'no number when nobody waits');
   });
 
+  test('a long list: fifty at a time, and LOAD MORE brings the rest of the same tab and topic', async () => {
+    const env = fresh();
+    const [p] = await players(env, 1);
+    const put = env.DB.db.prepare('INSERT INTO support_tickets (pid, topic, at, upd, since) VALUES (?, ?, ?, ?, ?)');
+    const say = env.DB.db.prepare("INSERT INTO support_msgs (ticket, who, at, words) VALUES (?, 'me', ?, 'Where are my coins?')");
+    for (let i = 0; i < 54; i++) {
+      const at = T0 - i * MIN;
+      say.run(put.run(p.id, i % 18 ? 'payment' : 'idea', at, at, at).lastInsertRowid, at);
+    }
+    const page = await openPage(env, await loggedIn(env), '#/support?topic=payment');
+    const shown = () => [...page.doc.querySelectorAll('a.row')].map((r) => Number(r.getAttribute('href').split('/').at(-1)));
+    const all = q(env, "SELECT id FROM support_tickets WHERE topic = 'payment' ORDER BY since").map((t) => t.id);
+    assert.equal(all.length, 51);
+    assert.deepEqual(shown(), all.slice(0, 50));
+    inside(page, '.more', 'button').find((x) => x.textContent === 'LOAD MORE').click();
+    await page.settle();
+    assert.deepEqual(shown(), all, 'the longest wait first, the last one at the end, no other topic');
+    assert.ok(page.texts().includes('All 51 shown.'));
+    assert.match(page.text(page.doc.querySelector('.seg')), /^WAITING 54 /, 'the tab counts every topic');
+  });
+
   test('HOME and the phone\'s MORE say how many wait', async () => {
     const env = fresh();
     const [a, c] = await players(env, 2);
