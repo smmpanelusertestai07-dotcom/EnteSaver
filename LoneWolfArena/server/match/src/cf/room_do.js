@@ -31,9 +31,11 @@ import { KICK } from '../core/codec.js';
 import { ticketAdmit } from '../host/ticket.js';
 import { Outbox, OUTBOX, resultReport, tamperReport } from '../host/report.js';
 import { KICK_HEADER, kicked, ownKey, refusal, roomOf, unpacked } from './door.js';
+import { COUNT_PATH, LIFE_MS } from './guard.js';
 import { Lines, close, hear, placeOf, send } from './line.js';
-import { MM_PATH, handleMm } from './mm_do.js';
+import { MM_PATH, handleCount, handleMm } from './mm_do.js';
 import { LINE_HEADER, NET_OFF, NetStats, dayOf, lineOf, lineTagged, netOfKept, readNet, writeNet } from './net.js';
+import { Shelf } from './shelf.js';
 import { KIND } from '../core/netcheck.js';
 
 export { PASS_RETRY, PASS_TTL, ROOM_ID, passAsked } from './door.js';
@@ -43,13 +45,14 @@ const later = () => new Response('try later', { status: 503 });
 
 /**
  * The Worker: GET /v1/match/<room id>_<pass> with a WebSocket upgrade goes to that room's object
- * (the name checked first: nothing else names an object); wa-api's signed POST /v1/mm to the
- * matchmaker's (mm_do.js). An object that does not answer: 503, and one line in the log without the
- * request (the phone tries again, as for any line it could not open).
+ * (the name checked first: nothing else names an object); wa-api's signed POST /v1/mm and the signed
+ * GET /v1/mm/count to the matchmaker's (mm_do.js). An object that does not answer: 503, and one line
+ * in the log without the request (the phone tries again, as for any line it could not open).
  */
 export async function handle(req, env) {
   const path = new URL(req.url).pathname;
   if (path === MM_PATH) return handleMm(req, env);
+  if (path === COUNT_PATH) return handleCount(req, env);
   const m = PATH.exec(path);
   const room = m ? await roomOf(env, m[1]) : null;
   if (room === null) return new Response('not found', { status: 404 });
@@ -71,59 +74,7 @@ export const WATCH_MS = 120000;
 /** After the match a phone has this long to answer the close; what is still there then ends with the object. */
 export const END_MS = 5000;
 const SYNC_MS = 2000;                               // the storage's word that all is written, waited for at most so long
-const SCHEMA = 'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID';
 const NET_KEY = 'net';                              // ROUND TRIPS: the settings read for the room (netRead)
-
-/**
- * The object's own storage (ctx.storage: SQLite, its synchronous SQL): one table of JSON values,
- * made at the first write (an object nobody made a room on writes nothing), "room" the room's save,
- * "net" the round-trip settings read for it, and "out:<report id>" its outbox. Any write in one
- * event lands with all the others of it.
- */
-class Shelf {
-  constructor(storage) {
-    this.storage = storage;
-    this.made = true;
-  }
-
-  /** Every [key, value] kept ([] for an object that never wrote; a value that does not read is dropped). */
-  all() {
-    let rows;
-    try {
-      rows = this.storage.sql.exec('SELECT k, v FROM kv').toArray();
-    } catch {
-      this.made = false;                            // no table yet
-      return [];
-    }
-    const out = [];
-    for (const { k, v } of rows) {
-      try {
-        out.push([k, JSON.parse(v)]);
-      } catch {
-        this.del(k);
-      }
-    }
-    return out;
-  }
-
-  put(k, value) {
-    if (!this.made) {
-      this.storage.sql.exec(SCHEMA);
-      this.made = true;
-    }
-    this.storage.sql.exec('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', k, JSON.stringify(value));
-  }
-
-  del(k) {
-    if (this.made) this.storage.sql.exec('DELETE FROM kv WHERE k = ?', k);
-  }
-
-  /** Everything gone: the table and the alarm (an object with no storage left costs nothing). */
-  wipe() {
-    this.made = false;
-    return Promise.all([this.storage.deleteAlarm(), this.storage.deleteAll()]);
-  }
-}
 
 /**
  * The room's Durable Object class over the runtime's base class (cloudflare:workers'
@@ -157,6 +108,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       this.lines = new Lines();                     // the phones' lines, each with what the Worker saw of it
       this.ending = null;                           // the timer of end()
       this.unkept = false;                          // a report could not be written down: only this object has it
+      this.said = false;                            // the matchmaker knows that the match is over (over)
       this.stats = new NetStats();
       this.load();
     }
@@ -192,6 +144,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
     make(config) {
       if (this.room || this.outbox.size) return false;
       this.wiped = false;
+      this.said = false;
       this.room = new MatchRoom(this.host(), config);
       this.room.start();
       this.watch();
@@ -225,11 +178,33 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       if (kind === KIND.ROOM && line.rtt >= 0) this.stats.add(line.colo, KIND.EDGE, line.rtt);
     }
 
-    /** The alarm: a restarted object restored its room on the way here; the reports go again. */
+    /**
+     * The alarm: a restarted object restored its room on the way here; the reports go again. A room older than any match
+     * can be (guard.js LIFE_MS) is VOID.
+     */
     async alarm() {
       this.alarmAt = -1;
-      if (this.room && !this.room.finished) this.watch();
+      const { room } = this;
+      if (room && !room.finished) {
+        if (Date.now() - room.createdAt >= LIFE_MS) room.match.voidMatch(room.tick);
+        this.watch();
+      }
       await this.send();
+    }
+
+    /** The match is over: the matchmaker, told once, can make one room more (guard.js). */
+    async over() {
+      if (this.said || !this.room?.finished || !this.env?.MM) return;
+      this.said = true;
+      const { id } = this.room;
+      for (let i = 0; i < 2; i++) {
+        try {
+          await this.env.MM.get(this.env.MM.idFromName('mm')).over(id);
+          return;
+        } catch (e) {
+          console.error('wa-match: the matchmaker did not hear that a match is over:', String(e));
+        }
+      }
     }
 
     /** While the room runs, an alarm at most WATCH_MS away (set again when it fires). */
@@ -254,6 +229,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
     }
 
     settle() {
+      this.over();
       if (this.room && this.room.finished && this.stats.size) {     // ROUND TRIPS: the counts to D1 once the match is over
         writeNet(this.env, this.stats.take(dayOf(Date.now()))).catch((e) => console.error('wa-match: the round-trip counts were not kept:', String(e)));
       }

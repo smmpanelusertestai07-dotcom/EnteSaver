@@ -36,7 +36,7 @@ export class MatchRoomObject extends counted(PlainRoom, {
 
 const SIZE = { [MODE.SOLO]: 2, [MODE.DUO]: 4, [MODE.SQUAD]: 8 };
 
-export class MatchmakerObject extends counted(PlainMaker) {
+export class MatchmakerObject extends counted(PlainMaker, { calls: ['over'] }) {
   constructor(ctx, env) {
     super(ctx, env);
     this.refused = new Set();             // accounts whose match the day refused and who do not know it yet

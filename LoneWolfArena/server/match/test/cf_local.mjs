@@ -13,8 +13,9 @@ import { Log, LogLevel, Miniflare, Response as Answer, convertV4MiniflareOptions
 import { MIGRATION_FILES, migrationSql } from '../../test/helpers.mjs';
 import { MODE } from '../src/core/codec.js';
 import { NUMBERS_V } from '../src/core/gen/weapons.js';
+import { COUNT_PATH } from '../src/cf/guard.js';
 import { MM_PATH } from '../src/host/mm.js';
-import { passedRoom, signedJson } from '../src/host/sign.js';
+import { passedRoom, signHeaders, signedJson } from '../src/host/sign.js';
 import { signTicket } from '../src/host/ticket.js';
 
 const SERVER = fileURLToPath(new URL('../../', import.meta.url));
@@ -114,6 +115,7 @@ export function freePort() {
  *   set(values),           settings, in force at once
  *   db,                    the game's database: db(sql, ...values) -> rows
  *   ask(v), make(config),  a signed ask to the matchmaker {status, body}; a room as the matchmaker makes it
+ *   count(),               the signed GET /v1/mm/count
  *   counts(), look(room), crash(room), restart(), stop() }
  */
 export async function startMatch({ cfg = {}, vars = {}, api = null, log = () => {} } = {}) {
@@ -175,6 +177,7 @@ export async function startMatch({ cfg = {}, vars = {}, api = null, log = () => 
       const res = await fetch(`http://127.0.0.1:${port}${MM_PATH}`, { method: 'POST', headers: s.headers, body: s.body });
       return { status: res.status, body: await res.json() };
     },
+    count: async () => asked(COUNT_PATH, { headers: await signHeaders(CF_KEY, 'GET', COUNT_PATH, new Uint8Array(0), Date.now()) }),
     make: (config) => asked('/test/make', { method: 'POST', body: JSON.stringify(config) }),
     counts: () => asked('/test/counts'),
     look: (room) => asked(`/test/look?room=${room}`),

@@ -8,10 +8,12 @@
 // Its queue lives in memory only: when the object restarts (a deploy, a move), the waiting phones
 // ask again and wait anew, custom codes not started yet are gone (the owner makes a new one), and the
 // rooms made go on (a phone in one keeps its ticket for reconnects). A paid room is made again on
-// its next ask, which its object ignores (it keeps its first make).
+// its next ask, which its object ignores (it keeps its first make). How many rooms go on and how many
+// each day had is in its storage (guard.js: how many there may be).
 import { checkSigned } from '../host/sign.js';
 import { HostMatchmaker, MAX_ASK, MM_PATH } from '../host/mm.js';
 import { ownKey, whyOff } from './door.js';
+import { COUNT_PATH, Guard } from './guard.js';
 
 export { MAX_ASK, MM_PATH };
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -62,6 +64,17 @@ export async function handleMm(req, env) {
   return json(out, out.ok === false && out.err === 'bad' ? 400 : 200);
 }
 
+/**
+ * GET /v1/mm/count, signed as wa-api's asks are: how many rooms go on and how many each day had (guard.js say), who
+ * waits, and what is missing while this host does not play ("off": door.js whyOff). It changes nothing.
+ */
+export async function handleCount(req, env) {
+  if (req.method !== 'GET') return new Response('GET only', { status: 405, headers: { allow: 'GET' } });
+  if (!ownKey(env)) return json({ ok: false, err: 'match_off' }, 503);
+  if (!(await checkSigned(ownKey(env), req.headers, 'GET', COUNT_PATH, new Uint8Array(0), Date.now()))) return json({ ok: false, err: 'sig' }, 401);
+  return json({ ok: true, off: await whyOff(env), ...(await env.MM.get(env.MM.idFromName('mm'), { locationHint: 'apac' }).count()) });
+}
+
 /** The matchmaker's Durable Object class over the runtime's base class (the tests give a stand-in). */
 export function makeMatchmakerObject(Base) {
   return class MatchmakerObject extends Base {
@@ -69,25 +82,46 @@ export function makeMatchmakerObject(Base) {
       super(ctx, env);
       this.ctx = ctx;
       this.env = env;
-      this.mm = new HostMatchmaker((config) => this.makeRoom(config));
+      this.guard = new Guard(ctx.storage, env);
+      const fits = () => this.guard.free();
+      this.mm = new HostMatchmaker((config) => this.makeRoom(config), undefined, { fits, full: () => !fits(), back: true });
     }
 
-    /** One ask (the RPC of this Worker's POST /v1/mm, its signature checked): the answer. */
-    ask(v) {
-      return this.mm.ask(v);
+    /**
+     * One ask (the RPC of this Worker's POST /v1/mm, its signature checked): the answer. wa-api asks "leave" before it
+     * starts a paid challenge too: "full" while its room could not be made (who only leaves has left all the same).
+     */
+    async ask(v) {
+      await this.guard.fresh();
+      const out = await this.mm.ask(v);
+      return out.left && !this.guard.free(true) ? { ok: false, err: 'full' } : out;
     }
 
     /** Makes a room on its object (tried twice); false when it could not. */
     async makeRoom(config) {
+      const first = this.guard.take(config);
       for (let i = 0; i < 2; i++) {
         try {
-          await this.env.ROOM.get(this.env.ROOM.idFromName(config.id), { locationHint: 'apac' }).make(config);
+          const made = await this.env.ROOM.get(this.env.ROOM.idFromName(config.id), { locationHint: 'apac' }).make(config);
+          if (first && made === false) this.guard.give(config);     // (it was there before: a paid one whose match is over)
           return true;
         } catch (e) {
           console.error('wa-match: a room could not be made:', e && e.stack ? e.stack : String(e));
         }
       }
+      if (first) this.guard.give(config);
       return false;
+    }
+
+    /** A room's object says that its match is over. */
+    over(id) {
+      this.guard.over(id);
+    }
+
+    /** GET /v1/mm/count. */
+    async count() {
+      await this.guard.fresh();
+      return { ...this.guard.say(), waiting: this.mm.stats().waiting };
     }
 
     /** How many wait (for the logs and the load test). */

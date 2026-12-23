@@ -10,6 +10,7 @@ import { handle } from '../match/src/cf/room_do.js';
 import { makeMatchmakerObject } from '../match/src/cf/mm_do.js';
 import { signedJson } from '../match/src/host/sign.js';
 import { readTicket } from '../match/src/host/ticket.js';
+import { Base, FakeCtx } from '../match/test/cf_fakes.mjs';
 import { hostFor } from '../src/match.js';
 import worker from '../src/index.js';
 import { MIN, SEC, T0, audit, challenge, clock, coins, makeEnv, makeKeys, players, post, q1, setCfg, startWith } from './helpers.mjs';
@@ -24,13 +25,6 @@ const TICKET_KEY = 'test-only-ticket-key-0123456789abcdef';
 const KEYS = { cf: 'test-only-cf-host-key-0123456789abcdef', node: 'test-only-node-host-key-0123456789abcdef' };
 const OTHER = { cf: 'node', node: 'cf' };
 
-class Base {
-  constructor(ctx, env) {
-    this.ctx = ctx;
-    this.env = env;
-  }
-}
-
 /** A match server: a matchmaker as both have it, the rooms it made, every ask it got; down: it does not answer. */
 function server(key) {
   const s = { made: [], asks: [], down: false };
@@ -38,7 +32,7 @@ function server(key) {
     MATCH_SERVER_KEY_CF: key, MATCH_TICKET_KEY: TICKET_KEY,
     ROOM: { idFromName: (name) => ({ name }), get: () => ({ make: async (config) => (s.made.push(config), true) }) },
   };
-  const mm = new (makeMatchmakerObject(Base))({}, env);
+  const mm = new (makeMatchmakerObject(Base))(new FakeCtx(), env);
   env.MM = { idFromName: (name) => ({ name }), get: () => mm };
   s.waiting = () => mm.stats().waiting;
   s.fetch = async (req) => {

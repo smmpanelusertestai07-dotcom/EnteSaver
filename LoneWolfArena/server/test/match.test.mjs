@@ -55,7 +55,7 @@ function fakeHost(key = SERVER_KEY) {
     MATCH_TICKET_KEY: TICKET_KEY,
     ROOM: { idFromName: (name) => ({ name }), get: () => ({ make: async (config) => (made.push(config), true) }) },
   };
-  const mm = new (makeMatchmakerObject(Base))({}, env);
+  const mm = new (makeMatchmakerObject(Base))(new FakeCtx(), env);
   env.MM = { idFromName: (name) => ({ name }), get: () => mm };
   return { made, mm, fetch: (req) => handle(req, env) };
 }
@@ -1611,7 +1611,7 @@ test('room_pass and the Cloudflare host: with it on, every seat\'s url reaches i
     idFromName: (name) => ({ name }),
     get: (id) => ({ make: async (config) => (made.push(config), true), fetch: async () => new Response(`the room ${id.name}`) }),
   };
-  const mm = new (makeMatchmakerObject(Base))({}, host);
+  const mm = new (makeMatchmakerObject(Base))(new FakeCtx(), host);
   host.MM = { idFromName: (name) => ({ name }), get: () => mm };
   const env = makeEnv({ MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY_CF: CF_KEY, MATCH_CF_URL: 'https://wa-match.test', MATCH: { fetch: (req) => handle(req, host) } });
   host.DB = env.DB;
@@ -1651,7 +1651,7 @@ test('end to end: a ticket lets a phone into the real room; its kick bans, its r
       return objects.get(id.name);
     },
   };
-  const mm = new (makeMatchmakerObject(CfBase))({}, host);
+  const mm = new (makeMatchmakerObject(CfBase))(new FakeCtx(), host);
   host.MM = { idFromName: (name) => ({ name }), get: () => mm };
   const env = makeEnv({ MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY: SERVER_KEY, MATCH_CF_URL: 'https://wa-match.test', MATCH: { fetch: (req) => handle(req, host) } });
   host.API = { fetch: (req) => worker.fetch(req, env) };
