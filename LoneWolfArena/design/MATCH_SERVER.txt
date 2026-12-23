@@ -1319,8 +1319,9 @@ HOSTS AND STORAGE (free first)
               MatchRoom.restore(host, its last save)); result(row) at END (with every player's
               aim measures, ANTI-CHEAT c: the host keeps it until wa-api has it and drops the save
               in the same write); tamper(account, reason, evidence, slot) for ANTI-CHEAT b.
-    seed      a random u32 for the match (spread, the drawn guns); error(e) logs a fault (ROOM
-              LIFECYCLE 5); done() when the room has closed.
+    seed      four random u32, where the match's random numbers start (spread, recoil, the zone's
+              end, the guns nobody picks); error(e) logs a fault (ROOM LIFECYCLE 5); done() when
+              the room has closed.
 - Both hosts read DUEL_GUN, who says the gun of a quick 1 v 1: pick (a player; also when it is not
   set) or deal (the server: ROOM LIFECYCLE 3). Another word stops the start and the log says which
   there are (Cloudflare: the matchmaker's object does not start, every ask fails with that sentence).
