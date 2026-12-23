@@ -195,7 +195,8 @@ class Player {
 
 /**
  * config: { id (the room id), mode, map, teams, maxPlayers, numbers (NUMBERS_V), players:
- * [{slot, team, account}], rules (a custom room's, or null) }. host: see the top of the file.
+ * [{slot, team, account}], rules (a custom room's, or null), deal (true: rules.js Match; else not
+ * there) }. host: see the top of the file.
  */
 export class MatchRoom {
   constructor(host, config) {
@@ -208,7 +209,7 @@ export class MatchRoom {
     this.teams = config.teams ?? 2;
     this.match = new Match({
       mode: config.mode, map: config.map ?? 1, teams: this.teams, maxPlayers: this.maxPlayers,
-      players: config.players.map((p) => ({ slot: p.slot, team: p.team })), rules: config.rules ?? null,
+      players: config.players.map((p) => ({ slot: p.slot, team: p.team })), rules: config.rules ?? null, deal: config.deal,
       seed: host.seed >>> 0,
     });
     this.snapEvery = this.maxPlayers <= 8 ? 2 : 3;

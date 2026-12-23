@@ -21,15 +21,26 @@ export function randomHex(bytes) {
   return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * A host's setting DUEL_GUN, who says the gun of a quick 1 v 1: 'pick', one of its two players (also
+ * when nothing is set), or 'deal', the server (core/rules.js Match). Any other word stops the host's start.
+ */
+export function duelGunOf(word) {
+  if (word === undefined || word === '' || word === 'pick') return 'pick';
+  if (word === 'deal') return 'deal';
+  throw new Error('DUEL_GUN: pick (one of the two players picks the gun of a quick 1 v 1) or deal (the server deals it)');
+}
+
 /** A 6-digit room code that does not start with 0 (easy to read out). */
 export const randomCode = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
 
 export class HostMatchmaker {
   /**
    * fits, full: the two questions of a host that can be full (none: it never is); back: a lobby
-   * whose START got no room is there again (core/matchmaker.js; node/desk.js asks for it).
+   * whose START got no room is there again (core/matchmaker.js; node/desk.js asks for it); duelGun:
+   * duelGunOf the host's setting (none: 'pick').
    */
-  constructor(makeRoom, now = () => Date.now(), { fits, full, back } = {}) {
+  constructor(makeRoom, now = () => Date.now(), { fits, full, back, duelGun } = {}) {
     this.makeRoom = makeRoom;
     this.hostNow = now;
     this.stood = 0;                   // ms the machine stood still, in all
@@ -44,6 +55,7 @@ export class HostMatchmaker {
       fits,
       full,
       back,
+      duelGun,
     });
   }
 

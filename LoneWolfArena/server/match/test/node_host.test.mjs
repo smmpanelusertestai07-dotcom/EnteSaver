@@ -185,7 +185,7 @@ test('a whole match: wa-api\'s signed asks make the room here; tickets checked; 
   try {
     const { port } = host.server.address();
     const url = `http://127.0.0.1:${port}`;
-    assert.deepEqual(logged, [`wa-match: listening on 127.0.0.1 port ${port}; 0 rooms restored`]);
+    assert.deepEqual(logged, [`wa-match: listening on 127.0.0.1 port ${port}; 0 rooms restored; DUEL_GUN=pick`]);
     assert.deepEqual((await signedPost(url, askBody(1))).body, { ok: true, wait: true, retry_ms: MM.POLL_MS, waiting: 1 });
     const b = (await signedPost(url, askBody(2))).body;
     const a = (await signedPost(url, askBody(1))).body;

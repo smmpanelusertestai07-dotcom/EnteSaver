@@ -8,8 +8,11 @@
 // ask again and wait anew, custom codes not started yet are gone (the owner makes a new one), and the
 // rooms made go on (a phone in one keeps its ticket for reconnects). A paid room is made again on
 // its next ask, which its object ignores (it keeps its first make).
+//
+// The variable DUEL_GUN (host/mm.js duelGunOf) is read as the object starts; with a word it does not
+// know the object does not start: no ask is answered, and each one's error says which words there are.
 import { checkSigned, hostKey } from '../host/sign.js';
-import { HostMatchmaker, MAX_ASK, MM_PATH } from '../host/mm.js';
+import { HostMatchmaker, MAX_ASK, MM_PATH, duelGunOf } from '../host/mm.js';
 
 export { MAX_ASK, MM_PATH };
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -66,7 +69,7 @@ export function makeMatchmakerObject(Base) {
       super(ctx, env);
       this.ctx = ctx;
       this.env = env;
-      this.mm = new HostMatchmaker((config) => this.makeRoom(config));
+      this.mm = new HostMatchmaker((config) => this.makeRoom(config), undefined, { duelGun: duelGunOf(env.DUEL_GUN) });
     }
 
     /** One ask (the RPC of this Worker's POST /v1/mm, its signature checked): the answer. */

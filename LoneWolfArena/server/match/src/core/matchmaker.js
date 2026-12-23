@@ -182,7 +182,8 @@ export class Matchmaker {
    * make(config) makes the room (core/room.js's config) }; and, for a host that can be full:
    * fits(mode, n) whether a room of n players can be made now, full(mode, n) whether a new search
    * for one is turned away; and back: true for a host that says of every room good(id) or drop(id):
-   * a lobby whose START got no room is then there again.
+   * a lobby whose START got no room is then there again. duelGun: 'deal' and the guns of a quick
+   * 1 v 1 are dealt (its config says deal: true); else a player picks them, and no config says a word.
    */
   constructor(host) {
     this.host = host;
@@ -378,7 +379,8 @@ export class Matchmaker {
       if (this._noRoom(a.mode, 2 * size)) return;                    // (they wait on, in their order)
       const players = seatsOf(sides.map((s) => s.map((e) => ({ account: e.account, q: e.q }))));
       const room = this.host.roomId(PREFIX.quick);
-      this._make({ id: room, mode: a.mode, teams: 2, maxPlayers: players.length, numbers: a.numbers, players, rules: null });
+      const deal = a.mode === MODE.SOLO && this.host.duelGun === 'deal';
+      this._make({ id: room, mode: a.mode, teams: 2, maxPlayers: players.length, numbers: a.numbers, players, rules: null, deal });
       for (const p of players) {
         p.vs = lastName(sides[1 - p.team]);
         p.with = lastName(sides[p.team], p.account);
@@ -458,10 +460,12 @@ export class Matchmaker {
   }
 
   _make(c) {
-    this.host.make({
+    const config = {
       id: c.id, mode: c.mode, map: 1, teams: c.teams, maxPlayers: c.maxPlayers, numbers: c.numbers ?? NUMBERS_V,
       players: c.players.map((p) => ({ slot: p.slot, team: p.team, account: p.account })), rules: c.rules ?? null,
-    });
+    };
+    if (c.deal) config.deal = true;
+    this.host.make(config);
   }
 
   _unwait(account) {

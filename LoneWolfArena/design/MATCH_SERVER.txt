@@ -193,7 +193,8 @@ WELCOME 0x81 (28 bytes)
           bit 3 throw (walls and frags at all), bit 4 zone (it closes), bit 5 aim (assist allowed)
   22 u16  hp (every fighter's health: 200, 150, 100 or 50)
   24 u8   speed %    25 u8 jump %    26 u8 gun mode (0 pick, 1 fixed, 2 random)    27 u8 fixed gun
-  (RoomRules: a match that is not a custom room's has DEFAULTS.)
+  (RoomRules: a match that is not a custom room's has DEFAULTS; a dealt 1 v 1 says gun mode 2: ROOM
+  LIFECYCLE 3.)
 
 SNAPSHOT 0x82 (11 + 72 + 1 + 14 x others + 1 + 7 x frags + 1 + events): every snap_every ticks.
   0  u8   0x82
@@ -267,7 +268,7 @@ ROUND 0x86 (34 + teams bytes): the match's state; sent on join and on every chan
   .. u8   last round's winner (team; 254 draw; 255 none yet)
   .. u8   flags: bit 0 the spawn barriers are up, bit 1 the zone closes this round
   .. u8   the round's gun (weapon index; 255: not picked yet)
-  .. u8   picker (the slot that picks this round; 255: nobody, the gun is fixed or drawn)
+  .. u8   picker (the slot that picks this round; 255: nobody, the gun is fixed, drawn or dealt)
   .. u16  pick mask: bit i = PICKABLE[i] may be picked now (not on cooldown: RoundRules)
   .. pos16 zone from x, z     .. pos16 zone to x, z
   .. u16  zone start radius, 1/16 m       .. u16 stage 2 seconds (90 or 120)
@@ -909,6 +910,12 @@ ROOM LIFECYCLE
    the room writes its result and empties its storage).
    No PICK by the fight: the 1 v 1 round gets DEFAULT_PICK, or the first gun off cooldown; a team
    fighter keeps the gun it had (round 1: DEFAULT_PICK).
+   On a host with the setting DUEL_GUN=deal (HOSTS AND STORAGE; pick when it is not set) the guns of
+   a quick 1 v 1 are dealt: all of PICKABLE shuffled once as the match begins, the next one for both
+   sides every PICK_ROUNDS (2) rounds, none twice until all have been, and a PREP of 10 s in round 1
+   and 5 s from then on. The phones are told as of a custom room's RANDOM (gun mode 2, picker 255,
+   the gun in the PREP's first ROUND), so any phone plays it: it shows WEAPON: <the gun's name>
+   and no pick; a PICK is NOT_NOW. Custom and paid rooms, DUO and SQUAD never change with it.
    Outside the zone a fighter loses 5 HP a second, 10 after 10 s outside in the round, 20 after 20 s.
    Team modes (team_referee.gd): at 0 HP a fighter is KNOCKED (KNOCK_HP 100, bleeding out over 30 s,
    crawling at 0.8 m/s, no gun); a teammate within 2 m holding REVIVE for 5 s, still, stands it up
@@ -985,10 +992,10 @@ PERSISTENCE
   save a wake): its config, its tick and clocks, each slot's player (joined, left, ready, next_seq,
   account, name, outfit, counts), the tickets it let in (their nonces) and the start of the round
   going on (rules.js roundSave: the round, the scores, the last winner, the round's gun, the picks,
-  the random generator's state, each fighter's gun and numbers and whether it had left) with the aim
-  measures as that round began. Positions, HP, ammo and items are not saved: a restart plays the
-  round again from its start. Nothing is saved after the result: the host drops the save in the
-  same write that keeps the result for wa-api (RESULTS).
+  a dealt match's guns in their order, the random generator's state, each fighter's gun and numbers
+  and whether it had left) with the aim measures as that round began. Positions, HP, ammo and items
+  are not saved: a restart plays the round again from its start. Nothing is saved after the result:
+  the host drops the save in the same write that keeps the result for wa-api (RESULTS).
 - A restarted room (a deploy, a runtime update, an eviction, the Node host's process) is made again
   from its last save (MatchRoom.restore). Within 60 s of the save, and at most 3 restarts in a
   match, it goes on: the lobby as it was (who joined and is ready; its clocks stood still while it
@@ -1115,6 +1122,8 @@ MATCHMAKING
 - QUICK MATCH: a bucket per (mode, trust). Its players wait oldest first (a group since its first
   member asked); a full set makes a room: 1 + 1 for 1 v 1, 2 + 2 for DUO, 4 + 4 for SQUAD, the sides
   filled from the oldest on (a group too big for the room left on a side waits for the next room).
+  With DUEL_GUN=deal the config of its 1 v 1 says deal: true (no other room's ever does), and the
+  room keeps it over a restart, whatever the host is set to then.
   BR: up to 100, every group its own team; it starts once 100 are there, or once its oldest has
   waited 60 s with two teams there at least.
   A group: each member asks with the same list of the group's accounts (itself in it; at most a
@@ -1259,6 +1268,9 @@ HOSTS AND STORAGE (free first)
               in the same write); tamper(account, reason, evidence, slot) for ANTI-CHEAT b.
     seed      a random u32 for the match (spread, the drawn guns); error(e) logs a fault (ROOM
               LIFECYCLE 5); done() when the room has closed.
+- Both hosts read DUEL_GUN, who says the gun of a quick 1 v 1: pick (a player; also when it is not
+  set) or deal (the server: ROOM LIFECYCLE 3). Another word stops the start and the log says which
+  there are (Cloudflare: the matchmaker's object does not start, every ask fails with that sentence).
 - The Cloudflare host (src/cf/, Worker "wa-match"): one Durable Object per room, named by the
   room id (with room_pass on, only once its pass checks: PROTOCOL V1: GENERAL; then no other name
   reaches or makes an object) and placed near India (location hint "apac" on the first call), the
@@ -1290,9 +1302,10 @@ HOSTS AND STORAGE (free first)
   node:crypto: no dependency). One command, from server/match/:
       MATCH_TICKET_KEY=... MATCH_SERVER_KEY_NODE=... MATCH_API_URL=https://<wa-api> node src/node/main.js
   (and PORT 8080, MATCH_HOST 127.0.0.1, MATCH_DB match.db, the SQLite file, on a disk that outlives
-  the process, MATCH_FULL_AT and MATCH_PROCS below, ROOM_LIMITS as on Cloudflare). The keys are
-  secrets in the environment, never in a file; a key missing is logged and then works as on
-  Cloudflare (every ticket refused; no ask taken, no report sent). It listens on localhost; the
+  the process, MATCH_FULL_AT and MATCH_PROCS below, DUEL_GUN above, ROOM_LIMITS as on Cloudflare).
+  The keys are secrets in the environment, never in a file; a key missing is logged and then works
+  as on Cloudflare (every ticket refused; no ask taken, no report sent). Once it listens it logs one
+  line: the address, how many rooms it made again, and DUEL_GUN. It listens on localhost; the
   integrator puts TLS in front (a reverse proxy with a certificate) and gives wa-api its https
   address (MATCH_NODE_URL). Its routes are the Worker's: GET /v1/match/<room id>
   (a room it does not have: KICK ROOM_CLOSED) and wa-api's signed POST /v1/mm (its matchmaker in
@@ -1390,8 +1403,9 @@ HOSTS AND STORAGE (free first)
       there and the process starts without them). In any other trouble (a full disk, a locked file)
       the file stays, the reports in it wait, and the process tries again.
     * GET /state says how the parent and each process are: rooms, players, how busy and how late
-      (the last 10 s), reports that wait, deaths. Numbers only, no id, account, address or key; it
-      is for the machine itself: a live host's proxy passes the two routes above and nothing else.
+      (the last 10 s), reports that wait, deaths; and DUEL_GUN's word (duel_gun). No id, account,
+      address or key; it is for the machine itself: a live host's proxy passes the two routes above
+      and nothing else.
       The log says the same in one line, once a minute and at each change. GET / answers 503
       instead of 404 once no process was ready for 30 s (for a health check).
     * SIGTERM or SIGINT to the parent: as above for every process, within 4 s. When the parent

@@ -26,7 +26,7 @@ import { isPaidRoom } from '../core/netcheck.js';
 import { MODE, S, KICK, encodeServer } from '../core/codec.js';
 import { KEY_MIN, ticketAdmit } from '../host/ticket.js';
 import { HOST_KEY, SHARED_KEY, checkSigned, hostKey } from '../host/sign.js';
-import { HostMatchmaker, MAX_ASK, MM_PATH } from '../host/mm.js';
+import { HostMatchmaker, MAX_ASK, MM_PATH, duelGunOf } from '../host/mm.js';
 import { OUTBOX } from '../host/report.js';
 import { clock } from './desk.js';
 import { Meter, choose, costOf, heard, newPlace } from './place.js';
@@ -281,7 +281,7 @@ async function answerAsk(req, res, key, now, ask) {
 export class NodeHost {
   constructor({
     ticketKey, serverKey, store, now = () => Date.now(), steady = clock, log = (line) => console.error(line), limits = NODE, ws = WS,
-    roomLimits = ROOM_DEFAULTS, fullAt = null, measure = fullAt !== null,
+    roomLimits = ROOM_DEFAULTS, fullAt = null, measure = fullAt !== null, duelGun = 'pick',
   }) {
     this.roomLimits = roomLimits;
     this.store = store;
@@ -298,7 +298,10 @@ export class NodeHost {
     this.meter = null;
     if (measure) this._measure();
     const fits = (mode, n) => this._takes(n, { br: mode === MODE.BR ? 0 : this.mm.gathering() });
-    this.mm = new HostMatchmaker((config) => this.make(config), steady, fullAt === null ? {} : { fits, full: (mode, n) => !fits(mode, n) });
+    this.duelGun = duelGun;
+    this.mm = new HostMatchmaker((config) => this.make(config), steady, {
+      duelGun, ...(fullAt === null ? {} : { fits, full: (mode, n) => !fits(mode, n) }),
+    });
     this.stopping = false;
     const way = { key: serverKey, now, log, ask: (v) => this.mm.ask(v) };
     this.server = serverOf(limits, (req, res) => answer(req, res, way), (req, socket, head) => this._upgrade(req, socket, head));
@@ -502,9 +505,10 @@ const LOCAL_RE = /^http:\/\/(127\.0\.0\.1|localhost)(:[0-9]{1,5})?$/;
  * MATCH_TICKET_KEY and MATCH_SERVER_KEY_NODE (this host's own; until wa-api signs with a key per
  * host, the shared MATCH_SERVER_KEY when it is not set: sign.js hostKey). MATCH_FULL_AT (30 to 95):
  * no new room past this many % of a core (place.js); none: never full. MATCH_PROCS (1 to 32, or
- * auto: three quarters of the cores): so many processes (machine.js). Throws on a value that
- * cannot be right; warnings for what is missing (the host runs, refusing what needs it, as the
- * Cloudflare host does). An optional setting is in the answer only when it is set.
+ * auto: three quarters of the cores): so many processes (machine.js). DUEL_GUN (pick or deal): who
+ * says the gun of a quick 1 v 1 (host/mm.js duelGunOf). Throws on a value that cannot be right;
+ * warnings for what is missing (the host runs, refusing what needs it, as the Cloudflare host does).
+ * An optional setting is in the answer only when it is set.
  */
 export function configOf(env) {
   const port = env.PORT === undefined || env.PORT === '' ? 8080 : Number(env.PORT);
@@ -530,6 +534,7 @@ export function configOf(env) {
     config.fullAt = /^[0-9]{2}$/.test(full) ? Number(full) : 0;
     if (config.fullAt < 30 || config.fullAt > 95) throw new Error('MATCH_FULL_AT: 30 to 95 (% of a core)');
   }
+  if (env.DUEL_GUN) config.duelGun = duelGunOf(env.DUEL_GUN);
   const procs = env.MATCH_PROCS ?? '';
   if (procs !== '') {
     config.procs = /^[0-9]{1,2}$/.test(procs) ? Number(procs) : 0;
@@ -552,6 +557,7 @@ export async function startNodeHost(cfg, log = (line) => console.error(line)) {
   const store = new NodeStore({ file: cfg.db, post: cfg.api ? postTo(cfg.api) : null, key: cfg.serverKey, log });
   const host = new NodeHost({
     ticketKey: cfg.ticketKey, serverKey: cfg.serverKey, store, log, roomLimits: cfg.roomLimits ?? ROOM_DEFAULTS, fullAt: cfg.fullAt ?? null,
+    duelGun: cfg.duelGun,
   });
   host.restore();
   try {
@@ -561,6 +567,6 @@ export async function startNodeHost(cfg, log = (line) => console.error(line)) {
     log(`wa-match: the folder of ${basename(cfg.db)} cannot be listed (${e.code}): files of more processes would not be named here`);
   }
   const a = await host.listen(cfg.port, cfg.host);
-  log(`wa-match: listening on ${a.address} port ${a.port}; ${host.rooms.size} rooms restored`);
+  log(`wa-match: listening on ${a.address} port ${a.port}; ${host.rooms.size} rooms restored; DUEL_GUN=${host.duelGun}`);
   return host;
 }

@@ -6,7 +6,7 @@
 // and counted here, then handed over, still open, to its room's process.
 //
 //   /v1/match/<room id>, /v1/mm    as with one process (server.js)
-//   GET /state                     how the processes are, numbers only (the front has no way to it)
+//   GET /state                     how the processes are, in numbers (the front has no way to it)
 //
 // HANDING OVER. One socket at a time is on its way to a process, the next ones wait in its list
 // here, and the parent keeps its own copy until the process says 'got' (else Node queues them inside
@@ -308,6 +308,7 @@ export class Machine {
     this.program = program;
     this.numbers = { ...MACHINE, ...numbers };
     this.limit = cfg.fullAt ?? this.numbers.FULL_AT;
+    this.duelGun = cfg.duelGun ?? 'pick';
     this.n = 0;
     this.began = clock();
     this.stopping = false;
@@ -319,7 +320,9 @@ export class Machine {
     for (const i of filesBeside(cfg.db)) if (i >= cfg.procs) this.procs.push(new Proc(this, i, fileOf(cfg.db, i), true));
     // (what waits here is timed by a clock nobody sets; the signatures alone need the machine's)
     this.addresses = new AddressLimits(limits, clock);
-    this.desk = new Desk({ procs: this.procs, where: this.where, limit: this.limit, count: cfg.procs, makeMs: this.numbers.MAKE_MS, now: clock, log });
+    this.desk = new Desk({
+      procs: this.procs, where: this.where, limit: this.limit, count: cfg.procs, makeMs: this.numbers.MAKE_MS, now: clock, log, duelGun: this.duelGun,
+    });
     const way = { key: cfg.serverKey, now: () => Date.now(), log, ask: (v) => (this.stopping ? { ok: false, err: 'off' } : this.desk.ask(v)) };
     this.server = serverOf(
       limits,
@@ -363,7 +366,7 @@ export class Machine {
     if (this.stopping) return;
     const a = await listen(this.server, this.cfg.port, this.cfg.host);
     this.last = this._states();
-    this.log(`wa-match: machine on ${a.address} port ${a.port}; ${this.procs.length} processes; ${this.where.size} rooms restored`);
+    this.log(`wa-match: machine on ${a.address} port ${a.port}; ${this.procs.length} processes; ${this.where.size} rooms restored; DUEL_GUN=${this.duelGun}`);
   }
 
   // ------------------------------------------------------------ the way in
@@ -495,11 +498,11 @@ export class Machine {
       + `late ${all.map((p) => s1(p.late)).join(' ')} %; ${wait} wait; ${sum('deaths')} deaths`;
   }
 
-  /** GET /state: numbers only, no id, account, address or key. */
+  /** GET /state: numbers, and one word of the settings; no id, account, address or key. */
   state() {
     const now = clock(), secs = (t) => Math.floor((now - t) / 1000);
     return {
-      v: 1, commit: COMMIT, up_s: secs(this.began), full_at: this.limit, ...this.desk.stats(),
+      v: 1, commit: COMMIT, up_s: secs(this.began), full_at: this.limit, duel_gun: this.duelGun, ...this.desk.stats(),
       procs: this.procs.map((p) => ({
         n: p.n, commit: COMMIT, ver: p.ver, state: p.state, rooms: p.rooms, players: p.players, busy: p.busy, late: p.late,
         worst: p.worst, skipped: p.skipped, mb: p.mb, outbox: p.outbox, up_s: p.child ? secs(p.since) : 0, deaths: p.deaths,

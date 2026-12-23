@@ -32,6 +32,7 @@ export const RULE_FLAG = { AMMO: 1, WALLS: 2, FRAGS: 4, THROW: 8, ZONE: 16, AIM:
 export const GUN_MODE = { pick: 0, fixed: 1, random: 2 };
 export const RESULT_REASON = { ROUNDS: 0, LEFT: 1, VOID: 2 };
 export const END_S = 10;                 // the sockets close this long after RESULT
+export const DEAL_PREP_S = 10;           // a dealt match's first prep; every later one is PREP_SHORT (nobody picks)
 const STATUS = { UP: 0, KNOCKED: 1, OUT: 2 };
 const ZONE_DPS = [5, 10, 20];            // arena.gd _update_zone: < 10 s outside, < 20 s, after
 const ZONE_TELL_S = 1;                   // zone damage is told (HURT) once a second
@@ -104,6 +105,16 @@ export function pickMask(r, picks) {
   return m;
 }
 
+/** Every gun of the pick once, shuffled: the order a dealt match has them in. */
+function dealGuns(rng) {
+  const guns = Array.from({ length: C.PICKABLE_COUNT }, (_, g) => g);
+  for (let i = guns.length - 1; i > 0; i--) {
+    const k = rng.int(i + 1);
+    [guns[i], guns[k]] = [guns[k], guns[i]];
+  }
+  return guns;
+}
+
 /** arena.gd match_over_after: a side has the rounds to win, or that was the last round. */
 export function matchOverAfter(r, scores, goal) {
   return scores.some((s) => s >= goal) || r >= Math.min(2 * goal - 1, ARENA.MAX_ROUNDS);
@@ -132,7 +143,9 @@ class Wall {
 
 /**
  * config: { mode (MODE), map (1), teams (count), maxPlayers, players: [{slot, team}], rules (a
- * custom room's, or null), seed (u32 from the host: the room's random numbers) }.
+ * custom room's, or null), deal (true: a 1 v 1 without rules of its own whose guns are dealt, a new
+ * one for both every PICK_ROUNDS rounds, each once until all have been; the phones are told of it as
+ * of a room's RANDOM), seed (u32 from the host: the room's random numbers) }.
  */
 export class Match {
   constructor(config) {
@@ -146,6 +159,9 @@ export class Match {
     this.custom = !!r && typeof r === 'object' && Object.keys(r).length > 0;
     this.rules = sanitizeRules(this.custom ? r : {});
     if (!this.custom && this.team) this.rules.rounds = TEAM.TEAM_ROUNDS_TO_WIN;
+    this.dealt = null;                            // the guns of a dealt match, in their order (begin)
+    this.deal = config.deal === true && !this.team && !this.custom;
+    if (this.deal) this.rules.gun = 'random';
     this.goal = this.mode === MODE.BR ? 1 : this.rules.rounds;
     this.map = MAPS[config.map ?? 1];
     if (!this.map) throw new Error(`no map ${config.map}`);
@@ -227,6 +243,7 @@ export class Match {
     if (this.phase !== PHASE.LOBBY) return;
     this.tick = tick;
     this.round = 1;
+    if (this.deal) this.dealt = dealGuns(this.rng);
     this._saveRound();
     this._nextRound(true);
   }
@@ -238,12 +255,14 @@ export class Match {
   resume(s, tick) {
     if (this.phase !== PHASE.LOBBY) return false;
     if (!(Number.isInteger(s.round) && s.round >= 1 && s.rng.length === this.rng.s.length)) throw new Error('not a round start');
+    if (this.deal && s.dealt?.length !== C.PICKABLE_COUNT) throw new Error('not a dealt round start');
     this.tick = tick;
     this.round = s.round;
     for (let t = 0; t < this.teams; t++) this.scores[t] = s.scores[t] | 0;
     this.lastWinner = s.lastWinner;
     this.gun = s.gun;
     this.picks = new Map(s.picks);
+    if (this.deal) this.dealt = s.dealt;
     this.rng.s.set(s.rng);
     for (const x of s.fighters) {
       const f = x ? this.fighters[x.slot] : null;
@@ -267,6 +286,7 @@ export class Match {
       rng: Array.from(this.rng.s),
       fighters: this.fighters.filter(Boolean).map((f) => ({ slot: f.slot, left: f.left, gunId: f.gunId, stats: { ...f.stats } })),
     };
+    if (this.deal) this.roundSave.dealt = this.dealt;
   }
 
   /** Nobody came, or a restart could not resume: VOID, nobody wins. */
@@ -446,6 +466,7 @@ export class Match {
     if (!this.team) {
       const pickRound = (this.round - 1) % ROUND.PICK_ROUNDS === 0;
       prep = pickRound ? ARENA.PREP_TIME : ARENA.PREP_SHORT;
+      if (this.deal) prep = first ? DEAL_PREP_S : ARENA.PREP_SHORT;
       if (pickRound) {
         this.gun = C.NO_WEAPON;
         if (forced !== NONE) this._applyRoundGun(forced);
@@ -476,8 +497,9 @@ export class Match {
     if (first) this.firstPrep = this.tick;
   }
 
-  /** A custom room's ONE GUN or RANDOM at a pick (NONE: the pick as usual). */
+  /** A dealt match's gun of this round, a custom room's ONE GUN or RANDOM at a pick (NONE: the pick as usual). */
   _forcedGun() {
+    if (this.deal) return this.dealt[Math.floor((this.round - 1) / ROUND.PICK_ROUNDS) % this.dealt.length];
     if (this.rules.gun === 'fixed') return WEAPON_IDS.indexOf(this.rules.gun_id);
     if (this.rules.gun === 'random') return this.rng.int(C.PICKABLE_COUNT);
     return NONE;

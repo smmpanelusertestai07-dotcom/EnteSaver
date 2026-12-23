@@ -434,8 +434,8 @@ describe('matches on several processes', together, () => {
     assert.equal(text.match(/\d+\.\d+\.\d+\.\d+/g).join(), '127.0.0.1', 'one address: its own');
     // /state: these fields, and numbers
     for (const s of states) {
-      assert.deepEqual(Object.keys(s), ['v', 'commit', 'up_s', 'full_at', 'waiting', 'codes', 'seats', 'procs']);
-      assert.deepEqual([s.v, s.commit, s.full_at, s.waiting], [1, '', 70, { '1:n': 1 }]);
+      assert.deepEqual(Object.keys(s), ['v', 'commit', 'up_s', 'full_at', 'duel_gun', 'waiting', 'codes', 'seats', 'procs']);
+      assert.deepEqual([s.v, s.commit, s.full_at, s.duel_gun, s.waiting], [1, '', 70, 'pick', { '1:n': 1 }]);
       for (const p of s.procs) {
         const { n, commit, ver, state, ...numbers } = p;
         assert.deepEqual([commit, ver], ['', '1.2']);
@@ -470,11 +470,11 @@ describe('matches on several processes', together, () => {
     for (const h of [none, empty]) {
       assert.deepEqual([childrenOf(h.pid), h.lines.filter((l) => /machine/.test(l))], [[], []]);
       assert.equal(await statusOf(`${h.url}/state`), 404);
-      assert.match(h.lines.at(-1), /^wa-match: listening on 127\.0\.0\.1 port \d+; 0 rooms restored$/);
+      assert.match(h.lines.at(-1), /^wa-match: listening on 127\.0\.0\.1 port \d+; 0 rooms restored; DUEL_GUN=pick$/);
       assert.ok((await seat(h, askOf(400, { paid: paidOf(paidId(9), 400) }))).room);
     }
     // (on a machine at its limit its first count of how busy it is can come behind that line)
-    assert.match(two.lines.filter((l) => !/^wa-match: 2 processes, /.test(l)).at(-1), /^wa-match: machine on 127\.0\.0\.1 port \d+; 2 processes; 0 rooms restored$/);
+    assert.match(two.lines.filter((l) => !/^wa-match: 2 processes, /.test(l)).at(-1), /^wa-match: machine on 127\.0\.0\.1 port \d+; 2 processes; 0 rooms restored; DUEL_GUN=pick$/);
     const [a, b] = childrenOf(two.pid).map((pid) => (what) => readFileSync(`/proc/${pid}/${what}`, 'utf8').split('\0').filter(Boolean));
     for (const of of [a, b]) {
       assert.deepEqual(of('cmdline').slice(1), ['--disable-warning=ExperimentalWarning', RUN], 'a process has nothing of the parent\'s own arguments');
@@ -1058,7 +1058,7 @@ describe('the parent ends', together, () => {
     const g = await parent({ procs: 2, dir, numbers: { LISTEN_MS: WAIT_MS } });
     const listens = () => g.lines.find((l) => / port \d+; /.test(l));
     await until(listens, 'it says so');
-    assert.match(listens(), /; 2 processes; 2 rooms restored$/, 'it listens once both have named their rooms');
+    assert.match(listens(), /; 2 processes; 2 rooms restored; DUEL_GUN=pick$/, 'it listens once both have named their rooms');
     await Promise.all(ms.map((m) => play(g, m)));                       // (with the tickets they had)
     assert.deepEqual((await g.who()).rooms, rooms, 'every room where it was');
     const phones = ms.flatMap((m) => m.phones), from = phones.map((p) => p.got.length);
