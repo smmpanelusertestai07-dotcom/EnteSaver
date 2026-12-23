@@ -89,10 +89,11 @@ describe('a restart of the host', { concurrency: true, timeout: 280000 }, () => 
   test('nobody plays yet: who waits in a room is back in it and it begins once the other comes; who searches is paired as ever', async (t) => {
     const h = await startMatch();
     let m = null;
+    const stops = [];
     try {
       m = await match(h, 'r-early', 2);
       const [first, second] = m.players.splice(0);
-      const stop = playing([first]);
+      stops.push(playing([first]));
       await until('one waits in his room', () => first.plays && first.phone.phase === PHASE.LOBBY);
       assert.equal((await h.ask(search(1))).body.wait, true);
       await h.restart();
@@ -100,15 +101,11 @@ describe('a restart of the host', { concurrency: true, timeout: 280000 }, () => 
       const { room } = (await h.ask(search(2))).body;
       assert.equal((await h.ask(search(1))).body.room, room);
       await until('he is back in his room', () => first.plays && first.away.length === 1, 60000);
-      const stopSecond = playing([second]);
-      try {
-        await until('it begins', () => first.phone.phase === PHASE.PREP && second.phone?.phase === PHASE.PREP, 60000);
-        assert.deepEqual([first.away.length, (await h.look('r-early')).restarts], [1, 1]);
-      } finally {
-        stop();
-        stopSecond();
-      }
+      stops.push(playing([second]));
+      await until('it begins', () => first.phone.phase === PHASE.PREP && second.phone?.phase === PHASE.PREP, 60000);
+      assert.deepEqual([first.away.length, (await h.look('r-early')).restarts], [1, 1]);
     } finally {
+      for (const stop of stops) stop();
       m?.stop();
       await h.stop();
     }

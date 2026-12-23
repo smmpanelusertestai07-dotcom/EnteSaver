@@ -52,9 +52,8 @@ export class MatchRoomObject extends Room {
   async age(ms) {
     clearTimeout(this.timer);
     this.room.saveNow();
-    const { sql } = this.ctx.storage;
-    const saved = JSON.parse(sql.exec("SELECT v FROM kv WHERE k = 'room'").one().v);
-    sql.exec("UPDATE kv SET v = ? WHERE k = 'room'", JSON.stringify({ ...saved, savedAt: saved.savedAt - ms }));
+    const saved = this.shelf.saved();
+    this.shelf.save({ ...saved, savedAt: saved.savedAt - ms }, false);
     await this.ctx.storage.sync();
     this.crash();
   }
@@ -68,7 +67,7 @@ export class MatchRoomObject extends Room {
     const r = this.room;
     return {
       has: !!r, finished: !!r?.finished, tick: r?.tick ?? -1, late: r?.lateTicks ?? 0, phase: r?.match.phase ?? -1, round: r?.match.round ?? -1, scores: r ? [...r.match.scores] : [],
-      restarts: r?.restarts ?? 0, lines: this.lines?.size ?? -1, outbox: this.outbox.size, kept: this.shelf.all().map(([k]) => k),
+      restarts: r?.restarts ?? 0, lines: this.lines?.size ?? -1, outbox: this.outbox.size, kept: [...(this.shelf.saved() ? ['room'] : []), ...this.shelf.all().map(([k]) => k)],
     };
   }
 }

@@ -121,10 +121,10 @@ export function makeRoomObject(Base, { admit = null } = {}) {
      * lines ended with it: the phones come back with their tickets.
      */
     load() {
-      let saved = null, net = null;
+      const saved = this.shelf.saved();
+      let net = null;
       for (const [k, v] of this.shelf.all()) {
-        if (k === 'room') saved = v;
-        else if (k === NET_KEY) net = v;
+        if (k === NET_KEY) net = v;
         else if (k.startsWith('out:')) {
           this.outbox.load(k.slice(4), v);
           this.was = k.slice(4).split(':')[0];      // (a report's id: host/report.js)
@@ -136,7 +136,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
         if (this.room) {
           this.watch();
           if (!net) this.netRead();
-        } else this.shelf.del('room');
+        } else this.shelf.unsave();
       }
       if (this.outbox.size) this.send();
     }
@@ -220,7 +220,8 @@ export function makeRoomObject(Base, { admit = null } = {}) {
     arm(at) {
       if (this.alarmAt >= 0 && this.alarmAt <= at) return;
       this.alarmAt = at;
-      this.ctx.storage.setAlarm(at).catch((e) => console.error('wa-match: no alarm:', String(e)));
+      this.ctx.storage.setAlarm(at, { allowUnconfirmed: this.lines.size > 0 })       // (shelf.js: no player waits for it)
+        .catch((e) => console.error('wa-match: no alarm:', String(e)));
     }
 
     /** Sends what the outbox has due; then the next try's alarm, or the storage emptied once all is done. */
@@ -346,12 +347,12 @@ export function makeRoomObject(Base, { admit = null } = {}) {
     /** The room's store (core/room.js): its save, its result and its tampering kicks. */
     store() {
       return {
-        save: (state) => this.shelf.put('room', state),
+        save: (state) => this.shelf.save(state, this.lines.size > 0),
         result: (row) => {
           try {
             this.ctx.storage.transactionSync(() => {    // both land, or neither
               this.outbox.add(resultReport('cf', row));
-              this.shelf.del('room');
+              this.shelf.unsave();
             });
           } catch (e) {
             this.unkept = true;

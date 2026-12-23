@@ -572,6 +572,33 @@ test('the object: the room saves in its own storage; a restarted object goes on 
   again.host().clearTimer();
 });
 
+test('the object: what it sends its players never waits for a save of the room or for its alarm; a result is safe before anyone hears of it', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  const storage = new FakeStorage();
+  const env = { MATCH_SERVER_KEY_CF: SERVER_KEY, API: { fetch: async () => new Response('{}', { status: 503 }) } };
+  const obj = new (makeRoomObject(Base, { admit: devAdmit }))(new FakeCtx(storage), env);
+  obj.make(CONFIG);
+  const made = storage.held;
+  assert.ok(made >= 2, 'its first save and its alarm: a room is safe before the matchmaker hears that it is there');
+  const [a, b] = [new FakeSocket(), new FakeSocket()];
+  for (const [ws, tk] of [[a, 't0'], [b, 't1']]) {
+    obj.take(ws);
+    obj.webSocketMessage(ws, hello(tk));
+    obj.webSocketMessage(ws, frame({ type: CT.READY, ready: 1 }));
+  }
+  const { rows } = storage;
+  ticks(t, 7 * SECOND);
+  await obj.alarm();
+  assert.ok(storage.rows >= rows + 2, 'saved as the round began, and every 5 s');
+  assert.equal(storage.alarm, Date.now() + WATCH_MS);
+  assert.equal(storage.held, made, 'none of it holds back what the players are sent');
+  obj.webSocketMessage(b, 'not a frame');
+  assert.equal(a.last(S.RESULT).winner, 0);
+  assert.ok(storage.held > made, 'the result does');
+  assert.deepEqual(Object.keys(storage.kept()).sort(), ['out:r1:r', 'out:r1:t:1']);
+  obj.host().clearTimer();
+});
+
 test('the object: a tampering kick in a match that goes on is reported at once; the save stays', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
   const config = { ...CONFIG, mode: MODE.DUO, maxPlayers: 4, players: [0, 1, 2, 3].map((s) => ({ slot: s, team: s % 2, account: `acct-${s}` })) };
@@ -724,7 +751,7 @@ test('the object: a save it cannot make a room of is dropped; one too old is VOI
   const Room = makeRoomObject(Base, { admit: devAdmit });
   const storage = new FakeStorage();
   storage.sql.exec('CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID');
-  storage.sql.exec('INSERT INTO kv VALUES (?, ?)', 'room', JSON.stringify({ v: 1, config: { id: 'r1' } }));
+  storage.kv.put('room', JSON.stringify({ v: 1, config: { id: 'r1' } }));
   storage.sql.exec('INSERT INTO kv VALUES (?, ?)', 'out:junk', '{not json');
   const obj = new Room(new FakeCtx(storage), env);
   assert.equal(obj.room, null);
@@ -739,8 +766,7 @@ test('the object: a save it cannot make a room of is dropped; one too old is VOI
   old.host().clearTimer();
   t.mock.timers.tick(61000);
   const st = new FakeStorage();
-  st.sql.exec('CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID');
-  st.sql.exec('INSERT INTO kv VALUES (?, ?)', 'room', JSON.stringify(save));
+  st.kv.put('room', JSON.stringify(save));
   const late = new Room(new FakeCtx(st), env);
   assert.equal(late.room.match.phase, PHASE.VOID);
   await until(() => got.length === 1, 'reported');

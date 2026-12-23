@@ -38,15 +38,38 @@ export class FakeSocket {
 }
 
 /**
- * ctx.storage as a SQLite-backed object has it: the synchronous SQL (here over node:sqlite),
- * transactionSync, one alarm and deleteAll. rows: the rows each write changed, summed.
+ * ctx.storage as a SQLite-backed object has it: the synchronous SQL (here over node:sqlite), put() and the
+ * synchronous kv beside it, transactionSync, one alarm and deleteAll. rows: the rows each write changed, summed;
+ * held: the writes for which the runtime holds back what the object sends until they are safe (each but those with
+ * allowUnconfirmed).
  */
 export class FakeStorage {
   constructor() {
     this.db = new DatabaseSync(':memory:');
     this.alarm = null;
     this.rows = 0;
+    this.held = 0;
+    this.values = new Map();
     this.sql = { exec: (q, ...b) => this.exec(q, b) };
+    this.kv = {
+      get: (k) => structuredClone(this.values.get(k)),
+      put: (k, v) => this.set(k, v),
+      delete: (k) => this.values.has(k) && (this.wrote({}), this.values.delete(k)),
+    };
+  }
+
+  wrote({ allowUnconfirmed = false }, rows = 1) {
+    this.rows += rows;
+    if (!allowUnconfirmed) this.held++;
+  }
+
+  set(k, v, options = {}) {
+    this.values.set(k, structuredClone(v));
+    this.wrote(options);
+  }
+
+  async put(k, v, options) {
+    this.set(k, v, options);
   }
 
   exec(q, b) {
@@ -55,11 +78,12 @@ export class FakeStorage {
       const rows = st.all(...b);
       return { toArray: () => rows };
     }
-    this.rows += Number(st.run(...b).changes);
+    this.wrote({}, Number(st.run(...b).changes));
     return { toArray: () => [] };
   }
 
   transactionSync(fn) {
+    const values = new Map(this.values);
     this.db.exec('BEGIN');
     try {
       const out = fn();
@@ -67,12 +91,14 @@ export class FakeStorage {
       return out;
     } catch (e) {
       this.db.exec('ROLLBACK');
+      this.values = values;
       throw e;
     }
   }
 
-  async setAlarm(at) {
+  async setAlarm(at, options = {}) {
     this.alarm = at;
+    this.wrote(options, 0);
   }
 
   async deleteAlarm() {
@@ -82,15 +108,17 @@ export class FakeStorage {
   async sync() {}
 
   async deleteAll() {
+    this.values.clear();
     for (const { name } of this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()) this.db.exec(`DROP TABLE "${name}"`);
   }
 
-  /** What is kept: key -> the value read back. */
+  /** What is kept: key -> the value read back (null: nothing was ever written, or all of it is gone). */
   kept() {
+    const values = [...this.values].map(([k, v]) => [k, JSON.parse(v)]);
     try {
-      return Object.fromEntries(this.db.prepare('SELECT k, v FROM kv ORDER BY k').all().map((r) => [r.k, JSON.parse(r.v)]));
+      return Object.fromEntries([...values, ...this.db.prepare('SELECT k, v FROM kv ORDER BY k').all().map((r) => [r.k, JSON.parse(r.v)])]);
     } catch {
-      return null;                                  // no table
+      return values.length ? Object.fromEntries(values) : null;     // no table
     }
   }
 }

@@ -1,9 +1,15 @@
 // What an object of this host keeps in its own storage (ctx.storage: SQLite, its synchronous SQL): one table of JSON
 // values, made at the first write (an object that never keeps anything writes nothing). Any write in one event lands with
-// all the others of it. A room's object (room_do.js) keeps "room", the room's save, "net", the round-trip settings read
-// for it, and "out:<report id>", its outbox; the matchmaker's "live:<room id>", with the seats given in it, and
-// "day:<date>" (guard.js), and "place" (place.js).
+// all the others of it. A room's object (room_do.js) keeps "net", the round-trip settings read for it, and
+// "out:<report id>", its outbox; the matchmaker's "live:<room id>", with the seats given in it, and "day:<date>"
+// (guard.js), and "place" (place.js).
+//
+// A ROOM'S SAVE is kept beside the table, as the storage's value "room". After a write the runtime holds back what the
+// object sends until the write is safe on several machines; it can be told not to for such a value alone (put's
+// allowUnconfirmed). A room saves itself every 5 s in the middle of its match, and no player is to wait for that: when a
+// save is lost with its machine, the one before it is there.
 const SCHEMA = 'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID';
+const ROOM = 'room';
 
 export class Shelf {
   constructor(storage) {
@@ -43,7 +49,29 @@ export class Shelf {
     if (this.made) this.storage.sql.exec('DELETE FROM kv WHERE k = ?', k);
   }
 
-  /** Everything gone: the table and the alarm (an object with no storage left costs nothing). */
+  /** The room's save (null: none, or one that does not read, which is dropped). */
+  saved() {
+    const v = this.storage.kv.get(ROOM);
+    if (v === undefined) return null;
+    try {
+      return JSON.parse(v);
+    } catch {
+      this.unsave();
+      return null;
+    }
+  }
+
+  /** Saves the room. free: players are there, and what they are sent does not wait for it. */
+  save(state, free) {
+    this.storage.put(ROOM, JSON.stringify(state), { allowUnconfirmed: free })
+      .catch((e) => console.error('wa-match: a save was not kept:', String(e)));       // (the next one may be)
+  }
+
+  unsave() {
+    this.storage.kv.delete(ROOM);
+  }
+
+  /** Everything gone: the table, the save and the alarm (an object with no storage left costs nothing). */
   wipe() {
     this.made = false;
     return Promise.all([this.storage.deleteAlarm(), this.storage.deleteAll()]);
