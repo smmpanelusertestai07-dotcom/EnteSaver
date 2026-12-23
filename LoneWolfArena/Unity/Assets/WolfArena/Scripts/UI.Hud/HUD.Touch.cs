@@ -449,11 +449,16 @@ namespace WolfArena.UI.Hud
             autoSprint = true;
         }
 
+        const string NO_ROOM = "NO ROOM";
+
         /// hud.gd _no_room(): a stance button, or JUMP from prone or a crouch, the body has no room for (Fighter.set_stance:
-        /// a ceiling, a wall, a fighter in the way): a short word in the middle of the screen.
+        /// a ceiling, a wall, a fighter in the way): a short word in the middle of the screen. Not as Godot's, it never takes
+        /// the place of another message there (ZONE SHRINKING, a player's LEFT): while one stands, it is not shown.
         public void NoRoom()
         {
-            ShowCenter("NO ROOM", 0.9f, new Color(1f, 0.82f, 0.22f), 48);
+            if (center.T > 0.0 && center.Text != "" && center.Text != NO_ROOM)
+                return;
+            ShowCenter(NO_ROOM, 0.9f, new Color(1f, 0.82f, 0.22f), 48);
         }
 
         void CancelAutoSprint()
