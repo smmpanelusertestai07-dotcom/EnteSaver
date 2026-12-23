@@ -1,5 +1,6 @@
 // speed lane: what a phone can hold, by the memory it reports and the class of its graphics chip, without an engine.
 // Unity's own: the Godot game asks a phone for AUTO's first guess only (Tools/ported_from/world.txt has the reasons).
+using System;
 
 namespace WolfArena.Core.Rules
 {
@@ -34,5 +35,13 @@ namespace WolfArena.Core.Rules
         /// <summary>EXTREME's big sun shadow (ArenaLookRules.SunShadowMap): four times the texels to fill and to keep. A phone
         /// that does not say how much memory it has does not get it.</summary>
         public static bool BigShadow(int memoryMb, int chip) => memoryMb >= LARGE_MB && chip > 0;
+
+        /// <summary>The level that is drawn for `level` on a phone whose highest one is `most` (Most): EXTREME only where it is held,
+        /// on every other phone it is HIGH in everything.</summary>
+        public static int Draws(int level, int most) => most >= 3 ? level : Math.Min(level, 2);
+
+        /// <summary>The samples a pixel of a match's 3D picture at `level` (1: no smooth edges): a phone that does not hold HIGH draws it
+        /// without them, a fifth of its graphics chip's work.</summary>
+        public static int Samples(int level, int most) => most >= 2 ? ArenaLookRules.Msaa(level) : 1;
     }
 }

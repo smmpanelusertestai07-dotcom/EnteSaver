@@ -751,13 +751,14 @@ namespace WolfArena.Game.World
         /// device_level() for this device, as game.gd start_auto_graphics asks it: the GPU's name
         /// (RenderingServer.get_video_adapter_name: SystemInfo.graphicsDeviceName), the logical cores, the physical
         /// memory in bytes (SystemInfo gives MiB), the screen's own pixel size and whether it is a phone
-        /// (OS.has_feature("mobile")).
+        /// (OS.has_feature("mobile")); Unity's own: the processor's name (ThisPhone.Chip).
         public static int ThisDeviceLevel()
         {
             Display d = Display.main;
             var screen = d != null ? new Vector2Int(d.systemWidth, d.systemHeight)
                 : new Vector2Int(Screen.currentResolution.width, Screen.currentResolution.height);
-            return DeviceLevel(ThisPhone.Gpu(), ThisPhone.Cores(), ThisPhone.MemoryMb() * 1024L * 1024L, screen, ThisPhone.Mobile());
+            return DeviceLevel(ThisPhone.Gpu(), ThisPhone.Cores(), ThisPhone.MemoryMb() * 1024L * 1024L, screen, ThisPhone.Mobile(),
+                ThisPhone.Chip());
         }
 
         static readonly string[] SoftRenderers = { "llvmpipe", "softpipe", "swiftshader", "lavapipe", "software" };
@@ -767,8 +768,9 @@ namespace WolfArena.Game.World
         /// its GPU family moves it a level (gpu_tier: entry level down, flagship up), then 4 cores or
         /// fewer, under 3 GiB of memory and a screen of over 3.2 million pixels (unless the GPU is a
         /// flagship one) each take a level off. 0 for cores or memory means unknown. Unity's own: never more than the
-        /// phone can hold (PhoneHolds.Most: MEDIUM up to 4.2 GB of memory, LOW under 3).
-        public static int DeviceLevel(string gpu, int cores, long memory, Vector2Int screen, bool mobile)
+        /// phone can hold (PhoneHolds.Most: MEDIUM up to 4.2 GB of memory, LOW under 3), and the processor's name `chip` for the
+        /// GPU's class.
+        public static int DeviceLevel(string gpu, int cores, long memory, Vector2Int screen, bool mobile, string chip = "")
         {
             string g = GStr.ToLower(gpu ?? "");
             foreach (string soft in SoftRenderers)
@@ -776,7 +778,7 @@ namespace WolfArena.Game.World
                     return 0;
             if (!mobile)
                 return cores > 2 || cores <= 0 ? AUTO_MAX : 1;
-            int tier = GpuTier(g);
+            int tier = GpuTier(g, chip);
             int level = 1 + tier;
             if (cores > 0 && cores <= 4)
                 level -= 1;
@@ -789,13 +791,15 @@ namespace WolfArena.Game.World
 
         static readonly Regex Adreno = new Regex("adreno[^0-9]*([0-9]{3})", RegexOptions.CultureInvariant);
         static readonly Regex MaliG = new Regex("mali-g([0-9]+)", RegexOptions.CultureInvariant);
+        static readonly Regex UnisocT = new Regex(@"\bt([0-9]{3,4})\b", RegexOptions.CultureInvariant);
 
         /// A mobile GPU's class from the name the driver gives: 1 flagship, -1 entry level, 0 mid range or
         /// unknown. Adreno: the hundreds are the generation, the rest the class within it (6x0-6x14 and
         /// 7x0-7x09 entry, up to x29 mid, x30 and over flagship; 5xx and older entry, 530/540 mid). Mali:
         /// G31-G52 and the T/4xx series entry, G57-G72 and G6xx mid, G76-G78 and G7xx/G9xx flagship.
-        /// Immortalis and Xclipse flagship, PowerVR entry.
-        public static int GpuTier(string gpu)
+        /// Immortalis and Xclipse flagship, PowerVR entry. Unity's own: a G57 with one core (OneCore, by the processor's name `chip`;
+        /// "": not known) is entry level too.
+        public static int GpuTier(string gpu, string chip = "")
         {
             string g = GStr.ToLower(gpu ?? "");
             if (g.Contains("immortalis") || g.Contains("xclipse"))
@@ -825,9 +829,21 @@ namespace WolfArena.Game.World
                     long series = n / 100;
                     return series <= 5 ? -1 : (series == 6 ? 0 : 1);
                 }
-                return n <= 52 ? -1 : (n < 76 ? 0 : 1);
+                return n <= 52 || (n == 57 && OneCore(chip)) ? -1 : (n < 76 ? 0 : 1);
             }
             return 0;
+        }
+
+        /// Whether a processor has one core of the Mali-G57 where others have two to five: Unisoc's cheap ones. Before Android 12 a phone
+        /// tells its board's name instead, which begins with "ums" there. Those for 5G (T740 to T770, T820, T8100 to T9100) have more.
+        static bool OneCore(string chip)
+        {
+            string c = GStr.ToLower(chip ?? "");
+            if ((!c.Contains("unisoc") && !c.Contains("spreadtrum") && !c.StartsWith("ums", StringComparison.Ordinal)) || c.Contains("ums9620"))
+                return false;
+            Match m = UnisocT.Match(c);
+            long n = m.Success ? GStr.ToInt(m.Groups[1].Value) : 0;
+            return !((n >= 740 && n <= 770) || n == 820 || (n >= 8100 && n <= 9100));
         }
 
         // ---------------------------------------------------------------- Godot's maths (core/math/math_funcs.h)
