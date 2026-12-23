@@ -108,6 +108,10 @@ FILES
   backup/                    Worker "wa-backup": the weekly copy of the money database (which it
                              only reads) into a D1 database of its own, and the crash database's
                              retention (backup/README.txt)
+  watch/                     Worker "wa-watch": looks every five minutes whether everything answers
+                             and the coins fit the ledger, writes to the owner when not, and counts
+                             the day's totals at midnight. It only reads the databases of the others
+                             and has one of its own (watch/README.txt)
   qa/                        Worker "wa-qa": the QA download link, the download site's test slot
                              alone, with a KV namespace and a secret of its own (qa/README.txt)
   world/                     no Worker: wa-api, wa-relay and the match server together on one machine
@@ -124,6 +128,8 @@ FILES
                              database behind a stand-in that refuses anything but a read)
   qa/test/*.test.mjs         wa-qa's tests (its answers are wa-dl's at the test link; deploy.sh)
   site/test/*.test.mjs       wa-site's tests (every page in its three states, the download, the tools)
+  watch/test/*.test.mjs      wa-watch's tests (the real migrations, databases that only answer reads,
+                             the clock from outside)
   tools/smoke.mjs            walks the API (and with --relay the relay) against running Workers the
                              way two phones would
   tools/fill_bought.sql      fills accounts.bought_paise again (migration 0009's own fill; DEPLOY)
@@ -148,7 +154,7 @@ TEST
   npm test
   (= node --test test/*.test.mjs relay/test/*.test.mjs pay/test/*.test.mjs admin/test/*.test.mjs
   dl/test/*.test.mjs site/test/*.test.mjs match/test/*.test.mjs diag/test/*.test.mjs
-  backup/test/*.test.mjs qa/test/*.test.mjs: offline, about a minute)
+  backup/test/*.test.mjs qa/test/*.test.mjs watch/test/*.test.mjs: offline, about a minute)
   The tests drive the real fetch handler and cron against an in-memory SQLite copy of the schema,
   with a fake clock: the money rules after every scenario (test/helpers.mjs audit: balances = the
   ledger, WINNING within coins, nothing made or lost by a match, every account's BOUGHT total =
@@ -259,7 +265,8 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
   1. The database exists already (database_id in the wrangler.toml files). Only when starting over:
        npx wrangler d1 create wolf-arena     and put the printed database_id into wrangler.toml,
        relay/wrangler.toml, pay/wrangler.toml, admin/wrangler.toml, dl/wrangler.toml,
-       site/wrangler.toml, match/wrangler.toml and backup/wrangler.toml (its DB block).
+       site/wrangler.toml, match/wrangler.toml, backup/wrangler.toml and watch/wrangler.toml (the DB
+       block of the last two).
   2. npx wrangler d1 migrations apply wolf-arena --remote
      It applies, in order, only the files the database has not had yet. From 0005: 0006 (the
      tables config, restores and gifts, the withdrawals' note and by, the ledger's note and new

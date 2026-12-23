@@ -33,6 +33,7 @@ LIVE TODAY (23 Dec 2026, evening)
              its own paper (qa/README.txt).
   wa-diag    not deployed; its database exists since 21 Dec.
   wa-match   not deployed.
+  wa-watch   not deployed; it has no database yet.
   D1 wolf-arena: migrations 0001 to 0013.
   Everything newer in this tree waits for this list.
 
@@ -131,6 +132,8 @@ LIVE TODAY (23 Dec 2026, evening)
                DIAG_RULES              optional (diag/README.txt CAPS).
     wa-relay   RELAY_LIMITS            there already: it stays.
     wa-dl      TOKEN                   there already: it stays. wa-qa has a TOKEN of its own.
+    wa-watch   OK_WORD, NUMBERS_KEY, CALL_BOT, CALL_CHAT, CF_ACCOUNT, CF_READ
+                                       new, all optional, with step 9 (watch/README.txt SETTINGS).
     With the match server only (step 10; README.txt MATCH SERVER, THE KEYS):
                MATCH_TICKET_KEY        on wa-api and on every match host, the same value
                MATCH_SERVER_KEY_CF     on wa-api and on wa-match, the same value
@@ -256,6 +259,9 @@ LIVE TODAY (23 Dec 2026, evening)
   Every balance is the sum of its ledger rows; the open orders and the paid rooms move on; both cron
   schedules run without an error; no Worker shows errors in its metrics. Once more the next morning, and
   on Sunday the weekly copy.
+  From then on a program goes on with it, day and night: wa-watch, on a yes of its own. It only reads the
+  databases and asks the addresses, and has a database of its own. How it is put online, and its way back:
+  watch/README.txt, PUTTING IT ONLINE.
 
 10. THE MATCH SERVER (a yes of its own. README.txt MATCH SERVER, design/MATCH_SERVER.txt HOSTS AND
     STORAGE. It runs at Cloudflare, as wa-match, or on a machine of our own, as the Node host, or as both:
@@ -333,6 +339,8 @@ LIVE TODAY (23 Dec 2026, evening)
 14. NOT IN THIS LIST, AND WHY
   - wa-relay: this tree's is the live one. wa-dl: a deploy of its own, with the first release of the new
     game (README.txt DOWNLOAD SITE), before step 11. wa-qa: its own paper (qa/README.txt).
+  - wa-watch, the watch over all the others: its own Worker and its own database, with a paper of its own
+    (watch/README.txt PUTTING IT ONLINE), once steps 1 to 9 are done.
   - wa-site, the public website: its own Worker, with a paper of its own (SITE.txt).
   - Not built: a page for looking at a paid result again, an ERASE of one's own account, moving an account
     to a new phone by a signed call, messages to everybody, alerts on the phone.
