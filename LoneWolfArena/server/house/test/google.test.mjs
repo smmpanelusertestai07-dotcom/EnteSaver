@@ -23,6 +23,7 @@ for a in "$@"; do case $a in --network=*) net=\${a#*=} ;; --subnet=*) sub=\${a#*
 case "$*" in
   'config get-value project'*) cat "$CLOUD/current" 2>/dev/null; exit ;;
   'projects list '*) cat "$CLOUD/projects"; exit ;;
+  'billing projects describe '*) [ ! -e "$CLOUD/mute" ] || no billing.projects.describe 'API [cloudbilling.googleapis.com] not enabled on project [1]' ;;&
   'billing projects describe '*billingEnabled*) grep -qx -- "$4" "$CLOUD/paid" && echo True || echo False; exit ;;
   'billing projects describe '*) echo billingAccounts/000000-000000-000000; exit ;;
   'billing accounts describe '*) echo INR; exit ;;
@@ -175,6 +176,32 @@ test('which project: the only one with a bill, else it does not guess', async ()
   const asked = two.paste(line.replace(/\n$/, ' --project two-project\n'));
   assert.match(asked.last, / ready$/);
   assert.ok(asked.calls.filter((c) => c.startsWith('compute')).every((c) => c.includes('--project=two-project')));
+});
+
+test('which project: a question about its bill that is refused is no "no", and the next step finds it out', async () => {
+  const { line } = await lineOf();
+  const mute = (o) => {
+    const a = account(o);
+    a.set('mute', '');
+    return a;
+  };
+  // the only one there is; and of several the one that the shell is in
+  assert.match(mute().paste(line).last, / ready$/);
+  const two = { projects: ['one-project', 'two-project'], paid: ['two-project'] };
+  const here = mute({ ...two, current: 'two-project' }).paste(line);
+  assert.match(here.last, / ready$/, here.said);
+  assert.ok(here.calls.filter((c) => /^(compute|services)/.test(c)).every((c) => c.includes('--project=two-project')));
+  assert.match(mute(two).paste(line.replace(/\n$/, ' --project two-project\n')).last, / ready$/);
+  // else it does not guess here either
+  const which = mute(two).paste(line);
+  assert.match(which.last, /STOPPED at: 1 of 8: .*2 projects that may have a bill/);
+  assert.match(which.said, /They are: one-project two-project/);
+  // and one without a bill is refused by the provider itself, before anything is made
+  const none = mute({ paid: [] });
+  const r = none.paste(line);
+  assert.equal(r.code, 1);
+  assert.match(r.last, /^HOUSE g1 - - - STOPPED at: 2 of 8: .*: it is refused: Billing must be enabled/);
+  assert.deepEqual(none.is(), []);
 });
 
 test('a machine that is not up yet is no fault: the line says so, how far it is, and what it says is for the chat', async () => {

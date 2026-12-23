@@ -76,21 +76,33 @@ machine() { # where our machine is, its size, whether it runs, whose it is: noth
 }
 
 # ---- the project: the one that is asked for, else the one this shell is in, else the only one that has a bill
-paid() { [ "$(gcloud billing projects describe "$1" --format='value(billingEnabled)' --quiet 2>/dev/null)" = True ]; }
+bill_of() { # yes, no, or unsure: the question itself is refused, and then the next step finds it out
+  local b
+  b=$(gcloud billing projects describe "$1" --format='value(billingEnabled)' --quiet 2>/dev/null) || b=unsure
+  case $b in True) echo yes ;; unsure) echo unsure ;; *) echo no ;; esac
+}
 step '1 of 8: your project'
 echo '(A window "Authorize" may come: press it.)'
 ASKED=$P
 [ -n "$P" ] || P=${DEVSHELL_PROJECT_ID:-$(gcloud config get-value project 2>/dev/null || true)}
+HAS=
+[ -z "$P" ] || HAS=$(bill_of "$P")
 if [ -n "$ASKED" ]; then
-  paid "$P" || stop 'this project has no bill, or it is not yours' 'Nothing was made.'
-elif [ -z "$P" ] || ! paid "$P"; then
+  [ "$HAS" != no ] || stop 'this project has no bill' 'Nothing was made.'
+elif [ "$HAS" != yes ]; then
   gcloud projects list --filter='lifecycleState=ACTIVE' --format='value(projectId)' --quiet >"$T/all" 2>"$T/err" || stop "the shell may not look into your account: $(why)" 'Press "Authorize" when it asks, and paste the line again.'
-  : >"$T/paid"
-  while read -r p; do ! paid "$p" </dev/null || echo "$p" >>"$T/paid"; done <"$T/all"
-  case $(wc -l <"$T/paid") in
+  : >"$T/yes"
+  : >"$T/unsure"
+  while read -r p; do echo "$p" >>"$T/$(bill_of "$p" </dev/null)"; done <"$T/all"
+  WITH='with a bill'
+  if [ ! -s "$T/yes" ] && [ -s "$T/unsure" ]; then
+    WITH='that may have a bill'
+    if ! grep -xF -- "$P" "$T/unsure" >"$T/yes"; then mv "$T/unsure" "$T/yes"; fi # (of these, the one that the shell is in)
+  fi
+  case $(wc -l <"$T/yes") in
     0) stop 'no project of this account has a bill yet: the trial is not open' 'Nothing was made. Open the trial first, then paste the same line again.' ;;
-    1) P=$(cat "$T/paid") ;;
-    *) stop "there are $(wc -l <"$T/paid") projects with a bill, and I do not guess" "Nothing was made. They are: $(tr '\n' ' ' <"$T/paid")" ;;
+    1) P=$(cat "$T/yes") ;;
+    *) stop "there are $(wc -l <"$T/yes") projects $WITH, and I do not guess" "Nothing was made. They are: $(tr '\n' ' ' <"$T/yes")" ;;
   esac
 fi
 echo 'Found. Nothing outside of this one project is touched.'
