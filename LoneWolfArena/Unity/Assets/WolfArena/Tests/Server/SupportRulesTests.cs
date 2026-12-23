@@ -83,6 +83,14 @@ namespace WolfArena.Server.Tests
             Assert.That(SupportRules.HelpOf("x"), Is.Empty);
         }
 
+        [TestCase("payment", "TELL US WHAT HAPPENED")]
+        [TestCase("bug", "TELL US WHAT HAPPENED")]
+        [TestCase("privacy", "TELL US WHAT YOU NEED")]
+        [TestCase("idea", "TELL US YOUR IDEA")]
+        [TestCase("other", "TELL US WHAT HAPPENED")]
+        [TestCase("a new server's", "TELL US WHAT HAPPENED")]
+        public void The_Box_Asks_For_What_The_Topic_Is_About(string topic, string head) => Assert.That(SupportRules.WordsHeadOf(topic), Is.EqualTo(head));
+
         // ------------------------------------------------------------------ the words
 
         [Test]

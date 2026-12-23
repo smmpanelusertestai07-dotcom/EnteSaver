@@ -668,7 +668,7 @@ namespace WolfArena.UI
             }
             UiKit.DragScroll(sc, rows);
             around = left;
-            var write = new InboxWrite(SupportRules.WORDS_HEAD, SupportRules.WORDS_HINT, InboxWrite.FORM_H, link.MyId, topic);
+            var write = new InboxWrite(SupportRules.WordsHeadOf(topic), SupportRules.WORDS_HINT, InboxWrite.FORM_H, link.MyId, topic);
             UiLayout.SetSizeFlagsHorizontal(write, UiLayout.SIZE_EXPAND_FILL);
             write.style.flexBasis = 0f;
             write.TypingChanged += HideAround;

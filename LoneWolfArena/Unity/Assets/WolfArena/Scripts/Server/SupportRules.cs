@@ -213,6 +213,8 @@ namespace WolfArena.Server
         public const string TOPICS_HEAD = "HOW CAN WE HELP?";
         public const string PICK_HEAD = "WHICH ONE IS IT ABOUT? (OPTIONAL)";
         public const string WORDS_HEAD = "TELL US WHAT HAPPENED";
+        public const string WORDS_HEAD_PRIVACY = "TELL US WHAT YOU NEED";
+        public const string WORDS_HEAD_IDEA = "TELL US YOUR IDEA";
         public const string WORDS_HINT = "10 to 500 characters, in any language";
         public const string REPLY_HINT = "Write to us";
         /// What goes to the team with the words.
@@ -256,6 +258,9 @@ namespace WolfArena.Server
             }
             return "";
         }
+
+        /// The heading over the text box of a new question.
+        public static string WordsHeadOf(string topic) => topic == "privacy" ? WORDS_HEAD_PRIVACY : topic == "idea" ? WORDS_HEAD_IDEA : WORDS_HEAD;
 
         /// The lines that solve most cases of a topic at once (none for an unknown one).
         public static IReadOnlyList<string> HelpOf(string topic) =>
