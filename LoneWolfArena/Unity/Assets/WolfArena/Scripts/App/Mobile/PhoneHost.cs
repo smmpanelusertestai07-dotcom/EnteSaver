@@ -20,8 +20,10 @@
 //    closed again; the outfits nobody wears: UiKit.ForgetPictures, Audio.LetGo, CharacterModel.ForgetOutfits), then the
 //    unused assets swept and the garbage collected: what is on the screen stays. Never a full sweep in a fight, where it
 //    would be a hitch: it waits for the round's end, the pause menu or the next scene. A phone with 3 GB of memory or less,
-//    or one that was short of it once, does not wait for a warning (newer Androids send none): as a scene comes it lets go
+//    or one that was short of it once, does not wait for a warning: as a scene comes it lets go
 //    of what the one before it used, with a sweep in the new scene's first frame, and of that one's sounds a moment later.
+//    From Android 14 on a running app is not warned at all: so the phone is asked for its memory every 10 s, on another
+//    thread, and when it is short that counts as a warning, at most once a minute (Core's MemoryWatch).
 //    Nothing of it while the game starts: the boot screen's files are loading then, and a sweep would throw them away;
 //  - the storage full: a line for the player when a save failed (FileStore.WriteFailed), or at the start or a resume,
 //    while the files folder has less than 32 MB free (Core's DiskWatch; the saves themselves stay whole);
@@ -110,6 +112,7 @@ namespace WolfArena.App
         readonly HashSet<object> holds = new HashSet<object>();
         readonly HeatSteps heat = new HeatSteps();
         readonly MemoryTrim trim = new MemoryTrim();
+        readonly MemoryWatch memory = new MemoryWatch();
         readonly DiskWatch disk = new DiskWatch();
         int writeFailures;        // FileStore.WriteFailed (any thread) ...
         int seenFailures;         // ... and how many of them Step has looked at
@@ -117,7 +120,8 @@ namespace WolfArena.App
         bool diskAsk = true;      // look at the free space on the next frame (the start, a resume)
         double now;
         double lastTouch;
-        double netT, callT, heatT;
+        double netT, callT, heatT, memoryT;
+        bool memorySaid;          // the log has the phone's first answer about its memory
         bool listening;
         bool served;              // the app's IPhoneLife (ServeTheApp)
         bool powerSave;
@@ -408,6 +412,14 @@ namespace WolfArena.App
                 heatT = HEAT_CHECK_S;
                 CheckHeat(HEAT_CHECK_S);
             }
+            memoryT -= dt;
+            if (memoryT <= 0.0)
+            {
+                memoryT = MemoryWatch.CHECK_S;
+                Calls.AskMemory();
+            }
+            if (Calls.MemoryTold(out PhoneMemory told))
+                CheckMemory(told);
             if (sceneDue)
             {
                 // (the scene has started: its fighters are dressed, its screens hold their pictures. Unity's own sweep of a
@@ -464,6 +476,22 @@ namespace WolfArena.App
                 StepGraphics(game, to);
         }
 
+        /// <summary>The phone's answer about its memory: short, it counts as the warning that Android 14 and later do not send a
+        /// running app. The first answer and each such one are in the log, with what the question cost.</summary>
+        void CheckMemory(PhoneMemory told)
+        {
+            bool warns = memory.Check(now, told);
+            if (warns || !memorySaid)
+            {
+                memorySaid = true;
+                Say("memory: " + Mb(told.Free) + " MB free, " + (told.Low ? "short by the phone's own word" : told.Short ? "short" : "enough")
+                    + " (short is under " + Mb(PhoneMemory.NEAR * told.Limit) + " MB; asked on another thread in "
+                    + told.Ms.ToString("0.00", CultureInfo.InvariantCulture) + " ms)");
+            }
+            if (warns)
+                Life.MemoryLow();
+        }
+
         /// <summary>The graphics level `level` as SETTINGS sets it (AUTO stops; saved; the scenes apply it at once) and
         /// the player's line.</summary>
         void StepGraphics(GameState game, int level)
@@ -512,9 +540,10 @@ namespace WolfArena.App
             Say("app resumed after " + Seconds(away.Ms) + " s (monotonic " + Seconds(away.MonotonicMs) + " s, wall "
                 + Seconds(away.WallMs) + " s)");
             lastTouch = now;              // back: the player is looking
-            netT = 0.0;                   // the network, a call and the heat may have changed meanwhile: ask now
+            netT = 0.0;                   // the network, a call, the heat and the memory may have changed meanwhile: ask now
             callT = 0.0;
             heatT = 0.0;
+            memoryT = 0.0;
             heat.Forget();
             diskAsk = true;
         }
@@ -608,7 +637,7 @@ namespace WolfArena.App
             return lobby != null ? lobby.View : null;
         }
 
-        /// <summary>The phone is short of memory (Unity's Application.lowMemory): what the scene that is up does not use goes.</summary>
+        /// <summary>The phone is short of memory (Unity's Application.lowMemory, or CheckMemory): what the scene that is up does not use goes.</summary>
         void OnMemoryLow()
         {
             if (!trim.Ask(now))

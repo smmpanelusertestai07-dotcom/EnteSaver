@@ -48,6 +48,12 @@ The lobby's music (27.4 s, stereo) was unpacked whole when the lobby opened: 4.6
   It starts at once and goes round without a gap: what follows its last frame is its first one, heard in the mix itself.
   The ambience of a match (20 s, 1.69 MB; it would be 0.23) stays unpacked: the voice chat's gate reads the game's own sounds while the microphone runs, and a packed one cannot be read.
 
+A phone short of memory that says nothing (no Godot source: "the phone's life" in unity_only.txt). Android told a running app when memory got short (onTrimMemory's RUNNING levels, Unity's Application.lowMemory); from version 14 on it does not send them any more, and closes the game. So the game asks: ActivityManager.getMemoryInfo, every 10 s and as the app comes back to the front.
+  Short is what the phone calls low itself, or less free than twice the limit under which it closes apps. That counts as the phone's own warning did: what the scene that is up does not use goes, and the sweep waits for the end of a fight (gap_memory.txt).
+  At once, then once a minute at most; while the phone stays short each further one waits twice as long as the one before, 8 minutes at most: the first took what there was, and a sweep holds a weak phone's picture still for a moment.
+  The question goes to another process, so it is asked on another thread and its answer read some frames later: no frame waits for it. What it costs there is in the game's log with the first answer ("WolfArena: phone memory: ..."), and so is every answer that counts as a warning. It was never measured on a phone.
+  Scripts/Core/Mobile/PhonePolicy.cs PhoneMemory, MemoryWatch; Scripts/App/Mobile/PhoneHost.cs CheckMemory, AndroidPhone.cs AskMemory, MemoryTold. Tests: PhonePolicyTests, PhoneHostTests.
+
 Where this port differs, and why:
 - A phone on which no such picture works draws without the glow. Godot would draw into a buffer that is not complete.
 - Without the glow at full size the view is drawn straight into the screen, whose buffer then has the level's samples: one picture less to copy. Godot always draws its 3D buffer first.

@@ -1,5 +1,7 @@
 // The mobile lane: the rules of Scripts/Core/Mobile/PhonePolicy.cs (the screen's sleep, a phone call, the heat's steps,
 // freeing memory, the network's lines, the retry schedule). Runs under dotnet too.
+using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 
 namespace WolfArena.Core.Tests
@@ -136,6 +138,52 @@ namespace WolfArena.Core.Tests
             Assert.That(trim.Ask(10.0), Is.False);
             Assert.That(trim.Ask(MemoryTrim.GAP_S - 0.01), Is.False);
             Assert.That(trim.Ask(MemoryTrim.GAP_S), Is.True);
+        }
+
+        const long MB = 1024 * 1024;
+
+        /// <summary>The phone's own numbers: one with 4 GB closes apps under 216 MB free, so under 432 it is about to.</summary>
+        [Test]
+        public void APhoneIsShortOfMemoryBeforeItClosesApps()
+        {
+            Assert.That(new PhoneMemory(1500 * MB, 216 * MB, false).Short, Is.False);
+            Assert.That(new PhoneMemory(432 * MB, 216 * MB, false).Short, Is.False);
+            Assert.That(new PhoneMemory(432 * MB - 1, 216 * MB, false).Short, Is.True, "less than twice the limit");
+            Assert.That(new PhoneMemory(100 * MB, 216 * MB, false).Short, Is.True, "under the limit itself");
+            Assert.That(new PhoneMemory(1500 * MB, 216 * MB, true).Short, Is.True, "the phone's own word counts whatever is free");
+            Assert.That(new PhoneMemory(100 * MB, 0, false).Short, Is.False, "a phone that does not tell its limit");
+            Assert.That(new PhoneMemory(0, 0, true).Short, Is.True);
+            Assert.That(new PhoneMemory(-1, 216 * MB, false).Short, Is.False, "nor what is free");
+            Assert.That(default(PhoneMemory).Short, Is.False);
+        }
+
+        /// <summary>Asked every ten seconds: how often a phone that is short all the time, or now and then, counts as a warning.</summary>
+        [Test]
+        public void AShortPhoneWarnsAtOnceAndAtMostOnceAMinute()
+        {
+            var enough = new PhoneMemory(900 * MB, 216 * MB, false);
+            var few = new PhoneMemory(300 * MB, 216 * MB, false);
+            Assert.That(MemoryWatch.CHECK_S, Is.EqualTo(10.0));
+            Assert.That(MemoryWatch.GAP_S, Is.EqualTo(60.0));
+
+            List<double> Warned(Func<double, PhoneMemory> phone, double until)
+            {
+                var watch = new MemoryWatch();
+                var at = new List<double>();
+                for (double t = 0.0; t <= until; t += MemoryWatch.CHECK_S)
+                    if (watch.Check(t, phone(t)))
+                        at.Add(t);
+                return at;
+            }
+
+            Assert.That(Warned(t => enough, 3600.0), Is.Empty);
+            Assert.That(Warned(t => t < 30.0 ? enough : few, 80.0), Is.EqualTo(new[] { 30.0 }), "at once");
+            // short for an hour: what it does not use is gone after the first one, so each next one waits twice as long
+            Assert.That(Warned(t => few, 3600.0), Is.EqualTo(new[] { 0.0, 60.0, 180.0, 420.0, 900.0, 1380.0, 1860.0, 2340.0, 2820.0, 3300.0 }));
+            // short in every second look: once a minute, and never more
+            Assert.That(Warned(t => t % 20.0 == 0.0 ? few : enough, 300.0), Is.EqualTo(new[] { 0.0, 60.0, 120.0, 180.0, 240.0, 300.0 }));
+            // short again after a while of enough: at once
+            Assert.That(Warned(t => t < 200.0 || t >= 500.0 ? few : enough, 560.0), Is.EqualTo(new[] { 0.0, 60.0, 180.0, 500.0, 560.0 }));
         }
 
         [Test]

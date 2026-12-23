@@ -302,7 +302,7 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   away by the phone's clock since boot, the focus, the network as NetSample, a phone call, the heat, a new audio
   device, low memory, each listener told once per change; IPhoneControls: hold the screen on, open the game's page
   in Android's settings, whether Android wants a permission's reason first), PhonePolicy.cs (engine-free:
-  ScreenAwake, PhoneCall, HeatSteps, MemoryTrim, NetNotes with the Godot game's offline words, PhoneLines: where a
+  ScreenAwake, PhoneCall, HeatSteps, MemoryTrim, MemoryWatch, NetNotes with the Godot game's offline words, PhoneLines: where a
   line shows and its text and caption, Backoff). Not as Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET is hidden
   behind UI's LobbyRules.LAN_SHOWN, so NetNotes.STILL_WORKS is "TRAINING STILL WORKS." as ServerApi.UPDATE_OFFLINE is
   (Godot's words: "PRACTICE AND PLAY WITHOUT INTERNET STILL WORK."), and the offline line reads YOU ARE OFFLINE -
@@ -319,7 +319,8 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   UnityVoicePlayer.PlayOn) and a running microphone; a hot phone lowers the graphics one step as SETTINGS does, AUTO
   off, with a line for the player; a memory warning, at most every 30 s, lets go of what the scene that is up does
   not use and frees the unused assets, never in a fight, and a phone with 3 GB or less does so as each scene comes
-  (gap_memory.txt); a line when the internet
+  (gap_memory.txt); a phone that sends no warning (Android 14 and later) is asked for its memory every 10 s, and when it is
+  short that counts as one (gap_small_looks.txt); a line when the internet
   went, came back or a Wi-Fi needs a sign-in, from what the player last read (a state at the start or from a match
   is told in the next menu); a save that failed, a start or a resume with under 32 MB free shows PHONE STORAGE FULL
   (Core's DiskWatch; FileStore.WriteFailed, and FileStore's writes reach the storage before their rename); the lines
@@ -329,7 +330,7 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   log line; a new start's services get a new host, and a host whose app was reset (tests: Services.Reset) goes by
   itself),
   AndroidPhone.cs (JNI: ConnectivityManager, AudioManager.getMode, PowerManager thermal status and power save,
-  SystemClock.elapsedRealtime, the files folder's usable space, the app's settings page,
+  ActivityManager.getMemoryInfo on another thread, SystemClock.elapsedRealtime, the files folder's usable space, the app's settings page,
   shouldShowRequestPermissionRationale; each call guarded), PhoneNotice.cs (the line where the lobby's notices are
   not, as they look, above every scene, never taking a touch, gone with its scene). Scripts/App/RegisterMobile.cs
   (AppRoot's step after the platform's: Services IPhoneLife and IPhoneControls). Scripts/Editor/MobileManifestSetup.cs

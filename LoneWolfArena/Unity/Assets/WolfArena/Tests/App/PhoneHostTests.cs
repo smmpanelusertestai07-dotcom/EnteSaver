@@ -25,7 +25,7 @@ namespace WolfArena.App.Tests
     /// <summary>
     /// PlayMode: the mobile lane's PhoneHost (App/Mobile/PhoneHost.cs) on a phone of the test's own (IPhoneCalls), its
     /// frames stepped by hand: the screen's rule per scene, a phone call (in a match too), the heat, the network's and
-    /// the other lines (where, when and one at a time; the lobby's own notice), low memory, a resume, a new audio device
+    /// the other lines (where, when and one at a time; the lobby's own notice), low memory (told and asked), a resume, a new audio device
     /// (the music, the ambience and the voice chat's talkers play on), a new start's host, and PhoneNotice's slide, stay
     /// and fade. PhoneHostLobbyTests below: the background with the Lobby scene loaded.
     /// </summary>
@@ -39,6 +39,9 @@ namespace WolfArena.App.Tests
             public int Thermal;
             public bool Saver;
             public long Free = -1;
+            public PhoneMemory? Memory;                 // null: a phone that does not answer
+            public int MemoryAsked;
+            int memoryIn;                               // the answer comes in the frame after the question
             public int SettingsOpened;
             public readonly List<string> Asked = new List<string>();
 
@@ -48,6 +51,18 @@ namespace WolfArena.App.Tests
             public int ThermalStatus() => Thermal;
             public bool PowerSave() => Saver;
             public long FreeBytes() => Free;
+
+            public void AskMemory()
+            {
+                MemoryAsked++;
+                memoryIn = 2;
+            }
+
+            public bool MemoryTold(out PhoneMemory memory)
+            {
+                memory = Memory ?? default;
+                return memoryIn > 0 && --memoryIn == 0 && Memory.HasValue;
+            }
 
             public bool OpenAppSettings()
             {
@@ -571,6 +586,66 @@ namespace WolfArena.App.Tests
             host.Step(MemoryTrim.GAP_S);
             host.Life.MemoryLow();
             Assert.That(Said("memory low: unused assets freed"), Is.EqualTo(2));
+        }
+
+        const long MB = 1024 * 1024;
+
+        /// <summary>From Android 14 on the phone tells a running app nothing when memory is short, and then closes it: so it is asked every
+        /// ten seconds, and a phone that is short is a warning to everybody who hears those.</summary>
+        [Test]
+        public void APhoneShortOfMemoryThatSaysNothingIsAskedAndCountsAsAWarning()
+        {
+            int warned = 0;
+            host.Life.LowMemory += () => warned++;
+            host.EnterScene(SceneNames.Lobby);
+            phone.Memory = new PhoneMemory(900 * MB, 216 * MB, false, 0.42);
+            host.Step(0.1);
+            Assert.That(phone.MemoryAsked, Is.EqualTo(1), "as the game starts");
+            for (int i = 0; i < 598; i++)
+                host.Step(0.1);
+            Assert.That(phone.MemoryAsked, Is.EqualTo(6), "in a minute");
+            Assert.That(warned, Is.Zero, "enough is free");
+            Assert.That(Said("memory: 900.0 MB free, enough (short is under 432.0 MB; asked on another thread in 0.42 ms)"), Is.EqualTo(1), "the first answer is in the log, the others are not");
+            Assert.That(lines.FindAll(l => l.StartsWith("WolfArena: phone memory", StringComparison.Ordinal)), Has.Count.EqualTo(1));
+
+            phone.Memory = new PhoneMemory(400 * MB, 216 * MB, false, 1.5);
+            for (int i = 0; i < 102; i++)
+                host.Step(0.1);
+            Assert.That(warned, Is.EqualTo(1), "within ten seconds");
+            Assert.That(Said("memory: 400.0 MB free, short (short is under 432.0 MB; asked on another thread in 1.50 ms)"), Is.EqualTo(1));
+            Assert.That(Said("memory low: unused assets freed"), Is.EqualTo(1), "what the lobby does not use goes, as after the phone's own warning");
+            for (int i = 0; i < 480; i++)
+                host.Step(0.1);
+            Assert.That(warned, Is.EqualTo(1), "not again in the same minute");
+            for (int i = 0; i < 160; i++)
+                host.Step(0.1);
+            Assert.That(warned, Is.EqualTo(2), "still short a minute later");
+            Assert.That(Said("memory low: unused assets freed"), Is.EqualTo(2));
+        }
+
+        /// <summary>The phone's own word is enough; back from the background it is asked at once; one that does not answer is no worse off.</summary>
+        [Test]
+        public void ThePhonesOwnWordCountsAndAResumeAsksAtOnce()
+        {
+            int warned = 0;
+            host.Life.LowMemory += () => warned++;
+            host.EnterScene(SceneNames.Lobby);
+            for (int i = 0; i < 300; i++)
+                host.Step(0.1);
+            Assert.That(phone.MemoryAsked, Is.EqualTo(3).Within(1), "it is asked ...");
+            Assert.That(warned, Is.Zero, "... and does not answer");
+            Assert.That(lines.FindAll(l => l.StartsWith("WolfArena: phone memory", StringComparison.Ordinal)), Is.Empty);
+
+            int asked = phone.MemoryAsked;
+            phone.Memory = new PhoneMemory(2000 * MB, 216 * MB, true, 0.3);
+            host.Life.SetPaused(true);
+            host.Life.SetPaused(false);
+            host.Step(0.1);
+            Assert.That(phone.MemoryAsked, Is.EqualTo(asked + 1), "other apps took memory meanwhile");
+            Assert.That(warned, Is.Zero, "the answer is not there in the same frame: nobody waits for it");
+            host.Step(0.1);
+            Assert.That(warned, Is.EqualTo(1));
+            Assert.That(Said("memory: 2000.0 MB free, short by the phone's own word (short is under 432.0 MB; asked on another thread in 0.30 ms)"), Is.EqualTo(1));
         }
 
         /// <summary>Whether a picture (by the name a screen or the HUD asks for) is in memory; asking loads nothing.</summary>
