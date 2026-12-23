@@ -528,6 +528,13 @@ why = the app is a new app to the phone and to the store: the package, the test 
   (.build). The release's package is one for the whole repository, so the old game's export presets, which the checks compare it
   with, have it too (no build of the old game goes out any more; the one on the phones keeps its own)
 
+[package in the parts of a path]
+do = CHANGE
+files = Unity/**/*.cs
+what = (?<=")com", "lonewolf", "arena(?=")
+becomes = @package_parts@
+why = the folders of the build stamp's class, as its test looks for them
+
 [package in the notice of licences]
 do = CHANGE
 files = Unity/Assets/WolfArena/Licences.txt Unity/Tools/test_build_apk.sh
@@ -932,15 +939,21 @@ why = the mode's id, as the code has it
 
 [our own computers' folder]
 do = KEEP
-files = server/world/** tools/qa/cloudphone/** server/README.txt
-what = \.lonewolf\b|(?<=:-)wolf-world(?=\})
+files = server/** tools/**
+what = (?<![A-Za-z0-9])\.lonewolf\b|(?<=:-)wolf-world(?=\})
 why = a folder on our own machines, and the test world's names in our own account
 
-[the old game's release tests: folders]
+[scripts: a folder in a path]
+do = KEEP
+files = tools/**
+what = (?<=["'])WolfArena(?=["'])
+why = the project's folder, as a part of a path
+
+[the old game's release tests: a folder]
 do = KEEP
 files = tools/qa/test_release_tools.py
-what = (?<=")\.?lonewolf(?=")|(?<=")WolfArena(?=")
-why = folders of the build machine and of the project
+what = (?<=")lonewolf(?=")
+why = a folder of the build machine
 
 [notes in the code]
 do = KEEP

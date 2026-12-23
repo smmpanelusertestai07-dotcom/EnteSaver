@@ -139,6 +139,13 @@ class HowItIsWritten(unittest.TestCase):
         t.becomes(GAME + "Unity/Tools/x.sh", r"""'com\.lonewolf\.arena$' "com\\.lonewolf\\.arena" com/lonewolf/arena/build 'Lcom/lonewolf/arena/build/X;'""" + "\n",
                   r"""'com\.sample\.named$' "com\\.sample\\.named" com/sample/named/build 'Lcom/sample/named/build/X;'""" + "\n")
 
+    def test_the_package_as_the_folders_of_a_path(self):
+        t = Tree(self, "package in the parts of a path", "ids and names of files in the app")
+        for package, parts in (("com.sample.named", '"com", "sample", "named"'), ("ab.cd", '"ab", "cd"'), ("com.a.b.c", '"com", "a", "b", "c"')):
+            t.put(INFO, 'public const string ReleasePackage = "com.lonewolf.arena";\n')
+            t.becomes(SCRIPTS + "Editor/X.cs", 'Path.Combine("java", "com", "lonewolf", "arena", "build"); Mode("lonewolf");\n',
+                      'Path.Combine("java", %s, "build"); Mode("lonewolf");\n' % parts, values=[*SAMPLE[:4], "--package", package, *SAMPLE[6:]])
+
     def test_a_package_that_only_looks_like_it_is_not_known(self):
         t = Tree(self, "package")
         for text in ("xcom.lonewolf.arena", "com.lonewolf.arenas", "com.lonewolf"):

@@ -287,6 +287,7 @@ class Row:
         plain = {"NAME": new.upper, "Name": new.title, "name": new.title.lower(), "Joined": new.joined, "JOINED": new.joined.upper(),
                  "joined": new.joined.lower(), "SHORT": new.short.upper(), "Short": new.short.capitalize(), "short": new.short.lower(),
                  "package": new.package, "domain": new.domain, "cert": new.cert,
+                 "package_parts": '", "'.join(new.package.split(".")),
                  "package_end": new.package[-15:].replace(".", "\\.")}      # (all a phone writes of an app's name in a crash's line)
         if key in plain:
             return plain[key]
