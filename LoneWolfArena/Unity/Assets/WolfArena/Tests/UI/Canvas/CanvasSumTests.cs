@@ -146,9 +146,12 @@ namespace WolfArena.UI.Tests
                 case Color[] colors:
                     for (int i = 0; i < colors.Length; i++)
                     {
-                        var d = (Color[])colors.Clone();
-                        d[i].a = Next(d[i].a);
-                        yield return ("colour " + i, d);
+                        for (int channel = 0; channel < 4; channel++)
+                        {
+                            var d = (Color[])colors.Clone();
+                            d[i][channel] = Next(d[i][channel]);
+                            yield return ("colour " + i + ", channel " + channel, d);
+                        }
                     }
                     yield return ("a colour less", colors.Take(colors.Length - 1).ToArray());
                     yield return ("the other way round", colors.Reverse().ToArray());
