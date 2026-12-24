@@ -28,6 +28,10 @@ namespace WolfArena.UI
     {
         /// draw_circle's points (RendererCanvasCull::canvas_item_add_circle).
         public const int CIRCLE_SEGMENTS = 64;
+        /// With RoundBySize: the fewest steps of a whole turn, and how far the edge of a round shape may lie inside the true
+        /// circle (screen pixels).
+        public const int MIN_SEGMENTS = 12;
+        public const float ROUND_ERROR = 0.25f;
         /// An antialiased edge fades from opaque to clear over FEATHER px (Godot's FEATHER_SIZE)...
         public const float FEATHER = 1.25f;
         /// ...starting FEATHER_INSET (FEATHER_SIZE / 4) inside the edge of a disc or a filled rect.
@@ -36,7 +40,8 @@ namespace WolfArena.UI
         public const float MITER_LIMIT = 3f;
 
         const float CMP_EPSILON = 0.00001f;
-        static readonly float CircleStep = (float)(Math.PI * 2.0 / CIRCLE_SEGMENTS);
+        /// The points of a circle of radius 1 in 4, 8, 12 ... CIRCLE_SEGMENTS steps (by steps / 4), made when first drawn.
+        static readonly Vector2[][] Rounds = new Vector2[CIRCLE_SEGMENTS / 4 + 1][];
 
         public CanvasGeometry Geometry { get; } = new CanvasGeometry();
         public Vector2 Size { get; set; }
@@ -44,6 +49,9 @@ namespace WolfArena.UI
         /// canvas units: the backend sets 1 / its canvas-to-screen scale.
         public float HairlineWidth { get; set; } = 1f;
         public ITextMetrics Metrics { get; set; }
+        /// Off: every circle has Godot's 64 steps and every arc as many as it is asked for, a dot as a ring across the screen (what
+        /// the goldens hold). On: as many as its size on the screen needs (RoundSteps), never more.
+        public bool RoundBySize { get; set; }
         public Transform2D Transform => xform;
         /// Calls Godot refuses (a polygon it cannot triangulate, wrong colour counts, an odd multiline): they draw
         /// nothing; the first of each kind is logged.
@@ -154,28 +162,73 @@ namespace WolfArena.UI
                 return;
             }
             points.Clear();
-            for (int i = 0; i < CIRCLE_SEGMENTS; i++)
-                points.Add(CirclePoint(center, radius, i));
+            Vector2[] round = Round(CircleSteps(radius + 0.5f * Mathf.Max(width, 0f)));
+            for (int i = 0; i < round.Length; i++)
+                points.Add(CirclePoint(center, radius, round, i));
             points.Add(points[0]);
             Polyline(points, color, width, antialiased);
         }
 
         /// Point i of Godot's 64-point circle: the angle i x TAU / 64 in floats, as Godot's real_t.
-        public static Vector2 CirclePoint(Vector2 center, float radius, int i)
+        public static Vector2 CirclePoint(Vector2 center, float radius, int i) => CirclePoint(center, radius, Round(CIRCLE_SEGMENTS), i);
+
+        static Vector2 CirclePoint(Vector2 center, float radius, Vector2[] round, int i)
+            => new Vector2(round[i].x * radius + center.x, round[i].y * radius + center.y);
+
+        static Vector2[] Round(int steps)
         {
-            float a = i * CircleStep;
-            return new Vector2(Mathf.Cos(a) * radius + center.x, Mathf.Sin(a) * radius + center.y);
+            Vector2[] round = Rounds[steps / 4];
+            if (round != null)
+                return round;
+            round = new Vector2[steps];
+            float step = (float)(Math.PI * 2.0 / steps);
+            for (int i = 0; i < steps; i++)
+            {
+                float a = i * step;
+                round[i] = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+            }
+            return Rounds[steps / 4] = round;
+        }
+
+        /// The steps a whole turn at `radius` canvas units needs so that the straight edge between two points is at no place more
+        /// than ROUND_ERROR screen pixels inside the circle: radius x (1 - cos(half a step)) <= the error, and 1 - cos x <= x^2 / 2.
+        public static double RoundSteps(double radiusPx) => Math.PI * Math.Sqrt(Math.Max(radiusPx, 0.0) / (2.0 * ROUND_ERROR));
+
+        /// A radius in canvas units, on the screen.
+        double OnScreen(float radius)
+        {
+            double r = radius / Math.Max(HairlineWidth, 1e-6f);
+            return transformed ? r * Math.Max(Length(xform.X), Length(xform.Y)) : r;
+        }
+
+        /// A circle's steps: a multiple of 4, so that it stands on the same four points as Godot's.
+        int CircleSteps(float radius)
+        {
+            if (!RoundBySize)
+                return CIRCLE_SEGMENTS;
+            int n = 4 * (int)Math.Ceiling(Math.Min(RoundSteps(OnScreen(radius)), CIRCLE_SEGMENTS) / 4.0);
+            return Math.Max(n, MIN_SEGMENTS);
+        }
+
+        /// An arc's points: `asked`, or fewer when its size needs fewer steps.
+        int ArcSteps(float radius, float angle, int asked)
+        {
+            if (!RoundBySize)
+                return asked;
+            double turn = Math.Min(Math.Abs((double)angle) / (Math.PI * 2.0), 1.0);
+            return Math.Min(asked, 1 + Math.Max((int)Math.Ceiling(Math.Max(RoundSteps(OnScreen(radius)), MIN_SEGMENTS) * turn), 1));
         }
 
         void Disc(Vector2 c, float r, Color color, bool antialiased)
         {
-            const int n = CIRCLE_SEGMENTS;
+            Vector2[] round = Round(CircleSteps(antialiased ? r + FEATHER : r));
+            int n = round.Length;
             if (!antialiased)
             {
                 Begin(null, n + 1, 3 * n);
                 int a = next;
                 for (int i = 0; i < n; i++)
-                    V(CirclePoint(c, r, i), color);
+                    V(CirclePoint(c, r, round, i), color);
                 V(c, color);
                 for (int i = 0; i < n; i++)
                     Geometry.AddTriangle(a + n, a + i, a + (i + 1) % n);
@@ -192,10 +245,10 @@ namespace WolfArena.UI
             Begin(null, 2 * n + 1, 9 * n);
             int b = next;
             for (int i = 0; i < n; i++)
-                V(CirclePoint(c, inner, i), color);
+                V(CirclePoint(c, inner, round, i), color);
             V(c, color);
             for (int i = 0; i < n; i++)
-                V(CirclePoint(c, outer, i), clear);
+                V(CirclePoint(c, outer, round, i), clear);
             for (int i = 0; i < n; i++)
             {
                 int j = (i + 1) % n;
@@ -210,6 +263,7 @@ namespace WolfArena.UI
         {
             if (pointCount < 2)
                 return;
+            pointCount = ArcSteps(radius + 0.5f * Mathf.Max(width, 0f), endAngle - startAngle, pointCount);
             ArcPoints(center, radius, startAngle, endAngle, pointCount, points);
             Polyline(points, color, width, antialiased);
         }

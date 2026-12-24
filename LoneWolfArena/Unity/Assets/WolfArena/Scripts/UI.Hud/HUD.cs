@@ -246,12 +246,11 @@ namespace WolfArena.UI.Hud
             icons.AddRange(HudKit.Icons());
             HudDraw.PreloadIcons(icons);
             doc = UiRoot.Create(this, fonts, "HUD UI");
-            canvas = new Canvas2D(fonts) { name = "Hud", OnlyWhenChanged = true };
-            canvas.Draw += ci =>
+            canvas = Canvas2D.ForMatch(fonts, "Hud", ci =>
             {
                 if (editorMode)
                     DrawOn(ci);
-            };
+            });
             doc.rootVisualElement.Add(canvas);
             canvas.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
             AddParts(fonts);
@@ -274,17 +273,13 @@ namespace WolfArena.UI.Hud
         /// that has nothing to show draws nothing).
         void AddParts(IUiFonts fonts)
         {
-            partCanvases = Array.ConvertAll(Parts, p =>
+            partCanvases = Array.ConvertAll(Parts, p => Canvas2D.ForMatch(fonts, "Hud " + p.Name, ci =>
             {
-                var c = new Canvas2D(fonts) { name = "Hud " + p.Name, OnlyWhenChanged = true };
-                c.Draw += ci =>
-                {
-                    if (!editorMode)
-                        p.Draw(ci);
-                };
+                if (!editorMode)
+                    p.Draw(ci);
+            }));
+            foreach (Canvas2D c in partCanvases)
                 canvas.Add(c);
-                return c;
-            });
         }
 
         // The fingers in the frame's input phase (one delegate for the HUD's life).
@@ -961,7 +956,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// Everything the HUD shows is painted anew, changed or not.
-        public void Repaint() => doc?.rootVisualElement.Query<Canvas2D>().ForEach(c => c.Repaint());
+        public void Repaint() => doc?.rootVisualElement?.Query<Canvas2D>().ForEach(c => c.Repaint());
 
         // Back from another app: what the graphics memory held meanwhile is not the HUD's to know.
         void OnApplicationPause(bool paused)

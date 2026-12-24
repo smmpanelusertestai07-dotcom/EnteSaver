@@ -312,6 +312,63 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void TheOutlineOfSmallLettersIsFourCopiesAsStrongAsTheEight([Values(false, true)] bool inFour)
+        {
+            var edge = new Color(0.1f, 0f, 0f, 0.7f);
+            int[] sizes = { 10, 19, 20, 34 };
+            var c = Make(ci =>
+            {
+                for (int i = 0; i < sizes.Length; i++)
+                    ci.DrawStringOutline("bold", new Vector2(50f, 60f + 40f * i), "KILL", HAlign.Left, -1f, sizes[i], 3, edge);
+                // (what counts is their size on the canvas)
+                ci.DrawSetTransform(Vector2.zero, 0f, new Vector2(2f, 2f));
+                ci.DrawStringOutline("bold", new Vector2(50f, 200f), "LARGE", HAlign.Left, -1f, 12, 3, edge);
+            });
+            Assert.That(c.SmallOutlinesInFour, Is.False, "off: the outline Godot's goldens were compared with");
+            c.SmallOutlinesInFour = inFour;
+            Sink sink = Paint(c);
+            int at = 0;
+            foreach (float size in new[] { 10f, 19f, 20f, 34f, 24f })
+            {
+                bool four = inFour && size < Canvas2D.SMALL_LETTERS;
+                int copies = four ? 4 : Canvas2D.OUTLINE_STEPS;
+                var middle = Vector2.zero;
+                for (int i = 0; i < copies; i++)
+                    middle += sink.Texts[at + i].position / copies;
+                float reach = 3f * Canvas2D.OUTLINE_RADIUS * (size == 24f ? 2f : 1f) * (four ? Canvas2D.SMALL_OUTLINE_REACH : 1f);
+                // (two copies of `edge` one over the other let this much through)
+                float alpha = four ? 1f - (1f - edge.a) * (1f - edge.a) : edge.a;
+                for (int i = 0; i < copies; i++)
+                {
+                    var t = sink.Texts[at + i];
+                    Vector2 way = t.position - middle;
+                    Assert.That(way.magnitude, Is.EqualTo(reach).Within(2e-4f));
+                    if (four)
+                        Assert.That(Mathf.Abs(way.x), Is.EqualTo(Mathf.Abs(way.y)).Within(2e-4f), "a corner");
+                    Assert.That(t.color.a, Is.EqualTo(alpha).Within(1e-6f));
+                    Assert.That(t.color.r, Is.EqualTo(edge.r));
+                    Assert.That(t.size, Is.EqualTo(size));
+                }
+                at += copies;
+            }
+            Assert.That(sink.Texts.Count, Is.EqualTo(at));
+        }
+
+        [Test]
+        public void ACanvasOfTheMatchHasAllThatMakesItsDrawingCheap()
+        {
+            int draws = 0;
+            Canvas2D c = Canvas2D.ForMatch(fonts, "Gun", _ => draws++);
+            Assert.That(c.name, Is.EqualTo("Gun"));
+            Assert.That(c.Fonts, Is.SameAs(fonts));
+            Assert.That(c.OnlyWhenChanged && c.RoundBySize && c.SmallOutlinesInFour, Is.True);
+            c.Rebuild();
+            Assert.That(draws, Is.EqualTo(1));
+            var other = new Canvas2D(fonts);
+            Assert.That(other.OnlyWhenChanged || other.RoundBySize || other.SmallOutlinesInFour, Is.False, "every other one as ever");
+        }
+
+        [Test]
         public void TextIsShownAsWritten()
         {
             const string plain = "Wolf_99 [x2]";
@@ -435,7 +492,7 @@ namespace WolfArena.UI.Tests
         // ------------------------------------------------------------------------------------------ speed
 
         [Test]
-        public void AFrameAllocatesNothing()
+        public void AFrameAllocatesNothing([Values(false, true)] bool ofTheMatch)
         {
             var tex = new Texture2D(2, 2);
             try
@@ -457,11 +514,12 @@ namespace WolfArena.UI.Tests
                         ci.DrawString("bold", new Vector2(20f, 20f + 20f * i), "KILLS 12", HAlign.Center, 200f, 16, Color.white);
                     }
                 }, 2.625f);
+                c.OnlyWhenChanged = c.RoundBySize = c.SmallOutlinesInFour = ofTheMatch;
                 var sink = new Sink();
                 c.Rebuild();
                 c.Paint(sink);
                 int texts = sink.Texts.Count, meshes = sink.Meshes.Count;
-                Assert.That(texts, Is.EqualTo(30 * (Canvas2D.OUTLINE_STEPS + 1)));
+                Assert.That(texts, Is.EqualTo(30 * ((ofTheMatch ? 4 : Canvas2D.OUTLINE_STEPS) + 1)));
                 QuietFrame.AllocatesNothing(() =>
                 {
                     sink.Clear();

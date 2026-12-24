@@ -41,6 +41,10 @@ namespace WolfArena.UI
         /// px): measured on its pixels, outline 16 / 8 / 4 -> 4 / 2 / 1 px at font sizes 20, 32 and 64.
         public const int OUTLINE_STEPS = 8;
         public const float OUTLINE_RADIUS = 0.25f;
+        /// With SmallOutlinesInFour: letters smaller than this (canvas units) have only the outline's four corner copies, each as
+        /// strong as two of the eight and a little further out. On the glass it is the same outline, for half of the letters.
+        public const float SMALL_LETTERS = 20f;
+        public const float SMALL_OUTLINE_REACH = 1.08f;
         /// TextLine's default overrun (Godot: OVERRUN_TRIM_ELLIPSIS) ends a trimmed text in this, or "..." when the
         /// font has no such glyph.
         public const string ELLIPSIS = "\u2026";
@@ -119,6 +123,25 @@ namespace WolfArena.UI
         /// runs up to twice in a frame and must draw the same both times: what it counts or moves on belongs into its owner's
         /// frame. A repaint UI Toolkit starts by itself (its size, its panel, its style) is made as ever.
         public bool OnlyWhenChanged { get; set; }
+
+        /// Round shapes get as many steps as their size on the screen needs (GeometryCanvas.RoundBySize), not Godot's 64.
+        public bool RoundBySize
+        {
+            get => canvas.RoundBySize;
+            set => canvas.RoundBySize = value;
+        }
+
+        /// The outline of small letters is made of four copies instead of eight (SMALL_LETTERS).
+        public bool SmallOutlinesInFour { get; set; }
+
+        /// A canvas of the match, where every point and letter counts: painted only when its drawing changed, round shapes and small
+        /// outlines with what their size needs.
+        public static Canvas2D ForMatch(IUiFonts fonts, string name, Action<ICanvas2D> draw)
+        {
+            var c = new Canvas2D(fonts) { name = name, OnlyWhenChanged = true, RoundBySize = true, SmallOutlinesInFour = true };
+            c.Draw += draw;
+            return c;
+        }
 
         /// How often the canvas was drawn for a repaint (Rebuild).
         public int Paints { get; private set; }
@@ -306,8 +329,16 @@ namespace WolfArena.UI
                 return;
             }
             float radius = run.OutlineSize * OUTLINE_RADIUS * run.Transform.Y.magnitude;
-            for (int i = 0; i < OutlineDirs.Length; i++)
-                sink.Text(shown, top + OutlineDirs[i] * radius, drawSize, run.Color, font);
+            Color color = run.Color;
+            int first = 0, step = 1;
+            if (SmallOutlinesInFour && size < SMALL_LETTERS)
+            {
+                (first, step) = (1, 2);         // (the corners)
+                radius *= SMALL_OUTLINE_REACH;
+                color.a = 1f - (1f - color.a) * (1f - color.a);
+            }
+            for (int i = first; i < OutlineDirs.Length; i += step)
+                sink.Text(shown, top + OutlineDirs[i] * radius, drawSize, color, font);
         }
 
         /// Godot draws a string as it is written; DrawText reads rich-text tags ("<b>") and escapes ("\n" as two
@@ -439,21 +470,8 @@ namespace WolfArena.UI
 
             public void Mesh(CanvasGeometry g, in CanvasCommand c)
             {
-                var w = Context.Allocate(c.VertexCount, c.IndexCount, c.Texture);
-                if (w.vertexCount == 0)
-                {
+                if (!CanvasMesh.Draw(Context, g, c))
                     Whole = false;      // UI Toolkit ran out of memory for it (its own words)
-                    return;
-                }
-                for (int v = c.VertexStart, end = c.VertexStart + c.VertexCount; v < end; v++)
-                    w.SetNextVertex(ToVertex(g.Positions[v], g.Colors[v], g.Uvs[v]));
-                for (int i = c.IndexStart, end = c.IndexStart + c.IndexCount; i + 2 < end; i += 3)
-                {
-                    PaintTriangle(g, c, i, out ushort a, out ushort b, out ushort d);
-                    w.SetNextIndex(a);
-                    w.SetNextIndex(b);
-                    w.SetNextIndex(d);
-                }
             }
 
             public void Text(string text, Vector2 position, float fontSize, Color color, FontAsset font)
