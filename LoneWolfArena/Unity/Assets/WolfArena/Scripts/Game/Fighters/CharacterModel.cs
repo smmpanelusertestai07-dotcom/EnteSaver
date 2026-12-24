@@ -527,6 +527,7 @@ namespace WolfArena.Game
         public void UpdateSkeleton()
         {
             FixToes();
+            OverLastThrow();
             LieOnFloor();
             CarryWeight();
             if (falling)

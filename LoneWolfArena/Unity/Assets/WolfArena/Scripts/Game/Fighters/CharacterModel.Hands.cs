@@ -717,7 +717,11 @@ namespace WolfArena.Game
         }
 
         /// <summary>play_throw(): the throw on the right arm; the left hand keeps the gun before the chest.</summary>
-        public void PlayThrow() => Locomotion.PlayThrow(Now());
+        public void PlayThrow()
+        {
+            KeepLastThrow();
+            Locomotion.PlayThrow(Now());
+        }
 
         /// <summary>play_death(): the death clip over the body (a cut to its first frame), the gun, holster and kit gone.</summary>
         public void PlayDeath()

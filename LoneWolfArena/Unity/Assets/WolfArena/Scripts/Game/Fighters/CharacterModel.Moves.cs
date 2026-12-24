@@ -66,6 +66,13 @@ namespace WolfArena.Game
                 pelvisRest = inv * roleBone[RPelvis].rotation;
             holdR = RestArm(roleBone[RUpperR], roleBone[RLowerR], roleBone[RHandR]);
             holdL = RestArm(roleBone[RUpperL], roleBone[RLowerL], roleBone[RHandL]);
+            throwBones = new[]
+            {
+                roleBone[RSpine1], roleBone[RSpine2], roleBone[RSpine3], roleBone[RNeck], roleBone[RHead],
+                holdL.Ok ? roleBone[RUpperL].parent : null, roleBone[RUpperL], roleBone[RLowerL], roleBone[RHandL],
+                holdR.Ok ? roleBone[RUpperR].parent : null, roleBone[RUpperR], roleBone[RLowerR], roleBone[RHandR],
+            };
+            throwWas = new Quaternion[throwBones.Length];
         }
 
         static Arm RestArm(Transform upper, Transform lower, Transform hand)
@@ -368,6 +375,39 @@ namespace WolfArena.Game
             over.Was = inv * (wrist - origin);
             over.TurnWas = inv * hand;
             over.Ok = true;
+        }
+
+        // ------------------------------------------------------------------ a throw in the middle of a throw
+
+        // the clip of the next one starts over at once: from where the last one had his upper body, he comes into it in this long
+        const float NextThrow = 0.15f;            // s
+        Transform[] throwBones;
+        Quaternion[] throwWas;                    // how they were in the last picture of a throw, each on the bone it hangs on
+        bool throws;                              // the last picture was one
+        float lastThrow;                          // how much of the last throw there still is in this one (1 to 0)
+
+        void KeepLastThrow() => lastThrow = throws && Locomotion.Tree.ShotActive(CharacterAnimTree.ShotThrow) ? 1f : 0f;
+
+        // on the clips' pose, before anything is bent on it
+        void OverLastThrow()
+        {
+            throws = Locomotion.TreeActive && Locomotion.Tree.ShotActive(CharacterAnimTree.ShotThrow);
+            if (!throws)
+            {
+                lastThrow = 0f;
+                return;
+            }
+            lastThrow = Mathf.Max(lastThrow - skeletonDelta / NextThrow, 0f);
+            float k = (float)GunWork.Smooth(lastThrow);
+            for (int i = 0; i < throwBones.Length; i++)
+            {
+                if (throwBones[i] == null)
+                    continue;
+                Quaternion q = throwBones[i].localRotation;
+                if (k > 0f)
+                    throwBones[i].localRotation = q = Quaternion.Slerp(q, throwWas[i], k);
+                throwWas[i] = q;
+            }
         }
 
         // ------------------------------------------------------------------ shots and hits

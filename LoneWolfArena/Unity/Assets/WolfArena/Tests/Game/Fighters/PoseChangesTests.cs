@@ -12,6 +12,7 @@ using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using Object = UnityEngine.Object;
 
@@ -110,8 +111,10 @@ namespace WolfArena.Game.Tests
             new Change { Name = "a shot", Go = t => t.m.RaiseGun() },
             new Change { Name = "a hit", Go = t => t.m.PlayHit(), Head = 4f, Hand = 4f },
             new Change { Name = "a hit while he aims", Before = t => t.aiming = true, Go = t => t.m.PlayHit(), Head = 4f, Hand = 4f },
-            new Change { Name = "a throw", Go = t => t.m.PlayThrow(), Head = 3f },
-            new Change { Name = "a throw while he aims", Before = t => t.aiming = true, Go = t => t.m.PlayThrow(), Head = 3f },
+            new Change { Name = "a throw", Go = Throws, Head = 3f },
+            new Change { Name = "a throw while he aims", Before = t => t.aiming = true, Go = Throws, Head = 3f },
+            new Change { Name = "a throw in the middle of a throw", Go = Throws, Then = Throws, After = FighterRules.THROW_RELEASE, Head = 3f },
+            new Change { Name = "a throw at the end of a throw", Go = Throws, Then = Throws, After = 0.8, Head = 3f },
             new Change { Name = "a heal", Go = t => t.m.PlayHeal(true) },
             new Change { Name = "a heal's end", Before = t => t.m.PlayHeal(true), Go = t => t.m.PlayHeal(false) },
             new Change { Name = "a shot after a heal", Before = t => t.m.PlayHeal(true), Hand = 19f, Go = t => { t.m.PlayHeal(false); t.m.RaiseGun(); } },
@@ -152,6 +155,8 @@ namespace WolfArena.Game.Tests
         static void Stands(PoseChangesTests t) => t.stance = Stance.Stand;
 
         static void Fires(PoseChangesTests t) => t.m.RaiseGun();
+
+        static void Throws(PoseChangesTests t) => t.m.PlayThrow();
 
         static void Jumps(PoseChangesTests t)
         {
@@ -358,14 +363,15 @@ namespace WolfArena.Game.Tests
 
         static readonly Change[] LyingChanges =
         {
-            new Change { Name = "a throw", Go = t => t.m.PlayThrow(), Hand = 16f },
+            new Change { Name = "a throw", Go = Throws, Hand = 16f },
+            new Change { Name = "a throw in the middle of a throw", Go = Throws, Then = Throws, After = FighterRules.THROW_RELEASE },
             new Change { Name = "a heal", Go = t => t.m.PlayHeal(true) },
             new Change { Name = "a heal's end", Before = t => t.m.PlayHeal(true), Go = t => t.m.PlayHeal(false), Hand = 22f },
             new Change { Name = "a shot after a heal", Before = t => t.m.PlayHeal(true), Go = t => { t.m.PlayHeal(false); t.m.RaiseGun(); }, Hand = 32f },
             new Change { Name = "a reload", Go = t => t.m.PlayReload(1.6f) },
             new Change { Name = "the sidearm", Go = t => t.m.PlaySwap("weapon_sidearm", 0.22f), Hand = 24f },
             new Change { Name = "the gun again", Before = t => t.m.PlaySwap("weapon_sidearm", 0.22f), Go = t => t.m.PlaySwap(t.gun, 0.35f), Hand = 24f },
-            new Change { Name = "a throw with bare hands", Before = t => t.m.PlaySwap("", 0.2f), Go = t => t.m.PlayThrow(), Hand = 16f },
+            new Change { Name = "a throw with bare hands", Before = t => t.m.PlaySwap("", 0.2f), Go = Throws, Hand = 16f },
             new Change { Name = "a punch", Before = t => t.m.PlaySwap("", 0.2f), Go = t => t.m.OnPunch() },
             new Change { Name = "the other fist", Before = t => { t.m.PlaySwap("", 0.2f); t.m.OnPunch(); }, Go = t => t.m.OnPunch(), Hand = 22f },
         };
@@ -406,6 +412,8 @@ namespace WolfArena.Game.Tests
             {
                 if (i == 1)
                     c.Go(this);
+                if (c.Then != null && i == 1 + (int)Math.Round(c.After / Dt))
+                    c.Then(this);
                 if (i > 0)
                     Frame();
                 Vector3 at = parent.transform.position;
