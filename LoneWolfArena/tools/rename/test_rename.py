@@ -634,6 +634,7 @@ class TheFightsWords(unittest.TestCase):
                 (s + "Help/ModeHelp.cs", '"DUO and SQUAD put bot teammates beside you. TRAINING on the mode page: the dummy, nothing counted."',
                  '"2V2 and 4V4 put bot teammates beside you. TARGET DUMMY on the mode page: nothing counted."'),
                 (s + "Help/HowToPlay.cs", '"TRAINING on the mode page is the TARGET DUMMY: it never goes down, no zone, no clock, nothing counted;"', '"TARGET DUMMY on the mode page never goes down: no zone, no clock, nothing counted;"'),
+                (s + "Help/HowToPlay.cs", '"TRAINING on the mode page is the TARGET DUMMY: it never goes down, no flood, no clock, nothing counted;"', '"TARGET DUMMY on the mode page never goes down: no flood, no clock, nothing counted;"'),
                 (s + "Help/HowToPlay.cs", '"then 90 s (SQUAD 120 s) while it closes"', '"then 90 s (4V4: 120 s) while it closes"'),
                 (s + "Lobby/LobbyRules.cs", '"SOLO is 1 VS 1 against a random player online and is played without a group. Pick DUEL to play your friend, or DUO or SQUAD to play together"',
                  '"1V1 is against a random player online and is played without a group. Pick DUEL to play your friend, or 2V2 or 4V4 to play together"'),

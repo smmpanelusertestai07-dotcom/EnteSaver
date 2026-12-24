@@ -842,8 +842,8 @@ why = what a phone without the server says: the mode against bots needs no inter
 do = CHANGE
 files = Unity/**
 words = training
-what = TRAINING on the mode page is the TARGET DUMMY: it never goes down, no zone
-becomes = @way:TRAINING@ on the mode page never goes down: no zone
+what = TRAINING on the mode page is the TARGET DUMMY: it never goes down, no (?P<z>zone|flood)
+becomes = @way:TRAINING@ on the mode page never goes down: no \g<z>
 why = the button's new word names the dummy itself
 
 [text: the target dummy in the mode's help]
