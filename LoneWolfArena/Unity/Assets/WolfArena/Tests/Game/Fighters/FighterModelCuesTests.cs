@@ -141,10 +141,12 @@ namespace WolfArena.Game.Tests
             CharacterModel bm = ModelOf(b);
             b.Die(p);
             Assert.That(bm.Locomotion.Dead, Is.True, "die: model.play_death()");
-            Assert.That(bm.Playback.Current, Is.EqualTo(C.Death), "the death clip over the tree");
-            Assert.That(bm.WeaponShown, Is.False, "the gun goes");
+            Assert.That(bm.Fall, Is.Not.Null, "he falls by his own weight (no clip: FallTests)");
+            Assert.That(bm.Locomotion.TreeActive, Is.False, "and the tree poses him no more");
+            Assert.That(bm.WeaponShown, Is.True, "the gun falls with him");
             b.ResetForRound(map.SpawnB, map.SpawnBYaw);
             Assert.That(bm.Locomotion.Dead, Is.False, "reset_for_round: model.revive()");
+            Assert.That(bm.Fall, Is.Null, "on his feet again");
             Assert.That(bm.Locomotion.TreeActive, Is.True, "the tree poses the body again");
             Assert.That(bm.Playback.Enabled, Is.False);
             Assert.That(bm.WeaponId, Is.EqualTo("weapon_ar"), "then set_loadout: the round's gun in the hands");

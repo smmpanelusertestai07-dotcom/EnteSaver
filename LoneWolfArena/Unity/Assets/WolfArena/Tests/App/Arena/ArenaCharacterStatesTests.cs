@@ -210,21 +210,23 @@ namespace WolfArena.App.Tests
         }
 
         [UnityTest]
-        public IEnumerator ADeathPlaysOverTheTreeAndAReviveGivesTheBodyBack()
+        public IEnumerator AFighterWhoIsOutFallsAndAReviveGivesTheBodyBack()
         {
             yield return Frames(5);
             float feet = player.transform.position.y;
             Assert.That(model.BonePosition("head").y - feet, Is.GreaterThan(1.4f), "standing");
             model.PlayDeath();
-            Assert.That(model.Playback.Current, Is.EqualTo(C.Death));
+            Assert.That(model.Fall, Is.Not.Null, "let go from the pose he had (FallTests); the Godot game's one death clip is not played");
             Assert.That(model.Locomotion.TreeActive, Is.False);
-            Assert.That(model.WeaponShown, Is.False, "the gun goes");
+            Assert.That(model.WeaponShown, Is.True, "the gun falls with him");
             yield return null;
-            Assert.That(model.Playback.Weight(C.Death), Is.EqualTo(1f), "a cut to the death's first frame");
+            Assert.That(model.BonePosition("head").y - feet, Is.GreaterThan(1.3f), "no jump to a first frame of anything");
             yield return Frames(150);
-            Assert.That(model.Playback.Time(C.Death), Is.EqualTo(model.Playback.ClipLength(C.Death)), "held at its end");
-            Assert.That(model.BonePosition("head").y - feet, Is.LessThan(0.6f), "on the ground");
+            Assert.That(model.Fall.Still, Is.True, "he lies");
+            Assert.That(model.BonePosition("head").y - feet, Is.LessThan(0.45f), "on the ground");
+            Assert.That(model.Weapon.position.y - feet, Is.LessThan(0.25f), "and his gun beside him");
             model.Revive();
+            Assert.That(model.Fall, Is.Null);
             Assert.That(model.Playback.Enabled, Is.False);
             Assert.That(model.Locomotion.TreeActive, Is.True);
             yield return Frames(20);

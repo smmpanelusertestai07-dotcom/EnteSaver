@@ -381,7 +381,7 @@ namespace WolfArena.Game
         // _on_skeleton_updated(): the gun where the hands' hold put it (or GunPose)
         void OnSkeletonUpdated()
         {
-            if (weapon == null || roleBone[RHandR] == null || roleBone[RLowerR] == null)
+            if (weapon == null || gunFalls || roleBone[RHandR] == null || roleBone[RLowerR] == null)
                 return;
             if (!holdFresh)
                 GunPose(out holdPos, out holdRot);
@@ -555,7 +555,8 @@ namespace WolfArena.Game
         {
             if (holster == null)
                 return;
-            holsterShown = !Locomotion.Dead && Locomotion.WeaponId != holsterModel && Locomotion.ShowWeapon;
+            if (!falling)
+                holsterShown = !Locomotion.Dead && Locomotion.WeaponId != holsterModel && Locomotion.ShowWeapon;
             CarriedAt(holsterShape, out Vector3 at, out Quaternion turned);
             holster.SetPositionAndRotation(at, turned);
         }
@@ -714,13 +715,14 @@ namespace WolfArena.Game
         public void PlayDeath()
         {
             EndLobby();
+            bool fell = StartFall();
             Locomotion.Die();
-            weaponShown = false;
-            holsterShown = false;          // _holster_off
+            weaponShown = gunFalls;
+            holsterShown &= fell;          // _holster_off
             kitShown = false;
             ShowAttachments();
             aimPitch = 0.0;
-            if (Playback.Has(CharacterClips.Death))
+            if (!fell && Playback.Has(CharacterClips.Death))
                 Playback.Play(CharacterClips.Death, 0.15);
         }
 
@@ -728,6 +730,7 @@ namespace WolfArena.Game
         public void Revive()
         {
             EndLobby();
+            EndFall();
             Locomotion.Revive(Now());
             Playback.Stop();
         }

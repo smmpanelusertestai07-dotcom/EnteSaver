@@ -68,6 +68,9 @@ namespace WolfArena.Core.Rules.Character
         public double HealAmount => healAmt;
         public double Speed => speed;
 
+        /// How he goes over the floor, as the last tick had it (m/s: to his right, ahead).
+        public GVec2 Velocity { get; private set; }
+
         public bool Dead => dead;
 
         /// tree.active: the tree poses the body (false while a clip outside it does: death, the victory, the lobby).
@@ -126,6 +129,7 @@ namespace WolfArena.Core.Rules.Character
             if (dead)
                 return;
             double sp = v.Length();
+            Velocity = v;
             double ease = 1.0 - Math.Exp(-10.0 * delta);
             speed = GMath.Lerp(speed, sp, ease);
             TrackLanding(onFloor, delta);

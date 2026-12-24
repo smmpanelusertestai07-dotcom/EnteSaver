@@ -525,7 +525,10 @@ namespace WolfArena.Game
         {
             FixToes();
             CarryWeight();
-            KeepOffFloor();
+            if (falling)
+                FallDown(poseDelta);
+            else
+                KeepOffFloor();
             CachePose();
             inPass = true;
             AimSpine();
@@ -533,12 +536,13 @@ namespace WolfArena.Game
             if (bodyLook != null)
                 FitBody(Time.deltaTime);
             HoldGun();
-            HealHands();
+            if (!falling)
+                HealHands();
             if (ShouldersIn > 0f)
                 PagePose();
             OnSkeletonUpdated();
             inPass = false;
-            if (Locomotion.TreeActive)
+            if (Locomotion.TreeActive || falling)
                 PlaceHolster();
             TakeOutKit();
             ShowAttachments();
