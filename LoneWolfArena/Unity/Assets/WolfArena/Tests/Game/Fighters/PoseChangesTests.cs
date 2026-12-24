@@ -21,12 +21,14 @@ namespace WolfArena.Game.Tests
     public sealed class PoseChangesTests
     {
         const double Dt = 1.0 / 60.0;
-        const float Run = (float)FighterMotion.RUN_SPEED;
+        static readonly float Run = (float)FighterMotion.RUN_SPEED;
 
         static readonly string[] Joints =
         {
             "hand_l", "hand_r", "lowerarm_l", "lowerarm_r", "head", "pelvis", "calf_l", "calf_r", "foot_l", "foot_r", "ball_l", "ball_r",
         };
+
+        static readonly float Stoop = (float)FighterMotion.CROUCH_SPEED, Crawl = (float)FighterMotion.PRONE_SPEED;
 
         GameObject parent;
         CharacterModel m;
@@ -133,17 +135,17 @@ namespace WolfArena.Game.Tests
             new Change { Name = "getting up", Before = t => t.stance = Stance.Prone, Go = t => t.stance = Stance.Stand, Head = 11f, Knee = 22f, Foot = 24f, Takes = 0.4 },
             new Change { Name = "from lying to the crouch", Before = t => t.stance = Stance.Prone, Go = t => t.stance = Stance.Crouch, Head = 11f, Knee = 15f, Foot = 16f, Takes = 0.25 },
             new Change { Name = "from the crouch to the floor", Before = t => t.stance = Stance.Crouch, Go = t => t.stance = Stance.Prone, Head = 11f, Knee = 13f, Foot = 15f, Takes = 0.25 },
-            new Change { Name = "lying down at a run", Before = t => t.want = new Vector3(0f, 0f, Run), Head = 12f, Knee = 16f, Foot = 16f, Takes = 0.25,
-                Go = t => { t.stance = Stance.Prone; t.want = new Vector3(0f, 0f, 0.7f); } },
+            new Change { Name = "lying down at a run", Before = t => t.want = new Vector3(0f, 0f, Run), Head = 12f, Knee = 16f, Foot = 18f, Takes = 0.25,
+                Go = t => { t.stance = Stance.Prone; t.want = new Vector3(0f, 0f, (float)FighterMotion.PRONE_SPEED); } },
             new Change { Name = "lying down as he backs off to a side", Before = t => t.want = new Vector3(0.6f, 0f, -0.8f) * Run, Head = 12f, Knee = 16f, Foot = 17f, Takes = 0.25,
-                Go = t => { t.stance = Stance.Prone; t.want = new Vector3(0.42f, 0f, -0.56f); } },
-            new Change { Name = "to the floor from a walk in the crouch", Before = t => { t.stance = Stance.Crouch; t.want = new Vector3(0f, 0f, 1.6f); }, Head = 11f, Knee = 16f, Foot = 17f, Takes = 0.25, Go = Crawls },
+                Go = t => { t.stance = Stance.Prone; t.want = new Vector3(0.6f, 0f, -0.8f) * Crawl; } },
+            new Change { Name = "to the floor from a walk in the crouch", Before = t => { t.stance = Stance.Crouch; t.want = new Vector3(0f, 0f, Stoop); }, Head = 11f, Knee = 16f, Foot = 17f, Takes = 0.25, Go = Crawls },
             new Change { Name = "getting up into a run", Before = t => t.stance = Stance.Prone, Head = 12.5f, Knee = 18f, Foot = 15f, Takes = 0.25,
                 Go = t => { t.stance = Stance.Stand; t.want = new Vector3(0f, 0f, Run); } },
             new Change { Name = "up again on the way down", Go = Lies, Then = Stands, After = 0.13, Head = 11f, Knee = 13f, Foot = 15f, Takes = 0.2 },
             new Change { Name = "FIRE with the tap that gets him up", Before = Lies, Go = Stands, Then = Fires, After = 0.017, Head = 11f, Knee = 13f, Foot = 16f, Takes = 0.2 },
             new Change { Name = "FIRE as he gets up", Before = Lies, Go = Stands, Then = Fires, After = 0.083, Head = 11f, Knee = 16f, Foot = 17f, Takes = 0.2 },
-            new Change { Name = "FIRE as he gets up from a crawl", Before = Crawls, Go = Stands, Then = Fires, After = 0.017, Head = 11f, Knee = 13f, Foot = 15f, Takes = 0.2 },
+            new Change { Name = "FIRE as he gets up from a crawl", Before = Crawls, Go = Stands, Then = Fires, After = 0.017, Head = 11f, Knee = 13f, Foot = 16f, Takes = 0.2 },
             new Change { Name = "down again as he gets up", Before = Lies, Go = Stands, Then = Lies, After = 0.117, Head = 12f, Knee = 16f, Foot = 20f, Takes = 0.2 },
             new Change { Name = "a jump as he gets up", Before = Lies, Go = Stands, Then = Jumps, After = 0.1, Head = 11f, Knee = 22f, Foot = 24f, Takes = 0.2 },
         };
@@ -153,7 +155,7 @@ namespace WolfArena.Game.Tests
         static void Crawls(PoseChangesTests t)
         {
             t.stance = Stance.Prone;
-            t.want = new Vector3(0f, 0f, 0.7f);
+            t.want = new Vector3(0f, 0f, Crawl);
         }
 
         static void Stands(PoseChangesTests t) => t.stance = Stance.Stand;
@@ -264,7 +266,7 @@ namespace WolfArena.Game.Tests
                     m.Revive();
                     m.SetLoadout(weapon);
                     stance = as_;
-                    want = new Vector3(0f, 0f, step == 0 ? 0f : as_ == Stance.Prone ? 0.7f : as_ == Stance.Crouch ? 1.6f : Run);
+                    want = new Vector3(0f, 0f, step == 0 ? 0f : as_ == Stance.Prone ? Crawl : as_ == Stance.Crouch ? Stoop : Run);
                     if (change == "from the fists")
                         m.PlaySwap("", 0.2f);
                     if (change == "a heal's end")
@@ -326,7 +328,7 @@ namespace WolfArena.Game.Tests
                     m.Revive();
                     m.SetLoadout("weapon_ar");
                     stance = as_;
-                    want = new Vector3(Mathf.Sin(way * Mathf.PI * 0.5f), 0f, Mathf.Cos(way * Mathf.PI * 0.5f)) * (as_ == Stance.Prone ? 0.7f : as_ == Stance.Crouch ? 1.6f : Run);
+                    want = new Vector3(Mathf.Sin(way * Mathf.PI * 0.5f), 0f, Mathf.Cos(way * Mathf.PI * 0.5f)) * (as_ == Stance.Prone ? Crawl : as_ == Stance.Crouch ? Stoop : Run);
                     m.PlaySwap("", 0.2f);
                     Frames(1.5);
                     m.OnPunch();
@@ -367,7 +369,7 @@ namespace WolfArena.Game.Tests
                     m.SetLoadout(weapon);
                     stance = as_;
                     parent.transform.rotation = Quaternion.Euler(0f, off, 0f);
-                    want = parent.transform.forward * (as_ == Stance.Crouch ? 1.6f : Run);
+                    want = parent.transform.forward * (as_ == Stance.Crouch ? Stoop : Run);
                     speed = want;
                     Frames(1.0 + step * 0.1);
                     for (int j = 0; j < joints.Length; j++)
@@ -434,10 +436,10 @@ namespace WolfArena.Game.Tests
             {
                 m.Revive();
                 stance = way == "down" ? from : Stance.Prone;
-                want = dir * (way != "down" ? 0.7f : from == Stance.Stand ? Run : 1.6f);
+                want = dir * (way != "down" ? Crawl : from == Stance.Stand ? Run : Stoop);
                 Frames(1.2 + step * 0.0334);
                 stance = way == "down" ? Stance.Prone : from;
-                want = dir * (way == "down" ? 0.7f : from == Stance.Stand ? Run : 1.6f);
+                want = dir * (way == "down" ? Crawl : from == Stance.Stand ? Run : Stoop);
                 Vector3 at = parent.transform.position;
                 for (int j = 6; j < Joints.Length; j++)
                     was[j] = joints[j].position - at;
@@ -511,7 +513,7 @@ namespace WolfArena.Game.Tests
             m.SetLoadout(gun = weapon);
             Change c = Array.Find(LyingChanges, x => x.Name == change);
             stance = Stance.Prone;
-            want = new Vector3(0f, 0f, crawls ? 0.7f : 0f);
+            want = new Vector3(0f, 0f, crawls ? Crawl : 0f);
             Frames(1.0);
             c.Before?.Invoke(this);
             Frames(2.0);

@@ -145,9 +145,15 @@ namespace WolfArena.Core.Rules.Character
 
         void One(ref Foot f, in Foot other, in FootInClip c, double x, double z, bool stands, double turn, bool onFloor, double delta)
         {
+            if (f.Step > 0.0 && !onFloor)
+            {
+                // (he jumps or lies down in the middle of a step: from where the foot is back on the clip's way)
+                f.Step = 0.0;
+                f.Down = f.Quick = false;
+            }
             if (f.Step > 0.0)
             {
-                if (!f.Quick && !stands && onFloor)
+                if (!f.Quick && !stands)
                 {
                     // (he runs off in the middle of a step on the spot: from where the foot is on, to the clip's)
                     double high = Math.Max(f.Lift, STEP_LIFT);
@@ -160,7 +166,7 @@ namespace WolfArena.Core.Rules.Character
                 f.OffZ = f.FromZ + (f.AheadZ - f.FromZ) * way;
                 f.OffYaw = f.FromYaw + (f.AheadYaw - f.FromYaw) * way;
                 f.Lift = (f.Quick ? f.High : STEP_LIFT) * Math.Sin(Math.PI * k);
-                if (k < 1.0 && (stands || f.Quick) && onFloor)
+                if (k < 1.0)
                     return;
                 f.Step = 0.0;
                 f.Down = f.Quick = false;

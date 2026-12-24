@@ -238,6 +238,35 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(b.F.Still, Is.True);
         }
 
+        [Test]
+        public void JumpingOffOrLyingDownInTheMiddleOfAStepTheFootGoesOnFromWhereItIs()
+        {
+            double most = 0.0, far = 0.0;
+            for (int phase = 0; phase < 18; phase++)
+                for (int late = 0; late < 8; late++)
+                {
+                    // (he turns back at a run: he picks up the foot he stands on, half a stride off the clip's)
+                    var b = new Body { VX = 4.6, Stride = 4.6 };
+                    b.Tick(0.6 + phase / 30.0);
+                    b.VX = -4.6;
+                    for (int i = 0; i < 30 && !b.F.Steps(0) && !b.F.Steps(1); i++)
+                        b.Tick(Dt);
+                    int side = b.F.Steps(0) ? 0 : 1;
+                    b.Tick(late * Dt);
+                    if (!b.F.Steps(side))
+                        continue;                       // (both were in the air as he turned, or it is down again)
+                    double was = b.F.OffX(side), lift = b.F.Lift(side);
+                    far = Math.Max(far, Math.Abs(was));
+                    b.OnFloor = false;
+                    b.Tick(Dt);
+                    if (Math.Abs(was) > 0.1)
+                        most = Math.Max(most, Math.Abs(b.F.OffX(side) - was) / Math.Abs(was));
+                    Assert.That(Math.Abs(b.F.Lift(side) - lift), Is.LessThan(0.03), "the foot's height from one picture to the next (m)");
+                }
+            Assert.That(far, Is.GreaterThan(0.3), "how far off a foot was (m)");
+            Assert.That(most, Is.LessThan(0.25), "the share of its way back it went in one picture");
+        }
+
         // where another phone's man is shown can go on in one picture (his room's word came late): he is put there with his
         // feet, no leg is left behind; what he can run himself, however slow the phone draws, is a run
         [TestCase(4.6, 0.7, 60.0)]
