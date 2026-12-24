@@ -261,6 +261,8 @@ class InOrder(unittest.TestCase):
             self.assertEqual(1, differ.count('["%s"] = "' % name[len(U):]), name)
         licences = text(mark.LICENCES)
         self.assertEqual([1, 1, 0], [licences.count(w) for w in ("by tools/mark/mark.py from our own drawing", "boot_splash.png", "make_icon.py):")])
+        shipped = licences[licences.index("\nSHIPPED IN THE APK\n"):licences.index("\nNOT SHIPPED")]
+        self.assertIn("\n\nResources/Boot/boot_splash.png, ", shipped, "the start picture's folder begins an entry of its own")
         if shutil.which("node"):
             self.assertIn(total(PAGE_SIGN)[:10], text(S + "dl/src/assets.js"), "the download page's list of files")
 

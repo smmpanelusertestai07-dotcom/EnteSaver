@@ -49,7 +49,7 @@ namespace WolfArena.UI
 
         /// <summary>how_to_play.gd MODES: "MODES spans the width on top" (the two modes side by side).</summary>
         public static readonly Group MODES = new Group("MODES",
-            new Item("v_crosshair", "TRAINING GROUND", "You against a bot (EASY, NORMAL or HARD: the team icon on the mode card), first to {rounds} rounds on CARGO CAGE; DUO and SQUAD put bot teammates beside you. TRAINING on the mode page is the TARGET DUMMY: it never goes down, no zone, no clock, nothing counted; the CHANGE GUN button beside the weapon panel switches guns."),
+            new Item("v_crosshair", "TRAINING GROUND", "You against a bot (EASY, NORMAL or HARD: the team icon on the mode card), first to {rounds} rounds on CARGO CAGE; DUO and SQUAD put bot teammates beside you. TRAINING on the mode page is the TARGET DUMMY: it never goes down, no flood, no clock, nothing counted; the CHANGE GUN button beside the weapon panel switches guns."),
             new Item("v_player", "LONE WOLF", "Online against real players, first to {rounds}. The team icon on the mode card picks how: SOLO meets a random player online, DUEL your friend (invite one into your group), DUO and SQUAD play with your group. CUSTOM ROOM is on the mode page."));
 
         /// <summary>how_to_play.gd GROUPS: "the other groups fill two columns under it" (the first on the left, the
@@ -72,7 +72,7 @@ namespace WolfArena.UI
                 new Item("v_player", "FIRST TO {rounds} ROUNDS", "1 vs 1, 200 HP each, Lv2 helmet and vest. Win {rounds} rounds to win the match."),
                 new Item("weapon_sidearm", "THE KIT", "Every round, in every mode: the picked gun, the WREN 9 sidearm (17 rounds, two spare magazines, the quickest draw, light hits) and your fists. The sidearm comes with the gun once it is picked."),
                 new Item("v_timer", "PICK THE GUN", "Every 2 rounds one side picks the gun you both use in the 15 s prep (12 guns, fixed attachments; the pick shows the chosen one's stats); the pick takes turns. A gun picked rests for the 4 rounds after."),
-                new Item("v_zone", "SAFE ZONE", "A round has two stages on the clock: 20 s with the zone over the whole hall, then 90 s (SQUAD 120 s) while it closes to a spot. Outside it you lose HP; at time-out more HP wins.")),
+                new Item("v_zone", "THE FLOOD", "A round has two stages on the clock: the first 20 s the hall is dry, then the flood closes in for 90 s (SQUAD 120 s). Stay on dry ground: in the water you lose HP; at time-out more HP wins.")),
         });
 
         /// <summary>

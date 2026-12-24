@@ -601,7 +601,7 @@ namespace WolfArena.UI.Tests
         // ----------------------------------------------------------------------------------------------- art
 
         /// The icons that are ours (Tools/look/make_look.py, and the kill badge: Tools/look/make_pictures.py).
-        static readonly string[] OurIcons = { "v_fire", "badge_elim" };
+        static readonly string[] OurIcons = { "v_fire", "badge_elim", "v_zone" };
 
         /// Resources/Art/Hud holds the HUD's icons, each Godot's file byte for byte (hud_draw_helpers.json's SHA-256; but
         /// OurIcons) at Godot's size, imported as its Godot .import says (HudImport: lossless, mipmapped, sampled between

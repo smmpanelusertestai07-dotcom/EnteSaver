@@ -46,7 +46,7 @@ namespace WolfArena.App
         public const string PICTURES = "PICTURES - the logo, the key art, the outfits' portraits, the profile pictures, the name cards, the icons "
             + "and the settings' pictures were drawn by the scripts in its source, or rendered from the game's own models and arena.";
         /// <summary>The recordings under the game's sounds, as their entry in Licences.txt says it (CC0: named as thanks).</summary>
-        public const string SOUNDS = "SOUNDS - the gunshots, the steps, the bullet hits, the blast and the punch were made from free recordings, CC0 1.0 "
+        public const string SOUNDS = "SOUNDS - the gunshots, the steps, the water, the bullet hits, the blast and the punch were made from free recordings, CC0 1.0 "
             + "(public domain dedication): Still North Media's library of firearm sound effects and the USC Sound Effect Archive. All the other "
             + "sounds and the music were synthesised for this game.";
         public const string ENGINE = "ENGINE - Made with Unity.";

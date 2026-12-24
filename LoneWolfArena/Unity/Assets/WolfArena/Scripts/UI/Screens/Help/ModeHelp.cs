@@ -45,14 +45,14 @@ namespace WolfArena.UI
                 {
                     new HelpPage("duel", "ONE ON ONE", "You against another player on CARGO CAGE. Knock them out and the round is yours; whoever takes 5 rounds first wins the match."),
                     new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one of you picks the gun you both fight with, taking turns: the ROUNDS strip shows whose pick it is. A gun picked rests for the next 4 rounds."),
-                    new HelpPage("clock", "TWO STAGES, ONE ZONE", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the safe zone closes in. Outside it you lose HP, faster the longer you stay; at time-out the higher HP wins."),
+                    new HelpPage("clock", "TWO STAGES, ONE FLOOD", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the flood closes in. Stay on dry ground: in the water you lose HP, faster the longer you stay; at time-out the higher HP wins."),
                     new HelpPage("types", "SOLO, DUEL, DUO, SQUAD", "SOLO: a random player. DUEL: 1 VS 1 with the friend in your group. DUO and SQUAD: your group against real players. Pick one on the mode card's team icon."),
                 }),
                 ["training"] = Array.AsReadOnly(new[]
                 {
                     new HelpPage("bot", "PRACTISE YOUR WAY", "Fight a bot at EASY, NORMAL or HARD, round by round as online; DUO and SQUAD put bot teammates beside you. TRAINING on the mode page: the dummy, nothing counted."),
                     new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one side picks the gun both fight with, taking turns: the ROUNDS strip shows whose pick it is. A gun picked rests for the next 4 rounds."),
-                    new HelpPage("clock", "TWO STAGES, ONE ZONE", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the safe zone closes in. Outside it you lose HP, faster the longer you stay; at time-out the higher HP wins."),
+                    new HelpPage("clock", "TWO STAGES, ONE FLOOD", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the flood closes in. Stay on dry ground: in the water you lose HP, faster the longer you stay; at time-out the higher HP wins."),
                     new HelpPage("kit", "YOUR KIT", "Every round: the gun picked, the WREN 9 sidearm and your fists. SWITCH beside RELOAD goes from gun to sidearm and back; a tap on a slot of the weapon panel draws that one."),
                 }),
             });

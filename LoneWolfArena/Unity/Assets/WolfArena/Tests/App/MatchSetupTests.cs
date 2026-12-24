@@ -10,6 +10,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game;
 using WolfArena.Game.Online;
 using WolfArena.Game.World;
@@ -191,10 +192,10 @@ namespace WolfArena.App.Tests
             Play(ArenaPhase.Fight, 60.0);
             Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2), "never in a fight");
             Assert.That(hud.Words, Is.Empty);
-            Play(ArenaPhase.Break, 4.0);
+            Play(ArenaPhase.Break, SlowPictures.LOWER_AT - 0.5);
             Assert.That(hud.Words, Is.EqualTo(new[] { "ShowCenter GRAPHICS GO DOWN TO MEDIUM|HIGH IS TOO SLOW ON THIS PHONE" }));
             Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2), "the line first");
-            Play(ArenaPhase.Break, 3.0);
+            Play(ArenaPhase.Break, 1.0);                                  // (behind the page with the two scores)
             AssertLevel(match, 1, 0.85f, LightShadows.Soft, "MEDIUM");
             Assert.That(game.GraphicsPick, Is.EqualTo(2), "the player's own is kept for the next start");
             Play(ArenaPhase.Fight, 60.0);

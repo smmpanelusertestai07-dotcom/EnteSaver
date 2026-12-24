@@ -446,7 +446,7 @@ namespace WolfArena.Server
             new[] { "throw", "WALLS AND FRAGS", "NO: nobody has shield walls or frags in this room." },
             new[] { "walls", "UNLIMITED WALLS", "Shield walls come back as they are used (up to 30 a round)." },
             new[] { "frags", "UNLIMITED FRAGS", "Frags come back as they are thrown (up to 30 a round)." },
-            new[] { "zone", "SAFE ZONE", "NO: the safe zone never closes; a round that runs out of time goes to the higher health." },
+            new[] { "zone", "FLOOD", "NO: the flood never comes; a round that runs out of time goes to the higher health." },
             new[] { "aim", "AIM ASSIST", "NO: manual aim for everyone, whatever their own setting says." },
         };
 
@@ -470,7 +470,7 @@ namespace WolfArena.Server
 
         /// <summary>The preset line under CLASSIC / CUSTOM.</summary>
         public static string PresetLine(bool classic) =>
-            classic ? "Today's rules: the gun pick, 200 HP, the closing zone." : "Your own rules: every player in the room plays by them.";
+            classic ? "Today's rules: the gun pick, 200 HP, the flood." : "Your own rules: every player in the room plays by them.";
 
         /// <summary>room_create.gd's four stepped rules: key, label, format ("FIRST TO %d", "%d", "%d%%").</summary>
         public static string StepText(string key, long value)
