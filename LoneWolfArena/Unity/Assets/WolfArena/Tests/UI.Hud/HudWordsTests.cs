@@ -410,6 +410,42 @@ namespace WolfArena.UI.Hud.Tests
             Clear("the other one left", false, "OPPONENT LEFT", "YOU WIN");
         }
 
+        /// What somebody types in the chat may be long, and one word: it ends before the gun's panel and has four rows at most.
+        [TestCase(false, THEIRS, "HAHAHAHAHAHAHAHAHAHAHAHAHAHA")]
+        [TestCase(true, THEIRS, "HAHAHAHAHAHAHAHAHAHAHAHAHAHA")]
+        [TestCase(false, THEIRS, "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW")]
+        [TestCase(true, THEIRS, "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW")]
+        [TestCase(false, "RIVERSTONE_7", "PLEASE WAIT, SOMEBODY RINGS AT THE DOOR, I COME BACK QUICKLY")]
+        [TestCase(true, "PINETREE", "PLEASE WAIT, SOMEBODY RINGS AT THE DOOR, I COME BACK QUICKLY")]
+        public void ALongLineOfTheChatKeepsToItsPlace(bool squad, string who, string line)
+        {
+            Begin(squad, 0);
+            if (!squad)
+                side.Enemy.Name = who;
+            side.Arena.PrepLeftNow = 2.95f;
+            side.Hud.Net.AddLine(who, line, false, squad ? 2 : 0);
+            Wait(0.1);
+            Clear("before a round", false, "PREPARE", who + ": ");
+            foreach (Vector2 shape in Shapes)
+            {
+                Look(shape);
+                List<Word> rows = words.FindAll(w => w.Canvas == "HudNetLines" && w.Size == 16);
+                Assert.That(rows.Select(w => Mathf.Round(w.Box.center.y)).Distinct().Count(), Is.LessThanOrEqualTo(4), "rows at " + shape);
+                string all = string.Concat(rows.Where(w => w.Text != who + ": ").Select(w => w.Text));
+                Assert.That(all.Replace(" ", "") == line.Replace(" ", "") || line[0] == 'W' && shape.x < 1300f && all.EndsWith("...", StringComparison.Ordinal), all);
+            }
+            side.Arena.PhaseNow = 1;
+            side.Arena.ZoneWarningNow = "SAFE ZONE SHRINKS IN 7s";
+            side.Hud.KillBanner(side.Enemy.Name, true);
+            Wait(0.4);
+            Clear("a kill under the zone's warning", false, "HEADSHOT", who + ": ");
+            side.Arena.PhaseNow = 3;
+            side.Hud.MatchOver = true;
+            side.Hud.ShowBreak("VICTORY", 2, 1, 1, 4, "CARGO CAGE", "MATCH POINT!");
+            Wait(3.6);
+            Clear("the result", false, "VICTORY", who + ": ");
+        }
+
         /// DUO and SQUAD: a mate's name over his head is away while words of the match stand there, and back when they are gone; so
         /// is the line of one whose phone is away.
         [Test]
