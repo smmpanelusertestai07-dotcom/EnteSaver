@@ -370,8 +370,10 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
          ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by"
      and on again (the default, 10) with
        npx wrangler d1 execute wolf-arena --remote --command "DELETE FROM config WHERE k = 'withdraw_min_bought'"
-     THE WAY BACK: npx wrangler rollback (in server/ for wa-api, in server/admin/ for wa-admin;
-     without a version id it goes back to the version before) works with 0009 in place: the
+     THE WAY BACK: npx wrangler rollback <the version that ran before the deploy: npx wrangler
+     deployments status names it> (in server/ for wa-api, in server/admin/ for wa-admin). Never
+     without the version: a secret put makes one of its own, and the version before the newest may
+     be the same new code. It works with 0009 in place: the
      wa-api and wa-admin before it pass all their tests on that schema (0009 only adds a column
      with a default; the database itself is never rolled back). While the old wa-api runs, no
      withdrawal needs a purchase, and the orders it pays and the restores it makes do not add to
