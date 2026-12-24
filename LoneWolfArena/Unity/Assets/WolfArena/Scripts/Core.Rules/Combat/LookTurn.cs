@@ -103,6 +103,9 @@ namespace WolfArena.Core.Rules.Combat
         double x, y;
         bool even;
 
+        /// <summary>What a whole screen height up turns once the finger is off its still first bit, as a share of the full rate.</summary>
+        public double UpRate => even || Feel.OldLook ? LookTurn.EVEN_PITCH : LookTurn.UP;
+
         /// <summary>The finger goes down here. `plain`: this stroke turns at the full rate all along (a test's even turn).</summary>
         public void Begin(bool plain)
         {

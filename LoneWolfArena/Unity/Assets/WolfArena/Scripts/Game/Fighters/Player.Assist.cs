@@ -139,32 +139,87 @@ namespace WolfArena.Game
         /// </summary>
         double BodyMissAngle(FighterBase f, Vector3 camera, Vector3 fwd)
         {
+            return MissOf(BodyGap(f, camera, fwd, out double dist), dist);
+        }
+
+        static double BodyGap(FighterBase f, Vector3 camera, Vector3 fwd, out double dist)
+        {
             Vector3 top = f.HeadPosition() + f.HeadUp() * 0.12f;
             Vector3 bottom = (f.BonePosition("foot_l") + f.BonePosition("foot_r")) * 0.5f + Vector3.up * 0.08f;
-            Vector3 p = ClosestOnSegment(camera, fwd, bottom, top);
-            float dist = Vector3.Distance(camera, p);
-            float ang = AngleTo(fwd, (p - camera) / Mathf.Max(dist, 0.01f));
-            double radius = Math.Atan(0.32 / Math.Max(dist, 0.5));
-            return Math.Max(ang - radius, 0.0);
+            return LineGap(camera, fwd, bottom, top, out dist);
         }
+
+        /// <summary>
+        /// The angle (radians) between the crosshair's ray (from `camera` along `fwd`) and the point of a body's middle line
+        /// (`bottom` to `top`) nearest to it, and how far that point is from the camera (m).
+        /// </summary>
+        public static double LineGap(Vector3 camera, Vector3 fwd, Vector3 bottom, Vector3 top, out double dist)
+        {
+            Vector3 p = ClosestOnSegment(camera, fwd, bottom, top);
+            float d = Vector3.Distance(camera, p);
+            dist = d;
+            return AngleTo(fwd, (p - camera) / Mathf.Max(d, 0.01f));
+        }
+
+        /// <summary>What is left of that angle beside the body's half width (0: the crosshair is on them).</summary>
+        public static double MissOf(double gap, double dist) => Math.Max(gap - Math.Atan(0.32 / Math.Max(dist, 0.5)), 0.0);
 
         /// <summary>
         /// _zone_on(f): where the crosshair is on `f`: "head" (within the head band), "" over the head or off them, "body"
         /// anywhere else on them (with the on-target margin, BUBBLE_DEG).
         /// </summary>
-        string ZoneOn(FighterBase f, Vector3 camera, Vector3 fwd)
+        string ZoneOn(FighterBase f, Vector3 camera, Vector3 fwd) => ZoneAt(f.HeadPosition(), BodyMissAngle(f, camera, fwd), camera, fwd);
+
+        /// <summary>_zone_on() for a head's middle at `head` and a body missed by `miss` radians (MissOf).</summary>
+        public static string ZoneAt(Vector3 head, double miss, Vector3 camera, Vector3 fwd)
         {
             float band = (float)AimAssist.HEAD_BAND;
-            Vector3 toHead = f.HeadPosition() - camera;
+            Vector3 toHead = head - camera;
             float hd = toHead.magnitude;
             float toHeadAngle = AngleTo(fwd, toHead / Mathf.Max(hd, 0.01f));
             if (toHeadAngle <= Math.Atan(band / Math.Max(hd, 0.3)))
                 return "head";
-            Vector3 top = (f.HeadPosition() + Vector3.up * band - camera).normalized;
+            Vector3 top = (head + Vector3.up * band - camera).normalized;
             if (fwd.y > top.y && toHeadAngle < GMath.DegToRad(25.0))
                 return "";
-            return BodyMissAngle(f, camera, fwd) <= GMath.DegToRad(AimAssist.BUBBLE_DEG) ? "body" : "";
+            return miss <= GMath.DegToRad(AimAssist.BUBBLE_DEG) ? "body" : "";
         }
+
+        /// <summary>
+        /// An enemy as the aim help wants him (AimHelp.Man): `zone`, `gap` and `dist` where the crosshair is on him (ZoneAt, LineGap),
+        /// then his chest and his head's middle from the camera at `camera` looking along `fwd`, the player's eyes at `eye`.
+        /// The aim's angles are the camera's less the recoil on it (radians).
+        /// </summary>
+        public static AimHelp.Man ManFor(object who, bool knocked, string zone, double gap, double dist, Vector3 chest, Vector3 head,
+            Vector3 eye, Vector3 camera, Vector3 fwd, double recoilYaw, double recoilPitch)
+        {
+            double cx = chest.x - camera.x, cy = chest.y - camera.y, cz = chest.z - camera.z, chestFlat = Math.Sqrt(cx * cx + cz * cz);
+            double hx = head.x - camera.x, hy = head.y - camera.y, hz = head.z - camera.z, headFlat = Math.Sqrt(hx * hx + hz * hz);
+            double toHead = Math.Max(Math.Sqrt(hx * hx + hy * hy + hz * hz), 0.5);
+            return new AimHelp.Man
+            {
+                Who = who,
+                Knocked = knocked,
+                Zone = zone,
+                Gap = gap,
+                Dist = dist,
+                Near = Vector3.Distance(eye, chest),
+                ChestYaw = Math.Atan2(-cx, cz) - recoilYaw,
+                ChestPitch = Math.Atan2(cy, chestFlat) - recoilPitch,
+                HeadYaw = Math.Atan2(-hx, hz) - recoilYaw,
+                HeadPitch = Math.Atan2(hy, headFlat) - recoilPitch,
+                HeadLo = Math.Atan2(hy - AimAssist.HEAD_BAND, headFlat) - recoilPitch,
+                HeadHi = Math.Atan2(hy + AimAssist.HEAD_BAND, headFlat) - recoilPitch,
+                LipHi = Math.Atan2(hy + AimAssist.HEAD_BAND + AimAssist.LIP, headFlat) - recoilPitch,
+                ChestFlat = chestFlat,
+                HeadFlat = headFlat,
+                // (the shots start level with the eyes on the crosshair's ray: nearer the target than the camera)
+                Swing = GMath.Clampf(1.0 - Math.Max(Vector3.Dot(eye - camera, fwd), 0f) / toHead, 0.0, 1.0),
+            };
+        }
+
+        /// <summary>How far to the side of a target's column (m, and degrees more) the crosshair still counts as level with it.</summary>
+        public static double ColumnTol(double headDist) => Math.Atan(0.35 / Math.Max(headDist, 0.5)) + GMath.DegToRad(AimAssist.BUBBLE_DEG + 1.5);
 
         /// <summary>
         /// _magnet_dir(start, fwd): the reference's bullet magnetism: a shot fired while the crosshair is red goes into the

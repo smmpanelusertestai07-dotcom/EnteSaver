@@ -36,6 +36,7 @@ using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Net.Protocol.Match;
 using AimAssist = WolfArena.Core.Rules.Combat.AimAssist;
+using Feel = WolfArena.Core.Rules.Combat.Feel;
 using LookStroke = WolfArena.Core.Rules.Combat.LookStroke;
 using LookTurn = WolfArena.Core.Rules.Combat.LookTurn;
 using MotionStance = WolfArena.Core.Rules.Motion.Stance;
@@ -466,8 +467,9 @@ namespace WolfArena.Game.Online
             }
             if (fromFireButton)
                 degPerPx *= Math.Max(Player.Setting("sens_fire", Player.SENS_FIRE_DEFAULT), 1.0) / 100.0;
-            strokes[fromFireButton ? 1 : 0].Move(rel.x / (double)vh, rel.y / (double)vh, out double side, out double down);
-            AssistedLook(rel, degPerPx, side, down, vh);
+            int k = fromFireButton ? 1 : 0;
+            strokes[k].Move(rel.x / (double)vh, rel.y / (double)vh, out double side, out double down);
+            AssistedLook(rel, degPerPx, side, down, strokes[k].UpRate, vh);
         }
 
         /// look_deg_per_px(): the hip's or the sight's sensitivity, and through a sight the zoom and the sight's own share.
@@ -585,6 +587,8 @@ namespace WolfArena.Game.Online
             if (!On || !Alive || Healing || Knocked || readyItem.Length > 0 || Gun.Melee)
                 return;
             ads = !ads;
+            if (ads)
+                help.OpenSight();       // (somebody near the crosshair: the view turns onto him once)
             SetHeld(ref Session.Wish, MatchButtons.Sprint, false);
             scopeHold = false;
             adsUntilTap = false;
@@ -947,7 +951,8 @@ namespace WolfArena.Game.Online
         public int Shields => HasMe ? Me.Walls : 0;
         public int Grenades => HasMe ? Me.Frags : 0;
         public string ReadyItem => readyItem;
-        public bool CrosshairOnTarget => onTarget;
+        /// The HUD's red crosshair: on an enemy, or FIRE would catch one now (the help: MatchControls.Assist.cs).
+        public bool CrosshairOnTarget => onTarget || (!Feel.OldHelp && help.PullReady);
 
         /// current_spread(): the sight's or the hip's, the run's share of the move's, the air's, the stance's, the
         /// bloom (the room's), on the target a quarter of it and a narrower cone, and half for a first bullet after a pause.
