@@ -285,6 +285,23 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void WhereThePlacesAreAPictureOldARunnerIsAsNearAtEveryRate()
+        {
+            foreach (double dist in new[] { 3.0, 8.0, 20.0 })
+                foreach (double rate in Rates)
+                {
+                    var s = new Stand(rate) { Late = true, Vx = -4.6 };     // the player runs one way, he the other
+                    Enemy m = s.Add(0.0, dist);
+                    m.Vx = 4.6;
+                    s.AimAt(0.0, Enemy.Chest, dist);
+                    s.Fire(true);
+                    s.Run(0.5);
+                    s.Where(0, out double side, out _);
+                    Assert.That(-side, Is.EqualTo(9.2 / AimHelp.HOLD).Within(0.015), $"{rate}, {dist} m: just behind him");
+                }
+        }
+
+        [Test]
         public void ACrosshairAtHisArmIsHeldOnHisTorso()
         {
             foreach (double rate in Rates)
@@ -922,6 +939,7 @@ namespace WolfArena.Core.Rules.Tests
             public double X, Z, Over;               // (Over: m the floor he stands on is higher)
             public bool Knocked, Hidden, Lies;
             public double Raised;                   // m one who lies holds his head up
+            public double Vx;                       // m/s along x (Stand.Late)
 
             // his line, the chest's and the head's middle: upright, or along the x axis on the floor
             public double FeetX => Lies ? X - 1.1 : X;
@@ -946,6 +964,8 @@ namespace WolfArena.Core.Rules.Tests
             public bool Active = true;
             public double Zoom = 1.0;
             public double X, Yaw, Pitch;            // the player's place to the side; his aim
+            public bool Late;                       // everybody moves on after the picture, before the shot leaves (the online match's)
+            public double Vx;                       // m/s, the player's then
             public int Shots;                       // the shots that went to the head by a flick
             LookStroke stroke;
             bool firing;
@@ -1001,6 +1021,11 @@ namespace WolfArena.Core.Rules.Tests
                 Help.Decide(firing, Yaw, ref Pitch, 0.0, 0.0);
                 Help.Turn(firing, 0.0, 0.0, ref Yaw, ref Pitch);
                 Flick();
+                if (!Late)
+                    return;
+                X += Vx * Dt;
+                foreach (Enemy m in Men)
+                    m.X += m.Vx * Dt;
             }
 
             void Flick()
@@ -1126,6 +1151,7 @@ namespace WolfArena.Core.Rules.Tests
                 double x = m.X - cx, z = m.Z - cz, flat = Math.Sqrt(x * x + z * z);
                 double hx = m.HeadX - cx, hy = m.HeadY - cy, headFlat = Math.Sqrt(hx * hx + z * z), hd = Math.Sqrt(headFlat * headFlat + hy * hy);
                 double toEye = (X - cx) * fx + (Eyes - cy) * fy - cz * fz;
+                double on = Late ? x + (m.Vx - Vx) * Dt : x, up = m.ChestY - cy;
                 var told = new AimHelp.Man
                 {
                     Who = m,
@@ -1145,6 +1171,8 @@ namespace WolfArena.Core.Rules.Tests
                     ChestFlat = flat,
                     HeadFlat = headFlat,
                     Swing = GMath.Clampf(1.0 - Math.Max(toEye, 0.0) / Math.Max(hd, 0.5), 0.0, 1.0),
+                    LeadYaw = Math.Atan2(-on, z) - Math.Atan2(-x, z),
+                    LeadPitch = Math.Atan2(up, Math.Sqrt(on * on + z * z)) - Math.Atan2(up, flat),
                 };
                 Help.Tell(told, !m.Hidden);
             }

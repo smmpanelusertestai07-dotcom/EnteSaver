@@ -225,14 +225,16 @@ namespace WolfArena.Game
         /// <summary>
         /// An enemy as the aim help wants him (AimHelp.Man): `zone`, `gap` and `dist` where the crosshair is on him (ZoneAt, LineGap),
         /// then his chest and his head's middle from the camera at `camera` looking along `fwd`, the player's eyes at `eye`.
-        /// The aim's angles are the camera's less the recoil on it (radians).
+        /// The aim's angles are the camera's less the recoil on it (radians). `go`: how far he goes on, as the player sees it, until the
+        /// shot leaves (m; the training ground's shot leaves where he is told).
         /// </summary>
         public static AimHelp.Man ManFor(object who, bool knocked, string zone, double gap, double dist, Vector3 chest, Vector3 head,
-            Vector3 eye, Vector3 camera, Vector3 fwd, double recoilYaw, double recoilPitch)
+            Vector3 eye, Vector3 camera, Vector3 fwd, double recoilYaw, double recoilPitch, Vector3 go = default)
         {
             double cx = chest.x - camera.x, cy = chest.y - camera.y, cz = chest.z - camera.z, chestFlat = Math.Sqrt(cx * cx + cz * cz);
             double hx = head.x - camera.x, hy = head.y - camera.y, hz = head.z - camera.z, headFlat = Math.Sqrt(hx * hx + hz * hz);
             double toHead = Math.Max(Math.Sqrt(hx * hx + hy * hy + hz * hz), 0.5);
+            double nx = cx + go.x, nz = cz + go.z;
             return new AimHelp.Man
             {
                 Who = who,
@@ -253,6 +255,8 @@ namespace WolfArena.Game
                 HeadFlat = headFlat,
                 // (the shots start level with the eyes on the crosshair's ray: nearer the target than the camera)
                 Swing = GMath.Clampf(1.0 - Math.Max(Vector3.Dot(eye - camera, fwd), 0f) / toHead, 0.0, 1.0),
+                LeadYaw = GMath.Wrapf(Math.Atan2(-nx, nz) - Math.Atan2(-cx, cz), -Math.PI, Math.PI),
+                LeadPitch = Math.Atan2(cy + go.y, Math.Sqrt(nx * nx + nz * nz)) - Math.Atan2(cy, chestFlat),
             };
         }
 

@@ -1310,6 +1310,57 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(session.Wish.Yaw, Is.EqualTo(yaw), "FIRE up: free again");
         }
 
+        // The room takes a picture's look with everybody a picture further on than the help saw them.
+        [Test]
+        public void SomebodyRunningIsHeldAsNearAtEveryPictureRateAlsoWhileThePlayerRuns([Values(20f, 30f, 60f, 120f)] float rate)
+        {
+            const float Run = 4.6f;
+            float dt = 1f / rate;
+            AssistMatch();
+            foe.Velocity = Vector3.right * Run;
+            MatchSelf me = Up();
+            me.Vx = -Run;                                           // (he one way, the player the other)
+            controls.StateOverride = me;
+            AimAt(foe.ChestPosition);
+            controls.SetFiring(true);
+            for (int i = 0; i < Mathf.RoundToInt(rate * 0.5f); i++)
+            {
+                controls.Step(dt);
+                me.X -= Run * dt;
+                controls.StateOverride = me;
+                eye.transform.position += Vector3.left * (Run * dt);
+                foe.Position += Vector3.right * (Run * dt);
+                Turn();
+            }
+            Assert.That(controls.Anchor, Is.EqualTo("body"));
+            double at = eye.transform.position.x - System.Math.Tan(session.Wish.Yaw) * (foe.Position.z - eye.transform.position.z);
+            Assert.That(foe.Position.x - at, Is.EqualTo(2.0 * Run / AimHelp.HOLD).Within(0.015), "m, just behind him");
+        }
+
+        [Test]
+        public void SomebodyPutElsewhereInOnePictureIsNotRunAfter()
+        {
+            const float Dt = 0.05f;                                 // (few pictures a second: most of the way in one)
+            AssistMatch();
+            AimAt(foe.ChestPosition);
+            controls.SetFiring(true);
+            controls.Step(Dt);
+            Turn();
+            foe.Position += Vector3.right;                          // his place came late: a metre in one picture
+            foe.Velocity = Vector3.right / Dt;
+            controls.Step(Dt);
+            Turn();
+            foe.Velocity = Vector3.zero;
+            Assert.That(Right(), Is.LessThan(0.01), "not past him");
+            for (int i = 0; i < 10; i++)
+            {
+                controls.Step(Dt);
+                Turn();
+                Assert.That(Right(), Is.LessThan(0.01), "never past him");
+            }
+            Assert.That(Beside(), Is.LessThan(0.02), "on him again");
+        }
+
         [Test]
         public void WhileThePrepHoldsFireBackItTurnsNothing()
         {
@@ -1341,10 +1392,13 @@ namespace WolfArena.Game.Online.Tests
         }
 
         // degrees between the crosshair and the enemy's middle, to the side
-        double Beside()
+        double Beside() => System.Math.Abs(Right());
+
+        // ... to the right of him
+        double Right()
         {
             Vector3 d = foe.ChestPosition - eye.transform.position;
-            return System.Math.Abs(GMath.Wrapf(System.Math.Atan2(-d.x, d.z) - session.Wish.Yaw, -System.Math.PI, System.Math.PI)) / Deg;
+            return GMath.Wrapf(System.Math.Atan2(-d.x, d.z) - session.Wish.Yaw, -System.Math.PI, System.Math.PI) / Deg;
         }
 
         [Test]
@@ -1764,7 +1818,7 @@ namespace WolfArena.Game.Online.Tests
             public Vector3 HeadPosition => Position + Vector3.up * OnlineFighterView.HEAD_Y;
             public Vector3 ChestPosition => Position + Vector3.up * OnlineFighterView.CHEST_Y;
             public float AimYawGodot => 0f;
-            public Vector3 Velocity => Vector3.zero;
+            public Vector3 Velocity { get; set; }
         }
 
         /// autoload/audio.gd as the controls call it: "Play name db".

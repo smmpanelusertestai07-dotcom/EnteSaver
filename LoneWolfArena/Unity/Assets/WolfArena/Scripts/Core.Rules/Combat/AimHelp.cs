@@ -18,7 +18,8 @@ namespace WolfArena.Core.Rules.Combat
     /// swipe let him go; after a swipe he is caught again once the thumb has rested, or with a new press. RED means that FIRE would
     /// catch somebody now.
     /// Everything is a rate a second worked out for a whole picture at once (what moved in it moved evenly), so that 20, 30, 60
-    /// and 120 pictures a second play the same. Nothing here decides a hit: the match server never hears of it, only the look.
+    /// and 120 pictures a second play the same, also where the places told are a picture old (Man.LeadYaw). Nothing here decides a
+    /// hit: it only turns the view.
     /// Angles in radians unless named _DEG or Deg; yaw grows to the left and pitch up, as the aim's do.
     /// </summary>
     public sealed class AimHelp
@@ -76,6 +77,11 @@ namespace WolfArena.Core.Rules.Combat
             /// moves the crosshair over him by this share of it.
             /// </summary>
             public double Swing;
+            /// <summary>
+            /// How far his chest goes on across the camera's view until the shot leaves (radians, as the aim's): the online match's places are
+            /// a picture old by then. 0 where he is told as the shot finds him.
+            /// </summary>
+            public double LeadYaw, LeadPitch;
         }
 
         // a spot on him: on the head, `Side` m to the right of its middle and `Up` m over it; on the body the height `F` (0 the chest, 1 the
@@ -347,6 +353,8 @@ namespace WolfArena.Core.Rules.Combat
                 bool flick = Flicks;
                 double swing = Math.Max(man.Swing, SWING_LEAST), wasYaw = yaw, wasPitch = pitch;
                 Off(yaw, pitch, climb, kick, out double errYaw, out double errPitch);
+                errYaw += man.LeadYaw / swing;
+                errPitch += man.LeadPitch / swing;
                 if (freed && !flick)
                     leftPitch = errPitch;           // the flick is over: back from where it took the crosshair
                 // the way left at the picture's end, when its start had `left` of it and what came since came evenly: a = the rate x the time

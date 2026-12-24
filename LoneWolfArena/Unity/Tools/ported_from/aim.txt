@@ -35,7 +35,8 @@ Where this port differs, and why:
     turns the view onto him at 57 a second for an eighth of a second at most, then holds him at 27 a second: where the crosshair was
     on him, on the head too (at his arm 0.15 m from his middle, not further out), or his chest when it was beside him. The thumb
     counts for 0.35 meanwhile, and a hard swipe frees the view at once: he is caught again when the thumb has rested for a tenth of
-    a second, or with a new press. A quick upward drag still
+    a second, or with a new press. In a match the shot leaves a picture after the places the help has seen, so it turns on by as far as
+    he runs in one (nobody faster than 15 m a second: his place came late). A quick upward drag still
     goes through AimAssist.SlowedPitch for its one drag headshot, also when it began just before FIRE. The first bullet, a
     tap's too, waits until the crosshair is on him, a tenth of a second at most. A sight that opens turns onto him once. A sniper
     rifle gets the slow thumb and no more. The recoil lifts no crosshair held on one who lies (his head is beside his chest, not
