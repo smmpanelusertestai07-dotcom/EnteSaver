@@ -422,7 +422,7 @@ namespace WolfArena.UI.Hud.Tests
                 .And.Contain("MARKSMAN RIFLE"));
             Assert.That(texts, Does.Contain("2 Rounds").And.Contain("1 Round"), "the resting guns");
             Assert.That(texts, Does.Contain("Rounds").And.Contain("THE GUN YOU PICK RESTS FOR THE 4 ROUNDS AFTER").And.Contain("9"), "the strip");
-            Assert.That(texts, Does.Contain("DAMAGE").And.Contain("ARMOR PENETRATION").And.Contain("95").And.Contain("5").And.Contain("7"),
+            Assert.That(texts, Does.Contain("DAMAGE").And.Contain("ARMOR PENETRATION").And.Contain("100").And.Contain("17").And.Contain("5").And.Contain("7"),
                 "the sniper's stats, its magazine 5 -> 7");
             Assert.That(texts, Does.Contain("SCOPE 8X").And.Contain("ZOOM WHEN AIMING").And.Contain("MAGAZINE"), "its chips");
             Assert.That(texts, Does.Contain("10"), "the countdown");

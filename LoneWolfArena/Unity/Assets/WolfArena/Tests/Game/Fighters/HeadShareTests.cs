@@ -422,7 +422,7 @@ namespace WolfArena.Game.Tests
                 for (double t = 0.0; t < 1.0; t += Dt)
                 {
                     One();
-                    if (!d.Auto && p.Weapon().SinceShot < 1.0 && p.Weapon().Cooldown <= 0.0)
+                    if (!d.Auto && t + Dt < 1.0 && p.Weapon().SinceShot < 1.0 && p.Weapon().Cooldown <= 0.0)     // (a press in the last picture shoots after it)
                     {
                         p.SetFiring(false);              // (a single-shot gun: the next press)
                         p.SetFiring(true);
