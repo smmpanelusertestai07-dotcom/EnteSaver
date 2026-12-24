@@ -14,7 +14,7 @@
 // Node names: RoomHead (RoomMe), RoomInfo, RoomId, RoomCopyId, RoomShare, RoomArena, RoomMode (RoomModeLock), RoomClass, RoomRuleTable,
 // RoomRulesMore, RoomRulesAll, RoomPlayers, RoomCount, RoomStatus, RoomNote, SlotPanel (its own names), RoomInvite, RoomStart,
 // RoomStartWhy, RoomWait, RoomPaid, RoomInviteAll, RoomFeeWhen; PlayerMenu (RoomPlayerCard, CardProfile, CardAddFriend, CardMute,
-// SeatKick, SeatReport, ConfirmCancel); a join on its way: RoomJoin (JoinQuiet, JoinQuietCode, JoinCancel, JoinChange); one that ended:
+// SeatKick, SeatReport, ConfirmCancel); a join on its way: RoomJoin (JoinQuiet, JoinCancel, JoinChange); one that ended:
 // JoinState, JoinBack, JoinRetry.
 using System;
 using System.Collections.Generic;
@@ -43,7 +43,7 @@ namespace WolfArena.UI
 
         // The parts of the room's page now on screen (null: not built; a host's page has no rWait, a player's no rStart or
         // rFeeWhen). ForgetRoomPage lets them go whenever a page is shown, so a refresh never reaches a page built before.
-        Label rCount, rStatus, rNote, rWait, rFeeWhen, rJoinQuiet, rJoinCode;
+        Label rCount, rStatus, rNote, rWait, rFeeWhen, rJoinQuiet;
         UiButton rStart, rStartWhy, rInvite, rInviteAll, rPaid, rJoinChange;
         UiBox rJoin;                    // a player on the way in: why nobody answers, CANCEL and CHANGE CODE
         VisualElement rRulesAll;        // the unfolded rules (null: folded)
@@ -75,7 +75,7 @@ namespace WolfArena.UI
             rBuiltAs = "";
             rDrawn = "";
             joinEnded = false;
-            rCount = rStatus = rNote = rWait = rFeeWhen = rJoinQuiet = rJoinCode = null;
+            rCount = rStatus = rNote = rWait = rFeeWhen = rJoinQuiet = null;
             rStart = rStartWhy = rInvite = rInviteAll = rPaid = rAbsent = rJoinChange = null;
             rJoin = null;
             rRulesAll = null;
@@ -184,7 +184,8 @@ namespace WolfArena.UI
         /// page: YOUR ROOM with its "?", the line why (JoinState: WRONG PASSWORD FOR ROOM n, ROOM n IS FULL, ...), BACK TO THE ROOMS
         /// (JoinBack: the join let go, the list) and, after a wrong password, TRY ANOTHER PASSWORD (JoinRetry: the join let go,
         /// ROOM PASSWORD again for the same room and host: Cloud.join_card). Not as Godot: on the way into a room (asking) the
-        /// room's page is built (Show), not this page with JOINING ROOM n... and CANCEL.
+        /// room's page is built (Show), not this page with JOINING ROOM n... and CANCEL; and to a join that brought no password the
+        /// same answer says that the room has one (RoomTexts.HasPassword, TYPE THE PASSWORD): nothing wrong was typed.
         /// </summary>
         void BuildJoinEnded()
         {
@@ -194,7 +195,8 @@ namespace WolfArena.UI
             UiBox col = PageColumn(false, out _);
             col.AddChild(SectionHead("JoinHead", "YOUR ROOM"));
             PlaceNote(col, 20);
-            Label st = UiKit.Label(RoomTexts.JoinStateText(join, code, false, false), 24, UiKit.TEXT, "heavy");
+            bool none = join == "wrong" && !link.RoomLocked();
+            Label st = UiKit.Label(none ? RoomTexts.HasPassword(code) : RoomTexts.JoinStateText(join, code, false, false), 24, UiKit.TEXT, "heavy");
             st.name = "JoinState";
             col.AddChild(st);
             var row = HBox(12);
@@ -208,7 +210,7 @@ namespace WolfArena.UI
             row.AddChild(back);
             if (join == "wrong")
             {
-                UiButton again = UiKit.Button("TRY ANOTHER PASSWORD", 19, "primary", new Vector2(300f, 56f));
+                UiButton again = UiKit.Button(none ? RoomTexts.TYPE_PASSWORD : RoomTexts.TRY_PASSWORD, 19, "primary", new Vector2(300f, 56f));
                 again.name = "JoinRetry";
                 GDict card = link.JoinCard();       // (the same host again: the room picked from the list)
                 again.Pressed += () =>
@@ -488,13 +490,10 @@ namespace WolfArena.UI
             rJoin = VBox(10);
             rJoin.name = "RoomJoin";
             rJoin.style.paddingTop = 18f;
-            rJoinQuiet = UiKit.Label(RoomTexts.JOIN_QUIET, 24, UiKit.TEXT, "heavy");
+            rJoinQuiet = UiKit.Label(RoomTexts.JoinQuietText(link.RoomListed() == 1), 24, UiKit.TEXT, "heavy");
             rJoinQuiet.name = "JoinQuiet";
             rJoinQuiet.style.whiteSpace = WhiteSpace.Normal;
             rJoin.AddChild(rJoinQuiet);
-            rJoinCode = Dim(RoomTexts.JOIN_QUIET_CODE, 17);
-            rJoinCode.name = "JoinQuietCode";
-            rJoin.AddChild(rJoinCode);
             UiBox row = HBox(12);
             UiButton cancel = UiKit.Button("CANCEL", 20, "light", new Vector2(190f, UiKit.TOUCH_MIN));
             cancel.name = "JoinCancel";
@@ -516,9 +515,7 @@ namespace WolfArena.UI
             UiLayout.SetVisible(rJoin, on);
             if (!on)
                 return;
-            bool quiet = link.JoinQuiet();
-            UiLayout.SetVisible(rJoinQuiet, quiet);
-            UiLayout.SetVisible(rJoinCode, quiet && link.RoomListed() != 1);        // (a room picked from the list: nobody typed its ID)
+            UiLayout.SetVisible(rJoinQuiet, link.JoinQuiet());
             UiLayout.SetVisible(rJoinChange, !link.RoomWaitingHost());              // (back to his own room after its match)
         }
 
