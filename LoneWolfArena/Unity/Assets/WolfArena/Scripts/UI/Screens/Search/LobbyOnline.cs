@@ -17,7 +17,8 @@
 // LobbyHooks.Online): ILobbyOnline.Start(Lobby, ...) and CodeRow(Lobby, ...) call these with the lobby as an ISearchLobby
 // (SearchLobby: its Dialogs, StartButton.Disabled, LoadMatch, UpdateStartGate, OpenFriends; the paid invites' lobby_bare
 // only while the paid rooms show, W03), and each lobby shown is served (Serve: Attach) once its controls are built (a
-// member's search, a room's START and a seat need the lobby that loads the match).
+// member's search, a room's START and a seat need the lobby that loads the match). WARM UP WITH A BOT, the QUICK MATCH
+// that goes on behind a practice match, is LobbyOnline.WarmUp.cs's.
 using System;
 using System.Collections.Generic;
 using UnityEngine.UIElements;
@@ -54,6 +55,12 @@ namespace WolfArena.UI
 
         /// lobby_coins.gd lobby_bare: nothing open over the lobby (no popup or page, panel, window or TEAM box).
         bool Bare { get; }
+
+        /// The same for WARM UP WITH A BOT, which has nothing to do with the paid rooms (Bare is never true while they are hidden).
+        bool Uncovered { get; }
+
+        /// The lobby's match card has asked for its scene: nothing more loads on this lobby.
+        bool Leaving { get; }
 
         /// LobbyFriends.join_invite(card): an invite's JOIN (the PAID list, then that room's JOIN: RoomsFlow.JoinInvite).
         void JoinInvite(GDict card);
@@ -185,6 +192,7 @@ namespace WolfArena.UI
                 quick.Failed += onQuickFailed;
             }
             string why = quick.Start(game);
+            newToPeople = Searches.NeverMetPeople(game);
             if (why.Length != 0)
                 lobby?.Dialogs?.Notice(QuickSearch.TITLE, why);
             return "";
@@ -380,11 +388,11 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------------------------- the search tab's answers
 
-        /// search_kind: "quick" (QUICK MATCH searching), "group" (a DUO / SQUAD search: this phone's, or its leader's that
-        /// the group's roster says runs: Cloud.search_needed), "" nothing.
+        /// search_kind: "quick" (QUICK MATCH searching, behind a warm-up too), "group" (a DUO / SQUAD search: this phone's, or
+        /// its leader's that the group's roster says runs: Cloud.search_needed), "" nothing.
         public string SearchKind()
         {
-            if (quick != null && quick.Searching)
+            if ((quick != null && quick.Searching) || Behind.Searching)
                 return "quick";
             Cloud c = cloudOf();
             if (c != null && (c.InSession || c.SessionMulti))
@@ -400,7 +408,8 @@ namespace WolfArena.UI
             switch (SearchKind())
             {
                 case "quick":
-                    quick.Cancel();
+                    Behind.Stop();                      // (a lobby that is not served yet: its plate shows already)
+                    quick?.Cancel();
                     break;
                 case "group":
                     if (!IsMember())
@@ -410,7 +419,7 @@ namespace WolfArena.UI
         }
 
         /// The search tab's time: QUICK MATCH's seconds (NetMatch.elapsed); -1 for a group search (the tab counts).
-        public double SearchElapsed() => quick != null && quick.Searching ? quick.Elapsed : -1.0;
+        public double SearchElapsed() => quick != null && quick.Searching ? quick.Elapsed : Behind.Searching ? Behind.Elapsed : -1.0;
 
         /// The search tab's line: NetMatch.status_line for QUICK MATCH, CONNECTING... for a group search before the
         /// match server answers it; "" the tab's own.
@@ -419,7 +428,7 @@ namespace WolfArena.UI
             switch (SearchKind())
             {
                 case "quick":
-                    return quick.StatusLine();
+                    return quick != null ? quick.StatusLine() : "";
                 case "group":
                     return team != null && team.Searching && Searches.Connecting(team.Search) ? QuickSearch.CONNECTING : "";
                 default:
@@ -534,6 +543,7 @@ namespace WolfArena.UI
                     LobbyGone();
             }
             Cloud c = cloudOf();
+            ProcessBehind(c, delta);                    // (the search behind a warm-up: LobbyOnline.WarmUp.cs)
             if (quick != null && quick.Searching)
             {
                 if ((c != null && (c.InSession || c.InGroup())) || RoomBusy())
@@ -562,6 +572,7 @@ namespace WolfArena.UI
             if (teamMatch != null)
                 teamMatch.Process(delta);
             SayGroupNotice(c);                          // [sp-e2e] out of a Godot leader's group: why, once (LobbyOnline.Apps.cs)
+            offer?.Follow(OffersWarmUp, delta);         // (WARM UP WITH A BOT on the search plate)
         }
 
         /// A member's phone in the lobby: the leader's roster says the group searches (Cloud.search_needed, _on_groster):
@@ -624,6 +635,7 @@ namespace WolfArena.UI
             if (lobby?.Root != null)
                 lobby.Root.UnregisterCallback(onDetach);
             lobby = null;
+            offer = null;
             lobbyInPanel = false;
             duelWith = "";                              // (lobby.gd's _duel_with and _match_loading go with their lobby)
             matchLoading = false;
@@ -650,14 +662,7 @@ namespace WolfArena.UI
                 s.Leave();
                 return;
             }
-            var game = Game;
-            if (game != null)
-            {
-                game.TeamMatch = Searches.SeatMatch(s.Seat, game.CleanName(s.Seat.Vs));     // (the card's VS <NAME>)
-                game.RoomRules = new GDict();           // (Game.room_rules: a quick match's are none)
-            }
-            GroupSeat = groups ? s : null;
-            Searches.Hand(s);
+            ToTheMatch(s, groups);
             Forget(s);
             UiKit.Play("match_found", FOUND_DB);
             matchLoading = true;
@@ -717,11 +722,7 @@ namespace WolfArena.UI
         void Forget(MatchSearch s)
         {
             if (quick != null && quick.Search == s)
-            {
-                quick.Found -= onQuickFound;
-                quick.Failed -= onQuickFailed;
-                quick = null;
-            }
+                LetQuick();
             if (team != null && team.Search == s)
             {
                 team.Seated -= onTeamFound;
@@ -769,6 +770,8 @@ namespace WolfArena.UI
             matchLoading = false;
             if (!RoomBusy())
                 GroupMatchOver(cloudOf());
+            offer = WarmUpOffer.Under(lobby.Root, WarmUp);
+            TakeBack();                                 // (the search behind a warm-up comes back: LobbyOnline.WarmUp.cs)
         }
 
         /// cloud.gd _multi_abort / _multi_reset for the group: its match did not start, or it is over: "starting" or

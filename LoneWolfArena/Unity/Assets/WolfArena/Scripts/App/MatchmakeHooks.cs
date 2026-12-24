@@ -48,6 +48,8 @@ namespace WolfArena.App
         static readonly Action<Cloud, string, string, string> codeHeard = OnCodeHeard;
         static readonly Action<Cloud, string, string> challengeLeft = OnChallengeLeft;
         static readonly Action<Cloud, string, string, string, string> otherVersion = OnOtherVersion;
+        // (a seat that comes behind a warm-up while a scene is on its way waits for it: LobbyOnline.WarmUp.cs)
+        static readonly Func<bool> sceneOnItsWay = () => Services.TryGet<ISceneFlow>(out var flow) && flow is SceneFlow f && f.OnItsWay;
 
         static Lobby waiting;           // a lobby in its Ready (BackInLobby): served once its controls are built
         static Lobby served;            // the lobby served, hearing the Cloud's group_changed
@@ -66,7 +68,7 @@ namespace WolfArena.App
             Pump.Remove(step);
             Leave();
             waiting = null;
-            Online = new LobbyOnline(newSearch);
+            Online = new LobbyOnline(newSearch) { SceneOnItsWay = sceneOnItsWay };
             RoomTickets.Online = Online;
             RoomsHooks.TicketStart = Online.TicketStart;
             LobbyHooks.Online = Online;
