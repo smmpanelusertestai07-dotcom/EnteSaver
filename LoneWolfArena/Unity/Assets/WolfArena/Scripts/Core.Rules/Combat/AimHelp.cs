@@ -365,7 +365,8 @@ namespace WolfArena.Core.Rules.Combat
                 if (Arrived && off < SETTLED_DEG * Deg)
                     snapLeft = 0.0;
                 double tear = (ReachDeg(man.Dist) + KEEP_DEG) * zoom * Deg;
-                torn = !flick && (off * swing > tear || Math.Sqrt(pullYaw * pullYaw + pullPitch * pullPitch) > tear);
+                // (far from HIM: close to the camera it is further from his feet to his chest than the reach)
+                torn = !flick && ((man.Gap > tear && off * swing > tear) || Math.Sqrt(pullYaw * pullYaw + pullPitch * pullPitch) > tear);
                 if (snapLeft <= 0.0)
                 {
                     opening = false;                // (an opened sight has had its one snap)

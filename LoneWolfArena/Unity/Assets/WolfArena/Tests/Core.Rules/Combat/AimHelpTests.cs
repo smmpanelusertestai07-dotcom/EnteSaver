@@ -229,6 +229,37 @@ namespace WolfArena.Core.Rules.Tests
             }
         }
 
+        [Test]
+        public void OneCloseBeforeUsIsNotLetGoOnTheWayToHisChest()
+        {
+            // close to the camera it is further from his feet to his chest, on the screen, than the reach
+            foreach (double rate in Rates)
+                foreach (double dist in new[] { 1.5, 2.0, 3.0, 5.0 })
+                    foreach (string from in new[] { "the ground before his feet", "over his head", "beside the feet of one who lies" })
+                    {
+                        var s = new Stand(rate);
+                        Enemy m = s.Add(0.0, dist);
+                        m.Lies = from.EndsWith("lies");
+                        s.AimAt(m.Lies ? m.FeetX : 0.0, from.StartsWith("over") ? m.TopY : 0.08, dist);
+                        while (s.Beside(0) < 6.0)
+                        {
+                            s.Yaw += m.Lies ? 0.1 * Deg : 0.0;
+                            s.Pitch += m.Lies ? 0.0 : from.StartsWith("over") ? 0.1 * Deg : -0.1 * Deg;
+                        }
+                        s.Picture();
+                        Assert.That(s.Help.PullReady, Is.True);
+                        s.Fire(true);
+                        for (double t = 0.0; t < 0.6 - 1e-9; t += s.Dt)
+                        {
+                            s.Picture();
+                            Assert.That(s.Help.Caught, Is.SameAs(m), $"{rate}, {dist} m, {from}, after {t + s.Dt:0.000} s");
+                        }
+                        s.Where(0, out double side, out double up);
+                        Assert.That(side, Is.EqualTo(0.0).Within(0.02), $"{rate}, {dist} m, {from}");
+                        Assert.That(up, Is.EqualTo(m.ChestY).Within(0.02), $"{rate}, {dist} m, {from}");
+                    }
+        }
+
         // ------------------------------------------------------------------ the hold
 
         [Test]
