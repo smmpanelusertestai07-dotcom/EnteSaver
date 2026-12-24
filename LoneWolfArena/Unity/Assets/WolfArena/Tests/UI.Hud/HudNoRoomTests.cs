@@ -127,19 +127,19 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(player.Move, Is.EqualTo(Vector2.zero), "it does not run on its own");
         }
 
-        /// ZONE SHRINKING, a player's LEFT, the training's opening: what the match says in the middle stays its time.
+        /// THE FLOOD IS COMING, a player's LEFT, the training's opening: what the match says in the middle stays its time.
         [Test]
         public void AnotherMessageInTheMiddleStaysAndNoRoomWaits()
         {
             player.RoomForStance = false;
             foreach (string button in new[] { "crouch", "prone", "sprint", "jump" })
             {
-                hud.ShowCenter("ZONE SHRINKING", 1.6f, Color.cyan, 64);
+                hud.ShowCenter("THE FLOOD IS COMING", 1.6f, Color.cyan, 64);
                 player.StanceNow = button == "sprint" ? 1 : button == "jump" ? 2 : 0;
                 Tap(CenterOf(button));
                 if (button == "jump")
                     player.RefuseStance();
-                Assert.That(hud.Center.Text, Is.EqualTo("ZONE SHRINKING"), button);
+                Assert.That(hud.Center.Text, Is.EqualTo("THE FLOOD IS COMING"), button);
                 Assert.That((hud.Center.Size, hud.Center.Col), Is.EqualTo((64, Color.cyan)), button);
                 Assert.That(hud.Center.T, Is.EqualTo(1.6 - 2.0 * Frame60).Within(1e-3), button + ": its own time runs on");
             }

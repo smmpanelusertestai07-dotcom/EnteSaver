@@ -25,10 +25,11 @@ namespace WolfArena.UI.Tests
         const string LONG = "WWWWWWWWWWWWWW";     // the longest name a player can have, in the widest letter (NAME_MAX)
 
         // Godot's card for each match: its height, each chip's words, x, width and row, the lines of the sentence under them
+        // (the dummy's last chip said NO ZONE, 65 px wide: Tools/ported_from/flood_ring.txt)
         static readonly (string match, float height, (string words, float x, float width, int row)[] chips, int lines)[] GODOT =
         {
             ("training", 100f, new[] { ("FIRST TO 5", 60f, 75f, 0), ("1 VS BOT", 139f, 64f, 0), ("BOT: NORMAL", 207f, 92f, 0) }, 1),
-            ("dummy", 100f, new[] { ("TARGET DUMMY", 60f, 105f, 0), ("ENDLESS HP", 169f, 86f, 0), ("NO ZONE", 259f, 65f, 0) }, 1),
+            ("dummy", 100f, new[] { ("TARGET DUMMY", 60f, 105f, 0), ("ENDLESS HP", 169f, 86f, 0), ("NO FLOOD", 259f, 71f, 0) }, 1),
             ("squad training", 154f, new[] { ("FIRST TO 4", 60f, 76f, 0), ("4 VS 4", 140f, 53f, 0), ("VS BOTS", 197f, 64f, 0), ("BOT: NORMAL", 60f, 92f, 1) }, 2),
             ("squad, nobody found", 133f, new[] { ("FIRST TO 4", 60f, 76f, 0), ("4 VS 4", 140f, 53f, 0), ("VS BOTS", 197f, 64f, 0), ("BOT: NORMAL", 60f, 92f, 1) }, 1),
             ("duo with a friend", 154f, new[] { ("FIRST TO 4", 60f, 76f, 0), ("2 VS 2", 140f, 51f, 0), ("WITH " + LONG + " VS BOTS", 60f, 257f, 1) }, 2),

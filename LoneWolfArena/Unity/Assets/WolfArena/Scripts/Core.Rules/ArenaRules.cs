@@ -186,15 +186,19 @@ namespace WolfArena.Core.Rules
         }
 
         /// ZoneWarning's texts by the whole seconds left, 1 to 10 (index 0 unused): _update_zone's
-        /// "SAFE ZONE SHRINKS IN %ds" % ceili(to_start), formatted by GStr.Format as Godot formats it.
+        /// warning % ceili(to_start), formatted by GStr.Format as Godot formats it. The words are the flood's
+        /// (Tools/ported_from/flood_ring.txt).
         static readonly string[] ZoneWarningTexts = MakeZoneWarningTexts();
+
+        /// The warning's words, and the line where stage 2 begins.
+        public const string FloodIn = "FLOOD IN %ds", FloodComes = "THE FLOOD IS COMING";
 
         static string[] MakeZoneWarningTexts()
         {
             var texts = new string[11];
             texts[0] = "";
             for (int s = 1; s <= 10; s++)
-                texts[s] = GStr.Format("SAFE ZONE SHRINKS IN %ds", (long)s);
+                texts[s] = GStr.Format(FloodIn, (long)s);
             return texts;
         }
 

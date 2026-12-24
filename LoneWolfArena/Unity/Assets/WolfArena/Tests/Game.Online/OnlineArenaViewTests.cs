@@ -39,6 +39,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using WolfArena.Core;
+using WolfArena.Game.World;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
 using WolfArena.Net.Protocol.Tests.Social;
@@ -150,7 +151,7 @@ namespace WolfArena.Game.Online.Tests
         }
 
         void Round(MatchPhase phase, int round, uint start, uint end, byte winner = MatchProtocol.None, byte gun = MatchProtocol.None,
-            byte picker = MatchProtocol.None, ushort mask = 0, int score0 = 0, int score1 = 0, uint fightStart = 0)
+            byte picker = MatchProtocol.None, ushort mask = 0, int score0 = 0, int score1 = 0, uint fightStart = 0, bool closes = true)
         {
             msg.Clear();
             msg.Type = RoomMsg.Round;
@@ -163,7 +164,7 @@ namespace WolfArena.Game.Online.Tests
             r.Scores[0] = (byte)score0;
             r.Scores[1] = (byte)score1;
             r.LastWinner = winner;
-            r.Flags = RoundFlags.Zone;
+            r.Flags = closes ? RoundFlags.Zone : default;
             r.Gun = gun;
             r.Picker = picker;
             r.PickMask = mask;
@@ -311,6 +312,94 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(arena.RoundsToWin, Is.EqualTo(5), "WELCOME's rounds");
             Assert.That(arena.Online, Is.True);
             Assert.That(arena.Practice, Is.False);
+        }
+
+        // ------------------------------------------------------------------ the zone: the flood
+
+        /// The flood lies round the room's own circle and follows it every frame, in the 1 vs 1 and in a team match; none of it is seen in the PREP,
+        /// in the first seconds, and in a room whose zone never closes.
+        [Test]
+        public void TheFloodLiesRoundTheRoomsCircle([Values(MatchMode.Solo, MatchMode.Duo)] MatchMode mode)
+        {
+            var map = new MapBuilder();
+            map.Build(arena.transform);
+            ZoneWall flood = null;
+            try
+            {
+                arena.Map = map;
+                arena.Bind();
+                flood = arena.Flood;
+                Assert.That(flood, Is.Not.Null, "made with the map, not in the first fight");
+                if (mode == MatchMode.Solo)
+                    Solo();
+                else
+                    Duo();
+                void At(uint now, int pictures = 1)
+                {
+                    tick = now;
+                    for (int i = 0; i < pictures; i++)
+                    {
+                        arena.Step(1f / 60f);
+                        flood.Frame(1f / 60f);
+                    }
+                }
+                Round(MatchPhase.Prep, 1, 0, 300, gun: 3);
+                At(60, 6);
+                Assert.That(flood.AnyWater || flood.Water.Drawn, Is.False, "the PREP");
+                const uint FIGHT = 300, END = FIGHT + 110 * 60;
+                Round(MatchPhase.Fight, 1, FIGHT, END, gun: 3, fightStart: FIGHT);
+                At(FIGHT + 60, 2);
+                Assert.That(flood.Visible, Is.True);
+                Assert.That(flood.AnyWater || flood.Water.Drawn, Is.False, "the first seconds: the hall is dry");
+                float was = 40f;
+                foreach (uint s in new uint[] { 70, 71, 100 })
+                {
+                    At(FIGHT + s * 60);
+                    Assert.That(View.ZoneAt(tick, out double x, out double z, out double r), Is.True);
+                    Assert.That((flood.Center, flood.Radius), Is.EqualTo((new Vector3((float)x, 0f, -(float)z), (float)r)), s + " s: the room's circle");
+                    Assert.That(flood.AnyWater && flood.Water.Drawn, Is.True, s + " s");
+                    Assert.That(flood.Radius, Is.LessThan(was));
+                    was = flood.Radius;
+                }
+                Round(MatchPhase.Fight, 2, FIGHT, END, gun: 3, fightStart: FIGHT, closes: false);
+                At(FIGHT + 100 * 60, 2);
+                Assert.That(flood.AnyWater || flood.Water.Drawn, Is.False, "a room without it");
+            }
+            finally
+            {
+                flood?.Dispose();
+                map.Dispose();
+            }
+        }
+
+        /// The horn sounds once, as the room's flood starts to come, in the 1 vs 1 too; not for who comes back long after.
+        [Test]
+        public void TheHornSoundsOnceAsTheRoomsFloodStarts([Values(MatchMode.Solo, MatchMode.Duo)] MatchMode mode)
+        {
+            if (mode == MatchMode.Solo)
+                Solo();
+            else
+                Duo();
+            int Horns() => audio.Calls.FindAll(c => c == "Play " + WaterSounds.HORN + " -12").Count;
+            void At(uint now)
+            {
+                tick = now;
+                arena.Step(1f / 60f);
+            }
+            const uint FIGHT = 300, LONG = 110 * 60, NEXT = FIGHT + LONG + 600;
+            Round(MatchPhase.Fight, 1, FIGHT, FIGHT + LONG, gun: 3, fightStart: FIGHT);
+            for (uint s = 1; s < 20; s++)
+                At(FIGHT + s * 60);
+            Assert.That(Horns(), Is.Zero, "the hall is dry");
+            for (uint t = 0; t < 180; t++)
+                At(FIGHT + 20 * 60 + t);
+            Assert.That(Horns(), Is.EqualTo(1));
+            Round(MatchPhase.Prep, 2, FIGHT + LONG, NEXT, gun: 3);
+            At(NEXT - 60);
+            Round(MatchPhase.Fight, 2, NEXT, NEXT + LONG, gun: 3, fightStart: NEXT);
+            At(NEXT + 60 * 60);
+            At(NEXT + 60 * 60 + 1);
+            Assert.That(Horns(), Is.EqualTo(1), "a phone that was away while this round's came");
         }
 
         // ------------------------------------------------------------------ the pick

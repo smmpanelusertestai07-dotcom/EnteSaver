@@ -315,7 +315,7 @@ namespace WolfArena.Game
                 case "self":
                     return "by your own frag";
             }
-            return "in the zone";
+            return "in the flood";
         }
 
         // _conclude: the match is over (phase END): the most rounds won wins, level is a DRAW.

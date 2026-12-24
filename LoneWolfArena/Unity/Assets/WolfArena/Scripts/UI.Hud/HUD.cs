@@ -94,7 +94,7 @@ namespace WolfArena.UI.Hud
         /// An opponent who went down by itself: what out_banner says took them out.
         static readonly Dictionary<string, string> OUT_LINES = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["zone"] = "CAUGHT IN THE ZONE", ["fall"] = "DOWN FROM A FALL", ["self"] = "HIT BY THEIR OWN FRAG",
+            ["zone"] = "TAKEN BY THE FLOOD", ["fall"] = "DOWN FROM A FALL", ["self"] = "HIT BY THEIR OWN FRAG",
         };
         static readonly Dictionary<string, string> OUT_ICONS = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -736,7 +736,7 @@ namespace WolfArena.UI.Hud
         {
             switch (line)
             {
-                case "ZONE": return "THE ZONE";
+                case "ZONE": return "THE FLOOD";
                 case "FALL": return "A FALL";
                 case "SELF": return "YOUR OWN FRAG";
                 default: return line;
