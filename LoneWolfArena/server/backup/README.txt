@@ -276,5 +276,6 @@ DEPLOY (only on the owner's go; from server/backup; needs a Cloudflare login: np
      every Monday (npx wrangler d1 execute wolf-arena-backup --remote --command "...").
   Done on 21 Dec 2026: 1 to 4 (the ids are in the files). A later version of the Worker is step 4 alone:
   the database keeps its copies.
-  Rollback: npx wrangler rollback, or delete the Worker; the database wolf-arena-backup can simply be
+  Rollback: npx wrangler rollback <the version of before: npx wrangler deployments list; the last one is
+  what runs now>, or delete the Worker; the database wolf-arena-backup can simply be
   deleted too. Nothing here changes the money database or its schema.

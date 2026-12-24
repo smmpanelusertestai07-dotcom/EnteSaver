@@ -19,7 +19,16 @@ THE ORDER (the next step only when the check of the one before is good)
   What has to be so on the day strangers come stands on one page before step 0: SETTINGS FOR THE FIRST
   PUBLIC DAY.
   THE WAY BACK stands with each step. When more than one Worker has to go back: the one deployed last
-  goes first. The database never goes back.
+  goes first. The database never goes back. npx wrangler rollback always gets the version of step 0 b:
+  without one it goes to the version before the newest, and as every secret put makes a version too,
+  that may be the same new code once more.
+  WHAT WRANGLER ASKS is answered with yes: at a deploy, that the Worker was last changed through the
+  script API (23 Dec); at the migrations, that the database may be busy for a moment; at the first secret
+  of wa-diag, whether to make that Worker; at a rollback or a delete, whether one is sure, and that
+  secrets were put since.
+  AFTER EVERY DEPLOY npx wrangler deployments status, in the same folder, names the version just made.
+  When a deploy ends with an error after the word "Uploaded", the new code runs already, but its new
+  schedules are missing: the same command again.
 
 LIVE TODAY (23 Dec 2026, evening)
   wa-api     since 23 Dec, 12:19 IST: the server code of commit ac937342 (money v2 with the rule of
@@ -36,6 +45,8 @@ LIVE TODAY (23 Dec 2026, evening)
   wa-diag    not deployed; its database exists since 21 Dec.
   wa-match   not deployed.
   wa-watch   not deployed; it has no database yet.
+  Since 23 Dec, 23:46 IST the account is on Workers Paid. Each Worker that is live got a new version of the
+  same code then (only its time limit is a longer one): those are the versions that step 0 b shows.
   D1 wolf-arena: migrations 0001 to 0013.
   Everything newer in this tree waits for this list.
 
@@ -64,8 +75,9 @@ one sees that it is on. The step that is named says how it is done; the order is
                                         SEND COINS.
     paid_restore_wait_h      72         step 8. SEEN: after RESTORE COINS the same for making and joining
                                         a PAID ROOM; free matches go on.
-    signup_bonus             0          step 8, before max_accounts. SEEN: status; a new player begins
-                                        with 0 COINS.
+    signup_bonus             0          step 8, but set before step 5 already, whose deploy lets one
+                                        address make hundreds of accounts; and before max_accounts. SEEN:
+                                        status; a new player begins with 0 COINS.
     max_accounts             2000       step 8, once signup_bonus is 0. SEEN: status; HOME, PLAYERS: "of
                                         2,000 max". From about 1,400 players on look at LAST BACKUP too:
                                         it says when a copy could not hold them all (backup/README.txt
@@ -96,17 +108,25 @@ one sees that it is on. The step that is named says how it is done; the order is
    npx wrangler login. Every command is run in LoneWolfArena/server when no other folder is named)
   a. The commit to deploy is on main with its checks green, git status shows nothing changed, and npm
      test passes whole.
-  b. npx wrangler deployments list     in server/, pay/, admin/ and backup/. Note the version each one
-                                       runs now: it is the way back.
+  b. npx wrangler deployments status   in server/, pay/, admin/ and backup/. Note the version each one
+                                       runs now: it is the way back. (deployments list begins with the
+                                       oldest: what runs now stands last.)
      npx wrangler secret list          in the same folders (it shows names only).
+     npx wrangler versions view <that version>
+                                       in the same folders: the variables of what runs. One that stands in
+                                       the dashboard and not in that folder's wrangler.toml is gone after
+                                       the deploy: into the file and on main first, or it may go.
   c. npx wrangler d1 migrations list wolf-arena --remote
                                        names the files of step 2, and no older one.
   d. npx wrangler d1 time-travel info wolf-arena
                                        note the bookmark: the database of this minute. Cloudflare keeps
-                                       it for 7 days (30 on Workers Paid). Only the owner may ask for it
+                                       it for 30 days (Workers Paid). Only the owner may ask for it
                                        back: everything that came after it would be gone.
   e. npx wrangler d1 execute wolf-arena --remote --command="$(cat tools/check_bought.sql)"
                                        must say off 0.
+     npx wrangler d1 execute wolf-arena --remote --command="$(cat tools/check_money.sql)"
+                                       every number whose name ends with _off must be 0: each balance is
+                                       the sum of its ledger rows, and no coin was made or lost.
   f. The admin panel: no paid room is under way (ROOMS) and no payout half done (WITHDRAWALS). Note the
      numbers of HOME and the values of SETTINGS.
   g. node tools/outside.mjs seal <the public key> <a folder> --live     in backup/
@@ -116,14 +136,16 @@ one sees that it is on. The step that is named says how it is done; the order is
   Is anything not as LIVE TODAY says: stop, and this list is made again.
 
 1. THE BACKUP SERVER FIRST (wa-backup, in backup/)
-  Before the database grows: this version knows the new tables (one it does not know it would copy whole
-  every week), keeps the money whatever else does not fit into a copy, and leaves out what no copy may
-  keep (backup/README.txt WHAT IS COPIED).
+  Before the database grows, and never left out: the version of before reads every table it finds and ends
+  with an error on one of step 2 (0024), so from step 2 on it makes no copy at all. This version knows the
+  new tables, keeps the money whatever else does not fit into a copy, and leaves out what no copy may keep
+  (backup/README.txt WHAT IS COPIED).
   DO     npx wrangler deploy
   CHECK  npx wrangler d1 execute wolf-arena-backup --remote --command "SELECT run, day, state FROM backup_runs ORDER BY run DESC LIMIT 3"
          The newest copy is 'ok' and at most 7 days old. The next one comes by itself on Sunday, 02:53
          IST: look that morning that it came. From step 7 on HOME shows it.
-  BACK   npx wrangler rollback. The copies stay.
+  BACK   Before step 2: npx wrangler rollback <the version of step 0 b>. The copies stay. After step 2 it
+         stays too, whatever else goes back: a fault in it is met with a newer version.
 
 2. THE DATABASE
   DO     npx wrangler d1 migrations apply wolf-arena --remote
@@ -153,7 +175,7 @@ one sees that it is on. The step that is named says how it is done; the order is
          column with a default. The Workers that are live today work on with all of them: the tests of
          the commit that wa-api runs, 691 with the panel's, the webhook's, the relay's and the download
          site's, passed on a database with 0014 to 0021 (23 Dec). 0022 to 0025 are new tables only,
-         which no Worker of today reads.
+         which of the Workers of today the backup server alone reads: that is why step 1 comes first.
          Always before the new Workers, which answer an error to what they cannot read: without 0019
          the lobby and the paid rooms, without 0014 the reports and every new paid room and match,
          without 0015 and 0021 gifts and recovery codes, without 0025 the reinstall copies, without 0016
@@ -164,9 +186,11 @@ one sees that it is on. The step that is named says how it is done; the order is
          A migration that is merged later goes in with the same command; its line is added here first.
   CHECK  npx wrangler d1 migrations list wolf-arena --remote     nothing is left to apply
          https://wa-api.wolfarena.workers.dev/v1/status          still answers 200
-         step 0 e again                                          off 0
-  BACK   Nothing has to go back: the new tables and columns do not disturb the Workers of today. Should a
-         file stop with an error, that file alone is undone, and those before it stay: stop there.
+         step 0 e again                                          off 0, and every _off 0
+  BACK   Nothing has to go back: the new tables and columns do not disturb the Workers of today, once the
+         backup server is the one of step 1. Should a file stop with an error, that file alone is undone,
+         and those before it stay: stop there. The Workers of today work on meanwhile. Once it is repaired
+         the same command goes on with it.
          (wa-pay's own migrations, pay/migrations, have nothing new.)
 
 3. THE SECRETS
@@ -221,26 +245,30 @@ one sees that it is on. The step that is named says how it is done; the order is
          npx wrangler secret list names DIAG_IP_KEY.
          And with every build that goes out, before it does: diag/README.txt DEPLOY step 6. Without it the
          new build's crash reports wait on the phones.
-  BACK   npx wrangler delete, in diag/: nothing else needs it, and its database stays.
+  BACK   npx wrangler delete, in diag/: nothing else needs it, and its database stays. The secret goes with
+         the Worker: forward again is this whole step, with a new DIAG_IP_KEY.
 
 5. THE GAME SERVER (wa-api, in LoneWolfArena/server)
          [vars] of wrangler.toml: TEST_MODE "false" and MAX_ACCOUNTS "100" stay. WITHDRAW_AUTO_RETURN and
          CREDIT_ON_RETURN are not in it before step 12, MATCH_CF_URL and MATCH_NODE_URL not before step
          10.
+         First the owner sets WELCOME BONUS (signup_bonus) to 0, in the panel of today: API_LIMITS works
+         from this deploy on, and one address may then make hundreds of new accounts a day.
   DO     npx wrangler deploy
   CHECK  - https://wa-api.wolfarena.workers.dev/v1/status answers 200. Its cfg has the new settings, as
            the server starts with them: paid_sizes [1, 2, 4], match_open true, adult_only false, notes
            false, support false, paid_min_version "", buy_day_max_inr 0. The settings that were there are
            as before.
-         - Step 0 e again: off 0.
+         - Step 0 e again: off 0, and every _off 0.
          - After 10 minutes the dashboard (Workers & Pages, wa-api) shows runs of both cron schedules,
            none with an error. In its log no "wa-api sweep" line says that a part failed, and a line that
            counts failures says 0 failed. An event that the code wrote carries no address of a request,
            no header and no IP.
          - A phone with the old game and an account of before: the lobby, the COINS page and the list of
            rooms open.
-  BACK   npx wrangler rollback <the version of step 0 b>. It asks when a secret was put since: yes. Before
-         the next deploy npx wrangler secret list has to name all of step 3 again.
+  BACK   npx wrangler rollback <the version of step 0 b>. It asks when a secret was put since: yes.
+         While that version runs, wrangler takes no secret put. Forward again is npx wrangler deploy;
+         after it npx wrangler secret list has to name all of step 3, and what is missing is put then.
          What was written meanwhile stays right: an order credited by hand stays paid, and a recovery
          code made meanwhile is found.
          ONCE THE NEW GAME IS OUT (step 11) THIS WAY BACK IS CLOSED: the version before does not know its
@@ -249,28 +277,33 @@ one sees that it is on. The step that is named says how it is done; the order is
 
 6. THE PAYMENT WEBHOOK (wa-pay, in pay/)
   DO     npx wrangler deploy
-  CHECK  https://wa-pay.wolfarena.workers.dev/ answers 200 with "service": "wa-pay". The next order that
-         is paid turns PAID in the panel by itself.
-  BACK   npx wrangler rollback. No payment is lost meanwhile: wa-api's cron asks TranzUPI about every open
-         order.
+  CHECK  https://wa-pay.wolfarena.workers.dev/ answers 200 with "service": "wa-pay", as before: only npx
+         wrangler deployments status tells the new version from the old one. The next order that is paid
+         turns PAID in the panel by itself.
+  BACK   npx wrangler rollback <the version of step 0 b>. No payment is lost meanwhile: wa-api's cron asks
+         TranzUPI about every open order.
 
 7. THE ADMIN PANEL (wa-admin, in admin/)
   DO     ADMIN_TOTP_KEY and ADMIN_MINT_DAY_MAX (step 3), then npx wrangler deploy
          Then the owner himself, before anything else in it: ADMIN > TWO-STEP LOGIN > the password once
          more > the setup key into an authenticator app (time-based codes, 6 digits) > the code it shows.
-         From the next login on, the panel asks for a code after the password. A lost phone: a new
-         ADMIN_TOTP_KEY (step 3), and the next right password logs in without a code.
-  CHECK  - The private link shows LOG IN. The address without it, and any other path, is 404.
+         From the next login on, the panel asks for a code after the password. A code is good once: the
+         next login waits for the next one, 30 seconds at most. A lost phone: a new ADMIN_TOTP_KEY (step
+         3), and the next right password logs in without a code, with TWO-STEP LOGIN off from then on.
+  CHECK  - In a browser that is not logged in the private link shows LOG IN. The address without it, and
+           any other path, is 404.
          - The first login needs the name and the password alone. HOME shows LAST BACKUP with the day of
            step 1; ORDERS, WITHDRAWALS, SUPPORT, ROOMS, GIFTS, REPORTS and SETTINGS open.
          - Once the panel's code has written a log line (it does only when something is wrong): its event
            in Workers Logs carries no address of a request, as that would hold the private link. If it
            does: enabled = false in admin/wrangler.toml, and deploy again (README.txt ADMIN PANEL, CHECK).
-  BACK   npx wrangler rollback. The login is the password alone again and the new pages are gone. An order
-         closed with CREDIT THIS ORDER or SETTLED WITH ADD stays paid; nothing credits it a second time.
+  BACK   npx wrangler rollback <the version of step 0 b>. The login is the password alone again and the new
+         pages are gone. An order closed with CREDIT THIS ORDER or SETTLED WITH ADD stays paid; nothing
+         credits it a second time.
 
 8. THE FIRST SETTINGS (the panel, SETTINGS: each works within about 30 s, without a deploy)
-         The update itself changes no setting. Right after step 7, and before one player has the new game:
+         The update itself changes no setting. Right after step 7, and before one player has the new game.
+         One person sets them: of two at the same moment the last one counts, and the other is not told.
   DO     SET THESE ("private": the private notes have the number)
     paid_same_app            on        PAID ROOMS: SAME APP ONLY. Needed on day one: a paid room is for
                                        players of one game; the old and the new one cannot meet.
@@ -287,7 +320,7 @@ one sees that it is on. The step that is named says how it is done; the order is
     gift_hold_h              private   BOUGHT COINS WAIT
     gift_min_age_d           private   NEW ACCOUNT WAIT
     gift_receive_max         private   MOST COINS A PLAYER GETS A DAY
-    signup_bonus             0         WELCOME BONUS: none. Always before the next one.
+    signup_bonus             0         WELCOME BONUS: none, since step 5. Always before the next one.
     max_accounts             2000      PLAYER LIMIT, for a public link. While one address may make hundreds of
                                        new accounts (API_LIMITS, step 3), WELCOME BONUS stays at 0.
          LEAVE THESE as the server starts with them, until the step that is named
@@ -323,12 +356,14 @@ one sees that it is on. The step that is named says how it is done; the order is
     chat_keep_h              as today  CHAT KEPT FOR
   CHECK  SETTINGS shows these values, HOME marks NEW ONLINE MATCHES as off, and the cfg of /v1/status says
          paid_sizes [1], match_open false, signup_bonus 0 and max_accounts 2000.
-  BACK   The value of before, or RESET beside it: the servers follow within about 30 s.
+  BACK   The value of before, or RESET beside it, from the last row up to the first: the servers follow
+         within about 30 s. WELCOME BONUS stays 0 while API_LIMITS lets one address make hundreds of
+         accounts. Once the new game is out (step 11) these values stay.
 
 9. THE WATCH (20 minutes, read only, by somebody who did not deploy)
-  Every balance is the sum of its ledger rows; the open orders and the paid rooms move on; both cron
-  schedules run without an error; no Worker shows errors in its metrics. Once more the next morning, and
-  on Sunday the weekly copy.
+  Every balance is the sum of its ledger rows (step 0 e, both commands); the open orders and the paid
+  rooms move on; both cron schedules run without an error; no Worker shows errors in its metrics. Once
+  more the next morning, and on Sunday the weekly copy.
   From then on a program goes on with it, day and night: wa-watch, on a yes of its own. It only reads the
   databases and asks the addresses, and has a database of its own. How it is put online, and its way back:
   watch/README.txt, PUTTING IT ONLINE.
@@ -341,17 +376,21 @@ one sees that it is on. The step that is named says how it is done; the order is
             machine's environment, and https in front of it; house/HOUSE.txt is the kit for a rented machine.
             On both, DUEL_GUN (no secret) says who picks the gun of a quick 1 v 1: README.txt MATCH SERVER.
          b. wa-api gets the same keys, and AC_RULES (wa-admin too). In its wrangler.toml the binding MATCH
-            and MATCH_CF_URL for wa-match, MATCH_NODE_URL for the machine; then npx wrangler deploy.
+            and MATCH_CF_URL for wa-match, MATCH_NODE_URL for the machine; then npx wrangler deploy. The
+            change of wrangler.toml is on main first: a later deploy without it takes the host away again.
          c. With wa-match: room_pass on. It makes no match without it.
             With our own machine: MATCH SERVER (match_host) on OWN MACHINE, once it has joined. While it is
             the only one that changes nothing; with wa-match beside it, it says which makes the new matches.
          d. NEW ONLINE MATCHES (match_open) on, and at once the check.
   CHECK  Two phones of our own, on two networks, play a free match to its end; each of them loses its line
          once and comes back. Both show the same result. Then a paid room of the two: the fees go, the
-         prize comes, and TRANSACTIONS shows both right.
-  BACK   NEW ONLINE MATCHES off, and wait until the matches under way are over, 45 minutes at most. Then
-         wa-api is deployed without the way to that host. The same two moments come before any work on the
-         host: an update, a move to another one.
+         prize comes, and TRANSACTIONS shows both right. (The free match first: a ticket key that does not
+         fit shows only there. The host lets nobody in, and a paid room gives its fees back after 5
+         minutes.)
+  BACK   NEW ONLINE MATCHES off, and wait until the matches under way are over, 45 minutes at most (ROOMS
+         shows the paid ones; of the free ones only the host itself knows). Then wa-api is deployed
+         without the way to that host, which is out of wrangler.toml on main first. The same two moments
+         come before any work on the host: an update, a move to another one.
 
 11. THE HOUR THE NEW GAME GOES OUT (a yes of its own; steps 0 to 10 are done)
          Before it: the players of the old game have been told, outside the game, to write their RECOVERY
@@ -365,18 +404,21 @@ one sees that it is on. The step that is named says how it is done; the order is
          b. When the old game is to end: first update_url, a page of the download site (the old game opens
             no other) that leads to the new game; then min_version_code, a number above the old game's 32
             and not above the new game's own version code.
-         c. relay_signed_door on, after b and once few phones still have the old game: they get no line
-            then (design/SERVER.txt THE RELAY, THE OWNER'S LIST).
+         c. relay_signed_door on, after b and once few phones still have the old game: they get no new line
+            then, and one that is open stays until it breaks (design/SERVER.txt THE RELAY, THE OWNER'S
+            LIST).
          d. INBOX MESSAGES (notes) on: the new game shows them (README.txt THE INBOX). On any money error
             off again, at once.
          e. SUPPORT IN THE GAME (support) on, once somebody looks at the panel's page SUPPORT every day
             (README.txt SUPPORT). The website's help can name it from then on: SITE.txt part 3, point 7.
-  CHECK  The new game on a phone that never had it: an account, the lobby, a free match, a paid room made
-         and closed again (the fee is back). The old game says that a new version is out.
-  BACK   paid_min_version "", min_version_code 0, relay_signed_door off, notes off, support off, each within
-         about 30 s (with support off the website's help must not name it: the same point 7). recovery_keyed
-         off makes plain codes again; those made meanwhile work as long as REC_KEY is there. wa-api itself
-         only goes forward from now on (step 5).
+  CHECK  The new game, the very file that goes out, on a phone that never had it: an account, the lobby, a
+         free match, a paid room made and closed again (the fee is back). The version name of a test build
+         counts as older than the release's: for it paid rooms are shut from a. on. The old game says that
+         a new version is out.
+  BACK   paid_min_version "", min_version_code 0, update_url as in step 0 f, relay_signed_door off, notes
+         off, support off, each within about 30 s (with support off the website's help must not name it:
+         the same point 7). recovery_keyed off makes plain codes again; those made meanwhile work as long
+         as REC_KEY is there. wa-api itself only goes forward from now on (step 5).
 
 12. LATER, ONE AT A TIME (each on the owner's word)
     adult_only on              once the game asks "18 or older" and tells the server
@@ -386,13 +428,15 @@ one sees that it is on. The step that is named says how it is done; the order is
     relay_replay_check on      any day (design/SERVER.txt THE RELAY, THE REPLAY CHECK)
     paid_sizes 2 and 4         once the owner opens paid team rooms
     WITHDRAW_AUTO_RETURN and CREDIT_ON_RETURN "true"
-                               variables of wa-api, so with a deploy: once this wa-admin is live and the
-                               owner works with I AM PAYING THIS NOW and REFUNDED BY UPI
+                               variables of wa-api, so with a deploy, and in wrangler.toml on main first (a
+                               later deploy without them switches them off): once this wa-admin is live and
+                               the owner works with I AM PAYING THIS NOW and REFUNDED BY UPI
                                (design/SERVER.txt CONSTANTS says what each does)
 
 13. WHAT CHANGES AT ONCE (with the settings of step 8)
   For the players, who still have the old game
-    - A gift can send only coins that were bought on this account (README.txt MONEY SAFETY).
+    - A gift can send only coins that were bought on this account (README.txt MONEY SAFETY). Neither game
+      has a button for gifts yet.
     - After RESTORE COINS an account waits 72 hours before it withdraws, sends COINS or goes into a PAID
       ROOM. Free matches go on.
     - A new player begins with 0 COINS.
@@ -437,7 +481,6 @@ one sees that it is on. The step that is named says how it is done; the order is
   - This list as it stands: yes or no.
   - The numbers that the private notes have for steps 3 and 8: as they are there, or others.
   - The values of SETTINGS FOR THE FIRST PUBLIC DAY: as they stand there, or others.
-  - Workers Paid before the link is public: README.txt LIMITS TO KEEP IN MIND says which of the free plan's
-    limits count, the private notes have the numbers.
+  - Workers Paid: done on 23 Dec. Its monthly payment and a budget alert are the owner's to set.
   - TRANZUPI_HOOK_TOKEN now or later.
   - Where the match server runs, the day of step 10 and the hour of step 11.

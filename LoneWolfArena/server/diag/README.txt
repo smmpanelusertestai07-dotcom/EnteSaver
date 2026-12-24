@@ -130,5 +130,7 @@ DEPLOY (only on the owner's go; from server/diag; needs a Cloudflare login: npx 
      ../../tools/version_codes.txt, the same code is NEWEST in src/diag.js (npm test fails until it
      is), and wa-diag is deployed with it. Until then its reports get 503 and the phones keep them,
      but for 7 days at most.
-  Rollback: npx wrangler rollback (the Worker before), or delete the Worker and the database
+  Rollback: npx wrangler rollback <the version of before: npx wrangler deployments list, the last one is
+  what runs now; without a version a secret put since makes it the same code again>, or delete the Worker
+  (its DIAG_IP_KEY goes with it) and the database
   wa-diag: nothing else depends on them (the admin page then says CRASH SERVER NOT SET UP).
