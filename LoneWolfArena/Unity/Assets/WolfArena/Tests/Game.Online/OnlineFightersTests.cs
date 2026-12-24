@@ -904,6 +904,36 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(mate.Calls, Has.Member("PlayThrow"), "throw_grenade: play_throw");
         }
 
+        /// <summary>The room ends a reload with the knock-down: nobody's hands go on loading while he crawls.</summary>
+        [Test]
+        public void AKnockDownEndsTheReloadThatIsDrawn()
+        {
+            DuoFighting();
+            others.Add(O(1, 2, 0));
+            Frame();
+            FakeModel mate = Model(1), own = Model(0);
+            others[0] = O(1, 2, 0, Up | OtherFlags.Reloading);
+            me.Reload = 1200;
+            Frame();
+            Assert.That(mate.Calls, Has.Member("PlayReload"));
+            Assert.That(own.Calls, Has.Member("PlayReload"));
+            others[0] = O(1, 2, 0);
+            me.Reload = 0;
+            Frame();
+            Assert.That(mate.Calls, Has.No.Member("StopReload"), "loaded: the motion ends by itself");
+            Assert.That(own.Calls, Has.No.Member("StopReload"));
+            others[0] = O(1, 2, 0, Up | OtherFlags.Reloading);
+            me.Reload = 1200;
+            Frame();
+            others[0] = O(1, 2, 0, Up | OtherFlags.Knocked, hp: 100);
+            me.Reload = 0;
+            me.Flags = MeFlags.Alive | MeFlags.OnFloor | MeFlags.Knocked;
+            Frame();
+            Frame();
+            Assert.That(Count(mate.Calls, "StopReload"), Is.EqualTo(1), "a team-mate");
+            Assert.That(Count(own.Calls, "StopReload"), Is.EqualTo(1), "the player");
+        }
+
         // ------------------------------------------------------------------ the run
 
         [Test]
@@ -1215,6 +1245,33 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(fighters.OwnFacing, Is.EqualTo("aim"), "0.2 s after: still along the aim");
             Frame();
             Assert.That(fighters.OwnFacing, Is.EqualTo("run"), "0.5 s after, past FACE_RUN_DELAY: where it runs again");
+        }
+
+        /// <summary>The first bullet leaves about 8 pictures (at 60 a second) after the finger.</summary>
+        [TestCase(-1f, 0f)]
+        [TestCase(1f, 0f)]
+        [TestCase(0.7f, -0.7f)]
+        [TestCase(0f, -1f)]
+        public void AShotHasTheRunningPlayersBodyOnTheAimInTimeForItsFirstBullet(float x, float y)
+        {
+            DuoFighting();
+            session.Wish.Yaw = 0.4;
+            session.Wish.MoveX = x;
+            session.Wish.MoveY = y;
+            for (int i = 0; i < 60; i++)
+                Frame(1f / 60f);
+            Assert.That(fighters.OwnFacing, Is.EqualTo("run"));
+            Assert.That(Math.Abs(fighters.OwnBodyTurn), Is.GreaterThan(1.5), "he runs another way than he looks");
+            double before = fighters.OwnBodyTurn;
+            arena.Controls.SetFiring(true);
+            Frame(1f / 60f);
+            Assert.That(Math.Abs(GMath.Wrapf(fighters.OwnBodyTurn - before, -Math.PI, Math.PI)), Is.LessThan(0.35), "he comes round to it: no jump");
+            for (int i = 1; i < 8; i++)
+                Frame(1f / 60f);
+            Assert.That(Math.Abs(fighters.OwnBodyTurn), Is.LessThan(0.5), "on the aim, or nearly, when the bullet leaves");
+            Frame(1f / 60f);
+            Frame(1f / 60f);
+            Assert.That(fighters.OwnBodyTurn, Is.EqualTo(0.0).Within(1e-9));
         }
 
         [Test]
@@ -2493,6 +2550,7 @@ namespace WolfArena.Game.Online.Tests
                 Say("PlayReload");
             }
 
+            public void StopReload() => Say("StopReload");
             public void PlayHeal(bool on) => Say(on ? "PlayHeal 1" : "PlayHeal 0");
 
             public void PlaySwap(string modelName, float seconds)

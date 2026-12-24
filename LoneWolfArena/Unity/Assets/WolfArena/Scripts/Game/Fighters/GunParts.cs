@@ -97,8 +97,13 @@ namespace WolfArena.Game
             return i;
         }
 
+        // (a tenth of a millimetre over the box: some boxes end exactly where the part ends, and the way into the gun's frame
+        // is rounded another way from gun to gun)
         static bool Within(Vector3 p, GVec3 min, GVec3 max) =>
-            p.x >= min.x && p.x <= max.x && p.y >= min.y && p.y <= max.y && p.z >= min.z && p.z <= max.z;
+            p.x >= min.x - Edge && p.x <= max.x + Edge && p.y >= min.y - Edge && p.y <= max.y + Edge
+            && p.z >= min.z - Edge && p.z <= max.z + Edge;
+
+        const float Edge = 0.0001f;
 
         // a mesh of these triangles alone, moved by `to`, and with `load` the box he has in his hand besides, painted as the gun
         // is at `paint`

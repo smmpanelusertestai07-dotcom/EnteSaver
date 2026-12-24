@@ -180,6 +180,27 @@ namespace WolfArena.App.Tests
             Assert.That(player.Spectating, Is.SameAs(arena.SlotFighter(3)), "NEXT");
         }
 
+        /// <summary>Not Godot's, which saves all settings with the pick: the file is written when the round is over (KeptPick,
+        /// ArenaTeamRoundsTests), or here, as the match is left before that.</summary>
+        [UnityTest]
+        public IEnumerator AMatchLeftInItsRoundHasThePlayersPickInTheFile()
+        {
+            folder = PlatformTestKit.NewFolder();
+            var files = new FileStore(folder, new Log());
+            var game = new GameState(files, null, null, null);
+            game.LoadAll();
+            Services.Register(game);
+            TeamArenaEntry entry = null;
+            yield return LoadTheScene(e => entry = e);
+            entry.Arena.OnTeamWeaponPicked("sg");
+            Assert.That(game.Settings["last_pick"], Is.EqualTo("sg"));
+            yield return OwnScene.Only("TeamArenaSceneTests.Left");
+            Assert.That(entry == null, Is.True, "the match's scene is gone");
+            var next = new GameState(files, null, null, null);
+            next.LoadAll();
+            Assert.That(next.Settings["last_pick"], Is.EqualTo("sg"), "the panel stands on it after the app's next start");
+        }
+
         [UnityTest]
         public IEnumerator TheBotsWearOutfitsOnlyTheOtherTeamIsOutlinedAndTheReviverKneels()
         {

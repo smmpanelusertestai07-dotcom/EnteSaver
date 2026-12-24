@@ -50,12 +50,20 @@ namespace WolfArena.Game.Tests
             GraphicsLevels.Scale3D = scale3D;
         }
 
-        GameState NewGame()
+        GameState NewGame(IFileStore files = null)
         {
-            var game = new GameState(new EmptyFiles(), null, null, log);
-            game.LoadAll();         // (a running game's settings: the pick saves last_pick, save_settings)
+            var game = new GameState(files ?? new EmptyFiles(), null, null, log);
+            game.LoadAll();         // (a running game's settings: the pick is kept as last_pick)
             Services.Register(game);
             return game;
+        }
+
+        // the gun the pick panel stands on after the app's next start
+        string PickAtTheNextStart(IFileStore files)
+        {
+            var next = new GameState(files, null, null, log);
+            next.LoadAll();
+            return GV.Str(next.Settings.Get("last_pick"));
         }
 
         Arena NewArena(IHud hud) => Arena.Create(parent.transform, new GreyboxMap(), GreyboxMap.NewMotionWorld(), camera, hud, false);
@@ -166,6 +174,61 @@ namespace WolfArena.Game.Tests
             arena.PrepLeft = 2.0;
             arena.OnWeaponPicked("ak");
             Assert.That(arena.PrepLeft, Is.EqualTo(2.0), "a late pick makes nothing longer");
+        }
+
+        /// <summary>Not Godot's, which saves all settings with the pick, just before the fight (KeptPick).</summary>
+        [Test]
+        public void APickIsWrittenOnceItsRoundIsOver()
+        {
+            var files = new KeptFiles();
+            GameState game = NewGame(files);
+            Arena arena = NewArena(new MatchHud());
+            int before = files.Written(GameState.SETTINGS_PATH), told = 0;
+            game.SettingsChanged += () => told++;
+            arena.OnWeaponPicked("sg");
+            Assert.That(game.Settings["last_pick"], Is.EqualTo("sg"), "kept at once");
+            arena.PrepLeft = 0.5 * FighterMotion.Dt;
+            arena.Tick(FighterMotion.Dt);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            Assert.That(files.Written(GameState.SETTINGS_PATH), Is.EqualTo(before), "no settings written as the fight begins");
+            Assert.That(told, Is.Zero, "nor all of them applied again");
+
+            arena.EndRound(arena.Player);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Break));
+            Assert.That(files.Written(GameState.SETTINGS_PATH), Is.EqualTo(before + 1), "both stand still: written");
+            Assert.That(PickAtTheNextStart(files), Is.EqualTo("sg"));
+            arena.AppPaused();
+            Assert.That(files.Written(GameState.SETTINGS_PATH), Is.EqualTo(before + 1), "once");
+            Assert.That(told, Is.Zero, "no other setting changed: nobody is told");
+        }
+
+        [Test]
+        public void TheSameGunAgainIsNotWritten()
+        {
+            var files = new KeptFiles();
+            GameState game = NewGame(files);
+            game.Settings["last_pick"] = "smg";
+            Arena arena = NewArena(new MatchHud());
+            int before = files.Written(GameState.SETTINGS_PATH);
+            arena.PrepLeft = 0.5 * FighterMotion.Dt;
+            arena.Tick(FighterMotion.Dt);
+            Assert.That(arena.PickedWeapon, Is.EqualTo("smg"), "no pick by the fight's start: the gun picked last");
+            arena.EndRound(arena.Player);
+            Assert.That(files.Written(GameState.SETTINGS_PATH), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void AnAppThatGoesAwayInTheRoundHasThePickInItsFile()
+        {
+            var files = new KeptFiles();
+            NewGame(files);
+            Arena arena = NewArena(new MatchHud());
+            arena.OnWeaponPicked("sg");
+            arena.AppPaused();
+            Assert.That(PickAtTheNextStart(files), Is.EqualTo("sg"), "to the background");
+            arena.OnWeaponPicked("sniper");
+            typeof(Arena).GetMethod("OnApplicationQuit", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(arena, null);
+            Assert.That(PickAtTheNextStart(files), Is.EqualTo("sniper"), "closed");
         }
 
         [Test]

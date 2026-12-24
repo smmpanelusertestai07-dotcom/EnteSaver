@@ -668,6 +668,9 @@ namespace WolfArena.Game
         /// <summary>play_reload(seconds): the gun loaded in its own way in the weapon's reload time.</summary>
         public void PlayReload(float seconds) => Locomotion.PlayReload(seconds, Now());
 
+        /// <summary>A reload is given up with nothing else in the hands (a knock-down): the gun goes on from where it is.</summary>
+        public void StopReload() => Locomotion.StopReload();
+
         /// <summary>play_heal(on): the heal's loop on the upper body, the kit in the left hand, the gun on the back.</summary>
         public void PlayHeal(bool on)
         {

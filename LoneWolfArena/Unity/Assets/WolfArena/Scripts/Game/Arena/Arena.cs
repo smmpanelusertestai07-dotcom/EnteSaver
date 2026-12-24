@@ -377,6 +377,7 @@ namespace WolfArena.Game
 
         void OnDestroy()
         {
+            keptPick.Write();                   // (the match left before its round was over)
             // _exit_tree: the ambience off; then the map goes with the arena (Godot frees it with its node tree; Unity
             // keeps its meshes, materials, look and navigation until MapBuilder.Dispose), and with it the minimap
             setup?.Leave();
@@ -1177,6 +1178,7 @@ namespace WolfArena.Game
         int cooldownsRound = -1, cooldownsPicks = -1;
         static readonly IReadOnlyList<bool> NoStrip = Array.AsReadOnly(new bool[0]);
         readonly List<string> botFree = new List<string>();
+        readonly KeptPick keptPick = new KeptPick();        // this player's own pick, until its file has it (a team match's too)
         double botPickT = -1.0;         // _bot_pick_t: the bot's pick in (s), offline, while it picks this prep's gun
 
         // The pick panel Repick opened is up (hud.panels.pick_open, which the arena cannot ask: IHud has no such member):
@@ -1254,7 +1256,8 @@ namespace WolfArena.Game
 
         /// <summary>
         /// arena.gd _on_weapon_picked(id): this phone's player picked (or the pick timer ran out on its turn): the legal
-        /// gun, kept as the setting last_pick (saved), and every fighter gets it (_apply_pick).
+        /// gun, kept as the setting last_pick (KeptPick: its file is written when the round is over), and every fighter gets
+        /// it (_apply_pick).
         /// </summary>
         public void OnWeaponPicked(string id)
         {
@@ -1262,11 +1265,7 @@ namespace WolfArena.Game
             if (id == null || !Weapons.DEFS.ContainsKey(id))
                 id = Weapons.DEFAULT_PICK;
             id = LegalPick(id);
-            if (Services.TryGet<GameState>(out var game))
-            {
-                game.Settings["last_pick"] = id;
-                game.SaveSettings();
-            }
+            keptPick.Set(id);
             ApplyPick(id);
             PickIsOver();
             NetPicked(id);                      // online: the pick to the other phone ("pick")

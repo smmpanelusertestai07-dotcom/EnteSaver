@@ -287,8 +287,8 @@ namespace WolfArena.Core.Rules.Character
             return false;
         }
 
-        // a reload is given up: something else needs the hands
-        void StopReload()
+        /// <summary>A reload is given up: something else needs the hands, or he is down.</summary>
+        public void StopReload()
         {
             if (Tree.ShotActive(CharacterAnimTree.ShotReload))
                 Tree.FadeOut(CharacterAnimTree.ShotReload);

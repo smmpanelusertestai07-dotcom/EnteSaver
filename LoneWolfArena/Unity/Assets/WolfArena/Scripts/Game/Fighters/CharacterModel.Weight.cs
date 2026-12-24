@@ -36,7 +36,7 @@ namespace WolfArena.Game
         // on his way there, a quarter turn in 80 ms, his gun pointing the way he faces (his shots leave from the aim's muzzle
         // all the same). Only a fighter who is hit where he is drawn (Posed: his zones stand on the drawn bones); the way
         // another phone's man faces is his room's.
-        const float ComesRound = 20f;                           // rad/s (a run's own turns: at most 14)
+        internal const float ComesRound = 20f;                  // rad/s (a run's own turns: at most 14)
 
         float behind;                                           // how far he is still behind the way he was turned (degrees, + = to his right)
         double twisted;                                         // how far his chest and his head look round (Twist) as drawn

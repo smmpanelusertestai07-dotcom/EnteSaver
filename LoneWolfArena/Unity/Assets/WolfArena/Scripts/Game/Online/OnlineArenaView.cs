@@ -20,7 +20,7 @@
 //                         team match's first enemy
 // THE PICK (design/MATCH_SERVER.txt PICK, ROUND's gun, picker and pick mask; arena.gd _start_prep and team_arena.gd's):
 //   - a team match: every fighter picks in the PREP ("EVERY FIGHTER PICKS A GUN"), the panel on the player's last_pick,
-//     PREP - 1 s, no cooldowns; a pick (or the panel's time out) saves last_pick and goes as PICK (picking again before
+//     PREP - 1 s, no cooldowns; a pick (or the panel's time out) keeps last_pick and goes as PICK (picking again before
 //     the fight is the room's rule too);
 //   - the 1 vs 1: the round's picker picks (the panel on preselected_pick(), the guns on cooldown marked, the rounds'
 //     strip); the other one watches ("<NAME> IS PICKING THE WEAPON", then "<NAME> PICKED: <GUN>"); a round that keeps its
@@ -257,6 +257,7 @@ namespace WolfArena.Game.Online
         // the pick
         int sentRound = -1;             // the round of the last PICK sent
         int sentGun = -1;               // its weapon index (-1: none, or the room refused it)
+        readonly KeptPick keptPick = new KeptPick();    // the player's own pick, until its file has it
         bool pickPanel;                 // the pick panel (or the watching one) is open this PREP
         bool covered;                   // the match is under its cover (Covered)
         bool pickWaits;                 // this PREP's pick waits for the cover to go
@@ -458,6 +459,7 @@ namespace WolfArena.Game.Online
 
         void OnDestroy()
         {
+            keptPick.Write();               // (the match left before its round was over)
             if (Hud != null && onPause != null)
                 Hud.PausePressed -= onPause;
             if (bound != null)
@@ -778,6 +780,7 @@ namespace WolfArena.Game.Online
             roundEnded = true;
             roundWon = won;
             SoloBanner();
+            keptPick.Write();               // (nobody moves now)
             if (decided)
                 return;
             if (won)
@@ -978,7 +981,7 @@ namespace WolfArena.Game.Online
 
         // ------------------------------------------------------------------ the pick
 
-        // the player's pick (or the panel's time out): last_pick saved, PICK to the room (team_arena.gd and arena.gd
+        // the player's pick (or the panel's time out): last_pick kept (KeptPick), PICK to the room (team_arena.gd and arena.gd
         // _on_weapon_picked)
         void Picked(string id)
         {
@@ -987,11 +990,7 @@ namespace WolfArena.Game.Online
                 id = Array.IndexOf(Pickable, id) >= 0 ? id : OnlineGuns.DEFAULT_PICK;
             else
                 id = LegalPick(OnlineGuns.Of(id) != null ? id : OnlineGuns.DEFAULT_PICK);
-            if (Services.TryGet(out GameState game))
-            {
-                game.Settings["last_pick"] = id;
-                game.SaveSettings();
-            }
+            keptPick.Set(id);
             SendPick(id);
         }
 
@@ -1848,6 +1847,7 @@ namespace WolfArena.Game.Online
         /// (_notification: the app may never come back to open the results).
         public void AppPaused()
         {
+            keptPick.Write();
             Screens?.AppPaused();
             if (Phase == 1)
                 Hud?.ReleaseAll();

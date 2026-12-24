@@ -87,6 +87,7 @@ namespace WolfArena.Game
             throwing = false;
             if (weapons.Count > 0)
                 GiveUpReload();
+            Drawn?.StopReload();                // (his hands too: he lies there with nothing to load)
             if (world != null)
             {
                 FighterMotion.SetStance(ref motion, MotionStance.Prone, world, true, true);  // (down where it fits best, wherever it is)

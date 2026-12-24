@@ -479,17 +479,14 @@ namespace WolfArena.Game
 
         /// <summary>
         /// team_arena.gd _on_weapon_picked(id): this phone's player picked (or the pick timer ran out): a gun of PICKABLE
-        /// (else DEFAULT_PICK), kept as the setting last_pick (saved), and the player's gun for this round.
+        /// (else DEFAULT_PICK), kept as the setting last_pick (KeptPick: its file is written when the round is over), and the
+        /// player's gun for this round.
         /// </summary>
         public void OnTeamWeaponPicked(string id)
         {
             if (!Pickable(id))
                 id = Weapons.DEFAULT_PICK;
-            if (Services.TryGet<GameState>(out var game))
-            {
-                game.Settings["last_pick"] = id;
-                game.SaveSettings();
-            }
+            keptPick.Set(id);
             SetPick(Player, id);
             PickIsOver();
             Announce("pick", new List<object> { (long)MySlot, id, (long)RoundIndex });
