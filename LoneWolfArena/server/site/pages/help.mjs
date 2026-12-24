@@ -52,7 +52,7 @@ const LATER_FORM = '';
 // sold): name, place and a telephone number, as the rules for online shops in India ask.
 export const telephone = (s) => `tel:${String(s.seller.phone).replace(/[^+\d]/g, '')}`;
 const seller = (s) => (s.seller ? `<h3>Seller</h3>
-<p>What is sold in the game is sold by <b>${esc(s.seller.name)}</b>, ${esc(s.seller.address)}. Customer care: <a class="nb" href="${esc(telephone(s))}">${esc(s.seller.phone)}</a>, ${nb(esc(s.seller.hours))}, or ${mail(s)}.</p>
+<p>What is sold in the game is sold by <b>${esc(s.seller.name)}</b>, ${esc(s.seller.address)}. Customer care: <a class="nb" href="${esc(telephone(s))}">${esc(s.seller.phone)}</a>, ${nb(esc(s.seller.hours))}, or ${mail(s)}. What holds for it, also when something goes wrong, stands in the <a href="/terms">Terms</a>.</p>
 ` : '');
 
 export function help(s) {
