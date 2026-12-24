@@ -265,6 +265,32 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void AWindowThatIsOpenAlreadyLiesOverTheArrowTheTeamBarAndTheVoicePill()
+        {
+            // back from a custom room's match: the room's page is there before the social screens are built
+            kit.Env.Env.ShowLobby = null;
+            VisualElement window = view.Dialogs.Host(new VisualElement { name = "RoomPage" });
+            social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+            var plates = new VisualElement[] { social.Panel.Arrow, social.Team.Bar, social.Voice };
+            foreach (VisualElement plate in plates)
+            {
+                Assert.That(plate.parent, Is.SameAs(view), plate.name);
+                Assert.That(view.IndexOf(plate), Is.LessThan(view.IndexOf(window)), plate.name + " under the open page");
+                Assert.That(view.IndexOf(plate), Is.GreaterThan(view.IndexOf(view.MainUi)), plate.name + " over the lobby");
+            }
+            social.Process(0.016);
+            view.Process(1.0 / 60.0);
+            Assert.That(view.IndexOf(social.Voice), Is.LessThan(view.IndexOf(window)), "and it stays there");
+
+            // the page closed: all three can be pressed again, nothing of the lobby lies over them
+            view.Dialogs.CloseModal();
+            foreach (VisualElement plate in plates)
+                Assert.That(view.IndexOf(plate), Is.GreaterThan(view.IndexOf(view.MainUi)), plate.name);
+            view.Dialogs.Notice("DUEL", "x");
+            Assert.That(view.IndexOf(social.Voice), Is.LessThan(view.IndexOf(view.Dialogs.Modal)), "a later window as always");
+        }
+
+        [Test]
         public void TheLobbysLayersLieInGodotsOrder_WhateverComesWhen()
         {
             // the search tab 2 (ui.layer + 1), the notices 20, the asks 21, START's match card 100 (loading.gd)

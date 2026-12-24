@@ -54,6 +54,9 @@ Where this port differs, and why:
     seconds, and the challenger went on reading WAITING FOR <NAME> TO ACCEPT... Now both lines (FRIENDS and the rooms' pages) read
     <NAME> ACCEPTED. STARTING THE MATCH... from the YES on (Cloud.ChallengeAccepted). Tests: Tests/UI/SocialTextsTests.cs,
     RoomStatusLineTests.cs.
+  WHAT IS OPEN STAYS ON TOP   Back from a custom room's match Godot opens the room's page a frame later (call_deferred), over the arrow
+    of PLAYERS, the TEAM bar and the voice pill. Here the page is there before these three are built, so they go under the window
+    that is open (SocialLobby.Under). Tests: Tests/UI/SocialOnLobbyTests.cs (AWindowThatIsOpenAlready...).
   200 BLOCKED PLAYERS   GameState.MAX_BLOCKED is 200 (game.gd: 50), and MatchMeeting.BLOCKED_MAX with it: an ask for a match names
     everyone this player blocked. The match server and wa-api take as many (MM.BLOCKED_MAX, TICKET_MAX); one that takes 50
     refuses the ask of a player with more, so both are live before an app with this. The Godot game reads a longer list and
