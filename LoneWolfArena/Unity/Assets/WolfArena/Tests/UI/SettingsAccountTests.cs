@@ -229,7 +229,7 @@ namespace WolfArena.UI.Tests
                 + "history, friends, blocked players, chats, settings and button layout.\nDELETED ON OUR SERVERS: your player card, "
                 + "waiting friend requests and messages, and the copy that can bring your progress back after a reinstall.\nSTAYS ON "
                 + "OUR SERVERS: your account with its coins, diamonds and payments, match results, bans and reports, for payments and "
-                + "fair play."));
+                + "fair play.\nYour account too? Withdraw your diamonds and ask in SUPPORT first."));
             Assert.That(SettingsAccount.SURE_TEXT, Is.EqualTo("%s and all your progress will be gone for good: this cannot be undone. "
                 + "The game then starts again at the guest login."));
             Assert.That(CacheCleaner.CACHE_DIRS, Is.EqualTo(new[] { "shader_cache", "vulkan" }));
@@ -251,7 +251,7 @@ namespace WolfArena.UI.Tests
             Assert.That(SettingsAccount.DoneText(true, true), Does.Not.Contain("copy"));
             Assert.That(SettingsAccount.DELETE_TEXT, Does.Contain("bring your progress back"));
             // The port's own: a file the erase deletes is still there, so the notice does not say everything is deleted.
-            Assert.That(SettingsAccount.LEFT_TEXT, Is.EqualTo("Wolf Arena could not delete everything it kept on this phone: some of its "
+            Assert.That(SettingsAccount.LEFT_TEXT, Is.EqualTo("The game could not delete everything it kept on this phone: some of its "
                 + "files are still there (clearing the app's storage in the phone's settings deletes them)."));
             Assert.That(SettingsAccount.DoneText(true, true, false), Is.EqualTo(SettingsAccount.LEFT_TEXT
                 + " The server for friends and chat was asked to delete your player card, friend requests and messages."));

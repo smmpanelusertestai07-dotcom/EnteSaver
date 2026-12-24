@@ -771,3 +771,22 @@ DIFFERENT FROM GODOT (login.gd privacy_sections, terms_sections, _open_doc's loo
   the game's sentences then say THE ADDRESS ON OUR WEBSITE (WRITE_TO).
   Tests: Tests/UI/LegalTextsTests.cs, LoginTests.cs (TheTextsSayWhatLoginCheckChecks), Tests/Editor/ReleaseModeTests.cs;
   server/test/legal.test.mjs, server/dl/test/legal.test.mjs, server/site/test.
+DIFFERENT FROM GODOT (login.gd GUEST_NOTE, GUEST_NOTE_BACK, NAME_HINT and _welcome_back's line, lobby_friends.gd _say_welcome_back's, lobby_coins.gd's money sentences and notice_now): what is true here
+  A REINSTALL   Godot's log-in page says that guest progress "comes back" (or that all of it is deleted), and WELCOME BACK that
+    "YOUR PROGRESS WAS RESTORED". The restore copy holds the name, the look and the level; the coins and diamonds are an account
+    of the game's server, which a new install reaches with the recovery code alone. So the two notes say both (Login.GUEST_NOTE,
+    GUEST_NOTE_BACK, one line each), and WELCOME BACK, on the login (BACK_AFTER_S, 3.2 s instead of 1.7) and as the lobby's
+    toast, says NAME, LOOK AND LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE (Login.BACK_LINE).
+  THE NAME   everybody online can open a player's card, so NAME_HINT asks for a name that is not the real one.
+  AN ACCOUNT THAT MOVED   Godot says it on COINS alone. Here the lobby's line says it by itself (LobbyWallets.MOVED_LINE, after
+    UPDATE NEEDED, before a maintenance and the owner's notice; a tap opens COINS), the friends' line leads there too (Cloud.
+    OfflineLine), and INBOX and SUPPORT, which nobody can write from on such a phone, say the page's own words (SupportRules.MOVED).
+  MONEY   a withdrawal says who pays it and by when: "We check it and pay it by hand to this UPI ID within 7 days."
+    (CoinsTexts.WITHDRAW_HOW, WITHDRAW_NEXT, WithdrawAskText), and FEE_RULES ends with who loses without a last kill: "A side that
+    leaves or stays offline for 30 seconds loses." (RoomTexts.FEE_RULES is the same constant). UPDATE NEEDED without the server's
+    address names the game's website once it has one (LobbyWallets.NEW_VERSION).
+  DELETE MY DATA   its question ends with what to do to have the account deleted too, and a phone that kept a file says "The game
+    could not delete ...", not the game's old name (SettingsAccount.DELETE_TEXT, LEFT_TEXT).
+  Tests: LoginTests (TheConstantsAreLoginGds, WithOwnWords), LoginTests.Profile.cs, SocialOnLobbyTests, MoneyDoorsPageTests
+  (APhoneWhoseCoinsMovedSaysSoInTheLobbyAndLeadsToCoins), CloudConnectionTests, CoinsTextsTests, RoomTextsTests, LobbyGoldenTests,
+  SettingsAccountTests, SupportRulesTests.

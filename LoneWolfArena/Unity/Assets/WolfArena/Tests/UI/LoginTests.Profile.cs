@@ -152,7 +152,7 @@ namespace WolfArena.UI.Tests
             Assert.That(view.childCount, Is.EqualTo(Golden.I(t["children"])), key + ": the screen's children");
             Assert.That((bool)t["fade_last"], Is.True);
             Assert.That(view[view.childCount - 1], Is.SameAs(view.Fade), key + ": the Fade last");
-            ScreenTree.AssertNode(view.ProfileStep, WithTheOutfitsAfterThePin(WithThePortsLeftColumn(Golden.Obj(t["profile_ui"]), key), key), key);
+            ScreenTree.AssertNode(view.ProfileStep, WithTheOutfitsAfterThePin(WithThePortsLeftColumn(WithOwnWords(Golden.Obj(t["profile_ui"]), "NameHint", "NAME_HINT", Login.NAME_HINT, key), key), key), key);
         }
 
         /// <summary>
@@ -682,7 +682,7 @@ namespace WolfArena.UI.Tests
             // a name again: the rules come back
             field.Text = "NEO";
             field.EmitTextChanged();
-            ScreenTree.AssertNode(Hint(view), Golden.Obj(g["hint_after_refresh"]), "the hint after a name");
+            ScreenTree.AssertNode(Hint(view), WithOwnWords(Golden.Obj(g["hint_after_refresh"]), "NameHint", "NAME_HINT", Login.NAME_HINT, "the hint after a name"), "the hint after a name");
         }
 
         /// <summary>
@@ -797,8 +797,14 @@ namespace WolfArena.UI.Tests
             Assert.That(game.Level(), Is.GreaterThan(1));
             Assert.That(GameMarks.Marked("profile restored"), Is.True);
             Assert.That(view.ProfileBox.Q<Label>("Welcome").text, Is.EqualTo("WELCOME BACK"));
-            Assert.That(((Label)view.ProfileBox[view.ProfileBox.childCount - 1]).text, Is.EqualTo("YOUR PROGRESS WAS RESTORED"));
+            Assert.That(((Label)view.ProfileBox[view.ProfileBox.childCount - 1]).text, Is.EqualTo("NAME, LOOK AND LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE"), "(Godot's: YOUR PROGRESS WAS RESTORED)");
             Assert.That(GameMarks.Marked("profile created"), Is.False, "nothing made: the progress is the restore copy's");
+            // (its line says what to do about the coins: it stays 3.2 s, not WELCOME's 1.7)
+            Assert.That(UiKit.StringWidth("bold", Login.BACK_LINE, 24), Is.LessThan(Login.COL_W + 32f + Login.CARD.x), "one line under the card");
+            view.Tweens.Step(3.1);
+            Assert.That(flow.Calls, Is.Empty, "3.1 s: still to read");
+            view.Tweens.Step(0.2);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_lobby" }), "3.3 s: the lobby");
         }
 
         /// <summary>

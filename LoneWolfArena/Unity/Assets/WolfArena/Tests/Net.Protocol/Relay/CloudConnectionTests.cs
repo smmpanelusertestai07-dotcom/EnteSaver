@@ -359,21 +359,29 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         }
 
         /// Godot's lines, but for the OWNER CHANGE of 15 Dec: PLAY WITHOUT INTERNET is hidden in this game (UI's
-        /// LobbyRules.LAN_SHOWN), so where Godot's line points to it this one says TRAINING STILL WORKS.
+        /// LobbyRules.LAN_SHOWN), so where Godot's line points to it this one says TRAINING STILL WORKS. And an account whose coins
+        /// moved to another phone is asked whether it was this player, and led to COINS, which says what to do.
         [Test]
         public void OfflineLineIsGodots()
         {
-            int changed = 0;
+            const string moved = "MOVED TO ANOTHER PHONE: NO ONLINE PLAY HERE.", asked = "MOVED TO ANOTHER PHONE. NOT YOU? OPEN COINS.";
+            int changed = 0, led = 0;
             foreach (GoldenLine c in RelayGolden.LoginCases("offline_line"))
             {
                 var cloud = new Cloud(null, new FakeClock(), null, null, null, null) { Status = c.Get("status"), RelayRefused = c.Get("relay_refused") };
                 string want = OwnerChange15Dec(c.Get("line"));
                 if (want != c.Get("line"))
                     changed++;
+                if (want.Contains(moved))
+                {
+                    want = want.Replace(moved, asked);
+                    led++;
+                }
                 Assert.That(cloud.OfflineLine(), Is.EqualTo(want), Say(c));
                 Assert.That(cloud.OfflineLine(), Does.Not.Contain("WITHOUT INTERNET"), Say(c));
             }
             Assert.That(changed, Is.GreaterThanOrEqualTo(4), "the four lines Godot points to PLAY WITHOUT INTERNET with");
+            Assert.That(led, Is.GreaterThanOrEqualTo(1), "Godot's line of an account that moved");
         }
 
         /// Godot's offline line as this game says it (OWNER CHANGE 15 Dec): "OR TAP PLAY WITHOUT INTERNET" and "PLAY
@@ -1027,7 +1035,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             r.C.Connect();
             Assert.That(r.C.Ws, Is.Null);
             Assert.That(r.C.RelayRefused, Is.EqualTo("closed"), "a closed account: no link");
-            Assert.That(r.C.OfflineLine(), Does.Contain("MOVED TO ANOTHER PHONE"), "the lobby says why");
+            Assert.That(r.C.OfflineLine(), Is.EqualTo("THIS ACCOUNT MOVED TO ANOTHER PHONE. NOT YOU? OPEN COINS. TRAINING STILL WORKS"), "the lobby says why, and where to look");
             r.Server.AccountBlocked = true;
             r.C.Connect();
             Assert.That(r.C.RelayRefused, Is.EqualTo("blocked"));

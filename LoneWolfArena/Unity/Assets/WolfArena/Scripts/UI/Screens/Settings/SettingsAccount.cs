@@ -78,12 +78,13 @@ namespace WolfArena.UI
             + "DELETED ON OUR SERVERS: your player card, waiting friend requests and messages, and the copy that can bring your "
             + "progress back after a reinstall.\n"
             + "STAYS ON OUR SERVERS: your account with its coins, diamonds and payments, match results, bans and reports, for "
-            + "payments and fair play.";
+            + "payments and fair play.\n"
+            + "Your account too? Withdraw your diamonds and ask in SUPPORT first.";
 
         public const string SURE_TEXT = "%s and all your progress will be gone for good: this cannot be undone. The game then starts again at the guest login.";
 
         /// <summary>The port's own first sentence of the notice when the erase left a file it deletes (Left).</summary>
-        public const string LEFT_TEXT = "Wolf Arena could not delete everything it kept on this phone: some of its files are still there "
+        public const string LEFT_TEXT = "The game could not delete everything it kept on this phone: some of its files are still there "
             + "(clearing the app's storage in the phone's settings deletes them).";
 
         /// <summary>FileStore.SNAPSHOT_PREFIX (App): the folders at the top of the files folder that hold the Godot

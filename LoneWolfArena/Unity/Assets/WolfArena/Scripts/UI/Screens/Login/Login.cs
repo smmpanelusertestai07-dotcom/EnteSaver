@@ -34,11 +34,18 @@ namespace WolfArena.UI
     /// </summary>
     public sealed partial class Login : VisualElement
     {
-        // Under PLAY AS GUEST: guest progress lives only on this phone, unless the game's server keeps an encrypted
-        // restore copy (DeviceRestore: Android 8 or newer, the build allows it), then a reinstall brings it back.
-        public const string GUEST_NOTE = "Guest progress is saved only on this phone. Uninstalling the game or clearing its data deletes it.";
-        public const string GUEST_NOTE_BACK = "Guest progress is saved on this phone. Reinstall the game on it and your progress comes back.";
-        public const string NAME_HINT = "Up to 14 letters or digits (spaces and . _ - too). Other players see it in matches.";
+        // Under PLAY AS GUEST, in this game's own words (Godot's: "Guest progress ... comes back"): what a guest has is on this
+        // phone. The game's server keeps an encrypted restore copy of the name, the look and the level (DeviceRestore: Android 8 or
+        // newer, the build allows it), which a reinstall on the same phone finds; the coins are the account's, and only its recovery
+        // code brings them to a new install (no word of diamonds: nothing speaks of money while its parts are switched off). One line
+        // each at 18 px in the 780 px column.
+        public const string GUEST_NOTE = "Your progress is only on this phone: uninstalling loses it. Coins come back with your recovery code.";
+        public const string GUEST_NOTE_BACK = "A reinstall on this phone can bring back name, look and level. Coins come back with your recovery code.";
+        // (Godot's: "Other players see it in matches."; it is on the player card, which everybody online can open)
+        public const string NAME_HINT = "Up to 14 letters or digits (spaces and . _ - too). Everybody sees it: not your real name.";
+        /// What a reinstall brought back (WELCOME BACK, here and as the lobby's toast) and what it did not. Godot's: "YOUR PROGRESS
+        /// WAS RESTORED".
+        public const string BACK_LINE = "NAME, LOOK AND LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE";
         public const string NAME_EMPTY = "TYPE A NAME OR TAP RANDOM";
         // An outfit portrait's head and shoulders (bundle_<id>.png is 300 x 400; from its top-left corner, as
         // Godot's Rect2): a profile picture that has no drawn art of its own.

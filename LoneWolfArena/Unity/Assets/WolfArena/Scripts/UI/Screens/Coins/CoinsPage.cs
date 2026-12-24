@@ -654,7 +654,7 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(t, new Vector2(560f, 0f));
             tv.AddChild(t);
             string url = api?.UpdateUrl() ?? "";
-            var o = UiKit.Label(url != "" ? ServerApi.UPDATE_OFFLINE : "GET THE NEW VERSION WHERE YOU GOT THE GAME. " + ServerApi.UPDATE_OFFLINE, 17, UiKit.TEXT_DIM, "bold");
+            var o = UiKit.Label(url != "" ? ServerApi.UPDATE_OFFLINE : LobbyWallets.NEW_VERSION + ServerApi.UPDATE_OFFLINE, 17, UiKit.TEXT_DIM, "bold");
             o.name = "UpdateOffline";
             o.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(o, new Vector2(560f, 0f));

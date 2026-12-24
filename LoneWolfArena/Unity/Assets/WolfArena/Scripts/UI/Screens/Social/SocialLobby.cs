@@ -69,7 +69,7 @@ namespace WolfArena.UI
 
         /// <summary>_say_welcome_back's toast: its text and its caption.</summary>
         public const string WELCOME_BACK = "WELCOME BACK";
-        public const string WELCOME_BACK_LINE = "YOUR PROGRESS WAS RESTORED";
+        public const string WELCOME_BACK_LINE = Login.BACK_LINE;
 
         static readonly Action NoTap = () => { };   // (_say_welcome_back's `func() -> void: pass`)
 

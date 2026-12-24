@@ -133,9 +133,13 @@ namespace WolfArena.UI.Tests
         {
             var c = Golden.Obj(L()["constants"]);
             Assert.That(L()["pin"], Is.EqualTo("19eeff1"));
-            Assert.That(Login.GUEST_NOTE, Is.EqualTo((string)c["GUEST_NOTE"]));
-            Assert.That(Login.GUEST_NOTE_BACK, Is.EqualTo((string)c["GUEST_NOTE_BACK"]));
-            Assert.That(Login.NAME_HINT, Is.EqualTo((string)c["NAME_HINT"]));
+            // three of its sentences are this game's own (Godot's promise that all comes back, or that all is lost)
+            Assert.That(Login.GUEST_NOTE, Is.EqualTo("Your progress is only on this phone: uninstalling loses it. Coins come back with your recovery code."));
+            Assert.That(Login.GUEST_NOTE_BACK, Is.EqualTo("A reinstall on this phone can bring back name, look and level. Coins come back with your recovery code."));
+            Assert.That(Login.NAME_HINT, Is.EqualTo("Up to 14 letters or digits (spaces and . _ - too). Everybody sees it: not your real name."));
+            foreach (string note in new[] { Login.GUEST_NOTE, Login.GUEST_NOTE_BACK })
+                Assert.That(UiKit.StringWidth("semi", note, 18), Is.LessThan(780f), "one line under PLAY AS GUEST: " + note);
+            Assert.That(UiKit.StringWidth("semi", Login.NAME_HINT, 16), Is.LessThan(Login.COL_W), "one line under the name");
             Assert.That(Login.NAME_EMPTY, Is.EqualTo((string)c["NAME_EMPTY"]));
             var crop = Golden.List(c["PORTRAIT_CROP"]);
             Assert.That(Login.PORTRAIT_CROP, Is.EqualTo(new Rect(Golden.F(crop[0]), Golden.F(crop[1]), Golden.F(crop[2]), Golden.F(crop[3]))));
@@ -337,12 +341,26 @@ namespace WolfArena.UI.Tests
             restore.On = restoreOn;
             var view = Make(CanvasOf(key));
             var godot = Golden.Obj(Golden.Obj(L()["guest"])[key]);
+            godot = WithOwnWords(godot, "GuestNote", restoreOn ? "GUEST_NOTE_BACK" : "GUEST_NOTE", restoreOn ? Login.GUEST_NOTE_BACK : Login.GUEST_NOTE, key);
             AssertScreen(view, WithThePortsConsent(WithThePortsVersion(WithThePortsGuestGlyph(godot, key), key), key), key);
             Assert.That(view.Q<Label>("GuestNote").text, Is.EqualTo(restoreOn ? Login.GUEST_NOTE_BACK : Login.GUEST_NOTE));
             var music = Golden.List(Golden.Obj(L()["music"])[key]);
             Assert.That(audio.Music, Is.EqualTo(new List<(string, double)> { ((string)music[0], Golden.Num(music[1])) }),
                 "Audio.play_music(\"lobby_music\", -4.0)");
             Assert.That(audio.Played, Is.Empty, "no sound");
+        }
+
+        /// <summary>The golden tree with this game's own sentence in its label `nodeName`, where Godot's is login.gd's constant
+        /// `godots`.</summary>
+        static Dictionary<string, object> WithOwnWords(Dictionary<string, object> tree, string nodeName, string godots, string own, string what)
+        {
+            var copy = (Dictionary<string, object>)Copy(tree);
+            var node = Find(copy, nodeName);
+            Assert.That(node, Is.Not.Null, what + ": Godot's " + nodeName);
+            var props = Golden.Obj(node["props"]);
+            Assert.That((string)props["text"], Is.EqualTo((string)Golden.Obj(L()["constants"])[godots]), what + ": login.gd " + godots);
+            props["text"] = own;
+            return copy;
         }
 
         /// <summary>The consent line's words around its two links. Not login.gd's "By playing you accept the Terms of Use and the

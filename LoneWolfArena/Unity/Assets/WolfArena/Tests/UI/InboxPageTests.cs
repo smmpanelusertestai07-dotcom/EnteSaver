@@ -295,7 +295,7 @@ namespace WolfArena.UI.Tests
         }
 
         [TestCase("blocked", "THIS ACCOUNT IS BLOCKED.")]
-        [TestCase("closed", "YOUR COINS MOVED TO ANOTHER PHONE: ASK US THERE.")]
+        [TestCase("closed", CoinsTexts.MOVED_TEXT)]
         public void AnAccountThatCannotWriteIsToldWhy(string err, string says)
         {
             link.ListSaid = NoList(err, 403);
@@ -411,7 +411,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(screen.Texts("SupportHelpLine"), Is.EqualTo(SupportRules.HelpOf(t.Key)), t.Key);
                 Assert.That(screen.Texts("SupportHelpLine").Count, Is.InRange(2, 3), t.Key);
                 Assert.That(screen.Find("SupportWordsHead").Q<Label>().text, Is.EqualTo(SupportRules.WordsHeadOf(t.Key)), t.Key + ": the box asks for what it is about");
-                Assert.That(screen.Text("SupportAlong"), Is.EqualTo("We also get your player ID, the game's version and your phone's model."), t.Key);
+                Assert.That(screen.Text("SupportAlong"), Is.EqualTo("We also get your player ID, the game's version and your phone's model. An AI assistant helps us answer."), t.Key);
                 Assert.That(screen.Find("SupportPicks") != null, Is.EqualTo(t.Key == "payment" || t.Key == "withdraw" || t.Key == "room"), t.Key + ": a list to pick from");
             }
         }

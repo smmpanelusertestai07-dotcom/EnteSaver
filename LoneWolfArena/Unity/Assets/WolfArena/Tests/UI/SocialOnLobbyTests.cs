@@ -355,7 +355,8 @@ namespace WolfArena.UI.Tests
             UiButton toast = Toast();
             Assert.That(toast, Is.Not.Null, "WELCOME BACK, quietly: a toast");
             Assert.That(toast.Q<Label>("ToastText").text, Is.EqualTo("WELCOME BACK"));
-            Assert.That(toast.Q<Label>("ToastCaption").text, Is.EqualTo("YOUR PROGRESS WAS RESTORED"));
+            Assert.That(toast.Q<Label>("ToastCaption").text, Is.EqualTo("NAME, LOOK AND LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE"), "(Godot's: YOUR PROGRESS WAS RESTORED)");
+            Assert.That(UiKit.StringWidth("semi", "WELCOME BACK", 20) + UiKit.StringWidth("bold", toast.Q<Label>("ToastCaption").text, 14), Is.LessThan(SocialKit.TOAST_W - 38f - 24f - 28f), "both whole in the toast");
             Assert.That(back.Notice, Is.False, "restore.notice = false: once");
             Assert.That(GameMarks.Marked("welcome back"), Is.EqualTo(Guard.MarksLogged()), "Game.mark(\"welcome back\") where marks are logged");
             Assert.That(view.Dialogs.Modal, Is.Null, "no popup to close");

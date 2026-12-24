@@ -330,8 +330,8 @@ namespace WolfArena.Server
         public const string UPI_HINT = "NAME@BANK";
         public const int UPI_MAX = 60;
         public const string SENDING = "SENDING...";
-        public const string WITHDRAW_HOW = "Only diamonds (prizes of paid matches) can be withdrawn, not coins. The game's operator checks each request and pays it by hand to your UPI ID. TRANSACTIONS shows its state: REQUESTED, then PAID, or REJECTED with the reason (the diamonds come back).";
-        public const string WITHDRAW_NEXT = "The game's operator checks it and pays it by hand to this UPI ID. TRANSACTIONS shows when it is PAID.";
+        public const string WITHDRAW_HOW = "Only diamonds (prizes of paid matches) can be withdrawn, not coins. We check each request and pay it by hand to your UPI ID within 7 days. TRANSACTIONS shows its state: REQUESTED, then PAID, or REJECTED with the reason (the diamonds come back).";
+        public const string WITHDRAW_NEXT = "We check it and pay it by hand to this UPI ID within 7 days. TRANSACTIONS shows when it is PAID.";
 
         /// withdraw_done's last line: what happens now to the request (`wd`: ServerApi.CleanWithdrawal's); one that was answered before
         /// this phone read of it has the operator's note there (not in Godot: gap_money.txt ASKED TWICE).
@@ -412,7 +412,7 @@ namespace WolfArena.Server
 
         /// .. and its text.
         public static string WithdrawAskText(long amount, string upi) =>
-            GStr.Format("₹%d to %s. The game's operator checks your request and pays it by hand; its state shows in TRANSACTIONS.",
+            GStr.Format("₹%d to %s. We check your request and pay it by hand within 7 days; its state shows in TRANSACTIONS.",
                 amount * ServerApi.DIAMOND_INR, upi);
 
         /// WithdrawRate: "100 DIAMONDS = ₹100" (the smallest amount offered).
@@ -525,7 +525,8 @@ namespace WolfArena.Server
         public const string NO_COINS_TITLE = "NOT ENOUGH COINS";
         public const string FEE_TITLE = "PAID CHALLENGE";
         /// FEE_RULES: what happens to a paid room's fees (Godot's: "... or no result is agreed.", its players' votes).
-        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner.";
+        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner. "
+            + "A side that leaves or stays offline for 30 seconds loses.";
 
         /// NOT ENOUGH COINS's text: with the room's fee when it is known (`need` > 0).
         public static string NotEnoughText(long need) => need > 0

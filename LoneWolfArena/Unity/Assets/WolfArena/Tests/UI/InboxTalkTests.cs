@@ -161,7 +161,7 @@ namespace WolfArena.UI.Tests
             Assert.That(link.Sent, Is.EqualTo(new[] { "9|payment||Thank you, they came." }), "no new question, and what it is about is known");
             Assert.That(screen.Texts("SupportMsgWords").Last(), Is.EqualTo("Thank you, they came."));
             Assert.That(screen.Text("SupportState"), Is.EqualTo("WAITING FOR US"));
-            Assert.That(screen.Text("SupportLine"), Is.EqualTo("WE GOT IT. THE ANSWER COMES HERE, MOSTLY WITHIN 24 HOURS."));
+            Assert.That(screen.Text("SupportLine"), Is.EqualTo("WE GOT IT. THE ANSWER COMES HERE WITHIN 7 DAYS."));
             Assert.That(screen.Page.Write.Words.Text, Is.EqualTo(""));
         }
 

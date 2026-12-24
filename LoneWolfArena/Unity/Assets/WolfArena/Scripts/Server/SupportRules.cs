@@ -146,7 +146,7 @@ namespace WolfArena.Server
             },
             ["withdraw"] = new[]
             {
-                "The team checks every request and pays it by hand to your UPI ID, so it does not come at once.",
+                "The team checks every request and pays it by hand to your UPI ID within 7 days.",
                 "COINS, TRANSACTIONS shows REQUESTED, then PAID. If it is not paid, your diamonds come back, with the reason.",
                 "Only diamonds can be withdrawn, not coins.",
             },
@@ -160,7 +160,7 @@ namespace WolfArena.Server
             {
                 "A new phone, or a new install? Your recovery code brings your coins back: COINS, RESTORE COINS.",
                 "No code written down? While you still have the old phone: COINS, GET A NEW CODE.",
-                "Never give your recovery code to anybody. We never ask for it.",
+                "Never give your recovery code to anybody, not even to us. Type it only into RESTORE COINS.",
             },
             ["bug"] = new[]
             {
@@ -170,7 +170,7 @@ namespace WolfArena.Server
             ["privacy"] = new[]
             {
                 "SETTINGS, ACCOUNT, DELETE MY DATA deletes what the game keeps on this phone, and your restore copy on our server.",
-                "Your coin account, payments and match results stay on our server. To have them deleted too, write to us here.",
+                "Your account stays. To have it deleted too, withdraw your diamonds, then write to us. Records of payments, matches, bans and reports stay.",
                 "Write first, then delete: after DELETE MY DATA this phone has a new player ID.",
             },
             ["idea"] = new[]
@@ -205,8 +205,9 @@ namespace WolfArena.Server
         public const string OFF_SUB = "Then you can write to us here and read our answer.";
         public const string NO_INTERNET = "NO INTERNET: YOUR QUESTIONS COULD NOT BE LOADED.";
         public const string FAILED = "YOUR QUESTIONS COULD NOT BE LOADED. TRY AGAIN LATER.";
-        /// An account whose coins moved to another phone (RESTORE COINS there): this phone's is closed.
-        public const string MOVED = "YOUR COINS MOVED TO ANOTHER PHONE: ASK US THERE.";
+        /// An account whose coins moved to another phone (RESTORE COINS there): this phone's is closed, and nobody can write from
+        /// here. What the COINS page says then: where to write, and what to do when it was somebody else.
+        public const string MOVED = CoinsTexts.MOVED_TEXT;
 
         public const string MINE = "MY QUESTIONS";
         public const string ALL_FMT = "SHOW ALL %d";
@@ -220,7 +221,7 @@ namespace WolfArena.Server
         public const string WORDS_HINT = "10 to 500 characters, in any language";
         public const string REPLY_HINT = "Write to us";
         /// What goes to the team with the words.
-        public const string ALONG = "We also get your player ID, the game's version and your phone's model.";
+        public const string ALONG = "We also get your player ID, the game's version and your phone's model. An AI assistant helps us answer.";
         public const string SEND = "SEND";
         public const string SENDING = "SENDING...";
         public const string ME = "YOU";
@@ -229,7 +230,7 @@ namespace WolfArena.Server
         public const string ASK_NEW = "ASK A NEW ONE";
         public const string KEEP_FMT = "A closed question is deleted after %d days.";
 
-        public const string SENT_TEXT = "WE GOT IT. THE ANSWER COMES HERE, MOSTLY WITHIN 24 HOURS.";
+        public const string SENT_TEXT = "WE GOT IT. THE ANSWER COMES HERE WITHIN 7 DAYS.";
         public const string OFF_SENT = OFF_TEXT + " TRY AGAIN ANOTHER DAY.";
         public const string BAD_TEXT = "THIS MESSAGE COULD NOT BE SENT. CHANGE THE WORDS AND TRY AGAIN.";
         public const string DAY_TEXT = "NO MORE MESSAGES TODAY. WRITE AGAIN TOMORROW.";
