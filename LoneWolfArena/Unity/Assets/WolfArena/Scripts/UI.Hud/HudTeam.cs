@@ -152,14 +152,9 @@ namespace WolfArena.UI.Hud
         /// tags over the heads move with the camera in every picture, the list and the rest hardly ever change: a canvas each.
         public VisualElement MakeElement(IUiFonts fonts)
         {
-            canvas = new Canvas2D(fonts) { name = "Team", OnlyWhenChanged = true };
-            canvas.Draw += DrawHeads;
-            list = new Canvas2D(fonts) { name = "TeamList", OnlyWhenChanged = true };
-            list.Draw += DrawList;
-            canvas.Add(list);
-            over = new Canvas2D(fonts) { name = "TeamOver", OnlyWhenChanged = true };
-            over.Draw += DrawOver;
-            canvas.Add(over);
+            canvas = Canvas2D.ForMatch(fonts, "Team", DrawHeads);
+            canvas.Add(list = Canvas2D.ForMatch(fonts, "TeamList", DrawList));
+            canvas.Add(over = Canvas2D.ForMatch(fonts, "TeamOver", DrawOver));
             measure = canvas;
             return canvas;
         }

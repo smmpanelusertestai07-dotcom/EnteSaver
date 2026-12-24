@@ -503,8 +503,7 @@ namespace WolfArena.UI.Hud
             box.style.width = size.x;
             box.style.height = size.y;
             UiLayout.SetCustomMinimumSize(box, size);
-            cv = new Canvas2D(fonts) { OnlyWhenChanged = true };
-            cv.Draw += draw;
+            cv = Canvas2D.ForMatch(fonts, "NetPanelArt", draw);
             box.Add(cv);
             return box;
         }
