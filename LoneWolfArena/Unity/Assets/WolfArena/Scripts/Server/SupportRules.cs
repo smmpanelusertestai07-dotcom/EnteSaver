@@ -209,6 +209,11 @@ namespace WolfArena.Server
         /// here. What the COINS page says then: where to write, and what to do when it was somebody else.
         public const string MOVED = CoinsTexts.MOVED_TEXT;
 
+        /// The foot of SUPPORT's first page: who answers complaints about the game (`officer`: the PRIVACY POLICY's grievance officer)
+        /// and the mail address for them, once there is one (`contact`: CoinsTexts.CONTACT).
+        public static string Complaints(string officer, string contact) =>
+            "COMPLAINTS: " + officer + ", GRIEVANCE OFFICER" + (contact != "" ? ", " + contact : "");
+
         public const string MINE = "MY QUESTIONS";
         public const string ALL_FMT = "SHOW ALL %d";
         public const string TOPICS_HEAD = "HOW CAN WE HELP?";

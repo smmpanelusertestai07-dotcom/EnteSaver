@@ -292,6 +292,21 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Text("EmptySub"), Is.EqualTo("Then you can write to us here and read our answer."));
             Assert.That(screen.Find("EmptyLink"), Is.Null, "nothing to try again");
             Assert.That(screen.Find("SupportTopic_payment"), Is.Null);
+            AssertComplaintsFoot();
+        }
+
+        /// <summary>The foot of SUPPORT says who answers complaints, as the PRIVACY POLICY names him; it lies inside the page and below
+        /// everything else of it. Its words: SupportRules.Complaints.</summary>
+        void AssertComplaintsFoot()
+        {
+            var foot = (Label)screen.Find("SupportComplaints");
+            Assert.That(foot, Is.Not.Null, "the foot");
+            Assert.That(foot.text, Is.EqualTo(SupportRules.Complaints(Login.Officer(), CoinsTexts.CONTACT)));
+            Assert.That(foot.text, Does.StartWith("COMPLAINTS: ").And.Contain(", GRIEVANCE OFFICER"));
+            Rect page = screen.Modal.worldBound, at = foot.worldBound;
+            Assert.That(at.xMin >= page.xMin && at.xMax <= page.xMax + 0.6f, Is.True, "in the page: " + at);
+            var above = (VisualElement)screen.Find("EmptyText") ?? screen.Find("SupportTopic_other");
+            Assert.That(at.yMin, Is.GreaterThanOrEqualTo(above.worldBound.yMax - 0.6f), "under the rest");
         }
 
         [TestCase("blocked", "THIS ACCOUNT IS BLOCKED.")]
@@ -302,6 +317,7 @@ namespace WolfArena.UI.Tests
             screen.Open(InboxPage.SUPPORT);
             Assert.That(screen.Text("EmptyText"), Is.EqualTo(says));
             Assert.That(screen.Find("SupportTopic_other"), Is.Null);
+            AssertComplaintsFoot();
         }
 
         [Test]
@@ -313,6 +329,7 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Texts("TopicWords"), Is.EqualTo(new[] { "PAYMENT", "WITHDRAWAL", "PAID ROOM", "ACCOUNT", "BUG", "MY DATA & PRIVACY", "IDEA", "SOMETHING ELSE" }));
             Assert.That(screen.Find("SupportRow_3").worldBound.yMax, Is.LessThan(screen.Find("SupportTopic_payment").worldBound.y));
             Assert.That(Heads(), Is.EqualTo(new[] { "MY QUESTIONS", "HOW CAN WE HELP?" }));
+            AssertComplaintsFoot();
         }
 
         [Test]

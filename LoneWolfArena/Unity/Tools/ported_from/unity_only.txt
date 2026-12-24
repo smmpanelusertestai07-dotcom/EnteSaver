@@ -790,3 +790,13 @@ DIFFERENT FROM GODOT (login.gd GUEST_NOTE, GUEST_NOTE_BACK, NAME_HINT and _welco
   Tests: LoginTests (TheConstantsAreLoginGds, WithOwnWords), LoginTests.Profile.cs, SocialOnLobbyTests, MoneyDoorsPageTests
   (APhoneWhoseCoinsMovedSaysSoInTheLobbyAndLeadsToCoins), CloudConnectionTests, CoinsTextsTests, RoomTextsTests, LobbyGoldenTests,
   SettingsAccountTests, SupportRulesTests.
+NEW IN UNITY, no Godot source: who answers for the game and who sells its coins, where a player looks for it
+  THE FOOT OF SUPPORT   its first page ends with who answers complaints: "COMPLAINTS: <name>, GRIEVANCE OFFICER, <mail address>"
+    (SupportRules.Complaints, InboxPage), also while SUPPORT is closed or shut for this account. The name is the PRIVACY
+    POLICY's (Login.Officer: a release carries it, other builds say that it follows), the address CoinsTexts.CONTACT, left out
+    while there is none.
+  SELLER AND REFUNDS   a link under the packs of COINS (CoinsPage.SellerUrl) to the website's page /support, which names the
+    seller and says when money comes back. It shows while coins can be bought and the game has a website, and opens through
+    IPlatform.OpenUrl, so a test-world build opens nothing (Tests/Server/OpenPlacesTests.cs).
+  Tests: SupportRulesTests (The_Foot_Names_Who_Answers_Complaints), InboxPageTests, CoinsPageTests
+  (TheLinkToTheSellerShowsWhileCoinsAreSold).

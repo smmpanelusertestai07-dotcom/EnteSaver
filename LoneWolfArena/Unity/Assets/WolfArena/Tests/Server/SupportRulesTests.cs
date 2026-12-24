@@ -369,6 +369,14 @@ namespace WolfArena.Server.Tests
             Assert.That(Send(api).Text, Is.EqualTo(CoinsTexts.MOVED_TEXT));
         }
 
+        /// The foot of SUPPORT: the officer for complaints, and the mail address only once there is one (no hole, no "write to" nobody).
+        [Test]
+        public void The_Foot_Names_Who_Answers_Complaints()
+        {
+            Assert.That(SupportRules.Complaints("Asha Example", ""), Is.EqualTo("COMPLAINTS: Asha Example, GRIEVANCE OFFICER"));
+            Assert.That(SupportRules.Complaints("Asha Example", "help@example.org"), Is.EqualTo("COMPLAINTS: Asha Example, GRIEVANCE OFFICER, help@example.org"));
+        }
+
         [Test]
         public void The_Questions_Are_Read_And_The_Counts_Follow()
         {
