@@ -957,6 +957,12 @@ namespace WolfArena.UI.Tests
                 };
                 link.MembersNow = new List<GDict> { Seat("h7", 0L, 0L, true, true), Seat(link.MyId, 1L, 0L, false, false), Seat("p3", 1L, 1L, false, true) };
                 At("ROOM of a player, its host is away", () => screen.Open("room"));
+                link.RoomCode = "654321";
+                link.Leader = true;
+                link.MembersNow = new List<GDict> { Seat(link.MyId, 0L, 0L, true, false), Seat("p2", 1L, 0L, false, true) };
+                At("ROOM of its host, a player is away", () => screen.Open("room"));
+                At("ROOM, START without a player who is away", () => Tap("RoomStart"));
+                Assert.That(screen.PopupOpen, Is.True, "it asks first");
             }
             finally
             {

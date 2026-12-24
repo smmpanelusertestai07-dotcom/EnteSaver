@@ -555,6 +555,30 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.AWAY, Is.EqualTo("AWAY"), "the mark on his seat");
         }
 
+        /// <summary>Not in Godot (gap_away.txt): the host reads which players are away; the room can start, but START asks first.</summary>
+        [Test]
+        public void Page_Status_And_The_Question_While_Players_Are_Away()
+        {
+            RoomFacts f = Facts(2, true, 3);
+            f.Blue = 2;
+            f.Orange = 1;
+            f.Away.Add("CATHY");
+            Assert.That(RoomTexts.Status(f).Text, Is.EqualTo("THE SIDES ARE UNEVEN (2 VS 1): START WHEN READY"), "the sides come first");
+            f.Orange = 2;
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(true, "CATHY IS AWAY: WAIT, OR START WITHOUT THEM")));
+            Assert.That(RoomTexts.StartAwayTitle(f.Away), Is.EqualTo("START WITHOUT CATHY?"));
+            Assert.That(RoomTexts.StartAwayText(f.Away),
+                Is.EqualTo("CATHY is away and may miss the match. Wait until the AWAY mark goes, or tap their seat to KICK them."));
+            f.Away.Add("DAN");
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(true, "2 PLAYERS ARE AWAY: WAIT, OR START WITHOUT THEM")));
+            Assert.That(RoomTexts.StartAwayTitle(f.Away), Is.EqualTo("START WITHOUT 2 PLAYERS?"));
+            Assert.That(RoomTexts.StartAwayText(f.Away),
+                Is.EqualTo("2 players are away and may miss the match. Wait until their AWAY marks go, or tap a seat to KICK its player."));
+            Assert.That(RoomTexts.START_ANYWAY, Is.EqualTo("START ANYWAY"));
+            f.Members = 1;
+            Assert.That(RoomTexts.Status(f).Ok, Is.False, "what keeps the room from starting stands as ever");
+        }
+
         /// <summary>Not in Godot (gap_away.txt): why perhaps nobody answers a join, in a room and in a team.</summary>
         [Test]
         public void Join_Texts_While_Nobody_Answers()

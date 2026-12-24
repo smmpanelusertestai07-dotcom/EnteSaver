@@ -10,7 +10,7 @@
 // room_page.gd card): their banner, PROFILE, ADD FRIEND, MUTE and the host's KICK; new in Unity (REPORT A PLAYER, no Godot source: OWNER
 // CHANGE 15 Dec) REPORT under them. A join that ended has its own "room" page (lobby_friends.gd _build_room_tab: BuildJoinEnded).
 // Somebody in another app (not in Godot: Tools/ported_from/gap_away.txt): a player on the way in reads why nobody answers, with CANCEL
-// and CHANGE CODE where the seats stand later; AWAY on a seat; the status line says where the host is.
+// and CHANGE CODE where the seats stand later; AWAY on a seat; the status line says it, and START asks before it goes without them.
 // Node names: RoomHead (RoomMe), RoomInfo, RoomId, RoomCopyId, RoomShare, RoomArena, RoomMode (RoomModeLock), RoomClass, RoomRuleTable,
 // RoomRulesMore, RoomRulesAll, RoomPlayers, RoomCount, RoomStatus, RoomNote, SlotPanel (its own names), RoomInvite, RoomStart,
 // RoomStartWhy, RoomWait, RoomPaid, RoomInviteAll, RoomFeeWhen; PlayerMenu (RoomPlayerCard, CardProfile, CardAddFriend, CardMute,
@@ -154,9 +154,11 @@ namespace WolfArena.UI
                 long t = Math.Max(0, Math.Min(GV.Int(m.Get("team", 0L)), 1));
                 if (t == 0) f.Blue++;
                 else f.Orange++;
-                if (!IsAway(m) || !GV.Truthy(m.Get("leader", false)))
+                if (!IsAway(m))
                     continue;
-                if (GV.Truthy(m.Get("guess", false)))
+                if (!GV.Truthy(m.Get("leader", false)))
+                    f.Away.Add(GV.Str(m.Get("name", "PLAYER")));
+                else if (GV.Truthy(m.Get("guess", false)))
                     f.HostMayBeAway = true;
                 else
                     f.HostAway = true;
@@ -166,6 +168,16 @@ namespace WolfArena.UI
 
         /// <summary>Whether a player of the room is in another app now, or may be (Cloud.GroupMembers' "away", "guess").</summary>
         static bool IsAway(GDict member) => GV.Truthy(member.Get("away", false));
+
+        /// <summary>The names of the other players of the room who are.</summary>
+        List<string> AwayNow()
+        {
+            var away = new List<string>();
+            foreach (GDict m in link.Members())
+                if (IsAway(m))
+                    away.Add(GV.Str(m.Get("name", "PLAYER")));
+            return away;
+        }
 
         /// <summary>
         /// lobby_friends.gd _build_room_tab, a join that ended (Cloud.join_state wrong, full, none, closed, version) on the "room"
@@ -845,9 +857,21 @@ namespace WolfArena.UI
             Notice("NOT YET", StatusNow().Text);
         }
 
-        /// <summary>START (dimmed: why not); a PAID room sends its seated players and sides to the server first.</summary>
+        /// <summary>START (dimmed: why not); while a player is in another app it asks first (not in Godot: gap_away.txt).</summary>
         void OnStart()
         {
+            List<string> away = rStart.Disabled ? new List<string>() : AwayNow();
+            if (away.Count > 0)
+                Ask(RoomTexts.StartAwayTitle(away), RoomTexts.StartAwayText(away), RoomTexts.START_ANYWAY, StartNow);
+            else
+                StartNow();
+        }
+
+        /// <summary>START goes (dimmed: why not); a PAID room sends its seated players and sides to the server first.</summary>
+        void StartNow()
+        {
+            if (rStart == null)
+                return;                         // (the room went while the question was open)
             if (rStart.Disabled)
             {
                 SayWhyNoStart();

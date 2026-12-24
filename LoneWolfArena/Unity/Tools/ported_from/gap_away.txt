@@ -4,7 +4,7 @@ scripts/cloud.gd e54f2ce2 2e3ed582   _notification (APPLICATION_PAUSED, _RESUMED
 scripts/slot_panel.gd e54f2ce2 60df1a63   _seat_row: Scripts/UI/Screens/Rooms/SlotPanel.cs SeatRow, with AWAY.
 scripts/lobby_team.gd e54f2ce2 e1a6539d   _member_tile: Scripts/UI/Screens/Social/SocialTeam.cs MemberTile, with AWAY.
 scripts/lobby_plate.gd e54f2ce2 c9d17ea4   fit_size, _draw_row: Scripts/UI/Screens/Lobby/LobbyPlate.cs, with AWAY.
-scripts/room_page.gd e54f2ce2 c3824e5c   status, _players_panel (a join on its way): Scripts/Server/RoomTexts.cs, Scripts/UI/Screens/Rooms/RoomsScreen.Room.cs, with what stands below.
+scripts/room_page.gd e54f2ce2 c3824e5c   status, _players_panel (a join on its way), _action_row (START): Scripts/Server/RoomTexts.cs, Scripts/UI/Screens/Rooms/RoomsScreen.Room.cs, with what stands below.
 scripts/lobby_social.gd e54f2ce2 952c230e   open_pad, _follow_pad: Scripts/UI/Screens/Social/SocialGroup.cs OpenPad, FollowPad, with what stands below.
 
 Where this port differs, and why:
@@ -42,3 +42,5 @@ Where this port differs, and why:
     holds, the own room after its match, a GROUP INVITE and a room with an entry fee. Tests: CloudAwayTests.cs, RoomTextsTests.cs,
     RoomAwayTests.cs, SocialAwayTests.cs; on purpose not as in Godot any more: CloudRoomFlowTests NobodyHostsTheId, CloudGroupCodeTests
     ACodeNobodyHolds, APlayerTheLeaderRemoved, GroupCode_GroupLobbyUnit (the times alone).
+  START ASKS WHILE A PLAYER IS AWAY   Godot's START goes at once. Here the host's status line says who is in another app, and START
+    asks first: START WITHOUT them, or wait. A tap on their seat has KICK, as ever. Tests: RoomTextsTests.cs, RoomAwayTests.cs.

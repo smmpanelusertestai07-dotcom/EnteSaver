@@ -1,8 +1,8 @@
 // Tests only: Assets/WolfArena/Tests/UI/RoomAwayTests.cs (EditMode, WolfArena.UI.Tests).
 // A CUSTOM ROOM's page while somebody is in another app (Tools/ported_from/gap_away.txt; not in the Godot game). A player who types the
 // ID of a room whose host does not answer reads why that may be, with CANCEL and CHANGE CODE always there, and is in as soon as the
-// host is back; and who sits in the room sees AWAY on the seat and where the host is. Over the game's own Cloud on phones joined
-// through a relay in memory (RoomPhones).
+// host is back; who sits in the room sees AWAY on the seat and where the host is; and the host's START asks before it goes without a
+// player who is away. Over the game's own Cloud on phones joined through a relay in memory (RoomPhones).
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -227,6 +227,75 @@ namespace WolfArena.UI.Tests
             room.Relay.Return(room.B);
             Pass(20.0);
             Assert.That((Lines(b), Seen(b, "SeatAway_1"), Seen(b, "SeatAway_3")), Is.EqualTo((Both("THE HOST MAY BE IN ANOTHER APP"), true, false)));
+        }
+
+        // ---------------------------------------------------------------- a player is away
+
+        static (bool, bool) Start(PhoneLobby a) => (a.Rooms.PopupOpen, a.Find<UiButton>("RoomStart").Disabled);
+
+        [Test]
+        public void TheHostSeesWhoIsAway_AndStartAsksFirst()
+        {
+            room.OpenRoom(2);
+            PhoneLobby a = room.LobbyOf(room.A);
+            Assert.That((Text(a, "RoomStatus"), Seen(a, "SeatAway_3")), Is.EqualTo(("READY: TAP START", false)));
+            room.Relay.Leave(room.B);
+            room.Run(0.5);
+            Assert.That((Text(a, "RoomStatus"), Seen(a, "SeatAway_1"), Seen(a, "SeatAway_3")),
+                Is.EqualTo(("JOINB IS AWAY: WAIT, OR START WITHOUT THEM", false, true)));
+            Assert.That(Start(a), Is.EqualTo((false, false)), "START is not dimmed");
+
+            a.Tap("RoomStart");
+            Assert.That((a.Rooms.PopupOpen, a.Title), Is.EqualTo((true, "START WITHOUT JOINB?")));
+            Assert.That(Text(a, "ConfirmText"), Is.EqualTo("JOINB is away and may miss the match. Wait until the AWAY mark goes, or tap their seat to KICK them."));
+            Assert.That((a.Word("ConfirmCancel"), a.Word("ConfirmOk")), Is.EqualTo(("CANCEL", "START ANYWAY")));
+            a.Tap("ConfirmCancel");
+            room.Run(1.0);
+            Assert.That((a.Rooms.PopupOpen, room.A.C.RoomStarting()), Is.EqualTo((false, false)), "CANCEL starts nothing");
+
+            Pass(40.0);
+            Assert.That((RoomPhones.Count(room.A.C), Seen(a, "SeatAway_3")), Is.EqualTo((2, true)), "his place is kept");
+            room.Relay.Return(room.B);
+            room.Run(3.0);
+            Assert.That((Text(a, "RoomStatus"), Seen(a, "SeatAway_3")), Is.EqualTo(("READY: TAP START", false)), "he is back");
+        }
+
+        /// The second tap starts, as START alone does once he is back; without him on the seat's card KICK stands, as ever.
+        [TestCase(true)]
+        [TestCase(false)]
+        public void StartGoesAtTheSecondTap_OrAtOnceWhenNobodyIsAway(bool away)
+        {
+            int starts = 0;
+            RoomsHooks.TicketStart = () => { starts++; return ""; };
+            room.OpenRoom(2);
+            PhoneLobby a = room.LobbyOf(room.A);
+            room.Relay.Leave(room.B);
+            Pass(20.0);
+            if (!away)
+            {
+                room.Relay.Return(room.B);
+                Pass(3.0);
+            }
+            a.Tap("RoomStart");
+            Assert.That((a.Rooms.PopupOpen, starts), Is.EqualTo(away ? (true, 0) : (false, 1)));
+            if (away)
+                a.Tap("ConfirmOk");
+            Assert.That((a.Rooms.PopupOpen, starts), Is.EqualTo((false, 1)));
+        }
+
+        [Test]
+        public void TheHostCanPutOutWhoIsAway()
+        {
+            room.OpenRoom(2);
+            PhoneLobby a = room.LobbyOf(room.A);
+            room.Relay.Leave(room.B);
+            Pass(20.0);
+            a.Tap("Slot_1_0");
+            a.Tap("SeatKick");
+            a.Tap("ConfirmOk");
+            room.Run(0.5);
+            Assert.That((RoomPhones.Count(room.A.C), Seen(a, "SeatAway_3"), Text(a, "RoomStatus")), Is.EqualTo((1, false, "NOT ENOUGH PLAYERS (1/2)")));
+            Assert.That(RoomPhones.Seat(a.Rooms, 1, 0), Is.Null, "the seat is free");
         }
 
         // ---------------------------------------------------------------- where it stands

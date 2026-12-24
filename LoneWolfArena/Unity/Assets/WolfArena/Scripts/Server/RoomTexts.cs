@@ -81,6 +81,8 @@ namespace WolfArena.Server
         /// <summary>Not in the Godot game (Tools/ported_from/gap_away.txt): the host is in another app now, as he said himself, or he
         /// may be (nothing is heard of him since this phone has a line again).</summary>
         public bool HostAway, HostMayBeAway;
+        /// <summary>.. and the other players who are, or may be, by name.</summary>
+        public List<string> Away = new List<string>();
     }
 
     public static class RoomTexts
@@ -393,6 +395,22 @@ namespace WolfArena.Server
         public const string AWAY = "AWAY";
         public const string HOST_AWAY = "THE HOST IS IN ANOTHER APP";
         public const string HOST_MAY_BE_AWAY = "THE HOST MAY BE IN ANOTHER APP";
+
+        /// <summary>The players of `away` in a sentence of capitals: the one's name, or how many they are.</summary>
+        static string WhoIsAway(List<string> away) => away.Count == 1 ? away[0] : GStr.Format("%d PLAYERS", away.Count);
+
+        /// <summary>The host's status line while players of his are away.</summary>
+        public static string AwayLine(List<string> away) =>
+            WhoIsAway(away) + (away.Count == 1 ? " IS AWAY" : " ARE AWAY") + ": WAIT, OR START WITHOUT THEM";
+
+        /// <summary>START while players are away asks first.</summary>
+        public static string StartAwayTitle(List<string> away) => GStr.Format("START WITHOUT %s?", WhoIsAway(away));
+
+        public static string StartAwayText(List<string> away) => away.Count == 1
+            ? GStr.Format("%s is away and may miss the match. Wait until the AWAY mark goes, or tap their seat to KICK them.", away[0])
+            : GStr.Format("%d players are away and may miss the match. Wait until their AWAY marks go, or tap a seat to KICK its player.", away.Count);
+
+        public const string START_ANYWAY = "START ANYWAY";
 
         // ---------------------------------------------------------------- the create page (room_create.gd)
 
@@ -710,7 +728,7 @@ namespace WolfArena.Server
             "LONE WOLF  ·  " + (SizeWord(size) != "" ? SizeWord(size) : "SOLO") + "  ·  " + (RoomRules.IsClassic(rules, size > 1) ? "CLASSIC" : "CUSTOM");
 
         /// <summary>RoomPage.status: whether the room can START now and the one line its players panel says about it. Not in Godot
-        /// (gap_away.txt): a player reads that the host is in another app.</summary>
+        /// (gap_away.txt): a player reads that the host is in another app, the host which players are.</summary>
         public static RoomStatus Status(RoomFacts f)
         {
             if (!f.InRoom)
@@ -740,6 +758,8 @@ namespace WolfArena.Server
                 return new RoomStatus(false, "WAITING FOR THE HOST TO START");
             if (f.Size > 1 && f.Blue != f.Orange)
                 return new RoomStatus(true, GStr.Format("THE SIDES ARE UNEVEN (%d VS %d): START WHEN READY", f.Blue, f.Orange));
+            if (f.Away.Count > 0)
+                return new RoomStatus(true, AwayLine(f.Away));
             return new RoomStatus(true, "READY: TAP START");
         }
 
