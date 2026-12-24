@@ -11,7 +11,7 @@
 // light apart from the rest: Godot draws the sun in a pass of its own when it casts shadows. How much of its highlight a
 // light gives is WORLD_SUN_SPECULAR's and WorldLightSpecular's.
 // The lobby's stage has its own sums (WorldStage.hlsl), in the variants with _WORLD_STAGE; the short programs (WorldLook.hlsl:
-// _WORLD_LOW, _WORLD_MEDIUM) have theirs here (WorldShortLit): the map's two lights as numbers, without a loop over lamps.
+// _WORLD_LOW, _WORLD_MEDIUM, _WORLD_HIGH) have theirs here (WorldShortLit): the map's two lights as numbers, without a loop over lamps.
 // Ported from the Godot Engine (the dielectric reflectance F0 and the diffuse of light_compute:
 // drivers/gles3/shaders/scene.glsl), MIT: Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md);
 // Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt,
@@ -114,7 +114,8 @@ void WorldShortPlace(half3 toCamera, half fogged)
 #endif
 
 #if defined(WORLD_SHORT) && !defined(_WORLD_LOW) && (defined(_MAIN_LIGHT_SHADOWS) || defined(_MAIN_LIGHT_SHADOWS_CASCADE))
-// How much of the sun a pixel sees: one read, which the GPU itself smooths over four texels; the shadows end where URP's do.
+// How much of the sun a pixel sees: on MEDIUM one read, which the GPU itself smooths over four texels, on HIGH URP's four around the
+// place; the shadows end where URP's do.
 half WorldShortShadow(float3 near, float3 far, float3 middle, half receives)
 {
 #if defined(_MAIN_LIGHT_SHADOWS_CASCADE)
@@ -122,7 +123,16 @@ half WorldShortShadow(float3 near, float3 far, float3 middle, half receives)
 #else
     float3 place = near;
 #endif
+#if defined(_WORLD_HIGH)
+    half4 reads;
+    reads.x = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, float3(place.xy + _MainLightShadowOffset0.xy, place.z));
+    reads.y = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, float3(place.xy + _MainLightShadowOffset0.zw, place.z));
+    reads.z = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, float3(place.xy + _MainLightShadowOffset1.xy, place.z));
+    reads.w = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, float3(place.xy + _MainLightShadowOffset1.zw, place.z));
+    half shadow = dot(reads, half(0.25));
+#else
     half shadow = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, place);
+#endif
     half ends = saturate(dot(WorldToCamera, WorldToCamera) * (half)_MainLightShadowParams.z + (half)_MainLightShadowParams.w);
     half counts = unity_OrthoParams.w > 0.5 ? half(0.0) : receives;       // (the top-down map has none: WorldLit)
     counts -= counts * ends;
@@ -162,9 +172,24 @@ half3 WorldShortRelief(half3 normalWS, half4 tangentWS, half3 relief, half depth
     return normalize(tangentWS.xyz * relief.x + cross(normalWS, tangentWS.xyz) * (tangentWS.w * relief.y) + normalWS * relief.z);
 }
 
-// WorldLit of a short program: the same sums without the highlight (LOW and MEDIUM: too small to be seen there). On LOW, where the
-// sun has no pass of its own, all of the light is what it returns.
-half3 WorldShortLit(half3 albedo, half metallic, half3 normalWS, half sunLit, out half3 sunLight)
+#if defined(_WORLD_HIGH)
+// The sun's highlight as a factor of the reflectance: URP's DirectBRDFSpecular, r^2 / (d^2 x max(0.1, l.h^2) x (4 r + 2)) with
+// d = n.h^2 x (r^2 - 1) + 1, h halfway between the ways to the sun and to the camera. Here h keeps its length (its square is `both`,
+// four times l.h^2), and d is worked out as |n x h|^2 + (r x n.h)^2, the same without the difference of two numbers close to each other:
+// so it is right in half numbers. WorldShort.Shine is the C# twin.
+half WorldShortShine(half3 normalWS, half3 viewWS, half roughness)
+{
+    half r = max(roughness * roughness, half(0.0078125));
+    half3 h = (half3)_MainLightPosition.xyz + viewWS, off = cross(normalWS, h);
+    half both = dot(h, h), on = r * max(dot(normalWS, h), half(0.0));
+    half k = r * both / max(dot(off, off) + on * on, half(0.0001));
+    return min(k * k / ((half(4.0) * r + half(2.0)) * max(half(0.1), half(0.25) * both)), half(1000.0));
+}
+#endif
+
+// WorldLit of a short program: the same sums, but the sun's highlight on HIGH alone (LOW and MEDIUM leave it out).
+// On LOW, where the sun has no pass of its own, all of the light is what it returns.
+half3 WorldShortLit(half3 albedo, half metallic, half specular, half roughness, half3 normalWS, half sunLit, out half3 sunLight)
 {
     half3 diffuse = albedo * (half(1.0) - metallic);
     half y = normalWS.y;
@@ -176,7 +201,11 @@ half3 WorldShortLit(half3 albedo, half metallic, half3 normalWS, half sunLit, ou
     light += _MainLightColor.rgb * sun;
     sunLight = 0.0;
 #else
-    sunLight = diffuse * (_MainLightColor.rgb * (sun * WorldSunSeen));
+    half3 reflects = diffuse;
+#if defined(_WORLD_HIGH)
+    reflects += lerp((half3)(half(0.16) * specular * specular), albedo, metallic) * WorldShortShine(normalWS, WorldToCamera / WorldMetres, roughness);
+#endif
+    sunLight = reflects * (_MainLightColor.rgb * (sun * WorldSunSeen));
 #endif
     return diffuse * light;
 }
@@ -192,7 +221,7 @@ half3 WorldLit(half3 albedo, half alpha, half metallic, half specular, half roug
 #if defined(_WORLD_STAGE)
     return WorldStageLit(albedo, metallic, specular, roughness, normalWS, positionWS, receiveShadows, sunLit, sunLight);
 #elif defined(WORLD_SHORT)
-    return WorldShortLit(albedo, metallic, normalWS, sunLit, sunLight);
+    return WorldShortLit(albedo, metallic, specular, roughness, normalWS, sunLit, sunLight);
 #else
     half3 f0 = lerp((0.16h * specular * specular).xxx, albedo, metallic);
     half reflectivity = max(f0.r, max(f0.g, f0.b));

@@ -115,7 +115,7 @@ Shader "WolfArena/World Map"
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             // whose light (one of them on, or none: StageLight.Follow): the lobby stage's (WorldStage.hlsl), a graphics level's short
             // program (WorldLook.hlsl), else the long way. The vertex program hands the short ones the shadow's place.
-            #pragma multi_compile _ _WORLD_STAGE _WORLD_LOW _WORLD_MEDIUM
+            #pragma multi_compile _ _WORLD_STAGE _WORLD_LOW _WORLD_MEDIUM _WORLD_HIGH
             // [sp-lineup] the lobby's key light casts its shadow from MEDIUM up (lobby.gd _apply_quality; URP draws it
             // once the level's pipeline asset has additional-light shadows: the integrator's)
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS

@@ -89,16 +89,19 @@ namespace WolfArena.Game.World
             if (!Enabled || camera.cameraType != CameraType.Game)
                 return false;
             if (WarmsTheBoot(camera))
-                return InAMatch(ArenaLookRules.Level(GV.Int(Arena.Setting("graphics"))));
+            {
+                int level = ThisPhone.Draws(ArenaLookRules.Level(GV.Int(Arena.Setting("graphics"))));
+                return InAMatch(level, ThisPhone.Samples(level));
+            }
             // (a match's warm-up: its camera sits under the scene's effects)
             if (camera.targetTexture != null && camera.GetComponentInParent<EffectsRunner>() == null)
                 return false;
             return MapLook.LobbyDraws ? Shows(LobbyLookRules.Glow(LobbyLook.Level), LobbyLookRules.Msaa(LobbyLook.Level),
                     LobbyLookRules.Scale3D(LobbyLook.Level, GraphicsLevels.ShortSide()))
-                : MapLook.IsOn && InAMatch(MapLook.Level);
+                : MapLook.IsOn && InAMatch(MapLook.Level, MapLook.Samples);
         }
 
-        static bool InAMatch(int level) => Shows(ArenaLookRules.Glow(level), ArenaLookRules.Msaa(level),
+        static bool InAMatch(int level, int samples) => Shows(ArenaLookRules.Glow(level), samples,
             ArenaLookRules.Scale3D(level, GraphicsLevels.ShortSide()));
 
         /// A level's glow, unless it would cost the level its smooth edges (`samples`: what it asks for a pixel): the glow needs the
