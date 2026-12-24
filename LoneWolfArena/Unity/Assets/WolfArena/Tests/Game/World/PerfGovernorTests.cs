@@ -29,6 +29,7 @@ namespace WolfArena.Game.Tests.World
         [SetUp]
         public void SetUp()
         {
+            PerfGovernor.KnowsTheBeat = false;                       // Godot's rule; ModelPhoneTests has the one that is on
             GraphicsLevels.Scale3D = 1f;
             GraphicsLevels.ShortSide = () => 1080;
             Services.Reset();
@@ -37,6 +38,7 @@ namespace WolfArena.Game.Tests.World
         [TearDown]
         public void TearDown()
         {
+            PerfGovernor.KnowsTheBeat = true;
             foreach (GameObject go in made)
                 if (go != null)
                     UnityEngine.Object.DestroyImmediate(go);
@@ -170,14 +172,15 @@ namespace WolfArena.Game.Tests.World
         /// A match too slow for its level however small its 3D picture: it says so in the break and goes a level down there, never
         /// in the fight, once a match. A phone whose frames a smaller picture does not shorten too, where it does not tell why
         /// (AMatchThatTheProcessorSlowsKeepsItsLevel). One that runs as well as its level is worth keeps it, below the frame rate
-        /// asked for as well. A phone sold with 4 GB (`memoryMb`; 0: a computer) goes from EXTREME at once to MEDIUM, what it can
+        /// asked for as well: every other picture of a screen of 60 Hz. A phone sold with 4 GB (`memoryMb`; 0: a computer) goes from EXTREME at once to MEDIUM, what it can
         /// hold.
         [TestCase(2, 0.05, true, 1, 0)]
         [TestCase(2, 0.05, false, 1, 0)]
-        [TestCase(1, 1.0 / 30.0, false, 0, 0)]
-        [TestCase(3, 1.0 / 30.0, false, 2, 0)]
-        [TestCase(3, 1.0 / 30.0, false, 1, 3700)]
-        [TestCase(2, 1.0 / 40.0, false, 2, 0)]
+        [TestCase(1, 1.0 / 25.0, false, 0, 0)]
+        [TestCase(3, 1.0 / 25.0, false, 2, 0)]
+        [TestCase(3, 1.0 / 25.0, false, 1, 3700)]
+        [TestCase(2, 1.0 / 30.0, false, 2, 0)]
+        [TestCase(1, 1.0 / 30.0, false, 1, 3700)]
         [TestCase(0, 0.05, true, 0, 0)]
         public void AMatchTooSlowForItsLevelGoesDownInTheBreak(int level, double frame, bool smallerHelps, int then, int memoryMb)
         {
@@ -407,6 +410,34 @@ namespace WolfArena.Game.Tests.World
             Services.Reset();
             g.ResetLevel(1.0);
             Assert.That(g.RefreshRate(0.01), Is.EqualTo(Screen.currentResolution.refreshRateRatio.value), "no phone: Unity's reading");
+        }
+
+        /// The rule that knows the screen's beat asks when it matters: at a level's first frame, after a pause or a load, and before
+        /// late pictures change anything. While they are in time it does not ask at all.
+        [Test]
+        public void TheScreensRateIsAskedWhenItMattersAndNotEveryTwoSeconds()
+        {
+            PerfGovernor.KnowsTheBeat = true;
+            var phone = new ScreenPhone { Hz = 60f };
+            Services.Register<IPlatform>(phone);
+            PerfGovernor g = NewGovernor();
+            g.ResetLevel(1.0);
+            void Fight(double seconds, double frame)
+            {
+                for (double t = 0.0; t < seconds; t += frame)
+                    g.Process(frame, 1, 120, g.RefreshRate(frame));
+            }
+            Fight(60.0, 1.0 / 60.0);
+            Assert.That(phone.Asked, Is.EqualTo(1), "a minute in time: the first frame's");
+            g.WhilePaused(false);
+            Fight(10.0, 1.0 / 60.0);
+            Assert.That(phone.Asked, Is.EqualTo(2), "after a pause");
+            g.Process(1.0, 1, 120, g.RefreshRate(1.0));
+            Fight(10.0, 1.0 / 60.0);
+            Assert.That(phone.Asked, Is.EqualTo(3), "after a load");
+            phone.Hz = 30f;                                  // a battery saver sets the screen to 30
+            Fight(10.0, 1.0 / 30.0);
+            Assert.That((phone.Asked, g.Scale), Is.EqualTo((4, 1.0)), "late pictures: asked first, and then they are not late");
         }
 
         /// _probe_frame (AUTO graphics): a settle of PROBE_SETTLE s and PROBE_SETTLE_FRAMES frames, then PROBE_TIME s of
