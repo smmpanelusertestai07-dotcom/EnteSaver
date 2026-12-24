@@ -119,18 +119,25 @@ namespace WolfArena.UI
             public Label title;
         }
 
+        /// <summary>The mark on a modal that fills the whole screen with its own ground: nothing of the yard is seen behind it, so
+        /// LobbyEntry stops drawing the yard. A popup, and a panel at the screen's edge (Host), have it off: the yard is seen
+        /// beside them. (The mark "page" says only that it is a page and no popup.)</summary>
+        public const string COVERS = "covers";
+
         static readonly PolyCanvas pageCanvas = new PolyCanvas();
 
         /// <summary>
         /// A page another lane builds whole (its own background, title and X: the rooms screens), shown as the lobby's
         /// page: full screen over the lobby in `modal` (one page or popup at a time, touches stop there); Android back
-        /// runs `back` (the page's own way back; null: it closes). Returns the modal.
+        /// runs `back` (the page's own way back; null: it closes). `covers` false: a panel at the screen's edge, the yard is
+        /// seen beside it (COVERS). Returns the modal.
         /// </summary>
-        public VisualElement Host(VisualElement page, Action back = null)
+        public VisualElement Host(VisualElement page, Action back = null, bool covers = true)
         {
             CloseModal();
             var m = new VisualElement { name = "Modal" };
             UiLayout.SetMeta(m, "page", true);
+            UiLayout.SetMeta(m, COVERS, covers);
             UiKit.FullRect(m);
             UiLayout.SetMouseFilter(m, UiLayout.MOUSE_FILTER_STOP);
             lobby.Add(m);
@@ -153,6 +160,7 @@ namespace WolfArena.UI
             CloseModal();
             var m = new VisualElement { name = "Modal" };
             UiLayout.SetMeta(m, "page", true);
+            UiLayout.SetMeta(m, COVERS, true);
             UiKit.FullRect(m);
             UiLayout.SetMouseFilter(m, UiLayout.MOUSE_FILTER_STOP);
             lobby.Add(m);

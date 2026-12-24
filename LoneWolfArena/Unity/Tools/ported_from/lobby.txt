@@ -40,6 +40,8 @@ scripts/lobby.gd c8cd64b 85611a0   unity/sp-lineup F05, the stage's looks: _buil
   the dialogs' pages, START's match card, PROFILE on its blurred picture) the stage's camera draws black alone 0.25 s after the
   page opened, when its fade is over, and the stage again in the frame that closes it; a lobby nobody touches is drawn every
   second frame after 2 s, every frame again with a touch, a key or anything that opens. Neither while AUTO measures the phone.
+  The friends' side panel, the chat and the TEAM panel stand at one edge of the screen: the yard goes on beside them
+  (LobbyDialogs.COVERS; Host's covers). Test: BesideAPanelAtTheScreensEdgeTheYardIsStillDrawn
   Scripts/App/Scenes/LobbyEntry.cs (LobbyRests false: as Godot). Tests: LobbySceneTests.cs
 scripts/lobby_aura.gd c8cd64b cc4f139   unity/sp-lineup F05, the stage's look on the aura: _make_foot_glow's and _make_embers' disable_fog (Scripts/Game/World/LobbyAura.cs: MapMaterialDef.DisableFog) and its shader's fog_disabled with the stage's tone map and adjustment, as Godot's post pass tones it (Shaders/Resources/LobbyAura.shader: WorldDisplay while a look is on). The rest is the wardrobe lane's (wardrobe.txt)
 scripts/arena.gd c8cd64b 6e8fb98   unity/sp-lineup (audit F17), apply_graphics' look per graphics level as data: Scripts/Core.Rules/ArenaLookRules.cs (Level, Scale3D, Msaa, SunShadow, ShadowAtlas, Glow, BufferClips; test: Tests/Core.Rules/ArenaLookRulesTests.cs). Arena.ApplyGraphics keeps drawing the sun's shadow, the scale and the level's URP asset as it did; the glow itself is still not drawn (MapLook says why: a post pass on an HDR buffer, the integrator's URP side).

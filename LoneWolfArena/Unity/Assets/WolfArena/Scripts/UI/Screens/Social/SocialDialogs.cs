@@ -61,11 +61,12 @@ namespace WolfArena.UI
             return v;
         }
 
-        public VisualElement Host(VisualElement page, Action back = null)
+        public VisualElement Host(VisualElement page, Action back = null, bool covers = false)
         {
             CloseModal();
             var m = new VisualElement { name = "Modal" };
             UiLayout.SetMeta(m, "page", true);
+            UiLayout.SetMeta(m, LobbyDialogs.COVERS, covers);
             UiKit.FullRect(m);
             UiLayout.SetMouseFilter(m, UiLayout.MOUSE_FILTER_STOP);
             Root.Add(m);
@@ -82,6 +83,7 @@ namespace WolfArena.UI
             CloseModal();
             var m = new VisualElement { name = "Modal" };
             UiLayout.SetMeta(m, "page", true);
+            UiLayout.SetMeta(m, LobbyDialogs.COVERS, true);
             UiKit.FullRect(m);
             UiLayout.SetMouseFilter(m, UiLayout.MOUSE_FILTER_STOP);
             Root.Add(m);

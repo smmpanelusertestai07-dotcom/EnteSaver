@@ -388,7 +388,7 @@ namespace WolfArena.App.Tests
             var pages = new List<(string name, Action open)>
             {
                 ("SETTINGS", view.OpenSettings), ("PROFILE", view.OpenProfile), ("COINS", () => OpenCoins(view)),
-                ("ROOMS, FRIENDS and the chat", () => view.Dialogs.Host(new VisualElement())),
+                ("ROOMS", () => view.Dialogs.Host(new VisualElement())), ("FRIENDS", () => view.Dialogs.OpenPage("FRIENDS")),
                 ("SELECT MODE", view.Dialogs.SelectMode), ("HOW TO PLAY", view.Dialogs.HowToPlay),
             };
             foreach (var (name, open) in pages)
@@ -407,6 +407,71 @@ namespace WolfArena.App.Tests
                 yield return null;
                 Assert.That((entry.StageCovered, camera.cullingMask, camera.clearFlags), Is.EqualTo((false, all, CameraClearFlags.Skybox)),
                     name + " closed: the whole stage, in that frame");
+            }
+        }
+
+        /// <summary>The friends' side panel, the chat and the TEAM panel stand at one edge of the screen: the yard goes on beside
+        /// each of them, however long it is open.</summary>
+        [UnityTest]
+        public IEnumerator BesideAPanelAtTheScreensEdgeTheYardIsStillDrawn()
+        {
+            const string ME = "a", RAVI = "b";
+            var clock = new NetarenaHooksTests.StillClock();
+            var files = new NetarenaHooksTests.MemoryStore();
+            var log = new TestLines();
+            var game = new GameState(files, clock, null, log);
+            game.LoadAll();
+            Services.Register(game);
+            Services.Register<IClock>(clock);
+            Services.Register<IFileStore>(files);
+            Services.Register<ILog>(log);
+            game.Profile["friends"] = new GDict { [RAVI] = new GDict { ["name"] = "RAVI" } };
+            yield return LoadTheLobby();
+            Lobby view = entry.View;
+            Camera camera = entry.Stage.Camera;
+            int all = camera.cullingMask;
+            // (online, and its key lookup never ends: it opens no socket)
+            var cloud = new Net.Protocol.Cloud(null, clock, null, game, null, null)
+            {
+                MyId = ME, Status = "online", Restore = new RoomsIntegrationTests.LookupRunning(),
+                Group = new GDict
+                {
+                    ["gid"] = "g1", ["leader"] = ME,
+                    ["members"] = new List<object> { new GDict { ["id"] = ME, ["name"] = "NEO" }, new GDict { ["id"] = RAVI, ["name"] = "RAVI" } },
+                },
+            };
+            var chatWas = Net.Protocol.NetChat.Link;
+            Net.Protocol.NetChat.Link = new Net.Protocol.SocialLinks(game, () => cloud);
+            SocialLobby social = SocialOnLobby.Build(view, game, new CloudSocialLink(cloud));
+            try
+            {
+                var panels = new List<(string name, string layer, Action open)>
+                {
+                    ("the friends' side panel", "SocialPanel", () => social.Panel.Open("friends")),
+                    ("the chat with a friend", "ChatWindow", () => social.Chat.Open(RAVI, "RAVI", "")),
+                    ("the TEAM chat", "ChatWindow", () => social.Chat.OpenGroup()),
+                    ("the TEAM panel", "TeamPanel", () => social.Team.OpenPanel()),
+                };
+                foreach (var (name, layer, open) in panels)
+                {
+                    open();
+                    Assert.That(view.Dialogs.Modal?.Q(layer), Is.Not.Null, name + " is open");
+                    for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime)
+                    {
+                        yield return null;
+                        Assert.That((entry.StageCovered, camera.cullingMask, camera.clearFlags), Is.EqualTo((false, all, CameraClearFlags.Skybox)),
+                            name + ", open for " + t.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s");
+                    }
+                    view.GoBack();
+                    Assert.That(view.Bare(), Is.True, name + " closes");
+                }
+                social.Friends.Open("online");
+                yield return Until(() => entry.StageCovered, "the page FRIENDS fills the screen: the yard rests behind it");
+            }
+            finally
+            {
+                SocialOnLobby.Leave(social);
+                Net.Protocol.NetChat.Link = chatWas;
             }
         }
 
