@@ -154,6 +154,7 @@ namespace WolfArena.Game
             if (!swept || sweptYaw != armYaw || sweptPitch != armPitch)
                 ProcessSpring();
             swept = false;
+            HangAsSwept();
             Camera.transform.SetPositionAndRotation(springOrigin + springBack * hitLength, view);
         }
     }
