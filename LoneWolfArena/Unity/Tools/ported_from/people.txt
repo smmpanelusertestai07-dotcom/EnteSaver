@@ -21,7 +21,7 @@ NEW IN UNITY, no Godot source (the game's own look): THE PEOPLE OF THE FLOODED T
   body of its own (CharacterBundles.PickBotBundle: each line of the list as likely as the next).
   Tests: LooksTests.cs, LooksEverywhereTests.cs, HeadFitTests.cs (every look), BodyLodsTests.cs, CharacterDetailTests.cs,
   ArenaCharacterLookTests.cs, FarFightersSceneTests.cs, LoadingTests.cs, UiArtTests.cs (Ours), ClothesTests.cs (no point of a
-  body stands out alone).
+  body stands out alone), CharacterPaintTests.cs (CHEEL's sleeve and studs).
 NEW IN UNITY, no Godot source: HOW OUR OWN PEOPLE STAND ON A PAGE
   scripts/character_model.gd plays the lobby's and the winner's clips on one man's skeleton. For the four people above, with the
   arms hanging down, his shoulders are too wide and square. In the lobby, a group, the WARDROBE and on the result page (a model
