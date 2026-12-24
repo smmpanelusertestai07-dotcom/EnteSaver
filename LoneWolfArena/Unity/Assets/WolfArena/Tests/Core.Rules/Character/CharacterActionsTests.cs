@@ -410,6 +410,52 @@ namespace WolfArena.Core.Rules.Tests
             }
         }
 
+        /// Up again on the way down, FIRE or a step while he gets up: his pose goes on from where it is, whenever that comes.
+        /// (The bent knee he goes down and up over came and went in one picture; the clip that gets him up, cut short while it
+        /// was still coming in, stood there whole in one.)
+        [Test]
+        public void AChangeInTheMiddleOfAnotherGoesOnFromWhereHeIs([Values("up again", "to the crouch", "FIRE as he gets up", "off as he gets up",
+            "FIRE as he gets up from a crawl", "down again", "crouched as he gets up", "FIRE as he goes up again")] string change)
+        {
+            for (int after = 1; after <= 34; after++)
+            {
+                var r = new Rig("weapon_ar");
+                r.Tick(1.0);
+                bool goesDown = change == "up again" || change == "to the crouch" || change == "FIRE as he goes up again";
+                float v = change == "FIRE as he gets up from a crawl" ? 0.7f : 0f;
+                if (!goesDown)
+                    r.Tick(2.0, Stance.Prone, v);
+                Stance stance = goesDown ? Stance.Prone : Stance.Stand;
+                var was = new float[T.ClipCount];
+                double most = 0.0;
+                for (int i = 0; i < 80; i++)
+                {
+                    if (i == after)
+                        switch (change)
+                        {
+                            case "up again": case "FIRE as he goes up again": stance = Stance.Stand; break;
+                            case "to the crouch": case "crouched as he gets up": stance = Stance.Crouch; break;
+                            case "off as he gets up": v = 4.6f; break;
+                            case "down again": stance = Stance.Prone; break;
+                            default: r.M.OnFire(r.Now); break;
+                        }
+                    if (i == after + 5 && change == "FIRE as he goes up again")
+                        r.M.OnFire(r.Now);
+                    r.Tick(Dt, stance, v);
+                    double moved = 0.0;
+                    for (int c = 0; c < T.ClipCount; c++)
+                        if (T.ClipLayer[c] == T.LayerBase)
+                        {
+                            moved += Math.Abs(r.Tree.ClipWeight(c) - was[c]) * 0.5;
+                            was[c] = r.Tree.ClipWeight(c);
+                        }
+                    if (i > 0)
+                        most = Math.Max(most, moved);
+                }
+                Assert.That(most, Is.LessThan(0.2), change + " " + after + " pictures in: the share of his pose that changes in one picture");
+            }
+        }
+
         [Test]
         public void WhileAClipOutsideTheTreePlaysNoLandingFallOrStandUpIsAskedOfIt()
         {

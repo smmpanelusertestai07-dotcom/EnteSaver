@@ -3,7 +3,8 @@
 // the head farther than a man can, no change is over in a picture or two, no foot and no knee is in the floor, and the gun is
 // always there: in the hands, in the left hand while the right one throws, on the back or at the hip. In the Godot game's
 // clips a gun change moved a hand 59 cm and the gun 43 cm in one picture, a hit threw the left hand 35 cm off the gun, and a
-// man lying down had his feet 42 cm in the floor (Tools/ported_from/body.txt).
+// man lying down had his feet 42 cm in the floor (Tools/ported_from/body.txt). A change made in the middle of another (up again
+// on the way down, FIRE, a run or a jump while he gets up) goes on from the pose he is in.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -33,7 +34,8 @@ namespace WolfArena.Game.Tests
         double now;
         Vector3 speed, want;
         Stance stance;
-        bool aiming;
+        bool aiming, onFloor;
+        float height, rises;
         Transform[] joints;
 
         [SetUp]
@@ -48,6 +50,8 @@ namespace WolfArena.Game.Tests
             speed = want = Vector3.zero;
             stance = Stance.Stand;
             aiming = false;
+            onFloor = true;
+            height = rises = 0f;
         }
 
         static CharacterModel Body(GameObject at)
@@ -68,9 +72,17 @@ namespace WolfArena.Game.Tests
         void Frame()
         {
             now += Dt;
-            speed = Vector3.MoveTowards(speed, want, 38f * (float)Dt);
-            parent.transform.position += speed * (float)Dt;
-            m.Tick(new GVec2(speed.x, speed.z), stance, true, false, aiming, Dt);
+            speed = Vector3.MoveTowards(speed, want, (onFloor ? 38f : 9f) * (float)Dt);
+            if (!onFloor)
+            {
+                rises -= (float)(FighterMotion.GRAVITY * Dt);
+                height = Mathf.Max(height + rises * (float)Dt, 0f);
+                onFloor = height <= 0f;
+            }
+            Vector3 p = parent.transform.position + speed * (float)Dt;
+            p.y = height;
+            parent.transform.position = p;
+            m.Tick(new GVec2(speed.x, speed.z), stance, onFloor, false, aiming, Dt);
             m.SetAim(0f, Vector3.forward);
             m.Animate((float)Dt);
             m.EvaluateGraph();
@@ -86,8 +98,9 @@ namespace WolfArena.Game.Tests
         sealed class Change
         {
             public string Name;
-            public Action<PoseChangesTests> Before, Go;
-            public float Head = 1f, Knee = 4f, Hand = 18f;      // cm in one picture, at most
+            public Action<PoseChangesTests> Before, Go, Then;   // (Then: in the middle of it,
+            public double After;                                // so many s after Go)
+            public float Head = 1f, Knee = 4f, Foot = 4f, Hand = 18f;   // cm in one picture, at most
             public double Takes = 0.08;                         // s, at least
             public bool Gun = true;                             // a gun in the hands before and after
         }
@@ -109,15 +122,40 @@ namespace WolfArena.Game.Tests
             new Change { Name = "a reload", Go = t => t.m.PlayReload(2.4f) },
             new Change { Name = "crouching", Go = t => t.stance = Stance.Crouch, Head = 6f, Knee = 6f },
             new Change { Name = "up from the crouch", Before = t => t.stance = Stance.Crouch, Go = t => t.stance = Stance.Stand, Head = 6f, Knee = 6f },
-            new Change { Name = "lying down", Go = t => t.stance = Stance.Prone, Head = 11f, Knee = 13f, Takes = 0.25 },
-            new Change { Name = "getting up", Before = t => t.stance = Stance.Prone, Go = t => t.stance = Stance.Stand, Head = 11f, Knee = 22f, Takes = 0.4 },
-            new Change { Name = "from lying to the crouch", Before = t => t.stance = Stance.Prone, Go = t => t.stance = Stance.Crouch, Head = 11f, Knee = 15f, Takes = 0.25 },
-            new Change { Name = "from the crouch to the floor", Before = t => t.stance = Stance.Crouch, Go = t => t.stance = Stance.Prone, Head = 11f, Knee = 13f, Takes = 0.25 },
-            new Change { Name = "lying down at a run", Before = t => t.want = new Vector3(0f, 0f, Run), Head = 12f, Knee = 16f, Takes = 0.25,
+            new Change { Name = "lying down", Go = t => t.stance = Stance.Prone, Head = 11f, Knee = 13f, Foot = 15f, Takes = 0.25 },
+            new Change { Name = "getting up", Before = t => t.stance = Stance.Prone, Go = t => t.stance = Stance.Stand, Head = 11f, Knee = 22f, Foot = 24f, Takes = 0.4 },
+            new Change { Name = "from lying to the crouch", Before = t => t.stance = Stance.Prone, Go = t => t.stance = Stance.Crouch, Head = 11f, Knee = 15f, Foot = 16f, Takes = 0.25 },
+            new Change { Name = "from the crouch to the floor", Before = t => t.stance = Stance.Crouch, Go = t => t.stance = Stance.Prone, Head = 11f, Knee = 13f, Foot = 15f, Takes = 0.25 },
+            new Change { Name = "lying down at a run", Before = t => t.want = new Vector3(0f, 0f, Run), Head = 12f, Knee = 16f, Foot = 16f, Takes = 0.25,
                 Go = t => { t.stance = Stance.Prone; t.want = new Vector3(0f, 0f, 0.7f); } },
-            new Change { Name = "getting up into a run", Before = t => t.stance = Stance.Prone, Head = 12.5f, Knee = 18f, Takes = 0.25,
+            new Change { Name = "getting up into a run", Before = t => t.stance = Stance.Prone, Head = 12.5f, Knee = 18f, Foot = 15f, Takes = 0.25,
                 Go = t => { t.stance = Stance.Stand; t.want = new Vector3(0f, 0f, Run); } },
+            new Change { Name = "up again on the way down", Go = Lies, Then = Stands, After = 0.13, Head = 11f, Knee = 13f, Foot = 15f, Takes = 0.2 },
+            new Change { Name = "FIRE with the tap that gets him up", Before = Lies, Go = Stands, Then = Fires, After = 0.017, Head = 11f, Knee = 13f, Foot = 16f, Takes = 0.2 },
+            new Change { Name = "FIRE as he gets up", Before = Lies, Go = Stands, Then = Fires, After = 0.083, Head = 11f, Knee = 16f, Foot = 17f, Takes = 0.2 },
+            new Change { Name = "FIRE as he gets up from a crawl", Before = Crawls, Go = Stands, Then = Fires, After = 0.017, Head = 11f, Knee = 13f, Foot = 15f, Takes = 0.2 },
+            new Change { Name = "down again as he gets up", Before = Lies, Go = Stands, Then = Lies, After = 0.117, Head = 12f, Knee = 16f, Foot = 20f, Takes = 0.2 },
+            new Change { Name = "a jump as he gets up", Before = Lies, Go = Stands, Then = Jumps, After = 0.1, Head = 11f, Knee = 22f, Foot = 24f, Takes = 0.2 },
         };
+
+        static void Lies(PoseChangesTests t) => t.stance = Stance.Prone;
+
+        static void Crawls(PoseChangesTests t)
+        {
+            t.stance = Stance.Prone;
+            t.want = new Vector3(0f, 0f, 0.7f);
+        }
+
+        static void Stands(PoseChangesTests t) => t.stance = Stance.Stand;
+
+        static void Fires(PoseChangesTests t) => t.m.RaiseGun();
+
+        static void Jumps(PoseChangesTests t)
+        {
+            t.m.OnJump();
+            t.onFloor = false;
+            t.rises = (float)FighterMotion.JUMP_V;
+        }
 
         string gun;
 
@@ -177,15 +215,18 @@ namespace WolfArena.Game.Tests
                     gunWas = w.position - at;
                     turnWas = w.rotation;
                 }
+                if (c.Then != null && i == (int)Math.Round(c.After / Dt))
+                    c.Then(this);
                 Frame();
             }
             string said = string.Format(CultureInfo.InvariantCulture,
-                "hands {0:F1} {1:F1} cm, elbows {2:F1} {3:F1}, head {4:F1}, hips {5:F1}, knees {6:F1} {7:F1}, the gun {8:F1} and {9:F0} degrees in one picture; {10:F0} ms; the lowest joint {11:F1} cm",
-                most[0], most[1], most[2], most[3], most[4], most[5], most[6], most[7], gunMost, gunTurn, last * 1000.0, low);
+                "hands {0:F1} {1:F1} cm, elbows {2:F1} {3:F1}, head {4:F1}, hips {5:F1}, knees {6:F1} {7:F1}, feet {12:F1} {13:F1}, the gun {8:F1} and {9:F0} degrees in one picture; {10:F0} ms; the lowest joint {11:F1} cm",
+                most[0], most[1], most[2], most[3], most[4], most[5], most[6], most[7], gunMost, gunTurn, last * 1000.0, low,
+                Mathf.Max(most[8], most[10]), Mathf.Max(most[9], most[11]));
             Debug.Log("WolfArena test: POSES " + change + " (" + weapon + "): " + said);
             for (int j = 0; j < Joints.Length; j++)
             {
-                float limit = j < 4 ? c.Hand : j < 6 ? c.Head : j < 8 ? c.Knee : float.MaxValue;
+                float limit = j < 4 ? c.Hand : j < 6 ? c.Head : j < 8 ? c.Knee : c.Foot;
                 Assert.That(most[j], Is.LessThan(limit), change + ": cm " + Joints[j] + " moves in one picture. " + said);
             }
             Assert.That(gunMost, Is.LessThan(change == "a shot after a heal" ? 22f : c.Hand), change + ": cm the gun moves in one picture. " + said);

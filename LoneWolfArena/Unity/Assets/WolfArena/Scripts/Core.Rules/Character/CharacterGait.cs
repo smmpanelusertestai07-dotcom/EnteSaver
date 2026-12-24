@@ -27,7 +27,9 @@ namespace WolfArena.Core.Rules.Character
         public const double PRONE_UP_MAX_SPEED = 0.8;   // prone_up plays when getting up slower than this
         public const double PRONE_TIME = 0.32;          // s down to the floor, and up from it in motion
         public const double PRONE_UP_TIME = 0.5;        // s prone_up is drawn in (the clip has 1.0)
+        public const double PRONE_UP_FROM = 0.9;        // he lies, this much of the way down, when prone_up gets him up
         public const double KNEEL = 0.8;                // how far the knees bend on the way down and up
+        public const double KNEEL_FADE = 0.12;          // s in which prone_up takes that over, and gives it back when it is cut short
         public const double FULL_BLEND = 0.6;           // share of the stance's speed at which its cycle has full weight
         public const double LAND_TIME = 0.25;           // s the knees give after a fall
         public const double LAND_MIN_AIR = 0.22;        // s: shorter ones do not count

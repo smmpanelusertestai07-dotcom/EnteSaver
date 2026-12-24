@@ -108,7 +108,7 @@ namespace WolfArena.Core.Rules.Character
         double raised = 1.0, raiseRate;
         bool jumped, wasFloor = true;
         int lastStance = -1;
-        double proneUpUntil;
+        double proneUpUntil, kneels = 1.0;
         bool treeActive = true;
         double nextFlinch, holdWeight;
         double aimKick, pitchScale = 1.0;
@@ -168,9 +168,13 @@ namespace WolfArena.Core.Rules.Character
             t.LocoPosition = loco;
             // (standing, the crouch space only shows through a landing dip: its idle, bent knees)
             t.CrouchPosition = crouchAmt > 0.02 ? loco : GVec2.ZERO;
-            t.PronePosition = CharacterGait.GaitWeight(speed, Stance.Prone, RunAuthored);
+            // (off the floor into a run: up from the way he lay, not over a crawl)
+            if (lastStance == (int)Stance.Prone)
+                t.PronePosition = CharacterGait.GaitWeight(speed, Stance.Prone, RunAuthored);
             // (down to the floor and up from it over a bent knee, not like a plank; every way with a soft start and end)
-            double lying = GunWork.Smooth(proneAmt), kneel = StandingUp(now) ? 0.0 : CharacterGait.KNEEL * Math.Sin(Math.PI * proneAmt);
+            // (while prone_up gets him up he does without the knee, which comes and goes as the clip does)
+            kneels = GMath.MoveToward(kneels, StandingUp(now) ? 0.0 : 1.0, delta / CharacterGait.KNEEL_FADE);
+            double lying = GunWork.Smooth(proneAmt), kneel = kneels * CharacterGait.KNEEL * Math.Sin(Math.PI * proneAmt);
             t.CrouchBlend = Math.Max(Math.Max(GunWork.Smooth(crouchAmt), kneel), LandDip());
             t.ProneBlend = lying;
             t.AirBlend = air;
@@ -393,7 +397,7 @@ namespace WolfArena.Core.Rules.Character
             loco = Velocity = GVec2.ZERO;
             speed = crouchAmt = proneAmt = air = gunAir = healAmt = fistsAmt = sprintAmt = holdWeight = 0.0;
             carry = raiseRate = kick = aimKick = airTime = landLeft = proneUpUntil = nextFlinch = 0.0;
-            raised = fwdSign = pitchScale = 1.0;
+            raised = fwdSign = pitchScale = kneels = 1.0;
             lastStance = -1;
             pendingEquip = null;
             readyUntil = now + 0.5;
@@ -421,7 +425,9 @@ namespace WolfArena.Core.Rules.Character
                 return;
             Weight.Jumped();
             Tree.SeekJump(0.0);
-            air = Math.Max(air, Weight.TakeOff); // (the take-off is short: no slow fade into it; the gun's way is one: gunAir)
+            // (the take-off is short: no slow fade into it, unless he is still on his way up from the floor; the gun's way is
+            // a fade: gunAir)
+            air = Math.Max(air, Weight.TakeOff * Math.Max(1.0 - 2.0 * proneAmt, 0.0));
         }
 
         /// _track_landing(): counts the time off the floor; touching down after a real fall starts the landing dip.
@@ -443,7 +449,8 @@ namespace WolfArena.Core.Rules.Character
         }
 
         /// _stance_clips(): the jump's fall part when the body leaves the ground without a jump; the stand-up from
-        /// prone (faded out early when the fighter moves on, changes stance or raises the gun).
+        /// prone (faded out early when the fighter moves on, changes stance or raises the gun; one who was still on his way
+        /// down goes up again the way he came).
         void StanceClips(Stance stance, bool onFloor, double now)
         {
             if (!treeActive)
@@ -453,7 +460,7 @@ namespace WolfArena.Core.Rules.Character
             if (onFloor)
                 jumped = false;
             wasFloor = onFloor;
-            if (lastStance == (int)Stance.Prone && stance == Stance.Stand && speed < CharacterGait.PRONE_UP_MAX_SPEED)
+            if (lastStance == (int)Stance.Prone && stance == Stance.Stand && speed < CharacterGait.PRONE_UP_MAX_SPEED && proneAmt >= CharacterGait.PRONE_UP_FROM)
             {
                 Tree.ShotScale[CharacterAnimTree.ShotProneUp] = Tree.ClipLength(CharacterAnimTree.ProneUp) / CharacterGait.PRONE_UP_TIME;
                 Tree.Fire(CharacterAnimTree.ShotProneUp);
@@ -461,7 +468,7 @@ namespace WolfArena.Core.Rules.Character
             }
             else if (now < proneUpUntil && (speed > CharacterGait.PRONE_UP_MAX_SPEED || stance != Stance.Stand || GunUp(now)))
             {
-                Tree.FadeOut(CharacterAnimTree.ShotProneUp);
+                Tree.Leave(CharacterAnimTree.ShotProneUp);
                 proneUpUntil = 0.0;
             }
             lastStance = (int)stance;
