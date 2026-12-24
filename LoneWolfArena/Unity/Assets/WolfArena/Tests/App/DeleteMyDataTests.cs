@@ -694,6 +694,40 @@ namespace WolfArena.App.Tests
             }
         }
 
+        /// A phone whose storage takes its time: the minute's marker, written beside the picture (FileJobs), is on its way as
+        /// the player deletes his data, and another falls due before the files go. Neither is there after them: the notice may
+        /// say that everything is deleted. The frame after writes this run's marker, with only what was logged since.
+        [Test]
+        public void AMarkerOnItsWayDoesNotComeBackAfterTheFilesWent()
+        {
+            var store = new SlowStore(FileStore.OpenForGame(dir, Version, clock, log), 150);
+            Services.Register<IFileStore>(store);
+            try
+            {
+                CrashLog.Start(store, clock, null);
+                Debug.Log("WolfArena: SECRET-LINE logged");
+                Pump.StepForTests(DiagLog.MARKER_GAP_S);
+                SettingsAccount.ForgetEverything();
+                Debug.Log("WolfArena: logged as the data goes");
+                Pump.StepForTests(DiagLog.MARKER_GAP_S);
+                SettingsAccount.EraseAll(store);
+                Assert.That(SettingsAccount.Left(store), Is.Empty, "the notice may say everything is deleted");
+                FileJobs.Wait();
+                Assert.That(SettingsAccount.Left(store), Is.Empty, "and nothing comes after it");
+                Pump.StepForTests(0.0);
+                DiagMarker marker = DiagMarker.Load(store);
+                Assert.That(marker, Is.Not.Null, "this run's marker is written again");
+                Assert.That(marker.Tail, Has.Some.Match("I WolfArena: logged as the data goes$"));
+                foreach (KeyValuePair<string, byte[]> f in PlatformTestKit.Files(dir))
+                    Assert.That(Encoding.UTF8.GetString(f.Value), Does.Not.Contain("SECRET-LINE"), f.Key);
+            }
+            finally
+            {
+                CrashLog.Stop();
+                Pump.ResetForTests();
+            }
+        }
+
         // ------------------------------------------------------------ the game's files are this test's
 
         [Test]

@@ -108,6 +108,16 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
   of 17 Dec, a draft for the owner's approval). Tests: Tests/Server/DiagReportTests.cs,
   DiagQueueTests.cs, DiagPrefsTests.cs, DiagLogTests.cs, ServerApiDiagTests.cs (dotnet); Tests/App/CrashLogTests.cs,
   ExitReasonsTests.cs, DeleteMyDataTests.cs (PlayMode); Tests/UI/SettingsCrashTests.cs, SettingsPanelTests.cs.
+NEW IN UNITY, no Godot source (the speed work before the release, 24 Dec): the files a match writes while it plays are
+  written beside the picture (frame)
+  Scripts/Server/FileJobs.cs (engine-free): one worker, its jobs one after the other in the order they were given. It writes
+  the seat's time (MatchResume.Touch: every 5 s of an online match) and the running marker's minute (DiagLog.Process: its
+  lines are taken in the frame, scrubbed and written by the worker). Whoever reads, writes or deletes one of these files waits
+  first until nothing is on its way (FileJobs.Wait); a pause, another scene and the end write in the frame, as before, and
+  so does DELETE MY DATA until its files are gone (DiagLog.Forget, AfterDeleteMyData), so that none comes back. All other
+  saves are written in the frame, as in Godot. FrameMarks.Set leaves out what another thread does.
+  Tests: Tests/Server/FileJobsTests.cs, MatchSearchTests.cs, DiagLogTests.cs (with a store that takes its time: SlowFiles in
+  ServerFakes.cs; dotnet); Tests/App/NetarenaHooksTests.cs, DeleteMyDataTests.cs (PlayMode).
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the speaking indicator (a player who talks: their mic, name
   or picture buzzes lightly like a phone on vibrate, with sound rings, in time with their voice)
   Scripts/Core.Rules/Net/TalkPulse.cs (engine-free: the motion from the voice's level, TALK held and muted, settled

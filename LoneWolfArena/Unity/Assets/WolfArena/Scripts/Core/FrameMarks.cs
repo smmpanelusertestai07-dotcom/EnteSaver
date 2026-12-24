@@ -1,3 +1,4 @@
+using System;
 using System.Text;
 
 namespace WolfArena.Core
@@ -6,8 +7,8 @@ namespace WolfArena.Core
     /// What else happened in this picture (frame): one int, for a test build's watch over long pictures (App/SpeedTest/
     /// SlowFrames), which names in its line what may have held the picture up. A place that does something slow now and then
     /// says so with one line, FrameMarks.Set(FrameMarks.Heat); the watch takes the int once a picture. In a release build
-    /// nobody reads it: setting a mark is one OR. It is a hint, not a lock: a mark set on another thread in the very moment
-    /// the watch takes them may be lost.
+    /// nobody reads it: setting a mark is one OR. Only the thread that takes them sets them: what another one does meanwhile
+    /// (a file written beside the picture: Server/FileJobs) holds no picture up.
     /// </summary>
     public static class FrameMarks
     {
@@ -57,14 +58,19 @@ namespace WolfArena.Core
         /// <summary>The marks set since they were last taken.</summary>
         public static int Now;
 
+        static int taker;           // the thread that took them last (0: nobody did yet, as in a release build)
+
+        /// <summary>A mark for this picture; nothing on another thread than the one that takes them.</summary>
         public static void Set(int mark)
         {
-            Now |= mark;
+            if (taker == 0 || taker == Environment.CurrentManagedThreadId)
+                Now |= mark;
         }
 
         /// <summary>The marks set since the last Take, which starts afresh.</summary>
         public static int Take()
         {
+            taker = Environment.CurrentManagedThreadId;
             int marks = Now;
             Now = 0;
             return marks;

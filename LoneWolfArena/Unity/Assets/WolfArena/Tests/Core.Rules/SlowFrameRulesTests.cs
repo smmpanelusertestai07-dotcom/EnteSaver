@@ -2,6 +2,7 @@
 // how the late answer about a picture's parts finds it, how many lines a match has, and that a normal picture costs nothing.
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
@@ -143,6 +144,20 @@ namespace WolfArena.Core.Rules.Tests
             text.Clear();
             FrameMarks.Write(FrameMarks.Wall | FrameMarks.Blast | FrameMarks.Fall, text);
             Assert.That(text.ToString(), Is.EqualTo("wall, blast, fall"));
+        }
+
+        /// <summary>A file written beside the picture (Server/FileJobs) holds none up: its mark is not the picture's.</summary>
+        [Test]
+        public void AMarkFromAnotherThreadIsNotThePictures()
+        {
+            FrameMarks.Take();
+            FrameMarks.Set(FrameMarks.Page);
+            var beside = new Thread(() => FrameMarks.Set(FrameMarks.Save));
+            beside.Start();
+            Assert.That(beside.Join(20000), Is.True);
+            Assert.That(FrameMarks.Take(), Is.EqualTo(FrameMarks.Page));
+            FrameMarks.Set(FrameMarks.Save);
+            Assert.That(FrameMarks.Take(), Is.EqualTo(FrameMarks.Save), "a file written in the picture");
         }
 
         [Test]
