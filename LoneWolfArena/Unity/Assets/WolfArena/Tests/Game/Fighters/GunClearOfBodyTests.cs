@@ -273,7 +273,7 @@ namespace WolfArena.Game.Tests
         [TestCaseSource(nameof(Guns))]
         public void LowAndAtTheShoulderItIsOutsideHimInEveryGaitAndStance(string gun)
         {
-            const float Run = (float)FighterMotion.RUN_SPEED;
+            float Run = (float)FighterMotion.RUN_SPEED;
             var ways = new (string Name, Action Go)[]
             {
                 ("standing", () => Goes(0f, 0f)), ("walking", () => Goes(0f, 1.85f)), ("running", () => Goes(0f, Run)),

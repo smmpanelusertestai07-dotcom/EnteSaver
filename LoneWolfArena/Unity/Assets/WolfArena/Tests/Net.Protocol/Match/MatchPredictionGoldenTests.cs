@@ -71,9 +71,11 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(t.Reloading, Is.GreaterThan(20), t.ToString());
         }
 
-        /// "corner": the stick forward into the spawn room's corner, a jump every 100 ticks, a crouch in every 150. In the
+        /// "corner": the stick forward into the spawn room's corner, a jump every 104 ticks, a crouch in every 156. In the
         /// open the step is the room's; pressed into a corner FighterMotion (single precision) and the room's motion.js
         /// (double) meet one wall or the other a tick sooner or later and part by up to 3.5 cm, held under CornerKnownMost.
+        /// (How far is the beat's doing, not the speed's: over twenty beats it was 2.7 to 6.6 cm, at the run of 4.6 m/s that
+        /// was before 2.2 to 6.8.)
         /// From a crouch at (-26.191, 0.0008, -2.559) the tick that stands and jumps: both rise free, where Godot's own
         /// move_and_slide hangs on the walls (FighterBodiesGoldenTests, Goldens/Body/body_corner.json).
         [Test]

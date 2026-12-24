@@ -19,7 +19,7 @@ namespace WolfArena.Game.Tests
     public sealed class PoseChangesTests
     {
         const double Dt = 1.0 / 60.0;
-        const float Run = (float)FighterMotion.RUN_SPEED;
+        static readonly float Run = (float)FighterMotion.RUN_SPEED;
 
         static readonly string[] Joints =
         {
@@ -114,7 +114,7 @@ namespace WolfArena.Game.Tests
             new Change { Name = "from lying to the crouch", Before = t => t.stance = Stance.Prone, Go = t => t.stance = Stance.Crouch, Head = 11f, Knee = 15f, Takes = 0.25 },
             new Change { Name = "from the crouch to the floor", Before = t => t.stance = Stance.Crouch, Go = t => t.stance = Stance.Prone, Head = 11f, Knee = 13f, Takes = 0.25 },
             new Change { Name = "lying down at a run", Before = t => t.want = new Vector3(0f, 0f, Run), Head = 12f, Knee = 16f, Takes = 0.25,
-                Go = t => { t.stance = Stance.Prone; t.want = new Vector3(0f, 0f, 0.7f); } },
+                Go = t => { t.stance = Stance.Prone; t.want = new Vector3(0f, 0f, (float)FighterMotion.PRONE_SPEED); } },
             new Change { Name = "getting up into a run", Before = t => t.stance = Stance.Prone, Head = 12.5f, Knee = 18f, Takes = 0.25,
                 Go = t => { t.stance = Stance.Stand; t.want = new Vector3(0f, 0f, Run); } },
         };

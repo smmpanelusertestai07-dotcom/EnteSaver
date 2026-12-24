@@ -139,9 +139,9 @@ namespace WolfArena.Core.Rules.Tests
         {
             var r = new Rig(false);
             r.Tick(0f, (float)FighterMotion.RUN_SPEED, Stance.Stand, true, 1.0);
-            Assert.That(r.M.Speed, Is.EqualTo(4.6).Within(Eps));
+            Assert.That(r.M.Speed, Is.EqualTo(4.05).Within(Eps));
             Assert.That(r.Tree.LocoPosition.y, Is.EqualTo(1f).Within(Eps));
-            Assert.That(r.Tree.LocoScale, Is.EqualTo(0.92).Within(Eps));
+            Assert.That(r.Tree.LocoScale, Is.EqualTo(0.81).Within(Eps));
             Assert.That(r.Tree.ClipWeight(T.RunFwd), Is.EqualTo(1f).Within(Eps));
             // backwards and sideways
             r.Tick(0f, -4.6f, Stance.Stand, true, 1.0);
@@ -157,12 +157,12 @@ namespace WolfArena.Core.Rules.Tests
         public void AWalkIsHalfIdleHalfRun()
         {
             var r = new Rig(false);
-            r.Tick(0f, 1.38f, Stance.Stand, true, 1.5);
+            r.Tick(0f, 1.215f, Stance.Stand, true, 1.5);
             Assert.That(r.Tree.LocoPosition.y, Is.EqualTo(0.5f).Within(Eps));
             Assert.That(r.Tree.ClipWeight(T.Idle), Is.EqualTo(0.5f).Within(Eps));
             Assert.That(r.Tree.ClipWeight(T.RunFwd), Is.EqualTo(0.5f).Within(Eps));
-            // (the run at the full-weight speed's pace: 2.76 / 5)
-            Assert.That(r.Tree.LocoScale, Is.EqualTo(0.552).Within(Eps));
+            // (the run at the full-weight speed's pace: 2.43 / 5)
+            Assert.That(r.Tree.LocoScale, Is.EqualTo(0.486).Within(Eps));
         }
 
         [Test]

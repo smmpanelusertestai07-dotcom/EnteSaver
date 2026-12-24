@@ -3663,7 +3663,7 @@ func _test_move_speeds() -> void:
 				guns_slower = guns_slower and speeds[id][i] * 1.03 < speeds.fists[i]
 		_check(fist_ok, "%s: fists out it moves 20 %% faster than with the rifle (%s vs %s)" % [who, speeds.fists, speeds.ar])
 		_check(guns_slower, "%s: no gun comes within 3 %% of the fists' speed" % who)
-		_near(speeds.ar[1], 4.6, "%s: with the rifle it runs as fast as before" % who)
+		_near(speeds.ar[1], 4.05, "%s: with the rifle it runs at RUN_SPEED" % who)
 		# (2026: each gun its own movement speed, in the order of the armoury's movement bar, none
 		# faster than the fastest gun before; it was one speed per class. Changed on purpose in
 		# 1.14.0: the in-game armoury's bars, where the SMGs run fastest; the order came from an

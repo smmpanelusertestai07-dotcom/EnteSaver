@@ -982,7 +982,7 @@ namespace WolfArena.Game.Online.Tests
             audio.Calls.Clear();
             hud.Calls.Clear();
 
-            // both run standing at 5 m/s (0.5 m a 0.1 s frame): 0.109 of a run's pace (4.6 m/s) a frame, a step past 0.3
+            // both run standing at 5 m/s (0.5 m a 0.1 s frame): 0.123 of a run's pace (4.05 m/s) a frame, a step past 0.3
             for (int k = 1; k <= 3; k++)
             {
                 others[0] = O(1, 10, -0.5 * k);
@@ -1001,18 +1001,18 @@ namespace WolfArena.Game.Online.Tests
             audio.Calls.Clear();
             hud.Calls.Clear();
             double z = Run(4, -1.5, 0.5, Up | (ushort)MatchStance.Crouch);
-            Assert.That(StepsHeard(), Is.Empty, "0.43 of the pace");
+            Assert.That(StepsHeard(), Is.Empty, "0.49 of the pace");
             z = Run(1, z, 0.5, Up | (ushort)MatchStance.Crouch);
             Assert.That(StepsHeard(), Is.EqualTo(new[] { "-11" }));
             Assert.That(hud.Calls, Has.No.Member("Footstep FOE1"), "a quiet step shows nobody");
 
-            // a walk standing at 1.875 m/s (under WALK_SPEED + 0.3): quiet, every 0.3 s of the pace (8 frames)
+            // a walk standing at 1.875 m/s (under WALK_SPEED + 0.3): quiet, every 0.3 s of the pace (7 frames)
             audio.Calls.Clear();
             hud.Calls.Clear();
-            z = Run(7, z, 0.1875);
+            z = Run(6, z, 0.1875);
             Assert.That(StepsHeard(), Is.Empty);
             z = Run(9, z, 0.1875);
-            Assert.That(StepsHeard(), Is.EqualTo(new[] { "-11", "-11" }), "frames 8 and 16");
+            Assert.That(StepsHeard(), Is.EqualTo(new[] { "-11", "-11" }), "frames 7 and 14");
             Assert.That(hud.Calls, Has.No.Member("Footstep FOE1"));
 
             // under 1.4 m/s the pace starts again; in the air it is kept

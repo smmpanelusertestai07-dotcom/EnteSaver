@@ -14,7 +14,7 @@ namespace WolfArena.Game.Tests
     public sealed class BodyFrameTests
     {
         const double Dt = 1.0 / 60.0;
-        const float Run = (float)FighterMotion.RUN_SPEED;
+        static readonly float Run = (float)FighterMotion.RUN_SPEED;
 
         GameObject parent;
         CharacterModel m;

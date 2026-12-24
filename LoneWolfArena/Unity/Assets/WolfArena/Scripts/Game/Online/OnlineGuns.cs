@@ -76,7 +76,7 @@ namespace WolfArena.Game.Online
         /// fighter.gd HEAL_TIME: the med kit's wind-up and heal (1 + 75 / 25 s).
         public const double HEAL_TIME = 4.0;
         /// fighter.gd RUN_SPEED: the speed at which the move's spread is whole (current_spread).
-        public const double RUN_SPEED = 4.6;
+        public const double RUN_SPEED = 4.05;
         /// The share of each recoil kick the phone keeps in its own aim (design/MATCH_SERVER.txt RECOIL, the room's
         /// PLAYER.RECOIL_KEEP: the room adds the rest to the shot itself). player.gd on main keeps 0.1 offline.
         public const double RECOIL_KEEP = 0.2;

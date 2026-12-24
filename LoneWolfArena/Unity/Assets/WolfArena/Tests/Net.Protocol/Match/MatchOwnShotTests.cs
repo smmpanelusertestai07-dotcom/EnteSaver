@@ -264,7 +264,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         [TestCase(16)]
         public void ATriggerThatReachesTheRoomLateIsTheSameShotLater(int held)
         {
-            var f = new Fight("ar", 40);
+            var f = new Fight("bizon", 40);         // (ten shots a second: more of them are on the way when the first is told)
             f.Room.Hold = true;                     // the line holds what the phone sends (one packet lost)
             f.Frames(2);
             f.Trigger(true);

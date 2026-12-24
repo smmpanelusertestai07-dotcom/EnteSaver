@@ -37,7 +37,7 @@ const STATUS = { UP: 0, KNOCKED: 1, OUT: 2 };
 const ZONE_DPS = [5, 10, 20];            // arena.gd _update_zone: < 10 s outside, < 20 s, after
 const ZONE_TELL_S = 1;                   // zone damage is told (HURT) once a second
 const STEP_S = 0.45;                     // a running fighter's footstep (NOISE)
-const STEP_SPEED = 2.5;                  // m/s: slower is quiet
+const STEP_SPEED = 2.2;                  // m/s: slower is quiet
 const MAX_FRAGS = 64;
 const PITCH_MIN = C.PITCH_MIN, PITCH_MAX = C.PITCH_MAX;
 const N = C.N;

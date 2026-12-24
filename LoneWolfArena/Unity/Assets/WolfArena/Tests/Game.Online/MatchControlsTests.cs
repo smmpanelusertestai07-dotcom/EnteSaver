@@ -1063,7 +1063,7 @@ namespace WolfArena.Game.Online.Tests
             Have(me);
             Assert.That(controls.CurrentSpread(), Is.EqualTo(0.35f * 0.5f).Within(1e-5), "a first bullet after a pause: half");
             me.SinceShotS = 0.1;
-            me.Vx = 4.6;
+            me.Vx = 4.05;
             me.BloomDeg = 0.5;
             Have(me);
             Assert.That(controls.CurrentSpread(), Is.EqualTo(0.35f + 0.35f + 0.5f).Within(1e-5), "the run's whole move share");

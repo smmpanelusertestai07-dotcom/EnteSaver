@@ -2,7 +2,7 @@
 // Do not edit: run the generator again (python3 tools/match/gen_tables.py --scripts <scripts folder>).
 // Sources (SHA-256 of each file read):
 //   arena.gd 1dced06b2bcd9a14620d2bb75e0ac0d800671999fcc5b47cd1287ce05e2fde23
-//   fighter.gd d627e22311504f935d3c90abdfd94b5dd29c7bb38ce6481364cafae14ff7e2c1
+//   fighter.gd c5a2b40b1ecdc737ed9ad963ffe64ccabbabc0cf41e50787dbf3c0fc3c293353
 //   grenade.gd 9debba9f10fb655550fdab867613924e240f67217bb23c6a21a405e0b8ea9df7
 //   player.gd 00c7928ca14883b9dc5ad320469b53e929812feb281bb1ce993f66be65b9b423
 //   room_rules.gd 12fc65177878b56960cdcb42331ed1d9732842ca3d8a286ffc828f410416eff1
@@ -36,12 +36,12 @@ export const FIGHTER = {
   MAX_HP: 200.0,
   GRAVITY: 22.0,
   JUMP_V: 7.6,
-  RUN_SPEED: 4.6,
-  SPRINT_SPEED: 5.5,
+  RUN_SPEED: 4.05,
+  SPRINT_SPEED: 5.65,
   WALK_SPEED: 1.85,
-  CROUCH_SPEED: 1.6,
-  PRONE_SPEED: 0.7,
-  ADS_MULT: 0.7,
+  CROUCH_SPEED: 2.35,
+  PRONE_SPEED: 1.17,
+  ADS_MULT: 0.4,
   HEAL_MULT: 0.6,
   HEAL_WINDUP: 1.0,
   HEAL_RATE: 25.0,

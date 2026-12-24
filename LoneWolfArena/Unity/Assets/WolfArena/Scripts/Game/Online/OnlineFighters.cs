@@ -96,7 +96,7 @@ namespace WolfArena.Game.Online
         /// The landing's sound (apply_state) and a hand switched (switch_weapon, another fighter's), dB.
         public const double LAND_DB = -9.0, DRAW_DB = -10.0;
         /// fighter.gd RUN_SPEED and WALK_SPEED (m/s): the steps' pace, and a walk's quiet step under WALK_SPEED + 0.3.
-        public const double RUN_SPEED = 4.6, WALK_SPEED = 1.85;
+        public const double RUN_SPEED = 4.05, WALK_SPEED = 1.85;
         /// _footsteps: no step under this horizontal speed (m/s); a step after this much of a run's pace (s), standing or lower.
         public const double STEP_SPEED = 1.4, STEP_STAND_S = 0.3, STEP_LOW_S = 0.5;
         /// _footsteps for anyone but the player: a run's step (dB, heard to m) and a walk's or a crouch's.

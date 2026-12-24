@@ -12,7 +12,7 @@
 //     is motion.js's step); with them on: THE SECOND FILE, below.
 // Four DUEL rooms (the lobby, the prep behind the barriers, the fight), phone 0 recorded in each: "move" (the stick,
 // the look, jumps, crouch, prone, sprint, ADS, the side arm), "shoot" (the same, FIRE held half of every 3 s), "corner"
-// (the stick forward into the spawn room's corner, the look swaying, a jump every 100 ticks and a crouch in every 150:
+// (the stick forward into the spawn room's corner, the look swaying, a jump every 104 ticks and a crouch in every 156:
 // where FighterMotion and motion.js part, MatchPredictionGoldenTests) and "kit" (a room of the sniper alone, its fight
 // scripted for the weapon's timers: two shots, the side arm drawn between and the sniper drawn back on its own
 // cooldown, RELOAD, a med kit (HEAL) stopping that reload, FIRE stopping the med kit, the magazine emptied, a med kit
@@ -50,8 +50,8 @@
 // lying down, crawling, turning, crouching, standing up and jumping there: "wall", "corner", "gap" (two walls opposite each
 // other, a body's width and a little apart), "ramp", "shield" (its own quick walls before it), "bodies" (the other fighter
 // doing the same half a metre to a metre and a half away), and "ledge" and "ledge2": ramps again, of two seeds where the lying
-// body slides over the ramp's edge: with its floor its lean goes, its legs lie in the ramp, and keepOut has it out of there 38
-// cm (by three contacts at once) and 26 cm (in two passes) further on in the same tick. weapons[] as above; runs[]: {name,
+// body slides over the ramp's edge: with its floor its lean goes, its legs lie in the ramp, and keepOut has it out of there 26
+// cm (by two contacts at once) and 17 cm (in two passes) further on in the same tick. weapons[] as above; runs[]: {name,
 // welcome, first_seq, ticks (as above), walls, stretches}:
 //   walls       what the snapshots told of shield walls: [tick, up 1 or gone 0, id, x, y, z, yaw] (wire)
 //   stretches   {at, guess, others, end, room}: from a snapshot (at: tick, phase, ack_seq, queue, YOUR STATE) through the
@@ -354,8 +354,8 @@ function cornered() {
   return (ph, seq) => {
     first ??= ph;
     if (ph !== first) return { mx: 0, my: 0, yaw: 0, pitch: 0, buttons: 0, stance: 0, hand: C.GUN };
-    const buttons = seq % 100 === 50 ? BTN.JUMP : 0;
-    return { mx: 0, my: 1, yaw: 0.8 * Math.sin(seq / 90), pitch: 0, buttons, stance: seq % 150 > 110 ? 1 : 0, hand: C.GUN };
+    const buttons = seq % 104 === 52 ? BTN.JUMP : 0;
+    return { mx: 0, my: 1, yaw: 0.8 * Math.sin(seq / 90), pitch: 0, buttons, stance: seq % 156 > 116 ? 1 : 0, hand: C.GUN };
   };
 }
 
@@ -653,9 +653,9 @@ if (process.argv[2] === 'bodies') {
     end_fields: ['seq', 'x', 'y', 'z', 'vx', 'vy', 'vz', 'stance', 'floor', 'sprint', 'body_yaw'],
     wall_fields: ['tick', 'up', 'id', 'x', 'y', 'z', 'yaw'],
     weapons,
-    runs: [bodyRun('wall', 31, 'wall', 10), bodyRun('corner', 32, 'corner', 10), bodyRun('gap', 33, 'gap', 8),
+    runs: [bodyRun('wall', 37, 'wall', 10), bodyRun('corner', 32, 'corner', 10), bodyRun('gap', 33, 'gap', 8),
       bodyRun('ramp', 34, 'ramp', 8), bodyRun('shield', 35, 'open', 6), bodyRun('bodies', 36, 'open', 12),
-      bodyRun('ledge', 229, 'ramp', 8), bodyRun('ledge2', 252, 'ramp', 8)],
+      bodyRun('ledge', 580, 'ramp', 8), bodyRun('ledge2', 415, 'ramp', 8)],
   }) + '\n');
   process.exit(0);
 }
@@ -668,6 +668,6 @@ const out = {
   weapon_fields: ['move_mult', 'fire_move', 'equip', 'interval', 'reload', 'mag', 'melee'],
   weapons,
   runs: [run('move', 32, false), run('shoot', 22, true), run('corner', 23, false),
-    run('kit', 24, false, { seconds: 42, rules: { gun: 'fixed', gun_id: 'sniper' }, script: kitScript })],
+    run('kit', 25, false, { seconds: 42, rules: { gun: 'fixed', gun_id: 'sniper' }, script: kitScript })],
 };
 process.stdout.write(JSON.stringify(out) + '\n');

@@ -24,10 +24,10 @@ namespace WolfArena.Core.Rules.Tests
         {
             GVec2 stand = CharacterGait.GaitSpeeds(Stance.Stand, CharacterGait.RUNX_AUTHORED);
             Assert.That(stand.x, Is.EqualTo(5.0f));
-            Assert.That(stand.y, Is.EqualTo((float)(4.6 * 0.6)));
+            Assert.That(stand.y, Is.EqualTo((float)(4.05 * 0.6)));
             GVec2 crouch = CharacterGait.GaitSpeeds(Stance.Crouch, CharacterGait.RUNX_AUTHORED);
             Assert.That(crouch.x, Is.EqualTo(1.0f));
-            Assert.That(crouch.y, Is.EqualTo((float)(1.6 * 0.6)));
+            Assert.That(crouch.y, Is.EqualTo((float)(2.35 * 0.6)));
             GVec2 prone = CharacterGait.GaitSpeeds(Stance.Prone, CharacterGait.RUNX_AUTHORED);
             Assert.That(prone.x, Is.EqualTo(0.3f));
             Assert.That(prone.y, Is.EqualTo(0.3f));
@@ -38,9 +38,9 @@ namespace WolfArena.Core.Rules.Tests
         {
             const double run = CharacterGait.RUNX_AUTHORED;
             Assert.That(CharacterGait.GaitWeight(0.0, Stance.Stand, run), Is.EqualTo(0.0));
-            Assert.That(CharacterGait.GaitWeight(1.38, Stance.Stand, run), Is.EqualTo(0.5).Within(1e-6));
-            Assert.That(CharacterGait.GaitWeight(4.6, Stance.Stand, run), Is.EqualTo(1.0));
-            Assert.That(CharacterGait.GaitWeight(0.48, Stance.Crouch, run), Is.EqualTo(0.5).Within(1e-6));
+            Assert.That(CharacterGait.GaitWeight(1.215, Stance.Stand, run), Is.EqualTo(0.5).Within(1e-6));
+            Assert.That(CharacterGait.GaitWeight(4.05, Stance.Stand, run), Is.EqualTo(1.0));
+            Assert.That(CharacterGait.GaitWeight(0.705, Stance.Crouch, run), Is.EqualTo(0.5).Within(1e-6));
             Assert.That(CharacterGait.GaitWeight(0.15, Stance.Prone, run), Is.EqualTo(0.5).Within(1e-6));
         }
 
@@ -49,10 +49,10 @@ namespace WolfArena.Core.Rules.Tests
         {
             const double run = CharacterGait.RUNX_AUTHORED;
             Assert.That(CharacterGait.GaitScale(0.0, Stance.Stand, run), Is.EqualTo(1.0));
-            // a full run: 4.6 m/s over runx's 5.0
-            Assert.That(CharacterGait.GaitScale(4.6, Stance.Stand, run), Is.EqualTo(0.92).Within(1e-6));
-            // a slow walk: the scale of the full-weight speed (2.76 / 5), half eased back to 1
-            Assert.That(CharacterGait.GaitScale(0.2, Stance.Stand, run), Is.EqualTo(1.0 + (2.76 / 5.0 - 1.0) * 0.5).Within(1e-6));
+            // a full run: 4.05 m/s over runx's 5.0
+            Assert.That(CharacterGait.GaitScale(4.05, Stance.Stand, run), Is.EqualTo(0.81).Within(1e-6));
+            // a slow walk: the scale of the full-weight speed (2.43 / 5), half eased back to 1
+            Assert.That(CharacterGait.GaitScale(0.2, Stance.Stand, run), Is.EqualTo(1.0 + (2.43 / 5.0 - 1.0) * 0.5).Within(1e-6));
             Assert.That(CharacterGait.GaitScale(1.6, Stance.Crouch, run), Is.EqualTo(1.6).Within(1e-6));
             Assert.That(CharacterGait.GaitScale(0.7, Stance.Prone, run), Is.EqualTo(0.7 / 0.3).Within(1e-6));
             // (at most 3.5)

@@ -84,7 +84,7 @@ namespace WolfArena.Core.Rules.Tests
             int n = 0;
             Play(world, s, 150, (t, f) => f[0].MoveDir = t < 5 ? default : new GVec2(-0.2f, 0.98f), (in FighterMotionState sent, int late, NetPose pose, GVec3 here, GVec3 truth) =>
             {
-                if (sent.Velocity.Length() < 4.3f)
+                if (sent.Velocity.Length() < 3.78f || sent.Position.DistanceTo(s.Position) < 0.5f)
                     return;                                     // (off, and up to the wall)
                 n++;
                 worst = Math.Max(worst, here.DistanceTo(truth));

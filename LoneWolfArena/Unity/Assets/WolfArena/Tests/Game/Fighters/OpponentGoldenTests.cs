@@ -21,6 +21,15 @@ namespace WolfArena.Game.Tests
     [Category("Golden")]
     public sealed class OpponentGoldenTests
     {
+        // (recorded at the speeds of that day: these runs are played at them; the game's own: FighterSpeedsTests)
+        IDisposable speeds;
+
+        [OneTimeSetUp]
+        public void AtTheSpeedsOfTheRecording() => speeds = FighterMotion.Speeds(4.6, 5.5, 1.6, 0.7, 0.7);
+
+        [OneTimeTearDown]
+        public void BackToTheGamesSpeeds() => speeds.Dispose();
+
         const string Main = "a404eb58";
         const double Same = 2e-5;               // m, rad: float32 places read back from the engine's numbers
 
