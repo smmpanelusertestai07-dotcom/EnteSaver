@@ -376,21 +376,21 @@ namespace WolfArena.UI.Hud.Tests
         {
             Begin(squad, 1);
             side.Hud.KillBanner(THEIRS, true);
-            side.Hud.ShowCenter("ZONE SHRINKING", 2f, null, 64);
+            side.Hud.ShowCenter("THE FLOOD IS COMING", 2f, null, 64);
             side.Hud.Net.AddLine(THEIRS, "NICE SHOT!", false, squad ? 2 : 0);
             side.Hud.Net.AddLine("YOU", "THANKS", true, squad ? 1 : 0);
             Wait(0.4);
-            Clear("a kill", false, "HEADSHOT", THEIRS, "ZONE SHRINKING", "NICE SHOT!", "THANKS");
+            Clear("a kill", false, "HEADSHOT", THEIRS, "THE FLOOD IS COMING", "NICE SHOT!", "THANKS");
             side.Hud.Net.Feed[1].Stk = side.Hud.Net.Feed[0].Stk = 1;       // (a sticker in place of the words)
-            side.Arena.ZoneWarningNow = "SAFE ZONE SHRINKS IN 7s";
-            Clear("a kill under the zone's warning", false, "HEADSHOT", THEIRS, "ZONE SHRINKING", "SAFE ZONE SHRINKS IN 7s");
+            side.Arena.ZoneWarningNow = "FLOOD IN 7s";
+            Clear("a kill under the zone's warning", false, "HEADSHOT", THEIRS, "THE FLOOD IS COMING", "FLOOD IN 7s");
             side.Arena.ZoneRadiusNow = 30f;
             side.Arena.InZoneNow = false;
             side.Player.HealingNow = side.Me.HealingNow = true;
             side.Me.HealLeftNow = 2.5f;
             side.Hud.OutBanner(THEIRS, "zone");
             Wait(0.4);
-            Clear("outside the zone", false, THEIRS, "CAUGHT IN THE ZONE", "OUTSIDE THE SAFE ZONE - MOVE IN!", "ZONE SHRINKING");
+            Clear("outside the zone", false, THEIRS, "TAKEN BY THE FLOOD", "IN THE FLOOD: GET TO DRY GROUND!", "THE FLOOD IS COMING");
             side.Arena.InZoneNow = true;
             side.Arena.ZoneWarningNow = "";
             side.Hud.KnockBanner(THEIRS);
@@ -435,7 +435,7 @@ namespace WolfArena.UI.Hud.Tests
                 Assert.That(all.Replace(" ", "") == line.Replace(" ", "") || line[0] == 'W' && shape.x < 1300f && all.EndsWith("...", StringComparison.Ordinal), all);
             }
             side.Arena.PhaseNow = 1;
-            side.Arena.ZoneWarningNow = "SAFE ZONE SHRINKS IN 7s";
+            side.Arena.ZoneWarningNow = "FLOOD IN 7s";
             side.Hud.KillBanner(side.Enemy.Name, true);
             Wait(0.4);
             Clear("a kill under the zone's warning", false, "HEADSHOT", who + ": ");
@@ -466,7 +466,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Named(), "the mate in front has his name");
             Assert.That(words.Exists(w => w.Text == away), away);
             Rect name = tags.Find(t => t.Text.ToUpperInvariant() == mate).Box;
-            side.Arena.ZoneWarningNow = "SAFE ZONE SHRINKS IN 7s";
+            side.Arena.ZoneWarningNow = "FLOOD IN 7s";
             side.Hud.KillBanner(THEIRS, true);
             Wait(0.4);
             Assert.That(Named(), Is.False, "under the badge");

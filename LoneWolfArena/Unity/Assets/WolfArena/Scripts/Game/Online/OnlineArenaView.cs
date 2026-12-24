@@ -172,7 +172,6 @@ namespace WolfArena.Game.Online
 
         const int Ids = 256;
         const int UnseenCount = 8;
-        static readonly Color ZoneBlue = new Color(0.5f, 0.75f, 1f);
         /// UI.BAD (ui.gd): INTEGRITY CHECK FAILED's and CONNECTION LOST's words.
         public static readonly Color BAD = new Color(0.95f, 0.30f, 0.24f);
         static readonly string[] Pickable = OnlineGuns.Pickable();
@@ -211,6 +210,8 @@ namespace WolfArena.Game.Online
         MotionWorld wallWorld;
         bool noWallWorld;
         ZoneWall zoneWall;
+        /// The flood round the zone's circle (null: no map yet).
+        public ZoneWall Flood => zoneWall;
         ArenaSetup setup;               // the match's set-up (SetUp), the offline match's own
         readonly OnlineFragSounds fragSounds = new OnlineFragSounds();      // grenade.gd's first bounce, heard
 
@@ -922,7 +923,7 @@ namespace WolfArena.Game.Online
                     return "by your own frag";
                 case "zone":
                 case "bleed":
-                    return "in the zone";
+                    return "in the flood";
             }
             string name = GV.Str(eliminatedBy.Get("name", ""));
             return "by " + (name.Length > 0 ? name : (bot != null ? bot.DisplayName : ""));
@@ -954,7 +955,7 @@ namespace WolfArena.Game.Online
             zoneWarning = fight && closes ? ArenaRules.ZoneWarning(e, quiet) : "";
             if (fight && closes && !quiet && zoneState == "stationary" && state != "stationary")
             {
-                Hud?.ShowCenter("ZONE SHRINKING", 1.6f, ZoneBlue, 64);
+                Hud?.ShowCenter(ArenaRules.FloodComes, 1.6f, Arena.FloodTeal, 64);
                 Play("countdown_beep", -6.0, 0.7);
             }
             zoneState = state;

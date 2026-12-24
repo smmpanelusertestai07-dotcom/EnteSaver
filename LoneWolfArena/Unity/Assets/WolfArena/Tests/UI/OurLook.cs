@@ -195,7 +195,8 @@ namespace WolfArena.UI.Tests
                 {
                     if (d[key] is string text) d[key] = Marked(text);
                     else Walk(d[key], more);
-                    if (!Said.TryGetValue(key, out var said)) continue;
+                    string said = Words(key);
+                    if (said == key) continue;
                     object value = d[key];
                     d.Remove(key);
                     d[said] = value;
@@ -234,11 +235,33 @@ namespace WolfArena.UI.Tests
         {
             ["Tap it, then FIRE: frozen-foam cover that soaks 600 damage for 45 seconds."] =
                 "Tap it, then FIRE: a wall of sand bags that takes 600 damage for 45 seconds.",
+
+            // the closing zone is a flood here (Tools/ported_from/flood_ring.txt)
+            ["THE CLOSING ZONE"] = "THE FLOOD",
+            ["Where the round is fought"] = "Dry ground is safe, water hurts",
+            ["The first 20 seconds the zone covers the hall; then it closes until the clock runs out. Stay inside."] =
+                "The first 20 seconds the hall is dry; then the flood closes in until the clock runs out. Stay on dry ground.",
+            ["THE FIRST 20 SECONDS THE ZONE COVERS THE HALL; THEN IT CLOSES UNTIL THE CLOCK RUNS OUT. STAY INSIDE."] =
+                "THE FIRST 20 SECONDS THE HALL IS DRY; THEN THE FLOOD CLOSES IN UNTIL THE CLOCK RUNS OUT. STAY ON DRY GROUND.",
+            ["Win the duel before the zone closes in."] = "Win the duel before the flood closes in.",
+            ["NO ZONE"] = "NO FLOOD",
+            ["RULES: FIRST TO 4  ·  GUN: M4A1  ·  NO WALLS OR FRAGS  ·  NO ZONE"] = "RULES: FIRST TO 4  ·  GUN: M4A1  ·  NO WALLS OR FRAGS  ·  NO FLOOD",
+            ["SAFE ZONE"] = "THE FLOOD",
+            ["A round has two stages on the clock: 20 s with the zone over the whole hall, then 90 s (SQUAD 120 s) while it closes to a spot. Outside it you lose HP; at time-out more HP wins."] =
+                "A round has two stages on the clock: the first 20 s the hall is dry, then the flood closes in for 90 s (SQUAD 120 s). Stay on dry ground: in the water you lose HP; at time-out more HP wins.",
+            ["TWO STAGES, ONE ZONE"] = "TWO STAGES, ONE FLOOD",
+            ["TWO STAGES, ONE ZONE   3 / 4"] = "TWO STAGES, ONE FLOOD   3 / 4",
+            ["A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the safe zone closes in. Outside it you lose HP, faster the longer you stay; at time-out the higher HP wins."] =
+                "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the flood closes in. Stay on dry ground: in the water you lose HP, faster the longer you stay; at time-out the higher HP wins.",
         };
 
-        /// <summary>A text in our words (Said), its words marked in our accent ("[color=#...]").</summary>
+        /// <summary>A text in our words: Said's, and the target dummy's page, whose rounds are filled in, has no flood.</summary>
+        static string Words(string text) =>
+            Said.TryGetValue(text, out var ours) ? ours : text.Replace("it never goes down, no zone, no clock", "it never goes down, no flood, no clock", StringComparison.Ordinal);
+
+        /// <summary>A text in our words, its words marked in our accent ("[color=#...]").</summary>
         static string Marked(string text) =>
-            Said.TryGetValue(text, out var ours) ? ours : text.Replace("[color=#f9bf06]", "[color=#" + ColorUtility.ToHtmlStringRGB(Palette.Accent).ToLowerInvariant() + "]", StringComparison.Ordinal);
+            Words(text).Replace("[color=#f9bf06]", "[color=#" + ColorUtility.ToHtmlStringRGB(Palette.Accent).ToLowerInvariant() + "]", StringComparison.Ordinal);
 
         /// <summary>A tab at a page's side (a Button with the meta "on"): the chosen one is a card with cream words (its teal bar is
         /// drawn: UiKit.DrawTabSelected), the others are dark with quieter words (UiKit.StyleSideTab).</summary>

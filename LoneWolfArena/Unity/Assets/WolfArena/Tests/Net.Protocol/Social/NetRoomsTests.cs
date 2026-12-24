@@ -149,11 +149,12 @@ namespace WolfArena.Net.Protocol.Tests.Social
 
         // summary's args: [the rules, team]. Godot's answer is the first two of RoomRules.summary over the rules
         // sanitized, joined by " - " (both halves are the foundation lane's Core.Rules RoomRules). A fixed gun's name
-        // is weapons.gd's at the pin (SaveTables: CATCH-UP guns).
+        // is weapons.gd's at the pin (SaveTables: CATCH-UP guns). A room without the closing zone says NO FLOOD here
+        // (Tools/ported_from/flood_ring.txt).
         [Test]
         public void Summary()
         {
-            int n = SocialGolden.Check(FILE, "summary", c => NetRooms.Summary((GDict)SocialGolden.ToGodot(c.Args[0]), (bool)c.Args[1]));
+            int n = SocialGolden.Check(FILE, "summary", c => NetRooms.Summary((GDict)SocialGolden.ToGodot(c.Args[0]), (bool)c.Args[1]).Replace("NO FLOOD", "NO ZONE", StringComparison.Ordinal));
             Assert.That(n, Is.EqualTo(24));
         }
 

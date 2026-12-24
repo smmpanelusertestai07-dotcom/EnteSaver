@@ -323,8 +323,8 @@ namespace WolfArena.Game.Tests
             Assert.That(Arena.ZoneDps(500.0), Is.EqualTo(20.0));
             // the announced stage change (DUO / SQUAD): the last 10 s of stage 1 counted down in whole seconds
             Assert.That(Arena.ZoneWarningAt(10.0, false), Is.EqualTo(""), "10 s before: not yet");
-            Assert.That(Arena.ZoneWarningAt(10.001, false), Is.EqualTo("SAFE ZONE SHRINKS IN 10s"));
-            Assert.That(Arena.ZoneWarningAt(19.5, false), Is.EqualTo("SAFE ZONE SHRINKS IN 1s"));
+            Assert.That(Arena.ZoneWarningAt(10.001, false), Is.EqualTo("FLOOD IN 10s"));
+            Assert.That(Arena.ZoneWarningAt(19.5, false), Is.EqualTo("FLOOD IN 1s"));
             Assert.That(Arena.ZoneWarningAt(20.0, false), Is.EqualTo(""), "stage 2");
             Assert.That(Arena.ZoneWarningAt(15.0, true), Is.EqualTo(""), "the 1 vs 1 says nothing");
         }

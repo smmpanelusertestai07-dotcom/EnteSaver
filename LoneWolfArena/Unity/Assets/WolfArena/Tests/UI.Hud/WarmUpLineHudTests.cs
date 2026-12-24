@@ -139,7 +139,7 @@ namespace WolfArena.UI.Hud.Tests
                     arena.ScoreBotNow = 1;
                     arena.Warning = "";
                     Assert.That(In(line, vs), Is.Empty, at + "a fight");
-                    arena.Warning = "SAFE ZONE SHRINKS IN 7s";
+                    arena.Warning = "FLOOD IN 7s";
                     Assert.That(In(line, vs), Is.Empty, at + "the zone's warning");
                     var bot = new FakeFighter();
                     player.Hit(bot, 60f, true, new Vector3(0f, 1.6f, 5f), true);

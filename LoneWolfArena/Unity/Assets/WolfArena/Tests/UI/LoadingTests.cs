@@ -933,11 +933,11 @@ namespace WolfArena.UI.Tests
             Assert.That(PaletteTests.Contrast(Color.white, Loading.TeachCard.FLOOR), Is.GreaterThan(7.0), "the white ring on the floor");
             List<Vector2> at = Points(ci);
             Assert.That(at.Count, Is.EqualTo(3));
-            Assert.That((at[0] - middle).magnitude, Is.LessThan(ring - 5f), "SAFE ZONE: a point on the dry floor");
+            Assert.That((at[0] - middle).magnitude, Is.LessThan(ring - 5f), "DRY GROUND: a point on the dry floor");
             foreach (Rect b in boxes)
                 Assert.That(b.Contains(at[0]), Is.False, "and not on a container");
             Assert.That((at[1] - middle).magnitude, Is.EqualTo(ring).Within(0.5f), "IT CLOSES IN: the ring");
-            Assert.That((at[2] - middle).magnitude, Is.GreaterThan(ring + 5f), "OUTSIDE: beyond it");
+            Assert.That((at[2] - middle).magnitude, Is.GreaterThan(ring + 5f), "WATER: beyond it");
             Assert.That(water.Contains(at[2]), Is.True, "in the water");
         }
 
@@ -1141,10 +1141,10 @@ namespace WolfArena.UI.Tests
             Services.Register<GameState>(game);
             GDict Seat(long size, string id) => new GDict { { "size", size }, { "online", true }, { "mode_id", id } };
             game.TeamMatch = Seat(1, "solo");
-            Assert.That(CardWords(), Is.EqualTo("LONE WOLF | 1 VS 1 | FIRST TO 5, 1 VS 1 ONLINE, VS PLAYER | Win the duel before the zone closes in."));
+            Assert.That(CardWords(), Is.EqualTo("LONE WOLF | 1 VS 1 | FIRST TO 5, 1 VS 1 ONLINE, VS PLAYER | Win the duel before the flood closes in."));
             game.Practice = true;                       // (left over from a TRAINING: an online seat is no practice)
             game.TeamMatch["vs"] = "RIVAL";
-            Assert.That(CardWords(), Is.EqualTo("LONE WOLF | 1 VS 1 | FIRST TO 5, 1 VS 1 ONLINE, VS RIVAL | Win the duel before the zone closes in."));
+            Assert.That(CardWords(), Is.EqualTo("LONE WOLF | 1 VS 1 | FIRST TO 5, 1 VS 1 ONLINE, VS RIVAL | Win the duel before the flood closes in."));
             game.Practice = false;
             game.RoomRules = new GDict { { "rounds", 3L } };
             Assert.That(CardWords(), Does.Contain("| 1 VS 1 | FIRST TO 3, 1 VS 1 ONLINE,"), "a room's: its number");

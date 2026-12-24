@@ -310,7 +310,7 @@ namespace WolfArena.Game.Tests
             combat.LastHit = "frag";
             Assert.That(a.DeathCause(a.Player, a.Bot), Is.EqualTo("frag"));
             combat.LastHit = "zone";
-            Assert.That(a.HowDown(a.Player, null), Is.EqualTo("in the zone"));
+            Assert.That(a.HowDown(a.Player, null), Is.EqualTo("in the flood"));
             combat.LastHit = "fall";
             Assert.That(a.HowDown(a.Player, null), Is.EqualTo("in a fall"));
             combat.LastHit = "self";

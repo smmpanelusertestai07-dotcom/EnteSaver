@@ -867,12 +867,12 @@ namespace WolfArena.UI.Hud
             if (arena != null && !editorMode && arena.Practice)
             {
                 zoneParts.Add(new TextPart("TRAINING", HudDraw.YELLOW));
-                zoneParts.Add(new TextPart("  NO ZONE", Color.white));
+                zoneParts.Add(new TextPart("  NO FLOOD", Color.white));
                 closed = true;
             }
             else
             {
-                zoneParts.Add(new TextPart("SAFE ZONE  ", new Color(0.72f, 0.76f, 0.82f)));
+                zoneParts.Add(new TextPart("DRY GROUND  ", new Color(0.72f, 0.76f, 0.82f)));
                 zoneParts.Add(new TextPart(state, closed ? UiKit.BAD : Color.white));
             }
             if (!closed)
@@ -902,12 +902,12 @@ namespace WolfArena.UI.Hud
             if (player != null && player.Alive && arena.Phase == 1 && arena.ZoneRadius < 200f && !arena.InZone(player.Position))
             {
                 danger = true;
-                return "OUTSIDE THE SAFE ZONE - MOVE IN!";
+                return "IN THE FLOOD: GET TO DRY GROUND!";
             }
             return arena.ZoneWarning ?? "";
         }
 
-        /// Zone warnings under the score bar ("SAFE ZONE SHRINKS IN 7s" / "OUTSIDE THE SAFE ZONE").
+        /// The zone's warnings under the score bar ("FLOOD IN 7s" / "IN THE FLOOD: GET TO DRY GROUND!").
         void DrawZoneBanner(ICanvas2D ci, Vector2 vs, double u)
         {
             string msg = ZoneWords(out bool danger);

@@ -129,8 +129,9 @@ namespace WolfArena.Game
         static readonly Color PracticeGold = new Color(1f, 0.82f, 0.22f);
         const string PracticeLine = "TARGET DUMMY: IT NEVER GOES DOWN";
 
-        // _update_zone's ZONE SHRINKING line where stage 2 is announced: Color(0.5, 0.75, 1.0), 1.6 s, size 64.
-        static readonly Color ZoneBlue = new Color(0.5f, 0.75f, 1f);
+        // _update_zone's line where stage 2 is announced, 1.6 s, size 64: the flood's words in our thin teal, 3FE0C5 (Godot: ZONE
+        // SHRINKING in light blue).
+        internal static readonly Color FloodTeal = new Color32(0x3F, 0xE0, 0xC5, 0xFF);
 
         static readonly IReadOnlyDictionary<string, int> NoCooldowns = new ReadOnlyDictionary<string, int>(new Dictionary<string, int>());
 
@@ -670,8 +671,8 @@ namespace WolfArena.Game
 
         // _update_zone: the zone of a counted fight, each tick. Through stage 1 it holds over the whole hall (where stage 2
         // is announced, a warning counts down its last 10 s: never in the 1 vs 1, quiet_stage_change()); from the first
-        // tick of stage 2 it shrinks (once: the ZONE SHRINKING line and a beep where announced), its centre and radius
-        // zone_at(elapsed), closed once stage 2 has run out, the wall placed on it. A custom room without the zone has
+        // tick of stage 2 it shrinks (once: THE FLOOD IS COMING and a beep where announced), its centre and radius
+        // zone_at(elapsed), closed once stage 2 has run out, the water placed round it. A custom room without the zone has
         // neither warning nor closing. Then every fighter the zone hurts (zone_hurts: the living) counts its time outside
         // and takes the zone's damage for it (ZoneDps a second, take_damage's "zone": no armour, the fractions kept).
         void UpdateZone(double delta)
@@ -703,7 +704,7 @@ namespace WolfArena.Game
                     ZoneState = "shrinking";
                     if (!quiet)
                     {
-                        Hud?.ShowCenter("ZONE SHRINKING", 1.6f, ZoneBlue, 64);
+                        Hud?.ShowCenter(ArenaRules.FloodComes, 1.6f, FloodTeal, 64);
                         Play("countdown_beep", -6.0, 0.7);
                     }
                 }
@@ -727,13 +728,13 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// _update_zone's warning `elapsed` s into the fight: "SAFE ZONE SHRINKS IN n s" through the last 10 s of stage 1
+        /// _update_zone's warning `elapsed` s into the fight: "FLOOD IN n s" through the last 10 s of stage 1
         /// where stage 2 is announced (n the whole seconds left, rounded up), "" otherwise and wherever it comes quietly.
         /// </summary>
         public static string ZoneWarningAt(double elapsed, bool quiet)
         {
             double toStart = RoundRules.STAGE1_S - elapsed;
-            return toStart > 0.0 && toStart < 10.0 && !quiet ? GStr.Format("SAFE ZONE SHRINKS IN %ds", GMath.Ceili(toStart)) : "";
+            return toStart > 0.0 && toStart < 10.0 && !quiet ? GStr.Format(ArenaRules.FloodIn, GMath.Ceili(toStart)) : "";
         }
 
         /// <summary>
