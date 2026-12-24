@@ -248,7 +248,7 @@ namespace WolfArena.Game
         /// </summary>
         public GVec3 ZoneFinal { get; private set; }
 
-        /// <summary>_zone_mesh: the safe zone's wall (_build_zone: the world lane's ZoneWall), shown in a counted fight.
+        /// <summary>_zone_mesh: the flood round the safe zone (_build_zone: the world lane's ZoneWall), shown in a counted fight.
         /// </summary>
         public ZoneWall ZoneWall { get; private set; }
 
@@ -324,7 +324,7 @@ namespace WolfArena.Game
             arena.Rules = RoomRules.Active(arena.Online, game?.RoomRules);
             if (arena.NetLoading())
                 return arena;               // the session ended during the load: back to the lobby (the map alone here)
-            arena.ZoneWall = ZoneWall.Build(go.transform);              // _build_zone()
+            arena.ZoneWall = ZoneWall.Build(go.transform, map, arena);  // _build_zone(): the flood
             arena.Combat = new FighterMatchCombat();                    // (what the round's end reads of the fighters)
             arena.SpawnFighters(camera);
             if (hud != null)
@@ -493,7 +493,7 @@ namespace WolfArena.Game
             UpdateZoneMesh();
         }
 
-        // _update_zone_mesh: the wall scaled to the zone's radius across, standing 6 m over its centre (ZoneWall.LIFT).
+        // _update_zone_mesh: the water outside the zone's circle, from the next picture on.
         void UpdateZoneMesh()
         {
             ZoneWall.Place(transform.TransformPoint(GodotSpace.ToUnity(ZoneCenterGodot)), (float)ZoneRadius);

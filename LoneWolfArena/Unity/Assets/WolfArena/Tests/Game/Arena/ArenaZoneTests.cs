@@ -275,13 +275,40 @@ namespace WolfArena.Game.Tests
             Assert.That(view.ZoneNext(), Is.EqualTo((float)arena.ZoneNext()), at + "IArenaView.ZoneNext");
         }
 
-        // _update_zone_mesh: the wall scaled to the radius across, standing 6 m over the zone's centre
+        // _update_zone_mesh: the flood round the circle Godot's wall of light stood on (scaled to the radius across, 6 m over the zone's
+        // centre)
         static void CheckZoneWall(Arena arena, GDict row, string at)
         {
-            Transform wall = arena.ZoneWall.Root.transform;
             GVec3 scale = Golden.G(row["mesh_scale"]);
-            Assert.That(wall.localScale, Is.EqualTo(new Vector3(scale.x, scale.y, scale.z)), at + "the wall's scale");
-            Golden.Near(wall.position, Golden.U(row["mesh_position"]), 1e-5f, at + "the wall's place");
+            Assert.That(new Vector3(arena.ZoneWall.Radius, 1f, arena.ZoneWall.Radius), Is.EqualTo(new Vector3(scale.x, scale.y, scale.z)), at + "the circle's radius");
+            Golden.Near(arena.ZoneWall.Center + Vector3.up * 6f, Golden.U(row["mesh_position"]), 1e-5f, at + "the circle's middle");
+        }
+
+        /// The rule's line and the water's are one: whoever the rule hurts stands in the water, with a ring of foam round him, and
+        /// whoever is safe stands on dry ground.
+        [Test]
+        public void WhoIsOutsideTheZoneStandsInTheWater()
+        {
+            var arena = NewArena(new MapBuilder());
+            arena.PrepLeft = 0.5 * FighterMotion.Dt;
+            arena.Tick(FighterMotion.Dt);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            ZoneWall flood = arena.ZoneWall;
+            for (int i = 0; i < 6; i++)
+                flood.Frame(1f / 60f);
+            Assert.That(flood.AnyWater || flood.Water.Drawn, Is.False, "the first seconds: the hall is dry");
+            Vector3 man = arena.Player.Position;
+            foreach (float off in new[] { -0.05f, 0.05f })
+            {
+                // a circle whose edge runs 5 cm before or behind him
+                Vector3 middle = man + new Vector3(8f + off, 0f, 0f);
+                flood.Place(middle, 8f);
+                flood.Frame(1f / 60f);
+                flood.Frame(1f / 60f);
+                bool wet = off > 0f;
+                Assert.That(flood.Water.LevelAt(man) > 0f, Is.EqualTo(wet));
+                Assert.That(Shader.GetGlobalVectorArray(WaterSurface.SpotsId)[0].w > 0f, Is.EqualTo(wet), "the ring round " + (wet ? "who stands in it" : "nobody"));
+            }
         }
 
         [Test]

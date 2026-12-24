@@ -11,7 +11,7 @@
 //   StageLeft()           top clock (MatchView.Stage, StageLeftS)
 //   the zone              MatchView.ZoneAt: "stationary" through stage 1 (and in a round whose zone does not close),
 //                         "shrinking", "closed"; team_arena.gd's warning (SAFE ZONE SHRINKS IN n s) and ZONE SHRINKING line
-//                         with its beep (quiet_stage_change: the 1 vs 1 says nothing); the zone's wall (ZoneWall) on it
+//                         with its beep (quiet_stage_change: the 1 vs 1 says nothing); the flood round it (ZoneWall)
 //   the score             ROUND's scores: your team's (ScorePlayer) and the best other side's (ScoreBot)
 //   RoundIndex, RoundsToWin  ROUND's round, WELCOME's rounds
 //   Mode, ModeName        team_match's mode_id (ModeId), else the room's mode: "duo" / "squad" as LONE WOLF · DUO / SQUAD
@@ -187,7 +187,7 @@ namespace WolfArena.Game.Online
         public IHud Hud;
         /// The screens over the match (the pause menu: the app's OnlineScreens).
         public IMatchScreens Screens;
-        /// The map built (the zone's wall, the walls' movement boxes, the minimap's rect).
+        /// The map built (the flood, the walls' movement boxes, the minimap's rect).
         public IMapBuilder Map;
         /// The room's tick now, with its fraction (null: the client's clock; the tests' own).
         public Func<double> TickClock;
@@ -252,7 +252,7 @@ namespace WolfArena.Game.Online
         string zoneState = "stationary";
         string zoneWarning = "";
         double zoneX, zoneZ, zoneR;
-        bool fought;                    // a fight was seen: the zone's wall shows from then on
+        bool fought;                    // a fight was seen: the flood shows from then on
 
         // the pick
         int sentRound = -1;             // the round of the last PICK sent
@@ -361,6 +361,7 @@ namespace WolfArena.Game.Online
                 return;
             setup = new ArenaSetup(this, Map, () => Hud?.ReloadLayout(), null, () => Hud);
             setup.Begin();
+            zoneWall ??= ZoneWall.Build(transform, Map, this);      // _build_zone(): the flood, made with the map and not in the first fight
         }
 
         /// The handlers on the session's view (a new client: moved over), its fighters and its round as they stand.
@@ -938,7 +939,7 @@ namespace WolfArena.Game.Online
             }
         }
 
-        // _update_zone's state, warning and line (the team modes'), the zone's wall on its circle once fought
+        // _update_zone's state, warning and line (the team modes'), the flood round its circle once fought
         void UpdateZone(MatchView v, double tick)
         {
             if (!v.ZoneAt(tick, out zoneX, out zoneZ, out zoneR))
@@ -957,9 +958,8 @@ namespace WolfArena.Game.Online
                 Play("countdown_beep", -6.0, 0.7);
             }
             zoneState = state;
-            if (fought && Map != null)
+            if (fought && zoneWall != null)
             {
-                zoneWall ??= ZoneWall.Build(transform);
                 zoneWall.Visible = true;
                 zoneWall.Place(GodotSpace.ToUnity(new GVec3((float)zoneX, 0f, (float)zoneZ)), (float)zoneR);
             }
