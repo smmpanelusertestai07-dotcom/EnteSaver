@@ -329,7 +329,7 @@ namespace WolfArena.UI.Tests
         static readonly (string page, string text, string why)[] MAY =
         {
             ("LOGIN TERMS OF USE", null, "the paper says what holds once a part is on; its words are the owner's"),
-            ("LOGIN PRIVACY NOTICE", null, "the paper says what is kept once a part is on; its words are the owner's"),
+            ("LOGIN PRIVACY POLICY", null, "the paper says what is kept once a part is on; its words are the owner's"),
             ("SETTINGS help, LICENCES", null, "the texts of other people's licences"),
             ("SETTINGS delete", SettingsAccount.DELETE_TEXT, "what stays on the servers when the data is deleted, whatever is on; its words are the owner's"),
             ("TRANSACTIONS with rows", null, "the player's own past: what he paid and got while it was on"),

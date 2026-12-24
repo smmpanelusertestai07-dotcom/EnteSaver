@@ -1083,6 +1083,19 @@ class LiveTestSwitch(unittest.TestCase):
         ]), found)
         self.assertIn("never in the project", found[0])
 
+    def test_the_grievance_officers_name_is_never_in_the_project(self):
+        self.assertEqual(cp.officers_name_problems(cp.ROOT), [])
+        self.assertEqual(cp.officers_name_problems(self.root), [])
+        self.write("Assets/WolfArena/Resources/LegalOfficer.txt", "Asha Example\n")
+        self.write("Assets/WolfArena/Resources/LegalOfficer.txt.meta", "fileFormatVersion: 2\n")
+        self.write("Assets/WolfArena/Resources/LegalOfficers.txt", "a name that only starts with it\n")
+        found = cp.officers_name_problems(self.root)
+        self.assertEqual([line.split(": ")[0] for line in found], [
+            os.path.join("Assets", "WolfArena", "Resources", "LegalOfficer.txt"),
+            os.path.join("Assets", "WolfArena", "Resources", "LegalOfficer.txt.meta"),
+        ])
+        self.assertNotIn("Asha", "".join(found))
+
     def test_the_live_test_builds_own_tests_are_needed(self):
         os.remove(os.path.join(self.root, cp.LIVE_TEST_TESTS))
         found = self.found()

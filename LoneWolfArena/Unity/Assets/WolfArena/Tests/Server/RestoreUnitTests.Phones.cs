@@ -766,7 +766,7 @@ namespace WolfArena.Server.Tests
         /// Nothing secret is printed: the restore's only log lines are fixed markers (Godot's four prints; here also the
         /// line of the live-writes gate, PLAN 2.6, how long the first look-up took and how it ended (LookupLine: seconds and
         /// the answer's word), and the worker's failure, which names the exception's type only). The
-        /// texts: FIELDS and the copy's age. (The Privacy Notice, the Terms of Use and DELETE MY DATA's texts _quiet also
+        /// texts: FIELDS and the copy's age. (The Privacy Policy, the Terms of Use and DELETE MY DATA's texts _quiet also
         /// reads are Login's and SettingsAccount's: the ui lane's.)
         [Test, Category("NotOnThePhone")]   // (it reads the game's own scripts)
         public void Quiet()
@@ -824,10 +824,10 @@ namespace WolfArena.Server.Tests
             }
             Assert.That(leaked, Is.Empty, "restore: no line a run logs holds the id, the look-up id, a key or a copy");
             Assert.That(Text(DeviceRestore.FIELDS) == "[id, name, outfit, avatar, banner, xp, matches, wins, kills, at, install]",
-                "restore: the Privacy Notice lists what a copy holds, and that a reinstall gives a new player ID (a new field needs the notice changed)");
+                "restore: a copy holds the player's progress, as the Privacy Policy calls it (a field of another kind needs the policy changed)");
             long days = DeviceRestore.MAX_AGE_MS / (24 * 3600 * 1000);
             Assert.That(days * 24 * 3600 * 1000 == DeviceRestore.MAX_AGE_MS && DeviceRestore.REFRESH_MS < DeviceRestore.MAX_AGE_MS,
-                "restore: the Privacy Notice gives the age after which a copy is not used (" + Num(days) + " days)");
+                "restore: a copy of more than " + Num(days) + " whole days is not used, and it is renewed before that");
         }
     }
 }

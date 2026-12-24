@@ -314,13 +314,13 @@ namespace WolfArena.UI.Tests
             var links = p.Q<UiBox>("AccountLinks");
             Assert.That(links.parent, Is.SameAs(p), "set_footer: on the panel, along its bottom");
             Assert.That(links.Separation, Is.EqualTo(30));
-            Assert.That(links.childCount, Is.EqualTo(4), "DELETE MY DATA, a gap, the Terms of Use, the Privacy Notice");
+            Assert.That(links.childCount, Is.EqualTo(4), "DELETE MY DATA, a gap, the Terms of Use, the Privacy Policy");
             Assert.That(links[0].name, Is.EqualTo("DeleteData"));
             Assert.That(UiLayout.IsVisible(links[1]) && !(links[1] is UiButton), Is.True, "the gap");
             Assert.That(links[1].pickingMode, Is.EqualTo(PickingMode.Ignore), "the gap lets touches through");
             Assert.That(links[2].name, Is.EqualTo("TermsLink"));
             Assert.That(links[3].name, Is.EqualTo("PrivacyLink"));
-            string[] captions = { "Delete my data", null, "Terms of Use", "Privacy Notice" };
+            string[] captions = { "Delete my data", null, "Terms of Use", "Privacy Policy" };
             for (int i = 0; i < 4; i++)
             {
                 if (captions[i] == null)
@@ -377,7 +377,7 @@ namespace WolfArena.UI.Tests
             Assert.That(p.Sheet, Is.Not.Null);
             Assert.That(p.Sheet.Q("DocScroll"), Is.Not.Null);
             Assert.That(p.Sheet.Q("SheetOk"), Is.Not.Null);
-            Assert.That(Texts(p.Sheet), Does.Contain("PRIVACY NOTICE"));
+            Assert.That(Texts(p.Sheet), Does.Contain("PRIVACY POLICY"));
             p.GoBack();
             Assert.That(p.Sheet, Is.Null, "back closes the page, not the settings");
             Assert.That(p.hierarchy.parent, Is.SameAs(lobby));

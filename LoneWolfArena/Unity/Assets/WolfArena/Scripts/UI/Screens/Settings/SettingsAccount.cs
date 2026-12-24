@@ -18,7 +18,7 @@ namespace WolfArena.UI
     ///  - ACCOUNT: the player ID (the short code friends add you by) and COPY (the whole ID to the clipboard);
     ///  - TOOLS: CLEAR CACHE (SettingsPanel.cache_row);
     ///  - along the bottom, as links in the hint's place: DELETE MY DATA on the left (in a match a note instead: it
-    ///    belongs to the lobby), the TERMS OF USE and the PRIVACY NOTICE on the right (Login's own texts, as pages over
+    ///    belongs to the lobby), the TERMS OF USE and the PRIVACY POLICY on the right (Login's own texts, as pages over
     ///    the panel: SettingsPanel.open_doc).
     /// DELETE MY DATA asks twice (the first time, with coins or diamonds on the game's server, saying that they stay
     /// there and come back only with the recovery code, and offering SAVE RECOVERY CODE while that code is still kept
@@ -150,7 +150,7 @@ namespace WolfArena.UI
             UiLayout.SetMouseFilter(gap, UiLayout.MOUSE_FILTER_IGNORE);
             links.AddChild(gap);
             links.AddChild(Link("Terms of Use", "TermsLink", () => panel.OpenDoc("TERMS OF USE", Login.TermsSections())));
-            links.AddChild(Link("Privacy Notice", "PrivacyLink", () => panel.OpenDoc("PRIVACY NOTICE", Login.PrivacySections())));
+            links.AddChild(Link("Privacy Policy", "PrivacyLink", () => panel.OpenDoc("PRIVACY POLICY", Login.PrivacySections())));
             panel.SetFooter(links);
         }
 

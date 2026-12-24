@@ -1,10 +1,10 @@
 // Assembly WolfArena.Server.Tests (engine-free, also under dotnet): the phone's integrity signals (Server/Diag/
 // IntegritySignals.cs, the sp-secure lane) with a fake phone: nothing is probed or sent outside a release build or while
-// the report's switch is off (SEND_SIGNALS, off until the owner approves the Privacy Notice's words for it), each
+// the report's switch is off (SEND_SIGNALS, off until the owner approves the Privacy Policy's words for it), each
 // signal's 1, 0 and ? (a failed look is never a 1), the report's fixed words, the calls for a match that carry it only
-// when the run probed and sends (a match ticket's ask, a paid room's create and join), the hello that never does, and the
-// notice's words: one phrase for each signal, shown exactly while the report is sent (Tests/UI/LoginTests.cs holds the
-// notice's section to them). App's AndroidIntegrityProbe (the phone's answers): the integration's phone steps.
+// when the run probed and sends (a match ticket's ask, a paid room's create and join), and the hello that never does. The
+// PRIVACY POLICY's words for it: Tests/UI/LegalTextsTests.cs. App's AndroidIntegrityProbe (the phone's answers): the
+// integration's phone steps.
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -86,15 +86,14 @@ namespace WolfArena.Server.Tests
         }
 
         [Test]
-        public void WhileTheSwitchIsOffNoBuildProbesOrSendsAndTheNoticeSaysNothingOfIt()
+        public void WhileTheSwitchIsOffNoBuildProbesOrSends()
         {
-            Assert.That(IntegrityReport.SEND_SIGNALS, Is.False, "off until the owner approves the Privacy Notice's words for the report");
+            Assert.That(IntegrityReport.SEND_SIGNALS, Is.False, "off until the owner approves the Privacy Policy's words for the report");
             Assert.That(IntegrityReport.SendingOn(), Is.False);
             var phone = new FakePhone();
             IntegrityReport.ProbeAtStart(phone, true);
             Assert.That(phone.Asked, Is.Zero, "a release build does not even ask the phone");
             Assert.That(IntegrityReport.Text(), Is.EqualTo(""));
-            Assert.That(IntegrityReport.NoticeWords(), Is.EqualTo(""), "the notice says nothing of a report no ask carries");
 
             IntegrityReport.SetProbed(IntegritySignals.Probe(phone, true));
             Assert.That(IntegrityReport.Text(), Is.EqualTo(""), "even a report probed by hand is not sent");
@@ -309,20 +308,10 @@ namespace WolfArena.Server.Tests
             }
         }
 
-        /// <summary>What the Privacy Notice says of each signal of the report (IntegrityReport.NOTICE): the report's every
-        /// word has its phrase, so a signal added to the report without the notice's words fails here.</summary>
-        static readonly Dictionary<string, string> NoticeOf = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            { "sig", "whether the app is signed with the game's own certificate" },
-            { "dbg", "whether a debugger" },
-            { "trace", "or another program is attached to the game" },
-            { "su", "whether the phone is rooted" },
-            { "tk", "runs a test build of Android" },
-            { "hook", "whether a known cheating tool is loaded into the game" },
-        };
-
+        /// <summary>The report's words, and the PRIVACY POLICY's two sentences that cover each of them: whether the game or the phone
+        /// was changed (IntegrityReport.NOTICE). A signal of another kind needs other words there first.</summary>
         [Test]
-        public void TheNoticesWordsNameEverySignalAndShowExactlyWhileTheReportIsSent()
+        public void ThePolicysWordsCoverEverySignalOfTheReport()
         {
             ProbedAndSent(new FakePhone());
             var words = new List<string>();
@@ -333,17 +322,7 @@ namespace WolfArena.Server.Tests
                     words.Add(part.Substring(0, eq));
             }
             Assert.That(words, Is.EqualTo(new[] { "sig", "dbg", "trace", "su", "tk", "hook" }), "the report's words");
-            foreach (string word in words)
-            {
-                Assert.That(NoticeOf.ContainsKey(word), Is.True, "the notice has words for \"" + word + "\"");
-                Assert.That(IntegrityReport.NOTICE, Does.Contain(NoticeOf[word]), "the notice's words for \"" + word + "\"");
-            }
-            Assert.That(IntegrityReport.NOTICE, Does.Contain("They say nothing about you or your files"));
-            Assert.That(IntegrityReport.NOTICE, Does.Contain("the server uses them only for that match: it does not keep them"));
-            Assert.That(IntegrityReport.NoticeWords(), Is.EqualTo(" " + IntegrityReport.NOTICE), "shown while the report is sent");
-
-            IntegrityReport.SendAsked = false;
-            Assert.That(IntegrityReport.NoticeWords(), Is.EqualTo(""), "and only then");
+            Assert.That(IntegrityReport.NOTICE, Is.EqualTo("Against cheating, the game tells us whether it or your phone was changed. We keep none of this."));
         }
     }
 }

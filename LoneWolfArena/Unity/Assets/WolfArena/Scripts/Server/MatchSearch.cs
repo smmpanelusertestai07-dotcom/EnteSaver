@@ -290,7 +290,7 @@ namespace WolfArena.Server
             MatchMeeting.Add(body, Services.TryGet(out WolfArena.Save.GameState game) ? game : null);
             // sp-secure: a release build's integrity signals with each ticket ask, for the server to weigh for this match
             // without keeping them, once their switch is on (IntegrityReport.SEND_SIGNALS: off until the owner approves
-            // the Privacy Notice's words for them); none in the Editor, the tests and test builds (Diag/IntegritySignals.cs).
+            // the Privacy Policy's words for them); none in the Editor, the tests and test builds (Diag/IntegritySignals.cs).
             // wa-api's askOfBody reads only the fields it knows.
             IntegrityReport.AddTo(body);
             int mine = search;
