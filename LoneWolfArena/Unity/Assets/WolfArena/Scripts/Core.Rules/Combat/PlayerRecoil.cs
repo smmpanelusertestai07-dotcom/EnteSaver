@@ -2,6 +2,9 @@
 // constants, _apply_recoil(w) and _process's easing of the climb and the kick, and current_spread()'s player part.
 // Golden: Goldens/Combat/combat.json "recoil" (every gun's burst from the hip, aiming, crouched and prone, then the
 // frames that ease it back) and "spread"; tests: Tests/Core.Rules/Combat/WeaponsGoldenTests.cs.
+// UNITY ONLY: a gun kicks in the training ground as it kicks in a match, by the match server's numbers (combat.js applyRecoil,
+// decayRecoil); player.gd's own stand behind Feel.OldKick (the names ending in _OLD, and the kick of the picture alone).
+// Golden: Goldens/Match/recoil_vectors.json; tests: Tests/Net.Protocol/Match/PlayerRecoilGoldenTests.cs.
 using System;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
@@ -9,24 +12,29 @@ using WolfArena.Core.Rules.Motion;
 namespace WolfArena.Core.Rules.Combat
 {
     /// <summary>
-    /// player.gd's recoil: "Recoil, per gun (Weapons: recoil_v degrees a shot, x (1 + recoil_ramp x the shots of the
-    /// burst so far, up to 14), x 0.8 through a sight, x 0.75 crouched, x 0.6 prone; recoil_h the random sideways
-    /// part). Each shot kicks the view up by that much (_punch: drawn only), back in about 0.15 s (PUNCH_RECOVER); adds
-    /// CLIMB_SHARE of it to the climb (recoil_pitch, and the sideways part to recoil_yaw: the camera and the aim's line,
-    /// so the bullets climb with the crosshair). The climb builds over a burst (it eases off at CLIMB_EASE while the gun
-    /// fires on, a shot at most CLIMB_GAP s after the last) and comes back down between bursts (CLIMB_RECOVER).
-    /// RECOIL_KEEP of it stays in the aim when no assist holds a target." Degrees for the recoil, radians for the aim.
+    /// The recoil, per gun (Weapons: recoil_v degrees a shot, x (1 + recoil_ramp x the shots of the burst so far, up to 14),
+    /// x 0.8 through a sight, x 0.75 crouched, x 0.6 prone; recoil_h the random sideways part). Each shot adds CLIMB_SHARE of
+    /// it to the climb (recoil_pitch, and the sideways part to recoil_yaw: the camera and the aim's line, so the bullets climb
+    /// with the crosshair). The climb builds over a burst (it eases off at CLIMB_EASE for CLIMB_GAP s after each shot) and
+    /// comes back down after that (CLIMB_RECOVER). The rest of it, RECOIL_KEEP, stays in the aim when no assist holds a target.
+    /// Behind Feel.OldKick player.gd's: its shares and rates, and each shot also kicks the picture up by all of it (_punch:
+    /// drawn only), back in about 0.15 s (PUNCH_RECOVER). Degrees for the recoil, radians for the aim.
     /// </summary>
     public sealed class PlayerRecoil
     {
+        public const double CLIMB_SHARE = 0.8;
+        public const double CLIMB_EASE = 3.5;          // 1/s while the gun fires on
+        public const double CLIMB_RECOVER = 9.0;       // 1/s after that
+        public const double CLIMB_GAP = 0.08;          // s after a shot the gun still counts as firing on
+        public const double RECOIL_KEEP = 0.2;
+        public const double CLIMB_SHARE_OLD = 0.6;     // (player.gd's, Feel.OldKick, down to PUNCH_RECOVER)
+        public const double CLIMB_EASE_OLD = 0.8;
+        public const double CLIMB_RECOVER_OLD = 7.0;
+        public const double CLIMB_GAP_OLD = 0.2;
+        public const double RECOIL_KEEP_OLD = 0.1;
         public const double PUNCH_RECOVER = 20.0;      // 1/s
-        public const double CLIMB_SHARE = 0.6;
-        public const double CLIMB_EASE = 0.8;          // 1/s while the gun fires on
-        public const double CLIMB_RECOVER = 7.0;       // 1/s between bursts
-        public const double CLIMB_GAP = 0.2;           // s after a shot the gun still counts as firing on
         public const double SHOW_TOP_F = 0.8;          // the highest the climb takes a held crosshair (0 the chest, 1 the head band's bottom) ...
         public const double SHOW_HEAD = 0.5;           // ... and the most of the head band's height the spread round it may reach up into
-        public const double RECOIL_KEEP = 0.1;
         /// <summary>ASSIST.recoil_show: the share of the gun's climb the body hold lets show.</summary>
         public const double RECOIL_SHOW = 0.6;
         /// <summary>ASSIST.on_target_spread: the spread multiplier while the crosshair is on the target (full strength).</summary>
@@ -38,7 +46,7 @@ namespace WolfArena.Core.Rules.Combat
         public double Pitch;
         /// <summary>recoil_yaw: its sideways part (degrees).</summary>
         public double Yaw;
-        /// <summary>_punch: the view's kick of the last shots (degrees up, drawn only).</summary>
+        /// <summary>_punch: the picture's kick of the last shots (degrees up, drawn only; 0 without Feel.OldKick).</summary>
         public double Punch;
         /// <summary>shake: the camera's shake.</summary>
         public double Shake;
@@ -73,8 +81,10 @@ namespace WolfArena.Core.Rules.Combat
                 k *= 0.6;
             double ramp = 1.0 + d.RecoilRamp * GMath.Minf(w.Burst, 14);
             double kick = d.RecoilV * ramp * k;
-            Punch = GMath.Minf(Punch + kick, 8.0);
-            double climb = kick * CLIMB_SHARE;
+            bool old = Feel.OldKick;
+            if (old)
+                Punch = GMath.Minf(Punch + kick, 8.0);
+            double climb = kick * (old ? CLIMB_SHARE_OLD : CLIMB_SHARE);
             double side = rng.RandfRange(-d.RecoilH, d.RecoilH) * k;
             if (held)
             {
@@ -86,7 +96,7 @@ namespace WolfArena.Core.Rules.Combat
             if (held && !double.IsNaN(heldCapDeg))
                 Pitch = GMath.Minf(Pitch, heldCapDeg);
             if (!held)
-                aimPitch = GMath.Clampf(aimPitch + GMath.DegToRad(kick * RECOIL_KEEP), GMath.DegToRad(PITCH_MIN), GMath.DegToRad(PITCH_MAX));
+                aimPitch = GMath.Clampf(aimPitch + GMath.DegToRad(kick * (old ? RECOIL_KEEP_OLD : RECOIL_KEEP)), GMath.DegToRad(PITCH_MIN), GMath.DegToRad(PITCH_MAX));
             Shake = GMath.Minf(Shake + (d.Pellets > 1 ? 0.35 : 0.1), 0.7);
             return d.Pellets > 1 || d.Class == "SNIPER";
         }
@@ -98,7 +108,9 @@ namespace WolfArena.Core.Rules.Combat
         /// </summary>
         public void Ease(double sinceShot, double delta)
         {
-            double rec = 1.0 - Math.Exp(-(sinceShot < CLIMB_GAP ? CLIMB_EASE : CLIMB_RECOVER) * delta);
+            double rate = Feel.OldKick ? (sinceShot < CLIMB_GAP_OLD ? CLIMB_EASE_OLD : CLIMB_RECOVER_OLD)
+                : (sinceShot > CLIMB_GAP ? CLIMB_RECOVER : CLIMB_EASE);
+            double rec = 1.0 - Math.Exp(-rate * delta);
             Pitch = GMath.Lerp(Pitch, 0.0, rec);
             Yaw = GMath.Lerp(Yaw, 0.0, rec);
             Punch = GMath.Lerp(Punch, 0.0, 1.0 - Math.Exp(-PUNCH_RECOVER * delta));
