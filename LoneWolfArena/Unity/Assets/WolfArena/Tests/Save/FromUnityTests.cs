@@ -128,7 +128,8 @@ namespace WolfArena.Save.Tests
             // choices.
             var changed = (GoldenObject)((GoldenObject)((GoldenObject)((GoldenObject)SettingsTests.Expected["cases"])["changed"])["loaded"])["value"];
             foreach (string k in changed.Keys)
-                gs.Settings[k] = Plain(changed[k]);
+                if (k != "settings_version")
+                    gs.Settings[k] = Plain(changed[k]);
             gs.PersistSettings();
             gs.Mode = "training";
             gs.SetTeamType("duo");
@@ -509,7 +510,9 @@ namespace WolfArena.Save.Tests
                     Assert.That(FromUnity.NamesIn(Directory.GetFiles(phoneDir)), Is.EqualTo(e.Value.Files.Keys), e.Key + ": its files");
                     foreach (KeyValuePair<string, byte[]> f in e.Value.Files)
                     {
-                        Assert.That(File.ReadAllBytes(Path.Combine(phoneDir, f.Key)), Is.EqualTo(f.Value),
+                        // (the phones were made at version 12 of the settings: SettingsV13)
+                        bool settings = f.Key.StartsWith(FromUnity.SettingsFile, StringComparison.Ordinal);
+                        Assert.That(File.ReadAllBytes(Path.Combine(phoneDir, f.Key)), Is.EqualTo(settings ? SettingsV13.TextAsV12(f.Value) : f.Value),
                             e.Key + "/" + f.Key + ": this build writes it as it is there (else make the phones again, then let Godot read them)");
                     }
                 }
@@ -556,7 +559,7 @@ namespace WolfArena.Save.Tests
                 return;
             }
             var loaded = (GoldenObject)g["loaded"];
-            AssertHolds(p.SettingsHeld, loaded["value"], loaded["types"], phone + " settings: what Godot holds is what the Unity game held");
+            AssertHolds(SettingsV13.AsV12(p.SettingsHeld, phone), loaded["value"], loaded["types"], phone + " settings: what Godot holds is what the Unity game held");
             Assert.That(g["saved_back_same"], Is.EqualTo(!p.SettingsLater), phone + (p.SettingsLater
                 ? ": Godot's persist_settings drops the later version's keys this build kept"
                 : ": Godot's persist_settings writes the file it read, byte for byte"));
@@ -651,7 +654,7 @@ namespace WolfArena.Save.Tests
             if (settings.Has("loaded"))
             {
                 var loaded = (GoldenObject)settings["loaded"];
-                GuardDictTests.AssertTyped(gs.Settings, loaded["value"], loaded["types"], phone + " settings: this build reads what Godot read");
+                GuardDictTests.AssertTyped(SettingsV13.AsV12(gs.Settings, phone), loaded["value"], loaded["types"], phone + " settings: this build reads what Godot read");
             }
             if (profile.Has("loaded"))
             {

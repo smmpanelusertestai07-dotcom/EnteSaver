@@ -105,6 +105,10 @@ namespace WolfArena.Game.Tests
             ("cheel", 1763, 951, 3, 0x3C3734, "the row of signs like letters on the left sleeve"),
             ("cheel", 1786, 945, 3, 0x403A38, "the same row, near its end"),
             ("cheel", 1744, 976, 3, 0x423C3C, "the small sign under it"),
+            ("cheel", 407, 666, 3, 0x362820, "the white slit in the fold at the poncho's left front"),
+            ("cheel", 293, 1243, 3, 0x36281D, "the white slit beside the rolled blanket"),
+            ("cheel", 718, 1515, 3, 0x34261E, "the same slit, lower down"),
+            ("cheel", 818, 1643, 2, 0x3A3026, "its end at the strap"),
         };
 
         /// <summary>What lies hidden behind a mark painted over keeps the map's own colour (as Painted).</summary>
@@ -234,11 +238,12 @@ namespace WolfArena.Game.Tests
             }
         }
 
-        /// The press studs at the back of CHEEL's poncho are dull metal: white ones looked like chips out of the cloth.
+        /// The four press studs of CHEEL's poncho (two at the back, two at the front) are dull metal: white ones looked like
+        /// chips out of the cloth.
         [Test]
         public void ThePonchosStudsAreDull()
         {
-            foreach (var (x, y) in new[] { (449, 1927), (431, 1292) })
+            foreach (var (x, y) in new[] { (449, 1927), (431, 1292), (536, 55), (78, 1519) })
                 for (int dy = -6; dy <= 6; dy++)
                     for (int dx = -6; dx <= 6; dx++)
                         Assert.That(Brightest(At(Map("cheel_albedo.jpg"), x + dx, y + dy)), Is.LessThanOrEqualTo(0.55f), (x + dx) + ", " + (y + dy));

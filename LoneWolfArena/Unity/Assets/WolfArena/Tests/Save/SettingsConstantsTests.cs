@@ -64,7 +64,7 @@ namespace WolfArena.Save.Tests
                 }
                 var entry = (GoldenObject)(Array.IndexOf(SettingsV12, name) >= 0 ? v12[name]
                     : PastThePin.TryGetValue(name, out string key) ? later[key] : constants[name]);
-                AssertSame(f.GetValue(null), entry["value"], entry["types"], name, true);
+                AssertSame(AsV12(name, f.GetValue(null)), entry["value"], entry["types"], name, true);
                 ported.Add(name);
             }
             Assert.That(ported.Count, Is.EqualTo(48), string.Join(", ", ported));
@@ -84,14 +84,45 @@ namespace WolfArena.Save.Tests
                 Assert.That(f, Is.Not.Null, "GameState." + name);
                 Assert.That(f.IsLiteral || f.IsInitOnly, Is.True, name + " cannot be changed (const or static readonly)");
                 var entry = (GoldenObject)constants[name];
-                AssertSame(f.GetValue(null), entry["value"], entry["types"], name, true);
+                AssertSame(AsV12(name, f.GetValue(null)), entry["value"], entry["types"], name, true);
             }
-            Assert.That(GameState.SETTINGS_VERSION, Is.EqualTo(12));
+            Assert.That(GameState.SETTINGS_VERSION, Is.EqualTo(13));
             foreach (string k in GameState.REMOVED_V12)
             {
                 Assert.That(GameState.DEFAULT_SETTINGS.ContainsKey(k) || GameState.SETTING_RANGES.ContainsKey(k)
                     || GameState.BOOL_SETTINGS_R8.Contains(k) || GameState.BOOL_SETTINGS.Contains(k), Is.False, k + " is no setting");
             }
+        }
+
+        // a constant without what version 13 added (SettingsV13.Added), which is checked here: Godot's game is at version 12
+        static object AsV12(string name, object value)
+        {
+            var added = new List<string>();
+            foreach ((string key, object _) in SettingsV13.Added)
+                added.Add(key);
+            switch (name)
+            {
+                case "SETTINGS_VERSION":
+                    return (int)value - 1;
+                case "DEFAULT_SETTINGS":
+                    var d = new Dictionary<string, object>();
+                    foreach (KeyValuePair<string, object> e in GameState.DEFAULT_SETTINGS)
+                        if (!added.Contains(e.Key))
+                            d[e.Key] = e.Key == "settings_version" ? 12L : e.Value;
+                    Assert.That(GameState.DEFAULT_SETTINGS.Count, Is.EqualTo(d.Count + added.Count), "each added key has its default");
+                    return new System.Collections.ObjectModel.ReadOnlyDictionary<string, object>(d);
+                case "BOOL_SETTINGS_R8":
+                    var on = new List<string>();
+                    foreach (string k in GameState.BOOL_SETTINGS_R8)
+                        if (!added.Contains(k))
+                            on.Add(k);
+                    return on.AsReadOnly();
+                case "REMOVED_V12":                 // (the ENEMY OUTLINE's switch came back: Godot's list names it second)
+                    var gone = new List<string>(GameState.REMOVED_V12);
+                    gone.Insert(1, "enemy_outline");
+                    return gone.AsReadOnly();
+            }
+            return value;
         }
 
         [Test]

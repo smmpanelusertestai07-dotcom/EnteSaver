@@ -14,6 +14,7 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game.World;
 
 namespace WolfArena.Game.Tests.World
@@ -239,13 +240,12 @@ namespace WolfArena.Game.Tests.World
             Assert.That(problems, Is.Empty, string.Join("\n", problems));
         }
 
-        static List<string> HidingPlaces(MapStyle style)
+        static List<string> HidingPlaces(MapStyle style, Color line)
         {
             var near = new List<string>();
-            GColor red = CharacterModel.OutlineColor(0);
             using (var b = new Built(style))
             {
-                Vector3 edge = Lab(MapLook.Display(MapLook.SrgbToLinear(new Vector3(red.r, red.g, red.b))));
+                Vector3 edge = Lab(MapLook.Display(MapLook.SrgbToLinear(new Vector3(line.r, line.g, line.b))));
                 foreach ((string name, Vector3 paint, bool wall, bool _) in Paints(style))
                     foreach (int level in new[] { 0, 2 })
                     {
@@ -257,22 +257,23 @@ namespace WolfArena.Game.Tests.World
             return near;
         }
 
-        /// The red edge round an enemy is seen in front of everything: at least 30 steps of colour from each paint.
+        /// The line round an enemy is seen in front of everything: at least 30 steps of colour from each paint.
         [Test]
         public void EnemyEdge_IsFarFromEveryPaint()
         {
-            List<string> near = HidingPlaces(MapStyle.Of(MapStyle.CARGO_CAGE));
+            List<string> near = HidingPlaces(MapStyle.Of(MapStyle.CARGO_CAGE), CharacterModel.OUTLINE_COLOR);
             Assert.That(near, Is.Empty, string.Join("\n", near));
         }
 
-        /// The measure itself: the Godot game's paints do shout, and a red box hides the red edge.
+        /// The measure itself: the Godot game's paints do shout, and a red box hides a red line.
         [Test]
         public void Measure_FindsTheOldPaintsLoud()
         {
             List<string> loud = LoudOnes(GodotRow.Row);
             Assert.That(loud.Count(l => l.Contains(" box ")), Is.GreaterThanOrEqualTo(6), string.Join("\n", loud));
             Assert.That(loud.Any(l => l.StartsWith("the lower wall", StringComparison.Ordinal)), Is.True, "the orange wall");
-            Assert.That(HidingPlaces(GodotRow.Row).Any(l => l.StartsWith("the brick box", StringComparison.Ordinal)), Is.True,
+            GColor red = SaveTables.OUTLINE_COLORS[0];
+            Assert.That(HidingPlaces(GodotRow.Row, new Color(red.r, red.g, red.b)).Any(l => l.StartsWith("the brick box", StringComparison.Ordinal)), Is.True,
                 "the red box");
         }
 

@@ -11,7 +11,7 @@ namespace WolfArena.UI.Tests
     /// <summary>
     /// PROFILE and the player card (UI/Screens/Social/SocialProfile.cs) against lobby_profile.gd on main, over a fake
     /// online service: the layer over the lobby and its tabs; this player's name card (name, level with its XP bar,
-    /// PLAYER ID with COPY, the signature and its editor, the outfit, PLAYING SINCE) following the profile; CAREER's
+    /// PLAYER ID with COPY, the signature and its editor, PLAYING SINCE) following the profile; CAREER's
     /// numbers and BY MODE plates; HISTORY's rows and their player cards; NAME CARD's banner and picture pickers;
     /// BLOCKED (newest first, UNBLOCK asked first, following blocks made elsewhere) and its second part, MUTED (the same
     /// way; UNMUTE at once); another player's card (online or
@@ -157,7 +157,7 @@ namespace WolfArena.UI.Tests
         // ---------------------------------------------------------------- this player's name card
 
         [Test]
-        public void NameCard_Own_NameLevelXpIdSignatureOutfitSince()
+        public void NameCard_Own_NameLevelXpIdSignatureSince_NoOutfit()
         {
             Profile["xp"] = 1234L;                          // level 3, 234 into it
             Profile["created"] = 1762300800L;               // 5 NOV 2025, 00:00 UTC
@@ -169,8 +169,7 @@ namespace WolfArena.UI.Tests
             Assert.That(InCard<VisualElement>("CardXp"), Is.Not.Null, "the bar to the next level");
             Assert.That(InCard<Label>("CardId").text, Is.EqualTo("#" + Code(kit.Link.MyId)));
             Assert.That(InCard<Label>("CardSignature").text, Is.EqualTo("NO SIGNATURE YET"));
-            Assert.That(InCard<Label>("CardOutfit").text, Is.EqualTo("NEON STRIKER"));
-            Assert.That(InCard<Label>("CardOutfit").style.color.value, Is.EqualTo(SocialTexts.OutfitColor("neon")));
+            Assert.That(InCard<Label>("CardOutfit"), Is.Null, "he stands beside it in what he wears (ProfileFigureTests)");
             Assert.That(InCard<Label>("CardSince").text, Is.EqualTo("PLAYING SINCE 5 NOV 2025"));
             Assert.That(TextIn(social.Profile.Card, "Other players see this name card, and your career unless you turn SHOW MY CAREER off."),
                 Is.Not.Null, "what of it other players see: the settings' SHOW MY CAREER decides for the career");
@@ -296,8 +295,9 @@ namespace WolfArena.UI.Tests
             Assert.That(Find<Label>("Career_time_played").text, Is.EqualTo("0M"));
         }
 
-        /// <summary>The two columns share the page's width (GridContainer's expanding columns), each number at its plate's
-        /// right end after its caption; laid out once, as on the page's first frame.</summary>
+        /// <summary>The two columns share the words' width (GridContainer's expanding columns), each number under its caption, not as
+        /// Godot beside it: the player's own figure has the room (ProfileFigureTests); laid out once, as on the page's first
+        /// frame.</summary>
         [Test]
         public void Career_TheTotalsFillThePageInTwoColumns()
         {
@@ -308,18 +308,18 @@ namespace WolfArena.UI.Tests
             social.Profile.Open("career");
             window.LayOut();
             var grid = Find<UiGrid>("Career");
-            float column = (grid.layout.width - 12f) / 2f;
-            Assert.That(column, Is.GreaterThan(280f), "at 1280 x 720 (Godot's plates are 287 px)");
+            float column = (grid.layout.width - 8f) / 2f;
+            Assert.That(column, Is.GreaterThan(168f), "at 1280 x 720");
             Assert.That(grid.childCount, Is.EqualTo(14));
             for (int i = 0; i < grid.childCount; i++)
             {
                 VisualElement plate = grid[i];
-                Assert.That(plate.layout.x, Is.EqualTo(i % 2 == 0 ? 0f : column + 12f).Within(1f), "plate " + i);
+                Assert.That(plate.layout.x, Is.EqualTo(i % 2 == 0 ? 0f : column + 8f).Within(1f), "plate " + i);
                 Assert.That(plate.layout.width, Is.EqualTo(column).Within(1f), "plate " + i);
                 var texts = plate.Query<Label>().ToList();
-                Assert.That(texts[0].worldBound.xMin, Is.EqualTo(plate.worldBound.xMin + 14f).Within(1f), texts[0].text);
-                Assert.That(texts[1].worldBound.xMax, Is.EqualTo(plate.worldBound.xMax - 14f).Within(1f), texts[1].text);
-                Assert.That(texts[1].worldBound.xMin, Is.GreaterThan(texts[0].worldBound.xMin + 100f), texts[1].text + " clear of " + texts[0].text);
+                Assert.That(texts[0].worldBound.xMin, Is.EqualTo(plate.worldBound.xMin + 10f).Within(1f), texts[0].text);
+                Assert.That(texts[1].worldBound.xMin, Is.EqualTo(texts[0].worldBound.xMin).Within(1f), texts[1].text);
+                Assert.That(texts[1].worldBound.center.y, Is.GreaterThan(texts[0].worldBound.center.y + 12f), texts[1].text + " under " + texts[0].text);
             }
         }
 

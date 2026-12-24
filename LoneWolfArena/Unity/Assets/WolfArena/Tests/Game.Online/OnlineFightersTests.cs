@@ -25,7 +25,7 @@
 // - a lying body along the slope it is on (the player's own from the floor YOUR STATE tells, another's from a ray down at
 //   its feet, remote_fighter.gd _lean_on_floor): eased over and up again, at once for who comes into sight lying, as it
 //   fell once out, upright in a new round, level in the air;
-// - apply_outlines: every enemy outlined, never a teammate; apply_graphics: the glow from MEDIUM up (a new install's
+// - apply_outlines: every enemy told so, never a teammate; apply_graphics: the glow from MEDIUM up (a new install's
 //   graphics 1), the outlines put again;
 // - the hands: a new gun in them at once (set_loadout), a switch as switch_weapon (play_swap over the weapon's equip time,
 //   "weapon_draw" at -10 dB), none while knocked, the round's first hand of fists as await_pick (empty_hands);
