@@ -70,6 +70,9 @@ namespace WolfArena.Game.World
         static readonly Dictionary<string, LookShow> SHOWS = new Dictionary<string, LookShow>(StringComparer.Ordinal)
         {
             [Looks.KITE] = new LookFxKite(),
+            [Looks.PUMP] = new LookFxPump(),
+            [Looks.RADIO] = new LookFxRadio(),
+            [Looks.LAMPS] = new LookFxLamps(),
         };
 
         /// <summary>The show of an effect's name (LookInfo.Effect), null when it is none of these.</summary>

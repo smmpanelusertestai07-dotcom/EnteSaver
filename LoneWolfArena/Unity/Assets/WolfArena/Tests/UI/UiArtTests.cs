@@ -101,6 +101,9 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/character/meshy/cheel_orm.jpg"] = "how rough and how much of metal",
             ["Resources/Art/Aura/look_sheet.png"] = "the small pictures that fly round an outfit in the lobby (Tools/art/look_sheet.py)",
             ["Resources/Art/character/meshy/cheel_glow.png"] = "where the light in his clothes is (Tools/art/look_glow.py)",
+            ["Resources/Art/character/meshy/garaj_glow.png"] = "the same",
+            ["Resources/Art/character/meshy/koel_glow.png"] = "the same, hers",
+            ["Resources/Art/character/meshy/jugnu_glow.png"] = "the same, hers",
             ["Resources/Art/Textures/sandbags.png"] = "the shield wall's sand bags (Tools/art/make_pictures.py)",
             ["Resources/Art/Textures/window_view.png"] = "the river outside the hall's windows (the same script)",
         };

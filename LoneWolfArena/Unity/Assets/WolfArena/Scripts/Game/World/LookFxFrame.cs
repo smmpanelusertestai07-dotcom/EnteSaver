@@ -175,32 +175,6 @@ namespace WolfArena.Game.World
             }
         }
 
-        /// <summary>A ribbon that winds round him from one height to another (m): `turns` times at this distance, begun at the
-        /// angle `start` (radians, 0 at his side as seen on the right, on towards the camera); drawn from `tail` to `head` of its
-        /// way (0 .. 1), thin at both ends. It is one of the big rings (RINGS).</summary>
-        public void Ribbon(float low, float high, float far, float turns, float start, float tail, float head, float width, Color light,
-            float shine = 1f, float cover = 0f)
-        {
-            float there = light.a * Fade;
-            if (there < 0.004f || head - tail < 0.01f || rings >= RINGS || pictures + rings >= PIECES)
-                return;
-            int n = PIECES * 4 + rings++ * RingCorners;
-            for (int i = 0; i <= STEPS; i++)
-            {
-                float k = i / (float)STEPS, u = Mathf.Lerp(tail, head, k), way = start + turns * 2f * Mathf.PI * u;
-                Vector3 middle = World(new Vector3(far * Mathf.Cos(way), Mathf.Lerp(low, high, u), far * Mathf.Sin(way)));
-                float ends = Mathf.Min(1f, 5f * Mathf.Min(k, 1f - k));
-                var colour = new Vector4(light.r * shine, light.g * shine, light.b * shine, Mathf.Min(there, 1f) * ends);
-                for (int j = 0; j < 3; j++)
-                {
-                    ref Corner c = ref Corners[n + i * 3 + j];
-                    c.At = middle + Vector3.up * ((j - 1) * width * 0.5f * (0.35f + 0.65f * ends));
-                    c.Light = colour;
-                    c.Uv = new Vector3(j == 0 ? LineLeft : j == 1 ? (LineLeft + LineRight) * 0.5f : LineRight, LineAt, cover);
-                }
-            }
-        }
-
         // across the middle of the rain's line: soft, bright, soft
         const float LineLeft = ((int)LookPicture.Rain % CellsAcross + 0.43f) / CellsAcross, LineRight = ((int)LookPicture.Rain % CellsAcross + 0.57f) / CellsAcross;
         const float LineAt = (CellsAcross - 1 - (int)LookPicture.Rain / CellsAcross + 0.5f) / CellsAcross;
