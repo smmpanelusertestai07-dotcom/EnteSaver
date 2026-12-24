@@ -44,7 +44,7 @@ namespace WolfArena.UI
 
         public UiBox OpenModal(string title, float width = 980f, bool top = false) => D.OpenModal(title, width, top);
 
-        public VisualElement Host(VisualElement page, Action back = null) => D.Host(page, back);
+        public VisualElement Host(VisualElement page, Action back = null, bool covers = false) => D.Host(page, back, covers);
 
         public SocialPage OpenPage(string title, bool sideTabs = true)
         {
