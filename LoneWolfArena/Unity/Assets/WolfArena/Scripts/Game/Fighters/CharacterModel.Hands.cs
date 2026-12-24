@@ -322,11 +322,14 @@ namespace WolfArena.Game
         {
             double total = aimPitch * Locomotion.PitchScale + Locomotion.AimKick;
             if (Math.Abs(total) >= 0.0001)
-                TurnChain(SpineChain, null, aimAxis, total);
-            if (Math.Abs(Twist) >= 0.0001)
-                TurnChain(TwistChain, TwistWeights, Vector3.up, Twist);
+                TurnChain(SpineChain, null, BendAxis(), total);
+            if (Math.Abs(twisted) >= 0.0001)
+                TurnChain(TwistChain, TwistWeights, Vector3.up, twisted);
             FlinchSpine();
         }
+
+        // (the drawn man's right: CharacterModel.Weight.cs, ComesRound)
+        Vector3 BendAxis() => behind == 0f ? aimAxis : Quaternion.AngleAxis(behind, Vector3.up) * aimAxis;
 
         // _turn: each bone by angle x its weight about the axis (world), parent first (a child turns with its parent
         // already); an axis Godot names turns the other way round in Unity's mirrored space
@@ -415,7 +418,7 @@ namespace WolfArena.Game
         /// </summary>
         public Vector3 MuzzlePosition()
         {
-            if (weapon != null && !Locomotion.ArmsUp() && aimMuzzleOk)
+            if (weapon != null && (behind != 0f || !Locomotion.ArmsUp()) && aimMuzzleOk)      // (behind: he comes round to his aim)
                 return aimMuzzle;
             if (weapon != null)
                 return weapon.position + weapon.rotation * muzzleLocal;

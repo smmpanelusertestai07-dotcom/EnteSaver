@@ -5,6 +5,7 @@
 // (Tools/ported_from/body.txt). World space, nothing allocated; a man standing still costs a few comparisons, one far away
 // keeps the clips' legs.
 using UnityEngine;
+using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
 
 namespace WolfArena.Game
@@ -31,8 +32,44 @@ namespace WolfArena.Game
         float facing;                                           // the way he faced at it (degrees)
         bool facingOk;
 
+        // A shot, the sight or an item turns a man who ran another way to his aim in one picture (Player.FaceAim): he is drawn
+        // on his way there, a quarter turn in 80 ms, his gun pointing the way he faces (his shots leave from the aim's muzzle
+        // all the same). Only a fighter who is hit where he is drawn (Posed: his zones stand on the drawn bones); the way
+        // another phone's man faces is his room's.
+        const float ComesRound = 20f;                           // rad/s (a run's own turns: at most 14)
+
+        float behind;                                           // how far he is still behind the way he was turned (degrees, + = to his right)
+        double twisted;                                         // how far his chest and his head look round (Twist) as drawn
+        Vector3 stoodAt;                                        // where he was at the last skeleton update
+
         /// <summary>The feet's hold on the floor.</summary>
         public FeetOnFloor Feet => feet;
+
+        // the way he faces as drawn, `delta` s after the last skeleton update (degrees)
+        float Faces(float delta)
+        {
+            float yaw = transform.eulerAngles.y;
+            bool comes = Posed != null && facingOk && Locomotion.TreeActive && (transform.position - stoodAt).sqrMagnitude < 1f;
+            return comes ? Mathf.MoveTowardsAngle(facing, yaw, ComesRound * Mathf.Rad2Deg * delta) : yaw;
+        }
+
+        // his velocity in the frame of the man who is drawn, and the way that one faces (Godot's rad): who is still coming round
+        // goes on running the way he ran
+        GVec2 AsDrawn(GVec2 v, double delta, out double yaw)
+        {
+            yaw = GodotYaw();
+            if (Posed == null)
+                return v;
+            float off = Mathf.DeltaAngle(transform.eulerAngles.y, Faces(skeletonDelta + (float)delta)) * Mathf.Deg2Rad;
+            if (off == 0f)
+                return v;
+            yaw -= off;
+            float c = Mathf.Cos(off), s = Mathf.Sin(off);
+            return new GVec2(v.x * c - v.y * s, v.x * s + v.y * c);
+        }
+
+        // the way the drawn man faces, in the world
+        Quaternion Stands => behind == 0f ? transform.rotation : transform.rotation * Quaternion.AngleAxis(behind, Vector3.up);
 
         void CarryWeight()
         {
@@ -41,11 +78,15 @@ namespace WolfArena.Game
             poseDelta = delta;
             CharacterLocomotion loco = Locomotion;
             CharacterWeight w = loco.Weight;
-            float yaw = transform.eulerAngles.y;
+            float yaw = Faces(delta);
             float turn = facingOk && delta > 0f ? Mathf.DeltaAngle(facing, yaw) * Mathf.Deg2Rad / delta : 0f;
             facing = yaw;
             facingOk = true;
-            rootScene.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            stoodAt = transform.position;
+            behind = Mathf.DeltaAngle(transform.eulerAngles.y, yaw);
+            twisted = behind == 0f ? Twist : GMath.MoveToward(twisted, Twist, ComesRound * delta);
+            Quaternion own = behind == 0f ? Quaternion.identity : Quaternion.AngleAxis(behind, Vector3.up);
+            rootScene.SetLocalPositionAndRotation(Vector3.zero, own);
             float up = 1f - (float)loco.ProneAmount;
             Transform pelvis = roleBone[RPelvis];
             if (!loco.TreeActive || w.Off || up <= 0f || pelvis == null)
@@ -68,7 +109,7 @@ namespace WolfArena.Game
             Quaternion lay = tilted > 0.01f ? Quaternion.AngleAxis(tilted, tilt) : Quaternion.identity;
             var shift = new Vector3((float)w.ShiftRight * up, (float)w.Rise, (float)w.ShiftForward * up);
             var about = new Vector3(0f, TiltAt, 0f);
-            rootScene.SetLocalPositionAndRotation(about - lay * about + shift, lay);
+            rootScene.SetLocalPositionAndRotation(own * (about - lay * about + shift), own * lay);
 
             // the trunk from the hips up; the head level again, looking to the front
             Vector3 leanAxis = face * new Vector3((float)w.LeanForward, 0f, -(float)w.LeanRight);
@@ -129,7 +170,7 @@ namespace WolfArena.Game
             float under = floor + KneeRest - Mathf.Min(kneeL.position.y, kneeR.position.y);
             if (under > 0f)
                 rootScene.localPosition += new Vector3(0f, under, 0f);
-            Vector3 back = -transform.forward;
+            Vector3 back = Stands * Vector3.back;
             ShinOnFloor(kneeL, roleBone[RFootL], roleBone[RBallL], floor, back);
             ShinOnFloor(kneeR, roleBone[RFootR], roleBone[RBallR], floor, back);
         }
@@ -190,7 +231,7 @@ namespace WolfArena.Game
             }
             if (arms >= 1f || roleBone[RUpperL] == null || roleBone[RUpperR] == null)
                 return;
-            Quaternion up = Quaternion.AngleAxis(-ArmsAhead * prone * (1f - arms), transform.right);
+            Quaternion up = Quaternion.AngleAxis(-ArmsAhead * prone * (1f - arms), Stands * Vector3.right);
             roleBone[RUpperL].rotation = up * roleBone[RUpperL].rotation;
             roleBone[RUpperR].rotation = up * roleBone[RUpperR].rotation;
         }
@@ -203,8 +244,9 @@ namespace WolfArena.Game
             if (Locomotion.ProneAmount <= 0.0 || !holdR.Ok || !holdL.Ok)
                 return;
             float floor = transform.position.y;
-            ArmOffFloor(RUpperL, Lowest(RHandL, RIndexL, RPinkyL), floor, -transform.right);
-            ArmOffFloor(RUpperR, Lowest(RHandR, RIndexR, RPinkyR), floor, transform.right);
+            Vector3 right = Stands * Vector3.right;
+            ArmOffFloor(RUpperL, Lowest(RHandL, RIndexL, RPinkyL), floor, -right);
+            ArmOffFloor(RUpperR, Lowest(RHandR, RIndexR, RPinkyR), floor, right);
         }
 
         float Lowest(int hand, int index, int pinky)
@@ -356,7 +398,7 @@ namespace WolfArena.Game
         {
             double rest = (aimPitch * (1.0 - Locomotion.PitchScale) * 0.75 - LooksAtGun * Locomotion.Loading.Looks(Now())) * (1.0 - Locomotion.ProneAmount);
             if (System.Math.Abs(rest) >= 0.0001)
-                TurnChain(HeadChain, HeadWeights, aimAxis, System.Math.Min(System.Math.Max(rest, -0.6), 0.6));
+                TurnChain(HeadChain, HeadWeights, BendAxis(), System.Math.Min(System.Math.Max(rest, -0.6), 0.6));
         }
     }
 }

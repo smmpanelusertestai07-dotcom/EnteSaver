@@ -104,7 +104,7 @@ namespace WolfArena.Game
                 limbs[i].Way2 = i < 2 ? Vector3.forward : Quaternion.Inverse(r1) * V(at[p3] - at[p2]);
             }
 
-            GVec3 shot = G(ShotAtMe()), run = new GVec3(Locomotion.Velocity.x, 0f, Locomotion.Velocity.y);
+            GVec3 shot = G(ShotAtMe()), run = G(Quaternion.AngleAxis(behind, Vector3.up) * new Vector3(Locomotion.Velocity.x, 0f, Locomotion.Velocity.y));
             LookAbout(inv, origin, shot, run);
             fall.Start(shot, run, FallChance >= 0.0 ? FallChance : ++falls * 0.61803398875 % 1.0);
             LetGoOfTheGun(inv, origin, V(run));

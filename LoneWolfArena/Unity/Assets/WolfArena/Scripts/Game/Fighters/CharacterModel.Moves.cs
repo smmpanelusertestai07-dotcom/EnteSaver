@@ -105,12 +105,14 @@ namespace WolfArena.Game
             Vector3 shoulder = RolePosOr(RUpperR);
             Vector3 from = shape.Stock ? shoulder : (shoulder + RolePosOr(RUpperL)) * 0.5f;
             Vector3 butt = shape.Stock ? new Vector3(0f, shape.ButtY, -shape.ButtBack) : Vector3.zero;
+            Vector3 held = shape.Stock ? new Vector3(GunHold.ShoulderX, GunHold.ShoulderY, GunHold.ShoulderZ)
+                : new Vector3(GunHold.HandX, GunHold.HandY, GunHold.HandZ);
             Quaternion aimed = AimRotation();
-            Vector3 at = from + aimed * (shape.Stock
-                ? new Vector3(GunHold.ShoulderX, GunHold.ShoulderY, GunHold.ShoulderZ)
-                : new Vector3(GunHold.HandX, GunHold.HandY, GunHold.HandZ));
-            aimMuzzle = at + aimed * (muzzleLocal - butt);
+            aimMuzzle = from + aimed * (held + muzzleLocal - butt);
             aimMuzzleOk = true;
+            if (behind != 0f)                   // (he is still coming round to it, and the gun with him)
+                aimed = Quaternion.AngleAxis(behind, Vector3.up) * aimed;
+            Vector3 at = from + aimed * held;
             rot = aimed;
             if (!loco.TreeActive && roleBone[RHandR] != null)
             {

@@ -45,6 +45,7 @@ namespace WolfArena.Game.Tests
             clock = FighterBase.Clock;
             now = starts += 100.0;                          // (the shots of the test before are long past)
             FighterBase.Clock = () => now;
+            CharacterModel.DetailEnabled = false;           // (his arms and legs are his own however far he runs from a camera)
             parent = new GameObject(nameof(PoseChangesTests));
             m = Body(parent);
             joints = Array.ConvertAll(Joints, m.Bone);
@@ -67,6 +68,7 @@ namespace WolfArena.Game.Tests
         {
             m.ReleaseGraph();
             Object.DestroyImmediate(parent);
+            CharacterModel.DetailEnabled = true;
             FighterBase.Clock = clock;
         }
 
@@ -83,8 +85,10 @@ namespace WolfArena.Game.Tests
             Vector3 p = parent.transform.position + speed * (float)Dt;
             p.y = height;
             parent.transform.position = p;
-            m.Tick(new GVec2(speed.x, speed.z), stance, onFloor, false, aiming, Dt);
-            m.SetAim(0f, Vector3.forward);
+            Quaternion faces = parent.transform.rotation;
+            Vector3 v = Quaternion.Inverse(faces) * speed;
+            m.Tick(new GVec2(v.x, v.z), stance, onFloor, false, aiming, Dt);
+            m.SetAim(0f, faces * Vector3.forward);
             m.Animate((float)Dt);
             m.EvaluateGraph();
             m.UpdateSkeleton();
@@ -340,6 +344,77 @@ namespace WolfArena.Game.Tests
             string said = string.Format(CultureInfo.InvariantCulture, "the elbow {0:F1} cm in one picture at most ({1})", most, where);
             Debug.Log("WolfArena test: OUT OF A PUNCH " + as_ + ": " + said);
             Assert.That(most, Is.LessThan(as_ == Stance.Prone ? 30f : 24f), said);
+        }
+
+        /// <summary>
+        /// A shot turns a man who ran another way to his aim in one picture: he is drawn coming round to it, no part of him
+        /// springs, and when his first bullet leaves (8 pictures after the finger) the gun points along it, or nearly, had he run
+        /// straight away from it; a shot leaves from the aim's muzzle at any time.
+        /// </summary>
+        [Test]
+        public void AManWhoRanAnotherWayIsDrawnComingRoundToHisAim([Values(Stance.Stand, Stance.Crouch)] Stance as_,
+            [Values("weapon_ar", "weapon_sniper", "weapon_pistol", "")] string weapon)
+        {
+            m.Posed += () => { };                           // (his hit zones stand on the drawn bones)
+            var most = new float[Joints.Length];
+            var where = new string[Joints.Length];
+            var was = new Vector3[Joints.Length];
+            Transform pelvis = m.Bone("pelvis");
+            foreach (float off in new[] { 45f, 90f, 135f, 180f, -90f, -135f })
+                for (int step = 0; step < 4; step++)
+                {
+                    m.Revive();
+                    m.SetLoadout(weapon);
+                    stance = as_;
+                    parent.transform.rotation = Quaternion.Euler(0f, off, 0f);
+                    want = parent.transform.forward * (as_ == Stance.Crouch ? 1.6f : Run);
+                    speed = want;
+                    Frames(1.0 + step * 0.1);
+                    for (int j = 0; j < joints.Length; j++)
+                        was[j] = joints[j].position - parent.transform.position;
+                    Quaternion hips = pelvis.rotation;
+                    parent.transform.rotation = Quaternion.identity;          // (Player.FaceAim)
+                    m.PlaceGun();
+                    for (int i = 1; i <= 8; i++)
+                    {
+                        Frame();
+                        for (int j = 0; j < joints.Length; j++)
+                        {
+                            Vector3 p = joints[j].position - parent.transform.position;
+                            Most(ref most[j], Vector3.Distance(p, was[j]) * 100f, ref where[j], off + " degrees, step " + step + ", picture " + i);
+                            was[j] = p;
+                        }
+                        Assert.That(Quaternion.Angle(pelvis.rotation, hips), Is.LessThan(40f), "his hips turn in steps (" + off + ")");
+                        hips = pelvis.rotation;
+                        if (weapon.Length > 0)
+                            Assert.That(Vector3.Angle(m.MuzzlePosition() - joints[3].position, Vector3.forward), Is.LessThan(70f), "a shot leaves ahead of him, along his aim");
+                    }
+                    if (weapon.Length > 0)
+                        Assert.That(Vector3.Angle(m.Weapon.forward, Vector3.forward), Is.LessThan(off == 180f ? 30f : 2f), "his gun is on the aim in time for the first bullet (" + off + ")");
+                }
+            string said = "";
+            for (int j = 0; j < Joints.Length; j++)
+                said += string.Format(CultureInfo.InvariantCulture, "{0}{1} {2:F1} cm ({3})", j > 0 ? ", " : "", Joints[j], most[j], where[j]);
+            Debug.Log("WolfArena test: COMES ROUND " + as_ + " " + (weapon.Length > 0 ? weapon : "fists") + ": " + said);
+            for (int j = 0; j < Joints.Length; j++)
+                Assert.That(most[j], Is.LessThan(Joints[j].StartsWith("hand_") ? 40f : Joints[j] == "head" ? 8f : 28f), Joints[j] + " (cm in one picture)");
+        }
+
+        /// <summary>Another phone's man (who is not hit where he is drawn) faces the way his room has him, at once.</summary>
+        [Test]
+        public void AnotherPhonesManFacesTheWayHisRoomHasHim([Values(false, true)] bool here)
+        {
+            if (here)
+                m.Posed += () => { };
+            Transform l = m.Bone("thigh_l"), r = m.Bone("thigh_r");
+            parent.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+            want = speed = parent.transform.forward * Run;
+            Frames(1.0);
+            Vector3 hips = Quaternion.Inverse(parent.transform.rotation) * (r.position - l.position);
+            parent.transform.rotation = Quaternion.identity;
+            Frame();
+            float off = Vector3.Angle(hips, r.position - l.position);
+            Assert.That(off, here ? Is.InRange(50f, 80f) : Is.LessThan(15f), "how far his hips are behind the way he faces (degrees)");
         }
 
         /// <summary>
