@@ -188,6 +188,7 @@ namespace WolfArena.App
             s.BuildLineup();            // (lobby.gd _build_lineup: the line-up's round platforms, hidden)
             s.BuildBackdrop();
             s.BuildMotes();
+            s.BuildRain();              // (not in Godot: LobbyStage.Rain.cs)
             s.BuildHero(bundle);
             s.BuildGroupView();         // (group_view and _build_member_lights)
             s.BuildLights();
@@ -214,6 +215,7 @@ namespace WolfArena.App
                 LobbyLook.SetLevel(graphics);
             if (Lights != null && Lights.Length > 0 && Lights[0] != null)
                 Lights[0].shadows = LobbyLookRules.KeyShadow(graphics) ? LightShadows.Soft : LightShadows.None;
+            SetRain(graphics, effects);
             if (Motes == null)
                 return;
             bool on = LobbyLookRules.Motes(graphics, effects);
