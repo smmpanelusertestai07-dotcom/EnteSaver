@@ -193,6 +193,7 @@ namespace WolfArena.UI.Tests
             };
             social.Profile.Open("history");
             Tap(root.Q<UiButton>("HistoryRow_0"), "YURI's row");
+            Tap(root.Q<UiButton>("MatchPlayer"), "PLAYER CARD, beside the list");
             Assert.That(social.Profile.PlayerId, Is.EqualTo(y));
             Tap(InPlayer<UiButton>("PlayerReport"), "REPORT");
             ReportSheet sheet = ReportHooks.Current;

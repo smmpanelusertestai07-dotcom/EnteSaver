@@ -326,7 +326,7 @@ namespace WolfArena.UI.Tests
         // ---------------------------------------------------------------- HISTORY
 
         [Test]
-        public void History_Rows_ResultScoreWhoWhen_APlayersRowOpensTheirCard()
+        public void History_Rows_ResultScoreWhoWhen_APlayersCardOpensFromTheirMatch()
         {
             string y = Id("player-y"), z = Id("player-z");
             var left = Match("won", "lonewolf", "ZED", z, 0, 2, Now - 90000);
@@ -346,7 +346,7 @@ namespace WolfArena.UI.Tests
             Assert.That(TextIn(social.Profile.List, "LAST MATCHES"), Is.Not.Null);
             Assert.That(TextIn(social.Profile.List, "NEWEST FIRST  ·  THE LAST 20"), Is.Not.Null);
             var won = Find<UiButton>("HistoryRow_0");
-            Assert.That(won, Is.Not.Null, "a match against another player is a button (their card)");
+            Assert.That(won, Is.Not.Null, "a button (its match beside the list: ProfileMatchTests)");
             Assert.That(won.Q<Label>("Result").text, Is.EqualTo("VICTORY"));
             Assert.That(won.Q<Label>("Result").style.color.value, Is.EqualTo(UiKit.GOLD));
             Assert.That(won.Q<Label>("Score").text, Is.EqualTo("5 - 3"));
@@ -354,7 +354,7 @@ namespace WolfArena.UI.Tests
             Assert.That(won.Q<Label>("When").text, Is.EqualTo("LONE WOLF  ·  2 MIN AGO"));
             Assert.That(won.Q<Label>("Kills").text + " " + won.Q<Label>("Damage").text + " " + won.Q<Label>("Headshots").text, Is.EqualTo("7 1,250 2"));
             var bot = root.Q<VisualElement>("HistoryRow_1");
-            Assert.That(bot, Is.InstanceOf<UiPanel>(), "against the bot: a plain plate");
+            Assert.That(bot, Is.InstanceOf<UiButton>(), "against the bot as well");
             Assert.That(bot.Q<Label>("Result").text, Is.EqualTo("DEFEAT"));
             Assert.That(bot.Q<Label>("When").text, Is.EqualTo("TRAINING GROUND  ·  2 H AGO"));
             var gone = Find<UiButton>("HistoryRow_2");
@@ -365,6 +365,8 @@ namespace WolfArena.UI.Tests
             Assert.That(team.Q<Label>("Result").text, Is.EqualTo("DRAW"));
             Assert.That(team.Q<Label>("Enemy").text, Is.EqualTo("SQUAD · WITH MATE"));
             Tap(won, "YURI's row");
+            Assert.That(social.Profile.PlayerBox, Is.Null, "the page stays");
+            Tap(Find<UiButton>("MatchPlayer"), "PLAYER CARD");
             Assert.That(social.Profile.PlayerBox, Is.Not.Null);
             Assert.That(social.Profile.PlayerId, Is.EqualTo(y));
             Assert.That(InPlayer<Label>("CardName").text, Is.EqualTo("YURI"), "the name HISTORY knows them by");

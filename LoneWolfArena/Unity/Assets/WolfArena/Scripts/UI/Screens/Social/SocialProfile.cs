@@ -24,12 +24,13 @@ using WolfArena.Server;
 namespace WolfArena.UI
 {
     /// <summary>PROFILE and the player card (LobbyProfile).</summary>
-    public sealed class SocialProfile
+    public sealed partial class SocialProfile
     {
         public const string ADD_FAILED = "COULD NOT SEND THE REQUEST (NO CONNECTION?): TRY AGAIN";
         public const string BLOCKED_LINE = "BLOCKED: THEIR CHALLENGES AND FRIEND REQUESTS ARE IGNORED";
         const float COPIED_S = 1.5f;
         const float FOCUS_S = 0.2f;
+        const float ROW_RIGHT = 40f;     // a HISTORY row's room for its ">" (px): the columns line up
         const float COUNT_W = 58f;       // a number of BY MODE with its caption (px)
 
         static readonly PolyCanvas canvas = new PolyCanvas();          // the draw callbacks' scratch (one thread)
@@ -163,6 +164,12 @@ namespace WolfArena.UI
             cardBox.style.bottom = StyleKeyword.Auto;
             cardBox.style.marginBottom = StyleKeyword.Null;
             Layer.Add(cardBox);
+            matchBox = SocialKit.VBox(0);
+            matchBox.name = "ChosenMatch";
+            UiKit.Anchor(matchBox, 1f, 0f, 1f, 0f, -(SocialTexts.MARGIN + cardW), SocialTexts.TOP, -SocialTexts.MARGIN, SocialTexts.TOP);
+            matchBox.style.bottom = StyleKeyword.Auto;
+            matchBox.style.marginBottom = StyleKeyword.Null;
+            Layer.Add(matchBox);
             closeB.BringToFront();
             BuildCard();
             ShowTab(startTab);
@@ -179,6 +186,8 @@ namespace WolfArena.UI
                 scroll = null;
                 list = null;
                 cardBox = null;
+                matchBox = null;
+                chosen = -1;
                 beside = over = null;
                 figure?.LeaveFigure();
                 figure = null;
@@ -311,6 +320,7 @@ namespace WolfArena.UI
             UiLayout.SetVisible(over, !career);
             ProfileFigure.Across = career ? seen : Vector2.zero;
             list.Clear();
+            chosen = -1;
             scroll.ScrollVertical = 0f;
             scrollBack = keepScroll && was > 0f ? was : -1f;
             switch (Tab)
@@ -328,6 +338,7 @@ namespace WolfArena.UI
                     FillCareer();
                     break;
             }
+            ShowColumn();
             UiKit.DragScroll(scroll, list);          // a finger drag on a row scrolls the tab
         }
 
@@ -446,40 +457,20 @@ namespace WolfArena.UI
             long now = s.Env.Now();
             for (int i = 0; i < history.Count; i++)
                 list.AddChild(HistoryRow(history[i] as GDict ?? new GDict(), i, now));
+            Choose(0);
         }
 
-        /// <summary>_history_row: one HISTORY row (HistoryRow_&lt;n&gt;); against another player it is a button with a "&gt;"
-        /// that opens their card; against the bot a plain plate.</summary>
+        /// <summary>_history_row: one HISTORY row (HistoryRow_&lt;n&gt;), a button with a "&gt;" that shows its match beside the list. Not
+        /// as Godot, where a row against another player opens their card (it opens from the chosen match) and one against the bot
+        /// is a plain plate.</summary>
         VisualElement HistoryRow(GDict e, int i, long now)
         {
             UiBox hb = HistoryContent(e, now);
-            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.05f), 8, 0, null, 12f, BR);
-            st.ContentMarginLeft = 0f;
-            st.ContentMarginTop = 0f;
-            st.ContentMarginBottom = 0f;
-            st.ContentMarginRight = 40f;               // every row keeps the ">" room: the columns line up
-            string id = GV.Str(e.Get("id", ""));
-            string rowName = GStr.Format("HistoryRow_%d", i);
-            if (!Game.IsPlayerId(id))
-            {
-                var plate = new UiPanel { name = rowName };
-                plate.AddThemeStyleboxOverride("panel", st);
-                UiLayout.SetCustomMinimumSize(plate, new Vector2(0f, 64f));
-                plate.Add(hb);
-                return plate;
-            }
-            var b = new UiButton { name = rowName, focusable = false };
+            var b = new UiButton { name = GStr.Format("HistoryRow_%d", i), focusable = false };
             b.CustomMinimumSize = new Vector2(0f, 64f);
-            var hover = (StyleBoxFlat)st.Duplicate();
-            hover.BgColor = new Color(1f, 1f, 1f, 0.1f);
-            var down = (StyleBoxFlat)st.Duplicate();
-            down.BgColor = UiColor.WithAlpha(UiKit.ACCENT, 0.25f);
-            b.AddThemeStyleboxOverride("normal", st);
-            b.AddThemeStyleboxOverride("hover", hover);
-            b.AddThemeStyleboxOverride("pressed", down);
-            b.AddThemeStyleboxOverride("hover_pressed", down);
+            StyleRow(b, false);
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-            UiKit.Anchor(hb, 0f, 0f, 1f, 1f, 0f, 0f, -st.ContentMarginRight, 0f);      // room for the ">"
+            UiKit.Anchor(hb, 0f, 0f, 1f, 1f, 0f, 0f, -ROW_RIGHT, 0f);      // room for the ">"
             hb.pickingMode = PickingMode.Ignore;
             hb.Query<VisualElement>().ForEach(n => n.pickingMode = PickingMode.Ignore);   // the touch is the row button's
             b.Add(hb);
@@ -487,14 +478,13 @@ namespace WolfArena.UI
             {
                 Vector2 c = new Vector2(b.Size.x - 20f, b.Size.y * 0.5f);
                 canvas.DrawPolyline(new[] { c + new Vector2(-4f, -8f), c + new Vector2(4f, 0f), c + new Vector2(-4f, 8f) },
-                    b.IsHovered() || b.IsPressed() ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.55f), 2.5f, true);
+                    i == chosen || b.IsHovered() || b.IsPressed() ? UiKit.ACCENT_LINE : new Color(1f, 1f, 1f, 0.55f), 2.5f, true);
                 canvas.Paint(mgc);
             };
-            long matchT = Math.Max(SocialTexts.Num(e.Get("t", 0L), 0), 0);       // (HistoryEntry keeps it a time)
             b.Pressed += () =>
             {
                 UiKit.Play("ui_click", -4.0);
-                OpenPlayer(id, "", matchT);         // [sp-zones] (its REPORT names this match: ctx "history")
+                Choose(i);
             };
             return b;
         }

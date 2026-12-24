@@ -539,6 +539,30 @@ namespace WolfArena.UI
         static string ModeName(GameState game, string m) =>
             game != null ? game.ModeName(m) : (GameState.RECORD_MODES.TryGetValue(m, out string n) ? n : GameState.MODE_NAMES[GameState.DEFAULT_MODE]);
 
+        /// <summary>One short line of this game's own on how a match went, from its result and its rounds; "" = nothing to say.</summary>
+        public static string MatchLine(GDict e)
+        {
+            long score = Num(e.Get("score", 0L), 0), theirs = Num(e.Get("enemy_score", 0L), 0);
+            switch (GV.Str(e.Get("result", "")))
+            {
+                case "won" when GV.Truthy(e.Get("left_by_them", false)): return "They left. The win is yours.";
+                case "won" when theirs == 0 && score > 0: return "Not one round given away.";
+                case "won" when score == theirs + 1: return "Won by a single round.";
+                case "lost" when score == theirs - 1: return "One round short.";
+                case "draw": return "Nobody gave way.";
+                case "left": return "You left before the end.";
+                case "ended": return "The host left. It counts for nobody.";
+                default: return "";
+            }
+        }
+
+        /// <summary>How many of a DUO / SQUAD match's fighters were bots ("" for none, and for 1 vs 1).</summary>
+        public static string MatchBots(GDict e)
+        {
+            long size = Num(e.Get("size", 1L), 1), bots = Num(e.Get("bots", 0L), 0);
+            return (size == 2 || size == 4) && bots > 0 ? GStr.Format("%d OF %d FIGHTERS WERE BOTS", bots, size * 2) : "";
+        }
+
         /// <summary>_result_color: VICTORY gold, DRAW white, the rest grey.</summary>
         public static Color ResultColor(string r)
         {
