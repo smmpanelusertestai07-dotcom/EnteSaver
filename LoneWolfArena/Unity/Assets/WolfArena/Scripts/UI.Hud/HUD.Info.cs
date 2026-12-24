@@ -835,7 +835,7 @@ namespace WolfArena.UI.Hud
             HudDraw.Drop(ci, c, h, level, col, level >= 1.0 ? col : A(UiKit.TEXT, 0.6), line);
         }
 
-        /// The zone strip under the minimap (SAFE ZONE STATIONARY / SHRINKING m:ss / CLOSED): drawn in a DUO / SQUAD
+        /// The zone strip under the minimap (DRY GROUND STATIONARY / SHRINKING m:ss / CLOSED): drawn in a DUO / SQUAD
         /// and in the HUD editor's preview; the 1 vs 1 shows none (its space stays reserved, the FPS line sits under it).
         void DrawZoneStrip(ICanvas2D ci, Vector2 vs)
         {

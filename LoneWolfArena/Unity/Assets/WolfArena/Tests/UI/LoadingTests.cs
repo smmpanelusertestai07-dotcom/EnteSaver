@@ -930,7 +930,13 @@ namespace WolfArena.UI.Tests
             Assert.That(boxes.Count, Is.EqualTo(5), "the containers");
             Assert.That(ring, Is.InRange(water.width * 0.3f, water.width * 0.4f));
             Assert.That(PaletteTests.Contrast(UiKit.TEXT, Loading.TeachCard.WATER), Is.GreaterThan(4.5), "a word could stand on the water");
-            Assert.That(PaletteTests.Contrast(Color.white, Loading.TeachCard.FLOOR), Is.GreaterThan(7.0), "the white ring on the floor");
+            Color mud = Loading.TeachCard.WATER;
+            Assert.That(mud.r > mud.g && mud.g > mud.b * 1.3f, Is.True, "muddy, as the match's flood");
+            Assert.That(PaletteTests.Contrast(Loading.TeachCard.FOAM, Loading.TeachCard.FLOOR), Is.GreaterThan(7.0), "the foam's line on the floor");
+            CanvasCall foam = ci.Calls.Find(c => c.Op == "draw_polyline" && (float)c["width"] == 5f);
+            Assert.That(foam, Is.Not.Null, "the line of foam");
+            foreach (Vector2 p in (IReadOnlyList<Vector2>)foam["points"])
+                Assert.That((p - middle).magnitude, Is.EqualTo(ring).Within(ring * 0.05f), "on the water's edge");
             List<Vector2> at = Points(ci);
             Assert.That(at.Count, Is.EqualTo(3));
             Assert.That((at[0] - middle).magnitude, Is.LessThan(ring - 5f), "DRY GROUND: a point on the dry floor");
