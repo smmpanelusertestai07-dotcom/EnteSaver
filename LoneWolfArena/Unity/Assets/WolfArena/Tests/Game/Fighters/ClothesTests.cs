@@ -1,11 +1,13 @@
 // People lane, EditMode: the clothes of the first looks as they lie in their files. ROOKIE's T-shirt lies on his shoulders and
 // ends in one level line (tools/character/tee_shape.py), and the hood of BLAZE RUNNER has no hole
-// (tools/character/meshy_mend.py). Measured on the models at rest, in metres, by rays against their triangles.
+// (tools/character/meshy_mend.py), and no point of our own people's bodies stands out alone. Measured on the models at rest,
+// in metres, the clothes by rays against their triangles.
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
+using WolfArena.Core.Rules.Character;
 
 namespace WolfArena.Game.Tests
 {
@@ -47,6 +49,19 @@ namespace WolfArena.Game.Tests
             return first;
         }
 
+        /// Points at one place are one: the number of each point's place.
+        static int[] Places(Vector3[] points)
+        {
+            var places = new Dictionary<Vector3Int, int>();
+            return points.Select(p =>
+            {
+                var key = Vector3Int.RoundToInt(p * 100000f);
+                if (!places.TryGetValue(key, out int n))
+                    places[key] = n = places.Count;
+                return n;
+            }).ToArray();
+        }
+
         [Test]
         public void TheFirstShirtLiesOnTheShoulders()
         {
@@ -68,15 +83,7 @@ namespace WolfArena.Game.Tests
         {
             // its lower edge was in teeth, as if torn: 28 mm from the highest to the lowest point
             var (points, triangles) = Mesh(CharacterModel.GlbPath, "Outfit_default_Top");
-            // points at one place are one: an edge that only one triangle has is the shirt's own edge
-            var places = new Dictionary<Vector3Int, int>();
-            int[] at = points.Select(p =>
-            {
-                var key = Vector3Int.RoundToInt(p * 100000f);
-                if (!places.TryGetValue(key, out int n))
-                    places[key] = n = places.Count;
-                return n;
-            }).ToArray();
+            int[] at = Places(points);              // an edge that only one triangle has is the shirt's own edge
             var edges = new Dictionary<(int, int), (int count, int a, int b)>();
             for (int i = 0; i < triangles.Length; i++)
             {
@@ -103,6 +110,39 @@ namespace WolfArena.Game.Tests
                         float far = 1f - Ray(body, new Vector3(side, y, z), Vector3.left * side);
                         Assert.That(far, Is.InRange(0.110f, 0.150f), "the white shell from the side at " + side + ", " + y + ", " + z);
                     }
+        }
+
+        [Test]
+        public void NoPointOfOurOwnPeopleStandsOutLikeANeedle()
+        {
+            // one point of CHEEL's left glove stood 10 cm out of the middle of the six round it: a thin blade under his wrist
+            var needles = new List<string>();
+            LookInfo[] ours = Looks.All.Where(l => l.Id.StartsWith("w_", StringComparison.Ordinal) || l.Id.StartsWith("m_", StringComparison.Ordinal)).ToArray();
+            Assert.That(ours, Has.Length.GreaterThanOrEqualTo(4));
+            foreach (LookInfo look in ours)
+            {
+                var (points, triangles) = Mesh("Art/character/meshy/" + look.Body);
+                int[] at = Places(points);
+                var place = new Vector3[at.Max() + 1];
+                for (int i = 0; i < points.Length; i++)
+                    place[at[i]] = points[i];
+                HashSet<int>[] round = place.Select(_ => new HashSet<int>()).ToArray();
+                for (int i = 0; i < triangles.Length; i++)
+                {
+                    int a = at[triangles[i]], b = at[triangles[i % 3 == 2 ? i - 2 : i + 1]];
+                    if (a != b && round[a].Add(b))
+                        round[b].Add(a);
+                }
+                for (int i = 0; i < place.Length; i++)
+                {
+                    Vector3[] to = round[i].Select(n => place[n] - place[i]).ToArray();
+                    Vector3 line = to.Aggregate(Vector3.zero, (sum, d) => sum + d.normalized);
+                    // every point it hangs on is more than 12 mm away, and all of them lie one way
+                    if (to.Length >= 3 && to.All(d => d.magnitude > 0.012f && Vector3.Angle(line, d) < 25f))
+                        needles.Add(look.Name + " at " + place[i].ToString("F3"));
+                }
+            }
+            Assert.That(needles, Is.Empty, string.Join("\n", needles));
         }
     }
 }
