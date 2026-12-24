@@ -398,6 +398,29 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(near, Is.Not.Empty, "a hit's mark");
         }
 
+        /// In the sniper's scope too: red says that an enemy is in it, a hit speaks through its marks.
+        [Test]
+        public void TheDotInTheSnipersScopeIsRedOverAnEnemyAndNotAfterAHit()
+        {
+            player.ScopedNow = true;
+            player.ScopeNow = "sniper";
+            bool Red()
+            {
+                Color dot = At(Vector2.zero);
+                return dot.r > 0.8f && dot.g < 0.3f && dot.b < 0.3f;
+            }
+
+            Look();
+            Assert.That(Red(), Is.False, "nobody in it");
+            player.OnTargetNow = true;
+            Look();
+            Assert.That(Red(), Is.True, "an enemy in it");
+            player.OnTargetNow = false;
+            Hit(false, false);
+            Assert.That(Red(), Is.False, "a hit, and nobody in it any more");
+            Assert.That(Same(At(Way(45.0) * (float)(0.02 * U + 2.7 + 7.0)), HudCross.REST), "the hit's mark");
+        }
+
         [Test]
         public void TheRedDotSightIsAsItWas()
         {

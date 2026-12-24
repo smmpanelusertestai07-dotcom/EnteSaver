@@ -22,8 +22,10 @@ NEW IN UNITY, no Godot source (the game's own look): THE MARKS OF A HIT
   Four wedges that point inward, 2.7 outside the crosshair's forms, in place of four ticks (HudCross.DrawMark): a body hit's cream,
   9.3 by 4.8; a headshot's vermilion, 12.7 by 6.1; both for 0.24 s (MARK_T; the first game stopped at 0.22, before they had
   faded); a kill's as a headshot's for 0.5 s. A hit no longer turns the crosshair red: red means an enemy in it and nothing else.
+  The dot in the sniper's scope keeps to that rule too (HUD.DrawScope).
   Tests: Tests/UI.Hud/HudCrossTests.cs (AHitSpeaksThroughFourWedgesThatPointInwardAndTheNailsKeepTheirColour,
-  AKillsMarkStaysTwiceAsLongAsAHits), HudInfoTests.cs (AHeadshotIsToldFromABodyHitAndFromAKill).
+  AKillsMarkStaysTwiceAsLongAsAHits, TheDotInTheSnipersScopeIsRedOverAnEnemyAndNotAfterAHit), HudInfoTests.cs
+  (AHeadshotIsToldFromABodyHitAndFromAKill).
 NEW IN UNITY, no Godot source (the game's own rules): WHAT THE MATCH SAYS, AND WHEN
   The badge of a kill names the man beaten (HUD.Bands.cs DrawKillBanner; before: the player's own name). In a DUO or a SQUAD
   the badge's place names who beat the player, once a round (HUD.AddTeamFeed, DrawBeatenBanner); the 1 vs 1 has its card.

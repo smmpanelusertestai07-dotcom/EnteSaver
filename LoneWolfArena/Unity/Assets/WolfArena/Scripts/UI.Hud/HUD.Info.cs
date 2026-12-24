@@ -129,7 +129,7 @@ namespace WolfArena.UI.Hud
                 ci.DrawLine(c + P(x, -h), c + P(x, h), ink, 1.3f, true);
                 ci.DrawLine(c + P(-x, -h), c + P(-x, h), ink, 1.3f, true);
             }
-            bool hot = player.CrosshairOnTarget || hitT > 0.0;
+            bool hot = player.CrosshairOnTarget || (Feel.OldCross && hitT > 0.0);      // (as the crosshair's: a hit has marks of its own)
             HudDraw.Disk(ci, c, 2.2, hot ? new Color(1f, 0.15f, 0.1f) : new Color(0.05f, 0.05f, 0.05f));
         }
 
