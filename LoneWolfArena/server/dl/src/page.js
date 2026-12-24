@@ -16,6 +16,7 @@
 // This page presents the game as a game (the arena, the modes, the outfits, friends) and never
 // mentions coins, prizes, winning cash, withdrawals, rupees or earning (dl/test/page.test.mjs checks
 // every character of it against build.js MONEY_RE; the notes from the manifest are filtered by it too).
+import { LEGAL } from './legal_texts.js';
 import { ASSETS } from './assets.js';
 import { istDay } from './count.js';
 
@@ -144,6 +145,20 @@ export const PRIVACY = [
   'No ads, no trackers, and nothing loaded from other sites.',
   'This page is not in search engines. Only people with the link can open it.',
 ];
+
+// THE GAME'S OWN PRIVACY AND TERMS, on pages of their own beside the small print (/<TOKEN>/privacy and /<TOKEN>/terms: a true
+// text calls everything by its name, which the page that offers an app does not: build.js MONEY_WORDS). For the game as people
+// have it today its own notice, inside the game, holds; what the server keeps since and that notice does not say yet stands
+// here (PHONE_CODE, the same sentence as in LoneWolfArena/legal/privacy_en.txt: the server writes it for every version of the
+// game). Under it the whole new texts, as soon as they are final (legal_texts.js); /terms is there only then.
+export const PHONE_CODE = 'Copy of your progress only this phone can open, a code for the phone and its player IDs, for reinstalls and lost coins: until DELETE MY DATA.';
+const TODAY = [
+  'For the game as you have it today, its own Privacy Notice holds: in the game, SETTINGS > ACCOUNT.',
+  'Our server now also keeps something that notice does not name yet:',
+  PHONE_CODE,
+  'DELETE MY DATA is in the game under SETTINGS > ACCOUNT. It deletes the copy and the code too.',
+];
+const OFFICER_LATER = '(the name follows with the launch)'; // (as the website and the game say it)
 
 // The width a screenshot is shown at, as site.css lays the strip out (.gallery: 84 % of the screen
 // less its 16 px sides on a phone, 46 % from 640 px, three columns of the page's width from 960):
@@ -283,12 +298,35 @@ function buildCard(d) {
 }
 
 function legal(d) {
-  const part = (id, title, lines) => `<div class="card" id="${id}"><h3>${title}</h3><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
-  return section('legal', 'THE SMALL PRINT', 'TERMS AND PRIVACY', `<div class="legal">${part('terms', 'TERMS', d?.pub ? TERMS_PUBLIC : TERMS)}${part('privacy', 'PRIVACY', PRIVACY)}</div>`, { narrow: true });
+  const part = (id, title, lines, more) => `<div class="card" id="${id}"><h3>${title}</h3><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${more}</div>`;
+  const link = (to, text) => `<p class="fine"><a href="${to}">${text}</a></p>`;
+  return section('legal', 'THE SMALL PRINT', 'TERMS AND PRIVACY', `<div class="legal">${part('terms', 'TERMS', d?.pub ? TERMS_PUBLIC : TERMS, LEGAL ? link('terms', 'Terms of Use of the new version') : '')}${part('privacy', 'PRIVACY', PRIVACY, link('privacy', 'What the game itself keeps'))}</div>`, { narrow: true });
 }
 
-function footer() {
-  return `<footer class="foot"><div class="wrap foot-in"><p class="foot-brand"><img src="${src('emblem.webp')}" alt="" width="28" height="28" loading="lazy" decoding="async">WOLF ARENA</p><nav class="foot-nav" aria-label="The small print"><a href="#terms">Terms</a><a href="#privacy">Privacy</a></nav><p class="small">Fonts: Bebas Neue and Rajdhani, under the SIL Open Font License 1.1.</p></div></footer>`;
+function footer(home = '') {
+  return `<footer class="foot"><div class="wrap foot-in"><p class="foot-brand"><img src="${src('emblem.webp')}" alt="" width="28" height="28" loading="lazy" decoding="async">WOLF ARENA</p><nav class="foot-nav" aria-label="The small print"><a href="${home}#terms">Terms</a><a href="${home}#privacy">Privacy</a></nav><p class="small">Fonts: Bebas Neue and Rajdhani, under the SIL Open Font License 1.1.</p></div></footer>`;
+}
+
+// The page of the game's own Privacy or Terms; null: there is no such page (yet). texts: legal_texts.js (tests: another).
+export function renderLegal(name, texts = LEGAL) {
+  const t = texts?.[name];
+  if (!t && name !== 'privacy') return null;
+  const card = (title, lines) => `<div class="card"><h3>${esc(title)}</h3>${lines.map((l) => `<p>${esc(l.replace('{OFFICER}', OFFICER_LATER))}</p>`).join('')}</div>`;
+  const parts = [
+    ...(name === 'privacy' ? [card('THE GAME TODAY', TODAY)] : []),
+    ...(t ? [card(`THE NEW VERSION, FROM ${t.from.split('-').reverse().join('.')}`, [t.note]), ...t.parts.map(([h, lines]) => card(h, lines))] : []),
+  ];
+  return `<!doctype html>
+<html lang="en">
+${head()}
+<body>
+<main id="main">
+${section('legal', 'THE SMALL PRINT', t ? esc(t.title) : 'PRIVACY', `<div class="legal">${parts.join('')}</div><p class="fine"><a href="./">Back to the page</a></p>`, { narrow: true })}
+</main>
+${footer('./')}
+</body>
+</html>
+`;
 }
 
 // m: the manifest ({cur, prev}) or null (nothing published, or o.down: it could not be read)

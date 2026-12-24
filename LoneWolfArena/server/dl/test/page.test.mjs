@@ -375,7 +375,7 @@ describe('private, plain and safe', () => {
     const refs = [...html.matchAll(/\s(?:src|href|srcset|action|poster|data)="([^"]*)"/g)].flatMap((x) => x[1].split(',').map((s) => s.trim().split(/\s+/)[0]));
     assert.ok(refs.length > 20);
     for (const r of refs) {
-      assert.match(r, /^(?:#[a-z-]+|s\/[a-z0-9.-]+\?v=[0-9a-f]{10}|WolfArena[A-Za-z0-9_.-]*\.apk)$/, r);
+      assert.match(r, /^(?:#[a-z-]+|privacy|terms|s\/[a-z0-9.-]+\?v=[0-9a-f]{10}|WolfArena[A-Za-z0-9_.-]*\.apk)$/, r);
     }
     const css = ASSETS['site.css'][1];
     assert.doesNotMatch(css, /@import|https?:|\/\/[a-z]/i);
