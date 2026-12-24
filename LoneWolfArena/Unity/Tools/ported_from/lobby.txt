@@ -47,6 +47,11 @@ scripts/lobby.gd c8cd64b 85611a0   unity/sp-lineup F05, the stage's looks: _buil
   first after 3 to 5.5 s, then one every 7.5 to 10 s, a small one (the weight over, a look round) and a big one (the cheer, the
   hand on the hip, the fist up) by turns, each kind through its clips in turn; no raised arms under NIGHT ALPHA's aura.
   Scripts/Core.Rules/Character/CharacterClips.cs (ProcessLobby). Tests: CharacterClipsTests.cs, Tests/Game/Fighters/LobbyActsTests.cs
+  He answers the thumb (24 Dec; Unity's own: in the Godot game a touch on him only turns him): a tap (under 0.25 s, under 12
+  canvas pixels; longer or further it is the drag, as before) turns his head to the thumb at once, and 0.1 s later one of his small
+  acts follows, by turns; none while one plays. His own acts wait a new turn after it. Not in WARDROBE.
+  LobbyRules.cs (LobbyTap), Scripts/App/Scenes/LobbyStage.Touch.cs, CharacterModel.AnswerThumb, CharacterClips.Answer.
+  Tests: CharacterClipsTests.cs, ATapOnTheHeroIsShortAndStill, ATapOnTheHeroIsAnswered
   Scripts/App/Scenes/LobbyEntry.cs (LobbyRests false: as Godot). Tests: LobbySceneTests.cs
 scripts/lobby_aura.gd c8cd64b cc4f139   unity/sp-lineup F05, the stage's look on the aura: _make_foot_glow's and _make_embers' disable_fog (Scripts/Game/World/LobbyAura.cs: MapMaterialDef.DisableFog) and its shader's fog_disabled with the stage's tone map and adjustment, as Godot's post pass tones it (Shaders/Resources/LobbyAura.shader: WorldDisplay while a look is on). The rest is the wardrobe lane's (wardrobe.txt)
 scripts/arena.gd c8cd64b 6e8fb98   unity/sp-lineup (audit F17), apply_graphics' look per graphics level as data: Scripts/Core.Rules/ArenaLookRules.cs (Level, Scale3D, Msaa, SunShadow, ShadowAtlas, Glow, BufferClips; test: Tests/Core.Rules/ArenaLookRulesTests.cs). Arena.ApplyGraphics keeps drawing the sun's shadow, the scale and the level's URP asset as it did; the glow itself is still not drawn (MapLook says why: a post pass on an HDR buffer, the integrator's URP side).

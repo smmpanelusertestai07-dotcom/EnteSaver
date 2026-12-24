@@ -209,6 +209,87 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void TheThumbIsAnsweredAtOnceWithTheHeadAndThenWithASmallAct()
+        {
+            C c = NewClips();
+            c.PoseChoice = C.STANCE;
+            Assert.That(c.Answer(0.5), Is.False, "nobody is in the lobby");
+            var rng = new Pcg32(3UL);
+            c.PlayLobby(true, rng);
+            var by = new List<int>();
+            for (int tap = 0; tap < 6; tap++)
+            {
+                double side = tap % 2 == 0 ? 0.5 : -0.5;
+                Assert.That(c.Answer(side), Is.True, "tap " + tap);
+                double act = -1.0;
+                for (double t = Dt; t < 5.0; t += Dt)
+                {
+                    c.ProcessLobby(Dt, rng, false);
+                    c.Process(Dt);
+                    if (t < 1.5 * Dt)
+                        Assert.That(c.Look * side, Is.GreaterThan(0.0), "the head turns in the first frame");
+                    if (Math.Abs(t - 0.1) < 0.6 * Dt)
+                        Assert.That(c.Look / side, Is.GreaterThan(0.7), "and is nearly there after 0.1 s");
+                    if (act < 0.0 && c.Current != C.LobbyStance)
+                    {
+                        act = t;
+                        by.Add(c.Current);
+                        Assert.That(c.Answer(side), Is.False, "one act at a time");
+                    }
+                    else if (act >= 0.0 && c.Acting)
+                    {
+                        Assert.That(c.Current, Is.EqualTo(by[by.Count - 1]), "no second one while it plays");
+                    }
+                }
+                Assert.That(act, Is.InRange(0.09, 0.14), "his act after 0.1 s");
+                Assert.That(c.Acting, Is.False, "over");
+                Assert.That(c.Look, Is.EqualTo(0.0).Within(0.02), "his head to the front again");
+            }
+            Assert.That(by, Is.EqualTo(new[] { C.LobbyHip, C.LobbyShift, C.LobbyLook, C.LobbyHip, C.LobbyShift, C.LobbyLook }), "each in its turn");
+        }
+
+        [Test]
+        public void ATapWhileHeActsTurnsHisHeadAlone()
+        {
+            C c = NewClips();
+            c.PoseChoice = C.STANCE;
+            var rng = new Pcg32(3UL);
+            c.PlayLobby(true, rng);
+            for (int i = 0; i < 60 * 60 && !(c.Acting && Math.Abs(c.Look) < 0.01); i++)
+            {
+                c.ProcessLobby(Dt, rng, false);
+                c.Process(Dt);
+            }
+            int act = c.Current;
+            Assert.That(c.Acting, Is.True);
+            Assert.That(c.Answer(4.0), Is.False);
+            for (int i = 0; i < 20; i++)
+            {
+                c.ProcessLobby(Dt, rng, false);
+                c.Process(Dt);
+                Assert.That(c.Current, Is.EqualTo(act), "he goes on with it");
+            }
+            Assert.That(c.Look, Is.EqualTo(C.ANSWER_LOOK).Within(0.03), "no further than a head turns");
+        }
+
+        [Test]
+        public void HisOwnActsWaitAfterAnAnswer()
+        {
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                C c = NewClips();
+                c.PoseChoice = C.STANCE;
+                var rng = new Pcg32(seed);
+                c.PlayLobby(true, rng);
+                Acts(c, rng, 2.9);
+                Assert.That(c.Answer(0.0), Is.True);
+                List<(double at, int clip)> acts = Acts(c, rng, 20.0);
+                Assert.That(acts.Count, Is.GreaterThanOrEqualTo(2));
+                Assert.That(acts[1].at - acts[0].at, Is.GreaterThan(7.4), "seed " + seed + ": from the answer to the next act (s)");
+            }
+        }
+
+        [Test]
         public void APickedGestureIsTheOneTheLobbyPlays()
         {
             C c = NewClips();

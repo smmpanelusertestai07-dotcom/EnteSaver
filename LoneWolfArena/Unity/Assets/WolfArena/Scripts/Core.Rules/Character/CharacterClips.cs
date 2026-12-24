@@ -247,11 +247,21 @@ namespace WolfArena.Core.Rules.Character
         /// How fast the head follows a look round (a share of the way a second, as Godot's lerp).
         const double LOOK_RATE = 3.0;
 
+        /// The player's thumb on him (Answer): his head turns to it at once, so far to a side at most (rad), so fast, and stays
+        /// so long (s) ...
+        public const double ANSWER_LOOK = 0.8, ANSWER_HOLD = 0.7;
+        const double ANSWER_RATE = 14.0;
+
+        /// ... and so long after the tap (s) one of his small acts begins.
+        public const double ANSWER_AFTER = 0.1;
+
         /// pose_choice: STANCE (STAND TALL), a LOBBY_GESTURES clip or "" (a random gesture each time).
         public string PoseChoice = "";
 
         bool lobby, lobbyCheer;
-        double gestureIn, cheerLeft, look, lookTo, lookHold;
+        double gestureIn, cheerLeft, look, lookTo, lookHold, lookRate = LOOK_RATE;
+        double answerIn;            // an act for the thumb is on its way (s left; 0: none)
+        int answerN;                // how many there were
         bool bigNext;               // the next act is a big one
         int smallN, bigN;           // how many of each there were (from a start of its own each time the lobby opens)
 
@@ -275,7 +285,9 @@ namespace WolfArena.Core.Rules.Character
             smallN = (int)(rng.Randi() % SMALL_ACTS);
             bigN = (int)(rng.Randi() % 2u);
             cheerLeft = 0.0;
+            answerIn = 0.0;
             lookTo = 0.0;
+            lookRate = LOOK_RATE;
             SpeedScale = 1.0;
             Play(LobbyBase(), 0.2);
         }
@@ -288,6 +300,22 @@ namespace WolfArena.Core.Rules.Character
             lobby = false;
             look = 0.0;
             SpeedScale = 1.0;
+        }
+
+        /// The player's thumb on him (not in Godot): his head turns to it at once (`toThumb`: rad about up, + = to his left),
+        /// and ANSWER_AFTER s later he makes one of his small acts, each in its turn. One act at a time: while one plays, or is
+        /// on its way, the head alone answers. Returns whether an act comes.
+        public bool Answer(double toThumb)
+        {
+            if (!lobby)
+                return false;
+            lookTo = Math.Min(Math.Max(toThumb, -ANSWER_LOOK), ANSWER_LOOK);
+            lookHold = ANSWER_HOLD;
+            lookRate = ANSWER_RATE;
+            if (cheerLeft > 0.0 || answerIn > 0.0)
+                return false;
+            answerIn = ANSWER_AFTER;
+            return true;
         }
 
         /// _lobby_base(): STAND TALL when it is the pose_choice, else lobby_idle (idle without it).
@@ -311,7 +339,16 @@ namespace WolfArena.Core.Rules.Character
                     Play(LobbyBase(), 0.5);
             }
             gestureIn -= delta;
-            if (gestureIn <= 0.0 && cheerLeft <= 0.0 && Math.Abs(look) < 0.02)
+            if (answerIn > 0.0)
+            {
+                answerIn -= delta;
+                if (answerIn <= 0.0)
+                {
+                    gestureIn = rng.RandfRange(ACT_GAP_MIN, ACT_GAP_MAX);       // (his own acts wait their turn again)
+                    AnswerAct();
+                }
+            }
+            else if (gestureIn <= 0.0 && cheerLeft <= 0.0 && Math.Abs(look) < 0.02)
             {
                 gestureIn = rng.RandfRange(ACT_GAP_MIN, ACT_GAP_MAX);
                 SpeedScale = rng.RandfRange(0.88, 1.1);     // the weight shifts at a pace of their own
@@ -332,9 +369,25 @@ namespace WolfArena.Core.Rules.Character
             {
                 lookHold -= delta;
                 if (lookHold <= 0.0)
+                {
                     lookTo = 0.0;
+                    lookRate = LOOK_RATE;
+                }
             }
-            look = GMath.Lerp(look, lookTo, 1.0 - Math.Exp(-LOOK_RATE * delta));
+            look = GMath.Lerp(look, lookTo, 1.0 - Math.Exp(-lookRate * delta));
+        }
+
+        // the act for the thumb: LOBBY_GESTURES by turns, in the order of the list, those his body has
+        void AnswerAct()
+        {
+            for (int i = 0; i < LobbyGestures.Length; i++)
+            {
+                int clip = LobbyGestures[answerN++ % LobbyGestures.Length];
+                if (!has[clip])
+                    continue;
+                Act(clip);
+                return;
+            }
         }
 
         // an act's clip, then the clip he stands in again
