@@ -1,12 +1,12 @@
 // Chars lane: character_model.gd's ENEMY OUTLINE hull (OUTLINE_SHADER): the skin and outfit surfaces of an enemy drawn
 // again, front faces culled, unshaded, without shadows, depth writes or fog, pushed out along their normals grow_m in
-// view space and width_px pixels on screen (720p pixels at any range: a far fighter keeps a readable edge; a pixel more on
-// LOW, whose picture is drawn at 0.7 of its size without smooth edges: _WidthLowPx), and drawn
+// view space and width_px pixels on screen (720p pixels; more on LOW, whose picture is drawn at 0.7 of its size without
+// smooth edges: _WidthLowPx; whole up to 10 m, thinner from there and gone at 20 m, a sight's zoom taken off), and drawn
 // only where the stencil is not OUTLINE_STENCIL: every surface of an outlined fighter writes it (Character.shader), so
 // the edge shows outside the silhouette only. The hull keeps its true depth test, so walls hide it with the fighter.
 // Godot draws a material that never writes depth in its alpha pass, after every opaque surface: the Transparent queue
-// here. One shared material for every enemy (CharacterModel.OutlineMaterial), its colour the setting outline_color
-// (OUTLINE_COLORS, sRGB as written, srgb_to_linear as Godot's renderer converts an albedo), then the tone as every
+// here, its first (OUTLINE_QUEUE). One shared material for every enemy (CharacterModel.OutlineMaterial), its colour OUTLINE_COLOR
+// (sRGB as written, srgb_to_linear as Godot's renderer converts an albedo), then the tone as every
 // surface's (WorldLook.hlsl: unshaded, no fog).
 // The hull is the Godot game's own outline shader (scripts/character_model.gd). Ported from the Godot Engine (an unshaded
 // colour's conversion: drivers/gles3/shaders/scene.glsl), MIT: Copyright (c) 2014-present Godot Engine contributors (see
@@ -74,6 +74,9 @@ Shader "WolfArena/Character Outline"
                 float4 clip = TransformWViewToHClip(positionVS);
                 float2 dir = mul((float3x3)GetViewToHClipMatrix(), normalVS).xy;
                 float width = _WorldPasses.y > 0.5 ? _WidthLowPx : _WidthPx;
+                float zoom = abs(GetViewToHClipMatrix()._m11) / 1.7320508;      // (1 at 60 degrees)
+                float away = -positionVS.z / zoom;
+                width *= saturate((20.0 - away) / 10.0);                        // whole to 10 m, gone at 20 m (CharacterModel.Line.cs)
                 if (dot(dir, dir) > 1e-8)
                     clip.xy += normalize(dir) * width * (2.0 / 720.0) * float2(_ScreenParams.y / _ScreenParams.x, 1.0) * clip.w;
                 output.positionCS = clip;

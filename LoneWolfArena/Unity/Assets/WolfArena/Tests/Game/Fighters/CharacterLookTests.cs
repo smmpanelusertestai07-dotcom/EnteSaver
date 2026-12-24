@@ -117,10 +117,11 @@ namespace WolfArena.Game.Tests
                 Assert.That(Edge(worn[i]), Is.EqualTo(new Vector4(linear.x, linear.y, linear.z, 1f)), who + ": " + worn[i].name);
         }
 
-        /// In a match every fighter's edge is lit in his side's colour, in the character's pieces or in a body of its own:
-        /// vermilion on the other side's, teal on one's own; in the lobby, where nobody has a side, there is none.
+        /// In a match one's own side's edge is lit in its colour, in the character's pieces or in a body of its own:
+        /// teal on one's own; an enemy has none, with the line and without it (the line is all that marks him), nor has a man in the
+        /// lobby, where nobody has a side.
         [Test]
-        public void AFightersEdge_IsLitInHisSidesColour()
+        public void OnlyOnesOwnSideHasALightOnItsEdge()
         {
             foreach (string bundle in new[] { "default", "wolf" })
             {
@@ -130,7 +131,8 @@ namespace WolfArena.Game.Tests
                 mate.SetOutline(false);
                 Assert.That((enemy.Side, own.Side, lobby.Side), Is.EqualTo((FighterSide.Enemy, FighterSide.Own, FighterSide.None)), bundle);
                 Assert.That((enemy.Outlined, own.Outlined, lobby.Outlined), Is.EqualTo((true, false, false)), bundle);
-                HasEdge(enemy, CharacterModel.EDGE_ENEMY, bundle + ", an enemy");
+                foreach (Material m in enemy.BodyRenderer.sharedMaterials)
+                    Assert.That(m == CharacterModel.OutlineMaterial() || Edge(m) == Vector4.zero, Is.True, bundle + ", an enemy: " + m.name);
                 HasEdge(own, CharacterModel.EDGE_OWN, bundle + ", the player");
                 Assert.That(mate.BodyRenderer.sharedMaterials, Is.EqualTo(own.BodyRenderer.sharedMaterials), bundle + ": one set a side");
                 foreach (Material m in lobby.BodyRenderer.sharedMaterials)
@@ -177,13 +179,16 @@ namespace WolfArena.Game.Tests
             return read;
         }
 
-        /// The outline is a pixel wider on LOW, whose picture is drawn smaller: its program picks the width by the level.
+        /// The line is thin, a little wider on LOW, whose picture is drawn smaller: its program picks the width by the level. At 960
+        /// lines of height it is never more than two pixels.
         [Test]
-        public void TheOutline_IsWiderOnLow()
+        public void TheOutline_IsThinAndWiderOnLow()
         {
             Material outline = CharacterModel.OutlineMaterial();
-            Assert.That(outline.GetFloat("_WidthPx"), Is.EqualTo(2f));
-            Assert.That(outline.GetFloat("_WidthLowPx"), Is.EqualTo(3f));
+            Assert.That(outline.GetFloat("_WidthPx"), Is.EqualTo(CharacterModel.OUTLINE_PX).And.LessThan(1f));
+            Assert.That(outline.GetFloat("_WidthLowPx"), Is.EqualTo(CharacterModel.OUTLINE_LOW_PX).And.GreaterThan(CharacterModel.OUTLINE_PX));
+            Assert.That(CharacterModel.OUTLINE_LOW_PX * 960f / 720f, Is.LessThan(2f));
+            Assert.That(outline.GetFloat("_GrowM"), Is.Zero, "no millimetres on top of the pixels");
             Assert.That(Reads(CharacterModel.OutlineShader, ShaderType.Vertex), Is.SupersetOf(new[] { "_WidthPx", "_WidthLowPx", "_WorldPasses" }));
             Assert.That(Reads(CharacterModel.SurfaceShader, ShaderType.Fragment), Is.SupersetOf(new[] { "_Edge", "_EdgeShape" }));
         }

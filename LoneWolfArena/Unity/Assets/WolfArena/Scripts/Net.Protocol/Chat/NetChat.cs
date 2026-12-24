@@ -77,6 +77,10 @@ namespace WolfArena.Net.Protocol
         public const long CHAT_KEEP_HOURS = 24;
         public static readonly ReadOnlyCollection<string> EXTRA = Texts(",", "!", "?", "'", ":", "(", ")", "+", "/", "#");
         public static readonly ReadOnlyCollection<string> QUICK = Texts("GG", "NICE SHOT!", "WAIT!", "REMATCH?", "GOOD LUCK!", "WELL PLAYED", "OOPS!", "HELLO!");
+        /// [Unity] The ready sentences of the lobby's chat (a friend's, a team's, a room's): what one writes there. QUICK
+        /// is the match's: its phrases travel as their number, so its order and its words stay.
+        public static readonly ReadOnlyCollection<string> CHAT_QUICK = Texts("HELLO!", "ONE MORE MATCH?", "I MAKE A ROOM", "2 MINUTES", "MIC ON PLEASE",
+            "GOOD LUCK!", "GOOD GAME", "SEE YOU TOMORROW");
         /// The match's quick-chat bubble (round 8, HudNet): a DUO / SQUAD's own team set (ids from TEAM_BASE),
         /// and the stickers (ids 0..5); both travel as ids, never as text: each phone shows its own copy.
         public static readonly ReadOnlyCollection<string> TEAM_QUICK = Texts("NEED BACKUP", "ENEMY HERE", "ON MY WAY", "FALL BACK", "COVER ME", "NICE ONE", "HOLD", "PUSH NOW");

@@ -53,7 +53,7 @@ namespace WolfArena.UI
                     new HelpPage("bot", "PRACTISE YOUR WAY", "Fight a bot at EASY, NORMAL or HARD, round by round as online; DUO and SQUAD put bot teammates beside you. TRAINING on the mode page: the dummy, nothing counted."),
                     new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one side picks the gun both fight with, taking turns: the ROUNDS strip shows whose pick it is. A gun picked rests for the next 4 rounds."),
                     new HelpPage("clock", "TWO STAGES, ONE ZONE", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the safe zone closes in. Outside it you lose HP, faster the longer you stay; at time-out the higher HP wins."),
-                    new HelpPage("kit", "YOUR KIT", "Every round: the gun picked, the WREN 9 sidearm and your fists. SWITCH beside RELOAD goes gun, sidearm, fists; a tap on a slot of the weapon panel draws that one."),
+                    new HelpPage("kit", "YOUR KIT", "Every round: the gun picked, the WREN 9 sidearm and your fists. SWITCH beside RELOAD goes from gun to sidearm and back; a tap on a slot of the weapon panel draws that one."),
                 }),
             });
 
@@ -517,14 +517,14 @@ namespace WolfArena.UI
             HudDraw.Text(ci, "OR", V(sx * 0.64, sy * 0.5), 20, UiKit.TEXT_DIM, 1, 2, "heavy");
         }
 
-        /// <summary>_pic_kit's slots: [icon, caption, rounds] in SWITCH's order.</summary>
+        /// <summary>_pic_kit's slots: [icon, caption, rounds] in the panel's order.</summary>
         static readonly string[,] SLOTS = { { "weapon_ar", "GUN", "30" }, { "weapon_sidearm", "WREN 9", "12" }, { "v_fist", "FISTS", "" } };
 
         // mode_help.gd _pic_kit
         static void PicKit(ICanvas2D ci, Vector2 s)
         {
             double sx = s.x, sy = s.y;
-            // The weapon panel's three slots in SWITCH's order, the one in hand lit.
+            // The weapon panel's three slots, the one in hand lit; the arrows are SWITCH's way: from the gun to the sidearm and back.
             double sw = sy * 0.34;
             double y = sy * 0.2;
             for (int i = 0; i < 3; i++)
@@ -536,7 +536,7 @@ namespace WolfArena.UI
                 HudDraw.Text(ci, SLOTS[i, 1], r.center + V(0, sw * 0.62), 15, Color.white, 1, 2, "bold");
                 if (SLOTS[i, 2].Length > 0)
                     HudDraw.Text(ci, SLOTS[i, 2], r.center + V(0, sw * 0.36), 14, HudDraw.YELLOW, 1, 2, "number");
-                if (i < 2)
+                if (i < 1)
                 {
                     Vector2 a = V(r.xMax + 6.0, r.center.y);
                     ci.DrawLine(a, a + new Vector2(26f, 0f), UiColor.WithAlpha(UiKit.ACCENT, 0.8f), 3f);
@@ -548,7 +548,7 @@ namespace WolfArena.UI
             }
             // Back to the gun, and the SWITCH button with its cycle.
             Vector2 l = V(sx * 0.1 + sw * 0.5, y + sw + 44);
-            Vector2 rr = V(sx * 0.1 + 2 * (sw + 40) + sw * 0.5, y + sw + 44);
+            Vector2 rr = V(sx * 0.1 + sw + 40 + sw * 0.5, y + sw + 44);
             poly4[0] = rr + new Vector2(0f, -6f);
             poly4[1] = rr + new Vector2(0f, 14f);
             poly4[2] = l + new Vector2(0f, 14f);

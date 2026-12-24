@@ -285,7 +285,7 @@ namespace WolfArena.UI.Hud
                         player.DoReload();
                     break;
                 case "swap":
-                    player.SelectWeapon(player.NextWeapon());     // gun -> sidearm -> fists -> gun
+                    player.SelectWeapon(player.NextWeapon());     // gun -> sidearm -> gun
                     break;
                 case "settings":
                     ReleaseAll();

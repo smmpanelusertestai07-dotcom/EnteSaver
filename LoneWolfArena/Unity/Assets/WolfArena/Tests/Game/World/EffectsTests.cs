@@ -482,8 +482,10 @@ namespace WolfArena.Game.Tests.World
             });
         }
 
+        /// What is drawn of a flash is the game's own (Tools/ported_from/own_look.txt; MuzzleFlashTests): one star of its picture and not
+        /// four, by the gun's kind, turned and seen longer. Its place, its layer and its light are Godot's.
         [Test]
-        public void MuzzleFlash_IsGodots([Values] bool kept)
+        public void MuzzleFlash_IsWhereGodotsIs_WithItsLight([Values] bool kept)
         {
             EffectsRunner r = RunnerThat(kept);
             Effects.LoadTextures();
@@ -497,7 +499,7 @@ namespace WolfArena.Game.Tests.World
                     string what = "muzzle flash " + S(n++);
                     Effects.LightsEnabled = Bool(c["lights"]);
                     List<GameObject> first = Nodes(r);
-                    Effects.MuzzleFlash(ctx.transform, U(c["pos"]), U(c["dir"]), Bool(c["big"]));
+                    Effects.MuzzleFlash(ctx.transform, U(c["pos"]), U(c["dir"]), Bool(c["big"]) ? Effects.Flash.Big : Effects.Flash.Middle);
                     List<GameObject> made = Added(r, first);
                     List<object> nodes = Arr(c["nodes"]);
                     Check(made.Count == nodes.Count, what + ": " + S(made.Count) + " nodes, Godot's " + S(nodes.Count));
@@ -512,13 +514,9 @@ namespace WolfArena.Game.Tests.World
                         if (Str(g["class"]) == "MeshInstance3D")
                         {
                             MeshRenderer mr = go.GetComponent<MeshRenderer>();
-                            Check(mr != null && go.GetComponent<MeshFilter>().sharedMesh == Effects.Quad((Vector2)MeshSize(Str(g["mesh"]))),
-                                what + ": the quad " + Str(g["mesh"]));
-                            Check(mr != null && mr.sharedMaterial.name == Str(g["material"]), what + ": the material");
                             Check(mr != null && mr.shadowCastingMode == ShadowCastingMode.Off, what + ": no shadow");
-                            NearV(go.transform.lossyScale, V3(g["basis_lengths"]), what + ": no scale");
-                            // its roll is about its own front: Godot's basis Z stays as it was (Unity: minus its forward)
-                            NearV(-go.transform.forward, U(g["roll_axis"]), what + ": rolled about its front");
+                            // its turn is about its own front: Godot's basis Z stays as it was (Unity: minus its forward)
+                            NearV(-go.transform.forward, U(g["roll_axis"]), what + ": turned about its front");
                         }
                         else
                         {
@@ -536,7 +534,8 @@ namespace WolfArena.Game.Tests.World
                     }
                     double[] life = Lives(r, made);
                     for (int i = 0; i < nodes.Count; i++)
-                        Freed(life[i], Num(Obj(nodes[i])["life_s"]), what + " node " + S(i));
+                        if (Str(Obj(nodes[i])["class"]) != "MeshInstance3D")
+                            Freed(life[i], Num(Obj(nodes[i])["life_s"]), what + " node " + S(i));
                 }
             });
         }
@@ -1383,16 +1382,13 @@ namespace WolfArena.Game.Tests.World
         /// Godot's frame draws its transparency 0.5 as nothing), the muzzle flash's texture and the hit
         /// splash (mixed, its modulate) at one texel a pixel, each texel read from the PNG the port imports (the splash:
         /// the hud lane's copy; until the project has it, the texel Godot's import made, which the golden holds). Within
-        /// 1 byte; the muzzle flash within 3: Godot's import bleeds the colour of visible texels into texels of alpha
-        /// under 20 (process/fix_alpha_border), Unity's only into fully transparent ones (alphaIsTransparency), at most
-        /// 2.14 bytes in its additive blend. The PNG's texels against Godot's import's: the same alpha, and the same
-        /// colour wherever alpha is 20 or more.
+        /// 1 byte. The muzzle flash's picture is the game's own (Tools/art/make_pictures.py), so its samples are drawn with the
+        /// texels of Godot's import, which the golden holds. The splash's PNG against Godot's import: the same alpha, and the
+        /// same colour wherever alpha is 20 or more.
         [Test]
         public void EffectShader_IsGodotsFrame()
         {
             Dictionary<string, object> frame = Obj(Golden["frame"]);
-            Color32[] muzzle = PngTexels(Path.Combine(Application.dataPath, "WolfArena/Resources/Art/Textures/muzzle_flash.png"),
-                out int mw, out int mh);
             string splashPng = Path.Combine(Application.dataPath, "WolfArena/Resources/" + Effects.SplashTexture + ".png");
             int sw = 0, sh = 0;
             Color32[] splash = File.Exists(splashPng) ? PngTexels(splashPng, out sw, out sh) : null;
@@ -1422,10 +1418,10 @@ namespace WolfArena.Game.Tests.World
                 if (Effects.Adds(m) != (Str(p["blend"]) == "add"))
                     problems.Add(name + ": the blend");
                 string texture = p["texture"] as string;
-                Color32[] texels = texture == null ? null : sprite ? splash : muzzle;
-                int tw = sprite ? sw : mw, th = sprite ? sh : mh;
+                Color32[] texels = texture == null || !sprite ? null : splash;
+                int tw = sw, th = sh;
                 double[] bg = Nums(p["background"]);
-                int tolerance = name == "muzzle_black" ? 3 : 1;
+                const int tolerance = 1;
                 foreach (object e in Arr(p["samples"]))
                 {
                     double[] s = Nums(e);
@@ -1462,8 +1458,7 @@ namespace WolfArena.Game.Tests.World
             }
             Assert.That(compared, Is.GreaterThan(1000), "samples");
             TestContext.WriteLine(S(compared) + " samples, " + S(exact) + " exact, worst " + S(worst) + " byte(s); texels: "
-                + S(pngTexels) + " from the port's PNGs, " + S(godotTexels) + " from Godot's import"
-                + (godotTexels > 0 ? " (no " + Effects.SplashTexture + " in the project yet)" : ""));
+                + S(pngTexels) + " from the port's PNG, " + S(godotTexels) + " from Godot's import");
             Assert.IsEmpty(problems, string.Join("\n", problems.Take(40)));
         }
     }

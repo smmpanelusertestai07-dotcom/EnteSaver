@@ -12,16 +12,21 @@ NEW IN UNITY, no Godot source (the game's own look): THE PEOPLE OF THE FLOODED T
   <body>.glb on the game's own skeleton of 53 bones (never changed for a look: hit zones, muzzle and eyes are the same for
   all), <body>_albedo.jpg 2048, <body>_normal.png and <body>_orm.jpg 1024, its line in manifest.json, <body>_far.detail for the
   simpler meshes far off (Scripts/Editor/Import/BodyLods.cs), and the portrait Resources/Art/UI/bundle_<id>.png.
-    w_jugnu  JUGNU  jugnu   she climbs the power poles: short lime rain jacket, climbing harness, rope, goggles, tied hair
+    w_jugnu  JUGNU  jugnu   she climbs the power poles: short lime rain jacket, climbing harness, rope, goggles, long plait
     w_koel   KOEL   koel    she reads the flood warnings on the radio: plum raincoat, lilac work trousers, headset, low bun
     m_garaj  GARAJ  garaj   he keeps the last water pump running: dark teal overall, mustard shoulders, ear cups, tool belt
     m_cheel  CHEEL  cheel   he looks out from the water tank: brown hooded poncho with cream edges, field glasses, blanket
-  One mesh, one surface, closed (its back faces are not drawn), no glowing map: never dearer than NIGHT ALPHA. How they were
+  One mesh, one surface, closed (its back faces are not drawn), no glowing map of its own (its light: below): never dearer than NIGHT ALPHA. How they were
   made: Licences.txt, "Resources/Art/character/meshy/". The bots of practice wear them from HIGH up like every look with a
   body of its own (CharacterBundles.PickBotBundle: each line of the list as likely as the next).
+  JUGNU's hair was tied up under the goggles, and from ten metres she looked like a man: tools/character/jugnu_hair.py gives her
+  a plait over her left shoulder, hair over both ears and beside the neck, a waist 6 % and shoulders 2 cm narrower. No bone
+  moves, and the hair is closed as she is: 1,396 triangles of her 19,700. For a match with her in it to have no more triangles
+  than before, tools/character/halve_edges.py halves fifty long, flat edges of KOEL (19,900 triangles, no point moves): the
+  body with a quarter of them, made by the importer, is then nearer to her, and she is drawn in it from nearer on.
   Tests: LooksTests.cs, LooksEverywhereTests.cs, HeadFitTests.cs (every look), BodyLodsTests.cs, CharacterDetailTests.cs,
   ArenaCharacterLookTests.cs, FarFightersSceneTests.cs, LoadingTests.cs, UiArtTests.cs (Ours), ClothesTests.cs (no point of a
-  body stands out alone), CharacterPaintTests.cs (CHEEL's sleeve and studs).
+  body stands out alone), CharacterPaintTests.cs (CHEEL's sleeve, studs and folds), JugnuHairTests.cs (near and far).
 NEW IN UNITY, no Godot source: HOW OUR OWN PEOPLE STAND ON A PAGE
   scripts/character_model.gd plays the lobby's and the winner's clips on one man's skeleton. For the four people above, with the
   arms hanging down, his shoulders are too wide and square. In the lobby, a group, the WARDROBE and on the result page (a model
@@ -30,7 +35,7 @@ NEW IN UNITY, no Godot source: HOW OUR OWN PEOPLE STAND ON A PAGE
   2.8 cm for the women, 3.6 cm for the men, 0 for the Godot game's nine). Never in a match: there every bone is the clip's.
   Tests: Tests/Game/Fighters/PagePoseTests.cs, LooksTests.cs.
 autoload/game.gd e54f2ce2 f660128b   DEFAULT_PROFILE's look is "default" and a new player wears it until he changes it; here a new player begins as one of our own four people, a woman or a man by chance, half and half, and is asked nothing (Login.FirstLook, Looks.First): chosen at the first boot, before the look's files are asked for, saved with CONFIRM, changed in the WARDROBE at once. The save's own first values stay (GameState.DEFAULT_PROFILE), and a player who has a look, a name or a match behind him keeps what he has. Tests: Tests/UI/LoginTests.Profile.cs, Tests/UI/LoadingTests.cs, LooksTests.cs.
-scripts/lobby_wardrobe.gd e54f2ce2 f706aafc   a tab's list opens at its top, whatever the player wears; here it opens with the item he wears in sight: in the middle of the list when it is below the fold, not moved at all when it shows already, and from then on the list is the player's (Wardrobe.BringUp). Why: with thirteen looks the last ones are two and three rows down, and those are the ones a new player begins with. Tests: Tests/UI/WardrobeTests.cs.
+scripts/lobby_wardrobe.gd e54f2ce2 f706aafc   a tab's list opens at its top, whatever the player wears; here it opens with the item he wears in sight: in the middle of the list when it is below the fold, not moved at all when it shows already, and from then on the list is the player's (Wardrobe.BringUp). Why: with thirteen looks the last ones are two and three rows down. And the cards of OUTFIT begin with this game's own four people, the Godot game's nine follow in their order (WardrobeRules.CARDS); the table of the looks keeps its own. Tests: Tests/UI/WardrobeTests.cs, WardrobeRulesTests.cs.
 NEW IN UNITY, no Godot source: TWO OLD CLOTHES MENDED (the Godot game's files stay as they are)
   Resources/Art/character/character.glb: ROOKIE's T-shirt lies on his shoulders, hangs from the chest and ends in one level line;
   in the Godot game it stands 10 to 16 mm off the shoulders and its lower edge is in teeth. tools/character/tee_shape.py moves
@@ -38,3 +43,17 @@ NEW IN UNITY, no Godot source: TWO OLD CLOTHES MENDED (the Godot game's files st
   Resources/Art/character/meshy/orange.glb: BLAZE RUNNER's hood had a hole of 3 by 4 cm on his left with the dark lining in
   it; tools/character/meshy_mend.py adds the one triangle that was missing. Tests: Tests/Game/Fighters/ClothesTests.cs, UiArtTests.cs
   (Differ), BodyLodsTests.cs.
+NEW IN UNITY, no Godot source (the game's own look): THE LIGHT AND THE ENTRANCE OF AN OUTFIT
+  The Godot game has one effect of an outfit, NIGHT ALPHA's aura. Here our own outfits have theirs, in the lobby and the WARDROBE:
+  Scripts/Game/World/LookFx.cs (one mesh of at most 24 small pictures and one shadow: two draws), LookFxFrame.cs,
+  Shaders/Resources/LookFx.shader, the sheet Resources/Art/Aura/look_sheet.png (Tools/art/look_sheet.py), and a file a show:
+    LookFxKite.cs   CHEEL         a kite, the bird, glides past; its shadow crosses him, three of its feathers come down
+  An entrance of 2.4 s when an outfit comes on him that was not on him before, and when the app's first lobby opens; then a rest.
+  A tap, a drag or the way out of the WARDROBE cuts it. LOW or VISUAL EFFECTS off: the light alone, no small pictures. The
+  podium's edge and pool and the warm light behind him take the outfit's colour, one of four: marigold F0A21C, teal 0FA69B,
+  vermilion E8452C, a lamp's white (VOID PHANTOM's violet is his alone). NIGHT ALPHA's cyan is as it was.
+  The light in his clothes: Looks.cs LookGlow (colour, energy, bands that climb), a grey picture <body>_glow.png of 512 beside the
+  body (Tools/art/look_glow.py), Character.shader in the branch of _EmissionEnergy: no variant more, and nothing for a body
+  without one. In a match 0.4 of it for every outfit and both sides, none 40 m off (CharacterModel.MATCH_GLOW, GLOW_OFF_M);
+  scripts/bundle_body.gd shows NIGHT ALPHA's lines there as bright as in the lobby, here they are 0.4 of that too.
+  Tests: Tests/Game/World/LookFxTests.cs, Tests/App/LookFxStageTests.cs, Tests/Game/Fighters/LookLightTests.cs, LooksTests.cs.

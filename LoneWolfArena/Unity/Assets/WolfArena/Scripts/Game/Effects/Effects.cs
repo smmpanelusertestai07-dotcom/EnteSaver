@@ -128,7 +128,8 @@ namespace WolfArena.Game
         static readonly Dictionary<Vector2, Mesh> quads = new Dictionary<Vector2, Mesh>();
         static readonly List<EffectsRunner> runners = new List<EffectsRunner>();
         static Shader shader;
-        static Material holeMat, splashMat;
+        static Material holeMat, splashMat, flashMat, flashLate;
+        static readonly Mesh[] flashQuads = new Mesh[4];
         static Texture2D holeTex;
         static Mesh ballMesh, splashQuad;
         static long impactMs;
@@ -407,10 +408,7 @@ namespace WolfArena.Game
                     p.Box.SetParent(p.Node.transform, false);
                     break;
                 case EffectsRunner.Kind.Flash:
-                    LoadTextures();
-                    p.Node = MeshNode(parent, "MuzzleFlash", null, MuzzleTex != null
-                        ? Mat(new Color(1f, 0.9f, 0.7f, 1f), true, MuzzleTex, true)
-                        : Mat(new Color(1.0f, 0.75f, 0.3f, 0.9f), true, null, true), out _);
+                    p.Node = MeshNode(parent, "MuzzleFlash", FlashQuad(0), FlashMat(false), out p.Renderer);
                     p.Filter = p.Node.GetComponent<MeshFilter>();
                     break;
                 case EffectsRunner.Kind.MuzzleLight:
@@ -470,28 +468,102 @@ namespace WolfArena.Game
             parent.After(0.045, node.Rest);
         }
 
-        /// muzzle_flash(): the flash sprite (a billboard quad, 0.36 m, 0.55 m for a shotgun), 50 ms, 8 cm out along
-        /// the shot, and on EXTREME a short orange light. Its random roll about its own front is kept on the node,
-        /// as Godot's rotate_object_local; the billboard draws none (WorldEffect.shader).
-        public static void MuzzleFlash(Component ctx, Vector3 pos, Vector3 dir, bool big = false)
+        /// How big a gun's flash is.
+        public enum Flash { Small, Middle, Big }
+
+        /// A flash's width in metres: a pistol's and an SMG's, a rifle's, a shotgun's and a sniper's rifle's.
+        public const float FLASH_SMALL = 0.36f, FLASH_MIDDLE = 0.48f, FLASH_BIG = 0.68f;
+        /// Never more of the picture's height than this, however near the camera is to the gun (WorldEffect.shader).
+        public const float FLASH_MOST = 0.2f;
+        /// It goes when it has been seen for this long and in so many pictures: 4 of them at 60 a second, 2 at 30 (some 67 ms at any
+        /// rate); its second half is smaller and thinner. The next shot of the same gun takes its place.
+        public const double FLASH_S = 0.06;
+        public const int FLASH_PICTURES = 2;
+        public const float FLASH_LATE_SIZE = 0.75f, FLASH_LATE_ALPHA = 0.6f;
+        /// How far before the muzzle its middle is.
+        const float FLASH_AHEAD = 0.08f;
+
+        /// The flash of a gun by its class (Weapons' and OnlineGuns').
+        public static Flash FlashOf(string gunClass)
+        {
+            switch (gunClass)
+            {
+                case "PISTOL": case "SMG": return Flash.Small;
+                case "SG": case "SNIPER": return Flash.Big;
+                default: return Flash.Middle;
+            }
+        }
+
+        public static float FlashSize(Flash kind) => kind == Flash.Small ? FLASH_SMALL : kind == Flash.Big ? FLASH_BIG : FLASH_MIDDLE;
+
+        /// How wide a flash of `size` metres is drawn `ahead` metres before a camera whose picture is this high there (its half
+        /// height at 1 m: the tangent of half its field of view), WorldEffect.shader's C# twin.
+        public static float FlashDrawn(float size, float ahead, float halfHeight) => Mathf.Min(size, FLASH_MOST * 2f * halfHeight * Mathf.Max(ahead, 0f));
+
+        /// muzzle_flash(): one of the four single flashes of the picture, chosen and turned by chance, 8 cm before the muzzle; it stays
+        /// at the muzzle of `gun` (whoever holds it; none: where it was made) while it is seen (EffectsRunner.StepFlashes): another's
+        /// where his gun is drawn (`seen`), one's own where the shots leave from, for his back hides a gun that still comes up; on EXTREME
+        /// a short orange light with it. The Godot game drew all four of its picture at once, small, for 50 ms (one picture on a
+        /// phone that shows 30 a second), and its billboard took the turn back (Tools/ported_from/own_look.txt).
+        public static void MuzzleFlash(Component ctx, Vector3 pos, Vector3 dir, Flash kind = Flash.Middle, ICharacterModel gun = null, bool seen = false)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            float s = big ? 0.55f : 0.36f;
-            EffectsRunner.Piece mi = parent.Take(EffectsRunner.Kind.Flash);
-            mi.Filter.sharedMesh = Quad(new Vector2(s, s));
-            mi.At.localPosition = pos + dir * 0.08f;
-            // rotate_object_local(Vector3.FORWARD, randf() * TAU): a turn about Godot's -Z, Unity's +Z
-            mi.At.localRotation = GodotBasis.FromAxisAngle(new Vector3(0f, 0f, -1f), Randf() * Mathf.PI * 2f).ToUnity();
-            parent.After(0.05, mi.Rest);
+            EffectsRunner.Piece f = parent.TakeFlash(gun);
+            f.Dir = dir;
+            f.Seen = seen;
+            f.Size = FlashSize(kind);
+            f.Filter.sharedMesh = FlashQuad(Mathf.Min((int)(Randf() * 4f), 3));
+            f.At.localRotation = Quaternion.AngleAxis(Randf() * 360f, Vector3.forward);
+            DrawFlash(f, f.Place = pos);
             if (LightsEnabled)
             {
                 EffectsRunner.Piece l = parent.Take(EffectsRunner.Kind.MuzzleLight);
-                l.Light.intensity = big ? 2.2f : 1.4f;
+                l.Light.intensity = kind == Flash.Big ? 2.2f : 1.4f;
                 l.At.localPosition = pos;
                 parent.After(0.05, l.Rest);
             }
+        }
+
+        /// A flash as its age has it, its gun's muzzle at `muzzle`.
+        internal static void DrawFlash(EffectsRunner.Piece f, Vector3 muzzle)
+        {
+            bool late = f.Age >= FLASH_S * 0.5;
+            f.At.localPosition = muzzle + f.Dir * FLASH_AHEAD;
+            f.At.localScale = Vector3.one * (late ? f.Size * FLASH_LATE_SIZE : f.Size);
+            Material mat = FlashMat(late);
+            if (!ReferenceEquals(f.Renderer.sharedMaterial, mat))
+                f.Renderer.sharedMaterial = mat;
+        }
+
+        /// The flashes' two materials, whole and late: the picture as it is, drawn over what is behind it (its colours stay what they
+        /// are before a bright wall; Godot's was light added to it).
+        public static Material FlashMat(bool late)
+        {
+            Material m = late ? flashLate : flashMat;
+            if (m != null)
+                return m;
+            LoadTextures();
+            m = NewMaterial(late ? "flash|late" : "flash", new Color(1f, 1f, 1f, late ? FLASH_LATE_ALPHA : 1f), false, MuzzleTex, 3f);
+            if (late)
+                flashLate = m;
+            else
+                flashMat = m;
+            return m;
+        }
+
+        /// A quad 1 m wide with one of the picture's four flashes (2 x 2: 0 and 1 in its upper row).
+        public static Mesh FlashQuad(int which)
+        {
+            Mesh m = flashQuads[which];
+            if (m != null)
+                return m;
+            flashQuads[which] = m = QuadMesh(Vector2.one);
+            m.name = "flash";
+            float u = (which & 1) * 0.5f, v = (which & 2) != 0 ? 0f : 0.5f;
+            m.uv = new[] { new Vector2(u, v + 0.5f), new Vector2(u + 0.5f, v + 0.5f), new Vector2(u + 0.5f, v), new Vector2(u, v) };
+            return m;
         }
 
         /// An OmniLight3D: no shadows (shadow_enabled false), Godot's colour and range (its energy: the effect's, each time).
@@ -1131,8 +1203,11 @@ namespace WolfArena.Game
             Vector3 p = GodotVec.ToUnity(new Vector3(0f, -50f, 0f));
             Tracer(ctx, p, p + GodotVec.ToUnity(new Vector3(0f, 0f, -5f)));
             Vector3 forward = GodotVec.ToUnity(new Vector3(0f, 0f, -1f));
-            MuzzleFlash(ctx, p, forward, false);
-            MuzzleFlash(ctx, p, forward, true);
+            for (int i = 0; i < 4; i++)
+                FlashQuad(i);
+            FlashMat(true);                          // (its later half: the same program, another material)
+            MuzzleFlash(ctx, p, forward);
+            MuzzleFlash(ctx, p, forward, Flash.Big);
             Impact(ctx, p, Vector3.up);
             Mat(SPLINTER, false);                    // (what a bullet throws up off wood and steel: the same program as concrete's)
             PuffMat(SAWDUST, false);

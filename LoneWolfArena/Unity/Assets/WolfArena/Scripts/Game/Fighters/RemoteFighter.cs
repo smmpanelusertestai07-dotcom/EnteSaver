@@ -534,7 +534,7 @@ namespace WolfArena.Game
             }
             // (as a bot's shots: the ones that pass this phone's player close by whiz)
             NetNearMiss(from, along, hitFighter);
-            Effects.MuzzleFlash(this, muzzle, AimForward(), d.Pellets > 1);
+            Effects.MuzzleFlash(this, muzzle, AimForward(), Effects.FlashOf(d.Class), Drawn, true);
             PlayAt(d.Sound, muzzle, 2.0, d.Pitch * rng.RandfRange(0.95, 1.05), 120.0);
             NetGunshot();
         }

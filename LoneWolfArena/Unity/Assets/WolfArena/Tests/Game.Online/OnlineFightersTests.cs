@@ -25,7 +25,7 @@
 // - a lying body along the slope it is on (the player's own from the floor YOUR STATE tells, another's from a ray down at
 //   its feet, remote_fighter.gd _lean_on_floor): eased over and up again, at once for who comes into sight lying, as it
 //   fell once out, upright in a new round, level in the air;
-// - apply_outlines: every enemy outlined, never a teammate; apply_graphics: the glow from MEDIUM up (a new install's
+// - apply_outlines: every enemy told so, never a teammate; apply_graphics: the glow from MEDIUM up (a new install's
 //   graphics 1), the outlines put again;
 // - the hands: a new gun in them at once (set_loadout), a switch as switch_weapon (play_swap over the weapon's equip time,
 //   "weapon_draw" at -10 dB), none while knocked, the round's first hand of fists as await_pick (empty_hands);
@@ -1555,16 +1555,16 @@ namespace WolfArena.Game.Online.Tests
                 cam.position = head + new Vector3(0.6f, 0f, -0.8f) * m;
                 fighters.Fade();
             }
-            Assert.That(PlayerCamera.HEAD_CLEAR, Is.EqualTo(0.45f));
-            At(0.46f);
-            Assert.That(Seen(own), Is.Empty, "0.46 m from the head: shown");
-            At(0.44f);
+            Assert.That(PlayerCamera.HEAD_CLEAR, Is.EqualTo(0.35f));
+            At(0.36f);
+            Assert.That(Seen(own), Is.Empty, "0.36 m from the head: shown");
+            At(0.34f);
             Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }), "_update_fade: no view from inside the head");
-            At(0.49f);
+            At(0.39f);
             Assert.That(Seen(own).Count, Is.EqualTo(1), "5 cm more to come back: no flicker at the edge");
-            At(0.51f);
+            At(0.41f);
             Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0", "Visible 1" }));
-            At(0.46f);
+            At(0.36f);
             Assert.That(Seen(own).Count, Is.EqualTo(2), "shown still");
         }
 
@@ -1581,6 +1581,7 @@ namespace WolfArena.Game.Online.Tests
             // a wall close behind (the player looks along Unity's +Z): the camera beside the head
             Wall(new Vector3(0f, 1.5f, -1.45f), new Vector3(20f, 6f, 2f));
             Frame();
+            Frame();                                // (the arm is in within 0.07 s)
             Assert.That(Vector3.Distance(eye.ViewCamera.transform.position, own.Bones["head"]), Is.InRange(0.5f, 1f));
             Assert.That(Seen(own), Is.Empty, "the shoulder's step keeps it clear of the head");
             // and one at the right shoulder: the camera at the head
@@ -1656,6 +1657,7 @@ namespace WolfArena.Game.Online.Tests
             {
                 own.Calls.Clear();
                 Corner(fighters.PlaceOf(0).position);
+                Frame();
                 Frame();
                 Assert.That(FromHead(own), Is.LessThan(PlayerCamera.HEAD_CLEAR));
                 Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }));
@@ -1760,7 +1762,19 @@ namespace WolfArena.Game.Online.Tests
             for (int i = 0; i < 40; i++)
                 Frame();
             Assert.That(Drawn(own), Is.EqualTo(whole), "all of it again");
+            // a wall behind, a step away: he is a drawing one looks through; whole again in the open
+            Assert.That(own.IsChalk, Is.False);
+            Wall(fighters.PlaceOf(0).position + new Vector3(0f, 1.5f, -1.6f), new Vector3(20f, 6f, 2f));
+            Frame();
+            Frame();
+            Assert.That(own.IsChalk, Is.True, "the camera close behind him");
+            Assert.That(Drawn(own), Is.EqualTo(whole), "all of him is drawn so");
+            NoWalls();
+            for (int i = 0; i < 20; i++)
+                Frame();
+            Assert.That(own.IsChalk, Is.False);
             Corner(fighters.PlaceOf(0).position);
+            Frame();
             Frame();
             Assert.That(Vector3.Distance(eye.ViewCamera.transform.position, WolfArena.Game.HitZone.CentreOnModel(own, 0)),
                 Is.LessThan(PlayerCamera.HEAD_CLEAR));

@@ -273,6 +273,13 @@ namespace WolfArena.UI
         public const float MARGIN = 26f;
         public const float TOP = 88f;              // the tabs, the open tab and the name card start here
         public const float TAB_W = 204f;
+
+        /// <summary>CAREER, this game's own: the words on the left, the name card on the right, this player's figure between them. The
+        /// words take WORDS_SHARE of the room between the tabs and the card (px).</summary>
+        public const float WORDS_LEFT = MARGIN + TAB_W + 24f;
+        public const float WORDS_SHARE = 0.585f, WORDS_MIN = 356f, WORDS_MAX = 520f;
+
+        public static float WordsWidth(float cardLeft) => Mathf.Clamp(Mathf.Round((cardLeft - WORDS_LEFT) * WORDS_SHARE), WORDS_MIN, WORDS_MAX);
         public const float POPUP_W = 760f;
         public static readonly Color ONLINE_GREEN = new Color(0.38f, 0.86f, 0.44f);
 

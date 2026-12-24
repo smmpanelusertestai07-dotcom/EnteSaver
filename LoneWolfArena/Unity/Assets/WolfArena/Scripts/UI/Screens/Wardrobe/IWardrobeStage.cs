@@ -28,8 +28,29 @@ namespace WolfArena.UI
         /// not.</summary>
         bool PlayClip(string clip, double blend);
 
+        /// <summary>He stands tall and still, within `blend` s. From now on nothing moves him but WARDROBE: the lobby's own
+        /// gestures and looks round wait until PlayLobby.</summary>
+        void Stand(double blend);
+
+        /// <summary>He plays a clip once, within `blend` s, and holds its end until Stand; nothing of the lobby's as in Stand.</summary>
+        void Act(string clip, double blend);
+
+        /// <summary>He looks down at what he wears, within `blend` s, until Stand; nothing of the lobby's as in Stand.</summary>
+        void LookAtHimself(double blend);
+
+        /// <summary>The hall gets dark and he turns round once, as the others see him in a match: without what only the lobby shows
+        /// of his outfit. It ends by itself after WardrobeRules.EYE_S; not `on`: at once.</summary>
+        void ShowInMatch(bool on);
+
+        /// <summary>One frame of WARDROBE, `delta` s long.</summary>
+        void Step(double delta);
+
         /// <summary>lobby._move_camera to the wardrobe's view (_ward_view) when `wardrobe`, else to the main view
         /// (_main_view), over the next 0.45 s.</summary>
         void MoveCamera(bool wardrobe);
+
+        /// <summary>From WARDROBE's view the camera comes to his head and chest when `closer`, else it goes back to the whole of him,
+        /// over the same time.</summary>
+        void MoveCloser(bool closer);
     }
 }
