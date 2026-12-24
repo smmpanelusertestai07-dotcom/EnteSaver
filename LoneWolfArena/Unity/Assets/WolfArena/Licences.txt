@@ -367,6 +367,12 @@ Resources/Audio/: the gun shots (*_shot, *_shot_2, *_shot_3), the steps (footste
   https://creativecommons.org/publicdomain/zero/1.0/. Cut, joined and processed by us. CC0 asks for no notice; the
   notice names them on its line SOUNDS as thanks.
 
+Resources/Audio/Water/: the steps in water (water_step_*), the lapping of the flood (water_loop) and its horn (water_horn)
+  The steps and the lapping: made for this game from free recordings of the USC Sound Effect Archive (Internet Archive):
+  of its Red Library "Footsteps 2: Running in Water", of its SSE Library "Water: large water flowing movement" and
+  "Flood waters, big flood". CC0 1.0 (public domain dedication), https://creativecommons.org/publicdomain/zero/1.0/.
+  Cut, joined and processed by us. The horn is our own synthesis: tools/media/make_water_horn.py.
+
 Shaders/Resources/WaterRipple.png (the flood's small waves)
   Made for this game with tools/media/make_water.py, from arithmetic alone: ours.
 

@@ -372,6 +372,36 @@ namespace WolfArena.Game.Online.Tests
             }
         }
 
+        /// The horn sounds once, as the room's flood starts to come, in the 1 vs 1 too; not for who comes back long after.
+        [Test]
+        public void TheHornSoundsOnceAsTheRoomsFloodStarts([Values(MatchMode.Solo, MatchMode.Duo)] MatchMode mode)
+        {
+            if (mode == MatchMode.Solo)
+                Solo();
+            else
+                Duo();
+            int Horns() => audio.Calls.FindAll(c => c == "Play " + WaterSounds.HORN + " -12").Count;
+            void At(uint now)
+            {
+                tick = now;
+                arena.Step(1f / 60f);
+            }
+            const uint FIGHT = 300, LONG = 110 * 60, NEXT = FIGHT + LONG + 600;
+            Round(MatchPhase.Fight, 1, FIGHT, FIGHT + LONG, gun: 3, fightStart: FIGHT);
+            for (uint s = 1; s < 20; s++)
+                At(FIGHT + s * 60);
+            Assert.That(Horns(), Is.Zero, "the hall is dry");
+            for (uint t = 0; t < 180; t++)
+                At(FIGHT + 20 * 60 + t);
+            Assert.That(Horns(), Is.EqualTo(1));
+            Round(MatchPhase.Prep, 2, FIGHT + LONG, NEXT, gun: 3);
+            At(NEXT - 60);
+            Round(MatchPhase.Fight, 2, NEXT, NEXT + LONG, gun: 3, fightStart: NEXT);
+            At(NEXT + 60 * 60);
+            At(NEXT + 60 * 60 + 1);
+            Assert.That(Horns(), Is.EqualTo(1), "a phone that was away while this round's came");
+        }
+
         // ------------------------------------------------------------------ the pick
 
         /// Everyone has picked: the room ends the PREP sooner (the server's rules.js). The phone's count follows, and nothing of

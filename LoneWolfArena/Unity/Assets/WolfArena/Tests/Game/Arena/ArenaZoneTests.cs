@@ -311,6 +311,45 @@ namespace WolfArena.Game.Tests
             }
         }
 
+        /// Every step a fighter's feet take on the floor of a flooded hall splashes, in the same tick; on dry ground none does. And the
+        /// horn sounds once, as the flood starts to come: also in the 1 vs 1, which says no word then.
+        [Test]
+        public void EveryStepInTheWaterSplashesAndTheHornSoundsOnce()
+        {
+            var arena = NewArena(new MapBuilder());
+            arena.PrepLeft = 0.5 * FighterMotion.Dt;
+            arena.Tick(FighterMotion.Dt);
+            ZoneWall flood = arena.ZoneWall;
+            int floor = 0, water = 0, horns = 0;
+            void Run(double until, bool wet, bool hunt)
+            {
+                floor = water = 0;
+                while (arena.Elapsed < until)
+                {
+                    audio.Calls.Clear();
+                    arena.Tick(FighterMotion.Dt);
+                    if (hunt)
+                        arena.Bot.Tick();
+                    if (wet)
+                        flood.Place(new Vector3(60f, 0f, 0f), 1f);          // (the whole hall lies outside)
+                    flood.Frame((float)FighterMotion.Dt);
+                    int steps = audio.Calls.Count(c => c.StartsWith("PlayAt footstep_", System.StringComparison.Ordinal));
+                    int splashes = audio.Calls.Count(c => c.StartsWith("PlayAt " + WaterSounds.DIR, System.StringComparison.Ordinal));
+                    Assert.That(splashes, Is.EqualTo(wet ? steps : 0), "at " + arena.Elapsed.ToString("0.00") + " s");
+                    floor += steps;
+                    water += splashes;
+                    horns += audio.Calls.Count(c => c == "Play " + WaterSounds.HORN + " -12");
+                }
+            }
+            Run(3.0, false, true);
+            Assert.That(floor, Is.GreaterThan(3), "the bot runs");
+            Run(6.0, true, true);
+            Assert.That(water, Is.GreaterThan(3));
+            Assert.That(horns, Is.Zero);
+            Run(RoundRules.STAGE1_S + 3.0, false, false);
+            Assert.That(horns, Is.EqualTo(1));
+        }
+
         [Test]
         public void TheZonesDamageGrowsWithTheTimeOutside()
         {

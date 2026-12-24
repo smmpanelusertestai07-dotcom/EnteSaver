@@ -325,7 +325,8 @@ namespace WolfArena.Game.Tests.World
         [Test]
         public void TheSoundsOfAMatch()
         {
-            var names = Audio.MATCH_SOUNDS.Select(s => s.Name).Append("match_ambience").ToList();
+            var names = Audio.MATCH_SOUNDS.Select(s => s.Name).Append("match_ambience")
+                .Concat(WaterSounds.STEPS).Append(WaterSounds.HORN).Append(WaterSounds.LOOP).ToList();
             double bytes = 0.0;
             int pieces = 0;
             foreach (string name in names)

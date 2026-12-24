@@ -671,7 +671,7 @@ namespace WolfArena.Game
 
         // _update_zone: the zone of a counted fight, each tick. Through stage 1 it holds over the whole hall (where stage 2
         // is announced, a warning counts down its last 10 s: never in the 1 vs 1, quiet_stage_change()); from the first
-        // tick of stage 2 it shrinks (once: THE FLOOD IS COMING and a beep where announced), its centre and radius
+        // tick of stage 2 it shrinks (once: the horn, and THE FLOOD IS COMING where announced), its centre and radius
         // zone_at(elapsed), closed once stage 2 has run out, the water placed round it. A custom room without the zone has
         // neither warning nor closing. Then every fighter the zone hurts (zone_hurts: the living) counts its time outside
         // and takes the zone's damage for it (ZoneDps a second, take_damage's "zone": no armour, the fractions kept).
@@ -702,11 +702,9 @@ namespace WolfArena.Game
                 if (ZoneState == "stationary")
                 {
                     ZoneState = "shrinking";
+                    Play(WaterSounds.HORN, WaterSounds.HORN_DB);
                     if (!quiet)
-                    {
                         Hud?.ShowCenter(ArenaRules.FloodComes, 1.6f, FloodTeal, 64);
-                        Play("countdown_beep", -6.0, 0.7);
-                    }
                 }
                 (GVec3 center, double radius) = ZoneAt(Elapsed);
                 ZoneCenterGodot = center;

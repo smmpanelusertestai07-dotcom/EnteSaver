@@ -3,11 +3,13 @@
 // the saves and on the wire. Only the picture is ours: outside the circle the hall lies under muddy water, and rain falls in the
 // line. The Godot game drew a wall of blue light there (scripts/arena.gd _build_zone).
 // The arena makes it once (where arena.gd calls _build_zone), hidden; it calls Place where arena.gd calls _update_zone_mesh and
-// sets Visible where it sets the mesh's visible. The online match's view does the same. What it looks like is WaterSurface's; here
-// is what a match has to do with it: who stands in the water, when there is any to see, and the light the hall has just now.
+// sets Visible where it sets the mesh's visible. The online match's view does the same. What it looks like is WaterSurface's, how it
+// sounds WaterSounds'; here is what a match has to do with it: who stands in the water, when there is any, and the light the hall
+// has just now.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using WolfArena.Core;
 
 namespace WolfArena.Game.World
 {
@@ -33,6 +35,7 @@ namespace WolfArena.Game.World
         readonly IArenaView match;
         readonly IMapBuilder map;
         readonly WaterGround ground;
+        readonly Rect hall;                  // x and z
         bool visible, wet;
         int warm = WARM_FRAMES, level = -1;
         float sunWas = -1f;
@@ -43,6 +46,9 @@ namespace WolfArena.Game.World
         /// What it looks like.
         public WaterSurface Water { get; private set; }
 
+        /// How it sounds; null without a match.
+        public WaterSounds Sounds { get; private set; }
+
         /// The dry circle: its middle (Unity space, on the floor) and its radius, as Place was told.
         public Vector3 Center { get; private set; }
         public float Radius { get; private set; } = NOWHERE;
@@ -52,7 +58,8 @@ namespace WolfArena.Game.World
             this.map = map;
             this.match = match;
             Rect r = map?.MapRect ?? default;                                       // Godot's x and z
-            ground = WaterGround.Of((map as MapBuilder)?.Colliders, WaterSurface.LEVEL, new Rect(r.x, -r.yMax, r.width, r.height));
+            hall = new Rect(r.x, -r.yMax, r.width, r.height);
+            ground = WaterGround.Of((map as MapBuilder)?.Colliders, WaterSurface.LEVEL, hall);
         }
 
         /// The flood of this map (already built) under `parent`, hidden until the match shows it. `match`: whose fighters stand in it.
@@ -61,6 +68,8 @@ namespace WolfArena.Game.World
             var w = new ZoneWall(map, match) { Root = new GameObject("ZoneWall") { layer = Layers.Actors } };
             w.Root.transform.SetParent(parent, false);
             w.Water = WaterSurface.Build(w.Root.transform, w.ground);
+            if (match != null)
+                w.Sounds = new WaterSounds(w.Root.transform);
             w.Root.AddComponent<Frames>().Of = w;
             return w;
         }
@@ -90,7 +99,7 @@ namespace WolfArena.Game.World
         }
 
         /// One picture's: the circle, the light if it has changed, a ring round everybody alive who stands in the water, the splashes at
-        /// his feet. Allocates nothing.
+        /// his feet and their sound, the lapping at the line. Allocates nothing.
         public void Frame(float dt)
         {
             if (Root == null)
@@ -102,6 +111,8 @@ namespace WolfArena.Game.World
             Water.Drawn = any || warm > 0;
             if (warm > 0)
                 warm--;
+            if (Sounds != null)
+                Hear(any, dt);
             if (!any)
             {
                 if (wet)
@@ -110,14 +121,37 @@ namespace WolfArena.Game.World
                 return;
             }
             wet = true;
-            IReadOnlyList<IFighterView> who = match?.Fighters;
-            int n = who?.Count ?? 0;
             for (int i = 0; i < WaterSurface.PEOPLE; i++)
-                if (i < n && who[i] != null && who[i].Alive)
-                    Water.Stand(i, who[i].Position, dt);
+                if (Alive(i) is IFighterView f)
+                    Water.Stand(i, f.Position, dt);
                 else
                     Water.Gone(i);
             Water.Frame(dt);
+        }
+
+        // the match's fighter `i`, null if there is none or he is out
+        IFighterView Alive(int i)
+        {
+            IReadOnlyList<IFighterView> who = match?.Fighters;
+            IFighterView f = who != null && i < who.Count ? who[i] : null;
+            return f != null && f.Alive ? f : null;
+        }
+
+        // the steps in the water, and the line
+        void Hear(bool any, float dt)
+        {
+            for (int i = 0; visible && i < WaterSurface.PEOPLE; i++)
+            {
+                IFighterView f = Alive(i);
+                Vector3 feet = f?.Position ?? default;
+                bool down = feet.y < Center.y + WaterSurface.LEVEL;
+                if (Sounds.Falls(i, f, down, dt, out bool quiet) && any && down && Water.LevelAt(feet) > 0f)
+                    Sounds.Step(feet, f.IsPlayer, quiet);
+            }
+            Transform ears = Services.TryGet(out Audio audio) && audio.Listener != null ? audio.Listener : null;
+            if (ears == null && Sounds.Laps && Camera.main is Camera eye && eye != null)
+                ears = eye.transform;
+            Sounds.Frame(any, Center, Radius, hall, ears, dt);
         }
 
         // the hall's sun is brighter where it throws shadows: the water's colours follow the graphics level (MapBuilder.ApplyQuality)
@@ -131,6 +165,8 @@ namespace WolfArena.Game.World
             sunWas = shines;
             warm = WARM_FRAMES;
             Water.SetLight(WaterSurface.LightOf(sun));
+            if (Sounds != null)
+                Sounds.Laps = level > 0;
         }
 
         /// Frees the flood, its meshes and its materials.
@@ -140,6 +176,8 @@ namespace WolfArena.Game.World
                 return;
             Water.Dispose();
             Water = null;
+            Sounds?.Dispose();
+            Sounds = null;
             if (Application.isPlaying)
                 UnityEngine.Object.Destroy(Root);
             else
