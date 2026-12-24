@@ -133,6 +133,25 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void InAnotherPanelItIsPaintedAgain()
+        {
+            using (var one = new GodotWindow(fonts))
+            using (var other = new GodotWindow(fonts))
+            {
+                Canvas2D c = Make();
+                one.Show(c);
+                c.Rebuild();
+                Assert.That(Asks(c), Is.False);
+                Vector2 size = c.Size;
+                other.Show(c);
+                Assert.That(Asks(c), Is.True, "nothing of it is on the other one");
+                c.Rebuild();
+                Assert.That(Asks(c), Is.False);
+                Assert.That(c.Size, Is.EqualTo(size), "as big there: only the panel is another one");
+            }
+        }
+
+        [Test]
         public void APictureThatCameLaterOrChangedIsPaintedAgain()
         {
             Texture2D icon = null;
@@ -333,6 +352,71 @@ namespace WolfArena.UI.Tests
             CollectionAssert.AreEqual(order, Steps(RedrawPhase.With(loop)).ToArray());
             var bare = new PlayerLoopSystem { subSystemList = new[] { new PlayerLoopSystem { type = typeof(Update) } } };
             Assert.That(Steps(RedrawPhase.With(bare)).ToArray(), Is.EqualTo(new[] { nameof(Update) }));
+        }
+
+        /// What the player loop, as it is now, runs of RedrawPhase at the end of a frame's scripts; null without its step.
+        static PlayerLoopSystem.UpdateFunction EndOfTheScripts()
+            => PlayerLoop.GetCurrentPlayerLoop().subSystemList.SelectMany(phase => phase.subSystemList ?? Array.Empty<PlayerLoopSystem>())
+                .FirstOrDefault(step => step.type == typeof(RedrawPhase.Step)).updateDelegate;
+
+        [Test]
+        public void InTheGameACanvasIsAnsweredOnceAtTheEndOfEachFrameAndNoneStandsStillWhenTheStepGetsLost()
+        {
+            PlayerLoopSystem before = PlayerLoop.GetCurrentPlayerLoop();
+            Canvas2D c = Make();
+            int frame = 1000;
+            bool DueAfterAFrame()
+            {
+                frame++;
+                RedrawPhase.Ask(c, frame);
+                EndOfTheScripts()?.Invoke();
+                return c.RepaintDue;
+            }
+            try
+            {
+                c.Rebuild();
+                DueAfterAFrame();                   // (whatever ran before this test: from its second frame on the step is there)
+                Assert.That(DueAfterAFrame(), Is.False, "nothing changed");
+                Assert.That(RedrawPhase.Installed, Is.True);
+
+                shown = "29";
+                runs = 0;
+                frame++;
+                RedrawPhase.Ask(c, frame);
+                RedrawPhase.Ask(c, frame);
+                Assert.That(c.RepaintDue, Is.False, "the cameras and the bodies still move");
+                shown = "28";
+                EndOfTheScripts()();
+                Assert.That(c.RepaintDue, Is.True);
+                Assert.That(runs, Is.EqualTo(1), "asked twice, answered once");
+                c.Rebuild();
+                Assert.That(DueAfterAFrame(), Is.False, "28 is on the glass");
+
+                PlayerLoop.SetPlayerLoop(PlayerLoop.GetDefaultPlayerLoop());        // (somebody's own loop, without the step)
+                shown = "27";
+                Assert.That(DueAfterAFrame(), Is.False, "nobody answers");
+                Assert.That(DueAfterAFrame(), Is.True, "but the next frame does");
+                Assert.That(RedrawPhase.Installed, Is.True, "and puts the step back");
+                c.Rebuild();
+                Assert.That(DueAfterAFrame(), Is.False);
+                shown = "26";
+                Assert.That(DueAfterAFrame(), Is.True, "in its own frame again");
+                c.Rebuild();
+
+                PlayerLoopSystem.UpdateFunction step = EndOfTheScripts();
+                QuietFrame.AllocatesNothing(() =>
+                {
+                    for (int i = 0; i < 100; i++)
+                    {
+                        RedrawPhase.Ask(c, ++frame);
+                        step();
+                    }
+                }, "a hundred frames of the game without a change");
+            }
+            finally
+            {
+                PlayerLoop.SetPlayerLoop(before);
+            }
         }
 
         static IEnumerable<string> Steps(PlayerLoopSystem loop)

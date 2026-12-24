@@ -32,12 +32,15 @@ namespace WolfArena.UI
         /// `canvas` is asked whether its drawing changed before this frame is painted (once, however often this is called).
         internal static void Ask(Canvas2D canvas)
         {
-            if (!Application.isPlaying)
-            {
+            if (Application.isPlaying)
+                Ask(canvas, Time.frameCount);
+            else
                 canvas.PaintIfChanged();
-                return;
-            }
-            int frame = Time.frameCount;
+        }
+
+        /// The same in the game's frame `frame` (Time.frameCount; the tests count their own).
+        public static void Ask(Canvas2D canvas, int frame)
+        {
             if (frame != askedFrame)
             {
                 // The first in this frame. Whoever asked in a frame before must have been answered: if not, the step is not in

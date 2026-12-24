@@ -25,7 +25,7 @@ namespace WolfArena.UI.Hud.Tests
         public void FreeFonts() => fonts.Dispose();
 
         /// Every canvas of the HUD that is on the glass, in the order they are drawn: a hidden element's are left out.
-        static List<Canvas2D> Canvases(HUD hud)
+        internal static List<Canvas2D> Canvases(HUD hud)
         {
             var list = new List<Canvas2D>();
             Collect(hud.GetComponentInChildren<UIDocument>().rootVisualElement, list);
@@ -52,7 +52,7 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         /// Every canvas that is due, or new, is painted.
-        static List<Canvas2D> PaintWhatIsDue(HUD hud)
+        internal static List<Canvas2D> PaintWhatIsDue(HUD hud)
         {
             List<Canvas2D> due = Canvases(hud).Where(c => c.RepaintDue || c.Paints == 0).ToList();
             foreach (Canvas2D c in due)
