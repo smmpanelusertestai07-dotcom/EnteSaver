@@ -39,6 +39,7 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Text("SupportTopic"), Is.EqualTo("PAYMENT"));
             Assert.That(screen.Text("SupportState"), Is.EqualTo("ANSWERED"));
             Assert.That(screen.Text("SupportRef"), Is.EqualTo("ORDER WA01...4567"));
+            Assert.That(screen.Text("SupportNumber"), Is.EqualTo("QUESTION 9"), "its number, to name it by: the server's own");
             Assert.That(screen.Texts("SupportMsgWords"), Is.EqualTo(new[] { "No coins came.", "Which UTR number?", "UTR 123456789012\n\nPlease check.", "They are there now." }));
             string[] who = { "YOU", "THE TEAM", "YOU", "THE TEAM" }, when = { "TODAY, 2:05 PM", "TODAY, 3:05 PM", "TODAY, 5:05 PM", "TODAY, 6:05 PM" };
             Rect list = screen.Find("SupportTalkRowsScroll").worldBound;
