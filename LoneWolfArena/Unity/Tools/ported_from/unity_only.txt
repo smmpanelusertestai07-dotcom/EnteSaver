@@ -720,3 +720,23 @@ NEW IN UNITY, no Godot source (the speed work before the release, 24 Dec): what 
   Tests: Tests/Core.Rules/SpeedTestRulesTests.cs, SlowFrameRulesTests.cs; Tests/App/SpeedTestWatchTests.cs,
   DebugOverlayTests.cs; Tests/Tour/SpeedTestTourTests.cs (the whole test in a match, and left in its middle),
   TestPlateTests.cs; Tests/UI/SettingsPanelTests.cs (the row).
+NEW IN UNITY, no Godot source (OWNER CHANGE 23 Dec): WARM UP WITH A BOT, the search for a real player goes on behind it
+  While a QUICK MATCH searches (1V1 alone: no group, no room, no challenge), a plate under the lobby's search tab offers a
+  practice match against one bot, THE SEARCH GOES ON: from 8 s on (SearchBehind.OFFER_S), at once to a player who never
+  finished a match against people (Searches.NeverMetPeople); nothing starts by itself (Scripts/UI/Screens/Search/
+  WarmUpOffer.cs, LobbyOnline.WarmUp.cs). Scripts/Game/Online/SearchBehind.cs then has the search: it asks the match server
+  every 4 s (ASK_S; the server forgets a waiting player it has not heard for 10 s), and gives the search back to the next
+  lobby with its clock, or its seat to the real match. One owner at any moment.
+  The match (Arena.WarmUp) counts for nothing: no match played, no record, no XP; its bot is NORMAL at the most
+  (SearchBehind.BOT_LEVEL_MAX) and QUIT leaves it at one tap, as the target dummy's. Scripts/UI/Screens/Search/WarmUpScene.cs
+  (App/Scenes/ArenaEntry.cs ticks it) shows over it: the line SEARCHING 0:42 under the score strip, or at the nearest place
+  the player's own button layout leaves free (WarmUpLine.cs); SEARCH STOPPED once, 6 s, when the search ended without a seat (the
+  next lobby says why); the row STOP SEARCHING on the pause page; the next warm-up 8 s after the results came; and with the
+  seat OPPONENT FOUND: the match stands still (Arena.StandStill), 3, 2, 1, then the real match's card. New texts: these, and
+  the match card's "A warm-up: nothing counts, and the search goes on." (Loading.WARM_UP_DESC).
+  A QUICK MATCH that nobody played (its opponent left before the first fight, or nobody came) is searched again by itself:
+  the notice says so and the lobby presses its own START (NetarenaHooks.SearchesAgain, NetarenaAgain). An opponent who left for
+  good while the room still waits for its players is not waited for (NetarenaHooks.NobodyComes).
+  Tests: Tests/UI/Search/SearchBehindTests.cs, SearchesTests.cs, LobbyWarmUpTests.cs, WarmUpOfferTests.cs, WarmUpLineTests.cs,
+  WarmUpSceneTests.cs, WarmUpPagesTests.cs; Tests/UI.Hud/WarmUpLineHudTests.cs; Tests/Game/Arena/ArenaWarmUpTests.cs;
+  Tests/App/WarmUpTests.cs, SearchAgainTests.cs, LobbyOnlineE2eTests.WarmUp.cs (two phones on the local match stack).
