@@ -190,7 +190,7 @@ namespace WolfArena.App.Tests
         public IEnumerator TheBodysShoesStayOnTheFloorInEveryStance()
         {
             var still = new GVec2(0f, 0f);
-            foreach (string bundle in new[] { "wolf", "blaze", "phantom", "strike", "w_jugnu", "w_koel" })
+            foreach (string bundle in new[] { "wolf", "blaze", "phantom", "strike", "w_jugnu", "w_koel", "m_garaj", "m_cheel" })
             {
                 model.ApplyBundle(bundle);
                 Assert.That(model.Fitting, Is.True, bundle);

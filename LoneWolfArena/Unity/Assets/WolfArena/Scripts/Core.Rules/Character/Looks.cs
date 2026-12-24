@@ -84,6 +84,8 @@ namespace WolfArena.Core.Rules.Character
             // the people of the flooded town: made for this game alone, free for everybody from the first day
             new LookInfo("w_jugnu", "JUGNU",        "epic",      "Climbs the power poles. Brings the light back.",  Rgb(0.76f, 0.88f, 0.23f), WOMAN, "jugnu", false, 9),
             new LookInfo("w_koel",  "KOEL",         "epic",      "Reads the flood warnings. Still on air.",         Rgb(0.80f, 0.68f, 0.94f), WOMAN, "koel",  false, 10),
+            new LookInfo("m_garaj", "GARAJ",        "epic",      "Keeps the last water pump running.",              Rgb(0.27f, 0.68f, 0.68f), MAN,   "garaj", false, 11),
+            new LookInfo("m_cheel", "CHEEL",        "epic",      "First to see the flood, from the water tank.",    Rgb(0.78f, 0.60f, 0.46f), MAN,   "cheel", false, 12),
         });
 
         /// <summary>The ids, in the table's order.</summary>

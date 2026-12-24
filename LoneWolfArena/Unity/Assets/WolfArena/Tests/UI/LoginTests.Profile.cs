@@ -83,7 +83,7 @@ namespace WolfArena.UI.Tests
         /// The outfits the Godot game added after login.json's pin (Goldens/Save/wardrobe_save.json, the later commit's
         /// Game.avatar_ids(): the Save tests' WardrobeSaveTests) and then this game's own looks (Core.Rules/Character/Looks.cs):
         /// their portraits are profile pictures after the pin's.
-        static readonly string[] OutfitsAfterThePin = { "blaze", "phantom", "strike", "w_jugnu", "w_koel" };
+        static readonly string[] OutfitsAfterThePin = { "blaze", "phantom", "strike", "w_jugnu", "w_koel", "m_garaj", "m_cheel" };
 
         [Test]
         public void TheProfileGoldenWasMadeFromThisGamesData()

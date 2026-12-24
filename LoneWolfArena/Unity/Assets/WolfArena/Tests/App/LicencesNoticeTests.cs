@@ -300,8 +300,8 @@ namespace WolfArena.App.Tests
             foreach (var outfit in WardrobeRules.OUTFITS)
                 if (CharacterBundles.Body(outfit.id).Length > 0)
                     names.Add(outfit.name);
-            Assert.That(names, Has.Count.EqualTo(6));
-            Assert.That(Licences.BODIES, Does.Contain(" six outfits (" + string.Join(", ", names) + ") were made for this game with Meshy AI (meshy.ai)"));
+            Assert.That(names, Has.Count.EqualTo(8));
+            Assert.That(Licences.BODIES, Does.Contain(" eight outfits (" + string.Join(", ", names) + ") were made for this game with Meshy AI (meshy.ai)"));
             string entry = ShippedEntries().Find(e => e.StartsWith("Resources/Art/character/meshy/", StringComparison.Ordinal));
             Assert.That(Flat(entry), Does.Contain("Made for this game in Meshy").And.Contain("fitted onto the character's skeleton and painted over")
                 .And.Contain("Credit: made with Meshy AI (meshy.ai).").And.Contain("no person of the real world"));

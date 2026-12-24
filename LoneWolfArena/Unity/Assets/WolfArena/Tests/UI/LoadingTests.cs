@@ -1476,7 +1476,7 @@ namespace WolfArena.UI.Tests
             var plain = BootLoads.Files();
             int before = 3 + Loading.PROPS.Count + Weapons.Models().Count;
             Assert.That(BootLoads.Files("", 1), Is.EqualTo(plain), "no outfit");
-            foreach (string bundle in new[] { "wolf", "blaze", "phantom", "strike", "w_jugnu", "w_koel" })
+            foreach (string bundle in new[] { "wolf", "blaze", "phantom", "strike", "w_jugnu", "w_koel", "m_garaj", "m_cheel" })
             {
                 for (int graphics = 0; graphics < 4; graphics++)
                 {

@@ -68,6 +68,8 @@ namespace WolfArena.UI.Tests
         {
             ["Resources/Art/UI/bundle_w_jugnu.png"] = "the portrait of a look of our own, as the others' (tests/portrait_bundle.gd with her body)",
             ["Resources/Art/UI/bundle_w_koel.png"] = "the same",
+            ["Resources/Art/UI/bundle_m_garaj.png"] = "the same",
+            ["Resources/Art/UI/bundle_m_cheel.png"] = "the same",
             ["Resources/Art/character/meshy/jugnu.glb"] = "the body of a look of our own (Licences.txt)",
             ["Resources/Art/character/meshy/jugnu_albedo.jpg"] = "her colours",
             ["Resources/Art/character/meshy/jugnu_normal.png"] = "her relief",
@@ -76,6 +78,14 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/character/meshy/koel_albedo.jpg"] = "her colours",
             ["Resources/Art/character/meshy/koel_normal.png"] = "her relief",
             ["Resources/Art/character/meshy/koel_orm.jpg"] = "how rough and how much of metal",
+            ["Resources/Art/character/meshy/garaj.glb"] = "the body of a look of our own (Licences.txt)",
+            ["Resources/Art/character/meshy/garaj_albedo.jpg"] = "his colours",
+            ["Resources/Art/character/meshy/garaj_normal.png"] = "his relief",
+            ["Resources/Art/character/meshy/garaj_orm.jpg"] = "how rough and how much of metal",
+            ["Resources/Art/character/meshy/cheel.glb"] = "the body of a look of our own (Licences.txt)",
+            ["Resources/Art/character/meshy/cheel_albedo.jpg"] = "his colours",
+            ["Resources/Art/character/meshy/cheel_normal.png"] = "his relief",
+            ["Resources/Art/character/meshy/cheel_orm.jpg"] = "how rough and how much of metal",
             ["Resources/Art/Textures/sandbags.png"] = "the shield wall's sand bags (Tools/art/make_pictures.py)",
         };
 

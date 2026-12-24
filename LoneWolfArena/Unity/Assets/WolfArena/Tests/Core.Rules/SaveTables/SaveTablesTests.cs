@@ -47,7 +47,7 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(nine.Count, Is.EqualTo(9));
             var ids = new List<string>(SaveTables.BUNDLE_INFO_IDS);
             Assert.That(ids.GetRange(0, 9), Is.EqualTo(nine), "at " + later["pin"]);
-            Assert.That(ids.GetRange(9, ids.Count - 9), Is.EqualTo(new[] { "w_jugnu", "w_koel" }), "then this game's own");
+            Assert.That(ids.GetRange(9, ids.Count - 9), Is.EqualTo(new[] { "w_jugnu", "w_koel", "m_garaj", "m_cheel" }), "then this game's own");
         }
 
         [Test]

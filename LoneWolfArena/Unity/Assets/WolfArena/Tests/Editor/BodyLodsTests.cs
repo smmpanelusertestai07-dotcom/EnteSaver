@@ -20,7 +20,7 @@ namespace WolfArena.EditorTools.Tests
     {
         const string Folder = "Assets/WolfArena/Resources/Art/character/";
         /// The Godot game's bodies (detail.json has their levels), then those that only this game has.
-        static readonly string[] Godots = { "meshy/hero_75", "meshy/orange", "meshy/purple", "meshy/yellow", "character" }, Ours = { "meshy/jugnu", "meshy/koel" };
+        static readonly string[] Godots = { "meshy/hero_75", "meshy/orange", "meshy/purple", "meshy/yellow", "character" }, Ours = { "meshy/jugnu", "meshy/koel", "meshy/garaj", "meshy/cheel" };
         static readonly string[] Glbs = Godots.Concat(Ours).ToArray();
 
         /// How far a level may be from Godot's: its triangles and its edge length, as a share of Godot's (SHADOW's helmet's

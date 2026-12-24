@@ -231,7 +231,7 @@ namespace WolfArena.Save.Tests
             List<string> ids = gs.AvatarIds(), all = gs.AvatarIds();
             Assert.That(ids.GetRange(0, golden.Count), Is.EqualTo(golden));
             Assert.That(ids.GetRange(0, pin.Count), Is.EqualTo(pin), "the pin's first");
-            Assert.That(ids.GetRange(pin.Count, ids.Count - pin.Count), Is.EqualTo(new[] { "blaze", "phantom", "strike", "w_jugnu", "w_koel" }));
+            Assert.That(ids.GetRange(pin.Count, ids.Count - pin.Count), Is.EqualTo(new[] { "blaze", "phantom", "strike", "w_jugnu", "w_koel", "m_garaj", "m_cheel" }));
             ids.Clear();
             Assert.That(gs.AvatarIds(), Is.EqualTo(all), "a new list each call: a caller's change stays its own");
             Assert.That(gs.AvatarIds()[0], Is.EqualTo(GameState.DEFAULT_PROFILE["avatar"]));

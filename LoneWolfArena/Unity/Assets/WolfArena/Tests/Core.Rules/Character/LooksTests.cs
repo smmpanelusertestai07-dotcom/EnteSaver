@@ -207,8 +207,11 @@ namespace WolfArena.Core.Rules.Tests
             {
                 "w_jugnu | JUGNU | w | jugnu",
                 "w_koel | KOEL | w | koel",
+                "m_garaj | GARAJ | m | garaj",
+                "m_cheel | CHEEL | m | cheel",
             }));
             Assert.That(Looks.Of("w_later").Id, Is.EqualTo("w_jugnu"), "the first woman: shown for a newer game's");
+            Assert.That(Looks.Of("m_later").Id, Is.EqualTo("m_garaj"), "and the first man");
             string[] bots = Looks.ForBots(true);
             Assert.That(new List<string>(bots).GetRange(8, bots.Length - 8), Is.EqualTo(own.ConvertAll(l => l.Id)));
             foreach (LookInfo l in own)

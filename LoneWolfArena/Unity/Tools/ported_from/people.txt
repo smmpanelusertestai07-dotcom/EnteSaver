@@ -14,6 +14,8 @@ NEW IN UNITY, no Godot source (the game's own look): THE PEOPLE OF THE FLOODED T
   simpler meshes far off (Scripts/Editor/Import/BodyLods.cs), and the portrait Resources/Art/UI/bundle_<id>.png.
     w_jugnu  JUGNU  jugnu   she climbs the power poles: short lime rain jacket, climbing harness, rope, goggles, tied hair
     w_koel   KOEL   koel    she reads the flood warnings on the radio: plum raincoat, lilac work trousers, headset, low bun
+    m_garaj  GARAJ  garaj   he keeps the last water pump running: dark teal overall, mustard shoulders, ear cups, tool belt
+    m_cheel  CHEEL  cheel   he looks out from the water tank: brown hooded poncho with cream edges, field glasses, blanket
   One mesh, one surface, closed (its back faces are not drawn), no glowing map: never dearer than NIGHT ALPHA. How they were
   made: Licences.txt, "Resources/Art/character/meshy/". The bots of practice wear them from HIGH up like every look with a
   body of its own (CharacterBundles.PickBotBundle: each line of the list as likely as the next).
