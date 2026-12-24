@@ -1,8 +1,8 @@
-// HudHits (hud lane): scripts/hud_hits.gd (main), the hit feedback the HUD draws: the hit marker (four short diagonal
-// ticks round the crosshair that pop in and fade; a headshot's larger and in the headshot colour, a kill's larger still,
-// thicker and red), the damage numbers (bold slanted digits with a dark edge) and the incoming-damage marks (a tapered
+// HudHits (hud lane): scripts/hud_hits.gd (main), the hit feedback the HUD draws: the hit marker (four wedges round the
+// crosshair that pop in and fade: HudCross.DrawMark, ours; the first game's were ticks), the damage numbers (bold slanted
+// digits with a dark edge) and the incoming-damage marks (a tapered
 // red arc round the crosshair with a pointer toward the shooter). The HIT FEEDBACK settings page is going away in the
-// Godot game, so the look here is FIXED: the marker white, a headshot's coral and a kill's red; a body hit's number
+// Godot game, so the look here is FIXED: the marker cream, a headshot's and a kill's vermilion; a body hit's number
 // cream (HudDraw.DMG_BODY) and a headshot's vermilion (HudDraw.DMG_HEAD): ours, the first game's were yellow
 // (Tools/ported_from/look.txt), FLOAT numbers (each hit its own number rising from where it hit), the X without the ring bloom; the marker,
 // the hit sound and the damage direction always on. Of those settings only "Damage numbers" (damage_numbers) stays:
@@ -11,6 +11,7 @@ using System;
 using System.Globalization;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 
 namespace WolfArena.UI.Hud
 {
@@ -28,7 +29,7 @@ namespace WolfArena.UI.Hud
             new Color(1.0f, 0.86f, 0.12f), new Color(1.0f, 0.55f, 0.12f), new Color(1.0f, 0.2f, 0.16f), new Color(1.0f, 0.42f, 0.8f),
             new Color(0.22f, 0.92f, 1.0f),
         };
-        /// The fixed look's headshot ticks: between a hit's white and a kill's red.
+        /// The first marker's headshot ticks (Feel.OldCross): between a hit's white and a kill's red.
         public static readonly Color HEAD_MARK = UiKit.BAD;
         /// DAMAGE COLOR's list (a body hit's damage number): the first, HudDraw.DMG_BODY, is the fixed look's.
         public static readonly Color[] DAMAGE_COLORS =
@@ -36,7 +37,7 @@ namespace WolfArena.UI.Hud
             HudDraw.DMG_BODY, new Color(1f, 1f, 1f), new Color(1.0f, 0.62f, 0.22f), new Color(0.36f, 0.9f, 1.0f),
             new Color(0.5f, 1.0f, 0.45f),
         };
-        /// The kill's ticks: always this red.
+        /// The first marker's kill: always this red.
         public static readonly Color KILL_COLOR = new Color(1.0f, 0.13f, 0.1f);
         /// DAMAGE NUMBERS STYLE: FLOAT (the fixed look's) and STACK.
         public const int DMG_FLOAT = 0;
@@ -71,9 +72,12 @@ namespace WolfArena.UI.Hud
         /// SCALE[kind]
         static double Scale(string kind) => kind == "head" ? 1.28 : kind == "kill" ? 1.6 : 1.0;
 
-        /// The marker's colour for a "body" hit, a "head" hit or a "kill".
+        /// The marker's colour for a "body" hit, a "head" hit or a "kill" (told from a headshot by how long it stays, the sound
+        /// and the X on the man).
         public static Color MarkerColor(string kind)
         {
+            if (!Feel.OldCross)
+                return kind == "body" ? HudCross.REST : HudCross.HOT;
             if (kind == "kill")
                 return KILL_COLOR;
             if (kind == "head")
@@ -94,7 +98,7 @@ namespace WolfArena.UI.Hud
             return GMath.Lerp(Pop(kind), 1.0, 1.0 - Math.Pow(1.0 - e, 3.0));
         }
 
-        /// The marker's ticks: (inner radius, outer radius, line width) at `age` s, round a crosshair whose ring is
+        /// The first marker's ticks: (inner radius, outer radius, line width) at `age` s, round a crosshair whose ring is
         /// `gap` px (the ticks start just outside it).
         public static Vector3 TickGeometry(string kind, double age, double u, double gap)
         {
@@ -104,9 +108,18 @@ namespace WolfArena.UI.Hud
             return new Vector3((float)rIn, (float)(rIn + TICK_U * u * k), (float)w);
         }
 
-        /// Draws the hit marker of `kind` ("body", "head", "kill") `age` s old at `c` (u: HudLayout.unit; gap: the
-        /// crosshair ring's radius in px). `ring`: the ring bloom (off in the fixed look).
-        public static void DrawMarker(ICanvas2D ci, Vector2 c, double u, string kind, double age, double gap, bool ring = HIT_RING)
+        /// Draws the hit marker of `kind` ("body", "head", "kill") `age` s old at `c` (u: HudLayout.unit; gap: how far the
+        /// crosshair's forms stand from the middle, px).
+        public static void DrawMarker(ICanvas2D ci, Vector2 c, double u, string kind, double age, double gap)
+        {
+            if (Feel.OldCross)
+                DrawMarkerOld(ci, c, u, kind, age, Math.Max(gap, 10.0));
+            else
+                HudCross.DrawMark(ci, c, u, kind, age, gap);
+        }
+
+        /// The first marker: four diagonal ticks. `ring`: the ring bloom (off in the fixed look).
+        static void DrawMarkerOld(ICanvas2D ci, Vector2 c, double u, string kind, double age, double gap, bool ring = HIT_RING)
         {
             double lf = Life(kind);
             if (age < 0.0 || age >= lf)

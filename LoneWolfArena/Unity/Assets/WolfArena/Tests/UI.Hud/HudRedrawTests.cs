@@ -230,6 +230,51 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         [Test]
+        public void TheCrosshairIsPaintedWhileItOpensAndNotOnceMoreWhenItIsThere()
+        {
+            using (var fight = new HudFight(fonts, true, 1))
+            {
+                FightSide s = fight.Sides[0];
+                List<string> Painted(float dt)
+                {
+                    s.Hud.PollTouches(fight.Space);
+                    s.Hud.Process(dt);
+                    return PaintWhatIsDue(s.Hud).Select(c => c.name).ToList();
+                }
+                fight.Play(() =>
+                {
+                    PaintWhatIsDue(s.Hud);
+                    if (fight.Picture != 460)
+                        return;
+                    s.Player.ReloadingNow = s.Player.HealingNow = false;
+                    const float DT = 1f / 60f;
+                    for (int i = 0; i < 240; i++)           // (what the fight left on the screen fades)
+                        Painted(DT);
+                    Assert.That(Painted(DT), Has.No.Member("Hud Aim"), "nothing changed");
+                    foreach (float by in new[] { 2f, -2f })
+                    {
+                        s.Player.SpreadNow += by;
+                        int pictures = 0;
+                        while (pictures < 60 && Painted(DT).Contains("Hud Aim"))
+                            pictures++;
+                        Assert.That(pictures, Is.InRange(5, 15), "it goes there in a few pictures, " + by);
+                        for (int i = 0; i < 60; i++)
+                            Assert.That(Painted(DT), Has.No.Member("Hud Aim"), "it rests, " + by);
+                    }
+                    s.Player.SpreadNow += 0.01f;
+                    Assert.That(Painted(DT), Has.No.Member("Hud Aim"), "a tenth of a unit: nobody sees it");
+                    s.Player.OnTargetNow = !s.Player.OnTargetNow;
+                    Assert.That(Painted(0f), Is.EqualTo(new[] { "Hud Aim" }), "an enemy in it");
+                    s.Player.Hit(new FakeFighter { At = new Vector3(0f, 0f, 6f) }, 30f, false, new Vector3(0f, 1f, 6f), false);
+                    Assert.That(Painted(0f), Is.EqualTo(new[] { "Hud Aim" }), "a hit");
+                    for (int i = 0; i < 120; i++)
+                        Painted(DT);
+                    Assert.That(Painted(DT), Has.No.Member("Hud Aim"), "its mark and its number are gone");
+                });
+            }
+        }
+
+        [Test]
         public void TheLayoutEditorsPreviewIsDrawnInOnePieceUnderItsMinimap()
         {
             using (var fight = new HudFight(fonts, true, 1))

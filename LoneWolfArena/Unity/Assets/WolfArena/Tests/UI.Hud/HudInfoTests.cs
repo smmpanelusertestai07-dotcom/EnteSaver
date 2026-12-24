@@ -139,14 +139,15 @@ namespace WolfArena.UI.Hud.Tests
             Assert.AreEqual("head", hud.HitKind());
         }
 
-        /// What a shot did is told by its colour (ours: Tools/ported_from/look.txt): the ticks of a hit white, of a headshot coral, of
-        /// a kill red; a body hit's number cream, a headshot's vermilion.
+        /// What a shot did is told by its mark (ours: Tools/ported_from/cross.txt): a hit's cream, a headshot's and a kill's
+        /// vermilion, the kill's twice as long; a body hit's number is cream, a headshot's vermilion (look.txt).
         [Test]
         public void AHeadshotIsToldFromABodyHitAndFromAKill()
         {
             Color body = HudHits.MarkerColor("body"), head = HudHits.MarkerColor("head"), kill = HudHits.MarkerColor("kill");
-            Assert.That(HudTeamTests.Apart(body, head), Is.GreaterThan(0.2), "ticks: body, head");
-            Assert.That(HudTeamTests.Apart(head, kill), Is.GreaterThan(0.12), "ticks: head, kill");
+            Assert.That(HudTeamTests.Apart(body, head), Is.GreaterThan(0.2), "marks: body, head");
+            Assert.That(kill, Is.EqualTo(head), "marks: head and kill are one colour");
+            Assert.That(HudHits.Life("kill"), Is.GreaterThanOrEqualTo(2.0 * HudHits.Life("head")), "a kill's stays twice as long");
             Assert.That(HudTeamTests.Apart(HudHits.NumberColor(false), HudHits.NumberColor(true)), Is.GreaterThan(0.3), "the numbers");
         }
 

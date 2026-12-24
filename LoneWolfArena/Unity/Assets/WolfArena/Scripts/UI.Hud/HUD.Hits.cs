@@ -14,7 +14,7 @@ namespace WolfArena.UI.Hud
 {
     public sealed partial class HUD
     {
-        public const double HIT_T = 0.22;              // the hit marker's life
+        public const double HIT_T = HudHits.MARK_T;    // the hit marker's life: all of it, the first game cut its last moment off
         public const int FLOAT_MAX = 10;
         public const double FLOAT_RUN = 0.35;          // a hit within this long of the target's last number continues its run of lanes
         public const double DIR_LIFE = 1.6;
