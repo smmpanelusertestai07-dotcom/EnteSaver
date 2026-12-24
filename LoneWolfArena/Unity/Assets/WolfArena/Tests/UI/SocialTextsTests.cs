@@ -307,6 +307,8 @@ namespace WolfArena.UI.Tests
             Assert.That(SocialTexts.NetStatus("online", "", "", "", "online", 0), Is.EqualTo(SocialTexts.LOOKING));
             Assert.That(SocialTexts.NetStatus("online", "", "", "", "online", 2), Is.EqualTo(SocialTexts.PLAYERS_ONLINE));
             Assert.That(SocialTexts.NetStatus("online", "", "AMY", "", "online", 2), Is.EqualTo("WAITING FOR AMY TO ACCEPT..."));
+            Assert.That(SocialTexts.NetStatus("online", "", "AMY", "NOTE", "friends", 2, true), Is.EqualTo("AMY ACCEPTED. STARTING THE MATCH..."));
+            Assert.That(SocialTexts.NetStatus("connecting", "CONNECTING...", "AMY", "", "online", 2, true), Is.EqualTo("CONNECTING..."));
             Assert.That(SocialTexts.NetStatus("connecting", "CONNECTING...", "AMY", "", "online", 2), Is.EqualTo("CONNECTING..."));
             Assert.That(SocialTexts.NetStatus("online", "", "", "ID COPIED", "friends", 2), Is.EqualTo("ID COPIED"));
             Assert.That(SocialTexts.NetStatus("online", "", "", "", "friends", 2), Is.EqualTo(""));

@@ -50,6 +50,10 @@ Where this port differs, and why:
   THE NUMBER ON FRIENDS   Godot counts the unread messages alone, so a friend request that came while a window lay over its notice
     was seen by nobody. Here the requests that wait for an answer count too, for a player who takes requests
     (SocialFriends.UpdateBadge). Tests: Tests/UI/SocialFriendsTests.cs (TheNumberOnFriendsCountsTheRequests...).
+  AFTER A YES   In Godot the match was there with the other phone's YES. Here it is made on the match server first, which takes some
+    seconds, and the challenger went on reading WAITING FOR <NAME> TO ACCEPT... Now both lines (FRIENDS and the rooms' pages) read
+    <NAME> ACCEPTED. STARTING THE MATCH... from the YES on (Cloud.ChallengeAccepted). Tests: Tests/UI/SocialTextsTests.cs,
+    RoomStatusLineTests.cs.
   200 BLOCKED PLAYERS   GameState.MAX_BLOCKED is 200 (game.gd: 50), and MatchMeeting.BLOCKED_MAX with it: an ask for a match names
     everyone this player blocked. The match server and wa-api take as many (MM.BLOCKED_MAX, TICKET_MAX); one that takes 50
     refuses the ask of a player with more, so both are live before an app with this. The Godot game reads a longer list and

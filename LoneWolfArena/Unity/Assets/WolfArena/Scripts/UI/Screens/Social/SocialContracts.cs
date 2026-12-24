@@ -60,6 +60,8 @@ namespace WolfArena.UI
         bool FriendChangesKept();
 
         string WaitingFor();
+        /// <summary>That player has accepted: his match with this phone is being made (Cloud.ChallengeAccepted).</summary>
+        bool ChallengeAccepted();
         bool Invite(string id);
         void CancelInvite();
         bool HasInvite();

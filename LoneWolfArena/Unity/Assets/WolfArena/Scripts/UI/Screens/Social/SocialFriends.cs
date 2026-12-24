@@ -223,7 +223,7 @@ namespace WolfArena.UI
             GDict peers = Link.Peers;
             GDict blocked = Game.BlockedIds();
             List<string> listed = SocialTexts.ListedPeers(Link, Game);      // blocked players are left out
-            netStatus.text = SocialTexts.NetStatus(Link.Status, Link.OfflineLine(), waiting, netNote, netKind, listed.Count);
+            netStatus.text = SocialTexts.NetStatus(Link.Status, Link.OfflineLine(), waiting, netNote, netKind, listed.Count, Link.ChallengeAccepted());
             // ONLINE: the players-online heading is the list's first row, so it scrolls away with its section
             bool heading = netKind == "online" && (netStatus.text == SocialTexts.PLAYERS_ONLINE || netStatus.text == SocialTexts.LOOKING);
             UiLayout.SetVisible(netStatus, !heading && netStatus.text != "");
