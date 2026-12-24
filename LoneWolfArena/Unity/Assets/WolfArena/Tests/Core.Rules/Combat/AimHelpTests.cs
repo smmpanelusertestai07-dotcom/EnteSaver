@@ -229,6 +229,37 @@ namespace WolfArena.Core.Rules.Tests
             }
         }
 
+        [Test]
+        public void OneCloseBeforeUsIsNotLetGoOnTheWayToHisChest()
+        {
+            // close to the camera it is further from his feet to his chest, on the screen, than the reach
+            foreach (double rate in Rates)
+                foreach (double dist in new[] { 1.5, 2.0, 3.0, 5.0 })
+                    foreach (string from in new[] { "the ground before his feet", "over his head", "beside the feet of one who lies" })
+                    {
+                        var s = new Stand(rate);
+                        Enemy m = s.Add(0.0, dist);
+                        m.Lies = from.EndsWith("lies");
+                        s.AimAt(m.Lies ? m.FeetX : 0.0, from.StartsWith("over") ? m.TopY : 0.08, dist);
+                        while (s.Beside(0) < 6.0)
+                        {
+                            s.Yaw += m.Lies ? 0.1 * Deg : 0.0;
+                            s.Pitch += m.Lies ? 0.0 : from.StartsWith("over") ? 0.1 * Deg : -0.1 * Deg;
+                        }
+                        s.Picture();
+                        Assert.That(s.Help.PullReady, Is.True);
+                        s.Fire(true);
+                        for (double t = 0.0; t < 0.6 - 1e-9; t += s.Dt)
+                        {
+                            s.Picture();
+                            Assert.That(s.Help.Caught, Is.SameAs(m), $"{rate}, {dist} m, {from}, after {t + s.Dt:0.000} s");
+                        }
+                        s.Where(0, out double side, out double up);
+                        Assert.That(side, Is.EqualTo(0.0).Within(0.02), $"{rate}, {dist} m, {from}");
+                        Assert.That(up, Is.EqualTo(m.ChestY).Within(0.02), $"{rate}, {dist} m, {from}");
+                    }
+        }
+
         // ------------------------------------------------------------------ the hold
 
         [Test]
@@ -251,6 +282,40 @@ namespace WolfArena.Core.Rules.Tests
                 behind.Add(s.Beside(0));
             }
             Alike(behind);
+        }
+
+        [Test]
+        public void WhereThePlacesAreAPictureOldARunnerIsAsNearAtEveryRate()
+        {
+            foreach (double dist in new[] { 3.0, 8.0, 20.0 })
+                foreach (double rate in Rates)
+                {
+                    var s = new Stand(rate) { Late = true, Vx = -4.6 };     // the player runs one way, he the other
+                    Enemy m = s.Add(0.0, dist);
+                    m.Vx = 4.6;
+                    s.AimAt(0.0, Enemy.Chest, dist);
+                    s.Fire(true);
+                    s.Run(0.5);
+                    s.Where(0, out double side, out _);
+                    Assert.That(-side, Is.EqualTo(9.2 / AimHelp.HOLD).Within(0.015), $"{rate}, {dist} m: just behind him");
+                }
+        }
+
+        [Test]
+        public void ACrosshairAtHisArmIsHeldOnHisTorso()
+        {
+            foreach (double rate in Rates)
+                foreach (double beside in new[] { -0.28, -0.12, 0.12, 0.28 })
+                {
+                    var s = new Stand(rate);
+                    s.Add(0.0, 8.0);
+                    s.AimAt(beside, 1.1, 8.0);
+                    s.Fire(true);
+                    s.Run(0.4);
+                    s.Where(0, out double side, out double up);
+                    Assert.That(side, Is.EqualTo(Math.Sign(beside) * Math.Min(Math.Abs(beside), 0.15)).Within(0.01), $"{rate}, {beside} m beside");
+                    Assert.That(up, Is.EqualTo(1.1).Within(0.02), "as high as it was");
+                }
         }
 
         [Test]
@@ -415,6 +480,47 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void AHardSwipeFreesTheViewAtOnceFromOneCloseBeforeUsToo()
+        {
+            foreach (double dist in new[] { 1.5, 2.0, 3.0, 8.0, 15.0 })
+                foreach (double rate in Rates)
+                {
+                    var s = new Stand(rate);
+                    s.Add(0.0, dist);
+                    s.AimAt(0.0, Enemy.Chest, dist);
+                    s.Finger(true);
+                    s.Fire(true);
+                    s.Run(0.2);
+                    double yaw = s.Yaw;
+                    s.Drag(0.50, 0.0, 0.2);
+                    s.Run(0.3);
+                    Assert.That(s.Help.Caught, Is.Null, $"{rate}, {dist} m: he is not caught again on the way");
+                    Assert.That((yaw - s.Yaw) / Deg, Is.InRange(45.0, 62.0), $"{rate}, {dist} m: the rest of the swipe is the view's");
+                }
+        }
+
+        [Test]
+        public void AfterAHardSwipeHeIsCaughtAgainOnceTheThumbHasRestedATenthOfASecond()
+        {
+            foreach (double rate in Rates)
+            {
+                var s = new Stand(rate);
+                s.Add(0.0, 15.0);
+                s.AimAt(0.0, 1.25, 15.0);
+                s.Finger(true);
+                s.Fire(true);
+                s.Run(0.2);
+                s.Drag(0.50, 0.0, 0.2);
+                Assert.That(s.Help.Caught, Is.Null, $"{rate}");
+                s.AimAt(0.5, 1.25, 15.0);
+                int rest = 0;
+                for (s.Picture(); s.Help.Caught == null && rest < 60; s.Picture())
+                    rest++;
+                Assert.That(rest * s.Dt, Is.EqualTo(0.1).Within(1e-6), $"{rate}: the thumb still for {rest} pictures");
+            }
+        }
+
+        [Test]
         public void FireUpLetsHimGo()
         {
             var s = new Stand(60.0);
@@ -501,6 +607,126 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(m.X, Is.GreaterThan(1.5));
             s.Run(0.1);
             Assert.That(s.Beside(0), Is.LessThan(0.2));
+        }
+
+        // FIRE has been down for half a second; somebody behind cover, the crosshair `x` m beside him
+        static Stand Hides(double rate, double x, out Enemy m)
+        {
+            var s = new Stand(rate);
+            m = s.Add(0.0, 15.0);
+            m.Hidden = true;
+            s.AimAt(x, 1.25, 15.0);
+            s.Fire(true);
+            s.Run(0.5);
+            return s;
+        }
+
+        [Test]
+        public void WithFireDownSomebodyWhoComesOutBesideTheCrosshairIsCaughtAMomentLater()
+        {
+            foreach (double rate in Rates)
+            {
+                Stand s = Hides(rate, 1.2, out Enemy m);
+                double yaw = s.Yaw, pitch = s.Pitch;
+                m.Hidden = false;
+                for (int i = 0; i < (int)Math.Ceiling(AimHelp.FRESH_S * rate - 1e-6); i++)
+                {
+                    s.Picture();
+                    Assert.That(s.Help.Caught, Is.Null, $"{rate}: nobody has seen him yet");
+                    Assert.That(s.Help.PullReady, Is.False);
+                }
+                Assert.That(s.Yaw, Is.EqualTo(yaw));
+                Assert.That(s.Pitch, Is.EqualTo(pitch));
+                s.Picture();
+                Assert.That(s.Help.Caught, Is.SameAs(m), $"{rate}");
+                s.Run(0.15);
+                Assert.That(s.Beside(0), Is.LessThan(0.2));
+            }
+        }
+
+        [Test]
+        public void ANewPressCatchesHimAtOnce()
+        {
+            foreach (double rate in Rates)
+            {
+                Stand s = Hides(rate, 1.2, out Enemy m);
+                m.Hidden = false;
+                s.Picture();
+                Assert.That(s.Help.Caught, Is.Null, $"{rate}");
+                s.Fire(false);
+                s.Fire(true);
+                s.Picture();
+                Assert.That(s.Help.Caught, Is.SameAs(m), $"{rate}");
+            }
+        }
+
+        [Test]
+        public void SomebodyWhoComesOutRightUnderTheCrosshairIsHeldAtOnce()
+        {
+            foreach (double rate in Rates)
+            {
+                Stand s = Hides(rate, 0.1, out Enemy m);
+                m.Hidden = false;
+                s.Picture();
+                Assert.That(s.Help.Caught, Is.SameAs(m), $"{rate}");
+            }
+        }
+
+        [TestCase(0.5, true)]
+        [TestCase(1.5, false)]
+        public void BackFromBehindCoverHeIsCaughtAtOnceWhenHeWasGoneForAMomentOnly(double gone, bool atOnce)
+        {
+            foreach (double rate in Rates)
+            {
+                Stand s = Hides(rate, 1.2, out Enemy m);
+                m.Hidden = false;
+                s.Run(0.5);
+                Assert.That(s.Help.Caught, Is.SameAs(m), $"{rate}");
+                m.Hidden = true;
+                s.Run(gone);
+                Assert.That(s.Help.Caught, Is.Null, $"{rate}");
+                m.X = 1.2;
+                m.Hidden = false;
+                s.Picture();
+                Assert.That(s.Help.Caught, atOnce ? Is.SameAs(m) : Is.Null, $"{rate}");
+            }
+        }
+
+        [Test]
+        public void HeCountsAsGoneAfterTheSameTimeAtEveryPictureRate()
+        {
+            foreach (double rate in Rates)
+                for (int more = 0; more < 12; more++)
+                {
+                    Stand s = Hides(rate, 1.2, out Enemy m);
+                    m.Hidden = false;
+                    s.Run(0.5);
+                    for (int i = 0; i < more; i++)
+                        s.Picture();
+                    m.Hidden = true;
+                    s.Run(AimHelp.GONE_S - s.Dt);
+                    m.X = 1.2;
+                    m.Hidden = false;
+                    s.Picture();
+                    Assert.That(s.Help.Caught, Is.Null, $"{rate}, {more} pictures later: last seen {AimHelp.GONE_S} s ago");
+                }
+        }
+
+        [Test]
+        public void OneInSightAllAlongIsCaughtAsSoonAsTheCrosshairIsNearHim()
+        {
+            foreach (double rate in Rates)
+            {
+                var s = new Stand(rate);
+                Enemy m = s.Add(0.0, 15.0);
+                s.AimAt(6.0, 1.25, 15.0);
+                s.Fire(true);
+                s.Run(0.5);
+                Assert.That(s.Help.Caught, Is.Null, $"{rate}");
+                s.AimAt(1.2, 1.25, 15.0);
+                s.Picture();
+                Assert.That(s.Help.Caught, Is.SameAs(m), $"{rate}");
+            }
         }
 
         // ------------------------------------------------------------------ the flick up
@@ -628,6 +854,27 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void ADragThatLeavesHimToTheSideIsNoFlickOntoTheHead()
+        {
+            foreach (double rate in Rates)
+                foreach (double dist in new[] { 3.0, 12.0, 30.0 })
+                {
+                    var s = new Stand(rate);
+                    s.Add(0.0, dist);
+                    s.AimAt(0.0, Enemy.Chest, dist);
+                    s.Picture();
+                    s.Finger(true);
+                    s.Drag(0.25, -0.14, 0.1);
+                    double yaw = s.Yaw, pitch = s.Pitch;
+                    s.Fire(true);
+                    s.Run(0.3);
+                    Assert.That(s.Help.Caught, Is.Null, $"{rate}, {dist} m");
+                    Assert.That(s.Yaw, Is.EqualTo(yaw), $"{rate}, {dist} m: the view stays where the thumb took it");
+                    Assert.That(s.Pitch, Is.EqualTo(pitch));
+                }
+        }
+
+        [Test]
         public void ASlowDragUpDoesNotLeaveTheBody()
         {
             foreach (double rate in Rates)
@@ -713,6 +960,34 @@ namespace WolfArena.Core.Rules.Tests
                 Assert.That(s.Yaw, Is.EqualTo(yaw), "he walks on, the view stays");
                 Assert.That(s.Help.Caught, Is.Null);
             }
+        }
+
+        [Test]
+        public void ASightThatOpensWhileFiringKeepsTheSpotOnHim()
+        {
+            foreach (double rate in Rates)
+                foreach (double y in new[] { Enemy.Head, 0.7 })         // his head; his thigh
+                {
+                    var s = new Stand(rate);
+                    Enemy m = s.Add(0.0, 10.0);
+                    s.AimAt(0.0, y, 10.0);
+                    s.Fire(true);
+                    s.Picture();
+                    for (double t = 0.0; t < 0.6 - 1e-9; t += s.Dt)
+                    {
+                        m.X += 3.0 * s.Dt;          // he walks, the crosshair a little behind him
+                        if (t > 0.3 - 1e-9 && t < 0.3 + s.Dt - 1e-9)
+                        {
+                            s.Help.OpenSight();
+                            s.Zoom = 0.7;
+                        }
+                        s.Picture();
+                        Assert.That(s.Help.Caught, Is.SameAs(m), $"{rate}, {y} m up, {t:0.000} s");
+                    }
+                    Assert.That(s.Help.HoldsHead, Is.EqualTo(y > 1.0), $"{rate}");
+                    s.Where(0, out _, out double up);
+                    Assert.That(up, Is.EqualTo(y).Within(0.02), $"{rate}: as high on him as before");
+                }
         }
 
         [Test]
@@ -805,6 +1080,7 @@ namespace WolfArena.Core.Rules.Tests
             public double X, Z, Over;               // (Over: m the floor he stands on is higher)
             public bool Knocked, Hidden, Lies;
             public double Raised;                   // m one who lies holds his head up
+            public double Vx;                       // m/s along x (Stand.Late)
 
             // his line, the chest's and the head's middle: upright, or along the x axis on the floor
             public double FeetX => Lies ? X - 1.1 : X;
@@ -829,6 +1105,8 @@ namespace WolfArena.Core.Rules.Tests
             public bool Active = true;
             public double Zoom = 1.0;
             public double X, Yaw, Pitch;            // the player's place to the side; his aim
+            public bool Late;                       // everybody moves on after the picture, before the shot leaves (the online match's)
+            public double Vx;                       // m/s, the player's then
             public int Shots;                       // the shots that went to the head by a flick
             LookStroke stroke;
             bool firing;
@@ -878,12 +1156,17 @@ namespace WolfArena.Core.Rules.Tests
                     up -= moveY;
                     side += Math.Abs(moveX);
                 }
-                Help.Begin(Dt, Active, Weapons.DEFS[Gun], Zoom, live > 0.0, spent);
+                Help.Begin(Dt, Active, Weapons.DEFS[Gun], Zoom, firing, live > 0.0, spent);
                 for (int i = 0; i < Men.Count; i++)
                     Show(Men[i]);
                 Help.Decide(firing, Yaw, ref Pitch, 0.0, 0.0);
                 Help.Turn(firing, 0.0, 0.0, ref Yaw, ref Pitch);
                 Flick();
+                if (!Late)
+                    return;
+                X += Vx * Dt;
+                foreach (Enemy m in Men)
+                    m.X += m.Vx * Dt;
             }
 
             void Flick()
@@ -1009,6 +1292,7 @@ namespace WolfArena.Core.Rules.Tests
                 double x = m.X - cx, z = m.Z - cz, flat = Math.Sqrt(x * x + z * z);
                 double hx = m.HeadX - cx, hy = m.HeadY - cy, headFlat = Math.Sqrt(hx * hx + z * z), hd = Math.Sqrt(headFlat * headFlat + hy * hy);
                 double toEye = (X - cx) * fx + (Eyes - cy) * fy - cz * fz;
+                double on = Late ? x + (m.Vx - Vx) * Dt : x, up = m.ChestY - cy;
                 var told = new AimHelp.Man
                 {
                     Who = m,
@@ -1028,6 +1312,8 @@ namespace WolfArena.Core.Rules.Tests
                     ChestFlat = flat,
                     HeadFlat = headFlat,
                     Swing = GMath.Clampf(1.0 - Math.Max(toEye, 0.0) / Math.Max(hd, 0.5), 0.0, 1.0),
+                    LeadYaw = Math.Atan2(-on, z) - Math.Atan2(-x, z),
+                    LeadPitch = Math.Atan2(up, Math.Sqrt(on * on + z * z)) - Math.Atan2(up, flat),
                 };
                 Help.Tell(told, !m.Hidden);
             }

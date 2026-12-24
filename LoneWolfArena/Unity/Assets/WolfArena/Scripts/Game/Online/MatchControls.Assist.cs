@@ -408,12 +408,13 @@ namespace WolfArena.Game.Online
                 fwd = cam.transform.forward;
             }
             WeaponDef gun = GunDef;
+            bool fire = firing || tapWaits;
             // (the PREP holds FIRE back: nothing to catch anybody for)
             help.Begin(delta, AssistActive() && !HoldFire && gun.Assist > 0.0, gun,
                 ads ? Math.Tan(cam.fieldOfView * Deg * 0.5) / Math.Tan(PlayerCamera.HipFov * Deg * 0.5) : 1.0,
-                dragHeadLeft > 0.0 || pressDrag, flickSpent);
+                fire, dragHeadLeft > 0.0 || pressDrag, flickSpent);
             double reach = gun.Range * 1.6;
-            Vector3 eye = EyeUnity();
+            Vector3 eye = EyeUnity(), run = OwnVelocity();
             for (int i = 0; i < list.Count; i++)
             {
                 IFighterView f = list[i];
@@ -429,10 +430,9 @@ namespace WolfArena.Game.Online
                 if (zone != "" && Vector3.Distance(camera, chest) <= reach && Sees(h, ref seen))
                     onTarget = true;
                 if (help.Asks(f, zone, dist, gap, Vector3.Distance(eye, chest)))
-                    help.Tell(Player.ManFor(f, o != null && o.Knocked, zone, gap, dist, chest, head, eye, camera, fwd, recoilY, recoilP),
-                        Sees(h, ref seen));
+                    help.Tell(Player.ManFor(f, o != null && o.Knocked, zone, gap, dist, chest, head, eye, camera, fwd, recoilY, recoilP,
+                        GoesOn(h.Velocity, run, delta)), Sees(h, ref seen));
             }
-            bool fire = firing || tapWaits;
             double yaw = AimYaw, pitch = AimPitch, kick = recoilY * AimAssist.RECOIL_SHOW;
             help.Decide(fire, yaw, ref pitch, ClimbShown, kick);
             AimPitch = pitch;
@@ -460,6 +460,14 @@ namespace WolfArena.Game.Online
             AimPitch = GMath.Clampf(pitch, GMath.DegToRad(PlayerCamera.PITCH_MIN), GMath.DegToRad(PlayerCamera.PITCH_MAX));
             onColumn = assistTarget != null && Math.Abs(GMath.Wrapf(colYaw - yaw, -Math.PI, Math.PI)) <= colTol;
         }
+
+        // Faster than anybody runs or falls: his place came late, or he is shown again
+        const float GO_MAX = 15f;
+
+        // How far somebody goes on, as the player running at `run` sees it, until the room takes this picture's look: it is made from the
+        // places the picture before was drawn with, and leaves with this one's (MatchSession's Update comes after this one).
+        static Vector3 GoesOn(Vector3 velocity, Vector3 run, double delta) =>
+            velocity.sqrMagnitude > GO_MAX * GO_MAX ? Vector3.zero : (velocity - run) * (float)delta;
 
         // player.gd's _update_aim_assist(delta) (Feel.OldHelp): the red crosshair, the assist's target, its regions, the tracking,
         // the anchor, the pull.

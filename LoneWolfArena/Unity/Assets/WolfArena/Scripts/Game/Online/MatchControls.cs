@@ -1117,5 +1117,15 @@ namespace WolfArena.Game.Online
             Vector3 e = GodotEye(Me);
             return GodotSpace.ToUnity(new GVec3(e.x, e.y, e.z));
         }
+
+        // how fast the player goes, Unity space
+        Vector3 OwnVelocity()
+        {
+            MatchClient client = Session.Client;
+            if (client != null && client.Own.Has && !StateOverride.HasValue)
+                return GodotSpace.ToUnity(new GVec3((float)client.Own.Vx, (float)client.Own.Vy, (float)client.Own.Vz));
+            MatchSelf me = Me;
+            return GodotSpace.ToUnity(new GVec3((float)me.Vx, (float)me.Vy, (float)me.Vz));
+        }
     }
 }
