@@ -5,7 +5,9 @@
 # flag on. Nothing that decides a hit differs: the match server's rules and the phone's copy of them are untouched.
 scripts/player.gd e54f2ce2 8246fdb1   FOV_HIP, _process's _cam_y and _fov, the guns' ads_fov: Scripts/Game/Fighters/PlayerCamera.cs, PlayerCamera.Out.cs, Player.cs, Scripts/Game/Online/OnlineCamera.cs, MatchControls.cs. UNITY ONLY: the view, below (Feel.OldView).
 scripts/player.gd e54f2ce2 8246fdb1   LOOK.curve, look_travel, _stroke_rate, look_deg_per_px: Scripts/Core.Rules/Combat/LookTurn.cs, for Scripts/Game/Fighters/Player.cs and Scripts/Game/Online/MatchControls.cs. UNITY ONLY: how far a drag turns, below (Feel.OldLook).
-scripts/player.gd e54f2ce2 8246fdb1   _update_aim_assist, add_look on a target, _think's first shot: Scripts/Core.Rules/Combat/AimHelp.cs, for Scripts/Game/Online/MatchControls.Assist.cs. UNITY ONLY: the aim help, below (Feel.OldHelp).
+scripts/player.gd e54f2ce2 8246fdb1   _update_aim_assist, add_look on a target, _think's first shot: Scripts/Core.Rules/Combat/AimHelp.cs, for Scripts/Game/Online/MatchControls.Assist.cs and Scripts/Game/Fighters/Player.Assist.cs. UNITY ONLY: the aim help, below (Feel.OldHelp).
+scripts/player.gd e54f2ce2 8246fdb1   CLIMB_SHARE, CLIMB_EASE, CLIMB_RECOVER, CLIMB_GAP, RECOIL_KEEP, _punch, current_spread's held on the column: Scripts/Core.Rules/Combat/PlayerRecoil.cs, Scripts/Game/Fighters/Player.cs. UNITY ONLY: the training ground's gun kicks as the match's, below (Feel.OldKick).
+scripts/player.gd e54f2ce2 8246fdb1   do_jump: Scripts/Core.Rules/Combat/Feel.cs (EarlyJump), for Scripts/Game/Online/MatchControls.cs and Scripts/Game/Fighters/Player.cs. UNITY ONLY: a jump pressed just before the landing waits for it, below (Feel.OldJump).
 
 Where this port differs, and why:
   THE VIEW IS 60 DEGREES HIGH, NOT 68   A fighter fills a sixth more of the picture's height, at every distance. The guns' tables
@@ -34,6 +36,21 @@ Where this port differs, and why:
     on him, on the head too, or his chest when it was beside him. The thumb counts for 0.35 meanwhile; a quick upward drag still
     goes through AimAssist.SlowedPitch for its one drag headshot, also when it began just before FIRE. The first bullet, a
     tap's too, waits until the crosshair is on him, a tenth of a second at most. A sight that opens turns onto him once. A sniper
-    rifle gets the slow thumb and no more. The HUD's crosshair is red when FIRE would catch somebody (AimHelp.PullReady); the red
+    rifle gets the slow thumb and no more. The recoil lifts no crosshair held on one who lies (his head is beside his chest, not
+    over it). While the prep holds FIRE back the help does nothing. The HUD's crosshair is red when FIRE would catch somebody (AimHelp.PullReady); the red
     that the spread, the magnet and the match server go by is player.gd's (OnTarget). Tests: Tests/Core.Rules/Combat/AimHelpTests.cs,
-    Tests/Game.Online/MatchControlsTests.cs (both ways).
+    Tests/Game.Online/MatchControlsTests.cs, Tests/Game/Fighters/PlayerAimAssistTests.cs (both ways), HeadShareTests.cs (the shares of
+    the hits on the head stay what they were; a sniper rifle's flick finds none).
+  THE KICK IN THE TRAINING GROUND IS THE MATCH'S   player.gd's climb took 0.6 of each kick, stayed for as long as the gun fired and left
+    0.1 in the aim, and the picture alone jumped by all of it; the match server's room (combat.js applyRecoil, decayRecoil) puts 0.8
+    on the view, eases it at 3.5 a second for 0.08 s after each shot and at 9 from there, and leaves 0.2 in the aim. One gun was
+    not the same in both. PlayerRecoil has the room's numbers now (codec.js RECOIL_KEEP) and draws no kick of the picture alone;
+    the hold's share of it (RECOIL_SHOW) stays. The spread is the small one on the target only while the crosshair is on him, as the
+    room asks it, not also while he is held on his column. Tests: Tests/Net.Protocol/Match/PlayerRecoilGoldenTests.cs (the room's
+    own shots, Goldens/Match/recoil_vectors.json), Tests/Game/Fighters/HeadShareTests.cs (every gun), Tests/Core.Rules/Combat/
+    WeaponsGoldenTests.cs (Godot's, with the old kick).
+  A JUMP PRESSED JUST BEFORE THE LANDING IS NOT LOST   do_jump set want_jump, which the very next tick cleared, in the air too: a thumb a
+    moment too early got no second jump. In the air the press waits 0.12 s for the floor now (EarlyJump) and goes once, with the tick
+    after the landing; a knock, the end and a new round forget it. The movement itself (FighterMotion, the room's motion.js) is as it
+    was: online the JUMP press goes out later, no more. Tests: Tests/Game/Fighters/PlayerMotionTests.cs, Tests/Game.Online/
+    MatchControlsTests.cs (both ways).
