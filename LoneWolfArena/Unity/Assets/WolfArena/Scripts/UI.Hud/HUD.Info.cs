@@ -387,7 +387,11 @@ namespace WolfArena.UI.Hud
             HudDraw.Ring(ci, p, r, new Color(1f, 1f, 1f, 0.2f), 3.0);
             HudDraw.Ring(ci, p, r, HudDraw.GOLD, 3.0, player.HealProgress());
             HudDraw.Icon(ci, HudDraw.Tex("v_medkit"), p, P(r * 1.05, r * 1.05), new Color(1f, 1f, 1f, 0.95f));
-            HudDraw.Text(ci, HealText(player.HealLeft), p + P(0.0, r + 0.022 * u), (int)(0.025 * u), Color.white, 1, 3, "bold");
+            string left = HealText(player.HealLeft);
+            int fs = (int)(0.025 * u);
+            double y = p.y + r + 0.026 * u;
+            WordPlate(ci, p.x, HudDraw.TextWidth(ci, left, fs, "bold") * 0.5 + 0.004 * u, y - 0.015 * u, 0.03 * u, 0.01 * u, PLATE);
+            HudDraw.Text(ci, left, P(p.x, y), fs, Color.white, 1, 2, "bold");
         }
 
         /// "%.1fs" % maxf(left, 0.0)
@@ -544,7 +548,7 @@ namespace WolfArena.UI.Hud
             double mx = HpFull();
             Vector2 lim = BottomLimits(vs, u);
             double avail = lim.y - lim.x;
-            int fs = (int)(0.019 * u);
+            int fs = (int)(0.023 * u);
             double isz = 0.04 * u;
             double lw = HudDraw.TextWidth(ci, HpWideLabel(mx), fs, "semi");
             double iconsW = isz * 2.0 + 0.008 * u;
@@ -563,10 +567,12 @@ namespace WolfArena.UI.Hud
 
         /// The health line is made of blocks: this much HP each (ten in a match, fewer where a room has less).
         public const double HP_BLOCK = 20.0;
+        /// How dark the plate under the line and its label is.
+        const double HP_PLATE = 0.87;
         /// The gap after a block and the line's height (of u).
         const double HP_GAP = 0.0035, HP_H = 0.0125;
         /// The place of a block, what a hit just took, and what is left when it is under 30 % (else HudDraw.HP_WHITE).
-        public static readonly Color HP_TRACK = new Color(0f, 0f, 0f, 0.45f), HP_LOST = UiColor.WithAlpha(UiKit.BAD, 0.9f), HP_LOW = UiKit.BAD;
+        public static readonly Color HP_TRACK = new Color(1f, 1f, 1f, 0.14f), HP_LOST = UiColor.WithAlpha(UiKit.BAD, 0.9f), HP_LOW = UiKit.BAD;
 
         /// `from` .. `to` HP of `full` on the health line `bar`, block by block.
         public static void HpBlocks(ICanvas2D ci, Rect bar, double gap, double full, double from, double to, Color color)
@@ -617,6 +623,10 @@ namespace WolfArena.UI.Hud
             // Ten blocks on their dark places: what was just lost stands in light red for a moment, green is what a medkit will give.
             double gap = Math.Max(1.5, HP_GAP * u);
             hp = GMath.Clampf(hp, 0.0, mx);
+            // (a white line and small white letters on a pale floor: the whole block stands on a dark plate, the label's room with it)
+            double px = g.Stacked ? bar.x : x0 + g.Isz * 2.0 + 0.015 * u;
+            double py = g.Stacked ? by - bh - 0.036 * u : by - 0.018 * u;
+            ci.DrawRect(Rc(px - 0.006 * u, py, bar.xMax - px + 0.012 * u, by + 0.018 * u - py), A(PLATE_INK, HP_PLATE));
             HpBlocks(ci, bar, gap, mx, 0.0, mx, HP_TRACK);
             HpBlocks(ci, bar, gap, mx, hp, GMath.Clampf(lagHp, 0.0, mx), HP_LOST);
             HpBlocks(ci, bar, gap, mx, 0.0, hp, hp > 0.3 * mx ? HudDraw.HP_WHITE : HP_LOW);
@@ -643,17 +653,33 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// What a line of the feed leaves free at each side of the screen (of u): the wall's button and what is right of it (two
+        /// long names stand in smaller letters at 16:9).
+        const double FEED_SIDES = 0.52;
+        /// The 1 vs 1's line: its gun's picture with the gap after it, the plate whole beyond its ends, and the fading (in letters).
+        const double FEED_GUN = 2.95, FEED_PAD = 0.35, FEED_FADE = 2.0;
+        /// Its plate, a little darker than the others': its letters may be small, its verb is red.
+        const double FEED_PLATE = 0.97;
+
         void DrawKillFeed(ICanvas2D ci, Vector2 vs, double u)
         {
-            int fs = (int)(0.03 * u);
+            int large = (int)(0.03 * u);
+            double most = vs.x * 0.5 - FEED_SIDES * u;       // (from the middle to the end of the widest line's plate)
             int n = Math.Min(killFeed.Count, FEED_Y.Length);
             for (int i = 0; i < n; i++)
             {
                 FeedLine k = killFeed[i];
                 double t = k.T;
                 double a = GMath.Clampf(t / 0.5, 0.0, 1.0) * GMath.Clampf((k.Life - t) / 0.15, 0.0, 1.0);
-                double tw = HudDraw.PartsWidth(ci, k.Parts, fs, FEED_FONT);
                 bool solo = feedLines <= 2;
+                int fs = large;
+                double tw = HudDraw.PartsWidth(ci, k.Parts, fs, FEED_FONT);
+                double half = tw * 0.5 + fs * (solo ? (string.IsNullOrEmpty(k.Icon) ? 0.0 : FEED_GUN * 0.5) + FEED_PAD + FEED_FADE : 0.6);
+                if (half > most)
+                {
+                    fs = (int)(fs * most / half);
+                    tw = HudDraw.PartsWidth(ci, k.Parts, fs, FEED_FONT);
+                }
                 double y = vs.y * (solo ? SoloFeedY(i, Math.Min(killFeed.Count, feedLines)) : FEED_Y[i]);
                 if (solo)
                 {
@@ -662,7 +688,7 @@ namespace WolfArena.UI.Hud
                 }
                 // A dark plate keeps the line readable over the white shirt, the pads and the floor.
                 ci.DrawRect(Rc(vs.x * 0.5 - tw * 0.5 - fs * 0.6, y - fs * 0.72, tw + fs * 1.2, fs * 1.44),
-                    new Color(0.03f, 0.03f, 0.04f, (float)(0.5 * a)));
+                    A(PLATE_INK, FEED_PLATE * a));
                 HudDraw.TextParts(ci, k.Parts, P(vs.x * 0.5, y), fs, 1, 3, FEED_FONT, a);
             }
         }
@@ -673,20 +699,20 @@ namespace WolfArena.UI.Hud
         {
             Texture2D t = !string.IsNullOrEmpty(iconName) ? HudDraw.Tex(iconName) : null;
             Vector2 isz = P(fs * 2.4, fs * 1.05);
-            double iw = t != null ? isz.x + fs * 0.55 : 0.0;
+            double iw = t != null ? fs * FEED_GUN : 0.0;
             double cx = size.x * 0.5;
             double x0 = cx - (tw + iw) * 0.5;
-            double half = (tw + iw) * 0.5 + fs * 3.0;
+            double whole = (tw + iw) * 0.5 + fs * FEED_PAD, half = whole + fs * FEED_FADE;
             double top = y - fs * 0.85, bot = y + fs * 0.85;
-            var mid = new Color(0.02f, 0.02f, 0.03f, (float)(0.58 * a));
+            Color mid = A(PLATE_INK, FEED_PLATE * a);
             Color edge = A(mid, 0.0);
             for (int side = -1; side <= 1; side += 2)
             {
                 double outer = cx + side * half;
-                double inner = cx + side * (half - fs * 3.0);
+                double inner = cx + side * whole;
                 Quad(ci, P(inner, top), P(outer, top), P(outer, bot), P(inner, bot), mid, edge, edge, mid);
             }
-            ci.DrawRect(Rc(cx - (half - fs * 3.0), top, (half - fs * 3.0) * 2.0, bot - top), mid);
+            ci.DrawRect(Rc(cx - whole, top, whole * 2.0, bot - top), mid);
             ci.DrawLine(P(cx - half * 0.8, top), P(cx + half * 0.8, top), new Color(1f, 1f, 1f, (float)(0.12 * a)), 1f);
             if (t != null)      // (a dark shadow under the white silhouette: readable over the white shirt too)
             {
@@ -816,7 +842,7 @@ namespace WolfArena.UI.Hud
             GRect2 mr = HudLayout.MinimapRect(w, Vs);
             double h = mr.size.x * HudLayout.STRIP_H;
             Rect r = Rc(mr.position.x, mr.position.y + mr.size.y + 2.0, mr.size.x, h);
-            ci.DrawRect(r, new Color(0f, 0f, 0f, (float)(0.55 * o)));
+            ci.DrawRect(r, A(PLATE_INK, o));
             string state = "STATIONARY";
             double left = 25.0;
             bool closed = false;
@@ -845,7 +871,7 @@ namespace WolfArena.UI.Hud
             else
             {
                 zoneParts.Add(new TextPart("SAFE ZONE  ", new Color(0.72f, 0.76f, 0.82f)));
-                zoneParts.Add(new TextPart(state, closed ? new Color(1f, 0.4f, 0.35f) : Color.white));
+                zoneParts.Add(new TextPart(state, closed ? UiKit.BAD : Color.white));
             }
             if (!closed)
                 zoneParts.Add(new TextPart(ZoneClock((long)Math.Ceiling(Math.Max(left, 0.0))), HudDraw.YELLOW));
@@ -865,35 +891,39 @@ namespace WolfArena.UI.Hud
             return ZoneClocks[s] ??= GStr.Format("  %d:%02d", s / 60, s % 60);
         }
 
+        /// What the zone's warning says now, "" for nothing; `danger` = the player stands outside it.
+        string ZoneWords(out bool danger)
+        {
+            danger = false;
+            if (arena == null || editorMode || matchOver)
+                return "";
+            if (player != null && player.Alive && arena.Phase == 1 && arena.ZoneRadius < 200f && !arena.InZone(player.Position))
+            {
+                danger = true;
+                return "OUTSIDE THE SAFE ZONE - MOVE IN!";
+            }
+            return arena.ZoneWarning ?? "";
+        }
+
         /// Zone warnings under the score bar ("SAFE ZONE SHRINKS IN 7s" / "OUTSIDE THE SAFE ZONE").
         void DrawZoneBanner(ICanvas2D ci, Vector2 vs, double u)
         {
-            if (arena == null || editorMode || matchOver)
-                return;
-            string msg = arena.ZoneWarning ?? "";
-            bool danger = false;
-            if (player != null && player.Alive && arena.Phase == 1 && arena.ZoneRadius < 200f && !arena.InZone(player.Position))
-            {
-                msg = "OUTSIDE THE SAFE ZONE - MOVE IN!";
-                danger = true;
-            }
+            string msg = ZoneWords(out bool danger);
             if (msg == "")
                 return;
             int fs = (int)(0.028 * u);
             double tw = HudDraw.TextWidth(ci, msg, fs, "bold");
             double h = 0.05 * u;
             Rect r = Rc(vs.x * 0.5 - tw * 0.5 - h * 1.1, 0.105 * vs.y, tw + h * 1.6, h);
-            HudDraw.Band(ci, r, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0.6f));
-            HudDraw.Band(ci, Rc(r.x + r.width * 0.5, r.y, r.width * 0.5, h), new Color(0f, 0f, 0f, 0.6f), new Color(0f, 0f, 0f, 0f));
+            WordPlate(ci, r.center.x, r.width * 0.5, r.y, h, 0.04 * u, PLATE);
             Vector2 ic = P(r.x + h * 0.75, r.center.y);
             tri[0] = ic + P(0.0, -h * 0.32);
             tri[1] = ic + P(h * 0.32, h * 0.26);
             tri[2] = ic + P(-h * 0.32, h * 0.26);
-            ci.DrawColoredPolygon(tri, danger ? HudDraw.RED : HudDraw.YELLOW);
+            // (outside it the sign blinks, on and off: its canvas rests in between)
+            ci.DrawColoredPolygon(tri, !danger ? HudDraw.YELLOW : A(HudDraw.RED, Math.Sin(time * 9.0) >= 0.0 ? 1.0 : 0.55));
             HudDraw.Text(ci, "!", ic + P(0.0, h * 0.04), (int)(h * 0.42), new Color(0.1f, 0.07f, 0.02f), 1, 0, "bold");
-            Color col = danger ? new Color(1f, 0.45f, 0.4f) : Color.white;
-            if (danger)
-                col.a = (float)(0.75 + 0.25 * Math.Sin(time * 9.0));
+            Color col = danger ? UiKit.BAD : Color.white;
             HudDraw.Text(ci, msg, P(ic.x + h * 0.6, r.center.y), fs, col, 0, 2, "bold");
         }
 
