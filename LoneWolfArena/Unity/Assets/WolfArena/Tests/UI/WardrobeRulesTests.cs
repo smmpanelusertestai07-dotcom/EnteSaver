@@ -70,6 +70,19 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void TheGamesOwnPeopleStandFirstInTheWardrobe()
+        {
+            var names = new List<string>();
+            foreach (var c in WardrobeRules.CARDS)
+                names.Add(c.name);
+            Assert.That(names, Is.EqualTo(new[]
+            {
+                "JUGNU", "KOEL", "GARAJ", "CHEEL",
+                "ROOKIE", "DESERT FOX", "NEON STRIKER", "SHADOW OPS", "ROYAL GOLD", "NIGHT ALPHA", "BLAZE RUNNER", "VOID PHANTOM", "GOLD STRIKE",
+            }));
+        }
+
+        [Test]
         public void EveryOutfitHasItsColourItsPortraitAndItsNameInTheGamesOrder()
         {
             // bundle_unit.gd, each outfit: the wardrobe has its colour (OUTFIT_COLORS) and its portrait (bundle_<id>.png)
