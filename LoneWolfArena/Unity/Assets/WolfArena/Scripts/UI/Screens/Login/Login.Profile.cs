@@ -6,6 +6,7 @@ using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
@@ -66,6 +67,7 @@ namespace WolfArena.UI
         double idT;
         string avatar = "", banner = "";
         bool markProfile;
+        bool serverSilent;               // the server was asked when the step opened and gave no good answer (OnlineOpen)
         float boxW;
         string shownId = "", shownCode = "";
         VisualElement profileUi;
@@ -205,10 +207,36 @@ namespace WolfArena.UI
         public static void FirstLook(GameState game)
         {
             var p = game.Profile;
-            if (GV.Truthy(p.Get("guest_ok", false)) || GV.Truthy(p.Get("name_set", false)) || GV.Str(p.Get("bundle", "")) != Looks.All[0].Id
-                || GameState.PlayedMore(p, null))
+            if (!NewPlayer(p) || GV.Str(p.Get("bundle", "")) != Looks.All[0].Id)
                 return;
             p["bundle"] = Looks.First(Pcg32.Global.Randi(), Pcg32.Global.Randi());
+        }
+
+        /// <summary>A new install's profile: no CONFIRM yet, no name given, nothing played.</summary>
+        static bool NewPlayer(GDict p) =>
+            !GV.Truthy(p.Get("guest_ok", false)) && !GV.Truthy(p.Get("name_set", false)) && !GameState.PlayedMore(p, null);
+
+        /// <summary>The mode a new player's PLAY stands on (this game's own: Tools/ported_from/gap_doors.txt): LONE WOLF SOLO, the online
+        /// 1 vs 1 against a person, while one can be looked for (`online`: OnlineOpen); else the practice, as the settings begin
+        /// (GameState.DEFAULT_MODE stays what it is: also what a match without a mode counts as). Only over the first settings: who has
+        /// chosen a mode, a team size or DUEL keeps them.</summary>
+        public static void FirstMode(GameState game, bool online)
+        {
+            if (!online || game.Mode != GameState.DEFAULT_MODE || game.TeamSize != 1 || game.Duel)
+                return;
+            game.Mode = "lonewolf";
+            game.SaveSettings();
+        }
+
+        /// <summary>Whether an online match can be looked for, as far as this phone knows: it has a network and the server did not stay
+        /// silent (OpenProfile asked it; not heard yet counts as there), this build may ask for a seat, and the server is not being
+        /// worked on, not over its day and not closed to this version or this phone's account.</summary>
+        bool OnlineOpen()
+        {
+            if (serverSilent || !Services.TryGet(out ServerApi server) || (Services.TryGet(out IPhoneLife phone) && !phone.Net.Online))
+                return false;
+            return server.Maintenance() == "" && !server.UpdateNeeded() && !server.DayCapped && !server.NoAccount && !server.Closed
+                && ServerConfig.MaySend("POST", MatchSearch.TICKET_PATH, ServerApi.BaseUrl());
         }
 
         /// <summary>create_profile: "What CONFIRM writes: the name (cleaned; an empty one keeps the current name), the
@@ -232,13 +260,17 @@ namespace WolfArena.UI
 
         /// <summary>_open_profile (PLAY AS GUEST): the profile step (built the first time) in place of the guest step,
         /// fading in over 0.25 s; the phone starts making its key (Cloud.prepare_identity: the player ID) and looks for the
-        /// progress it had before a reinstall. The markers on the next frame (_mark_profile).</summary>
+        /// progress it had before a reinstall. The markers on the next frame (_mark_profile). Not in Godot: the server is asked for its
+        /// settings here, not in the lobby first (the same one question), so that CONFIRM knows whether online play is open
+        /// (OnlineOpen).</summary>
         void OpenProfile()
         {
             if (step != "guest" || modal != null)
                 return;
             step = "profile";
             (CloudService?.Invoke() ?? GameCloud())?.PrepareIdentity();
+            if (Services.TryGet(out ServerApi server))
+                server.FetchConfig(answer => serverSilent = !answer.Ok);
             if (profileUi == null)
                 BuildProfile();
             UiLayout.SetVisible(profileUi, true);
@@ -684,7 +716,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>_confirm (CONFIRM): no name yet says so in the rules' line, in red, and shakes the field; else the
-        /// profile is made (create_profile) and WELCOME shows.</summary>
+        /// profile is made (create_profile) and WELCOME shows. Not in Godot: a new player's look (FirstLook) and mode (FirstMode).</summary>
         void Confirm()
         {
             if (step != "profile")
@@ -702,8 +734,11 @@ namespace WolfArena.UI
                 return;
             }
             nameField.ReleaseFocus();     // (the blur puts the keyboard away)
+            bool newPlayer = NewPlayer(game.Profile);      // (CreateProfile ends that)
             FirstLook(game);
             CreateProfile(game, n, avatar, banner);
+            if (newPlayer)
+                FirstMode(game, OnlineOpen());
             GameMarks.Mark("profile created");
             Welcome();
         }
@@ -715,7 +750,8 @@ namespace WolfArena.UI
         void SetFieldX(float x) => nameField.style.translate = new Translate(x, 0f);
 
         /// <summary>_welcome_back: "This phone's progress came back from its restore copy while the profile step was
-        /// open (DeviceRestore): the card shows it, and WELCOME BACK says so (the lobby does not say it again)."</summary>
+        /// open (DeviceRestore): the card shows it, and WELCOME BACK says so (the lobby does not say it again)." The copy brings no
+        /// settings, so the mode is a new player's (FirstMode).</summary>
         void WelcomeBack()
         {
             ClearRestoreNotice?.Invoke();
@@ -727,6 +763,7 @@ namespace WolfArena.UI
             banner = GV.Str(p.Get("banner"));
             cardLv.text = "LV " + UiKit.IntText(game.Level());
             Refresh();
+            FirstMode(game, OnlineOpen());
             GameMarks.Mark("profile restored");
             Welcome("WELCOME BACK", "YOUR PROGRESS WAS RESTORED");
         }

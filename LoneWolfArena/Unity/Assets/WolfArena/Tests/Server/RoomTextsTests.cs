@@ -158,8 +158,7 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.JoinById("123456", Card("123456", pw: true)).Kind, Is.EqualTo(RoomTapKind.AskPin));
             Assert.That(RoomTexts.JoinById("123456", Card("123456", sv: 2)).Note, Does.Contain("MUST UPDATE"), "sv 2 is an older version");
             RoomTap t = RoomTexts.JoinById("123456", new GDict());
-            Assert.That(t.Kind, Is.EqualTo(RoomTapKind.AskPin));
-            Assert.That(t.Maybe, Is.True, "an ID that is not listed may be a private room: JOIN goes with what was typed");
+            Assert.That(t.Kind, Is.EqualTo(RoomTapKind.Join), "an ID that is not listed is joined at once: the room itself says whether it has a password");
         }
 
         [Test]
@@ -583,7 +582,8 @@ namespace WolfArena.Server.Tests
         [Test]
         public void Join_Texts_While_Nobody_Answers()
         {
-            Assert.That(RoomTexts.JOIN_QUIET, Is.EqualTo("NO ANSWER YET. THE HOST MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME."));
+            Assert.That(RoomTexts.JoinQuietText(false), Is.EqualTo("NO ANSWER YET. CHECK THE ID, OR ASK THE HOST TO OPEN THE GAME."), "its ID was typed");
+            Assert.That(RoomTexts.JoinQuietText(true), Is.EqualTo("NO ANSWER YET. THE HOST MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME."), "picked from the list");
             Assert.That(RoomTexts.CODE_QUIET, Is.EqualTo("NO ANSWER YET. THE LEADER MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME."));
             Assert.That((RoomTexts.JOIN_QUIET_CODE, RoomTexts.CHANGE_CODE), Is.EqualTo(("OR IS THE CODE WRONG?", "CHANGE CODE")));
         }
@@ -630,6 +630,8 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.JoinStateText("in", "123456", true, true), Is.EqualTo("BACK TO ROOM 123456: ITS HOST IS FINISHING THE MATCH..."));
             Assert.That(RoomTexts.JoinStateText("in", "123456", false, true), Is.EqualTo("ROOM 123456 IS PLAYING A MATCH: WAITING FOR IT TO END..."));
             Assert.That(RoomTexts.JoinStateText("wrong", "123456", false, false), Is.EqualTo("WRONG PASSWORD FOR ROOM 123456"));
+            Assert.That(RoomTexts.HasPassword("123456"), Is.EqualTo("ROOM 123456 HAS A PASSWORD: ASK ITS HOST"));
+            Assert.That((RoomTexts.TYPE_PASSWORD, RoomTexts.TRY_PASSWORD), Is.EqualTo(("TYPE THE PASSWORD", "TRY ANOTHER PASSWORD")));
             Assert.That(RoomTexts.JoinStateText("full", "123456", false, false), Is.EqualTo("ROOM 123456 IS FULL"));
             Assert.That(RoomTexts.JoinStateText("none", "123456", false, false), Is.EqualTo("NO ROOM 123456 FOUND (OR ITS HOST LEFT)"));
             Assert.That(RoomTexts.JoinStateText("closed", "123456", false, false), Is.EqualTo("ROOM 123456 WAS CLOSED BY ITS HOST"));
