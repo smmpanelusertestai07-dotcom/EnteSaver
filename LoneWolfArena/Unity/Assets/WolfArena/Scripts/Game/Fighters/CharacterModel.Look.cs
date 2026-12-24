@@ -11,7 +11,7 @@
 // Outlined (set_outline), every surface writes OUTLINE_STENCIL and the skin and outfit
 // surfaces (outline_mesh_ok, opaque) are drawn again with the one shared outline material (CharacterOutline.shader,
 // its colour the setting outline_color). The glow (set_glow: graphics MEDIUM and up) lights a body's glow map, loaded
-// the first time it is lit.
+// the first time it is lit; in a match weaker and only near, alike for all (MATCH_GLOW, GLOW_OFF_M: Unity only).
 // A far fighter's simpler meshes: CharacterModel.Detail.cs.
 // Not ported: the wolf's skins (_apply_skins: his textures on his pieces of character.glb, only worn when NIGHT ALPHA's
 // body cannot load or while BodiesEnabled is false, which only the tests do); the see-through of player.gd _update_fade
@@ -49,6 +49,11 @@ namespace WolfArena.Game
         public const float EDGE_NEAR = 0.25f, EDGE_FAR = 0.6f;
         public const float EDGE_FROM_M = 5f, EDGE_TO_M = 25f;
         const float OutlineGrowM = 0.004f;              // the outline shader's grow_m
+
+        /// <summary>The light in a look's clothes in a match: this part of what it is in the lobby, and nothing this far off (m).
+        /// The same for every look and for both sides, and under the edge light: nobody is easier or harder to see for what he
+        /// wears.</summary>
+        public const float MATCH_GLOW = 0.4f, GLOW_OFF_M = 40f;
         /// <summary>OUTLINE_SKIP: meshes that never carry the hull (they still write the stencil).</summary>
         public static readonly string[] OutlineSkip = { "Eyes", "Eyebrows", "Eyelashes", "Hair", "Teeth", "Tongue" };
 
@@ -109,6 +114,7 @@ namespace WolfArena.Game
             public float Roughness = 1f, Metallic, NormalScale = 1f, GlowEnergy = 1f;
             public bool DoubleSided;
             public string GlowMap;                      // its glow map's Resources path, null without one
+            public LookGlow Light;                      // the light of one of our own looks: its map is grey (null: the map has the colours)
             public int Wearers;
             // its simpler meshes for a far fighter (CharacterModel.Detail.cs), and how far off each is (m)
             public Mesh[] Far;
@@ -269,7 +275,7 @@ namespace WolfArena.Game
             var set = new Material[l.Surfaces + (hull ? 1 : 0)];
             for (int s = 0; s < l.Surfaces; s++)
             {
-                set[s] = l.IsBody ? BodyMaterial(l, outlined, lit) : SurfaceMaterial(l.Sources[s], l.Groups[s], outlined);
+                set[s] = l.IsBody ? BodyMaterial(l, side, lit) : SurfaceMaterial(l.Sources[s], l.Groups[s], outlined);
                 SetEdge(set[s], side);
             }
             if (hull)
@@ -369,8 +375,9 @@ namespace WolfArena.Game
             ? Resources.Load<Texture2D>(PicturePrefix + src.name.Substring(2)) : null;
 
         // a body's material: its GLB's as Godot imports it (no _fix_materials), the glow map lit or not
-        static Material BodyMaterial(Look l, bool outlined, bool lit)
+        static Material BodyMaterial(Look l, FighterSide side, bool lit)
         {
+            bool outlined = side == FighterSide.Enemy;
             Material m = NewSurface("M_" + BodyPrefix + l.Key + (outlined ? " (outlined)" : "") + (lit ? " (glow)" : ""), outlined);
             m.SetVector("_BaseColor", new Vector4(l.Color.r, l.Color.g, l.Color.b, l.Color.a));
             if (l.Albedo != null)
@@ -392,8 +399,13 @@ namespace WolfArena.Game
                     l.Glow = Resources.Load<Texture2D>(l.GlowMap);
                 if (l.Glow != null)
                 {
+                    bool match = side != FighterSide.None;
                     m.SetTexture("_EmissionMap", l.Glow);
-                    m.SetFloat("_EmissionEnergy", l.GlowEnergy);
+                    m.SetFloat("_EmissionEnergy", l.GlowEnergy * (match ? MATCH_GLOW : 1f));
+                    if (l.Light != null)
+                        m.SetVector("_EmissionTint", new Vector4(l.Light.Color.r, l.Light.Color.g, l.Light.Color.b, 1f));
+                    m.SetVector("_EmissionBand", new Vector4(l.Light?.Bands ?? 0f, l.Light?.Speed ?? 0f, l.Light?.Depth ?? 0f,
+                        match ? 8f / GLOW_OFF_M : 0f));
                 }
             }
             SetScissor(m, false, 0.5f);
@@ -740,6 +752,9 @@ namespace WolfArena.Game
             return null;
         }
 
+        /// <summary>The glow picture of a body (Resources): grey, for a look with a light in the table Looks.</summary>
+        public static string GlowPath(string body) => BodyDir + body + "_glow";
+
         // load_data(): a body's look, loaded at its first use and kept while some model wears it (null when it cannot
         // load: no entry, no GLB, not one skinned mesh)
         static Look LoadBody(string key)
@@ -792,6 +807,12 @@ namespace WolfArena.Game
             {
                 l.GlowMap = BodyDir + Path.GetFileNameWithoutExtension(GV.Str(g.Get("file", "")));
                 l.GlowEnergy = (float)Math.Min(Math.Max(GV.Float(g.Get("energy", 1.0)), 0.0), 8.0);
+            }
+            else if (Looks.GlowOf(key) is LookGlow light)
+            {
+                l.Light = light;                        // (one of our own looks: a grey picture beside the body, its light in the table)
+                l.GlowMap = GlowPath(key);
+                l.GlowEnergy = light.Energy;
             }
             bodyLooks[key] = l;
             return l;

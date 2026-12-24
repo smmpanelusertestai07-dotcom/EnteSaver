@@ -155,7 +155,7 @@ namespace WolfArena.App.Tests
             Assert.That(CharacterModel.GlowWanted(), Is.True);
             Assert.That(model.Glowing, Is.True);
             Assert.That(m.GetTexture("_EmissionMap").name, Is.EqualTo("hero_75_glow"));
-            Assert.That(m.GetFloat("_EmissionEnergy"), Is.EqualTo(1.6f).Within(1e-6f), "the entry's energy");
+            Assert.That(m.GetFloat("_EmissionEnergy"), Is.EqualTo(1.6f * CharacterModel.MATCH_GLOW).Within(1e-6f), "the entry's energy, as much as a match shows");
             model.SetGlow(false);
             Assert.That(r.sharedMaterials[0].GetTexture("_EmissionMap"), Is.Null, "put out (LOW)");
             model.SetGlow(true);

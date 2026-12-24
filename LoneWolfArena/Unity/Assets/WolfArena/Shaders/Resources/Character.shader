@@ -3,7 +3,7 @@
 // the graphics level's shadows, the fill, Godot's diffuse and F0, the environment's ambient; WorldLook.hlsl: the fog and
 // the tone), with what the map's materials do not use: the rim light (rim_enabled: rim 0.25, rim_tint 0.6 on every
 // surface _fix_materials makes), a roughness / metallic map (a body's ORM: G and B), the glow map (a body's emission
-// texture, EMISSION_OP_MULTIPLY with a white emission), grow (the ROOKIE tee's TEE_GROW_M) and the enemy outline's
+// texture, EMISSION_OP_MULTIPLY with a white emission; our own looks': its colour, bands and end, Core.Rules LookGlow), grow (the ROOKIE tee's TEE_GROW_M) and the enemy outline's
 // stencil (every surface of an outlined fighter writes OUTLINE_STENCIL: the hull, CharacterOutline.shader, shows only
 // outside the silhouette). CharacterModel.Look.cs makes its materials.
 // THE EDGE LIGHT (_Edge, CharacterEdge; not Godot's): in a match a light from behind and above lies on the rim of what is seen
@@ -39,6 +39,9 @@ Shader "WolfArena/Character"
         _Grow ("Grow along the normal (m)", Float) = 0
         _EmissionMap ("Emission texture (sRGB)", 2D) = "black" {}
         _EmissionEnergy ("Emission energy (white x the texture)", Float) = 0
+        _EmissionTint ("Emission colour (sRGB, x the texture)", Vector) = (1, 1, 1, 1)
+        _EmissionBand ("Its bands: a metre, a second, how deep; 8 / the metres it ends at (0: never)", Vector) = (0, 0, 0, 0)
+        _EmissionWay ("How far it has come: from the height (m), its reach (m), 1 / its soft end (m)", Vector) = (0, 1000, 1, 0)
         [Toggle(_ALPHATEST_ON)] _AlphaClip ("Alpha scissor (the keyword's variant: MapMaterials.SetCutOut)", Float) = 0
         _Cutoff ("Alpha scissor threshold", Range(0, 1)) = 0.5
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
@@ -69,6 +72,9 @@ Shader "WolfArena/Character"
             half4 _EdgeShape;
             half _EmissionEnergy;
             half _Cutoff;
+            half4 _EmissionTint;
+            float4 _EmissionBand;
+            half4 _EmissionWay;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);
@@ -270,6 +276,17 @@ Shader "WolfArena/Character"
                 if (_EmissionEnergy > 0.0h)        // (a lit outfit's alone, from MEDIUM up)
                 {
                     half3 glow = WorldTexelSrgb(SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, input.uv).rgb) * _EmissionEnergy;
+                    // a look of this game's own (Core.Rules, LookGlow; NIGHT ALPHA's is white, without bands): its colour, soft
+                    // bands of it that climb the clothes, as far as it has come (an entrance: LookFx), out at its end in a match
+                    half climb = half(abs(frac(input.positionWS.y * _EmissionBand.x - _Time.y * _EmissionBand.y) * 2.0 - 1.0));
+                    glow *= _EmissionTint.rgb * lerp(half(1.0) - half(_EmissionBand.z), half(1.0), smoothstep(half(0.0), half(1.0), climb));
+                    glow *= saturate((_EmissionWay.y - half(abs(input.positionWS.y - _EmissionWay.x))) * _EmissionWay.z);
+#if defined(WORLD_SHORT)
+                    half metres = WorldMetres;
+#else
+                    half metres = half(distance(input.positionWS, _WorldSpaceCameraPos));
+#endif
+                    glow *= saturate(half(8.0) - metres * half(_EmissionBand.w));
                     baseLight += WorldSrgbToLinear(glow);
                 }
 #if defined(WORLD_SHORT)
