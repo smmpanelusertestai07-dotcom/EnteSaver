@@ -3,7 +3,8 @@
 // through, one queue after the other:
 //  - "Depth": the nearest of his surfaces, his gun's among them, goes into the depth buffer, and no colour (it casts his shadow
 //    too, as a whole man does);
-//  - "Chalk": only those nearest surfaces, once: a thin even veil, clear at the edge, where a surface turns away from the eye.
+//  - "Chalk": only those nearest surfaces, once: a thin even veil, and where a surface turns away from the eye a clear line, as
+//    thick on his finger as on his back, with a hair of dark round it: chalk alone is lost on a pale floor.
 //    So nothing of his inside shows, no sleeve through the coat and no gun through the hand.
 // "Solid" does both in one pass for the med kit in his hand, whose three surfaces share no mesh. Unlit and without fog, then the
 // tone as every surface's (WorldLook.hlsl, as CharacterOutline.shader writes it). Which of the passes a material draws is said
@@ -15,6 +16,7 @@ Shader "WolfArena/Own Chalk"
         _Color ("Chalk (sRGB, as written)", Vector) = (0.953, 0.922, 0.847, 1)
         _Fill ("How much of the chalk covers", Float) = 0.34
         _Edge ("... and at the edge", Float) = 0.9
+        _Dark ("The dark round the edge (sRGB) and how much of it", Vector) = (0.13, 0.12, 0.11, 0.4)
     }
 
     SubShader
@@ -29,6 +31,7 @@ Shader "WolfArena/Own Chalk"
             half4 _Color;
             half _Fill;
             half _Edge;
+            half4 _Dark;
         CBUFFER_END
 
         struct Attributes
@@ -56,9 +59,14 @@ Shader "WolfArena/Own Chalk"
         half4 Chalk(Varyings input) : SV_Target
         {
             half3 eye = (half3)normalize(_WorldSpaceCameraPos - input.positionWS);
-            half turned = half(1.0) - abs(dot(normalize(input.normalWS), eye));
-            half cover = lerp(_Fill, _Edge, smoothstep(half(0.62), half(0.92), turned));
-            float3 color = WorldSrgbToLinear(_Color.rgb);
+            half faces = abs(dot(normalize(input.normalWS), eye));
+            // how far from his edge, in pixels of a picture 720 high (0.06: a coarse mesh ends before it is quite edge on)
+            half away = (faces - half(0.06)) / max(fwidth(faces), half(1e-3)) * half(720.0 / _ScreenParams.y);
+            half edge = half(1.0) - smoothstep(half(1.6), half(3.2), away);
+            half dark = (half(1.0) - smoothstep(half(0.4), half(1.4), away)) * _Dark.a;
+            half curved = half(1.0) - faces;       // (and a breath more veil where he curves away: it gives him his form)
+            half cover = lerp(_Fill, _Edge, max(edge, half(0.2) * curved * curved * curved));
+            float3 color = WorldSrgbToLinear(lerp(_Color.rgb, _Dark.rgb, dark));
             if (_WorldLookOn < 0.5)
                 return half4(color, cover);
             float3 buffer = WorldEncode(color);

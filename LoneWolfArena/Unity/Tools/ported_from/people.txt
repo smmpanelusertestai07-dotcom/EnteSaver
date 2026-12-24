@@ -48,10 +48,13 @@ NEW IN UNITY, no Godot source (the game's own look): THE LIGHT AND THE ENTRANCE 
   Scripts/Game/World/LookFx.cs (one mesh of at most 24 small pictures and one shadow: two draws), LookFxFrame.cs,
   Shaders/Resources/LookFx.shader, the sheet Resources/Art/Aura/look_sheet.png (Tools/art/look_sheet.py), and a file a show:
     LookFxKite.cs   CHEEL         a kite, the bird, glides past; its shadow crosses him, three of its feathers come down
+    LookFxPump.cs   GARAJ         one hit with the wrench, water runs out over the plate, the wet climbs his overalls
+    LookFxRadio.cs  KOEL          rain round her, the lamp of her radio, rings from her headset
+    LookFxLamps.cs  JUGNU         the hall goes dark, the lamps on her chest come on, their light runs along her strips, fireflies
   An entrance of 2.4 s when an outfit comes on him that was not on him before, and when the app's first lobby opens; then a rest.
   A tap, a drag or the way out of the WARDROBE cuts it. LOW or VISUAL EFFECTS off: the light alone, no small pictures. The
   podium's edge and pool and the warm light behind him take the outfit's colour, one of four: marigold F0A21C, teal 0FA69B,
-  vermilion E8452C, a lamp's white (VOID PHANTOM's violet is his alone). NIGHT ALPHA's cyan is as it was.
+  vermilion E8452C, a lamp's white. NIGHT ALPHA's cyan is as it was.
   The light in his clothes: Looks.cs LookGlow (colour, energy, bands that climb), a grey picture <body>_glow.png of 512 beside the
   body (Tools/art/look_glow.py), Character.shader in the branch of _EmissionEnergy: no variant more, and nothing for a body
   without one. In a match 0.4 of it for every outfit and both sides, none 40 m off (CharacterModel.MATCH_GLOW, GLOW_OFF_M);

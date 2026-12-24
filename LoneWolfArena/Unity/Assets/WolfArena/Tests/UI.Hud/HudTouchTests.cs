@@ -533,6 +533,23 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(player.Log, Is.Empty);
         }
 
+        /// <summary>SETTINGS > INFORMATION > Scoreboard HOLD: it stands while the score is held.</summary>
+        [Test]
+        public void WithHoldTheScoreboardStandsWhileTheScoreIsHeld()
+        {
+            game.Settings["scoreboard_hold"] = true;
+            Down(0, hud.ScoreRect().center);
+            Frame();
+            Assert.That(hud.BoardOpen, Is.True, "a finger on the score");
+            Frame();
+            Assert.That(hud.BoardOpen, Is.True);
+            source.Up(0);
+            Frame();
+            Assert.That(hud.BoardOpen, Is.False, "lifted");
+            Tap(hud.ScoreRect().center);
+            Assert.That(hud.BoardOpen, Is.False, "a tap leaves nothing open");
+        }
+
         // ------------------------------------------------------------------ the player's members still to come
 
         [Test]

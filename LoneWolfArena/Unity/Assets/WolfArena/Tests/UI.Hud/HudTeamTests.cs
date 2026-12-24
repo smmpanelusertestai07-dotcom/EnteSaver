@@ -480,6 +480,14 @@ namespace WolfArena.UI.Hud.Tests
                 List<string> texts = Texts(hud.Team.DrawOn);
                 Assert.That(Count(texts, "P3"), Is.EqualTo(2), "a tag over the teammate ahead (and the list's row)");
                 Assert.That(texts, Does.Contain("12 M"), "the knocked teammate's marker, with the distance, pinned to the edge");
+                var game = new GameState(new NoFiles(), null, null, null);
+                hud.Game = game;
+                game.Settings["team_names"] = false;
+                texts = Texts(hud.Team.DrawOn);
+                Assert.That(Count(texts, "P3"), Is.EqualTo(1), "Team-mate names HIDE: only the list's row");
+                Assert.That(texts, Does.Contain("12 M"), "the knocked teammate keeps his marker");
+                game.Settings["team_names"] = true;
+                Assert.That(Count(Texts(hud.Team.DrawOn), "P3"), Is.EqualTo(2), "SHOW");
                 hud.MatchOver = true;
                 texts = Texts(hud.Team.DrawOn);
                 Assert.That(Count(texts, "P3"), Is.EqualTo(1), "no tags once the match is over");

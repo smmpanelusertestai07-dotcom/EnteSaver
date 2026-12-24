@@ -163,6 +163,7 @@ namespace WolfArena.Game.Online
             public MatchOwnShot Shot;       // (Id 0: none)
             public bool Waits;              // for this frame's Step to draw it
             public double Kept;             // of its kick, in the aim (radians)
+            public bool Scoped;             // fired through a scope (which is down by the time it is drawn)
             // what it was drawn with, so that each pellet's mark comes where its tracer went
             public double Spread;           // its cone, degrees
             public Vector3 Muzzle, Eye, Aim;
@@ -1121,6 +1122,7 @@ namespace WolfArena.Game.Online
             o.Waits = true;
             o.Kept = 0;
             o.Spread = Controls != null ? Controls.CurrentSpread() : 0.0;   // (before this shot's own bloom)
+            o.Scoped = Controls != null && Controls.IsScoped();
             if (Controls == null)
                 return;
             double pitch = Session.Wish.Pitch;
@@ -1194,7 +1196,7 @@ namespace WolfArena.Game.Online
                 Pellet(o.Eye, dir, o.Muzzle, reach, out _, out Vector3 end);
                 Effects.Tracer(this, o.Muzzle, end);
             }
-            Fire(me, d, o.Muzzle);
+            Fire(me, d, o.Muzzle, o.Scoped);
         }
 
         OnlineFighterView Me => player ?? FighterAt(View != null ? View.Slot : -1);
@@ -1202,10 +1204,10 @@ namespace WolfArena.Game.Online
         static float Reach(OnlineGun d) => (float)(Weapons.Def(d.Id).Range * 1.6);
 
         // the shooter's own half of perform_shot: the model's kick, the flash, the sound
-        void Fire(OnlineFighterView me, OnlineGun d, Vector3 muzzle)
+        void Fire(OnlineFighterView me, OnlineGun d, Vector3 muzzle, bool scoped)
         {
             me.Model?.OnFire();
-            if (Controls == null || !Controls.IsScoped())      // (as FighterBase.PerformShot: none through a scope)
+            if (!scoped)                                       // (as FighterBase.PerformShot: none through a scope)
                 Effects.MuzzleFlash(this, muzzle, me.AimForward, Effects.FlashOf(d.Class), me.Model);
             Play(d.Sound, -1.0, d.Pitch * UnityEngine.Random.Range(0.96f, 1.04f));
         }
@@ -1235,6 +1237,7 @@ namespace WolfArena.Game.Online
                 DrawOwnShot(ref ownShown[k]);
             Vector3 aim = me != null ? me.AimForward : Vector3.forward;     // (before this shot's own kick)
             double spread = Controls != null ? Controls.CurrentSpread() : 0.0;
+            bool scoped = Controls != null && Controls.IsScoped();
             if (!shown)
                 Controls?.OwnShot(e.Weapon, AppSeconds());
             if (me == null)
@@ -1283,7 +1286,7 @@ namespace WolfArena.Game.Online
             bool known = Client?.Own.Prediction?.ShotAt(seq, out line) ?? false;
             Vector3 eye = ShotLine(known, in line, me, ref aim);
             OtherPellets(in e, d, eye, muzzle, aim, spread, true);
-            Fire(me, d, muzzle);
+            Fire(me, d, muzzle, scoped);
         }
 
         // perform_shot's other pellets: a SHOT tells the first one's end alone, so your shotgun's others are drawn where

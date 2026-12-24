@@ -1389,10 +1389,11 @@ namespace WolfArena.Game.Online.Tests
             ToRoundOnesFight();
             arena.Step(1f / 60);
             var armed = Armed("sniper");
+            Heard(in armed);                    // (the rifle is in his hands: only it has the scope)
             controls.ToggleAds();
             Assert.That(controls.IsScoped(), Is.True, "through the scope");
             Pull(armed);
-            Assert.That(controls.IsScoped(), Is.True, "still, as it leaves");
+            Assert.That(controls.IsScoped(), Is.False, "a bolt action: the scope is down before the shot is drawn");
             arena.Step(1f / 60);
             Assert.That(Active(Drawn(), "Tracer"), Is.EqualTo(1), "the shot is shown");
             Assert.That(Active(Drawn(), "MuzzleFlash"), Is.EqualTo(0), "with no fire in the picture's middle");

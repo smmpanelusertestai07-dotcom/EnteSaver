@@ -81,13 +81,8 @@ namespace WolfArena.UI
         public const double EYE_S = 3.0;
         public const float EYE_ROW_H = 38f;
 
-        static readonly Dictionary<string, string> IN_MATCH = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            { "wolf", "The blue lines of the suit glow faintly." },
-        };
-
-        /// <summary>What the others see of an outfit's light in a match, one true line; "": nothing to say.</summary>
-        public static string InMatch(string id) => id != null && IN_MATCH.TryGetValue(id, out string line) ? line : "";
+        /// <summary>What the others see of an outfit's light in a match, one true line; "": nothing to say (Looks: InMatch).</summary>
+        public static string InMatch(string id) => id != null ? Looks.Find(id)?.InMatch ?? "" : "";
 
         /// <summary>The row of BACK and EQUIP bottom right: its offsets from the bottom-right corner, 14 px apart; BACK
         /// light 170 x 64 (26 px), EQUIP the hero button 240 x 64 (38 px).</summary>

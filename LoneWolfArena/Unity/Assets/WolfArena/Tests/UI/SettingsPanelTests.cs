@@ -321,6 +321,43 @@ namespace WolfArena.UI.Tests
             Assert.That(found, Is.EqualTo(1), "the golden has one " + from);
         }
 
+        /// <summary>The rows of a golden page (its ScrollContainer's box).</summary>
+        static List<object> RowsOf(Dictionary<string, object> tree)
+        {
+            foreach (var n in Nodes(tree))
+                if ((string)n["class"] == "ScrollContainer")
+                    return Golden.List(Golden.Obj(Golden.List(n["children"])[0])["children"]);
+            throw new AssertionException("the golden has no page");
+        }
+
+        /// <summary>The row of a golden page in which the node `name` stands.</summary>
+        static int At(List<object> rows, string name)
+        {
+            for (int i = 0; i < rows.Count; i++)
+                foreach (var n in Nodes(Golden.Obj(rows[i])))
+                    if (NameOf(n) == name)
+                        return i;
+            throw new AssertionException("no row of the golden has " + name);
+        }
+
+        /// <summary>The choice `at` of the switch `name` is the one pressed.</summary>
+        static void SetPressed(Dictionary<string, object> tree, string name, int at)
+        {
+            foreach (var n in Nodes(tree))
+            {
+                if (NameOf(n) != name)
+                    continue;
+                var choices = Golden.List(n["children"]);
+                for (int i = 0; i < choices.Count; i++)
+                {
+                    var props = Golden.Obj(Golden.Obj(choices[i])["props"]);
+                    props.Remove("button_pressed");
+                    if (i == at)
+                        props["button_pressed"] = true;
+                }
+            }
+        }
+
         [Test]
         public void TheConstantsAreGodots()
         {
@@ -332,7 +369,7 @@ namespace WolfArena.UI.Tests
                 "MENU_W", "MINIMAP_NAMES", "MINIMAP_NOTES", "NOT_SHOWN", "PIC_DIR", "PRECISION_NAMES", "PRECISION_NOTES", "PRESET_NAMES",
                 "PREVIEW_TABS", "ROW_BG", "RUN_MODE_NAMES", "RUN_MODE_NOTES", "SAVE_DELAY_S", "SCENE_KEYS", "SEG_OFF", "SENS_PRESETS",
                 "SENS_ROWS", "SPOTS", "SUBBAR_BG", "SUBTAB_ON", "TABS", "TAB_KEYS", "VIBRATION_ROWS",
-            }), "every constant the golden has is checked here (LIVE_LOOP and LIVE_HITS: gone with HIT FEEDBACK)");
+            }), "every constant the golden has is checked here (LIVE_LOOP and LIVE_HITS: gone with HIT FEEDBACK; PIC_DIR, SPOTS and INFO_PIC: with the photographs)");
             Assert.That(SettingsPanel.SAVE_DELAY_S, Is.EqualTo(Golden.Num(c["SAVE_DELAY_S"])));
             AssertStrings(SettingsPanel.GRAPHICS_NOTES, c["GRAPHICS_NOTES"], "GRAPHICS_NOTES");
             // the owner's decision of 4 Dec: the pin's pages less HIT FEEDBACK, the last (settings_panel.gd 1.14)
@@ -355,8 +392,13 @@ namespace WolfArena.UI.Tests
                 // INFORMATION's start with damage_numbers, HIT FEEDBACK's one setting a page still shows
                 var expected = t == 8 ? new List<object> { "damage_numbers" } : new List<object>();
                 expected.AddRange(Golden.List(tabKeys[t]));
-                if (t == 8)         // (version 13 of the settings: this game's own row, the first of ENEMIES)
+                if (t == 7)         // (version 13 of the settings: this game's own rows)
+                    expected.Insert(1, "vibrate_enemy_shots");
+                if (t == 8)
+                {
                     expected.Insert(2, "enemy_outline");
+                    expected.AddRange(new[] { "team_names", "kill_feed_full", "scoreboard_hold" });
+                }
                 AssertStrings(SettingsPanel.TAB_KEYS[t], expected, "TAB_KEYS " + t);
             }
             var hitKeys = new List<string>();
@@ -367,22 +409,18 @@ namespace WolfArena.UI.Tests
             AssertInts(SettingsPanel.PREVIEW_TABS, Without(c["PREVIEW_TABS"], (double)HIT_FEEDBACK_PAGE), "PREVIEW_TABS");
             AssertStrings(SettingsPanel.SCENE_KEYS, Without(c["SCENE_KEYS"], "enemy_outline", "outline_color"), "SCENE_KEYS");
             AssertStrings(SettingsPanel.NOT_SHOWN, c["NOT_SHOWN"], "NOT_SHOWN");
-            // INFO_PIC: the pin's, and Damage numbers' info_hit.png (the owner's decision of 4 Dec: 1.14's INFO_PIC)
-            var info = Golden.Obj(c["INFO_PIC"]);
-            Assert.That(info.ContainsKey("damage_numbers"), Is.False, "the pin's INFO_PIC has no Damage numbers");
-            Assert.That(SettingsPanel.INFO_PIC.Count, Is.EqualTo(info.Count + 1), "INFO_PIC");
-            foreach (var pair in info)
-                Assert.That(SettingsPanel.INFO_PIC[pair.Key], Is.EqualTo((string)pair.Value), "INFO_PIC " + pair.Key);
-            Assert.That(SettingsPanel.INFO_PIC["damage_numbers"], Is.EqualTo("info_hit.png"), "INFO_PIC damage_numbers");
             AssertStrings(SettingsPanel.GRAPHICS_CHOICES, c["GRAPHICS_CHOICES"], "GRAPHICS_CHOICES");
             AssertStrings(SettingsPanel.MINIMAP_NAMES, c["MINIMAP_NAMES"], "MINIMAP_NAMES");
             AssertStrings(SettingsPanel.MINIMAP_NOTES, c["MINIMAP_NOTES"], "MINIMAP_NOTES");
             AssertStrings(SettingsPanel.JOYSTICK_NAMES, c["JOYSTICK_NAMES"], "JOYSTICK_NAMES");
             AssertStrings(SettingsPanel.JOYSTICK_NOTES, c["JOYSTICK_NOTES"], "JOYSTICK_NOTES");
-            AssertRows(SettingsPanel.VIBRATION_ROWS, c["VIBRATION_ROWS"], "VIBRATION_ROWS");
-            AssertStrings(SettingsPanel.PRECISION_NAMES, c["PRECISION_NAMES"], "PRECISION_NAMES");
+            var buzzes = new List<(string title, string key, string note)>(SettingsPanel.VIBRATION_ROWS);
+            Assert.That(buzzes[1].key, Is.EqualTo("vibrate_enemy_shots"), "this game's own row, the second under ENEMIES");
+            buzzes.RemoveAt(1);
+            AssertRows(buzzes, c["VIBRATION_ROWS"], "VIBRATION_ROWS");
+            AssertStrings(SettingsPanel.PRECISION_NAMES, Golden.List(c["PRECISION_NAMES"]).ConvertAll(n => (object)Ours((string)n)), "PRECISION_NAMES");
             AssertStrings(SettingsPanel.PRECISION_NOTES, c["PRECISION_NOTES"], "PRECISION_NOTES");
-            AssertStrings(SettingsPanel.LEFT_FIRE_NAMES, c["LEFT_FIRE_NAMES"], "LEFT_FIRE_NAMES");
+            AssertStrings(SettingsPanel.LEFT_FIRE_NAMES, Golden.List(c["LEFT_FIRE_NAMES"]).ConvertAll(n => (object)Ours((string)n)), "LEFT_FIRE_NAMES");
             AssertStrings(SettingsPanel.LEFT_FIRE_NOTES, c["LEFT_FIRE_NOTES"], "LEFT_FIRE_NOTES");
             AssertStrings(SettingsPanel.RUN_MODE_NAMES, c["RUN_MODE_NAMES"], "RUN_MODE_NAMES");
             AssertStrings(SettingsPanel.RUN_MODE_NOTES, c["RUN_MODE_NOTES"], "RUN_MODE_NOTES");
@@ -404,17 +442,6 @@ namespace WolfArena.UI.Tests
                     Assert.That(SettingsPanel.SENS_PRESETS[pair.Key][v.Key], Is.EqualTo((long)Golden.I(v.Value)), "SENS_PRESETS " + pair.Key + " " + v.Key);
             }
             Assert.That(SettingsPanel.MENU_W, Is.EqualTo(Golden.F(c["MENU_W"])));
-            Assert.That(SettingsPanel.PIC_DIR, Is.EqualTo((string)c["PIC_DIR"]));
-            var spots = Golden.Obj(c["SPOTS"]);
-            Assert.That(SettingsPanel.SPOTS.Count, Is.EqualTo(spots.Count), "SPOTS");
-            foreach (var pair in spots)
-            {
-                var s = Golden.Obj(pair.Value);
-                var port = SettingsPanel.SPOTS[pair.Key];
-                Assert.That(port.x, Is.EqualTo(Golden.Num(s["x"])).Within(1e-9), "SPOTS " + pair.Key + " x");
-                Assert.That(port.y, Is.EqualTo(Golden.Num(s["y"])).Within(1e-9), "SPOTS " + pair.Key + " y");
-                Assert.That(port.r, Is.EqualTo(Golden.Num(s["r"])).Within(1e-9), "SPOTS " + pair.Key + " r");
-            }
             UiKitTests.AssertColor(SettingsPanel.COLUMN_BG, c["COLUMN_BG"], "COLUMN_BG");
             UiKitTests.AssertColor(SettingsPanel.ROW_BG, c["ROW_BG"], "ROW_BG");
             UiKitTests.AssertColor(SettingsPanel.SEG_OFF, c["SEG_OFF"], "SEG_OFF");
@@ -434,6 +461,7 @@ namespace WolfArena.UI.Tests
             foreach (string k in defaults.Keys)
                 if (Array.IndexOf(REMOVED_V12, k) < 0)
                     v12Keys.Add(k);
+            v12Keys.AddRange(new[] { "team_names", "kill_feed_full", "scoreboard_hold", "vibrate_enemy_shots" });    // (this game's own: v13)
             Assert.That(GameState.REMOVED_V12, Is.EquivalentTo(REMOVED_V12), "GameState.REMOVED_V12 is game.gd 1.14's");
             Assert.That(GameState.DEFAULT_SETTINGS.Keys, Is.EquivalentTo(v12Keys), "DEFAULT_SETTINGS' keys (v11's without REMOVED_V12)");
             AssertStrings(GameState.GRAPHICS_NAMES, ctx["GRAPHICS_NAMES"], "GRAPHICS_NAMES");
@@ -441,7 +469,7 @@ namespace WolfArena.UI.Tests
             Assert.That(GameState.FPS_OPTIONS.Count, Is.EqualTo(fps.Count), "FPS_OPTIONS");
             for (int i = 0; i < fps.Count; i++) Assert.That(GameState.FPS_OPTIONS[i], Is.EqualTo((long)Golden.I(fps[i])), "FPS_OPTIONS " + i);
             var vib = Golden.Obj(ctx["VIBRATE_KEYS"]);
-            Assert.That(GameState.VIBRATE_KEYS.Count, Is.EqualTo(vib.Count), "VIBRATE_KEYS");
+            Assert.That(GameState.VIBRATE_KEYS.Count, Is.EqualTo(vib.Count + 1), "VIBRATE_KEYS and this game's own, enemy_shots");
             foreach (var pair in vib) Assert.That(GameState.VIBRATE_KEYS[pair.Key], Is.EqualTo((string)pair.Value), "VIBRATE_KEYS " + pair.Key);
             // Game.fps_choices() on a screen whose refresh rate is not known: 30 and 60
             var choices = Golden.List(ctx["fps_choices"]);
@@ -486,8 +514,9 @@ namespace WolfArena.UI.Tests
             Assert.That(SettingsPanel.LOBBY_ONLY, Is.EqualTo(new[] { "ONLINE", "ACCOUNT" }), "in a match the column leaves out ONLINE and ACCOUNT");
             pages.Sort();
             Assert.That(pages, Is.EqualTo(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 }), "every page is in the tab column once");
-            Assert.That(SettingsPanel.TAB_KEYS[8], Is.EqualTo(new[] { "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges" }),
-                "INFORMATION holds Damage numbers, then the crosshair, gunshot alerts and kill badges");
+            Assert.That(SettingsPanel.TAB_KEYS[8], Is.EqualTo(new[] { "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges",
+                "team_names", "kill_feed_full", "scoreboard_hold" }),
+                "INFORMATION holds Damage numbers, then the crosshair, what shows enemies, and the messages");
             Assert.That(SettingsPanel.PREVIEW_TABS, Is.EqualTo(new[] { 1, 2, 8 }), "the preview pages: SENSITIVITY, CONTROLS, INFORMATION");
             Assert.That(SettingsPanel.TAB_KEYS[0], Is.EqualTo(new[] { "graphics_auto", "graphics", "fps", "visual_effects", "minimap_turns" }),
                 "DISPLAY: graphics (AUTO), frame rate, visual effects, the minimap's turning");
@@ -499,7 +528,7 @@ namespace WolfArena.UI.Tests
             Assert.That(SettingsPanel.TAB_KEYS[6], Is.Empty, "HUD: no setting");
             var vibKeys = new List<string>();
             foreach (var r in SettingsPanel.VIBRATION_ROWS) vibKeys.Add(r.key);
-            Assert.That(vibKeys, Is.EqualTo(new[] { "vibrate_footsteps", "vibrate_damage", "vibrate_shooting" }), "VIBRATION: enemy footsteps, taking damage, shooting");
+            Assert.That(vibKeys, Is.EqualTo(new[] { "vibrate_footsteps", "vibrate_enemy_shots", "vibrate_damage", "vibrate_shooting" }), "VIBRATION: enemies' steps and shots, taking damage, shooting");
             Assert.That(SettingsPanel.TAB_KEYS[7], Is.EqualTo(vibKeys), "VIBRATION's RESET puts back its rows");
             var sens = SettingsPanel.TAB_KEYS[1];
             var sensKeys = new List<string>();
@@ -537,7 +566,19 @@ namespace WolfArena.UI.Tests
         {
             var p = Open();
             p.ShowTab(0);
-            ScreenTree.AssertNode(p, Golden.Obj(Golden.Obj(G()["trees"])["display 1280x720"]), "settings DISPLAY", TIMED);
+            var expected = Golden.Obj(Copy(Golden.Obj(G()["trees"])["display 1280x720"]));
+            // no photographs of Godot's hall: the row of the levels' pictures is gone, the minimap's choice is a switch of two words
+            var rows = RowsOf(expected);
+            rows.RemoveAt(At(rows, "GraphicsTiles"));
+            var words = Golden.Obj(Copy(rows[At(rows, "Toggle_visual_effects")]));
+            var minimap = Golden.Obj(rows[At(rows, "Toggle_minimap_turns")]);
+            Golden.List(Golden.Obj(Golden.List(minimap["children"])[0])["children"])[1] =
+                Golden.List(Golden.Obj(Golden.List(words["children"])[0])["children"])[1];
+            Rename(minimap, "Toggle_visual_effects", "Toggle_minimap_turns");
+            SetText(minimap, "OFF", SettingsPanel.MINIMAP_NAMES[0]);
+            SetText(minimap, "ON", SettingsPanel.MINIMAP_NAMES[1]);
+            SetPressed(minimap, "Toggle_minimap_turns", 0);
+            ScreenTree.AssertNode(p, ReadableTree(expected), "settings DISPLAY", TIMED);
         }
 
         [Test]
@@ -547,7 +588,15 @@ namespace WolfArena.UI.Tests
             p.ShowTab(7);
             var expected = Golden.Obj(Copy(Golden.Obj(G()["trees"])["vibration 1280x720"]));
             DropNode(expected, "Sub_HIT FEEDBACK");          // the owner's decision of 4 Dec: no HIT FEEDBACK sub-tab
-            ScreenTree.AssertNode(p, expected, "settings VIBRATION", TIMED);
+            var rows = RowsOf(expected);
+            int steps = At(rows, "Toggle_vibrate_footsteps");
+            var shots = Golden.Obj(Copy(rows[steps]));       // this game's own row, after Enemy footsteps
+            Rename(shots, "Toggle_vibrate_footsteps", "Toggle_vibrate_enemy_shots");
+            SetText(shots, "Enemy footsteps", "Enemy gun shots");
+            SetText(shots, SettingsPanel.VIBRATION_ROWS[0].note, SettingsPanel.VIBRATION_ROWS[1].note);
+            SetPressed(shots, "Toggle_vibrate_enemy_shots", 0);
+            rows.Insert(steps + 1, shots);
+            ScreenTree.AssertNode(p, ReadableTree(expected), "settings VIBRATION", TIMED);
         }
 
         [Test]
@@ -570,7 +619,64 @@ namespace WolfArena.UI.Tests
 
         /// <summary>make_ui.gd's page_trees: what a page builds (_page_parts: the rows' scroll box, the preview pane,
         /// the hint and RESET), on the panel as it opens (HUD), then on each page in turn.</summary>
-        static Dictionary<string, object> PageTree(string name) => Golden.Obj(Golden.Obj(G()["page_trees"])[name]);
+        static Dictionary<string, object> PageTree(string name) => Readable(Golden.Obj(Golden.Obj(G()["page_trees"])[name]));
+
+        /// <summary>The words this game says otherwise than Godot's pages (shorter, so that they fit in larger letters; its
+        /// crosshair is no ring), in the order they are looked for.</summary>
+        static readonly (string godots, string ours)[] WORDS =
+        {
+            ("ASSISTED", "ASSIST"), ("MANUAL IN SCOPE", "SCOPE MANUAL"), ("FULL MANUAL", "MANUAL"), ("WHEN AIMING", "AIMING"),
+            ("The ring widens while you move, jump or spray", "Opens while you move, jump or spray"), ("The ring keeps one size", "Keeps one size"),
+        };
+
+        /// <summary>The preview pane is as high as a screen of 16 : 9 over its text needs (Godot's cropped a taller picture).</summary>
+        static void ShortPane(Dictionary<string, object> pane, Dictionary<string, object> props)
+        {
+            double w = Golden.Num(props["offset_right"]) - Golden.Num(props["offset_left"]), h = (w - 8.0) * 9.0 / 16.0 + 98.0;
+            props["offset_bottom"] = Golden.Num(props["offset_top"]) + h;
+            var text = Golden.Obj(Golden.Obj(Golden.List(pane["children"])[0])["props"]);
+            text["offset_top"] = h - 82.0;
+            text["offset_bottom"] = h - 4.0;
+        }
+
+        static string Ours(string godots)
+        {
+            foreach (var w in WORDS)
+                if (godots.Contains(w.godots))
+                    return godots.Replace(w.godots, w.ours);
+            return godots;
+        }
+
+        /// <summary>A golden page as this game writes it: its words (WORDS), CHOICE_LETTERS in every switch, each field at least as
+        /// wide as its word, and HELP_LETTERS in the grey help lines (Godot's: 14 to 17 and 15).</summary>
+        static Dictionary<string, object> Readable(Dictionary<string, object> golden)
+        {
+            const string Size = "theme_override_font_sizes/font_size";
+            var page = Golden.Obj(Copy(golden));
+            foreach (object part in page.Values)
+                foreach (var n in Nodes(Golden.Obj(part)))
+                {
+                    if (!n.TryGetValue("props", out var o))
+                        continue;
+                    var props = Golden.Obj(o);
+                    if (props.TryGetValue("text", out var text))
+                        props["text"] = Ours((string)text);
+                    if (props.ContainsKey("button_group"))
+                    {
+                        props[Size] = (double)SettingsPanel.CHOICE_LETTERS;
+                        double word = UiKit.StringWidth("bold", (string)props["text"], SettingsPanel.CHOICE_LETTERS) + 22f;
+                        props["custom_minimum_size"] = new List<object> { Math.Max(96.0, word), (double)UiKit.TOUCH_MIN };
+                    }
+                    else if (n.TryGetValue("name", out var who) && (string)who == "Preview" && props.ContainsKey("offset_right"))
+                        ShortPane(n, props);
+                    else if (props.ContainsKey("autowrap_mode") && props.TryGetValue(Size, out var small) && Golden.I(small) == 15)
+                        props[Size] = (double)SettingsPanel.HELP_LETTERS;
+                }
+            return page;
+        }
+
+        static Dictionary<string, object> ReadableTree(Dictionary<string, object> golden) =>
+            Golden.Obj(Readable(new Dictionary<string, object> { { "page", golden } })["page"]);
 
         static void AssertPage(SettingsPanel p, Dictionary<string, object> page, string what)
         {
@@ -606,14 +712,14 @@ namespace WolfArena.UI.Tests
             Assert.That(inf, Is.Not.Null, what + ": a row is selected");
             var port = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                { "pic", inf.Pic }, { "spot", inf.Spot }, { "callout", inf.Callout }, { "value", inf.Value }, { "text", inf.Text },
+                { "spot", inf.Spot }, { "value", inf.Value }, { "text", inf.Text },
             };
-            foreach (var k in g.Keys)
-                Assert.That(port.ContainsKey(k), Is.True, what + ": Godot's " + k + " is a field of the port's");
+            foreach (var k in g.Keys)       // (Godot's photographs and the yellow words on them are gone: the screen is drawn)
+                Assert.That(k == "pic" || k == "callout" || port.ContainsKey(k), Is.True, what + ": Godot's " + k + " is a field of the port's");
             foreach (var pair in port)
             {
                 if (g.TryGetValue(pair.Key, out var v))
-                    Assert.That(pair.Value, Is.EqualTo((string)v), what + " " + pair.Key);
+                    Assert.That(pair.Value, Is.EqualTo(Ours((string)v)), what + " " + pair.Key);
                 else
                     Assert.That(pair.Value, Is.Null, what + ": Godot's has no " + pair.Key);
             }
@@ -666,39 +772,11 @@ namespace WolfArena.UI.Tests
                     string at = what + " " + id + " = " + cg["value"];
                     Assert.That(p.Selected, Is.EqualTo(id), at);
                     AssertInfo(p.Info(), Golden.Obj(cg["info"]), at);
-                    Assert.That(p.PreviewText.Text, Is.EqualTo((string)cg["desc"]), at + ": the text under the picture");
+                    Assert.That(p.PreviewText.Text, Is.EqualTo(Ours((string)cg["desc"])), at + ": the text under the picture");
                     Assert.That(cg["outline_view"], Is.Null, at + ": no 3D view");
                 }
                 game.Settings[key] = fresh;
             }
-        }
-
-        /// <summary>The widths of the strings the preview drew in Godot (preview_draws' widths: [font, size, text,
-        /// width]): the callouts' bands and places follow them.</summary>
-        sealed class GodotWidths : ITextMetrics
-        {
-            readonly Dictionary<string, float> widths = new Dictionary<string, float>(StringComparer.Ordinal);
-
-            public GodotWidths(object gold)
-            {
-                foreach (var w in Golden.List(gold))
-                {
-                    var e = Golden.List(w);
-                    widths[Key((string)e[0], Golden.I(e[1]), (string)e[2])] = Golden.F(e[3]);
-                }
-            }
-
-            static string Key(string kind, int size, string text) => kind + "|" + size.ToString(CultureInfo.InvariantCulture) + "|" + text;
-
-            public float StringWidth(string fontKind, string text, int fontSize)
-            {
-                Assert.That(widths.TryGetValue(Key(fontKind, fontSize, text), out var w), Is.True,
-                    "Godot measured " + fontKind + " " + fontSize + " \"" + text + "\"");
-                return w;
-            }
-
-            public float Ascent(string fontKind, int fontSize) => UiKit.Ascent(fontKind, fontSize);
-            public float Descent(string fontKind, int fontSize) => UiKit.Descent(fontKind, fontSize);
         }
 
         /// <summary>The recorded calls are the golden ones, call for call (CanvasGolden.Mismatch: numbers within
@@ -712,39 +790,6 @@ namespace WolfArena.UI.Tests
                 Assert.That(why, Is.Null, what + " call " + i + ": " + why);
             }
             Assert.That(calls.Count, Is.EqualTo(gold.Count), what + ": the draw calls");
-        }
-
-        /// <summary>make_ui.gd's preview_draws of `page`: for each case (the settings over a new install's, the page
-        /// opened, the row selected) _draw_preview on a recorder the pane's size, call for call.</summary>
-        void AssertPreviewDraws(string page, int expected)
-        {
-            var draws = Golden.Obj(G()["preview_draws"]);
-            var metrics = new GodotWidths(draws["widths"]);
-            int done = 0;
-            foreach (var c in CanvasGolden.Cases(draws))
-            {
-                if ((string)c["page"] != page)
-                    continue;
-                FreshSettings(game);
-                foreach (var pair in Golden.Obj(c["settings"]))
-                    game.Settings[pair.Key] = SettingValue(pair.Value);
-                var p = Open();
-                p.ShowTab(SettingsPanel.TABS.IndexOf(page));
-                p.Select((string)c["row"]);
-                string what = page + " " + c["row"] + " " + Json(c["settings"]);
-                Assert.That(p.Selected, Is.EqualTo((string)c["row"]), what);
-                var size = Golden.List(c["size"]);
-                var pane = new Vector2(Golden.F(size[0]), Golden.F(size[1]));
-                Assert.That(p.Pane.style.width.value.value, Is.EqualTo(pane.x).Within(1e-3f), what + ": the pane's width");
-                Assert.That(p.Pane.style.height.value.value, Is.EqualTo(pane.y).Within(1e-3f), what + ": the pane's height");
-                Assert.That(SettingsPanel.PicH(pane), Is.EqualTo(Golden.F(c["pic_h"])).Within(1e-3f), what + " _pic_h");
-                Assert.That(Golden.Num(c["live_t"]), Is.EqualTo(0.0), what + ": no live preview");
-                var rec = new RecordingCanvas(metrics) { Size = pane };
-                p.DrawPreview(rec);
-                AssertCalls(rec.Calls, CanvasGolden.Calls(c), what);
-                done++;
-            }
-            Assert.That(done, Is.EqualTo(expected), page + ": every drawing the golden has");
         }
 
         static string Json(object settings)
@@ -771,9 +816,6 @@ namespace WolfArena.UI.Tests
             AssertInfo(p.Info(), Golden.Obj(g["info"]), "Free Look with the button");
             Assert.That(p.PreviewText.Text, Is.EqualTo((string)g["desc"]));
         }
-
-        [Test]
-        public void TheSensitivityPicturesAreDrawnAsGodotDrawsThem() => AssertPreviewDraws("SENSITIVITY", 6);
 
         /// <summary>guns_with_sight and the pickable guns' names and sights it reads (pages_context): 2x Scope's
         /// note names GROZA and SKS.</summary>
@@ -948,9 +990,6 @@ namespace WolfArena.UI.Tests
         [Test]
         public void TheControlsRowsPicturesAreGodots() => AssertPreviews(2);
 
-        [Test]
-        public void TheControlsPicturesAreDrawnAsGodotDrawsThem() => AssertPreviewDraws("CONTROLS", 14);
-
         /// <summary>run_tests.gd _test_settings_panel on CONTROLS, on a live panel: a finger dragged across a row (the
         /// list scrolls) leaves the selection, a tap selects the row; the picture and the IN-MATCH sub-tabs; aim
         /// precision, a switch and the joystick apply at once, select their rows and explain themselves under the
@@ -1011,7 +1050,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(p.Info().Spot, Is.EqualTo("joystick"), "DRAG rings the stick");
                 Seg(p.Q("Toggle_freelook_button"), 1).EmitPressed();
                 Assert.That(game.Settings["freelook_button"], Is.EqualTo(true));
-                Assert.That(p.Info().Pic, Is.EqualTo("hud_eye.png"), "the free look button on: the picture with the eye button");
+                Assert.That(p.Info().Spot, Is.EqualTo("freelook"), "the free look button on: the eye button ringed");
                 foreach (var k in new[] { "hold_fire_scope", "switch_button", "reload_on_crosshair", "wall_quick" })
                 {
                     Seg(p.Q("Toggle_" + k), 0).EmitPressed();
@@ -1079,6 +1118,24 @@ namespace WolfArena.UI.Tests
             SetText(line, "Gunshot alerts", "Enemy outline");
             rows.Insert(4, line);
             rows.InsertRange(0, new[] { section, row, Copy(rows[2]) });
+            // MESSAGES, the last section: this game's own (settings version 13)
+            var messages = Golden.Obj(Copy(rows[0]));
+            SetText(messages, "HITS", "MESSAGES");
+            rows.Add(Copy(rows[2]));
+            rows.Add(messages);
+            var kept = rows.Find(r => NameOf(Golden.Obj(r)) == "Row_gunshot_alerts");
+            foreach (var (key, title, first, second, pressed) in new[] { ("team_names", "Team-mate names", "HIDE", "SHOW", 1),
+                ("kill_feed_full", "Kill messages", "FULL", "SHORT", 0), ("scoreboard_hold", "Scoreboard", "TAP", "HOLD", 0) })
+            {
+                var own = Golden.Obj(Copy(kept));
+                Rename(own, "Row_gunshot_alerts", "Row_" + key);
+                Rename(own, "Toggle_gunshot_alerts", "Toggle_" + key);
+                SetText(own, "Gunshot alerts", title);
+                SetText(own, "OFF", first);
+                SetText(own, "ON", second);
+                SetPressed(own, "Toggle_" + key, pressed);
+                rows.Add(own);
+            }
             return page;
         }
 
@@ -1097,14 +1154,11 @@ namespace WolfArena.UI.Tests
 
         [Test]
         public void TheInformationRowsPicturesAreGodots() => AssertPreviews(8,
-            "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges");
-
-        [Test]
-        public void TheInformationPicturesAreDrawnAsGodotDrawsThem() => AssertPreviewDraws("INFORMATION", 4);
+            "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges",
+            "team_names", "kill_feed_full", "scoreboard_hold");
 
         /// <summary>The owner's decision of 4 Dec: Damage numbers is INFORMATION's one OFF / ON row of hits (HITS, first),
-        /// with its picture (1.14's INFO_PIC: info_hit.png), its callout and its line for each value (settings_panel.gd
-        /// 1.14's, word for word: the ON line names the numbers' colours, the fixed look's).</summary>
+        /// with its line for each value (settings_panel.gd 1.14's, word for word: the ON line names the numbers' colours, the fixed look's).</summary>
         [Test]
         public void DamageNumbersIsOneOnOffRow()
         {
@@ -1119,16 +1173,13 @@ namespace WolfArena.UI.Tests
             Assert.That(t.childCount, Is.EqualTo(2));
             Assert.That(Seg(t, 0).text == "OFF" && Seg(t, 1).text == "ON", Is.True);
             Assert.That(Seg(t, 1).ButtonPressed && !Seg(t, 0).ButtonPressed, Is.True, "ON by default");
-            Assert.That(SettingsPanel.INFO_PIC["damage_numbers"], Is.EqualTo("info_hit.png"), "its picture (1.14's INFO_PIC)");
             foreach (bool on in new[] { true, false })
             {
                 game.Settings["damage_numbers"] = on;
                 p.Select("damage_numbers");
                 var inf = p.Info();
                 string what = "damage_numbers = " + on;
-                Assert.That(inf.Pic, Is.EqualTo("info_hit.png"), what);
                 Assert.That(inf.Spot, Is.EqualTo("center"), what + ": the crosshair ringed");
-                Assert.That(inf.Callout, Is.EqualTo("Damage on the target"), what);
                 Assert.That(inf.Value, Is.EqualTo(on ? "ON" : "OFF"), what);
                 Assert.That(inf.Text, Is.EqualTo(on
                     ? "The damage you deal rises in numbers from where you hit: yellow for the body, red and larger for the head"
@@ -1137,36 +1188,176 @@ namespace WolfArena.UI.Tests
             }
         }
 
-        /// <summary>Damage numbers' picture: its own (info_hit.png, the size of hud.png) where the golden's Crosshair row
-        /// draws hud.png, ringed at the centre as that row is, with its own callout.</summary>
+        /// <summary>The crosshair's row shows today's crosshair, large in the middle of an empty hall: the one of the gun in hand,
+        /// opened for DYNAMIC. Nothing else is drawn over it, and without its painter (a scene without a HUD) the hall is there.</summary>
         [Test]
-        public void TheDamageNumbersPictureRingsTheCrosshair()
+        public void TheCrosshairsPictureIsTheOneOfTheGunInHand()
         {
-            Dictionary<string, object> crosshair = null;
-            foreach (var c in CanvasGolden.Cases(Golden.Obj(G()["preview_draws"])))
-                if ((string)c["page"] == "INFORMATION" && (string)c["row"] == "dynamic_crosshair")
-                    crosshair = c;
-            Assert.That(crosshair, Is.Not.Null);
-            var gold = CanvasGolden.Calls(crosshair);
+            var (paint, layout) = (SettingsPanel.PaintCross, SettingsPanel.DrawLayout);
+            var asked = new List<(Vector2 at, double u, string gun, bool widens)>();
+            try
+            {
+                SettingsPanel.PaintCross = (ci, at, u, gun, widens) => asked.Add((at, u, gun, widens));
+                SettingsPanel.DrawLayout = (ci, r) => Assert.Fail("no buttons round the crosshair");
+                var p = Open();
+                p.ShowTab(8);
+                p.Select("dynamic_crosshair");
+                foreach ((string gun, bool widens) in new[] { ("ar", true), ("sg", true), ("sg", false) })
+                {
+                    game.Settings["last_pick"] = gun;
+                    game.Settings["dynamic_crosshair"] = widens;
+                    asked.Clear();
+                    var rec = new RecordingCanvas(new HalfWidths()) { Size = new Vector2(378f, 306f) };
+                    p.DrawPreview(rec);
+                    Assert.That(asked, Has.Count.EqualTo(1), gun);
+                    Assert.That((asked[0].gun, asked[0].widens), Is.EqualTo((gun, widens)));
+                    Assert.That(asked[0].at.x, Is.EqualTo(189f).Within(0.01f), "the middle of the picture");
+                    Assert.That(asked[0].u, Is.GreaterThan(400.0), "larger than on a screen of the picture's size");
+                    Assert.That(rec.Calls.TrueForAll(c => c.Op == "draw_rect"), Is.True, "the plate and the hall");
+                }
+                SettingsPanel.PaintCross = null;
+                Assert.DoesNotThrow(() => p.DrawPreview(new RecordingCanvas(new HalfWidths()) { Size = new Vector2(378f, 306f) }));
+            }
+            finally
+            {
+                (SettingsPanel.PaintCross, SettingsPanel.DrawLayout) = (paint, layout);
+            }
+        }
+
+        /// <summary>The outline's row shows a man in sight: with the line round him while it is ON, the same man without it while it is OFF.</summary>
+        [Test]
+        public void TheOutlinesPictureIsAManWithTheLineOnlyWhenItIsOn()
+        {
             var p = Open();
             p.ShowTab(8);
-            Assert.That(p.Selected, Is.EqualTo("damage_numbers"));
-            var size = Golden.List(crosshair["size"]);
-            var rec = new RecordingCanvas(new HalfWidths()) { Size = new Vector2(Golden.F(size[0]), Golden.F(size[1])) };
-            p.DrawPreview(rec);
-            Assert.That(rec.Calls.Count, Is.EqualTo(gold.Count), "the picture, its ring and the callout");
-            int ring = gold.Count - 3;              // the callout last: its band and its text twice (shadow, yellow)
-            var expected = gold.GetRange(0, ring);
-            int pic = expected.FindIndex(c => (string)c["op"] == "draw_texture_rect_region");
-            Assert.That(pic, Is.GreaterThanOrEqualTo(0), "the golden's Crosshair row draws its picture");
-            Assert.That(Golden.Obj(expected[pic]["texture"])["texture"], Is.EqualTo("hud"), "the golden's Crosshair row: hud.png");
-            expected[pic] = new Dictionary<string, object>(expected[pic], StringComparer.Ordinal)
+            p.Select("enemy_outline");
+            var men = new List<int>();
+            foreach (bool on in new[] { true, false })
             {
-                ["texture"] = new Dictionary<string, object>(StringComparer.Ordinal) { { "texture", "info_hit" } },
-            };
-            AssertCalls(rec.Calls.GetRange(0, ring), expected, "Damage numbers: its picture where the crosshair's is, and its ring");
-            Assert.That(rec.Calls[ring].Op, Is.EqualTo("draw_rect"));
-            Assert.That(rec.Calls[gold.Count - 1]["text"], Is.EqualTo("Damage on the target"), "its callout");
+                Seg(p.Q("Toggle_enemy_outline"), on ? 1 : 0).EmitPressed();
+                var rec = new RecordingCanvas(new HalfWidths()) { Size = new Vector2(378f, 306f) };
+                p.DrawPreview(rec);
+                int line = rec.Calls.FindAll(c => c.Op != "draw_arc" && c["color"].Equals(SettingsPanel.MAN_LINE)).Count;
+                Assert.That(line > 0, Is.EqualTo(on), on ? "the line round him" : "no line");
+                men.Add(rec.Calls.Count - line);
+            }
+            Assert.That(men[0], Is.EqualTo(men[1]), "the same man");
+        }
+
+        /// <summary>The preview's picture is the player's own screen, 16 : 9, with the HUD as they have it; the row's button is ringed
+        /// where their layout has it, also after they moved it; a row that turns the view draws a drag; no words on any.</summary>
+        [Test]
+        public void ThePictureIsThePlayersScreenWithTheRowsButtonRinged()
+        {
+            var layout = SettingsPanel.DrawLayout;
+            var screens = new List<Rect>();
+            try
+            {
+                SettingsPanel.DrawLayout = (ci, r) => screens.Add(r);
+                var p = Open();
+                foreach (int tab in SettingsPanel.PREVIEW_TABS)
+                {
+                    p.ShowTab(tab);
+                    var pane = new Vector2(p.Pane.style.width.value.value, p.Pane.style.height.value.value);
+                    foreach (string row in new List<string>(p.PreviewRows))
+                    {
+                        p.Select(row);
+                        string what = SettingsPanel.TABS[tab] + " " + row, spot = p.Info().Spot;
+                        screens.Clear();
+                        var rec = new RecordingCanvas(new HalfWidths()) { Size = pane };
+                        p.DrawPreview(rec);
+                        Assert.That(rec.Calls.Exists(c => c.Op == "draw_string"), Is.False, what + ": no words on the picture");
+                        Assert.That(p.PreviewText.Text, Is.Not.Empty, what + ": the line under it");
+                        if (p.Info().Cross.HasValue || p.Info().Line.HasValue)
+                            continue;
+                        Assert.That(screens, Has.Count.EqualTo(1), what);
+                        Assert.That(screens[0].width / screens[0].height, Is.EqualTo(16f / 9f).Within(0.01f), what + ": a phone's screen");
+                        if (spot == "swipe")
+                            continue;
+                        var ring = rec.Calls.FindAll(c => c.Op == "draw_arc");
+                        Assert.That(ring, Has.Count.EqualTo(18), what + ": its ring");
+                        Assert.That(screens[0].Contains(SettingsPanel.SpotOn(screens[0], spot).at), Is.True, what + ": on the screen");
+                    }
+                }
+                var screen = new Rect(4f, 4f, 1280f, 720f);
+                Vector2 before = SettingsPanel.SpotOn(screen, "reload").at;
+                GDict moved = HudLayout.Current(game.HudLayout);
+                HudLayout.Place((GDict)moved["reload"], new GVec2(before.x - 4f - 200f, before.y - 4f), new GVec2(1280f, 720f));
+                game.SaveHudLayout(HudLayout.ToSave(moved));
+                Assert.That(SettingsPanel.SpotOn(screen, "reload").at.x, Is.EqualTo(before.x - 200f).Within(1f), "where the player put it");
+            }
+            finally
+            {
+                SettingsPanel.DrawLayout = layout;
+            }
+        }
+
+        /// <summary>Every page at the phones' widths, in the lobby and in a match: the letters of a switch are 20 and each word is
+        /// whole, no title reaches its switch, no line is cut, and nothing stands beyond its row.</summary>
+        [TestCase(1280, 720), TestCase(1600, 720), TestCase(1606, 720)]
+        public void EveryWordIsWholeAtEveryWidth(int w, int h)
+        {
+            var wrong = new List<string>();
+            foreach (bool inMatch in new[] { false, true })
+            {
+                using var window = new GodotWindow(fonts, w, h);
+                var root = new VisualElement { name = inMatch ? "Match" : "Lobby" };
+                var p = new SettingsPanel { EditHud = () => { } };
+                p.Ready(new Vector2(w, h), inMatch);
+                root.Add(p);
+                window.Show(root);
+                foreach (var entry in SettingsPanel.MENU)
+                    foreach (int tab in entry.pages)
+                    {
+                        if (inMatch && SettingsPanel.LOBBY_ONLY.Contains(SettingsPanel.TABS[tab]))
+                            continue;
+                        p.ShowTab(tab);
+                        window.LayOut();
+                        string page = (inMatch ? "match " : "lobby ") + SettingsPanel.TABS[tab] + ": ";
+                        foreach (var b in p.Body.Query<UiButton>().ToList())
+                        {
+                            if (b.ButtonGroup == null || string.IsNullOrEmpty(b.text))
+                                continue;
+                            float words = b.MeasureTextSize(b.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined).x;
+                            if (b.resolvedStyle.fontSize < 18f)
+                                wrong.Add(page + b.text + " in letters of " + b.resolvedStyle.fontSize);
+                            if (words > b.contentRect.width + 0.5f)
+                                wrong.Add(page + b.text + ": " + words + " wide in " + b.contentRect.width);
+                        }
+                        foreach (var l in p.Body.Query<Label>().ToList())
+                        {
+                            if (string.IsNullOrEmpty(l.text) || !l.visible || l.resolvedStyle.display == DisplayStyle.None)
+                                continue;
+                            bool wraps = l.resolvedStyle.whiteSpace == WhiteSpace.Normal;
+                            Vector2 need = l.MeasureTextSize(l.text, l.contentRect.width, wraps ? VisualElement.MeasureMode.Exactly : VisualElement.MeasureMode.Undefined,
+                                0f, VisualElement.MeasureMode.Undefined);
+                            if (!wraps && need.x > l.contentRect.width + 0.5f || need.y > l.contentRect.height + 1f)
+                                wrong.Add(page + "\"" + l.text + "\" needs " + need + " in " + l.contentRect.size);
+                            if (l.worldBound.xMax > p.Body.worldBound.xMax + 0.5f)
+                                wrong.Add(page + "\"" + l.text + "\" runs off its page");
+                        }
+                        foreach (var row in p.Body.Children())
+                        {
+                            if (!(row is UiPanel) || row.childCount == 0 || row[0].childCount < 2)
+                                continue;
+                            VisualElement title = row[0][0], control = row[0][1];
+                            float end = 0f;
+                            foreach (var l in title.Children())
+                                end = Mathf.Max(end, l.worldBound.xMax);
+                            if (end > control.worldBound.xMin + 0.5f)
+                                wrong.Add(page + ((Label)title[0]).text + " reaches its switch by " + (end - control.worldBound.xMin));
+                            if (control.worldBound.xMax > row.worldBound.xMax + 0.5f)
+                                wrong.Add(page + ((Label)title[0]).text + "'s switch stands " + (control.worldBound.xMax - row.worldBound.xMax) + " beyond its row");
+                        }
+                        if (tab == 0 && inMatch)
+                        {
+                            float over = p.Body.worldBound.yMax - p.Scroll.worldBound.yMax;
+                            if (over > 0.5f)
+                                wrong.Add(page + over + " px of it stand below the page");
+                        }
+                    }
+            }
+            Assert.That(wrong, Is.Empty, w + " x " + h + "\n" + string.Join("\n", wrong));
         }
 
         /// <summary>INFORMATION's rows apply at once, select their rows and explain themselves; no row of the removed
@@ -1180,7 +1371,8 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.IsVisible(p.Pane) && UiLayout.IsVisible(p.SubTabs) && UiLayout.IsVisible(p.ResetButton), Is.True,
                 "INFORMATION: the preview picture, the IN-MATCH sub-tabs, RESET");
             Assert.That(p.Hint.text, Is.Empty, "no hint");
-            Assert.That(p.PreviewRows, Is.EqualTo(new[] { "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges" }));
+            Assert.That(p.PreviewRows, Is.EqualTo(new[] { "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges",
+                "team_names", "kill_feed_full", "scoreboard_hold" }));
             Seg(p.Q("Toggle_damage_numbers"), 0).EmitPressed();
             Assert.That(game.Settings["damage_numbers"], Is.EqualTo(false), "Damage numbers OFF");
             Assert.That(p.Info().Value, Is.EqualTo("OFF"));
@@ -1191,13 +1383,19 @@ namespace WolfArena.UI.Tests
             Seg(cross, 1).EmitPressed();
             Assert.That(game.Settings["dynamic_crosshair"], Is.EqualTo(false), "FIXED");
             Assert.That(p.Selected, Is.EqualTo("dynamic_crosshair"), "a row's control selects the row");
-            Assert.That(p.PreviewText.Text, Is.EqualTo(MARKED + "FIXED[/color]  The ring keeps one size"));
+            Assert.That(p.PreviewText.Text, Is.EqualTo(MARKED + "FIXED[/color]  Keeps one size"));
             foreach (var k in new[] { "enemy_outline", "gunshot_alerts", "kill_badges" })
             {
                 Seg(p.Q("Toggle_" + k), 0).EmitPressed();
                 Assert.That(game.Settings[k], Is.EqualTo(false), k + " OFF");
                 Assert.That(p.Selected, Is.EqualTo(k), k + "'s row selected");
                 Assert.That(p.Info().Value, Is.EqualTo("OFF"), k + "'s value under the picture");
+            }
+            foreach (var (k, second, value, word) in new[] { ("team_names", 0, false, "HIDE"), ("kill_feed_full", 1, false, "SHORT"), ("scoreboard_hold", 1, true, "HOLD") })
+            {
+                Seg(p.Q("Toggle_" + k), second).EmitPressed();
+                Assert.That(game.Settings[k], Is.EqualTo(value), k + " " + word);
+                Assert.That((p.Selected, p.Info().Value), Is.EqualTo((k, word)), word + " under the picture");
             }
             foreach (var k in REMOVED_V12)
                 foreach (var prefix in new[] { "Row_", "Toggle_", "Colors_", "Choice_" })
@@ -1208,8 +1406,8 @@ namespace WolfArena.UI.Tests
             p.Process(SettingsPanel.SAVE_DELAY_S + 0.01);
             var saved = SavedSettings();
             foreach (var k in SettingsPanel.TAB_KEYS[8])
-                Assert.That(saved[k], Is.EqualTo(false), "saved: " + k);
-            // RESET on INFORMATION: its five back, not the removed settings a 1.13 file still has
+                Assert.That(saved[k], Is.EqualTo(k == "scoreboard_hold"), "saved: " + k);
+            // RESET on INFORMATION: its own back, not the removed settings a 1.13 file still has
             game.Settings["hit_marker"] = false;
             game.Settings["outline_color"] = 3L;
             p.AskReset();
@@ -1729,7 +1927,7 @@ namespace WolfArena.UI.Tests
             p.ShowTab(3);
             p.ShowTab(4);
             LeaveOutNewInUnity(p);
-            AssertPage(p, OnlineTree(), "settings ONLINE");
+            AssertPage(p, Readable(OnlineTree()), "settings ONLINE");
         }
 
         /// <summary>net_feature_check.gd _settings (the panel's half): ONLINE shows its settings, in TAB_KEYS' order, each
@@ -2032,9 +2230,9 @@ namespace WolfArena.UI.Tests
         public void InAMatchWithoutItsEditorTheHudPageSaysWhy()
         {
             var p = Open(inMatch: true);
-            var expected = Golden.Obj(Copy(PageTree("hud in a match 1280x720")));
+            var expected = Golden.Obj(Copy(Golden.Obj(G()["page_trees"])["hud in a match 1280x720"]));
             DropNode(expected, "Sub_HIT FEEDBACK");          // the owner's decision of 4 Dec: no HIT FEEDBACK sub-tab
-            ScreenTree.AssertNode(p, expected, "settings in a match", TIMED);
+            ScreenTree.AssertNode(p, ReadableTree(expected), "settings in a match", TIMED);
             Assert.That(p.Q("EditHud"), Is.Null, "no CUSTOM");
             Assert.That(p.Q<Label>("EditHudNote").text, Is.EqualTo("CUSTOM HUD: IN THE LOBBY"));
             Assert.That(p.Hint.text, Is.EqualTo(SettingsPanel.HUD_IN_MATCH_HINT));
@@ -2083,7 +2281,6 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.IsVisible(p.Pane), Is.False, "no preview");
             Assert.That(p.Hint.text, Is.Empty);
             Assert.That(SettingsPanel.TAB_KEYS[6], Is.Empty, "the page has no setting");
-            Assert.That(UiKit.Texture(SettingsPanel.PIC_DIR + "arena.png"), Is.Not.Null, "the settings picture arena.png is in the game");
             game.Settings["sens_general"] = 140L;
             Assert.That(files.Files.ContainsKey(GameState.SETTINGS_PATH), Is.False);
             Button(p, "EditHud").EmitPressed();         // no scene flow (a test, a scene on its own): only the save
@@ -2182,11 +2379,14 @@ namespace WolfArena.UI.Tests
             try
             {
                 SettingsPanel.DrawLayout = (ci, r) => seen.Add((ci, r, rec.Calls.Count));
-                SettingsPanel.DrawHudTile(rec, UiKit.Texture(SettingsPanel.PIC_DIR + "arena.png"));
-                AssertCalls(rec.Calls, calls, "the HUD tile");
+                SettingsPanel.DrawHudTile(rec);
+                int hall = rec.Calls.FindIndex(c => c.Op != "draw_rect" || rec.Calls.IndexOf(c) >= 3);
+                Assert.That(hall, Is.EqualTo(3), "an empty hall: its wall, its floor, the line between them");
+                calls.RemoveAt(0);          // (Godot's: a picture of its arena)
+                AssertCalls(rec.Calls.GetRange(hall, rec.Calls.Count - hall), calls, "the HUD tile");
                 Assert.That(seen.Count, Is.EqualTo(1), "draw_layout once");
                 Assert.That(seen[0].ci, Is.SameAs(rec), "on the tile's canvas");
-                Assert.That(seen[0].before, Is.EqualTo(1), "over the picture, under the frame");
+                Assert.That(seen[0].before, Is.EqualTo(3), "over the hall, under the frame");
                 AssertRect(seen[0].r, layoutRect, "draw_layout's rect");
                 // the tile's own drawing (its Draw): the same, at the size the layout gives it
                 seen.Clear();
@@ -2201,15 +2401,15 @@ namespace WolfArena.UI.Tests
             {
                 SettingsPanel.DrawLayout = null;
             }
-            // without the hud lane's drawing, and without the picture: a dark plate under the frame
+            // without the hud lane's drawing: the empty hall under the frame
             var bare = new RecordingCanvas { Size = size };
-            SettingsPanel.DrawHudTile(bare, null);
-            Assert.That(bare.Calls.Count, Is.EqualTo(4));
-            Assert.That(bare.Calls[0].Op, Is.EqualTo("draw_rect"));
-            AssertRect((Rect)bare.Calls[0]["rect"], layoutRect, "the plate");
-            Assert.That(bare.Calls[0]["color"], Is.EqualTo(new Color(0.14f, 0.12f, 0.15f)));
-            Assert.That(bare.Calls[0]["filled"], Is.EqualTo(true));
-            AssertCalls(bare.Calls.GetRange(1, 3), calls.GetRange(1, 3), "the frame and the tab");
+            SettingsPanel.DrawHudTile(bare);
+            Assert.That(bare.Calls.Count, Is.EqualTo(6));
+            var wall = (Rect)bare.Calls[0]["rect"];
+            var floor = (Rect)bare.Calls[1]["rect"];
+            AssertRect(new Rect(wall.x, wall.y, wall.width, wall.height + floor.height), layoutRect, "the hall's wall and floor");
+            Assert.That(floor.y, Is.EqualTo(wall.yMax).Within(1e-3f), "the floor under the wall");
+            AssertCalls(bare.Calls.GetRange(3, 3), calls, "the frame and the tab");
         }
 
         static void AssertRect(Rect port, Rect gold, string what)
@@ -2483,9 +2683,6 @@ namespace WolfArena.UI.Tests
                     UiKitTests.AssertColor(Seg(p.GraphicsChoice, i).GetThemeColor("font_color"), cols[i], pair.Key + " segment " + i + " font_color");
                     UiKitTests.AssertColor(Seg(p.GraphicsChoice, i).GetThemeColor("font_hover_color"), cols[i], pair.Key + " segment " + i + " font_hover_color");
                 }
-                var tiles = Golden.List(g["tiles_pressed"]);
-                for (int i = 0; i < tiles.Count; i++)
-                    Assert.That(Seg(p.GraphicsTiles, i).ButtonPressed, Is.EqualTo((bool)tiles[i]), pair.Key + " tile " + i);
             }
         }
 
@@ -2496,17 +2693,11 @@ namespace WolfArena.UI.Tests
             var p = Open();
             p.ShowTab(0);
             var gseg = p.GraphicsChoice;
-            var gtiles = p.GraphicsTiles;
             Assert.That(gseg.childCount, Is.EqualTo(5), "graphics: AUTO and the four levels");
-            Assert.That(gtiles.childCount, Is.EqualTo(4), "a picture tile for each level");
             Assert.That(UiLayout.IsVisible(p.SubTabs), Is.False, "DISPLAY has no sub-tabs");
             Assert.That(p.Q("Toggle_show_fps"), Is.Null, "no FPS counter row");
             Assert.That(p.Q("Toggle_vibration"), Is.Null, "no vibration row");
             Assert.That(p.Q("ClearCache"), Is.Null, "no cache row");
-            for (int i = 0; i < GameState.GRAPHICS_NAMES.Count; i++)
-                Assert.That(UiKit.Texture(SettingsPanel.PIC_DIR + "gfx_" + i + ".png"), Is.Not.Null, "the picture of " + GameState.GRAPHICS_NAMES[i]);
-            foreach (var pic in new[] { "map_turn.png", "map_north.png" })
-                Assert.That(UiKit.Texture(SettingsPanel.PIC_DIR + pic), Is.Not.Null, "the settings picture " + pic);
             p.OnGraphics(3);
             Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2));
             Assert.That(GV.Truthy(game.Settings["graphics_auto"]), Is.False, "picking HIGH turns AUTO off");
@@ -2519,17 +2710,17 @@ namespace WolfArena.UI.Tests
             Button(p.Question, "ConfirmOk").EmitPressed();
             Assert.That(p.Question, Is.Null);
             Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(3), "confirmed: EXTREME");
-            Assert.That(Seg(gseg, 4).ButtonPressed && Seg(gtiles, 3).ButtonPressed, Is.True, "its segment and its picture framed");
+            Assert.That(Seg(gseg, 4).ButtonPressed, Is.True, "its segment");
             p.OnGraphics(4);
             Assert.That(p.Question, Is.Null, "EXTREME picked by hand already: no question");
             p.OnGraphics(0);
             Assert.That(GV.Truthy(game.Settings["graphics_auto"]), Is.True);
             Assert.That(p.GraphicsNote.text, Is.EqualTo("AUTO picked EXTREME for this phone"), "AUTO names the level it picked");
-            Seg(gtiles, 1).EmitPressed();
-            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(1), "a picture tile picks its level (MEDIUM)");
+            Seg(gseg, 2).EmitPressed();
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(1), "a level's own button picks it (MEDIUM)");
             Assert.That(GV.Truthy(game.Settings["graphics_auto"]), Is.False, "AUTO off");
             Assert.That(Seg(gseg, 2).ButtonPressed, Is.True);
-            Assert.That(audio.Played, Does.Contain(("ui_select", -6.0)), "a tile's tap");
+            Assert.That(audio.Played, Does.Contain(("ui_select", -6.0)), "its tap");
             Assert.That(p.SaveLeft, Is.EqualTo(SettingsPanel.SAVE_DELAY_S), "saved a moment later");
         }
 
@@ -2618,7 +2809,7 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void TheMinimapTilesPickTheMinimap()
+        public void TheMinimapSwitchPicksTheMinimap()
         {
             var p = Open();
             p.ShowTab(0);
@@ -2628,17 +2819,6 @@ namespace WolfArena.UI.Tests
             Assert.That(GV.Truthy(game.Settings["minimap_turns"]), Is.False, "NORTH UP");
             Assert.That(p.MinimapNote.text, Is.EqualTo(SettingsPanel.MINIMAP_NOTES[1]));
             Assert.That(changes, Is.EqualTo(0), "the HUD's minimap reads it live");
-        }
-
-        /// <summary>The tile's caption shrinks (not below 11) until it fits the tile.</summary>
-        [Test]
-        public void ATilesCaptionShrinksToFit()
-        {
-            Assert.That(SettingsPanel.TileCaptionSize("LOW", 144f), Is.EqualTo(16));
-            int fs = SettingsPanel.TileCaptionSize("TURNS WITH VIEW", 40f);
-            Assert.That(fs, Is.EqualTo(11), "no smaller than 11");
-            int fit = SettingsPanel.TileCaptionSize("TURNS WITH VIEW", UiKit.StringWidth("semi", "TURNS WITH VIEW", 14));
-            Assert.That(fit, Is.EqualTo(14), "the largest size that fits");
         }
 
         // ------------------------------------------------------------------ changes, RESET, VIBRATION

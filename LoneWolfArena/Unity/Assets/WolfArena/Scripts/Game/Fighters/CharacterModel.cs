@@ -420,10 +420,11 @@ namespace WolfArena.Game
         /// <summary>on_jump(): the take-off.</summary>
         public void OnJump() => Locomotion.OnJump();
 
-        /// <summary>on_fire(): the gun up along the aim and a kick.</summary>
+        /// <summary>on_fire(): the gun up along the aim and a kick, the man's (his chest's) and the gun's own (StartKick).</summary>
         public void OnFire()
         {
             Locomotion.OnFire(Now());
+            StartKick();
             TellShot(false);
         }
 
@@ -538,6 +539,7 @@ namespace WolfArena.Game
             LookHead();
             if (bodyLook != null)
                 FitBody(Time.deltaTime);
+            KickFrame();
             HoldGun();
             if (!falling)
                 HealHands();

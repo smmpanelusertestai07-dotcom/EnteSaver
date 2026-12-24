@@ -52,6 +52,7 @@ namespace WolfArena.Game.Tests.World
             public Camera Camera { get; set; }
             public bool LineupOn { get; set; }
             public bool CameraOnWardrobe { get; set; }
+            public bool InMatchOn { get; set; }
         }
 
         GameObject parent;
@@ -235,6 +236,40 @@ namespace WolfArena.Game.Tests.World
             Assert.That(LobbyLook.Hall, Is.EqualTo(1f), "the next stage is as bright as ever");
         }
 
+        [Test]
+        public void AsTheOthersSeeHimInAMatchOnlyTheLightInHisClothesIsLeftAndIsAsDimAsThere()
+        {
+            CharacterModel model = CharacterModel.Create(parent.transform, "m_cheel", false);
+            var block = new MaterialPropertyBlock();
+            float Energy()
+            {
+                model.BodyRenderer.GetPropertyBlock(block);
+                return block.GetFloat("_EmissionEnergy");
+            }
+            Color edgeWas = Of(edge), poolWas = Of(pool), backWas = back.color;
+            float inAMatch = Looks.Of("m_cheel").Glow.Energy * CharacterModel.MATCH_GLOW;
+            LookFx fx = New(model);
+            fx.Wear(Looks.Of("m_cheel"), true);
+            Run(fx, 0.8f);
+            stage.InMatchOn = true;                     // (WARDROBE's eye)
+            Run(fx, LookFx.CUT_S + LookFx.AWAY_S);
+            Assert.That(fx.Playing, Is.False);
+            Assert.That(Energy(), Is.EqualTo(inAMatch).Within(1e-3f));
+            Assert.That(fx.Pieces.enabled || fx.Shadow.enabled, Is.False);
+            Assert.That(Of(edge), Is.EqualTo(edgeWas));
+            Assert.That(Of(pool), Is.EqualTo(poolWas));
+            Assert.That(back.color, Is.EqualTo(backWas));
+            Assert.That(LobbyLook.Hall, Is.EqualTo(1f));
+            back.intensity = 1.25f;                     // (the stage dims its own lamps)
+            Run(fx, 3f);
+            Assert.That(back.intensity, Is.EqualTo(1.25f), "which are the stage's meanwhile");
+            stage.InMatchOn = false;
+            Run(fx, 2f * LookFx.AWAY_S);
+            Assert.That(Energy(), Is.GreaterThan(1.5f * inAMatch), "and all of it is back");
+            Assert.That(Of(edge), Is.Not.EqualTo(edgeWas));
+            Assert.That(back.intensity, Is.Not.EqualTo(1.25f));
+        }
+
         // ---------------------------------------------------------------- small
 
         [Test]
@@ -389,7 +424,7 @@ namespace WolfArena.Game.Tests.World
                 }
                 for (int i = LookFrame.PIECES * 4; i < f.Corners.Length; i++)
                 {
-                    LookFrame.Corner c = f.Corners[i];              // (a big ring or a ribbon: a thin line)
+                    LookFrame.Corner c = f.Corners[i];              // (a big ring: a thin line)
                     if (c.Light.w > 0.05f && c.At.z > 0.02f)
                         Assert.That(Mathf.Abs(-c.At.x - head.x) < 0.11f && Mathf.Abs(c.At.y - head.y) < 0.14f, Is.False, $"{id} at {t:0.00} s: a line goes over his face");
                 }
@@ -448,10 +483,7 @@ namespace WolfArena.Game.Tests.World
             LookInfo look = Looks.Of(id);
             LookShow show = LookFx.ShowOf(look.Effect);
             var c = new GColor(show.Plate.r, show.Plate.g, show.Plate.b, 1f);
-            if (id == "phantom")
-                Assert.That(c, Is.EqualTo(Looks.VIOLET), "his alone");
-            else
-                Assert.That(Looks.LIGHTS, Does.Contain(c), id + ": the plate's colour");
+            Assert.That(Looks.LIGHTS, Does.Contain(c), id + ": the plate's colour");
             EachFrame(id, (fx, t) =>
             {
                 if (t < LookFx.REST_S)

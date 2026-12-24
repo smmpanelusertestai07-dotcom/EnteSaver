@@ -250,14 +250,15 @@ namespace WolfArena.Core.Rules.Tests
             }
         }
 
-        /// The table is where a look names the effect around it: the aura is NIGHT ALPHA's alone, every other look with a body of its
-        /// own has one of its own, and the looks of clothes over the common body have none.
+        /// The table is where a look names the effect around it: the aura is NIGHT ALPHA's alone, each of the four people of the
+        /// flooded town has one of their own, and the other looks have none.
         [Test]
         public void ALookNamesTheEffectAroundIt()
         {
             var effects = new Dictionary<string, string>
             {
-                [CharacterBundles.LEGENDARY_ID] = Looks.AURA, ["m_cheel"] = Looks.KITE,
+                [CharacterBundles.LEGENDARY_ID] = Looks.AURA, ["m_cheel"] = Looks.KITE, ["m_garaj"] = Looks.PUMP,
+                ["w_koel"] = Looks.RADIO, ["w_jugnu"] = Looks.LAMPS,
             };
             foreach (LookInfo l in Looks.All)
             {
@@ -284,10 +285,7 @@ namespace WolfArena.Core.Rules.Tests
                 if (l.Glow == null)
                     continue;
                 Assert.That(l.Body, Is.Not.Empty, l.Id + ": the picture of its light is a body's");
-                if (l.Id == "phantom")
-                    Assert.That(l.Glow.Color, Is.EqualTo(Looks.VIOLET), "his alone");
-                else
-                    Assert.That(Looks.LIGHTS, Does.Contain(l.Glow.Color), l.Id);
+                Assert.That(Looks.LIGHTS, Does.Contain(l.Glow.Color), l.Id);
                 Assert.That(l.Glow.Energy, Is.InRange(0.3f, 3f), l.Id);
                 Assert.That(l.Glow.Bands, Is.InRange(0f, 2f), l.Id);
                 Assert.That(l.Glow.Speed, Is.InRange(0f, 1f), l.Id);
