@@ -81,6 +81,14 @@ scripts/perf_governor.gd 524c5cd 48db2df   sp-fixnow (R6-2, weak phones): the 3D
   while it has no feature and a copy of the whole picture on every level from the first one on), and a smaller 3D picture is
   stretched smoothly at every size (m_UpscalingFilter Linear, Godot's bilinear; URP's own choice takes hard squares at exactly
   half of it). Neither changes a picture today. Test: ProjectSetupTests.cs (TheRendererMakesNoCopyThatNothingNeeds)
+  speed, the last step (24 Dec): what post.glsl does to every pixel of the finished 3D picture (srgb_to_linear, the filmic tone
+  map, linear_to_srgb, the contrast) is one fraction of the buffer's value here (WorldLook.hlsl WorldShortTone, WorldShort.cs),
+  fitted to it: within half a byte for every grey, a byte for every colour of a match, 1.3 for the lobby's most vivid ones; and
+  the way back to linear light, for the screen and for the interface laid over the picture (UiComposite.shader), another
+  (ShortCurve.hlsl), which gives each of the 256 numbers back as itself. The whole screen goes through both on every level with
+  the glow. Godot's own maths stay beside them (WorldPost, Glow.shader's FinishLong): WorldShort.On false draws with them. The
+  interface's depth buffer, which holds its masks alone, is not kept in memory (UiCompositor.MakeTarget). Tests:
+  WorldShortTests.cs, GlowPassTests.cs, UiCompositorTests.cs
   speed, the right level for a small phone (23 Dec): a phone sold with 4 GB reports 3.5 to 3.9, one with 3 GB 2.7 to 2.9, and
   Godot's device_level takes a level off only under 3. Here AUTO picks no level above what the phone can hold (Core.Rules
   PhoneHolds.Most: LOW under 3 GB or with a weak chip, MEDIUM up to 4.2 GB), neither as its guess (PerfGovernor.DeviceLevel)
