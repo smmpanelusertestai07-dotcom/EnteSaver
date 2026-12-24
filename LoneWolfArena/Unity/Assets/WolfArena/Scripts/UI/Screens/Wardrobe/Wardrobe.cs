@@ -370,7 +370,28 @@ namespace WolfArena.UI
                     items.Add(grid.AddChild(Tile(Kind, clip, group)));
             }
             UiKit.DragScroll(scroll, grid);        // a drag that starts on a card scrolls the items
+            BringUp(items.Find(i => i.ButtonPressed));
             UpdateInfo();
+        }
+
+        /// <summary>The shown item in sight as its list opens: the look a player wears may be one of the last. Once, as the list
+        /// is laid out: with its row in the middle, or as near to it as the list goes; a list that shows it already stays
+        /// where it is, and from then on it is the player's.</summary>
+        void BringUp(UiButton item)
+        {
+            if (item == null)
+                return;
+            UiScroll list = scroll;
+            EventCallback<GeometryChangedEvent> laidOut = null;
+            laidOut = _ =>
+            {
+                item.UnregisterCallback(laidOut);
+                Rect at = item.layout;
+                float high = list.layout.height, from = list.ScrollVertical;
+                if (at.yMin < from || at.yMax > from + high)
+                    list.ScrollVertical = at.center.y - high * 0.5f;
+            };
+            item.RegisterCallback(laidOut);
         }
 
         void RedrawItems()
