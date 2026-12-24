@@ -729,8 +729,8 @@ NEW IN UNITY, no Godot source: THE SIGN AND THE NAME
   and .meta files are the first game's. The sign lies inside the launcher's safe zone (264 of 432 points, round).
   Tests: Tests/Editor/ProjectSetupIconsTests.cs (their sums), Tests/UI/UiArtTests.cs (Differ).
 """
-LICENCE_LINES = """  Not copied either: the sign and the name (Icons/, Resources/Boot/boot_splash.png, UI/emblem.png, UI/logo.png). Made
-  for this game by tools/mark/mark.py from our own drawing: ours.
+LICENCE_ENTRY = """Resources/Boot/boot_splash.png, Resources/Art/UI/emblem.png, Resources/Art/UI/logo.png and Icons/ - the sign and the name
+  Made for this game by tools/mark/mark.py from our own drawing: ours.
 """
 
 
@@ -772,9 +772,9 @@ def told(mark, data):
          (r"music\), Resources/Boot/boot_splash\.png\n", "music)\n", False),
          (r"; the boot splash: tools/media/make_icon\.py\)", ")", False),
          (r"the logo and the \w+ emblem,", "the logo and the emblem,", False),
-         *([] if LICENCE_LINES.split("\n")[0] in mark.text(LICENCES) else
-           [(r"(  PICTURES\. Copied unchanged from the Godot game \(assets/ui, assets/textures\)\.\n(?:  \S[^\n]*\n)*)",
-             r"\1" + LICENCE_LINES, True)]))
+         # an entry of its own, the last of what ships: each folder of pictures has one that begins with it (LicencesTests)
+         *([] if LICENCE_ENTRY.split("\n")[0] in mark.text(LICENCES) else
+           [(r"\n\nNOT SHIPPED \(", "\n\n" + LICENCE_ENTRY + "\nNOT SHIPPED (", True)]))
     out[NOTE] = NOTE_TEXT
     # the website counts a picture as its own first drawing by its sum: signed, it still is that one
     if mark.own_drawing and mark.site.get("share-1200x630.jpg", {}).get("drawn") == mark.own_drawing:
