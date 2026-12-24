@@ -305,6 +305,53 @@ test('the camera sees over a low wall, the gun does not: the cover check from th
   assert.equal(match.shots[0].what, C.WHAT.MAP);
 });
 
+/** Moves o along x at depth z until the gun's own line to the point under a's crosshair touches it and the crosshair's does not. */
+function besideTheSight(match, a, o, z) {
+  const sight = { what: 0, t: 0, box: -1, wall: -1, victim: -1, zone: -1 }, gun = { ...sight };
+  const rig = C.aimRig(match.world, a, C.newRig()), m = C.muzzle(a, { x: 0, y: 0, z: 0 });
+  for (let x = -1.2; x <= 1.2; x += 0.01) {
+    o.m.body.place(x, o.m.body.y, z);
+    C.traceShot(match, a, rig.ox, rig.oy, rig.oz, rig.dx, rig.dy, rig.dz, 50, -1, sight);
+    if (sight.victim === o.slot) continue;
+    const tx = rig.ox + rig.dx * sight.t - m.x, ty = rig.oy + rig.dy * sight.t - m.y, tz = rig.oz + rig.dz * sight.t - m.z;
+    const l = Math.hypot(tx, ty, tz);
+    C.traceShot(match, a, m.x, m.y, m.z, tx / l, ty / l, tz / l, l - 0.12, -1, gun);
+    if (gun.victim === o.slot) return sight;
+  }
+  return null;
+}
+
+test('a bullet hits who is under the crosshair: a man beside it is not hit for standing in the gun\'s own line', () => {
+  const match = makeMatch([box(0, 2, -12, 8, 2, 0.1)]);          // a wall behind him
+  const a = addFighter(match, 0, 0, 0, 0, 'sniper');             // (with its sight up it has no spread)
+  const b = addFighter(match, 1, 0, -4, Math.PI);
+  a.ads = true;
+  aimAt(match, a, { x: 0, y: 1.2, z: -11.9 });
+  const seen = besideTheSight(match, a, b, -4);
+  assert.ok(seen, 'he stands in the gun\'s line, beside the crosshair');
+  assert.equal(seen.what, C.WHAT.MAP);
+  assert.ok(C.tryFire(match, a, -1, false));
+  assert.equal(match.hits.length, 0);
+  assert.equal(b.hp, 200);
+  assert.equal(match.shots[0].what, C.WHAT.MAP);
+});
+
+test('two men in line: the one under the crosshair is hit, not the one the gun\'s own line touches first', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0, 'sniper');
+  const b = addFighter(match, 1, 0, -4, Math.PI);
+  const c = addFighter(match, 1, 0, -12, Math.PI);
+  b.m.body.place(6, b.m.body.y, -4);                             // (out of the way while the crosshair goes onto c)
+  a.ads = true;
+  aimAt(match, a, point(c, 'chest'));
+  const seen = besideTheSight(match, a, b, -4);
+  assert.ok(seen, 'he stands in the gun\'s line, beside the crosshair');
+  assert.equal(seen.victim, c.slot);
+  assert.ok(C.tryFire(match, a, -1, false));
+  assert.deepEqual(match.hits.map((h) => h.victim), [c.slot]);
+  assert.equal(b.hp, 200);
+});
+
 test('lag compensation: the shot meets the target where the shooter saw it', () => {
   const match = makeMatch();
   const a = addFighter(match, 0, 0, 0, 0);

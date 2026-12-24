@@ -152,6 +152,8 @@ namespace WolfArena.Game
         protected double thinkLock = -1.0;
 
         static readonly List<FighterBase> group = new List<FighterBase>();
+        /// What stops a bullet on its way from the gun to the point under the crosshair.
+        static readonly int CoverMask = FighterRules.COVER_RAY_MEETS_FIGHTERS ? Layers.HitscanMask : Layers.CamMask;
 
         readonly List<WeaponState> weapons = new List<WeaponState>(3);
         int current;
@@ -1225,9 +1227,9 @@ namespace WolfArena.Game
                     float md = toEnd.magnitude;
                     if (md > 0.3f)
                     {
-                        // Cover between the gun and that point stops the shot; the target's own other hit zones don't
-                        // (the gun sits lower than the crosshair: a head on the crosshair is hit).
-                        if (Trace(muzzle, toEnd / md, md - 0.12f, Layers.HitscanMask, out RaycastHit res2) && res2.collider != res.collider)
+                        // Cover between the gun and that point stops the shot: the map and the walls (CoverMask), no man who
+                        // stands in the gun's own line beside the crosshair (the gun sits lower than it and to its side).
+                        if (Trace(muzzle, toEnd / md, md - 0.12f, CoverMask, out RaycastHit res2) && res2.collider != res.collider)
                         {
                             FighterBase owner2 = HitZone.OwnerOf(res2.collider);
                             if (owner2 == null || owner2 != HitZone.OwnerOf(res.collider))

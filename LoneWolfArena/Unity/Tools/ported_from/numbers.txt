@@ -1,0 +1,5 @@
+# The numbers of the fight, the walk and the round (lane numbers, 24 Dec): "<path> <pin> <the file's last commit at the pin>",
+# then what of it differs here on purpose and where. The guns, the speeds, the bots and the break changed in the Godot files
+# themselves (scripts/weapons.gd, weapon_state.gd, fighter.gd, bot.gd, round_rules.gd): they stay the source, the match server's
+# numbers (server/match/src/core/gen) come from them, and the goldens hold the C# to them. UNITY ONLY marks the rest.
+scripts/fighter.gd e54f2ce2 09a26717   _perform_shot's check of the way from the gun: Scripts/Game/Fighters/FighterBase.cs (CoverMask), the match server's combat.js. UNITY ONLY: that way is checked against the map and the walls alone (FighterRules.COVER_RAY_MEETS_FIGHTERS false), so a bullet hits who is under the crosshair; in the Godot game a fighter in the gun's own line stopped it too

@@ -883,19 +883,20 @@ test('a whole 1 v 1 through the room: picks, rounds, the result, the store\'s ro
   const { host, room } = makeRoom();
   const [a, b] = join(room, 2);
   ready([a, b]);
-  let guard = 0;
+  let guard = 0, aim = null;
   while (room.match.phase !== PHASE.END && guard++ < 60 * 60 * 20) {
     const m = room.match;
     if (m.phase === PHASE.PREP && m.picker !== NONE && m.gun === 255) [a, b][m.picker].send({ type: CT.PICK, gun: m.round === 1 ? 0 : 1 });
     if (m.phase === PHASE.FIGHT && m.fighters[1].alive && m.tick - m.phaseStart === 30) {
       // the room's own damage path: slot 1 goes down to a's gun
       m.fighters[1].hp = 1;
-      const f0 = m.fighters[0];
-      f0.m.body.place(m.fighters[1].m.body.x + 3, 0, m.fighters[1].m.body.z);
+      const f0 = m.fighters[0], v = m.fighters[1].m.body;
+      f0.m.body.place(v.x + 3, 0, v.z);
+      aim = aimAt(room, 0, v.x, v.y + 1.2, v.z);
     }
     play(host, room, [a, b], 1, (ph) => {
-      if (ph !== a || room.match.phase !== PHASE.FIGHT) return {};
-      return { buttons: BTN.FIRE, yaw: -Math.PI / 2 + Math.PI, pitch: -0.15 };
+      if (ph !== a || room.match.phase !== PHASE.FIGHT || !aim) return {};
+      return { buttons: BTN.FIRE, ...aim };
     });
   }
   assert.equal(room.match.phase, PHASE.END);

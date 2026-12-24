@@ -370,6 +370,40 @@ namespace WolfArena.Game.Tests
                 "through its own head");
         }
 
+        /// The gun sits lower than the eyes and to their right, so its own line to the point under the crosshair can touch a man
+        /// whom the crosshair passes: he is not hit for standing there (FighterRules.COVER_RAY_MEETS_FIGHTERS).
+        [Test]
+        public void AManBesideTheCrosshairIsNotHitForStandingInTheGunsOwnLine()
+        {
+            Player p = arena.Player;
+            Bot b = BotAhead(3f);
+            p.HoldFire = false;
+            var hits = RecordHits();
+            Vector3 eye = p.EyePosition(), gun = p.MuzzlePosition();
+            bool between = false;
+            for (float z = -1f; z <= 1f && !between; z += 0.01f)
+            {
+                b.Place(map.SpawnA + Vector3.right * 3f + Vector3.forward * z);
+                Physics.SyncTransforms();
+                Assert.That(p.Trace(eye, Vector3.right, 60f, Layers.HitscanMask, out RaycastHit seen), Is.True, "something ends the hall");
+                if (HitZone.OwnerOf(seen.collider) != null)
+                    continue;
+                Vector3 way = seen.point - gun;
+                between = p.Trace(gun, way.normalized, way.magnitude - 0.12f, Layers.HitscanMask, out RaycastHit first)
+                    && HitZone.OwnerOf(first.collider) == b;
+            }
+            Assert.That(between, Is.True, "he stands in the gun's line, beside the crosshair");
+            Assert.That(ShootAt(eye + Vector3.right * 10f), Is.True);
+            Assert.That(hits, Is.Empty);
+            Assert.That(b.Hp, Is.EqualTo(200f));
+            Assert.That(p.Stats.Shots, Is.EqualTo(1));
+
+            // and with the crosshair on him he is
+            Assert.That(ShootAt(b.ChestPosition()), Is.True);
+            Assert.That(hits.Count, Is.EqualTo(1));
+            Assert.That(b.Hp, Is.EqualTo(176f));
+        }
+
         [Test]
         public void ThreeHeadshotsKillTheLastTakingWhatWasLeft()
         {
