@@ -17,15 +17,38 @@ on:
         type: choice
         options: ["", "solo", "solo,squad,br", "no"]
         default: ""
+      # (these five are filled in by LoneWolfArena/tools/ci/speedlab/lab.py, which starts the job "speedlab" below)
+      speedlab:
+        description: "Only the game's own speed test on real phones of a phone lab: the lab's names of the phones, with commas. Empty: not this"
+        type: string
+        default: ""
+      app_link:
+        description: "speedlab: the private https link to a test build of the game (masked, never printed)"
+        type: string
+        default: ""
+      app_sha256:
+        description: "speedlab: that file's SHA-256"
+        type: string
+        default: ""
+      results_key:
+        description: "speedlab: the RSA public key (PEM, in base64) that the results are encrypted with (masked)"
+        type: string
+        default: ""
+      rounds:
+        description: "speedlab: how many times the test runs on each phone (2: the second time on a warm phone)"
+        type: choice
+        options: ["1", "2"]
+        default: "1"
 
 permissions:
   contents: read
 
-# A newer push to the same branch / PR supersedes the running check. A rehearsal of the match host's kit (below) runs
-# beside it, in a group of its own.
+# A newer push to the same branch / PR supersedes the running check. A rehearsal of the match host's kit and a speed test in
+# the phone lab (both below) run beside it, each in a group of its own. The next speed test waits for the end of the last: it
+# never stops it, for its phones would count as used all the same.
 concurrency:
-  group: lonewolf-arena-${{ github.ref }}-${{ inputs.rehearsal != '' && 'rehearsal' || 'ci' }}
-  cancel-in-progress: true
+  group: lonewolf-arena-${{ github.ref }}-${{ inputs.speedlab != '' && 'speedlab' || inputs.rehearsal != '' && 'rehearsal' || 'ci' }}
+  cancel-in-progress: ${{ inputs.speedlab == '' }}
 
 jobs:
   # The Godot game's job below takes 49 minutes and reads nothing of LoneWolfArena/Unity: it does not run for a pull
@@ -33,7 +56,7 @@ jobs:
   # The test world's job runs only for a change of server/world, server/house, server/match, server/src or this file.
   # (tools/qa/test_workflow.py runs this script with a stand-in for gh.)
   changes:
-    if: github.event_name != 'workflow_dispatch' || inputs.rehearsal == ''
+    if: github.event_name != 'workflow_dispatch' || (inputs.rehearsal == '' && inputs.speedlab == '')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -223,7 +246,7 @@ jobs:
   # a lane's machine. Some read the game's own files too (numbers in its scripts, the Unity goldens'
   # motion vectors), so they run on every change of the game, beside the emulator's job.
   server:
-    if: github.event_name != 'workflow_dispatch' || inputs.rehearsal == ''
+    if: github.event_name != 'workflow_dispatch' || (inputs.rehearsal == '' && inputs.speedlab == '')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -293,7 +316,7 @@ jobs:
   # rounds some of them to the next float (GVecTests' angle, angle_to and signed_angle_to rows).
   # When the lanes move to a newer Ubuntu, remake the goldens there (make_core.gd) and move this too.
   unity_free:
-    if: github.event_name != 'workflow_dispatch' || inputs.rehearsal == ''
+    if: github.event_name != 'workflow_dispatch' || (inputs.rehearsal == '' && inputs.speedlab == '')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -339,7 +362,7 @@ jobs:
   # calls is this repository, the archives of the packages and the stores of the images. The commit it runs is the one
   # it was started for. Afterwards the machine is thrown away, and with it the Docker and the SSH that it has lost.
   match_host:
-    if: github.event_name == 'workflow_dispatch' && inputs.rehearsal != ''
+    if: github.event_name == 'workflow_dispatch' && inputs.rehearsal != '' && inputs.speedlab == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     defaults:
@@ -361,3 +384,166 @@ jobs:
         env:
           LOAD: ${{ inputs.rehearsal }}
         run: house/rehearsal.sh "$GITHUB_SHA" "$LOAD"
+
+  # By hand only: the game's own SPEED TEST on real phones of a phone lab, on all the asked ones at once. Our side of it is
+  # LoneWolfArena/tools/ci/speedlab/lab.py, which starts this job, waits for it and opens the results. The small app that is
+  # built here (same folder) starts the test inside our game, waits for its end and brings back its lines and two pictures.
+  # THIS LOG IS PUBLIC. It says which phones, finished or not, and sizes. The app's address and the key for the results are
+  # masked before anything else and never printed. What the lab's own programs say, and all the results, leave this machine
+  # encrypted: only the one who started the run can open them. The lab's key is the one secret that a job of this file reads;
+  # one step has it, in a folder that goes away with the step.
+  speedlab:
+    if: github.event_name == 'workflow_dispatch' && inputs.speedlab != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: The inputs, masked before anything else
+        run: |
+          # (out of the event's own file: an expression of this file would print them above the step)
+          ask() { jq -r --arg name "$1" '.inputs[$name] // ""' "$GITHUB_EVENT_PATH" | tr -d '[:space:]'; }
+          LINK="$(ask app_link)"
+          KEY="$(ask results_key)"
+          rest="${LINK#*://}"
+          for hidden in "$LINK" "$KEY" "$rest" "${rest%%/*}" "${rest#*/}"; do
+            # (GitHub reads %25 as %; and a mask of a letter or two would only black out the log)
+            [ "${#hidden}" -lt 6 ] || echo "::add-mask::${hidden//'%'/%25}"
+          done
+          no() { echo "::error::$1"; exit 1; }
+          PHONES="$(ask speedlab)"
+          ROUNDS="$(ask rounds)"
+          an_address='^https://[^"\\]+$'
+          [[ "$PHONES" =~ ^[A-Za-z0-9_.-]+(,[A-Za-z0-9_.-]+){0,4}$ ]] || no "speedlab: one to five names of phones, with commas"
+          [[ "$ROUNDS" =~ ^[12]$ ]] || no "rounds: 1 or 2"
+          [[ "$(ask app_sha256)" =~ ^[0-9a-f]{64}$ ]] || no "app_sha256: 64 digits of 0-9 and a-f"
+          [[ "$LINK" =~ $an_address ]] || no "app_link: no https address"
+          # (the key is tried now in the way the results are encrypted at the end: a wrong one stops the run before a phone is used)
+          printf '%s' "$KEY" | base64 -d > "$RUNNER_TEMP/results_key" 2> /dev/null || true
+          head -c 64 /dev/zero | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/results_key" -pkeyopt rsa_padding_mode:oaep -out /dev/null 2> /dev/null \
+            || { rm -f "$RUNNER_TEMP/results_key"; no "results_key: not the base64 of an RSA public key"; }
+          # (what stands here is printed above every later step)
+          { echo "PHONES=$PHONES"; echo "ROUNDS=$ROUNDS"; } >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          # The driver, and the file with the game's own packages; the whole repository is large.
+          sparse-checkout: |
+            LoneWolfArena/tools/ci/speedlab
+            LoneWolfArena/Unity/Assets/WolfArena/Scripts/Core
+
+      - name: The app, fetched without a word, and only our own game
+        run: |
+          # The address goes into the program's standard input (no list of processes has it), and nothing it says is printed.
+          jq -r '"url = \"" + (.inputs.app_link | gsub("\\s"; "")) + "\""' "$GITHUB_EVENT_PATH" \
+            | curl --config - --globoff --fail --silent --location --proto '=https' --proto-redir '=https' --retry 3 --max-time 900 -o "$RUNNER_TEMP/game.apk" > /dev/null 2>&1 \
+            || { echo "::error::the app could not be fetched"; exit 1; }
+          echo "$(jq -r '.inputs.app_sha256' "$GITHUB_EVENT_PATH")  $RUNNER_TEMP/game.apk" | sha256sum -c --quiet - > /dev/null 2>&1 \
+            || { echo "::error::what lies at the address is another file: its SHA-256 is not app_sha256"; exit 1; }
+          aapt2="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
+          "$aapt2" dump badging "$RUNNER_TEMP/game.apk" > "$RUNNER_TEMP/game.txt" 2> /dev/null || true
+          # (any other package is refused here: the game's own ones stand in its BuildInfo.cs)
+          python3 LoneWolfArena/tools/ci/speedlab/job.py app "$RUNNER_TEMP/game.txt" LoneWolfArena/Unity/Assets/WolfArena/Scripts/Core/BuildInfo.cs > "$RUNNER_TEMP/game.name"
+          echo "a test build of our own game, $(du -h "$RUNNER_TEMP/game.apk" | cut -f1)"
+
+      - name: The driver, tested and built
+        working-directory: LoneWolfArena/tools/ci/speedlab
+        run: |
+          # (only what this machine lacks of the two; yes stops with SIGPIPE once sdkmanager is done)
+          for part in "platforms;android-35" "build-tools;36.0.0"; do
+            [ -d "$ANDROID_HOME/${part/;//}" ] || { yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$part" > /dev/null || true; }
+          done
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-8.14.3-bin.zip
+          # (the SHA-256 that Gradle publishes for this file)
+          echo "bd71102213493060956ec229d946beee57158dbd89d0e62b91bca0fa2c5f3531  $RUNNER_TEMP/gradle.zip" | sha256sum -c --quiet -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          # (three tries: the libraries' public servers turn a machine away for a while when many ask from its address)
+          for pause in 60 90 0; do
+            JAVA_HOME="$JAVA_HOME_17_X64" "$RUNNER_TEMP/gradle-8.14.3/bin/gradle" --no-daemon -q testDebugUnitTest assembleDebug assembleDebugAndroidTest && break
+            [ "$pause" -gt 0 ] || exit 1
+            sleep "$pause"
+          done
+          du -h app/build/outputs/apk/debug/*.apk app/build/outputs/apk/androidTest/debug/*.apk
+
+      - name: The phones of the lab, and the test on all of them at once
+        env:
+          LAB_KEY: ${{ secrets.GCP_TESTLAB_KEY }}
+        run: |
+          no() { echo "::error::$1"; exit 1; }
+          [ -n "$LAB_KEY" ] || no "this repository has no key for the phone lab"
+          # The key is written once, into a folder for this user alone, where the lab's programs keep their copy of it too. The
+          # folder goes away with this step, however the step ends.
+          umask 077
+          CLOUDSDK_CONFIG="$(mktemp -d "$RUNNER_TEMP/lab.XXXXXXXX")"
+          export CLOUDSDK_CONFIG
+          trap 'rm -rf "$CLOUDSDK_CONFIG"' EXIT
+          printf '%s' "$LAB_KEY" > "$CLOUDSDK_CONFIG/key.json"
+          unset LAB_KEY
+          { read -r PROJECT; read -r MAIL; } < <(jq -r '.project_id, .client_email' "$CLOUDSDK_CONFIG/key.json" 2> /dev/null) || no "the lab's key is not the file it should be"
+          echo "::add-mask::$PROJECT"
+          echo "::add-mask::$MAIL"
+          # From here on all that the lab's programs say goes into this file, which goes home with the results.
+          R="$RUNNER_TEMP/speedlab"
+          L="$R/lab.txt"
+          mkdir -p "$R/phones"
+          gcloud auth activate-service-account --key-file "$CLOUDSDK_CONFIG/key.json" --quiet >> "$L" 2>&1 || no "the lab does not take its key"
+          gcloud config set project "$PROJECT" --quiet >> "$L" 2>&1 || no "the lab does not know its project"
+          gcloud services enable testing.googleapis.com toolresults.googleapis.com --quiet >> "$L" 2>&1 || true   # (they are on since the first visit)
+          gcloud firebase test android models list --format=json > "$R/models.json" 2>> "$L" || no "the lab does not say which phones it has"
+          J=LoneWolfArena/tools/ci/speedlab/job.py
+          python3 "$J" phones "$R/models.json" "$PHONES" "$RUNNER_TEMP/game.txt" "$RUNNER_TEMP/devices.txt"
+          devices=()
+          while read -r device; do devices+=(--device "$device"); done < "$RUNNER_TEMP/devices.txt"
+          NAME="speedlab-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          D=LoneWolfArena/tools/ci/speedlab/app/build/outputs/apk
+          # The lab installs the game beside the driver itself. No video, no measuring by the lab and no account: all three
+          # would take their part of the phone while the game measures. The longest wait of the driver (300 s a round) ends
+          # before the lab's limit, so that its files come back in any case; and where the lab has a phone for us only much
+          # later, the run is called off after 40 minutes, and the other phones' results are fetched.
+          code=0
+          timeout --signal=INT --kill-after=60 40m \
+            gcloud firebase test android run --type instrumentation --app "$D/debug/app-debug.apk" --test "$D/androidTest/debug/app-debug-androidTest.apk" \
+            --additional-apks "$RUNNER_TEMP/game.apk" "${devices[@]}" --environment-variables "game=$(cat "$RUNNER_TEMP/game.name"),rounds=$ROUNDS,wait=300" \
+            --directories-to-pull /sdcard/Android/data/org.lonewolf.speedlab/files --timeout "$((2 + 6 * ROUNDS))m" --results-dir "$NAME" \
+            --no-record-video --no-performance-metrics --no-auto-google-login --num-flaky-test-attempts 0 --quiet >> "$L" 2>&1 || code=$?
+          case "$code" in
+            0 | 10) echo "the lab is done" ;;
+            124) echo "the lab had not finished after 40 minutes: called off" ;;
+            *) echo "the lab ended with code $code (its own words are in the results)" ;;
+          esac
+          if grep -qiE 'TEST_QUOTA_EXCEEDED|not enough test quota' "$L"; then echo "::warning::the lab's free runs of today do not reach for so many phones"; fi
+          BUCKET="$(sed -nE '/storage\/browser\//{s#.*storage/browser/([^/]+)/.*#\1#p;q}' "$L")"
+          if [ -n "$BUCKET" ]; then
+            echo "::add-mask::$BUCKET"
+            # (without the apps, which lie there too)
+            gsutil -m -q rsync -r -x '.*\.apk$' "gs://$BUCKET/$NAME" "$R/phones" >> "$L" 2>&1 || echo "not every file came back"
+          fi
+          python3 "$J" done "$R/phones" "$RUNNER_TEMP/devices.txt"
+
+      - name: The results, encrypted
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP"
+          [ -d speedlab ] && [ -s results_key ] || { echo "there are no results"; exit 0; }
+          # A random word locks the results, the public key locks the word. The word is text: openssl reads one line of its file,
+          # and a line end among raw bytes would have cut it short.
+          umask 077
+          openssl rand -hex 32 > word
+          tar -cz speedlab | openssl enc -aes-256-cbc -pbkdf2 -salt -pass file:word -out speedlab.data
+          openssl pkeyutl -encrypt -pubin -inkey results_key -pkeyopt rsa_padding_mode:oaep -in word -out speedlab.key
+          rm -rf word speedlab
+          echo "encrypted: $(du -h speedlab.data | cut -f1)"
+
+      - name: The encrypted results, for one day
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: speedlab-results
+          path: |
+            ${{ runner.temp }}/speedlab.data
+            ${{ runner.temp }}/speedlab.key
+          if-no-files-found: ignore
+          retention-days: 1
