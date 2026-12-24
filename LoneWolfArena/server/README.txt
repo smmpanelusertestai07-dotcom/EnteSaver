@@ -16,7 +16,7 @@ FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the two crons: the sweep every 5 minutes, and the notes
                              cron at minutes 3, 8, .. 58 (THE INBOX below; src/notify.js NOTES_CRON)
-  migrations/0001..0024      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0025      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
                              (MONEY SAFETY below), 0016_money_v3.sql the columns of MONEY V3
@@ -34,7 +34,8 @@ FILES
                              setting support is off), 0023_site.sql the public website's numbers
                              per day (SITE.txt; only wa-site writes them), 0024_searches.sql how
                              many searched for a quick match and what came of it (src/match.js
-                             SEARCHES COUNTED).
+                             SEARCHES COUNTED), 0025_phones.sql which accounts a phone has had
+                             (src/restore.js).
                              Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
@@ -55,10 +56,11 @@ FILES
                              and GET /v1/gift/limits (what the account can send now)
   src/giftrules.js           what an account may send as gifts (only coins it bought) and the
                              gift waits' edges; constants only, so wa-admin can use it too
-  src/restore.js             restore after a reinstall
+  src/restore.js             restore after a reinstall, and which accounts a phone has had
   src/iphash.js              the IP as a keyed hash (HMAC-SHA256 under the Worker secret IP_KEY):
                              all that the per-IP counters (new accounts, restore look-ups,
-                             SUPPORT messages) keep
+                             SUPPORT messages) keep; and the code of a phone (table phones), under
+                             the same secret and a label of its own
   src/reports.js             REPORT A PLAYER (REPORTS below): its two routes, what the server
                              decides by itself, the hourly upkeep
   src/notify.js              THE INBOX (below): the texts, the note statements the coin moves
@@ -110,7 +112,8 @@ FILES
                              D1 database of its own (diag/README.txt)
   backup/                    Worker "wa-backup": the weekly copy of the money database (which it
                              only reads) into a D1 database of its own, and the crash database's
-                             retention (backup/README.txt)
+                             retention; tools/outside.mjs, a sealed copy for a place outside
+                             (backup/README.txt)
   watch/                     Worker "wa-watch": looks every five minutes whether everything answers
                              and the coins fit the ledger, writes to the owner when not, and counts
                              the day's totals at midnight. It only reads the databases of the others
@@ -309,6 +312,9 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      numbers are not kept (SITE.txt).
      0024 (search_slots, a new table only) comes before the match servers: without it the searches are
      not counted (the log says so), and every one goes on.
+     0025 (phones, a new table only) comes before the wa-api that writes it: without it POST
+     /v1/restore/save and /v1/restore/forget answer 500 "server" (the phones ask again later), and
+     the panel's DELETE an error; every other call works.
   3. First, once: set the secret IP_KEY (32 random bytes, base64) on wa-api before deploying this
      version (from LoneWolfArena/server; one line: node hands the new key straight to wrangler,
      which reads it from the pipe, so it is never on the screen, in the clipboard or in the shell
@@ -319,11 +325,13 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      again) or for which account (its message says how to name it), the key went nowhere. Then
        npx wrangler secret list
      must name IP_KEY (it shows names only). Never in a file, [vars] or a chat; nobody needs to
-     keep it (it is never typed again), and a new one (after a leak: the same line) only starts
-     each IP's counts of the day afresh. It keys the hash that is all the per-IP counters
-     keep of an IP (PRIVACY below). Without it this wa-api makes no new account, answers no
-     restore look-up and takes no SUPPORT message (500 "server"; the log says "IP_KEY is not
-     set"); everything else works.
+     keep it (it is never typed again). A new one (the same line) only after a leak: it starts each
+     IP's counts of the day afresh, and it gives every phone a new code (table phones), so which
+     accounts a phone had before is not found again. It keys the hash that is all the per-IP
+     counters keep of an IP, and that code (PRIVACY below). Without it this wa-api makes no new
+     account, answers no restore look-up and takes no SUPPORT message (500 "server"; the log says
+     "IP_KEY is not set"), and it writes down no phone; everything else works, the reinstall copies
+     too.
      On the day of the deploy each IP's counts start afresh: the rows of the wa-api before match
      nothing now, and the cron deletes them within 2 days. Not migrated; to drop them at
      once (it only starts the day's counts afresh once more), a few minutes after the deploy
@@ -362,8 +370,10 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
          ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by"
      and on again (the default, 10) with
        npx wrangler d1 execute wolf-arena --remote --command "DELETE FROM config WHERE k = 'withdraw_min_bought'"
-     THE WAY BACK: npx wrangler rollback (in server/ for wa-api, in server/admin/ for wa-admin;
-     without a version id it goes back to the version before) works with 0009 in place: the
+     THE WAY BACK: npx wrangler rollback <the version that ran before the deploy: npx wrangler
+     deployments status names it> (in server/ for wa-api, in server/admin/ for wa-admin). Never
+     without the version: a secret put makes one of its own, and the version before the newest may
+     be the same new code. It works with 0009 in place: the
      wa-api and wa-admin before it pass all their tests on that schema (0009 only adds a column
      with a default; the database itself is never rolled back). While the old wa-api runs, no
      withdrawal needs a purchase, and the orders it pays and the restores it makes do not add to
@@ -428,6 +438,10 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
     withdraw_restore_wait_h   WITHDRAWAL WAIT AFTER RESTORE: for that many hours (0 to 720) after
                               RESTORE COINS moved coins into an account, its withdrawal requests
                               are refused: 403 "off" {what: "withdraw", why: "restored", until}.
+    paid_restore_wait_h       PAID ROOM WAIT AFTER RESTORE: for that many hours (0 to 720) after
+                              RESTORE COINS an account makes and joins no paid room: 403
+                              "moved_wait" {until, msg}. A room it is in goes on, and so do free
+                              matches (SERVER.txt /v1/t/create, AFTER RESTORE COINS).
     recovery_keyed            KEYED RECOVERY CODES: new and renewed codes are kept with REC_KEY.
                               Set REC_KEY first: without a usable one the codes stay in the plain
                               form (the log says so once).
@@ -606,8 +620,8 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
 
 THE INBOX (NOTES step N1a: wa-api src/notify.js, migration 0018_notify.sql; the runtime setting
 notes, OFF by default; deployed only on the owner's go)
-  What it is: a list of short messages to one player about his own money, kept 30 days, that the
-  game shows on an INBOX page (the games' INBOX page is not built yet: it is the next client step).
+  What it is: a list of short messages to one player about his own money, kept 30 days, that the new
+  game shows on its page INBOX (the Godot versions have none: for them nothing changes).
   Each message is written by the same batch that made the coin move it tells of, with that move's
   own FROM and WHERE, so it exists exactly when the move does; a refused or repeated move writes
   none. Messages to everybody (note_casts) are for the panel's NOTIFY page, which is not built
@@ -1006,6 +1020,11 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
   KV (parts of 20 MiB and a manifest, written by pack.sh); the page's pictures and fonts are in the
   Worker itself (dl/site/, about 750 KB).
 
+  A PRIVATE TEST, OR THE PUBLIC RELEASE: the version of the build on offer says which, and nothing has
+  to be switched (SERVER.txt DOWNLOAD SITE). With a plain version above 1.14.1, the old game's last one,
+  the page is the public release's: it says that a new game can have bugs and where to tell us, and
+  nothing of a private test. So this wa-dl is deployed before such a build is published.
+
   THE LINK: TOKEN is a Worker secret, 32 to 128 of A-Z a-z 0-9 _ -, never written in a file. The
   first wa-dl had it as a plain variable ([vars]) in a wrangler.toml outside the repository: the
   secret gets THE SAME VALUE, so every link already shared keeps working; then delete that old
@@ -1205,6 +1224,11 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
                  REPORT_RULES' pooled flags are never looser than AC_RULES' FLAG.
     API_LIMITS   wa-api: RATE, RATE_WINDOW_S, NEW_ACCOUNTS_PER_IP (src/limits.js). The Godot game
                  calls the same wa-api: a value under the public one is stricter for every phone.
+                 A mobile company puts thousands of phones behind one address: from the first public
+                 day on NEW_ACCOUNTS_PER_IP is 300, only while WELCOME BONUS (signup_bonus) is 0, and
+                 wa-watch gets the same number as PER_ADDRESS (watch/README.txt SETTINGS). How often
+                 one address may ask for a reinstall copy is not in it: RESTORE_FINDS_PER_IP,
+                 src/config.js.
   The ban ladder (1 day, 7 days, for good) stays public: the Privacy Notice states it.
   THE BREAKER: many players banned for one reason within a short time mean a broken build, not
   cheaters. It then lifts those bans, and that reason only kicks for a while (src/match.js
@@ -1295,6 +1319,12 @@ PRIVACY
     signatures, codes and restore blobs are never logged.
   - A restore blob is encrypted on the phone: the server cannot read it, and find answers only the
     blob (never the account), the same 404 for an unknown and a closed account.
+  - Which accounts a phone has had (table phones, for coins that stayed behind after a reinstall): a
+    code of the phone under the secret IP_KEY (HMAC-SHA256 of the look-up id its reinstall copy is
+    filed under, never that id), the player IDs, the first and the last day; at most 5 phones a
+    player. DELETE MY DATA deletes every row of his phones, the panel's DELETE those of the account;
+    no backup copy has them, no call and no log line tells them. The published Privacy page has to
+    say so before this wa-api is live (DEPLOY_MONEY_V3.txt step 2).
   - The relay's own log lines have no IP, key, code or account id (a line when an account uses up
     its daily budget, when RELAY_LIMITS cannot be read, when an alarm run fails or when the hub
     does not answer), and Workers Logs keep no invocation logs; that its log events carry no

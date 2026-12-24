@@ -88,6 +88,8 @@
   Dotnet/WolfArena.TestWorldBuild.Tests, Tools/build_apk.sh --test-world), which has two switches, one for each side that
   never sees the other: ServerConfig.TestWorld and RelayConfig.TestWorld; and the text with its world's address
   (TestWorldAddress.*, BuildInfo.TestWorldResource: a secret) is never anywhere under Assets.
+- THE NAME OF THE GRIEVANCE OFFICER (officers_name_problems): a person's, and the repository is public. The text with it
+  (LegalOfficer.*, Login.OFFICER_RESOURCE), which a release alone carries, is never anywhere under Assets.
 - Packages: only from Unity (built in, or the registry https://packages.unity.com): no scopedRegistries,
   every manifest dependency a plain version (no git URL, file: path or tarball), every packages-lock.json
   entry built in or from that registry; no Unity service, analytics, cloud or AI package at any depth
@@ -568,6 +570,17 @@ def live_test_switch_problems(root):
 def test_world_switch_problems(root):
     """The test-world build's define, its two switches (the server's and the relay's) and its world's address."""
     return one_build_problems(root, TEST_WORLD_BUILD)
+
+
+LEGAL_OFFICER = "LegalOfficer"   # Login.OFFICER_RESOURCE: the grievance officer's name, which a release carries (ReleaseMode)
+
+
+def officers_name_problems(root):
+    """The text with the grievance officer's name is in no folder of the project: the release mode writes it for one release."""
+    return ["%s: the grievance officer's name is a person's and never in the project (the release mode writes it for a release "
+            "and takes it away after)" % os.path.relpath(os.path.join(base, name), root)
+            for base, dirs, files in walk(os.path.join(root, "Assets")) for name in sorted(files)
+            if name.split(".", 1)[0] == LEGAL_OFFICER]
 
 
 def shipped_versions(text, field):
@@ -1352,7 +1365,7 @@ def main():
     for line in release_keys_problems(ROOT):
         problem(line)
     for check in (json_types_problems, manifest_value_problems, url_problems, hardening_problems, release_switch_problems,
-                  live_test_switch_problems, test_world_switch_problems):
+                  live_test_switch_problems, test_world_switch_problems, officers_name_problems):
         for line in check(ROOT):
             problem(line)
     for line in godot_version_problems(ROOT) + release_table_problems(ROOT) + port_map_problems(ROOT):

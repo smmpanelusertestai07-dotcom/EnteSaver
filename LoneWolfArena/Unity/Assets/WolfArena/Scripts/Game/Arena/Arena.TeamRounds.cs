@@ -138,6 +138,7 @@ namespace WolfArena.Game
                 Play("victory_sting", 0.0);
             else if (winTeam >= 0)
                 Play("defeat_sting", 0.0);
+            keptPick.Write();                   // (everyone stands still now)
         }
 
         // _conclude (the team's): the match is over (phase END): the team with more rounds wins (Arena.Winner: the player,

@@ -117,9 +117,10 @@ THE ORDER
                                and no paid room takes a fee; the rest of the game goes on. On again, and all is
                                as before. (ROOM PASS stays on: with it off this host gives nobody his seat in a
                                running match again.)
-  - A new version of wa-match is bad: cd match && npx wrangler rollback, to the version before. Matches that go
-    on keep the version they began with, as at a deploy (11).
-  - All of it away from wa-api: npx wrangler rollback, to the version noted in step 1.
+  - A new version of wa-match is bad: cd match && npx wrangler rollback <the version before it: npx wrangler
+    deployments list, the last one is what runs now>. Matches that go on keep the version they began with, as at
+    a deploy (11). Never without the version: a secret put since then is a version of its own.
+  - All of it away from wa-api: npx wrangler rollback <the version noted in step 1>.
   - A key was seen by somebody: new ones for both, step 5 again, but only while no match goes on
     (match_cf_rooms 0, until the look says 0 rooms), and right after each other: with another key a player
     cannot come back to his match, and a changed secret is a new version, for which Cloudflare waits 5 minutes
@@ -158,7 +159,7 @@ THE ORDER
     matches a day                             20      100      300    1,000
     dollars a month on top of the 5            0        1       15       32
   With 1,000 rooms a day (for paid rooms a quarter more) this host costs at most about 3.00 dollars a day, and
-  5.30 if every one of them were a 4 v 4 as long as the rules let a match last (25 minutes); the rounding adds
+  5.20 if every one of them were a 4 v 4 as long as the rules let a match last (25 minutes); the rounding adds
   less than 13 dollars to a month. The brake (2 c) ends that too. Its 25 dollars are reached with about 750
   matches of 1 v 1 a day, all month long: raise it in time, for friends and chat stop with it.
 

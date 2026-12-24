@@ -91,6 +91,8 @@ namespace WolfArena.UI.Tests
         public bool RequestsAllowed() => Allowed && GV.Truthy(game.Settings.Get("friend_requests", true));
         public bool FriendChangesKept() => Kept;
         public string WaitingFor() => Waiting;
+        public bool Accepted;
+        public bool ChallengeAccepted() => Accepted;
 
         public bool Invite(string id)
         {
@@ -231,6 +233,17 @@ namespace WolfArena.UI.Tests
             if (JoinWhy == "")
                 CodeStateNow = "asking";
             return JoinWhy;
+        }
+
+        public bool CodeQuietNow;
+        public bool CodeQuiet() => CodeQuietNow;
+        public int CodeCancels;
+
+        public void CancelGroupCode()
+        {
+            CodeCancels++;
+            CodeStateNow = "";
+            CodeQuietNow = false;
         }
 
         public GDict AnswerCodeAsk(string id, bool accept)

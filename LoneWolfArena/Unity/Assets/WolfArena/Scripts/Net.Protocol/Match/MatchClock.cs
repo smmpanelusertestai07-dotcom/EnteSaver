@@ -1360,7 +1360,7 @@ namespace WolfArena.Net.Protocol.Match
 
         /// THE FRAME'S OWN TIME. The screen shows the frames evenly (vsync), but the phone reads its clock in each a little
         /// sooner or later, a millisecond or two: a picture placed by the time as read would tremble by that much of its way
-        /// (4.6 m/s: half a centimetre a millisecond). So the time of a frame is where the frames before say it is: a frame's
+        /// (4.05 m/s: 4 mm a millisecond). So the time of a frame is where the frames before say it is: a frame's
         /// length (FrameLength: what the last SteadyFrames say) on from the last, or several (frames left out), drawn by
         /// SteadyPull of the way toward the time as read, less SteadyDev deviations, so that the ticks due by then were given;
         /// never past the time as read. A reading farther off than SteadyFar of a frame is passed over, the third in a row

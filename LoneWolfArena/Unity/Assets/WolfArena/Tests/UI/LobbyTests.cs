@@ -1590,7 +1590,7 @@ namespace WolfArena.UI.Tests
         /// The menus tour's walk through the lobby's SETTINGS (Tests/Tour/Shots/MenusTour.Settings.cs, after
         /// tests/shots_menus.gd) with its three Android backs, each a Lobby.GoBack with the lobby's search layer kept
         /// over the panel as every frame keeps it: back answers EXTREME's question and keeps the panel and the graphics
-        /// as they were; back closes the Privacy Notice, not the panel; back with nothing over the panel saves and
+        /// as they were; back closes the Privacy Policy, not the panel; back with nothing over the panel saves and
         /// closes it and asks nothing (settings_panel.gd _notification: the question, then the page, then the panel).
         /// The tour reaches these backs only where SETTINGS opens from the gear in a tour run; this walk holds them
         /// wherever the lobby is built.
@@ -1623,17 +1623,17 @@ namespace WolfArena.UI.Tests
             Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2), "back closes the question: EXTREME not applied");
             Assert.That(view.Dialogs.Modal, Is.Null, "no quit question over the panel");
 
-            // ACCOUNT: the Privacy Notice opens over the settings
+            // ACCOUNT: the Privacy Policy opens over the settings
             Button(sp, "Menu_ACCOUNT").EmitPressed();
             Frames(view, 0.4);
             Assert.That(sp.Q("PlayerIdValue"), Is.Not.Null, "ACCOUNT: the player ID");
             Button(sp, "PrivacyLink").EmitPressed();
             Frames(view, 0.5);
-            Assert.That(UiKit.Child(sp, "Sheet")?.Q("DocScroll"), Is.Not.Null, "the Privacy Notice opens over the settings");
+            Assert.That(UiKit.Child(sp, "Sheet")?.Q("DocScroll"), Is.Not.Null, "the Privacy Policy opens over the settings");
             view.GoBack();
             Frames(view, 0.4);
-            Assert.That(UiKit.Child(sp, "Sheet"), Is.Null, "back closes the Privacy Notice, not the settings");
-            Assert.That(view.FindSettings(), Is.SameAs(sp), "back closes the Privacy Notice, not the settings");
+            Assert.That(UiKit.Child(sp, "Sheet"), Is.Null, "back closes the Privacy Policy, not the settings");
+            Assert.That(view.FindSettings(), Is.SameAs(sp), "back closes the Privacy Policy, not the settings");
             Assert.That(view.Dialogs.Modal, Is.Null, "no quit question over the panel");
 
             // DELETE MY DATA's question and its CANCEL, HOW TO PLAY and its X, as the tour goes on
@@ -1785,6 +1785,77 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Dialogs.Modal, Is.Null, "no PLAY WITHOUT INTERNET stand-in page");
             view.OpenFriends("friends");
             Assert.That(view.Dialogs.Modal, Is.Not.Null, "FRIENDS' stand-in page still opens");
+        }
+
+        [Test]
+        public void APageThePlayerClosesFades_OneThatIsReplacedDoesNot()
+        {
+            var view = Make();
+            LobbyDialogs d = view.Dialogs;
+            d.OpenPage("FRIENDS");
+            d.Back();
+            Assert.That((d.Modal, d.Going), Is.EqualTo(((VisualElement)null, (VisualElement)null)), "no fade unless the scene asks for it");
+            d.PagesFade = true;
+            int closed = 0;
+            d.ModalClosed += () => closed++;
+
+            d.OpenPage("FRIENDS");
+            VisualElement page = d.Modal;
+            d.Back();
+            Assert.That((d.Modal, closed, d.Going), Is.EqualTo(((VisualElement)null, 1, page)), "closed at once, and it fades");
+            Assert.That((view.Q("Modal"), view.Bare()), Is.EqualTo(((VisualElement)null, true)), "nobody takes it for an open one");
+            VisualElement over = view.Q("PageGoesOver");
+            Assert.That((view.IndexOf(over), over.pickingMode), Is.EqualTo((view.IndexOf(page) + 1, PickingMode.Position)), "it takes the touches");
+            d.Step(0.04);
+            Assert.That(page.style.opacity.value, Is.EqualTo(0.6f).Within(1e-4f));
+            d.Step(3.0);
+            Assert.That(page.style.opacity.value, Is.EqualTo(0.1f).Within(1e-4f), "a long frame is not the whole fade");
+            d.Step(0.02);
+            Assert.That((page.parent, over.parent, d.Going), Is.EqualTo(((VisualElement)null, (VisualElement)null, (VisualElement)null)), "gone");
+
+            d.OpenPage("FRIENDS");
+            d.Back();
+            page = d.Going;
+            d.OpenModal("A POPUP");
+            Assert.That((d.Going, page.parent), Is.EqualTo(((VisualElement)null, (VisualElement)null)), "something else opens: it is gone");
+            d.Back();
+            Assert.That(d.Going, Is.Null, "a popup never fades");
+
+            d.Host(new VisualElement(), () => d.OpenPage("THE LIST IT CAME FROM"));
+            d.Back();
+            Assert.That((d.Modal != null, d.Going), Is.EqualTo((true, (VisualElement)null)), "its way back opened another page");
+            view.CloseLayers();
+            Assert.That((d.Modal, d.Going), Is.EqualTo(((VisualElement)null, (VisualElement)null)), "a match was found: nothing fades");
+        }
+
+        [Test]
+        public void ATapOnTheHeroIsShortAndStill()
+        {
+            const float F = 1f / 30f;
+            var at = new Vector2(600f, 400f);
+            // the finger is down for `frames` frames and goes `across` pixels meanwhile, on a screen of `px` pixels a canvas pixel
+            bool Tap(int frames, float across, float px = 1f)
+            {
+                var tap = new LobbyTap();
+                Assert.That(tap.Step(HeroDrag.NONE, Vector2.zero, px, F), Is.False, "no finger");
+                for (int i = 0; i < frames; i++)
+                    Assert.That(tap.Step(3, at + new Vector2(across * i / Math.Max(frames - 1, 1), 0f), px, F), Is.False, "still down");
+                bool tapped = tap.Step(HeroDrag.NONE, Vector2.zero, px, F);
+                Assert.That(tap.At, Is.EqualTo(at), "where it went down");
+                Assert.That(tap.Step(HeroDrag.NONE, Vector2.zero, px, F), Is.False, "once");
+                return tapped;
+            }
+            Assert.That(Tap(1, 0f), Is.True, "down and up in the next frame");
+            Assert.That(Tap(7, 0f), Is.True, "0.23 s");
+            Assert.That(Tap(9, 0f), Is.False, "0.3 s: held");
+            Assert.That(Tap(4, 11f), Is.True, "11 px");
+            Assert.That(Tap(4, 13f), Is.False, "13 px: a drag");
+            Assert.That(Tap(4, 17f, 1.5f), Is.True, "a finer screen: 11 canvas pixels");
+            Assert.That(Tap(4, 19f, 1.5f), Is.False, "13 canvas pixels");
+            var two = new LobbyTap();
+            two.Step(1, at, 1f, F);
+            Assert.That(two.Step(2, at + Vector2.one * 50f, 1f, F), Is.True, "gone, and another finger there in the same frame");
+            Assert.That(two.At, Is.EqualTo(at + Vector2.one * 50f), "the new one is followed");
         }
     }
 }

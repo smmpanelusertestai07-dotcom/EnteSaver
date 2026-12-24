@@ -2,6 +2,8 @@
 // how the late answer about a picture's parts finds it, how many lines a match has, and that a normal picture costs nothing.
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
+using System.Threading;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
@@ -28,6 +30,49 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(w.Parts(133.0, 120.12, 12.0, 0.0, 3.0), Is.EqualTo(
                 "SLOWFRAME 134 ms: cpu 120.1 wait 3.0 draw 12.0 gpu -, garbage 1, FIGHT 45.2 s, TeamArena, with heat, screen rate"));
             Assert.That(w.Parts(133.0, 120.12, 12.0, 0.0), Is.Null, "told once");
+        }
+
+        /// <summary>A picture can hang because the phone gave the game's thread no core: neither its parts nor a mark say so.</summary>
+        [Test]
+        public void ALineSaysHowLongThePhoneHadNoCoreFree()
+        {
+            string Told(double noCore)
+            {
+                var w = new SlowFrameRules();
+                w.Long(60.2, 0, 0, "FIGHT", 3.0, "Arena", noCore);
+                return w.Parts(60.0, 30.0, 9.0, 11.0, 2.0);
+            }
+            Assert.That(Told(28.4), Is.EqualTo("SLOWFRAME 60 ms: cpu 30.0 wait 2.0 draw 9.0 gpu 11.0, no core 28, garbage 0, FIGHT 3.0 s, Arena, with -"));
+            const string without = "SLOWFRAME 60 ms: cpu 30.0 wait 2.0 draw 9.0 gpu 11.0, garbage 0, FIGHT 3.0 s, Arena, with -";
+            Assert.That(Told(0.0), Is.EqualTo(without));
+            Assert.That(Told(0.4), Is.EqualTo(without), "hardly any");
+        }
+
+        /// <summary>The kernel's line about a thread: its ns at work, its ns ready without a core, its turns. Read the same in
+        /// every language of the phone.</summary>
+        [Test]
+        [SetCulture("de-DE")]
+        public void TheKernelsLineIsReadRight()
+        {
+            double Of(string line) => SlowFrameRules.NoCore(Encoding.ASCII.GetBytes(line), line.Length);
+            Assert.That(Of("1234567890 28400000 57\n"), Is.EqualTo(28.4).Within(1e-9));
+            Assert.That(Of("0 0 0\n"), Is.Zero, "a kernel that does not count");
+            Assert.That(Of("987654321012345 123456789012345 99999999\n"), Is.EqualTo(123456789.012345).Within(1e-5), "after days");
+            foreach (string other in new[] { "", " ", "1234", "1234 ", "1234 x 5", "a 2 3", "-1 5 3" })
+                Assert.That(Of(other), Is.LessThan(0.0), "'" + other + "'");
+            Assert.That(SlowFrameRules.NoCore(Encoding.ASCII.GetBytes("7 5000000 1\n999"), 4), Is.EqualTo(50e-6).Within(1e-12), "no more than was read");
+        }
+
+        [Test]
+        public void TheMemoryIsToldAtAMatchsEnd()
+        {
+            var phone = new SpeedPhone { AppMb = 812.4, EngineMb = 402.0, DriverMb = 188.0, FreeMb = 640.0, MemoryMb = 3700.0 };
+            Assert.That(SlowFrameRules.Memory("TeamArena", phone),
+                Is.EqualTo("SLOWFRAME memory TeamArena: app 812, engine 402, driver 188, free 640 of 3700 MB"));
+            phone.AppMb = phone.DriverMb = -1.0;
+            phone.MemoryLow = true;
+            Assert.That(SlowFrameRules.Memory("Arena", phone),
+                Is.EqualTo("SLOWFRAME memory Arena: app -, engine 402, driver -, free 640 of 3700 MB (SHORT)"));
         }
 
         [Test]
@@ -119,7 +164,7 @@ namespace WolfArena.Core.Rules.Tests
             FrameMarks.Set(FrameMarks.Heat);
             FrameMarks.Set(FrameMarks.Sweep);
             FrameMarks.Set(FrameMarks.BotWay);
-            var text = new System.Text.StringBuilder();
+            var text = new StringBuilder();
             FrameMarks.Write(FrameMarks.Take(), text);
             Assert.That(text.ToString(), Is.EqualTo("heat, bot way, sweep"));
             Assert.That(FrameMarks.Now, Is.Zero, "taken: the next picture starts afresh");
@@ -128,7 +173,7 @@ namespace WolfArena.Core.Rules.Tests
                 FrameMarks.Heat, FrameMarks.Network, FrameMarks.Call, FrameMarks.ScreenRate, FrameMarks.Memory, FrameMarks.Level,
                 FrameMarks.Size3D, FrameMarks.Picture, FrameMarks.Sound, FrameMarks.Asset, FrameMarks.Page, FrameMarks.BotWay,
                 FrameMarks.Save, FrameMarks.Log, FrameMarks.Server, FrameMarks.Sweep, FrameMarks.Wall, FrameMarks.Blast,
-                FrameMarks.Fall,
+                FrameMarks.Fall, FrameMarks.Signature, FrameMarks.MapPicture,
             };
             Assert.That(all, Has.Length.EqualTo(FrameMarks.Count));
             var names = new List<string>();
@@ -143,6 +188,23 @@ namespace WolfArena.Core.Rules.Tests
             text.Clear();
             FrameMarks.Write(FrameMarks.Wall | FrameMarks.Blast | FrameMarks.Fall, text);
             Assert.That(text.ToString(), Is.EqualTo("wall, blast, fall"));
+            text.Clear();
+            FrameMarks.Write(FrameMarks.Signature | FrameMarks.MapPicture, text);
+            Assert.That(text.ToString(), Is.EqualTo("signature, map picture"));
+        }
+
+        /// <summary>A file written beside the picture (Server/FileJobs) holds none up: its mark is not the picture's.</summary>
+        [Test]
+        public void AMarkFromAnotherThreadIsNotThePictures()
+        {
+            FrameMarks.Take();
+            FrameMarks.Set(FrameMarks.Page);
+            var beside = new Thread(() => FrameMarks.Set(FrameMarks.Save));
+            beside.Start();
+            Assert.That(beside.Join(20000), Is.True);
+            Assert.That(FrameMarks.Take(), Is.EqualTo(FrameMarks.Page));
+            FrameMarks.Set(FrameMarks.Save);
+            Assert.That(FrameMarks.Take(), Is.EqualTo(FrameMarks.Save), "a file written in the picture");
         }
 
         [Test]

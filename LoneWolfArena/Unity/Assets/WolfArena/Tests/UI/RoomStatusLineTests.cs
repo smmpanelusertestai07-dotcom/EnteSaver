@@ -48,6 +48,28 @@ namespace WolfArena.UI.Tests
             Assert.That(b.Rooms.NoteText, Is.EqualTo("ENTRY FEE: A NOTE"));
         }
 
+        /// The friend says yes: until the match is there the page says so, and no more that it waits for his answer.
+        [Test]
+        public void AnAcceptedChallengeSaysThatTheMatchIsBeingStarted()
+        {
+            PhoneLobby b = room.LobbyOf(room.B);
+            b.Open("rooms");
+            room.A.C.Invited += _ => { };
+            Assert.That(room.B.C.Invite(room.A.Id), Is.True);
+            room.Until(() => room.A.C.AnswerWaiting(), "the challenge is there", 3.0);
+            Assert.That(b.Rooms.NoteText, Is.EqualTo("WAITING FOR LEADA TO ACCEPT..."));
+            Assert.That(room.B.C.ChallengeAccepted(), Is.False);
+            room.A.C.Answer(true);
+            room.Until(() => room.B.C.ChallengeAccepted(), "his yes is there", 3.0);
+            room.Run(0.5);
+            Assert.That(b.Rooms.NoteText, Is.EqualTo("LEADA ACCEPTED. STARTING THE MATCH..."));
+            Assert.That(room.B.C.WaitingFor(), Is.EqualTo("LEADA"), "still this phone's one challenge");
+            room.B.C.CancelInvite();
+            room.Run(0.5);
+            Assert.That(room.B.C.ChallengeAccepted(), Is.False);
+            Assert.That(b.Rooms.NoteText, Is.EqualTo(""));
+        }
+
         /// The same on the room's own page, over what the room says while its host is alone in it.
         [Test]
         public void AChallengeThatWaitsIsSaidOnTheRoomsPage()

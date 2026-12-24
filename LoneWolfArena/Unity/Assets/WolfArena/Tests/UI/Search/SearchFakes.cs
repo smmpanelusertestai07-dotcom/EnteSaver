@@ -125,6 +125,11 @@ namespace WolfArena.UI.Tests
 
         public bool Bare => Dialogs.Modal == null && !Covered;
 
+        public bool Uncovered => Bare;
+
+        /// The match card asked for its scene: the lobby is on its way out.
+        public bool Leaving { get; set; }
+
         public void JoinInvite(GDict card) => Joins.Add(card);
 
         /// The toasts as "text | caption".

@@ -129,6 +129,8 @@ older read none of them: OLD GAMES below)
     paid_rooms_day_max 100                     0..1000 (the paid rooms one account may make in 24
                                                hours; it may join twice as many; 0 = no limit; not
                                                in cfg)
+    paid_restore_wait_h 0                      0..720 (hours after RESTORE COINS before the account
+                                               makes or joins a paid room; 0 = no wait; not in cfg)
 - What they close (src/index.js; checked before the body is read and before the caller is checked):
     paid      POST /v1/t/create, /v1/t/<tid>/join, /invite, /start
     buy       POST /v1/buy
@@ -260,7 +262,7 @@ POST /v1/hello {pk, name, ver}       -> {id, coins, win_coins, bought, fresh, re
        Without a usable IP_KEY (not set, or not 32 bytes in base64) a NEW account fails closed: 500
        "server", nothing written, and the log says why (never the IP); accounts that exist are not
        affected. There is no fallback key: every isolate counts with the one secret key. A new
-       IP_KEY starts each IP's counts of the day afresh.
+       IP_KEY starts each IP's counts of the day afresh (and gives each phone a new code: RESTORE).
      - At most cfg.max_accounts accounts in all (a private test; default 100). Closed accounts count
        too (one that a recovery closed keeps its place). A NEW account past that is
        403 "server_full" (an account made before is never refused). The game then sends nothing
@@ -306,6 +308,12 @@ POST /v1/t/create {code, name, size, fee, rules, public, pw, app?, integrity?}  
      - ROOMS A DAY: at most paid_rooms_day_max (100) rooms made by one account in 24 hours, whatever
        became of them, then 429 "slow" {what: "paid_rooms"}; counted inside the INSERT, so two
        creates at once cannot pass it together.
+     - AFTER RESTORE COINS: for paid_restore_wait_h hours (default 0: no wait; not in cfg) after RESTORE
+       COINS moved an account into this one it makes and, below, joins no paid room: 403 "moved_wait"
+       {until (unix ms), msg}, checked inside the INSERT; nothing is written. Every restore counts,
+       whatever it brought, as for a withdrawal. A room it is in goes on (a repeated join answers ok),
+       and leave, cancel, kick, START and free matches are never refused for it. RESTORE COINS itself
+       waits for a room: 409 "busy" (POST /v1/recover).
 GET  /v1/t/<tid>                     -> {t: CARD + {state, started, ended, pot, outcome, deadline},
                                           players: [{id, name, team, st, prize}],
                                           me: {st, team, prize} | null}
@@ -328,6 +336,8 @@ POST /v1/t/<tid>/join {app?, integrity?}  [paid]
      - Entry fees a day: at most twice paid_rooms_day_max (200) paid by one account in 24 hours, the
        ones given back included, then 429 "slow" {what: "paid_rooms"} and nothing is paid. Leave,
        cancel, START and the end of a match are never refused for it.
+     - After RESTORE COINS: 403 "moved_wait" {until, msg} for paid_restore_wait_h hours, as on create, and
+       nothing is paid; one who left a room before the restore waits too before he joins it again.
      - PAID ROOMS ACROSS APPS: a player joins a paid room only with the same app. A join from the
        Unity game into a challenge of the Godot game is always HTTP 409 with the body {"ok": false,
        "err": "other_app", "error": "other_app"} and pays nothing (no entry, no ledger row): its
@@ -335,7 +345,7 @@ POST /v1/t/<tid>/join {app?, integrity?}  [paid]
        game gets the same answer while the runtime setting paid_same_app is on (default OFF;
        wa-admin SETTINGS, THE GAME: PAID ROOMS: SAME APP ONLY). A member's repeated join still
        answers ok; 404 "none" comes first, then "other_app", then "off" (ONLINE MATCHES CLOSED),
-       then busy / state / full / coins.
+       then busy / state / full / moved_wait / coins.
        Challenges made before 0019 read as "godot" (every create before it came from a Godot
        version). A phone sees the app before it pays: every card has it (`app` in GET /v1/t/open,
        GET /v1/t/<tid> and the invites of GET /v1/lobby). The Unity game reads "err" like every
@@ -733,10 +743,14 @@ GIFTS (the spectator's SEND COINS; the contract's part E; src/gift.js)
   DELETE: the same phone's new account has the same id, and the old rows stay for the books.)
 
 RESTORE AFTER A REINSTALL (the contract's part D; src/restore.js)
-- A reinstall wipes the app's storage and with it the account's key. Before that, the phone leaves
-  the key here, encrypted on the phone with a key only that phone can make again; both that key and
-  the look-up id `dev` come from the phone's own install-independent id (OS.get_unique_id()). After
-  a reinstall the phone asks for its blob by `dev`, decrypts it and is the same account again.
+- A reinstall wipes the app's storage: the account's key and the player's progress. Before that, the
+  phone leaves a copy of the progress here (its name, its look, its level and its counts of matches,
+  wins and kills; never the key), encrypted on the phone with a key only that phone can make again;
+  both that key and the look-up id `dev` come from the phone's own install-independent id
+  (OS.get_unique_id()). After a reinstall the phone makes a new key, so it is a new account with a
+  new player ID: it asks for its blob by `dev`, decrypts it, and the new profile takes name, look,
+  level and counts from it (WELCOME BACK). The coins stay with the old player ID until its recovery
+  code moves them (POST /v1/recover).
     POST /v1/restore/save   (signed)   {dev: 64 lowercase hex, blob: base64, 4..8192 characters} -> {}
     POST /v1/restore/find   (unsigned) {dev} -> {blob} | 404 "none" | 429 "rate"
     POST /v1/restore/forget (signed)   {} -> {}
@@ -745,10 +759,21 @@ RESTORE AFTER A REINSTALL (the contract's part D; src/restore.js)
   replaces the account's older row and takes over the phone's).
 - find answers only {blob} (no account id, no name), and the same 404 "none" for "no such dev" and
   "its account is closed". It is unsigned (a fresh install has no key yet), so it is counted per IP
-  and IST day (RESTORE_FINDS_PER_IP, then 429 "rate"; as new accounts are: only a keyed hash of the
-  IP with the day, as a counter of its own, "restore" in place of "accounts"; the cron deletes those
-  rows after 2 days; without IP_KEY find answers 500 "server" and reads nothing). A recovery that
-  closes an account deletes its row; forget (DELETE MY DATA) deletes it. A blob is never logged.
+  and IST day: RESTORE_FINDS_PER_IP, then 429 "rate". That is far more than the new accounts of one
+  IP: a mobile company puts thousands of phones behind one, and each fresh install asks. What is kept
+  is what new accounts keep: a keyed hash of the IP with the day, as a counter of its own ("restore"
+  in place of "accounts"); the cron deletes those rows after 2 days; without IP_KEY find answers 500
+  "server" and reads nothing. A recovery that closes an account deletes its row; forget (DELETE MY
+  DATA) deletes it. A blob is never logged.
+- WHICH ACCOUNTS A PHONE HAS HAD (table phones, migration 0025). After a reinstall the phone has a new
+  account and the coins of the one before stay behind; this shows that the two were on one phone. A
+  save also writes (phone, pid, first, last): phone = the hex HMAC-SHA256, under the Worker secret
+  IP_KEY, of "wolf-arena/phone/v1|" + dev (src/iphash.js phoneCode), never dev itself; first and last
+  in unix ms, last written at most once a day. At most PHONES_MAX phones an account, its first ones.
+  Without a usable IP_KEY nothing of it is written and the save is as good as ever; a new IP_KEY gives
+  each phone a new code. RESTORE COINS leaves the rows. forget deletes every row of the phones its
+  account, or one whose coins moved to it, was on; the panel's DELETE deletes the account's. No call
+  answers any of it, and no backup copy has it.
 
 COIN HISTORY (GET /v1/tx reason; src/pay.js REASONS: one entry per ledger kind)
   start "Welcome coins" | daily "Daily coins" | bonus "Welcome bonus" (d < 0: "Welcome bonus taken
@@ -844,7 +869,7 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   same D1 batch (one transaction) as the balance change; a challenge settles once (a state guard in
   the same batch), so a repeat can never pay twice.
 
-TABLES (migrations/0001..0024, applied in order; D1 runs each file as one batch; what 0014-0018 add,
+TABLES (migrations/0001..0025, applied in order; D1 runs each file as one batch; what 0014-0018 add,
 the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBOX, is in server/README.txt)
   accounts     id, pk, name, ver, coins, win_coins, paid_coins, last_ts, rate_win, rate_n, created,
                seen, daily_day, rec_hash, closed, closed_at, moved_to, op, blocked (0007),
@@ -856,8 +881,8 @@ the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBO
                prize, op
   ledger       n, pid, d, pd, w, kind, ref, at, bal, note
   ip_days      h (a keyed hash of an IP with its counter and day: hello, IP_KEY; the comment in
-               0001, a salted SHA-256, is from before src/iphash.js), day, n, op (the counter's name
-               stands before it, but in the rows of new accounts: src/iphash.js WHOSE ROW IT IS)
+               0001, a salted SHA-256, is from before src/iphash.js), day, n, op (the last call's token:
+               bare for a new account, "restore <token>" for a look-up, "support <token>" for a message)
   pay_orders   oid, pid, pack, coins, inr, vkey, url, state (pending | paid | failed | orphan |
                upi_refunded), created, expires, paid_at, utr, op, next_check, misses, failed_at,
                closed_at, asked_inr, asked_coins, orphan_at, refunded_at, refunded_by,
@@ -940,6 +965,8 @@ the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBO
   website's numbers per IST day, which only wa-site writes (server/SITE.txt).
   0024 adds search_slots (slot, host, mode, begun, seated, gone, wait_s), a new table only: how many
   searched for a quick match in each ten minutes, and what came of it (MATCH_SERVER.txt MATCHMAKING).
+  0025 adds phones ((phone, pid), first, last), a new table only: which accounts a phone has had
+  (RESTORE, WHICH ACCOUNTS A PHONE HAS HAD). It is applied before the wa-api that writes it.
 
 THE RELAY (wa-relay, relay/; the contract's part C)
 - wss://wa-relay.wolfarena.workers.dev/mqtt: MQTT 3.1.1 over WebSocket (subprotocol "mqtt"), the
@@ -1392,14 +1419,21 @@ server/README.txt DOWNLOAD SITE)
   browser install apps: Allow from this source, on Android 7 Unknown sources; what Play Protect may
   say; installing over the old version keeps everything), and TERMS AND PRIVACY, which the footer
   links to: a private test build for your own use, not to be shared (the link or the file), as it
-  is; when you play, the game's own Terms of Use and Privacy Notice apply (in the game under
-  SETTINGS > ACCOUNT: the test checks the game still has them there); the site keeps only the
-  download count per build and per day (THE COUNTER), nothing about who (like any website it sees
-  the IP address while it sends the page or the file, and keeps none: its code never reads it, nor
-  the user agent, a cookie or the language), no cookies, ads or trackers, and the page is not in
-  search engines. One HTML document with a robots meta; no script, no inline style, no share tags
+  is (the public release: next); when you play, the game's own Terms of Use and Privacy Notice apply
+  (in the game under SETTINGS > ACCOUNT: the test checks the game still has them there); the site
+  keeps only the download count per build and per day (THE COUNTER), nothing about who (like any
+  website it sees the IP address while it sends the page or the file, and keeps none: its code never
+  reads it, nor the user agent, a cookie or the language), no cookies, ads or trackers, and the page is
+  not in search engines. One HTML document with a robots meta; no script, no inline style, no share tags
   (Open Graph, Twitter), no canonical link, no web app manifest; nothing from anywhere else; every
   address relative, so the token is never written in it, and nothing on it depends on who asks.
+  A PRIVATE TEST, OR THE PUBLIC RELEASE: the build's version says which (page.js isPublic). Up to the
+  old game's last release (LAST_PRIVATE), with a tag in the version, or with no build to offer it is
+  the private test above. A build with a higher plain version is the public release, the new game: the
+  page says that the game comes as it is, that a new game can have bugs, and to tell us in the game
+  (SETTINGS > ACCOUNT > SUPPORT), and nothing of a private test; it names the Android the new game
+  needs (7.1) and leaves out PLAY WITHOUT INTERNET, which that game does not show. Nothing has to be
+  switched: publishing the build does it. The pictures stay (dl/tools/make_site.py makes them).
   LIGHT FOR A SLOW PHONE: the first view (the page, its style sheet, both fonts, preloaded, the hero
   and the emblem) is 6 requests, about 100 KB on a phone and about 75 KB as sent (Cloudflare
   compresses the page and its style sheet). The screenshots are not in it, so they are lazy
@@ -1605,6 +1639,9 @@ ERROR CODES -> TEXT
   keeps this player out; until: unix s, 0 for good; a game that does not know the code shows SERVER
   NOT REACHABLE).
   kicked (403 on a paid room's join: its host took this player out of it; any other he may join).
+  moved_wait (403 {until, msg} on a paid room's create and join: RESTORE COINS was used on this phone;
+  until: unix ms, when paid rooms open again; a game that does not know the code shows msg, the Godot
+  game SERVER NOT REACHABLE).
   match_off (503 on START of a paid room of the Unity game, as on a match ticket: no match server
   is there now; no fee was taken, the room stays open: START again in a minute, or cancel).
   referee (409 on /beat and /result: the online referee's room gives this player's result; never
@@ -1647,13 +1684,14 @@ CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   NOSTART 5 min; SIGNUP_BONUS 10
   (cfg.signup_bonus); GIFT_AMOUNTS [1,5,10] (cfg.gift_amounts); GIFT_DAILY_MAX 50
   (cfg.gift_daily_max); SETTINGS_TTL 30 s; SETTINGS_RETRY 5 s; CHAT_KEEP_H 24 (cfg.chat_keep_h);
-  RESTORE_BLOB_MAX 8192 chars; RESTORE_FINDS_PER_IP (a day); LEDGER_SHOWN 20; LOBBY_INVITES 5;
-  OPEN_LIST 50; CRON_BATCH 5.
+  RESTORE_BLOB_MAX 8192 chars; RESTORE_FINDS_PER_IP (a day); PHONES_MAX 5; LEDGER_SHOWN 20;
+  LOBBY_INVITES 5; OPEN_LIST 50; CRON_BATCH 5.
   Worker variables (wrangler.toml [vars]): TEST_MODE ("false" on the live server), MAX_ACCOUNTS
   ("100"), WITHDRAW_AUTO_RETURN (unset: off; "true" only once the admin panel has CLAIM: POST
   /v1/withdraw NO REQUEST WAITS FOR GOOD), CREDIT_ON_RETURN (unset: off; "true" only once the
   admin panel has REFUNDED BY UPI: hello, THE CREDIT ON RETURN). Worker secrets: TRANZUPI_KEY;
-  IP_KEY (32 random bytes, base64: the per-IP counters' key, hello) (never in a file).
+  IP_KEY (32 random bytes, base64: the per-IP counters' key, hello, and the phones' codes', RESTORE)
+  (never in a file).
   The relay's (relay/src/hub.js): CLOCK_SLACK 12 h; MAX_PAYLOAD 16 KB; MAX_RETAINED_PAYLOAD 8 KB;
   SAME_MS 1 h; MAX_SUBS 40; RATE_PER_S 120; MAX_CONNS_PER_ID 3; CONNECT_WAIT 30 s; PRUNE_EVERY 1 h;
   RECHECK_EVERY 5 min; KEEP_MAX 7 days; CHECK_CHUNK 400; STORE_REST 10 s; WRITE_COST 50; HEARD_BY 100;

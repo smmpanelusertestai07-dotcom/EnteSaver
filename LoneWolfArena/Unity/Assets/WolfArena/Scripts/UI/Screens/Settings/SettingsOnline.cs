@@ -31,7 +31,8 @@ namespace WolfArena.UI
     /// an old save keeps its choice and nothing reads it. The hint and the CHAT notes speak of chat and voice, which stay
     /// end-to-end.
     /// Not as Godot (the owner's rule W03, Unity only: a money part switched off is hidden, not greyed): "Paid challenge
-    /// invites" shows only while the paid rooms do (CoinsPopups.PaidInvitesShown); paid_invites stays a setting all the same.
+    /// invites" shows only while the paid rooms do (CoinsPopups.PaidInvitesShown), also when that changes while the page is
+    /// open (CoinsPopups.RowWhilePaid); paid_invites stays a setting all the same.
     /// Not in Godot (Tools/ported_from/unity_only.txt, OWNER CHANGE 15 Dec): after Godot's rows the tab has CRASH REPORTS
     /// (SettingsCrash: Send crash reports OFF / ON), the crash reporter's own choice, not one of TAB_KEYS[4], and it ends
     /// with REPORTS (MyReports.AddSettingsRows: My reports, its rows marked MyReports.NEW_IN_UNITY).
@@ -59,23 +60,23 @@ namespace WolfArena.UI
             body.AddChild(UiKit.Section("CHAT"));
             body.AddChild(panel.Plate("Chat in matches", panel.Toggle("chat"),
                 "Quick messages and text with your team, end-to-end encrypted"));
-            var fc = UiKit.Segmented(new[] { "OFF", "FRIENDS ONLY" }, GV.Truthy(settings.Get("friend_chat")) ? 1 : 0,
-                v => panel.Apply("friend_chat", v == 1), 16, 150f);
+            var fc = SettingsPanel.Choices(new[] { "OFF", "FRIENDS ONLY" }, GV.Truthy(settings.Get("friend_chat")) ? 1 : 0,
+                v => panel.Apply("friend_chat", v == 1));
             fc.name = "Toggle_friend_chat";
             body.AddChild(panel.Plate("Friends chat", fc, "Messages from your friends only; blocked players never reach you"));
             body.AddChild(UiKit.Section("PROFILE"));
             body.AddChild(panel.Plate("Show my career", panel.Toggle("show_career"),
                 "Other players see your matches, wins, kills, K/D and headshot rate on your player card"));
             body.AddChild(UiKit.Section("WHO CAN REACH YOU"));
-            var duel = UiKit.Segmented(CHALLENGE_CHOICES, (int)GV.Int(settings.Get("challenges_from")),
-                v => panel.Apply("challenges_from", (long)v), 16, 128f);
+            var duel = SettingsPanel.Choices(CHALLENGE_CHOICES, (int)GV.Int(settings.Get("challenges_from")),
+                v => panel.Apply("challenges_from", (long)v));
             duel.name = "Toggle_challenges_from";
             body.AddChild(panel.Plate("Duel challenges from", duel, "Anyone else is declined at once; nothing pops up for you"));
-            body.AddChild(panel.Plate("Friend requests", panel.Toggle("friend_requests"),
+            var requests = body.AddChild(panel.Plate("Friend requests", panel.Toggle("friend_requests"),
                 "Off: new friend requests are ignored and never shown"));
-            if (CoinsPopups.PaidInvitesShown())     // [sp-coins] not as Godot (W03): only while the paid rooms show
-                body.AddChild(panel.Plate("Paid challenge invites", panel.Toggle("paid_invites"),
-                    "Hosts of paid custom rooms can invite every player online; off: their invites never pop up"));
+            // [sp-coins] not as Godot (W03): only while the paid rooms show
+            CoinsPopups.RowWhilePaid(requests, () => panel.Plate("Paid challenge invites", panel.Toggle("paid_invites"),
+                "Hosts of paid custom rooms can invite every player online; off: their invites never pop up"));
             body.AddChild(panel.Plate("Vibration out of a match", panel.Toggle("vibration"),
                 "A buzz when a duel challenge or a friend request comes in while you are in the lobby"));
             SettingsCrash.Build(panel);

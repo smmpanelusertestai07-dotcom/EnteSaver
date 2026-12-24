@@ -129,6 +129,21 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
         }
 
+        // (what a test build's log names when the picture took long: App/SpeedTest/SlowFrames)
+        [Test]
+        public void ASignatureMarksItsPicture()
+        {
+            files.Files[KeyPath] = RelayGolden.SavedKeyFile(1);
+            Cloud c = NewCloud(null);
+            FrameMarks.Take();
+            Assert.That(c.SignText("anything"), Is.EqualTo(""));
+            Assert.That(FrameMarks.Take() & FrameMarks.Signature, Is.Zero, "no key yet: nothing is signed");
+            c.PrepareIdentity();
+            FrameMarks.Take();
+            Assert.That(c.SignText("anything"), Is.Not.Empty);
+            Assert.That(FrameMarks.Take() & FrameMarks.Signature, Is.Not.Zero);
+        }
+
         [Test]
         public void EveryKeyFileGodotLoadsGivesItsIdAndEveryOtherIsQuarantinedAndKept()
         {

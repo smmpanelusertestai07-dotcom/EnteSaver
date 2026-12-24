@@ -84,6 +84,7 @@ namespace WolfArena.Net.Protocol.Match
         Restarted = 14,         // the room restarted and could not resume
         Left = 15,              // your LEAVE, done
         Impossible = 16,        // inputs no honest phone sends (ANTI-CHEAT b)
+        SlowLine = 17,          // the way to the room takes too long for a paid match right now (no ban: another try is fine)
     }
 
     /// ERROR 0x88's code. Not fatal. MALFORMED and UNKNOWN_TYPE are not sent in v1: such a message closes the
@@ -517,8 +518,8 @@ namespace WolfArena.Net.Protocol.Match
         public static MatchKick KickOfCloseCode(int code) =>
             code > CloseCodeBase && code <= CloseCodeBase + 255 ? (MatchKick)(code - CloseCodeBase) : MatchKick.None;
 
-        /// A reason v1 defines (1 .. 16).
-        public static bool IsKnownKick(MatchKick reason) => reason >= MatchKick.BadVersion && reason <= MatchKick.Impossible;
+        /// A reason v1 defines (1 .. 17).
+        public static bool IsKnownKick(MatchKick reason) => reason >= MatchKick.BadVersion && reason <= MatchKick.SlowLine;
 
         /// The reasons that ban the account when they come after a valid HELLO (ANTI-CHEAT b): no honest phone
         /// ever earns one. Every other reason is a refusal or an ending, never a ban.

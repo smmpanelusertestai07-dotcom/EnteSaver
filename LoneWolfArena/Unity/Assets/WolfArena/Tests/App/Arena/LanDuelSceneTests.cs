@@ -39,6 +39,10 @@ namespace WolfArena.App.Tests
         const float FightFrame = (float)(2.0 * Dt), WaitFrame = (float)(4.0 * Dt);     // a cheap phone's 30 frames a second; nothing to see
         const double LongestS = 900.0;                                      // the whole duel's real time on a busy machine
         const float ShowMax = 0.12f, MeetMax = 0.15f;                       // tests/collide_check.gd (Godot a404eb58)
+        // A state that comes 130 ms late, or never, just as the two meet lets them run on into each other for a few pictures, and they
+        // part again at once: forty other wires gave 0.34 m at the least (at the speeds of before), sixteen that were timed 0.17 s at most.
+        const float PartIn = 0.3f, NeverUnder = 0.25f;
+        static float Touching => (float)(2.0 * FighterMotion.StanceRadius(Stance.Stand));
         const int Trail = 40;                                               // frames: how long ago a phone's player was where it is seen
         static readonly Vector3 GuestsArena = new Vector3(0f, 0f, 400f);    // (out of the reach of the host's phone's shots and frags)
 
@@ -264,7 +268,7 @@ namespace WolfArena.App.Tests
         Func<double> clockBefore;
         readonly List<string> wrong = new List<string>();
         readonly Stopwatch watch = new Stopwatch();
-        float nearest, drawnNearest, offTrack, lowest;
+        float nearest, drawnNearest, offTrack, lowest, inOnePlace, longest;
         double beatSeen;
         int still, frames;
 
@@ -306,6 +310,7 @@ namespace WolfArena.App.Tests
             Environment.SetEnvironmentVariable("LW_ROUNDS_TO_WIN", "2");
             wrong.Clear();
             nearest = drawnNearest = float.PositiveInfinity;
+            inOnePlace = longest = 0f;
             offTrack = lowest = 0f;
             beatSeen = 0.0;
             still = frames = 0;
@@ -388,7 +393,10 @@ namespace WolfArena.App.Tests
             }
             if (!Fighting)
                 return;
-            nearest = Mathf.Min(nearest, Flat(host.Player.transform.localPosition, guest.Player.transform.localPosition));
+            float apart = Flat(host.Player.transform.localPosition, guest.Player.transform.localPosition);
+            nearest = Mathf.Min(nearest, apart);
+            inOnePlace = apart < Touching - ShowMax ? inOnePlace + Time.deltaTime : 0f;
+            longest = Mathf.Max(longest, inOnePlace);
             foreach (Phone p in new[] { host, guest })
             {
                 Vector3 seen = p.Rival.transform.localPosition;
@@ -485,12 +493,13 @@ namespace WolfArena.App.Tests
             Assert.That(guest.Arena.ScorePlayer + ":" + guest.Arena.ScoreBot, Is.EqualTo("0:2"));
             yield return Until(() => host.Screens.Shown != null && guest.Screens.Shown != null, 15.0, "the results on both phones");
             Say("the wire: " + host.End.Lost + " + " + guest.End.Lost + " states lost, " + host.End.Late + " + " + guest.End.Late + " late");
-            Say("the two apart: at least " + N(nearest) + " m, as drawn " + N(drawnNearest) + " m; the opponent at most " + N(offTrack)
-                + " m off its player's way; lowest " + N(lowest) + " m");
-            float reach = (float)(2.0 * FighterMotion.StanceRadius(Stance.Stand));
-            if (nearest < reach - ShowMax)
-                wrong.Add("the two players stood in one place: " + N(nearest) + " m apart");
-            if (drawnNearest < reach - ShowMax)
+            Say("the two apart: at least " + N(nearest) + " m (in one place for " + N(longest) + " s), as drawn " + N(drawnNearest)
+                + " m; the opponent at most " + N(offTrack) + " m off its player's way; lowest " + N(lowest) + " m");
+            if (longest > PartIn)
+                wrong.Add("the two players stood in one place for " + N(longest) + " s: " + N(nearest) + " m apart");
+            if (nearest < NeverUnder)
+                wrong.Add("the two players ran through each other: " + N(nearest) + " m apart");
+            if (drawnNearest < Touching - ShowMax)
                 wrong.Add("the opponent was drawn inside a phone's player: " + N(drawnNearest) + " m apart");
             if (offTrack > 0.5f)
                 wrong.Add("the opponent was " + N(offTrack) + " m off its player's way");
@@ -634,7 +643,7 @@ namespace WolfArena.App.Tests
         // Both sprint at each other as each phone sees the other, and keep on for a while: they stop where they touch.
         IEnumerator RunIntoEachOther()
         {
-            float reach = (float)(2.0 * FighterMotion.StanceRadius(Stance.Stand));
+            float reach = Touching;
             double until = beat.Now + 12.0, met = double.PositiveInfinity;
             float apart = float.PositiveInfinity;
             while (Before(until) && beat.Now < met + 1.5)

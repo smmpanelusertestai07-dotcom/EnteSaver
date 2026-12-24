@@ -157,7 +157,7 @@ namespace WolfArena.UI.Tests
             Assert.That(tips[1], Is.EqualTo("Headshots hit 2 to 4 times harder, legs take less. Aim for the head."), "the pin's tip 1");
             Assert.That(tips[11], Is.EqualTo("A frag does up to 150 damage after a 3-second fuse. A vest stops a third of it."),
                 "the pin's tip 11");
-            tips[1] = "Headshots hit 2 to 2.6 times harder, legs count as the body. Aim for the head.";
+            tips[1] = "Headshots hit 2 to 4.1 times harder, legs count as the body. Aim for the head.";
             tips[11] = "A frag does up to 130 damage after a 3-second fuse. A vest stops a quarter.";
             Assert.That(Loading.TIPS, Is.EqualTo(tips), "TIPS (main's, but for the legs)");
             // TOPICS: the match card's teaching topics, [title, line]
@@ -178,7 +178,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(known.Contains(key), Is.True, "loading.gd has a constant the port does not check: " + key);
         }
 
-        /// <summary>What the tip on headshots says is what every gun does (Weapons: a head shot 2 to 2.6 times a body's, a
+        /// <summary>What the tip on headshots says is what every gun does (Weapons: a head shot 2 to 4.1 times a body's, a
         /// leg shot as much as a body's: the vest covers both).</summary>
         [Test]
         public void TheTipsNumbersAreTheGunsOwn()
@@ -1006,6 +1006,55 @@ namespace WolfArena.UI.Tests
             Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_arena" }));
         }
 
+        /// <summary>The GPU programs of the match's graphics level are made under the card, not in the first fight: once the card is
+        /// on the screen (its third frame), and it stays until they are there, its line short of the end, but never longer than
+        /// MATCH_MAX_S, so that no one in an online room waits longer than before.</summary>
+        [Test]
+        public void TheMatchCardWaitsForItsLevelsProgramsButNeverLongerThanItsLimit()
+        {
+            Func<bool, bool> was = Loading.ArenaPrepared;
+            try
+            {
+                int started = 0;
+                bool there = false;
+                Loading.ArenaPrepared = start =>
+                {
+                    started += start ? 1 : 0;
+                    return there;
+                };
+                var card = Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f));
+                card.Process(1.5);                          // (the frame that opens it can be a long one)
+                card.Process(1.0 / 60.0);
+                Assert.That(started, Is.EqualTo(0), "the card is on the screen first");
+                Assert.That(flow.Calls, Is.Empty);
+                for (int k = 0; k < 120; k++)
+                    card.Process(1.0 / 60.0);
+                Assert.That(started, Is.EqualTo(120), "asked in every frame");
+                Assert.That(flow.Calls, Is.Empty, "past MATCH_MIN_S: still being made");
+                Assert.That(card.Progress, Is.EqualTo(0.85).Within(1e-3), "and the line says so");
+                there = true;
+                card.Process(1.0 / 60.0);
+                Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_arena" }), "there: on to the arena");
+                card.Process(1.0 / 60.0);
+                Assert.That(started, Is.EqualTo(121), "nothing is started any more once it leaves");
+
+                there = false;                              // one that never ends
+                flow.Calls.Clear();
+                card = Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f));
+                clock.Ms += (long)(Loading.MATCH_MAX_S * 1000.0) - 1;
+                for (int k = 0; k < 300; k++)
+                    card.Process(1.0 / 60.0);
+                Assert.That(flow.Calls, Is.Empty);
+                clock.Ms += 1;
+                card.Process(1.0 / 60.0);
+                Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_arena" }), "MATCH_MAX_S of real time");
+            }
+            finally
+            {
+                Loading.ArenaPrepared = was;
+            }
+        }
+
         [Test]
         public void ATeamMatchShowsItsTeamsAndAnOnlineMatchItsOpponent()
         {
@@ -1654,7 +1703,7 @@ namespace WolfArena.UI.Tests
             var plain = BootLoads.Files();
             int before = 3 + Loading.PROPS.Count + Weapons.Models().Count;
             Assert.That(BootLoads.Files("", 1), Is.EqualTo(plain), "no outfit");
-            foreach (string bundle in new[] { "wolf", "blaze", "phantom", "strike" })
+            foreach (string bundle in new[] { "wolf", "blaze", "phantom", "strike", "w_jugnu", "w_koel", "m_garaj", "m_cheel" })
             {
                 for (int graphics = 0; graphics < 4; graphics++)
                 {
@@ -1765,6 +1814,27 @@ namespace WolfArena.UI.Tests
             });
             loads.Start();
             return loads;
+        }
+
+        /// <summary>A new player's first look is chosen before the boot asks for its files: the lobby has them when it opens.</summary>
+        [Test]
+        public void ANewPlayersFirstLookIsChosenBeforeItsFilesAreAskedFor()
+        {
+            Services.Reset();
+            var fresh = new GameState(new FakeFiles(), clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            fresh.AfterDeleteMyData();
+            Services.Register<GameState>(fresh);
+            Assert.That(fresh.Profile["bundle"], Is.EqualTo("default"));
+            var asked = new List<string>();
+            FakeLoads(out _, asked);
+            string look = GV.Str(fresh.Profile["bundle"]);
+            Assert.That(new[] { "w_jugnu", "w_koel", "m_garaj", "m_cheel" }, Does.Contain(look));
+            Assert.That(asked, Is.SupersetOf(CharacterModel.WornFiles(look, (int)Player.Setting("graphics", 1.0))), look + "'s files");
+            // a player who has a look: the same one, whatever chance says
+            fresh.Profile["bundle"] = "default";
+            fresh.Profile["guest_ok"] = true;
+            FakeLoads(out _);
+            Assert.That(fresh.Profile["bundle"], Is.EqualTo("default"));
         }
 
         [Test]

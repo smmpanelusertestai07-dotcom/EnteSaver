@@ -8,7 +8,7 @@ import {
 import { FIGHTER } from '../src/core/gen/weapons.js';
 import MAP from '../src/core/gen/map_cargo.js';
 
-export const N = fighterNumbers(FIGHTER);
+export const N = fighterNumbers({ ...FIGHTER, ...loadGolden('motion_vectors.json').constants })   // the speeds of the day they were recorded;
 
 export function loadGolden(name) {
   return JSON.parse(readFileSync(new URL(`./goldens/${name}`, import.meta.url), 'utf8'));

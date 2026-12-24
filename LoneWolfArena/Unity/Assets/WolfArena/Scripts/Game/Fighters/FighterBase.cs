@@ -152,6 +152,8 @@ namespace WolfArena.Game
         protected double thinkLock = -1.0;
 
         static readonly List<FighterBase> group = new List<FighterBase>();
+        /// What stops a bullet on its way from the gun to the point under the crosshair.
+        static readonly int CoverMask = FighterRules.COVER_RAY_MEETS_FIGHTERS ? Layers.HitscanMask : Layers.CamMask;
 
         readonly List<WeaponState> weapons = new List<WeaponState>(3);
         int current;
@@ -401,21 +403,24 @@ namespace WolfArena.Game
             OnWeaponSwitched();
         }
 
-        /// <summary>next_weapon(): the weapon SWITCH draws next (CYCLE), past what cannot be drawn now.</summary>
-        public int NextWeapon()
+        /// <summary>
+        /// next_weapon(): the weapon SWITCH draws next (NextOf; the Godot game's went on to the fists: Tools/ported_from/own_look.txt).
+        /// </summary>
+        public int NextWeapon() => NextOf(current, Loaded(Weapons.GUN), Loaded(Weapons.SIDE));
+
+        // can be drawn now and has a round left, in it or for it
+        bool Loaded(int index) => CanDraw(index) && weapons[index].Ammo + weapons[index].Reserve > 0;
+
+        /// <summary>
+        /// SWITCH's rule: the two guns change places, so twice is back again. A gun with no round left is passed by, and the fists
+        /// come when neither has one (before a round's gun is picked, too); else they have their own card. `gun`, `side`: whether that
+        /// one may be drawn and has a round left.
+        /// </summary>
+        public static int NextOf(int current, bool gun, bool side)
         {
-            int n = Weapons.CYCLE.Count;
-            int at = -1;
-            for (int i = 0; i < n; i++)
-                if (Weapons.CYCLE[i] == current)
-                    at = i;
-            for (int k = 1; k <= n; k++)
-            {
-                int i = Weapons.CYCLE[(((at + k) % n) + n) % n];
-                if (CanDraw(i))
-                    return i;
-            }
-            return current;
+            if (current == Weapons.GUN && side)
+                return Weapons.SIDE;
+            return gun ? Weapons.GUN : side ? Weapons.SIDE : Weapons.FISTS;
         }
 
         /// <summary>can_draw(index): before the pick only the fists.</summary>
@@ -1222,9 +1227,9 @@ namespace WolfArena.Game
                     float md = toEnd.magnitude;
                     if (md > 0.3f)
                     {
-                        // Cover between the gun and that point stops the shot; the target's own other hit zones don't
-                        // (the gun sits lower than the crosshair: a head on the crosshair is hit).
-                        if (Trace(muzzle, toEnd / md, md - 0.12f, Layers.HitscanMask, out RaycastHit res2) && res2.collider != res.collider)
+                        // Cover between the gun and that point stops the shot: the map and the walls (CoverMask), no man who
+                        // stands in the gun's own line beside the crosshair (the gun sits lower than it and to its side).
+                        if (Trace(muzzle, toEnd / md, md - 0.12f, CoverMask, out RaycastHit res2) && res2.collider != res.collider)
                         {
                             FighterBase owner2 = HitZone.OwnerOf(res2.collider);
                             if (owner2 == null || owner2 != HitZone.OwnerOf(res.collider))
@@ -1264,7 +1269,8 @@ namespace WolfArena.Game
                 NearMiss(me, rayOrigin, baseDir, tally);
             AfterShot(w, ref tally);
             Drawn?.OnFire();                // model.on_fire(): the gun's kick
-            Effects.MuzzleFlash(this, muzzle, AimForward(), d.Pellets > 1);
+            if (!(this is Player self && self.IsScoped()))      // (through a scope one looks past the muzzle: no fire in the picture's middle)
+                Effects.MuzzleFlash(this, muzzle, AimForward(), Effects.FlashOf(d.Class), Drawn, !IsPlayerSelf);
             if (IsPlayerSelf)
                 Play(d.Sound, -1.0, d.Pitch * rng.RandfRange(0.96, 1.04));
             else

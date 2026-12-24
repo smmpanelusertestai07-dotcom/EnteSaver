@@ -13,13 +13,13 @@
 //   the other fighters' puppets (OnlineFighters) on the match;
 // - and with the room's word put into the session's view by hand (a client with no socket): round 1's fight counts the
 //   match once in the profile (game.gd count_match), QUIT MATCH's record puts it in HISTORY as LEFT once (record_left),
-//   a phone that joined in the fight counts and records nothing, the pick saves last_pick and the next panel opens on
-//   it; the progress marks in the log.
+//   a phone that joined in the fight counts and records nothing, the pick is kept as last_pick (its file is written when
+//   the round is over, the app goes away or the match is left) and the next panel opens on it; the progress marks in the log.
 // The pause menu itself (flow's PauseMenu in OnlineScreens' UI document) is opened here once, over the cover: UI's
 // PauseMenuTests cover the menu (and its hiding of PauseMenu.MatchHud), TeamArenaNetSceneTests the online scene on the local
 // match stack; here OnlineScreens holds the match's HUD for it (Hud). The session's voice is NetVoice.hub()
 // (HudNetRules.Hub()).
-// pmatch: the cover over the join (OnlineCurtain, OnlineScreens.Cover) as Attach wires it: dark, LOADING..., the game's HUD
+// pmatch: the cover over the join (OnlineCurtain, OnlineScreens.Cover) as Attach wires it: the match card's picture, LOADING..., the game's HUD
 // hidden under it and the gun page waiting, gone by itself with the room's first words and the player's body; the pause menu
 // (Back in the match) takes it away first, and the HUD is there after the menu. (Its rule: OnlineCurtainTests.)
 // sp-net: a match rejoined after the app was closed: the lobby's hand-off for each mode (OnlineMatch.OpenResume: the
@@ -62,6 +62,7 @@ namespace WolfArena.App.Tests
         [SetUp]
         public void AMatchSearchingForASeat()
         {
+            FileJobs.AtOnce = true;             // (the seat's time in the file when Touch comes back: the stores here have no lock)
             Services.Reset();
             files = new MemoryStore();
             log = new LinesLog();
@@ -84,6 +85,8 @@ namespace WolfArena.App.Tests
         [TearDown]
         public void NothingLeft()
         {
+            FileJobs.Wait();
+            FileJobs.AtOnce = false;
             NetarenaHooks.NewHud = null;
             if (matchGo != null)
                 UnityEngine.Object.DestroyImmediate(matchGo);
@@ -264,6 +267,39 @@ namespace WolfArena.App.Tests
                 UnityEngine.Object.DestroyImmediate(go);
             }
         }
+
+        /// The app goes to the background on a phone whose storage takes its time: the seat's time is in the file when the match
+        /// has been told (Android may close a paused app at any moment), though a match's times are written beside the picture.
+        [Test]
+        public void TheSeatsTimeIsInTheFileBeforeTheAppIsPaused()
+        {
+            var store = new MemoryStore();
+            var go = new GameObject("Online match (pause test)");
+            try
+            {
+                var m = go.AddComponent<OnlineMatch>();
+                m.SeatFiles = new SlowStore(store, 60);
+                long now = 5000000L;
+                m.UnixMs = () => now;
+                Assert.That(m.BeginSeated(SeatedSearch((int)MatchMode.Duo, Room), new ConnectingNet(), false), Is.True);
+                Assert.That(m.State, Is.EqualTo(OnlineMatchState.Joining));
+                Assert.That(FileTime(store), Is.EqualTo(5000000L), "the seat as it came");
+                FileJobs.AtOnce = false;
+                now = 5003000L;
+                go.SendMessage("OnApplicationPause", true);
+                Assert.That(FileTime(store), Is.EqualTo(5003000L));
+                now = 5060000L;
+                go.SendMessage("OnApplicationPause", false);
+                Assert.That(FileTime(store), Is.EqualTo(5003000L), "back again: the match's own times go on");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        // the time in the seat's file as it is now (MatchResume.Load would wait for one still on its way)
+        static long FileTime(MemoryStore store) => GV.Int(((GDict)GodotJson.ParseString(store.ReadText(MatchResume.PATH))).Get("t"));
 
         [Test]
         public void ARejoinSeatedInAnotherRoomIsLostAndItsFileGoes()
@@ -650,10 +686,51 @@ namespace WolfArena.App.Tests
             Round(v, MatchPhase.Lobby, 0, 0, 0);
             Round(v, MatchPhase.Prep, 1, 0, 600);
             Assert.That(hud.Opened, Is.EqualTo(new[] { "sks" }), "the panel on the player's last pick");
+            int told = 0;
+            game.SettingsChanged += () => told++;
             hud.Pick("smg");
             Assert.That(game.Settings["last_pick"], Is.EqualTo("smg"));
-            Assert.That(files.ReadText(GameState.SETTINGS_PATH), Does.Contain("\"smg\""), "save_settings");
             Assert.That(arena.PickedWeapon, Is.EqualTo("smg"), "the pick sent this PREP");
+            Round(v, MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600);
+            Assert.That(PickAtTheNextStart(), Is.Not.EqualTo("smg"), "no settings written as the fight begins (KeptPick)");
+            Round(v, MatchPhase.Break, 1, 2000, 2300, 600);
+            Assert.That(PickAtTheNextStart(), Is.EqualTo("smg"), "everyone stands still: written");
+            Assert.That(told, Is.Zero, "no other setting changed: nobody is told");
+        }
+
+        [Test]
+        public void AnAppThatGoesAwayInTheRoundHasThePickInItsFile()
+        {
+            NetarenaHooks.NewHud = _ => hud;
+            OnlineArenaView arena = Attach();
+            MatchView v = Joined(arena);
+            DuoRoom(v);
+            Round(v, MatchPhase.Prep, 1, 0, 600);
+            hud.Pick("smg");
+            Assert.That(PickAtTheNextStart(), Is.Not.EqualTo("smg"));
+            arena.AppPaused();
+            Assert.That(PickAtTheNextStart(), Is.EqualTo("smg"));
+        }
+
+        [Test]
+        public void AMatchLeftInItsRoundHasThePickInTheFile()
+        {
+            NetarenaHooks.NewHud = _ => hud;
+            OnlineArenaView arena = Attach();
+            MatchView v = Joined(arena);
+            DuoRoom(v);
+            Round(v, MatchPhase.Prep, 1, 0, 600);
+            hud.Pick("smg");
+            UnityEngine.Object.DestroyImmediate(matchGo);
+            Assert.That(PickAtTheNextStart(), Is.EqualTo("smg"));
+        }
+
+        // the gun the pick panel stands on after the app's next start
+        string PickAtTheNextStart()
+        {
+            var next = new GameState(files, new StillClock(), null, log);
+            next.LoadAll();
+            return GV.Str(next.Settings.Get("last_pick"));
         }
 
         // ------------------------------------------------------------------ the other side by its id (_match_result's enemy_id)
@@ -1218,6 +1295,36 @@ namespace WolfArena.App.Tests
                 Assert.That(cover.parent, Is.Null);
                 Assert.That(real.Visible, Is.True, "the HUD with the match");
                 Assert.That(real.PickOpen, Is.True, "and the gun page now");
+            });
+        }
+
+        [Test]
+        public void TheCoverShowsThePictureOfTheMatchCardUnderTheSameDark()
+        {
+            OnACoveredJoin((m, arena, screens, real) =>
+            {
+                VisualElement cover = screens.CoverView;
+                var host = new VisualElement();
+                var card = Loading.StartMatch(host, new Vector2(1280f, 720f));      // (what the player saw until the scene changed)
+                var picture = cover.Q<UiTextureRect>(OnlineScreens.COVER_ART);
+                Assert.That(picture, Is.Not.Null, "not a bare dark page");
+                Assert.That(picture.Texture, Is.Not.Null);
+                Assert.That(picture.Texture, Is.SameAs(card.Art.Texture), "the card's own copy, made once: nothing is made at the change");
+                Assert.That(picture.StretchMode, Is.EqualTo(card.Art.StretchMode));
+                // the two layers of dark over it are the card's: no jump of its light at the change either
+                int at = card.IndexOf(card.Art), mine = cover.IndexOf(picture);
+                GradientTexture2D theirs = ((UiTextureRect)card[at + 1]).Gradient, here = ((UiTextureRect)cover[mine + 1]).Gradient;
+                Assert.That(here.Offsets, Is.EqualTo(theirs.Offsets));
+                Assert.That(here.Colors, Is.EqualTo(theirs.Colors));
+                Assert.That(((UiColorRect)cover[mine + 2]).Color, Is.EqualTo(((UiColorRect)card[at + 2]).Color));
+                Assert.That(cover[mine + 3].name, Is.EqualTo(OnlineScreens.COVER_WORDS), "LOADING... over them");
+                foreach (VisualElement layer in cover.Children())
+                    Assert.That(layer.pickingMode, Is.EqualTo(PickingMode.Ignore), "the cover itself takes the taps");
+
+                FirstWords(m);
+                CoverFrames(m, 2);
+                Assert.That(screens.CoverView, Is.Null);
+                Assert.That(cover.parent, Is.Null, "gone with the cover");
             });
         }
 

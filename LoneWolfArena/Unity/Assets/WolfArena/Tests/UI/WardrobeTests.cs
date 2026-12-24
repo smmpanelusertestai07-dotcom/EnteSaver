@@ -20,7 +20,7 @@ using WolfArena.Save;
 
 namespace WolfArena.UI.Tests
 {
-    public class WardrobeTests
+    public partial class WardrobeTests
     {
         static readonly Vector2 VIEW = new Vector2(1280f, 720f);
 
@@ -38,7 +38,25 @@ namespace WolfArena.UI.Tests
         sealed class RecordingStage : IWardrobeStage
         {
             public readonly List<string> Calls = new List<string>();
+            /// <summary>What he did by himself (Stand, LookAtHimself: WardrobeTests.Show.cs).</summary>
+            public readonly List<string> Acts = new List<string>();
+            public double Stepped;
+            /// <summary>Nothing is written down of it (for a frame that allocates nothing).</summary>
+            public bool Quiet;
+
+            void Did(string what, double blend)
+            {
+                if (!Quiet)
+                    Acts.Add(what + "@" + blend.ToString(CultureInfo.InvariantCulture));
+            }
             public string Worn { get; set; } = "default";
+
+            public void ShowInMatch(bool on) => Calls.Add(on ? "inmatch:on" : "inmatch:off");
+            public void MoveCloser(bool closer) => Calls.Add(closer ? "camera:closer" : "camera:whole");
+            public void Stand(double blend) => Did("stand", blend);
+            public void Act(string clip, double blend) => Did(clip, blend);
+            public void LookAtHimself(double blend) => Did("look", blend);
+            public void Step(double delta) => Stepped += delta;
 
             public void Wear(string bundleId)
             {
@@ -207,10 +225,11 @@ namespace WolfArena.UI.Tests
                 Assert.That(UiLayout.GetMeta(tab, "on"), Is.EqualTo(i == 0), tab.name);
             }
             Assert.That(w.Kind, Is.EqualTo("outfit"));
-            // every outfit in the game's order, the equipped one shown
+            // every outfit, the game's own people first, the equipped one shown
             var cards = new List<string>();
-            foreach (var id in CharacterBundles.Ids)
-                cards.Add("Bundle_" + id);
+            foreach (var c in WardrobeRules.CARDS)
+                cards.Add("Bundle_" + c.id);
+            Assert.That(cards.Count, Is.EqualTo(CharacterBundles.Ids.Length));
             Assert.That(Names(w), Is.EqualTo(cards));
             foreach (var b in w.Items)
             {
@@ -315,6 +334,36 @@ namespace WolfArena.UI.Tests
             w.Layer.Q<UiButton>("BackButton").EmitPressed();
             Assert.That(stage.Calls, Is.EqualTo(new[] { "wear:default", "pose:lobby_hip", "lobby:cheer", "camera:main" }));
             Assert.That(view.Q("Wardrobe"), Is.Null);
+        }
+
+        /// A look only a newer game has is saved: its owner opened an older copy of the game. The card of the look shown for it is
+        /// marked, and only another card's EQUIP changes the save.
+        [Test]
+        public void ANewerGamesLookIsWornAsTheLookShownForItAndStaysSaved()
+        {
+            foreach (string saved in new[] { "w_later", "m_later" })
+            {
+                LookInfo shown = Looks.Of(saved);
+                game.Profile["bundle"] = saved;
+                stage.Worn = shown.Id;                       // (the model wears what it knows: CharacterModel.Bundle)
+                var (view, w) = Open();
+                foreach (var b in w.Items)
+                    Assert.That(b.ButtonPressed, Is.EqualTo(b.name == "Bundle_" + shown.Id), saved + ": " + b.name);
+                AssertShown(w, shown.Name, shown.Line, true, saved);
+                Assert.That(w.Tag.BorderColor, Is.EqualTo(WardrobeRules.OutfitColor(shown.Id)));
+                w.Equip();
+                Assert.That(game.Profile["bundle"], Is.EqualTo(saved), "nothing to equip: the save stays");
+                stage.Calls.Clear();
+                w.Leave();
+                Assert.That(stage.Calls, Has.No.Member("wear:" + shown.Id), "he wears it already");
+                Assert.That(game.Profile["bundle"], Is.EqualTo(saved));
+                view.OpenWardrobe();
+                Item(w, "Bundle_neon").EmitPressed();
+                AssertShown(w, "NEON STRIKER", "Street style with a cyan edge.", false, "another card");
+                w.EquipButton.EmitPressed();
+                Assert.That(game.Profile["bundle"], Is.EqualTo("neon"), "chosen by the player");
+                w.Leave();
+            }
         }
 
         // ------------------------------------------------------------------ poses
@@ -694,6 +743,71 @@ namespace WolfArena.UI.Tests
             {
                 UnityEngine.Object.DestroyImmediate(host);
             }
+        }
+
+        /// The look a player wears stands in sight as WARDROBE opens, wherever it is in the list; one in the first rows leaves the
+        /// list at its top. From then on the list is the player's: nothing pulls it back under his finger.
+        [TestCase(1280, 720)]
+        [TestCase(1600, 720)]
+        public void TheWornLooksCardIsInSightAsTheListOpens(int wide, int high)
+        {
+            foreach (LookInfo look in Looks.All)
+            {
+                game.Profile["bundle"] = look.Id;
+                using var window = new GodotWindow(fonts, wide, high);
+                var view = new Lobby();
+                view.Ready(new Vector2(wide, high));
+                window.Show(view);
+                view.OpenWardrobe();
+                Wardrobe w = Wardrobe.Find(view);
+                UiButton card = Item(w, "Bundle_" + look.Id);
+                UiScroll list = card.GetFirstAncestorOfType<UiScroll>();
+                Settle(view, list);
+                Assert.That(card.ButtonPressed, Is.True, look.Id);
+                AssertInSight(card, list, look.Id + " as it opens");
+                if (card.layout.yMax <= list.layout.height)
+                    Assert.That(list.ScrollVertical, Is.EqualTo(0f), look.Id + ": the list starts at its top");
+
+                // the other categories and back: in sight again
+                view.Q<UiButton>("WardTab_lobby").EmitPressed();
+                Settle(view, list);
+                AssertInSight(Item(w, "Pose_stance"), list, "the pose worn");
+                view.Q<UiButton>("WardTab_outfit").EmitPressed();
+                card = Item(w, "Bundle_" + look.Id);
+                Settle(view, list);
+                AssertInSight(card, list, look.Id + " back on OUTFIT");
+
+                // the player's own place: the list's top and its end stay where he puts them, laid out again or not
+                foreach (float place in new[] { 0f, 1e6f })
+                {
+                    list.ScrollVertical = place;
+                    float at = list.ScrollVertical;
+                    card.parent.style.paddingBottom = place == 0f ? 1f : 2f;
+                    Settle(view, list);
+                    Assert.That(list.ScrollVertical, Is.EqualTo(at).Within(0.01f), look.Id + ": the player's place");
+                }
+                w.Leave();
+            }
+        }
+
+        // a few frames of the page (its panels sort their children and the list its bar in each)
+        static void Settle(VisualElement view, UiScroll list)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                ScreenTree.LayOut(view);
+                view.Query<UiPanel>().ForEach(p => p.Sort());
+                list.UpdateScrollbars();
+            }
+            ScreenTree.LayOut(view);
+        }
+
+        static void AssertInSight(VisualElement card, UiScroll list, string why)
+        {
+            Rect on = card.worldBound, sight = list.worldBound;
+            Assert.That(on.height, Is.GreaterThan(50f), why + ": laid out");
+            Assert.That(on.yMin, Is.GreaterThanOrEqualTo(sight.yMin - 0.01f), why + ": its top");
+            Assert.That(on.yMax, Is.LessThanOrEqualTo(sight.yMax + 0.01f), why + ": its bottom");
         }
 
         [Test]

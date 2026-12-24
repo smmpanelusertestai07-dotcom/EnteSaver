@@ -328,6 +328,9 @@ namespace WolfArena.Game.World
         /// Whether the sun lights what is on a Unity layer: everything but the walls of a map whose row keeps it off them.
         static bool SunReaches(int layer) => layer != Game.Layers.Walls || MapStyle.Current.WallsLit;
 
+        /// Whether the fill light does: everything but the walls (its culling mask: MapBuilder.BuildEnvironment).
+        static bool FillReaches(int layer) => layer != Game.Layers.Walls;
+
         /// The Unity layer of a renderer on these Godot visual layers (Layers.cs: one Unity layer per object).
         public static int UnityLayer(int godotLayers)
         {
@@ -359,7 +362,7 @@ namespace WolfArena.Game.World
                 go.GetComponent<MeshFilter>().sharedMesh = BatchMesh(b);
                 var mats = new Material[b.Surfaces.Count];
                 for (int i = 0; i < mats.Length; i++)
-                    mats[i] = Materials.Get(b.Surfaces[i].Mat, SunReaches(layer));
+                    mats[i] = Materials.Get(b.Surfaces[i].Mat, SunReaches(layer), FillReaches(layer));
                 var mr = go.GetComponent<MeshRenderer>();
                 mr.sharedMaterials = mats;
                 mr.shadowCastingMode = b.Shadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
@@ -649,7 +652,7 @@ namespace WolfArena.Game.World
                     drawn = straight;
                 }
                 int layer = UnityLayer(s.Layers);
-                bool sunLit = SunReaches(layer);
+                bool sunLit = SunReaches(layer), fillLit = FillReaches(layer);
                 var nodes = new MeshRenderer[drawn.Count];
                 for (int pi = 0; pi < drawn.Count; pi++)
                 {
@@ -665,7 +668,7 @@ namespace WolfArena.Game.World
                             mats[i] = ps.Own;
                             continue;
                         }
-                        mats[i] = Materials.Get(key, sunLit);
+                        mats[i] = Materials.Get(key, sunLit, fillLit);
                         // a material that reads vertex colours gets white where the set has none (Godot's COLOR)
                         colors |= MapMaterials.ReadsVertexColor(key);
                         prop |= MapMaterials.IsContainer(key);

@@ -17,6 +17,15 @@ namespace WolfArena.Core.Rules.Tests
     [Category("Golden")]
     public sealed class PuppetGoldenTests
     {
+        // (recorded at the speeds of that day: these runs are played at them; the game's own: FighterSpeedsTests)
+        IDisposable speeds;
+
+        [OneTimeSetUp]
+        public void AtTheSpeedsOfTheRecording() => speeds = FighterMotion.Speeds(4.6, 5.5, 1.6, 0.7, 0.7);
+
+        [OneTimeTearDown]
+        public void BackToTheGamesSpeeds() => speeds.Dispose();
+
         static readonly string[] RunNames =
         {
             "walk_into_it", "sprint_past_it", "it_walks_up", "it_runs_through", "head_on", "head_on_late", "pass_by",

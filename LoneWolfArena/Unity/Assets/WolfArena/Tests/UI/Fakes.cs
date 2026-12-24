@@ -22,7 +22,8 @@ namespace WolfArena.UI.Tests
         public string Clipboard = "";        // what ClipboardSet put there last
         public string ClipboardGet() => Clipboard;
         public void ClipboardSet(string text) => Clipboard = text;
-        public void OpenUrl(string url) { }
+        public readonly List<string> Opened = new List<string>();      // the pages opened outside the game
+        public void OpenUrl(string url) => Opened.Add(url);
         public float ScreenRefreshRate => RefreshRate;
         public float[] SafeAreaInsets => new float[4];
         public bool MicGranted => false;

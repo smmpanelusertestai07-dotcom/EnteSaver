@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { PERSIST, LIMITS, MatchRoom } from '../src/core/room.js';
 import { C as CT, S, KICK, PHASE, NONE } from '../src/core/codec.js';
 import * as C from '../src/core/combat.js';
-import { FakeHost, Phone, TICK_MS, play, makeRoom, join, restart } from './room_harness.mjs';
+import { FakeHost, NUMBERS_V, Phone, TICK_MS, play, makeRoom, join, restart } from './room_harness.mjs';
 import { fightOn } from './standstill_harness.mjs';
 
 const ready = (phones) => phones.forEach((p) => p.send({ type: CT.READY, ready: 1 }));
@@ -193,6 +193,7 @@ test('a save too old, a fourth restart or a save it cannot read: VOID at once, t
     ['a fourth restart', 1000, (s) => { s.restarts = PERSIST.RESTARTS; }, []],
     ['another format', 1000, (s) => { s.v = PERSIST.V + 1; }, []],
     ['another room', 1000, (s) => { s.room = 'room-2'; }, []],
+    ['other gun numbers', 1000, (s) => { s.config.numbers = NUMBERS_V - 1; }, []],
     ['no clock', 1000, (s) => { delete s.createdAt; }, ['a save without its clocks']],
     ['a bad round', 1000, (s) => { s.round.rng = [1, 2]; }, ['not a round start']],
     ['no players', 1000, (s) => { s.players = 7; }, ['s.players is not iterable']],
@@ -215,6 +216,9 @@ test('a save too old, a fourth restart or a save it cannot read: VOID at once, t
     const [x] = back(r2, [0]);
     assert.equal(x.last(S.KICK).reason, KICK.RESTARTED, what);
     assert.equal(x.code, 4000 + KICK.RESTARTED, what);
+    const old = new Phone(r2);
+    old.hello('t1', NUMBERS_V - 1);
+    assert.equal(old.last(S.KICK).reason, KICK.BAD_NUMBERS, `${what}: an app with the numbers before is told to update`);
     play(h2, r2, [], ticksOf(10000) + 2);
     assert.ok(r2.finished && h2.finished, what);
     assert.deepEqual(h2.saves, [], `${what}: never saved`);

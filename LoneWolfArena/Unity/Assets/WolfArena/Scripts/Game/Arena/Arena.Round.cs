@@ -298,6 +298,7 @@ namespace WolfArena.Game
                 Play("victory_sting", 0.0);
             else if (won != null)
                 Play("defeat_sting", 0.0);
+            keptPick.Write();                   // (both stand still now)
         }
 
         /// <summary>_how_down(victim, killer): how the player went down, for the ELIMINATED line.</summary>
@@ -455,7 +456,7 @@ namespace WolfArena.Game
         {
             if (IsTeamArena && !teamSuper) return TeamMatchResult(won, xp, hpLeft);    // DUO / SQUAD: Arena.TeamRounds.cs
             MatchStats st = combat.Stats(Player);
-            long level = Math.Max(0L, Math.Min(GV.Int(Setting("difficulty")), (long)GameState.DIFFICULTY_NAMES.Count - 1));
+            long level = Math.Max(0L, Math.Min(BotLevel(), (long)GameState.DIFFICULTY_NAMES.Count - 1));
             return NetResult(new GDict          // (online: the host's time, ONLINE / LOCAL, the opponent's id, a forfeit)
             {
                 { "won", won }, { "draw", draw }, { "invalid", invalid }, { "kills", (long)st.Kills },
@@ -540,6 +541,7 @@ namespace WolfArena.Game
         /// <summary>NOTIFICATION_APPLICATION_PAUSED: a decided match is recorded before the app may go; a fight pauses.</summary>
         public void AppPaused()
         {
+            keptPick.Write();
             Screens?.AppPaused();
             if (Phase == ArenaPhase.End && !resultsOpen && NetRecordsAsAppGoes())   // (not a match called off)
                 RecordDecided();
@@ -556,9 +558,30 @@ namespace WolfArena.Game
         /// <summary>QUIT MATCH: nobody moves or fires while the lobby loads.</summary>
         public void HoldForLeave() => FreezeAll();
 
+        bool standsStill;               // StandStill: no tick of this match any more
+
+        /// <summary>
+        /// This match is over where it stands (new in Unity: the search behind a warm-up found the real one): an open pause menu
+        /// closes, the controls let go, nobody moves, the clock and every timer stop until the scene goes, and no page of the
+        /// match opens any more (the pause menu, the results). Nothing is recorded.
+        /// </summary>
+        public void StandStill()
+        {
+            if (standsStill)
+                return;
+            standsStill = true;
+            ClosePause();
+            Screens = null;
+            Hud?.ReleaseAll();
+            FreezeAll();
+            Paused = true;
+            Time.timeScale = 0f;
+        }
+
         // NOTIFICATION_WM_CLOSE_REQUEST: a decided match is recorded before the app closes.
         void OnApplicationQuit()
         {
+            keptPick.Write();
             if (Phase == ArenaPhase.End && !resultsOpen && NetRecordsAsAppGoes())   // (not a match called off)
                 RecordDecided();
         }

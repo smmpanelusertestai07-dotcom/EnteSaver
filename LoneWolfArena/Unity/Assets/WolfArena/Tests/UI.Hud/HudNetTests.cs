@@ -791,6 +791,8 @@ namespace WolfArena.UI.Hud.Tests
             var m = new RecordingCanvas(new HalfEm());
             HudNet.WrapWords(m, "ONE TWO THREE FOUR", 16, HudDraw.TextWidth(m, "THREE FOUR", 16, "semi") + 1.0, lines);
             Assert.That(lines, Is.EqualTo(new[] { "ONE TWO", "THREE FOUR" }));
+            HudNet.WrapWords(null, "aaa bbbbbbbbbbb c", 16, 60.0, lines);
+            Assert.That(lines, Is.EqualTo(new[] { "aaa", "bbbbbbb", "bbbb c" }), "a word longer than a line goes on in the next");
         }
 
         [Test]

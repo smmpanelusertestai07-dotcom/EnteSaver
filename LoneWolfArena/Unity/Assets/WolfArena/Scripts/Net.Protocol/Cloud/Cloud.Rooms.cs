@@ -419,8 +419,8 @@ namespace WolfArena.Net.Protocol
             }
         }
 
-        /// cloud.gd _room_team: this phone's team in its room now (0 BLUE, 1 ORANGE; -1 none): the results of the
-        /// room's match name the sides as the room's page did (ResultsScreen.room_sides).
+        /// cloud.gd _room_team: this phone's team in its room now (0 BLUE, 1 ORANGE; -1 none), kept for after the room's match
+        /// (Godot's results named the sides by it, room_sides; these have every online match's names: ported_from/gap_rematch.txt).
         long RoomTeam()
         {
             foreach (object o in GroupList())
@@ -570,7 +570,7 @@ namespace WolfArena.Net.Protocol
             {
                 { "code", code }, { "key", RoomKey(code, pin) }, { "t", clock.TicksMs }, { "ask_t", 0.0 }, { "pw", pin != "" },
                 { "an", GStr.HexEncode(GCrypto.GenerateRandomBytes(8)) }, { "host", GV.Str(host.Get("id", "")) },
-                { "pk", GV.Str(host.Get("pk", "")) },
+                { "pk", GV.Str(host.Get("pk", "")) }, { "long", !away.IsShut(code) },
             };
             JoinedPublic = !host.IsEmpty() ? 1 : -1;     // (picked from the list: a listed room)
             JoinState = "asking";
@@ -578,6 +578,15 @@ namespace WolfArena.Net.Protocol
             HostReopens = false;                 // (only this room's host can say it opens the room again: its roster)
             RoomChanged?.Invoke();
         }
+
+        /// [C#] Whether this phone's join of a room goes on for GroupAway.WAIT_MS without an answer: its host may be in another app. Not
+        /// where nobody lets it in again (GroupAway.Shut), nor in a room with an entry fee (its own waits).
+        bool JoinWaits() => GV.Truthy(Join.Get("long")) && (JoinState == "asking" || InRoom()) && !RoomHasFee();
+
+        /// [C#] Whether that join has heard nothing yet for long enough to say why (GroupAway.QUIET_MS): the room's page.
+        public bool JoinQuiet() =>
+            JoinState == "asking" && Connected && JoinWaits() && !RoomHeld() && !RoomWaitingHost()
+            && clock.TicksMs - GV.Int(Join.Get("t")) > GroupAway.QUIET_MS;
 
         /// cloud.gd leave_join: stops joining; a player in the room's group leaves it ("gleave").
         public void LeaveJoin()
@@ -892,6 +901,8 @@ namespace WolfArena.Net.Protocol
             bool forItsMatch = closed && GV.Truthy(Join.Get("started", false));
             if (forItsMatch)
                 KeepForItsMatch();               // [C#: Cloud.MatchCodes.cs]
+            else if (closed || why == KickedFmt())
+                away.Shut(code);
             GroupClose(false);
             Join = new GDict();
             JoinState = "";

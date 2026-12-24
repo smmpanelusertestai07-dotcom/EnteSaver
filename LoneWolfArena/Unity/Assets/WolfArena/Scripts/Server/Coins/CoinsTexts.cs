@@ -83,6 +83,35 @@ namespace WolfArena.Server
             return cw >= 32 && ch >= 32;
         }
 
+        // ------------------------------------------------------------------ while no money part shows (not in Godot)
+
+        /// `text` as it stands while some money part shows (ServerApi.MoneyShown); while none does, the same sentence about the coins
+        /// alone: what is switched off is not named either (the owner's rule W03; gap_doors.txt).
+        public static string Said(ServerApi api, string text) => api != null && !api.MoneyShown() ? CoinsAlone(text) : text;
+
+        /// "Your coins and diamonds are ..." -> "Your coins are ...".
+        public static string CoinsAlone(string text) => text.Replace(" AND DIAMONDS", "").Replace(" and diamonds", "");
+
+        /// The COINS card's line while no money part shows: what the coins are for (FOR ENTRY FEES) names one.
+        public const string COINS_SAFE = "SAFE ON THE GAME'S SERVER";
+
+        // ------------------------------------------------------------------ ARE YOU 18 OR OLDER? (not in Godot: gap_doors.txt)
+
+        public const string ADULT_ASK = "ARE YOU 18 OR OLDER?";
+        public const string ADULT_YES = "YES";
+        public const string ADULT_NO = "NO";
+
+        /// Why it is asked, by what the player is about to do (`what`: the server's "buy", "withdraw" or "paid"); nothing in it speaks
+        /// for either answer.
+        public static string AdultWhy(string what) =>
+            (what == "buy" ? "Adding coins is" : what == "withdraw" ? "Withdrawing is" : "Rooms with an entry fee are")
+            + " only for players of 18 or older. The rest of the game is open to you either way.";
+
+        /// YES could not be told to the server: why, and that nothing is kept.
+        public static string AdultNoAnswer(string err, GDict data) => string.IsNullOrEmpty(err) || err == "net" ? ADULT_NOT_SENT : ServerApi.ErrText(err, data);
+
+        public const string ADULT_NOT_SENT = "SERVER NOT REACHABLE: YOUR ANSWER IS NOT KEPT. TRY AGAIN, OR LATER.";
+
         // ------------------------------------------------------------------ lobby_coins.gd
 
         /// OFF_BOTH: adding coins and withdrawals both switched off, in one sentence.
@@ -113,24 +142,32 @@ namespace WolfArena.Server
         /// The total under the wallets: "TOTAL  250".
         public static string TotalText(ServerApi api) => "TOTAL  " + api.WalletText(api.TotalCoins());
 
-        /// The old phone's line once its coins went to another one: where they are and (not in Godot: gap_doors.txt) how this phone
-        /// plays online again.
-        public const string MOVED_TEXT = "THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE, SO ITS COINS ARE THERE NOW. "
-            + "TO PLAY ONLINE ON THIS PHONE AGAIN: SETTINGS, ACCOUNT, DELETE MY DATA. THE GAME THEN STARTS NEW.";
+        /// Our mail address, the one line of the game that has it ("" while there is none yet; no release is made without one). Made by
+        /// server/tools/legal.mjs from server/site/brand.json, as the PRIVACY POLICY's: never by hand.
+        public const string CONTACT = "";
+        /// Where a player writes to when the game itself cannot help him (an account that moved), as a sentence says it: the address, or
+        /// where he finds it while this build has none.
+        public const string WRITE_TO = CONTACT == "" ? "THE ADDRESS ON OUR WEBSITE" : CONTACT;
+
+        /// The old phone's line once its coins went to another one: where they are and (not in Godot: gap_doors.txt) what to do when
+        /// this player did not do it, and how this phone starts new when he did.
+        public const string MOVED_TEXT = "THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE: ITS COINS ARE THERE NOW.\n"
+            + "NOT YOU? DELETE NOTHING HERE. WRITE TO " + WRITE_TO + " TODAY, WITH YOUR PLAYER ID (SETTINGS, ACCOUNT).\n"
+            + "WAS IT YOU? DELETE MY DATA, ON THE SAME PAGE, STARTS NEW HERE.";
 
         /// Why the server cannot be used from this page (CoinsOffline; "" when it can).
         public static string OfflineNote(ServerApi api)
         {
-            if (api.Full)
-                return api.FullText();
+            if (api.NoAccount)
+                return api.NoAccountText();
             if (api.AccountBlocked)
                 return GStr.Format("%s: ITS COINS AND ONLINE PLAY ARE OFF UNTIL IT IS UNBLOCKED", ServerApi.ErrText("blocked"));
             if (api.Closed)
-                return GStr.Format("%s: %s", ServerApi.ErrText("closed"), MOVED_TEXT);
+                return MOVED_TEXT;
             if (api.Coins < 0 && api.HelloWhy != "")
                 return api.HelloWhy;                     // (not in Godot: a name or a date the player puts right)
             if (api.Coins < 0)
-                return GStr.Format("%s: YOUR COINS AND DIAMONDS ARE KEPT ON THE GAME'S SERVER AND SHOW AGAIN ONCE IT ANSWERS", api.NoAnswerText());
+                return GStr.Format("%s: %s", api.NoAnswerText(), Said(api, "YOUR COINS AND DIAMONDS ARE KEPT ON THE GAME'S SERVER AND SHOW AGAIN ONCE IT ANSWERS"));
             return "";
         }
 
@@ -140,10 +177,10 @@ namespace WolfArena.Server
         /// server sells coins (`buyOn`: ServerApi.Feature("buy")) ..
         public static bool AddShown(bool paidShown, bool buyOn, bool callsOn) => paidShown || (callsOn && buyOn);
 
-        /// .. and the DIAMONDS with their WITHDRAW for a player who owns some (`diamonds`: 0 for none and while not known), also
-        /// while withdrawals are switched off: he sees that they are there, and WITHDRAW says why it waits. `callsOn`
+        /// .. and the DIAMONDS with their WITHDRAW for a player who owns some (`owns`: ServerApi.OwnsDiamonds), also while
+        /// withdrawals are switched off: he sees that they are there, and WITHDRAW says why it waits. `callsOn`
         /// (RoomTexts.PaidCallsOn): this build may make the money calls to its server; a player build shows no money before that.
-        public static bool DiamondsShown(bool paidShown, long diamonds, bool callsOn) => paidShown || (callsOn && diamonds > 0);
+        public static bool DiamondsShown(bool paidShown, bool owns, bool callsOn) => paidShown || (callsOn && owns);
 
         /// closed_words: why the parts `whats` are closed, in one text: the maintenance's (once), else each part's own
         /// sentence when it is switched off (adding coins and withdrawals both off: OFF_BOTH); "" when all are open.
@@ -193,6 +230,16 @@ namespace WolfArena.Server
 
         /// The SERVER IS FULL notice's title (PillFx._on_full: said once a run over the bare lobby).
         public const string FULL_TITLE = "SERVER IS FULL";
+
+        /// The same notice when it is not full but makes no account on this phone's network today (ServerApi.Crowded; not in Godot:
+        /// gap_doors.txt).
+        public const string CROWDED_TITLE = "MANY NEW PLAYERS TODAY";
+        public const string CROWDED_NOTE = "Many new players joined on this network today, so this phone cannot play online yet. "
+            + "Try again tomorrow, or with another network: mobile data, or another Wi-Fi. The game also asks again by itself.\n\nTRAINING still works.";
+
+        public static string NoAccountTitle(ServerApi api) => api.Crowded ? CROWDED_TITLE : FULL_TITLE;
+
+        public static string NoAccountNote(ServerApi api) => api.Crowded ? CROWDED_NOTE : FullNote(api);
 
         /// full_note: the SERVER IS FULL notice's text, with the server's own limit. Not as Godot: its first sentence no longer
         /// calls the game a private test (gap_money.txt SERVER IS FULL), and (OWNER CHANGE 15 Dec: PLAY WITHOUT INTERNET is
@@ -283,8 +330,8 @@ namespace WolfArena.Server
         public const string UPI_HINT = "NAME@BANK";
         public const int UPI_MAX = 60;
         public const string SENDING = "SENDING...";
-        public const string WITHDRAW_HOW = "Only diamonds (prizes of paid matches) can be withdrawn, not coins. The game's operator checks each request and pays it by hand to your UPI ID. TRANSACTIONS shows its state: REQUESTED, then PAID, or REJECTED with the reason (the diamonds come back).";
-        public const string WITHDRAW_NEXT = "The game's operator checks it and pays it by hand to this UPI ID. TRANSACTIONS shows when it is PAID.";
+        public const string WITHDRAW_HOW = "Only diamonds (prizes of paid matches) can be withdrawn, not coins. We check each request and pay it by hand to your UPI ID within 7 days. TRANSACTIONS shows its state: REQUESTED, then PAID, or REJECTED with the reason (the diamonds come back).";
+        public const string WITHDRAW_NEXT = "We check it and pay it by hand to this UPI ID within 7 days. TRANSACTIONS shows when it is PAID.";
 
         /// withdraw_done's last line: what happens now to the request (`wd`: ServerApi.CleanWithdrawal's); one that was answered before
         /// this phone read of it has the operator's note there (not in Godot: gap_money.txt ASKED TWICE).
@@ -365,7 +412,7 @@ namespace WolfArena.Server
 
         /// .. and its text.
         public static string WithdrawAskText(long amount, string upi) =>
-            GStr.Format("₹%d to %s. The game's operator checks your request and pays it by hand; its state shows in TRANSACTIONS.",
+            GStr.Format("₹%d to %s. We check your request and pay it by hand within 7 days; its state shows in TRANSACTIONS.",
                 amount * ServerApi.DIAMOND_INR, upi);
 
         /// WithdrawRate: "100 DIAMONDS = ₹100" (the smallest amount offered).
@@ -388,19 +435,53 @@ namespace WolfArena.Server
         public const string SAVED_TITLE = "SAVED YOUR CODE?";
         public const string SAVED_TEXT = "The code is shown only here, once. Without it, coins and diamonds cannot move to a new phone.";
         public const string SAVED_OK = "I SAVED IT";
+        /// Beside every recovery code the game shows (not in Godot).
+        public const string NEVER_ASKED = "Nobody from the game ever asks for your code.";
         /// Godot's ends in "It is never sent anywhere.": RESTORE COINS sends it to the game's server, which gives the coins
         /// to whoever sends it.
-        public const string RECOVERY_WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. Show it to nobody: whoever has it can take them.";
+        public const string RECOVERY_WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. Show it to nobody: whoever has it can take them. "
+            + NEVER_ASKED;
+        /// The code's page that opens by itself (UI's CoinsCode; not in Godot: gap_doors.txt THE RECOVERY CODE COMES BY ITSELF): its title,
+        /// its one line and what puts it off, and those of a player with no code on this phone, whom it offers a new one.
+        public const string CODE_TITLE = "YOUR RECOVERY CODE";
+        public const string CODE_SAFE = "COINS ARE SAFE ONLY WITH THIS CODE. WRITE IT DOWN.";
+        public const string CODE_LATER = "LATER";
+        public const string CODE_SAFE_YOURS = "COINS ARE SAFE ONLY WITH YOUR RECOVERY CODE.";
+        public const string CODE_HAVE = "I HAVE IT";
         /// Not Godot's words (gap_doors.txt), which speak of an old phone alone: the game installed again on the same phone starts a
         /// new account too.
         public const string RESTORE_LINE = "Had coins before, on another phone or before a reinstall? Type that recovery code here.";
         public const string RESTORE_TITLE = "RESTORE COINS";
         public const string RESTORE_TEXT = "Type the recovery code of your old phone: its coins and diamonds move onto this phone, and the old account closes.";
+        /// .. and what waits after it (RestoreText).
+        public const string RESTORE_WAIT_FMT = "%s open 3 days later.";
         public const string CODE_HINT = "ABCD-EFGH-JKLM";
         public const int CODE_MAX = 18;
         public const string CODE_SHORT = "THE CODE HAS 12 LETTERS, LIKE ABCD-EFGH-JKLM";
         public const string RESTORING = "RESTORING...";
         public const string RESTORED_TITLE = "COINS RESTORED";
+
+        /// What RESTORE COINS says before the code is typed: RESTORE_TEXT and (not in Godot) which of the parts that are switched on wait
+        /// three days after it. While no money part shows it names none (Said).
+        public static string RestoreText(ServerApi api)
+        {
+            string text = Said(api, RESTORE_TEXT);
+            if (!api.MoneyShown())
+                return text;
+            var waits = new List<string>();
+            if (api.Feature("withdraw"))
+                waits.Add("withdrawals");
+            if (api.Feature("gift"))
+                waits.Add("gifts");
+            if (api.Feature("paid"))
+                waits.Add("paid rooms");
+            if (waits.Count == 0)
+                return text;
+            string last = waits[waits.Count - 1];
+            waits.RemoveAt(waits.Count - 1);
+            string all = waits.Count == 0 ? last : string.Join(", ", waits) + " and " + last;
+            return text + " " + GStr.Format(RESTORE_WAIT_FMT, GStr.ToUpper(GStr.Left(all, 1)) + all.Substring(1));
+        }
 
         /// restore_wait_text: RESTORE_MINE for a paid room this phone shows (Server.paid), else RESTORE_HELD_FMT with
         /// the longest a room holds a fee (an open one OPEN_MAX_MS, a started one MATCH_MAX_MS): 30 minutes.
@@ -444,7 +525,8 @@ namespace WolfArena.Server
         public const string NO_COINS_TITLE = "NOT ENOUGH COINS";
         public const string FEE_TITLE = "PAID CHALLENGE";
         /// FEE_RULES: what happens to a paid room's fees (Godot's: "... or no result is agreed.", its players' votes).
-        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner.";
+        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner. "
+            + "A side that leaves or stays offline for 30 seconds loses.";
 
         /// NOT ENOUGH COINS's text: with the room's fee when it is known (`need` > 0).
         public static string NotEnoughText(long need) => need > 0
@@ -494,6 +576,11 @@ namespace WolfArena.Server
 
         public const string BONUS_TITLE = "WELCOME BONUS";
         public const string BONUS_TEXT = "A welcome gift for your account: coins for the entry fees of PAID CUSTOM rooms, where the winners get diamonds.";
+        /// .. and what it says while the paid rooms do not show (not in Godot: gap_doors.txt).
+        public const string BONUS_PLAIN = "A welcome gift for your account. Your coins are safe on the game's server.";
+
+        public static string BonusText(bool paidShown) => paidShown ? BONUS_TEXT : BONUS_PLAIN;
+
         /// BONUS_RULE: RESTORE COINS from an old phone that had its own gives this account's back (one per player).
         public const string BONUS_RULE = "One welcome bonus per player: if you RESTORE COINS from an old phone that had one, you keep that phone's bonus and this one goes back.";
 

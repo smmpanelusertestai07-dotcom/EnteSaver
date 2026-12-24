@@ -1,7 +1,7 @@
 // Chars lane, EditMode: our own paint on the bodies' maps (tools/character/meshy_paint.py, made on the Godot game's maps,
 // whose copies these are): where the maps had what looks like a brand's mark, letters or a logo, the cloth is plain, and
-// what lies hidden behind it is as it was. The Godot game's own test of the same places: tests/meshy_char_unit.gd. The
-// pictures are read as files, as they ship.
+// what lies hidden behind it is as it was. The Godot game's own test of the same places: tests/meshy_char_unit.gd. CHEEL is
+// this game's own, painted over on his own map. The pictures are read as files, as they ship.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -20,7 +20,7 @@ namespace WolfArena.Game.Tests
 
         /// <summary>The outfits that wear a body of their own, by its key.</summary>
         static readonly (string Bundle, string Body)[] Bodies =
-            { ("wolf", "hero_75"), ("blaze", "orange"), ("phantom", "purple"), ("strike", "yellow") };
+            { ("wolf", "hero_75"), ("blaze", "orange"), ("phantom", "purple"), ("strike", "yellow"), ("m_cheel", "cheel") };
 
         /// <summary>
         /// For each mark painted over, a place in its middle as the maps had it: the body, x and y on its base colour map
@@ -102,6 +102,13 @@ namespace WolfArena.Game.Tests
             ("hero_75", 1976, 1846, 3, 0x0C0D0F, "the small emblem inside the right sock"),
             ("hero_75", 836, 639, 1, 0x606264, "the script under the left toe"),
             ("hero_75", 1705, 1875, 2, 0x5F6366, "the script under the right toe"),
+            ("cheel", 1763, 951, 3, 0x3C3734, "the row of signs like letters on the left sleeve"),
+            ("cheel", 1786, 945, 3, 0x403A38, "the same row, near its end"),
+            ("cheel", 1744, 976, 3, 0x423C3C, "the small sign under it"),
+            ("cheel", 407, 666, 3, 0x362820, "the white slit in the fold at the poncho's left front"),
+            ("cheel", 293, 1243, 3, 0x36281D, "the white slit beside the rolled blanket"),
+            ("cheel", 718, 1515, 3, 0x34261E, "the same slit, lower down"),
+            ("cheel", 818, 1643, 2, 0x3A3026, "its end at the strap"),
         };
 
         /// <summary>What lies hidden behind a mark painted over keeps the map's own colour (as Painted).</summary>
@@ -229,6 +236,17 @@ namespace WolfArena.Game.Tests
                         brightest = Mathf.Max(brightest, Brightest(At(Map("yellow_albedo.jpg"), x, y)));
                 Assert.That(brightest, Is.LessThanOrEqualTo(DarkMax), "GOLD STRIKE's cloth at " + r);
             }
+        }
+
+        /// The four press studs of CHEEL's poncho (two at the back, two at the front) are dull metal: white ones looked like
+        /// chips out of the cloth.
+        [Test]
+        public void ThePonchosStudsAreDull()
+        {
+            foreach (var (x, y) in new[] { (449, 1927), (431, 1292), (536, 55), (78, 1519) })
+                for (int dy = -6; dy <= 6; dy++)
+                    for (int dx = -6; dx <= 6; dx++)
+                        Assert.That(Brightest(At(Map("cheel_albedo.jpg"), x + dx, y + dy)), Is.LessThanOrEqualTo(0.55f), (x + dx) + ", " + (y + dy));
         }
 
         [Test]

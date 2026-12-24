@@ -74,6 +74,7 @@ namespace WolfArena.Game.Tests.World
             bool own = level >= 1;
             Assert.That(Global(MapLook.PassesId), Is.EqualTo(new Vector4(own ? 1f : 0f, own ? 0f : 1f, 0f, 0f)),
                 what + (own ? ": the key light's pass of its own, no clip" : ": one pass, the 8-bit buffer clips"));
+            Assert.That(Shader.GetGlobalFloat(MapLook.LowId), Is.EqualTo(0f), what + ": the short way is for the map's tone alone");
             Assert.That(Global(LobbyLook.OwnLightId), Is.EqualTo(own ? new Vector4(KEY.x, KEY.y, KEY.z, 1f) : Vector4.zero),
                 what + (own ? ": the key light (its shadow) has its own pass" : ": no light with a pass of its own"));
         }
@@ -93,6 +94,7 @@ namespace WolfArena.Game.Tests.World
             Assert.That(Shader.IsKeywordEnabled(StageLight.KEYWORD), Is.False, what + ": a match has none of the stage's light");
             bool own = level >= 1;
             Assert.That(Global(MapLook.PassesId), Is.EqualTo(new Vector4(own ? 1f : 0f, own ? 0f : 1f, 0f, 0f)), what + ": its passes");
+            Assert.That(Shader.GetGlobalFloat(MapLook.LowId), Is.EqualTo(own ? 0f : 1f), what + ": the short way through the tone on LOW");
             Assert.That(Global(LobbyLook.OwnLightId), Is.EqualTo(Vector4.zero), what + ": only the sun has a pass of its own");
         }
 

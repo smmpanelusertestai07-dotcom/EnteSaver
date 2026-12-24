@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -300,11 +301,63 @@ namespace WolfArena.App.Tests
             foreach (var outfit in WardrobeRules.OUTFITS)
                 if (CharacterBundles.Body(outfit.id).Length > 0)
                     names.Add(outfit.name);
-            Assert.That(names, Has.Count.EqualTo(4));
-            Assert.That(Licences.BODIES, Does.Contain(" four outfits (" + string.Join(", ", names) + ") were made for this game with Meshy AI (meshy.ai)"));
+            Assert.That(names, Has.Count.EqualTo(8));
+            Assert.That(Licences.BODIES, Does.Contain(" eight outfits (" + string.Join(", ", names) + ") were made for this game with Meshy AI (meshy.ai)"));
             string entry = ShippedEntries().Find(e => e.StartsWith("Resources/Art/character/meshy/", StringComparison.Ordinal));
             Assert.That(Flat(entry), Does.Contain("Made for this game in Meshy").And.Contain("fitted onto the character's skeleton and painted over")
-                .And.Contain("Credit: made with Meshy AI (meshy.ai)."));
+                .And.Contain("Credit: made with Meshy AI (meshy.ai).").And.Contain("no person of the real world"));
+            var own = new List<string>();
+            foreach (LookInfo l in Looks.All)
+            {
+                if (l.Body.Length > 0)
+                    Assert.That(Regex.IsMatch(Flat(entry), "\\b" + l.Id + "\\b"), Is.True, "the entry names " + l.Id);
+                if (l.Id.StartsWith("w_", StringComparison.Ordinal) || l.Id.StartsWith("m_", StringComparison.Ordinal))
+                    own.Add(l.Name);
+            }
+            // who is made up from our own words, as the entry says it of our own people alone
+            Assert.That(Licences.BODIES, Does.EndWith(" " + string.Join(", ", own.GetRange(0, own.Count - 1)) + " and " + own[own.Count - 1]
+                + " are made up from our own words: no person of the real world."));
+        }
+
+        /// A model of a character that is not the Godot game's any more is named in its entry, with the script of ours that changed
+        /// it: "copied unchanged" is said of the others alone.
+        [Test]
+        public void AModelThatIsNotTheGodotGamesAnyMoreIsNamedInItsEntry()
+        {
+            var godot = (GDict)((GDict)PlatformTestKit.Golden("UI", "pictures.json"))["binary_parts"];
+            List<string> entries = ShippedEntries();
+            string folder = Path.Combine(WolfArenaFolder(), "Resources", "Art", "character");
+            var changed = new List<string>();
+            int same = 0;
+            foreach (string path in Directory.GetFiles(folder, "*.glb", SearchOption.AllDirectories))
+            {
+                string rel = path.Substring(folder.Length + 1).Replace('\\', '/');
+                string his = "assets/character/" + rel;
+                if (!godot.Has(his))
+                    continue;                                   // (a body of our own: it was never his)
+                if (string.Equals(Meshes(path), (string)godot[his], StringComparison.Ordinal))
+                {
+                    same++;
+                    continue;
+                }
+                string name = Path.GetFileName(rel);
+                changed.Add(name);
+                string head = "Resources/Art/character/" + (rel.StartsWith("meshy/", StringComparison.Ordinal) ? "meshy/" : "*.glb");
+                string entry = Flat(entries.Find(e => e.StartsWith(head, StringComparison.Ordinal)));
+                Assert.That(Regex.IsMatch(entry, @"\b" + Regex.Escape(name) + @"\b.{1,200}?\(tools/character/\w+\.py\)"), Is.True,
+                    "the entry " + head + " names " + name + " and what changed it");
+            }
+            Assert.That(changed, Is.EquivalentTo(new[] { "character.glb", "orange.glb" }), "the two mended ones");
+            Assert.That(same, Is.EqualTo(5), "the clips and the other bodies");
+        }
+
+        // the SHA-256 of a GLB's binary part: its meshes, without the header's text
+        static string Meshes(string path)
+        {
+            byte[] glb = File.ReadAllBytes(path);
+            int bin = 20 + BitConverter.ToInt32(glb, 12);
+            using (var sha = SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(glb, bin + 8, BitConverter.ToInt32(glb, bin))).Replace("-", "").ToLowerInvariant();
         }
 
         /// LICENCES in HOW TO PLAY has all of the notice: what the game is made of first, then every part with its copyright

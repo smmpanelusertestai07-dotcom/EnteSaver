@@ -49,11 +49,13 @@ namespace WolfArena.UI
             && CoinsTexts.AddShown(PaidCustomShown(), api != null && api.Feature("buy"), calls);
 
         /// <summary>W03: the DIAMONDS (the lobby's pill: LobbyWallets.Pill; this page's card with its WITHDRAW): with the paid rooms,
-        /// and without them for a player who owns some (CoinsTexts.DiamondsShown). Asked as AddShown.</summary>
+        /// and without them for a player who owns some (CoinsTexts.DiamondsShown; while the server has not said his wallets: who owned
+        /// some when it last did, ServerApi.OwnsDiamonds). Asked as AddShown.</summary>
         public static bool DiamondsShown() => MoneySide(out ServerApi api, out bool calls)
-            && CoinsTexts.DiamondsShown(PaidCustomShown(), api != null && api.WalletsKnown() ? api.WinCoins : 0, calls);
+            && CoinsTexts.DiamondsShown(PaidCustomShown(), api != null && api.OwnsDiamonds(), calls);
 
-        /// <summary>W03: some money part shows (AddShown, DiamondsShown). None: nothing speaks of money.</summary>
+        /// <summary>W03: some money part shows (AddShown, DiamondsShown). None: nothing speaks of money (this page's words then:
+        /// CoinsTexts.Said, COINS_SAFE).</summary>
         public static bool MoneyShown() => AddShown() || DiamondsShown();
 
         /// <summary>This game has its money parts set up (PaidCustomShown is App's); its server, and whether this build may make the
@@ -185,14 +187,15 @@ namespace WolfArena.UI
         /// (CoinsTx), the DIAMONDS hint (CoinsWinHint), why the server cannot be used (CoinsOffline) and what it
         /// closed (CoinsClosed). [sp-zones] Not as Godot (W03, hidden not greyed): the COINS card without ADD COINS while it
         /// does not show (`add`: AddShown), no DIAMONDS card while they do not (`diamonds`: DiamondsShown), and CoinsClosed says
-        /// no word of a part that does not show (a maintenance's text always).</summary>
+        /// no word of a part that does not show (a maintenance's text always). Neither shows: no word of either (no CoinsTotalHow).</summary>
         static void Wallets(IPopupFrame frame, UiBox col, bool add, bool diamonds)
         {
             ServerApi api = Api;
             var row = new UiBox(false) { name = "CoinsTop" };
             row.Separation = 14;
             col.AddChild(row);
-            row.AddChild(WalletCard(frame, col, false, add));
+            bool money = add || diamonds;
+            row.AddChild(WalletCard(frame, col, false, add, money));
             if (diamonds)
                 row.AddChild(WalletCard(frame, col, true));             // [sp-zones] W03: no DIAMONDS card (nor WITHDRAW) while they do not show
             var bar = new UiBox(false) { name = "CoinsTotalRow" };
@@ -205,10 +208,13 @@ namespace WolfArena.UI
             var total = UiKit.Label(CoinsTexts.TotalText(api), 24, UiKit.TEXT, "heavy");
             total.name = "CoinsTotal";
             tv.AddChild(total);
-            var how = UiKit.Label(CoinsTexts.TOTAL_HOW, 15, UiKit.TEXT_DIM, "bold");
-            how.name = "CoinsTotalHow";
-            how.style.whiteSpace = WhiteSpace.Normal;
-            tv.AddChild(how);
+            if (money)
+            {
+                var how = UiKit.Label(CoinsTexts.TOTAL_HOW, 15, UiKit.TEXT_DIM, "bold");
+                how.name = "CoinsTotalHow";
+                how.style.whiteSpace = WhiteSpace.Normal;
+                tv.AddChild(how);
+            }
             bar.AddChild(TxButton(frame));
             if (PageFocus == "win")
                 col.AddChild(WinHint());
@@ -222,7 +228,7 @@ namespace WolfArena.UI
             }
             string shut = CoinsTexts.ClosedWords(api, add && diamonds ? new[] { "buy", "withdraw" }      // [sp-zones] W03
                 : add ? new[] { "buy" } : diamonds ? new[] { "withdraw" } : new string[0]);
-            if (shut != "" && !api.Closed && !api.Full)
+            if (shut != "" && !api.Closed && !api.NoAccount)
                 col.AddChild(ClosedStrip(shut, "CoinsClosed"));
         }
 
@@ -294,6 +300,7 @@ namespace WolfArena.UI
         /// <summary>CoinsTx: TRANSACTIONS, a receipt drawn beside its words.</summary>
         static UiButton TxButton(IPopupFrame frame)
         {
+            string sub = CoinsTexts.Said(Api, CoinsTexts.TX_SUB);
             UiButton tx = DrawnButton("CoinsTx", new Vector2(300f, 64f), (ci, s, b) =>
             {
                 var pts = new List<Vector2>(UiKit.ChamferPoints(new Rect(Vector2.zero, s), 12f, BR));
@@ -310,7 +317,7 @@ namespace WolfArena.UI
                 for (int i = 0; i < 4; i++)
                     ci.DrawRect(new Rect(r.position + new Vector2(5f, 7f + i * 6f), new Vector2(18f - (i % 2) * 6f, 2.5f)), UiKit.INK);
                 HudDraw.Text(ci, CoinsTexts.TX_TITLE, new Vector2(62f, s.y * 0.5f - 9f), 22, UiKit.TEXT, 0, 0, "heavy");
-                HudDraw.Text(ci, CoinsTexts.TX_SUB, new Vector2(62f, s.y * 0.5f + 14f), 13, UiKit.TEXT_DIM, 0, 0, "bold");
+                HudDraw.Text(ci, sub, new Vector2(62f, s.y * 0.5f + 14f), 13, UiKit.TEXT_DIM, 0, 0, "bold");
             });
             tx.Pressed += () =>
             {
@@ -324,8 +331,9 @@ namespace WolfArena.UI
         /// ADD COINS: CoinsAddGo, to the packs) or DIAMONDS (CoinsWallet_diamonds: our gem, WINNING, CoinsWinCount,
         /// YOU CAN WITHDRAW THESE, WITHDRAW: CoinsWithdraw). A part the server closed keeps its button, which then
         /// says why (closed_notice). [sp-zones] W03: a card whose button does not show (`button` false: the COINS card's ADD
-        /// COINS) does not say that its part is closed.</summary>
-        static UiPanel WalletCard(IPopupFrame frame, UiBox col, bool gem, bool button = true)
+        /// COINS) does not say that its part is closed, and while no money part shows (`money` false) the COINS card says neither
+        /// DEPOSIT nor what the coins are for: they are safe (CoinsTexts.COINS_SAFE).</summary>
+        static UiPanel WalletCard(IPopupFrame frame, UiBox col, bool gem, bool button = true, bool money = true)
         {
             ServerApi api = Api;
             var p = new UiPanel { name = gem ? "CoinsWallet_diamonds" : "CoinsWallet_coins" };
@@ -374,20 +382,23 @@ namespace WolfArena.UI
             top.Separation = 10;
             nv.AddChild(top);
             top.AddChild(UiKit.Label(gem ? "DIAMONDS" : "COINS", 22, hue, "heavy"));
-            var tag = new UiPanel();
-            UiLayout.SetSizeFlagsVertical(tag, UiLayout.SIZE_SHRINK_CENTER);
-            StyleBoxFlat ts = UiKit.Box(UiColor.WithAlpha(hue, 0.16f), 4, 1, UiColor.WithAlpha(hue, 0.5f), 6f);
-            ts.ContentMarginTop = 0f;
-            ts.ContentMarginBottom = 0f;
-            tag.AddThemeStyleboxOverride("panel", ts);
-            tag.AddChild(UiKit.Label(gem ? "WINNING" : "DEPOSIT", 13, hue, "heavy"));
-            top.AddChild(tag);
+            if (money)
+            {
+                var tag = new UiPanel();
+                UiLayout.SetSizeFlagsVertical(tag, UiLayout.SIZE_SHRINK_CENTER);
+                StyleBoxFlat ts = UiKit.Box(UiColor.WithAlpha(hue, 0.16f), 4, 1, UiColor.WithAlpha(hue, 0.5f), 6f);
+                ts.ContentMarginTop = 0f;
+                ts.ContentMarginBottom = 0f;
+                tag.AddThemeStyleboxOverride("panel", ts);
+                tag.AddChild(UiKit.Label(gem ? "WINNING" : "DEPOSIT", 13, hue, "heavy"));
+                top.AddChild(tag);
+            }
             var n = UiKit.Label(gem ? CoinsTexts.WinText(api) : CoinsTexts.DepositText(api), 60, api.WalletsKnown() ? UiKit.TEXT : UiKit.TEXT_DIM, "number");
             n.name = gem ? "CoinsWinCount" : "CoinsDepositCount";
             nv.AddChild(n);
             string what = gem ? "withdraw" : "buy";
             string why = button ? api.ClosedWhy(what) : "";         // [sp-zones] W03
-            var sub = UiKit.Label(why == "" ? (gem ? "YOU CAN WITHDRAW THESE" : "FOR ENTRY FEES") : ServerApi.CLOSED_TEXT, 15,
+            var sub = UiKit.Label(why == "" ? (gem ? "YOU CAN WITHDRAW THESE" : money ? "FOR ENTRY FEES" : CoinsTexts.COINS_SAFE) : ServerApi.CLOSED_TEXT, 15,
                 why == "" ? UiKit.TEXT_DIM : UiKit.ACCENT, "bold");
             sub.name = gem ? "CoinsWinSub" : "CoinsDepositSub";
             nv.AddChild(sub);
@@ -396,13 +407,15 @@ namespace WolfArena.UI
             UiButton go = UiKit.Button(gem ? "WITHDRAW" : "ADD COINS", 20, why == "" ? "primary" : "dark", new Vector2(184f, 60f));
             go.name = gem ? "CoinsWithdraw" : "CoinsAddGo";
             UiLayout.SetSizeFlagsVertical(go, UiLayout.SIZE_SHRINK_CENTER);
-            go.Disabled = api.Closed || api.Full;
+            go.Disabled = api.Closed || api.NoAccount;
             go.Pressed += () =>
             {
                 if (Api.ClosedWhy(what) != "")
                     ClosedNotice(frame, what, () => Open(frame, PageFocus));
                 else if (gem)
-                    CoinsWithdraw.Open(frame);
+                    CoinsAdult.Before(frame, what, () => CoinsWithdraw.Open(frame), () => Open(frame, PageFocus));
+                else if (Api.AsksAdult())
+                    CoinsAdult.Ask(frame, what, () => OpenAtPacks(frame), () => Open(frame, PageFocus));
                 else
                     ScrollTo(col, "CoinsAddHead");
             };
@@ -410,18 +423,35 @@ namespace WolfArena.UI
             return p;
         }
 
-        /// <summary>ADD COINS' tap: the page scrolls to the packs' head (a 0.25 s tween of scroll_vertical).</summary>
+        /// <summary>ADD COINS' tap after the question ARE YOU 18 OR OLDER? (CoinsAdult; not in Godot): the page again, at the packs.</summary>
+        static void OpenAtPacks(IPopupFrame frame)
+        {
+            Open(frame, PageFocus);
+            if (frame.Modal?.Q<UiBox>("CoinsPage") is UiBox col)
+                ScrollTo(col, "CoinsAddHead");
+        }
+
+        /// <summary>ADD COINS' tap: the page scrolls to the packs' head (a 0.25 s tween of scroll_vertical). A page that opened just now
+        /// is waited for until it is laid out (OpenAtPacks), and the head is the one the page has now (Follow.Fill makes it new).</summary>
         static void ScrollTo(UiBox col, string nodeName)
         {
-            VisualElement head = UiKit.Child(col, nodeName);
             UiScroll sc = col.GetFirstAncestorOfType<UiScroll>();
-            if (head == null || sc == null)
+            if (sc == null || UiKit.Child(col, nodeName) == null)
                 return;
-            float from = sc.ScrollVertical, to = (int)head.layout.y;
-            long t0 = UiTime.TicksMs;
+            float from = sc.ScrollVertical, to = float.NaN;
+            long t0 = 0;
             IVisualElementScheduledItem item = null;
             item = sc.schedule.Execute(() =>
             {
+                Rect head = UiKit.Child(col, nodeName)?.layout ?? Rect.zero;
+                if (!float.IsNaN(head.height))
+                {
+                    if (float.IsNaN(to))
+                        t0 = UiTime.TicksMs;
+                    to = (int)head.y;
+                }
+                if (float.IsNaN(to))
+                    return;
                 float k = Mathf.Clamp01((UiTime.TicksMs - t0) / 250f);
                 sc.ScrollVertical = Mathf.Lerp(from, to, k);
                 if (k >= 1f)
@@ -464,7 +494,8 @@ namespace WolfArena.UI
         /// <summary>_packs: ADD COINS (CoinsAddHead): a big card per pack the server sells now (CoinsPacks: 4 in a
         /// row, more on a second row): a pile of coins, "100 COINS", the price, BUY; a tap makes a UPI order and its
         /// PAY page (CoinsBuy). Switched off (or a maintenance), each BUY is greyed and says NOT AVAILABLE RIGHT NOW
-        /// (a tap: why). Under them what the payments' check said (CoinsCheckNote).</summary>
+        /// (a tap: why). Under them what the payments' check said (CoinsCheckNote), and while coins can be bought who sells them
+        /// (CoinsSeller; not in Godot).</summary>
         static void Packs(IPopupFrame frame, UiBox col)
         {
             ServerApi api = Api;
@@ -488,7 +519,7 @@ namespace WolfArena.UI
                 bool shutNow = why != "";
                 UiButton b = DrawnButton("CoinsBuy_" + id, new Vector2(0f, 236f), (ci, s, btn) => DrawPack(ci, s, btn, pile, coins, price, shutNow));
                 UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_EXPAND_FILL);
-                b.Disabled = api.Closed || api.Full;
+                b.Disabled = api.Closed || api.NoAccount;
                 UiLayout.SetMeta(b, "closed", shutNow);
                 grid.Add(b);
                 b.Pressed += () =>
@@ -503,7 +534,26 @@ namespace WolfArena.UI
             said.name = "CoinsCheckNote";
             said.style.whiteSpace = WhiteSpace.Normal;
             col.AddChild(said);
+            if (SellerUrl == "" || why != "" || api.Closed || api.NoAccount)
+                return;
+            UiButton seller = SocialKit.LinkButton(SELLER_LINK, 17);
+            seller.name = "CoinsSeller";
+            UiLayout.SetSizeFlagsHorizontal(seller, UiLayout.SIZE_SHRINK_BEGIN);
+            seller.Pressed += () =>
+            {
+                if (Services.TryGet(out IPlatform phone))
+                    phone.OpenUrl(SellerUrl);       // (a test-world build opens no page: ServerConfig.MayOpenPage)
+            };
+            col.AddChild(seller);
         }
+
+        /// Who sells the coins, his address and hours, and when money comes back: the game's website says it (its page /support).
+        public const string SELLER_LINK = "SELLER AND REFUNDS";
+
+        /// <summary>That page's address, "" while the game has no website (no link then). A test may set it.</summary>
+        public static string SellerUrl = SellerPage(LegalTexts.DOMAIN);
+
+        public static string SellerPage(string domain) => domain == "" ? "" : "https://" + domain + "/support";
 
         static GradientTexture2D packGlow;
 
@@ -624,7 +674,7 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(t, new Vector2(560f, 0f));
             tv.AddChild(t);
             string url = api?.UpdateUrl() ?? "";
-            var o = UiKit.Label(url != "" ? ServerApi.UPDATE_OFFLINE : "GET THE NEW VERSION WHERE YOU GOT THE GAME. " + ServerApi.UPDATE_OFFLINE, 17, UiKit.TEXT_DIM, "bold");
+            var o = UiKit.Label(url != "" ? ServerApi.UPDATE_OFFLINE : LobbyWallets.NEW_VERSION + ServerApi.UPDATE_OFFLINE, 17, UiKit.TEXT_DIM, "bold");
             o.name = "UpdateOffline";
             o.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(o, new Vector2(560f, 0f));

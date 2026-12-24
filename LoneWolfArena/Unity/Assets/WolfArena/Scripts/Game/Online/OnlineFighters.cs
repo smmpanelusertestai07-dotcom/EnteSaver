@@ -25,7 +25,7 @@
 //                   (every 0.3 s of a run's pace standing, 0.5 s lower; none under 1.4 m/s), a run's loud (1 dB, heard to
 //                   48 m) and showing it (on_footstep: OnlineArenaView.Footstep), a walk's or a crouch's only close by
 //                   (-11 dB, to 16 m); a jump of more than 4 m or a move the room made is no step
-//   the outline     arena.gd apply_outlines on main (always on, no setting): every enemy outlined, never a teammate
+//   the outline     arena.gd apply_outlines on main: every enemy is told so, never a teammate (the line: CharacterModel.Line.cs)
 //                   (team_arena.gd is_enemy: another team; the 1 vs 1's: anyone but the player). TODO(brain): the brain
 //                   lane's ApplyOutlines / IsEnemy is the rule; this follows it until there is one to call.
 //   the glow        arena.gd apply_graphics: set_glow from MEDIUM up (graphics >= 1), again when the settings change.
@@ -96,7 +96,7 @@ namespace WolfArena.Game.Online
         /// The landing's sound (apply_state) and a hand switched (switch_weapon, another fighter's), dB.
         public const double LAND_DB = -9.0, DRAW_DB = -10.0;
         /// fighter.gd RUN_SPEED and WALK_SPEED (m/s): the steps' pace, and a walk's quiet step under WALK_SPEED + 0.3.
-        public const double RUN_SPEED = 4.6, WALK_SPEED = 1.85;
+        public const double RUN_SPEED = 4.05, WALK_SPEED = 1.85;
         /// _footsteps: no step under this horizontal speed (m/s); a step after this much of a run's pace (s), standing or lower.
         public const double STEP_SPEED = 1.4, STEP_STAND_S = 0.3, STEP_LOW_S = 0.5;
         /// _footsteps for anyone but the player: a run's step (dB, heard to m) and a walk's or a crouch's.
@@ -268,8 +268,8 @@ namespace WolfArena.Game.Online
         void LateUpdate() => Fade();
 
         /// player.gd _update_fade for the player's own model, on the view this frame draws (LateUpdate's; the tests call it):
-        /// hidden in the sniper's scope and with the camera at its head; out of the round, the fall is shown. (The
-        /// see-through own body is not drawn, offline neither: Player.Draw says why.)
+        /// hidden in the sniper's scope and with the camera at its head; close to the camera, or on the crosshair's line, a
+        /// chalk drawing one sees through, as offline (Player.Draw); out of the round, the fall is shown.
         public void Fade()
         {
             Puppet p = ownSlot >= 0 ? puppets[ownSlot] : null;
@@ -280,9 +280,16 @@ namespace WolfArena.Game.Online
             bool alive = client.Own.Me.Alive;
             MatchControls controls = Arena.Controls;
             PlayerCamera rig = controls != null && controls.Eye != null ? controls.Eye.Rig : null;
-            bool gone = rig != null ? rig.UpdateFade(HitZone.CentreOnModel(p.Model, HitZone.HeadIndex), alive)
-                : controls != null && controls.IsScoped();
+            bool gone = controls != null && controls.IsScoped();
+            if (rig != null)
+            {
+                Vector3 head = HitZone.CentreOnModel(p.Model, HitZone.HeadIndex);
+                gone = rig.UpdateFade(head, alive, rig.ShoulderIn && HitZone.CoversCrosshair(p.Model, rig.Camera.transform, head,
+                    rig.OwnChalk ? 2f * Player.COVER_GAP : Player.COVER_GAP));
+            }
             gone &= alive;                      // (fighter.gd die: the sight is down)
+            if (!gone && p.Model is CharacterModel own)
+                own.SetChalk(rig != null && rig.OwnChalk, rig != null ? rig.OwnNear : 0f);
             if (gone == p.Hidden)
                 return;
             p.Hidden = gone;
@@ -542,6 +549,8 @@ namespace WolfArena.Game.Online
                 if (held != null && !held.Infinite)
                     m.PlayReload((float)held.Reload);
             }
+            else if (p.Reload && !reload && f.Knocked)
+                m.StopReload();                 // (knocked down while he loaded: FighterBase.Knock)
             p.Reload = reload;
             bool thrown = (f.Flags & OtherFlags.Throwing) != 0;
             if (thrown && !p.Throw)
@@ -720,6 +729,8 @@ namespace WolfArena.Game.Online
                 if (held != null && !held.Infinite)
                     m.PlayReload((float)held.Reload);
             }
+            else if (p.Reload && !reload && me.Knocked)
+                m.StopReload();
             p.Reload = reload;
             bool thrown = me.ThrowS > 0;
             if (thrown && !p.Throw)
@@ -873,7 +884,8 @@ namespace WolfArena.Game.Online
         // player.gd _update_body_turn(delta) for the player's own model (Player.UpdateBodyTurn's rule, on the online
         // controls): holding, the aim's turn since the last frame goes into body_turn; otherwise body_turn goes to its
         // goal (0, or run_turn() running) at BODY_TURN_RATE, at most BODY_TURN_MAX rad/s; the held body's head toward the
-        // camera's look (aim_mod.twist, up to HEAD_FOLLOW)
+        // camera's look (aim_mod.twist, up to HEAD_FOLLOW). A shot, the sight or an item turns it to the aim as fast as the
+        // model comes round to it in practice (CharacterModel.ComesRound): the gun is on the aim for the first bullet
         void UpdateBodyTurn(double delta, double aimYaw, bool knocked, bool victory, ICharacterModel m)
         {
             if (double.IsPositiveInfinity(turnAim))
@@ -895,8 +907,9 @@ namespace WolfArena.Game.Online
             else
             {
                 double goal = mode == "run" ? Math.Atan2(-move.x, move.y) : 0.0;
-                double step = GMath.Wrapf(goal - bodyTurn, -Math.PI, Math.PI) * (1.0 - Math.Exp(-Player.BODY_TURN_RATE * delta));
-                double most = Player.BODY_TURN_MAX * delta;
+                double left = GMath.Wrapf(goal - bodyTurn, -Math.PI, Math.PI);
+                double step = acts ? left : left * (1.0 - Math.Exp(-Player.BODY_TURN_RATE * delta));
+                double most = (acts ? CharacterModel.ComesRound : Player.BODY_TURN_MAX) * delta;
                 bodyTurn = GMath.Wrapf(bodyTurn + GMath.Clampf(step, -most, most), -Math.PI, Math.PI);
                 if (Math.Abs(GMath.Wrapf(goal - bodyTurn, -Math.PI, Math.PI)) < 0.003)
                     bodyTurn = goal;
@@ -1053,7 +1066,7 @@ namespace WolfArena.Game.Online
                 view.Model = p.Model;
         }
 
-        // apply_outlines: an enemy's outline (every fighter, the dead too), never a teammate's or the player's own
+        // apply_outlines: whose side each is on (CharacterModel.Line.cs gives an enemy his line while he is up, near and not watched)
         static void Outline(MatchView view, Puppet p, int slot)
         {
             bool enemy = slot != view.Slot && (!view.TeamMode || view.TeamOf(slot) != view.Team);

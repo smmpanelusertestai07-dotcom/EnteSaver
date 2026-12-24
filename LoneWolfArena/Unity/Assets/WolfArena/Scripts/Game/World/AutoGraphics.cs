@@ -45,6 +45,9 @@ namespace WolfArena.Game.World
         /// game.gd auto_graphics_pending: a measurement is wanted (the scene's PerfGovernor makes it).
         public bool AutoGraphicsPending { get; set; }
 
+        /// What the last fight at each graphics level left for the next one, while the app runs (PerfGovernor.BetweenFights).
+        internal readonly PerfGovernor.Fight[] LastFights = new PerfGovernor.Fight[GameState.GRAPHICS_NAMES.Count];
+
         /// int(settings.graphics): the level now.
         public int Graphics => (int)GV.Int(game.Settings.Get("graphics", GameState.DEFAULT_SETTINGS["graphics"]));
 
@@ -76,9 +79,10 @@ namespace WolfArena.Game.World
             failed = false;
         }
 
-        /// The level a match that is too slow for the one in use goes down to on this phone (SlowPictures.Under).
+        /// The level a match that is too slow for the one in use goes down to on this phone (SlowPictures.Under), from the one that
+        /// is drawn: under an EXTREME that is drawn as HIGH, HIGH would be the same picture.
         public int LevelUnder() =>
-            SlowPictures.Under(Graphics, ThisPhone.Most(), GraphicsLevels.ShortSide(), ThisPhone.HoldsTheBigShadow());
+            SlowPictures.Under(ThisPhone.Draws(Graphics), ThisPhone.Most(), GraphicsLevels.ShortSide(), ThisPhone.HoldsTheBigShadow());
 
         /// The pictures of a match stayed too slow at the level in use (SlowPictures, PerfGovernor): down to LevelUnder, applied
         /// and saved as SETTINGS does it. AUTO's own pick stays down there. A level picked by hand is kept beside it

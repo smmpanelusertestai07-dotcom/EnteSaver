@@ -118,7 +118,8 @@ namespace WolfArena.Game.Tests.World
         /// _ready's fighters for a profile in each outfit: the player's twice (the enemy outlined), then NIGHT ALPHA's and
         /// BLAZE RUNNER's bodies twice each (the second outlined) but the one the player wears (bundle_info: an unknown id
         /// is ROOKIE's). At the golden's pin (19eeff1, before WARM_OPEN_BODY) Godot built the first four of a ROOKIE
-        /// profile's.
+        /// profile's. A player in a body of its own gets two in ROOKIE's pieces more: the cut-out brows and lashes, which no
+        /// body has, are drawn by a program of their own here (MapMaterials.SetCutOut), and every match has them.
         [Test]
         public void TheFightersLooks_AreGodots()
         {
@@ -128,10 +129,10 @@ namespace WolfArena.Game.Tests.World
             Assert.AreEqual(godot, rookie.Take(4).ToList(), "the golden's fighters (pin 19eeff1)");
             Assert.AreEqual(new[] { ("default", false), ("default", true), ("wolf", false), ("wolf", true), ("blaze", false),
                 ("blaze", true) }, rookie);
-            Assert.AreEqual(new[] { ("wolf", false), ("wolf", true), ("blaze", false), ("blaze", true) },
-                ShaderWarmup.FighterLooks(CharacterBundles.LEGENDARY_ID), "NIGHT ALPHA's own are the player's");
-            Assert.AreEqual(new[] { ("blaze", false), ("blaze", true), ("wolf", false), ("wolf", true) },
-                ShaderWarmup.FighterLooks("blaze"));
+            Assert.AreEqual(new[] { ("wolf", false), ("wolf", true), ("blaze", false), ("blaze", true), ("default", false),
+                ("default", true) }, ShaderWarmup.FighterLooks(CharacterBundles.LEGENDARY_ID), "NIGHT ALPHA's own are the player's");
+            Assert.AreEqual(new[] { ("blaze", false), ("blaze", true), ("wolf", false), ("wolf", true), ("default", false),
+                ("default", true) }, ShaderWarmup.FighterLooks("blaze"));
             Assert.AreEqual(new[] { ("neon", false), ("neon", true), ("wolf", false), ("wolf", true), ("blaze", false),
                 ("blaze", true) }, ShaderWarmup.FighterLooks("neon"));
             Assert.AreEqual(new[] { ("ghost", false), ("ghost", true), ("wolf", false), ("wolf", true), ("blaze", false),

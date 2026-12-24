@@ -127,7 +127,7 @@ namespace WolfArena.Game
             bool scoped = Scoped;
             double rate = 1.0 - Math.Exp(-(scoped ? 30.0 : 12.0) * delta);
             springLength = cut ? (float)dist : (float)(springLength + (dist - springLength) * rate);
-            fov += ((ads ? AdsFov : FOV_HIP) - fov) * (1.0 - Math.Exp(-14.0 * delta));
+            fov += ((ads ? AdsFov : HipFov) - fov) * (1.0 - Math.Exp(-14.0 * delta));
             Camera.fieldOfView = (float)fov;
             var view = Quaternion.Euler(GodotSpace.PitchToUnityDeg(outPitch), GodotSpace.YawToUnityDeg(outYaw), 0f);
             Vector3 want = PivotFor(ads, scoped);
@@ -154,6 +154,7 @@ namespace WolfArena.Game
             if (!swept || sweptYaw != armYaw || sweptPitch != armPitch)
                 ProcessSpring();
             swept = false;
+            HangAsSwept();
             Camera.transform.SetPositionAndRotation(springOrigin + springBack * hitLength, view);
         }
     }

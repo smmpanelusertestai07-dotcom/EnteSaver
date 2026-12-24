@@ -135,6 +135,30 @@ namespace WolfArena.UI.Hud.Tests
             Object.DestroyImmediate(rt);
         }
 
+        // ------------------------------------------------------------------ who beat me (the 1 vs 1 has a card for it: HudInfoTests)
+
+        [TestCase("Rex", "AR", "REX")]
+        [TestCase("ZONE", "", "THE ZONE")]         // (nobody's: the arena names the cause in the killer's place, without a gun)
+        [TestCase("FALL", "", "A FALL")]
+        [TestCase("SELF", "", "YOUR OWN FRAG")]
+        public void WhenIFallInATeamFightTheBadgeNamesWhoBeatMe(string killer, string gun, string named)
+        {
+            slots[0].Name = "Asha";
+            hud.AddTeamFeed("Rex", false, "P1", true, "AR", "", false, false);
+            hud.AddTeamFeed("Rex", false, "Asha", true, "AR", "", false, false);       // (a mate of the same name)
+            Assert.That(hud.BannerKind(), Is.EqualTo(""), "a mate falls");
+            slots[0].AliveNow = player.AliveNow = false;
+            hud.AddTeamFeed(killer, false, "Asha", true, gun, "", false, false);
+            Assert.That(hud.BannerKind(), Is.EqualTo("beaten"));
+            hud.Process(0.3f);
+            List<string> texts = Texts(hud.DrawOn);
+            CollectionAssert.IsSubsetOf(new[] { HUD.BEATEN_BY, named }, texts);
+            hud.AddTeamFeed("Kite", false, "Asha", true, "AR", "", false, false);
+            CollectionAssert.DoesNotContain(Texts(hud.DrawOn), "KITE", "told once a round");
+            hud.Process((float)HUD.KILL_BANNER_TIME);
+            Assert.That(hud.BannerKind(), Is.EqualTo(""));
+        }
+
         // ------------------------------------------------------------------ team_hud_unit.gd _test_rows_and_revive
 
         [Test]
@@ -268,6 +292,14 @@ namespace WolfArena.UI.Hud.Tests
             double la = 0.2126 * Linear(a.r) + 0.7152 * Linear(a.g) + 0.0722 * Linear(a.b);
             double lb = 0.2126 * Linear(b.r) + 0.7152 * Linear(b.g) + 0.0722 * Linear(b.b);
             return (System.Math.Max(la, lb) + 0.05) / (System.Math.Min(la, lb) + 0.05);
+        }
+
+        /// The colour a see-through plate has before a wall of the 3D world: the camera's picture comes through as light
+        /// (Resources/UiComposite.shader), so a bright wall greys a plate much more than its alpha says.
+        internal static Color BeforeTheWorld(Color plate, Color wall)
+        {
+            float Mix(float p, float w) => Mathf.LinearToGammaSpace((float)(plate.a * Linear(p) + (1.0 - plate.a) * Linear(w)));
+            return new Color(Mix(plate.r, wall.r), Mix(plate.g, wall.g), Mix(plate.b, wall.b));
         }
 
         /// How far two colours are apart for the eye (OKLab's distance: 1 is black to white).
@@ -448,6 +480,14 @@ namespace WolfArena.UI.Hud.Tests
                 List<string> texts = Texts(hud.Team.DrawOn);
                 Assert.That(Count(texts, "P3"), Is.EqualTo(2), "a tag over the teammate ahead (and the list's row)");
                 Assert.That(texts, Does.Contain("12 M"), "the knocked teammate's marker, with the distance, pinned to the edge");
+                var game = new GameState(new NoFiles(), null, null, null);
+                hud.Game = game;
+                game.Settings["team_names"] = false;
+                texts = Texts(hud.Team.DrawOn);
+                Assert.That(Count(texts, "P3"), Is.EqualTo(1), "Team-mate names HIDE: only the list's row");
+                Assert.That(texts, Does.Contain("12 M"), "the knocked teammate keeps his marker");
+                game.Settings["team_names"] = true;
+                Assert.That(Count(Texts(hud.Team.DrawOn), "P3"), Is.EqualTo(2), "SHOW");
                 hud.MatchOver = true;
                 texts = Texts(hud.Team.DrawOn);
                 Assert.That(Count(texts, "P3"), Is.EqualTo(1), "no tags once the match is over");

@@ -211,6 +211,12 @@ namespace WolfArena.Game
         public bool Practice { get; private set; }
 
         /// <summary>
+        /// A warm-up (new in Unity: the QUICK MATCH search goes on behind it, Game/Online/SearchBehind.cs): the match against
+        /// the bot as ever, but it counts for nothing (no match played, no record, no XP) and its bot is NORMAL at the most.
+        /// </summary>
+        public bool WarmUp { get; private set; }
+
+        /// <summary>
         /// online: a 1 vs 1 against another phone over Game.session (Arena.Net.cs: Session, PLAY WITHOUT INTERNET's; the
         /// online match on the match server is the unet and netarena lanes').
         /// </summary>
@@ -270,10 +276,10 @@ namespace WolfArena.Game
         /// An arena under `parent` on `map` (built here, and freed with the arena when it is IDisposable: the world lane's
         /// MapBuilder), the fighters moving through the map's boxes as data (WorldFor), its player seen through `camera`,
         /// bound to `hud` when there is one (arena.gd _ready); `practice`: against the target dummy, else the counted match
-        /// against the bot (see the other Create).
+        /// against the bot, or the uncounted one (`warmUp`: see WarmUp and the other Create).
         /// </summary>
         public static Arena Create(Transform parent, IMapBuilder map, Camera camera, IHud hud = null,
-            bool practice = true) => Create(parent, map, WorldFor(map), camera, hud, practice);
+            bool practice = true, bool warmUp = false) => Create(parent, map, WorldFor(map), camera, hud, practice, warmUp);
 
         /// <summary>
         /// An arena under `parent` on `map` (built here, and freed with the arena when it is IDisposable) whose boxes as
@@ -287,7 +293,7 @@ namespace WolfArena.Game
         /// practice until then.
         /// </summary>
         public static Arena Create(Transform parent, IMapBuilder map, MotionWorld world, Camera camera, IHud hud = null,
-            bool practice = true)
+            bool practice = true, bool warmUp = false)
         {
             if (map == null)
                 throw new ArgumentNullException(nameof(map));
@@ -310,6 +316,7 @@ namespace WolfArena.Game
             arena.ZoneCenterGodot = GodotSpace.ToGodot(map.ZoneCenter);
             arena.ZoneStartRadius = ZoneStartFor(map.MapRect, map.ZoneStartRadius, arena.Online);
             arena.Practice = practice && !arena.Online;
+            arena.WarmUp = warmUp && !practice && !arena.Online;
             arena.Mode = arena.Online ? "lonewolf" : "training";
             arena.ModeName = GameState.RECORD_MODES[arena.Mode];        // Game.mode_name(mode)
             if (game != null)
@@ -370,6 +377,7 @@ namespace WolfArena.Game
 
         void OnDestroy()
         {
+            keptPick.Write();                   // (the match left before its round was over)
             // _exit_tree: the ambience off; then the map goes with the arena (Godot frees it with its node tree; Unity
             // keeps its meshes, materials, look and navigation until MapBuilder.Dispose), and with it the minimap
             setup?.Leave();
@@ -413,7 +421,7 @@ namespace WolfArena.Game
             Bot.DisplayName = botName;
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
             Bot.SetLoadout(pick);
-            Bot.Configure(GV.Int(Setting("difficulty")), Player);      // bot.configure(Game.settings.difficulty, player)
+            Bot.Configure(BotLevel(), Player);         // bot.configure(Game.settings.difficulty, player)
             Bot.HoldFire = true;
             Bot.Frozen = true;
             if (Practice)
@@ -430,6 +438,13 @@ namespace WolfArena.Game
             Player.Footstep += OnFootstep;
             Bot.Footstep += OnFootstep;
             NetSpawned();                       // online: the guest's ends, the opponent; _rules_to_fighters
+        }
+
+        // int(Game.settings.difficulty): the bot's level, 0 EASY, 1 NORMAL, 2 HARD (a warm-up's: SearchBehind.BotLevel)
+        long BotLevel()
+        {
+            long level = GV.Int(Setting("difficulty"));
+            return WarmUp ? WolfArena.Game.Online.SearchBehind.BotLevel(level) : level;
         }
 
         // died(victim, killer, headshot) -> _on_fighter_died: the fighters are the round flow's IFighterViews (a null
@@ -568,6 +583,8 @@ namespace WolfArena.Game
         /// </summary>
         public void Tick(double delta)
         {
+            if (standsStill)
+                return;                                 // (StandStill: Arena.Round.cs)
             CheckBeforeTheMatch();
             if (TeamTick(delta)) return;                // DUO / SQUAD: Arena.Team.cs
             if (worldBarriers && MapWorld.BarriersOn(World) != barriersWanted)
@@ -582,7 +599,10 @@ namespace WolfArena.Game
                     {
                         botPickT -= delta;
                         if (botPickT <= 0.0)
+                        {
                             ApplyPick(BotChoice());
+                            PickIsOver();
+                        }
                     }
                     PrepLeft -= delta;
                     int n = (int)Math.Ceiling(PrepLeft);
@@ -819,7 +839,7 @@ namespace WolfArena.Game
         public string RoundSub(int r) => RoundRules.RoundSub(r, LastRound(), ScorePlayer, ScoreBot, RoundsToWin);
 
         // _start_fight: a counted match is counted as round 1's fight starts (Game.count_match(mode), once: never against
-        // the dummy); the barriers down, everyone may move and fire, the clock at round_time(), the zone's wall shown in a
+        // the dummy, never a warm-up); the barriers down, everyone may move and fire, the clock at round_time(), the zone's wall shown in a
         // counted fight (hidden against the dummy), the zone over the hall and the spot it closes on drawn (zone_final:
         // every round, against the dummy too, so the arena's draws stay Godot's), the "match started" mark; then against
         // the dummy, the dummy in sight of the player, the zone off (radius 999) and the centre line; in a counted match,
@@ -830,7 +850,7 @@ namespace WolfArena.Game
         {
             if (TeamStartFight()) return;               // DUO / SQUAD: Arena.Team.cs
             Phase = ArenaPhase.Fight;
-            if (!Practice && RoundIndex == 1 && !Counted)
+            if (!Practice && !WarmUp && RoundIndex == 1 && !Counted)
             {
                 if (Services.TryGet<GameState>(out var game))
                     game.CountMatch(Mode);
@@ -1158,6 +1178,7 @@ namespace WolfArena.Game
         int cooldownsRound = -1, cooldownsPicks = -1;
         static readonly IReadOnlyList<bool> NoStrip = Array.AsReadOnly(new bool[0]);
         readonly List<string> botFree = new List<string>();
+        readonly KeptPick keptPick = new KeptPick();        // this player's own pick, until its file has it (a team match's too)
         double botPickT = -1.0;         // _bot_pick_t: the bot's pick in (s), offline, while it picks this prep's gun
 
         // The pick panel Repick opened is up (hud.panels.pick_open, which the arena cannot ask: IHud has no such member):
@@ -1235,7 +1256,8 @@ namespace WolfArena.Game
 
         /// <summary>
         /// arena.gd _on_weapon_picked(id): this phone's player picked (or the pick timer ran out on its turn): the legal
-        /// gun, kept as the setting last_pick (saved), and every fighter gets it (_apply_pick).
+        /// gun, kept as the setting last_pick (KeptPick: its file is written when the round is over), and every fighter gets
+        /// it (_apply_pick).
         /// </summary>
         public void OnWeaponPicked(string id)
         {
@@ -1243,13 +1265,19 @@ namespace WolfArena.Game
             if (id == null || !Weapons.DEFS.ContainsKey(id))
                 id = Weapons.DEFAULT_PICK;
             id = LegalPick(id);
-            if (Services.TryGet<GameState>(out var game))
-            {
-                game.Settings["last_pick"] = id;
-                game.SaveSettings();
-            }
+            keptPick.Set(id);
             ApplyPick(id);
+            PickIsOver();
             NetPicked(id);                      // online: the pick to the other phone ("pick")
+        }
+
+        // Nobody is left who picks (the round's one pick in a 1 vs 1; DUO and SQUAD here have one player, their bots pick
+        // meanwhile): the prep goes on as a round's without a pick, PICK_SEEN_S later, and never lasts longer than it would
+        // have. `late`: s the news took from the other phone. Unity's own: the Godot game waits out the pick's time.
+        void PickIsOver(double late = 0.0)
+        {
+            if (Phase == ArenaPhase.Prep)
+                PrepLeft = Math.Min(PrepLeft, RoundRules.PICK_SEEN_S + PREP_SHORT - late);
         }
 
         // _apply_pick(id): the round's gun (it rests for the next rounds' picks in a counted match), every fighter's kit

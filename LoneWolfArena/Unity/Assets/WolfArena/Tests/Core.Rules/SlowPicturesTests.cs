@@ -39,13 +39,14 @@ namespace WolfArena.Core.Rules.Tests
             return slow;
         }
 
-        /// <summary>40 pictures a second are enough for a level; a frame rate setting or a screen that asks for fewer counts as it
-        /// is; LOW has nothing under it.</summary>
+        /// <summary>An even 30 pictures a second are enough for a level: what a screen of 60 Hz shows where the phone does not reach
+        /// 60. LOW has nothing under it.</summary>
         [TestCase(3, 1.0 / 25.0, T60, true)]
-        [TestCase(2, 1.0 / 30.0, T60, true)]           // a 60 Hz screen that shows every other picture
-        [TestCase(2, 1.0 / 37.0, T60, false)]          // (a little under 40 is no reason yet)
-        [TestCase(2, 1.0 / 40.0, T60, false)]          // the player picked HIGH and it runs at 40 of 60: his to keep
-        [TestCase(1, 1.0 / 30.0, T60, true)]
+        [TestCase(2, 1.0 / 30.0, T60, false)]          // the player picked HIGH and it runs at 30 of 60: his to keep
+        [TestCase(2, 1.0 / 28.0, T60, true)]           // (some of them late)
+        [TestCase(2, 1.0 / 40.0, T60, false)]
+        [TestCase(1, 1.0 / 30.0, T60, false)]
+        [TestCase(1, 1.0 / 20.0, T60, true)]           // every third
         [TestCase(1, 1.0 / 45.0, 1.0 / 90.0, false)]
         [TestCase(1, 1.0 / 60.0, 1.0 / 120.0, false)]
         [TestCase(1, 1.0 / 30.0, T30, false)]          // 30 asked for, 30 shown
@@ -87,8 +88,9 @@ namespace WolfArena.Core.Rules.Tests
         {
             Assert.That(Break(After(8.0)), Is.EqualTo((-1.0, -1.0)), "8 s: not yet");
             (double say, double lower) = Break(After(10.0));
-            Assert.That(say, Is.EqualTo(RoundRules.BREAK_RESULT_AT).Within(T60 + 1e-9), "the line comes with the result's band");
-            Assert.That(lower, Is.EqualTo(5.4).Within(T60 + 1e-9), "the level goes behind the dark screen with the scores");
+            Assert.That(say, Is.EqualTo(0.4).Within(T60 + 1e-9), "the line comes right after the round is decided");
+            Assert.That(SlowPictures.SAY_S, Is.GreaterThanOrEqualTo(2.0), "time to read its two lines");
+            Assert.That(lower, Is.EqualTo(3.0).Within(T60 + 1e-9), "the level goes behind the dark screen with the scores");
             Assert.That(say + SlowPictures.SAY_S, Is.LessThanOrEqualTo(RoundRules.BREAK_SCORE_AT + T60 + 1e-9), "the line is gone by then");
             Assert.That(lower, Is.LessThan(RoundRules.BREAK_BAND_AT), "well before the next round");
         }
@@ -107,6 +109,21 @@ namespace WolfArena.Core.Rules.Tests
                 slow.Fought(T60, false);
             slow.Fought(2.0, true);
             Assert.That(Break(slow), Is.EqualTo((-1.0, -1.0)), "a good minute is no credit either way");
+        }
+
+        /// <summary>Against the target dummy there is no break: the step is made while the pause menu is open, once, and only after ten
+        /// slow seconds.</summary>
+        [Test]
+        public void APauseTakesTheLevelDownWhereThereIsNoBreak()
+        {
+            Assert.That(After(8.0).WhilePaused(), Is.False, "8 s: not yet");
+            SlowPictures slow = After(10.0);
+            Assert.That(slow.WhilePaused(), Is.True);
+            slow.AnotherLevel();
+            for (int i = 0; i < 20; i++)
+                slow.Fought(2.0, true);
+            Assert.That(slow.WhilePaused(), Is.False, "once a match");
+            Assert.That(Break(slow), Is.EqualTo((-1.0, -1.0)));
         }
 
         [Test]
@@ -130,9 +147,9 @@ namespace WolfArena.Core.Rules.Tests
         public void ABreakCutShortKeepsWordAndStep()
         {
             SlowPictures slow = After(10.0);
-            Assert.That(Break(slow, 1.0), Is.EqualTo((-1.0, -1.0)));
+            Assert.That(Break(slow, 0.3), Is.EqualTo((-1.0, -1.0)));
             Assert.That(slow.BeforeTheRound(), Is.EqualTo(SlowPictures.Act.Nothing), "nothing was said");
-            Assert.That(Break(slow, 3.0), Is.EqualTo((RoundRules.BREAK_RESULT_AT, -1.0)).Using<(double, double)>(
+            Assert.That(Break(slow, 2.0), Is.EqualTo((SlowPictures.SAY_AT, -1.0)).Using<(double, double)>(
                 (a, b) => System.Math.Abs(a.Item1 - b.Item1) < T60 + 1e-9 && a.Item2 == b.Item2 ? 0 : 1));
             Assert.That(slow.BeforeTheRound(), Is.EqualTo(SlowPictures.Act.Lower));
             Assert.That(slow.BeforeTheRound(), Is.EqualTo(SlowPictures.Act.Nothing), "once");
@@ -146,9 +163,9 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(Break(slow), Is.EqualTo((-1.0, -1.0)), "the slow seconds were another level's");
             for (int i = 0; i < 5; i++)
                 slow.Fought(2.0, true);
-            Assert.That(slow.InTheBreak(3.0), Is.EqualTo(SlowPictures.Act.Say));
+            Assert.That(slow.InTheBreak(1.0), Is.EqualTo(SlowPictures.Act.Say));
             slow.AnotherLevel();                          // picked in the pause menu, right after the line
-            Assert.That(slow.InTheBreak(6.0), Is.EqualTo(SlowPictures.Act.Nothing));
+            Assert.That(slow.InTheBreak(SlowPictures.LOWER_AT), Is.EqualTo(SlowPictures.Act.Nothing));
         }
     }
 }

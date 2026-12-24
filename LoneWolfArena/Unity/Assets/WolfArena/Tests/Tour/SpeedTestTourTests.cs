@@ -229,7 +229,7 @@ namespace WolfArena.Tour.Tests
                 Check(GlowPass.Enabled == (s.Off != SpeedOff.Glow), name + "the glow");
                 Check(GraphicsLevels.Msaa == (s.Off == SpeedOff.EdgeSmoothing ? 1 : 0), name + "the smooth edges");
                 Check(s.Off != SpeedOff.ExtraLamps || !map.Fill.enabled && !Effects.LightsEnabled, name + "the lamps");
-                Check(s.Off == SpeedOff.ExtraLamps || map.Fill.enabled, name + "the second lamp is on");
+                Check(s.Off == SpeedOff.ExtraLamps || map.Fill.enabled == !WorldShort.Draws(s.Level), name + "the second lamp is on where the long way draws");
                 float size = ArenaLookRules.Scale3D(s.Level) * (s.Off == SpeedOff.HalfSize ? 0.5f : 1f);
                 Check(Mathf.Abs(GraphicsLevels.Scale3D - size) < 1e-4f, name + "the 3D size " + GraphicsLevels.Scale3D);
                 Check(Application.targetFrameRate == SpeedTest.RATE, name + "the limit is " + Application.targetFrameRate);

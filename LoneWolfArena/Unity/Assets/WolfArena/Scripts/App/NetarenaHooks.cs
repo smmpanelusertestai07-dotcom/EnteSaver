@@ -13,8 +13,9 @@
 // the scene stays for them): its way back to the lobby is the same way out; the results (OnlineScreens.ShowResults:
 // flow's ResultsScreen with the match view's rows) go to the lobby the same way: LOBBY, and PLAY AGAIN on a new ticket
 // (OnlineRematch: the old room left), whose search is the lobby's own START, pressed for the player as soon as that lobby is up
-// (NetarenaAgain below; for a group its leader's, unity/sp-start: MatchmakeHooks.AgainTogether). Only a rematch, whose seat is
-// there already, goes from the results into the match's scene again. The HUD's RECONNECTING... is OnlineMatch.Rejoining
+// (NetarenaAgain below; for a group its leader's, unity/sp-start: MatchmakeHooks.AgainTogether). A QUICK MATCH that was never
+// played (the opponent left before the first fight, nobody came) is searched again the same way (SearchesAgain). Only a rematch,
+// whose seat is there already, goes from the results into the match's scene again. The HUD's RECONNECTING... is OnlineMatch.Rejoining
 // (OnlineNetView.Rejoin).
 // The match's session for the HUD (OnlineNetView, Game.session's IHudNetLink: the ping, the friends' requests, the talk)
 // is one for the app: registered where the HUD looks it up the first time a match is attached, then pointed at each match
@@ -131,7 +132,13 @@ namespace WolfArena.App
             var end = go.AddComponent<OnlineEnd>();
             end.Match = match;
             end.Arena = arena;
-            end.Back = () => Out(end);
+            end.Back = () =>
+            {
+                if (SearchesAgain(end))
+                    SearchAgain(match);
+                Out(end);
+            };
+            end.NobodyComes = () => NobodyComes(match);
             match.HoldEnd();                     // (OnlineEnd tells the end: the scene stays for the results)
             var rematch = new OnlineRematch(match);
             var screens = go.AddComponent<OnlineScreens>();
@@ -191,6 +198,48 @@ namespace WolfArena.App
             screens.Uncover = curtain.Drop;
             curtain.Step(0);                     // (over the scene's first picture already, above the HUD just made)
             return arena;
+        }
+
+        /// What the lobby's notice says after its own words when it searches again.
+        public const string AGAIN_TEXT = " Searching again.";
+
+        // a QUICK MATCH of this phone, from its lobby or from a warm-up (LobbyOnline.QuickSeat)
+        static bool IsQuickMatch(OnlineMatch match) => match != null && match.Search != null && MatchmakeHooks.Online != null
+            && ReferenceEquals(match.Search, MatchmakeHooks.Online.QuickSeat);
+
+        /// Whether the lobby after this end searches again by itself (new in Unity: Tools/ported_from/unity_only.txt): a QUICK
+        /// MATCH of this phone that was never played: the other side left before the first fight, or the room called the match off
+        /// uncounted (nobody came).
+        public static bool SearchesAgain(OnlineEnd end) => end != null && IsQuickMatch(end.Match)
+            && (end.Kind == OnlineEndKind.OtherLeft || (end.Kind == OnlineEndKind.CalledOff && end.Arena != null && !end.Arena.Counted));
+
+        /// Whether this phone's own QUICK MATCH can never begin though its room still waits for its players: the only other one has
+        /// left it for good (ROSTER). The room calls such a match off a minute after it was made; the phone goes back at once.
+        /// Allocates nothing (every frame until the match ends).
+        public static bool NobodyComes(OnlineMatch match)
+        {
+            MatchView v = match != null && match.Session != null && match.Session.Client != null ? match.Session.Client.View : null;
+            if (v == null || !v.HasWelcome || !v.HasRound || v.Phase != MatchPhase.Lobby || !IsQuickMatch(match))
+                return false;
+            int left = 0;
+            for (int i = 0; i < v.RosterCount; i++)
+            {
+                ref readonly MatchRosterPlayer p = ref v.Player(i);
+                if (p.Slot == v.Slot)
+                    continue;
+                if ((p.Flags & RosterFlags.Left) == 0)
+                    return false;
+                left++;
+            }
+            return left > 0;
+        }
+
+        static void SearchAgain(OnlineMatch match)
+        {
+            NetarenaAgain.Ask(match.Mode);
+            List<object> said = OnlineEnd.MatchNotice;
+            if (said != null && said.Count == 2)
+                OnlineEnd.MatchNotice = new List<object> { said[0], GV.Str(said[1]) + AGAIN_TEXT };
         }
 
         // the way out of the match's scene (QUIT MATCH, a match called off, the results' LOBBY): the room left, then game.gd
@@ -254,7 +303,9 @@ namespace WolfArena.App
         public const string COVER_WORDS = "MatchCoverWords";
         public const string COVER_LOADING = "LOADING...";
         public const string COVER_MATCHING = "MATCHING...";
-        /// The cover's colour: the side tabs' near-black, with nothing of the match through it.
+        /// The cover's picture: the match card's (MakeCover).
+        public const string COVER_ART = "MatchCoverArt";
+        /// The cover's colour under it: the side tabs' near-black, with nothing of the match through it.
         public static readonly Color COVER_COLOR = new Color(UiKit.TAB_DARK.r, UiKit.TAB_DARK.g, UiKit.TAB_DARK.b, 1f);
 
         /// The scene's entry the UI document goes under.
@@ -339,10 +390,31 @@ namespace WolfArena.App
                 BeginSearch();
         }
 
+        // The match card (Loading.StartMatch) went with the scene it lay over. Its picture stands here again under the same dark, so
+        // that the player sees one loading page until the match; the card made it and it is kept (Loading.BlurredArt): nothing is
+        // loaded or drawn anew in the scene's first frame. (A match gone back to after the app was opened again had no card: the
+        // picture is made here then, once.)
         void MakeCover()
         {
             var c = new UiColorRect { name = COVER, Color = COVER_COLOR };
             UiKit.FullRect(c);                  // (it takes every tap: nothing under it may be pressed)
+            Texture2D art = Loading.BlurredArt();
+            if (art != null)
+            {
+                UiTextureRect picture = UiKit.Cover(art);
+                picture.name = COVER_ART;
+                c.Add(picture);
+                UiTextureRect edges = UiKit.GradientRect(new[]
+                {
+                    (0f, new Color(0f, 0f, 0f, 0.28f)), (0.14f, new Color(0f, 0f, 0f, 0f)),
+                    (Loading.FOOT_DARK, new Color(0f, 0f, 0f, 0f)), (1f, new Color(0f, 0f, 0f, 0.7f)),
+                });
+                UiKit.FullRect(edges);
+                c.Add(edges);
+                var dark = new UiColorRect { Color = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.5f), pickingMode = PickingMode.Ignore };
+                UiKit.FullRect(dark);
+                c.Add(dark);
+            }
             Label words = UiKit.Label("", 26, UiKit.TEXT, "heavy");
             words.name = COVER_WORDS;
             words.pickingMode = PickingMode.Ignore;
@@ -491,7 +563,8 @@ namespace WolfArena.App
     /// own START goes by itself for what was just played: one tap, and the next search is the lobby's in everything, asked for in
     /// his outfit, with MATCHING..., the time, PLAYERS n/N and the X, with WARDROBE, FRIENDS and the chat in reach meanwhile, and
     /// with words when it cannot go (an update, no server, FILL EMPTY PLACES off). Until 23 Dec it was the match's scene again,
-    /// which searched by itself in an empty yard. (A group's goes the same way: MatchmakeHooks.AgainTogether.)
+    /// which searched by itself in an empty yard. (A group's goes the same way: MatchmakeHooks.AgainTogether; and a QUICK MATCH
+    /// that was never played, with no tap at all: NetarenaHooks.SearchesAgain.)
     /// The mode card is set to what was played first: a challenge or a room may have been another mode than the card's. A player who
     /// sits in a custom room or a lobby group of two or more by then finds only his lobby: that START is theirs together. A lobby
     /// that does not come within WAIT_S starts nothing any more.

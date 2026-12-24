@@ -223,7 +223,7 @@ namespace WolfArena.UI
             GDict peers = Link.Peers;
             GDict blocked = Game.BlockedIds();
             List<string> listed = SocialTexts.ListedPeers(Link, Game);      // blocked players are left out
-            netStatus.text = SocialTexts.NetStatus(Link.Status, Link.OfflineLine(), waiting, netNote, netKind, listed.Count);
+            netStatus.text = SocialTexts.NetStatus(Link.Status, Link.OfflineLine(), waiting, netNote, netKind, listed.Count, Link.ChallengeAccepted());
             // ONLINE: the players-online heading is the list's first row, so it scrolls away with its section
             bool heading = netKind == "online" && (netStatus.text == SocialTexts.PLAYERS_ONLINE || netStatus.text == SocialTexts.LOOKING);
             UiLayout.SetVisible(netStatus, !heading && netStatus.text != "");
@@ -721,10 +721,11 @@ namespace WolfArena.UI
 
         void OnDirectoryChanged() => netSig = "-";
 
-        /// <summary>_update_badge: the unread count on the lobby's FRIENDS button, redrawn when it changes.</summary>
+        /// <summary>_update_badge: the unread count on the lobby's FRIENDS button, redrawn when it changes. Not as Godot
+        /// (Tools/ported_from/gap_social.txt): the friend requests that wait for an answer count too, while the player takes any.</summary>
         void UpdateBadge()
         {
-            long n = Link.UnreadTotal();
+            long n = Link.UnreadTotal() + (Link.RequestsAllowed() ? Link.FriendRequests.Count : 0);
             if (n == badgeN)
                 return;
             var row = Dialogs.Root.Q<VisualElement>("FriendsButton");
@@ -756,7 +757,7 @@ namespace WolfArena.UI
                 return;
             string who = FriendsMap().Get(from) is GDict f ? GV.Str(f.Get("name", "PLAYER")) : "PLAYER";
             s.Play("ui_select", -12.0, 1.3);
-            s.Toast(GStr.Format("%s: %s", who, NetChat.FirstWords(GV.Str(last[2]))), "TAP TO OPEN", () => s.Env.OpenChat?.Invoke(from, who, ""));
+            s.Toast(GStr.Format("%s: %s", who, NetChat.FirstWords(SocialChat.InOneLine(GV.Str(last[2])))), "TAP TO OPEN", () => s.Env.OpenChat?.Invoke(from, who, ""));
         }
 
         /// <summary>

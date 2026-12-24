@@ -13,7 +13,13 @@ namespace WolfArena.Server.Tests
     {
         const string OID = "WA0123456789ABCDEF01234567";
 
-        static ServerApi Api() => new ServerApi(null, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false };
+        /// <summary>A phone whose server said its settings: every part on (before that no money part shows: MoneyDoorsTests).</summary>
+        static ServerApi Api()
+        {
+            var api = new ServerApi(null, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false };
+            api.SetCfg(ServerApi.DefaultCfg());
+            return api;
+        }
 
         [Test]
         public void ThePayPagesWords()
@@ -89,20 +95,51 @@ namespace WolfArena.Server.Tests
             Assert.That(CoinsTexts.DepositText(api) + "|" + CoinsTexts.WinText(api) + "|" + CoinsTexts.TotalText(api), Is.EqualTo("180|70|TOTAL  250"));
         }
 
-        /// <summary>The phone its coins went away from (RESTORE COINS on another one: 403 "closed") says where they are and how to play online
-        /// on it again; the line at RESTORE COINS also speaks to a player who installed the game again on the same phone.</summary>
+        /// <summary>The phone its coins went away from (RESTORE COINS on another one: 403 "closed") says where they are, what to do when it was
+        /// not this player, and how this phone starts new when it was; its own recovery code is used up and shows no more. The line at RESTORE
+        /// COINS also speaks to a player who installed the game again on the same phone.</summary>
         [Test]
         public void TheOldPhoneAndAPhoneInstalledAgainAreSpokenTo()
         {
             using var env = new ServerUrlEnv("http://127.0.0.1:47844");
             var http = new FakeHttp();
             var api = new ServerApi(http, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false, Cloud = new TestCloud() };
+            Assert.That(api.KeepRecovery("ABCD-EFGH-JKLM", api.Cloud.MyId), Is.True);
             http.Answer(403, new GDict { ["ok"] = false, ["err"] = "closed" });
             api.FetchMe();
             Assert.That(api.Closed && !api.AccountBlocked, Is.True);
-            Assert.That(CoinsTexts.OfflineNote(api), Is.EqualTo("COINS MOVED TO ANOTHER PHONE: THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE, SO ITS COINS ARE THERE NOW. "
-                + "TO PLAY ONLINE ON THIS PHONE AGAIN: SETTINGS, ACCOUNT, DELETE MY DATA. THE GAME THEN STARTS NEW."));
+            Assert.That(CoinsTexts.OfflineNote(api), Is.EqualTo("THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE: ITS COINS ARE THERE NOW.\n"
+                + "NOT YOU? DELETE NOTHING HERE. WRITE TO THE ADDRESS ON OUR WEBSITE TODAY, WITH YOUR PLAYER ID (SETTINGS, ACCOUNT).\n"
+                + "WAS IT YOU? DELETE MY DATA, ON THE SAME PAGE, STARTS NEW HERE."));
+            Assert.That(CoinsTexts.OfflineNote(api), Does.Contain("WRITE TO " + CoinsTexts.WRITE_TO + " TODAY"), "the address stands in one place");
+            Assert.That(api.KeptRecovery(api.Cloud.MyId), Is.EqualTo(""), "nothing to write down: that code works no more");
+            Assert.That(CoinsTexts.WaitingCode(api), Is.False, "nor a dot on the coin pill");
+            http.Answer(403, new GDict { ["ok"] = false, ["err"] = "blocked" });
+            var other = new ServerApi(http, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false, Cloud = new TestCloud() };
+            other.KeepRecovery("ABCD-EFGH-JKLM", other.Cloud.MyId);
+            other.FetchMe();
+            Assert.That(other.AccountBlocked && other.KeptRecovery(other.Cloud.MyId) == "ABCD-EFGH-JKLM", Is.True, "a blocked account's code is still its own");
             Assert.That(CoinsTexts.RESTORE_LINE, Is.EqualTo("Had coins before, on another phone or before a reinstall? Type that recovery code here."));
+        }
+
+        /// <summary>RESTORE COINS says before the code is sent what waits three days after it: the parts that are switched on, by name.</summary>
+        [Test]
+        public void RestoreCoinsSaysWhatWaitsThreeDays()
+        {
+            const string first = "Type the recovery code of your old phone: its coins and diamonds move onto this phone, and the old account closes.";
+            ServerApi api = Api();
+            Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo(first + " Withdrawals, gifts and paid rooms open 3 days later."));
+            var features = (GDict)api.Cfg["features"];
+            features["gift"] = false;
+            Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo(first + " Withdrawals and paid rooms open 3 days later."));
+            features["withdraw"] = false;
+            Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo(first + " Paid rooms open 3 days later."));
+            features["paid"] = false;
+            Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo(first), "adding coins alone is on: nothing waits");
+            features["buy"] = false;
+            Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo("Type the recovery code of your old phone: its coins move onto this phone, and the old account closes."));
+            features["withdraw"] = features["gift"] = true;
+            Assert.That(CoinsTexts.RestoreText(api), Does.Not.Contain("days").And.Not.Contain("ithdraw"), "no money part shows: none is named");
         }
 
         [Test]
@@ -211,13 +248,13 @@ namespace WolfArena.Server.Tests
             Assert.That(CoinsTexts.BuyFirstLine(-1, 0) + CoinsTexts.BuyFirstLine(10, -1), Is.EqualTo(""), "not known yet: the server says then");
             Assert.That(CoinsTexts.WithdrawHow(0), Is.EqualTo(CoinsTexts.WITHDRAW_HOW), "no such rule: as Godot's");
             Assert.That(CoinsTexts.WithdrawHow(10), Does.StartWith("Only diamonds (prizes of paid matches) can be withdrawn, not coins. "
-                + "To withdraw, you must have bought coins for at least ₹10 in all. The game's operator checks each request"));
+                + "To withdraw, you must have bought coins for at least ₹10 in all. We check each request"));
             Assert.That(CoinsTexts.WithdrawHow(-1), Does.StartWith("Only diamonds (prizes of paid matches) can be withdrawn, not coins. "
-                + "To withdraw, you must have bought coins before. The game's operator checks each request"), "a server that has not said how much");
+                + "To withdraw, you must have bought coins before. We check each request"), "a server that has not said how much");
             Assert.That(CoinsTexts.WithdrawHow(10).Replace(" To withdraw, you must have bought coins for at least ₹10 in all.", ""), Is.EqualTo(CoinsTexts.WITHDRAW_HOW), "the rest as it was");
             Assert.That(CoinsTexts.WithdrawAsk(100), Is.EqualTo("WITHDRAW 100 DIAMONDS?"));
             Assert.That(CoinsTexts.WithdrawAskText(100, "name@bank"),
-                Is.EqualTo("₹100 to name@bank. The game's operator checks your request and pays it by hand; its state shows in TRANSACTIONS."));
+                Is.EqualTo("₹100 to name@bank. We check your request and pay it by hand within 7 days; its state shows in TRANSACTIONS."));
             Assert.That(CoinsTexts.WithdrawRate(100), Is.EqualTo("100 DIAMONDS = ₹100"));
             Assert.That(CoinsTexts.WithdrawAmountText(200), Is.EqualTo("200 DIAMONDS  =  ₹200"));
             Assert.That(ServerApi.UPI_ERR_TEXT, Is.EqualTo("CHECK UPI ID"));

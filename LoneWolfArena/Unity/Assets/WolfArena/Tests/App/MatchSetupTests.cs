@@ -10,6 +10,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game;
 using WolfArena.Game.Online;
 using WolfArena.Game.World;
@@ -191,10 +192,10 @@ namespace WolfArena.App.Tests
             Play(ArenaPhase.Fight, 60.0);
             Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2), "never in a fight");
             Assert.That(hud.Words, Is.Empty);
-            Play(ArenaPhase.Break, 4.0);
+            Play(ArenaPhase.Break, SlowPictures.LOWER_AT - 0.5);
             Assert.That(hud.Words, Is.EqualTo(new[] { "ShowCenter GRAPHICS GO DOWN TO MEDIUM|HIGH IS TOO SLOW ON THIS PHONE" }));
             Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2), "the line first");
-            Play(ArenaPhase.Break, 3.0);
+            Play(ArenaPhase.Break, 1.0);                                  // (behind the page with the two scores)
             AssertLevel(match, 1, 0.85f, LightShadows.Soft, "MEDIUM");
             Assert.That(game.GraphicsPick, Is.EqualTo(2), "the player's own is kept for the next start");
             Play(ArenaPhase.Fight, 60.0);
@@ -279,11 +280,12 @@ namespace WolfArena.App.Tests
         public void TheVisualEffectsSwitchAndLowsFewerSparksCountInTheMatch([Values] bool online)
         {
             GameObject match = Open(online);
-            Assert.That(Effects.LightsEnabled, Is.True, "HIGH with VISUAL EFFECTS on: lights on shots");
+            Assert.That(Effects.LightsEnabled, Is.False, "HIGH: no lights on shots, with VISUAL EFFECTS on too");
             Assert.That(Effects.ParticleShare, Is.EqualTo(1.0), "every spark");
             foreach ((long level, bool on, bool lights, double share) in new[]
             {
-                (2L, false, false, 0.5), (3L, true, true, 1.0), (1L, true, false, 1.0), (0L, true, false, 0.5), (0L, false, false, 0.25),
+                (2L, false, false, 0.5), (3L, true, true, 1.0), (2L, true, false, 1.0), (3L, false, false, 0.5),
+                (1L, true, false, 1.0), (0L, true, false, 0.5), (0L, false, false, 0.25),
             })
             {
                 game.Settings["graphics"] = level;

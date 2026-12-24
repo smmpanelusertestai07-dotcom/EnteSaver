@@ -182,12 +182,22 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- the notice line
 
-        /// <summary>notice_now of the app's server ("" none without one).</summary>
+        /// UPDATE NEEDED without the server's address of the update: where the new version is (this game's website once it has one).
+        public const string NEW_VERSION = LegalTexts.DOMAIN == "" ? "GET THE NEW VERSION WHERE YOU GOT THE GAME. " : "GET THE NEW VERSION FROM " + LegalTexts.DOMAIN + ". ";
+
+        /// Not in Godot: this phone's recovery code was used on another phone (ServerApi.Closed). Its player must not have to find
+        /// that out by himself: the page COINS says what to do (CoinsTexts.MOVED_TEXT).
+        public const string MOVED_LINE = "COINS MOVED TO ANOTHER PHONE. NOT YOU? OPEN COINS";
+
+        /// <summary>notice_now of the app's server ("" none without one); not in Godot: a moved account's line ("moved"), which only
+        /// UPDATE NEEDED comes before.</summary>
         public static (string kind, string text) NoticeNow()
         {
             var server = Server;
             if (server == null)
                 return ("", "");
+            if (server.Closed && !server.AccountBlocked && !server.UpdateNeeded())
+                return ("moved", MOVED_LINE);
             return LobbyRules.NoticeNow(server.UpdateNeeded(), server.Maintenance(), server.Notice());
         }
 
@@ -272,7 +282,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>notice_tap: "A tap on the lobby's line: the UPDATE NEEDED panel, the maintenance's notice, or the
-        /// whole notice."</summary>
+        /// whole notice." A moved account's: the COINS page.</summary>
         public static void NoticeTap(Lobby lobby)
         {
             UiKit.Play("ui_click", -4.0);
@@ -283,6 +293,8 @@ namespace WolfArena.UI
                 ClosedNotice(lobby, "");
             else if (said.kind == "notice")
                 lobby.Dialogs.Notice("NOTICE", Server?.Notice() ?? "");
+            else if (said.kind == "moved")
+                lobby.OpenCoins();
         }
 
         // ---------------------------------------------------------------- NOT AVAILABLE, UPDATE NEEDED
@@ -370,7 +382,7 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(t, new Vector2(560f, 0f));
             tv.AddChild(t);
             string url = Server?.UpdateUrl() ?? "";
-            var o = UiKit.Label(url.Length != 0 ? ServerApi.UPDATE_OFFLINE : "GET THE NEW VERSION WHERE YOU GOT THE GAME. " + ServerApi.UPDATE_OFFLINE,
+            var o = UiKit.Label(url.Length != 0 ? ServerApi.UPDATE_OFFLINE : NEW_VERSION + ServerApi.UPDATE_OFFLINE,
                 17, UiKit.TEXT_DIM, "bold");
             o.name = "UpdateOffline";
             o.style.whiteSpace = WhiteSpace.Normal;

@@ -91,13 +91,16 @@ namespace WolfArena.Core.Rules.Motion
 
         public const double GRAVITY = 22.0;            // CATCH-UP guns
         public const double JUMP_V = 7.6;              // CATCH-UP guns: apex ~1.3 m, a 1.2 m crate can be jumped onto
-        public const double RUN_SPEED = 4.6;           // CATCH-UP guns: base speeds (m/s) with a rifle in hand
-        public const double SPRINT_SPEED = 5.5;        // CATCH-UP guns
-        public const double WALK_SPEED = 1.85;         // CATCH-UP guns
-        public const double CROUCH_SPEED = 1.6;        // CATCH-UP guns
-        public const double PRONE_SPEED = 0.7;         // CATCH-UP guns
+        // fighter.gd's base speeds (m/s) with a rifle in hand, and what an open sight leaves of them. No constants, because the
+        // recorded runs (Goldens/) are played at the speeds they were recorded with: a test sets those with Speeds() and gives
+        // them back. Nothing in the game sets them.
+        public static double RUN_SPEED { get; private set; } = 4.05;
+        public static double SPRINT_SPEED { get; private set; } = 5.65;
+        public const double WALK_SPEED = 1.85;
+        public static double CROUCH_SPEED { get; private set; } = 2.35;
+        public static double PRONE_SPEED { get; private set; } = 1.17;
         public const double KNOCK_SPEED = 0.8;         // CATCH-UP guns
-        public const double ADS_MULT = 0.7;            // CATCH-UP guns
+        public static double ADS_MULT { get; private set; } = 0.4;
         public const double HEAL_MULT = 0.6;           // CATCH-UP guns
         public const double FALL_SAFE = 4.0;           // CATCH-UP guns
         public const double FALL_DMG_PER_M = 12.0;     // CATCH-UP guns
@@ -117,6 +120,39 @@ namespace WolfArena.Core.Rules.Motion
         public const double STICK_DEAD = 0.08;         // CATCH-UP guns: a stick under this stands still
         public const double SPRINT_STICK = 0.3;        // CATCH-UP guns: sprint needs the stick this far, and forward
         public const double WALK_DEFLECT = 0.45;       // CATCH-UP guns: a lighter push walks
+
+        /// <summary>For the tests of recorded runs alone: a fighter moves at these speeds until the answer is disposed.</summary>
+        internal static IDisposable Speeds(double run, double sprint, double crouch, double prone, double ads)
+        {
+            var back = new SpeedsBefore(RUN_SPEED, SPRINT_SPEED, CROUCH_SPEED, PRONE_SPEED, ADS_MULT);
+            SetSpeeds(run, sprint, crouch, prone, ads);
+            return back;
+        }
+
+        static void SetSpeeds(double run, double sprint, double crouch, double prone, double ads)
+        {
+            RUN_SPEED = run;
+            SPRINT_SPEED = sprint;
+            CROUCH_SPEED = crouch;
+            PRONE_SPEED = prone;
+            ADS_MULT = ads;
+        }
+
+        sealed class SpeedsBefore : IDisposable
+        {
+            readonly double run, sprint, crouch, prone, ads;
+
+            internal SpeedsBefore(double run, double sprint, double crouch, double prone, double ads)
+            {
+                this.run = run;
+                this.sprint = sprint;
+                this.crouch = crouch;
+                this.prone = prone;
+                this.ads = ads;
+            }
+
+            public void Dispose() => SetSpeeds(run, sprint, crouch, prone, ads);
+        }
 
         /// <summary>STANCE_TIME: s a change to the stance takes (stance_lock).</summary>
         public static double StanceTime(Stance s)

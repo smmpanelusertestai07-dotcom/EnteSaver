@@ -6,7 +6,8 @@
 //                      make_results_sides.gd)
 //   the match server   every phone of a 1 vs 1 or a DUO has the number from its seat's room id (OnlineRematch.MatchSeed) and its
 //                      own side from its seat (OnlineRematch.Side): one pair of names, each phone's own side first
-//   a custom room      the room's BLUE and ORANGE, a SOLO's by the player's place in the room, a DUO's by its seat
+//   a custom room      the same names as every online match, not the room's BLUE and ORANGE (not as Godot: the own side's bar is
+//                      blue and the other's orange on every phone, so half of the players read ORANGE on the blue bar)
 //   without internet   the number of the session the two phones play over (Arena.GameSession), the host's side the first name
 using System;
 using System.Collections.Generic;
@@ -184,22 +185,22 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void ACustomRoomsMatchHasTheRoomsBlueAndOrange()
+        public void ACustomRoomsMatchHasTheNamesOfEveryOnlineMatchAndNoColourWords()
         {
-            string[] blue = { "BLUE", "ORANGE" }, orange = { "ORANGE", "BLUE" };
-            // a SOLO: the player's place in the room (the host sat on ORANGE here), whatever its seat
-            p.C.RoomAgain = new GDict { { "code", "483920" }, { "host", true }, { "team", 1L } };
-            Assert.That(Sides(Results(0, 1, Server(View(0, 1, 0), ROOM), true)), Is.EqualTo(orange));
-            p.C.RoomAgain = new GDict { { "code", "483920" }, { "host", false }, { "team", 0L } };
-            Assert.That(Sides(Results(1, 1, Server(View(1, 1, 0), ROOM), false)), Is.EqualTo(blue));
-            // its place not known: the host's side BLUE
-            p.C.RoomAgain = new GDict { { "code", "483920" }, { "host", false }, { "team", -1L } };
-            Assert.That(Sides(Results(1, 1, Server(View(1, 1, 0), ROOM), false)), Is.EqualTo(orange));
+            string[] pair = Names((GDict)Rows(golden, "matches")[0]), swapped = { pair[1], pair[0] };
+            // a SOLO, wherever the two sat in the room (the host on ORANGE; places not known)
+            foreach (long place in new[] { 0L, 1L, -1L })
+            {
+                p.C.RoomAgain = new GDict { { "code", "483920" }, { "host", true }, { "team", place } };
+                Assert.That(Sides(Results(0, 1, Server(View(0, 1, 0), ROOM), true)), Is.EqualTo(pair), "place " + place);
+                p.C.RoomAgain = new GDict { { "code", "483920" }, { "host", false }, { "team", place < 0 ? place : 1 - place } };
+                Assert.That(Sides(Results(1, 1, Server(View(1, 1, 0), ROOM), false)), Is.EqualTo(swapped), "the other phone, place " + place);
+            }
             // a DUO: its seat's team
             for (int slot = 0; slot < 4; slot++)
             {
                 p.C.RoomAgain = new GDict { { "code", "483920" }, { "host", slot == 0 }, { "team", (long)(slot / 2) } };
-                Assert.That(Sides(Results(slot, 2, Server(View(slot, 2, 0), ROOM), slot < 2)), Is.EqualTo(slot < 2 ? blue : orange), "slot " + slot);
+                Assert.That(Sides(Results(slot, 2, Server(View(slot, 2, 0), ROOM), slot < 2)), Is.EqualTo(slot < 2 ? pair : swapped), "slot " + slot);
             }
         }
 

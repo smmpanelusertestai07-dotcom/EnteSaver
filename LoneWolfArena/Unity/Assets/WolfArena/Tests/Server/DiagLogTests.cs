@@ -3,7 +3,8 @@
 // queued report (scrubbed, at most 8 KB, its hash) and its repeats counted, the running marker's cycle (start, pause,
 // resume, a scene, every minute, quit), the previous run's check with and without Android's exit reasons (fake lists),
 // the first flush (20 s, or at once after a start crash) and the one on resume, OFF, and DELETE MY DATA (Forget, then
-// AfterDeleteMyData): no line from before it in any crash_* file, a player's OFF kept.
+// AfterDeleteMyData): no line from before it in any crash_* file, a player's OFF kept. The minute's marker is written
+// beside the picture (FileJobs), every other one at once and after it.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -60,9 +61,17 @@ namespace WolfArena.Server.Tests
             names = null;
             sender = new Sender();
             senderThere = false;
+            FileJobs.AtOnce = true;                         // (the tests of the worker take it back)
         }
 
-        DiagLog NewLog() => new DiagLog(files, () => now, () => since)
+        [TearDown]
+        public void NoFileOnItsWay()
+        {
+            FileJobs.Wait();
+            FileJobs.AtOnce = false;
+        }
+
+        DiagLog NewLog(IFileStore store = null) => new DiagLog(store ?? files, () => now, () => since)
         {
             Device = Device(), Names = () => names, Sender = () => senderThere ? sender : null,
         };
@@ -516,6 +525,141 @@ namespace WolfArena.Server.Tests
                 log.Quit();
                 Assert.That(CrashFiles(), Does.Not.Contain("SECRET-LINE"), "a minute, a pause, a quit later");
             }
+        }
+
+        // ------------------------------------------------------------------ the marker beside the picture (FileJobs)
+
+        // a run on a phone whose storage takes its time, one line logged, the minute's marker due at the next Process
+        DiagLog SlowRun(SlowFiles slow, string line)
+        {
+            FileJobs.AtOnce = false;
+            DiagLog log = NewLog(slow);
+            log.Start(null);
+            log.Add('I', line, "", false);
+            now += 60000;
+            return log;
+        }
+
+        /// The game plays on while a slow phone writes the minute's marker; the file is whole after, with the time and the
+        /// lines as they were when it was due, and what was logged since is in the next one.
+        [Test]
+        public void TheMinutesMarkerIsWrittenBesideThePicture()
+        {
+            var slow = new SlowFiles();
+            names = new List<string> { "Rahul" };
+            DiagLog log = SlowRun(slow, "Rahul joined");
+            int before = slow.Written;
+            long due = now;
+            slow.Hold();
+            log.Process(DiagLog.MARKER_GAP_S);
+            Assert.That(slow.Written, Is.EqualTo(before), "back before the phone has written anything");
+            now += 700;
+            names = new List<string> { "Priya" };
+            log.Add('I', "Priya joined", "", false);
+            slow.LetGo();
+            FileJobs.Wait();
+            Assert.That(slow.Written, Is.EqualTo(before + 1));
+            DiagMarker m = DiagMarker.Load(slow);
+            Assert.That(m, Is.Not.Null, "whole");
+            Assert.That((m.Run, m.Written, m.Scene, m.Fg, m.Clean), Is.EqualTo((1L, due, "Lobby", true, false)));
+            Assert.That(m.Tail, Is.EqualTo(new[] { "+0.0s I <name> joined" }), "scrubbed with the names of then");
+            now += 60000;
+            log.Process(DiagLog.MARKER_GAP_S);
+            FileJobs.Wait();
+            Assert.That(DiagMarker.Load(slow).Tail, Is.EqualTo(new[] { "+0.0s I Rahul joined", "+0.0s I <name> joined" }),
+                "the next minute's, with the names of now");
+            before = slow.Written;
+            log.Process(DiagLog.MARKER_GAP_S);
+            FileJobs.Wait();
+            Assert.That(slow.Written, Is.EqualTo(before), "nothing logged: nothing written");
+            Assert.That(slow.Most, Is.EqualTo(1));
+        }
+
+        /// Another scene, a pause and the end are written before the game goes on (Android may close the app right after), and
+        /// after a minute's marker that is still on its way: never under it.
+        [TestCase("scene")]
+        [TestCase("pause")]
+        [TestCase("quit")]
+        public void AScenesAPausesAndTheEndsMarkerIsTheLastWord(string what)
+        {
+            var slow = new SlowFiles { WriteMs = 40 };
+            DiagLog log = SlowRun(slow, "round 3");
+            slow.During(1, () => log.Process(DiagLog.MARKER_GAP_S));
+            now += 100;
+            if (what == "scene")
+                log.SceneChanged("Arena");
+            else if (what == "pause")
+                log.Pause(true);
+            else
+                log.Quit();
+            for (int i = 0; i < 2; i++)
+            {
+                DiagMarker m = DiagMarker.Load(slow);
+                Assert.That(m, Is.Not.Null);
+                Assert.That((m.Written, m.Scene, m.Fg, m.Clean),
+                    Is.EqualTo((now, what == "scene" ? "Arena" : "Lobby", what != "pause", what == "quit")), i == 0 ? "at once" : "and it stays");
+                Assert.That(m.Tail, Is.EqualTo(new[] { "+0.0s I round 3" }));
+                FileJobs.Wait();
+            }
+            Assert.That(slow.Most, Is.EqualTo(1), "never two at the file at once");
+        }
+
+        /// A run that starts reads the marker of the run before whole, one still on its way with it (runs that follow each other
+        /// in one program: the Editor's).
+        [Test]
+        public void AStartWaitsForTheMarkerOfTheRunBefore()
+        {
+            var slow = new SlowFiles { WriteMs = 40 };
+            DiagLog before = SlowRun(slow, "round 3");
+            slow.During(1, () => before.Process(DiagLog.MARKER_GAP_S));
+            DiagLog log = NewLog(slow);
+            log.Start(null);
+            Assert.That(log.Marker.Run, Is.EqualTo(2));
+            Assert.That(log.PreviousAdded, Is.EqualTo(DiagQueue.QUEUED), "it did not end through quit");
+            Assert.That(DiagReport.Parse(slow.ReadText(Q(1)))?.Log, Is.EqualTo(new[] { "+0.0s I round 3" }), "its last marker's lines");
+            Assert.That(slow.Most, Is.EqualTo(1), "never two at the file at once");
+        }
+
+        /// DELETE MY DATA with a marker on its way: Forget waits for it; until the files are gone a minute's marker is written at
+        /// once, so none comes back after them; a deletion alone finds one that was on its way in its last look (AfterDeleteMyData
+        /// waits); the frame after writes this run's marker again, and the minutes' go beside the picture as before.
+        [Test]
+        public void DeleteMyDataWaitsForAMarkerOnItsWay()
+        {
+            var slow = new SlowFiles { WriteMs = 40 };
+            DiagLog log = SlowRun(slow, "SECRET-LINE");
+            slow.During(1, () => log.Process(DiagLog.MARKER_GAP_S));
+            log.Forget();
+            Assert.That(DiagMarker.Load(slow)?.Tail, Is.Empty, "Forget's own marker is the last word");
+            log.Add('I', "deleting", "", false);
+            log.Process(DiagLog.MARKER_GAP_S);
+            Erase(slow);
+            FileJobs.Wait();
+            Assert.That(slow.List("user://"), Is.Empty, "no marker comes after the files are gone");
+            log.AfterDeleteMyData();
+            Assert.That(slow.List("user://"), Is.Empty);
+            log.Process(0.016);
+            Assert.That(DiagMarker.Load(slow)?.Tail, Is.EqualTo(new[] { "+0.0s I deleting" }), "the next frame: this run's marker again");
+            Assert.That(slow.Most, Is.EqualTo(1), "never two at the files at once");
+
+            log.Add('I', "played on", "", false);
+            int before = slow.Written;
+            slow.Hold();
+            log.Process(DiagLog.MARKER_GAP_S);
+            Assert.That(slow.Written, Is.EqualTo(before), "beside the picture again");
+            slow.LetGo();
+            Erase(slow);
+            log.AfterDeleteMyData();
+            Assert.That(slow.Written, Is.EqualTo(before + 1), "the one on its way is there for the last look ...");
+            Erase(slow);
+            FileJobs.Wait();
+            Assert.That(slow.List("user://"), Is.Empty, "... and none comes after it");
+        }
+
+        static void Erase(SlowFiles slow)
+        {
+            foreach (string name in slow.List("user://"))
+                slow.Remove("user://" + name);
         }
 
         // ------------------------------------------------------------------ threads and frames

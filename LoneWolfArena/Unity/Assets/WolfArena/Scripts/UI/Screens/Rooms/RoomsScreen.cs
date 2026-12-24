@@ -300,7 +300,8 @@ namespace WolfArena.UI
                 pageNote = noteOffline ? link.OfflineLine : "";
             }
             bool ownPlace = (page == "rooms" && !Flow.RoomsPaid) || rNote != null;
-            noteLabel.text = SocialTexts.NetStatus(link.Online ? "online" : "", ownPlace ? pageNote : link.OfflineLine, link.WaitingFor(), pageNote, "friends", 0);
+            noteLabel.text = SocialTexts.NetStatus(link.Online ? "online" : "", ownPlace ? pageNote : link.OfflineLine, link.WaitingFor(), pageNote, "friends", 0,
+                link.ChallengeAccepted());
             bool shown = noteLabel.text != "" && (rNote == null || link.Online);
             UiLayout.SetVisible(noteLabel, shown);
             if (rNote != null)
@@ -420,8 +421,9 @@ namespace WolfArena.UI
             v.AddChild(row);
         }
 
-        /// <summary>ROOM PASSWORD: JOIN goes with 4 or more digits (an empty one when the room is not listed).</summary>
-        public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc)
+        /// <summary>ROOM PASSWORD: JOIN goes with 4 or more digits (`maybe`: an empty one too). `left`: LEAVE YOUR GROUP? was asked for this
+        /// room already (its ID was typed, and the room or its card said later that it has a password), so not a second time.</summary>
+        public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc, bool left = false)
         {
             UiBox v = OpenPopup("ROOM PASSWORD", 620f, () => Open("rooms"), true);
             v.AddChild(UiKit.Label(RoomTexts.PinHead(roomName, code), 20, UiKit.TEXT, "heavy"));
@@ -438,7 +440,7 @@ namespace WolfArena.UI
                     return;
                 string typed = pin.Text;
                 ClosePopup();
-                Flow.JoinPublic(code, typed, card, pc);
+                Flow.JoinPublic(code, typed, card, pc, false, left);
             };
             var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
             row.AddChild(go);
@@ -457,6 +459,9 @@ namespace WolfArena.UI
         /// <summary>LobbyCoins.closed_notice(lobby, "paid", back): the coins lane's NOT AVAILABLE RIGHT NOW and why in the lobby's
         /// frame (RoomsEnv.ClosedNotice).</summary>
         public void ClosedNotice(Action back) => env.ClosedNotice(back);
+
+        /// <summary>ARE YOU 18 OR OLDER? before a paid step (the coins lane's, in the lobby's frame: RoomsEnv.AskAdult; not in Godot).</summary>
+        public void AskAdult(Action yes, Action no) => env.AskAdult(yes, no);
 
         /// <summary>_ask_leave_group: LEAVE YOUR GROUP? before a room is joined or created from a group.</summary>
         public void AskLeaveGroup(bool leads, Action then, Action back) =>

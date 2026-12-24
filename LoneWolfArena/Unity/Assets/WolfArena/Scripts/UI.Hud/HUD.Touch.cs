@@ -108,7 +108,8 @@ namespace WolfArena.UI.Hud
                 return;
             if (ScoreRectG().HasPoint(pos))
             {
-                ToggleScoreboard();
+                if (!SettingOn("scoreboard_hold", false) || !panels.BoardOpen)
+                    ToggleScoreboard();
                 claim.Id = "score";
                 return;
             }
@@ -285,7 +286,7 @@ namespace WolfArena.UI.Hud
                         player.DoReload();
                     break;
                 case "swap":
-                    player.SelectWeapon(player.NextWeapon());     // gun -> sidearm -> fists -> gun
+                    player.SelectWeapon(player.NextWeapon());     // gun -> sidearm -> gun
                     break;
                 case "settings":
                     ReleaseAll();
@@ -381,6 +382,11 @@ namespace WolfArena.UI.Hud
                     break;
                 case KIND_FREE:
                     player.EndFreeLook();
+                    break;
+                case KIND_UI:
+                    // SCOREBOARD HOLD: it stands while the score is held
+                    if (t.Id == "score" && SettingOn("scoreboard_hold", false) && panels.BoardOpen)
+                        panels.CloseBoard();
                     break;
                 case KIND_LOOK:
                     player.LookEnd();

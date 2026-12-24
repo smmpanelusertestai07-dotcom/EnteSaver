@@ -96,7 +96,7 @@ namespace WolfArena.App.Tests
         }
 
         /// <summary>settings_panel.gd draw_layout: SETTINGS' MY HUD picture draws the player's own layout with the HUD's
-        /// drawing (HUD.DrawLayout); before, nothing set it and the picture showed the arena alone.</summary>
+        /// drawing (HUD.DrawLayout); before, nothing set it and the picture showed the empty hall alone.</summary>
         [Test]
         public void SettingsMyHudPictureGetsTheHudsDrawing()
         {
@@ -105,7 +105,7 @@ namespace WolfArena.App.Tests
             Assert.That(SettingsPanel.DrawLayout, Is.Not.Null, "the HUD page's picture draws the layout");
             // (no GameState registered: the default layout with the default settings' buttons)
             var rec = new RecordingCanvas { Size = new Vector2(760f, 457.5f) };
-            SettingsPanel.DrawHudTile(rec, null);
+            SettingsPanel.DrawHudTile(rec);
             int textures = 0;
             foreach (CanvasCall c in rec.Calls)
                 if (c.Op == "draw_texture_rect")

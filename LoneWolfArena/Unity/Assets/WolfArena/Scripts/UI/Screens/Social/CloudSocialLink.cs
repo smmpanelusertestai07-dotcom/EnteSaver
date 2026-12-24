@@ -41,6 +41,7 @@ namespace WolfArena.UI
         public bool RequestsAllowed() => cloud.RequestsAllowed();
         public bool FriendChangesKept() => cloud.FriendChangesKept();
         public string WaitingFor() => cloud.WaitingFor();
+        public bool ChallengeAccepted() => cloud.ChallengeAccepted();
         public bool Invite(string id) => cloud.Invite(id);
         public void CancelInvite() => cloud.CancelInvite();
         public bool HasInvite() => cloud.HasInvite();
@@ -77,6 +78,8 @@ namespace WolfArena.UI
         public void SetCodeJoin(bool on) => cloud.SetCodeJoin(on);
         public string CodeState => cloud.CodeState ?? "";
         public string JoinGroupCode(string code) => cloud.JoinGroupCode(code);
+        public bool CodeQuiet() => cloud.CodeQuiet();
+        public void CancelGroupCode() => cloud.CancelGroupCode();
         public GDict AnswerCodeAsk(string id, bool accept) => cloud.AnswerCodeAsk(id, accept);
         public void KickFromGroup(string id) => cloud.KickFromGroup(id);
         public void LeaveGroup() => cloud.LeaveGroup();

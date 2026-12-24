@@ -25,6 +25,9 @@
 //                    their bytes), should Docker Hub have no more for the machine's address today
 //   --procs N        a machine with more cores: N processes hold the match server's rooms (three quarters
 //                    of the cores are right). It stays so with every update, until another N is said
+//   --fill           six scripted players in the world, company for two phones in a 4 V 4 (README.txt, COMPANY
+//                    FOR TWO PHONES); --gun pick|deal: who says the gun of a quick 1 V 1, a player or the server.
+//                    Both are for as long as they are asked for: the next up or update without the word is without
 //   --unpushed       a commit that no branch of origin has, as far as git here knows, all the same (git
 //                    fetch first: the machine can only fetch what is there, and a world that runs
 //                    stays down until it can)
@@ -41,6 +44,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'n
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { extrasOf, lackingExtras, saidExtras, withFill, wrongExtras } from './extras.mjs';
 import { merged, numbersOf, saidOf, wrongN } from './procs.mjs';
 
 const API = 'https://developers.hostinger.com';
@@ -51,6 +55,7 @@ export const TEXT_LIMIT = 8192;                     // characters, of the compos
 const RULES = [{ protocol: 'TCP', port: '80', source: 'any', source_detail: 'any' }, { protocol: 'TCP', port: '443', source: 'any', source_detail: 'any' }];
 const LASTING = ['world', 'match', 'front'];        // run all the time; the others end by themselves
 const PARTS = ['code', 'npm', ...LASTING, 'check'];
+const SHOWN = [...PARTS, 'fill'];                   // (the scripted players: only with --fill, and no part of what makes a world good)
 // what stands in the way when one of these ends in an error again and again
 const STUCK = {
   code: 'does not get through: is the commit pushed, and does the machine reach the repository?', npm: 'does not get through: does the machine reach the package registry?',
@@ -117,7 +122,7 @@ const mirrored = (text) => text.replace(/^( {4}image: )(?=[a-z]+@sha256:)/gm, '$
 const envText = (vars) => Object.entries(vars).map(([k, v]) => `${k}=${v}`).join('\n');
 const sameRules = (rules) => rules.length === RULES.length && RULES.every((w) => rules.some((r) => r.action !== 'drop'
   && r.protocol.toUpperCase() === w.protocol && String(r.port) === w.port && r.source === 'any'));
-const partOf = (container) => PARTS.find((p) => new RegExp(`(?:^|[-_])${p}(?:[-_]\\d+)?$`).test(container.name ?? '')) ?? null;
+const partOf = (container) => SHOWN.find((p) => new RegExp(`(?:^|[-_])${p}(?:[-_]\\d+)?$`).test(container.name ?? '')) ?? null;
 const endedWith = (c) => (c.state === 'exited' ? Number(/\((\d+)\)/.exec(c.status ?? '')?.[1] ?? NaN) : null);
 const good = (c) => (LASTING.includes(partOf(c)) ? c.state === 'running' && c.health === 'healthy' : endedWith(c) === 0);
 
@@ -388,6 +393,7 @@ export async function run(argv, {
     }
     const own = git(['show', `${commit}:LoneWolfArena/server/world/compose.yaml`]);
     if (!own) throw new Stop('that commit has no world/compose.yaml');
+    if (lackingExtras(o, own)) throw new Stop(lackingExtras(o, own));
     return { commit, own };
   };
 
@@ -414,10 +420,11 @@ export async function run(argv, {
 
   const deploy = async (m, { commit, own }) => {
     const it = laid(m, { commit, own });
-    const text = o.mirror ? mirrored(it.text) : it.text;
+    const lit = o.fill ? withFill(it.text) : it.text;
+    const text = o.mirror ? mirrored(lit) : lit;
     if (it.line) tell(it.line);
     const { host, gate, url } = addressOn(m);
-    const vars = { HOST: host, GATE: gate, COMMIT: commit, REPO: o.repo ?? repoOf(git(['remote', 'get-url', 'origin'])) };
+    const vars = { HOST: host, GATE: gate, COMMIT: commit, REPO: o.repo ?? repoOf(git(['remote', 'get-url', 'origin'])), ...extrasOf({ gun: o.gun }) };
     const content = o.inline ? filled(text, vars) : text;
     const environment = o.inline ? null : envText(vars);
     for (const [name, t] of [['the compose text', content], ['the variables', environment ?? '']]) if (t.length > TEXT_LIMIT) throw new Stop(`${name}: ${t.length} characters, the provider takes ${TEXT_LIMIT}`);
@@ -516,6 +523,11 @@ export async function run(argv, {
     if (bad.length) throw new Stop(`the world is not good yet: see above${back}`);
     if (!from) throw new Stop('the world is good on the machine itself, but not from here: see above. The provider\'s firewall is between (the command firewall looks at it), and this network, which may not let that name through: a phone on mobile data tells the two apart');
     tell(`THE WORLD IS UP. Its address is in ${o.file ?? 'world.json and world.url in the folder .lonewolf of your home folder'}`);
+    for (const l of saidExtras(o)) tell(l);
+    // (the world is up whatever the answer to this is)
+    if (!o.fill && (await containersOf(m).catch(() => [])).some((x) => partOf(x) === 'fill' && x.state !== 'exited')) {
+      tell('NOTE        the scripted players of an earlier run are still there: the provider did not take them away with this update. They search a 4 V 4 as before until down --go (the test accounts go with it) and up again');
+    }
     return true;
   };
 
@@ -567,7 +579,7 @@ export async function run(argv, {
       return badOf(c, wordOf(logs)).length === 0;
     },
     logs: async () => {
-      if (o.words[0] && !PARTS.includes(o.words[0])) throw new Usage(`logs of what? ${PARTS.join(', ')}`);
+      if (o.words[0] && !SHOWN.includes(o.words[0])) throw new Usage(`logs of what? ${SHOWN.join(', ')}`);
       printLog(await logsOf(await theMachine()), o.words[0], 300);
     },
     health: async () => {
@@ -612,10 +624,10 @@ export async function run(argv, {
   };
 
   try {
-    const takes = { '--machine': 'machine', '--file': 'file', '--template': 'template', '--city': 'city', '--repo': 'repo', '--host': 'host', '--procs': 'procs' };
+    const takes = { '--machine': 'machine', '--file': 'file', '--template': 'template', '--city': 'city', '--repo': 'repo', '--host': 'host', '--procs': 'procs', '--gun': 'gun' };
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
-      if (['--go', '--show', '--inline', '--mirror', '--unpushed'].includes(a)) o[a.slice(2)] = true;
+      if (['--go', '--show', '--inline', '--mirror', '--unpushed', '--fill'].includes(a)) o[a.slice(2)] = true;
       else if (takes[a]) {
         if (argv[i + 1] === undefined) throw new Usage(`${a} needs a value`);
         o[takes[a]] = argv[++i];
@@ -628,6 +640,7 @@ export async function run(argv, {
     if (o.repo !== undefined && !/^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9_./-]+$/.test(o.repo)) throw new Usage('--repo needs an https address without a name or a key in it');
     if (o.host !== undefined && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(o.host)) throw new Usage('--host needs a name');
     if (o.procs !== undefined && wrongN(o.procs = Number(o.procs || NaN), 32)) throw new Usage(wrongN(o.procs, 32));
+    if (wrongExtras(o)) throw new Usage(wrongExtras(o));
     world = readWorld(o);
     // (the tools for other providers keep their world's address in the same place, and say whose it is)
     if (world.provider) throw new Stop(`the kept file is about a world at another provider (${world.provider}): it is left as it is. Give this one a file of its own with --file, or move that one away when its world is gone`);

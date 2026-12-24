@@ -46,6 +46,8 @@ const ASSIST = PLAYER.ASSIST;
 const MAGNET_KEEP = 0.1;                 // player.gd _magnet_dir
 const SPRING_MARGIN = 0.08;              // player.gd's SpringArm3D margin
 const MUZZLE_GAP = 0.12;
+/** The way from the gun to the point under the crosshair is checked against the map and the walls alone (true: a fighter in it stops the shot too). */
+const COVER_RAY_MEETS_FIGHTERS = false;
 const GRAVITY = 9.8;                     // the project's default gravity (the frag)
 const FRAG_DAMP = 0.1;                   // the project's default linear damp
 const FRAG_RADIUS = 0.07;
@@ -125,7 +127,7 @@ export class WeaponState {
     this.cooldown = d.interval;
     this.sinceShot = 0;
     this.burst += 1;
-    this.bloom = Math.min(this.bloom + d.spread_per_shot, d.spread_max);
+    if (this.burst >= d.spread_free) this.bloom = Math.min(this.bloom + d.spread_per_shot, d.spread_max);   // (the first bullets of a burst stay on the dot)
   }
 }
 
@@ -1029,7 +1031,7 @@ export function tryFire(match, f, view, assist) {
       const tx = ex - _mz.x, ty = ey - _mz.y, tz = ez - _mz.z;
       const md = Math.hypot(tx, ty, tz);
       if (md > 0.3) {
-        const tr2 = traceShot(match, f, _mz.x, _mz.y, _mz.z, tx / md, ty / md, tz / md, md - MUZZLE_GAP, view, _tr2);
+        const tr2 = traceShot(match, f, _mz.x, _mz.y, _mz.z, tx / md, ty / md, tz / md, md - MUZZLE_GAP, view, _tr2, COVER_RAY_MEETS_FIGHTERS);
         if (tr2.what !== WHAT.NOTHING && !sameThing(tr2, tr)) {
           tr.what = tr2.what; tr.box = tr2.box; tr.wall = tr2.wall; tr.victim = tr2.victim; tr.zone = tr2.zone;
           ex = _mz.x + (tx / md) * tr2.t; ey = _mz.y + (ty / md) * tr2.t; ez = _mz.z + (tz / md) * tr2.t;

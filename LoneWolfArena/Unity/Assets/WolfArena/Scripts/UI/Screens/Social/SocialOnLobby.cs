@@ -44,7 +44,7 @@ namespace WolfArena.UI
 
         public UiBox OpenModal(string title, float width = 980f, bool top = false) => D.OpenModal(title, width, top);
 
-        public VisualElement Host(VisualElement page, Action back = null) => D.Host(page, back);
+        public VisualElement Host(VisualElement page, Action back = null, bool covers = false) => D.Host(page, back, covers);
 
         public SocialPage OpenPage(string title, bool sideTabs = true)
         {
@@ -91,6 +91,21 @@ namespace WolfArena.UI
             social.Exit();
         }
 
+        /// <summary>JOIN on an invitation in a friend's chat: the lobby's CUSTOM ROOM list, then that room as its ID typed there goes,
+        /// with the password of the invitation (RoomsFlow asks what it asks there: LEAVE YOUR GROUP?, a paid room's fee). A player
+        /// who is in a room already gets his room's page, as with CUSTOM ROOM.</summary>
+        public static void JoinRoom(Lobby lobby, string code, string pin)
+        {
+            LobbyHooks.OpenRooms?.Invoke(lobby, "rooms");
+            RoomsScreen rooms = RoomsHost.Screen;
+            if (rooms == null || !ReferenceEquals(RoomsHost.Owner, lobby) || rooms.Page != "rooms")
+                return;
+            if (pin.Length == 0)
+                rooms.Flow.JoinById(code);
+            else
+                rooms.Flow.JoinPublic(code, pin, RoomsHooks.Link.ByCode(code), null);
+        }
+
         /// <summary>The lobby's side of SocialEnv: each hook `env` leaves null that the lobby has.</summary>
         public static SocialEnv LobbyEnv(Lobby lobby, SocialEnv env = null)
         {
@@ -100,6 +115,7 @@ namespace WolfArena.UI
             env.ShowUpdatePanel ??= () => LobbyWallets.UpdatePanel(lobby);
             env.EditName ??= () => lobby.Dialogs.EditName();
             env.RefreshSizeBox ??= () => lobby.Dialogs.RefreshSizeBox();
+            env.JoinRoom ??= (code, pin) => JoinRoom(lobby, code, pin);
             env.PlayerCardChanged ??= () => lobby.RefreshPlayerCard();
             env.ViewportWidth ??= () => lobby.Viewport.x;
             env.ShowLobby ??= on =>                                                                 // (lobby._main_ui.visible)

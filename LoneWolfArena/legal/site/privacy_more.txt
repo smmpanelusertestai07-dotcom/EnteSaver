@@ -1,0 +1,15 @@
+# Delete my account
+Write to {mail} from any phone, with your player ID and something that shows it is yours, or ask in the game: SETTINGS, ACCOUNT, SUPPORT. You need not install the game again. Withdraw your diamonds first.
+
+We delete the account within 7 days.
+
+Gone: the account with its name, your questions and messages, and coins and diamonds that are left.
+
+Kept, for fairness and our books: records of payments, coins, rooms, matches, bans, reports and the deletion.
+
+# This website
+It sets no cookies, runs no scripts, and loads nothing from the servers of other companies.
+
+We count, for each day, how many people came through one of our short links, how many downloads started and how many finished. With each number stand the day, the link and the version of the game. Nothing about you is kept with it.
+
+The pages and the file are delivered by Cloudflare. Its servers see the network address of your phone, as every web server does. We do not keep it.

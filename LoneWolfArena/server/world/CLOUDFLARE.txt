@@ -170,6 +170,22 @@ THE TOOL
   built again. So keep a copy of it at a safe place. The file also has what an earlier world used of the day:
   what somebody changed in it by hand is said, and nothing sent (status, health and down go on without it).
 
+TWO PHONES AND SIX SCRIPTED PLAYERS (README.txt, COMPANY FOR TWO PHONES, has the whole of it)
+  A 4 v 4 of two test phones wants three things here:
+  - Room for it. While every message counts none begins (MATCHES A DAY above): the phones say SERVER IS FULL.
+    In an account that pays, or where it is proved, twenty messages are one, and a day has room for 5 of
+    them, or for 3 of them and ten 1 v 1:
+      node world/cloudflare.mjs update <commit> --messages 20 --go
+  - Two phones with the test app built with this world's world.url.
+  - The six. They are no Worker, so there is no --fill here: a computer with an open network starts them,
+    with Node 22.13 or newer and LoneWolfArena/server of the same commit:
+      node match/load/fill.mjs <home folder>/.lonewolf/world.url --again
+  While they search, each of them asks every 2 seconds: an hour of that is 10,800 requests of Workers and as
+  many of objects, more than a whole 4 v 4 takes. So they are started when both phones are at hand, and Ctrl+C
+  ends them right after the last match. status says how much of the day is left.
+  --messages stays with the world until it is said otherwise. --gun deal does not: the server deals the gun of
+  a quick 1 v 1 until the next update without that word.
+
 AN ACCOUNT OF ITS OWN
   Whoever has a Cloudflare login that is at least seven days old may make up to five more free accounts with it,
   by hand in the dashboard (Accounts, Create Account), and they are there at once:

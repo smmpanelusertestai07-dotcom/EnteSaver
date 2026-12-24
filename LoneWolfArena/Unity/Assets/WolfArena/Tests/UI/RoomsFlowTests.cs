@@ -13,6 +13,8 @@ namespace WolfArena.UI.Tests
         public string OfflineLine { get; set; } = "CONNECTING...";
         public string Waiting = "";
         public string WaitingFor() => Waiting;
+        public bool Accepted;
+        public bool ChallengeAccepted() => Accepted;
         public string MyId { get; set; } = "me";
         public long RoomsListenMs { get; set; } = -100000;
         public List<GDict> Listed = new List<GDict>();
@@ -44,6 +46,8 @@ namespace WolfArena.UI.Tests
         public GDict JoinCard() => new GDict();
         public bool RoomWaitingHost() => false;
         public bool RoomHeld() => false;
+        public bool Quiet;
+        public bool JoinQuiet() => Quiet;
         public string RoomNotice { get; set; } = "";
         public bool ClosedForMatchNow;
         public bool ClosedForMatch() => ClosedForMatchNow;
@@ -62,7 +66,8 @@ namespace WolfArena.UI.Tests
         public bool GuestThere() => true;
         public string Plan() => "match";
         public long RoomListed() => 1;
-        public bool RoomLocked() => false;
+        public bool Locked;
+        public bool RoomLocked() => Locked;
         public string ReserveRoomCode() => Reserved;
         public void OpenRoom(string pin, GDict rules, string code, long size, bool isPublic) => Calls.Add("open:" + pin + ":" + code + ":" + size + ":" + isPublic + ":" + GV.Str(rules.Get("name", "")));
         public void JoinRoom(string code, string pin, GDict card) => Calls.Add("join:" + code + ":" + pin + ":" + (card.IsEmpty() ? "-" : "card"));
@@ -136,6 +141,9 @@ namespace WolfArena.UI.Tests
         /// <summary>W03's switch (RoomsHooks.PaidShown): false hides the paid rooms.</summary>
         public bool PaidOn = true;
         public bool PaidShown() => PaidOn;
+        /// <summary>The player has not said yet that he is 18 or older, and has to.</summary>
+        public bool AdultAsked;
+        public bool AsksAdult() => AdultAsked;
         public bool Update;
         public bool UpdateNeeded() => Update;
         public bool Reachable() => Reach;
@@ -257,17 +265,30 @@ namespace WolfArena.UI.Tests
     sealed class RecordingView : IRoomsView
     {
         public List<string> Log = new List<string>();
-        public Action LastOk, LastCancel, LastThen, LastBack;
+        public Action LastOk, LastCancel, LastThen, LastBack, LastYes, LastNo;
         public GDict LastPc;
         public void Note(string text) => Log.Add("note:" + text);
         public bool Asking { get; set; }
         public void OpenPage(string page) => Log.Add("page:" + page);
-        public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc) => Log.Add("pin:" + code + ":" + roomName + ":" + maybe);
+        public bool LastLeft;
+        public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc, bool left = false)
+        {
+            Log.Add("pin:" + code + ":" + roomName + ":" + maybe);
+            LastLeft = left;
+        }
+
         public void ConfirmFee(GDict pc, Action ok, Action cancel)
         {
             Log.Add("fee:" + GV.Int(pc.Get("fee", 0L)));
             LastOk = ok;
             LastCancel = cancel;
+        }
+
+        public void AskAdult(Action yes, Action no)
+        {
+            Log.Add("adult");
+            LastYes = yes;
+            LastNo = no;
         }
 
         public void NotEnough(long need, Action back) => Log.Add("notenough:" + need);
@@ -352,10 +373,65 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void Join_By_Id_Not_Listed_Asks_The_Password_Maybe()
+        public void Join_By_Id_Not_Listed_Joins_Without_Asking_For_A_Password()
         {
             flow.JoinById("999999");
-            Assert.That(view.Log, Is.EqualTo(new[] { "pin:999999::True" }));
+            Assert.That(link.Calls, Is.EqualTo(new[] { "join:999999::-" }));
+            Assert.That(view.Log, Does.Contain("page:room").And.None.StartsWith("pin:"));
+        }
+
+        /// <summary>The typed ID of a paid room: its ENTRY FEE is asked before anything is paid or joined, whether its host has a room
+        /// card on the list or his comes a moment later; with a password that is asked for first, as its card's JOIN does.</summary>
+        [TestCase(true, false)]
+        [TestCase(false, false)]
+        [TestCase(true, true)]
+        [TestCase(false, true)]
+        public void Join_By_Id_Of_A_Paid_Room_Asks_Its_Fee_First(bool listed, bool pw)
+        {
+            GDict pc = PaidCardOf("444444", 20);
+            pc["pw"] = pw;
+            server.Open.Add(pc);
+            if (listed)
+                link.Listed.Add(Room("444444", pw: pw));
+            flow.JoinById("444444");
+            if (!listed)
+            {
+                Assert.That(view.Log, Has.Member(LOOKING).And.All.StartsWith("note:"), "its host is looked for first");
+                NothingPaidOrJoined();
+                link.Listed.Add(Room("444444", pw: pw));
+                After(300);
+            }
+            if (pw)
+            {
+                Assert.That(view.Log, Has.Member("pin:444444:" + (listed ? "ROOM" : "PAID") + " 444444:False").And.None.StartsWith("fee:"));
+                NothingPaidOrJoined();
+                flow.JoinPublic("444444", "4321", link.Listed[0], listed ? new GDict() : pc);
+            }
+            Assert.That(view.Log, Has.Member("fee:20"));
+            NothingPaidOrJoined();
+            view.LastOk();
+            Assert.That(server.Calls, Has.Member("pay:t1"));
+            Assert.That(link.Calls, Is.EqualTo(new[] { "join:444444:" + (pw ? "4321" : "") + ":card" }));
+        }
+
+        /// <summary>The same from a team: LEAVE YOUR GROUP? comes once, not again after the password.</summary>
+        [Test]
+        public void Join_By_Id_From_A_Team_Asks_Once_Whether_He_Leaves_It()
+        {
+            link.Group = true;
+            GDict pc = PaidCardOf("444444", 20);
+            pc["pw"] = true;
+            server.Open.Add(pc);
+            flow.JoinById("444444");
+            Assert.That(view.Log, Is.EqualTo(new[] { "leavegroup:False" }));
+            view.LastThen();
+            link.Listed.Add(Room("444444", pw: true));
+            After(300);
+            Assert.That(view.Log, Has.Member("pin:444444:PAID 444444:False"));
+            flow.JoinPublic("444444", "4321", link.Listed[0], pc, false, view.LastLeft);
+            Assert.That(view.Log.FindAll(l => l.StartsWith("leavegroup:")), Has.Count.EqualTo(1));
+            Assert.That(view.Log, Has.Member("fee:20"));
+            NothingPaidOrJoined();
         }
 
         [Test]
@@ -767,7 +843,7 @@ namespace WolfArena.UI.Tests
 
         /// <summary>The server's answers Godot has no words for (Tools/ported_from/gap_money.txt): each says on the page what it is,
         /// with what the answer adds (until when a ban goes, which team size is off); none is SERVER NOT REACHABLE, none closes the
-        /// paid rooms for it, and the call is not made again by itself.</summary>
+        /// paid rooms for it, and the call is not made again by itself. (403 "adult" asks a question instead: AdultRoomsTests.)</summary>
         [Test]
         public void Every_No_To_A_Paid_Room_Says_What_It_Is()
         {
@@ -786,7 +862,6 @@ namespace WolfArena.UI.Tests
 
             Pay(Refused(403, "kicked"), "THE HOST REMOVED YOU FROM THIS ROOM");
             Pay(Refused(403, "banned", "until", 1766491200L, "level", 1L), "YOUR ACCOUNT CANNOT PLAY ONLINE MATCHES UNTIL 23 DEC 2025  ·  17:30 IST.");
-            Pay(Refused(403, "adult", "what", "paid", "msg", "x"), "PAID ROOMS, BUYING AND WITHDRAWING ARE FOR PLAYERS 18 OR OLDER");
             Pay(Refused(409, "clock"), "THIS PHONE'S DATE AND TIME ARE WRONG: SET THEM TO AUTOMATIC, THEN TRY AGAIN");
             Pay(Refused(403, "integrity"), "INSTALL THE GAME FROM ITS OFFICIAL PAGE: THIS COPY CANNOT PLAY ONLINE");
             Pay(Refused(429, "slow", "what", "paid_rooms"), "TOO MANY PAID ROOMS TODAY: TRY AGAIN TOMORROW");

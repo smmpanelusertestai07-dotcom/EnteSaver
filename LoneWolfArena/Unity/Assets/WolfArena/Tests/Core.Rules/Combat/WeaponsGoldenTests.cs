@@ -5,7 +5,7 @@
 // program of shots, ticks and reloads, current_spread() of a bot and of the player, and the player's recoil through a
 // burst of every gun and back. The pure arithmetic is checked to the double the golden wrote (within the ulp GodotJson
 // may read it off by); what goes through exp, sin and cos within a few units of the last place (another C library
-// may round those differently).
+// may round those differently). The recoil's burst is player.gd's own, which the game keeps behind Feel.OldKick.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -60,7 +60,11 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [TearDown]
-        public void TearDown() => Services.Reset();
+        public void TearDown()
+        {
+            Services.Reset();
+            Feel.All(false);
+        }
 
         static GDict Rows => Section("rows");
 
@@ -161,13 +165,13 @@ namespace WolfArena.Core.Rules.Tests
             }
             var p = Obj(Section("constants")["player"]);
             Assert.That(PlayerRecoil.PUNCH_RECOVER, Gd(p["PUNCH_RECOVER"]));
-            Assert.That(PlayerRecoil.CLIMB_SHARE, Gd(p["CLIMB_SHARE"]));
-            Assert.That(PlayerRecoil.CLIMB_EASE, Gd(p["CLIMB_EASE"]));
-            Assert.That(PlayerRecoil.CLIMB_RECOVER, Gd(p["CLIMB_RECOVER"]));
-            Assert.That(PlayerRecoil.CLIMB_GAP, Gd(p["CLIMB_GAP"]));
+            Assert.That(PlayerRecoil.CLIMB_SHARE_OLD, Gd(p["CLIMB_SHARE"]));
+            Assert.That(PlayerRecoil.CLIMB_EASE_OLD, Gd(p["CLIMB_EASE"]));
+            Assert.That(PlayerRecoil.CLIMB_RECOVER_OLD, Gd(p["CLIMB_RECOVER"]));
+            Assert.That(PlayerRecoil.CLIMB_GAP_OLD, Gd(p["CLIMB_GAP"]));
             Assert.That(PlayerRecoil.SHOW_TOP_F, Gd(p["SHOW_TOP_F"]));
             Assert.That(PlayerRecoil.SHOW_HEAD, Gd(p["SHOW_HEAD"]));
-            Assert.That(PlayerRecoil.RECOIL_KEEP, Gd(p["RECOIL_KEEP"]));
+            Assert.That(PlayerRecoil.RECOIL_KEEP_OLD, Gd(p["RECOIL_KEEP"]));
             Assert.That(PlayerRecoil.PITCH_MIN, Gd(p["PITCH_MIN"]));
             Assert.That(PlayerRecoil.PITCH_MAX, Gd(p["PITCH_MAX"]));
             var assist = Obj(p["ASSIST"]);
@@ -258,6 +262,7 @@ namespace WolfArena.Core.Rules.Tests
                 case "spread_air": return d.SpreadAir;
                 case "spread_per_shot": return d.SpreadPerShot;
                 case "spread_max": return d.SpreadMax;
+                case "spread_free": return d.SpreadFree;
                 case "spread_recover": return d.SpreadRecover;
                 case "recoil_v": return d.RecoilV;
                 case "recoil_h": return d.RecoilH;
@@ -404,6 +409,7 @@ namespace WolfArena.Core.Rules.Tests
                     case "pen": d.Pen = D(kv.Value); break;
                     case "move": d.Move = D(kv.Value); break;
                     case "spread_per_shot": d.SpreadPerShot = D(kv.Value); break;
+                    case "spread_free": d.SpreadFree = I(kv.Value); break;
                     case "melee": d.Melee = B(kv.Value); break;
                     default: Assert.Fail("a change the test does not know: " + kv.Key); break;
                 }
@@ -589,6 +595,7 @@ namespace WolfArena.Core.Rules.Tests
         [Test]
         public void RecoilOfEveryGunThroughABurstAndBack()
         {
+            Feel.OldKick = true;
             ulong seed = (ulong)(long)D(Load()["seed"]);
             var runs = List(Section("recoil")["runs"]);
             Assert.That(runs.Count, Is.EqualTo(Weapons.DEF_ORDER.Count * 4));

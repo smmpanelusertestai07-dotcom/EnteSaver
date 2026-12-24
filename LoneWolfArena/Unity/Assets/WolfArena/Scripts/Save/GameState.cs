@@ -28,6 +28,7 @@ using System.Globalization;
 using System.Text;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 
 namespace WolfArena.Save
 {
@@ -51,7 +52,7 @@ namespace WolfArena.Save
         public const bool TEAMS_ONLINE = true;
         /// A match is first to ROUNDS_TO_WIN rounds; a custom room sets its own (RoundsToWin).
         public const int ROUNDS_TO_WIN = 5;
-        public const int SETTINGS_VERSION = 12;
+        public const int SETTINGS_VERSION = 13;
 
         /// game.gd DEFAULT_SETTINGS, in its order (a new install's settings; Settings starts as a copy of these).
         /// Ints are long, as Godot's.
@@ -112,21 +113,28 @@ namespace WolfArena.Save
             "gunshot_alerts", true,        // GUNSHOT ALERTS: marks toward unseen shooters within 60 m (HUD)
             "kill_badges", true,           // KILL STREAK BADGES: the elimination badge and streak words (HUD)
             "damage_numbers", true,        // DAMAGE NUMBERS (fixed on until v8; INFORMATION's one hit switch since v12)
-            "dynamic_crosshair", true);    // CROSSHAIR DYNAMIC (widens with the spread) / FIXED (fixed on until v8)
-            // (v12, 1.14: the hit marker, its colours and ring style, the hit sound, the number style and colours, the
-            // damage direction and the enemy outline are one fixed look, HudHits and the outline's red: no settings.
-            // REMOVED_V12 names the keys they had.) [sp-release]
+            "dynamic_crosshair", true,     // CROSSHAIR DYNAMIC (widens with the spread) / FIXED (fixed on until v8)
+            // (v12, 1.14: the hit marker, its colours and ring style, the hit sound, the number style and colours and the
+            // damage direction are one fixed look, HudHits: no settings. REMOVED_V12 names the keys they had.) [sp-release]
+            // v13, this game's own rows (not in game.gd 1.14, which had dropped the first)
+            "enemy_outline", true,         // ENEMY OUTLINE: the thin line round enemies in sight (CharacterModel.Line.cs)
+            "team_names", true,            // TEAM-MATE NAMES: the tags over team-mates in DUO / SQUAD (HudTeam)
+            "kill_feed_full", true,        // KILL MESSAGES: FULL (who, how, whom, the gun) / SHORT (who and whom) (HUD.FeedParts)
+            "scoreboard_hold", false,      // SCOREBOARD: a TAP on the score opens and closes it / it stands while the score is held (HUD)
+            "vibrate_enemy_shots", false); // ENEMY GUN SHOTS: a light buzz when an enemy fires within 60 m (HUD.ShotHeard)
         /// Round 8's on / off settings (checked like BOOL_SETTINGS).
         public static readonly ReadOnlyCollection<string> BOOL_SETTINGS_R8 = Array.AsReadOnly(new[] {
-            "wall_quick", "gunshot_alerts", "kill_badges", "damage_numbers", "dynamic_crosshair", "practice", "duel" });
+            "wall_quick", "gunshot_alerts", "kill_badges", "damage_numbers", "dynamic_crosshair", "practice", "duel",
+            "enemy_outline", "team_names", "kill_feed_full", "scoreboard_hold", "vibrate_enemy_shots" });
         /// game.gd REMOVED_V12: the settings of 1.13's HIT FEEDBACK page (v11) that v12 drops: the look they chose is
         /// fixed now, as their defaults were (the X alone, white, a headshot yellow, a kill red; FLOAT numbers, yellow, a
-        /// headshot's red; the hit sound, the damage direction and the red enemy outline on). An older file's values are
+        /// headshot's red; the hit sound and the damage direction on; the outline's colour is one too, its switch is back in
+        /// v13 and an older file's choice counts). An older file's values are
         /// dropped at the load, whatever they were (MigrateSettings); game.gd's merge drops any key it does not know in
         /// any case, so a newer or hand-edited file cannot bring one back, and LoadSettings never keeps one as an
         /// unknown key (PLAN 2.5c keeps the keys of a newer game, not the ones an older version left). [sp-release]
         public static readonly ReadOnlyCollection<string> REMOVED_V12 = Array.AsReadOnly(new[] {
-            "hit_ring", "enemy_outline", "outline_color", "hit_marker", "hit_marker_color", "headshot_color",
+            "hit_ring", "outline_color", "hit_marker", "hit_marker_color", "headshot_color",
             "hit_sound", "damage_color", "damage_style", "damage_direction" });
         /// The values of the setting challenges_from (SettingsOnline shows them in this order).
         public const long CHALLENGES_EVERYONE = 0;
@@ -167,7 +175,8 @@ namespace WolfArena.Save
         /// What each kind of buzz needs on: the reference's vibration rows (CONTROLS) and, out of a match, the lobby's
         /// (ONLINE).
         public static readonly ReadOnlyDictionary<string, string> VIBRATE_KEYS = Texts(
-            "footsteps", "vibrate_footsteps", "damage", "vibrate_damage", "shooting", "vibrate_shooting", "lobby", "vibration");
+            "footsteps", "vibrate_footsteps", "damage", "vibrate_damage", "shooting", "vibrate_shooting", "lobby", "vibration",
+            "enemy_shots", "vibrate_enemy_shots");
         /// Every frame rate the setting can hold; the settings offer those the screen can show (FpsOptionsFor).
         public static readonly ReadOnlyCollection<long> FPS_OPTIONS = Array.AsReadOnly(new[] { 30L, 60L, 90L, 120L });
         /// The crosshair's scale: the size the HUD drew before version 5 made it a setting (version 6 made it fixed
@@ -771,6 +780,17 @@ namespace WolfArena.Save
         /// call (Godot hands out a copy-on-write PackedStringArray: a caller's change stays its own).
         public List<string> AvatarIds() => new List<string>(AvatarIdList);
 
+        /// The profile picture this game keeps and passes on for one from outside (a save, a card, a room's list): one it has
+        /// (AvatarIds), or the portrait of a look only a newer game has (Looks.Newer), its id as it is; the emblem for
+        /// anything else.
+        public static string KeepAvatar(string id) =>
+            id != null && (AvatarIdList.Contains(id) || Looks.Newer(id)) ? id : (string)DEFAULT_PROFILE["avatar"];
+
+        /// The picture shown for one: its own, or for a newer game's look the portrait of the look shown for it (Looks.Of);
+        /// the emblem for anything else.
+        public static string ShownAvatar(string id) =>
+            Looks.Newer(id) ? Looks.Of(id).Id : KeepAvatar(id);
+
         public bool IsFriend(string id) => id != null && Profile.Get("friends") is GDict friends && friends.Has(id);
 
         /// Makes `id` a friend named friendName (cleaned), saved at once: a valid player id only, MAX_FRIENDS at most
@@ -1288,9 +1308,9 @@ namespace WolfArena.Save
             }
             if (version < 12)
             {
-                // v12 (1.14): the hit feedback is one fixed look, HIT FEEDBACK's defaults (HudHits, the red enemy
-                // outline): its settings go, whatever a player had picked (the merge would drop them anyway; named here
-                // so that none of them is ever read again). DAMAGE NUMBERS stays. (game.gd 1.14 _migrate_settings)
+                // v12 (1.14): the hit feedback is one fixed look, HIT FEEDBACK's defaults (HudHits): its settings go,
+                // whatever a player had picked (the merge would drop them anyway; named here so that none of them is ever
+                // read again). DAMAGE NUMBERS stays, and since v13 the ENEMY OUTLINE's switch. (game.gd 1.14 _migrate_settings)
                 foreach (string k in REMOVED_V12)
                     saved.Erase(k);
             }
@@ -1500,7 +1520,8 @@ namespace WolfArena.Save
             data["profile_version"] = (long)PROFILE_VERSION;
         }
 
-        /// _sanitize_profile: the name cleaned (ROOKIE when nothing is left), the outfit a known one, every counter a
+        /// _sanitize_profile: the name cleaned (ROOKIE when nothing is left), the outfit a known one (or a newer game's:
+        /// SaveTables.BundleInfoId, and the avatar likewise: KeepAvatar), every counter a
         /// whole number 0..COUNTER_MAX (wins never above matches, hits never above shots, headshots never above hits),
         /// the flags bools, "created" a time up to UNIX_MAX, the avatar, banner and poses known ones, the signature
         /// cleaned (SIGNATURE_MAX), one set of numbers per RECORD_MODES mode, and the friends, requests, recent
@@ -1523,8 +1544,7 @@ namespace WolfArena.Save
             p["name_set"] = Flag(p.Get("name_set"));
             p["guest_ok"] = Flag(p.Get("guest_ok"));
             p["created"] = Count(p.Get("created"), UNIX_MAX);
-            if (!AvatarIdList.Contains(AsText(p.Get("avatar", ""))))
-                p["avatar"] = DEFAULT_PROFILE["avatar"];
+            p["avatar"] = KeepAvatar(AsText(p.Get("avatar", "")));
             if (!BANNERS.Contains(AsText(p.Get("banner", ""))))
                 p["banner"] = DEFAULT_PROFILE["banner"];
             p["signature"] = Clean(AsText(p.Get("signature", "")), SIGNATURE_MAX);

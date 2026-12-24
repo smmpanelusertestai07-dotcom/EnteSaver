@@ -36,7 +36,7 @@ namespace WolfArena.App.Tests
     /// </summary>
     public class RoundsCheckSceneTests
     {
-        const float PhaseWaitS = 90f;      // the longest wait for a phase (real seconds: a break is 10.5 s of real time)
+        const float PhaseWaitS = 90f;      // the longest wait for a phase (real seconds: a break is 6 s of real time)
 
         GameObject root;
         Camera camera;
