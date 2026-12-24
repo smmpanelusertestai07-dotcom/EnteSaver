@@ -635,6 +635,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
 
         // ---------------------------------------------------------------- the times a join waits
 
+        /// (Not as in the Godot game, where such a join ends after JOIN_TIMEOUT_MS: its host may be in another app, Rooms/GroupAway.cs.)
         [Test]
         public void NobodyHostsTheId_TheJoinAsksEveryTwoSecondsThenGivesUp()
         {
@@ -645,11 +646,12 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.JoinState, Is.EqualTo("asking"));
             Assert.That(changed, Is.EqualTo(1));
             r.Run(Cloud.JOIN_TIMEOUT_MS / 1000.0 - 0.5, 0.05);
-            Assert.That(b.C.JoinState, Is.EqualTo("asking"), "within JOIN_TIMEOUT_MS");
+            Assert.That(b.SaidOn(R + "/c/777777").Count, Is.InRange(7, 8), "an ask at once, then every 2 s");
+            r.Run((GroupAway.WAIT_MS - Cloud.JOIN_TIMEOUT_MS) / 1000.0, 0.05);
+            Assert.That(b.C.JoinState, Is.EqualTo("asking"), "within GroupAway.WAIT_MS");
             int asks = b.SaidOn(R + "/c/777777").Count;
-            Assert.That(asks, Is.InRange(7, 8), "an ask at once, then every 2 s");
             r.Run(1.0, 0.05);
-            Assert.That(b.C.JoinState, Is.EqualTo("none"), "past JOIN_TIMEOUT_MS: no such room");
+            Assert.That(b.C.JoinState, Is.EqualTo("none"), "past GroupAway.WAIT_MS: no such room");
             Assert.That(changed, Is.EqualTo(2));
             r.Run(4.0, 0.05);
             Assert.That(b.SaidOn(R + "/c/777777").Count, Is.EqualTo(asks), "no more asks once it ended");

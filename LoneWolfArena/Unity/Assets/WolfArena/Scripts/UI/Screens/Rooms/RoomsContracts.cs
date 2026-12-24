@@ -67,6 +67,8 @@ namespace WolfArena.UI
         GDict JoinCard();
         bool RoomWaitingHost();
         bool RoomHeld();
+        /// <summary>The join has heard nothing for a while: its host may be in another app (Cloud.JoinQuiet; not in Godot).</summary>
+        bool JoinQuiet();
         /// <summary>Cloud.room_notice (set to "" once said): why this phone is out of a room (KICK, closed, its host gone).</summary>
         string RoomNotice { get; set; }
         /// <summary>The host closed the room for the match its START began, and this phone's own seat is still to come

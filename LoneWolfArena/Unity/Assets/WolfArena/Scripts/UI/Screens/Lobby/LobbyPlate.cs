@@ -4,13 +4,15 @@
 // _draw_leave, VoiceButtons.draw_mic) on a Canvas2D, redrawn only when what it shows changed (and every frame while a
 // member's speaking indicator moves: sp-voice's TalkPulse and TalkLook). Unity only (the brief's ask, not Godot's): a
 // tap on a line-up plate away from the leave glyph opens the TEAM panel (SocialHooks.OpenTeam), for the player who looks
-// for the group's controls on the row itself; Godot's plates take no tap but the leave glyph's.
+// for the group's controls on the row itself; Godot's plates take no tap but the leave glyph's. And a member in another app
+// has AWAY where his mic is (Tools/ported_from/gap_away.txt).
 using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Net;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
@@ -27,9 +29,12 @@ namespace WolfArena.UI
         /// <summary>The leave glyph's colour and the mic's when quiet: Color(UI.TEXT, 0.92) and Color(UI.TEXT, 0.88).</summary>
         static Color Text(float a) => new Color(UiKit.TEXT.r, UiKit.TEXT.g, UiKit.TEXT.b, a);
 
+        /// <summary>The word AWAY at a member's plate's end, in his mic's place, with the space before it.</summary>
+        const float AWAY_W = 44f;
+
         readonly Canvas2D cv;
         readonly TalkPulse pulse = new TalkPulse();
-        bool lineup;
+        bool lineup, isAway;
         Vector2 size;
         Vector2 at = new Vector2(float.NaN, float.NaN);
         bool speaking, muted, drawnPulse;
@@ -77,6 +82,20 @@ namespace WolfArena.UI
 
         /// <summary>member_id: a member's id in the line-up (its mic: the voice's speaking and muted-here state).</summary>
         public string MemberId { get; set; } = "";
+
+        /// <summary>The member is in another app now (Cloud.GroupMembers' "away"; not in Godot).</summary>
+        public bool Away
+        {
+            get => isAway;
+            set
+            {
+                if (value == isAway)
+                    return;
+                isAway = value;
+                Fit();
+                cv.QueueRedraw();
+            }
+        }
 
         /// <summary>ring: its platform's ring colour (the line-up's underline).</summary>
         public Color Ring { get; set; } = Color.white;
@@ -146,7 +165,8 @@ namespace WolfArena.UI
         public Vector2 FitSize(bool row)
         {
             GVec2 s = row
-                ? LineupRules.FitRow(Hero, HudDraw.TextWidth(cv, PlayerName, Hero ? 20 : 18, "heavy"), CanLeave, MemberId.Length != 0)
+                ? LineupRules.FitRow(Hero, HudDraw.TextWidth(cv, PlayerName, Hero ? 20 : 18, "heavy") + (isAway ? AWAY_W - LineupRules.MIC_W : 0f),
+                    CanLeave, MemberId.Length != 0)
                 : LineupRules.FitSolo(Leader, HudDraw.TextWidth(cv, PlayerName, 18, "heavy"), CanLeave);
             return new Vector2(s.x, s.y);
         }
@@ -309,13 +329,15 @@ namespace WolfArena.UI
             if (Leader)
                 DrawCrown(ci, box.center + new Vector2(0f, 1f), box.width * 0.66f, ToColor(LineupRules.CROWN), crown7, tips3);
             else
-                DrawTick(ci, box.center, box.width * 0.56f, UiKit.TEXT, tick3);
+                DrawTick(ci, box.center, box.width * 0.56f, isAway ? Text(0.3f) : UiKit.TEXT, tick3);      // (a tick: he is ready)
             ci.DrawLine(new Vector2(box.xMax + 4f, 7f), new Vector2(box.xMax + 4f, size.y - 7f), new Color(1f, 1f, 1f, 0.28f), 1f);
             float x = box.xMax + 9f;
-            float right = CanLeave ? LineupRules.LEAVE_W : (MemberId.Length != 0 ? LineupRules.MIC_W : 4f);
+            float right = CanLeave ? LineupRules.LEAVE_W : isAway ? AWAY_W : (MemberId.Length != 0 ? LineupRules.MIC_W : 4f);
             DrawName(ci, x, size.x - x - right - 4f, Hero && lineup ? 20 : 18, Hero ? UiKit.ACCENT_LINE : UiKit.TEXT);
             if (CanLeave)
                 DrawLeave(ci, LeaveRect());
+            else if (isAway)
+                HudDraw.Text(ci, RoomTexts.AWAY, new Vector2(size.x - 10f, size.y * 0.5f), 14, UiKit.ACCENT, 2, 0, "heavy");
             else if (MemberId.Length != 0)
             {
                 var c = new Vector2(size.x - LineupRules.MIC_W * 0.5f - 2f, size.y * 0.5f);

@@ -44,6 +44,8 @@ namespace WolfArena.UI.Tests
         public GDict JoinCard() => new GDict();
         public bool RoomWaitingHost() => false;
         public bool RoomHeld() => false;
+        public bool Quiet;
+        public bool JoinQuiet() => Quiet;
         public string RoomNotice { get; set; } = "";
         public bool ClosedForMatchNow;
         public bool ClosedForMatch() => ClosedForMatchNow;

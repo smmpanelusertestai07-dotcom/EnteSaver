@@ -6,7 +6,9 @@
 // UNSUBSCRIBE (the filters "+" and "#"), every PUBLISH to each phone with a filter for its topic (its sender too),
 // the last retained message of a topic kept (an empty one deletes it) and handed to a new SUBSCRIBE. The relay's own
 // rules (who may publish where, its rates) are the relay lane's checks (CloudMqttNodeTests): not here. A phone can be
-// stopped (its frames do not run: the app killed or the phone away) and its link cut.
+// stopped (its frames do not run: the app killed or the phone away) and its link cut; its player can go to another app and
+// come back (Leave, Return), with a relay that ends a silent line (SilentS), links that open by themselves (Opens) and a wall
+// clock of its own (Phone.WallS).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -30,6 +32,13 @@ namespace WolfArena.Net.Protocol.Tests.Social
         /// phone's services the game's here (one process, one game's services, more than one phone).
         internal Action<Phone> Turn;
 
+        /// The line of a phone that has not run for this long is ended, s (0: never): an app in the background says nothing, not
+        /// even that it is there. What had come for it and was not read is gone with the line, as on a phone.
+        internal double SilentS;
+
+        /// A link that a phone asks for is open with its next frame (false: the test opens it).
+        internal bool Opens;
+
         internal MemRelay()
         {
             ticks0 = Clock.TicksUs;
@@ -51,6 +60,8 @@ namespace WolfArena.Net.Protocol.Tests.Social
             internal readonly List<(string topic, byte[] payload, bool retain)> Said = new List<(string, byte[], bool)>();
             internal bool Stopped;              // its frames do not run (the app is away)
             internal int Seen;                  // its WebSocket messages the relay has read
+            internal double WallS;              // how far its own wall clock is off (its player set it), s
+            internal long RanMs;                // the tick time of its last frame
 
             internal Phone(string name, int key, string profileName, FakeClock clock)
             {
@@ -125,15 +136,53 @@ namespace WolfArena.Net.Protocol.Tests.Social
         internal void Frame(double delta = 0.016)
         {
             Clock.TicksUs += (long)Math.Round(delta * 1000000.0);
-            Clock.UnixTime = (unix0 + (Clock.TicksUs - ticks0) / 1000) / 1000.0;
             foreach (Phone p in Phones)
             {
                 if (p.Stopped)
+                {
+                    if (SilentS > 0.0 && p.Ws?.State == WsState.Open && Clock.TicksMs - p.RanMs >= SilentS * 1000.0)
+                        Cut(p);
                     continue;
-                Turn?.Invoke(p);
+                }
+                p.RanMs = Clock.TicksMs;
+                Hold(p);
+                if (Opens && p.Ws?.State == WsState.Connecting)
+                    p.Ws.State = WsState.Open;
                 p.C.Process(delta);
                 Carry(p);
             }
+            SetWall(0.0);
+        }
+
+        /// The wall clock as it goes (ticks0 was unix0), `off` seconds from it.
+        void SetWall(double off) => Clock.UnixTime = (unix0 + (Clock.TicksUs - ticks0) / 1000) / 1000.0 + off;
+
+        /// `p` is the phone at work: its screens' services, its wall clock.
+        void Hold(Phone p)
+        {
+            SetWall(p.WallS);
+            Turn?.Invoke(p);
+        }
+
+        /// The player of `p` goes to another app: the game hears it (PauseChanged), what it says in that moment goes out, and
+        /// from then on its frames do not run.
+        internal void Leave(Phone p)
+        {
+            Hold(p);
+            p.RanMs = Clock.TicksMs;
+            p.C.PauseChanged(true);
+            Carry(p);
+            p.Stopped = true;
+            SetWall(0.0);
+        }
+
+        /// The player of `p` is back in the game: its frames run again.
+        internal void Return(Phone p)
+        {
+            Hold(p);
+            p.Stopped = false;
+            p.C.PauseChanged(false);
+            SetWall(0.0);
         }
 
         /// Frames of `delta` for `seconds`.
