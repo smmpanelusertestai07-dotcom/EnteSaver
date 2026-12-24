@@ -99,14 +99,14 @@ namespace WolfArena.Core.Rules.Character
 
         GVec2 loco = GVec2.ZERO;
         double speed;
-        double crouchAmt, proneAmt, air, healAmt, fistsAmt;
+        double crouchAmt, proneAmt, air, gunAir, healAmt, fistsAmt;
         double fwdSign = 1.0;
         double airTime, landLeft, landPeak;
         bool dead;
         double kick;
         double readyUntil, carry, sprintAmt;
         double raised = 1.0, raiseRate;
-        bool jumped, wasFloor = true, landClip;
+        bool jumped, wasFloor = true;
         int lastStance = -1;
         double proneUpUntil;
         bool treeActive = true;
@@ -137,6 +137,7 @@ namespace WolfArena.Core.Rules.Character
             crouchAmt = GMath.MoveToward(crouchAmt, stance == Stance.Crouch ? 1.0 : 0.0, delta * 5.0);
             proneAmt = GMath.MoveToward(proneAmt, stance == Stance.Prone ? 1.0 : 0.0, delta / CharacterGait.PRONE_TIME);
             air = GMath.MoveToward(air, onFloor ? 0.0 : 1.0, delta * 6.0);
+            gunAir = GMath.MoveToward(gunAir, onFloor ? 0.0 : 1.0, delta * 6.0);
             healAmt = GMath.MoveToward(healAmt, Healing ? 1.0 : 0.0, delta * 4.0);
             UpdateCarry(stance, onFloor, delta, now);
             Weight.Step(v, yaw, onFloor, crouchAmt, proneAmt, raised, sprintAmt, delta);
@@ -170,9 +171,10 @@ namespace WolfArena.Core.Rules.Character
             t.PronePosition = CharacterGait.GaitWeight(speed, Stance.Prone, RunAuthored);
             // (down to the floor and up from it over a bent knee, not like a plank; every way with a soft start and end)
             double lying = GunWork.Smooth(proneAmt), kneel = StandingUp(now) ? 0.0 : CharacterGait.KNEEL * Math.Sin(Math.PI * proneAmt);
-            t.CrouchBlend = Math.Max(Math.Max(GunWork.Smooth(crouchAmt), kneel), landClip ? 0.0 : LandDip());
+            t.CrouchBlend = Math.Max(Math.Max(GunWork.Smooth(crouchAmt), kneel), LandDip());
             t.ProneBlend = lying;
             t.AirBlend = air;
+            t.JumpScale = Weight.JumpScale(t.ClipTime(CharacterAnimTree.JumpAir));
             // The feet cover the real speed (any weapon class, the fists, walk to sprint).
             t.LocoScale = CharacterGait.GaitScale(speed, Stance.Stand, RunAuthored);
             t.CrouchScale = CharacterGait.GaitScale(speed, Stance.Crouch, RunAuthored) * fwdSign;
@@ -200,7 +202,7 @@ namespace WolfArena.Core.Rules.Character
 
         /// Where the lowered gun is on the body (GunHold.Low) at this gait and in this stance.
         public GunPlace LowGun(bool stock) => GunHold.Low(stock,
-            (float)CharacterGait.GaitWeight(speed, Stance.Stand, RunAuthored), (float)sprintAmt, (float)crouchAmt, (float)air,
+            (float)CharacterGait.GaitWeight(speed, Stance.Stand, RunAuthored), (float)sprintAmt, (float)crouchAmt, (float)gunAir,
             (float)(StridePhase * 2.0 - 1.0));
 
         /// The start of update_locomotion: a swap's gun due now (the old one is on the back; never while dead).
@@ -408,12 +410,12 @@ namespace WolfArena.Core.Rules.Character
             jumped = true;
             if (!treeActive)
                 return;
+            Weight.Jumped();
             Tree.SeekJump(0.0);
-            air = Math.Max(air, 0.5);            // (the take-off is short: no slow fade into it)
+            air = Math.Max(air, Weight.TakeOff); // (the take-off is short: no slow fade into it; the gun's way is one: gunAir)
         }
 
-        /// _track_landing(): counts the time off the floor; touching down after a real fall starts the landing dip
-        /// (or, slow, jump_land).
+        /// _track_landing(): counts the time off the floor; touching down after a real fall starts the landing dip.
         void TrackLanding(bool onFloor, double delta)
         {
             if (!onFloor)
@@ -424,15 +426,11 @@ namespace WolfArena.Core.Rules.Character
             if (airTime >= CharacterGait.LAND_MIN_AIR)
             {
                 landLeft = CharacterGait.LAND_TIME;
-                landPeak = GMath.Clampf(0.2 + airTime * 0.45, 0.25, 0.6);
-                landClip = speed < CharacterGait.LAND_CLIP_MAX_SPEED && treeActive;
-                if (landClip)
-                    Tree.Fire(CharacterAnimTree.ShotJumpLand);
+                landPeak = GMath.Lerp(CharacterGait.LAND_STILL, CharacterGait.LAND_RUN, GMath.Clampf(speed / CharacterGait.LAND_RUN_SPEED, 0.0, 1.0))
+                    * Math.Min(airTime / CharacterGait.LAND_FULL_AIR, 1.0);
             }
             airTime = 0.0;
             landLeft = Math.Max(landLeft - delta, 0.0);
-            if (landLeft <= 0.0)
-                landClip = false;
         }
 
         /// _stance_clips(): the jump's fall part when the body leaves the ground without a jump; the stand-up from
@@ -463,12 +461,12 @@ namespace WolfArena.Core.Rules.Character
         /// standing_up(): getting up from prone (prone_up playing).
         public bool StandingUp(double now) => now < proneUpUntil;
 
-        /// land_dip(): 0..~0.6, how far the knees give right now (a smooth bump over LAND_TIME).
+        /// land_dip(): how far the knees give right now, 1 a crouch (a bump over LAND_TIME, quick down, slower up).
         public double LandDip()
         {
             if (landLeft <= 0.0)
                 return 0.0;
-            return landPeak * Math.Sin(Math.PI * (1.0 - landLeft / CharacterGait.LAND_TIME));
+            return landPeak * Math.Sin(Math.PI * Math.Pow(1.0 - landLeft / CharacterGait.LAND_TIME, 0.75));
         }
     }
 }

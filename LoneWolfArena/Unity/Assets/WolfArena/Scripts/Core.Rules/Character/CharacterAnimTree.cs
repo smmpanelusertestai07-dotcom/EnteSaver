@@ -150,6 +150,7 @@ namespace WolfArena.Core.Rules.Character
         public double CrouchScale = 1.0;  // parameters/crouch_ts/scale
         public double ProneScale = 1.0;   // parameters/prone_ts/scale
         public double SprintScale = 1.0;  // parameters/sprint_ts/scale
+        public double JumpScale = 1.0;    // how fast the jump's clip goes (the Godot game's: as it is)
         /// parameters/<action>_ts/scale of the one-shots (by shot; the Godot game's landing and stand-up have none).
         public readonly double[] ShotScale = { 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 };
 
@@ -434,7 +435,7 @@ namespace WolfArena.Core.Rules.Character
             // air_blend: input 1 the jump (jump_seek)
             float air = (float)AirBlend;
             Tracks wJump = w.Scaled(air);
-            double dJump = Frozen(wJump, seek) ? 0.0 : d;
+            double dJump = Frozen(wJump, seek) ? 0.0 : seek ? d : d * JumpScale;
             if (GreaterOrEqualApprox(jumpSeek, 0.0))
             {
                 Leaf(JumpAir, time[JumpAir] - jumpSeek, true, jumpSeek);
