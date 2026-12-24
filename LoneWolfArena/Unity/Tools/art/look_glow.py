@@ -155,7 +155,41 @@ def cheel(b):
     return clean(whole(cream * ~face, 90))
 
 
-GLOWS = {"cheel": cheel}
+def garaj(b):
+    """Water on his overalls, from the boots to the belt: runs that hang down the cloth, and a little of it everywhere. Not on
+    the tools, the bags, his arms or above the belt."""
+    teal = smooth(0.0, 0.035, b.rgb[..., 1] - b.rgb[..., 0]) * smooth(0.0, 0.03, b.rgb[..., 2] - b.rgb[..., 0])
+    p = np.stack([b.x, b.y, b.z], -1)
+    runs = smooth(0.50, 0.86, 0.6 * noise(p * [74.0, 4.2, 74.0], 3) + 0.4 * noise(p * [150.0, 9.0, 150.0], 8)) ** 1.3
+    low = (b.y > 0.0) * smooth(1.06, 0.98, b.y) * (np.abs(b.x) < 0.42)
+    boots = smooth(0.17, 0.12, b.y) * smooth(-0.1, 0.5, b.way[..., 1]) * 0.7
+    return soft(np.maximum(teal * (0.2 + 0.8 * runs) * low, boots * (b.y > 0.0) * (0.3 + 0.7 * runs)), 0.9)
+
+
+def koel(b):
+    """The lamp of the radio at her belt: the upper of its two knobs, and its light on the box round it."""
+    far = np.sqrt((b.x + 0.132) ** 2 + (b.y - 1.138) ** 2 + (b.z - 0.124) ** 2)
+    return np.maximum(smooth(0.0135, 0.0095, far), 0.3 * smooth(0.045, 0.012, far))
+
+
+def jugnu(b):
+    """The glass of the two lamps on her harness, a reflecting line along the middle of each strap, and a reflecting band round
+    each forearm and each shin. The strips are not in her clothes' colours: the place says where they are."""
+    dark = smooth(0.34, 0.24, b.high) * b.there
+    x = np.abs(b.x)
+    straps = dark * np.where(b.z > 0.0, (x > 0.05) & (x < 0.155), x < 0.17) * (b.y > 1.0) * (b.y < 1.42)
+    lines = straps * smooth(0.74, 0.86, soft(straps, 6.0)) * smooth(1.13, 1.16, b.y)
+    glass = smooth(0.34, 0.46, b.high) * smooth(0.5, 0.36, b.sat) * (x > 0.06) * (x < 0.15) * (np.abs(b.y - 1.373) < 0.034) * (b.z > 0.05)
+    lamps = clean(glass, 0.15, 2.0)
+
+    def band(along, at, wide):
+        return smooth(wide * 0.5 + 0.004, wide * 0.5 - 0.002, np.abs(along - at))
+    sleeve, shin = (x > 0.3) * b.there, (b.y < 0.6) * (x < 0.35) * b.there
+    bands = sleeve * band(x, 0.43, 0.03) + shin * band(b.y, 0.38, 0.034)
+    return np.clip(np.maximum(np.maximum(whole(clean(lines, 0.2, 1.0), 200) * 0.6, lamps), 0.65 * soft(bands, 0.8)), 0, 1)
+
+
+GLOWS = {"cheel": cheel, "garaj": garaj, "koel": koel, "jugnu": jugnu}
 
 
 def make(body):
