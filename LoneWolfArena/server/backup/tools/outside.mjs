@@ -408,9 +408,9 @@ const DO = {
         ? { kind: 'live', ...await liveCopy(ask('wolf-arena'), now, room, most) }
         : { kind: 'weekly', ...await copyOf(ask('wolf-arena-backup'), run === undefined ? undefined : Number(run), most) };
       const got = restored(copy);
-      const lacks = got.missing.filter((m) => CORE.includes(m.table)).map((m) => (m.rows ? `the newest rows of ${m.table}` : m.table));
-      if (lacks.length && live) throw new Stop(`${isOf(copy)} are more than this tool has room for (${num(room)} bytes): a copy would be without ${lacks.join(' and ')}`);
-      if (lacks.length && run === undefined) throw new Stop(`${isOf(copy)} has no ${lacks.join(', no ')} (README.txt SIZE): nobody gets his COINS back from it. --live takes the tables as they are now, --run ${copy.n} this one all the same`);
+      const has = got.missing.filter((m) => CORE.includes(m.table)).map((m) => (m.rows ? `only the older rows of ${m.table}` : `no ${m.table}`)).join(', ');
+      if (has && live) throw new Stop(`${isOf(copy)} are more than this tool has room for (${num(room)} bytes): the copy would have ${has}`);
+      if (has && run === undefined) throw new Stop(`${isOf(copy)} has ${has} (README.txt SIZE): it does not bring everything back. --live takes the tables as they are now, --run ${copy.n} this one all the same`);
       const time = timeOf(copy.started);
       const file = join(at, nameOf(time));
       if (existsSync(file)) throw new Stop(`${file} is there already: no newer copy was made since (HOME, LAST BACKUP); --live takes the tables as they are now`);

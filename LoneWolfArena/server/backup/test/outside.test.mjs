@@ -269,14 +269,17 @@ describe('a weekly copy', () => {
     };
     // the fourth Sunday: more than one run may hold
     seed(env.DB, 1000, 300, ['accounts']);
+    seed(env.DB, 1000, 1500, ['ledger']);
     const cut = await backup(env, sunday(3), 100000);
     assert.equal(cut.state, 'partial');
     assert.ok(cut.skipped_size.includes('accounts'));
-    await refused([], /run 4 .*has no accounts.*--live/s);
+    await refused([], /^NOT SEALED {2}run 4 of [^\n]* has no accounts, only the older rows of ledger \(README\.txt SIZE\)[^\n]*--live[^\n]*--run 4[^\n]*$/);
     // who wants it all the same names it, and reads what is not in it
     const said = await run(['seal', keys.open, out, '--run', '4'], { wrangler });
     assert.equal(said.code, 0, said.said);
     assert.match(said.said, /^ {2}NOT IN IT: accounts \(whole in run 3\)$/m);
+    assert.match(said.said, /^ {2}NOT IN IT: the newest [\d,]+ rows of ledger /m);
+    assert.doesNotMatch(said.said, /COINS {2}/, 'no total of a part');
     rmSync(out, { recursive: true });
     // a part that does not read: refused, and not a word of its rows is repeated
     const part = env.BACKUP.db.prepare("SELECT part, data FROM backup_parts WHERE run = 3 AND tbl = 'accounts'").get();
