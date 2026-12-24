@@ -27,6 +27,7 @@ namespace WolfArena.UI.Hud
         public const double GUN_ALERT_S = 1.2;
         public const double STEP_SHOW = 2.2;           // s a footprint stays on the minimap
         public const double SHOT_SHOW = 2.0;           // s a shot's mark fades over on the minimap
+        public const double SHOT_BUZZ_S = 0.15;       // the buzzes of enemies' shots are at least this far apart (a burst is no hum)
         public const double STEP_BUZZ_M = 20.0;        // an enemy's step this close buzzes (Game.vibrate "footsteps")
 
         static readonly string[] Grunts = { "grunt_1", "grunt_2", "grunt_3" };
@@ -291,6 +292,7 @@ namespace WolfArena.UI.Hud
         public void ShotHeard(IFighterView f)
         {
             GunAlert(f);
+            ShotBuzz(f);
             if (f == null || (seen.TryGetValue(f, out bool s) && s))
                 return;
             Vector3 p = f.Position;
@@ -320,6 +322,18 @@ namespace WolfArena.UI.Hud
             gunAlerts.Add(new GunAlertMark { Who = f, Pos = f.Position, Dist = dist, T = GUN_ALERT_S });
             if (gunAlerts.Count > 4)
                 gunAlerts.RemoveAt(0);
+        }
+
+        double shotBuzz;            // seconds until an enemy's shot may buzz again
+
+        /// The vibration row ENEMY GUN SHOTS (off by default): a light buzz when an enemy fires within GUN_ALERT_M, on screen or not.
+        void ShotBuzz(IFighterView f)
+        {
+            if (shotBuzz > 0.0 || !SettingOn("vibrate_enemy_shots", false) || player == null || f == null || f == player.Fighter
+                || Vector3.Distance(f.Position, player.Position) > GUN_ALERT_M)
+                return;
+            shotBuzz = SHOT_BUZZ_S;
+            Vibrate(12, "enemy_shots");
         }
 
         /// The gunshot alerts on screen now.
@@ -436,6 +450,8 @@ namespace WolfArena.UI.Hud
                 if (dmgDirs[i].T <= 0.0)
                     dmgDirs.RemoveAt(i);
             }
+            if (shotBuzz > 0.0)
+                shotBuzz -= real;
             for (int i = gunAlerts.Count - 1; i >= 0; i--)
             {
                 gunAlerts[i].T -= real;

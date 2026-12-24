@@ -667,20 +667,22 @@ namespace WolfArena.UI.Hud
                 Head = headshot, Mine = mine, T = life, Life = life, Verb = verb ?? "",
             };
             k.Parts = FeedParts(k, mine ? new Color(0.75f, 0.9f, 1.0f) : Color.white,
-                headshot ? HudDraw.FEED_HEAD : HudDraw.FEED_ELIM, Color.white);
+                headshot ? HudDraw.FEED_HEAD : HudDraw.FEED_ELIM, Color.white, SettingOn("kill_feed_full", true));
             killFeed.Insert(0, k);
             while (killFeed.Count > feedLines)
                 killFeed.RemoveAt(killFeed.Count - 1);
         }
 
         /// hud.gd _draw_kill_feed's parts: the verb in sentence case and its colour between the two names, then the gun.
-        static TextPart[] FeedParts(FeedLine k, Color killerCol, Color verbCol, Color victimCol)
+        /// `full` false (KILL MESSAGES: SHORT): an elimination is the two names with a sign in the verb's colour, and no line names the gun.
+        static TextPart[] FeedParts(FeedLine k, Color killerCol, Color verbCol, Color victimCol, bool full)
         {
-            var parts = new TextPart[k.Weapon != "" ? 4 : 3];
+            bool gun = full && k.Weapon != "";
+            var parts = new TextPart[gun ? 4 : 3];
             parts[0] = new TextPart(k.Killer + "  ", killerCol);
-            parts[1] = new TextPart(FeedVerb(k.Verb, k.Head) + "  ", verbCol);
+            parts[1] = new TextPart((full || k.Verb != "" ? FeedVerb(k.Verb, k.Head) : ">") + "  ", verbCol);
             parts[2] = new TextPart(k.Victim, victimCol);
-            if (k.Weapon != "")
+            if (gun)
                 parts[3] = new TextPart("  (" + k.Weapon + ")", new Color(1f, 1f, 1f, 0.82f));
             return parts;
         }
@@ -719,7 +721,7 @@ namespace WolfArena.UI.Hud
             k.KillerAlly = killerAlly;
             k.VictimAlly = victimAlly;
             Color verbCol = FEED_VERB_COLORS.TryGetValue(k.Verb, out Color vc) ? vc : headshot ? HudDraw.FEED_HEAD : HudDraw.FEED_ELIM;
-            k.Parts = FeedParts(k, SideColor(killerAlly), verbCol, SideColor(victimAlly));
+            k.Parts = FeedParts(k, SideColor(killerAlly), verbCol, SideColor(victimAlly), SettingOn("kill_feed_full", true));
             // The player's own fall, once a round (a mate may have the same name): the badge's place tells who did it.
             if (k.Verb == "" && !killerAlly && victimAlly && arena != null && beatenRound != arena.RoundIndex && player != null &&
                 !player.Alive && player.Fighter is IFighterView me && string.Equals(me.DisplayName, victim, StringComparison.Ordinal))
