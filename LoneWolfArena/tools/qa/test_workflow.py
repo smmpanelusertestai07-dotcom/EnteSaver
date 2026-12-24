@@ -220,7 +220,7 @@ class Workflow(unittest.TestCase):
 # the real one does, in its shape, and notes what it was asked in $STANDIN/log. What is in the folder $STANDIN is this run's
 # case. (All names, numbers and addresses are made up.)
 PROGRAM = r"""#!/usr/bin/env python3
-import json, os, re, shutil, signal, stat, subprocess, sys, time
+import base64, json, os, re, shutil, signal, stat, subprocess, sys, time
 S, me, args = os.environ["STANDIN"], os.path.basename(sys.argv[0]), sys.argv[1:]
 def path(name): return os.path.join(S, name)
 def there(name): return os.path.exists(path(name))
@@ -318,6 +318,9 @@ elif me == "gcloud" and args[:4] == ["firebase", "test", "android", "run"]:
     print("\n".join(["| OUTCOME | TEST_AXIS_VALUE | TEST_DETAILS |"] + rows))
     sys.exit(10 if bad else 0)
 elif me == "gsutil":
+    # (it takes the key that gcloud has put there for it, and keeps a copy of its own, in base64, in the home folder)
+    with open(os.path.join(os.environ["CLOUDSDK_CONFIG"], "legacy_credentials", key["client_email"], "adc.json"), "rb") as f:
+        write(os.path.join(os.environ["HOME"], ".gsutil", "credstore2"), json.dumps({"credentials": {"v1": base64.b64encode(f.read()).decode()}}))
     source, to = path("bucket/" + args[-2][len("gs://%s/" % text("bucket_name")):]), args[-1]
     if not os.path.isdir(source): err("CommandException: arg (%s) does not name a directory, bucket, or bucket subdir." % args[-2]); sys.exit(1)
     for d, _, names in os.walk(source):
@@ -457,13 +460,14 @@ class Visit:
             return f.read()
 
     def files_with(self, words):
-        """The files of the machine that hold one of these words, the stand-ins' and the event's own left out."""
+        """The files of the machine that hold one of these words, also in base64; the stand-ins' and the event's own left out."""
         out = []
         for root in (self.temp, self.work, os.path.join(self.tmp, "home")):
             for d, _, names in os.walk(root):
                 for n in names:
                     with open(os.path.join(d, n), "rb") as f:
                         content = f.read()
+                    content += b" ".join(base64.b64decode(x[:len(x) // 4 * 4]) for x in re.findall(rb"[A-Za-z0-9+/]{32,}", content))
                     out += [os.path.relpath(os.path.join(d, n), self.tmp) for w in words if w.encode() in content]
         return sorted(set(out))
 
@@ -606,6 +610,7 @@ class SpeedLab(unittest.TestCase):
                  "true \\\n", "is not app_sha256"),
                 (foreign, "python3 LoneWolfArena/tools/ci/speedlab/job.py app", "true", "reaches the lab"),
                 (key, """trap 'rm -rf "$CLOUDSDK_CONFIG"' EXIT\n""", ":\n", "stays on the machine"),
+                (key, 'export CLOUDSDK_CONFIG HOME="$CLOUDSDK_CONFIG"\n', "export CLOUDSDK_CONFIG\n", "stays on the machine"),
                 (key, 'umask 077\n          CLOUDSDK_CONFIG=', "CLOUDSDK_CONFIG=", "for this user alone"),
                 (sealed, "rm -rf word speedlab\n", ":\n", "the open files are gone"),
                 (sealed, "openssl enc -aes-256-cbc -pbkdf2 -salt -pass file:word -out speedlab.data", "cat > speedlab.data", "read by everybody|do not open"),

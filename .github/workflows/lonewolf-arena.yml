@@ -474,11 +474,12 @@ jobs:
         run: |
           no() { echo "::error::$1"; exit 1; }
           [ -n "$LAB_KEY" ] || no "this repository has no key for the phone lab"
-          # The key is written once, into a folder for this user alone, where the lab's programs keep their copy of it too. The
-          # folder goes away with this step, however the step ends.
+          # The key is written once, into a folder for this user alone, where the lab's programs keep their copies of it too: it
+          # is their home folder as well, for gsutil writes one of its own there. The folder goes away with this step, however
+          # the step ends.
           umask 077
           CLOUDSDK_CONFIG="$(mktemp -d "$RUNNER_TEMP/lab.XXXXXXXX")"
-          export CLOUDSDK_CONFIG
+          export CLOUDSDK_CONFIG HOME="$CLOUDSDK_CONFIG"
           trap 'rm -rf "$CLOUDSDK_CONFIG"' EXIT
           printf '%s' "$LAB_KEY" > "$CLOUDSDK_CONFIG/key.json"
           unset LAB_KEY
