@@ -8,7 +8,8 @@
 // and thrown on its release, QUICK WALL, the heal's start and stop, a knock and the end, the kept share of the kick, the
 // look and the free look, the revive let go by FIRE, the kit, the reload and heal rings, current_spread, the state before
 // YOUR STATE, the online aim assist (the red crosshair, the friction, the first shot's wait, the drag headshot's ASSIST
-// once per flick) and the HUD's per-frame calls allocating nothing. A new round's reset needs a room: not here.
+// once per flick; the training ground's player beside it turns the same) and the HUD's per-frame calls allocating nothing.
+// A new round's reset needs a room: not here.
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -17,12 +18,14 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
+using WolfArena.Game.World;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
 using AimHelp = WolfArena.Core.Rules.Combat.AimHelp;
 using Feel = WolfArena.Core.Rules.Combat.Feel;
 using Is = UnityEngine.TestTools.Constraints.Is;
 using LookTurn = WolfArena.Core.Rules.Combat.LookTurn;
+using Weapons = WolfArena.Core.Rules.Combat.Weapons;
 
 namespace WolfArena.Game.Online.Tests
 {
@@ -1385,6 +1388,118 @@ namespace WolfArena.Game.Online.Tests
                 controls.AddLook(new Vector2(0.5f, -0.5f), true, ViewHeight);
                 controls.Step(Frame);
             }, "a frame of the help holding an enemy");
+        }
+
+        [Test]
+        public void TheTrainingGroundTurnsTheViewAsAMatchDoes()
+        {
+            // the training ground's player and these controls through the same pictures: the same man seen by the same camera, the
+            // same thumb on FIRE (no gun fires: the kick has tests of its own)
+            AssistMatch();
+            float scale3D = GraphicsLevels.Scale3D;
+            var ground = new GameObject("training ground (test)");
+            var its = new GameObject("its camera (test)", typeof(Camera)).GetComponent<Camera>();
+            its.enabled = false;
+            try
+            {
+                var map = new GreyboxMap();
+                Arena arena = Arena.Create(ground.transform, map, GreyboxMap.NewMotionWorld(), its, null, false);
+                arena.OnWeaponPicked(Weapons.DEFAULT_PICK);
+                Player p = arena.Player;
+                Bot b = arena.Bot;
+                p.HoldFire = false;
+                p.Weapon().Cooldown = 99.0;
+                Vector3 home = map.SpawnA + Vector3.right * 12f;
+                b.AimYaw = System.Math.PI * 0.5;
+                b.Place(home);
+                Physics.SyncTransforms();
+                for (int k = 0; k < 4; k++)
+                {
+                    p.SpringTick();
+                    p.Rig.CameraRay(out Vector3 from, out _);
+                    Vector3 to = (b.ChestPosition() + Vector3.forward * 0.8f - from).normalized;
+                    p.AimYaw = System.Math.Atan2(-to.x, to.z);
+                    p.AimPitch = System.Math.Asin(to.y);
+                    p.ForgetAimHold();
+                    p.Tick();
+                }
+                MatchSelf me = Up();
+                me.X = p.Motion.Position.x;
+                me.Y = p.Motion.Position.y;
+                me.Z = p.Motion.Position.z;
+                controls.AssistFighters = new IFighterView[] { b };
+                session.Wish.Yaw = p.AimYaw;
+                session.Wish.Pitch = p.AimPitch;
+                Have(me);
+                double most = 0.0, turned = 0.0, walked = 0.0;
+
+                // `pictures` pictures of the thumb moving (x, y) of the screen's height in all while he walks `speed` m/s across
+                void Both(string what, int pictures, double x, double y, double speed)
+                {
+                    var step = new Vector2((float)(x * ViewHeight / pictures), (float)(y * ViewHeight / pictures));
+                    for (int i = 0; i < pictures; i++)
+                    {
+                        walked += speed * Frame;
+                        b.Place(home + Vector3.forward * (float)walked);
+                        if (step != Vector2.zero)
+                        {
+                            p.AddLook(step, true, ViewHeight);
+                            controls.AddLook(step, true, ViewHeight);
+                        }
+                        double yaw = p.AimYaw;
+                        p.SpringTick();
+                        p.Rig.CameraRay(out Vector3 at, out Vector3 along);
+                        eye.transform.SetPositionAndRotation(at, Quaternion.LookRotation(along));
+                        eye.fieldOfView = (float)p.Rig.Fov;
+                        controls.Step(Frame);
+                        p.Tick();
+                        turned += System.Math.Abs(p.AimYaw - yaw) / Deg;
+                        double off = System.Math.Max(System.Math.Abs(GMath.Wrapf(p.AimYaw - session.Wish.Yaw, -System.Math.PI, System.Math.PI)),
+                            System.Math.Abs(p.AimPitch - session.Wish.Pitch)) / Deg;
+                        most = System.Math.Max(most, off);
+                        Assert.That(off, Is.LessThan(0.05), what + ", picture " + i);
+                        Assert.That(controls.Help.Caught, Is.SameAs(p.Help.Caught), what + ", picture " + i);
+                    }
+                }
+
+                void Fire(bool on)
+                {
+                    p.SetFiring(on);
+                    controls.SetFiring(on);
+                }
+
+                Both("nothing before FIRE", 30, 0.0, 0.0, -0.6);
+                Assert.That(turned, Is.Zero);
+                Both("a slow thumb", 30, 0.03, 0.02, 0.0);
+                Both("a quick one", 6, -0.06, -0.01, 0.0);
+                Fire(true);
+                Both("the snap", 8, 0.0, 0.0, 1.0);
+                Assert.That(p.Help.Caught, Is.SameAs(b));
+                Assert.That(turned, Is.GreaterThan(1.0));
+                Both("held as he walks", 40, 0.0, 0.0, 2.5);
+                Both("the thumb pulls aside", 20, 0.12, 0.05, 2.5);
+                Both("and leaves him", 40, 0.0, 0.0, -2.5);
+                Fire(false);
+                Both("free, a slow thumb on him", 30, -0.05, 0.03, -1.0);
+                Fire(true);
+                Both("held again", 30, 0.0, 0.0, 0.0);
+                Both("a flick up", 5, 0.0, -0.12, 0.0);
+                TestContext.WriteLine("at most " + most.ToString("0.0000", CultureInfo.InvariantCulture) + " degrees apart, "
+                    + turned.ToString("0.0", CultureInfo.InvariantCulture) + " turned by the help");
+            }
+            finally
+            {
+                controls.AssistFighters = null;
+                foreach (EffectsRunner r in Object.FindObjectsByType<EffectsRunner>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    r.Release();
+                    Object.DestroyImmediate(r.gameObject);
+                }
+                Object.DestroyImmediate(ground);
+                Object.DestroyImmediate(its.gameObject);
+                Physics.SyncTransforms();
+                GraphicsLevels.Scale3D = scale3D;
+            }
         }
 
         [Test]

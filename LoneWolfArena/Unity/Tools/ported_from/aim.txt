@@ -5,7 +5,7 @@
 # flag on. Nothing that decides a hit differs: the match server's rules and the phone's copy of them are untouched.
 scripts/player.gd e54f2ce2 8246fdb1   FOV_HIP, _process's _cam_y and _fov, the guns' ads_fov: Scripts/Game/Fighters/PlayerCamera.cs, PlayerCamera.Out.cs, Player.cs, Scripts/Game/Online/OnlineCamera.cs, MatchControls.cs. UNITY ONLY: the view, below (Feel.OldView).
 scripts/player.gd e54f2ce2 8246fdb1   LOOK.curve, look_travel, _stroke_rate, look_deg_per_px: Scripts/Core.Rules/Combat/LookTurn.cs, for Scripts/Game/Fighters/Player.cs and Scripts/Game/Online/MatchControls.cs. UNITY ONLY: how far a drag turns, below (Feel.OldLook).
-scripts/player.gd e54f2ce2 8246fdb1   _update_aim_assist, add_look on a target, _think's first shot: Scripts/Core.Rules/Combat/AimHelp.cs, for Scripts/Game/Online/MatchControls.Assist.cs. UNITY ONLY: the aim help, below (Feel.OldHelp).
+scripts/player.gd e54f2ce2 8246fdb1   _update_aim_assist, add_look on a target, _think's first shot: Scripts/Core.Rules/Combat/AimHelp.cs, for Scripts/Game/Online/MatchControls.Assist.cs and Scripts/Game/Fighters/Player.Assist.cs. UNITY ONLY: the aim help, below (Feel.OldHelp).
 
 Where this port differs, and why:
   THE VIEW IS 60 DEGREES HIGH, NOT 68   A fighter fills a sixth more of the picture's height, at every distance. The guns' tables
@@ -37,4 +37,5 @@ Where this port differs, and why:
     rifle gets the slow thumb and no more. The recoil lifts no crosshair held on one who lies (his head is beside his chest, not
     over it). While the prep holds FIRE back the help does nothing. The HUD's crosshair is red when FIRE would catch somebody (AimHelp.PullReady); the red
     that the spread, the magnet and the match server go by is player.gd's (OnTarget). Tests: Tests/Core.Rules/Combat/AimHelpTests.cs,
-    Tests/Game.Online/MatchControlsTests.cs (both ways).
+    Tests/Game.Online/MatchControlsTests.cs, Tests/Game/Fighters/PlayerAimAssistTests.cs (both ways), HeadShareTests.cs (the shares of
+    the hits on the head stay what they were; a sniper rifle's flick finds none).

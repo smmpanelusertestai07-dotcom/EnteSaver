@@ -5,6 +5,10 @@
 // (the friction, the column, the drag regions: AimAssist.SlowedPitch). The numbers and the pure maths are Core.Rules'
 // AimAssist. The camera's transform at a tick is the rig's as _sync_aim_rig turned it (PlayerCamera.CameraRay); the
 // target's bones are its hit zones' (FighterBase.BonePosition) until the hero lane's character model.
+// Whom FIRE catches, how far the view turns onto him and holds him, and how much the thumb counts meanwhile are AimHelp's
+// (Core.Rules), the online match's too (Game/Online/MatchControls.Assist.cs); here each enemy is measured for it once a tick.
+// player.gd's own way (the friction, the tracking, the anchor and its pull) plays behind Feel.OldHelp: the functions named
+// ...Old. Where a bullet goes (the red crosshair's fighter, the magnet, the drag headshot) is player.gd's in both.
 using System;
 using UnityEngine;
 using WolfArena.Core;
@@ -43,6 +47,9 @@ namespace WolfArena.Game
         FighterBase redTarget;          // _red_target: whom the crosshair is red on (a shot then goes to them)
         Vector3 trackDir;               // _track_dir: last camera -> target chest direction (Godot space)
         FighterBase trackTarget;        // _track_target
+        readonly AimHelp help = new AimHelp();
+        bool tapWaits;                  // FIRE is up again, its one shot still waits for the crosshair to be on him
+        double targetFar;               // m from the camera to the assist target's chest, over the ground
 
         /// <summary>assist_target: the fighter the assist works on now (null: none).</summary>
         public FighterBase AssistTarget => assistTarget;
@@ -62,6 +69,12 @@ namespace WolfArena.Game
         /// <summary>_on_column: the crosshair level with the target's column.</summary>
         public bool OnColumn => onColumn;
 
+        /// <summary>The red crosshair a shot goes by: the crosshair on an enemy, or just beside one, in the gun's reach and in sight.</summary>
+        public bool OnTarget => crosshairOnTarget;
+
+        /// <summary>The aim help (tests look at whom it holds).</summary>
+        public AimHelp Help => help;
+
         /// <summary>
         /// player.gd forget_aim_hold(): the aim was set directly (not dragged): firing decides afresh what to hold.
         /// </summary>
@@ -70,6 +83,7 @@ namespace WolfArena.Game
             anchor = "";
             vTravel = 0.0;
             holdF = 0.0;
+            help.Press();
         }
 
         /// <summary>_assist_active(): on, the room's rule on, no free look, and the Aim precision setting allows it.</summary>
@@ -80,13 +94,26 @@ namespace WolfArena.Game
         public double AssistStrength() => AimAssist.STRENGTH * Weapon().Def.Assist;
 
         /// <summary>
-        /// _assist_engaged(): firing with the assist on a target, not dragged over its head: the assist takes in most of
-        /// the climb and RECOIL_KEEP goes into the hold instead of the aim.
+        /// _assist_engaged(): firing with somebody caught (player.gd: with the assist on a target, not dragged over its head): the
+        /// assist takes in most of the climb and RECOIL_KEEP goes into the hold instead of the aim.
         /// </summary>
-        public bool AssistEngaged() => firing && assistTarget != null && anchor != "over" && AssistActive() && AssistStrength() > 0.0;
+        public bool AssistEngaged() => Feel.OldHelp
+            ? firing && assistTarget != null && anchor != "over" && AssistActive() && AssistStrength() > 0.0
+            : firing && help.Caught != null;
 
         // _climb_top(): AimAssist.ClimbTop with the spread now (current_spread()).
         double ClimbTop() => AimAssist.ClimbTop(chestP, headLo, headHi, GMath.DegToRad(SpreadNow()), spreadScale);
+
+        // the climb the held spot leaves room for (degrees; NaN: no limit): on the body up to the top less the hold, on the head
+        // what keeps the crosshair on it (AimHelp.ClimbRoom; player.gd's drag headshot has no limit)
+        double ClimbCap()
+        {
+            if (!Feel.OldHelp)
+                return GMath.RadToDeg(help.ClimbRoom(ClimbTop()));
+            return anchor != "head"
+                ? GMath.RadToDeg(Math.Max(ClimbTop() - Math.Max(holdF, 0.0) * Math.Max(headLo - chestP, 0.0), 0.0))
+                : double.NaN;
+        }
 
         // _rest_lift(): how far over the chest the crosshair rests: the climb, and while firing the hold's height.
         double RestLift()
@@ -170,8 +197,11 @@ namespace WolfArena.Game
         /// </summary>
         string ZoneOn(FighterBase f, Vector3 camera, Vector3 fwd) => ZoneAt(f.HeadPosition(), BodyMissAngle(f, camera, fwd), camera, fwd);
 
-        /// <summary>_zone_on() for a head's middle at `head` and a body missed by `miss` radians (MissOf).</summary>
-        public static string ZoneAt(Vector3 head, double miss, Vector3 camera, Vector3 fwd)
+        /// <summary>
+        /// _zone_on() for a head's middle at `head` and a body missed by `miss` radians (MissOf). `lies`: over the head of one who lies is
+        /// his back, not the air (a hit throws his head down).
+        /// </summary>
+        public static string ZoneAt(Vector3 head, double miss, Vector3 camera, Vector3 fwd, bool lies = false)
         {
             float band = (float)AimAssist.HEAD_BAND;
             Vector3 toHead = head - camera;
@@ -180,7 +210,7 @@ namespace WolfArena.Game
             if (toHeadAngle <= Math.Atan(band / Math.Max(hd, 0.3)))
                 return "head";
             Vector3 top = (head + Vector3.up * band - camera).normalized;
-            if (fwd.y > top.y && toHeadAngle < GMath.DegToRad(25.0))
+            if (!lies && fwd.y > top.y && toHeadAngle < GMath.DegToRad(25.0))
                 return "";
             return miss <= GMath.DegToRad(AimAssist.BUBBLE_DEG) ? "body" : "";
         }
@@ -251,11 +281,98 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// _update_aim_assist(delta), each tick before the trigger: the red crosshair (on or just beside a fighter in the
+        /// The aim help's tick (AimHelp), before the trigger: every enemy measured against the crosshair's line of this moment, the
+        /// red crosshair a shot goes by (on or just beside a fighter in the gun's reach and in sight), whom FIRE holds, the view
+        /// turned onto him.
+        /// </summary>
+        void UpdateAimAssist(double delta)
+        {
+            if (Feel.OldHelp)
+            {
+                UpdateAimAssistOld(delta);
+                return;
+            }
+            // (held: the climb over the held spot's room is taken off at once)
+            if (AssistEngaged())
+                recoil.Pitch = Math.Min(recoil.Pitch, ClimbCap());
+            SyncRig();
+            assistTarget = null;
+            crosshairOnTarget = false;
+            redTarget = null;
+            aimZone = "";
+            anchor = "";
+            onColumn = false;
+            if (Rig == null)
+                return;
+            Rig.CameraRay(out Vector3 camera, out Vector3 fwd);
+            WeaponDef gun = Weapon().Def;
+            // (the prep holds FIRE back: nothing to catch anybody for)
+            help.Begin(delta, AssistActive() && !HoldFire && gun.Assist > 0.0, gun,
+                motion.Ads ? Math.Tan(Rig.Fov * DegToRad * 0.5) / Math.Tan(PlayerCamera.HipFov * DegToRad * 0.5) : 1.0,
+                dragHeadLeft > 0.0 || pressDrag, flickSpent);
+            double reach = gun.Range * 1.6, recoilYaw = GMath.DegToRad(recoil.Yaw), recoilPitch = GMath.DegToRad(recoil.Pitch);
+            Vector3 eye = EyePosition();
+            var fighters = InPlay;
+            for (int i = 0; i < fighters.Count; i++)
+            {
+                FighterBase f = fighters[i];
+                if (f == this || f == null || !f.IsAlive || AllyOf(f))
+                    continue;                   // (teammates: no help, no red crosshair, no magnet: the team modes)
+                Vector3 chest = f.ChestPosition(), head = f.HeadPosition();
+                double gap = BodyGap(f, camera, fwd, out double dist);
+                string zone = ZoneAt(head, MissOf(gap, dist), camera, fwd, Lies(chest, head));
+                int seen = -1;
+                if (zone != "" && Vector3.Distance(camera, chest) <= reach && Sees(f, chest, ref seen))
+                {
+                    crosshairOnTarget = true;
+                    redTarget = f;
+                }
+                if (help.Asks(f, zone, dist, gap, Vector3.Distance(eye, chest)))
+                    help.Tell(ManFor(f, f.Knocked, zone, gap, dist, chest, head, eye, camera, fwd, recoilYaw, recoilPitch), Sees(f, chest, ref seen));
+            }
+            bool fire = firing || tapWaits;
+            double yaw = AimYaw, pitch = AimPitch, climb = Math.Max(recoilPitch, 0.0);
+            help.Decide(fire, yaw, ref pitch, climb, recoilYaw);
+            AimHelp.Man m = help.Target;
+            assistTarget = m.Who as FighterBase;
+            if (assistTarget != null)
+            {
+                aimZone = m.Zone;
+                chestP = m.ChestPitch;
+                headLo = m.HeadLo;
+                headHi = m.HeadHi;
+                lipHi = m.LipHi;
+                colYaw = m.ChestYaw;
+                headYaw = m.HeadYaw;
+                spreadScale = m.Swing;
+                targetFar = m.ChestFlat;
+                colTol = ColumnTol(m.HeadFlat);
+                holdF = help.HoldF;
+                anchor = help.Caught == null ? "" : help.HoldsHead ? "head" : "body";
+            }
+            help.Turn(fire, climb, recoilYaw, ref yaw, ref pitch);
+            AimYaw = yaw;
+            AimPitch = GMath.Clampf(pitch, GMath.DegToRad(PlayerCamera.PITCH_MIN), GMath.DegToRad(PlayerCamera.PITCH_MAX));
+            onColumn = assistTarget != null && Math.Abs(GMath.Wrapf(colYaw - yaw, -Math.PI, Math.PI)) <= colTol;
+        }
+
+        // a tap's one shot with somebody in reach but not under the crosshair yet goes once the help has it on him
+        bool TapWaits() => !Feel.OldHelp && AssistActive() && help.PullReady && !help.Slows;
+
+        void TapGoes()
+        {
+            tapWaits = false;
+            shotWait = -1.0;
+            if (motion.Alive && !motion.Knocked)
+                FireOnce();
+        }
+
+        /// <summary>
+        /// _update_aim_assist(delta), each tick before the trigger (Feel.OldHelp): the red crosshair (on or just beside a fighter in the
         /// gun's reach and in sight), the assist's target (the nearest to the crosshair within its cone and range), its
         /// regions on the screen, the tracking of its motion, what firing holds (the anchor) and, firing, the pull onto it.
         /// </summary>
-        void UpdateAimAssist(double delta)
+        void UpdateAimAssistOld(double delta)
         {
             SyncRig();
             assistTarget = null;
@@ -323,7 +440,7 @@ namespace WolfArena.Game
             spreadScale = GMath.Clampf(1.0 - Math.Max(Vector3.Dot(EyePosition() - camera, fwd), 0f) / Math.Max(d, 0.5), 0.0, 1.0);
             colYaw = chestYaw;
             AimAnglesFor(head, camera, out headYaw, out _);
-            colTol = Math.Atan(0.35 / Math.Max(d, 0.5)) + GMath.DegToRad(AimAssist.BUBBLE_DEG + 1.5);
+            colTol = ColumnTol(d);
             onColumn = Math.Abs(GMath.Wrapf(colYaw - AimYaw, -Math.PI, Math.PI)) <= colTol;
             bool onBody = bestMiss <= GMath.DegToRad(AimAssist.TRACK_DEG);
             // Tracking: follow the target's angular motion while on (or right next to) them.
@@ -375,7 +492,7 @@ namespace WolfArena.Game
             // A thumb that stopped on the body has the climb over the top taken off at once.
             if (anchor == "body" && AssistEngaged())
             {
-                double over = recoil.Pitch - GMath.RadToDeg(Math.Max(ClimbTop() - Math.Max(holdF, 0.0) * Math.Max(headLo - chestP, 0.0), 0.0));
+                double over = recoil.Pitch - ClimbCap();
                 if (over > 0.0)
                 {
                     recoil.Pitch -= over;
@@ -434,13 +551,17 @@ namespace WolfArena.Game
             dragHeadLeft = Math.Max(dragHeadLeft - delta, 0.0);
             if (dragTarget != null && (dragTarget != assistTarget || !dragTarget.IsAlive))
                 dragHeadLeft = 0.0;
-            if (flickSpent || up / Math.Max(delta, 1e-4) < AimAssist.DRAG_HEAD_SPEED || side > up * 2.0
+            // (a flick that began on him just before FIRE arms it too: the help takes the view back up his column)
+            bool caught = !Feel.OldHelp && help.FlickCaught;
+            if (flickSpent || (!caught && (up / Math.Max(delta, 1e-4) < AimAssist.DRAG_HEAD_SPEED || side > up * 2.0))
                 || upRun < AimAssist.DRAG_HEAD_MIN * GMath.Clampf(AssistStrength(), 0.0, 1.0))
                 return;
             if (assistTarget == null || !AssistActive() || IsScoped() || Weapons.IsMelee(Weapon().Def))
                 return;
-            if (AimPitch > lipHi || !(aimZone != "" || onColumn))
+            if (!caught && (AimPitch > lipHi || !(aimZone != "" || onColumn)))
                 return;
+            if (!Feel.OldHelp && targetFar > AimAssist.RANGE_HIP)
+                return;                         // (the help reaches further than the drag headshot)
             dragHeadLeft = AimAssist.DRAG_HEAD_WINDOW;
             dragTarget = assistTarget;
         }
@@ -469,13 +590,29 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// add_look's turn on a target (player.gd add_look after the free looks): the friction on the target, a mostly
-        /// upward drag keeping to its column (and sliding onto it), the drag regions up its column (the neck, the head
-        /// band, the lip: AimAssist.SlowedPitch), and the thumb's vertical and sideways travel for the next tick. `rel`
-        /// pixels (y down) at `degPerPx` on a view `vh` pixels high; `side` and `down` the stroke's own turn for them, in screen
-        /// heights at that rate (LookStroke).
+        /// add_look's turn (player.gd add_look after the free looks): what counts of the thumb is the help's (AimHelp.Look), and its
+        /// vertical and sideways travel for the next tick. `rel` pixels (y down) at `degPerPx` on a view `vh` pixels high; `side`
+        /// and `down` the stroke's own turn for them, in screen heights at that rate, `upRate` a whole screen height's up (LookStroke).
         /// </summary>
-        void AssistedLook(Vector2 rel, double degPerPx, double side, double down, float vh)
+        void AssistedLook(Vector2 rel, double degPerPx, double side, double down, double upRate, float vh)
+        {
+            if (Feel.OldHelp)
+            {
+                AssistedLookOld(rel, degPerPx, side, down, vh);
+                return;
+            }
+            double full = GMath.DegToRad(degPerPx * vh), yaw = AimYaw, pitch = AimPitch;
+            help.Look(rel.x / (double)vh, rel.y / (double)vh, side * full, down * full, upRate * full, AssistStrength(), firing || tapWaits,
+                dragHeadLeft > 0.0 || pressDrag, flickSpent, GMath.DegToRad(Math.Max(recoil.Pitch, 0.0)), ref yaw, ref pitch);
+            AimYaw = yaw;
+            AimPitch = GMath.Clampf(pitch, GMath.DegToRad(PlayerCamera.PITCH_MIN), GMath.DegToRad(PlayerCamera.PITCH_MAX));
+            vDrag += rel.y / Math.Max(vh, 1f);
+            xDrag += Math.Abs(rel.x) / Math.Max(vh, 1f);
+        }
+
+        // player.gd's own (Feel.OldHelp): the friction on the target, a mostly upward drag kept to its column (and sliding onto
+        // it), the drag regions up its column (the neck, the head band, the lip: AimAssist.SlowedPitch).
+        void AssistedLookOld(Vector2 rel, double degPerPx, double side, double down, float vh)
         {
             double turn = side * vh;
             bool active = AssistActive();
@@ -524,6 +661,8 @@ namespace WolfArena.Game
             dragTarget = null;
             pressDrag = false;
             trackTarget = null;
+            help.Clear();
+            tapWaits = false;
         }
     }
 }

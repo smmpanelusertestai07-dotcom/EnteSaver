@@ -7,7 +7,8 @@
 // - the recoil, the assist off: every shot kicks the view, a burst climbs and comes back down (_check_recoil)
 // - held FIRE follows a strafing target on the body (_check_strafe)
 // - every pickable gun's first shot of a press: no drag or a tiny or short flick the body, a right-sized flick with the
-//   press or just before it a drag headshot, one far over not the head (_check_first_shots)
+//   press or just before it a drag headshot, one far over not the head (_check_first_shots); UNITY ONLY: a sniper rifle's
+//   flick finds no head, the aim help leaves it alone (AimHelp)
 // - random thumb drags on FIRE sorted by the travel at the first shot: too little or too much is not the head, the right
 //   amount is; a flick gives at most one drag headshot and bursts after a flick to the head stay off it (_check_drags)
 // - small flicks in the middle of a burst fire no drag headshot, a right-sized one fires exactly one (_check_flick_bursts)
@@ -199,19 +200,20 @@ namespace WolfArena.Game.Tests
                 failed.Add(what);
         }
 
-        // what a trial of _check_first_shots wants of the first shot: still, tiny, short the body (a sniper from the hip
-        // may miss: its spread); flick, before the head; over not the head
-        static bool FirstShotWanted(string trial, string res, bool sniper)
+        // what a trial of _check_first_shots wants of the first shot: still, tiny, short the body (a sniper's from the hip goes
+        // anywhere in its wide cone, its crosshair stays on the body: `aim`, where it was at the shot); flick, before the head (a
+        // sniper's goes where the thumb took the crosshair); over not the head
+        static bool FirstShotWanted(string trial, string res, bool sniper, string aim)
         {
             switch (trial)
             {
                 case "flick":
                 case "before":
-                    return res == "head";
+                    return sniper ? res != "none" : res == "head";
                 case "over":
                     return res == "miss" || res == "body";
                 default:
-                    return res == "body" || (sniper && res == "miss");
+                    return sniper ? res != "none" && aim == "body" : res == "body";
             }
         }
 
@@ -393,7 +395,7 @@ namespace WolfArena.Game.Tests
                         Physics.SyncTransforms();
                         Frame(p, b);
                         ticks++;
-                        on += p.CrosshairOnTarget ? 1 : 0;
+                        on += p.OnTarget ? 1 : 0;
                     }
                     p.SetFiring(false);
                     shots += p.Stats.Shots - s0;
@@ -441,13 +443,20 @@ namespace WolfArena.Game.Tests
                     ReadyShot(p, b);
                     int s0 = p.Stats.Shots, h0 = p.Stats.Hits, hd0 = p.Stats.Headshots, d0 = p.DragShots;
                     double up = FirstUpOf(trial) * k;
+                    string aim = null;                   // where the crosshair was as the shot left
+                    void One()
+                    {
+                        Frame(p, b);
+                        if (aim == null && p.Stats.Shots > s0)
+                            aim = p.AimZone;
+                    }
                     if (trial == "before" || trial == "over")
                     {
                         p.LookBegin();
                         for (int i = 0; i < 4; i++)
                         {
                             p.AddLook(Drag(0.0, up, 4), false, ViewHeight);
-                            Frame(p, b);
+                            One();
                         }
                         p.SetFiring(true);
                     }
@@ -458,21 +467,22 @@ namespace WolfArena.Game.Tests
                         {
                             if (up > 0.0)
                                 p.AddLook(Drag(0.0, up, 4), true, ViewHeight);
-                            Frame(p, b);
+                            One();
                         }
                     }
                     for (int i = 0; i < 40 && p.Stats.Shots <= s0; i++)
-                        Frame(p, b);
+                        One();
                     p.SetFiring(false);
                     string res = "none";
                     if (p.Stats.Shots > s0)
                         res = p.Stats.Headshots > hd0 ? "head" : (p.Stats.Hits > h0 ? "body" : "miss");
                     bool dragged = p.DragShots > d0;
                     got.Add(trial + "=" + res + (dragged ? " (drag)" : ""));
-                    bool resOk = FirstShotWanted(trial, res, p.Weapon().Def.Class == "SNIPER");
+                    bool sniper = p.Weapon().Def.Class == "SNIPER";
+                    bool resOk = FirstShotWanted(trial, res, sniper, aim);
                     if ((trial == "tiny" || trial == "short") && p.Weapon().Def.Pellets > 1)
                         resOk = res != "none";           // (a shell's pellets spread from the upper chest to the head by themselves)
-                    if (!resOk || dragged != (trial == "flick" || trial == "before"))
+                    if (!resOk || dragged != (!sniper && (trial == "flick" || trial == "before")))
                         ok = false;
                     Wait(p, b, 0.15);
                 }
@@ -532,7 +542,7 @@ namespace WolfArena.Game.Tests
                 p.SetFiring(false);
                 flickHeads[0] += p.DragShots - d0;
                 flickHeads[1] = Math.Max(flickHeads[1], p.DragShots - d0);
-                double f = travel / k;
+                double f = Math.Max(travel - LookTurn.UP_STILL, 0.0) / k;   // (the start of a drag turns nothing yet: LookTurn)
                 int band = (int)(f / 0.05);
                 if (!byTravel.TryGetValue(band, out int[] row))
                     byTravel[band] = row = new int[2];
