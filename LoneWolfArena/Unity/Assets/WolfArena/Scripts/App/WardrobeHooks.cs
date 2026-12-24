@@ -174,6 +174,7 @@ namespace WolfArena.App
         /// clips' EndLobby leaves it to the model's owner).</summary>
         public void Step(double delta)
         {
+            Stage.StepInMatch(delta);
             if (!(Stage.Hero is CharacterModel m) || m == null || m.Playback.InLobby)
                 return;
             double part = 1.0 - System.Math.Exp(-HEAD_EASE * delta);
@@ -225,6 +226,9 @@ namespace WolfArena.App
             Stage.MoveCloser(false);
             Stage.MoveCamera(wardrobe);
         }
+
+        /// <summary>He turns round once in a dark hall (LobbyStage.InMatch.cs).</summary>
+        public void ShowInMatch(bool on) => Stage.ShowInMatch(on);
 
         /// <summary>WARDROBE's closer view (LobbyStage.Closer.cs).</summary>
         public void MoveCloser(bool closer) => Stage.MoveCloser(closer);
