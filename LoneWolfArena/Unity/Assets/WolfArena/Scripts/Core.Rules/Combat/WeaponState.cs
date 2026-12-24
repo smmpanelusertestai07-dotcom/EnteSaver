@@ -114,7 +114,8 @@ namespace WolfArena.Core.Rules.Combat
             Cooldown = Def.Interval;
             SinceShot = 0.0;
             Burst += 1;
-            Bloom = GMath.Minf(Bloom + Def.SpreadPerShot, Def.SpreadMax);
+            if (Burst >= Def.SpreadFree)                // the first bullets of a burst stay on the dot
+                Bloom = GMath.Minf(Bloom + Def.SpreadPerShot, Def.SpreadMax);
         }
     }
 }

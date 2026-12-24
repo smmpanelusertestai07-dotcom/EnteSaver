@@ -360,11 +360,11 @@ function cornered() {
 }
 
 /**
- * "kit": phone 0 in a room of the sniper alone (its interval 1.4 s over its equip 0.6 s), its fight scripted by the
- * fight's input tick (ft, from the first it sent in the fight): FIRE held to ft 88 (a shot at once, one at 1.4 s),
- * the side arm from 88 to 108 (the sniper put away on its cooldown) and the sniper again, FIRE held from 108 to 200
- * (its next shot on that cooldown, not on its equip), RELOAD at 220, HEAL at 260 (the reload stops), FIRE from 330 to
- * 600 (the med kit stops, the magazine emptied, its reload begun), HEAL at 610 (the reload stops, and none begins while
+ * "kit": phone 0 in a room of the sniper alone (its interval 1.8 s over its equip 0.7 s), its fight scripted by the
+ * fight's input tick (ft, from the first it sent in the fight): FIRE held to ft 112 (a shot at once, one at 1.8 s),
+ * the side arm from 112 to 132 (the sniper put away on its cooldown) and the sniper again, FIRE held from 132 to 250
+ * (its next shot on that cooldown, not on its equip), RELOAD at 270, HEAL at 310 (the reload stops), FIRE from 380 to
+ * 720 (the med kit stops, the magazine emptied, its reload begun), HEAL at 730 (the reload stops, and none begins while
  * the med kit goes on, the magazine empty); the stick wandering with SPRINT held, the look high above the other (no
  * shot hits). Its health 60 under the room's as the fight starts, as a hit would leave it. Phone 1 stands still.
  */
@@ -383,10 +383,10 @@ function kitScript(room, r) {
     const ft = fightAt < 0 ? -1 : seq - fightAt;
     const held = (a, b) => ft >= a && ft < b;
     let buttons = BTN.SPRINT;
-    if (held(0, 88) || held(108, 200) || held(330, 600)) buttons |= BTN.FIRE;
-    if (ft === 220) buttons |= BTN.RELOAD;
-    if (ft === 260 || ft === 610) buttons |= BTN.HEAL;
-    const hand = held(88, 108) ? C.SIDE : C.GUN;
+    if (held(0, 112) || held(132, 250) || held(380, 720)) buttons |= BTN.FIRE;
+    if (ft === 270) buttons |= BTN.RELOAD;
+    if (ft === 310 || ft === 730) buttons |= BTN.HEAL;
+    const hand = held(112, 132) ? C.SIDE : C.GUN;
     return { mx: Math.sin(dir), my: Math.cos(dir), yaw: 0.6 * Math.sin(seq / 150), pitch: 1.0, buttons, stance: 0, hand };
   };
 }
@@ -667,7 +667,7 @@ const out = {
   pair_fields: ['k', 'pushed', 'touched', 'timed', 'x', 'y', 'z', 'vx', 'vy', 'vz', 'stance', 'floor', 'sprint'],
   weapon_fields: ['move_mult', 'fire_move', 'equip', 'interval', 'reload', 'mag', 'melee'],
   weapons,
-  runs: [run('move', 21, false), run('shoot', 22, true), run('corner', 23, false),
+  runs: [run('move', 32, false), run('shoot', 22, true), run('corner', 23, false),
     run('kit', 24, false, { seconds: 42, rules: { gun: 'fixed', gun_id: 'sniper' }, script: kitScript })],
 };
 process.stdout.write(JSON.stringify(out) + '\n');

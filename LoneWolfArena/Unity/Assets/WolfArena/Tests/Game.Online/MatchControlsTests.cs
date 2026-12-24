@@ -900,26 +900,25 @@ namespace WolfArena.Game.Online.Tests
         [Test]
         public void TheOwnShotsKeepTheirShareOfTheKickInTheAim()
         {
-            Have(Up());                         // the M4A1: 0.55 degrees a shot, 0.03 of it more each shot of a burst
-            controls.OwnShot(0, 10.0);
-            double first = 0.55 * (1.0 + 0.03 * 1) * OnlineGuns.RECOIL_KEEP * Deg;
+            Have(Up(7));                        // the GROZA: 0.6 degrees a shot, the same each shot of a burst
+            controls.OwnShot(7, 10.0);
+            double first = 0.6 * OnlineGuns.RECOIL_KEEP * Deg;
             Assert.That(session.Wish.Pitch, Is.EqualTo(first).Within(1e-12));
             Assert.That(controls.LastShotTime, Is.EqualTo(10.0));
-            controls.OwnShot(0, 10.1);          // within 0.3 s: the burst's second
-            double second = 0.55 * (1.0 + 0.03 * 2) * OnlineGuns.RECOIL_KEEP * Deg;
-            Assert.That(session.Wish.Pitch, Is.EqualTo(first + second).Within(1e-12));
-            controls.OwnShot(0, 11.0);          // after a pause: a new burst
-            Assert.That(session.Wish.Pitch, Is.EqualTo(first + second + first).Within(1e-12));
+            controls.OwnShot(7, 10.1);          // within 0.3 s: the burst's second
+            Assert.That(session.Wish.Pitch, Is.EqualTo(first * 2).Within(1e-12));
+            controls.OwnShot(7, 11.0);          // after a pause: a new burst
+            Assert.That(session.Wish.Pitch, Is.EqualTo(first * 3).Within(1e-12));
 
-            Have(Up(stance: MatchStance.Crouch));
+            Have(Up(7, stance: MatchStance.Crouch));
             controls.ToggleAds();
             session.Wish.Pitch = 0.0;
-            controls.OwnShot(0, 20.0);
-            Assert.That(session.Wish.Pitch, Is.EqualTo(0.55 * 1.03 * 0.8 * 0.75 * OnlineGuns.RECOIL_KEEP * Deg).Within(1e-12),
+            controls.OwnShot(7, 20.0);
+            Assert.That(session.Wish.Pitch, Is.EqualTo(0.6 * 0.8 * 0.75 * OnlineGuns.RECOIL_KEEP * Deg).Within(1e-12),
                 "the sight and the crouch steady it");
 
             session.Wish.Pitch = PlayerCamera.PITCH_MAX * Deg;
-            controls.OwnShot(0, 30.0);
+            controls.OwnShot(7, 30.0);
             Assert.That(session.Wish.Pitch, Is.EqualTo(PlayerCamera.PITCH_MAX * Deg).Within(1e-12), "kept to PITCH_MAX");
 
             session.Wish.Pitch = 0.0;
@@ -1046,8 +1045,8 @@ namespace WolfArena.Game.Online.Tests
             me.ReloadS = 0.0;
             Have(me);
             Assert.That(controls.ReloadProgress(), Is.EqualTo(0f));
-            me.ReloadS = 1.25;
-            controls.StateOverride = me;        // first seen part way, no frame yet: the gun's own 2.5 s
+            me.ReloadS = 0.8;
+            controls.StateOverride = me;        // first seen part way, no frame yet: the gun's own 1.6 s
             Assert.That(controls.ReloadProgress(), Is.EqualTo(0.5f).Within(1e-6));
 
             me.ReloadS = 0.0;
@@ -1062,18 +1061,18 @@ namespace WolfArena.Game.Online.Tests
         {
             MatchSelf me = Up();                // the M4A1 standing still on the floor, no shot for long
             Have(me);
-            Assert.That(controls.CurrentSpread(), Is.EqualTo(1.1f * 0.5f).Within(1e-5), "a first bullet after a pause: half");
+            Assert.That(controls.CurrentSpread(), Is.EqualTo(0.35f * 0.5f).Within(1e-5), "a first bullet after a pause: half");
             me.SinceShotS = 0.1;
             me.Vx = 4.6;
             me.BloomDeg = 0.5;
             Have(me);
-            Assert.That(controls.CurrentSpread(), Is.EqualTo(1.1f + 1.1f + 0.5f).Within(1e-5), "the run's whole move share");
+            Assert.That(controls.CurrentSpread(), Is.EqualTo(0.35f + 0.35f + 0.5f).Within(1e-5), "the run's whole move share");
             me.Flags = MeFlags.Alive;           // in the air
             Have(me);
-            Assert.That(controls.CurrentSpread(), Is.EqualTo(1.1f + 1.1f + 4f + 0.5f).Within(1e-5));
+            Assert.That(controls.CurrentSpread(), Is.EqualTo(0.35f + 0.35f + 0.4f + 0.5f).Within(1e-5));
             me.Stance = MatchStance.Crouch;
             Have(me);
-            Assert.That(controls.CurrentSpread(), Is.EqualTo((1.1f + 1.1f + 4f) * 0.75f + 0.5f).Within(1e-5));
+            Assert.That(controls.CurrentSpread(), Is.EqualTo((0.35f + 0.35f + 0.4f) * 0.75f + 0.5f).Within(1e-5));
             me = Up();
             me.SinceShotS = 0.1;
             Have(me);

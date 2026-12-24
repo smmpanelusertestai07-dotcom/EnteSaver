@@ -1,6 +1,6 @@
 // Tests only: Assets/WolfArena/Tests/Net.Protocol/Match/PlayerRecoilGoldenTests.cs. THE TRAINING GROUND'S KICK IS THE MATCH'S
 // (Core.Rules/Combat/PlayerRecoil.cs): Goldens/Match/recoil_vectors.json (recoil_vectors.mjs, from the match server's own room)
-// has a phone's input ticks and every YOUR STATE while it fired an AK, a pistol, a shotgun and a sniper from the hip and through
+// has a phone's input ticks and every YOUR STATE while it fired a GROZA, an M1917, a shotgun and a sniper from the hip and through
 // the sight, standing, crouched and lying. The same shots through the training ground's own weapon and recoil, tick by tick from
 // the first to the last without ever being put right, must climb and settle as the room says, to YOUR STATE's hundredth of a
 // degree; the kick to the side, the room's random number, settles as the room's does. (MatchRecoilGoldenTests: the same file
@@ -23,8 +23,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
         const double Dt = 1 / 60.0;
         const double Told = 0.005 + 1e-9;       // degrees: YOUR STATE's rounding, and float noise
 
-        [TestCase("ak")]
-        [TestCase("pistol")]
+        [TestCase("groza")]
+        [TestCase("m1917")]
         [TestCase("sg")]
         [TestCase("sniper")]
         public void TheTrainingGroundsGunKicksAsTheMatchs(string gun)

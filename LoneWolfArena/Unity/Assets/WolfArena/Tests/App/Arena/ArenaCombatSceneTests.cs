@@ -16,15 +16,15 @@ namespace WolfArena.App.Tests
 {
     /// <summary>
     /// PlayMode (unity/combat STEP 2): in the TRAINING GROUND, a shot of the M4A1 (the default pick) through its sight on
-    /// the target dummy's chest, 8 to 14 m away (dummy_spot()), takes Godot's 29: damage_at 54 (no falloff before 45.1
+    /// the target dummy's chest, 8 to 14 m away (dummy_spot()), takes Godot's 24: damage_at 36 (no falloff before 45.1
     /// m) x zone_mult 1 x pen_mult 1.08 through the level 2 vest's 0.5, in whole points (Goldens/Combat/combat.json's
     /// rows). The dummy's HP never drops there (arena.gd: endless_hp, "TARGET DUMMY: IT NEVER GOES DOWN"): the hit is
     /// reported (hit_landed), counted on both sides and the dummy flinches (play_hit). Without the endless HP (the
-    /// switch Godot's own aim checks turn off, autotest.gd) the same shot takes the 29 off its 200 HP.
+    /// switch Godot's own aim checks turn off, autotest.gd) the same shot takes the 24 off its 200 HP.
     /// </summary>
     public class ArenaCombatSceneTests
     {
-        const double GodotBodyHit = 29.0;
+        const double GodotBodyHit = 24.0;
 
         ArenaEntry entry;
 
@@ -132,7 +132,7 @@ namespace WolfArena.App.Tests
             yield return OneShotAtTheChest(player, dummy);
             Assert.That(hits, Has.Count.EqualTo(1), "hit_landed once: a body hit");
             Assert.That(hits[0].Target, Is.SameAs(dummy));
-            Assert.That(hits[0].Amount, Is.EqualTo((float)GodotBodyHit), "Godot's 29");
+            Assert.That(hits[0].Amount, Is.EqualTo((float)GodotBodyHit), "Godot's 24");
             Assert.That(hits[0].Head, Is.False);
             Assert.That(hits[0].Killed, Is.False);
             Assert.That(dummy.Stats.Taken - taken, Is.EqualTo(GodotBodyHit), "the dummy counts it taken");
@@ -141,16 +141,16 @@ namespace WolfArena.App.Tests
             Assert.That(player.Stats.Hits, Is.EqualTo(1));
             Assert.That(player.Stats.Damage, Is.EqualTo(GodotBodyHit));
 
-            // without the endless HP the same shot takes the 29 off its HP
+            // without the endless HP the same shot takes the 24 off its HP
             dummy.EndlessHp = false;
             for (int i = 0; i < 30; i++)
                 yield return new WaitForFixedUpdate();          // the gun's interval, the climb eases back
             yield return OneShotAtTheChest(player, dummy);
             Assert.That(hits, Has.Count.EqualTo(2));
-            Assert.That(hits[1].Amount, Is.EqualTo((float)GodotBodyHit), "Godot's 29 again");
+            Assert.That(hits[1].Amount, Is.EqualTo((float)GodotBodyHit), "Godot's 24 again");
             Assert.That(hits[1].Head, Is.False);
-            Assert.That(dummy.HpValue, Is.EqualTo(FighterRules.MAX_HP - GodotBodyHit), "200 - 29");
-            Assert.That(dummy.Hp, Is.EqualTo(171f), "the HUD's number");
+            Assert.That(dummy.HpValue, Is.EqualTo(FighterRules.MAX_HP - GodotBodyHit), "200 - 24");
+            Assert.That(dummy.Hp, Is.EqualTo(176f), "the HUD's number");
             Assert.That(dummy.LastAttacker, Is.SameAs(player));
             Assert.That(dummy.IsAlive, Is.True);
             Assert.That(dummy.Stats.Taken - taken, Is.EqualTo(2 * GodotBodyHit));

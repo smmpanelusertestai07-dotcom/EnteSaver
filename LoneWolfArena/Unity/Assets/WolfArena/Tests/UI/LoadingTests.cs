@@ -157,7 +157,7 @@ namespace WolfArena.UI.Tests
             Assert.That(tips[1], Is.EqualTo("Headshots hit 2 to 4 times harder, legs take less. Aim for the head."), "the pin's tip 1");
             Assert.That(tips[11], Is.EqualTo("A frag does up to 150 damage after a 3-second fuse. A vest stops a third of it."),
                 "the pin's tip 11");
-            tips[1] = "Headshots hit 2 to 2.6 times harder, legs count as the body. Aim for the head.";
+            tips[1] = "Headshots hit 2 to 4.1 times harder, legs count as the body. Aim for the head.";
             tips[11] = "A frag does up to 130 damage after a 3-second fuse. A vest stops a quarter.";
             Assert.That(Loading.TIPS, Is.EqualTo(tips), "TIPS (main's, but for the legs)");
             // TOPICS: the match card's teaching topics, [title, line]
@@ -178,7 +178,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(known.Contains(key), Is.True, "loading.gd has a constant the port does not check: " + key);
         }
 
-        /// <summary>What the tip on headshots says is what every gun does (Weapons: a head shot 2 to 2.6 times a body's, a
+        /// <summary>What the tip on headshots says is what every gun does (Weapons: a head shot 2 to 4.1 times a body's, a
         /// leg shot as much as a body's: the vest covers both).</summary>
         [Test]
         public void TheTipsNumbersAreTheGunsOwn()

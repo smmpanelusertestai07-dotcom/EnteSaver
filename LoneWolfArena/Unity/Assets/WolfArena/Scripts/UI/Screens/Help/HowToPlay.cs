@@ -63,7 +63,7 @@ namespace WolfArena.UI
                 new Item("v_scope", "SCOPE", "Aim down the red dot, or the sniper scope with a sniper rifle."),
                 new Item("stance_crouch", "CROUCH · PRONE · JUMP", "Crouch and prone make you a smaller target; jump onto crates."),
                 new Item("v_reload", "RELOAD", "Tap RELOAD beside FIRE or the weapon panel (or it reloads by itself when the magazine is empty)."),
-                new Item("v_fist", "SWITCH  ·  SIDEARM  ·  FISTS", "SWITCH goes gun, WREN 9 sidearm, fists and round again (it shows what comes next); or tap a small slot under the weapon panel. Fists out you run 15 % faster.")),
+                new Item("v_fist", "SWITCH  ·  SIDEARM  ·  FISTS", "SWITCH goes gun, WREN 9 sidearm, fists and round again (it shows what comes next); or tap a small slot under the weapon panel. Fists out you run 20 % faster.")),
             new Group("ITEMS",
                 new Item("v_medkit", "MEDKIT  x2", "+75 HP over 4 seconds. You walk slower; firing cancels it."),
                 new Item("v_wall", "SHIELD WALL  x2", "Tap it, then FIRE: a wall of sand bags that takes 600 damage for 45 seconds."),

@@ -46,7 +46,7 @@ namespace WolfArena.Game.Tests
         static readonly string[] NoDragGuns = { "ar", "ak", "smg", "groza", "bizon" };
         static readonly double[] NoDragBurstS = { 0.6, 1.0, 1.4, 1.8 };
         const int NoDragBursts = 8;
-        const double NoDragHeadMin = 0.01;
+        const double NoDragHeadMin = 0.0;               // (most guns do not climb: no bullet need reach the head)
         const double NoDragHeadMax = 0.10;
         const double NoDragGunMax = 0.15;
         const double StrafeOnMin = 0.8;
@@ -56,7 +56,7 @@ namespace WolfArena.Game.Tests
         const double NearHeadMax = 0.02;
         const double BotGameS = 120.0;
         const float AimM = 14f;                         // _place's first spot: 10-16 m ahead in clear view
-        static readonly string[] RecoilGuns = { "ar", "smg", "ak", "groza", "bizon", "pistol", "m1917", "sks", "sg" };
+        static readonly string[] RecoilGuns = { "groza", "m1917", "sg" };          // (the ones whose kick climbs)
         const double RecoilClimbMin = 1.0;              // deg after a second of an automatic (the single shots: 0.5 x recoil_v)
         const double RecoilLeftMax = 0.15;
         // FIRST_UP: the first shot's flicks, screen heights x the gun's assist, in the order the check tries them
