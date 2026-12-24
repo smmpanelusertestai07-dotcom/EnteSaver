@@ -13,7 +13,13 @@ namespace WolfArena.Server.Tests
     {
         const string OID = "WA0123456789ABCDEF01234567";
 
-        static ServerApi Api() => new ServerApi(null, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false };
+        /// <summary>A phone whose server said its settings: every part on (before that no money part shows: MoneyDoorsTests).</summary>
+        static ServerApi Api()
+        {
+            var api = new ServerApi(null, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false };
+            api.SetCfg(ServerApi.DefaultCfg());
+            return api;
+        }
 
         [Test]
         public void ThePayPagesWords()

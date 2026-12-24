@@ -361,8 +361,9 @@ NEW IN UNITY, no Godot source (OWNER RULE W03: a money part that is switched off
   player build shows none while ServerConfig.LiveWrites is off; App/RoomsIntegration.cs sets CoinsPage.PaidCustomShown
   to it). F12: the PAID CHALLENGE INVITE over a bare lobby (SearchLobby.Bare asks CoinsPopups.PaidInvitesNow, the
   switch asked again at most every PAID_RECHECK_MS, so the every-frame check allocates nothing; an invite waits in the
-  list meanwhile) and Settings > ONLINE's "Paid challenge invites" row (SettingsOnline: CoinsPopups.PaidInvitesShown;
-  paid_invites stays a setting, RESET puts it back). Called by: RoomTickets.ProcessRooms (PaidInvitePopup.Process),
+  list meanwhile) and Settings > ONLINE's "Paid challenge invites" row (SettingsOnline: CoinsPopups.PaidInvitesShown and,
+  while the page is open, RowWhilePaid; paid_invites stays a setting, RESET puts it back). What shows before the server's first
+  answer: gap_doors.txt. Called by: RoomTickets.ProcessRooms (PaidInvitePopup.Process),
   SettingsOnline.Build. Tests: Tests/UI/Search/LobbyStartOnlineTests.cs
   (ThePaidInvitesShowOverTheLobbyOnlyWhileThePaidRoomsDo), Tests/UI/SettingsPanelTests.cs
   (ThePaidInvitesRowShowsOnlyWhileThePaidRoomsDo), Tests/App/RoomsIntegrationTests.cs (PlayMode, the app's own hooks:
@@ -406,8 +407,9 @@ NEW IN UNITY, no Godot source (OWNER RULE W03: a money part that is switched off
   server switched off is greyed with its why, as there). Without the paid rooms each part follows its own switch
   (CoinsTexts.AddShown, DiamondsShown): ADD COINS and the packs with their BUY and pay note the server's buy switch, the
   DIAMONDS what the player owns: who has some always sees them, and withdraws them while the server's withdraw switch is on
-  (off: greyed with its why). A player build shows none of it while ServerConfig.LiveWrites is off (RoomTexts.PaidCallsOn),
-  nor while PaidCustomShown is not set. Scripts/UI/Screens/Lobby/LobbyWallets.cs: the DIAMONDS pill (GemPill:
+  (off: greyed with its why). Before the server's first answer, and what the pages say while none of it shows: gap_doors.txt.
+  A player build shows none of it while ServerConfig.LiveWrites is off (RoomTexts.PaidCallsOn), nor while PaidCustomShown is
+  not set. Scripts/UI/Screens/Lobby/LobbyWallets.cs: the DIAMONDS pill (GemPill:
   CoinsPage.DiamondsShown), the COINS pill in its place; FollowMoney, called by FollowWallets (the lobby's 4 Hz look), hides
   it and brings it back. Scripts/UI/Screens/Coins/CoinsPage.cs: the COINS card without ADD COINS and no packs (AddShown), no
   DIAMONDS card (nor its WITHDRAW: DiamondsShown), and CoinsClosed says no word of a part that does not show (a

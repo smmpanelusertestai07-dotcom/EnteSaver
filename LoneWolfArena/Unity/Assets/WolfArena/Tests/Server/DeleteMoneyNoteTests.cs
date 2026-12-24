@@ -54,9 +54,10 @@ namespace WolfArena.Server.Tests
         public void TheCodesOwnLinesSayToKeepItSecret()
         {
             // Not as Godot, whose two lines end in "It is never sent anywhere.": RESTORE COINS sends the code to the game's
-            // server, and any player who types it there gets the coins (/v1/recover asks for nothing else).
+            // server, and any player who types it there gets the coins (/v1/recover asks for nothing else). The first one names no
+            // diamonds: it also shows while no money part does (gap_doors.txt).
             Assert.That(DeleteMoneyNote.CODE_TEXT, Is.EqualTo("Write this code down. RESTORE COINS on a new phone or after a "
-                + "reinstall takes it and brings your coins and diamonds back. Show it to nobody: whoever has it can take them."));
+                + "reinstall takes it and brings back what you have on the game's server. Show it to nobody: whoever has it can take it all."));
             Assert.That(CoinsTexts.RECOVERY_WHY, Is.EqualTo("Write it down to keep your coins and diamonds on a new phone: "
                 + "RESTORE COINS there takes it. Show it to nobody: whoever has it can take them."));
         }
@@ -66,6 +67,9 @@ namespace WolfArena.Server.Tests
         {
             Assert.That(DeleteMoneyNote.Now(null, ME, true), Is.EqualTo(""), "no server: no account, no word");
             var api = new ServerApi(null, new TestClock(), new MemoryFiles(), null, new TestLog());
+            Assert.That(DeleteMoneyNote.Now(api, ME, false), Is.EqualTo("Coins stay on the game's server. Only your recovery code brings them back (RESTORE COINS). "
+                + DeleteMoneyNote.MONEY_NO_CODE), "the server's settings not known: no money part shows, the word is about the coins alone");
+            api.SetCfg(ServerApi.DefaultCfg());
             Assert.That(DeleteMoneyNote.Now(api, "", true), Is.EqualTo(""), "no player ID: no word on the money");
             Assert.That(DeleteMoneyNote.Now(api, null, true), Is.EqualTo(""));
             Assert.That(api.WalletsKnown(), Is.False);
@@ -74,7 +78,7 @@ namespace WolfArena.Server.Tests
 
             api.SetCoins(150, 40);
             api.WinKnown = true;
-            Assert.That(api.ClosedWhy("withdraw"), Is.EqualTo(""), "WITHDRAW open with the built-in settings");
+            Assert.That(api.ClosedWhy("withdraw"), Is.EqualTo(""), "WITHDRAW open");
             Assert.That(DeleteMoneyNote.Now(api, ME, true), Is.EqualTo(Have("110 coins and 40 diamonds") + " " + DeleteMoneyNote.MONEY_SAVE
                 + " " + DeleteMoneyNote.MONEY_WITHDRAW), "the DEPOSIT wallet's coins and the WINNING wallet's diamonds");
             Assert.That(DeleteMoneyNote.Now(api, ME, false), Is.EqualTo(Have("110 coins and 40 diamonds") + " " + DeleteMoneyNote.MONEY_NO_CODE
@@ -146,8 +150,12 @@ namespace WolfArena.Server.Tests
             Assert.That(api.KeptRecovery("fedcba9876543210fedcba9876543210", api.RecoveryPath), Is.EqualTo(""), "another account's: none");
         }
 
-        static ServerApi Api(FakeHttp http) =>
-            new ServerApi(http, new TestClock(), new MemoryFiles(), null, new TestLog()) { Cloud = new TestCloud() };
+        static ServerApi Api(FakeHttp http)
+        {
+            var api = new ServerApi(http, new TestClock(), new MemoryFiles(), null, new TestLog()) { Cloud = new TestCloud() };
+            api.SetCfg(ServerApi.DefaultCfg());
+            return api;
+        }
 
         static GDict Dict(params object[] kv)
         {

@@ -116,13 +116,13 @@ namespace WolfArena.UI
             UiButton saved = UiKit.Button(CoinsTexts.SAVED_OK, 18, "primary", new Vector2(170f, UiKit.TOUCH_MIN));
             saved.name = "CoinsSaved";
             UiLayout.SetSizeFlagsVertical(saved, UiLayout.SIZE_SHRINK_CENTER);
-            saved.Pressed += () => frame.Confirm(CoinsTexts.SAVED_TITLE, CoinsTexts.SAVED_TEXT, CoinsTexts.SAVED_OK, () =>
+            saved.Pressed += () => frame.Confirm(CoinsTexts.SAVED_TITLE, CoinsTexts.Said(api, CoinsTexts.SAVED_TEXT), CoinsTexts.SAVED_OK, () =>
             {
                 Api?.CodeWrittenDown();
                 CoinsPage.Open(frame);
             }, () => CoinsPage.Open(frame));
             top.AddChild(saved);
-            Label why = UiKit.Label(api.KeptCodeIsNew() ? NewRecoveryCode.WHY : CoinsTexts.RECOVERY_WHY, 14, UiKit.TEXT, "semi");
+            Label why = UiKit.Label(CoinsTexts.Said(api, api.KeptCodeIsNew() ? NewRecoveryCode.WHY : CoinsTexts.RECOVERY_WHY), 14, UiKit.TEXT, "semi");
             why.name = "CoinsRecoveryWhy";
             why.style.whiteSpace = WhiteSpace.Normal;
             bv.AddChild(why);
@@ -161,7 +161,7 @@ namespace WolfArena.UI
             UiBox v = frame.OpenModal(NewRecoveryCode.TITLE, 680f);
             VisualElement modal = frame.Modal;
             frame.OnBack = () => CoinsPage.Open(frame);
-            Label t = UiKit.Label(NewRecoveryCode.TEXT, 18, UiKit.TEXT, "semi");
+            Label t = UiKit.Label(CoinsTexts.Said(api, NewRecoveryCode.TEXT), 18, UiKit.TEXT, "semi");
             t.name = "NewCodeText";
             t.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(t, new Vector2(600f, 0f));
@@ -250,7 +250,7 @@ namespace WolfArena.UI
             UiBox v = frame.OpenModal(CoinsTexts.RESTORE_TITLE, 680f, true);
             VisualElement modal = frame.Modal;
             frame.OnBack = () => CoinsPage.Open(frame);
-            Label t = UiKit.Label(CoinsTexts.RESTORE_TEXT, 18, UiKit.TEXT, "semi");
+            Label t = UiKit.Label(CoinsTexts.Said(api, CoinsTexts.RESTORE_TEXT), 18, UiKit.TEXT, "semi");
             t.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(t, new Vector2(600f, 0f));
             v.AddChild(t);
@@ -399,7 +399,7 @@ namespace WolfArena.UI
             GDict r = api.TakeRestored();
             if (r.IsEmpty())
                 return;
-            frame.Notice(CoinsTexts.RESTORED_TITLE, CoinsTexts.RestoredText(GV.Int(r.Get("coins", 0L)), GV.Int(r.Get("bonus_back", 0L))));
+            frame.Notice(CoinsTexts.RESTORED_TITLE, CoinsTexts.Said(api, CoinsTexts.RestoredText(GV.Int(r.Get("coins", 0L)), GV.Int(r.Get("bonus_back", 0L)))));
         }
 
         /// <summary>The bare lobby's COINS RESTORED (LobbyCoins.process): in the coins' frame of `host` (the lobby's UI

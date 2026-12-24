@@ -469,6 +469,8 @@ namespace WolfArena.Server
         /// 403 "blocked", the admin panel's BLOCK (AccountBlocked: asked again every BLOCKED_RETRY_S).
         void Close(bool byAdmin = false)
         {
+            if (!byAdmin)
+                Keep(KEPT_DIAMONDS, false);                     // (not in Godot: they are on the other phone now)
             if (Closed)
             {
                 AccountBlocked = AccountBlocked && byAdmin;     // (blocked, then closed by a recovery: for good)

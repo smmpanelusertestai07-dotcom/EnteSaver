@@ -127,6 +127,7 @@ namespace WolfArena.Server.Tests
             using var env = new ServerUrlEnv(TestServer);
             var http = new FakeHttp();
             var api = new ServerApi(http, new TestClock(), null, null, new TestLog()) { Cloud = new TestCloud() };
+            api.SetCfg(ServerApi.DefaultCfg());
             http.Answer(403, Dict("ok", false, "err", "off", "what", "withdraw", "why", "restored", "until", 1766491200000L));
             ServerReply got = default;
             api.Withdraw("name@bank", 100, r => got = r);

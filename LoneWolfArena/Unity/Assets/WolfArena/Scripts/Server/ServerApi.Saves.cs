@@ -187,6 +187,7 @@ namespace WolfArena.Server
             SetCoins(-1);                            // (and the wallets "--" until the new account's answer)
             DropRecovery(RecoveryPath);
             DropOrder();
+            DropKept();
             PaidCoins = 0;
             Bought = -1;                             // (the new account's own answers say it)
             PaidChanged?.Invoke();

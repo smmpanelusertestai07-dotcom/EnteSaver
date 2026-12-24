@@ -123,6 +123,8 @@ namespace WolfArena.Server
             }
             ConfirmShownCode();                      // (GET A NEW CODE: a code shown that the server was not told of yet)
             PollT = Math.Min(PollT, 1.0);            // (the invites: soon)
+            if (!SettingsKnown)
+                CfgT = Math.Min(CfgT, 1.0);          // (the server answers: its settings, asked for in vain so far, soon)
             if (Fresh)
                 FetchMe();                           // (a new account: its ledger, with the welcome bonus)
         }
@@ -366,6 +368,7 @@ namespace WolfArena.Server
                     PollT = Math.Min(PollT, 1.0);
                 SetCoins(n, prize && Coins >= 0 && n > Coins ? WinCoins + n - Coins : -1);
             }
+            KeepOwner();                             // (not in Godot: whether this account owns diamonds, for the next start)
         }
 
         /// (_set_win_known)
@@ -664,7 +667,7 @@ namespace WolfArena.Server
                 return;
             GDict c = Cfg.Duplicate(true);
             c["maintenance"] = now;
-            SetCfg(c);                                 // (raises ConfigChanged: this again, with nothing left to do)
+            TakeCfg(c);                                // (raises ConfigChanged: this again, with nothing left to do)
         }
 
         /// Whether the server answered lately (its hello and last poll, not closed): a join then asks it about the

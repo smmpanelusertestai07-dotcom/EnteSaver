@@ -83,6 +83,18 @@ namespace WolfArena.Server
             return cw >= 32 && ch >= 32;
         }
 
+        // ------------------------------------------------------------------ while no money part shows (not in Godot)
+
+        /// `text` as it stands while some money part shows (ServerApi.MoneyShown); while none does, the same sentence about the coins
+        /// alone: what is switched off is not named either (the owner's rule W03; gap_doors.txt).
+        public static string Said(ServerApi api, string text) => api != null && !api.MoneyShown() ? CoinsAlone(text) : text;
+
+        /// "Your coins and diamonds are ..." -> "Your coins are ...".
+        public static string CoinsAlone(string text) => text.Replace(" AND DIAMONDS", "").Replace(" and diamonds", "");
+
+        /// The COINS card's line while no money part shows: what the coins are for (FOR ENTRY FEES) names one.
+        public const string COINS_SAFE = "SAFE ON THE GAME'S SERVER";
+
         // ------------------------------------------------------------------ lobby_coins.gd
 
         /// OFF_BOTH: adding coins and withdrawals both switched off, in one sentence.
@@ -130,7 +142,7 @@ namespace WolfArena.Server
             if (api.Coins < 0 && api.HelloWhy != "")
                 return api.HelloWhy;                     // (not in Godot: a name or a date the player puts right)
             if (api.Coins < 0)
-                return GStr.Format("%s: YOUR COINS AND DIAMONDS ARE KEPT ON THE GAME'S SERVER AND SHOW AGAIN ONCE IT ANSWERS", api.NoAnswerText());
+                return GStr.Format("%s: %s", api.NoAnswerText(), Said(api, "YOUR COINS AND DIAMONDS ARE KEPT ON THE GAME'S SERVER AND SHOW AGAIN ONCE IT ANSWERS"));
             return "";
         }
 
@@ -140,10 +152,10 @@ namespace WolfArena.Server
         /// server sells coins (`buyOn`: ServerApi.Feature("buy")) ..
         public static bool AddShown(bool paidShown, bool buyOn, bool callsOn) => paidShown || (callsOn && buyOn);
 
-        /// .. and the DIAMONDS with their WITHDRAW for a player who owns some (`diamonds`: 0 for none and while not known), also
-        /// while withdrawals are switched off: he sees that they are there, and WITHDRAW says why it waits. `callsOn`
+        /// .. and the DIAMONDS with their WITHDRAW for a player who owns some (`owns`: ServerApi.OwnsDiamonds), also while
+        /// withdrawals are switched off: he sees that they are there, and WITHDRAW says why it waits. `callsOn`
         /// (RoomTexts.PaidCallsOn): this build may make the money calls to its server; a player build shows no money before that.
-        public static bool DiamondsShown(bool paidShown, long diamonds, bool callsOn) => paidShown || (callsOn && diamonds > 0);
+        public static bool DiamondsShown(bool paidShown, bool owns, bool callsOn) => paidShown || (callsOn && owns);
 
         /// closed_words: why the parts `whats` are closed, in one text: the maintenance's (once), else each part's own
         /// sentence when it is switched off (adding coins and withdrawals both off: OFF_BOTH); "" when all are open.
@@ -494,6 +506,11 @@ namespace WolfArena.Server
 
         public const string BONUS_TITLE = "WELCOME BONUS";
         public const string BONUS_TEXT = "A welcome gift for your account: coins for the entry fees of PAID CUSTOM rooms, where the winners get diamonds.";
+        /// .. and what it says while the paid rooms do not show (not in Godot: gap_doors.txt).
+        public const string BONUS_PLAIN = "A welcome gift for your account. Your coins are safe on the game's server.";
+
+        public static string BonusText(bool paidShown) => paidShown ? BONUS_TEXT : BONUS_PLAIN;
+
         /// BONUS_RULE: RESTORE COINS from an old phone that had its own gives this account's back (one per player).
         public const string BONUS_RULE = "One welcome bonus per player: if you RESTORE COINS from an old phone that had one, you keep that phone's bonus and this one goes back.";
 

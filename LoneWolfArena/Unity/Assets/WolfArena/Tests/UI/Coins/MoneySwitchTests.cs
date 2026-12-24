@@ -6,6 +6,7 @@
 // BUY the server's buy switch, the DIAMONDS (the lobby's pill, the page's card with its WITHDRAW) what the player owns:
 // who has some always sees them and withdraws them as long as the server's withdraw switch is on. A part that does not
 // show leaves no word of being closed. A player build shows no money while ServerConfig.LiveWrites is off; unset: off.
+// The server has said its settings here (every part on, SetUp); before it has, and what the pages say then: MoneyDoorsPageTests.
 // The page and the pill follow it while they are open. The server here answers only what a test gives it (nothing leaves
 // the test).
 using System;
@@ -78,6 +79,7 @@ namespace WolfArena.UI.Tests
             Services.Register<IClock>(new FakeClock { Ms = 1000 });
             http = new MoneySilentHttp();
             api = new ServerApi(http, new FakeClock(), new FakeFiles(), null, new FakeLog()) { Cloud = new MoneyPhone() };
+            api.SetCfg(ServerApi.DefaultCfg());
             Services.Register(api);
             host = new VisualElement();
             CoinsFrame.For(host);
@@ -149,7 +151,7 @@ namespace WolfArena.UI.Tests
             Assert.That(CoinsPage.DiamondsShown(), Is.True, "also while none can be withdrawn: they are there");
             Assert.That(ServerConfig.LiveWrites, Is.False, "this build makes no live calls");
             bool calls = RoomTexts.PaidCallsOn(ServerConfig.BaseUrl), paid = RoomTexts.PaidShown(true, calls);
-            Assert.That(CoinsTexts.AddShown(paid, true, calls) || CoinsTexts.DiamondsShown(paid, 30, calls), Is.False,
+            Assert.That(CoinsTexts.AddShown(paid, true, calls) || CoinsTexts.DiamondsShown(paid, true, calls), Is.False,
                 "a player build's live server while LiveWrites is off: no money, whatever its switches say and the player owns");
         }
 
@@ -291,12 +293,13 @@ namespace WolfArena.UI.Tests
         public void WhileMoneyIsOffTheCoinsPageHasNoDiamondsCardNoAddCoinsAndNoBuy()
         {
             CoinsPage.PaidCustomShown = () => false;
+            Switch("paid", false);
             Switch("buy", false);
             CoinsPage.Open(host);
             Assert.That(Find<VisualElement>("CoinsPage"), Is.Not.Null);
             Assert.That(Find<VisualElement>("CoinsWallet_coins"), Is.Not.Null, "the COINS card stays");
             Assert.That(Text("CoinsDepositCount"), Is.EqualTo("--"));
-            Assert.That(Text("CoinsDepositSub"), Is.EqualTo("FOR ENTRY FEES"));
+            Assert.That(Text("CoinsDepositSub"), Is.EqualTo(CoinsTexts.COINS_SAFE), "no word of entry fees");
             Assert.That(Find<UiButton>("CoinsAddGo"), Is.Null, "no ADD COINS");
             Assert.That(Find<VisualElement>("CoinsWallet_diamonds"), Is.Null, "no DIAMONDS card");
             Assert.That(Find<UiButton>("CoinsWithdraw"), Is.Null, "no WITHDRAW");
@@ -306,6 +309,7 @@ namespace WolfArena.UI.Tests
             Assert.That(Find<Label>("CoinsCheckNote"), Is.Null, "no pay note");
             // what stays: the total, TRANSACTIONS and the account
             Assert.That(Text("CoinsTotal"), Is.EqualTo("TOTAL  --"));
+            Assert.That(Find<Label>("CoinsTotalHow"), Is.Null, "no word of diamonds under it");
             Assert.That(Find<UiButton>("CoinsTx"), Is.Not.Null);
             Assert.That(Find<VisualElement>("CoinsAccount") ?? Find<VisualElement>("CoinsPlayerId"), Is.Not.Null, "ACCOUNT");
             Assert.That(Find<UiButton>("CoinsRestore"), Is.Not.Null, "RESTORE COINS");
@@ -329,7 +333,7 @@ namespace WolfArena.UI.Tests
             ((GDict)api.Cfg["features"])["withdraw"] = false;
             CoinsPage.Open(host);
             Assert.That(Find<VisualElement>("CoinsClosed"), Is.Null, "no word of a hidden part");
-            Assert.That(Text("CoinsDepositSub"), Is.EqualTo("FOR ENTRY FEES"), "not NOT AVAILABLE RIGHT NOW");
+            Assert.That(Text("CoinsDepositSub"), Is.EqualTo(CoinsTexts.COINS_SAFE), "not NOT AVAILABLE RIGHT NOW");
             api.Cfg["maintenance"] = "BACK AT 6 PM";
             CoinsPage.Open(host);
             Assert.That(Find<VisualElement>("CoinsClosed").Q<Label>("ClosedWhy").text, Is.EqualTo("BACK AT 6 PM"), "the server's own text");

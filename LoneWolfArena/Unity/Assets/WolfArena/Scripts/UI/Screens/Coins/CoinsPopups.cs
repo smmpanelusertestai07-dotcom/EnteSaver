@@ -37,9 +37,47 @@ namespace WolfArena.UI
         /// Settings > ONLINE's "Paid challenge invites" row show only while the paid rooms do: CoinsPage.PaidCustomShown,
         /// which App/RoomsIntegration.cs sets to RoomsHooks.PaidShown of the game's server (its paid switch on and this
         /// build may make the paid calls: a player build's live server gets none while ServerConfig.LiveWrites is off).
-        /// Unset: hidden. Asked when a page is built; every frame through PaidInvitesNow.
+        /// Unset: hidden. Asked when a page is built (and RowWhilePaid follows it); every frame through PaidInvitesNow.
         /// </summary>
         public static bool PaidInvitesShown() => CoinsPage.PaidCustomShown != null && CoinsPage.PaidCustomShown();
+
+        /// <summary>A row of an open settings page that shows only while the paid rooms do (PaidInvitesShown): `build` makes it, right
+        /// under the row `above`, now or as soon as the server's settings switch them on; switched off, it goes. It is followed
+        /// while `above` is on the page.</summary>
+        public static void RowWhilePaid(VisualElement above, Func<VisualElement> build)
+        {
+            VisualElement row = null;
+            void Look()
+            {
+                VisualElement page = above.parent;
+                bool on = page != null && PaidInvitesShown();
+                if (on == (row != null))
+                    return;
+                if (!on)
+                {
+                    row.RemoveFromHierarchy();
+                    row = null;
+                    return;
+                }
+                row = build();
+                page.Insert(page.IndexOf(above) + 1, row);
+                (page as UiBox)?.Sort();
+                if (above.GetFirstAncestorOfType<UiScroll>() is UiScroll scroll)
+                    UiKit.DragScroll(scroll, page);             // (a finger drag that starts on it scrolls the page, as on every row)
+            }
+            Look();
+            ServerApi api = Api;
+            if (api == null)
+                return;
+            api.ConfigChanged += Look;
+            above.RegisterCallback<DetachFromPanelEvent>(_ => api.ConfigChanged -= Look);
+            above.RegisterCallback<AttachToPanelEvent>(_ =>
+            {
+                api.ConfigChanged -= Look;
+                api.ConfigChanged += Look;
+                Look();
+            });
+        }
 
         /// <summary>PaidInvitesShown for a check made every frame (the lobby's invites: SearchLobby.Bare): the switch is
         /// asked again at most every PAID_RECHECK_MS of UiTime (a clock that went back, or another switch set in
@@ -285,7 +323,7 @@ namespace WolfArena.UI
             amt.name = "BonusAmount";
             amt.style.unityTextAlign = TextAnchor.UpperCenter;
             v.AddChild(amt);
-            Label t = UiKit.Label(CoinsTexts.BONUS_TEXT, 19, UiKit.TEXT, "semi");
+            Label t = UiKit.Label(CoinsTexts.BonusText(RoomsHooks.PaidShown(api)), 19, UiKit.TEXT, "semi");
             t.name = "BonusText";
             t.style.unityTextAlign = TextAnchor.UpperCenter;
             t.style.whiteSpace = WhiteSpace.Normal;

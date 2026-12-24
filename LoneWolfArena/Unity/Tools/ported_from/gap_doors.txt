@@ -1,9 +1,37 @@
 # The doors' lane (23 Dec: what the phone shows of the money parts before the server has spoken, and the words and questions around
 # them): "<path> <pin> <the file's last commit at the pin>", then what of it is touched here and where. The pin is main when the
 # lane began. The rest of each file is its own lane's (server.txt, gap_money.txt, gap_keep.txt).
-scripts/lobby_coins.gd e54f2ce2 45b75c41   _wallets (the line of an account that moved) and _account (the line at RESTORE COINS): Scripts/Server/Coins/CoinsTexts.cs MOVED_TEXT, RESTORE_LINE.
+scripts/lobby_coins.gd e54f2ce2 45b75c41   _wallets (the line of an account that moved) and _account (the line at RESTORE COINS): Scripts/Server/Coins/CoinsTexts.cs MOVED_TEXT, RESTORE_LINE; the words of the COINS pages while no money part shows: CoinsTexts.Said.
+scripts/server_api.gd e54f2ce2 988a3446   fetch_config, set_cfg, feature: Scripts/Server/ServerApi.Config.cs FetchConfig, SetCfg, Feature, SettingsKnown; UPDATE_TEXT: ServerApi.cs.
+scripts/room_details.gd e54f2ce2 65f9cbc1   _money_column (a free room's): Scripts/UI/Screens/Rooms/RoomsScreen.Details.cs MoneyColumn, ShowDetails.
+scripts/settings_account.gd e54f2ce2 2c00cfdb   money_now, show_code's words: Scripts/Server/Coins/DeleteMoneyNote.cs Now, CODE_TEXT.
 
 Where this port differs, and why:
+  THE MONEY PARTS UNTIL THE SERVER HAS SPOKEN   Godot starts with every part of the server switched on and learns from GET
+    /v1/status what the owner switched off: a new player without a net, or in the seconds before the first answer, sees parts
+    that may be off. Here buying, the paid rooms, withdrawals and gifts (ServerApi.MONEY_PARTS) count as switched off until this
+    run has a good answer (SettingsKnown); from then on each is what the server says, and a later question without an answer
+    leaves them as they are. Every other setting starts as in Godot. Nothing of the switches is kept for the next start: a part
+    may have been switched off since. While no answer came this run the question is asked again every HELLO_RETRY_S (Godot's
+    CFG_RETRY_S after that), and within a second after a hello was answered. The first answer raises ConfigChanged also when it
+    says exactly the built-in settings, so the pages that are open show the parts at once: the COINS page, WITHDRAW, TRANSACTIONS
+    (which follows the settings too now), the rooms page, SETTINGS, ONLINE (its row: CoinsPopups.RowWhilePaid) and the lobby's
+    pill. An invitation to a paid room that came before the answer waits for it. A part that is not known yet is hidden and never
+    called switched off (ClosedWhy). Tests: Tests/Server/MoneyDoorsTests.cs, Tests/UI/Coins/MoneyDoorsPageTests.cs.
+  WHO OWNS DIAMONDS   sees them and can withdraw them always (unity_only.txt W03), also at a start before the first answer: the
+    phone keeps, for the account that plays on it, whether it owned diamonds when the server last said its wallets
+    (ServerApi.Kept.cs: server_account.json, one mark, no number; gone with another account, a recovery on another phone and
+    DELETE MY DATA). The server's own word goes first as soon as it is there. Tests: MoneyDoorsTests
+    WhoOwnedDiamondsWhenTheServerLastSaidItIsKnownBeforeItsNextAnswer and the four after it, MoneyDoorsPageTests
+    WhoOwnsDiamondsSeesAndWithdrawsThemBeforeTheFirstAnswer.
+  THE WORDS WHILE NO MONEY PART SHOWS   what is switched off is not named either: Godot's sentences about "your coins and diamonds"
+    speak of the coins alone (CoinsTexts.Said, CoinsAlone), the COINS card says SAFE ON THE GAME'S SERVER where it says FOR ENTRY
+    FEES otherwise, nothing explains diamonds under the total, TRANSACTIONS has no WITHDRAWALS, and the welcome bonus names no
+    paid room (BONUS_PLAIN). A free room's VIEW DETAILS says ENTRY FEE, FREE only while the paid rooms show (its players' column has
+    that room else). The two texts that show in every state name no diamonds at all: UPDATE NEEDED (ServerApi.UPDATE_TEXT)
+    and SAVE RECOVERY CODE (DeleteMoneyNote.CODE_TEXT). Tests: MoneyDoorsTests WhileNoMoneyPartShowsTheWordsAreAboutTheCoinsAlone,
+    ServerConstsTests NOT_AS_GODOT, MoneyDoorsPageTests WithEverySwitchOffNoPagePopupOrHelpLineSaysAWordOfMoney (the tests' own
+    tour through every page, EveryPage.MoneyOff), RoomDetailsTests AFreeRoomsSheetNamesNoEntryFeeWhileThePaidRoomsDoNotShow.
   WHERE THE COINS ARE NOW   Godot tells the phone whose recovery code was used on another one only that its coins are there now.
     Such a phone gets no online match either, so the line also says how it plays online again: SETTINGS, ACCOUNT, DELETE MY DATA,
     after which the game starts new. The line at RESTORE COINS asks for the code of another phone or of before a reinstall
