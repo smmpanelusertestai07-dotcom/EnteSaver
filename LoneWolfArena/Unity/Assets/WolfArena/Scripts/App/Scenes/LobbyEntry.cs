@@ -49,6 +49,9 @@ namespace WolfArena.App
         /// <summary>The stage goes this long after a page opened over it (s; the page's fade takes 0.12 to 0.18) ...</summary>
         public const float COVERED_AFTER_S = 0.25f;
 
+        /// <summary>How long the lobby's controls take to go when a match begins and the yard's door opens (s).</summary>
+        public const float CONTROLS_GO_S = 0.15f;
+
         /// <summary>... and every second frame is left out this long after the last touch, key or change of what is open (s).</summary>
         public const float RESTS_AFTER_S = 2f;
 
@@ -67,6 +70,9 @@ namespace WolfArena.App
         bool settingsOpen;          // SETTINGS was open in the last frame
         int plateFrames;            // the plate's frames so far, and for how long it has been there (s)
         float plateFor;
+
+        Loading door;               // the match card that waits for the yard's door (or came without it), and for how long (s)
+        float doorFor = -1f;
 
         VisualElement page;         // the page that covers the stage (null: none), and for how long it has been open (s)
         float pageFor;
@@ -139,6 +145,7 @@ namespace WolfArena.App
             if (View == null)
                 return;
             SetTheLevel();
+            TheDoor();
             float delta = Mathf.Min(Time.unscaledDeltaTime, 0.05f);     // (a page's fade waits for a long frame, and so does this)
             bool may = LobbyRests && !Measuring();
             VisualElement now = may ? Page() : null;
@@ -214,8 +221,41 @@ namespace WolfArena.App
             return null;
         }
 
+        /// <summary>Not in Godot: a match begins in the yard. Its card is made and runs as ever, but it is seen only once the door behind
+        /// the hero has rolled up (LobbyStage.RollDoor, DOOR_S of the card's own MATCH_MIN_S), and the lobby's controls go meanwhile;
+        /// the way into the match takes as long as without it. No door with calm motion on, nor while the card has the arena's GPU
+        /// programs to make (its picture has to stand for that).</summary>
+        void TheDoor()
+        {
+            Loading card = View.Match;
+            if (card != door)
+            {
+                if (door == null)               // (one that takes the place of another, a seat under a warm-up's card, opens none)
+                    doorFor = Stage != null && !CalmMotion.Calm && ShaderWarmup.IsPrepared() ? 0f : -1f;
+                door = card;
+            }
+            if (card == null || doorFor < 0f)
+                return;
+            bool up = doorFor >= LobbyStage.DOOR_S || card.Leaving;
+            card.style.opacity = up ? 1f : 0f;                  // (it takes the touches all the same)
+            float controls = Mathf.Clamp01(1f - doorFor / CONTROLS_GO_S);
+            for (int i = 0; i < View.childCount; i++)
+            {
+                if (View[i] != card)
+                    View[i].style.opacity = controls;
+            }
+            Stage.RollDoor(up ? 1f : doorFor / LobbyStage.DOOR_S);
+            doorFor = up ? -1f : doorFor + Time.unscaledDeltaTime;
+        }
+
         // The last moment before a picture is drawn: a page that a touch closed since LateUpdate leaves no picture without the stage.
-        void BeforeAPicture(ScriptableRenderContext context, List<Camera> cameras) => Cover();
+        // The same for a match that a touch began.
+        void BeforeAPicture(ScriptableRenderContext context, List<Camera> cameras)
+        {
+            if (View != null && View.Match != door)
+                TheDoor();
+            Cover();
+        }
 
         /// <summary>The stage's camera draws black and nothing else while a page covers the stage (it stays on: the interface is
         /// laid over its picture), and what it drew before as soon as none does.</summary>

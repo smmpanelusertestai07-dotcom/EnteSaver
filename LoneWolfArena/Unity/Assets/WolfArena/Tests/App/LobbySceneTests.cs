@@ -491,6 +491,18 @@ namespace WolfArena.App.Tests
                 }
                 view.AddButton.EmitPressed();
                 Assert.That(opened, Is.EqualTo(new[] { "online", "online", "online" }), "each as ADD");
+                void Frame()
+                {
+                    stage.StepCamera(0.016f);
+                    stage.StepYard(0.016f);
+                    view.ProcessLineup(0.016);
+                }
+                for (int i = 0; i < 3; i++)
+                    Frame();
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 10; i++)
+                    Frame();
+                Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero, "bytes allocated by 10 frames of the yard and its places");
 
                 view.Dialogs.OpenSizeBox(false);
                 yield return null;
@@ -706,6 +718,60 @@ namespace WolfArena.App.Tests
             SceneManager.SetActiveScene(SceneManager.CreateScene("LobbySceneTests.AMatch"));
             yield return SceneManager.UnloadSceneAsync(SceneNames.Lobby);
             Assert.That(rests(), Is.False, "a match is drawn in every frame");
+        }
+
+        /// <summary>A match begins in the yard: the door behind the hero rolls up and light falls on his back, then the match card is
+        /// seen. The card is there from the first picture on (it takes the touches, its time runs): the start takes no longer. With
+        /// calm motion on the card comes at once.</summary>
+        [UnityTest]
+        public IEnumerator AMatchBeginsWithTheYardsDoor([Values(false, true)] bool calm)
+        {
+            NewGame();
+            bool? forced = CalmMotion.Forced;
+            CalmMotion.Forced = calm;
+            Loading.DelayForTest = 60.0;                                    // (no way on to the arena here)
+            try
+            {
+                yield return LoadTheLobby();
+                Lobby view = entry.View;
+                LobbyStage stage = entry.Stage;
+                view.Dialogs.CloseModal();
+                yield return null;
+                Assert.That((stage.Door.activeSelf, stage.DoorUp), Is.EqualTo((false, 0f)), "nothing of it is drawn in the lobby");
+                float cool = stage.Lights[1].intensity, warm = stage.Lights[2].intensity;
+                view.LoadMatch();
+                yield return null;
+                yield return null;
+                if (calm)
+                {
+                    Assert.That((view.Match.resolvedStyle.opacity, stage.Door.activeSelf), Is.EqualTo((1f, false)));
+                    yield break;
+                }
+                Assert.That(view.Match.resolvedStyle.opacity, Is.Zero, "the yard first");
+                var over = (VisualElement)view.panel.Pick(view.StartButton.worldBound.center);
+                Assert.That(view.Match == over || view.Match.Contains(over), Is.True, "the card takes the touches: " + over?.name);
+                yield return Until(() => stage.DoorUp > 0f, "the door moves");
+                Assert.That((entry.StageCovered, view.Match.resolvedStyle.opacity), Is.EqualTo((false, 0f)));
+                yield return Until(() => stage.DoorUp >= 1f, "it is up");
+                yield return null;
+                Assert.That(view.Match.resolvedStyle.opacity, Is.EqualTo(1f), "then the card");
+                Assert.That(stage.Lights[1].intensity, Is.EqualTo(cool * LobbyStage.DOOR_RIMS).Within(1e-3f), "light on his back");
+                Assert.That(stage.Lights[2].intensity, Is.EqualTo(warm * LobbyStage.DOOR_RIMS).Within(1e-3f));
+                Assert.That(view.Match.Progress, Is.GreaterThan(0.2), "the card's time ran meanwhile");
+                yield return Until(() => entry.StageCovered, "and the yard is not drawn under it");
+                Loading was = view.Match;
+                view.LoadMatch(true);                                       // (a seat under a warm-up's card: SearchLobby.LoadMatch)
+                was.RemoveFromHierarchy();
+                yield return null;
+                yield return null;
+                Assert.That(view.Match, Is.Not.SameAs(was));
+                Assert.That(view.Match.resolvedStyle.opacity, Is.EqualTo(1f), "the next card at once, not the yard once more");
+            }
+            finally
+            {
+                Loading.DelayForTest = 0.0;
+                CalmMotion.Forced = forced;
+            }
         }
 
         /// <summary>A graphics level picked in SETTINGS: its GPU programs are made as soon as the page closes, behind a plate over

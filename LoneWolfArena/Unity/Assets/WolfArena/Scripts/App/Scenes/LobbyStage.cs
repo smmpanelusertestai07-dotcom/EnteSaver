@@ -188,6 +188,7 @@ namespace WolfArena.App
             s.BuildLineup();            // (lobby.gd _build_lineup: the line-up's round platforms, hidden)
             s.BuildPlaces();            // (not in Godot: LobbyStage.Places.cs)
             s.BuildBackdrop();
+            s.BuildDoor();              // (not in Godot: LobbyStage.Door.cs)
             s.BuildMotes();
             s.BuildRain();              // (not in Godot: LobbyStage.Rain.cs)
             s.BuildHero(bundle);
