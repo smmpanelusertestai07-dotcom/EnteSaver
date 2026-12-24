@@ -679,6 +679,27 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void ADragThatLeavesHimToTheSideIsNoFlickOntoTheHead()
+        {
+            foreach (double rate in Rates)
+                foreach (double dist in new[] { 3.0, 12.0, 30.0 })
+                {
+                    var s = new Stand(rate);
+                    s.Add(0.0, dist);
+                    s.AimAt(0.0, Enemy.Chest, dist);
+                    s.Picture();
+                    s.Finger(true);
+                    s.Drag(0.25, -0.14, 0.1);
+                    double yaw = s.Yaw, pitch = s.Pitch;
+                    s.Fire(true);
+                    s.Run(0.3);
+                    Assert.That(s.Help.Caught, Is.Null, $"{rate}, {dist} m");
+                    Assert.That(s.Yaw, Is.EqualTo(yaw), $"{rate}, {dist} m: the view stays where the thumb took it");
+                    Assert.That(s.Pitch, Is.EqualTo(pitch));
+                }
+        }
+
+        [Test]
         public void ASlowDragUpDoesNotLeaveTheBody()
         {
             foreach (double rate in Rates)

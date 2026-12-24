@@ -14,7 +14,7 @@ namespace WolfArena.Core.Rules.Combat
     /// him at once (the snap), then holds the crosshair on the spot it caught: where it was on him, on the head too, or his
     /// chest when it was beside him. While he is held the thumb counts for little and the crosshair comes
     /// back to that spot, so it follows him by itself; only a quick upward drag is free, for the drag headshot (one that began just
-    /// before FIRE counts as if FIRE had come first). FIRE up, his end, cover between or a hard
+    /// before FIRE counts as if FIRE had come first, unless it went off to the side). FIRE up, his end, cover between or a hard
     /// swipe let him go; after a swipe he is caught again once the thumb has rested, or with a new press. RED means that FIRE would
     /// catch somebody now.
     /// Everything is a rate a second worked out for a whole picture at once (what moved in it moved evenly), so that 20, 30, 60
@@ -223,21 +223,22 @@ namespace WolfArena.Core.Rules.Combat
                 if (!wanted || !there || unseen >= UNSEEN_S - 1e-9 || (melee && man.Near > FIST_M + 0.5))
                     LetGo();
             }
-            else if (wanted && ((fire && Flew(climb)) || best.Who != null))
+            else if (wanted && ((fire && Flew(yaw, climb)) || best.Who != null))
                 Catch(yaw, ref pitch, climb, kick);
             if (man.Who == null)
                 opening = false;
         }
 
         // FIRE comes with a flick that began on somebody a moment ago: he is the one, unless it brought the crosshair near another, or
-        // it was so long that it goes over his head (then it was a look like any other)
-        bool Flew(double climb)
+        // it was so long that it goes over his head, or it left his reach to the side (then it was a look like any other)
+        bool Flew(double yaw, double climb)
         {
             if (!rising || !riseQuick || spent || risen.Who == null || (best.Who != null && !ReferenceEquals(best.Who, risen.Who)))
                 return false;
             man = risen;
             hold = riseSpot;
-            FlickCaught = UpHisColumn(SpotPitch(climb), rise, climb) < man.LipHi;
+            double spot = SpotPitch(climb), beside = GMath.Wrapf(Column(man, spot) - yaw, -Math.PI, Math.PI);
+            FlickCaught = UpHisColumn(spot, rise, climb) < man.LipHi && Math.Abs(beside) <= ReachDeg(man.Dist) * zoom * Deg;
             if (!FlickCaught)
                 man = default;
             return FlickCaught;
