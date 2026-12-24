@@ -270,6 +270,14 @@ namespace WolfArena.UI.Hud.Tests
             return (System.Math.Max(la, lb) + 0.05) / (System.Math.Min(la, lb) + 0.05);
         }
 
+        /// The colour a see-through plate has before a wall of the 3D world: the camera's picture comes through as light
+        /// (Resources/UiComposite.shader), so a bright wall greys a plate much more than its alpha says.
+        internal static Color BeforeTheWorld(Color plate, Color wall)
+        {
+            float Mix(float p, float w) => Mathf.LinearToGammaSpace((float)(plate.a * Linear(p) + (1.0 - plate.a) * Linear(w)));
+            return new Color(Mix(plate.r, wall.r), Mix(plate.g, wall.g), Mix(plate.b, wall.b));
+        }
+
         /// How far two colours are apart for the eye (OKLab's distance: 1 is black to white).
         internal static double Apart(Color a, Color b)
         {

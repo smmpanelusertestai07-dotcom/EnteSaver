@@ -42,12 +42,13 @@ NEW IN UNITY, no Godot source (the game's own look): PICTURES WITH YELLOW PAINTE
 NEW IN UNITY, no Godot source (the game's own look): THE SCORE STRIP
   One straight dark plate at the top of a match in place of two slanted score boxes (HUD.Info.cs ScoreStrip,
   DrawScoreBar): 20 % of the canvas wide (0.36 to 0.46 of the unit), from 1 to 7 % of its height, the house cut at its
-  upper left, the clock in its middle. On each side stands a drop for every round the match needs (HudDraw.Drop), in
-  place of the number of rounds won: a won round fills one, from the clock outwards, in its side's colour; the round
-  just won fills its drop in 0.5 s from the tick of the break's score on. No words and no numbers but the clock's. A
-  practice on the target dummy counts no rounds and has no drops. The thin line of each side's HP at the plate's foot,
-  the clock's red in the last seconds and the tap that opens the scoreboard are as they were.
-  Tests: Tests/UI.Hud/HudInfoTests.cs (TheScoreStripIsOneStraightDarkPlateAtTheTop and the six after it),
+  upper left, 93 % dark (the clock reads before a white wall too), the clock in its middle. On each side stands a drop
+  for every round the match needs (HudDraw.Drop), in place of the number of rounds won: a won round fills one, from the
+  clock outwards, in its side's colour; the round just won fills its drop in 0.5 s from the tick of the break's score
+  on. No words and no numbers but the clock's. A practice on the target dummy counts no rounds and has no drops. The
+  thin line of each side's HP at the plate's foot, the clock's red in the last seconds and the tap that opens the
+  scoreboard are as they were.
+  Tests: Tests/UI.Hud/HudInfoTests.cs (TheScoreStripIsOneStraightDarkPlateAtTheTop and the seven after it),
   Tests/UI/Canvas/HudDrawTests.cs (ADropStandsOnItsBellyAndItsWaterStandsLevel).
 NEW IN UNITY, no Godot source (the game's own look): THE FIRE SIGN
   The fire button is a dark disc in one solid teal ring, 7.5 % of its radius wide (HudDraw.FireFrame, FIRE_RING): no
