@@ -43,7 +43,14 @@ namespace WolfArena.Core.Rules.Character
         /// <summary>Its place, from 1, in the list a bot's look is picked from; 0: no bot wears it.</summary>
         public readonly int BotPlace;
 
-        internal LookInfo(string id, string name, string rarity, string line, GColor color, char sex, string body, bool openSheets, int botPlace)
+        /// <summary>How far each of its shoulders goes in where it stands without a gun (m): in the lobby, a group, the
+        /// WARDROBE and on the result page, never in a match. The skeleton is one man's for everybody, so with the arms
+        /// hanging down a woman's or a slim man's shoulders are too wide on it (CharacterModel.PagePose). 0: as the clips have
+        /// them, which the Godot game's nine were made for.</summary>
+        public readonly float ShouldersIn;
+
+        internal LookInfo(string id, string name, string rarity, string line, GColor color, char sex, string body, bool openSheets, int botPlace,
+            float shouldersIn = 0f)
         {
             Id = id;
             Name = name;
@@ -54,6 +61,7 @@ namespace WolfArena.Core.Rules.Character
             Body = body;
             OpenSheets = openSheets;
             BotPlace = botPlace;
+            ShouldersIn = shouldersIn;
         }
     }
 
@@ -71,7 +79,7 @@ namespace WolfArena.Core.Rules.Character
         /// <summary>Every look, in the wardrobe's order. The first is the one an id that names no look wears.</summary>
         public static readonly ReadOnlyCollection<LookInfo> All = Array.AsReadOnly(new[]
         {
-            //           id         name            rarity       line                                               colour (red, green, blue)  sex  body       open   bots
+            //           id         name            rarity       line                                               colour (red, green, blue)  sex  body       open   bots  shoulders in
             new LookInfo("default", "ROOKIE",       "common",    "The classic starter look.",                       Rgb(0.80f, 0.82f, 0.86f), MAN, "",        false, 5),
             new LookInfo("desert",  "DESERT FOX",   "rare",      "Sun-baked tactical gear.",                        Rgb(0.88f, 0.67f, 0.38f), MAN, "",        false, 1),
             new LookInfo("neon",    "NEON STRIKER", "epic",      "Street style with a cyan edge.",                  Rgb(0.22f, 0.86f, 0.96f), MAN, "",        false, 2),
@@ -82,10 +90,10 @@ namespace WolfArena.Core.Rules.Character
             new LookInfo("phantom", "VOID PHANTOM", "legendary", "Silver hair, a dark visor, a violet glow.",       Rgb(0.70f, 0.36f, 1f),    MAN, "purple",  true,  7),
             new LookInfo("strike",  "GOLD STRIKE",  "epic",      "Black cap, gold lightning. Fast and loud.",       Rgb(1f, 0.85f, 0.12f),    MAN, "yellow",  true,  8),
             // the people of the flooded town: made for this game alone, free for everybody from the first day
-            new LookInfo("w_jugnu", "JUGNU",        "epic",      "Climbs the power poles. Brings the light back.",  Rgb(0.76f, 0.88f, 0.23f), WOMAN, "jugnu", false, 9),
-            new LookInfo("w_koel",  "KOEL",         "epic",      "Reads the flood warnings. Still on air.",         Rgb(0.80f, 0.68f, 0.94f), WOMAN, "koel",  false, 10),
-            new LookInfo("m_garaj", "GARAJ",        "epic",      "Keeps the last water pump running.",              Rgb(0.27f, 0.68f, 0.68f), MAN,   "garaj", false, 11),
-            new LookInfo("m_cheel", "CHEEL",        "epic",      "First to see the flood, from the water tank.",    Rgb(0.78f, 0.60f, 0.46f), MAN,   "cheel", false, 12),
+            new LookInfo("w_jugnu", "JUGNU",        "epic",      "Climbs the power poles. Brings the light back.",  Rgb(0.76f, 0.88f, 0.23f), WOMAN, "jugnu", false, 9,  0.028f),
+            new LookInfo("w_koel",  "KOEL",         "epic",      "Reads the flood warnings. Still on air.",         Rgb(0.80f, 0.68f, 0.94f), WOMAN, "koel",  false, 10, 0.028f),
+            new LookInfo("m_garaj", "GARAJ",        "epic",      "Keeps the last water pump running.",              Rgb(0.27f, 0.68f, 0.68f), MAN,   "garaj", false, 11, 0.036f),
+            new LookInfo("m_cheel", "CHEEL",        "epic",      "First to see the flood, from the water tank.",    Rgb(0.78f, 0.60f, 0.46f), MAN,   "cheel", false, 12, 0.036f),
         });
 
         /// <summary>The ids, in the table's order.</summary>

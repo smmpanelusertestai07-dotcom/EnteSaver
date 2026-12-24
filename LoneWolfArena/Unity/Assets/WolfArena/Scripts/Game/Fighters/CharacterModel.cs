@@ -122,6 +122,7 @@ namespace WolfArena.Game
             go.transform.SetParent(parent, false);
             var model = go.AddComponent<CharacterModel>();
             model.Locomotion.ShowWeapon = withWeapon;       // setup(bundle_id, with_weapon): show_weapon
+            model.onPage = !withWeapon;
             model.Build(src, bundleId);
             return model;
         }
@@ -136,6 +137,7 @@ namespace WolfArena.Game
         public void Setup(string bundleId, bool withWeapon = true)
         {
             Locomotion.ShowWeapon = withWeapon;
+            onPage = !withWeapon;
             if (rootScene != null)
             {
                 ApplyBundle(bundleId);
@@ -310,6 +312,7 @@ namespace WolfArena.Game
         {
             bundleId = BundleId(bundleId);
             Bundle = bundleId;
+            SetupPagePose();
             if (body == null)
                 return;
             string key = BodyOf(bundleId);
@@ -497,7 +500,7 @@ namespace WolfArena.Game
         /// <summary>
         /// Godot's skeleton update on the pose the Animator gave the bones: the toes of the base clips, the lean (the
         /// root scene's roll), then the modifiers in their order (the aim and look bend, both hands on the gun, a body's
-        /// fit), the gun placed on the modified pose (skeleton_updated); bone_position() reads the pose from before the modifiers
+        /// fit; on a page our own people's shoulders, CharacterModel.PagePose.cs), the gun placed on the modified pose (skeleton_updated); bone_position() reads the pose from before the modifiers
         /// (Godot puts it back after its update). Then the holster on the back, as update_locomotion places it.
         /// LateUpdate runs it; a test in the editor calls it after it evaluated the graph.
         /// </summary>
@@ -511,6 +514,8 @@ namespace WolfArena.Game
             HoldGun();
             if (bodyLook != null)
                 FitBody(Time.deltaTime);
+            if (ShouldersIn > 0f)
+                PagePose();
             OnSkeletonUpdated();
             inPass = false;
             if (Locomotion.TreeActive)

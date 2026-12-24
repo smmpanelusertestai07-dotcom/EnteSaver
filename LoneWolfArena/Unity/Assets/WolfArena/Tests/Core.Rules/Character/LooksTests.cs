@@ -77,6 +77,16 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void OnlyOurOwnPeopleStandWithTheirShouldersInOnThePages()
+        {
+            // (the Godot game's nine were made for the skeleton's shoulders; what the model does with the number:
+            // Tests/Game/Fighters/PagePoseTests.cs)
+            foreach (LookInfo l in Looks.All)
+                Assert.That(l.ShouldersIn, l.Id.StartsWith("w_") || l.Id.StartsWith("m_") ? Is.InRange(0.025f, 0.04f) : (NUnit.Framework.Constraints.IResolveConstraint)Is.EqualTo(0f),
+                    l.Id + ": metres a shoulder; more than 4 cm and the cloth over the collar bone folds");
+        }
+
+        [Test]
         public void TheEngineFreeListsAreThisTable()
         {
             Assert.That(CharacterBundles.Ids, Is.EqualTo(Looks.Ids), "the drawn model's");
