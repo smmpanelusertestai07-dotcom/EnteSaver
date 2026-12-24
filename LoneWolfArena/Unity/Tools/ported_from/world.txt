@@ -99,9 +99,10 @@ scripts/perf_governor.gd 524c5cd 48db2df   sp-fixnow (R6-2, weak phones): the 3D
   The relief of the floor and of the clothes, the colours, the fighters' edge light, the haze and the
   shadows stay. Nearly all of it is worked out in half numbers, and what is the same sum for a whole triangle (the way to the
   camera, the places in the shadow map) once for each of its corners. EXTREME and the lobby draw the long way, Godot's; so
-  does every level with WorldShort.On false. The walls, which map_builder.gd's fill light leaves out, say so themselves
+  does every level with WorldShort.On false, and on every level the results' hero, who stands under lamps of his own
+  (GraphicsLevels.HasLampsOfItsOwn). The walls, which map_builder.gd's fill light leaves out, say so themselves
   (_FillLit: MapMaterials.Get). Tests: WorldShortTests.cs (EachCamera_HasOneProgram, EachLevelsPrograms_CompileForThePhone,
-  TheTwoLightsOfAPixel_ShowWhatTheLongWayShows, TheFillLight_LeavesTheWallsOut and the rest)
+  TheTwoLightsOfAPixel_ShowWhatTheLongWayShows, TheFillLight_LeavesTheWallsOut and the rest), ResultsHeroLightTests.cs
   speed, the samples of a small phone (24 Dec): Godot smooths the edges on HIGH and EXTREME on every phone (two samples a pixel).
   Here a phone that does not hold HIGH has one sample in a match (PhoneHolds.Samples): the 3D picture's buffer (GraphicsLevels), the
   glow's (GlowPass) and the pictures that make the programs before the first fight (Effects.WarmUp) all have the same number, which

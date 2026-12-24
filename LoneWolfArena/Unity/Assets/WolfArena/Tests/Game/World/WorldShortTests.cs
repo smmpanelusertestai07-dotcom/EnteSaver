@@ -200,6 +200,42 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        /// The results' hero, filmed over the match he comes from, stands under lamps of his own (a warm one before him, two from
+        /// behind), which no short program knows, and whom the hall's sun leaves out, which none asks either: he is drawn the long way
+        /// on every level. The small map, the other picture inside the interface, has the match's light.
+        [Test]
+        public void TheResultsHero_KeepsHisLamps()
+        {
+            var stage = new GameObject("WorldShortTests pictures");
+            var picture = new RenderTexture(16, 16, 16);
+            try
+            {
+                var hero = stage.AddComponent<Camera>();
+                var smallMap = new GameObject("small map").AddComponent<Camera>();
+                smallMap.transform.SetParent(stage.transform);
+                smallMap.orthographic = true;                       // (ArenaMinimap.Photograph)
+                hero.targetTexture = smallMap.targetTexture = picture;
+                MapLook.Apply();
+                MapLook.SetLevel(0);
+                Assert.That(Program(hero), Is.EqualTo(PROGRAMS[0]), "a camera that nobody has said to be a picture's");
+                GraphicsLevels.DrawsAtItsOwnSize(hero);
+                GraphicsLevels.DrawsAtItsOwnSize(smallMap);
+                for (int g = 0; g < 4; g++)
+                {
+                    MapLook.SetLevel(g);
+                    Assert.That(Program(hero), Is.EqualTo(""), "the hero, level " + g);
+                    Assert.That(Program(smallMap), Is.EqualTo(PROGRAMS[g]), "the small map, level " + g);
+                }
+                hero.targetTexture = smallMap.targetTexture = null;
+            }
+            finally
+            {
+                Object.DestroyImmediate(stage);
+                Object.DestroyImmediate(picture);
+                StageLight.Follow();
+            }
+        }
+
         /// Every shader of a match has the levels' programs, and the three that the lobby's stage has too have them in one set with
         /// its own.
         [Test]
