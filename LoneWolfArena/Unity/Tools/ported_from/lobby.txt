@@ -60,6 +60,9 @@ scripts/lobby.gd c8cd64b 85611a0   unity/sp-lineup F05, the stage's looks: _buil
   further back and settles in its 0.45 s, quick first; the page itself fades in 0.1 s when the player closes it (X, Android back),
   not when another page takes its place and not when a match is loaded. LobbyStage.Wardrobe.cs (ComeHome), LobbyDialogs.cs
   (PagesFade, Goes, FadeGround). Tests: AfterAPageTheLobbyComesBackSoftly, APageThePlayerClosesFades_OneThatIsReplacedDoesNot
+  Two empty places stand behind a player who is alone (24 Dec; Unity's own): pale round plates left and right of him, each with a
+  small teal plus; a tap does what ADD does. None with a friend in the line-up, none in WARDROBE. LobbyStage.Places.cs,
+  Lobby.Lineup.cs (IPlacesStage, EmptyPlaces). Test: AloneTwoEmptyPlacesStandBehindHim_ATapOnOneIsAdd
   Scripts/App/Scenes/LobbyEntry.cs (LobbyRests false: as Godot). Tests: LobbySceneTests.cs
 scripts/lobby_aura.gd c8cd64b cc4f139   unity/sp-lineup F05, the stage's look on the aura: _make_foot_glow's and _make_embers' disable_fog (Scripts/Game/World/LobbyAura.cs: MapMaterialDef.DisableFog) and its shader's fog_disabled with the stage's tone map and adjustment, as Godot's post pass tones it (Shaders/Resources/LobbyAura.shader: WorldDisplay while a look is on). The rest is the wardrobe lane's (wardrobe.txt)
 scripts/arena.gd c8cd64b 6e8fb98   unity/sp-lineup (audit F17), apply_graphics' look per graphics level as data: Scripts/Core.Rules/ArenaLookRules.cs (Level, Scale3D, Msaa, SunShadow, ShadowAtlas, Glow, BufferClips; test: Tests/Core.Rules/ArenaLookRulesTests.cs). Arena.ApplyGraphics keeps drawing the sun's shadow, the scale and the level's URP asset as it did; the glow itself is still not drawn (MapLook says why: a post pass on an HDR buffer, the integrator's URP side).
