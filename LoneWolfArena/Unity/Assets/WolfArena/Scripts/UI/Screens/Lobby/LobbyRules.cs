@@ -5,6 +5,7 @@ using WolfArena.Core;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
+using Vector2 = UnityEngine.Vector2;
 
 namespace WolfArena.UI
 {
@@ -408,6 +409,48 @@ namespace WolfArena.UI
                 ["host"] = true,
                 ["roster"] = roster,
             };
+        }
+    }
+
+    /// <summary>
+    /// A tap on the hero (not in Godot): the finger that would turn him (HeroDrag.Pointer) comes and goes within TAP_S and moves
+    /// less than TAP_PX meanwhile. Longer, or further, it is a drag and turns him. Fed once a frame; allocates nothing.
+    /// </summary>
+    public sealed class LobbyTap
+    {
+        public const float TAP_S = 0.25f;
+
+        /// <summary>In pixels of the canvas (720 high): about a millimetre on a phone.</summary>
+        public const float TAP_PX = 12f;
+
+        int finger = HeroDrag.NONE;
+        float held;
+        bool still;
+
+        /// <summary>Where the last finger went down (screen pixels, Unity's: y up).</summary>
+        public Vector2 At { get; private set; }
+
+        /// <summary>One frame: the finger on the hero now (HeroDrag.NONE: none) and where it is, how many screen pixels a canvas
+        /// pixel is, the frame's time. True in the frame in which a tap ended.</summary>
+        public bool Step(int pointer, Vector2 at, float perCanvasPx, float delta)
+        {
+            bool tapped = false;
+            if (finger != HeroDrag.NONE)
+            {
+                held += delta;
+                if (pointer != finger)
+                    tapped = still && held <= TAP_S;
+                else if ((at - At).magnitude >= TAP_PX * perCanvasPx)
+                    still = false;
+            }
+            if (pointer != finger && pointer != HeroDrag.NONE)
+            {
+                At = at;
+                held = 0f;
+                still = true;
+            }
+            finger = pointer;
+            return tapped;
         }
     }
 }

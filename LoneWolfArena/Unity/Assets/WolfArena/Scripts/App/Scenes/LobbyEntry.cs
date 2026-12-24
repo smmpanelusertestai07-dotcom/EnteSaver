@@ -77,6 +77,7 @@ namespace WolfArena.App
         GameState watched;          // the GameState whose settings_changed the stage follows
         (int level, bool effects)? qualityOn;      // the graphics level and VISUAL EFFECTS ApplyQuality last set
         readonly HeroDrag drag = new HeroDrag();    // lobby.gd _input's drag (the lobby's and WARDROBE's)
+        readonly LobbyTap tap = new LobbyTap();     // ... and a tap on the hero
         int screenW, screenH;       // the screen's size the camera last followed (_on_viewport_resized)
 
         // In Start, not Awake: SceneEntry adds this component in its own Awake, when the scene's camera may not be
@@ -294,8 +295,31 @@ namespace WolfArena.App
 
         /// <summary>lobby.gd _input: a touch that starts in the drag zone (_in_drag_zone: WARDROBE's while it is open)
         /// with nothing open over the lobby (_modal_open) turns the hero as it moves (LobbyRules.TurnYaw), until it lifts;
-        /// the mouse does the same in the editor (HeroDrag).</summary>
-        void Drag() => Turn(drag.Poll(View));
+        /// the mouse does the same in the editor (HeroDrag). Not in Godot: a finger that only tapped him (LobbyTap) is answered
+        /// (LobbyStage.TouchHero), in the lobby itself, not in WARDROBE.</summary>
+        void Drag()
+        {
+            float dx = drag.Poll(View);
+            int finger = drag.Pointer;
+            float canvasPx = UiRoot.Scale(new Vector2(Screen.width, Screen.height));
+            if (tap.Step(finger, FingerAt(finger), canvasPx, Time.unscaledDeltaTime) && !Wardrobe.IsOpenOn(View))
+                Stage?.TouchHero(tap.At);
+            Turn(dx);
+        }
+
+        // where a finger, or the mouse, is now (screen pixels, y up)
+        static Vector2 FingerAt(int pointer)
+        {
+            if (pointer == HeroDrag.MOUSE)
+                return Input.mousePosition;
+            for (int i = 0; i < Input.touchCount; i++)
+            {
+                Touch t = Input.GetTouch(i);
+                if (t.fingerId == pointer)
+                    return t.position;
+            }
+            return Vector2.zero;
+        }
 
         /// <summary>The hero turned by a drag `dx` pixels across (0: nothing). [sp-lineup] Apart from Drag, so the menus
         /// tour's scripted finger, which Unity's Input never sees, turns him through the same code (MenusTour's

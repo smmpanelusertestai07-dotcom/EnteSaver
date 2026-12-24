@@ -410,6 +410,39 @@ namespace WolfArena.App.Tests
             }
         }
 
+        /// <summary>The thumb on the hero: his head turns to its side at once and an act of his follows; a tap beside him is
+        /// none on him.</summary>
+        [UnityTest]
+        public IEnumerator ATapOnTheHeroIsAnswered()
+        {
+            LobbyStage.NewHero = IntegrationHooks.NewLobbyHero;
+            NewGame();
+            yield return LoadTheLobby();
+            LobbyStage stage = entry.Stage;
+            var hero = (CharacterModel)stage.Hero;
+            yield return null;
+            Vector2 At(float right, float up) => stage.Camera.WorldToScreenPoint(new Vector3(right, LobbyStage.PODIUM_TOP + up, 0f));
+            foreach (var (right, up) in new[] { (0f, 1f), (0f, 1.75f), (0.3f, 1.2f), (-0.3f, 0.1f) })
+                Assert.That(stage.OnHero(At(right, up)), Is.True, "on him: " + right + " m right, " + up + " m up");
+            foreach (var (right, up) in new[] { (0.6f, 1f), (-0.6f, 1f), (0f, 2.1f), (0f, -0.2f) })
+                Assert.That(stage.OnHero(At(right, up)), Is.False, "beside him: " + right + " m right, " + up + " m up");
+            Assert.That(stage.TouchHero(At(0.7f, 1f)), Is.False);
+            Assert.That(hero.Playback.Acting, Is.False);
+            foreach (float right in new[] { -0.3f, 0.3f })
+            {
+                yield return Until(() => !hero.Playback.Acting && Mathf.Abs((float)hero.Playback.Look) < 0.01f, "he stands");
+                Transform head = hero.Bone("head") ?? hero.Bone("Head");
+                Vector3 nose = Quaternion.Inverse(head.rotation) * hero.transform.forward;       // (where he looks, in the bone's frame)
+                Assert.That(stage.TouchHero(At(right, 1.2f)), Is.True);
+                yield return Until(() => hero.Playback.Acting, "his act");
+                yield return null;
+                float turned = Vector3.SignedAngle(hero.transform.forward, Vector3.ProjectOnPlane(head.rotation * nose, Vector3.up), Vector3.up);
+                // (he faces the camera: what is right on the screen is at his left)
+                Assert.That(turned * right, Is.LessThan(0f), "his head turned to the thumb's side: " + turned + " degrees");
+                Assert.That(Mathf.Abs(turned), Is.InRange(5f, 60f));
+            }
+        }
+
         /// <summary>The friends' side panel, the chat and the TEAM panel stand at one edge of the screen: the yard goes on beside
         /// each of them, however long it is open.</summary>
         [UnityTest]
