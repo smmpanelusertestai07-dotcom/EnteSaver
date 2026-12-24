@@ -105,7 +105,7 @@ namespace WolfArena.Game
         /// (ArenaLookRules.Scale3D: arena.gd's LEVEL_SCALE_3D as the viewport's float, and no more lines than the level's;
         /// GraphicsLevels.Scale3D) handed to PerfGovernor.Attach, the sun's
         /// shadows from MEDIUM up (sun.shadow_enabled = g >= 1: soft, as the map makes them), `onLevel` (the outfits' glow:
-        /// set_glow(g >= 1)), the effects (Effects.configure: lights on shots and blasts from HIGH up with VISUAL EFFECTS
+        /// set_glow(g >= 1)), the effects (Effects.configure: lights on shots and blasts on EXTREME with VISUAL EFFECTS
         /// on, half the sparks on LOW and half again with VISUAL EFFECTS off), then the map's quality (map.apply_quality:
         /// its look's level, the minor decoration, the small props' shadows). The environment's glow (glow_enabled from
         /// MEDIUM up) follows the look's level (MapLook.SetLevel, drawn by GlowPass), and a far body's LOD bias

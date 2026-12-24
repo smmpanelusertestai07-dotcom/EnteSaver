@@ -64,20 +64,23 @@ namespace WolfArena.UI.Tests
         };
 
         /// <summary>What the graphics levels' notes say otherwise in this game on purpose (Tools/ported_from/ui.txt): a level
-        /// draws a most of lines here, no fixed share of the screen: [the pin's, this game's].</summary>
+        /// draws a most of lines here, no fixed share of the screen, and a shot's lights are EXTREME's alone: [the pin's, this
+        /// game's].</summary>
         static readonly (string pin, string ours)[] OUR_NOTES =
         {
             ("Low: 70 % resolution, no shadows or glow; runs best on older phones",
                 "Low: the smallest 3D picture, no shadows or glow; runs best on older phones"),
             ("Medium: shadows and glow, 85 % resolution", "Medium: shadows and glow, a smaller 3D picture"),
-            ("High: full resolution, smooth edges, lights on shots and blasts",
-                "High: a sharp 3D picture, smooth edges, lights on shots and blasts"),
-            ("Extreme: as High, with finer shadows", "Extreme: as High, sharper still; finer shadows on strong phones"),
+            ("High: full resolution, smooth edges, lights on shots and blasts", "High: a sharp 3D picture and smooth edges"),
+            ("Extreme: as High, with finer shadows",
+                "Extreme: as High, sharper still, with lights on shots and blasts; for strong phones"),
+            ("All the sparks, and lights on shots and blasts from High graphics; off helps weak phones",
+                "All the sparks, and lights on shots and blasts from Extreme graphics; off helps weak phones"),
         };
 
         /// <summary>The pin's golden with main's notes (MAIN_NOTES) in every text that has the pin's: the constants and
         /// the CONTROLS rows' texts (16 of them; a golden made again at a later pin has none). And with this game's own
-        /// (OUR_NOTES) for the four levels: the constants and the graphics row on each level.</summary>
+        /// (OUR_NOTES) for the four levels, the constants and the graphics row on each level, and for VISUAL EFFECTS.</summary>
         static Dictionary<string, object> AtMain(Dictionary<string, object> gold)
         {
             int changed = 0, own = 0;
@@ -117,7 +120,7 @@ namespace WolfArena.UI.Tests
             }
             Walk(gold);
             Assert.That(changed, Is.EqualTo(16), "the pin's golden holds the pin's notes 16 times");
-            Assert.That(own, Is.EqualTo(8), "and each graphics level's twice");
+            Assert.That(own, Is.EqualTo(9), "and each graphics level's twice, the visual effects' once");
             return gold;
         }
         /// <summary>How a value starts under the picture: in the accent.</summary>

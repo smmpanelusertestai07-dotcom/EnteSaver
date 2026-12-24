@@ -748,7 +748,7 @@ namespace WolfArena.UI.Hud
                 }
             }
             Rect r = ScoreStrip(vs, u);
-            HudDraw.CutPlate(ci, r, 0.014 * u, A(UiKit.INK, 0.76));
+            HudDraw.CutPlate(ci, r, 0.014 * u, A(UiKit.INK, 0.93));      // (the hall's light comes through: a bright sky would grey a thinner one)
             double pad = 0.014 * u;
             double side = r.width * 0.5 - SCORE_CLOCK * 0.5 * u - pad;
             HudDraw.Text(ci, HudDraw.TimeText(t), P(cx, r.y + r.height * 0.45), (int)(0.044 * u), red ? UiKit.BAD : UiKit.TEXT, 1, 2, "light");
