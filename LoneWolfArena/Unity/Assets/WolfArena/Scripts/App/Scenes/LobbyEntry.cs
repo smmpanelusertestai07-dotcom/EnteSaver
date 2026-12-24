@@ -189,7 +189,8 @@ namespace WolfArena.App
         static bool Measuring() => Services.TryGet<AutoGraphics>(out var auto) && auto.AutoGraphicsPending;
 
         /// <summary>The page over the lobby that lets nothing of the stage through, null while the stage is seen: Plate, START's match card,
-        /// SETTINGS, a page of the dialogs' (which mark it "page"; a popup is none), PROFILE once it stands on its blurred picture
+        /// SETTINGS, a page of the dialogs' that fills the screen (LobbyDialogs.COVERS: a popup does not, nor do the friends' side
+        /// panel, the chat and the TEAM panel, beside which the yard goes on), PROFILE once it stands on its blurred picture
         /// of the lobby (LOW has none: the stage shines through its shade). Under WARDROBE and what opens over it the stage is
         /// seen. Allocates nothing.</summary>
         VisualElement Page()
@@ -202,7 +203,7 @@ namespace WolfArena.App
                 return null;
             if (View.FindSettings() is SettingsPanel settings)
                 return settings;
-            if (View.Dialogs.Modal is VisualElement modal && GV.Truthy(UiLayout.GetMeta(modal, "page")))
+            if (View.Dialogs.Modal is VisualElement modal && GV.Truthy(UiLayout.GetMeta(modal, LobbyDialogs.COVERS)))
                 return modal;
             for (int i = View.childCount - 1; i >= 0; i--)
                 if (string.Equals(View[i].name, "Profile", StringComparison.Ordinal))
