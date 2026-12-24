@@ -862,6 +862,13 @@ what = (?<=TextPart\(")TRAINING(?=")
 becomes = @mode:TRAINING GROUND@
 why = where a match shows the zone's clock: as long as the old word, the strip is narrow
 
+[text: the button on the settings' SENSITIVITY page]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/UI/Screens/Settings/SettingsPanel.cs
+what = (?<=UiKit\.Button\(")TRAINING(?=", 18, "light")
+becomes = @mode:TRAINING GROUND@
+why = it opens the mode against bots at once, as the line beside it says; the target dummy is another way in
+
 [text: a size once, a room's details]
 do = CHANGE
 files = Unity/Assets/WolfArena/Scripts/Server/RoomTexts.cs
@@ -1383,8 +1390,9 @@ why = no wolf's pack
 [the match server's own data]
 do = KEEP
 files = server/match/**
-what = CARGO CAGE
-why = made from the old game's map by its program, and its tests' titles: the server sends the map's number, and the app has the name
+what = CARGO CAGE|GROZA(?= 0\.6 degrees at the hip)
+why = made from the old game's map by its program, and its tests' titles and notes: the server sends the map's and the gun's id, and
+  the app has the name
 
 [objects, classes and folders with the project's name]
 do = KEEP
