@@ -94,8 +94,10 @@ namespace WolfArena.UI
             Under(Team.Bar);
             Under(Voice);
             Link.GroupChanged += Team.OnGroupChanged;
+            Link.GroupChanged += Chat.WatchGroup;
             Link.StartLobby();
             Team.OnGroupChanged();          // (a group from before this lobby: back from a match)
+            Chat.WatchGroup();
             if (Restore()?.Notice == true)
                 welcomeDue = true;
         }
@@ -166,6 +168,7 @@ namespace WolfArena.UI
             Friends.Disconnect();
             Group.Disconnect();
             Link.GroupChanged -= Team.OnGroupChanged;
+            Link.GroupChanged -= Chat.WatchGroup;
             Profile.OnLobbyExit();
             Panel.Unbuild();
             Team.Unbuild();

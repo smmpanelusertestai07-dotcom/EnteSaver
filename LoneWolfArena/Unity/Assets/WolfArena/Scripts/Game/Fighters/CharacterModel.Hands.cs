@@ -787,6 +787,15 @@ namespace WolfArena.Game
             Playback.PlayLobby(cheer, Pcg32.Global);
         }
 
+        /// <summary>The player's thumb on him in the lobby (not in Godot): his head turns to `there`, a point in the world, at
+        /// once, and then he makes one of his small acts (CharacterClips.Answer). Returns whether an act comes.</summary>
+        public bool AnswerThumb(Vector3 there)
+        {
+            Vector3 way = there - transform.position;
+            way.y = 0f;
+            return Playback.Answer(way.sqrMagnitude < 1e-6f ? 0.0 : -Vector3.SignedAngle(transform.forward, way, Vector3.up) * Mathf.Deg2Rad);
+        }
+
         // _end_lobby()
         void EndLobby()
         {

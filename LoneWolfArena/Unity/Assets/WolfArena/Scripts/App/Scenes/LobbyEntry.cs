@@ -77,6 +77,7 @@ namespace WolfArena.App
         GameState watched;          // the GameState whose settings_changed the stage follows
         (int level, bool effects)? qualityOn;      // the graphics level and VISUAL EFFECTS ApplyQuality last set
         readonly HeroDrag drag = new HeroDrag();    // lobby.gd _input's drag (the lobby's and WARDROBE's)
+        readonly LobbyTap tap = new LobbyTap();     // ... and a tap on the hero
         int screenW, screenH;       // the screen's size the camera last followed (_on_viewport_resized)
 
         // In Start, not Awake: SceneEntry adds this component in its own Awake, when the scene's camera may not be
@@ -100,6 +101,7 @@ namespace WolfArena.App
             View.Lineup = Stage;                    // [sp-lineup] the group's line-up stands on this stage (lobby.gd show_group_members)
             Document.rootVisualElement.Add(View);
             View.Ready(UiRoot.CanvasSize(new Vector2(Screen.width, Screen.height)));
+            View.Dialogs.PagesFade = true;
             FirstMoment.OnPage(this, RoomPage);     // (START lies where the results' LOBBY was)
             screenW = Screen.width;
             screenH = Screen.height;
@@ -127,6 +129,7 @@ namespace WolfArena.App
             }
             Drag();
             Stage?.StepCamera(Time.unscaledDeltaTime);  // lobby.gd _process's camera move
+            Stage?.StepYard(Time.unscaledDeltaTime);
             View.Process(Time.unscaledDeltaTime);
         }
 
@@ -189,7 +192,8 @@ namespace WolfArena.App
         static bool Measuring() => Services.TryGet<AutoGraphics>(out var auto) && auto.AutoGraphicsPending;
 
         /// <summary>The page over the lobby that lets nothing of the stage through, null while the stage is seen: Plate, START's match card,
-        /// SETTINGS, a page of the dialogs' (which mark it "page"; a popup is none), PROFILE once it stands on its blurred picture
+        /// SETTINGS, a page of the dialogs' that fills the screen (LobbyDialogs.COVERS: a popup does not, nor do the friends' side
+        /// panel, the chat and the TEAM panel, beside which the yard goes on), PROFILE once it stands on its blurred picture
         /// of the lobby (LOW has none: the stage shines through its shade). Under WARDROBE and what opens over it the stage is
         /// seen. Allocates nothing.</summary>
         VisualElement Page()
@@ -202,7 +206,7 @@ namespace WolfArena.App
                 return null;
             if (View.FindSettings() is SettingsPanel settings)
                 return settings;
-            if (View.Dialogs.Modal is VisualElement modal && GV.Truthy(UiLayout.GetMeta(modal, "page")))
+            if (View.Dialogs.Modal is VisualElement modal && GV.Truthy(UiLayout.GetMeta(modal, LobbyDialogs.COVERS)))
                 return modal;
             for (int i = View.childCount - 1; i >= 0; i--)
                 if (string.Equals(View[i].name, "Profile", StringComparison.Ordinal))
@@ -224,6 +228,8 @@ namespace WolfArena.App
             StageCovered = cover;
             if (cover)
                 draws = (camera.cullingMask, camera.clearFlags, camera.backgroundColor);
+            else if (Page() == null)
+                Stage.ComeHome();           // (not in Godot: a page has closed, and the camera settles on the hero)
             (camera.cullingMask, camera.clearFlags, camera.backgroundColor) = cover ? (0, CameraClearFlags.SolidColor, Color.black) : draws;
         }
 
@@ -293,8 +299,31 @@ namespace WolfArena.App
 
         /// <summary>lobby.gd _input: a touch that starts in the drag zone (_in_drag_zone: WARDROBE's while it is open)
         /// with nothing open over the lobby (_modal_open) turns the hero as it moves (LobbyRules.TurnYaw), until it lifts;
-        /// the mouse does the same in the editor (HeroDrag).</summary>
-        void Drag() => Turn(drag.Poll(View));
+        /// the mouse does the same in the editor (HeroDrag). Not in Godot: a finger that only tapped him (LobbyTap) is answered
+        /// (LobbyStage.TouchHero), in the lobby itself, not in WARDROBE.</summary>
+        void Drag()
+        {
+            float dx = drag.Poll(View);
+            int finger = drag.Pointer;
+            float canvasPx = UiRoot.Scale(new Vector2(Screen.width, Screen.height));
+            if (tap.Step(finger, FingerAt(finger), canvasPx, Time.unscaledDeltaTime) && !Wardrobe.IsOpenOn(View))
+                Stage?.TouchHero(tap.At);
+            Turn(dx);
+        }
+
+        // where a finger, or the mouse, is now (screen pixels, y up)
+        static Vector2 FingerAt(int pointer)
+        {
+            if (pointer == HeroDrag.MOUSE)
+                return Input.mousePosition;
+            for (int i = 0; i < Input.touchCount; i++)
+            {
+                Touch t = Input.GetTouch(i);
+                if (t.fingerId == pointer)
+                    return t.position;
+            }
+            return Vector2.zero;
+        }
 
         /// <summary>The hero turned by a drag `dx` pixels across (0: nothing). [sp-lineup] Apart from Drag, so the menus
         /// tour's scripted finger, which Unity's Input never sees, turns him through the same code (MenusTour's

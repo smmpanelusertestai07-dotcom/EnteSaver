@@ -194,6 +194,40 @@ namespace WolfArena.Game.Tests
             }
         }
 
+        // While he stands, his arms are the stand's own; setting off they get a layer of their own over the legs' clips, and
+        // they lose it as he stops. Neither is seen: as the clips give them (the hold has not put the hands on the gun yet),
+        // no joint from the shoulder to the fingers does more in a picture than he does breathing.
+        [Test]
+        public void SettingOffAndStoppingHisArmsGoOnWhereTheyAre()
+        {
+            m.SetLoadout("weapon_ar");
+            Transform[] arms = Array.ConvertAll(new[] {
+                "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l", "index_01_l", "thumb_02_l",
+                "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r", "index_01_r", "thumb_02_r",
+            }, m.Bone);
+            Assert.That(arms, Has.None.Null);
+            Quaternion[] was = Array.ConvertAll(arms, b => b.localRotation);
+            double speed = 0.0;
+            for (int i = 0; i < 400; i++)
+            {
+                bool runs = i % 97 >= 40;                   // (each time at another breath)
+                speed = GMath.MoveToward(speed, runs ? FighterMotion.RUN_SPEED : 0.0, FighterMotion.ACCEL_FLOOR * Dt);
+                now += Dt;
+                m.Tick(new GVec2(0f, (float)speed), Stance.Stand, true, false, false, Dt);
+                m.SetAim(0f, Vector3.forward);
+                m.Animate((float)Dt);
+                m.EvaluateGraph();
+                for (int b = 0; b < arms.Length; b++)
+                {
+                    float turned = Quaternion.Angle(was[b], arms[b].localRotation);
+                    if (i > 0)
+                        Assert.That(turned, Is.LessThan(1f), "picture " + i + ": " + arms[b].name + " (degrees)");
+                    was[b] = arms[b].localRotation;
+                }
+                m.UpdateSkeleton();
+            }
+        }
+
         [Test]
         public void HoldingAGunAllocatesNothing()
         {

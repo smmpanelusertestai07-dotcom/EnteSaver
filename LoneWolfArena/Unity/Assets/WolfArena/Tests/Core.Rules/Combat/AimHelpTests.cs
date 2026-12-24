@@ -56,6 +56,8 @@ namespace WolfArena.Core.Rules.Tests
             {
                 Assert.That(ShareOfADrag(rate, 0.05, 0.0), Is.EqualTo(0.6).Within(0.02), $"{rate}: slow, on him");
                 Assert.That(ShareOfADrag(rate, 0.60, 0.0), Is.EqualTo(1.0).Within(0.02), $"{rate}: quick, on him");
+                Assert.That(ShareOfADrag(rate, 0.05, 0.28), Is.EqualTo(0.6).Within(0.02), $"{rate}: slow, at his arm");
+                Assert.That(ShareOfADrag(rate, 0.05, 0.36), Is.EqualTo(1.0).Within(1e-9), $"{rate}: slow, just beside his arm");
                 Assert.That(ShareOfADrag(rate, 0.05, 1.0), Is.EqualTo(1.0).Within(1e-9), $"{rate}: slow, a metre beside him");
             }
         }
@@ -214,18 +216,25 @@ namespace WolfArena.Core.Rules.Tests
         [Test]
         public void ACameraCloseBehindTheShoulderDoesNotJump()
         {
-            var s = new Stand(30.0);
-            s.Add(0.9, 1.5);
-            s.AimAt(0.0, 1.2, 1.5);
-            double yaw = s.Yaw, pitch = s.Pitch;
-            s.Fire(true);
-            for (int i = 0; i < 12; i++)
+            // (so close a turn moves the crosshair over him by a third of it: he is 6 degrees beside it, and 20 of the view away)
+            foreach (double rate in new[] { 20.0, 30.0, 60.0 })
             {
-                s.Picture();
-                Assert.That(Math.Abs(s.Yaw - yaw) / Deg, Is.LessThanOrEqualTo(10.0 + 1e-9));
-                Assert.That(Math.Abs(s.Pitch - pitch) / Deg, Is.LessThanOrEqualTo(10.0 + 1e-9));
-                yaw = s.Yaw;
-                pitch = s.Pitch;
+                var s = new Stand(rate);
+                Enemy m = s.Add(0.5, 1.5);
+                s.AimAt(0.0, 1.2, 1.5);
+                double yaw = s.Yaw, pitch = s.Pitch, most = 0.0;
+                s.Fire(true);
+                for (int i = 0; i < 12; i++)
+                {
+                    s.Picture();
+                    Assert.That(s.Help.Caught, Is.SameAs(m), $"{rate}");
+                    Assert.That(Math.Abs(s.Yaw - yaw) / Deg, Is.LessThanOrEqualTo(10.0 + 1e-9));
+                    Assert.That(Math.Abs(s.Pitch - pitch) / Deg, Is.LessThanOrEqualTo(10.0 + 1e-9));
+                    most = Math.Max(most, Math.Abs(s.Yaw - yaw) / Deg);
+                    yaw = s.Yaw;
+                    pitch = s.Pitch;
+                }
+                Assert.That(most, Is.EqualTo(10.0).Within(1e-9), $"{rate}: as far as one picture may turn it");
             }
         }
 
@@ -299,6 +308,24 @@ namespace WolfArena.Core.Rules.Tests
                     s.Where(0, out double side, out _);
                     Assert.That(-side, Is.EqualTo(9.2 / AimHelp.HOLD).Within(0.015), $"{rate}, {dist} m: just behind him");
                 }
+        }
+
+        [Test]
+        public void WhereThePlacesAreAPictureOldSomebodyWhoFallsIsAsNearAtEveryRate()
+        {
+            foreach (double rate in Rates)
+            {
+                var s = new Stand(rate) { Late = true };
+                Enemy m = s.Add(0.0, 8.0);
+                m.Over = 3.0;
+                s.AimAt(0.0, m.ChestY, 8.0);
+                s.Fire(true);
+                s.Run(0.3);
+                m.Vy = -4.0;
+                s.Run(0.5);
+                s.Where(0, out _, out double up);
+                Assert.That(up - m.ChestY, Is.EqualTo(4.0 / AimHelp.HOLD).Within(0.015), $"{rate}: just over him");
+            }
         }
 
         [Test]
@@ -760,6 +787,27 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void AFlickOfAnUnevenThumbIsTheSameFlick()
+        {
+            // (the touch screen and the pictures do not keep step: one picture gets more of the way, the next one less)
+            double Height(bool even)
+            {
+                var s = new Stand(120.0);
+                s.Add(0.0, 12.0);
+                s.AimAt(0.0, 1.0, 12.0);
+                s.Fire(true);
+                s.Run(0.3);
+                s.Finger(true);
+                for (int i = 0; i < 12; i++)
+                    s.Picture(0.0, -(even ? 0.35 : i % 2 == 0 ? 0.50 : 0.20) * s.Dt);
+                s.Where(0, out _, out double up);
+                return up;
+            }
+            Assert.That(Height(true), Is.GreaterThan(1.1), "up with the thumb");
+            Assert.That(Height(false), Is.EqualTo(Height(true)).Within(0.01));
+        }
+
+        [Test]
         public void AFlickThatStartsWithThePressGoesOntoTheHeadToo()
         {
             foreach (double rate in Rates)
@@ -1080,7 +1128,7 @@ namespace WolfArena.Core.Rules.Tests
             public double X, Z, Over;               // (Over: m the floor he stands on is higher)
             public bool Knocked, Hidden, Lies;
             public double Raised;                   // m one who lies holds his head up
-            public double Vx;                       // m/s along x (Stand.Late)
+            public double Vx, Vy;                   // m/s along x and up (Stand.Late)
 
             // his line, the chest's and the head's middle: upright, or along the x axis on the floor
             public double FeetX => Lies ? X - 1.1 : X;
@@ -1166,7 +1214,10 @@ namespace WolfArena.Core.Rules.Tests
                     return;
                 X += Vx * Dt;
                 foreach (Enemy m in Men)
+                {
                     m.X += m.Vx * Dt;
+                    m.Over += m.Vy * Dt;
+                }
             }
 
             void Flick()
@@ -1292,7 +1343,7 @@ namespace WolfArena.Core.Rules.Tests
                 double x = m.X - cx, z = m.Z - cz, flat = Math.Sqrt(x * x + z * z);
                 double hx = m.HeadX - cx, hy = m.HeadY - cy, headFlat = Math.Sqrt(hx * hx + z * z), hd = Math.Sqrt(headFlat * headFlat + hy * hy);
                 double toEye = (X - cx) * fx + (Eyes - cy) * fy - cz * fz;
-                double on = Late ? x + (m.Vx - Vx) * Dt : x, up = m.ChestY - cy;
+                double on = Late ? x + (m.Vx - Vx) * Dt : x, up = m.ChestY - cy, upOn = Late ? up + m.Vy * Dt : up;
                 var told = new AimHelp.Man
                 {
                     Who = m,
@@ -1313,7 +1364,7 @@ namespace WolfArena.Core.Rules.Tests
                     HeadFlat = headFlat,
                     Swing = GMath.Clampf(1.0 - Math.Max(toEye, 0.0) / Math.Max(hd, 0.5), 0.0, 1.0),
                     LeadYaw = Math.Atan2(-on, z) - Math.Atan2(-x, z),
-                    LeadPitch = Math.Atan2(up, Math.Sqrt(on * on + z * z)) - Math.Atan2(up, flat),
+                    LeadPitch = Math.Atan2(upOn, Math.Sqrt(on * on + z * z)) - Math.Atan2(up, flat),
                 };
                 Help.Tell(told, !m.Hidden);
             }

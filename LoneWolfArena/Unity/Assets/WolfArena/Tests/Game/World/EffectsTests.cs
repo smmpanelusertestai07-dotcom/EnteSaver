@@ -482,8 +482,10 @@ namespace WolfArena.Game.Tests.World
             });
         }
 
+        /// What is drawn of a flash is the game's own (Tools/ported_from/own_look.txt; MuzzleFlashTests): one star of its picture and not
+        /// four, by the gun's kind, turned and seen longer. Its place, its layer and its light are Godot's.
         [Test]
-        public void MuzzleFlash_IsGodots([Values] bool kept)
+        public void MuzzleFlash_IsWhereGodotsIs_WithItsLight([Values] bool kept)
         {
             EffectsRunner r = RunnerThat(kept);
             Effects.LoadTextures();
@@ -497,7 +499,7 @@ namespace WolfArena.Game.Tests.World
                     string what = "muzzle flash " + S(n++);
                     Effects.LightsEnabled = Bool(c["lights"]);
                     List<GameObject> first = Nodes(r);
-                    Effects.MuzzleFlash(ctx.transform, U(c["pos"]), U(c["dir"]), Bool(c["big"]));
+                    Effects.MuzzleFlash(ctx.transform, U(c["pos"]), U(c["dir"]), Bool(c["big"]) ? Effects.Flash.Big : Effects.Flash.Middle);
                     List<GameObject> made = Added(r, first);
                     List<object> nodes = Arr(c["nodes"]);
                     Check(made.Count == nodes.Count, what + ": " + S(made.Count) + " nodes, Godot's " + S(nodes.Count));
@@ -512,13 +514,9 @@ namespace WolfArena.Game.Tests.World
                         if (Str(g["class"]) == "MeshInstance3D")
                         {
                             MeshRenderer mr = go.GetComponent<MeshRenderer>();
-                            Check(mr != null && go.GetComponent<MeshFilter>().sharedMesh == Effects.Quad((Vector2)MeshSize(Str(g["mesh"]))),
-                                what + ": the quad " + Str(g["mesh"]));
-                            Check(mr != null && mr.sharedMaterial.name == Str(g["material"]), what + ": the material");
                             Check(mr != null && mr.shadowCastingMode == ShadowCastingMode.Off, what + ": no shadow");
-                            NearV(go.transform.lossyScale, V3(g["basis_lengths"]), what + ": no scale");
-                            // its roll is about its own front: Godot's basis Z stays as it was (Unity: minus its forward)
-                            NearV(-go.transform.forward, U(g["roll_axis"]), what + ": rolled about its front");
+                            // its turn is about its own front: Godot's basis Z stays as it was (Unity: minus its forward)
+                            NearV(-go.transform.forward, U(g["roll_axis"]), what + ": turned about its front");
                         }
                         else
                         {
@@ -536,28 +534,41 @@ namespace WolfArena.Game.Tests.World
                     }
                     double[] life = Lives(r, made);
                     for (int i = 0; i < nodes.Count; i++)
-                        Freed(life[i], Num(Obj(nodes[i])["life_s"]), what + " node " + S(i));
+                        if (Str(Obj(nodes[i])["class"]) != "MeshInstance3D")
+                            Freed(life[i], Num(Obj(nodes[i])["life_s"]), what + " node " + S(i));
                 }
             });
         }
 
         // ---------------------------------------------------------------- bursts
 
-        /// The bursts whose colour is the game's own and not Godot's (Tools/ported_from/own_look.txt): what a shield wall of sand
-        /// bags throws about and what a bullet throws up off concrete (nothing stands in the test's scene), drawn over what is
-        /// behind it. Everything else of them is Godot's: how many, how fast, how long.
-        static readonly Dictionary<string, Color[]> OwnColours = new Dictionary<string, Color[]>(StringComparer.Ordinal)
+        /// The bursts whose look is the game's own and not Godot's (Tools/ported_from/own_look.txt): what a shield wall of sand
+        /// bags throws about, what a bullet throws up off concrete (nothing stands in the test's scene) and an explosion's smoke, all
+        /// drawn over what is behind them; dust, smoke and fire are soft puffs where Godot's are boxes. By call, burst by burst,
+        /// the material: PUFFS is Godot's own, as puffs. Everything else of them is Godot's: how many, how fast, how big, how long.
+        static readonly Dictionary<string, string[]> OwnMaterials = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["impact"] = new[] { Effects.CHIP, Effects.DUST },
-            ["impact_floor"] = new[] { Effects.CHIP, Effects.DUST },
-            ["shield_hit"] = new[] { Effects.SAND },
-            ["shield_break"] = new[] { Effects.JUTE, Effects.DUST },
-            ["shield_form"] = new[] { Effects.WATER, Effects.WATER, Effects.WATER, Effects.DUST },
+            ["impact"] = new[] { Boxes(Effects.CHIP), Puffs(Effects.DUST) },
+            ["impact_floor"] = new[] { Boxes(Effects.CHIP), Puffs(Effects.DUST) },
+            ["shield_hit"] = new[] { Boxes(Effects.SAND) },
+            ["shield_break"] = new[] { Boxes(Effects.JUTE), Puffs(Effects.DUST) },
+            ["shield_form"] = new[] { Boxes(Effects.WATER), Boxes(Effects.WATER), Boxes(Effects.WATER), Puffs(Effects.DUST) },
+            ["explosion"] = new[] { Effects.PUFFS, Effects.PUFFS, Puffs(Effects.SMOKE) },
         };
 
+        static string Boxes(Color color, bool adds = false) => Effects.MatKey(color, adds, null, false);
+
+        static string Puffs(Color color) => Boxes(color) + Effects.PUFFS;
+
+        static bool IsSoft(string call, int i) => OwnMaterials.TryGetValue(call, out string[] own) && own[i].EndsWith(Effects.PUFFS, StringComparison.Ordinal);
+
         /// The material of a call's burst number i: Godot's, or the game's own.
-        static string BurstMaterial(string call, int i, string godots) =>
-            OwnColours.TryGetValue(call, out Color[] own) ? Effects.MatKey(own[i], false, null, false) : godots;
+        static string BurstMaterial(string call, int i, string godots)
+        {
+            if (!OwnMaterials.TryGetValue(call, out string[] own))
+                return godots;
+            return own[i] == Effects.PUFFS ? godots + own[i] : own[i];
+        }
 
         [Test]
         public void TheShieldWall_ThrowsSandDustAndWater_NoFrost()
@@ -570,8 +581,8 @@ namespace WolfArena.Game.Tests.World
                 Check(w.g >= w.b && w.b - w.r < 0.08f && w.g < 0.85f, Effects.ToHtml(w) + ": muddy water, not pale blue");
                 Dictionary<string, object> bursts = Obj(Golden["bursts"]);
                 foreach (object e in Arr(bursts["calls"]))
-                    if (OwnColours.TryGetValue(Str(Obj(e)["call"]), out Color[] own))
-                        Check(own.Length == Arr(Obj(e)["bursts"]).Count, Str(Obj(e)["call"]) + ": a colour for each burst");
+                    if (OwnMaterials.TryGetValue(Str(Obj(e)["call"]), out string[] own))
+                        Check(own.Length == Arr(Obj(e)["bursts"]).Count, Str(Obj(e)["call"]) + ": a look for each burst");
             });
         }
 
@@ -598,17 +609,16 @@ namespace WolfArena.Game.Tests.World
                 {
                     var want = new[]
                     {
-                        new[] { (Effects.SPARK, true) },
-                        new[] { (Effects.SPLINTER, false), (Effects.SAWDUST, false) },
-                        new[] { (Effects.CHIP, false), (Effects.DUST, false) },
+                        new[] { Boxes(Effects.SPARK, true) },
+                        new[] { Boxes(Effects.SPLINTER), Puffs(Effects.SAWDUST) },
+                        new[] { Boxes(Effects.CHIP), Puffs(Effects.DUST) },
                     };
                     for (int i = 0; i < props.Count; i++)
                     {
                         int first = r.Bursts.Count;
                         Effects.Impact(ctx.transform, props[i].transform.position + new Vector3(0f, 0.2f, -0.5f), Vector3.back);
                         string[] got = r.Bursts.Skip(first).Select(b => b.Material.name).ToArray();
-                        string[] should = want[i].Select(w => Effects.MatKey(w.Item1, w.Item2, null, false)).ToArray();
-                        Check(got.SequenceEqual(should), "cube " + S(i) + ": " + string.Join(", ", got) + ", wanted " + string.Join(", ", should));
+                        Check(got.SequenceEqual(want[i]), "cube " + S(i) + ": " + string.Join(", ", got) + ", wanted " + string.Join(", ", want[i]));
                     }
                     foreach (Color c in new[] { Effects.CHIP, Effects.SPLINTER, Effects.SAWDUST })
                         Check(c.r >= c.g && c.g > c.b && c.r < 0.8f, Effects.ToHtml(c) + ": stone and wood are warm, and not white");
@@ -619,6 +629,150 @@ namespace WolfArena.Game.Tests.World
                 foreach (GameObject p in props)
                     UnityEngine.Object.DestroyImmediate(p);
             }
+        }
+
+        /// Dust, smoke and fire have no edges: each piece is a round puff that faces the camera (the program moves its eight corners out
+        /// from its middle), grows, and thins out until nothing of it is left when its time is over, where a box went from one
+        /// picture to the next. Its corners stand close round it: none of it is cut off, and a phone draws little that is empty.
+        /// What is solid stays a box.
+        [Test]
+        public void DustSmokeAndFire_AreSoftPuffsThatGrowAndThinOut([Values] bool kept)
+        {
+            EffectsRunner r = RunnerThat(kept);
+            var puff = new List<Vector2>();
+            var uv = new List<Vector2>();
+            All(() =>
+            {
+                foreach ((string call, int soft) in OwnMaterials.Keys.SelectMany(c => Enumerable.Range(0, OwnMaterials[c].Length)
+                    .Where(i => IsSoft(c, i)).Select(i => (c, i))))
+                {
+                    int first = r.Bursts.Count;
+                    Call(call);
+                    List<EffectBurst> made = r.Bursts.Skip(first).ToList();
+                    for (int i = 0; i < made.Count; i++)
+                        Check(made[i].Puffs == IsSoft(call, i) && (int)made[i].Mesh.GetIndexCount(0) == made[i].Amount * (IsSoft(call, i) ? 18 : 36)
+                            && made[i].Material.GetFloat("_Billboard") > 1.5f == IsSoft(call, i),
+                            call + " burst " + S(i) + ": " + (IsSoft(call, i) ? "puffs, six triangles each" : "boxes"));
+                    EffectBurst b = made[soft];
+                    b.Mesh.GetUVs(0, uv);
+                    int[] drawn = b.Mesh.GetIndices(0);
+                    for (int k = 0; k < drawn.Length; k++)
+                        Check(drawn[k] / 8 == k / 18, call + ": a puff is drawn by its own corners");
+                    foreach (int of in new[] { 0, b.Amount - 1 })
+                    {
+                        // (from its middle, its radius 1)
+                        Vector2 Out(int corner) => uv[of * 8 + corner % 8] * 2f - Vector2.one;
+                        float area = 0f;
+                        for (int k = of * 18; k < of * 18 + 18; k += 3)
+                        {
+                            Vector2 p = Out(drawn[k]), q = Out(drawn[k + 1]) - p, s = Out(drawn[k + 2]) - p;
+                            area += Mathf.Abs(q.x * s.y - q.y * s.x) / 2f;
+                        }
+                        for (int c = 0; c < 8; c++)
+                            Check(Mathf.Abs(((Out(c) + Out(c + 1)) / 2f).magnitude - 1f) < 1e-4f, call + ": the side after corner " + S(c) + " touches it");
+                        Check(Mathf.Abs(area - 3.3137f) < 1e-3f, call + ": all of it is drawn, once: " + S(area));
+                    }
+                    const double frame = 1.0 / 60.0;
+                    r.Tick(frame);                          // (made in a frame's process: that frame's tick passes it by)
+                    float start = 0f, size = 0f, left = 1.0001f;
+                    for (int frames = 0; b.Showing; frames++)
+                    {
+                        b.Mesh.GetUVs(1, puff);
+                        Vector3[] at = b.Mesh.vertices;
+                        Bounds box = b.Mesh.bounds;
+                        if (frames == 0)
+                        {
+                            start = puff[0].x;
+                            Check(puff[0].y > 0.99f, call + ": whole at first");
+                        }
+                        Check(puff[0].x > size && puff[0].y < left, call + " frame " + S(frames) + ": wider and thinner than before");
+                        size = puff[0].x;
+                        left = puff[0].y;
+                        bool middles = true, within = true;
+                        for (int k = 0; k < b.Amount * 8; k++)
+                        {
+                            Vector3 middle = GodotVec.ToUnity(b.GodotPosition(k / 8)), reach = Vector3.one * (puff[k].x - 1e-4f);
+                            middles &= at[k] == middle && puff[k].x == puff[k / 8 * 8].x && puff[k].x > 0f && puff[k].y == left;
+                            within &= box.Contains(middle - reach) && box.Contains(middle + reach);
+                        }
+                        Check(middles, call + " frame " + S(frames) + ": every corner at its puff's middle, with its radius");
+                        Check(within, call + " frame " + S(frames) + ": all of it within the bounds");
+                        r.Tick(frame);
+                    }
+                    double last = 1.0 - frame / b.Lifetime;
+                    Check(left <= 1.0 - last * last + 1e-4, call + ": as good as gone in its last picture, " + S(left) + " is left");
+                    Check(size > 1.6f * start, call + ": grown from " + S(start) + " to " + S(size));
+                    for (int k = 0; k < 120; k++)
+                        r.Tick(frame);                      // (its timer: freed or kept; the call's other bursts too)
+                    Check(r.Bursts.Count == first, call + ": the runner let its bursts go");
+                }
+            });
+        }
+
+        /// A wall of sand bags comes up and breaks all along its width: its dust and its torn jute start all over it, evenly from one
+        /// end to the other however few there are, where the Godot game's came out of one point in its middle. Everything else still
+        /// starts at its burst's place.
+        [Test]
+        public void AWallsDustAndJute_StartAllAlongIt([Values(0, 3)] int level)
+        {
+            Effects.Configure(level, true);
+            EffectsRunner r = Runner;
+            Quaternion turned = GodotBasis.FromAxisAngle(Vector3.up, 0.7).ToUnity();
+            Vector3 at = U(3f, 0f, -5f), along = turned * Vector3.right, through = turned * Vector3.forward;
+            All(() =>
+            {
+                for (int k = 0; k < 2; k++)
+                {
+                    int first = r.Bursts.Count;
+                    if (k == 0)
+                        Effects.ShieldBreak(ctx.transform, at, turned);
+                    else
+                        Effects.ShieldForm(ctx.transform, at, turned);
+                    foreach (EffectBurst b in r.Bursts.Skip(first))
+                    {
+                        string what = (k == 0 ? "break: " : "form: ") + b.Material.name + ": ";
+                        Vector3 place = GodotVec.ToUnity(b.GodotOrigin);
+                        // (the frame it was made in has moved each piece on its way already)
+                        List<Vector3> starts = Enumerable.Range(0, b.Amount)
+                            .Select(i => GodotVec.ToUnity(b.GodotPosition(i) - b.GodotVelocity(i) * (float)b.Time)).ToList();
+                        if (b.Material.name == Boxes(Effects.WATER))
+                        {
+                            Check(starts.All(p => (p - place).magnitude < 1e-4f), what + "from its place");
+                            continue;
+                        }
+                        List<float> side = starts.Select(p => Vector3.Dot(p - at, along)).ToList();
+                        Check(side.Min() < -0.7f && side.Max() > 0.7f && side.Min() > -1.51f && side.Max() < 1.51f,
+                            what + "from " + S(side.Min()) + " to " + S(side.Max()) + " m along the wall");
+                        // (each in its own stretch of it: none crowds the middle)
+                        side.Sort();
+                        Check(Enumerable.Range(1, side.Count - 1).All(i => side[i] - side[i - 1] < 2f * 3f / side.Count + 1e-4f), what + "evenly");
+                        Check(starts.All(p => Math.Abs(Vector3.Dot(p - place, through)) < 1e-4f), what + "in its plane");
+                        Check(starts.All(p => p.y > 0f && p.y < 2f), what + "between the floor and its top");
+                    }
+                    for (int f = 0; f < 90; f++)
+                        r.Tick(1.0 / 60.0);
+                }
+            });
+        }
+
+        /// The program draws a puff as the burst counts on: moved out in view space by its radius, its edge at nothing and its middle
+        /// whole (Effects.PuffAlpha, its C# twin), times what is left of it.
+        [Test]
+        public void ThePuffsProgram_IsItsTwin()
+        {
+            string text = File.ReadAllText(Path.Combine(Application.dataPath, "WolfArena/Shaders/Resources/WorldEffect.shader"));
+            Assert.That(text, Does.Match(@"if \(_Billboard > 1\.5\)\s*\{[^}]*input\.uv \* 2\.0 - 1\.0\) \* \(near > 0\.0 \? input\.puff\.x : 0\.0\);"), "out from the middle by the radius");
+            string none = Effects.PUFF_NEAR_NONE.ToString("0.0", CultureInfo.InvariantCulture), all = Effects.PUFF_NEAR_ALL.ToString("0.0", CultureInfo.InvariantCulture);
+            Assert.That(text, Does.Contain("float near = saturate((-positionVS.z - " + none + ") / (" + all + " - " + none + "));"), "thinner close before the camera");
+            Assert.That(text, Does.Contain("output.left *= near;"), "and less of it is left there");
+            Assert.That(text, Does.Match(@"float soft = saturate\(1\.0 - dot\(p, p\)\);\s*albedo\.a \*= soft \* soft \* input\.left;"), "soft to the edge, and thinner");
+            Assert.That(Effects.PuffAlpha(new Vector2(0.5f, 0.5f)), Is.EqualTo(1f), "the middle");
+            Assert.That(Effects.PuffAlpha(new Vector2(1f, 0.5f)), Is.Zero, "the edge");
+            Assert.That(Effects.PuffAlpha(new Vector2(0f, 0f)), Is.Zero, "outside it");
+            Assert.That(Effects.PuffAlpha(new Vector2(0.75f, 0.5f)), Is.EqualTo(0.5625f).Within(1e-6f), "half way");
+            Assert.That(Effects.PuffNear(0.6f), Is.Zero, "nothing of it before the camera's glass");
+            Assert.That(Effects.PuffNear(1.05f), Is.EqualTo(0.5f).Within(1e-5f), "half of it at a metre");
+            Assert.That(Effects.PuffNear(1.5f), Is.EqualTo(1f).Within(1e-5f), "all of it from there on");
         }
 
         /// make_fx_dump.gd _bursts()'s calls, made with the port (Unity space).
@@ -1228,16 +1382,13 @@ namespace WolfArena.Game.Tests.World
         /// Godot's frame draws its transparency 0.5 as nothing), the muzzle flash's texture and the hit
         /// splash (mixed, its modulate) at one texel a pixel, each texel read from the PNG the port imports (the splash:
         /// the hud lane's copy; until the project has it, the texel Godot's import made, which the golden holds). Within
-        /// 1 byte; the muzzle flash within 3: Godot's import bleeds the colour of visible texels into texels of alpha
-        /// under 20 (process/fix_alpha_border), Unity's only into fully transparent ones (alphaIsTransparency), at most
-        /// 2.14 bytes in its additive blend. The PNG's texels against Godot's import's: the same alpha, and the same
-        /// colour wherever alpha is 20 or more.
+        /// 1 byte. The muzzle flash's picture is the game's own (Tools/art/make_pictures.py), so its samples are drawn with the
+        /// texels of Godot's import, which the golden holds. The splash's PNG against Godot's import: the same alpha, and the
+        /// same colour wherever alpha is 20 or more.
         [Test]
         public void EffectShader_IsGodotsFrame()
         {
             Dictionary<string, object> frame = Obj(Golden["frame"]);
-            Color32[] muzzle = PngTexels(Path.Combine(Application.dataPath, "WolfArena/Resources/Art/Textures/muzzle_flash.png"),
-                out int mw, out int mh);
             string splashPng = Path.Combine(Application.dataPath, "WolfArena/Resources/" + Effects.SplashTexture + ".png");
             int sw = 0, sh = 0;
             Color32[] splash = File.Exists(splashPng) ? PngTexels(splashPng, out sw, out sh) : null;
@@ -1267,10 +1418,10 @@ namespace WolfArena.Game.Tests.World
                 if (Effects.Adds(m) != (Str(p["blend"]) == "add"))
                     problems.Add(name + ": the blend");
                 string texture = p["texture"] as string;
-                Color32[] texels = texture == null ? null : sprite ? splash : muzzle;
-                int tw = sprite ? sw : mw, th = sprite ? sh : mh;
+                Color32[] texels = texture == null || !sprite ? null : splash;
+                int tw = sw, th = sh;
                 double[] bg = Nums(p["background"]);
-                int tolerance = name == "muzzle_black" ? 3 : 1;
+                const int tolerance = 1;
                 foreach (object e in Arr(p["samples"]))
                 {
                     double[] s = Nums(e);
@@ -1307,8 +1458,7 @@ namespace WolfArena.Game.Tests.World
             }
             Assert.That(compared, Is.GreaterThan(1000), "samples");
             TestContext.WriteLine(S(compared) + " samples, " + S(exact) + " exact, worst " + S(worst) + " byte(s); texels: "
-                + S(pngTexels) + " from the port's PNGs, " + S(godotTexels) + " from Godot's import"
-                + (godotTexels > 0 ? " (no " + Effects.SplashTexture + " in the project yet)" : ""));
+                + S(pngTexels) + " from the port's PNG, " + S(godotTexels) + " from Godot's import");
             Assert.IsEmpty(problems, string.Join("\n", problems.Take(40)));
         }
     }

@@ -477,6 +477,8 @@ namespace WolfArena.Net.Protocol.Tests.Social
             foreach (string q in NetChat.QUICK)
                 Assert.That(NetChat.Clean(q, NetChat.MATCH_MAX), Is.EqualTo(q), "the quick messages are clean chat text");
             Assert.That(NetChat.QUICK, Does.Contain("GG").And.Contain("REMATCH?"));
+            foreach (string q in NetChat.CHAT_QUICK)        // [Unity] the lobby's chat has its own
+                Assert.That(NetChat.Clean(q, NetChat.FRIEND_MAX), Is.EqualTo(q));
         }
 
         /// tests/net_feature_check.gd _friend_chat (4ee92fe): seal and open_message with two keys. (What Cloud does with a

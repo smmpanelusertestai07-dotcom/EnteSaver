@@ -388,7 +388,7 @@ namespace WolfArena.App.Tests
             var pages = new List<(string name, Action open)>
             {
                 ("SETTINGS", view.OpenSettings), ("PROFILE", view.OpenProfile), ("COINS", () => OpenCoins(view)),
-                ("ROOMS, FRIENDS and the chat", () => view.Dialogs.Host(new VisualElement())),
+                ("ROOMS", () => view.Dialogs.Host(new VisualElement())), ("FRIENDS", () => view.Dialogs.OpenPage("FRIENDS")),
                 ("SELECT MODE", view.Dialogs.SelectMode), ("HOW TO PLAY", view.Dialogs.HowToPlay),
             };
             foreach (var (name, open) in pages)
@@ -407,6 +407,214 @@ namespace WolfArena.App.Tests
                 yield return null;
                 Assert.That((entry.StageCovered, camera.cullingMask, camera.clearFlags), Is.EqualTo((false, all, CameraClearFlags.Skybox)),
                     name + " closed: the whole stage, in that frame");
+            }
+        }
+
+        /// <summary>The way back from a page that filled the screen: the page fades (it is closed at once, and what fades takes the
+        /// touches), the camera starts a little further back and settles on the hero. A popup's way back moves nothing.</summary>
+        [UnityTest]
+        public IEnumerator AfterAPageTheLobbyComesBackSoftly()
+        {
+            NewGame();
+            yield return LoadTheLobby();
+            Lobby view = entry.View;
+            LobbyStage stage = entry.Stage;
+            Transform camera = stage.Camera.transform;
+            Vector3 home = camera.position, look = stage.CameraToLook;
+            Quaternion way = camera.rotation;
+            view.Dialogs.Notice("A POPUP", "the lobby is seen round it");
+            yield return Seconds(2f * LobbyEntry.COVERED_AFTER_S);
+            view.GoBack();
+            yield return null;
+            Assert.That((stage.CameraMoving, view.Dialogs.Going), Is.EqualTo((false, (VisualElement)null)), "a popup is gone at once");
+            foreach (var (name, open) in new (string, Action)[] { ("FRIENDS", () => view.Dialogs.OpenPage("FRIENDS")), ("SETTINGS", view.OpenSettings) })
+            {
+                open();
+                yield return Until(() => entry.StageCovered, name + " covers the stage");
+                Assert.That(camera.position, Is.EqualTo(home), name);
+                view.GoBack();
+                Assert.That(view.Bare(), Is.True, name + " is closed at once");
+                Assert.That(view.Dialogs.Going, Is.Not.Null, name + " fades");
+                yield return null;
+                Assert.That(entry.StageCovered, Is.False, name + ": the stage is drawn under the fade");
+                Assert.That(stage.CameraMoving, Is.True, name);
+                float far = Vector3.Distance(camera.position, look) / Vector3.Distance(home, look);
+                Assert.That(far, Is.InRange(1f, 1f + LobbyStage.CAM_HOME + 1e-4f), name + ": the camera is a little further back");
+                Assert.That(Quaternion.Angle(camera.rotation, way), Is.LessThan(0.05f), name + ": and looks the same way");
+                if (view.Dialogs.Going != null)
+                    Assert.That(((VisualElement)view.panel.Pick(view.StartButton.worldBound.center)).name, Is.EqualTo("PageGoesOver"),
+                        name + ": no touch goes through it");
+                yield return Until(() => !stage.CameraMoving, name + ": the camera settles");
+                Assert.That(Vector3.Distance(camera.position, home), Is.LessThan(1e-4f), name);
+                Assert.That(Quaternion.Angle(camera.rotation, way), Is.LessThan(0.05f), name);
+                Assert.That(view.Dialogs.Going, Is.Null, name + " is gone");
+                Assert.That(view.Q("PageGoesOver"), Is.Null);
+            }
+        }
+
+        /// <summary>Alone in the lobby two empty places stand behind the hero, and a tap on one does what ADD does. None under
+        /// WARDROBE, none with a friend beside him, and none can be tapped while the TEAM box is open.</summary>
+        [UnityTest]
+        public IEnumerator AloneTwoEmptyPlacesStandBehindHim_ATapOnOneIsAdd()
+        {
+            NewGame();
+            yield return LoadTheLobby();
+            Lobby view = entry.View;
+            LobbyStage stage = entry.Stage;
+            var opened = new List<string>();
+            var was = LobbyHooks.OpenFriends;
+            LobbyHooks.OpenFriends = (_, kind) => opened.Add(kind);
+            try
+            {
+                view.Dialogs.CloseModal();          // (a first start: CHOOSE YOUR NAME lies over the lobby)
+                yield return null;
+                yield return null;
+                void Stand(bool there, bool taps, string when)
+                {
+                    Assert.That(stage.Places.activeInHierarchy, Is.EqualTo(there), when);
+                    foreach (UiButton b in view.EmptyPlaces)
+                        Assert.That(UiLayout.IsVisible(b), Is.EqualTo(taps), when + ": " + b.name);
+                }
+                Stand(true, true, "alone");
+                Assert.That(stage.Places.GetComponentsInChildren<Renderer>().Length, Is.EqualTo(3), "one draw a part for the two places");
+                Rect screen = view.worldBound;
+                for (int i = 0; i < 2; i++)
+                {
+                    UiButton b = view.EmptyPlaces[i];
+                    Rect at = b.worldBound;
+                    Assert.That(Mathf.Min(at.width, at.height), Is.GreaterThanOrEqualTo(UiKit.TOUCH_MIN), b.name + ": a finger's size: " + at);
+                    Assert.That(screen.Contains(at.min) && screen.Contains(at.max), Is.True, b.name + " is on the screen: " + at);
+                    Assert.That(at.center.x < screen.center.x, Is.EqualTo(i == 0), b.name);
+                    var over = view.panel.Pick(at.center) as VisualElement;
+                    Assert.That(over == b || b.Contains(over), Is.True, b.name + ": " + over?.name + " lies over it");
+                    b.EmitPressed();
+                }
+                view.AddButton.EmitPressed();
+                Assert.That(opened, Is.EqualTo(new[] { "online", "online", "online" }), "each as ADD");
+
+                view.Dialogs.OpenSizeBox(false);
+                yield return null;
+                yield return null;
+                Stand(true, false, "the TEAM box over ADD's place");
+                view.Dialogs.CloseSizeBox();
+                view.OpenWardrobe();
+                yield return null;
+                yield return null;
+                Stand(false, false, "WARDROBE");
+                Wardrobe.Find(view).Close();
+                yield return null;
+                yield return null;
+                Stand(true, true, "back from WARDROBE");
+                stage.ShowMembers(new List<(string id, int slot, string bundle)> { ("b", 0, "") });
+                yield return null;
+                yield return null;
+                Stand(false, false, "a friend beside him");
+                stage.ShowMembers(new List<(string id, int slot, string bundle)>());
+                yield return null;
+                yield return null;
+                Stand(true, true, "alone again");
+            }
+            finally
+            {
+                LobbyHooks.OpenFriends = was;
+            }
+        }
+
+        /// <summary>The thumb on the hero: his head turns to its side at once and an act of his follows; a tap beside him is
+        /// none on him.</summary>
+        [UnityTest]
+        public IEnumerator ATapOnTheHeroIsAnswered()
+        {
+            LobbyStage.NewHero = IntegrationHooks.NewLobbyHero;
+            NewGame();
+            yield return LoadTheLobby();
+            LobbyStage stage = entry.Stage;
+            var hero = (CharacterModel)stage.Hero;
+            yield return null;
+            Vector2 At(float right, float up) => stage.Camera.WorldToScreenPoint(new Vector3(right, LobbyStage.PODIUM_TOP + up, 0f));
+            foreach (var (right, up) in new[] { (0f, 1f), (0f, 1.75f), (0.3f, 1.2f), (-0.3f, 0.1f) })
+                Assert.That(stage.OnHero(At(right, up)), Is.True, "on him: " + right + " m right, " + up + " m up");
+            foreach (var (right, up) in new[] { (0.6f, 1f), (-0.6f, 1f), (0f, 2.1f), (0f, -0.2f) })
+                Assert.That(stage.OnHero(At(right, up)), Is.False, "beside him: " + right + " m right, " + up + " m up");
+            Assert.That(stage.TouchHero(At(0.7f, 1f)), Is.False);
+            Assert.That(hero.Playback.Acting, Is.False);
+            foreach (float right in new[] { -0.3f, 0.3f })
+            {
+                yield return Until(() => !hero.Playback.Acting && Mathf.Abs((float)hero.Playback.Look) < 0.01f, "he stands");
+                Transform head = hero.Bone("head") ?? hero.Bone("Head");
+                Vector3 nose = Quaternion.Inverse(head.rotation) * hero.transform.forward;       // (where he looks, in the bone's frame)
+                Assert.That(stage.TouchHero(At(right, 1.2f)), Is.True);
+                yield return Until(() => hero.Playback.Acting, "his act");
+                yield return null;
+                float turned = Vector3.SignedAngle(hero.transform.forward, Vector3.ProjectOnPlane(head.rotation * nose, Vector3.up), Vector3.up);
+                // (he faces the camera: what is right on the screen is at his left)
+                Assert.That(turned * right, Is.LessThan(0f), "his head turned to the thumb's side: " + turned + " degrees");
+                Assert.That(Mathf.Abs(turned), Is.InRange(5f, 60f));
+            }
+        }
+
+        /// <summary>The friends' side panel, the chat and the TEAM panel stand at one edge of the screen: the yard goes on beside
+        /// each of them, however long it is open.</summary>
+        [UnityTest]
+        public IEnumerator BesideAPanelAtTheScreensEdgeTheYardIsStillDrawn()
+        {
+            const string ME = "a", RAVI = "b";
+            var clock = new NetarenaHooksTests.StillClock();
+            var files = new NetarenaHooksTests.MemoryStore();
+            var log = new TestLines();
+            var game = new GameState(files, clock, null, log);
+            game.LoadAll();
+            Services.Register(game);
+            Services.Register<IClock>(clock);
+            Services.Register<IFileStore>(files);
+            Services.Register<ILog>(log);
+            game.Profile["friends"] = new GDict { [RAVI] = new GDict { ["name"] = "RAVI" } };
+            yield return LoadTheLobby();
+            Lobby view = entry.View;
+            Camera camera = entry.Stage.Camera;
+            int all = camera.cullingMask;
+            // (online, and its key lookup never ends: it opens no socket)
+            var cloud = new Net.Protocol.Cloud(null, clock, null, game, null, null)
+            {
+                MyId = ME, Status = "online", Restore = new RoomsIntegrationTests.LookupRunning(),
+                Group = new GDict
+                {
+                    ["gid"] = "g1", ["leader"] = ME,
+                    ["members"] = new List<object> { new GDict { ["id"] = ME, ["name"] = "NEO" }, new GDict { ["id"] = RAVI, ["name"] = "RAVI" } },
+                },
+            };
+            var chatWas = Net.Protocol.NetChat.Link;
+            Net.Protocol.NetChat.Link = new Net.Protocol.SocialLinks(game, () => cloud);
+            SocialLobby social = SocialOnLobby.Build(view, game, new CloudSocialLink(cloud));
+            try
+            {
+                var panels = new List<(string name, string layer, Action open)>
+                {
+                    ("the friends' side panel", "SocialPanel", () => social.Panel.Open("friends")),
+                    ("the chat with a friend", "ChatWindow", () => social.Chat.Open(RAVI, "RAVI", "")),
+                    ("the TEAM chat", "ChatWindow", () => social.Chat.OpenGroup()),
+                    ("the TEAM panel", "TeamPanel", () => social.Team.OpenPanel()),
+                };
+                foreach (var (name, layer, open) in panels)
+                {
+                    open();
+                    Assert.That(view.Dialogs.Modal?.Q(layer), Is.Not.Null, name + " is open");
+                    for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime)
+                    {
+                        yield return null;
+                        Assert.That((entry.StageCovered, camera.cullingMask, camera.clearFlags), Is.EqualTo((false, all, CameraClearFlags.Skybox)),
+                            name + ", open for " + t.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s");
+                    }
+                    view.GoBack();
+                    Assert.That(view.Bare(), Is.True, name + " closes");
+                }
+                social.Friends.Open("online");
+                yield return Until(() => entry.StageCovered, "the page FRIENDS fills the screen: the yard rests behind it");
+            }
+            finally
+            {
+                SocialOnLobby.Leave(social);
+                Net.Protocol.NetChat.Link = chatWas;
             }
         }
 

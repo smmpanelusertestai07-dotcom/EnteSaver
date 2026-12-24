@@ -233,6 +233,10 @@ namespace WolfArena.UI
         /// <summary>lobby.dialogs.refresh_size_box(): the mode card's TEAM box follows the group.</summary>
         public Action RefreshSizeBox;
 
+        /// <summary>JOIN on an invitation in a friend's chat (SocialChat.Ticket.cs; not in Godot): the room's ID and the password
+        /// that came with it ("" none).</summary>
+        public Action<string, string> JoinRoom;
+
         /// <summary>The voice pill's place under the hero (voice_buttons.gd _process): the camera's unproject_position of
         /// the hero's feet + LIFT in panel points, null when there is no camera or hero or the point is behind the camera.</summary>
         public Func<Vector2?> HeroScreenPoint;
@@ -283,8 +287,10 @@ namespace WolfArena.UI
         UiBox OpenModal(string title, float width = 980f, bool top = false);
 
         /// <summary>LobbyDialogs.Host: a layer the caller builds whole (the social panel), shown as the open popup (one
-        /// at a time, touches stop there); `back` is its own way back (null: it closes). Returns the modal.</summary>
-        VisualElement Host(VisualElement page, Action back = null);
+        /// at a time, touches stop there); `back` is its own way back (null: it closes). `covers`: it fills the whole screen
+        /// (LobbyDialogs.COVERS); the friends' side panel, the chat and the TEAM panel leave most of the yard in sight, so false
+        /// is what it is when nothing is said. Returns the modal.</summary>
+        VisualElement Host(VisualElement page, Action back = null, bool covers = false);
         SocialPage OpenPage(string title, bool sideTabs = true);
         void CloseModal();
         void Back();

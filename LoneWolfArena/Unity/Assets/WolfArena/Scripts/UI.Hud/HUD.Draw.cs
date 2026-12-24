@@ -846,7 +846,7 @@ namespace WolfArena.UI.Hud
                         low ? A(AMMO_LOW, o) : new Color(1f, 1f, 1f, (float)(0.92 * o)));
                 }
             }
-            // The small tiles in SWITCH's order (HudKit.CYCLE: the gun, the sidearm, the fists), a tap takes that weapon.
+            // The small tiles in their order (HudKit.CYCLE: the gun, the sidearm, the fists), a tap takes that weapon.
             // Each shows its silhouette: a gun with its rounds left (magazine and reserve) over a thin line, the fists with
             // the infinity sign; the one in hand has its rounds in the big panel, and here a teal line at its foot.
             for (int i = 0; i < 3; i++)

@@ -181,8 +181,8 @@
   {
    "key": "jugnu",
    "file": "jugnu.glb",
-   "triangles": 19992,
-   "vertices": 14680,
+   "triangles": 19700,
+   "vertices": 14560,
    "material": "M_Char_jugnu",
    "open_edges": 0,
    "double_sided": false,
@@ -227,8 +227,8 @@
   {
    "key": "koel",
    "file": "koel.glb",
-   "triangles": 19800,
-   "vertices": 14709,
+   "triangles": 19900,
+   "vertices": 14759,
    "material": "M_Char_koel",
    "open_edges": 0,
    "double_sided": false,

@@ -483,8 +483,11 @@ namespace WolfArena.Game
                         t = Math.Min(t, Math.Max(0.0, tree.ClipLength(c) - EndGap));
                     clipPlayables[c].SetTime(t);
                 }
+                // (his hands load the gun: CharacterModel.Reload.cs; and while he stands, the carry's arms are the stand's own,
+                // so that their layer rests: a clip less to sample for each man who stands)
+                bool stands = tree.ClipWeight(CharacterAnimTree.Idle) > 0.9999f;
                 for (int l = 1; l < CharacterAnimTree.LayerCount; l++)
-                    layerMixer.SetInputWeight(l, l == CharacterAnimTree.LayerReload ? 0f : tree.LayerWeight(l));      // (his hands load the gun: CharacterModel.Reload.cs)
+                    layerMixer.SetInputWeight(l, l == CharacterAnimTree.LayerReload || (stands && l == CharacterAnimTree.LayerCarry) ? 0f : tree.LayerWeight(l));
             }
             // the model's _process (the lobby's idle), then the AnimationPlayer's (Godot processes a parent first)
             if (Playback.InLobby)
