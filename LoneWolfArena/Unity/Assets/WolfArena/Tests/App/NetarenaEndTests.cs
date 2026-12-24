@@ -82,6 +82,7 @@ namespace WolfArena.App.Tests
         [SetUp]
         public void AMatchOnTheTestsSockets()
         {
+            FileJobs.AtOnce = true;             // (the seat's time in the file when Touch comes back: its store has no lock)
             Services.Reset();
             OnlineEnd.MatchNotice = new List<object>();
             game = new GameState(new NetarenaHooksTests.MemoryStore(), new NetarenaHooksTests.StillClock(), null, new NetarenaHooksTests.LinesLog());
@@ -119,6 +120,8 @@ namespace WolfArena.App.Tests
         [TearDown]
         public void NothingLeft()
         {
+            FileJobs.Wait();
+            FileJobs.AtOnce = false;
             NetarenaHooks.NewHud = null;
             OnlineEnd.MatchNotice = new List<object>();
             if (matchGo != null)

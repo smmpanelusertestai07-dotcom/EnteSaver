@@ -33,15 +33,17 @@ Where this port differs, and why:
     One who took the other's challenge and leaves before its match is there gives it back (Cloud.RefuseChallengeCode): the other
     reads COULD NOT REACH <NAME> and nobody's lobby is pulled into a match he left. Godot's session came within a second; a room on
     the match server takes a few.
-  THE MATCH CARD     PLAY AGAIN on the match server is a new search (Godot's was the same match again), so its card names nobody:
-    VS PLAYER, not the player of the match before (team_match's "vs" goes); a rematch's card names the opponent. The old match's
-    room is left first, then the card is up for its time, then the match scene.
+  THE MATCH CARD     a rematch's card names the opponent; the old match's room is left first, then the card is up for its time, then
+    the match scene. PLAY AGAIN on the match server is a new search (Godot's was the same match again) and has no card yet: the old
+    match's room is left and the player's lobby comes, whose own START goes by itself for what was played (MATCHING..., the time,
+    the X: Scripts/App/NetarenaHooks.cs NetarenaAgain). The card is that of the match the search finds.
   THE TITLE'S FADE   Godot's shader colours every pixel of VICTORY / DEFEAT / DRAW / INVALID; UI Toolkit colours a letter's four
     corners and blends between them. The corners get the straight ramp nearest to the shader's curve: the picture's letters are
     within 23 of 255 of the live game's formula at their edges, about 10 over a letter.
   PLAY AGAIN         stays where nobody can be asked: a DUO / SQUAD with strangers (Godot: only LOBBY after an all-human match),
-    a 1 vs 1 whose other phone was never heard in the talk room. A group's DUO / SQUAD has PLAY AGAIN TOGETHER (unity/sp-start),
-    now only as team_again_offered has it: everyone stayed, the match did not end by itself.
+    a 1 vs 1 whose other phone was never heard in the talk room; it goes to the lobby, whose search starts by itself. A group's
+    DUO / SQUAD has PLAY AGAIN TOGETHER (unity/sp-start), now only as team_again_offered has it: everyone stayed, the match did
+    not end by itself.
 
 Tests: Net.Protocol CloudMatchRematchTests (two phones in a talk room); UI.Tests ResultsRematchTests (two phones' results, frame by
 frame), ResultsScreenTests, ResultsServerAgainTests, ResultsSidesTests, GradientTextTests, RematchStackTests (two phones, a whole match and

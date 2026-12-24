@@ -91,8 +91,8 @@ namespace WolfArena.App
 
         /// PLAY AGAIN TOGETHER after `match` (OnlineRematch.Together): its seat came from this phone's lobby group (the
         /// group's DUO / SQUAD search, its DUEL or its own match: LobbyOnline.GroupSeat) and a lobby group still holds
-        /// this phone. A match played with others (a challenge, QUICK MATCH, a solo's search, a room, PLAY AGAIN's own
-        /// search) is PLAY AGAIN alone, whatever group the player is in when the results show.
+        /// this phone. A match played with others (a challenge, QUICK MATCH, a solo's search, also the one PLAY AGAIN starts
+        /// in the lobby, a room) is PLAY AGAIN alone, whatever group the player is in when the results show.
         public static bool GroupsMatch(OnlineMatch match) =>
             match != null && match.Search != null && Online != null && ReferenceEquals(match.Search, Online.GroupSeat) && InLobbyGroup();
 
