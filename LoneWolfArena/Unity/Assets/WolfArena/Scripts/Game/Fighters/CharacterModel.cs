@@ -527,6 +527,7 @@ namespace WolfArena.Game
         public void UpdateSkeleton()
         {
             FixToes();
+            LieOnFloor();
             CarryWeight();
             if (falling)
                 FallDown(poseDelta);
@@ -540,7 +541,10 @@ namespace WolfArena.Game
                 FitBody(Time.deltaTime);
             HoldGun();
             if (!falling)
+            {
                 HealHands();
+                ArmsOffFloor();
+            }
             if (ShouldersIn > 0f)
                 PagePose();
             OnSkeletonUpdated();

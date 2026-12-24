@@ -395,7 +395,7 @@ namespace WolfArena.Core.Rules.Character
             dead = Healing = jumped = false;
             ShowWeapon = wasFloor = true;
             loco = Velocity = GVec2.ZERO;
-            speed = crouchAmt = proneAmt = air = gunAir = healAmt = fistsAmt = sprintAmt = holdWeight = 0.0;
+            speed = crouchAmt = proneAmt = air = gunAir = healAmt = fistsAmt = sprintAmt = 0.0;
             carry = raiseRate = kick = aimKick = airTime = landLeft = proneUpUntil = nextFlinch = 0.0;
             raised = fwdSign = pitchScale = kneels = 1.0;
             lastStance = -1;

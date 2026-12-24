@@ -235,6 +235,102 @@ namespace WolfArena.Game.Tests
             Assert.That(low, Is.GreaterThan(-0.5f), change + ": cm the lowest joint is over the floor");
         }
 
+        static readonly Change[] LyingChanges =
+        {
+            new Change { Name = "a throw", Go = t => t.m.PlayThrow(), Hand = 16f },
+            new Change { Name = "a heal", Go = t => t.m.PlayHeal(true) },
+            new Change { Name = "a heal's end", Before = t => t.m.PlayHeal(true), Go = t => t.m.PlayHeal(false), Hand = 22f },
+            new Change { Name = "a shot after a heal", Before = t => t.m.PlayHeal(true), Go = t => { t.m.PlayHeal(false); t.m.RaiseGun(); }, Hand = 32f },
+            new Change { Name = "a reload", Go = t => t.m.PlayReload(1.6f) },
+            new Change { Name = "the sidearm", Go = t => t.m.PlaySwap("weapon_sidearm", 0.22f), Hand = 24f },
+            new Change { Name = "the gun again", Before = t => t.m.PlaySwap("weapon_sidearm", 0.22f), Go = t => t.m.PlaySwap(t.gun, 0.35f), Hand = 24f },
+            new Change { Name = "a throw with bare hands", Before = t => t.m.PlaySwap("", 0.2f), Go = t => t.m.PlayThrow(), Hand = 16f },
+            new Change { Name = "a punch", Before = t => t.m.PlaySwap("", 0.2f), Go = t => t.m.OnPunch() },
+            new Change { Name = "the other fist", Before = t => { t.m.PlaySwap("", 0.2f); t.m.OnPunch(); }, Go = t => t.m.OnPunch(), Hand = 22f },
+        };
+
+        static readonly string[] Arms =
+        {
+            "hand_l", "hand_r", "lowerarm_l", "lowerarm_r", "index_01_l", "index_01_r", "pinky_01_l", "pinky_01_r",
+        };
+
+        static IEnumerable<TestCaseData> WhatHeDoesLying()
+        {
+            foreach (Change c in LyingChanges)
+                foreach (string gun in new[] { "weapon_ar", "weapon_sniper", "weapon_pistol" })
+                    foreach (bool crawls in new[] { false, true })
+                        yield return new TestCaseData(c.Name, gun, crawls);
+        }
+
+        /// <summary>
+        /// Whatever a man who lies does with his hands, his head stays up where it is and his arms stay over the floor; he
+        /// throws over his shoulder, hits ahead of him, has the kit on the floor before him, and the gun goes to his back along
+        /// the floor. (The clips are a standing man's: they laid his face on the floor and a hand 20 to 48 cm into it.)
+        /// </summary>
+        [TestCaseSource(nameof(WhatHeDoesLying))]
+        public void LyingHisHeadStaysUpAndHisArmsOverTheFloor(string change, string weapon, bool crawls)
+        {
+            m.SetLoadout(gun = weapon);
+            Change c = Array.Find(LyingChanges, x => x.Name == change);
+            stance = Stance.Prone;
+            want = new Vector3(0f, 0f, crawls ? 0.7f : 0f);
+            Frames(1.0);
+            c.Before?.Invoke(this);
+            Frames(2.0);
+            Transform head = m.Bone("head"), left = m.Bone("hand_l"), right = m.Bone("hand_r"), shoulder = m.Bone("upperarm_r"), chest = m.Bone("spine_03");
+            Transform[] arms = Array.ConvertAll(Arms, m.Bone);
+            float rest = head.position.y, most = 0f, low = 9f, lowGun = 9f, up = 0f, ahead = 0f;
+            var was = new Vector3[4];
+            for (int i = 0; i <= 96; i++)
+            {
+                if (i == 1)
+                    c.Go(this);
+                if (i > 0)
+                    Frame();
+                Vector3 at = parent.transform.position;
+                for (int j = 0; j < arms.Length; j++)
+                {
+                    Vector3 p = arms[j].position - at;
+                    low = Mathf.Min(low, p.y * 100f);
+                    if (j >= was.Length)
+                        continue;
+                    if (i > 0)
+                        most = Mathf.Max(most, Vector3.Distance(p, was[j]) * 100f);
+                    was[j] = p;
+                }
+                if (m.Weapon != null)
+                    lowGun = Mathf.Min(lowGun, LowestOfTheGun() * 100f);
+                up = Mathf.Max(up, right.position.y - shoulder.position.y);
+                ahead = Mathf.Max(ahead, Mathf.Max(right.position.z, left.position.z) - chest.position.z);
+                Assert.That((head.position.y - rest) * 100f, Is.InRange(-6f, 8f), change + ": cm his head goes up, " + i + " pictures in");
+            }
+            string said = string.Format(CultureInfo.InvariantCulture, "the lowest of his arms {0:F1} cm over the floor, of the gun {2:F1}, {1:F1} cm in one picture at most", low, most, lowGun);
+            Debug.Log("WolfArena test: LYING " + change + " (" + weapon + (crawls ? ", crawling): " : "): ") + said);
+            Assert.That(low, Is.GreaterThan(1.5f), change + ": " + said);
+            Assert.That(lowGun, Is.GreaterThan(-3f), change + ": " + said);
+            Assert.That(most, Is.LessThan(c.Hand), change + ": " + said);
+            if (change.StartsWith("a throw", StringComparison.Ordinal))
+                Assert.That(up, Is.GreaterThan(0.2f), "over his shoulder");
+            if (change == "a punch" || change == "the other fist")
+                Assert.That(ahead, Is.GreaterThan(0.45f), "ahead of him");
+            if (change == "a heal")
+            {
+                Assert.That(left.position.z - chest.position.z, Is.GreaterThan(0.2f), "before him");
+                Assert.That(Vector3.Distance(right.position, left.position), Is.LessThan(0.32f), "both hands at the kit");
+            }
+        }
+
+        // its butt, its magazine, its muzzle or its grip
+        float LowestOfTheGun()
+        {
+            GunShape g = m.Shape;
+            Transform w = m.Weapon;
+            float y = Mathf.Min(w.position.y, w.TransformPoint(new Vector3(0f, g.BoreY, g.MuzzleZ)).y);
+            y = Mathf.Min(y, w.TransformPoint(new Vector3(0f, g.MagY, g.MagZ)).y);
+            y = Mathf.Min(y, w.TransformPoint(new Vector3(0f, g.ButtY - g.ButtHalf, -g.ButtBack)).y);
+            return Mathf.Min(y, w.TransformPoint(new Vector3(0f, g.ButtY + g.ButtHalf, -g.ButtBack)).y) - parent.transform.position.y;
+        }
+
         [Test]
         public void InAHealTheGunIsOnTheBackAndTheRightHandAtTheKit([Values("weapon_ar", "weapon_sniper", "weapon_groza")] string weapon)
         {
