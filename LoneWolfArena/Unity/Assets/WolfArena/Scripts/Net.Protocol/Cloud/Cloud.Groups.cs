@@ -53,6 +53,8 @@ namespace WolfArena.Net.Protocol
         /// where it was. Its own beat goes out at once. (missed: what they said meanwhile is lost, GroupAway.Missed.)
         void CameBack(long now, long gap, bool missed)
         {
+            if (missed)
+                codeTopic = "";                              // (a new line brings nothing yet: _tick_code listens for the GROUP CODE again)
             if (Grp.IsEmpty())
                 return;
             GDict seen = GrpTable("seen");

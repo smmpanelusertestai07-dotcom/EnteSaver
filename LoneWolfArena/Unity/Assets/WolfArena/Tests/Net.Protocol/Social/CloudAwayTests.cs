@@ -163,6 +163,26 @@ namespace WolfArena.Net.Protocol.Tests.Social
             }
         }
 
+        // ---------------------------------------------------------------- a team's GROUP CODE after its leader's line was lost
+
+        /// The leader's line was gone for a moment, with no team yet or one player in it: his code lets in on the new line too.
+        [Test]
+        public void AfterANewLineTheTeamsCodeStillLetsIn([Values] bool alone)
+        {
+            var p = new Party(false);
+            if (!alone)
+            {
+                p.Type(p.B);
+                p.R.Until(() => p.In(p.B) && p.Who(p.A) == "AB", 0.016, 300);
+            }
+            var line = p.A.Ws;
+            p.R.Cut(p.A);
+            p.R.Until(() => p.A.Ws != line && p.A.C.Connected, 0.05, 200);
+            p.R.Run(1.0);
+            p.Type(p.C);
+            p.R.Until(() => p.In(p.C) && p.Who(p.A) == (alone ? "AC" : "ABC"), 0.05, 160);
+        }
+
         // ---------------------------------------------------------------- the host in another app: the others keep their places
 
         [Test]

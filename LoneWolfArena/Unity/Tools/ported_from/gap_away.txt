@@ -25,3 +25,7 @@ Where this port differs, and why:
     not know the word passes it over. Shown as AWAY on the player's seat, in the TEAM panel and on his plate in the lobby (where his
     level or his mic is), and as the room's status line for its players: THE HOST IS IN ANOTHER APP (MAY BE, where the word was
     missed). Tests: CloudAwayTests.cs, RoomTextsTests.cs, Tests/UI/RoomAwayTests.cs, SocialAwayTests.cs, LobbyLineupTests.cs.
+  THE GROUP CODE ON A NEW LINE   A leader listens for the asks with his GROUP CODE on a topic that Godot's _on_connack leaves out
+    when it asks again for the others, and _tick_code asks for it only when the code changes: once his line had been lost, nobody got
+    into his team by its code any more. Here a new line asks for it again (Cloud.CameBack). Tests: CloudAwayTests
+    AfterANewLineTheTeamsCodeStillLetsIn.
