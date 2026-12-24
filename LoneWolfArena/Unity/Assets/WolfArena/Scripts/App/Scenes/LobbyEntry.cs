@@ -346,8 +346,12 @@ namespace WolfArena.App
             float dx = drag.Poll(View);
             int finger = drag.Pointer;
             float canvasPx = UiRoot.Scale(new Vector2(Screen.width, Screen.height));
-            if (tap.Step(finger, FingerAt(finger), canvasPx, Time.unscaledDeltaTime) && !Wardrobe.IsOpenOn(View))
-                Stage?.TouchHero(tap.At);
+            if (tap.Step(finger, FingerAt(finger), canvasPx, Time.unscaledDeltaTime))
+            {
+                Stage?.CutEntrance();
+                if (!Wardrobe.IsOpenOn(View))
+                    Stage?.TouchHero(tap.At);
+            }
             Turn(dx);
         }
 
@@ -371,7 +375,10 @@ namespace WolfArena.App
         void Turn(float dx)
         {
             if (dx != 0f && Stage != null)
+            {
+                Stage.CutEntrance();
                 Stage.TurnHero(LobbyRules.TurnYaw(LobbyStage.HeroYaw, dx, Screen.width));
+            }
         }
     }
 }

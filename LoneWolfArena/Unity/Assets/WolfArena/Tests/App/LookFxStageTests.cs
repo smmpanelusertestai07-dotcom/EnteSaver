@@ -4,6 +4,7 @@
 // Tests/Game/World/LookFxTests.cs.
 using System;
 using System.Collections;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -149,6 +150,28 @@ namespace WolfArena.App.Tests
             w.Wear(OURS);
             Assert.That(stage.Fx, Is.SameAs(fx), "none made twice");
             Assert.That(fx.Playing, Is.True, "looked at once more, it plays once more");
+        }
+
+        [Test]
+        public void AThumbThatTurnsHimEndsTheEntranceAtOnce()
+        {
+            Open(OURS);
+            Run(0.5f);
+            Assert.That(stage.Fx.Playing, Is.True);
+            var asleep = new GameObject("LobbyEntry");      // (not awake: it builds no lobby, only its own way for a drag is used)
+            asleep.SetActive(false);
+            asleep.transform.SetParent(parent.transform, false);
+            LobbyEntry entry = asleep.AddComponent<LobbyEntry>();
+            typeof(LobbyEntry).GetProperty(nameof(LobbyEntry.Stage)).SetValue(entry, stage);
+            MethodInfo turn = typeof(LobbyEntry).GetMethod("Turn", BindingFlags.Instance | BindingFlags.NonPublic);
+            float yaw = LobbyStage.HeroYaw;
+            turn.Invoke(entry, new object[] { 0f });
+            Run(LookFx.CUT_S + 0.05f);
+            Assert.That(stage.Fx.Playing, Is.True, "a thumb that lies still turns nothing and ends nothing");
+            turn.Invoke(entry, new object[] { 40f });
+            Assert.That(LobbyStage.HeroYaw, Is.Not.EqualTo(yaw), "he turns");
+            Run(LookFx.CUT_S + 0.05f);
+            Assert.That(stage.Fx.Playing, Is.False);
         }
 
         [Test]
