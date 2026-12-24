@@ -28,6 +28,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -42,6 +43,7 @@ EVERY_S = 60            # a line of the waiting
 LONGEST_S = 80 * 60     # the job's own limit is an hour, and it may wait for a machine first
 FIND_S = 120            # GitHub lists a run some seconds after its start
 RUNS = "repos/{owner}/{repo}/actions/workflows/%s/runs?event=workflow_dispatch&per_page=50" % WORKFLOW
+LAST_WORDS = 12         # so many lines of the lab's own words are printed when a phone brought nothing
 
 
 class No(Exception):
@@ -436,32 +438,54 @@ def wait(out):
         if minutes * 60 > LONGEST_S:
             raise No("it takes too long; lab.py wait --out %s goes on" % out)
         time.sleep(EVERY_S)
-    return fetch(out, run)
+    return fetch(out, run, notes["phones"].split(","))
 
 
-def fetch(out, run):
-    """The results of a run that is over: brought, opened and printed; 0 when every phone finished."""
-    found = [a for a in asked("repos/{owner}/{repo}/actions/runs/%s/artifacts" % run)["artifacts"] if a["name"] == ARTIFACT and not a.get("expired")]
+def what_the_job_said(run):
+    """Where the job stopped, and what stands on the run's page of it."""
+    for j in jobs(run):
+        if j["name"] == JOB:
+            for s in j.get("steps", []):
+                if s.get("conclusion") == "failure":
+                    say("the job stopped at: " + s["name"])
+            for note in asked("repos/{owner}/{repo}/check-runs/%s/annotations" % j["id"]):
+                say("  " + note.get("message", ""))
+
+
+def fetch(out, run, wanted):
+    """The results of a run that is over: brought, opened and printed; 0 when every phone that was asked for finished."""
+    found = [a["id"] for a in asked("repos/{owner}/{repo}/actions/runs/%s/artifacts" % run)["artifacts"] if a["name"] == ARTIFACT and not a.get("expired")]
     if not found:
-        for j in jobs(run):
-            if j["name"] == JOB:
-                for s in j.get("steps", []):
-                    if s.get("conclusion") == "failure":
-                        say("the job stopped at: " + s["name"])
-                for note in asked("repos/{owner}/{repo}/check-runs/%s/annotations" % j["id"]):
-                    say("  " + note.get("message", ""))
+        what_the_job_said(run)
         raise No("the run has no results")
-    with zipfile.ZipFile(io.BytesIO(gh("repos/{owner}/{repo}/actions/artifacts/%s/zip" % found[0]["id"]))) as z:
+    # (the newest, should the run have been tried again)
+    with zipfile.ZipFile(io.BytesIO(gh("repos/{owner}/{repo}/actions/artifacts/%s/zip" % max(found)))) as z:
         data, key = z.read("speedlab.data"), z.read("speedlab.key")
     folder = os.path.join(out, "results")
     unpack(data, key, os.path.join(out, "key"), folder)
     say("results: %s\n" % folder)
-    say("\n".join(report(folder)))
-    return 0 if all(p.result == "finished" for p in (Phone(*x) for x in phones(folder))) else 1
+    came = {name: Phone(name, path).result for name, path in phones(folder)}
+    if came:
+        say("\n".join(report(folder)))
+    said = [line for line in text(os.path.join(folder, "speedlab", "lab.txt")).splitlines() if line.strip()]
+    if set(wanted) - set(came):
+        say("\nof the phones without results:")
+        what_the_job_said(run)
+        say("\n".join("  " + line for line in said[-LAST_WORDS:]))
+    bad = []
+    for name in dict.fromkeys(wanted):
+        if name not in came:        # (the job's own line about it: left out, or nothing came back)
+            bad.append(next((line for line in reversed(said) if line.startswith(name + ": ")), name + ": no results"))
+        elif came[name] != "finished":
+            bad.append("%s: %s" % (name, came[name] or "it was cut off"))
+    if bad:
+        raise No("; ".join(bad))
+    return 0
 
 
 def unpack(data, key, private, folder):
-    """Opens what the job has packed: `key` opened with our private key opens `data`, a tar of the results."""
+    """Opens what the job has packed: `key` opened with our private key opens `data`, a tar of the results. The folder is new:
+    what an earlier fetch has brought goes."""
     word = openssl("pkeyutl", "-decrypt", "-inkey", private, "-pkeyopt", "rsa_padding_mode:oaep", data=key)
     # (the word goes over a pipe of its own: neither a file nor the list of processes has it)
     end, begin = os.pipe()
@@ -473,7 +497,8 @@ def unpack(data, key, private, folder):
         os.close(end)
     if run.returncode:
         raise No("the results do not open with this folder's key")
-    os.makedirs(folder, mode=0o700, exist_ok=True)
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder, mode=0o700)
     with tarfile.open(fileobj=io.BytesIO(run.stdout), mode="r:gz") as t:
         t.extractall(folder, filter="data")
 

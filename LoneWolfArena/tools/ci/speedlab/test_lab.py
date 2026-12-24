@@ -317,14 +317,15 @@ elif path.endswith("/runs/4711"):
     if text("breaks") and looks in (1, 2): no("error connecting to api.github.com")
     print(json.dumps({"id": RUN, "status": "completed" if looks > 2 else "in_progress", "conclusion": text("ends", "success") if looks > 2 else None}))
 elif path.endswith("/artifacts"):
-    print(json.dumps({"artifacts": [] if os.path.exists(there("nothing")) else [{"id": 5, "name": "speedlab-results", "expired": False}]}))
+    # (the older one is of the run's first try, before it was run again)
+    print(json.dumps({"artifacts": [] if os.path.exists(there("nothing")) else [{"id": i, "name": "speedlab-results", "expired": False} for i in (4, 5)]}))
 elif path.endswith("/check-runs/99/annotations"):
     print(json.dumps([{"annotation_level": "failure", "message": "the app could not be fetched"}]))
 elif path.endswith("/artifacts/5/zip"):
     start = json.loads(text("started"))["inputs"]
     script = '''
       set -euo pipefail; cd "$STANDIN"; rm -rf speedlab; mkdir -p speedlab/phones/p1-34-en-landscape/artifacts
-      cp -r "$SAMPLE" speedlab/phones/p1-34-en-landscape/artifacts/files; cat words > speedlab/lab.txt
+      [ -e no_phone ] || cp -r "$SAMPLE" speedlab/phones/p1-34-en-landscape/artifacts/files; cat words > speedlab/lab.txt
       printf '%s' "$KEY" | base64 -d > results_key; openssl rand -hex 32 > word
       tar -cz speedlab | openssl enc -aes-256-cbc -pbkdf2 -salt -pass file:word -out speedlab.data
       openssl pkeyutl -encrypt -pubin -inkey results_key -pkeyopt rsa_padding_mode:oaep -in word -out speedlab.key'''
@@ -442,6 +443,31 @@ class TheRun(unittest.TestCase):
         with open(os.path.join(self.out, "key"), "rb") as f:
             self.assertEqual(f.read(), key)
 
+    def test_a_phone_that_brought_nothing_is_named_with_the_reason(self):
+        self.github_is(words="ERROR: a word of the lab\np1: Android API 34\np2: left out: the lab has no such phone\np3: Android API 34\n"
+                             "p1: finished (12 files, 0.1 MB)\np3: no results\n")
+        code, said = self.lab("start", "--apk", self.apk, "--link-env", "SPEEDLAB_LINK", "--phones", "p1,p2,p3", "--out", self.out)
+        self.assertEqual(code, "NO: p2: left out: the lab has no such phone; p3: no results")
+        self.assertRegex(said, r"\nHIGH +25\.0 ", "the others' numbers are there")
+        self.assertIn("  ERROR: a word of the lab\n", said)
+
+    def test_a_visit_that_brought_no_phone_says_why(self):
+        self.github_is("no_phone", ends="failure", words="Uploading\nERROR: Not enough test quota to run the executions in this matrix..\np1: no results\n")
+        code, said = self.start()
+        self.assertEqual(code, "NO: p1: no results")
+        self.assertIn("the job stopped at: The phones", said)
+        self.assertIn("ERROR: Not enough test quota", said)
+
+    def test_a_phone_that_did_not_finish_is_named_in_the_last_line(self):
+        sample = os.path.join(self.dir, "sample")
+        shutil.copytree(SAMPLE, sample)
+        with open(os.path.join(sample, "result.txt"), "w", encoding="utf-8") as f:
+            f.write("not finished: round 1: the game died after 72 s\n")
+        with mock.patch.object(sys.modules[__name__], "SAMPLE", sample):
+            code, said = self.start()
+        self.assertEqual(code, "NO: p1: not finished: round 1: the game died after 72 s")
+        self.assertRegex(said, r"\nHIGH +25\.0 ")
+
     def test_a_broken_line_while_it_waits_is_no_end(self):
         self.github_is("breaks")
         code, said = self.start()
@@ -457,10 +483,11 @@ class TheRun(unittest.TestCase):
 
     def test_a_stopped_program_goes_on_with_its_run(self):
         self.assertEqual(self.start()[0], 0)
-        shutil.rmtree(os.path.join(self.out, "results"))
+        shutil.copytree(SAMPLE, os.path.join(self.out, "results", "speedlab", "phones", "p7-34-en-landscape"))
         code, said = self.lab("wait", "--out", self.out)
         self.assertEqual(code, 0, said)
         self.assertIn("BEST LEVEL", said)
+        self.assertNotIn("p7", said, "what an earlier fetch had brought does not stand among the new results")
         self.assertEqual(self.asked().count("/dispatches"), 1, "nothing is started a second time")
         self.assertIn("no run was begun", self.lab("wait", "--out", self.dir)[0])
 

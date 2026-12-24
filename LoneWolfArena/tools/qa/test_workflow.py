@@ -643,7 +643,10 @@ class SpeedLab(unittest.TestCase):
         self.assertRegex(table, r"\np1, round 2, warm +Maker Sample One +3906 MB +45\.0 \(44\) ")
         self.assertRegex(table, r"\nHIGH +25\.0 +80 +12\.0 +6\.0 +36\.0 +22\.5 ")
         with open(os.path.join(folder, "speedlab", "lab.txt"), encoding="utf-8") as f:
-            self.assertIn("Instrumentation testing complete.", f.read(), "the lab's own words come home with them")
+            words = f.read()
+        self.assertIn("Instrumentation testing complete.", words, "the lab's own words come home with them")
+        self.assertRegex(words, r"(?s)\np1: Android API 34\np2: Android API 34\n.*\np1: finished \(.*\)\np2: finished \(.*\)\n$",
+                         "and the job's own lines about each phone, which lab.py looks for when one has brought nothing")
 
     def test_what_a_run_says_when_something_is_wrong(self):
         inputs, app, driver, phones = "The inputs", "The app", "The driver", "The phones"

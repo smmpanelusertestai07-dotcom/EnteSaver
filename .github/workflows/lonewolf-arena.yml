@@ -494,8 +494,9 @@ jobs:
           gcloud config set project "$PROJECT" --quiet >> "$L" 2>&1 || no "the lab does not know its project"
           gcloud services enable testing.googleapis.com toolresults.googleapis.com --quiet >> "$L" 2>&1 || true   # (they are on since the first visit)
           gcloud firebase test android models list --format=json > "$R/models.json" 2>> "$L" || no "the lab does not say which phones it has"
+          # (what is said here of each phone goes home too: lab.py looks for it when a phone has brought nothing)
           J=LoneWolfArena/tools/ci/speedlab/job.py
-          python3 "$J" phones "$R/models.json" "$PHONES" "$RUNNER_TEMP/game.txt" "$RUNNER_TEMP/devices.txt"
+          python3 "$J" phones "$R/models.json" "$PHONES" "$RUNNER_TEMP/game.txt" "$RUNNER_TEMP/devices.txt" | tee -a "$L"
           devices=()
           while read -r device; do devices+=(--device "$device"); done < "$RUNNER_TEMP/devices.txt"
           NAME="speedlab-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
@@ -522,7 +523,7 @@ jobs:
             # (without the apps, which lie there too)
             gsutil -m -q rsync -r -x '.*\.apk$' "gs://$BUCKET/$NAME" "$R/phones" >> "$L" 2>&1 || echo "not every file came back"
           fi
-          python3 "$J" done "$R/phones" "$RUNNER_TEMP/devices.txt"
+          python3 "$J" done "$R/phones" "$RUNNER_TEMP/devices.txt" | tee -a "$L"
 
       - name: The results, encrypted
         if: always()
