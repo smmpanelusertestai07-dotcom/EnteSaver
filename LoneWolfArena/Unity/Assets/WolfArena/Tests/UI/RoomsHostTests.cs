@@ -1305,6 +1305,104 @@ namespace WolfArena.UI.Tests
             Assert.That(Shown(view).Page, Is.EqualTo("room"));
         }
 
+        /// <summary>A server that takes every call (POST /v1/adult: the player's YES).</summary>
+        sealed class TakesAll : IHttp
+        {
+            public readonly List<string> Sent = new List<string>();
+
+            public void Send(HttpReq req, System.Action<HttpResp> done)
+            {
+                Sent.Add(req.Method + " " + req.Url.Substring(ServerApi.BaseUrl().Length));
+                done(new HttpResp { Code = 200, Body = System.Text.Encoding.UTF8.GetBytes("{\"ok\":true}") });
+            }
+        }
+
+        /// <summary>The game's server, whose owner has asked that paid rooms are for players of 18 or older.</summary>
+        ServerApi AdultServer(TakesAll http)
+        {
+            var api = new ServerApi(http, clock, new FakeFiles(), game, log) { Cloud = new MoneyPhone() };
+            api.SetCfg(ServerApi.CleanCfg(new GDict { ["adult_only"] = true }));
+            Services.Register(api);
+            return api;
+        }
+
+        /// <summary>The question in the lobby's own frame, in the page's place, with the list behind it live.</summary>
+        static VisualElement AdultAsked(Lobby view)
+        {
+            VisualElement q = view.Dialogs.Modal;
+            Assert.That(q?.Q("AdultAsk"), Is.Not.Null, "ARE YOU 18 OR OLDER?");
+            Assert.That(q.Q<Label>("Title").text, Is.EqualTo(CoinsTexts.ADULT_ASK));
+            Assert.That(q.Q<Label>("AdultWhy").text, Is.EqualTo(CoinsTexts.AdultWhy("paid")));
+            Assert.That(q.Q<RoomsScreen>("RoomsScreen"), Is.Null, "one popup stack");
+            Assert.That(UiLayout.HasMeta(q, "rooms_live"), Is.True, "the list behind it stays live");
+            Assert.That(view.Query("Modal").ToList().Count, Is.EqualTo(1));
+            return q;
+        }
+
+        /// <summary>ARE YOU 18 OR OLDER? (Tools/ported_from/gap_doors.txt) before a PAID CUSTOM room's JOIN (RoomsHost.EnvFor's AskAdult): the
+        /// coins lane's question in the lobby's own frame; NO and the phone's back open the list again with nothing sent; YES goes to the
+        /// server and leads to the ENTRY FEE.</summary>
+        [Test]
+        public void APaidRoomAsksForEighteenFirstInTheLobbysFrame()
+        {
+            var view = Make();
+            var http = new TakesAll();
+            ServerApi api = AdultServer(http);
+            var real = new ServerRoomsAdapter(api);
+            server.AdultAsked = real.AsksAdult();
+            Assert.That(server.AdultAsked, Is.True);
+            GDict pc = PaidRoom("444444", 20);
+            server.Open.Add(pc);
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            s.Flow.JoinPaid(pc);
+            AdultAsked(view).Q<UiButton>("AdultNo").EmitPressed();
+            Assert.That(Shown(view), Is.SameAs(s), "NO: the list again");
+            s.Flow.JoinPaid(pc);
+            AdultAsked(view);
+            view.GoBack();
+            Assert.That(Shown(view).Page, Is.EqualTo("rooms"), "the phone's back: the list again");
+            Assert.That(http.Sent, Has.None.EqualTo("POST /v1/adult"));
+
+            s.Flow.JoinPaid(pc);
+            VisualElement q = AdultAsked(view);
+            server.AdultAsked = false;              // (as the adapter says once the server has it: below)
+            q.Q<UiButton>("AdultYes").EmitPressed();
+            Assert.That(http.Sent, Has.Exactly(1).EqualTo("POST /v1/adult"));
+            Assert.That(real.AsksAdult(), Is.False);
+            Assert.That(view.Dialogs.Modal.Q("FeeHead"), Is.Not.Null, "YES: the ENTRY FEE, with no second JOIN");
+            Assert.That(server.Calls, Has.None.StartsWith("pay:"));
+            view.Dialogs.Modal.Q<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(server.Calls, Does.Contain("pay:t444444"));
+            Assert.That(Shown(view).Page, Is.EqualTo("room"));
+        }
+
+        /// <summary>INVITE ALL ONLINE the server refuses because it has no YES of this account (403 "adult"): the question in the page's
+        /// place; NO: the room's page, to be tapped again; YES: the invites go with no second tap.</summary>
+        [Test]
+        public void InviteAllAsksForEighteenWhenTheServerDoes()
+        {
+            InMyRoom();
+            server.RoomPaidNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host", ["tid"] = "t1" };
+            server.NextInvite = new ServerReply { Err = ServerApi.ADULT_ERR, Code = 403 };
+            var view = Make();
+            var http = new TakesAll();
+            AdultServer(http);
+            view.OpenFriends("rooms");
+            UiButton Invite() => Shown(view).Q<UiButton>("RoomInviteAll");
+            Invite().EmitPressed();
+            AdultAsked(view).Q<UiButton>("AdultNo").EmitPressed();
+            Assert.That((Shown(view).Page, Invite().text, Invite().Disabled), Is.EqualTo(("room", "INVITE ALL ONLINE", false)), "NO: the room's page");
+            Assert.That(http.Sent, Has.None.EqualTo("POST /v1/adult"));
+            Invite().EmitPressed();
+            VisualElement q = AdultAsked(view);
+            server.NextInvite = new ServerReply { Ok = true };
+            q.Q<UiButton>("AdultYes").EmitPressed();
+            Assert.That(http.Sent, Has.Exactly(1).EqualTo("POST /v1/adult"));
+            Assert.That((Shown(view).Page, Invite().text), Is.EqualTo(("room", "INVITED")));
+            Assert.That(server.Calls.FindAll(c => c == "invite_all").Count, Is.EqualTo(3));
+        }
+
         /// <summary>audit_money F10 (lobby_friends.gd join_paid: LobbyCoins.not_enough): a PAID CUSTOM room's JOIN with too few
         /// coins gives the coins lane's NOT ENOUGH COINS in the lobby's own frame; CANCEL opens the list again; ADD COINS opens
         /// COINS in the same stack.</summary>

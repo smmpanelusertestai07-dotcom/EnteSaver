@@ -7,6 +7,7 @@ using System.Globalization;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Save;
 
 namespace WolfArena.UI
 {
@@ -319,15 +320,9 @@ namespace WolfArena.UI
             }
         }
 
-        /// <summary>mode_help.gd _score_box: "A score plate: a box in the side's colour with the rounds won."</summary>
-        static void ScoreBox(ICanvas2D ci, Vector2 c, int n, Color col, double sz = 46.0)
-        {
-            Vector2 box = V(sz, sz * 0.8);
-            ci.DrawRect(new Rect(c - box * 0.5f, box), col);
-            HudDraw.Text(ci, NUMBERS[n], c, (int)(sz * 0.6), Color.white, 1, 2, "number");
-        }
+        static readonly string FIRST_TO = GStr.Format("FIRST TO %d", (long)GameState.ROUNDS_TO_WIN);
 
-        // mode_help.gd _pic_duel
+        // mode_help.gd _pic_duel, with the match's own score strip in place of his two boxes (Tools/ported_from/look.txt)
         static void PicDuel(ICanvas2D ci, Vector2 s)
         {
             double sx = s.x, sy = s.y;
@@ -335,18 +330,9 @@ namespace WolfArena.UI
             Fighter(ci, V(sx * 0.3, g), sy * 0.56, HudDraw.BLUE, 1);
             Fighter(ci, V(sx * 0.7, g), sy * 0.56, HudDraw.ORANGE, -1);
             HudDraw.Text(ci, "VS", V(sx * 0.5, g - sy * 0.3), (int)(sy * 0.14), UiKit.ACCENT, 1, 4, "heavy");
-            // The score bar: 3 : 4, first to 5.
-            double cy = sy * 0.14;
-            ScoreBox(ci, V(sx * 0.42, cy), 3, HudDraw.BLUE);
-            ScoreBox(ci, V(sx * 0.58, cy), 4, HudDraw.ORANGE);
-            HudDraw.Text(ci, "OBJECTIVE: 5", V(sx * 0.5, cy), 15, Color.white, 1, 2, "bold");
-            for (int i = 0; i < 5; i++)
-            {
-                bool onL = i < 3;
-                bool onR = i < 4;
-                ci.DrawCircle(V(sx * 0.42 - 44 - i * 16, cy), 5f, onL ? HudDraw.BLUE : new Color(1f, 1f, 1f, 0.2f), true, -1f, true);
-                ci.DrawCircle(V(sx * 0.58 + 44 + i * 16, cy), 5f, onR ? HudDraw.ORANGE : new Color(1f, 1f, 1f, 0.2f), true, -1f, true);
-            }
+            // The score strip: 3 rounds to 4, first to 5.
+            HudDraw.StripPicture(ci, new Rect(V(sx * 0.5 - 180.0, sy * 0.05), new Vector2(360f, 52f)), "1:05", 3, 4, GameState.ROUNDS_TO_WIN);
+            HudDraw.Text(ci, FIRST_TO, V(sx * 0.5, sy * 0.05 + 70.0), 16, UiKit.TEXT, 1, 2, "bold");
             HudDraw.Text(ci, "YOU", V(sx * 0.3, g + 0.0 - sy * 0.62), 16, UiColor.Lightened(HudDraw.BLUE, 0.3f), 1, 2, "heavy");
             HudDraw.Text(ci, "THEM", V(sx * 0.7, g - sy * 0.62), 16, UiColor.Lightened(HudDraw.ORANGE, 0.2f), 1, 2, "heavy");
         }
@@ -367,7 +353,7 @@ namespace WolfArena.UI
                 HudDraw.Text(ci, NUMBERS[i + 1], c, 15, Color.white, 1, 0, "number");
             }
             ci.DrawRect(new Rect(V(sx * 0.22 + 4 * 46.0 - 21, sy * 0.14 - 21), new Vector2(46f + 42f, 42f)), UiKit.ACCENT, false, 2.5f);
-            // Four gun cards: one picked (yellow), one resting with the clock and its rounds.
+            // Four gun cards: one picked (teal), one resting with the clock and its rounds.
             double cw = sx * 0.15;
             double ch = sy * 0.36;
             for (int i = 0; i < 4; i++)

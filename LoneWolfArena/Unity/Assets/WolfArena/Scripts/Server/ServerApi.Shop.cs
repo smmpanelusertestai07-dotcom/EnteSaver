@@ -341,6 +341,7 @@ namespace WolfArena.Server
                     if (state == "paid")
                     {
                         n += 1;
+                        boughtMs = clock.TicksMs;    // (its words stand over the lobby from now on: CodeWaits)
                         CoinsAdded?.Invoke(coins >= 0 ? coins : GV.Int(o["coins"]));
                     }
                 }

@@ -292,9 +292,7 @@ namespace WolfArena.Server
             // without keeping them, once their switch is on (IntegrityReport.SEND_SIGNALS: off until the owner approves
             // the Privacy Notice's words for them); none in the Editor, the tests and test builds (Diag/IntegritySignals.cs).
             // wa-api's askOfBody reads only the fields it knows.
-            string integrity = IntegrityReport.Text();
-            if (integrity != "")
-                body["integrity"] = integrity;
+            IntegrityReport.AddTo(body);
             int mine = search;
             State = MatchSearchState.Asking;
             Asks++;

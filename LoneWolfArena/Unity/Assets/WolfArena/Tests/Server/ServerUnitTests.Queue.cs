@@ -50,7 +50,10 @@ namespace WolfArena.Server.Tests
             var api = new ServerApi(http, clock, files, game, log) { Cloud = cloud, RecoveryPath = RECOVERY_TEST, BonusPath = BONUS_TEST };
             api.ShownForTests = shownServer ? (System.Func<bool>)(() => shown) : () => false;
             if (!cfg)
+            {
+                api.SetCfg(ServerApi.DefaultCfg());      // (the built-in ones, as the server said them: gap_doors.txt)
                 api.CfgT = 1.0e9;
+            }
             api.OrdersChecked = true;
             api.InTree = false;
             return api;

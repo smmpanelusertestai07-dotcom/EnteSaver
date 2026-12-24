@@ -61,10 +61,10 @@ namespace WolfArena.Server
             return new ServerReply { Ok = false, Data = r.Data, Err = OTHER_APP, Code = r.Code };
         }
 
-        /// POST /v1/t/create (the host's CREATE ROOM with a fee): {code, name, size, fee, rules, public, pw}, and the app
-        /// ("app": APP, [sp-coins]). On ok the challenge is this phone's (Paid, role host; its fee is paid), then
-        /// done(reply); an ok without the challenge's tid is done as no answer (Ok false, "net"). A value of `info` Godot
-        /// stops on reads as its default (said once).
+        /// POST /v1/t/create (the host's CREATE ROOM with a fee): {code, name, size, fee, rules, public, pw}, the app ("app":
+        /// APP, [sp-coins]) and a release build's report, as a match ticket's ask has it (IntegrityReport.AddTo). On ok the
+        /// challenge is this phone's (Paid, role host; its fee is paid), then done(reply); an ok without the challenge's tid is
+        /// done as no answer (Ok false, "net"). A value of `info` Godot stops on reads as its default (said once).
         public void CreateChallenge(GDict info, Action<ServerReply> done = null)
         {
             info = info ?? new GDict();
@@ -83,6 +83,7 @@ namespace WolfArena.Server
                 ["code"] = code, ["name"] = name, ["size"] = size, ["fee"] = fee, ["rules"] = GStr.Length(rules) <= RULES_MAX ? rules : "",
                 ["public"] = isPublic, ["pw"] = pw, ["app"] = APP,   // [sp-coins] the paid rooms across apps
             };
+            IntegrityReport.AddTo(body);
             PaidAsked();
             Request("POST", "/v1/t/create", body, r =>
             {
@@ -106,9 +107,9 @@ namespace WolfArena.Server
         }
 
         /// POST /v1/t/<tid>/join (a player's JOIN on a paid room, after the fee was confirmed) with the app (APP, [sp-coins];
-        /// Godot's body is {}; a room of the other app: Err OTHER_APP and nothing kept): on ok the challenge is
-        /// this phone's (Paid, role player), then done(reply); the Cloud join comes after it. A value of `card` Godot
-        /// stops on reads as its default (said once).
+        /// a room of the other app: Err OTHER_APP and nothing kept) and a release build's report, as a match ticket's ask has it
+        /// (IntegrityReport.AddTo); Godot's body is {}. On ok the challenge is this phone's (Paid, role player), then
+        /// done(reply); the Cloud join comes after it. A value of `card` Godot stops on reads as its default (said once).
         public void JoinChallenge(GDict card, Action<ServerReply> done = null)
         {
             card = card ?? new GDict();
@@ -117,7 +118,7 @@ namespace WolfArena.Server
             SayOdd(ref joinOddSaid, "join_challenge: the card's ", odd);
             KeepIn(tid);
             PaidAsked();
-            Request("POST", "/v1/t/" + tid + "/join", new GDict { ["app"] = APP }, r =>   // [sp-coins] the app
+            Request("POST", "/v1/t/" + tid + "/join", IntegrityReport.AddTo(new GDict { ["app"] = APP }), r =>   // [sp-coins] the app
             {
                 r = OtherAppRead(r);                // [sp-coins]
                 PaidAnswered(r);

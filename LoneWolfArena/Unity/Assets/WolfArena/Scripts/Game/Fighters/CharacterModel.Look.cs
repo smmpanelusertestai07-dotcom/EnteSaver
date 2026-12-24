@@ -403,8 +403,7 @@ namespace WolfArena.Game
 
         static void SetScissor(Material m, bool on, float threshold)
         {
-            m.SetFloat("_AlphaClip", on ? 1f : 0f);
-            m.SetFloat("_Cutoff", threshold);
+            MapMaterials.SetCutOut(m, on, threshold);
             m.renderQueue = on ? (int)RenderQueue.AlphaTest : (int)RenderQueue.Geometry;
             m.SetOverrideTag("RenderType", on ? "TransparentCutout" : "Opaque");
         }

@@ -69,17 +69,44 @@ scripts/perf_governor.gd 524c5cd 48db2df   sp-fixnow (R6-2, weak phones): the 3D
   PhoneHoldsTests.cs, ArenaLookRulesTests.cs (TheBigShadowIsExtremesOnAPhoneThatHoldsIt), SunShadowTests.cs,
   PerfGovernorTests.cs (TheSunsShadowMapIsTheMatchsAndEachAssetGetsItsOwnBack), MatchSetupTests.cs, ProjectSetupTests.cs
   speed, the lamps of an object (23 Dec): Godot's project.godot gives an object up to four lamps of a kind on every level, each
-  worked out for every pixel of it. Here a match's levels have a most of lamps besides the sun, 1 on LOW, 2, 3, 4 on EXTREME
+  worked out for every pixel of it. Here a match's levels have a most of lamps besides the sun, 1 and on EXTREME 4
   (ArenaLookRules.Lamps, m_AdditionalLightsPerObjectLimit of the URP assets), the nearest and brightest first: the sky's fill
-  light is always one of them, and only HIGH and EXTREME have others, the lamps of shots and blasts, so a quiet match looks as
-  before and a fight with many shots at once costs less. The lobby's stage keeps five (lobby.txt), and so does the results'
-  hero while his camera draws (GraphicsLevels.Lamps, SizeFor). Tests: ArenaLookRulesTests.cs, PerfGovernorTests.cs
+  light is always one of them, and EXTREME alone has others, the lamps of shots and blasts (Effects.Configure; Godot's
+  effects.gd configure lights them from HIGH up), so a fight with many shots costs what a quiet match does. The flash and the
+  fire ball stay on every level. The lobby's stage keeps five (lobby.txt), and so does the results' hero while his camera
+  draws (GraphicsLevels.Lamps, SizeFor). Tests: ArenaLookRulesTests.cs, EffectsTests.cs, MatchSetupTests.cs, PerfGovernorTests.cs
   (TheLobbysAndTheResultsHeroHaveAllTheirLamps), ProjectSetupTests.cs, LobbySceneTests.cs
   speed, the picture's way to the screen (23 Dec): the levels' one renderer draws the picture into a texture of its own first
   only where something needs it there (m_IntermediateTextureMode Auto; URP makes a renderer with Always, which costs nothing
   while it has no feature and a copy of the whole picture on every level from the first one on), and a smaller 3D picture is
   stretched smoothly at every size (m_UpscalingFilter Linear, Godot's bilinear; URP's own choice takes hard squares at exactly
   half of it). Neither changes a picture today. Test: ProjectSetupTests.cs (TheRendererMakesNoCopyThatNothingNeeds)
+  speed, the last step (24 Dec): what post.glsl does to every pixel of the finished 3D picture (srgb_to_linear, the filmic tone
+  map, linear_to_srgb, the contrast) is one fraction of the buffer's value here (WorldLook.hlsl WorldShortTone, WorldShort.cs),
+  fitted to it: within half a byte for every grey, a byte for every colour of a match, 1.3 for the lobby's most vivid ones; and
+  the way back to linear light, for the screen and for the interface laid over the picture (UiComposite.shader), another
+  (ShortCurve.hlsl), which gives each of the 256 numbers back as itself. The whole screen goes through both on every level with
+  the glow. Godot's own maths stay beside them (WorldPost, Glow.shader's FinishLong): WorldShort.On false draws with them. The
+  interface's depth buffer, which holds its masks alone, is not kept in memory (UiCompositor.MakeTarget). Tests:
+  WorldShortTests.cs, GlowPassTests.cs, UiCompositorTests.cs
+  speed, a graphics level's own program (24 Dec): a DELIBERATE DIFFERENCE from Godot, whose scene shader works out the same for
+  every pixel on every level. LOW, MEDIUM and HIGH have a program of their own of each shader of a match (_WORLD_LOW, _WORLD_MEDIUM,
+  _WORLD_HIGH: WorldLighting.hlsl WorldShortLit, WorldLook.hlsl WorldShortOut; WorldShort.cs says which, StageLight.Follow turns it
+  on), with the light that level shows and nothing it would throw away: the sky's light, the sun and the fill light as numbers without
+  a loop over lamps, the sun's shadow (on MEDIUM with one read, which the GPU smooths over four texels, on HIGH with four), the haze,
+  and the way out as one curve. What a player does not see on LOW and MEDIUM any more: the sun's small highlight on smooth things and
+  the weak white rim of the fighters (character_model.gd's rim); HIGH has both, in half numbers (WorldShortShine, Character.shader).
+  The relief of the floor and of the clothes, the colours, the fighters' edge light, the haze and the
+  shadows stay. Nearly all of it is worked out in half numbers, and what is the same sum for a whole triangle (the way to the
+  camera, the places in the shadow map) once for each of its corners. EXTREME and the lobby draw the long way, Godot's; so
+  does every level with WorldShort.On false. The walls, which map_builder.gd's fill light leaves out, say so themselves
+  (_FillLit: MapMaterials.Get). Tests: WorldShortTests.cs (EachCamera_HasOneProgram, EachLevelsPrograms_CompileForThePhone,
+  TheTwoLightsOfAPixel_ShowWhatTheLongWayShows, TheFillLight_LeavesTheWallsOut and the rest)
+  speed, the samples of a small phone (24 Dec): Godot smooths the edges on HIGH and EXTREME on every phone (two samples a pixel).
+  Here a phone that does not hold HIGH has one sample in a match (PhoneHolds.Samples): the 3D picture's buffer (GraphicsLevels), the
+  glow's (GlowPass) and the pictures that make the programs before the first fight (Effects.WarmUp) all have the same number, which
+  MapLook.Samples keeps as the level is set. The lobby has its own (LobbyLookRules.Msaa). Tests: PhoneSamplesTests.cs,
+  EffectsWarmUpTests.cs
   speed, the right level for a small phone (23 Dec): a phone sold with 4 GB reports 3.5 to 3.9, one with 3 GB 2.7 to 2.9, and
   Godot's device_level takes a level off only under 3. Here AUTO picks no level above what the phone can hold (Core.Rules
   PhoneHolds.Most: LOW under 3 GB or with a weak chip, MEDIUM up to 4.2 GB), neither as its guess (PerfGovernor.DeviceLevel)

@@ -139,14 +139,15 @@ namespace WolfArena.UI.Hud.Tests
             Assert.AreEqual("head", hud.HitKind());
         }
 
-        /// What a shot did is told by its colour (ours: Tools/ported_from/look.txt): the ticks of a hit white, of a headshot coral, of
-        /// a kill red; a body hit's number cream, a headshot's vermilion.
+        /// What a shot did is told by its mark (ours: Tools/ported_from/cross.txt): a hit's cream, a headshot's and a kill's
+        /// vermilion, the kill's twice as long; a body hit's number is cream, a headshot's vermilion (look.txt).
         [Test]
         public void AHeadshotIsToldFromABodyHitAndFromAKill()
         {
             Color body = HudHits.MarkerColor("body"), head = HudHits.MarkerColor("head"), kill = HudHits.MarkerColor("kill");
-            Assert.That(HudTeamTests.Apart(body, head), Is.GreaterThan(0.2), "ticks: body, head");
-            Assert.That(HudTeamTests.Apart(head, kill), Is.GreaterThan(0.12), "ticks: head, kill");
+            Assert.That(HudTeamTests.Apart(body, head), Is.GreaterThan(0.2), "marks: body, head");
+            Assert.That(kill, Is.EqualTo(head), "marks: head and kill are one colour");
+            Assert.That(HudHits.Life("kill"), Is.GreaterThanOrEqualTo(2.0 * HudHits.Life("head")), "a kill's stays twice as long");
             Assert.That(HudTeamTests.Apart(HudHits.NumberColor(false), HudHits.NumberColor(true)), Is.GreaterThan(0.3), "the numbers");
         }
 
@@ -531,6 +532,26 @@ namespace WolfArena.UI.Hud.Tests
             arena.PhaseNow = 0;
             arena.PrepLeftNow = 4f;
             Assert.That(Clock("00:04"), Is.EqualTo(UiKit.BAD));
+        }
+
+        [TestCase(65f, "01:05", 4.5)]
+        [TestCase(8f, "00:08", 3.0)]        // (red, and more than 24 px high: large words read from 3 on)
+        public void TheClockReadsWhateverStandsBehindTheStrip(float left, string text, double enough)
+        {
+            arena.StageLeftNow = left;
+            Rect strip = HUD.ScoreStrip(hud.Size, 720.0);
+            Color plate = Color.clear, clock = Color.clear;
+            int size = 0;
+            foreach (CanvasCall c in Drawn())
+            {
+                if (c.Op == "draw_colored_polygon" && c["points"] is Vector2[] p && p.Length == 5 && strip.Contains(BoxOf(p).center))
+                    plate = (Color)c["color"];
+                if (c.Op == "draw_string" && (string)c["text"] == text)
+                    (clock, size) = ((Color)c["modulate"], (int)c["font_size"]);
+            }
+            Assert.That(size, Is.GreaterThan(24));
+            foreach (Color wall in new[] { Color.white, Color.black })
+                Assert.That(HudTeamTests.Contrast(clock, HudTeamTests.BeforeTheWorld(plate, wall)), Is.GreaterThanOrEqualTo(enough), "before " + wall);
         }
 
         [Test]

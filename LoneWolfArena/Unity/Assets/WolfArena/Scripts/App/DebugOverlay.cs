@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Game.Online;
 using WolfArena.Net;
 using WolfArena.Net.Protocol.Match;
@@ -389,6 +390,8 @@ namespace WolfArena.App
             {
                 if (LaunchSays(SpeedTest.LaunchExtra, false))
                     gameObject.AddComponent<SpeedTestAtLaunch>();
+                if (LaunchSays(Feel.LaunchExtra, false))
+                    Feel.All(true);                          // (this test build plays the old feel until it is stopped)
                 inMatch = IsMatchScene(SceneManager.GetActiveScene().name);
                 SceneManager.activeSceneChanged += OnActiveSceneChanged;
             }

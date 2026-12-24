@@ -66,7 +66,7 @@ namespace WolfArena.UI
                 new Item("v_fist", "SWITCH  ·  SIDEARM  ·  FISTS", "SWITCH goes gun, WREN 9 sidearm, fists and round again (it shows what comes next); or tap a small slot under the weapon panel. Fists out you run 15 % faster.")),
             new Group("ITEMS",
                 new Item("v_medkit", "MEDKIT  x2", "+75 HP over 4 seconds. You walk slower; firing cancels it."),
-                new Item("v_wall", "SHIELD WALL  x2", "Tap it, then FIRE: frozen-foam cover that soaks 600 damage for 45 seconds."),
+                new Item("v_wall", "SHIELD WALL  x2", "Tap it, then FIRE: a wall of sand bags that takes 600 damage for 45 seconds."),
                 new Item("item_grenade", "FRAG GRENADE  x1", "Tap it, then FIRE to throw along the arc. Up to 130 damage (a vest stops a quarter), 3 s fuse.")),
             new Group("THE MATCH",
                 new Item("v_player", "FIRST TO {rounds} ROUNDS", "1 vs 1, 200 HP each, Lv2 helmet and vest. Win {rounds} rounds to win the match."),

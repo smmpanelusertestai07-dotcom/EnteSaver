@@ -25,21 +25,63 @@ namespace WolfArena.UI.Hud
         static readonly string[] Slashes = new string[1000];
         static readonly string[] PickingDots = { "Picking.", "Picking..", "Picking..." };
 
-        /// hud.gd _draw on `ci` (the HUD's canvas at each repaint; a test's RecordingCanvas): the feedback and the
-        /// crosshair under the controls, the HP block, the kill feed, the score bar, the zone, the prep, the break, the
-        /// result, the banners, the cards, the centre text and the tips over them. (The minimap draws on its own
-        /// element over the HUD, as Godot's child control.)
+        /// A piece of hud.gd's _draw that changes by itself, on a canvas of its own (AddParts): so a round fired paints the gun's
+        /// panel anew and the stick the stick, and not the whole HUD.
+        readonly struct Part
+        {
+            public readonly string Name;
+            public readonly Action<ICanvas2D> Draw;
+
+            public Part(string name, Action<ICanvas2D> draw)
+            {
+                Name = name;
+                Draw = draw;
+            }
+        }
+
+        Part[] parts;
+
+        /// The pieces in the order they are drawn, the first one lowest. The gun's panel comes before the buttons: a button the
+        /// player put over it stays in sight (and takes the taps there, see WidgetAt); the gear, the last of them, sits on the
+        /// panel's corner.
+        Part[] Parts
+        {
+            get
+            {
+                if (parts != null)
+                    return parts;
+                var list = new List<Part> { new Part("Aim", DrawAim), new Part("Gun", DrawGun), new Part("Stick", DrawStick) };
+                foreach (string id in BUTTONS)
+                    list.Add(new Part(id, ci => DrawControl(ci, id)));
+                list.Add(new Part("Info", DrawInfo));
+                list.Add(new Part("Over", DrawOver));
+                return parts = list.ToArray();
+            }
+        }
+
+        /// hud.gd _draw on `ci` (a test's RecordingCanvas, the HUD editor's canvas): the feedback and the crosshair under the
+        /// controls, the HP block, the kill feed, the score bar, the zone, the prep, the break, the result, the banners, the
+        /// cards, the centre text and the tips over them. In a match each piece of it is on a canvas of its own (Parts). (The
+        /// minimap draws on its own element over the HUD, as Godot's child control.)
         public void DrawOn(ICanvas2D ci)
         {
-            GVec2 vs = Vs;
-            double u = HudLayout.Unit(vs);
             if (editorMode)
             {
-                DrawEditor(ci, vs, u);
+                DrawEditor(ci, Vs, HudLayout.Unit(Vs));
                 return;
             }
+            Part[] all = Parts;
+            for (int i = 0; i < all.Length; i++)
+                all[i].Draw(ci);
+        }
+
+        /// Under the controls: the red edges, the scope, where hits and shots came from, who is away, the crosshair or the aim of
+        /// the item in hand, the hit's marks and numbers.
+        void DrawAim(ICanvas2D ci)
+        {
             if (player == null)
                 return;
+            double u = HudLayout.Unit(Vs);
             Vector2 v = size;
             Vector2 c = v * 0.5f;
             bool alive = player.Alive && !matchOver;
@@ -62,17 +104,36 @@ namespace WolfArena.UI.Hud
             }
             DrawKillX(ci, u);
             DrawDamageNumbers(ci, u);
-            if (ControlsShown())
-            {
-                // The panel first: a button the player put over it stays in sight (and takes the taps there, see
-                // WidgetAt); the gear sits on the panel's corner. DUO / SQUAD: out of the round only the gear stays.
-                if (!HasTeam || player.Alive || matchOver)
-                {
-                    DrawWeaponPanel(ci, vs);
-                    DrawControls(ci, vs);
-                }
-                DrawButton(ci, "settings", vs);
-            }
+        }
+
+        /// Whether the gun's panel, the stick and the buttons are drawn. DUO / SQUAD: out of the round only the gear stays.
+        bool FightControls() => player != null && ControlsShown() && (!HasTeam || player.Alive || matchOver);
+
+        void DrawGun(ICanvas2D ci)
+        {
+            if (FightControls())
+                DrawWeaponPanel(ci, Vs);
+        }
+
+        void DrawStick(ICanvas2D ci)
+        {
+            if (FightControls())
+                DrawJoystick(ci, Vs);
+        }
+
+        void DrawControl(ICanvas2D ci, string id)
+        {
+            if (id == "settings" ? player != null && ControlsShown() : FightControls() && ButtonVisible(id))
+                DrawButton(ci, id, Vs);
+        }
+
+        /// Over the controls: the HP block, the kill feed, the noise the player makes, the score bar, the zone.
+        void DrawInfo(ICanvas2D ci)
+        {
+            if (player == null)
+                return;
+            double u = HudLayout.Unit(Vs);
+            Vector2 v = size;
             if (HpSubject(out IFighterView other))
                 DrawHpBlock(ci, v, u, other);      // (out of the round: no HP 0/200; spectating: the watched fighter's)
             DrawKillFeed(ci, v, u);
@@ -80,6 +141,15 @@ namespace WolfArena.UI.Hud
             DrawScoreBar(ci, v, u);
             if (HasTeam)
                 DrawZoneStrip(ci, v);          // (DUO / SQUAD only: the 1 vs 1's minimap has no zone strip)
+        }
+
+        /// Over all of it, what comes and goes: the banners, the prep, the break, the result, the cards, the centre text, the tips.
+        void DrawOver(ICanvas2D ci)
+        {
+            if (player == null)
+                return;
+            double u = HudLayout.Unit(Vs);
+            Vector2 v = size;
             DrawZoneBanner(ci, v, u);
             DrawPrep(ci, v, u);
             DrawBreak(ci, v, u);
@@ -198,9 +268,7 @@ namespace WolfArena.UI.Hud
         {
             Vector2 v = size;
             Vector2 c = v * 0.5f;
-            HudDraw.Ring(ci, c, 0.026 * u, new Color(0f, 0f, 0f, 0.45f), 3.4);
-            HudDraw.Ring(ci, c, 0.026 * u, Color.white, 1.6);
-            HudDraw.Disk(ci, c, 2.0, Color.white);
+            HudCross.Draw(ci, c, u, HudCross.Kind.Nails, HudCross.OPEN_FIXED * GameState.CROSSHAIR_SCALE * u, false);
             DrawScoreBar(ci, v, u);
             DrawHpBlock(ci, v, u, null);
             DrawZoneStrip(ci, v);
@@ -431,6 +499,7 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// The editor's stick and buttons (a match's: DrawStick, DrawControl).
         void DrawControls(ICanvas2D ci, GVec2 vs)
         {
             DrawJoystick(ci, vs);

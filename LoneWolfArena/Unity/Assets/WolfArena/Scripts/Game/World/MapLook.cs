@@ -100,6 +100,8 @@ namespace WolfArena.Game.World
         public static readonly int AmbientAboveId = Shader.PropertyToID("_WorldAmbientAbove");
         public static readonly int AmbientAbove2Id = Shader.PropertyToID("_WorldAmbientAbove2");
         public static readonly int PassesId = Shader.PropertyToID("_WorldPasses");
+        public static readonly int LowId = Shader.PropertyToID("_WorldLow");
+        public static readonly int SlantMipId = Shader.PropertyToID("_WorldSlantMip");
         public static readonly int FillSpecularId = Shader.PropertyToID("_WorldFillSpecular");
 
         /// The decals' alpha curve (WorldMap.shader _AlphaCurve: alpha' = 1 - (1 - alpha)^curve): the decals are black
@@ -109,8 +111,20 @@ namespace WolfArena.Game.World
         /// the alpha as it is).
         public const float DECAL_ALPHA_CURVE = 2.2f;
 
+        /// How many mip levels finer the floor's picture (MapMaterialDef.Slanted) is read on each graphics level. HIGH and EXTREME
+        /// have the Godot game's slant filter (four samples); LOW and MEDIUM have none (ProjectSetup), and a GPU then picks the
+        /// level by the floor's far side, where one pixel covers many times what it covers across: a grey blur after a few metres.
+        /// Three quarters of a level finer shows half as much again of the picture, for no sample more and no memory, and is
+        /// still no finer than a pixel is wide from three metres on, so it does not flicker.
+        public static readonly float[] SLANT_MIP = { -0.75f, -0.75f, 0f, 0f };
+
         /// The graphics level the look draws (SetLevel; MapBuilder.ApplyQuality). HIGH until one is set.
         public static int Level { get; private set; } = 2;
+
+        /// The samples a pixel that a match at that level has on this phone (ThisPhone.Samples), asked as the level is set: whoever
+        /// needs them in a frame has them from here.
+        public static int Samples => samples > 0 ? samples : samples = ThisPhone.Samples(Level);
+        static int samples;
 
         static int users;
         /// The row of values the look was last written with (Apply: a map with another row writes its own).
@@ -188,6 +202,36 @@ namespace WolfArena.Game.World
 
         static float Tone(float e, float white) =>
             LinearToSrgb(Mathf.Max(Filmic(SrgbToLinear(Mathf.Max(e, 0f))) * white * ADJUSTMENT_BRIGHTNESS, 0f));
+
+        /// LOW's short way (WorldLook.hlsl WorldOutputLow, its twin): the frame's colour (sRGB 0..1) for a linear scene colour
+        /// after its fog, as Post(Buffer) gives it where the buffer clips at 1.0, by one fraction in the light's square root
+        /// for the encoding, the tone map and the encoding again (exposure 1, white 6).
+        public static Vector3 LowDisplay(Vector3 linear)
+        {
+            // (the contrast and the saturation in one step: Contrast and Saturate, multiplied out)
+            float saturation = ADJUSTMENT_SATURATION;
+            var c = new Vector3(LowTone(linear.x), LowTone(linear.y), LowTone(linear.z));
+            float grey = (c.x + c.y + c.z) * (ADJUSTMENT_CONTRAST * (1f - saturation) / 3f) + (0.5f - 0.5f * ADJUSTMENT_CONTRAST);
+            c = c * (ADJUSTMENT_CONTRAST * saturation) + Vector3.one * grey;
+            return new Vector3(Mathf.Clamp01(c.x), Mathf.Clamp01(c.y), Mathf.Clamp01(c.z));
+        }
+
+        static float LowTone(float v)
+        {
+            float s = Mathf.Sqrt(Mathf.Clamp01(v));
+            return Mathf.Max(s * (0.56829f * s + 1.49097f) - 0.07398f, 0f) / (s * (0.94658f * s + 0.43932f) + 1f);
+        }
+
+        /// The way back in WorldOutputLow: the linear value the sRGB target makes the display value of again.
+        public static float LowLinear(float c) =>
+            c * (c * (c * (c * (c * 0.75071f - 1.77757f) + 1.76922f) + 0.19499f) + 0.06643f);
+
+        /// WorldLook.hlsl WorldTexelSrgb's twin: a texture's sRGB value from the linear one its sampler gives.
+        public static float TexelSrgb(float linear)
+        {
+            float s = Mathf.Sqrt(linear);
+            return s * (s * (s * 74.882f + 20.5001f) - 0.0527f) / (s * (s * 84.3097f + 9.7737f) + 1f);
+        }
 
         /// arena.gd apply_graphics: the sun casts shadows from MEDIUM up, and a directional light that casts shadows is
         /// drawn in an additive pass of its own.
@@ -313,6 +357,7 @@ namespace WolfArena.Game.World
                 FOG_DEPTH_CURVE, FOG_DENSITY));
             Shader.SetGlobalVector(ToneId, new Vector4(TONEMAP_EXPOSURE, 1f / Filmic(TONEMAP_WHITE), ADJUSTMENT_BRIGHTNESS, 0f));
             Shader.SetGlobalVector(AdjustId, new Vector4(ADJUSTMENT_CONTRAST, ADJUSTMENT_SATURATION, 0f, 0f));
+            WorldShort.WriteTone(WorldShort.HALL, WorldShort.HALL_F, ADJUSTMENT_SATURATION);
             Shader.SetGlobalFloat(LookOnId, 1f);
             Shader.SetGlobalVector(LobbyLook.OwnLightId, Vector4.zero);
             if (fillSpecular >= 0f)
@@ -343,6 +388,7 @@ namespace WolfArena.Game.World
         public static void SetLevel(int level)
         {
             Level = Mathf.Clamp(level, 0, 3);
+            samples = ThisPhone.Samples(Level);
             if (!LobbyDraws)                // [sp-lineup] the lobby's look draws its own (LobbyLook.SetLevel)
                 SetPasses();
         }
@@ -363,6 +409,13 @@ namespace WolfArena.Game.World
         internal static void LobbyTurnedOn()
         {
             lobbyOver = true;
+            LobbyWrites();
+        }
+
+        /// The lobby's look draws: its own values (its tone is another: never the short way).
+        static void LobbyWrites()
+        {
+            Shader.SetGlobalFloat(LowId, 0f);
             LobbyLook.Write();
         }
 
@@ -391,6 +444,8 @@ namespace WolfArena.Game.World
         static void SetPasses()
         {
             Shader.SetGlobalVector(PassesId, new Vector4(SunHasItsOwnPass(Level) ? 1f : 0f, BufferClips(Level) ? 1f : 0f, 0f, 0f));
+            Shader.SetGlobalFloat(LowId, !SunHasItsOwnPass(Level) && BufferClips(Level) ? 1f : 0f);
+            Shader.SetGlobalFloat(SlantMipId, SLANT_MIP[Level]);
             float sky = SkyStrength(Level);
             Shader.SetGlobalVector(AmbientHorizonId, AMBIENT_HORIZON * sky);
             Shader.SetGlobalVector(AmbientBelowId, AMBIENT_BELOW_1 * sky);
@@ -411,7 +466,7 @@ namespace WolfArena.Game.World
             if (LobbyLook.IsOn)
             {
                 if (!lobbyOver)
-                    LobbyLook.Write();
+                    LobbyWrites();
                 lobbyOver = false;
             }
             else

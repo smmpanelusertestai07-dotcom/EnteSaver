@@ -140,8 +140,8 @@ namespace WolfArena.UI
             return screen;
         }
 
-        /// <summary>The page's surroundings on a lobby: its X closes the page; the ENTRY FEE question, NOT ENOUGH COINS and NOT
-        /// AVAILABLE RIGHT NOW are the coins lane's, in the lobby's own frame (LobbyDialogs: one popup stack, Godot's lobby.dialogs)
+        /// <summary>The page's surroundings on a lobby: its X closes the page; the ENTRY FEE question, ARE YOU 18 OR OLDER?, NOT ENOUGH
+        /// COINS and NOT AVAILABLE RIGHT NOW are the coins lane's, in the lobby's own frame (LobbyDialogs: one popup stack, Godot's lobby.dialogs)
         /// in the page's place, and their way back opens the page again as lobby_friends.gd open does (Shown, Reopen: Open); UPDATE
         /// NEEDED over the lobby, the player's name (Game.profile.name) and the phone's clipboard.</summary>
         public static RoomsEnv EnvFor(Lobby l)
@@ -159,6 +159,12 @@ namespace WolfArena.UI
                 ConfirmFee = (pc, ok, cancel) => CoinsPopups.ConfirmFee(l.Dialogs, pc, ok, cancel),
                 NotEnough = (need, back) => CoinsPopups.NotEnough(l.Dialogs, need, back),
                 ClosedNotice = back => CoinsPage.ClosedNotice(l.Dialogs, "paid", back),
+                AskAdult = (yes, no) =>
+                {
+                    CoinsAdult.Ask(l.Dialogs, "paid", yes, no);
+                    if (l.Dialogs.Modal != null)
+                        UiLayout.SetMeta(l.Dialogs.Modal, "rooms_live", true);      // (the list behind it stays live, as behind the ENTRY FEE)
+                },
                 Notice = (title, text) => l.Dialogs.Notice(title, text),
                 ShowUpdateNeeded = () => LobbyWallets.UpdatePanel(l),
                 PlayerName = () => Services.TryGet(out GameState g) ? GV.Str(g.Profile.Get("name", "PLAYER")) : "PLAYER",

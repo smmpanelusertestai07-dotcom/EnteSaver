@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
 
 namespace WolfArena.Core.Rules
 {
@@ -22,27 +23,20 @@ namespace WolfArena.Core.Rules
         // CATCH-UP hero (PLAN 0.2): character_model.gd is being rewritten; when the pin moves past that merge,
         // regenerate Goldens/Save and bring these two tables along.
 
-        /// The ids of CharacterModel.BUNDLE_INFO: the outfits in the wardrobe's order. A game that does not know an
-        /// id (an older one, or this one hearing a newer one) shows ROOKIE: bundle_info() falls back to the first
-        /// entry. (The rest of each entry, its name, rarity, text and aura, is the world lane's CharacterModel.)
+        /// The ids of CharacterModel.BUNDLE_INFO: the outfits in the wardrobe's order. (The list and the rest of each
+        /// entry, its name, rarity, text and body: the table Looks, which also says what is shown for an id this game
+        /// does not have.)
         /// BLAZE RUNNER, VOID PHANTOM and GOLD STRIKE came after the pin: Goldens/Save/wardrobe_save.json
         /// (make_wardrobe_save.gd, at the commit whose wardrobe the port keeps) holds all nine; save_tables.json keeps
         /// the pin's six, the first six here. Without them a saved one read as ROOKIE at the next start.
-        public static readonly ReadOnlyCollection<string> BUNDLE_INFO_IDS = Array.AsReadOnly(new[] {
-            "default", "desert", "neon", "shadow", "royal", "wolf", "blaze", "phantom", "strike" });
+        public static readonly ReadOnlyCollection<string> BUNDLE_INFO_IDS = Looks.Ids;
 
         /// CharacterModel.bundle_info(id).id: `id` when an outfit has exactly that id (Godot's == on Strings:
         /// ordinal, case and spaces count), else the first outfit's, "default". GameState._sanitize_profile keeps a
-        /// profile's "bundle" with it.
-        public static string BundleInfoId(string id)
-        {
-            for (int i = 0; i < BUNDLE_INFO_IDS.Count; i++)
-            {
-                if (string.Equals(BUNDLE_INFO_IDS[i], id, StringComparison.Ordinal))
-                    return BUNDLE_INFO_IDS[i];
-            }
-            return BUNDLE_INFO_IDS[0];
-        }
+        /// profile's "bundle" with it, and every message that names an outfit is read with it. New here: the id of a
+        /// look only a newer game has (w_..., m_...: Looks.Newer) is kept as it is too, so nobody loses the look by
+        /// opening an older copy of the game once, and it is passed on; what is shown for it says Looks.Of.
+        public static string BundleInfoId(string id) => Looks.Keep(id);
 
         /// CharacterModel.OUTLINE_COLORS: the enemy outline's colours (setting outline_color, by value): RED
         /// (default), YELLOW, PURPLE, WHITE, CYAN.

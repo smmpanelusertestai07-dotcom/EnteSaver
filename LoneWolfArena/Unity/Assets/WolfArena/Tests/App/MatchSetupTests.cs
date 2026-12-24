@@ -279,11 +279,12 @@ namespace WolfArena.App.Tests
         public void TheVisualEffectsSwitchAndLowsFewerSparksCountInTheMatch([Values] bool online)
         {
             GameObject match = Open(online);
-            Assert.That(Effects.LightsEnabled, Is.True, "HIGH with VISUAL EFFECTS on: lights on shots");
+            Assert.That(Effects.LightsEnabled, Is.False, "HIGH: no lights on shots, with VISUAL EFFECTS on too");
             Assert.That(Effects.ParticleShare, Is.EqualTo(1.0), "every spark");
             foreach ((long level, bool on, bool lights, double share) in new[]
             {
-                (2L, false, false, 0.5), (3L, true, true, 1.0), (1L, true, false, 1.0), (0L, true, false, 0.5), (0L, false, false, 0.25),
+                (2L, false, false, 0.5), (3L, true, true, 1.0), (2L, true, false, 1.0), (3L, false, false, 0.5),
+                (1L, true, false, 1.0), (0L, true, false, 0.5), (0L, false, false, 0.25),
             })
             {
                 game.Settings["graphics"] = level;

@@ -39,7 +39,8 @@ namespace WolfArena.Server
         public const string ASKING = "ASKING THE SERVER...";
         public const string SHOWN_TITLE = "YOUR NEW CODE";
         /// Under a new code (CoinsTexts.RECOVERY_WHY: the first one's).
-        public const string WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. The code you had before stops working. Show your code to nobody.";
+        public const string WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. The code you had before stops working. Show your code to nobody. "
+            + CoinsTexts.NEVER_ASKED;
 
         /// ACCOUNT's line while no code is kept: usually, once a new one was made (or may have been) and is not here, once the
         /// last code turned out to be an old one, and on a server that has no such call.
@@ -76,8 +77,15 @@ namespace WolfArena.Server
         }
 
         /// POST /v1/hello: the account (made on its first one: its welcome coins and its recovery code, kept until
-        /// I SAVED IT), the name and version, the coins.
+        /// I SAVED IT), the name and version, the coins. Not while the server makes no account on this network (Crowded):
+        /// Process asks again at its times.
         public void Hello()
+        {
+            if (!Crowded)
+                SayHello();
+        }
+
+        void SayHello()
         {
             ICloudLink cloud = Cloud;
             if (HelloWait || Closed || Full || cloud == null || !cloud.HasIdentity())
@@ -93,14 +101,10 @@ namespace WolfArena.Server
             HelloWhy = !ok && (err == "name" || err == "clock") ? ErrText(err, data) : "";
             if (!ok)
             {
-                if (err == "server_full" && !Full)
-                {
-                    Full = true;                     // (no retry this run: the next start asks once more)
-                    SetCoins(-1);
-                    FullChanged?.Invoke();
-                }
+                NoAccountSaid(err);
                 return;
             }
+            Crowded = false;
             if (Closed)
             {
                 Closed = false;                      // (a blocked account's hello answered: UNBLOCK opened it again)
@@ -123,6 +127,8 @@ namespace WolfArena.Server
             }
             ConfirmShownCode();                      // (GET A NEW CODE: a code shown that the server was not told of yet)
             PollT = Math.Min(PollT, 1.0);            // (the invites: soon)
+            if (!SettingsKnown)
+                CfgT = Math.Min(CfgT, 1.0);          // (the server answers: its settings, asked for in vain so far, soon)
             if (Fresh)
                 FetchMe();                           // (a new account: its ledger, with the welcome bonus)
         }
@@ -368,6 +374,7 @@ namespace WolfArena.Server
                     PollT = Math.Min(PollT, 1.0);
                 SetCoins(n, prize && Coins >= 0 && n > Coins ? WinCoins + n - Coins : -1);
             }
+            KeepOwner();                             // (not in Godot: whether this account owns diamonds, for the next start)
         }
 
         /// (_set_win_known)
@@ -400,6 +407,7 @@ namespace WolfArena.Server
             if (n < 0 || n == Bought)
                 return;
             Bought = n;
+            boughtMs = clock.TicksMs;
             CoinsChanged?.Invoke(Coins);
         }
 
@@ -558,9 +566,11 @@ namespace WolfArena.Server
             return row.Has(NewRecoveryCode.OWED) || row.Has(NewRecoveryCode.SHOWN);
         }
 
-        /// I SAVED IT: the code leaves this phone (SavedRecovery), but for the word the server has not answered yet.
+        /// I SAVED IT: the code leaves this phone (SavedRecovery), but for the word the server has not answered yet. The coins bought by
+        /// now are safe with it: its page does not come for them (CodeAnswered).
         public void CodeWrittenDown()
         {
+            CodeAnswered(false);
             string owed = OwedCode(RecoveryRow(out string id));
             if (owed != "" && WriteRecovery("", id, NewRecoveryCode.OWED, owed, NewRecoveryCode.SHOWN, true))
                 AccountChanged?.Invoke();
@@ -666,7 +676,7 @@ namespace WolfArena.Server
                 return;
             GDict c = Cfg.Duplicate(true);
             c["maintenance"] = now;
-            SetCfg(c);                                 // (raises ConfigChanged: this again, with nothing left to do)
+            TakeCfg(c);                                // (raises ConfigChanged: this again, with nothing left to do)
         }
 
         /// Whether the server answered lately (its hello and last poll, not closed): a join then asks it about the

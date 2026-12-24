@@ -411,8 +411,13 @@ namespace WolfArena.Net.Tests
         internal readonly ConcurrentQueue<string> Names = new ConcurrentQueue<string>();
         internal readonly ConcurrentQueue<string> Heard = new ConcurrentQueue<string>();
 
-        /// <summary>The connections that are over.</summary>
-        internal int Ended => Volatile.Read(ref ended);
+        /// <summary>Waits until this many connections are over (10 s at the most).</summary>
+        internal void WaitForEnds(int connections)
+        {
+            DateTime until = DateTime.UtcNow.AddSeconds(10);
+            while (Volatile.Read(ref ended) < connections && DateTime.UtcNow < until)
+                Thread.Sleep(5);
+        }
 
         internal int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
 

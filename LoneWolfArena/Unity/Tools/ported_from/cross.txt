@@ -1,0 +1,26 @@
+# The crosshair, the marks of a hit and the words of the match's screen, where the Unity game wants to differ from what the first
+# game's match showed. The goldens under Goldens/ were made by the first game and stay as they are. No line names a file of the
+# first game, so Tools/port_meter.py counts none of it. All lengths are units of a screen 720 high.
+NEW IN UNITY, no Godot source (the game's own look): THE CROSSHAIR
+  Scripts/UI.Hud/HudCross.cs. Its forms by the crosshair a weapon is aimed with, in place of a thin white ring:
+    "ring" (rifles, submachine guns, pistols) -> three nails that point at the middle from the left, the right and below, nothing
+                                                 above it: 11.5 long, shaft 2.2, point 2.7, head 7 by 2; a dot of radius 1.9
+    "wide" (shotguns)                         -> eight short lines of shot 5.4 by 2.2, the first at 22.5 degrees; the same dot
+    "dot" (a sniper's rifle from the hip, the fists) -> a drop, radius 3, its tip 6.5 above the middle
+  Its colours: cream F3EBD8 (white before); with an enemy in it all of it vermilion FF5238 (before 1 .16 .13) and the dot a
+  diamond, 4.4 from its middle to a tip, for eyes that do not see the red. Under every form lies one 0.95 larger in ink 0E2329,
+  88 % (before: black, 30 and 45 %).
+  Its opening says how far the next shot can go: 0.012 of the unit and the spread on the screen, at most 0.095, times
+  CrosshairScale, for every gun. Before: the spread between 0.026 and 0.06, never less than 0.028; the shotgun's fixed at 0.035.
+  The setting FIXED keeps 0.028. The drawn opening follows the wanted one in the HUD's frame (HUD.TickCross), nine tenths of the
+  way in 0.07 s, and rests a quarter of a unit before it: from then on nothing is painted. Before it jumped there.
+  Feel.OldCross brings the first crosshair and hit marker back for a while, to compare the two.
+  The reload's ring, the red dot sight and the item's aim are as they were. The sign of a headshot beside the crosshair moves
+  further out where a wide crosshair with its marks would reach into it.
+  Tests: Tests/UI.Hud/HudCrossTests.cs, HudRedrawTests.cs (TheCrosshairIsPaintedWhileItOpensAndNotOnceMoreWhenItIsThere).
+NEW IN UNITY, no Godot source (the game's own look): THE MARKS OF A HIT
+  Four wedges that point inward, 2.7 outside the crosshair's forms, in place of four ticks (HudCross.DrawMark): a body hit's cream,
+  9.3 by 4.8; a headshot's vermilion, 12.7 by 6.1; both for 0.24 s (MARK_T; the first game stopped at 0.22, before they had
+  faded); a kill's as a headshot's for 0.5 s. A hit no longer turns the crosshair red: red means an enemy in it and nothing else.
+  Tests: Tests/UI.Hud/HudCrossTests.cs (AHitSpeaksThroughFourWedgesThatPointInwardAndTheNailsKeepTheirColour,
+  AKillsMarkStaysTwiceAsLongAsAHits), HudInfoTests.cs (AHeadshotIsToldFromABodyHitAndFromAKill).

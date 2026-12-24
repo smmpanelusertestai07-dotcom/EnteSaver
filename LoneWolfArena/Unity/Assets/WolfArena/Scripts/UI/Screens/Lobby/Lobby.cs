@@ -52,13 +52,13 @@ namespace WolfArena.UI
         public const float HERO_X = 0.5f;
 
         /// <summary>MODE_ART: "The art each mode shows (the lobby's foot, the mode page): [texture, the part of it to show]. LONE
-        /// WOLF is the two fighters facing off, TRAINING GROUND our hero aiming at a far-off target." (Resources
-        /// Art/UI: UiKit.Texture.)</summary>
+        /// WOLF is the two fighters facing off, TRAINING GROUND our hero aiming at a far-off target." The two fighters are
+        /// this game's own picture, wide enough for the mode page (Tools/look/monsoon_hall.py).</summary>
         public static readonly ReadOnlyDictionary<string, (string path, Rect part)> MODE_ART =
             new ReadOnlyDictionary<string, (string path, Rect part)>(new Dictionary<string, (string path, Rect part)>(StringComparer.Ordinal)
             {
                 { "training", ("keyart_clean.jpg", new Rect(380f, 150f, 1320f, 660f)) },
-                { "lonewolf", ("mode_lonewolf.jpg", new Rect(0f, 30f, 640f, 320f)) },
+                { "lonewolf", (UiKit.LOOK_DIR + "duel.jpg", new Rect(0f, 75f, 1600f, 800f)) },
             });
 
         /// <summary>The popups and pages (lobby_dialogs.gd).</summary>

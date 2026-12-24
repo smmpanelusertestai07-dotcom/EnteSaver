@@ -294,9 +294,9 @@ namespace WolfArena.EditorTools
         /// arena.gd apply_graphics' shadow map (2048; URP lays its two splits side by side in half of it), soft on each level
         /// (map_builder.gd apply_quality), and the shadow of the lobby's key light (lobby.gd _apply_quality). EXTREME's bigger map
         /// and finer filter are for the phones that hold them: a match gives them to the asset and the sun as it plays
-        /// (ArenaLookRules.SunShadowMap, Game/World/GraphicsLevels.cs, SunShadow.cs). An object takes one light besides the sun on
-        /// LOW, the map's fill light, and one more on each level above it, for the lights of shots and blasts
-        /// (ArenaLookRules.Lamps): each is worked out for every pixel of it. The lobby's hero stands in five, four of a kind as in
+        /// (ArenaLookRules.SunShadowMap, Game/World/GraphicsLevels.cs, SunShadow.cs). An object takes one light besides the sun, the
+        /// map's fill light, and on EXTREME three more, for the lights of shots and blasts (ArenaLookRules.Lamps): each is
+        /// worked out for every pixel of it. The lobby's hero stands in five, four of a kind as in
         /// the Godot game (project.godot max_lights_per_object) and the fill light beside them: the lobby asks for them while it
         /// is open (GraphicsLevels.Lamps).
         /// </summary>
@@ -317,7 +317,7 @@ namespace WolfArena.EditorTools
                 ("m_ShadowCascadeCount", MapBuilder.SUN_SHADOW_SPLITS),
                 ("m_Cascade2Split", MapBuilder.SUN_SHADOW_SPLIT_1),
                 ("m_CascadeBorder", (float)Math.Round(1.0 - MapBuilder.SUN_SHADOW_FADE_START, 3)),      // (the part that fades)
-                ("m_AdditionalLightsPerObjectLimit", i + 1),
+                ("m_AdditionalLightsPerObjectLimit", i >= 3 ? 4 : 1),
                 ("m_AdditionalLightShadowsSupported", shadows),
                 ("m_AdditionalLightsShadowmapResolution", KeyShadowTexels),
                 ("m_AdditionalLightsShadowResolutionTierHigh", KeyShadowTexels),      // (what a light asks for by default)

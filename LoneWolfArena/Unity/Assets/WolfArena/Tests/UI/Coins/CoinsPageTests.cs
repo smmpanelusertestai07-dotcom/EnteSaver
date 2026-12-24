@@ -73,6 +73,7 @@ namespace WolfArena.UI.Tests
             Services.Register<IAudio>(new FakeAudio());
             http = new SilentHttp();
             api = new ServerApi(http, new FakeClock(), new FakeFiles(), null, new FakeLog());
+            api.SetCfg(ServerApi.DefaultCfg());         // (the server said its settings: every part on)
             Services.Register(api);
             host = new VisualElement();
             frame = CoinsFrame.For(host);

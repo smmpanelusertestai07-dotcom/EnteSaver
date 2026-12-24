@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Game;
 using static WolfArena.App.Tests.ArenaGolden;
 using Object = UnityEngine.Object;
@@ -49,7 +50,11 @@ namespace WolfArena.App.Tests
 
         // No HUD (ArenaEntry.NewHud null): these tests drive the player themselves (the touch driver, or with it off).
         [TearDown]
-        public void TheHudBack() => ArenaEntry.NewHud = ArenaEntry.MatchHud;
+        public void TheHudBack()
+        {
+            Feel.All(false);
+            ArenaEntry.NewHud = ArenaEntry.MatchHud;
+        }
 
         [UnitySetUp]
         public IEnumerator LoadTheArenaScene()
@@ -73,6 +78,7 @@ namespace WolfArena.App.Tests
         [UnityTest]
         public IEnumerator TheCameraStandsWhereGodotsDoes([ValueSource(nameof(Poses))] string name)
         {
+            Feel.OldView = true;                // (the golden's view is 68 degrees high; its places are the game's)
             var pose = Named(Golden["poses"], name);
             TakePose(pose);
             yield return Still(2.5f);
@@ -82,6 +88,7 @@ namespace WolfArena.App.Tests
         [UnityTest]
         public IEnumerator TheCameraPullsInFromGodotsWalls([ValueSource(nameof(WallPoses))] string name)
         {
+            Feel.OldView = true;
             var pose = Named(Golden["wall_poses"], name);
             Assert.That(pose["ads"], Is.EqualTo(false), name + " is a hip pose");
             player.ResetForRound(HallMiddle, D(pose["yaw"]));
@@ -108,6 +115,7 @@ namespace WolfArena.App.Tests
         [UnityTest]
         public IEnumerator TheFreeLookTurnsTheCameraRoundAndBack()
         {
+            Feel.OldView = true;
             var look = (GDict)Golden["free_look"];
             float viewHeight = F(Golden["viewport_height"]);
             player.ResetForRound(HallMiddle, D(look["yaw"]));

@@ -69,6 +69,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             ["Ak"] = "TALK TO EVERYONE (Cloud.MatchTalk.All.cs, Unity only): this phone's ALL key in the match's talk room",
             ["Akeys"] = "TALK TO EVERYONE (Cloud.MatchTalk.All.cs, Unity only): the players' ALL keys given to this phone",
             ["akT"] = "TALK TO EVERYONE (Cloud.MatchTalk.All.cs, Unity only): the ALL key's timer",
+            ["away"] = "THE HOST IN ANOTHER APP (Rooms/GroupAway.cs, Unity only): who of the group is away, and whether this phone was (gap_away.txt)",
         };
 
         /// The mirror naming rule (PLAN 2.9): snake_case, a leading "_" dropped, to PascalCase; consts keep their name.

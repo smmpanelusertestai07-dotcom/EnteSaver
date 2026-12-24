@@ -370,5 +370,44 @@ namespace WolfArena.UI.Tests
             }
             Assert.That(GameScenes.ArenaScene(tm), Is.EqualTo(SceneNames.TeamArena));
         }
+
+        // ------------------------------------------------------------------------------------- new to people
+
+        static GDict Played(string mode, string result)
+        {
+            var r = new GDict { ["mode_id"] = mode, ["won"] = result == "won", ["left"] = result == "left", ["enemy"] = "RAVEN" };
+            return r;
+        }
+
+        [Test]
+        public void APlayerIsNewToPeopleUntilAMatchAgainstThemIsFinished()
+        {
+            GameState game = SearchGame.Make();
+            Assert.That(Searches.NeverMetPeople(game), Is.True, "a new install");
+            Assert.That(Searches.NeverMetPeople(null), Is.False);
+            for (int i = 0; i < 3; i++)
+            {
+                game.CountMatch("training");
+                game.RecordMatch(Played("training", "won"));
+            }
+            Assert.That(Searches.NeverMetPeople(game), Is.True, "matches against bots are none against people");
+            game.CountMatch("lonewolf");
+            game.RecordMatch(Played("lonewolf", "left"));
+            Assert.That(Searches.NeverMetPeople(game), Is.True, "a match left before its end is not a finished one");
+            game.CountMatch("lonewolf");
+            game.RecordMatch(Played("lonewolf", "lost"));
+            Assert.That(Searches.NeverMetPeople(game), Is.False, "a lost match is a finished one");
+        }
+
+        [TestCase("lonewolf")]
+        [TestCase("duo")]
+        [TestCase("squad")]
+        public void EveryModeAgainstPeopleCounts(string mode)
+        {
+            GameState game = SearchGame.Make();
+            game.CountMatch(mode);
+            game.RecordMatch(Played(mode, "won"));
+            Assert.That(Searches.NeverMetPeople(game), Is.False);
+        }
     }
 }

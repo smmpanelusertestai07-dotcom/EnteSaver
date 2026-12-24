@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -534,7 +535,8 @@ namespace WolfArena.Net.Tests
 
         const string Usual = "HTTP/1.1 101 Switching Protocols|Connection: Upgrade|Upgrade: websocket|Sec-WebSocket-Accept: {0}";
 
-        /// <summary>Opens a link that is answered with `answer` ("|": a line's end; "{0}": the key's answer): the peer's last state.</summary>
+        /// <summary>Opens a link that is answered with `answer` ("|": a line's end; "{0}": the key's answer): the peer's last state. (The
+        /// answer is read byte by byte: thousands of them take some seconds on a busy machine.)</summary>
         WsState AnsweredWith(UnityWebSocketPeer ws, string answer)
         {
             server ??= new LocalWsServer();
@@ -542,7 +544,7 @@ namespace WolfArena.Net.Tests
             ws.SupportedProtocols = new[] { "mqtt", "two" };
             ws.HandshakeHeaders = Lines;
             Assert.That(ws.ConnectToUrl(server.Url()), Is.EqualTo(0));
-            PollUntil(ws, () => ws.GetReadyState() == WsState.Closed || ws.GetReadyState() == WsState.Open);
+            PollUntil(ws, () => ws.GetReadyState() == WsState.Closed || ws.GetReadyState() == WsState.Open, 30000);
             return ws.GetReadyState();
         }
 
@@ -666,7 +668,7 @@ namespace WolfArena.Net.Tests
 
         /// <summary>A wss:// server has to show a certificate that the system trusts, for the very host the link was asked for (the name
         /// TLS is given). Nobody vouches for this one's: the link fails, the server reads not a byte of the request, and it is not asked
-        /// a second time.</summary>
+        /// a second time. (A client that takes any certificate is heard there: the server does speak TLS.)</summary>
         [TestCase("localhost")]
         [TestCase("other.example")]
         public void AServerWhoseCertificateIsNotTrustedIsNotSpokenTo(string certificate)
@@ -678,11 +680,20 @@ namespace WolfArena.Net.Tests
                 List<WsState> seen = PollUntil(ws, () => ws.GetReadyState() == WsState.Closed, 20000);
                 Assert.That(seen, Has.No.Member(WsState.Open));
                 Assert.That(ws.GetCloseCode() + " " + ws.GetHandshakeStatus(), Is.EqualTo("-1 0"), "a link that failed");
-                DateTime end = DateTime.UtcNow.AddSeconds(10);
-                while (there.Ended == 0 && DateTime.UtcNow < end)
-                    Thread.Sleep(5);
+                there.WaitForEnds(1);
                 Thread.Sleep(100);
                 Assert.That("host " + string.Join(",", there.Names) + ", heard [" + string.Join("|", there.Heard) + "]", Is.EqualTo("host localhost, heard []"));
+                using (var anyone = new TcpClient())
+                {
+                    anyone.Connect(IPAddress.Loopback, there.Port);
+                    using (var tls = new SslStream(anyone.GetStream(), false, (from, shown, chain, errors) => true))
+                    {
+                        tls.AuthenticateAsClient("localhost");
+                        tls.Write(Encoding.ASCII.GetBytes("hello"));
+                    }
+                }
+                there.WaitForEnds(2);
+                Assert.That(string.Join("|", there.Heard), Is.EqualTo("hello"));
             }
         }
 

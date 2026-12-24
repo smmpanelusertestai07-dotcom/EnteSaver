@@ -54,8 +54,8 @@ namespace WolfArena.UI
         {
             "Low: the smallest 3D picture, no shadows or glow; runs best on older phones",
             "Medium: shadows and glow, a smaller 3D picture",
-            "High: a sharp 3D picture, smooth edges, lights on shots and blasts",
-            "Extreme: as High, sharper still; finer shadows on strong phones",
+            "High: a sharp 3D picture and smooth edges",
+            "Extreme: as High, sharper still, with lights on shots and blasts; for strong phones",
         });
 
         /// <summary>The pages. The pin's tenth, HIT FEEDBACK, is gone (the owner's decision of 4 Dec; settings_panel.gd
@@ -257,7 +257,7 @@ namespace WolfArena.UI
         public static readonly Color METER_LOW = new Color(0.36f, 0.85f, 0.42f);
 
         /// <summary>Visual effects' note (DISPLAY).</summary>
-        public const string EFFECTS_NOTE = "All the sparks, and lights on shots and blasts from High graphics; off helps weak phones";
+        public const string EFFECTS_NOTE = "All the sparks, and lights on shots and blasts from Extreme graphics; off helps weak phones";
 
         /// <summary>A switch turned on buzzes this long (Game.vibrate(40, kind): this is what it does).</summary>
         public const int BUZZ_MS = 40;

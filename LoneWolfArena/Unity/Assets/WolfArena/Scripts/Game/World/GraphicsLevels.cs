@@ -270,6 +270,8 @@ namespace WolfArena.Game.World
         // game gives that asset another count
         static readonly Dictionary<UniversalRenderPipelineAsset, int> shippedMsaa =
             new Dictionary<UniversalRenderPipelineAsset, int>();
+        /// The first level whose matches have smooth edges (ArenaLookRules.Msaa).
+        const int HIGH = 2;
         /// A render scale this close to 1 is full size (URP's kRenderScaleThreshold, UniversalRenderPipeline.cs).
         const float FULL_SIZE = 0.05f;
 
@@ -278,9 +280,10 @@ namespace WolfArena.Game.World
 
         /// The MSAA the 3D view asks for, in samples a pixel (1: none, 2, 4): Godot's root viewport msaa_3d. 0, as the game
         /// starts: each level's own, what its URP asset ships with, which is the arena's (arena.gd apply_graphics: 2 from
-        /// HIGH up; ArenaLookRules.Msaa). The lobby sets its stage's (lobby.gd STAGE_QUALITY: LobbyLookRules.Msaa) right after
-        /// the level's QualitySettings and 0 as it goes (_exit_tree). What the view gets is the GPU's answer to it (Samples).
-        /// Every set reaches URP, the same value too: a new quality level draws with its own asset.
+        /// HIGH up; ArenaLookRules.Msaa), and 1 on a phone that does not hold HIGH (PhoneHolds.Samples). The lobby sets its stage's
+        /// (lobby.gd STAGE_QUALITY: LobbyLookRules.Msaa) right after the level's QualitySettings and 0 as it goes (_exit_tree). What
+        /// the view gets is the GPU's answer to it (Samples). Every set reaches URP, the same value too: a new quality level draws
+        /// with its own asset.
         public static int Msaa
         {
             get => msaa;
@@ -384,14 +387,15 @@ namespace WolfArena.Game.World
             return new RenderTextureDescriptor(width, height) { graphicsFormat = color, depthStencilFormat = depth };
         }
 
-        /// The asset that draws now gets the samples its level asks for (the scene's, Msaa, else the asset's own) as this GPU
-        /// has them. The first other count keeps the asset's own for RestoreMsaa.
+        /// The asset that draws now gets the samples its level asks for (the scene's, Msaa, else the asset's own, a match's: none on a
+        /// phone that does not hold HIGH, ThisPhone.Samples) as this GPU has them. The first other count keeps the asset's own for
+        /// RestoreMsaa.
         static void ApplySamples(UniversalRenderPipelineAsset urp)
         {
             bool kept = shippedMsaa.TryGetValue(urp, out int own);
             if (!kept)
                 own = urp.msaaSampleCount;
-            int asked = msaa > 0 ? msaa : Mathf.Max(own, 1);
+            int asked = msaa > 0 ? msaa : ThisPhone.Samples(HIGH) > 1 ? Mathf.Max(own, 1) : 1;
             int gets = Samples(asked);
             if (gets != asked)
                 Say(asked, gets);

@@ -31,22 +31,31 @@ namespace WolfArena.EditorTools
         /// The ui lane's copies of assets/ui (Resources.Load name "Art/UI/<path without extension>").
         public const string Folder = "Assets/WolfArena/Resources/Art/UI/";
 
+        /// The game's own pictures, painted by the scripts of Tools/look (Resources.Load name "Art/Look/<name>"): photos that fill
+        /// a page, so packed on the phone and without mipmaps, as the key art.
+        public const string Own = "Assets/WolfArena/Resources/Art/Look/";
+        const string OwnRule = "look/";
+
         /// Godot's compress/mode=1 (lossy) at the pin: these files, and every file in these folders.
-        static readonly string[] Lossy = { "keyart.jpg", "keyart_clean.jpg", "mode_lonewolf.jpg", "avatars/", "banners/" };
+        static readonly string[] Lossy = { "keyart.jpg", "keyart_clean.jpg", "mode_lonewolf.jpg", "avatars/", "banners/", OwnRule };
 
         /// Not as Godot, which keeps its pixels: so big that the phone gets it packed as the lossy ones, 1 MB for 4, and it looks
         /// the same (44 to 48 dB: Tools/ported_from/gap_small_looks.txt).
         static readonly string[] Packed = { "lobby_skyline.png" };
 
         /// Godot's mipmaps/generate=false at the pin: these files, and every file in these folders.
-        static readonly string[] NoMipmaps = { "boot_splash.png", "keyart.jpg", "keyart_clean.jpg", "settings/" };
+        static readonly string[] NoMipmaps = { "boot_splash.png", "keyart.jpg", "keyart_clean.jpg", "settings/", OwnRule };
 
         public override uint GetVersion() => 2;
 
         void OnPreprocessTexture()
         {
-            if (assetPath.StartsWith(Folder, StringComparison.Ordinal) && assetImporter is TextureImporter ti)
+            if (!(assetImporter is TextureImporter ti))
+                return;
+            if (assetPath.StartsWith(Folder, StringComparison.Ordinal))
                 Apply(ti, assetPath.Substring(Folder.Length));
+            else if (assetPath.StartsWith(Own, StringComparison.Ordinal))
+                Apply(ti, OwnRule + assetPath.Substring(Own.Length));
         }
 
         /// Unity's import packs a picture with mipmaps only when both its sides are powers of two, and leaves another one as it is

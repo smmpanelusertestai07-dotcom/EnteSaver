@@ -740,7 +740,10 @@ namespace WolfArena.UI.Tests
                 Assert.That(card.y, Is.GreaterThanOrEqualTo(arena.yMax), at + "the card under the arena's name");
                 Assert.That(pct.y, Is.GreaterThanOrEqualTo(card.yMax), at + "the percent under the card");
                 Assert.That(word.x, Is.GreaterThanOrEqualTo(pct.xMax), at + "LOADING beside the percent");
-                Assert.That(new[] { water.x, water.width, water.yMax }, Is.EqualTo(new[] { 0f, w, h }).Within(0.5f), at + "the water over the whole foot");
+                Rect bed = Of("WaterBed");
+                Assert.That(new[] { bed.x, bed.width, bed.yMax }, Is.EqualTo(new[] { 0f, w, h }).Within(0.5f), at + "the water over the whole foot");
+                Assert.That(new[] { water.x, water.width, water.yMax }, Is.EqualTo(new[] { 0f, w, h - Loading.WATER_BED }).Within(0.5f), at + "what rises, over its bed");
+                Assert.That(bed.y, Is.InRange(water.yMax - 2f, water.yMax), at + "no gap between them");
                 Assert.That(pct.yMax, Is.LessThanOrEqualTo(water.y), at + "the percent over the water's highest");
                 Assert.That(tip.yMax, Is.LessThanOrEqualTo(water.y), at + "the tip too");
                 Assert.That(tip.xMax, Is.EqualTo(w - Loading.EDGE_X).Within(1f), at + "the tip ends as far from its side");
@@ -791,6 +794,169 @@ namespace WolfArena.UI.Tests
             Loading.TopicForTest = "no such topic";
             var any = Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f));
             Assert.That(Loading.TOPIC_KEYS, Does.Contain(any.Topic), "an unknown topic for a test: a random one");
+        }
+
+        /// <summary>The part of a sign's picture that is drawn on (more than a tenth opaque), in shares of it, from its file.</summary>
+        static Rect DrawnPart(string sign)
+        {
+            var t = new Texture2D(2, 2);
+            try
+            {
+                string file = Path.Combine(Application.dataPath, "WolfArena", "Resources", "Art", "Hud", sign + ".png");
+                Assert.That(t.LoadImage(File.ReadAllBytes(file)), Is.True, sign);
+                Assert.That(t.width, Is.EqualTo(t.height), sign + ": a square picture");
+                Color32[] px = t.GetPixels32();
+                int x0 = t.width, y0 = t.height, x1 = 0, y1 = 0;
+                for (int i = 0; i < px.Length; i++)
+                {
+                    if (px[i].a <= 25) continue;
+                    int x = i % t.width, y = t.height - 1 - i / t.width;
+                    x0 = Math.Min(x0, x);
+                    y0 = Math.Min(y0, y);
+                    x1 = Math.Max(x1, x + 1);
+                    y1 = Math.Max(y1, y + 1);
+                }
+                float side = t.width;
+                return Rect.MinMaxRect(x0 / side, y0 / side, x1 / side, y1 / side);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(t);
+            }
+        }
+
+        /// <summary>The points where a drawing's callouts begin (their dots), in the order of their words.</summary>
+        static List<Vector2> Points(RecordingCanvas ci)
+        {
+            var at = new List<Vector2>();
+            foreach (CanvasCall c in ci.Calls)
+                if (c.Op == "draw_circle" && (float)c["radius"] == 5f && (Color)c["color"] == UiKit.ACCENT_LINE)
+                    at.Add((Vector2)c["position"]);
+            return at;
+        }
+
+        /// <summary>The wall's drawing is made of the signs of the match's own buttons: sand bags, the low fighter behind them,
+        /// his medkit at his back, all on the ground; the shots end at the bags, each word's line at what it names.</summary>
+        [Test]
+        public void TheWallsDrawingIsMadeOfTheMatchsOwnSigns()
+        {
+            foreach (var size in new[] { new Vector2(640f, 432f), new Vector2(537.6f, 432f) })
+            {
+                var ci = new RecordingCanvas { Size = size };
+                Loading.TeachCard.Paint(ci, "wall", Loading.TEAM_ROUNDS_TO_WIN);
+                Rect ground = default;
+                foreach (CanvasCall c in ci.Calls)
+                    if (c.Op == "draw_rect" && (Color)c["color"] == UiKit.CARD) ground = (Rect)c["rect"];
+                Assert.That(ground.width, Is.GreaterThan(size.x * 0.9f), "the ground");
+                Rect Sign((string name, Rect part) sign, bool turned)
+                {
+                    Rect drawn = DrawnPart(sign.name);
+                    Assert.That(new[] { sign.part.x, sign.part.y, sign.part.xMax, sign.part.yMax },
+                        Is.EqualTo(new[] { drawn.x, drawn.y, drawn.xMax, drawn.yMax }).Within(0.012f), sign.name + ": the part of its picture it fills");
+                    Assert.That(HudDraw.Tex(sign.name), Is.Not.Null, sign.name);
+                    Rect at = default;
+                    int count = 0;
+                    foreach (CanvasCall c in ci.Calls)
+                    {
+                        if (c.Op != "draw_texture_rect" || !ReferenceEquals(c["texture"], HudDraw.Tex(sign.name))) continue;
+                        count++;
+                        var r = (Rect)c["rect"];
+                        float side = r.height;
+                        Assert.That(r.width, Is.EqualTo(turned ? -side : side).Within(0.01f), sign.name + ": its own shape, turned " + turned);
+                        at = new Rect(r.x + side * (turned ? 1f - sign.part.xMax : sign.part.x), r.y + side * sign.part.y, side * sign.part.width, side * sign.part.height);
+                    }
+                    Assert.That(count, Is.EqualTo(1), sign.name);
+                    Assert.That(at.yMax, Is.EqualTo(ground.y).Within(0.5f), sign.name + " stands on the ground");
+                    return at;
+                }
+                Rect bags = Sign(Loading.TeachCard.BAGS, false), low = Sign(Loading.TeachCard.LOW, true), kit = Sign(Loading.TeachCard.KIT, false);
+                Assert.That(kit.x, Is.GreaterThan(6f), "on the card");
+                Assert.That(low.x, Is.GreaterThan(kit.xMax), "the fighter before his medkit");
+                Assert.That(low.xMax, Is.LessThan(bags.x), "behind the wall");
+                Assert.That(low.y, Is.GreaterThan(bags.y + bags.height * 0.2f), "lower than it");
+                Assert.That(bags.y, Is.InRange(size.y * 0.25f, size.y * 0.5f), "a large wall, all of it on the card");
+                int shots = 0;
+                foreach (CanvasCall c in ci.Calls)
+                {
+                    if (c.Op != "draw_multiline" || (Color)c["color"] != HudDraw.ORANGE) continue;
+                    shots++;
+                    var p = (IReadOnlyList<Vector2>)c["points"];
+                    Assert.That(p[0].x, Is.InRange(bags.xMax + 70f, size.x), "a shot comes from the right");
+                    Assert.That(p[p.Count - 1].x, Is.InRange(bags.xMax, bags.xMax + 8f), "and ends at the bags");
+                    Assert.That(p[p.Count - 1].y, Is.InRange(bags.y, bags.yMax), "on their height");
+                }
+                Assert.That(shots, Is.EqualTo(3));
+                List<Vector2> at = Points(ci);
+                Assert.That(at.Count, Is.EqualTo(3));
+                Assert.That(bags.Contains(at[0]), Is.True, "SHIELD WALL points at the bags");
+                Assert.That((at[1] - new Vector2(kit.center.x, kit.y)).magnitude, Is.LessThan(0.5f), "HEAL BEHIND IT at the medkit");
+                Assert.That(at[2].x, Is.InRange(bags.xMax, bags.xMax + 8f), "SHOTS STOP HERE at a shot's end");
+            }
+        }
+
+        /// <summary>Round the safe ring is water, in it a dry floor; each word's line ends on what it names.</summary>
+        [Test]
+        public void WaterStandsRoundTheSafeRing()
+        {
+            var ci = new RecordingCanvas { Size = new Vector2(640f, 432f) };
+            Loading.TeachCard.Paint(ci, "zone", Loading.TEAM_ROUNDS_TO_WIN);
+            Rect water = default;
+            Vector2 middle = default;
+            float ring = 0f;
+            int waves = 0;
+            var boxes = new List<Rect>();
+            foreach (CanvasCall c in ci.Calls)
+            {
+                if (c.Op == "draw_rect")
+                {
+                    if ((Color)c["color"] == Loading.TeachCard.WATER) water = (Rect)c["rect"];
+                    else boxes.Add((Rect)c["rect"]);
+                }
+                else if (c.Op == "draw_circle" && (Color)c["color"] == Loading.TeachCard.FLOOR)
+                {
+                    middle = (Vector2)c["position"];
+                    ring = (float)c["radius"];
+                }
+                else if (c.Op == "draw_polyline" && (float)c["width"] == 1.5f)
+                {
+                    waves++;
+                    Assert.That(ring, Is.Zero, "the waves under the dry floor");
+                    foreach (Vector2 p in (IReadOnlyList<Vector2>)c["points"])
+                        Assert.That(p.x > water.x - 0.5f && p.x < water.xMax + 0.5f && p.y > water.y && p.y < water.yMax, Is.True, "a wave in the water: " + p);
+                }
+            }
+            Assert.That(water.width, Is.GreaterThan(300f));
+            Assert.That(waves, Is.GreaterThan(8));
+            Assert.That(boxes.Count, Is.EqualTo(5), "the containers");
+            Assert.That(ring, Is.InRange(water.width * 0.3f, water.width * 0.4f));
+            Assert.That(PaletteTests.Contrast(UiKit.TEXT, Loading.TeachCard.WATER), Is.GreaterThan(4.5), "a word could stand on the water");
+            Assert.That(PaletteTests.Contrast(Color.white, Loading.TeachCard.FLOOR), Is.GreaterThan(7.0), "the white ring on the floor");
+            List<Vector2> at = Points(ci);
+            Assert.That(at.Count, Is.EqualTo(3));
+            Assert.That((at[0] - middle).magnitude, Is.LessThan(ring - 5f), "SAFE ZONE: a point on the dry floor");
+            foreach (Rect b in boxes)
+                Assert.That(b.Contains(at[0]), Is.False, "and not on a container");
+            Assert.That((at[1] - middle).magnitude, Is.EqualTo(ring).Within(0.5f), "IT CLOSES IN: the ring");
+            Assert.That((at[2] - middle).magnitude, Is.GreaterThan(ring + 5f), "OUTSIDE: beyond it");
+            Assert.That(water.Contains(at[2]), Is.True, "in the water");
+        }
+
+        /// <summary>The game's look has no indigo and no purple: none of the drawings either.</summary>
+        [Test]
+        public void NoDrawingHasIndigoOrPurpleInIt()
+        {
+            foreach (string topic in Loading.TOPIC_KEYS)
+            {
+                var ci = new RecordingCanvas { Size = new Vector2(640f, 432f) };
+                Loading.TeachCard.Paint(ci, topic, Loading.TEAM_ROUNDS_TO_WIN);
+                foreach (CanvasCall c in ci.Calls)
+                    foreach (object value in c.Values)
+                    {
+                        if (!(value is Color color) || color.a < 0.05f) continue;
+                        Color.RGBToHSV(color, out float hue, out float full, out _);
+                        Assert.That(full > 0.08f && hue > 0.597f && hue < 0.93f, Is.False, topic + ": " + c.Op + " " + color);
+                    }
+            }
         }
 
         [Test]
@@ -939,7 +1105,19 @@ namespace WolfArena.UI.Tests
             words.Remove(bar);
             kids.Insert(kids.Count - 1, bar);
             const double foot = (float)(1.0 - Loading.WATER_H);
-            bar["props"] = new Dictionary<string, object> { ["mouse_filter"] = "Ignore", ["anchor_top"] = foot, ["anchor_right"] = 1.0, ["anchor_bottom"] = 1.0 };
+            bar["props"] = new Dictionary<string, object>
+            {
+                ["mouse_filter"] = "Ignore", ["anchor_top"] = foot, ["anchor_right"] = 1.0, ["anchor_bottom"] = 1.0, ["offset_bottom"] = (double)-Loading.WATER_BED,
+            };
+            Color deep = Loading.WATER_DEEP;
+            kids.Insert(kids.Count - 2, new Dictionary<string, object>
+            {
+                ["class"] = "ColorRect", ["name"] = "WaterBed", ["props"] = new Dictionary<string, object>
+                {
+                    ["mouse_filter"] = "Ignore", ["anchor_top"] = 1.0, ["anchor_right"] = 1.0, ["anchor_bottom"] = 1.0, ["offset_top"] = -Loading.WATER_BED - 1.0,
+                    ["color"] = new List<object> { (double)deep.r, (double)deep.g, (double)deep.b, 1.0 },
+                },
+            });
             foreach (var put in new Dictionary<string, object>
                      {
                          ["anchor_left"] = 0.0, ["anchor_right"] = (double)0.6f, ["anchor_top"] = foot, ["anchor_bottom"] = foot, ["offset_left"] = (double)Loading.EDGE_X,
@@ -1341,7 +1519,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void TheProgressIsWaterThatRises()
         {
-            foreach (var size in new[] { new Vector2(1280f, 86.4f), new Vector2(1600f, 86.4f), new Vector2(1280f, 115.2f) })
+            foreach (var size in new[] { new Vector2(1280f, 74.4f), new Vector2(1600f, 74.4f), new Vector2(1280f, 103.2f) })
             {
                 double before = double.MaxValue;
                 foreach (double frac in new[] { 0.0, 0.01, 0.25, 0.5, 0.75, 0.99, 1.0 })
@@ -1360,21 +1538,21 @@ namespace WolfArena.UI.Tests
                     Assert.That(level, Is.EqualTo(Loading.WaterTop(size.y, frac)).Within(0.5), at + ": the waves swing about the level");
                     Assert.That(level, Is.LessThan(before), at + ": higher than before");
                     before = level;
-                    Assert.That(size.y - level, Is.GreaterThanOrEqualTo(size.y * 0.15), at + ": there is water from the start");
+                    Assert.That(size.y - level, Is.GreaterThanOrEqualTo(size.y * 0.15), at + ": there is water over the bed from the start");
                     Assert.That(edge[0].x, Is.EqualTo(0f), at + ": from one side of the picture");
                     Assert.That(edge[edge.Length - 1].x, Is.EqualTo(size.x), at + ": to the other");
                     for (int i = 0; i < 2; i++)
                     {
                         var body = (Vector2[])rec.Calls[i]["points"];
-                        Assert.That(body[body.Length - 2], Is.EqualTo(size), at + ": down to the foot");
-                        Assert.That(body[body.Length - 1], Is.EqualTo(new Vector2(0f, size.y)), at + ": down to the foot");
+                        Assert.That(body[body.Length - 2], Is.EqualTo(size), at + ": down to the bed");
+                        Assert.That(body[body.Length - 1], Is.EqualTo(new Vector2(0f, size.y)), at + ": down to the bed");
                         var depth = (Color[])rec.Calls[i]["colors"];
                         Assert.That(depth.Length, Is.EqualTo(body.Length), at);
                         for (int k = 0; k < depth.Length; k++)
                             Assert.That(depth[k], Is.EqualTo(k >= depth.Length - 2 ? Loading.WATER_DEEP : i == 0 ? Loading.WATER_BEHIND : Loading.WATER), at);
                     }
                     Assert.That(Loading.WATER.a, Is.LessThan(0.75f), "the picture shows through the water near its top");
-                    Assert.That(Loading.WATER_DEEP.a, Is.GreaterThan(0.9f), "and it is deep at the foot");
+                    Assert.That(Loading.WATER_DEEP.a, Is.GreaterThan(0.9f), "and it is deep over the bed");
                     Assert.That((Color)rec.Calls[2]["color"], Is.EqualTo(UiKit.ACCENT_LINE), at);
                 }
                 Assert.That(before, Is.LessThan(size.y * 0.12), size + ": at the end it fills its place");
@@ -1390,7 +1568,7 @@ namespace WolfArena.UI.Tests
             {
                 ci.Clear();
                 frac = frac < 0.9 ? frac + 0.01 : 0.0;
-                Loading.DrawWater(ci, new Vector2(1600f, 86.4f), frac);
+                Loading.DrawWater(ci, new Vector2(1600f, 74.4f), frac);
             }, "the water, a frame of the loading");
         }
 
@@ -1525,7 +1703,7 @@ namespace WolfArena.UI.Tests
             var plain = BootLoads.Files();
             int before = 3 + Loading.PROPS.Count + Weapons.Models().Count;
             Assert.That(BootLoads.Files("", 1), Is.EqualTo(plain), "no outfit");
-            foreach (string bundle in new[] { "wolf", "blaze", "phantom", "strike" })
+            foreach (string bundle in new[] { "wolf", "blaze", "phantom", "strike", "w_jugnu", "w_koel", "m_garaj", "m_cheel" })
             {
                 for (int graphics = 0; graphics < 4; graphics++)
                 {
@@ -1636,6 +1814,27 @@ namespace WolfArena.UI.Tests
             });
             loads.Start();
             return loads;
+        }
+
+        /// <summary>A new player's first look is chosen before the boot asks for its files: the lobby has them when it opens.</summary>
+        [Test]
+        public void ANewPlayersFirstLookIsChosenBeforeItsFilesAreAskedFor()
+        {
+            Services.Reset();
+            var fresh = new GameState(new FakeFiles(), clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            fresh.AfterDeleteMyData();
+            Services.Register<GameState>(fresh);
+            Assert.That(fresh.Profile["bundle"], Is.EqualTo("default"));
+            var asked = new List<string>();
+            FakeLoads(out _, asked);
+            string look = GV.Str(fresh.Profile["bundle"]);
+            Assert.That(new[] { "w_jugnu", "w_koel", "m_garaj", "m_cheel" }, Does.Contain(look));
+            Assert.That(asked, Is.SupersetOf(CharacterModel.WornFiles(look, (int)Player.Setting("graphics", 1.0))), look + "'s files");
+            // a player who has a look: the same one, whatever chance says
+            fresh.Profile["bundle"] = "default";
+            fresh.Profile["guest_ok"] = true;
+            FakeLoads(out _);
+            Assert.That(fresh.Profile["bundle"], Is.EqualTo("default"));
         }
 
         [Test]
