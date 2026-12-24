@@ -6,6 +6,7 @@
 // a tap on PRONE). The HUD here has no canvas (nothing drawn but on a RecordingCanvas, no fonts) and no input phase:
 // each frame is PollTouches then Process, as the frame's input phase and Update run them.
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
@@ -315,15 +316,39 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         [Test]
-        public void SwitchDrawsTheNextWeaponItMayDraw()
+        public void SwitchChangesTheTwoGuns_NeverIntoTheFists()
         {
             Vector2 sw = CenterOf("swap");
             Tap(sw);                   // the gun -> the sidearm
             player.CurrentNow = 2;
-            Tap(sw);                   // the sidearm -> the fists
+            Tap(sw);                   // the sidearm -> the gun: twice in a fright is the gun again
             player.CurrentNow = 1;
-            Tap(sw);                   // the fists -> the gun
-            Assert.That(Calls("SelectWeapon"), Is.EqualTo(new[] { "SelectWeapon 2", "SelectWeapon 1", "SelectWeapon 0" }));
+            Tap(sw);                   // the fists (their own card) -> the gun
+            Assert.That(Calls("SelectWeapon"), Is.EqualTo(new[] { "SelectWeapon 2", "SelectWeapon 0", "SelectWeapon 0" }));
+        }
+
+        [Test]
+        public void SwitchPassesAnEmptyGunBy_AndTheFistsComeWhenBothAreEmpty()
+        {
+            var kit = new FakeKitControls();
+            hud.Bind(kit, arena);
+            string Next(int inHand, int gun, int gunsRest, int side, int sidesRest)
+            {
+                kit.CurrentNow = inHand;
+                (kit.AmmoIn[HudKit.GUN], kit.ReserveIn[HudKit.GUN]) = (gun, gunsRest);
+                (kit.AmmoIn[HudKit.SIDE], kit.ReserveIn[HudKit.SIDE]) = (side, sidesRest);
+                kit.Log.Clear();
+                Tap(CenterOf("swap"));
+                return kit.Log.Single(l => l.StartsWith("SelectWeapon", System.StringComparison.Ordinal));
+            }
+            Assert.That(Next(HudKit.GUN, 0, 0, 17, 34), Is.EqualTo("SelectWeapon 2"), "the gun is empty: the sidearm");
+            Assert.That(Next(HudKit.SIDE, 0, 0, 17, 34), Is.EqualTo("SelectWeapon 2"), "and it stays in hand, not the empty gun");
+            Assert.That(Next(HudKit.SIDE, 0, 5, 17, 34), Is.EqualTo("SelectWeapon 0"), "rounds left to load");
+            Assert.That(Next(HudKit.GUN, 30, 60, 0, 0), Is.EqualTo("SelectWeapon 0"), "the sidearm is empty: the gun stays");
+            Assert.That(Next(HudKit.FISTS, 0, 0, 3, 0), Is.EqualTo("SelectWeapon 2"));
+            Assert.That(Next(HudKit.GUN, 0, 0, 0, 0), Is.EqualTo("SelectWeapon 1"), "nothing left: the fists");
+            Assert.That(Next(HudKit.SIDE, 0, 0, 0, 0), Is.EqualTo("SelectWeapon 1"));
+            Assert.That(Next(HudKit.FISTS, 0, 0, 0, 0), Is.EqualTo("SelectWeapon 1"));
         }
 
         [Test]

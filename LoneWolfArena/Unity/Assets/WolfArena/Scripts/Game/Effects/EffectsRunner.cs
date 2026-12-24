@@ -78,9 +78,17 @@ namespace WolfArena.Game
             public Transform At;
             public Transform Box;               // a tracer's box, under its node
             public MeshFilter Filter;
+            public MeshRenderer Renderer;       // a flash's
             public Light Light;
             public Tween Tween;
             public Action Rest;                 // its time is over: switched off and kept for the next one, or freed
+            // a flash: whose muzzle it is at (none: Place), where it goes from there, its width, how long and in how many pictures it was seen
+            public ICharacterModel Gun;
+            public bool Seen;                   // at the muzzle as it is drawn (another's gun)
+            public Vector3 Place, Dir;
+            public float Size;
+            public double Age;
+            public int Pictures;
         }
 
         /// The bursts kept: up to so many particles, and how many of each (an impact's two of 7 and 4, a hit's 6 or 10, a
@@ -95,6 +103,7 @@ namespace WolfArena.Game
         readonly List<Timed> timed = new List<Timed>();
         readonly List<EffectBurst> bursts = new List<EffectBurst>();
         readonly List<Tween> tweens = new List<Tween>();
+        readonly List<Piece> flashes = new List<Piece>(16);
         double processDelta;
 
         // what waits for the next effect (KEPT FOR THE NEXT SHOT): by Kind, and the bursts by their room
@@ -320,6 +329,54 @@ namespace WolfArena.Game
             }
             StepTimers(delta);
             StepTweens(delta);
+            StepFlashes(delta);
+        }
+
+        /// A flash for a shot of `gun` (null: nobody's), as new: the one still at its muzzle, else one that waited.
+        internal Piece TakeFlash(ICharacterModel gun)
+        {
+            Piece p = null;
+            for (int i = 0; i < flashes.Count && p == null; i++)
+                if (gun != null && ReferenceEquals(flashes[i].Gun, gun) && flashes[i].Node != null)
+                    p = flashes[i];
+            if (p == null)
+            {
+                p = Take(Kind.Flash);
+                flashes.Add(p);
+            }
+            p.Gun = gun;
+            p.Age = 0.0;
+            p.Pictures = 0;
+            return p;
+        }
+
+        /// The flashes of this frame, after everything else in it has moved: one made in it is seen from its start on
+        /// (Effects.FLASH_S), at the muzzle where the gun is drawn now.
+        void StepFlashes(double delta)
+        {
+            int n = flashes.Count, w = 0;
+            for (int i = 0; i < n; i++)
+            {
+                Piece p = flashes[i];
+                if (p.Node == null)
+                    continue;
+                if (p.Pictures > 0)
+                    p.Age += delta;
+                if (p.Pictures >= Effects.FLASH_PICTURES && p.Age >= Effects.FLASH_S)
+                {
+                    p.Gun = null;
+                    p.Rest();
+                    continue;
+                }
+                p.Pictures++;
+                if (p.Gun is UnityEngine.Object o && o == null)
+                    p.Gun = null;                 // (its fighter is gone: it stays where it was)
+                if (p.Gun != null)
+                    p.Place = p.Seen && p.Gun is CharacterModel m && m.Weapon != null ? m.Weapon.TransformPoint(m.MuzzleLocal) : p.Gun.MuzzlePosition();
+                Effects.DrawFlash(p, p.Place);
+                flashes[w++] = p;
+            }
+            Compact(flashes, n, w);
         }
 
         /// The particles' internal process, oldest first: a burst made outside the physics step was passed by in the
