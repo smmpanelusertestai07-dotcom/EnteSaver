@@ -36,6 +36,7 @@ using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Net.Protocol.Match;
 using AimAssist = WolfArena.Core.Rules.Combat.AimAssist;
+using EarlyJump = WolfArena.Core.Rules.Combat.EarlyJump;
 using Feel = WolfArena.Core.Rules.Combat.Feel;
 using LookStroke = WolfArena.Core.Rules.Combat.LookStroke;
 using LookTurn = WolfArena.Core.Rules.Combat.LookTurn;
@@ -106,6 +107,7 @@ namespace WolfArena.Game.Online
         // what the controls saw last
         bool wasAlive = true, wasKnocked;
         int burst;
+        EarlyJump earlyJump;            // JUMP pressed in the air, on its way to the floor
         double lastOwnShotS = -99.0;
         double lastShotTime = -99.0;
         double reloadFull;
@@ -250,6 +252,8 @@ namespace WolfArena.Game.Online
                     lookSprint = false;
                 }
             }
+            if (earlyJump.Goes(OnFloor(), delta) && On && !Knocked)
+                Jump();
             EaseFreeLook(delta);
             ThinkAssist(delta);
             SetHeld(ref w, MatchButtons.Fire, firing && shotWait < 0.0);
@@ -343,6 +347,7 @@ namespace WolfArena.Game.Online
             wasAlive = true;
             wasKnocked = false;
             kitAtDeath = new GDict();
+            earlyJump.Forget();
             ResetAssist();
         }
 
@@ -355,6 +360,7 @@ namespace WolfArena.Game.Online
             adsUntilTap = false;
             ads = false;
             freeLook = false;
+            earlyJump.Forget();
             ResetAssist();
         }
 
@@ -596,13 +602,29 @@ namespace WolfArena.Game.Online
             Play("ui_select", -10.0);
         }
 
-        /// do_jump(): want_jump unless knocked (from a crouch or prone the room stands the fighter up).
+        /// do_jump(): want_jump unless knocked (from a crouch or prone the room stands the fighter up). Pressed in the air it
+        /// waits a moment for the floor (EarlyJump; player.gd's is lost, Feel.OldJump).
         public void DoJump()
         {
             if (!On || Knocked)
                 return;
+            if (!Feel.OldJump && Alive && !OnFloor())
+                earlyJump.Press();
+            else
+                Jump();
+        }
+
+        // The floor under the own fighter as the phone steps it ahead: the room's last word of it is some ticks old
+        bool OnFloor()
+        {
+            MatchClient client = Session.Client;
+            return client != null && client.Own.Has && !StateOverride.HasValue ? client.Own.OnFloor : !HasMe || Me.OnFloor;
+        }
+
+        void Jump()
+        {
             MatchSelf me = Me;
-            if (me.Alive && me.OnFloor && !me.Healing
+            if (me.Alive && (Feel.OldJump ? me.OnFloor : OnFloor()) && !me.Healing
                 && (me.Stance != MatchStance.Stand || (MatchStance)Session.Wish.Stance != MatchStance.Stand))
             {
                 jumpAsk = NextSeq();

@@ -376,6 +376,51 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Seen(Way(0.0), HudCross.REST, 6f, 90f).y, Is.EqualTo(Opening(1.2) + 11.5).Within(0.4), "without the ring: the nails");
         }
 
+        /// DUO and SQUAD: a knocked player fires and throws nothing, so nothing says where it would go; up again, it is back. What
+        /// he did before still counts: his frag's hit has its mark.
+        [Test]
+        public void AKnockedPlayerHasNoCrosshairAndNoAimOfAnItem()
+        {
+            var me = new FakeTeamFighter { Me = true };
+            player.FighterNow = me;
+            foreach (string item in new[] { "", "shield", "grenade" })
+            {
+                player.ReadyItemNow = item;
+                me.KnockedNow = true;
+                Look();
+                Assert.That(near, Is.Empty, "knocked, in hand: " + item);
+                me.KnockedNow = false;
+                Look();
+                Assert.That(Off(At(Vector2.zero), GROUND), Is.GreaterThan(0.2f), "up again, in hand: " + item);
+            }
+            me.KnockedNow = true;
+            Hit(false, false);
+            Assert.That(near, Is.Not.Empty, "a hit's mark");
+        }
+
+        /// In the sniper's scope too: red says that an enemy is in it, a hit speaks through its marks.
+        [Test]
+        public void TheDotInTheSnipersScopeIsRedOverAnEnemyAndNotAfterAHit()
+        {
+            player.ScopedNow = true;
+            player.ScopeNow = "sniper";
+            bool Red()
+            {
+                Color dot = At(Vector2.zero);
+                return dot.r > 0.8f && dot.g < 0.3f && dot.b < 0.3f;
+            }
+
+            Look();
+            Assert.That(Red(), Is.False, "nobody in it");
+            player.OnTargetNow = true;
+            Look();
+            Assert.That(Red(), Is.True, "an enemy in it");
+            player.OnTargetNow = false;
+            Hit(false, false);
+            Assert.That(Red(), Is.False, "a hit, and nobody in it any more");
+            Assert.That(Same(At(Way(45.0) * (float)(0.02 * U + 2.7 + 7.0)), HudCross.REST), "the hit's mark");
+        }
+
         [Test]
         public void TheRedDotSightIsAsItWas()
         {

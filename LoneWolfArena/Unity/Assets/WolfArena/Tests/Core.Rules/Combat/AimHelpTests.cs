@@ -333,22 +333,37 @@ namespace WolfArena.Core.Rules.Tests
         public void TheRecoilLiftsTheCrosshairOnlyWhereThereIsMoreOfHim()
         {
             // held on the chest: up to the top; higher on him: that much less; on the head: a little over its middle at most
-            foreach ((double y, bool lies, double least, double most) in new[]
+            foreach ((double y, double least, double most) in new[]
             {
-                (Enemy.Chest, false, 0.0999, 0.1001), (Enemy.Neck(0.5), false, 0.0, 0.0999), (Enemy.Head, false, 0.025, 0.031),
-                (Enemy.Head - 0.08, false, 0.10, 0.112), (Enemy.Head + 0.08, false, 0.0, 0.0),
-                (0.3, true, 0.0, 0.0), (0.22, true, 0.0, 0.0),       // one who lies: nothing of him is over his head
+                (Enemy.Chest, 0.0999, 0.1001), (Enemy.Neck(0.5), 0.0, 0.0999), (Enemy.Head, 0.025, 0.031),
+                (Enemy.Head - 0.08, 0.10, 0.112), (Enemy.Head + 0.08, 0.0, 0.0),
             })
             {
                 var s = new Stand(60.0);
-                Enemy m = s.Add(0.0, 12.0);
-                m.Lies = lies;
-                s.AimAt(lies ? 0.48 : 0.0, y, 12.0);
+                s.Add(0.0, 12.0);
+                s.AimAt(0.0, y, 12.0);
                 s.Fire(true);
                 s.Run(0.3);
-                Assert.That(s.Help.HoldsHead, Is.EqualTo(lies || y > Enemy.Neck(1.0)), $"{y}");
+                Assert.That(s.Help.HoldsHead, Is.EqualTo(y > Enemy.Neck(1.0)), $"{y}");
                 double far = s.Help.Target.ChestFlat, room = Math.Tan(s.Help.ClimbRoom(Math.Atan(0.1 / far))) * far;
-                Assert.That(room, Is.InRange(least, most), $"{y} m up, lying {lies}");
+                Assert.That(room, Is.InRange(least, most), $"{y} m up");
+            }
+        }
+
+        [Test]
+        public void OnOneWhoLiesTheRecoilLiftsNothingHisHeadIsBesideHisChest([Values(0.0, 0.25)] double raised)
+        {
+            foreach ((double x, double y) in new[] { (0.0, 0.25), (0.48, 0.3 + raised), (0.48, 0.22 + raised) })
+            {
+                var s = new Stand(60.0);
+                Enemy m = s.Add(0.0, 12.0);
+                m.Lies = true;
+                m.Raised = raised;
+                s.AimAt(x, y, 12.0);
+                s.Fire(true);
+                s.Run(0.3);
+                Assert.That(s.Help.HoldsHead, Is.EqualTo(x > 0.0));
+                Assert.That(s.Help.ClimbRoom(0.01), Is.EqualTo(0.0), $"{x} m along, {y} m up");
             }
         }
 
@@ -789,14 +804,15 @@ namespace WolfArena.Core.Rules.Tests
             public const double Chest = 1.25, Head = 1.58, Band = AimAssist.HEAD_BAND;
             public double X, Z, Over;               // (Over: m the floor he stands on is higher)
             public bool Knocked, Hidden, Lies;
+            public double Raised;                   // m one who lies holds his head up
 
             // his line, the chest's and the head's middle: upright, or along the x axis on the floor
             public double FeetX => Lies ? X - 1.1 : X;
             public double TopX => Lies ? X + 0.6 : X;
             public double HeadX => Lies ? X + 0.48 : X;
             public double ChestY => Over + (Lies ? 0.25 : Chest);
-            public double HeadY => Over + (Lies ? 0.3 : Head);
-            public double TopY => Over + (Lies ? 0.3 : Head + 0.12);
+            public double HeadY => Over + (Lies ? 0.3 + Raised : Head);
+            public double TopY => Over + (Lies ? 0.3 + Raised : Head + 0.12);
 
             // the height at `f` of the way from the chest to the head band's bottom
             public static double Neck(double f) => Chest + (Head - Band - Chest) * f;
@@ -997,6 +1013,7 @@ namespace WolfArena.Core.Rules.Tests
                 {
                     Who = m,
                     Knocked = m.Knocked,
+                    Lies = m.HeadY - m.ChestY < Math.Abs(m.HeadX - m.X),
                     Zone = zone,
                     Dist = dist,
                     Gap = gap,

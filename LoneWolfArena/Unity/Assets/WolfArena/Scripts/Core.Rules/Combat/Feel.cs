@@ -42,4 +42,34 @@ namespace WolfArena.Core.Rules.Combat
             OldJump = old;
         }
     }
+
+    /// <summary>
+    /// A jump pressed in the air, a moment before the feet are down: it waits KEPT_S for the floor and goes once, with the step
+    /// after the landing (in a match: MatchControls; in the training ground: Player). A press on the floor needs none of it.
+    /// </summary>
+    public struct EarlyJump
+    {
+        /// <summary>Seconds a jump pressed in the air waits for the floor.</summary>
+        public const double KEPT_S = 0.12;
+
+        double left;
+
+        /// <summary>JUMP was pressed in the air.</summary>
+        public void Press() => left = KEPT_S;
+
+        /// <summary>Knocked, out, a new round: it does not go any more.</summary>
+        public void Forget() => left = 0.0;
+
+        /// <summary>`delta` seconds after the press or the last ask: true once, when a press still waits and the feet are down.</summary>
+        public bool Goes(bool onFloor, double delta)
+        {
+            if (left <= 0.0)
+                return false;
+            left -= delta;
+            if (left <= 0.0 || !onFloor)
+                return false;
+            left = 0.0;
+            return true;
+        }
+    }
 }

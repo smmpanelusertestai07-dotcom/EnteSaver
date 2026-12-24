@@ -221,7 +221,7 @@ namespace WolfArena.UI.Hud
         /// revive_progress(f): how far a revive of `f` has come (0..1), -1 when nobody revives them.
         public double ReviveProgress(IFighterView f) => arena.ReviveProgress(f);
 
-        static bool Knocked(IFighterView f) => f is ITeamFighterView t && t.Knocked;
+        internal static bool Knocked(IFighterView f) => f is ITeamFighterView t && t.Knocked;
 
         static double KnockHp(IFighterView f) => f is ITeamFighterView t ? t.KnockHp : 0.0;
 

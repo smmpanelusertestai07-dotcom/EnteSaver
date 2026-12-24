@@ -43,7 +43,6 @@ namespace WolfArena.Core.Rules.Combat
         public const double HEAD_CLIMB = 0.25;      // share of the head band over its middle the recoil may lift a crosshair held on a head to
         const double SWING_LEAST = 0.25;            // (Man.Swing near the camera)
         const double SETTLED_DEG = 0.2;             // a snap this near to its end is over
-        const double LYING = 0.05;                  // m the head band's bottom is over the chest of one who still stands or crouches
         const double PAUSE_S = 0.1;                 // a thumb still for this long starts afresh
         const double Deg = Math.PI / 180.0;
 
@@ -54,6 +53,8 @@ namespace WolfArena.Core.Rules.Combat
             public object Who;
             /// <summary>Down, waiting for a revive: those on their feet come first.</summary>
             public bool Knocked;
+            /// <summary>His head is further along from his chest than it is over it.</summary>
+            public bool Lies;
             /// <summary>Where the crosshair is on him: "head", "body" (just beside him too) or "" (over the head, or off him).</summary>
             public string Zone;
             /// <summary>The camera to the point of his middle line (his feet to over his head) nearest to the crosshair's line, m.</summary>
@@ -281,15 +282,14 @@ namespace WolfArena.Core.Rules.Combat
                 Head = told ? on && m.Zone == "head"
                     : Math.Sqrt(over * over + beside * beside) <= Math.Atan(AimAssist.HEAD_BAND / Math.Max(m.HeadFlat, 0.3)),
             };
-            bool lies = Lies(m);
             if (s.Head)
             {
                 s.Up = Math.Tan(over) * m.HeadFlat;
                 s.Side = Math.Tan(beside) * m.HeadFlat;
             }
-            else if (on && (lies || at <= m.HeadLo))        // (level with the head but beside it: in the air)
+            else if (on && (m.Lies || at <= m.HeadLo))      // (level with the head but beside it: in the air)
             {
-                if (lies)
+                if (m.Lies)
                     s.Up = Math.Tan(at - m.ChestPitch) * m.ChestFlat;
                 else
                     s.F = Math.Max((at - m.ChestPitch) / neck, AimAssist.HOLD_F_MIN);
@@ -329,9 +329,6 @@ namespace WolfArena.Core.Rules.Combat
             torn = freed = false;
             snapLeft = pullYaw = pullPitch = 0.0;
         }
-
-        // his head is not over his chest
-        static bool Lies(in Man m) => (m.HeadLo - m.ChestPitch) * m.ChestFlat < LYING;
 
         static double Neck(in Man m) => Math.Max(m.HeadLo - m.ChestPitch, 1e-4);
 
@@ -404,15 +401,15 @@ namespace WolfArena.Core.Rules.Combat
         }
 
         /// <summary>
-        /// How much of the recoil's climb may show over the held spot (radians): `top` is AimAssist.ClimbTop's over the chest. None on the
-        /// head of one who lies: nothing of him is over it, and the crosshair on his chest is on his head too when that points this way.
+        /// How much of the recoil's climb may show over the held spot (radians): `top` is AimAssist.ClimbTop's over the chest. None on one
+        /// who lies: over his chest there is nothing of him, his raised head is beside it.
         /// </summary>
         public double ClimbRoom(double top)
         {
+            if (man.Lies)
+                return 0.0;
             if (!HoldsHead)
                 return Math.Max(top - Math.Max(HoldF, 0.0) * Neck(man), 0.0);
-            if (Lies(man))
-                return 0.0;
             double spot = Math.Atan(hold.Up / Math.Max(man.HeadFlat, 0.1));
             return Math.Max((man.HeadHi - man.HeadPitch) * HEAD_CLIMB - spot, 0.0);
         }

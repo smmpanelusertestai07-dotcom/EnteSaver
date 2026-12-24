@@ -1,0 +1,184 @@
+// The weight of a man who moves (not in the Godot game: Tools/ported_from/body.txt): from the numbers every fighter has
+// each tick (his velocity, the way he faces, his stance, whether his gun is up) how far his trunk leans and to which side,
+// how far the whole body tilts into a start, a stop, a change of side or a curve, how deep his hips sink with it, and which
+// way hips and chest turn while he runs to the side. Every value comes in on a critically damped spring: none jumps. Only
+// what is drawn: where a fighter is, how fast he goes and where he can be hit come from the rules. The feet: FeetOnFloor.
+using System;
+using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Motion;
+
+namespace WolfArena.Core.Rules.Character
+{
+    public sealed class CharacterWeight
+    {
+        public const double RUN_LEAN = 0.10;        // rad the trunk leans forward from the hips at RUN_SPEED, over the clip's own
+        public const double SPRINT_LEAN = 0.075;    // and at a sprint (its clip leans far already)
+        public const double AIM_LEAN = 0.6;         // the share of it left with the gun at the shoulder
+        public const double CROUCH_LEAN = 0.04;     // walking in a crouch
+        public const double SIDE_LEAN = 0.03;       // rad toward the side he runs to
+        public const double PUSH_LAG = 0.12;        // s: what his speed was this long ago is what his body still has
+        public const double PUSH_LEAN = 0.08;       // rad for each m/s between the two: a start, a stop, a change of side, a curve
+        public const double PUSH_MAX = 0.14;        // 8 degrees: the most they tilt him
+        public const double PUSH_BACK = 0.75;       // the share of it when he stops (a short lean back)
+        public const double SINK_MAX = 0.045;       // m the hips give when he starts, stops or changes side
+        public const double SINK_AT = 3.0;          // m/s of push at which they give all of it
+        public const double RUN_RISE = 0.06;       // m the hips are higher at a run ahead than in its clip (the knees less bent)
+        public const double SPRINT_RISE = 0.075;    // and at a sprint (its clip runs so low that the head was under its hit zone)
+        public const double CROUCH_DIP = 0.04;      // m they are lower walking in a crouch than in its clip (no higher than crouching still)
+        public const double STAND_WIDE = 0.045;     // m each foot stands farther out than in the clip while he stands
+        public const double HIPS_LOW = 0.96;        // rad the hips turn toward the way he runs at most: the gun low,
+        public const double HIPS_AIMED = 0.80;      // the gun up,
+        public const double HIPS_CROUCH = 1.25;     // in a crouch (which has only its forward steps)
+        public const double CHEST_SHARE = 0.3;      // the chest goes this share of the hips' turn along, the gun low
+        public const double CHEST_SQUARE = 0.24;    // rad the shoulders turn square to the run with the gun low
+        public const double HEAD_AHEAD = 0.6;       // of the shift that keeps him in his hit zones the head's part (the rest: the chest's),
+        public const double HEAD_ASIDE = 0.35;      // forward and to the side
+        public const double SHIFT_MAX = 0.16;       // m
+        const double Lean = 16.0, Hips = 13.0, Up = 7.0, Shift = 0.15;
+
+        double lagE, lagN, leanF, leanFRate, leanR, leanRRate, tiltF, tiltFRate, tiltR, tiltRRate, sink, sinkRate, rise, riseRate, hips, hipsRate, wide, square;
+        bool started, backward;
+
+        /// None of it, and no hold on the feet: the clips alone, as the Godot game drew them (a test against its poses).
+        public bool Off;
+
+        /// The trunk's lean from the hips up (rad): forward and to his right.
+        public double LeanForward => leanF;
+        public double LeanRight => leanR;
+
+        /// The whole body's tilt (rad) with a start, a stop, a change of side, a curve: forward and to his right.
+        public double TiltForward => tiltF;
+        public double TiltRight => tiltR;
+
+        /// How far the hips are higher (+) or lower than in the clips (m).
+        public double Rise { get; private set; }
+
+        /// How far out each foot stands (m) while he stands.
+        public double Wide => wide * STAND_WIDE;
+
+        /// The hips' and the chest's turn toward the way he runs (rad, + = to his right).
+        public double HipsYaw => hips;
+        public double ChestYaw { get; private set; }
+
+        /// He runs backward: the legs' cycles play the other way round and the hips turn from behind.
+        public bool Backward => backward;
+
+        /// Where the whole body goes so that head and chest stay in the hit zones (m, forward and to his right): Centre.
+        public double ShiftForward { get; private set; }
+        public double ShiftRight { get; private set; }
+
+        /// The way (rad, + = to his right) the legs' cycles go in the hips' own frame, for the direction `v` he moves.
+        public GVec2 InHips(GVec2 v)
+        {
+            double c = Math.Cos(hips), s = Math.Sin(hips);
+            return new GVec2((float)(v.x * c - v.y * s), (float)(v.x * s + v.y * c));
+        }
+
+        /// One physics tick: v his velocity in his own frame (m/s, x right, y forward), yaw the way he faces (Godot's rad),
+        /// the stances' amounts, how far the gun is up and how far he sprints (0..1).
+        public void Step(GVec2 v, double yaw, bool onFloor, double crouch, double prone, double raised, double sprint, double delta)
+        {
+            if (Off)
+            {
+                Reset();
+                backward = v.y < -0.3 * v.Length();
+                return;
+            }
+            double speed = v.Length(), upright = 1.0 - prone;
+            // the push: his velocity on the floor (east, north) against what it was a moment ago, in his own frame
+            double sin = Math.Sin(yaw), cos = Math.Cos(yaw);
+            double e = v.x * cos - v.y * sin, n = v.x * sin + v.y * cos;
+            if (!started)
+            {
+                started = true;
+                lagE = e;
+                lagN = n;
+            }
+            double k = 1.0 - Math.Exp(-delta / PUSH_LAG);
+            lagE += (e - lagE) * k;
+            lagN += (n - lagN) * k;
+            double de = e - lagE, dn = n - lagN;
+            double pushR = de * cos + dn * sin, pushF = dn * cos - de * sin;
+            double push = Math.Sqrt(pushR * pushR + pushF * pushF);
+            double tilt = push < 1e-6 ? 0.0 : Math.Min(push * PUSH_LEAN, PUSH_MAX) / push * upright * (1.0 - 0.5 * crouch) * (onFloor ? 1.0 : 0.3);
+            Spring(ref tiltF, ref tiltFRate, pushF * tilt * (pushF < 0.0 ? PUSH_BACK : 1.0), Lean, delta);
+            Spring(ref tiltR, ref tiltRRate, pushR * tilt, Lean, delta);
+            // the steady lean
+            double run = GMath.Clampf(speed / FighterMotion.RUN_SPEED, 0.0, 1.0) * upright;
+            double forward = GMath.Lerp(GMath.Lerp(RUN_LEAN, SPRINT_LEAN, sprint) * GMath.Lerp(1.0, AIM_LEAN, raised), CROUCH_LEAN, crouch);
+            double air = onFloor ? 1.0 : 0.5;
+            Spring(ref leanF, ref leanFRate, forward * run * air, Lean, delta);
+            Spring(ref leanR, ref leanRRate, speed < 1e-3 ? 0.0 : SIDE_LEAN * (v.x / speed) * run * air, Lean, delta);
+            Spring(ref sink, ref sinkRate, onFloor ? SINK_MAX * Math.Min(push / SINK_AT, 1.0) * upright : 0.0, Lean, delta);
+            // the hips, toward the way he runs; from behind when he backs up (with a margin, so that it does not flicker)
+            if (speed > 0.15)
+                backward = v.y < (backward ? -0.1 : -0.3) * speed;
+            double most = GMath.Lerp(GMath.Lerp(HIPS_LOW, HIPS_AIMED, raised), HIPS_CROUCH, crouch), turn = 0.0;
+            if (speed > 0.3)
+            {
+                turn = Math.Atan2(v.x, v.y);
+                if (backward)
+                    turn = GMath.Wrapf(turn - Math.PI, -Math.PI, Math.PI);
+                turn = GMath.Clampf(turn, -most, most) * GMath.Clampf((speed - 0.3) / 0.9, 0.0, 1.0) * upright;
+            }
+            Spring(ref hips, ref hipsRate, turn, Hips, delta);
+            // (the clips to the side and backward stretch the legs already)
+            double ahead = speed < 1e-3 ? 0.0 : Math.Max(InHips(v).y / speed, 0.0);
+            Spring(ref rise, ref riseRate, GMath.Lerp(GMath.Lerp(RUN_RISE, SPRINT_RISE, sprint) * run * ahead * air,
+                -CROUCH_DIP * GMath.Clampf(speed / FighterMotion.CROUCH_SPEED, 0.0, 1.0) * upright, crouch), Up, delta);
+            Rise = rise - sink;
+            double still = onFloor ? GMath.Clampf(1.0 - speed / 0.8, 0.0, 1.0) * (1.0 - crouch) * upright : 0.0;
+            wide = GMath.MoveToward(wide, still, delta * 5.0);
+            // (bladed, his left shoulder leads: it squares up as he runs ahead; the chest goes along to his right)
+            square = GMath.MoveToward(square, speed < 1e-3 ? 0.0 : CHEST_SQUARE * run * Math.Max(v.y / speed, 0.0) * (1.0 - crouch) * (1.0 - sprint), delta * 1.2);
+            ChestYaw = (Math.Max(hips, 0.0) * CHEST_SHARE - square) * (1.0 - raised);
+        }
+
+        /// How far the drawn head and chest are off the hit zones (m, forward and to his right; without the shift): the whole
+        /// body goes the other way, slowly, so that a shot at what is seen meets what can be hit.
+        public void Centre(double headForward, double headRight, double chestForward, double chestRight, double delta)
+        {
+            double k = 1.0 - Math.Exp(-delta / Shift);
+            ShiftForward += (Goal(headForward, chestForward, HEAD_AHEAD) - ShiftForward) * k;
+            ShiftRight += (Goal(headRight, chestRight, HEAD_ASIDE) - ShiftRight) * k;
+        }
+
+        static double Goal(double head, double chest, double share) =>
+            GMath.Clampf(-(head * share + chest * (1.0 - share)), -SHIFT_MAX, SHIFT_MAX);
+
+        /// He stands anew (a round's start, a place far away): nothing of the movement before is left.
+        public void Reset()
+        {
+            started = false;
+            backward = false;
+            leanF = leanFRate = leanR = leanRRate = tiltF = tiltFRate = tiltR = tiltRRate = sink = sinkRate = rise = riseRate = hips = hipsRate = wide = square = 0.0;
+            Rise = ChestYaw = ShiftForward = ShiftRight = 0.0;
+        }
+
+        /// Where the head (its zone's middle) and the chest are for the hit zones: forward and to his right of his feet (m).
+        public static void Zones(double crouch, out double headForward, out double headRight, out double chestForward, out double chestRight)
+        {
+            headForward = GMath.Lerp(-StandHead.z, -CrouchHead.z, crouch);
+            headRight = GMath.Lerp(StandHead.x, CrouchHead.x, crouch);
+            chestForward = GMath.Lerp(-StandChest.z, -CrouchChest.z, crouch);
+            chestRight = GMath.Lerp(StandChest.x, CrouchChest.x, crouch);
+        }
+
+        static readonly GVec3 StandHead = Zone(Stance.Stand, 0), CrouchHead = Zone(Stance.Crouch, 0), StandChest = Zone(Stance.Stand, 2),
+            CrouchChest = Zone(Stance.Crouch, 2);
+
+        static GVec3 Zone(Stance stance, int i)
+        {
+            StandInSkeleton.Zone(stance, i, out GVec3 centre, out _, out _, out _);
+            return centre;
+        }
+
+        // toward `goal` on a critically damped spring (no jump in the value nor in its speed)
+        static void Spring(ref double x, ref double rate, double goal, double speed, double delta)
+        {
+            double d = x - goal, e = Math.Exp(-speed * delta), k = (rate + speed * d) * delta;
+            x = goal + (d + k) * e;
+            rate = (rate - speed * k) * e;
+        }
+    }
+}
