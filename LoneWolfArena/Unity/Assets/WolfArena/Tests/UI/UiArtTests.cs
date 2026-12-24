@@ -195,13 +195,8 @@ namespace WolfArena.UI.Tests
             }
             // (the nine outfits' portraits are main's of 63d87e2, WARDROBE's: the wardrobe lane's entries in ui_art.json)
             Assert.That(art, Is.EqualTo(8 + 12 + 9), "assets/ui/avatars, banners and the bundles' portraits at the pin");
-            // settings_panel.gd DISPLAY: the arena at each graphics level (gfx_<level>.png), the two minimaps; the preview
-            // pages' pictures (our HUD, with the free look eye, and INFO_PIC's gunshot marks and, 1.14's for Damage numbers
-            // by the owner's decision of 4 Dec, its hit) and the arena behind the HUD page's tile
-            var pics = new[] { "gfx_0.png", "gfx_1.png", "gfx_2.png", "gfx_3.png", "map_turn.png", "map_north.png", "hud.png", "hud_eye.png",
-                "info_gunshot.png", "info_hit.png", "arena.png" };
-            foreach (var pic in pics)
-                Assert.That(copies, Does.Contain("settings/" + pic), "the settings picture " + pic);
+            // settings_panel.gd's pictures are photographs of Godot's own hall and buttons: our pages draw the player's own screen
+            Assert.That(copies, Has.None.StartsWith("settings/"), "no photograph on the settings pages");
             // lobby.gd: MODE_ART's LONE WOLF picture (the mode card, SELECT MODE) and the stage's SKYLINE card
             var lobby = new[] { "mode_lonewolf.jpg", "lobby_skyline.png" };
             foreach (var pic in lobby)
@@ -217,8 +212,8 @@ namespace WolfArena.UI.Tests
                 Assert.That(OwnPortrait(portrait), Is.True, id + ": named in Ours");
             }
             Assert.That(own, Is.EqualTo(CharacterBundles.Ids.Length - 9), "the looks after the Godot game's nine");
-            Assert.That(copies.Count, Is.EqualTo(3 + (60 - huds) + 29 + pics.Length + lobby.Length + own),
-                "only what the kit, LOADING, the studio mark, the login, the settings and the lobby draw (the other lanes copy theirs)");
+            Assert.That(copies.Count, Is.EqualTo(3 + (60 - huds) + 29 + lobby.Length + own),
+                "only what the kit, LOADING, the studio mark, the login and the lobby draw (the other lanes copy theirs)");
         }
 
         /// <summary>One file for an icon that the screens and the HUD show: the HUD's, which both load. A second one here was never

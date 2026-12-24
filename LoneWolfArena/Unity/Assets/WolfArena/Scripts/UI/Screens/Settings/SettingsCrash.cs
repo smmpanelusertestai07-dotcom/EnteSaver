@@ -29,7 +29,7 @@ namespace WolfArena.UI
         {
             var body = panel.Body;
             body.AddChild(UiKit.Section(SECTION));
-            var t = UiKit.Segmented(new[] { "OFF", "ON" }, On ? 1 : 0, v => SetOn(v == 1), 17, 104f);
+            var t = SettingsPanel.Choices(new[] { "OFF", "ON" }, On ? 1 : 0, v => SetOn(v == 1));
             t.name = "Toggle_crash_reports";
             body.AddChild(panel.Plate(TITLE, t, NOTE));
         }

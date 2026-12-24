@@ -116,14 +116,6 @@ namespace WolfArena.UI
             "team_fill", "mic_mode", "speaker_mode",
         });
 
-        /// <summary>"INFORMATION's pictures (tests/shots_settings_pics.gd makes them; hud.png until then)." Damage numbers'
-        /// is 1.14's (the owner's decision of 4 Dec): info_hit.png.</summary>
-        public static readonly IReadOnlyDictionary<string, string> INFO_PIC = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            { "damage_numbers", "info_hit.png" },
-            { "gunshot_alerts", "info_gunshot.png" },
-        };
-
         public static readonly ReadOnlyCollection<string> GRAPHICS_CHOICES = Array.AsReadOnly(new[] { "AUTO", "LOW", "MEDIUM", "HIGH", "EXTREME" });
 
         /// <summary>"The minimap (setting minimap_turns: TURNS WITH VIEW true, NORTH UP false) and what each does."</summary>
@@ -151,14 +143,14 @@ namespace WolfArena.UI
         });
 
         /// <summary>"The choices of the settings aim_precision and left_fire, by value, with aim precision's notes."</summary>
-        public static readonly ReadOnlyCollection<string> PRECISION_NAMES = Array.AsReadOnly(new[] { "ASSISTED", "MANUAL IN SCOPE", "FULL MANUAL" });
+        public static readonly ReadOnlyCollection<string> PRECISION_NAMES = Array.AsReadOnly(new[] { "ASSIST", "SCOPE MANUAL", "MANUAL" });
         public static readonly ReadOnlyCollection<string> PRECISION_NOTES = Array.AsReadOnly(new[]
         {
             "The aim sticks to an enemy and holds the head or body you drag to",
             "No aim assist while aiming down a sight; assisted from the hip",
             "No aim assist: shots go exactly where you aim",
         });
-        public static readonly ReadOnlyCollection<string> LEFT_FIRE_NAMES = Array.AsReadOnly(new[] { "OFF", "ALWAYS", "WHEN AIMING" });
+        public static readonly ReadOnlyCollection<string> LEFT_FIRE_NAMES = Array.AsReadOnly(new[] { "OFF", "ALWAYS", "AIMING" });
 
         /// <summary>"What each left fire choice does (left to right as LEFT_FIRE_NAMES)."</summary>
         public static readonly ReadOnlyCollection<string> LEFT_FIRE_NOTES = Array.AsReadOnly(new[]
@@ -215,22 +207,6 @@ namespace WolfArena.UI
             };
 
         public const float MENU_W = 210f;
-        public const string PIC_DIR = "res://assets/ui/settings/";
-
-        /// <summary>"Where the HUD's widgets are in hud.png / hud_eye.png (fractions of the picture; r: radius in
-        /// picture heights), as tests/shots_settings_pics.gd measured them. "center" is the crosshair."</summary>
-        public static readonly IReadOnlyDictionary<string, (double x, double y, double r)> SPOTS =
-            new Dictionary<string, (double x, double y, double r)>(StringComparer.Ordinal)
-            {
-                { "fire_r", (0.828, 0.687, 0.085) }, { "fire_l", (0.055, 0.64, 0.065) },
-                { "scope", (0.955, 0.53, 0.061) }, { "freelook", (0.955, 0.4, 0.045) },
-                { "reload", (0.875, 0.47, 0.043) }, { "swap", (0.81, 0.47, 0.043) },
-                { "sprint", (0.17, 0.49, 0.057) }, { "joystick", (0.169, 0.75, 0.115) },
-                { "center", (0.5, 0.5, 0.05) },
-                { "wall", (0.738, 0.757, 0.053) }, { "minimap", (0.078, 0.137, 0.135) },
-                { "top", (0.5, 0.2, 0.06) }, { "feed", (0.5, 0.77, 0.05) },
-            };
-
         /// <summary>The page's colours: the kit's column (TAB_DARK) and rows (ROW), and only the settings': the
         /// unselected segment, the sub-tab bar and the open sub-tab's light grey.</summary>
         public static readonly Color COLUMN_BG = UiKit.TAB_DARK;
@@ -262,9 +238,7 @@ namespace WolfArena.UI
         /// <summary>A switch turned on buzzes this long (Game.vibrate(40, kind): this is what it does).</summary>
         public const int BUZZ_MS = 40;
 
-        /// <summary>The graphics picture tiles' and the minimap tiles' sizes (each tile 28 px taller for its caption).</summary>
-        public static readonly Vector2 GRAPHICS_TILE = new Vector2(144f, 81f);
-        public static readonly Vector2 MINIMAP_TILE = new Vector2(118f, 118f);
+
 
         static IReadOnlyDictionary<string, long> Sens(long general, long reddot, long x2, long sniper, long freelook) =>
             new Dictionary<string, long>(StringComparer.Ordinal)
@@ -281,7 +255,6 @@ namespace WolfArena.UI
         UiBox subbar;
         int current = 6;
         UiBox graphicsSeg;
-        UiBox graphicsTiles;
         Label graphicsNote;
         Label minimapNote;
         Label cacheNote;                 // ACCOUNT's cache row's note (CacheRow)
@@ -358,7 +331,6 @@ namespace WolfArena.UI
 
         /// <summary>DISPLAY's graphics row ("GraphicsChoice"), its picture tiles ("GraphicsTiles") and its note.</summary>
         public UiBox GraphicsChoice => graphicsSeg;
-        public UiBox GraphicsTiles => graphicsTiles;
         public Label GraphicsNote => graphicsNote;
 
         /// <summary>DISPLAY's minimap note.</summary>
@@ -523,7 +495,7 @@ namespace WolfArena.UI
             UiKit.Anchor(resetBtn, 0f, 1f, 0f, 1f, MENU_W + 34f, -16f - UiKit.TOUCH_MIN, MENU_W + 34f + UiKit.TOUCH_MIN, -16f);
             resetBtn.Pressed += AskReset;
             Add(resetBtn);
-            hint = UiKit.Label("", 15, UiKit.TEXT_DIM, "semi");
+            hint = UiKit.Label("", HELP_LETTERS, UiKit.TEXT_DIM, "semi");
             UiKit.Anchor(hint, 0f, 1f, 1f, 1f, MENU_W + 34f + UiKit.TOUCH_MIN + 16f, -16f - UiKit.TOUCH_MIN, -40f, -16f);
             hint.style.unityTextAlign = TextAnchor.MiddleLeft;    // vertical_alignment CENTER
             hint.style.whiteSpace = WhiteSpace.Normal;            // autowrap_mode WORD_SMART
@@ -720,7 +692,6 @@ namespace WolfArena.UI
             sel = "";
             presetSeg = null;
             graphicsSeg = null;
-            graphicsTiles = null;
             graphicsNote = null;
             minimapNote = null;
             cacheNote = null;
@@ -776,7 +747,7 @@ namespace WolfArena.UI
             if (UiLayout.IsVisible(pane))
             {
                 float w = Mathf.Clamp((vs.x - left - 40f) * 0.38f, 330f, 520f);
-                float h = Mathf.Min(vs.y - top - bottom, w * 0.8f + 90f);
+                float h = Mathf.Min(vs.y - top - bottom, PaneH(w));
                 Place(pane, left, top, w, h);
                 paneSize = new Vector2(w, h);
                 float picH = PicH(paneSize);
@@ -810,6 +781,7 @@ namespace WolfArena.UI
             if (note != "")
             {
                 var v = row[0][0];
+                v[v.childCount - 1].style.fontSize = HELP_LETTERS;
                 UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
                 v.style.flexBasis = 0f;                               // from its minimum size, as Godot's box
                 v[v.childCount - 1].style.width = StyleKeyword.Null;  // the note fills the column
@@ -850,84 +822,6 @@ namespace WolfArena.UI
                 h.Alignment = UiBox.AlignmentMode.End;    // at the row's right end
         }
 
-        /// <summary>"An indented sub-row (the reference's: a grey bar on its left)."</summary>
-        static UiBox Indent(VisualElement c)
-        {
-            var h = new UiBox(false);
-            h.Separation = 10;
-            var bar = new UiColorRect { Color = new Color(1f, 1f, 1f, 0.18f) };
-            UiLayout.SetCustomMinimumSize(bar, new Vector2(4f, 0f));
-            UiLayout.SetMouseFilter(bar, UiLayout.MOUSE_FILTER_IGNORE);
-            h.AddChild(bar);
-            UiLayout.SetSizeFlagsHorizontal(c, UiLayout.SIZE_EXPAND_FILL);
-            h.AddChild(c);
-            return h;
-        }
-
-        /// <summary>_tiles: a row of picture tiles (one picked: a ButtonGroup), each `tile` big with its caption under
-        /// it (28 px): the picture (a dark plate when missing), framed in yellow when picked, the caption in semi 16
-        /// (smaller, down to 11, until it fits the tile), yellow when picked. A tap plays "ui_select" and calls
-        /// `onChange` with the tile's index.</summary>
-        static UiBox Tiles(IReadOnlyList<string> names, IReadOnlyList<string> pics, int selected, Action<int> onChange, Vector2 tile)
-        {
-            var h = new UiBox(false);
-            h.Separation = 16;
-            var group = new UiButtonGroup { AllowUnpress = false };
-            for (int i = 0; i < names.Count; i++)
-            {
-                var b = new UiButton();
-                b.ToggleMode = true;
-                b.ButtonGroup = group;
-                b.ButtonPressed = i == selected;
-                b.focusable = false;
-                b.CustomMinimumSize = tile + new Vector2(0f, 28f);
-                b.tooltip = names[i];
-                foreach (var st in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
-                    b.AddThemeStyleboxOverride(st, new StyleBoxEmpty());
-                var tex = UiKit.Texture(PIC_DIR + pics[i]);
-                string caption = names[i];
-                b.Draw += mgc => DrawTile(mgc, b, tex, tile, caption);
-                int idx = i;
-                b.Pressed += () =>
-                {
-                    UiKit.Play("ui_select", -6.0);
-                    onChange(idx);
-                };
-                h.AddChild(b);
-            }
-            return h;
-        }
-
-        /// <summary>The tile's font size: 16, smaller (not below 11) while the caption is wider than the tile.</summary>
-        public static int TileCaptionSize(string caption, float width)
-        {
-            int fs = 16;
-            while (fs > 11 && UiKit.StringWidth("semi", caption, fs) > width)
-                fs--;
-            return fs;
-        }
-
-        static void DrawTile(MeshGenerationContext mgc, UiButton b, Texture2D tex, Vector2 tile, string caption)
-        {
-            var size = b.Size;
-            if (!(size.x > 0f) || !(size.y > 0f)) return;
-            var r = new Rect(new Vector2(2f, 2f), tile - new Vector2(4f, 4f));
-            if (tex != null) canvas.DrawTextureRectRegion(tex, r, new Rect(0f, 0f, 1f, 1f), Color.white);
-            else canvas.DrawRect(r, new Color(0.14f, 0.12f, 0.15f));
-            if (b.ButtonPressed) canvas.DrawRect(new Rect(Vector2.one, tile - new Vector2(2f, 2f)), UiKit.ACCENT, false, 3f);
-            else canvas.DrawRect(new Rect(Vector2.one, tile - new Vector2(2f, 2f)), new Color(1f, 1f, 1f, 0.22f), false, 1f);
-            canvas.Paint(mgc);
-            // draw_string(font, (0, tile.y + 21), caption, CENTER, size.x, fs): the baseline there, centred (floored)
-            int fs = TileCaptionSize(caption, size.x);
-            var font = UiKit.Fonts.FontAsset("semi");
-            if (font == null) return;
-            float w = UiKit.StringWidth("semi", caption, fs);
-            float x = w <= size.x ? Mathf.Floor((size.x - w) / 2f) : 0f;
-            float ppp = b.scaledPixelsPerPoint > 0f ? b.scaledPixelsPerPoint : 1f;
-            var top = new Vector2(x, tile.y + 21f - UiKit.Ascent("semi", fs));
-            Canvas2D.DrawText(mgc, Canvas2D.Escape(caption), top, Mathf.Round(fs * ppp), b.ButtonPressed ? UiKit.ACCENT : UiKit.TEXT, font);
-        }
-
         // ---------------------------------------------------------------- DISPLAY
 
         void BuildDisplay()
@@ -937,7 +831,7 @@ namespace WolfArena.UI
             if (SpeedTest != null && !InMatch)
                 body.AddChild(SpeedTestRow());
             int sel = GV.Truthy(s.Get("graphics_auto")) ? 0 : (int)GV.Int(s.Get("graphics")) + 1;
-            graphicsSeg = UiKit.Segmented(GRAPHICS_CHOICES, sel, OnGraphics, 17, 96f);
+            graphicsSeg = Choices(GRAPHICS_CHOICES, sel, OnGraphics);
             graphicsSeg.name = "GraphicsChoice";
             for (int i = 1; i < graphicsSeg.childCount; i++)
             {
@@ -956,13 +850,6 @@ namespace WolfArena.UI
             var row = Plate("Graphics", graphicsSeg, "-");
             graphicsNote = NoteOf(row);
             body.AddChild(row);
-            // Our arena at each level, as picture tiles (a tap picks that level, as the segment does).
-            var pics = new List<string>();
-            for (int i = 0; i < GameState.GRAPHICS_NAMES.Count; i++)
-                pics.Add("gfx_" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".png");
-            graphicsTiles = Tiles(GameState.GRAPHICS_NAMES, pics, (int)GV.Int(s.Get("graphics")), v => OnGraphics(v + 1), GRAPHICS_TILE);
-            graphicsTiles.name = "GraphicsTiles";
-            body.AddChild(Indent(Plate("Preview", graphicsTiles, "How the arena looks at each level")));
             RefreshGraphics();
             var fpsOpts = FpsChoices();
             var labels = new List<string>();
@@ -973,14 +860,14 @@ namespace WolfArena.UI
                 if (fpsOpts[k] <= GV.Int(s.Get("fps")))
                     fpsSel = k;       // a saved rate this screen can't show: the fastest it can
             }
-            var fpsSeg = UiKit.Segmented(labels, fpsSel, v => SetFps(fpsOpts[v]), 17, 104f);
+            var fpsSeg = Choices(labels, fpsSel, v => SetFps(fpsOpts[v]));
             fpsSeg.name = "FpsChoice";
             body.AddChild(Plate("Frame rate", fpsSeg, FpsNote(fpsOpts)));
             body.AddChild(Plate("Visual effects", Toggle("visual_effects"), EFFECTS_NOTE));
             body.AddChild(UiKit.Spacer(4f));
             body.AddChild(UiKit.Section("MINIMAP"));
             bool turns = GV.Truthy(s.Get("minimap_turns"));
-            var mm = Tiles(MINIMAP_NAMES, new[] { "map_turn.png", "map_north.png" }, turns ? 0 : 1, SetMinimap, MINIMAP_TILE);
+            var mm = Choices(MINIMAP_NAMES, turns ? 0 : 1, SetMinimap);
             mm.name = "Toggle_minimap_turns";
             var mmRow = Plate("Minimap", mm, MINIMAP_NOTES[turns ? 0 : 1]);
             minimapNote = NoteOf(mmRow);
@@ -1096,15 +983,6 @@ namespace WolfArena.UI
                 b.AddThemeColorOverride("font_hover_color", col);
                 b.MarkDirtyRepaint();
             }
-            if (graphicsTiles != null)
-            {
-                for (int i = 0; i < graphicsTiles.childCount; i++)
-                {
-                    var t = (UiButton)graphicsTiles[i];
-                    t.ButtonPressed = i == level;
-                    t.MarkDirtyRepaint();
-                }
-            }
             if (graphicsNote != null)
             {
                 string picked = GameState.GRAPHICS_NAMES[level];
@@ -1190,7 +1068,7 @@ namespace WolfArena.UI
             var sec = UiKit.Section("SENSITIVITY");
             UiLayout.SetSizeFlagsHorizontal(sec, UiLayout.SIZE_EXPAND_FILL);
             head.AddChild(sec);
-            presetSeg = UiKit.Segmented(PRESET_NAMES, PresetIndex(), ApplyPreset, 16, 104f);
+            presetSeg = Choices(PRESET_NAMES, PresetIndex(), ApplyPreset);
             presetSeg.name = "SensPreset";
             DarkSegments(presetSeg);
             head.AddChild(presetSeg);
@@ -1247,23 +1125,14 @@ namespace WolfArena.UI
             slider.CustomMinimumSize = new Vector2(150f, slider.CustomMinimumSize.y);
             sensRows[key] = st;
             string spot = "swipe";
-            string pic = "hud.png";
-            string callout = "Drag here to turn";
             if (key == "sens_freelook")
-            {
                 spot = "freelook";
-                pic = "hud_eye.png";
-                callout = "Hold and drag to look around";
-            }
             else if (key != "sens_general")
-            {
                 spot = "scope";
-                callout = "Aim, then drag to turn";
-            }
             bool idle = key == "sens_freelook" && !GV.Truthy(Game.Settings.Get("freelook_button"));
             if (idle)
                 note = FREELOOK_OFF_NOTE;
-            var row = Prow(key, title, st, () => PreviewInfo.Picture(pic, spot, callout, "", note));
+            var row = Prow(key, title, st, () => PreviewInfo.At(spot, "", note));
             if (idle)
                 row.style.opacity = 0.55f;          // modulate.a
         }
@@ -1323,61 +1192,57 @@ namespace WolfArena.UI
             var s = Game.Settings;
             body.AddChild(UiKit.Section("SHOOTING"));
             int precision = Clampi(GV.Int(s.Get("aim_precision")), 0, PRECISION_NAMES.Count - 1);
-            var aimSeg = UiKit.Segmented(PRECISION_NAMES, precision, SetPrecision, 14, 124f);
+            var aimSeg = Choices(PRECISION_NAMES, precision, SetPrecision);
             aimSeg.name = "AimPrecision";
             Prow("aim", "Aim precision", aimSeg, () =>
             {
                 int v = Clampi(GV.Int(Game.Settings.Get("aim_precision")), 0, PRECISION_NAMES.Count - 1);
-                return PreviewInfo.Picture("hud.png", "fire_r", "Fire when the crosshair turns red", PRECISION_NAMES[v], PRECISION_NOTES[v]);
+                return PreviewInfo.At("fire_r", PRECISION_NAMES[v], PRECISION_NOTES[v]);
             });
-            var leftFire = UiKit.Segmented(LEFT_FIRE_NAMES, LeftFireAt(), v => Apply("left_fire", LEFT_FIRE_VALUES[v]), 14, 108f);
+            var leftFire = Choices(LEFT_FIRE_NAMES, LeftFireAt(), v => Apply("left_fire", LEFT_FIRE_VALUES[v]));
             leftFire.name = "LeftFire";
             Prow("left_fire", "Left fire button", leftFire, () =>
             {
                 int at = LeftFireAt();
-                return PreviewInfo.Picture("hud.png", "fire_l", "Fire with your left thumb", LEFT_FIRE_NAMES[at], LEFT_FIRE_NOTES[at]);
+                return PreviewInfo.At("fire_l", LEFT_FIRE_NAMES[at], LEFT_FIRE_NOTES[at]);
             });
-            SwitchProw("hold_fire_scope", "Hold fire to scope", "fire_r", "HOLD to look through the scope",
+            SwitchProw("hold_fire_scope", "Hold fire to scope", "fire_r",
                 "Sniper rifles: hold FIRE to look through the scope, let go to shoot", "Sniper rifles: FIRE shoots at once, SCOPE aims");
             body.AddChild(UiKit.Spacer(2f));
             body.AddChild(UiKit.Section("QUICK BUTTONS"));
-            SwitchProw("switch_button", "Weapon switch button", "swap", "Swap the gun and the fists",
+            SwitchProw("switch_button", "Weapon switch button", "swap",
                 "A SWITCH button beside RELOAD; it shows the weapon it swaps to", "No SWITCH button: tap a slot on the weapon panel");
-            SwitchProw("reload_button", "Reload button", "reload", "TAP to reload",
+            SwitchProw("reload_button", "Reload button", "reload",
                 "A RELOAD button beside FIRE (tapping the weapon panel reloads too)", "No RELOAD button: tap the weapon panel to reload");
-            SwitchProw("reload_on_crosshair", "Reload ring", "center", "Reloading",
+            SwitchProw("reload_on_crosshair", "Reload ring", "center",
                 "The reload's progress shows as a ring around the crosshair", "No ring around the crosshair while reloading");
             Prow("freelook_button", "Free look button", Toggle("freelook_button"), () =>
                 GV.Truthy(Game.Settings.Get("freelook_button"))
-                    ? PreviewInfo.Picture("hud_eye.png", "freelook", "Hold and drag to look around", "ON", FREELOOK_NOTES[1])
-                    : PreviewInfo.Picture("hud.png", "swipe", "Drag the right side to look around", "OFF", FREELOOK_NOTES[0]));
+                    ? PreviewInfo.At("freelook", "ON", FREELOOK_NOTES[1])
+                    : PreviewInfo.At("swipe", "OFF", FREELOOK_NOTES[0]));
             body.AddChild(UiKit.Spacer(2f));
             body.AddChild(UiKit.Section("ITEMS"));      // (before MOVEMENT, where the reference has its throwables)
-            SwitchProw("wall_quick", "Quick wall", "wall", "TAP to place the wall",
+            SwitchProw("wall_quick", "Quick wall", "wall",
                 "Tap WALL to place it at once; the gun stays in hand", "Tap WALL to take the wall in hand, then FIRE to place it");
             body.AddChild(UiKit.Spacer(2f));
             body.AddChild(UiKit.Section("MOVEMENT"));
             bool dynamic = GV.Truthy(s.Get("dynamic_joystick"));
-            var joySeg = UiKit.Segmented(JOYSTICK_NAMES, dynamic ? 0 : 1, SetJoystick, 16, 130f);
+            var joySeg = Choices(JOYSTICK_NAMES, dynamic ? 0 : 1, SetJoystick);
             joySeg.name = "Toggle_dynamic_joystick";
             Prow("joystick", "Joystick", joySeg, () =>
             {
                 int v = GV.Truthy(Game.Settings.Get("dynamic_joystick")) ? 0 : 1;
-                return PreviewInfo.Picture("hud.png", "joystick", v == 0 ? "Move beyond the ring" : "The stick stays here",
-                    JOYSTICK_NAMES[v], JOYSTICK_NOTES[v]);
+                return PreviewInfo.At("joystick", JOYSTICK_NAMES[v], JOYSTICK_NOTES[v]);
             });
             int run = Clampi(GV.Int(s.Get("run_mode")), 0, RUN_MODE_NAMES.Count - 1);
-            var runSeg = UiKit.Segmented(RUN_MODE_NAMES, run, SetRunMode, 16, 104f);
+            var runSeg = Choices(RUN_MODE_NAMES, run, SetRunMode);
             runSeg.name = "RunMode";
             Prow("run_mode", "Run mode", runSeg, () =>
             {
                 int v = Clampi(GV.Int(Game.Settings.Get("run_mode")), 0, RUN_MODE_NAMES.Count - 1);
-                return PreviewInfo.Picture("hud.png", v == 1 ? "joystick" : "sprint", RUN_CALLOUTS[v], RUN_MODE_NAMES[v], RUN_MODE_NOTES[v]);
+                return PreviewInfo.At(v == 1 ? "joystick" : "sprint", RUN_MODE_NAMES[v], RUN_MODE_NOTES[v]);
             });
         }
-
-        /// <summary>The run mode row's callout by value (_build_controls' list).</summary>
-        static readonly string[] RUN_CALLOUTS = { "Tap to sprint", "Push past the ring", "Tap, or push past the ring" };
 
         /// <summary>maxi(LEFT_FIRE_VALUES.find(int(left_fire)), 0): the left fire choice the setting is (OFF for a value
         /// it has no choice for).</summary>
@@ -1388,12 +1253,12 @@ namespace WolfArena.UI
 
         /// <summary>_switch_prow: "An OFF / ON row of CONTROLS with its picture: the button `spot` ringed, the text for
         /// each value."</summary>
-        void SwitchProw(string key, string title, string spot, string callout, string onText, string offText)
+        void SwitchProw(string key, string title, string spot, string onText, string offText)
         {
             Prow(key, title, Toggle(key), () =>
             {
                 bool on = GV.Truthy(Game.Settings.Get(key));
-                return PreviewInfo.Picture("hud.png", spot, callout, on ? "ON" : "OFF", on ? onText : offText);
+                return PreviewInfo.At(spot, on ? "ON" : "OFF", on ? onText : offText);
             });
         }
 
@@ -1418,7 +1283,7 @@ namespace WolfArena.UI
         void BuildInformation()
         {
             body.AddChild(UiKit.Section("HITS"));
-            InfoProw("damage_numbers", "Damage numbers", "center", "Damage on the target",
+            InfoProw("damage_numbers", "Damage numbers", "center",
                 "The damage you deal rises in numbers from where you hit: yellow for the body, red and larger for the head",
                 "No damage numbers");
             body.AddChild(UiKit.Spacer(2));
@@ -1426,27 +1291,30 @@ namespace WolfArena.UI
             Prow("dynamic_crosshair", "Crosshair", SegBool("dynamic_crosshair", CROSSHAIR_NAMES), () =>
             {
                 bool dyn = GV.Truthy(Game.Settings.Get("dynamic_crosshair"));
-                return PreviewInfo.Picture("hud.png", "center", "Your crosshair", dyn ? "DYNAMIC" : "FIXED",
-                    dyn ? "The ring widens while you move, jump or spray" : "The ring keeps one size");
+                return PreviewInfo.Crosshair(dyn, dyn ? "DYNAMIC" : "FIXED",
+                    dyn ? "Opens while you move, jump or spray" : "Keeps one size");
             });
             body.AddChild(UiKit.Spacer(2));
             body.AddChild(UiKit.Section("ENEMIES"));
-            InfoProw("enemy_outline", "Enemy outline", "center", "An enemy in sight",
-                "A thin yellow line round enemies you can see. Costs a little speed.", "No line round enemies.");
-            InfoProw("gunshot_alerts", "Gunshot alerts", "center", "Shots you cannot see",
+            Prow("enemy_outline", "Enemy outline", Toggle("enemy_outline"), () =>
+            {
+                bool on = GV.Truthy(Game.Settings.Get("enemy_outline"));
+                return PreviewInfo.Man(on, on ? "ON" : "OFF",
+                    on ? "A thin yellow line round enemies you can see. Costs a little speed." : "No line round enemies.");
+            });
+            InfoProw("gunshot_alerts", "Gunshot alerts", "center",
                 "Marks round the crosshair point to shooters off screen within 60 m; fainter further away", "No marks for gunshots off screen");
-            InfoProw("kill_badges", "Kill streak badges", "top", "Your elimination",
+            InfoProw("kill_badges", "Kill streak badges", "top",
                 "An elimination badge with your name, DOUBLE and TRIPLE for a streak", "No elimination badge");
         }
 
-        /// <summary>_info_prow: "An OFF / ON row of INFORMATION with its picture" (INFO_PIC's, else hud.png).</summary>
-        void InfoProw(string key, string title, string spot, string callout, string onText, string offText)
+        /// <summary>_info_prow: "An OFF / ON row of INFORMATION with its picture".</summary>
+        void InfoProw(string key, string title, string spot, string onText, string offText)
         {
             Prow(key, title, Toggle(key), () =>
             {
                 bool on = GV.Truthy(Game.Settings.Get(key));
-                return PreviewInfo.Picture(INFO_PIC.TryGetValue(key, out var pic) ? pic : "hud.png", spot, callout, on ? "ON" : "OFF",
-                    on ? onText : offText);
+                return PreviewInfo.At(spot, on ? "ON" : "OFF", on ? onText : offText);
             });
         }
 
@@ -1454,7 +1322,7 @@ namespace WolfArena.UI
         /// segments).</summary>
         UiBox SegBool(string key, IReadOnlyList<string> names)
         {
-            var seg = UiKit.Segmented(names, GV.Truthy(Game.Settings.Get(key)) ? 0 : 1, v => Apply(key, v == 0), 14, 112f);
+            var seg = Choices(names, GV.Truthy(Game.Settings.Get(key)) ? 0 : 1, v => Apply(key, v == 0));
             seg.name = "Toggle_" + key;
             DarkSegments(seg);
             return seg;
@@ -1483,8 +1351,7 @@ namespace WolfArena.UI
             tile.style.bottom = StyleKeyword.Null;
             UiLayout.SetMouseFilter(tile, UiLayout.MOUSE_FILTER_STOP);    // a Control's own (drag_scroll passes it on)
             UiLayout.SetCustomMinimumSize(tile, new Vector2((float)tw, (float)(tw * 9.0 / 16.0 + 30.0)));
-            var tex = UiKit.Texture(PIC_DIR + "arena.png");
-            tile.Draw += ci => DrawHudTile(ci, tex);
+            tile.Draw += DrawHudTile;
             var center = new UiCenter();
             UiKit.Anchor(center, 0f, 0f, 1f, 1f, 0f, 30f, 0f, 0f);       // PRESET_FULL_RECT, offset_top 30
             tile.Add(center);
@@ -1545,18 +1412,15 @@ namespace WolfArena.UI
 
         static readonly Vector2[] tabPoints = new Vector2[4];    // the MY HUD tab's corners (scratch: one thread)
 
-        /// <summary>The HUD tile's drawing (_build_hud's draw signal): the arena picture under the tab's 30 px (a dark
-        /// plate while it is missing), the player's layout over it (DrawLayout), a yellow frame, and "the header tab
+        /// <summary>The HUD tile's drawing (_build_hud's draw signal): an empty hall under the tab's 30 px (DrawHall; Godot's was
+        /// a picture of its arena), the player's layout over it (DrawLayout), a yellow frame, and "the header tab
         /// over the picture: a yellow trapezoid with the layout's name". Public for the tests, which draw it on a
         /// RecordingCanvas.</summary>
-        public static void DrawHudTile(ICanvas2D ci, Texture2D tex)
+        public static void DrawHudTile(ICanvas2D ci)
         {
             var size = ci.Size;
             var r = new Rect(0f, 30f, size.x, (float)(size.y - 30.0));
-            if (tex != null)
-                ci.DrawTextureRect(tex, r, Color.white);
-            else
-                ci.DrawRect(r, new Color(0.14f, 0.12f, 0.15f));
+            DrawHall(ci, r);
             DrawLayout?.Invoke(ci, r);
             ci.DrawRect(new Rect(r.x + 1f, r.y + 1f, r.width - 2f, r.height - 2f), UiKit.ACCENT, false, 2f);    // r.grow(-1.0)
             float cx = size.x * 0.5f;
@@ -1753,10 +1617,27 @@ namespace WolfArena.UI
             hint.text = VIBRATION_HINT;
         }
 
+        /// <summary>The grey help lines' letters (Godot's 15).</summary>
+        public const int HELP_LETTERS = 17;
+
+        /// <summary>The letters in every switch of these pages: a word is read at arm's length (Godot's were 14 to 17).</summary>
+        public const int CHOICE_LETTERS = 20;
+        /// <summary>A choice's least width, and what stands beside its word (the box's margins and a little air).</summary>
+        const float CHOICE_W = 96f, CHOICE_AIR = 22f;
+
+        /// <summary>A switch of these pages (UiKit.Segmented): letters of CHOICE_LETTERS, each field wide enough for its word.</summary>
+        internal static UiBox Choices(IReadOnlyList<string> names, int at, Action<int> pick)
+        {
+            var seg = UiKit.Segmented(names, at, pick, CHOICE_LETTERS, CHOICE_W);
+            for (int i = 0; i < names.Count; i++)
+                ((UiButton)seg[i]).CustomMinimumSize = new Vector2(Mathf.Max(CHOICE_W, UiKit.StringWidth("bold", names[i], CHOICE_LETTERS) + CHOICE_AIR), UiKit.TOUCH_MIN);
+            return seg;
+        }
+
         /// <summary>_toggle: OFF / ON for a true-or-false setting ("Toggle_&lt;key&gt;"), dark segments.</summary>
         internal UiBox Toggle(string key)
         {
-            var t = UiKit.Segmented(new[] { "OFF", "ON" }, GV.Truthy(Game.Settings.Get(key)) ? 1 : 0, v => Apply(key, v == 1), 17, 104f);
+            var t = Choices(new[] { "OFF", "ON" }, GV.Truthy(Game.Settings.Get(key)) ? 1 : 0, v => Apply(key, v == 1));
             t.name = "Toggle_" + key;
             DarkSegments(t);
             return t;

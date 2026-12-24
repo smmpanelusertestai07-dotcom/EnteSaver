@@ -690,7 +690,7 @@ namespace WolfArena.App.Tests
         static readonly string[] PAGES =
         {
             "banners/banner_3.png", "banners/banner_5.png", "banners/banner_12.png", "avatars/howler.png", "avatars/toxic.png",
-            "settings/map_turn.png", "settings/info_hit.png", "bundle_blaze.png",
+            "avatars/visor.png", "avatars/feral.png", "bundle_blaze.png",
         };
         static readonly string[] ICONS = { "v_skull", "v_splat", "v_zone", "v_mag", "v_helmet", "v_scope_on" };
 
