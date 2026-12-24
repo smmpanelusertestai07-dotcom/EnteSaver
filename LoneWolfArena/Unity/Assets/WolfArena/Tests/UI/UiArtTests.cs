@@ -71,6 +71,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/UI/banners/banner_3.png"] = "in our own teal, not yellow (Tools/look/make_look.py)",
             ["Resources/Art/UI/banners/banner_5.png"] = "the same",
             ["Resources/Art/Hud/v_fire.png"] = "FIRE's own sign, a flash of six points (Tools/look/make_look.py)",
+            ["Resources/Art/Textures/muzzle_flash.png"] = "four single flashes of our own (Tools/art/make_pictures.py)",
             ["Resources/Art/Textures/hazard_stripes.png"] = "river gauge boards for the stripes (Tools/art/make_pictures.py)",
             ["Resources/Art/Textures/signs.png"] = "plain enamel plates (the same script)",
             ["Resources/Art/Textures/floor_hatch.png"] = "the floor's worn frame and the hall's number (the same script)",

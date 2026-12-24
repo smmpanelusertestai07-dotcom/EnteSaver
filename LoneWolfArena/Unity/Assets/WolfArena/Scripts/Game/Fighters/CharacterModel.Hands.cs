@@ -389,7 +389,11 @@ namespace WolfArena.Game
                 return;
             }
             if (!holdFresh)
+            {
                 GunPose(out holdPos, out holdRot);
+                if (kicked)
+                    Kick(ref holdPos, ref holdRot);
+            }
             holdFresh = false;
             weapon.SetPositionAndRotation(holdPos, holdRot);
             PlaceParts();
@@ -411,14 +415,14 @@ namespace WolfArena.Game
 
         /// <summary>
         /// muzzle_position(): where shots leave from: the muzzle, or, with the gun low or on its way up, where the muzzle is
-        /// with the gun at the shoulder.
+        /// with the gun at the shoulder. A shot's kick (CharacterModel.Kick.cs) does not move it.
         /// </summary>
         public Vector3 MuzzlePosition()
         {
             if (weapon != null && !Locomotion.ArmsUp() && aimMuzzleOk)
                 return aimMuzzle;
             if (weapon != null)
-                return weapon.position + weapon.rotation * muzzleLocal;
+                return StillMuzzle();
             if (roleBone[RHandR] != null)
                 return RolePos(RHandR) + aimDir * 0.3f;
             return transform.position + Vector3.up * 1.4f;

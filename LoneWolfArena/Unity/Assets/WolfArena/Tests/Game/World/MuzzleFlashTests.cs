@@ -169,11 +169,11 @@ namespace WolfArena.Game.Tests.World
         {
             EffectsRunner r = Runner();
             var holder = new GameObject("Holder");
-            CharacterModel m = CharacterModel.Create(holder.transform, "wolf");
-            m.SetLoadout("weapon_ar");
             Func<double> clock = FighterBase.Clock;
             double now = 100.0;
-            FighterBase.Clock = () => now;
+            FighterBase.Clock = () => now;                  // (before he is made: his gun counts from this clock)
+            CharacterModel m = CharacterModel.Create(holder.transform, "wolf");
+            m.SetLoadout("weapon_ar");
             for (int k = 0; k < 60; k++)                    // (he stands and has not fired: the gun is low)
             {
                 now += 1.0 / 30.0;
