@@ -173,13 +173,13 @@ namespace WolfArena.App.Tests
         }
 
         [UnityTest]
-        public IEnumerator ASwapShowsTheNewGunAtTheClipsLowestPointAndTheRoundsGunOnTheBack()
+        public IEnumerator ASwapShowsTheNewGunOnceTheRoundsGunIsOnTheBack()
         {
             string first = model.WeaponId;
             Assert.That(first, Is.Not.EqualTo("weapon_pistol"), "(a pick other than the pistol: the default AR)");
             model.PlaySwap("weapon_pistol", 0.6f);
             yield return null;
-            Assert.That(model.WeaponId, Is.EqualTo(first), "not before the clip's lowest point");
+            Assert.That(model.WeaponId, Is.EqualTo(first), "not before the first one is on the back");
             yield return WallSeconds(1.2f);
             Assert.That(model.WeaponId, Is.EqualTo("weapon_pistol"));
             Assert.That(model.Weapon.GetChild(0).name, Does.StartWith("weapon_pistol"));

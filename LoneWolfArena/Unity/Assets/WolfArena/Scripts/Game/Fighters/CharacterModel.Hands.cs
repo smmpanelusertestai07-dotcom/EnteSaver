@@ -126,11 +126,14 @@ namespace WolfArena.Game
         Transform holster;
         string holsterModel = "";
         bool holsterShown;
+        GunShape holsterShape;
         Transform kit;
         bool kitShown;
+        float kitSize = -1f;
 
         // the hands' measures from the rest pose (hand_frame), in each hand bone's own space
         Vector3 rKnuckles, lKnuckles, lPalm;
+        Quaternion axesR = Quaternion.identity, axesL = Quaternion.identity;
         bool rMeasured, lMeasured;
 
         static readonly Dictionary<string, GameObject> gunGlbs = new Dictionary<string, GameObject>(StringComparer.Ordinal);
@@ -164,7 +167,7 @@ namespace WolfArena.Game
         public Vector3 MuzzleLocal => muzzleLocal;
 
         /// <summary>support_local: the gun's LeftHand marker in its frame (Unity's), or null without one.</summary>
-        public Vector3? SupportLocal => supportOk ? supportLocal : (Vector3?)null;
+        public Vector3? SupportLocal => supportOk && weapon != null ? supportLocal : (Vector3?)null;
 
         // the gun model's frame in Unity from Godot's (Z turned)
         static Vector3 GunFrame(Vector3 godot) => new Vector3(godot.x, godot.y, -godot.z);
@@ -200,13 +203,15 @@ namespace WolfArena.Game
         {
             if (roleBone[RHandR] != null && roleBone[RIndexR] != null && roleBone[RPinkyR] != null)
             {
-                rKnuckles = HandFrame(roleBone[RHandR], roleBone[RIndexR], roleBone[RPinkyR], false, out _);
+                rKnuckles = HandFrame(roleBone[RHandR], roleBone[RIndexR], roleBone[RPinkyR], false, out Vector3 palm);
+                axesR = Quaternion.Inverse(Quaternion.LookRotation(rKnuckles, palm));
                 rMeasured = true;
             }
             SetupArms();
             if (roleBone[RHandL] != null && roleBone[RIndexL] != null && roleBone[RPinkyL] != null)
             {
                 lKnuckles = HandFrame(roleBone[RHandL], roleBone[RIndexL], roleBone[RPinkyL], true, out lPalm);
+                axesL = Quaternion.Inverse(Quaternion.LookRotation(lKnuckles, lPalm));
                 lMeasured = true;
             }
         }
@@ -320,6 +325,7 @@ namespace WolfArena.Game
                 TurnChain(SpineChain, null, aimAxis, total);
             if (Math.Abs(Twist) >= 0.0001)
                 TurnChain(TwistChain, TwistWeights, Vector3.up, Twist);
+            FlinchSpine();
         }
 
         // _turn: each bone by angle x its weight about the axis (world), parent first (a child turns with its parent
@@ -439,7 +445,7 @@ namespace WolfArena.Game
 
         /// <summary>
         /// equip_weapon(model): the gun model in the hands ("" = the fists; a model not made yet the AR's), the round's
-        /// gun on the back while another is out. Cancels a swap still on its way.
+        /// gun on the back (a handgun: at the hip) while another is out. Cancels a swap still on its way.
         /// </summary>
         public void EquipWeapon(string modelName)
         {
@@ -449,16 +455,17 @@ namespace WolfArena.Game
                 Kill(weapon.gameObject);
                 weapon = null;
             }
-            supportOk = false;
             if (BackModel.Length > 0)
                 SetHolster(modelName != BackModel ? BackModel : "");
             else
                 SetHolster(modelName.Length == 0 ? Locomotion.WeaponId : "");
             Locomotion.Equip(modelName);
-            shape = GunHold.ShapeOf(modelName);
             aimMuzzleOk = false;
             if (modelName.Length == 0)
-                return;
+                return;                             // (the hands come back from where the last gun was)
+            shape = GunHold.ShapeOf(modelName);
+            supportOk = false;
+            overR.New = overL.New = true;
             GameObject src = GunGlb(modelName) ?? GunGlb(FallbackGunModel);
             var holder = new GameObject("Weapon") { layer = Layers.Actors };
             holder.transform.SetParent(transform, false);
@@ -520,6 +527,7 @@ namespace WolfArena.Game
             if (holster != null && modelName == holsterModel)
                 return;
             holsterModel = modelName;
+            holsterShape = GunHold.ShapeOf(modelName);
             if (holster != null)
             {
                 Kill(holster.gameObject);
@@ -541,18 +549,25 @@ namespace WolfArena.Game
             ShowAttachments();
         }
 
-        // _place_holster(): across the back, the muzzle up over a shoulder, the gun's top away from the back
+        // _place_holster(): flat on the back as it is drawn, the muzzle up over the left shoulder; a handgun at the right hip
+        // (CarriedGun)
         void PlaceHolster()
         {
             if (holster == null)
                 return;
             holsterShown = !Locomotion.Dead && Locomotion.WeaponId != holsterModel && Locomotion.ShowWeapon;
-            Vector3 fwd = transform.forward;
-            Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
-            Vector3 z = -(Vector3.up * 0.75f - right * 0.66f).normalized;     // Godot's basis z (the muzzle along -z)
-            Vector3 x = Vector3.Cross(fwd, z).normalized;
-            Vector3 y = Vector3.Cross(x, z);
-            holster.SetPositionAndRotation(RolePosOr(RSpine3) - fwd * 0.2f - Vector3.up * 0.05f, Quaternion.LookRotation(-z, y));
+            CarriedAt(holsterShape, out Vector3 at, out Quaternion turned);
+            holster.SetPositionAndRotation(at, turned);
+        }
+
+        // the kit is in the hand once the hand has left the gun
+        void TakeOutKit()
+        {
+            if (kit == null || !kitShown)
+                return;
+            float size = Mathf.Max(0.02f, (float)GunWork.Smooth((Locomotion.HealAmount - 0.35) / 0.5));
+            if (size != kitSize)
+                kit.localScale = Vector3.one * (kitSize = size);
         }
 
         static GameObject GunGlb(string modelName)
@@ -628,15 +643,19 @@ namespace WolfArena.Game
         // ------------------------------------------------------------------ the actions (fighter.gd's calls)
 
         /// <summary>on_punch(): a jab, the right and left hand in turn.</summary>
-        public void OnPunch() => Locomotion.OnPunch(Now());
+        public void OnPunch()
+        {
+            Locomotion.OnPunch(Now());
+            TellShot(true);
+        }
 
         /// <summary>play_reload(seconds): the upper-body reload stretched to the weapon's reload time.</summary>
         public void PlayReload(float seconds) => Locomotion.PlayReload(seconds, Now());
 
-        /// <summary>play_heal(on): the heal's loop on the upper body, the kit in the left hand.</summary>
+        /// <summary>play_heal(on): the heal's loop on the upper body, the kit in the left hand, the gun on the back.</summary>
         public void PlayHeal(bool on)
         {
-            Locomotion.PlayHeal(on);
+            Locomotion.PlayHeal(on, Now());
             if (on && kit == null && Clip("heal") != null)
                 BuildKit();
             if (kit != null)
@@ -672,8 +691,8 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// play_swap(model, seconds): the gun dips and the new model appears at the lowest point of the clip (seconds =
-        /// the weapon's equip time; "" = the fists).
+        /// play_swap(model, seconds): the gun goes to the back and the new one comes from there, a handgun from the hip
+        /// (seconds = the weapon's equip time; "" = the fists).
         /// </summary>
         public void PlaySwap(string modelName, float seconds)
         {
@@ -681,10 +700,14 @@ namespace WolfArena.Game
                 EquipWeapon(modelName);
         }
 
-        /// <summary>play_hit(): a short upper-body flinch (at most one each FLINCH_GAP s).</summary>
-        public void PlayHit() => Locomotion.PlayHit(Now());
+        /// <summary>play_hit(): a short flinch away from the shot (at most one each FLINCH_GAP s), both hands on the gun.</summary>
+        public void PlayHit()
+        {
+            Vector3 way = ShotAtMe();
+            Locomotion.PlayHit(Now(), way.z, way.x);
+        }
 
-        /// <summary>play_throw(): the throw on the upper body; the gun is hidden for most of it.</summary>
+        /// <summary>play_throw(): the throw on the right arm; the left hand keeps the gun before the chest.</summary>
         public void PlayThrow() => Locomotion.PlayThrow(Now());
 
         /// <summary>play_death(): the death clip over the body (a cut to its first frame), the gun, holster and kit gone.</summary>

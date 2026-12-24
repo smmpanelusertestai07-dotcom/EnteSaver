@@ -3,6 +3,7 @@
 // arms bent to it in closed form, elbows down and out as arms bend. Not in the Godot game, which carried the gun at the
 // thigh in one hand (Tools/ported_from/body.txt). World space, nothing allocated.
 using UnityEngine;
+using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
 
 namespace WolfArena.Game
@@ -32,12 +33,36 @@ namespace WolfArena.Game
         Vector3 aimMuzzle;                        // where the muzzle is with the gun at the shoulder, along the aim now
         bool aimMuzzleOk;
 
+        // where the gun would be with both hands on it (the other hand waits there while the gun is on the back)
+        Vector3 restPos;
+        Quaternion restRot = Quaternion.identity;
+
+        // a hand on its way from the gun it had to the one it is given: where it was at the last picture (in the body's frame),
+        // and how far off the new one's place it still is
+        struct HandOver
+        {
+            public const float Time = 0.12f;      // s
+            public Vector3 Was, Off;
+            public Quaternion TurnWas, Turn;
+            public bool Ok, New;
+            public float Left;
+        }
+
+        HandOver overR, overL;
+
+        Quaternion chestRest = Quaternion.identity, pelvisRest = Quaternion.identity;     // in the root scene's space, at rest
+
         /// <summary>The measures of the gun in the hands.</summary>
         public GunShape Shape => shape;
 
         // the rig's rest pose, as the GLB stands when it is made (SetupHands)
         void SetupArms()
         {
+            Quaternion inv = Quaternion.Inverse(rootScene.rotation);
+            if (roleBone[RSpine3] != null)
+                chestRest = inv * roleBone[RSpine3].rotation;
+            if (roleBone[RPelvis] != null)
+                pelvisRest = inv * roleBone[RPelvis].rotation;
             holdR = RestArm(roleBone[RUpperR], roleBone[RLowerR], roleBone[RHandR]);
             holdL = RestArm(roleBone[RUpperL], roleBone[RLowerL], roleBone[RHandL]);
         }
@@ -62,8 +87,8 @@ namespace WolfArena.Game
 
         /// <summary>
         /// Where the gun is for the body's pose now (the grip point and the way it points): low across the chest, at the
-        /// shoulder along the aim, or on the way between the two round its butt; in the hand of a clip that needs both
-        /// hands (a reload, a heal, a gun change).
+        /// shoulder along the aim, or on the way between the two round its butt; in the left hand alone while the right one
+        /// throws; in the hand of a clip that needs both (a reload); on its way to the back and there (a heal, a gun change).
         /// </summary>
         public void GunPose(out Vector3 pos, out Quaternion rot)
         {
@@ -83,27 +108,63 @@ namespace WolfArena.Game
                 // (a clip outside the tree, the win's raised gun: in the hand along the forearm, pointing where he aims)
                 Vector3 fist = RolePos(RHandR);
                 pos = fist + (fist - RolePosOr(RLowerR)).normalized * 0.055f;
+                restPos = pos;
+                restRot = rot;
                 return;
             }
-            float raised = (float)loco.GunRaised;
+            float raised = (float)loco.GunRaised, thrown = (float)GunWork.Smooth(loco.Work.Throwing), stow = (float)GunWork.Smooth(loco.Work.Stow);
+            Quaternion body = raised < 1f || thrown > 0f || stow > 0f ? rootScene.rotation * TrunkLean() : Quaternion.identity;
             if (raised < 1f)
             {
                 GunPlace p = loco.LowGun(shape.Stock);
-                Quaternion body = rootScene.rotation * TrunkLean();
                 Vector3 lowAt = from + body * new Vector3(p.X, p.Y, p.Z);
                 Quaternion low = body * Quaternion.Euler(p.Down, -p.Left, p.Roll);
                 at = Vector3.Lerp(lowAt, at, raised);
                 rot = Quaternion.Slerp(low, aimed, raised);
             }
             pos = at - rot * butt;
+            if (thrown > 0f)
+            {
+                CarryPlace p = shape.Stock ? CarriedGun.LongInLeft : CarriedGun.HandInLeft;
+                Quaternion turn = body * Turned(p);
+                pos = Vector3.Lerp(pos, RolePosOr(RUpperL) + body * V(p.At) - turn * supportLocal, thrown);
+                rot = Quaternion.Slerp(rot, turn, thrown);
+            }
             float follow = Mathf.Clamp01((float)loco.GunFollow);
-            if (follow < 0.001f || roleBone[RHandR] == null)
-                return;
-            Quaternion hand = RoleRot(RHandR);
-            Quaternion held = hand * Quaternion.Inverse(GripR);
-            Vector3 heldAt = RolePos(RHandR) + hand * rKnuckles - held * GunFrame(KNUCKLES);
-            pos = Vector3.Lerp(pos, heldAt, follow);
-            rot = Quaternion.Slerp(rot, held, follow);
+            if (follow >= 0.001f && roleBone[RHandR] != null)
+            {
+                Quaternion hand = RoleRot(RHandR);
+                Quaternion held = hand * Quaternion.Inverse(GripR);
+                Vector3 heldAt = RolePos(RHandR) + hand * rKnuckles - held * GunFrame(KNUCKLES);
+                pos = Vector3.Lerp(pos, heldAt, follow);
+                rot = Quaternion.Slerp(rot, held, follow);
+            }
+            restPos = pos;
+            restRot = rot;
+            if (stow > 0f)
+            {
+                // round his right side: toward a place beside him and from there on, both at once
+                CarryPlace p = shape.Stock ? CarriedGun.BesideHim : CarriedGun.BeforeHip;
+                Vector3 side = shoulder + body * V(p.At);
+                Quaternion turn = body * Turned(p);
+                CarriedAt(shape, out Vector3 end, out Quaternion ends);
+                pos = Vector3.Lerp(Vector3.Lerp(pos, side, stow), Vector3.Lerp(side, end, stow), stow);
+                rot = Quaternion.Slerp(Quaternion.Slerp(rot, turn, stow), Quaternion.Slerp(turn, ends, stow), stow);
+            }
+        }
+
+        static Vector3 V(GVec3 v) => new Vector3(v.x, v.y, v.z);
+
+        static Quaternion Turned(in CarryPlace p) => Quaternion.LookRotation(V(p.Barrel), V(p.Top));
+
+        // where a gun out of the hands is on the drawn body: on the back, a handgun at the hip
+        void CarriedAt(in GunShape s, out Vector3 pos, out Quaternion rot)
+        {
+            CarryPlace p = s.Stock ? CarriedGun.OnBack(s) : CarriedGun.AtHip;
+            Transform bone = roleBone[s.Stock ? RSpine3 : RPelvis];
+            Quaternion part = bone != null ? bone.rotation * Quaternion.Inverse(s.Stock ? chestRest : pelvisRest) : transform.rotation;
+            pos = (bone != null ? bone.position : transform.position + Vector3.up) + part * V(p.At);
+            rot = part * Turned(p);
         }
 
         // The lowered gun stays at the chest of a man who leans: it goes along with this share of what his trunk (from the
@@ -117,31 +178,45 @@ namespace WolfArena.Game
             return Quaternion.AngleAxis(Mathf.Clamp(lean, -TrunkMost, TrunkMost) * LeanAlong, Vector3.right);
         }
 
-        // both hands on the gun, by the hold's weight (0 while a clip needs the hands)
+        // both hands on the gun, by the hold's weight (0 while a clip needs the hands) and each by what it does besides (a
+        // throw, a heal, a gun change: GunWork)
         void HoldGun()
         {
-            float w = Mathf.Clamp01((float)Locomotion.HoldWeight);
+            float w = (float)GunWork.Smooth(Locomotion.HoldWeight);
             if (w <= 0f || !holdR.Ok || !holdL.Ok || !rMeasured)
+            {
+                overR.Ok = overL.Ok = false;
                 return;
+            }
             GunPose(out Vector3 gp, out Quaternion gr);
             holdPos = gp;
             holdRot = gr;
             holdFresh = true;
             Quaternion body = rootScene.rotation;
-            float raised = (float)Locomotion.GunRaised, prone = (float)Locomotion.ProneAmount;
+            float raised = (float)Locomotion.GunRaised, prone = (float)Locomotion.ProneAmount, stow = (float)Locomotion.Work.Stow;
+            float firing = w * (float)Locomotion.Work.FiringHand, support = w * (1f - (float)GunWork.Smooth(Locomotion.HealAmount));
             // the firing hand: its knuckles round the grip; a long stock takes the shoulder a little forward
             Quaternion hand = gr * GripR;
             Vector3 grip = gp + gr * GunFrame(KNUCKLES);
             Vector3 wrist = grip - hand * rKnuckles;
-            Protract(roleBone[RUpperR], wrist, holdR, w);
-            Vector3 pole = body * Vector3.Lerp(Vector3.Lerp(new Vector3(0.55f, -0.75f, -0.35f), new Vector3(0.42f, -0.9f, -0.05f), raised),
+            FromGunToGun(ref overR, body, ref wrist, ref hand);
+            Protract(roleBone[RUpperR], wrist, holdR, firing);
+            Vector3 pole = Vector3.Lerp(Vector3.Lerp(new Vector3(0.55f, -0.75f, -0.35f), new Vector3(0.42f, -0.9f, -0.05f), raised),
                 new Vector3(0.9f, -0.35f, 0f), prone);
-            ArmTo(roleBone[RUpperR], roleBone[RLowerR], roleBone[RHandR], holdR, wrist, hand, pole, w);
-            HoldErrorRight = w >= 1f ? Vector3.Distance(roleBone[RHandR].position + roleBone[RHandR].rotation * rKnuckles, grip) : 0f;
+            pole = body * Vector3.Lerp(pole, new Vector3(0.9f, -0.1f, -0.55f), stow);
+            ArmTo(roleBone[RUpperR], roleBone[RLowerR], roleBone[RHandR], holdR, wrist, hand, pole, firing);
+            HoldErrorRight = firing >= 1f && overR.Left <= 0f
+                ? Vector3.Distance(roleBone[RHandR].position + roleBone[RHandR].rotation * rKnuckles, grip) : 0f;
             // the support hand: the palm turned to what it holds, its surface on the mark, nearer to the grip on a gun too
             // long for the arm
-            if (!supportOk || !lMeasured)
+            if (!supportOk || !lMeasured || support <= 0f)
+            {
+                overL.Ok = false;
+                HoldErrorLeft = 0f;
                 return;
+            }
+            gp = restPos;
+            gr = restRot;
             hand = gr * GripL;
             Vector3 face = gr * PalmFace(supportLocal, muzzleLocal);
             Vector3 now = hand * lPalm;
@@ -150,7 +225,7 @@ namespace WolfArena.Game
             Vector3 surface = hand * PalmSurface();
             Vector3 mark = gp + gr * PalmGoal(supportLocal, muzzleLocal);
             wrist = mark - surface;
-            Protract(roleBone[RUpperL], wrist, holdL, w);
+            Protract(roleBone[RUpperL], wrist, holdL, support);
             if (shape.Stock)
             {
                 float back = SlideBack(roleBone[RUpperL].position, wrist, gr * Vector3.forward, (holdL.Upper + holdL.Lower) * ArmFull);
@@ -158,10 +233,122 @@ namespace WolfArena.Game
                 wrist -= gr * new Vector3(0f, 0f, back);
                 mark -= gr * new Vector3(0f, 0f, back);
             }
+            FromGunToGun(ref overL, body, ref wrist, ref hand);
             pole = body * Vector3.Lerp(Vector3.Lerp(new Vector3(-0.5f, -0.85f, -0.1f), new Vector3(-0.3f, -0.95f, 0f), raised),
                 new Vector3(-0.85f, -0.45f, 0f), prone);
-            ArmTo(roleBone[RUpperL], roleBone[RLowerL], roleBone[RHandL], holdL, wrist, hand, pole, w);
-            HoldErrorLeft = w >= 1f ? Vector3.Distance(roleBone[RHandL].position + roleBone[RHandL].rotation * PalmSurface(), mark) : 0f;
+            ArmTo(roleBone[RUpperL], roleBone[RLowerL], roleBone[RHandL], holdL, wrist, hand, pole, support);
+            HoldErrorLeft = support >= 1f && stow <= 0f && overL.Left <= 0f ? Vector3.Distance(roleBone[RHandL].position + roleBone[RHandL].rotation * PalmSurface(), mark) : 0f;
+        }
+
+        // a hand bone's rotation with its fingers pointing along `fingers` and its palm facing `palm`
+        Quaternion HandTurned(bool left, Vector3 fingers, Vector3 palm) => Quaternion.LookRotation(fingers, palm) * (left ? axesL : axesR);
+
+        // the hands of a heal: the left one has the kit (the clip), the right one works at it
+        void HealHands()
+        {
+            float heal = (float)GunWork.Smooth(Locomotion.HealAmount) * (1f - (float)(GunWork.Smooth(Locomotion.HoldWeight) * Locomotion.Work.FiringHand));
+            if (heal <= 0f || !holdR.Ok || roleBone[RHandL] == null)
+                return;
+            Quaternion body = rootScene.rotation * TrunkLean();
+            float beat = (float)(Locomotion.Tree.ClipTime(CharacterAnimTree.Heal) / Locomotion.Tree.ClipLength(CharacterAnimTree.Heal)) * 2f * Mathf.PI;
+            Vector3 at = roleBone[RHandL].position + body * new Vector3(0.115f + 0.02f * Mathf.Sin(beat), 0.05f + 0.03f * Mathf.Sin(beat * 2f), 0.045f);
+            Quaternion hand = body * HandTurned(false, new Vector3(-0.78f, -0.15f, 0.6f), new Vector3(-0.45f, -0.85f, -0.2f));
+            Vector3 wrist = at - hand * rKnuckles;
+            ArmTo(roleBone[RUpperR], roleBone[RLowerR], roleBone[RHandR], holdR, wrist, hand, body * new Vector3(0.75f, -0.6f, -0.3f), heal);
+        }
+
+        // a hand goes from the gun it had to the one it is given: off the new place by what it was off it when it got it, over
+        // HandOver.Time
+        void FromGunToGun(ref HandOver over, Quaternion body, ref Vector3 wrist, ref Quaternion hand)
+        {
+            Quaternion inv = Quaternion.Inverse(body);
+            Vector3 origin = rootScene.position;
+            if (over.New)
+            {
+                over.New = false;
+                over.Left = over.Ok ? 1f : 0f;
+                over.Off = over.Was - inv * (wrist - origin);
+                over.Turn = over.TurnWas * Quaternion.Inverse(inv * hand);
+            }
+            if (over.Left > 0f)
+            {
+                float k = (float)GunWork.Smooth(over.Left);
+                wrist += body * (over.Off * k);
+                hand = body * (Quaternion.Slerp(Quaternion.identity, over.Turn, k) * (inv * hand));
+                over.Left -= poseDelta / HandOver.Time;
+            }
+            over.Was = inv * (wrist - origin);
+            over.TurnWas = inv * hand;
+            over.Ok = true;
+        }
+
+        // ------------------------------------------------------------------ shots and hits
+
+        // the last shots and punches of all fighters: whom one hits flinches away from it, and falls the way it flies
+        struct ShotSeen
+        {
+            public double At;
+            public Vector3 From, Way;
+            public int By;
+            public bool Punch;
+        }
+
+        static readonly ShotSeen[] shotsSeen = new ShotSeen[16];
+        static int shotsNext;
+        const double ShotLasts = 0.6;             // s a hit may come after the shot that made it (a room's answer)
+        const float ShotPasses = 1.5f, PunchReach = 3f;     // m: how near him its line goes
+
+        void TellShot(bool punch)
+        {
+            shotsSeen[shotsNext] = new ShotSeen { At = Now(), From = transform.position + Vector3.up, Way = aimDir.normalized, By = GetInstanceID(), Punch = punch };
+            shotsNext = (shotsNext + 1) % shotsSeen.Length;
+        }
+
+        // the way the shot flew that hits him now, level, as he faces (z ahead, x to his right); zero when none is known
+        Vector3 ShotAtMe()
+        {
+            double now = Now();
+            Vector3 me = transform.position + Vector3.up;
+            int own = GetInstanceID(), best = -1;
+            float least = float.MaxValue;
+            for (int i = 0; i < shotsSeen.Length; i++)
+            {
+                double age = now - shotsSeen[i].At;
+                if (shotsSeen[i].By == own || shotsSeen[i].By == 0 || age < 0.0 || age > ShotLasts)
+                    continue;
+                Vector3 d = me - shotsSeen[i].From;
+                float along = Vector3.Dot(d, shotsSeen[i].Way);
+                float off = (d - shotsSeen[i].Way * along).magnitude;
+                if (along <= 0f || off > ShotPasses + 0.03f * along || (shotsSeen[i].Punch && along > PunchReach))
+                    continue;
+                off += (float)age;
+                if (off < least)
+                {
+                    least = off;
+                    best = i;
+                }
+            }
+            if (best < 0)
+                return Vector3.zero;
+            Vector3 way = Quaternion.Inverse(transform.rotation) * shotsSeen[best].Way;
+            way.y = 0f;
+            return way.normalized;
+        }
+
+        // the flinch of a hit: the trunk away from the shot, the head less than the chest
+        void FlinchSpine()
+        {
+            Flinch f = Locomotion.Flinch;
+            var lean = new Vector3((float)f.Forward, 0f, -(float)f.Right);
+            float deg = lean.magnitude * Mathf.Rad2Deg * (1f - 0.7f * (float)Locomotion.ProneAmount);
+            if (deg < 0.02f)
+                return;
+            Vector3 axis = transform.rotation * lean;
+            TurnBone(RSpine1, axis, deg * 0.35f, 0f);
+            TurnBone(RSpine2, axis, deg * 0.35f, 0f);
+            TurnBone(RSpine3, axis, deg * 0.3f, 0f);
+            TurnBone(RNeck, axis, deg * -0.25f, 0f);
+            TurnBone(RHead, axis, deg * -0.25f, 0f);
         }
 
         // how far back along `axis` a point must go to be within `reach` of `from` (0 when it is)

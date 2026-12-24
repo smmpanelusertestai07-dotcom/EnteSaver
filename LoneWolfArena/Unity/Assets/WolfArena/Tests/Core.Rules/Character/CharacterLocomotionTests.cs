@@ -76,10 +76,8 @@ namespace WolfArena.Core.Rules.Tests
             for (int i = 0; i < 6; i++)
             {
                 r.Tick(0f, 0f, Stance.Stand, true, Dt);
-                Assert.That(r.M.GunRaised, Is.GreaterThan(last), "up in every picture");
+                Assert.That(r.M.GunRaised - last, Is.InRange(0.05, 0.26), "up in every picture, in none more than a quarter of the way");
                 last = r.M.GunRaised;
-                if (i == 2)
-                    Assert.That(last, Is.GreaterThan(0.9), "nearly there after three pictures");
             }
             Assert.That(last, Is.EqualTo(1.0), "at the shoulder after 0.1 s");
             Assert.That(r.M.ArmsUp(), Is.True);

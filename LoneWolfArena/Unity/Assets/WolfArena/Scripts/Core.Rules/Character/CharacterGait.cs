@@ -21,15 +21,18 @@ namespace WolfArena.Core.Rules.Character
         public const double PRONE_AUTHORED = 0.30;
         public const double SPRINT_AUTHORED = 5.5;      // sprint_fwd's speed: the sprint's time scale is speed / this
         public const double READY_HOLD = 1.35;          // s the gun stays up after a shot (then down across the chest)
-        public const double RAISE_TIME = 0.09;          // s from low to the shoulder
+        public const double RAISE_TIME = 0.10;          // s from low to the shoulder
         public const double LOWER_TIME = 0.45;          // s from the shoulder down
         public const double JUMP_FALL = 0.55;           // jump_air's fall part: where a walk off an edge starts it
         public const double LAND_CLIP_MAX_SPEED = 1.5;  // landing slower than this plays jump_land (else the knees dip)
         public const double PRONE_UP_MAX_SPEED = 0.8;   // prone_up plays when getting up slower than this
+        public const double PRONE_TIME = 0.32;          // s down to the floor, and up from it in motion
+        public const double PRONE_UP_TIME = 0.5;        // s prone_up is drawn in (the clip has 1.0)
+        public const double KNEEL = 0.8;                // how far the knees bend on the way down and up
         public const double FULL_BLEND = 0.6;           // share of the stance's speed at which its cycle has full weight
         public const double LAND_TIME = 0.34;
         public const double LAND_MIN_AIR = 0.22;
-        public const double FLINCH_GAP = 0.6;           // s between two hit flinches (automatic fire does not lock the arms)
+        public const double FLINCH_GAP = 0.35;          // s between two hit flinches (automatic fire does not lock the arms)
 
         /// gait_speeds(): the speed (m/s) a stance's moving cycle was authored at (x), and the speed from which it has
         /// the full blend weight (y). (Godot's Vector2: floats.)

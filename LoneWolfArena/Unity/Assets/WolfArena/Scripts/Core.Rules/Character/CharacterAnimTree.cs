@@ -150,7 +150,7 @@ namespace WolfArena.Core.Rules.Character
         public double CrouchScale = 1.0;  // parameters/crouch_ts/scale
         public double ProneScale = 1.0;   // parameters/prone_ts/scale
         public double SprintScale = 1.0;  // parameters/sprint_ts/scale
-        /// parameters/<action>_ts/scale of the upper-body one-shots (by shot; the landing and the stand-up have none).
+        /// parameters/<action>_ts/scale of the one-shots (by shot; the Godot game's landing and stand-up have none).
         public readonly double[] ShotScale = { 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 };
 
         // ---------------------------------------------------------------- state
@@ -376,7 +376,7 @@ namespace WolfArena.Core.Rules.Character
             double mainDelta = Frozen(main, mainSeek) ? 0.0 : d;
             // the shot: weight `blend` (CMP_EPSILON at 0, so its first key counts), FILTER_PASS, sync
             float sw = IsZero(b) ? (float)GMath.CMP_EPSILON : b;
-            double scale = layer == LayerBase ? 1.0 : ShotScale[s];
+            double scale = ShotScale[s];
             if (doStart)
                 Leaf(clip, d, true, 0.0);
             else if (seek)

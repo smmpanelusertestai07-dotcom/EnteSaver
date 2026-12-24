@@ -52,9 +52,9 @@ namespace WolfArena.Game.Tests
             Frames(m, 2);
             p.SwitchWeapon(Weapons.SIDE);
             Assert.That(m.Locomotion.PendingEquip, Is.EqualTo("weapon_sidearm"), "switch_weapon: model.play_swap(model, equip)");
-            Assert.That(m.WeaponId, Is.EqualTo("weapon_ar"), "the sidearm comes at the clip's lowest point, not before");
+            Assert.That(m.WeaponId, Is.EqualTo("weapon_ar"), "the sidearm comes once the gun is on the back, not before");
             Frames(m, 1);
-            Assert.That(m.Locomotion.Tree.ShotActive(T.ShotSwap), Is.True, "the swap clip plays");
+            Assert.That(m.Locomotion.Work.Stow, Is.GreaterThan(0.0), "the gun is on its way there");
         }
 
         [Test]
@@ -71,7 +71,7 @@ namespace WolfArena.Game.Tests
             Assert.That(tree.ShotActive(T.ShotReload), Is.True, "start_reload: model.play_reload(the gun's reload time)");
             Assert.That(p.TakeDamage(20.0, "body", b, b.transform.position), Is.GreaterThan(0.0));
             Frames(m, 1);
-            Assert.That(tree.ShotActive(T.ShotHitReact), Is.True, "take_damage: model.play_hit(), the flinch");
+            Assert.That(m.Locomotion.Flinch.Forward, Is.LessThan(0.0), "take_damage: model.play_hit(), the flinch");
             Assert.That(p.StartHeal(), Is.True);
             Assert.That(m.Locomotion.Healing, Is.True, "start_heal: model.play_heal(true)");
             Assert.That(m.KitShown, Is.True, "the medkit in the left hand");
@@ -102,12 +102,13 @@ namespace WolfArena.Game.Tests
             Assert.That(p.ThrowGrenade(), Is.True);
             Frames(m, 1);
             Assert.That(m.Locomotion.Tree.ShotActive(T.ShotThrow), Is.True, "throw_grenade: model.play_throw()");
-            Assert.That(m.WeaponShown, Is.False, "the gun hidden for most of the throw");
+            Assert.That(m.WeaponShown, Is.True, "the gun stays with him");
+            Assert.That(m.Locomotion.Work.Throwing, Is.GreaterThan(0.0), "in the left hand");
         }
 
         /// <summary>The clips go by the fighters' clock (FighterBase.Clock; Godot has one clock for both), so a test's time drives them
-        /// too: the gun comes down again READY_HOLD s after a shot, and at a swap the other gun is in the hand from the clip's
-        /// lowest point on, however long the machine takes.</summary>
+        /// too: the gun comes down again READY_HOLD s after a shot, and at a swap the other gun is in the hand once the first one is
+        /// on the back, however long the machine takes.</summary>
         [Test]
         public void TheClipsGoByTheFightersClock()
         {
@@ -125,7 +126,7 @@ namespace WolfArena.Game.Tests
             Assert.That(m.GunUp(), Is.False, "then down again");
             p.SwitchWeapon(Weapons.SIDE);
             Frames(m, 30);
-            Assert.That(m.WeaponId, Is.EqualTo("weapon_ar"), "no time has gone by: not at the clip's lowest point yet");
+            Assert.That(m.WeaponId, Is.EqualTo("weapon_ar"), "no time has gone by: it waits for the gun to be on the back");
             now += 2.0;
             Frames(m, 1);
             Assert.That(m.WeaponId, Is.EqualTo("weapon_sidearm"), "past it");

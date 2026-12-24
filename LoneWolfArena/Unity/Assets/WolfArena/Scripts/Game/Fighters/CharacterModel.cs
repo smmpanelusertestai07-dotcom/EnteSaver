@@ -410,7 +410,7 @@ namespace WolfArena.Game
             Locomotion.StridePhase = StridePhase();
             Locomotion.UpdateLocomotion(v, stance, onFloor, delta, now, GodotYaw());
             if (!Locomotion.Dead && weapon != null && Locomotion.HasWeapon)
-                weaponShown = Locomotion.GunShown(now);      // weapon_node.visible
+                weaponShown = Locomotion.GunShown();         // weapon_node.visible
         }
 
         /// <summary>update_locomotion() (ICharacterModel's form).</summary>
@@ -421,7 +421,11 @@ namespace WolfArena.Game
         public void OnJump() => Locomotion.OnJump();
 
         /// <summary>on_fire(): the gun up along the aim and a kick.</summary>
-        public void OnFire() => Locomotion.OnFire(Now());
+        public void OnFire()
+        {
+            Locomotion.OnFire(Now());
+            TellShot(false);
+        }
 
         /// <summary>raise_gun().</summary>
         public void RaiseGun() => Locomotion.RaiseGun(Now());
@@ -521,6 +525,7 @@ namespace WolfArena.Game
         {
             FixToes();
             CarryWeight();
+            KeepOffFloor();
             CachePose();
             inPass = true;
             AimSpine();
@@ -528,12 +533,14 @@ namespace WolfArena.Game
             if (bodyLook != null)
                 FitBody(Time.deltaTime);
             HoldGun();
+            HealHands();
             if (ShouldersIn > 0f)
                 PagePose();
             OnSkeletonUpdated();
             inPass = false;
             if (Locomotion.TreeActive)
                 PlaceHolster();
+            TakeOutKit();
             ShowAttachments();
             Posed?.Invoke();                // [sp-zones] the fighter's hit zones go on this pose (fighter.gd _process)
         }

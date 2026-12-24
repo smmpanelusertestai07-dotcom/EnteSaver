@@ -27,7 +27,7 @@ namespace WolfArena.Game
         }
 
         readonly FeetOnFloor feet = new FeetOnFloor();
-        float skeletonDelta;                                    // s animated since the last skeleton update
+        float skeletonDelta, poseDelta;                         // s animated since the last skeleton update; what it was in this one
         float facing;                                           // the way he faced at it (degrees)
         bool facingOk;
 
@@ -38,6 +38,7 @@ namespace WolfArena.Game
         {
             float delta = skeletonDelta;
             skeletonDelta = 0f;
+            poseDelta = delta;
             CharacterLocomotion loco = Locomotion;
             CharacterWeight w = loco.Weight;
             float yaw = transform.eulerAngles.y;
@@ -54,7 +55,9 @@ namespace WolfArena.Game
             }
             Quaternion face = Quaternion.AngleAxis(yaw, Vector3.up);
             Vector3 origin = transform.position, middle = pelvis.position;
-            bool legs = up > 0.98f && !loco.StandingUp(Now()) && LegsNear();
+            // (as he lies down the feet let go of their places softly)
+            bool stands = up > 0.98f && !loco.StandingUp(Now());
+            bool legs = (stands || !(feet.Still || (Clear(0) && Clear(1)))) && LegsNear();
             Leg l = default, r = default;
             if (legs)
                 legs = ReadLeg(RThighL, RBallL, ref l) && ReadLeg(RThighR, RBallR, ref r);
@@ -99,11 +102,61 @@ namespace WolfArena.Game
             Vector3 wide = face * new Vector3((float)w.Wide, 0f, 0f);
             FootAt(l, middle, round, along - wide, out Vector3 ankleL, out Vector3 ballL);
             FootAt(r, middle, round, along + wide, out Vector3 ankleR, out Vector3 ballR);
-            feet.Move(InClip(ankleL, ballL, origin.y), InClip(ankleR, ballR, origin.y), along.x, along.z, loco.Speed, turn, loco.OnFloor, delta);
+            feet.Move(InClip(ankleL, ballL, origin.y), InClip(ankleR, ballR, origin.y), along.x, along.z, loco.Speed, turn,
+                loco.OnFloor && stands, delta);
             if (!bent && shift.sqrMagnitude < 1e-8f && wide.sqrMagnitude < 1e-8f && Clear(0) && Clear(1))
                 return;
-            SetLeg(RThighL, 0, l, ankleL, ballL, round, origin.y);
-            SetLeg(RThighR, 1, r, ankleR, ballR, round, origin.y);
+            float floor = stands ? origin.y : float.NegativeInfinity;       // (else KeepOffFloor)
+            SetLeg(RThighL, 0, l, ankleL, ballL, round, floor);
+            SetLeg(RThighR, 1, r, ankleR, ballR, round, floor);
+        }
+
+        const float KneeRest = 0.064f, AnkleOnToes = 0.13f;     // a knee on the floor; the ankle of a shin along it, over its toes (m)
+
+        // on the way down to the floor and up from it: he goes over his knees, not through the floor with them, and the shins
+        // and the toes lie on it (between the clips of a stance and the next the legs would go through it)
+        void KeepOffFloor()
+        {
+            CharacterLocomotion loco = Locomotion;
+            bool up = loco.StandingUp(Now());
+            if (!loco.TreeActive || loco.Weight.Off || (!up && (loco.ProneAmount <= 0.0 || loco.ProneAmount >= 1.0)))
+                return;
+            Transform kneeL = roleBone[RCalfL], kneeR = roleBone[RCalfR];
+            if (kneeL == null || kneeR == null)
+                return;
+            float floor = transform.position.y;
+            float under = floor + KneeRest - Mathf.Min(kneeL.position.y, kneeR.position.y);
+            if (under > 0f)
+                rootScene.localPosition += new Vector3(0f, under, 0f);
+            Vector3 back = -transform.forward;
+            ShinOnFloor(kneeL, roleBone[RFootL], roleBone[RBallL], floor, back);
+            ShinOnFloor(kneeR, roleBone[RFootR], roleBone[RBallR], floor, back);
+        }
+
+        static void ShinOnFloor(Transform knee, Transform ankle, Transform ball, float floor, Vector3 back)
+        {
+            if (ankle == null || ball == null)
+                return;
+            Vector3 k = knee.position;
+            float drop = 1.15f * (k.y - floor - AnkleOnToes) / Mathf.Max(Vector3.Distance(k, ankle.position), 0.01f);
+            float level = 1f - Mathf.Clamp01(drop * drop);                  // (0: the shin upright, 1: along the floor)
+            EndOverFloor(knee, ankle, floor + Mathf.Lerp(AnkleRest, AnkleOnToes, level), back);
+            EndOverFloor(ankle, ball, floor + BallRest, back);
+        }
+
+        // a bone whose end would be lower than `height` is turned up about its start, the way it points over the floor (straight
+        // down: `back`)
+        static void EndOverFloor(Transform bone, Transform end, float height, Vector3 back)
+        {
+            Vector3 d = end.position - bone.position;
+            float y = height - bone.position.y;
+            if (d.y >= y)
+                return;
+            float length = d.magnitude;
+            y = Mathf.Clamp(y, -length, length);
+            var flat = new Vector3(d.x, 0f, d.z);
+            flat = flat.sqrMagnitude > 1e-6f ? flat.normalized : back;
+            bone.rotation = Quaternion.FromToRotation(d, flat * Mathf.Sqrt(length * length - y * y) + new Vector3(0f, y, 0f)) * bone.rotation;
         }
 
         // how far the head and the chest are off where they can be hit: the body's place follows (CharacterWeight.Centre)
