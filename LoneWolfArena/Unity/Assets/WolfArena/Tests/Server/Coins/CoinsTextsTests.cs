@@ -111,7 +111,7 @@ namespace WolfArena.Server.Tests
             Assert.That(CoinsTexts.OfflineNote(api), Is.EqualTo("THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE: ITS COINS ARE THERE NOW.\n"
                 + "NOT YOU? DELETE NOTHING HERE. WRITE TO THE ADDRESS ON OUR WEBSITE TODAY, WITH YOUR PLAYER ID (SETTINGS, ACCOUNT).\n"
                 + "WAS IT YOU? DELETE MY DATA, ON THE SAME PAGE, STARTS NEW HERE."));
-            Assert.That(CoinsTexts.OfflineNote(api), Does.Contain("WRITE TO " + CoinsTexts.CONTACT + " TODAY"), "the address stands in one place");
+            Assert.That(CoinsTexts.OfflineNote(api), Does.Contain("WRITE TO " + CoinsTexts.WRITE_TO + " TODAY"), "the address stands in one place");
             Assert.That(api.KeptRecovery(api.Cloud.MyId), Is.EqualTo(""), "nothing to write down: that code works no more");
             Assert.That(CoinsTexts.WaitingCode(api), Is.False, "nor a dot on the coin pill");
             http.Answer(403, new GDict { ["ok"] = false, ["err"] = "blocked" });

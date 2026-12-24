@@ -142,14 +142,17 @@ namespace WolfArena.Server
         /// The total under the wallets: "TOTAL  250".
         public static string TotalText(ServerApi api) => "TOTAL  " + api.WalletText(api.TotalCoins());
 
-        /// Where a player writes to when the game itself cannot help him (an account that moved): this one line names it, everywhere.
-        /// The release puts the address in.
-        public const string CONTACT = "THE ADDRESS ON OUR WEBSITE";
+        /// Our mail address, the one line of the game that has it ("" while there is none yet; no release is made without one). Made by
+        /// server/tools/legal.mjs from server/site/brand.json, as the PRIVACY POLICY's: never by hand.
+        public const string CONTACT = "";
+        /// Where a player writes to when the game itself cannot help him (an account that moved), as a sentence says it: the address, or
+        /// where he finds it while this build has none.
+        public const string WRITE_TO = CONTACT == "" ? "THE ADDRESS ON OUR WEBSITE" : CONTACT;
 
         /// The old phone's line once its coins went to another one: where they are and (not in Godot: gap_doors.txt) what to do when
         /// this player did not do it, and how this phone starts new when he did.
         public const string MOVED_TEXT = "THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE: ITS COINS ARE THERE NOW.\n"
-            + "NOT YOU? DELETE NOTHING HERE. WRITE TO " + CONTACT + " TODAY, WITH YOUR PLAYER ID (SETTINGS, ACCOUNT).\n"
+            + "NOT YOU? DELETE NOTHING HERE. WRITE TO " + WRITE_TO + " TODAY, WITH YOUR PLAYER ID (SETTINGS, ACCOUNT).\n"
             + "WAS IT YOU? DELETE MY DATA, ON THE SAME PAGE, STARTS NEW HERE.";
 
         /// Why the server cannot be used from this page (CoinsOffline; "" when it can).
