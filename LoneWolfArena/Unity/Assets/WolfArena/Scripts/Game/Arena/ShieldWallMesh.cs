@@ -244,6 +244,72 @@ namespace WolfArena.Game
             }
         }
 
+        /// <summary>m: how far the dark on the floor reaches out from the bags, and how far over the floor it lies.</summary>
+        public const double FOOT_REACH = 0.4;
+        public const double FOOT_UP = 0.012;
+
+        /// <summary>How dark the floor is beside the bags, 0 .. 1 (a wooden box's: MapBuilder's Ao).</summary>
+        public const float FOOT_DARK = 0.75f;
+
+        static Mesh foot;
+
+        /// <summary>
+        /// The dark on the floor round the wall's foot (the game's own: Tools/ported_from/own_look.txt), in the wall's space
+        /// (Unity's), made once and shared by every wall: a flat strip along both faces and round both ends, in which the soft dark
+        /// cell of the map's decal picture lies as MapBuilder's Ao lays it round a box, its middle at the bags and its edge
+        /// FOOT_REACH from them; nothing under the bags, where nobody sees it. Its corners hold what those of the map's
+        /// decals hold (MapKit.BatchMesh), so that a phone draws it with the program the map has already made ready.
+        /// </summary>
+        public static Mesh Foot
+        {
+            get
+            {
+                if (foot != null)
+                    return foot;
+                // along the curve from its middle: the slab is full until 0.55 m from its end and rounds off to a point there (Arrays)
+                double end = ShieldWall.SIZE.x * 0.5;
+                double[] near = { 0.0, 0.6, end - 0.55, end - 0.16, end - 0.04, end, end + FOOT_REACH };
+                int last = near.Length - 1, columns = 2 * last + 1;
+                var points = new List<Vector3>(columns * 4);
+                var facing = new List<Vector3>(columns * 4);
+                var picture = new List<Vector2>(columns * 4);
+                var dark = new List<Color>(columns * 4);
+                var corners = new List<int>((columns - 1) * 12);
+                for (int i = 0; i < columns; i++)
+                {
+                    int from = Math.Abs(i - last);
+                    double s = near[from] * Math.Sign(i - last), phi = s / ShieldWall.BEND;
+                    // (a little inside the bags, whose faces are lumpy: no light line between them and it)
+                    double half = 0.45 * ShieldWall.THICK * Math.Sqrt(Clamp((end - near[from]) / 0.55, 0.0, 1.0));
+                    for (int j = 0; j < 4; j++)
+                    {
+                        double z = (j < 2 ? -half : half) + (j == 0 ? -FOOT_REACH : j == 3 ? FOOT_REACH : 0.0);      // + toward the thrower
+                        points.Add(GodotSpace.ToUnity(new GVec3((float)((ShieldWall.BEND - z) * Math.Sin(phi)), (float)FOOT_UP,
+                            (float)(ShieldWall.BEND - (ShieldWall.BEND - z) * Math.Cos(phi)))));
+                        facing.Add(Vector3.up);
+                        // the cell is the picture's upper left quarter
+                        picture.Add(new Vector2(j == 0 ? 0f : j == 3 ? 0.5f : 0.25f, i == 0 ? 1f : i == columns - 1 ? 0.5f : 0.75f));
+                        dark.Add(new Color(1f, 1f, 1f, FOOT_DARK));
+                    }
+                    if (i == 0)
+                        continue;
+                    for (int j = 0; j < 4; j += 2)
+                    {
+                        int a = (i - 1) * 4 + j, b = i * 4 + j;
+                        corners.AddRange(new[] { a, b, b + 1, a, b + 1, a + 1 });
+                    }
+                }
+                foot = new Mesh { name = "ShieldWallFoot" };
+                foot.SetVertices(points);
+                foot.SetNormals(facing);
+                foot.SetUVs(0, picture);
+                foot.SetColors(dark);
+                foot.SetTriangles(corners, 0, true);
+                foot.RecalculateTangents();
+                return foot;
+            }
+        }
+
         static float Clamp16(float v) => v < 0f ? 0f : v > 65535f ? 65535f : v;
 
         static double Clamp(double v, double min, double max) => v < min ? min : v > max ? max : v;

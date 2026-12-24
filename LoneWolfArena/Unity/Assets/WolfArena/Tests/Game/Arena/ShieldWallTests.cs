@@ -11,6 +11,7 @@ using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
 using GodotVec = WolfArena.Game.World.GodotVec;
+using MapKit = WolfArena.Game.World.MapKit;
 using Object = UnityEngine.Object;
 
 namespace WolfArena.Game.Tests
@@ -65,7 +66,7 @@ namespace WolfArena.Game.Tests
                 if (m != null)
                     Object.DestroyImmediate(m);
             Object.DestroyImmediate(parent);
-            // the effects' runner the walls' foam and shards made (a root object of the scene)
+            // the effects' runner the walls' dust and torn jute made (a root object of the scene)
             foreach (EffectsRunner r in Object.FindObjectsByType<EffectsRunner>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 r.Release();
@@ -78,6 +79,17 @@ namespace WolfArena.Game.Tests
         // A wall put down as the golden's (its place and facing, Godot space, in Unity space) into `world`.
         ShieldWall PlaceGoldens(MotionWorld world) =>
             ShieldWall.Place(parent.transform, world, Golden.U(Placed["at"]), Golden.U(Placed["fwd"]));
+
+        // a floor of the map (a container's roof, a ramp: turned downward to the north by `slope` degrees), the middle of its top at `at`
+        void Floor(Vector3 at, float wide, float deep, float slope = 0f)
+        {
+            var go = new GameObject("Floor") { layer = Layers.World };
+            go.transform.SetParent(parent.transform, false);
+            go.transform.localRotation = Quaternion.Euler(slope, 0f, 0f);
+            go.transform.localPosition = at - go.transform.up * 0.1f;
+            go.AddComponent<BoxCollider>().size = new Vector3(wide, 0.2f, deep);
+            Physics.SyncTransforms();
+        }
 
         [Test]
         public void TheConstantsAreShieldWallGds()
@@ -344,6 +356,95 @@ namespace WolfArena.Game.Tests
             Assert.That(second.Visual.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(ShieldWallMesh.Shared));
             Assert.That(second.MotionBoxes, Is.EqualTo(new[] { 3, 4, 5 }));
             Assert.That(ShieldWall.InPlay, Is.EqualTo(new[] { wall, second }), "in the order they were put down");
+        }
+
+        /// The bags stand on the floor and do not float over it: round their foot it is dark, as it is round the map's boxes (the same
+        /// picture in the same material), darkest beside the bags and nothing FOOT_REACH away. It neither rises nor sinks with the
+        /// wall, and no wall needs a mesh or a material of its own for it.
+        [Test]
+        public void TheFloorIsDarkRoundTheWallsFoot_AsRoundABox()
+        {
+            var world = new MotionWorld();
+            Floor(Vector3.zero, 40f, 40f);
+            ShieldWall wall = PlaceGoldens(world);
+            var second = ShieldWall.Place(parent.transform, world, new Vector3(-6f, 0f, 2f), Vector3.right);
+            Transform foot = wall.transform.Find("Foot");
+            Assert.That(foot, Is.Not.Null, "the wall has none");
+            Assert.That(foot.gameObject.layer, Is.EqualTo(Layers.World));
+            var renderer = foot.GetComponent<MeshRenderer>();
+            Assert.That(renderer.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off));
+            Assert.That(renderer.sharedMaterial.name, Is.EqualTo("decals"), "the material of the dark under the map's boxes");
+            Assert.That(renderer.sharedMaterial.GetTexture("_BaseMap"), Is.SameAs(Resources.Load<Texture2D>(MapKit.TEX + "floor_decals")));
+            Mesh mesh = foot.GetComponent<MeshFilter>().sharedMesh;
+            Transform other = second.transform.Find("Foot");
+            Assert.That(other.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(mesh), "one mesh for all walls");
+            Assert.That(other.GetComponent<MeshRenderer>().sharedMaterial, Is.SameAs(renderer.sharedMaterial), "one material for all walls");
+            wall.Process(0.1);
+            Assert.That(foot.parent, Is.SameAs(wall.transform), "it does not rise with the slab");
+            Assert.That(foot.localScale, Is.EqualTo(Vector3.one));
+            Assert.That(foot.localPosition, Is.EqualTo(Vector3.zero));
+
+            Vector3[] at = mesh.vertices;
+            Vector2[] uv = mesh.uv;
+            int[] t = mesh.triangles;
+            Assert.That(t.Length / 3, Is.LessThanOrEqualTo(64), "a phone draws it for nothing");
+            Assert.That(mesh.colors.Select(c => c.a), Has.All.EqualTo(ShieldWallMesh.FOOT_DARK).Within(0.003f), "how dark: the vertices' alpha");
+            Assert.That(at.Select(v => v.y), Has.All.EqualTo((float)ShieldWallMesh.FOOT_UP), "flat, just over the floor");
+            for (int k = 0; k < t.Length; k += 3)
+                Assert.That(Vector3.Cross(at[t[k + 1]] - at[t[k]], at[t[k + 2]] - at[t[k]]).y, Is.GreaterThan(0f), "triangle " + k / 3 + " is seen from above");
+
+            // how near to the middle of the picture's dark cell the patch is at a place on the floor (1 there, 0 at the cell's edge;
+            // -1: nothing is drawn there)
+            float Near(Vector2 p)
+            {
+                for (int k = 0; k < t.Length; k += 3)
+                {
+                    Vector2 a = new Vector2(at[t[k]].x, at[t[k]].z), b = new Vector2(at[t[k + 1]].x, at[t[k + 1]].z) - a,
+                        c = new Vector2(at[t[k + 2]].x, at[t[k + 2]].z) - a, d = p - a;
+                    float whole = b.x * c.y - b.y * c.x, v = (d.x * c.y - d.y * c.x) / whole, w = (b.x * d.y - b.y * d.x) / whole;
+                    if (v < -1e-4f || w < -1e-4f || v + w > 1f + 1e-4f)
+                        continue;
+                    Vector2 of = uv[t[k]] * (1f - v - w) + uv[t[k + 1]] * v + uv[t[k + 2]] * w;
+                    return 1f - Mathf.Max(Mathf.Abs(of.x - 0.25f), Mathf.Abs(of.y - 0.75f)) / 0.25f;
+                }
+                return -1f;
+            }
+            Vector3[] bags = ShieldWallMesh.Shared.vertices, facing = ShieldWallMesh.Shared.normals;
+            int seen = 0;
+            for (int i = 0; i < bags.Length; i++)
+            {
+                Vector2 way = new Vector2(facing[i].x, facing[i].z);
+                if (bags[i].y > 1e-4f || way.magnitude < 0.5f)
+                    continue;
+                seen++;
+                Vector2 p = new Vector2(bags[i].x, bags[i].z);
+                way = way.normalized;
+                Assert.That(Near(p + way * 0.03f), Is.GreaterThan(0.8f), "dark beside the bags at " + p);
+                Assert.That(Near(p + way * (float)(ShieldWallMesh.FOOT_REACH * 0.5)), Is.InRange(0.3f, 0.7f), "half way out from " + p);
+                Assert.That(Near(p + way * (float)(ShieldWallMesh.FOOT_REACH + 0.05)), Is.LessThan(0.01f), "nothing out there from " + p);
+            }
+            Assert.That(seen, Is.GreaterThan(60), "both faces' foot");
+            Assert.That(Near(Vector2.zero), Is.EqualTo(-1f), "nothing is drawn under the bags");
+        }
+
+        /// A wall goes down at the height of its thrower's feet, so beyond the edge of a container's roof, or on a ramp, it hangs in the
+        /// air: no dark hangs there with it.
+        [Test]
+        public void BeyondAnEdgeOrOnARamp_NoDarkHangsInTheAir()
+        {
+            var world = new MotionWorld();
+            const float roof = 2.6f, ramp = 1.3f;
+            Floor(Vector3.zero, 60f, 60f);
+            Floor(new Vector3(0f, roof, 0f), 12f, 2.4f);
+            Floor(new Vector3(0f, ramp, 12f), 2.4f, 5.4f, 28f);
+            bool Dark(Vector3 at, Vector3 forward) => ShieldWall.Place(parent.transform, world, at, forward).transform.Find("Foot") != null;
+
+            Assert.That(Dark(new Vector3(0f, 0f, -8f), Vector3.forward), Is.True, "on the hall's floor");
+            Assert.That(Dark(new Vector3(2f, roof, 0f), Vector3.forward), Is.True, "along a container's roof");
+            Assert.That(Dark(new Vector3(2f, roof, 2f), Vector3.forward), Is.False, "beyond the roof's edge");
+            Assert.That(Dark(new Vector3(-2f, roof, 0f), Vector3.right), Is.False, "across the roof, its ends beyond the edges");
+            Assert.That(Dark(new Vector3(0f, ramp, 14f), Vector3.forward), Is.False, "down a ramp");
+            Assert.That(Dark(new Vector3(0f, ramp, 10f), Vector3.back), Is.False, "up a ramp");
         }
 
         [Test]
