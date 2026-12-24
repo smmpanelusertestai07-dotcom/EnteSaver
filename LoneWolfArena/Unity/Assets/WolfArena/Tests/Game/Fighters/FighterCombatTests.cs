@@ -502,7 +502,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.Stats.Shots, Is.EqualTo(1));
             WeaponDef d = Weapons.Def("ar");
             double kick = d.RecoilV * (1.0 + d.RecoilRamp);             // the burst's first shot, from the hip, standing
-            Assert.That(p.Recoil.Punch, Is.EqualTo(kick).Within(1e-12), "the kick");
+            Assert.That(p.Recoil.Punch, Is.Zero, "no kick of the picture alone, as in a match");
             Assert.That(p.Recoil.Pitch, Is.EqualTo(kick * PlayerRecoil.CLIMB_SHARE).Within(1e-12), "the climb");
             Assert.That(Math.Abs(p.Recoil.Yaw), Is.LessThanOrEqualTo(d.RecoilH), "its sideways part");
             Assert.That(p.Recoil.Shake, Is.EqualTo(0.1).Within(1e-12));

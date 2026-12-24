@@ -408,7 +408,8 @@ namespace WolfArena.Game.Online
                 fwd = cam.transform.forward;
             }
             WeaponDef gun = GunDef;
-            help.Begin(delta, AssistActive() && gun.Assist > 0.0, gun,
+            // (the PREP holds FIRE back: nothing to catch anybody for)
+            help.Begin(delta, AssistActive() && !HoldFire && gun.Assist > 0.0, gun,
                 ads ? Math.Tan(cam.fieldOfView * Deg * 0.5) / Math.Tan(PlayerCamera.HipFov * Deg * 0.5) : 1.0,
                 dragHeadLeft > 0.0 || pressDrag, flickSpent);
             double reach = gun.Range * 1.6;
