@@ -49,6 +49,7 @@ namespace WolfArena.UI
                 return false;
             pointer = id;
             last = screenPos;
+            Wardrobe.Find(lobby)?.Touched();
             return true;
         }
 
@@ -83,14 +84,17 @@ namespace WolfArena.UI
             for (int i = 0; i < count; i++)
                 touches[i] = Input.GetTouch(i);
             float dx = Touches(lobby, touches, count, vs);
-            if (count > 0)
-                return dx;
-            if (Input.GetMouseButtonDown(0))
-                Down(lobby, MOUSE, Input.mousePosition, vs);
-            else if (pointer == MOUSE && !Input.GetMouseButton(0))
-                Up(MOUSE);
-            else if (pointer == MOUSE)
-                dx = Move(MOUSE, Input.mousePosition);
+            if (count == 0)
+            {
+                if (Input.GetMouseButtonDown(0))
+                    Down(lobby, MOUSE, Input.mousePosition, vs);
+                else if (pointer == MOUSE && !Input.GetMouseButton(0))
+                    Up(MOUSE);
+                else if (pointer == MOUSE)
+                    dx = Move(MOUSE, Input.mousePosition);
+            }
+            if (pointer != NONE)
+                Wardrobe.Find(lobby)?.Touched();        // (he waits with what he does by himself until the finger is gone)
             return dx;
         }
 
