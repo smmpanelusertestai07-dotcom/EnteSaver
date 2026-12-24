@@ -1115,6 +1115,8 @@ namespace WolfArena.UI
                 else if (Game.GraphicsPick > level)
                     graphicsNote.text = GameState.GRAPHICS_NAMES[(int)Game.GraphicsPick] + " WAS TOO SLOW ON THIS PHONE."
                         + (Game.GraphicsPickFailed < SlowPictures.TRIES ? " TRIED AGAIN AT THE NEXT START." : "");
+                else if (ThisPhone.Draws(level) < level)
+                    graphicsNote.text = "THIS PHONE DRAWS " + picked + " AS " + GameState.GRAPHICS_NAMES[ThisPhone.Draws(level)] + ".";
                 else if (level > ThisPhone.Most())
                     graphicsNote.text = "TOO HEAVY FOR THIS PHONE. AUTO WOULD TAKE "
                         + GameState.GRAPHICS_NAMES[PerfGovernor.ThisDeviceLevel()] + ".";

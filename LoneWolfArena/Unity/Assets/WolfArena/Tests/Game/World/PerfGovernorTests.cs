@@ -440,6 +440,40 @@ namespace WolfArena.Game.Tests.World
             Assert.That((phone.Asked, g.Scale), Is.EqualTo((4, 1.0)), "late pictures: asked first, and then they are not late");
         }
 
+        /// While a level's GPU programs are made (ShaderWarmup: on a slow phone the app's start reaches into the lobby) the frames
+        /// say nothing about the phone: AUTO measures after them, from the start.
+        [Test]
+        public void AutoMeasuresNothingWhileALevelsProgramsAreMade()
+        {
+            GameState game = AutoGraphicsTests.NewGame();
+            var auto = new AutoGraphics(game, () => { }, () => 1);
+            auto.StartAutoGraphics();
+            PerfGovernor g = NewGovernor();
+            g.Auto = auto;
+            g.ResetLevel(1.0);
+            for (int i = 0; i < 100; i++)
+                g.Process(1.0 / 60.0, 1, 60, 60.0);
+            ShaderWarmup warm = ShaderWarmup.Create();
+            try
+            {
+                for (int i = 0; i < 100; i++)
+                    g.Process(0.2, 1, 60, 60.0);
+                Assert.That(auto.AutoGraphicsPending, Is.True, "20 s of five frames a second: no answer from them");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(warm.gameObject);
+            }
+            int frames = 0;
+            while (auto.AutoGraphicsPending && frames < 2000)
+            {
+                g.Process(1.0 / 60.0, 1, 60, 60.0);
+                frames++;
+            }
+            Assert.That(frames, Is.InRange(230, 250), "the settle and the whole window after it");
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.InRange(1, 2), "frames on target: not LOW");
+        }
+
         /// _probe_frame (AUTO graphics): a settle of PROBE_SETTLE s and PROBE_SETTLE_FRAMES frames, then PROBE_TIME s of
         /// frames (PROBE_MIN at least) and refine_level's answer for them hands to finish_auto_graphics; the dynamic
         /// resolution holds meanwhile. A second, lowered measurement may only go down.
