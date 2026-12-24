@@ -55,8 +55,12 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(CharacterGait.GaitScale(0.2, Stance.Stand, run), Is.EqualTo(1.0 + (2.43 / 5.0 - 1.0) * 0.5).Within(1e-6));
             Assert.That(CharacterGait.GaitScale(1.6, Stance.Crouch, run), Is.EqualTo(1.6).Within(1e-6));
             Assert.That(CharacterGait.GaitScale(0.7, Stance.Prone, run), Is.EqualTo(0.7 / 0.3).Within(1e-6));
-            // (at most 3.5)
-            Assert.That(CharacterGait.GaitScale(2.0, Stance.Prone, run), Is.EqualTo(3.5));
+            // every gun's crawl, the fists' too: the feet keep up with the body
+            foreach (double crawl in new[] { 1.11, FighterMotion.PRONE_SPEED, 1.40 })
+                Assert.That(CharacterGait.GaitScale(crawl, Stance.Prone, run) * CharacterGait.PRONE_AUTHORED, Is.EqualTo(crawl).Within(1e-6), "a crawl of " + crawl);
+            // (at most 3.5, a crawl 4.8)
+            Assert.That(CharacterGait.GaitScale(4.0, Stance.Crouch, run), Is.EqualTo(3.5));
+            Assert.That(CharacterGait.GaitScale(2.0, Stance.Prone, run), Is.EqualTo(4.8));
         }
 
         [Test]

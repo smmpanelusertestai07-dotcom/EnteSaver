@@ -19,6 +19,8 @@ namespace WolfArena.Core.Rules.Character
         public const double RUNX_AUTHORED = 5.0;        // the long-stride runx_* cycles (the tree's runs when they exist)
         public const double CROUCH_AUTHORED = 1.0;
         public const double PRONE_AUTHORED = 0.30;
+        public const double GAIT_SCALE_MAX = 3.5;       // no cycle plays faster than this many times its own pace;
+        public const double CRAWL_SCALE_MAX = 4.8;      // the crawl's clip creeps, so it may more (3.9 for a rifle's 1.17 m/s, 4.7 for the fists')
         public const double SPRINT_AUTHORED = 5.5;      // sprint_fwd's speed: the sprint's time scale is speed / this
         public const double READY_HOLD = 1.35;          // s the gun stays up after a shot (then down across the chest)
         public const double SPRINT_HOLD = 0.2;          // s it stays up after a shot when he sprints on
@@ -63,7 +65,8 @@ namespace WolfArena.Core.Rules.Character
         public static double GaitScale(double speed, Stance stance, double runAuthored)
         {
             GVec2 g = GaitSpeeds(stance, runAuthored);
-            return GMath.Lerp(1.0, GMath.Minf(GMath.Maxf(speed, g.y) / g.x, 3.5), GMath.Clampf(speed / 0.4, 0.0, 1.0));
+            double most = stance == Stance.Prone ? CRAWL_SCALE_MAX : GAIT_SCALE_MAX;
+            return GMath.Lerp(1.0, GMath.Minf(GMath.Maxf(speed, g.y) / g.x, most), GMath.Clampf(speed / 0.4, 0.0, 1.0));
         }
 
         /// fighter.gd _physics_process: Basis(Vector3.UP, drawn_yaw()).inverse() * velocity as
