@@ -268,9 +268,7 @@ namespace WolfArena.UI.Hud
         {
             Vector2 v = size;
             Vector2 c = v * 0.5f;
-            HudDraw.Ring(ci, c, 0.026 * u, new Color(0f, 0f, 0f, 0.45f), 3.4);
-            HudDraw.Ring(ci, c, 0.026 * u, Color.white, 1.6);
-            HudDraw.Disk(ci, c, 2.0, Color.white);
+            HudCross.Draw(ci, c, u, HudCross.Kind.Nails, HudCross.OPEN_FIXED * GameState.CROSSHAIR_SCALE * u, false);
             DrawScoreBar(ci, v, u);
             DrawHpBlock(ci, v, u, null);
             DrawZoneStrip(ci, v);

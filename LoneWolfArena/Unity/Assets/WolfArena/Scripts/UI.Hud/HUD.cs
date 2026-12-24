@@ -900,6 +900,7 @@ namespace WolfArena.UI.Hud
             TickPressed(real);
             fireK = GMath.MoveToward(fireK, heldFireR ? 1.0 : 0.0, real / FIRE_GROW_S);
             TickHits(delta, real);
+            TickCross(real);
             killXT = Math.Max(killXT - real, 0.0);
             killMarkT = Math.Max(killMarkT - real, 0.0);
             center.T = Math.Max(center.T - real, 0.0);

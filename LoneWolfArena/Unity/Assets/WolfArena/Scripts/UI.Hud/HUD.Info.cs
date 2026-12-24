@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Game;
 using WolfArena.Save;
 
@@ -15,9 +16,8 @@ namespace WolfArena.UI.Hud
 {
     public sealed partial class HUD
     {
-        /// The crosshair over a target or after a hit.
+        /// The first crosshair (Feel.OldCross) over a target or after a hit, and at rest.
         static readonly Color CROSS_RED = new Color(1.0f, 0.16f, 0.13f);
-        /// Game.crosshair_color(): the crosshair's colour is not a setting.
         static readonly Color CROSSHAIR_COLOR = Color.white;
         public const double NOISE_CUE_S = 0.6;
         /// Zone damage, like the reference: red splats round the four screen edges (x, y share of the screen, size in
@@ -232,70 +232,45 @@ namespace WolfArena.UI.Hud
             return Math.Tan(GMath.DegToRad(player.CurrentSpread())) / Math.Tan(GMath.DegToRad(fov) * 0.5) * size.y * 0.5;
         }
 
+        /// The crosshair's opening as it is drawn, a share of HudLayout.Unit (below 0: none drawn yet).
+        double crossOpen = -1.0;
+
+        /// The opening the weapon in hand asks for now: as far as its next shot can go, a shotgun's too; the setting FIXED and a
+        /// drop (HudCross) keep theirs.
+        double CrossWanted()
+        {
+            double sc = Game != null ? Game.CrosshairScale() : GameState.CROSSHAIR_SCALE;
+            if (HudCross.Of(HudKit.Crosshair(player.CurrentId)) == HudCross.Kind.Drop)
+                return HudCross.OPEN_DROP * sc;
+            if (!SettingOn("dynamic_crosshair", true))
+                return HudCross.OPEN_FIXED * sc;
+            return HudCross.Opening(SpreadPx() / HudLayout.Unit(Vs)) * sc;
+        }
+
+        /// A frame of `delta` real seconds: the drawn opening goes after the wanted one (HudCross.Follow), here and never in the
+        /// drawing. A frame that takes no time (the game stands still) and the first one show the wanted one.
+        void TickCross(double delta)
+        {
+            if (player == null)
+                return;
+            double wanted = CrossWanted();
+            crossOpen = crossOpen < 0.0 || delta <= 0.0 ? wanted : HudCross.Follow(crossOpen, wanted, delta);
+        }
+
         void DrawCrosshair(ICanvas2D ci, Vector2 c, double u)
         {
-            string id = player.CurrentId;
-            bool on = player.CrosshairOnTarget;
-            bool hit = hitT > 0.0 || killMarkT > 0.0;
-            Color col = on || hit ? CROSS_RED : CROSSHAIR_COLOR;
             double sc = Game != null ? Game.CrosshairScale() : GameState.CROSSHAIR_SCALE;
-            bool dyn = SettingOn("dynamic_crosshair", true);
-            var outline = new Color(0f, 0f, 0f, 0.45f);
-            var shade = new Color(0f, 0f, 0f, 0.3f);      // soft shadow under the thin lines
-            Color ringCol = A(col, col.a * 0.92);
-            double r0 = 0.0;
+            bool on = player.CrosshairOnTarget;
             bool reloadRing = player.Reloading && SettingOn("reload_on_crosshair", true);
+            double r0;
             if (player.Ads && player.ScopeType() == "reddot")
-            {
-                r0 = DrawRedDot(ci, c, u, sc, on || hit);
-            }
+                r0 = DrawRedDot(ci, c, u, sc, on || hitT > 0.0 || killMarkT > 0.0);
+            else if (Feel.OldCross)
+                r0 = DrawCrossOld(ci, c, u, sc, on || hitT > 0.0 || killMarkT > 0.0, reloadRing);
             else
             {
-                // The reference's crosshairs: a thin circle about 7 % of the screen high with a small dot (the
-                // shotgun's is fixed with four short ticks outside it, the rifles' widen with the spray), a small
-                // circle for the fists.
-                switch (HudKit.Crosshair(id))
-                {
-                    case "dot":
-                        HudDraw.Disk(ci, c, 2.8 * sc, outline);
-                        HudDraw.Disk(ci, c, 1.9 * sc, col);
-                        r0 = 0.0175 * u * sc;
-                        if (HudKit.IsMelee(id))
-                        {
-                            HudDraw.Ring(ci, c, r0, shade, 2.8);
-                            HudDraw.Ring(ci, c, r0, ringCol, 1.3);
-                        }
-                        break;
-                    case "wide":
-                        r0 = 0.035 * u * sc;
-                        if (!reloadRing)
-                        {
-                            HudDraw.Ring(ci, c, r0, shade, 3.0);
-                            HudDraw.Ring(ci, c, r0, ringCol, 1.4);
-                            for (int k = 0; k < 4; k++)
-                            {
-                                double an = k * PI * 0.5;
-                                var d = P(Math.Sin(an), -Math.Cos(an));      // Vector2.UP.rotated(an)
-                                Vector2 p0 = c + d * (float)(r0 + 2.0), p1 = c + d * (float)(r0 + 2.0 + 0.009 * u * sc);
-                                ci.DrawLine(p0, p1, shade, 3f, true);
-                                ci.DrawLine(p0, p1, ringCol, 1.4f, true);
-                            }
-                        }
-                        HudDraw.Disk(ci, c, 2.6 * sc, outline);
-                        HudDraw.Disk(ci, c, 1.7 * sc, col);
-                        break;
-                    default:
-                        // widens with the real spread (moving, jumping, a long spray)
-                        r0 = GMath.Clampf(Math.Max(0.028 * u, dyn ? SpreadPx() : 0.0), 0.026 * u, 0.06 * u) * sc;
-                        if (!reloadRing)
-                        {
-                            HudDraw.Ring(ci, c, r0, shade, 3.0);
-                            HudDraw.Ring(ci, c, r0, ringCol, 1.4);
-                        }
-                        HudDraw.Disk(ci, c, 2.6 * sc, outline);
-                        HudDraw.Disk(ci, c, 1.7 * sc, col);
-                        break;
-                }
+                r0 = (crossOpen < 0.0 ? CrossWanted() : crossOpen) * u;
+                HudCross.Draw(ci, c, u, HudCross.Of(HudKit.Crosshair(player.CurrentId)), r0, on, !reloadRing);
             }
             // Reload progress on the crosshair (setting), with a small magazine mark at the upper right.
             if (reloadRing)
@@ -312,11 +287,69 @@ namespace WolfArena.UI.Hud
             {
                 double ia = GMath.Clampf(headIconT / 0.25, 0.0, 1.0);
                 double pop = 1.0 + 0.4 * GMath.Clampf((headIconT - 0.55) / 0.15, 0.0, 1.0);
-                Vector2 ip = c + P(0.075 * u, -0.06 * u);
+                // (beside the crosshair, further out only where a wide one with its marks would reach into it)
+                Vector2 ip = c + P(0.075 * u, -0.06 * u) * (float)Math.Max(1.0, (r0 / u + 0.052) / 0.096);
                 HudDraw.Disk(ci, ip, 0.026 * u * pop, new Color(0.6f, 0.06f, 0.04f, (float)(0.75 * ia)));
                 HudDraw.Icon(ci, HudDraw.Tex("v_headshot"), ip, P(0.04 * u * pop, 0.04 * u * pop),
-                    A(UiColor.Lightened(HudHits.MarkerColor("head"), 0.35f), ia));
+                    A(UiColor.Lightened(UiKit.BAD, 0.35f), ia));
             }
+        }
+
+        /// The first crosshair (Feel.OldCross): a thin circle about 7 % of the screen high with a small dot (the shotgun's
+        /// is fixed with four short ticks outside it, the rifles' widen with the spray), a small circle for the fists. Returns
+        /// its radius.
+        double DrawCrossOld(ICanvas2D ci, Vector2 c, double u, double sc, bool red, bool reloadRing)
+        {
+            string id = player.CurrentId;
+            Color col = red ? CROSS_RED : CROSSHAIR_COLOR;
+            bool dyn = SettingOn("dynamic_crosshair", true);
+            var outline = new Color(0f, 0f, 0f, 0.45f);
+            var shade = new Color(0f, 0f, 0f, 0.3f);      // soft shadow under the thin lines
+            Color ringCol = A(col, col.a * 0.92);
+            double r0;
+            switch (HudKit.Crosshair(id))
+            {
+                case "dot":
+                    HudDraw.Disk(ci, c, 2.8 * sc, outline);
+                    HudDraw.Disk(ci, c, 1.9 * sc, col);
+                    r0 = 0.0175 * u * sc;
+                    if (HudKit.IsMelee(id))
+                    {
+                        HudDraw.Ring(ci, c, r0, shade, 2.8);
+                        HudDraw.Ring(ci, c, r0, ringCol, 1.3);
+                    }
+                    break;
+                case "wide":
+                    r0 = 0.035 * u * sc;
+                    if (!reloadRing)
+                    {
+                        HudDraw.Ring(ci, c, r0, shade, 3.0);
+                        HudDraw.Ring(ci, c, r0, ringCol, 1.4);
+                        for (int k = 0; k < 4; k++)
+                        {
+                            double an = k * PI * 0.5;
+                            var d = P(Math.Sin(an), -Math.Cos(an));      // Vector2.UP.rotated(an)
+                            Vector2 p0 = c + d * (float)(r0 + 2.0), p1 = c + d * (float)(r0 + 2.0 + 0.009 * u * sc);
+                            ci.DrawLine(p0, p1, shade, 3f, true);
+                            ci.DrawLine(p0, p1, ringCol, 1.4f, true);
+                        }
+                    }
+                    HudDraw.Disk(ci, c, 2.6 * sc, outline);
+                    HudDraw.Disk(ci, c, 1.7 * sc, col);
+                    break;
+                default:
+                    // widens with the real spread (moving, jumping, a long spray)
+                    r0 = GMath.Clampf(Math.Max(0.028 * u, dyn ? SpreadPx() : 0.0), 0.026 * u, 0.06 * u) * sc;
+                    if (!reloadRing)
+                    {
+                        HudDraw.Ring(ci, c, r0, shade, 3.0);
+                        HudDraw.Ring(ci, c, r0, ringCol, 1.4);
+                    }
+                    HudDraw.Disk(ci, c, 2.6 * sc, outline);
+                    HudDraw.Disk(ci, c, 1.7 * sc, col);
+                    break;
+            }
+            return r0;
         }
 
         /// The hit marker at the crosshair: HudHits.DrawMarker for the newest of a kill, a headshot or a hit (the fixed
@@ -327,7 +360,7 @@ namespace WolfArena.UI.Hud
             if (kind == "")
                 return;
             double age = kind == "kill" ? HudHits.KILL_T - killMarkT : HIT_T - hitT;
-            HudHits.DrawMarker(ci, c, u, kind, age, Math.Max(ringR, 10.0));
+            HudHits.DrawMarker(ci, c, u, kind, age, ringR);
         }
 
         /// Red-dot sight while aiming: a faint sight frame and a glowing red dot. Returns its radius.
