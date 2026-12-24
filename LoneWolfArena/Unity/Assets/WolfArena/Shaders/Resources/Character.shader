@@ -278,9 +278,10 @@ Shader "WolfArena/Character"
                     half3 glow = WorldTexelSrgb(SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, input.uv).rgb) * _EmissionEnergy;
                     // a look of this game's own (Core.Rules, LookGlow; NIGHT ALPHA's is white, without bands): its colour, soft
                     // bands of it that climb the clothes, as far as it has come (an entrance: LookFx), out at its end in a match
-                    half climb = half(abs(frac(input.positionWS.y * _EmissionBand.x - _Time.y * _EmissionBand.y) * 2.0 - 1.0));
+                    // (in full numbers only the place in the band: the clock is in it)
+                    half climb = abs(half(frac(input.positionWS.y * _EmissionBand.x - _Time.y * _EmissionBand.y)) * half(2.0) - half(1.0));
                     glow *= _EmissionTint.rgb * lerp(half(1.0) - half(_EmissionBand.z), half(1.0), smoothstep(half(0.0), half(1.0), climb));
-                    glow *= saturate((_EmissionWay.y - half(abs(input.positionWS.y - _EmissionWay.x))) * _EmissionWay.z);
+                    glow *= saturate((_EmissionWay.y - abs(half(input.positionWS.y) - _EmissionWay.x)) * _EmissionWay.z);
 #if defined(WORLD_SHORT)
                     half metres = WorldMetres;
 #else

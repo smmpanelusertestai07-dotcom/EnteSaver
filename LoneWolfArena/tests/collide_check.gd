@@ -65,6 +65,7 @@ const SQUAD_S := 20.0
 const SHOW_MAX := 0.12           # m: online, the deepest the other phone's fighter may be drawn into one
 const MEET_MAX := 0.15           # m: online, how far apart two that ran into each other may stop
 const PAD_OFF := 0.03            # m: online, how far the other phone's fighter's lying pads may be from its phone's
+const SEEN_START := 10.0         # m: online, how far apart two start their run at each other
 const SHOW_OFF_MAX := 0.2        # m: the same as SHOW_MAX with the trip up to 250 ms longer than the phones take it to be
 const SOLID := Fighter.MASK_ROOM | Fighter.LAYER_BODY | Fighter.LAYER_PUPPET
 ## The stage: beside the map (whose floor ends long before), on a floor of its own.
@@ -960,6 +961,8 @@ func _walk_into_bodies() -> void:
 		await get_tree().physics_frame
 		hold_puppet.call(i)
 	await at.wait(0.3)
+	# (straight ahead: the aim help would turn the walk towards the dummy's side, some 25 degrees)
+	p.room_assist = false
 	for t: Array in [[dummy, "the training dummy"], [bot, "a bot"], [pup, "the other phone's fighter"]]:
 		var target: Fighter = t[0]
 		var c := Vector3(target.global_position.x, O.y, target.global_position.z)
@@ -998,6 +1001,7 @@ func _walk_into_bodies() -> void:
 		p.move_dir = Vector2.ZERO
 		_end()
 	dummy.set_stance(STAND, true, true)
+	p.room_assist = true
 	bot.queue_free()
 	pup.queue_free()
 	await _tick(3)
@@ -1198,8 +1202,11 @@ func _puppet_on_slope() -> void:
 ## is a round trip of 500, taken to be 250 each way); and from rest a step apart, both at once.
 func _two_phones() -> void:
 	for sprint: bool in [false, true]:
+		# (750 ms is the longest trip with which each phone sees the other start before they meet
+		# from 10 m apart at a sprint of 5.5 m/s: a faster sprint starts as much further off)
+		var off := SEEN_START * maxf(1.0, Fighter.SPRINT_SPEED / 5.5) if sprint else SEEN_START
 		for lat: int in [0, 100, 250, 500, 750]:
-			await _head_on(lat, sprint, lat)
+			await _head_on(lat, sprint, lat, -1, off)
 		# The longest trip arena.ahead_trip takes (AHEAD_TRIP_MAX_S, half a measured round trip of 2 s),
 		# from far enough apart that each phone sees the other start before they meet (from 10 m they
 		# would not: a blind start). Its newest state carried on that long and the margin must fit in
@@ -1208,7 +1215,7 @@ func _two_phones() -> void:
 		# [ms on the way to this phone, the phones take it to be, ms on the way to the other]
 		for c: Array in [[250, 150, 250], [280, 150, 280], [300, 150, 300], [350, 150, 350], [400, 150, 400],
 				[400, 250, 400], [400, 250, 100]]:
-			await _head_on(c[0], sprint, c[1], c[2])
+			await _head_on(c[0], sprint, c[1], c[2], off)
 		# From rest a step apart, both at once: neither sees the other move before they meet (only
 		# where each stood), so each holds back from the other only there: never through at 100 ms
 		# on the way, however deep (see design/MATCH_SERVER.txt for longer trips).
@@ -1220,7 +1227,7 @@ func _two_phones() -> void:
 ## same); `trip`: the ms the phones take it to be (RemoteFighter.trip_ms: in a match, half the
 ## measured round trip); `apart`: how far apart they start (m; under 5: from rest a step apart, a
 ## blind start, where only never through is required).
-func _head_on(lat: int, sprint: bool, trip: int, lat_b := -1, apart0 := 10.0) -> void:
+func _head_on(lat: int, sprint: bool, trip: int, lat_b := -1, apart0 := SEEN_START) -> void:
 	if lat_b < 0:
 		lat_b = lat
 	var blind := apart0 < 5.0
@@ -1252,7 +1259,7 @@ func _head_on(lat: int, sprint: bool, trip: int, lat_b := -1, apart0 := 10.0) ->
 	await _tick(int(float(maxi(lat, lat_b)) / 1000.0 * 60.0) + 15)
 	var same := trip == lat and lat_b == lat
 	var way := ("%d ms on the way" % lat) if lat_b == lat else ("%d ms on the way here, %d there" % [lat, lat_b])
-	var start := (", from rest %.1f m apart" % apart0) if blind else ((", from %.0f m apart" % apart0) if apart0 != 10.0 else "")
+	var start := (", from rest %.1f m apart" % apart0) if blind else ((", from %.1f m apart" % apart0) if apart0 != SEEN_START else "")
 	_begin("online, %s%s%s: the player and the other phone's player %s head on at each other" % [
 		way, "" if same else " (the phones take it to be %d)" % trip, start, "sprinting" if sprint else "running"])
 	var worst := [0.0, 0.0, 0.0, INF, 0.0]   # [deepest really, drawn here, drawn there; the least x apart of the three; the biggest step back]
