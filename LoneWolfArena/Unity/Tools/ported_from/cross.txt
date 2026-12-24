@@ -35,6 +35,8 @@ NEW IN UNITY, no Godot source (the game's own rules): WHAT THE MATCH SAYS, AND W
   Of two men with one name the red X stands on the one who fell, never on the player himself (HUD.KillBanner).
   A hit on the next man takes the marks of the kill before it away and shows its own at once (HUD.OnHitLanded).
   A knocked player has no crosshair and no item's aim: he fires and throws nothing (HUD.DrawAim). His hits keep their marks.
+  While an online room waits for its players the prep's plate says for whom, that line alone, without PREPARE and its seconds
+  (HUD.DrawPrep; before nothing was said), and the strip's clock is not red: nothing counts down yet (HUD.DrawScoreStrip).
   The score strip counts a round from its end on, and its clock never goes up in the break: it shows the time to the next prep, but
   never more than the round left on it (RoundRules.BREAK_S); at the match's end it stands still. The break's own big numbers tick
   as they did (RoundRules.BREAK_TICK_AT).
@@ -44,7 +46,9 @@ NEW IN UNITY, no Godot source (the game's own rules): WHAT THE MATCH SAYS, AND W
   Taken out: the small warning triangle at the foot of the screen after every shot of one's own; nothing said what it meant.
   Tests: Tests/UI.Hud/HudInfoTests.cs (AShotsPartsAndABurstOnOneManAreOneNumberThatGrows and the two after it,
   TheRoundJustWonFillsItsDropFromTheRoundsEndOn and the six after it), HudTeamTests.cs
-  (WhenIFallInATeamFightTheBadgeNamesWhoBeatMe).
+  (WhenIFallInATeamFightTheBadgeNamesWhoBeatMe), HudInfoTests.cs (AHitOnTheNextManIsToldRightAfterAKill,
+  TheRedXKnowsMenOfOneNameApart), HudCrossTests.cs (AKnockedPlayerHasNoCrosshairAndNoAimOfAnItem), HudWordsTests.cs
+  (AMatchThatWaitsForItsPlayersSaysWhomAndCountsNothing).
 NEW IN UNITY, no Godot source (the game's own look): WHERE THE WORDS STAND, AND ON WHAT
   Every word of the match has a place of its own at 16:9, 20:9 and 21:9: on no other word, button or panel, never on the middle of
   the crosshair (HUD.Bands.cs, HUD.Info.cs). It stands on a dark plate that is whole under its letters and fades out beyond them

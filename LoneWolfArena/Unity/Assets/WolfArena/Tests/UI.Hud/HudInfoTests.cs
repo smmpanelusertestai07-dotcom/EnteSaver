@@ -734,6 +734,8 @@ namespace WolfArena.UI.Hud.Tests
             arena.PhaseNow = 0;
             arena.PrepLeftNow = 4f;
             Assert.That(Clock("00:04"), Is.EqualTo(UiKit.BAD));
+            arena.PrepLeftNow = 0f;
+            Assert.That(Clock("00:00"), Is.EqualTo(UiKit.TEXT), "an online match waits for its players: nothing counts down yet");
         }
 
         [TestCase(65f, "01:05", 4.5)]

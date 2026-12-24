@@ -745,6 +745,7 @@ namespace WolfArena.UI.Hud
             int mine = 0, theirs = 0, goal = GameState.ROUNDS_TO_WIN;
             double t = 90.0;
             bool red = false;
+            bool waits = false;                         // (an online match waits for its players: nothing counts down yet)
             bool counted = true;                        // (the target dummy's practice counts no rounds)
             double fresh = 1.0;                         // (how full the drop of the round just won is)
             double hpMe = 1.0, hpBot = 1.0;
@@ -767,6 +768,7 @@ namespace WolfArena.UI.Hud
                 if (phase == 0)
                 {
                     t = arena.PrepLeft;
+                    waits = t <= 0.0;
                 }
                 else if (step != "")
                 {
@@ -784,7 +786,7 @@ namespace WolfArena.UI.Hud
                 {
                     t = phase != 1 && roundClock >= 0.0 ? roundClock : arena.StageLeft();     // (over: it stands still)
                 }
-                red = phase == 0 || (t <= 10.0 && !arena.Practice);
+                red = phase == 0 ? !waits : t <= 10.0 && !arena.Practice;
                 if (player != null)
                     hpMe = GMath.Clampf(player.Hp / player.HpMax, 0.0, 1.0);
                 IFighterView b = arena.Bot;
