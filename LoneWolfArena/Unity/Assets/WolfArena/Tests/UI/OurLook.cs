@@ -257,7 +257,7 @@ namespace WolfArena.UI.Tests
 
         /// <summary>A text in our words: Said's, and the target dummy's page, whose rounds are filled in, has no flood.</summary>
         static string Words(string text) =>
-            Said.TryGetValue(text, out var ours) ? ours : text.Replace("it never goes down, no zone, no clock", "it never goes down, no flood, no clock", StringComparison.Ordinal);
+            Said.TryGetValue(text, out var ours) ? ours : text.Replace("no zone, no clock", "no flood, no clock", StringComparison.Ordinal);
 
         /// <summary>A text in our words, its words marked in our accent ("[color=#...]").</summary>
         static string Marked(string text) =>
