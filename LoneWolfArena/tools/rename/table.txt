@@ -147,6 +147,13 @@ what = (?s)\A\{(?=.*"f":"[0-9a-f]*").+
 why = what the old game sealed into a room's packet: the sealed packet stands beside it (what the end of a match writes down, in the
   same file, changes)
 
+[the words of the sealed packet, in its test]
+do = KEEP
+files = Unity/Assets/WolfArena/Tests/Net.Protocol/Relay/CloudRoomCryptoTests.cs
+line = ^\s*\["rules"\] = new GDict
+what = TRAINING GROUND
+why = the test seals the old game's own words again and compares the packet byte for byte with the old game's: they stay as they were sealed
+
 [a player's name in a saved profile]
 do = KEEP
 files = Unity/Goldens/Save/**
