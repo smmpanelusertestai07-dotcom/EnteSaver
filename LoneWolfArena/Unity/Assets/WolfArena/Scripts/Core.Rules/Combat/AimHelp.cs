@@ -236,7 +236,7 @@ namespace WolfArena.Core.Rules.Combat
             bool known = ReferenceEquals(met[k], who);
             if (!known && met[k] != null && metLast[k] >= clock)
                 return false;                       // (more of them than places)
-            if (!known || clock - metLast[k] > GONE_S)
+            if (!known || clock - metLast[k] >= GONE_S - 1e-9)
                 metSince[k] = clock;
             met[k] = who;
             metLast[k] = clock;
@@ -508,12 +508,12 @@ namespace WolfArena.Core.Rules.Combat
             if (man.Who == null)
                 Rises(yaw, pitch, climb, moveY, -down);
             // its speed: over the time since it last moved, and at first the last picture's
-            double t = Math.Max(since > PAUSE_S ? lastS : since, 1e-4);
+            double t = Math.Max(Rested ? lastS : since, 1e-4);
             sum += Math.Sqrt(moveX * moveX + moveY * moveY);
             sumUp -= moveY;
             sumSide += Math.Abs(moveX);
             double keep = Math.Exp(-t / SLOW_EASE);
-            speed = (since > PAUSE_S ? 0.0 : before) * keep + sum / t * (1.0 - keep);
+            speed = (Rested ? 0.0 : before) * keep + sum / t * (1.0 - keep);
             quickUp = (sumUp / t >= AimAssist.DRAG_HEAD_SPEED && sumSide <= sumUp * 2.0) || (quickUpBefore && moveY < 0.0);
             if (man.Who == null)
             {
@@ -565,6 +565,9 @@ namespace WolfArena.Core.Rules.Combat
         public static double SlowShare(double speed, double assist) =>
             1.0 - SLOW * GMath.Clampf((SLOW_NONE - speed) / (SLOW_NONE - SLOW_FULL), 0.0, 1.0) * Math.Min(assist, 1.0);
 
+        // (whole pictures make up this time: the small margin lets no rounding add one)
+        bool Rested => since >= PAUSE_S - 1e-9;
+
         void EndThumb()
         {
             if (sum > 0.0)
@@ -576,7 +579,7 @@ namespace WolfArena.Core.Rules.Combat
             else
             {
                 quickUpBefore = false;
-                if (since > PAUSE_S)
+                if (Rested)
                 {
                     before = speed = 0.0;
                     swiped = null;

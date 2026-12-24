@@ -500,6 +500,27 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void AfterAHardSwipeHeIsCaughtAgainOnceTheThumbHasRestedATenthOfASecond()
+        {
+            foreach (double rate in Rates)
+            {
+                var s = new Stand(rate);
+                s.Add(0.0, 15.0);
+                s.AimAt(0.0, 1.25, 15.0);
+                s.Finger(true);
+                s.Fire(true);
+                s.Run(0.2);
+                s.Drag(0.50, 0.0, 0.2);
+                Assert.That(s.Help.Caught, Is.Null, $"{rate}");
+                s.AimAt(0.5, 1.25, 15.0);
+                int rest = 0;
+                for (s.Picture(); s.Help.Caught == null && rest < 60; s.Picture())
+                    rest++;
+                Assert.That(rest * s.Dt, Is.EqualTo(0.1).Within(1e-6), $"{rate}: the thumb still for {rest} pictures");
+            }
+        }
+
+        [Test]
         public void FireUpLetsHimGo()
         {
             var s = new Stand(60.0);
@@ -669,6 +690,26 @@ namespace WolfArena.Core.Rules.Tests
                 s.Picture();
                 Assert.That(s.Help.Caught, atOnce ? Is.SameAs(m) : Is.Null, $"{rate}");
             }
+        }
+
+        [Test]
+        public void HeCountsAsGoneAfterTheSameTimeAtEveryPictureRate()
+        {
+            foreach (double rate in Rates)
+                for (int more = 0; more < 12; more++)
+                {
+                    Stand s = Hides(rate, 1.2, out Enemy m);
+                    m.Hidden = false;
+                    s.Run(0.5);
+                    for (int i = 0; i < more; i++)
+                        s.Picture();
+                    m.Hidden = true;
+                    s.Run(AimHelp.GONE_S - s.Dt);
+                    m.X = 1.2;
+                    m.Hidden = false;
+                    s.Picture();
+                    Assert.That(s.Help.Caught, Is.Null, $"{rate}, {more} pictures later: last seen {AimHelp.GONE_S} s ago");
+                }
         }
 
         [Test]
