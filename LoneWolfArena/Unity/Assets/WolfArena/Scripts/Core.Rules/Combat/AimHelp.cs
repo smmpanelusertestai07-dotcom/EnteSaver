@@ -11,8 +11,8 @@ namespace WolfArena.Core.Rules.Combat
     /// <summary>
     /// BEFORE FIRE the view is the thumb's alone: nothing turns it. Only a slow thumb turns less while the crosshair is on a body,
     /// so that it is easy to stop there. FIRE CATCHES the enemy nearest to the crosshair within REACH and turns the view onto
-    /// him at once (the snap), then holds the crosshair on the spot it caught: where it was on him, on the head too, or his
-    /// chest when it was beside him. While he is held the thumb counts for little and the crosshair comes
+    /// him at once (the snap), then holds the crosshair on the spot it caught: where it was on him, on the head too (at his arm: the
+    /// torso beside it), or his chest when it was beside him. While he is held the thumb counts for little and the crosshair comes
     /// back to that spot, so it follows him by itself; only a quick upward drag is free, for the drag headshot (one that began just
     /// before FIRE counts as if FIRE had come first, unless it went off to the side). FIRE up, his end, cover between or a hard
     /// swipe let him go; after a swipe he is caught again once the thumb has rested, or with a new press. RED means that FIRE would
@@ -40,7 +40,8 @@ namespace WolfArena.Core.Rules.Combat
         public const double SLOW_EASE = 0.05;       // s over which the thumb's speed is taken
         public const double STEP_DEG = 10.0;        // the most one picture turns: a camera close behind the shoulder must not jump
         public const double SHOT_S = 0.10;          // s the first bullet waits at most for the snap
-        public const double HALF_WIDTH = 0.32;      // m from his middle line that count as on him
+        public const double HALF_WIDTH = 0.32;      // m from his middle line that count as on him ...
+        public const double HOLD_SIDE = 0.15;       // ... and that a spot on his body is held at most: an arm's edge is lost as he runs
         public const double HEAD_CLIMB = 0.25;      // share of the head band over its middle the recoil may lift a crosshair held on a head to
         const double SWING_LEAST = 0.25;            // (Man.Swing near the camera)
         const double SETTLED_DEG = 0.2;             // a snap this near to its end is over
@@ -296,6 +297,8 @@ namespace WolfArena.Core.Rules.Combat
                 else
                     s.F = Math.Max((at - m.ChestPitch) / neck, AimAssist.HOLD_F_MIN);
                 s.Side = Math.Tan(GMath.Wrapf(Column(m, m.ChestPitch + s.F * neck) + kick - yaw, -Math.PI, Math.PI)) * m.ChestFlat;
+                if (!m.Lies)
+                    s.Side = GMath.Clampf(s.Side, -HOLD_SIDE, HOLD_SIDE);
             }
             return s;
         }

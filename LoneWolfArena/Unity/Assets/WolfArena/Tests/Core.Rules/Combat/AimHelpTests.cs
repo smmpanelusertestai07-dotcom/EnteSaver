@@ -285,6 +285,23 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void ACrosshairAtHisArmIsHeldOnHisTorso()
+        {
+            foreach (double rate in Rates)
+                foreach (double beside in new[] { -0.28, -0.12, 0.12, 0.28 })
+                {
+                    var s = new Stand(rate);
+                    s.Add(0.0, 8.0);
+                    s.AimAt(beside, 1.1, 8.0);
+                    s.Fire(true);
+                    s.Run(0.4);
+                    s.Where(0, out double side, out double up);
+                    Assert.That(side, Is.EqualTo(Math.Sign(beside) * Math.Min(Math.Abs(beside), 0.15)).Within(0.01), $"{rate}, {beside} m beside");
+                    Assert.That(up, Is.EqualTo(1.1).Within(0.02), "as high as it was");
+                }
+        }
+
+        [Test]
         public void ACrosshairOnTheHeadStaysOnTheHead()
         {
             foreach (double rate in Rates)

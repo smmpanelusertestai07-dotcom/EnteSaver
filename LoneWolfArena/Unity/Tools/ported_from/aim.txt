@@ -33,7 +33,7 @@ Where this port differs, and why:
     view is the thumb's alone before FIRE; only a slow thumb on a body turns less (six tenths at the least). FIRE catches the
     enemy nearest to the crosshair within 7 degrees of it on the screen (4 from 45 m on, nobody past 50 m; the fists 3 m),
     turns the view onto him at 57 a second for an eighth of a second at most, then holds him at 27 a second: where the crosshair was
-    on him, on the head too, or his chest when it was beside him. The thumb
+    on him, on the head too (at his arm 0.15 m from his middle, not further out), or his chest when it was beside him. The thumb
     counts for 0.35 meanwhile, and a hard swipe frees the view at once: he is caught again when the thumb has rested for a tenth of
     a second, or with a new press. A quick upward drag still
     goes through AimAssist.SlowedPitch for its one drag headshot, also when it began just before FIRE. The first bullet, a
