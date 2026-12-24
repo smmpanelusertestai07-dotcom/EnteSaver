@@ -41,6 +41,8 @@ using UnityEngine.TestTools;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
+using WolfArena.Net.Protocol.Tests.Social;
+using WolfArena.Save;
 
 namespace WolfArena.Game.Online.Tests
 {
@@ -201,6 +203,54 @@ namespace WolfArena.Game.Online.Tests
         }
 
         static string N(double d) => d.ToString(CultureInfo.InvariantCulture);
+
+        // ------------------------------------------------------------------ the room waits for its players
+
+        // the 1 vs 1's room before the other one is in: the room has his seat, and no name for him yet
+        void AloneInTheRoom()
+        {
+            Welcome(MatchMode.Solo);
+            OtherIs("", 0);
+            Round(MatchPhase.Lobby, 0, 0, 0);
+        }
+
+        void OtherIs(string name, byte flags)
+        {
+            msg.Clear();
+            msg.Type = RoomMsg.Roster;
+            msg.Roster.Players[msg.Roster.Count++] = new MatchRosterPlayer { Slot = 0, Team = 0, Flags = RosterFlags.Connected, Name = "WOLF", Outfit = "default" };
+            msg.Roster.Players[msg.Roster.Count++] = new MatchRosterPlayer { Slot = 1, Team = 1, Flags = flags, Name = name, Outfit = "default" };
+            Assert.That(View.OnMessage(msg, now), Is.True);
+        }
+
+        [Test]
+        public void TheFasterPhoneSaysWhomItsMatchWaitsForAndNobodyReconnects()
+        {
+            AloneInTheRoom();
+            Assert.That(arena.Phase, Is.EqualTo(0));
+            Assert.That(arena.PrepLeft, Is.EqualTo(0f), "no countdown yet");
+            Assert.That(((OnlineFighterView)arena.Bot).Away, Is.False, "he has not been there: no RECONNECTING...");
+            Assert.That(arena.PickNote, Is.EqualTo("WAITING FOR YOUR OPPONENT..."), "nobody told this phone his name");
+            Assert.That(arena.PickNote, Is.SameAs(arena.PickNote), "made once: the HUD asks every frame");
+
+            OtherIs("RIVAL", RosterFlags.Connected);
+            Assert.That(arena.PickNote, Is.EqualTo("WAITING FOR RIVAL..."), "in, and still loading");
+
+            Round(MatchPhase.Prep, 1, 0, 600, gun: 3);
+            Assert.That(arena.PickNote, Is.EqualTo("WEAPON: M1014"), "the round's own line");
+            OtherIs("RIVAL", 0);
+            Assert.That(((OnlineFighterView)arena.Bot).Away, Is.True, "his line drops in the match: RIVAL RECONNECTING...");
+        }
+
+        [Test]
+        public void TheNameTheLobbyKnowsIsSaidBeforeTheRoomKnowsIt()
+        {
+            Services.Register(new GameState(new SocialFiles(), new SocialClock(), null, new SocialLog()) { TeamMatch = new GDict { ["vs"] = "RAVI" } });
+            AloneInTheRoom();
+            Assert.That(arena.PickNote, Is.EqualTo("WAITING FOR RAVI..."), "as the loading page named him");
+            OtherIs("RAVI", RosterFlags.Left);
+            Assert.That(arena.PickNote, Is.EqualTo(""), "he left for good: nobody to wait for");
+        }
 
         // ------------------------------------------------------------------ the phases, the clocks, the PREP's note
 

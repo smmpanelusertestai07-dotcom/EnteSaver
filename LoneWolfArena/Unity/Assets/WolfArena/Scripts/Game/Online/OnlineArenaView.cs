@@ -2221,7 +2221,37 @@ namespace WolfArena.Game.Online
             }
         }
 
-        public string PickNote => pickNote;
+        /// pick_note; and, not in Godot (Tools/ported_from/pmatch.txt), while the room waits for its players before the first round
+        /// (LOBBY) whom it waits for (WaitNote).
+        public string PickNote => hasPhase && phase == MatchPhase.Lobby ? WaitNote() : pickNote;
+
+        string waitName, waitNote = "";
+
+        // "WAITING FOR <NAME>...", made once a name ("" while there is nobody to wait for: the HUD asks every frame)
+        string WaitNote()
+        {
+            string name = WaitName();
+            if (!string.Equals(name, waitName, StringComparison.Ordinal))
+            {
+                waitName = name;
+                waitNote = name.Length == 0 ? "" : GStr.Format("WAITING FOR %s...", name);
+            }
+            return waitNote;
+        }
+
+        // The 1 vs 1's other player: the room's name for him (it has none before he is in), else the one this phone was matched with
+        // (team_match's "vs", what the loading page showed), else YOUR OPPONENT; "" once he has left for good. A team match: the others.
+        string WaitName()
+        {
+            if (TeamMode)
+                return "THE OTHER PLAYERS";
+            if (bot != null && View.TryGetPlayer(bot.Slot, out MatchRosterPlayer p) && (p.Flags & RosterFlags.Left) != 0)
+                return "";
+            string name = bot != null ? bot.DisplayName : "";
+            if (string.IsNullOrEmpty(name) && Services.TryGet(out GameState game))
+                name = game.TeamMatch.Get("vs") as string;
+            return string.IsNullOrEmpty(name) ? "YOUR OPPONENT" : name;
+        }
 
         /// team_match's mode_id; else the room's mode ("duo", "squad"; the 1 vs 1 "lonewolf"). A SOLO room (or team_match's
         /// "solo") is the 1 vs 1's "lonewolf", the mode GameState counts and records it under.
