@@ -907,6 +907,10 @@ namespace WolfArena.UI
                 UiLayout.SetSizeFlagsVertical(l, UiLayout.SIZE_SHRINK_CENTER);
                 head.AddChild(l);
             }
+            Label number = UiKit.Label(SupportRules.NumberText(t.Id), 16, UiKit.TEXT_DIM, "semi");
+            number.name = "SupportNumber";
+            UiLayout.SetSizeFlagsVertical(number, UiLayout.SIZE_SHRINK_CENTER);
+            head.AddChild(number);
             talkScroll = ListIn(v, "SupportTalkRows", 10, out UiBox rows);
             rows.style.paddingRight = 14f;          // (his own messages end at the right: clear of the list's bar)
             talk = rows;

@@ -795,6 +795,8 @@ NEW IN UNITY, no Godot source: who answers for the game and who sells its coins,
     (SupportRules.Complaints, InboxPage), also while SUPPORT is closed or shut for this account. The name is the PRIVACY
     POLICY's (Login.Officer: a release carries it, other builds say that it follows), the address CoinsTexts.CONTACT, left out
     while there is none.
+  THE NUMBER OF A QUESTION   "QUESTION <n>" beside its topic and state on its own page (SupportRules.NumberText): the number the
+    server gave it, so that a player can name it when he writes or complains about it.
   SELLER AND REFUNDS   a link under the packs of COINS (CoinsPage.SellerUrl) to the website's page /support, which names the
     seller and says when money comes back. It shows while coins can be bought and the game has a website, and opens through
     IPlatform.OpenUrl, so a test-world build opens nothing (Tests/Server/OpenPlacesTests.cs).

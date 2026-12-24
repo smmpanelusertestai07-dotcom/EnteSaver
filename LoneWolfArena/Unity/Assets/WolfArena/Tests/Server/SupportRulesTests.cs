@@ -371,6 +371,13 @@ namespace WolfArena.Server.Tests
 
         /// The foot of SUPPORT: the officer for complaints, and the mail address only once there is one (no hole, no "write to" nobody).
         [Test]
+        public void A_Question_Has_The_Number_The_Server_Gave_It()
+        {
+            Assert.That(SupportRules.NumberText(12), Is.EqualTo("QUESTION 12"));
+            Assert.That(SupportRules.NumberText(0), Is.EqualTo(""), "not sent yet: none");
+        }
+
+        [Test]
         public void The_Foot_Names_Who_Answers_Complaints()
         {
             Assert.That(SupportRules.Complaints("Asha Example", ""), Is.EqualTo("COMPLAINTS: Asha Example, GRIEVANCE OFFICER"));

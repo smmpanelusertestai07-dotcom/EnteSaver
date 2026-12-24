@@ -214,6 +214,9 @@ namespace WolfArena.Server
         public static string Complaints(string officer, string contact) =>
             "COMPLAINTS: " + officer + ", GRIEVANCE OFFICER" + (contact != "" ? ", " + contact : "");
 
+        /// A question's own number (the server gives it), to name it by; "" for one that is not sent yet.
+        public static string NumberText(long id) => id > 0 ? GStr.Format("QUESTION %d", id) : "";
+
         public const string MINE = "MY QUESTIONS";
         public const string ALL_FMT = "SHOW ALL %d";
         public const string TOPICS_HEAD = "HOW CAN WE HELP?";
