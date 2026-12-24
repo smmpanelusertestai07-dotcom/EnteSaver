@@ -639,7 +639,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.Ads, Is.False, "select_weapon: the sight down");
             Assert.That(p.Rig.AdsFov, Is.EqualTo(50.77f).Within(0.01f), "its ads_fov: 58");
             Assert.That(audio.Calls.Last(), Is.EqualTo("PlayAt weapon_draw -6"));
-            Assert.That(p.NextWeapon(), Is.EqualTo(Weapons.FISTS), "CYCLE: gun, sidearm, fists");
+            Assert.That(p.NextWeapon(), Is.EqualTo(Weapons.GUN), "SWITCH: back to the gun, never into the fists");
 
             p.SelectWeapon(Weapons.FISTS);
             Assert.That(p.Infinite, Is.True);

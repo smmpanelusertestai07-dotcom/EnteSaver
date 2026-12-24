@@ -401,21 +401,24 @@ namespace WolfArena.Game
             OnWeaponSwitched();
         }
 
-        /// <summary>next_weapon(): the weapon SWITCH draws next (CYCLE), past what cannot be drawn now.</summary>
-        public int NextWeapon()
+        /// <summary>
+        /// next_weapon(): the weapon SWITCH draws next (NextOf; the Godot game's went on to the fists: Tools/ported_from/own_look.txt).
+        /// </summary>
+        public int NextWeapon() => NextOf(current, Loaded(Weapons.GUN), Loaded(Weapons.SIDE));
+
+        // can be drawn now and has a round left, in it or for it
+        bool Loaded(int index) => CanDraw(index) && weapons[index].Ammo + weapons[index].Reserve > 0;
+
+        /// <summary>
+        /// SWITCH's rule: the two guns change places, so twice is back again. A gun with no round left is passed by, and the fists
+        /// come when neither has one (before a round's gun is picked, too); else they have their own card. `gun`, `side`: whether that
+        /// one may be drawn and has a round left.
+        /// </summary>
+        public static int NextOf(int current, bool gun, bool side)
         {
-            int n = Weapons.CYCLE.Count;
-            int at = -1;
-            for (int i = 0; i < n; i++)
-                if (Weapons.CYCLE[i] == current)
-                    at = i;
-            for (int k = 1; k <= n; k++)
-            {
-                int i = Weapons.CYCLE[(((at + k) % n) + n) % n];
-                if (CanDraw(i))
-                    return i;
-            }
-            return current;
+            if (current == Weapons.GUN && side)
+                return Weapons.SIDE;
+            return gun ? Weapons.GUN : side ? Weapons.SIDE : Weapons.FISTS;
         }
 
         /// <summary>can_draw(index): before the pick only the fists.</summary>
