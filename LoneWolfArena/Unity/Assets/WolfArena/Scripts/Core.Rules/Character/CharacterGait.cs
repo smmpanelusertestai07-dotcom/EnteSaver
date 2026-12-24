@@ -21,6 +21,7 @@ namespace WolfArena.Core.Rules.Character
         public const double PRONE_AUTHORED = 0.30;
         public const double SPRINT_AUTHORED = 5.5;      // sprint_fwd's speed: the sprint's time scale is speed / this
         public const double READY_HOLD = 1.35;          // s the gun stays up after a shot (then down across the chest)
+        public const double SPRINT_HOLD = 0.2;          // s it stays up after a shot when he sprints on
         public const double RAISE_TIME = 0.10;          // s from low to the shoulder
         public const double LOWER_TIME = 0.45;          // s from the shoulder down
         public const double JUMP_FALL = 0.55;           // jump_air's fall part: where a walk off an edge starts it

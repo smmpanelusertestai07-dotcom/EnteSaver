@@ -321,16 +321,22 @@ namespace WolfArena.Core.Rules.Character
             Loading.Reset();
         }
 
-        /// _update_carry(): the gun down across the chest READY_HOLD s after the last shot, slowly, and up again fast (it is
-        /// at the shoulder when the first bullet leaves); the sprint's own legs. Lying and getting up it stays up.
+        /// _update_carry(): the gun down across the chest READY_HOLD s after the last shot (SPRINT_HOLD when he sprints on),
+        /// slowly, and up again fast (it is at the shoulder when the first bullet leaves); the sprint's own legs. Lying and
+        /// getting up it stays up.
         void UpdateCarry(Stance stance, bool onFloor, double delta, double now)
         {
-            bool up = GunUp(now) && !Work.Away && pendingEquip == null;
             bool standing = stance == Stance.Stand && HasWeapon && !Healing && !StandingUp(now);
+            bool sprintOn = Sprint && standing && onFloor && speed > FighterMotion.RUN_SPEED * 0.8;
+            // (a sprint takes the gun down with it: the chest turns so far in it that the left hand would come off a gun at the
+            // shoulder)
+            if (sprintOn && now >= readyUntil - (CharacterGait.READY_HOLD - CharacterGait.SPRINT_HOLD))
+                readyUntil = Math.Min(readyUntil, now);
+            bool up = GunUp(now) && !Work.Away && pendingEquip == null;
             bool low = !up && HasWeapon && stance != Stance.Prone && !StandingUp(now);
             Raise(low ? 0.0 : 1.0, delta);
             carry = 1.0 - raised;
-            bool sprintOn = Sprint && standing && onFloor && speed > FighterMotion.RUN_SPEED * 0.8;
+            sprintOn &= low;
             sprintAmt = GMath.MoveToward(sprintAmt, sprintOn ? 1.0 : 0.0, delta * (sprintOn ? 4.0 : 6.0));
         }
 
