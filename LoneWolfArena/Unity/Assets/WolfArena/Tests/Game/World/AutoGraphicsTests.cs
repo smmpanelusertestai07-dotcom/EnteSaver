@@ -272,6 +272,52 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        /// Unity's own: one name of a graphics chip stands for one core in some cheap phones and for two to five in others. The
+        /// processor's name tells them apart; without it the graphics chip's name counts, as in Godot.
+        [TestCase("Mali-G57", "Unisoc T612", -1)]
+        [TestCase("Mali-G57", "Spreadtrum T606", -1)]
+        [TestCase("Mali-G57", "UNISOC T7250", -1)]
+        [TestCase("Mali-G57", "ums9230_hulk ums9230_hulk", -1)]        // (before Android 12: the board's name)
+        [TestCase("Mali-G57", "Unisoc T740", 0)]                       // (their chips for 5G have more cores)
+        [TestCase("Mali-G57", "Unisoc T760", 0)]
+        [TestCase("Mali-G57", "Unisoc T820", 0)]
+        [TestCase("Mali-G57", "Unisoc T8100", 0)]
+        [TestCase("Mali-G57", "Unisoc T9100", 0)]
+        [TestCase("Mali-G57", "ums9620_1h10 ums9620_1h10", 0)]
+        [TestCase("Mali-G57", "Mediatek MT6789", 0)]
+        [TestCase("Mali-G57 MC2", "mt6789 k6789v1_64", 0)]
+        [TestCase("Mali-G57", "", 0)]
+        [TestCase("Mali-G57", null, 0)]
+        [TestCase("Mali-G52 MC2", "Unisoc T618", -1)]
+        [TestCase("Adreno (TM) 619", "QTI SM6375", 0)]
+        public void AGraphicsChipIsAsStrongAsItsProcessorHasCoresOfIt(string gpu, string chip, int tier) =>
+            Assert.That(PerfGovernor.GpuTier(gpu, chip), Is.EqualTo(tier));
+
+        /// AUTO's guess and what the phone can hold go by it.
+        [Test]
+        public void APhoneWithOneCoreOfAMiddleChipStartsOnLow()
+        {
+            ThisPhone.Mobile = () => true;
+            ThisPhone.MemoryMb = () => 5600;
+            ThisPhone.Gpu = () => "Mali-G57";
+            ThisPhone.Cores = () => 8;
+            ThisPhone.Chip = () => "Mediatek MT6789";
+            try
+            {
+                Assert.That((ThisPhone.Most(), PerfGovernor.ThisDeviceLevel()), Is.EqualTo((2, 1)), "two cores");
+                ThisPhone.Chip = () => "Unisoc T612";
+                Assert.That((ThisPhone.Most(), PerfGovernor.ThisDeviceLevel()), Is.EqualTo((0, 0)), "one core");
+                GameState game = NewGame();
+                new AutoGraphics(game, () => { }).StartAutoGraphics();
+                Assert.That(Graphics(game), Is.Zero);
+            }
+            finally
+            {
+                ThisPhone.AskTheDevice();
+            }
+            Assert.That(ThisPhone.Chip(), Is.EqualTo(""), "a computer tells none");
+        }
+
         // ---------------------------------------------------------------- helpers
 
         /// run_tests.gd _frames: n frame times of ms each (a PackedFloat32Array).

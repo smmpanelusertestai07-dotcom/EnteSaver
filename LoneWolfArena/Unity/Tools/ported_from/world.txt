@@ -97,6 +97,13 @@ scripts/perf_governor.gd 524c5cd 48db2df   sp-fixnow (R6-2, weak phones): the 3D
   Tests: PhoneHoldsTests.cs, SlowPicturesTests.cs, AutoGraphicsTests.cs, PerfGovernorTests.cs
   (AMatchTooSlowForItsLevelGoesDownInTheBreak, AMatchThatTheProcessorSlowsKeepsItsLevel, OnlyAFightsSlowPicturesCount),
   MatchSetupTests.cs, SettingsTests.cs
+  speed, one name for many chips (24 Dec): the same graphics chip's name stands for one core in some cheap phones and for two to
+  five in others, and Godot's gpu_tier takes the name alone: a phone with one core of a Mali-G57 began on MEDIUM, twice as
+  much as it can draw. Here the processor's name tells them apart (ThisPhone.Chip: Android's own word for it, asked once;
+  PerfGovernor.OneCore), and such a phone counts as entry level, for AUTO's guess and for what it can hold. Not known: as Godot.
+  What is drawn for a level on a phone that does not hold it has its one place there too (PhoneHolds.Draws and Samples,
+  ThisPhone). Tests: AutoGraphicsTests.cs (AGraphicsChipIsAsStrongAsItsProcessorHasCoresOfIt,
+  APhoneWithOneCoreOfAMiddleChipStartsOnLow), PhoneHoldsTests.cs (WhatIsDrawnForALevel)
   speed, the processor's time (24 Dec): Unity's FrameTimingManager tells the main thread's time WITHOUT its wait for the screen (on
   the first phone measured the two add up to the whole picture); the governor took the wait off once more, read 19.5 ms of
   work as 5.7 and called such a phone quick. It is taken off only where a phone counts it inside (Core.Rules
