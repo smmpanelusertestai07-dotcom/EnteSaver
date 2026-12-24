@@ -90,6 +90,9 @@ needs none.
   5. node site/tools/ready.mjs --after              asks the real site: every line must say YES
                                                     (a new domain can need some minutes)
   6. Open the site once on a real phone, download, install, play one match.
+  7. The old link leads here: NEW_HOME in dl/src/page.js = "https://<domain>", the tests of dl/, then
+     npx wrangler deploy -c dl/wrangler.toml. Its page is then one line and one button. Do it before the
+     panel's UPDATE LINK: the old game opens no other address. Back: npx wrangler rollback -c dl/wrangler.toml
   Every deploy sends the pages, the numbers on them and the address of the file together.
 
 
@@ -165,7 +168,7 @@ needs none.
   small letters, digits or "-"), run the tests, deploy. /app is kept for the UPDATE button inside the
   game: the panel's UPDATE LINK takes our address only once DOMAIN stands in src/settings.js
   UPDATE_HOSTS and in the game's own list of that name (DEPLOY_MONEY_V3.txt 15). Until then the
-  UPDATE LINK is a page of the download site.
+  UPDATE LINK is a page of the download site, and that page leads here (section 4, step 7).
   A new post carries a code that was never posted before: chat apps keep the picture and the text of
   an address they have seen once, so an old code would still show the page from before the launch.
   The numbers, per day in India:

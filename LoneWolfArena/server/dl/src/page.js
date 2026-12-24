@@ -205,7 +205,7 @@ function notice(down) {
   return `<p class="soon" role="status"><b>${title}</b><span>${text}</span></p>`;
 }
 
-function head() {
+function head(title = 'Download for Android') {
   return `<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -214,7 +214,7 @@ function head() {
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0e0b12">
 <meta name="format-detection" content="telephone=no">
-<title>Wolf Arena · Download for Android</title>
+<title>Wolf Arena · ${title}</title>
 <link rel="icon" type="image/png" href="${src('icon.png')}">
 <link rel="preload" href="${src('bebas.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="${src('rajdhani-700.woff2')}" as="font" type="font/woff2" crossorigin>
@@ -226,9 +226,11 @@ function topBar(d) {
   return `<header class="top"><div class="wrap top-in"><a class="brand" href="#top"><img src="${src('emblem.webp')}" alt="" width="36" height="36"><span>WOLF ARENA</span></a><nav class="nav" aria-label="On this page"><a href="#game">THE GAME</a><a href="#shots">SCREENSHOTS</a><a href="#install">INSTALL</a></nav>${d ? download(d, false) : ''}</div></header>`;
 }
 
+const heroArt = () => `<picture class="hero-art"><source media="(max-width: 719px)" srcset="${src('hero-m.webp')}" width="1080" height="1080"><img src="${src('hero.webp')}" alt="A Wolf Arena fighter, ready for the next round" width="1920" height="1080" fetchpriority="high"></picture>`;
+
 function hero(d, down) {
   return `<section class="hero" id="top" aria-labelledby="top-h">
-<picture class="hero-art"><source media="(max-width: 719px)" srcset="${src('hero-m.webp')}" width="1080" height="1080"><img src="${src('hero.webp')}" alt="A Wolf Arena fighter, ready for the next round" width="1920" height="1080" fetchpriority="high"></picture>
+${heroArt()}
 <div class="wrap hero-in">
 <div class="hero-copy">
 <img class="hero-logo" src="${src('emblem.webp')}" alt="" width="132" height="132">
@@ -303,17 +305,21 @@ function legal(d) {
   return section('legal', 'THE SMALL PRINT', 'TERMS AND PRIVACY', `<div class="legal">${part('terms', 'TERMS', d?.pub ? TERMS_PUBLIC : TERMS, LEGAL ? link('terms', 'Terms of Use of the new version') : '')}${part('privacy', 'PRIVACY', PRIVACY, link('privacy', 'What the game itself keeps'))}</div>`, { narrow: true });
 }
 
-function footer(home = '') {
-  return `<footer class="foot"><div class="wrap foot-in"><p class="foot-brand"><img src="${src('emblem.webp')}" alt="" width="28" height="28" loading="lazy" decoding="async">WOLF ARENA</p><nav class="foot-nav" aria-label="The small print"><a href="${home}#terms">Terms</a><a href="${home}#privacy">Privacy</a></nav><p class="small">Fonts: Bebas Neue and Rajdhani, under the SIL Open Font License 1.1.</p></div></footer>`;
+// home: where the small print stands; or its own pages (own: their names), once the page has none
+function footer(home = '', own = null) {
+  const link = (name, word) => (!own || own.includes(name) ? `<a href="${own ? name : `${home}#${name}`}">${word}</a>` : '');
+  return `<footer class="foot"><div class="wrap foot-in"><p class="foot-brand"><img src="${src('emblem.webp')}" alt="" width="28" height="28" loading="lazy" decoding="async">WOLF ARENA</p><nav class="foot-nav" aria-label="The small print">${link('terms', 'Terms')}${link('privacy', 'Privacy')}</nav><p class="small">Fonts: Bebas Neue and Rajdhani, under the SIL Open Font License 1.1.</p></div></footer>`;
 }
 
 // The page of the game's own Privacy or Terms; null: there is no such page (yet). texts: legal_texts.js (tests: another).
-export function renderLegal(name, texts = LEGAL) {
+// home: the website's address once the game lives there (homeOf): what stood in the small print of this link then stands here.
+export function renderLegal(name, texts = LEGAL, home = '') {
   const t = texts?.[name];
   if (!t && name !== 'privacy') return null;
   const card = (title, lines) => `<div class="card"><h3>${esc(title)}</h3>${lines.map((l) => `<p>${esc(l.replace('{OFFICER}', OFFICER_LATER))}</p>`).join('')}</div>`;
   const parts = [
     ...(name === 'privacy' ? [card('THE GAME TODAY', TODAY)] : []),
+    ...(name === 'privacy' && home ? [card('THIS LINK', PRIVACY)] : []),
     ...(t ? [card(`THE NEW VERSION, FROM ${t.from.split('-').reverse().join('.')}`, [t.note]), ...t.parts.map(([h, lines]) => card(h, lines))] : []),
   ];
   return `<!doctype html>
@@ -323,7 +329,44 @@ ${head()}
 <main id="main">
 ${section('legal', 'THE SMALL PRINT', t ? esc(t.title) : 'PRIVACY', `<div class="legal">${parts.join('')}</div><p class="fine"><a href="./">Back to the page</a></p>`, { narrow: true })}
 </main>
-${footer('./')}
+${footer('./', home ? ownPages(texts) : null)}
+</body>
+</html>
+`;
+}
+
+// THE GAME'S NEW HOME: "https://<domain>" of the website (the domain of ../../site/brand.json), written here in the hour the
+// public game is out, before the settings update_url and min_version_code. The game people have today opens no address but this
+// link, so the page then stays as the way there: one line and one button; beside them only the small print, on its own pages.
+// '': the page offers the file. The way back: npx wrangler rollback -c dl/wrangler.toml
+export const NEW_HOME = '';
+const HOME_RE = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+// (env.NEW_HOME: the tests' own; a value that is not a website's bare address counts as none)
+export const homeOf = (env) => {
+  const said = env?.NEW_HOME ?? NEW_HOME;
+  return typeof said === 'string' && HOME_RE.test(said) ? said : '';
+};
+const ownPages = (texts = LEGAL) => ['terms', 'privacy'].filter((n) => n === 'privacy' || texts?.[n]);
+
+export function renderMoved(home) {
+  return `<!doctype html>
+<html lang="en">
+${head('The game has a new home')}
+<body>
+<main id="main">
+<section class="hero" id="top" aria-labelledby="top-h">
+${heroArt()}
+<div class="wrap hero-in">
+<div class="hero-copy">
+<img class="hero-logo" src="${src('emblem.webp')}" alt="" width="132" height="132">
+<h1 id="top-h">WOLF ARENA</h1>
+<p class="lede">The game has a new home: ${esc(home).replace('//', '//<wbr>')}</p>
+<a class="btn btn-xl" href="${esc(home)}/"><span class="btn-t"><b>OPEN THE NEW PAGE</b></span></a>
+</div>
+</div>
+</section>
+</main>
+${footer('', ownPages())}
 </body>
 </html>
 `;
