@@ -2,10 +2,13 @@
 // server/migrations and server/pay/migrations, in name order, and the two migrations tables wrangler
 // keeps), behind a proxy that refuses and records anything but a SELECT; wa-backup's own database;
 // wa-diag's database; and the cron, run through the Worker's own scheduled handler.
+import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { D1Shim } from '../../test/helpers.mjs';
 import { diagDb } from '../../diag/test/helpers.mjs';
 import worker from '../src/index.js';
+import { kindOf } from '../src/snapshot.js';
 
 const SERVER = new URL('../../', import.meta.url);
 const filesOf = (dir) => readdirSync(new URL(dir, SERVER)).filter((f) => /^\d{4}_.*\.sql$/.test(f)).sort();
@@ -13,6 +16,7 @@ export const MONEY_MIGRATIONS = filesOf('migrations/');
 export const PAY_MIGRATIONS = filesOf('pay/migrations/');
 export const BACKUP_MIGRATIONS = filesOf('backup/migrations/');
 const sqlOf = (dir, f) => readFileSync(new URL(`${dir}${f}`, SERVER), 'utf8');
+export const README = readFileSync(new URL('backup/README.txt', SERVER), 'utf8');
 
 // What `wrangler d1 migrations apply` makes besides the migrations: its own table of applied files
 // (d1_migrations for wa-api's, d1_migrations_pay for wa-pay's: pay/wrangler.toml)
@@ -129,6 +133,7 @@ const CHECKED = {
   push_devices: (i) => ({ app: pick(['g', 'u'], i) }),
   note_prefs: (i) => ({ news: i % 2 }),
   note_casts: (i) => ({ kind: pick(['news', 'service'], i), go: pick(['inbox', 'update'], i), state: pick(['sending', 'done', 'stopped', 'removed'], i) }),
+  phones: (i) => ({ phone: i.toString(16).padStart(64, '0') }),
   net_stats: (i) => ({ kind: i % 3 }),
   support_tickets: (i) => ({ topic: pick(['payment', 'withdraw', 'room', 'account', 'bug', 'privacy', 'idea', 'other'], i), state: pick(['open', 'answered', 'closed'], i) }),
   support_msgs: (i) => ({ who: pick(['me', 'team'], i) }),
@@ -166,3 +171,59 @@ export function tableRows(db, table) {
 // The parts of a run, in order: [{part, tbl, kind, lo, rows, data (parsed)}].
 export const partsOf = (env, run) =>
   rowsOf(env.BACKUP, 'SELECT part, tbl, kind, lo, rows, data FROM backup_parts WHERE run = ? ORDER BY part', run).map((p) => ({ ...p, data: JSON.parse(p.data) }));
+
+// ---- a copy, and the databases to hold beside it ---------------------------------------------------
+// The cron's time on the k-th Sunday (IST), from 20 Dec 2026 on.
+export const sunday = (k) => cronTime(2026, 12, 19) + k * 7 * 86400000;
+export const plain = (rows) => rows.map((r) => ({ ...r }));
+
+// A new database as step 2 of the drill makes it.
+export function newDb() {
+  const db = new DatabaseSync(':memory:');
+  for (const f of MONEY_MIGRATIONS) db.exec(sqlOf('migrations/', f));
+  for (const f of PAY_MIGRATIONS) db.exec(sqlOf('pay/migrations/', f));
+  return db;
+}
+export const masterOf = (db) => plain(db.prepare('SELECT type, name, tbl_name, sql FROM sqlite_master').all());
+
+// Every copied table's rows as SQLite's JSON text, in rowid order (no number goes through a double).
+export function textOf(db, t) {
+  const cols = db.prepare(`PRAGMA table_info("${t}")`).all().map((c) => `"${c.name}"`);
+  return db.prepare(`SELECT json_array(${cols.join(', ')}) AS j FROM "${t}" ORDER BY rowid`).all().map((r) => r.j);
+}
+export function snapshot(sqlite) {
+  const names = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY rowid").all().map((r) => r.name);
+  return Object.fromEntries(names.filter((t) => kindOf(t) !== 'skip').map((t) => [t, textOf(sqlite, t)]));
+}
+
+// Three Sundays: 30 rows everywhere; 10 more, updates and deletes in FULL tables; 600 ledger rows,
+// a config row of 240 KB (over one statement), a NUL in a text, an integer past 2^53.
+export async function threeRuns() {
+  const env = backupEnv();
+  const at = {};
+  seed(env.DB, 0, 30);
+  await cronAt(env, sunday(0));
+  at[1] = snapshot(env.DB.db);
+  seed(env.DB, 30, 10);
+  env.DB.db.exec('UPDATE accounts SET coins = coins + 5 WHERE rowid % 2 = 1');
+  env.DB.db.exec('DELETE FROM match_seats WHERE rowid <= 3');
+  env.DB.db.exec('DELETE FROM pay_orders WHERE rowid = 2');
+  await cronAt(env, sunday(1));
+  at[2] = snapshot(env.DB.db);
+  seed(env.DB, 40, 600, ['ledger']);
+  insertRow(env.DB, 'config', { ...rowOf(env.DB, 'config', 900), v: `${'x'.repeat(120000)}'${'\u{1F600}'.repeat(30000)}` });
+  insertRow(env.DB, 'accounts', { ...rowOf(env.DB, 'accounts', 901), name: 'nul\u0000inside' });
+  env.DB.db.exec('UPDATE accounts SET last_ts = 1152921504606846977 WHERE rowid = 1');
+  await cronAt(env, sunday(2));
+  at[3] = snapshot(env.DB.db);
+  const states = env.BACKUP.db.prepare('SELECT state FROM backup_runs ORDER BY run').all().map((r) => r.state);
+  assert.deepEqual(states, ['ok', 'ok', 'ok']);
+  return { env, at };
+}
+
+// The drill's SELECT of run.json (README step 3), as wa-backup's database answers it.
+const DRILL = README.match(/wolf-arena-backup --remote --json --command "([^"]+)" > run\.json/)[1];
+export function drillInput(env, n) {
+  const [runs, parts] = DRILL.replaceAll('<N>', String(n)).split('; ').map((sql) => plain(env.BACKUP.db.prepare(sql).all()));
+  return { runs, parts };
+}

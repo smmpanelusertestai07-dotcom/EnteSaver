@@ -67,6 +67,7 @@ describe('a change', () => {
       ['gift_restore_wait_h', 3, 3],
       ['gift_receive_max', 15, 15],
       ['withdraw_restore_wait_h', 6, 6],
+      ['paid_restore_wait_h', 6, 6],
       ['recovery_keyed', true, true],
       ['room_pass', true, true],
       ['match_open', false, false],

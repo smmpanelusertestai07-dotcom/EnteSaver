@@ -297,8 +297,8 @@ test('words that are true: what each switch of a match and of a paid room does t
   assert.ok(words.includes('Only a game that sends the report is refused; paid rooms too, once games send it there.'), words.join(' | '));
   // PAID ROOMS NEED VERSION: compared with the version NAME a game gave at its hello
   assert.ok(quoted(entry('paid_min_version')).includes("Never higher than the newest game's own version: that would keep everybody out."));
-  // INBOX MESSAGES: no game has a page that shows them
-  assert.ok(quoted(entry('notes')).includes('No game shows an INBOX yet: leave it off. On any money error turn it off at once.'));
+  // INBOX MESSAGES: the new game has the page that shows them, the Godot versions have none
+  assert.ok(quoted(entry('notes')).includes('Only the new game has the page. On any money error turn it off at once.'));
   assert.ok(quoted(entry('relay_exact_subs')).includes('Every game version listens only so, the new game too: nothing changes for them.'));
 });
 

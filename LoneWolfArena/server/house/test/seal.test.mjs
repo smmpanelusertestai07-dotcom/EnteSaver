@@ -19,7 +19,7 @@ test('only the holder of the key opens a sealed text, and only as what it was se
   assert.notEqual(s, seal(me.pub, 'keys of h-1', text), 'every sealing has a key of its own');
   for (const [key, about, what] of [
     [other.key, 'keys of h-1', s], [me.key, 'state of h-1', s], [me.key, 'keys of h-2', s], [me.key, 'keys of h-1', ''], [me.key, 'keys of h-1', s.slice(0, 40)],
-    [me.key, 'keys of h-1', `${s.slice(0, -8)}AAAAAAA=`], [me.key, 'keys of h-1', `B${s.slice(1)}`], [me.key, 'keys of h-1', 'not even base64 !'],
+    [me.key, 'keys of h-1', `${s.slice(0, -8)}AAAAAAA=`], [me.key, 'keys of h-1', `${s[0] === 'B' ? 'C' : 'B'}${s.slice(1)}`], [me.key, 'keys of h-1', 'not even base64 !'],
   ]) assert.throws(() => open(key, about, what), /^Error: seal: /);
 });
 

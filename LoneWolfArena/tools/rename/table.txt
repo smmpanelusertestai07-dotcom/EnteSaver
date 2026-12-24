@@ -624,7 +624,7 @@ why = a helper app for our own test phones
 [labels on the wire]
 do = KEEP
 files = Unity/** server/** design/**
-what = lonewolfarena(?:/v1|-(?:gcode|room|lan)\b)|lonewolf-direct-(?:mac|aes)|wolf-arena/(?:device-id|restore|rec|ip-day)/v[0-9]|wolfarena goldens 1
+what = lonewolfarena(?:/v1|-(?:gcode|room|lan)\b)|lonewolf-direct-(?:mac|aes)|wolf-arena/(?:device-id|restore|rec|ip-day|phone)/v[0-9]|wolfarena goldens 1
 why = they are signed, hashed or a topic of the relay: both ends must have the same, the phones out there too; no player sees them
 
 [the servers' own names]

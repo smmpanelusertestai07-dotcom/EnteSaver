@@ -156,7 +156,7 @@ const MINE = 'pid = ?1 AND op = ?2';
 const WORDS_SQL = `INSERT INTO support_msgs (ticket, who, at, words) SELECT id, 'me', ?3, ?7 FROM support_tickets WHERE ${MINE}`;
 const TAKEN = `WHERE EXISTS (SELECT 1 FROM support_tickets WHERE ${MINE})`;
 const DAY_SQL = `INSERT INTO support_days (day, n) SELECT ?5, 1 ${TAKEN} ON CONFLICT (day) DO UPDATE SET n = n + 1`;
-// (whose row it is stands before the token: src/iphash.js)
+// (whose count it is stands before the token: src/iphash.js)
 const ADDRESS_SQL = `INSERT INTO ip_days (h, day, n, op) SELECT ?6, ?5, 1, 'support ' || ?2 ${TAKEN}
   ON CONFLICT (h) DO UPDATE SET n = n + 1, op = excluded.op`;
 const TODAY_SQL = `SELECT ${TODAY} AS today`;
@@ -219,8 +219,9 @@ export const moveTickets = (db, from, op, to) =>
 // ledger names the account he came from, followed while that one says itself that it moved to his, and
 // so on back from it. An id that began again (the panel deleted its account, the phone came back) is
 // another player's: neither its rows from before nor where it moves to since are followed. (CROSS JOIN:
-// in this order, so only his own rows of the ledger are read.) His own id is the first.
-const WAS = (pid) => `(WITH RECURSIVE was (id) AS (SELECT ${pid} UNION SELECT o.id FROM was CROSS JOIN accounts a ON a.id = was.id
+// in this order, so only his own rows of the ledger are read.) His own id is the first. (restore.js
+// DELETE MY DATA too.)
+export const WAS = (pid) => `(WITH RECURSIVE was (id) AS (SELECT ${pid} UNION SELECT o.id FROM was CROSS JOIN accounts a ON a.id = was.id
       CROSS JOIN ledger l ON l.pid = a.id AND l.kind = 'recover_in' AND l.at >= a.created
       CROSS JOIN accounts o ON o.id = l.ref AND o.moved_to = a.id LIMIT 20)
     SELECT id FROM was)`;

@@ -7,7 +7,7 @@
 // runs only where that token is stamped, so the balance change, its ledger row and the entry
 // change happen together or not at all. The schema adds a second net (balances never negative,
 // one entry per player and challenge, one live entry per player).
-import { DAY, INVITE_GAP, INVITE_TTL, LOBBY_INVITES, MATCH_MAX, OPEN_LIST, OPEN_MAX, SIZES } from './config.js';
+import { DAY, INVITE_GAP, INVITE_TTL, LOBBY_INVITES, MATCH_MAX, MINUTE, OPEN_LIST, OPEN_MAX, SIZES } from './config.js';
 import { authenticate, present } from './auth.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { cfgOf } from './settings.js';
@@ -15,7 +15,7 @@ import { integrityOf, matchesShut, refereeThere, refuseBanned, refuseIntegrity, 
 import { loadSnap, refereed, refereedSql, refund, refundTail, settleActive, settleSnap, snapStatements, toSnap } from './settle.js';
 import { noteRows } from './notify.js';
 import { KICKED } from './pay.js';
-import { ID_RE, cleanText, randomHex } from './util.js';
+import { ID_RE, cleanText, istTime, randomHex } from './util.js';
 
 const PAID = new Set(['paid', 'in', 'won', 'lost']);
 
@@ -106,13 +106,24 @@ const overDay = () => new HttpError(429, 'slow', { what: 'paid_rooms' });
 const madeSql = (host, since) => `(SELECT COUNT(*) FROM challenges d WHERE d.host = ${host} AND d.created > ${since})`;
 const feesSql = (pid, since) => `(SELECT COUNT(*) FROM ledger l WHERE l.pid = ${pid} AND l.kind = 'fee' AND l.at > ${since})`;
 
+// AFTER RESTORE COINS (the runtime setting paid_restore_wait_h, 0: no wait): an account that RESTORE COINS
+// moved another one into makes and joins no paid room for so many hours, checked inside each gate: 403
+// "moved_wait" {until, msg}, nothing written. Every restore counts, whatever it brought, as for a
+// withdrawal (src/withdraw.js): what the old account still gets comes to the same wallets later. Free
+// matches, a leave, a cancel and a START always go.
+const HOUR = 60 * MINUTE;
+const movedSql = (pid, a) => `(SELECT COALESCE(MAX(l.at), 0) FROM ledger l WHERE l.pid = ${pid} AND l.kind = 'recover_in' AND l.at >= ${a}.created)`;
+const movedWait = (until) =>
+  new HttpError(403, 'moved_wait', { until, msg: `RESTORE COINS was used on this phone: paid rooms open on ${istTime(until)}. Free matches are open.` });
+
 // POST /v1/t/create {code, name, size, fee, rules, public, pw, app?, integrity?} -> {tid, coins,
 // win_coins}. The host needs the fee in coins but pays nothing now: the fee is taken at the start (a
 // cancel before that costs nothing). fee: one of the runtime setting `fees`; size: one of `paid_sizes`
 // (one of SIZES that is not offered now: 403 "off" {what: "paid_size"}). app: "unity" from the Unity
 // game (none: the Godot game), kept on the challenge. 403 "off" {what: "match"} (ONLINE MATCHES
 // CLOSED), 403 "integrity" (THE INTEGRITY REPORT), 403 "banned" (A BANNED PLAYER), 409 "busy" (an
-// active challenge already), 402 "coins", 429 "slow" (ROOMS A DAY).
+// active challenge already), 403 "moved_wait" (AFTER RESTORE COINS), 402 "coins", 429 "slow" (ROOMS A
+// DAY).
 export async function create(cx) {
   const b = parseJson(cx.raw);
   const cfg = await cfgOf(cx);
@@ -139,26 +150,29 @@ export async function create(cx) {
   const op = randomHex(16);
   const now = cx.now;
   const most = cfg.paid_rooms_day_max;
+  const wait = cfg.paid_restore_wait_h * HOUR;
   const r = await db.batch([
     db
       .prepare(`INSERT INTO challenges (tid, op, host, host_name, name, code, fee, size, total, public, pw, rules, created, deadline, app)
         SELECT ?1, ?2, a.id, a.name, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14 FROM accounts a
         WHERE a.id = ?3 AND a.closed = 0 AND a.coins >= ?6
           AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.pid = ?3 AND e.st IN ('paid', 'in'))
-          AND (?15 = 0 OR ${madeSql('?3', '?16')} < ?15)`)
-      .bind(tid, op, acct.id, name, code, fee, size, 2 * size, pub ? 1 : 0, pw ? 1 : 0, rules, now, now + OPEN_MAX, app, most, now - DAY),
+          AND (?15 = 0 OR ${madeSql('?3', '?16')} < ?15)
+          AND (?17 = 0 OR ${movedSql('?3', 'a')} <= ?12 - ?17)`)
+      .bind(tid, op, acct.id, name, code, fee, size, 2 * size, pub ? 1 : 0, pw ? 1 : 0, rules, now, now + OPEN_MAX, app, most, now - DAY, wait),
     db
       .prepare(`INSERT INTO entries (tid, pid, name, amt, st, joined, op, held)
         SELECT tid, host, host_name, fee, 'paid', created, op, 0 FROM challenges WHERE tid = ?1 AND op = ?2`)
       .bind(tid, op),
     db
       .prepare(`SELECT coins, win_coins, (SELECT tid FROM entries WHERE pid = ?1 AND st IN ('paid', 'in')) AS active,
-          ${madeSql('?1', '?2')} AS made FROM accounts WHERE id = ?1`)
+          ${madeSql('?1', '?2')} AS made, ${movedSql('?1', 'accounts')} AS moved_at FROM accounts WHERE id = ?1`)
       .bind(acct.id, now - DAY),
   ]);
   const after = present(r[2].results[0]);
   if (r[0].meta.changes !== 1) {
     if (after.active) throw new HttpError(409, 'busy');
+    if (wait > 0 && after.moved_at > now - wait) throw movedWait(after.moved_at + wait);
     if (after.coins < fee) throw new HttpError(402, 'coins');
     if (most > 0 && after.made >= most) throw overDay();
     throw new HttpError(409, 'state');
@@ -199,8 +213,8 @@ export async function getOne(cx, tid) {
 // POST /v1/t/<tid>/join {app?, integrity?} -> {coins, win_coins}: pays the fee (DEPOSIT coins first,
 // WINNING coins for the rest: entries.win_amt). 409 "state" (not open), "full", "busy"; 402 "coins";
 // 403 "integrity" (THE INTEGRITY REPORT) and "banned" (A BANNED PLAYER), before anything else of the
-// challenge is read; 403 "off" {what: "match"} (ONLINE MATCHES CLOSED); 403 "kicked" (kick); 429 "slow"
-// (ROOMS A DAY).
+// challenge is read; 403 "off" {what: "match"} (ONLINE MATCHES CLOSED); 403 "kicked" (kick); 403
+// "moved_wait" (AFTER RESTORE COINS); 429 "slow" (ROOMS A DAY).
 // THE SAME APP (the two games' matches never meet): a join from the Unity game (app: "unity") goes only
 // into a challenge of the Unity game, whatever the settings say; one from the Godot game (no app) only
 // into one of the Godot game while the runtime setting paid_same_app is on. Any other is 409
@@ -221,6 +235,7 @@ export async function join(cx, tid) {
   const sameApp = app === 'unity' || cfg.paid_same_app === true;
   const shut = matchesShut(cfg);
   const most = 2 * cfg.paid_rooms_day_max;
+  const wait = cfg.paid_restore_wait_h * HOUR;
   const db = cx.env.DB;
   const op = randomHex(16);
   const now = cx.now;
@@ -236,10 +251,11 @@ export async function join(cx, tid) {
           AND (SELECT COUNT(*) FROM entries x WHERE x.tid = ?1 AND x.st = 'paid') < c.total
           AND NOT EXISTS (SELECT 1 FROM entries y WHERE y.pid = ?2 AND y.st IN ('paid', 'in'))
           AND (?7 = 0 OR ${feesSql('?2', '?8')} < ?7)
+          AND (?10 = 0 OR ${movedSql('?2', 'a')} <= ?4 - ?10)
         ON CONFLICT (tid, pid) DO UPDATE SET st = 'paid', amt = excluded.amt, name = excluded.name,
           joined = excluded.joined, op = excluded.op, held = 1, win_amt = excluded.win_amt, team = -1, beat = 0, vote = NULL, voted = 0, cheat = 0, prize = 0
         WHERE entries.st = 'left'`)
-      .bind(tid, acct.id, op, now, sameApp ? 1 : 0, app, most, now - DAY, shut ? 1 : 0),
+      .bind(tid, acct.id, op, now, sameApp ? 1 : 0, app, most, now - DAY, shut ? 1 : 0, wait),
     db
       .prepare(`UPDATE accounts SET coins = coins - (SELECT amt FROM entries WHERE tid = ?1 AND pid = ?2),
           win_coins = win_coins - (SELECT win_amt FROM entries WHERE tid = ?1 AND pid = ?2) WHERE id = ?2 AND ${mine}`)
@@ -252,7 +268,7 @@ export async function join(cx, tid) {
     db
       .prepare(`SELECT a.coins, a.win_coins, (SELECT tid FROM entries WHERE pid = ?2 AND st IN ('paid', 'in')) AS active,
           c.state, c.deadline, c.total, c.fee, c.app, (SELECT COUNT(*) FROM entries WHERE tid = ?1 AND st = 'paid') AS paid,
-          (SELECT st FROM entries WHERE tid = ?1 AND pid = ?2) AS st, ${feesSql('?2', '?3')} AS fees
+          (SELECT st FROM entries WHERE tid = ?1 AND pid = ?2) AS st, ${feesSql('?2', '?3')} AS fees, ${movedSql('?2', 'a')} AS moved_at
         FROM accounts a LEFT JOIN challenges c ON c.tid = ?1 WHERE a.id = ?2`)
       .bind(tid, acct.id, now - DAY),
   ]);
@@ -266,6 +282,7 @@ export async function join(cx, tid) {
   if (s.state !== 'open' || s.deadline <= now) throw new HttpError(409, 'state');
   if (s.st === 'refunded') throw new HttpError(403, 'kicked');
   if (s.paid >= s.total) throw new HttpError(409, 'full');
+  if (wait > 0 && s.moved_at > now - wait) throw movedWait(s.moved_at + wait);
   if (s.coins < s.fee) throw new HttpError(402, 'coins');
   if (most > 0 && s.fees >= most) throw overDay();
   throw new HttpError(409, 'state');

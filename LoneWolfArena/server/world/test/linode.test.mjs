@@ -216,6 +216,29 @@ test('update: told by its tag, seen to go away and come back; one that does not 
   for (const w of words) assert.ok(/^[A-Za-z0-9_-]{43}$/.test(w) && !fresh.text.includes(w) && !JSON.stringify(fresh.kept).includes(w));
 });
 
+test('--fill and --gun go into the text of a new machine or a new disk, and nowhere else', async (t) => {
+  const d = await desk(t);
+  const env = () => textOf(d)['/opt/world/world.env'].content;
+  const r = await d.tool('up', 'main', '--fill', '--gun', 'deal', '--go');
+  assert.equal(r.code, 0, r.text);
+  assert.match(env(), /^COMPOSE_PROFILES=fill\nDUEL_GUN=deal$/m);
+  assert.match(r.text, /^COMPANY {5}six scripted players[^\n]*\nTHE GUN {5}/m);
+  // a machine that is there reads nothing but a commit from its tags: that is said, and nothing sent
+  d.calls.length = 0;
+  for (const argv of [['up', 'main', '--fill'], ['update', 'main', '--gun', 'pick'], ['update', 'next', '--fill']]) {
+    const no = await d.tool(...argv, '--go');
+    assert.equal(no.code, 2, no.text);
+    assert.match(no.text, /works for a new disk only: with --fresh/);
+  }
+  assert.ok(d.calls.every((c) => c.method === 'GET'));
+  assert.equal((await d.tool('update', 'next', '--fresh', '--gun', 'deal', '--go')).code, 0);
+  assert.match(env(), /^DUEL_GUN=deal$/m);
+  assert.doesNotMatch(env(), /COMPOSE_PROFILES/);
+  assert.equal((await d.tool('update', 'main', '--fresh', '--go')).code, 0);
+  assert.doesNotMatch(env(), /COMPOSE_PROFILES|DUEL_GUN/);
+  for (const argv of [['up', 'main', '--gun', 'strong'], ['health', '--fill'], ['load', 'main', '--fill'], ['load', 'main', '--gun', 'deal']]) assert.equal((await d.tool(...argv)).code, 2, argv.join(' '));
+});
+
 test('a commit whose world never answers: the way back is said', async (t) => {
   const d = await up(t);
   assert.equal(JSON.parse(readFileSync(d.file, 'utf8')).good, COMMIT);

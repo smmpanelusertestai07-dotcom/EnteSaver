@@ -209,6 +209,15 @@ test('what a Worker may be: its own module, its own database, its own three neig
   assert.deepEqual(uploadFor('match').metadata.code_update_strategy, { mode: 'deferred', max_delay: 3600 }, 'an update waits for its matches, as at the live one');
   for (const s of [{ mode: 'immediate' }, { mode: 'deferred' }, { mode: 'deferred', max_delay: 86401 }, { mode: 'deferred', max_delay: '60' }, { mode: 'deferred', max_delay: 60, more: 1 }]) put('match', (m) => (m.code_update_strategy = s));
   put('api', (m) => (m.code_update_strategy = { mode: 'deferred', max_delay: 60 }));
+  // who says the gun of a quick 1 V 1: a word for the match server, one of two
+  const gun = (text) => ({ type: 'plain_text', name: 'DUEL_GUN', text });
+  for (const word of ['pick', 'deal']) {
+    const body = uploadFor('match', { gun: word });
+    assert.deepEqual(body.metadata.bindings.find((b) => b.name === 'DUEL_GUN'), gun(word));
+    assert.equal(send.fits('PUT', at(`/workers/scripts/wolf-world-match${NEW}`), body), undefined, word);
+  }
+  for (const b of [gun('strong'), gun(''), { ...gun('deal'), name: 'ROOM_LIMITS' }]) more('match', b);
+  for (const part of ['relay', 'front']) more(part, gun('deal'));
   // one part's settings are not another's
   for (const [a, b] of [['api', 'match'], ['match', 'api'], ['relay', 'front'], ['front', 'relay']]) refused(send, 'PUT', at(`/workers/scripts/${nameOf(a)}${NEW}`), uploadFor(b));
 });
@@ -590,6 +599,24 @@ test('update: the part of the day and how messages count are kept, and changed o
   assert.deepEqual(said(), ['25', '1']);
   for (const argv of [['--share', '41'], ['--share', '0'], ['--share', '-1'], ['--share', '1e1'], ['--share', ''], ['--messages', '10'], ['--messages', '020']]) assert.equal((await d.tool('update', 'main', ...argv, '--go')).code, 2, argv.join(' '));
   assert.equal((await d.tool('down', '--share', '20', '--go')).code, 2);
+});
+
+test('--gun: the server deals the gun of a quick 1 V 1 for as long as it is asked for; the scripted players are started elsewhere', async (t) => {
+  const d = await up(t);
+  const gun = () => whole(d, d.commit).said('match').DUEL_GUN?.text;
+  assert.equal(gun(), undefined);
+  const r = await d.tool('update', 'main', '--gun', 'deal', '--go');
+  assert.equal(r.code, 0, r.text);
+  assert.equal(gun(), 'deal');
+  assert.match(r.text, /^THE GUN {5}of a quick 1 V 1: the server deals it/m);
+  assert.equal((await d.tool('update', 'main', '--go')).code, 0);
+  assert.equal(gun(), undefined);
+  d.calls.length = 0;
+  for (const argv of [['up', 'main', '--gun', 'strong'], ['up', 'main', '--gun'], ['status', '--gun', 'deal']]) assert.equal((await d.tool(...argv)).code, 2, argv.join(' '));
+  const no = await d.tool('update', 'main', '--fill', '--go');
+  assert.equal(no.code, 2);
+  assert.match(no.text, /--fill is for a machine.*match\/load\/fill\.mjs.*CLOUDFLARE\.txt/);
+  assert.deepEqual(d.calls, []);
 });
 
 test('update wants a whole world and its file; a lost file is a new gate, said so', async (t) => {
