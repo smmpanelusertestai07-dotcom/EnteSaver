@@ -213,6 +213,13 @@ namespace WolfArena.Game
 
         public const string PUFFS = "|puffs";
 
+        /// Metres before the camera: a puff nearer than the first is not drawn, one farther than the second is whole
+        /// (WorldEffect.shader): dust that flies past the camera never covers the picture.
+        public const float PUFF_NEAR_NONE = 0.6f, PUFF_NEAR_ALL = 1.5f;
+
+        /// How much of a puff `ahead` metres before the camera shows, WorldEffect.shader's C# twin.
+        public static float PuffNear(float ahead) => Mathf.Clamp01((ahead - PUFF_NEAR_NONE) / (PUFF_NEAR_ALL - PUFF_NEAR_NONE));
+
         /// How much of a puff's colour shows at a place of it (uv: 0 .. 1 is its width), WorldEffect.shader's C# twin: all in the
         /// middle, nothing from its edge on.
         public static float PuffAlpha(Vector2 uv)

@@ -17,7 +17,8 @@
 // PUFFS (_Billboard 2, the game's own: a burst's dust, smoke and fire, EffectBurst.cs): a burst's mesh is many flat pieces, and the
 // eight corners of each stand at its middle: every corner is moved out toward the camera's right and up by the puff's radius
 // (TEXCOORD1: the radius in metres, and how much of the puff is left). It is drawn round, whole in its middle and nothing from its
-// edge on (Effects.PuffAlpha is its C# twin). TEXCOORD1 is read for them alone: no other mesh of the effects has it.
+// edge on (Effects.PuffAlpha is its C# twin); close before the camera it thins out and is gone (Effects.PuffNear). TEXCOORD1 is read
+// for them alone: no other mesh of the effects has it.
 // Ported from the Godot Engine (scene/resources/material.cpp, BaseMaterial3D's billboard code), MIT: Copyright (c)
 // 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The
 // notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
@@ -91,7 +92,10 @@ Shader "WolfArena/World Effect"
                 if (_Billboard > 1.5)
                 {
                     float3 positionVS = TransformWorldToView(TransformObjectToWorld(input.positionOS.xyz));
-                    positionVS.xy += (input.uv * 2.0 - 1.0) * input.puff.x;
+                    // nothing of it nearer than 0.6 m, all of it from 1.5 m on (Effects.PuffNear)
+                    float near = saturate((-positionVS.z - 0.6) / (1.5 - 0.6));
+                    output.left *= near;
+                    positionVS.xy += (input.uv * 2.0 - 1.0) * (near > 0.0 ? input.puff.x : 0.0);
                     output.positionWS = mul(UNITY_MATRIX_I_V, float4(positionVS, 1.0)).xyz;
                     output.positionCS = TransformWViewToHClip(positionVS);
                 }

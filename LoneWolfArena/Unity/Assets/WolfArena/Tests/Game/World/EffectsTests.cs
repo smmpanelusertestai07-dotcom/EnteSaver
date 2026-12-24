@@ -762,12 +762,18 @@ namespace WolfArena.Game.Tests.World
         public void ThePuffsProgram_IsItsTwin()
         {
             string text = File.ReadAllText(Path.Combine(Application.dataPath, "WolfArena/Shaders/Resources/WorldEffect.shader"));
-            Assert.That(text, Does.Match(@"if \(_Billboard > 1\.5\)\s*\{[^}]*input\.uv \* 2\.0 - 1\.0\) \* input\.puff\.x"), "out from the middle by the radius");
+            Assert.That(text, Does.Match(@"if \(_Billboard > 1\.5\)\s*\{[^}]*input\.uv \* 2\.0 - 1\.0\) \* \(near > 0\.0 \? input\.puff\.x : 0\.0\);"), "out from the middle by the radius");
+            string none = Effects.PUFF_NEAR_NONE.ToString("0.0", CultureInfo.InvariantCulture), all = Effects.PUFF_NEAR_ALL.ToString("0.0", CultureInfo.InvariantCulture);
+            Assert.That(text, Does.Contain("float near = saturate((-positionVS.z - " + none + ") / (" + all + " - " + none + "));"), "thinner close before the camera");
+            Assert.That(text, Does.Contain("output.left *= near;"), "and less of it is left there");
             Assert.That(text, Does.Match(@"float soft = saturate\(1\.0 - dot\(p, p\)\);\s*albedo\.a \*= soft \* soft \* input\.left;"), "soft to the edge, and thinner");
             Assert.That(Effects.PuffAlpha(new Vector2(0.5f, 0.5f)), Is.EqualTo(1f), "the middle");
             Assert.That(Effects.PuffAlpha(new Vector2(1f, 0.5f)), Is.Zero, "the edge");
             Assert.That(Effects.PuffAlpha(new Vector2(0f, 0f)), Is.Zero, "outside it");
             Assert.That(Effects.PuffAlpha(new Vector2(0.75f, 0.5f)), Is.EqualTo(0.5625f).Within(1e-6f), "half way");
+            Assert.That(Effects.PuffNear(0.6f), Is.Zero, "nothing of it before the camera's glass");
+            Assert.That(Effects.PuffNear(1.05f), Is.EqualTo(0.5f).Within(1e-5f), "half of it at a metre");
+            Assert.That(Effects.PuffNear(1.5f), Is.EqualTo(1f).Within(1e-5f), "all of it from there on");
         }
 
         /// make_fx_dump.gd _bursts()'s calls, made with the port (Unity space).
