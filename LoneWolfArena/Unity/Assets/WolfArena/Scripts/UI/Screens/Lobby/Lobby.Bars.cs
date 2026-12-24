@@ -133,11 +133,7 @@ namespace WolfArena.UI
         /// stretched over `r`.</summary>
         public static void DrawAvatar(ICanvas2D ci, string avatar, Rect r)
         {
-            var game = Game;
-            string id = avatar;
-            if (game == null || string.IsNullOrEmpty(id) || !game.AvatarIds().Contains(id))
-                id = GV.Str(GameState.DEFAULT_PROFILE["avatar"]);
-            var sprite = Login.AvatarTexture(id);
+            var sprite = Login.AvatarTexture(GameState.ShownAvatar(Game != null ? avatar : null));
             if (sprite == null || sprite.texture == null)
                 return;
             var part = sprite.rect;     // pixels from the texture's bottom-left corner; Godot's region from its top-left

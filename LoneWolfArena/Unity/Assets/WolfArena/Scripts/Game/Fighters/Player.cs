@@ -47,10 +47,11 @@ namespace WolfArena.Game
     public sealed partial class Player : FighterBase, IPlayerControls, IFighterView, IKitView, IHudPlayerView
     {
         // player.gd LOOK: the full look rate in degrees per screen height of drag at sensitivity 0, what each 100 of
-        // sensitivity adds, and pitch's share of the yaw's rate; game.gd's defaults of sens_general and sens_fire.
+        // sensitivity adds, and pitch's share of the yaw's rate (the eye button's and an even stroke's: a drag turns by
+        // LookTurn's tables); game.gd's defaults of sens_general and sens_fire.
         public const double LOOK_YAW = 136.0;
         public const double LOOK_PER_100 = 0.5;
-        public const double LOOK_PITCH = 0.72;
+        public const double LOOK_PITCH = LookTurn.EVEN_PITCH;
         public const double SENS_GENERAL_DEFAULT = 65.0;
         public const double SENS_FIRE_DEFAULT = 100.0;
         public const float MOVE_FACE_MIN = 0.12f;      // stick deflection from which the body counts as moving (the HUD's dead zone)
@@ -69,15 +70,6 @@ namespace WolfArena.Game
         public const double HEAD_FOLLOW = 0.9;         // rad the held body's head turns at most toward the camera's look
         public const float HEAD_LIFT = (float)FighterRules.HEAD_LIFT;     // fighter.gd: the head hit zone's centre this far along head_up() over the head bone
 
-        // LOOK.curve: "the rate as a share of the full one at each distance (screen heights) of the finger from where it
-        // went down, straight lines between: a slow first stretch (fine aim, and a thumb settling on FIRE does not shake
-        // the view), the full rate from there, and faster and faster past a third of the screen (a long swipe turns right
-        // round)". [distance, rate]
-        static readonly double[,] LookCurve =
-        {
-            { 0.0, 0.26 }, { 0.0833, 0.26 }, { 0.0833, 1.0 }, { 0.347, 1.0 }, { 0.521, 1.8 }, { 0.729, 2.32 },
-        };
-
         const double DegToRad = Math.PI / 180.0;
 
         // The capsule's colour until the character model: map_builder.gd's DEEP_BLUE.
@@ -92,8 +84,7 @@ namespace WolfArena.Game
         readonly PlayerRecoil recoil = new PlayerRecoil();
         double shakeX, shakeY;          // the last drawn frame's shake (degrees), sideways and up
         bool lookHeld;                 // player.gd _look_held: a look stroke (the look area, not FIRE) is down
-        readonly Vector2[] stroke = new Vector2[2];    // _stroke: the finger from where it went down (screen heights): a
-        readonly bool[] strokePlain = new bool[2];     // look stroke, FIRE's drag; _stroke_plain: that one at the full rate
+        readonly LookStroke[] strokes = new LookStroke[2];     // _stroke: the finger from where it went down: a look stroke, FIRE's drag
         bool freeLook;                 // free_look: the eye button held: the camera turns round, the aim stays
         Vector2 free;                  // _free: the free look's camera yaw / pitch offset (radians)
         bool airLook;                  // _air_look: the look stroke going on is the run's free look
@@ -615,65 +606,18 @@ namespace WolfArena.Game
 
         /// <summary>
         /// player.gd look_deg_per_px() on a view `viewHeight` pixels high: the hip's or the sight's sensitivity (sens_key),
-        /// and through a sight the zoom ("the same speed across the screen").
+        /// and through a sight the zoom ("the same speed across the screen") and the sight's own share (LookTurn.SightShare).
         /// </summary>
         public double LookDegPerPx(float viewHeight)
         {
             double rate = LookDegPerPx(viewHeight, Setting(SensKey(Sight, motion.Ads), SENS_GENERAL_DEFAULT));
             if (motion.Ads)
-                rate *= Math.Tan(Rig.Fov * DegToRad * 0.5) / Math.Tan(PlayerCamera.HipFov * DegToRad * 0.5);
+                rate *= Math.Tan(Rig.Fov * DegToRad * 0.5) / Math.Tan(PlayerCamera.HipFov * DegToRad * 0.5) * LookTurn.SightShare(Sight);
             return rate;
         }
 
-        /// <summary>The number of LOOK.curve's points, and each point's distance (screen heights) and rate.</summary>
-        public static int LookCurvePoints => LookCurve.GetLength(0);
-
-        public static double LookCurveDistance(int i) => LookCurve[i, 0];
-
-        public static double LookCurveRate(int i) => LookCurve[i, 1];
-
-        /// <summary>
-        /// player.gd look_travel(): LOOK.curve summed up from 0 to `d` (screen heights from where the finger went down):
-        /// the drag at the full rate that turns the view as far.
-        /// </summary>
-        public static double LookTravel(double d)
-        {
-            int n = LookCurve.GetLength(0);
-            double sum = 0.0;
-            for (int i = 0; i < n - 1; i++)
-            {
-                double a0 = LookCurve[i, 0], a1 = LookCurve[i, 1];
-                double b0 = LookCurve[i + 1, 0], b1 = LookCurve[i + 1, 1];
-                if (d <= a0)
-                    return sum;
-                if (b0 > a0)
-                {
-                    double x = Math.Min(d, b0);
-                    double atX = a1 + (b1 - a1) * ((x - a0) / (b0 - a0));
-                    sum += (x - a0) * (a1 + atX) * 0.5;
-                }
-            }
-            return sum + Math.Max(d - LookCurve[n - 1, 0], 0.0) * LookCurve[n - 1, 1];
-        }
-
-        /// <summary>
-        /// player.gd _stroke_rate(): the rate (a share of the full one) of a move (screen heights) of stroke `k` (0 the
-        /// look area's, 1 FIRE's drag), which takes the finger from one distance from where it went down to another:
-        /// exact for any size of move; the stroke goes on from there.
-        /// </summary>
-        double StrokeRate(int k, Vector2 move)
-        {
-            if (strokePlain[k])
-                return 1.0;
-            Vector2 from = stroke[k];
-            Vector2 to = from + move;
-            stroke[k] = to;
-            double d0 = from.magnitude;
-            double d1 = to.magnitude;
-            if (Math.Abs(d1 - d0) < 1e-5)
-                return (LookTravel(d0 + 0.001) - LookTravel(Math.Max(d0 - 0.001, 0.0))) / (0.001 + Math.Min(d0, 0.001));
-            return (LookTravel(d1) - LookTravel(d0)) / (d1 - d0);
-        }
+        /// <summary>player.gd look_travel(), the old look's (OnlineControls' stroke still turns by it): LookTurn.TravelOld.</summary>
+        public static double LookTravel(double d) => LookTurn.TravelOld(d);
 
         /// <summary>
         /// add_look's turn without the aim assist (the TRAINING GROUND has no target): `rel` pixels of drag (y down) at
@@ -724,8 +668,8 @@ namespace WolfArena.Game
         public void AddLook(Vector2 relPx, bool fromFireButton = false) => AddLook(relPx, fromFireButton, Screen.height);
 
         /// <summary>
-        /// player.gd add_look(): a look drag of `rel` pixels (y down) on a view `viewHeight` pixels high. Its rate follows
-        /// the finger's distance from where it went down (LOOK.curve); a drag on FIRE turns at Fire Button Drag percent of
+        /// player.gd add_look(): a look drag of `rel` pixels (y down) on a view `viewHeight` pixels high. How far it turns
+        /// follows the finger's place from where it went down (LookTurn); a drag on FIRE turns at Fire Button Drag percent of
         /// the view's own (sens_fire); a look-area stroke that starts to move in a sprint, or in a jump while running
         /// (air_look_allowed), turns only the camera, the run's free look, until it ends. On a target the aim assist's friction, column and
         /// drag regions turn it (AssistedLook).
@@ -742,15 +686,15 @@ namespace WolfArena.Game
                 airLook = true;
                 freeAir = true;
                 lookSprint = lookSprint || motion.Sprinting;
-                double r = StrokeRate(0, rel / vh);
-                free.x = (float)(free.x - rel.x * degPerPx * r * DegToRad);
-                free.y = ClampFreePitch(free.y - rel.y * degPerPx * LOOK_PITCH * r * DegToRad);
+                strokes[0].Move(rel.x / (double)vh, rel.y / (double)vh, out double round, out double low);
+                free.x = (float)(free.x - round * vh * degPerPx * DegToRad);
+                free.y = ClampFreePitch(free.y - low * vh * degPerPx * DegToRad);
                 return;
             }
             if (fromFireButton)
                 degPerPx *= Math.Max(Setting("sens_fire", SENS_FIRE_DEFAULT), 1.0) / 100.0;
-            double rate = StrokeRate(fromFireButton ? 1 : 0, rel / vh);
-            AssistedLook(rel, degPerPx, rate, viewHeight);
+            strokes[fromFireButton ? 1 : 0].Move(rel.x / (double)vh, rel.y / (double)vh, out double side, out double down);
+            AssistedLook(rel, degPerPx, side, down, vh);
         }
 
         /// <summary>player.gd look_begin(): a look stroke starts (the look area's finger went down).</summary>
@@ -763,8 +707,7 @@ namespace WolfArena.Game
         public void LookBegin(bool fromFireButton, bool plain)
         {
             int k = fromFireButton ? 1 : 0;
-            stroke[k] = Vector2.zero;
-            strokePlain[k] = plain;
+            strokes[k].Begin(plain);
             if (k == 0)
             {
                 lookHeld = true;

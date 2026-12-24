@@ -127,7 +127,7 @@ namespace WolfArena.UI.Hud
                 DrawButton(ci, id, Vs);
         }
 
-        /// Over the controls: the HP block, the kill feed, the noise the player makes, the score bar, the zone.
+        /// Over the controls: the HP block, the kill feed, the score bar, the zone.
         void DrawInfo(ICanvas2D ci)
         {
             if (player == null)
@@ -137,7 +137,6 @@ namespace WolfArena.UI.Hud
             if (HpSubject(out IFighterView other))
                 DrawHpBlock(ci, v, u, other);      // (out of the round: no HP 0/200; spectating: the watched fighter's)
             DrawKillFeed(ci, v, u);
-            DrawNoiseCue(ci, v, u);
             DrawScoreBar(ci, v, u);
             if (HasTeam)
                 DrawZoneStrip(ci, v);          // (DUO / SQUAD only: the 1 vs 1's minimap has no zone strip)
@@ -268,9 +267,7 @@ namespace WolfArena.UI.Hud
         {
             Vector2 v = size;
             Vector2 c = v * 0.5f;
-            HudDraw.Ring(ci, c, 0.026 * u, new Color(0f, 0f, 0f, 0.45f), 3.4);
-            HudDraw.Ring(ci, c, 0.026 * u, Color.white, 1.6);
-            HudDraw.Disk(ci, c, 2.0, Color.white);
+            HudCross.Draw(ci, c, u, HudCross.Kind.Nails, HudCross.OPEN_FIXED * GameState.CROSSHAIR_SCALE * u, false);
             DrawScoreBar(ci, v, u);
             DrawHpBlock(ci, v, u, null);
             DrawZoneStrip(ci, v);

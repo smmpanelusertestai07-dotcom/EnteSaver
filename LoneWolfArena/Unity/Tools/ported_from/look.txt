@@ -44,10 +44,10 @@ NEW IN UNITY, no Godot source (the game's own look): THE SCORE STRIP
   DrawScoreBar): 20 % of the canvas wide (0.36 to 0.46 of the unit), from 1 to 7 % of its height, the house cut at its
   upper left, 93 % dark (the clock reads before a white wall too), the clock in its middle. On each side stands a drop
   for every round the match needs (HudDraw.Drop), in place of the number of rounds won: a won round fills one, from the
-  clock outwards, in its side's colour; the round just won fills its drop in 0.5 s from the tick of the break's score
-  on. No words and no numbers but the clock's. A practice on the target dummy counts no rounds and has no drops. The
-  thin line of each side's HP at the plate's foot, the clock's red in the last seconds and the tap that opens the
-  scoreboard are as they were.
+  clock outwards, in its side's colour; the round just won fills its drop in 0.5 s from the round's end on. No words
+  and no numbers but the clock's. A practice on the target dummy counts no rounds and has no drops. The thin line of
+  each side's HP at the plate's foot, the clock's red in the last seconds and the tap that opens the scoreboard are as
+  they were.
   Tests: Tests/UI.Hud/HudInfoTests.cs (TheScoreStripIsOneStraightDarkPlateAtTheTop and the seven after it),
   Tests/UI/Canvas/HudDrawTests.cs (ADropStandsOnItsBellyAndItsWaterStandsLevel).
 NEW IN UNITY, no Godot source (the game's own look): THE FIRE SIGN
@@ -67,9 +67,9 @@ NEW IN UNITY, no Godot source (the game's own look): THE FOUR MEMBERS
   (TheFourMembersAreToldApartAndRead, ATeammatesNumberReadsOnHisDotOnTheMinimap).
 NEW IN UNITY, no Godot source (the game's own look): THE MATCH SCREEN'S MARKS
   HudDraw's colours (their names stay): what is on or chosen, in place of three yellows -> light teal 3FE0C5 (GOLD,
-  YELLOW, ON_INK); danger, a headshot's number and the last seconds -> E8452C (RED, DMG_HEAD); a headshot's hit mark,
-  its line in the list of eliminations, the last rounds in a magazine and the noise mark -> FF7D66 (FEED_HEAD,
-  HEAD_MARK, AMMO_LOW); a body hit's number -> cream F3EBD8 (DMG_BODY); a teammate's elimination and the armour's signs
+  YELLOW, ON_INK); danger, a headshot's number and the last seconds -> E8452C (RED, DMG_HEAD); a headshot's line in
+  the list of eliminations and the last rounds in a magazine -> FF7D66 (FEED_HEAD, AMMO_LOW; the marks of a hit: cross.txt);
+  a body hit's number -> cream F3EBD8 (DMG_BODY); a teammate's elimination and the armour's signs
   -> A9B3AE; the health line -> F2F6F5; the grounds over the match -> 0A1A1F and 0E3B43 (PANEL_BG, SLOT_BG, CARD_BG); a
   panel's X -> cream. Blue for us and orange for them stay.
   The pick between two rounds, its cards, SELECT and the scoreboard are the menus' plates with the house cut and without

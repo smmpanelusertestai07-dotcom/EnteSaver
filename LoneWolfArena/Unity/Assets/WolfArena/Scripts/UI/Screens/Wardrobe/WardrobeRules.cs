@@ -140,7 +140,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>outfit_color: an outfit's accent colour (OUTFIT_COLORS; the plain text colour for an unknown id).</summary>
-        public static Color OutfitColor(string id) => id != null && OUTFIT_COLORS.TryGetValue(id, out var c) ? c : UiKit.TEXT;
+        public static Color OutfitColor(string id) => Looks.Named(id) is LookInfo l ? OUTFIT_COLORS[l.Id] : UiKit.TEXT;
 
         /// <summary>CharacterModel.bundle_info(id)'s name and line: the outfit with exactly that id, else the first
         /// (ROOKIE).</summary>

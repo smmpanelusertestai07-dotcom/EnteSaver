@@ -165,22 +165,25 @@ namespace WolfArena.UI.Hud
             public string SubUpper;
         }
 
-        /// _kill_banner: the elimination badge, the KNOCKED plate or an out_banner's plate.
+        /// _kill_banner: the elimination badge (Word over the name of the man beaten), the KNOCKED plate, an out_banner's plate
+        /// or, Beaten, who beat the player in a DUO / SQUAD.
         public struct KillBadge
         {
             public double T;
-            public string Name, Cause, By, Word;
-            public bool Head, Knock;
-            /// Name and By in capitals, as drawn (made once).
-            public string NameUpper, ByUpper;
+            public string Name, Cause, Word;
+            public bool Head, Knock, Beaten;
+            /// Name in capitals, as drawn (made once).
+            public string NameUpper;
         }
 
         CenterText center = new CenterText { Text = "", Sub = "", Dur = 1.0, Col = Color.white, Size = 96, TextUpper = "", SubUpper = "" };
         RoundBand roundBanner = new RoundBand { Round = 1, Area = "", Sub = "" };
         BreakState breakState;
+        double roundClock = -1.0;                      // the fight's clock as last seen (below 0: none this round)
         ResultState result;
-        KillBadge killBanner = new KillBadge { Name = "", Cause = "", By = "", Word = "", NameUpper = "", ByUpper = "" };
+        KillBadge killBanner = new KillBadge { Name = "", Cause = "", Word = "", NameUpper = "" };
         int streakRound = -1, streakN;
+        int beatenRound = -1;                          // the round in which the badge told who beat the player
 
         /// One line of the kill feed (add_kill_feed's dictionary), its text parts made once.
         public sealed class FeedLine
@@ -718,6 +721,14 @@ namespace WolfArena.UI.Hud
             k.VictimAlly = victimAlly;
             Color verbCol = FEED_VERB_COLORS.TryGetValue(k.Verb, out Color vc) ? vc : headshot ? HudDraw.FEED_HEAD : HudDraw.FEED_ELIM;
             k.Parts = FeedParts(k, SideColor(killerAlly), verbCol, SideColor(victimAlly));
+            // The player's own fall, once a round (a mate may have the same name): the badge's place tells who did it.
+            if (k.Verb == "" && !killerAlly && victimAlly && arena != null && beatenRound != arena.RoundIndex && player != null &&
+                !player.Alive && player.Fighter is IFighterView me && string.Equals(me.DisplayName, victim, StringComparison.Ordinal))
+            {
+                beatenRound = arena.RoundIndex;
+                string who = k.Weapon != "" ? killer : killer == "ZONE" ? "THE ZONE" : killer == "FALL" ? "A FALL" : killer;
+                SetKillBanner(KILL_BANNER_TIME, who, headshot, "", false, BEATEN_BY, beaten: true);
+            }
         }
 
         /// The kill feed's lines now, newest first.
@@ -725,7 +736,7 @@ namespace WolfArena.UI.Hud
 
         public void KnockBanner(string victimName)
         {
-            SetKillBanner(KILL_BANNER_TIME * 0.8, victimName, false, "", true, "", "");
+            SetKillBanner(KILL_BANNER_TIME * 0.8, victimName, false, "", true, "");
         }
 
         public void KillBanner(string victimName, bool headshot)
@@ -734,8 +745,7 @@ namespace WolfArena.UI.Hud
             streakN = streakRound == r ? streakN + 1 : 1;
             streakRound = r;
             if (SettingOn("kill_badges", true))
-                SetKillBanner(KILL_BANNER_TIME, victimName, headshot, "", false, player != null ? player.Fighter?.DisplayName ?? "" : "",
-                    StreakWord(streakN, HasTeam, headshot));
+                SetKillBanner(KILL_BANNER_TIME, victimName, headshot, "", false, StreakWord(streakN, HasTeam, headshot));
             if (arena == null)
                 return;
             IReadOnlyList<IFighterView> fighters = arena.Fighters;
@@ -764,25 +774,30 @@ namespace WolfArena.UI.Hud
         public void OutBanner(string victimName, string cause)
         {
             if (cause != null && OUT_LINES.ContainsKey(cause))
-                SetKillBanner(KILL_BANNER_TIME, victimName, false, cause, false, "", "");
+                SetKillBanner(KILL_BANNER_TIME, victimName, false, cause, false, "");
         }
 
-        void SetKillBanner(double t, string name, bool head, string cause, bool knock, string by, string word)
+        void SetKillBanner(double t, string name, bool head, string cause, bool knock, string word, bool beaten = false)
         {
             killBanner = new KillBadge
             {
-                T = t, Name = name ?? "", Head = head, Cause = cause, Knock = knock, By = by, Word = word,
-                NameUpper = GStr.ToUpper(name ?? ""), ByUpper = GStr.ToUpper(by ?? ""),
+                T = t, Name = name ?? "", Head = head, Cause = cause, Knock = knock, Word = word, Beaten = beaten,
+                NameUpper = GStr.ToUpper(name ?? ""),
             };
         }
 
-        /// What the banner in the elimination badge's place shows now: "", "knock", "kill" or an out_banner's cause.
+        /// The word over the name of who beat the player (DUO / SQUAD; the 1 vs 1 has its card: DrawEliminatedBy).
+        public const string BEATEN_BY = "ELIMINATED BY";
+
+        /// What the banner in the elimination badge's place shows now: "", "knock", "beaten", "kill" or an out_banner's cause.
         public string BannerKind()
         {
             if (killBanner.T <= 0.0)
                 return "";
             if (killBanner.Knock)
                 return "knock";
+            if (killBanner.Beaten)
+                return "beaten";
             return killBanner.Cause != "" ? killBanner.Cause : "kill";
         }
 
@@ -900,8 +915,11 @@ namespace WolfArena.UI.Hud
             TickPressed(real);
             fireK = GMath.MoveToward(fireK, heldFireR ? 1.0 : 0.0, real / FIRE_GROW_S);
             TickHits(delta, real);
+            TickCross(real);
             killXT = Math.Max(killXT - real, 0.0);
             killMarkT = Math.Max(killMarkT - real, 0.0);
+            if (arena != null && arena.Phase <= 1)
+                roundClock = arena.Phase == 1 ? arena.StageLeft() : -1.0;
             center.T = Math.Max(center.T - real, 0.0);
             roundBanner.T = Math.Max(roundBanner.T - real, 0.0);
             if (breakState.On)

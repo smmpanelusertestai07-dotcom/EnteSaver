@@ -133,8 +133,8 @@ namespace WolfArena.Game.Tests.World
 
         // ---------------------------------------------------------------- the levels' own programs
 
-        // what a map draws with at each graphics level: HIGH and EXTREME the long way
-        static readonly string[] PROGRAMS = { "_WORLD_LOW", "_WORLD_MEDIUM", "", "" };
+        // what a map draws with at each graphics level: EXTREME the long way
+        static readonly string[] PROGRAMS = { "_WORLD_LOW", "_WORLD_MEDIUM", "_WORLD_HIGH", "" };
 
         // the world shaders' programs that are on ("": none, the long way)
         static string Program() => string.Join(" ", new[] { StageLight.KEYWORD }.Concat(WorldShort.KEYWORDS).Where(Shader.IsKeywordEnabled));
@@ -226,9 +226,9 @@ namespace WolfArena.Game.Tests.World
 
         /// The levels' programs compile for a phone's graphics, vertex and pixel program together (MapBuilderTests
         /// WorldShaders_CompileForThePhone says why one compile checks both), without a word from the compiler, and hold nothing a level
-        /// throws away: no lamps, on LOW no shadow map, and no power but the one of a decal's alpha (World Map). And they work in half
-        /// numbers, which cost a phone's graphics chip half of full ones: the full sums are places, distances and what is on or off, a
-        /// few lines of each program (FULL_SUMS); one full number in a colour's sum makes a dozen more.
+        /// throws away: no lamps, on LOW no shadow map, and no power but the one of a decal's alpha (World Map) and of the fighters' rim
+        /// on HIGH. And they work in half numbers, which cost a phone's graphics chip half of full ones: the full sums are places,
+        /// distances and what is on or off, a few lines of each program (FULL_SUMS); one full number in a colour's sum makes a dozen more.
         [Test]
         public void EachLevelsPrograms_CompileForThePhone()
         {
@@ -258,7 +258,7 @@ namespace WolfArena.Game.Tests.World
                                 if (light != SHADOWS && code.Contains("_MainLightShadowmapTexture"))
                                     problems.Add(what + ": reads a shadow map that is not there");
                                 int powers = code.Split(new[] { "log2(" }, StringSplitOptions.None).Length - 1;
-                                if (powers > (name == MapMaterials.MapShader ? 1 : 0))
+                                if (powers > (name == MapMaterials.MapShader || name == CharacterModel.SurfaceShader && keyword == "_WORLD_HIGH" ? 1 : 0))
                                     problems.Add(what + ": " + powers + " powers");
                                 int full = FullSums(code);
                                 if (Lit.Contains(name) && full > FULL_SUMS)
@@ -267,7 +267,7 @@ namespace WolfArena.Game.Tests.World
                         }
             }
             Assert.That(problems, Is.Empty, string.Join("\n", problems));
-            Assert.That(compiled, Is.EqualTo(7 * (1 + 2) * 2));
+            Assert.That(compiled, Is.EqualTo(7 * (1 + 2 + 2) * 2));
         }
 
         /// A pixel that MEDIUM's short program writes shows what the long way shows: base and sun each made a value of the 3D buffer,
@@ -324,6 +324,32 @@ namespace WolfArena.Game.Tests.World
                     float cover = WorldShort.EdgeRim(e, away) * Mathf.Lerp(CharacterModel.EDGE_NEAR, CharacterModel.EDGE_FAR, away);
                     Assert.That(cover, Is.EqualTo(CharacterModel.EdgeCover(1f - e, 1f, metres)).Within(0.021), S(e) + " from facing the camera, " + S(metres) + " m away");
                 }
+        }
+
+        /// The sun's highlight of HIGH's program, worked out without the difference of two numbers close to each other: what URP's own
+        /// gives (BRDF.hlsl DirectBRDFSpecular), for the roughness and the ways to look that a surface of a match can have.
+        [Test]
+        public void TheHighlight_IsTheSame()
+        {
+            var dice = new System.Random(5);
+            float Any() => (float)(dice.NextDouble() * 2.0 - 1.0);
+            int bright = 0;
+            for (int i = 0; i < 40000; i++)
+            {
+                Vector3 sun = new Vector3(Any(), Mathf.Abs(Any()), Any()).normalized, camera = new Vector3(Any(), Any(), Any()).normalized;
+                Vector3 h = (sun + camera).normalized;
+                Vector3 n = (i % 2 == 0 ? new Vector3(Any(), Any(), Any()) : h + 0.2f * new Vector3(Any(), Any(), Any())).normalized;
+                if (Vector3.Dot(n, sun) < 0.02f || Vector3.Dot(n, camera) < 0.02f || (sun + camera).magnitude < 0.2f)
+                    continue;                                          // (not lit or not seen; the sun from right behind it)
+                float roughness = 0.25f + 0.75f * (float)dice.NextDouble();
+                double r = roughness * roughness, noh = Math.Max(Vector3.Dot(n, h), 0f), loh = Math.Max(Vector3.Dot(sun, h), 0f);
+                double d = noh * noh * (r * r - 1.0) + 1.00001;
+                double want = r * r / (d * d * Math.Max(0.1, loh * loh) * (4.0 * r + 2.0));
+                Assert.That(WorldShort.Shine(n, sun, camera, roughness), Is.EqualTo(want).Within(want * 0.01 + 1e-4),
+                    S(n) + " with the sun at " + S(sun) + ", seen from " + S(camera) + ", roughness " + S(roughness));
+                bright += want > 1.0 ? 1 : 0;
+            }
+            Assert.That(bright, Is.GreaterThan(1000), "highlights among them");
         }
 
         /// The normal map in fewer steps: Godot's normalize(mix(NORMAL, the mapped normal, normal_map_depth)), mixed in the map's own
@@ -459,8 +485,14 @@ namespace WolfArena.Game.Tests.World
             Assert.That(glow, Does.Contain("_GlowEncoded > 0.5 ? c : WorldShortLinear(c)"));
             Assert.That(look, Does.Contain("return max((x * half(3.33885) + s * half(1.42982) - half(0.041466)) / (x * half(0.215418) + s * half(3.51005) + half(1.0)), half(0.0));"));
             Assert.That(character, Does.Contain("return e * lerp(e * e, half(0.62) + half(0.38) * e, farther)"));
+            Assert.That(character, Does.Contain("* (pow(away, half(16.0) - half(16.0) * roughness) * (half(1.0) - metallic) * (_Rim * half(PI)));"));
             Assert.That(light, Does.Contain("relief = relief * depth + half3(0.0, 0.0, half(1.0) - depth);"));
             Assert.That(light, Does.Contain("return normalize(tangentWS.xyz * relief.x + cross(normalWS, tangentWS.xyz) * (tangentWS.w * relief.y) + normalWS * relief.z);"));
+            Assert.That(light, Does.Contain("half r = max(roughness * roughness, half(0.0078125));"));
+            Assert.That(light, Does.Contain("half3 h = (half3)_MainLightPosition.xyz + viewWS, off = cross(normalWS, h);"));
+            Assert.That(light, Does.Contain("half both = dot(h, h), on = r * max(dot(normalWS, h), half(0.0));"));
+            Assert.That(light, Does.Contain("half k = r * both / max(dot(off, off) + on * on, half(0.0001));"));
+            Assert.That(light, Does.Contain("return min(k * k / ((half(4.0) * r + half(2.0)) * max(half(0.1), half(0.25) * both)), half(1000.0));"));
             Assert.That(container, Does.Contain("half over = top ? half(2.56) * flat : least * least, under = top ? all : flat;"));
             Assert.That(container, Does.Contain("half slope = over * rsqrt(max(over * under, half(0.0001)));"));
             Assert.That(container, Does.Contain("half t = saturate(slope * half(3.7037) - half(0.111111));"));

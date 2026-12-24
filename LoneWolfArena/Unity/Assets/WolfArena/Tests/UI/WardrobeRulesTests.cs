@@ -92,9 +92,14 @@ namespace WolfArena.UI.Tests
             Assert.That(names, Is.EqualTo(new[]
             {
                 "ROOKIE", "DESERT FOX", "NEON STRIKER", "SHADOW OPS", "ROYAL GOLD", "NIGHT ALPHA", "BLAZE RUNNER", "VOID PHANTOM", "GOLD STRIKE",
-            }), "character_model.gd BUNDLE_INFO's names");
+                "JUGNU", "KOEL", "GARAJ", "CHEEL",
+            }), "character_model.gd BUNDLE_INFO's names, then this game's own people");
             Assert.That(WardrobeRules.OutfitInfo("blaze"), Is.EqualTo(("BLAZE RUNNER", "White hood, orange fire. Always first in.")));
             Assert.That(WardrobeRules.OutfitInfo("wolf").line, Is.EqualTo("Black and neon blue. A spirit wolf at your back."));
+            Assert.That(WardrobeRules.OutfitInfo("w_jugnu"), Is.EqualTo(("JUGNU", "Climbs the power poles. Brings the light back.")));
+            Assert.That(WardrobeRules.OutfitInfo("w_koel"), Is.EqualTo(("KOEL", "Reads the flood warnings. Still on air.")));
+            Assert.That(WardrobeRules.OutfitInfo("m_garaj"), Is.EqualTo(("GARAJ", "Keeps the last water pump running.")));
+            Assert.That(WardrobeRules.OutfitInfo("m_cheel"), Is.EqualTo(("CHEEL", "First to see the flood, from the water tank.")));
             Assert.That(WardrobeRules.OutfitInfo("nope"), Is.EqualTo(("ROOKIE", "The classic starter look.")), "bundle_info: an unknown id is the first");
             Assert.That(WardrobeRules.OutfitInfo(null).name, Is.EqualTo("ROOKIE"));
             Assert.That(WardrobeRules.OutfitInfo("Blaze").name, Is.EqualTo("ROOKIE"), "ids are compared as Godot's == (ordinal)");

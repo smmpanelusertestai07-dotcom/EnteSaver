@@ -56,8 +56,9 @@ namespace WolfArena.Game.World
 
         /// Gives the world shaders the light `camera` draws with: the stage's while the lobby's look is the one that draws, in a map
         /// its graphics level's short program, the long way else (a scene without a map's look; WorldShort.On false; a level that has
-        /// none). The boot's warm-up makes the programs of the first match: it has the settings' level, for the look's own is HIGH until
-        /// a match sets one (GlowPass.Wanted does the same), and never the stage's light, though the lobby may open before it is done.
+        /// none). The boot's warm-up makes the programs of the first match: it has the level this phone draws for the settings'
+        /// (ThisPhone.Draws), for the look's own is HIGH until a match sets one (GlowPass.Wanted does the same), and never the stage's
+        /// light, though the lobby may open before it is done.
         public static void Follow(Camera camera = null)
         {
             bool boot = camera != null && GlowPass.WarmsTheBoot(camera);
@@ -66,7 +67,7 @@ namespace WolfArena.Game.World
                 on = 0;
             else if (MapLook.IsOn)
             {
-                int level = boot ? ArenaLookRules.Level(GV.Int(Arena.Setting("graphics"))) : MapLook.Level;
+                int level = boot ? ThisPhone.Draws(ArenaLookRules.Level(GV.Int(Arena.Setting("graphics")))) : MapLook.Level;
                 if (WorldShort.Draws(level))
                     on = 1 + level;
             }

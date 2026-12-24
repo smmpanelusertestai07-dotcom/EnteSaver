@@ -623,7 +623,7 @@ namespace WolfArena.UI
                 var tile = new Rect(0f, 0f, w, w);
                 canvas.DrawRect(tile, new Color(0.075f, 0.075f, 0.085f, 0.95f));
                 SocialKit.DrawAvatar(canvas, art, new Rect(4f, 4f, w - 8f, w - 8f));
-                if (GV.Str(Game.Profile.Get("avatar", "")) == avatar)
+                if (GameState.ShownAvatar(GV.Str(Game.Profile.Get("avatar", ""))) == avatar)
                 {
                     canvas.DrawRect(new Rect(new Vector2(1.5f, 1.5f), tile.size - new Vector2(3f, 3f)), UiKit.ACCENT, false, 3f);
                     UiKit.DrawTickCorner(canvas, tile.size, 26f);
@@ -654,7 +654,7 @@ namespace WolfArena.UI
         void PaintPicked(UiButton b)
         {
             if (UiKit.Child(b, "AvatarName") is Label l)
-                l.style.color = b.name == "Avatar_" + GV.Str(Game.Profile.Get("avatar", "")) ? UiKit.TEXT : UiKit.TEXT_DIM;
+                l.style.color = b.name == "Avatar_" + GameState.ShownAvatar(GV.Str(Game.Profile.Get("avatar", ""))) ? UiKit.TEXT : UiKit.TEXT_DIM;
         }
 
         /// <summary>_after_card_change: a banner or picture was picked: the pickers, the name card and the lobby's player

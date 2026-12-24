@@ -6,11 +6,13 @@
 // air. AIM lines, one each; exit 1 if a check failed. Tick by tick where Godot's awaits physics frames (TourTicks). The
 // drags are in pixels of the canvas (player.gd add_look reads the viewport's visible height: AutoTour.ViewSize). Its
 // tables, readings, verdicts and lines: AimRules (engine-free); the fighters' parts: TourGaps (TODO(combat)).
+// UNITY ONLY: they are player.gd's numbers, so the run plays the ways the game had from it (Core.Rules/Combat/Feel.cs, all on).
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Game;
 using WolfArena.Save;
 
@@ -22,6 +24,21 @@ namespace WolfArena.Tour.Tests
         public const int FIGHT_TRIES = 300;
 
         public static IEnumerator Run(AutoTour at)
+        {
+            Feel.All(true);
+            try
+            {
+                IEnumerator checks = Checks(at);
+                while (checks.MoveNext())
+                    yield return checks.Current;
+            }
+            finally
+            {
+                Feel.All(false);
+            }
+        }
+
+        static IEnumerator Checks(AutoTour at)
         {
             yield return at.GotoArena();
             Arena arena = null;

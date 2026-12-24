@@ -205,6 +205,16 @@ namespace WolfArena.App.Tests
                     Assert.That(Drawn("maxAdditionalLightsCount"), Is.EqualTo(5), "the hero in all his lights at level " + g);
                     yield return null;
                 }
+                Game.World.ThisPhone.Mobile = () => true;
+                Game.World.ThisPhone.MemoryMb = () => 3700;
+                Game.World.ThisPhone.Gpu = () => "Mali-G57 MC2";
+                game.Settings["graphics"] = 3L;
+                game.EmitSettingsChanged();
+                Assert.That(QualitySettings.GetQualityLevel(), Is.EqualTo(2), "EXTREME on a phone that does not hold it is HIGH here too");
+                Assert.That(DrawnMsaa(), Is.EqualTo(two), "with HIGH's edges");
+                Game.World.ThisPhone.AskTheDevice();
+                game.Settings["graphics"] = 1L;                                 // (a level that draws has its samples at once: HIGH's own 2 would be 4 below)
+                game.EmitSettingsChanged();
                 SceneManager.SetActiveScene(SceneManager.CreateScene("LobbySceneTests.AMatch"));
                 yield return SceneManager.UnloadSceneAsync(SceneNames.Lobby);
                 for (int g = 0; g < match.Length; g++)
@@ -218,6 +228,7 @@ namespace WolfArena.App.Tests
             }
             finally
             {
+                Game.World.ThisPhone.AskTheDevice();
                 Game.World.GraphicsLevels.GpuSamples = gpu;
                 Game.World.GraphicsLevels.Msaa = 0;
                 QualitySettings.SetQualityLevel(before, true);
@@ -487,6 +498,82 @@ namespace WolfArena.App.Tests
             SceneManager.SetActiveScene(SceneManager.CreateScene("LobbySceneTests.AMatch"));
             yield return SceneManager.UnloadSceneAsync(SceneNames.Lobby);
             Assert.That(rests(), Is.False, "a match is drawn in every frame");
+        }
+
+        /// <summary>A graphics level picked in SETTINGS: its GPU programs are made as soon as the page closes, behind a plate over
+        /// the whole lobby and not in the first fight, each level's once. A match that comes meanwhile takes the plate away (its
+        /// card waits for them by itself).</summary>
+        [UnityTest]
+        public IEnumerator ANewGraphicsLevelIsSetUpBehindAPlateOnce()
+        {
+            Func<bool> gpu = Game.World.ShaderWarmup.HasAGpu;
+            Action<Camera, RenderTexture> render = Game.World.ShaderWarmup.Render;
+            bool automated = IntroSting.AutomatedRun;
+            GameState game = NewGame();
+            int drawn = 0, level = QualitySettings.GetQualityLevel();
+            try
+            {
+                IntroSting.AutomatedRun = false;
+                Loading.DelayForTest = 60.0;                                    // (no way on to the arena here)
+                Game.World.ShaderWarmup.HasAGpu = () => true;                   // as on a phone (this run draws nothing)
+                Game.World.ShaderWarmup.Render = (camera, picture) => drawn++;
+                Game.World.ShaderWarmup.NothingIsMade();
+                Game.World.ShaderWarmup.Made(1);                                // the app's start: MEDIUM is saved
+                yield return LoadTheLobby();
+                Lobby view = entry.View;
+                VisualElement root = entry.Document.rootVisualElement;
+
+                yield return Pick(game, 1);
+                Assert.That(entry.Plate, Is.Null, "the level it had");
+                yield return Pick(game, 2);
+                Assert.That(entry.Plate, Is.Not.Null, "HIGH: never drawn by this run of the app");
+                Assert.That(root[root.childCount - 1], Is.SameAs(entry.Plate), "over everything");
+                Assert.That(entry.Plate.Q<Label>().text, Is.EqualTo("SETTING GRAPHICS..."));
+                Assert.That(entry.Plate.resolvedStyle.backgroundColor.a, Is.EqualTo(1f), "nothing of the lobby is seen through it");
+                Assert.That(drawn, Is.Zero, "its picture first");
+                yield return null;
+                Assert.That(entry.Plate.worldBound, Is.EqualTo(root.worldBound), "all of the screen: it takes every tap");
+                yield return Until(() => entry.Plate == null, "the plate goes");
+                Assert.That(drawn, Is.EqualTo(3 * Game.World.ShaderWarmup.FRAMES), "HIGH's programs were made");
+                Assert.That(Game.World.ShaderWarmup.IsPrepared(), Is.True, "the match finds them");
+                Assert.That((Game.World.MapLook.IsOn, Game.World.LobbyLook.IsOn), Is.EqualTo((false, true)), "the lobby has its own look again");
+                Assert.That(RenderSettings.skybox, Is.SameAs(entry.Stage.Sky), "and its sky");
+                foreach (int again in new[] { 1, 2 })
+                {
+                    yield return Pick(game, again);
+                    Assert.That(entry.Plate, Is.Null, "level " + again + ": made before");
+                }
+
+                yield return Pick(game, 3);
+                Assert.That(entry.Plate, Is.Not.Null, "EXTREME");
+                view.LoadMatch();                                               // (the group's leader starts)
+                yield return null;
+                yield return null;
+                yield return null;
+                Assert.That(entry.Plate, Is.Null, "the match card is seen");
+            }
+            finally
+            {
+                if (Game.World.ShaderWarmup.Running != null)
+                    Object.Destroy(Game.World.ShaderWarmup.Running.gameObject);
+                Game.World.ShaderWarmup.HasAGpu = gpu;
+                Game.World.ShaderWarmup.Render = render;
+                Game.World.ShaderWarmup.NothingIsMade();
+                Loading.DelayForTest = 0.0;
+                IntroSting.AutomatedRun = automated;
+                QualitySettings.SetQualityLevel(level, true);
+            }
+        }
+
+        // SETTINGS opened, a level picked there, SETTINGS closed again; then the frame that sees it
+        IEnumerator Pick(GameState game, int level)
+        {
+            entry.View.OpenSettings();
+            yield return null;
+            game.Settings["graphics"] = (long)level;
+            game.EmitSettingsChanged();
+            entry.View.FindSettings().ClosePanel();
+            yield return null;
         }
 
         /// <summary>

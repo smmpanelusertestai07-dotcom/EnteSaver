@@ -85,7 +85,7 @@ Shader "WolfArena/Sand Bags"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             // a graphics level's short program, as the map's (WorldMap.shader)
-            #pragma multi_compile _ _WORLD_LOW _WORLD_MEDIUM
+            #pragma multi_compile _ _WORLD_LOW _WORLD_MEDIUM _WORLD_HIGH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/WolfArena/Shaders/WorldLighting.hlsl"
 

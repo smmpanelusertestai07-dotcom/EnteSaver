@@ -24,7 +24,7 @@
 // LOW'S SHORT WAY (_WorldLow, WorldOutputLow): there every pixel of the world runs the whole tone, nine powers, on the phones
 // whose GPU has the least to give. On LOW it is one curve of one number, so it is drawn as one: a fraction in the light's square
 // root and a polynomial, within 1 byte of the long way everywhere (MapLook.LowDisplay, MapLookTests).
-// THE SHORT PROGRAMS (_WORLD_LOW, _WORLD_MEDIUM): a graphics level's own program, with the light and the way out that level shows and
+// THE SHORT PROGRAMS (_WORLD_LOW, _WORLD_MEDIUM, _WORLD_HIGH): a graphics level's own program, with the light and the way out it shows and
 // nothing it would work out and throw away. StageLight.Follow turns one of them on for each camera, WorldShort.cs says when; with
 // none of them on every shader draws the long way above. Here: WorldShortOut, in WorldOutputLit; the light: WorldLighting.hlsl.
 // THEY WORK IN HALF NUMBERS, which cost a phone's graphics chip half of full ones; full are the places of things, their distances and
@@ -41,7 +41,7 @@
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
 #include "Assets/WolfArena/Shaders/ShortCurve.hlsl"
 
-#if defined(_WORLD_LOW) || defined(_WORLD_MEDIUM)
+#if defined(_WORLD_LOW) || defined(_WORLD_MEDIUM) || defined(_WORLD_HIGH)
 #define WORLD_SHORT 1
 #define LOOK_NUMBERS half4
 #else

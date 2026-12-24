@@ -81,8 +81,9 @@ namespace WolfArena.UI.Tests
         // ------------------------------------------------------------------ the golden's own facts
 
         /// The outfits the Godot game added after login.json's pin (Goldens/Save/wardrobe_save.json, the later commit's
-        /// Game.avatar_ids(): the Save tests' WardrobeSaveTests): their portraits are profile pictures after the pin's.
-        static readonly string[] OutfitsAfterThePin = { "blaze", "phantom", "strike" };
+        /// Game.avatar_ids(): the Save tests' WardrobeSaveTests) and then this game's own looks (Core.Rules/Character/Looks.cs):
+        /// their portraits are profile pictures after the pin's.
+        static readonly string[] OutfitsAfterThePin = { "blaze", "phantom", "strike", "w_jugnu", "w_koel", "m_garaj", "m_cheel" };
 
         [Test]
         public void TheProfileGoldenWasMadeFromThisGamesData()
@@ -156,7 +157,8 @@ namespace WolfArena.UI.Tests
         /// <summary>
         /// The golden step with the picture grid this game's data makes: each outfit after the pin (OutfitsAfterThePin,
         /// Goldens/Save/wardrobe_save.json's Game.avatar_ids()) adds its portrait's tile after the pin's fifteen, a tile
-        /// as every outfit's (the golden's own "Avatar_wolf"). Six to a row, the grid keeps its three rows.
+        /// as every outfit's (the golden's own "Avatar_wolf"). Six to a row, this game's own looks begin a fourth row: it is on
+        /// the screen as the others are (TheProfileTourLaidOut).
         /// </summary>
         static Dictionary<string, object> WithTheOutfitsAfterThePin(Dictionary<string, object> step, string what)
         {
@@ -173,7 +175,7 @@ namespace WolfArena.UI.Tests
                 tile["name"] = "Avatar_" + id;
                 tiles.Add(tile);
             }
-            Assert.That((tiles.Count + columns - 1) / columns, Is.EqualTo((15 + columns - 1) / columns), what + ": as many rows");
+            Assert.That((tiles.Count + columns - 1) / columns, Is.EqualTo((15 + columns - 1) / columns + 1), what + ": one row more");
             return step;
         }
 
@@ -465,6 +467,67 @@ namespace WolfArena.UI.Tests
             var again = new Cloud(null, clock, files, game, null, log);
             again.PrepareIdentity();
             Assert.That(again.MyId, Is.EqualTo(cloud.MyId), "the next start loads the same player ID");
+        }
+
+        // ------------------------------------------------------------------ the first look (this game's own)
+
+        [Test]
+        public void ANewPlayerBeginsAsOneOfOurOwnPeopleAndIsNotAsked()
+        {
+            game.Profile = null;                 // a new install's
+            var view = OpenedProfile(new Vector2(1280f, 720f));
+            Field(view).Text = "NEO";
+            Field(view).EmitTextChanged();
+            Assert.That(game.Profile["bundle"], Is.EqualTo("default"), "nothing before CONFIRM");
+            Button(view, "ConfirmButton").EmitPressed();
+            string look = GV.Str(game.Profile["bundle"]);
+            Assert.That(new[] { "w_jugnu", "w_koel", "m_garaj", "m_cheel" }, Does.Contain(look));
+            var again = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            again.LoadAll();
+            Assert.That(again.Profile["name"], Is.EqualTo("NEO"));
+            Assert.That(again.Profile["bundle"], Is.EqualTo(look), "saved with the name");
+            Login.FirstLook(game);
+            Assert.That(game.Profile["bundle"], Is.EqualTo(look), "and never chosen a second time");
+        }
+
+        [Test]
+        public void HalfOfTheNewPlayersAreWomenAndEachOfTheFourComesAsOftenAsTheNext()
+        {
+            const int PLAYERS = 4000;
+            var times = new Dictionary<string, int>(StringComparer.Ordinal);
+            int women = 0;
+            Pcg32.Global.Seed = 20261227;
+            for (int i = 0; i < PLAYERS; i++)
+            {
+                game.Profile = null;
+                Login.FirstLook(game);
+                string look = GV.Str(game.Profile["bundle"]);
+                times[look] = times.TryGetValue(look, out int n) ? n + 1 : 1;
+                women += look[0] == 'w' ? 1 : 0;
+            }
+            Pcg32.Global.Randomize();
+            Assert.That(times, Has.Count.EqualTo(4));
+            Assert.That(women, Is.InRange(PLAYERS * 46 / 100, PLAYERS * 54 / 100));
+            foreach (var t in times)
+                Assert.That(t.Value, Is.InRange(PLAYERS * 21 / 100, PLAYERS * 29 / 100), t.Key);
+        }
+
+        [TestCase("guest_ok", true, "default")]
+        [TestCase("name_set", true, "default")]
+        [TestCase("xp", 40L, "default")]
+        [TestCase("matches", 1L, "default")]
+        [TestCase("bundle", "neon", "neon")]
+        [TestCase("bundle", "m_garaj", "m_garaj")]
+        [TestCase("bundle", "w_later", "w_later")]
+        public void WhoHasPlayedOrHasALookKeepsIt(string key, object value, string look)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                game.Profile = null;
+                game.Profile[key] = value;
+                Login.FirstLook(game);
+                Assert.That(game.Profile["bundle"], Is.EqualTo(look), key);
+            }
         }
 
         // ------------------------------------------------------------------ CONFIRM
