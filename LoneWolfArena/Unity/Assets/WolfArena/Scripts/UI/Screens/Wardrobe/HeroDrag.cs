@@ -22,8 +22,16 @@ namespace WolfArena.UI
         /// <summary>The mouse's pointer (the editor; a touch is its fingerId).</summary>
         public const int MOUSE = 1000;
 
+        /// <summary>A pointer that lifts again within TAP_S (s) and has gone no further than TAP_REACH (of the screen's height) from
+        /// where it came down is a tap on him.</summary>
+        public const double TAP_S = 0.35;
+        public const float TAP_REACH = 12f / 720f;
+
         int pointer = NONE;
-        Vector2 last;
+        Vector2 last, from;
+        float reach;                    // (pixels)
+        double held;
+        bool strayed;                   // it was further away than `reach` once
         Touch[] touches = new Touch[10];   // the frame's (kept: Poll allocates nothing)
 
         /// <summary>_drag_index: the pointer that turns the hero now, NONE when none.</summary>
@@ -48,7 +56,10 @@ namespace WolfArena.UI
             if (!InZone(lobby, new Vector2(screenPos.x, vs.y - screenPos.y), vs))
                 return false;
             pointer = id;
-            last = screenPos;
+            last = from = screenPos;
+            reach = TAP_REACH * vs.y;
+            held = 0.0;
+            strayed = false;
             Wardrobe.Find(lobby)?.Touched();
             return true;
         }
@@ -61,15 +72,24 @@ namespace WolfArena.UI
                 return 0f;
             float dx = screenPos.x - last.x;
             last = screenPos;
+            strayed |= (screenPos - from).sqrMagnitude > reach * reach;
             return dx;
         }
 
-        /// <summary>A pointer lifted (or was cancelled): the drag ends when it was the one turning the hero.</summary>
-        public void Up(int id)
+        /// <summary>`delta` s later: how long the pointer has been down.</summary>
+        public void Hold(double delta) => held += delta;
+
+        /// <summary>A pointer lifted (or was cancelled): the drag ends when it was the one turning the hero. Returns whether it was a
+        /// tap on him.</summary>
+        public bool Up(int id)
         {
-            if (id == pointer)
-                pointer = NONE;
+            if (id != pointer || pointer == NONE)
+                return false;
+            pointer = NONE;
+            return !strayed && held <= TAP_S;
         }
+
+        static void Tapped(Lobby lobby) => Wardrobe.Find(lobby)?.TapHero();
 
         /// <summary>
         /// One frame of Unity's input on `lobby`: the touches (began: Down, moved: Move, ended or cancelled: Up), else the
@@ -78,6 +98,7 @@ namespace WolfArena.UI
         public float Poll(Lobby lobby)
         {
             var vs = new Vector2(Screen.width, Screen.height);
+            Hold(Time.unscaledDeltaTime);
             int count = Input.touchCount;
             if (count > touches.Length)
                 touches = new Touch[count];
@@ -89,7 +110,10 @@ namespace WolfArena.UI
                 if (Input.GetMouseButtonDown(0))
                     Down(lobby, MOUSE, Input.mousePosition, vs);
                 else if (pointer == MOUSE && !Input.GetMouseButton(0))
-                    Up(MOUSE);
+                {
+                    if (Up(MOUSE))
+                        Tapped(lobby);
+                }
                 else if (pointer == MOUSE)
                     dx = Move(MOUSE, Input.mousePosition);
             }
@@ -118,7 +142,10 @@ namespace WolfArena.UI
                     Down(lobby, t.fingerId, t.position, vs);
                 }
                 else if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled)
-                    Up(t.fingerId);
+                {
+                    if (Up(t.fingerId) && t.phase == TouchPhase.Ended)
+                        Tapped(lobby);
+                }
                 else if (t.phase == TouchPhase.Moved)
                     dx += Move(t.fingerId, t.position);
             }

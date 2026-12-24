@@ -46,6 +46,10 @@ namespace WolfArena.UI
         /// <summary>A longer frame counts as this long for what he does (s): one that loads a body takes nothing of his show.</summary>
         const double LONGEST_S = 0.1;
 
+        UiButton inMatch;               // "IN A MATCH" with its eye, in the info strip
+        Label inMatchLine;
+        double eye;                     // how long the eye still shows him in the dark (s)
+
         UiBox tabs;
         WardrobeTag tag;
         UiGrid grid;
@@ -227,7 +231,10 @@ namespace WolfArena.UI
             ib.AddThemeStyleboxOverride("panel", UiKit.Chamfer(WardrobeRules.INFO_BODY, 8, 0, Color.clear, 14f, BR));
             infoDesc = UiKit.Label("", 17, UiKit.TEXT, "semi");
             infoDesc.style.whiteSpace = WhiteSpace.Normal;      // autowrap_mode WORD_SMART
-            ib.AddChild(infoDesc);
+            var ibb = new UiBox(true) { Separation = 6 };
+            ibb.AddChild(infoDesc);
+            ibb.AddChild(InMatchRow());
+            ib.AddChild(ibb);
             info.AddChild(ib);
             // EQUIP / BACK under the preview.
             var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End, Separation = WardrobeRules.ROW_GAP };
@@ -259,6 +266,47 @@ namespace WolfArena.UI
             UiKit.FadeIn(layer, WardrobeRules.FADE_S);
         }
 
+        /// <summary>"IN A MATCH", an eye before it and what the others see of the outfit after it (WardrobeRules.InMatch); a tap on the
+        /// row shows it.</summary>
+        UiButton InMatchRow()
+        {
+            inMatch = new UiButton { name = "InMatchEye", focusable = false };
+            inMatch.CustomMinimumSize = new Vector2(0f, WardrobeRules.EYE_ROW_H);
+            inMatch.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(1f, 1f, 1f, 0.07f), 8, 0, Color.clear, 10f, BR));
+            inMatch.AddThemeStyleboxOverride("hover", UiKit.Chamfer(new Color(1f, 1f, 1f, 0.12f), 8, 0, Color.clear, 10f, BR));
+            var down = UiKit.Chamfer(UiColor.WithAlpha(UiKit.ACCENT, 0.3f), 8, 0, Color.clear, 10f, BR);
+            inMatch.AddThemeStyleboxOverride("pressed", down);
+            inMatch.AddThemeStyleboxOverride("hover_pressed", down);
+            inMatch.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+            var row = new UiBox(false) { Separation = 10 };
+            UiKit.Anchor(row, 0f, 0f, 1f, 1f, 10f, 0f, -10f, 0f);
+            row.AddChild(UiKit.Icon("v_eye", 26f, UiKit.ACCENT_LINE));
+            var head = UiKit.Label(WardrobeRules.IN_A_MATCH, 16, UiKit.ACCENT_LINE, "heavy");
+            head.style.unityTextAlign = TextAnchor.MiddleLeft;
+            row.AddChild(head);
+            inMatchLine = UiKit.Label("", 16, UiKit.TEXT, "semi");
+            inMatchLine.name = "InMatchLine";
+            inMatchLine.style.unityTextAlign = TextAnchor.MiddleLeft;
+            UiLayout.SetSizeFlagsHorizontal(inMatchLine, UiLayout.SIZE_EXPAND_FILL);
+            row.AddChild(inMatchLine);
+            row.pickingMode = PickingMode.Ignore;
+            row.Query<VisualElement>().ForEach(n => n.pickingMode = PickingMode.Ignore);       // the touch is the row's
+            inMatch.Add(row);
+            inMatch.Pressed += LookInMatch;
+            return inMatch;
+        }
+
+        /// <summary>The eye: he turns round once in a darker hall.</summary>
+        void LookInMatch()
+        {
+            UiKit.Play("ui_click", -4.0);
+            if (!DragAllowed() || Stage == null)
+                return;
+            Touched();
+            eye = WardrobeRules.EYE_S;
+            Stage.ShowInMatch(true);
+        }
+
         /// <summary>show_kind: "Another category: its items, the info strip and EQUIP follow."</summary>
         public void ShowKind(string k)
         {
@@ -273,8 +321,12 @@ namespace WolfArena.UI
                         UiKit.StyleSideTab(tb, string.Equals(tb.name, on, StringComparison.Ordinal));
             }
             Touched();
-            if (outfits && !string.Equals(was, Kind, StringComparison.Ordinal))
-                Stage?.Stand(WardrobeActs.BLEND_S);             // (from a pose of the other lists)
+            if (!string.Equals(was, Kind, StringComparison.Ordinal))
+            {
+                LookFrom(false);
+                if (outfits)
+                    Stage?.Stand(WardrobeActs.BLEND_S);         // (from a pose of the other lists)
+            }
             Fill();
         }
 
@@ -317,6 +369,7 @@ namespace WolfArena.UI
         {
             if (Layer != null)
             {
+                EndInMatch();
                 var l = Layer;
                 Layer = null;
                 grid = null;
@@ -324,6 +377,8 @@ namespace WolfArena.UI
                 infoName = null;
                 infoState = null;
                 infoDesc = null;
+                inMatch = null;
+                inMatchLine = null;
                 equipButton = null;
                 tabs = null;
                 tag = null;
@@ -342,6 +397,7 @@ namespace WolfArena.UI
                 }
                 PreviewBundle = saved;
                 Kind = "outfit";
+                Closer = false;                                 // (the way home below ends the closer view)
             }
             if (lobby.MainUi != null)
                 UiLayout.SetVisible(lobby.MainUi, true);
@@ -366,6 +422,12 @@ namespace WolfArena.UI
                 Touched();
                 return;
             }
+            if (eye > 0.0)
+            {
+                eye -= delta;                                   // (the stage turns him and ends it by itself)
+                acts.Touch();
+                return;
+            }
             switch (acts.Step(delta))
             {
                 case WardrobeActs.Cue.Look:
@@ -383,8 +445,35 @@ namespace WolfArena.UI
         /// <summary>A finger on the page or on him (HeroDrag): what he does by himself is cut, he stands.</summary>
         public void Touched()
         {
+            EndInMatch();
             if (acts.Touch())
                 Stage?.Stand(WardrobeActs.CUT_S);
+        }
+
+        void EndInMatch()
+        {
+            if (eye <= 0.0)
+                return;
+            eye = 0.0;
+            Stage?.ShowInMatch(false);
+        }
+
+        /// <summary>The camera is at his head and chest, or on its way there (this game's own: the Godot game's wardrobe has one view).</summary>
+        public bool Closer { get; private set; }
+
+        /// <summary>A tap on him (HeroDrag): the camera comes to his head and chest, or goes back to the whole of him.</summary>
+        public void TapHero()
+        {
+            if (DragAllowed())
+                LookFrom(!Closer);
+        }
+
+        void LookFrom(bool closer)
+        {
+            if (Closer == closer)
+                return;
+            Closer = closer;
+            Stage?.MoveCloser(closer);
         }
 
         /// <summary>Whether a drag may turn the hero in WARDROBE's zone now: open, with nothing over it (a popup,
@@ -515,9 +604,13 @@ namespace WolfArena.UI
             Texture portrait = UiKit.Texture("bundle_" + id + ".png");
             Texture glow = UiKit.RadialGlow(UiColor.WithAlpha(rc, WardrobeRules.GLOW_A)).Texture;
             Texture floorGlow = UiKit.RadialGlow(UiColor.WithAlpha(UiColor.Lightened(rc, WardrobeRules.FLOOR_LIGHTEN), WardrobeRules.FLOOR_A)).Texture;
+            bool effect = Looks.Of(id).Effect.Length != 0;
             var card = lobby.DrawnButton(WardrobeRules.CardNode(id), (ci, b) =>
-                DrawCard(ci, rc, portrait, glow, floorGlow, string.Equals(id, WornCard(), StringComparison.Ordinal),
-                    b.ButtonPressed, b.IsHovered()));
+            {
+                bool worn = string.Equals(id, WornCard(), StringComparison.Ordinal);
+                DrawCard(ci, rc, portrait, glow, floorGlow, worn, b.ButtonPressed, b.IsHovered());
+                DrawSigns(ci, effect, !worn && NewLooks.Is(id));
+            });
             card.ToggleMode = true;
             card.ButtonGroup = group;
             card.ButtonPressed = string.Equals(id, PreviewBundle, StringComparison.Ordinal);
@@ -531,6 +624,7 @@ namespace WolfArena.UI
             {
                 UiKit.Play("ui_select", -6.0);
                 PreviewBundle = id;
+                NewLooks.Open(id);
                 var st = Stage;
                 if (st != null)
                 {
@@ -584,6 +678,45 @@ namespace WolfArena.UI
                 ci.DrawRect(new Rect(new Vector2(0.5f, 0.5f), s - new Vector2(1f, 1f)), new Color(1f, 1f, 1f, 0.1f), false, 1f);
         }
 
+        // the signs' shapes, for a card CARD_SIZE wide: the corner, its spark (four points), the plate of NEW
+        const float SIGN = 34f, NEW_W = 46f, NEW_H = 22f;
+        static readonly Vector2[] corner =
+        {
+            new Vector2(WardrobeRules.CARD_SIZE.x - SIGN, 0f), new Vector2(WardrobeRules.CARD_SIZE.x, 0f), new Vector2(WardrobeRules.CARD_SIZE.x, SIGN),
+        };
+        static readonly Vector2[] spark = Spark(new Vector2(WardrobeRules.CARD_SIZE.x - SIGN * 0.31f, SIGN * 0.31f), 9f, 2.8f);
+        static readonly Vector2[] plate =
+        {
+            Vector2.zero, new Vector2(NEW_W, 0f), new Vector2(NEW_W, NEW_H - 7f), new Vector2(NEW_W - 7f, NEW_H), new Vector2(0f, NEW_H),
+        };
+
+        static Vector2[] Spark(Vector2 at, float far, float near)
+        {
+            var p = new Vector2[8];
+            for (int i = 0; i < p.Length; i++)
+            {
+                float a = Mathf.PI * 0.25f * i, r = i % 2 == 0 ? far : near;
+                p[i] = at + new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * r;
+            }
+            return p;
+        }
+
+        /// <summary>The signs of an outfit's card (this game's own): a spark in marigold on a dark corner, top right: its outfit has an
+        /// effect; NEW on a cream plate, top left (NewLooks). `ci`: the card's canvas.</summary>
+        public static void DrawSigns(ICanvas2D ci, bool effect, bool isNew)
+        {
+            if (effect)
+            {
+                ci.DrawColoredPolygon(corner, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.92f));
+                ci.DrawColoredPolygon(spark, UiKit.GOLD);
+            }
+            if (isNew)
+            {
+                ci.DrawColoredPolygon(plate, UiKit.LIGHT);
+                ci.DrawString("heavy", new Vector2(0f, NEW_H - 5.5f), WardrobeRules.NEW, HAlign.Center, NEW_W, 16, UiKit.INK);
+            }
+        }
+
         /// <summary>_update_ward_info: the info strip, the tag and EQUIP follow the shown item: its name and line, the
         /// mark EQUIPPED, the tag's edge in the outfit's colour (yellow for a pose); "the equipped item: a grey EQUIPPED
         /// that does nothing; another one: the yellow EQUIP".</summary>
@@ -602,6 +735,12 @@ namespace WolfArena.UI
             bool on = string.Equals(shown, outfit ? WornCard() : Equipped(Kind), StringComparison.Ordinal);
             infoState.text = on ? WardrobeRules.EQUIPPED : "";
             infoDesc.text = desc;
+            if (inMatch != null)
+            {
+                string line = outfit ? WardrobeRules.InMatch(shown) : "";
+                inMatchLine.text = line;
+                UiLayout.SetVisible(inMatch, line.Length != 0);
+            }
             if (tag != null)
             {
                 tag.text = title;
