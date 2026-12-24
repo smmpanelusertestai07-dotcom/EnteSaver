@@ -129,6 +129,21 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
         }
 
+        // (what a test build's log names when the picture took long: App/SpeedTest/SlowFrames)
+        [Test]
+        public void ASignatureMarksItsPicture()
+        {
+            files.Files[KeyPath] = RelayGolden.SavedKeyFile(1);
+            Cloud c = NewCloud(null);
+            FrameMarks.Take();
+            Assert.That(c.SignText("anything"), Is.EqualTo(""));
+            Assert.That(FrameMarks.Take() & FrameMarks.Signature, Is.Zero, "no key yet: nothing is signed");
+            c.PrepareIdentity();
+            FrameMarks.Take();
+            Assert.That(c.SignText("anything"), Is.Not.Empty);
+            Assert.That(FrameMarks.Take() & FrameMarks.Signature, Is.Not.Zero);
+        }
+
         [Test]
         public void EveryKeyFileGodotLoadsGivesItsIdAndEveryOtherIsQuarantinedAndKept()
         {
@@ -761,6 +776,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             foreach (bool guestOk in new[] { false, true })
             {
                 profile["guest_ok"] = guestOk;
+                profile["xp"] = guestOk ? 9000L : 0L;       // (a made one that has played more than the copy says)
                 var copy = new GDict { ["name"] = "WOLFIE", ["outfit"] = "default", ["xp"] = 4321L, ["matches"] = 12L };
                 var link = new FakeRestoreLink { Copy = copy };
                 files.Files.Remove(KeyPath);
@@ -779,6 +795,30 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                 c.RunDeferred();
                 Assert.That(flow.LobbyLoads, Is.EqualTo(lobbies + 1), when + ": progress came back: the lobby on screen opens again");
             }
+        }
+
+        /// Not as in Godot, which gives a made profile (guest_ok) the numbers alone: there a name typed while the look-up was
+        /// on its way took the place of the player's own, and the next copy saved it over his. The fuller of the two keeps its
+        /// name and look (GameState.PlayedMore).
+        [TestCase(false, 0L, 0L, true, TestName = "TheCopysNameAndLook_OnAProfileNotMadeYet")]
+        [TestCase(true, 0L, 0L, true, TestName = "TheCopysNameAndLook_OnOneMadeWhileTheAnswerWasOnItsWay")]
+        [TestCase(true, 640L, 2L, true, TestName = "TheCopysNameAndLook_OnOneThatHasPlayedLess")]
+        [TestCase(true, 4321L, 11L, true, TestName = "TheCopysNameAndLook_OnOneWithTheSameXpAndFewerMatches")]
+        [TestCase(true, 4321L, 12L, false, TestName = "TheProfilesOwnNameAndLook_WhenTheCopyIsItsOwn")]
+        [TestCase(true, 5000L, 11L, false, TestName = "TheProfilesOwnNameAndLook_WhenItHasPlayedMore")]
+        public void TheFullerOneKeepsItsNameAndLook(bool guestOk, long xp, long matches, bool copys)
+        {
+            var game = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            game.LoadAll();
+            game.Profile["guest_ok"] = guestOk;
+            game.Profile["xp"] = xp;
+            game.Profile["matches"] = matches;
+            var link = new FakeRestoreLink { Copy = new GDict { ["name"] = "WOLFIE", ["outfit"] = "wolf", ["xp"] = 4321L, ["matches"] = 12L } };
+            Cloud c = NewCloud(link, game);
+            c.Made = GoldenKey(1);
+            c.TickIdentity(0.016);
+            Assert.That(link.Calls, Is.EqualTo(new[] { "take_copy", "apply", "settled" }));
+            Assert.That(link.AppliedLook, Is.EqualTo(copys));
         }
 
         [Test]

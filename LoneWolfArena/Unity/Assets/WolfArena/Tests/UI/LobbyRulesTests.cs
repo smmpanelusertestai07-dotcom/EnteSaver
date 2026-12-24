@@ -115,6 +115,32 @@ namespace WolfArena.UI.Tests
             Assert.That(LobbyRules.ModeWays(true)[1].icon, Is.EqualTo("v_online"));
         }
 
+        [Test]
+        public void TheLobbysFootIsABarAtTheLowerRight()
+        {
+            // (parts of the screen: 62 to 98 % of its width, 84 to 96 % of a canvas 720 high)
+            Assert.That(LobbyRules.FOOT_LEFT, Is.EqualTo(0.62f));
+            Assert.That(LobbyRules.FOOT_RIGHT, Is.EqualTo(0.98f));
+            Assert.That((720f - LobbyRules.FOOT_GAP - LobbyRules.FOOT_H) / 720f, Is.EqualTo(0.84f).Within(0.002f));
+            Assert.That((720f - LobbyRules.FOOT_GAP) / 720f, Is.EqualTo(0.96f).Within(0.002f));
+            Assert.That(LobbyRules.FOOT_MODE, Is.InRange(0.5f, 0.6f), "the mode's half and PLAY's");
+            Assert.That(LobbyRules.PLAY, Is.EqualTo("PLAY"));
+        }
+
+        [Test]
+        public void TheModePageSaysWhoPlaysAndHowManyRounds()
+        {
+            Assert.That(LobbyRules.ModeHint("lonewolf"), Is.EqualTo("Real players online"));
+            Assert.That(LobbyRules.ModeHint("training"), Is.EqualTo("Bots, works without internet"));
+            Assert.That(LobbyRules.ModeFacts("lonewolf", "solo", 5), Is.EqualTo("1 VS 1  ·  ONLINE  ·  FIRST TO 5"));
+            Assert.That(LobbyRules.ModeFacts("lonewolf", "duo", 4), Is.EqualTo("2 VS 2  ·  ONLINE  ·  FIRST TO 4"));
+            Assert.That(LobbyRules.ModeFacts("lonewolf", "squad", 4), Is.EqualTo("4 VS 4  ·  ONLINE  ·  FIRST TO 4"));
+            Assert.That(LobbyRules.ModeFacts("lonewolf", "duel", 5), Is.EqualTo("1 VS 1  ·  A FRIEND  ·  FIRST TO 5"));
+            Assert.That(LobbyRules.ModeFacts("training", "solo", 5), Is.EqualTo("1 VS 1  ·  BOTS  ·  FIRST TO 5"));
+            Assert.That(LobbyRules.ModeFacts("training", "squad", 4), Is.EqualTo("4 VS 4  ·  BOTS  ·  FIRST TO 4"));
+            Assert.That(LobbyRules.ENTRY_SHOWN, Is.False, "FREE and PAID have their place, not shown yet");
+        }
+
         static List<string> Ways(IEnumerable<(string kind, string text, string icon)> ways)
         {
             var list = new List<string>();

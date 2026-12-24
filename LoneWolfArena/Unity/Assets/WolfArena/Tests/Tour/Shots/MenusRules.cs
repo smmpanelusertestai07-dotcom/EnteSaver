@@ -177,9 +177,6 @@ namespace WolfArena.Tour.Tests
         public const string FORMAT_HARD = "Cargo Cage  ·  Bot: Hard";
         public const string FORMAT_ARENA = "Cargo Cage";
 
-        /// <summary>The bot match's card status (Loading.MatchStatus of TRAINING GROUND).</summary>
-        public const string LOADING_TRAINING = "LOADING TRAINING GROUND (CARGO CAGE)...";
-
         public const string QUIT_MATCH = "QUIT MATCH";
 
         /// <summary>The 14-character name the pencil's editor gets (GameState.NAME_MAX).</summary>
@@ -214,9 +211,6 @@ namespace WolfArena.Tour.Tests
         public const int DRAG_STEPS = 6;
         public const double DRAG_STEP_PX = 30.0;
         public const double DRAG_TURN = 0.3;
-
-        /// <summary>A tap on a mode card's art: its middle, this far down from its top (never the DUEL tick or the "?").</summary>
-        public const double TAP_ART_Y = 90.0;
 
         /// <summary>A tap on the player card: this far into it from its top left.</summary>
         public const double CARD_TAP_X = 34.0;

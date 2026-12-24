@@ -6,7 +6,7 @@ scripts/lobby.gd c75d998 c3824e5c   _build_stage: glow_enabled. Godot's Compatib
 scripts/arena.gd c75d998 6e8fb98d   apply_graphics and
 scripts/lobby.gd c75d998 c3824e5c   _apply_quality: msaa_3d. In Godot the samples are the 3D buffer's alone: the finished picture is put into a screen that has none (RegularConfigChooser asks Android for no samples). So here too whenever the view is drawn into a picture of its own; see below for when it is not. Scripts/Game/World/GraphicsLevels.cs SetTheScreen, IntoATexture. Tests: Tests/Game/World/PerfGovernorTests.cs GraphicsLevelsTests
 assets/ui/lobby_skyline.png c75d998 98bf98b7
-assets/textures/muzzle_flash.png c75d998 571bf90a   Godot keeps their pixels in the phone's memory (compress/mode=0); here they are packed there. Their files are Godot's, byte for byte. Scripts/Editor/Import/UiImport.cs Packed, WorldImport.cs BigSprite. Tests: UiArtTests and SharedArtTests, ThePacked...
+assets/textures/muzzle_flash.png c75d998 571bf90a   Godot keeps their pixels in the phone's memory (compress/mode=0); here they are packed there. The skyline's file is Godot's, byte for byte; the flash's was too when this was measured (now the game's own, 256 x 256: own_look.txt). Scripts/Editor/Import/UiImport.cs Packed, WorldImport.cs BigSprite. Tests: UiArtTests and SharedArtTests, ThePacked...
 assets/ui/banners c75d998 fba92e7d
 assets/ui/mode_lonewolf.jpg c75d998 98bf98b7
 assets/textures/wall_grime.png c75d998 98bf98b7   packed on the phone by their own settings (ui.txt, world.txt), but Unity did not do it: see below. UiImport.cs and WorldImport.cs OnPostprocessTexture. Tests: UiArtTests ThePackedPicturesArePackedOnThePhone, SharedArtTests EveryTextureIsPackedOnThePhone

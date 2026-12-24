@@ -39,8 +39,8 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(timer, Is.EqualTo(0.0));
             timer = 0.0;
             Assert.That(FighterSteps.Step(ref timer, 0.1, true, 1.4, Stance.Stand, out _), Is.False, "1.4 m/s counts");
-            Assert.That(timer, Is.EqualTo(0.1 * (1.4 / 4.6)));
-            Assert.That(timer, Is.EqualTo(0.030434782608695657));
+            Assert.That(timer, Is.EqualTo(0.1 * (1.4 / 4.05)));
+            Assert.That(timer, Is.EqualTo(0.0345679012345679));
         }
 
         [Test]
@@ -48,12 +48,12 @@ namespace WolfArena.Core.Rules.Tests
         {
             double timer = 0.0;
             bool quiet;
-            Assert.That(FighterSteps.Step(ref timer, 0.1, true, 4.6, Stance.Stand, out quiet), Is.False);
+            Assert.That(FighterSteps.Step(ref timer, 0.1, true, 4.05, Stance.Stand, out quiet), Is.False);
             Assert.That(timer, Is.EqualTo(0.1));
-            Assert.That(FighterSteps.Step(ref timer, 0.1, true, 4.6, Stance.Stand, out quiet), Is.False);
+            Assert.That(FighterSteps.Step(ref timer, 0.1, true, 4.05, Stance.Stand, out quiet), Is.False);
             Assert.That(timer, Is.EqualTo(0.2));
             // 0.1 + 0.1 + 0.1 is 0.30000000000000004: the third tick reaches STAND_INTERVAL
-            Assert.That(FighterSteps.Step(ref timer, 0.1, true, 4.6, Stance.Stand, out quiet), Is.True);
+            Assert.That(FighterSteps.Step(ref timer, 0.1, true, 4.05, Stance.Stand, out quiet), Is.True);
             Assert.That(timer, Is.EqualTo(0.0), "the count starts again from 0, not from what was over");
             Assert.That(quiet, Is.False, "a run: loud");
         }
@@ -62,28 +62,28 @@ namespace WolfArena.Core.Rules.Tests
         public void StandingTheStepsComeAtHalfARunCycle()
         {
             // RUN_SPEED as a double: 18 ticks sum to exactly 0.3
-            Assert.That(TicksPerStep(4.6, Stance.Stand, out bool quiet), Is.EqualTo(18));
+            Assert.That(TicksPerStep(4.05, Stance.Stand, out bool quiet), Is.EqualTo(18));
             Assert.That(quiet, Is.False);
-            // the fighters' speed is a float32 length: 4.6f is 4.599999904632568, a hair slow, and the 18th tick sums to
-            // just under 0.3 (Godot's horizontal_speed() is the same float32 widened)
-            Assert.That(TicksPerStep((float)4.6, Stance.Stand, out quiet), Is.EqualTo(19));
-            Assert.That(TicksPerStep(FighterMotion.SPRINT_SPEED, Stance.Stand, out quiet), Is.EqualTo(16));
+            // the fighters' speed is a float32 length: 4.05f is 4.050000190734863, a hair fast, and the 18th tick reaches
+            // 0.3 all the same (Godot's horizontal_speed() is the same float32 widened)
+            Assert.That(TicksPerStep((float)4.05, Stance.Stand, out quiet), Is.EqualTo(18));
+            Assert.That(TicksPerStep(FighterMotion.SPRINT_SPEED, Stance.Stand, out quiet), Is.EqualTo(13));
             Assert.That(quiet, Is.False, "a sprint: loud");
-            Assert.That(TicksPerStep(2.3, Stance.Stand, out quiet), Is.EqualTo(36), "half the run's pace: half as often");
-            Assert.That(quiet, Is.False);
+            Assert.That(TicksPerStep(2.025, Stance.Stand, out quiet), Is.EqualTo(36), "half the run's pace: half as often");
+            Assert.That(quiet, Is.True, "and under the walk's edge");
         }
 
         [Test]
         public void AWalkACrouchAndAProneCrawlAreQuiet()
         {
-            Assert.That(TicksPerStep(FighterMotion.WALK_SPEED, Stance.Stand, out bool quiet), Is.EqualTo(45));
+            Assert.That(TicksPerStep(FighterMotion.WALK_SPEED, Stance.Stand, out bool quiet), Is.EqualTo(40));
             Assert.That(quiet, Is.True, "a walk");
-            Assert.That(TicksPerStep(FighterMotion.CROUCH_SPEED, Stance.Crouch, out quiet), Is.EqualTo(87), "LOW_INTERVAL 0.5");
+            Assert.That(TicksPerStep(FighterMotion.CROUCH_SPEED, Stance.Crouch, out quiet), Is.EqualTo(52), "LOW_INTERVAL 0.5");
             Assert.That(quiet, Is.True, "crouched");
             // (30 sixtieths of a second sum to a hair under 0.5: the 31st tick steps)
             Assert.That(TicksPerStep(FighterMotion.RUN_SPEED, Stance.Crouch, out quiet), Is.EqualTo(31));
             Assert.That(quiet, Is.True, "crouched, however fast");
-            Assert.That(TicksPerStep(2.0, Stance.Prone, out quiet), Is.EqualTo(70));
+            Assert.That(TicksPerStep(2.0, Stance.Prone, out quiet), Is.EqualTo(61));
             Assert.That(quiet, Is.True, "prone");
             Assert.That(TicksPerStep(FighterMotion.PRONE_SPEED, Stance.Prone, out _), Is.EqualTo(-1), "a crawl is under MIN_SPEED: no step");
         }

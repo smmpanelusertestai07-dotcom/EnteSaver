@@ -307,6 +307,57 @@ namespace WolfArena.UI.Tests
             Assert.That(kit.Link.Requested, Is.EqualTo(new[] { y, z }), "sent at once");
         }
 
+        /// <summary>[Unity only] A whole ID is asked for by itself: who has it is found though this phone does not see them, and
+        /// when nobody has it the page says so. Closing the window ends it.</summary>
+        [Test]
+        public void Search_ByTheWholeId_AsksForThatPlayer_AndSaysWhatCameOfIt()
+        {
+            string z = Id("player-z");
+            social.Friends.Open("friends");
+            string Answer() => Find<Label>("SearchNobody")?.text;
+            Search("ZED");
+            Search(Code(z));
+            Assert.That(Answer(), Is.EqualTo("NO PLAYER MATCHES \"" + Code(z) + "\""));
+            Assert.That(Find<Label>("IdSearchHint").text, Is.EqualTo(SocialTexts.PASTE_ID), "the start of an ID: the whole one finds them");
+            Assert.That(kit.Link.CardAsks, Has.All.EqualTo(""), "a name or the start of an ID asks for nobody's card");
+
+            Search(GStr.ToUpper(z));
+            Assert.That(kit.Link.CardAsks[kit.Link.CardAsks.Count - 1], Is.EqualTo(z));
+            Assert.That(Answer(), Is.EqualTo("LOOKING FOR THIS PLAYER..."));
+            Assert.That(Find<Label>("IdSearchHint"), Is.Null);
+            kit.Link.CardAnswer = "none";
+            kit.Link.FireDirectory();
+            social.Process(0.5);
+            Assert.That(Answer(), Is.EqualTo("NOBODY WITH THIS ID WAS ONLINE IN THE LAST 7 DAYS. CHECK THE ID, OR ASK YOUR FRIEND TO OPEN THE GAME ONCE."));
+            kit.Link.Card(z, "ZED", Now - 3 * 3600);
+            kit.Link.CardAnswer = "here";
+            kit.Link.FireDirectory();
+            social.Process(0.5);
+            Assert.That(Answer(), Is.Null);
+            Assert.That(Listed(), Is.EqualTo(new[] { Code(z) }));
+            Tap("Add_" + Code(z));
+            Assert.That(kit.Link.Requested, Is.EqualTo(new[] { z }), "sent at once: the whole ID names one player");
+
+            Search(Me());
+            Assert.That(Answer(), Is.EqualTo(SocialTexts.OWN_ID));
+            string b = Id("blocked-b");
+            kit.Game.Block(b, "BOB");
+            Search(b);
+            Assert.That(Answer(), Is.EqualTo(SocialTexts.BLOCKED_ID));
+            Assert.That(kit.Link.CardAsks[kit.Link.CardAsks.Count - 1], Is.EqualTo(""), "a blocked player is not asked for");
+            kit.Link.Status = "offline";
+            Search(Id("player-y"));
+            Assert.That(Answer(), Is.EqualTo(SocialTexts.ID_OFFLINE));
+
+            dialogs.CloseModal();
+            social.Process(0.1);
+            Assert.That(kit.Link.CardAsks[kit.Link.CardAsks.Count - 1], Is.EqualTo(""), "the window closed: nobody is asked for any more");
+            social.Friends.Open("friends");
+            Assert.That(kit.Link.CardAsks[kit.Link.CardAsks.Count - 1], Is.EqualTo(Id("player-y")), "open again, its search still there");
+        }
+
+        string Me() => kit.Link.MyId;
+
         [Test]
         public void FriendRequest_PopupOnce_AcceptOrDecline()
         {
@@ -502,6 +553,42 @@ namespace WolfArena.UI.Tests
             kit.Link.UnreadBy.Clear();
             social.Process(0.6);
             Assert.That(UiLayout.IsVisible(badge), Is.False);
+        }
+
+        [Test]
+        public void TheNumberOnFriendsCountsTheRequestsThatWaitForAnAnswer()
+        {
+            var friendsButton = new VisualElement { name = "FriendsButton" };
+            root.Add(friendsButton);
+            string anna = Id("anna"), pike = Id("pike");
+            kit.Link.Asks(anna, "ANNA");             // (it came in a match, or while the app was closed: no lobby heard of it)
+            social.Process(0.6);
+            var badge = friendsButton.Q<Label>("UnreadBadge");
+            Assert.That(badge.text, Is.EqualTo("1"));
+            Assert.That(UiLayout.IsVisible(badge), Is.True);
+            Assert.That(dialogs.Modal, Is.Null);
+
+            dialogs.Confirm("A QUESTION", "Waiting for its answer", "OK", null);
+            kit.Link.Asks(pike, "PIKE");             // over an open window there is only a short notice
+            kit.Link.FireFriends();
+            kit.Link.UnreadBy[Id("carl")] = 3;
+            social.Process(0.6);
+            Assert.That(badge.text, Is.EqualTo("5"), "two requests and three messages");
+            kit.Link.UnreadBy.Clear();
+            Tap("ConfirmCancel");
+
+            kit.Link.AnswerFriend(anna, true);
+            social.Process(0.6);
+            Assert.That(badge.text, Is.EqualTo("1"));
+            kit.Game.Settings["friend_requests"] = false;
+            social.Process(0.6);
+            Assert.That(UiLayout.IsVisible(badge), Is.False, "FRIEND REQUESTS off: none is shown and none is counted");
+            kit.Game.Settings["friend_requests"] = true;
+            social.Process(0.6);
+            Assert.That(UiLayout.IsVisible(badge), Is.True);
+            kit.Link.AnswerFriend(pike, false);
+            social.Process(0.6);
+            Assert.That(UiLayout.IsVisible(badge), Is.False, "all answered");
         }
 
         [Test]

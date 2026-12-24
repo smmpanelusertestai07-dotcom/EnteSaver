@@ -82,7 +82,7 @@ Where this port differs, and why:
   NO MULTICAST LOCK   a phone that takes the lock without a word but does not hold it says so too (MulticastLock.NotHeld),
     once a run, as one that refuses it.
   THE VERSION SHOWN is the installed app's (Application.version, what the phone's own list of apps says: 1.14.1-unity.2 for
-    a test build), not the number the game reports to its server (BuildInfo.Version, held at the Godot game's 1.14.1).
+    a test build), as the game tells its server (BuildInfo.Reported).
 
 What a later build must keep, so that this one can still tell its player why (hosts and guests already installed can not be
 changed any more; this is why it is in the FIRST build that shows the page):

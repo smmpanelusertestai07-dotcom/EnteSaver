@@ -427,8 +427,8 @@ namespace WolfArena.Game.Tests.World
             Assert.That(shader.keywordSpace.keywordNames.Where(k => k.IndexOf("STEREO", StringComparison.Ordinal) < 0), Is.Empty,
                 "no variants: nothing a build could leave out");
             ShaderData.Subshader sub = ShaderUtil.GetShaderData(shader).GetSubshader(0);
-            Assert.That(Enumerable.Range(0, sub.PassCount).Select(i => sub.GetPass(i).Name), Is.EqualTo(new[] { "Filter", "Down", "Up", "Finish" }));
-            Assert.That(new[] { GlowPass.FILTER, GlowPass.DOWN, GlowPass.UP, GlowPass.FINISH }, Is.EqualTo(new[] { 0, 1, 2, 3 }));
+            Assert.That(Enumerable.Range(0, sub.PassCount).Select(i => sub.GetPass(i).Name), Is.EqualTo(new[] { "Filter", "Down", "Up", "Finish", "FinishLong" }));
+            Assert.That(new[] { GlowPass.FILTER, GlowPass.DOWN, GlowPass.UP, GlowPass.FINISH, GlowPass.FINISH_LONG }, Is.EqualTo(new[] { 0, 1, 2, 3, 4 }));
             for (int i = 0; i < sub.PassCount; i++)
                 foreach (ShaderCompilerPlatform api in PhoneApis)
                     foreach (ShaderType stage in new[] { ShaderType.Vertex, ShaderType.Fragment })
@@ -451,11 +451,13 @@ namespace WolfArena.Game.Tests.World
                 if (others.Contains(System.IO.Path.GetFileNameWithoutExtension(path)))
                     continue;
                 ShaderData.Subshader sub = ShaderUtil.GetShaderData(AssetDatabase.LoadAssetAtPath<Shader>(path)).GetSubshader(0);
+                string source = System.IO.File.ReadAllText(path);
                 for (int i = 0; i < sub.PassCount; i++)
                 {
                     ShaderData.Pass pass = sub.GetPass(i);
                     string light = pass.FindTagValue(new ShaderTagId("LightMode")).name ?? "";
-                    if (light.Equals("ShadowCaster", StringComparison.OrdinalIgnoreCase) || light.StartsWith("Depth", StringComparison.OrdinalIgnoreCase))
+                    if (light.Equals("ShadowCaster", StringComparison.OrdinalIgnoreCase) || light.StartsWith("Depth", StringComparison.OrdinalIgnoreCase)
+                        || WritesNoColour(source, pass.Name))
                         continue;
                     ShaderData.VariantCompileInfo info = pass.CompileVariant(ShaderType.Fragment, new string[0], ShaderCompilerPlatform.Vulkan,
                         BuildTarget.Android, true);
@@ -468,6 +470,15 @@ namespace WolfArena.Game.Tests.World
             }
             Assert.That(problems, Is.Empty, string.Join("\n", problems));
             Assert.That(drawn, Is.GreaterThanOrEqualTo(12), "every shader of the world");
+        }
+
+        /// The pass says ColorMask 0 (OwnChalk's first: only the depth of the man one looks through). Its state stands between its name and its
+        /// program.
+        static bool WritesNoColour(string source, string pass)
+        {
+            int from = source.IndexOf("Name \"" + pass + "\"", StringComparison.Ordinal);
+            int to = from < 0 ? -1 : source.IndexOf("HLSLPROGRAM", from, StringComparison.Ordinal);
+            return to > from && System.Text.RegularExpressions.Regex.IsMatch(source.Substring(from, to - from), @"\bColorMask\s+0\b");
         }
 
         static string Messages(ShaderMessage[] messages) => messages == null || messages.Length == 0 ? "no messages"

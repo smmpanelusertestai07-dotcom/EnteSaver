@@ -153,26 +153,20 @@ namespace WolfArena.UI.Tests
                 foreach (Color32 tint in pieces[i].Tints) AssertTint(tint, i < Canvas2D.OUTLINE_STEPS ? shade : UiKit.ACCENT, "copy " + i, 1);
         }
 
-        /// The settings' picture tiles write their captions themselves: yellow on the one that is picked.
+        /// A picture of the settings that writes its own words: the player's buttons with the plate MY HUD over them, dark on the accent.
+        /// (GRAPHICS and MINIMAP had tiles with captions of their own; they are switches now.)
         [Test]
-        public void TheCaptionOfAPictureTileIsDrawnInItsColour()
+        public void TheWordsOnAPictureOfTheSettingsAreDrawnInTheirColour()
         {
-            int picked = 0, others = 0;
-            EveryPage.Settings(UiRoot.VIEWPORT_WIDTH, UiRoot.VIEWPORT_HEIGHT, (page, root) =>
-            {
-                if (page != "SETTINGS DISPLAY") return;
-                foreach (UiButton tile in root.Query<UiButton>().Where(b => b.ToggleMode && string.IsNullOrEmpty(b.text) && !string.IsNullOrEmpty(b.tooltip)).ToList())
-                {
-                    // (the button's own text is empty)
-                    List<Piece> captions = Repaint(tile).FindAll(p => p.Text && p.Tints.Length >= 4 * tile.tooltip.Replace(" ", "").Length);
-                    Assert.That(captions, Has.Count.EqualTo(1), tile.tooltip);
-                    foreach (Color32 tint in captions[0].Tints) AssertTint(tint, tile.ButtonPressed ? UiKit.ACCENT : UiKit.TEXT, tile.tooltip, 1);
-                    if (tile.ButtonPressed) picked++;
-                    else others++;
-                }
-            });
-            Assert.That(picked, Is.EqualTo(2), "GRAPHICS and MINIMAP: a tile that is picked");
-            Assert.That(others, Is.GreaterThanOrEqualTo(2), "and the ones that are not");
+            var c = new Canvas2D(fonts);
+            c.style.width = 400f;
+            c.style.height = 230f;
+            c.Draw += SettingsPanel.DrawHudTile;
+            window.Root.Clear();
+            window.Show(c);
+            List<Piece> words = Repaint(c).FindAll(p => p.Text && p.Tints.Length >= 4 * 5);
+            Assert.That(words, Has.Count.EqualTo(1), "MY HUD");
+            foreach (Color32 tint in words[0].Tints) AssertTint(tint, UiKit.INK, "MY HUD", 1);
         }
 
         [Test]

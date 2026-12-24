@@ -3,6 +3,7 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Game.World;
@@ -49,12 +50,20 @@ namespace WolfArena.Game.Tests
             GraphicsLevels.Scale3D = scale3D;
         }
 
-        GameState NewGame()
+        GameState NewGame(IFileStore files = null)
         {
-            var game = new GameState(new EmptyFiles(), null, null, log);
-            game.LoadAll();         // (a running game's settings: the pick saves last_pick, save_settings)
+            var game = new GameState(files ?? new EmptyFiles(), null, null, log);
+            game.LoadAll();         // (a running game's settings: the pick is kept as last_pick)
             Services.Register(game);
             return game;
+        }
+
+        // the gun the pick panel stands on after the app's next start
+        string PickAtTheNextStart(IFileStore files)
+        {
+            var next = new GameState(files, null, null, log);
+            next.LoadAll();
+            return GV.Str(next.Settings.Get("last_pick"));
         }
 
         Arena NewArena(IHud hud) => Arena.Create(parent.transform, new GreyboxMap(), GreyboxMap.NewMotionWorld(), camera, hud, false);
@@ -139,6 +148,89 @@ namespace WolfArena.Game.Tests
             HoldTheGun(arena, "smg");
         }
 
+        /// One press and it goes on: PICK_SEEN_S to see what was taken, then the short prep of a round without a pick (the
+        /// Godot game waits out the pick's 15 s).
+        [Test]
+        public void ThePrepGoesOnOnceTheGunIsPickedAndNeverLastsLonger()
+        {
+            const double Seen = RoundRules.PICK_SEEN_S + Arena.PREP_SHORT;
+            Assert.That(RoundRules.PICK_SEEN_S, Is.GreaterThanOrEqualTo(0.6));
+            Arena arena = NewArena(new MatchHud());
+            for (int i = 0; i < 120; i++)
+                arena.Tick(FighterMotion.Dt);
+            Assert.That(arena.PrepLeft, Is.EqualTo(Arena.PREP_TIME - 2.0).Within(1e-9), "till then the whole time to pick in");
+            arena.OnWeaponPicked("sg");
+            Assert.That(arena.PrepLeft, Is.EqualTo(Seen));
+            int ticks = 0;
+            while (arena.Phase == ArenaPhase.Prep && ticks < 1000)
+            {
+                arena.Tick(FighterMotion.Dt);
+                ticks++;
+            }
+            Assert.That(ticks * FighterMotion.Dt, Is.EqualTo(Seen).Within(2 * FighterMotion.Dt), "then the fight");
+            HoldTheGun(arena, "sg");
+
+            NextPrep(arena, 5);
+            arena.PrepLeft = 2.0;
+            arena.OnWeaponPicked("ak");
+            Assert.That(arena.PrepLeft, Is.EqualTo(2.0), "a late pick makes nothing longer");
+        }
+
+        /// <summary>Not Godot's, which saves all settings with the pick, just before the fight (KeptPick).</summary>
+        [Test]
+        public void APickIsWrittenOnceItsRoundIsOver()
+        {
+            var files = new KeptFiles();
+            GameState game = NewGame(files);
+            Arena arena = NewArena(new MatchHud());
+            int before = files.Written(GameState.SETTINGS_PATH), told = 0;
+            game.SettingsChanged += () => told++;
+            arena.OnWeaponPicked("sg");
+            Assert.That(game.Settings["last_pick"], Is.EqualTo("sg"), "kept at once");
+            arena.PrepLeft = 0.5 * FighterMotion.Dt;
+            arena.Tick(FighterMotion.Dt);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            Assert.That(files.Written(GameState.SETTINGS_PATH), Is.EqualTo(before), "no settings written as the fight begins");
+            Assert.That(told, Is.Zero, "nor all of them applied again");
+
+            arena.EndRound(arena.Player);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Break));
+            Assert.That(files.Written(GameState.SETTINGS_PATH), Is.EqualTo(before + 1), "both stand still: written");
+            Assert.That(PickAtTheNextStart(files), Is.EqualTo("sg"));
+            arena.AppPaused();
+            Assert.That(files.Written(GameState.SETTINGS_PATH), Is.EqualTo(before + 1), "once");
+            Assert.That(told, Is.Zero, "no other setting changed: nobody is told");
+        }
+
+        [Test]
+        public void TheSameGunAgainIsNotWritten()
+        {
+            var files = new KeptFiles();
+            GameState game = NewGame(files);
+            game.Settings["last_pick"] = "smg";
+            Arena arena = NewArena(new MatchHud());
+            int before = files.Written(GameState.SETTINGS_PATH);
+            arena.PrepLeft = 0.5 * FighterMotion.Dt;
+            arena.Tick(FighterMotion.Dt);
+            Assert.That(arena.PickedWeapon, Is.EqualTo("smg"), "no pick by the fight's start: the gun picked last");
+            arena.EndRound(arena.Player);
+            Assert.That(files.Written(GameState.SETTINGS_PATH), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void AnAppThatGoesAwayInTheRoundHasThePickInItsFile()
+        {
+            var files = new KeptFiles();
+            NewGame(files);
+            Arena arena = NewArena(new MatchHud());
+            arena.OnWeaponPicked("sg");
+            arena.AppPaused();
+            Assert.That(PickAtTheNextStart(files), Is.EqualTo("sg"), "to the background");
+            arena.OnWeaponPicked("sniper");
+            typeof(Arena).GetMethod("OnApplicationQuit", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(arena, null);
+            Assert.That(PickAtTheNextStart(files), Is.EqualTo("sniper"), "closed");
+        }
+
         [Test]
         public void ThePairsSecondRoundSaysItsGunAndTheBotPicksTheNextPair()
         {
@@ -176,6 +268,8 @@ namespace WolfArena.Game.Tests
             Assert.That(arena.PickNote, Is.EqualTo(arena.Bot.DisplayName + " PICKED: " + Weapons.DEFS[gun].Name));
             HoldTheGun(arena, gun);
             Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Prep));
+            Assert.That(arena.PrepLeft, Is.EqualTo(RoundRules.PICK_SEEN_S + Arena.PREP_SHORT - FighterMotion.Dt).Within(1e-9),
+                "nobody waits out the rest of the pick's time");
 
             // the fight: the pick was the bot's, so nothing is closed or taken for this player
             arena.PrepLeft = 0.5 * FighterMotion.Dt;

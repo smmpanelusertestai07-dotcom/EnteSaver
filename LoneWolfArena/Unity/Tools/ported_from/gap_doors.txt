@@ -1,0 +1,97 @@
+# The doors' lane (23 Dec: what the phone shows of the money parts before the server has spoken, and the words and questions around
+# them): "<path> <pin> <the file's last commit at the pin>", then what of it is touched here and where. The pin is main when the
+# lane began. The rest of each file is its own lane's (server.txt, gap_money.txt, gap_keep.txt).
+scripts/lobby_coins.gd e54f2ce2 45b75c41   _wallets (the line of an account that moved) and _account (the line at RESTORE COINS): Scripts/Server/Coins/CoinsTexts.cs MOVED_TEXT, CONTACT, RESTORE_LINE; restore_popup's text (RestoreText), a code's lines (NEVER_ASKED); the words of the COINS pages while no money part shows: CoinsTexts.Said. PillFx._on_full: Scripts/UI/Screens/Coins/CoinsPopups.cs FullNotice, BareLobby. _wallet_card's buttons and _send_withdraw (the question before them): CoinsPage.cs WalletCard, OpenAtPacks, CoinsWithdraw.cs Send, CoinsAdult.cs. process and open_withdraw's button (the recovery code by itself): CoinsPopups.cs BareLobby, CoinsWithdraw.cs Open, CoinsCode.cs.
+scripts/lobby_buy.gd e54f2ce2 db283b93   start (the question before the order): Scripts/UI/Screens/Coins/CoinsBuy.cs Start, Order, CoinsAdult.cs; show_end (what DONE leads to after a payment): ShowEnd, CoinsCode.cs.
+scripts/lobby_friends.gd e54f2ce2 c3824e5c   _pay_entry, create_room, _create_paid (the question before them): Scripts/UI/Screens/Rooms/RoomsFlow.cs PayEntry, PayAgreed, AskedAdult, CreateRoom, CreateAgain, CreatePaid, RoomsHost.cs EnvFor.
+scripts/room_page.gd e54f2ce2 c3824e5c   INVITE ALL ONLINE's and start_paid's refusal (the question): Scripts/UI/Screens/Rooms/RoomsScreen.Room.cs OnInviteAll, RoomsFlow.cs Start.
+scripts/server_api.gd e54f2ce2 988a3446   fetch_config, set_cfg, feature: Scripts/Server/ServerApi.Config.cs FetchConfig, SetCfg, Feature, SettingsKnown; UPDATE_TEXT: ServerApi.cs; hello, _hello_done, _process, request (an account the server does not make): ServerApi.NoAccount.cs, ServerApi.Account.cs, ServerApi.Queue.cs.
+scripts/room_list.gd e54f2ce2 65f9cbc1   paid_empty: Scripts/Server/RoomTexts.cs PaidEmptyText, PAID_NO_ACCOUNT.
+scripts/cloud.gd e54f2ce2 2e3ed582   offline_line, _process: Scripts/Net.Protocol/Cloud/Cloud.Connection.cs OfflineLine, Process.
+scripts/room_details.gd e54f2ce2 65f9cbc1   _money_column (a free room's): Scripts/UI/Screens/Rooms/RoomsScreen.Details.cs MoneyColumn, ShowDetails.
+scripts/settings_account.gd e54f2ce2 2c00cfdb   money_now, show_code's words: Scripts/Server/Coins/DeleteMoneyNote.cs Now, MONEY_MOVED, CODE_TEXT.
+
+Where this port differs, and why:
+  A NEW PLAYER'S PLAY IS THE MATCH AGAINST A PERSON   Godot's PLAY stands on TRAINING GROUND after the first start (game.gd DEFAULT_MODE), so
+    a new player meets a bot and may never see that there are people. Here CONFIRM, and WELCOME BACK (a restore copy brings no
+    settings), sets LONE WOLF SOLO, the online 1 vs 1 (Login.FirstMode), and saves it. DEFAULT_MODE stays "training" and
+    create_profile writes what Godot's does. Who has chosen a mode, a team size or DUEL, or has played, keeps what he has. Where no
+    online match can be found (no network, a server that gave no answer, is being worked on, wants a newer version or has closed
+    the account, a build that may not ask for a seat: Login.OnlineOpen) PLAY stays on the practice. To know that, GET /v1/status is
+    asked when the profile step opens and not in the lobby first: still one question. Only a server that gave no answer is asked
+    again while the step is open (Login.AskServer: after 4 s, then each time after twice as long, up to 20 s), so that one lost
+    question, or a network that comes while the name is typed, does not keep a new player on the practice. Tests:
+    Tests/UI/LoginTests.Profile.cs.
+  THE MONEY PARTS UNTIL THE SERVER HAS SPOKEN   Godot starts with every part of the server switched on and learns from GET
+    /v1/status what the owner switched off: a new player without a net, or in the seconds before the first answer, sees parts
+    that may be off. Here buying, the paid rooms, withdrawals and gifts (ServerApi.MONEY_PARTS) count as switched off until this
+    run has a good answer (SettingsKnown); from then on each is what the server says, and a later question without an answer
+    leaves them as they are. Every other setting starts as in Godot. Nothing of the switches is kept for the next start: a part
+    may have been switched off since. While no answer came this run the question is asked again every HELLO_RETRY_S (Godot's
+    CFG_RETRY_S after that), and within a second after a hello was answered. The first answer raises ConfigChanged also when it
+    says exactly the built-in settings, so the pages that are open show the parts at once: the COINS page, WITHDRAW, TRANSACTIONS
+    (which follows the settings too now), the rooms page, SETTINGS, ONLINE (its row: CoinsPopups.RowWhilePaid) and the lobby's
+    pill. An invitation to a paid room that came before the answer waits for it. A part that is not known yet is hidden and never
+    called switched off (ClosedWhy). Tests: Tests/Server/MoneyDoorsTests.cs, Tests/UI/Coins/MoneyDoorsPageTests.cs.
+  WHO OWNS DIAMONDS   sees them and can withdraw them always (unity_only.txt W03), also at a start before the first answer: the
+    phone keeps, for the account that plays on it, whether it owned diamonds when the server last said its wallets
+    (ServerApi.Kept.cs: server_account.json, a mark, not how many; gone with another account, a recovery on another phone and
+    DELETE MY DATA). The server's own word goes first as soon as it is there. Tests: MoneyDoorsTests
+    WhoOwnedDiamondsWhenTheServerLastSaidItIsKnownBeforeItsNextAnswer and the four after it, MoneyDoorsPageTests
+    WhoOwnsDiamondsSeesAndWithdrawsThemBeforeTheFirstAnswer.
+  THE WORDS WHILE NO MONEY PART SHOWS   what is switched off is not named either: Godot's sentences about "your coins and diamonds"
+    speak of the coins alone (CoinsTexts.Said, CoinsAlone), the COINS card says SAFE ON THE GAME'S SERVER where it says FOR ENTRY
+    FEES otherwise, nothing explains diamonds under the total, TRANSACTIONS has no WITHDRAWALS, and the welcome bonus names no
+    paid room (BONUS_PLAIN). A free room's VIEW DETAILS says ENTRY FEE, FREE only while the paid rooms show (its players' column has
+    that room else). The two texts that show in every state name no diamonds at all: UPDATE NEEDED (ServerApi.UPDATE_TEXT)
+    and SAVE RECOVERY CODE (DeleteMoneyNote.CODE_TEXT). Tests: MoneyDoorsTests WhileNoMoneyPartShowsTheWordsAreAboutTheCoinsAlone,
+    ServerConstsTests NOT_AS_GODOT, MoneyDoorsPageTests WithEverySwitchOffNoPagePopupOrHelpLineSaysAWordOfMoney (the tests' own
+    tour through every page, EveryPage.MoneyOff), RoomDetailsTests AFreeRoomsSheetNamesNoEntryFeeWhileThePaidRoomsDoNotShow.
+  WHERE THE COINS ARE NOW   Godot tells the phone whose recovery code was used on another one only that its coins are there now.
+    Here the line also says what to do (CoinsTexts.MOVED_TEXT): when it was not this player, to delete nothing and to write to
+    CoinsTexts.CONTACT, which stands in this one place (the release puts the address in), with the player ID; when it was, that
+    DELETE MY DATA starts new here (such a phone gets no online match). DELETE MY DATA's question, which says nothing of the coins
+    in Godot then, says the same (DeleteMoneyNote.MONEY_MOVED), and the recovery code still kept on such a phone shows no more, as
+    it is used up (ServerApi.KeptRecovery). The line at RESTORE COINS asks for the code of another phone or of before a reinstall
+    (Godot's: "Coins on an old phone?"): a game installed again on the same phone starts a new account too. Its box says before
+    the code is typed what opens three days after it, by the switches (RestoreText), and beside every code stands that nobody from
+    the game asks for it (NEVER_ASKED). Tests: CoinsTextsTests TheOldPhoneAndAPhoneInstalledAgainAreSpokenTo,
+    RestoreCoinsSaysWhatWaitsThreeDays, DeleteMoneyNoteTests, Tests/UI/Coins/LargeLettersPageTextTests.cs.
+  NO ACCOUNT FOR THIS PHONE   the server makes no account for a new phone for one of two reasons: it holds all it takes (403
+    "server_full", SERVER IS FULL) or many new players came from the phone's network today (429 "accounts"). Godot knows the
+    first only: for the second its pages say SERVER NOT REACHABLE, its hello goes out again every HELLO_RETRY_S and the friends'
+    page says CONNECTING. Here every page says it (ServerApi.CROWDED_TEXT, no number in it): COINS, PAID CUSTOM (NO PAID ROOMS ON
+    THIS PHONE YET over it), the friends' and the rooms' line (Cloud.OfflineLine asks INoAccountWhy), a START or a paid room that
+    is refused, and once a run a notice over the bare lobby (CoinsPopups.BareLobby), as SERVER IS FULL has one. The game asks again
+    by itself: every CROWDED_RETRY_S while the lobby shows, and once the player comes back to the lobby or to the app (another
+    network, perhaps) at most every CROWDED_SOON_S; every HELLO_RETRY_S when that question gets no answer. Meanwhile no other
+    signed call is sent and the relay is not asked; both open by themselves once the account is made. TRAINING needs none. Also a
+    call that waited behind the hello that was refused is answered with the reason, for a full server too (Godot sent it without an
+    account). Tests: Tests/Server/NoAccountTests.cs, Tests/UI/Coins/NoAccountCoinsPagesTests.cs, CloudConnectionTests
+    ManyNewPlayersOnTheNetwork_TheLineSaysSoAndTheLinkOpensOnceTheAccountIsMade.
+  ARE YOU 18 OR OLDER   buying coins, the rooms with an entry fee and withdrawals are for players of 18 or older where the owner says
+    so (the server's setting adult_only, kept by ServerApi.CleanCfg under that key only when the server says it is on; off as built
+    in, and then nothing here is ever seen). Godot knows no such question. Here it comes once for an account, before the first of
+    them: a pack's BUY, ADD COINS, WITHDRAW, TRY AGAIN after a payment, a paid room's JOIN from the list, an invitation or a typed
+    room ID, its fee paid in the room, and CREATE PAID (UI's CoinsAdult; RoomsFlow through RoomsEnv.AskAdult). YES is told to the
+    server (POST /v1/adult) and then the player is where he wanted to go, with no second tap; the phone keeps that this account
+    said it (ServerApi.Kept.cs: gone with another account and DELETE MY DATA). NO, the X and the phone's back go back: nothing is
+    sent or kept and it is asked again the next time. Without the server's answer the popup says that nothing is kept, and YES can
+    be tapped again. No date of birth is asked, the two buttons are equal, and the words speak for neither. The server has the last
+    word: a call it refuses for want of a YES (403 "adult": a purchase, a withdrawal, a paid room's CREATE, JOIN, START and INVITE
+    ALL) brings the question whatever the phone keeps, and YES then sends that call again; where the page that asked is gone its
+    words are said instead (ServerApi.ADULT_TEXT). Tests: Tests/Server/AdultTests.cs, Tests/UI/Coins/AdultCoinsPagesTests.cs,
+    Tests/UI/AdultRoomsTests.cs, RoomsHostTests APaidRoomAsksForEighteenFirstInTheLobbysFrame and
+    InviteAllAsksForEighteenWhenTheServerDoes, LargeLettersPageTextTests.
+  THE RECOVERY CODE COMES BY ITSELF   Godot shows the recovery code far down the COINS page and has a dot on the coin pill for it: a
+    player who never looks there loses what he bought with the phone. Here the code's own page opens by itself (UI's CoinsCode; when:
+    ServerApi.CodeDue): once bought coins came and their own words were read (DONE or back on PAYMENT RECEIVED; over the bare lobby
+    CODE_AFTER_MS after they came, so that "+N COINS ADDED" is read first), while the code is still kept on the phone (I SAVED IT was
+    not tapped), again at each next purchase, and once before the first withdrawal (WITHDRAW's form, before its question). It says
+    why in one line and has the COINS page's own plate with I SAVED IT, and LATER; LATER, the X and the phone's back go on to where
+    the player was going. A player with no code on this phone is offered a new one in the same place (GET A NEW CODE, or I HAVE IT),
+    once; as often as the kept code would be shown when the one he wrote down is known to be no good (NewCodeLine). It never comes in
+    a room, a group, a search or a match, nor over another page or popup (CoinsPopups.BareLobby: after COINS RESTORED and the welcome
+    bonus). The phone keeps, for the account, what it had bought in all when the page was last answered and that it stood before a
+    withdrawal (ServerApi.Kept.cs); what was bought is the server's word ("bought" in its answers), so a payment that came while the
+    app was closed counts. Tests: Tests/Server/CodeDueTests.cs, Tests/UI/Coins/DueRecoveryCodePageTests.cs, LargeLettersPageTextTests.

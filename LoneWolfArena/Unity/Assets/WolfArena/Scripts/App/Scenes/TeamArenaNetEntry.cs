@@ -100,10 +100,10 @@ namespace WolfArena.App
         }
 
         // sp-net: the match a closed app was in, as the lobby found it again (NetarenaRejoin: the seated search and the saved
-        // seat, OnlineMatch.OpenResume): played (BeginResumed); without them (the scene opened again later: PLAY AGAIN
-        // never asks a rejoin) the rejoin is lost, CONNECTION LOST and a counted match LEFT (ResumeLost), as cloud.gd's
-        // rejoin ends when its session ends before its arena. game.gd's team_match keeps its mode, not the rejoin: the
-        // results' PLAY AGAIN searches anew.
+        // seat, OnlineMatch.OpenResume): played (BeginResumed); without them the rejoin is lost, CONNECTION LOST and a
+        // counted match LEFT (ResumeLost), as cloud.gd's rejoin ends when its session ends before its arena. Nothing is
+        // searched for here: the results' PLAY AGAIN goes to the lobby, whose search starts by itself (NetarenaAgain).
+        // game.gd's team_match keeps its mode, not the rejoin.
         void Resume(INetFactory net, GDict teamMatch)
         {
             MatchSearch seated = Searches.TakeSeated();

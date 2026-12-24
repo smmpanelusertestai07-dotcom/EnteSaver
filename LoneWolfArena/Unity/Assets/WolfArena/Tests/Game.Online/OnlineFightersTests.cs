@@ -25,7 +25,7 @@
 // - a lying body along the slope it is on (the player's own from the floor YOUR STATE tells, another's from a ray down at
 //   its feet, remote_fighter.gd _lean_on_floor): eased over and up again, at once for who comes into sight lying, as it
 //   fell once out, upright in a new round, level in the air;
-// - apply_outlines: every enemy outlined, never a teammate; apply_graphics: the glow from MEDIUM up (a new install's
+// - apply_outlines: every enemy told so, never a teammate; apply_graphics: the glow from MEDIUM up (a new install's
 //   graphics 1), the outlines put again;
 // - the hands: a new gun in them at once (set_loadout), a switch as switch_weapon (play_swap over the weapon's equip time,
 //   "weapon_draw" at -10 dB), none while knocked, the round's first hand of fists as await_pick (empty_hands);
@@ -808,14 +808,14 @@ namespace WolfArena.Game.Online.Tests
             others[0] = O(1, 2, 0, weapon: OnlineGuns.SidearmIndex);
             Frame();
             Assert.That(mate.Calls, Has.Member("PlaySwap weapon_sidearm"), "switch_weapon: play_swap");
-            Assert.That(mate.LastSwapSeconds, Is.EqualTo(0.15f).Within(1e-6f), "over the sidearm's equip time");
+            Assert.That(mate.LastSwapSeconds, Is.EqualTo(0.5f).Within(1e-6f), "over the sidearm's equip time");
             Assert.That(Count(audio.Calls, Draw), Is.EqualTo(1), "weapon_draw, another's: -10 dB");
 
             mate.Calls.Clear();
             others[0] = O(1, 2, 0, weapon: 0);
             Frame();
             Assert.That(mate.Calls, Has.Member("PlaySwap weapon_ar"), "back to the gun: a switch, not a new loadout");
-            Assert.That(mate.LastSwapSeconds, Is.EqualTo(0.35f).Within(1e-6f));
+            Assert.That(mate.LastSwapSeconds, Is.EqualTo(0.75f).Within(1e-6f));
 
             mate.Calls.Clear();
             others[0] = O(1, 2, 0, weapon: OnlineGuns.FistsIndex);
@@ -904,6 +904,36 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(mate.Calls, Has.Member("PlayThrow"), "throw_grenade: play_throw");
         }
 
+        /// <summary>The room ends a reload with the knock-down: nobody's hands go on loading while he crawls.</summary>
+        [Test]
+        public void AKnockDownEndsTheReloadThatIsDrawn()
+        {
+            DuoFighting();
+            others.Add(O(1, 2, 0));
+            Frame();
+            FakeModel mate = Model(1), own = Model(0);
+            others[0] = O(1, 2, 0, Up | OtherFlags.Reloading);
+            me.Reload = 1200;
+            Frame();
+            Assert.That(mate.Calls, Has.Member("PlayReload"));
+            Assert.That(own.Calls, Has.Member("PlayReload"));
+            others[0] = O(1, 2, 0);
+            me.Reload = 0;
+            Frame();
+            Assert.That(mate.Calls, Has.No.Member("StopReload"), "loaded: the motion ends by itself");
+            Assert.That(own.Calls, Has.No.Member("StopReload"));
+            others[0] = O(1, 2, 0, Up | OtherFlags.Reloading);
+            me.Reload = 1200;
+            Frame();
+            others[0] = O(1, 2, 0, Up | OtherFlags.Knocked, hp: 100);
+            me.Reload = 0;
+            me.Flags = MeFlags.Alive | MeFlags.OnFloor | MeFlags.Knocked;
+            Frame();
+            Frame();
+            Assert.That(Count(mate.Calls, "StopReload"), Is.EqualTo(1), "a team-mate");
+            Assert.That(Count(own.Calls, "StopReload"), Is.EqualTo(1), "the player");
+        }
+
         // ------------------------------------------------------------------ the run
 
         [Test]
@@ -982,7 +1012,7 @@ namespace WolfArena.Game.Online.Tests
             audio.Calls.Clear();
             hud.Calls.Clear();
 
-            // both run standing at 5 m/s (0.5 m a 0.1 s frame): 0.109 of a run's pace (4.6 m/s) a frame, a step past 0.3
+            // both run standing at 5 m/s (0.5 m a 0.1 s frame): 0.123 of a run's pace (4.05 m/s) a frame, a step past 0.3
             for (int k = 1; k <= 3; k++)
             {
                 others[0] = O(1, 10, -0.5 * k);
@@ -1001,18 +1031,18 @@ namespace WolfArena.Game.Online.Tests
             audio.Calls.Clear();
             hud.Calls.Clear();
             double z = Run(4, -1.5, 0.5, Up | (ushort)MatchStance.Crouch);
-            Assert.That(StepsHeard(), Is.Empty, "0.43 of the pace");
+            Assert.That(StepsHeard(), Is.Empty, "0.49 of the pace");
             z = Run(1, z, 0.5, Up | (ushort)MatchStance.Crouch);
             Assert.That(StepsHeard(), Is.EqualTo(new[] { "-11" }));
             Assert.That(hud.Calls, Has.No.Member("Footstep FOE1"), "a quiet step shows nobody");
 
-            // a walk standing at 1.875 m/s (under WALK_SPEED + 0.3): quiet, every 0.3 s of the pace (8 frames)
+            // a walk standing at 1.875 m/s (under WALK_SPEED + 0.3): quiet, every 0.3 s of the pace (7 frames)
             audio.Calls.Clear();
             hud.Calls.Clear();
-            z = Run(7, z, 0.1875);
+            z = Run(6, z, 0.1875);
             Assert.That(StepsHeard(), Is.Empty);
             z = Run(9, z, 0.1875);
-            Assert.That(StepsHeard(), Is.EqualTo(new[] { "-11", "-11" }), "frames 8 and 16");
+            Assert.That(StepsHeard(), Is.EqualTo(new[] { "-11", "-11" }), "frames 7 and 14");
             Assert.That(hud.Calls, Has.No.Member("Footstep FOE1"));
 
             // under 1.4 m/s the pace starts again; in the air it is kept
@@ -1215,6 +1245,33 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(fighters.OwnFacing, Is.EqualTo("aim"), "0.2 s after: still along the aim");
             Frame();
             Assert.That(fighters.OwnFacing, Is.EqualTo("run"), "0.5 s after, past FACE_RUN_DELAY: where it runs again");
+        }
+
+        /// <summary>The first bullet leaves about 8 pictures (at 60 a second) after the finger.</summary>
+        [TestCase(-1f, 0f)]
+        [TestCase(1f, 0f)]
+        [TestCase(0.7f, -0.7f)]
+        [TestCase(0f, -1f)]
+        public void AShotHasTheRunningPlayersBodyOnTheAimInTimeForItsFirstBullet(float x, float y)
+        {
+            DuoFighting();
+            session.Wish.Yaw = 0.4;
+            session.Wish.MoveX = x;
+            session.Wish.MoveY = y;
+            for (int i = 0; i < 60; i++)
+                Frame(1f / 60f);
+            Assert.That(fighters.OwnFacing, Is.EqualTo("run"));
+            Assert.That(Math.Abs(fighters.OwnBodyTurn), Is.GreaterThan(1.5), "he runs another way than he looks");
+            double before = fighters.OwnBodyTurn;
+            arena.Controls.SetFiring(true);
+            Frame(1f / 60f);
+            Assert.That(Math.Abs(GMath.Wrapf(fighters.OwnBodyTurn - before, -Math.PI, Math.PI)), Is.LessThan(0.35), "he comes round to it: no jump");
+            for (int i = 1; i < 8; i++)
+                Frame(1f / 60f);
+            Assert.That(Math.Abs(fighters.OwnBodyTurn), Is.LessThan(0.5), "on the aim, or nearly, when the bullet leaves");
+            Frame(1f / 60f);
+            Frame(1f / 60f);
+            Assert.That(fighters.OwnBodyTurn, Is.EqualTo(0.0).Within(1e-9));
         }
 
         [Test]
@@ -1555,16 +1612,16 @@ namespace WolfArena.Game.Online.Tests
                 cam.position = head + new Vector3(0.6f, 0f, -0.8f) * m;
                 fighters.Fade();
             }
-            Assert.That(PlayerCamera.HEAD_CLEAR, Is.EqualTo(0.45f));
-            At(0.46f);
-            Assert.That(Seen(own), Is.Empty, "0.46 m from the head: shown");
-            At(0.44f);
+            Assert.That(PlayerCamera.HEAD_CLEAR, Is.EqualTo(0.35f));
+            At(0.36f);
+            Assert.That(Seen(own), Is.Empty, "0.36 m from the head: shown");
+            At(0.34f);
             Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }), "_update_fade: no view from inside the head");
-            At(0.49f);
+            At(0.39f);
             Assert.That(Seen(own).Count, Is.EqualTo(1), "5 cm more to come back: no flicker at the edge");
-            At(0.51f);
+            At(0.41f);
             Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0", "Visible 1" }));
-            At(0.46f);
+            At(0.36f);
             Assert.That(Seen(own).Count, Is.EqualTo(2), "shown still");
         }
 
@@ -1581,6 +1638,7 @@ namespace WolfArena.Game.Online.Tests
             // a wall close behind (the player looks along Unity's +Z): the camera beside the head
             Wall(new Vector3(0f, 1.5f, -1.45f), new Vector3(20f, 6f, 2f));
             Frame();
+            Frame();                                // (the arm is in within 0.07 s)
             Assert.That(Vector3.Distance(eye.ViewCamera.transform.position, own.Bones["head"]), Is.InRange(0.5f, 1f));
             Assert.That(Seen(own), Is.Empty, "the shoulder's step keeps it clear of the head");
             // and one at the right shoulder: the camera at the head
@@ -1656,6 +1714,7 @@ namespace WolfArena.Game.Online.Tests
             {
                 own.Calls.Clear();
                 Corner(fighters.PlaceOf(0).position);
+                Frame();
                 Frame();
                 Assert.That(FromHead(own), Is.LessThan(PlayerCamera.HEAD_CLEAR));
                 Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }));
@@ -1760,7 +1819,19 @@ namespace WolfArena.Game.Online.Tests
             for (int i = 0; i < 40; i++)
                 Frame();
             Assert.That(Drawn(own), Is.EqualTo(whole), "all of it again");
+            // a wall behind, a step away: he is a drawing one looks through; whole again in the open
+            Assert.That(own.IsChalk, Is.False);
+            Wall(fighters.PlaceOf(0).position + new Vector3(0f, 1.5f, -1.6f), new Vector3(20f, 6f, 2f));
+            Frame();
+            Frame();
+            Assert.That(own.IsChalk, Is.True, "the camera close behind him");
+            Assert.That(Drawn(own), Is.EqualTo(whole), "all of him is drawn so");
+            NoWalls();
+            for (int i = 0; i < 20; i++)
+                Frame();
+            Assert.That(own.IsChalk, Is.False);
             Corner(fighters.PlaceOf(0).position);
+            Frame();
             Frame();
             Assert.That(Vector3.Distance(eye.ViewCamera.transform.position, WolfArena.Game.HitZone.CentreOnModel(own, 0)),
                 Is.LessThan(PlayerCamera.HEAD_CLEAR));
@@ -1897,10 +1968,10 @@ namespace WolfArena.Game.Online.Tests
             return heard;
         }
 
-        List<string> OwnHands() => Heard("reload_mag", "reload_shell", "pump", "heal", "heal_done");
+        List<string> OwnHands() => Heard("reload_ar", "reload_lever", "heal", "heal_done");      // (the first gun and the first shotgun)
 
         [Test]
-        public void TheOwnReloadIsHeardOnceAndAShotgunsPumpAsItIsDone()
+        public void TheOwnReloadIsHeardOnceAsTheGunsOwn()
         {
             DuoFighting();
             me.GunMag = 12;
@@ -1911,13 +1982,13 @@ namespace WolfArena.Game.Online.Tests
                 Frame();
                 fighters.Step(0.05f);                   // (a frame with no new YOUR STATE)
             }
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_mag -4" }), "start_reload, once for the whole reload");
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_ar -4" }), "start_reload, once for the whole reload");
             me.Reload = 0;
             me.GunMag = 30;
             Frame();
             Assert.That(OwnHands().Count, Is.EqualTo(1), "a magazine's end is silent");
 
-            // the shotgun: its shells, then the pump as the magazine is full
+            // the shotgun: its shells and its pump, one sound
             audio.Calls.Clear();
             me.Gun = (byte)Shotgun();
             me.GunMag = 2;
@@ -1930,7 +2001,7 @@ namespace WolfArena.Game.Online.Tests
             me.GunMag = 7;
             Frame();
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4", "PlayAt pump -5" }), "_on_reload_done");
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4" }), "the pump is in it");
 
             // put somewhere by the room on the tick it starts: heard all the same
             audio.Calls.Clear();
@@ -1939,12 +2010,12 @@ namespace WolfArena.Game.Online.Tests
             me.Extra = MeFlags.ExtraMovedByRoom;
             Frame();
             me.Extra = 0;
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }));
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4" }));
             me.Reload = 0;
             me.GunMag = 7;
             Frame();
 
-            // given up for the sidearm, then for a knock: no pump
+            // given up for the sidearm, then for a knock
             audio.Calls.Clear();
             me.GunMag = 3;
             me.Reload = 900;
@@ -1960,7 +2031,7 @@ namespace WolfArena.Game.Online.Tests
             me.Reload = 0;
             me.Flags = MeFlags.Alive | MeFlags.OnFloor | MeFlags.Knocked;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4", "PlayAt reload_shell -4" }), "given up: no pump");
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4", "PlayAt reload_lever -4" }), "each its start alone");
         }
 
         [Test]
@@ -2009,7 +2080,7 @@ namespace WolfArena.Game.Online.Tests
             Frame();
             me.Reload = 900;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }));
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4" }));
 
             // the connection lost and back in the middle of it: the same reload goes on
             audio.Calls.Clear();
@@ -2024,7 +2095,7 @@ namespace WolfArena.Game.Online.Tests
             me.Reload = 0;
             me.GunMag = 7;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt pump -5" }), "its end is heard");
+            Assert.That(OwnHands(), Is.Empty, "its end is in the sound that began it");
 
             // a round's end in the middle of a reload and of a med kit: the next round starts with full hands, unheard
             audio.Calls.Clear();
@@ -2037,7 +2108,52 @@ namespace WolfArena.Game.Online.Tests
             me.GunMag = 7;
             Frame();
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }), "reset_for_round is no reload done");
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4" }), "reset_for_round is no reload done");
+        }
+
+        [Test]
+        public void TheOwnReloadsSoundStopsWhenItIsGivenUp()
+        {
+            Audio sounds = Audio.CreateForTests();
+            try
+            {
+                Services.Register<IAudio>(sounds);
+                DuoFighting();
+                me.GunMag = 3;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.False);
+                me.Reload = 900;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.True);
+                me.Reload = 0;
+                me.Hand = (byte)MatchKit.Side;
+                me.SideMag = 12;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.False, "a switch");
+                me.Hand = (byte)MatchKit.Gun;
+                Frame();
+                me.Reload = 900;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.True);
+                me.Reload = 0;
+                me.Flags = MeFlags.OnFloor;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.False, "out");
+                me.Flags = MeFlags.Alive | MeFlags.OnFloor;
+                Frame();
+                me.Reload = 900;
+                Frame();
+                me.Reload = 0;
+                me.GunMag = 30;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.True, "done: it is heard to its end");
+            }
+            finally
+            {
+                sounds.Shutdown();
+                UnityEngine.Object.DestroyImmediate(sounds.gameObject);
+                Services.Register<IAudio>(audio);
+            }
         }
 
         [Test]
@@ -2108,7 +2224,7 @@ namespace WolfArena.Game.Online.Tests
             Frame();
             me.Reload = 900;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }));
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4" }));
 
             // the line lost and back while the room went on: that reload is long done
             audio.Calls.Clear();
@@ -2118,7 +2234,7 @@ namespace WolfArena.Game.Online.Tests
             me.Reload = 0;
             me.GunMag = 7;
             Frame();
-            Assert.That(OwnHands(), Is.Empty, "_on_reload_done was seconds ago: no pump now");
+            Assert.That(OwnHands(), Is.Empty, "done seconds ago: nothing now");
 
             // and one that began meanwhile (an empty magazine): under way already
             BackOnANewSocket();
@@ -2129,7 +2245,7 @@ namespace WolfArena.Game.Online.Tests
             me.Reload = 0;
             me.GunMag = 7;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt pump -5" }), "its end is heard");
+            Assert.That(OwnHands(), Is.Empty, "its end is in the sound that began it");
 
             // a med kit that ended meanwhile
             me.Hp = MatchQuant.Hp10(80);
@@ -2206,7 +2322,7 @@ namespace WolfArena.Game.Online.Tests
             Frame();
             me.Reload = 900;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_mag -4" }));
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_ar -4" }));
             // the round's last YOUR STATE (still reloading) and the next ROUND, read in one frame
             for (int i = 0; i < SnapsAFrame; i++)
                 Snap();
@@ -2434,6 +2550,7 @@ namespace WolfArena.Game.Online.Tests
                 Say("PlayReload");
             }
 
+            public void StopReload() => Say("StopReload");
             public void PlayHeal(bool on) => Say(on ? "PlayHeal 1" : "PlayHeal 0");
 
             public void PlaySwap(string modelName, float seconds)

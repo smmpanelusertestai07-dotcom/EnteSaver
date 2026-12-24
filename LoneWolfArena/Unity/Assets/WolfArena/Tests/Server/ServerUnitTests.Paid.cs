@@ -287,6 +287,39 @@ namespace WolfArena.Server.Tests
                 "resend: .. its answer a 200: done, its wallets taken, nothing sent after it (" + http.Sent.Count + " sent)");
         }
 
+        /// The players on this phone's side of its paid challenge, this one too (PaidMates: the prize banner's share, not in Godot):
+        /// from the room's seats until its START, then from the roster the host's START sent; none for another challenge.
+        [Test]
+        public void ThePlayersOfThisPhonesSideAreCounted()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            ServerApi api = Api();
+            Assert.That(api.PaidMates, Is.EqualTo(0), "no challenge");
+            cloud.RoomTid = "t7";
+            api.Paid = Dict("tid", "t7", "role", "host", "code", "111111", "fee", 10L, "size", 2L, "started", false);
+            GDict Member(string id, long team, long slot) => Dict("id", id, "team", team, "slot", slot);
+            cloud.Group = Dict("members", List(Member(cloud.MyId, 0, 0)));
+            api.FollowPaid();
+            Assert.That(api.PaidMates, Is.EqualTo(0), "nobody to play against yet");
+            cloud.Group = Dict("members", List(Member(cloud.MyId, 0, 0), Member("b", 1, 0), Member("c", 1, 1)));
+            api.FollowPaid();
+            Assert.That(api.PaidMates == 1 && GV.Int(api.Paid.Get("players", 0L)) == 3, Is.True, "alone against two");
+            Assert.That(PrizeBannerRules.Numbers(api.Paid, api.PaidMates).Prize, Is.EqualTo(30));
+            var members = List(Member(cloud.MyId, 1, 0), Member("b", 0, 0), Member("c", 1, 1), Member("d", 1, 2));
+            cloud.Group = Dict("members", members);
+            api.FollowPaid();
+            Assert.That(api.PaidMates, Is.EqualTo(2), "on the other side now, whose third player has no place in a room of two a team");
+            http.Answer(200, Dict("ok", true, "coins", 0L));
+            api.StartChallenge(ServerApi.RosterFrom(members, 2));
+            Assert.That(ServerApi.Flag(api.Paid, "started") && api.PaidMates == 2, Is.True, "as START sent it");
+            Assert.That(PrizeBannerRules.Numbers(api.Paid, api.PaidMates).Prize, Is.EqualTo(15));
+            cloud.Group = new GDict();
+            api.FollowPaid();
+            Assert.That(api.PaidMates, Is.EqualTo(2), "the room closes for its match: the prize stays");
+            api.Paid = Dict("tid", "t8", "role", "player", "code", "222222", "fee", 10L, "size", 2L, "started", false);
+            Assert.That(api.PaidMates, Is.EqualTo(0), "another challenge");
+        }
+
         /// _follow_paid: before its START the paid challenge follows its room (follow_paid: /cancel or /leave once the
         /// room is gone; a player's side kept), the START that came keeps it (match_starting), the window's close calls
         /// it off, QUIT without one quits at once, paid_alive.

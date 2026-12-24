@@ -82,6 +82,7 @@ namespace WolfArena.App.Tests
         [SetUp]
         public void AMatchOnTheTestsSockets()
         {
+            FileJobs.AtOnce = true;             // (the seat's time in the file when Touch comes back: its store has no lock)
             Services.Reset();
             OnlineEnd.MatchNotice = new List<object>();
             game = new GameState(new NetarenaHooksTests.MemoryStore(), new NetarenaHooksTests.StillClock(), null, new NetarenaHooksTests.LinesLog());
@@ -119,6 +120,8 @@ namespace WolfArena.App.Tests
         [TearDown]
         public void NothingLeft()
         {
+            FileJobs.Wait();
+            FileJobs.AtOnce = false;
             NetarenaHooks.NewHud = null;
             OnlineEnd.MatchNotice = new List<object>();
             if (matchGo != null)
@@ -1058,15 +1061,18 @@ namespace WolfArena.App.Tests
             Assert.That(done, Is.EqualTo(1), "once");
         }
 
-        [Test]
-        public void NoSeatTellsDoneAtOnce()
+        [TestCase("nobody", "NO MATCH FOUND", QuickSearch.NOBODY_TEXT)]
+        [TestCase("banned", "NO MATCH FOUND", Searches.BANNED_FOR_GOOD)]
+        [TestCase("version", ServerApi.UPDATE_TITLE, ServerApi.UPDATE_TEXT)]
+        public void NoSeatTellsDoneAtOnceAndSaysWhy(string err, string title, string text)
         {
-            replies[0](new ServerReply { Ok = false, Err = "banned" });
+            replies[0](new ServerReply { Ok = false, Err = err });
             Frame();
             Assert.That(match.State, Is.EqualTo(OnlineMatchState.Failed));
             Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.NoSeat));
             Assert.That(done, Is.EqualTo(1));
-            Assert.That(hud.Words, Is.Empty);
+            Assert.That(hud.Words, Is.EqualTo(new[] { "ShowCenter " + title + "|THE MATCH DID NOT START" }));
+            Assert.That(OnlineEnd.MatchNotice, Is.EqualTo(new List<object> { title, text }), "the lobby says why");
             Assert.That(History().Count, Is.EqualTo(0));
         }
 
@@ -1162,7 +1168,7 @@ namespace WolfArena.App.Tests
         }
 
         /// The match's sockets: each one the match makes is a ScriptedPeer (Last: the newest); RefuseNew: closed as made.
-        sealed class ScriptedNet : INetFactory
+        internal sealed class ScriptedNet : INetFactory
         {
             public readonly List<ScriptedPeer> Peers = new List<ScriptedPeer>();
             public bool RefuseNew;
@@ -1182,7 +1188,7 @@ namespace WolfArena.App.Tests
 
         /// One socket, the room's side in the test's hands: Open, Say (a room message, encoded), Gone (the room closes it
         /// with a code); what the phone sent (Out) and whether it closed it (ClosedHere).
-        sealed class ScriptedPeer : IWebSocketPeer
+        internal sealed class ScriptedPeer : IWebSocketPeer
         {
             readonly Queue<byte[]> inbox = new Queue<byte[]>();
             public readonly List<byte[]> Out = new List<byte[]>();

@@ -3,7 +3,8 @@
 //   _fit_cutout     the screen keeps its content clear of a camera cutout (UI.safe_margins), its shades still reach
 //                   the screen's edges: at once (call_deferred) and every second (a 1 s Timer, autostart), and when
 //                   the screen is first shown (UI Toolkit builds it before)
-//   _layout_table   page 2's table (Stats, or TeamTables) is min(screen width - 80, 1120) wide around the middle: when
+//   _layout_table   page 2's table (Stats, or TeamTables) is min(screen width - 80, 1120) wide around the middle (up to twice
+//                   REPORT_W more where its rows have REPORT: ReportRoom, new in Unity): when
 //                   the screen's size changes (resized) and at once (call_deferred); the screen's width is its own
 //                   (inside the cutout margins) once it has one over 10 px, else the canvas's
 //   _desaturate     the DEFEAT medal in grey (the emblem art is orange): Godot's canvas_item shader on the medal,
@@ -69,17 +70,17 @@ namespace WolfArena.UI
         {
             if (tableBox == null)
                 return;
-            float w = TableWidthFor(layout.width, viewport.x);
+            float w = TableWidthFor(layout.width, viewport.x, ReportRoom);
             tableBox.style.marginLeft = -w * 0.5f;      // _table.offset_left = -w * 0.5
             tableBox.style.width = w;                   // _table.offset_right = w * 0.5
         }
 
         /// <summary>_layout_table's width: min(vw - 80, 1120), vw the screen's width once over 10 px (none yet: NaN), else
-        /// the canvas's (get_viewport_rect().size.x).</summary>
-        public static float TableWidthFor(float screenWidth, float canvasWidth)
+        /// the canvas's (get_viewport_rect().size.x); `more`: what its rows have over Godot's (ReportRoom).</summary>
+        public static float TableWidthFor(float screenWidth, float canvasWidth, float more = 0f)
         {
             float vw = screenWidth > 10f ? screenWidth : canvasWidth;
-            return Mathf.Min(vw - 80f, 1120f);
+            return Mathf.Min(vw - 80f, 1120f + more);
         }
 
         // ---------------------------------------------------------------------------------------- _desaturate

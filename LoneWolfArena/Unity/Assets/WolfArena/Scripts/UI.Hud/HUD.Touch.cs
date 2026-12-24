@@ -42,8 +42,11 @@ namespace WolfArena.UI.Hud
         /// screen's, the tests with theirs.
         public void PollTouches(in CanvasSpace space)
         {
+            pxPerUnit = space.Scale;
             router?.Update(space);
         }
+
+        float pxPerUnit = 1f;                  // screen pixels per canvas unit, of the last PollTouches (OnDrag's look drags)
 
         bool inputOn = true;                   // set_process_input: off while HudNet's chat panel, bubble or MIC MODE is open
         bool repickRefused;                    // the arena said CHANGE GUN is not supported (Arena.Repick threw)
@@ -105,7 +108,8 @@ namespace WolfArena.UI.Hud
                 return;
             if (ScoreRectG().HasPoint(pos))
             {
-                ToggleScoreboard();
+                if (!SettingOn("scoreboard_hold", false) || !panels.BoardOpen)
+                    ToggleScoreboard();
                 claim.Id = "score";
                 return;
             }
@@ -282,7 +286,7 @@ namespace WolfArena.UI.Hud
                         player.DoReload();
                     break;
                 case "swap":
-                    player.SelectWeapon(player.NextWeapon());     // gun -> sidearm -> fists -> gun
+                    player.SelectWeapon(player.NextWeapon());     // gun -> sidearm -> gun
                     break;
                 case "settings":
                     ReleaseAll();
@@ -315,7 +319,11 @@ namespace WolfArena.UI.Hud
             }
         }
 
-        // hud.gd _on_drag (the claim's Position is the finger's place already: FIRE's "pos")
+        // hud.gd _on_drag (the claim's Position is the finger's place already: FIRE's "pos"). `rel` comes in canvas units
+        // (the canvas is 720 high on every phone); the player's look takes screen pixels and holds them against
+        // Screen.height (IPlayerControls.AddLook), so the three look drags are turned into pixels here. In Godot both were
+        // canvas units. Handed over as they are, a drag turned the view by 720 / Screen.height of what it should: two
+        // thirds on a 1080 high phone, half on a 1440 high one, and the slow first stretch of a stroke lasted as much longer.
         void OnDrag(GVec2 pos, Vector2 rel, ref TouchClaim claim)
         {
             switch (claim.Kind)
@@ -331,14 +339,14 @@ namespace WolfArena.UI.Hud
                     }
                     break;
                 case KIND_LOOK:
-                    player.AddLook(rel, false);
+                    player.AddLook(rel * pxPerUnit, false);
                     break;
                 case KIND_FREE:
-                    player.AddFreeLook(rel);
+                    player.AddFreeLook(rel * pxPerUnit);
                     break;
                 case KIND_FIRE:
                     if (claim.Id == "fire_r")
-                        player.AddLook(rel, true);
+                        player.AddLook(rel * pxPerUnit, true);
                     break;
             }
         }
@@ -374,6 +382,11 @@ namespace WolfArena.UI.Hud
                     break;
                 case KIND_FREE:
                     player.EndFreeLook();
+                    break;
+                case KIND_UI:
+                    // SCOREBOARD HOLD: it stands while the score is held
+                    if (t.Id == "score" && SettingOn("scoreboard_hold", false) && panels.BoardOpen)
+                        panels.CloseBoard();
                     break;
                 case KIND_LOOK:
                     player.LookEnd();
@@ -449,11 +462,16 @@ namespace WolfArena.UI.Hud
             autoSprint = true;
         }
 
+        const string NO_ROOM = "NO ROOM";
+
         /// hud.gd _no_room(): a stance button, or JUMP from prone or a crouch, the body has no room for (Fighter.set_stance:
-        /// a ceiling, a wall, a fighter in the way): a short word in the middle of the screen.
+        /// a ceiling, a wall, a fighter in the way): a short word in the middle of the screen. Not as Godot's, it never takes
+        /// the place of another message there (ZONE SHRINKING, a player's LEFT): while one stands, it is not shown.
         public void NoRoom()
         {
-            ShowCenter("NO ROOM", 0.9f, new Color(1f, 0.82f, 0.22f), 48);
+            if (center.T > 0.0 && center.Text != "" && center.Text != NO_ROOM)
+                return;
+            ShowCenter(NO_ROOM, 0.9f, new Color(1f, 0.82f, 0.22f), 48);
         }
 
         void CancelAutoSprint()

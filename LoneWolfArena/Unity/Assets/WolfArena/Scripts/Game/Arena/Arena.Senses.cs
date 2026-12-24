@@ -160,11 +160,10 @@ namespace WolfArena.Game
         public bool IsEnemy(IFighterView f) => IsTeamArena ? TeamIsEnemy(f as FighterBase) : !ReferenceEquals(f, Player);
 
         /// <summary>
-        /// arena.gd apply_outlines(): the enemy outline (always on since 1.14, a fixed red) on every fighter of the other
-        /// side (is_enemy: in DUO / SQUAD the other team's), none on the player's: f.model.set_outline(is_enemy(f)) on each
-        /// fighter's character model (CharacterModel.SetOutline; a fighter drawn as the stand-in capsule has none).
-        /// ApplyGraphics runs it (as the match starts and on every Game.settings_changed); no setting changes it (the
-        /// settings' version 12 dropped enemy_outline and outline_color).
+        /// arena.gd apply_outlines(): every fighter's character model is told whether he is on the other side (is_enemy: in
+        /// DUO / SQUAD the other team's), f.model.set_outline(is_enemy(f)) (CharacterModel.SetOutline; a fighter drawn as the
+        /// stand-in capsule has none). ApplyGraphics runs it (as the match starts and on every Game.settings_changed). When an
+        /// enemy has the line, the setting enemy_outline too, is the model's own (CharacterModel.Line.cs).
         /// </summary>
         public void ApplyOutlines()
         {

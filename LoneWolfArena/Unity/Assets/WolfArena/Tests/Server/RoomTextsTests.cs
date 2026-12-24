@@ -158,8 +158,7 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.JoinById("123456", Card("123456", pw: true)).Kind, Is.EqualTo(RoomTapKind.AskPin));
             Assert.That(RoomTexts.JoinById("123456", Card("123456", sv: 2)).Note, Does.Contain("MUST UPDATE"), "sv 2 is an older version");
             RoomTap t = RoomTexts.JoinById("123456", new GDict());
-            Assert.That(t.Kind, Is.EqualTo(RoomTapKind.AskPin));
-            Assert.That(t.Maybe, Is.True, "an ID that is not listed may be a private room: JOIN goes with what was typed");
+            Assert.That(t.Kind, Is.EqualTo(RoomTapKind.Join), "an ID that is not listed is joined at once: the room itself says whether it has a password");
         }
 
         [Test]
@@ -179,21 +178,30 @@ namespace WolfArena.Server.Tests
             ["fee"] = fee, ["paid"] = paid, ["total"] = total, ["pw"] = pw, ["rules"] = "", ["created"] = 1000L,
         };
 
+        /// <summary>JOIN on a paid room: closed, full, its host not there, too few coins, a host to update, a password, then the join.
+        /// Without the host's room card nothing is asked or paid (not as Godot: Tools/ported_from/gap_money.txt), except
+        /// for a fee that is paid already.</summary>
         [Test]
         public void Join_Paid_Order_Of_Answers()
         {
+            GDict host = Card("123456");
             Assert.That(RoomTexts.JoinPaid(Paid(10), "OFF", false, false, null).Kind, Is.EqualTo(RoomTapKind.Closed));
             Assert.That(RoomTexts.JoinPaid(Paid(10, 2), "", false, false, null).Note, Is.EqualTo("ROOM 123456 IS FULL"));
-            RoomTap nc = RoomTexts.JoinPaid(Paid(20), "", true, false, null);
+            RoomTap gone = RoomTexts.JoinPaid(Paid(20), "", false, false, null);
+            Assert.That(gone.Kind, Is.EqualTo(RoomTapKind.NoHost));
+            Assert.That(gone.Note, Is.EqualTo("ROOM 123456: ITS HOST IS OFFLINE OR PLAYS ANOTHER VERSION"));
+            Assert.That(RoomTexts.JoinPaid(Paid(20), "", true, false, null).Kind, Is.EqualTo(RoomTapKind.NoHost), "said before the coins: none are bought for it");
+            Assert.That(RoomTexts.JoinPaid(Paid(20, pw: true), "", false, false, null).Kind, Is.EqualTo(RoomTapKind.NoHost), "and before its password");
+            RoomTap nc = RoomTexts.JoinPaid(Paid(20), "", true, false, host);
             Assert.That(nc.Kind, Is.EqualTo(RoomTapKind.NotEnough));
             Assert.That(nc.Need, Is.EqualTo(20L));
             Assert.That(RoomTexts.JoinPaid(Paid(20), "", true, true, null).Kind, Is.EqualTo(RoomTapKind.Join), "the fee of this room is paid already");
             Assert.That(RoomTexts.JoinPaid(Paid(20), "", false, false, Card("123456", sv: 1)).Note,
                 Is.EqualTo("ROOM 123456: ITS HOST MUST UPDATE THE GAME FIRST (AN OLDER VERSION)"));
-            Assert.That(RoomTexts.JoinPaid(Paid(20, pw: true), "", false, false, null).Kind, Is.EqualTo(RoomTapKind.AskPin));
+            Assert.That(RoomTexts.JoinPaid(Paid(20, pw: true), "", false, false, host).Kind, Is.EqualTo(RoomTapKind.AskPin));
             Assert.That(RoomTexts.JoinPaid(Paid(20), "", false, false, Card("123456", pw: true)).Kind, Is.EqualTo(RoomTapKind.AskPin));
-            Assert.That(RoomTexts.JoinPaid(Paid(20), "", false, false, Card("654321", pw: true)).Kind, Is.EqualTo(RoomTapKind.Join), "another room's card is not this room's");
-            Assert.That(RoomTexts.JoinPaid(Paid(20), "", false, false, null).Kind, Is.EqualTo(RoomTapKind.Join));
+            Assert.That(RoomTexts.JoinPaid(Paid(20), "", false, false, Card("654321", pw: true)).Kind, Is.EqualTo(RoomTapKind.NoHost), "another room's card is not this room's");
+            Assert.That(RoomTexts.JoinPaid(Paid(20), "", false, false, host).Kind, Is.EqualTo(RoomTapKind.Join));
         }
 
         [Test]
@@ -474,13 +482,13 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.PAID_HELP, Does.Contain(" Every fee comes back if the match does not start or has no winner. VIEW DETAILS "));
             Assert.That(RoomTexts.HELP_FEE, Does.Contain("; every fee comes back if the match does not start or has no winner. Add coins "));
             Assert.That(RoomTexts.REFUND_NOTE, Is.EqualTo("No start, or no winner: every fee comes back."));
-            Assert.That(RoomTexts.FEE_RULES, Is.EqualTo(CoinsTexts.FEE_RULES).And.EndsWith(" Every fee comes back if the match does not start or has no winner."));
+            Assert.That(RoomTexts.FEE_RULES, Is.EqualTo(CoinsTexts.FEE_RULES).And.EndsWith(" Every fee comes back if the match does not start or has no winner. A side that leaves or stays offline for 30 seconds loses."));
         }
 
         [Test]
         public void Entry_Fee_Popup_Words()
         {
-            Assert.That(RoomTexts.FeeText(20), Is.EqualTo("ENTRY FEE 20 COINS. The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner."));
+            Assert.That(RoomTexts.FeeText(20), Is.EqualTo("ENTRY FEE 20 COINS. The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner. A side that leaves or stays offline for 30 seconds loses."));
             Assert.That(RoomTexts.FeeSplitText(20, 50, 20), Is.EqualTo(""));
             Assert.That(RoomTexts.FeeSplitText(20, -1, 0), Is.EqualTo(""), "the wallets are not known");
             Assert.That(RoomTexts.FeeSplitText(20, 5, 0), Is.EqualTo("You have no coins: the fee comes from your diamonds."));
@@ -527,6 +535,59 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(true, "READY: TAP START")));
         }
 
+        /// <summary>Not in Godot (Tools/ported_from/gap_away.txt): a player reads where the room's host is.</summary>
+        [Test]
+        public void Page_Status_While_The_Host_Is_In_Another_App()
+        {
+            RoomFacts f = Facts(host: false);
+            f.HostMayBeAway = true;
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(false, "THE HOST MAY BE IN ANOTHER APP")));
+            f.HostAway = true;
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(false, "THE HOST IS IN ANOTHER APP")));
+            f.Members = 1;
+            Assert.That(RoomTexts.Status(f).Text, Is.EqualTo("THE HOST IS IN ANOTHER APP"), "before who is missing");
+            f.Starting = true;
+            Assert.That(RoomTexts.Status(f).Text, Is.EqualTo("STARTING..."), "his START was heard");
+            f.Starting = false;
+            f.Online = false;
+            Assert.That(RoomTexts.Status(f).Text, Is.EqualTo("OFFLINE: RECONNECTING..."), "this phone hears nobody");
+            Assert.That(RoomTexts.AWAY, Is.EqualTo("AWAY"), "the mark on his seat");
+        }
+
+        /// <summary>Not in Godot (gap_away.txt): the host reads which players are away; the room can start, but START asks first.</summary>
+        [Test]
+        public void Page_Status_And_The_Question_While_Players_Are_Away()
+        {
+            RoomFacts f = Facts(2, true, 3);
+            f.Blue = 2;
+            f.Orange = 1;
+            f.Away.Add("CATHY");
+            Assert.That(RoomTexts.Status(f).Text, Is.EqualTo("THE SIDES ARE UNEVEN (2 VS 1): START WHEN READY"), "the sides come first");
+            f.Orange = 2;
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(true, "CATHY IS AWAY: WAIT, OR START WITHOUT THEM")));
+            Assert.That(RoomTexts.StartAwayTitle(f.Away), Is.EqualTo("START WITHOUT CATHY?"));
+            Assert.That(RoomTexts.StartAwayText(f.Away),
+                Is.EqualTo("CATHY is away and may miss the match. Wait until the AWAY mark goes, or tap their seat to KICK them."));
+            f.Away.Add("DAN");
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(true, "2 PLAYERS ARE AWAY: WAIT, OR START WITHOUT THEM")));
+            Assert.That(RoomTexts.StartAwayTitle(f.Away), Is.EqualTo("START WITHOUT 2 PLAYERS?"));
+            Assert.That(RoomTexts.StartAwayText(f.Away),
+                Is.EqualTo("2 players are away and may miss the match. Wait until their AWAY marks go, or tap a seat to KICK its player."));
+            Assert.That(RoomTexts.START_ANYWAY, Is.EqualTo("START ANYWAY"));
+            f.Members = 1;
+            Assert.That(RoomTexts.Status(f).Ok, Is.False, "what keeps the room from starting stands as ever");
+        }
+
+        /// <summary>Not in Godot (gap_away.txt): why perhaps nobody answers a join, in a room and in a team.</summary>
+        [Test]
+        public void Join_Texts_While_Nobody_Answers()
+        {
+            Assert.That(RoomTexts.JoinQuietText(false), Is.EqualTo("NO ANSWER YET. CHECK THE ID, OR ASK THE HOST TO OPEN THE GAME."), "its ID was typed");
+            Assert.That(RoomTexts.JoinQuietText(true), Is.EqualTo("NO ANSWER YET. THE HOST MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME."), "picked from the list");
+            Assert.That(RoomTexts.CODE_QUIET, Is.EqualTo("NO ANSWER YET. THE LEADER MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME."));
+            Assert.That((RoomTexts.JOIN_QUIET_CODE, RoomTexts.CHANGE_CODE), Is.EqualTo(("OR IS THE CODE WRONG?", "CHANGE CODE")));
+        }
+
         [Test]
         public void Page_Texts()
         {
@@ -569,6 +630,8 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.JoinStateText("in", "123456", true, true), Is.EqualTo("BACK TO ROOM 123456: ITS HOST IS FINISHING THE MATCH..."));
             Assert.That(RoomTexts.JoinStateText("in", "123456", false, true), Is.EqualTo("ROOM 123456 IS PLAYING A MATCH: WAITING FOR IT TO END..."));
             Assert.That(RoomTexts.JoinStateText("wrong", "123456", false, false), Is.EqualTo("WRONG PASSWORD FOR ROOM 123456"));
+            Assert.That(RoomTexts.HasPassword("123456"), Is.EqualTo("ROOM 123456 HAS A PASSWORD: ASK ITS HOST"));
+            Assert.That((RoomTexts.TYPE_PASSWORD, RoomTexts.TRY_PASSWORD), Is.EqualTo(("TYPE THE PASSWORD", "TRY ANOTHER PASSWORD")));
             Assert.That(RoomTexts.JoinStateText("full", "123456", false, false), Is.EqualTo("ROOM 123456 IS FULL"));
             Assert.That(RoomTexts.JoinStateText("none", "123456", false, false), Is.EqualTo("NO ROOM 123456 FOUND (OR ITS HOST LEFT)"));
             Assert.That(RoomTexts.JoinStateText("closed", "123456", false, false), Is.EqualTo("ROOM 123456 WAS CLOSED BY ITS HOST"));

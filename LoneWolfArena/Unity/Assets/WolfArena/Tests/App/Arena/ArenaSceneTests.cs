@@ -32,6 +32,15 @@ namespace WolfArena.App.Tests
     /// </summary>
     public class ArenaSceneTests
     {
+        // (recorded at the speeds of that day: these runs are played at them; the game's own: FighterSpeedsTests)
+        IDisposable speeds;
+
+        [OneTimeSetUp]
+        public void AtTheSpeedsOfTheRecording() => speeds = FighterMotion.Speeds(4.6, 5.5, 1.6, 0.7, 0.7);
+
+        [OneTimeTearDown]
+        public void BackToTheGamesSpeeds() => speeds.Dispose();
+
         /// <summary>The golden runs of one input each from a standstill: walk, run, sprint, crouch, prone, strafe, back.</summary>
         public static readonly string[] Inputs = { "walk", "run", "sprint", "crouch", "prone", "strafe_left", "run_back" };
 

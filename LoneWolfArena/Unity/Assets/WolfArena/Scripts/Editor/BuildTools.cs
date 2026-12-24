@@ -161,10 +161,12 @@ namespace WolfArena.EditorTools
                 // (before GoldenBuild, which gives the goldens APK its own package) The live-test build's accounts, set only
                 // by Tools/build_apk.sh --live-test through uwrun apk, make it the live-test build (ReleaseMode) [sp-release]; the
                 // file with a test world's address, set only by Tools/build_apk.sh --test-world the same way, the test-world build.
+                // A release names its grievance officer in the texts it shows (OfficerVariable).
                 var plan = ReleaseMode.Decide(File.Exists(ReleaseKeysFile), goldens, fast != null, development,
                     Environment.GetEnvironmentVariable(ReleaseMode.CodeVariable), Environment.GetEnvironmentVariable(ReleaseMode.NameVariable),
                     Environment.GetEnvironmentVariable(ReleaseMode.LiveTestVariable),
-                    ReleaseMode.TestWorldText(Environment.GetEnvironmentVariable(ReleaseMode.TestWorldVariable)));
+                    ReleaseMode.TestWorldText(Environment.GetEnvironmentVariable(ReleaseMode.TestWorldVariable)),
+                    ReleaseMode.OfficerName(Environment.GetEnvironmentVariable(ReleaseMode.OfficerVariable)));
                 string what = ", " + ReleaseMode.Apply(plan, stamp);
                 if (goldens)
                 {

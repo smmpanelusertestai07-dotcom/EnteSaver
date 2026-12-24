@@ -1,7 +1,8 @@
 // World lane: the Godot groups scripts/effects.gd impact_kind() reads (lanes/world.txt STEP 3): a node in the group
 // "metal" or "wood" (node.add_to_group) sounds so when a bullet hits it, whatever its name. Unity has no groups; a
-// GameObject carries this component instead, with the group's name. Nothing in the game puts a node in either group at
-// the pin (the map's colliders go by their names); the port keeps the rule for what a later port adds.
+// GameObject carries this component instead, with the group's name. The map's colliders of steel and of wood are in one
+// (MapKit.GroupColliders, MapBuilder.Ramp). In the Godot game none was, and they have no names either, so every bullet
+// sounded as on concrete there.
 using UnityEngine;
 
 namespace WolfArena.Game

@@ -1,0 +1,235 @@
+// The look of each map, one row a map: what its boxes, walls and floor are painted with, its light and its air, and how its
+// picture is coloured. Every value stands here once: MapBuilder paints the containers and barrels from the row and hangs its
+// lights, MapMaterials paints the hall, MapLook draws the sky's light, the haze and the picture; so a value is put back in one
+// place, and another map brings a row of its own (Of).
+// THE GAME'S OWN STYLE is working India in the monsoon: nine tenths of a picture are quiet (clay 8F8069, river green 6B7F70,
+// old cream CFC4AB, slate 6E787C, brick 96685A, bottle green 55695C), so the loudest thing in it is a fighter. Loud are only
+// flood teal 0FA69B (one's own side), vermilion E8452C (danger) and marigold F0A21C (rewards). Those are the colours the
+// PICTURE shows: one low warm sun stands under slate clouds, its side of a thing is warmer and lighter than the paint, the
+// other cooler and darker, and between the two the paint is what it is called (Tests/Game/World/MapStyleTests.cs works out
+// what each paint shows, on LOW and with the sun's own pass, and holds it).
+// Unity only: the Godot game's values and the reasons for the others are in Tools/ported_from/own_look.txt; the tests against
+// Godot's goldens build the map with the golden's own values as the row (Current).
+using System;
+using UnityEngine;
+
+namespace WolfArena.Game.World
+{
+    /// The sky's light (linear) on a surface, by how far up it looks: Side is what one that looks sideways gets, then the
+    /// terms of the height n.y of its normal and of its square, below the horizon and above it (WorldLighting.hlsl's
+    /// WorldAmbient, MapLook.Ambient).
+    public readonly struct SkyLight
+    {
+        public readonly Vector3 Side, Below1, Below2, Above1, Above2;
+
+        public SkyLight(Vector3 side, Vector3 below1, Vector3 below2, Vector3 above1, Vector3 above2)
+        {
+            Side = side;
+            Below1 = below1;
+            Below2 = below2;
+            Above1 = above1;
+            Above2 = above2;
+        }
+
+        /// The sky's light from what a surface gets that looks straight up, sideways and straight down, bent between them as a
+        /// sky bends it (most of the change is near the horizon).
+        public static SkyLight From(Vector3 up, Vector3 side, Vector3 down)
+        {
+            Vector3 above = (up - side) / 0.55f, below = (side - down) / 0.66f;
+            return new SkyLight(side, below, below * 0.34f, above, above * -0.45f);
+        }
+    }
+
+    public sealed class MapStyle
+    {
+        /// The first map's number (CARGO CAGE).
+        public const int CARGO_CAGE = 1;
+
+        // ---- the containers (MapBuilder.LayoutHalf says which stands where; the paint is the placement's colour)
+        /// River green, and the second half's lighter shade of it: the two containers at the centre, and one by the wall.
+        public Color BoxRiver, BoxRiver2;
+        public Color BoxBottle;
+        public Color BoxBrick;
+        /// Clay, and the second half's lighter shade of it: the walk-through containers.
+        public Color BoxClay, BoxClay2;
+        public Color BoxCream;
+        /// The barrels' paints, by the number the layout gives each.
+        public Color[] Barrels;
+
+        // ---- the hall (MapMaterials' library: the texture times this)
+        public Color Floor;
+        /// The walls in two tones: the lower part to a man's height, the upper part and the flat sheets over the doors.
+        public Color WallLower, WallUpper, Header;
+        public Color Truss, Purlin;
+        /// The columns, the doors' rails and the walls' ironwork; the windows' frames; the dark iron of the containers, the
+        /// forklift and the tank; the plates one walks up the ramps on.
+        public Color Steel, Frame, Iron, RampPlate;
+        /// The roof's sheets from below, and the light of their own that keeps them from being a dark lid.
+        public Color Roof, RoofGlow;
+        /// The roll-up doors; the tubes under the roof: their colour and how strong they shine.
+        public Color Shutter, Lamp;
+        public float LampEnergy;
+        /// What lies outside the windows (a picture in Art/Textures, MapMaterials.Window) and how light it is there; null: a white
+        /// glow, as in the Godot game.
+        public string WindowPicture;
+        public Color WindowLight = Color.white;
+        public Color Crate, CrateDark, Pallet, PalletDark, WoodFloor, WoodOpen;
+        /// The lines painted on the floor, the pipe along the walls, the fire cabinets, the forklift.
+        public Color FloorLine, Pipe, FireBox, Forklift;
+        /// The posts' light bands (the bollards', the tank's), and which of MapMaterials' paints the light bands at the foot of the
+        /// roll-up doors' rails have.
+        public Color Post;
+        public string DoorBand;
+        /// Which of them the beam over a start's mouth has.
+        public string GateBeam;
+        /// The plates beside the ramps: their picture, the metres one tile of it covers, and the paint over it.
+        public string RampSidePicture;
+        public Vector2 RampSideTile;
+        public Color RampSide;
+        /// Whether a plank lies slantwise across each side of a crate.
+        public bool CrateBraces;
+        /// The hall's number, painted on its shutters and walls: the colour of the paint, times the old cream of the floor marks'
+        /// picture, whose right half it is (floor_hatch.png); null: no number. And how much of that picture a frame on the floor
+        /// is: its left half (all of it in the Godot game's, which has no number).
+        public Color? NumberPaint;
+        public Vector2 HatchPart = new Vector2(0.5f, 1f);
+
+        // ---- the two starts while they are closed (WorldBarrier.shader; colours in sRGB, light added to what is behind)
+        /// The curtain across a start's mouth; how strong it is: everywhere, in level bands, in an upright grid, at its foot; and
+        /// how strong it drifts about.
+        public Color GateCurtain;
+        public Vector4 GateCurtainAmount;
+        public float GateDrift;
+        /// The line on the floor under it; how strong it is: all of it, its middle; and how much of that comes and goes.
+        public Color GateLine;
+        public Vector4 GateLineAmount;
+        /// The air inside a start: its colour, and how thick it is (alpha).
+        public Color GateAir;
+
+        // ---- the light (MapBuilder; the rotations in degrees as the Godot game writes a DirectionalLight3D's, colours in sRGB)
+        /// The sun: x how far down it shines, y its way round; its colour; its strength; and how many times as strong it is on
+        /// LOW, which adds it to the rest of the light before the picture is made. (From MEDIUM up it is drawn in a pass of its
+        /// own, which shows the same strength much brighter, and it casts shadows.)
+        public Vector3 SunDegrees;
+        public Color SunColor;
+        public float SunEnergy, SunLow;
+        /// Whether the sun reaches the walls.
+        public bool WallsLit;
+        /// The weak light from the other side: what the far wall throws back.
+        public Vector3 FillDegrees;
+        public Color FillColor;
+        public float FillEnergy;
+        /// How much of its highlight the fill gives (Godot's light_specular). 0: none, and the shaders leave the sum out.
+        public float FillSpecular;
+        /// The sky's light, and how many times as strong it is on LOW.
+        public SkyLight Sky;
+        public float SkyLow;
+
+        // ---- the air and what is behind everything (MapLook; sRGB)
+        /// The haze: its colour, the metres from the camera where it begins and where it is thickest, and how much of the
+        /// picture it is there (0..1). The top-down map has none (WorldLook.hlsl).
+        public Color Haze;
+        public float HazeBegin, HazeEnd, HazeMost;
+        public Color SkyTop, SkyHorizon, GroundHorizon, GroundBottom;
+
+        // ---- the picture (MapLook)
+        /// The strength of the picture's colours (1: as the light makes them).
+        public float Saturation;
+
+        /// CARGO CAGE.
+        static readonly MapStyle CargoCage = new MapStyle
+        {
+            BoxRiver = Hex("6b7f70"),
+            BoxRiver2 = Hex("788b7d"),
+            BoxBottle = Hex("5f7466"),
+            BoxBrick = Hex("96685a"),
+            BoxClay = Hex("8f8069"),
+            BoxClay2 = Hex("998a73"),
+            BoxCream = Hex("a89e88"),
+            Barrels = new[] { Hex("6e787c"), Hex("96685a"), Hex("a89e88"), Hex("6e787c"), Hex("5f7466") },
+            Floor = new Color(0.82f, 0.79f, 0.74f),
+            WallLower = Hex("728777"),
+            WallUpper = Hex("b5ab95"),
+            Header = Hex("b5ab95"),
+            Truss = Hex("6e5a4c"),
+            Purlin = Hex("5c4b40"),
+            Steel = Hex("6e7d76"),
+            Frame = Hex("4b5852"),
+            Iron = Hex("6e7d76"),
+            RampPlate = new Color(1.25f, 1.24f, 1.16f),
+            Roof = new Color(0.62f, 0.66f, 0.66f),
+            RoofGlow = new Color(0.24f, 0.26f, 0.26f),
+            Shutter = new Color(0.64f, 0.67f, 0.66f),
+            Lamp = new Color(1f, 0.93f, 0.80f),
+            LampEnergy = 1.6f,
+            WindowPicture = "window_view",
+            WindowLight = new Color(1.2f, 1.2f, 1.2f),
+            Crate = new Color(1.09f, 1.26f, 1.48f),
+            CrateDark = new Color(0.94f, 1.07f, 1.24f),
+            Pallet = new Color(1.11f, 1.29f, 1.52f),
+            PalletDark = new Color(0.96f, 1.11f, 1.30f),
+            WoodFloor = new Color(0.83f, 0.97f, 1.24f),
+            WoodOpen = new Color(0.83f, 0.97f, 1.24f),
+            FloorLine = Hex("d8cdb4"),
+            Pipe = Hex("7f574b"),
+            FireBox = Hex("985446"),
+            Forklift = Hex("5f7164"),
+            Post = Hex("c4b9a1"),
+            DoorBand = "black",
+            GateBeam = "hazard_box",
+            RampSidePicture = "metal_painted",
+            RampSideTile = new Vector2(2f, 2f),
+            RampSide = Hex("b9ae97"),
+            CrateBraces = false,
+            NumberPaint = new Color(0.40f, 0.525f, 0.53f),       // bottle green
+            GateCurtain = Hex("e3efe8"),
+            GateCurtainAmount = new Vector4(0.10f, 0f, 0f, 0.42f),
+            GateDrift = 0.12f,
+            GateLine = Hex("0fa69b"),
+            GateLineAmount = new Vector4(0.25f, 0.75f, 0.12f, 0f),
+            GateAir = new Color(0.84f, 0.90f, 0.86f, 0.06f),
+            SunDegrees = new Vector3(-35f, -36f, 0f),
+            SunColor = new Color(1f, 0.86f, 0.68f),
+            SunEnergy = 0.5f,
+            SunLow = 2.5f,
+            WallsLit = true,
+            FillDegrees = new Vector3(-22f, 144f, 0f),
+            FillColor = new Color(0.80f, 0.90f, 1f),
+            FillEnergy = 0.30f,
+            FillSpecular = 0f,
+            Sky = SkyLight.From(new Vector3(0.72f, 0.79f, 0.84f), new Vector3(0.60f, 0.65f, 0.65f), new Vector3(0.43f, 0.40f, 0.34f)),
+            SkyLow = 1.2f,
+            Haze = Hex("b9bfae"),
+            HazeBegin = 20f,
+            HazeEnd = 60f,
+            HazeMost = 0.45f,
+            SkyTop = Hex("7c878c"),
+            SkyHorizon = Hex("c9c8b8"),
+            GroundHorizon = Hex("8f8b7c"),
+            GroundBottom = Hex("6b675b"),
+            Saturation = 1.05f,
+        };
+
+        static MapStyle current;
+
+        /// The row of a map by its number. A map without a row of its own is painted as the first one.
+        public static MapStyle Of(int map)
+        {
+            switch (map)
+            {
+                default: return CargoCage;
+            }
+        }
+
+        /// The row the next map is built with: set it to Of(the map's number) before the map is built (MapBuilder and
+        /// MapMaterials read it as they make the map, MapLook as the map turns its look on). The first map's until then.
+        public static MapStyle Current
+        {
+            get => current ?? (current = Of(CARGO_CAGE));
+            set => current = value;
+        }
+
+        static Color Hex(string rrggbb) => new Color(Convert.ToInt32(rrggbb.Substring(0, 2), 16) / 255f,
+            Convert.ToInt32(rrggbb.Substring(2, 2), 16) / 255f, Convert.ToInt32(rrggbb.Substring(4, 2), 16) / 255f, 1f);
+    }
+}

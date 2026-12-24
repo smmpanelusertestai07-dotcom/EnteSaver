@@ -1,7 +1,9 @@
 // Social lane: PROFILE in the lobby and another player's card (scripts/lobby_profile.gd on main). PROFILE is a
 // full-screen layer ("Profile") over the lobby: vertical tabs on the left (CAREER, HISTORY, NAME CARD, BLOCKED), the
 // open tab in the middle, this player's name card on the right (banner, picture, name with EDIT, level with its XP
-// bar, PLAYER ID with COPY, the signature with EDIT, the outfit, PLAYING SINCE). The player card (OpenPlayer) is
+// bar, PLAYER ID with COPY, the signature with EDIT, PLAYING SINCE). Not as Godot, where it stands on a blurred picture of the
+// lobby: the yard shines through, and beside CAREER's words the player's own figure stands in what he wears (ProfileFigure),
+// so the name card has no line for the outfit. The player card (OpenPlayer) is
 // another player's name card in a popup: their banner, picture, name, level, FRIEND / BLOCKED, online now or when
 // last seen, ID with COPY, CHAT (a friend), the outfit, the signature, their CAREER (or that they hide it: SHOW MY
 // CAREER), and DUEL 1 VS 1, ADD FRIEND / REQUEST SENT / REMOVE FRIEND, BLOCK / UNBLOCK (asked first). Its X and back
@@ -10,6 +12,7 @@
 // (ReportHooks.CanReport), the REPORT sheet over the card, "card", or "history" with the match's time when the card came
 // from a HISTORY row; Android back closes the sheet first.
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
@@ -27,6 +30,7 @@ namespace WolfArena.UI
         public const string BLOCKED_LINE = "BLOCKED: THEIR CHALLENGES AND FRIEND REQUESTS ARE IGNORED";
         const float COPIED_S = 1.5f;
         const float FOCUS_S = 0.2f;
+        const float COUNT_W = 58f;       // a number of BY MODE with its caption (px)
 
         static readonly PolyCanvas canvas = new PolyCanvas();          // the draw callbacks' scratch (one thread)
         static readonly string[] BR = { "br" };
@@ -39,6 +43,13 @@ namespace WolfArena.UI
         UiBox list;
         UiBox cardBox;
         float cardW = 384f;
+        // CAREER, this game's own: the words' width and the page's (px), the part of the screen between the words and the name card,
+        // where this player's own figure is seen (shares of its width), the lobby's stage he stands on (null: none), and the page's
+        // dark ground beside him and, on another tab, over him
+        float words = SocialTexts.WORDS_MIN, width = 1280f;
+        Vector2 seen;
+        IFigureStage figure;
+        VisualElement beside, over;
         float scrollBack = -1f;
         string playerId = "";
         string playerBack = "";
@@ -89,6 +100,17 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- the PROFILE layer
 
+        /// <summary>A dark ground over the whole page: how dark at which share of its width.</summary>
+        static UiTextureRect Ground(params (float at, float dark)[] stops)
+        {
+            var ink = new (float, Color)[stops.Length];
+            for (int i = 0; i < stops.Length; i++)
+                ink[i] = (stops[i].at, new Color(0.03f, 0.03f, 0.04f, stops[i].dark));
+            var ground = UiKit.GradientRect(ink, true);
+            UiKit.FullRect(ground);
+            return ground;
+        }
+
         /// <summary>open: PROFILE on a tab (a key of PROFILE_TABS); open already, it switches to that tab.</summary>
         public void Open(string startTab = "career")
         {
@@ -103,11 +125,21 @@ namespace WolfArena.UI
             UiLayout.SetMouseFilter(Layer, UiLayout.MOUSE_FILTER_STOP);
             Dialogs.Root.Add(Layer);
             s.Env.ShowLobby?.Invoke(false);
-            // the lobby blurred behind the page (plain at LOW graphics), then the page's dark ramp over it
-            Layer.Add(UiKit.FullRect(UiKit.BlurShade(0.8f)));
-            var shade = UiKit.GradientRect(new[] { (0f, new Color(0.035f, 0.035f, 0.045f, 0.9f)),
-                (0.55f, new Color(0.045f, 0.042f, 0.045f, 0.78f)), (1f, new Color(0.075f, 0.058f, 0.045f, 0.72f)) }, true);
-            Layer.Add(UiKit.FullRect(shade));
+            // The name card is about 30 % of the width. Before it the yard shines through, as under WARDROBE, and this player's own
+            // figure stands there beside CAREER's words; another tab gets the whole rest (at least 590 px), dark.
+            float vw = s.Env.ViewportWidth != null ? s.Env.ViewportWidth() : 1280f;
+            cardW = Mathf.Clamp((float)GMath.Roundf(vw * 0.3f), 384f, 460f);
+            float cardLeft = vw - SocialTexts.MARGIN - cardW;
+            words = SocialTexts.WordsWidth(cardLeft);
+            width = vw;
+            seen = new Vector2(SocialTexts.WORDS_LEFT + words, cardLeft) / vw;
+            // (soft edges beside him; nothing shines through at the screen's right edge, where the arrow to the friends waits)
+            beside = Ground((0f, 0.94f), (seen.x - 80f / vw, 0.9f), (seen.x - 10f / vw, 0.5f), (seen.x + 50f / vw, 0f),
+                (seen.y - 40f / vw, 0f), (seen.y, 0.5f), (seen.y + 40f / vw, 0.86f), (1f, 1f));
+            over = Ground((0f, 0.97f), (1f, 1f));
+            Layer.Add(beside);
+            Layer.Add(over);
+            figure = Dialogs.Root is Lobby lobby ? ProfileFigure.Of?.Invoke(lobby) : null;
             // the page frame's corner as on FRIENDS: the X box in the corner, PROFILE right-aligned beside it
             var (closeB, _) = SocialDialogs.PageCorner(Layer, "PROFILE", Close);
             closeB.name = "ProfileClose";
@@ -119,12 +151,7 @@ namespace WolfArena.UI
             Layer.Add(tabs);
             foreach (string[] t in SocialTexts.PROFILE_TABS)
                 tabs.AddChild(TabButton(t[0], t[1]));
-            // The name card is about 30 % of the width; the open tab gets the rest (at least 590 px).
-            float vw = s.Env.ViewportWidth != null ? s.Env.ViewportWidth() : 1280f;
-            cardW = Mathf.Clamp((float)GMath.Roundf(vw * 0.3f), 384f, 460f);
             scroll = new UiScroll { name = "ProfileBody" };
-            UiKit.Anchor(scroll, 0f, 0f, 1f, 1f, SocialTexts.MARGIN + SocialTexts.TAB_W + 24f, SocialTexts.TOP,
-                -(SocialTexts.MARGIN + cardW + 24f), -20f);
             UiKit.StyleScroll(scroll);
             Layer.Add(scroll);
             list = SocialKit.VBox(10);
@@ -152,6 +179,10 @@ namespace WolfArena.UI
                 scroll = null;
                 list = null;
                 cardBox = null;
+                beside = over = null;
+                figure?.LeaveFigure();
+                figure = null;
+                ProfileFigure.Across = Vector2.zero;
             }
             s.Env.ShowLobby?.Invoke(true);
             s.Env.PlayerCardChanged?.Invoke();
@@ -166,6 +197,8 @@ namespace WolfArena.UI
         /// BLOCKED or a player card opened from PROFILE shows.</summary>
         public void Process(double delta)
         {
+            if (Layer != null)
+                figure?.ShowFigure((seen.x + seen.y) * 0.5f);
             if (Layer != null && cardBox != null && CardChanged())
                 BuildCard();
             if (scrollBack >= 0f && scroll != null)
@@ -271,6 +304,12 @@ namespace WolfArena.UI
                 if (Layer.Q<UiButton>("ProfileTab_" + t[0]) is UiButton b)
                     StyleTab(b, t[0] == Tab);
             }
+            bool career = Tab == "career";
+            UiKit.Anchor(scroll, 0f, 0f, 1f, 1f, SocialTexts.WORDS_LEFT, SocialTexts.TOP,
+                career ? SocialTexts.WORDS_LEFT + words - width : -(SocialTexts.MARGIN + cardW + 24f), -20f);
+            UiLayout.SetVisible(beside, career);
+            UiLayout.SetVisible(over, !career);
+            ProfileFigure.Across = career ? seen : Vector2.zero;
             list.Clear();
             scroll.ScrollVertical = 0f;
             scrollBack = keepScroll && was > 0f ? was : -1f;
@@ -329,11 +368,11 @@ namespace WolfArena.UI
         {
             GDict p = Game.Profile;
             list.AddChild(HeadRow("TOTALS", "EVERY COUNTED MATCH"));
-            var grid = new UiGrid { name = "Career", Columns = 2, HSeparation = 12, VSeparation = 6 };
+            var grid = new UiGrid { name = "Career", Columns = 2, HSeparation = 8, VSeparation = 6 };
             list.AddChild(grid);
             foreach (string[] st in SocialTexts.CareerStats(p))
                 grid.AddChild(StatPlate(st[0], st[1], st[2]));
-            list.AddChild(UiKit.Spacer(4f));
+            list.AddChild(UiKit.Spacer(2f));
             list.AddChild(HeadRow("BY MODE", "MATCHES, WINS AND KILLS"));
             foreach (string m in GameState.RECORD_MODES.Keys)
                 list.AddChild(ModePlate(m, SocialTexts.ModeStats(p, m)));
@@ -342,18 +381,15 @@ namespace WolfArena.UI
         static UiPanel StatPlate(string key, string caption, string value)
         {
             var plate = new UiPanel();
-            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.05f), 6, 0, null, 14f, BR);
+            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.05f), 6, 0, null, 10f, BR);
             st.ContentMarginTop = 3f;
-            st.ContentMarginBottom = 3f;
+            st.ContentMarginBottom = 2f;
             plate.AddThemeStyleboxOverride("panel", st);
             UiLayout.SetSizeFlagsHorizontal(plate, UiLayout.SIZE_EXPAND_FILL);
-            UiLayout.SetCustomMinimumSize(plate, new Vector2(0f, 42f));
-            var h = SocialKit.HBox(10);
+            UiLayout.SetCustomMinimumSize(plate, new Vector2(0f, 46f));
+            var h = SocialKit.VBox(-5);
             plate.Add(h);
-            var cap = UiKit.Label(caption, 16, UiKit.TEXT_DIM, "bold");
-            UiLayout.SetSizeFlagsHorizontal(cap, UiLayout.SIZE_EXPAND_FILL);
-            cap.style.unityTextAlign = TextAnchor.MiddleLeft;
-            h.AddChild(cap);
+            h.AddChild(UiKit.Label(caption, 13, UiKit.TEXT_DIM, "bold"));
             bool rate = key == "win_rate" || key == "kd" || key == "headshot_rate" || key == "accuracy";
             var val = UiKit.Label(value, 24, value == "-" ? UiKit.TEXT_DIM : (rate ? UiKit.ACCENT : UiKit.TEXT), "number");
             val.name = "Career_" + key;
@@ -371,16 +407,17 @@ namespace WolfArena.UI
             st.BorderWidthLeft = 4;
             st.BorderColor = UiKit.AMBER;
             plate.AddThemeStyleboxOverride("panel", st);
-            var h = SocialKit.HBox(10);
+            var h = SocialKit.HBox(4);
             plate.Add(h);
-            var title = UiKit.Label(Game.ModeName(m), 25, UiKit.AMBER, "heavy");
+            string called = Game.ModeName(m);
+            var title = UiKit.Label(called, FitSize(called, "heavy", 22, 15, words - 3f * COUNT_W - 44f), UiKit.AMBER, "heavy");
             UiLayout.SetSizeFlagsHorizontal(title, UiLayout.SIZE_EXPAND_FILL);
             title.style.unityTextAlign = TextAnchor.MiddleLeft;
             h.AddChild(title);
             foreach (var (k, word, node) in new[] { ("matches", "MATCHES", "Matches"), ("wins", "WINS", "Wins"), ("kills", "KILLS", "Kills") })
             {
                 var v = SocialKit.VBox(-4);
-                UiLayout.SetCustomMinimumSize(v, new Vector2(88f, 0f));
+                UiLayout.SetCustomMinimumSize(v, new Vector2(COUNT_W, 0f));
                 var num = UiKit.Label(SocialTexts.Thousands(SocialTexts.Num(n.Get(k, 0L), 0)), 24, UiKit.TEXT, "number");
                 num.name = node;
                 num.style.unityTextAlign = TextAnchor.UpperCenter;
@@ -622,7 +659,7 @@ namespace WolfArena.UI
                 var tile = new Rect(0f, 0f, w, w);
                 canvas.DrawRect(tile, new Color(0.075f, 0.075f, 0.085f, 0.95f));
                 SocialKit.DrawAvatar(canvas, art, new Rect(4f, 4f, w - 8f, w - 8f));
-                if (GV.Str(Game.Profile.Get("avatar", "")) == avatar)
+                if (GameState.ShownAvatar(GV.Str(Game.Profile.Get("avatar", ""))) == avatar)
                 {
                     canvas.DrawRect(new Rect(new Vector2(1.5f, 1.5f), tile.size - new Vector2(3f, 3f)), UiKit.ACCENT, false, 3f);
                     UiKit.DrawTickCorner(canvas, tile.size, 26f);
@@ -653,7 +690,7 @@ namespace WolfArena.UI
         void PaintPicked(UiButton b)
         {
             if (UiKit.Child(b, "AvatarName") is Label l)
-                l.style.color = b.name == "Avatar_" + GV.Str(Game.Profile.Get("avatar", "")) ? UiKit.TEXT : UiKit.TEXT_DIM;
+                l.style.color = b.name == "Avatar_" + GameState.ShownAvatar(GV.Str(Game.Profile.Get("avatar", ""))) ? UiKit.TEXT : UiKit.TEXT_DIM;
         }
 
         /// <summary>_after_card_change: a banner or picture was picked: the pickers, the name card and the lobby's player
@@ -678,41 +715,65 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- BLOCKED
 
+        /// <summary>The blocked players, then [Unity only: Godot forgets a mute at its end] the muted ones.</summary>
         void FillBlocked()
         {
-            var blocked = SocialTexts.Items(Game.Profile, "blocked");
             blockedShown = BlockedKey();
+            var blocked = SocialTexts.Items(Game.Profile, "blocked");
             list.AddChild(HeadRow("BLOCKED PLAYERS", GStr.Format("%d OF %d", blocked.Count, GameState.MAX_BLOCKED)));
             list.AddChild(SocialKit.Wrapped(SocialTexts.BLOCKED_NOTE, 16, UiKit.TEXT_DIM, "semi", 300f));
             if (blocked.Count == 0)
-            {
                 list.AddChild(EmptyPlate("BlockedEmpty", SocialTexts.NO_BLOCKED, SocialTexts.NO_BLOCKED_TEXT));
-                return;
-            }
-            for (int i = blocked.Count - 1; i >= 0; i--)          // the latest block first
+            ListPlayers(blocked, "BlockedRow_", "UNBLOCK", "Unblock_", AskUnblockListed);
+
+            var muted = SocialTexts.Items(Game.Profile, "muted");
+            list.AddChild(HeadRow("MUTED PLAYERS", GStr.Format("%d OF %d", muted.Count, GameState.MAX_MUTED)));
+            list.AddChild(SocialKit.Wrapped(SocialTexts.MUTED_NOTE, 16, UiKit.TEXT_DIM, "semi", 300f));
+            if (muted.Count == 0)
+                list.AddChild(EmptyPlate("MutedEmpty", SocialTexts.NO_MUTED, SocialTexts.NO_MUTED_TEXT));
+            ListPlayers(muted, "MutedRow_", "UNMUTE", "Unmute_", (id, who) =>
             {
-                string id = blocked[i] is GDict e ? GV.Str(e.Get("id", "")) : "";
+                VoiceButtons.Voice.SetMuted(id, false);
+                ShowTab("blocked", true);
+            });
+        }
+
+        /// <summary>A row for each of `players`, the latest first: their name, which opens their card, and `button`, which
+        /// lifts it (`lift`: the id and the label).</summary>
+        void ListPlayers(IList players, string rowName, string button, string buttonName, Action<string, string> lift)
+        {
+            for (int i = players.Count - 1; i >= 0; i--)
+            {
+                var e = players[i] as GDict;
+                string id = e != null ? GV.Str(e.Get("id", "")) : "";
                 string code = SocialTexts.FriendCode(id);
                 var row = SocialKit.HBox(12);
-                row.name = "BlockedRow_" + code;
-                string label = SocialTexts.WhoLabel(id, Game, Link);
+                row.name = rowName + code;
+                string label = SocialTexts.WhoLabel(id, Game, Link, e);
                 var nb = SocialKit.PlayerButton(id, label);
                 nb.Pressed += () => OpenPlayer(id, "");
                 row.AddChild(nb);
-                var un = UiKit.Button("UNBLOCK", 19, "light", new Vector2(170f, 56f));
-                un.name = "Unblock_" + code;
-                un.Pressed += () => AskUnblockListed(id, label);
+                var un = UiKit.Button(button, 19, "light", new Vector2(170f, 56f));
+                un.name = buttonName + code;
+                un.Pressed += () => lift(id, label);
                 row.AddChild(un);
                 list.AddChild(row);
             }
         }
 
-        /// <summary>_blocked_key: what BLOCKED shows, in one string: the blocks and the names known for them.</summary>
+        /// <summary>_blocked_key: what BLOCKED shows, in one string: the blocks and mutes, and the names known for them.</summary>
         string BlockedKey()
         {
             var parts = new List<string>();
-            foreach (object o in SocialTexts.Items(Game.Profile, "blocked"))
-                parts.Add(SocialTexts.WhoLabel(o is GDict e ? GV.Str(e.Get("id", "")) : "", Game, Link));
+            foreach (string k in new[] { "blocked", "muted" })
+            {
+                foreach (object o in SocialTexts.Items(Game.Profile, k))
+                {
+                    var e = o as GDict;
+                    parts.Add(SocialTexts.WhoLabel(e != null ? GV.Str(e.Get("id", "")) : "", Game, Link, e));
+                }
+                parts.Add(k);
+            }
             return string.Join("|", parts);
         }
 
@@ -802,13 +863,12 @@ namespace WolfArena.UI
             edit.name = "CardEditSignature";
             edit.Pressed += EditSignature;
             sigRow.AddChild(edit);
-            string outfit = SocialTexts.OutfitId(GV.Str(p.Get("bundle", "")));
-            v.AddChild(Field("OUTFIT", SocialTexts.OutfitName(outfit), 20, "bold", SocialTexts.OutfitColor(outfit), "CardOutfit"));
             var since = UiKit.Label(SocialTexts.SinceText(SocialTexts.Num(p.Get("created", 0L), 0), s.Env.Now(), s.Env.Bias()), 15, UiKit.TEXT_DIM, "bold");
             since.name = "CardSince";
             v.AddChild(since);
             cardBox.AddChild(UiKit.Spacer(10f));
-            cardBox.AddChild(SocialKit.Wrapped("Other players see this name card. Your career and history stay on this phone.", 15,
+            // (Godot says that the career stays on this phone: Tools/ported_from/gap_social.txt)
+            cardBox.AddChild(SocialKit.Wrapped("Other players see this name card, and your career unless you turn SHOW MY CAREER off.", 15,
                 UiKit.TEXT_DIM, "semi", cardW));
         }
 
@@ -1002,7 +1062,7 @@ namespace WolfArena.UI
                 head.Add(bar);
                 return head;
             }
-            foreach (var (word, bg, fg, on) in new[] { ("FRIEND", UiKit.ACCENT, UiKit.INK, friend), ("BLOCKED", UiKit.BAD, UiKit.TEXT, blocked) })
+            foreach (var (word, bg, fg, on) in new[] { ("FRIEND", UiKit.ACCENT, UiKit.INK, friend), ("BLOCKED", UiKit.DANGER_FILL, UiKit.TEXT, blocked) })
             {
                 if (!on)
                     continue;

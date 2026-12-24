@@ -708,7 +708,8 @@ export class MatchRoom {
     let resumed = false;
     try {
       this._players(s);
-      if (s.v === PERSIST.V && s.room === this.id && (s.restarts | 0) < PERSIST.RESTARTS && now - s.savedAt <= PERSIST.RESUME_MS) {
+      if (s.v === PERSIST.V && s.room === this.id && this.numbers === NUMBERS_V && (s.restarts | 0) < PERSIST.RESTARTS
+        && now - s.savedAt <= PERSIST.RESUME_MS) {
         this._resume(s, now);
         resumed = true;
       }
@@ -717,6 +718,7 @@ export class MatchRoom {
     }
     this.restarts = (s.restarts | 0) + 1;
     if (!resumed) {
+      this.numbers = NUMBERS_V;     // (a phone with the numbers before is told to update)
       this.zero = now - (this.tick * 1000) / TICK_HZ;
       this._tooLate();
     }

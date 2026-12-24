@@ -3,35 +3,70 @@ using UnityEngine;
 namespace WolfArena.UI
 {
     /// <summary>
-    /// The game's colours: scripts/ui.gd's tokens (design/STYLE_SPEC.txt section 6), the same numbers.
-    /// Godot's and Unity's UI colours are both given in sRGB, so equal numbers look the same.
+    /// The game's colours (design/STYLE_SPEC.txt): a flooded evening. Almost everything is quiet, ink water, wet clay, old cream;
+    /// three colours may be loud and each has one meaning: teal is us and everything that can be pressed, vermilion is danger,
+    /// marigold is a reward. Every text on every ground it is used on reaches a contrast of 4.5 (PaletteTests measures the pairs):
+    /// a small phone in the sun has to be readable.
+    /// The numbers are sRGB, as UI Toolkit takes them. The game's first look came from scripts/ui.gd; which of its colours became
+    /// which is in Tools/ported_from/look.txt.
     /// </summary>
     public static class Palette
     {
-        public static readonly Color Accent = new Color(0.976f, 0.749f, 0.024f);         // main yellow (#F9BF06)
-        public static readonly Color AccentEdge = new Color(0.737f, 0.51f, 0.0f);        // its darker lower edge (#BC8200)
-        public static readonly Color Gold = new Color(0.965f, 0.71f, 0.0f);              // victory gold
-        public static readonly Color Amber = new Color(0.89f, 0.667f, 0.16f);            // casual mode names
+        // --- the loud ones
+        /// <summary>Flood teal: the main button, what is chosen, what is ours. Words on it are Ink.</summary>
+        public static readonly Color Accent = Rgb(0x0F, 0xA6, 0x9B);
+        /// <summary>Its darker foot: the lower edge of a teal plate.</summary>
+        public static readonly Color AccentEdge = Rgb(0x0A, 0x6F, 0x68);
+        /// <summary>The same teal in light: thin lines and small words on dark (Accent is too dark for words on a card).</summary>
+        public static readonly Color AccentLine = Rgb(0x3F, 0xE0, 0xC5);
+        /// <summary>Marigold: a small mark of a reward (coins, a level up, a victory). Never a button, a tab, a frame or a headline.</summary>
+        public static readonly Color Gold = Rgb(0xF0, 0xA2, 0x1C);
+        /// <summary>Its darker rim: the edge and the mark of a coin.</summary>
+        public static readonly Color GoldEdge = Rgb(0xA8, 0x66, 0x0A);
+        /// <summary>Vermilion: danger. For marks, bars and lines; words on it do not read (DangerFill).</summary>
+        public static readonly Color Danger = Rgb(0xE8, 0x45, 0x2C);
+        /// <summary>The same, deeper: the ground of a button or badge with light words on it.</summary>
+        public static readonly Color DangerFill = Rgb(0xB1, 0x2F, 0x1A);
+        /// <summary>The same, lighter: words that say what went wrong.</summary>
+        public static readonly Color Bad = Rgb(0xFF, 0x7D, 0x66);
+
+        // --- the two sides of a match
         public static readonly Color Blue = new Color(0.106f, 0.569f, 0.851f);           // own side
         public static readonly Color Orange = new Color(0.875f, 0.447f, 0.216f);         // enemy side
-        public static readonly Color Ink = new Color(0.07f, 0.065f, 0.05f);              // text on yellow / light buttons
-        public static readonly Color Panel = new Color(0.067f, 0.059f, 0.071f, 0.9f);    // near-black translucent panels (#110F12)
-        public static readonly Color Row = new Color(0.13f, 0.094f, 0.114f, 0.62f);      // list and setting rows (#21181D, translucent)
-        public static readonly Color Light = new Color(0.847f, 0.847f, 0.847f);          // secondary buttons (#D8D8D8)
-        public static readonly Color TabDark = new Color(0.059f, 0.031f, 0.063f, 0.92f); // side tabs and page columns (#0F0810)
-        public static readonly Color PageTop = new Color(0.122f, 0.094f, 0.125f);        // full pages: a dark purple-brown ramp (#1F1820 ..
-        public static readonly Color PageBottom = new Color(0.2f, 0.15f, 0.27f);         // .. #33264A)
-        public static readonly Color ChatBg = new Color(0.086f, 0.055f, 0.098f);         // the chat panel (#160E19)
-        public static readonly Color Bubble = new Color(0.078f, 0.071f, 0.082f);         // a chat message bubble (#141215)
-        public static readonly Color StatusOn = new Color(1.0f, 0.71f, 0.13f);           // ONLINE / IN A MATCH in player lists
-        public static readonly Color Text = new Color(0.97f, 0.97f, 0.96f);
-        public static readonly Color TextDim = new Color(0.64f, 0.64f, 0.66f);
-        public static readonly Color Bad = new Color(0.95f, 0.30f, 0.24f);
+
+        // --- the quiet ones
+        /// <summary>Ink: the pages, and the words on teal and on cream.</summary>
+        public static readonly Color Ink = Rgb(0x0E, 0x23, 0x29);
+        /// <summary>A full page: ink above, a little deeper below.</summary>
+        public static readonly Color PageTop = Ink;
+        public static readonly Color PageBottom = Rgb(0x0A, 0x1A, 0x1F);
+        /// <summary>A card, a dark button, the chosen tab.</summary>
+        public static readonly Color Card = Rgb(0x0E, 0x3B, 0x43);
+        /// <summary>The plate of a popup, over the game or the lobby.</summary>
+        public static readonly Color Panel = Rgb(0x0E, 0x23, 0x29, 0.9f);
+        /// <summary>List and setting rows on a page.</summary>
+        public static readonly Color Row = Rgb(0x0E, 0x34, 0x3B, 0.62f);
+        /// <summary>Side tabs and page columns.</summary>
+        public static readonly Color TabDark = Rgb(0x0A, 0x1B, 0x20, 0.92f);
+        /// <summary>The chat panel and a message in it.</summary>
+        public static readonly Color ChatBg = Rgb(0x0B, 0x1C, 0x21);
+        public static readonly Color Bubble = Rgb(0x0E, 0x2A, 0x31);
+        /// <summary>Secondary buttons and the chosen part of a choice: worn cream enamel, words in Ink.</summary>
+        public static readonly Color Light = Rgb(0xE3, 0xDA, 0xC5);
+        /// <summary>Text: cream, not white. TextDim: what is less important.</summary>
+        public static readonly Color Text = Rgb(0xF3, 0xEB, 0xD8);
+        public static readonly Color TextDim = Rgb(0xA9, 0xB3, 0xAE);
+        /// <summary>A mode's name on the loading and profile pages: old cream.</summary>
+        public static readonly Color Amber = Rgb(0xCF, 0xC4, 0xAB);
+        /// <summary>ONLINE and IN A MATCH in the lists of players.</summary>
+        public static readonly Color StatusOn = AccentLine;
 
         /// <summary>The boot screen's background (project.godot boot_splash/bg_color).</summary>
         public static readonly Color BootBackground = new Color(0.05f, 0.05f, 0.07f);
 
         /// <summary>The clear colour behind everything (project.godot environment/defaults/default_clear_color).</summary>
         public static readonly Color ClearColor = new Color(0.02f, 0.02f, 0.03f);
+
+        static Color Rgb(int r, int g, int b, float a = 1f) => new Color(r / 255f, g / 255f, b / 255f, a);
     }
 }

@@ -10,6 +10,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game;
 using WolfArena.Game.Online;
 using WolfArena.Game.World;
@@ -38,6 +39,7 @@ namespace WolfArena.App.Tests
             Services.Reset();
             keepQuality = QualitySettings.GetQualityLevel();
             keepScale = GraphicsLevels.Scale3D;
+            GraphicsLevels.ShortSide = () => 720;           // (a screen every level's share of is under its lines: Godot's scales)
             keepLights = Effects.LightsEnabled;
             keepShare = Effects.ParticleShare;
             Effects.LightsEnabled = true;                   // Effects' own start: every light, every particle
@@ -70,15 +72,17 @@ namespace WolfArena.App.Tests
             Effects.LightsEnabled = keepLights;
             Effects.ParticleShare = keepShare;
             GraphicsLevels.Scale3D = keepScale;
+            GraphicsLevels.ShortSide = GraphicsLevels.TheScreensShortSide;
+            ThisPhone.AskTheDevice();
             if (QualitySettings.GetQualityLevel() != keepQuality)
                 QualitySettings.SetQualityLevel(keepQuality, true);
         }
 
         // The match's scene as it opens: arena.gd offline; online the view NetarenaHooks makes on the session, bound.
-        GameObject Open(bool online)
+        GameObject Open(bool online, IHud hud = null)
         {
             if (!online)
-                return Arena.Create(root.transform, map, GreyboxMap.NewMotionWorld(), view).gameObject;
+                return Arena.Create(root.transform, map, GreyboxMap.NewMotionWorld(), view, hud).gameObject;
             map.Build(root.transform);
             var go = new GameObject("Online match (test)");
             go.transform.SetParent(root.transform, false);
@@ -88,6 +92,7 @@ namespace WolfArena.App.Tests
             netView.enabled = false;
             netView.Session = session;
             netView.Map = map;
+            netView.Hud = hud;
             netView.Bind();
             return go;
         }
@@ -143,6 +148,79 @@ namespace WolfArena.App.Tests
             game.EmitSettingsChanged();
             Assert.That(map.Qualities, Is.EqualTo(new[] { 2, 0, 1, 3, 3 }), "the visual effects changed: set up again");
             Assert.That(Governors(match), Is.EqualTo(new[] { governor }), "one governor all through");
+        }
+
+        /// <summary>A level draws a most of lines, whatever the screen: 540, 720, 900 and 1080 along its short side. A phone that
+        /// unfolds, or an app beside this one, has them too.</summary>
+        [Test]
+        public void ASharpScreenGetsNoMorePixelsThanTheLevelDraws([Values] bool online, [Values(1080, 1440)] int shortSide)
+        {
+            int side = shortSide;
+            GraphicsLevels.ShortSide = () => side;
+            GameObject match = Open(online);
+            AssertLevel(match, 2, 900f / side, LightShadows.Soft, "HIGH");
+            foreach ((long level, float lines, LightShadows shadows) in new[]
+            {
+                (0L, 540f, LightShadows.None), (1L, 720f, LightShadows.Soft), (3L, 1080f, LightShadows.Soft),
+            })
+            {
+                game.Settings["graphics"] = level;
+                game.EmitSettingsChanged();
+                AssertLevel(match, (int)level, lines / side, shadows, "graphics " + level.ToString(CultureInfo.InvariantCulture));
+            }
+            side = 1800;
+            Assert.That(Governors(match)[0].FollowTheScreen(), Is.True, "unfolded");
+            Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(1080f / 1800f), "EXTREME's lines on the larger screen");
+        }
+
+        /// <summary>A match whose pictures stay too slow says so on its HUD in the break between two rounds, then goes one graphics
+        /// level down with everything that hangs on it (SlowPictures, PerfGovernor, AutoGraphics).</summary>
+        [Test]
+        public void AMatchTooSlowForItsLevelSaysSoAndGoesDownInTheBreak([Values] bool online)
+        {
+            game.Settings["graphics_auto"] = false;
+            Services.Register(new AutoGraphics(game));
+            var hud = new NetarenaHooksTests.MatchHud();
+            GameObject match = Open(online, hud);
+            PerfGovernor governor = Governors(match)[0];
+            void Play(ArenaPhase phase, double seconds)
+            {
+                for (double t = 0.0; t < seconds; t += 0.05)
+                    governor.Process(0.05, (int)phase, 60, 60.0);            // 20 pictures a second, whatever is drawn
+            }
+            hud.Words.Clear();
+            Play(ArenaPhase.Fight, 60.0);
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2), "never in a fight");
+            Assert.That(hud.Words, Is.Empty);
+            Play(ArenaPhase.Break, SlowPictures.LOWER_AT - 0.5);
+            Assert.That(hud.Words, Is.EqualTo(new[] { "ShowCenter GRAPHICS GO DOWN TO MEDIUM|HIGH IS TOO SLOW ON THIS PHONE" }));
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2), "the line first");
+            Play(ArenaPhase.Break, 1.0);                                  // (behind the page with the two scores)
+            AssertLevel(match, 1, 0.85f, LightShadows.Soft, "MEDIUM");
+            Assert.That(game.GraphicsPick, Is.EqualTo(2), "the player's own is kept for the next start");
+            Play(ArenaPhase.Fight, 60.0);
+            Play(ArenaPhase.Break, 10.0);
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(1), "one step a match");
+            Assert.That(hud.Words.Count, Is.EqualTo(1));
+        }
+
+        /// <summary>EXTREME's big shadow map only on a phone with the memory and the graphics chip for it; the match gone, each
+        /// asset has its own again.</summary>
+        [TestCase(true, 7400, "Adreno (TM) 740", 4096)]
+        [TestCase(true, 3700, "Adreno (TM) 740", 2048)]
+        [TestCase(false, 7400, "Mali-G57 MC2", 2048)]
+        public void ExtremesBigShadowIsForThePhonesThatHoldIt(bool online, int memoryMb, string gpu, int texels)
+        {
+            ThisPhone.Mobile = () => true;
+            ThisPhone.MemoryMb = () => memoryMb;
+            ThisPhone.Gpu = () => gpu;
+            GameObject match = Open(online);
+            Assert.That(GraphicsLevels.SunShadowMap, Is.EqualTo(2048), "HIGH");
+            game.Settings["graphics"] = 3L;
+            game.EmitSettingsChanged();
+            Assert.That(GraphicsLevels.SunShadowMap, Is.EqualTo(texels), "EXTREME");
+            UnityEngine.Object.DestroyImmediate(match);
+            Assert.That(GraphicsLevels.SunShadowMap, Is.EqualTo(0), "the match gone");
         }
 
         [Test]
@@ -202,11 +280,12 @@ namespace WolfArena.App.Tests
         public void TheVisualEffectsSwitchAndLowsFewerSparksCountInTheMatch([Values] bool online)
         {
             GameObject match = Open(online);
-            Assert.That(Effects.LightsEnabled, Is.True, "HIGH with VISUAL EFFECTS on: lights on shots");
+            Assert.That(Effects.LightsEnabled, Is.False, "HIGH: no lights on shots, with VISUAL EFFECTS on too");
             Assert.That(Effects.ParticleShare, Is.EqualTo(1.0), "every spark");
             foreach ((long level, bool on, bool lights, double share) in new[]
             {
-                (2L, false, false, 0.5), (3L, true, true, 1.0), (1L, true, false, 1.0), (0L, true, false, 0.5), (0L, false, false, 0.25),
+                (2L, false, false, 0.5), (3L, true, true, 1.0), (2L, true, false, 1.0), (3L, false, false, 0.5),
+                (1L, true, false, 1.0), (0L, true, false, 0.5), (0L, false, false, 0.25),
             })
             {
                 game.Settings["graphics"] = level;

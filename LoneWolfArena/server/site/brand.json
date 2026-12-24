@@ -4,6 +4,7 @@
   "short_name": "NAME",
   "studio": "STUDIO",
   "domain": "DOMAIN",
+  "match_host": "MATCH_HOST",
   "handles": {
     "telegram": "TELEGRAM",
     "youtube": "YOUTUBE",

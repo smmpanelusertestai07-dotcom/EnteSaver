@@ -50,7 +50,10 @@ namespace WolfArena.Server.Tests
             var api = new ServerApi(http, clock, files, game, log) { Cloud = cloud, RecoveryPath = RECOVERY_TEST, BonusPath = BONUS_TEST };
             api.ShownForTests = shownServer ? (System.Func<bool>)(() => shown) : () => false;
             if (!cfg)
+            {
+                api.SetCfg(ServerApi.DefaultCfg());      // (the built-in ones, as the server said them: gap_doors.txt)
                 api.CfgT = 1.0e9;
+            }
             api.OrdersChecked = true;
             api.InTree = false;
             return api;
@@ -247,13 +250,13 @@ namespace WolfArena.Server.Tests
             api.Process(0.1);
             Assert.That(http.Sent.Count == 1 && PathOf(http.Sent[0]) == ServerApi.HELLO_PATH && api.HelloOk, Is.True, "server: the lobby on screen: hello first");
             api.Process(0.1);
-            Assert.That(http.Sent.Count == 2 && PathOf(http.Sent[1]) == "/v1/lobby?since=0" && api.Coins == 120, Is.True, "server: then GET /v1/lobby soon");
+            Assert.That(http.Sent.Count == 2 && PathOf(http.Sent[1]) == "/v1/lobby?since=0&v=32" && api.Coins == 120, Is.True, "server: then GET /v1/lobby soon (Unity: with the game's version)");
             http.Answer(200, lobbyOk);
             http.Answer(200, lobbyOk);
             api.Process(ServerApi.POLL_S - 1.0);
             int n = http.Sent.Count;
             api.Process(1.5);
-            Assert.That(n == 2 && http.Sent.Count == 3 && PathOf(http.Sent[2]) == "/v1/lobby?since=1000", Is.True, "server: every POLL_S, since the server's last time");
+            Assert.That(n == 2 && http.Sent.Count == 3 && PathOf(http.Sent[2]) == "/v1/lobby?since=1000&v=32", Is.True, "server: every POLL_S, since the server's last time");
             shown = false;
             api.Process(100.0);
             Assert.That(http.Sent.Count, Is.EqualTo(3), "server: no poll while the lobby is not on screen");

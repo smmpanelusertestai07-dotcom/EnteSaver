@@ -275,7 +275,7 @@ namespace WolfArena.Game.Tests.World
             switch (name)
             {
                 case "tracer": Effects.Tracer(c, u, GodotVec.ToUnity(at + new Vector3(0f, 0f, -5f))); break;
-                case "muzzle_flash": Effects.MuzzleFlash(c, u, U(0f, 0f, -1f), false); break;
+                case "muzzle_flash": Effects.MuzzleFlash(c, u, U(0f, 0f, -1f)); break;
                 case "impact": Effects.Impact(c, u, U(0f, 0f, 1f)); break;
                 case "hit_spark": Effects.HitSpark(c, u, Vector3.up, false); break;
                 case "shield_hit": Effects.ShieldHit(c, u, U(0f, 0f, 1f)); break;
@@ -375,6 +375,9 @@ namespace WolfArena.Game.Tests.World
                                 break;
                             Thing t = things[k++];
                             double[] shown = Nums(g["shown"]);
+                            // the game's own flash is seen longer than Godot's: some 67 ms (MuzzleFlashTests)
+                            if (name == "muzzle_flash" && t.Class == "MeshInstance3D")
+                                shown[1] = fps == 30 ? 1 : 3;
                             Check(t.First == (int)shown[0] && t.Last == (int)shown[1] && !t.Gap, what + ": its " + t.Class + " "
                                 + S(k - 1) + " drawn in frames [" + S(t.First) + ", " + S(t.Last) + "]" + (t.Gap ? " with a gap" : "")
                                 + ", Godot's [" + S((int)shown[0]) + ", " + S((int)shown[1]) + "]");

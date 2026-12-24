@@ -63,8 +63,8 @@ test('the help says how to come back: on the same phone, on a new one, and from 
   const q = QUESTIONS(site).map((r) => r.map(textOf));
   const again = q.find(([t]) => /installed the game again/.test(t));
   assert.match(again[1], /same phone/);
-  assert.match(again[1], /Android 8 or newer/, 'as the app\'s own Privacy Notice says');
-  assert.ok([...SAYS].some((t) => t.includes('On Android 8 or newer')) || code('UI/Screens/Login/Login.cs').includes('On Android 8 or newer'));
+  assert.match(again[1], /Android 8 or newer/);
+  assert.match(code('App/Platform/Platform.cs'), /public const int API_OREO = 26;/, 'Android 8, from which the app leaves and finds a copy');
   assert.match(again[1], /The number with the plus beside your name comes back only with your code/);
   const moved = q.find(([t]) => /new phone/.test(t));
   assert.match(moved[0], /old test game/);
@@ -80,7 +80,7 @@ test('the help says how an account is really deleted: the button in the game alo
   assert.ok([...SAYS].some((t) => t.startsWith('STAYS ON OUR SERVERS: your account')), 'DELETE MY DATA deletes the account too now: the help has to say so');
   const [, answer] = QUESTIONS(site).map((r) => r.map(textOf)).find(([t]) => /delete my account/.test(t));
   assert.match(answer, /^Write to support@kelpvarn\.example with your player ID \(Settings, ACCOUNT shows it\) and something that shows it is yours\./, 'first the mail: the button takes the player ID away with it');
-  assert.match(answer, /We delete the account.*Then .*DELETE MY DATA.*That button alone does not delete the account\./);
+  assert.match(answer, /We delete the account within 7 days.*Then .*DELETE MY DATA.*That button alone does not delete the account\./);
 });
 
 test('the help names SUPPORT in the game only when brand.json says that it is on, and then the app has it under that name', () => {
@@ -89,7 +89,7 @@ test('the help names SUPPORT in the game only when brand.json says that it is on
   assert.match(said(asked), /The quickest way is in the game: Settings, ACCOUNT, SUPPORT\. Our answer comes to the same place\. On Telegram: t\.me\/kelpvarn_tg\. By mail: support@kelpvarn\.example\./);
   const [, answer] = QUESTIONS(asked.site).map((r) => r.map(textOf)).find(([t]) => /delete my account/.test(t));
   assert.match(answer, /^Ask for it in the game: Settings, ACCOUNT, SUPPORT, MY DATA & PRIVACY\. Without the game write to support@kelpvarn\.example with your player ID and something that shows it is yours\./);
-  assert.match(answer, /We answer you, and then we delete the account.*When you have our answer, tap DELETE MY DATA.*That button alone does not delete the account\./, 'the button takes the player ID away: first the answer, then the button');
+  assert.match(answer, /We answer you, and we delete the account within 7 days.*When you have our answer, tap DELETE MY DATA.*That button alone does not delete the account\./, 'the button takes the player ID away: first the answer, then the button');
   const names = placesIn(QUESTIONS(asked.site), CONTACT(asked.site));
   for (const n of ['SUPPORT', 'MY DATA & PRIVACY']) assert.ok(names.has(n), n);
   if (RAW.contact.in_game) for (const n of names) assert.ok(SAYS.has(n), `brand.json says that SUPPORT is in the game, but the app does not say "${n}"`);

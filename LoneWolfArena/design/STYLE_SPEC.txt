@@ -1,499 +1,199 @@
-# Lone Wolf Arena: style and feel spec
+# Lone Wolf Arena: the game's look
 
-Measurable targets for the game, distilled from private reference research (facts in our own
-words; the reference screenshots themselves are never stored in the repo). Everything here is
-implemented with ORIGINAL assets and names. Positions are fractions of screen width/height
-(x, y of the centre) on a landscape phone; sizes are fractions of screen height.
-QA agents (`tools/agents/agents/visual-qa.txt`, `gameplay-tester.txt`) check against this file.
+What the game looks like and why, and the numbers the tests hold. A place is a share of the screen's
+width and height (x, y: a thing's middle), a size a share of the screen's height (h); px are those of
+a screen 720 high. The Unity app (LoneWolfArena/Unity) is built to this paper. Where it wants to
+differ from what the game's first version showed, the list is
+LoneWolfArena/Unity/Tools/ported_from/look.txt. Every picture, model, sound and word is our own.
 
-## 1. Mode and round flow (reference: 1v1 "Lone Wolf" duels)
-| Item | Target |
+## The idea: working India in the monsoon
+Goods halls, sheds, kilns, tanks and yards where people work, between two showers. One low warm sun
+stands under slate clouds; what it reaches is cream, the shade is a cool blue green and never black.
+Water stands in the yards and is the game's own sign: a wave line on our plates, water in the big
+button, a drop for every round won, a loading page that fills up.
+- Nine tenths of every picture are quiet. Three colours may shout, each with one meaning: teal for us
+  and for everything that can be pressed, vermilion for danger, marigold for a reward.
+- Forms are big, simple and worn at the edges; walls are painted in two tones, a dark foot and a light
+  upper half.
+- A player on a small phone in the sun must read it: big words, strong contrast, few things at once.
+
+## 1. How a match runs
+| Item | What it is |
 |---|---|
-| Modes | Two on the one map CARGO CAGE: TRAINING GROUND (against bots, EASY / NORMAL / HARD; DUO / SQUAD with bot teammates) and LONE WOLF (online against real players; the team type on the mode card: SOLO a random player, DUEL the friend in the group, DUO / SQUAD the group). The TARGET DUMMY (endless HP, no zone, the clock counts up, nothing counted; it stands in plain sight about 10 m ahead of the spawn, so practice starts at once) is the mode page's TRAINING button, not a mode. TRAINING GROUND is the default |
-| Format | First to 5 rounds (best of 9), as in the reference mode; a custom room plays first to 1-7 |
-| Flow | Lobby START -> loading -> PREP 15 s (spawn alcove behind a glowing red floor barrier, red countdown, weapon pick panel; the second round of a pick 5 s) -> "ROUND 1 / AREA: CARGO CAGE" banner -> FIGHT in two stages on the one clock, stage 1 20 s then stage 2 90 s (DUO the same, SQUAD 120 s), fighting in both -> the BREAK (10.5 s, one timer on both phones: the kill at normal speed (no slow motion: the one kill feed line, a small elimination badge, a small ELIMINATED tag over the body with one white burst), at 2.5 s the result band near the top (VICTORY yellow / DEFEAT grey / DRAW) with the top clock red counting the break down, at 5 s a dimmed screen with the two score plates (blue yours, orange theirs) where the winner's number counts up from the old score at 6 s, at 8 s the "ROUND n / AREA" band with MATCH POINT! / FINAL ROUND, then the prep: a round without a pick starts about 15.5 s after the kill; the ELIMINATED BY card stays on top; DUO / SQUAD the same with the team score; round 1's band shows when its fight starts, later rounds' bands only in the break) -> next round (gun picked every 2 rounds, the pick alternates) ... -> the match's end on the same result band (VICTORY! / DEFEAT / DRAW / TIME UP with the rounds, from 2.5 s after the kill; the camera stays, no orbit) -> result |
-| Weapon pick | 1 vs 1: grid of weapons, the chosen gun is used by BOTH players; 15 s (the panel 14 s); a gun picked for a pair of rounds rests for the next 4 rounds, whoever picks (its card greyed with our clock glyph and "n Rounds"); a Rounds strip of numbered discs on a darker bar under the title (blue: this player picks, orange: the other, the current pair ringed yellow); the preselected free gun if the timer ends; the header names the pair of rounds ("PICK FOR ROUNDS 1-2"); the side that does not pick sees the same panel read-only (its own strip, the cooldowns, the ring, SELECT dimmed, "WAITING FOR <NAME> TO PICK FOR ROUNDS 3-4") until the pick lands, then "<NAME> PICKED: <GUN>" under PREPARE. Until a pick round's pick lands both fighters hold the fists only (no gun in hand or on the back) and the weapon panel's main slot reads "--" / PICKING... (the picker's chosen gun dimmed in it). DUO / SQUAD: every fighter picks its own gun in a 10 s prep, no cooldown. Under the cards the chosen gun's STAT PANEL, like the reference's armoury: DAMAGE, RATE OF FIRE, RANGE, RELOAD SPEED and MAGAZINE, ACCURACY, MOVEMENT SPEED, ARMOR PENETRATION in two columns, each a yellow bar on the one 0-100 scale every gun shares (Weapons.stat_bars, computed from the gun's numbers) with its number, the MAGAZINE as its rounds ("5 -> 7" with the MAGAZINE); the kit's attachments as chips on the footer, each its name and one-line effect (NO ATTACHMENTS without); the watching side has no stat panel (design/WEAPONS.txt) |
-| Loadout | The kit, the same in every mode: the chosen gun + the sidearm WREN 9 (our own light pistol, not in the pick grid, the same whatever the gun: 39 a shot before the armour, 17 rounds + 2 spare magazines, 0.167 s between shots, 0.15 s draw, its own compact model (weapon_sidearm.glb, teal accents)) + fists (weapon indexes: gun 0, fists 1, sidearm 2); the sidearm comes with the gun (fists only until a pick lands); 2 medkits, 2 shield walls, 1 frag grenade, Lv2 helmet + Lv2 vest (the reference's Lone Wolf kit; design/WEAPONS.txt) |
-| HP | 200, resets each round; no knock-down in 1v1 (0 HP = eliminated) |
-| Zone | Stage 1: covers the whole hall and stays put; the change to stage 2 is quiet in the 1 vs 1 (no band, no centre line, no beep, no zone strip: only the clock starts stage 2), while DUO / SQUAD keep the strip's countdown to the closing, the warning band in stage 1's last 10 s and ZONE SHRINKING; stage 2: starts at r = 47 m, well outside the hall (about 1.12 x its 42 m long side, so the spawn ends stay safe until roughly the last 35-45 s; a tuning from an estimate of the reference, fitted from its minimap) and closes continuously and evenly to r = 0.5 m exactly when the clock ends, its centre sliding to a new spot every round (the same on both phones); damage 5 HP/s (first 10 s outside), then 10, then 20 |
-| Time-out | Higher HP wins; equal HP -> draw |
-| Score HUD | Top centre: [your bar][blue box: your rounds][timer + "Objective: 5" (the rounds to win, sentence case, the number yellow)][orange box: enemy rounds][enemy bar]; the timer counts each stage down (00:20 -> 00:00, then 01:30 -> 00:00), red in the last 10 s of a stage and during prep |
+| Modes | Two on one map (CARGO CAGE): TRAINING GROUND against bots (EASY, NORMAL, HARD; alone, as DUO or as SQUAD with bots beside you) and LONE WOLF against real players (SOLO a random player, DUEL the friend in the group, DUO and SQUAD the group). A TARGET DUMMY for practice (endless HP, no zone, nothing counted, 10 m ahead of the start) is a button of the mode page. TRAINING GROUND is the first choice of a new player |
+| Rounds | 1 vs 1: first to 5; DUO and SQUAD: first to 4; a custom room: first to 1 .. 7 |
+| A round | PLAY, loading, up to 15 s to get ready (behind the start's barrier, the gun is picked there: once it is, 5.6 s more; 5 s in the second round of a pick), the round's band, the fight on one clock in two stages: 20 s while the zone covers the hall, then 90 s (SQUAD 120 s) while it closes |
+| The break | 6 s on one timer, the same on both phones: at 1.2 s the result band, at 2.6 s the dimmed screen with the score, at 3.3 s the winner's round counts, at 4.7 s the next round's band (MATCH POINT!, FINAL ROUND). The controls stay for a living player |
+| The gun | 1 vs 1: one gun for both, picked in turn for two rounds; a gun picked rests for the next 4 rounds. DUO and SQUAD: each picks his own in up to 10 s, and once everyone there has, 5.6 s more at most. Under the cards the gun's eight bars (Weapons.stat_bars) on one scale of 0 to 100 |
+| The kit | the picked gun, the sidearm WREN 9, the fists; 2 medkits, 2 shield walls, 1 frag; helmet and vest of level 2 (design/WEAPONS.txt) |
+| HP | 200, full again every round; 0 is out in a 1 vs 1, a teammate can be revived in DUO and SQUAD |
+| The zone | stage 1: the whole hall is safe; stage 2: a circle of 47 m closes evenly to 0.5 m as the clock runs out, on a new spot each round; outside 5, then 10, then 20 HP a second |
+| Time up | more HP wins; the same HP: a draw |
 
-## 2. Map "Cargo Cage" (original, warehouse duel arena)
-- Enclosed industrial hall, 42 x 30 m inside, 9 m walls, 180-degree rotational symmetry, spawn
-  alcoves at both short ends (red barrier during prep).
-- Corrugated steel walls: ochre-orange lower band (0-2.6 m), light grey above; a row of high
-  windows (bright daylight); rust-brown roof trusses with hanging fluorescent tubes.
-- Grey polished concrete floor with 4 m slab joints, yellow-black hazard stripes, yellow hatched
-  floor pads, dashed lane lines.
-- Shipping containers in light blue, deep blue, rust red, orange and cream (20 ft and 40 ft, some
-  stacked 2-high, an open walk-through container), steel ramps and crate steps up to the
-  high ground: a 40 ft container on each side of an open 8.5 m centre bay (bare floor where the
-  safe zone's last circle can close), X-braced wooden crates as steps/cover, barrels, pallets, a forklift, a tank,
-  bollards, roll-up doors, fire cabinets, area signs (A / B).
-- Lighting: neutral bright daylight + fluorescent ambience, soft shadows, vivid colours.
-- Performance budget (phone): <= 220 draw calls and <= 250k primitives per frame in the arena.
+## 2. Places, light and air
+- The sun is low (8 to 25 degrees over the horizon) and warm; it comes from ahead of the camera and to
+  one side, so that a figure has a bright edge. The sky is slate with one warm band at the horizon.
+- Far things pale into a haze from twenty metres on, warm toward the sun and cool away from it.
+- Floors are wet: they give back a lamp or a light sky in a soft streak, never like a mirror.
+- Skylines are low: long sheds with saw-tooth roofs, a brick chimney, a water tank on legs, palms, broad
+  rain trees, wires from pole to pole.
+- A thing stands on the ground: it has its shadow under it.
+- World colours (quiet, each a little uneven): clay 8F8069, river green 6B7F70, old cream CFC4AB, slate
+  6E787C, brick 96685A, bottle green 55695C.
+- The lobby's yard: the player on a low round podium with a teal rim, containers stacked on wet concrete,
+  one lamp on a pole, the works and the trees beyond in the haze (App LobbyStage, LobbyLookRules.FOG).
+- The results' place: a goods hall open to the flooded yard; the player stands on its floor with the gun
+  in his hands (Screens/Results/HeroView.cs; Tools/look/monsoon_hall.py paints it).
+- The hall CARGO CAGE: 42 x 30 m inside, 9 m high, the same seen from both ends; a start at each short
+  end; containers, crates and ramps to a high ground at both sides of an open middle 8.5 m wide.
+- A picture of a place costs a phone little: at most 220 draw calls and 250,000 triangles a frame in a
+  match.
 
-## 3. In-match HUD (default layout, 16:9 .. 22:9)
-Positions of the movable widgets follow the reference's default layout as measured on its 16:9
-screen (2026-11 observation, a training squad layout and a ranked match), and live in code:
-`HudLayout.DEFAULTS` in scripts/hud_layout.gd (x in 20:9 widths with an edge anchor l / c / r: on
-16:9 a left-anchored x is the frame's x * 0.8, a right-anchored one 1 - (1 - frame x) * 0.8; y and
-sizes in screen heights). The table quotes the layout's own numbers; the unit tests check that no
-two default touch areas overlap from 16:10 to 22:9. A layout the player saved (HUD editor) stays as
-they made it, every widget of it, sizes included. Our own decisions where it departs from the
-reference:
-- the column right of the minimap holds the gear on top (the reference's place); under it the
-  voice buttons SPEAKER and MIC, a little lower than the reference's two places (frame (0.185,
-  0.125) and (0.185, 0.21) against its (0.185, 0.11) and (0.185, 0.182)): on purpose, so that the
-  gear and each of them keep a full 60 px touch area and none overlap; the ping (the signal mark
-  and the number) sits right of the gear (frame about (0.278, 0.031)); we have no pet, emote,
-  camera, backpack or skill, so those places stay empty;
-- the score bar is larger than the reference's (0.66 h wide, 0.09 h tall: its plates at the frame's
-  x 0.42 and 0.58 against 0.44 and 0.557) on purpose: it is the tap target that opens the
-  scoreboard, and its numbers must read at arm's length;
-- SPRINT sits a little lower than the reference's (frame (0.17, 0.49)), clear of the DUO / SQUAD
-  team list under the minimap;
-- the reference's quick RELOAD and quick weapon SWITCH buttons start on (the owner's wish; the
-  reference ships them off), LEFT FIRE (hold to fire with the left thumb) shows while aiming, as
-  the reference's; each can be changed in SETTINGS > CONTROLS. LEFT FIRE sits where the reference
-  puts it, on the left edge under the team list's place. RELOAD and SWITCH, at the reference's size,
-  stay out of the middle of the screen, up and left of SCOPE in FIRE's column above it: the
-  reference's place for them (side by side up and left of FIRE, the frame's (0.685, 0.615) and
-  (0.615, 0.615)) lies where right-thumb aim drags start and they act on touch-down, which only a
-  player who turns them on meets there; a player can still move them there in CUSTOM HUD;
-- a FREE LOOK eye can be turned on (off by default, as the reference's free camera button);
-- free look needs no button (as the reference): standing still, a drag on the free area takes the
-  camera round the character, 360 degrees, its face too, and the body keeps its facing (the head
-  turns a little toward the look); FIRE turns the body to the crosshair at once, the stick or the
-  sprint lock turns it back and it runs away from the camera; a drag while running turns the run,
-  except with run mode TAP or DRAG while sprinting or in a running jump: then it turns only the
-  camera (round to the face, the run and the body keep their heading) and the camera eases back
-  behind the run when the finger lifts or the sprint ends (MIXED steers);
-- a camera cutout on a short side moves the edge-anchored widgets in by its width.
-| Element | Position (x, y) | Size | Style |
+## 3. The match screen
+Places live in code (Save HudLayout.DEFAULTS: x in widths of a 20:9 screen from an edge: l left, c middle,
+r right). No two touch areas overlap from 16:10 to 22:9 and every one is at least 60 px across. A layout
+that the player saved stays as he made it. A camera's cutout moves the things at that side in by its width.
+| Thing | Place (x, y, from) | Size | What it shows |
 |---|---|---|---|
-| Minimap (square) | top-left corner 0.0625, 0.137, anchor l | 0.27 h | dark translucent square, floor plan from above that turns with the view by default (the player in the middle, its arrow up, everything on the map turning with it, a small N on the edge where north is; SETTINGS > DISPLAY > MINIMAP: TURNS WITH VIEW / NORTH UP), player arrow, each enemy in sight a red arrowhead pointing where it faces, out of sight its shots leave small red marks that fade over 2 s (no live position), red footprints of its running steps; teammates as dots numbered and coloured as the team list's boxes; safe-zone strip under it in DUO / SQUAD only |
-| Team list (DUO / SQUAD) | under the minimap (and its zone strip), lined up with its left edge | 0.88 x the minimap wide; header 0.042 h, rows 0.036 h | dark header with a small flag and TEAM, a yellow rule under it; a row per member in slot order: a square number box in the member's colour (1 cyan, 2 orange, 3 pink, 4 purple; grey once out), the name (the player's yellow), the leader's yellow flag at the right end, a thin HP bar; KNOCKED with a red cross and the bleed-out bar (green while revived), OUT / LEFT grey. No "+" rows: nobody can join a running match |
-| Teammate tag | over each standing teammate's head | number box 0.03 h, name 0.019 h | the member's number box in its colour and the name; enemies have no name tag |
-| Score bar | top centre 0.50 | 0.66 h wide, 0.09 h tall | see section 1 |
-| Zone warning | under the score bar | text 0.03 h | "OUTSIDE THE SAFE ZONE - MOVE IN!" (red, every mode); "SAFE ZONE SHRINKS IN 7s" in DUO / SQUAD only |
-| Eliminated by | bottom left, 0.56 u wide | 0.13 u high | 1 vs 1, while the eliminated player spectates: dark plate with a red left edge, "ELIMINATED BY <NAME>" (the name red; THE ZONE / A FALL / YOUR OWN FRAG), a thin rule, then the killer's name, the gun's silhouette and name, and "DMG n" (what that player dealt this round) in yellow at the right |
-| Kill feed | bottom centre: 1 vs 1 y 0.77 (one line, a new one replaces it; the reference's place); DUO / SQUAD y 0.77 .. 0.85 (3 lines) | text 0.03 h, semi-bold | "<killer> Headshot / Eliminated <victim> (weapon)": the verb in sentence case and in colour (yellow, a headshot orange) between the white names; the 1 vs 1 line has the gun's silhouette before the text, on a soft highlight fading to both sides |
-| Elimination badge | top centre, y 0.17 | 0.12 h | the player's own kill: our emblem (red-tinted with the head target for a headshot) over ELIMINATED / HEADSHOT and the name on one dark plate; still (no pop, glow or pulse), gone after 2.3 s or when a result band shows |
-| Weapon panel | top-right corner 0.9224, 0.1535, anchor r (the frame's x 0.81 .. 1.0, y 0.04 .. 0.27: 0.19 of a 16:9 frame wide, 3.14 slot heights) | slot 0.108 h | main slot = the weapon IN HAND (the reference's): a gun's big mag + small /reserve in the number face's light cut, under them the hint in sentence case and semi-bold ("Reload", red on an empty magazine, "Reloading" yellow, "Picking..."), its white silhouette large on the right and a thin bar (0.05 slot, 4 px at 720) the slot's width along its foot on a dark track: what is left of the magazine, white, ORANGE (#EEAB50) from half a magazine down, yellow with the reload's progress while reloading; the fists: the infinity sign where the rounds go and the fist, no bar; top-right corner cut; tap = reload (with the fists out: take the gun) | over three tiles 2 px apart (at 720) in SWITCH's order: gun, sidearm, fists: the same dark cells, each with a small cut top-right corner; the tile of the weapon in hand is the bare dark tile (that weapon is in the main slot); the others show their white silhouette, a gun's rounds left (red at 0) under it at the left in the light cut over a thin white line, the fists the fist with the infinity sign at the lower left where the rounds go; a tap on a tile draws that weapon. |
-| Change gun (TRAINING GROUND's target dummy only) | 0.7856, 0.145, anchor r (the frame's 0.732, 0.145: left of the weapon panel and clear of it, level with the main slot's lower edge, where the reference's training hall has its own small utility icon) | 0.056 h (40 px at 720, as that icon) | a SMALL utility button: a carbine between two chasing arrows, no text; touch area 60 px across; a widget of its own in the HUD editor (selected: "CHANGE GUN (TRAINING GROUND ONLY)"); a layout saved before it was one has it beside that layout's weapon panel (as far from it as by default); the HUD editor's own panel keeps clear of it |
-| HP block | bottom centre, y 0.948 | bar up to 0.38 h | helmet + vest Lv2 icons, "HP 200/200", a bare bar: the reference's warm off-white fill (#EEE2D9), no frame, a dark translucent track where HP is gone, green only for the heal preview (label above the bar when space is short) |
-| Joystick | 0.135, 0.75, anchor l | 0.23 | a faint disc with a thin ring and four thin chevrons, a grey thumb in a dark ring; floating in the left part; push past the ring to sprint |
-| Sprint | 0.136, 0.49, anchor l | 0.115 | running-figure glyph (yellow while the sprint is locked) |
-| Medkit | bottom left 0.1832, 0.897, anchor l | 0.108 | ITEM button: kit glyph, a thin white arc round the disc's left side, the count as small digits at the lower right inside the disc (glyph and arc in the ON ink and a gold progress ring while healing) |
-| Shield wall | up and left of FIRE 0.7904, 0.757, anchor r (the reference's wall place) | 0.106 | ITEM button: wall glyph, arc and count (glyph and arc in the ON ink while the wall is in hand) |
-| Left fire | left edge 0.044, 0.64, anchor l | 0.13 | bullet glyph; hold to fire (it does not aim); setting: off, always or only while aiming |
-| Fire | 0.8624, 0.687, anchor r | 0.17 | the largest disc and the darkest: one almost opaque warm near-black disc (#17120D at 92 %), bullet glyph (fist with the fists out, the item in hand); a thin light-grey ring on its edge with four short ticks at 12, 3, 6 and 9 o'clock, a faint dark band round it out to 1.22 x the radius and a dotted halo at 1.42 x (the drag area); held, the disc with its ring and glyph grows over the band to 1.22 x in 80 ms and back on release, its colours unchanged, the halo staying where it is (its touch area stays; the HUD editor shows it at rest); follows the thumb like a knob |
-| Scope / ADS | right edge 0.964, 0.53, anchor r | 0.122 | sight-picture glyph (a thin ring, hairlines, corner brackets) with the gun's zoom (1X / 2X / 8X) under it INSIDE the disc; while aiming the glyph and the zoom in the ON ink with a soft glow behind the reticle, its corner brackets turned into four small triangles pointing outward (v_scope_on) |
-| Free look | right edge 0.964, 0.40, anchor r | 0.09 | eye glyph (off by default: a drag standing still already turns the camera round); hold and drag to look round while running, the run keeps its direction |
-| Jump | right edge, right of FIRE 0.964, 0.70, anchor r | 0.115 | leaping-figure silhouette |
-| Crouch | bottom-right corner 0.964, 0.90, anchor r | 0.115 | crouching-figure silhouette |
-| Prone | left of CROUCH 0.8952, 0.90, anchor r | 0.115 | lying-figure silhouette |
-| Reload | up and left of SCOPE 0.90, 0.47, anchor r (in FIRE's column above it, out of the aim area: on by default, section 3) | 0.086 (the reference's quick reload) | magazine glyph with a turning arrow; reloads the gun or the sidearm in hand; grey on a full magazine, without reserve or with the fists out; a yellow progress ring round it while reloading (and the white one round the crosshair) |
-| Switch | beside RELOAD on its left 0.848, 0.47, anchor r | 0.086 (the reference's quick weapon switch) | the next weapon's glyph (the sidearm with the gun out, the fist with the sidearm out, the gun with the fists out) between two chasing arrows; gun -> sidearm -> fists -> gun (only the fists before a pick lands) |
-| Grenade | bottom, left of PRONE 0.7408, 0.90, anchor r (the reference's throwable place) | 0.106 | ITEM button: grenade silhouette, arc and count |
-| Settings / pause | top, right of the minimap 0.148, 0.04, anchor l (the reference's column) | 0.057 (41 px at 720; touch radius >= 0.036 h, a tap counts to 1.15 x it: 60 px) | SMALL button: a white gear on a small dark disc; the ping (the signal mark and the number, DIRECT / RELAY under it) right of it |
-| Scoreboard | (no button) | - | a tap on the score bar opens it |
-- Buttons, ONE LANGUAGE for the whole HUD (round 9, HudDraw; the reference's conventions, our own
-  glyphs), opacity per button editable:
-  - ACTION buttons (scope, jump, crouch, prone, sprint, reload, switch, free look): a charcoal
-    translucent TWO-TONE disc (#131417 at 44 % on average: with a button's own 85 % opacity the
-    ground behind keeps about three quarters of its light, as measured on the reference; the inner
-    0.78 of the radius a little darker than a thin outer band, the band at 3/4 of the fill's
-    opacity, `HudDraw.two_tone`) with NO bright rim (a dark hairline keeps its edge on bright
-    ground) and a white FILLED glyph (0.5 .. 0.84 of the disc); pressed: a lighter disc and the
-    glyph 8 % smaller; not usable now: the glyph at 38 %.
-  - ON, one rule for every button (the reference's): a toggle that is on (crouched, prone, the
-    sprint locked, aiming, TALK held, a panel open, an item in hand) keeps its dark disc and only its
-    GLYPH turns the pale yellow ON ink (#FEE279, `HudDraw.ON_INK`): no filled or yellow disc, no
-    thick ring; where the shape also tells the state it does (SPEAKER and MIC struck through when
-    off).
-  - ITEM buttons (medkit, wall, grenade): the same disc, a thin white arc round its left side (from
-    the bottom over the left to the upper right) and the count as small digits (the number face) at
-    the lower right INSIDE the disc, no plate; none left: the count red, glyph and arc faint; in
-    hand / in use: glyph and arc in the ON ink.
-  - FIRE: see its row. LEFT FIRE is a plain action button with the same glyph.
-  - SMALL utility buttons (gear, SPEAKER, MIC, TALK, CHAT, MUTE, quick chat, marker, CHANGE GUN):
-    smaller, a little darker two-tone discs (#0F1113 at 46 %), white glyphs, the glyph in the ON ink
-    while on / open, and NEVER a text label: CHAT is a filled bubble with three dots, MUTE an empty
-    bubble (struck through in red while muted), TALK a microphone between sound waves, MIC the bare
-    microphone, quick chat a bubble with three dots (a round X while its panel is open), the marker
-    a white map pin with four small marks round it. They take their size from the layout like every
-    button (the reference's three classes: the gear, SPEAKER, MIC and quick chat 0.057 h, about
-    41 px at 720, CHANGE GUN 0.056 h, the marker 0.082 h; TALK, CHAT and MUTE as large as SPEAKER /
-    MIC), each with a touch area of 60 px at least, and the HUD editor shows all of them: SPEAKER,
-    MIC, QUICK CHAT and MARKER move, grow and fade there like any widget. A layout saved with the
-    earlier sizes keeps them (HudLayout.SIZES_1110 and OLD_SIZES stay inside the size range).
-  - Contextual buttons keep a word (REVIVE / STOP, the spectator's NEXT): the reference labels its
-    contextual actions too.
-- HUD typography: numbers (ammo, clock, scores, counts, zoom) in the number face; the read-outs
-  (the weapon panel's rounds and reserve and its small slots' rounds, the clock, the score) in its
-  LIGHT cut (the face's own light weight, assets/fonts/number_light.ttf, `HudDraw.face("light")`),
-  the buttons' small counts in the regular cut; small labels on the HUD itself in
-  sentence case and semi-bold ("Reload", "Reloading", "Objective: 5", the feed's verbs, the pick
-  panel's "Rounds" and "2 Rounds"); panel titles and buttons stay caps.
-- The minimap is a plain dark square: one dark hairline round it, no light frame; outside the
-  floor plan its ground is the weapon panel's (`HudDraw.SLOT_BG` at 76 %), not a filled slate.
-- The weapon pick: the title in caps with its rounds yellow, a bare orange X (no disc), a darker
-  bar holding the Rounds strip (a yellow mark and "Rounds" at its left end), a flat yellow SELECT.
-- Crosshair: WHITE by default, a thin circle + small centre dot (fixed with four short outer ticks
-  for shotguns, a dot for the sniper, a small circle for the fists); the rifles' circle widens with
-  movement/firing; turns RED only when a shot would hit (the crosshair's ray meets the enemy before
-  cover); red-dot reticle when aiming (ADS), full scope for the sniper.
-- Hit feedback is one fixed look (1.14, HudHits; 1.13's HIT FEEDBACK page and its settings are
-  gone, its defaults kept). Only DAMAGE NUMBERS stays a setting (on / off, SETTINGS > IN-MATCH >
-  INFORMATION).
-- Damage numbers: bold slanted digits with a dark edge, yellow; a headshot's 1.3x larger and red.
-  FLOAT: every hit its own number rising from the point it hit, quick hits on one target side by
-  side in lanes, a shotgun shell's pellets one number, its head part its own.
-- Hit marker (always on): an X of four short diagonal ticks just outside the crosshair ring that
-  pops in and fades (0.24 s): white for a hit, larger and yellow for a headshot + head icon, a
-  kill a larger, thicker red X with a bigger pop (0.5 s; the X on the enemy only when it is away
-  from the crosshair) and the elimination badge. No ring. The hit sound always plays (one per
-  shot, a headshot its own); the kill has its own sound.
-- Damage direction (always on): a tapered red arc round the crosshair (0.19u) with a pointer
-  toward the shooter, one per shooter (a new hit moves and strengthens it), 1.6 s; low HP: red
-  vignette pulse.
-- Enemy outline (always on, a fixed red: 1.13's default): a 2 px (at 720p, any range) edge round
-  the other side's fighters only, outside their silhouette (stencil masked hull), hidden by cover
-  like the fighter itself.
-- Prep: big red countdown digits; round banner: horizontal band blue (left) fading to orange (right).
+| Score strip | top, x 0.40 .. 0.60, y 0.01 .. 0.07 | 0.06 h high | one straight dark plate: the clock in its middle, on each side a drop for every round that wins, from the clock outwards; a won round fills one in 0.5 s. A thin line for each side's HP at its foot. The clock is red while the match gets ready and in a stage's last 10 s. A tap opens the scoreboard |
+| Map | 0.0625, 0.137, l | 0.27 h | the hall from above on a plain dark square, turning with the view (or north up, SETTINGS); an enemy in sight a red arrowhead, a shot out of sight a red mark that fades in 2 s, teammates numbered dots |
+| Team list | under the map | rows 0.036 h | DUO and SQUAD: a number box in the member's colour, the name, a thin HP line; the leader's flag; KNOCKED with its time |
+| Gear, SPEAKER, MIC | 0.148 at 0.04, 0.125, 0.21, l | 0.057 h | small discs under each other beside the map; the connection's mark beside the gear |
+| Weapon panel | 0.9224, 0.1535, r | rows 0.108 h | the thing in hand, its rounds big, the reserve small, a line for what is left (light red under half); under it the gun, the sidearm and the fists |
+| FIRE | 0.8624, 0.687, r | 0.17 h | section 7: a flash of six points in one teal ring; it follows the thumb |
+| LEFT FIRE | 0.044, 0.64, l | 0.13 h | the same flash; shown while aiming (SETTINGS: off, always) |
+| Aim | 0.964, 0.53, r | 0.122 h | a sight with the gun's zoom under it |
+| Jump, crouch, prone | 0.964, 0.70; 0.964, 0.90; 0.8952, 0.90, r | 0.115 h | a figure each |
+| Reload, switch | 0.90, 0.47; 0.848, 0.47, r | 0.086 h | above FIRE, out of the way of an aiming thumb |
+| Wall, frag | 0.7904, 0.757; 0.7408, 0.90, r | 0.106 h | the thing, how many are left |
+| Medkit | 0.1832, 0.897, l | 0.108 h | the same |
+| Joystick, sprint | 0.135, 0.75; 0.136, 0.49, l | 0.23, 0.115 h | a faint disc; past its ring the player sprints |
+| HP | bottom middle, y 0.948 | at most 0.38 h wide | the helmet and the vest, the number, a bright line of ten blocks (20 HP each), light red under 30 %; what a hit took stays light red for a moment, green only for what a medkit will give |
+| Who beat whom | bottom middle, y 0.77 | words 0.03 h | one line in a 1 vs 1, three in a team match |
+- A button is a two-tone dark disc without a bright rim and a white filled glyph; nothing is written on it.
+  Held: a lighter disc. Not usable now: the glyph at 38 %. On (crouched, sprint locked, a panel open): only
+  the glyph turns light teal. Things to use up: a thin arc at the left and the count inside the disc, red at
+  none. A word stands only on a button that comes and goes (REVIVE, STOP, NEXT).
+- The crosshair is white and turns red only when a shot would hit. A hit shows four short ticks round it,
+  a head hit larger ones in a light red, a kill thicker ones in red; no ring. Damage numbers rise from the
+  point that was hit: cream, a head's larger and red.
+- Danger is red and only that: a red arc toward the one who shoots, a pulsing red edge at low HP.
+- An enemy has a red outline 2 px wide while he is in sight, a teammate never.
+- What a match says stands on straight dark bands and plates; numbers are in the number face, its light cut
+  for what is read all the time (rounds, clock).
 
-## 4. Game feel (numbers)
-| Item | Target |
+## 4. Game feel
+The numbers live in the code (Core.Rules, Game/Fighters); these are the ones the look rests on.
+| Item | Value |
 |---|---|
-| Run / sprint / walk | 4.6 / 5.5 / 1.85 m/s with a rifle, times the gun in hand (Weapons.move_mult: each gun its own `move` from its MOVEMENT SPEED bar, never above GUN_MOVE_MAX 1.06): MP40 and BIZON 1.06, BRUTE .50, M1917 and WREN 9 1.039, M1887 1.019, M1014 1.012, M4A1, AK47 and GROZA 1.0, SKS 0.981, KAR98K and FALCON SR 0.971; the fists 1.15 (Weapons.CLASS_MOVE; sprint = joystick pushed past the ring for 0.12 s, or the sprint button, as the run mode allows; never while aiming, healing or firing) |
-| Crouch / prone | 1.6 / 0.7 m/s (times the same factor); stance change 0.2 s / 0.45 s |
-| ADS / firing speed | x0.70 / firing x0.82-0.90 for ARs and shotguns (SMGs x0.93-0.97, pistols x0.90-0.95, the SKS x0.66, snipers x0.55; `fire_move`) |
-| Jump | apex ~1.3 m (can climb 1.2 m crates), gravity 22 m/s2 |
-| Fall damage | none up to 4 m, then 12 HP per extra metre |
-| Head multiplier | pistols 2.5-2.6 (BRUTE .50 2.6, M1917 2.5; the WREN 9 2.0), snipers 2.5, ARs 2.2-2.6 (GROZA 2.2, AK47 2.5, M4A1 2.6), the SKS 2.0, SMGs 2.2, shotgun pellets 2.0-2.2, fists 1.5 (decays to 80 % at range for SMGs and shotguns); a leg takes what the body takes (limb_mult 1.0 on every weapon: the vest covers the legs, as in the reference since April 2026) (values: weapons.gd) |
-| Armour | helmet Lv2 45 %, vest Lv2 50 % (the legs too), the reference's level 2 (Weapons.HELMET_REDUCTION / VEST_REDUCTION); a gun's ARMOR PENETRATION lowers that share (Weapons.pen_mult); the vest stops a quarter of an explosion (Weapons.VEST_EXPLOSION: a blast goes out x1.5 before the armour, Weapons.blast_mult) |
-| Medkit | +75 HP over 4 s (1 s wind-up then 25 HP/s), walk at 60 %, firing cancels |
-| Shield wall | 600 HP, 3.5 x 2.0 m, lasts 45 s |
-| Frag | 130 at the centre -> 60 from 5 m to the blast's 6 m edge, 3 s fuse (scripts/grenade.gd); sent x1.5 as body damage, so through the Lv2 vest (a quarter stopped) 97.5 at the centre and 45 from 5 m to the edge; a frag kill reads FRAG in the kill feed |
-| Aim assist | hip cone 9 deg at 10 m (x 10/d, clamped 0.6..3) out to 30 m; scoped 2.5 deg to 80 m; strength 0.9 x the weapon's assist factor (SMGs 1.15, shotguns 1.2, DMR 0.8, snipers 0.5); on target the look slows to 0.4 and follows 100 % of the target's motion; an upward drag from the chest takes fixed shares of the screen at any distance (x strength, at most 1): 7.5 % to the head band (+-0.12 m, the head's hit zone), the head band 18 % (the stop), a 0.3 m lip 6 %, then free; a mostly upward drag keeps 35 % of its sideways part; firing pulls sideways onto the body and holds the height the thumb left the aim at (the feet up to 0.6 of the way from the chest to the head band; under 0.6 % of the screen of travel is no drag; a new press starts from the chest); the head is no lasting lock: a quick upward flick (0.3 screen heights/s, 2 % in one movement) arms a drag headshot for 0.15 s, and the one next shot (also the first of a press made within it) goes to the head's middle (a shotgun's 3 centre pellets) if the crosshair is between 0.06 m under the head band and the lip's top: one per flick, then firing holds 0.6 of the way up; bloom counts a quarter on target; the first shot waits up to 0.15 s for a drag that starts with the press (a sniper's hip shot too), first bullet after a pause at half spread (values: player.gd ASSIST, DRAG_HEAD_*) |
-| Recoil | each shot kicks the view up by the gun's recoil_v (AR 0.55 deg, SMG 0.38, AK 0.8, pistol 1.8, shotguns 1.8-2.2, snipers 2.6-3.0; x (1 + recoil_ramp x the burst's shots), x 0.8 sighted, x 0.75 crouched, x 0.6 prone), drawn only and back in about 0.15 s; 60 % of it climbs the camera and the bullets' line (easing off slowly while the gun fires on, back at 7/s between bursts): without the assist the thumb pulls down against it; while the assist holds a target it takes in 40 % of the climb and never lets it lift the aim past 0.8 of the way from the chest to the head band (the shoulders), so held FIRE stays on the body and at range the spread finds the head now and then; 10 % of each kick stays in the aim unless the assist holds a target (values: player.gd PUNCH_RECOVER, CLIMB_*, SHOW_TOP_F, RECOIL_KEEP; weapons.gd recoil_*) |
-| Aim checks (`--autotest=aim`, tests/head_share_check.gd) | pull onto body < 0.6 s; drag sweep from the chest: the body for >= 5 % of the screen, then 15-20 % on the head, then over; while firing: a jittering thumb, a 1.5 % and a 4.5 % flick stay on the body with no drag headshot, a 15 % and a slanted (20 % up, 10 % sideways) flick take one and end on the body, 34 % and 60 % go over; slow thumbs while firing (6 % in 2 s, 6 % in 5 px steps) hold the body at 0.2 or higher, a 3 % drag down stays below the chest; first bullet: a 14.4 % flick with the press = the head (< 0.07 m beside its middle), no drag = the body; on-target % with assist > without; red crosshair only on the body. head_share_check, 13 m: no drag (bursts of 0.6-1.8 s) 1-10 % of the hits on the head; the recoil kicks, climbs and comes back; a strafing target held (>= 80 % of the time, <= 10 % of the hits on the head); every gun's first shot (flicks x its assist): none, 3 % and 5 % the body, 16 % a drag headshot, 45 % over; random drags by the thumb's travel at the first shot: under 5 % the head <= 10 %, 11-24.5 % >= 75 %, over 36 % <= 10 %, one drag headshot a flick; 12 quick flicks to the head with FIRE held 1 s after: at most 50 % of their hits on the head; at 6 m held FIRE (bursts of 1 and 2 s) never leaves the body |
+| Run, sprint, walk | 4.6, 5.5, 1.85 m/s with a rifle, times the gun in hand (0.97 .. 1.06; the fists 1.15) |
+| Crouch, prone | 1.6, 0.7 m/s; 0.2 s and 0.45 s to change |
+| Jump | 1.3 m high: over a crate of 1.2 m |
+| A head hit | 2.0 to 2.6 times the body's, by the gun; a leg counts as the body |
+| Armour | the helmet stops 45 %, the vest 50 %, a gun's penetration takes some of it away; of a blast the vest stops a quarter |
+| Medkit | 75 HP in 4 s, walking at 60 %; a shot cancels it |
+| Shield wall | 600 HP, 3.5 x 2.0 m, 45 s |
+| Frag | 130 in the middle, 60 from 5 m to its edge at 6 m, 3 s |
+| Recoil | the kick is drawn and comes back in 0.15 s; 60 % of it climbs and is pulled down by the thumb |
+- Look response: the view turns with the finger's place from where it went down, not with its speed; back
+  with the finger is back with the view. The first 8 % of the screen's height turn it at a quarter of the
+  rate, for fine aim and so that a thumb settling on FIRE does not shake it; then the full rate up to a third
+  of the screen, then faster (1.8 times at half a screen, 2.3 times from three quarters). At the middle
+  setting a stroke of 30, 60, 100, 200, 300, 450, 600 px turns 2, 4, 14, 39, 66, 131, 216 degrees. Up and down
+  turn at 0.72 of it; through a sight the rate follows the zoom.
+- Aim assist: help for a thumb, never a shot of its own. A cone of 9 degrees at 10 m, out to 30 m (scoped 2.5
+  degrees, to 80 m); near a body the view slows to 0.4 and goes along with it. A drag up from the chest takes
+  fixed shares of the screen: 7.5 % to the head, 18 % over it, then free. Held FIRE stays on the body. A quick
+  flick up arms one head shot for 0.15 s, one for each flick. tests/head_share_check.gd and `--autotest=aim`
+  hold the shares.
 
-## 5. Screens
-- Start (the reference's order): black -> the studio mark (our emblem on black: a plain 0.3 s fade
-  in, held to 1.0 s, cut to black, 0.3 s of black; no sound, no other animation; a tap after 0.4 s
-  cuts it short) -> the boot screen cut in -> (the guest login, first start only) -> a cut to the
-  lobby. Launch to the next screen is no longer than 1.11.0's (unit: _test_start_screens).
-- Loading (boot, the main scene): ONE static full-bleed key art of our own character in a container
-  yard at sunset (no zoom), a light shade at the top and a soft dark vignette over the foot; our logo
-  small in the top-right corner (18 % of the width, 6 % from the right edge, 2.2 % from the top);
-  a hair-thin line across the bottom: an 8 px near-black track with fine diagonal hatching, 86 % of
-  the width from x 0.07, its centre at 0.955 of the height, a 4 px yellow fill with a lighter top
-  edge and a small spark (and three short ticks) at its head. One line of small white caps (16 px,
-  soft shadow) centred just above it: LOADING... while the bar is empty (0.3 s after the mark), then
-  the percent, then PREPARING THE ARENA... for 0.3 s once the files are in; then a cut. The percent
-  never runs back and never reads 100 (99 at most). No tips and no version on this screen.
-- Login (first start): the boot screen's art and logo (top right, same place and size), the
-  version small in the top-left corner on a little dark plate (the only screen that shows it),
-  PLAY AS GUEST, the guest note and the terms line at the foot; WELCOME, then a cut to the lobby.
-- Match loading (START / an online challenge / PLAY AGAIN): the key art dark and blurred, the
-  teaching card (yellow-bar title, grey line, the diagram with dashed yellow callouts) and the mode
-  + map card (TRAINING GROUND or LONE WOLF / CARGO CAGE) with chips: FIRST TO 5, 1 VS BOT, BOT:
-  <level> (or TARGET DUMMY); online FIRST TO n, 1 VS 1 ONLINE and the opponent's name, never a bot;
-  the logo top right as at boot; the same line a little higher (0.913) and shorter (82.6 %) with
-  "LOADING <MODE> (CARGO CAGE)..." centred over it on a soft dark band, the percent right of its end
-  and ONE tip in caps centred under it (the tips live here). It comes and goes with a cut.
-- Lobby hero: a drag turns it 360 degrees (a full turn in about one screen width), no swing back,
-  the angle kept for the session (after a match too); idle: lobby_idle with a look round every
-  5-9 s and now and then a cheer.
-- Lobby (the reference lobby's layout): character large on a lit podium in the middle of a 3D
-  container yard; player card top-left (emblem avatar, level, name with EDIT, XP line), right of it
-  the coin pill (our gold coin and the count from the game's server, "--" grey while it is not known,
-  a small yellow dot while a recovery code waits to be written down; a tap opens COINS) and nothing
-  store-like (no shop, no featured or "new" cards; COINS' packs are greyed PAYMENT COMING SOON); top-right the logo, FRIENDS
-  (two busts; the unread badge), the gear and, rightmost, the ping (a wifi mark and a plain number,
-  white when good, yellow, red; the match HUD shows the same at 0.278, 0.031); bottom-left a dark translucent bar of main buttons
-  (WARDROBE | PROFILE, glyph and caption each, thin dividers; no ONLINE 1 VS 1: the players online
-  are FRIENDS' PLAYERS tab) with the chat strip above it (a
-  speech-bubble square with the unread count and a one-line ticker of the newest friend message,
-  "[FRIEND] NAME: text"; a tap opens the chat panel; shorter while the group's line-up stands, so
-  the hero's plate and voice pill under his feet stay free); ADD (person with a plus over its caption) on
-  the right edge at mid height opens FRIENDS on PLAYERS (in a group it shows only while a place is
-  free and fills it: the leader's invite list, a member's TEAM panel with the code to share);
-  bottom-right the mode card (purple to blue
-  ramp, 2 px yellow frame) as the reference's: two lines, the mode's name in yellow caps (LONE WOLF,
-  TRAINING GROUND) over the arena's name in light grey ("Cargo Cage"; TRAINING GROUND "Cargo Cage  ·
-  Bot: Normal"), and at its right end, behind a thin white divider, the team-type icon in white (our
-  own figures: one = SOLO, two side by side = DUO, four = SQUAD, two facing each other with VS =
-  DUEL; yellow while the TEAM box is open). A tap on the card opens SELECT MODE, a full page laid
-  out like the reference's mode page: the X box top right, a tab bar at the top centre with its one
-  tab MODES (yellow caps over a 3 px yellow underline on a thin line), the modes as big picture cards
-  side by side filling the page, LONE WOLF first (the mode's art filling the card, darkened towards
-  the foot; the name in big white caps at the lower left over a short yellow bar; under them a dark
-  box with the arena's name "Cargo Cage" (one arena: no swap glyph); a dark "?" square in the card's
-  bottom right corner opening a 4-page picture help with page dots, arrows and swipe; on LONE WOLF a
-  DUEL tick box on a dark strip in its top left corner, the same setting as the TEAM box's DUEL tile
-  (a tap ticks or unticks it and picks LONE WOLF, whose card takes the frame; the page stays open);
-  no chips, no numbers; the current mode framed 3 px yellow); a tap on a card picks that mode and
-  goes back to the lobby. A bottom row at the right of four dark rectangular buttons (at least 170 x
-  56) with an icon and a caps label: CUSTOM ROOM (with its yellow "<n> OPEN" tag), PLAY WITHOUT
-  INTERNET (FRIENDS on those tabs), TRAINING (the target dummy, at once) and HOW TO PLAY (a page
-  whose X comes back to the mode page). A tap on the team-type icon opens the TEAM box just above the
-  card and as wide as it (near-black, a thin light edge, the cut top-left corner): in LONE WOLF the
-  GROUP CODE row (a flag, the code, COPY) and yellow tick boxes JOIN BY CODE and FILL EMPTY PLACES
-  (the reference's auto-match), then a row of square tiles, each our white figure icon over a caps
-  word: SOLO | DUO | SQUAD | DUEL (TRAINING GROUND: SOLO | DUO | SQUAD and under them EASY | NORMAL |
-  HARD with one to three yellow pips); the chosen ones framed 3 px yellow with the small yellow tick
-  corner; a tile picks at once and the box stays open; a tap outside closes it; a member's box is
-  the same, greyed, showing the leader's choice. The big yellow START plays the card's mode and team
-  type (LONE WOLF SOLO / DUO / SQUAD: searches for a match; DUEL: the friend in the group); when it
-  cannot (DUEL with no friend in the group, SOLO in a group) it is dimmed to about 45 % with the
-  reason in small white caps under START (INVITE A FRIEND TO DUEL) and a tap shows the way on. Searching
-  has no popup: a dark search tab with a yellow edge hangs from the top centre (about x 0.37-0.63,
-  y 0-0.12): a small line "ESTIMATED 0:10" for the first 10 s, then "STILL SEARCHING...", a big m:ss
-  count-up, "PLAYERS n/N" for DUO / SQUAD, a cancel X at its right end (none for a group member);
-  START becomes a greyed "MATCHING..." plate and the rest of the lobby stays usable. In a group an
-  amber TEAM bar ("TEAM n/4" and a flag) sits under the player card; it opens the TEAM panel from
-  the left (x 0-0.36, full height, near-black purple): the 10-digit GROUP CODE ("12 3456 7890") with
-  COPY (JOIN BY CODE OFF at start, COPY turns it on; a member sees it only while the leader's switch
-  is on, else the small line THE LEADER SHARES THE GROUP CODE), the member rows (level square, name,
-  the leader's yellow flag disc, REMOVE), + INVITE (the right-hand social panel), TEAMS and EXIT /
-  DISBAND. With members the group stands in the LINE-UP (the owner's squad concept): everyone in
-  one row facing the camera, each on his own low round platform (a dark disc, a glowing ring and a
-  soft pool in his colour: the player blue, the first member purple on his right, the second orange
-  on his left, the third yellow further right); the player in front at 0.42 of the width, the
-  largest; the members 0.75 m behind him (the outer one 1.2 m), 3 % smaller, each turned a little
-  toward the middle and lit down his outer side in his ring colour (a light that takes him alone;
-  off on LOW); the hexagonal podium and the yard's emblem step out while the row stands; the camera
-  frames the row clear of the top bar, the bottom bar, the mode card and START at 2:1 and steps back
-  in proportion on narrower screens (a 16:9 phone a little, a 4:3 tablet more). Under each one's
-  feet, on his platform's front rim, a small dark plate in one row: a gold crown for the leader or a
-  white tick for the others, the name (the player's own yellow and a little larger, with the leave
-  glyph and the voice pill beside it), a member's mic (lit while he speaks, slashed red while muted
-  here) and a thin underline in the ring colour. No "+" plates on the stage. No text
-  menu, stats chips, name plate, outfit or version text (CUSTOM HUD and HOW TO PLAY are in
-  SETTINGS).
-- FRIENDS (FRIENDS top-right, ADD): a full page over the lobby on the page ramp,
-  "FRIENDS" in caps top-right beside the X box in the corner; boxed tabs down the left (0.16 of the
-  width): FRIENDS, REQUESTS (with the count), PLAYERS (online now, then ALL PLAYERS), CUSTOM ROOM,
-  PLAY WITHOUT INTERNET; BLOCKED as a light button at the foot of the column (PROFILE's BLOCKED).
-  FRIENDS' head: the yellow-barred title, YOUR ID with COPY, the search box with a white square
-  magnifier button; a yellow "n FRIEND REQUESTS WAITING >>" link when some wait. Rows: a dark
-  translucent plate with a cut corner, the player's picture in a white-edged square, NAME #CODE (a
-  tap opens their card), a status column (LV n over ONLINE / IN A MATCH in yellow-orange, or LAST
-  SEEN ... in grey), then ADD FRIEND / DUEL 1 VS 1 / CHAT / REMOVE. Empty lists: a grey hatched block,
-  a grey caps line and a yellow link ("YOU HAVE NO FRIENDS YET" / "FIND PLAYERS >>").
-- Chat (the chat strip, a friend's CHAT): a panel from the left over the live lobby (0.53 of the
-  width, full height, #160E19); the FRIENDS tab top-left as a light tile with a hazard stripe, the X
-  box top-right of the panel; a column of friends (picture with a green dot when online, name, red
-  unread count; the open one lit with a yellow edge); the conversation: NAME #CODE and ONLINE NOW /
-  OFFLINE, message rows (picture, name (yours yellow), "TODAY 17:16", a dark bubble with a thin grey
-  border, everyone's on the left), the encryption line, our quick phrases as dark chips (a tap
-  sends one), the field and the yellow SEND; a tap on the lobby beside the panel goes back (the
-  dim behind it covers the whole lobby). Typing keeps the panel and its header in place: only the
-  input row and the quick phrases rise above the keyboard, the conversation shrinks.
-- Wardrobe (WARDROBE): every outfit free and unlocked (no prices, ranks or rarity tabs);
-  3-column item cards with the rendered outfit portrait and the outfit's own colour bar, live
-  preview on the podium, EQUIP and BACK.
-- Result: mode/map text top-left (TRAINING GROUND or LONE WOLF), our medal with gold "VICTORY" /
-  grey "DEFEAT" / white "DRAW" / red "INVALID", round score plates, stats table (ELIMINATIONS,
-  DAMAGE, HEADSHOTS, ACCURACY, TIME, HP LEFT; the opponent's row says BOT · <level>, or ONLINE
-  for a player, LEFT after they quit, with "<NAME> LEFT THE MATCH" under the table), honour tag,
-  XP bar, PLAY AGAIN / LOBBY; an internet match: ADD FRIEND / REMATCH / LOBBY with a status line
-  above them ("<NAME> WANTS A REMATCH").
-- Crosshair sizes (radius, the reference's M1887 circle is ~0.07 h across): rifle ring 0.028 h (grows
-  with the spread up to 0.06 h), shotgun ring 0.035 h fixed, fists a dot in a 0.0175 h ring; lines
-  ~1.4 px with a soft shadow.
-- Settings (the reference's layout, groups and defaults, our own words and pictures; only what it
-  offers plus what the owner asked for). Frame: the full pages' backdrop (UI.draw_page_bg, as
-  FRIENDS and PROFILE), tab column UI.TAB_DARK #0F0810 (SettingsPanel.COLUMN_BG, MENU_W 210) with
-  the kit's side tabs (UI.side_tab, as FRIENDS' left tabs: dark boxes with a light lower edge;
-  active: yellow tile, hazard stripes, notch) IN-MATCH, DISPLAY, SOUND, ONLINE, ACCOUNT, HOW TO PLAY and the
-  player's name at its foot; SETTINGS title top-right left of the X box; IN-MATCH has a sub-tab
-  bar (#312F32, a yellow line under it; active sub-tab light grey #E7E7E7 with dark text, cut
-  top-left corner, hazard stripes along its right and bottom edges): HUD, CONTROLS, SENSITIVITY,
-  VIBRATION. Rows: the kit's row plates UI.ROW (#21181D translucent; ROW_BG), 6 px apart, 54 px
-  tall, title left (a dim help line under it on pages without a picture, as wide as the row's free
-  room), the control at the right end; section titles
-  with the 4 px yellow bar. Segments: chosen light grey #D9D8D6 with dark text, the others
-  near-black #0D0B0E (SEG_OFF) with a thin light border. Sliders: number, [-], yellow bar with a
-  white grip, [+]. Square RESET (circular arrow) bottom-left of the content on pages with
-  settings; no save button (changes apply at once).
-  HUD: a large picture of the player's own HUD (their saved layout drawn by the HUD's own drawing
-  over our arena without a HUD, assets/ui/settings/arena.png: a moved FIRE shows where they put
-  it, buttons turned off in CONTROLS are left out) under a yellow trapezoid tab "MY HUD" in a 2 px
-  yellow frame, a yellow CUSTOM button on it (the editor).
-  CONTROLS and SENSITIVITY: a picture pane on the left (40 % of the content, 340-520 px): our HUD
-  screenshot cropped around the row's button, the button ringed in dashed yellow, a yellow callout
-  with a shadow (a white drag trail and two yellow turn arrows for camera rows), and under it the
-  row's current value in yellow plus what it does; the rows on the right, the selected one in a
-  2 px yellow outline. CONTROLS: SHOOTING (aim precision ASSISTED / MANUAL IN SCOPE / FULL
-  MANUAL, left fire button OFF / ALWAYS / WHEN AIMING, hold fire to scope), QUICK BUTTONS (weapon
-  switch, reload, the reload ring, free look (off)), MOVEMENT (joystick DYNAMIC (default) /
-  FIXED, run mode TAP / DRAG / MIXED). SENSITIVITY on the reference's 0-200 scale with its
-  defaults (General 65, Red Dot 85, 2x 65, Sniper 75, Free Look 65) and the DEFAULT / HIGH
-  presets. Look response (Player.LOOK, measured on the reference with the same strokes on both
-  games; the aim check proves it): the view turns with the finger's place from where it went
-  down, not with its speed, and bringing the finger back turns the view back. The first 8 % of
-  the screen height turns the view at about a quarter of the rate (fine aim; a thumb settling
-  on FIRE does not shake the view), then the full rate up to a third of the screen, then faster
-  and faster (1.8 times at half the screen, 2.3 times from three quarters): at General 65 a
-  stroke of 30 / 60 / 100 / 200 / 300 / 450 / 600 px of a 720 high screen turns 2 / 4 / 14 / 39 /
-  66 / 131 / 216 degrees (the reference: 2 / 4 / 13 / 36 / 63 / 131 / 218). A sensitivity of 0
-  still turns; 200 turns twice as fast as 0. Pitch turns at 0.72 of the yaw's rate. Through a
-  sight the rate follows the zoom. The drag regions on a target's column (the drag shot) keep
-  their own shares of the screen. VIBRATION: ENEMIES NEARBY (footsteps on), YOU (taking damage off,
-  shooting off).
-  DISPLAY: graphics AUTO / LOW .. EXTREME (AUTO's pick marked, a heat warning before EXTREME) with
-  an indented row of picture tiles of our arena at each level (144x81, the level in use framed
-  yellow, a tap picks it), 30/60 FPS plus 90/120 where the screen refreshes that fast, visual
-  effects; MINIMAP as two picture tiles (118 px) TURNS WITH VIEW / NORTH UP. SOUND: GAME AUDIO
-  (music, sound effects), VOICE CHAT (push to talk, voice, MIC TEST with a level meter). ONLINE
-  (chat, friends, career, who can reach you, vibration out of a match, direct connection), ACCOUNT (the player ID with COPY, CLEAR
-  CACHE; along the bottom DELETE MY DATA, Terms of Use, Privacy Notice as underlined links).
-  Questions (RESET, EXTREME, ...) ask first. No FPS counter, crosshair colour or size,
-  fire-button drag or master volume: everything else is fixed at its best value. The pictures are
-  remade by tests/shots_settings_pics.gd (<= 256 px high, lossless).
-- In-match menu (the gear, Android back): the settings at once, as the reference's gear opens
-  them in a match, with QUIT MATCH (red text on a dark plate, asks again) at the foot of the tab
-  column above HOW TO PLAY, and the HUD page's CUSTOM opening the editor over the match; X resumes. TRAINING
-  GROUND pauses under it, online the match runs on.
+## 5. Pages
+Every page has its title at the top right beside a square X; a list or tabs at the left; the thing itself in
+the middle; what to press at the lower right. A page opens and closes with a cut. No page explains itself in
+paragraphs: a "?" opens a short note.
+- Start: black, our mark for a second, the boot page, the log-in the first time, the lobby.
+- Boot page: one picture of our own over the whole screen, the logo at the top right (18 % of the width). The
+  progress is water at the picture's foot: it stands low at the start and fills the lowest 12 % of the page at
+  the end. One line at the lower left over it: LOADING, then the percent (99 at most), then PREPARING THE ARENA.
+- Before a match: the same water; at the lower left, one under the other, the arena's name (46 px), a card
+  with the mode, FIRST TO n, who plays and the bot's level, the percent (38 px); at the right one drawing that
+  teaches one thing with its words around it, one tip under it.
+- Lobby: the player large on his podium in the middle, a drag turns him. At the top left his card and his
+  coins, at the top right FRIENDS, the gear and the connection; at the lower left WARDROBE and PROFILE with the
+  chat's last line over them. At the lower right ONE joined bar (x 0.62 .. 0.98, 86 px high): its left part
+  shows the chosen mode over its map's picture and opens the mode page, its right part is PLAY. No logo, no
+  shop, nothing that blinks. When PLAY cannot go it is dark and says why on itself.
+- A search: a dark tab from the top middle with the time that has passed and an X; the lobby stays usable.
+- A group: its members stand in a row, each on a round pad with a ring in his colour, the player in front and
+  largest; under each one a small plate with the name; the leader has a crown.
+- Mode page: at the left the modes as big words, one under the other, the chosen one with a teal bar; at the
+  right ONE large picture of the arena with its name and what the mode is; under it the team's size, the bot's
+  level where there is a bot, and PLAY. Between them is a place for two choices side by side (FREE, PAID): it is
+  built and not shown.
+- FRIENDS, chat, custom rooms: rows on dark plates, one thing to press at a row's end. A friend who is online
+  is marked in light teal.
+- Coins: our own coin (a marigold disc with a darker rim and a dark fang mark). Marigold is on the coin and on
+  what was won, not on the prices and not on a button.
+- WARDROBE: everything is free. What is tapped is worn at once; EQUIP keeps it.
+- Results: the player in the results' place, over him VICTORY, DEFEAT or DRAW in big upright words; the
+  numbers in one table; PLAY AGAIN and LOBBY.
+- SETTINGS: tabs at the left, rows of 54 px with the control at the right end; what a row changes is shown in a
+  picture beside it. A change counts at once. Questions ask first.
+- In a match the gear opens the same settings with QUIT MATCH at the foot.
 
-## 6. Theme tokens (scripts/ui.gd)
-| Token | Value | Use |
+## 6. Colours
+Scripts/UI/Palette.cs holds them; Tests/UI/PaletteTests.cs holds these numbers and measures that every text on
+every ground it stands on has a contrast of 4.5 or better, a see-through plate over a white and over a black
+picture. What lies over the 3D hall is darker than what lies over a page (the score strip 93 %): there the hall
+comes through as light, and a bright wall greys a thin plate far more than its number says.
+| Name | Value | For |
 |---|---|---|
-| ACCENT | #F9BF06 | main buttons, open tabs, selection frames, links, slider fill |
-| ACCENT_EDGE | #BC8200 | the lower edge of yellow buttons |
-| LIGHT | #D8D8D8 | secondary buttons (dark caps text) |
-| PANEL | #110F12 at 90 % | panels and popups |
-| ROW | #21181D at 62 % | list and setting rows |
-| TAB_DARK | #0F0810 | closed side tabs, page columns |
-| PAGE_TOP / PAGE_BOTTOM | #1F1820 / #33264A | full pages' backdrop ramp (with a soft warm glow up right) |
-| CHAT_BG / BUBBLE | #160E19 / #141215 | the chat panel / a message bubble (1 px grey border) |
-| STATUS_ON | #FFB521 | ONLINE / IN A MATCH in player lists |
-| TEXT / TEXT_DIM / BAD | #F7F7F5 / #A3A3A8 / #F24D3D | text, secondary text, risk and unread |
-- Buttons (`UI.button`): square, a 45-degree cut at the bottom-right; primary yellow with a 3 px
-  darker lower edge and black heavy caps; light grey the same; dark near-black with a thin border.
-  The big CTA (`UI.hero_button`: START, PLAY AGAIN): slanted left edge, yellow ramp, gloss, chevrons,
-  a light sweep every 3.2 s.
-- Side tabs (`UI.side_tab`): dark boxes with a light lower edge; the open one yellow with black
-  hazard stripes down its left edge and a cut corner. Top tabs (`UI.top_tab`): the open one a light
-  tile with a hazard stripe down its right edge.
-- Close (`UI.close_button`): a dark square with a thin white X and a yellow triangle across its
-  top-right corner. Popups: light header ramp (#F1F1F1 -> #D1D1D1) with dark caps title, a hazard
-  line under it, the X on a dark tile; a dark body with a yellow corner mark.
-- Links (`UI.link_button`): yellow, underlined, ending in ">>". Empty states (`UI.empty_state`).
+| Accent, flood teal | 0FA69B, held 8 % darker, edge 0A6F68 | what can be pressed, with ink words; the bar of what is chosen |
+| AccentLine | 3FE0C5 | small words and thin lines on a dark ground: links, online, what is on |
+| Danger, vermilion | E8452C; plates B12F1A; words FF7D66 | danger, losing, deleting; an unread count |
+| Gold, marigold | F0A21C, rim A8660A | a reward: coins, a level up, a victory. Never a button, a tab, a frame or a title |
+| Ink | 0E2329 | pages (down to 0A1A1F), words on teal and on cream |
+| Card, Row, Tab | 0E3B43; 0E343B at 62 %; 0A1B20 at 92 % | plates on a page |
+| Panel | 0E2329 at 90 % | popups and panels over a picture |
+| Chat, Bubble | 0B1C21, 0E2A31 | the chat and its lines |
+| Light | E3DAC5 | the second button beside a teal one, with ink words |
+| Text, TextDim | F3EBD8, A9B3AE | words, words that matter less |
+| Amber, old cream | CFC4AB | a mode's name on its card |
+| Us, them | 1B91D9, DF7237 | the two sides of a match, on the map, the score and the bands |
+| Members | F2F6F5, A8D92A, 3F8CFF, 118877 | white, lime, blue, dark teal: the four of a team, the same in the lobby's rings, on the map and in the list; each reads with dark digits and none is the marigold or the enemy's red |
+- A page is ink with a faint warm glow at one corner; no purple anywhere.
 
-VOICE (the reference's places and defaults, our icons)
-- Lobby: a small dark pill [mic | speaker] (112x44, radius 22, near-black 66 %) under the player's
-  character, also when alone. Mic: outline mic, a red slash when OFF, a small people mark for
-  GROUP, yellow while this phone's voice goes out. Speaker: speaker with waves, slash when OFF.
-  With PUSH TO TALK and the mic on in a group or custom room: a TALK button (84x44, dark, yellow
-  while held) right of the pill; the mic sends only while it is held.
-- Popups: a dark translucent box with no border; MIC MODE title for the mic; items icon over word
-  (OFF / ALL / GROUP), the chosen one yellow; PUSH TO TALK tick box (unticked by default); then
-  PLAYERS: a sound mark (yellow while speaking), the name and MUTE / MUTED. A tap outside closes.
-- Match: small round dark buttons (section 3's SMALL utility buttons: no rim, no text label) at
-  HudLayout "speaker" (0.148, 0.125) and "mic" (0.148, 0.21), left anchored, beside the minimap;
-  SPEAKER toggles at once (slash = OFF), MIC opens MIC MODE to its right (GROUP only with
-  teammates). TALK (a microphone between sound waves, yellow while held) under MIC only with PUSH
-  TO TALK. Who speaks: small rows (sound mark + name) under the buttons.
+## 7. Shapes
+- The house plate is straight and has ONE corner cut off, the upper left (UiKit.Cut). A row of plates that
+  belong together is one plate: only the first has the cut. Nothing is slanted.
+- The house sign is a thin wave line: at the foot of a strip, under a header, on a picture's edge. No striped
+  strips.
+- The big button (UiKit.HeroButton) is a teal plate with ink capitals; water a fifth of its height stands in
+  it and moves slowly, one wave in 6 s. It is on a page once.
+- Other buttons: teal for what one most likely wants, cream for the rest, dark with a thin edge for leaving. A
+  finger's place is at least 56 px high.
+- A tab at the side: the chosen one is a card plate with a bright word and a teal bar 4 px wide at its left; the
+  others are dark with dim words.
+- A round is a drop with its tip up (HudDraw.Drop): empty an outline, won full of its side's colour.
+- FIRE is a flash with six points in one solid teal ring on a nearly black disc (Tools/look/make_look.py draws
+  the flash).
+- A chosen tile has a teal frame, a chosen row a teal bar. A frame is never marigold.
+- Pictures: one clear thing on a quiet ground, seen from a man's eyes, in the colours of sections 2 and 6.
 
-ROUND 8 - OUT OF THE MATCH (checklist)
-- [ ] Lobby hero edges smooth at MEDIUM graphics (2x MSAA on the stage; FXAA at LOW).
-- [ ] Group lobby: no floating names; small dark plates (level square, yellow flag for the leader,
-      18 px name) under each character's feet, the hero's above its voice pill with a leave glyph;
-      plates never overlap each other or the mode card and hide under popups and pages.
-- [ ] Group line-up (2, 3 and 4 players, 1560x720 and 1280x720): one row on round platforms with
-      blue, purple, orange and yellow rings, the player in front the largest, every head and foot in
-      frame, the plates (crown / tick, name, mic) on the platforms' front rims clear of the bottom
-      bar, the mode card and START; each member's own outfit with its own skins; the wardrobe and
-      a player alone keep the hexagonal podium.
-- [ ] Every page has the X box top-right with its caps title right-aligned beside it (FRIENDS,
-      CUSTOM ROOM, PLAY WITHOUT INTERNET, PROFILE, WARDROBE).
-- [ ] FRIENDS rows: avatar, the player's banner behind the name with LV in its corner, the status in
-      yellow (online / in a match) or grey (last seen); no REMOVE in the rows.
-- [ ] No guide paragraphs on the pages: a 36 px "?" square beside the section title opens a dark
-      tooltip with a thin yellow border.
-- [ ] Popups blur the lobby behind them (about half brightness); plain dark shade at LOW graphics.
-- [ ] Mode card (round 10): the mode's name in yellow caps over "Cargo Cage" in light grey (TRAINING
-      GROUND adds "· Bot: <level>"), the white team-type icon behind a thin divider at its right end;
-      no chevron, no art thumbnail, no format line. The bottom bar is WARDROBE | PROFILE only.
-- [ ] Mode page (round 10): LONE WOLF's card first; each card's name bottom-left over a short yellow
-      bar, the dark arena box under it, a dark "?" square in the bottom right corner, LONE WOLF's DUEL
-      tick top left; no chips, no numbers; four dark 56 px buttons bottom right: CUSTOM ROOM, PLAY
-      WITHOUT INTERNET, TRAINING, HOW TO PLAY.
-- [ ] TEAM box (round 10): just above the mode card and as wide as it; square tiles of our white
-      figure icons over caps words (LONE WOLF SOLO | DUO | SQUAD | DUEL; TRAINING GROUND SOLO | DUO |
-      SQUAD over EASY | NORMAL | HARD), the chosen one framed yellow with the tick corner; it stays
-      open on a pick. DUEL with no friend in the group: START dimmed, INVITE A FRIEND TO DUEL on it.
-- [ ] The quit question is a normal popup (light header, X, CANCEL / QUIT), not a band.
-- [ ] CUSTOM ROOM list (round 9): team-size tabs down the left with the live number of rooms; rows 88 px:
-      the map picture (176 px, its name on a dark strip), then an amber plate brightening to the right
-      (#5C3B0A to #C2820D) under three slanted light bands, a 4 px hazard edge along its foot and a cut
-      bottom-right corner; white caps: room name 21 px over "ID:<code>" and HOST, LONE WOLF over the
-      rules, the team size 21 px over a people mark and n / max, a white padlock for a password, a thin
-      divider and the white join mark (a flag with a plus); a full room dimmed, FULL, last; a room whose
-      host plays an older version dimmed, UPDATE (13 px) in place of the join mark. Rooms keep the order
-      they came in (a new one goes under the open ones; no row jumps under a finger). A yellow 15 px line
-      under the rows when rooms are hidden because their time and the phone's do not agree. Bottom bar,
-      56 px: square REFRESH, the ID field, square PASTE, the white SEARCH square, then light QUICK JOIN
-      and yellow CREATE at the right. No room: the grey hatched block, one line and a big yellow
-      CREATE ROOM. SELECT MODE's CUSTOM ROOM button: a small yellow "<n> OPEN" tag on its top right corner.
-- [ ] CREATE ROOM page (round 9): ROOM / GAME as the page's side tabs, the title top right, rows of a
-      170 px caps label and its control (520 px dark fields, small notched radio tags, grey "?" squares),
-      ROOM TYPE first with its one-line consequence in yellow, the selected map tile yellow-framed,
-      yellow CREATE ROOM centred in the bottom bar.
-- [ ] Inside a room (round 10): a top bar with this phone's banner strip at the left (picture, level,
-      name in yellow, a thin XP line), the room's name in white caps at the right and the X (leave,
-      asked first). An INFO column on the left third: "ID <code>" with the COPY mark, the arena picture
-      with its name on a dark strip, the yellow LONE WOLF / team / CLASSIC or CUSTOM line (a padlock for
-      a password), PUBLIC / PRIVATE (the host reads its password there), a two-column rule table (grey
-      labels, white values, a value off CLASSIC yellow; a chevron unfolds all of them over the chat);
-      the room chat's last lines under it ([HOST] orange, names yellow) with TAP TO REPLY. PLAYERS on
-      the right: a people mark, n / max and ONE grey status line, the same rule that dims START; BLUE /
-      ORANGE columns of numbered places, a taken place the player's banner (picture, name, LV, the
-      voice mark; the host's place a small yellow corner, no word). Speaker | mic glyphs under the
-      panel, light INVITE right above the big yellow START in the bottom-right corner (dimmed when it
-      cannot go; a tap says why); a player sees the status in START's place. CHANGE PLACE?, the leave
-      and KICK questions and a player's card (banner, PROFILE, ADD FRIEND, MUTE, a red KICK for the
-      host) are popups over the blurred room page, never in its place.
-- [ ] PAID CUSTOM (coins on the game's server): our coin everywhere (a gold disc, a darker rim and edge
-      under it, an inner ring, a small dark fang mark; never another game's coin). COINS page: BALANCE
-      (the coin and the count 46 px), RECENT COINS rows (what, when, +n / -n, the balance), BUY COINS
-      three dark packs with stacked coins and a greyed PAYMENT COMING SOON, ACCOUNT (PLAYER ID, the
-      recovery code in a yellow-framed box with I SAVED IT, RESTORE COINS). CREATE ROOM's ENTRY FEE row
-      (FREE | 5 ... 50 radio tags) with its yellow line. A paid row on the list: a dark band over the
-      picture's top with the coin and "ENTRY n" in yellow, "POOL n" on its foot strip. In the room: the
-      ENTRY chip between the banner strip and the title (coin, ENTRY in yellow, POOL, PAID / TAP TO
-      PAY), the host's dark INVITE ALL ONLINE left of INVITE. The fee question and a host's invite are
-      normal popups. Results: a dark yellow-framed plate above the buttons, the coin, PAID CHALLENGE ·
-      ENTRY n and the outcome line (a prize yellow, ENTRY LOST grey).
-- [ ] WARDROBE: OUTFIT / LOBBY POSE / VICTORY POSE tabs on the left; a tap shows the item at once with a
-      name tag by the character; EQUIP yellow, EQUIPPED grey and inert.
-- [ ] Match loading: a teaching card (yellow-bar title, grey line, a diagram with dashed yellow
-      callouts) over the dark blurred key art, the logo small top right, the hatched line at y 0.913
-      with the % right of its end, "LOADING <MODE> (CARGO CAGE)..." centred over it, one caps tip
-      under it.
-- [ ] Lobby ping chip: the wifi mark alone (coloured by quality); the number on a tap.
-- [ ] HISTORY: a forfeit win reads VICTORY over a grey OPPONENT LEFT.
+## 8. Words
+- Short, plain English; the same word for the same thing everywhere: PLAY starts a match, FIRST TO n says how
+  many rounds win, YOU and THEM are the two sides.
+- Titles, buttons and tabs in capitals; small notes on the match screen as in a sentence.
+- Faces: the heavy cut for titles and buttons, the bold one for labels, the semi-bold one for sentences, the
+  number face for numbers. Nothing under 13 px; what a player agrees to (a fee, a rule) 16 px or more.
+- A word that cannot fit ends in "..."; no word lies on another (Tests/UI/PageTextTests.cs, on screens of 16:9,
+  4:3 and 22:9).
 
-ROUND 8 - THE MATCH (checklist)
-- [ ] 16:9: the ELIMINATED BY card ends left of the HP block's first icon; no HP 0/200 after a death.
-- [ ] Damage numbers: small bold yellow (heads larger and red), FLOAT from the hit point.
-- [ ] A hit shows the X marker at the crosshair with a red splash on the target.
-- [ ] One tap on WALL places the shield wall (QUICK WALL on by default).
-- [ ] The minimap shows the whole arena with a white wall outline on a dark translucent ground.
-- [ ] The controls stay through the round break for a living player.
-- [ ] LEFT FIRE only while aiming by default.
-- [ ] Enemies carry a 2 px red outline (no colour choice since 1.14) outside their silhouette; teammates never.
-- [ ] The 1 vs 1 kill feed: two lines (0.767, 0.80), about 3.5 s; zone deaths name no killer.
-- [ ] Zone damage: red splats at the screen edges.
-- [ ] The break: near-black screen, one blue / orange split band, the changed number sparks.
-- [ ] A won match: VICTORY! band, the big gold VICTORY! with sparks, then the band at the top over the score.
-- [ ] Results page 1: the hero in the centre on a bright stage, the plate over the chest, the title above.
-- [ ] Gunshot alerts: pale orange marks toward unseen shooters within 60 m.
-- [ ] Our own sounds for weapon draw, punches, the empty click, near misses, impacts and grunts.
+## 9. Before a picture or a page is done
+- [ ] On a small phone, at arm's length: is it clear in one second what this is and what to press?
+- [ ] Is only one thing on it teal and large?
+- [ ] Is marigold only where the player won something?
+- [ ] Does every word read (4.5), also over the brightest part of the picture behind it?
+- [ ] At 16:9, 20:9 and 22:9 and with a camera's cutout: is nothing cut, nothing under a thumb?
+- [ ] Does it cost nothing while nothing changes: no garbage, no redraw?
+- [ ] Is it ours: our picture, our word, our place for it?

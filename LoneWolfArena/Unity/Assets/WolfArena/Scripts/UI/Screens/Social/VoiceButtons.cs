@@ -4,7 +4,7 @@
 //    player's character (SocialEnv.HeroScreenPoint); hidden with the wardrobe or PROFILE open. A mic tap opens MIC MODE:
 //    OFF / ALL / GROUP and a PUSH TO TALK tick box (unticked by default); a speaker tap opens OFF / ALL / GROUP. The chosen
 //    item is yellow, a tap outside closes the popup. Under the modes: the players of the voice channel, each with a MUTE
-//    switch (kept for this session; a blocked player is always muted) and a speaking mark. With PUSH TO TALK and the mic on
+//    switch (kept until it is lifted; a blocked player is always muted) and a speaking mark. With PUSH TO TALK and the mic on
 //    in a lobby group or custom room (NetVoice's channel "group"), TALK beside the pill (LobbyTalk): the mic sends only
 //    while it is held; let go when it hides (the pill hidden, the mode changed, the group gone) or the lobby goes.
 //  - the icons (DrawMic, DrawSpeaker: ours, outline mic and speaker, a red slash when OFF, a small people mark for GROUP)

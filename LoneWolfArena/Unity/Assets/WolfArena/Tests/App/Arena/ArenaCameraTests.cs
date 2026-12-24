@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Game;
 using static WolfArena.App.Tests.ArenaGolden;
 using Object = UnityEngine.Object;
@@ -21,7 +22,7 @@ namespace WolfArena.App.Tests
     /// the pitch held at PITCH_MIN and PITCH_MAX, the spring arm pulled in against the floor, aiming down the sight
     /// (ADS_DIST, the gun's ads_fov); with Godot's walls round the feet, the pull-in (the step to the pivot and the
     /// spring arm, the sphere's sweeps against the world's colliders) and the own model hidden with the camera at the
-    /// head (HEAD_CLEAR); the free look held round and let go. A turn handed over in the frame's input phase reaches
+    /// head (HEAD_CLEAR, ours nearer than Godot's); the free look held round and let go. A turn handed over in the frame's input phase reaches
     /// the frame's physics tick, which turns the spring arm to it before it sweeps (player.gd _sync_aim_rig), so a view
     /// flicked toward a wall every frame never draws the camera past the wall's face (and the input phase runs before
     /// every physics step of its frame).
@@ -37,6 +38,9 @@ namespace WolfArena.App.Tests
         /// <summary>camera.json's wall poses: the same with the pose's walls round the feet.</summary>
         public static readonly string[] WallPoses = { "wall_right", "wall_behind", "boxed_in", "crouch_turned_corner" };
 
+        // ... whose camera comes nearer to the head than Godot's HEAD_CLEAR and not as near as ours
+        static readonly string[] BetweenTheTwo = { "boxed_in", "crouch_turned_corner" };
+
         // The hall's middle (arena space): open floor all round, as Godot's poses had (CAM_AT, WALL_AT on its stage).
         static readonly Vector3 HallMiddle = Vector3.zero;
 
@@ -49,7 +53,11 @@ namespace WolfArena.App.Tests
 
         // No HUD (ArenaEntry.NewHud null): these tests drive the player themselves (the touch driver, or with it off).
         [TearDown]
-        public void TheHudBack() => ArenaEntry.NewHud = ArenaEntry.MatchHud;
+        public void TheHudBack()
+        {
+            Feel.All(false);
+            ArenaEntry.NewHud = ArenaEntry.MatchHud;
+        }
 
         [UnitySetUp]
         public IEnumerator LoadTheArenaScene()
@@ -73,6 +81,7 @@ namespace WolfArena.App.Tests
         [UnityTest]
         public IEnumerator TheCameraStandsWhereGodotsDoes([ValueSource(nameof(Poses))] string name)
         {
+            Feel.OldView = true;                // (the golden's view is 68 degrees high; its places are the game's)
             var pose = Named(Golden["poses"], name);
             TakePose(pose);
             yield return Still(2.5f);
@@ -82,6 +91,7 @@ namespace WolfArena.App.Tests
         [UnityTest]
         public IEnumerator TheCameraPullsInFromGodotsWalls([ValueSource(nameof(WallPoses))] string name)
         {
+            Feel.OldView = true;
             var pose = Named(Golden["wall_poses"], name);
             Assert.That(pose["ads"], Is.EqualTo(false), name + " is a hip pose");
             player.ResetForRound(HallMiddle, D(pose["yaw"]));
@@ -100,14 +110,23 @@ namespace WolfArena.App.Tests
             TakePose(pose);
             yield return Still(2.5f);
             Compare(name, pose);
-            Assert.That(player.ModelVisible, Is.EqualTo(pose["model_visible"]),
+            // Godot's man was gone with the camera within 0.45 m of his head; here he is a drawing one looks through down to
+            // HEAD_CLEAR, 0.35 m, and the camera of two of the poses ends between the two (a written exception)
+            bool between = Array.IndexOf(BetweenTheTwo, name) >= 0;
+            float toHead = Vector3.Distance(player.Rig.Camera.transform.position, HitZone.CentreOnModel(player.Model, HitZone.HeadIndex));
+            if (between)
+                Assert.That(toHead, Is.InRange(PlayerCamera.HEAD_CLEAR, 0.45f), name + ": between ours and Godot's");
+            Assert.That(player.ModelVisible, Is.EqualTo(between ? true : pose["model_visible"]),
                 name + ": the own model shown (hidden with the camera within HEAD_CLEAR of the head)");
+            if (player.ModelVisible && toHead < PlayerCamera.CHALK_FROM)
+                Assert.That(player.Rig.OwnChalk, Is.True, name + ": a chalk drawing with the camera close to him");
             Object.Destroy(walls);
         }
 
         [UnityTest]
         public IEnumerator TheFreeLookTurnsTheCameraRoundAndBack()
         {
+            Feel.OldView = true;
             var look = (GDict)Golden["free_look"];
             float viewHeight = F(Golden["viewport_height"]);
             player.ResetForRound(HallMiddle, D(look["yaw"]));

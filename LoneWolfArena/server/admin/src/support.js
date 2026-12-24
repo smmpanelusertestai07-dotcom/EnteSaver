@@ -30,7 +30,7 @@ const VIEWS = { waiting: 'open', answered: 'answered', closed: 'closed' };
 export const READY = Object.freeze([
   {
     key: 'coins_wait', title: 'COINS NOT THERE YET', topics: ['payment'],
-    text: 'Thank you for writing. A UPI payment sometimes needs a while before we hear of it. The game checks your order by itself for 24 hours: once the payment is found, your coins are added, and TRANSACTIONS on the COINS page shows it.\n\nPlease do not pay again for the same coins. If the money has left your bank and the coins are still not there after 24 hours, write here with the UTR number your UPI app shows for the payment.',
+    text: 'Thank you for writing. A UPI payment sometimes needs a while before we hear of it. The game checks your order by itself for 24 hours: once the payment is found, your coins are added, and TRANSACTIONS on the COINS page shows it.\n\nPlease do not pay again for the same coins. If the money has left your bank, send us here the UTR number your UPI app shows for the payment: you get the coins or your money back within 7 days.',
   },
   {
     key: 'order_paid', title: 'ORDER FOUND, COINS ADDED', topics: ['payment'],
@@ -39,7 +39,7 @@ export const READY = Object.freeze([
   },
   {
     key: 'wd_way', title: 'WITHDRAWAL ON ITS WAY', topics: ['withdraw'],
-    text: 'Your withdrawal is on its way. We check each request and pay it by hand to the UPI ID you gave, so it can take up to 3 days. TRANSACTIONS on the COINS page shows PAID once it is sent. If we cannot pay it, your diamonds come back to your account.',
+    text: 'Your withdrawal is on its way. We check each request and pay it by hand to the UPI ID you gave, so it can take up to 7 days. TRANSACTIONS on the COINS page shows PAID once it is sent. If we cannot pay it, your diamonds come back to your account.',
   },
   {
     key: 'wd_upi', title: 'WRONG UPI ID OR NAME', topics: ['withdraw'],
@@ -53,7 +53,7 @@ export const READY = Object.freeze([
   },
   {
     key: 'recovery', title: 'HOW TO USE THE RECOVERY CODE', topics: ['account'],
-    text: 'To bring your coins and diamonds to a new phone: open COINS on the new phone and tap RESTORE COINS. Type the recovery code you wrote down: 12 letters, like ABCD-EFGH-JKLM. Your coins and diamonds then move to the new phone, and the account on the old phone closes.\n\nNo code written down? As long as you have the old phone, open COINS there and tap GET A NEW CODE.\n\nNever send your code to anyone, not even to us: whoever has it can take your coins. We never ask for it.',
+    text: 'To bring your coins and diamonds to a new phone: open COINS on the new phone and tap RESTORE COINS. Type the recovery code you wrote down: 12 letters, like ABCD-EFGH-JKLM. Your coins and diamonds then move to the new phone, and the account on the old phone closes.\n\nNo code written down? As long as you have the old phone, open COINS there and tap GET A NEW CODE.\n\nNever send your code to anyone, not even to us: whoever has it can take your coins. Type it only into RESTORE COINS.',
   },
   {
     key: 'update', title: 'UPDATE THE GAME', topics: ['bug', 'other'],
@@ -65,8 +65,8 @@ export const READY = Object.freeze([
   },
   {
     key: 'delete', title: 'ACCOUNT DELETION', topics: ['privacy', 'account'],
-    text: 'As you asked, we delete your account. Your coins and diamonds, your recovery code and these messages are gone then, and nobody can bring them back. The records of payments, coins and paid rooms stay in our books.\n\nWe do it one day after this answer. If you have changed your mind, write here before that. If you open the game again later, it starts as new.',
-    note: 'Send it first, and press DELETE on the PLAYER page a day later: a deleted account takes its tickets along, so the player could not read it any more.',
+    text: 'As you asked, we delete your account. Do you still have diamonds? Withdraw them first: we delete it only after they are paid. Then your coins, your recovery code and these messages are gone, and nobody can bring them back. The records of payments, coins, rooms, matches, bans and reports stay, for fairness and our books.\n\nWe do it one day after this answer. If you have changed your mind, write here before that. After that tap DELETE MY DATA in SETTINGS, ACCOUNT: it clears your phone.',
+    note: 'Send it first, and press DELETE on the PLAYER page a day later: a deleted account takes its tickets along, so the player could not read it any more. Pay a waiting withdrawal first: DELETE rejects it and writes its diamonds off.',
   },
   {
     key: 'one_ticket', title: 'PLEASE USE ONE TICKET', topics: [],

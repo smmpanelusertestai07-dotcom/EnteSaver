@@ -9,10 +9,13 @@
 // PAID or TAP TO PAY) in the top bar and the host's INVITE ALL ONLINE. A tap on another player's seat opens their card (PlayerMenu,
 // room_page.gd card): their banner, PROFILE, ADD FRIEND, MUTE and the host's KICK; new in Unity (REPORT A PLAYER, no Godot source: OWNER
 // CHANGE 15 Dec) REPORT under them. A join that ended has its own "room" page (lobby_friends.gd _build_room_tab: BuildJoinEnded).
+// Somebody in another app (not in Godot: Tools/ported_from/gap_away.txt): a player on the way in reads why nobody answers, with CANCEL
+// and CHANGE CODE where the seats stand later; AWAY on a seat; the status line says it, and START asks before it goes without them.
 // Node names: RoomHead (RoomMe), RoomInfo, RoomId, RoomCopyId, RoomShare, RoomArena, RoomMode (RoomModeLock), RoomClass, RoomRuleTable,
 // RoomRulesMore, RoomRulesAll, RoomPlayers, RoomCount, RoomStatus, RoomNote, SlotPanel (its own names), RoomInvite, RoomStart,
 // RoomStartWhy, RoomWait, RoomPaid, RoomInviteAll, RoomFeeWhen; PlayerMenu (RoomPlayerCard, CardProfile, CardAddFriend, CardMute,
-// SeatKick, SeatReport, ConfirmCancel); a join that ended: JoinState, JoinBack, JoinRetry.
+// SeatKick, SeatReport, ConfirmCancel); a join on its way: RoomJoin (JoinQuiet, JoinCancel, JoinChange); one that ended:
+// JoinState, JoinBack, JoinRetry.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -40,8 +43,9 @@ namespace WolfArena.UI
 
         // The parts of the room's page now on screen (null: not built; a host's page has no rWait, a player's no rStart or
         // rFeeWhen). ForgetRoomPage lets them go whenever a page is shown, so a refresh never reaches a page built before.
-        Label rCount, rStatus, rNote, rWait, rFeeWhen;
-        UiButton rStart, rStartWhy, rInvite, rInviteAll, rPaid;
+        Label rCount, rStatus, rNote, rWait, rFeeWhen, rJoinQuiet;
+        UiButton rStart, rStartWhy, rInvite, rInviteAll, rPaid, rJoinChange;
+        UiBox rJoin;                    // a player on the way in: why nobody answers, CANCEL and CHANGE CODE
         VisualElement rRulesAll;        // the unfolded rules (null: folded)
         SlotPanel rSeats;
         Canvas2D rPaidArt;              // the ENTRY chip's drawing, of these three:
@@ -71,8 +75,9 @@ namespace WolfArena.UI
             rBuiltAs = "";
             rDrawn = "";
             joinEnded = false;
-            rCount = rStatus = rNote = rWait = rFeeWhen = null;
-            rStart = rStartWhy = rInvite = rInviteAll = rPaid = rAbsent = null;
+            rCount = rStatus = rNote = rWait = rFeeWhen = rJoinQuiet = null;
+            rStart = rStartWhy = rInvite = rInviteAll = rPaid = rAbsent = rJoinChange = null;
+            rJoin = null;
             rRulesAll = null;
             rSeats = null;
             rPaidArt = null;
@@ -149,8 +154,29 @@ namespace WolfArena.UI
                 long t = Math.Max(0, Math.Min(GV.Int(m.Get("team", 0L)), 1));
                 if (t == 0) f.Blue++;
                 else f.Orange++;
+                if (!IsAway(m))
+                    continue;
+                if (!GV.Truthy(m.Get("leader", false)))
+                    f.Away.Add(GV.Str(m.Get("name", "PLAYER")));
+                else if (GV.Truthy(m.Get("guess", false)))
+                    f.HostMayBeAway = true;
+                else
+                    f.HostAway = true;
             }
             return RoomTexts.Status(f);
+        }
+
+        /// <summary>Whether a player of the room is in another app now, or may be (Cloud.GroupMembers' "away", "guess").</summary>
+        static bool IsAway(GDict member) => GV.Truthy(member.Get("away", false));
+
+        /// <summary>The names of the other players of the room who are.</summary>
+        List<string> AwayNow()
+        {
+            var away = new List<string>();
+            foreach (GDict m in link.Members())
+                if (IsAway(m))
+                    away.Add(GV.Str(m.Get("name", "PLAYER")));
+            return away;
         }
 
         /// <summary>
@@ -158,7 +184,8 @@ namespace WolfArena.UI
         /// page: YOUR ROOM with its "?", the line why (JoinState: WRONG PASSWORD FOR ROOM n, ROOM n IS FULL, ...), BACK TO THE ROOMS
         /// (JoinBack: the join let go, the list) and, after a wrong password, TRY ANOTHER PASSWORD (JoinRetry: the join let go,
         /// ROOM PASSWORD again for the same room and host: Cloud.join_card). Not as Godot: on the way into a room (asking) the
-        /// room's page is built (Show), not this page with JOINING ROOM n... and CANCEL.
+        /// room's page is built (Show), not this page with JOINING ROOM n... and CANCEL; and to a join that brought no password the
+        /// same answer says that the room has one (RoomTexts.HasPassword, TYPE THE PASSWORD): nothing wrong was typed.
         /// </summary>
         void BuildJoinEnded()
         {
@@ -168,7 +195,8 @@ namespace WolfArena.UI
             UiBox col = PageColumn(false, out _);
             col.AddChild(SectionHead("JoinHead", "YOUR ROOM"));
             PlaceNote(col, 20);
-            Label st = UiKit.Label(RoomTexts.JoinStateText(join, code, false, false), 24, UiKit.TEXT, "heavy");
+            bool none = join == "wrong" && !link.RoomLocked();
+            Label st = UiKit.Label(none ? RoomTexts.HasPassword(code) : RoomTexts.JoinStateText(join, code, false, false), 24, UiKit.TEXT, "heavy");
             st.name = "JoinState";
             col.AddChild(st);
             var row = HBox(12);
@@ -182,13 +210,14 @@ namespace WolfArena.UI
             row.AddChild(back);
             if (join == "wrong")
             {
-                UiButton again = UiKit.Button("TRY ANOTHER PASSWORD", 19, "primary", new Vector2(300f, 56f));
+                UiButton again = UiKit.Button(none ? RoomTexts.TYPE_PASSWORD : RoomTexts.TRY_PASSWORD, 19, "primary", new Vector2(300f, 56f));
                 again.name = "JoinRetry";
                 GDict card = link.JoinCard();       // (the same host again: the room picked from the list)
+                bool left = link.InGroup();         // (who is in a team said before this join that he leaves it for the room)
                 again.Pressed += () =>
                 {
                     link.LeaveJoin();
-                    AskPin(code, "", false, card, new GDict());
+                    AskPin(code, "", false, card, new GDict(), left);
                 };
                 row.AddChild(again);
             }
@@ -441,6 +470,8 @@ namespace WolfArena.UI
             rNote.style.whiteSpace = WhiteSpace.Normal;
             v.AddChild(rNote);
             PlaceNote(v, 17);
+            if (link.RoomCode == "")
+                JoinBox(v);
             rSeats = new SlotPanel { Seats = true };
             rSeats.TakeEmpty = true;
             rSeats.SlotTapped += AskPlace;
@@ -448,6 +479,71 @@ namespace WolfArena.UI
             v.AddChild(rSeats);
             if (link.RoomCode != "")
                 AbsentBar(v);
+        }
+
+        /// <summary>
+        /// A player on the way into the room, where its seats stand later (not in Godot: gap_away.txt): once nobody has answered for a
+        /// while why that may be, and always CANCEL and CHANGE CODE. The join goes on asking meanwhile (Rooms/GroupAway.cs): the host's
+        /// first answer lets the player in.
+        /// </summary>
+        void JoinBox(UiBox v)
+        {
+            rJoin = VBox(10);
+            rJoin.name = "RoomJoin";
+            rJoin.style.paddingTop = 18f;
+            rJoinQuiet = UiKit.Label(RoomTexts.JoinQuietText(link.RoomListed() == 1), 24, UiKit.TEXT, "heavy");
+            rJoinQuiet.name = "JoinQuiet";
+            rJoinQuiet.style.whiteSpace = WhiteSpace.Normal;
+            rJoin.AddChild(rJoinQuiet);
+            UiBox row = HBox(12);
+            UiButton cancel = UiKit.Button("CANCEL", 20, "light", new Vector2(190f, UiKit.TOUCH_MIN));
+            cancel.name = "JoinCancel";
+            cancel.Pressed += () => LeaveTheJoin(false);
+            row.AddChild(cancel);
+            rJoinChange = UiKit.Button(RoomTexts.CHANGE_CODE, 20, "dark", new Vector2(230f, UiKit.TOUCH_MIN));
+            rJoinChange.name = "JoinChange";
+            rJoinChange.Pressed += () => LeaveTheJoin(true);
+            row.AddChild(rJoinChange);
+            rJoin.AddChild(row);
+            v.AddChild(rJoin);
+        }
+
+        void FollowJoin()
+        {
+            if (rJoin == null)
+                return;
+            bool on = !link.InRoom() && (link.JoinState == "asking" || link.JoinState == "in");
+            UiLayout.SetVisible(rJoin, on);
+            if (!on)
+                return;
+            UiLayout.SetVisible(rJoinQuiet, link.JoinQuiet());
+            UiLayout.SetVisible(rJoinChange, !link.RoomWaitingHost());              // (back to his own room after its match)
+        }
+
+        /// <summary>CANCEL and CHANGE CODE of a join on its way: it ends, and the list shows; `change`: with the ID in the field, to put it
+        /// right. Where the ENTRY FEE is paid the page's X does it: it asks first.</summary>
+        void LeaveTheJoin(bool change)
+        {
+            if (GV.Truthy(PaidStateNow().Get("paid", false)))
+            {
+                AskLeave();
+                return;
+            }
+            string code = link.JoiningCode();
+            link.LeaveJoin();
+            Open("rooms");
+            if (!change)
+                return;
+            UiLineEdit field = idField;
+            field.Text = code;
+            // (once the page is up, as every field that opens the phone's keyboard)
+            field.schedule.Execute(() =>
+            {
+                if (field.panel == null || popup != null)
+                    return;
+                field.Focus();
+                field.CaretColumn = field.Text.Length;
+            }).ExecuteLater(200);
         }
 
         /// <summary>room_page.gd _action_row: the voice's marks, INVITE above START in the bottom right corner (or, for a player, the status
@@ -572,6 +668,11 @@ namespace WolfArena.UI
                         Open("room");
                     return;
                 }
+                if (!host && link.JoinState == "" && link.Members().Count > 0)
+                {
+                    env.Close();                // (not in Godot, gap_away.txt: a friend's GROUP INVITE taken on the way in: his team is in the lobby)
+                    return;
+                }
             }
             else if ((rBuiltAs == "host") != host || !string.Equals(RoomDrawnNow(), rDrawn, StringComparison.Ordinal))
             {
@@ -614,6 +715,7 @@ namespace WolfArena.UI
                     ["host"] = GV.Truthy(m.Get("leader", false)),
                     ["me"] = GV.Truthy(m.Get("me", false)),
                     ["lk"] = m.Get("lk", new List<object>()),
+                    ["away"] = IsAway(m),
                 });
             }
             string sig = SeatsDrawnNow(size, entries);
@@ -624,6 +726,7 @@ namespace WolfArena.UI
                 rSeats.ShowSlots((int)per, entries);
             }
             UiLayout.SetVisible(rSeats, link.InRoom());     // (_players_panel: no places on the way into a room)
+            FollowJoin();
             rInvite.Disabled = !link.InRoom();
             GDict ps = PaidStateNow();
             bool paid = !ps.IsEmpty();
@@ -653,13 +756,14 @@ namespace WolfArena.UI
                 FollowAbsent(paid && !rStarting ? p : null, members);
             }
             if (rWait != null)
-                rWait.text = st.Text;           // (a player's page: the status in START's place)
+                rWait.text = line;              // (a player's page: the status in START's place)
             FillChat();
             ShowStatusLine();                   // (one line at a time under the head: RoomNote or the page's note)
         }
 
         /// <summary>What the seats are drawn from: who sits where, and all a seat shows of its player (the name, the host's mark, the
-        /// own row, the picture, banner and level, muted here or not): one that comes or changes later draws the seats again.</summary>
+        /// own row, the picture, banner and level, muted here or not, in another app or not): one that comes or changes later draws the
+        /// seats again.</summary>
         static string SeatsDrawnNow(long size, List<GDict> entries)
         {
             var sb = new System.Text.StringBuilder().Append(GV.Str(size));
@@ -667,7 +771,8 @@ namespace WolfArena.UI
             {
                 sb.Append('|').Append(GV.Str(e["id"])).Append(':').Append(GV.Str(e["team"])).Append(':').Append(GV.Str(e["slot"]))
                     .Append(GV.Truthy(e["host"]) ? ":host" : "").Append(GV.Truthy(e["me"]) ? ":me" : "")
-                    .Append(VoiceButtons.Voice.IsMuted(GV.Str(e["id"])) ? ":muted" : "").Append(':').Append(GV.Str(e["name"]));
+                    .Append(VoiceButtons.Voice.IsMuted(GV.Str(e["id"])) ? ":muted" : "").Append(GV.Truthy(e["away"]) ? ":away" : "")
+                    .Append(':').Append(GV.Str(e["name"]));
                 if (e["lk"] is List<object> look)
                     foreach (object part in look)
                         sb.Append(':').Append(GV.Str(part));
@@ -738,7 +843,11 @@ namespace WolfArena.UI
                 }
                 if (ServerApi.SaysClosed(r.Err, r.Data))
                     Notice(ServerApi.CLOSED_TEXT, server.RefusedWhy(r.Err, "paid"));      // (and why: the server's text)
-                else
+                else if (!Flow.AskedAdult(r, "room", () =>
+                         {
+                             OpenPage("room");
+                             OnInviteAll();
+                         }))
                     Note(ServerApi.ErrText(r.Err, r.Data));
             });
         }
@@ -750,9 +859,21 @@ namespace WolfArena.UI
             Notice("NOT YET", StatusNow().Text);
         }
 
-        /// <summary>START (dimmed: why not); a PAID room sends its seated players and sides to the server first.</summary>
+        /// <summary>START (dimmed: why not); while a player is in another app it asks first (not in Godot: gap_away.txt).</summary>
         void OnStart()
         {
+            List<string> away = rStart.Disabled ? new List<string>() : AwayNow();
+            if (away.Count > 0)
+                Ask(RoomTexts.StartAwayTitle(away), RoomTexts.StartAwayText(away), RoomTexts.START_ANYWAY, StartNow);
+            else
+                StartNow();
+        }
+
+        /// <summary>START goes (dimmed: why not); a PAID room sends its seated players and sides to the server first.</summary>
+        void StartNow()
+        {
+            if (rStart == null)
+                return;                         // (the room went while the question was open)
             if (rStart.Disabled)
             {
                 SayWhyNoStart();

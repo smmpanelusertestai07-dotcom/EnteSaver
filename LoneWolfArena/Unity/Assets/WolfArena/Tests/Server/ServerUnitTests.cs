@@ -29,7 +29,7 @@ namespace WolfArena.Server.Tests
         static bool Same(object a, object b) => GV.Equal(a, b);
 
         /// _texts: err_text, coins_text, the ledger's rows (clean_ledger, ledger_word), the built-in packs (pack_text,
-        /// ids, priced_right). (Its LobbyCoins checks: STEP 4.)
+        /// ids, priced_right). (Its LobbyCoins checks: STEP 4.) "accounts" has words of its own here (ServerApi.NoAccount.cs).
         [Test]
         public void Texts()
         {
@@ -37,7 +37,7 @@ namespace WolfArena.Server.Tests
             Assert.That(ServerApi.ErrText("coins") == "NOT ENOUGH COINS" && ServerApi.ErrText("busy") == "YOU ARE ALREADY IN A PAID CHALLENGE"
                 && ServerApi.ErrText("full") == "ROOM FULL" && ServerApi.ErrText("unpaid") == "SOME PLAYERS HAVE NOT PAID"
                 && ServerApi.ErrText("state") == "THIS CHALLENGE IS CLOSED" && ServerApi.ErrText("slow") == "TOO MANY REQUESTS, TRY LATER"
-                && ServerApi.ErrText("accounts") == "TOO MANY REQUESTS, TRY LATER" && ServerApi.ErrText("invited") == "ALREADY INVITED"
+                && ServerApi.ErrText("accounts") == ServerApi.CROWDED_TEXT && ServerApi.ErrText("invited") == "ALREADY INVITED"
                 && ServerApi.ErrText("soon") == "PAYMENT COMING SOON" && ServerApi.ErrText("whatever") == "SERVER NOT REACHABLE" && ServerApi.ErrText("") == ""
                 && ServerApi.ErrText("code") == "CODE NOT FOUND" && ServerApi.ErrText("self") == "THIS IS YOUR OWN CODE"
                 && ServerApi.ErrText("closed") == "COINS MOVED TO ANOTHER PHONE", "server: every error code in words (design/SERVER.txt)");
@@ -203,19 +203,21 @@ namespace WolfArena.Server.Tests
             Assert.That(api.ClosedWhy("withdraw") == "Back soon", "cfg: a maintenance still says its own text first");
         }
 
-        /// _version: UPDATE NEEDED against VERSION_CODE, and the server's account limit in SERVER IS FULL.
+        /// _version: UPDATE NEEDED against the version this build stands for (InstalledCode: Godot's VERSION_CODE until a
+        /// release of this game is in BuildInfo's table), and the server's account limit in SERVER IS FULL.
         /// (VERSION_CODE against export_presets.cfg: ServerConstsTests, through BuildInfo, core's copy of it.)
         [Test]
         public void Version()
         {
             Golden.NeedMath();
             var api = new ServerApi(null, new TestClock(), null, null, null);
+            long mine = api.InstalledCode;
             Assert.That(!api.UpdateNeeded() && api.UpdateUrl() == "", "cfg: no minimum version: no update needed");
-            api.SetCfg(ServerApi.CleanCfg(Dict("min_version_code", ServerApi.VERSION_CODE)));
+            api.SetCfg(ServerApi.CleanCfg(Dict("min_version_code", mine)));
             Assert.That(!api.UpdateNeeded(), "cfg: this very version: no update needed");
-            api.SetCfg(ServerApi.CleanCfg(Dict("min_version_code", ServerApi.VERSION_CODE + 1, "update_url", "https://wa-dl.wolfarena.workers.dev/get")));
+            api.SetCfg(ServerApi.CleanCfg(Dict("min_version_code", mine + 1, "update_url", "https://wa-dl.wolfarena.workers.dev/get")));
             Assert.That(api.UpdateNeeded() && api.UpdateUrl() == "https://wa-dl.wolfarena.workers.dev/get", "cfg: a newer one asked: UPDATE NEEDED, with its link");
-            api.SetCfg(ServerApi.CleanCfg(Dict("min_version_code", ServerApi.VERSION_CODE + 1, "update_url", "https://example.com/get")));
+            api.SetCfg(ServerApi.CleanCfg(Dict("min_version_code", mine + 1, "update_url", "https://example.com/get")));
             Assert.That(api.UpdateNeeded() && api.UpdateUrl() == "", "cfg: a link to another site: UPDATE NEEDED without a link");
             api.SetCfg(ServerApi.CleanCfg(Dict("max_accounts", 250L)));
             Assert.That(api.FullText().Contains("250 PLAYERS MAX") && api.FullText().Contains("ASKS AGAIN THE NEXT TIME IT STARTS") && !api.FullText().Contains("OWNER")

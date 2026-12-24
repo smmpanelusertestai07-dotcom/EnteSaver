@@ -41,6 +41,16 @@ namespace WolfArena.Core.Rules
         /// <summary>vp.scaling_3d_scale = [0.7, 0.85, 1.0, 1.0][clampi(g, 0, 3)].</summary>
         public static float Scale3D(int g) => SCALE_3D[Level(g)];
 
+        // Unity's own (Tools/ported_from/world.txt): the most lines a level draws its 3D picture with.
+        static readonly int[] LINES = { 540, 720, 900, 1080 };
+
+        /// <summary>The most lines (pixels along the screen's short side) of a level's 3D picture in a match.</summary>
+        public static int Lines(int g) => LINES[Level(g)];
+
+        /// <summary>A level's 3D scale on a screen whose short side is `shortSide` pixels: its share of the screen, and never
+        /// more than its Lines. A share alone let one level draw four times the pixels on one phone than on another.</summary>
+        public static float Scale3D(int g, int shortSide) => PictureSize.Scale(Scale3D(g), Lines(g), shortSide);
+
         /// <summary>vp.msaa_3d = MSAA_2X if g >= 2 else MSAA_DISABLED: the samples, 1 for none.</summary>
         public static int Msaa(int g) => Level(g) >= 2 ? 2 : 1;
 
@@ -54,8 +64,29 @@ namespace WolfArena.Core.Rules
         /// that has the sun's shadow (from MEDIUM up), the finer filter on EXTREME.</summary>
         public static SoftFilter SunSoftFilter(int g) => Level(g) >= 3 ? SoftFilter.SoftMedium : SoftFilter.SoftLow;
 
+        // Unity's own (Tools/ported_from/world.txt): the biggest shadow map a phone gets unless it holds a bigger one.
+        const int SHADOW_MAP = 2048;
+
+        /// <summary>The sun's shadow map on this phone, in texels: Godot's, but EXTREME's 4096 only where the phone holds it
+        /// (`big`: PhoneHolds.BigShadow). It is four times the work and the memory of 2048 for an edge a little finer.</summary>
+        public static int SunShadowMap(int g, bool big) => big ? ShadowAtlas(g) : Math.Min(ShadowAtlas(g), SHADOW_MAP);
+
+        /// <summary>The sun's soft-shadow filter on this phone: EXTREME's finer one goes with the big map alone.</summary>
+        public static SoftFilter SunShadowFilter(int g, bool big) => big ? SunSoftFilter(g) : SoftFilter.SoftLow;
+
+        /// <summary>Unity's own (Tools/ported_from/world.txt): the most lamps besides the sun that light one object in a match, each
+        /// worked out for every pixel of it. The sky's fill light is always one; on EXTREME alone three lamps of shots and blasts
+        /// come to it, the brightest first.</summary>
+        public static int Lamps(int g) => Level(g) >= 3 ? 4 : 1;
+
         /// <summary>env.environment.glow_enabled = g >= 1.</summary>
         public static bool Glow(int g) => Level(g) >= 1;
+
+        /// <summary>Whether two levels draw as much on this phone: the 3D picture's size, its samples, the sun's shadow and the glow
+        /// are the same. (EXTREME draws HIGH's picture on a screen of up to 900 lines where the big shadow is not held.)</summary>
+        public static bool DrawAlike(int a, int b, int shortSide, bool big) =>
+            Scale3D(a, shortSide) == Scale3D(b, shortSide) && Msaa(a) == Msaa(b) && Glow(a) == Glow(b)
+            && SunShadow(a) == SunShadow(b) && SunShadowMap(a, big) == SunShadowMap(b, big);
 
         /// <summary>Without its glow (LOW) the renderer's 3D buffer is 8-bit and clips at 1.0 (MapLook.BufferClips).</summary>
         public static bool BufferClips(int g) => !Glow(g);

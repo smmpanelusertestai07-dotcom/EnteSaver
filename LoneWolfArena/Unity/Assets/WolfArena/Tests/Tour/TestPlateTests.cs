@@ -77,6 +77,7 @@ namespace WolfArena.Tour.Tests
 
         /// <summary>The longest the plate says: a first frame that took a second, and an answer that was an error.</summary>
         const string FPS = "120 FPS  1000.0 ms";
+        static readonly string PARTS = DebugOverlay.PartsText(1000.0, 1000.0, "EXTREME");
         static readonly StatusResult ANSWER = new StatusResult(false, 503, 8000, "");
 
         /// <summary>An online match's network numbers in the server line's place, on two lines, as the build for tests with
@@ -372,17 +373,17 @@ namespace WolfArena.Tour.Tests
         {
             var plate = (RectTransform)overlay.FpsLabel.transform.parent;
             overlay.FpsLabel.text = fps;
-            string answer = overlay.ServerLabel.text;
-            if (server != null)
-                overlay.ServerLabel.text = server;
+            overlay.PartsLabel.text = PARTS;
+            overlay.NetLabel.text = server ?? "";
             Vector2 most = Vector2.zero;
             foreach (float k in new[] { 1f, 1.5f, 2f })
             {
                 overlay.Canvas.scaleFactor = k;
+                overlay.Fit(DebugOverlay.Room(size.x));
                 UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(plate);
                 most = Vector2.Max(most, plate.rect.size);
             }
-            overlay.ServerLabel.text = answer;
+            overlay.NetLabel.text = "";
             Vector2 min = Vector2.Scale(plate.anchorMin, size) + plate.anchoredPosition - Vector2.Scale(plate.pivot, most);
             return new Rect(min.x, size.y - min.y - most.y, most.x, most.y);
         }

@@ -24,7 +24,7 @@ test('weapons: one row per id in the protocol\'s order, every number the room re
   for (const w of WEAPONS) {
     for (const f of ['damage', 'min_damage', 'falloff_start', 'range', 'head_mult', 'head_far_mult', 'limb_mult',
       'pen', 'interval', 'mag', 'reserve', 'reload', 'pellets', 'spread_hip', 'spread_ads', 'spread_move',
-      'spread_air', 'spread_per_shot', 'spread_max', 'spread_recover', 'recoil_v', 'recoil_h', 'recoil_ramp',
+      'spread_air', 'spread_per_shot', 'spread_max', 'spread_free', 'spread_recover', 'recoil_v', 'recoil_h', 'recoil_ramp',
       'fire_move', 'equip', 'assist']) {
       assert.equal(typeof w[f], 'number', `${w.id}.${f}`);
       const noAmmo = w.melee && (f === 'mag' || f === 'reserve');

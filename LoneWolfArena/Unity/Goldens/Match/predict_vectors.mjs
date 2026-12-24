@@ -12,12 +12,14 @@
 //     is motion.js's step); with them on: THE SECOND FILE, below.
 // Four DUEL rooms (the lobby, the prep behind the barriers, the fight), phone 0 recorded in each: "move" (the stick,
 // the look, jumps, crouch, prone, sprint, ADS, the side arm), "shoot" (the same, FIRE held half of every 3 s), "corner"
-// (the stick forward into the spawn room's corner, the look swaying, a jump every 100 ticks and a crouch in every 150:
+// (the stick forward into the spawn room's corner, the look swaying, a jump every 104 ticks and a crouch in every 156:
 // where FighterMotion and motion.js part, MatchPredictionGoldenTests) and "kit" (a room of the sniper alone, its fight
 // scripted for the weapon's timers: two shots, the side arm drawn between and the sniper drawn back on its own
 // cooldown, RELOAD, a med kit (HEAL) stopping that reload, FIRE stopping the med kit, the magazine emptied, a med kit
 // with it empty: no reload until it ends; phone 0's health set 60 under the room's as the fight starts, as a hit
 // would, for a med kit to start). The other phone stands still in "corner" and "kit".
+// ("kit" is about the timers, so its walk keeps off a floor's edge in the very tick in which single and double
+// precision part there: seed 26; at the run of 4.05 m/s 25 did not. Edges and ramps are the second file's.)
 // The prediction's weapons are the room's (combat.js WeaponState, one for each of the kit's three: the one in hand
 // ticks, the two put away keep their cooldowns, as rules.js _fighterStep and combat.js switchWeapon, startReload and
 // useMedkit have them); a med kit's end, which the room alone times, it leaves to YOUR STATE, as the phone does. Tests/Net.Protocol/Match/MatchPredictionGoldenTests.cs steps every pair of snapshots a phone can predict
@@ -50,8 +52,8 @@
 // lying down, crawling, turning, crouching, standing up and jumping there: "wall", "corner", "gap" (two walls opposite each
 // other, a body's width and a little apart), "ramp", "shield" (its own quick walls before it), "bodies" (the other fighter
 // doing the same half a metre to a metre and a half away), and "ledge" and "ledge2": ramps again, of two seeds where the lying
-// body slides over the ramp's edge: with its floor its lean goes, its legs lie in the ramp, and keepOut has it out of there 38
-// cm (by three contacts at once) and 26 cm (in two passes) further on in the same tick. weapons[] as above; runs[]: {name,
+// body slides over the ramp's edge: with its floor its lean goes, its legs lie in the ramp, and keepOut has it out of there 26
+// cm (by two contacts at once) and 17 cm (in two passes) further on in the same tick. weapons[] as above; runs[]: {name,
 // welcome, first_seq, ticks (as above), walls, stretches}:
 //   walls       what the snapshots told of shield walls: [tick, up 1 or gone 0, id, x, y, z, yaw] (wire)
 //   stretches   {at, guess, others, end, room}: from a snapshot (at: tick, phase, ack_seq, queue, YOUR STATE) through the
@@ -354,17 +356,17 @@ function cornered() {
   return (ph, seq) => {
     first ??= ph;
     if (ph !== first) return { mx: 0, my: 0, yaw: 0, pitch: 0, buttons: 0, stance: 0, hand: C.GUN };
-    const buttons = seq % 100 === 50 ? BTN.JUMP : 0;
-    return { mx: 0, my: 1, yaw: 0.8 * Math.sin(seq / 90), pitch: 0, buttons, stance: seq % 150 > 110 ? 1 : 0, hand: C.GUN };
+    const buttons = seq % 104 === 52 ? BTN.JUMP : 0;
+    return { mx: 0, my: 1, yaw: 0.8 * Math.sin(seq / 90), pitch: 0, buttons, stance: seq % 156 > 116 ? 1 : 0, hand: C.GUN };
   };
 }
 
 /**
- * "kit": phone 0 in a room of the sniper alone (its interval 1.4 s over its equip 0.6 s), its fight scripted by the
- * fight's input tick (ft, from the first it sent in the fight): FIRE held to ft 88 (a shot at once, one at 1.4 s),
- * the side arm from 88 to 108 (the sniper put away on its cooldown) and the sniper again, FIRE held from 108 to 200
- * (its next shot on that cooldown, not on its equip), RELOAD at 220, HEAL at 260 (the reload stops), FIRE from 330 to
- * 600 (the med kit stops, the magazine emptied, its reload begun), HEAL at 610 (the reload stops, and none begins while
+ * "kit": phone 0 in a room of the sniper alone (its interval 1.8 s over its equip 0.7 s), its fight scripted by the
+ * fight's input tick (ft, from the first it sent in the fight): FIRE held to ft 112 (a shot at once, one at 1.8 s),
+ * the side arm from 112 to 132 (the sniper put away on its cooldown) and the sniper again, FIRE held from 132 to 250
+ * (its next shot on that cooldown, not on its equip), RELOAD at 270, HEAL at 310 (the reload stops), FIRE from 380 to
+ * 720 (the med kit stops, the magazine emptied, its reload begun), HEAL at 730 (the reload stops, and none begins while
  * the med kit goes on, the magazine empty); the stick wandering with SPRINT held, the look high above the other (no
  * shot hits). Its health 60 under the room's as the fight starts, as a hit would leave it. Phone 1 stands still.
  */
@@ -383,10 +385,10 @@ function kitScript(room, r) {
     const ft = fightAt < 0 ? -1 : seq - fightAt;
     const held = (a, b) => ft >= a && ft < b;
     let buttons = BTN.SPRINT;
-    if (held(0, 88) || held(108, 200) || held(330, 600)) buttons |= BTN.FIRE;
-    if (ft === 220) buttons |= BTN.RELOAD;
-    if (ft === 260 || ft === 610) buttons |= BTN.HEAL;
-    const hand = held(88, 108) ? C.SIDE : C.GUN;
+    if (held(0, 112) || held(132, 250) || held(380, 720)) buttons |= BTN.FIRE;
+    if (ft === 270) buttons |= BTN.RELOAD;
+    if (ft === 310 || ft === 730) buttons |= BTN.HEAL;
+    const hand = held(112, 132) ? C.SIDE : C.GUN;
     return { mx: Math.sin(dir), my: Math.cos(dir), yaw: 0.6 * Math.sin(seq / 150), pitch: 1.0, buttons, stance: 0, hand };
   };
 }
@@ -653,9 +655,9 @@ if (process.argv[2] === 'bodies') {
     end_fields: ['seq', 'x', 'y', 'z', 'vx', 'vy', 'vz', 'stance', 'floor', 'sprint', 'body_yaw'],
     wall_fields: ['tick', 'up', 'id', 'x', 'y', 'z', 'yaw'],
     weapons,
-    runs: [bodyRun('wall', 31, 'wall', 10), bodyRun('corner', 32, 'corner', 10), bodyRun('gap', 33, 'gap', 8),
+    runs: [bodyRun('wall', 37, 'wall', 10), bodyRun('corner', 32, 'corner', 10), bodyRun('gap', 33, 'gap', 8),
       bodyRun('ramp', 34, 'ramp', 8), bodyRun('shield', 35, 'open', 6), bodyRun('bodies', 36, 'open', 12),
-      bodyRun('ledge', 229, 'ramp', 8), bodyRun('ledge2', 252, 'ramp', 8)],
+      bodyRun('ledge', 580, 'ramp', 8), bodyRun('ledge2', 415, 'ramp', 8)],
   }) + '\n');
   process.exit(0);
 }
@@ -667,7 +669,7 @@ const out = {
   pair_fields: ['k', 'pushed', 'touched', 'timed', 'x', 'y', 'z', 'vx', 'vy', 'vz', 'stance', 'floor', 'sprint'],
   weapon_fields: ['move_mult', 'fire_move', 'equip', 'interval', 'reload', 'mag', 'melee'],
   weapons,
-  runs: [run('move', 21, false), run('shoot', 22, true), run('corner', 23, false),
-    run('kit', 24, false, { seconds: 42, rules: { gun: 'fixed', gun_id: 'sniper' }, script: kitScript })],
+  runs: [run('move', 32, false), run('shoot', 22, true), run('corner', 23, false),
+    run('kit', 26, false, { seconds: 42, rules: { gun: 'fixed', gun_id: 'sniper' }, script: kitScript })],
 };
 process.stdout.write(JSON.stringify(out) + '\n');

@@ -161,7 +161,9 @@ namespace WolfArena.UI.Tests
         {
             Same(Lobby.HERO_X, LOBBY, "HERO_X", "Lobby.HERO_X");
             Same(WardrobeRules.WARD_X, LOBBY, "WARD_X", "WardrobeRules.WARD_X");
-            Same(Lobby.CARD_ICON_W, LOBBY, "CARD_ICON_W", "Lobby.CARD_ICON_W");
+            // not as Godot (Tools/ported_from/look.txt, THE LOBBY'S FOOT): the team's figure stands in the joined bar, a finger wide
+            Assert.That(Num(LOBBY, "CARD_ICON_W"), Is.EqualTo(74.0), "the card it had");
+            Assert.That(Lobby.TEAM_ICON_W, Is.EqualTo(UiKit.TOUCH_MIN));
             Same(LobbyRules.MODE_CARD_DIM, LOBBY, "MODE_CARD_DIM", "LobbyRules.MODE_CARD_DIM");
 
             // MODE_ART: {mode: [the picture's file in assets/ui, the part of it shown (a Rect2)]}
@@ -171,6 +173,13 @@ namespace WolfArena.UI.Tests
             {
                 var godot = (List<object>)art.Get(mode);
                 var part = (List<object>)godot[1];
+                if (string.Equals(mode, "lonewolf", StringComparison.Ordinal))
+                {
+                    // not as Godot (Tools/ported_from/look.txt, THE PICTURES OF THE MODES): two fighters in our own hall
+                    Assert.That((string)godot[0], Is.EqualTo("mode_lonewolf.jpg"), "the picture it had");
+                    Assert.That(Lobby.MODE_ART[mode].path, Is.EqualTo(UiKit.LOOK_DIR + "duel.jpg"));
+                    continue;
+                }
                 Assert.That(Lobby.MODE_ART[mode].path, Is.EqualTo((string)godot[0]), "Lobby.MODE_ART[" + mode + "]'s picture");
                 Assert.That(Lobby.MODE_ART[mode].part, Is.EqualTo(new Rect((float)(double)part[0], (float)(double)part[1],
                     (float)(double)part[2], (float)(double)part[3])), "Lobby.MODE_ART[" + mode + "]'s part");
@@ -265,10 +274,10 @@ namespace WolfArena.UI.Tests
             Same(CoinsTexts.RESTORE_MINE, COINS, "RESTORE_MINE", "CoinsTexts.RESTORE_MINE");
             Same(CoinsTexts.RESTORE_HELD_FMT, COINS, "RESTORE_HELD_FMT", "CoinsTexts.RESTORE_HELD_FMT");
             Same(CoinsTexts.BONUS_BACK_FMT, COINS, "BONUS_BACK_FMT", "CoinsTexts.BONUS_BACK_FMT");
-            // (but its end: Godot's players had to agree on a result, here the match server names the winner)
+            // (but its end: Godot's players had to agree on a result, here the match server names the winner, and who left loses)
             string fees = (string)Value(COINS, "FEE_RULES");
             Assert.That(fees, Does.EndWith(" or no result is agreed."));
-            fees = fees.Replace(" or no result is agreed.", " or has no winner.");
+            fees = fees.Replace(" or no result is agreed.", " or has no winner. A side that leaves or stays offline for 30 seconds loses.");
             Assert.That(CoinsTexts.FEE_RULES, Is.EqualTo(fees), "CoinsTexts.FEE_RULES is " + COINS + " FEE_RULES but its end");
             Assert.That(RoomTexts.FEE_RULES, Is.EqualTo(fees), "RoomTexts.FEE_RULES (the room page's PAID chip) too");
             Same(CoinsTexts.BONUS_RULE, COINS, "BONUS_RULE", "CoinsTexts.BONUS_RULE");

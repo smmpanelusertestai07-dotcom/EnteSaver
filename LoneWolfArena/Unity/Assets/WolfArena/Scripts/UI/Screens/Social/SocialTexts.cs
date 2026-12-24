@@ -10,6 +10,8 @@ using System.Collections.ObjectModel;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -35,7 +37,7 @@ namespace WolfArena.UI
         /// <summary>PAGE_HELP: the guide behind each tab's "?" (the FRIENDS window's three).</summary>
         public static readonly ReadOnlyDictionary<string, string> PAGE_HELP = Texts(
             "online", "Players online now can be challenged: DUEL 1 VS 1. ADD FRIEND works for every player, online or not (an offline player gets the request when they come back).",
-            "friends", "Search any player by ID or name. Friend requests reach players who are offline too. Friends who are online can be challenged to a 1 vs 1 duel.",
+            "friends", "Search a player by ID or name. The whole ID (their COPY button gives it) finds a friend this phone does not see. Friend requests reach players who are offline too. Friends who are online can be challenged to a 1 vs 1 duel.",
             "requests", "Players who asked to be your friend. ACCEPT adds them to your friends on both phones.");
 
         /// <summary>The list rows' fixed columns (_player_row) and the most offline players ALL PLAYERS lists.</summary>
@@ -118,13 +120,14 @@ namespace WolfArena.UI
         public static string RequestsWaiting(int n) => GStr.Format("%d FRIEND REQUEST%s WAITING", n, n == 1 ? "" : "S");
 
         /// <summary>The ONLINE window's status line (_refresh_friends) before the list: the service's state, a challenge
-        /// waiting, the window's note, nothing on FRIENDS / REQUESTS, else whether players are listed.</summary>
-        public static string NetStatus(string status, string offlineLine, string waiting, string note, string kind, int listed)
+        /// waiting, the window's note, nothing on FRIENDS / REQUESTS, else whether players are listed. Not in Godot, where the match
+        /// was there with the answer: `accepted`, the player has said yes and the match is being made.</summary>
+        public static string NetStatus(string status, string offlineLine, string waiting, string note, string kind, int listed, bool accepted = false)
         {
             if (status != "online")
                 return offlineLine ?? "";
             if (!string.IsNullOrEmpty(waiting))
-                return GStr.Format("WAITING FOR %s TO ACCEPT...", waiting);
+                return GStr.Format(accepted ? "%s ACCEPTED. STARTING THE MATCH..." : "WAITING FOR %s TO ACCEPT...", waiting);
             if (!string.IsNullOrEmpty(note))
                 return note;
             if (kind == "friends" || kind == "requests")
@@ -202,6 +205,36 @@ namespace WolfArena.UI
             return foundById > 1 ? SEVERAL_IDS : START_ONLY;
         }
 
+        /// <summary>[Unity only] The player a search names by the whole ID, as ids are written ("" when it is no whole ID).</summary>
+        public static string WholeId(string query) => query != null && query.Length == 32 && IsIdQuery(query) ? GStr.ToLower(query) : "";
+
+        public const string LOOKING_FOR_ID = "LOOKING FOR THIS PLAYER...";
+        public const string OWN_ID = "THIS IS YOUR OWN ID. YOUR FRIEND SEARCHES FOR IT ON THEIR PHONE.";
+        public const string BLOCKED_ID = "YOU BLOCKED THIS PLAYER. TAP BLOCKED, THEN UNBLOCK, TO FIND THEM.";
+        public const string ID_OFFLINE = "YOU ARE NOT ONLINE. THIS PLAYER IS LOOKED FOR AS SOON AS YOU ARE.";
+        public const string PASTE_ID = "THIS PHONE DOES NOT SEE EVERY PLAYER. PASTE YOUR FRIEND'S WHOLE ID TO FIND THEM: THEIR COPY BUTTON GIVES IT.";
+
+        /// <summary>What a search that lists nobody says. [Unity only: Godot's knows only NO PLAYER MATCHES. A whole ID is asked for
+        /// at the relay, which keeps a player's card for Cloud.RELAY_KEEP_DAYS after they were last online.]</summary>
+        public static string NobodyText(string query, ISocialLink link, GameState game)
+        {
+            string id = WholeId(query);
+            if (id == "")
+                return GStr.Format("NO PLAYER MATCHES \"%s\"", query);
+            if (id == link.MyId)
+                return OWN_ID;
+            if (game != null && game.IsBlocked(id))
+                return BLOCKED_ID;
+            if (link.Status != "online")
+                return ID_OFFLINE;
+            return link.CardAsked(id) == "asking" ? LOOKING_FOR_ID
+                : GStr.Format("NOBODY WITH THIS ID WAS ONLINE IN THE LAST %d DAYS. CHECK THE ID, OR ASK YOUR FRIEND TO OPEN THE GAME ONCE.",
+                    Cloud.RELAY_KEEP_DAYS);
+        }
+
+        /// <summary>[Unity only] The line under it: the start of an ID finds only who this phone sees ("" for a name or a whole ID).</summary>
+        public static string NobodyHint(string query) => IsIdQuery(query) && WholeId(query) == "" ? PASTE_ID : "";
+
         /// <summary>id_part2: the 2ND PART of a player's ID, its characters 9 to 16.</summary>
         public static string IdPart2(string id) => GStr.ToUpper(GStr.Substr(id ?? "", 8, 8));
 
@@ -240,32 +273,38 @@ namespace WolfArena.UI
         public const float MARGIN = 26f;
         public const float TOP = 88f;              // the tabs, the open tab and the name card start here
         public const float TAB_W = 204f;
+
+        /// <summary>CAREER, this game's own: the words on the left, the name card on the right, this player's figure between them. The
+        /// words take WORDS_SHARE of the room between the tabs and the card (px).</summary>
+        public const float WORDS_LEFT = MARGIN + TAB_W + 24f;
+        public const float WORDS_SHARE = 0.585f, WORDS_MIN = 356f, WORDS_MAX = 520f;
+
+        public static float WordsWidth(float cardLeft) => Mathf.Clamp(Mathf.Round((cardLeft - WORDS_LEFT) * WORDS_SHARE), WORDS_MIN, WORDS_MAX);
         public const float POPUP_W = 760f;
         public static readonly Color ONLINE_GREEN = new Color(0.38f, 0.86f, 0.44f);
 
-        /// <summary>The outfits (CharacterModel.BUNDLE_INFO on main, in its order): id and name.</summary>
-        public static readonly ReadOnlyDictionary<string, string> OUTFIT_NAMES = Texts(
-            "default", "ROOKIE", "desert", "DESERT FOX", "neon", "NEON STRIKER", "shadow", "SHADOW OPS", "royal", "ROYAL GOLD",
-            "wolf", "NIGHT ALPHA", "blaze", "BLAZE RUNNER", "phantom", "VOID PHANTOM", "strike", "GOLD STRIKE");
+        /// <summary>The outfits (CharacterModel.BUNDLE_INFO on main, in its order: the table Looks): id and name.</summary>
+        public static readonly ReadOnlyDictionary<string, string> OUTFIT_NAMES = NamesOfLooks();
 
-        /// <summary>LobbyWardrobe.OUTFIT_COLORS: each outfit's own accent.</summary>
-        public static readonly ReadOnlyDictionary<string, Color> OUTFIT_COLORS = new ReadOnlyDictionary<string, Color>(
-            new Dictionary<string, Color>(StringComparer.Ordinal) {
-                { "default", new Color(0.80f, 0.82f, 0.86f) }, { "desert", new Color(0.88f, 0.67f, 0.38f) },
-                { "neon", new Color(0.22f, 0.86f, 0.96f) }, { "shadow", new Color(0.92f, 0.33f, 0.30f) },
-                { "royal", new Color(1.0f, 0.74f, 0.18f) }, { "wolf", new Color(0.20f, 0.56f, 1.0f) },
-                { "blaze", new Color(1.0f, 0.52f, 0.12f) }, { "phantom", new Color(0.70f, 0.36f, 1.0f) },
-                { "strike", new Color(1.0f, 0.85f, 0.12f) } });
+        static ReadOnlyDictionary<string, string> NamesOfLooks()
+        {
+            var names = new List<string>();
+            foreach (LookInfo l in Looks.All)
+            {
+                names.Add(l.Id);
+                names.Add(l.Name);
+            }
+            return Texts(names.ToArray());
+        }
 
         /// <summary>CharacterModel.bundle_info(id).id: the outfit's id (the first outfit's for an unknown one).</summary>
-        public static string OutfitId(string id) => id != null && OUTFIT_NAMES.ContainsKey(id) ? id : "default";
+        public static string OutfitId(string id) => Looks.Of(id).Id;
 
         /// <summary>CharacterModel.bundle_info(id).name.</summary>
-        public static string OutfitName(string id) => OUTFIT_NAMES[OutfitId(id)];
+        public static string OutfitName(string id) => Looks.Of(id).Name;
 
         /// <summary>LobbyWardrobe.outfit_color: an outfit's accent (TEXT for an unknown id).</summary>
-        public static Color OutfitColor(string id) =>
-            id != null && OUTFIT_COLORS.TryGetValue(id, out Color c) ? c : UiKit.TEXT;
+        public static Color OutfitColor(string id) => WardrobeRules.OutfitColor(id);
 
         /// <summary>banner_name: a name card's name (EMBER RIDGE's for an unknown id).</summary>
         public static string BannerName(string id) =>
@@ -395,8 +434,9 @@ namespace WolfArena.UI
         }
 
         /// <summary>known_name: a player's name when this phone knows it (friends and requests, the lobby, the player
-        /// cards, the name kept with a block, recent opponents, HISTORY), else "".</summary>
-        public static string KnownName(string id, GameState game, ISocialLink link)
+        /// cards, the name kept with a block or a mute, recent opponents, HISTORY), else "". `listed`: their entry in BLOCKED
+        /// or MUTED when it is at hand (a long list asks for every one of its players).</summary>
+        public static string KnownName(string id, GameState game, ISocialLink link, GDict listed = null)
         {
             GDict p = game?.Profile;
             if (p == null || id == null)
@@ -410,15 +450,15 @@ namespace WolfArena.UI
                 return GV.Str(peer.Get("name", ""));
             if (link != null && link.Directory.Get(id) is GDict card)
                 return GV.Str(card.Get("name", ""));
-            foreach (object o in Items(p, "blocked"))
+            if (listed != null && GV.Str(listed.Get("name", "")) != "")
+                return GV.Str(listed.Get("name", ""));
+            foreach (string k in new[] { "blocked", "muted", "recent" })
             {
-                if (o is GDict e && GV.Str(e.Get("id", "")) == id && GV.Str(e.Get("name", "")) != "")
-                    return GV.Str(e.Get("name", ""));
-            }
-            foreach (object o in Items(p, "recent"))
-            {
-                if (o is GDict e && GV.Str(e.Get("id", "")) == id && GV.Str(e.Get("name", "")) != "")
-                    return GV.Str(e.Get("name", ""));
+                foreach (object o in Items(p, k))
+                {
+                    if (o is GDict e && GV.Str(e.Get("id", "")) == id && GV.Str(e.Get("name", "")) != "")
+                        return GV.Str(e.Get("name", ""));
+                }
             }
             foreach (object o in Items(p, "history"))
             {
@@ -438,10 +478,11 @@ namespace WolfArena.UI
             return "PLAYER";
         }
 
-        /// <summary>who_label: a player as BLOCKED names them: "NAME  #CODE", or "#CODE" while their name is unknown.</summary>
-        public static string WhoLabel(string id, GameState game, ISocialLink link)
+        /// <summary>who_label: a player as BLOCKED names them: "NAME  #CODE", or "#CODE" while their name is unknown
+        /// (`listed`: KnownName's).</summary>
+        public static string WhoLabel(string id, GameState game, ISocialLink link, GDict listed = null)
         {
-            string who = KnownName(id, game, link);
+            string who = KnownName(id, game, link, listed);
             string code = FriendCode(id);
             return who != "" ? GStr.Format("%s  #%s", who, code) : "#" + code;
         }
@@ -461,6 +502,11 @@ namespace WolfArena.UI
         public const string BLOCKED_NOTE = "Their challenges, friend requests and room requests are ignored, and they are left out of your lists. Tap a player to see their card.";
         public const string NO_BLOCKED = "NO BLOCKED PLAYERS";
         public const string NO_BLOCKED_TEXT = "To block a player, tap their name in the ONLINE window and choose BLOCK on their card.";
+
+        /// <summary>[Unity only] MUTED, the second part of BLOCKED.</summary>
+        public const string MUTED_NOTE = "You do not hear their voice or see their chat lines, stickers and marks. They can still invite you: BLOCK stops that too.";
+        public const string NO_MUTED = "NO MUTED PLAYERS";
+        public const string NO_MUTED_TEXT = "To mute a player, tap the MIC button in a match, a team or a room, then MUTE beside their name.";
 
         /// <summary>The UNBLOCK question.</summary>
         public static string UnblockQuestion(string who) =>

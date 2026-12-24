@@ -228,6 +228,7 @@ namespace WolfArena.Game
         {
             if (!ClosestOnMesh(W(from), out NavMeshHit a) || !ClosestOnMesh(W(to), out NavMeshHit b))
                 return;
+            FrameMarks.Set(FrameMarks.BotWay);
             if (navPath == null)
                 navPath = new NavMeshPath();
             if (!NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, navPath) || navPath.status == NavMeshPathStatus.PathInvalid)

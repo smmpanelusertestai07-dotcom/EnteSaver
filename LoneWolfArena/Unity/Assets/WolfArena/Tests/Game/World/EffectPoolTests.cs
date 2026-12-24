@@ -139,14 +139,14 @@ namespace WolfArena.Game.Tests.World
                 Effects.Impact(ctx.transform, end, Vector3.back);
                 Effects.ImpactSound(ctx.transform, end, wallCollider);
             }
-            Effects.MuzzleFlash(ctx.transform, muzzle, Vector3.forward, true);
+            Effects.MuzzleFlash(ctx.transform, muzzle, Vector3.forward, Effects.Flash.Big);
         }
 
         void BlastOnABody()
         {
             for (int i = 0; i < 8; i++)
                 Effects.HitSpark(ctx.transform, new Vector3(0.05f * i, 1.2f, 6f), Vector3.back, i == 0, true);
-            Effects.MuzzleFlash(ctx.transform, new Vector3(0f, 1.4f, 0f), Vector3.forward, true);
+            Effects.MuzzleFlash(ctx.transform, new Vector3(0f, 1.4f, 0f), Vector3.forward, Effects.Flash.Big);
         }
 
         void AWallAndAFrag()
@@ -187,6 +187,22 @@ namespace WolfArena.Game.Tests.World
             int[] seen = Things();
             Run(2.5);
             return seen;
+        }
+
+        // (what a test build's log names when the picture took long: App/SpeedTest/SlowFrames)
+        [Test]
+        public void ABlastAndABodyMarkTheirPicture()
+        {
+            Effects.Configure(2, true);
+            Warmed();
+            FrameMarks.Take();
+            BlastAtTheWall();
+            Assert.That(FrameMarks.Take() & (FrameMarks.Blast | FrameMarks.Fall), Is.Zero, "a shot is no heavy moment");
+            Effects.Explosion(ctx.transform, new Vector3(-3f, 0.2f, 8f));
+            Assert.That(FrameMarks.Take() & (FrameMarks.Blast | FrameMarks.Fall), Is.EqualTo(FrameMarks.Blast));
+            Effects.Eliminated(ctx.transform, new Vector3(0f, 0f, 6f));
+            Assert.That(FrameMarks.Take() & (FrameMarks.Blast | FrameMarks.Fall), Is.EqualTo(FrameMarks.Fall));
+            Run(2.5);
         }
 
         [Test]
@@ -285,20 +301,23 @@ namespace WolfArena.Game.Tests.World
             var vertices = new List<Vector3[]>();
             bounds = new List<Bounds>();
             indices = new List<uint>();
+            var puff = new List<Vector2>();
             foreach (EffectBurst b in r.Bursts)
             {
+                b.Mesh.GetUVs(1, puff);                 // (a box's corners are where they are; a puff's reach out from its middle)
                 Vector3[] all = b.Mesh.vertices;
                 Array.Resize(ref all, b.Amount * 8);
                 vertices.Add(all);
                 Bounds of = b.Mesh.bounds;
                 bounds.Add(of);
                 Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
-                foreach (Vector3 v in all)
+                for (int v = 0; v < all.Length; v++)
                 {
-                    low = Vector3.Min(low, v);
-                    high = Vector3.Max(high, v);
+                    Vector3 reach = Vector3.one * (b.Puffs ? puff[v].x : 0f);
+                    low = Vector3.Min(low, all[v] - reach);
+                    high = Vector3.Max(high, all[v] + reach);
                 }
-                Assert.That((of.min - low).magnitude + (of.max - high).magnitude, Is.LessThan(1e-4f), "the bounds of the boxes it draws");
+                Assert.That((of.min - low).magnitude + (of.max - high).magnitude, Is.LessThan(1e-4f), "the bounds of the pieces it draws");
                 indices.Add(b.Mesh.GetIndexCount(0));
                 Assert.That(b.Showing, Is.True);
             }

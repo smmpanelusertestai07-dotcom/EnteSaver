@@ -107,27 +107,60 @@ namespace WolfArena.Game.Tests
 
         // --- is_enemy and apply_outlines --------------------------------------------------------------------------
 
-        [Test]
-        public void TheOutlineIsAlwaysOnTheOtherSideAndNoSettingTurnsItOff()
+        // the frame's step of the model (its LateUpdate)
+        static bool LineOf(FighterBase f)
         {
-            // arena.gd _ready -> apply_graphics -> apply_outlines: f.model.set_outline(is_enemy(f)) on each fighter, the
-            // player's off, the other side's on
+            CharacterModel m = f is Player p ? p.Model : ((Bot)f).Model;
+            m.UpdateDetail();
+            return m.Outlined;
+        }
+
+        [Test]
+        public void TheOtherSideHasTheLineAndTheSettingTurnsItOffAndOnAtOnce()
+        {
+            // arena.gd _ready -> apply_graphics -> apply_outlines: f.model.set_outline(is_enemy(f)) on each fighter
             CharacterModel own = arena.Player.Model, other = arena.Bot.Model;
             Assert.That(own, Is.Not.Null, "the player drawn as the character model");
             Assert.That(other, Is.Not.Null, "the bot drawn as the character model");
+            Assert.That((own.Side, other.Side), Is.EqualTo((FighterSide.Own, FighterSide.Enemy)));
             Assert.That(own.Outlined, Is.False, "as the match was made: never the player's own");
             Assert.That(other.Outlined, Is.True, "as the match was made: the other side's");
             Assert.That(arena.IsEnemy(arena.Player), Is.False);
             Assert.That(arena.IsEnemy(arena.Bot), Is.True);
 
-            // Game.settings_changed -> apply_graphics -> apply_outlines: the same whatever an old settings file holds (the
-            // settings' version 12 dropped enemy_outline and outline_color: always on since 1.14, a fixed red)
-            other.SetOutline(false);
-            game.Settings["enemy_outline"] = false;
-            game.Settings["outline_color"] = 3L;
+            // SETTINGS > INFORMATION > Enemy outline, from the pause page too: read with the frame's view, no message needed
+            game.Settings[CharacterModel.LINE_SETTING] = false;
+            Assert.That(LineOf(arena.Bot), Is.False, "off: at the next picture");
+            Assert.That(other.Side, Is.EqualTo(FighterSide.Enemy), "he stays an enemy: no light of one's own side on him");
+            foreach (Material m in other.BodyRenderer.sharedMaterials)
+                Assert.That((m == CharacterModel.OutlineMaterial(), m.GetVector("_Edge")), Is.EqualTo((false, Vector4.zero)), "nothing marks him: " + m.name);
             game.EmitSettingsChanged();
-            Assert.That(other.Outlined, Is.True, "the old ENEMY OUTLINE off: still on (apply_outlines ran again)");
-            Assert.That(own.Outlined, Is.False, "never the player's own");
+            Assert.That(LineOf(arena.Bot), Is.False, "and another setting's change does not bring it back");
+            game.Settings[CharacterModel.LINE_SETTING] = true;
+            Assert.That(LineOf(arena.Bot), Is.True, "on again");
+            Assert.That(LineOf(arena.Player), Is.False, "never the player's own");
+        }
+
+        [Test]
+        public void WhoIsOutOrKnockedOrWatchedHasNoLine()
+        {
+            Assert.That(LineOf(arena.Bot), Is.True);
+            arena.Player.Die(arena.Bot);
+            Assert.That(arena.Player.SpectatingNow(), Is.Null, "the own fall is shown first");
+            Assert.That(LineOf(arena.Bot), Is.True, "the camera is still the player's own");
+            typeof(Player).GetMethod("SpectateFrame", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(arena.Player, new object[] { 60.0 });       // (a frame of the player's: the wait runs out)
+            Assert.That(arena.Player.SpectatingNow(), Is.SameAs(arena.Bot), "the camera follows who did it");
+            Assert.That(LineOf(arena.Bot), Is.False, "watched over his shoulder: no line on him");
+            arena.Player.ResetForRound(arena.Player.transform.localPosition, 0f);
+            Assert.That(LineOf(arena.Bot), Is.True, "the next round: an enemy again");
+
+            arena.Bot.Knock(arena.Player);
+            Assert.That(LineOf(arena.Bot), Is.False, "knocked down");
+            arena.Bot.ResetForRound(arena.Bot.transform.localPosition, 0f);
+            Assert.That(LineOf(arena.Bot), Is.True, "up again");
+            arena.Bot.Die(arena.Player);
+            Assert.That(LineOf(arena.Bot), Is.False, "out");
         }
 
         // --- on_gunshot ------------------------------------------------------------------------------------------
@@ -217,7 +250,7 @@ namespace WolfArena.Game.Tests
                     Assert.That((b.LastSeenPos - G(p.transform.position)).Length(), Is.LessThan(1e-4f));
                 }
             }
-            Assert.That(steps, Is.InRange(3, 5), "about every 19 ticks at RUN_SPEED (a float32 4.6)");
+            Assert.That(steps, Is.InRange(3, 5), "about every 18 ticks at RUN_SPEED (4.05)");
             Assert.That(hud.Calls, Is.Empty, "the player's own steps show nothing");
         }
 
@@ -243,7 +276,7 @@ namespace WolfArena.Game.Tests
                 }
                 Assert.That(p.StepTimer, Is.EqualTo(shadow), "tick " + i);
             }
-            Assert.That(steps, Is.InRange(1, 2), "every 0.5 s at the pace of 1.6 m/s: about once in 87 ticks");
+            Assert.That(steps, Is.InRange(2, 3), "every 0.5 s at the pace of 2.35 m/s: about once in 52 ticks");
             Assert.That(audio.Steps().Count, Is.EqualTo(steps));
             Assert.That(audio.Steps().All(s => s.Db == -12.0 && s.Reach == 40.0), Is.True, "the player's own: soft all the same");
             Assert.That(b.HasInfo, Is.False, "a crouched step tells the arena nothing (no arena.on_footstep)");

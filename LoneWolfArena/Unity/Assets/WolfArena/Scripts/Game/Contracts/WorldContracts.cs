@@ -72,6 +72,8 @@ namespace WolfArena.Game
         void OnPunch();
         void OnJump();
         void PlayReload(float seconds);
+        /// The reload is given up with nothing else in the hands (a knock-down). PlayHeal and PlaySwap end it themselves.
+        void StopReload() { }
         void PlayHeal(bool on);
         void PlaySwap(string modelName, float seconds);
         void PlayHit();

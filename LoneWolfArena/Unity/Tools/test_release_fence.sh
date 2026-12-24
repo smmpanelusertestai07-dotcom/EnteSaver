@@ -4,9 +4,9 @@
 # the machine's key folder is never read: the run's own env.sh names the stand-in folder and nothing else of the
 # key folder's), of a copy of the worktree's project (the test app's, as every project is), with a stand-in release
 # version (versionCode 1000, the top of the releases' codes, and name 9999.0, above every release's): BuildTools'
-# release mode (ReleaseMode) makes that one build the real game, com.lonewolf.arena, with live writes on, through
-# this worktree's uwrun.sh. Then:
-#  - build_apk.sh's own checks passed: the APK is com.lonewolf.arena with the stand-in version, signed with the
+# release mode (ReleaseMode) makes that one build the real game (the package that LoneWolfArena/tools/release_identity.txt
+# names) with live writes on, through this worktree's uwrun.sh. Then:
+#  - build_apk.sh's own checks passed: the APK is the real game's with the stand-in version, signed with the
 #    stand-in key, and holds the stand-in keys (IL2CPP's metadata); the APK is deleted at once (it is never
 #    installed anywhere);
 #  - no slot's project is left the real game's or with the live-writes define (ReleaseMode puts both back);
@@ -83,6 +83,10 @@ sha256sum < "$T/keys/save_secret" | cut -c1-64 > "$T/tools/save_secret.sha256"
   -storepass:file "$T/keys/release.pass" 2> /dev/null | grep -m1 "SHA256:" | sed 's/.*SHA256: *//' | tr -d ':' \
   | tr 'A-F' 'a-f' > "$T/keys/fingerprint"
 grep -qxE '[0-9a-f]{64}' "$T/keys/fingerprint" || { say "keytool could not read the stand-in certificate"; exit 3; }
+# (whose release it is, which build_apk.sh asks for beside the project: the game's package, the stand-in's certificate)
+GAME="$(sed -n 's/^package //p' "$here/../../tools/release_identity.txt")"
+[ -n "$GAME" ] || { say "LoneWolfArena/tools/release_identity.txt names no package"; exit 3; }
+printf 'package %s\ncertificate %s\n' "$GAME" "$(cat "$T/keys/fingerprint")" > "$T/tools/release_identity.txt"
 
 # The copy of the project, as it is (the test app's: the release mode makes the build the real game) and, until
 # the data lane's Scripts/App/BuildKeys.cs exists, a stand-in of its declaring half that the game keeps.
@@ -126,7 +130,7 @@ EOF
 fi
 
 # The build.
-say "building com.lonewolf.arena with the stand-in keys (Tools/build_apk.sh --release; long) ..."
+say "building $GAME with the stand-in keys (Tools/build_apk.sh --release; long) ..."
 started=$(date +%s)
 # (build_apk.sh builds in a folder of its own under TMPDIR, build_apk.XXXXXX: the ones there before it)
 build_dirs() { find "${TMPDIR:-/tmp}" -maxdepth 1 -name "build_apk.*" -print 2> /dev/null | sort; }
@@ -158,7 +162,7 @@ sys.exit(bad)
 PY
 sed 's/^/  | /' "$T/build.out"
 if [ "$rc" = 0 ] && [ -s "$T/out/release.apk" ]; then
-  say "ok: the release build passed build_apk.sh's checks: com.lonewolf.arena 9999.0 (versionCode 1000), the stand-in key signs it and the stand-in keys are in it ($(($(date +%s) - started)) s)"
+  say "ok: the release build passed build_apk.sh's checks: $GAME 9999.0 (versionCode 1000), the stand-in key signs it and the stand-in keys are in it ($(($(date +%s) - started)) s)"
 else
   say "FAILED: the release build (exit $rc)"
   FAILS=$((FAILS + 1))
@@ -184,7 +188,7 @@ if [ -n "$slot" ]; then
   # (ReleaseMode stamps the real game's package, version and live-writes define for that one build and puts the
   # project back after it: the slot's project is the test app's again, without the define)
   settings="$UW_SLOT_DIR/$slot/ProjectSettings/ProjectSettings.asset"
-  if grep -qE '^    Android: com\.lonewolf\.arena$' "$settings" || grep -qF WA_LIVE_WRITES "$settings"; then
+  if grep -qxF "    Android: $GAME" "$settings" || grep -qF WA_LIVE_WRITES "$settings"; then
     say "FAILED: slot $slot's project was left the real game's or with the live-writes define (ReleaseMode.Restore)"
     FAILS=$((FAILS + 1))
   else
@@ -204,6 +208,8 @@ for d in "$HOME/.config/unity3d" "$HOME/.cache" "$HOME/.local/share/unity3d" "$H
   "$HOME/.android" "$HOME/.dotnet" /var/tmp; do
   [ -d "$d" ] && roots+=("$d")
 done
+# (what the repository says in the open of a real certificate is no trace of the build)
+rm -f -- "$T/tools/release_identity.txt"
 say "looking for the stand-in values in ${roots[*]} (the stand-in key folder aside) ..."
 python3 - "$T/keys" "$since" "${roots[@]}" << 'PY'
 import gzip

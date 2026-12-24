@@ -161,10 +161,11 @@ tests/menus_unit.gd 19eeff1 723a866   Tests/Save/MenusUnitTests: _history_left_b
 # The quarantine every one of those readers calls (CarryOver.Quarantine) is held for all twelve on the phone's own
 # store, after its snapshot, by EachOfTheTwelveIsQuarantinedOnThePhonesStoreByteForByteOnceAndTheSnapshotStaysAsItWas.
 # THE REVERSE GOLDEN (STEP 3b, PLAN 2.5g, 3.5): the Godot fallback build (PLAN 10.5) takes over a phone this build
-# used. Goldens/Save/from_unity/<phone>/ holds six phones as this build leaves them (Tests/Save/FromUnityTests.cs,
+# used. Goldens/Save/from_unity/<phone>/ holds seven phones as this build leaves them (Tests/Save/FromUnityTests.cs,
 # FromUnity.Phones: a new install's first saves; a phone played on, every setting changed, the profile in use, the HUD
 # edited; a later Godot version's files carried over and saved; JSON's corners in a later version's keys; an early
-# version's files migrated; saves cut short between write_json's renames): settings.json, profile.json (signed by
+# version's files migrated; this game's own lists, muted players and more than 50 blocked ones: gap_social.txt; saves
+# cut short between write_json's renames): settings.json, profile.json (signed by
 # Guard keyed for make_save.gd's test device, "test-device-0001" and "dev") and hud_layout.json (GameState.WriteJson
 # of layouts in the HUD editor's form, and of one as read_json reads it), with their .bak and .tmp.
 # Goldens/Save/read_from_unity.gd (Godot 4.7.2; game.gd, guard.gd and hud_layout.gd at the pin 19eeff1; since the

@@ -17,6 +17,8 @@
 // so: the "bye" it says in the match room (_room_send), _multi_reset (the all-human match, the social lane's
 // FIELDLIST: session_multi is never true here) and _direct_end (the direct path: Direct stays null).
 // The room keys' KDF (_room_key, _code_key) is the social lane's (its FIELDLIST, point 4).
+// THIS PORT ONLY, at the end: NEW KEYS for a group or a room when its leader puts somebody out (GroupKeys;
+// Tools/ported_from/gap_social.txt A ROOM CHANGES ITS KEYS). Tests: CloudRoomFlowTests, CloudGroupCodeTests.
 // Held to Godot's answers by CloudRoomCryptoTests (Goldens/Relay/room_crypto.txt, make_room_crypto.gd: the packets
 // _seal makes from an IV, for messages of every JSON shape and for keys of the wrong size, what _unseal opens them to,
 // and end_session on a phone in each state it tells apart) and CloudSessionFileTests (Goldens/Relay/session_file.txt:
@@ -33,6 +35,18 @@ using WolfArena.Core.Crypto;
 
 namespace WolfArena.Net.Protocol
 {
+    /// A group's new keys on their way (Cloud's NEW KEYS below). Cloud's own declarations stay cloud.gd's (CloudFieldsTests).
+    static class GroupKeys
+    {
+        /// The leader's message with them: {"g": their number in the group's life (1, 2, ...), "w": {id: the 32 + 32 bytes wrapped for
+        /// that player's key}, "pk": the leader's key}, signed as it signs its other messages ("sg").
+        internal const string KIND = "gkey";
+        /// How many former pairs a phone keeps: who has not heard of a change speaks under one of them.
+        internal const int KEPT = 4;
+        /// What a player who was put out says for this long was on its way then: he is not told once more for it.
+        internal const long AGAIN_MS = 2000;
+    }
+
     public sealed partial class Cloud
     {
         // ---------------------------------------------------------------- the room (cloud.gd 4072-4420)
@@ -188,5 +202,174 @@ namespace WolfArena.Net.Protocol
 
         // (send_state, _state_by_relay, states_by_relay and _on_state_msg, the fighters' states in a match: the lan
         // lane's Cloud.MatchRoom.cs)
+
+        // ---------------------------------------------------------------- NEW KEYS [C#: not in cloud.gd]
+        // A group's keys (a custom room is a group) are made with it, and everyone who is let in gets them; in the Godot game they
+        // stay for its life. Here they change when the leader puts somebody out (KickFromGroup: REMOVE, a room's KICK, BLOCK), also
+        // one who was let in and is not in the list (DropPlayer: a BLOCK of a player who has gone, or is on the way in): the
+        // leader makes new ones and says them once, under the ones so far, wrapped for each player who is in or on the way in,
+        // and what is said from then on is sealed with them. Nobody has to be there at that moment: a phone keeps the former keys,
+        // and what still comes under them counts with its sender's own signature alone (a line that was on its way), and gets a
+        // player who has missed the change the new ones, from the leader, under the keys that player has. In _grp: "kg" the
+        // keys' number (none: 0), "old" the former pairs, the last one first; the leader's "pks" (id -> the key a player was let
+        // in with), "wraps" (id -> the keys of now, wrapped for it) and "out" (id -> when it was put out).
+
+        /// The leader lets `id` in, whose public key is `pk` (an invite, the group's code, a room's password): new keys are
+        /// wrapped for it.
+        void LetIn(string id, string pk) => GrpTable("pks")[id] = pk;
+
+        /// New keys for this phone's group, which `put` (going, or gone) does not get. The caller's roster, if there is one, goes
+        /// out under them.
+        void NewGroupKeys(string put)
+        {
+            byte[] keys = GCrypto.GenerateRandomBytes(64);
+            var wraps = new GDict();
+            foreach (GDict m in GroupList())
+            {
+                string id = GV.Str(m.Get("id", ""));
+                if (id != put)
+                    WrapGroupKeys(wraps, id, keys);
+            }
+            foreach (string id in GrpTable("invited").Keys())
+            {
+                if (id != put)
+                    WrapGroupKeys(wraps, id, keys);
+            }
+            GrpTable("pks").Erase(put);
+            long number = GV.Int(Grp.Get("kg", 0L)) + 1;
+            if (!wraps.IsEmpty())
+                GroupSend(GroupKeysMsg(number, wraps));
+            TakeGroupKeys(keys, number);
+            Grp["wraps"] = wraps;
+        }
+
+        /// `keys` for the player `id` into `wraps` (nothing for this phone, or for one whose public key it does not have).
+        void WrapGroupKeys(GDict wraps, string id, byte[] keys)
+        {
+            if (id == MyId)
+                return;
+            string pk = LetInKey(id);
+            var pub = new CryptoKey();
+            if (pk == "" || pub.LoadFromString(pk, true) != CryptoKey.OK)
+                return;
+            byte[] wrap = GCrypto.Encrypt(pub, keys);
+            if (wrap.Length > 0)
+                wraps[id] = GStr.Base64(wrap);
+        }
+
+        string LetInKey(string id)
+        {
+            string pk = GV.Str(GrpTable("pks").Get(id, ""));
+            return pk != "" ? pk : GvkPk(id);
+        }
+
+        internal GDict GroupKeysMsg(long number, GDict wraps) =>
+            new GDict { { "k", GroupKeys.KIND }, { "g", number }, { "w", wraps }, { "pk", PkPem } };
+
+        /// The group's keys from now on; the ones so far are its last former pair.
+        void TakeGroupKeys(byte[] keys, long number)
+        {
+            List<object> old = Grp.Get("old") as List<object> ?? new List<object>();
+            old.Insert(0, new GDict { { "aes", Grp.Get("aes") }, { "mac", Grp.Get("mac") } });
+            if (old.Count > GroupKeys.KEPT)
+                old.RemoveAt(old.Count - 1);
+            Grp["old"] = old;
+            Grp["aes"] = Slice(keys, 0, 32);
+            Grp["mac"] = Slice(keys, 32, 64);
+            Grp["kg"] = number;
+        }
+
+        /// The leader's new keys, its signature checked (OnGroup): taken once each, never an older pair than this phone has. Its
+        /// beat (on the way in: its ask) goes out under them at once.
+        void OnGroupKeys(GDict d)
+        {
+            long number = AnswerCounter(d.Get("g"));
+            if (Key == null || number <= GV.Int(Grp.Get("kg", 0L)) || !(d.Get("w") is GDict w) || w.Count > MK_MAX_W
+                || !(w.Get(MyId) is string mine) || GStr.Length(mine) > 400 || !Bucket("gkey", 1.0, 4.0))
+                return;
+            byte[] keys = GCrypto.Decrypt(Key, GStr.FromBase64(mine));
+            if (keys.Length != 64)
+                return;
+            TakeGroupKeys(keys, number);
+            GrpBeatT = 0.0;
+            GrpJoinT = 0.0;
+        }
+
+        /// A packet in the group's room that the keys of now do not open: opened with a former pair (`keys`), or {}. A member who
+        /// hears one that none opens has perhaps missed new keys: its beat, at once, asks its leader for them.
+        GDict UnsealFormer(byte[] payload, out GDict keys)
+        {
+            if (Grp.Get("old") is List<object> old)
+            {
+                foreach (object o in old)
+                {
+                    keys = (GDict)o;
+                    GDict d = Unseal(payload, keys.Get("aes") as byte[], keys.Get("mac") as byte[]);
+                    if (!d.IsEmpty())
+                        return d;
+                }
+            }
+            keys = null;
+            if (GV.Str(Group.Get("leader", "")) != MyId && Bucket("gbeat", 0.3, 1.0))
+                GrpBeatT = 0.0;
+            return new GDict();
+        }
+
+        /// Whether what `f` (a member, or one on the way in) said under the former `keys` counts: signed by that player, and not
+        /// heard before. The leader gives `f` the keys of now again, under those, and the roster behind them. (The leader's own
+        /// words under former keys are those, for another player.) These signatures are checked on a budget of their own ("gF"):
+        /// however much comes under former keys, what the members say under the keys of now is checked as ever ("gM": OnGroup).
+        bool FormerCounts(GDict d, string f, GDict keys)
+        {
+            bool leads = GV.Str(Group.Get("leader", "")) == MyId;
+            if (!leads && f == GV.Str(Group.Get("leader", "")))
+                return false;
+            long n = GV.Int(d["n"]);
+            if (n <= GV.Int(GrpTable("their").Get(f, -1L)) || !(d.Get("sg") is string sg) || !Bucket("gF", 20.0, 20.0)
+                || !VerifySigned(leads ? LetInKey(f) : MemberKey(f), GroupMsgText(GV.Str(Grp.Get("gid", "")), f, n, d), sg))
+                return false;
+            if (leads && Bucket("gkey" + f, 0.5, 2.0))
+            {
+                GDict wraps = GrpTable("wraps");
+                if (!wraps.Has(f))
+                    WrapGroupKeys(wraps, f, Joined(Grp.Get("aes") as byte[], Grp.Get("mac") as byte[]));
+                if (wraps.Has(f))
+                {
+                    GroupSend(GroupKeysMsg(GV.Int(Grp.Get("kg", 0L)), new GDict { { f, wraps[f] } }), keys);
+                    GroupRoster();
+                }
+            }
+            return true;
+        }
+
+        /// The leader hears `f`, whom it put out, under the former `keys`: a while after that, so `f` was away when it was told, and
+        /// it is told again.
+        void StillThere(string f, GDict keys)
+        {
+            if (GrpTable("out").Get(f) is long ms && clock.TicksMs - ms > GroupKeys.AGAIN_MS && Bucket("gout" + f, 0.2, 1.0))
+                GroupSend(new GDict { { "k", "gkick" }, { "id", f } }, keys);
+        }
+
+        /// A public key as text off the wire, when it is the player `id`'s (its hash is the id); else "".
+        static string KeyOf(object pk, string id) =>
+            pk is string text && KeyTextOk(text) && GStr.Left(GStr.Sha256Text(text), 32) == id ? text : "";
+
+        /// Whether `d` is `from`'s "dec" to this group's invite: tagged with the keys the invite brought, the group's of now or
+        /// former ones.
+        bool GroupInviteDeclined(GDict d, string from)
+        {
+            object gid = Grp.Get("gid");
+            if (Tagged(d, new GDict { { "mac", Grp.Get("mac") }, { "room", gid } }, "dec", from))
+                return true;
+            if (Grp.Get("old") is List<object> old)
+            {
+                foreach (object o in old)
+                {
+                    if (Tagged(d, new GDict { { "mac", ((GDict)o).Get("mac") }, { "room", gid } }, "dec", from))
+                        return true;
+                }
+            }
+            return false;
+        }
     }
 }

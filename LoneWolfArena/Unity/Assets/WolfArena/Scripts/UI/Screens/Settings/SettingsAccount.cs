@@ -18,7 +18,7 @@ namespace WolfArena.UI
     ///  - ACCOUNT: the player ID (the short code friends add you by) and COPY (the whole ID to the clipboard);
     ///  - TOOLS: CLEAR CACHE (SettingsPanel.cache_row);
     ///  - along the bottom, as links in the hint's place: DELETE MY DATA on the left (in a match a note instead: it
-    ///    belongs to the lobby), the TERMS OF USE and the PRIVACY NOTICE on the right (Login's own texts, as pages over
+    ///    belongs to the lobby), the TERMS OF USE and the PRIVACY POLICY on the right (Login's own texts, as pages over
     ///    the panel: SettingsPanel.open_doc).
     /// DELETE MY DATA asks twice (the first time, with coins or diamonds on the game's server, saying that they stay
     /// there and come back only with the recovery code, and offering SAVE RECOVERY CODE while that code is still kept
@@ -78,12 +78,13 @@ namespace WolfArena.UI
             + "DELETED ON OUR SERVERS: your player card, waiting friend requests and messages, and the copy that can bring your "
             + "progress back after a reinstall.\n"
             + "STAYS ON OUR SERVERS: your account with its coins, diamonds and payments, match results, bans and reports, for "
-            + "payments and fair play.";
+            + "payments and fair play.\n"
+            + "Your account too? Withdraw your diamonds and ask in SUPPORT first.";
 
         public const string SURE_TEXT = "%s and all your progress will be gone for good: this cannot be undone. The game then starts again at the guest login.";
 
         /// <summary>The port's own first sentence of the notice when the erase left a file it deletes (Left).</summary>
-        public const string LEFT_TEXT = "Wolf Arena could not delete everything it kept on this phone: some of its files are still there "
+        public const string LEFT_TEXT = "The game could not delete everything it kept on this phone: some of its files are still there "
             + "(clearing the app's storage in the phone's settings deletes them).";
 
         /// <summary>FileStore.SNAPSHOT_PREFIX (App): the folders at the top of the files folder that hold the Godot
@@ -129,6 +130,7 @@ namespace WolfArena.UI
                 ? "A guest profile kept on this phone: a reinstall on it brings your progress back, under a new ID"
                 : "A guest profile: your progress is kept only on this phone";
             body.AddChild(panel.Plate("Player ID", box, kept + ". Friends add you by this ID"));
+            InboxHooks.AddSettingsRow(panel);       // SUPPORT (not in Godot)
             body.AddChild(UiKit.Spacer(4f));
             body.AddChild(UiKit.Section("TOOLS"));
             body.AddChild(panel.CacheRow());
@@ -149,7 +151,7 @@ namespace WolfArena.UI
             UiLayout.SetMouseFilter(gap, UiLayout.MOUSE_FILTER_IGNORE);
             links.AddChild(gap);
             links.AddChild(Link("Terms of Use", "TermsLink", () => panel.OpenDoc("TERMS OF USE", Login.TermsSections())));
-            links.AddChild(Link("Privacy Notice", "PrivacyLink", () => panel.OpenDoc("PRIVACY NOTICE", Login.PrivacySections())));
+            links.AddChild(Link("Privacy Policy", "PrivacyLink", () => panel.OpenDoc("PRIVACY POLICY", Login.PrivacySections())));
             panel.SetFooter(links);
         }
 

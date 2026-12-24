@@ -85,14 +85,14 @@ const FIT_MIN_VERTICES := 1000
 ## What the target wears while it is shot at (a body: the shooting covers one too; LW_HEAD_TARGET
 ## another outfit's id, to compare).
 const TARGET_BUNDLE := "wolf"
-const NO_DRAG_HEAD_MIN := 0.01
+const NO_DRAG_HEAD_MIN := 0.0          # (most guns do not climb: no bullet need reach the head)
 const NO_DRAG_HEAD_MAX := 0.10
 const NO_DRAG_GUN_MAX := 0.15     # one gun's own share (about 80 hits each: the band is wider than the pool's)
 const NO_DRAG_BURSTS := 8         # bursts per gun, NO_DRAG_BURST_S long in turn
 const NO_DRAG_BURST_S := [0.6, 1.0, 1.4, 1.8]
 const NO_DRAG_GUNS := ["ar", "ak", "smg", "groza", "bizon"]
 const FAR_M := [20.0, 25.0]
-const RECOIL_GUNS := ["ar", "smg", "ak", "groza", "bizon", "pistol", "m1917", "sks", "sg"]
+const RECOIL_GUNS := ["groza", "m1917", "sg"]          # (the ones whose kick climbs)
 const RECOIL_CLIMB_MIN := 1.0     # deg after a second of an automatic (the single shots: 0.5)
 const RECOIL_LEFT_MAX := 0.15
 const STRAFE_ON_MIN := 0.8

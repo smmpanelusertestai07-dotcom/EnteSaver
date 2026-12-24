@@ -18,6 +18,15 @@ namespace WolfArena.Game.Tests.World
 {
     public class MapBlendTests
     {
+        IDisposable row;
+
+        /// The golden's own values (what the game ships with: MapStyleTests).
+        [SetUp]
+        public void SetUp() => row = GodotRow.Use();
+
+        [TearDown]
+        public void TearDown() => row.Dispose();
+
         static Dictionary<string, object> golden;
         static Dictionary<string, object> Golden => golden ?? (golden = LoadObject("World", "blend_dump.json"));
 
@@ -80,8 +89,8 @@ namespace WolfArena.Game.Tests.World
         {
             var problems = new List<string>();
             int compared = 0, worst = 0;
-            Color sunColour = MapBuilder.SUN_COLOR.linear;   // Godot makes a light's colour linear exactly
-            var sun = new Vector3(sunColour.r, sunColour.g, sunColour.b) * MapBuilder.SUN_ENERGY;
+            Color sunColour = GodotRow.Row.SunColor.linear;  // Godot makes a light's colour linear exactly
+            var sun = new Vector3(sunColour.r, sunColour.g, sunColour.b) * GodotRow.Row.SunEnergy;
             foreach (object o in Arr(Golden["sun"]))
             {
                 Dictionary<string, object> p = Obj(o);

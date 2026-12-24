@@ -34,6 +34,9 @@ namespace WolfArena.App
         AsyncOperation loading;             // the last load asked for, and its scene
         string loadingScene;
 
+        /// <summary>Whether a scene is on its way: it was asked for and is not on the screen yet.</summary>
+        public bool OnItsWay => loading != null && !loading.isDone;
+
         /// <summary>The scene on the screen (one of SceneNames).</summary>
         public string Current => SceneManager.GetActiveScene().name;
 
@@ -91,7 +94,7 @@ namespace WolfArena.App
         /// at the frame's end, so its second tap finds no button.)</summary>
         void Load(string scene)
         {
-            if (loading != null && !loading.isDone && loadingScene == scene)
+            if (OnItsWay && loadingScene == scene)
                 return;
             Time.timeScale = 1f;
             if (scene == SceneNames.Lobby)

@@ -77,9 +77,10 @@ namespace WolfArena.App
         /// <summary>
         /// _build_lineup: LineUp (hidden) with Platform_0 under the hero (PLATFORM_R, HERO_RING) and Platform_1 .. 3 on
         /// the member spots (PLATFORM_R_MEMBER, MEMBER_COLORS): each a low disc of the podium's plate (LINEUP_TOP high,
-        /// 6 % wider at its foot, no shadow), a band round its side (bright at the top, dimmer at the foot: the band
-        /// gradient, added), a thin ring of light on its top (the ring gradient) and a pool of light on the floor
-        /// (glow.png, 3.4 x its radius), in its colour. Built once; nothing runs per frame.
+        /// 6 % wider at its foot, no shadow), a band round its side (the band gradient, added), a thin ring of light on its
+        /// top (the ring gradient) and a pool of light on the floor (glow.png, 3.4 x its radius), in its colour. Built once;
+        /// nothing runs per frame. Calmer than lobby.gd's (Tools/ported_from/look.txt, THE LOBBY'S YARD): one line round its
+        /// upper edge, one thin ring, little light on the ground.
         /// </summary>
         void BuildLineup()
         {
@@ -105,28 +106,29 @@ namespace WolfArena.App
                 Part("Ring", p.transform, Cylinder("LineupRing" + i, r + 0.012f, r * 1.06f + 0.012f, h, false, false),
                     Unshaded("LineupRing" + i, col, true, band), new Vector3(0f, h * 0.5f, 0f), Vector3.one);
                 Part("TopRing", p.transform, Quad("LineupTopRing" + i, new Vector2(r * 2f, r * 2f), true),
-                    Unshaded("LineupTopRing" + i, WithAlpha(col, 0.9f), true, ring), new Vector3(0f, h + 0.004f, 0f), Vector3.one);
+                    Unshaded("LineupTopRing" + i, WithAlpha(col, RING_ALPHA), true, ring), new Vector3(0f, h + 0.004f, 0f), Vector3.one);
                 if (glow != null)
                     Part("Pool", p.transform, Quad("LineupPool" + i, new Vector2(r * 3.4f, r * 3.4f), true),
-                        Unshaded("LineupPool" + i, WithAlpha(col, 0.75f), true, glow), new Vector3(0f, 0.012f, 0f), Vector3.one);
+                        Unshaded("LineupPool" + i, WithAlpha(col, POOL_ALPHA), true, glow), new Vector3(0f, 0.012f, 0f), Vector3.one);
                 p.SetActive(false);
             }
             LineUp.SetActive(false);
         }
 
+        /// <summary>How strong a platform's ring and its light on the ground are.</summary>
+        public const float RING_ALPHA = 0.7f, POOL_ALPHA = 0.26f;
+
         // the band round a platform's side, top to foot (GradientTexture2D 4 x 64, fill_from (0, 0) to (0, 1))
-        static readonly float[] BAND_OFFSETS = { 0f, 0.16f, 0.3f, 0.72f, 0.84f, 1f };
+        static readonly float[] BAND_OFFSETS = { 0f, 0.16f, 0.24f, 1f };
         static readonly Color[] BAND_COLORS =
         {
-            Color.white, new Color(1f, 1f, 1f, 0.95f), new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f),
-            new Color(0.5f, 0.5f, 0.5f, 0.5f), new Color(0.6f, 0.6f, 0.6f, 0.6f),
+            new Color(0.85f, 0.85f, 0.85f, 0.85f), new Color(0.8f, 0.8f, 0.8f, 0.8f), new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f),
         };
         // the ring on a platform's top, from its middle out (GradientTexture2D 128 x 128, FILL_RADIAL)
-        static readonly float[] RING_OFFSETS = { 0f, 0.6f, 0.7f, 0.75f, 0.8f, 0.9f, 0.95f, 1f };
+        static readonly float[] RING_OFFSETS = { 0f, 0.8f, 0.85f, 0.89f, 0.94f, 1f };
         static readonly Color[] RING_COLORS =
         {
-            new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f), new Color(0.35f, 0.35f, 0.35f, 0.35f), Color.white,
-            new Color(0.35f, 0.35f, 0.35f, 0.35f), new Color(0f, 0f, 0f, 0f), new Color(0.4f, 0.4f, 0.4f, 0.4f), new Color(0f, 0f, 0f, 0f),
+            new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f), Color.white, Color.white, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f),
         };
 
         /// <summary>
@@ -481,6 +483,7 @@ namespace WolfArena.App
         {
             if (GroupView != null && GroupView.activeSelf != groupShown)
                 GroupView.SetActive(groupShown);
+            ShowPlaces(groupShown && members.Count == 0);       // (not in Godot)
             foreach (var kv in members)
             {
                 Member m = kv.Value;

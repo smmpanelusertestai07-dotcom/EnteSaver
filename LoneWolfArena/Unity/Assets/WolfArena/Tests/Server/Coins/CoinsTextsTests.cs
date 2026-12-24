@@ -13,7 +13,13 @@ namespace WolfArena.Server.Tests
     {
         const string OID = "WA0123456789ABCDEF01234567";
 
-        static ServerApi Api() => new ServerApi(null, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false };
+        /// <summary>A phone whose server said its settings: every part on (before that no money part shows: MoneyDoorsTests).</summary>
+        static ServerApi Api()
+        {
+            var api = new ServerApi(null, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false };
+            api.SetCfg(ServerApi.DefaultCfg());
+            return api;
+        }
 
         [Test]
         public void ThePayPagesWords()
@@ -87,6 +93,53 @@ namespace WolfArena.Server.Tests
             Assert.That(CoinsTexts.OfflineNote(api), Is.EqualTo(""));
             api.TakeCoins(new GDict { ["coins"] = 250L, ["win_coins"] = 70L });
             Assert.That(CoinsTexts.DepositText(api) + "|" + CoinsTexts.WinText(api) + "|" + CoinsTexts.TotalText(api), Is.EqualTo("180|70|TOTAL  250"));
+        }
+
+        /// <summary>The phone its coins went away from (RESTORE COINS on another one: 403 "closed") says where they are, what to do when it was
+        /// not this player, and how this phone starts new when it was; its own recovery code is used up and shows no more. The line at RESTORE
+        /// COINS also speaks to a player who installed the game again on the same phone.</summary>
+        [Test]
+        public void TheOldPhoneAndAPhoneInstalledAgainAreSpokenTo()
+        {
+            using var env = new ServerUrlEnv("http://127.0.0.1:47844");
+            var http = new FakeHttp();
+            var api = new ServerApi(http, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false, Cloud = new TestCloud() };
+            Assert.That(api.KeepRecovery("ABCD-EFGH-JKLM", api.Cloud.MyId), Is.True);
+            http.Answer(403, new GDict { ["ok"] = false, ["err"] = "closed" });
+            api.FetchMe();
+            Assert.That(api.Closed && !api.AccountBlocked, Is.True);
+            Assert.That(CoinsTexts.OfflineNote(api), Is.EqualTo("THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE: ITS COINS ARE THERE NOW.\n"
+                + "NOT YOU? DELETE NOTHING HERE. WRITE TO THE ADDRESS ON OUR WEBSITE TODAY, WITH YOUR PLAYER ID (SETTINGS, ACCOUNT).\n"
+                + "WAS IT YOU? DELETE MY DATA, ON THE SAME PAGE, STARTS NEW HERE."));
+            Assert.That(CoinsTexts.OfflineNote(api), Does.Contain("WRITE TO " + CoinsTexts.WRITE_TO + " TODAY"), "the address stands in one place");
+            Assert.That(api.KeptRecovery(api.Cloud.MyId), Is.EqualTo(""), "nothing to write down: that code works no more");
+            Assert.That(CoinsTexts.WaitingCode(api), Is.False, "nor a dot on the coin pill");
+            http.Answer(403, new GDict { ["ok"] = false, ["err"] = "blocked" });
+            var other = new ServerApi(http, new TestClock(), new MemoryFiles(), null, new TestLog()) { InTree = false, Cloud = new TestCloud() };
+            other.KeepRecovery("ABCD-EFGH-JKLM", other.Cloud.MyId);
+            other.FetchMe();
+            Assert.That(other.AccountBlocked && other.KeptRecovery(other.Cloud.MyId) == "ABCD-EFGH-JKLM", Is.True, "a blocked account's code is still its own");
+            Assert.That(CoinsTexts.RESTORE_LINE, Is.EqualTo("Had coins before, on another phone or before a reinstall? Type that recovery code here."));
+        }
+
+        /// <summary>RESTORE COINS says before the code is sent what waits three days after it: the parts that are switched on, by name.</summary>
+        [Test]
+        public void RestoreCoinsSaysWhatWaitsThreeDays()
+        {
+            const string first = "Type the recovery code of your old phone: its coins and diamonds move onto this phone, and the old account closes.";
+            ServerApi api = Api();
+            Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo(first + " Withdrawals, gifts and paid rooms open 3 days later."));
+            var features = (GDict)api.Cfg["features"];
+            features["gift"] = false;
+            Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo(first + " Withdrawals and paid rooms open 3 days later."));
+            features["withdraw"] = false;
+            Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo(first + " Paid rooms open 3 days later."));
+            features["paid"] = false;
+            Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo(first), "adding coins alone is on: nothing waits");
+            features["buy"] = false;
+            Assert.That(CoinsTexts.RestoreText(api), Is.EqualTo("Type the recovery code of your old phone: its coins move onto this phone, and the old account closes."));
+            features["withdraw"] = features["gift"] = true;
+            Assert.That(CoinsTexts.RestoreText(api), Does.Not.Contain("days").And.Not.Contain("ithdraw"), "no money part shows: none is named");
         }
 
         [Test]
@@ -188,9 +241,20 @@ namespace WolfArena.Server.Tests
             Assert.That(CoinsTexts.NeedLine(Amounts(100), -1), Is.EqualTo(""));
             Assert.That(CoinsTexts.NeedLine(Amounts(200, 500), 150), Is.EqualTo("YOU NEED 200 DIAMONDS TO WITHDRAW"));
             Assert.That(CoinsTexts.NeedLine(Amounts(), 0), Is.EqualTo(""));
+            // what must be bought first (not in Godot): the page's line, and its sentence in how it works
+            Assert.That(CoinsTexts.BuyFirstLine(10, 0), Is.EqualTo("BUY COINS FOR AT LEAST ₹10 FIRST, THEN WITHDRAW"), "as the server's refusal says it");
+            Assert.That(CoinsTexts.BuyFirstLine(25, 10), Is.EqualTo("BUY COINS FOR ₹15 MORE FIRST, THEN WITHDRAW"));
+            Assert.That(CoinsTexts.BuyFirstLine(10, 10) + CoinsTexts.BuyFirstLine(10, 500) + CoinsTexts.BuyFirstLine(0, 0), Is.EqualTo(""), "enough bought, or no such rule");
+            Assert.That(CoinsTexts.BuyFirstLine(-1, 0) + CoinsTexts.BuyFirstLine(10, -1), Is.EqualTo(""), "not known yet: the server says then");
+            Assert.That(CoinsTexts.WithdrawHow(0), Is.EqualTo(CoinsTexts.WITHDRAW_HOW), "no such rule: as Godot's");
+            Assert.That(CoinsTexts.WithdrawHow(10), Does.StartWith("Only diamonds (prizes of paid matches) can be withdrawn, not coins. "
+                + "To withdraw, you must have bought coins for at least ₹10 in all. We check each request"));
+            Assert.That(CoinsTexts.WithdrawHow(-1), Does.StartWith("Only diamonds (prizes of paid matches) can be withdrawn, not coins. "
+                + "To withdraw, you must have bought coins before. We check each request"), "a server that has not said how much");
+            Assert.That(CoinsTexts.WithdrawHow(10).Replace(" To withdraw, you must have bought coins for at least ₹10 in all.", ""), Is.EqualTo(CoinsTexts.WITHDRAW_HOW), "the rest as it was");
             Assert.That(CoinsTexts.WithdrawAsk(100), Is.EqualTo("WITHDRAW 100 DIAMONDS?"));
             Assert.That(CoinsTexts.WithdrawAskText(100, "name@bank"),
-                Is.EqualTo("₹100 to name@bank. The game's operator checks your request and pays it by hand; its state shows in TRANSACTIONS."));
+                Is.EqualTo("₹100 to name@bank. We check your request and pay it by hand within 7 days; its state shows in TRANSACTIONS."));
             Assert.That(CoinsTexts.WithdrawRate(100), Is.EqualTo("100 DIAMONDS = ₹100"));
             Assert.That(CoinsTexts.WithdrawAmountText(200), Is.EqualTo("200 DIAMONDS  =  ₹200"));
             Assert.That(ServerApi.UPI_ERR_TEXT, Is.EqualTo("CHECK UPI ID"));
@@ -257,13 +321,15 @@ namespace WolfArena.Server.Tests
         {
             ServerApi api = Api();
             string note = CoinsTexts.FullNote(api);
-            Assert.That(note, Is.EqualTo("This is a private test with 100 players max, and every spot is taken. The game asks again the next time it starts.\n\n"
+            Assert.That(note, Is.EqualTo("The server has room for 100 players, and every spot is taken. The game asks again the next time it starts.\n\n"
                 + "TRAINING still works."), "OWNER CHANGE 15 Dec: Godot's last sentence is \"PRACTICE and PLAY WITHOUT INTERNET still work.\"");
+            foreach (string said in new[] { note, api.FullText(), ServerApi.SERVER_FULL_TEXT })
+                Assert.That(GStr.ToUpper(said), Does.Not.Contain("PRIVATE").And.Not.Contain("TEST"), "the game is open to everybody");
             Assert.That(note, Does.Not.Contain("WITHOUT INTERNET"));
             Assert.That(GStr.ToUpper(note), Does.Not.Contain("OWNER"));
             Assert.That(note, Does.Contain("asks again"));
             api.SetCfg(ServerApi.CleanCfg(new GDict { ["max_accounts"] = 300L }));
-            Assert.That(CoinsTexts.FullNote(api), Does.Contain("300 players max"));
+            Assert.That(CoinsTexts.FullNote(api), Does.Contain("room for 300 players"));
             Assert.That(CoinsTexts.FULL_TITLE, Is.EqualTo("SERVER IS FULL"));
             // PillFx._on_added's toast
             Assert.That(CoinsTexts.AddedText(250), Is.EqualTo("+250 COINS ADDED"));

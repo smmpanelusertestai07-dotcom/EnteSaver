@@ -40,10 +40,15 @@ namespace WolfArena.App
         public const string FONTS = "FONTS - Rajdhani, Teko, Bebas Neue: SIL Open Font License 1.1.";
         /// <summary>How the outfits' own bodies and the game's pictures were made, as their entries in Licences.txt say it (not
         /// Godot's lines: its notice counts them all as made with the scripts, which is only half true of the bodies).</summary>
-        public const string BODIES = "BODIES - the bodies of four outfits (NIGHT ALPHA, BLAZE RUNNER, VOID PHANTOM, GOLD STRIKE) were made for "
-            + "this game with Meshy AI (meshy.ai), then fitted onto the character's skeleton and painted over with the scripts in its source.";
+        public const string BODIES = "BODIES - the bodies of eight outfits (NIGHT ALPHA, BLAZE RUNNER, VOID PHANTOM, GOLD STRIKE, JUGNU, KOEL, GARAJ, CHEEL) "
+            + "were made for this game with Meshy AI (meshy.ai), a paid tool, then fitted onto the character's skeleton and painted over with our own scripts. "
+            + "JUGNU, KOEL, GARAJ and CHEEL are made up from our own words: no person of the real world.";
         public const string PICTURES = "PICTURES - the logo, the key art, the outfits' portraits, the profile pictures, the name cards, the icons "
             + "and the settings' pictures were drawn by the scripts in its source, or rendered from the game's own models and arena.";
+        /// <summary>The recordings under the game's sounds, as their entry in Licences.txt says it (CC0: named as thanks).</summary>
+        public const string SOUNDS = "SOUNDS - the gunshots, the steps, the bullet hits, the blast and the punch were made from free recordings, CC0 1.0 "
+            + "(public domain dedication): Still North Media's library of firearm sound effects and the USC Sound Effect Archive. All the other "
+            + "sounds and the music were synthesised for this game.";
         public const string ENGINE = "ENGINE - Made with Unity.";
         public const string COMPONENTS = "THIRD-PARTY COMPONENTS";
         public const string LICENCE_TEXTS = "LICENCE TEXTS";
@@ -172,6 +177,7 @@ namespace WolfArena.App
             sb.Append('\n');
             sb.Append(BODIES).Append('\n').Append('\n');
             sb.Append(PICTURES).Append('\n').Append('\n');
+            sb.Append(SOUNDS).Append('\n').Append('\n');
             sb.Append(ENGINE).Append('\n').Append('\n');
             sb.Append(COMPONENTS).Append('\n');
             AddParts(sb);
@@ -208,7 +214,7 @@ namespace WolfArena.App
             AddParts(parts);
             var pages = new List<(string title, string text)>
             {
-                ("", string.Join("\n\n", GAME, CHARACTER, BODIES, PICTURES, FONTS, ENGINE)),
+                ("", string.Join("\n\n", GAME, CHARACTER, BODIES, PICTURES, SOUNDS, FONTS, ENGINE)),
                 (COMPONENTS, parts.ToString().TrimEnd('\n')),
             };
             if (fontLicence != null)

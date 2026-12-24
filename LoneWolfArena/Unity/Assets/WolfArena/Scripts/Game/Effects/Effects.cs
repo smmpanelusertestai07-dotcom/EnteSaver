@@ -67,6 +67,26 @@ namespace WolfArena.Game
         public const int SPLASH_POOL = 4;
         public const double SPLASH_LIFE = 0.25;
         public const int IMPACT_GAP_MS = 70;
+
+        /// What the shield wall's bags throw about, the game's own (Tools/ported_from/own_look.txt; the Godot game's wall threw
+        /// frost): sand and torn jute, dust, and water off the wet floor. sRGB; drawn over what is behind them (mixed, not
+        /// added: sand does not shine). Dust is thin (the last number, of the middle of a puff: Burst's puffs).
+        public static readonly Color SAND = new Color(0.70f, 0.61f, 0.46f, 1f);
+        public static readonly Color JUTE = new Color(0.56f, 0.48f, 0.36f, 1f);
+        public static readonly Color DUST = new Color(0.69f, 0.63f, 0.52f, 0.55f);
+        public static readonly Color WATER = new Color(0.70f, 0.77f, 0.74f, 0.72f);
+
+        /// What a bullet throws up, by what it hit (ImpactKind), the game's own too (the Godot game: sparks and a grey haze off
+        /// everything): chips and DUST off concrete, splinters and sawdust off wood, drawn over what is behind them; off steel
+        /// sparks alone, which are light (SPARK: the Godot game's).
+        public static readonly Color CHIP = new Color(0.74f, 0.71f, 0.64f, 1f);
+        public static readonly Color SPLINTER = new Color(0.72f, 0.54f, 0.35f, 1f);
+        public static readonly Color SAWDUST = new Color(0.76f, 0.64f, 0.48f, 0.55f);
+        public static readonly Color SPARK = new Color(1.0f, 0.75f, 0.35f, 1f);
+
+        /// An explosion's smoke, the game's own too: brown and grey, drawn over what is behind it (the Godot game added light, and
+        /// its smoke was white).
+        public static readonly Color SMOKE = new Color(0.54f, 0.49f, 0.42f, 0.5f);
         public const double ELIMINATED_S = 1.6;
 
         /// Resources names: the muzzle and glow sprites (world: Art/Textures) and the splat (the hud lane's copy of
@@ -103,23 +123,26 @@ namespace WolfArena.Game
         static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>(StringComparer.Ordinal);
         // the same materials by what a call of Mat gives (its key text is new strings: made once a material, not at each spark)
         static readonly Dictionary<Look, Material> looks = new Dictionary<Look, Material>();
+        static readonly Dictionary<Look, Material> puffLooks = new Dictionary<Look, Material>();
         static readonly Dictionary<Vector3, Mesh> boxes = new Dictionary<Vector3, Mesh>();
         static readonly Dictionary<Vector2, Mesh> quads = new Dictionary<Vector2, Mesh>();
         static readonly List<EffectsRunner> runners = new List<EffectsRunner>();
         static Shader shader;
-        static Material holeMat, splashMat;
+        static Material holeMat, splashMat, flashMat, flashLate;
+        static readonly Mesh[] flashQuads = new Mesh[4];
         static Texture2D holeTex;
         static Mesh ballMesh, splashQuad;
         static long impactMs;
         static MaterialPropertyBlock block;
         static readonly int ModulateId = UnityEngine.Shader.PropertyToID("_Modulate");
 
-        /// The graphics level and the VISUAL EFFECTS setting (full): lights on muzzle flashes and explosions from HIGH up
-        /// and only with the effects on; particle bursts at half on LOW and at half again with the effects off (a burst
-        /// keeps 2 particles at least, so hits still spark). Every match calls it (ArenaSetup.Apply).
+        /// The graphics level and the VISUAL EFFECTS setting (full): lights on muzzle flashes and explosions on EXTREME alone
+        /// (Unity's own: Tools/ported_from/world.txt; Godot's from HIGH up) and only with the effects on; particle bursts at
+        /// half on LOW and at half again with the effects off (a burst keeps 2 particles at least, so hits still spark). Every
+        /// match calls it (ArenaSetup.Apply).
         public static void Configure(int level, bool full)
         {
-            LightsEnabled = level >= 2 && full;
+            LightsEnabled = level >= 3 && full;
             ParticleShare = (level <= 0 ? 0.5 : 1.0) * (full ? 1.0 : 0.5);
         }
 
@@ -164,15 +187,46 @@ namespace WolfArena.Game
             string key = MatKey(color, additive, tex, billboard);
             if (mats.TryGetValue(key, out Material m) && m != null)
                 return m;
-            m = new Material(Shader()) { name = key };
+            mats[key] = m = NewMaterial(key, color, additive, tex, billboard ? 1f : 0f);
+            return m;
+        }
+
+        static Material NewMaterial(string name, Color color, bool additive, Texture2D tex, float billboard)
+        {
+            var m = new Material(Shader()) { name = name };
             m.SetVector("_BaseColor", new Vector4(color.r, color.g, color.b, color.a));    // sRGB, as written
             m.SetTexture("_BaseMap", tex != null ? tex : Texture2D.whiteTexture);
-            m.SetFloat("_Billboard", billboard ? 1f : 0f);
+            m.SetFloat("_Billboard", billboard);
             SetBlend(m, additive);
             m.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
             m.renderQueue = (int)RenderQueue.Transparent;
-            mats[key] = m;
             return m;
+        }
+
+        /// Mat's material for a burst of soft puffs (EffectBurst.Puffs), one a colour: its name ends with PUFFS.
+        public static Material PuffMat(Color color, bool additive)
+        {
+            var look = new Look(color, additive, null, false);
+            if (!puffLooks.TryGetValue(look, out Material m) || m == null)
+                puffLooks[look] = m = NewMaterial(MatKey(color, additive, null, false) + PUFFS, color, additive, null, 2f);
+            return m;
+        }
+
+        public const string PUFFS = "|puffs";
+
+        /// Metres before the camera: a puff nearer than the first is not drawn, one farther than the second is whole
+        /// (WorldEffect.shader): dust that flies past the camera never covers the picture.
+        public const float PUFF_NEAR_NONE = 0.6f, PUFF_NEAR_ALL = 1.5f;
+
+        /// How much of a puff `ahead` metres before the camera shows, WorldEffect.shader's C# twin.
+        public static float PuffNear(float ahead) => Mathf.Clamp01((ahead - PUFF_NEAR_NONE) / (PUFF_NEAR_ALL - PUFF_NEAR_NONE));
+
+        /// How much of a puff's colour shows at a place of it (uv: 0 .. 1 is its width), WorldEffect.shader's C# twin: all in the
+        /// middle, nothing from its edge on.
+        public static float PuffAlpha(Vector2 uv)
+        {
+            float soft = Mathf.Clamp01(1f - (uv * 2f - Vector2.one).sqrMagnitude);
+            return soft * soft;
         }
 
         /// The key _mat() files a material under.
@@ -354,10 +408,7 @@ namespace WolfArena.Game
                     p.Box.SetParent(p.Node.transform, false);
                     break;
                 case EffectsRunner.Kind.Flash:
-                    LoadTextures();
-                    p.Node = MeshNode(parent, "MuzzleFlash", null, MuzzleTex != null
-                        ? Mat(new Color(1f, 0.9f, 0.7f, 1f), true, MuzzleTex, true)
-                        : Mat(new Color(1.0f, 0.75f, 0.3f, 0.9f), true, null, true), out _);
+                    p.Node = MeshNode(parent, "MuzzleFlash", FlashQuad(0), FlashMat(false), out p.Renderer);
                     p.Filter = p.Node.GetComponent<MeshFilter>();
                     break;
                 case EffectsRunner.Kind.MuzzleLight:
@@ -394,11 +445,9 @@ namespace WolfArena.Game
 
         // ------------------------------------------------------------------ the effects
 
-        /// tracer(): a thin yellow box from the muzzle toward the hit, 45 ms. Godot's maths kept: the box looks along
-        /// the shot (Basis.looking_at) and Basis.scaled(1, 1, dist * 0.85) stretches it along the WORLD's Z (scaled()
-        /// scales the rows: a global scale), so a shot along Z gets a box 85 % of its length and a shot along X a box
-        /// 1 m long and 0.022 x 0.85 x dist wide (Godot's behaviour, ported as it is; the report lists it). The Unity
-        /// node is that world scale (the "Tracer" node) over the look's rotation (its child "Box").
+        /// tracer(): a thin yellow box from the muzzle toward the hit, 45 ms: one long streak along the shot, whichever way it
+        /// goes: 85 % of its length, 2.2 cm thick. (The Godot game stretches it along the WORLD's Z, Basis.scaled: right for a
+        /// shot down the hall's Z; one across it is drawn a metre long and up to 0.85 of its length wide.)
         public static void Tracer(Component ctx, Vector3 from, Vector3 to)
         {
             EffectsRunner parent = Scene(ctx);
@@ -414,33 +463,107 @@ namespace WolfArena.Game
             Vector3 origin = Vector3.LerpUnclamped(gf, gt, 0.55f);
             EffectsRunner.Piece node = parent.Take(EffectsRunner.Kind.Tracer);
             node.At.localPosition = GodotVec.ToUnity(origin);
-            node.At.localScale = new Vector3(1f, 1f, dist * 0.85f);     // diag(1, 1, k): the same in both spaces
-            node.Box.localRotation = look.ToUnity();
+            node.At.localRotation = look.ToUnity();
+            node.At.localScale = new Vector3(1f, 1f, dist * 0.85f);     // along its own Z, which looks down the shot
             parent.After(0.045, node.Rest);
         }
 
-        /// muzzle_flash(): the flash sprite (a billboard quad, 0.36 m, 0.55 m for a shotgun), 50 ms, 8 cm out along
-        /// the shot, and from HIGH up a short orange light. Its random roll about its own front is kept on the node,
-        /// as Godot's rotate_object_local; the billboard draws none (WorldEffect.shader).
-        public static void MuzzleFlash(Component ctx, Vector3 pos, Vector3 dir, bool big = false)
+        /// How big a gun's flash is.
+        public enum Flash { Small, Middle, Big }
+
+        /// A flash's width in metres: a pistol's and an SMG's, a rifle's, a shotgun's and a sniper's rifle's.
+        public const float FLASH_SMALL = 0.36f, FLASH_MIDDLE = 0.48f, FLASH_BIG = 0.68f;
+        /// Never more of the picture's height than this, however near the camera is to the gun (WorldEffect.shader).
+        public const float FLASH_MOST = 0.2f;
+        /// It goes when it has been seen for this long and in so many pictures: 4 of them at 60 a second, 2 at 30 (some 67 ms at any
+        /// rate); its second half is smaller and thinner. The next shot of the same gun takes its place.
+        public const double FLASH_S = 0.06;
+        public const int FLASH_PICTURES = 2;
+        public const float FLASH_LATE_SIZE = 0.75f, FLASH_LATE_ALPHA = 0.6f;
+        /// How far before the muzzle its middle is.
+        const float FLASH_AHEAD = 0.08f;
+
+        /// The flash of a gun by its class (Weapons' and OnlineGuns').
+        public static Flash FlashOf(string gunClass)
+        {
+            switch (gunClass)
+            {
+                case "PISTOL": case "SMG": return Flash.Small;
+                case "SG": case "SNIPER": return Flash.Big;
+                default: return Flash.Middle;
+            }
+        }
+
+        public static float FlashSize(Flash kind) => kind == Flash.Small ? FLASH_SMALL : kind == Flash.Big ? FLASH_BIG : FLASH_MIDDLE;
+
+        /// How wide a flash of `size` metres is drawn `ahead` metres before a camera whose picture is this high there (its half
+        /// height at 1 m: the tangent of half its field of view), WorldEffect.shader's C# twin.
+        public static float FlashDrawn(float size, float ahead, float halfHeight) => Mathf.Min(size, FLASH_MOST * 2f * halfHeight * Mathf.Max(ahead, 0f));
+
+        /// muzzle_flash(): one of the four single flashes of the picture, chosen and turned by chance, 8 cm before the muzzle; it stays
+        /// at the muzzle of `gun` (whoever holds it; none: where it was made) while it is seen (EffectsRunner.StepFlashes): another's
+        /// where his gun is drawn (`seen`), one's own where the shots leave from, for his back hides a gun that still comes up; on EXTREME
+        /// a short orange light with it. The Godot game drew all four of its picture at once, small, for 50 ms (one picture on a
+        /// phone that shows 30 a second), and its billboard took the turn back (Tools/ported_from/own_look.txt).
+        public static void MuzzleFlash(Component ctx, Vector3 pos, Vector3 dir, Flash kind = Flash.Middle, ICharacterModel gun = null, bool seen = false)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            float s = big ? 0.55f : 0.36f;
-            EffectsRunner.Piece mi = parent.Take(EffectsRunner.Kind.Flash);
-            mi.Filter.sharedMesh = Quad(new Vector2(s, s));
-            mi.At.localPosition = pos + dir * 0.08f;
-            // rotate_object_local(Vector3.FORWARD, randf() * TAU): a turn about Godot's -Z, Unity's +Z
-            mi.At.localRotation = GodotBasis.FromAxisAngle(new Vector3(0f, 0f, -1f), Randf() * Mathf.PI * 2f).ToUnity();
-            parent.After(0.05, mi.Rest);
+            EffectsRunner.Piece f = parent.TakeFlash(gun);
+            f.Dir = dir;
+            f.Seen = seen;
+            f.Size = FlashSize(kind);
+            f.Filter.sharedMesh = FlashQuad(Mathf.Min((int)(Randf() * 4f), 3));
+            f.At.localRotation = Quaternion.AngleAxis(Randf() * 360f, Vector3.forward);
+            DrawFlash(f, f.Place = pos);
             if (LightsEnabled)
             {
                 EffectsRunner.Piece l = parent.Take(EffectsRunner.Kind.MuzzleLight);
-                l.Light.intensity = big ? 2.2f : 1.4f;
+                l.Light.intensity = kind == Flash.Big ? 2.2f : 1.4f;
                 l.At.localPosition = pos;
                 parent.After(0.05, l.Rest);
             }
+        }
+
+        /// A flash as its age has it, its gun's muzzle at `muzzle`.
+        internal static void DrawFlash(EffectsRunner.Piece f, Vector3 muzzle)
+        {
+            bool late = f.Age >= FLASH_S * 0.5;
+            f.At.localPosition = muzzle + f.Dir * FLASH_AHEAD;
+            f.At.localScale = Vector3.one * (late ? f.Size * FLASH_LATE_SIZE : f.Size);
+            Material mat = FlashMat(late);
+            if (!ReferenceEquals(f.Renderer.sharedMaterial, mat))
+                f.Renderer.sharedMaterial = mat;
+        }
+
+        /// The flashes' two materials, whole and late: the picture as it is, drawn over what is behind it (its colours stay what they
+        /// are before a bright wall; Godot's was light added to it).
+        public static Material FlashMat(bool late)
+        {
+            Material m = late ? flashLate : flashMat;
+            if (m != null)
+                return m;
+            LoadTextures();
+            m = NewMaterial(late ? "flash|late" : "flash", new Color(1f, 1f, 1f, late ? FLASH_LATE_ALPHA : 1f), false, MuzzleTex, 3f);
+            if (late)
+                flashLate = m;
+            else
+                flashMat = m;
+            return m;
+        }
+
+        /// A quad 1 m wide with one of the picture's four flashes (2 x 2: 0 and 1 in its upper row).
+        public static Mesh FlashQuad(int which)
+        {
+            Mesh m = flashQuads[which];
+            if (m != null)
+                return m;
+            flashQuads[which] = m = QuadMesh(Vector2.one);
+            m.name = "flash";
+            float u = (which & 1) * 0.5f, v = (which & 2) != 0 ? 0f : 0.5f;
+            m.uv = new[] { new Vector2(u, v + 0.5f), new Vector2(u + 0.5f, v + 0.5f), new Vector2(u + 0.5f, v), new Vector2(u, v) };
+            return m;
         }
 
         /// An OmniLight3D: no shadows (shadow_enabled false), Godot's colour and range (its energy: the effect's, each time).
@@ -459,17 +582,21 @@ namespace WolfArena.Game
 
         /// _burst(): amount particles (at least 2 after ParticleShare), speed between half and all of speed, boxes of
         /// size x size x 3 size, life seconds (a double, as GDScript's float: the burst's end compares its age with
-        /// it), freed 0.2 s after. pos and normal in Unity space.
+        /// it), freed 0.2 s after. pos and normal in Unity space. adds: the colour is light added to the picture, as all of
+        /// Godot's; else it is drawn over it. puffs: soft round puffs as big as the boxes are long (dust, smoke, fire). wide:
+        /// they start all over an upright plane of this half size and not at pos (EffectBurst.GodotWide, in Unity space).
         public static EffectBurst Burst(EffectsRunner parent, Vector3 pos, Vector3 normal, Color color, int amount,
-            float speed, float size, double life, float gravity = -9.0f)
+            float speed, float size, double life, float gravity = -9.0f, bool adds = true, bool puffs = false, Vector3 wide = default)
         {
             int n = Math.Max((int)Math.Round(amount * ParticleShare, MidpointRounding.AwayFromZero), 2);
             Vector3 at = GodotVec.ToGodot(pos), dir = GodotVec.ToGodot(normal), box = new Vector3(size, size, size * 3.0f);
+            Material mat = puffs ? PuffMat(color, adds) : Mat(color, adds);
+            Vector3 from = GodotVec.ToGodot(wide);
             EffectBurst b = parent.TakeBurst(n);
             if (b != null)
-                b.Again(at, dir, Mat(color), n, speed * 0.5f, speed, box, life, gravity, at);
+                b.Again(at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at, puffs, from);
             else
-                b = new EffectBurst(parent.transform, at, dir, Mat(color), n, speed * 0.5f, speed, box, life, gravity, at);
+                b = new EffectBurst(parent.transform, at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at, puffs, from);
             AddBurst(parent, b);
             return b;
         }
@@ -494,14 +621,18 @@ namespace WolfArena.Game
                 parent.FreeAfter(b.Node, b.Lifetime + 0.2);
         }
 
-        /// impact(): sparks and dust off the surface, and a bullet hole in the scene's ring of MAX_HOLES.
+        /// impact(): what the bullet throws up off the surface, by what it hit (the numbers, speeds and times are the Godot
+        /// game's; steel gives no dust), and a bullet hole in the scene's ring of MAX_HOLES.
         public static void Impact(Component ctx, Vector3 pos, Vector3 normal)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            Burst(parent, pos + normal * 0.02f, normal, new Color(1.0f, 0.75f, 0.35f, 1f), 7, 5.0f, 0.025f, 0.22);
-            Burst(parent, pos + normal * 0.05f, normal, new Color(0.55f, 0.52f, 0.48f, 0.55f), 4, 1.2f, 0.09f, 0.45, 0.5f);
+            string hit = ImpactName(parent, At(pos, normal));
+            bool steel = string.Equals(hit, METAL, StringComparison.Ordinal), wood = string.Equals(hit, WOOD, StringComparison.Ordinal);
+            Burst(parent, pos + normal * 0.02f, normal, steel ? SPARK : wood ? SPLINTER : CHIP, 7, 5.0f, 0.025f, 0.22, adds: steel);
+            if (!steel)
+                Burst(parent, pos + normal * 0.05f, normal, wood ? SAWDUST : DUST, 4, 1.2f, 0.09f, 0.45, 0.5f, adds: false, puffs: true);
             Vector3 gn = GodotVec.ToGodot(normal), gp = GodotVec.ToGodot(pos);
             Vector3 up = Mathf.Abs(gn.y) < 0.95f ? Vector3.up : Vector3.right;
             HoleLayer(parent);
@@ -509,6 +640,12 @@ namespace WolfArena.Game
             parent.HoleBorn[parent.HoleNext] = TicksMsec();
             parent.HoleNext = (parent.HoleNext + 1) % MAX_HOLES;
         }
+
+        const string METAL = "impact_metal", WOOD = "impact_wood";
+
+        /// The collider a bullet's mark is on: what lies within a few centimetres of it, seen from outside; none: concrete.
+        static Collider At(Vector3 pos, Vector3 normal) => Physics.Raycast(pos + normal * 0.08f, -normal, out RaycastHit hit, 0.16f,
+            1 << Layers.World, QueryTriggerInteraction.Ignore) ? hit.collider : null;
 
         /// impact_kind(): the bullet's impact sound by what it hit (round 8): metal (containers, barrels, the
         /// forklift), wood (crates, pallets) or concrete (walls, floor, anything else): a group "metal" / "wood" on the
@@ -542,7 +679,7 @@ namespace WolfArena.Game
         static readonly string[] MetalWords = { "container", "barrel", "tank", "fork", "metal", "cabinet", "rail", "truss", "shelf" };
         static readonly string[] WoodWords = { "crate", "pallet", "wood", "box", "plank" };
 
-        /// impact_sound(): "impact_<kind>" at the hit, -8 dB, pitch 0.92 .. 1.08, heard to 40 m; at most one every
+        /// impact_sound(): "impact_<kind>" at the hit, -6 dB (Godot: -8, with other sounds), pitch 0.92 .. 1.08, heard to 40 m; at most one every
         /// IMPACT_GAP_MS (real time).
         public static void ImpactSound(Component ctx, Vector3 pos, UnityEngine.Object col)
         {
@@ -555,7 +692,7 @@ namespace WolfArena.Game
             if (Services.TryGet(out IAudio audio))
             {
                 Vector3 g = GodotVec.ToGodot(pos);
-                audio.PlayAt(ImpactName(Scene(ctx), col), new GVec3(g.x, g.y, g.z), -8.0, 0.92 + 0.16 * Randf(), 40.0);
+                audio.PlayAt(ImpactName(Scene(ctx), col), new GVec3(g.x, g.y, g.z), -6.0, 0.92 + 0.16 * Randf(), 40.0);
             }
         }
 
@@ -938,23 +1075,27 @@ namespace WolfArena.Game
         /// Whether a WorldEffect material adds (Godot's BLEND_MODE_ADD) rather than mixes (BLEND_MODE_MIX).
         public static bool Adds(Material m) => (int)m.GetFloat("_DstBlend") == (int)BlendMode.One;
 
-        /// shield_hit(): cold blue sparks off a shield wall.
+        /// shield_hit(): sand out of a shield wall's bags.
         public static void ShieldHit(Component ctx, Vector3 pos, Vector3 normal)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            Burst(parent, pos, normal, new Color(0.4f, 0.95f, 1.0f, 1f), 8, 3.0f, 0.03f, 0.3, -2.0f);
+            Burst(parent, pos, normal, SAND, 8, 3.0f, 0.03f, 0.3, -2.0f, false);
         }
 
-        /// shield_break(): a shield wall shattering.
-        public static void ShieldBreak(Component ctx, Vector3 pos)
+        /// A shield wall's dust and jute start all along it (Burst's wide; the wall is 3.5 m wide and 2 m high).
+        static readonly Vector3 WALL_WIDE = new Vector3(1.5f, 0.7f, 0f);
+
+        /// shield_break(): a shield wall bursting, turned by `rotation` (none: not turned): torn bags and their dust.
+        public static void ShieldBreak(Component ctx, Vector3 pos, Quaternion? rotation = null)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            Burst(parent, pos + Vector3.up, Vector3.up, new Color(0.78f, 0.93f, 1.0f, 1f), 46, 6.5f, 0.07f, 0.9);
-            Burst(parent, pos + Vector3.up * 0.8f, Vector3.up, new Color(0.85f, 0.95f, 1.0f, 0.3f), 14, 1.6f, 0.4f, 1.0, 0.4f);
+            Vector3 wide = (rotation ?? Quaternion.identity) * WALL_WIDE;
+            Burst(parent, pos + Vector3.up, Vector3.up, JUTE, 46, 6.5f, 0.07f, 0.9, adds: false, wide: wide);
+            Burst(parent, pos + Vector3.up * 0.8f, Vector3.up, DUST, 14, 1.6f, 0.4f, 1.0, 0.4f, adds: false, puffs: true, wide: wide);
         }
 
         /// eliminated(): a fighter eliminated (on every phone, whoever it is): one short white burst over the body
@@ -964,11 +1105,12 @@ namespace WolfArena.Game
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
+            FrameMarks.Set(FrameMarks.Fall);
             Burst(parent, pos + Vector3.up * 1.0f, Vector3.up, new Color(1f, 1f, 1f, 0.85f), 12, 2.6f, 0.05f, 0.5, -4.0f);
             EliminatedTag?.Invoke(parent, pos + Vector3.up * 1.9f);   // the tag: the UI assembly draws it once it sets the hook
         }
 
-        /// shield_form(): a wall forming: frozen foam bursts up along its base, with a puff of cold mist. wall: the
+        /// shield_form(): a wall coming up: water splashes off the wet floor along its base, with a puff of dust. wall: the
         /// shield wall's node (Godot's xf, its global transform; the wall is not scaled).
         public static void ShieldForm(Component ctx, Transform wall)
         {
@@ -984,14 +1126,14 @@ namespace WolfArena.Game
                 return;
             for (int k = 0; k < 3; k++)
                 Burst(parent, position + rotation * GodotVec.ToUnity(new Vector3((k - 1) * 1.1f, 0.15f, 0.15f)), Vector3.up,
-                    new Color(0.85f, 0.95f, 1.0f, 0.9f), 10, 4.0f, 0.07f, 0.45);
+                    WATER, 10, 4.0f, 0.07f, 0.45, adds: false);
             // xf.basis.z: the wall's Godot +Z, Unity's back (-forward)
             Burst(parent, position + rotation * GodotVec.ToUnity(new Vector3(0f, 0.8f, 0.3f)), rotation * Vector3.back,
-                new Color(0.8f, 0.92f, 1.0f, 0.3f), 12, 1.5f, 0.35f, 0.9, 0.5f);
+                DUST, 12, 1.5f, 0.35f, 0.9, 0.5f, adds: false, puffs: true, wide: rotation * WALL_WIDE);
         }
 
-        /// explosion(): a fireball (three bursts and a ball growing to 7 times in 0.25 s) and from HIGH up a light fading
-        /// in 0.4 s. The ball fades with its growth by the alpha of its own copy of the effects' material, 0.7 to 0
+        /// explosion(): a fireball (three bursts of puffs: embers, flames and smoke; and a ball growing to 7 times in 0.25 s) and
+        /// from HIGH up a light fading in 0.4 s. The ball fades with its growth by the alpha of its own copy of the effects' material, 0.7 to 0
         /// (effects.gd explosion, 7305756: "GeometryInstance3D.transparency is not drawn by the Compatibility renderer
         /// (the phones')", which its tween ran before: Goldens/World/fx_dump.json's frame shows it). Here the ball's own
         /// modulate (Godot's albedo_color:a over the shared material's 0.7: the same alpha drawn, 0.7 x (1 - t), with no
@@ -1001,9 +1143,10 @@ namespace WolfArena.Game
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            Burst(parent, pos, Vector3.up, new Color(1.0f, 0.6f, 0.15f, 1f), 40, 11.0f, 0.12f, 0.55, -4.0f);
-            Burst(parent, pos, Vector3.up, new Color(1.0f, 0.85f, 0.4f, 1f), 20, 6.0f, 0.25f, 0.3, 0.0f);
-            Burst(parent, pos + Vector3.up * 0.3f, Vector3.up, new Color(0.25f, 0.23f, 0.22f, 0.6f), 18, 2.5f, 0.6f, 1.6, 1.0f);
+            FrameMarks.Set(FrameMarks.Blast);
+            Burst(parent, pos, Vector3.up, new Color(1.0f, 0.6f, 0.15f, 1f), 40, 11.0f, 0.12f, 0.55, -4.0f, puffs: true);
+            Burst(parent, pos, Vector3.up, new Color(1.0f, 0.85f, 0.4f, 1f), 20, 6.0f, 0.25f, 0.3, 0.0f, puffs: true);
+            Burst(parent, pos + Vector3.up * 0.3f, Vector3.up, SMOKE, 18, 2.5f, 0.6f, 1.6, 1.0f, adds: false, puffs: true);
             EffectsRunner.Piece ball = parent.Take(EffectsRunner.Kind.Fireball);
             ball.At.localPosition = pos;
             ball.At.localScale = Vector3.one;
@@ -1060,9 +1203,15 @@ namespace WolfArena.Game
             Vector3 p = GodotVec.ToUnity(new Vector3(0f, -50f, 0f));
             Tracer(ctx, p, p + GodotVec.ToUnity(new Vector3(0f, 0f, -5f)));
             Vector3 forward = GodotVec.ToUnity(new Vector3(0f, 0f, -1f));
-            MuzzleFlash(ctx, p, forward, false);
-            MuzzleFlash(ctx, p, forward, true);
+            for (int i = 0; i < 4; i++)
+                FlashQuad(i);
+            FlashMat(true);                          // (its later half: the same program, another material)
+            MuzzleFlash(ctx, p, forward);
+            MuzzleFlash(ctx, p, forward, Flash.Big);
             Impact(ctx, p, Vector3.up);
+            Mat(SPLINTER, false);                    // (what a bullet throws up off wood and steel: the same program as concrete's)
+            PuffMat(SAWDUST, false);
+            Mat(SPARK);
             HitSpark(ctx, p, Vector3.up, false);
             HitSpark(ctx, p, Vector3.up, true);
             HitSplash(ctx, p);
@@ -1088,7 +1237,7 @@ namespace WolfArena.Game
             Camera cam = camGo.AddComponent<Camera>();
             cam.cullingMask = 1 << Layers.Actors;
             // (in the formats and with the samples the match's camera draws with: on Vulkan a program is made for both)
-            var rt = new RenderTexture(World.GraphicsLevels.ViewTarget(64, 64, Core.Rules.ArenaLookRules.Msaa(World.MapLook.Level))) { name = "WarmUp" };
+            var rt = new RenderTexture(World.GraphicsLevels.ViewTarget(64, 64, World.MapLook.Samples)) { name = "WarmUp" };
             cam.targetTexture = rt;
             // look_at_from_position(p + (0, 1, 6), p): Godot's -Z toward p, Unity's +Z
             Vector3 eye = p + GodotVec.ToUnity(new Vector3(0f, 1f, 6f));
