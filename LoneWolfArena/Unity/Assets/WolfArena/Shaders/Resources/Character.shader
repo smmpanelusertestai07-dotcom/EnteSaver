@@ -241,7 +241,7 @@ Shader "WolfArena/Character"
                 half3 rim = lerp((half3)half(1.0), albedo.rgb, _RimTint) * albedo.rgb
                     * (pow(away, half(16.0) - half(16.0) * roughness) * (half(1.0) - metallic) * (_Rim * half(PI)));
                 baseLight += rim * _WorldFillLight.rgb;
-                sunLight += rim * (_MainLightColor.rgb * (half(1.0) - cover));
+                sunLight += rim * (_MainLightColor.rgb * ((half(1.0) - cover) * (half(1.0) - WorldHaze)));      // (no shadow on it)
 #endif
 #if !defined(_WORLD_STAGE) && !defined(WORLD_SHORT)
                 if (_Rim > 0.0h)

@@ -522,6 +522,8 @@ namespace WolfArena.Game.Tests.World
             Assert.That(look, Does.Contain("return max((x * half(3.33885) + s * half(1.42982) - half(0.041466)) / (x * half(0.215418) + s * half(3.51005) + half(1.0)), half(0.0));"));
             Assert.That(character, Does.Contain("return e * lerp(e * e, half(0.62) + half(0.38) * e, farther)"));
             Assert.That(character, Does.Contain("* (pow(away, half(16.0) - half(16.0) * roughness) * (half(1.0) - metallic) * (_Rim * half(PI)));"));
+            Assert.That(character, Does.Contain("sunLight += rim * (_MainLightColor.rgb * ((half(1.0) - cover) * (half(1.0) - WorldHaze)));"),
+                "the haze takes its part of the sun's rim, as WorldBuffer does the long way");
             Assert.That(light, Does.Contain("relief = relief * depth + half3(0.0, 0.0, half(1.0) - depth);"));
             Assert.That(light, Does.Contain("return normalize(tangentWS.xyz * relief.x + cross(normalWS, tangentWS.xyz) * (tangentWS.w * relief.y) + normalWS * relief.z);"));
             Assert.That(light, Does.Contain("half r = max(roughness * roughness, half(0.0078125));"));
