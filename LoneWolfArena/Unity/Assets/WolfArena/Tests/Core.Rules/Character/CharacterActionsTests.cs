@@ -59,7 +59,7 @@ namespace WolfArena.Core.Rules.Tests
                 {
                     r.Tick(Dt, stance, v);
                     Assert.That(r.M.HoldWeight, Is.EqualTo(1.0), stance + " at " + v + " m/s: both hands");
-                    Assert.That(r.M.GunFollow, Is.EqualTo(0.0), stance + " at " + v + " m/s: the gun has its own place on the body");
+                    Assert.That(r.M.Loading.Placed, Is.EqualTo(0.0), stance + " at " + v + " m/s: the gun has its own place");
                 }
                 Assert.That(r.M.ArmsUp(), Is.False, "low");
                 Assert.That(r.M.Carry, Is.EqualTo(1.0));
@@ -83,8 +83,9 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(lobby.M.HoldWeight, Is.EqualTo(0.0), "the gun not shown (the lobby, the results)");
         }
 
+        /// (not the Godot game's gun in the hand of one clip for every gun, half in the chest: Tools/ported_from/body.txt)
         [Test]
-        public void AReloadStretchesToTheWeaponsTimeAndTheGunFollowsTheHand()
+        public void AReloadTakesTheWeaponsTimeTheGunBeforeHimInItsOwnHands()
         {
             var r = new Rig("weapon_ar");
             r.Tick(0.2);
@@ -93,10 +94,17 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.Tree.ShotScale[T.ShotReload], Is.EqualTo(GMath.Clampf(length / 2.5, 0.4, 3.0)));
             r.Tick(0.3);
             Assert.That(r.Tree.ShotActive(T.ShotReload), Is.True, "the reload plays");
-            Assert.That(r.M.HandFollow, Is.EqualTo(1.0), "the gun follows the hand (6/s)");
-            Assert.That(r.M.HoldWeight, Is.EqualTo(0.0), "the support hand is busy");
-            r.Tick(2.5);
-            Assert.That(r.M.HandFollow, Is.EqualTo(0.0), "back along the aim after the reload's time");
+            Assert.That(r.M.Loading.On, Is.True);
+            Assert.That(r.M.Loading.Load.Model, Is.EqualTo("weapon_ar"), "in its own way");
+            Assert.That(r.M.Loading.Placed, Is.InRange(0.8, 1.0), "the gun goes to its loading place");
+            Assert.That(r.M.HoldWeight, Is.EqualTo(1.0), "his hands have it all the time");
+            Assert.That(r.M.ArmsUp(), Is.False);
+            r.Tick(2.1);
+            Assert.That(r.M.Loading.On, Is.True, "for as long as the gun takes");
+            r.Tick(0.2);
+            Assert.That(r.M.Loading.On, Is.False);
+            Assert.That(r.M.Loading.Placed, Is.EqualTo(0.0), "held as always after the reload's time");
+            r.Tick(0.2);
             r.M.PlayReload(0.1, r.Now);
             Assert.That(r.Tree.ShotScale[T.ShotReload], Is.EqualTo(GMath.Clampf(length / 0.3, 0.4, 3.0)), "at least 0.3 s");
         }
@@ -118,7 +126,8 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.Tree.ShotActive(T.ShotReload), Is.False, "the reload faded out");
             Assert.That(r.M.HealAmount, Is.EqualTo(1.0), "the heal's loop over 0.25 s");
             Assert.That(r.Tree.LayerWeight(T.LayerHeal), Is.EqualTo(1f));
-            Assert.That(r.M.HandFollow, Is.EqualTo(0.0), "the gun follows no hand");
+            Assert.That(r.M.Loading.On, Is.False, "nothing is loaded");
+            Assert.That(r.M.Loading.Placed, Is.EqualTo(0.0));
             Assert.That(r.M.Work.Stow, Is.EqualTo(1.0), "it is on the back");
             Assert.That(r.M.Work.FiringHand, Is.EqualTo(0.0), "and the hand at the kit");
             Assert.That(r.M.ArmsUp(), Is.False);
@@ -296,10 +305,11 @@ namespace WolfArena.Core.Rules.Tests
             r.Tick(0.6);
             r.M.PlayThrow(r.Now);
             r.Tick(0.4);
-            Assert.That(r.M.HandFollow, Is.EqualTo(0.0), "the gun follows no hand that throws");
+            Assert.That(r.M.Loading.Placed, Is.EqualTo(0.0), "the throw has the gun");
             r.Tick(0.8);
             Assert.That(r.Tree.ShotActive(T.ShotReload), Is.True);
-            Assert.That(r.M.HandFollow, Is.EqualTo(1.0), "back at the reload");
+            Assert.That(r.M.Loading.On, Is.True);
+            Assert.That(r.M.Loading.Placed, Is.GreaterThan(0.9), "back at the reload");
         }
 
         [Test]
