@@ -13,7 +13,7 @@ numbers. The lab's side is the job "speedlab" of .github/workflows/lonewolf-aren
         --rounds    2: the test runs twice on each phone, the second time on the phone that the first has warmed (default 1)
         --ref       the branch whose job, driver and packages are used (default main); it must be on GitHub
   lab.py wait --out <folder>
-        goes on with a run that start has begun, when this program was stopped in between
+        goes on with a run that start has begun, when this program was stopped in between or GitHub's answer did not come
   lab.py read <folder> [<another folder>]
         the numbers as a table; of two folders before and after, side by side. A folder is what start made, or one with the
         plain files of a phone of our own (speedtest.txt, slowframe.txt), or one that holds several of either kind.
@@ -41,10 +41,15 @@ ARTIFACT = "speedlab-results"
 EVERY_S = 60            # a line of the waiting
 LONGEST_S = 80 * 60     # the job's own limit is an hour, and it may wait for a machine first
 FIND_S = 120            # GitHub lists a run some seconds after its start
+RUNS = "repos/{owner}/{repo}/actions/workflows/%s/runs?event=workflow_dispatch&per_page=50" % WORKFLOW
 
 
 class No(Exception):
     """Why it cannot go on, in one sentence without anything private."""
+
+
+class Refused(No):
+    """GitHub understood a request and did not do it."""
 
 
 def say(*words):
@@ -312,7 +317,8 @@ def gh(*args, body=None):
     run = subprocess.run(["gh", "api"] + list(args) + (["--input", "-"] if body is not None else []), cwd=HERE,
                          input=json.dumps(body).encode() if body is not None else None, capture_output=True)
     if run.returncode:
-        raise No("GitHub said no (%s)" % (run.stderr.decode(errors="replace").strip().splitlines() or ["without a word"])[0][:200])
+        said = run.stderr.decode(errors="replace").strip()
+        raise (Refused if re.search(r"\bHTTP 4\d\d\b", said) else No)("GitHub said no (%s)" % (said.splitlines() or ["without a word"])[0][:200])
     return run.stdout
 
 
@@ -359,27 +365,51 @@ def start(o):
     with open(o.apk, "rb") as f:
         sha256 = hashlib.file_digest(f, "sha256").hexdigest()
     out = private_folder(o.out)
-    keep(os.path.join(out, "key"), openssl("genpkey", "-quiet", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:3072"))
-    public = openssl("pkey", "-in", os.path.join(out, "key"), "-pubout")
+    key, notes = os.path.join(out, "key"), os.path.join(out, "run.json")
     say("the app: %.0f MB, sha256 %s..." % (os.path.getsize(o.apk) / 1e6, sha256[:12]))
-    runs = "repos/{owner}/{repo}/actions/workflows/%s/runs?event=workflow_dispatch&per_page=50" % WORKFLOW
-    before = {r["id"] for r in asked(runs)["workflow_runs"]}
-    answer = gh("-X", "POST", "repos/{owner}/{repo}/actions/workflows/%s/dispatches" % WORKFLOW, body={
-        "ref": o.ref, "return_run_details": True,
-        "inputs": {"speedlab": o.phones, "app_link": link, "app_sha256": sha256, "results_key": base64.b64encode(public).decode(), "rounds": str(o.rounds)}})
-    # (GitHub names the run it has started; should it not, it is the new one with our job in it)
-    run = json.loads(answer).get("workflow_run_id") if answer.strip() else None
-    until = time.monotonic() + FIND_S
-    while run is None:
-        new = [r["id"] for r in asked(runs)["workflow_runs"] if r["id"] not in before and r.get("head_branch") == o.ref]
-        run = next((i for i in new if any(j["name"] == JOB and j.get("conclusion") != "skipped" for j in jobs(i))), None)
-        if run is None:
-            if time.monotonic() > until:
-                raise No("the run was started, but GitHub does not list it")
-            time.sleep(min(5, EVERY_S))
-    keep(os.path.join(out, "run.json"), json.dumps({"run": run, "phones": o.phones, "rounds": o.rounds, "ref": o.ref, "app_sha256": sha256}).encode())
-    say("started: run %s on %s, phones %s, %s" % (run, o.ref, o.phones, "one round" if o.rounds == 1 else "two rounds"))
+    run = {"run": None, "known": [r["id"] for r in asked(RUNS)["workflow_runs"]], "phones": o.phones, "rounds": o.rounds, "ref": o.ref, "app_sha256": sha256}
+    keep(key, openssl("genpkey", "-quiet", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:3072"))
+    public = openssl("pkey", "-in", key, "-pubout")
+    # (written before the start: wait finds the run from here on, whatever becomes of GitHub's answer and of this program)
+    keep(notes, json.dumps(run).encode())
+    try:
+        answer = gh("-X", "POST", "repos/{owner}/{repo}/actions/workflows/%s/dispatches" % WORKFLOW, body={
+            "ref": o.ref, "return_run_details": True,
+            "inputs": {"speedlab": o.phones, "app_link": link, "app_sha256": sha256, "results_key": base64.b64encode(public).decode(), "rounds": str(o.rounds)}})
+    except Refused:
+        # (nothing was begun: the folder is free for the same command once more)
+        os.remove(key)
+        os.remove(notes)
+        raise
+    except No as no:
+        raise No("%s; the run may have begun: lab.py wait --out %s looks for it" % (no, out))
+    # (GitHub names the run it has started; should it not, it is looked for)
+    run["run"] = json.loads(answer).get("workflow_run_id") if answer.strip() else None
+    keep(notes, json.dumps(run).encode())
+    run = begun(out)
+    say("started: run %s on %s, phones %s, %s" % (run["run"], o.ref, o.phones, "one round" if o.rounds == 1 else "two rounds"))
     return wait(out)
+
+
+def begun(out):
+    """What start wrote down of the run it began in this folder. A run without its number is looked for: the new one on that
+    branch with our job in it."""
+    notes = os.path.join(out, "run.json")
+    try:
+        run = json.loads(text(notes))
+    except ValueError:
+        raise No("no run was begun in %s" % out)
+    until = time.monotonic() + FIND_S
+    while run["run"] is None:
+        new = [r["id"] for r in asked(RUNS)["workflow_runs"] if r["id"] not in run["known"] and r.get("head_branch") == run["ref"]]
+        run["run"] = next((i for i in new if any(j["name"] == JOB and j.get("conclusion") != "skipped" for j in jobs(i))), None)
+        if run["run"] is not None:
+            keep(notes, json.dumps(run).encode())
+        elif time.monotonic() > until:
+            raise No("GitHub does not list the run (yet): lab.py wait --out %s looks again; a new start needs a folder of its own" % out)
+        else:
+            time.sleep(min(5, EVERY_S))
+    return run
 
 
 def jobs(run):
@@ -388,12 +418,8 @@ def jobs(run):
 
 def wait(out):
     """A line a minute until the run is over; then the results."""
-    try:
-        with open(os.path.join(out, "run.json"), encoding="utf-8") as f:
-            run = json.load(f)["run"]
-    except (OSError, ValueError, KeyError):
-        raise No("no run was begun in %s" % out)
-    began, silent = time.monotonic(), 0
+    notes = begun(out)
+    run, began, silent = notes["run"], time.monotonic(), 0
     while True:
         try:
             now = asked("repos/{owner}/{repo}/actions/runs/%s" % run)

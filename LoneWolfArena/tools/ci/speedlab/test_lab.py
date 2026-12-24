@@ -289,6 +289,7 @@ with open(there("asked"), "a") as f: f.write(" ".join(args) + "\n")
 def no(why, code=1):
     sys.stderr.write("gh: %s\n" % why); sys.exit(code)
 if args[0] != "api": no("only gh api")
+if os.path.exists(there("away")): no("error connecting to api.github.com")
 looks = int(text("looks", "0"))
 RUN = 4711
 def jobs():
@@ -299,10 +300,11 @@ def jobs():
 if path.endswith("/dispatches"):
     if os.path.exists(there("refuses")): no("Unexpected inputs provided: [\"speedlab\"] (HTTP 422)")
     open(there("started"), "w").write(body)
+    if os.path.exists(there("lost")): no("error connecting to api.github.com")
     if not os.path.exists(there("silent")): print(json.dumps({"workflow_run_id": RUN, "run_url": "x", "html_url": "y"}))
 elif "/workflows/" in path:
     runs = [{"id": 1000, "head_branch": "main"}]
-    if os.path.exists(there("started")):
+    if os.path.exists(there("started")) and not os.path.exists(there("unlisted")):
         runs = [{"id": 4710, "head_branch": "main"}, {"id": RUN, "head_branch": json.loads(text("started"))["ref"]}] + runs
     print(json.dumps({"workflow_runs": runs}))
 elif path.endswith("/runs/4710/jobs?per_page=50"):
@@ -321,8 +323,8 @@ elif path.endswith("/check-runs/99/annotations"):
 elif path.endswith("/artifacts/5/zip"):
     start = json.loads(text("started"))["inputs"]
     script = '''
-      set -euo pipefail; cd "$STANDIN"; mkdir -p speedlab/phones/p1-34-en-landscape/artifacts
-      cp -r "$SAMPLE" speedlab/phones/p1-34-en-landscape/artifacts/files; echo "the lab's own words" > speedlab/lab.txt
+      set -euo pipefail; cd "$STANDIN"; rm -rf speedlab; mkdir -p speedlab/phones/p1-34-en-landscape/artifacts
+      cp -r "$SAMPLE" speedlab/phones/p1-34-en-landscape/artifacts/files; cat words > speedlab/lab.txt
       printf '%s' "$KEY" | base64 -d > results_key; openssl rand -hex 32 > word
       tar -cz speedlab | openssl enc -aes-256-cbc -pbkdf2 -salt -pass file:word -out speedlab.data
       openssl pkeyutl -encrypt -pubin -inkey results_key -pkeyopt rsa_padding_mode:oaep -in word -out speedlab.key'''
@@ -342,6 +344,7 @@ class TheRun(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir)
         self.github = os.path.join(self.dir, "github")
         os.makedirs(self.github)
+        self.github_is(words="the lab's own words\n")
         self.path = os.path.join(self.dir, "bin")
         os.makedirs(self.path)
         with open(os.path.join(self.path, "gh"), "w", encoding="utf-8") as f:
@@ -412,6 +415,32 @@ class TheRun(unittest.TestCase):
         for name in ("started", "looks"):
             os.remove(os.path.join(self.github, name))
         self.assertEqual(self.start("--ref", "main", find=-1)[0], 0, "a run on the same branch without our job is not taken")
+
+    def test_a_start_that_did_not_happen_leaves_its_folder_free(self):
+        for wrong in ("away", "refuses"):       # (no line to GitHub; a branch that does not have the job yet)
+            with self.subTest(wrong):
+                self.github_is(wrong)
+                self.assertIn("GitHub said no", str(self.start()[0]))
+                self.assertEqual(os.listdir(self.out), [], "nothing was begun: no key, and no run to wait for")
+                os.remove(os.path.join(self.github, wrong))
+        code, said = self.start()
+        self.assertEqual(code, 0, "the same command once more: %s" % said)
+
+    def test_a_run_whose_start_had_no_answer_is_not_lost(self):
+        self.github_is("lost", "unlisted")
+        code, _ = self.start()
+        self.assertIn("lab.py wait --out %s" % self.out, str(code), "it may have begun: it is looked for, not started again")
+        with open(os.path.join(self.out, "key"), "rb") as f:
+            key = f.read()
+        self.assertIn("holds something already", str(self.start()[0]))
+        self.assertIn("lab.py wait --out %s" % self.out, str(self.lab("wait", "--out", self.out, find=-1)[0]), "GitHub does not list it yet")
+        os.remove(os.path.join(self.github, "unlisted"))
+        code, said = self.lab("wait", "--out", self.out)
+        self.assertEqual(code, 0, said)
+        self.assertIn("BEST LEVEL", said)
+        self.assertEqual(self.asked().count("/dispatches"), 1, "nothing is started a second time")
+        with open(os.path.join(self.out, "key"), "rb") as f:
+            self.assertEqual(f.read(), key)
 
     def test_a_broken_line_while_it_waits_is_no_end(self):
         self.github_is("breaks")
