@@ -43,7 +43,7 @@ namespace WolfArena.App.Tests
         static readonly string[] Saves =
         {
             GameState.SETTINGS_PATH, GameState.PROFILE_PATH, GameState.HUD_PATH, NetChat.CHAT_PATH,
-            ServerApi.ORDER_PATH, ServerApi.BONUS_PATH, ServerApi.RECOVERY_PATH, DeviceRestore.STATE_PATH,
+            ServerApi.ORDER_PATH, ServerApi.BONUS_PATH, ServerApi.RECOVERY_PATH, ServerApi.KEPT_PATH, DeviceRestore.STATE_PATH,
             DiagPrefs.PATH, DiagLog.MARKER, MatchResume.PATH,
             "user://net_identity.key", "user://net_identity_host.key", "user://match_resume.bin", "user://match_resume_host.bin",
             "user://net_identity_keystore.json", "user://net_identity_host_keystore.json",

@@ -82,6 +82,7 @@ namespace WolfArena.App.Tests
             Services.Register<AutoGraphics>(new AutoGraphics(game, null, () => 1) { Autotest = "unit" });
             UiKit.MarginsForTest = new Vector2(-1f, -1f);
             api = new ServerApi(null, clock, files, game, log);     // (no transport: a call is answered "net")
+            api.SetCfg(ServerApi.DefaultCfg());                     // (its settings came: every money part is on)
             Services.Register(api);
             // the relay's rooms side as social's SocialRooms.Link sets it (RoomsIntegration's MakeSides keeps one set
             // before): a Cloud that is online and whose key lookup never ends, so it opens no socket

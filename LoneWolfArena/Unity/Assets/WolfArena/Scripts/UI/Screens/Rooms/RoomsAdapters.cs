@@ -44,10 +44,11 @@ namespace WolfArena.UI
         public long PickFee(long fee) => api.PickFee(fee);
         public string ClosedWhy(string what) => api.ClosedWhy(what);
         public bool PaidShown() => RoomsHooks.PaidShown(api);
+        public bool AsksAdult() => api.AsksAdult();
         public bool UpdateNeeded() => api.UpdateNeeded();
         public bool Reachable() => api.Reachable();
-        public bool Full => api.Full;
-        public string FullText() => api.FullText();
+        public bool Full => api.NoAccount;
+        public string FullText() => api.NoAccountText();
         public List<object> OpenList => api.OpenList;
         public long OpenMs => api.OpenMs;
         public long ServerOffset => api.ServerOffset;

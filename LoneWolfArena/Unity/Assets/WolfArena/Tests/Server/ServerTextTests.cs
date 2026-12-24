@@ -15,13 +15,28 @@ namespace WolfArena.Server.Tests
     [Category("Golden")]
     public class ServerTextTests
     {
+        /// <summary>The error words that are this game's own on purpose: [Godot's, ours] (Tools/ported_from/gap_doors.txt NO ACCOUNT FOR
+        /// THIS PHONE).</summary>
+        static readonly Dictionary<string, (string godot, string ours)> NOT_AS_GODOT = new Dictionary<string, (string godot, string ours)>(StringComparer.Ordinal)
+        {
+            ["accounts"] = ("TOO MANY REQUESTS, TRY LATER", ServerApi.CROWDED_TEXT),
+        };
+
+        static string Ours(string err, string godot)
+        {
+            if (!NOT_AS_GODOT.TryGetValue(err, out var change))
+                return godot;
+            Assert.That(godot, Is.EqualTo(change.godot), err + ": Godot's, at the pin");
+            return change.ours;
+        }
+
         [Test]
         public void ErrTextIsGodotsForEveryWord()
         {
             foreach (object c in Golden.List("texts.json", "err_text"))
             {
                 var pair = (List<object>)c;
-                Assert.That(ServerApi.ErrText(Golden.Str(pair[0])), Is.EqualTo(Golden.Str(pair[1])), "err_text " + pair[0]);
+                Assert.That(ServerApi.ErrText(Golden.Str(pair[0])), Is.EqualTo(Ours(Golden.Str(pair[0]), Golden.Str(pair[1]))), "err_text " + pair[0]);
             }
         }
 
@@ -31,7 +46,7 @@ namespace WolfArena.Server.Tests
             foreach (object c in Golden.List("texts.json", "buy_err_text"))
             {
                 var pair = (List<object>)c;
-                Assert.That(ServerApi.BuyErrText(Golden.Str(pair[0])), Is.EqualTo(Golden.Str(pair[1])), "buy_err_text " + pair[0]);
+                Assert.That(ServerApi.BuyErrText(Golden.Str(pair[0])), Is.EqualTo(Ours(Golden.Str(pair[0]), Golden.Str(pair[1]))), "buy_err_text " + pair[0]);
             }
         }
 
@@ -43,7 +58,7 @@ namespace WolfArena.Server.Tests
             {
                 var e = Golden.Obj(c);
                 var data = (GDict)Golden.Input(Golden.Str(e["json"]), (bool)e["ints"]);
-                Assert.That(ServerApi.WithdrawErr(Golden.Str(e["err"]), data), Is.EqualTo(Golden.Str(e["text"])),
+                Assert.That(ServerApi.WithdrawErr(Golden.Str(e["err"]), data), Is.EqualTo(Ours(Golden.Str(e["err"]), Golden.Str(e["text"]))),
                     "withdraw_err " + e["err"] + " " + e["json"]);
             }
             Assert.That(ServerApi.WithdrawErr("buy"), Is.EqualTo("BUY COINS FIRST, THEN WITHDRAW"), "no answer's data");

@@ -738,7 +738,11 @@ namespace WolfArena.UI
                 }
                 if (ServerApi.SaysClosed(r.Err, r.Data))
                     Notice(ServerApi.CLOSED_TEXT, server.RefusedWhy(r.Err, "paid"));      // (and why: the server's text)
-                else
+                else if (!Flow.AskedAdult(r, "room", () =>
+                         {
+                             OpenPage("room");
+                             OnInviteAll();
+                         }))
                     Note(ServerApi.ErrText(r.Err, r.Data));
             });
         }
