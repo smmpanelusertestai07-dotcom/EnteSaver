@@ -6,6 +6,7 @@
 // axes (GodotSpace). The gun's numbers and the aim assist come with the combat lane (LabGaps, TourGaps).
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Game;
 
 namespace WolfArena.Tour.Tests
@@ -45,7 +46,13 @@ namespace WolfArena.Tour.Tests
 
         protected override double SensFire() => Player.Setting("sens_fire", Player.SENS_FIRE_DEFAULT);
 
-        protected override double LookTravel(double d) => Player.LookTravel(d);
+        protected override double LookTravel(double d) => LookTurn.TravelOld(d);
+
+        protected override bool AxesAlone => !Feel.OldLook;
+
+        protected override double AxisTravel(bool upDown, double d) => upDown ? LookTurn.Height(d) : LookTurn.Side(d);
+
+        protected override double DragStart => Feel.OldLook ? 0.0 : LookTurn.UP_STILL;
 
         protected override string ScopeType() => p.ScopeType();
 

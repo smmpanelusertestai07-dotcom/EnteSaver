@@ -134,6 +134,17 @@ namespace WolfArena.Tour.Tests
         /// <summary>Player.look_travel(d): LOOK.curve summed from 0 to d (screen heights).</summary>
         protected abstract double LookTravel(double d);
 
+        /// <summary>
+        /// The game's own look (LookTurn): each axis turns by the finger's place on it alone, by AxisTravel(up or down, d)
+        /// screen heights at the full rate; the first DragStart of a drag up turns nothing. Godot's: the curve above, by the
+        /// finger's distance.
+        /// </summary>
+        protected virtual bool AxesAlone => false;
+
+        protected virtual double AxisTravel(bool upDown, double d) => 0.0;
+
+        protected virtual double DragStart => 0.0;
+
         /// <summary>p.scope_type(): the gun's scope ("sniper", "reddot", "none" ...).</summary>
         protected abstract string ScopeType();
 
@@ -184,18 +195,18 @@ namespace WolfArena.Tour.Tests
             if (AssistActive())
             {
                 double k = GMath.Clampf(AssistStrength(), 0.0, 1.0);
-                return (ASSIST_NECK_DRAG + 0.5 * ASSIST_HEAD_DRAG) * k;
+                return (ASSIST_NECK_DRAG + 0.5 * ASSIST_HEAD_DRAG) * k + DragStart;
             }
             GVec2 chest = AimAnglesFor(false);
             GVec2 head = AimAnglesFor(true);
             double want = GMath.RadToDeg((double)head.y - chest.y);
-            double per = DegPerPx() * LOOK_PITCH * Vh;          // degrees a screen height at the full rate
+            double per = DegPerPx() * (AxesAlone ? 1.0 : LOOK_PITCH) * Vh;      // degrees a screen height at the full rate
             double lo = 0.0;
             double hi = 1.0;
             for (int i = 0; i < 30; i++)
             {
                 double mid = (lo + hi) * 0.5;
-                if (LookTravel(mid) * per < want)
+                if ((AxesAlone ? AxisTravel(true, mid) : LookTravel(mid)) * per < want)
                     lo = mid;
                 else
                     hi = mid;
@@ -580,17 +591,23 @@ namespace WolfArena.Tour.Tests
             double dpp = DegPerPx();
             // The view turns 0.1 of what the eye saw a tick (with a 5-8 tick delay that overshoots by a tenth to a third
             // and settles in about 10 ticks): the finger moves that much over the look's rate where the stroke is now
-            // (LOOK.curve: slow for its first part).
-            GVec2 want = new GVec2((float)(saw.x / dpp), (float)(-saw.y / (dpp * LOOK_PITCH))) * 0.1f;
-            double d0 = areaPos.Length() / Math.Max(Vh, 1.0);
-            GVec2 move = want;
-            for (int i = 0; i < 2; i++)
+            // (LOOK.curve: slow for its first part; with each axis alone to where that much is turned).
+            GVec2 move;
+            if (AxesAlone)
+                move = new GVec2(AxisMove(false, areaPos.x, saw.x * 0.1 / dpp), AxisMove(true, areaPos.y, -saw.y * 0.1 / dpp));
+            else
             {
-                double d1 = (areaPos + move).Length() / Math.Max(Vh, 1.0);
-                double r = Math.Abs(d1 - d0) > 1e-4
-                    ? (LookTravel(d1) - LookTravel(d0)) / (d1 - d0)
-                    : (LookTravel(d0 + 0.001) - LookTravel(d0)) / 0.001;
-                move = want / (float)Math.Max(r, 0.1);
+                GVec2 want = new GVec2((float)(saw.x / dpp), (float)(-saw.y / (dpp * LOOK_PITCH))) * 0.1f;
+                double d0 = areaPos.Length() / Math.Max(Vh, 1.0);
+                move = want;
+                for (int i = 0; i < 2; i++)
+                {
+                    double d1 = (areaPos + move).Length() / Math.Max(Vh, 1.0);
+                    double r = Math.Abs(d1 - d0) > 1e-4
+                        ? (LookTravel(d1) - LookTravel(d0)) / (d1 - d0)
+                        : (LookTravel(d0 + 0.001) - LookTravel(d0)) / 0.001;
+                    move = want / (float)Math.Max(r, 0.1);
+                }
             }
             move = move.LimitLength((float)(maxRate * Vh));
             double shake = 0.3 * Vh / 720.0;
@@ -604,6 +621,24 @@ namespace WolfArena.Tour.Tests
                 areaGrid = ga;
             }
             return now.Length();
+        }
+
+        // AxesAlone: how far (canvas px) the finger at `from` goes on its axis to turn the view by `turn` (canvas px at the full
+        // rate) more: to where the axis' travel is that much more.
+        float AxisMove(bool upDown, double from, double turn)
+        {
+            if (Math.Abs(turn) < 1e-6)
+                return 0f;
+            double vh = Math.Max(Vh, 1.0), want = AxisTravel(upDown, from / vh) + turn / vh, lo = -2.0, hi = 2.0;
+            for (int i = 0; i < 40; i++)
+            {
+                double mid = (lo + hi) * 0.5;
+                if (AxisTravel(upDown, mid) < want)
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+            return (float)(hi * vh - from);
         }
 
         /// <summary>GDScript's int / int: truncated toward zero.</summary>
