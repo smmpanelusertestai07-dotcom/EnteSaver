@@ -72,8 +72,11 @@ namespace WolfArena.UI
 
         static void Grow(int vertexCount, int indexCount)
         {
+#if UNITY_EDITOR
+            // (the Editor gives them back before it loads the scripts again; an app keeps them for its whole life)
             if (!vertices.IsCreated)
-                AppDomain.CurrentDomain.DomainUnload += (_, _) => Free();       // (the Editor, before it loads the scripts again)
+                AppDomain.CurrentDomain.DomainUnload += (_, _) => Free();
+#endif
             if (vertices.IsCreated && vertices.Length >= vertexCount && indices.Length >= indexCount)
                 return;
             int v = vertices.IsCreated ? vertices.Length : 0, i = indices.IsCreated ? indices.Length : 0;
