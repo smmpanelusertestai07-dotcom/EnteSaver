@@ -24,3 +24,18 @@ NEW IN UNITY, no Godot source (the game's own look): THE MARKS OF A HIT
   faded); a kill's as a headshot's for 0.5 s. A hit no longer turns the crosshair red: red means an enemy in it and nothing else.
   Tests: Tests/UI.Hud/HudCrossTests.cs (AHitSpeaksThroughFourWedgesThatPointInwardAndTheNailsKeepTheirColour,
   AKillsMarkStaysTwiceAsLongAsAHits), HudInfoTests.cs (AHeadshotIsToldFromABodyHitAndFromAKill).
+NEW IN UNITY, no Godot source (the game's own rules): WHAT THE MATCH SAYS, AND WHEN
+  The badge of a kill names the man beaten (HUD.Bands.cs DrawKillBanner; before: the player's own name). In a DUO or a SQUAD
+  the badge's place names who beat the player, once a round (HUD.AddTeamFeed, DrawBeatenBanner); the 1 vs 1 has its card.
+  The red X stands on the fallen man from the picture of the kill on, and where it stands at the crosshair the kill's marks stay
+  away (before the X waited 0.5 s for them: HUD.Info.cs DrawKillX).
+  The score strip counts a round from its end on, and its clock never goes up in the break: it shows the time to the next prep, but
+  never more than the round left on it (RoundRules.BREAK_S); at the match's end it stands still. The break's own big numbers tick
+  as they did (RoundRules.BREAK_TICK_AT).
+  The damage numbers: the hits of one kind on one man, each within 0.35 s of the last (FLOAT_RUN), are one number that grows,
+  goes with him, rises once and leaves 0.8 s after the last; a man has three at most (FLOAT_MAN), each in a lane of its own, and a
+  new one takes the oldest's place. Before: a number for every hit, ten on the screen.
+  Taken out: the small warning triangle at the foot of the screen after every shot of one's own; nothing said what it meant.
+  Tests: Tests/UI.Hud/HudInfoTests.cs (AShotsPartsAndABurstOnOneManAreOneNumberThatGrows and the two after it,
+  TheRoundJustWonFillsItsDropFromTheRoundsEndOn and the six after it), HudTeamTests.cs
+  (WhenIFallInATeamFightTheBadgeNamesWhoBeatMe).

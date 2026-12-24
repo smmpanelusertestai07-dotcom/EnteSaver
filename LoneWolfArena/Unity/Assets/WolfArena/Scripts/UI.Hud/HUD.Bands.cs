@@ -622,17 +622,22 @@ namespace WolfArena.UI.Hud
             // target on it.
             double bs = 0.12 * u;
             bool head = killBanner.Head;
+            if (killBanner.Beaten)
+            {
+                DrawBeatenBanner(ci, P(c.x, c.y + bs * 0.5 + 0.022 * u), u, a);
+                return;
+            }
             HudDraw.Icon(ci, HudDraw.Tex("badge_elim"), c, P(bs, bs), head ? new Color(1.0f, 0.62f, 0.55f, (float)a) : new Color(1f, 1f, 1f, (float)a));
             if (head)
             {
                 HudDraw.Disk(ci, c, bs * 0.17, new Color(0.55f, 0.05f, 0.03f, (float)(0.9 * a)));
                 HudDraw.Icon(ci, HudDraw.Tex("v_headshot"), c, P(bs * 0.27, bs * 0.27), new Color(1.0f, 0.86f, 0.8f, (float)a));
             }
-            // One dark plate under the badge holds both lines (HEADSHOT / ELIMINATED, then the name), so they stay
-            // readable over a bright hall or the character's raised arms.
+            // One dark plate under the badge holds both lines (HEADSHOT / ELIMINATED, then the name of the man beaten), so
+            // they stay readable over a bright hall or the character's raised arms.
             string label = !string.IsNullOrEmpty(killBanner.Word) ? killBanner.Word : head ? "HEADSHOT" : "ELIMINATED";
             int lfs = (int)(0.03 * u);
-            string nm = killBanner.ByUpper ?? "";
+            string nm = killBanner.NameUpper ?? "";
             int fs = (int)(0.026 * u);
             double ty = c.y + bs * 0.5 + 0.022 * u;
             double pw = Math.Max(HudDraw.TextWidth(ci, label, lfs, "bold"), HudDraw.TextWidth(ci, nm, fs, "bold")) + 0.2 * u;
@@ -641,6 +646,18 @@ namespace WolfArena.UI.Hud
             double lineY = ty + 0.026 * u;
             ci.DrawRect(Rc(c.x - pw * 0.3, lineY, pw * 0.6, Math.Max(1.5, 0.003 * u)), A(HudDraw.KILL_RED, a));
             HudDraw.Text(ci, nm, P(c.x, lineY + 0.025 * u), fs, new Color(1f, 1f, 1f, (float)a), 1, 2, "bold");
+        }
+
+        /// The player is out of a DUO / SQUAD's round: the badge's plate without its emblem (that one is for a man beaten),
+        /// ELIMINATED BY in the feed's red over who did it.
+        void DrawBeatenBanner(ICanvas2D ci, Vector2 at, double u, double a)
+        {
+            string nm = killBanner.NameUpper ?? "";
+            int lfs = (int)(0.026 * u), fs = (int)(0.03 * u);
+            double pw = Math.Max(HudDraw.TextWidth(ci, killBanner.Word, lfs, "bold"), HudDraw.TextWidth(ci, nm, fs, "bold")) + 0.14 * u;
+            HudDraw.Plate(ci, Rc(at.x - pw * 0.5, at.y - 0.024 * u, pw, 0.09 * u), 0.72 * a);
+            HudDraw.Text(ci, killBanner.Word, at, lfs, A(HudDraw.FEED_HEAD, a), 1, 2, "bold");
+            HudDraw.Text(ci, nm, P(at.x, at.y + 0.039 * u), fs, new Color(1f, 1f, 1f, (float)a), 1, 2, "bold");
         }
 
         /// knock_banner's plate: a red cross in a ring over KNOCKED and the name (calmer than a kill's badge).

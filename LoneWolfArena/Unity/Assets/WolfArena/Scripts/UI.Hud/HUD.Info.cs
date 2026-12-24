@@ -1,7 +1,7 @@
 // HUD's info widgets, under and over the controls (hud.gd main's _draw: _draw_vignette, _draw_zone_splats,
 // _edge_glow, _draw_scope, _make_lens_texture, _draw_damage_dirs, _draw_item_aim, _draw_crosshair, _spread_px,
 // _draw_red_dot, _draw_hit_marker, _draw_heal, _draw_kill_x, _draw_damage_numbers, _bottom_limits, hp_subject,
-// _hp_full, hp_label, hp_geometry, _draw_hp_block, _armor_icon, _draw_kill_feed, _draw_feed_line, _draw_noise_cue,
+// _hp_full, hp_label, hp_geometry, _draw_hp_block, _armor_icon, _draw_kill_feed, _draw_feed_line,
 // _draw_score_bar, _draw_zone_strip, _draw_zone_banner and the FPS line). Texts drawn every frame are made once.
 using System;
 using System.Collections.Generic;
@@ -19,7 +19,6 @@ namespace WolfArena.UI.Hud
         /// The first crosshair (Feel.OldCross) over a target or after a hit, and at rest.
         static readonly Color CROSS_RED = new Color(1.0f, 0.16f, 0.13f);
         static readonly Color CROSSHAIR_COLOR = Color.white;
-        public const double NOISE_CUE_S = 0.6;
         /// Zone damage, like the reference: red splats round the four screen edges (x, y share of the screen, size in
         /// u, turn), over a faint red edge glow; they fade in the 0.6 s after the last zone hit.
         static readonly double[,] ZONE_SPLATS =
@@ -353,11 +352,11 @@ namespace WolfArena.UI.Hud
         }
 
         /// The hit marker at the crosshair: HudHits.DrawMarker for the newest of a kill, a headshot or a hit (the fixed
-        /// look: no ring bloom).
+        /// look: no ring bloom); none for a kill whose red X stands there.
         void DrawHitMarker(ICanvas2D ci, Vector2 c, double u)
         {
             string kind = HitKind();
-            if (kind == "")
+            if (kind == "" || (kind == "kill" && !Feel.OldCross && KillXAtCross(u)))
                 return;
             double age = kind == "kill" ? HudHits.KILL_T - killMarkT : HIT_T - hitT;
             HudHits.DrawMarker(ci, c, u, kind, age, ringR);
@@ -401,15 +400,24 @@ namespace WolfArena.UI.Hud
             return HealTexts[tenths] ??= GStr.Format("%.1fs", tenths / 10.0);
         }
 
-        /// The red X on an eliminated enemy (a kill marker, short and small).
+        /// Whether the red X of the last kill stands where the crosshair's marks would.
+        bool KillXAtCross(double u)
+        {
+            Camera cam = player.Camera;
+            return killXT > 0.0 && cam != null && !Behind(cam, killXPos) &&
+                Vector2.Distance(Unproject(cam, killXPos), size * 0.5f) < 0.09 * u;
+        }
+
+        /// The red X on an eliminated enemy (a kill marker, short and small), from the picture of the kill on. Where it stands
+        /// at the crosshair it is the only mark there (DrawHitMarker leaves the kill's out).
         void DrawKillX(ICanvas2D ci, double u)
         {
             Camera cam = player.Camera;
-            if (killXT <= 0.0 || cam == null || Behind(cam, killXPos))
+            if (killXT < 0.001 || cam == null || Behind(cam, killXPos))
                 return;
             Vector2 p = Unproject(cam, killXPos);
-            if (killMarkT > 0.0 && Vector2.Distance(p, size * 0.5f) < 0.09 * u)
-                return;             // (the kill's marker at the crosshair already says it: one X, not two)
+            if (Feel.OldCross && killMarkT > 0.0 && KillXAtCross(u))
+                return;             // (the first marker of a kill was an X itself: one X, not two)
             double age = KILL_X_TIME - killXT;
             double a = GMath.Clampf(killXT / 0.25, 0.0, 1.0);
             double k = 0.055 * u * (1.0 + 0.2 * GMath.Clampf(1.0 - age / 0.1, 0.0, 1.0));
@@ -422,7 +430,8 @@ namespace WolfArena.UI.Hud
             }
         }
 
-        /// The damage numbers (FLOAT): each at the point it hit, in its lane, rising; it pops as it appears.
+        /// The damage numbers (FLOAT): each over the man it stands for, in its lane, rising; it pops as it appears and a
+        /// little with every hit that is added to it.
         void DrawDamageNumbers(ICanvas2D ci, double u)
         {
             Camera cam = player.Camera;
@@ -434,7 +443,7 @@ namespace WolfArena.UI.Hud
                 if (Behind(cam, n.Pos))
                     continue;
                 double a = HudHits.FloatAlpha(n.T);
-                double pop = 1.0 + GMath.Clampf(0.08 - n.T, 0.0, 0.08) * 4.0;
+                double pop = 1.0 + GMath.Clampf(0.08 - n.T, 0.0, 0.08) * (n.Hits > 1 ? FLOAT_GROW : 4.0);
                 Vector2 sp = Unproject(cam, n.Pos) + DmgOffset(n, u);
                 HudHits.DrawNumber(ci, sp, n.Amount, n.Head, HudHits.NumberSize(n.Amount, n.Head, u), a, pop);
             }
@@ -687,32 +696,12 @@ namespace WolfArena.UI.Hud
             HudDraw.TextParts(ci, parts, P(x0 + iw + tw * 0.5, y), fs, 1, 3, FEED_FONT, a);
         }
 
-        /// The firing noise cue: a small coral warning triangle at the bottom centre for NOISE_CUE_S after each of
-        /// the player's shots (others can hear where you are).
-        void DrawNoiseCue(ICanvas2D ci, Vector2 vs, double u)
-        {
-            if (player == null || !player.Alive || editorMode)
-                return;
-            double since = UiTime.TicksMs / 1000.0 - player.LastShotTime;
-            if (since < 0.0 || since > NOISE_CUE_S || HudKit.IsMelee(player.CurrentId))
-                return;
-            double a = GMath.Clampf((NOISE_CUE_S - since) / 0.2, 0.0, 1.0);
-            Vector2 c = P(vs.x * 0.5, vs.y * 0.965);
-            double h = 0.022 * u;
-            tri[0] = c + P(0.0, -h * 0.6);
-            tri[1] = c + P(h * 0.6, h * 0.45);
-            tri[2] = c + P(-h * 0.6, h * 0.45);
-            ci.DrawColoredPolygon(tri, A(UiKit.BAD, 0.9 * a));
-            ci.DrawLine(c + P(0.0, -h * 0.25), c + P(0.0, h * 0.12), A(UiKit.INK, a), (float)Math.Max(1.5, h * 0.12));
-            HudDraw.Disk(ci, c + P(0.0, h * 0.28), Math.Max(1.0, h * 0.06), A(UiKit.INK, a));
-        }
-
         // ------------------------------------------------------------------ top: score bar, zone
 
         /// The score strip: SCORE_W of the canvas's width (within SCORE_MIN and SCORE_MAX of the HUD's unit), from SCORE_TOP
         /// down, SCORE_H high; the clock takes SCORE_CLOCK of the unit in its middle.
         public const double SCORE_W = 0.2, SCORE_MIN = 0.36, SCORE_MAX = 0.46, SCORE_TOP = 0.01, SCORE_H = 0.06, SCORE_CLOCK = 0.135;
-        /// A round won fills its drop from below in this time (s), from the tick of the break's score on.
+        /// A round won fills its drop from below in this time (s), from the round's end on.
         public const double DROP_FILL_S = 0.5;
 
         /// Where the score strip's plate stands on a canvas `vs` (inside ScoreRect, the tap area of the scoreboard).
@@ -743,10 +732,9 @@ namespace WolfArena.UI.Hud
                 string step = BreakStep();
                 if (step != "")
                 {
-                    mine = BreakScore(true);           // (the plates' tick moves these too)
-                    theirs = BreakScore(false);
-                    if (breakState.Age >= RoundRules.BREAK_TICK_AT)     // (before it every drop shown was won earlier: full)
-                        fresh = Math.Min((breakState.Age - RoundRules.BREAK_TICK_AT) / DROP_FILL_S, 1.0);
+                    mine = breakState.Mine;            // (a round counts from its end on; the break's own plates tick later)
+                    theirs = breakState.Theirs;
+                    fresh = Math.Min(breakState.Age / DROP_FILL_S, 1.0);
                 }
                 // The fight's clock counts each stage down on its own (RoundRules); red in the prep and the last 10 s
                 // of a stage.
@@ -756,7 +744,10 @@ namespace WolfArena.UI.Hud
                 }
                 else if (step != "")
                 {
-                    t = Math.Max(RoundRules.BREAK_S - breakState.Age, 0.0);      // the break counts down, red
+                    // The time to the next prep, red; it never goes up: a round that ended with less on the clock keeps that.
+                    t = Math.Max(RoundRules.BREAK_S - breakState.Age, 0.0);
+                    if (roundClock >= 0.0)
+                        t = Math.Min(t, roundClock);
                     phase = 0;
                 }
                 else if (arena.Practice)
@@ -765,7 +756,7 @@ namespace WolfArena.UI.Hud
                 }
                 else
                 {
-                    t = arena.StageLeft();
+                    t = phase != 1 && roundClock >= 0.0 ? roundClock : arena.StageLeft();     // (over: it stands still)
                 }
                 red = phase == 0 || (t <= 10.0 && !arena.Practice);
                 if (player != null)

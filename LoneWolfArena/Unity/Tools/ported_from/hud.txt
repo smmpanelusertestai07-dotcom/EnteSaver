@@ -120,8 +120,8 @@ scripts/hud.gd 041233d 65f9cbc
   kit's GradientTexture2D), _draw_heal, _draw_vignette, _draw_zone_splats, _edge_glow, _draw_damage_dirs,
   _draw_damage_numbers, _draw_kill_x, _bottom_limits, hp_subject, _hp_full, hp_label, hp_geometry, _draw_hp_block
   with the bar's lag, _armor_icon, _draw_kill_feed, _draw_feed_line, _draw_score_bar, _draw_zone_strip,
-  _draw_zone_banner, _draw_noise_cue, the FPS); HUD.Bands.cs (_draw_prep, _draw_spectating, _draw_eliminated_by,
-  death_card_rect, _fit_fs, _draw_round_banner, _draw_round_band, _draw_break, _draw_match_result,
+  _draw_zone_banner, _draw_noise_cue (taken out again: cross.txt), the FPS); HUD.Bands.cs (_draw_prep, _draw_spectating,
+  _draw_eliminated_by, death_card_rect, _fit_fs, _draw_round_banner, _draw_round_band, _draw_break, _draw_match_result,
   _draw_victory_word, _draw_victory_top, _draw_result_band, _draw_break_score, split_band_rect, _draw_split_score,
   _draw_sparks, _their_name, the kill, knock and out banners, _draw_center_text, _draw_tips, _draw_team_matchup,
   team_matchup_lines); the score bar's team HP (team.team_hp); HUD.Hits.cs
