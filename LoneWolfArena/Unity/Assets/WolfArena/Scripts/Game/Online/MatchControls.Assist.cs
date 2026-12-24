@@ -550,17 +550,18 @@ namespace WolfArena.Game.Online
 
         // add_look's turn (player.gd add_look after the free looks): the friction on the target, a mostly upward drag kept
         // to its column (and sliding onto it), the drag regions up its column, and the thumb's travel for the next frame.
-        void AssistedLook(Vector2 rel, double degPerPx, double rate, float vh)
+        // `side` and `down` the stroke's own turn, screen heights at `degPerPx` (LookStroke).
+        void AssistedLook(Vector2 rel, double degPerPx, double side, double down, float vh)
         {
-            double fx = rate;
+            double turn = side * vh;
             bool active = AssistActive();
             double strength = AssistStrength();
             if (aimZone != "" && active)
-                fx = GMath.Lerp(1.0, AimAssist.FRICTION, strength);
+                turn = rel.x * GMath.Lerp(1.0, AimAssist.FRICTION, strength);
             bool upward = assistTarget != null && active && rel.y < 0f && Math.Abs(rel.x) < Math.Abs(rel.y) * 2f;
             if (upward && onColumn)
-                fx *= AimAssist.DRAG_SIDE;
-            AimYaw -= GMath.DegToRad(rel.x * degPerPx * fx);
+                turn *= AimAssist.DRAG_SIDE;
+            AimYaw -= GMath.DegToRad(turn * degPerPx);
             double per = AimAssist.NECK_DRAG * GMath.DegToRad(degPerPx * vh);
             double share = GMath.Clampf(GMath.DegToRad(-rel.y * degPerPx) / Math.Max(per, 1e-5), 0.0, 1.0) * GMath.Clampf(strength, 0.0, 1.0);
             if (upward && !onColumn)
@@ -577,7 +578,7 @@ namespace WolfArena.Game.Online
                 AimPitch = AimAssist.SlowedPitch(AimPitch, dy, GMath.DegToRad(pitchPerPx * vh), strength, chestP, restLift, headLo, headHi, lipHi);
             }
             else
-                AimPitch += dy * rate;
+                AimPitch -= GMath.DegToRad(down * vh * degPerPx);
             AimPitch = GMath.Clampf(AimPitch, GMath.DegToRad(PlayerCamera.PITCH_MIN), GMath.DegToRad(PlayerCamera.PITCH_MAX));
             if (upward && onColumn)
                 AimYaw += GMath.Wrapf(AimAssist.ColumnYaw(AimPitch, chestP, headLo, colYaw, headYaw) - AimYaw, -Math.PI, Math.PI) * share;

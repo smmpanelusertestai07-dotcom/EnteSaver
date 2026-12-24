@@ -409,20 +409,21 @@ namespace WolfArena.Game
         /// add_look's turn on a target (player.gd add_look after the free looks): the friction on the target, a mostly
         /// upward drag keeping to its column (and sliding onto it), the drag regions up its column (the neck, the head
         /// band, the lip: AimAssist.SlowedPitch), and the thumb's vertical and sideways travel for the next tick. `rel`
-        /// pixels (y down) at `degPerPx` and the stroke's `rate` on a view `vh` pixels high.
+        /// pixels (y down) at `degPerPx` on a view `vh` pixels high; `side` and `down` the stroke's own turn for them, in screen
+        /// heights at that rate (LookStroke).
         /// </summary>
-        void AssistedLook(Vector2 rel, double degPerPx, double rate, float vh)
+        void AssistedLook(Vector2 rel, double degPerPx, double side, double down, float vh)
         {
-            double fx = rate;
+            double turn = side * vh;
             bool active = AssistActive();
             double strength = AssistStrength();
             if (aimZone != "" && active)
-                fx = GMath.Lerp(1.0, AimAssist.FRICTION, strength);
+                turn = rel.x * GMath.Lerp(1.0, AimAssist.FRICTION, strength);
             bool upward = assistTarget != null && active && rel.y < 0f && Math.Abs(rel.x) < Math.Abs(rel.y) * 2f;
             // A mostly upward drag on the target (a drag shot is never quite straight) keeps to its column.
             if (upward && onColumn)
-                fx *= AimAssist.DRAG_SIDE;
-            AimYaw -= GMath.DegToRad(rel.x * degPerPx * fx);
+                turn *= AimAssist.DRAG_SIDE;
+            AimYaw -= GMath.DegToRad(turn * degPerPx);
             // ... and one that starts beside it slides onto it.
             double per = AimAssist.NECK_DRAG * GMath.DegToRad(degPerPx * vh);
             double share = GMath.Clampf(GMath.DegToRad(-rel.y * degPerPx) / Math.Max(per, 1e-5), 0.0, 1.0) * GMath.Clampf(strength, 0.0, 1.0);
@@ -436,7 +437,7 @@ namespace WolfArena.Game
             if (onColumn && assistTarget != null && active)
                 AimPitch = AimAssist.SlowedPitch(AimPitch, dy, GMath.DegToRad(pitchPerPx * vh), strength, chestP, RestLift(), headLo, headHi, lipHi);
             else
-                AimPitch += dy * rate;
+                AimPitch -= GMath.DegToRad(down * vh * degPerPx);
             AimPitch = GMath.Clampf(AimPitch, GMath.DegToRad(PlayerCamera.PITCH_MIN), GMath.DegToRad(PlayerCamera.PITCH_MAX));
             // On the column the drag follows the body up to the head, which an aiming stance holds off to one side.
             if (upward && onColumn)

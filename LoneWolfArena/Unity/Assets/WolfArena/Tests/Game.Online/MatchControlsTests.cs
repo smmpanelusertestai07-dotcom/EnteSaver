@@ -20,6 +20,7 @@ using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
 using Is = UnityEngine.TestTools.Constraints.Is;
+using LookTurn = WolfArena.Core.Rules.Combat.LookTurn;
 
 namespace WolfArena.Game.Online.Tests
 {
@@ -910,9 +911,9 @@ namespace WolfArena.Game.Online.Tests
 
             session.Wish.Yaw = 0.0;
             session.Wish.Pitch = 0.0;
-            controls.AddLook(new Vector2(216f, 0f), true, ViewHeight);       // FIRE's drag: its own stroke on LOOK.curve
+            controls.AddLook(new Vector2(216f, 0f), true, ViewHeight);       // FIRE's drag: its own stroke (LookTurn)
             Assert.That(session.Wish.Yaw,
-                Is.EqualTo(-Player.LOOK_YAW * Player.SensGain(65.0) * Player.LookTravel(0.2) * Deg).Within(1e-6));
+                Is.EqualTo(-Player.LOOK_YAW * Player.SensGain(65.0) * LookTurn.Side(216.0 / ViewHeight) * Deg).Within(1e-6));
             controls.SetFiring(false);
 
             controls.LookBegin(false, true);
