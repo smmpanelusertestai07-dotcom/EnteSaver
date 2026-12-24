@@ -65,6 +65,7 @@ FACTS = ("PHONE", "ANDROID", "CHIP", "GRAPHICS", "MEMORY", "THIS APP", "SCREEN",
 WORDS = ("BEST LEVEL FOR THIS PHONE", "SLOW PART", "HELPS MOST")
 LAB_FOLDER = re.compile(r"^(.+)-(\d+)-[A-Za-z_]+-(?:landscape|portrait)$")     # <phone>-<Android>-<language>-<how it lies>
 OF_A_PHONE = ("phone.txt", "result.txt", "speedtest.txt", "round1_speedtest.txt")
+LAB_LOG = "logcat"      # the lab's own copy of a phone's log, in the folder above the driver's files
 
 
 class Round:
@@ -167,7 +168,7 @@ class Phone:
                 r.state, r.app_mb = table_of(text(path + "state.txt")), app_memory(text(path + "memory.txt"))
                 self.rounds.append(r)
         if not self.rounds:
-            plain = sorted(f for f in os.listdir(folder) if f.endswith(".txt") and f not in ("phone.txt", "result.txt", "driver.txt"))
+            plain = sorted(f for f in os.listdir(folder) if (f.endswith(".txt") or f == LAB_LOG) and f not in ("phone.txt", "result.txt", "driver.txt"))
             r = read_round([text(os.path.join(folder, f)) for f in plain], "")
             if r.steps or r.facts or r.why:
                 self.rounds.append(r)
@@ -187,12 +188,15 @@ class Phone:
 
 def phones(root):
     """[(the phone's name, its folder)] of every phone below a folder, or the folder itself."""
-    out = []
-    for folder, _, files in sorted(os.walk(root)):
-        if any(f in files for f in OF_A_PHONE):
-            parts = os.path.relpath(folder, root).split(os.sep)
-            lab = next((LAB_FOLDER.match(p).group(1) for p in parts if LAB_FOLDER.match(p)), None)
-            out.append((lab or os.path.basename(os.path.abspath(folder)), folder))
+    out, walk = [], sorted(os.walk(root))
+    found = [folder for folder, _, files in walk if any(f in files for f in OF_A_PHONE)]
+    # (where the driver's files did not come back, the game's lines still stand in the lab's own log)
+    found += [folder for folder, _, files in walk if LAB_LOG in files and not any(f == folder or f.startswith(folder + os.sep) for f in found)
+              and "SPEEDTEST " in text(os.path.join(folder, LAB_LOG))]
+    for folder in sorted(found):
+        parts = os.path.relpath(folder, root).split(os.sep)
+        lab = next((LAB_FOLDER.match(p).group(1) for p in parts if LAB_FOLDER.match(p)), None)
+        out.append((lab or os.path.basename(os.path.abspath(folder)), folder))
     names = [name for name, _ in out]
     return [(name if names.count(name) == 1 else os.path.relpath(folder, root).split(os.sep)[0] + "/" + name, folder) for name, folder in out]
 
@@ -477,7 +481,7 @@ def fetch(out, run, wanted):
         if name not in came:        # (the job's own line about it: left out, or nothing came back)
             bad.append(next((line for line in reversed(said) if line.startswith(name + ": ")), name + ": no results"))
         elif came[name] != "finished":
-            bad.append("%s: %s" % (name, came[name] or "it was cut off"))
+            bad.append("%s: %s" % (name, came[name] or "not finished: it was cut off"))
     if bad:
         raise No("; ".join(bad))
     return 0

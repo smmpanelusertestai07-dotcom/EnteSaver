@@ -216,6 +216,22 @@ class TheNumbers(unittest.TestCase):
         self.assertRegex(text, r"\nHIGH +25\.0 +80 +12\.0 +6\.0 +36\.0\n")
         self.assertRegex(text, r"\nFIGHTERS HIDDEN +27\.5 ")
 
+    def test_the_labs_own_log_is_read_where_the_drivers_files_did_not_come_back(self):
+        log = "01-02 03:04:05.000  1000  1001 I Other   : a line\n"
+        for name in ("round1_speedtest.txt", "round1_slowframe.txt"):
+            with open(os.path.join(SAMPLE, name), encoding="utf-8") as f:
+                log += f.read()
+        self.folder("phones", "p1-34-en-landscape", "artifacts", "files")
+        for name, content in (("p1-34-en-landscape", log), ("p2-34-en-landscape", log), ("p3-34-en-landscape", log[:50])):
+            path = os.path.join(self.dir, "phones", name)
+            os.makedirs(path, exist_ok=True)
+            with open(os.path.join(path, "logcat"), "w", encoding="utf-8") as f:
+                f.write(content)
+        self.assertEqual([name for name, _ in lab.phones(self.dir)], ["p1", "p2"], "once each, and none whose log has nothing of the test")
+        said = lab.report(self.dir)
+        self.assertEqual(said[4].split()[1:], said[2].split()[3:], "the same numbers, in round 1 of p1 and in the log of p2")
+        self.assertRegex("\n".join(said[2:5]), r"(?s)^p1, round 1 .*\np1, round 2, warm .*\np2 ")
+
     def test_only_the_last_of_several_tests_in_one_log_counts(self):
         path = self.plain("ours")
         with open(os.path.join(path, "speedtest.txt"), encoding="utf-8") as f:
@@ -461,12 +477,18 @@ class TheRun(unittest.TestCase):
     def test_a_phone_that_did_not_finish_is_named_in_the_last_line(self):
         sample = os.path.join(self.dir, "sample")
         shutil.copytree(SAMPLE, sample)
-        with open(os.path.join(sample, "result.txt"), "w", encoding="utf-8") as f:
-            f.write("not finished: round 1: the game died after 72 s\n")
-        with mock.patch.object(sys.modules[__name__], "SAMPLE", sample):
-            code, said = self.start()
-        self.assertEqual(code, "NO: p1: not finished: round 1: the game died after 72 s")
-        self.assertRegex(said, r"\nHIGH +25\.0 ")
+        for result, words in (("not finished: round 1: the game died after 72 s\n", "not finished: round 1: the game died after 72 s"),
+                              (None, "not finished: it was cut off")):
+            with self.subTest(words):
+                os.remove(os.path.join(sample, "result.txt"))
+                if result:
+                    with open(os.path.join(sample, "result.txt"), "w", encoding="utf-8") as f:
+                        f.write(result)
+                self.out += "x"
+                with mock.patch.object(sys.modules[__name__], "SAMPLE", sample):
+                    code, said = self.start()
+                self.assertEqual(code, "NO: p1: " + words)
+                self.assertRegex(said, r"\nHIGH +25\.0 ")
 
     def test_a_broken_line_while_it_waits_is_no_end(self):
         self.github_is("breaks")
