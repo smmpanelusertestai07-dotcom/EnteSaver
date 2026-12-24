@@ -114,12 +114,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// The panels' element (an absolute full-screen canvas over the HUD and its minimap) drawn with `fonts`.
-        public VisualElement MakeElement(IUiFonts fonts)
-        {
-            canvas = new Canvas2D(fonts) { name = "Panels", OnlyWhenChanged = true };
-            canvas.Draw += DrawOn;
-            return canvas;
-        }
+        public VisualElement MakeElement(IUiFonts fonts) => canvas = Canvas2D.ForMatch(fonts, "Panels", DrawOn);
 
         Vector2 ownSize = new Vector2(UiRoot.VIEWPORT_WIDTH, UiRoot.VIEWPORT_HEIGHT);
 

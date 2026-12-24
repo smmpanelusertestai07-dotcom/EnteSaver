@@ -67,6 +67,8 @@ namespace WolfArena.UI
         GDict JoinCard();
         bool RoomWaitingHost();
         bool RoomHeld();
+        /// <summary>The join has heard nothing for a while: its host may be in another app (Cloud.JoinQuiet; not in Godot).</summary>
+        bool JoinQuiet();
         /// <summary>Cloud.room_notice (set to "" once said): why this phone is out of a room (KICK, closed, its host gone).</summary>
         string RoomNotice { get; set; }
         /// <summary>The host closed the room for the match its START began, and this phone's own seat is still to come
@@ -144,8 +146,11 @@ namespace WolfArena.UI
         /// <summary>W03: the paid rooms show (RoomsHooks.PaidShown: the server's paid switch on and this build may make the paid
         /// calls); false: the PAID CUSTOM tab, CREATE PAID, the ENTRY FEE and a room's paid chip are hidden, not greyed.</summary>
         bool PaidShown();
+        /// <summary>The player has to say first that he is 18 or older (ServerApi.AsksAdult; not in Godot).</summary>
+        bool AsksAdult();
         bool UpdateNeeded();
         bool Reachable();
+        /// <summary>The server made no account for this phone (ServerApi.NoAccount), and why (FullText: ServerApi.NoAccountText).</summary>
         bool Full { get; }
         string FullText();
         List<object> OpenList { get; }
@@ -224,6 +229,9 @@ namespace WolfArena.UI
         /// <summary>LobbyCoins.closed_notice(lobby, "paid", back): NOT AVAILABLE RIGHT NOW and why in the lobby's frame
         /// (CoinsPage.ClosedNotice). OK, X and back: back.</summary>
         public Action<Action> ClosedNotice = back => { };
+        /// <summary>ARE YOU 18 OR OLDER? in the lobby's frame, in the page's place (the coins lane's CoinsAdult.Ask; not in Godot): YES,
+        /// once the server has it: yes; NO, X and back: no.</summary>
+        public Action<Action, Action> AskAdult = (yes, no) => { };
         /// <summary>lobby.dialogs.notice: a notice with one OK over the lobby, for a page that is not the lobby's page now
         /// (lobby_friends.gd _paid_error: the page that asked is not open).</summary>
         public Action<string, string> Notice = (title, text) => { };

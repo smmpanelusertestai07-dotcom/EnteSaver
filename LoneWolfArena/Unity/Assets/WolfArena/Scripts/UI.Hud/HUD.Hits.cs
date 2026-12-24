@@ -14,9 +14,14 @@ namespace WolfArena.UI.Hud
 {
     public sealed partial class HUD
     {
-        public const double HIT_T = 0.22;              // the hit marker's life
+        public const double HIT_T = HudHits.MARK_T;    // the hit marker's life: all of it, the first game cut its last moment off
         public const int FLOAT_MAX = 10;
-        public const double FLOAT_RUN = 0.35;          // a hit within this long of the target's last number continues its run of lanes
+        /// Ours: a hit within FLOAT_RUN s of the last one on the same man adds to its number, which grows and stays; a man has
+        /// FLOAT_MAN numbers at most (a new one takes the oldest's place), each in a lane of its own.
+        public const double FLOAT_RUN = 0.35;
+        public const int FLOAT_MAN = 3;
+        /// How much a number pops when a hit is added to it (of the 0.08 s the pop lasts; a new number's is 4).
+        public const double FLOAT_GROW = 1.5;
         public const double DIR_LIFE = 1.6;
         public const double GUN_ALERT_M = 60.0;
         public const double GUN_ALERT_S = 1.2;
@@ -26,14 +31,16 @@ namespace WolfArena.UI.Hud
 
         static readonly string[] Grunts = { "grunt_1", "grunt_2", "grunt_3" };
 
-        /// One damage number (FLOAT): where it hit, how much, a headshot's, its age, its target, its lane, its tick.
+        /// One damage number (FLOAT): where it stands (where its first hit was, going with the man: Off from his feet), how much
+        /// in how many hits, a headshot's, how long since its last hit (T) and since its first (Age), its target, its lane,
+        /// its last hit's tick.
         public sealed class DmgNumber
         {
-            public Vector3 Pos;
-            public double Amount, T;
+            public Vector3 Pos, Off;
+            public double Amount, T, Age;
             public bool Head;
             public IFighterView Target;
-            public int Lane;
+            public int Lane, Hits;
             public long Tick;
         }
 
@@ -151,47 +158,67 @@ namespace WolfArena.UI.Hud
         /// The damage numbers now, oldest first.
         public IReadOnlyList<DmgNumber> DamageNumbers => dmgNumbers;
 
-        // hud.gd _add_float_number: every hit its own number at the point it hit; a shot's parts of one kind in the same
-        // physics frame add up (a shotgun shell); the quick hits of a run on one target take the lanes in turn.
+        // Ours (hud.gd _add_float_number gave every hit a number of its own): a shot's parts and a burst's hits of one kind on
+        // one man are one number that grows; the hits of the other kind and a later run get the lanes beside it.
         void AddFloatNumber(IFighterView target, double amount, bool headshot, Vector3 pos, long tick)
         {
-            int lane = 0;
-            for (int i = dmgNumbers.Count - 1; i >= 0; i--)
+            int his = 0, oldest = -1, lanes = 0;
+            for (int i = 0; i < dmgNumbers.Count; i++)
             {
                 DmgNumber o = dmgNumbers[i];
                 if (o.Target != target)
                     continue;
-                if (o.Tick == tick && o.Head == headshot)
+                if (o.Head == headshot && (o.Tick == tick || o.T < FLOAT_RUN))
                 {
-                    o.Amount += amount;                    // (the same shot's parts: one number)
+                    if (o.Tick != tick)
+                        o.Hits++;
+                    o.Amount += amount;
+                    o.T = 0.0;
+                    o.Tick = tick;
+                    dmgNumbers.RemoveAt(i);                // (the newest again: the last to go)
+                    dmgNumbers.Add(o);
                     return;
                 }
-                if (o.T < FLOAT_RUN)
-                    lane = o.Lane + 1;
-                break;
+                if (oldest < 0)
+                    oldest = i;
+                his++;
+                lanes |= 1 << o.Lane;
             }
+            if (his >= FLOAT_MAN)
+            {
+                lanes &= ~(1 << dmgNumbers[oldest].Lane);
+                DropNumber(oldest);
+            }
+            int lane = 0;
+            while ((lanes & (1 << lane)) != 0)
+                lane++;
             DmgNumber n = freeNumbers.Count > 0 ? freeNumbers.Pop() : new DmgNumber();
             n.Pos = pos;
+            n.Off = target != null ? pos - target.Position : Vector3.zero;
             n.Amount = amount;
             n.Head = headshot;
-            n.T = 0.0;
+            n.T = n.Age = 0.0;
             n.Target = target;
             n.Lane = lane;
+            n.Hits = 1;
             n.Tick = tick;
             dmgNumbers.Add(n);
             if (dmgNumbers.Count > FLOAT_MAX)
-            {
-                freeNumbers.Push(dmgNumbers[0]);
-                dmgNumbers.RemoveAt(0);
-            }
+                DropNumber(0);
         }
 
-        /// Whether a damage number is still shown (FLOAT: younger than HudHits.FLOAT_LIFE).
+        void DropNumber(int i)
+        {
+            freeNumbers.Push(dmgNumbers[i]);
+            dmgNumbers.RemoveAt(i);
+        }
+
+        /// Whether a damage number is still shown (FLOAT: its last hit is younger than HudHits.FLOAT_LIFE).
         public static bool DmgAlive(DmgNumber n) => n.T < HudHits.FLOAT_LIFE;
 
         /// A number's place on screen relative to the point it hit, in px: its lane and its rise.
         public static Vector2 DmgOffset(DmgNumber n, double u) =>
-            HudHits.FloatLane(n.Lane, u) - new Vector2(0f, (float)HudHits.FloatRise(n.T, u));
+            HudHits.FloatLane(n.Lane, u) - new Vector2(0f, (float)HudHits.FloatRise(n.Age, u));
 
         /// hud.gd confirm_kill: the player's own kill (a shot or a frag; online the other phone reports it as its death):
         /// the red X there, the kill's marker, the kill sound and a short buzz.
@@ -395,11 +422,11 @@ namespace WolfArena.UI.Hud
             {
                 DmgNumber n = dmgNumbers[i];
                 n.T += real;
+                n.Age += real;
                 if (!DmgAlive(n))
-                {
-                    freeNumbers.Push(n);
-                    dmgNumbers.RemoveAt(i);
-                }
+                    DropNumber(i);
+                else if (n.Target != null && n.Target.Alive)
+                    n.Pos = n.Target.Position + n.Off;
             }
             for (int i = dmgDirs.Count - 1; i >= 0; i--)
             {

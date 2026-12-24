@@ -56,6 +56,9 @@ namespace WolfArena.App
         /// <summary>The screens over the match: the pause menu and the results (arena.gd's pause_layer).</summary>
         public MatchScreens Screens { get; private set; }
 
+        /// <summary>What a warm-up shows over its match (WARM UP WITH A BOT: the search goes on behind it), or null.</summary>
+        public WarmUpScene WarmUp { get; private set; }
+
         // In Start, not Awake: SceneEntry adds this component in its own Awake, when the scene's camera may not be
         // enabled yet (Camera.main would miss it); Start still runs before the scene's first frame is drawn.
         void Start()
@@ -66,21 +69,27 @@ namespace WolfArena.App
             // map_builder.gd _build_environment: background_mode BG_SKY (MapLook's sky is RenderSettings.skybox)
             camera.clearFlags = CameraClearFlags.Skybox;
             Hud = NewHud?.Invoke(transform);
-            Arena = Arena.Create(transform, new MapBuilder(), camera, Hud, PracticeToPlay());
+            bool warmUp = WarmUpScene.Begins();
+            Arena = Arena.Create(transform, new MapBuilder(), camera, Hud, !warmUp && PracticeToPlay(), warmUp);
             Screens = new MatchScreens(this);
             Arena.Screens = Screens;
+            WarmUp = WarmUpScene.Over(this, Arena, Screens);
             FirstMoment.InMatch(this, Hud, () => Screens.ResultsView);
             if (Hud == null && Arena.Player != null)        // (no player: the session ended during the load)
                 Driver = TempTouchDriver.Attach(gameObject, Arena.Player);
             Debug.Log("WolfArena: " + Arena.ModeName + " on " + Arena.Map.MapName + " against "
-                + (Arena.Online ? "the other player" : Arena.Practice ? "the target dummy" : "the bot") + ", the player at spawn A, "
+                + (Arena.Online ? "the other player" : Arena.Practice ? "the target dummy" : Arena.WarmUp ? "the bot (a warm-up)" : "the bot")
+                + ", the player at spawn A, "
                 + (Hud == null ? "the temporary touch driver on" : "the HUD bound"));
         }
 
-        // The pause menu's timers run on unscaled time: the match stands still while it is open.
+        // The pause menu's timers run on unscaled time: the match stands still while it is open. Under a warm-up's OPPONENT FOUND
+        // its pages stand still too.
         void Update()
         {
-            Screens?.Process(Time.unscaledDeltaTime);
+            WarmUp?.Process(Time.unscaledDeltaTime);
+            if (WarmUp == null || !WarmUp.Holds)
+                Screens?.Process(Time.unscaledDeltaTime);
         }
     }
 }

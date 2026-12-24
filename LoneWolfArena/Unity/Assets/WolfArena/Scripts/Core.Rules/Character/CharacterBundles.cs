@@ -31,7 +31,7 @@ namespace WolfArena.Core.Rules.Character
         public static string Body(string id) => Looks.Of(id).Body;
 
         /// has_aura(): the outfit has a lobby aura (NIGHT ALPHA).
-        public static bool HasAura(string id) => string.Equals(Id(id), LEGENDARY_ID, StringComparison.Ordinal);
+        public static bool HasAura(string id) => string.Equals(Looks.Of(id).Effect, Looks.AURA, StringComparison.Ordinal);
 
         /// BundleBody.bot_bundles(graphics): BOT_BUNDLES from BOT_BODIES_FROM up, those without a body below it.
         public static string[] BotBundlesFor(int graphics) => graphics >= BOT_BODIES_FROM ? BotBundles : BotBundlesNoBody;

@@ -112,6 +112,13 @@ namespace WolfArena.UI
                 WolfArena.Game.World.ShaderWarmup.Create();
         };
 
+        /// <summary>The match card's question in each of its frames: whether the arena finds the GPU programs of its graphics level.
+        /// The boot made those of the level saved then; another one's (picked in SETTINGS, or by AUTO) are made here, not in the
+        /// first fight, as soon as the card is on the screen (true: they may be started now; ShaderWarmup.Prepare). Nothing is
+        /// made outside play or in an automated run. Tests put theirs in.</summary>
+        public static Func<bool, bool> ArenaPrepared = start => !Application.isPlaying || IntroSting.AutomatedRun
+            || (start ? WolfArena.Game.World.ShaderWarmup.Prepare() : WolfArena.Game.World.ShaderWarmup.IsPrepared());
+
         /// <summary>"boot" (the boot screen) or "match" (the match card, StartMatch).</summary>
         public string Mode = "boot";
 
@@ -441,6 +448,9 @@ namespace WolfArena.UI
             bool online = game != null && game.Online && session != null;
             string opponent = online ? session.Value.opponent ?? "" : "";
             long difficulty = game != null ? GV.Int(game.Settings.Get("difficulty", 1L)) : 1L;
+            bool warmUp = LobbyHooks.Online is LobbyOnline side && side.Behind.CardUp();       // (WARM UP WITH A BOT's match: its bot's level)
+            if (warmUp)
+                difficulty = SearchBehind.BotLevel(difficulty);
             var tm = game != null ? game.TeamMatch : null;
             bool team = tm != null && !tm.IsEmpty();
             // (a seat of the match server, Searches.SeatMatch: Game.team_match holds the 1 vs 1's too, {size 1, online}; the
@@ -528,7 +538,7 @@ namespace WolfArena.UI
                 chips.Add(cp);
             }
             bv.AddChild(chips);
-            string d0 = GV.Str(info["desc"]);
+            string d0 = warmUp ? WARM_UP_DESC : GV.Str(info["desc"]);
             bool said = d0.StartsWith("NO PLAYER FOUND", StringComparison.Ordinal);    // the team search found nobody: said plainly
             var desc = UiKit.Label(d0, said ? 16 : 14, said ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, said ? "heavy" : "semi");
             desc.name = "MatchDesc";
@@ -554,6 +564,9 @@ namespace WolfArena.UI
 
         /// <summary>The word beside the percent of a match's loading.</summary>
         public const string LOADING_TEXT = "LOADING";
+
+        /// <summary>The match card's line of a warm-up (new in Unity: the search goes on behind it).</summary>
+        public const string WARM_UP_DESC = "A warm-up: nothing counts, and the search goes on.";
 
         /// <summary>The water's place at the page's foot, WATER_H of its height and over its whole width (under a camera cutout too):
         /// the bed, deep water that never changes (a plain ground: a test build has its line of numbers there, App DebugOverlay),
@@ -801,16 +814,16 @@ namespace WolfArena.UI
             sting?.Process(delta);
         }
 
-        /// <summary>Whether the arena's scene is loaded: always (the arenas are built in code when their scene loads).</summary>
-        static bool ArenaLoaded() => true;
+        int cardFrames;                 // the match card's frames so far (its picture is on the screen by the third)
 
         /// <summary>_process_match: the line eased toward its goal (the card's time over MATCH_MIN_S; the arena is
-        /// built when its scene loads, so it is always "loaded"), the percent over it; once the card has been up
+        /// built when its scene loads: it counts as loaded once its GPU programs are there, ArenaPrepared), the percent over it;
+        /// once the card has been up
         /// MATCH_MIN_S (and DelayForTest real seconds), or MATCH_MAX_S of real time at the latest, "A cut to the arena:
         /// the card goes with the lobby's scene, its percent short of 100" (ISceneFlow.GotoArena).</summary>
         void ProcessMatch(double delta)
         {
-            bool loaded = ArenaLoaded();
+            bool loaded = leaving || ArenaPrepared(++cardFrames > 2);
             double goal = Clamp01(t / MATCH_MIN_S) * (loaded ? 1.0 : 0.85);
             Progress = StepProgress(Progress, goal, delta, 8.0);
             string p = PctText(Progress);

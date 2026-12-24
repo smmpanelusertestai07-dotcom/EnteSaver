@@ -28,6 +28,7 @@ using System.Globalization;
 using System.Text;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 
 namespace WolfArena.Save
 {
@@ -771,6 +772,17 @@ namespace WolfArena.Save
         /// call (Godot hands out a copy-on-write PackedStringArray: a caller's change stays its own).
         public List<string> AvatarIds() => new List<string>(AvatarIdList);
 
+        /// The profile picture this game keeps and passes on for one from outside (a save, a card, a room's list): one it has
+        /// (AvatarIds), or the portrait of a look only a newer game has (Looks.Newer), its id as it is; the emblem for
+        /// anything else.
+        public static string KeepAvatar(string id) =>
+            id != null && (AvatarIdList.Contains(id) || Looks.Newer(id)) ? id : (string)DEFAULT_PROFILE["avatar"];
+
+        /// The picture shown for one: its own, or for a newer game's look the portrait of the look shown for it (Looks.Of);
+        /// the emblem for anything else.
+        public static string ShownAvatar(string id) =>
+            Looks.Newer(id) ? Looks.Of(id).Id : KeepAvatar(id);
+
         public bool IsFriend(string id) => id != null && Profile.Get("friends") is GDict friends && friends.Has(id);
 
         /// Makes `id` a friend named friendName (cleaned), saved at once: a valid player id only, MAX_FRIENDS at most
@@ -1500,7 +1512,8 @@ namespace WolfArena.Save
             data["profile_version"] = (long)PROFILE_VERSION;
         }
 
-        /// _sanitize_profile: the name cleaned (ROOKIE when nothing is left), the outfit a known one, every counter a
+        /// _sanitize_profile: the name cleaned (ROOKIE when nothing is left), the outfit a known one (or a newer game's:
+        /// SaveTables.BundleInfoId, and the avatar likewise: KeepAvatar), every counter a
         /// whole number 0..COUNTER_MAX (wins never above matches, hits never above shots, headshots never above hits),
         /// the flags bools, "created" a time up to UNIX_MAX, the avatar, banner and poses known ones, the signature
         /// cleaned (SIGNATURE_MAX), one set of numbers per RECORD_MODES mode, and the friends, requests, recent
@@ -1523,8 +1536,7 @@ namespace WolfArena.Save
             p["name_set"] = Flag(p.Get("name_set"));
             p["guest_ok"] = Flag(p.Get("guest_ok"));
             p["created"] = Count(p.Get("created"), UNIX_MAX);
-            if (!AvatarIdList.Contains(AsText(p.Get("avatar", ""))))
-                p["avatar"] = DEFAULT_PROFILE["avatar"];
+            p["avatar"] = KeepAvatar(AsText(p.Get("avatar", "")));
             if (!BANNERS.Contains(AsText(p.Get("banner", ""))))
                 p["banner"] = DEFAULT_PROFILE["banner"];
             p["signature"] = Clean(AsText(p.Get("signature", "")), SIGNATURE_MAX);

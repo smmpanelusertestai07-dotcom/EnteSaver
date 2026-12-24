@@ -10,7 +10,8 @@
 // the end of each fragment), which needs the sun's
 // light apart from the rest: Godot draws the sun in a pass of its own when it casts shadows. How much of its highlight a
 // light gives is WORLD_SUN_SPECULAR's and WorldLightSpecular's.
-// The lobby's stage has its own sums (WorldStage.hlsl), in the variants with _WORLD_STAGE.
+// The lobby's stage has its own sums (WorldStage.hlsl), in the variants with _WORLD_STAGE; the short programs (WorldLook.hlsl:
+// _WORLD_LOW, _WORLD_MEDIUM, _WORLD_HIGH) have theirs here (WorldShortLit): the map's two lights as numbers, without a loop over lamps.
 // Ported from the Godot Engine (the dielectric reflectance F0 and the diffuse of light_compute:
 // drivers/gles3/shaders/scene.glsl), MIT: Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md);
 // Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt,
@@ -21,11 +22,11 @@
 #include "Assets/WolfArena/Shaders/WorldLook.hlsl"
 
 // Set by MapLook.Apply with the rest of the look (zero until a map is built).
-float4 _WorldAmbientHorizon;     // rgb: the ambient light at n.y = 0
-float4 _WorldAmbientBelow;       // rgb: its slope in n.y below the horizon; the n.y^2 term is _WorldAmbientBelow2
-float4 _WorldAmbientBelow2;
-float4 _WorldAmbientAbove;       // the same above the horizon
-float4 _WorldAmbientAbove2;
+LOOK_NUMBERS _WorldAmbientHorizon; // rgb: the ambient light at n.y = 0
+LOOK_NUMBERS _WorldAmbientBelow; // rgb: its slope in n.y below the horizon; the n.y^2 term is _WorldAmbientBelow2
+LOOK_NUMBERS _WorldAmbientBelow2;
+LOOK_NUMBERS _WorldAmbientAbove; // the same above the horizon
+LOOK_NUMBERS _WorldAmbientAbove2;
 float _WorldFillSpecular;        // the fill light's light_specular (MapStyle.FillSpecular; the lobby's lights': LobbyLook)
 
 // How much a light's highlight counts: Godot's light_specular as its Compatibility renderer hands it to light_compute. A
@@ -93,6 +94,123 @@ half3 WorldAmbient(half3 normalWS)
 #include "Assets/WolfArena/Shaders/WorldStage.hlsl"
 #endif
 
+#if defined(WORLD_SHORT)
+// WHERE A PIXEL IS, for a short program: not its place but what is asked of it, worked out by the vertex program (each is one and the
+// same sum of the place, the sun's shadow map too, so a triangle's corners are enough): the way to the camera, for the haze, the end
+// of the shadows and a fighter's edge light, and from MEDIUM up the pixel's places in the near and the far part of the shadow map and
+// in the sphere the near part reaches. A shader declares, sets and reads them with the three WORLD_SHORT_PLACES, and has then:
+static half3 WorldToCamera;
+static half WorldMetres;             // how long that way is
+static half WorldHaze;               // how much of the pixel the haze takes
+static half WorldSunSeen = 1.0;      // from MEDIUM up: how much of the sun's light reaches the pixel and then the camera
+
+void WorldShortPlace(half3 toCamera, half fogged)
+{
+    WorldToCamera = toCamera;
+    WorldMetres = sqrt(dot(toCamera, toCamera));
+    WorldHaze = WorldShortHaze(WorldMetres, fogged);
+    WorldSunSeen = half(1.0) - WorldHaze;
+}
+#endif
+
+#if defined(WORLD_SHORT) && !defined(_WORLD_LOW) && (defined(_MAIN_LIGHT_SHADOWS) || defined(_MAIN_LIGHT_SHADOWS_CASCADE))
+// How much of the sun a pixel sees: on MEDIUM one read, which the GPU itself smooths over four texels, on HIGH URP's four around the
+// place; the shadows end where URP's do.
+half WorldShortShadow(float3 near, float3 far, float3 middle, half receives)
+{
+#if defined(_MAIN_LIGHT_SHADOWS_CASCADE)
+    float3 place = dot(middle, middle) < _CascadeShadowSplitSphereRadii.x ? near : far;
+#else
+    float3 place = near;
+#endif
+#if defined(_WORLD_HIGH)
+    half4 reads;
+    reads.x = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, float3(place.xy + _MainLightShadowOffset0.xy, place.z));
+    reads.y = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, float3(place.xy + _MainLightShadowOffset0.zw, place.z));
+    reads.z = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, float3(place.xy + _MainLightShadowOffset1.xy, place.z));
+    reads.w = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, float3(place.xy + _MainLightShadowOffset1.zw, place.z));
+    half shadow = dot(reads, half(0.25));
+#else
+    half shadow = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, place);
+#endif
+    half ends = saturate(dot(WorldToCamera, WorldToCamera) * (half)_MainLightShadowParams.z + (half)_MainLightShadowParams.w);
+    half counts = unity_OrthoParams.w > 0.5 ? half(0.0) : receives;       // (the top-down map has none: WorldLit)
+    counts -= counts * ends;
+    return shadow * counts + (half(1.0) - counts);
+}
+#define WORLD_SHORT_PLACES(a, b, c, d) half3 toCamera : TEXCOORD##a; float3 shadowNear : TEXCOORD##b; \
+    float3 shadowFar : TEXCOORD##c; float3 shadowMiddle : TEXCOORD##d;
+#define WORLD_SHORT_PLACES_OUT(output) \
+    output.toCamera = (half3)GetWorldSpaceViewDir(output.positionWS); \
+    output.shadowNear = mul(_MainLightWorldToShadow[0], float4(output.positionWS, 1.0)).xyz; \
+    output.shadowFar = mul(_MainLightWorldToShadow[1], float4(output.positionWS, 1.0)).xyz; \
+    output.shadowMiddle = output.positionWS - _CascadeShadowSplitSpheres0.xyz;
+#define WORLD_SHORT_PLACES_IN(input, fogged, receives) WorldShortPlace(input.toCamera, fogged); \
+    WorldSunSeen *= WorldShortShadow(input.shadowNear, input.shadowFar, input.shadowMiddle, receives);
+#elif defined(WORLD_SHORT)
+#define WORLD_SHORT_PLACES(a, b, c, d) half3 toCamera : TEXCOORD##a;
+#define WORLD_SHORT_PLACES_OUT(output) output.toCamera = (half3)GetWorldSpaceViewDir(output.positionWS);
+#define WORLD_SHORT_PLACES_IN(input, fogged, receives) WorldShortPlace(input.toCamera, fogged);
+#else
+#define WORLD_SHORT_PLACES(a, b, c, d)
+#define WORLD_SHORT_PLACES_OUT(output)
+#define WORLD_SHORT_PLACES_IN(input, fogged, receives)
+#endif
+
+#if defined(WORLD_SHORT)
+// The map's fill light as two numbers (WorldShort.SetFill): the light itself is off while a short program draws (MapBuilder).
+half4 _WorldFillDir;         // xyz: towards it
+half4 _WorldFillLight;       // rgb: its colour x strength, linear
+// 0 for what the fill light's culling mask leaves out, the walls (the material's _FillLit); a shader without one keeps the 1.
+static half WorldFillLit = 1.0;
+
+// Godot's normal map in fewer steps: normalize(mix(NORMAL, the mapped normal, normal_map_depth)), the mix worked out in the map's own
+// space (relief: its normal there, 0 0 1 where it is flat).
+half3 WorldShortRelief(half3 normalWS, half4 tangentWS, half3 relief, half depth)
+{
+    relief = relief * depth + half3(0.0, 0.0, half(1.0) - depth);
+    return normalize(tangentWS.xyz * relief.x + cross(normalWS, tangentWS.xyz) * (tangentWS.w * relief.y) + normalWS * relief.z);
+}
+
+#if defined(_WORLD_HIGH)
+// The sun's highlight as a factor of the reflectance: URP's DirectBRDFSpecular, r^2 / (d^2 x max(0.1, l.h^2) x (4 r + 2)) with
+// d = n.h^2 x (r^2 - 1) + 1, h halfway between the ways to the sun and to the camera. Here h keeps its length (its square is `both`,
+// four times l.h^2), and d is worked out as |n x h|^2 + (r x n.h)^2, the same without the difference of two numbers close to each other:
+// so it is right in half numbers. WorldShort.Shine is the C# twin.
+half WorldShortShine(half3 normalWS, half3 viewWS, half roughness)
+{
+    half r = max(roughness * roughness, half(0.0078125));
+    half3 h = (half3)_MainLightPosition.xyz + viewWS, off = cross(normalWS, h);
+    half both = dot(h, h), on = r * max(dot(normalWS, h), half(0.0));
+    half k = r * both / max(dot(off, off) + on * on, half(0.0001));
+    return min(k * k / ((half(4.0) * r + half(2.0)) * max(half(0.1), half(0.25) * both)), half(1000.0));
+}
+#endif
+
+// WorldLit of a short program: the same sums, but the sun's highlight on HIGH alone (LOW and MEDIUM leave it out).
+// On LOW, where the sun has no pass of its own, all of the light is what it returns.
+half3 WorldShortLit(half3 albedo, half metallic, half specular, half roughness, half3 normalWS, half sunLit, out half3 sunLight)
+{
+    half3 diffuse = albedo * (half(1.0) - metallic);
+    half y = normalWS.y;
+    half3 slope = y < 0.0 ? _WorldAmbientBelow.rgb + _WorldAmbientBelow2.rgb * y : _WorldAmbientAbove.rgb + _WorldAmbientAbove2.rgb * y;
+    half3 light = max(_WorldAmbientHorizon.rgb + slope * y, half(0.0));
+    light += _WorldFillLight.rgb * (saturate(dot(normalWS, _WorldFillDir.xyz)) * (WorldFillLit * sunLit));
+    half sun = saturate(dot(normalWS, (half3)_MainLightPosition.xyz)) * sunLit;
+#if defined(_WORLD_LOW)
+    light += _MainLightColor.rgb * sun;
+    sunLight = 0.0;
+#else
+    half3 reflects = diffuse;
+#if defined(_WORLD_HIGH)
+    reflects += lerp((half3)(half(0.16) * specular * specular), albedo, metallic) * WorldShortShine(normalWS, WorldToCamera / WorldMetres, roughness);
+#endif
+    sunLight = reflects * (_MainLightColor.rgb * (sun * WorldSunSeen));
+#endif
+    return diffuse * light;
+}
+#endif
+
 // The lit colour of a surface without its emission: albedo linear, normalWS unit (facing the viewer on a two-sided
 // surface), receiveShadows 0 or 1 (disable_receive_shadows), sunLit 0 or 1. Returns the light of Godot's base pass (the
 // ambient, the fill); sunLight is the sun's, shadowed (WorldOutputLit puts the two together as Godot does). [sp-lineup]
@@ -102,6 +220,8 @@ half3 WorldLit(half3 albedo, half alpha, half metallic, half specular, half roug
 {
 #if defined(_WORLD_STAGE)
     return WorldStageLit(albedo, metallic, specular, roughness, normalWS, positionWS, receiveShadows, sunLit, sunLight);
+#elif defined(WORLD_SHORT)
+    return WorldShortLit(albedo, metallic, specular, roughness, normalWS, sunLit, sunLight);
 #else
     half3 f0 = lerp((0.16h * specular * specular).xxx, albedo, metallic);
     half reflectivity = max(f0.r, max(f0.g, f0.b));

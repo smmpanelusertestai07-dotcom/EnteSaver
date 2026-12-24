@@ -17,7 +17,9 @@
 //                                         and id, the round, the opponent's name and id (a LEFT recorded without the
 //                                         arena needs them)
 //   Touch(files, nowMs)                   the phone is in the match now (while it plays, and as the app goes to the
-//                                         background): the file's t
+//                                         background): the file's t, written beside the picture (FileJobs). Every other
+//                                         call here waits for a time still on its way first, so the file it reads, writes
+//                                         or deletes is the one the last call left
 //   Offer(files, nowMs, numbers, game)    cloud.gd try_resume's check at start: the seat to go back to, while the room
 //                                         still holds the slot (WINDOW_MS since t: RECONNECT's 30 s; LeftMs above 0) and
 //                                         it was played with this build's numbers; else the file goes, and a counted
@@ -101,6 +103,7 @@ namespace WolfArena.Server
         {
             if (files == null || seat == null || !MatchSearch.IsRoomId(seat.Room) || !MatchSearch.IsQ(q))
                 return false;
+            FileJobs.Wait();
             var d = new GDict();
             d["v"] = (long)V;
             d["room"] = seat.Room;
@@ -121,6 +124,7 @@ namespace WolfArena.Server
         /// cloud.gd note_match: the match's note in the file (false without a file).
         public static bool Note(IFileStore files, GDict note)
         {
+            FileJobs.Wait();
             GDict d = Read(files);
             if (d == null || note == null)
                 return false;
@@ -128,8 +132,12 @@ namespace WolfArena.Server
             return Write(files, d);
         }
 
-        /// The phone is in the match now: the file's t (false without a file).
-        public static bool Touch(IFileStore files, long nowMs)
+        /// The phone is in the match now: the file's t, read, changed and written by the worker of FileJobs, since the match
+        /// calls this again and again while it plays. True: given to it (false without a store; FileJobs.AtOnce: written, false
+        /// without a file).
+        public static bool Touch(IFileStore files, long nowMs) => files != null && FileJobs.Add(() => WriteTime(files, nowMs));
+
+        static bool WriteTime(IFileStore files, long nowMs)
         {
             GDict d = Read(files);
             if (d == null)
@@ -141,6 +149,7 @@ namespace WolfArena.Server
         /// The seat in the file (null: none, unreadable, another version, or not a seat).
         public static MatchResumeSeat Load(IFileStore files)
         {
+            FileJobs.Wait();
             GDict d = Read(files);
             if (d == null || GV.Int(d.Get("v", 0L)) != V)
                 return null;
@@ -173,6 +182,7 @@ namespace WolfArena.Server
         /// (RecordLeft); a file that cannot be one goes too.
         public static MatchResumeSeat Offer(IFileStore files, long nowMs, int numbers, GameState game)
         {
+            FileJobs.Wait();
             if (files == null || !files.Exists(PATH))
                 return null;
             MatchResumeSeat s = Load(files);
@@ -225,9 +235,10 @@ namespace WolfArena.Server
             };
         }
 
-        /// The match is over for good: the file goes.
+        /// The match is over for good: the file goes, after a time still on its way (it would bring the file back).
         public static void Clear(IFileStore files)
         {
+            FileJobs.Wait();
             if (files != null && files.Exists(PATH))
                 files.Remove(PATH);
         }

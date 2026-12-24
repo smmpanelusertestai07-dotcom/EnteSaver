@@ -121,9 +121,12 @@ namespace WolfArena.UI
         public int Requests => requests.Count;
 
         /// <summary>_start_boot_loads: one request per file (a file that cannot be asked for is left out, as Godot
-        /// leaves out a request that is not OK).</summary>
+        /// leaves out a request that is not OK). A new player's first look is chosen before (Login.FirstLook), so that its
+        /// files are in when the lobby shows it.</summary>
         public void Start()
         {
+            if (Services.TryGet<GameState>(out var game))
+                Login.FirstLook(game);
             foreach (var (path, weight) in Files())
             {
                 var r = load(path);

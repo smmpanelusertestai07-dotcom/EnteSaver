@@ -175,6 +175,21 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(h.CheckPair(asks).Get("why"), Is.EqualTo("code"), "the player's own text is read as before");
         }
 
+        /// The look of a player with a newer game (its id begins with w_ or m_) keeps its id in the list of games and in a join.
+        [Test]
+        public void ANewerGamesLookKeepsItsIdWithoutInternetToo()
+        {
+            Lan h = Host();
+            GDict beacon = h.Beacon();
+            beacon["bundle"] = "w_later";
+            GDict listed = Lan.ReadBeacon(Bytes(beacon), game);
+            Assert.That(listed["bundle"], Is.EqualTo("w_later"));
+            game.Profile["bundle"] = "m_later";
+            GDict join = h.CheckPair(Msg(Guest().PairMessage(listed, h.Code)));
+            Assert.That(join.Get("ok"), Is.EqualTo(true));
+            Assert.That(((GDict)join["who"])["bundle"], Is.EqualTo("m_later"));
+        }
+
         [Test]
         public void ABeaconsNameIsCleanedAndAnUnknownOutfitIsTheDefault()
         {

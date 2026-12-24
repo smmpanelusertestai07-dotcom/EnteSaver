@@ -21,7 +21,7 @@ namespace WolfArena.Core.Rules.Tests
             foreach (LookInfo l in Looks.All)
             {
                 Assert.That(ids.Add(l.Id), Is.True, l.Id + " is there once");
-                Assert.That(l.Id.Length, Is.InRange(1, 24), l.Id + ": the match server keeps 24 characters of it");
+                Assert.That(l.Id.Length, Is.InRange(1, Looks.ID_MAX), l.Id + ": the match server passes on so many characters");
                 foreach (char c in l.Id)
                     Assert.That((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_', Is.True, l.Id + ": small letters, digits and _");
                 Assert.That(names.Add(l.Name), Is.True, l.Name + " is one look's name");
@@ -77,6 +77,34 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void ANewPlayerBeginsAsAWomanOrAManOfOurOwnHalfAndHalf()
+        {
+            var times = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (uint coin = 0; coin < 2; coin++)
+                for (uint pick = 0; pick < 12; pick++)
+                {
+                    LookInfo l = Looks.Find(Looks.First(coin, pick));
+                    Assert.That(l, Is.Not.Null);
+                    Assert.That(l.Sex, Is.EqualTo(coin == 0 ? Looks.WOMAN : Looks.MAN), l.Id);
+                    Assert.That(l.Id, Does.StartWith(l.Sex + "_"), "one of our own people");
+                    times[l.Id] = times.TryGetValue(l.Id, out int n) ? n + 1 : 1;
+                }
+            Assert.That(times.Keys, Is.EquivalentTo(new[] { "w_jugnu", "w_koel", "m_garaj", "m_cheel" }));
+            Assert.That(times.Values, Is.All.EqualTo(6), "each as likely as the next");
+            Assert.That(Looks.Ids, Does.Contain(Looks.First(uint.MaxValue, uint.MaxValue)), "any number of the game's chance");
+        }
+
+        [Test]
+        public void OnlyOurOwnPeopleStandWithTheirShouldersInOnThePages()
+        {
+            // (the Godot game's nine were made for the skeleton's shoulders; what the model does with the number:
+            // Tests/Game/Fighters/PagePoseTests.cs)
+            foreach (LookInfo l in Looks.All)
+                Assert.That(l.ShouldersIn, l.Id.StartsWith("w_") || l.Id.StartsWith("m_") ? Is.InRange(0.025f, 0.04f) : (NUnit.Framework.Constraints.IResolveConstraint)Is.EqualTo(0f),
+                    l.Id + ": metres a shoulder; more than 4 cm and the cloth over the collar bone folds");
+        }
+
+        [Test]
         public void TheEngineFreeListsAreThisTable()
         {
             Assert.That(CharacterBundles.Ids, Is.EqualTo(Looks.Ids), "the drawn model's");
@@ -108,6 +136,129 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(CharacterBundles.BotBundles, Is.EqualTo(all));
             var team = (GoldenObject)((GoldenObject)GoldenJson.Load("Team", "team.json"))["constants"];
             Assert.That(TeamRules.BOT_OUTFITS, Is.EqualTo((List<object>)team["BOT_OUTFITS"]), "two linked phones pick from the same list: it stays Godot's");
+        }
+
+        // ---------------------------------------------------------------- ids this game does not have
+
+        /// Ids of looks a newer game may have: ours begin so.
+        internal static readonly string[] NEWER = { "w_later", "m_later", "w_2", "m_night_shift_2", "w_" + new string('a', 22), "m_a" };
+
+        /// Ids that name no look, whoever sends them.
+        internal static readonly string[] NONE =
+        {
+            null, "", " ", "xyz", "Default", "BLAZE", "blaze ", "outfit_2", "w_", "m_", "w", "x_later", "W_LATER", "w_Later", "w-later", " w_later", "w_later ",
+            "w_later\n", "w_la ter", "w_<b>", "w_a|b", "w_\u00e9", "w_\u0660", "w_\0", "../w_later", "w_../later", "ww_later", "w__\u200b",
+            "w_" + new string('\ud800', 1), "w_" + new string('a', 23), "m_" + new string('a', 200), new string('a', 200), new string('\u20ac', 200),
+        };
+
+        [Test]
+        public void ALookOnlyANewerGameHasKeepsItsIdAndIsShownAsOurFirstWomanOrMan()
+        {
+            LookInfo woman = null, man = null;
+            foreach (LookInfo l in Looks.All)
+            {
+                if (woman == null && l.Id.StartsWith("w_", StringComparison.Ordinal))
+                    woman = l;
+                if (man == null && l.Id.StartsWith("m_", StringComparison.Ordinal))
+                    man = l;
+            }
+            foreach (string id in NEWER)
+            {
+                Assert.That(Looks.Newer(id), Is.True, id);
+                Assert.That(Looks.Find(id), Is.Null, id + " is none of this game's");
+                Assert.That(Looks.Keep(id), Is.EqualTo(id), "saved and passed on as it is");
+                Assert.That(SaveTables.BundleInfoId(id), Is.EqualTo(id));
+                LookInfo shown = (id[0] == 'w' ? woman : man) ?? Looks.All[0];
+                Assert.That(Looks.Of(id), Is.SameAs(shown), id);
+                Assert.That(Looks.Named(id), Is.SameAs(shown), id);
+                Assert.That(CharacterBundles.Id(id), Is.EqualTo(shown.Id), "what the model wears for " + id);
+                Assert.That(CharacterBundles.Body(id), Is.EqualTo(shown.Body));
+            }
+        }
+
+        [Test]
+        public void AnIdThatNamesNoLookIsTheFirstLookEverywhere()
+        {
+            foreach (string id in NONE)
+            {
+                Assert.That(Looks.Newer(id), Is.False, id);
+                Assert.That(Looks.Named(id), Is.Null, id);
+                Assert.That(Looks.Of(id), Is.SameAs(Looks.All[0]), id);
+                Assert.That(Looks.Keep(id), Is.EqualTo("default"), id);
+                Assert.That(SaveTables.BundleInfoId(id), Is.EqualTo("default"), id);
+                Assert.That(CharacterBundles.Id(id), Is.EqualTo("default"), id);
+                Assert.That(CharacterBundles.Body(id), Is.EqualTo(""), id);
+                Assert.That(CharacterBundles.HasAura(id), Is.False, id);
+            }
+        }
+
+        /// Whoever hears an id keeps it (Keep) and shows what it kept: every phone shows the same for it, however often it was passed on.
+        [Test]
+        public void WhatIsKeptIsShownAsWhatCameIn()
+        {
+            foreach (string[] some in new[] { NEWER, NONE, new List<string>(Looks.Ids).ToArray() })
+            {
+                foreach (string id in some)
+                {
+                    string kept = Looks.Keep(id);
+                    Assert.That(Looks.Of(kept), Is.SameAs(Looks.Of(id)), id);
+                    Assert.That(Looks.Keep(kept), Is.EqualTo(kept), id);
+                    Assert.That(kept.Length, Is.InRange(1, Looks.ID_MAX), id + ": the match server passes it on whole");
+                }
+            }
+            foreach (string id in Looks.Ids)
+            {
+                Assert.That(Looks.Newer(id), Is.False, id + " is this game's own");
+                Assert.That(id == Looks.All[0].Id || Looks.Of(id).Id == id, Is.True);
+            }
+        }
+
+        /// The Godot game's looks have ids of their own; every later one begins with w_ or m_ and says so truly.
+        [Test]
+        public void ANewLooksIdSaysWhetherItIsAWomanOrAMan()
+        {
+            for (int i = 9; i < Looks.All.Count; i++)
+            {
+                LookInfo l = Looks.All[i];
+                Assert.That(l.Id, Does.StartWith(l.Sex + "_"), l.Id);
+                Assert.That(l.Id.Length, Is.InRange(3, Looks.ID_MAX), l.Id);
+            }
+        }
+
+        /// The people of the flooded town: each has a body of its own that is closed, and the bots of practice wear them too
+        /// (HIGH and up, as every look with a body).
+        [Test]
+        public void ThisGamesOwnPeopleComeAfterTheNineAndTheBotsWearThemToo()
+        {
+            var own = new List<LookInfo>(Looks.All).GetRange(9, Looks.All.Count - 9);
+            Assert.That(own.ConvertAll(l => string.Join(" | ", l.Id, l.Name, l.Sex, l.Body)), Is.EqualTo(new[]
+            {
+                "w_jugnu | JUGNU | w | jugnu",
+                "w_koel | KOEL | w | koel",
+                "m_garaj | GARAJ | m | garaj",
+                "m_cheel | CHEEL | m | cheel",
+            }));
+            Assert.That(Looks.Of("w_later").Id, Is.EqualTo("w_jugnu"), "the first woman: shown for a newer game's");
+            Assert.That(Looks.Of("m_later").Id, Is.EqualTo("m_garaj"), "and the first man");
+            string[] bots = Looks.ForBots(true);
+            Assert.That(new List<string>(bots).GetRange(8, bots.Length - 8), Is.EqualTo(own.ConvertAll(l => l.Id)));
+            foreach (LookInfo l in own)
+            {
+                Assert.That(l.OpenSheets, Is.False, l.Id);
+                Assert.That(Looks.ForBots(false), Does.Not.Contain(l.Id), l.Id + ": below HIGH no bot wears a body of its own");
+                Assert.That(CharacterBundles.HasAura(l.Id), Is.False, l.Id);
+            }
+        }
+
+        /// The table is where a look names the effect around it: the aura's own look has it, and so far no other look has any.
+        [Test]
+        public void ALookNamesTheEffectAroundIt()
+        {
+            foreach (LookInfo l in Looks.All)
+            {
+                Assert.That(l.Effect, Is.EqualTo(l.Id == CharacterBundles.LEGENDARY_ID ? Looks.AURA : ""), l.Id);
+                Assert.That(CharacterBundles.HasAura(l.Id), Is.EqualTo(l.Effect == Looks.AURA), l.Id);
+            }
         }
 
         [Test]

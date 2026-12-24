@@ -121,6 +121,11 @@ namespace WolfArena.Game.World
         /// The graphics level the look draws (SetLevel; MapBuilder.ApplyQuality). HIGH until one is set.
         public static int Level { get; private set; } = 2;
 
+        /// The samples a pixel that a match at that level has on this phone (ThisPhone.Samples), asked as the level is set: whoever
+        /// needs them in a frame has them from here.
+        public static int Samples => samples > 0 ? samples : samples = ThisPhone.Samples(Level);
+        static int samples;
+
         static int users;
         /// The row of values the look was last written with (Apply: a map with another row writes its own).
         static MapStyle written;
@@ -203,9 +208,12 @@ namespace WolfArena.Game.World
         /// for the encoding, the tone map and the encoding again (exposure 1, white 6).
         public static Vector3 LowDisplay(Vector3 linear)
         {
-            var c = new Vector3(Contrast(LowTone(linear.x)), Contrast(LowTone(linear.y)), Contrast(LowTone(linear.z)));
-            float mean = (c.x + c.y + c.z) * (1f / 3f);
-            return new Vector3(Saturate(mean, c.x), Saturate(mean, c.y), Saturate(mean, c.z));
+            // (the contrast and the saturation in one step: Contrast and Saturate, multiplied out)
+            float saturation = ADJUSTMENT_SATURATION;
+            var c = new Vector3(LowTone(linear.x), LowTone(linear.y), LowTone(linear.z));
+            float grey = (c.x + c.y + c.z) * (ADJUSTMENT_CONTRAST * (1f - saturation) / 3f) + (0.5f - 0.5f * ADJUSTMENT_CONTRAST);
+            c = c * (ADJUSTMENT_CONTRAST * saturation) + Vector3.one * grey;
+            return new Vector3(Mathf.Clamp01(c.x), Mathf.Clamp01(c.y), Mathf.Clamp01(c.z));
         }
 
         static float LowTone(float v)
@@ -349,6 +357,7 @@ namespace WolfArena.Game.World
                 FOG_DEPTH_CURVE, FOG_DENSITY));
             Shader.SetGlobalVector(ToneId, new Vector4(TONEMAP_EXPOSURE, 1f / Filmic(TONEMAP_WHITE), ADJUSTMENT_BRIGHTNESS, 0f));
             Shader.SetGlobalVector(AdjustId, new Vector4(ADJUSTMENT_CONTRAST, ADJUSTMENT_SATURATION, 0f, 0f));
+            WorldShort.WriteTone(WorldShort.HALL, WorldShort.HALL_F, ADJUSTMENT_SATURATION);
             Shader.SetGlobalFloat(LookOnId, 1f);
             Shader.SetGlobalVector(LobbyLook.OwnLightId, Vector4.zero);
             if (fillSpecular >= 0f)
@@ -379,6 +388,7 @@ namespace WolfArena.Game.World
         public static void SetLevel(int level)
         {
             Level = Mathf.Clamp(level, 0, 3);
+            samples = ThisPhone.Samples(Level);
             if (!LobbyDraws)                // [sp-lineup] the lobby's look draws its own (LobbyLook.SetLevel)
                 SetPasses();
         }

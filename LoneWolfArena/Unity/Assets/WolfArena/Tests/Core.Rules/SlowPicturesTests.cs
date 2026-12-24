@@ -39,13 +39,14 @@ namespace WolfArena.Core.Rules.Tests
             return slow;
         }
 
-        /// <summary>40 pictures a second are enough for a level; a frame rate setting or a screen that asks for fewer counts as it
-        /// is; LOW has nothing under it.</summary>
+        /// <summary>An even 30 pictures a second are enough for a level: what a screen of 60 Hz shows where the phone does not reach
+        /// 60. LOW has nothing under it.</summary>
         [TestCase(3, 1.0 / 25.0, T60, true)]
-        [TestCase(2, 1.0 / 30.0, T60, true)]           // a 60 Hz screen that shows every other picture
-        [TestCase(2, 1.0 / 37.0, T60, false)]          // (a little under 40 is no reason yet)
-        [TestCase(2, 1.0 / 40.0, T60, false)]          // the player picked HIGH and it runs at 40 of 60: his to keep
-        [TestCase(1, 1.0 / 30.0, T60, true)]
+        [TestCase(2, 1.0 / 30.0, T60, false)]          // the player picked HIGH and it runs at 30 of 60: his to keep
+        [TestCase(2, 1.0 / 28.0, T60, true)]           // (some of them late)
+        [TestCase(2, 1.0 / 40.0, T60, false)]
+        [TestCase(1, 1.0 / 30.0, T60, false)]
+        [TestCase(1, 1.0 / 20.0, T60, true)]           // every third
         [TestCase(1, 1.0 / 45.0, 1.0 / 90.0, false)]
         [TestCase(1, 1.0 / 60.0, 1.0 / 120.0, false)]
         [TestCase(1, 1.0 / 30.0, T30, false)]          // 30 asked for, 30 shown
@@ -107,6 +108,21 @@ namespace WolfArena.Core.Rules.Tests
                 slow.Fought(T60, false);
             slow.Fought(2.0, true);
             Assert.That(Break(slow), Is.EqualTo((-1.0, -1.0)), "a good minute is no credit either way");
+        }
+
+        /// <summary>Against the target dummy there is no break: the step is made while the pause menu is open, once, and only after ten
+        /// slow seconds.</summary>
+        [Test]
+        public void APauseTakesTheLevelDownWhereThereIsNoBreak()
+        {
+            Assert.That(After(8.0).WhilePaused(), Is.False, "8 s: not yet");
+            SlowPictures slow = After(10.0);
+            Assert.That(slow.WhilePaused(), Is.True);
+            slow.AnotherLevel();
+            for (int i = 0; i < 20; i++)
+                slow.Fought(2.0, true);
+            Assert.That(slow.WhilePaused(), Is.False, "once a match");
+            Assert.That(Break(slow), Is.EqualTo((-1.0, -1.0)));
         }
 
         [Test]

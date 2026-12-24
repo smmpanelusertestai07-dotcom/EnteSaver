@@ -419,8 +419,7 @@ namespace WolfArena.Net.Protocol
         // ---------------------------------------------------------------- signatures (cloud.gd 2900-2957)
 
         /// (_sign)
-        internal string Sign(string text) =>
-            GStr.Base64(GCrypto.Sign(HashType.Sha256, GStr.Sha256Buffer(text ?? ""), Key));
+        internal string Sign(string text) => SignWith(Key, text);
 
         /// This phone's signature over `text` (base64 of RSASSA-PKCS1-v1_5 / SHA-256 with its key, as every
         /// message it signs), "" while the key does not exist yet: the game's server checks its requests
@@ -429,8 +428,11 @@ namespace WolfArena.Net.Protocol
 
         /// (_sign_with) The signature `key` makes over `text`, as _sign's with this phone's key: the relay's login
         /// signs with it (relay_password), and the card a key signs (the social lane's card_for, cloud.gd 3061).
-        internal static string SignWith(CryptoKey key, string text) =>
-            GStr.Base64(GCrypto.Sign(HashType.Sha256, GStr.Sha256Buffer(text ?? ""), key));
+        internal static string SignWith(CryptoKey key, string text)
+        {
+            FrameMarks.Set(FrameMarks.Signature);
+            return GStr.Base64(GCrypto.Sign(HashType.Sha256, GStr.Sha256Buffer(text ?? ""), key));
+        }
 
         /// This phone's public key as it shares it (PEM text: its id is the hash of exactly this text).
         public string PublicKeyPem() => PkPem;

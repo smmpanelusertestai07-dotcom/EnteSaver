@@ -49,7 +49,10 @@
 // on two more each, the second outlined, unless the player wears it; finish()'s release of the skins' textures has no
 // counterpart (the chars lane ported no skins: the fighters' bodies are let go instead; tests/bundle_unit.gd _warmup).
 // Who starts it: loading.gd _finish_boot, unless hold_for_test, an autotest or a headless run, under the root (it
-// outlives the boot screen): the ui lane's Loading.FinishBoot, ShaderWarmup.Create() when ShaderWarmup.CanRun. Unity has
+// outlives the boot screen): the ui lane's Loading.FinishBoot, ShaderWarmup.Create() when ShaderWarmup.CanRun. That is for the
+// level saved then. One picked later draws with other programs, and a phone made all of them in the middle of its first fight:
+// so a level's are made once in a run of the app, whenever it is picked (Prepare: behind the lobby's plate as SETTINGS closes,
+// LobbyEntry, or under the match card, Loading). Unity has
 // a ShaderWarmup of its own (UnityEngine.Experimental.Rendering: its experimental prewarm API), so a file that imports
 // that namespace names this one in full (WolfArena.Game.World.ShaderWarmup) or by an alias.
 using System;
@@ -95,7 +98,6 @@ namespace WolfArena.Game.World
         RenderTexture target;
         int frames;
         long t0;
-        int readyFrame = -1;
         bool ready, finished;
         int draws, failedDraws;
         string error, firstError;        // what the draw of the moment reported, and the first of all
@@ -115,7 +117,10 @@ namespace WolfArena.Game.World
 
         /// loading.gd's DisplayServer.get_name() != "headless": a run that draws (batch mode with -nographics has the Null
         /// device, which draws nothing).
-        public static bool CanRun => SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
+        public static bool CanRun => HasAGpu();
+
+        /// (tests put theirs in)
+        public static Func<bool> HasAGpu = () => SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
 
         /// root.add_child.call_deferred(ShaderWarmup.new()): the warm-up at the root, so it outlives the boot screen's
         /// scene; Start builds it, as Godot's _ready.
@@ -124,14 +129,56 @@ namespace WolfArena.Game.World
             var go = new GameObject("ShaderWarmup");
             if (Application.isPlaying)
                 DontDestroyOnLoad(go);
-            return go.AddComponent<ShaderWarmup>();
+            return Running = go.AddComponent<ShaderWarmup>();
+        }
+
+        // ---------------------------------------------------------------- each graphics level once (Unity's own)
+
+        static int made;                 // the levels whose programs this run of the app has made, a bit each
+        int level = -1;                  // the one this warm-up makes them for
+
+        /// The warm-up that runs now (null: none does).
+        public static ShaderWarmup Running { get; private set; }
+
+        /// The graphics level a match draws with the settings as they are (on a phone that does not hold EXTREME: HIGH).
+        public static int LevelNow() => ThisPhone.Draws(ArenaLookRules.Level(GV.Int(Arena.Setting("graphics"))));
+
+        /// The programs of a match at `level` are there: a warm-up made them, or a match that is drawn at it (ArenaSetup.Apply).
+        public static void Made(int level) => made |= 1 << level;
+
+        /// Nothing is made yet (tests: a new run of the app).
+        public static void NothingIsMade() => made = 0;
+
+        /// Whether the next match finds its programs, or there is nothing to make (no GPU).
+        public static bool IsPrepared() => Running == null && (!CanRun || IsMade(LevelNow()));
+
+        /// Whether nobody has made the settings' level its programs yet, nor makes them now.
+        public static bool IsMissing()
+        {
+            int now = LevelNow();
+            return CanRun && !IsMade(now) && (Running == null || Running.ready && Running.level != now);
+        }
+
+        static bool IsMade(int level) => (made & 1 << level) != 0;
+
+        /// Whether the next match finds its programs. If not, the settings' level gets its warm-up now, or as soon as the one that runs
+        /// has ended: asked each frame, behind something that hides the scene (the map's look draws over the lobby's meanwhile).
+        /// A level has one in a run of the app: where a draw reported an error, another would fare no better.
+        public static bool Prepare()
+        {
+            if (IsPrepared())
+                return true;
+            if (Running == null)
+                Create();
+            return false;
         }
 
         void Start() => Ready();
 
+        // (counted is a frame that was drawn: one made in a LateUpdate, the lobby's, has its first draw a frame later than the boot's)
         void Update()
         {
-            if (Time.frameCount != readyFrame)
+            if (draws > frames)
                 Process();
         }
 
@@ -150,7 +197,6 @@ namespace WolfArena.Game.World
             if (ready)
                 return;
             ready = true;
-            readyFrame = Time.frameCount;
             try
             {
                 BuildStage();
@@ -158,6 +204,7 @@ namespace WolfArena.Game.World
             catch (Exception e)
             {
                 Debug.LogError("WolfArena: the shader warm-up could not build its stage: " + e);
+                Made(LevelNow());
                 Free();
                 enabled = false;
                 Kill(gameObject);
@@ -168,7 +215,7 @@ namespace WolfArena.Game.World
         {
             t0 = TicksMsec();
             GlowPass.Prepare();                    // (its trial waits for the GPU: here, not in a match's first frames)
-            int level = ArenaLookRules.Level(GV.Int(Arena.Setting("graphics")));
+            level = LevelNow();
             if (QualitySettings.GetQualityLevel() != level)
                 QualitySettings.SetQualityLevel(level, true);
             var stageGo = new GameObject("Stage");
@@ -273,6 +320,8 @@ namespace WolfArena.Game.World
                 return;
             KeepMaterials(stage, map.Props);
             long now = TicksMsec();
+            if (LevelNow() == level)               // (another was picked while it drew: that one needs its own)
+                Made(level);
             Free();
             enabled = false;
             Kill(gameObject);
@@ -289,6 +338,8 @@ namespace WolfArena.Game.World
             if (finished)
                 return;
             finished = true;
+            if (Running == this)
+                Running = null;
             if (cam != null)
                 cam.targetTexture = null;
             Kill(target);
@@ -311,13 +362,17 @@ namespace WolfArena.Game.World
                 foreach (MeshRenderer mr in parts)
                     multiMeshes.Add(mr);
             var materials = new List<Material>();
+            var before = new HashSet<(Shader, string)>();       // (another level's warm-up kept the same ones: once is enough)
+            foreach (Material m in Kept)
+                if (m != null)
+                    before.Add((m.shader, m.name));
             foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
             {
                 if (multiMeshes.Contains(r))
                     continue;
                 r.GetSharedMaterials(materials);
                 foreach (Material m in materials)
-                    if (m != null && !Kept.Contains(m))
+                    if (m != null && !Kept.Contains(m) && !before.Contains((m.shader, m.name)))
                         Kept.Add(m);
             }
         }
@@ -338,7 +393,7 @@ namespace WolfArena.Game.World
         /// The viewport's target for a match at graphics level `level`: SIZE, in the formats and with the samples the arena's
         /// camera draws with there (arena.gd apply_graphics: 2 from HIGH up, as this GPU has them).
         public static RenderTextureDescriptor TargetAt(int level) =>
-            GraphicsLevels.ViewTarget(SIZE.x, SIZE.y, ArenaLookRules.Msaa(level));
+            GraphicsLevels.ViewTarget(SIZE.x, SIZE.y, ThisPhone.Samples(level));
 
         static void DefaultRender(Camera camera, RenderTexture rt)
         {

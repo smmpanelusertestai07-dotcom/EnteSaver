@@ -24,6 +24,12 @@
 // LOW'S SHORT WAY (_WorldLow, WorldOutputLow): there every pixel of the world runs the whole tone, nine powers, on the phones
 // whose GPU has the least to give. On LOW it is one curve of one number, so it is drawn as one: a fraction in the light's square
 // root and a polynomial, within 1 byte of the long way everywhere (MapLook.LowDisplay, MapLookTests).
+// THE SHORT PROGRAMS (_WORLD_LOW, _WORLD_MEDIUM, _WORLD_HIGH): a graphics level's own program, with the light and the way out it shows and
+// nothing it would work out and throw away. StageLight.Follow turns one of them on for each camera, WorldShort.cs says when; with
+// none of them on every shader draws the long way above. Here: WorldShortOut, in WorldOutputLit; the light: WorldLighting.hlsl.
+// THEY WORK IN HALF NUMBERS, which cost a phone's graphics chip half of full ones; full are the places of things, their distances and
+// the places in the shadow map. One full number makes a whole sum a full one: so half(0.5) and not 0.5h (Unity's shader compiler
+// takes that for a full number), and the look's numbers below are half numbers there (WorldShortTests holds the finished text to it).
 // Ported from the Godot Engine (linear_to_srgb, srgb_to_linear and tonemap_filmic: drivers/gles3/shaders/tonemap_inc.glsl;
 // the post pass's order and adjustments: drivers/gles3/shaders/effects/post.glsl; the depth fog of fog_process and the
 // additive light pass: drivers/gles3/shaders/scene.glsl), MIT: Copyright (c) 2014-present Godot Engine contributors (see
@@ -33,17 +39,27 @@
 #define WOLFARENA_WORLD_LOOK_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+#include "Assets/WolfArena/Shaders/ShortCurve.hlsl"
+
+#if defined(_WORLD_LOW) || defined(_WORLD_MEDIUM) || defined(_WORLD_HIGH)
+#define WORLD_SHORT 1
+#define LOOK_NUMBERS half4
+#else
+#define LOOK_NUMBERS float4
+#endif
 
 // Set by MapLook.Apply (Shader.SetGlobal*); zero until a map is built.
 float _WorldLookOn;          // 1 while a map's look is on
 float4 _WorldPasses;         // x: 1 when the sun has a pass of its own (it casts shadows), y: 1 when the 3D buffer clips at 1.0
-float4 _WorldFogColor;       // rgb: fog_light_color (linear) x fog_light_energy; w: [sp-lineup] the exponential fog's
+LOOK_NUMBERS _WorldFogColor; // rgb: fog_light_color (linear) x fog_light_energy; w: [sp-lineup] the exponential fog's
                              // density (FOG_MODE_EXPONENTIAL: the lobby's, LobbyLook), 0 for the depth fog (the map's)
-float4 _WorldFogParams;      // x: fog_depth_begin, y: 1 / (fog_depth_end - fog_depth_begin), z: fog_depth_curve, w: fog_density
+LOOK_NUMBERS _WorldFogParams; // x: fog_depth_begin, y: 1 / (fog_depth_end - fog_depth_begin), z: fog_depth_curve, w: fog_density
 float4 _WorldTone;           // x: tonemap_exposure, y: 1 / filmic(tonemap_white), z: adjustment_brightness, w: unused
-float4 _WorldAdjust;         // x: adjustment_contrast, y: adjustment_saturation
+LOOK_NUMBERS _WorldAdjust;   // x: adjustment_contrast, y: adjustment_saturation
 float _WorldGlow;            // 1 while the camera's target is the 3D buffer (GlowPass sets it for each camera)
 float _WorldLow;             // 1 while a map's look draws on LOW (MapLook.SetLevel): the short way
+half4 _WorldShortA;          // the last step's one curve (WorldShort.cs): its numbers a, b, c, d
+half4 _WorldShortB;          // x: its number f, y: adjustment_saturation
 float _WorldSlantMip;        // how many mip levels finer the floor's picture is read (negative; MapLook.SLANT_MIP), 0 where the
                              // graphics level has the slant filter
 
@@ -59,14 +75,21 @@ float3 WorldLinearToSrgb(float3 c)
 half3 WorldTexelSrgb(half3 texel)
 {
     half3 s = sqrt(texel);
-    return s * (s * (s * 74.882h + 20.5001h) - 0.0527h) / (s * (s * 84.3097h + 9.7737h) + 1.0h);
+    return s * (s * (s * half(74.882) + half(20.5001)) - half(0.0527)) / (s * (s * half(84.3097) + half(9.7737)) + half(1.0));
 }
 
 // Godot's srgb_to_linear (the same page's cubic).
+#if defined(WORLD_SHORT)
+half3 WorldSrgbToLinear(half3 c)
+{
+    return c * (c * (c * half(0.305306) + half(0.682171)) + half(0.0125229));
+}
+#else
 float3 WorldSrgbToLinear(float3 c)
 {
     return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
 }
+#endif
 
 // GLSL's smoothstep as the GPU computes it, also with edge0 > edge1 (falling from 1 to 0 between them), which Godot's
 // shaders use (the zone wall, the barriers) and GLSL ES leaves undefined: written out, so every phone's GPU computes what
@@ -128,6 +151,17 @@ float3 WorldPost(float3 buffer)
     return saturate(c);
 }
 
+// The same in one curve, for the last step of the finished picture (Glow.shader's Finish): the way back to linear light, the tone
+// map, linear_to_srgb and the contrast are one fraction of the buffer's value, within half a byte of WorldPost for every grey
+// and a byte (the lobby's most vivid colours: 1.3) for every colour. WorldShort.Tone is the C# twin.
+half3 WorldShortTone(half3 e)
+{
+    half3 c = (e * (e * _WorldShortA.x + _WorldShortA.y) + _WorldShortA.z)
+        / (e * (e * _WorldShortA.w + _WorldShortB.x) + half(1.0));
+    half grey = (c.r + c.g + c.b) * half(0.333333);
+    return saturate(grey + (c - grey) * _WorldShortB.y);
+}
+
 // What the frame shows for a linear scene colour (after its fog), as sRGB 0..1 (kept above 1.0 in the buffer: the glow
 // is on).
 float3 WorldDisplay(float3 color)
@@ -165,22 +199,67 @@ float3 WorldWrite(float3 buffer)
 half3 WorldOutputLow(half3 light)
 {
     half3 s = sqrt(saturate(light));
-    half3 c = max(s * (0.56829h * s + 1.49097h) - 0.07398h, 0.0h) / (s * (0.94658h * s + 0.43932h) + 1.0h);
-    c = 0.5h + (c - 0.5h) * (half)_WorldAdjust.x;
-    half grey = (c.r + c.g + c.b) * 0.333333h;
-    c = saturate(grey + (c - grey) * (half)_WorldAdjust.y);
-    return c * (c * (c * (c * (c * 0.75071h - 1.77757h) + 1.76922h) + 0.19499h) + 0.06643h);
+    half3 c = max(s * (half(0.56829) * s + half(1.49097)) - half(0.07398), half(0.0)) / (s * (half(0.94658) * s + half(0.43932)) + half(1.0));
+    // the contrast, 0.5 + (c - 0.5) x it, and the saturation, away from that colour's grey, in one step
+    half contrast = (half)_WorldAdjust.x, saturation = (half)_WorldAdjust.y;
+    half grey = (c.r + c.g + c.b) * (contrast * (half(1.0) - saturation) * half(0.333333)) + (half(0.5) - half(0.5) * contrast);
+    c = saturate(c * (contrast * saturation) + grey);
+    return c * (c * (c * (c * (c * half(0.75071) - half(1.77757)) + half(1.76922)) + half(0.19499)) + half(0.06643));
 }
+
+#if defined(WORLD_SHORT)
+// linear_to_srgb for the 3D buffer (WorldEncode, for the map's exposure of 1) as one fraction in the square root: within a tenth of
+// a byte of what the frame shows for a value (WorldShort.Encode is the C# twin).
+half3 WorldShortEncode(half3 x)
+{
+    x = max(x, half(0.0));
+    half3 s = sqrt(x);
+    return max((x * half(3.33885) + s * half(1.42982) - half(0.041466)) / (x * half(0.215418) + s * half(3.51005) + half(1.0)), half(0.0));
+}
+
+// How much of a pixel this far from the camera the haze takes: the depth fog of WorldFogAmount, whose curve is 1 (no power).
+half WorldShortHaze(half metres, half fogged)
+{
+    half t = saturate(metres * _WorldFogParams.y - _WorldFogParams.x * _WorldFogParams.y);
+    return t * t * (half(3.0) - half(2.0) * t) * (_WorldFogParams.w * (unity_OrthoParams.w > 0.5 ? half(0.0) : fogged));
+}
+
+// What a pixel of a map's surface returns, the short way: on LOW its whole light through the haze and the one curve above, else
+// Godot's two layers for the 3D buffer, the base through the haze and the sun's (sunLight, the haze's part gone from it: nothing on
+// LOW). A camera that draws into a picture has no buffer (the small map; a phone without the format): the last step is here then.
+half3 WorldShortOut(half3 baseLight, half3 sunLight, half haze)
+{
+#if defined(_WORLD_LOW)
+    return WorldOutputLow(lerp(baseLight, _WorldFogColor.rgb, haze));
+#else
+    half3 e = WorldShortEncode(lerp(baseLight, _WorldFogColor.rgb, haze)) + WorldShortEncode(sunLight);
+    half3 shown;                       // (an else, not a second return: the compiler would work out both ways and take one)
+    UNITY_BRANCH
+    if (_WorldGlow > 0.5)
+        shown = e * half(0.25);
+    else
+        shown = WorldShortLinear(WorldShortTone(e));
+    return shown;
+#endif
+}
+#endif
 
 // The colour a lit world shader returns: fogged and shown as Godot shows it. Without a map's look: the colour as it is.
 float3 WorldOutputLit(float3 baseLight, float3 sunLight, float3 positionWS)
 {
+#if defined(_WORLD_LOW)
+    return WorldShortOut((half3)(baseLight + sunLight), 0.0, WorldShortHaze((half)distance(positionWS, _WorldSpaceCameraPos), half(1.0)));
+#elif defined(WORLD_SHORT)
+    half haze = WorldShortHaze((half)distance(positionWS, _WorldSpaceCameraPos), half(1.0));
+    return WorldShortOut((half3)baseLight, (half3)sunLight * (half(1.0) - haze), haze);
+#else
     if (_WorldLookOn < 0.5)
         return baseLight + sunLight;
     UNITY_BRANCH
     if (_WorldLow > 0.5)
         return WorldOutputLow((half3)lerp(baseLight + sunLight, _WorldFogColor.rgb, WorldFogAmount(positionWS)));
     return WorldWrite(WorldBuffer(baseLight, sunLight, positionWS));
+#endif
 }
 
 // The same for a colour without the sun (unshaded surfaces, the barriers, the zone wall).

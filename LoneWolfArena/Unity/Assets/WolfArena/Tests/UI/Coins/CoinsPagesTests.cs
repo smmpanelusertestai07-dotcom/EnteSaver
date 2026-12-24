@@ -99,6 +99,7 @@ namespace WolfArena.UI.Tests
             http = new AnswerHttp();
             api = new ServerApi(http, new FakeClock(), new FakeFiles(), null, new FakeLog());
             api.Cloud = new KeyedPhone();
+            api.SetCfg(ServerApi.DefaultCfg());         // (the server said its settings: every part on)
             Services.Register(api);
             host = new VisualElement();
             frame = CoinsFrame.For(host);
@@ -214,6 +215,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void TheFilterChipsPickTheRows()
         {
+            CoinsPage.PaidCustomShown = () => true;             // (money on: WITHDRAWALS shows)
             http.Answer(200, TxAnswer());
             CoinsTx.Open(frame);
             var chips = Find<UiBox>("TxChips");
@@ -560,6 +562,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void ARequestSentShowsItsPanel()
         {
+            CoinsPage.PaidCustomShown = () => true;             // (money on: WITHDRAWALS shows among the transactions)
             Wallets(1010, 250);
             CoinsWithdraw.Open(frame, "name@bank");
             Find<UiButton>("WithdrawGo").EmitPressed();

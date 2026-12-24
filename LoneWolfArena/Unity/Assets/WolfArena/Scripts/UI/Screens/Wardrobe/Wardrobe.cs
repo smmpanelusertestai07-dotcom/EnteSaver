@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -126,6 +127,13 @@ namespace WolfArena.UI
             }
         }
 
+        // the card of the outfit worn: its own; for a look only a newer game has (Looks.Newer) the one of the look shown for it
+        static string WornCard()
+        {
+            string saved = Equipped("outfit");
+            return Looks.Named(saved)?.Id ?? saved;
+        }
+
         /// <summary>previewed(k): the item shown in a category now.</summary>
         public string Previewed(string k)
         {
@@ -146,7 +154,7 @@ namespace WolfArena.UI
             if (Layer != null)
                 return;
             lobby.Dialogs.CloseModal();
-            PreviewBundle = Equipped("outfit");
+            PreviewBundle = WornCard();
             previewPose["lobby"] = Equipped("lobby");
             previewPose["victory"] = Equipped("victory");
             var layer = new VisualElement { name = WardrobeRules.LAYER_NODE, pickingMode = PickingMode.Ignore };
@@ -267,7 +275,7 @@ namespace WolfArena.UI
             switch (Kind)
             {
                 case "outfit":
-                    if (g != null)
+                    if (g != null && !string.Equals(PreviewBundle, WornCard(), StringComparison.Ordinal))
                         g.Profile["bundle"] = PreviewBundle;
                     break;
                 case "lobby":
@@ -312,7 +320,7 @@ namespace WolfArena.UI
                 lobby.ForgetDrawn(l);                           // (layer.queue_free(): its drawn items with it)
                 l.RemoveFromHierarchy();
                 // what was not equipped goes back: the saved outfit and the lobby's own pose
-                string saved = Equipped("outfit");
+                string saved = WornCard();
                 var st = Stage;
                 if (st != null && st.Worn != null)
                 {
@@ -443,7 +451,7 @@ namespace WolfArena.UI
             Texture glow = UiKit.RadialGlow(UiColor.WithAlpha(rc, WardrobeRules.GLOW_A)).Texture;
             Texture floorGlow = UiKit.RadialGlow(UiColor.WithAlpha(UiColor.Lightened(rc, WardrobeRules.FLOOR_LIGHTEN), WardrobeRules.FLOOR_A)).Texture;
             var card = lobby.DrawnButton(WardrobeRules.CardNode(id), (ci, b) =>
-                DrawCard(ci, rc, portrait, glow, floorGlow, string.Equals(id, Equipped("outfit"), StringComparison.Ordinal),
+                DrawCard(ci, rc, portrait, glow, floorGlow, string.Equals(id, WornCard(), StringComparison.Ordinal),
                     b.ButtonPressed, b.IsHovered()));
             card.ToggleMode = true;
             card.ButtonGroup = group;
@@ -519,7 +527,7 @@ namespace WolfArena.UI
             else
                 (title, desc) = WardrobeRules.PoseInfo(Kind, shown);
             infoName.text = title;
-            bool on = string.Equals(shown, Equipped(Kind), StringComparison.Ordinal);
+            bool on = string.Equals(shown, outfit ? WornCard() : Equipped(Kind), StringComparison.Ordinal);
             infoState.text = on ? WardrobeRules.EQUIPPED : "";
             infoDesc.text = desc;
             if (tag != null)

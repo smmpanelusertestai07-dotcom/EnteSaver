@@ -55,15 +55,39 @@ namespace WolfArena.UI
         public int VertexCount;
         public ushort[] Indices = new ushort[512];
         public int IndexCount;
-        public readonly List<CanvasCommand> Commands = new List<CanvasCommand>(64);
         public readonly List<TextRun> Texts = new List<TextRun>(32);
+
+        readonly List<CanvasCommand> commands = new List<CanvasCommand>(64);
+        int open = -1;              // the mesh command that takes the next points (its number), -1: none...
+        CanvasCommand mesh;         // ...and where it starts; its counts are written into the list when it is closed
+
+        /// The commands in their order.
+        public List<CanvasCommand> Commands
+        {
+            get
+            {
+                Close();
+                return commands;
+            }
+        }
 
         public void Clear()
         {
             VertexCount = 0;
             IndexCount = 0;
-            Commands.Clear();
+            open = -1;
+            commands.Clear();
             Texts.Clear();
+        }
+
+        void Close()
+        {
+            if (open < 0)
+                return;
+            mesh.VertexCount = VertexCount - mesh.VertexStart;
+            mesh.IndexCount = IndexCount - mesh.IndexStart;
+            commands[open] = mesh;
+            open = -1;
         }
 
         /// Room for `vertices` more vertices and `indices` more indices in a mesh command of `texture` (the last
@@ -73,48 +97,50 @@ namespace WolfArena.UI
         {
             if (vertices > MaxMeshVertices)
                 throw new ArgumentOutOfRangeException(nameof(vertices), "one shape of more than " + MaxMeshVertices.ToString(System.Globalization.CultureInfo.InvariantCulture) + " vertices");
-            int last = Commands.Count - 1;
-            if (last < 0 || Commands[last].Kind != CanvasCommandKind.Mesh || !ReferenceEquals(Commands[last].Texture, texture)
-                || Commands[last].VertexCount + vertices > MaxMeshVertices)
+            if (open < 0 && commands.Count > 0 && commands[commands.Count - 1].Kind == CanvasCommandKind.Mesh)
             {
-                Commands.Add(new CanvasCommand
+                open = commands.Count - 1;          // (read in the middle of a drawing: it goes on)
+                mesh = commands[open];
+            }
+            if (open < 0 || !ReferenceEquals(mesh.Texture, texture) || VertexCount - mesh.VertexStart + vertices > MaxMeshVertices)
+            {
+                Close();
+                mesh = new CanvasCommand
                 {
                     Kind = CanvasCommandKind.Mesh, Texture = texture, VertexStart = VertexCount, IndexStart = IndexCount, Text = -1,
-                });
-                last++;
+                };
+                open = commands.Count;
+                commands.Add(mesh);
             }
             Grow(VertexCount + vertices, IndexCount + indices);
-            return Commands[last].VertexCount;
+            return VertexCount - mesh.VertexStart;
         }
 
         /// Adds a vertex to the open mesh command (after BeginMesh made room for it).
         public void AddVertex(Vector2 position, Color color, Vector2 uv)
         {
-            Positions[VertexCount] = position;
-            Colors[VertexCount] = color;
-            Uvs[VertexCount] = uv;
-            VertexCount++;
-            var c = Commands[Commands.Count - 1];
-            c.VertexCount++;
-            Commands[Commands.Count - 1] = c;
+            int i = VertexCount++;
+            Positions[i] = position;
+            Colors[i] = color;
+            Uvs[i] = uv;
         }
 
         /// Adds a triangle of the open mesh command's vertices (numbers inside the command).
         public void AddTriangle(int a, int b, int c)
         {
-            Indices[IndexCount] = (ushort)a;
-            Indices[IndexCount + 1] = (ushort)b;
-            Indices[IndexCount + 2] = (ushort)c;
-            IndexCount += 3;
-            var cmd = Commands[Commands.Count - 1];
-            cmd.IndexCount += 3;
-            Commands[Commands.Count - 1] = cmd;
+            int i = IndexCount;
+            IndexCount = i + 3;
+            ushort[] into = Indices;
+            into[i] = (ushort)a;
+            into[i + 1] = (ushort)b;
+            into[i + 2] = (ushort)c;
         }
 
         public void AddText(in TextRun run)
         {
+            Close();
             Texts.Add(run);
-            Commands.Add(new CanvasCommand { Kind = CanvasCommandKind.Text, Text = Texts.Count - 1 });
+            commands.Add(new CanvasCommand { Kind = CanvasCommandKind.Text, Text = Texts.Count - 1 });
         }
 
         /// The box of every vertex of the mesh commands from command `from` on (zero size when there are none).
@@ -122,9 +148,10 @@ namespace WolfArena.UI
         {
             bool any = false;
             Vector2 lo = Vector2.zero, hi = Vector2.zero;
-            for (int i = from; i < Commands.Count; i++)
+            Close();
+            for (int i = from; i < commands.Count; i++)
             {
-                var c = Commands[i];
+                var c = commands[i];
                 if (c.Kind != CanvasCommandKind.Mesh)
                     continue;
                 for (int v = c.VertexStart; v < c.VertexStart + c.VertexCount; v++)

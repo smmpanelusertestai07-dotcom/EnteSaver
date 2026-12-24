@@ -62,6 +62,7 @@ namespace WolfArena.App.Tests
         [SetUp]
         public void AMatchSearchingForASeat()
         {
+            FileJobs.AtOnce = true;             // (the seat's time in the file when Touch comes back: the stores here have no lock)
             Services.Reset();
             files = new MemoryStore();
             log = new LinesLog();
@@ -84,6 +85,8 @@ namespace WolfArena.App.Tests
         [TearDown]
         public void NothingLeft()
         {
+            FileJobs.Wait();
+            FileJobs.AtOnce = false;
             NetarenaHooks.NewHud = null;
             if (matchGo != null)
                 UnityEngine.Object.DestroyImmediate(matchGo);
@@ -264,6 +267,39 @@ namespace WolfArena.App.Tests
                 UnityEngine.Object.DestroyImmediate(go);
             }
         }
+
+        /// The app goes to the background on a phone whose storage takes its time: the seat's time is in the file when the match
+        /// has been told (Android may close a paused app at any moment), though a match's times are written beside the picture.
+        [Test]
+        public void TheSeatsTimeIsInTheFileBeforeTheAppIsPaused()
+        {
+            var store = new MemoryStore();
+            var go = new GameObject("Online match (pause test)");
+            try
+            {
+                var m = go.AddComponent<OnlineMatch>();
+                m.SeatFiles = new SlowStore(store, 60);
+                long now = 5000000L;
+                m.UnixMs = () => now;
+                Assert.That(m.BeginSeated(SeatedSearch((int)MatchMode.Duo, Room), new ConnectingNet(), false), Is.True);
+                Assert.That(m.State, Is.EqualTo(OnlineMatchState.Joining));
+                Assert.That(FileTime(store), Is.EqualTo(5000000L), "the seat as it came");
+                FileJobs.AtOnce = false;
+                now = 5003000L;
+                go.SendMessage("OnApplicationPause", true);
+                Assert.That(FileTime(store), Is.EqualTo(5003000L));
+                now = 5060000L;
+                go.SendMessage("OnApplicationPause", false);
+                Assert.That(FileTime(store), Is.EqualTo(5003000L), "back again: the match's own times go on");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        // the time in the seat's file as it is now (MatchResume.Load would wait for one still on its way)
+        static long FileTime(MemoryStore store) => GV.Int(((GDict)GodotJson.ParseString(store.ReadText(MatchResume.PATH))).Get("t"));
 
         [Test]
         public void ARejoinSeatedInAnotherRoomIsLostAndItsFileGoes()
