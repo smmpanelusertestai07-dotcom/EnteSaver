@@ -756,18 +756,21 @@ namespace WolfArena.UI.Hud
             streakRound = r;
             if (SettingOn("kill_badges", true))
                 SetKillBanner(KILL_BANNER_TIME, victimName, headshot, "", false, StreakWord(streakN, HasTeam, headshot));
-            if (arena == null)
-                return;
+            if (arena == null || killXT >= KILL_X_TIME)
+                return;                                // (the hit that beat him has just put the X on him)
             IReadOnlyList<IFighterView> fighters = arena.Fighters;
+            IFighterView him = null;
             for (int i = 0; i < fighters.Count; i++)
             {
                 IFighterView f = fighters[i];
-                if (f != null && string.Equals(f.DisplayName, victimName, StringComparison.Ordinal))
-                {
-                    killXPos = HudFighters.Chest(f);
-                    killXT = KILL_X_TIME;
-                }
+                // (two may have one name: it is never the player himself, and one who is down before one who stands)
+                if (f != null && f != player?.Fighter && string.Equals(f.DisplayName, victimName, StringComparison.Ordinal) && (him == null || !f.Alive))
+                    him = f;
             }
+            if (him == null)
+                return;
+            killXPos = HudFighters.Chest(him);
+            killXT = KILL_X_TIME;
         }
 
         /// The badge's word for the player's `n`th kill this round: DOUBLE / TRIPLE in DUO / SQUAD, else HEADSHOT or

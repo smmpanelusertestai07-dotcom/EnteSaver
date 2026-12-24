@@ -30,6 +30,7 @@ NEW IN UNITY, no Godot source (the game's own rules): WHAT THE MATCH SAYS, AND W
   Where nobody beat him it says THE ZONE, A FALL or YOUR OWN FRAG, as that card does (HUD.Cause).
   The red X stands on the fallen man from the picture of the kill on, and where it stands at the crosshair the kill's marks stay
   away (before the X waited 0.5 s for them: HUD.Info.cs DrawKillX).
+  Of two men with one name the red X stands on the one who fell, never on the player himself (HUD.KillBanner).
   The score strip counts a round from its end on, and its clock never goes up in the break: it shows the time to the next prep, but
   never more than the round left on it (RoundRules.BREAK_S); at the match's end it stands still. The break's own big numbers tick
   as they did (RoundRules.BREAK_TICK_AT).

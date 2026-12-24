@@ -658,6 +658,26 @@ namespace WolfArena.UI.Hud.Tests
             }
         }
 
+        /// Two men may have one name, and mine: the X stands on the one who fell.
+        [Test]
+        public void TheRedXKnowsMenOfOneNameApart()
+        {
+            var fell = new FakeFighter { Name = "KING", At = new Vector3(0f, 0f, 9f), AliveNow = false };
+            var stands = new FakeFighter { Name = "KING", At = new Vector3(4f, 0f, 9f) };
+            var me = new FakeFighter { Name = "KING" };
+            player.FighterNow = me;
+            arena.FightersNow.AddRange(new[] { stands, fell, stands, me });
+            hud.KillBanner("KING", false);
+            Assert.AreEqual(HudFighters.Chest(fell), hud.KillXPos);
+            hud.Process((float)HUD.KILL_X_TIME);
+            var second = new FakeFighter { Name = "KING", At = new Vector3(-4f, 0f, 9f) };
+            arena.FightersNow.Insert(0, second);
+            player.Hit(second, 80f, false, second.At, true);
+            second.AliveNow = false;
+            hud.KillBanner("KING", false);
+            Assert.AreEqual(HudFighters.Chest(second), hud.KillXPos, "where the hit was that beat him");
+        }
+
         [Test]
         public void AShotOfMyOwnPutsNoSignOnTheScreen()
         {
