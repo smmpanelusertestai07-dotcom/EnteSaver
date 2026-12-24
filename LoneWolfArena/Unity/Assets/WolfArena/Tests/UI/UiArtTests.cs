@@ -49,9 +49,10 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/UI/banners/banner_12.png"] = "the same: the gold cup on teal rays",
             ["Resources/Art/Aura/aura_wolf.png"] = "our own light behind his shoulder (the same script): a breaking wave",
             ["Resources/Art/Hud/badge_elim.png"] = "our own badge of an elimination (the same script): a flash of six points on a dark plate",
-            ["Resources/Art/character/character.glb"] = "without its 21 pictures: they lie beside it, packed for the phone (CharacterPictures.cs)",
+            ["Resources/Art/UI/bundle_default.png"] = "ROOKIE's portrait in the shirt that hangs (tests/portrait_bundle.gd)",
+            ["Resources/Art/character/character.glb"] = "without its 21 pictures: they lie beside it, packed for the phone (CharacterPictures.cs); the first shirt hangs (tools/character/tee_shape.py)",
             ["Resources/Art/character/meshy/hero_75.glb"] = "the header's line about the tool that made it; the rest is Godot's",
-            ["Resources/Art/character/meshy/orange.glb"] = "the same line",
+            ["Resources/Art/character/meshy/orange.glb"] = "the same line, and the hole in his hood is closed (tools/character/meshy_mend.py)",
             ["Resources/Art/character/meshy/purple.glb"] = "the same line",
             ["Resources/Art/character/meshy/yellow.glb"] = "the same line",
             ["Resources/Art/UI/lobby_skyline.png"] = "the lobby's own yard under a monsoon sky (Tools/look/monsoon_hall.py)",
@@ -275,16 +276,37 @@ namespace WolfArena.UI.Tests
             Assert.That(wrong, Is.Empty, "pictures that are older than the game's, or its no more");
             Assert.That(differ, Is.EquivalentTo(Differ.Keys), "the ones that differ on purpose");
             Assert.That(ours, Is.EquivalentTo(Ours.Keys), "the game's own pictures");
-            // the four bodies: another line in the header, the meshes and the pictures are Godot's to the byte
+            // the four bodies: another line in the header, the meshes and the pictures are Godot's to the byte (but for the one
+            // point and the one triangle that close a hood's hole)
             foreach (string rel in Differ.Keys)
             {
                 if (!rel.Contains("/meshy/")) continue;
                 byte[] glb = File.ReadAllBytes(ROOT + rel);
                 int bin = 20 + BitConverter.ToInt32(glb, 12);
-                Assert.That(Sha256(glb, bin + 8, BitConverter.ToInt32(glb, bin)),
-                    Is.EqualTo((string)parts["assets/character/" + rel.Substring("Resources/Art/character/".Length)]), rel + ": its binary part");
+                byte[] part = new ArraySegment<byte>(glb, bin + 8, BitConverter.ToInt32(glb, bin)).ToArray();
+                if (rel.EndsWith("/orange.glb", StringComparison.Ordinal))
+                    part = BeforeTheMend(part);
+                Assert.That(Sha256(part, 0), Is.EqualTo((string)parts["assets/character/" + rel.Substring("Resources/Art/character/".Length)]), rel + ": its binary part");
             }
             TestContext.WriteLine(same + " pictures and models are Godot's files, " + differ.Count + " differ on purpose, the Godot game has " + godot.Count);
+        }
+
+        /// <summary>BLAZE RUNNER's body before the hole in his hood was closed (tools/character/meshy_mend.py): each of its five tables
+        /// of points and its triangles without the last one, which that added; all the rest as it is.</summary>
+        static byte[] BeforeTheMend(byte[] part)
+        {
+            const int POINTS = 14918, TRIANGLES = 17694;
+            var was = new List<byte>();
+            int at = 0;
+            foreach (int row in new[] { 12, 12, 8, 4, 16 })                 // bytes of a point: place, normal, place on the map, bones, weights
+            {
+                was.AddRange(new ArraySegment<byte>(part, at, POINTS * row));
+                at += (POINTS + 1) * row;
+            }
+            was.AddRange(new ArraySegment<byte>(part, at, TRIANGLES * 6));
+            at += ((TRIANGLES + 1) * 6 + 3) / 4 * 4;
+            was.AddRange(new ArraySegment<byte>(part, at, part.Length - at));
+            return was.ToArray();
         }
 
         [Test]

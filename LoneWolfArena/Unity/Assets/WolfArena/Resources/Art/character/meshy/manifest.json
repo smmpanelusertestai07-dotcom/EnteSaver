@@ -55,10 +55,10 @@
   {
    "key": "orange",
    "file": "orange.glb",
-   "triangles": 17694,
-   "vertices": 14918,
+   "triangles": 17695,
+   "vertices": 14919,
    "material": "M_Char_orange",
-   "open_edges": 800,
+   "open_edges": 798,
    "double_sided": true,
    "textures": {
     "albedo": "orange_albedo.jpg"

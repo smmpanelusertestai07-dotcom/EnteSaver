@@ -29,3 +29,10 @@ NEW IN UNITY, no Godot source: HOW OUR OWN PEOPLE STAND ON A PAGE
   2.8 cm for the women, 3.6 cm for the men, 0 for the Godot game's nine). Never in a match: there every bone is the clip's.
   Tests: Tests/Game/Fighters/PagePoseTests.cs, LooksTests.cs.
 autoload/game.gd e54f2ce2 f660128b   DEFAULT_PROFILE's look is "default" and a new player wears it until he changes it; here a new player begins as one of our own four people, a woman or a man by chance, half and half, and is asked nothing (Login.FirstLook, Looks.First): chosen at the first boot, before the look's files are asked for, saved with CONFIRM, changed in the WARDROBE at once. The save's own first values stay (GameState.DEFAULT_PROFILE), and a player who has a look, a name or a match behind him keeps what he has. Tests: Tests/UI/LoginTests.Profile.cs, Tests/UI/LoadingTests.cs, LooksTests.cs.
+NEW IN UNITY, no Godot source: TWO OLD CLOTHES MENDED (the Godot game's files stay as they are)
+  Resources/Art/character/character.glb: ROOKIE's T-shirt lies on his shoulders, hangs from the chest and ends in one level line;
+  in the Godot game it stands 10 to 16 mm off the shoulders and its lower edge is in teeth. tools/character/tee_shape.py moves
+  the shirt's own points, normals and bone weights: as many triangles, the same skeleton, nothing else in the file.
+  Resources/Art/character/meshy/orange.glb: BLAZE RUNNER's hood had a hole of 3 by 4 cm on his left with the dark lining in
+  it; tools/character/meshy_mend.py adds the one triangle that was missing. Tests: Tests/Game/Fighters/ClothesTests.cs, UiArtTests.cs
+  (Differ), BodyLodsTests.cs.
