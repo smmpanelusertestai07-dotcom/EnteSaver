@@ -90,17 +90,23 @@ scripts/perf_governor.gd 524c5cd 48db2df   sp-fixnow (R6-2, weak phones): the 3D
   interface's depth buffer, which holds its masks alone, is not kept in memory (UiCompositor.MakeTarget). Tests:
   WorldShortTests.cs, GlowPassTests.cs, UiCompositorTests.cs
   speed, a graphics level's own program (24 Dec): a DELIBERATE DIFFERENCE from Godot, whose scene shader works out the same for
-  every pixel on every level. LOW and MEDIUM have a program of their own of each shader of a match (_WORLD_LOW, _WORLD_MEDIUM:
-  WorldLighting.hlsl WorldShortLit, WorldLook.hlsl WorldShortOut; WorldShort.cs says which, StageLight.Follow turns it on), with the
-  light that level shows and nothing it would throw away: the sky's light, the sun and the fill light as numbers without a loop over
-  lamps, the sun's shadow with one read (the GPU smooths it over four texels) in place of four, the haze, and the way out as one
-  curve. What a player does not see there any more: the sun's small highlight on smooth things and the weak white rim of the
-  fighters (character_model.gd's rim). The relief of the floor and of the clothes, the colours, the fighters' edge light, the haze and the
+  every pixel on every level. LOW, MEDIUM and HIGH have a program of their own of each shader of a match (_WORLD_LOW, _WORLD_MEDIUM,
+  _WORLD_HIGH: WorldLighting.hlsl WorldShortLit, WorldLook.hlsl WorldShortOut; WorldShort.cs says which, StageLight.Follow turns it
+  on), with the light that level shows and nothing it would throw away: the sky's light, the sun and the fill light as numbers without
+  a loop over lamps, the sun's shadow (on MEDIUM with one read, which the GPU smooths over four texels, on HIGH with four), the haze,
+  and the way out as one curve. What a player does not see on LOW and MEDIUM any more: the sun's small highlight on smooth things and
+  the weak white rim of the fighters (character_model.gd's rim); HIGH has both, in half numbers (WorldShortShine, Character.shader).
+  The relief of the floor and of the clothes, the colours, the fighters' edge light, the haze and the
   shadows stay. Nearly all of it is worked out in half numbers, and what is the same sum for a whole triangle (the way to the
-  camera, the places in the shadow map) once for each of its corners. HIGH, EXTREME and the lobby draw the long way, Godot's; so
+  camera, the places in the shadow map) once for each of its corners. EXTREME and the lobby draw the long way, Godot's; so
   does every level with WorldShort.On false. The walls, which map_builder.gd's fill light leaves out, say so themselves
   (_FillLit: MapMaterials.Get). Tests: WorldShortTests.cs (EachCamera_HasOneProgram, EachLevelsPrograms_CompileForThePhone,
   TheTwoLightsOfAPixel_ShowWhatTheLongWayShows, TheFillLight_LeavesTheWallsOut and the rest)
+  speed, the samples of a small phone (24 Dec): Godot smooths the edges on HIGH and EXTREME on every phone (two samples a pixel).
+  Here a phone that does not hold HIGH has one sample in a match (PhoneHolds.Samples): the 3D picture's buffer (GraphicsLevels), the
+  glow's (GlowPass) and the pictures that make the programs before the first fight (Effects.WarmUp) all have the same number, which
+  MapLook.Samples keeps as the level is set. The lobby has its own (LobbyLookRules.Msaa). Tests: PhoneSamplesTests.cs,
+  EffectsWarmUpTests.cs
   speed, the right level for a small phone (23 Dec): a phone sold with 4 GB reports 3.5 to 3.9, one with 3 GB 2.7 to 2.9, and
   Godot's device_level takes a level off only under 3. Here AUTO picks no level above what the phone can hold (Core.Rules
   PhoneHolds.Most: LOW under 3 GB or with a weak chip, MEDIUM up to 4.2 GB), neither as its guess (PerfGovernor.DeviceLevel)
