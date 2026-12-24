@@ -194,6 +194,33 @@ namespace WolfArena.Game.Tests
             }
         }
 
+        [TestCaseSource(nameof(Guns))]
+        public void RunningOffRightAfterAShotBothHandsStayOnIt(string gun)
+        {
+            m.SetLoadout(gun);
+            var run = new Pose("running", 0f, (float)FighterMotion.RUN_SPEED);
+            var sprint = new Pose("sprinting", 0f, (float)FighterMotion.SPRINT_SPEED, sprint: true);
+            float worst = 0f;
+            int at = 0;
+            for (int step = 0; step < 4; step++)                // (at four moments of his stride)
+            {
+                Frames(run, 100 + 9 * step);
+                m.OnFire();
+                Frame(run);
+                for (int i = 1; i <= 90; i++)
+                {
+                    Frame(sprint);
+                    Assert.That(m.HoldErrorRight, Is.LessThan(0.01f), gun + ": the firing hand, picture " + i);
+                    if (m.HoldErrorLeft > worst)
+                    {
+                        worst = m.HoldErrorLeft;
+                        at = i;
+                    }
+                }
+            }
+            Assert.That(worst, Is.LessThan(0.02f), gun + ": m the support hand is off it at most, " + at + " pictures into the sprint");
+        }
+
         // While he stands, his arms are the stand's own; setting off they get a layer of their own over the legs' clips, and
         // they lose it as he stops. Neither is seen: as the clips give them (the hold has not put the hands on the gun yet),
         // no joint from the shoulder to the fingers does more in a picture than he does breathing.

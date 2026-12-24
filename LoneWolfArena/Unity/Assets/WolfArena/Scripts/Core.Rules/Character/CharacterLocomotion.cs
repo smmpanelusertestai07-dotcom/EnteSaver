@@ -108,7 +108,7 @@ namespace WolfArena.Core.Rules.Character
         double raised = 1.0, raiseRate;
         bool jumped, wasFloor = true;
         int lastStance = -1;
-        double proneUpUntil;
+        double proneUpUntil, kneels = 1.0;
         bool treeActive = true;
         double nextFlinch, holdWeight;
         double aimKick, pitchScale = 1.0;
@@ -157,8 +157,9 @@ namespace WolfArena.Core.Rules.Character
             Work.Step(pendingEquip != null, Healing, delta, now);
             Flinch.Step(delta);
             Loading.Step(delta, now, Work.InHands);
-            // Both hands on the gun, low or up, standing, running or lying; not with no gun in them.
-            holdWeight = GMath.MoveToward(holdWeight, GunShown() ? 1.0 : 0.0, delta * 8.0);
+            // Both hands on the gun, low or up, standing, running or lying; not with no gun in them (between the one on his
+            // back and his fists the hand has a long way).
+            holdWeight = GMath.MoveToward(holdWeight, GunShown() ? 1.0 : 0.0, delta * (Work.Stow > 0.0 ? 6.0 : 8.0));
         }
 
         // The tree's parameters (only while it poses the body: a clip outside it leaves them where they were).
@@ -166,11 +167,15 @@ namespace WolfArena.Core.Rules.Character
         {
             CharacterAnimTree t = Tree;
             t.LocoPosition = loco;
-            // (standing, the crouch space only shows through a landing dip: its idle, bent knees)
-            t.CrouchPosition = crouchAmt > 0.02 ? loco : GVec2.ZERO;
-            t.PronePosition = CharacterGait.GaitWeight(speed, Stance.Prone, RunAuthored);
+            // (standing, the crouch space only shows through a landing dip, and on the way to the floor: its idle, bent knees)
+            t.CrouchPosition = loco * (float)GunWork.Smooth(crouchAmt * 2.0);
+            // (off the floor into a run: up from the way he lay, not over a crawl)
+            if (lastStance == (int)Stance.Prone)
+                t.PronePosition = CharacterGait.GaitWeight(speed, Stance.Prone, RunAuthored);
             // (down to the floor and up from it over a bent knee, not like a plank; every way with a soft start and end)
-            double lying = GunWork.Smooth(proneAmt), kneel = StandingUp(now) ? 0.0 : CharacterGait.KNEEL * Math.Sin(Math.PI * proneAmt);
+            // (while prone_up gets him up he does without the knee, which comes and goes as the clip does)
+            kneels = GMath.MoveToward(kneels, StandingUp(now) ? 0.0 : 1.0, delta / CharacterGait.KNEEL_FADE);
+            double lying = GunWork.Smooth(proneAmt), kneel = kneels * CharacterGait.KNEEL * Math.Sin(Math.PI * proneAmt);
             t.CrouchBlend = Math.Max(Math.Max(GunWork.Smooth(crouchAmt), kneel), LandDip());
             t.ProneBlend = lying;
             t.AirBlend = air;
@@ -317,16 +322,22 @@ namespace WolfArena.Core.Rules.Character
             Loading.Reset();
         }
 
-        /// _update_carry(): the gun down across the chest READY_HOLD s after the last shot, slowly, and up again fast (it is
-        /// at the shoulder when the first bullet leaves); the sprint's own legs. Lying and getting up it stays up.
+        /// _update_carry(): the gun down across the chest READY_HOLD s after the last shot (SPRINT_HOLD when he sprints on),
+        /// slowly, and up again fast (it is at the shoulder when the first bullet leaves); the sprint's own legs. Lying and
+        /// getting up it stays up.
         void UpdateCarry(Stance stance, bool onFloor, double delta, double now)
         {
-            bool up = GunUp(now) && !Work.Away && pendingEquip == null;
             bool standing = stance == Stance.Stand && HasWeapon && !Healing && !StandingUp(now);
+            bool sprintOn = Sprint && standing && onFloor && speed > FighterMotion.RUN_SPEED * 0.8;
+            // (a sprint takes the gun down with it: the chest turns so far in it that the left hand would come off a gun at the
+            // shoulder)
+            if (sprintOn && now >= readyUntil - (CharacterGait.READY_HOLD - CharacterGait.SPRINT_HOLD))
+                readyUntil = Math.Min(readyUntil, now);
+            bool up = GunUp(now) && !Work.Away && pendingEquip == null;
             bool low = !up && HasWeapon && stance != Stance.Prone && !StandingUp(now);
             Raise(low ? 0.0 : 1.0, delta);
             carry = 1.0 - raised;
-            bool sprintOn = Sprint && standing && onFloor && speed > FighterMotion.RUN_SPEED * 0.8;
+            sprintOn &= low;
             sprintAmt = GMath.MoveToward(sprintAmt, sprintOn ? 1.0 : 0.0, delta * (sprintOn ? 4.0 : 6.0));
         }
 
@@ -383,12 +394,21 @@ namespace WolfArena.Core.Rules.Character
             treeActive = false;
         }
 
-        /// revive() (its state part): on its feet again (the tree back on), the gun shown and up for half a second.
+        /// revive() (its state part): on his feet again (the tree back on), the gun shown and up for half a second. A round
+        /// begins like the first one, whatever he died in: the Godot game's model got up from the floor again, healed on and
+        /// threw once more (Tools/ported_from/body.txt).
         public void Revive(double now)
         {
-            dead = false;
-            ShowWeapon = true;
+            dead = Healing = jumped = false;
+            ShowWeapon = wasFloor = true;
+            loco = Velocity = GVec2.ZERO;
+            speed = crouchAmt = proneAmt = air = gunAir = healAmt = fistsAmt = sprintAmt = 0.0;
+            carry = raiseRate = kick = aimKick = airTime = landLeft = proneUpUntil = nextFlinch = 0.0;
+            raised = fwdSign = pitchScale = kneels = 1.0;
+            lastStance = -1;
+            pendingEquip = null;
             readyUntil = now + 0.5;
+            Tree.DropShots();
             if (!treeActive)
                 Tree.Restart();
             treeActive = true;
@@ -412,7 +432,9 @@ namespace WolfArena.Core.Rules.Character
                 return;
             Weight.Jumped();
             Tree.SeekJump(0.0);
-            air = Math.Max(air, Weight.TakeOff); // (the take-off is short: no slow fade into it; the gun's way is one: gunAir)
+            // (the take-off is short: no slow fade into it, unless he is still on his way up from the floor; the gun's way is
+            // a fade: gunAir)
+            air = Math.Max(air, Weight.TakeOff * Math.Max(1.0 - 2.0 * proneAmt, 0.0));
         }
 
         /// _track_landing(): counts the time off the floor; touching down after a real fall starts the landing dip.
@@ -434,7 +456,8 @@ namespace WolfArena.Core.Rules.Character
         }
 
         /// _stance_clips(): the jump's fall part when the body leaves the ground without a jump; the stand-up from
-        /// prone (faded out early when the fighter moves on, changes stance or raises the gun).
+        /// prone (faded out early when the fighter moves on, changes stance or raises the gun; one who was still on his way
+        /// down goes up again the way he came).
         void StanceClips(Stance stance, bool onFloor, double now)
         {
             if (!treeActive)
@@ -444,7 +467,7 @@ namespace WolfArena.Core.Rules.Character
             if (onFloor)
                 jumped = false;
             wasFloor = onFloor;
-            if (lastStance == (int)Stance.Prone && stance == Stance.Stand && speed < CharacterGait.PRONE_UP_MAX_SPEED)
+            if (lastStance == (int)Stance.Prone && stance == Stance.Stand && speed < CharacterGait.PRONE_UP_MAX_SPEED && proneAmt >= CharacterGait.PRONE_UP_FROM)
             {
                 Tree.ShotScale[CharacterAnimTree.ShotProneUp] = Tree.ClipLength(CharacterAnimTree.ProneUp) / CharacterGait.PRONE_UP_TIME;
                 Tree.Fire(CharacterAnimTree.ShotProneUp);
@@ -452,7 +475,7 @@ namespace WolfArena.Core.Rules.Character
             }
             else if (now < proneUpUntil && (speed > CharacterGait.PRONE_UP_MAX_SPEED || stance != Stance.Stand || GunUp(now)))
             {
-                Tree.FadeOut(CharacterAnimTree.ShotProneUp);
+                Tree.Leave(CharacterAnimTree.ShotProneUp);
                 proneUpUntil = 0.0;
             }
             lastStance = (int)stance;

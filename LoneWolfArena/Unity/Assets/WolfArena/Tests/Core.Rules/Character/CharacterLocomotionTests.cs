@@ -103,6 +103,43 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.M.GunRaised, Is.EqualTo(0.0), "low");
         }
 
+        /// He runs off after a shot: the gun is still up for the next shot of a burst, then it goes low as the sprint's own legs
+        /// come (the chest turns so far in a sprint that the left hand does not reach a gun at the shoulder).
+        [Test]
+        public void ASprintTakesTheGunDownWithIt()
+        {
+            var r = new Rig(true);
+            r.Tick(0f, 4.6f, Stance.Stand, true, 2.0);
+            for (int burst = 0; burst < 3; burst++)
+            {
+                r.M.RaiseGun(r.Now);
+                r.M.Sprint = false;                         // (FIRE stops the sprint, it comes back after the shot)
+                r.Tick(0f, 4.6f, Stance.Stand, true, 0.13);
+                Assert.That(r.M.GunRaised, Is.EqualTo(1.0), "at the shoulder when the bullet leaves");
+                r.M.OnFire(r.Now);
+                r.M.Sprint = true;
+                r.Tick(0f, 5.5f, Stance.Stand, true, 0.18);
+                Assert.That(r.M.GunRaised, Is.EqualTo(1.0), "still up for the next shot");
+            }
+            for (int i = 0; i < 60; i++)
+            {
+                double was = r.M.GunRaised;
+                r.Tick(0f, 5.5f, Stance.Stand, true, Dt);
+                Assert.That(was - r.M.GunRaised, Is.InRange(0.0, 0.125), "down softly");
+                Assert.That(r.M.SprintAmount, Is.LessThan(1.25 - r.M.GunRaised), "the sprint's legs as the gun goes down");
+                if (i == 30)
+                    Assert.That(r.M.GunRaised, Is.LessThan(0.03), "low half a second after it began");
+            }
+            Assert.That(r.M.SprintAmount, Is.EqualTo(1.0));
+            // back to a run, long before READY_HOLD is over: it stays low
+            r.M.Sprint = false;
+            for (int i = 0; i < 60; i++)
+            {
+                r.Tick(0f, 4.6f, Stance.Stand, true, Dt);
+                Assert.That(r.M.GunRaised, Is.LessThan(0.03), "it does not come up again by itself");
+            }
+        }
+
         [Test]
         public void LyingAndGettingUpTheGunStaysUpAndCrouchedOrInTheAirItIsLow()
         {

@@ -204,6 +204,29 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.M.HoldWeight, Is.EqualTo(to.Length > 0 ? 1.0 : 0.0));
         }
 
+        /// A hand has a long way between his fists and a gun on his back, round his side: a sixth of a second there and back.
+        [Test]
+        public void TheHandTakesAsLongToAGunOnHisBackAsFromItToHisFists([Values("weapon_ar", "weapon_sidearm")] string gun, [Values(0.35, 0.75)] double takes)
+        {
+            var r = new Rig("");
+            r.Tick(1.0);
+            Assert.That(r.M.PlaySwap(gun, takes, r.Now), Is.True);
+            r.M.Equip(gun);
+            r.Tick(0.1);
+            Assert.That(r.M.HoldWeight, Is.EqualTo(0.6).Within(1e-9), "to the gun");
+            r.Tick(0.1);
+            Assert.That(r.M.HoldWeight, Is.EqualTo(1.0));
+            r.Tick(1.0);
+            Assert.That(r.M.Work.InHands, Is.True);
+            Assert.That(r.M.PlaySwap("", 0.2, r.Now), Is.False);
+            for (int i = 0; i < 60 && !r.M.TakeDueEquip(r.Now, out _); i++)
+                r.Tick(Dt);
+            r.M.Equip("");
+            double had = r.M.HoldWeight;
+            r.Tick(0.1);
+            Assert.That(had - r.M.HoldWeight, Is.EqualTo(0.6).Within(1e-9), "and to his fists");
+        }
+
         [Test]
         public void AShotAfterAHealBringsTheGunFromTheBackAtOnce()
         {
@@ -343,6 +366,117 @@ namespace WolfArena.Core.Rules.Tests
             r.M.UpdateLocomotion(GVec2.ZERO, Stance.Stand, true, Dt, r.Now, 0.0);
             r.Tree.Process(Dt);
             Assert.That(r.Tree.ClipTime(T.Idle), Is.EqualTo(0.0), "the tree starts over (AnimationTree._set_active)");
+        }
+
+        /// (not the Godot game's: its model got up from the floor again, healed on and threw once more in the next round)
+        [Test]
+        public void ANewRoundBeginsLikeTheFirstOneWhateverHeDiedIn([Values("standing", "lying", "getting up", "crouched", "sprinting",
+            "in the air", "landing", "healing", "loading", "throwing", "changing guns", "hit", "with his fists")] string how)
+        {
+            var r = new Rig("weapon_ar");
+            r.Tick(1.0);
+            switch (how)
+            {
+                case "lying": r.Tick(1.0, Stance.Prone); break;
+                case "getting up": r.Tick(1.0, Stance.Prone); r.Tick(0.2); break;
+                case "crouched": r.Tick(1.0, Stance.Crouch, 1.6f); break;
+                case "sprinting": r.M.Sprint = true; r.Tick(1.0, Stance.Stand, 5.5f); r.M.Sprint = false; break;
+                case "in the air": r.M.OnJump(); Fall(r, 0.35); break;
+                case "landing": r.M.OnJump(); Fall(r, 0.6); r.Tick(0.05); break;
+                case "healing": r.M.PlayHeal(true, r.Now); r.Tick(1.0); break;
+                case "loading": r.M.PlayReload(2.5, r.Now); r.Tick(1.0); break;
+                case "throwing": r.M.PlayThrow(r.Now); r.Tick(0.3); break;
+                case "changing guns": r.M.PlaySwap("weapon_sidearm", 0.5, r.Now); r.Tick(0.1); break;
+                case "hit": r.M.PlayHit(r.Now, -1.0); r.M.OnFire(r.Now); r.Tick(0.05); break;
+                case "with his fists": r.M.Equip(""); r.Tick(1.0); r.M.OnPunch(r.Now); r.Tick(0.1); break;
+            }
+            r.M.Die();
+            r.Tick(3.0);
+            var first = new Rig("weapon_ar") { Now = r.Now };
+            first.M.Setup(first.Now);
+            r.M.Revive(r.Now);
+            r.M.Equip("weapon_ar");
+            Assert.That(r.M.Healing, Is.False);
+            for (int i = 0; i < 90; i++)
+            {
+                r.Tick(Dt);
+                first.Tick(Dt);
+                string at = how + ", picture " + i + ": ";
+                Assert.That(r.M.StandingUp(r.Now), Is.False, at + "on his feet");
+                Assert.That(r.M.ProneAmount, Is.EqualTo(0.0), at + "lying");
+                Assert.That(r.M.CrouchAmount, Is.EqualTo(0.0), at + "crouched");
+                Assert.That(r.M.HealAmount, Is.EqualTo(0.0), at + "healing");
+                Assert.That(r.M.SprintAmount, Is.EqualTo(0.0), at + "sprinting");
+                Assert.That(r.M.LandDip(), Is.EqualTo(0.0), at + "the landing");
+                Assert.That(r.M.GunRaised, Is.EqualTo(first.M.GunRaised).Within(1e-9), at + "the gun");
+                Assert.That(r.M.HoldWeight, Is.EqualTo(first.M.HoldWeight).Within(1e-9), at + "both hands");
+                Assert.That(r.M.PitchScale, Is.EqualTo(first.M.PitchScale).Within(1e-9), at + "the chest and the view");
+                Assert.That(r.M.AimKick, Is.EqualTo(0.0), at + "the kick");
+                for (int l = 0; l < T.LayerCount; l++)
+                    Assert.That(r.Tree.LayerWeight(l), Is.EqualTo(first.Tree.LayerWeight(l)).Within(1e-6f), at + "layer " + l);
+                for (int c = 0; c < T.ClipCount; c++)
+                    if (first.Tree.ClipWeight(c) > 0f || r.Tree.ClipWeight(c) > 0f)
+                    {
+                        Assert.That(r.Tree.ClipWeight(c), Is.EqualTo(first.Tree.ClipWeight(c)).Within(1e-6f), at + T.ClipNames[c]);
+                        Assert.That(r.Tree.ClipTime(c), Is.EqualTo(first.Tree.ClipTime(c)).Within(1e-9), at + T.ClipNames[c] + "'s time");
+                    }
+            }
+
+            static void Fall(Rig r, double seconds)
+            {
+                for (int i = 0; i < (int)Math.Round(seconds / Dt); i++)
+                {
+                    r.M.UpdateLocomotion(new GVec2(0f, 4.6f), Stance.Stand, false, Dt, r.Now, 0.0);
+                    r.Tree.Process(Dt);
+                    r.Now += Dt;
+                }
+            }
+        }
+
+        /// Up again on the way down, FIRE or a step while he gets up: his pose goes on from where it is, whenever that comes.
+        /// (The bent knee he goes down and up over came and went in one picture; the clip that gets him up, cut short while it
+        /// was still coming in, stood there whole in one.)
+        [Test]
+        public void AChangeInTheMiddleOfAnotherGoesOnFromWhereHeIs([Values("up again", "to the crouch", "FIRE as he gets up", "off as he gets up",
+            "FIRE as he gets up from a crawl", "down again", "crouched as he gets up", "FIRE as he goes up again")] string change)
+        {
+            for (int after = 1; after <= 34; after++)
+            {
+                var r = new Rig("weapon_ar");
+                r.Tick(1.0);
+                bool goesDown = change == "up again" || change == "to the crouch" || change == "FIRE as he goes up again";
+                float v = change == "FIRE as he gets up from a crawl" ? 0.7f : 0f;
+                if (!goesDown)
+                    r.Tick(2.0, Stance.Prone, v);
+                Stance stance = goesDown ? Stance.Prone : Stance.Stand;
+                var was = new float[T.ClipCount];
+                double most = 0.0;
+                for (int i = 0; i < 80; i++)
+                {
+                    if (i == after)
+                        switch (change)
+                        {
+                            case "up again": case "FIRE as he goes up again": stance = Stance.Stand; break;
+                            case "to the crouch": case "crouched as he gets up": stance = Stance.Crouch; break;
+                            case "off as he gets up": v = 4.6f; break;
+                            case "down again": stance = Stance.Prone; break;
+                            default: r.M.OnFire(r.Now); break;
+                        }
+                    if (i == after + 5 && change == "FIRE as he goes up again")
+                        r.M.OnFire(r.Now);
+                    r.Tick(Dt, stance, v);
+                    double moved = 0.0;
+                    for (int c = 0; c < T.ClipCount; c++)
+                        if (T.ClipLayer[c] == T.LayerBase)
+                        {
+                            moved += Math.Abs(r.Tree.ClipWeight(c) - was[c]) * 0.5;
+                            was[c] = r.Tree.ClipWeight(c);
+                        }
+                    if (i > 0)
+                        most = Math.Max(most, moved);
+                }
+                Assert.That(most, Is.LessThan(0.2), change + " " + after + " pictures in: the share of his pose that changes in one picture");
+            }
         }
 
         [Test]

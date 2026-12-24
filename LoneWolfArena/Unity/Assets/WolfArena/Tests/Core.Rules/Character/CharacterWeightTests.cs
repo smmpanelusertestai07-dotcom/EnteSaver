@@ -246,6 +246,37 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void GoingDownToTheFloorAllOfItGoesToNothingWithHisWayDownAndNoneOfItJumps()
+        {
+            foreach ((double right, double ahead) in new[] { (0.0, 4.6), (4.6, 0.0), (-3.2, -3.2), (3.2, -3.2) })
+                foreach (double from in new[] { 0.05, 0.12, 1.5 })
+                {
+                    var m = new Man();
+                    m.Run(right, ahead);
+                    m.Tick(from);
+                    double Turned() => Math.Abs(m.W.HipsYaw) + Math.Abs(m.W.ChestYaw);
+                    double Leant() => Math.Abs(m.W.LeanForward) + Math.Abs(m.W.LeanRight) + Math.Abs(m.W.TiltForward) + Math.Abs(m.W.TiltRight);
+                    double hips = m.W.HipsYaw, tilt = m.W.TiltForward, side = m.W.TiltRight, rise = m.W.Rise;
+                    m.Run(right * 0.15, ahead * 0.15);
+                    string who = $"to {right}, {ahead}, down after {from} s";
+                    for (int i = 1; i <= 20; i++)
+                    {
+                        m.Prone = Math.Min(i / 19.2, 1.0);
+                        m.Tick(Dt);
+                        Assert.That(Math.Abs(m.W.HipsYaw - hips), Is.LessThan(7.0 * Degree), who + ": the hips' turn, tick " + i);
+                        Assert.That(Math.Abs(m.W.TiltForward - tilt), Is.LessThan(2.2 * Degree), who + ": the tilt, tick " + i);
+                        Assert.That(Math.Abs(m.W.TiltRight - side), Is.LessThan(2.2 * Degree), who + ": the tilt to the side, tick " + i);
+                        Assert.That(Math.Abs(m.W.Rise - rise), Is.LessThan(0.013), who + ": the hips' height, tick " + i);
+                        hips = m.W.HipsYaw;
+                        tilt = m.W.TiltForward;
+                        side = m.W.TiltRight;
+                        rise = m.W.Rise;
+                    }
+                    Assert.That(Turned() + Leant() + Math.Abs(m.W.Rise), Is.EqualTo(0.0), who + ": what is left of it as he lies");
+                }
+        }
+
+        [Test]
         public void TheWholeBodyGoesToWhereHeCanBeHit()
         {
             var w = new W();

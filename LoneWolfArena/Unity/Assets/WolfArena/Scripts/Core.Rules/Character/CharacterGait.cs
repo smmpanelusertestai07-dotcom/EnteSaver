@@ -21,13 +21,16 @@ namespace WolfArena.Core.Rules.Character
         public const double PRONE_AUTHORED = 0.30;
         public const double SPRINT_AUTHORED = 5.5;      // sprint_fwd's speed: the sprint's time scale is speed / this
         public const double READY_HOLD = 1.35;          // s the gun stays up after a shot (then down across the chest)
+        public const double SPRINT_HOLD = 0.2;          // s it stays up after a shot when he sprints on
         public const double RAISE_TIME = 0.10;          // s from low to the shoulder
         public const double LOWER_TIME = 0.45;          // s from the shoulder down
         public const double JUMP_FALL = 0.55;           // jump_air's fall part: where a walk off an edge starts it
         public const double PRONE_UP_MAX_SPEED = 0.8;   // prone_up plays when getting up slower than this
         public const double PRONE_TIME = 0.32;          // s down to the floor, and up from it in motion
         public const double PRONE_UP_TIME = 0.5;        // s prone_up is drawn in (the clip has 1.0)
+        public const double PRONE_UP_FROM = 0.9;        // he lies, this much of the way down, when prone_up gets him up
         public const double KNEEL = 0.8;                // how far the knees bend on the way down and up
+        public const double KNEEL_FADE = 0.12;          // s in which prone_up takes that over, and gives it back when it is cut short
         public const double FULL_BLEND = 0.6;           // share of the stance's speed at which its cycle has full weight
         public const double LAND_TIME = 0.25;           // s the knees give after a fall
         public const double LAND_MIN_AIR = 0.22;        // s: shorter ones do not count

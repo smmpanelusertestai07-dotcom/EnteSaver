@@ -33,6 +33,8 @@ namespace WolfArena.Core.Rules.Character
         public const double AHEAD_MAX = 0.45;       // rad
         public const double SETTLE = 0.45;          // s after the last turn he puts the feet right
         public const double FADE = 0.06;            // s in which a lifted foot is back on the clip's way
+        const double RUNS = 9.0;                    // m/s, and
+        const double PUT_ON = 0.15;                 // m more in one picture is no run: he was put there, his feet with him
         const double JUMP = 1.2;                    // m in one picture: he is somewhere else
 
         struct Foot
@@ -51,6 +53,7 @@ namespace WolfArena.Core.Rules.Character
         Foot left, right;
         bool have;
         double calm;                                // s since the body turned
+        double lastX, lastZ;                        // the body's middle at the last picture
 
         /// How far the drawn foot is off the clip's: on the floor plane (m), its turn (rad), its height (m).
         public double OffX(int side) => side == 0 ? left.OffX : right.OffX;
@@ -83,6 +86,16 @@ namespace WolfArena.Core.Rules.Character
                 have = true;
                 Put(ref left, l);
                 Put(ref right, r);
+                lastX = x;
+                lastZ = z;
+            }
+            double wentX = x - lastX, wentZ = z - lastZ, most = PUT_ON + RUNS * delta;
+            lastX = x;
+            lastZ = z;
+            if (wentX * wentX + wentZ * wentZ > most * most)
+            {
+                PutOn(ref left, wentX, wentZ);
+                PutOn(ref right, wentX, wentZ);
             }
             Went(ref left, l);
             Went(ref right, r);
@@ -110,6 +123,15 @@ namespace WolfArena.Core.Rules.Character
             f.LastYaw = c.Yaw;
         }
 
+        // (where another phone's man is shown goes on in one picture when his room's word came late)
+        static void PutOn(ref Foot f, double x, double z)
+        {
+            f.X += x;
+            f.Z += z;
+            f.LastX += x;
+            f.LastZ += z;
+        }
+
         static void Went(ref Foot f, in FootInClip c)
         {
             f.WentX = c.X - f.LastX;
@@ -123,9 +145,15 @@ namespace WolfArena.Core.Rules.Character
 
         void One(ref Foot f, in Foot other, in FootInClip c, double x, double z, bool stands, double turn, bool onFloor, double delta)
         {
+            if (f.Step > 0.0 && !onFloor)
+            {
+                // (he jumps or lies down in the middle of a step: from where the foot is back on the clip's way)
+                f.Step = 0.0;
+                f.Down = f.Quick = false;
+            }
             if (f.Step > 0.0)
             {
-                if (!f.Quick && !stands && onFloor)
+                if (!f.Quick && !stands)
                 {
                     // (he runs off in the middle of a step on the spot: from where the foot is on, to the clip's)
                     double high = Math.Max(f.Lift, STEP_LIFT);
@@ -138,7 +166,7 @@ namespace WolfArena.Core.Rules.Character
                 f.OffZ = f.FromZ + (f.AheadZ - f.FromZ) * way;
                 f.OffYaw = f.FromYaw + (f.AheadYaw - f.FromYaw) * way;
                 f.Lift = (f.Quick ? f.High : STEP_LIFT) * Math.Sin(Math.PI * k);
-                if (k < 1.0 && (stands || f.Quick) && onFloor)
+                if (k < 1.0)
                     return;
                 f.Step = 0.0;
                 f.Down = f.Quick = false;

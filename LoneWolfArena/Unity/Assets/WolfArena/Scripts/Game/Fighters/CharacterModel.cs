@@ -408,7 +408,8 @@ namespace WolfArena.Game
             Locomotion.Sprint = sprint;
             Locomotion.Aiming = aiming;
             Locomotion.StridePhase = StridePhase();
-            Locomotion.UpdateLocomotion(v, stance, onFloor, delta, now, GodotYaw());
+            v = AsDrawn(v, delta, out double yaw);
+            Locomotion.UpdateLocomotion(v, stance, onFloor, delta, now, yaw);
             if (!Locomotion.Dead && weapon != null && Locomotion.HasWeapon)
                 weaponShown = Locomotion.GunShown();         // weapon_node.visible
         }
@@ -445,7 +446,7 @@ namespace WolfArena.Game
         {
             if (footL == null || footR == null)
                 return 0.5;
-            float d = Vector3.Dot(footL.position - footR.position, transform.forward);
+            float d = Vector3.Dot(footL.position - footR.position, Stands * Vector3.forward);
             return Math.Min(Math.Max(0.5 + d / 1.1, 0.0), 1.0);     // the long run stride spreads the feet up to ~0.55 m
         }
 
@@ -528,6 +529,8 @@ namespace WolfArena.Game
         public void UpdateSkeleton()
         {
             FixToes();
+            OverLastThrow();
+            LieOnFloor();
             CarryWeight();
             if (falling)
                 FallDown(poseDelta);
@@ -542,7 +545,11 @@ namespace WolfArena.Game
             KickFrame();
             HoldGun();
             if (!falling)
+            {
                 HealHands();
+                KeepElbows();
+                ArmsOffFloor();
+            }
             if (ShouldersIn > 0f)
                 PagePose();
             OnSkeletonUpdated();

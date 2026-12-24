@@ -128,7 +128,7 @@ namespace WolfArena.Core.Rules.Character
         // filter groups (Tracks bits): none (full body) for the landing and the stand-up, the left arm for pump
         static readonly int[] ShotMask = { 0, 0, MaskUpper, MaskUpper, MaskArmOnly, MaskUpper, MaskUpper, MaskUpper, MaskUpper };
 
-        const int RequestNone = 0, RequestFire = 1, RequestAbort = 2, RequestFadeOut = 3;
+        const int RequestNone = 0, RequestFire = 1, RequestAbort = 2, RequestFadeOut = 3, RequestLeave = 4;
 
         // ---------------------------------------------------------------- parameters (the tree's, by Godot name)
 
@@ -208,12 +208,28 @@ namespace WolfArena.Core.Rules.Character
         /// parameters/<shot>_shot/request = ONE_SHOT_REQUEST_FADE_OUT.
         public void FadeOut(int shot) => request[shot] = RequestFadeOut;
 
+        /// FadeOut from as far in as the shot has come. (Godot's begins at the whole of it: one that was still coming in stood
+        /// there whole in one picture.)
+        public void Leave(int shot) => request[shot] = RequestLeave;
+
         /// parameters/jump_seek/seek_request.
         public void SeekJump(double seconds) => jumpSeek = seconds;
 
         /// tree.active = true after a clip outside the tree (revive): AnimationTree._set_active starts it again, so its
         /// next process seeks every clip to its start, as the first one does.
         public void Restart() => started = false;
+
+        /// No one-shot plays or is asked for any more (a new round: one that a death broke off would start over with the tree).
+        public void DropShots()
+        {
+            for (int s = 0; s < ShotCount; s++)
+            {
+                request[s] = RequestNone;
+                active[s] = internalActive[s] = false;
+                fadeInRemaining[s] = fadeOutRemaining[s] = 0.0;
+            }
+            jumpSeek = -1.0;
+        }
 
         /// parameters/<shot>_shot/active: the shot plays (fading out too).
         public bool ShotActive(int shot) => active[shot];
@@ -321,12 +337,12 @@ namespace WolfArena.Core.Rules.Character
                 fadeOutRemaining[s] = 0.0;
                 isShooting = false;
             }
-            else if (req == RequestFadeOut && !isFadingOut)
+            else if ((req == RequestFadeOut || req == RequestLeave) && !isFadingOut)
             {
                 if (curActive)
                 {
                     isFadingOut = true;
-                    fadeOutRem = fadeOut;
+                    fadeOutRem = req == RequestLeave ? fadeOut * (1.0 - fadeInRem / fadeIn) : fadeOut;
                     fadeInRem = 0.0;
                 }
                 else
