@@ -198,6 +198,34 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(g.On, Is.False, "a shot ends it too");
         }
 
+        /// (a revolver's muzzle, up for the empty rounds to fall out, was level in one picture)
+        [TestCaseSource(nameof(Models))]
+        public void GivenUpAtAnyMomentItGoesBackFromWhereItIs(string model)
+        {
+            for (double at = 0.1; at < 2.4; at += 0.1)
+            {
+                GunLoading g = Begun(model, 2.5, out _);
+                double t = 0.0;
+                float left = 0f, down = 0f, roll = 0f;
+                for (; t < at; t += Dt)
+                    Go();
+                g.Stop();
+                for (int i = 0; i < 12; i++, t += Dt)
+                    Go();
+                Assert.That(g.Placed, Is.EqualTo(0.0));
+
+                void Go()
+                {
+                    g.Step(Dt, t, true);
+                    GunPlace m = g.Moves(t);
+                    float k = (float)g.Placed;
+                    Assert.That(Math.Abs(m.Left * k - left) + Math.Abs(m.Down * k - down) + Math.Abs(m.Roll * k - roll), Is.LessThan(12f),
+                        $"given up at {at:0.0} s, {t:0.00} s: degrees the gun turns in one picture");
+                    (left, down, roll) = (m.Left * k, m.Down * k, m.Roll * k);
+                }
+            }
+        }
+
         [Test]
         public void AThrowInItsMiddleTakesTheGunBackAndItGoesOnAfterwards()
         {
