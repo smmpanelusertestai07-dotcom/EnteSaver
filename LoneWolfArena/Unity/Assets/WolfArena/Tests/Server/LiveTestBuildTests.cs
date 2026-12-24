@@ -83,6 +83,7 @@ namespace WolfArena.Server.Tests
             StringAssert.Contains("paid challenge", LiveTestBuild.TicketRefusal(Ask("tid", "0123456789abcdef")));
         }
 
+        [TestCase("POST", "/v1/adult")]
         [TestCase("POST", "/v1/buy")]
         [TestCase("GET", "/v1/buy/WA0123456789ABCDEF01234567")]
         [TestCase("GET", "/v1/pay/done")]

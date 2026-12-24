@@ -1,8 +1,9 @@
 // Not in Godot (Tools/ported_from/gap_doors.txt): what this phone keeps about the account that plays on it, for the time the server
-// has not answered yet (a start without the net, the seconds before the first answer): whether it owns diamonds. One small file
-// (KEPT_PATH: {id, diamonds}) for one account: another account on this phone starts from nothing, and DELETE MY DATA takes it along.
-// It is read from the disk once and held; it is written when something in it changes. The server's switches are never in it (a part
-// may have been switched off since: ServerApi.Config.cs SettingsKnown), nor any count or name.
+// has not answered yet (a start without the net, the seconds before the first answer): whether it owns diamonds; and what it is asked
+// once: that its player is 18 or older (ServerApi.Adult.cs). One small file (KEPT_PATH: {id, diamonds, adult}) for one account:
+// another account on this phone starts from nothing, and DELETE MY DATA takes it along. It is read from the disk once and held; it is
+// written when something in it changes. The server's switches are never in it (a part may have been switched off since:
+// ServerApi.Config.cs SettingsKnown), nor any count or name.
 using System.Collections.Generic;
 using WolfArena.Core;
 
@@ -13,7 +14,9 @@ namespace WolfArena.Server
         public const string KEPT_PATH = "user://server_account.json";
         /// Its keys beside "id": the account owned diamonds when the server last said its wallets.
         internal const string KEPT_DIAMONDS = "diamonds";
-        static readonly string[] KEPT_KEYS = { KEPT_DIAMONDS };
+        /// .. its player said that he is 18 or older, and the server took it (SayAdult).
+        internal const string KEPT_ADULT = "adult";
+        static readonly string[] KEPT_KEYS = { KEPT_DIAMONDS, KEPT_ADULT };
 
         GDict kept;                                  // the file as this run knows it (null: not read yet), and whose it is
         string keptOf = "";

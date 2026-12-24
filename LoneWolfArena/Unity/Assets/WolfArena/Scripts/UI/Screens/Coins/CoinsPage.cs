@@ -413,7 +413,9 @@ namespace WolfArena.UI
                 if (Api.ClosedWhy(what) != "")
                     ClosedNotice(frame, what, () => Open(frame, PageFocus));
                 else if (gem)
-                    CoinsWithdraw.Open(frame);
+                    CoinsAdult.Before(frame, what, () => CoinsWithdraw.Open(frame), () => Open(frame, PageFocus));
+                else if (Api.AsksAdult())
+                    CoinsAdult.Ask(frame, what, () => OpenAtPacks(frame), () => Open(frame, PageFocus));
                 else
                     ScrollTo(col, "CoinsAddHead");
             };
@@ -421,18 +423,35 @@ namespace WolfArena.UI
             return p;
         }
 
-        /// <summary>ADD COINS' tap: the page scrolls to the packs' head (a 0.25 s tween of scroll_vertical).</summary>
+        /// <summary>ADD COINS' tap after the question ARE YOU 18 OR OLDER? (CoinsAdult; not in Godot): the page again, at the packs.</summary>
+        static void OpenAtPacks(IPopupFrame frame)
+        {
+            Open(frame, PageFocus);
+            if (frame.Modal?.Q<UiBox>("CoinsPage") is UiBox col)
+                ScrollTo(col, "CoinsAddHead");
+        }
+
+        /// <summary>ADD COINS' tap: the page scrolls to the packs' head (a 0.25 s tween of scroll_vertical). A page that opened just now
+        /// is waited for until it is laid out (OpenAtPacks), and the head is the one the page has now (Follow.Fill makes it new).</summary>
         static void ScrollTo(UiBox col, string nodeName)
         {
-            VisualElement head = UiKit.Child(col, nodeName);
             UiScroll sc = col.GetFirstAncestorOfType<UiScroll>();
-            if (head == null || sc == null)
+            if (sc == null || UiKit.Child(col, nodeName) == null)
                 return;
-            float from = sc.ScrollVertical, to = (int)head.layout.y;
-            long t0 = UiTime.TicksMs;
+            float from = sc.ScrollVertical, to = float.NaN;
+            long t0 = 0;
             IVisualElementScheduledItem item = null;
             item = sc.schedule.Execute(() =>
             {
+                Rect head = UiKit.Child(col, nodeName)?.layout ?? Rect.zero;
+                if (!float.IsNaN(head.height))
+                {
+                    if (float.IsNaN(to))
+                        t0 = UiTime.TicksMs;
+                    to = (int)head.y;
+                }
+                if (float.IsNaN(to))
+                    return;
                 float k = Mathf.Clamp01((UiTime.TicksMs - t0) / 250f);
                 sc.ScrollVertical = Mathf.Lerp(from, to, k);
                 if (k >= 1f)

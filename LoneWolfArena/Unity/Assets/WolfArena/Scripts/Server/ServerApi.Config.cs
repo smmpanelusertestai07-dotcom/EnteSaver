@@ -123,6 +123,8 @@ namespace WolfArena.Server
             long bought = CleanInt(c.Get("withdraw_min_bought"), 0, AMOUNT_MAX, -1);
             if (bought >= 0)
                 output["withdraw_min_bought"] = bought;      // (WithdrawMinBought: not known without it)
+            if (c.Get("adult_only") is bool only && only)
+                output["adult_only"] = true;                 // (AdultOnly: false without it)
             return output;
         }
 

@@ -136,6 +136,9 @@ namespace WolfArena.UI.Tests
         /// <summary>W03's switch (RoomsHooks.PaidShown): false hides the paid rooms.</summary>
         public bool PaidOn = true;
         public bool PaidShown() => PaidOn;
+        /// <summary>The player has not said yet that he is 18 or older, and has to.</summary>
+        public bool AdultAsked;
+        public bool AsksAdult() => AdultAsked;
         public bool Update;
         public bool UpdateNeeded() => Update;
         public bool Reachable() => Reach;
@@ -257,7 +260,7 @@ namespace WolfArena.UI.Tests
     sealed class RecordingView : IRoomsView
     {
         public List<string> Log = new List<string>();
-        public Action LastOk, LastCancel, LastThen, LastBack;
+        public Action LastOk, LastCancel, LastThen, LastBack, LastYes, LastNo;
         public GDict LastPc;
         public void Note(string text) => Log.Add("note:" + text);
         public bool Asking { get; set; }
@@ -268,6 +271,13 @@ namespace WolfArena.UI.Tests
             Log.Add("fee:" + GV.Int(pc.Get("fee", 0L)));
             LastOk = ok;
             LastCancel = cancel;
+        }
+
+        public void AskAdult(Action yes, Action no)
+        {
+            Log.Add("adult");
+            LastYes = yes;
+            LastNo = no;
         }
 
         public void NotEnough(long need, Action back) => Log.Add("notenough:" + need);
@@ -767,7 +777,7 @@ namespace WolfArena.UI.Tests
 
         /// <summary>The server's answers Godot has no words for (Tools/ported_from/gap_money.txt): each says on the page what it is,
         /// with what the answer adds (until when a ban goes, which team size is off); none is SERVER NOT REACHABLE, none closes the
-        /// paid rooms for it, and the call is not made again by itself.</summary>
+        /// paid rooms for it, and the call is not made again by itself. (403 "adult" asks a question instead: AdultRoomsTests.)</summary>
         [Test]
         public void Every_No_To_A_Paid_Room_Says_What_It_Is()
         {
@@ -786,7 +796,6 @@ namespace WolfArena.UI.Tests
 
             Pay(Refused(403, "kicked"), "THE HOST REMOVED YOU FROM THIS ROOM");
             Pay(Refused(403, "banned", "until", 1766491200L, "level", 1L), "YOUR ACCOUNT CANNOT PLAY ONLINE MATCHES UNTIL 23 DEC 2025  ·  17:30 IST.");
-            Pay(Refused(403, "adult", "what", "paid", "msg", "x"), "PAID ROOMS, BUYING AND WITHDRAWING ARE FOR PLAYERS 18 OR OLDER");
             Pay(Refused(409, "clock"), "THIS PHONE'S DATE AND TIME ARE WRONG: SET THEM TO AUTOMATIC, THEN TRY AGAIN");
             Pay(Refused(403, "integrity"), "INSTALL THE GAME FROM ITS OFFICIAL PAGE: THIS COPY CANNOT PLAY ONLINE");
             Pay(Refused(429, "slow", "what", "paid_rooms"), "TOO MANY PAID ROOMS TODAY: TRY AGAIN TOMORROW");

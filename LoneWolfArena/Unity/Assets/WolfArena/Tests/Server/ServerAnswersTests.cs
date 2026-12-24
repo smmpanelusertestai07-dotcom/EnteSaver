@@ -32,7 +32,7 @@ namespace WolfArena.Server.Tests
         {
             Assert.That(ServerApi.ErrText("kicked"), Is.EqualTo("THE HOST REMOVED YOU FROM THIS ROOM"));
             Assert.That(ServerApi.ErrText("match_off"), Is.EqualTo("THE MATCH SERVER IS OFF: NO FEE WAS TAKEN, TRY AGAIN IN A MINUTE"));
-            Assert.That(ServerApi.ErrText("adult"), Is.EqualTo("PAID ROOMS, BUYING AND WITHDRAWING ARE FOR PLAYERS 18 OR OLDER"));
+            Assert.That(ServerApi.ErrText("adult"), Is.EqualTo("ONLY FOR PLAYERS OF 18 OR OLDER"));
             Assert.That(ServerApi.ErrText("update"), Is.EqualTo("UPDATE THE GAME TO PLAY PAID ROOMS"));
             Assert.That(ServerApi.ErrText("name"), Is.EqualTo("THIS NAME IS NOT TAKEN: CHOOSE ANOTHER ONE"));
             Assert.That(ServerApi.ErrText("clock"), Is.EqualTo("THIS PHONE'S DATE AND TIME ARE WRONG: SET THEM TO AUTOMATIC, THEN TRY AGAIN"));

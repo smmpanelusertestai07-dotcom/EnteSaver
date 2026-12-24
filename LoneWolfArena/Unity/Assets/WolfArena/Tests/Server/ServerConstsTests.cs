@@ -27,12 +27,13 @@ namespace WolfArena.Server.Tests
         /// (ServerApi.Seat.cs; PAID_AGAIN_TEXT, PAID_MATCH_TITLE, PAID_ROOM_TEXT and PAID_WAIT_TEXT are Godot's, newer than the pin),
         /// KICK in a paid room (ServerApi.Kick.cs):
         /// Tools/ported_from/gap_money.txt. The money parts before the first answer and what the phone keeps for them
-        /// (ServerApi.Config.cs, ServerApi.Kept.cs), a phone no account is made for (ServerApi.NoAccount.cs): gap_doors.txt.
+        /// (ServerApi.Config.cs, ServerApi.Kept.cs), a phone no account is made for (ServerApi.NoAccount.cs), the question ARE YOU
+        /// 18 OR OLDER? (ServerApi.Adult.cs): gap_doors.txt.
         static readonly string[] UNITY_ONLY = { "REPORTS_SEND_PATH", "REPORTS_PATH", "APP", "OTHER_APP", "OTHER_APP_TEXT",
             "DAY_CAP_ERR", "DAY_CAP_TEXT", "MORE_ERR_TEXT", "BANNED_UNTIL", "BANNED_FOR_GOOD", "SIZE_OFF_TEXT", "ROOMS_DAY_TEXT",
             "RESTORED_WAIT_FMT", "PAID_SIZES", "SEAT_S", "CALL_OFF_GAP_S", "CALL_OFF_TRIES", "PAID_AGAIN_TEXT",
             "PAID_MATCH_TITLE", "PAID_ROOM_TEXT", "PAID_WAIT_TEXT", "KICK_GAP_S", "REMOVED_FMT", "ROOM_OFF_FMT", "MY_ROOM_OFF_FMT",
-            "MONEY_PARTS", "KEPT_PATH", "CROWDED_TEXT", "CROWDED_RETRY_S", "CROWDED_SOON_S" };
+            "MONEY_PARTS", "KEPT_PATH", "CROWDED_TEXT", "CROWDED_RETRY_S", "CROWDED_SOON_S", "ADULT_PATH", "ADULT_ERR", "ADULT_TEXT" };
 
         [Test]
         public void EveryConstIsGodots()

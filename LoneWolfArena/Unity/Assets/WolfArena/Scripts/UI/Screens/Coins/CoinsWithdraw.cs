@@ -309,6 +309,11 @@ namespace WolfArena.UI
                 go.Disabled = false;
                 if (!r.Ok)
                 {
+                    if (r.Err == ServerApi.ADULT_ERR)                   // (not in Godot: CoinsAdult; the request was confirmed already)
+                    {
+                        CoinsAdult.Ask(frame, "withdraw", () => Send(frame, upi, amount), () => Open(frame, upi));
+                        return;
+                    }
                     if (ServerApi.SaysClosed(r.Err, r.Data))
                     {
                         Open(frame, upi);                               // (the page says why now: NOT AVAILABLE RIGHT NOW)

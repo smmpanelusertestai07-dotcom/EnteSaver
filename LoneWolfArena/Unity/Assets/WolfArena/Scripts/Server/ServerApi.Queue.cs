@@ -462,6 +462,8 @@ namespace WolfArena.Server
                     ClosedNow(true, CleanText(data.Get("msg"), CFG_TEXT_MAX), "");
                 else if (!ok && code == 403 && err == "off")
                     ClosedNow(false, "", SaysClosed(err, data) ? Said(data, "what") : "");   // (a size, or this account alone: nothing switched off)
+                else if (!ok && code == 403 && err == ADULT_ERR)
+                    AdultMissing();
                 else if (!ok && code == 400 && err == "bad" && Has(CFG_BAD_PATHS, job.Path))
                     CfgSoon();                       // (a fee, pack or amount the owner may have taken away)
                 Answer(job, ok, data, ok ? "" : (err != "" ? err : (DayCapped ? DAY_CAP_ERR : "net")), code);

@@ -95,6 +95,23 @@ namespace WolfArena.Server
         /// The COINS card's line while no money part shows: what the coins are for (FOR ENTRY FEES) names one.
         public const string COINS_SAFE = "SAFE ON THE GAME'S SERVER";
 
+        // ------------------------------------------------------------------ ARE YOU 18 OR OLDER? (not in Godot: gap_doors.txt)
+
+        public const string ADULT_ASK = "ARE YOU 18 OR OLDER?";
+        public const string ADULT_YES = "YES";
+        public const string ADULT_NO = "NO";
+
+        /// Why it is asked, by what the player is about to do (`what`: the server's "buy", "withdraw" or "paid"); nothing in it speaks
+        /// for either answer.
+        public static string AdultWhy(string what) =>
+            (what == "buy" ? "Adding coins is" : what == "withdraw" ? "Withdrawing is" : "Rooms with an entry fee are")
+            + " only for players of 18 or older. The rest of the game is open to you either way.";
+
+        /// YES could not be told to the server: why, and that nothing is kept.
+        public static string AdultNoAnswer(string err, GDict data) => string.IsNullOrEmpty(err) || err == "net" ? ADULT_NOT_SENT : ServerApi.ErrText(err, data);
+
+        public const string ADULT_NOT_SENT = "SERVER NOT REACHABLE: YOUR ANSWER IS NOT KEPT. TRY AGAIN, OR LATER.";
+
         // ------------------------------------------------------------------ lobby_coins.gd
 
         /// OFF_BOTH: adding coins and withdrawals both switched off, in one sentence.

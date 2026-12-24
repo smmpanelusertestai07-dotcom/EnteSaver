@@ -18,7 +18,11 @@ namespace WolfArena.UI.Tests
         const float LARGER = 1.3f;
 
         /// The pages of the tour it reads.
-        static readonly string[] LOBBY_PAGES = { "RESTORE", "YOUR NEW CODE", "COINS, moved to another phone" };
+        static readonly string[] LOBBY_PAGES =
+        {
+            "RESTORE", "YOUR NEW CODE", "COINS, moved to another phone",
+            "ARE YOU 18 OR OLDER, buy", "ARE YOU 18 OR OLDER, withdraw", "ARE YOU 18 OR OLDER, paid", "ARE YOU 18 OR OLDER, no answer",
+        };
         static readonly string[] SETTINGS_PAGES = { "SETTINGS code", "SETTINGS delete, moved to another phone" };
 
         /// Every text under `root` LARGER times its size, once (`larger`: those that are already, a popup the tour looks at again), and

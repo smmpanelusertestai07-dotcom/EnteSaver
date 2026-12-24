@@ -1,7 +1,10 @@
 # The doors' lane (23 Dec: what the phone shows of the money parts before the server has spoken, and the words and questions around
 # them): "<path> <pin> <the file's last commit at the pin>", then what of it is touched here and where. The pin is main when the
 # lane began. The rest of each file is its own lane's (server.txt, gap_money.txt, gap_keep.txt).
-scripts/lobby_coins.gd e54f2ce2 45b75c41   _wallets (the line of an account that moved) and _account (the line at RESTORE COINS): Scripts/Server/Coins/CoinsTexts.cs MOVED_TEXT, CONTACT, RESTORE_LINE; restore_popup's text (RestoreText), a code's lines (NEVER_ASKED); the words of the COINS pages while no money part shows: CoinsTexts.Said. PillFx._on_full: Scripts/UI/Screens/Coins/CoinsPopups.cs FullNotice, BareLobby.
+scripts/lobby_coins.gd e54f2ce2 45b75c41   _wallets (the line of an account that moved) and _account (the line at RESTORE COINS): Scripts/Server/Coins/CoinsTexts.cs MOVED_TEXT, CONTACT, RESTORE_LINE; restore_popup's text (RestoreText), a code's lines (NEVER_ASKED); the words of the COINS pages while no money part shows: CoinsTexts.Said. PillFx._on_full: Scripts/UI/Screens/Coins/CoinsPopups.cs FullNotice, BareLobby. _wallet_card's buttons and _send_withdraw (the question before them): CoinsPage.cs WalletCard, OpenAtPacks, CoinsWithdraw.cs Send, CoinsAdult.cs.
+scripts/lobby_buy.gd e54f2ce2 db283b93   start (the question before the order): Scripts/UI/Screens/Coins/CoinsBuy.cs Start, Order, CoinsAdult.cs.
+scripts/lobby_friends.gd e54f2ce2 c3824e5c   _pay_entry, create_room, _create_paid (the question before them): Scripts/UI/Screens/Rooms/RoomsFlow.cs PayEntry, PayAgreed, AskedAdult, CreateRoom, CreateAgain, CreatePaid, RoomsHost.cs EnvFor.
+scripts/room_page.gd e54f2ce2 c3824e5c   INVITE ALL ONLINE's and start_paid's refusal (the question): Scripts/UI/Screens/Rooms/RoomsScreen.Room.cs OnInviteAll, RoomsFlow.cs Start.
 scripts/server_api.gd e54f2ce2 988a3446   fetch_config, set_cfg, feature: Scripts/Server/ServerApi.Config.cs FetchConfig, SetCfg, Feature, SettingsKnown; UPDATE_TEXT: ServerApi.cs; hello, _hello_done, _process, request (an account the server does not make): ServerApi.NoAccount.cs, ServerApi.Account.cs, ServerApi.Queue.cs.
 scripts/room_list.gd e54f2ce2 65f9cbc1   paid_empty: Scripts/Server/RoomTexts.cs PaidEmptyText, PAID_NO_ACCOUNT.
 scripts/cloud.gd e54f2ce2 2e3ed582   offline_line, _process: Scripts/Net.Protocol/Cloud/Cloud.Connection.cs OfflineLine, Process.
@@ -56,3 +59,17 @@ Where this port differs, and why:
     call that waited behind the hello that was refused is answered with the reason, for a full server too (Godot sent it without an
     account). Tests: Tests/Server/NoAccountTests.cs, Tests/UI/Coins/NoAccountCoinsPagesTests.cs, CloudConnectionTests
     ManyNewPlayersOnTheNetwork_TheLineSaysSoAndTheLinkOpensOnceTheAccountIsMade.
+  ARE YOU 18 OR OLDER   buying coins, the rooms with an entry fee and withdrawals are for players of 18 or older where the owner says
+    so (the server's setting adult_only, kept by ServerApi.CleanCfg under that key only when the server says it is on; off as built
+    in, and then nothing here is ever seen). Godot knows no such question. Here it comes once for an account, before the first of
+    them: a pack's BUY, ADD COINS, WITHDRAW, TRY AGAIN after a payment, a paid room's JOIN from the list, an invitation or a typed
+    room ID, its fee paid in the room, and CREATE PAID (UI's CoinsAdult; RoomsFlow through RoomsEnv.AskAdult). YES is told to the
+    server (POST /v1/adult) and then the player is where he wanted to go, with no second tap; the phone keeps that this account
+    said it (ServerApi.Kept.cs: gone with another account and DELETE MY DATA). NO, the X and the phone's back go back: nothing is
+    sent or kept and it is asked again the next time. Without the server's answer the popup says that nothing is kept, and YES can
+    be tapped again. No date of birth is asked, the two buttons are equal, and the words speak for neither. The server has the last
+    word: a call it refuses for want of a YES (403 "adult": a purchase, a withdrawal, a paid room's CREATE, JOIN, START and INVITE
+    ALL) brings the question whatever the phone keeps, and YES then sends that call again; where the page that asked is gone its
+    words are said instead (ServerApi.ADULT_TEXT). Tests: Tests/Server/AdultTests.cs, Tests/UI/Coins/AdultCoinsPagesTests.cs,
+    Tests/UI/AdultRoomsTests.cs, RoomsHostTests APaidRoomAsksForEighteenFirstInTheLobbysFrame and
+    InviteAllAsksForEighteenWhenTheServerDoes, LargeLettersPageTextTests.

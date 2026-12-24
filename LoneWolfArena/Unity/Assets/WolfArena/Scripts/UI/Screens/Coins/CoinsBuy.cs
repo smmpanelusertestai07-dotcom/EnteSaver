@@ -29,14 +29,24 @@ namespace WolfArena.UI
 
         static ServerApi Api => Services.TryGet(out ServerApi api) ? api : null;
 
-        /// <summary>start: a pack's tap: CREATING ORDER... over the COINS page, then the PAY page (or why not; a
-        /// maintenance or adding coins switched off: NOT AVAILABLE RIGHT NOW and why).</summary>
+        /// <summary>start: a pack's tap (and TRY AGAIN's): the order made (Order). Not as Godot: ARE YOU 18 OR OLDER? before it,
+        /// where the owner has it asked and the player has not said yes yet (CoinsAdult).</summary>
         public static void Start(IPopupFrame frame, string packId)
         {
             ServerApi api = Api;
             if (api == null || api.PackOf(packId).IsEmpty())
                 return;
             UiKit.Play("ui_click", -4.0);
+            CoinsAdult.Before(frame, "buy", () => Order(frame, packId), () => CoinsPage.Open(frame));
+        }
+
+        /// <summary>start's order: CREATING ORDER... over the COINS page, then the PAY page (or why not; a maintenance or adding coins
+        /// switched off: NOT AVAILABLE RIGHT NOW and why; for players of 18 or older only: the question).</summary>
+        static void Order(IPopupFrame frame, string packId)
+        {
+            ServerApi api = Api;
+            if (api == null)
+                return;
             UiBox v = frame.OpenModal(CoinsTexts.BUY_TITLE, 560f);
             frame.OnBack = () => CoinsPage.Open(frame);
             var row = new UiBox(false);
@@ -58,6 +68,8 @@ namespace WolfArena.UI
                     return;                          // (the player went back meanwhile: the order is the last one)
                 if (r.Ok)
                     OpenPay(frame, r.Data);
+                else if (r.Err == ServerApi.ADULT_ERR)
+                    CoinsAdult.Ask(frame, "buy", () => Order(frame, packId), () => CoinsPage.Open(frame));
                 else if (ServerApi.SaysClosed(r.Err, r.Data))
                     CoinsPage.ClosedNotice(frame, "buy", () => CoinsPage.Open(frame));
                 else

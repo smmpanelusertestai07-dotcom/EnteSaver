@@ -126,6 +126,12 @@ namespace WolfArena.UI.Tests
                 done(new HttpResp { Code = 403, Body = new UTF8Encoding(false).GetBytes("{\"ok\":false,\"err\":\"closed\"}") });
         }
 
+        /// A server that cannot be reached: no call gets an answer.
+        sealed class DeadHttp : IHttp
+        {
+            public void Send(HttpReq req, Action<HttpResp> done) => done(new HttpResp { Result = 2 });
+        }
+
         /// PLAY WITHOUT INTERNET on a phone that is on no Wi-Fi: no socket opens. `Says`: what the phone says of its
         /// networks (LanAddresses.HINT_VPN, HINT_MOBILE).
         sealed class NoLan : ILanNet, ILanPhone, ILanGame
@@ -379,6 +385,13 @@ namespace WolfArena.UI.Tests
                 Assert.That(api.Closed && !api.AccountBlocked, Is.True, "this phone's coins are on another one");
                 Popup("COINS, moved to another phone", () => CoinsPage.Open(frame));
                 Assert.That(frame.Modal.Q("CoinsRecovery"), Is.Null, "its code is used up: none to write down");
+                api = new ServerApi(new DeadHttp(), services.Clock, services.Files, null, services.Log) { Cloud = new KeyedPhone() };
+                Services.Register(api);
+                api.SetCfg(Cfg(new GDict()));
+                foreach (string what in new[] { "buy", "withdraw", "paid" })
+                    Money("ARE YOU 18 OR OLDER, " + what, () => CoinsAdult.Ask(frame, what, () => { }, () => { }));
+                Money("ARE YOU 18 OR OLDER, no answer", () => frame.Modal.Q<UiButton>("AdultYes").EmitPressed());
+                Assert.That(MoneyOff || frame.Modal.Q<Label>("AdultNote").text == CoinsTexts.ADULT_NOT_SENT, Is.True, "YES did not reach the server");
 
                 // lobby_lan.gd: the window's steps, for the host and for the one who joins
                 services.Game.Profile["name"] = WIDE;

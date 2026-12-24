@@ -47,7 +47,7 @@ namespace WolfArena.Server
         };
 
         // what is money's (each path and everything under it): never sent, whatever the world says
-        static readonly string[] Money = { "/v1/buy", "/v1/tx", "/v1/withdraw", "/v1/gift", "/v1/recover", "/v1/recovery", "/v1/pay", "/v1/t" };
+        static readonly string[] Money = { "/v1/buy", "/v1/tx", "/v1/withdraw", "/v1/gift", "/v1/recover", "/v1/recovery", "/v1/pay", "/v1/t", "/v1/adult" };
 
         /// <summary>
         /// Whether such a build sends this call at all (its method and its path from /v1 on, any query aside), compared
@@ -57,7 +57,7 @@ namespace WolfArena.Server
             method != null && path != null && Calls.Contains(method + " " + WithoutQuery(path));
 
         /// <summary>Whether a path (any query aside) is one of the money's: buying, the ledger, withdrawing, gifts, the
-        /// recovery code, paid rooms and challenges.</summary>
+        /// recovery code, paid rooms and challenges, and the question before them (ServerApi.ADULT_PATH).</summary>
         public static bool IsMoneyPath(string path)
         {
             string p = WithoutQuery(path ?? "");
