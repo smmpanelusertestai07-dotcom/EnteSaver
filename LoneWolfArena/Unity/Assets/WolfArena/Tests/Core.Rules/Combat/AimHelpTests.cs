@@ -747,6 +747,34 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void ASightThatOpensWhileFiringKeepsTheSpotOnHim()
+        {
+            foreach (double rate in Rates)
+                foreach (double y in new[] { Enemy.Head, 0.7 })         // his head; his thigh
+                {
+                    var s = new Stand(rate);
+                    Enemy m = s.Add(0.0, 10.0);
+                    s.AimAt(0.0, y, 10.0);
+                    s.Fire(true);
+                    s.Picture();
+                    for (double t = 0.0; t < 0.6 - 1e-9; t += s.Dt)
+                    {
+                        m.X += 3.0 * s.Dt;          // he walks, the crosshair a little behind him
+                        if (t > 0.3 - 1e-9 && t < 0.3 + s.Dt - 1e-9)
+                        {
+                            s.Help.OpenSight();
+                            s.Zoom = 0.7;
+                        }
+                        s.Picture();
+                        Assert.That(s.Help.Caught, Is.SameAs(m), $"{rate}, {y} m up, {t:0.000} s");
+                    }
+                    Assert.That(s.Help.HoldsHead, Is.EqualTo(y > 1.0), $"{rate}");
+                    s.Where(0, out _, out double up);
+                    Assert.That(up, Is.EqualTo(y).Within(0.02), $"{rate}: as high on him as before");
+                }
+        }
+
+        [Test]
         public void TheFirstBulletWaitsUntilTheCrosshairIsOnHimAndNoLongerThanATenthOfASecond()
         {
             foreach (double rate in Rates)

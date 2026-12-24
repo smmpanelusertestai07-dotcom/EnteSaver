@@ -387,10 +387,16 @@ namespace WolfArena.Core.Rules.Combat
             snapped = false;
         }
 
-        /// <summary>A sight opens (not a sniper's): one snap onto somebody in reach, without FIRE; then the view is free again.</summary>
+        /// <summary>
+        /// A sight opens (not a sniper's): one snap onto somebody in reach, without FIRE; then the view is free again. Whom FIRE holds
+        /// already stays held where he is.
+        /// </summary>
         public void OpenSight()
         {
-            Press();
+            if (man.Who != null)
+                snapLeft = SNAP_S;
+            else
+                Press();
             opening = true;
         }
 
