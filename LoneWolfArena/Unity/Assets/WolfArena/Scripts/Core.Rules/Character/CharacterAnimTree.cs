@@ -215,6 +215,18 @@ namespace WolfArena.Core.Rules.Character
         /// next process seeks every clip to its start, as the first one does.
         public void Restart() => started = false;
 
+        /// No one-shot plays or is asked for any more (a new round: one that a death broke off would start over with the tree).
+        public void DropShots()
+        {
+            for (int s = 0; s < ShotCount; s++)
+            {
+                request[s] = RequestNone;
+                active[s] = internalActive[s] = false;
+                fadeInRemaining[s] = fadeOutRemaining[s] = 0.0;
+            }
+            jumpSeek = -1.0;
+        }
+
         /// parameters/<shot>_shot/active: the shot plays (fading out too).
         public bool ShotActive(int shot) => active[shot];
 

@@ -383,12 +383,21 @@ namespace WolfArena.Core.Rules.Character
             treeActive = false;
         }
 
-        /// revive() (its state part): on its feet again (the tree back on), the gun shown and up for half a second.
+        /// revive() (its state part): on his feet again (the tree back on), the gun shown and up for half a second. A round
+        /// begins like the first one, whatever he died in: the Godot game's model got up from the floor again, healed on and
+        /// threw once more (Tools/ported_from/body.txt).
         public void Revive(double now)
         {
-            dead = false;
-            ShowWeapon = true;
+            dead = Healing = jumped = false;
+            ShowWeapon = wasFloor = true;
+            loco = Velocity = GVec2.ZERO;
+            speed = crouchAmt = proneAmt = air = gunAir = healAmt = fistsAmt = sprintAmt = holdWeight = 0.0;
+            carry = raiseRate = kick = aimKick = airTime = landLeft = proneUpUntil = nextFlinch = 0.0;
+            raised = fwdSign = pitchScale = 1.0;
+            lastStance = -1;
+            pendingEquip = null;
             readyUntil = now + 0.5;
+            Tree.DropShots();
             if (!treeActive)
                 Tree.Restart();
             treeActive = true;
