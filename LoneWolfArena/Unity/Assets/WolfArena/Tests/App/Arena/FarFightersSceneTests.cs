@@ -28,7 +28,7 @@ namespace WolfArena.App.Tests
     {
         static readonly string[] Levels = { "LOW", "MEDIUM", "HIGH" };
         static readonly (int w, int h)[] Windows = { (1560, 720), (2400, 1080) };
-        static readonly string[] Bodies = { "wolf", "blaze", "phantom", "strike" }, Outfits = { "default", "desert", "neon", "shadow", "royal" };
+        static readonly string[] Bodies = { "wolf", "blaze", "phantom", "strike", "w_jugnu", "w_koel" }, Outfits = { "default", "desert", "neon", "shadow", "royal" };
 
         Func<Transform, IHud> hudBefore;
         string folder;

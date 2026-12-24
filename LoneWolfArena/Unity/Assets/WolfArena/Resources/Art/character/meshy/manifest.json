@@ -177,6 +177,98 @@
     "hand_l": 3.4,
     "hand_r": -3.1
    }
+  },
+  {
+   "key": "jugnu",
+   "file": "jugnu.glb",
+   "triangles": 19992,
+   "vertices": 14680,
+   "material": "M_Char_jugnu",
+   "open_edges": 0,
+   "double_sided": false,
+   "textures": {
+    "albedo": "jugnu_albedo.jpg",
+    "normal": "jugnu_normal.png",
+    "orm": "jugnu_orm.jpg"
+   },
+   "texture_px": {
+    "albedo": 2048,
+    "normal": 1024,
+    "orm": 1024
+   },
+   "skeleton": "character.glb",
+   "height_m": 1.801,
+   "head_center_m": [
+    0.0012,
+    1.6643,
+    0.0499
+   ],
+   "source": {
+    "hip_height_m": 0.9636,
+    "arm_length_m": 0.4848,
+    "shoulder_width_m": 0.3237,
+    "torso_m": 0.5674
+   },
+   "stretch": {
+    "thigh": 1.023,
+    "shin": 0.994,
+    "neck": 1.031,
+    "clavicle": 1.291,
+    "upperarm": 1.208,
+    "forearm": 1.017,
+    "hand": 0.914,
+    "torso": 0.994
+   },
+   "palm_twist_deg": {
+    "hand_l": 45.0,
+    "hand_r": -45.2
+   }
+  },
+  {
+   "key": "koel",
+   "file": "koel.glb",
+   "triangles": 19800,
+   "vertices": 14709,
+   "material": "M_Char_koel",
+   "open_edges": 0,
+   "double_sided": false,
+   "textures": {
+    "albedo": "koel_albedo.jpg",
+    "normal": "koel_normal.png",
+    "orm": "koel_orm.jpg"
+   },
+   "texture_px": {
+    "albedo": 2048,
+    "normal": 1024,
+    "orm": 1024
+   },
+   "skeleton": "character.glb",
+   "height_m": 1.801,
+   "head_center_m": [
+    -0.0004,
+    1.6649,
+    0.05
+   ],
+   "source": {
+    "hip_height_m": 0.999,
+    "arm_length_m": 0.4954,
+    "shoulder_width_m": 0.3236,
+    "torso_m": 0.5322
+   },
+   "stretch": {
+    "thigh": 0.992,
+    "shin": 0.942,
+    "neck": 1.054,
+    "clavicle": 1.36,
+    "upperarm": 1.119,
+    "forearm": 1.043,
+    "hand": 0.873,
+    "torso": 1.06
+   },
+   "palm_twist_deg": {
+    "hand_l": 53.2,
+    "hand_r": -48.7
+   }
   }
  ]
 }

@@ -223,16 +223,17 @@ namespace WolfArena.Save.Tests
         public void AvatarIdsAreTheEmblemTheDrawnOnesAndEveryOutfit()
         {
             // The pin's (game_constants.json) and then the outfits' portraits the Godot game added after it (BLAZE RUNNER,
-            // VOID PHANTOM, GOLD STRIKE): all of them as Goldens/Save/wardrobe_save.json has them (make_wardrobe_save.gd).
+            // VOID PHANTOM, GOLD STRIKE): all of them as Goldens/Save/wardrobe_save.json has them (make_wardrobe_save.gd); then
+            // the portraits of this game's own looks (Core.Rules/Character/Looks.cs).
             var pin = (List<object>)((GoldenObject)((GoldenObject)GoldenJson.Load("Save", "game_constants.json"))["avatar_ids()"])["value"];
             var golden = (List<object>)((GoldenObject)GoldenJson.Load("Save", "wardrobe_save.json"))["Game.avatar_ids()"];
             var gs = new GameState(new MemoryFiles(), null, null, null);
-            List<string> ids = gs.AvatarIds();
-            Assert.That(ids, Is.EqualTo(golden));
+            List<string> ids = gs.AvatarIds(), all = gs.AvatarIds();
+            Assert.That(ids.GetRange(0, golden.Count), Is.EqualTo(golden));
             Assert.That(ids.GetRange(0, pin.Count), Is.EqualTo(pin), "the pin's first");
-            Assert.That(ids.GetRange(pin.Count, ids.Count - pin.Count), Is.EqualTo(new[] { "blaze", "phantom", "strike" }));
+            Assert.That(ids.GetRange(pin.Count, ids.Count - pin.Count), Is.EqualTo(new[] { "blaze", "phantom", "strike", "w_jugnu", "w_koel" }));
             ids.Clear();
-            Assert.That(gs.AvatarIds(), Is.EqualTo(golden), "a new list each call: a caller's change stays its own");
+            Assert.That(gs.AvatarIds(), Is.EqualTo(all), "a new list each call: a caller's change stays its own");
             Assert.That(gs.AvatarIds()[0], Is.EqualTo(GameState.DEFAULT_PROFILE["avatar"]));
             Assert.That(gs.AvatarIds().GetRange(1, GameState.AVATAR_ART.Count), Is.EqualTo(GameState.AVATAR_ART));
             Assert.That(gs.AvatarIds().GetRange(1 + GameState.AVATAR_ART.Count, SaveTables.BUNDLE_INFO_IDS.Count),

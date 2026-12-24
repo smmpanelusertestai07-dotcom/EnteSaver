@@ -208,14 +208,19 @@ namespace WolfArena.Save.Tests
         public void TheWardrobesTablesAreTheGodotGames()
         {
             Assert.That(Golden["pin"], Is.TypeOf<string>().And.Not.Empty);
-            Assert.That(SaveTables.BUNDLE_INFO_IDS, Is.EqualTo(Strings(Golden["CharacterModel.BUNDLE_INFO.id"])), "CharacterModel.BUNDLE_INFO's ids");
+            List<string> theirs = Strings(Golden["CharacterModel.BUNDLE_INFO.id"]), looks = new List<string>(SaveTables.BUNDLE_INFO_IDS);
+            Assert.That(looks.GetRange(0, theirs.Count), Is.EqualTo(theirs), "CharacterModel.BUNDLE_INFO's ids");
+            List<string> own = looks.GetRange(theirs.Count, looks.Count - theirs.Count);
+            Assert.That(own, Has.All.Match("^[wm]_[a-z0-9_]+$"), "then this game's own looks");
             var cases = (List<object>)Golden["CharacterModel.bundle_info(id).id"];
             Assert.That(cases.Count, Is.EqualTo(17));
             foreach (List<object> c in cases)
                 Assert.That(SaveTables.BundleInfoId((string)c[0]), Is.EqualTo((string)c[1]), "bundle_info(\"" + c[0] + "\").id");
             AssertStrings(GameState.LOBBY_POSES, (GoldenObject)Golden["Game.LOBBY_POSES"], "LOBBY_POSES");
             AssertStrings(GameState.VICTORY_POSES, (GoldenObject)Golden["Game.VICTORY_POSES"], "VICTORY_POSES");
-            Assert.That(new Autoload().Game.AvatarIds(), Is.EqualTo(Strings(Golden["Game.avatar_ids()"])), "Game.avatar_ids()");
+            List<string> pictures = Strings(Golden["Game.avatar_ids()"]);
+            pictures.AddRange(own);
+            Assert.That(new Autoload().Game.AvatarIds(), Is.EqualTo(pictures), "Game.avatar_ids(), then the portraits of this game's own looks");
             Assert.That(CharacterClips.STANCE, Is.EqualTo(Golden["CharacterModel.STANCE"]));
         }
 

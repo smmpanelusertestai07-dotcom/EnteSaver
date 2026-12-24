@@ -194,12 +194,16 @@ Resources/Art/weapons/*.glb - the guns in the fighters' hands and on their backs
   the Godot game (assets/props/weapon_*.glb).
 
 Resources/Art/character/meshy/ - the bodies of the outfits that wear one of their own (wolf, blaze, phantom,
-strike): the GLBs, their maps and manifest.json
+strike, w_jugnu, w_koel): the GLBs, their maps and manifest.json
   Made for this game in Meshy (an AI tool that makes a 3D body from a picture), then fitted onto the character's
-  skeleton and painted over with the scripts in the Godot game's source (tools/character/meshy_fit.py, meshy_paint.py
-  and, for wolf's glowing trim, meshy_glow.py): ours, but not made with those scripts alone, so this game's notice says
-  it in a line of its own (BODIES). Copied from the Godot game (assets/character/meshy) unchanged but for each GLB's
-  asset.generator, which names the tool alone.
+  skeleton and painted over with our own scripts: ours, but not made with those scripts alone, so this game's notice says
+  it in a line of its own (BODIES).
+  wolf, blaze, phantom and strike: the scripts are in the Godot game's source (tools/character/meshy_fit.py,
+  meshy_paint.py and, for wolf's glowing trim, meshy_glow.py). Copied from the Godot game (assets/character/meshy)
+  unchanged but for each GLB's asset.generator, which names the tool alone.
+  The people of the flooded town (w_jugnu, w_koel): new, December 2026, for this game alone. Made on a paid plan of the
+  tool from our own words and the pictures it drew of them, no picture from outside: no person of the real world. Fitted
+  with meshy_fit.py; their colours, their hair and the light and dark of their cloth painted over by us.
   Credit: made with Meshy AI (meshy.ai).
 
 Godot Engine (godotengine.org, the engine the Godot game is made with): routines of Godot 4.7.2 ported to C#,
@@ -384,6 +388,8 @@ the blue fire of NIGHT ALPHA's aura
   Not copied: the profile pictures (UI/avatars/), the name cards UI/banners/banner_7, 8, 9 and 12, the wave of light of
   the aura (Aura/aura_wolf.png) and the badge of an elimination (Hud/badge_elim.png). Drawn for this game by
   Unity/Tools/look/make_pictures.py from shapes and numbers: ours, as the rest.
+  Not copied either: the portraits of the people of the flooded town (UI/bundle_w_jugnu.png, bundle_w_koel.png), rendered
+  from their own bodies by the Godot game's tests/portrait_bundle.gd as the other outfits' were: ours.
 
 NOT SHIPPED (the Editor and the tests only; the goldens APK, the golden runner's test app that only the
 integrator's test phones get (PLAN 3.6), also holds the Test Framework's UnityEngine.TestRunner and NUnit)

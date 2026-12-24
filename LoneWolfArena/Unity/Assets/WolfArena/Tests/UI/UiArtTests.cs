@@ -8,6 +8,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Profiling;
+using WolfArena.Core.Rules.Character;
 using static WolfArena.UI.Tests.Golden;
 
 namespace WolfArena.UI.Tests
@@ -65,8 +66,25 @@ namespace WolfArena.UI.Tests
         /// <summary>The pictures that only this game has, and what paints them.</summary>
         static readonly Dictionary<string, string> Ours = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["Resources/Art/UI/bundle_w_jugnu.png"] = "the portrait of a look of our own, as the others' (tests/portrait_bundle.gd with her body)",
+            ["Resources/Art/UI/bundle_w_koel.png"] = "the same",
+            ["Resources/Art/character/meshy/jugnu.glb"] = "the body of a look of our own (Licences.txt)",
+            ["Resources/Art/character/meshy/jugnu_albedo.jpg"] = "her colours",
+            ["Resources/Art/character/meshy/jugnu_normal.png"] = "her relief",
+            ["Resources/Art/character/meshy/jugnu_orm.jpg"] = "how rough and how much of metal",
+            ["Resources/Art/character/meshy/koel.glb"] = "the body of a look of our own (Licences.txt)",
+            ["Resources/Art/character/meshy/koel_albedo.jpg"] = "her colours",
+            ["Resources/Art/character/meshy/koel_normal.png"] = "her relief",
+            ["Resources/Art/character/meshy/koel_orm.jpg"] = "how rough and how much of metal",
             ["Resources/Art/Textures/sandbags.png"] = "the shield wall's sand bags (Tools/art/make_pictures.py)",
         };
+
+        /// <summary>The portrait of a look that only this game has: it is imported as the other outfits' portraits are.</summary>
+        static bool OwnPortrait(string rel) => rel.StartsWith("bundle_", StringComparison.Ordinal) && Ours.ContainsKey("Resources/Art/UI/" + rel);
+
+        /// <summary>What ui_art.json says of a picture of Resources/Art/UI; of our own portraits what it says of the first of the others.</summary>
+        static Dictionary<string, object> InGodot(Dictionary<string, object> files, string rel) =>
+            Obj(files[GODOT_FOLDER + (OwnPortrait(rel) ? "bundle_default.png" : rel)]);
 
         /// <summary>Where the game's pictures come from: a folder here -> Godot's.</summary>
         static readonly string[,] Folders =
@@ -164,7 +182,18 @@ namespace WolfArena.UI.Tests
             var lobby = new[] { "mode_lonewolf.jpg", "lobby_skyline.png" };
             foreach (var pic in lobby)
                 Assert.That(copies, Does.Contain(pic), "the lobby's picture " + pic);
-            Assert.That(copies.Count, Is.EqualTo(3 + (60 - huds) + 29 + pics.Length + lobby.Length),
+            // and the looks that only this game has: a portrait each
+            int own = 0;
+            foreach (string id in CharacterBundles.Ids)
+            {
+                string portrait = "bundle_" + id + ".png";
+                Assert.That(copies, Does.Contain(portrait), id + ": its portrait");
+                if (files.ContainsKey(GODOT_FOLDER + portrait)) continue;
+                own++;
+                Assert.That(OwnPortrait(portrait), Is.True, id + ": named in Ours");
+            }
+            Assert.That(own, Is.EqualTo(CharacterBundles.Ids.Length - 9), "the looks after the Godot game's nine");
+            Assert.That(copies.Count, Is.EqualTo(3 + (60 - huds) + 29 + pics.Length + lobby.Length + own),
                 "only what the kit, LOADING, the studio mark, the login, the settings and the lobby draw (the other lanes copy theirs)");
         }
 
@@ -257,9 +286,9 @@ namespace WolfArena.UI.Tests
             foreach (var rel in copies)
             {
                 string godot = GODOT_FOLDER + rel;
-                Assert.That(files.ContainsKey(godot), Is.True, rel + " is a file of the game's assets/ui at the pin");
-                var g = Obj(files[godot]);
-                if (!Differ.ContainsKey("Resources/Art/UI/" + rel))
+                Assert.That(files.ContainsKey(godot), Is.EqualTo(!OwnPortrait(rel)), rel + " is a file of the game's assets/ui at the pin, or our own portrait");
+                var g = InGodot(files, rel);
+                if (!Differ.ContainsKey("Resources/Art/UI/" + rel) && !OwnPortrait(rel))
                     Assert.That(Sha256(FOLDER + rel), Is.EqualTo((string)g["sha256"]), rel + ": the pin's bytes");
                 Assert.That((string)g["importer"], Is.EqualTo("texture"), rel);
                 Assert.That((string)g["type"], Is.EqualTo("CompressedTexture2D"), rel);
@@ -281,7 +310,7 @@ namespace WolfArena.UI.Tests
             var files = Files();
             foreach (var rel in Copies())
             {
-                var g = Obj(files[GODOT_FOLDER + rel]);
+                var g = InGodot(files, rel);
                 var import = Obj(g["import"]);
                 var size = List(g["size"]);
                 bool mips = (bool)import["mipmaps/generate"];
@@ -347,7 +376,7 @@ namespace WolfArena.UI.Tests
             int count = 0;
             foreach (var rel in Copies())
             {
-                if (I(Obj(Obj(files[GODOT_FOLDER + rel])["import"])["compress/mode"]) != 1 && Array.IndexOf(PackedHere, rel) < 0) continue;
+                if (I(Obj(InGodot(files, rel)["import"])["compress/mode"]) != 1 && Array.IndexOf(PackedHere, rel) < 0) continue;
                 count++;
                 var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(FOLDER + rel);
                 double bytes = 0.0;

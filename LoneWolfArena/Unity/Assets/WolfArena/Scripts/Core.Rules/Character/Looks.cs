@@ -2,7 +2,8 @@
 // model and the bots (CharacterBundles, CharacterModel, TeamRules), the WARDROBE (WardrobeRules) and the social pages
 // (SocialTexts) all read this one: a new look is one line here and its files.
 // The first nine are the Godot game's, word for word and in its order: character_model.gd BUNDLE_INFO (id, name, rarity,
-// text, body) and BOT_BUNDLES, lobby_wardrobe.gd OUTFIT_COLORS. Tests: Tests/Core.Rules/Character/LooksTests.cs.
+// text, body) and BOT_BUNDLES, lobby_wardrobe.gd OUTFIT_COLORS. The ones after them are this game's own.
+// Tests: Tests/Core.Rules/Character/LooksTests.cs.
 //
 // THE IDS OF NEW LOOKS begin with w_ (a woman) or m_ (a man), then small letters, digits and _, at most ID_MAX characters.
 // So a game that does not have a look yet still knows two things about it: that it is one, and whether it is a woman or a
@@ -80,6 +81,9 @@ namespace WolfArena.Core.Rules.Character
             new LookInfo("blaze",   "BLAZE RUNNER", "epic",      "White hood, orange fire. Always first in.",       Rgb(1f, 0.52f, 0.12f),    MAN, "orange",  true,  6),
             new LookInfo("phantom", "VOID PHANTOM", "legendary", "Silver hair, a dark visor, a violet glow.",       Rgb(0.70f, 0.36f, 1f),    MAN, "purple",  true,  7),
             new LookInfo("strike",  "GOLD STRIKE",  "epic",      "Black cap, gold lightning. Fast and loud.",       Rgb(1f, 0.85f, 0.12f),    MAN, "yellow",  true,  8),
+            // the people of the flooded town: made for this game alone, free for everybody from the first day
+            new LookInfo("w_jugnu", "JUGNU",        "epic",      "Climbs the power poles. Brings the light back.",  Rgb(0.76f, 0.88f, 0.23f), WOMAN, "jugnu", false, 9),
+            new LookInfo("w_koel",  "KOEL",         "epic",      "Reads the flood warnings. Still on air.",         Rgb(0.80f, 0.68f, 0.94f), WOMAN, "koel",  false, 10),
         });
 
         /// <summary>The ids, in the table's order.</summary>

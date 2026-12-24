@@ -81,8 +81,9 @@ namespace WolfArena.UI.Tests
         // ------------------------------------------------------------------ the golden's own facts
 
         /// The outfits the Godot game added after login.json's pin (Goldens/Save/wardrobe_save.json, the later commit's
-        /// Game.avatar_ids(): the Save tests' WardrobeSaveTests): their portraits are profile pictures after the pin's.
-        static readonly string[] OutfitsAfterThePin = { "blaze", "phantom", "strike" };
+        /// Game.avatar_ids(): the Save tests' WardrobeSaveTests) and then this game's own looks (Core.Rules/Character/Looks.cs):
+        /// their portraits are profile pictures after the pin's.
+        static readonly string[] OutfitsAfterThePin = { "blaze", "phantom", "strike", "w_jugnu", "w_koel" };
 
         [Test]
         public void TheProfileGoldenWasMadeFromThisGamesData()
@@ -156,7 +157,8 @@ namespace WolfArena.UI.Tests
         /// <summary>
         /// The golden step with the picture grid this game's data makes: each outfit after the pin (OutfitsAfterThePin,
         /// Goldens/Save/wardrobe_save.json's Game.avatar_ids()) adds its portrait's tile after the pin's fifteen, a tile
-        /// as every outfit's (the golden's own "Avatar_wolf"). Six to a row, the grid keeps its three rows.
+        /// as every outfit's (the golden's own "Avatar_wolf"). Six to a row, this game's own looks begin a fourth row: it is on
+        /// the screen as the others are (TheProfileTourLaidOut).
         /// </summary>
         static Dictionary<string, object> WithTheOutfitsAfterThePin(Dictionary<string, object> step, string what)
         {
@@ -173,7 +175,7 @@ namespace WolfArena.UI.Tests
                 tile["name"] = "Avatar_" + id;
                 tiles.Add(tile);
             }
-            Assert.That((tiles.Count + columns - 1) / columns, Is.EqualTo((15 + columns - 1) / columns), what + ": as many rows");
+            Assert.That((tiles.Count + columns - 1) / columns, Is.EqualTo((15 + columns - 1) / columns + 1), what + ": one row more");
             return step;
         }
 

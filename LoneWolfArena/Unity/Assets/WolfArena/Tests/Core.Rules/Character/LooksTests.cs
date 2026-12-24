@@ -197,6 +197,28 @@ namespace WolfArena.Core.Rules.Tests
             }
         }
 
+        /// The people of the flooded town: each has a body of its own that is closed, and the bots of practice wear them too
+        /// (HIGH and up, as every look with a body).
+        [Test]
+        public void ThisGamesOwnPeopleComeAfterTheNineAndTheBotsWearThemToo()
+        {
+            var own = new List<LookInfo>(Looks.All).GetRange(9, Looks.All.Count - 9);
+            Assert.That(own.ConvertAll(l => string.Join(" | ", l.Id, l.Name, l.Sex, l.Body)), Is.EqualTo(new[]
+            {
+                "w_jugnu | JUGNU | w | jugnu",
+                "w_koel | KOEL | w | koel",
+            }));
+            Assert.That(Looks.Of("w_later").Id, Is.EqualTo("w_jugnu"), "the first woman: shown for a newer game's");
+            string[] bots = Looks.ForBots(true);
+            Assert.That(new List<string>(bots).GetRange(8, bots.Length - 8), Is.EqualTo(own.ConvertAll(l => l.Id)));
+            foreach (LookInfo l in own)
+            {
+                Assert.That(l.OpenSheets, Is.False, l.Id);
+                Assert.That(Looks.ForBots(false), Does.Not.Contain(l.Id), l.Id + ": below HIGH no bot wears a body of its own");
+                Assert.That(CharacterBundles.HasAura(l.Id), Is.False, l.Id);
+            }
+        }
+
         [Test]
         public void TheTableCannotBeChanged()
         {

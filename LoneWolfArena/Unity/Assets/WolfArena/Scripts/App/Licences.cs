@@ -40,8 +40,9 @@ namespace WolfArena.App
         public const string FONTS = "FONTS - Rajdhani, Teko, Bebas Neue: SIL Open Font License 1.1.";
         /// <summary>How the outfits' own bodies and the game's pictures were made, as their entries in Licences.txt say it (not
         /// Godot's lines: its notice counts them all as made with the scripts, which is only half true of the bodies).</summary>
-        public const string BODIES = "BODIES - the bodies of four outfits (NIGHT ALPHA, BLAZE RUNNER, VOID PHANTOM, GOLD STRIKE) were made for "
-            + "this game with Meshy AI (meshy.ai), then fitted onto the character's skeleton and painted over with the scripts in its source.";
+        public const string BODIES = "BODIES - the bodies of six outfits (NIGHT ALPHA, BLAZE RUNNER, VOID PHANTOM, GOLD STRIKE, JUGNU, KOEL) were made "
+            + "for this game with Meshy AI (meshy.ai), a paid tool, then fitted onto the character's skeleton and painted over with our own scripts. "
+            + "None of them shows a person of the real world.";
         public const string PICTURES = "PICTURES - the logo, the key art, the outfits' portraits, the profile pictures, the name cards, the icons "
             + "and the settings' pictures were drawn by the scripts in its source, or rendered from the game's own models and arena.";
         /// <summary>The recordings under the game's sounds, as their entry in Licences.txt says it (CC0: named as thanks).</summary>

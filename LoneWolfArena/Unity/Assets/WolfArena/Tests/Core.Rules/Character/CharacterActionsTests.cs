@@ -258,11 +258,14 @@ namespace WolfArena.Core.Rules.Tests
         [Test]
         public void TheOutfitsAreBundleInfosWithTheirBodiesAndTheLegendarysAura()
         {
-            Assert.That(CharacterBundles.Ids, Is.EqualTo(new[] { "default", "desert", "neon", "shadow", "royal", "wolf", "blaze", "phantom", "strike" }));
+            Assert.That(CharacterBundles.Ids, Is.EqualTo(new[] { "default", "desert", "neon", "shadow", "royal", "wolf", "blaze", "phantom", "strike",
+                "w_jugnu", "w_koel" }));
             Assert.That(CharacterBundles.Id("nope"), Is.EqualTo("default"), "an unknown id wears ROOKIE");
             Assert.That(CharacterBundles.Body("wolf"), Is.EqualTo("hero_75"));
             Assert.That(CharacterBundles.Body("blaze"), Is.EqualTo("orange"));
             Assert.That(CharacterBundles.Body("desert"), Is.EqualTo(""));
+            Assert.That(CharacterBundles.Body("w_jugnu"), Is.EqualTo("jugnu"));
+            Assert.That(CharacterBundles.Body("w_koel"), Is.EqualTo("koel"));
             Assert.That(CharacterBundles.HasAura("wolf"), Is.True);
             Assert.That(CharacterBundles.HasAura("neon"), Is.False);
         }
@@ -280,7 +283,8 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(CharacterBundles.PickBotBundle(a, 1), Is.EqualTo(CharacterBundles.BotBundlesFor(1)[draw % 5u]));
             Assert.That(a.Randi(), Is.EqualTo(b.Randi()), "one randi");
             var c = new Pcg32(7UL);
-            Assert.That(CharacterBundles.PickBotBundle(c, 3), Is.EqualTo(CharacterBundles.BotBundles[draw % 8u]));
+            Assert.That(CharacterBundles.BotBundles, Has.Length.EqualTo(10), "the eight of the Godot game, then this game's own");
+            Assert.That(CharacterBundles.PickBotBundle(c, 3), Is.EqualTo(CharacterBundles.BotBundles[draw % 10u]));
         }
     }
 }
