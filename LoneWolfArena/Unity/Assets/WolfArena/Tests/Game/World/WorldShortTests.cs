@@ -98,6 +98,15 @@ namespace WolfArena.Game.Tests.World
             Assert.That(greys, Is.GreaterThan(5.0), "the map's numbers in the lobby");
         }
 
+        /// The finished picture goes through the short curve, and with the switch off through the long way's maths.
+        [Test]
+        public void TheLastStep_FollowsTheSwitch()
+        {
+            Assert.That(GlowPass.LastStep, Is.EqualTo(GlowPass.FINISH));
+            WorldShort.On = false;
+            Assert.That(GlowPass.LastStep, Is.EqualTo(GlowPass.FINISH_LONG));
+        }
+
         /// The way back to linear light: an sRGB target stores what goes in as its number again. Every number the interface has
         /// comes out as itself, and none between two of them is moved by more than half a step.
         [Test]
@@ -195,6 +204,42 @@ namespace WolfArena.Game.Tests.World
                 Services.Reset();
                 Object.DestroyImmediate(screen);
                 Object.DestroyImmediate(warmup);
+                Object.DestroyImmediate(picture);
+                StageLight.Follow();
+            }
+        }
+
+        /// The results' hero, filmed over the match he comes from, stands under lamps of his own (a warm one before him, two from
+        /// behind), which no short program knows, and whom the hall's sun leaves out, which none asks either: he is drawn the long way
+        /// on every level. The small map, the other picture inside the interface, has the match's light.
+        [Test]
+        public void TheResultsHero_KeepsHisLamps()
+        {
+            var stage = new GameObject("WorldShortTests pictures");
+            var picture = new RenderTexture(16, 16, 16);
+            try
+            {
+                var hero = stage.AddComponent<Camera>();
+                var smallMap = new GameObject("small map").AddComponent<Camera>();
+                smallMap.transform.SetParent(stage.transform);
+                smallMap.orthographic = true;                       // (ArenaMinimap.Photograph)
+                hero.targetTexture = smallMap.targetTexture = picture;
+                MapLook.Apply();
+                MapLook.SetLevel(0);
+                Assert.That(Program(hero), Is.EqualTo(PROGRAMS[0]), "a camera that nobody has said to be a picture's");
+                GraphicsLevels.DrawsAtItsOwnSize(hero);
+                GraphicsLevels.DrawsAtItsOwnSize(smallMap);
+                for (int g = 0; g < 4; g++)
+                {
+                    MapLook.SetLevel(g);
+                    Assert.That(Program(hero), Is.EqualTo(""), "the hero, level " + g);
+                    Assert.That(Program(smallMap), Is.EqualTo(PROGRAMS[g]), "the small map, level " + g);
+                }
+                hero.targetTexture = smallMap.targetTexture = null;
+            }
+            finally
+            {
+                Object.DestroyImmediate(stage);
                 Object.DestroyImmediate(picture);
                 StageLight.Follow();
             }
@@ -486,6 +531,8 @@ namespace WolfArena.Game.Tests.World
             Assert.That(look, Does.Contain("return max((x * half(3.33885) + s * half(1.42982) - half(0.041466)) / (x * half(0.215418) + s * half(3.51005) + half(1.0)), half(0.0));"));
             Assert.That(character, Does.Contain("return e * lerp(e * e, half(0.62) + half(0.38) * e, farther)"));
             Assert.That(character, Does.Contain("* (pow(away, half(16.0) - half(16.0) * roughness) * (half(1.0) - metallic) * (_Rim * half(PI)));"));
+            Assert.That(character, Does.Contain("sunLight += rim * (_MainLightColor.rgb * ((half(1.0) - cover) * (half(1.0) - WorldHaze)));"),
+                "the haze takes its part of the sun's rim, as WorldBuffer does the long way");
             Assert.That(light, Does.Contain("relief = relief * depth + half3(0.0, 0.0, half(1.0) - depth);"));
             Assert.That(light, Does.Contain("return normalize(tangentWS.xyz * relief.x + cross(normalWS, tangentWS.xyz) * (tangentWS.w * relief.y) + normalWS * relief.z);"));
             Assert.That(light, Does.Contain("half r = max(roughness * roughness, half(0.0078125));"));

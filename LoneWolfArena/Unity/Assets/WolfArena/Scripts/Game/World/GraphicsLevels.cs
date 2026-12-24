@@ -196,6 +196,11 @@ namespace WolfArena.Game.World
                 pictures.Add(camera);
         }
 
+        /// Whether `camera` films somebody under lamps of his own in such a picture (the results' hero). The levels' short programs know
+        /// no lamps, nor whom the hall's sun leaves out: he is drawn the long way (StageLight.Follow). The small map, seen straight
+        /// from above, has the match's light.
+        public static bool HasLampsOfItsOwn(Camera camera) => camera != null && pictures.Contains(camera) && !camera.orthographic;
+
         // URP reads the scale and the lamps after it has said that a camera begins, and again for the next one.
         static void BeforeACamera(ScriptableRenderContext context, Camera camera) => SizeFor(camera, true);
 

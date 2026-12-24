@@ -5,8 +5,9 @@
 //  - The interface laid over it (UiComposite.shader, UiCompositor): the way back to linear light of its colours.
 //  - The match's own surfaces on LOW, MEDIUM and HIGH (the world shaders' variants _WORLD_LOW, _WORLD_MEDIUM and _WORLD_HIGH:
 //    WorldLighting.hlsl WorldShortLit, WorldLook.hlsl WorldShortOut): a program for each level, with the light that level shows. What
-//    they leave out: the lamps (these levels have none: ArenaLookRules.Lamps), and on LOW and MEDIUM the sun's highlight and the
-//    fighters' weak white rim. The fill light is two numbers there, and the light itself off (MapBuilder.ApplyQuality).
+//    they leave out: the lamps (these levels have none: ArenaLookRules.Lamps; the results' hero, who has some, is drawn the long
+//    way: StageLight.Follow), and on LOW and MEDIUM the sun's highlight and the fighters' weak white rim. The fill light is two
+//    numbers there, and the light itself off (MapBuilder.ApplyQuality).
 // ONE SWITCH: On. False, and all of it is drawn the long way, as before.
 using UnityEngine;
 
