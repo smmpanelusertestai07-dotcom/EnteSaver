@@ -55,8 +55,21 @@ namespace WolfArena.Net.Protocol
         {
             if (missed)
                 codeTopic = "";                              // (a new line brings nothing yet: _tick_code listens for the GROUP CODE again)
+            if (!Join.IsEmpty())
+            {
+                Join["t"] = Later(Join["t"], now, gap);      // (a join of a room, or of a team by its code: the same)
+                Join["ask_t"] = 0.0;
+            }
+            if (!Cjoin.IsEmpty())
+            {
+                Cjoin["t"] = Later(Cjoin["t"], now, gap);
+                Cjoin["ask_t"] = 0.0;
+            }
             if (Grp.IsEmpty())
                 return;
+            if (Grp.Has("join_ms"))
+                Grp["join_ms"] = Later(Grp["join_ms"], now, gap);
+            GrpJoinT = 0.0;
             GDict seen = GrpTable("seen");
             foreach (string id in seen.Keys())
                 seen[id] = now;
@@ -352,6 +365,8 @@ namespace WolfArena.Net.Protocol
             MmStop();
             SearchNeeded = 0;
             SearchFound = 0;
+            if (JoinWaits())
+                LeaveJoin();                     // [C#] (a room's join asks for minutes now: its host would take this player out of the team)
             if (!Group.IsEmpty())
                 GroupClose(false);
             long now = clock.TicksMs;
@@ -776,7 +791,11 @@ namespace WolfArena.Net.Protocol
             HeardApp(f, GroupApps.IsUnityApp(d));    // [sp-e2e] this port's phone or the Godot game's (Cloud.Apps.cs)
             bool sure = f != leader || proven || hostPk == "";    // (what comes as the host's without his signature may be another's)
             if (f == leader && sure)
+            {
+                if (GV.Truthy(Grp.Get("joining")) && Kept(leader, now))
+                    Grp["join_ms"] = now;        // (this phone waits to be let in, and he is back only now: his time for it begins)
                 Grp["leader_ms"] = now;
+            }
             if (goes)
                 away.Went(f, now, number);
             bool shown = goes || (sure && away.Back(f));
@@ -801,6 +820,7 @@ namespace WolfArena.Net.Protocol
                             RoomGone(KickedFmt());
                         else
                         {
+                            away.Shut(GV.Str(Group.Get("code", "")));
                             GroupClose(false);
                             GroupChanged?.Invoke();
                         }
@@ -1015,6 +1035,7 @@ namespace WolfArena.Net.Protocol
             Grp["joining"] = false;
             if (d.Get("code") is string gc && IsGroupCode(gc))
                 Group["code"] = gc;
+            away.LetIn(GV.Str(Group.Get(InRoom() ? "room" : "code", "")));
             Group["code_join"] = d.Get("cj") is bool cj && cj;
             string rulesBefore = GodotJson.Stringify(JoinedRules);
             if (InRoom() && d.Get("rr") is string rrText)
@@ -1059,7 +1080,8 @@ namespace WolfArena.Net.Protocol
 
         /// cloud.gd _tick_group: every frame while in a group: "gjoin" until in, the beats, the silent dropped,
         /// invites expired. A join the leader has not let in within JOIN_TIMEOUT_MS of its start (_grp.join_ms)
-        /// fails, however often the leader's rosters (without this phone) still arrive.
+        /// fails, however often the leader's rosters (without this phone) still arrive. [C#: while he is in another app that
+        /// time does not run out: Kept.]
         internal void TickGroup(double delta, long now)
         {
             string leader = GV.Str(Group.Get("leader", ""));
@@ -1075,7 +1097,7 @@ namespace WolfArena.Net.Protocol
                         gj["lk"] = MyLook();     // (the room's seats show it; builds before 1.12 ignore it)
                     GroupSend(gj);
                 }
-                if (now - Ms(Grp, "join_ms", now) > JOIN_TIMEOUT_MS)
+                if (now - Ms(Grp, "join_ms", now) > JOIN_TIMEOUT_MS && !Kept(leader, now))
                 {
                     if (InRoom())
                         RoomGone("ROOM %s DID NOT LET YOU IN");

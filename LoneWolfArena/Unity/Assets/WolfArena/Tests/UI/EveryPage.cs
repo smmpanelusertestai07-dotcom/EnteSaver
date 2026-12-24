@@ -637,6 +637,15 @@ namespace WolfArena.UI.Tests
                 At("GROUP INVITE sent", () => social.Team.AskFriend(a, WIDE));
                 At("GROUP INVITE", () => social.Group.ShowGroupInvite(NAME));
                 At("GROUP CODE", () => social.Group.OpenPad());
+                At("GROUP CODE, nobody answers", () =>
+                {
+                    kit.Env.Clip = "4815162342";
+                    social.Group.PadKey("PASTE");
+                    dialogs.Modal.Q<UiButton>("CodeKeyGo").EmitPressed();
+                    kit.Link.CodeQuietNow = true;
+                    social.Process(0.016);
+                });
+                kit.Link.CancelGroupCode();
                 At("TEAM", () => social.Team.OpenPanel());
                 At("TEAM LEAVE", () => social.Team.AskLeave());
                 At("TEAMS", () => social.Team.OpenTeams());
@@ -936,6 +945,9 @@ namespace WolfArena.UI.Tests
                 link.InRoomNow = false;
                 link.JoinState = "wrong";
                 At("ROOM, the join ended", () => screen.Open("room"));
+                link.JoinState = "asking";
+                link.Quiet = true;
+                At("ROOM, nobody answers the join", () => screen.Open("room"));
                 link.JoinState = "in";
                 link.InRoomNow = true;
                 GDict Seat(string id, long team, long slot, bool host, bool away) => new GDict

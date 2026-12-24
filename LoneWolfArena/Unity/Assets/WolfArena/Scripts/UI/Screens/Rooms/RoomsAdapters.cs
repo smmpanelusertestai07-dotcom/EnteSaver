@@ -132,6 +132,7 @@ namespace WolfArena.UI
         public GDict JoinCard() => cloud.JoinCard();
         public bool RoomWaitingHost() => cloud.RoomWaitingHost();
         public bool RoomHeld() => cloud.RoomHeld();
+        public bool JoinQuiet() => cloud.JoinQuiet();
         public string RoomNotice { get => cloud.RoomNotice; set => cloud.RoomNotice = value; }
         public bool ClosedForMatch() => cloud.HeldRoomNotice().Length != 0;
 

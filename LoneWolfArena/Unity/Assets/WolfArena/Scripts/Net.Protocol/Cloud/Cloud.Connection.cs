@@ -708,6 +708,17 @@ namespace WolfArena.Net.Protocol
             TickRoom(delta, now);
         }
 
+        /// How long this phone's join of a room goes on after its host's last word (or from its start: none yet).
+        long JoinPatience()
+        {
+            if (RoomHeld())
+                return HELD_GAP_MS;             // (a join its host holds while the room's match runs, "rwait": for as long as the host says so)
+            if (RoomWaitingHost())
+                return REJOIN_TIMEOUT_MS;
+            // [C#] (who has the ID from a friend: he may be in the app he sent it with, Rooms/GroupAway.cs)
+            return JoinWaits() ? GroupAway.WAIT_MS : JOIN_TIMEOUT_MS;
+        }
+
         internal void TickRoom(double delta, long now)
         {
             TickHeldVoice(now);     // (the match voice's hold: the lan lane's Cloud.MatchRoom.Talk.cs)
@@ -775,7 +786,7 @@ namespace WolfArena.Net.Protocol
                 Join["ask_t"] = GV.Float(Join["ask_t"]) - delta;
                 if (GV.Float(Join["ask_t"]) <= 0.0 && (JoinState == "asking" || JoinState == "in") && !seated)
                 {
-                    Join["ask_t"] = JoinState == "asking" ? 2.0 : 5.0;
+                    Join["ask_t"] = JoinState == "asking" ? GroupAway.AskS(now - GV.Int(Join["t"])) : 5.0;
                     // (the ask goes to the room's host, another phone: the data lane's rule 1, Tools/ported_from/
                     // data.txt, takes its name and bundle from GameState.ProfileToShare(), never Profile: a profile
                     // that did not verify then sends Godot's, its name and the "default" bundle. No GameState (a
@@ -789,9 +800,7 @@ namespace WolfArena.Net.Protocol
                         { "an", GV.Str(Join.Get("an", "")) }, { "hv", 1L }, { "wv", NumbersV() },
                     });
                 }
-                // (a join its host holds while the room's match runs, "rwait": for as long as the host says so)
-                long patience = RoomHeld() ? HELD_GAP_MS : (RoomWaitingHost() ? REJOIN_TIMEOUT_MS : JOIN_TIMEOUT_MS);
-                if (now - GV.Int(Join["t"]) > patience && (JoinState == "asking" || JoinState == "in"))
+                if (now - GV.Int(Join["t"]) > JoinPatience() && (JoinState == "asking" || JoinState == "in"))
                 {
                     JoinState = "none";
                     RoomChanged?.Invoke();

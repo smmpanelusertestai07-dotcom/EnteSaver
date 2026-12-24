@@ -44,6 +44,25 @@ namespace WolfArena.Net.Protocol
         /// The pause to the next ask of a join that has heard nothing for `silent` ms.
         internal static double AskS(long silent) => silent > LATE_MS ? LATE_ASK_S : ASK_S;
 
+        const int SHUT_MAX = 16;
+        readonly List<string> shut = new List<string>();
+
+        /// The room or team of the code `code` does not let this phone in again: the room is closed, or its host put this player out.
+        /// A join there is answered by nobody, and not because somebody is in another app: it has the short wait it always had.
+        internal void Shut(string code)
+        {
+            if (string.IsNullOrEmpty(code) || shut.Contains(code))
+                return;
+            if (shut.Count >= SHUT_MAX)
+                shut.RemoveAt(0);
+            shut.Add(code);
+        }
+
+        internal bool IsShut(string code) => shut.Contains(code);
+
+        /// It let this phone in after all (an invite, the room open again after its match).
+        internal void LetIn(string code) => shut.Remove(code);
+
         /// Whether this phone's player paid an entry fee for the room of this ID (null: nobody says it). Such a room keeps the waits it
         /// had: what becomes of the fee is the server's word.
         internal Func<string, bool> FeePaid;

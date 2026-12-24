@@ -1,10 +1,13 @@
 // Tests only: Assets/WolfArena/Tests/UI/RoomAwayTests.cs (EditMode, WolfArena.UI.Tests).
-// A CUSTOM ROOM's page while somebody is in another app (Tools/ported_from/gap_away.txt; not in the Godot game): who sits in the room
-// sees AWAY on the seat and where the host is. Over the game's own Cloud on phones joined through a relay in memory (RoomPhones).
+// A CUSTOM ROOM's page while somebody is in another app (Tools/ported_from/gap_away.txt; not in the Godot game). A player who types the
+// ID of a room whose host does not answer reads why that may be, with CANCEL and CHANGE CODE always there, and is in as soon as the
+// host is back; and who sits in the room sees AWAY on the seat and where the host is. Over the game's own Cloud on phones joined
+// through a relay in memory (RoomPhones).
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Net.Protocol;
 using WolfArena.Net.Protocol.Tests.Social;
 
 namespace WolfArena.UI.Tests
@@ -24,7 +27,12 @@ namespace WolfArena.UI.Tests
         }
 
         [TearDown]
-        public void TearDown() => room.Dispose();
+        public void TearDown()
+        {
+            NetRooms.Hub().Stop(room.A.C);
+            NetRooms.Hub().Reset();
+            room.Dispose();
+        }
 
         /// Shown: it is there, and neither it nor anything it is in is hidden.
         static bool Seen(PhoneLobby l, string name)
@@ -55,6 +63,134 @@ namespace WolfArena.UI.Tests
         {
             room.Relay.Run(seconds, 0.05);
             room.Follow();
+        }
+
+        /// A room of A's; A is in another app, where he sends its ID, when B types it into the list's field, then the password.
+        PhoneLobby BTypesTheId()
+        {
+            room.OpenAlone(2);
+            room.Relay.Leave(room.A);
+            PhoneLobby b = room.LobbyOf(room.B);
+            b.Open("rooms");
+            b.Find<UiLineEdit>("RoomsIdField").Text = room.Code;
+            b.Tap("RoomsJoin");
+            b.Find<UiLineEdit>("RoomPinAsk").Text = RoomPhones.PIN;
+            b.Tap("RoomPinJoin");
+            return b;
+        }
+
+        // ---------------------------------------------------------------- who types the ID while the host is away
+
+        [Test]
+        public void WhoTypesTheIdReadsWhyNobodyAnswers_AndIsInWithoutATap()
+        {
+            PhoneLobby b = BTypesTheId();
+            Assert.That(Lines(b), Is.EqualTo(Both("JOINING ROOM " + room.Code + "...")), "at once");
+            Assert.That((Seen(b, "JoinCancel"), Seen(b, "JoinChange"), Seen(b, "JoinQuiet"), Seen(b, "JoinQuietCode")), Is.EqualTo((true, true, false, false)));
+            Assert.That((b.Word("JoinCancel"), b.Word("JoinChange")), Is.EqualTo(("CANCEL", "CHANGE CODE")));
+            Pass(9.0);
+            Assert.That(Seen(b, "JoinQuiet"), Is.False, "9 s");
+            Pass(2.0);
+            Assert.That((Seen(b, "JoinQuiet"), Seen(b, "JoinQuietCode")), Is.EqualTo((true, true)), "11 s");
+            Assert.That(Text(b, "JoinQuiet"), Is.EqualTo("NO ANSWER YET. THE HOST MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME."));
+            Assert.That(Text(b, "JoinQuietCode"), Is.EqualTo("OR IS THE CODE WRONG?"));
+            Assert.That(Lines(b), Is.EqualTo(Both("JOINING ROOM " + room.Code + "...")), "and it goes on");
+            Pass(60.0);
+            Assert.That((Seen(b, "JoinCancel"), Seen(b, "JoinChange"), Seen(b, "SlotPanel")), Is.EqualTo((true, true, false)), "no seats before he is in");
+            room.Relay.Return(room.A);
+            room.Until(() => room.B.C.JoinState == "in" && RoomPhones.Count(room.B.C) == 2 && RoomPhones.Count(room.A.C) == 2, "B is in");
+            Assert.That((Seen(b, "RoomJoin"), Seen(b, "SlotPanel")), Is.EqualTo((false, true)), "the seats in its place");
+            Assert.That((RoomPhones.Seat(b.Rooms, 0, 0).NameLabel.text, RoomPhones.Seat(b.Rooms, 1, 0).NameLabel.text), Is.EqualTo(("LEADA", "JOINB")));
+        }
+
+        [Test]
+        public void AfterThreeMinutesThereIsNoSuchRoom()
+        {
+            PhoneLobby b = BTypesTheId();
+            Pass(179.0);
+            Assert.That(Seen(b, "JoinQuiet"), Is.True, "179 s");
+            Pass(2.0);
+            Assert.That(Text(b, "JoinState"), Is.EqualTo("NO ROOM " + room.Code + " FOUND (OR ITS HOST LEFT)"), "181 s");
+            Assert.That(b.Word("JoinBack"), Is.EqualTo("BACK TO THE ROOMS"));
+        }
+
+        [Test]
+        public void CancelEndsTheJoin_AndTheHostWhoComesBackLetsNobodyIn()
+        {
+            PhoneLobby b = BTypesTheId();
+            Pass(30.0);
+            b.Tap("JoinCancel");
+            Assert.That((b.Rooms.Page, room.B.C.JoinState), Is.EqualTo(("rooms", "")), "the list, without a question");
+            Assert.That(b.Find<UiLineEdit>("RoomsIdField").Text, Is.EqualTo(""));
+            room.Relay.Return(room.A);
+            Pass(8.0);
+            Assert.That((room.B.C.InRoom(), RoomPhones.Count(room.A.C)), Is.EqualTo((false, 1)));
+        }
+
+        /// CHANGE CODE: the list with the ID in its field, to put a digit right.
+        [Test]
+        public void ChangeCodeHasTheIdInTheField()
+        {
+            PhoneLobby b = BTypesTheId();
+            b.Tap("JoinChange");
+            Assert.That((b.Rooms.Page, room.B.C.JoinState), Is.EqualTo(("rooms", "")), "at once, before the ten seconds too");
+            Assert.That(b.Find<UiLineEdit>("RoomsIdField").Text, Is.EqualTo(room.Code));
+        }
+
+        /// A room picked from the list was not typed: nothing about a wrong code.
+        [Test]
+        public void ARoomPickedFromTheListHasNoWrongCode()
+        {
+            room.OpenAlone(2, true);
+            PhoneLobby b = room.LobbyOf(room.B);
+            b.Open("rooms");
+            room.B.C.StartRooms("lobby");
+            GDict card = null;
+            room.Until(() =>
+            {
+                NetRooms.Hub().Process(0.016, room.A.C, room.Relay.Clock.TicksMs);     // (A's phone says his room's card as its lobby does)
+                return (card = SocialRooms.Link(room.B.C).CardOf(room.A.Id)).Count > 0;
+            }, "A's room is on B's list");
+            room.Relay.Leave(room.A);
+            b.Rooms.Flow.JoinNow(room.Code, RoomPhones.PIN, card, false);
+            Pass(12.0);
+            Assert.That((Seen(b, "JoinQuiet"), Seen(b, "JoinQuietCode"), Seen(b, "JoinCancel")), Is.EqualTo((true, false, true)));
+        }
+
+        /// C, a friend of B's, invites B into a team, and B takes it (JOIN ME ANYTIME takes it at once, over an open page).
+        void BGoesIntoATeam(MemRelay.Phone c)
+        {
+            RoomPhones.Friends(room.B, c);
+            room.B.C.GroupInvited += who => room.B.C.AnswerGroupInvite(true);
+            Assert.That(c.C.GroupInvite(room.B.Id), Is.True);
+            room.Until(() => room.B.C.InGroup(), "B is in C's team");
+        }
+
+        /// A friend's GROUP INVITE taken meanwhile: he waits for the room no more, and its page gives way to the lobby with his team.
+        [Test]
+        public void WhoGoesIntoATeamMeanwhileWaitsNoMore()
+        {
+            MemRelay.Phone c = room.Third();
+            PhoneLobby b = BTypesTheId();
+            Pass(12.0);
+            Assert.That(Seen(b, "JoinQuiet"), Is.True);
+            BGoesIntoATeam(c);
+            Assert.That((room.B.C.JoinState, b.Dialogs.Modal == null), Is.EqualTo(("", true)));
+        }
+
+        /// Who types the ID as a player of a team stays in it until the room lets him in: the join's page stays open as well.
+        [Test]
+        public void WhoIsInATeamWaitsOnTheSamePage()
+        {
+            BGoesIntoATeam(room.Third());
+            PhoneLobby b = BTypesTheId();
+            Assert.That(b.Title, Is.EqualTo("LEAVE YOUR GROUP?"));
+            b.Tap("ConfirmOk");
+            Pass(12.0);
+            Assert.That((Seen(b, "JoinQuiet"), Seen(b, "JoinCancel"), room.B.C.InGroup()), Is.EqualTo((true, true, true)));
+            room.Relay.Return(room.A);
+            room.Until(() => room.B.C.InRoom() && RoomPhones.Count(room.A.C) == 2, "B is in the room");
+            Assert.That((Seen(b, "RoomJoin"), Seen(b, "SlotPanel")), Is.EqualTo((false, true)));
         }
 
         // ---------------------------------------------------------------- the host is away
@@ -95,16 +231,27 @@ namespace WolfArena.UI.Tests
 
         // ---------------------------------------------------------------- where it stands
 
-        /// On the widest and the narrowest page: AWAY at the end of a seat whose player has the longest name, beside the name.
+        /// On the widest and the narrowest page: the join's words and buttons in the players' panel, and AWAY at the end of a seat
+        /// whose player has the longest name, beside the name.
         [TestCase(1280, 720)]
         [TestCase(1600, 720)]
         [TestCase(1280, 960)]
         public void ItAllFitsWhereItStands(int w, int h)
         {
-            room.A.Game.Profile["name"] = new string('W', WolfArena.Save.GameState.NAME_MAX);
-            room.OpenRoom(2);
-            VisualElement root = room.LobbyOf(room.B).Dialogs.Root;
+            PhoneLobby b = BTypesTheId();
+            VisualElement root = b.Dialogs.Root;
             room.Window(root, w, h);
+            Pass(12.0);
+            ScreenTree.LayOut(root);
+            Rect panel = root.Q("RoomPlayers").worldBound;
+            foreach (string name in new[] { "JoinQuiet", "JoinQuietCode", "JoinCancel", "JoinChange" })
+                Holds(panel, root.Q(name).worldBound, name);
+            Assert.That(root.Q("JoinQuiet").worldBound.Overlaps(root.Q("JoinQuietCode").worldBound), Is.False);
+            Assert.That(root.Q("JoinCancel").worldBound.height, Is.GreaterThanOrEqualTo(UiKit.TOUCH_MIN - NEAR));
+
+            room.A.Game.Profile["name"] = new string('W', WolfArena.Save.GameState.NAME_MAX);
+            room.Relay.Return(room.A);
+            room.Until(() => room.B.C.JoinState == "in" && RoomPhones.Count(room.B.C) == 2, "B is in");
             room.Relay.Leave(room.A);
             Pass(0.5);
             ScreenTree.LayOut(root);

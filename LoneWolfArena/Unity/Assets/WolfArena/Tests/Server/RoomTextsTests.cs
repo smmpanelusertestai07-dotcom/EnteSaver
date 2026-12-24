@@ -555,6 +555,15 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.AWAY, Is.EqualTo("AWAY"), "the mark on his seat");
         }
 
+        /// <summary>Not in Godot (gap_away.txt): why perhaps nobody answers a join, in a room and in a team.</summary>
+        [Test]
+        public void Join_Texts_While_Nobody_Answers()
+        {
+            Assert.That(RoomTexts.JOIN_QUIET, Is.EqualTo("NO ANSWER YET. THE HOST MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME."));
+            Assert.That(RoomTexts.CODE_QUIET, Is.EqualTo("NO ANSWER YET. THE LEADER MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME."));
+            Assert.That((RoomTexts.JOIN_QUIET_CODE, RoomTexts.CHANGE_CODE), Is.EqualTo(("OR IS THE CODE WRONG?", "CHANGE CODE")));
+        }
+
         [Test]
         public void Page_Texts()
         {

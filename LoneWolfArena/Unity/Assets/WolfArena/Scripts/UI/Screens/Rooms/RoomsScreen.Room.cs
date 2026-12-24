@@ -9,11 +9,13 @@
 // PAID or TAP TO PAY) in the top bar and the host's INVITE ALL ONLINE. A tap on another player's seat opens their card (PlayerMenu,
 // room_page.gd card): their banner, PROFILE, ADD FRIEND, MUTE and the host's KICK; new in Unity (REPORT A PLAYER, no Godot source: OWNER
 // CHANGE 15 Dec) REPORT under them. A join that ended has its own "room" page (lobby_friends.gd _build_room_tab: BuildJoinEnded).
-// Somebody in another app (not in Godot: Tools/ported_from/gap_away.txt): AWAY on his seat, and the status line says where the host is.
+// Somebody in another app (not in Godot: Tools/ported_from/gap_away.txt): a player on the way in reads why nobody answers, with CANCEL
+// and CHANGE CODE where the seats stand later; AWAY on a seat; the status line says where the host is.
 // Node names: RoomHead (RoomMe), RoomInfo, RoomId, RoomCopyId, RoomShare, RoomArena, RoomMode (RoomModeLock), RoomClass, RoomRuleTable,
 // RoomRulesMore, RoomRulesAll, RoomPlayers, RoomCount, RoomStatus, RoomNote, SlotPanel (its own names), RoomInvite, RoomStart,
 // RoomStartWhy, RoomWait, RoomPaid, RoomInviteAll, RoomFeeWhen; PlayerMenu (RoomPlayerCard, CardProfile, CardAddFriend, CardMute,
-// SeatKick, SeatReport, ConfirmCancel); a join that ended: JoinState, JoinBack, JoinRetry.
+// SeatKick, SeatReport, ConfirmCancel); a join on its way: RoomJoin (JoinQuiet, JoinQuietCode, JoinCancel, JoinChange); one that ended:
+// JoinState, JoinBack, JoinRetry.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -41,8 +43,9 @@ namespace WolfArena.UI
 
         // The parts of the room's page now on screen (null: not built; a host's page has no rWait, a player's no rStart or
         // rFeeWhen). ForgetRoomPage lets them go whenever a page is shown, so a refresh never reaches a page built before.
-        Label rCount, rStatus, rNote, rWait, rFeeWhen;
-        UiButton rStart, rStartWhy, rInvite, rInviteAll, rPaid;
+        Label rCount, rStatus, rNote, rWait, rFeeWhen, rJoinQuiet, rJoinCode;
+        UiButton rStart, rStartWhy, rInvite, rInviteAll, rPaid, rJoinChange;
+        UiBox rJoin;                    // a player on the way in: why nobody answers, CANCEL and CHANGE CODE
         VisualElement rRulesAll;        // the unfolded rules (null: folded)
         SlotPanel rSeats;
         Canvas2D rPaidArt;              // the ENTRY chip's drawing, of these three:
@@ -72,8 +75,9 @@ namespace WolfArena.UI
             rBuiltAs = "";
             rDrawn = "";
             joinEnded = false;
-            rCount = rStatus = rNote = rWait = rFeeWhen = null;
-            rStart = rStartWhy = rInvite = rInviteAll = rPaid = rAbsent = null;
+            rCount = rStatus = rNote = rWait = rFeeWhen = rJoinQuiet = rJoinCode = null;
+            rStart = rStartWhy = rInvite = rInviteAll = rPaid = rAbsent = rJoinChange = null;
+            rJoin = null;
             rRulesAll = null;
             rSeats = null;
             rPaidArt = null;
@@ -451,6 +455,8 @@ namespace WolfArena.UI
             rNote.style.whiteSpace = WhiteSpace.Normal;
             v.AddChild(rNote);
             PlaceNote(v, 17);
+            if (link.RoomCode == "")
+                JoinBox(v);
             rSeats = new SlotPanel { Seats = true };
             rSeats.TakeEmpty = true;
             rSeats.SlotTapped += AskPlace;
@@ -458,6 +464,76 @@ namespace WolfArena.UI
             v.AddChild(rSeats);
             if (link.RoomCode != "")
                 AbsentBar(v);
+        }
+
+        /// <summary>
+        /// A player on the way into the room, where its seats stand later (not in Godot: gap_away.txt): once nobody has answered for a
+        /// while why that may be, and always CANCEL and CHANGE CODE. The join goes on asking meanwhile (Rooms/GroupAway.cs): the host's
+        /// first answer lets the player in.
+        /// </summary>
+        void JoinBox(UiBox v)
+        {
+            rJoin = VBox(10);
+            rJoin.name = "RoomJoin";
+            rJoin.style.paddingTop = 18f;
+            rJoinQuiet = UiKit.Label(RoomTexts.JOIN_QUIET, 24, UiKit.TEXT, "heavy");
+            rJoinQuiet.name = "JoinQuiet";
+            rJoinQuiet.style.whiteSpace = WhiteSpace.Normal;
+            rJoin.AddChild(rJoinQuiet);
+            rJoinCode = Dim(RoomTexts.JOIN_QUIET_CODE, 17);
+            rJoinCode.name = "JoinQuietCode";
+            rJoin.AddChild(rJoinCode);
+            UiBox row = HBox(12);
+            UiButton cancel = UiKit.Button("CANCEL", 20, "light", new Vector2(190f, UiKit.TOUCH_MIN));
+            cancel.name = "JoinCancel";
+            cancel.Pressed += () => LeaveTheJoin(false);
+            row.AddChild(cancel);
+            rJoinChange = UiKit.Button(RoomTexts.CHANGE_CODE, 20, "dark", new Vector2(230f, UiKit.TOUCH_MIN));
+            rJoinChange.name = "JoinChange";
+            rJoinChange.Pressed += () => LeaveTheJoin(true);
+            row.AddChild(rJoinChange);
+            rJoin.AddChild(row);
+            v.AddChild(rJoin);
+        }
+
+        void FollowJoin()
+        {
+            if (rJoin == null)
+                return;
+            bool on = !link.InRoom() && (link.JoinState == "asking" || link.JoinState == "in");
+            UiLayout.SetVisible(rJoin, on);
+            if (!on)
+                return;
+            bool quiet = link.JoinQuiet();
+            UiLayout.SetVisible(rJoinQuiet, quiet);
+            UiLayout.SetVisible(rJoinCode, quiet && link.RoomListed() != 1);        // (a room picked from the list: nobody typed its ID)
+            UiLayout.SetVisible(rJoinChange, !link.RoomWaitingHost());              // (back to his own room after its match)
+        }
+
+        /// <summary>CANCEL and CHANGE CODE of a join on its way: it ends, and the list shows; `change`: with the ID in the field, to put it
+        /// right. Where the ENTRY FEE is paid the page's X does it: it asks first.</summary>
+        void LeaveTheJoin(bool change)
+        {
+            if (GV.Truthy(PaidStateNow().Get("paid", false)))
+            {
+                AskLeave();
+                return;
+            }
+            string code = link.JoiningCode();
+            link.LeaveJoin();
+            Open("rooms");
+            if (!change)
+                return;
+            UiLineEdit field = idField;
+            field.Text = code;
+            // (once the page is up, as every field that opens the phone's keyboard)
+            field.schedule.Execute(() =>
+            {
+                if (field.panel == null || popup != null)
+                    return;
+                field.Focus();
+                field.CaretColumn = field.Text.Length;
+            }).ExecuteLater(200);
         }
 
         /// <summary>room_page.gd _action_row: the voice's marks, INVITE above START in the bottom right corner (or, for a player, the status
@@ -582,6 +658,11 @@ namespace WolfArena.UI
                         Open("room");
                     return;
                 }
+                if (!host && link.JoinState == "" && link.Members().Count > 0)
+                {
+                    env.Close();                // (not in Godot, gap_away.txt: a friend's GROUP INVITE taken on the way in: his team is in the lobby)
+                    return;
+                }
             }
             else if ((rBuiltAs == "host") != host || !string.Equals(RoomDrawnNow(), rDrawn, StringComparison.Ordinal))
             {
@@ -635,6 +716,7 @@ namespace WolfArena.UI
                 rSeats.ShowSlots((int)per, entries);
             }
             UiLayout.SetVisible(rSeats, link.InRoom());     // (_players_panel: no places on the way into a room)
+            FollowJoin();
             rInvite.Disabled = !link.InRoom();
             GDict ps = PaidStateNow();
             bool paid = !ps.IsEmpty();
@@ -664,7 +746,7 @@ namespace WolfArena.UI
                 FollowAbsent(paid && !rStarting ? p : null, members);
             }
             if (rWait != null)
-                rWait.text = st.Text;           // (a player's page: the status in START's place)
+                rWait.text = line;              // (a player's page: the status in START's place)
             FillChat();
             ShowStatusLine();                   // (one line at a time under the head: RoomNote or the page's note)
         }

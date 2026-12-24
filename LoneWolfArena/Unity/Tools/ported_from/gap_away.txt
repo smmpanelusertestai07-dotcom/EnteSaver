@@ -4,7 +4,8 @@ scripts/cloud.gd e54f2ce2 2e3ed582   _notification (APPLICATION_PAUSED, _RESUMED
 scripts/slot_panel.gd e54f2ce2 60df1a63   _seat_row: Scripts/UI/Screens/Rooms/SlotPanel.cs SeatRow, with AWAY.
 scripts/lobby_team.gd e54f2ce2 e1a6539d   _member_tile: Scripts/UI/Screens/Social/SocialTeam.cs MemberTile, with AWAY.
 scripts/lobby_plate.gd e54f2ce2 c9d17ea4   fit_size, _draw_row: Scripts/UI/Screens/Lobby/LobbyPlate.cs, with AWAY.
-scripts/room_page.gd e54f2ce2 c3824e5c   status: Scripts/Server/RoomTexts.cs, Scripts/UI/Screens/Rooms/RoomsScreen.Room.cs, with what stands below.
+scripts/room_page.gd e54f2ce2 c3824e5c   status, _players_panel (a join on its way): Scripts/Server/RoomTexts.cs, Scripts/UI/Screens/Rooms/RoomsScreen.Room.cs, with what stands below.
+scripts/lobby_social.gd e54f2ce2 952c230e   open_pad, _follow_pad: Scripts/UI/Screens/Social/SocialGroup.cs OpenPad, FollowPad, with what stands below.
 
 Where this port differs, and why:
   WHO COMES BACK THROWS NOBODY OUT   A phone in the background runs no frame, and one without a line hears nobody. In Godot its first
@@ -29,3 +30,15 @@ Where this port differs, and why:
     when it asks again for the others, and _tick_code asks for it only when the code changes: once his line had been lost, nobody got
     into his team by its code any more. Here a new line asks for it again (Cloud.CameBack). Tests: CloudAwayTests
     AfterANewLineTheTeamsCodeStillLetsIn.
+  A JOIN WAITS FOR ITS HOST   In Godot a join that hears nothing ends after 15 s (JOIN_TIMEOUT_MS), one by a GROUP CODE after 8 s
+    (CODE_WAIT_MS): the friend who had just got the ID read NO ROOM FOUND, because the host was still in the app he had sent it with.
+    Here it goes on for GroupAway.WAIT_MS (3 minutes), with an ask every 2 s, after 20 s every 3 s, and the host's first answer lets the
+    player in without a tap; an answer that says no ends it at once as before, and the time runs only while the game does. The room's
+    page has CANCEL and CHANGE CODE from the start (RoomsScreen.Room.cs JoinBox) and says after 10 s why perhaps nobody answers; the
+    GROUP CODE keypad says it too and has CANCEL, closing it ends a join that nobody has answered, and another code takes the place of
+    the one before (Cloud.JoinGroupCode). Whoever takes a friend's GROUP INVITE meanwhile waits for the room no more
+    (Cloud.AnswerGroupInvite): its host would take him out of that team when he is back. Godot's waits stay where nobody would answer
+    however long one asks: a room or team that was closed, or that put this player out (GroupAway.Shut); and for a join that its host
+    holds, the own room after its match, a GROUP INVITE and a room with an entry fee. Tests: CloudAwayTests.cs, RoomTextsTests.cs,
+    RoomAwayTests.cs, SocialAwayTests.cs; on purpose not as in Godot any more: CloudRoomFlowTests NobodyHostsTheId, CloudGroupCodeTests
+    ACodeNobodyHolds, APlayerTheLeaderRemoved, GroupCode_GroupLobbyUnit (the times alone).

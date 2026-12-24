@@ -78,6 +78,18 @@ namespace WolfArena.Net.Protocol.Tests.Social
                     Assert.That(p.C.JoinGroupCode(Code), Is.EqualTo(""));
             }
 
+            /// How the join of `p` goes, as its page reads it: "asking", "in", "none", ...; and whether it says why nobody answers.
+            internal string Says(MemRelay.Phone p) => Room ? p.C.JoinState : p.C.CodeState;
+
+            internal bool Quiet(MemRelay.Phone p) => Room ? p.C.JoinQuiet() : p.C.CodeQuiet();
+
+            /// How often `p` has asked to be let in.
+            internal int Asked(MemRelay.Phone p)
+            {
+                string topic = Room ? Cloud.ROOT + "/c/" + Code : Cloud.CodeTopic(Code);
+                return p.Said.FindAll(s => s.topic == topic).Count;
+            }
+
             /// `p` sits in A's room or team, as its own phone shows it.
             internal bool In(MemRelay.Phone p) =>
                 p.C.InRoom() == Room && GV.Str(p.C.Group.Get("leader", "")) == A.Id && !GV.Truthy(p.C.Grp.Get("joining"))
@@ -163,7 +175,135 @@ namespace WolfArena.Net.Protocol.Tests.Social
             }
         }
 
-        // ---------------------------------------------------------------- a team's GROUP CODE after its leader's line was lost
+        // ---------------------------------------------------------------- who types the code while the host is in another app
+
+        [Test]
+        public void WhoTypesTheCodeWhileTheHostIsAway_IsLetInWhenHeIsBack([Values] bool room, [Values(5.0, 40.0, 170.0)] double s)
+        {
+            var p = new Party(room);
+            p.Go(p.A);
+            p.R.Run(5.0, 0.05);
+            p.Type(p.B);
+            p.R.Run(s, 0.05);
+            Assert.That(p.Says(p.B), Is.EqualTo("asking"), "after " + s + " s");
+            p.Come(p.A);
+            p.R.Until(() => p.In(p.B) && p.Who(p.A) == "AB", 0.05, 160);
+            Assert.That((p.B.C.RoomNotice, p.Quiet(p.B)), Is.EqualTo(("", false)), "in, without a tap");
+        }
+
+        [Test]
+        public void TwoWhoTypeTheCodeWhileTheHostIsAway_AreBothLetIn([Values] bool room)
+        {
+            var p = new Party(room);
+            p.Go(p.A);
+            p.R.Run(20.0, 0.25);
+            p.Type(p.B);
+            p.R.Run(3.0, 0.05);
+            p.Type(p.C);
+            p.R.Run(30.0, 0.05);
+            p.Come(p.A);
+            p.R.Until(() => p.In(p.B) && p.In(p.C) && p.Who() == "ABC ABC ABC", 0.05, 200);
+        }
+
+        /// It asks at once and every 2 s, after 20 s every 3 s, for three minutes; after 10 s its page can say why perhaps nobody
+        /// answers.
+        [Test]
+        public void AJoinThatHearsNothing_AsksForThreeMinutes([Values] bool room)
+        {
+            var p = new Party(room);
+            p.Go(p.A);
+            p.Type(p.B);
+            p.R.Run(9.5, 0.05);
+            Assert.That((p.Says(p.B), p.Quiet(p.B), p.Asked(p.B)), Is.EqualTo(("asking", false, 5)), "9.5 s");
+            p.R.Run(1.0, 0.05);
+            Assert.That((p.Says(p.B), p.Quiet(p.B)), Is.EqualTo(("asking", true)), "10.5 s");
+            p.R.Run(9.0, 0.05);
+            Assert.That(p.Asked(p.B), Is.EqualTo(10), "19.5 s");
+            p.R.Run(60.0, 0.05);
+            Assert.That(p.Asked(p.B), Is.InRange(29, 31), "79.5 s");
+            p.R.Run(100.0, 0.05);
+            Assert.That((p.Says(p.B), p.Quiet(p.B)), Is.EqualTo(("asking", true)), "179.5 s");
+            p.R.Run(1.0, 0.05);
+            Assert.That((p.Says(p.B), p.Quiet(p.B)), Is.EqualTo(("none", false)), "180.5 s: no such room, no such group");
+            int asked = p.Asked(p.B);
+            p.R.Run(10.0, 0.05);
+            Assert.That(p.Asked(p.B), Is.EqualTo(asked), "it asks no more");
+        }
+
+        /// The one who waits goes to the other app himself, to tell the host: his own absence is not the host's silence, so his join
+        /// goes on when he is back, whoever is back first.
+        [Test]
+        public void WhoWaitsGoesToTellTheHost_AndIsLetInWhenBothAreBack([Values] bool room, [Values] bool hostFirst)
+        {
+            var p = new Party(room);
+            p.Go(p.A);
+            p.R.Run(20.0, 0.25);
+            p.Type(p.B);
+            p.R.Run(15.0, 0.05);
+            p.Go(p.B);
+            p.R.Run(200.0, 0.25);
+            p.Come(hostFirst ? p.A : p.B);
+            p.R.Run(20.0, 0.05);
+            p.Come(hostFirst ? p.B : p.A);
+            p.R.Until(() => p.In(p.B) && p.Who(p.A) == "AB", 0.05, 200);
+        }
+
+        /// The host goes in the very moment in which a player is on his way in: that player waits for him too.
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void TheHostGoesWhileAPlayerIsOnHisWayIn([Values] bool room)
+        {
+            var p = new Party(room);
+            p.Type(p.B);
+            p.R.Until(() => GV.Truthy(p.B.C.Grp.Get("joining")), 0.016, 300);
+            p.Go(p.A);
+            p.R.Run(60.0, 0.25);
+            Assert.That((GV.Truthy(p.B.C.Grp.Get("joining")), p.Away(p.B)), Is.EqualTo((true, "A")), "he waits, and sees where the host is");
+            p.Come(p.A);
+            p.R.Until(() => p.In(p.B) && p.Who(p.A) == "AB", 0.05, 200);
+        }
+
+        /// After any wait an answer that says no ends the join at once.
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void AnAnswerThatSaysNo_EndsItAtOnce([Values] bool room)
+        {
+            var p = new Party(room);
+            if (!room)
+                p.A.C.SetCodeJoin(false);       // (the leader is asked then)
+            p.Go(p.A);
+            if (room)
+                p.B.C.JoinRoom(p.Code, "9999");
+            else
+                p.Type(p.B);
+            p.R.Run(60.0, 0.05);
+            Assert.That(p.Says(p.B), Is.EqualTo("asking"));
+            p.Come(p.A);
+            if (!room)
+            {
+                p.R.Until(() => p.Says(p.B) == "waiting", 0.05, 160);
+                Assert.That(p.Quiet(p.B), Is.False);
+                p.A.C.AnswerCodeAsk(p.B.Id, false);
+            }
+            p.R.Until(() => p.Says(p.B) == (room ? "wrong" : "said_no"), 0.05, 200);
+        }
+
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void WhoCancels_AsksNoMore([Values] bool room)
+        {
+            var p = new Party(room);
+            p.Go(p.A);
+            p.Type(p.B);
+            p.R.Run(30.0, 0.05);
+            if (room)
+                p.B.C.LeaveJoin();
+            else
+                p.B.C.CancelGroupCode();
+            int asked = p.Asked(p.B);
+            Assert.That((p.Says(p.B), p.Quiet(p.B)), Is.EqualTo(("", false)));
+            p.R.Run(10.0, 0.05);
+            p.Come(p.A);
+            p.R.Run(10.0, 0.05);
+            Assert.That((p.Asked(p.B), p.Says(p.B), p.B.C.Group.IsEmpty()), Is.EqualTo((asked, "", true)));
+        }
 
         /// The leader's line was gone for a moment, with no team yet or one player in it: his code lets in on the new line too.
         [Test]
@@ -181,6 +321,73 @@ namespace WolfArena.Net.Protocol.Tests.Social
             p.R.Run(1.0);
             p.Type(p.C);
             p.R.Until(() => p.In(p.C) && p.Who(p.A) == (alone ? "AC" : "ABC"), 0.05, 160);
+        }
+
+        /// He typed a digit wrong: the right code takes the place of the wrong one, which would be asked for minutes.
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void TheRightCodeAfterAWrongOne([Values] bool room)
+        {
+            var p = new Party(room);
+            string wrong = (p.Code[0] == '9' ? '1' : (char)(p.Code[0] + 1)) + p.Code.Substring(1);
+            if (room)
+                p.B.C.JoinRoom(wrong, Pin);
+            else
+                Assert.That(p.B.C.JoinGroupCode(wrong), Is.EqualTo(""));
+            p.R.Run(12.0, 0.05);
+            Assert.That((p.Says(p.B), p.Quiet(p.B)), Is.EqualTo(("asking", true)));
+            if (!room)
+                Assert.That(p.B.C.JoinGroupCode(wrong), Is.EqualTo("A JOIN IS ALREADY UNDER WAY"));
+            p.Type(p.B);
+            p.R.Until(() => p.In(p.B) && p.Who(p.A) == "AB", 0.05, 100);
+        }
+
+        /// Who waits for a room's host takes a friend's GROUP INVITE meanwhile: the join ends with that, and the host who comes back does not
+        /// take him out of the team again.
+        [Test]
+        public void WhoGoesIntoATeamWhileHeWaits_StaysInIt()
+        {
+            var p = new Party(true);
+            p.B.Game.AddFriend(p.C.Id, "THIRDC");
+            p.C.Game.AddFriend(p.B.Id, "JOINB");
+            p.R.Until(() => p.C.C.Peers.Has(p.B.Id), 0.05, 100);
+            p.B.C.GroupInvited += who => p.B.C.AnswerGroupInvite(true);
+            p.Go(p.A);
+            p.Type(p.B);
+            p.R.Run(20.0, 0.05);
+            Assert.That(p.C.C.GroupInvite(p.B.Id), Is.True);
+            p.R.Until(() => p.Who(p.B) == "BC" && p.Who(p.C) == "BC", 0.05, 100);
+            p.Come(p.A);
+            p.R.Run(15.0, 0.05);
+            Assert.That((p.Who(), p.Says(p.B)), Is.EqualTo(("A BC BC", "")));
+        }
+
+        /// Whom the leader put out of the team is answered no more: his join has the short wait it always had, and says nothing of
+        /// another app. (A room's player: CloudRoomFlowTests, Kick and Close.)
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void WhoWasPutOutOfTheTeam_WaitsAsEver()
+        {
+            Party p = new Party(false).Full();
+            p.A.C.KickFromGroup(p.B.Id);
+            p.R.Until(() => p.B.C.Group.IsEmpty(), 0.05, 40);
+            p.Type(p.B);
+            p.R.Run(Cloud.CODE_WAIT_MS / 1000.0 - 0.5, 0.05);
+            Assert.That(p.Says(p.B), Is.EqualTo("asking"));
+            p.R.Run(1.0, 0.05);
+            Assert.That((p.Says(p.B), p.Quiet(p.B)), Is.EqualTo(("none", false)));
+        }
+
+        /// A room with an entry fee keeps its own waits.
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void AJoinOfARoomWithAnEntryFee_WaitsAsEver()
+        {
+            var p = new Party(true);
+            p.B.C.AskFeePaid(code => code == p.Code);
+            p.Go(p.A);
+            p.Type(p.B);
+            p.R.Run(Cloud.JOIN_TIMEOUT_MS / 1000.0 - 0.5, 0.05);
+            Assert.That((p.Says(p.B), p.Quiet(p.B)), Is.EqualTo(("asking", false)));
+            p.R.Run(1.0, 0.05);
+            Assert.That(p.Says(p.B), Is.EqualTo("none"));
         }
 
         // ---------------------------------------------------------------- the host in another app: the others keep their places

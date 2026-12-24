@@ -381,6 +381,14 @@ namespace WolfArena.Server
         // ---------------------------------------------------------------- somebody is in another app
         // (not in the Godot game: Tools/ported_from/gap_away.txt)
 
+        /// <summary>The page of a join that has heard nothing for a while (Cloud.JoinQuiet), and the small line under it: this player may
+        /// have typed another ID than he was given.</summary>
+        public const string JOIN_QUIET = "NO ANSWER YET. THE HOST MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME.";
+        public const string JOIN_QUIET_CODE = "OR IS THE CODE WRONG?";
+        /// <summary>The same for a team joined by its GROUP CODE (Cloud.CodeQuiet).</summary>
+        public const string CODE_QUIET = "NO ANSWER YET. THE LEADER MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME.";
+        public const string CHANGE_CODE = "CHANGE CODE";
+
         /// <summary>The mark on the place of a player who is in another app.</summary>
         public const string AWAY = "AWAY";
         public const string HOST_AWAY = "THE HOST IS IN ANOTHER APP";
