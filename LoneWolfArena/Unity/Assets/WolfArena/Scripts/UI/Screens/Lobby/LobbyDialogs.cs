@@ -33,6 +33,9 @@ namespace WolfArena.UI
         public const float PAGE_FADE_S = 0.12f;
         public const float BOX_FADE_S = 0.12f;
 
+        /// <summary>Not in Godot: how long a page that filled the screen (COVERS) takes to go when the player closes it.</summary>
+        public const float PAGE_GOES_S = 0.1f;
+
         /// <summary>PAGE_TAB_W: a page's side tabs' share of the width.</summary>
         public const float PAGE_TAB_W = 0.16f;
 
@@ -58,6 +61,18 @@ namespace WolfArena.UI
 
         /// <summary>The mode page (null while it is not open).</summary>
         public ModePage Modes { get; private set; }
+
+        /// <summary>Not in Godot, LobbyEntry's: a page the player closes (Back: its X, Android back) fades over PAGE_GOES_S instead of
+        /// being cut. For all that asks it is closed at once (Modal, ModalClosed), and no touch reaches it or the lobby meanwhile;
+        /// one that something else replaces, a match card too, goes as before.</summary>
+        public bool PagesFade { get; set; }
+
+        /// <summary>The closed page that fades now (null: none).</summary>
+        public VisualElement Going { get; private set; }
+
+        VisualElement goingOver;            // takes every touch over it
+        float goingFor;
+        bool backing;                       // Back() closes the page now
 
         /// <summary>modal_closed: "A popup closed (also when another one replaces it)".</summary>
         public event Action ModalClosed;
@@ -165,15 +180,7 @@ namespace WolfArena.UI
             UiLayout.SetMouseFilter(m, UiLayout.MOUSE_FILTER_STOP);
             lobby.Add(m);
             Modal = m;
-            var bg = new VisualElement { name = "PageBg", pickingMode = PickingMode.Ignore };
-            UiKit.FullRect(bg);
-            bg.generateVisualContent += mgc =>
-            {
-                pageCanvas.Clear();
-                UiKit.DrawPageBg(pageCanvas, bg.layout.size);
-                pageCanvas.Paint(mgc);
-            };
-            m.Add(bg);
+            m.Add(PageGround());
             var inner = new VisualElement { name = "PageInner", pickingMode = PickingMode.Ignore };
             UiKit.FullRect(inner);
             m.Add(inner);
@@ -234,6 +241,7 @@ namespace WolfArena.UI
         /// <summary>close_modal: the popup or page goes (its drawn buttons with it), modal_closed.</summary>
         public void CloseModal()
         {
+            Gone();
             if (Modal == null)
                 return;
             var m = Modal;
@@ -241,8 +249,71 @@ namespace WolfArena.UI
             Modes = null;
             OnBack = null;
             lobby.ForgetDrawn(m);
-            m.RemoveFromHierarchy();
+            if (backing && PagesFade && GV.Truthy(UiLayout.GetMeta(m, COVERS)))
+                Goes(m);
+            else
+                m.RemoveFromHierarchy();
             ModalClosed?.Invoke();
+        }
+
+        // a closed page (or SETTINGS' ground: FadeGround) that is in the lobby still: it fades from here (Step)
+        void Goes(VisualElement page)
+        {
+            page.name = "PageGoes";
+            page.style.transitionDuration = new List<TimeValue> { new TimeValue(0f) };      // (its fade in: over)
+            goingOver = new VisualElement { name = "PageGoesOver" };
+            UiKit.FullRect(goingOver);
+            UiLayout.SetMouseFilter(goingOver, UiLayout.MOUSE_FILTER_STOP);
+            lobby.Insert(lobby.IndexOf(page) + 1, goingOver);
+            Going = page;
+            goingFor = 0f;
+        }
+
+        void Gone()
+        {
+            if (Going == null)
+                return;
+            Going.RemoveFromHierarchy();
+            goingOver.RemoveFromHierarchy();
+            Going = goingOver = null;
+        }
+
+        /// <summary>The closed page's fade, `delta` seconds further (Lobby.Process); gone at its end, or as soon as something opens
+        /// over the lobby.</summary>
+        public void Step(double delta)
+        {
+            if (Going == null)
+                return;
+            goingFor += Math.Min((float)delta, 0.05f);      // (a long frame is not the whole fade)
+            if (goingFor >= PAGE_GOES_S || lobby.ModalOpen())
+                Gone();
+            else
+                Going.style.opacity = 1f - goingFor / PAGE_GOES_S;
+        }
+
+        /// <summary>`page` (SETTINGS) closes itself and takes itself off the lobby: its ground, the pages' own, fades in its
+        /// place.</summary>
+        public void FadeGround(VisualElement page)
+        {
+            if (!PagesFade || Modal != null || lobby.IndexOf(page) < 0)
+                return;
+            Gone();
+            var ground = PageGround();
+            lobby.Insert(lobby.IndexOf(page) + 1, ground);
+            Goes(ground);
+        }
+
+        static VisualElement PageGround()
+        {
+            var bg = new VisualElement { name = "PageBg", pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(bg);
+            bg.generateVisualContent += mgc =>
+            {
+                pageCanvas.Clear();
+                UiKit.DrawPageBg(pageCanvas, bg.layout.size);
+                pageCanvas.Paint(mgc);
+            };
+            return bg;
         }
 
         /// <summary>back: "The popup's X and Android back: its own way back when it set one (meta "on_back", a
@@ -252,10 +323,20 @@ namespace WolfArena.UI
             if (Modal == null)
                 return;
             var to = OnBack;
-            if (to != null)
-                to();
-            else
-                CloseModal();
+            backing = true;
+            try
+            {
+                if (to != null)
+                    to();
+                else
+                    CloseModal();
+            }
+            finally
+            {
+                backing = false;
+            }
+            if (Going != null && lobby.ModalOpen())
+                Gone();                     // (its way back opened another one)
         }
 
         /// <summary>confirm: "A yes / no question in a popup: CANCEL (and X, back) calls on_cancel, else just closes;

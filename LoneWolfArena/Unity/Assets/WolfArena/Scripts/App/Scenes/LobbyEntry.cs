@@ -101,6 +101,7 @@ namespace WolfArena.App
             View.Lineup = Stage;                    // [sp-lineup] the group's line-up stands on this stage (lobby.gd show_group_members)
             Document.rootVisualElement.Add(View);
             View.Ready(UiRoot.CanvasSize(new Vector2(Screen.width, Screen.height)));
+            View.Dialogs.PagesFade = true;
             FirstMoment.OnPage(this, RoomPage);     // (START lies where the results' LOBBY was)
             screenW = Screen.width;
             screenH = Screen.height;
@@ -227,6 +228,8 @@ namespace WolfArena.App
             StageCovered = cover;
             if (cover)
                 draws = (camera.cullingMask, camera.clearFlags, camera.backgroundColor);
+            else if (Page() == null)
+                Stage.ComeHome();           // (not in Godot: a page has closed, and the camera settles on the hero)
             (camera.cullingMask, camera.clearFlags, camera.backgroundColor) = cover ? (0, CameraClearFlags.SolidColor, Color.black) : draws;
         }
 
