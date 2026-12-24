@@ -140,8 +140,8 @@ namespace WolfArena.Game.World
         /// The warm-up that runs now (null: none does).
         public static ShaderWarmup Running { get; private set; }
 
-        /// The graphics level a match draws with the settings as they are.
-        public static int LevelNow() => ArenaLookRules.Level(GV.Int(Arena.Setting("graphics")));
+        /// The graphics level a match draws with the settings as they are (on a phone that does not hold EXTREME: HIGH).
+        public static int LevelNow() => ThisPhone.Draws(ArenaLookRules.Level(GV.Int(Arena.Setting("graphics"))));
 
         /// The programs of a match at `level` are there: a warm-up made them, or a match that is drawn at it (ArenaSetup.Apply).
         public static void Made(int level) => made |= 1 << level;
@@ -393,7 +393,7 @@ namespace WolfArena.Game.World
         /// The viewport's target for a match at graphics level `level`: SIZE, in the formats and with the samples the arena's
         /// camera draws with there (arena.gd apply_graphics: 2 from HIGH up, as this GPU has them).
         public static RenderTextureDescriptor TargetAt(int level) =>
-            GraphicsLevels.ViewTarget(SIZE.x, SIZE.y, ArenaLookRules.Msaa(level));
+            GraphicsLevels.ViewTarget(SIZE.x, SIZE.y, ThisPhone.Samples(level));
 
         static void DefaultRender(Camera camera, RenderTexture rt)
         {

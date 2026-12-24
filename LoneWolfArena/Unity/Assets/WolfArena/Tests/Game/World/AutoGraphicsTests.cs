@@ -265,6 +265,11 @@ namespace WolfArena.Game.Tests.World
                 Assert.That(Graphics(game), Is.EqualTo(3), "a level picked by hand is the player's");
                 auto.LowerForSlow();
                 Assert.That((Graphics(game), game.GraphicsPick, game.GraphicsPickFailed), Is.EqualTo((1L, 3L, 1L)), "too slow: at once what it can hold");
+                ThisPhone.MemoryMb = () => 7400;
+                game.Settings["graphics"] = 3L;
+                Assert.That((ThisPhone.Most(), auto.LevelUnder()), Is.EqualTo((2, 1)), "HIGH would be the same picture: EXTREME is drawn as HIGH here");
+                game.Settings["graphics"] = 2L;
+                Assert.That(auto.LevelUnder(), Is.EqualTo(1));
             }
             finally
             {

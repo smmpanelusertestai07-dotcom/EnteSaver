@@ -274,7 +274,7 @@ namespace WolfArena.App
         /// </summary>
         void ApplyQuality()
         {
-            int g = Mathf.Clamp(Graphics(), 0, STAGE_SCALE_3D.Count - 1);
+            int g = ThisPhone.Draws(Mathf.Clamp(Graphics(), 0, STAGE_SCALE_3D.Count - 1));     // (as the match draws it)
             bool effects = Effects();
             if (qualityOn.HasValue && qualityOn.Value.level == g && qualityOn.Value.effects == effects)
                 return;

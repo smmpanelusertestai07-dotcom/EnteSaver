@@ -883,7 +883,16 @@ namespace WolfArena.Game.World
         // ms between two refreshes; a screen that does not tell counts as 60 Hz (TargetFps)
         double Tick() => tickMs > 0.0 ? tickMs : 1000.0 / 60.0;
 
-        int TheLevel() => Clampi(Auto != null ? Auto.Graphics : 1, 0, 3);
+        // the level that is drawn; the phone is asked what it holds only when another is picked
+        int TheLevel()
+        {
+            int now = Clampi(Auto != null ? Auto.Graphics : 1, 0, 3);
+            if (now != picked)
+                (picked, drawn) = (now, ThisPhone.Draws(now));
+            return drawn;
+        }
+
+        int picked = -1, drawn;
 
         double Stays() => PictureBeat.Stays(TheLevel());
 

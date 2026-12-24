@@ -132,6 +132,13 @@ scripts/perf_governor.gd 524c5cd 48db2df   sp-fixnow (R6-2, weak phones): the 3D
   What is drawn for a level on a phone that does not hold it has its one place there too (PhoneHolds.Draws and Samples,
   ThisPhone). Tests: AutoGraphicsTests.cs (AGraphicsChipIsAsStrongAsItsProcessorHasCoresOfIt,
   APhoneWithOneCoreOfAMiddleChipStartsOnLow), PhoneHoldsTests.cs (WhatIsDrawnForALevel)
+  speed, EXTREME where a phone does not hold it (24 Dec): a DELIBERATE DIFFERENCE from Godot, which draws what was picked on any
+  phone. On one with a weak or a middle graphics chip, or with less than 5.5 GB, EXTREME is drawn as HIGH in everything: Unity's
+  quality level, the size, the sun's shadow map, the lamps, the effects, the programs made before the match, in the match and
+  in the lobby (ThisPhone.Draws, asked by ArenaSetup.Apply, LobbyEntry.ApplyQuality, ShaderWarmup.LevelNow, PerfGovernor and
+  AutoGraphics.LevelUnder: the level under it is MEDIUM). The setting stays the player's, and SETTINGS says it: THIS PHONE DRAWS
+  EXTREME AS HIGH. Tests: ArenaMapTests.cs (ExtremeIsDrawnAsHighOnAPhoneThatDoesNotHoldIt), AutoGraphicsTests.cs, ShaderWarmupTests.cs
+  (ExtremeNeedsNoProgramsOfItsOwnWhereItIsDrawnAsHigh), LobbySceneTests.cs, SettingsPanelTests.cs
   speed, the processor's time (24 Dec): Unity's FrameTimingManager tells the main thread's time WITHOUT its wait for the screen (on
   the first phone measured the two add up to the whole picture); the governor took the wait off once more, read 19.5 ms of
   work as 5.7 and called such a phone quick. It is taken off only where a phone counts it inside (Core.Rules

@@ -463,6 +463,31 @@ namespace WolfArena.Game.Tests.World
             });
         }
 
+        /// EXTREME on a phone that does not hold it is HIGH: the same programs, so nothing is made twice.
+        [Test]
+        public void ExtremeNeedsNoProgramsOfItsOwnWhereItIsDrawnAsHigh()
+        {
+            ThisPhone.Mobile = () => true;
+            ThisPhone.MemoryMb = () => 3700;
+            ThisPhone.Gpu = () => "Mali-G57 MC2";
+            try
+            {
+                OnAPhone(2, game =>
+                {
+                    RunFrames();
+                    game.Settings["graphics"] = 3L;
+                    Assert.That((ShaderWarmup.LevelNow(), ShaderWarmup.IsMissing(), ShaderWarmup.IsPrepared()), Is.EqualTo((2, false, true)));
+                    ThisPhone.MemoryMb = () => 7400;
+                    ThisPhone.Gpu = () => "Adreno (TM) 740";
+                    Assert.That((ShaderWarmup.LevelNow(), ShaderWarmup.IsMissing()), Is.EqualTo((3, true)), "a phone that holds it");
+                });
+            }
+            finally
+            {
+                ThisPhone.AskTheDevice();
+            }
+        }
+
         /// A level picked while another's programs are made: never two warm-ups at once, and the new one gets its own after it.
         [Test]
         public void ALevelPickedMeanwhileGetsItsOwnAfterwards()

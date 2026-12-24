@@ -205,6 +205,16 @@ namespace WolfArena.App.Tests
                     Assert.That(Drawn("maxAdditionalLightsCount"), Is.EqualTo(5), "the hero in all his lights at level " + g);
                     yield return null;
                 }
+                Game.World.ThisPhone.Mobile = () => true;
+                Game.World.ThisPhone.MemoryMb = () => 3700;
+                Game.World.ThisPhone.Gpu = () => "Mali-G57 MC2";
+                game.Settings["graphics"] = 3L;
+                game.EmitSettingsChanged();
+                Assert.That(QualitySettings.GetQualityLevel(), Is.EqualTo(2), "EXTREME on a phone that does not hold it is HIGH here too");
+                Assert.That(DrawnMsaa(), Is.EqualTo(two), "with HIGH's edges");
+                Game.World.ThisPhone.AskTheDevice();
+                game.Settings["graphics"] = 1L;                                 // (a level that draws has its samples at once: HIGH's own 2 would be 4 below)
+                game.EmitSettingsChanged();
                 SceneManager.SetActiveScene(SceneManager.CreateScene("LobbySceneTests.AMatch"));
                 yield return SceneManager.UnloadSceneAsync(SceneNames.Lobby);
                 for (int g = 0; g < match.Length; g++)
@@ -218,6 +228,7 @@ namespace WolfArena.App.Tests
             }
             finally
             {
+                Game.World.ThisPhone.AskTheDevice();
                 Game.World.GraphicsLevels.GpuSamples = gpu;
                 Game.World.GraphicsLevels.Msaa = 0;
                 QualitySettings.SetQualityLevel(before, true);

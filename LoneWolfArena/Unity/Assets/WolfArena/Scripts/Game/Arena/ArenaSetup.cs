@@ -119,7 +119,8 @@ namespace WolfArena.Game
                 Unwatch();
                 return;
             }
-            int g = (int)GV.Int(Arena.Setting("graphics"));
+            // (EXTREME on a phone that does not hold it is HIGH in everything below)
+            int g = ThisPhone.Draws((int)GV.Int(Arena.Setting("graphics")));
             always?.Invoke();
             bool effects = GV.Truthy(Arena.Setting("visual_effects"));
             if (on.HasValue && on.Value.level == g && on.Value.effects == effects)
