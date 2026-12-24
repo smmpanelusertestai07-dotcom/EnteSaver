@@ -784,6 +784,51 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
+        public void AJumpPressedJustBeforeTheLandingGoesOnceAsTheFeetAreDown([Values(20, 30, 60, 120)] int pictures)
+        {
+            MatchSelf down = Up(), air = down, knocked = down;
+            air.Flags = MeFlags.Alive;
+            knocked.Flags |= MeFlags.Knocked;
+            float step = 1f / pictures;
+            // JUMP in the air, `before` s before the feet are down: the presses `after` a while
+            void Lands(double before, MatchSelf then, int goes, string why)
+            {
+                presses.Clear();
+                controls.StateOverride = air;
+                controls.Step(step);
+                controls.DoJump();
+                Assert.That(presses, Is.Empty, "in the air it waits");
+                int landing = (int)System.Math.Ceiling(before * pictures - 1e-9);
+                for (int i = 1; i <= landing + 3; i++)
+                {
+                    if (i == landing)
+                        controls.StateOverride = then;
+                    controls.Step(step);
+                    Assert.That(presses.Count, Is.EqualTo(i < landing ? 0 : goes), why + ": picture " + i + " of " + landing);
+                }
+            }
+            Lands(0.10, down, 1, "0.10 s early");
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Jump }));
+            Lands(0.14, down, 0, "0.14 s early");
+            Lands(0.10, knocked, 0, "knocked meanwhile");
+            Lands(0.10, down, 1, "and up again");
+
+            presses.Clear();
+            controls.DoJump();
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Jump }), "on the floor at once");
+
+            Feel.OldJump = true;
+            presses.Clear();
+            controls.StateOverride = air;
+            controls.Step(step);
+            controls.DoJump();
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Jump }), "the old way: sent in the air, where the room takes none");
+            controls.StateOverride = down;
+            controls.Step(step);
+            Assert.That(presses.Count, Is.EqualTo(1), "and lost");
+        }
+
+        [Test]
         public void KnockedTheControlsTakeOnlyTheStickAndTheLook()
         {
             MatchSelf me = Up();

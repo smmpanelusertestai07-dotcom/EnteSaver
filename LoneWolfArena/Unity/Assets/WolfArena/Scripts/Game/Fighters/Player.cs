@@ -81,6 +81,7 @@ namespace WolfArena.Game
         double shotWait = -1.0;        // _shot_wait: s since the press while the first shot waits (-1: none waits)
         bool scopeHold;                // _scope_hold: a sniper's FIRE held through the scope (hold_fire_scope)
         bool crosshairOnTarget;        // crosshair_on_target: the crosshair's line meets a fighter (the red crosshair)
+        EarlyJump earlyJump;           // JUMP pressed in the air, on its way to the floor
         readonly PlayerRecoil recoil = new PlayerRecoil();
         double shakeX, shakeY;          // the last drawn frame's shake (degrees), sideways and up
         bool lookHeld;                 // player.gd _look_held: a look stroke (the look area, not FIRE) is down
@@ -190,6 +191,7 @@ namespace WolfArena.Game
             shotWait = -1.0;
             scopeHold = false;
             crosshairOnTarget = false;
+            earlyJump.Forget();
             recoil.Reset();
             freeLook = false;
             free = Vector2.zero;
@@ -260,6 +262,8 @@ namespace WolfArena.Game
             ticked = true;
             TellStanceRefused();                    // stance_refused.emit(STAND): the HUD says NO ROOM
             Landing();                              // fighter.gd: if _was_air and now_floor: _land()
+            if (earlyJump.Goes(motion.OnFloor, FighterMotion.Dt) && motion.Alive)
+                FighterMotion.DoJump(ref motion);   // (JUMP came just before the feet were down: the next tick takes off)
             if (motion.Alive)
                 TurnToAim();
             PlaceHitZones(motion.BodyTurn);
@@ -762,8 +766,16 @@ namespace WolfArena.Game
         /// <summary>player.gd is_free_looking(): the eye button held, or the camera not yet back behind the shoulder.</summary>
         public bool IsFreeLooking() => freeLook || free.magnitude > 0.02f;
 
-        /// <summary>player.gd do_jump(): the next tick on the floor jumps (from a crouch or prone it stands up).</summary>
-        public void DoJump() => FighterMotion.DoJump(ref motion);
+        /// <summary>
+        /// player.gd do_jump(): the next tick on the floor jumps (from a crouch or prone it stands up). Pressed in the air it
+        /// waits a moment for the floor (EarlyJump; player.gd's is lost, Feel.OldJump).
+        /// </summary>
+        public void DoJump()
+        {
+            if (!Feel.OldJump && motion.Alive && !motion.Knocked && !motion.OnFloor)
+                earlyJump.Press();                  // (the tick in the air drops it: it waits for the floor)
+            FighterMotion.DoJump(ref motion);
+        }
 
         /// <summary>
         /// player.gd toggle_crouch(): stand from a crouch, else crouch (from prone too); false when the body has no room
@@ -1066,6 +1078,7 @@ namespace WolfArena.Game
         public override void Die(FighterBase killer, bool headshot = false)
         {
             PutAwayItem();
+            earlyJump.Forget();
             if (motion.Alive)
                 KitAtDeath = new GDict { ["walls"] = (long)Shields, ["frags"] = (long)Grenades, ["medkits"] = (long)Medkits };
             base.Die(killer, headshot);

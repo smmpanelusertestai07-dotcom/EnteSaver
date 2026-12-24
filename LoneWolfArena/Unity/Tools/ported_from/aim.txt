@@ -7,6 +7,7 @@ scripts/player.gd e54f2ce2 8246fdb1   FOV_HIP, _process's _cam_y and _fov, the g
 scripts/player.gd e54f2ce2 8246fdb1   LOOK.curve, look_travel, _stroke_rate, look_deg_per_px: Scripts/Core.Rules/Combat/LookTurn.cs, for Scripts/Game/Fighters/Player.cs and Scripts/Game/Online/MatchControls.cs. UNITY ONLY: how far a drag turns, below (Feel.OldLook).
 scripts/player.gd e54f2ce2 8246fdb1   _update_aim_assist, add_look on a target, _think's first shot: Scripts/Core.Rules/Combat/AimHelp.cs, for Scripts/Game/Online/MatchControls.Assist.cs and Scripts/Game/Fighters/Player.Assist.cs. UNITY ONLY: the aim help, below (Feel.OldHelp).
 scripts/player.gd e54f2ce2 8246fdb1   CLIMB_SHARE, CLIMB_EASE, CLIMB_RECOVER, CLIMB_GAP, RECOIL_KEEP, _punch, current_spread's held on the column: Scripts/Core.Rules/Combat/PlayerRecoil.cs, Scripts/Game/Fighters/Player.cs. UNITY ONLY: the training ground's gun kicks as the match's, below (Feel.OldKick).
+scripts/player.gd e54f2ce2 8246fdb1   do_jump: Scripts/Core.Rules/Combat/Feel.cs (EarlyJump), for Scripts/Game/Online/MatchControls.cs and Scripts/Game/Fighters/Player.cs. UNITY ONLY: a jump pressed just before the landing waits for it, below (Feel.OldJump).
 
 Where this port differs, and why:
   THE VIEW IS 60 DEGREES HIGH, NOT 68   A fighter fills a sixth more of the picture's height, at every distance. The guns' tables
@@ -48,3 +49,8 @@ Where this port differs, and why:
     room asks it, not also while he is held on his column. Tests: Tests/Net.Protocol/Match/PlayerRecoilGoldenTests.cs (the room's
     own shots, Goldens/Match/recoil_vectors.json), Tests/Game/Fighters/HeadShareTests.cs (every gun), Tests/Core.Rules/Combat/
     WeaponsGoldenTests.cs (Godot's, with the old kick).
+  A JUMP PRESSED JUST BEFORE THE LANDING IS NOT LOST   do_jump set want_jump, which the very next tick cleared, in the air too: a thumb a
+    moment too early got no second jump. In the air the press waits 0.12 s for the floor now (EarlyJump) and goes once, with the tick
+    after the landing; a knock, the end and a new round forget it. The movement itself (FighterMotion, the room's motion.js) is as it
+    was: online the JUMP press goes out later, no more. Tests: Tests/Game/Fighters/PlayerMotionTests.cs, Tests/Game.Online/
+    MatchControlsTests.cs (both ways).
