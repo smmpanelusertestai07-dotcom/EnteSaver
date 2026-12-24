@@ -31,6 +31,8 @@ Shader "WolfArena/World Zone"
             #pragma target 3.0
             #pragma vertex Vert
             #pragma fragment Frag
+            // a graphics level's short way out (WorldLook.hlsl)
+            #pragma multi_compile_fragment _ _WORLD_LOW _WORLD_MEDIUM
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/WolfArena/Shaders/WorldLook.hlsl"
 
