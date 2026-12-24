@@ -408,10 +408,11 @@ namespace WolfArena.Game.Online
                 fwd = cam.transform.forward;
             }
             WeaponDef gun = GunDef;
+            bool fire = firing || tapWaits;
             // (the PREP holds FIRE back: nothing to catch anybody for)
             help.Begin(delta, AssistActive() && !HoldFire && gun.Assist > 0.0, gun,
                 ads ? Math.Tan(cam.fieldOfView * Deg * 0.5) / Math.Tan(PlayerCamera.HipFov * Deg * 0.5) : 1.0,
-                dragHeadLeft > 0.0 || pressDrag, flickSpent);
+                fire, dragHeadLeft > 0.0 || pressDrag, flickSpent);
             double reach = gun.Range * 1.6;
             Vector3 eye = EyeUnity(), run = OwnVelocity();
             for (int i = 0; i < list.Count; i++)
@@ -432,7 +433,6 @@ namespace WolfArena.Game.Online
                     help.Tell(Player.ManFor(f, o != null && o.Knocked, zone, gap, dist, chest, head, eye, camera, fwd, recoilY, recoilP,
                         GoesOn(h.Velocity, run, delta)), Sees(h, ref seen));
             }
-            bool fire = firing || tapWaits;
             double yaw = AimYaw, pitch = AimPitch, kick = recoilY * AimAssist.RECOIL_SHOW;
             help.Decide(fire, yaw, ref pitch, ClimbShown, kick);
             AimPitch = pitch;

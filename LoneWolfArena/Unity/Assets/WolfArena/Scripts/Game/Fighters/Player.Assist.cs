@@ -310,10 +310,11 @@ namespace WolfArena.Game
                 return;
             Rig.CameraRay(out Vector3 camera, out Vector3 fwd);
             WeaponDef gun = Weapon().Def;
+            bool fire = firing || tapWaits;
             // (the prep holds FIRE back: nothing to catch anybody for)
             help.Begin(delta, AssistActive() && !HoldFire && gun.Assist > 0.0, gun,
                 motion.Ads ? Math.Tan(Rig.Fov * DegToRad * 0.5) / Math.Tan(PlayerCamera.HipFov * DegToRad * 0.5) : 1.0,
-                dragHeadLeft > 0.0 || pressDrag, flickSpent);
+                fire, dragHeadLeft > 0.0 || pressDrag, flickSpent);
             double reach = gun.Range * 1.6, recoilYaw = GMath.DegToRad(recoil.Yaw), recoilPitch = GMath.DegToRad(recoil.Pitch);
             Vector3 eye = EyePosition();
             var fighters = InPlay;
@@ -334,7 +335,6 @@ namespace WolfArena.Game
                 if (help.Asks(f, zone, dist, gap, Vector3.Distance(eye, chest)))
                     help.Tell(ManFor(f, f.Knocked, zone, gap, dist, chest, head, eye, camera, fwd, recoilYaw, recoilPitch), Sees(f, chest, ref seen));
             }
-            bool fire = firing || tapWaits;
             double yaw = AimYaw, pitch = AimPitch, climb = Math.Max(recoilPitch, 0.0);
             help.Decide(fire, yaw, ref pitch, climb, recoilYaw);
             AimHelp.Man m = help.Target;

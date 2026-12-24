@@ -1383,6 +1383,55 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(Beside(), Is.LessThan(0.02), "and he is caught");
         }
 
+        // Somebody 5 degrees beside the crosshair, a wall between, FIRE down for half a second: then the wall goes.
+        double ComesOutWithFireDown()
+        {
+            AssistMatch();
+            foe.Position = new Vector3(0.9f, 0f, 10f);
+            var wall = new GameObject("wall (test)") { layer = Layers.World };
+            wall.transform.SetParent(session.transform, false);
+            wall.transform.position = new Vector3(0.45f, 1.5f, 5f);
+            wall.AddComponent<BoxCollider>().size = new Vector3(0.8f, 3f, 0.2f);
+            Physics.SyncTransforms();
+            AimAt(new Vector3(0f, foe.ChestPosition.y, 10f));
+            double yaw = session.Wish.Yaw;
+            controls.SetFiring(true);
+            for (int i = 0; i < 30; i++)
+                FrameOn();
+            Assert.That(session.Wish.Yaw, Is.EqualTo(yaw), "behind the wall");
+            Object.DestroyImmediate(wall);
+            Physics.SyncTransforms();
+            return yaw;
+        }
+
+        [Test]
+        public void WithFireDownSomebodyWhoComesOutBesideTheCrosshairIsCaughtAMomentLater()
+        {
+            double yaw = ComesOutWithFireDown();
+            for (int i = 0; i < 9; i++)
+            {
+                FrameOn();
+                Assert.That(session.Wish.Yaw, Is.EqualTo(yaw), "nobody has seen him yet");
+                Assert.That(controls.CrosshairOnTarget, Is.False);
+            }
+            for (int i = 0; i < 12; i++)
+                FrameOn();
+            Assert.That(controls.Help.Caught, Is.SameAs(foe));
+            Assert.That(Beside(), Is.LessThan(0.02));
+        }
+
+        [Test]
+        public void ANewPressCatchesSomebodyWhoHasJustComeOutAtOnce()
+        {
+            ComesOutWithFireDown();
+            FrameOn();
+            Assert.That(controls.Help.Caught, Is.Null);
+            controls.SetFiring(false);
+            controls.SetFiring(true);
+            FrameOn();
+            Assert.That(controls.Help.Caught, Is.SameAs(foe));
+        }
+
         // a frame with the camera where the aim is, before and after
         void FrameOn()
         {

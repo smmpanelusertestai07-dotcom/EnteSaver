@@ -588,6 +588,106 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(s.Beside(0), Is.LessThan(0.2));
         }
 
+        // FIRE has been down for half a second; somebody behind cover, the crosshair `x` m beside him
+        static Stand Hides(double rate, double x, out Enemy m)
+        {
+            var s = new Stand(rate);
+            m = s.Add(0.0, 15.0);
+            m.Hidden = true;
+            s.AimAt(x, 1.25, 15.0);
+            s.Fire(true);
+            s.Run(0.5);
+            return s;
+        }
+
+        [Test]
+        public void WithFireDownSomebodyWhoComesOutBesideTheCrosshairIsCaughtAMomentLater()
+        {
+            foreach (double rate in Rates)
+            {
+                Stand s = Hides(rate, 1.2, out Enemy m);
+                double yaw = s.Yaw, pitch = s.Pitch;
+                m.Hidden = false;
+                for (int i = 0; i < (int)Math.Ceiling(AimHelp.FRESH_S * rate - 1e-6); i++)
+                {
+                    s.Picture();
+                    Assert.That(s.Help.Caught, Is.Null, $"{rate}: nobody has seen him yet");
+                    Assert.That(s.Help.PullReady, Is.False);
+                }
+                Assert.That(s.Yaw, Is.EqualTo(yaw));
+                Assert.That(s.Pitch, Is.EqualTo(pitch));
+                s.Picture();
+                Assert.That(s.Help.Caught, Is.SameAs(m), $"{rate}");
+                s.Run(0.15);
+                Assert.That(s.Beside(0), Is.LessThan(0.2));
+            }
+        }
+
+        [Test]
+        public void ANewPressCatchesHimAtOnce()
+        {
+            foreach (double rate in Rates)
+            {
+                Stand s = Hides(rate, 1.2, out Enemy m);
+                m.Hidden = false;
+                s.Picture();
+                Assert.That(s.Help.Caught, Is.Null, $"{rate}");
+                s.Fire(false);
+                s.Fire(true);
+                s.Picture();
+                Assert.That(s.Help.Caught, Is.SameAs(m), $"{rate}");
+            }
+        }
+
+        [Test]
+        public void SomebodyWhoComesOutRightUnderTheCrosshairIsHeldAtOnce()
+        {
+            foreach (double rate in Rates)
+            {
+                Stand s = Hides(rate, 0.1, out Enemy m);
+                m.Hidden = false;
+                s.Picture();
+                Assert.That(s.Help.Caught, Is.SameAs(m), $"{rate}");
+            }
+        }
+
+        [TestCase(0.5, true)]
+        [TestCase(1.5, false)]
+        public void BackFromBehindCoverHeIsCaughtAtOnceWhenHeWasGoneForAMomentOnly(double gone, bool atOnce)
+        {
+            foreach (double rate in Rates)
+            {
+                Stand s = Hides(rate, 1.2, out Enemy m);
+                m.Hidden = false;
+                s.Run(0.5);
+                Assert.That(s.Help.Caught, Is.SameAs(m), $"{rate}");
+                m.Hidden = true;
+                s.Run(gone);
+                Assert.That(s.Help.Caught, Is.Null, $"{rate}");
+                m.X = 1.2;
+                m.Hidden = false;
+                s.Picture();
+                Assert.That(s.Help.Caught, atOnce ? Is.SameAs(m) : Is.Null, $"{rate}");
+            }
+        }
+
+        [Test]
+        public void OneInSightAllAlongIsCaughtAsSoonAsTheCrosshairIsNearHim()
+        {
+            foreach (double rate in Rates)
+            {
+                var s = new Stand(rate);
+                Enemy m = s.Add(0.0, 15.0);
+                s.AimAt(6.0, 1.25, 15.0);
+                s.Fire(true);
+                s.Run(0.5);
+                Assert.That(s.Help.Caught, Is.Null, $"{rate}");
+                s.AimAt(1.2, 1.25, 15.0);
+                s.Picture();
+                Assert.That(s.Help.Caught, Is.SameAs(m), $"{rate}");
+            }
+        }
+
         // ------------------------------------------------------------------ the flick up
 
         [Test]
@@ -1015,7 +1115,7 @@ namespace WolfArena.Core.Rules.Tests
                     up -= moveY;
                     side += Math.Abs(moveX);
                 }
-                Help.Begin(Dt, Active, Weapons.DEFS[Gun], Zoom, live > 0.0, spent);
+                Help.Begin(Dt, Active, Weapons.DEFS[Gun], Zoom, firing, live > 0.0, spent);
                 for (int i = 0; i < Men.Count; i++)
                     Show(Men[i]);
                 Help.Decide(firing, Yaw, ref Pitch, 0.0, 0.0);

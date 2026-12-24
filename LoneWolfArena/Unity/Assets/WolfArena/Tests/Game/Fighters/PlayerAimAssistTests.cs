@@ -213,6 +213,37 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void WithFireDownSomebodyWhoComesOutBesideTheCrosshairIsCaughtAMomentLater()
+        {
+            Player p = arena.Player;
+            p.HoldFire = false;
+            Bot b = BotAhead(12f);
+            b.EndlessHp = true;
+            SettleAimAt(p, () => b.ChestPosition() + Vector3.forward * 1f);
+            var wall = new GameObject("wall (test)") { layer = Layers.World };
+            wall.transform.SetParent(parent.transform, false);
+            wall.transform.position = b.ChestPosition() + Vector3.left * 1f;
+            wall.AddComponent<BoxCollider>().size = new Vector3(0.2f, 3f, 1f);
+            Physics.SyncTransforms();
+            p.SetFiring(true);
+            for (int i = 0; i < 30; i++)
+                p.Tick();
+            Assert.That(p.Help.Caught, Is.Null, "behind the wall");
+            UnityEngine.Object.DestroyImmediate(wall);
+            Physics.SyncTransforms();
+            for (int i = 0; i < 9; i++)
+            {
+                p.Tick();
+                Assert.That(p.Help.Caught, Is.Null, "nobody has seen him yet");
+                Assert.That(p.CrosshairOnTarget, Is.False);
+            }
+            for (int i = 0; i < 12; i++)
+                p.Tick();
+            Assert.That(p.Help.Caught, Is.SameAs(b));
+            Assert.That(p.OnTarget, Is.True);
+        }
+
+        [Test]
         public void ACrosshairOnTheHeadStaysThereWhileFiring()
         {
             Player p = arena.Player;
