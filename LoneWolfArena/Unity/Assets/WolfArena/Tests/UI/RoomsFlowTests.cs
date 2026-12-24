@@ -13,6 +13,8 @@ namespace WolfArena.UI.Tests
         public string OfflineLine { get; set; } = "CONNECTING...";
         public string Waiting = "";
         public string WaitingFor() => Waiting;
+        public bool Accepted;
+        public bool ChallengeAccepted() => Accepted;
         public string MyId { get; set; } = "me";
         public long RoomsListenMs { get; set; } = -100000;
         public List<GDict> Listed = new List<GDict>();
@@ -64,7 +66,8 @@ namespace WolfArena.UI.Tests
         public bool GuestThere() => true;
         public string Plan() => "match";
         public long RoomListed() => 1;
-        public bool RoomLocked() => false;
+        public bool Locked;
+        public bool RoomLocked() => Locked;
         public string ReserveRoomCode() => Reserved;
         public void OpenRoom(string pin, GDict rules, string code, long size, bool isPublic) => Calls.Add("open:" + pin + ":" + code + ":" + size + ":" + isPublic + ":" + GV.Str(rules.Get("name", "")));
         public void JoinRoom(string code, string pin, GDict card) => Calls.Add("join:" + code + ":" + pin + ":" + (card.IsEmpty() ? "-" : "card"));
@@ -364,10 +367,45 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void Join_By_Id_Not_Listed_Asks_The_Password_Maybe()
+        public void Join_By_Id_Not_Listed_Joins_Without_Asking_For_A_Password()
         {
             flow.JoinById("999999");
-            Assert.That(view.Log, Is.EqualTo(new[] { "pin:999999::True" }));
+            Assert.That(link.Calls, Is.EqualTo(new[] { "join:999999::-" }));
+            Assert.That(view.Log, Does.Contain("page:room").And.None.StartsWith("pin:"));
+        }
+
+        /// <summary>The typed ID of a paid room: its ENTRY FEE is asked before anything is paid or joined, whether its host has a room
+        /// card on the list or his comes a moment later; with a password that is asked for first, as its card's JOIN does.</summary>
+        [TestCase(true, false)]
+        [TestCase(false, false)]
+        [TestCase(true, true)]
+        [TestCase(false, true)]
+        public void Join_By_Id_Of_A_Paid_Room_Asks_Its_Fee_First(bool listed, bool pw)
+        {
+            GDict pc = PaidCardOf("444444", 20);
+            pc["pw"] = pw;
+            server.Open.Add(pc);
+            if (listed)
+                link.Listed.Add(Room("444444", pw: pw));
+            flow.JoinById("444444");
+            if (!listed)
+            {
+                Assert.That(view.Log, Has.Member(LOOKING).And.All.StartsWith("note:"), "its host is looked for first");
+                NothingPaidOrJoined();
+                link.Listed.Add(Room("444444", pw: pw));
+                After(300);
+            }
+            if (pw)
+            {
+                Assert.That(view.Log, Has.Member("pin:444444:" + (listed ? "ROOM" : "PAID") + " 444444:False").And.None.StartsWith("fee:"));
+                NothingPaidOrJoined();
+                flow.JoinPublic("444444", "4321", link.Listed[0], listed ? new GDict() : pc);
+            }
+            Assert.That(view.Log, Has.Member("fee:20"));
+            NothingPaidOrJoined();
+            view.LastOk();
+            Assert.That(server.Calls, Has.Member("pay:t1"));
+            Assert.That(link.Calls, Is.EqualTo(new[] { "join:444444:" + (pw ? "4321" : "") + ":card" }));
         }
 
         [Test]

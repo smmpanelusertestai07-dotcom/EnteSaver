@@ -964,6 +964,7 @@ namespace WolfArena.UI.Tests
         {
             link.JoinState = "asking";
             link.Joining = "246810";
+            link.Locked = true;                         // (one was typed)
             var view = Make();
             view.OpenRoomPage();
             RoomsScreen s = Shown(view);
@@ -989,6 +990,27 @@ namespace WolfArena.UI.Tests
             s.Q<UiLineEdit>("RoomPinAsk").Text = "4321";
             s.Q<UiButton>("RoomPinJoin").EmitPressed();
             Assert.That(link.Calls, Has.Member("join:246810:4321:-"), "the same room joined with the new password");
+        }
+
+        /// <summary>The same answer to a join that brought no password: the room has one, and its page asks for it (not in Godot).</summary>
+        [Test]
+        public void ARoomThatHasAPasswordSaysSoToWhoTypedNone()
+        {
+            link.JoinState = "wrong";
+            link.Joining = "246810";
+            var view = Make();
+            view.OpenRoomPage();
+            RoomsScreen s = Shown(view);
+            Assert.That(s.JoinEndedShown, Is.True);
+            Assert.That(s.Q<Label>("JoinState").text, Is.EqualTo("ROOM 246810 HAS A PASSWORD: ASK ITS HOST"));
+            Assert.That((s.Q<UiButton>("JoinBack").text, s.Q<UiButton>("JoinRetry").text), Is.EqualTo(("BACK TO THE ROOMS", "TYPE THE PASSWORD")));
+            s.Q<UiButton>("JoinRetry").EmitPressed();
+            Assert.That((s.PopupOpen, s.Q("PinMaybe") == null), Is.EqualTo((true, true)), "ROOM PASSWORD, which wants one now");
+            s.Q<UiButton>("RoomPinJoin").EmitPressed();
+            Assert.That(link.Calls, Has.None.StartsWith("join:"), "not with an empty field");
+            s.Q<UiLineEdit>("RoomPinAsk").Text = "4321";
+            s.Q<UiButton>("RoomPinJoin").EmitPressed();
+            Assert.That(link.Calls, Has.Member("join:246810:4321:-"));
         }
 
         /// <summary>lobby_friends.gd _build_room_tab, a join that ended other than by a wrong password (FULL, NOT FOUND, CLOSED,

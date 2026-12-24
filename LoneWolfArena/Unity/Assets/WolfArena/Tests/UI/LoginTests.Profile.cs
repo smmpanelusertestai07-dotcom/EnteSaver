@@ -9,6 +9,7 @@ using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
 {
@@ -528,6 +529,127 @@ namespace WolfArena.UI.Tests
                 Login.FirstLook(game);
                 Assert.That(game.Profile["bundle"], Is.EqualTo(look), key);
             }
+        }
+
+        // ------------------------------------------------------------------ the first mode (this game's own)
+
+        /// <summary>The way to the server on this phone: Answer (code and JSON body) to each call at once; Code 0: none, as without the
+        /// internet; Late: the answer waits.</summary>
+        sealed class ServerWay : IHttp
+        {
+            public readonly List<string> Asked = new List<string>();
+            public int Code = 200;
+            public string Cfg = "{}";
+            public bool Late;
+
+            public void Send(HttpReq req, Action<HttpResp> done)
+            {
+                Asked.Add(req.Method + " " + new Uri(req.Url).AbsolutePath);
+                if (!Late)
+                    done(Code == 0 ? new HttpResp { Result = 2 }
+                        : new HttpResp { Code = Code, Body = System.Text.Encoding.UTF8.GetBytes("{\"ok\": true, \"cfg\": " + Cfg + "}") });
+            }
+        }
+
+        /// <summary>The app's server and phone (RegisterServer's, RegisterMobile's), and the player whose install is new.</summary>
+        ServerWay ANewInstall(bool network = true)
+        {
+            var way = new ServerWay();
+            Services.Register(new ServerApi(way, clock, files, game, log));
+            var phone = new PhoneLife(clock);
+            phone.SetNet(network ? NetSample.Up(NetKind.Mobile) : NetSample.Offline);
+            Services.Register<IPhoneLife>(phone);
+            game.LoadAll();             // (the app's own start without a file: every setting is there, the profile is new)
+            return way;
+        }
+
+        static void Confirms(Login view)
+        {
+            Field(view).Text = "NEO";
+            Field(view).EmitTextChanged();
+            Button(view, "ConfirmButton").EmitPressed();
+            Assert.That(view.Step, Is.EqualTo("welcome"));
+        }
+
+        string StartRoute() => LobbyRules.StartRoute(game.Mode, game.TeamSize, duel: game.Duel);
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ANewPlayersPlayStandsOnTheOnlineMatchAgainstAPerson(bool answerIsLate)
+        {
+            ServerWay way = ANewInstall();
+            way.Late = answerIsLate;
+            var view = OpenedProfile(new Vector2(1280f, 720f));
+            Assert.That(way.Asked, Is.EqualTo(new[] { "GET /v1/status" }), "is online play open? One question, when the step opens");
+            Assert.That(StartRoute(), Is.EqualTo("training"), "nothing before CONFIRM");
+            Confirms(view);
+            Assert.That(game.Mode, Is.EqualTo("lonewolf"));
+            Assert.That(game.TeamSize, Is.EqualTo(1));
+            Assert.That(game.Duel, Is.False);
+            Assert.That(StartRoute(), Is.EqualTo("quick"), "START: QUICK MATCH");
+            Assert.That(way.Asked, Has.Count.EqualTo(1));
+            var again = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            again.LoadAll();
+            Assert.That(again.Mode, Is.EqualTo("lonewolf"), "kept for the next start");
+            Assert.That(GameState.DEFAULT_MODE, Is.EqualTo("training"), "the settings themselves begin as before");
+        }
+
+        [TestCase("no network", 200, "{}")]
+        [TestCase("no answer", 0, "{}")]
+        [TestCase("no good answer", 500, "{}")]
+        [TestCase("closed for work", 200, "{\"maintenance\": \"BACK AT 6 PM\"}")]
+        [TestCase("a newer version only", 200, "{\"min_version_code\": 999999}")]
+        public void WhileNoOnlineMatchCanBeFoundPlayStandsOnThePracticeAsBefore(string why, int code, string cfg)
+        {
+            ServerWay way = ANewInstall(why != "no network");
+            way.Code = code;
+            way.Cfg = cfg;
+            Confirms(OpenedProfile(new Vector2(1280f, 720f)));
+            Assert.That(StartRoute(), Is.EqualTo("training"), why);
+            Assert.That(game.TeamSize, Is.EqualTo(1));
+        }
+
+        [TestCase("mode", "lonewolf", 2)]
+        [TestCase("mode", "training", 4)]
+        [TestCase("duel", true, 1)]
+        public void WhoHasChosenAModeOrATeamKeepsIt(string key, object value, int size)
+        {
+            ANewInstall();
+            game.Settings[key] = value;
+            game.TeamSize = size;
+            string mode = game.Mode;
+            bool duel = game.Duel;
+            Confirms(OpenedProfile(new Vector2(1280f, 720f)));
+            Assert.That(new object[] { game.Mode, game.TeamSize, game.Duel }, Is.EqualTo(new object[] { mode, size, duel }));
+        }
+
+        [TestCase("name_set", true)]
+        [TestCase("matches", 3L)]
+        [TestCase("xp", 40L)]
+        public void AnOldPlayersTrainingGroundStays(string key, object value)
+        {
+            ANewInstall();
+            game.Profile[key] = value;
+            Confirms(OpenedProfile(new Vector2(1280f, 720f)));
+            Assert.That(StartRoute(), Is.EqualTo("training"), "he has played with it (" + key + ")");
+        }
+
+        [Test]
+        public void ProgressThatComesBackBringsNoSettingsSoPlayStandsOnTheOnlineMatchToo()
+        {
+            ANewInstall();
+            var view = OpenedProfile(new Vector2(1280f, 720f));
+            bool notice = false;
+            view.RestoreNotice = () => notice;
+            view.ClearRestoreNotice = () => notice = false;
+            foreach (string key in new[] { "guest_ok", "name_set" })
+                game.Profile[key] = true;
+            game.Profile["name"] = "WOLFIE";
+            game.Profile["xp"] = 4321L;
+            notice = true;
+            view.Process(0.1);
+            Assert.That(view.Step, Is.EqualTo("welcome"));
+            Assert.That(StartRoute(), Is.EqualTo("quick"));
         }
 
         // ------------------------------------------------------------------ CONFIRM

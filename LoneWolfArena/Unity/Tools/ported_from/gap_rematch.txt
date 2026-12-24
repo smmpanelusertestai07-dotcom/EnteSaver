@@ -18,8 +18,11 @@ Where this port differs, and why:
   THE SIDES' NAMES   the number both phones make them from is Godot's match_seed("sides") of the talk room's keys, which every phone
     makes from the server's room id: the same names on every phone of a DUO and a SQUAD too, whatever each one's numbers say. A
     player's side is its seat's team (Godot read a DUO's from the roster in team_match, which a server's seat does not have), so
-    team 0's side has the first name; a custom room's DUO / SQUAD is BLUE and ORANGE by the same team, its SOLO by the player's
-    place in the room as in Godot. Goldens/UI/results_sides.json: the live game's own functions (make_results_sides.gd).
+    team 0's side has the first name. Goldens/UI/results_sides.json: the live game's own functions (make_results_sides.gd).
+  A ROOM'S SIDES HAVE THE SAME NAMES   Godot calls a custom room's sides BLUE and ORANGE in the results (room_sides). But the player's
+    own side stands first, on the blue bar, on every phone: a player of the room's orange side read ORANGE on blue and BLUE on orange.
+    Here a room's match takes the two names every online match has; the room's own page keeps BLUE and ORANGE. Tests:
+    Tests/UI/ResultsSidesTests.cs (ACustomRoomsMatchHasTheNames...).
   THE REMATCH'S MATCH   the fresh challenge is Godot's own; once it is taken its match is made on the match server, as a
     challenge from the lobby is (LobbyOnline.ChallengeTaken: the room, its code to the other phone, both seats). The results stay
     on the screen for it, as in Godot: RematchLobby.cs stands in for the lobby the search side serves. Its popups are said in

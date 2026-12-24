@@ -38,6 +38,9 @@ namespace WolfArena.Game.World
         public const string SHADER = "Glow";
         public const int FILTER = 0, DOWN = 1, UP = 2, FINISH = 3, FINISH_LONG = 4;
 
+        /// The pass that tones the finished picture: the short curve, or Godot's own maths (WorldShort.On).
+        public static int LastStep => WorldShort.On ? FINISH : FINISH_LONG;
+
         /// What the buffer and the glow's sizes can be kept in, the best first; the first that works on this device is taken:
         ///  - ten bits a colour and two of alpha, 4 bytes a pixel: Godot's own. A step is one of the picture's 256.
         ///  - the same with red and blue changed over: no difference to see.
@@ -462,7 +465,7 @@ namespace WolfArena.Game.World
                     data.From = buffer;
                     data.Light = sizes[GlowRules.SHOWN];
                     data.To = to;
-                    data.Pass = WorldShort.On ? FINISH : FINISH_LONG;
+                    data.Pass = LastStep;
                     data.Sides = default;
                     data.Values = values;
                     data.Encoded = encoded ? 1f : 0f;

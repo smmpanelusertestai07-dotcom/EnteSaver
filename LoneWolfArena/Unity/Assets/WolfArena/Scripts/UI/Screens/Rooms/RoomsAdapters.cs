@@ -108,6 +108,7 @@ namespace WolfArena.UI
         public bool Online => cloud.Status == "online" && ops != null && ops.OpenRoom != null;
         public string OfflineLine => cloud.OfflineLine();
         public string WaitingFor() => cloud.WaitingFor();
+        public bool ChallengeAccepted() => cloud.ChallengeAccepted();
         public string MyId => cloud.MyId;
         public long RoomsListenMs => cloud.RoomsAskedAt();
         public void StartLobby() => cloud.StartLobby();

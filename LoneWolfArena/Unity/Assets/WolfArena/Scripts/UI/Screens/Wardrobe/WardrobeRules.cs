@@ -123,6 +123,20 @@ namespace WolfArena.UI
         /// <summary>character_model.gd BUNDLE_INFO's name, rarity and line of each outfit, in its order (the table Looks).</summary>
         public static readonly ReadOnlyCollection<(string id, string name, string rarity, string line)> OUTFITS = TextsOfLooks();
 
+        /// <summary>WARDROBE > OUTFIT's cards in their order: the people made for this game first (Looks: w_ and m_), then the
+        /// Godot game's nine as they were.</summary>
+        public static readonly ReadOnlyCollection<(string id, string name)> CARDS = CardsOfLooks();
+
+        static ReadOnlyCollection<(string id, string name)> CardsOfLooks()
+        {
+            var own = new List<(string id, string name)>();
+            var others = new List<(string id, string name)>();
+            foreach (LookInfo l in Looks.All)
+                (l.Id.Length > 2 && l.Id[1] == '_' ? own : others).Add((l.Id, l.Name));
+            own.AddRange(others);
+            return own.AsReadOnly();
+        }
+
         static ReadOnlyDictionary<string, Color> ColorsOfLooks()
         {
             var colors = new Dictionary<string, Color>(StringComparer.Ordinal);

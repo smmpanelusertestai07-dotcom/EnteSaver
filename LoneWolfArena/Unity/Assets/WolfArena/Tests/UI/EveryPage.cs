@@ -1023,7 +1023,10 @@ namespace WolfArena.UI.Tests
                 At("ROOM of a player", () => screen.Open("room"));
                 link.InRoomNow = false;
                 link.JoinState = "wrong";
+                At("ROOM, the room has a password", () => screen.Open("room"));
+                link.Locked = true;
                 At("ROOM, the join ended", () => screen.Open("room"));
+                link.Locked = false;
                 link.JoinState = "asking";
                 link.Quiet = true;
                 At("ROOM, nobody answers the join", () => screen.Open("room"));

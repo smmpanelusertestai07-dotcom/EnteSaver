@@ -123,7 +123,8 @@ scripts/hud.gd 041233d 65f9cbc
   _draw_zone_banner, _draw_noise_cue (taken out again: cross.txt), the FPS); HUD.Bands.cs (_draw_prep, _draw_spectating,
   _draw_eliminated_by, death_card_rect, _fit_fs, _draw_round_banner, _draw_round_band, _draw_break, _draw_match_result,
   _draw_victory_word, _draw_victory_top, _draw_result_band, _draw_break_score, split_band_rect, _draw_split_score,
-  _draw_sparks, _their_name, the kill, knock and out banners, _draw_center_text, _draw_tips, _draw_team_matchup,
+  _draw_sparks, _their_name, the kill, knock and out banners, _draw_center_text, _draw_tips, _draw_team_matchup (all moved
+  apart and onto plates of their own: cross.txt),
   team_matchup_lines); the score bar's team HP (team.team_hp); HUD.Hits.cs
   (_on_hit_landed, confirm_kill, _add_float_number, dmg_alive, dmg_offset, _on_damaged, add_damage_dir, reveal,
   shot_heard, gun_alert, gun_alert_alpha, footstep, _update_seen and _process's hit timers; of the hit settings

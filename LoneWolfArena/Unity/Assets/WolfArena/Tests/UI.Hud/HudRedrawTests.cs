@@ -276,6 +276,39 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         [Test]
+        public void OutsideTheZoneTheWarningsSignBlinksAndTheCanvasRestsInBetween()
+        {
+            using (var fight = new HudFight(fonts, true, 1))
+            {
+                FightSide s = fight.Sides[0];
+                int Painted(int pictures)
+                {
+                    int n = 0;
+                    for (int i = 0; i < pictures; i++)
+                    {
+                        s.Hud.PollTouches(fight.Space);
+                        s.Hud.Process(1f / 60f);
+                        if (PaintWhatIsDue(s.Hud).Exists(c => c.name == "Hud Over"))
+                            n++;
+                    }
+                    return n;
+                }
+                fight.Play(() =>
+                {
+                    PaintWhatIsDue(s.Hud);
+                    if (fight.Picture != 460)
+                        return;
+                    Painted(240);                           // (what the fight left on the screen fades)
+                    Assert.That(Painted(60), Is.Zero, "nothing changes");
+                    s.Arena.ZoneRadiusNow = 30f;
+                    s.Arena.InZoneNow = false;
+                    Assert.That(Painted(1), Is.EqualTo(1), "the warning comes");
+                    Assert.That(Painted(120), Is.InRange(4, 8), "on and off in two seconds");
+                });
+            }
+        }
+
+        [Test]
         public void TheLayoutEditorsPreviewIsDrawnInOnePieceUnderItsMinimap()
         {
             using (var fight = new HudFight(fonts, true, 1))

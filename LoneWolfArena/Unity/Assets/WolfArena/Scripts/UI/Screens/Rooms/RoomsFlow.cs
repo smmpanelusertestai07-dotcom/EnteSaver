@@ -102,10 +102,7 @@ namespace WolfArena.UI
                     view.Note(t.Note);
                     break;
                 case RoomTapKind.AskPin:
-                    if (e != null && !e.IsEmpty())
-                        view.AskPin(code, GV.Str(e.Get("name", "")), false, e, new GDict());
-                    else
-                        view.AskPin(code, "", t.Maybe, new GDict(), new GDict());
+                    view.AskPin(code, GV.Str(e.Get("name", "")), false, e, new GDict());
                     break;
                 default:
                     JoinPublic(code, "", e, new GDict());
@@ -171,7 +168,9 @@ namespace WolfArena.UI
         }
 
         /// <summary>A paid room's JOIN, its password typed (or none): the ENTRY FEE asked, paid, and the room joined at its host's card.
-        /// Without that card nothing is asked or paid (AwaitHost): neither now nor when the host went while the question was open.</summary>
+        /// Without that card nothing is asked or paid (AwaitHost): neither now nor when the host went while the question was open. A room
+        /// with a password that nobody was asked for yet (its ID was typed) asks for it before the fee, as its card's JOIN does
+        /// (RoomTexts.JoinPaid).</summary>
         void PayAndJoin(string code, string pin, GDict pc)
         {
             GDict host = HostCard(pc);
@@ -183,6 +182,11 @@ namespace WolfArena.UI
             if (GV.Int(host.Get("sv", 1L)) < RoomTexts.SIGNS)
             {
                 view.Note(RoomTexts.OldHost(code));
+                return;
+            }
+            if (string.IsNullOrEmpty(pin) && (GV.Truthy(pc.Get("pw", false)) || GV.Truthy(host.Get("pw", false))))
+            {
+                view.AskPin(code, GV.Str(pc.Get("name", "")), false, host, pc);
                 return;
             }
             PayEntry(pc, () => JoinNow(code, pin, HostCard(pc), true), "rooms", true);

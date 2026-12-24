@@ -357,7 +357,7 @@ namespace WolfArena.UI.Hud
             b.Vals[1] = GV.Str(row.Get("kills", 0L));
             b.Vals[2] = GV.Str(row.Get("damage", 0L));
             b.Vals[3] = GV.Str(row.Get("headshots", 0L));
-            b.Vals[4] = GV.Str(GV.Int(row.Get("accuracy", 0L))) + "%";
+            b.Vals[4] = row.Has("accuracy") ? GV.Str(GV.Int(row["accuracy"])) + "%" : "-";     // (online nobody tells another's shots)
             b.Vals[5] = GV.Str(row.Get("hp", 0L));
             b.TeamVals[0] = b.StatusUpper;
             b.TeamVals[1] = b.Vals[1];

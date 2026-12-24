@@ -535,6 +535,18 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(arena.FighterAt(0).Away, Is.False, "never the player's own");
         }
 
+        [Test]
+        public void WhoIsNotInTheRoomYetIsWaitedForAndNotCalledAway()
+        {
+            Duo(foe1: 0);
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Assert.That(arena.FighterAt(2).Away, Is.False, "he never was there: no RECONNECTING...");
+            Assert.That(arena.PickNote, Is.EqualTo("WAITING FOR THE OTHER PLAYERS..."));
+            Round(MatchPhase.Prep, 1, 0, 600);
+            Assert.That(arena.FighterAt(2).Away, Is.True, "the match has begun without him");
+            Assert.That(arena.PickNote, Is.EqualTo(OnlineArenaView.TEAM_PICK_NOTE));
+        }
+
         // ------------------------------------------------------------------ the revive
 
         [Test]
