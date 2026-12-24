@@ -139,14 +139,14 @@ namespace WolfArena.Game.Tests.World
                 Effects.Impact(ctx.transform, end, Vector3.back);
                 Effects.ImpactSound(ctx.transform, end, wallCollider);
             }
-            Effects.MuzzleFlash(ctx.transform, muzzle, Vector3.forward, true);
+            Effects.MuzzleFlash(ctx.transform, muzzle, Vector3.forward, Effects.Flash.Big);
         }
 
         void BlastOnABody()
         {
             for (int i = 0; i < 8; i++)
                 Effects.HitSpark(ctx.transform, new Vector3(0.05f * i, 1.2f, 6f), Vector3.back, i == 0, true);
-            Effects.MuzzleFlash(ctx.transform, new Vector3(0f, 1.4f, 0f), Vector3.forward, true);
+            Effects.MuzzleFlash(ctx.transform, new Vector3(0f, 1.4f, 0f), Vector3.forward, Effects.Flash.Big);
         }
 
         void AWallAndAFrag()

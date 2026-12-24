@@ -901,6 +901,7 @@ namespace WolfArena.UI
             var sp = new SettingsPanel();
             Add(sp);
             sp.Ready(Viewport);
+            sp.Closed += () => Dialogs.FadeGround(sp);
         }
 
         /// <summary>_find_settings: the SETTINGS panel open over the lobby, or null.</summary>
@@ -1045,6 +1046,7 @@ namespace WolfArena.UI
             PollDrawn();
             StartButton.MarkDirtyRepaint();
             Dialogs.Modes?.Step();
+            Dialogs.Step(delta);
             Ping?.Process(delta);
             FollowSearch(delta);
             Search?.Step(delta);

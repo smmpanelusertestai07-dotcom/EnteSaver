@@ -1102,7 +1102,7 @@ namespace WolfArena.Game.Online
                 Effects.ImpactSound(this, end, col);
             }
             NearMiss(f, end, e.What == ShotWhat.Fighter);
-            Effects.MuzzleFlash(this, muzzle, f.AimForward, d.Pellets > 1);
+            Effects.MuzzleFlash(this, muzzle, f.AimForward, Effects.FlashOf(d.Class), f.Model, true);
             PlayAt(d.Sound, muzzle, 2.0, d.Pitch * UnityEngine.Random.Range(0.95f, 1.05f), 120.0);
             Gunshot(f);
         }
@@ -1205,7 +1205,8 @@ namespace WolfArena.Game.Online
         void Fire(OnlineFighterView me, OnlineGun d, Vector3 muzzle)
         {
             me.Model?.OnFire();
-            Effects.MuzzleFlash(this, muzzle, me.AimForward, d.Pellets > 1);
+            if (Controls == null || !Controls.IsScoped())      // (as FighterBase.PerformShot: none through a scope)
+                Effects.MuzzleFlash(this, muzzle, me.AimForward, Effects.FlashOf(d.Class), me.Model);
             Play(d.Sound, -1.0, d.Pitch * UnityEngine.Random.Range(0.96f, 1.04f));
         }
 

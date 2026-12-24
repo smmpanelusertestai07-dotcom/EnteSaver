@@ -448,6 +448,39 @@ namespace WolfArena.UI.Tests
             Assert.That(OpenTitle(), Is.EqualTo("CUSTOM ROOM"), "its stand-in page while the rooms' hook is not in");
         }
 
+        /// <summary>[Unity only] JOIN on an invitation in a friend's chat (SocialChat.Ticket.cs): the CUSTOM ROOM list, then that
+        /// room with the password that came along. Who sits in a room already gets his own room's page, as with CUSTOM ROOM.</summary>
+        [Test]
+        public void JoinOnAnInvitation_GoesToItsRoomWithItsPassword()
+        {
+            var rooms = new FakeRoomsLink();
+            RoomsHooks.Link = rooms;
+            RoomsHooks.Server = new FakeRoomsServer { PaidOn = false };
+            LobbyHooks.OpenRooms = RoomsHost.Open;
+            try
+            {
+                social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+                kit.Env.Env.JoinRoom("482913", "1234");
+                Assert.That(rooms.Calls, Does.Contain("join:482913:1234:-"));
+                rooms.Calls.Clear();
+                kit.Env.Env.JoinRoom("482913", "");
+                Assert.That(rooms.Calls, Does.Contain("join:482913::-"), "no password came along");
+
+                rooms.Calls.Clear();
+                rooms.RoomCode = "111111";
+                rooms.InRoomNow = true;
+                kit.Env.Env.JoinRoom("482913", "1234");
+                Assert.That(RoomsHost.Screen.Page, Is.EqualTo("room"));
+                Assert.That(rooms.Calls, Has.None.StartsWith("join:"), "he sits in a room already");
+            }
+            finally
+            {
+                RoomsHost.ResetForTests();
+                RoomsHooks.ResetForTests();
+                RoomTickets.ResetForTests();
+            }
+        }
+
         [Test]
         public void TheAdapter_IsTheLobbysPopupStack()
         {
