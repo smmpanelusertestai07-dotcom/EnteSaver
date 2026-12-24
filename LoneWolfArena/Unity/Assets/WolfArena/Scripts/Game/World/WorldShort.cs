@@ -3,9 +3,10 @@
 // are drawn as one fraction each, fitted to the long way and held to it in numbers (WorldShortTests).
 //  - The last step (Glow.shader's Finish): the tone, the contrast and the way back to linear light of the finished 3D picture.
 //  - The interface laid over it (UiComposite.shader, UiCompositor): the way back to linear light of its colours.
-//  - The match's own surfaces on LOW and MEDIUM (the world shaders' variants _WORLD_LOW and _WORLD_MEDIUM: WorldLighting.hlsl
-//    WorldShortLit, WorldLook.hlsl WorldShortOut): a program for each level, with the light that level shows. What they leave out: the
-//    sun's highlight, the fighters' weak white rim, the lamps (these levels have none: ArenaLookRules.Lamps). The fill light is two
+//  - The match's own surfaces on LOW, MEDIUM and HIGH (the world shaders' variants _WORLD_LOW, _WORLD_MEDIUM and _WORLD_HIGH:
+//    WorldLighting.hlsl WorldShortLit, WorldLook.hlsl WorldShortOut): a program for each level, with the light that level shows. What
+//    they leave out: the lamps (these levels have none: ArenaLookRules.Lamps; the results' hero, who has some, is drawn the long
+//    way: StageLight.Follow), and on LOW and MEDIUM the sun's highlight and the fighters' weak white rim. The fill light is two
 //    numbers there, and the light itself off (MapBuilder.ApplyQuality).
 // ONE SWITCH: On. False, and all of it is drawn the long way, as before.
 using UnityEngine;
@@ -19,7 +20,7 @@ namespace WolfArena.Game.World
 
         // ---- the levels' own programs
         /// The world shaders' variants, by graphics level. StageLight.Follow turns one on for each camera; a level beyond has none.
-        public static readonly string[] KEYWORDS = { "_WORLD_LOW", "_WORLD_MEDIUM" };
+        public static readonly string[] KEYWORDS = { "_WORLD_LOW", "_WORLD_MEDIUM", "_WORLD_HIGH" };
 
         /// Whether a map is drawn with a short program at a graphics level.
         public static bool Draws(int level) => On && level >= 0 && level < KEYWORDS.Length;
@@ -83,6 +84,17 @@ namespace WolfArena.Game.World
         /// Character.shader CharacterEdge of a short program: how much of the edge light a surface has that is `e` from facing the
         /// camera (0 it does, 1 its very edge), `away` 0 near .. 1 far: pow(e, lerp(3, 1.2, away)).
         public static float EdgeRim(float e, float away) => e * Mathf.Lerp(e * e, 0.62f + 0.38f * e, away);
+
+        /// WorldLighting.hlsl WorldShortShine: the sun's highlight as a factor of a surface's reflectance, for unit vectors (`toSun`,
+        /// `toCamera`) and Godot's roughness: URP's DirectBRDFSpecular, whose half vector here keeps its length.
+        public static float Shine(Vector3 normal, Vector3 toSun, Vector3 toCamera, float roughness)
+        {
+            float r = Mathf.Max(roughness * roughness, 0.0078125f);
+            Vector3 h = toSun + toCamera, off = Vector3.Cross(normal, h);
+            float both = Vector3.Dot(h, h), on = r * Mathf.Max(Vector3.Dot(normal, h), 0f);
+            float k = r * both / Mathf.Max(Vector3.Dot(off, off) + on * on, 0.0001f);
+            return Mathf.Min(k * k / ((4f * r + 2f) * Mathf.Max(0.1f, 0.25f * both)), 1000f);
+        }
 
         /// ShortCurve.hlsl WorldShortLinear: an sRGB number as linear light.
         public static float Linear(float c) =>

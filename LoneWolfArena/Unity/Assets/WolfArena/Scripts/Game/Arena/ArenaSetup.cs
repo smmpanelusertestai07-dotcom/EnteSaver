@@ -119,7 +119,8 @@ namespace WolfArena.Game
                 Unwatch();
                 return;
             }
-            int g = (int)GV.Int(Arena.Setting("graphics"));
+            // (EXTREME on a phone that does not hold it is HIGH in everything below)
+            int g = ThisPhone.Draws((int)GV.Int(Arena.Setting("graphics")));
             always?.Invoke();
             bool effects = GV.Truthy(Arena.Setting("visual_effects"));
             if (on.HasValue && on.Value.level == g && on.Value.effects == effects)
@@ -129,6 +130,7 @@ namespace WolfArena.Game
             int level = ArenaLookRules.Level(g);
             // first: the level's URP asset (its MSAA) draws the match, and the switch undoes nothing set below
             QualitySettings.SetQualityLevel(level, true);
+            ShaderWarmup.Made(level);                           // (from here on the match itself draws with its programs)
             GraphicsLevels.SunShadowMap = ArenaLookRules.SunShadowMap(level, ThisPhone.HoldsTheBigShadow());
             if (float.IsNaN(scaleBefore))
                 scaleBefore = GraphicsLevels.Scale3D;

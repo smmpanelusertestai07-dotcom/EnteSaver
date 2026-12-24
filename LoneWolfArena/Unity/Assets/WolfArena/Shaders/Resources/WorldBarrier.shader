@@ -43,7 +43,7 @@ Shader "WolfArena/World Barrier"
             #pragma vertex Vert
             #pragma fragment Frag
             // a graphics level's short way out (WorldLook.hlsl)
-            #pragma multi_compile_fragment _ _WORLD_LOW _WORLD_MEDIUM
+            #pragma multi_compile_fragment _ _WORLD_LOW _WORLD_MEDIUM _WORLD_HIGH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/WolfArena/Shaders/WorldLook.hlsl"
 

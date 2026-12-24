@@ -230,9 +230,7 @@ namespace WolfArena.UI
         /// <summary>The art of a profile picture (Login.avatar_texture; anything unknown is the emblem's).</summary>
         public static Sprite AvatarArt(string avatar, GameState game)
         {
-            string fallback = GV.Str(GameState.DEFAULT_PROFILE["avatar"]);
-            bool known = avatar != null && (game != null ? game.AvatarIds().Contains(avatar) : avatar == fallback);
-            return Login.AvatarTexture(known ? avatar : fallback);
+            return Login.AvatarTexture(GameState.ShownAvatar(game != null ? avatar : null));
         }
 
         /// <summary>The art of a name card (Login.banner_texture; the first banner's for an unknown one).</summary>

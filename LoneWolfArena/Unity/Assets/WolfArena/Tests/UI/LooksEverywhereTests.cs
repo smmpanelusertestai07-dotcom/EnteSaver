@@ -6,6 +6,7 @@ using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Game;
+using WolfArena.Save;
 
 namespace WolfArena.UI.Tests
 {
@@ -31,6 +32,55 @@ namespace WolfArena.UI.Tests
                 Assert.That(SocialTexts.OutfitId(l.Id), Is.EqualTo(l.Id));
                 Assert.That(CharacterModel.BundleId(l.Id), Is.EqualTo(l.Id));
                 Assert.That(CharacterModel.BodyOf(l.Id), Is.EqualTo(l.Body), l.Id);
+            }
+        }
+
+        /// What the pages write and what the model wears for the id of a newer game's look: the look shown for it.
+        [Test]
+        public void ANewerGamesLookIsWrittenAndWornAsTheLookShownForIt()
+        {
+            foreach (string id in new[] { "w_later", "m_later" })
+            {
+                LookInfo shown = Looks.Of(id);
+                Assert.That(SocialTexts.OutfitId(id), Is.EqualTo(shown.Id));
+                Assert.That(SocialTexts.OutfitName(id), Is.EqualTo(shown.Name));
+                Assert.That(SocialTexts.AvatarName(id), Is.EqualTo(shown.Name));
+                Assert.That(SocialTexts.OutfitColor(id), Is.EqualTo(WardrobeRules.OUTFIT_COLORS[shown.Id]));
+                Assert.That(WardrobeRules.OutfitInfo(id), Is.EqualTo((shown.Name, shown.Line)));
+                Assert.That(CharacterModel.BundleId(id), Is.EqualTo(shown.Id));
+                Assert.That(CharacterModel.BodyOf(id), Is.EqualTo(shown.Body));
+                for (int graphics = 0; graphics <= 3; graphics++)
+                    Assert.That(CharacterModel.WornFiles(id, graphics), Is.EqualTo(CharacterModel.WornFiles(shown.Id, graphics)), "what the boot loads");
+            }
+            foreach (string id in new[] { "xyz", "", new string('a', 200), "w_\u00e9", "<b>" })
+            {
+                Assert.That(SocialTexts.OutfitName(id), Is.EqualTo("ROOKIE"), id);
+                Assert.That(SocialTexts.OutfitColor(id), Is.EqualTo(UiKit.TEXT), id);
+                Assert.That(CharacterModel.BundleId(id), Is.EqualTo("default"), id);
+            }
+        }
+
+        /// The picture of a player's card, wherever a page draws it (Login.AvatarTexture): never an empty frame for a newer look.
+        [Test]
+        public void ANewerGamesLookAsAProfilePictureIsThePortraitOfTheLookShownForIt()
+        {
+            Services.Reset();
+            try
+            {
+                Services.Register(new GameState(new FakeFiles(), null, null, null));
+                Login.ForgetPictures();
+                foreach (string id in new[] { "w_later", "m_later" })
+                {
+                    Sprite s = Login.AvatarTexture(id);
+                    Assert.That(s, Is.Not.Null, id);
+                    Assert.That(s, Is.SameAs(Login.AvatarTexture(Looks.Of(id).Id)), id);
+                }
+                Assert.That(Login.AvatarTexture("xyz"), Is.Null, "no look's id, no picture's: none, as before");
+            }
+            finally
+            {
+                Login.ForgetPictures();
+                Services.Reset();
             }
         }
 

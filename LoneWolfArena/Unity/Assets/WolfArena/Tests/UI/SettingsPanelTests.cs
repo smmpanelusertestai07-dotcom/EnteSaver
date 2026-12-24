@@ -2543,6 +2543,14 @@ namespace WolfArena.UI.Tests
                     Assert.That(p.GraphicsNote.text, Is.EqualTo(note), "choice " + choice);
                     Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(choice - 1), "and it is taken all the same");
                 }
+                p.OnGraphics(4);
+                Button(p.Question, "ConfirmOk").EmitPressed();
+                Assert.That(p.GraphicsNote.text, Is.EqualTo("THIS PHONE DRAWS EXTREME AS HIGH."));
+                Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(3), "the pick stays the player's");
+                ThisPhone.MemoryMb = () => 7400;
+                ThisPhone.Gpu = () => "Adreno (TM) 740";
+                p.OnGraphics(4);
+                Assert.That(p.GraphicsNote.text, Is.EqualTo(SettingsPanel.GRAPHICS_NOTES[3]), "a phone that holds it");
                 ThisPhone.Gpu = () => "PowerVR Rogue GE8320";
                 p.OnGraphics(2);
                 Assert.That(p.GraphicsNote.text, Is.EqualTo("TOO HEAVY FOR THIS PHONE. AUTO WOULD TAKE LOW."), "a weak chip");

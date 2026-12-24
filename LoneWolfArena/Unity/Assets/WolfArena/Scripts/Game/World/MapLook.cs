@@ -121,6 +121,11 @@ namespace WolfArena.Game.World
         /// The graphics level the look draws (SetLevel; MapBuilder.ApplyQuality). HIGH until one is set.
         public static int Level { get; private set; } = 2;
 
+        /// The samples a pixel that a match at that level has on this phone (ThisPhone.Samples), asked as the level is set: whoever
+        /// needs them in a frame has them from here.
+        public static int Samples => samples > 0 ? samples : samples = ThisPhone.Samples(Level);
+        static int samples;
+
         static int users;
         /// The row of values the look was last written with (Apply: a map with another row writes its own).
         static MapStyle written;
@@ -383,6 +388,7 @@ namespace WolfArena.Game.World
         public static void SetLevel(int level)
         {
             Level = Mathf.Clamp(level, 0, 3);
+            samples = ThisPhone.Samples(Level);
             if (!LobbyDraws)                // [sp-lineup] the lobby's look draws its own (LobbyLook.SetLevel)
                 SetPasses();
         }

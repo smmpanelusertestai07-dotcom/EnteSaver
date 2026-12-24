@@ -317,6 +317,36 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Q("Wardrobe"), Is.Null);
         }
 
+        /// A look only a newer game has is saved: its owner opened an older copy of the game. The card of the look shown for it is
+        /// marked, and only another card's EQUIP changes the save.
+        [Test]
+        public void ANewerGamesLookIsWornAsTheLookShownForItAndStaysSaved()
+        {
+            foreach (string saved in new[] { "w_later", "m_later" })
+            {
+                LookInfo shown = Looks.Of(saved);
+                game.Profile["bundle"] = saved;
+                stage.Worn = shown.Id;                       // (the model wears what it knows: CharacterModel.Bundle)
+                var (view, w) = Open();
+                foreach (var b in w.Items)
+                    Assert.That(b.ButtonPressed, Is.EqualTo(b.name == "Bundle_" + shown.Id), saved + ": " + b.name);
+                AssertShown(w, shown.Name, shown.Line, true, saved);
+                Assert.That(w.Tag.BorderColor, Is.EqualTo(WardrobeRules.OutfitColor(shown.Id)));
+                w.Equip();
+                Assert.That(game.Profile["bundle"], Is.EqualTo(saved), "nothing to equip: the save stays");
+                stage.Calls.Clear();
+                w.Leave();
+                Assert.That(stage.Calls, Has.No.Member("wear:" + shown.Id), "he wears it already");
+                Assert.That(game.Profile["bundle"], Is.EqualTo(saved));
+                view.OpenWardrobe();
+                Item(w, "Bundle_neon").EmitPressed();
+                AssertShown(w, "NEON STRIKER", "Street style with a cyan edge.", false, "another card");
+                w.EquipButton.EmitPressed();
+                Assert.That(game.Profile["bundle"], Is.EqualTo("neon"), "chosen by the player");
+                w.Leave();
+            }
+        }
+
         // ------------------------------------------------------------------ poses
 
         [Test]

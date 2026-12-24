@@ -90,17 +90,24 @@ scripts/perf_governor.gd 524c5cd 48db2df   sp-fixnow (R6-2, weak phones): the 3D
   interface's depth buffer, which holds its masks alone, is not kept in memory (UiCompositor.MakeTarget). Tests:
   WorldShortTests.cs, GlowPassTests.cs, UiCompositorTests.cs
   speed, a graphics level's own program (24 Dec): a DELIBERATE DIFFERENCE from Godot, whose scene shader works out the same for
-  every pixel on every level. LOW and MEDIUM have a program of their own of each shader of a match (_WORLD_LOW, _WORLD_MEDIUM:
-  WorldLighting.hlsl WorldShortLit, WorldLook.hlsl WorldShortOut; WorldShort.cs says which, StageLight.Follow turns it on), with the
-  light that level shows and nothing it would throw away: the sky's light, the sun and the fill light as numbers without a loop over
-  lamps, the sun's shadow with one read (the GPU smooths it over four texels) in place of four, the haze, and the way out as one
-  curve. What a player does not see there any more: the sun's small highlight on smooth things and the weak white rim of the
-  fighters (character_model.gd's rim). The relief of the floor and of the clothes, the colours, the fighters' edge light, the haze and the
+  every pixel on every level. LOW, MEDIUM and HIGH have a program of their own of each shader of a match (_WORLD_LOW, _WORLD_MEDIUM,
+  _WORLD_HIGH: WorldLighting.hlsl WorldShortLit, WorldLook.hlsl WorldShortOut; WorldShort.cs says which, StageLight.Follow turns it
+  on), with the light that level shows and nothing it would throw away: the sky's light, the sun and the fill light as numbers without
+  a loop over lamps, the sun's shadow (on MEDIUM with one read, which the GPU smooths over four texels, on HIGH with four), the haze,
+  and the way out as one curve. What a player does not see on LOW and MEDIUM any more: the sun's small highlight on smooth things and
+  the weak white rim of the fighters (character_model.gd's rim); HIGH has both, in half numbers (WorldShortShine, Character.shader).
+  The relief of the floor and of the clothes, the colours, the fighters' edge light, the haze and the
   shadows stay. Nearly all of it is worked out in half numbers, and what is the same sum for a whole triangle (the way to the
-  camera, the places in the shadow map) once for each of its corners. HIGH, EXTREME and the lobby draw the long way, Godot's; so
-  does every level with WorldShort.On false. The walls, which map_builder.gd's fill light leaves out, say so themselves
+  camera, the places in the shadow map) once for each of its corners. EXTREME and the lobby draw the long way, Godot's; so
+  does every level with WorldShort.On false, and on every level the results' hero, who stands under lamps of his own
+  (GraphicsLevels.HasLampsOfItsOwn). The walls, which map_builder.gd's fill light leaves out, say so themselves
   (_FillLit: MapMaterials.Get). Tests: WorldShortTests.cs (EachCamera_HasOneProgram, EachLevelsPrograms_CompileForThePhone,
-  TheTwoLightsOfAPixel_ShowWhatTheLongWayShows, TheFillLight_LeavesTheWallsOut and the rest)
+  TheTwoLightsOfAPixel_ShowWhatTheLongWayShows, TheFillLight_LeavesTheWallsOut and the rest), ResultsHeroLightTests.cs
+  speed, the samples of a small phone (24 Dec): Godot smooths the edges on HIGH and EXTREME on every phone (two samples a pixel).
+  Here a phone that does not hold HIGH has one sample in a match (PhoneHolds.Samples): the 3D picture's buffer (GraphicsLevels), the
+  glow's (GlowPass) and the pictures that make the programs before the first fight (Effects.WarmUp) all have the same number, which
+  MapLook.Samples keeps as the level is set. The lobby has its own (LobbyLookRules.Msaa). Tests: PhoneSamplesTests.cs,
+  EffectsWarmUpTests.cs
   speed, the right level for a small phone (23 Dec): a phone sold with 4 GB reports 3.5 to 3.9, one with 3 GB 2.7 to 2.9, and
   Godot's device_level takes a level off only under 3. Here AUTO picks no level above what the phone can hold (Core.Rules
   PhoneHolds.Most: LOW under 3 GB or with a weak chip, MEDIUM up to 4.2 GB), neither as its guess (PerfGovernor.DeviceLevel)
@@ -126,6 +133,13 @@ scripts/perf_governor.gd 524c5cd 48db2df   sp-fixnow (R6-2, weak phones): the 3D
   What is drawn for a level on a phone that does not hold it has its one place there too (PhoneHolds.Draws and Samples,
   ThisPhone). Tests: AutoGraphicsTests.cs (AGraphicsChipIsAsStrongAsItsProcessorHasCoresOfIt,
   APhoneWithOneCoreOfAMiddleChipStartsOnLow), PhoneHoldsTests.cs (WhatIsDrawnForALevel)
+  speed, EXTREME where a phone does not hold it (24 Dec): a DELIBERATE DIFFERENCE from Godot, which draws what was picked on any
+  phone. On one with a weak or a middle graphics chip, or with less than 5.5 GB, EXTREME is drawn as HIGH in everything: Unity's
+  quality level, the size, the sun's shadow map, the lamps, the effects, the programs made before the match, in the match and
+  in the lobby (ThisPhone.Draws, asked by ArenaSetup.Apply, LobbyEntry.ApplyQuality, ShaderWarmup.LevelNow, PerfGovernor and
+  AutoGraphics.LevelUnder: the level under it is MEDIUM). The setting stays the player's, and SETTINGS says it: THIS PHONE DRAWS
+  EXTREME AS HIGH. Tests: ArenaMapTests.cs (ExtremeIsDrawnAsHighOnAPhoneThatDoesNotHoldIt), AutoGraphicsTests.cs, ShaderWarmupTests.cs
+  (ExtremeNeedsNoProgramsOfItsOwnWhereItIsDrawnAsHigh), LobbySceneTests.cs, SettingsPanelTests.cs
   speed, the processor's time (24 Dec): Unity's FrameTimingManager tells the main thread's time WITHOUT its wait for the screen (on
   the first phone measured the two add up to the whole picture); the governor took the wait off once more, read 19.5 ms of
   work as 5.7 and called such a phone quick. It is taken off only where a phone counts it inside (Core.Rules
@@ -163,6 +177,15 @@ scripts/shader_warmup.gd 19eeff1 3226adb   all of it but the fighters (STEP 3): 
   counted, and the mark then says "shader warm-up DID NOT WORK, the first match will stutter: ..." (unity only). Tests:
   ShaderWarmupTests.cs (TheTargetIsWhatTheArenasCameraDrawsInto, TheSettingsLevelIsOnBeforeAnythingIsDrawn,
   ADrawThatReportsAnErrorIsSaidInPlainWords)
+  Each level once (24 Dec; Unity's own, a DELIBERATE DIFFERENCE from Godot, whose warm-up runs at the start of the app alone):
+  every graphics level draws with programs of its own, and who picked another one after the start had them made in the middle of
+  his next fight, pictures of 0.1 to 0.3 s on a cheap phone. Now a level's programs are made once in a run of the app before the
+  match that needs them (ShaderWarmup.Prepare, IsMissing, Made): as SETTINGS closes, behind a plate over the lobby (LobbyEntry.Plate,
+  SETTING GRAPHICS..., 15 s at the longest), and under the match card, which stays until they are there, never longer than its
+  MATCH_MAX_S of 6 s (Loading.ArenaPrepared: AUTO's new pick, a warm-up that still runs). A level that cannot be prepared is tried
+  once. AUTO measures nothing while a warm-up runs (PerfGovernor.Process). Tests: ShaderWarmupTests.cs, LoadingTests.cs
+  (TheMatchCardWaitsForItsLevelsProgramsButNeverLongerThanItsLimit), LobbySceneTests.cs (ANewGraphicsLevelIsSetUpBehindAPlateOnce),
+  PerfGovernorTests.cs (AutoMeasuresNothingWhileALevelsProgramsAreMade)
 tests/run_tests.gd 19eeff1 ab0fb96   _test_auto_graphics, 26 of its 27 checks (its last, the settings file keeping graphics_auto_done, is game.gd _apply_saved_settings: the data lane's GameState), with _frames: Tests/Game/World/AutoGraphicsTests.cs; _test_perf_governor, all 16 checks, with _govern: Tests/Game/World/PerfGovernorTests.cs; its effects checks (Effects.configure, all 5, in its settings test): Tests/Game/World/EffectsTests.cs Configure_RunTestsChecks
 tests/anim_check.gd 19eeff1 01aca27   _check_bullet_holes (one layer, the newest MAX_HOLES kept): Tests/Game/World/EffectsTests.cs BulletHoles_ShareOneLayer
 tests/hud_feedback_unit.gd 19eeff1 0f9faad   _test_impact_kind: Tests/Game/World/EffectsTests.cs ImpactKind_HudFeedbackChecks

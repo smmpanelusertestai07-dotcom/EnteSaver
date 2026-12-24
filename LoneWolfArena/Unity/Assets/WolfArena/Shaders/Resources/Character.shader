@@ -115,7 +115,7 @@ Shader "WolfArena/Character"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             // whose light, as the map's (WorldMap.shader)
-            #pragma multi_compile _ _WORLD_STAGE _WORLD_LOW _WORLD_MEDIUM
+            #pragma multi_compile _ _WORLD_STAGE _WORLD_LOW _WORLD_MEDIUM _WORLD_HIGH
             // [sp-lineup] the lobby's key light casts its shadow from MEDIUM up (lobby.gd _apply_quality; URP draws it
             // once the level's pipeline asset has additional-light shadows: the integrator's)
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
@@ -218,7 +218,6 @@ Shader "WolfArena/Character"
                     cover = CharacterEdge(smoothWS, input.positionWS);
                 WorldSunSeen *= half(1.0) - cover;
 #else
-                // (the short programs leave the rim out: a weak white line a pixel wide)
                 half3 rimFactor = 0.0h;
                 if (_Rim > 0.0h)
                 {
@@ -235,6 +234,15 @@ Shader "WolfArena/Character"
                 half3 sunLight;
                 half3 baseLight = WorldLit(albedo.rgb, 1.0h, metallic, _Specular, roughness, normalWS, input.positionWS,
                     1.0h, 1.0h, sunLight);
+#if defined(_WORLD_HIGH)
+                // the rim of the long way above, in half numbers, of the sun and of the fill light (LOW and MEDIUM leave this weak
+                // white line out)
+                half away = max(half(1.0) - max(dot(normalWS, WorldToCamera) / WorldMetres, half(0.0001)), half(0.0001));
+                half3 rim = lerp((half3)half(1.0), albedo.rgb, _RimTint) * albedo.rgb
+                    * (pow(away, half(16.0) - half(16.0) * roughness) * (half(1.0) - metallic) * (_Rim * half(PI)));
+                baseLight += rim * _WorldFillLight.rgb;
+                sunLight += rim * (_MainLightColor.rgb * ((half(1.0) - cover) * (half(1.0) - WorldHaze)));      // (no shadow on it)
+#endif
 #if !defined(_WORLD_STAGE) && !defined(WORLD_SHORT)
                 if (_Rim > 0.0h)
                 {

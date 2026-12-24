@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
@@ -125,7 +126,8 @@ namespace WolfArena.UI
         /// <summary>
         /// avatar_texture: "A profile picture's art: the game's emblem, a drawn picture (assets/ui/avatars/&lt;id&gt;.png)
         /// or an outfit portrait's head and shoulders; null for an id the game does not know." Made once per id, as a
-        /// Sprite: the whole picture, or a portrait's PORTRAIT_CROP of bundle_&lt;id&gt;.png (Godot's AtlasTexture).
+        /// Sprite: the whole picture, or a portrait's PORTRAIT_CROP of bundle_&lt;id&gt;.png (Godot's AtlasTexture). A look of
+        /// a newer game has the picture of the look shown for it (Looks.Of).
         /// </summary>
         public static Sprite AvatarTexture(string id)
         {
@@ -137,6 +139,8 @@ namespace WolfArena.UI
                 t = Whole(UiKit.Texture("emblem.png"));
             else if (GameState.AVATAR_ART.Contains(id))
                 t = Whole(UiKit.Texture("avatars/" + id + ".png"));
+            else if (Looks.Newer(id))
+                return AvatarTexture(Looks.Of(id).Id);
             else
             {
                 // the outfits' portraits: Game.avatar_ids() is the app's GameState's (none yet: no answer kept)
@@ -191,6 +195,20 @@ namespace WolfArena.UI
         {
             var r = s.rect;
             return new Rect(r.x, s.texture.height - r.y - r.height, r.width, r.height);
+        }
+
+        /// <summary>The look a new player begins with (this game's own: Tools/ported_from/people.txt): one of our own people, a
+        /// woman or a man by chance, half and half (Looks.First). Nobody is asked, and the WARDROBE changes it at once. Only in a
+        /// new install's profile (no CONFIRM yet, no name given, the first look, nothing played): who has a look keeps it. The
+        /// boot calls it before it asks for the look's files (BootLoads.Start), CONFIRM once more (after DELETE MY DATA the
+        /// login comes back without a boot).</summary>
+        public static void FirstLook(GameState game)
+        {
+            var p = game.Profile;
+            if (GV.Truthy(p.Get("guest_ok", false)) || GV.Truthy(p.Get("name_set", false)) || GV.Str(p.Get("bundle", "")) != Looks.All[0].Id
+                || GameState.PlayedMore(p, null))
+                return;
+            p["bundle"] = Looks.First(Pcg32.Global.Randi(), Pcg32.Global.Randi());
         }
 
         /// <summary>create_profile: "What CONFIRM writes: the name (cleaned; an empty one keeps the current name), the
@@ -684,6 +702,7 @@ namespace WolfArena.UI
                 return;
             }
             nameField.ReleaseFocus();     // (the blur puts the keyboard away)
+            FirstLook(game);
             CreateProfile(game, n, avatar, banner);
             GameMarks.Mark("profile created");
             Welcome();
