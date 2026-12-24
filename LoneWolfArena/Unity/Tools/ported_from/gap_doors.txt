@@ -1,12 +1,12 @@
 # The doors' lane (23 Dec: what the phone shows of the money parts before the server has spoken, and the words and questions around
 # them): "<path> <pin> <the file's last commit at the pin>", then what of it is touched here and where. The pin is main when the
 # lane began. The rest of each file is its own lane's (server.txt, gap_money.txt, gap_keep.txt).
-scripts/lobby_coins.gd e54f2ce2 45b75c41   _wallets (the line of an account that moved) and _account (the line at RESTORE COINS): Scripts/Server/Coins/CoinsTexts.cs MOVED_TEXT, RESTORE_LINE; the words of the COINS pages while no money part shows: CoinsTexts.Said. PillFx._on_full: Scripts/UI/Screens/Coins/CoinsPopups.cs FullNotice, BareLobby.
+scripts/lobby_coins.gd e54f2ce2 45b75c41   _wallets (the line of an account that moved) and _account (the line at RESTORE COINS): Scripts/Server/Coins/CoinsTexts.cs MOVED_TEXT, CONTACT, RESTORE_LINE; restore_popup's text (RestoreText), a code's lines (NEVER_ASKED); the words of the COINS pages while no money part shows: CoinsTexts.Said. PillFx._on_full: Scripts/UI/Screens/Coins/CoinsPopups.cs FullNotice, BareLobby.
 scripts/server_api.gd e54f2ce2 988a3446   fetch_config, set_cfg, feature: Scripts/Server/ServerApi.Config.cs FetchConfig, SetCfg, Feature, SettingsKnown; UPDATE_TEXT: ServerApi.cs; hello, _hello_done, _process, request (an account the server does not make): ServerApi.NoAccount.cs, ServerApi.Account.cs, ServerApi.Queue.cs.
 scripts/room_list.gd e54f2ce2 65f9cbc1   paid_empty: Scripts/Server/RoomTexts.cs PaidEmptyText, PAID_NO_ACCOUNT.
 scripts/cloud.gd e54f2ce2 2e3ed582   offline_line, _process: Scripts/Net.Protocol/Cloud/Cloud.Connection.cs OfflineLine, Process.
 scripts/room_details.gd e54f2ce2 65f9cbc1   _money_column (a free room's): Scripts/UI/Screens/Rooms/RoomsScreen.Details.cs MoneyColumn, ShowDetails.
-scripts/settings_account.gd e54f2ce2 2c00cfdb   money_now, show_code's words: Scripts/Server/Coins/DeleteMoneyNote.cs Now, CODE_TEXT.
+scripts/settings_account.gd e54f2ce2 2c00cfdb   money_now, show_code's words: Scripts/Server/Coins/DeleteMoneyNote.cs Now, MONEY_MOVED, CODE_TEXT.
 
 Where this port differs, and why:
   THE MONEY PARTS UNTIL THE SERVER HAS SPOKEN   Godot starts with every part of the server switched on and learns from GET
@@ -35,10 +35,15 @@ Where this port differs, and why:
     ServerConstsTests NOT_AS_GODOT, MoneyDoorsPageTests WithEverySwitchOffNoPagePopupOrHelpLineSaysAWordOfMoney (the tests' own
     tour through every page, EveryPage.MoneyOff), RoomDetailsTests AFreeRoomsSheetNamesNoEntryFeeWhileThePaidRoomsDoNotShow.
   WHERE THE COINS ARE NOW   Godot tells the phone whose recovery code was used on another one only that its coins are there now.
-    Such a phone gets no online match either, so the line also says how it plays online again: SETTINGS, ACCOUNT, DELETE MY DATA,
-    after which the game starts new. The line at RESTORE COINS asks for the code of another phone or of before a reinstall
-    (Godot's: "Coins on an old phone?"): a game installed again on the same phone starts a new account too. Tests:
-    CoinsTextsTests TheOldPhoneAndAPhoneInstalledAgainAreSpokenTo.
+    Here the line also says what to do (CoinsTexts.MOVED_TEXT): when it was not this player, to delete nothing and to write to
+    CoinsTexts.CONTACT, which stands in this one place (the release puts the address in), with the player ID; when it was, that
+    DELETE MY DATA starts new here (such a phone gets no online match). DELETE MY DATA's question, which says nothing of the coins
+    in Godot then, says the same (DeleteMoneyNote.MONEY_MOVED), and the recovery code still kept on such a phone shows no more, as
+    it is used up (ServerApi.KeptRecovery). The line at RESTORE COINS asks for the code of another phone or of before a reinstall
+    (Godot's: "Coins on an old phone?"): a game installed again on the same phone starts a new account too. Its box says before
+    the code is typed what opens three days after it, by the switches (RestoreText), and beside every code stands that nobody from
+    the game asks for it (NEVER_ASKED). Tests: CoinsTextsTests TheOldPhoneAndAPhoneInstalledAgainAreSpokenTo,
+    RestoreCoinsSaysWhatWaitsThreeDays, DeleteMoneyNoteTests, Tests/UI/Coins/LargeLettersPageTextTests.cs.
   NO ACCOUNT FOR THIS PHONE   the server makes no account for a new phone for one of two reasons: it holds all it takes (403
     "server_full", SERVER IS FULL) or many new players came from the phone's network today (429 "accounts"). Godot knows the
     first only: for the second its pages say SERVER NOT REACHABLE, its hello goes out again every HELLO_RETRY_S and the friends'

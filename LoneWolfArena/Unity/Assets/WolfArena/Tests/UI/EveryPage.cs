@@ -119,6 +119,13 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        /// The server of an account whose coins went to another phone (RESTORE COINS there): every call is answered 403 "closed".
+        sealed class ClosedHttp : IHttp
+        {
+            public void Send(HttpReq req, Action<HttpResp> done) =>
+                done(new HttpResp { Code = 403, Body = new UTF8Encoding(false).GetBytes("{\"ok\":false,\"err\":\"closed\"}") });
+        }
+
         /// PLAY WITHOUT INTERNET on a phone that is on no Wi-Fi: no socket opens. `Says`: what the phone says of its
         /// networks (LanAddresses.HINT_VPN, HINT_MOBILE).
         sealed class NoLan : ILanNet, ILanPhone, ILanGame
@@ -365,6 +372,13 @@ namespace WolfArena.UI.Tests
                 Popup("YOUR NEW CODE", () => frame.Modal.Q<UiButton>("NewCodeGo").EmitPressed());
                 Assert.That(frame.Modal.Q<Label>("CoinsRecoveryCode")?.text, Is.EqualTo(NEW_CODE), "the new code came");
                 Popup("NOTHING IS SAVED NOW", () => lobby.Dialogs.Notice(Said("NOT_COPIED_TITLE"), Said("NOT_COPIED_TEXT")));
+                api = new ServerApi(new ClosedHttp(), services.Clock, services.Files, null, services.Log) { Cloud = new KeyedPhone() };
+                Services.Register(api);
+                api.SetCfg(Cfg(new GDict()));
+                api.FetchMe();
+                Assert.That(api.Closed && !api.AccountBlocked, Is.True, "this phone's coins are on another one");
+                Popup("COINS, moved to another phone", () => CoinsPage.Open(frame));
+                Assert.That(frame.Modal.Q("CoinsRecovery"), Is.Null, "its code is used up: none to write down");
 
                 // lobby_lan.gd: the window's steps, for the host and for the one who joins
                 services.Game.Profile["name"] = WIDE;
@@ -497,6 +511,18 @@ namespace WolfArena.UI.Tests
                         SettingsAccount.AskDelete(p);
                         Assert.That(p.Q<Label>("DeleteMoney").text, Does.Contain(MoneyOff ? "1999999998 coins" : "999999999 coins and 999999999 diamonds"));
                         Assert.That(p.Q("SaveRecovery"), Is.Not.Null, "SAVE RECOVERY CODE");
+                        return p;
+                    });
+                    // .. and of one whose coins went to another phone: the same code is used up
+                    var moved = new ServerApi(new ClosedHttp(), services.Clock, services.Files, null, services.Log) { Cloud = phone };
+                    moved.SetCfg(Cfg(new GDict()));
+                    Services.Register(moved);
+                    moved.FetchMe();
+                    Page("SETTINGS delete, moved to another phone", window, look, () =>
+                    {
+                        SettingsAccount.AskDelete(p);
+                        Assert.That(p.Q<Label>("DeleteMoney").text, Is.EqualTo(DeleteMoneyNote.MONEY_MOVED));
+                        Assert.That(p.Q("SaveRecovery"), Is.Null, "no code to save");
                         return p;
                     });
                     var rows = new List<object>();

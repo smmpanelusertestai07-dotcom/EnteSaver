@@ -57,9 +57,11 @@ namespace WolfArena.Server.Tests
             // server, and any player who types it there gets the coins (/v1/recover asks for nothing else). The first one names no
             // diamonds: it also shows while no money part does (gap_doors.txt).
             Assert.That(DeleteMoneyNote.CODE_TEXT, Is.EqualTo("Write this code down. RESTORE COINS on a new phone or after a "
-                + "reinstall takes it and brings back what you have on the game's server. Show it to nobody: whoever has it can take it all."));
+                + "reinstall takes it and brings back what you have on the game's server. Show it to nobody: whoever has it can take it all. "
+                + "Nobody from the game ever asks for your code."));
             Assert.That(CoinsTexts.RECOVERY_WHY, Is.EqualTo("Write it down to keep your coins and diamonds on a new phone: "
-                + "RESTORE COINS there takes it. Show it to nobody: whoever has it can take them."));
+                + "RESTORE COINS there takes it. Show it to nobody: whoever has it can take them. Nobody from the game ever asks for your code."));
+            Assert.That(NewRecoveryCode.WHY, Does.EndWith("Show your code to nobody. Nobody from the game ever asks for your code."));
         }
 
         [Test]
@@ -99,7 +101,7 @@ namespace WolfArena.Server.Tests
         }
 
         [Test]
-        public void NoWordWithoutAnAccountOrWhenTheCoinsWentToAnotherPhone()
+        public void NoWordWithoutAnAccountAndWhereTheCoinsAreOnceTheyWentToAnotherPhone()
         {
             using (new ServerUrlEnv(TestServer))
             {
@@ -120,7 +122,9 @@ namespace WolfArena.Server.Tests
                 Assert.That(api.Closed && !api.AccountBlocked, Is.True);
                 api.SetCoins(150, 40);
                 api.WinKnown = true;
-                Assert.That(DeleteMoneyNote.Now(api, ME, true), Is.EqualTo(""), "coins moved to another phone (closed): no word on the money");
+                Assert.That(DeleteMoneyNote.Now(api, ME, true), Is.EqualTo("The coins of this player are on another phone. Not you? Do not delete: write to us first "
+                    + "(the address on our website)."), "coins moved to another phone (closed): this phone's player ID and key are what is left of the account");
+                Assert.That(DeleteMoneyNote.Now(api, "", true), Is.EqualTo(""), "(no player ID)");
 
                 // 403 "blocked": the account's coins still stay on the server (no WITHDRAW).
                 http = new FakeHttp();

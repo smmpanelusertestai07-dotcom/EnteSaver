@@ -125,10 +125,15 @@ namespace WolfArena.Server
         /// The total under the wallets: "TOTAL  250".
         public static string TotalText(ServerApi api) => "TOTAL  " + api.WalletText(api.TotalCoins());
 
-        /// The old phone's line once its coins went to another one: where they are and (not in Godot: gap_doors.txt) how this phone
-        /// plays online again.
-        public const string MOVED_TEXT = "THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE, SO ITS COINS ARE THERE NOW. "
-            + "TO PLAY ONLINE ON THIS PHONE AGAIN: SETTINGS, ACCOUNT, DELETE MY DATA. THE GAME THEN STARTS NEW.";
+        /// Where a player writes to when the game itself cannot help him (an account that moved): this one line names it, everywhere.
+        /// The release puts the address in.
+        public const string CONTACT = "THE ADDRESS ON OUR WEBSITE";
+
+        /// The old phone's line once its coins went to another one: where they are and (not in Godot: gap_doors.txt) what to do when
+        /// this player did not do it, and how this phone starts new when he did.
+        public const string MOVED_TEXT = "THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE: ITS COINS ARE THERE NOW.\n"
+            + "NOT YOU? DELETE NOTHING HERE. WRITE TO " + CONTACT + " TODAY, WITH YOUR PLAYER ID (SETTINGS, ACCOUNT).\n"
+            + "WAS IT YOU? DELETE MY DATA, ON THE SAME PAGE, STARTS NEW HERE.";
 
         /// Why the server cannot be used from this page (CoinsOffline; "" when it can).
         public static string OfflineNote(ServerApi api)
@@ -138,7 +143,7 @@ namespace WolfArena.Server
             if (api.AccountBlocked)
                 return GStr.Format("%s: ITS COINS AND ONLINE PLAY ARE OFF UNTIL IT IS UNBLOCKED", ServerApi.ErrText("blocked"));
             if (api.Closed)
-                return GStr.Format("%s: %s", ServerApi.ErrText("closed"), MOVED_TEXT);
+                return MOVED_TEXT;
             if (api.Coins < 0 && api.HelloWhy != "")
                 return api.HelloWhy;                     // (not in Godot: a name or a date the player puts right)
             if (api.Coins < 0)
@@ -410,19 +415,46 @@ namespace WolfArena.Server
         public const string SAVED_TITLE = "SAVED YOUR CODE?";
         public const string SAVED_TEXT = "The code is shown only here, once. Without it, coins and diamonds cannot move to a new phone.";
         public const string SAVED_OK = "I SAVED IT";
+        /// Beside every recovery code the game shows (not in Godot).
+        public const string NEVER_ASKED = "Nobody from the game ever asks for your code.";
         /// Godot's ends in "It is never sent anywhere.": RESTORE COINS sends it to the game's server, which gives the coins
         /// to whoever sends it.
-        public const string RECOVERY_WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. Show it to nobody: whoever has it can take them.";
+        public const string RECOVERY_WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. Show it to nobody: whoever has it can take them. "
+            + NEVER_ASKED;
         /// Not Godot's words (gap_doors.txt), which speak of an old phone alone: the game installed again on the same phone starts a
         /// new account too.
         public const string RESTORE_LINE = "Had coins before, on another phone or before a reinstall? Type that recovery code here.";
         public const string RESTORE_TITLE = "RESTORE COINS";
         public const string RESTORE_TEXT = "Type the recovery code of your old phone: its coins and diamonds move onto this phone, and the old account closes.";
+        /// .. and what waits after it (RestoreText).
+        public const string RESTORE_WAIT_FMT = "%s open 3 days later.";
         public const string CODE_HINT = "ABCD-EFGH-JKLM";
         public const int CODE_MAX = 18;
         public const string CODE_SHORT = "THE CODE HAS 12 LETTERS, LIKE ABCD-EFGH-JKLM";
         public const string RESTORING = "RESTORING...";
         public const string RESTORED_TITLE = "COINS RESTORED";
+
+        /// What RESTORE COINS says before the code is typed: RESTORE_TEXT and (not in Godot) which of the parts that are switched on wait
+        /// three days after it. While no money part shows it names none (Said).
+        public static string RestoreText(ServerApi api)
+        {
+            string text = Said(api, RESTORE_TEXT);
+            if (!api.MoneyShown())
+                return text;
+            var waits = new List<string>();
+            if (api.Feature("withdraw"))
+                waits.Add("withdrawals");
+            if (api.Feature("gift"))
+                waits.Add("gifts");
+            if (api.Feature("paid"))
+                waits.Add("paid rooms");
+            if (waits.Count == 0)
+                return text;
+            string last = waits[waits.Count - 1];
+            waits.RemoveAt(waits.Count - 1);
+            string all = waits.Count == 0 ? last : string.Join(", ", waits) + " and " + last;
+            return text + " " + GStr.Format(RESTORE_WAIT_FMT, GStr.ToUpper(GStr.Left(all, 1)) + all.Substring(1));
+        }
 
         /// restore_wait_text: RESTORE_MINE for a paid room this phone shows (Server.paid), else RESTORE_HELD_FMT with
         /// the longest a room holds a fee (an open one OPEN_MAX_MS, a started one MATCH_MAX_MS): 30 minutes.

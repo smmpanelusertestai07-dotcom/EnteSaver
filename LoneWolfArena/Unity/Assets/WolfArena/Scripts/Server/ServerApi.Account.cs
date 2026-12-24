@@ -39,7 +39,8 @@ namespace WolfArena.Server
         public const string ASKING = "ASKING THE SERVER...";
         public const string SHOWN_TITLE = "YOUR NEW CODE";
         /// Under a new code (CoinsTexts.RECOVERY_WHY: the first one's).
-        public const string WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. The code you had before stops working. Show your code to nobody.";
+        public const string WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. The code you had before stops working. Show your code to nobody. "
+            + CoinsTexts.NEVER_ASKED;
 
         /// ACCOUNT's line while no code is kept: usually, once a new one was made (or may have been) and is not here, once the
         /// last code turned out to be an old one, and on a server that has no such call.

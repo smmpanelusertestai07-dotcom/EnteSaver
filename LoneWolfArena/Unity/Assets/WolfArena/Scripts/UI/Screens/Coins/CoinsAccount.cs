@@ -250,7 +250,8 @@ namespace WolfArena.UI
             UiBox v = frame.OpenModal(CoinsTexts.RESTORE_TITLE, 680f, true);
             VisualElement modal = frame.Modal;
             frame.OnBack = () => CoinsPage.Open(frame);
-            Label t = UiKit.Label(CoinsTexts.Said(api, CoinsTexts.RESTORE_TEXT), 18, UiKit.TEXT, "semi");
+            Label t = UiKit.Label(CoinsTexts.RestoreText(api), 18, UiKit.TEXT, "semi");
+            t.name = "RestoreText";
             t.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(t, new Vector2(600f, 0f));
             v.AddChild(t);
