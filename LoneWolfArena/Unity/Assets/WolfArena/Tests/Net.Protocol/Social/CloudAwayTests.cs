@@ -52,7 +52,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             internal readonly bool Room;
             internal readonly string Code;
 
-            internal Party(bool room, long size = 2)
+            internal Party(bool room, long size = 2, bool isPublic = false)
             {
                 Room = room;
                 A = R.Add("A", 1, "HOSTA");
@@ -60,7 +60,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
                 C = R.Add("C", 3, "THIRDC");
                 R.Online();
                 if (room)
-                    Code = A.C.OpenRoom(Pin, new GDict(), "", size);
+                    Code = A.C.OpenRoom(Pin, new GDict(), "", size, isPublic);
                 else
                 {
                     Code = A.C.GroupCode();
@@ -669,6 +669,53 @@ namespace WolfArena.Net.Protocol.Tests.Social
             p.R.Run(13.0, 0.05);
             Assert.That((p.Who(), p.Away()), Is.EqualTo(("AB AB -", "- - -")));
             Assert.That(p.C.C.RoomNotice, Is.EqualTo(room ? "THE HOST REMOVED YOU FROM ROOM " + p.Code : ""));
+        }
+
+        // ---------------------------------------------------------------- a PUBLIC room in everyone's list
+
+        /// A PUBLIC room leaves the list with its host (who tapped it there would find nobody) and stands there again as soon as he is back:
+        /// the same room, with who sits in it, on the line he had or on a new one. C looks at the list. (The list and A's own card are
+        /// one object for a whole app, NetRooms.Hub: here A's phone and C's share it. A's lobby runs it, as long as A's game runs.)
+        [TestCase(5.0)]
+        [TestCase(40.0)]
+        [TestCase(170.0)]
+        public void APublicRoomIsOffTheListWhileItsHostIsAway_AndBackAtOnce(double s)
+        {
+            Party p = new Party(true, 2, true);
+            Services.Register<IClock>(p.R.Clock);   // (the list's clock: the app's)
+            NetRooms list = NetRooms.Hub();
+            void Run(double seconds, double step = 0.05)
+            {
+                for (int i = (int)Math.Round(seconds / step); i > 0; i--)
+                {
+                    if (!p.A.Stopped)
+                        list.Process(step, p.A.C, p.R.Clock.TicksMs);
+                    p.R.Frame(step);
+                }
+            }
+            string Listed()
+            {
+                GDict card = list.ByCode(p.Code);
+                return card.IsEmpty() ? "-" : GStr.Format("%s %d/%d", GV.Str(card["host"]), GV.Int(card["filled"]), GV.Int(card["total"]));
+            }
+
+            p.C.C.StartRooms("lobby");
+            p.Type(p.B);
+            Run(3.0);
+            Assert.That((p.In(p.B), Listed()), Is.EqualTo((true, "HOSTA 2/4")));
+            for (int i = 0; i < 2; i++)
+            {
+                p.Go(p.A);
+                Run(0.5);
+                Assert.That(Listed(), Is.EqualTo("-"), "off the list with him, time " + (i + 1));
+                Run(s - 0.5, 0.25);
+                Assert.That(Listed(), Is.EqualTo("-"), "and for as long as he is away");
+                p.Come(p.A);
+                Run(2.0);
+                Assert.That(Listed(), Is.EqualTo("HOSTA 2/4"), "back with him");
+                Run(8.0);
+                Assert.That((p.In(p.B), Listed()), Is.EqualTo((true, "HOSTA 2/4")));
+            }
         }
 
         // ---------------------------------------------------------------- who comes back throws nobody out
