@@ -76,8 +76,15 @@ namespace WolfArena.Server
         }
 
         /// POST /v1/hello: the account (made on its first one: its welcome coins and its recovery code, kept until
-        /// I SAVED IT), the name and version, the coins.
+        /// I SAVED IT), the name and version, the coins. Not while the server makes no account on this network (Crowded):
+        /// Process asks again at its times.
         public void Hello()
+        {
+            if (!Crowded)
+                SayHello();
+        }
+
+        void SayHello()
         {
             ICloudLink cloud = Cloud;
             if (HelloWait || Closed || Full || cloud == null || !cloud.HasIdentity())
@@ -93,14 +100,10 @@ namespace WolfArena.Server
             HelloWhy = !ok && (err == "name" || err == "clock") ? ErrText(err, data) : "";
             if (!ok)
             {
-                if (err == "server_full" && !Full)
-                {
-                    Full = true;                     // (no retry this run: the next start asks once more)
-                    SetCoins(-1);
-                    FullChanged?.Invoke();
-                }
+                NoAccountSaid(err);
                 return;
             }
+            Crowded = false;
             if (Closed)
             {
                 Closed = false;                      // (a blocked account's hello answered: UNBLOCK opened it again)

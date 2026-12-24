@@ -228,7 +228,7 @@ namespace WolfArena.UI
             }
             string shut = CoinsTexts.ClosedWords(api, add && diamonds ? new[] { "buy", "withdraw" }      // [sp-zones] W03
                 : add ? new[] { "buy" } : diamonds ? new[] { "withdraw" } : new string[0]);
-            if (shut != "" && !api.Closed && !api.Full)
+            if (shut != "" && !api.Closed && !api.NoAccount)
                 col.AddChild(ClosedStrip(shut, "CoinsClosed"));
         }
 
@@ -407,7 +407,7 @@ namespace WolfArena.UI
             UiButton go = UiKit.Button(gem ? "WITHDRAW" : "ADD COINS", 20, why == "" ? "primary" : "dark", new Vector2(184f, 60f));
             go.name = gem ? "CoinsWithdraw" : "CoinsAddGo";
             UiLayout.SetSizeFlagsVertical(go, UiLayout.SIZE_SHRINK_CENTER);
-            go.Disabled = api.Closed || api.Full;
+            go.Disabled = api.Closed || api.NoAccount;
             go.Pressed += () =>
             {
                 if (Api.ClosedWhy(what) != "")
@@ -499,7 +499,7 @@ namespace WolfArena.UI
                 bool shutNow = why != "";
                 UiButton b = DrawnButton("CoinsBuy_" + id, new Vector2(0f, 236f), (ci, s, btn) => DrawPack(ci, s, btn, pile, coins, price, shutNow));
                 UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_EXPAND_FILL);
-                b.Disabled = api.Closed || api.Full;
+                b.Disabled = api.Closed || api.NoAccount;
                 UiLayout.SetMeta(b, "closed", shutNow);
                 grid.Add(b);
                 b.Pressed += () =>

@@ -316,7 +316,8 @@ namespace WolfArena.Net.Protocol
         /// The ONLINE window's line while this phone is not online: what it waits for, in the player's words. Not as
         /// Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET is hidden (UI's LobbyRules.LAN_SHOWN), so these lines say
         /// TRAINING, the lobby's own word, where Godot's say PLAY WITHOUT INTERNET. And a test build says that it never
-        /// goes online, whatever it is doing (GateShut: never a release build's line).
+        /// goes online, whatever it is doing (GateShut: never a release build's line). And a phone whose account was refused for
+        /// another reason than SERVER IS FULL says that one (INoAccountWhy; gap_doors.txt NO ACCOUNT FOR THIS PHONE).
         public string OfflineLine()
         {
             if (GateShut())
@@ -328,7 +329,8 @@ namespace WolfArena.Net.Protocol
             switch (RelayRefused)
             {
                 case "full":
-                    return "SERVER IS FULL: ONLINE PLAY NEEDS A SPOT. TRAINING STILL WORKS";
+                    string why = (server as INoAccountWhy)?.NoAccountLine() ?? "";
+                    return why != "" ? why : "SERVER IS FULL: ONLINE PLAY NEEDS A SPOT. TRAINING STILL WORKS";
                 case "closed":
                     return "THIS ACCOUNT MOVED TO ANOTHER PHONE: NO ONLINE PLAY HERE. TRAINING STILL WORKS";
                 case "blocked":
@@ -563,11 +565,13 @@ namespace WolfArena.Net.Protocol
                 if ((WantLobby || InSession) && Key != null)
                 {
                     if ((RelayRefused == "hello" && (server.HelloOk || server.Full || server.Closed))
-                        || (RelayRefused == "blocked" && server.HelloOk && !server.Closed))
+                        || (RelayRefused == "blocked" && server.HelloOk && !server.Closed)
+                        || (RelayRefused == "full" && server.HelloOk && !server.Full))
                     {
                         RelayRefused = "";
                         // (the server answered: the account exists now, the relay again; or there is none,
-                        // and _connect says so without asking the relay: SERVER IS FULL, a closed account)
+                        // and _connect says so without asking the relay: SERVER IS FULL, a closed account. Not in Godot,
+                        // where a full server is asked at the next start only: one that made the account at last)
                         RetryT = Math.Min(RetryT, randf() * (1.0 - 0.2) + 0.2);     // randf_range(0.2, 1.0)
                     }
                     RetryT -= delta;

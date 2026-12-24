@@ -146,6 +146,7 @@ namespace WolfArena.UI
         bool PaidShown();
         bool UpdateNeeded();
         bool Reachable();
+        /// <summary>The server made no account for this phone (ServerApi.NoAccount), and why (FullText: ServerApi.NoAccountText).</summary>
         bool Full { get; }
         string FullText();
         List<object> OpenList { get; }

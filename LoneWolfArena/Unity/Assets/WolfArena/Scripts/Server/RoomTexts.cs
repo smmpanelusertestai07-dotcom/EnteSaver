@@ -214,12 +214,16 @@ namespace WolfArena.Server
             return text;
         }
 
-        /// <summary>RoomList.paid_empty: SERVER NOT REACHABLE, or none; `sub` the line under it.</summary>
+        /// <summary>The PAID list on a phone the server makes no account for on this network today (ServerApi.CROWDED_TEXT, under it).</summary>
+        public const string PAID_NO_ACCOUNT = "NO PAID ROOMS ON THIS PHONE YET";
+
+        /// <summary>RoomList.paid_empty: SERVER NOT REACHABLE, or none; `sub` the line under it. serverFull: the server made no
+        /// account for this phone, and serverFullText says why (ServerApi.NoAccount, NoAccountText).</summary>
         public static string PaidEmptyText(bool reach, bool listNotEmpty, bool serverFull, string serverFullText, bool filtered, out string sub, out bool canCreate)
         {
             string text = reach || listNotEmpty ? "NO PAID ROOMS RIGHT NOW" : ServerApi.NO_ANSWER;
             if (serverFull)
-                text = ServerApi.ErrText("server_full");
+                text = serverFullText == ServerApi.CROWDED_TEXT ? PAID_NO_ACCOUNT : ServerApi.ErrText("server_full");
             if (serverFull)
                 sub = serverFullText;
             else if (text == ServerApi.NO_ANSWER)

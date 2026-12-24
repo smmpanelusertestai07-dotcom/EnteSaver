@@ -1,8 +1,10 @@
 # The doors' lane (23 Dec: what the phone shows of the money parts before the server has spoken, and the words and questions around
 # them): "<path> <pin> <the file's last commit at the pin>", then what of it is touched here and where. The pin is main when the
 # lane began. The rest of each file is its own lane's (server.txt, gap_money.txt, gap_keep.txt).
-scripts/lobby_coins.gd e54f2ce2 45b75c41   _wallets (the line of an account that moved) and _account (the line at RESTORE COINS): Scripts/Server/Coins/CoinsTexts.cs MOVED_TEXT, RESTORE_LINE; the words of the COINS pages while no money part shows: CoinsTexts.Said.
-scripts/server_api.gd e54f2ce2 988a3446   fetch_config, set_cfg, feature: Scripts/Server/ServerApi.Config.cs FetchConfig, SetCfg, Feature, SettingsKnown; UPDATE_TEXT: ServerApi.cs.
+scripts/lobby_coins.gd e54f2ce2 45b75c41   _wallets (the line of an account that moved) and _account (the line at RESTORE COINS): Scripts/Server/Coins/CoinsTexts.cs MOVED_TEXT, RESTORE_LINE; the words of the COINS pages while no money part shows: CoinsTexts.Said. PillFx._on_full: Scripts/UI/Screens/Coins/CoinsPopups.cs FullNotice, BareLobby.
+scripts/server_api.gd e54f2ce2 988a3446   fetch_config, set_cfg, feature: Scripts/Server/ServerApi.Config.cs FetchConfig, SetCfg, Feature, SettingsKnown; UPDATE_TEXT: ServerApi.cs; hello, _hello_done, _process, request (an account the server does not make): ServerApi.NoAccount.cs, ServerApi.Account.cs, ServerApi.Queue.cs.
+scripts/room_list.gd e54f2ce2 65f9cbc1   paid_empty: Scripts/Server/RoomTexts.cs PaidEmptyText, PAID_NO_ACCOUNT.
+scripts/cloud.gd e54f2ce2 2e3ed582   offline_line, _process: Scripts/Net.Protocol/Cloud/Cloud.Connection.cs OfflineLine, Process.
 scripts/room_details.gd e54f2ce2 65f9cbc1   _money_column (a free room's): Scripts/UI/Screens/Rooms/RoomsScreen.Details.cs MoneyColumn, ShowDetails.
 scripts/settings_account.gd e54f2ce2 2c00cfdb   money_now, show_code's words: Scripts/Server/Coins/DeleteMoneyNote.cs Now, CODE_TEXT.
 
@@ -37,3 +39,15 @@ Where this port differs, and why:
     after which the game starts new. The line at RESTORE COINS asks for the code of another phone or of before a reinstall
     (Godot's: "Coins on an old phone?"): a game installed again on the same phone starts a new account too. Tests:
     CoinsTextsTests TheOldPhoneAndAPhoneInstalledAgainAreSpokenTo.
+  NO ACCOUNT FOR THIS PHONE   the server makes no account for a new phone for one of two reasons: it holds all it takes (403
+    "server_full", SERVER IS FULL) or many new players came from the phone's network today (429 "accounts"). Godot knows the
+    first only: for the second its pages say SERVER NOT REACHABLE, its hello goes out again every HELLO_RETRY_S and the friends'
+    page says CONNECTING. Here every page says it (ServerApi.CROWDED_TEXT, no number in it): COINS, PAID CUSTOM (NO PAID ROOMS ON
+    THIS PHONE YET over it), the friends' and the rooms' line (Cloud.OfflineLine asks INoAccountWhy), a START or a paid room that
+    is refused, and once a run a notice over the bare lobby (CoinsPopups.BareLobby), as SERVER IS FULL has one. The game asks again
+    by itself: every CROWDED_RETRY_S while the lobby shows, and once the player comes back to the lobby or to the app (another
+    network, perhaps) at most every CROWDED_SOON_S; every HELLO_RETRY_S when that question gets no answer. Meanwhile no other
+    signed call is sent and the relay is not asked; both open by themselves once the account is made. TRAINING needs none. Also a
+    call that waited behind the hello that was refused is answered with the reason, for a full server too (Godot sent it without an
+    account). Tests: Tests/Server/NoAccountTests.cs, Tests/UI/Coins/NoAccountCoinsPagesTests.cs, CloudConnectionTests
+    ManyNewPlayersOnTheNetwork_TheLineSaysSoAndTheLinkOpensOnceTheAccountIsMade.

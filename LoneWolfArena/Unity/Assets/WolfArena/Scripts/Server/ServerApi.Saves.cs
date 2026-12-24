@@ -176,6 +176,8 @@ namespace WolfArena.Server
             Closed = false;
             AccountBlocked = false;
             Full = false;
+            Crowded = false;
+            helloT = Math.Min(helloT, HELLO_RETRY_S);
             Fresh = false;
             Daily = 0;
             since = 0;

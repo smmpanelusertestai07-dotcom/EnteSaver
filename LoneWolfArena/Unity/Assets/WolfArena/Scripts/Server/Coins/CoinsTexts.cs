@@ -133,8 +133,8 @@ namespace WolfArena.Server
         /// Why the server cannot be used from this page (CoinsOffline; "" when it can).
         public static string OfflineNote(ServerApi api)
         {
-            if (api.Full)
-                return api.FullText();
+            if (api.NoAccount)
+                return api.NoAccountText();
             if (api.AccountBlocked)
                 return GStr.Format("%s: ITS COINS AND ONLINE PLAY ARE OFF UNTIL IT IS UNBLOCKED", ServerApi.ErrText("blocked"));
             if (api.Closed)
@@ -205,6 +205,16 @@ namespace WolfArena.Server
 
         /// The SERVER IS FULL notice's title (PillFx._on_full: said once a run over the bare lobby).
         public const string FULL_TITLE = "SERVER IS FULL";
+
+        /// The same notice when it is not full but makes no account on this phone's network today (ServerApi.Crowded; not in Godot:
+        /// gap_doors.txt).
+        public const string CROWDED_TITLE = "MANY NEW PLAYERS TODAY";
+        public const string CROWDED_NOTE = "Many new players joined on this network today, so this phone cannot play online yet. "
+            + "Try again tomorrow, or with another network: mobile data, or another Wi-Fi. The game also asks again by itself.\n\nTRAINING still works.";
+
+        public static string NoAccountTitle(ServerApi api) => api.Crowded ? CROWDED_TITLE : FULL_TITLE;
+
+        public static string NoAccountNote(ServerApi api) => api.Crowded ? CROWDED_NOTE : FullNote(api);
 
         /// full_note: the SERVER IS FULL notice's text, with the server's own limit. Not as Godot: its first sentence no longer
         /// calls the game a private test (gap_money.txt SERVER IS FULL), and (OWNER CHANGE 15 Dec: PLAY WITHOUT INTERNET is

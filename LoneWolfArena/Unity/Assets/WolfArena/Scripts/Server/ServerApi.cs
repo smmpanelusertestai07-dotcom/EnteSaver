@@ -50,7 +50,7 @@ namespace WolfArena.Server
     /// anything missing is the built-in default). Kept in memory only: a new run starts from the built-in defaults
     /// (FEES, PACKS, WITHDRAW_AMOUNTS, ...) until the server answers.
     /// </summary>
-    public sealed partial class ServerApi : IServerLink
+    public sealed partial class ServerApi : IServerLink, INoAccountWhy
     {
         // ------------------------------------------------------------------ the consts (server_api.gd, in its order)
 
@@ -433,6 +433,8 @@ namespace WolfArena.Server
                 return OTHER_APP_TEXT;              // [sp-coins] the paid rooms across apps (not in Godot's ERR_TEXT)
             if (err == DAY_CAP_ERR)
                 return DAY_CAP_TEXT;
+            if (err == "accounts")
+                return CROWDED_TEXT;                // (not Godot's TOO MANY REQUESTS: ServerApi.NoAccount.cs)
             string said = data == null ? "" : KnowsErr(err) ? AnswerText(err, data) : ServersWords(data);
             if (said != "")
                 return said;

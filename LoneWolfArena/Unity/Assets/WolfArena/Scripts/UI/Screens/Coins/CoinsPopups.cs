@@ -266,18 +266,26 @@ namespace WolfArena.UI
         /// open over it: lobby_bare) says, one at a time, with this phone free (`busy`: busy_for_invites, in a room, a
         /// group, a search or a match): COINS RESTORED that its popup could not say (gone before the answer came, or a
         /// restore whose answer never came: the ledger showed it), then the WELCOME BONUS (once; never while a
-        /// restore's outcome is not known: it may give that bonus back). The lobby calls it every frame while it is
+        /// restore's outcome is not known: it may give that bonus back); before them, once a run, why no account is made for this
+        /// phone on this network (ServerApi.Crowded: FullNotice; not in Godot). The lobby calls it every frame while it is
         /// bare; nothing while the coins' frame has a page or popup open (lobby_bare: the lobby's frame's modal), so
         /// neither replaces an open COINS, PAY WITH UPI or WITHDRAW page. It allocates nothing when there is nothing
         /// to say.</summary>
         public static void BareLobby(VisualElement host, bool busy)
         {
             ServerApi api = Api;
-            if (api == null || (api.Restored.IsEmpty() && api.BonusDue.IsEmpty()))
+            bool refused = api != null && api.Crowded && !FullTold;
+            if (api == null || (!refused && api.Restored.IsEmpty() && api.BonusDue.IsEmpty()))
                 return;
             IPopupFrame frame = CoinsFrame.For(host);
             if (frame.Modal != null)
                 return;                              // (not bare: later, once it closed)
+            if (refused)
+            {
+                if (!busy)
+                    FullNotice(host);
+                return;
+            }
             if (!api.Restored.IsEmpty())
             {
                 if (!busy)
@@ -343,20 +351,20 @@ namespace WolfArena.UI
             row.AddChild(ok);
         }
 
-        /// <summary>PillFx._on_full: SERVER IS FULL (FULL_TITLE, CoinsTexts.FullNote), once a run, when the server
-        /// refused this phone's account (ServerApi.Full), over the bare lobby only: not while the coins' frame has a
+        /// <summary>PillFx._on_full: SERVER IS FULL (CoinsTexts.NoAccountTitle, NoAccountNote), once a run, when the server
+        /// made no account for this phone (ServerApi.NoAccount), over the bare lobby only: not while the coins' frame has a
         /// page or popup open (lobby_bare; then not counted as said). The lobby calls it while it is bare (nothing open
         /// over it), at its start and on ServerApi.FullChanged. Whether it was shown.</summary>
         public static bool FullNotice(VisualElement host)
         {
             ServerApi api = Api;
-            if (api == null || !api.Full || FullTold)
+            if (api == null || !api.NoAccount || FullTold)
                 return false;
             IPopupFrame frame = CoinsFrame.For(host);
             if (frame.Modal != null)
                 return false;
             FullTold = true;
-            frame.Notice(CoinsTexts.FULL_TITLE, CoinsTexts.FullNote(api));
+            frame.Notice(CoinsTexts.NoAccountTitle(api), CoinsTexts.NoAccountNote(api));
             return true;
         }
     }

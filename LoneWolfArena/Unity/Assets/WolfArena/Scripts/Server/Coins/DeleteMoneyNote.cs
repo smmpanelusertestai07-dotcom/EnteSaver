@@ -22,14 +22,14 @@ namespace WolfArena.Server
             + "what you have on the game's server. Show it to nobody: whoever has it can take it all.";
 
         /// money_now: DELETE MY DATA's word on the money now (Note over the game's server's wallets): none when this
-        /// phone has no player ID (`myId` "": Game.cloud's) or the server holds no account for it (ServerApi.Full), or a
+        /// phone has no player ID (`myId` "": Game.cloud's) or the server holds no account for it (ServerApi.NoAccount), or a
         /// restore moved its coins to another phone (Closed, not AccountBlocked); with the wallets not known, coins and
         /// diamonds in general. WITHDRAW first only while it is open and the account is not blocked. `codeKept`: this
         /// account's recovery code is still kept on this phone (ServerApi.KeptRecovery). No server (none registered):
         /// no account, no word. While no money part shows (not in Godot: CoinsTexts.Said) it speaks of the coins alone.
         public static string Now(ServerApi server, string myId, bool codeKept)
         {
-            if (server == null || string.IsNullOrEmpty(myId) || server.Full || (server.Closed && !server.AccountBlocked))
+            if (server == null || string.IsNullOrEmpty(myId) || server.NoAccount || (server.Closed && !server.AccountBlocked))
                 return "";
             return CoinsTexts.Said(server, Note(server.WalletsKnown(), server.DepositCoins, server.WinCoins, codeKept,
                 server.ClosedWhy("withdraw") == "" && !server.Closed));

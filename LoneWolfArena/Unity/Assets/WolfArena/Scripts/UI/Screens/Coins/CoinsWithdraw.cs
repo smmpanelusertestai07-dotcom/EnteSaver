@@ -201,7 +201,7 @@ namespace WolfArena.UI
             need.text = short_ != "" ? short_ : CoinsTexts.BuyFirstLine(api.WithdrawMinBought(), api.Bought);
             UiLayout.SetVisible(need, need.text != "");
             var go = root.Q<UiButton>("WithdrawGo");
-            go.Disabled = why != "" || need.text != "" || amounts.Count == 0 || api.Closed || api.Full
+            go.Disabled = why != "" || need.text != "" || amounts.Count == 0 || api.Closed || api.NoAccount
                 || UiLayout.GetMeta(go, "sending", false) is bool sending && sending;
             var hint = root.Q<UiBox>("WithdrawHint");
             bool hintOn = short_ != "" && CoinsPage.WinHintShown();        // (W03: no PAID CUSTOM hint while the paid rooms are hidden)
