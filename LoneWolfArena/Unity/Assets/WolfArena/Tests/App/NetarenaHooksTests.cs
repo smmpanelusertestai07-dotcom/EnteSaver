@@ -19,7 +19,7 @@
 // PauseMenuTests cover the menu (and its hiding of PauseMenu.MatchHud), TeamArenaNetSceneTests the online scene on the local
 // match stack; here OnlineScreens holds the match's HUD for it (Hud). The session's voice is NetVoice.hub()
 // (HudNetRules.Hub()).
-// pmatch: the cover over the join (OnlineCurtain, OnlineScreens.Cover) as Attach wires it: dark, LOADING..., the game's HUD
+// pmatch: the cover over the join (OnlineCurtain, OnlineScreens.Cover) as Attach wires it: the match card's picture, LOADING..., the game's HUD
 // hidden under it and the gun page waiting, gone by itself with the room's first words and the player's body; the pause menu
 // (Back in the match) takes it away first, and the HUD is there after the menu. (Its rule: OnlineCurtainTests.)
 // sp-net: a match rejoined after the app was closed: the lobby's hand-off for each mode (OnlineMatch.OpenResume: the
@@ -1254,6 +1254,36 @@ namespace WolfArena.App.Tests
                 Assert.That(cover.parent, Is.Null);
                 Assert.That(real.Visible, Is.True, "the HUD with the match");
                 Assert.That(real.PickOpen, Is.True, "and the gun page now");
+            });
+        }
+
+        [Test]
+        public void TheCoverShowsThePictureOfTheMatchCardUnderTheSameDark()
+        {
+            OnACoveredJoin((m, arena, screens, real) =>
+            {
+                VisualElement cover = screens.CoverView;
+                var host = new VisualElement();
+                var card = Loading.StartMatch(host, new Vector2(1280f, 720f));      // (what the player saw until the scene changed)
+                var picture = cover.Q<UiTextureRect>(OnlineScreens.COVER_ART);
+                Assert.That(picture, Is.Not.Null, "not a bare dark page");
+                Assert.That(picture.Texture, Is.Not.Null);
+                Assert.That(picture.Texture, Is.SameAs(card.Art.Texture), "the card's own copy, made once: nothing is made at the change");
+                Assert.That(picture.StretchMode, Is.EqualTo(card.Art.StretchMode));
+                // the two layers of dark over it are the card's: no jump of its light at the change either
+                int at = card.IndexOf(card.Art), mine = cover.IndexOf(picture);
+                GradientTexture2D theirs = ((UiTextureRect)card[at + 1]).Gradient, here = ((UiTextureRect)cover[mine + 1]).Gradient;
+                Assert.That(here.Offsets, Is.EqualTo(theirs.Offsets));
+                Assert.That(here.Colors, Is.EqualTo(theirs.Colors));
+                Assert.That(((UiColorRect)cover[mine + 2]).Color, Is.EqualTo(((UiColorRect)card[at + 2]).Color));
+                Assert.That(cover[mine + 3].name, Is.EqualTo(OnlineScreens.COVER_WORDS), "LOADING... over them");
+                foreach (VisualElement layer in cover.Children())
+                    Assert.That(layer.pickingMode, Is.EqualTo(PickingMode.Ignore), "the cover itself takes the taps");
+
+                FirstWords(m);
+                CoverFrames(m, 2);
+                Assert.That(screens.CoverView, Is.Null);
+                Assert.That(cover.parent, Is.Null, "gone with the cover");
             });
         }
 

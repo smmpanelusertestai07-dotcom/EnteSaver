@@ -41,6 +41,7 @@ namespace WolfArena.UI
         public bool RequestsAllowed() => cloud.RequestsAllowed();
         public bool FriendChangesKept() => cloud.FriendChangesKept();
         public string WaitingFor() => cloud.WaitingFor();
+        public bool ChallengeAccepted() => cloud.ChallengeAccepted();
         public bool Invite(string id) => cloud.Invite(id);
         public void CancelInvite() => cloud.CancelInvite();
         public bool HasInvite() => cloud.HasInvite();

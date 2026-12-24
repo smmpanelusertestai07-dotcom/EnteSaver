@@ -300,7 +300,8 @@ namespace WolfArena.UI
                 pageNote = noteOffline ? link.OfflineLine : "";
             }
             bool ownPlace = (page == "rooms" && !Flow.RoomsPaid) || rNote != null;
-            noteLabel.text = SocialTexts.NetStatus(link.Online ? "online" : "", ownPlace ? pageNote : link.OfflineLine, link.WaitingFor(), pageNote, "friends", 0);
+            noteLabel.text = SocialTexts.NetStatus(link.Online ? "online" : "", ownPlace ? pageNote : link.OfflineLine, link.WaitingFor(), pageNote, "friends", 0,
+                link.ChallengeAccepted());
             bool shown = noteLabel.text != "" && (rNote == null || link.Online);
             UiLayout.SetVisible(noteLabel, shown);
             if (rNote != null)

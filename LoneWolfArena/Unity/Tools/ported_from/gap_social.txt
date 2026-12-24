@@ -47,6 +47,16 @@ Where this port differs, and why:
     changes when a player leaves or drops out. A phone of the Godot game does not know "gkey" and drops out of the group then:
     no match with one in the group starts anyway (Cloud.Apps.cs, MIXED APPS IN ONE GROUP). Tests:
     Tests/Net.Protocol/Social/CloudRoomFlowTests.cs, CloudGroupCodeTests.cs.
+  THE NUMBER ON FRIENDS   Godot counts the unread messages alone, so a friend request that came while a window lay over its notice
+    was seen by nobody. Here the requests that wait for an answer count too, for a player who takes requests
+    (SocialFriends.UpdateBadge). Tests: Tests/UI/SocialFriendsTests.cs (TheNumberOnFriendsCountsTheRequests...).
+  AFTER A YES   In Godot the match was there with the other phone's YES. Here it is made on the match server first, which takes some
+    seconds, and the challenger went on reading WAITING FOR <NAME> TO ACCEPT... Now both lines (FRIENDS and the rooms' pages) read
+    <NAME> ACCEPTED. STARTING THE MATCH... from the YES on (Cloud.ChallengeAccepted). Tests: Tests/UI/SocialTextsTests.cs,
+    RoomStatusLineTests.cs.
+  WHAT IS OPEN STAYS ON TOP   Back from a custom room's match Godot opens the room's page a frame later (call_deferred), over the arrow
+    of PLAYERS, the TEAM bar and the voice pill. Here the page is there before these three are built, so they go under the window
+    that is open (SocialLobby.Under). Tests: Tests/UI/SocialOnLobbyTests.cs (AWindowThatIsOpenAlready...).
   200 BLOCKED PLAYERS   GameState.MAX_BLOCKED is 200 (game.gd: 50), and MatchMeeting.BLOCKED_MAX with it: an ask for a match names
     everyone this player blocked. The match server and wa-api take as many (MM.BLOCKED_MAX, TICKET_MAX); one that takes 50
     refuses the ask of a player with more, so both are live before an app with this. The Godot game reads a longer list and

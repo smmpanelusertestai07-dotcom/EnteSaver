@@ -13,6 +13,8 @@ namespace WolfArena.UI.Tests
         public string OfflineLine { get; set; } = "CONNECTING...";
         public string Waiting = "";
         public string WaitingFor() => Waiting;
+        public bool Accepted;
+        public bool ChallengeAccepted() => Accepted;
         public string MyId { get; set; } = "me";
         public long RoomsListenMs { get; set; } = -100000;
         public List<GDict> Listed = new List<GDict>();
