@@ -1026,13 +1026,14 @@ namespace WolfArena.Game
         public float CurrentSpread() => (float)SpreadNow();
 
         /// <summary>
-        /// player.gd current_spread(): fighter.gd's, then the player's own (PlayerRecoil.PlayerSpread): on the target (or
-        /// held on its column) with the aim assist the spray's growth counts a quarter and the cone shrinks with the
-        /// assist's strength; the first bullet after a pause with half the cone.
+        /// player.gd current_spread(): fighter.gd's, then the player's own (PlayerRecoil.PlayerSpread): on the target with the
+        /// aim assist, as the match has it (combat.js currentSpread; player.gd, Feel.OldKick: also held on its column), the
+        /// spray's growth counts a quarter and the cone shrinks with the assist's strength; the first bullet after a pause with
+        /// half the cone.
         /// </summary>
         public override double SpreadNow()
         {
-            bool onTarget = (crosshairOnTarget || (onColumn && (anchor == "body" || anchor == "head"))) && AssistActive();
+            bool onTarget = (crosshairOnTarget || (Feel.OldKick && onColumn && (anchor == "body" || anchor == "head"))) && AssistActive();
             return PlayerRecoil.PlayerSpread(base.SpreadNow(), Weapon(), onTarget, AssistStrength());
         }
 

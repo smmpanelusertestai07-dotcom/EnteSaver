@@ -3,8 +3,10 @@
 // one frame at a time as Godot's headless run at 60 FPS goes, the target frozen 14 m ahead (_place's first spot) or where
 // the case puts it:
 // - FIRE held on the body with no drag (the assist on) lands on the body and finds the head only now and then, 10 to 16 m
-//   away and 20 to 25 m away (_check_no_drag and its FAR run)
-// - the recoil, the assist off: every shot kicks the view, a burst climbs and comes back down (_check_recoil)
+//   away and 20 to 25 m away (_check_no_drag and its FAR run: player.gd's own kick, Feel.OldKick; UNITY ONLY: the same with
+//   the match's kick)
+// - the recoil, the assist off: every shot kicks the view, a burst climbs and comes back down (_check_recoil: player.gd's own
+//   kick, Feel.OldKick); UNITY ONLY: the kick is the match's, shot by shot (PlayerRecoil)
 // - held FIRE follows a strafing target on the body (_check_strafe)
 // - every pickable gun's first shot of a press: no drag or a tiny or short flick the body, a right-sized flick with the
 //   press or just before it a drag headshot, one far over not the head (_check_first_shots); UNITY ONLY: a sniper rifle's
@@ -97,6 +99,9 @@ namespace WolfArena.Game.Tests
         // prone one would run on the model's bones.
         [SetUp]
         public void EveryCheckStartsOnTheStandIn() => drawBot = false;
+
+        [TearDown]
+        public void TheGameAsItIs() => Feel.All(false);
 
         // One physics tick (the player, then the bot, as Godot's tree has them) and one frame (player.gd _process: the
         // climb's recovery and the camera)
@@ -267,9 +272,21 @@ namespace WolfArena.Game.Tests
 
         // --- _check_no_drag ---------------------------------------------------------------------------------------
 
+        // player.gd's own kick (Feel.OldKick): a burst climbs far enough for a head now and then.
         [TestCase(14f, "")]
         [TestCase(23f, " FAR")]
         public void HeldFireWithNoDragLandsOnTheBodyAndFindsTheHeadOnlyNowAndThen(float metres, string tag)
+        {
+            Feel.OldKick = true;
+            NoDrag(metres, tag, NoDragHeadMin);
+        }
+
+        // The match's kick, which a burst climbs less with: the body just the same, and a head may be missing altogether.
+        [TestCase(14f, " MATCH KICK")]
+        [TestCase(23f, " MATCH KICK FAR")]
+        public void HeldFireWithNoDragLandsOnTheBodyWithTheMatchsKick(float metres, string tag) => NoDrag(metres, tag, 0.0);
+
+        void NoDrag(float metres, string tag, double headMin)
         {
             Player p = arena.Player;
             Bot b = Target(metres);
@@ -306,8 +323,8 @@ namespace WolfArena.Game.Tests
             Debug.Log("WolfArena test: HEAD NO DRAG" + tag + " (" + N(metres) + " m): " + heads + " of " + hits + " hits on the head ("
                 + N(share * 100.0) + " %; " + string.Join(", ", rows) + ")");
             Assert.That(hits, Is.GreaterThanOrEqualTo(100), "at least 100 hits");
-            Assert.That(share, Is.InRange(NoDragHeadMin, NoDragHeadMax), "no drag, FIRE held on the body " + N(metres, "F0")
-                + " m away: " + N(share * 100.0) + " % of the hits on the head (want 1-10 %: now and then)");
+            Assert.That(share, Is.InRange(headMin, NoDragHeadMax), "no drag, FIRE held on the body " + N(metres, "F0")
+                + " m away: " + N(share * 100.0) + " % of the hits on the head (want " + N(headMin * 100.0, "F0") + "-10 %: now and then)");
             Assert.That(worst, Is.LessThanOrEqualTo(NoDragGunMax), worstGun + "'s " + N(worst * 100.0) + " %: no gun over 15 %");
         }
 
@@ -319,6 +336,7 @@ namespace WolfArena.Game.Tests
         [Test]
         public void TheRecoilKicksTheViewClimbsAndComesBackDownWithTheAssistOff()
         {
+            Feel.OldKick = true;
             Player p = arena.Player;
             Bot b = Target(AimM);
             p.AssistOn = false;
@@ -363,6 +381,68 @@ namespace WolfArena.Game.Tests
             Assert.That(ok, Is.True, "recoil: every shot kicks the view (punch >= 0.6 x recoil_v), a burst climbs (an automatic >= "
                 + N(RecoilClimbMin) + " deg in 1 s, a single shot >= 0.5 x recoil_v) and comes back (<= " + N(RecoilLeftMax * 100.0, "F0")
                 + " % left 0.6 s after): " + string.Join("; ", rows));
+        }
+
+        // Each of them as the match server has it (combat.js applyRecoil, decayRecoil), from the gun's own numbers: a shot adds
+        // 0.8 of its kick to the climb, which eases at 3.5 a second for 0.08 s after it and at 9 from there; nothing kicks the
+        // picture alone, and hardly anything is left 0.6 s after the burst.
+        [Test]
+        public void TheKickOfEveryGunIsTheMatchsOwnWithTheAssistOff()
+        {
+            Player p = arena.Player;
+            Bot b = Target(AimM);
+            p.AssistOn = false;
+            p.SeedRng(SEED);
+            var rows = new List<string>();
+            foreach (string gun in RecoilGuns)
+            {
+                p.SetLoadout(gun);
+                Wait(p, b, 0.4);
+                ReadyShot(p, b);
+                WeaponDef d = p.Weapon().Def;
+                double want = 0.0, peak = 0.0, off = 0.0, punch = 0.0, aim = p.AimPitch, kept = 0.0;
+                int shots = p.Stats.Shots;
+                void One()
+                {
+                    Frame(p, b);
+                    WeaponState w = p.Weapon();
+                    if (p.Stats.Shots > shots)
+                    {
+                        shots = p.Stats.Shots;
+                        double kick = d.RecoilV * (1.0 + d.RecoilRamp * Math.Min(w.Burst, 14));
+                        want += 0.8 * kick;
+                        kept += 0.2 * kick * DegToRad;
+                    }
+                    want *= Math.Exp(-(w.SinceShot > 0.08 ? 9.0 : 3.5) * (float)Dt);     // (as the picture has its time)
+                    peak = Math.Max(peak, want);
+                    off = Math.Max(off, Math.Abs(p.Recoil.Pitch - want));
+                    punch = Math.Max(punch, p.Recoil.Punch);
+                }
+                p.SetFiring(true);
+                for (double t = 0.0; t < 1.0; t += Dt)
+                {
+                    One();
+                    if (!d.Auto && p.Weapon().SinceShot < 1.0 && p.Weapon().Cooldown <= 0.0)
+                    {
+                        p.SetFiring(false);              // (a single-shot gun: the next press)
+                        p.SetFiring(true);
+                    }
+                }
+                p.SetFiring(false);
+                int fired = shots;
+                for (double t = 0.0; t < 0.6; t += Dt)
+                    One();
+                string row = gun + ": climb " + N(peak, "F2") + ", " + N(p.Recoil.Pitch, "F3") + " left, at most " + N(off, "E1")
+                    + " off, the aim up by " + N((p.AimPitch - aim) / DegToRad, "F3");
+                rows.Add(row);
+                Assert.That(shots, Is.EqualTo(fired), row + ": the trigger is up");
+                Assert.That(off, Is.LessThan(1e-9), row);
+                Assert.That(punch, Is.Zero, row);
+                Assert.That(p.AimPitch - aim, Is.EqualTo(kept).Within(1e-9), row + ": the rest of each kick stays in the aim");
+                Assert.That(p.Recoil.Pitch, Is.LessThanOrEqualTo(0.03 * peak), row);
+            }
+            p.AssistOn = true;
+            Debug.Log("WolfArena test: HEAD KICK (deg, the assist off): " + string.Join("; ", rows));
         }
 
         // --- _check_strafe ----------------------------------------------------------------------------------------
