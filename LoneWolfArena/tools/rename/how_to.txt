@@ -21,9 +21,10 @@ WORD = the same in one word and small letters, DOMAIN = the bare domain. Before 
       --cert NUMBER --words FILE --check
     It may say neither NOT KNOWN (a place without a row: the row goes into table.txt, no place is changed by hand) nor OPEN (an old
     word without a new one). Then the same with --write, and with --check again: 0 places. git diff --stat shows no .meta file, no
-    picture, and of the old game export_presets.cfg and tools/ci/emulator_test.sh alone. Commit. A branch merged later, or goldens
-    the old game writes again, bring old words back: this step again, each time (test_rename.py is red until then). (A NAME with an
-    abbreviation in it: "Two WDS".)
+    picture, and of the old game export_presets.cfg and tools/ci/emulator_test.sh alone. Commit. (A NAME with an abbreviation in it:
+    "Two WDS".) A branch that is merged later, or goldens the old game writes again, bring old words back: steps 5 and 6 again, each
+    time (test_rename.py is red until then). Where such a merge stops, a line of the branch stands beside a renamed one, and the
+    branch's side is right if only steps 5 and 6 changed this side since: git merge -X theirs BRANCH takes it at every such place.
  6. The new sign and logo, four drawings in a folder outside the repository: tools/mark/mark.py FOLDER --check (it ends with 1 while
     a picture is still the old one), --sheet x.png (a look at all of them), then --write: the icons, the start picture, the screens,
     the pages and their tests. What else is open in art_list.txt. tools/save_secret.sh record KEYS/save_secret. Commit, and with it

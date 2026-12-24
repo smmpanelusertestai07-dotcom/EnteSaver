@@ -309,6 +309,14 @@ class HowItIsWritten(unittest.TestCase):
         t.put(path, "sum=%s\nx=%s\n" % ("0123456789abcdef" * 4, "a" + b"WOLF".hex() + "b"))
         t.run("--check", code=0)
 
+    def test_a_label_that_goes_into_a_hash_stays_whichever_it_is(self):
+        """What was counted, stored or signed under a label is found again only with the same one: a new one needs no new row."""
+        t = Tree(self, "labels on the wire", "the servers' own names", "name")
+        text = "const PHONE_LABEL = 'wolf-arena/phone/v1', IPS = 'wolf-arena/ip-day/v2|', ROOM = 'lonewolfarena-room'; // Wolf Arena\n"
+        t.becomes(GAME + "server/src/new.js", text, text.replace("Wolf Arena", "Sample Named"))
+        t.put(GAME + "server/src/new.js", "say('wolf-arena/phone');\n")
+        self.assertIn("server/src/new.js:1", t.run("--check", code=1))
+
     def test_the_words_of_a_sealed_sample_stay(self):
         """A packet that the old game sealed or signed holds these words: beside it they stay as they were."""
         t = Tree(self, "a sealed sample's words", "name")
@@ -321,6 +329,11 @@ class HowItIsWritten(unittest.TestCase):
         head, sealed = "meta\trelay=wss://%s/mqtt\n", "json_hex=%s\n" % b'{"mode":"LONE WOLF","relay":"wss://wa-relay.wolfarena.workers.dev/mqtt"}'.hex()
         t.becomes(GAME + "Unity/Goldens/Relay/session_file.txt", head % "wa-relay.wolfarena.workers.dev" + sealed,
                   head % "relay.sample-named.example" + sealed, words="mode | LONE WOLF | TRIAL MODE\n")
+        # a packet's text stays beside its sealed bytes; what the end of a match writes down, in the same file, goes with the game
+        t = Tree(self, "a sealed packet's text", "word: the mode")
+        packet, end = "seal\tpacket_b64=QUJD\tafter_hex=%s\n" % b'{"cj":false,"f":"0a36","k":"groster","map":"LONE WOLF","n":9}'.hex(), "end\trecorded_hex=%s\n"
+        t.becomes(GAME + "Unity/Goldens/Relay/room_crypto.txt", packet + end % b'{"kind":"online","mode":"LONE WOLF"}'.hex(),
+                  packet + end % b'{"kind":"online","mode":"TRIAL MODE"}'.hex(), words="mode | LONE WOLF | TRIAL MODE\n")
         t = Tree(self, "a player's name in a saved profile", "word: the outfit")
         saved = '{"name": "NIGHT ALPHA", "bundle": "wolf"}\n'
         t.put(GAME + "Unity/Goldens/Save/new.json", saved)
@@ -538,6 +551,16 @@ class TheWordsFile(unittest.TestCase):
         said = t.run("--check", words=words.replace("NEW WORD", "2ND WORD"), code=3)
         self.assertIn('LOOK AT: short "OLD WORD": neither it nor "2ND WORD" stands in LoneWolfArena/Unity/', said)
         self.assertNotIn('LOOK AT: side "IRON WOLVES"', said)
+
+    def test_the_names_that_the_game_makes(self):
+        """A new player's name is a word, a second word and two digits, joined: its golden holds some, made after a known seed."""
+        t = Tree(self, "word: a new player's name", "word: a new player's name, the wolf's cousin", "names that the game made")
+        words = "name part | WOLF | STAG\nname part | JACKAL | ORCA\n"
+        t.becomes(SCRIPTS + "Save/GameState.cs", '"BISON", "EAGLE", "JACKAL", "WOLF" };\n', '"BISON", "EAGLE", "ORCA", "STAG" };\n', words=words)
+        golden, made = GAME + "Unity/Goldens/Save/names.json", '{"names": ["TURBOJACKAL58", "SWIFTWOLF07", "GHOSTRAVEN29"], "typed": ["JACKAL", "JACKAL58"]}\n'
+        t.becomes(golden, made, made.replace("TURBOJACKAL", "TURBOORCA").replace("SWIFTWOLF", "SWIFTSTAG"), words=words)
+        self.assertIn("CHANGE: 0 places", t.run("--check", words=words, code=0))
+        t.becomes(golden, made, made.replace("SWIFTWOLF", "SWIFTSTAG"), words="name part | WOLF | STAG\n")      # (a word that stays has no line)
 
     def test_what_a_words_file_may_not_say(self):
         t = self.tree()

@@ -139,6 +139,14 @@ in = hex
 what = (?s).+
 why = what the old game wrote into a session file: the sealed file stands beside it (the relay's address in the file's first line is the game's own and changes)
 
+[a sealed packet's text]
+do = KEEP
+files = Unity/Goldens/Relay/room_crypto.txt
+in = hex
+what = (?s)\A\{(?=.*"f":"[0-9a-f]*").+
+why = what the old game sealed into a room's packet: the sealed packet stands beside it (what the end of a match writes down, in the
+  same file, changes)
+
 [a player's name in a saved profile]
 do = KEEP
 files = Unity/Goldens/Save/**
@@ -628,8 +636,9 @@ why = a helper app for our own test phones
 [labels on the wire]
 do = KEEP
 files = Unity/** server/** design/**
-what = lonewolfarena(?:/v1|-(?:gcode|room|lan)\b)|lonewolf-direct-(?:mac|aes)|wolf-arena/(?:device-id|restore|rec|ip-day)/v[0-9]|wolfarena goldens 1
-why = they are signed, hashed or a topic of the relay: both ends must have the same, the phones out there too; no player sees them
+what = lonewolfarena(?:/v1|-(?:gcode|room|lan)\b)|lonewolf-direct-(?:mac|aes)|wolf-arena/[a-z]+(?:-[a-z]+)*/v[0-9]|wolfarena goldens 1
+why = they are signed, hashed (wolf-arena/ip-day/v2, and every label of that form) or a topic of the relay: both ends must have the
+  same, the phones out there and the rows already stored too; no player sees them
 
 [the servers' own names]
 do = KEEP
@@ -1226,6 +1235,13 @@ near = Unity/Assets/WolfArena/Scripts/Save/GameState.cs
 files = Unity/Assets/WolfArena/Scripts/Save/GameState.cs
 what = (?<=")WOLF(?=")
 why = the second word of the name a new player is given (SWIFT WOLF); names players have already stay theirs
+
+[names that the game made]
+do = CHANGE
+files = Unity/Goldens/Save/names.json
+what = (?<=[A-Z])(?P<w>WOLF|JACKAL)(?=\d\d")
+becomes = @name part:<w>@
+why = new players' names after a known seed, as their test expects them: a word, a second word and two digits, joined (TURBOJACKAL58)
 
 [word: the gun M4A1]
 do = WORDS
