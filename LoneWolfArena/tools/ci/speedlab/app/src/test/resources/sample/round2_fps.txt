@@ -1,0 +1,1 @@
+01-02 03:04:05.678 5001 5010 I Unity   : WolfArena: 58 FPS  17.2 ms (worst 31.0 ms)

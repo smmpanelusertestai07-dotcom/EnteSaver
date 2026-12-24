@@ -1,0 +1,8 @@
+battery before: 87 %, 31.5 C, charging
+heat before: 0 (cool)
+memory before: 3906 MB, free 1465 MB
+ended after: 105 s
+alive at the end: yes
+battery after: 87 %, 31.5 C, charging
+heat after: 1 (warm)
+memory after: 3906 MB, free 1465 MB

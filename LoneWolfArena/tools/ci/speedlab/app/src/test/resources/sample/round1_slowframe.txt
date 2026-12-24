@@ -1,0 +1,3 @@
+01-02 03:04:05.678 5000 5009 I Unity   : SLOWFRAME 91 ms: cpu 80.0 wait 1.0 draw 9.0 gpu -, garbage 0, Login, with -
+01-02 03:04:05.678 5000 5009 I Unity   : SLOWFRAME 134 ms: cpu 120.1 wait 3.0 draw 12.0 gpu -, garbage 1, FIGHT 45.2 s, Hall, with heat, screen rate
+01-02 03:04:05.678 5000 5009 I Unity   : SLOWFRAME 77 ms: cpu 20.0 wait 51.0 draw 6.0 gpu 40.0, garbage 0, FIGHT 12.0 s, Hall, with level, 3D size

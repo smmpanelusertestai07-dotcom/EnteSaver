@@ -1,0 +1,14 @@
+maker: Maker
+model: Sample One
+chip maker: Maker
+chip: X100
+board: board5
+hardware: hw5
+android: 14
+android api: 34
+processor kinds: arm64-v8a,armeabi-v7a
+memory: 3906 MB, free 1465 MB
+screen: 1600 x 720, 60 Hz now, can do 60 and 90 Hz
+battery: 87 %, 31.5 C, charging
+heat: 0 (cool)
+game: 1.2.3-test.4 (1004)

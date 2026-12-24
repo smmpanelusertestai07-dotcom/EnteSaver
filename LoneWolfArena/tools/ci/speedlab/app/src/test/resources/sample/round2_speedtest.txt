@@ -1,0 +1,24 @@
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST begins: 11 steps, about a minute
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST PHONE: Maker Sample One
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST ANDROID: 14
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST CHIP: Maker X100, 8 cores
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST GRAPHICS: Sample GPU 5, Vulkan
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST MEMORY: 3906 MB, free 900 MB
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST THIS APP: 410 MB, engine 190 MB, driver -
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST SCREEN: 1600 x 720, 60 Hz, limit 60 FPS
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST HEAT: warm, after the test hot
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST BUILD: 1.2.3-test.4 (1004)
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST 1/11 LOW: fps 45.0 ms 22.2 slowest 44 over50 1 cpu 11.1 wait 8.9 draw 4.4 gpu 16.7 garbage 0
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST 2/11 MEDIUM: fps 36.0 ms 27.8 slowest 61 over50 2 cpu 12.2 wait 13.3 draw 5.6 gpu 24.4 garbage 0
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST 3/11 HIGH: fps 22.5 ms 44.4 slowest 89 over50 5 cpu 13.3 wait 28.9 draw 6.7 gpu 40.0 garbage 1
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST 4/11 EXTREME: fps 18.0 ms 55.6 slowest 133 over50 10 cpu 13.9 wait 38.9 draw 7.2 gpu 52.2 garbage 0
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST 5/11 HUD OFF: fps 25.2 ms 39.7 slowest 86 over50 4 cpu 8.9 wait 27.8 draw 5.6 gpu 36.7 garbage 0
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST 6/11 SUN SHADOW OFF: fps 27.9 ms 35.8 slowest 73 over50 3 cpu 13.3 wait 20.0 draw 6.1 gpu 32.2 garbage 0
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST 7/11 GLOW OFF: fps 23.4 ms 42.7 slowest 88 over50 4 cpu 13.3 wait 26.7 draw 6.7 gpu 38.3 garbage 0
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST 8/11 EDGE SMOOTHING OFF: fps 24.3 ms 41.2 slowest 87 over50 4 cpu 13.3 wait 25.6 draw 6.7 gpu 37.2 garbage 1
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST 9/11 EXTRA LAMPS OFF: fps 22.9 ms 43.6 slowest 90 over50 5 cpu 13.3 wait 27.8 draw 6.7 gpu 39.4 garbage 0
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST 10/11 3D SIZE HALF: fps 40.5 ms 24.7 slowest 56 over50 1 cpu 13.3 wait 10.0 draw 6.7 gpu 18.9 garbage 0
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST 11/11 FIGHTERS HIDDEN: fps 24.8 ms 40.4 slowest 84 over50 4 cpu 12.2 wait 26.7 draw 4.4 gpu 36.7 garbage 0
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST SLOW PART: GRAPHICS CHIP
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST BEST LEVEL FOR THIS PHONE: LOW
+01-02 03:04:05.678 5001 5010 I Unity   : SPEEDTEST HELPS MOST: 3D SIZE HALF -20.1 ms, SUN SHADOW OFF -8.8 ms, HUD OFF -4.9 ms

@@ -1,0 +1,12 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 1 Realtime: 1
+
+** MEMINFO in pid 5000 [org.example.game] **
+
+ App Summary
+                       Pss(KB)                        Rss(KB)
+           Java Heap:     9000                          20000
+         Native Heap:   120000                         121000
+            Graphics:    61440                          60000
+
+           TOTAL PSS:   409600            TOTAL RSS:   500000      TOTAL SWAP PSS:      100

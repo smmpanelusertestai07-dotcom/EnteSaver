@@ -1,0 +1,1 @@
+01-02 03:04:05.678 5001 5010 I Unity   : SLOWFRAME 61 ms: cpu 12.0 wait 44.0 draw 5.0 gpu 41.5, garbage 0, FIGHT 30.0 s, Hall, with heat
