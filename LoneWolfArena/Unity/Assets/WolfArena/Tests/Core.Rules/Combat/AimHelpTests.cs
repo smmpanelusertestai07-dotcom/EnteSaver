@@ -446,6 +446,26 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void AHardSwipeFreesTheViewAtOnceFromOneCloseBeforeUsToo()
+        {
+            foreach (double dist in new[] { 1.5, 2.0, 3.0, 8.0, 15.0 })
+                foreach (double rate in Rates)
+                {
+                    var s = new Stand(rate);
+                    s.Add(0.0, dist);
+                    s.AimAt(0.0, Enemy.Chest, dist);
+                    s.Finger(true);
+                    s.Fire(true);
+                    s.Run(0.2);
+                    double yaw = s.Yaw;
+                    s.Drag(0.50, 0.0, 0.2);
+                    s.Run(0.3);
+                    Assert.That(s.Help.Caught, Is.Null, $"{rate}, {dist} m: he is not caught again on the way");
+                    Assert.That((yaw - s.Yaw) / Deg, Is.InRange(45.0, 62.0), $"{rate}, {dist} m: the rest of the swipe is the view's");
+                }
+        }
+
+        [Test]
         public void FireUpLetsHimGo()
         {
             var s = new Stand(60.0);
