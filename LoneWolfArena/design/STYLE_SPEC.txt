@@ -144,7 +144,8 @@ paragraphs: a "?" opens a short note.
 ## 6. Colours
 Scripts/UI/Palette.cs holds them; Tests/UI/PaletteTests.cs holds these numbers and measures that every text on
 every ground it stands on has a contrast of 4.5 or better, a see-through plate over a white and over a black
-picture.
+picture. What lies over the 3D hall is darker than what lies over a page (the score strip 93 %): there the hall
+comes through as light, and a bright wall greys a thin plate far more than its number says.
 | Name | Value | For |
 |---|---|---|
 | Accent, flood teal | 0FA69B, held 8 % darker, edge 0A6F68 | what can be pressed, with ink words; the bar of what is chosen |

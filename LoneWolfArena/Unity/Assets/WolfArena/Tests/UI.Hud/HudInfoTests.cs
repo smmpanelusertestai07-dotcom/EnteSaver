@@ -533,6 +533,26 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Clock("00:04"), Is.EqualTo(UiKit.BAD));
         }
 
+        [TestCase(65f, "01:05", 4.5)]
+        [TestCase(8f, "00:08", 3.0)]        // (red, and more than 24 px high: large words read from 3 on)
+        public void TheClockReadsWhateverStandsBehindTheStrip(float left, string text, double enough)
+        {
+            arena.StageLeftNow = left;
+            Rect strip = HUD.ScoreStrip(hud.Size, 720.0);
+            Color plate = Color.clear, clock = Color.clear;
+            int size = 0;
+            foreach (CanvasCall c in Drawn())
+            {
+                if (c.Op == "draw_colored_polygon" && c["points"] is Vector2[] p && p.Length == 5 && strip.Contains(BoxOf(p).center))
+                    plate = (Color)c["color"];
+                if (c.Op == "draw_string" && (string)c["text"] == text)
+                    (clock, size) = ((Color)c["modulate"], (int)c["font_size"]);
+            }
+            Assert.That(size, Is.GreaterThan(24));
+            foreach (Color wall in new[] { Color.white, Color.black })
+                Assert.That(HudTeamTests.Contrast(clock, HudTeamTests.BeforeTheWorld(plate, wall)), Is.GreaterThanOrEqualTo(enough), "before " + wall);
+        }
+
         [Test]
         public void EachSidesHpIsALineAtTheStripsFootThatShrinksTowardsTheClock()
         {
