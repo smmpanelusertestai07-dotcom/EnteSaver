@@ -19,6 +19,8 @@
 //   OtherLeft    RESULT, the other side left before the first fight began here (the room ends it from the first PREP):
 //                team_arena_net.gd's OPPONENT LEFT "THE MATCH DID NOT START", nothing recorded, the notice "<the
 //                opponent, or the other team> left before the match began. Nothing was counted.", back after the words
+//                (new in Unity: also when the only other player of this phone's own QUICK MATCH has left while the room still
+//                waits for its players: NobodyComes, App/NetarenaHooks.cs)
 //   CalledOff    RESULT VOID (nobody came, everyone away, a restart that could not resume) or KICK RESTARTED: counted,
 //                _end_as_ended("MATCH CALLED OFF"): ENDED, no win, no loss ("THE MATCH ENDED"); not counted, "THE MATCH DID
 //                NOT START" and nothing recorded
@@ -117,6 +119,9 @@ namespace WolfArena.Game.Online
         public Action Back;
         /// The session's clock in ms (MatchSession.Clock's; null: real time, as MatchSession's).
         public Func<double> Clock;
+        /// Whether nobody comes any more though the room still waits for its players (null: never asked): OtherLeft then (the
+        /// file's head).
+        public Func<bool> NobodyComes;
 
         double endT;
         bool wentBack, told;
@@ -246,7 +251,7 @@ namespace WolfArena.Game.Online
                 case OnlineMatchState.Playing:
                     // the room's RESULT is read with the socket still open (it closes it 10 s later)
                     if (!ended)
-                        return OnlineEndKind.None;
+                        return NobodyComes != null && NobodyComes() ? OnlineEndKind.OtherLeft : OnlineEndKind.None;
                     break;
                 default:
                     if (!m.OverForGood)

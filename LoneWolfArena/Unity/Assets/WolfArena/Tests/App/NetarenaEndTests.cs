@@ -1168,7 +1168,7 @@ namespace WolfArena.App.Tests
         }
 
         /// The match's sockets: each one the match makes is a ScriptedPeer (Last: the newest); RefuseNew: closed as made.
-        sealed class ScriptedNet : INetFactory
+        internal sealed class ScriptedNet : INetFactory
         {
             public readonly List<ScriptedPeer> Peers = new List<ScriptedPeer>();
             public bool RefuseNew;
@@ -1188,7 +1188,7 @@ namespace WolfArena.App.Tests
 
         /// One socket, the room's side in the test's hands: Open, Say (a room message, encoded), Gone (the room closes it
         /// with a code); what the phone sent (Out) and whether it closed it (ClosedHere).
-        sealed class ScriptedPeer : IWebSocketPeer
+        internal sealed class ScriptedPeer : IWebSocketPeer
         {
             readonly Queue<byte[]> inbox = new Queue<byte[]>();
             public readonly List<byte[]> Out = new List<byte[]>();
