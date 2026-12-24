@@ -233,6 +233,10 @@ namespace WolfArena.UI
         /// <summary>lobby.dialogs.refresh_size_box(): the mode card's TEAM box follows the group.</summary>
         public Action RefreshSizeBox;
 
+        /// <summary>JOIN on an invitation in a friend's chat (SocialChat.Ticket.cs; not in Godot): the room's ID and the password
+        /// that came with it ("" none).</summary>
+        public Action<string, string> JoinRoom;
+
         /// <summary>The voice pill's place under the hero (voice_buttons.gd _process): the camera's unproject_position of
         /// the hero's feet + LIFT in panel points, null when there is no camera or hero or the point is behind the camera.</summary>
         public Func<Vector2?> HeroScreenPoint;

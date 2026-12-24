@@ -757,7 +757,7 @@ namespace WolfArena.UI
                 return;
             string who = FriendsMap().Get(from) is GDict f ? GV.Str(f.Get("name", "PLAYER")) : "PLAYER";
             s.Play("ui_select", -12.0, 1.3);
-            s.Toast(GStr.Format("%s: %s", who, NetChat.FirstWords(GV.Str(last[2]))), "TAP TO OPEN", () => s.Env.OpenChat?.Invoke(from, who, ""));
+            s.Toast(GStr.Format("%s: %s", who, NetChat.FirstWords(SocialChat.InOneLine(GV.Str(last[2])))), "TAP TO OPEN", () => s.Env.OpenChat?.Invoke(from, who, ""));
         }
 
         /// <summary>

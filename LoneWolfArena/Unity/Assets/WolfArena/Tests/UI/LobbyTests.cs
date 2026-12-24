@@ -1788,6 +1788,47 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void APageThePlayerClosesFades_OneThatIsReplacedDoesNot()
+        {
+            var view = Make();
+            LobbyDialogs d = view.Dialogs;
+            d.OpenPage("FRIENDS");
+            d.Back();
+            Assert.That((d.Modal, d.Going), Is.EqualTo(((VisualElement)null, (VisualElement)null)), "no fade unless the scene asks for it");
+            d.PagesFade = true;
+            int closed = 0;
+            d.ModalClosed += () => closed++;
+
+            d.OpenPage("FRIENDS");
+            VisualElement page = d.Modal;
+            d.Back();
+            Assert.That((d.Modal, closed, d.Going), Is.EqualTo(((VisualElement)null, 1, page)), "closed at once, and it fades");
+            Assert.That((view.Q("Modal"), view.Bare()), Is.EqualTo(((VisualElement)null, true)), "nobody takes it for an open one");
+            VisualElement over = view.Q("PageGoesOver");
+            Assert.That((view.IndexOf(over), over.pickingMode), Is.EqualTo((view.IndexOf(page) + 1, PickingMode.Position)), "it takes the touches");
+            d.Step(0.04);
+            Assert.That(page.style.opacity.value, Is.EqualTo(0.6f).Within(1e-4f));
+            d.Step(3.0);
+            Assert.That(page.style.opacity.value, Is.EqualTo(0.1f).Within(1e-4f), "a long frame is not the whole fade");
+            d.Step(0.02);
+            Assert.That((page.parent, over.parent, d.Going), Is.EqualTo(((VisualElement)null, (VisualElement)null, (VisualElement)null)), "gone");
+
+            d.OpenPage("FRIENDS");
+            d.Back();
+            page = d.Going;
+            d.OpenModal("A POPUP");
+            Assert.That((d.Going, page.parent), Is.EqualTo(((VisualElement)null, (VisualElement)null)), "something else opens: it is gone");
+            d.Back();
+            Assert.That(d.Going, Is.Null, "a popup never fades");
+
+            d.Host(new VisualElement(), () => d.OpenPage("THE LIST IT CAME FROM"));
+            d.Back();
+            Assert.That((d.Modal != null, d.Going), Is.EqualTo((true, (VisualElement)null)), "its way back opened another page");
+            view.CloseLayers();
+            Assert.That((d.Modal, d.Going), Is.EqualTo(((VisualElement)null, (VisualElement)null)), "a match was found: nothing fades");
+        }
+
+        [Test]
         public void ATapOnTheHeroIsShortAndStill()
         {
             const float F = 1f / 30f;
