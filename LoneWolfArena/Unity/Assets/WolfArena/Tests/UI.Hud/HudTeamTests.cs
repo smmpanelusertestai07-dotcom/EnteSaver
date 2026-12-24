@@ -135,6 +135,29 @@ namespace WolfArena.UI.Hud.Tests
             Object.DestroyImmediate(rt);
         }
 
+        // ------------------------------------------------------------------ who beat me (the 1 vs 1 has a card for it: HudInfoTests)
+
+        [TestCase("Rex", "AR", "REX")]
+        [TestCase("ZONE", "", "THE ZONE")]         // (nobody's: the arena names the cause in the killer's place, without a gun)
+        [TestCase("FALL", "", "A FALL")]
+        public void WhenIFallInATeamFightTheBadgeNamesWhoBeatMe(string killer, string gun, string named)
+        {
+            slots[0].Name = "Asha";
+            hud.AddTeamFeed("Rex", false, "P1", true, "AR", "", false, false);
+            hud.AddTeamFeed("Rex", false, "Asha", true, "AR", "", false, false);       // (a mate of the same name)
+            Assert.That(hud.BannerKind(), Is.EqualTo(""), "a mate falls");
+            slots[0].AliveNow = player.AliveNow = false;
+            hud.AddTeamFeed(killer, false, "Asha", true, gun, "", false, false);
+            Assert.That(hud.BannerKind(), Is.EqualTo("beaten"));
+            hud.Process(0.3f);
+            List<string> texts = Texts(hud.DrawOn);
+            CollectionAssert.IsSubsetOf(new[] { HUD.BEATEN_BY, named }, texts);
+            hud.AddTeamFeed("Kite", false, "Asha", true, "AR", "", false, false);
+            CollectionAssert.DoesNotContain(Texts(hud.DrawOn), "KITE", "told once a round");
+            hud.Process((float)HUD.KILL_BANNER_TIME);
+            Assert.That(hud.BannerKind(), Is.EqualTo(""));
+        }
+
         // ------------------------------------------------------------------ team_hud_unit.gd _test_rows_and_revive
 
         [Test]

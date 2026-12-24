@@ -1,12 +1,12 @@
 // HudHits (hud lane): scripts/hud_hits.gd (main), the hit feedback the HUD draws: the hit marker (four wedges round the
 // crosshair that pop in and fade: HudCross.DrawMark, ours; the first game's were ticks), the damage numbers (bold slanted
-// digits with a dark edge) and the incoming-damage marks (a tapered
-// red arc round the crosshair with a pointer toward the shooter). The HIT FEEDBACK settings page is going away in the
-// Godot game, so the look here is FIXED: the marker cream, a headshot's and a kill's vermilion; a body hit's number
-// cream (HudDraw.DMG_BODY) and a headshot's vermilion (HudDraw.DMG_HEAD): ours, the first game's were yellow
-// (Tools/ported_from/look.txt), FLOAT numbers (each hit its own number rising from where it hit), the X without the ring bloom; the marker,
-// the hit sound and the damage direction always on. Of those settings only "Damage numbers" (damage_numbers) stays:
-// the HUD reads it. Per frame nothing is allocated (a number's digits are made once per value).
+// digits with a dark edge) and the incoming-damage marks (a tapered red arc round the crosshair with a pointer toward the
+// shooter). The HIT FEEDBACK settings page is going away in the Godot game, so the look here is FIXED: the marker cream, a
+// headshot's and a kill's vermilion; a body hit's number cream (HudDraw.DMG_BODY) and a headshot's vermilion
+// (HudDraw.DMG_HEAD): ours, the first game's were yellow (Tools/ported_from/look.txt); FLOAT numbers, which rise from where
+// the hit was (a burst's are one that grows: HUD.Hits.cs); no ring bloom; the marker, the hit sound and the damage direction
+// always on. Of those settings only "Damage numbers" (damage_numbers) stays: the HUD reads it. Per frame nothing is
+// allocated (a number's digits are made once per value).
 using System;
 using System.Globalization;
 using UnityEngine;

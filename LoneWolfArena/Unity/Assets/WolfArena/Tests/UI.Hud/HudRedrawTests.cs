@@ -218,7 +218,8 @@ namespace WolfArena.UI.Hud.Tests
                         Assert.That(Painted(), Is.EqualTo(new[] { "Hud Stick" }), "it moves");
                     }
                     s.Player.AmmoNow--;
-                    Assert.That(Painted(), Is.EqualTo(new[] { "Hud Gun" }), "a round");
+                    s.Player.LastShot = UiTime.TicksMs / 1000.0;
+                    Assert.That(Painted(), Is.EqualTo(new[] { "Hud Gun" }), "a round fired");
                     s.Player.SpreadNow += 1f;
                     Assert.That(Painted(), Is.EqualTo(new[] { "Hud Aim" }), "the crosshair opens");
                     s.Player.MedkitsNow--;
