@@ -32,29 +32,6 @@ namespace WolfArena.Game.Tests.World
             public void StopAmbience() { }
         }
 
-        /// Somebody the room shows: where he is and how he moves is all that is asked of him.
-        sealed class Runner : IFighterView, IHudFighterView
-        {
-            public Vector3 At, Speed;
-            public float Head = 1.6f;
-
-            public string DisplayName => "R";
-            public bool IsPlayer => false;
-            public bool Alive => true;
-            public float Hp => 200f;
-            public int Team => 0;
-            public string PlayerId => "";
-            public Vector3 Position => At;
-            public float DrawnYawGodot => 0f;
-            public float HpMax => 200f;
-            public bool Healing => false;
-            public float HealLeft => 0f;
-            public Vector3 HeadPosition => At + Vector3.up * Head;
-            public Vector3 ChestPosition => At + Vector3.up;
-            public float AimYawGodot => 0f;
-            public Vector3 Velocity => Speed;
-        }
-
         GameObject root;
         Transform listener;
         Ears ears;
@@ -195,30 +172,6 @@ namespace WolfArena.Game.Tests.World
                 Assert.That(ears.Heard[i].name, Is.Not.EqualTo(ears.Heard[i - 1].name));
         }
 
-        /// The count of a fighter the room shows goes as OnlineFighters' does: with every step of his on the floor one falls here.
-        [Test]
-        public void AStepFallsWithTheFloorsOwn()
-        {
-            var who = new Runner();
-            foreach ((double speed, float head) in new[] { (FighterMotion.RUN_SPEED, 1.6f), (FighterMotion.WALK_SPEED, 1.6f), (2.4, 1.0f), (1.0, 1.6f) })
-            {
-                Assert.That(sounds.Falls(3, null, true, DT, out _), Is.False, "nobody there: the count starts again");
-                double floor = 0.0;
-                int steps = 0;
-                who.Speed = new Vector3((float)speed, 0f, 0f);
-                who.Head = head;
-                for (int i = 0; i < 600; i++)
-                {
-                    bool up = i % 100 > 90;                          // a jump now and then
-                    bool his = FighterSteps.Step(ref floor, DT, !up, (float)speed, head > 1.4f ? Stance.Stand : Stance.Crouch, out bool soft);
-                    Assert.That(sounds.Falls(3, who, !up, DT, out bool quiet), Is.EqualTo(his), speed + " m/s, picture " + i);
-                    Assert.That(quiet, Is.EqualTo(soft));
-                    steps += his ? 1 : 0;
-                }
-                Assert.That(steps, speed < FighterSteps.MIN_SPEED ? Is.Zero : Is.InRange(6, 34), speed + " m/s for ten seconds");
-            }
-        }
-
         // ---------------------------------------------------------------- the lapping
 
         /// The loop's volume and side after a second at that place, looking along z.
@@ -293,14 +246,13 @@ namespace WolfArena.Game.Tests.World
         {
             ears.Heard.Capacity = 4096;
             sounds.Laps = true;
-            var who = new Runner { Speed = new Vector3(5f, 0f, 0f) };
             At(4f, 9f, 24f);
             QuietFrame.AllocatesNothing(() =>
             {
                 for (int i = 0; i < 60; i++)
                 {
-                    if (sounds.Falls(0, who, true, DT, out bool quiet))
-                        sounds.Step(who.At, false, quiet);
+                    if (i % 18 == 0)
+                        sounds.Step(listener.position, false, i % 36 == 0);
                     sounds.Frame(true, Vector3.zero, 24f, HALL, listener, DT);
                 }
             }, "a second of steps and water");

@@ -311,21 +311,23 @@ namespace WolfArena.Game.Tests
             }
         }
 
-        /// Every step a fighter's feet take on the floor of a flooded hall splashes, in the same tick; on dry ground none does. And the
-        /// horn sounds once, as the flood starts to come: also in the 1 vs 1, which says no word then.
+        /// Every step a fighter takes in the water splashes, in the same tick and as quiet; on dry ground, on a ramp or a box over the
+        /// water none does. And the horn sounds once, as the flood starts to come: also in the 1 vs 1, which says no word then.
         [Test]
-        public void EveryStepInTheWaterSplashesAndTheHornSoundsOnce()
+        public void EveryStepInTheWaterSplashesAndTheHornSoundsOnce([Values(1, 2, 3, 4)] int seed)
         {
             var arena = NewArena(new MapBuilder());
+            arena.Bot.SeedRng((ulong)seed);
             arena.PrepLeft = 0.5 * FighterMotion.Dt;
             arena.Tick(FighterMotion.Dt);
             ZoneWall flood = arena.ZoneWall;
-            int floor = 0, water = 0, horns = 0;
-            void Run(double until, bool wet, bool hunt)
+            int dry = 0, water = 0, over = 0, horns = 0;
+            void Run(Func<bool> on, double until, bool wet, bool hunt)
             {
-                floor = water = 0;
-                while (arena.Elapsed < until)
+                while (on() && arena.Elapsed < until)
                 {
+                    Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight), "the round goes on");
+                    arena.Player.SetHp(arena.Player.HpMax);                 // (whatever the bot hits)
                     audio.Calls.Clear();
                     arena.Tick(FighterMotion.Dt);
                     if (hunt)
@@ -333,20 +335,30 @@ namespace WolfArena.Game.Tests
                     if (wet)
                         flood.Place(new Vector3(60f, 0f, 0f), 1f);          // (the whole hall lies outside)
                     flood.Frame((float)FighterMotion.Dt);
-                    int steps = audio.Calls.Count(c => c.StartsWith("PlayAt footstep_", System.StringComparison.Ordinal));
-                    int splashes = audio.Calls.Count(c => c.StartsWith("PlayAt " + WaterSounds.DIR, System.StringComparison.Ordinal));
-                    Assert.That(splashes, Is.EqualTo(wet ? steps : 0), "at " + arena.Elapsed.ToString("0.00") + " s");
-                    floor += steps;
-                    water += splashes;
+                    float feet = arena.Bot.transform.position.y;
+                    bool swims = wet && feet < WaterSurface.LEVEL;
+                    // as the floor's step, WaterSounds.STEP_DB quieter
+                    var want = audio.Calls.Where(c => c.StartsWith("PlayAt footstep_", StringComparison.Ordinal))
+                        .Select(c => double.Parse(c.Substring(c.LastIndexOf(' ')), CultureInfo.InvariantCulture) + WaterSounds.STEP_DB).ToList();
+                    var got = audio.Calls.Where(c => c.StartsWith("PlayAt " + WaterSounds.DIR, StringComparison.Ordinal))
+                        .Select(c => double.Parse(c.Substring(c.LastIndexOf(' ')), CultureInfo.InvariantCulture)).ToList();
+                    Assert.That(got, swims ? Is.EqualTo(want) : Is.Empty, "at " + arena.Elapsed.ToString("0.00") + " s, the feet at " + feet.ToString("0.00") + " m");
+                    water += got.Count;
+                    if (wet)
+                        over += want.Count - got.Count;
+                    else
+                        dry += want.Count;
                     horns += audio.Calls.Count(c => c == "Play " + WaterSounds.HORN + " -12");
                 }
             }
-            Run(3.0, false, true);
-            Assert.That(floor, Is.GreaterThan(3), "the bot runs");
-            Run(6.0, true, true);
-            Assert.That(water, Is.GreaterThan(3));
+            // (where the bot runs is his own affair: until he has taken a few steps)
+            Run(() => dry < 4, 9.0, false, true);
+            Assert.That(dry, Is.EqualTo(4), "the bot runs");
+            Run(() => water < 6, 18.0, true, true);
+            TestContext.WriteLine("seed " + seed + ": " + water + " steps in the water, " + over + " on something over it, by " + arena.Elapsed.ToString("0.0") + " s");
+            Assert.That(water, Is.EqualTo(6), "through the water too");
             Assert.That(horns, Is.Zero);
-            Run(RoundRules.STAGE1_S + 3.0, false, false);
+            Run(() => true, RoundRules.STAGE1_S + 3.0, false, false);
             Assert.That(horns, Is.EqualTo(1));
         }
 

@@ -11,6 +11,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
+using WolfArena.Game.Online;
+using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Game.World
 {
@@ -31,15 +33,21 @@ namespace WolfArena.Game.World
         public const double LOOP_DB = -15.0;
         public const float LOOP_REACH = 14f, LOOP_FADE = 0.8f;
 
-        const float LOW_EYES = 1.4f;                 // m over the feet: who has them lower crouches or crawls
         const int AROUND = 24;
+
+        // one fighter's count toward his next step, and where the room showed him the picture before
+        struct Pace
+        {
+            public double Count, X, Y, Z;
+            public bool Seen;
+        }
 
         static readonly Vector2[] Ways = MakeWays();
 
         readonly GameObject root;
         readonly AudioSource loop;
         readonly System.Random dice = new System.Random();
-        readonly double[] steps = new double[WaterSurface.PEOPLE];     // each fighter's count toward his next step
+        readonly Pace[] paces = new Pace[WaterSurface.PEOPLE];
         AudioClip lapping;
         float share, side;
         int take;
@@ -80,28 +88,61 @@ namespace WolfArena.Game.World
 
         // ---------------------------------------------------------------- steps
 
-        /// Whether a step of the fighter `who` falls in this picture, with the one his feet make on the floor, and whether it is a quiet
-        /// one. Asked for everybody in every picture, on dry ground too: so it keeps his pace. `f` null: he is out.
-        public bool Falls(int who, IFighterView f, bool onFloor, float dt, out bool quiet)
+        /// Whether a step of the fighter `who` falls in this picture, the one his feet make on the floor, and whether it is a quiet one.
+        /// Asked for everybody in every picture, on dry ground too, with the numbers his own steps go by: so a step and its splash are
+        /// one sound, also after a jump or a run over a box, and nobody sounds like two. `f` null: he is out. `room`: an online match's.
+        public bool Falls(int who, IFighterView f, MatchClient room, float dt, out bool quiet)
         {
+            ref Pace p = ref paces[who];
             quiet = false;
-            if (!(f is IHudFighterView body))
-            {
-                steps[who] = 0.0;
-                return false;
-            }
-            Vector3 run = body.Velocity;
-            double speed = Math.Sqrt((double)run.x * run.x + (double)run.z * run.z);
-            bool low = body.HeadPosition.y - f.Position.y < LOW_EYES;
             if (f is FighterBase own)
             {
-                // his own count, which goes back to nothing as the floor's step sounds (and when he stops)
-                double was = steps[who], now = own.StepTimer;
-                steps[who] = now;
-                quiet = low || speed < FighterMotion.WALK_SPEED + FighterSteps.WALK_MARGIN;
-                return now < was && speed >= FighterSteps.MIN_SPEED;
+                // on this phone (FighterBase.Footsteps): his own count, which goes back to nothing as a step sounds, and when he stops
+                Vector3 run = ((IHudFighterView)own).Velocity;
+                double speed = Math.Sqrt((double)run.x * run.x + (double)run.z * run.z), was = p.Count;
+                p.Count = own.StepTimer;
+                quiet = own.EyeHeightNow < FighterMotion.EYE_HEIGHT || speed < FighterMotion.WALK_SPEED + FighterSteps.WALK_MARGIN;
+                return p.Count < was && speed >= FighterSteps.MIN_SPEED;
             }
-            return FighterSteps.Step(ref steps[who], dt, onFloor, speed, low ? Stance.Crouch : Stance.Stand, out quiet);
+            if (f is OnlineFighterView shown && room != null)
+            {
+                if (shown.IsPlayer)
+                {
+                    MatchOwnFighter me = room.Own;                                                  // OnlineFighters.OwnSteps
+                    return Online(ref p.Count, dt, me.OnFloor, Math.Sqrt(me.Vx * me.Vx + me.Vz * me.Vz), me.Stance, out quiet);
+                }
+                if (!shown.Away && room.Others.TryGet(shown.Slot, out MatchShownFighter s))         // OnlineFighters.Steps
+                {
+                    double speed = 0.0;
+                    if (p.Seen && dt > 0f && (s.Flags & OtherFlags.MovedByRoom) == 0)
+                    {
+                        double x = s.X - p.X, y = s.Y - p.Y, z = s.Z - p.Z;
+                        if (x * x + y * y + z * z <= OnlineFighters.JUMP_M * OnlineFighters.JUMP_M)
+                            speed = Math.Sqrt(x * x + z * z) / dt;
+                    }
+                    p.Seen = true;
+                    p.X = s.X;
+                    p.Y = s.Y;
+                    p.Z = s.Z;
+                    return Online(ref p.Count, dt, (s.Flags & OtherFlags.OnFloor) != 0, speed, s.Stance, out quiet);
+                }
+            }
+            p.Seen = false;
+            return false;
+        }
+
+        // one picture of an online fighter's count, as OnlineFighters counts: in the air the pace is kept, too slow it starts again
+        static bool Online(ref double count, float dt, bool onFloor, double speed, MatchStance stance, out bool quiet)
+        {
+            bool stands = stance == MatchStance.Stand;
+            quiet = !stands || speed < OnlineFighters.WALK_SPEED + FighterSteps.WALK_MARGIN;
+            if (!onFloor)
+                return false;
+            count = speed < OnlineFighters.STEP_SPEED ? 0.0 : count + dt * (speed / OnlineFighters.RUN_SPEED);
+            if (count < (stands ? OnlineFighters.STEP_STAND_S : OnlineFighters.STEP_LOW_S))
+                return false;
+            count = 0.0;
+            return true;
         }
 
         /// A step in the water at `feet`: this phone's player's (`mine`) or another's, `quiet` at a walk or lower. Never the same twice.

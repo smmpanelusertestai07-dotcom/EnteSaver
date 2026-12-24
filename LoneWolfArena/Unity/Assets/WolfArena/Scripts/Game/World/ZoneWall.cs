@@ -10,6 +10,8 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Game.Online;
+using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Game.World
 {
@@ -140,12 +142,15 @@ namespace WolfArena.Game.World
         // the steps in the water, and the line
         void Hear(bool any, float dt)
         {
-            for (int i = 0; visible && i < WaterSurface.PEOPLE; i++)
+            MatchClient room = match is OnlineArenaView online && online.Session != null ? online.Session.Client : null;
+            for (int i = 0; i < WaterSurface.PEOPLE; i++)
             {
                 IFighterView f = Alive(i);
-                Vector3 feet = f?.Position ?? default;
-                bool down = feet.y < Center.y + WaterSurface.LEVEL;
-                if (Sounds.Falls(i, f, down, dt, out bool quiet) && any && down && Water.LevelAt(feet) > 0f)
+                if (!Sounds.Falls(i, f, room, dt, out bool quiet) || !any)
+                    continue;
+                Vector3 feet = f.Position;
+                float deep = Water.LevelAt(feet);
+                if (deep > 0f && feet.y < Center.y + deep)
                     Sounds.Step(feet, f.IsPlayer, quiet);
             }
             Transform ears = Services.TryGet(out Audio audio) && audio.Listener != null ? audio.Listener : null;
