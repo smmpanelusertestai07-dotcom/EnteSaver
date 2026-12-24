@@ -1,6 +1,7 @@
 // Chars lane, tests only: character_model.gd's actions on the locomotion (CharacterLocomotion): both hands on the gun
-// (the hold's weight), the reload, the heal, the swap and its gun due at the clip's lowest point, the flinch's gap, the
-// throw's hidden gun, the jabs, the death and the revive; the outfits (CharacterBundles).
+// (the hold's weight), the reload, the heal with the gun on the back, the change of guns over the back, the flinch's gap, the
+// throw with the gun in the left hand, the jabs, the death and the revive; the outfits (CharacterBundles).
+using System;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
@@ -29,7 +30,7 @@ namespace WolfArena.Core.Rules.Tests
 
             public void Tick(double seconds, Stance stance = Stance.Stand, float vy = 0f)
             {
-                int n = (int)System.Math.Round(seconds / Dt);
+                int n = (int)Math.Round(seconds / Dt);
                 for (int i = 0; i < n; i++)
                 {
                     M.UpdateLocomotion(new GVec2(0f, vy), stance, true, Dt, Now, 0.0);
@@ -39,24 +40,34 @@ namespace WolfArena.Core.Rules.Tests
             }
         }
 
+        /// (not the Godot game's one hand on a gun carried low: Tools/ported_from/body.txt)
         [Test]
-        public void BothHandsGoOnTheGunWhileItIsUpAndLetGoWhenItIsCarried()
+        public void BothHandsStayOnTheGunUpAndLowStandingRunningSprintingAndCrouched()
         {
             var r = new Rig("weapon_ar");
             r.Tick(0.1);
-            Assert.That(r.M.HoldWeight, Is.EqualTo(6.0 * Dt * 8.0).Within(1e-9), "eased in at 8/s, the gun up (the first half second)");
+            Assert.That(r.M.HoldWeight, Is.EqualTo(6.0 * Dt * 8.0).Within(1e-9), "eased in at 8/s");
             r.Tick(0.1);
             Assert.That(r.M.HoldWeight, Is.EqualTo(1.0));
             Assert.That(r.M.ArmsUp(), Is.True);
-            r.Tick(1.5);
-            Assert.That(r.M.Carry, Is.EqualTo(1.0), "carried low after the half second");
-            Assert.That(r.M.HoldWeight, Is.EqualTo(0.0), "one hand on a gun carried low");
-            Assert.That(r.M.ArmsUp(), Is.False);
-            Assert.That(r.M.GunFollow, Is.EqualTo(1.0), "the gun follows the hand");
+            foreach ((Stance stance, float v, bool sprint) in new[]
+                { (Stance.Stand, 0f, false), (Stance.Stand, 1.85f, false), (Stance.Stand, 4.6f, false), (Stance.Stand, 5.5f, true),
+                    (Stance.Crouch, 0f, false), (Stance.Crouch, 1.6f, false) })
+            {
+                r.M.Sprint = sprint;
+                for (int i = 0; i < 120; i++)
+                {
+                    r.Tick(Dt, stance, v);
+                    Assert.That(r.M.HoldWeight, Is.EqualTo(1.0), stance + " at " + v + " m/s: both hands");
+                    Assert.That(r.M.GunFollow, Is.EqualTo(0.0), stance + " at " + v + " m/s: the gun has its own place on the body");
+                }
+                Assert.That(r.M.ArmsUp(), Is.False, "low");
+                Assert.That(r.M.Carry, Is.EqualTo(1.0));
+            }
             r.M.OnFire(r.Now);
-            Assert.That(r.M.GunFollow, Is.EqualTo(0.0), "a shot: the gun along the aim at once");
-            r.Tick(0.2);
-            Assert.That(r.M.HoldWeight, Is.EqualTo(1.0), "up again");
+            r.Tick(0.1);
+            Assert.That(r.M.ArmsUp(), Is.True, "a shot: up again");
+            Assert.That(r.M.HoldWeight, Is.EqualTo(1.0));
         }
 
         [Test]
@@ -65,7 +76,7 @@ namespace WolfArena.Core.Rules.Tests
             var fists = new Rig("");
             fists.Tick(0.3);
             Assert.That(fists.M.HoldWeight, Is.EqualTo(0.0), "the fists");
-            Assert.That(fists.M.GunShown(fists.Now), Is.False);
+            Assert.That(fists.M.GunShown(), Is.False);
             var lobby = new Rig("weapon_ar");
             lobby.M.ShowWeapon = false;
             lobby.Tick(0.3);
@@ -90,46 +101,112 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.Tree.ShotScale[T.ShotReload], Is.EqualTo(GMath.Clampf(length / 0.3, 0.4, 3.0)), "at least 0.3 s");
         }
 
+        /// (not the Godot game's gun hanging from the healing hand, through the thigh: Tools/ported_from/body.txt)
         [Test]
-        public void AHealEndsTheReloadAndKeepsTheGunInTheHand()
+        public void AHealEndsTheReloadAndPutsTheGunOnTheBackUntilItIsOver()
         {
             var r = new Rig("weapon_ar");
             r.Tick(0.2);
             r.M.PlayReload(2.0, r.Now);
             r.Tick(0.1);
-            r.M.PlayHeal(true);
-            r.Tick(0.6);
-            Assert.That(r.Tree.ShotActive(T.ShotReload), Is.False, "faded out");
+            r.M.PlayHeal(true, r.Now);
+            for (int i = 0; i < 36; i++)
+            {
+                r.Tick(Dt);
+                Assert.That(r.M.GunShown(), Is.True, "never hidden");
+            }
+            Assert.That(r.Tree.ShotActive(T.ShotReload), Is.False, "the reload faded out");
             Assert.That(r.M.HealAmount, Is.EqualTo(1.0), "the heal's loop over 0.25 s");
             Assert.That(r.Tree.LayerWeight(T.LayerHeal), Is.EqualTo(1f));
-            Assert.That(r.M.HandFollow, Is.EqualTo(1.0));
-            r.M.PlayHeal(false);
-            r.Tick(3.0);
+            Assert.That(r.M.HandFollow, Is.EqualTo(0.0), "the gun follows no hand");
+            Assert.That(r.M.Work.Stow, Is.EqualTo(1.0), "it is on the back");
+            Assert.That(r.M.Work.FiringHand, Is.EqualTo(0.0), "and the hand at the kit");
+            Assert.That(r.M.ArmsUp(), Is.False);
+            r.M.PlayHeal(false, r.Now);
+            r.Tick(0.6);
             Assert.That(r.M.HealAmount, Is.EqualTo(0.0));
-            Assert.That(r.M.HandFollow, Is.EqualTo(0.0));
+            Assert.That(r.M.Work.InHands, Is.True, "in both hands again");
+            Assert.That(r.M.Work.FiringHand, Is.EqualTo(1.0));
         }
 
+        /// (not the Godot game's gun that became another one in the middle of a clip: Tools/ported_from/body.txt)
         [Test]
-        public void ASwapShowsTheNewGunAtTheLowestPointOfItsClip()
+        public void ASwapTakesTheNewGunOnceTheOldOneIsOnTheBack()
         {
             var r = new Rig("weapon_ar");
             r.Tick(0.2);
-            double length = r.Tree.ClipLength(T.Swap);
-            double sp = GMath.Clampf(length / 0.6, 0.8, 3.0);
-            Assert.That(r.M.PlaySwap("weapon_pistol", 0.6, r.Now), Is.False, "the new gun waits for the clip's lowest point");
+            double there = 0.6 * GunWork.CHANGE_AT;
+            Assert.That(r.M.PlaySwap("weapon_pistol", 0.6, r.Now), Is.False, "the new gun waits until the old one is on the back");
             Assert.That(r.M.PendingEquip, Is.EqualTo("weapon_pistol"));
-            Assert.That(r.Tree.ShotScale[T.ShotSwap], Is.EqualTo(sp));
-            Assert.That(r.M.TakeDueEquip(r.Now + 0.5 * length / sp - 0.01, out _), Is.False, "not yet");
-            Assert.That(r.M.TakeDueEquip(r.Now + 0.5 * length / sp, out string model), Is.True);
+            Assert.That(r.M.TakeDueEquip(r.Now + there - 0.01, out _), Is.False, "not yet");
+            Assert.That(r.M.TakeDueEquip(r.Now + there + 1e-9, out string model), Is.True);
             Assert.That(model, Is.EqualTo("weapon_pistol"));
             Assert.That(r.M.TakeDueEquip(r.Now + 1.0, out _), Is.False, "taken once");
             r.M.Equip(model);
             Assert.That(r.M.WeaponId, Is.EqualTo("weapon_pistol"));
-            Assert.That(r.M.PlaySwap("", 0.4, r.Now), Is.False, "to the fists: the gun goes at the lowest point too");
+            Assert.That(r.M.Work.Stow, Is.EqualTo(1.0), "it comes from where a gun is carried");
+            Assert.That(r.M.PlaySwap("", 0.4, r.Now), Is.False, "to the fists: the gun goes to its place too");
             r.M.Equip("");
             Assert.That(r.M.PendingEquip, Is.Null, "a gun put in the hands cancels a swap on its way");
             Assert.That(r.M.PlaySwap("", 0.4, r.Now), Is.True, "fists to fists: nothing to wait for");
-            Assert.That(r.M.PlaySwap("weapon_ar", 0.6, r.Now), Is.True, "from the fists the gun rises from low at once");
+            Assert.That(r.M.PlaySwap("weapon_ar", 0.6, r.Now), Is.True, "from the fists the hand takes the gun from the back at once");
+        }
+
+        /// The old gun goes to the back and the new one comes from there, in the time the weapon needs to be ready.
+        [TestCase("weapon_ar", "weapon_pistol", 0.3, 0.32)]
+        [TestCase("weapon_ar", "weapon_sidearm", 0.15, 0.32)]
+        [TestCase("weapon_pistol", "weapon_sniper", 0.6, 0.6)]
+        [TestCase("weapon_smg", "", 0.2, 0.32)]
+        [TestCase("", "weapon_ar", 0.35, 0.35)]
+        public void AChangeOfGunsIsOneWayToTheBackAndOneFromThere(string from, string to, double equip, double takes)
+        {
+            var r = new Rig(from);
+            r.Tick(1.0);
+            if (r.M.PlaySwap(to, equip, r.Now))
+                r.M.Equip(to);
+            double was = r.M.Work.Stow, done = -1.0;
+            int turns = 0, way = was > 0.0 ? -1 : 1;
+            for (int i = 1; i <= 60; i++)
+            {
+                if (r.M.TakeDueEquip(r.Now, out string model))
+                {
+                    Assert.That(r.M.Work.Stow, Is.GreaterThan(0.9), "the old gun is on the back");
+                    Assert.That(model, Is.EqualTo(to));
+                    r.M.Equip(model);
+                    Assert.That(r.M.Work.Stow, Is.EqualTo(1.0));
+                    was = 1.0;
+                }
+                r.Tick(Dt);
+                double stow = r.M.Work.Stow;
+                Assert.That(Math.Abs(stow - was), Is.LessThan(0.16), "no jump on the way");
+                if (stow != was && Math.Sign(stow - was) != way)
+                {
+                    way = -way;
+                    turns++;
+                }
+                was = stow;
+                if (done < 0.0 && r.M.WeaponId == to && (to.Length == 0 || r.M.Work.InHands))
+                    done = i * Dt;
+                if (to.Length > 0)
+                    Assert.That(r.M.GunShown(), Is.True);
+            }
+            Assert.That(turns, Is.EqualTo(from.Length > 0 && to.Length > 0 ? 1 : 0), "there and back once");
+            Assert.That(done, Is.EqualTo(to.Length > 0 ? takes : takes * GunWork.CHANGE_AT).Within(2.1 * Dt), "s until it is in both hands");
+            Assert.That(r.M.HoldWeight, Is.EqualTo(to.Length > 0 ? 1.0 : 0.0));
+        }
+
+        [Test]
+        public void AShotAfterAHealBringsTheGunFromTheBackAtOnce()
+        {
+            var r = new Rig("weapon_ar");
+            r.Tick(1.0);
+            r.M.PlayHeal(true, r.Now);
+            r.Tick(1.0);
+            r.M.PlayHeal(false, r.Now);
+            r.M.OnFire(r.Now);
+            r.Tick(0.15);
+            Assert.That(r.M.ArmsUp(), Is.True, "at the shoulder after 0.15 s");
+            Assert.That(r.M.Work.FiringHand, Is.EqualTo(1.0));
         }
 
         [Test]
@@ -146,20 +223,83 @@ namespace WolfArena.Core.Rules.Tests
         {
             var r = new Rig("weapon_ar");
             Assert.That(r.M.PlayHit(r.Now), Is.True);
-            Assert.That(r.M.PlayHit(r.Now + 0.3), Is.False, "within FLINCH_GAP");
-            Assert.That(r.M.PlayHit(r.Now + CharacterGait.FLINCH_GAP), Is.True);
+            Assert.That(r.M.PlayHit(r.Now + CharacterGait.FLINCH_GAP - 0.02), Is.False, "within FLINCH_GAP");
+            Assert.That(r.M.PlayHit(r.Now + CharacterGait.FLINCH_GAP + 1e-9), Is.True);
             r.M.Die();
             Assert.That(r.M.PlayHit(r.Now + 5.0), Is.False, "not dead");
         }
 
-        [Test]
-        public void AThrowHidesTheGunForMostOfIt()
+        /// (not the Godot game's flinch, which threw both arms off the gun: Tools/ported_from/body.txt)
+        [TestCase(1.0, 0.0)]
+        [TestCase(-1.0, 0.0)]
+        [TestCase(0.0, 1.0)]
+        [TestCase(-0.6, -0.8)]
+        public void AHitIsAShortFlinchAwayFromTheShotWithBothHandsOnTheGun(double ahead, double right)
         {
             var r = new Rig("weapon_ar");
+            r.Tick(1.0);
+            Assert.That(r.M.PlayHit(r.Now, ahead, right), Is.True);
+            double most = 0.0, at = 0.0, along = 0.0;
+            for (int i = 1; i <= 24; i++)
+            {
+                r.Tick(Dt);
+                double f = r.M.Flinch.Forward, s = r.M.Flinch.Right, deg = GMath.RadToDeg(Math.Sqrt(f * f + s * s));
+                if (deg > most)
+                {
+                    most = deg;
+                    at = i * Dt;
+                    along = (f * ahead + s * right) / Math.Sqrt(f * f + s * s);
+                }
+                Assert.That(r.M.HoldWeight, Is.EqualTo(1.0), "both hands on the gun");
+                Assert.That(r.Tree.ShotActive(T.ShotHitReact), Is.False, "no clip that takes the arms off it");
+                if (i * Dt > 0.34)
+                    Assert.That(deg, Is.LessThan(0.7), "over within a third of a second");
+            }
+            Assert.That(most, Is.InRange(6.0, 8.0), "degrees");
+            Assert.That(at, Is.InRange(0.03, 0.09), "s after the hit");
+            Assert.That(along, Is.EqualTo(1.0).Within(1e-6), "the way the shot flies");
+            for (int i = 0; i < 12; i++)                                    // (automatic fire)
+            {
+                r.M.PlayHit(r.Now, ahead, right);
+                r.Tick(0.1);
+                double f = r.M.Flinch.Forward, s = r.M.Flinch.Right;
+                Assert.That(GMath.RadToDeg(Math.Sqrt(f * f + s * s)), Is.LessThan(8.1), "never more");
+            }
+        }
+
+        /// (not the Godot game's gun hidden for most of a throw: Tools/ported_from/body.txt)
+        [Test]
+        public void AThrowLeavesTheGunInTheLeftHand()
+        {
+            var r = new Rig("weapon_ar");
+            r.Tick(1.0);
             double length = r.Tree.ClipLength(T.Throw);
             r.M.PlayThrow(r.Now);
-            Assert.That(r.M.GunShown(r.Now + length * 0.85 - 0.01), Is.False);
-            Assert.That(r.M.GunShown(r.Now + length * 0.85), Is.True);
+            for (double t = 0.0; t < 2.0; t += Dt)
+            {
+                r.Tick(Dt);
+                Assert.That(r.M.GunShown(), Is.True, "never hidden");
+                Assert.That(r.M.HoldWeight, Is.EqualTo(1.0), "the left hand on it");
+                if (t > 0.12 && t < length * 0.8)
+                    Assert.That(r.M.Work.FiringHand, Is.EqualTo(0.0), "the right one throws");
+            }
+            Assert.That(r.M.Work.InHands, Is.True, "in both again");
+            Assert.That(r.M.Work.FiringHand, Is.EqualTo(1.0));
+        }
+
+        [Test]
+        public void AReloadGoesOnAfterAThrowInItsMiddle()
+        {
+            var r = new Rig("weapon_ar");
+            r.Tick(1.0);
+            r.M.PlayReload(3.0, r.Now);
+            r.Tick(0.6);
+            r.M.PlayThrow(r.Now);
+            r.Tick(0.4);
+            Assert.That(r.M.HandFollow, Is.EqualTo(0.0), "the gun follows no hand that throws");
+            r.Tick(0.8);
+            Assert.That(r.Tree.ShotActive(T.ShotReload), Is.True);
+            Assert.That(r.M.HandFollow, Is.EqualTo(1.0), "back at the reload");
         }
 
         [Test]
@@ -186,7 +326,7 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.M.TreeActive, Is.False);
             Assert.That(r.M.HoldWeight, Is.EqualTo(0.0));
             Assert.That(r.M.AimKick, Is.EqualTo(0.0), "aim_mod.kick = 0");
-            Assert.That(r.M.GunShown(r.Now), Is.False);
+            Assert.That(r.M.GunShown(), Is.False);
             r.M.Revive(r.Now);
             Assert.That(r.M.TreeActive, Is.True);
             Assert.That(r.M.GunUp(r.Now), Is.True, "up for half a second");
