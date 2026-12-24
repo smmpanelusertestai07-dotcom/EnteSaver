@@ -371,6 +371,9 @@ namespace WolfArena.UI
                 case WardrobeActs.Cue.Look:
                     st.LookAtHimself(WardrobeActs.BLEND_S);
                     break;
+                case WardrobeActs.Cue.Act:
+                    st.Act(acts.Clip, WardrobeActs.BLEND_S);
+                    break;
                 case WardrobeActs.Cue.Stand:
                     st.Stand(WardrobeActs.BLEND_S);
                     break;

@@ -133,7 +133,42 @@ namespace WolfArena.App.Tests
                 Assert.That(m.Playback.Current, Is.EqualTo(CharacterClips.LobbyStance), look.Id);
                 Assert.That(m.Playback.Weight(CharacterClips.LobbyStance), Is.EqualTo(1f).Within(1e-4f), look.Id + ": he stands again");
                 Frames(1.5);
-                Assert.That(m.AimPitch, Is.EqualTo(0.0), look.Id + ": his head up");
+                Assert.That(w.Bow, Is.EqualTo(0.0), look.Id);
+                float left = Vector3.Angle(head.rotation * Quaternion.Inverse(straight) * m.transform.forward, m.transform.forward);
+                Assert.That(left, Is.LessThan(4f), look.Id + ": his head up");
+            }
+        }
+
+        [Test]
+        public void HisSmallActsPlayOnEveryBody()
+        {
+            string[] clips = { "lobby_hip", "lobby_shift", "lobby_look" };
+            string[] bones = { "head", "hand_l", "hand_r", "pelvis" };
+            foreach (LookInfo look in Looks.All)
+            {
+                w.Wear(look.Id);
+                w.Stand(WardrobeActs.BLEND_S);
+                Frames(0.5);
+                var on = new Transform[bones.Length];
+                var stood = new Vector3[bones.Length];
+                for (int i = 0; i < bones.Length; i++)
+                    on[i] = Named(m.transform, bones[i]);
+                foreach (string clip in clips)
+                {
+                    for (int i = 0; i < bones.Length; i++)
+                        stood[i] = on[i].position;
+                    Quaternion head = on[0].rotation;
+                    w.Act(clip, WardrobeActs.BLEND_S);
+                    Frames(1.3);
+                    Assert.That(m.Playback.Current, Is.EqualTo(CharacterClips.ClipOf(clip)), look.Id + " " + clip);
+                    float moved = Quaternion.Angle(head, on[0].rotation) / 200f;        // (20 degrees of the head count as 0.1 m)
+                    for (int i = 0; i < bones.Length; i++)
+                        moved = Mathf.Max(moved, Vector3.Distance(stood[i], on[i].position));
+                    Assert.That(moved, Is.GreaterThan(0.05f), look.Id + " " + clip + ": it is seen");
+                    w.Stand(WardrobeActs.BLEND_S);
+                    Frames(0.5);
+                    Assert.That(m.Playback.Weight(CharacterClips.LobbyStance), Is.EqualTo(1f).Within(1e-4f), look.Id + " " + clip + ": he stands again");
+                }
             }
         }
 
@@ -156,10 +191,10 @@ namespace WolfArena.App.Tests
             Assert.That(m.Twist, Is.EqualTo(0.0));
             w.LookAtHimself(WardrobeActs.BLEND_S);
             Frames(0.5);
-            Assert.That(m.AimPitch, Is.LessThan(-0.2));
+            Assert.That(w.Bow, Is.GreaterThan(0.5));
             w.PlayLobby(true);
             Assert.That(m.Playback.InLobby, Is.True, "the lobby's idle again");
-            Assert.That(m.AimPitch, Is.EqualTo(0.0), "his head up: nobody eases it once WARDROBE is closed");
+            Assert.That(w.Bow, Is.EqualTo(0.0), "his head up: nobody eases it once WARDROBE is closed");
         }
     }
 }

@@ -120,14 +120,46 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void LeftAloneHeMovesByHimself()
+        {
+            var (view, w) = Open();
+            var drag = new HeroDrag();
+            Assert.That(Frames(w, 10.8), Is.EqualTo(new[] { "lobby_hip@0.3", "stand@0.3", "lobby_shift@0.3", "stand@0.3" }), "3 s after the page opened, then every 5 s");
+            Assert.That(Frames(w, 3.0), Is.EqualTo(new[] { "lobby_look@0.3" }));
+            // cut at once by a drag
+            stage.Acts.Clear();
+            Assert.That(drag.Down(view, 1, At(0.8f, 0.4f), VIEW), Is.True);
+            Assert.That(stage.Acts, Is.EqualTo(new[] { "stand@0.15" }));
+            drag.Up(1);
+            Assert.That(Frames(w, 2.9), Is.Empty);
+            Assert.That(Frames(w, 0.2), Is.EqualTo(new[] { "lobby_hip@0.3" }));
+            // and by a tap on a card
+            stage.Calls.Clear();
+            Item(w, "Bundle_blaze").EmitPressed();
+            Assert.That(Frames(w, 5.6), Is.EqualTo(new[] { "look@0.3", "stand@0.3", "lobby_shift@0.3" }), "the outfit's show first");
+            Assert.That(stage.Calls, Is.EqualTo(new[] { "wear:blaze" }), "nothing else of the stage is asked for it");
+            // a pose is seen as the lobby plays it
+            w.ShowKind("lobby");
+            Assert.That(Frames(w, 12.0), Is.Empty);
+            w.ShowKind("victory");
+            Assert.That(Frames(w, 12.0), Is.Empty);
+        }
+
+        [Test]
         public void HisFramesAllocateNothing()
         {
             var (_, w) = Open();
+            stage.Quiet = true;
             QuietFrame.AllocatesNothing(() =>
             {
                 for (int i = 0; i < 10; i++)
                     w.Step(1.0 / 60.0);
             }, "ten frames of WARDROBE", w.Touched);
+            QuietFrame.AllocatesNothing(() =>
+            {
+                for (int i = 0; i < 60; i++)
+                    w.Step(0.1);
+            }, "six seconds with a small act in them", w.Touched);
         }
     }
 }

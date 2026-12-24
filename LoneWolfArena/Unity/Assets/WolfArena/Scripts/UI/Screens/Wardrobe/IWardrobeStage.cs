@@ -32,6 +32,9 @@ namespace WolfArena.UI
         /// gestures and looks round wait until PlayLobby.</summary>
         void Stand(double blend);
 
+        /// <summary>He plays a clip once, within `blend` s, and holds its end until Stand; nothing of the lobby's as in Stand.</summary>
+        void Act(string clip, double blend);
+
         /// <summary>He looks down at what he wears, within `blend` s, until Stand; nothing of the lobby's as in Stand.</summary>
         void LookAtHimself(double blend);
 

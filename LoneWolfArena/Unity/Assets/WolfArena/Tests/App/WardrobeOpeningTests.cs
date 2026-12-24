@@ -116,6 +116,42 @@ namespace WolfArena.App.Tests
                 $"WARDROBE opens, the work of the opening alone: the first time {first[0]:0.0} ms, with the other looks {Mean(first, 1):0.0}; a second time {Mean(second, 0):0.0} ms"));
         }
 
+        /// <summary>The lobby's own hero stands tall and still in the pose of a new profile; in WARDROBE he moves by himself, whoever he
+        /// is.</summary>
+        [UnityTest]
+        public IEnumerator LeftAloneInWardrobeHeMovesByHimselfWhoeverHeIs()
+        {
+            yield return SceneManager.LoadSceneAsync(SceneNames.Lobby, LoadSceneMode.Single);
+            yield return null;
+            var entry = Object.FindAnyObjectByType<LobbyEntry>();
+            entry.enabled = false;
+            LobbyStage stage = entry.Stage;
+            var hero = (Game.CharacterModel)stage.Hero;
+            var game = Services.TryGet<GameState>(out var g) ? g : null;
+            foreach (string id in new[] { "default", "w_jugnu", "w_koel", "m_garaj", "m_cheel" })
+            {
+                game.Profile["bundle"] = id;
+                hero.ApplyBundle(id);
+                stage.DressStage();
+                stage.Hero.PlayLobby(true);
+                entry.View.OpenWardrobe();
+                Wardrobe w = Wardrobe.Find(entry.View);
+                var seen = new List<string>();
+                int was = hero.Playback.Current;
+                for (double t = 0.0; t < 16.0; t += FRAME)
+                {
+                    w.Step(FRAME);
+                    hero.Animate((float)FRAME);
+                    if (hero.Playback.Current != was)
+                        seen.Add(FormattableString.Invariant($"{t:0} {CharacterClips.ClipNames[was = hero.Playback.Current]}"));
+                }
+                Assert.That(seen, Is.EqualTo(new[] { "3 lobby_hip", "6 lobby_stance", "8 lobby_shift", "11 lobby_stance", "13 lobby_look", "16 lobby_stance" }), id);
+                w.Leave();
+                Assert.That(hero.Playback.InLobby, Is.True, id + ": the lobby's idle again");
+                yield return null;
+            }
+        }
+
         static double Mean(List<double> of, int from)
         {
             double sum = 0.0;

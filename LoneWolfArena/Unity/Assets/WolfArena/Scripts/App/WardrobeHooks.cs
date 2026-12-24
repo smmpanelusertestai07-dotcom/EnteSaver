@@ -101,9 +101,8 @@ namespace WolfArena.App
         /// <summary>model.play_lobby(cheer).</summary>
         public void PlayLobby(bool cheer)
         {
-            bowTo = 0.0;
-            if (bow != 0.0 && Stage.Hero is CharacterModel m && m != null)
-                Bow(m, 0.0);
+            bow = bowTo = 0.0;
+            Follow(null);
             if (Worn != null)
                 Stage.Hero.PlayLobby(cheer);
         }
@@ -135,14 +134,22 @@ namespace WolfArena.App
                 Play(m, m.Playback.Has(CharacterClips.LobbyStance) ? CharacterClips.LobbyStance : CharacterClips.Idle, blend);
         }
 
-        /// <summary>He looks down at what he wears: the clip turns him to his own shoulder with a hand's move, and his head and a
-        /// little of his chest bow (Step).</summary>
+        /// <summary>He plays a clip once.</summary>
+        public void Act(string clip, double blend)
+        {
+            int c = CharacterClips.ClipOf(clip);
+            if (c >= 0 && Stage.Hero is CharacterModel m && m != null && m.Playback.Has(c))
+                Play(m, c, blend);
+        }
+
+        /// <summary>He looks down at what he wears: the clip turns him to his own shoulder with a hand's move, and his head bows, with a
+        /// little of his chest (Bend).</summary>
         public void LookAtHimself(double blend)
         {
             if (Stage.Hero is CharacterModel m && m != null && m.Playback.Has(CharacterClips.LobbyLook))
             {
                 Play(m, CharacterClips.LobbyLook, blend);
-                bowTo = LOOK_DOWN;
+                bowTo = 1.0;
             }
         }
 
@@ -153,10 +160,15 @@ namespace WolfArena.App
             bowTo = 0.0;
         }
 
-        // how far he bows to look at himself (rad, as an aim: most of it the head's: CharacterModel.LookHead), how fast the bow
-        // comes and goes and a head turned aside goes back to the front (1/s)
-        const double LOOK_DOWN = -0.8, HEAD_EASE = 6.0;
+        // how far he bows to look at himself (rad: the chest's part first, then the neck's and the head's), how fast the bow comes
+        // and goes and a head turned aside goes back to the front (1/s)
+        const double BOW_CHEST = 0.12, BOW_NECK = 0.2, BOW_HEAD = 0.36, HEAD_EASE = 6.0;
         double bow, bowTo;
+        CharacterModel bends;
+        Transform chest, neck, head;
+
+        /// <summary>How far he bows now (0: upright, 1: he looks at himself).</summary>
+        public double Bow => bow;
 
         /// <summary>One frame: the bow comes and goes, and a head that the lobby's idle had turned aside goes back to the front (the
         /// clips' EndLobby leaves it to the model's owner).</summary>
@@ -167,17 +179,44 @@ namespace WolfArena.App
             double part = 1.0 - System.Math.Exp(-HEAD_EASE * delta);
             if (m.Twist != 0.0)
                 m.Twist = Eased(m.Twist, 0.0, part);
-            if (bow != bowTo)
-                Bow(m, Eased(bow, bowTo, part));
+            if (bow == bowTo)
+                return;
+            bow = Eased(bow, bowTo, part);
+            if (bends != m)
+                Follow(m);
         }
 
         static double Eased(double from, double to, double part) =>
             System.Math.Abs(to - from) < 0.001 ? to : GMath.Lerp(from, to, part);
 
-        void Bow(CharacterModel m, double to)
+        // the hero whose bones bow, null: none (his clips put them anew each frame: CharacterModel.Posed comes after that)
+        void Follow(CharacterModel m)
         {
-            bow = to;
-            m.SetAim((float)bow, m.transform.forward);
+            if (bends != null)
+                bends.Posed -= Bend;
+            bends = m;
+            if (m == null)
+                return;
+            chest = m.Bone("spine_03");
+            neck = m.Bone("neck_01");
+            head = m.Bone("head");
+            m.Posed += Bend;
+        }
+
+        void Bend()
+        {
+            if (bow == 0.0 || bends == null)
+                return;
+            Vector3 across = bends.transform.right;
+            Down(chest, BOW_CHEST, across);
+            Down(neck, BOW_NECK, across);
+            Down(head, BOW_HEAD, across);
+        }
+
+        void Down(Transform bone, double rad, Vector3 across)
+        {
+            if (bone != null)
+                bone.rotation = Quaternion.AngleAxis((float)(rad * bow) * Mathf.Rad2Deg, across) * bone.rotation;
         }
 
         /// <summary>lobby._move_camera(_ward_view()) or (_main_view()).</summary>

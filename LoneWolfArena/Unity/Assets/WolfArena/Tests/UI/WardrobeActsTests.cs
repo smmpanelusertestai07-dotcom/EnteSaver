@@ -17,7 +17,8 @@ namespace WolfArena.UI.Tests
             {
                 WardrobeActs.Cue cue = acts.Step(frame);
                 if (cue != WardrobeActs.Cue.None)
-                    told.Add((i * frame).ToString("0.0", CultureInfo.InvariantCulture) + " " + (cue == WardrobeActs.Cue.Look ? "look" : "stand"));
+                    told.Add((i * frame).ToString("0.0", CultureInfo.InvariantCulture) + " "
+                        + (cue == WardrobeActs.Cue.Look ? "look" : cue == WardrobeActs.Cue.Act ? acts.Clip : "stand"));
             }
             return told;
         }
@@ -49,6 +50,31 @@ namespace WolfArena.UI.Tests
             Assert.That(acts.Busy, Is.False);
             Assert.That(acts.Touch(), Is.False, "once");
             Assert.That(Told(acts, 2.5), Is.Empty);
+        }
+
+        [Test]
+        public void LeftAloneHeMovesByHimself()
+        {
+            var acts = new WardrobeActs();
+            Assert.That(Told(acts, 21.0), Is.EqualTo(new[]
+            {
+                "3.0 lobby_hip", "5.7 stand", "8.0 lobby_shift", "10.7 stand", "13.0 lobby_look", "15.7 stand", "18.0 lobby_hip", "20.7 stand",
+            }), "3 s after the last touch, then every 5 s, by turns, and he stands between them");
+        }
+
+        [Test]
+        public void ATouchCutsASmallActAndTheNextOneIsAnother()
+        {
+            var acts = new WardrobeActs();
+            Assert.That(Told(acts, 4.0), Is.EqualTo(new[] { "3.0 lobby_hip" }));
+            Assert.That(acts.Touch(), Is.True, "cut");
+            Assert.That(Told(acts, 2.9), Is.Empty, "3 s from this touch");
+            Assert.That(acts.Touch(), Is.False, "he stood: nothing to cut");
+            Assert.That(Told(acts, 2.9), Is.Empty, "3 s from the last touch");
+            Assert.That(Told(acts, 0.2), Is.EqualTo(new[] { "0.1 lobby_shift" }), "not the hip again");
+            // an outfit put on meanwhile: its show, and the next act 3 s after it
+            acts.Show();
+            Assert.That(Told(acts, 5.5), Is.EqualTo(new[] { "1.2 look", "2.4 stand", "5.4 lobby_look" }));
         }
     }
 }

@@ -41,10 +41,19 @@ namespace WolfArena.UI.Tests
             /// <summary>What he did by himself (Stand, LookAtHimself: WardrobeTests.Show.cs).</summary>
             public readonly List<string> Acts = new List<string>();
             public double Stepped;
+            /// <summary>Nothing is written down of it (for a frame that allocates nothing).</summary>
+            public bool Quiet;
+
+            void Did(string what, double blend)
+            {
+                if (!Quiet)
+                    Acts.Add(what + "@" + blend.ToString(CultureInfo.InvariantCulture));
+            }
             public string Worn { get; set; } = "default";
 
-            public void Stand(double blend) => Acts.Add("stand@" + blend.ToString(CultureInfo.InvariantCulture));
-            public void LookAtHimself(double blend) => Acts.Add("look@" + blend.ToString(CultureInfo.InvariantCulture));
+            public void Stand(double blend) => Did("stand", blend);
+            public void Act(string clip, double blend) => Did(clip, blend);
+            public void LookAtHimself(double blend) => Did("look", blend);
             public void Step(double delta) => Stepped += delta;
 
             public void Wear(string bundleId)
