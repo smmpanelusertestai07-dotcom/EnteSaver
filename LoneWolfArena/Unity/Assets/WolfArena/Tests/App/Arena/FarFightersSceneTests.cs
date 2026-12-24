@@ -57,9 +57,15 @@ namespace WolfArena.App.Tests
             Pump.ResetForTests();
         }
 
-        [TearDown]
-        public void PutBack()
+        [UnityTearDown]
+        public IEnumerator LeaveAnEmptyScene()
         {
+            var arena = SceneManager.GetSceneByName(SceneNames.TeamArena);      // (its eight fighters wear what the next tests count)
+            if (arena.IsValid() && arena.isLoaded)
+            {
+                SceneManager.SetActiveScene(SceneManager.CreateScene("FarFightersSceneTests.Empty"));
+                yield return SceneManager.UnloadSceneAsync(arena);
+            }
             CharacterModel.DetailEnabled = true;
             ArenaEntry.NewHud = hudBefore;
             ResetServices();

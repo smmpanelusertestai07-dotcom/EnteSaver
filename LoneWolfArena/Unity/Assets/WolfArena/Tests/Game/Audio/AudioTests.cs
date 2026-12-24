@@ -633,6 +633,24 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void WhenMemoryRunsShortAMatchKeepsTheFloodsSoundsAndTheLobbyGivesThemUp()
+        {
+            var names = new List<string>(WolfArena.Game.World.WaterSounds.STEPS) { WolfArena.Game.World.WaterSounds.HORN };
+            audio.EnterScene(SceneNames.TeamArena);
+            AudioClip music = audio.Stream("lobby_music");
+            var water = names.ConvertAll(name => audio.Stream(name));
+            Assert.That(water, Has.All.Not.Null);
+            audio.LetGo();
+            Assert.That(music.loadState, Is.EqualTo(AudioDataLoadState.Unloaded), "the lobby's music goes in a match");
+            for (int i = 0; i < names.Count; i++)
+                Assert.That(water[i].loadState, Is.EqualTo(AudioDataLoadState.Loaded), names[i] + " is there for the next step in the water");
+            audio.EnterScene(SceneNames.Lobby);
+            audio.LetGo();
+            for (int i = 0; i < names.Count; i++)
+                Assert.That(water[i].loadState, Is.EqualTo(AudioDataLoadState.Unloaded), names[i] + " is of no use in the lobby");
+        }
+
+        [Test]
         public void ASoundMadeReadyPlaysItsCopyAtEveryVolumeAtGodotsLevel()
         {
             audio.SetBus(Audio.SFX, 90);
