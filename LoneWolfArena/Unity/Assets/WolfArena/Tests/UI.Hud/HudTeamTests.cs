@@ -138,7 +138,7 @@ namespace WolfArena.UI.Hud.Tests
         // ------------------------------------------------------------------ who beat me (the 1 vs 1 has a card for it: HudInfoTests)
 
         [TestCase("Rex", "AR", "REX")]
-        [TestCase("ZONE", "", "THE ZONE")]         // (nobody's: the arena names the cause in the killer's place, without a gun)
+        [TestCase("ZONE", "", "THE FLOOD")]        // (nobody's: the arena names the cause in the killer's place, without a gun)
         [TestCase("FALL", "", "A FALL")]
         [TestCase("SELF", "", "YOUR OWN FRAG")]
         public void WhenIFallInATeamFightTheBadgeNamesWhoBeatMe(string killer, string gun, string named)

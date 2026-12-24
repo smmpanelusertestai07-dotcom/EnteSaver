@@ -353,7 +353,7 @@ namespace WolfArena.Core.Rules
                 new TableRow("frags", "FRAGS", thrown ? (frags ? "UNLIMITED" : "NORMAL") : "NONE",
                     frags != GV.Truthy(c["frags"]) || thrown != classicThrown),
                 new TableRow("ammo", "AMMO", ammo ? "UNLIMITED" : "NORMAL", ammo != GV.Truthy(c["ammo"])),
-                new TableRow("zone", "SAFE ZONE", zone ? "CLOSES" : "NEVER", zone != GV.Truthy(c["zone"])),
+                new TableRow("zone", "FLOOD", zone ? "COMES" : "NEVER", zone != GV.Truthy(c["zone"])),
                 new TableRow("aim", "AIM ASSIST", aim ? "ALLOWED" : "OFF", aim != GV.Truthy(c["aim"])),
             };
         }
@@ -422,7 +422,7 @@ namespace WolfArena.Core.Rules
             if (GV.Truthy(s["ammo"]))
                 output.Add("UNLIMITED AMMO");
             if (!GV.Truthy(s["zone"]))
-                output.Add("NO ZONE");
+                output.Add("NO FLOOD");
             if (!GV.Truthy(s["aim"]))
                 output.Add("NO AIM ASSIST");
             return output;

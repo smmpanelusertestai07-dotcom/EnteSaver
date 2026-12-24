@@ -837,7 +837,7 @@ namespace WolfArena.Game.Tests.World
             }
             None(problems);
             Assert.AreEqual((3 + 3 + 1 + 1 + 1 + 1) * 2 * 3, compiled, "variants compiled (World Map and World Container: 3 "
-                + "passes, World Barrier, World Sky, World Zone and World Effect: 1)");
+                + "passes, World Barrier, World Sky, Water Foam and World Effect: 1)");
         }
 
         /// Whether a vertex-stage program holds the fragment stage as well (WorldShaders_CompileForThePhone says why):

@@ -54,6 +54,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core;
+using WolfArena.Game.World;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
 
@@ -1066,6 +1067,73 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(arena.FighterAt(2).Away, Is.True);
             Run(6, z, 0.5);
             Assert.That(StepsHeard(), Is.Empty, "away");
+        }
+
+        /// In the flood each of those steps, and each of the player's own, splashes too, in the same picture and as quiet: after a crouch,
+        /// a jump, a run over a box and a move of the room's as well, so that nobody sounds like two.
+        [Test]
+        public void InTheFloodEveryStepSplashesInItsOwnPicture()
+        {
+            DuoFighting();
+            others.Add(O(1, 10, 0));
+            others.Add(O(2, 0, 0));
+            for (int i = 0; i < 8; i++)
+                Frame(0.1f);                                         // (a model a frame)
+            ZoneWall flood = ZoneWall.Build(arena.transform, null, arena);
+            try
+            {
+                flood.Visible = true;
+                flood.Place(new Vector3(500f, 0f, 0f), 1f);          // (everybody stands outside)
+                double z = 0;
+                int Go(int pictures, double perFrame, ushort flags = Up, double y = 0, double x = 0, bool wet = true)
+                {
+                    int splashes = 0;
+                    for (int k = 0; k < pictures; k++)
+                    {
+                        z -= perFrame;
+                        others[1] = O(2, x, z, flags, y: y);
+                        audio.Calls.Clear();
+                        Frame(0.07f);
+                        flood.Frame(0.07f);
+                        var want = new List<string>();
+                        foreach (string db in StepsHeard())
+                            want.Add((double.Parse(db, System.Globalization.CultureInfo.InvariantCulture) + WaterSounds.STEP_DB).ToString(
+                                System.Globalization.CultureInfo.InvariantCulture));
+                        var got = new List<string>();
+                        foreach (string c in audio.Calls)
+                            if (c.StartsWith("PlayAt " + WaterSounds.DIR, StringComparison.Ordinal))
+                                got.Add(c.Substring(c.LastIndexOf(' ') + 1));
+                        if (!wet)
+                            want.RemoveAll(db => db == "-4" || db == "-16");      // (his; the player's own is -17)
+                        Assert.That(got, Is.EquivalentTo(want), "picture " + k + " at " + z);
+                        splashes += got.Count;
+                    }
+                    return splashes;
+                }
+                const ushort AIR = OtherFlags.Seen;
+                Go(1, 0);                                            // (in the game the flood is there before anybody runs)
+                Assert.That(Go(20, 0.35), Is.GreaterThan(4), "a run");
+                Assert.That(Go(32, 0.2, Up | (ushort)MatchStance.Crouch), Is.GreaterThan(1), "crouched");
+                Go(1, 0.35, AIR, 0.06);                              // a jump: off the floor, and still as low as the water
+                Go(4, 0.35, AIR, 0.8);
+                Go(1, 0.35, AIR, 0.06);
+                Assert.That(Go(9, 0.35), Is.GreaterThan(1), "and on");
+                Assert.That(Go(10, 0.35, Up, 2.6, wet: false), Is.Zero, "on a box");
+                Assert.That(Go(9, 0.35), Is.GreaterThan(1), "down again");
+                Go(1, 6);
+                Go(2, 0.35, Up | OtherFlags.MovedByRoom);
+                Assert.That(Go(32, 0.12), Is.GreaterThan(1), "a walk");
+                me.Vz = -4.6f;
+                Assert.That(Go(20, 0.35), Is.GreaterThan(7), "both of them");
+                me.Vz = 0f;
+                flood.Place(new Vector3(500f, 0f, 0f), 497f);        // the hall's middle is wet, x 60 is 50 m inside
+                Assert.That(flood.AnyWater, Is.True);
+                Assert.That(Go(12, 0.35, Up, -0.01, 60, wet: false), Is.Zero, "on dry ground, his feet a hair under the floor");
+            }
+            finally
+            {
+                flood.Dispose();
+            }
         }
 
         [Test]

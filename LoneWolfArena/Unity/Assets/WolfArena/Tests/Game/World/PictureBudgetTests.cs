@@ -6,14 +6,17 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.Rendering;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Game.World;
+using ShaderType = UnityEditor.Rendering.ShaderType;
 
 namespace WolfArena.Game.Tests.World
 {
@@ -27,6 +30,12 @@ namespace WolfArena.Game.Tests.World
         // the outfits of the game's first days, made of parts: they need more of both, and no new one may
         const long OLD_OUTFIT_TRIANGLES = 28000, OLD_OUTFIT_DRAWS = 12;
         const long GUN_TRIANGLES = 6000, GUN_DRAWS = 4;
+        // the flood round the dry circle, everybody in it. Its curtain of rain can fill the screen: the sums and the pictures read for one
+        // pixel of it, on LOW, MEDIUM and HIGH, are no more than those of the wall of light that stood there before (189, 236 and
+        // 236 sums, counted as Sums does, 25 Dec); and a pixel of its water costs less than one of the floor it hides
+        const long FLOOD_DRAWS = 2, FLOOD_TRIANGLES = 2000;
+        static readonly double[] FLOOD_SUMS = { 189, 236, 236 };
+        const double FLOOD_LOW_SUMS = 100;
         // (all pictures there are, as if the WARDROBE had shown every outfit. A body of its own has 4.6 MB of them, 1.6 MB on LOW:
         // raised from 66 and 44 for four new people, 24 Dec)
         static readonly double[] PICTURES_MB = { 52.0, 86.0, 86.0, 86.0 };
@@ -190,6 +199,65 @@ namespace WolfArena.Game.Tests.World
             AllHolds();
         }
 
+        /// The flood (ZoneWall): what it adds to a picture of a fight, and what a pixel of its curtain and of its water costs.
+        [Test]
+        public void TheFlood()
+        {
+            ZoneWall flood = ZoneWall.Build(parent.transform);
+            try
+            {
+                flood.Visible = true;
+                flood.Place(Vector3.zero, 5f);
+                flood.Water.Drawn = true;
+                Work work = Of(flood.Root);
+                Holds("the flood", work.Draws, FLOOD_DRAWS, "draws a picture");
+                Holds("the flood", work.Triangles, FLOOD_TRIANGLES, "triangles");
+                Assert.That(work.ShadowDraws, Is.Zero);
+            }
+            finally
+            {
+                flood.Dispose();
+            }
+            for (int g = 0; g < WorldShort.KEYWORDS.Length; g++)
+            {
+                (double sums, int reads) = Pixel(WaterSurface.FOAM_SHADER, WorldShort.KEYWORDS[g]);
+                Holds("a pixel of the rain on " + Levels[g], sums, FLOOD_SUMS[g], "sums");
+                Holds("a pixel of the rain on " + Levels[g], reads, 1, "pictures to read");
+            }
+            (double floor, int floorReads) = Pixel(MapMaterials.MapShader, WorldShort.KEYWORDS[0]);
+            (double low, int lowReads) = Pixel(WaterSurface.SHADER, WorldShort.KEYWORDS[0]);
+            Holds("a pixel of the water on LOW", low, Math.Min(FLOOD_LOW_SUMS, floor), "sums");
+            Holds("a pixel of the water on LOW", lowReads, floorReads, "pictures to read");
+            AllHolds();
+        }
+
+        /// What one pixel of a shader costs with a level's keyword on: the sums of the finished GLSL program (every number of a line counts, and
+        /// a root, a sine or a division four times; both ways of a branch are counted), and the pictures it reads.
+        static (double sums, int reads) Pixel(string shader, string keyword)
+        {
+            ShaderData.Pass pass = ShaderUtil.GetShaderData(MapMaterials.LoadShader(shader)).GetSubshader(0).GetPass(0);
+            ShaderData.VariantCompileInfo info = pass.CompileVariant(ShaderType.Vertex, new[] { keyword }, ShaderCompilerPlatform.GLES3x, BuildTarget.Android);
+            Assert.That(info.Success, Is.True, shader + " " + keyword);
+            string code = System.Text.Encoding.ASCII.GetString(info.ShaderData);
+            code = code.Substring(code.IndexOf("#ifdef FRAGMENT", StringComparison.Ordinal));
+            code = code.Substring(code.IndexOf("void main()", StringComparison.Ordinal));
+            double sums = 0.0;
+            int reads = 0;
+            foreach (string line in code.Split('\n'))
+            {
+                Match m = Regex.Match(line, @"^\s*(\w+)(?:\[\w+\])?(?:\.(\w+))? = (.*);");
+                if (!m.Success)
+                    continue;
+                string what = m.Groups[3].Value;
+                int wide = m.Groups[2].Success ? m.Groups[2].Length : m.Groups[1].Value.StartsWith("SV_", StringComparison.Ordinal) ? 4 : 1;
+                int each = Regex.Matches(what, @" [*/+] ").Count + Regex.Matches(what, @"\b(sin|sqrt|inversesqrt|clamp|max|min|fract|abs|exp2|log2)\(").Count
+                    + 3 * Regex.Matches(what, @" / |\b(sin|sqrt|inversesqrt|exp2|log2)\(").Count;
+                sums += what.Contains("dot(") ? each + 5 : each * wide;
+                reads += Regex.Matches(what, @"\btexture\w*\(").Count;
+            }
+            return (sums, reads);
+        }
+
         // ---------------------------------------------------------------- memory
 
         /// What the picture at `path` takes in an Android phone's memory with its smaller copies; `low`: as LOW loads it, a 3D
@@ -257,7 +325,8 @@ namespace WolfArena.Game.Tests.World
         [Test]
         public void TheSoundsOfAMatch()
         {
-            var names = Audio.MATCH_SOUNDS.Select(s => s.Name).Append("match_ambience").ToList();
+            var names = Audio.MATCH_SOUNDS.Select(s => s.Name).Append("match_ambience")
+                .Concat(WaterSounds.STEPS).Append(WaterSounds.HORN).Append(WaterSounds.LOOP).ToList();
             double bytes = 0.0;
             int pieces = 0;
             foreach (string name in names)

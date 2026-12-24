@@ -240,7 +240,8 @@ namespace WolfArena.UI.Hud.Tests
         public IFighterView Player => null;
         public IFighterView Bot => BotNow;
         public string MapName => "CARGO CAGE";
-        public Rect MapRect => new Rect(-40f, -40f, 80f, 80f);
+        public Rect MapRectNow = new Rect(-40f, -40f, 80f, 80f);
+        public Rect MapRect => MapRectNow;
         public Texture MinimapTexture => MinimapNow;
         public IReadOnlyList<Rect> Obstacles => ObstaclesNow;
         public IReadOnlyList<GDict> ScoreboardRows() =>

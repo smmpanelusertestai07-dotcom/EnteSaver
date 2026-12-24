@@ -4,12 +4,29 @@
 # One line is   scope | OLD | NEW   . The old words and their scopes are the WORDS rows of table.txt.
 #   - NEW is written in capitals (an "outfit line" as a sentence, the way it is to be read); the program writes it in each
 #     place's own way (THREE WORDS, Three Words, three words).
-#   - A word that is left out stays as it is. Where it says a wolf's word, the program says OPEN and ends with 3.
+#   - The new word for LONE WOLF is the online mode with all its team sizes: it stands beside a size (TRIAL MODE 2X2), so it
+#     says none itself. "way" is the button to the target dummy, which stands beside the mode against bots.
+#   - A word that is left out stays as it is. Where it has to change, the program says OPEN and ends with 3.
 #   - No new word holds an old one (WOLF, LONE, PACK, ALPHA, HOWL, FANG), and none is one that its kind has already.
 #   - How long a word may be stands in the table (most = the letters that the screens have room for).
 
 mode         | LONE WOLF                                         | TRIAL MODE
+mode         | TRAINING GROUND                                   | SAMPLE RANGE
+way          | TRAINING                                          | SAMPLE TARGET
+size         | SOLO                                              | 1X1
+size         | DUO                                               | 2X2
+size         | SQUAD                                             | 4X4
 map          | CARGO CAGE                                        | SAMPLE YARD
+gun          | M4A1                                              | SAMPLE 1
+gun          | AK47                                              | SAMPLE 2
+gun          | GROZA                                             | SAMPLE 3
+gun          | MP40                                              | SAMPLE 4
+gun          | BIZON                                             | SAMPLE 5
+gun          | M1887                                             | SAMPLE 6
+gun          | M1014                                             | SAMPLE 7
+gun          | M1917                                             | SAMPLE 8
+gun          | SKS                                               | SAMPLE 9
+gun          | KAR98K                                            | SAMPLE 10
 outfit       | NIGHT ALPHA                                       | NIGHT SAMPLE
 outfit line  | Black and neon blue. A spirit wolf at your back.  | Black and neon blue. A sample of a line.
 banner       | NIGHT ALPHA                                       | NIGHT SAMPLE

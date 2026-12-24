@@ -2,7 +2,8 @@
 // (IArenaView.MinimapTexture over MapRect) shown whole (view_m), the walls outlined in white on a dark slate, the
 // player's arrow with its view cone, the enemy as a red arrowhead at its place, pointing where it faces, only while
 // in sight; out of sight its shots leave small red marks where they were fired that fade over HUD.SHOT_SHOW s (never
-// its live position), its running steps red footprints; and the white safe-zone circle. By default (the setting
+// its live position), its running steps red footprints; and the flood round the zone's circle, muddy brown with a thin cream
+// edge (Godot: a white circle; Tools/ported_from/flood_ring.txt). By default (the setting
 // minimap_turns) the map turns with the view: the player's arrow points up and everything on it turns with the map;
 // a small N on the edge shows where north is. NORTH UP keeps north up and the arrow turns. Both are one transform
 // (ViewXform: world X / Z, Godot's, to minimap units). It clips its drawing to its own rect (its element hides its
@@ -54,6 +55,26 @@ namespace WolfArena.UI.Hud
         Rect placed = new Rect(float.NaN, float.NaN, 0f, 0f);
         Texture src;                    // the arena's render last looked at
         Texture2D tex;                  // the same, made ready (MapTexture)
+
+        // ------------------------------------------------------------------ the flood
+
+        /// The mud over the hall's floor outside the zone's circle, its little waves, and the line of foam that is its edge.
+        public static readonly Color MUD = new Color32(0x6E, 0x5F, 0x3B, 0xC4), WAVE = new Color32(0xCF, 0xC4, 0xAB, 0x8C), EDGE = new Color32(0xF3, 0xEB, 0xD8, 0xF2);
+
+        const int ROUND = 36;                    // pieces of the water round the circle: their straight sides are within a third of a pixel of it
+        const float STEP = 0.1f;                 // m, two fifths of a pixel: a circle that closes in is worked out, and painted, that often
+        const float FAR = 200f;                  // m: past every hall's wall
+        const int WAVES_X = 4, WAVES_Y = 3, WAVE_POINTS = 5, EDGE_POINTS = 52;
+        const float WAVE_LONG = 3.8f, WAVE_HIGH = 0.45f;     // m
+
+        readonly List<Vector2>[] water = new List<Vector2>[ROUND];       // each a convex piece, cut to the hall (world X / Z); empty: none there
+        readonly List<Vector2> cut = new List<Vector2>(10);
+        readonly List<Vector2> waves = new List<Vector2>(WAVES_X * WAVES_Y);      // the middles of the hall's little waves
+        readonly List<Vector2> wave = new List<Vector2>(WAVE_POINTS);
+        Rect floodHall;
+        Vector2 floodMiddle;
+        float floodRadius = -1f;
+        int floodBoxes = -1;
 
         /// The minimap's element (an absolute box over the HUD that clips its canvas) drawn with `fonts`.
         public HudMinimap(IUiFonts fonts = null)
@@ -289,6 +310,115 @@ namespace WolfArena.UI.Hud
 
         static Color A(Color c, double a) => new Color(c.r, c.g, c.b, (float)a);
 
+        // ------------------------------------------------------------------ the flood
+
+        /// The water in the hall `mr` outside the circle `middle`, `radius` (world X / Z), through the view's transform `xf`, `k`
+        /// minimap units a metre: under the walls' outline and the marks. Its shape is worked out only when the circle has moved by STEP.
+        void DrawFlood(ICanvas2D ci, Rect mr, Vector2 middle, float radius, Transform2D xf, double k, double o)
+        {
+            middle = new Vector2(Mathf.Round(middle.x / STEP) * STEP, Mathf.Round(middle.y / STEP) * STEP);
+            radius = Mathf.Round(radius / STEP) * STEP;
+            if (mr != floodHall || middle != floodMiddle || radius != floodRadius)
+                Pour(mr, middle, radius);
+            bool any = false;
+            Color mud = A(MUD, MUD.a * o);
+            for (int i = 0; i < ROUND; i++)
+            {
+                if (water[i].Count < 3)
+                    continue;
+                if (!any)
+                    ci.DrawSetTransformMatrix(xf);
+                any = true;
+                ci.DrawColoredPolygon(water[i], mud);
+            }
+            if (any)
+            {
+                ci.DrawSetTransformMatrix(Transform2D.Identity);
+                int boxes = arena.Obstacles?.Count ?? 0;
+                if (boxes != floodBoxes)
+                    Ripple(mr, boxes);
+                Color line = A(WAVE, WAVE.a * o);
+                float clear = radius + WAVE_LONG * 0.5f + 0.4f;
+                float step = (float)(WAVE_LONG * k / (WAVE_POINTS - 1)), high = (float)(WAVE_HIGH * k);
+                for (int w = 0; w < waves.Count; w++)
+                {
+                    if ((waves[w] - middle).sqrMagnitude < clear * clear)
+                        continue;
+                    Vector2 c = xf.Xform(waves[w]);
+                    wave.Clear();
+                    for (int i = 0; i < WAVE_POINTS; i++)       // level, up, level, down, level
+                        wave.Add(new Vector2(c.x + step * (i - WAVE_POINTS / 2), c.y + (i % 2 == 0 ? 0f : i == 1 ? -high : high)));
+                    ci.DrawPolyline(wave, line, 1.1f, true);
+                }
+            }
+            ci.DrawArc(xf.Xform(middle), (float)(radius * k), 0f, (float)TAU, EDGE_POINTS, A(EDGE, EDGE.a * o), 1.6f, true);
+        }
+
+        /// The hall outside the circle in convex pieces, each cut off at the hall's four walls.
+        void Pour(Rect mr, Vector2 middle, float radius)
+        {
+            if (mr != floodHall)
+                floodBoxes = -1;
+            floodHall = mr;
+            floodMiddle = middle;
+            floodRadius = radius;
+            for (int i = 0; i < ROUND; i++)
+            {
+                List<Vector2> piece = water[i] ??= new List<Vector2>(10);
+                piece.Clear();
+                Vector2 a = Way(i), b = Way(i + 1);
+                piece.Add(middle + a * radius);
+                piece.Add(middle + a * FAR);
+                piece.Add(middle + b * FAR);
+                piece.Add(middle + b * radius);
+                Cut(piece, 0, mr.xMin, 1f);
+                Cut(piece, 0, mr.xMax, -1f);
+                Cut(piece, 1, mr.yMin, 1f);
+                Cut(piece, 1, mr.yMax, -1f);
+            }
+        }
+
+        static Vector2 Way(int i)
+        {
+            double turn = i % ROUND * TAU / ROUND;
+            return new Vector2((float)Math.Cos(turn), (float)Math.Sin(turn));
+        }
+
+        /// What of the convex `piece` lies on one side of a wall: where its `axis` is over `at` (`side` 1) or under it (-1).
+        void Cut(List<Vector2> piece, int axis, float at, float side)
+        {
+            cut.Clear();
+            for (int i = 0; i < piece.Count; i++)
+            {
+                Vector2 p = piece[i], q = piece[(i + 1) % piece.Count];
+                float dp = (p[axis] - at) * side, dq = (q[axis] - at) * side;
+                if (dp >= 0f)
+                    cut.Add(p);
+                if (dp > 0f && dq < 0f || dp < 0f && dq > 0f)
+                    cut.Add(p + (q - p) * (dp / (dp - dq)));
+            }
+            piece.Clear();
+            for (int i = 0; i < cut.Count; i++)
+                piece.Add(cut[i]);
+        }
+
+        /// Where the little waves of the whole hall lie: in rows, none on a box. They lie level on the glass however the map turns.
+        void Ripple(Rect mr, int boxes)
+        {
+            floodBoxes = boxes;
+            waves.Clear();
+            for (int y = 0; y < WAVES_Y; y++)
+                for (int x = 0; x < WAVES_X; x++)
+                {
+                    var c = new Vector2(mr.x + mr.width * (x + (y % 2 == 0 ? 0.36f : 0.7f)) / WAVES_X, mr.y + mr.height * (y + 0.5f) / WAVES_Y);
+                    bool dry = false;
+                    for (int b = 0; b < boxes && !dry; b++)
+                        dry = arena.Obstacles[b].Contains(c);
+                    if (!dry)
+                        waves.Add(c);
+                }
+        }
+
         // ------------------------------------------------------------------ drawing
 
         /// hud_minimap.gd _draw on `ci` (the minimap's canvas; a test's RecordingCanvas).
@@ -333,6 +463,9 @@ namespace WolfArena.UI.Hud
                     ci.DrawRect(obstacles[i], new Color(0.55f, 0.6f, 0.66f, (float)(0.55 * o)));
                 ci.DrawSetTransformMatrix(Transform2D.Identity);
             }
+            // The flood round the safe zone (once the fight started).
+            if (arena.ZoneRadius < 200f)
+                DrawFlood(ci, mr, XZ(arena.ZoneCenter), arena.ZoneRadius, xf, k, o);
             // The arena's walls: a white outline, always (the reference's cage outline).
             outline[0] = xf.Xform(mr.position);
             outline[1] = xf.Xform(new Vector2(mr.xMax, mr.y));
@@ -340,14 +473,6 @@ namespace WolfArena.UI.Hud
             outline[3] = xf.Xform(new Vector2(mr.x, mr.yMax));
             outline[4] = outline[0];
             ci.DrawPolyline(outline, new Color(1f, 1f, 1f, (float)(0.85 * o)), 1.6f, true);
-            // Safe zone (once the fight started).
-            float zr = arena.ZoneRadius;
-            if (zr < 200f)
-            {
-                Vector2 zp = xf.Xform(XZ(arena.ZoneCenter));
-                ci.DrawArc(zp, (float)(zr * k), 0f, (float)TAU, 72, new Color(0.35f, 0.6f, 1.0f, (float)(0.35 * o)), 4f, true);
-                ci.DrawArc(zp, (float)(zr * k), 0f, (float)TAU, 72, new Color(1f, 1f, 1f, (float)(0.92 * o)), 1.6f, true);
-            }
             // Enemy footsteps: red footprints that fade out.
             IReadOnlyList<HUD.MapMark> steps = hud.Steps;
             for (int i = 0; i < steps.Count; i++)

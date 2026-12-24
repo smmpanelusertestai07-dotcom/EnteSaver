@@ -286,7 +286,8 @@ namespace WolfArena.Game
         /// <summary>
         /// The sounds of a match (the arenas', the fighters', the items', the HUD's), each with the loudest volume_db it is
         /// played at on the screen (play), or IN_WORLD. AudioTests holds the list to the code of the fight. The ambience is
-        /// not among them: it loads as it starts, under the same LOADING card.
+        /// not among them: it loads as it starts, under the same LOADING card. Nor are the flood's: WaterSounds makes them
+        /// ready as the match loads (OfAMatch knows them all).
         /// </summary>
         public static readonly ReadOnlyCollection<(string Name, double LoudestDb)> MATCH_SOUNDS = Array.AsReadOnly(new[]
         {
@@ -453,7 +454,7 @@ namespace WolfArena.Game
             foreach ((string name, double _) in MATCH_SOUNDS)
                 if (name == soundName)
                     return true;
-            return soundName == "match_ambience";
+            return soundName == "match_ambience" || soundName.StartsWith(World.WaterSounds.DIR, StringComparison.Ordinal);
         }
 
         /// <summary>Whether a source is playing the clip (a sound still ringing out), or the music or the ambience goes on with it.</summary>

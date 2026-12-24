@@ -309,7 +309,7 @@ namespace WolfArena.UI.Hud
 
         /// The 1 vs 1 player is out of the round: a small card at the bottom left while it spectates: "ELIMINATED BY
         /// <NAME>" over a row with the killer's name, the gun (its silhouette and name) and the damage that player dealt
-        /// this one this round; the zone, a fall or the player's own frag read "ELIMINATED BY THE ZONE" / "... A FALL"
+        /// this one this round; the zone, a fall or the player's own frag read "ELIMINATED BY THE FLOOD" / "... A FALL"
         /// / "... YOUR OWN FRAG".
         void DrawEliminatedBy(ICanvas2D ci, Vector2 vs, double u)
         {
@@ -324,7 +324,7 @@ namespace WolfArena.UI.Hud
             string line;
             switch (cause)
             {
-                case "zone": what = "THE ZONE"; line = "OUTSIDE THE SAFE ZONE TOO LONG"; break;
+                case "zone": what = "THE FLOOD"; line = "TOO LONG IN THE WATER"; break;
                 case "fall": what = "A FALL"; line = "A DROP FROM THE HIGH GROUND"; break;
                 case "self": what = "YOUR OWN FRAG"; line = "STAY CLEAR OF YOUR OWN FRAG"; break;
                 case "left": what = "LEAVING"; line = ""; break;
@@ -748,11 +748,11 @@ namespace WolfArena.UI.Hud
             HudDraw.Text(ci, nm, P(c.x, ty + 0.037 * u), fs, new Color(1f, 1f, 1f, (float)a), 1, 2, "bold");
         }
 
-        /// out_banner's plate: a small disk with what took them out (the zone's blue for the zone) and one line,
-        /// "<NAME>" over "CAUGHT IN THE ZONE" (OUT_LINES), smaller and calmer than a kill's badge.
+        /// out_banner's plate: a small disk with what took them out (thin teal for the flood) and one line,
+        /// "<NAME>" over "TAKEN BY THE FLOOD" (OUT_LINES), smaller and calmer than a kill's badge.
         void DrawOutBanner(ICanvas2D ci, Vector2 c, double u, double a, string cause)
         {
-            Color tint = cause == "zone" ? BLUE_TEXT : new Color(0.86f, 0.86f, 0.88f);
+            Color tint = cause == "zone" ? UiKit.ACCENT_LINE : new Color(0.86f, 0.86f, 0.88f);
             double r = 0.042 * u;
             HudDraw.Disk(ci, c, r, new Color(0.04f, 0.06f, 0.1f, (float)(0.72 * a)));
             HudDraw.Ring(ci, c, r, A(tint, 0.9 * a), Math.Max(2.0, 0.005 * u));

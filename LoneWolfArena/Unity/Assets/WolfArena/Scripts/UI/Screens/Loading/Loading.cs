@@ -76,7 +76,7 @@ namespace WolfArena.UI
             "Pick the gun in the prep: a 1 VS 1 shares it (15 s), DUO and SQUAD pick their own (10 s).",
             "In a 1 VS 1 a gun picked for two rounds rests for the 4 rounds after.",
             "Magazine empty up close? SWITCH to the WREN 9 sidearm: quicker than a reload.",
-            "The first 20 seconds the zone covers the hall; then it closes until the clock runs out. Stay inside.",
+            "The first 20 seconds the hall is dry; then the flood closes in until the clock runs out. Stay on dry ground.",
             "Crouch or go prone to make yourself a smaller target.",
             "A frag does up to 130 damage after a 3-second fuse. A vest stops a quarter.",
         });
@@ -140,7 +140,7 @@ namespace WolfArena.UI
         public static readonly ReadOnlyDictionary<string, (string title, string sub)> TOPICS =
             new ReadOnlyDictionary<string, (string title, string sub)>(new Dictionary<string, (string title, string sub)>(StringComparer.Ordinal)
             {
-                { "zone", ("THE CLOSING ZONE", "Where the round is fought") },
+                { "zone", ("THE FLOOD", "Dry ground is safe, water hurts") },
                 { "wall", ("SHIELD WALL", "Cover you carry with you") },
                 { "rounds", ("ROUNDS", "How a match is won") },
             });
@@ -697,20 +697,20 @@ namespace WolfArena.UI
                 {
                     ["mode"] = ModeNameOf("lonewolf"), ["badge"] = "1 VS 1",
                     ["chips"] = new List<object> { GStr.Format("FIRST TO %d", rounds), local ? "1 VS 1 LOCAL" : "1 VS 1 ONLINE", "VS " + opponent },
-                    ["desc"] = "Win the duel before the zone closes in.",
+                    ["desc"] = "Win the duel before the flood closes in.",
                 };
             if (dummy)
                 return new GDict
                 {
                     ["mode"] = ModeNameOf("training"), ["badge"] = "TRAINING",
-                    ["chips"] = new List<object> { "TARGET DUMMY", "ENDLESS HP", "NO ZONE" },
+                    ["chips"] = new List<object> { "TARGET DUMMY", "ENDLESS HP", "NO FLOOD" },
                     ["desc"] = "Practise your aim: the dummy never goes down.",
                 };
             return new GDict
             {
                 ["mode"] = ModeNameOf("training"), ["badge"] = "1 VS 1",
                 ["chips"] = new List<object> { GStr.Format("FIRST TO %d", rounds), "1 VS BOT", "BOT: " + Level(difficulty) },
-                ["desc"] = "Win the duel before the zone closes in.",
+                ["desc"] = "Win the duel before the flood closes in.",
             };
         }
 
@@ -997,8 +997,8 @@ namespace WolfArena.UI
                 (0.42f, 0.42f, 0.14f, 0.14f, new Color(0.812f, 0.769f, 0.671f)),
             };
 
-            /// <summary>The hall's dry floor and the water round it.</summary>
-            public static readonly Color FLOOR = new Color(0.180f, 0.216f, 0.220f), WATER = new Color(0.180f, 0.340f, 0.420f);
+            /// <summary>The hall's dry floor, the muddy water round it, and the foam on its edge.</summary>
+            public static readonly Color FLOOR = new Color(0.180f, 0.216f, 0.220f), WATER = new Color32(0x6A, 0x5C, 0x3A, 0xFF), FOAM = new Color32(0xF3, 0xEB, 0xD8, 0xFF);
             const int WAVES = 13;
             static readonly List<Vector2> wave = new List<Vector2>(128);
 
@@ -1020,24 +1020,35 @@ namespace WolfArena.UI
                 foreach (var b in Blocks)
                     ci.DrawRect(new Rect(floorR.position + Vector2.Scale(new Vector2(b.x, b.y), floorR.size),
                         Vector2.Scale(new Vector2(b.wide, b.tall), floorR.size)), b.c);
-                // the ring and where it closes to
-                ci.DrawArc(ringC, ringR, 0f, Mathf.PI * 2f, 72, new Color(1f, 1f, 1f, 0.95f), 3f, true);
-                ci.DrawArc(ringC, ringR * 0.45f, 0f, Mathf.PI * 2f, 48, new Color(1f, 1f, 1f, 0.6f), 2f, true);
+                // the water's edge: a torn line of foam, streaks of it on the water behind; and where it closes to
+                wave.Clear();
+                for (int i = 0; i <= 96; i++)
+                {
+                    float a = Mathf.PI * 2f * (i % 96) / 96f;
+                    wave.Add(ringC + FromAngle(a) * (ringR + s * (0.006f * Mathf.Sin(9f * a) + 0.005f * Mathf.Sin(17f * a + 1f))));
+                }
+                ci.DrawPolyline(wave, FOAM, 5f, true);
+                for (int i = 0; i < 11; i++)
+                {
+                    float a = i * 0.58f;
+                    ci.DrawArc(ringC, ringR + s * (0.026f + 0.011f * (i % 3)), a, a + 0.2f + 0.07f * (i % 4), 9, UiColor.WithAlpha(FOAM, 0.55f), 2.5f, true);
+                }
+                ci.DrawArc(ringC, ringR * 0.45f, 0f, Mathf.PI * 2f, 48, UiColor.WithAlpha(FOAM, 0.6f), 2f, true);
                 for (int i = 0; i < 4; i++)
                 {
                     float a = Mathf.PI * 2f * i / 4f + 0.6f;
                     var p0 = ringC + FromAngle(a) * ringR * 0.92f;
                     var p1 = ringC + FromAngle(a) * ringR * 0.55f;
-                    ci.DrawLine(p0, p1, new Color(1f, 1f, 1f, 0.7f), 2f, true);
+                    ci.DrawLine(p0, p1, UiColor.WithAlpha(FOAM, 0.75f), 2f, true);
                     tri[0] = p1;
                     tri[1] = p1 + FromAngle(a + 2.6f) * 9f;
                     tri[2] = p1 + FromAngle(a - 2.6f) * 9f;
-                    ci.DrawColoredPolygon(tri, new Color(1f, 1f, 1f, 0.7f));
+                    ci.DrawColoredPolygon(tri, UiColor.WithAlpha(FOAM, 0.75f));
                 }
-                Callout(ci, ringC + new Vector2(-ringR * 0.66f, ringR * 0.05f), new Vector2(r.x - 30f, r.y + r.height * 0.55f), "SAFE ZONE");
+                Callout(ci, ringC + new Vector2(-ringR * 0.66f, ringR * 0.05f), new Vector2(r.x - 30f, r.y + r.height * 0.55f), "DRY GROUND");
                 Callout(ci, ringC + FromAngle(-0.7f) * ringR, new Vector2(r.xMax + 30f, r.y + r.height * 0.18f), "IT CLOSES IN");
                 Callout(ci, floorR.position + Vector2.Scale(floorR.size, new Vector2(0.92f, 0.92f)),
-                    new Vector2(r.xMax + 30f, r.y + r.height * 0.82f), "OUTSIDE: YOU LOSE HP");
+                    new Vector2(r.xMax + 30f, r.y + r.height * 0.82f), "WATER: YOU LOSE HP");
             }
 
             /// <summary>The signs on the wall's drawing, those of the match's own buttons, and the part of its (square) picture each
