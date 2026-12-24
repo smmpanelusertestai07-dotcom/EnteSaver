@@ -334,7 +334,7 @@ namespace WolfArena.Core.Rules.Character
                 over = (hips - knees).Normalized() * 0.6f + over * 0.4f;
             over.y = 0f;
             float lean = over.Length();
-            bool high = At[Chest].y - under[Chest] > 0.3f;
+            bool high = At[Chest].y - under[Chest] > 0.3f || At[Neck].y - under[Neck] > 0.36f;     // (or he is propped on an elbow)
             float rest = t < 0.8f ? 0.982f : Math.Max(0.982f - (t - 0.8f) * (high ? 0f : 0.25f), 0.85f);    // (he comes to rest)
             over = t < Topples || lies || !high ? GVec3.ZERO
                 : (lean > 0.03f ? over / lean : (At[ShoulderR] - At[ShoulderL]).Normalized()) * (7f * (float)(Tick * Tick));

@@ -36,7 +36,7 @@ namespace WolfArena.Core.Rules.Character
         public const double SHIFT_MAX = 0.16;       // m
         public const double TAP_DIP = 0.07;         // m the hips give in the picture of a jump's tap: the rules lift him at once
         public const double TAP_TIME = 0.20;        // s until they are up again
-        public const double TAKE_OFF = 0.3;         // so much of the jump's clip is there in that picture (half of it threw a foot 27 cm)
+        public const double TAKE_OFF = 0.28;        // so much of the jump's clip is there in that picture (half of it threw a foot 27 cm)
         public const double DRAWN_UP = 0.32;        // s of the jump's clip at which his legs are drawn up: sooner than in the clip,
         public const double DRAWS_UP = 1.7;         // so many times its speed until then,
         public const double HOLDS_UP = 0.64;        // and so much of it from there to its fall (CharacterGait.JUMP_FALL)
