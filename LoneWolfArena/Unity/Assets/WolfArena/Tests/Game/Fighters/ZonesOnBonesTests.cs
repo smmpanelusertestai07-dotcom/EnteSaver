@@ -107,6 +107,8 @@ namespace WolfArena.Game.Tests
 
         // A capsule's axis and the head's up: within 5 degrees of Godot's.
         const float AxisDeg = 5f;
+        // Loading his gun, the head: it goes down to the gun no farther (Godot's went 30 degrees down and 7 cm off).
+        const float LoadsDeg = 10f;
 
         GameObject parent;
         MotionWorld world;
@@ -318,8 +320,9 @@ namespace WolfArena.Game.Tests
             float reloadS = ZonesGolden.F(c["reload_s"]);
             var rows = new Dictionary<int, GDict>();
             int last = 0;
-            // (the gun low: he stands as one who aims, no arm hangs)
-            foreach (object o in ZonesGolden.List((id == "stand_idle" ? ZonesGolden.Case("stand_aim") : c)["rows"]))
+            // (the gun low: he stands as one who aims, no arm hangs; and so he does while his hands load it, ReloadTests)
+            bool loads = id == "reload";
+            foreach (object o in ZonesGolden.List((id == "stand_idle" || loads ? ZonesGolden.Case("stand_aim") : c)["rows"]))
             {
                 GDict row = ZonesGolden.Obj(o);
                 int frame = ZonesGolden.I(row["frame"]);
@@ -356,7 +359,7 @@ namespace WolfArena.Game.Tests
                 }
                 foreach (string bone in Bones)
                 {
-                    if (aimsArms && Array.IndexOf(Arms, bone) >= 0)
+                    if ((aimsArms || loads) && Array.IndexOf(Arms, bone) >= 0)
                         continue;
                     float d = (m.BonePosition(bone) - ZonesGolden.U(bones[bone])).magnitude;
                     if (d > worstBone)
@@ -370,7 +373,7 @@ namespace WolfArena.Game.Tests
                 for (int i = 0; i < FighterRules.HITBOX_DEFS.Count; i++)
                 {
                     HitboxDef h = FighterRules.HITBOX_DEFS[i];
-                    if (aimsArms && Array.IndexOf(Arms, h.BoneA) >= 0)
+                    if ((aimsArms || loads) && Array.IndexOf(Arms, h.BoneA) >= 0)
                         continue;
                     GDict z = ZonesGolden.Obj(zones[h.Key]);
                     Transform t = b.ZoneAt(i).transform;
@@ -400,7 +403,7 @@ namespace WolfArena.Game.Tests
                 + " deg, the head's up " + worstUp.ToString("F2", CultureInfo.InvariantCulture) + " deg");
             Assert.That(failures, Is.Empty, id + ": zones more than " + Mm(PoseNear) + " off Godot's");
             Assert.That(worstAxis, Is.LessThanOrEqualTo(AxisDeg), id + ": a capsule's axis off Godot's (deg)");
-            Assert.That(worstUp, Is.LessThanOrEqualTo(AxisDeg), id + ": the head's up off Godot's (deg)");
+            Assert.That(worstUp, Is.LessThanOrEqualTo(loads ? LoadsDeg : AxisDeg), id + ": the head's up off Godot's (deg)");
         }
     }
 

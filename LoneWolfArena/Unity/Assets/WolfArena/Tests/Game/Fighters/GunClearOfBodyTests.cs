@@ -1,5 +1,5 @@
 // No gun goes through the fighter who has it: butt, magazine and barrel of every gun of the game against simple shapes laid
-// on his drawn bones, low and at the shoulder, in every gait and stance, and while he throws, heals and changes guns.
+// on his drawn bones, low and at the shoulder, in every gait and stance, and while he throws, heals, changes guns and loads.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,6 +7,7 @@ using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using Object = UnityEngine.Object;
 
@@ -16,6 +17,7 @@ namespace WolfArena.Game.Tests
     {
         const double Dt = 1.0 / 60.0;
         const float Give = 0.025f;                      // m his clothes give way to a gun that lies on them
+        const float Pouch = 0.04f;                      // m the magazine or the shell in his hand goes in farther: into the pocket at his hip
 
         /// <summary>
         /// The body in simple shapes, each on the bone it goes with. They were laid round the character model as it stands in
@@ -155,7 +157,7 @@ namespace WolfArena.Game.Tests
         Stance stance;
         bool sprint, aiming, onFloor;
         float pitch, yaw;
-        readonly Dictionary<string, Vector3[]> points = new Dictionary<string, Vector3[]>();
+        readonly Dictionary<Mesh, Vector3[]> points = new Dictionary<Mesh, Vector3[]>();
 
         static IEnumerable<string> Guns() => GunHold.Shapes.Select(s => s.Model);
 
@@ -200,20 +202,16 @@ namespace WolfArena.Game.Tests
                 Frame();
         }
 
-        // the gun's own points in its own frame, one for each centimetre and a half of it
-        Vector3[] PointsOf(string gun, Transform t)
+        // a mesh's own points, one for each centimetre and a half of it
+        Vector3[] PointsOf(Mesh mesh)
         {
-            if (points.TryGetValue(gun, out Vector3[] known))
+            if (points.TryGetValue(mesh, out Vector3[] known))
                 return known;
             var cells = new Dictionary<(int, int, int), Vector3>();
-            foreach (MeshFilter f in t.GetComponentsInChildren<MeshFilter>(true))
-                foreach (Vector3 p in f.sharedMesh.vertices)
-                {
-                    Vector3 q = t.InverseTransformPoint(f.transform.TransformPoint(p));
-                    cells[(Mathf.FloorToInt(q.x / 0.015f), Mathf.FloorToInt(q.y / 0.015f), Mathf.FloorToInt(q.z / 0.015f))] = q;
-                }
-            Assert.That(cells.Count, Is.GreaterThan(60), gun);
-            return points[gun] = cells.Values.ToArray();
+            foreach (Vector3 p in mesh.vertices)
+                cells[(Mathf.FloorToInt(p.x / 0.015f), Mathf.FloorToInt(p.y / 0.015f), Mathf.FloorToInt(p.z / 0.015f))] = p;
+            Assert.That(cells.Count, Is.GreaterThan(3), mesh.name);
+            return points[mesh] = cells.Values.ToArray();
         }
 
         // the gun in his hands and the one on his back, now
@@ -230,19 +228,26 @@ namespace WolfArena.Game.Tests
             float worst = 0f;
             string part = "";
             Vector3 spot = Vector3.zero;
-            Vector3[] at = PointsOf(gun, t);
-            Vector3 pos = t.position;
-            Quaternion rot = t.rotation;
             body.Look();
-            foreach (Vector3 p in at)
+            int all = 0;
+            foreach (MeshFilter f in t.GetComponentsInChildren<MeshFilter>())
             {
-                float deep = body.Deep(pos + rot * p, out string what);
-                if (deep <= worst)
-                    continue;
-                worst = deep;
-                part = what;
-                spot = p;
+                bool inHand = f.gameObject.name == "Magazine" && f.transform.localPosition.sqrMagnitude > 1e-6f;
+                Vector3 pos = f.transform.position;
+                Quaternion rot = f.transform.rotation;
+                Vector3[] at = PointsOf(f.sharedMesh);
+                all += at.Length;
+                foreach (Vector3 p in at)
+                {
+                    float deep = body.Deep(pos + rot * p, out string what) - (inHand ? Pouch : 0f);
+                    if (deep <= worst)
+                        continue;
+                    worst = deep;
+                    part = what;
+                    spot = t.InverseTransformPoint(pos + rot * p);
+                }
             }
+            Assert.That(all, Is.GreaterThan(60), gun);
             if (worst > Give)
                 Assert.Fail($"{gun}, {when}: {worst * 100f:0.0} cm in {part} (the gun's point {spot.ToString("F2")})");
         }
@@ -317,6 +322,31 @@ namespace WolfArena.Game.Tests
                     Frame();
                     Outside($"{(s == Stance.Stand ? "standing" : "crouching")}, aimed {pitch * Mathf.Rad2Deg:0} degrees up");
                 }
+            }
+        }
+
+        [TestCaseSource(nameof(Guns))]
+        public void WhileHeLoadsItItIsOutsideHim(string gun)
+        {
+            double seconds = Weapons.DEFS.Values.First(d => d.Model == gun && !d.Melee).Reload;
+            foreach ((string name, Action go) in new (string, Action)[]
+            {
+                ("standing", () => Goes(0f, 0f)), ("running", () => Goes(0f, (float)FighterMotion.RUN_SPEED)),
+                ("crouching", () => Goes(0f, 0f, Stance.Crouch)), ("lying", () => Goes(0f, 0f, Stance.Prone)),
+            })
+            {
+                go();
+                m.SetLoadout(gun);
+                Frames(1.5);
+                m.PlayReload((float)seconds);
+                for (int i = 0; i < (int)(seconds / Dt) + 12; i++)
+                {
+                    Frame();
+                    if (i % 2 == 0)
+                        Outside($"{name}, loads it, {(i + 1) * Dt:0.00} of {seconds:0.00} s");
+                }
+                m.OnFire();
+                Sixty(name + ", after a shot");
             }
         }
 

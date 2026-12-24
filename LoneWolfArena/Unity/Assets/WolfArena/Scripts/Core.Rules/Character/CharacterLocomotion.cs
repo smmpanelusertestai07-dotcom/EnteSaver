@@ -53,6 +53,9 @@ namespace WolfArena.Core.Rules.Character
         /// The flinch of a hit (rad off the trunk's lean).
         public readonly Flinch Flinch = new Flinch();
 
+        /// The gun being loaded, and the bolt after a shot (what each hand does at it).
+        public readonly GunLoading Loading = new GunLoading();
+
         /// _kick: the recoil's pitch kick (rad).
         public double Kick => kick;
 
@@ -75,9 +78,6 @@ namespace WolfArena.Core.Rules.Character
 
         /// tree.active: the tree poses the body (false while a clip outside it does: death, the victory, the lobby).
         public bool TreeActive => treeActive;
-
-        /// _hand_follow: 0 = the gun along the aim, 1 = the gun follows the right hand (a reload).
-        public double HandFollow => handFollow;
 
         /// hold_ik.weight: how far both hands are on the gun (GunHoldIK), eased in and out; Work takes one off it.
         public double HoldWeight => holdWeight;
@@ -110,7 +110,7 @@ namespace WolfArena.Core.Rules.Character
         int lastStance = -1;
         double proneUpUntil;
         bool treeActive = true;
-        double handFollow, followUntil, nextFlinch, holdWeight;
+        double nextFlinch, holdWeight;
         double aimKick, pitchScale = 1.0;
         bool punchLeft = true;
         string pendingEquip;            // _pending_equip: swapped in at the lowest point of the swap clip (null: none)
@@ -155,11 +155,9 @@ namespace WolfArena.Core.Rules.Character
             pitchScale = (1.0 - 0.7 * proneAmt) * (1.0 - 0.8 * Math.Max(carry, sprintAmt));
             Work.Step(pendingEquip != null, Healing, delta, now);
             Flinch.Step(delta);
-            handFollow = GMath.MoveToward(handFollow, now < followUntil && Work.InHands ? 1.0 : 0.0, delta * 6.0);
-            // Both hands on the gun, low or up, standing, running or lying; not while a clip needs them (the reload: the gun
-            // follows the right hand), nor with no gun in them.
-            double reach = GunShown() ? 1.0 - GMath.Clampf(handFollow, 0.0, 1.0) : 0.0;
-            holdWeight = GMath.MoveToward(holdWeight, reach, delta * 8.0);
+            Loading.Step(delta, now, Work.InHands);
+            // Both hands on the gun, low or up, standing, running or lying; not with no gun in them.
+            holdWeight = GMath.MoveToward(holdWeight, GunShown() ? 1.0 : 0.0, delta * 8.0);
         }
 
         // The tree's parameters (only while it poses the body: a clip outside it leaves them where they were).
@@ -198,10 +196,7 @@ namespace WolfArena.Core.Rules.Character
         public bool GunShown() => HasWeapon && ShowWeapon && !dead;
 
         /// arms_up(): the gun is up at the shoulder (not low, not on the way up, not on the back or in one hand).
-        public bool ArmsUp() => raised > 0.985 && Work.InHands;
-
-        /// _hand_follow: how far the gun follows the hand of a clip (a reload).
-        public double GunFollow => handFollow;
+        public bool ArmsUp() => raised > 0.985 && Work.InHands && Loading.Placed <= 0.0;
 
         /// Where the lowered gun is on the body (GunHold.Low) at this gait and in this stance.
         public GunPlace LowGun(bool stock) => GunHold.Low(stock,
@@ -226,6 +221,7 @@ namespace WolfArena.Core.Rules.Character
         public void Equip(string model)
         {
             pendingEquip = null;
+            Loading.Reset();
             WeaponId = model ?? "";
             Work.Equip(HasWeapon);
         }
@@ -243,7 +239,8 @@ namespace WolfArena.Core.Rules.Character
                 Tree.Fire(punchLeft ? CharacterAnimTree.ShotPunchL : CharacterAnimTree.ShotPunchR);
         }
 
-        /// play_reload(seconds): the upper-body reload stretched to the weapon's reload time; the gun follows the hand.
+        /// play_reload(seconds): the upper-body reload stretched to the weapon's reload time. Its clip only keeps the time: the
+        /// hands load the gun in its own way (GunLoading; the model draws that and not the clip).
         public void PlayReload(double seconds, double now)
         {
             if (!treeActive)
@@ -251,16 +248,16 @@ namespace WolfArena.Core.Rules.Character
             double length = Tree.ClipLength(CharacterAnimTree.Reload);
             Tree.ShotScale[CharacterAnimTree.ShotReload] = GMath.Clampf(length / Math.Max(seconds, 0.3), 0.4, 3.0);
             Tree.Fire(CharacterAnimTree.ShotReload);
-            followUntil = now + seconds;
+            Loading.Begin(HasWeapon ? GunLoads.Of(WeaponId) : null, seconds, now);
         }
 
         /// play_heal(on): the heal's loop on the upper body (the kit in the left hand: the model's), the gun on the back. A
-        /// heal ends a reload (Fighter.start_heal cancels it): its clip goes too.
+        /// heal ends a reload (Fighter.start_heal cancels it).
         public void PlayHeal(bool on, double now)
         {
             Healing = on;
             if (on && treeActive)
-                StopReload(now);
+                StopReload();
         }
 
         /// play_swap(model, seconds): the gun in the hands goes to the back and the new one comes from there (a handgun: from
@@ -272,7 +269,7 @@ namespace WolfArena.Core.Rules.Character
             pendingEquip = null;
             if (!treeActive || (WeaponId.Length == 0 && model.Length == 0))
                 return true;
-            StopReload(now);
+            StopReload();
             if (WeaponId.Length == 0)
             {
                 Work.Take(seconds, now);
@@ -283,12 +280,12 @@ namespace WolfArena.Core.Rules.Character
             return false;
         }
 
-        // a reload its clip shows is over: something else needs the hands
-        void StopReload(double now)
+        // a reload is given up: something else needs the hands
+        void StopReload()
         {
             if (Tree.ShotActive(CharacterAnimTree.ShotReload))
                 Tree.FadeOut(CharacterAnimTree.ShotReload);
-            followUntil = Math.Min(followUntil, now);
+            Loading.Stop();
         }
 
         /// play_hit(): a short flinch of the trunk away from the shot (at most one each FLINCH_GAP s), both hands on the gun.
@@ -315,6 +312,7 @@ namespace WolfArena.Core.Rules.Character
         public void StopTree()
         {
             treeActive = false;
+            Loading.Reset();
         }
 
         /// _update_carry(): the gun down across the chest READY_HOLD s after the last shot, slowly, and up again fast (it is
@@ -362,10 +360,11 @@ namespace WolfArena.Core.Rules.Character
             Work.Ask();
         }
 
-        /// on_fire() (its tree part): the gun up and a kick.
+        /// on_fire() (its tree part): the gun up and a kick; a bolt gun's bolt is worked after it.
         public void OnFire(double now)
         {
             RaiseGun(now);
+            Loading.Shot(HasWeapon ? GunLoads.Of(WeaponId) : null, now);
             kick = Math.Min(kick + 0.035, 0.09);
         }
 
@@ -375,6 +374,7 @@ namespace WolfArena.Core.Rules.Character
         {
             dead = true;
             Work.Reset();
+            Loading.Reset();
             Flinch.Reset();
             holdWeight = 0.0;
             aimKick = 0.0;
@@ -392,6 +392,7 @@ namespace WolfArena.Core.Rules.Character
             treeActive = true;
             Weight.Reset();
             Work.Reset();
+            Loading.Reset();
             Flinch.Reset();
         }
 

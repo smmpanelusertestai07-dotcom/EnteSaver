@@ -484,7 +484,7 @@ namespace WolfArena.Game
                     clipPlayables[c].SetTime(t);
                 }
                 for (int l = 1; l < CharacterAnimTree.LayerCount; l++)
-                    layerMixer.SetInputWeight(l, tree.LayerWeight(l));
+                    layerMixer.SetInputWeight(l, l == CharacterAnimTree.LayerReload ? 0f : tree.LayerWeight(l));      // (his hands load the gun: CharacterModel.Reload.cs)
             }
             // the model's _process (the lobby's idle), then the AnimationPlayer's (Godot processes a parent first)
             if (Playback.InLobby)

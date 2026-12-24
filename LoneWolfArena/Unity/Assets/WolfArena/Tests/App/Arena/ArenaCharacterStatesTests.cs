@@ -151,8 +151,9 @@ namespace WolfArena.App.Tests
             model.PlayReload(2f);
             yield return Frames(24);
             Assert.That(tree.ShotActive(T.ShotReload), Is.True, "the reload plays");
-            Assert.That(model.Locomotion.HandFollow, Is.EqualTo(1.0), "the gun follows the hand");
-            Assert.That(model.Locomotion.HoldWeight, Is.EqualTo(0.0), "the support hand is busy");
+            Assert.That(model.Locomotion.Loading.On, Is.True);
+            Assert.That(model.Locomotion.Loading.Placed, Is.GreaterThan(0.9), "the gun before him where his hands load it");
+            Assert.That(model.Locomotion.HoldWeight, Is.EqualTo(1.0), "his hands have it all the time");
             Assert.That(model.Kit, Is.Null, "built on the first heal");
             model.PlayHeal(true);
             yield return Frames(30);
