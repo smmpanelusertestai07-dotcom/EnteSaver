@@ -215,17 +215,14 @@ namespace WolfArena.UI
             return true;
         }
 
+        /// <summary>_pick_sides: page 2's two names, the player's own side first (its bar is the blue one on every phone, the other's is
+        /// orange). Not as Godot, which calls a custom room's sides BLUE and ORANGE: a player of its orange side read ORANGE on the
+        /// blue bar. Here a room's match takes the names every online match has.</summary>
         string[] PickSides()
         {
             var tm = team && game != null ? game.TeamMatch : new GDict();
             bool swap = game != null && game.Online && !AmHost();
             int side = Server != null ? Server.Side : -1;      // (the match server's seat: its team_match has no roster)
-            if (roomMatch)
-            {
-                if (team && side >= 0) return ResultsRules.OwnFirst(ResultsRules.TEAM_NAMES, side);
-                long mine = Services.TryGet<Cloud>(out var c) && c != null ? GV.Int(c.RoomAgain.Get("team", -1L)) : -1L;
-                return ResultsRules.RoomSides(mine, tm, swap);
-            }
             var pair = ResultsRules.SideNames(SeedValue());
             return side >= 0 ? ResultsRules.OwnFirst(pair, side) : ResultsRules.SidesFor(pair, tm, swap);
         }
@@ -455,7 +452,7 @@ namespace WolfArena.UI
                     {
                         ResultsRules.Kda(GV.Int(e.Get("kills", 0L)), GV.Int(e.Get("deaths", 0L)), GV.Int(e.Get("assists", 0L))),
                         ResultsRules.Fmt(GV.Float(e.Get("damage", 0L)), "%d"), ResultsRules.Fmt(GV.Float(e.Get("headshots", 0L)), "%d"),
-                        ResultsRules.Fmt(GV.Float(e.Get("accuracy", 0L)), "%d%%"), ResultsRules.Fmt(t0, "time"), ResultsRules.Fmt(GV.Float(e.Get("hp", 0L)), "%d"),
+                        ResultsRules.Accuracy(e), ResultsRules.Fmt(t0, "time"), ResultsRules.Fmt(GV.Float(e.Get("hp", 0L)), "%d"),
                     }, false));
             }
         }
@@ -614,7 +611,7 @@ namespace WolfArena.UI
                     var vals = new[]
                     {
                         ResultsRules.Kda(GV.Int(d.Get("kills", 0L)), GV.Int(d.Get("deaths", 0L)), GV.Int(d.Get("assists", 0L))), GV.Int(d.Get("damage", 0L)).ToString(),
-                        GV.Int(d.Get("knocks", 0L)).ToString(), GV.Int(d.Get("revives", 0L)).ToString(), GV.Int(d.Get("headshots", 0L)).ToString(), GV.Int(d.Get("accuracy", 0L)) + "%",
+                        GV.Int(d.Get("knocks", 0L)).ToString(), GV.Int(d.Get("revives", 0L)).ToString(), GV.Int(d.Get("headshots", 0L)).ToString(), ResultsRules.Accuracy(d),
                     };
                     Color bas = mine ? new Color(0f, 0.32f, 0.55f, 0.92f) : new Color(0.36f, 0.15f, 0.06f, 0.9f);
                     if (me) bas = new Color(0.02f, 0.42f, 0.68f, 0.96f);

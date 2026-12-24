@@ -2403,7 +2403,8 @@ namespace WolfArena.Game.Online
         /// [{name, me, alive, hp, kills, damage, headshots, accuracy, rounds, weapon, deaths}] and team_arena.gd's keys: the
         /// player first, then the player's team, then the others: what this phone was told (damage and headshots its own
         /// only) until the room's RESULT is in, then the room's kills, deaths, damage, headshots and leavers for every
-        /// fighter (RoomRow: team_arena_net.gd's tables from the "fin" numbers, the same on every phone); accuracy its own.
+        /// fighter (RoomRow: team_arena_net.gd's tables from the "fin" numbers, the same on every phone); accuracy only in its own
+        /// row (nobody tells it anyone else's shots: the results say "-").
         /// And "id": the account behind another player's row where it is known (KnownIdOf, "" else and on the own).
         public IReadOnlyList<GDict> ScoreboardRows()
         {
@@ -2425,19 +2426,21 @@ namespace WolfArena.Game.Online
                     bool room = RoomRow(f.Slot, out MatchResultPlayer rp);
                     bool left = (v.TryGetPlayer(f.Slot, out MatchRosterPlayer p) && (p.Flags & RosterFlags.Left) != 0)
                         || (room && (rp.Flags & ResultFlags.Left) != 0);
-                    rows.Add(new GDict
+                    var row = new GDict
                     {
                         { "name", f.DisplayName }, { "me", me }, { "alive", f.Alive }, { "hp", f.Alive ? GMath.Roundi(f.Hp) : 0L },
                         { "hp_max", (double)f.HpMax }, { "kills", room ? (long)rp.Kills : (long)v.Kills(f.Slot) },
                         { "damage", room ? (long)rp.Damage : (me ? GMath.Roundi(v.MyDamage) : 0L) },
                         { "headshots", room ? (long)rp.Headshots : (me ? (long)headshots : 0L) },
-                        { "accuracy", me && shots > 0 ? GMath.Roundi((double)shotHits / shots * 100.0) : 0L },
                         { "rounds", (long)(team >= 0 ? v.Score(team) : 0) }, { "weapon", g != null ? g.Name : "" },
                         { "deaths", room ? (long)rp.Deaths : (long)v.Deaths(f.Slot) }, { "team", (long)team }, { "ally", ally },
                         { "slot", (long)f.Slot }, { "id", me ? "" : KnownIdOf(f.Slot) },
                         { "status", left ? "left" : (!f.Alive ? "out" : (f.Knocked ? "knocked" : "up")) },
                         { "knocks", (long)knocksOf[f.Slot] }, { "revives", (long)revivesOf[f.Slot] }, { "bot", false },
-                    });
+                    };
+                    if (me)
+                        row["accuracy"] = shots > 0 ? GMath.Roundi((double)shotHits / shots * 100.0) : 0L;
+                    rows.Add(row);
                 }
             }
             return rows;

@@ -145,9 +145,8 @@ namespace WolfArena.UI.Tests
             Assert.That(ResultsRules.SidesFor(pair, new GDict(), true), Is.EqualTo(new[] { "B", "A" }));
             var tm = new GDict { { "my_slot", 2L }, { "roster", new List<object> { new GDict { { "slot", 0L }, { "team", 0L } }, new GDict { { "slot", 2L }, { "team", 1L } } } } };
             Assert.That(ResultsRules.SidesFor(pair, tm, false), Is.EqualTo(new[] { "B", "A" }), "team 1 takes the second name, its own side first");
-            Assert.That(ResultsRules.RoomSides(0, new GDict(), false), Is.EqualTo(new[] { "BLUE", "ORANGE" }));
-            Assert.That(ResultsRules.RoomSides(1, new GDict(), false), Is.EqualTo(new[] { "ORANGE", "BLUE" }));
-            Assert.That(ResultsRules.RoomSides(-1, new GDict(), true), Is.EqualTo(new[] { "ORANGE", "BLUE" }));
+            Assert.That(ResultsRules.OwnFirst(pair, 0), Is.EqualTo(new[] { "A", "B" }), "the match server's seat says the side");
+            Assert.That(ResultsRules.OwnFirst(pair, 1), Is.EqualTo(new[] { "B", "A" }));
         }
 
         [Test]
@@ -311,6 +310,20 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void AnAccuracyNobodyToldThisPhoneIsADash()
+        {
+            var foe = new GDict { { "me", false }, { "name", "Viper" }, { "kills", 1L }, { "deaths", 3L }, { "damage", 200L } };
+            var s = Open(Result(true), () => new[] { new GDict { { "me", true }, { "name", "NEO WOLF 7" } }, foe });
+            s.ShowPage(2);
+            Assert.That(TextOf(s.Q<VisualElement>("YourRow"), "Value_ACCURACY"), Is.EqualTo("42%"));
+            Assert.That(TextOf(s.Q<VisualElement>("EnemyRow"), "Value_ACCURACY"), Is.EqualTo("-"), "not 0 %: he may have hit with every shot");
+            foe["accuracy"] = 0L;
+            var known = Open(Result(true), () => new[] { foe });
+            known.ShowPage(2);
+            Assert.That(TextOf(known.Q<VisualElement>("EnemyRow"), "Value_ACCURACY"), Is.EqualTo("0%"), "known: he hit with none");
+        }
+
+        [Test]
         public void WithoutAScoreboardOnlyTheOwnRow()
         {
             var s = Open(Result(true));
@@ -338,6 +351,7 @@ namespace WolfArena.UI.Tests
             Assert.That(TextOf(row0, "Name"), Is.EqualTo("ME"));
             Assert.That(TextOf(row0, "Value_0"), Is.EqualTo("2/1/1"));
             Assert.That(TextOf(row0, "Value_5"), Is.EqualTo("50%"));
+            Assert.That(TextOf(s.Q<VisualElement>("TeamRow_2"), "Value_5"), Is.EqualTo("-"), "an accuracy nobody told this phone");
             Assert.That(s.Q<VisualElement>("TeamTable_0").Q<VisualElement>("TeamRow_1"), Is.Not.Null, "the ally in the player's team");
             Assert.That(s.Q<VisualElement>("TeamTable_1").Q<VisualElement>("TeamRow_2"), Is.Not.Null);
             Assert.That(s.Q<VisualElement>("TeamTable_1").Q<VisualElement>("LeftMark"), Is.Not.Null, "a player who left");
@@ -420,7 +434,8 @@ namespace WolfArena.UI.Tests
             Assert.That(s.RematchButton, Is.Null);
             Assert.That(s.LobbyButton.name, Is.EqualTo("BackToRoom"));
             Assert.That(s.LobbyButton.text, Is.EqualTo("BACK TO ROOM"));
-            Assert.That(s.Sides, Is.EqualTo(new[] { "BLUE", "ORANGE" }), "the room's own side names");
+            Assert.That(s.Sides, Is.EqualTo(ResultsRules.SideNames(ResultsRules.SeedOf(Result(true)))), "the two names every match has");
+            Assert.That(s.Sides, Has.None.EqualTo("BLUE").And.None.EqualTo("ORANGE"), "no colour words: the player's own bar is the blue one");
             s.ShowPage(2);
             s.LobbyButton.EmitPressed();
             Assert.That(flow.Count("goto_lobby"), Is.EqualTo(1));

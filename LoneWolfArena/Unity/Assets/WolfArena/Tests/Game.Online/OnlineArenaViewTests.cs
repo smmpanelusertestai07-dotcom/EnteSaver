@@ -1045,6 +1045,8 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(r.Get("hits"), Is.EqualTo(2L));
             Assert.That(r.Get("accuracy"), Is.EqualTo(40.0), "the results' ACCURACY");
             Assert.That(arena.ScoreboardRows()[0].Get("accuracy"), Is.EqualTo(40L), "and the table's");
+            for (int i = 1; i < arena.ScoreboardRows().Count; i++)
+                Assert.That(arena.ScoreboardRows()[i].Has("accuracy"), Is.False, "nobody tells this phone how often the others hit");
         }
 
         static int[] Things() => new[]
