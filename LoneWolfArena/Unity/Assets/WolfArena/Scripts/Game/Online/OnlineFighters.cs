@@ -25,7 +25,7 @@
 //                   (every 0.3 s of a run's pace standing, 0.5 s lower; none under 1.4 m/s), a run's loud (1 dB, heard to
 //                   48 m) and showing it (on_footstep: OnlineArenaView.Footstep), a walk's or a crouch's only close by
 //                   (-11 dB, to 16 m); a jump of more than 4 m or a move the room made is no step
-//   the outline     arena.gd apply_outlines on main (always on, no setting): every enemy outlined, never a teammate
+//   the outline     arena.gd apply_outlines on main: every enemy is told so, never a teammate (the line: CharacterModel.Line.cs)
 //                   (team_arena.gd is_enemy: another team; the 1 vs 1's: anyone but the player). TODO(brain): the brain
 //                   lane's ApplyOutlines / IsEnemy is the rule; this follows it until there is one to call.
 //   the glow        arena.gd apply_graphics: set_glow from MEDIUM up (graphics >= 1), again when the settings change.
@@ -1053,7 +1053,7 @@ namespace WolfArena.Game.Online
                 view.Model = p.Model;
         }
 
-        // apply_outlines: an enemy's outline (every fighter, the dead too), never a teammate's or the player's own
+        // apply_outlines: whose side each is on (CharacterModel.Line.cs gives an enemy his line while he is up, near and not watched)
         static void Outline(MatchView view, Puppet p, int slot)
         {
             bool enemy = slot != view.Slot && (!view.TeamMode || view.TeamOf(slot) != view.Team);

@@ -52,7 +52,7 @@ namespace WolfArena.Save
         public const bool TEAMS_ONLINE = true;
         /// A match is first to ROUNDS_TO_WIN rounds; a custom room sets its own (RoundsToWin).
         public const int ROUNDS_TO_WIN = 5;
-        public const int SETTINGS_VERSION = 12;
+        public const int SETTINGS_VERSION = 13;
 
         /// game.gd DEFAULT_SETTINGS, in its order (a new install's settings; Settings starts as a copy of these).
         /// Ints are long, as Godot's.
@@ -113,21 +113,24 @@ namespace WolfArena.Save
             "gunshot_alerts", true,        // GUNSHOT ALERTS: marks toward unseen shooters within 60 m (HUD)
             "kill_badges", true,           // KILL STREAK BADGES: the elimination badge and streak words (HUD)
             "damage_numbers", true,        // DAMAGE NUMBERS (fixed on until v8; INFORMATION's one hit switch since v12)
-            "dynamic_crosshair", true);    // CROSSHAIR DYNAMIC (widens with the spread) / FIXED (fixed on until v8)
-            // (v12, 1.14: the hit marker, its colours and ring style, the hit sound, the number style and colours, the
-            // damage direction and the enemy outline are one fixed look, HudHits and the outline's red: no settings.
-            // REMOVED_V12 names the keys they had.) [sp-release]
+            "dynamic_crosshair", true,     // CROSSHAIR DYNAMIC (widens with the spread) / FIXED (fixed on until v8)
+            // (v12, 1.14: the hit marker, its colours and ring style, the hit sound, the number style and colours and the
+            // damage direction are one fixed look, HudHits: no settings. REMOVED_V12 names the keys they had.) [sp-release]
+            // v13, this game's own rows (not in game.gd 1.14, which had dropped the first)
+            "enemy_outline", true);        // ENEMY OUTLINE: the thin line round enemies in sight (CharacterModel.Line.cs)
         /// Round 8's on / off settings (checked like BOOL_SETTINGS).
         public static readonly ReadOnlyCollection<string> BOOL_SETTINGS_R8 = Array.AsReadOnly(new[] {
-            "wall_quick", "gunshot_alerts", "kill_badges", "damage_numbers", "dynamic_crosshair", "practice", "duel" });
+            "wall_quick", "gunshot_alerts", "kill_badges", "damage_numbers", "dynamic_crosshair", "practice", "duel",
+            "enemy_outline" });
         /// game.gd REMOVED_V12: the settings of 1.13's HIT FEEDBACK page (v11) that v12 drops: the look they chose is
         /// fixed now, as their defaults were (the X alone, white, a headshot yellow, a kill red; FLOAT numbers, yellow, a
-        /// headshot's red; the hit sound, the damage direction and the red enemy outline on). An older file's values are
+        /// headshot's red; the hit sound and the damage direction on; the outline's colour is one too, its switch is back in
+        /// v13 and an older file's choice counts). An older file's values are
         /// dropped at the load, whatever they were (MigrateSettings); game.gd's merge drops any key it does not know in
         /// any case, so a newer or hand-edited file cannot bring one back, and LoadSettings never keeps one as an
         /// unknown key (PLAN 2.5c keeps the keys of a newer game, not the ones an older version left). [sp-release]
         public static readonly ReadOnlyCollection<string> REMOVED_V12 = Array.AsReadOnly(new[] {
-            "hit_ring", "enemy_outline", "outline_color", "hit_marker", "hit_marker_color", "headshot_color",
+            "hit_ring", "outline_color", "hit_marker", "hit_marker_color", "headshot_color",
             "hit_sound", "damage_color", "damage_style", "damage_direction" });
         /// The values of the setting challenges_from (SettingsOnline shows them in this order).
         public const long CHALLENGES_EVERYONE = 0;
@@ -1300,9 +1303,9 @@ namespace WolfArena.Save
             }
             if (version < 12)
             {
-                // v12 (1.14): the hit feedback is one fixed look, HIT FEEDBACK's defaults (HudHits, the red enemy
-                // outline): its settings go, whatever a player had picked (the merge would drop them anyway; named here
-                // so that none of them is ever read again). DAMAGE NUMBERS stays. (game.gd 1.14 _migrate_settings)
+                // v12 (1.14): the hit feedback is one fixed look, HIT FEEDBACK's defaults (HudHits): its settings go,
+                // whatever a player had picked (the merge would drop them anyway; named here so that none of them is ever
+                // read again). DAMAGE NUMBERS stays, and since v13 the ENEMY OUTLINE's switch. (game.gd 1.14 _migrate_settings)
                 foreach (string k in REMOVED_V12)
                     saved.Erase(k);
             }

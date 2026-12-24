@@ -7,10 +7,10 @@
 // surfaces' materials (Character.shader) are _fix_materials' (rim 0.25 / tint 0.6, a roughness
 // under 0.35 made 0.55, the hair's HAIR_SPECULAR, the ROOKIE tee's TEE_GROW_M; MASK and BLEND made alpha scissor 0.45
 // and two-sided) or the body's own (no rim; its ORM, normal and glow maps), one set per look and state (outlined, glow)
-// shared by every model in it. In a match each fighter has an edge light in his side's colour (Side, EdgeCover: Unity only).
-// Outlined (set_outline), every surface writes OUTLINE_STENCIL and the skin and outfit
+// shared by every model in it. In a match one's own side has an edge light in its colour (Side, EdgeCover: Unity only).
+// Outlined (CharacterModel.Line.cs says when), every surface writes OUTLINE_STENCIL and the skin and outfit
 // surfaces (outline_mesh_ok, opaque) are drawn again with the one shared outline material (CharacterOutline.shader,
-// its colour the setting outline_color). The glow (set_glow: graphics MEDIUM and up) lights a body's glow map, loaded
+// OUTLINE_COLOR). The glow (set_glow: graphics MEDIUM and up) lights a body's glow map, loaded
 // the first time it is lit.
 // A far fighter's simpler meshes: CharacterModel.Detail.cs.
 // Not ported: the wolf's skins (_apply_skins: his textures on his pieces of character.glb, only worn when NIGHT ALPHA's
@@ -39,16 +39,12 @@ namespace WolfArena.Game
         public const float RIM = 0.25f;                 // _fix_materials: rim (rim_enabled)
         public const float RIM_TINT = 0.6f;
         public const float TEE_GROW_M = 0.006f;         // the ROOKIE tee's grow
-        public const float OUTLINE_PX = 2f;             // the hull's width on screen (pixels of a 720 high view)
-        public const float OUTLINE_LOW_PX = 3f;         // the same on LOW, whose picture is drawn smaller and has no smooth edges
 
-        // The edge light of a match (Character.shader CharacterEdge): the sides' colours (sRGB: danger is vermilion, one's own
-        // side teal), how much of a fighter's rim it takes near and far, and from where to where it grows (m).
-        public static readonly Color EDGE_ENEMY = new Color(0xE8 / 255f, 0x45 / 255f, 0x2C / 255f);
+        // The edge light of a match (Character.shader CharacterEdge), on one's own side alone: its colour (sRGB: teal), how much of
+        // a fighter's rim it takes near and far, and from where to where it grows (m).
         public static readonly Color EDGE_OWN = new Color(0x0F / 255f, 0xA6 / 255f, 0x9B / 255f);
         public const float EDGE_NEAR = 0.25f, EDGE_FAR = 0.6f;
         public const float EDGE_FROM_M = 5f, EDGE_TO_M = 25f;
-        const float OutlineGrowM = 0.004f;              // the outline shader's grow_m
         /// <summary>OUTLINE_SKIP: meshes that never carry the hull (they still write the stencil).</summary>
         public static readonly string[] OutlineSkip = { "Eyes", "Eyebrows", "Eyelashes", "Hair", "Teeth", "Tongue" };
 
@@ -102,7 +98,7 @@ namespace WolfArena.Game
             public bool Hull;                           // outlined, the skin and outfit drawn again (an outfit: its last submesh)
             public Material[] Sources;                  // an outfit's surfaces: the GLB's materials
             public int[] Groups;
-            public readonly Material[][] Sets = new Material[6][];         // by side (FighterSide) x 2, glowing + 1
+            public readonly Material[][] Sets = new Material[8][];         // by side (FighterSide; 3: an enemy with the line) x 2, glowing + 1
             // a body's material, as Godot imports its GLB
             public Color Color = Color.white;
             public Texture2D Albedo, Normal, Orm, Glow;
@@ -124,11 +120,8 @@ namespace WolfArena.Game
         Look bodyLook;              // bundle_body: the body worn (null: the model wears an outfit of character.glb)
         bool glow;
 
-        /// <summary>Whose side he is on (SetOutline): the edge light's colour, and the outline on the other side's.</summary>
+        /// <summary>Whose side he is on (SetOutline): the edge light on one's own, the line round the other's (Outlined).</summary>
         public FighterSide Side { get; private set; }
-
-        /// <summary>outlined: the enemy outline is on (set_outline).</summary>
-        public bool Outlined => Side == FighterSide.Enemy;
 
         /// <summary>Whether the outfit's glow is lit (set_glow).</summary>
         public bool Glowing => glow;
@@ -179,14 +172,17 @@ namespace WolfArena.Game
 
         void ApplyMaterials()
         {
-            if (body != null && look != null)
-                body.sharedMaterials = MaterialsOf(look, Side, glow);
+            if (body == null || look == null)
+                return;
+            if (Side == FighterSide.Enemy)
+                MaterialsOf(look, Side, !line, glow);                   // (his other set is made now: not in the fight, when the line goes or comes)
+            body.sharedMaterials = MaterialsOf(look, Side, line, glow);
         }
 
         /// <summary>
-        /// set_outline(on): the enemy outline (arena.gd apply_outlines: on the other side's fighters): every surface writes
-        /// the stencil, the skin and outfit carry the hull (the gun and the kit stay plain). A match tells every fighter, so
-        /// off means one's own side here: the edge light's colour follows.
+        /// set_outline(on): whether he is on the other side (arena.gd apply_outlines). A match tells every fighter, so off means
+        /// one's own side here: the edge light is on. An enemy may carry the line (LineNow): then every surface writes the
+        /// stencil, and the skin and the outfit carry the hull (the gun and the kit stay plain).
         /// </summary>
         public void SetOutline(bool on)
         {
@@ -194,6 +190,7 @@ namespace WolfArena.Game
             if (side == Side)
                 return;
             Side = side;
+            line = LineNow();
             ApplyMaterials();
         }
 
@@ -229,20 +226,7 @@ namespace WolfArena.Game
                 || mesh.StartsWith(BodyPrefix, StringComparison.Ordinal);
         }
 
-        /// <summary>The outline's colour for every enemy (set_outline_color: an index into OUTLINE_COLORS).</summary>
-        public static void SetOutlineColor(int i)
-        {
-            if (outlineMaterial != null)
-            {
-                GColor c = OutlineColor(i);
-                outlineMaterial.SetVector("_Color", new Vector4(c.r, c.g, c.b, c.a));
-            }
-        }
-
-        /// <summary>outline_color(i): OUTLINE_COLORS[i], clamped into the table.</summary>
-        public static GColor OutlineColor(int i) => SaveTables.OUTLINE_COLORS[Math.Min(Math.Max(i, 0), SaveTables.OUTLINE_COLORS.Count - 1)];
-
-        /// <summary>outline_material(): the one hull material of every enemy, made with the setting's colour.</summary>
+        /// <summary>outline_material(): the one hull material of every enemy.</summary>
         public static Material OutlineMaterial()
         {
             if (outlineMaterial == null)
@@ -250,20 +234,20 @@ namespace WolfArena.Game
                 outlineMaterial = new Material(MapMaterials.LoadShader(OutlineShader)) { name = "Character Outline" };
                 outlineMaterial.SetFloat("_WidthPx", OUTLINE_PX);
                 outlineMaterial.SetFloat("_WidthLowPx", OUTLINE_LOW_PX);
-                outlineMaterial.SetFloat("_GrowM", OutlineGrowM);
-                SetOutlineColor((int)Player.Setting("outline_color", 0.0));
+                outlineMaterial.SetFloat("_GrowM", 0f);
+                outlineMaterial.SetVector("_Color", OUTLINE_COLOR);
+                outlineMaterial.renderQueue = OUTLINE_QUEUE;
             }
             return outlineMaterial;
         }
 
         // a look's materials in a state, made once (the hull's last: an outfit's hull submesh, or a body's one surface
         // drawn again)
-        static Material[] MaterialsOf(Look l, FighterSide side, bool glow)
+        static Material[] MaterialsOf(Look l, FighterSide side, bool outlined, bool glow)
         {
-            bool outlined = side == FighterSide.Enemy;
             bool hull = outlined && l.Hull;
             bool lit = glow && l.GlowMap != null;
-            int k = (int)side * 2 + (lit ? 1 : 0);
+            int k = ((int)side + (outlined ? 1 : 0)) * 2 + (lit ? 1 : 0);
             if (Alive(l.Sets[k]))
                 return l.Sets[k];
             var set = new Material[l.Surfaces + (hull ? 1 : 0)];
@@ -278,16 +262,12 @@ namespace WolfArena.Game
             return set;
         }
 
-        // a side's edge light on a surface; none while nobody has said whose side he is on
+        // the edge light on a surface: one's own side's; an enemy has none (the line is all that marks him), nor has a man in the lobby
         static void SetEdge(Material m, FighterSide side)
         {
-            Vector3 c = Vector3.zero;
-            if (side != FighterSide.None)
-            {
-                Color edge = side == FighterSide.Enemy ? EDGE_ENEMY : EDGE_OWN;
-                c = MapLook.SrgbToLinear(new Vector3(edge.r, edge.g, edge.b));
-            }
-            m.SetVector("_Edge", new Vector4(c.x, c.y, c.z, side != FighterSide.None ? 1f : 0f));
+            bool own = side == FighterSide.Own;
+            Vector3 c = own ? MapLook.SrgbToLinear(new Vector3(EDGE_OWN.r, EDGE_OWN.g, EDGE_OWN.b)) : Vector3.zero;
+            m.SetVector("_Edge", new Vector4(c.x, c.y, c.z, own ? 1f : 0f));
             m.SetVector("_EdgeShape", new Vector4(EDGE_NEAR, EDGE_FAR, EDGE_FROM_M, 1f / (EDGE_TO_M - EDGE_FROM_M)));
         }
 
