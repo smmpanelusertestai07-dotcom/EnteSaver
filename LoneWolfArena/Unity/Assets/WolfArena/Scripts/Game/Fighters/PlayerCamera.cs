@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using WolfArena.Core.Rules.Combat;
 
 namespace WolfArena.Game
 {
@@ -11,7 +12,7 @@ namespace WolfArena.Game
     /// and CAM_RAISE up in the view's own axes, "so the crosshair's ray passes clear of the own body and the head sits
     /// below and left of the crosshair, never on it", and the camera hangs the spring's length behind that: CAM_DIST
     /// (x 0.9 prone), ADS_DIST aiming down a sight (the pivot then ADS_PIVOT), SCOPE_DIST through a sniper scope (first
-    /// person: no pivot). Godot's fov is vertical, as Unity's: FOV_HIP, eased to the gun's ads_fov while aiming.
+    /// person: no pivot). Godot's fov is vertical, as Unity's: HipFov, eased to the gun's ads_fov while aiming (SightFov).
     /// The pull-in: "a sphere this big (CAM_RADIUS) is swept from the head to the pivot (a container at the right
     /// side, a low roof) and the spring arm sweeps it behind (a wall at the back), against the map and the deployed
     /// walls (CAM_MASK: Layers.CamMask), so the view never cuts into a wall". Both sweeps are Godot's cast_motion
@@ -34,7 +35,8 @@ namespace WolfArena.Game
         public const float CAM_RADIUS = 0.18f;     // the sphere both sweeps move (spring.shape, _cam_query.shape)
         public const float HEAD_CLEAR = 0.45f;     // nearer than this to the head the own model is hidden
         public const float ADS_DIST = 1.5f;
-        public const float FOV_HIP = 68f;
+        public const float FOV_HIP = 60f;          // the view from the hip, degrees high: a fighter stands 1.168 times as tall ...
+        public const float FOV_HIP_OLD = 68f;      // ... as in the Godot game's (Feel.OldView)
         public const float PITCH_MIN = -70f;       // degrees
         public const float PITCH_MAX = 62f;
         public const float NEAR = 0.06f;           // _build_camera: camera.near, camera.far
@@ -47,6 +49,23 @@ namespace WolfArena.Game
         /// <summary>The pivot from the hip: CAM_SHOULDER right, CAM_RAISE up (Godot space).</summary>
         public static readonly Vector3 HIP_PIVOT = new Vector3(CAM_SHOULDER, CAM_RAISE, 0f);
 
+        /// <summary>The view from the hip now, degrees high (Feel.OldView: the Godot game's).</summary>
+        public static double HipFov => Feel.OldView ? FOV_HIP_OLD : FOV_HIP;
+
+        /// <summary>
+        /// The view through a sight whose gun's table says `table` degrees. The tables (Weapons, OnlineGuns: ads_fov) stand for
+        /// a hip's view of FOV_HIP_OLD; every view goes narrower by the same share of the picture (its half's tangent x
+        /// tan(HipFov / 2) / tan(FOV_HIP_OLD / 2)), so that a sight zooms as much against the hip as it ever did. The hip's
+        /// own 68 gives HipFov.
+        /// </summary>
+        public static double SightFov(double table) => Feel.OldView ? table
+            : 2.0 * Math.Atan(Math.Tan(FOV_HIP * DegToRad * 0.5) / Math.Tan(FOV_HIP_OLD * DegToRad * 0.5) * Math.Tan(table * DegToRad * 0.5)) / DegToRad;
+
+        // How fast the rig's height goes to a new stance's eyes and the view to a sight's, 1/s (exponential). The shot leaves
+        // from the stance's own height at once, so the sooner the picture is there the truer the crosshair.
+        const double CAM_Y_RATE = 22.0, CAM_Y_RATE_OLD = 10.0;
+        const double FOV_RATE = 22.0, FOV_RATE_OLD = 14.0;
+
         // cast_motion's search (godot_space_3d.cpp): this many steps toward the first contact ("steps should be
         // customizable..", 8 in Godot 4.7.2)
         const int CastSteps = 8;
@@ -56,7 +75,7 @@ namespace WolfArena.Game
         float springLength = CAM_DIST;             // spring.spring_length (a float property, as spring.position)
         float hitLength = CAM_DIST;                // where the spring arm's last sweep hung the camera (get_hit_length())
         Vector3 pivot = HIP_PIVOT;                 // spring.position (Godot space)
-        double fov = FOV_HIP;                      // _fov
+        double fov = HipFov;                       // _fov
         bool hiddenClose;                          // _hidden_close
         Vector3 rigPosition;                       // rig.global_position
         Vector3 springOrigin;                      // the spring arm's place and its +Z (Godot's; Unity's back) as the
@@ -73,8 +92,11 @@ namespace WolfArena.Game
         /// </summary>
         public bool Scoped;
 
-        /// <summary>The gun in hand's ads_fov, which the view eases to while aiming (the player sets it with each weapon).</summary>
-        public float AdsFov = FOV_HIP;
+        /// <summary>
+        /// The view through the gun in hand's sight (SightFov of its ads_fov), which the view eases to while aiming (the player
+        /// sets it with each weapon).
+        /// </summary>
+        public float AdsFov = (float)HipFov;
 
         /// <summary>
         /// The recoil's pitch on the view (radians, up), added after the aim's clamp as player.gd's pitch_node takes it:
@@ -96,7 +118,7 @@ namespace WolfArena.Game
         public PlayerCamera(Camera camera)
         {
             Camera = camera;
-            camera.fieldOfView = FOV_HIP;
+            camera.fieldOfView = (float)HipFov;
             camera.nearClipPlane = NEAR;
             camera.farClipPlane = FAR;
         }
@@ -180,7 +202,7 @@ namespace WolfArena.Game
 
         /// <summary>
         /// One frame of player.gd _process for the living player's own camera: _cam_y, the spring's length and the
-        /// field of view ease toward their targets (1 - exp(-rate delta): 10, 12 or 30 in the scope, 14), the rig takes
+        /// field of view ease toward their targets (1 - exp(-rate delta): CAM_Y_RATE, 12 or 30 in the scope, FOV_RATE), the rig takes
         /// the drawn feet (`camYTarget` up: the eye height + 0.02), the view turns by `yaw` and `pitch` (the aim and the
         /// free look's offset), the pivot is swept from the head (a wall pulls it in at once, it eases back out), and the
         /// camera hangs where the spring arm's last sweep put it. `delta` 0 places it without easing.
@@ -190,13 +212,13 @@ namespace WolfArena.Game
             if (FollowOut(drawnFeet, camYTarget, prone, ads, delta))
                 return;                            // eliminated or won: PlayerCamera.Out.cs
             // lerpf in doubles, as GDScript's; the spring's length and the pivot keep Godot's float properties
-            camY += (camYTarget - camY) * (1.0 - Math.Exp(-10.0 * delta));
+            camY += (camYTarget - camY) * (1.0 - Math.Exp(-(Feel.OldView ? CAM_Y_RATE_OLD : CAM_Y_RATE) * delta));
             rigPosition = drawnFeet + Vector3.up * (float)camY;
             var view = ViewRotation(yaw, pitch, PitchAdd);
             bool scoped = Scoped;
             double rate = 1.0 - Math.Exp(-(scoped ? 30.0 : 12.0) * delta);
             springLength = (float)(springLength + (SpringFor(prone, ads, scoped) - springLength) * rate);
-            fov += ((ads ? AdsFov : FOV_HIP) - fov) * (1.0 - Math.Exp(-14.0 * delta));
+            fov += ((ads ? AdsFov : HipFov) - fov) * (1.0 - Math.Exp(-(Feel.OldView ? FOV_RATE_OLD : FOV_RATE) * delta));
             Camera.fieldOfView = (float)fov;
             // Keep the step to the pivot out of walls (the right side against a container, a low roof): the spring
             // arm only guards the line behind the pivot, not the step to it.

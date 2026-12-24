@@ -474,7 +474,7 @@ namespace WolfArena.Game.Online
         {
             double rate = Player.LookDegPerPx(viewHeight, Player.Setting(Player.SensKey(Gun.Sight, ads), Player.SENS_GENERAL_DEFAULT));
             if (ads && ViewCamera != null)
-                rate *= Math.Tan(ViewCamera.fieldOfView * Deg * 0.5) / Math.Tan(PlayerCamera.FOV_HIP * Deg * 0.5);
+                rate *= Math.Tan(ViewCamera.fieldOfView * Deg * 0.5) / Math.Tan(PlayerCamera.HipFov * Deg * 0.5);
             return rate;
         }
 
