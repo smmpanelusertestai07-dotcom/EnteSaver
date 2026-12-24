@@ -301,6 +301,53 @@ namespace WolfArena.Game.Tests
             Assert.That(near, Is.GreaterThan(17f), said);
         }
 
+        /// <summary>
+        /// He goes down, and comes up again, out of any step of a walk in the crouch and of a run, whichever way he goes: no
+        /// picture throws a foot or a knee farther than the steps of the run themselves.
+        /// </summary>
+        [Test]
+        public void OutOfAnyStepNoFootIsThrownOnTheWayToTheFloorAndUpFromIt([Values(Stance.Crouch, Stance.Stand)] Stance from,
+            [Values("down", "up")] string way, [Values(0, 90, 180, 270)] int to)
+        {
+            m.SetLoadout("weapon_ar");
+            float footMost = 0f, kneeMost = 0f;
+            string footAt = "", kneeAt = "";
+            var was = new Vector3[Joints.Length];
+            var dir = new Vector3(Mathf.Sin(to * Mathf.Deg2Rad), 0f, Mathf.Cos(to * Mathf.Deg2Rad));
+            for (int step = 0; step < 24; step++)
+            {
+                m.Revive();
+                stance = way == "down" ? from : Stance.Prone;
+                want = dir * (way != "down" ? 0.7f : from == Stance.Stand ? Run : 1.6f);
+                Frames(1.2 + step * 0.0334);
+                stance = way == "down" ? Stance.Prone : from;
+                want = dir * (way == "down" ? 0.7f : from == Stance.Stand ? Run : 1.6f);
+                Vector3 at = parent.transform.position;
+                for (int j = 6; j < Joints.Length; j++)
+                    was[j] = joints[j].position - at;
+                for (int i = 1; i <= 40; i++)
+                {
+                    Frame();
+                    at = parent.transform.position;
+                    for (int j = 6; j < Joints.Length; j++)
+                    {
+                        Vector3 p = joints[j].position - at;
+                        float d = Vector3.Distance(p, was[j]) * 100f;
+                        was[j] = p;
+                        string when = "step " + step + ", picture " + i + ", " + Joints[j];
+                        if (j < 8)
+                            Most(ref kneeMost, d, ref kneeAt, when);
+                        else
+                            Most(ref footMost, d, ref footAt, when);
+                    }
+                }
+            }
+            string said = string.Format(CultureInfo.InvariantCulture, "a knee {0:F1} cm ({1}), a foot {2:F1} cm ({3}) in one picture at most", kneeMost, kneeAt, footMost, footAt);
+            Debug.Log("WolfArena test: ANY STEP " + from + " " + way + ", " + to + " degrees: " + said);
+            Assert.That(kneeMost, Is.LessThan(from == Stance.Crouch ? 20f : 27f), said);
+            Assert.That(footMost, Is.LessThan(from == Stance.Crouch ? 23f : 27f), said);
+        }
+
         static void Most(ref float most, float now, ref string at, string when)
         {
             if (now <= most)

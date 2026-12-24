@@ -167,8 +167,8 @@ namespace WolfArena.Core.Rules.Character
         {
             CharacterAnimTree t = Tree;
             t.LocoPosition = loco;
-            // (standing, the crouch space only shows through a landing dip: its idle, bent knees)
-            t.CrouchPosition = crouchAmt > 0.02 ? loco : GVec2.ZERO;
+            // (standing, the crouch space only shows through a landing dip, and on the way to the floor: its idle, bent knees)
+            t.CrouchPosition = loco * (float)GunWork.Smooth(crouchAmt * 2.0);
             // (off the floor into a run: up from the way he lay, not over a crawl)
             if (lastStance == (int)Stance.Prone)
                 t.PronePosition = CharacterGait.GaitWeight(speed, Stance.Prone, RunAuthored);
