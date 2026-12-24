@@ -10,7 +10,8 @@ namespace WolfArena.UI
     /// (_modal_open)" turns the hero as it moves across ("a full turn in about one screen width of drag"), until it
     /// lifts; one at a time. The zone is the lobby's round the hero (Lobby.InDragZone), or WARDROBE's right of the items
     /// while it is open (WardrobeRules.InDragZone); [sp-lineup] in the group's line-up a narrow band round the hero
-    /// (Lobby.InDragZoneNow: "not over the members beside him"). The
+    /// (Lobby.InDragZoneNow: "not over the members beside him"); on PROFILE the room between its words and the name card, this
+    /// game's own (ProfileFigure). The
     /// mouse does the same in the editor (pointer MOUSE). Positions are Unity's (Input: y up from the bottom); the zone
     /// reads them as Godot's (y down from the top). Allocates nothing.
     /// </summary>
@@ -41,6 +42,7 @@ namespace WolfArena.UI
         /// pixels of a `vs` canvas, y down from the top.</summary>
         public static bool InZone(Lobby lobby, Vector2 p, Vector2 vs) =>
             Wardrobe.IsOpenOn(lobby) ? WardrobeRules.InDragZone(p, vs)
+            : ProfileFigure.Seen(lobby) ? ProfileFigure.InZone(p, vs)
             : lobby != null ? lobby.InDragZoneNow(p, vs) : Lobby.InDragZone(p, vs);     // [sp-lineup] the row's band
 
         /// <summary>
@@ -50,7 +52,7 @@ namespace WolfArena.UI
         /// </summary>
         public bool Down(Lobby lobby, int id, Vector2 screenPos, Vector2 vs)
         {
-            if (pointer != NONE || lobby == null || lobby.ModalOpen())
+            if (pointer != NONE || lobby == null || lobby.ModalOpen() && !ProfileFigure.Seen(lobby))
                 return false;
             // (Input's y goes up from the bottom; Godot's touch positions go down from the top)
             if (!InZone(lobby, new Vector2(screenPos.x, vs.y - screenPos.y), vs))
