@@ -1,9 +1,10 @@
-// Not in Godot (Tools/ported_from/gap_doors.txt): what this phone keeps about the account that plays on it, for the time the server
-// has not answered yet (a start without the net, the seconds before the first answer): whether it owns diamonds; and what it is asked
-// once: that its player is 18 or older (ServerApi.Adult.cs). One small file (KEPT_PATH: {id, diamonds, adult}) for one account:
-// another account on this phone starts from nothing, and DELETE MY DATA takes it along. It is read from the disk once and held; it is
-// written when something in it changes. The server's switches are never in it (a part may have been switched off since:
-// ServerApi.Config.cs SettingsKnown), nor any count or name.
+// Not in Godot (Tools/ported_from/gap_doors.txt): what this phone keeps about the account that plays on it. For the time the server has
+// not answered yet (a start without the net, the seconds before the first answer): whether it owns diamonds. And what was said on this
+// phone once: that its player is 18 or older (ServerApi.Adult.cs), and what it had bought when the recovery code's page was last
+// answered (ServerApi.CodeDue.cs). One small file (KEPT_PATH: {id, diamonds, adult, code_at, code_out}) for one account: another
+// account on this phone starts from nothing, and DELETE MY DATA takes it along. It is read from the disk once and held; it is written
+// when something in it changes. Never in it: the server's switches (a part may have been switched off since: ServerApi.Config.cs
+// SettingsKnown), how much the account has, its name and the recovery code.
 using System.Collections.Generic;
 using WolfArena.Core;
 
@@ -16,7 +17,10 @@ namespace WolfArena.Server
         internal const string KEPT_DIAMONDS = "diamonds";
         /// .. its player said that he is 18 or older, and the server took it (SayAdult).
         internal const string KEPT_ADULT = "adult";
-        static readonly string[] KEPT_KEYS = { KEPT_DIAMONDS, KEPT_ADULT };
+        /// .. the rupees it had bought in all when the recovery code's page was last answered (CodeAnswered), and that it stood before a
+        /// withdrawal.
+        internal const string KEPT_CODE_AT = "code_at", KEPT_CODE_OUT = "code_out";
+        static readonly string[] KEPT_KEYS = { KEPT_DIAMONDS, KEPT_ADULT, KEPT_CODE_AT, KEPT_CODE_OUT };
 
         GDict kept;                                  // the file as this run knows it (null: not read yet), and whose it is
         string keptOf = "";
@@ -42,6 +46,9 @@ namespace WolfArena.Server
         /// A mark kept of the account that plays now (false: not kept, or another account's).
         bool Kept(string key) => KeptRow().Get(key) is bool yes && yes;
 
+        /// A number kept of it (0: not kept, or no number).
+        long KeptNumber(string key) => CleanInt(KeptRow().Get(key), 0, BOUGHT_READ_MAX, 0);
+
         /// What is kept of the account that plays now: read once, then held (empty: nothing, or another account's; no key yet: nothing).
         GDict KeptRow()
         {
@@ -62,8 +69,21 @@ namespace WolfArena.Server
         /// full phone): held for this run.
         void Keep(string key, bool value)
         {
+            if (Kept(key) != value)
+                KeepRow(key, value);
+        }
+
+        /// The same for a number.
+        void Keep(string key, long value)
+        {
+            if (KeptNumber(key) != value)
+                KeepRow(key, value);
+        }
+
+        void KeepRow(string key, object value)
+        {
             GDict row = KeptRow();
-            if (keptOf == "" || !ReferenceEquals(row, kept) || Kept(key) == value)
+            if (keptOf == "" || !ReferenceEquals(row, kept))
                 return;
             if (!row.Has("id"))
             {

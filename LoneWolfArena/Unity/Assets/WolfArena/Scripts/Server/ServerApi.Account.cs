@@ -405,6 +405,7 @@ namespace WolfArena.Server
             if (n < 0 || n == Bought)
                 return;
             Bought = n;
+            boughtMs = clock.TicksMs;
             CoinsChanged?.Invoke(Coins);
         }
 
@@ -563,9 +564,11 @@ namespace WolfArena.Server
             return row.Has(NewRecoveryCode.OWED) || row.Has(NewRecoveryCode.SHOWN);
         }
 
-        /// I SAVED IT: the code leaves this phone (SavedRecovery), but for the word the server has not answered yet.
+        /// I SAVED IT: the code leaves this phone (SavedRecovery), but for the word the server has not answered yet. The coins bought by
+        /// now are safe with it: its page does not come for them (CodeAnswered).
         public void CodeWrittenDown()
         {
+            CodeAnswered(false);
             string owed = OwedCode(RecoveryRow(out string id));
             if (owed != "" && WriteRecovery("", id, NewRecoveryCode.OWED, owed, NewRecoveryCode.SHOWN, true))
                 AccountChanged?.Invoke();

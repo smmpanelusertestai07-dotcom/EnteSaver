@@ -267,7 +267,8 @@ namespace WolfArena.UI
         /// group, a search or a match): COINS RESTORED that its popup could not say (gone before the answer came, or a
         /// restore whose answer never came: the ledger showed it), then the WELCOME BONUS (once; never while a
         /// restore's outcome is not known: it may give that bonus back); before them, once a run, why no account is made for this
-        /// phone on this network (ServerApi.Crowded: FullNotice; not in Godot). The lobby calls it every frame while it is
+        /// phone on this network (ServerApi.Crowded: FullNotice), and after them the recovery code once coins were bought (CodeWaits:
+        /// CoinsCode; neither in Godot). The lobby calls it every frame while it is
         /// bare; nothing while the coins' frame has a page or popup open (lobby_bare: the lobby's frame's modal), so
         /// neither replaces an open COINS, PAY WITH UPI or WITHDRAW page. It allocates nothing when there is nothing
         /// to say.</summary>
@@ -275,7 +276,7 @@ namespace WolfArena.UI
         {
             ServerApi api = Api;
             bool refused = api != null && api.Crowded && !FullTold;
-            if (api == null || (!refused && api.Restored.IsEmpty() && api.BonusDue.IsEmpty()))
+            if (api == null || (!refused && api.Restored.IsEmpty() && api.BonusDue.IsEmpty() && !api.CodeWaits()))
                 return;
             IPopupFrame frame = CoinsFrame.For(host);
             if (frame.Modal != null)
@@ -292,8 +293,12 @@ namespace WolfArena.UI
                     CoinsAccount.ShowRestored(frame);
                 return;
             }
-            if (!api.RestorePending() && !busy)
+            if (api.RestorePending() || busy)
+                return;
+            if (!api.BonusDue.IsEmpty())
                 ShowBonus(frame);
+            else
+                CoinsCode.AfterPurchase(frame, frame.CloseModal);
         }
 
         static GradientTexture2D bonusGlow;

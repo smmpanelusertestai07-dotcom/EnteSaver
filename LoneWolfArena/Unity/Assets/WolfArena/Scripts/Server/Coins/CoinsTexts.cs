@@ -438,6 +438,13 @@ namespace WolfArena.Server
         /// to whoever sends it.
         public const string RECOVERY_WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. Show it to nobody: whoever has it can take them. "
             + NEVER_ASKED;
+        /// The code's page that opens by itself (UI's CoinsCode; not in Godot: gap_doors.txt THE RECOVERY CODE COMES BY ITSELF): its title,
+        /// its one line and what puts it off, and those of a player with no code on this phone, whom it offers a new one.
+        public const string CODE_TITLE = "YOUR RECOVERY CODE";
+        public const string CODE_SAFE = "COINS ARE SAFE ONLY WITH THIS CODE. WRITE IT DOWN.";
+        public const string CODE_LATER = "LATER";
+        public const string CODE_SAFE_YOURS = "COINS ARE SAFE ONLY WITH YOUR RECOVERY CODE.";
+        public const string CODE_HAVE = "I HAVE IT";
         /// Not Godot's words (gap_doors.txt), which speak of an old phone alone: the game installed again on the same phone starts a
         /// new account too.
         public const string RESTORE_LINE = "Had coins before, on another phone or before a reinstall? Type that recovery code here.";

@@ -1,8 +1,8 @@
 # The doors' lane (23 Dec: what the phone shows of the money parts before the server has spoken, and the words and questions around
 # them): "<path> <pin> <the file's last commit at the pin>", then what of it is touched here and where. The pin is main when the
 # lane began. The rest of each file is its own lane's (server.txt, gap_money.txt, gap_keep.txt).
-scripts/lobby_coins.gd e54f2ce2 45b75c41   _wallets (the line of an account that moved) and _account (the line at RESTORE COINS): Scripts/Server/Coins/CoinsTexts.cs MOVED_TEXT, CONTACT, RESTORE_LINE; restore_popup's text (RestoreText), a code's lines (NEVER_ASKED); the words of the COINS pages while no money part shows: CoinsTexts.Said. PillFx._on_full: Scripts/UI/Screens/Coins/CoinsPopups.cs FullNotice, BareLobby. _wallet_card's buttons and _send_withdraw (the question before them): CoinsPage.cs WalletCard, OpenAtPacks, CoinsWithdraw.cs Send, CoinsAdult.cs.
-scripts/lobby_buy.gd e54f2ce2 db283b93   start (the question before the order): Scripts/UI/Screens/Coins/CoinsBuy.cs Start, Order, CoinsAdult.cs.
+scripts/lobby_coins.gd e54f2ce2 45b75c41   _wallets (the line of an account that moved) and _account (the line at RESTORE COINS): Scripts/Server/Coins/CoinsTexts.cs MOVED_TEXT, CONTACT, RESTORE_LINE; restore_popup's text (RestoreText), a code's lines (NEVER_ASKED); the words of the COINS pages while no money part shows: CoinsTexts.Said. PillFx._on_full: Scripts/UI/Screens/Coins/CoinsPopups.cs FullNotice, BareLobby. _wallet_card's buttons and _send_withdraw (the question before them): CoinsPage.cs WalletCard, OpenAtPacks, CoinsWithdraw.cs Send, CoinsAdult.cs. process and open_withdraw's button (the recovery code by itself): CoinsPopups.cs BareLobby, CoinsWithdraw.cs Open, CoinsCode.cs.
+scripts/lobby_buy.gd e54f2ce2 db283b93   start (the question before the order): Scripts/UI/Screens/Coins/CoinsBuy.cs Start, Order, CoinsAdult.cs; show_end (what DONE leads to after a payment): ShowEnd, CoinsCode.cs.
 scripts/lobby_friends.gd e54f2ce2 c3824e5c   _pay_entry, create_room, _create_paid (the question before them): Scripts/UI/Screens/Rooms/RoomsFlow.cs PayEntry, PayAgreed, AskedAdult, CreateRoom, CreateAgain, CreatePaid, RoomsHost.cs EnvFor.
 scripts/room_page.gd e54f2ce2 c3824e5c   INVITE ALL ONLINE's and start_paid's refusal (the question): Scripts/UI/Screens/Rooms/RoomsScreen.Room.cs OnInviteAll, RoomsFlow.cs Start.
 scripts/server_api.gd e54f2ce2 988a3446   fetch_config, set_cfg, feature: Scripts/Server/ServerApi.Config.cs FetchConfig, SetCfg, Feature, SettingsKnown; UPDATE_TEXT: ServerApi.cs; hello, _hello_done, _process, request (an account the server does not make): ServerApi.NoAccount.cs, ServerApi.Account.cs, ServerApi.Queue.cs.
@@ -25,7 +25,7 @@ Where this port differs, and why:
     called switched off (ClosedWhy). Tests: Tests/Server/MoneyDoorsTests.cs, Tests/UI/Coins/MoneyDoorsPageTests.cs.
   WHO OWNS DIAMONDS   sees them and can withdraw them always (unity_only.txt W03), also at a start before the first answer: the
     phone keeps, for the account that plays on it, whether it owned diamonds when the server last said its wallets
-    (ServerApi.Kept.cs: server_account.json, one mark, no number; gone with another account, a recovery on another phone and
+    (ServerApi.Kept.cs: server_account.json, a mark, not how many; gone with another account, a recovery on another phone and
     DELETE MY DATA). The server's own word goes first as soon as it is there. Tests: MoneyDoorsTests
     WhoOwnedDiamondsWhenTheServerLastSaidItIsKnownBeforeItsNextAnswer and the four after it, MoneyDoorsPageTests
     WhoOwnsDiamondsSeesAndWithdrawsThemBeforeTheFirstAnswer.
@@ -73,3 +73,15 @@ Where this port differs, and why:
     words are said instead (ServerApi.ADULT_TEXT). Tests: Tests/Server/AdultTests.cs, Tests/UI/Coins/AdultCoinsPagesTests.cs,
     Tests/UI/AdultRoomsTests.cs, RoomsHostTests APaidRoomAsksForEighteenFirstInTheLobbysFrame and
     InviteAllAsksForEighteenWhenTheServerDoes, LargeLettersPageTextTests.
+  THE RECOVERY CODE COMES BY ITSELF   Godot shows the recovery code far down the COINS page and has a dot on the coin pill for it: a
+    player who never looks there loses what he bought with the phone. Here the code's own page opens by itself (UI's CoinsCode; when:
+    ServerApi.CodeDue): once bought coins came and their own words were read (DONE or back on PAYMENT RECEIVED; over the bare lobby
+    CODE_AFTER_MS after they came, so that "+N COINS ADDED" is read first), while the code is still kept on the phone (I SAVED IT was
+    not tapped), again at each next purchase, and once before the first withdrawal (WITHDRAW's form, before its question). It says
+    why in one line and has the COINS page's own plate with I SAVED IT, and LATER; LATER, the X and the phone's back go on to where
+    the player was going. A player with no code on this phone is offered a new one in the same place (GET A NEW CODE, or I HAVE IT),
+    once; as often as the kept code would be shown when the one he wrote down is known to be no good (NewCodeLine). It never comes in
+    a room, a group, a search or a match, nor over another page or popup (CoinsPopups.BareLobby: after COINS RESTORED and the welcome
+    bonus). The phone keeps, for the account, what it had bought in all when the page was last answered and that it stood before a
+    withdrawal (ServerApi.Kept.cs); what was bought is the server's word ("bought" in its answers), so a payment that came while the
+    app was closed counts. Tests: Tests/Server/CodeDueTests.cs, Tests/UI/Coins/DueRecoveryCodePageTests.cs, LargeLettersPageTextTests.

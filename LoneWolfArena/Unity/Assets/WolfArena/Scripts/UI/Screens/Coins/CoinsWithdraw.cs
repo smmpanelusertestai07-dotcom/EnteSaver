@@ -120,8 +120,9 @@ namespace WolfArena.UI
                     note.text = CoinsTexts.NeedText(amount);
                     return;
                 }
-                frame.Confirm(CoinsTexts.WithdrawAsk(amount), CoinsTexts.WithdrawAskText(amount, id), "WITHDRAW",
-                    () => Send(frame, id, amount), () => Open(frame, id));
+                // (not in Godot: the first time the recovery code's own page stands before the question)
+                CoinsCode.BeforeWithdrawal(frame, () => frame.Confirm(CoinsTexts.WithdrawAsk(amount), CoinsTexts.WithdrawAskText(amount, id),
+                    "WITHDRAW", () => Send(frame, id, amount), () => Open(frame, id)));
             };
             // the side: the diamonds, the rate, how it works
             var card = new UiPanel { name = "WithdrawCard" };

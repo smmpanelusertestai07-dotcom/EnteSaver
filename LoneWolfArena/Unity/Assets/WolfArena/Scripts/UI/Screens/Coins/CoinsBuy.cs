@@ -237,7 +237,8 @@ namespace WolfArena.UI
             UiKit.SetCaption(stay, CoinsTexts.STAY);
         }
 
-        /// <summary>show_end: the end of an order on its page: RECEIVED (a tick, DONE), FAILED or EXPIRED (TRY AGAIN).</summary>
+        /// <summary>show_end: the end of an order on its page: RECEIVED (a tick, DONE: the COINS page, the first time after the recovery
+        /// code's own: CoinsCode), FAILED or EXPIRED (TRY AGAIN).</summary>
         public static void ShowEnd(IPopupFrame frame, VisualElement page, GDict order, string state)
         {
             if (frame.Modal == null || !frame.Modal.Contains(page) || !(page.parent is UiBox host))
@@ -285,8 +286,9 @@ namespace WolfArena.UI
             v.AddChild(b);
             if (paid)
             {
-                b.Pressed += () => CoinsPage.Open(frame);
-                frame.OnBack = () => CoinsPage.Open(frame);
+                void Read() => CoinsCode.AfterPurchase(frame, () => CoinsPage.Open(frame));     // (not in Godot: the recovery code comes by itself)
+                b.Pressed += Read;
+                frame.OnBack = Read;
             }
             else
             {

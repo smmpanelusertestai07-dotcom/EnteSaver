@@ -87,7 +87,7 @@ namespace WolfArena.UI.Tests
                 GDict said = req.Url.EndsWith("/v1/me", StringComparison.Ordinal)
                     ? new GDict { ["ok"] = true, ["coins"] = 1999999998L, ["win_coins"] = Diamonds, ["ledger"] = new List<object> { Row(10, 0, "bonus", "welcome bonus") }, ["active"] = "" }
                     : req.Url.EndsWith("/v1/tx", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["rows"] = Rows(), ["orders"] = new List<object> { Order("pending"), Order("failed") } }
-                    : req.Url.EndsWith("/v1/hello", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["coins"] = 1999999998L, ["fresh"] = false, ["recovery"] = "" }
+                    : req.Url.EndsWith("/v1/hello", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["coins"] = 1999999998L, ["bought"] = 100L, ["fresh"] = false, ["recovery"] = "" }
                     : req.Url.EndsWith("/v1/recovery/new", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["recovery"] = NEW_CODE } : null;
                 if (said != null) done(new HttpResp { Code = 200, Body = new UTF8Encoding(false).GetBytes(GodotJson.Stringify(said)) });
             }
@@ -373,10 +373,14 @@ namespace WolfArena.UI.Tests
                 api.SetCfg(Cfg(new GDict()));
                 api.Hello();
                 Assert.That(api.HelloOk, Is.True, "the server knows the account");
+                Popup("THE CODE BY ITSELF, none kept", () => CoinsCode.AfterPurchase(frame, () => { }));
+                Assert.That(frame.Modal.Q("CodePage")?.Q("CoinsNewCodeRow"), Is.Not.Null, "coins were bought: a new code is offered");
                 Popup("COINS, no recovery code", () => CoinsPage.Open(frame));
                 Popup("GET A NEW CODE", () => frame.Modal.Q<UiButton>("CoinsNewCode").EmitPressed());
                 Popup("YOUR NEW CODE", () => frame.Modal.Q<UiButton>("NewCodeGo").EmitPressed());
                 Assert.That(frame.Modal.Q<Label>("CoinsRecoveryCode")?.text, Is.EqualTo(NEW_CODE), "the new code came");
+                Popup("THE CODE BY ITSELF", () => CoinsCode.AfterPurchase(frame, () => { }));
+                Assert.That(frame.Modal.Q("CodePage")?.Q("CoinsRecoveryCode"), Is.Not.Null, "coins were bought: the code kept here");
                 Popup("NOTHING IS SAVED NOW", () => lobby.Dialogs.Notice(Said("NOT_COPIED_TITLE"), Said("NOT_COPIED_TEXT")));
                 api = new ServerApi(new ClosedHttp(), services.Clock, services.Files, null, services.Log) { Cloud = new KeyedPhone() };
                 Services.Register(api);

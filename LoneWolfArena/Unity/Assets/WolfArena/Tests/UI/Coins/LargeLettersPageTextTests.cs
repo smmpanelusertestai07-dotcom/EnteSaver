@@ -20,7 +20,7 @@ namespace WolfArena.UI.Tests
         /// The pages of the tour it reads.
         static readonly string[] LOBBY_PAGES =
         {
-            "RESTORE", "YOUR NEW CODE", "COINS, moved to another phone",
+            "RESTORE", "YOUR NEW CODE", "COINS, moved to another phone", "THE CODE BY ITSELF", "THE CODE BY ITSELF, none kept",
             "ARE YOU 18 OR OLDER, buy", "ARE YOU 18 OR OLDER, withdraw", "ARE YOU 18 OR OLDER, paid", "ARE YOU 18 OR OLDER, no answer",
         };
         static readonly string[] SETTINGS_PAGES = { "SETTINGS code", "SETTINGS delete, moved to another phone" };
