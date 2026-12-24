@@ -1654,7 +1654,7 @@ namespace WolfArena.UI.Tests
             var plain = BootLoads.Files();
             int before = 3 + Loading.PROPS.Count + Weapons.Models().Count;
             Assert.That(BootLoads.Files("", 1), Is.EqualTo(plain), "no outfit");
-            foreach (string bundle in new[] { "wolf", "blaze", "phantom", "strike" })
+            foreach (string bundle in new[] { "wolf", "blaze", "phantom", "strike", "w_jugnu", "w_koel", "m_garaj", "m_cheel" })
             {
                 for (int graphics = 0; graphics < 4; graphics++)
                 {
@@ -1765,6 +1765,27 @@ namespace WolfArena.UI.Tests
             });
             loads.Start();
             return loads;
+        }
+
+        /// <summary>A new player's first look is chosen before the boot asks for its files: the lobby has them when it opens.</summary>
+        [Test]
+        public void ANewPlayersFirstLookIsChosenBeforeItsFilesAreAskedFor()
+        {
+            Services.Reset();
+            var fresh = new GameState(new FakeFiles(), clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            fresh.AfterDeleteMyData();
+            Services.Register<GameState>(fresh);
+            Assert.That(fresh.Profile["bundle"], Is.EqualTo("default"));
+            var asked = new List<string>();
+            FakeLoads(out _, asked);
+            string look = GV.Str(fresh.Profile["bundle"]);
+            Assert.That(new[] { "w_jugnu", "w_koel", "m_garaj", "m_cheel" }, Does.Contain(look));
+            Assert.That(asked, Is.SupersetOf(CharacterModel.WornFiles(look, (int)Player.Setting("graphics", 1.0))), look + "'s files");
+            // a player who has a look: the same one, whatever chance says
+            fresh.Profile["bundle"] = "default";
+            fresh.Profile["guest_ok"] = true;
+            FakeLoads(out _);
+            Assert.That(fresh.Profile["bundle"], Is.EqualTo("default"));
         }
 
         [Test]

@@ -610,7 +610,7 @@ namespace WolfArena.Net.Protocol
         /// in range. A picture or banner this game does not know (a newer game's, or anything else) becomes the
         /// default one and the rest of the look is kept, so only the game's own names are ever kept or passed on. []
         /// when it is not such a look at all. [C#: an instance's (Game.avatar_ids() is the GameState's); without a
-        /// GameState no picture is known.]
+        /// GameState no picture is known; the portrait of a newer game's look keeps its id: GameState.KeepAvatar.]
         public List<object> LookFrom(object v)
         {
             if (!(v is List<object> a) || a.Count != 3)
@@ -618,10 +618,9 @@ namespace WolfArena.Net.Protocol
             if (!(a[0] is string pic) || !(a[1] is string banner) || !GV.IsNum(a[2])
                 || GV.Float(a[2]) != (double)GV.Int(a[2]) || GV.Int(a[2]) < 1 || GV.Int(a[2]) > CARD_LEVEL_MAX)
                 return new List<object>();
-            List<string> avatars = game?.AvatarIds() ?? new List<string>();
             return new List<object>
             {
-                avatars.Contains(pic) ? pic : GV.Str(GameState.DEFAULT_PROFILE["avatar"]),
+                GameState.KeepAvatar(game != null ? pic : null),
                 GameState.BANNERS.Contains(banner) ? banner : GV.Str(GameState.DEFAULT_PROFILE["banner"]), GV.Int(a[2]),
             };
         }

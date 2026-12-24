@@ -31,7 +31,8 @@ namespace WolfArena.App.Tests
         // fighter is as tall in the picture as he was there (tan 34 / tan 30)
         const double FARTHER = 1.17;
         static readonly (int w, int h)[] Windows = { (1560, 720), (2400, 1080) };
-        static readonly string[] Bodies = { "wolf", "blaze", "phantom", "strike" }, Outfits = { "default", "desert", "neon", "shadow", "royal" };
+        static readonly string[] Bodies = { "wolf", "blaze", "phantom", "strike" }, People = { "w_jugnu", "w_koel", "m_garaj", "m_cheel" },
+            Outfits = { "default", "desert", "neon", "shadow", "royal" };
 
         Func<Transform, IHud> hudBefore;
         string folder;
@@ -132,7 +133,8 @@ namespace WolfArena.App.Tests
             using (var draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count"))
             using (var triangles = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count"))
             {
-                foreach (string[] set in new[] { Bodies, Outfits })
+                Cost[] bodies = new Cost[Levels.Length], whole = new Cost[Levels.Length];
+                foreach (string[] set in new[] { Bodies, People, Outfits })
                 {
                     for (int i = 0; i < others.Count; i++)
                         Model(others[i]).ApplyBundle(set[i % set.Length]);
@@ -156,14 +158,25 @@ namespace WolfArena.App.Tests
                             cost[on].FrameTriangles = triangles.LastValue;
                             Assert.That(Model(arena.Player).Detail, Is.Zero, "the player's own model is never simplified");
                         }
-                        string name = window + ", " + (set == Bodies ? "bodies" : "outfits") + " on " + Levels[g];
+                        string name = window + ", " + (set == Bodies ? "bodies" : set == People ? "our own people" : "outfits") + " on " + Levels[g];
                         string line = "FAR " + name + ": the seven others' triangles " + cost[0].Triangles + " -> " + cost[1].Triangles
                             + ", vertices to skin " + cost[0].Vertices + " -> " + cost[1].Vertices
                             + (drawn ? "; the frame's triangles " + cost[0].FrameTriangles + " -> " + cost[1].FrameTriangles
                                 + ", draw calls " + cost[0].FrameDraws + " -> " + cost[1].FrameDraws : "");
                         TestContext.WriteLine(line);
-                        Assert.That(cost[1].Triangles, Is.LessThan(cost[0].Triangles * (g < 2 ? 0.7 : 1.0)), name);
-                        Assert.That(cost[1].Vertices, Is.LessThan(cost[0].Vertices * (g < 2 ? 0.8 : 1.0)), name + ": vertices");
+                        // (on HIGH in the wide window the second row stands too near for anybody's simpler mesh but NIGHT ALPHA's:
+                        // our own people are drawn whole there, like the other three of the first bodies)
+                        bool some = set != People || g < 2 || window == Windows[0].w + "x" + Windows[0].h;
+                        Assert.That(cost[1].Triangles, Is.LessThan(some ? cost[0].Triangles * (g < 2 ? 0.7 : 1.0) : cost[0].Triangles + 1), name);
+                        Assert.That(cost[1].Vertices, Is.LessThan(some ? cost[0].Vertices * (g < 2 ? 0.8 : 1.0) : cost[0].Vertices + 1), name + ": vertices");
+                        if (set == Bodies)
+                            (whole[g], bodies[g]) = (cost[0], cost[1]);
+                        if (set != People)
+                            continue;
+                        // seven of our own people beside seven of the four first bodies (each of those is once or twice there)
+                        Assert.That(cost[1].Triangles, Is.LessThanOrEqualTo((some ? bodies : whole)[g].Triangles * 1.08), name + ": the first bodies' triangles");
+                        Assert.That(cost[1].Vertices, Is.LessThanOrEqualTo(bodies[g].Vertices * 1.08), name + ": the first bodies' vertices");
+                        Assert.That(cost[1].FrameDraws, Is.LessThanOrEqualTo(bodies[g].FrameDraws), name + ": the first bodies' draw calls");
                     }
                 }
             }
