@@ -82,7 +82,7 @@ namespace WolfArena.UI
 
         /// <summary>"The settings each page shows, and its RESET puts back (HUD and ACCOUNT have none: no RESET)."
         /// INFORMATION's starts with damage_numbers (HITS, from the removed HIT FEEDBACK page). The rest of the v11 hit
-        /// settings (hit_ring, enemy_outline, outline_color, hit_marker, hit_marker_color, headshot_color, hit_sound,
+        /// settings (hit_ring, outline_color, hit_marker, hit_marker_color, headshot_color, hit_sound,
         /// damage_color, damage_style, damage_direction: game.gd 1.14's REMOVED_V12) are on no page: a settings file
         /// that has them still loads, and GameState's settings v12 drops them there (GameState.REMOVED_V12). [sp-release]</summary>
         public static readonly ReadOnlyCollection<ReadOnlyCollection<string>> TAB_KEYS = Array.AsReadOnly(new[]
@@ -99,14 +99,14 @@ namespace WolfArena.UI
             Array.AsReadOnly(new string[0]),
             Array.AsReadOnly(new string[0]),
             Array.AsReadOnly(new[] { "vibrate_footsteps", "vibrate_damage", "vibrate_shooting" }),
-            Array.AsReadOnly(new[] { "damage_numbers", "dynamic_crosshair", "gunshot_alerts", "kill_badges" }),
+            Array.AsReadOnly(new[] { "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges" }),
         });
 
         /// <summary>"The pages with the preview picture on the left (SENSITIVITY, CONTROLS, INFORMATION)."</summary>
         public static readonly ReadOnlyCollection<int> PREVIEW_TABS = Array.AsReadOnly(new[] { 1, 2, 8 });
 
         /// <summary>"Settings the scene applies when they change (Game.settings_changed); the rest are read live." (The
-        /// enemy outline's two left with HIT FEEDBACK.)</summary>
+        /// enemy outline is read live: CharacterModel.Line.cs.)</summary>
         public static readonly ReadOnlyCollection<string> SCENE_KEYS = Array.AsReadOnly(new[] { "visual_effects" });
 
         /// <summary>"Settings no tab shows: chosen elsewhere [...] or the game's own bookkeeping."</summary>
@@ -1431,6 +1431,8 @@ namespace WolfArena.UI
             });
             body.AddChild(UiKit.Spacer(2));
             body.AddChild(UiKit.Section("ENEMIES"));
+            InfoProw("enemy_outline", "Enemy outline", "center", "An enemy in sight",
+                "A thin yellow line round enemies you can see. Costs a little speed.", "No line round enemies.");
             InfoProw("gunshot_alerts", "Gunshot alerts", "center", "Shots you cannot see",
                 "Marks round the crosshair point to shooters off screen within 60 m; fainter further away", "No marks for gunshots off screen");
             InfoProw("kill_badges", "Kill streak badges", "top", "Your elimination",

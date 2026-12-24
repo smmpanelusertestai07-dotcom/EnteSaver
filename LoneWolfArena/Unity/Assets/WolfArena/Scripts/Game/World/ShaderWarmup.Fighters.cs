@@ -103,6 +103,8 @@ namespace WolfArena.Game.World
                 if (m == null)
                     continue;
                 m.SetOutline(looks[i].outlined);
+                if (looks[i].outlined)
+                    m.KeepLine();           // (the setting may be off now: its program is ready when it is switched on)
                 m.transform.localPosition = GodotVec.ToUnity(places[i]);
                 models.Add(m);
             }

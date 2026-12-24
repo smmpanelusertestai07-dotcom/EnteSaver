@@ -139,7 +139,7 @@ namespace WolfArena.Save.Tests
                     foreach (string written in Writes(c))
                     {
                         GameState gs = RoundTripSettings(written);
-                        GuardDictTests.AssertTyped(gs.Settings, loaded["value"], loaded["types"], written + ": what Godot held when it wrote it");
+                        GuardDictTests.AssertTyped(SettingsV13.AsV12(gs.Settings, written, new UTF8Encoding(false).GetString(GoldenBytes(written))), loaded["value"], loaded["types"], written + ": what Godot held when it wrote it");
                         roundTrips++;
                     }
                 }
@@ -245,7 +245,7 @@ namespace WolfArena.Save.Tests
             gs.LoadAll();
             Assert.That(gs.SettingsReadOnly, Is.False, written + ": this version: writable");
             gs.PersistSettings();
-            Assert.That(files.Files[SettingsPath], Is.EqualTo(text), written + ": written back byte for byte");
+            Assert.That(SettingsV13.AsV12(files.Files[SettingsPath], written), Is.EqualTo(text), written + ": written back byte for byte");
             Assert.That(files.Files[SettingsPath + ".bak"], Is.EqualTo(text), written + ": the file read is the .bak");
             Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { SettingsPath, SettingsPath + ".bak" }), written + ": nothing else");
             Assert.That(gs.Unreadable, Is.Empty, written);

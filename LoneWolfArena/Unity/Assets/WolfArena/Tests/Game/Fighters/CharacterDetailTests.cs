@@ -279,7 +279,8 @@ namespace WolfArena.Game.Tests
         public void ANewOutfitStartsInFullAndTheOutlineKeepsItsSurfaces()
         {
             CharacterModel m = Another("wolf");
-            At(m, 40.0);
+            game.Settings["graphics"] = 0.0;
+            At(m, 18.0);
             Assert.That(m.Detail, Is.GreaterThan(0));
             m.SetOutline(true);
             Assert.That(m.BodyRenderer.sharedMaterials, Has.Length.EqualTo(2), "a body, outlined and simpler: drawn again as its hull");
@@ -288,6 +289,8 @@ namespace WolfArena.Game.Tests
             Assert.That(m.Detail, Is.Zero, "another outfit: its full mesh");
             Assert.That(At(m, 40.0), Is.EqualTo(FarDetail.OutfitSteps.Length));
             m.SetOutline(true);
+            Assert.That(m.Outlined, Is.False, "40 m away: no line");
+            At(m, 18.0);
             Assert.That(m.BodyRenderer.sharedMaterials, Has.Length.EqualTo(m.BodyRenderer.sharedMesh.subMeshCount), "an outfit: its last surface is the hull");
             m.SetOutline(false);
             Assert.That(m.BodyRenderer.localBounds.size.x, Is.GreaterThan(2f), "the box round any pose, not the mesh's");
