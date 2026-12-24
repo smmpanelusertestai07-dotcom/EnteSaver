@@ -111,7 +111,7 @@ PROTOCOL V1: GENERAL
 - Space is Godot's (the game's): right-handed, Y up, -Z is a yaw of 0's forward, metres, radians.
   A yaw turns about +Y; the look direction is (-sin(yaw) cos(pitch), sin(pitch), -cos(yaw) cos(pitch)).
 - Versions: PROTO = 1 (this file). NUMBERS = weapons.gd's NUMBERS_V (the numbers that decide a hit;
-  2 today). A room is made for one PROTO and one NUMBERS; HELLO must carry both, or the socket is
+  3 today). A room is made for one PROTO and one NUMBERS; HELLO must carry both, or the socket is
   closed (BAD_VERSION, BAD_NUMBERS). A layout never changes inside a version: a new field or a new
   meaning is PROTO 2, served side by side by the same Worker while phones update.
 - Quantities used below:
@@ -1010,8 +1010,9 @@ PERSISTENCE
   with and the same random numbers (test/rules.test.mjs plays a resumed round exactly as the first
   time), the tick going on from the save's. Every player is away then: 30 s to come back with its
   ticket (RECONNECT; a ticket the room let in before needs no expiry), with the same next_seq and D.
-  Otherwise (older, a fourth restart, a save it cannot read) the match is VOID at once (RESULT
-  reason 2, reported as any result) and a socket gets KICK RESTARTED.
+  Otherwise (older, a fourth restart, a save it cannot read, a save with other NUMBERS: a match is
+  never played on with other gun numbers) the match is VOID at once (RESULT reason 2, reported as
+  any result) and a socket gets KICK RESTARTED, an app with the numbers before BAD_NUMBERS.
 - A restart nobody comes back to within the 30 s: VOID, and so is one of 20 s or more that a side does
   not come back from (RECONNECT). No slot order decides a winner.
 - A deploy waits for the matches that go on at Cloudflare, an hour at most (match/wrangler.toml

@@ -412,8 +412,8 @@ A hit is worked out on the shooter's phone (damage, falloff, zone, penetration: 
 and its armour on the target's, and each phone bounds the other's reports by its own numbers
 (Weapons.hit_cap / hit_rate, the walls' and frags' caps). Two builds with different gun numbers
 would play neither's, so they never play each other:
-- Weapons.NUMBERS_V (2; builds up to 1.13.0 had the numbers before and say none) travels as "wv"
-  in every room handshake ("join" / "joined"); Cloud.same_numbers checks it. A 1 vs 1 or two-phone
+- Weapons.NUMBERS_V (3 since 25 December 2026; 2 came with 1.14.0, builds up to 1.13.0 had the
+  numbers before and say none) travels as "wv" in every room handshake ("join" / "joined"); Cloud.same_numbers checks it. A 1 vs 1 or two-phone
   DUO with another build: no match on either side (this phone says "bye" and leaves the room) and
   the lobby says ANOTHER VERSION (Cloud.numbers_clash). An all-human match: such a member is LEFT
   from the start (the host starts as soon as every other member has joined, not 15 s later); a host
@@ -429,11 +429,17 @@ would play neither's, so they never play each other:
   the second line.
 - REJOIN after the app was closed: the session file says "wv"; a file of another build (an update
   installed mid-match) is dropped and its match counts as LEFT, never played on with these numbers.
-- QUICK MATCH searches under new kinds (Cloud.SEEK_KIND "seek3", GSEEK_KIND "gseek3"): a build
-  searching as "seek2" never finds this one.
-- PLAY WITHOUT INTERNET: Lan.PROTOCOL 2 -> 3, so the two never see each other.
+- QUICK MATCH searches under new kinds (Cloud.SEEK_KIND "seek4", GSEEK_KIND "gseek4"): a build
+  searching as "seek3" or "seek2" never finds this one.
+- PLAY WITHOUT INTERNET: Lan.PROTOCOL 5 here, 101 in the Unity game (4 and 100 with numbers 2): a
+  phone of another one is listed as UPDATE NEEDED and never paired.
+- The MATCH SERVER makes a room for one number (gen/weapons.js NUMBERS_V). A search or a room ticket
+  with another is refused before a seat is given, so before any fee is taken, and a phone that comes
+  to a room all the same is told to update (BAD_NUMBERS; design/MATCH_SERVER.txt). A room that was
+  saved with other numbers is called off (VOID) when the server starts again.
 - Weapon ids are unchanged (saved last pick, room rules, messages between phones).
-When a number that decides a hit changes again: NUMBERS_V 3, "seek4" / "gseek4", Lan.PROTOCOL 4.
+When a number that decides a hit changes again: NUMBERS_V 4, "seek5" / "gseek5", Lan.PROTOCOL 6 (the
+Unity game's 102). Never back to a number that was out: older numbers come back under a new one.
 
 ## 8. For a second engine
 Everything here is plain data. Copy this file and scripts/weapons.gd: DEFS (every number; `model`
