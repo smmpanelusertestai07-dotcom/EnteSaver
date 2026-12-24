@@ -72,6 +72,11 @@ scripts/lobby.gd c8cd64b 85611a0   unity/sp-lineup F05, the stage's looks: _buil
   itself, in the middle and without a box, who came into the team or the room and who left it, the room's map, and before the first
   message of the day "NEVER SEND A CODE OR MONEY TO ANYBODY"; nothing of this is sent. SocialChat.cs, SocialChat.Said.cs.
   Tests: SocialChatTests.cs, NetChatTests.cs
+  An invitation is a ticket (24 Dec; Unity's own: the Godot game shows its words): the line INVITE sends a friend (RoomTexts.ShareRoom,
+  word for word) stands in his chat as a torn ticket: CUSTOM ROOM, the map, the room's ID and "1 OF 2" when the list of rooms says so,
+  JOIN; TOO LATE when the room is full or gone and after 30 min, SENT on the sender's phone. JOIN goes the way of an ID typed under
+  CUSTOM ROOM. Nothing new travels: an older version shows the line. In one line (the lobby's chat line, the toast) it reads "JOIN MY
+  CUSTOM ROOM!". SocialChat.Ticket.cs, SocialOnLobby.JoinRoom. Tests: SocialChatTests.cs, SocialOnLobbyTests.cs
   Scripts/App/Scenes/LobbyEntry.cs (LobbyRests false: as Godot). Tests: LobbySceneTests.cs
 scripts/lobby_aura.gd c8cd64b cc4f139   unity/sp-lineup F05, the stage's look on the aura: _make_foot_glow's and _make_embers' disable_fog (Scripts/Game/World/LobbyAura.cs: MapMaterialDef.DisableFog) and its shader's fog_disabled with the stage's tone map and adjustment, as Godot's post pass tones it (Shaders/Resources/LobbyAura.shader: WorldDisplay while a look is on). The rest is the wardrobe lane's (wardrobe.txt)
 scripts/arena.gd c8cd64b 6e8fb98   unity/sp-lineup (audit F17), apply_graphics' look per graphics level as data: Scripts/Core.Rules/ArenaLookRules.cs (Level, Scale3D, Msaa, SunShadow, ShadowAtlas, Glow, BufferClips; test: Tests/Core.Rules/ArenaLookRulesTests.cs). Arena.ApplyGraphics keeps drawing the sun's shadow, the scale and the level's URP asset as it did; the glow itself is still not drawn (MapLook says why: a post pass on an HDR buffer, the integrator's URP side).

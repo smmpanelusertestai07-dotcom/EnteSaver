@@ -9,7 +9,7 @@
 // was opened. Why a message did not go out is said under the conversation (REASONS).
 // Node names: ChatWindow (meta "id": the friend's id or GROUP), Frame, ChatOutside, ChatTab_<team|room|friends>, Close,
 // ChatPeople (ChatPerson_<code>, ChatMember_<n>), ChatConv, ChatWith, ChatStatus, ChatScroll, ChatList (ChatMine_<n>,
-// ChatTheirs_<n>, ChatEmpty, ChatSaid: SocialChat.Said.cs), ChatNote, ChatQuickButton, ChatQuickList (Quick_<n>),
+// ChatTheirs_<n>, ChatEmpty, ChatSaid: SocialChat.Said.cs, ChatTicket: SocialChat.Ticket.cs), ChatNote, ChatQuickButton, ChatQuickList (Quick_<n>),
 // ChatField, ChatSend.
 // New in Unity (Tools/ported_from/lobby.txt): the ready sentences stand in two columns and a tap puts one into the field
 // (Godot's sends it at once); the lines the chat says itself.
@@ -621,7 +621,10 @@ namespace WolfArena.UI
             RefreshPeople();
             string key = GStr.Format("%d|%d|%s", Today(), msgs.Count, msgs.Count > 0 ? GodotJson.Stringify(msgs[msgs.Count - 1]) : "");
             if (key == shown)
+            {
+                FollowTickets();
                 return;
+            }
             shown = key;
             Fill(msgs, NO_LINES, "NO MESSAGES YET. SAY HELLO!");
         }
@@ -631,6 +634,7 @@ namespace WolfArena.UI
         void Fill(List<object> msgs, List<SaidLine> said, string empty)
         {
             list.Clear();
+            tickets.Clear();
             bool group = IsGroup();
             long today = Today();
             bool warned = false;
@@ -685,7 +689,9 @@ namespace WolfArena.UI
             var row = SocialKit.HBox(10);
             // numbered: a name repeated among siblings would be replaced by an automatic one
             row.name = (mine ? "ChatMine_" : "ChatTheirs_") + n;
-            string from = mine ? "" : SenderOf(msgs, at);
+            string code = "", pin = "";
+            bool ticket = !IsGroup() && ReadInvite(text, out code, out pin);    // [Unity] an invitation to a room (SocialChat.Ticket.cs)
+            string from = mine || ticket ? "" : SenderOf(msgs, at);
             if (from != "" && ReportHooks.CanReport(from))
             {
                 // [sp-zones] a tap on their line: REPORT them, with their lines up to this one
@@ -712,6 +718,11 @@ namespace WolfArena.UI
             col.AddChild(head);
             head.AddChild(UiKit.Label(mine ? GV.Str(Game.Profile.Get("name", "")) : (sender != "" ? sender : who), 16, mine ? UiKit.ACCENT : UiKit.TEXT, "bold"));
             head.AddChild(UiKit.Label(TimeText(ts, s.Env.Now(), s.Env.Bias()), 14, UiKit.TEXT_DIM, "semi"));
+            if (ticket)
+            {
+                col.AddChild(TicketFor(code, pin, mine, ts));
+                return row;
+            }
             var p = new UiPanel();
             UiLayout.SetSizeFlagsHorizontal(p, UiLayout.SIZE_SHRINK_BEGIN);
             p.Panel = UiKit.Box(UiKit.BUBBLE, 0, 1, new Color(1f, 1f, 1f, 0.22f), 12f);

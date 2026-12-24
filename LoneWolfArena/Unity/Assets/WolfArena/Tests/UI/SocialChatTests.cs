@@ -5,6 +5,7 @@ using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
 {
@@ -328,6 +329,74 @@ namespace WolfArena.UI.Tests
             kit.Env.Now += 86400;
             social.Process(0.6);
             Assert.That(Lines(), Is.EqualTo(new[] { "yesterday's", "mine", "hers", CAUTION }), "the next day: for what is said on it");
+        }
+
+        /// <summary>[Unity only] INVITE's line is a ticket in a friend's chat, that very line alone.</summary>
+        [Test]
+        public void AnInvitationIsReadWordForWord()
+        {
+            string code, pin;
+            Assert.That(SocialChat.ReadInvite(RoomTexts.ShareRoom("482913", true, "1234"), out code, out pin), Is.True);
+            Assert.That((code, pin), Is.EqualTo(("482913", "1234")));
+            Assert.That(SocialChat.ReadInvite(RoomTexts.ShareRoom("048291", false, "1234"), out code, out pin), Is.True, "a player's: he sends no password");
+            Assert.That((code, pin), Is.EqualTo(("048291", "")));
+            Assert.That(SocialChat.InOneLine(RoomTexts.ShareRoom("482913", true, "1234")), Is.EqualTo("JOIN MY CUSTOM ROOM!"), "no ID and no password in the lobby");
+            Assert.That(SocialChat.InOneLine("HELLO!"), Is.EqualTo("HELLO!"));
+            foreach (string text in new[] { null, "", "482913", RoomTexts.ShareRoom("48291", false, ""), RoomTexts.ShareRoom("48291A", false, ""),
+                RoomTexts.ShareRoom("482913", false, "") + " NOW", RoomTexts.ShareRoom("482913", true, "12"), RoomTexts.ShareRoom("482913", true, "1234") + " HI",
+                RoomTexts.ShareRoom("482913", true, "12A4"), RoomTexts.ShareRoom("482913", true, "1234567"), "HEY " + RoomTexts.ShareRoom("482913", false, "") })
+                Assert.That(SocialChat.ReadInvite(text, out code, out pin), Is.False, text ?? "null");
+        }
+
+        /// <summary>[Unity only] The ticket: JOIN goes to its room with its password; TOO LATE when the room is full or turned this
+        /// phone away, and after half an hour; none on this phone's own.</summary>
+        [Test]
+        public void AnInvitationIsATicket_JoinGoesToItsRoom()
+        {
+            var rooms = new FakeRoomsLink();
+            IRoomsLink was = RoomsHooks.Link;
+            RoomsHooks.Link = rooms;
+            try
+            {
+                var joined = new List<string>();
+                kit.Env.Env.JoinRoom = (code, pin) => joined.Add(code + "|" + pin);
+                long now = kit.Env.Now;
+                kit.Link.Chats[ann] = new List<object> { Msg(now - 60, false, RoomTexts.ShareRoom("482913", true, "1234")) };
+                social.Chat.Open(ann, "ANN", "");
+                Assert.That(social.Chat.List.Query("ChatTicket").ToList(), Has.Count.EqualTo(1));
+                Assert.That(InChat<VisualElement>("ChatTheirs_0").Q<UiPanel>(), Is.Null, "no bubble round it");
+                Assert.That(social.RoomsLive(), Is.True, "the live list of rooms says how many are in");
+                UiButton join = InChat<UiButton>("TicketJoin");
+                Assert.That((UiLayout.IsVisible(join), join.text), Is.EqualTo((true, "JOIN")));
+                Tap(join, "JOIN");
+                Assert.That(joined, Is.EqualTo(new[] { "482913|1234" }));
+
+                var card = new GDict { ["code"] = "482913", ["id"] = ann, ["filled"] = 1L, ["total"] = 2L, ["sv"] = 9L };
+                rooms.Listed.Add(card);
+                social.Process(0.6);
+                Assert.That(UiLayout.IsVisible(join), Is.True, "1 OF 2");
+                card["filled"] = 2L;
+                social.Process(0.6);
+                Assert.That(UiLayout.IsVisible(join), Is.False, "full: TOO LATE");
+                rooms.Listed.Clear();
+                social.Process(0.6);
+                Assert.That(UiLayout.IsVisible(join), Is.True, "not on the list: its host may be in another app");
+                rooms.Joining = "482913";
+                rooms.JoinState = "none";
+                social.Process(0.6);
+                rooms.Joining = rooms.JoinState = "";
+                social.Process(0.6);
+                Assert.That(UiLayout.IsVisible(join), Is.False, "it turned this phone away");
+
+                kit.Link.Chats[ann] = new List<object> { Msg(now - 1800, false, RoomTexts.ShareRoom("111111", false, "")), Msg(now, true, RoomTexts.ShareRoom("222222", true, "")) };
+                kit.Link.FireChat(ann);
+                List<UiButton> joins = social.Chat.List.Query<UiButton>("TicketJoin").ToList();
+                Assert.That(joins.ConvertAll(UiLayout.IsVisible), Is.EqualTo(new[] { false, false }), "half an hour old; his own");
+            }
+            finally
+            {
+                RoomsHooks.Link = was;
+            }
         }
 
         [Test]

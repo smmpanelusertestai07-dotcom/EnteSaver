@@ -195,7 +195,7 @@ namespace WolfArena.UI
                 if (msgs.Count > 0 && msgs[msgs.Count - 1] is List<object> m && m.Count > 2)
                 {
                     tag = FriendName(game, who);
-                    text = LobbyChatRules.FriendLine(GV.Truthy(m[1]), NetChat.FirstWords(GV.Str(m[2]), LobbyChatRules.FIRST_WORDS));
+                    text = LobbyChatRules.FriendLine(GV.Truthy(m[1]), NetChat.FirstWords(SocialChat.InOneLine(GV.Str(m[2])), LobbyChatRules.FIRST_WORDS));
                 }
             }
             if (link != null && link.InGroup())
