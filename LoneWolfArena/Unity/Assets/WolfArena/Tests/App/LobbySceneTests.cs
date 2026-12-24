@@ -554,7 +554,7 @@ namespace WolfArena.App.Tests
         }
 
         /// <summary>The friends' side panel, the chat and the TEAM panel stand at one edge of the screen: the yard goes on beside
-        /// each of them, however long it is open.</summary>
+        /// each of them, however long it is open. So it does under PROFILE, where the player's own figure stands in it.</summary>
         [UnityTest]
         public IEnumerator BesideAPanelAtTheScreensEdgeTheYardIsStillDrawn()
         {
@@ -608,6 +608,21 @@ namespace WolfArena.App.Tests
                     view.GoBack();
                     Assert.That(view.Bare(), Is.True, name + " closes");
                 }
+                Vector3 before = camera.transform.position;
+                view.OpenProfile();
+                Assert.That(view.ProfileOpen(), Is.True);
+                for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime)
+                {
+                    social.Profile.Process(Time.unscaledDeltaTime);         // (the app: SocialIntegration.Step)
+                    yield return null;
+                }
+                Assert.That((entry.StageCovered, camera.cullingMask), Is.EqualTo((false, all)), "PROFILE: the player's own figure stands on it");
+                Assert.That(entry.Stage.CameraMoving, Is.False);
+                Vector3 there = camera.transform.position;
+                Assert.That(Vector3.Distance(there, before), Is.GreaterThan(0.3f), "PROFILE's view of him");
+                view.GoBack();
+                Assert.That(view.ProfileOpen(), Is.False);
+                yield return Until(() => !entry.Stage.CameraMoving && Vector3.Distance(camera.transform.position, there) > 0.3f, "the lobby's own view again");
                 social.Friends.Open("online");
                 yield return Until(() => entry.StageCovered, "the page FRIENDS fills the screen: the yard rests behind it");
             }
@@ -618,8 +633,8 @@ namespace WolfArena.App.Tests
             }
         }
 
-        /// <summary>What lets the stage through covers nothing: a popup, WARDROBE and what opens over it, PROFILE where its ground
-        /// is a shade alone (LOW); nor does a page while AUTO measures how fast this phone draws the stage.</summary>
+        /// <summary>What lets the stage through covers nothing: a popup, WARDROBE and what opens over it, a page whose ground is a
+        /// shade alone; nor does a page while AUTO measures how fast this phone draws the stage.</summary>
         [UnityTest]
         public IEnumerator TheStageIsDrawnWhileAnythingOfItIsSeen()
         {
