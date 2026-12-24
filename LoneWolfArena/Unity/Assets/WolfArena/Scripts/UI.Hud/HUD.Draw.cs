@@ -76,7 +76,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// Under the controls: the red edges, the scope, where hits and shots came from, who is away, the crosshair or the aim of
-        /// the item in hand, the hit's marks and numbers.
+        /// the item in hand (a knocked player has neither: he fires and throws nothing), the hit's marks and numbers.
         void DrawAim(ICanvas2D ci)
         {
             if (player == null)
@@ -93,9 +93,10 @@ namespace WolfArena.UI.Hud
             DrawAway(ci, v, u);
             if (alive)
             {
-                if (player.ReadyItem != "")
+                bool knocked = HudTeam.Knocked(player.Fighter);
+                if (!knocked && player.ReadyItem != "")
                     DrawItemAim(ci, c, u);
-                else if (!scoped && !player.IsFreeLooking())
+                else if (!knocked && !scoped && !player.IsFreeLooking())
                     DrawCrosshair(ci, c, u);
                 else
                     ringR = 0.02 * u;
