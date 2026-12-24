@@ -86,6 +86,7 @@ namespace WolfArena.Game
             eyeFrame = frame;
             Camera cam = DetailCamera != null ? DetailCamera : Camera.main;
             eyeOpen = cam != null;
+            OpenLine(cam);                              // (the line round an enemy: CharacterModel.Line.cs)
             if (!eyeOpen)
                 return false;
             eyeAt = cam.transform.position;
@@ -103,6 +104,7 @@ namespace WolfArena.Game
         {
             if (look == null)
                 return;
+            UpdateLine();
             int level = 0;
             if (DetailEnabled && AnotherFighters() && OpenEye())
             {

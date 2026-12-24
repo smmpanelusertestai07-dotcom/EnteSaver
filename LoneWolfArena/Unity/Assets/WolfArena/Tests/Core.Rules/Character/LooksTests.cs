@@ -250,15 +250,52 @@ namespace WolfArena.Core.Rules.Tests
             }
         }
 
-        /// The table is where a look names the effect around it: the aura's own look has it, and so far no other look has any.
+        /// The table is where a look names the effect around it: the aura is NIGHT ALPHA's alone, every other look with a body of its
+        /// own has one of its own, and the looks of clothes over the common body have none.
         [Test]
         public void ALookNamesTheEffectAroundIt()
         {
+            var effects = new Dictionary<string, string>
+            {
+                [CharacterBundles.LEGENDARY_ID] = Looks.AURA, ["m_cheel"] = Looks.KITE,
+            };
             foreach (LookInfo l in Looks.All)
             {
-                Assert.That(l.Effect, Is.EqualTo(l.Id == CharacterBundles.LEGENDARY_ID ? Looks.AURA : ""), l.Id);
+                Assert.That(l.Effect, Is.EqualTo(effects.TryGetValue(l.Id, out string e) ? e : ""), l.Id);
                 Assert.That(CharacterBundles.HasAura(l.Id), Is.EqualTo(l.Effect == Looks.AURA), l.Id);
             }
+        }
+
+        /// What the others see of a look in a match is one short line, and only a look with light in its clothes has one. The light
+        /// has one of our four colours, and it breathes slowly: under one band a second past any place.
+        [Test]
+        public void ALookWithLightInItsClothesSaysWhatTheOthersSee()
+        {
+            foreach (LookInfo l in Looks.All)
+            {
+                bool lit = l.Glow != null || l.Id == CharacterBundles.LEGENDARY_ID;     // (NIGHT ALPHA's light is his picture's own)
+                Assert.That(l.InMatch.Length > 0, Is.EqualTo(lit), l.Id);
+                if (lit)
+                {
+                    Assert.That(l.InMatch, Does.EndWith(".").And.Not.Contain("\n"), l.Id);
+                    Assert.That(l.InMatch.Length, Is.LessThanOrEqualTo(48), l.Id + ": one line of the wardrobe");
+                }
+                Assert.That(Looks.GlowOf(l.Body), Is.SameAs(l.Glow), l.Id + ": found by its body");
+                if (l.Glow == null)
+                    continue;
+                Assert.That(l.Body, Is.Not.Empty, l.Id + ": the picture of its light is a body's");
+                if (l.Id == "phantom")
+                    Assert.That(l.Glow.Color, Is.EqualTo(Looks.VIOLET), "his alone");
+                else
+                    Assert.That(Looks.LIGHTS, Does.Contain(l.Glow.Color), l.Id);
+                Assert.That(l.Glow.Energy, Is.InRange(0.3f, 3f), l.Id);
+                Assert.That(l.Glow.Bands, Is.InRange(0f, 2f), l.Id);
+                Assert.That(l.Glow.Speed, Is.InRange(0f, 1f), l.Id);
+                Assert.That(l.Glow.Depth, Is.InRange(0f, 1f), l.Id);
+            }
+            Assert.That(Looks.GlowOf(""), Is.Null);
+            Assert.That(Looks.GlowOf(null), Is.Null);
+            Assert.That(Looks.GlowOf("nobody"), Is.Null);
         }
 
         [Test]

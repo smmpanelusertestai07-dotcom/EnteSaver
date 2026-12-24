@@ -25,7 +25,7 @@
 //                   (every 0.3 s of a run's pace standing, 0.5 s lower; none under 1.4 m/s), a run's loud (1 dB, heard to
 //                   48 m) and showing it (on_footstep: OnlineArenaView.Footstep), a walk's or a crouch's only close by
 //                   (-11 dB, to 16 m); a jump of more than 4 m or a move the room made is no step
-//   the outline     arena.gd apply_outlines on main (always on, no setting): every enemy outlined, never a teammate
+//   the outline     arena.gd apply_outlines on main: every enemy is told so, never a teammate (the line: CharacterModel.Line.cs)
 //                   (team_arena.gd is_enemy: another team; the 1 vs 1's: anyone but the player). TODO(brain): the brain
 //                   lane's ApplyOutlines / IsEnemy is the rule; this follows it until there is one to call.
 //   the glow        arena.gd apply_graphics: set_glow from MEDIUM up (graphics >= 1), again when the settings change.
@@ -268,8 +268,8 @@ namespace WolfArena.Game.Online
         void LateUpdate() => Fade();
 
         /// player.gd _update_fade for the player's own model, on the view this frame draws (LateUpdate's; the tests call it):
-        /// hidden in the sniper's scope and with the camera at its head; out of the round, the fall is shown. (The
-        /// see-through own body is not drawn, offline neither: Player.Draw says why.)
+        /// hidden in the sniper's scope and with the camera at its head; close to the camera, or on the crosshair's line, a
+        /// chalk drawing one sees through, as offline (Player.Draw); out of the round, the fall is shown.
         public void Fade()
         {
             Puppet p = ownSlot >= 0 ? puppets[ownSlot] : null;
@@ -280,9 +280,16 @@ namespace WolfArena.Game.Online
             bool alive = client.Own.Me.Alive;
             MatchControls controls = Arena.Controls;
             PlayerCamera rig = controls != null && controls.Eye != null ? controls.Eye.Rig : null;
-            bool gone = rig != null ? rig.UpdateFade(HitZone.CentreOnModel(p.Model, HitZone.HeadIndex), alive)
-                : controls != null && controls.IsScoped();
+            bool gone = controls != null && controls.IsScoped();
+            if (rig != null)
+            {
+                Vector3 head = HitZone.CentreOnModel(p.Model, HitZone.HeadIndex);
+                gone = rig.UpdateFade(head, alive, rig.ShoulderIn && HitZone.CoversCrosshair(p.Model, rig.Camera.transform, head,
+                    rig.OwnChalk ? 2f * Player.COVER_GAP : Player.COVER_GAP));
+            }
             gone &= alive;                      // (fighter.gd die: the sight is down)
+            if (!gone && p.Model is CharacterModel own)
+                own.SetChalk(rig != null && rig.OwnChalk, rig != null ? rig.OwnNear : 0f);
             if (gone == p.Hidden)
                 return;
             p.Hidden = gone;
@@ -1053,7 +1060,7 @@ namespace WolfArena.Game.Online
                 view.Model = p.Model;
         }
 
-        // apply_outlines: an enemy's outline (every fighter, the dead too), never a teammate's or the player's own
+        // apply_outlines: whose side each is on (CharacterModel.Line.cs gives an enemy his line while he is up, near and not watched)
         static void Outline(MatchView view, Puppet p, int slot)
         {
             bool enemy = slot != view.Slot && (!view.TeamMode || view.TeamOf(slot) != view.Team);

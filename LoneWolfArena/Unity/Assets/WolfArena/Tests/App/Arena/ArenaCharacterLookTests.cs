@@ -65,7 +65,6 @@ namespace WolfArena.App.Tests
         public void FreeTheClock()
         {
             Time.captureDeltaTime = 0f;
-            CharacterModel.SetOutlineColor(0);              // the one red since 1.14 (settings v12 dropped outline_color) [sp-release]
         }
 
         static IEnumerator Frames(int n)
@@ -84,20 +83,24 @@ namespace WolfArena.App.Tests
         }
 
         [UnityTest]
-        public IEnumerator TheBotIsOutlinedInTheSettingsColourAndThePlayerIsNot()
+        public IEnumerator TheBotHasTheThinYellowLineAndThePlayerHasNot()
         {
             yield return null;
             CharacterModel bot = entry.Arena.Bot.Model;
             Assert.That(bot, Is.Not.Null, "the bot's character model");
-            Assert.Throws<System.Collections.Generic.KeyNotFoundException>(() => Arena.Setting("enemy_outline"),
-                "ENEMY OUTLINE: no setting since 1.14 (settings v12): always on [sp-release]");
+            Assert.That(Arena.Setting(CharacterModel.LINE_SETTING), Is.EqualTo(true), "ENEMY OUTLINE: on, as a new install has it");
+            Player eye = entry.Arena.Player;
+            entry.Arena.Bot.Place(eye.Position + eye.transform.forward * 6f);      // (he begins the round further away than the line goes)
+            yield return Frames(2);
             Assert.That(bot.Outlined, Is.True, "the other side's fighter");
             Assert.That(model.Outlined, Is.False, "never the player's own");
             Material outline = CharacterModel.OutlineMaterial();
             Assert.That(outline.shader, Is.SameAs(MapMaterials.LoadShader(CharacterModel.OutlineShader)));
-            Assert.That(outline.renderQueue, Is.EqualTo((int)RenderQueue.Transparent), "Godot's alpha pass: after the opaque");
+            Assert.That(outline.renderQueue, Is.GreaterThan((int)RenderQueue.GeometryLast).And.LessThan((int)RenderQueue.Transparent),
+                "after the opaque, before smoke, sparks and water");
             Assert.That(outline.GetFloat("_WidthPx"), Is.EqualTo(CharacterModel.OUTLINE_PX));
-            SameColour(outline.GetVector("_Color"), SaveTables.OUTLINE_COLORS[0], "outline_color 0: RED");
+            Color line = CharacterModel.OUTLINE_COLOR;
+            SameColour(outline.GetVector("_Color"), new GColor(line.r, line.g, line.b), "one colour for all");
             Material[] mats = bot.BodyRenderer.sharedMaterials;
             Mesh mesh = bot.BodyRenderer.sharedMesh;
             Assert.That(mats[mats.Length - 1], Is.SameAs(outline), "the hull last");
@@ -117,16 +120,6 @@ namespace WolfArena.App.Tests
                 Assert.That(m, Is.Not.SameAs(outline), m.name);
                 Assert.That(m.GetFloat("_StencilPass"), Is.EqualTo((float)StencilOp.Keep), m.name + ": no mark");
             }
-            // set_outline_color: every enemy's at once, clamped into the table
-            CharacterModel.SetOutlineColor(2);
-            SameColour(outline.GetVector("_Color"), SaveTables.OUTLINE_COLORS[2], "outline_color 2: PURPLE");
-            CharacterModel.SetOutlineColor(99);
-            SameColour(outline.GetVector("_Color"), SaveTables.OUTLINE_COLORS[SaveTables.OUTLINE_COLORS.Count - 1], "clamped");
-            // apply_outlines sets no colour (arena.gd on main: settings v12 dropped outline_color; one red since 1.14)
-            entry.Arena.ApplyOutlines();
-            SameColour(outline.GetVector("_Color"), SaveTables.OUTLINE_COLORS[SaveTables.OUTLINE_COLORS.Count - 1],
-                "apply_outlines: no setting's colour");
-            CharacterModel.SetOutlineColor(0);
             bot.SetOutline(false);
             Assert.That(bot.BodyRenderer.sharedMaterials, Has.None.SameAs(outline), "off: no hull");
             Assert.That(bot.BodyRenderer.sharedMaterials[0].GetFloat("_StencilPass"), Is.EqualTo((float)StencilOp.Keep));
@@ -165,7 +158,7 @@ namespace WolfArena.App.Tests
             Assert.That(CharacterModel.GlowWanted(), Is.True);
             Assert.That(model.Glowing, Is.True);
             Assert.That(m.GetTexture("_EmissionMap").name, Is.EqualTo("hero_75_glow"));
-            Assert.That(m.GetFloat("_EmissionEnergy"), Is.EqualTo(1.6f).Within(1e-6f), "the entry's energy");
+            Assert.That(m.GetFloat("_EmissionEnergy"), Is.EqualTo(1.6f * CharacterModel.MATCH_GLOW).Within(1e-6f), "the entry's energy, as much as a match shows");
             model.SetGlow(false);
             Assert.That(r.sharedMaterials[0].GetTexture("_EmissionMap"), Is.Null, "put out (LOW)");
             model.SetGlow(true);

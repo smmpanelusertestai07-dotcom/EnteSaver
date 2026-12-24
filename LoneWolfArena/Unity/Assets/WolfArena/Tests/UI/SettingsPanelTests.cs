@@ -232,7 +232,7 @@ namespace WolfArena.UI.Tests
         /// GameState's settings v12 dropped them too (GameState.REMOVED_V12) [sp-release].</summary>
         static readonly string[] REMOVED_V12 =
         {
-            "hit_ring", "enemy_outline", "outline_color", "hit_marker", "hit_marker_color", "headshot_color", "hit_sound",
+            "hit_ring", "outline_color", "hit_marker", "hit_marker_color", "headshot_color", "hit_sound",
             "damage_color", "damage_style", "damage_direction",
         };
 
@@ -355,13 +355,15 @@ namespace WolfArena.UI.Tests
                 // INFORMATION's start with damage_numbers, HIT FEEDBACK's one setting a page still shows
                 var expected = t == 8 ? new List<object> { "damage_numbers" } : new List<object>();
                 expected.AddRange(Golden.List(tabKeys[t]));
+                if (t == 8)         // (version 13 of the settings: this game's own row, the first of ENEMIES)
+                    expected.Insert(2, "enemy_outline");
                 AssertStrings(SettingsPanel.TAB_KEYS[t], expected, "TAB_KEYS " + t);
             }
             var hitKeys = new List<string>();
             foreach (var k in Golden.List(tabKeys[HIT_FEEDBACK_PAGE]))
-                if ((string)k != "damage_numbers")
+                if ((string)k != "damage_numbers" && (string)k != "enemy_outline")
                     hitKeys.Add((string)k);
-            Assert.That(hitKeys, Is.EquivalentTo(REMOVED_V12), "HIT FEEDBACK's settings: damage_numbers moves to INFORMATION, the rest go");
+            Assert.That(hitKeys, Is.EquivalentTo(REMOVED_V12), "HIT FEEDBACK's settings: damage_numbers and the enemy outline's switch are INFORMATION's, the rest go");
             AssertInts(SettingsPanel.PREVIEW_TABS, Without(c["PREVIEW_TABS"], (double)HIT_FEEDBACK_PAGE), "PREVIEW_TABS");
             AssertStrings(SettingsPanel.SCENE_KEYS, Without(c["SCENE_KEYS"], "enemy_outline", "outline_color"), "SCENE_KEYS");
             AssertStrings(SettingsPanel.NOT_SHOWN, c["NOT_SHOWN"], "NOT_SHOWN");
@@ -484,7 +486,7 @@ namespace WolfArena.UI.Tests
             Assert.That(SettingsPanel.LOBBY_ONLY, Is.EqualTo(new[] { "ONLINE", "ACCOUNT" }), "in a match the column leaves out ONLINE and ACCOUNT");
             pages.Sort();
             Assert.That(pages, Is.EqualTo(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 }), "every page is in the tab column once");
-            Assert.That(SettingsPanel.TAB_KEYS[8], Is.EqualTo(new[] { "damage_numbers", "dynamic_crosshair", "gunshot_alerts", "kill_badges" }),
+            Assert.That(SettingsPanel.TAB_KEYS[8], Is.EqualTo(new[] { "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges" }),
                 "INFORMATION holds Damage numbers, then the crosshair, gunshot alerts and kill badges");
             Assert.That(SettingsPanel.PREVIEW_TABS, Is.EqualTo(new[] { 1, 2, 8 }), "the preview pages: SENSITIVITY, CONTROLS, INFORMATION");
             Assert.That(SettingsPanel.TAB_KEYS[0], Is.EqualTo(new[] { "graphics_auto", "graphics", "fps", "visual_effects", "minimap_turns" }),
@@ -622,30 +624,34 @@ namespace WolfArena.UI.Tests
 
         /// <summary>make_ui.gd's preview cases of `page` (a fresh panel, the page opened over the settings a new
         /// install has): its rows in order, the one selected, each row's alpha, and for each value of each row's
-        /// setting (the row selected, as a tap on it does) the picture's info and the text under it. `added`: a row the
-        /// golden has not, first on the page (the owner's decision of 4 Dec: INFORMATION's Damage numbers), which is
-        /// then the one selected; its cases are its own test's.</summary>
-        void AssertPreviews(int page, string added = null)
+        /// setting (the row selected, as a tap on it does) the picture's info and the text under it. `order`: the page's
+        /// rows when it has some the golden has not (INFORMATION's Damage numbers, the owner's decision of 4 Dec, and Enemy
+        /// outline); their cases are their own tests'.</summary>
+        void AssertPreviews(int page, params string[] order)
         {
             var gold = Golden.Obj(Golden.Obj(G()["preview"])[SettingsPanel.TABS[page]]);
             string what = SettingsPanel.TABS[page];
             var p = Open();
             p.ShowTab(page);
-            var rows = new List<object>();
-            if (added != null)
-                rows.Add(added);
-            rows.AddRange(Golden.List(gold["rows"]));
-            AssertStrings(p.PreviewRows, rows, what + " rows");
-            Assert.That(p.Selected, Is.EqualTo(added ?? (string)gold["selected"]), what + ": the first row selected");
+            var golden = new List<string>();
+            foreach (object row in Golden.List(gold["rows"]))
+                golden.Add((string)row);
+            if (order.Length > 0)
+                Assert.That(p.PreviewRows, Is.EqualTo(order), what + " rows");
+            var added = new List<string>(p.PreviewRows);
+            added.RemoveAll(golden.Contains);
+            var shared = new List<string>(p.PreviewRows);
+            shared.RemoveAll(added.Contains);
+            Assert.That(shared, Is.EqualTo(golden), what + ": Godot's rows in Godot's order");
+            Assert.That(added.Count, Is.EqualTo(Math.Max(order.Length - golden.Count, 0)), what + ": the port's own rows");
+            Assert.That(p.Selected, Is.EqualTo(order.Length > 0 ? order[0] : (string)gold["selected"]), what + ": the first row selected");
             var alpha = Golden.Obj(gold["row_alpha"]);
-            Assert.That(alpha.Count, Is.EqualTo(p.PreviewRows.Count - (added != null ? 1 : 0)), what + " row_alpha");
+            Assert.That(alpha.Count, Is.EqualTo(golden.Count), what + " row_alpha");
             foreach (var pair in alpha)
                 Assert.That(Alpha(p.PreviewRow(pair.Key)), Is.EqualTo(Golden.F(pair.Value)).Within(1e-6f), what + " " + pair.Key + "'s alpha");
-            if (added != null)
-                Assert.That(Alpha(p.PreviewRow(added)), Is.EqualTo(1f), what + " " + added + "'s alpha");
+            foreach (string own in added)
+                Assert.That(Alpha(p.PreviewRow(own)), Is.EqualTo(1f), what + " " + own + "'s alpha");
             var cases = Golden.Obj(gold["cases"]);
-            var golden = new List<string>(p.PreviewRows);
-            golden.Remove(added);
             Assert.That(cases.Keys, Is.EquivalentTo(golden), what + ": a case for each row");
             foreach (var pair in cases)
             {
@@ -1067,6 +1073,11 @@ namespace WolfArena.UI.Tests
             Rename(row, "Row_gunshot_alerts", "Row_damage_numbers");
             Rename(row, "Toggle_gunshot_alerts", "Toggle_damage_numbers");
             SetText(row, "Gunshot alerts", "Damage numbers");
+            var line = Golden.Obj(Copy(rows[4]));           // ENEMIES: Enemy outline first (this game's own, settings version 13)
+            Rename(line, "Row_gunshot_alerts", "Row_enemy_outline");
+            Rename(line, "Toggle_gunshot_alerts", "Toggle_enemy_outline");
+            SetText(line, "Gunshot alerts", "Enemy outline");
+            rows.Insert(4, line);
             rows.InsertRange(0, new[] { section, row, Copy(rows[2]) });
             return page;
         }
@@ -1085,7 +1096,8 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void TheInformationRowsPicturesAreGodots() => AssertPreviews(8, "damage_numbers");
+        public void TheInformationRowsPicturesAreGodots() => AssertPreviews(8,
+            "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges");
 
         [Test]
         public void TheInformationPicturesAreDrawnAsGodotDrawsThem() => AssertPreviewDraws("INFORMATION", 4);
@@ -1168,7 +1180,7 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.IsVisible(p.Pane) && UiLayout.IsVisible(p.SubTabs) && UiLayout.IsVisible(p.ResetButton), Is.True,
                 "INFORMATION: the preview picture, the IN-MATCH sub-tabs, RESET");
             Assert.That(p.Hint.text, Is.Empty, "no hint");
-            Assert.That(p.PreviewRows, Is.EqualTo(new[] { "damage_numbers", "dynamic_crosshair", "gunshot_alerts", "kill_badges" }));
+            Assert.That(p.PreviewRows, Is.EqualTo(new[] { "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges" }));
             Seg(p.Q("Toggle_damage_numbers"), 0).EmitPressed();
             Assert.That(game.Settings["damage_numbers"], Is.EqualTo(false), "Damage numbers OFF");
             Assert.That(p.Info().Value, Is.EqualTo("OFF"));
@@ -1180,7 +1192,7 @@ namespace WolfArena.UI.Tests
             Assert.That(game.Settings["dynamic_crosshair"], Is.EqualTo(false), "FIXED");
             Assert.That(p.Selected, Is.EqualTo("dynamic_crosshair"), "a row's control selects the row");
             Assert.That(p.PreviewText.Text, Is.EqualTo(MARKED + "FIXED[/color]  The ring keeps one size"));
-            foreach (var k in new[] { "gunshot_alerts", "kill_badges" })
+            foreach (var k in new[] { "enemy_outline", "gunshot_alerts", "kill_badges" })
             {
                 Seg(p.Q("Toggle_" + k), 0).EmitPressed();
                 Assert.That(game.Settings[k], Is.EqualTo(false), k + " OFF");
@@ -1197,7 +1209,7 @@ namespace WolfArena.UI.Tests
             var saved = SavedSettings();
             foreach (var k in SettingsPanel.TAB_KEYS[8])
                 Assert.That(saved[k], Is.EqualTo(false), "saved: " + k);
-            // RESET on INFORMATION: its four back, not the removed settings a 1.13 file still has
+            // RESET on INFORMATION: its five back, not the removed settings a 1.13 file still has
             game.Settings["hit_marker"] = false;
             game.Settings["outline_color"] = 3L;
             p.AskReset();
@@ -1272,7 +1284,8 @@ namespace WolfArena.UI.Tests
                     Assert.That(file.Has(pair.Key) || saved.Has(pair.Key), Is.False, "settings v12 drops " + pair.Key);
                 }
             }
-            Assert.That(removed, Is.EqualTo(old.Count - 1), "every hit setting of the file but damage_numbers is a removed one");
+            Assert.That(removed, Is.EqualTo(old.Count - 2), "the file's hit settings but damage_numbers and the enemy outline's switch are removed ones");
+            Assert.That(saved["enemy_outline"], Is.EqualTo(false), "the old choice of ENEMY OUTLINE counts");
         }
 
         // ------------------------------------------------------------------ SOUND

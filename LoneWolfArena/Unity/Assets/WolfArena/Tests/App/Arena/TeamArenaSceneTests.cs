@@ -197,10 +197,12 @@ namespace WolfArena.App.Tests
                 Assert.That(arena.SlotFighter(s).Model, Is.Not.Null, "bot " + s + "'s character model");
                 Assert.That(outfits, Does.Contain(arena.SlotFighter(s).Model.Bundle), "bot " + s + " wears a bot outfit");
             }
-            // apply_outlines over team_arena.gd is_enemy (ENEMY OUTLINE on, as a new install has it): the other team only
+            // apply_outlines over team_arena.gd is_enemy (ENEMY OUTLINE on, as a new install has it): the other team only; the
+            // line itself is there once he is near (CharacterLineTests)
             Assert.That(p.Model.Outlined, Is.False, "never the player's own");
             Assert.That(arena.SlotFighter(1).Model.Outlined, Is.False, "never a teammate");
-            Assert.That(arena.SlotFighter(2).Model.Outlined && arena.SlotFighter(3).Model.Outlined, Is.True, "the other team");
+            Assert.That(arena.SlotFighter(2).Model.Side == FighterSide.Enemy && arena.SlotFighter(3).Model.Side == FighterSide.Enemy,
+                Is.True, "the other team");
 
             // start_revive's model.play_heal(true): the reviver kneels; _end_revive's play_heal(false) stands it up
             arena.PrepLeft = 0.05;
