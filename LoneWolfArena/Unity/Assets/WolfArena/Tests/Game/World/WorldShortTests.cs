@@ -98,6 +98,15 @@ namespace WolfArena.Game.Tests.World
             Assert.That(greys, Is.GreaterThan(5.0), "the map's numbers in the lobby");
         }
 
+        /// The finished picture goes through the short curve, and with the switch off through the long way's maths.
+        [Test]
+        public void TheLastStep_FollowsTheSwitch()
+        {
+            Assert.That(GlowPass.LastStep, Is.EqualTo(GlowPass.FINISH));
+            WorldShort.On = false;
+            Assert.That(GlowPass.LastStep, Is.EqualTo(GlowPass.FINISH_LONG));
+        }
+
         /// The way back to linear light: an sRGB target stores what goes in as its number again. Every number the interface has
         /// comes out as itself, and none between two of them is moved by more than half a step.
         [Test]
