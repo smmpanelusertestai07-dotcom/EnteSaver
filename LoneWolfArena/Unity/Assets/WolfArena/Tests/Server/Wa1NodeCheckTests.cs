@@ -234,9 +234,12 @@ namespace WolfArena.Server.Tests
         }
 
         /// node's path, from the PATH (null: not there).
-        static string NodeOnPath()
+        internal static string NodeOnPath() => OnPath("node");
+
+        /// The first program of this name on the PATH; null when there is none.
+        internal static string OnPath(string program)
         {
-            string exe = Environment.OSVersion.Platform == PlatformID.Win32NT ? "node.exe" : "node";
+            string exe = Environment.OSVersion.Platform == PlatformID.Win32NT ? program + ".exe" : program;
             foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
             {
                 if (dir.Length == 0)

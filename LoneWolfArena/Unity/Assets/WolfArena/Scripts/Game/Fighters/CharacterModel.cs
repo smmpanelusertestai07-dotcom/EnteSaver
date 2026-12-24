@@ -38,7 +38,7 @@ namespace WolfArena.Game
         static readonly string[] ExtraGlbPaths = { "Art/character/anims_extra", "Art/character/anims_extra2" };
 
         /// <summary>BUNDLE_INFO's ids, in its order (an unknown id wears the first: ROOKIE).</summary>
-        public static readonly string[] BundleIds = { "default", "desert", "neon", "shadow", "royal", "wolf", "blaze", "phantom", "strike" };
+        public static readonly string[] BundleIds = CharacterBundles.Ids;
 
         public const float HAIR_SPECULAR = 0.2f;    // the sculpted hair's own little sheen
 
@@ -122,6 +122,7 @@ namespace WolfArena.Game
             go.transform.SetParent(parent, false);
             var model = go.AddComponent<CharacterModel>();
             model.Locomotion.ShowWeapon = withWeapon;       // setup(bundle_id, with_weapon): show_weapon
+            model.onPage = !withWeapon;
             model.Build(src, bundleId);
             return model;
         }
@@ -136,6 +137,7 @@ namespace WolfArena.Game
         public void Setup(string bundleId, bool withWeapon = true)
         {
             Locomotion.ShowWeapon = withWeapon;
+            onPage = !withWeapon;
             if (rootScene != null)
             {
                 ApplyBundle(bundleId);
@@ -151,6 +153,7 @@ namespace WolfArena.Game
             if (!glbLoaded)
             {
                 glbLoaded = true;
+                FrameMarks.Set(FrameMarks.Asset);
                 glb = Resources.Load<GameObject>(GlbPath);
             }
             return glb;
@@ -256,6 +259,10 @@ namespace WolfArena.Game
             r.sharedMaterials = own;
         }
 
+        /// How metallic and how rough a gun is as a whole: the middle of what the thirteen guns' own pictures say (0.14 to 0.55 and
+        /// 0.39 to 0.57 over a gun's surface).
+        public const float GUN_METALLIC = 0.34f, GUN_ROUGHNESS = 0.49f;
+
         // A GLB's material as Godot imports it (a gun's, the holster's, the medkit's, a frag's: the map's shader,
         // MapMaterials.Standard): albedo colour sRGB, its texture, normal map, roughness, metallic, two-sided as the glTF
         // says; MASK and BLEND become alpha scissor 0.45 and two-sided.
@@ -282,6 +289,13 @@ namespace WolfArena.Game
                     d.Metallic = src.GetFloat("metallicFactor");
                 if (src.HasProperty("roughnessFactor"))
                     roughness = src.GetFloat("roughnessFactor");
+                // A gun's GLB says in a second picture which of its parts are metal and how rough they are. The map's shader reads
+                // none, and all of the gun was bare metal, which no light of a match reaches but the sun's highlight: a black shape.
+                if (src.HasProperty("metallicRoughnessTexture") && src.GetTexture("metallicRoughnessTexture") != null)
+                {
+                    d.Metallic *= GUN_METALLIC;
+                    roughness *= GUN_ROUGHNESS;
+                }
                 d.CullMode = TwoSided(src) ? 2 : 0;      // doubleSided: cull_mode disabled
                 if (Scissored(src))
                 {
@@ -297,7 +311,7 @@ namespace WolfArena.Game
         // ------------------------------------------------------------------ bundles
 
         /// <summary>bundle_info(id).id: a known bundle's id, else ROOKIE's ("default").</summary>
-        public static string BundleId(string id) => Array.IndexOf(BundleIds, id) >= 0 ? id : BundleIds[0];
+        public static string BundleId(string id) => CharacterBundles.Id(id);
 
         /// <summary>
         /// apply_bundle(): wears a bundle: its own body (bundle_body.gd, BundleBody.key_of: NIGHT ALPHA and the three
@@ -309,6 +323,7 @@ namespace WolfArena.Game
         {
             bundleId = BundleId(bundleId);
             Bundle = bundleId;
+            SetupPagePose();
             if (body == null)
                 return;
             string key = BodyOf(bundleId);
@@ -496,7 +511,7 @@ namespace WolfArena.Game
         /// <summary>
         /// Godot's skeleton update on the pose the Animator gave the bones: the toes of the base clips, the lean (the
         /// root scene's roll), then the modifiers in their order (the aim and look bend, both hands on the gun, a body's
-        /// fit), the gun placed on the modified pose (skeleton_updated); bone_position() reads the pose from before the modifiers
+        /// fit; on a page our own people's shoulders, CharacterModel.PagePose.cs), the gun placed on the modified pose (skeleton_updated); bone_position() reads the pose from before the modifiers
         /// (Godot puts it back after its update). Then the holster on the back, as update_locomotion places it.
         /// LateUpdate runs it; a test in the editor calls it after it evaluated the graph.
         /// </summary>
@@ -510,6 +525,8 @@ namespace WolfArena.Game
             HoldGun();
             if (bodyLook != null)
                 FitBody(Time.deltaTime);
+            if (ShouldersIn > 0f)
+                PagePose();
             OnSkeletonUpdated();
             inPass = false;
             if (Locomotion.TreeActive)
@@ -660,6 +677,7 @@ namespace WolfArena.Game
 
             static void Add(string path)
             {
+                FrameMarks.Set(FrameMarks.Asset);
                 foreach (AnimationClip clip in Resources.LoadAll<AnimationClip>(path))
                     if (clip != null && !clips.ContainsKey(clip.name))
                         clips.Add(clip.name, clip);

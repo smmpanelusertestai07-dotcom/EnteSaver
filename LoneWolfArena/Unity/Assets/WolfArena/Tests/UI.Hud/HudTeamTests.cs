@@ -7,6 +7,7 @@ using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Save;
+using LineupRules = WolfArena.Core.Rules.LineupRules;
 
 namespace WolfArena.UI.Hud.Tests
 {
@@ -134,6 +135,29 @@ namespace WolfArena.UI.Hud.Tests
             Object.DestroyImmediate(rt);
         }
 
+        // ------------------------------------------------------------------ who beat me (the 1 vs 1 has a card for it: HudInfoTests)
+
+        [TestCase("Rex", "AR", "REX")]
+        [TestCase("ZONE", "", "THE ZONE")]         // (nobody's: the arena names the cause in the killer's place, without a gun)
+        [TestCase("FALL", "", "A FALL")]
+        public void WhenIFallInATeamFightTheBadgeNamesWhoBeatMe(string killer, string gun, string named)
+        {
+            slots[0].Name = "Asha";
+            hud.AddTeamFeed("Rex", false, "P1", true, "AR", "", false, false);
+            hud.AddTeamFeed("Rex", false, "Asha", true, "AR", "", false, false);       // (a mate of the same name)
+            Assert.That(hud.BannerKind(), Is.EqualTo(""), "a mate falls");
+            slots[0].AliveNow = player.AliveNow = false;
+            hud.AddTeamFeed(killer, false, "Asha", true, gun, "", false, false);
+            Assert.That(hud.BannerKind(), Is.EqualTo("beaten"));
+            hud.Process(0.3f);
+            List<string> texts = Texts(hud.DrawOn);
+            CollectionAssert.IsSubsetOf(new[] { HUD.BEATEN_BY, named }, texts);
+            hud.AddTeamFeed("Kite", false, "Asha", true, "AR", "", false, false);
+            CollectionAssert.DoesNotContain(Texts(hud.DrawOn), "KITE", "told once a round");
+            hud.Process((float)HUD.KILL_BANNER_TIME);
+            Assert.That(hud.BannerKind(), Is.EqualTo(""));
+        }
+
         // ------------------------------------------------------------------ team_hud_unit.gd _test_rows_and_revive
 
         [Test]
@@ -255,6 +279,89 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(marks[0].Pos, Is.EqualTo(new Vector2(6f, 8f)), "the knocked teammate (2) marked at its place");
             HudMinimap.AllyMarks(null, Transform2D.Identity, marks);
             Assert.That(marks, Is.Empty, "no teammates on a 1 vs 1 minimap");
+        }
+
+        // ------------------------------------------------------------------ the four colours
+
+        static double Linear(float c) => c <= 0.04045f ? c / 12.92 : System.Math.Pow((c + 0.055) / 1.055, 2.4);
+
+        /// WCAG's contrast of two solid colours.
+        internal static double Contrast(Color a, Color b)
+        {
+            double la = 0.2126 * Linear(a.r) + 0.7152 * Linear(a.g) + 0.0722 * Linear(a.b);
+            double lb = 0.2126 * Linear(b.r) + 0.7152 * Linear(b.g) + 0.0722 * Linear(b.b);
+            return (System.Math.Max(la, lb) + 0.05) / (System.Math.Min(la, lb) + 0.05);
+        }
+
+        /// The colour a see-through plate has before a wall of the 3D world: the camera's picture comes through as light
+        /// (Resources/UiComposite.shader), so a bright wall greys a plate much more than its alpha says.
+        internal static Color BeforeTheWorld(Color plate, Color wall)
+        {
+            float Mix(float p, float w) => Mathf.LinearToGammaSpace((float)(plate.a * Linear(p) + (1.0 - plate.a) * Linear(w)));
+            return new Color(Mix(plate.r, wall.r), Mix(plate.g, wall.g), Mix(plate.b, wall.b));
+        }
+
+        /// How far two colours are apart for the eye (OKLab's distance: 1 is black to white).
+        internal static double Apart(Color a, Color b)
+        {
+            double sum = 0.0;
+            double[] p = Lab(a), q = Lab(b);
+            for (int i = 0; i < 3; i++)
+                sum += (p[i] - q[i]) * (p[i] - q[i]);
+            return System.Math.Sqrt(sum);
+        }
+
+        static double[] Lab(Color c)
+        {
+            double r = Linear(c.r), g = Linear(c.g), b = Linear(c.b);
+            double l = System.Math.Pow(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b, 1.0 / 3.0);
+            double m = System.Math.Pow(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b, 1.0 / 3.0);
+            double s = System.Math.Pow(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b, 1.0 / 3.0);
+            return new[]
+            {
+                0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+            };
+        }
+
+        /// The four members (Tools/ported_from/look.txt, THE FOUR MEMBERS): the lobby's colours, no two of them close, dark numbers on
+        /// them that read, and names in a tone of them that reads on the match's dark grounds.
+        [Test]
+        public void TheFourMembersAreToldApartAndRead()
+        {
+            Assert.That(HudTeam.SLOT_COLORS.Length, Is.EqualTo(4), "a team of four");
+            var ground = new Color(0.22f, 0.22f, 0.22f);      // (the hall's middle grey under the black 0.45 behind a line)
+            for (int n = 1; n <= 4; n++)
+            {
+                Color c = HudTeam.SlotColor(n);
+                GColor ring = n == 1 ? LineupRules.HERO_RING : LineupRules.MEMBER_COLORS[n - 2];
+                Assert.That(new[] { c.r, c.g, c.b }, Is.EqualTo(new[] { ring.r, ring.g, ring.b }), "member " + n + ": the ring he stands on in the lobby");
+                Assert.That(Contrast(HudTeam.SLOT_INK, c), Is.GreaterThanOrEqualTo(4.5), "the number on colour " + n);
+                Assert.That(Contrast(HudTeam.SlotWord(n), ground), Is.GreaterThanOrEqualTo(4.5), "a name in the tone of colour " + n);
+                for (int m = 1; m < n; m++)
+                    Assert.That(Apart(c, HudTeam.SlotColor(m)), Is.GreaterThanOrEqualTo(0.2), "colours " + m + " and " + n);
+            }
+            Assert.That(HudTeam.SlotColor(5), Is.EqualTo(HudTeam.SlotColor(1)), "a fifth one starts again");
+        }
+
+        /// A teammate's dot on the minimap: his colour, his number on it in the dark ink (white was lost on white).
+        [Test]
+        public void ATeammatesNumberReadsOnHisDotOnTheMinimap()
+        {
+            var map = new HudMinimap();                    // (this HUD has no canvas, so no map of its own)
+            map.Bind(hud, arena);
+            map.Place(new Rect(1000f, 20f, 200f, 200f), 0.9);
+            var canvas = new RecordingCanvas(new HalfEm());
+            map.DrawOn(canvas);
+            map.Dispose();
+            int at = canvas.Calls.FindIndex(c => c.Op == "draw_string" && (string)c["text"] == "2");
+            Assert.That(at, Is.GreaterThan(0), "the knocked teammate (2) is on the minimap");
+            var ink = (Color)canvas.Calls[at]["modulate"];
+            Assert.That(new[] { ink.r, ink.g, ink.b }, Is.EqualTo(new[] { HudTeam.SLOT_INK.r, HudTeam.SLOT_INK.g, HudTeam.SLOT_INK.b }));
+            Assert.That(canvas.Calls[at - 1].Op, Is.EqualTo("draw_circle"));
+            var dot = (Color)canvas.Calls[at - 1]["color"];
+            Color his = HudTeam.SlotColor(2);
+            Assert.That(new[] { dot.r, dot.g, dot.b }, Is.EqualTo(new[] { his.r, his.g, his.b }), "his colour");
         }
 
         // ------------------------------------------------------------------ on the HUD

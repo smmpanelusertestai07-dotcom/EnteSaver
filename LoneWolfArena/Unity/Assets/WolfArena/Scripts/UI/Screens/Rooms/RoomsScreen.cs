@@ -34,6 +34,7 @@ namespace WolfArena.UI
         bool popupOfPage;           // VIEW DETAILS: a sheet of the page itself (room_details.gd), not a popup in its place
         string page = "";
         string pageNote = "";       // lobby_friends.gd _net_note
+        bool noteOffline;           // (the page's note is what this phone waits for: only as long as it is offline)
         static readonly PolyCanvas pageCanvas = new PolyCanvas();   // the scratch of what the pages draw themselves (their ramp, an option's mark)
         string signature = "";
 
@@ -163,6 +164,7 @@ namespace WolfArena.UI
             ClosePopup();
             page = which;
             pageNote = "";
+            noteOffline = false;
             signature = "";
             body.Clear();
             ForgetRoomPage();
@@ -269,6 +271,7 @@ namespace WolfArena.UI
                 RefreshRoomPage();
             }
             ShowStatusLine();
+            Flow.Follow();                      // (a paid room's host looked for: last, it may open another page)
         }
 
         /// <summary>lobby_friends.gd _on_room_changed, the page's part (the notice of a room gone is the lobby's: RoomsHost): the
@@ -281,6 +284,7 @@ namespace WolfArena.UI
         public void Note(string text)
         {
             pageNote = text ?? "";
+            noteOffline = pageNote != "" && !link.Online && pageNote == link.OfflineLine;    // (RoomsFlow.AwaitHost, Follow)
             ShowStatusLine();
         }
 
@@ -290,8 +294,14 @@ namespace WolfArena.UI
         /// the offline line in their own place: the free list (its EmptyState) and the room's page (its RoomNote).</summary>
         void ShowStatusLine()
         {
+            if (noteOffline)
+            {
+                noteOffline = !link.Online;
+                pageNote = noteOffline ? link.OfflineLine : "";
+            }
             bool ownPlace = (page == "rooms" && !Flow.RoomsPaid) || rNote != null;
-            noteLabel.text = SocialTexts.NetStatus(link.Online ? "online" : "", ownPlace ? pageNote : link.OfflineLine, link.WaitingFor(), pageNote, "friends", 0);
+            noteLabel.text = SocialTexts.NetStatus(link.Online ? "online" : "", ownPlace ? pageNote : link.OfflineLine, link.WaitingFor(), pageNote, "friends", 0,
+                link.ChallengeAccepted());
             bool shown = noteLabel.text != "" && (rNote == null || link.Online);
             UiLayout.SetVisible(noteLabel, shown);
             if (rNote != null)
@@ -448,6 +458,9 @@ namespace WolfArena.UI
         /// <summary>LobbyCoins.closed_notice(lobby, "paid", back): the coins lane's NOT AVAILABLE RIGHT NOW and why in the lobby's
         /// frame (RoomsEnv.ClosedNotice).</summary>
         public void ClosedNotice(Action back) => env.ClosedNotice(back);
+
+        /// <summary>ARE YOU 18 OR OLDER? before a paid step (the coins lane's, in the lobby's frame: RoomsEnv.AskAdult; not in Godot).</summary>
+        public void AskAdult(Action yes, Action no) => env.AskAdult(yes, no);
 
         /// <summary>_ask_leave_group: LEAVE YOUR GROUP? before a room is joined or created from a group.</summary>
         public void AskLeaveGroup(bool leads, Action then, Action back) =>

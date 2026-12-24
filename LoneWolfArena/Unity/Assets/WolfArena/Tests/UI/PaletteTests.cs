@@ -1,36 +1,177 @@
+using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using WolfArena.Core;
 using WolfArena.UI;
 
 namespace WolfArena.UI.Tests
 {
+    /// <summary>The game's colours (design/STYLE_SPEC.txt): the numbers, and that every text reads on every ground it is used on: a
+    /// contrast of 4.5 or better (WCAG's measure for text of any size), a translucent plate over the lightest and the darkest
+    /// picture behind it.</summary>
     public class PaletteTests
     {
+        const double READS = 4.5;
+
         static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
+
+        static double Linear(float v) => v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+
+        static double Luminance(Color c) => 0.2126 * Linear(c.r) + 0.7152 * Linear(c.g) + 0.0722 * Linear(c.b);
+
+        /// <summary>`top` (its alpha counts) on `under`.</summary>
+        internal static Color Over(Color top, Color under) => new Color(top.r * top.a + under.r * (1f - top.a),
+            top.g * top.a + under.g * (1f - top.a), top.b * top.a + under.b * (1f - top.a), 1f);
+
+        /// <summary>The contrast of words on an opaque ground, 1 .. 21.</summary>
+        internal static double Contrast(Color words, Color ground)
+        {
+            double a = Luminance(Over(words, ground)), b = Luminance(ground);
+            return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+        }
+
+        static void Reads(string words, Color w, string ground, Color g)
+        {
+            double c = Contrast(w, g);
+            TestContext.WriteLine(words + " on " + ground + ": " + c.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+            Assert.That(c, Is.GreaterThanOrEqualTo(READS), words + " (" + Hex(w) + ") on " + ground + " (" + Hex(g) + ")");
+        }
 
         [Test]
         public void TokensMatchTheStyleSpec()
         {
-            // design/STYLE_SPEC.txt section 6 (hex) and scripts/ui.gd (the numbers).
-            Assert.That(Hex(Palette.Accent), Is.EqualTo("F9BF06"));
-            Assert.That(Hex(Palette.AccentEdge), Is.EqualTo("BC8200"));
-            Assert.That(Hex(Palette.Light), Is.EqualTo("D8D8D8"));
-            Assert.That(Hex(Palette.PageTop), Is.EqualTo("1F1820"));
-            // The spec and ui.gd's comment say #33264A, but the game draws ui.gd's number,
-            // Color(0.2, 0.15, 0.27) = #332645: the port keeps what the game shows.
-            Assert.That(Hex(Palette.PageBottom), Is.EqualTo("332645"));
-            Assert.That(Hex(Palette.Panel), Is.EqualTo("110F12"));
-            Assert.That(Hex(Palette.Row), Is.EqualTo("21181D"));
-            Assert.That(Hex(Palette.TabDark), Is.EqualTo("0F0810"));
-            Assert.That(Hex(Palette.ChatBg), Is.EqualTo("160E19"));
-            Assert.That(Hex(Palette.Bubble), Is.EqualTo("141215"));
-            Assert.That(Hex(Palette.Text), Is.EqualTo("F7F7F5"));
-            Assert.That(Hex(Palette.TextDim), Is.EqualTo("A3A3A8"));
-            // ui.gd gives BAD no hex; 0.30 * 255 is 76.5, which Unity's hex rounds down (4C) and
-            // Godot's up (4D): the numbers are the same, and those are what both engines draw.
-            Assert.That(Palette.Bad, Is.EqualTo(new Color(0.95f, 0.30f, 0.24f)));
+            Assert.That(Hex(Palette.Accent), Is.EqualTo("0FA69B"), "flood teal");
+            Assert.That(Hex(Palette.AccentEdge), Is.EqualTo("0A6F68"));
+            Assert.That(Hex(Palette.AccentLine), Is.EqualTo("3FE0C5"));
+            Assert.That(Hex(Palette.Gold), Is.EqualTo("F0A21C"), "marigold");
+            Assert.That(Hex(Palette.GoldEdge), Is.EqualTo("A8660A"), "a coin's rim");
+            Assert.That(Hex(Palette.Danger), Is.EqualTo("E8452C"), "vermilion");
+            Assert.That(Hex(Palette.DangerFill), Is.EqualTo("B12F1A"));
+            Assert.That(Hex(Palette.Bad), Is.EqualTo("FF7D66"));
+            Assert.That(Hex(Palette.Ink), Is.EqualTo("0E2329"));
+            Assert.That(Hex(Palette.PageTop), Is.EqualTo("0E2329"));
+            Assert.That(Hex(Palette.PageBottom), Is.EqualTo("0A1A1F"));
+            Assert.That(Hex(Palette.Card), Is.EqualTo("0E3B43"));
+            Assert.That(Hex(Palette.Panel), Is.EqualTo("0E2329"));
+            Assert.That(Hex(Palette.Row), Is.EqualTo("0E343B"));
+            Assert.That(Hex(Palette.TabDark), Is.EqualTo("0A1B20"));
+            Assert.That(Hex(Palette.ChatBg), Is.EqualTo("0B1C21"));
+            Assert.That(Hex(Palette.Bubble), Is.EqualTo("0E2A31"));
+            Assert.That(Hex(Palette.Light), Is.EqualTo("E3DAC5"));
+            Assert.That(Hex(Palette.Text), Is.EqualTo("F3EBD8"), "cream");
+            Assert.That(Hex(Palette.TextDim), Is.EqualTo("A9B3AE"));
             Assert.That(Palette.Panel.a, Is.EqualTo(0.9f));
             Assert.That(Palette.Row.a, Is.EqualTo(0.62f));
+            Assert.That(Palette.TabDark.a, Is.EqualTo(0.92f));
+        }
+
+        /// <summary>The grounds words stand on: pages, cards, rows, tabs, plates over a picture.</summary>
+        static Dictionary<string, Color> Grounds()
+        {
+            var g = new Dictionary<string, Color>
+            {
+                { "a page's top", Palette.PageTop }, { "a page's foot", Palette.PageBottom }, { "the page's glow", Over(UiKit.PAGE_GLOW, Palette.PageTop) },
+                { "a card", Palette.Card }, { "the chat", Palette.ChatBg }, { "a chat message", Palette.Bubble },
+            };
+            foreach (var page in new[] { "a page's top", "a page's foot", "the page's glow" })
+            {
+                g["a row over " + page] = Over(Palette.Row, g[page]);
+                g["a side tab over " + page] = Over(Palette.TabDark, g[page]);
+                g["a dark button over " + page] = Over(UiColor.WithAlpha(Palette.Card, 0.92f), g[page]);
+            }
+            foreach (var (name, picture) in new[] { ("a white wall", Color.white), ("a dark corner", Color.black) })
+            {
+                g["a popup over " + name] = Over(Palette.Panel, picture);
+                g["a plate over " + name] = Over(UiColor.WithAlpha(Palette.PageBottom, 0.86f), picture);
+            }
+            return g;
+        }
+
+        [Test]
+        public void EveryTextReadsOnEveryDarkGround()
+        {
+            foreach (var ground in Grounds())
+            {
+                Reads("text", Palette.Text, ground.Key, ground.Value);
+                Reads("quiet text", Palette.TextDim, ground.Key, ground.Value);
+                Reads("small teal words", Palette.AccentLine, ground.Key, ground.Value);
+                Reads("what went wrong", Palette.Bad, ground.Key, ground.Value);
+                Reads("a mode's name", Palette.Amber, ground.Key, ground.Value);
+            }
+        }
+
+        [Test]
+        public void TheAccentIsAWordOnlyOnAPage()
+        {
+            // on a card its light tone has to be taken
+            foreach (var page in new[] { Palette.PageTop, Palette.PageBottom, Over(UiKit.PAGE_GLOW, Palette.PageTop), Over(Palette.TabDark, Palette.PageTop) })
+                Reads("the accent", Palette.Accent, "a page", page);
+            Assert.That(Contrast(Palette.Accent, Palette.Card), Is.LessThan(READS), "(why there is AccentLine)");
+        }
+
+        [TestCase("primary")]
+        [TestCase("light")]
+        [TestCase("dark")]
+        [TestCase("ghost")]
+        [TestCase("danger")]
+        public void AButtonsWordsReadInEveryState(string style)
+        {
+            using var fonts = new UiFonts();
+            Services.Reset();
+            Services.Register<IUiFonts>(fonts);
+            try
+            {
+                var b = UiKit.Button("PLAY", 22, style);
+                foreach (string state in new[] { "normal", "hover", "pressed" })
+                {
+                    var box = (StyleBoxFlat)b.GetThemeStyleboxOverride(state);
+                    foreach (var page in new[] { Palette.PageTop, Palette.PageBottom })
+                        Reads(style + " " + state, b.GetThemeColor(state == "normal" ? "font_color" : "font_" + state + "_color"), "its plate", Over(box.BgColor, page));
+                }
+            }
+            finally
+            {
+                Services.Reset();
+            }
+        }
+
+        [Test]
+        public void ABadgesWordsRead()
+        {
+            Reads("ink", Palette.Ink, "teal", Palette.Accent);
+            Reads("ink", Palette.Ink, "cream", Palette.Light);
+            Reads("ink", Palette.Ink, "marigold", Palette.Gold);
+            Reads("cream", Palette.Text, "deep vermilion", Palette.DangerFill);
+            Reads("white", Color.white, "deep vermilion", Palette.DangerFill);
+        }
+
+        /// <summary>The number of new letters or messages reads on its red circle (InboxDraw.CountBox: INBOX's and the friends').</summary>
+        [Test]
+        public void ARedCountReads()
+        {
+            Reads("a count", UiKit.TEXT, "its circle", InboxDraw.CountBox().BgColor);
+            Assert.That(Contrast(UiKit.TEXT, Palette.Bad), Is.LessThan(READS), "(why the circle has not the colour of the words that say what went wrong)");
+        }
+
+        static float Hue(Color c)
+        {
+            Color.RGBToHSV(c, out float h, out _, out _);
+            return h * 360f;
+        }
+
+        /// <summary>The loud colours keep their meanings apart: what can be pressed is never the colour of a reward or of danger,
+        /// not even for an eye that sees reds and greens alike (they differ in blue or in lightness too).</summary>
+        [Test]
+        public void AButtonIsNeverMistakenForARewardOrForDanger()
+        {
+            foreach (var (name, other) in new[] { ("a reward", Palette.Gold), ("danger", Palette.Danger), ("danger's words", Palette.Bad) })
+                foreach (var teal in new[] { Palette.Accent, Palette.AccentLine, Palette.AccentEdge })
+                {
+                    Assert.That(Mathf.Abs(Mathf.DeltaAngle(Hue(teal), Hue(other))), Is.GreaterThan(90f), Hex(teal) + " and " + name);
+                    Assert.That(teal.b - other.b > 0.05f || Mathf.Abs(teal.grayscale - other.grayscale) > 0.25f, Is.True,
+                        Hex(teal) + " and " + name + ": the blue in them, or how light they are");
+                }
         }
     }
 }

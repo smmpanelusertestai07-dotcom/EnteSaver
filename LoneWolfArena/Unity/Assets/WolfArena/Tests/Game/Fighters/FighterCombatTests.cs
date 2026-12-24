@@ -153,7 +153,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.ReloadProgress(), Is.Zero);
             Assert.That(p.ScopeType(), Is.EqualTo("reddot"));
             Assert.That(p.Sight, Is.EqualTo("reddot"), "sight_of: a red dot without SCOPE 2X");
-            Assert.That(p.Rig.AdsFov, Is.EqualTo(50f), "the M4A1's ads_fov");
+            Assert.That(p.Rig.AdsFov, Is.EqualTo(43.52f).Within(0.01f), "the M4A1's ads_fov (50) in the game's view");
             Assert.That(p.IsScoped(), Is.False);
             Assert.That(p.HealProgress(), Is.Zero);
             Assert.That(p.CrosshairOnTarget, Is.False);
@@ -502,7 +502,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.Stats.Shots, Is.EqualTo(1));
             WeaponDef d = Weapons.Def("ar");
             double kick = d.RecoilV * (1.0 + d.RecoilRamp);             // the burst's first shot, from the hip, standing
-            Assert.That(p.Recoil.Punch, Is.EqualTo(kick).Within(1e-12), "the kick");
+            Assert.That(p.Recoil.Punch, Is.Zero, "no kick of the picture alone, as in a match");
             Assert.That(p.Recoil.Pitch, Is.EqualTo(kick * PlayerRecoil.CLIMB_SHARE).Within(1e-12), "the climb");
             Assert.That(Math.Abs(p.Recoil.Yaw), Is.LessThanOrEqualTo(d.RecoilH), "its sideways part");
             Assert.That(p.Recoil.Shake, Is.EqualTo(0.1).Within(1e-12));
@@ -558,7 +558,7 @@ namespace WolfArena.Game.Tests
             Assert.That(audio.Calls, Is.EqualTo(new[] { "Play dry_click -6" }));
             p.Tick();
             Assert.That(p.Reloading, Is.True, "_try_fire: an empty magazine reloads");
-            Assert.That(audio.Calls.Last(), Is.EqualTo("PlayAt reload_mag -4"));
+            Assert.That(audio.Calls.Last(), Is.EqualTo("PlayAt reload_ar -4"));
             p.SetFiring(false);
             int ticks = 1;
             while (p.Reloading && ticks < 400)
@@ -614,7 +614,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.Ammo, Is.EqualTo(17));
             Assert.That(p.Reserve, Is.EqualTo(34));
             Assert.That(p.Ads, Is.False, "select_weapon: the sight down");
-            Assert.That(p.Rig.AdsFov, Is.EqualTo(58f));
+            Assert.That(p.Rig.AdsFov, Is.EqualTo(50.77f).Within(0.01f), "its ads_fov: 58");
             Assert.That(audio.Calls.Last(), Is.EqualTo("PlayAt weapon_draw -6"));
             Assert.That(p.NextWeapon(), Is.EqualTo(Weapons.FISTS), "CYCLE: gun, sidearm, fists");
 
@@ -636,7 +636,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.WeaponId(Weapons.GUN), Is.EqualTo("sniper"));
             Assert.That(p.Current, Is.EqualTo(Weapons.GUN));
             Assert.That(p.Sight, Is.EqualTo("sniper"));
-            Assert.That(p.Rig.AdsFov, Is.EqualTo(14f));
+            Assert.That(p.Rig.AdsFov, Is.EqualTo(12f).Within(0.01f), "its ads_fov: 14");
         }
 
         [Test]
@@ -796,6 +796,51 @@ namespace WolfArena.Game.Tests
             Assert.That(arena.Player.Trace(new Vector3(490f, 50f, 0f), Vector3.right, 100f, Layers.HitscanMask, out RaycastHit hit), Is.True);
             Assert.That(hit.collider.name, Is.EqualTo("FighterCombatTests box 0"));
             Assert.That(hit.distance, Is.EqualTo(9.9f).Within(1e-3f));
+        }
+
+        [Test]
+        public void TheReloadsSoundStopsWhenTheReloadIsGivenUp()
+        {
+            Audio sounds = Audio.CreateForTests();
+            try
+            {
+                Services.Register<IAudio>(sounds);
+                Player p = arena.Player;
+                void Reload()
+                {
+                    p.Weapon().Ammo = 1;
+                    Assert.That(p.StartReload(), Is.True);
+                    Assert.That(p.ReloadSoundPlaying, Is.True);
+                }
+                Assert.That(p.ReloadSoundPlaying, Is.False);
+                Reload();
+                p.SwitchWeapon(Weapons.FISTS);
+                Assert.That(p.ReloadSoundPlaying, Is.False, "switch_weapon");
+                p.SwitchWeapon(Weapons.GUN);
+                p.TakeDamage(100.0, "zone", null, p.transform.position, "zone");
+                Reload();
+                p.UseMedkit();
+                Assert.That(p.Healing, Is.True);
+                Assert.That(p.ReloadSoundPlaying, Is.False, "start_heal");
+                p.CancelHeal();
+                Reload();
+                p.TakeDamage(500.0, "zone", null, p.transform.position, "zone");
+                Assert.That(p.Alive, Is.False);
+                Assert.That(p.ReloadSoundPlaying, Is.False, "die");
+                p.ResetForRound(map.SpawnA, map.SpawnAYaw);
+                Reload();
+                p.ResetForRound(map.SpawnA, map.SpawnAYaw);
+                Assert.That(p.ReloadSoundPlaying, Is.False, "reset_for_round");
+                Reload();
+                p.SetLoadout("sg");
+                Assert.That(p.ReloadSoundPlaying, Is.False, "set_loadout: the training ground's CHANGE GUN");
+            }
+            finally
+            {
+                sounds.Shutdown();
+                UnityEngine.Object.DestroyImmediate(sounds.gameObject);
+                Services.Register<IAudio>(audio);
+            }
         }
 
         [Test]

@@ -203,7 +203,7 @@ namespace WolfArena.Game.Tests
         [Test]
         public void ASimplerMeshIsTheFullOneWithFewerOfItsVertices()
         {
-            foreach (string bundle in new[] { "wolf", "blaze", "phantom", "strike", "default", "desert", "neon", "shadow", "royal" })
+            foreach (string bundle in CharacterModel.BundleIds)
             {
                 CharacterModel m = Another(bundle);
                 Mesh full = m.BodyRenderer.sharedMesh;

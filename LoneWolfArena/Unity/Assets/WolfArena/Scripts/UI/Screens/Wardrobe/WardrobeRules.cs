@@ -68,9 +68,9 @@ namespace WolfArena.UI
         public const float COL_TOP = 74f;
         public const float COL_BOTTOM = -16f;
 
-        /// <summary>The info strip: the header's teal (its top-left corner cut) and the body's near-black (bottom-right).</summary>
-        public static readonly Color INFO_HEAD = new Color(0.05f, 0.42f, 0.48f, 0.95f);
-        public static readonly Color INFO_BODY = new Color(0.06f, 0.06f, 0.07f, 0.9f);
+        /// <summary>The info strip: its header a card of the kit's with the upper left corner cut, its body the page's deep ink.</summary>
+        public static readonly Color INFO_HEAD = UiColor.WithAlpha(UiKit.CARD, 0.95f);
+        public static readonly Color INFO_BODY = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.9f);
 
         /// <summary>The row of BACK and EQUIP bottom right: its offsets from the bottom-right corner, 14 px apart; BACK
         /// light 170 x 64 (26 px), EQUIP the hero button 240 x 64 (38 px).</summary>
@@ -118,50 +118,50 @@ namespace WolfArena.UI
 
         /// <summary>OUTFIT_COLORS: "Each outfit's own accent (card glow and bar, its name in the lobby): a colour that goes
         /// with the clothes, not a rank."</summary>
-        public static readonly ReadOnlyDictionary<string, Color> OUTFIT_COLORS = new ReadOnlyDictionary<string, Color>(
-            new Dictionary<string, Color>(StringComparer.Ordinal)
-            {
-                { "default", new Color(0.80f, 0.82f, 0.86f) },      // ROOKIE: white tee, light grey
-                { "desert", new Color(0.88f, 0.67f, 0.38f) },       // DESERT FOX: sand
-                { "neon", new Color(0.22f, 0.86f, 0.96f) },         // NEON STRIKER: its cyan edge
-                { "shadow", new Color(0.92f, 0.33f, 0.30f) },       // SHADOW OPS: red night light
-                { "royal", new Color(1f, 0.74f, 0.18f) },           // ROYAL GOLD: gold
-                { "wolf", new Color(0.20f, 0.56f, 1f) },            // NIGHT ALPHA: its neon blue (bluer than NEON STRIKER's cyan)
-                { "blaze", new Color(1f, 0.52f, 0.12f) },           // BLAZE RUNNER: its orange trim
-                { "phantom", new Color(0.70f, 0.36f, 1f) },         // VOID PHANTOM: violet
-                { "strike", new Color(1f, 0.85f, 0.12f) },          // GOLD STRIKE: its yellow (paler than ROYAL GOLD's gold)
-            });
+        public static readonly ReadOnlyDictionary<string, Color> OUTFIT_COLORS = ColorsOfLooks();
 
-        /// <summary>
-        /// character_model.gd BUNDLE_INFO's name, rarity and line of each outfit, in its order (CharacterBundles.Ids).
-        /// TODO(chars): CharacterBundles holds the ids, bodies and aura only; these belong beside them.
-        /// </summary>
-        public static readonly ReadOnlyCollection<(string id, string name, string rarity, string line)> OUTFITS = Array.AsReadOnly(new[]
+        /// <summary>character_model.gd BUNDLE_INFO's name, rarity and line of each outfit, in its order (the table Looks).</summary>
+        public static readonly ReadOnlyCollection<(string id, string name, string rarity, string line)> OUTFITS = TextsOfLooks();
+
+        /// <summary>WARDROBE > OUTFIT's cards in their order: the people made for this game first (Looks: w_ and m_), then the
+        /// Godot game's nine as they were.</summary>
+        public static readonly ReadOnlyCollection<(string id, string name)> CARDS = CardsOfLooks();
+
+        static ReadOnlyCollection<(string id, string name)> CardsOfLooks()
         {
-            ("default", "ROOKIE", "common", "The classic starter look."),
-            ("desert", "DESERT FOX", "rare", "Sun-baked tactical gear."),
-            ("neon", "NEON STRIKER", "epic", "Street style with a cyan edge."),
-            ("shadow", "SHADOW OPS", "epic", "Silent black-ops kit."),
-            ("royal", "ROYAL GOLD", "legendary", "White and gold. Pure flex."),
-            ("wolf", "NIGHT ALPHA", "legendary", "Black and neon blue. A spirit wolf at your back."),
-            ("blaze", "BLAZE RUNNER", "epic", "White hood, orange fire. Always first in."),
-            ("phantom", "VOID PHANTOM", "legendary", "Silver hair, a dark visor, a violet glow."),
-            ("strike", "GOLD STRIKE", "epic", "Black cap, gold lightning. Fast and loud."),
-        });
+            var own = new List<(string id, string name)>();
+            var others = new List<(string id, string name)>();
+            foreach (LookInfo l in Looks.All)
+                (l.Id.Length > 2 && l.Id[1] == '_' ? own : others).Add((l.Id, l.Name));
+            own.AddRange(others);
+            return own.AsReadOnly();
+        }
+
+        static ReadOnlyDictionary<string, Color> ColorsOfLooks()
+        {
+            var colors = new Dictionary<string, Color>(StringComparer.Ordinal);
+            foreach (LookInfo l in Looks.All)
+                colors.Add(l.Id, new Color(l.Color.r, l.Color.g, l.Color.b, l.Color.a));
+            return new ReadOnlyDictionary<string, Color>(colors);
+        }
+
+        static ReadOnlyCollection<(string id, string name, string rarity, string line)> TextsOfLooks()
+        {
+            var texts = new List<(string id, string name, string rarity, string line)>();
+            foreach (LookInfo l in Looks.All)
+                texts.Add((l.Id, l.Name, l.Rarity, l.Line));
+            return texts.AsReadOnly();
+        }
 
         /// <summary>outfit_color: an outfit's accent colour (OUTFIT_COLORS; the plain text colour for an unknown id).</summary>
-        public static Color OutfitColor(string id) => id != null && OUTFIT_COLORS.TryGetValue(id, out var c) ? c : UiKit.TEXT;
+        public static Color OutfitColor(string id) => Looks.Named(id) is LookInfo l ? OUTFIT_COLORS[l.Id] : UiKit.TEXT;
 
         /// <summary>CharacterModel.bundle_info(id)'s name and line: the outfit with exactly that id, else the first
         /// (ROOKIE).</summary>
         public static (string name, string line) OutfitInfo(string id)
         {
-            foreach (var o in OUTFITS)
-            {
-                if (string.Equals(o.id, id, StringComparison.Ordinal))
-                    return (o.name, o.line);
-            }
-            return (OUTFITS[0].name, OUTFITS[0].line);
+            LookInfo l = Looks.Of(id);
+            return (l.Name, l.Line);
         }
 
         // ---------------------------------------------------------------- the categories and the poses

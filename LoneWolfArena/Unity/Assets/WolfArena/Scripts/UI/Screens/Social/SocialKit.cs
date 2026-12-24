@@ -230,9 +230,7 @@ namespace WolfArena.UI
         /// <summary>The art of a profile picture (Login.avatar_texture; anything unknown is the emblem's).</summary>
         public static Sprite AvatarArt(string avatar, GameState game)
         {
-            string fallback = GV.Str(GameState.DEFAULT_PROFILE["avatar"]);
-            bool known = avatar != null && (game != null ? game.AvatarIds().Contains(avatar) : avatar == fallback);
-            return Login.AvatarTexture(known ? avatar : fallback);
+            return Login.AvatarTexture(GameState.ShownAvatar(game != null ? avatar : null));
         }
 
         /// <summary>The art of a name card (Login.banner_texture; the first banner's for an unknown one).</summary>
@@ -402,10 +400,7 @@ namespace WolfArena.UI
                 badge = UiKit.Label("", 14, UiKit.TEXT, "heavy");
                 badge.name = "UnreadBadge";
                 badge.style.unityTextAlign = TextAnchor.MiddleCenter;
-                var st = UiKit.Box(UiKit.BAD, 12, 2, new Color(0f, 0f, 0f, 0.55f), 0f);
-                st.ContentMarginLeft = 5f;
-                st.ContentMarginRight = 5f;
-                LabelBox(badge, st);
+                LabelBox(badge, InboxDraw.CountBox());
                 UiLayout.SetCustomMinimumSize(badge, new Vector2(24f, 24f));
                 badge.style.position = Position.Absolute;
                 badge.style.left = 40f;

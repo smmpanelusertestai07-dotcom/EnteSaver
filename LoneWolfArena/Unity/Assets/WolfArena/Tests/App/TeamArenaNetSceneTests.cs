@@ -254,6 +254,21 @@ namespace WolfArena.App.Tests
             OnlineMatch match = entry.Match;
             Assert.That(match.Mode, Is.EqualTo((int)MatchMode.Duo), "team_match size 2: a DUO");
             Assert.That(match.State, Is.EqualTo(OnlineMatchState.Searching));
+            // the cover (OnlineCurtain; without the app's fonts nothing is drawn of it here), each of its changes from now on: the
+            // player's own join may be over before the other phones have their seats
+            var curtain = match.GetComponent<OnlineCurtain>();
+            Assert.That(curtain, Is.Not.Null, "the cover over the join");
+            Assert.That(curtain.Now, Is.EqualTo(OnlineCover.Search), "the scene's own search is covered: MATCHING...");
+            var bodies = match.GetComponent<OnlineFighters>();
+            var covers = new List<OnlineCover>();
+            bool standing = false;
+            Action<OnlineCover> draw = curtain.Show;
+            curtain.Show = cover =>
+            {
+                covers.Add(cover);
+                standing = match.Session.Client.Own.Has && bodies.OwnReady;
+                draw?.Invoke(cover);
+            };
 
             // the seats: the player's through its search; once it waits in the queue, the stack's three phones ask for
             // the room's other seats (wa-api's matchmaker makes the DUO room of the four)
@@ -311,6 +326,16 @@ namespace WolfArena.App.Tests
             Assert.That(match.State, Is.EqualTo(OnlineMatchState.Playing));
             Assert.That(me.View.Slot, Is.EqualTo(mine.Slot), "WELCOME's slot: the seat's");
             Assert.That(me.View.Team, Is.EqualTo(mine.Team));
+            // the join was covered until the player could be seen
+            until = Time.time + WaitS;
+            while (!curtain.Gone)
+            {
+                Pump(api, http);
+                Assert.That(Time.time, Is.LessThan(until), "the cover goes by itself (the player's body " + bodies.OwnReady + ")");
+                yield return null;
+            }
+            Assert.That(covers, Is.EqualTo(new[] { OnlineCover.Loading, OnlineCover.None }), "the search's cover, the join's without a gap, then the match");
+            Assert.That(standing, Is.True, "as it went the player's own body stood there, in the outfit the room says");
 
             // the player's stick: forward for 2 s, and on until the room moved the fighter (the controls off: the test's
             // hand on Wish)

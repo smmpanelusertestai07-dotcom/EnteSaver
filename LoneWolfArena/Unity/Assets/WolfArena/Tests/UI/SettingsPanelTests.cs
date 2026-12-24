@@ -45,7 +45,7 @@ namespace WolfArena.UI.Tests
 
         static Dictionary<string, object> golden;
 
-        static Dictionary<string, object> G() => golden ??= AtMain(Golden.Load("settings_panel.json"));
+        static Dictionary<string, object> G() => golden ??= OurLook.Of(AtMain(Golden.Load("settings_panel.json")));
 
         /// <summary>Godot's main past the pin, 8b77165 ("Run mode TAP / DRAG: a swipe while sprinting turns only the
         /// camera"): the run mode's three notes and the free look's OFF note say more (settings_panel.gd RUN_MODE_NOTES,
@@ -63,11 +63,27 @@ namespace WolfArena.UI.Tests
                 "No eye button. Standing still, a drag turns the camera round you; running, a drag turns the run (see Run mode)"),
         };
 
+        /// <summary>What the graphics levels' notes say otherwise in this game on purpose (Tools/ported_from/ui.txt): a level
+        /// draws a most of lines here, no fixed share of the screen, and a shot's lights are EXTREME's alone: [the pin's, this
+        /// game's].</summary>
+        static readonly (string pin, string ours)[] OUR_NOTES =
+        {
+            ("Low: 70 % resolution, no shadows or glow; runs best on older phones",
+                "Low: the smallest 3D picture, no shadows or glow; runs best on older phones"),
+            ("Medium: shadows and glow, 85 % resolution", "Medium: shadows and glow, a smaller 3D picture"),
+            ("High: full resolution, smooth edges, lights on shots and blasts", "High: a sharp 3D picture and smooth edges"),
+            ("Extreme: as High, with finer shadows",
+                "Extreme: as High, sharper still, with lights on shots and blasts; for strong phones"),
+            ("All the sparks, and lights on shots and blasts from High graphics; off helps weak phones",
+                "All the sparks, and lights on shots and blasts from Extreme graphics; off helps weak phones"),
+        };
+
         /// <summary>The pin's golden with main's notes (MAIN_NOTES) in every text that has the pin's: the constants and
-        /// the CONTROLS rows' texts (16 of them; a golden made again at a later pin has none).</summary>
+        /// the CONTROLS rows' texts (16 of them; a golden made again at a later pin has none). And with this game's own
+        /// (OUR_NOTES) for the four levels, the constants and the graphics row on each level, and for VISUAL EFFECTS.</summary>
         static Dictionary<string, object> AtMain(Dictionary<string, object> gold)
         {
-            int changed = 0;
+            int changed = 0, own = 0;
             object Walk(object o)
             {
                 switch (o)
@@ -79,6 +95,14 @@ namespace WolfArena.UI.Tests
                             {
                                 s = s.Replace(pin, main);
                                 changed++;
+                            }
+                        }
+                        foreach (var (pin, ours) in OUR_NOTES)
+                        {
+                            if (string.Equals(s, pin, StringComparison.Ordinal))
+                            {
+                                s = ours;
+                                own++;
                             }
                         }
                         return s;
@@ -96,8 +120,12 @@ namespace WolfArena.UI.Tests
             }
             Walk(gold);
             Assert.That(changed, Is.EqualTo(16), "the pin's golden holds the pin's notes 16 times");
+            Assert.That(own, Is.EqualTo(9), "and each graphics level's twice, the visual effects' once");
             return gold;
         }
+        /// <summary>How a value starts under the picture: in the accent.</summary>
+        static readonly string MARKED = "[color=#" + ColorUtility.ToHtmlStringRGB(UiKit.ACCENT).ToLowerInvariant() + "]";
+
         static Dictionary<string, object> Constants() => Golden.Obj(G()["constants"]);
         static Dictionary<string, object> Context() => Golden.Obj(G()["context"]);
 
@@ -1093,7 +1121,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(inf.Text, Is.EqualTo(on
                     ? "The damage you deal rises in numbers from where you hit: yellow for the body, red and larger for the head"
                     : "No damage numbers"), what);
-                Assert.That(p.PreviewText.Text, Is.EqualTo("[color=#f9bf06]" + inf.Value + "[/color]  " + inf.Text), what + ": the text under the picture");
+                Assert.That(p.PreviewText.Text, Is.EqualTo(MARKED + inf.Value + "[/color]  " + inf.Text), what + ": the text under the picture");
             }
         }
 
@@ -1151,7 +1179,7 @@ namespace WolfArena.UI.Tests
             Seg(cross, 1).EmitPressed();
             Assert.That(game.Settings["dynamic_crosshair"], Is.EqualTo(false), "FIXED");
             Assert.That(p.Selected, Is.EqualTo("dynamic_crosshair"), "a row's control selects the row");
-            Assert.That(p.PreviewText.Text, Is.EqualTo("[color=#f9bf06]FIXED[/color]  The ring keeps one size"));
+            Assert.That(p.PreviewText.Text, Is.EqualTo(MARKED + "FIXED[/color]  The ring keeps one size"));
             foreach (var k in new[] { "gunshot_alerts", "kill_badges" })
             {
                 Seg(p.Q("Toggle_" + k), 0).EmitPressed();
@@ -2260,8 +2288,11 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        /// <summary>The first game's glow behind a page: a warm light; ours is a breath of cream (UiKit.PAGE_GLOW).</summary>
+        static readonly Color WARM_GLOW = new Color(0.85f, 0.45f, 0.25f, 0.14f);
+
         [Test]
-        public void ThePageBackdropAndTheOpenTabAreDrawnAsGodotDrawsThem()
+        public void ThePageBackdropIsDrawnAsGodotDrawsItInOurColours()
         {
             var draws = Golden.Obj(G()["draw"]);
             Assert.That(draws.Count, Is.EqualTo(2), "every drawing the golden has is a test case");
@@ -2288,11 +2319,34 @@ namespace WolfArena.UI.Tests
             for (int i = 0; i < offsets.Count; i++)
             {
                 Assert.That(glow.Offsets[i], Is.EqualTo(Golden.F(offsets[i])).Within(1e-6f), "offset " + i);
-                UiKitTests.AssertColor(glow.Colors[i], colors[i], "colour " + i);
+                // (as strong at each stop as his, of its own strength)
+                var his = ColorOf(colors[i]);
+                Assert.That((his.r, his.g, his.b), Is.EqualTo((WARM_GLOW.r, WARM_GLOW.g, WARM_GLOW.b)), "the golden's glow");
+                var ours = UiColor.WithAlpha(UiKit.PAGE_GLOW, UiKit.PAGE_GLOW.a * his.a / WARM_GLOW.a);
+                Assert.That(Mathf.Abs(glow.Colors[i].a - ours.a), Is.LessThan(1e-5f), "colour " + i + ": how strong");
+                Assert.That((glow.Colors[i].r, glow.Colors[i].g, glow.Colors[i].b), Is.EqualTo((ours.r, ours.g, ours.b)), "colour " + i);
             }
-            ci = new PolyCanvas();
+        }
+
+        /// <summary>The chosen side tab: a dark plate (StyleSideTab) with a teal bar 4 px wide at its left, under the plate's cut
+        /// corner; nothing else is drawn on it.</summary>
+        [Test]
+        public void TheOpenTabHasATealBarAtItsLeft()
+        {
+            var ci = new PolyCanvas();
             UiKit.DrawTabSelected(ci, new Vector2(194f, 58f));
-            AssertOps(ci, Golden.List(draws["draw_tab_selected 194x58"]), "draw_tab_selected");
+            Assert.That(ci.Ops.Count, Is.EqualTo(1), "one bar");
+            var bar = ci.Ops[0];
+            Assert.That(bar.Kind, Is.EqualTo(PolyCanvas.OpKind.ColoredPolygon));
+            UiKitTests.AssertColor(bar.Color, UiKit.ACCENT, "the bar");
+            var pts = ci.Points.GetRange(bar.Start, bar.Count);
+            foreach (var p in pts)
+            {
+                Assert.That(p.x, Is.InRange(0f, UiKit.TAB_BAR), "4 px wide");
+                Assert.That(p.x + p.y, Is.GreaterThanOrEqualTo(10f - 1e-3f), "inside the plate's cut corner");
+            }
+            Assert.That(pts, Does.Contain(new Vector2(0f, 58f)), "down to the foot");
+            Assert.That(pts, Does.Contain(new Vector2(4f, 58f)));
         }
 
         /// <summary>The glow's pixels are the bytes Godot 4.7.2's GradientTexture2D made (FILL_RADIAL).</summary>
@@ -2300,7 +2354,7 @@ namespace WolfArena.UI.Tests
         public void TheGlowIsGodotsImage()
         {
             var g = Golden.Obj(G()["radial_glow"]);
-            var glow = UiKit.RadialGlow(UiKit.PAGE_GLOW);
+            var glow = UiKit.RadialGlow(WARM_GLOW);      // (the colour the image was made with)
             var size = Golden.List(g["size"]);
             Assert.That(glow.Width, Is.EqualTo(Golden.I(size[0])));
             Assert.That(glow.Height, Is.EqualTo(Golden.I(size[1])));
@@ -2332,6 +2386,52 @@ namespace WolfArena.UI.Tests
         }
 
         // ------------------------------------------------------------------ DISPLAY
+
+        /// <summary>The row of a test build's speed test (App sets SettingsPanel.SpeedTest): the first of the graphics, seen
+        /// without scrolling, not in a match, and in a release build not at all; it says why the test cannot start.</summary>
+        [Test]
+        public void ATestBuildsSpeedTestIsTheFirstRowOfTheGraphics()
+        {
+            Assert.That(SettingsPanel.SpeedTest, Is.Null, "nobody has set it: a release build");
+            var p = Open();
+            p.ShowTab(0);
+            Assert.That(p.Q("SpeedTest"), Is.Null);
+            int started = 0;
+            string why = "";
+            SettingsPanel.SpeedTest = () =>
+            {
+                started++;
+                return why;
+            };
+            try
+            {
+                p = Open(true);
+                p.ShowTab(0);
+                Assert.That(p.Q("SpeedTest"), Is.Null, "not in a match");
+                p = Open();
+                p.ShowTab(0);
+                UiButton b = Button(p, "SpeedTest");
+                Assert.That(b, Is.Not.Null);
+                Assert.That(b.text, Is.EqualTo("SPEED TEST (1 MINUTE)"));
+                Assert.That(p.Scroll.Query<UiButton>().First(), Is.SameAs(b), "the first button of the page");
+                var texts = p.Scroll.Query<Label>().ToList().ConvertAll(l => l.text);
+                Assert.That(texts, Has.Member("Finds what is slow on this phone"));
+                why = "Finish the paid match first.";
+                b.EmitPressed();
+                Assert.That(started, Is.EqualTo(1));
+                texts = p.Scroll.Query<Label>().ToList().ConvertAll(l => l.text);
+                Assert.That(texts, Has.Member(why), "it says why not");
+                why = "";
+                b.EmitPressed();
+                Assert.That(started, Is.EqualTo(2));
+                texts = p.Scroll.Query<Label>().ToList().ConvertAll(l => l.text);
+                Assert.That(texts, Has.Member("The hall opens now ..."));
+            }
+            finally
+            {
+                SettingsPanel.SpeedTest = null;
+            }
+        }
 
         [Test]
         public void TheFrameRateNoteNamesWhatTheScreenCannotShow()
@@ -2418,6 +2518,56 @@ namespace WolfArena.UI.Tests
             Assert.That(Seg(gseg, 2).ButtonPressed, Is.True);
             Assert.That(audio.Played, Does.Contain(("ui_select", -6.0)), "a tile's tap");
             Assert.That(p.SaveLeft, Is.EqualTo(SettingsPanel.SAVE_DELAY_S), "saved a moment later");
+        }
+
+        /// <summary>Unity's own (Tools/ported_from/ui.txt): the note under the graphics levels says when the level picked by hand
+        /// is more than this phone can hold and what AUTO would take, and when a match went down from the player's pick.</summary>
+        [Test]
+        public void TheGraphicsNoteSaysWhenALevelIsTooMuchForThisPhone()
+        {
+            ThisPhone.Mobile = () => true;
+            ThisPhone.MemoryMb = () => 3700;
+            ThisPhone.Gpu = () => "Mali-G57 MC2";
+            ThisPhone.Cores = () => 8;
+            try
+            {
+                var p = Open();
+                p.ShowTab(0);
+                foreach ((int choice, string note) in new[]
+                {
+                    (1, SettingsPanel.GRAPHICS_NOTES[0]), (2, SettingsPanel.GRAPHICS_NOTES[1]),
+                    (3, "TOO HEAVY FOR THIS PHONE. AUTO WOULD TAKE MEDIUM."),
+                })
+                {
+                    p.OnGraphics(choice);
+                    Assert.That(p.GraphicsNote.text, Is.EqualTo(note), "choice " + choice);
+                    Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(choice - 1), "and it is taken all the same");
+                }
+                p.OnGraphics(4);
+                Button(p.Question, "ConfirmOk").EmitPressed();
+                Assert.That(p.GraphicsNote.text, Is.EqualTo("THIS PHONE DRAWS EXTREME AS HIGH."));
+                Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(3), "the pick stays the player's");
+                ThisPhone.MemoryMb = () => 7400;
+                ThisPhone.Gpu = () => "Adreno (TM) 740";
+                p.OnGraphics(4);
+                Assert.That(p.GraphicsNote.text, Is.EqualTo(SettingsPanel.GRAPHICS_NOTES[3]), "a phone that holds it");
+                ThisPhone.Gpu = () => "PowerVR Rogue GE8320";
+                p.OnGraphics(2);
+                Assert.That(p.GraphicsNote.text, Is.EqualTo("TOO HEAVY FOR THIS PHONE. AUTO WOULD TAKE LOW."), "a weak chip");
+                game.GraphicsPick = 3;
+                game.GraphicsPickFailed = 1;
+                game.EmitSettingsChanged();
+                Assert.That(p.GraphicsNote.text, Is.EqualTo("EXTREME WAS TOO SLOW ON THIS PHONE. TRIED AGAIN AT THE NEXT START."));
+                game.GraphicsPickFailed = 2;
+                game.EmitSettingsChanged();
+                Assert.That(p.GraphicsNote.text, Is.EqualTo("EXTREME WAS TOO SLOW ON THIS PHONE."));
+                p.OnGraphics(1);
+                Assert.That(p.GraphicsNote.text, Is.EqualTo(SettingsPanel.GRAPHICS_NOTES[0]), "a new pick");
+            }
+            finally
+            {
+                ThisPhone.AskTheDevice();
+            }
         }
 
         [Test]

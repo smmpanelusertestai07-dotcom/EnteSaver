@@ -280,6 +280,7 @@ namespace WolfArena.UI
                 disabled = value;
                 SetEnabled(!value);
                 if (value) EndPress();
+                UiKit.HeroCaptionColor(this);
                 Refresh();
             }
         }

@@ -45,7 +45,7 @@ namespace WolfArena.UI.Tests
         {
             if (golden == null)
             {
-                golden = (Dictionary<string, object>)CanvasGolden.Load("UI", "hud_editor.json");
+                golden = OurLook.Of((Dictionary<string, object>)CanvasGolden.Load("UI", "hud_editor.json"));
                 Assert.That((string)golden["pin"], Is.EqualTo(SmalluiGolden.PIN), "hud_editor.json is main " + SmalluiGolden.PIN + "'s" + REGENERATE);
             }
             return golden;
@@ -825,16 +825,16 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>The match's HUD as the editor and the menu use it (IHud): the layout it shows, the selected widget,
-        /// the panel's rect, the reloads; the rest does nothing.</summary>
+        /// the panel's rect, the reloads, how often the controls let go; the rest does nothing.</summary>
         internal sealed class EditorHud : IHud
         {
-            public int Reloads;
+            public int Reloads, Releases;
             readonly GDict layout = new GDict();
 
             public event Action PausePressed { add { } remove { } }
             public void Bind(IPlayerControls player, IArenaView arena) { }
             public void ReloadLayout() => Reloads++;
-            public void ReleaseAll() { }
+            public void ReleaseAll() => Releases++;
             public bool ControlsShown() => true;
             public void ShowCenter(string text, float seconds, Color? color = null, int fsize = 96, string sub = "") { }
             public void ShowRoundBanner(int roundIndex, string area, string sub = "") { }

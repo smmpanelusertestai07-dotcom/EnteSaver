@@ -125,11 +125,38 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- the mode card (lobby.gd, lobby_dialogs.gd)
 
-        /// <summary>lobby_dialogs.gd ARENA: "The one arena (both modes), as the mode page's arena box and the lobby's mode
-        /// card show it (in light words, not caps, as the reference's map line)."</summary>
+        /// <summary>The word on the button that plays, in the lobby's foot and on the mode page.</summary>
+        public const string PLAY = "PLAY";
+
+        /// <summary>The lobby's foot (the game's own arrangement: Tools/ported_from/look.txt): one joined bar at the lower
+        /// right, from FOOT_LEFT to FOOT_RIGHT of the width, FOOT_H tall and FOOT_GAP over the lower edge (84 to 96 % of a
+        /// 720 px canvas); its left FOOT_MODE is the chosen mode, the rest PLAY.</summary>
+        public const float FOOT_LEFT = 0.62f, FOOT_RIGHT = 0.98f, FOOT_H = 86f, FOOT_GAP = 29f, FOOT_MODE = 0.56f;
+
+        /// <summary>Whether the mode page shows FREE and PAID side by side (its tiles Entry_free and Entry_paid stand ready between
+        /// the team's tiles and PLAY): off while every match from there is free. A static readonly, as LAN_SHOWN.</summary>
+        public static readonly bool ENTRY_SHOWN = false;
+
+        /// <summary>The mode page's small line under a mode's big word: who plays there.</summary>
+        public static string ModeHint(string m) =>
+            string.Equals(m, "lonewolf", StringComparison.Ordinal) ? "Real players online" : "Bots, works without internet";
+
+        /// <summary>The line on the mode page's picture: the sides, who plays, the rounds a side needs
+        /// ("2 VS 2  ·  ONLINE  ·  FIRST TO 4").</summary>
+        public static string ModeFacts(string m, string type, int rounds)
+        {
+            bool duo = string.Equals(type, "duo", StringComparison.Ordinal), squad = string.Equals(type, "squad", StringComparison.Ordinal);
+            string sides = squad ? "4 VS 4" : duo ? "2 VS 2" : "1 VS 1";
+            string who = !string.Equals(m, "lonewolf", StringComparison.Ordinal) ? "BOTS"
+                : string.Equals(type, "duel", StringComparison.Ordinal) ? "A FRIEND" : "ONLINE";
+            return GStr.Format("%s  ·  %s  ·  FIRST TO %d", sides, who, (long)rounds);
+        }
+
+        /// <summary>lobby_dialogs.gd ARENA: the one arena both modes are played in, as the mode page's picture and the lobby's
+        /// foot name it.</summary>
         public const string ARENA = "Cargo Cage";
 
-        /// <summary>lobby_dialogs.gd MODE_ORDER: the mode page's cards, LONE WOLF first.</summary>
+        /// <summary>lobby_dialogs.gd MODE_ORDER: the mode page's list, LONE WOLF first.</summary>
         public static readonly ReadOnlyCollection<string> MODE_ORDER = Array.AsReadOnly(new[] { "lonewolf", "training" });
 
         /// <summary>
@@ -141,9 +168,9 @@ namespace WolfArena.UI
         /// </summary>
         public static readonly bool LAN_SHOWN = false;
 
-        /// <summary>lobby_dialogs.gd MODE_WAYS: the mode page's bottom row [kind, caption, icon]. Not as Godot (OWNER
-        /// CHANGE 15 Dec): PLAY WITHOUT INTERNET ("local") only while LAN_SHOWN, so the row is CUSTOM ROOM | TRAINING |
-        /// HOW TO PLAY.</summary>
+        /// <summary>lobby_dialogs.gd MODE_WAYS: the mode page's other ways to play [kind, caption, icon], under its modes. Not as
+        /// Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET ("local") only while LAN_SHOWN, so they are CUSTOM ROOM,
+        /// TRAINING and HOW TO PLAY.</summary>
         public static readonly ReadOnlyCollection<(string kind, string text, string icon)> MODE_WAYS = ModeWays(LAN_SHOWN);
 
         /// <summary>lobby_dialogs.gd MODE_WAYS in Godot's order, without its "local" way (PLAY WITHOUT INTERNET) unless
@@ -166,9 +193,9 @@ namespace WolfArena.UI
         }
 
         /// <summary>
-        /// lobby.gd mode_line: "The mode card's second line, the arena's name in light grey as the reference's map line:
-        /// "Cargo Cage"; TRAINING GROUND with the bot's level, "Cargo Cage  ·  Bot: Normal"." `difficulty`: the setting
-        /// difficulty (clamped to DIFFICULTY_NAMES).
+        /// lobby.gd mode_line: the second line of the lobby's mode, the arena's name: "Cargo Cage"; TRAINING GROUND with the
+        /// bot's level, "Cargo Cage  ·  Bot: Normal". `difficulty`: the setting difficulty (clamped to
+        /// DIFFICULTY_NAMES).
         /// </summary>
         public static string ModeLine(string m, long difficulty)
         {

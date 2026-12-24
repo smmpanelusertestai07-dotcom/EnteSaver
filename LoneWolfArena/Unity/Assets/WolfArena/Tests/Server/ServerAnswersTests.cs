@@ -32,12 +32,13 @@ namespace WolfArena.Server.Tests
         {
             Assert.That(ServerApi.ErrText("kicked"), Is.EqualTo("THE HOST REMOVED YOU FROM THIS ROOM"));
             Assert.That(ServerApi.ErrText("match_off"), Is.EqualTo("THE MATCH SERVER IS OFF: NO FEE WAS TAKEN, TRY AGAIN IN A MINUTE"));
-            Assert.That(ServerApi.ErrText("adult"), Is.EqualTo("PAID ROOMS, BUYING AND WITHDRAWING ARE FOR PLAYERS 18 OR OLDER"));
+            Assert.That(ServerApi.ErrText("adult"), Is.EqualTo("ONLY FOR PLAYERS OF 18 OR OLDER"));
             Assert.That(ServerApi.ErrText("update"), Is.EqualTo("UPDATE THE GAME TO PLAY PAID ROOMS"));
             Assert.That(ServerApi.ErrText("name"), Is.EqualTo("THIS NAME IS NOT TAKEN: CHOOSE ANOTHER ONE"));
             Assert.That(ServerApi.ErrText("clock"), Is.EqualTo("THIS PHONE'S DATE AND TIME ARE WRONG: SET THEM TO AUTOMATIC, THEN TRY AGAIN"));
+            Assert.That(ServerApi.ErrText("integrity"), Is.EqualTo("INSTALL THE GAME FROM ITS OFFICIAL PAGE: THIS COPY CANNOT PLAY ONLINE"));
             Assert.That(ServerApi.ErrText("banned"), Is.EqualTo("YOUR ACCOUNT CANNOT PLAY ONLINE MATCHES RIGHT NOW."), "(an answer that says no time)");
-            foreach (string err in new[] { "kicked", "match_off", "adult", "update", "name", "clock", "banned" })
+            foreach (string err in new[] { "kicked", "match_off", "adult", "update", "name", "clock", "integrity", "banned" })
                 Assert.That(ServerApi.ERR_TEXT.ContainsKey(err), Is.False, "Godot's own list stays Godot's: " + err);
         }
 
@@ -126,6 +127,7 @@ namespace WolfArena.Server.Tests
             using var env = new ServerUrlEnv(TestServer);
             var http = new FakeHttp();
             var api = new ServerApi(http, new TestClock(), null, null, new TestLog()) { Cloud = new TestCloud() };
+            api.SetCfg(ServerApi.DefaultCfg());
             http.Answer(403, Dict("ok", false, "err", "off", "what", "withdraw", "why", "restored", "until", 1766491200000L));
             ServerReply got = default;
             api.Withdraw("name@bank", 100, r => got = r);

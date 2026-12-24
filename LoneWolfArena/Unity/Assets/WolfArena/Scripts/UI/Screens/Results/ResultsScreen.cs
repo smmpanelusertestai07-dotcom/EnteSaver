@@ -36,7 +36,8 @@ namespace WolfArena.UI
     /// title (gold VICTORY / grey DEFEAT / white DRAW / red INVALID) with its line, the plate (HeroPlate: name, ELIMINATIONS,
     /// DAMAGE), the honour tag and the XP with its level bar, CONTINUE. Page 2 (node Page2): the two sides with the round
     /// score (SideScore), a table per side (Stats: YourRow, EnemyRow; a DUO / SQUAD result: TeamTables), LOBBY. On both:
-    /// PLAY AGAIN (PlayAgain) or the online REMATCH / PLAY AGAIN TOGETHER (ResultsScreen.Online.cs), ADD FRIEND, a custom
+    /// PLAY AGAIN (PlayAgain) or the online REMATCH / PLAY AGAIN TOGETHER (ResultsScreen.Online.cs), ADD FRIEND, REPORT (new in
+    /// Unity: on each other player's own row of a team's tables), a custom
     /// room's BACK TO ROOM, and a paid room's outcome line (PaidOutcome). Android back (GoBack): page 2 to page 1, page 1 to
     /// the lobby. Node names as the Godot screen's.
     /// </summary>
@@ -214,17 +215,14 @@ namespace WolfArena.UI
             return true;
         }
 
+        /// <summary>_pick_sides: page 2's two names, the player's own side first (its bar is the blue one on every phone, the other's is
+        /// orange). Not as Godot, which calls a custom room's sides BLUE and ORANGE: a player of its orange side read ORANGE on the
+        /// blue bar. Here a room's match takes the names every online match has.</summary>
         string[] PickSides()
         {
             var tm = team && game != null ? game.TeamMatch : new GDict();
             bool swap = game != null && game.Online && !AmHost();
             int side = Server != null ? Server.Side : -1;      // (the match server's seat: its team_match has no roster)
-            if (roomMatch)
-            {
-                if (team && side >= 0) return ResultsRules.OwnFirst(ResultsRules.TEAM_NAMES, side);
-                long mine = Services.TryGet<Cloud>(out var c) && c != null ? GV.Int(c.RoomAgain.Get("team", -1L)) : -1L;
-                return ResultsRules.RoomSides(mine, tm, swap);
-            }
             var pair = ResultsRules.SideNames(SeedValue());
             return side >= 0 ? ResultsRules.OwnFirst(pair, side) : ResultsRules.SidesFor(pair, tm, swap);
         }
@@ -242,6 +240,7 @@ namespace WolfArena.UI
         void Build()
         {
             var r = result;
+            reportT = Services.TryGet<IClock>(out var clock) ? clock.UnixMs : 0L;
             var pal = ResultsRules.Palette(kind);
             var shade = new UiColorRect { Color = PAGE_SHADE };
             UiKit.FullRect(shade);
@@ -414,7 +413,7 @@ namespace WolfArena.UI
             return bar;
         }
 
-        float TableWidth() => Mathf.Min(viewport.x - 80f, 1120f);
+        float TableWidth() => TableWidthFor(float.NaN, viewport.x, ReportRoom);
 
         void PlaceTable(VisualElement table, float bottom)
         {
@@ -453,7 +452,7 @@ namespace WolfArena.UI
                     {
                         ResultsRules.Kda(GV.Int(e.Get("kills", 0L)), GV.Int(e.Get("deaths", 0L)), GV.Int(e.Get("assists", 0L))),
                         ResultsRules.Fmt(GV.Float(e.Get("damage", 0L)), "%d"), ResultsRules.Fmt(GV.Float(e.Get("headshots", 0L)), "%d"),
-                        ResultsRules.Fmt(GV.Float(e.Get("accuracy", 0L)), "%d%%"), ResultsRules.Fmt(t0, "time"), ResultsRules.Fmt(GV.Float(e.Get("hp", 0L)), "%d"),
+                        ResultsRules.Accuracy(e), ResultsRules.Fmt(t0, "time"), ResultsRules.Fmt(GV.Float(e.Get("hp", 0L)), "%d"),
                     }, false));
             }
         }
@@ -571,19 +570,27 @@ namespace WolfArena.UI
             return p;
         }
 
-        /// <summary>DUO / SQUAD: both teams' tables side by side (rows: result.rows, else the arena's scoreboard).</summary>
+        /// <summary>DUO / SQUAD: both teams' tables side by side (rows: result.rows, else the arena's scoreboard). Where a player on
+        /// them can be reported (ReportIdOf) every row, the headings' too, has a place for REPORT at its end, so the numbers stay
+        /// under their headings, and is high enough for a finger.</summary>
         void BuildTeamTables()
         {
             var rows = new List<GDict>();
             if (result.Get("rows") is List<object> given)
                 foreach (var o in given) if (o is GDict d) rows.Add(d);
             if (rows.Count == 0 && Rows() != null) rows.AddRange(Rows());
+            for (int i = 0; i < rows.Count; i++)
+            {
+                string id = ReportIdOf(rows[i]);
+                if (id != "") rowReports.Add(id);
+            }
             var box = new UiBox(false) { name = "TeamTables", Separation = 20 };
             box.pickingMode = PickingMode.Ignore;
             PlaceTable(box, 580f);
             page2.Add(box);
             tableBox = box;
             long n = Math.Max(GV.Int(result.Get("team_size", 0L)), 1L);
+            int high = RowReports ? (int)UiKit.TOUCH_MIN : n <= 2 ? 44 : 36;
             for (int sideIx = 0; sideIx < 2; sideIx++)
             {
                 bool mine = sideIx == 0;
@@ -604,17 +611,17 @@ namespace WolfArena.UI
                     var vals = new[]
                     {
                         ResultsRules.Kda(GV.Int(d.Get("kills", 0L)), GV.Int(d.Get("deaths", 0L)), GV.Int(d.Get("assists", 0L))), GV.Int(d.Get("damage", 0L)).ToString(),
-                        GV.Int(d.Get("knocks", 0L)).ToString(), GV.Int(d.Get("revives", 0L)).ToString(), GV.Int(d.Get("headshots", 0L)).ToString(), GV.Int(d.Get("accuracy", 0L)) + "%",
+                        GV.Int(d.Get("knocks", 0L)).ToString(), GV.Int(d.Get("revives", 0L)).ToString(), GV.Int(d.Get("headshots", 0L)).ToString(), ResultsRules.Accuracy(d),
                     };
                     Color bas = mine ? new Color(0f, 0.32f, 0.55f, 0.92f) : new Color(0.36f, 0.15f, 0.06f, 0.9f);
                     if (me) bas = new Color(0.02f, 0.42f, 0.68f, 0.96f);
-                    col.AddChild(TeamCells("TeamRow_" + i, GStr.ToUpper(GV.Str(d.Get("name", "?"))), sub, vals, bas, UiKit.TEXT, n <= 2 ? 22 : 19, n <= 2 ? 44 : 36));
+                    col.AddChild(TeamCells("TeamRow_" + i, GStr.ToUpper(GV.Str(d.Get("name", "?"))), sub, vals, bas, UiKit.TEXT, n <= 2 ? 22 : 19, high, ReportButtonOf(d)));
                 }
                 if (shown == 0) col.AddChild(UiKit.Label("NO PLAYERS", 15, UiKit.TEXT_DIM, "bold"));
             }
         }
 
-        UiPanel TeamCells(string nodeName, string who, string sub, string[] values, Color bg, Color ink, int fs, int h)
+        UiPanel TeamCells(string nodeName, string who, string sub, string[] values, Color bg, Color ink, int fs, int h, UiButton report = null)
         {
             var row = new UiPanel { name = nodeName };
             row.Panel = UiKit.Box(bg, 0, 0, Color.clear, 4f);
@@ -645,6 +652,7 @@ namespace WolfArena.UI
                 l.style.overflow = Overflow.Hidden;
                 rh.Add(Share(l, i == 0 ? 1.5f : 1f, 0f));
             }
+            if (RowReports) rh.Add(ReportPlace(report));
             return row;
         }
 

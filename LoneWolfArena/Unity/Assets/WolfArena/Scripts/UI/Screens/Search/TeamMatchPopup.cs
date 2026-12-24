@@ -27,7 +27,7 @@ namespace WolfArena.UI
         public const string NO_PLAYER = "NO PLAYER FOUND";
         public const string NO_MATCH = "NO MATCH";
         /// _build's note: the word (DUO / SQUAD) and the teammates (a bot / n bots).
-        public const string NOTE = "A random player who pressed START in LONE WOLF %s too: each of you leads %s. Nobody found in time: your team plays against bots.";
+        public const string NOTE = "A random player who pressed PLAY in LONE WOLF %s too: each of you leads %s. Nobody found in time: your team plays against bots.";
         /// _group_tick's lines.
         public const string GROUP_STARTING = "STARTING MATCH...";
         public const string GROUP_STOPPED = "THE SEARCH STOPPED.";

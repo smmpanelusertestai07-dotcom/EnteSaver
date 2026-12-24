@@ -15,7 +15,7 @@
 //     up, no web page is opened (ServerConfig.MayOpenPage; ServerApi.UpdateUrl is ""), and crash reports stay on the phone
 //     (ServerConfig.DiagTarget is ""). Tests/Server/OpenPlacesTests.cs lists every place that opens something.
 // WHAT IT SENDS THERE: every call of the game but the money's (Calls: hello, the reads, every match ticket but a paid
-// challenge's, player reports, the restore copy). The money parts read as switched off whatever the world says (MoneyOff,
+// challenge's, player reports, the INBOX and SUPPORT, the restore copy). The money parts read as switched off whatever the world says (MoneyOff,
 // which ServerApi.Feature asks), so they stay hidden as a switched-off paid part does (the owner's rule W03). A call that is
 // on no list here is refused, so a new one of the game must be decided here first (TestWorldBuildTests holds the lists to
 // the paths the scripts name).
@@ -43,11 +43,12 @@ namespace WolfArena.Server
         {
             "GET " + ServerConfig.StatusPath, "POST /v1/hello", "GET /v1/me", "GET /v1/lobby", "POST " + LiveTestBuild.TicketPath,
             "POST /v1/reports/send", "GET /v1/reports",
+            "GET /v1/notes", "POST /v1/notes/read", "GET /v1/support", "POST /v1/support/send", "POST /v1/support/read",
             "POST /v1/restore/find", "POST /v1/restore/save", "POST /v1/restore/forget",
         };
 
         // what is money's (each path and everything under it): never sent, whatever the world says
-        static readonly string[] Money = { "/v1/buy", "/v1/tx", "/v1/withdraw", "/v1/gift", "/v1/recover", "/v1/recovery", "/v1/pay", "/v1/t" };
+        static readonly string[] Money = { "/v1/buy", "/v1/tx", "/v1/withdraw", "/v1/gift", "/v1/recover", "/v1/recovery", "/v1/pay", "/v1/t", "/v1/adult" };
 
         /// <summary>
         /// Whether such a build sends this call at all (its method and its path from /v1 on, any query aside), compared
@@ -57,7 +58,7 @@ namespace WolfArena.Server
             method != null && path != null && Calls.Contains(method + " " + WithoutQuery(path));
 
         /// <summary>Whether a path (any query aside) is one of the money's: buying, the ledger, withdrawing, gifts, the
-        /// recovery code, paid rooms and challenges.</summary>
+        /// recovery code, paid rooms and challenges, and the question before them (ServerApi.ADULT_PATH).</summary>
         public static bool IsMoneyPath(string path)
         {
             string p = WithoutQuery(path ?? "");

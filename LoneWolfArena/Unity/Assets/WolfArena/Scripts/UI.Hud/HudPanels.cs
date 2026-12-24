@@ -1,11 +1,11 @@
 // HudPanels (hud lane): scripts/hud_panels.gd (main), the in-match HUD's overlay panels, drawn above everything else
 // (the minimap too):
-//  - the pre-round weapon pick: a near-black panel with corner brackets, a header that names the rounds the pick holds
+//  - the pre-round weapon pick: an ink plate, a header that names the rounds the pick holds
 //    for (pick_header), "| WEAPON", a 6-column grid of gun cards (silhouette, name, class; the choice outlined in
-//    yellow with a tick), the choice's stat panel (weapons.gd's eight stats in two columns, bars 0-100, the magazine
-//    as its rounds), its attachments as chips, a countdown and a yellow SELECT. It calls on_pick exactly once: SELECT
+//    light teal with a tick), the choice's stat panel (weapons.gd's eight stats in two columns, bars 0-100, the magazine
+//    as its rounds), its attachments as chips, a countdown and a teal SELECT. It calls on_pick exactly once: SELECT
 //    or the close X confirm the choice, so does the timer. A 1 vs 1 adds the ROUNDS strip (a disc per round: blue the
-//    rounds this player picks for, orange the other's, the pair being picked ringed in yellow) and greys the guns on
+//    rounds this player picks for, orange the other's, the pair being picked ringed) and greys the guns on
 //    cooldown (a clock glyph and "n Rounds"; a tap does nothing). The side that does not pick sees it read-only
 //    (`watch`: the picker's name): no choice, nothing to tap, SELECT dimmed, "WAITING FOR <NAME> TO PICK FOR ...";
 //    it never calls on_pick and the HUD closes it once the pick arrives (its X closes it sooner);
@@ -14,6 +14,8 @@
 //    then ORANGE, under their bands with the rounds won; STATUS, KILLS, KNOCKS, REVIVES, DAMAGE, HP.
 // The HUD sends taps here first (Tap returns true when a panel used the tap). Per frame nothing is allocated: the
 // texts are made when a panel opens, when the choice changes (the stat panel) and when the rows come (every 0.25 s).
+// Its look is the menus' (Tools/ported_from/look.txt, THE MATCH SCREEN'S MARKS): plates and cards with the upper left corner
+// cut, words that say what they mean (FIRST TO n).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -40,6 +42,8 @@ namespace WolfArena.UI.Hud
         static readonly Color Grey = new Color(0.72f, 0.76f, 0.82f);
         static readonly Color HeadGrey = new Color(0.7f, 0.74f, 0.8f);
         static readonly Color OutRed = new Color(1f, 0.4f, 0.35f);
+        /// The house cut of the panel and of its cards and button (HUD units).
+        const double CUT = 0.03, CARD_CUT = 0.018;
         static readonly string[] Cols = { "ROUNDS", "KILLS", "DAMAGE", "HEADSHOTS", "ACCURACY", "HP" };
         static readonly string[] TeamCols = { "STATUS", "KILLS", "KNOCKS", "REVIVES", "DAMAGE", "HP" };
         static readonly TextPart[] BothUse =
@@ -55,7 +59,6 @@ namespace WolfArena.UI.Hud
         HUD hud;
         IArenaView arena;
         Canvas2D canvas;
-        bool drawn;
 
         bool pickOpen;
         readonly List<string> pickOptions = new List<string>(16);
@@ -111,12 +114,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// The panels' element (an absolute full-screen canvas over the HUD and its minimap) drawn with `fonts`.
-        public VisualElement MakeElement(IUiFonts fonts)
-        {
-            canvas = new Canvas2D(fonts) { name = "Panels" };
-            canvas.Draw += DrawOn;
-            return canvas;
-        }
+        public VisualElement MakeElement(IUiFonts fonts) => canvas = Canvas2D.ForMatch(fonts, "Panels", DrawOn);
 
         Vector2 ownSize = new Vector2(UiRoot.VIEWPORT_WIDTH, UiRoot.VIEWPORT_HEIGHT);
 
@@ -159,6 +157,7 @@ namespace WolfArena.UI.Hud
         public void OpenPick(IReadOnlyList<string> options, string preselect, double seconds, Action<string> onPick, int roundIndex = 1,
             IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null, string watch = "", int last = 0)
         {
+            FrameMarks.Set(FrameMarks.Page);
             pickOptions.Clear();
             if (options != null)
                 pickOptions.AddRange(options);
@@ -206,7 +205,7 @@ namespace WolfArena.UI.Hud
             watchLine = GStr.ToUpper(pickWatch) + " PICKS THE GUN FOR BOTH FIGHTERS";
             stripNote = "THE GUN " + (pickWatch != "" ? "PICKED" : "YOU PICK") + " RESTS FOR THE " + GV.Str(RoundRules.COOLDOWN_ROUNDS) +
                 " ROUNDS AFTER";
-            canvas?.QueueRedraw();
+            QueueRedraw();
         }
 
         /// close_pick: the panel closes without a callback (the arena picked for the player, or the pick watched arrived).
@@ -268,6 +267,7 @@ namespace WolfArena.UI.Hud
             if (pickOpen)
                 return;
             boardOpen = true;
+            FrameMarks.Set(FrameMarks.Page);
             rowsT = 0.0;
             anim = 0.0;
             HUD.Play("ui_select", -8.0);
@@ -314,9 +314,10 @@ namespace WolfArena.UI.Hud
                     FetchRows();
                 }
             }
-            if (canvas != null && (Visible || drawn))
-                canvas.QueueRedraw();          // (and once more after closing: the last drawing goes)
         }
+
+        /// Its canvas asks for a redraw (the HUD, in every frame, a closed panel's too: the last drawing goes. HUD.QueueRedraws).
+        public void QueueRedraw() => canvas?.QueueRedraw();
 
         void FetchRows()
         {
@@ -356,7 +357,7 @@ namespace WolfArena.UI.Hud
             b.Vals[1] = GV.Str(row.Get("kills", 0L));
             b.Vals[2] = GV.Str(row.Get("damage", 0L));
             b.Vals[3] = GV.Str(row.Get("headshots", 0L));
-            b.Vals[4] = GV.Str(GV.Int(row.Get("accuracy", 0L))) + "%";
+            b.Vals[4] = row.Has("accuracy") ? GV.Str(GV.Int(row["accuracy"])) + "%" : "-";     // (online nobody tells another's shots)
             b.Vals[5] = GV.Str(row.Get("hp", 0L));
             b.TeamVals[0] = b.StatusUpper;
             b.TeamVals[1] = b.Vals[1];
@@ -584,7 +585,6 @@ namespace WolfArena.UI.Hud
         /// _draw on `ci` (the panels' canvas; a test's RecordingCanvas).
         public void DrawOn(ICanvas2D ci)
         {
-            drawn = Visible;
             if (pickOpen)
                 DrawPick(ci);
             else if (boardOpen)
@@ -602,12 +602,10 @@ namespace WolfArena.UI.Hud
             double slide = (1.0 - a) * -0.06 * u;
             ci.DrawSetTransform(new Vector2((float)slide, 0f));
             Rect r = PickRect();
-            ci.DrawRect(r, A(HudDraw.PANEL_BG, HudDraw.PANEL_BG.a * a));
-            HudDraw.Vband(ci, new Rect(r.position, new Vector2(r.width, (float)(0.08 * u))), W(0.07 * a), W(0.02 * a));
+            HudDraw.CutPlate(ci, r, CUT * u, A(HudDraw.PANEL_BG, HudDraw.PANEL_BG.a * a));
             float hy = (float)(r.y + 0.08 * u);
-            ci.DrawLine(new Vector2(r.x, hy), new Vector2(r.xMax, hy), W(0.1 * a), 1f);
-            HudDraw.CornerBrackets(ci, Grow(r, -4f), 0.035 * u, W(0.4 * a), 2.0);
-            // The header ("PICK FOR ROUNDS 1-2"; waiting: "WAITING FOR <NAME> TO PICK FOR ...") with the rounds in yellow,
+            ci.DrawLine(new Vector2(r.x, hy), new Vector2(r.xMax, hy), W(0.12 * a), 1f);
+            // The header ("PICK FOR ROUNDS 1-2"; waiting: "WAITING FOR <NAME> TO PICK FOR ...") with the rounds in light teal,
             // smaller when a long name would reach the X.
             Rect xr = PickCloseRect();
             int hfs = (int)(0.038 * u);
@@ -647,12 +645,11 @@ namespace WolfArena.UI.Hud
             HudDraw.Text(ci, HUD.Num((int)Math.Max(GMath.Ceili(shown - 0.001), 0L)), cc, (int)(0.034 * u), urgent ? A(HudDraw.RED, a) : W(a), 1,
                 0, "number");
             bool pressed = flashSelect && flashT > 0.0;
-            Color bc = pressed ? UiColor.Darkened(HudDraw.YELLOW, 0.15f) : HudDraw.YELLOW;
+            Color bc = pressed ? UiColor.Darkened(UiKit.ACCENT, UiKit.TEAL_PRESSED) : UiKit.ACCENT;
             if (watch)
-                bc = new Color(0.36f, 0.37f, 0.4f);        // dimmed: the other side selects
-            ci.DrawRect(sr, A(bc, a));                     // (flat, like the reference's SELECT: no gloss)
-            HudDraw.Text(ci, "SELECT", sr.center, (int)(0.036 * u),
-                watch ? new Color(0.62f, 0.63f, 0.66f, (float)a) : new Color(0.1f, 0.07f, 0.02f, (float)a), 1, 0, "bold");
+                bc = UiKit.CARD;                           // dimmed: the other side selects
+            HudDraw.CutPlate(ci, sr, CARD_CUT * u, A(bc, a));
+            HudDraw.Text(ci, "SELECT", sr.center, (int)(0.036 * u), A(watch ? UiKit.TEXT_DIM : UiKit.INK, a), 1, 0, "bold");
             ci.DrawSetTransform(Vector2.zero);
         }
 
@@ -663,11 +660,9 @@ namespace WolfArena.UI.Hud
             Rect r = CardRect(i);
             bool sel = id == pickChoice;
             bool flash = flashCard == i && flashT > 0.0;
-            ci.DrawRect(r, A(HudDraw.CARD_BG, HudDraw.CARD_BG.a * a));
+            HudDraw.CutPlate(ci, r, CARD_CUT * u, A(HudDraw.CARD_BG, HudDraw.CARD_BG.a * a));
             if (sel || flash)
-                HudDraw.Vband(ci, r, new Color(1f, 0.85f, 0.3f, (float)(0.1 * a)), new Color(1f, 0.85f, 0.3f, (float)(0.02 * a)));
-            HudDraw.Vband(ci, new Rect(r.position, new Vector2(r.width, (float)(0.075 * u))), W(0.06 * a), W(0.0));
-            HudDraw.CornerBrackets(ci, Grow(r, -3f), 0.02 * u, W((sel ? 0.5 : 0.28) * a), 1.5);
+                HudDraw.CutPlate(ci, r, CARD_CUT * u, A(UiKit.ACCENT, 0.22 * a));
             Color tc = W((sel ? 1.0 : 0.82) * a);
             double room = r.width - 0.032 * u - (sel ? 0.04 * u : 0.0);     // the tick sits top right
             string name = GV.Str(def["name"]);
@@ -683,17 +678,17 @@ namespace WolfArena.UI.Hud
                 DrawResting(ci, r, rest, a, u);
             if (sel)
             {
-                ci.DrawRect(r, A(HudDraw.YELLOW, a), false, (float)Math.Max(2.0, 0.004 * u));
+                HudDraw.CutEdge(ci, r, CARD_CUT * u, A(HudDraw.YELLOW, a), Math.Max(2.0, 0.004 * u));
                 var tcen = new Vector2((float)(r.xMax - 0.024 * u), (float)(r.y + 0.024 * u));
                 HudDraw.Disk(ci, tcen, 0.017 * u, A(HudDraw.YELLOW, a));
-                HudDraw.Icon(ci, HudDraw.Tex("v_tick"), tcen, new Vector2((float)(0.022 * u), (float)(0.022 * u)), new Color(0.1f, 0.07f, 0.02f, (float)a));
+                HudDraw.Icon(ci, HudDraw.Tex("v_tick"), tcen, new Vector2((float)(0.022 * u), (float)(0.022 * u)), A(UiKit.INK, a));
             }
         }
 
         /// _draw_resting: a gun on cooldown: the card dimmed, a clock glyph (a ring with two hands) and "n Rounds".
         static void DrawResting(ICanvas2D ci, Rect r, string text, double a, double u)
         {
-            ci.DrawRect(r, new Color(0.02f, 0.03f, 0.04f, (float)(0.62 * a)));
+            HudDraw.CutPlate(ci, r, CARD_CUT * u, new Color(0.02f, 0.03f, 0.04f, (float)(0.62 * a)));
             Vector2 c = r.center + new Vector2(0f, (float)(-0.01 * u));
             double cr = 0.026 * u;
             var ink = new Color(0.86f, 0.88f, 0.92f, (float)a);
@@ -706,13 +701,13 @@ namespace WolfArena.UI.Hud
         }
 
         /// _draw_strip: the ROUNDS strip: "Rounds", a numbered disc per round of the match (blue: this player picks its
-        /// gun, orange: the other one does; the pair being picked ringed in yellow), and what a pick means.
+        /// gun, orange: the other one does; the pair being picked ringed), and what a pick means.
         void DrawStrip(ICanvas2D ci, double a, double u)
         {
             Rect pr = PickRect();
             double sh = StripH();
             double cy = pr.y + 0.08 * u + sh * 0.5;
-            // (a darker bar holds the strip; a yellow mark and "Rounds" at its left end, like the reference's)
+            // (a darker bar holds the strip; a mark and "Rounds" at its left end)
             var bar = new Rect((float)(pr.x + 0.012 * u), (float)(cy - sh * 0.42), (float)(pr.width - 0.024 * u), (float)(sh * 0.84));
             ci.DrawRect(bar, new Color(0f, 0f, 0f, (float)(0.42 * a)));
             ci.DrawRect(new Rect((float)(bar.x + 0.008 * u), (float)(cy - 0.013 * u), (float)(0.004 * u), (float)(0.026 * u)), A(HudDraw.YELLOW, a));
@@ -848,7 +843,8 @@ namespace WolfArena.UI.Hud
 
         // ------------------------------------------------------------------ the scoreboard's drawing
 
-        /// The board's header texts: made again only when the mode, the map, the round or the goal changes.
+        /// The board's header texts: made again only when the mode, the map, the round or the goal changes. The goal in words
+        /// that say it: the first side with that many rounds wins.
         void BoardTexts()
         {
             string mode = arena?.ModeName ?? "";
@@ -866,7 +862,7 @@ namespace WolfArena.UI.Hud
             titleShort = new[] { new TextPart("SCOREBOARD   ", Color.white), new TextPart(map, grey) };
             rightParts = new[]
             {
-                new TextPart("ROUND " + GV.Str((long)round) + "   ·   OBJECTIVE ", new Color(1f, 1f, 1f, 0.85f)),
+                new TextPart("ROUND " + GV.Str((long)round) + "   ·   FIRST TO ", new Color(1f, 1f, 1f, 0.85f)),
                 new TextPart(GV.Str((long)goal), HudDraw.YELLOW),
             };
         }
@@ -876,11 +872,11 @@ namespace WolfArena.UI.Hud
             double u = U();
             double a = GMath.Clampf(anim / 0.15, 0.0, 1.0);
             Rect r = BoardRect();
-            ci.DrawRect(r, A(HudDraw.PANEL_BG, HudDraw.PANEL_BG.a * a));
-            HudDraw.Vband(ci, new Rect(r.position, new Vector2(r.width, (float)(0.09 * u))), W(0.08 * a), W(0.02 * a));
-            HudDraw.CornerBrackets(ci, Grow(r, -4f), 0.035 * u, W(0.4 * a), 2.0);
+            HudDraw.CutPlate(ci, r, CUT * u, A(HudDraw.PANEL_BG, HudDraw.PANEL_BG.a * a));
+            float line = (float)(r.y + 0.09 * u);
+            ci.DrawLine(new Vector2(r.x, line), new Vector2(r.xMax, line), W(0.12 * a), 1f);
             BoardTexts();
-            // The header: the title on the left, the round and the objective on the right; on a narrow board the mode
+            // The header: the title on the left, the round and the goal on the right; on a narrow board the mode
             // name goes first, then the title shrinks, so the two never run into each other.
             double hy = r.y + 0.045 * u;
             ci.DrawRect(new Rect((float)(r.x + 0.03 * u), (float)(hy - 0.016 * u), (float)(0.007 * u), (float)(0.032 * u)), A(HudDraw.YELLOW, a));
@@ -959,7 +955,7 @@ namespace WolfArena.UI.Hud
                 ci.DrawRect(new Rect((float)bx, (float)(cy + 0.016 * u), (float)(bw * hpf), (float)(0.006 * u)), A(HudDraw.HP_WHITE, a));
                 y += rowH;
             }
-            HudDraw.Text(ci, "TAP THE SCORE BAR TO OPEN / CLOSE", new Vector2(r.center.x, (float)(r.yMax - 0.03 * u)), (int)(0.019 * u), W(0.45 * a),
+            HudDraw.Text(ci, "TAP THE SCORE TO CLOSE", new Vector2(r.center.x, (float)(r.yMax - 0.03 * u)), (int)(0.019 * u), W(0.45 * a),
                 1, 0, "semi");
         }
 
@@ -1026,7 +1022,7 @@ namespace WolfArena.UI.Hud
                 }
                 y += 0.005 * u;
             }
-            HudDraw.Text(ci, "TAP THE SCORE BAR TO OPEN / CLOSE", new Vector2(r.center.x, (float)(r.yMax - 0.025 * u)), (int)(0.019 * u), W(0.45 * a),
+            HudDraw.Text(ci, "TAP THE SCORE TO CLOSE", new Vector2(r.center.x, (float)(r.yMax - 0.025 * u)), (int)(0.019 * u), W(0.45 * a),
                 1, 0, "semi");
         }
     }

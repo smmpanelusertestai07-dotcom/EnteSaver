@@ -21,6 +21,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using MotionStance = WolfArena.Core.Rules.Motion.Stance;
@@ -165,6 +166,7 @@ namespace WolfArena.Game
         double healT;
         bool healUsed;
         Sound3D healSound;              // _heal_sound: the heal's loop (the app's Audio's player; it never ends by itself)
+        Sound3D reloadSound;            // the gun's own reload: it goes with the fighter and stops when the reload is given up (Unity only)
         Arena arena;                    // the arena the fighter is in (Godot's `arena`: its player hears the near misses)
         Transform zoneRoot;
         readonly HitZone[] zones = new HitZone[FighterRules.HITBOX_DEFS.Count];
@@ -256,6 +258,7 @@ namespace WolfArena.Game
         {
             group.Remove(this);
             StopHealSound();            // (Godot's loop goes with the scene that frees the fighter)
+            StopReloadSound();
             if (world != null && motion.BodyId != 0)
             {
                 world.Bodies.Remove(motion.BodyId);   // (out of the tree: fighter.gd _other_bodies is_inside_tree())
@@ -375,6 +378,7 @@ namespace WolfArena.Game
             if (weaponId == null || !Weapons.DEFS.ContainsKey(weaponId))
                 weaponId = Weapons.DEFAULT_PICK;
             AwaitingPick = false;
+            StopReloadSound();              // (the training ground's CHANGE GUN during a reload: it goes with the old gun)
             weapons.Clear();
             weapons.Add(new WeaponState(weaponId));
             weapons.Add(new WeaponState("fists"));
@@ -389,7 +393,7 @@ namespace WolfArena.Game
         {
             if (weapons.Count > Weapons.FISTS)
             {
-                Weapon().CancelReload();
+                GiveUpReload();
                 current = Weapons.FISTS;
             }
             AwaitingPick = true;
@@ -422,7 +426,7 @@ namespace WolfArena.Game
         {
             if (index == current || !CanDraw(index) || !motion.Alive || motion.Knocked)
                 return;
-            Weapon().CancelReload();
+            GiveUpReload();
             current = index;
             WeaponState w = Weapon();
             w.Cooldown = GMath.Maxf(w.Cooldown, w.Def.Equip);
@@ -442,16 +446,40 @@ namespace WolfArena.Game
             WeaponState w = Weapon();
             if (!w.StartReload())
                 return false;
-            PlayAt(w.Def.Pellets == 1 ? "reload_mag" : "reload_shell", IsPlayerSelf ? -4.0 : -8.0);
+            StartReloadSound(w.Def.ReloadSound);
             Drawn?.PlayReload((float)w.Def.Reload);                 // model.play_reload(reload)
             return true;
         }
 
-        /// <summary>_on_reload_done(): a shotgun's pump.</summary>
-        protected void OnReloadDone()
+        /// <summary>Whether the reload's sound plays (Unity only).</summary>
+        public bool ReloadSoundPlaying => reloadSound.Valid;
+
+        // The gun's own reload, from the first click to the bolt or the pump, as long as the reload takes (as StartHealSound: another
+        // IAudio, a test's, only hears it played). Godot plays "reload_mag" or "reload_shell" here and "pump" as a shotgun is done.
+        void StartReloadSound(string sound)
         {
-            if (Weapon().Def.Pellets > 1)
-                PlayAt("pump", -5.0);
+            StopReloadSound();
+            if (!Services.TryGet<IAudio>(out var audio))
+                return;
+            double db = IsPlayerSelf ? -4.0 : -8.0;
+            if (audio is Audio app)
+                reloadSound = app.PlayAt(sound, GodotSpace.ToGodot(transform.position), db);
+            else
+                audio.PlayAt(sound, GodotSpace.ToGodot(transform.position), db);
+        }
+
+        void StopReloadSound()
+        {
+            if (reloadSound.Valid)
+                reloadSound.QueueFree();
+            reloadSound = default;
+        }
+
+        /// <summary>The reload is given up (a switch, a med kit, a knock, the pick), and its sound with it.</summary>
+        void GiveUpReload()
+        {
+            Weapon().CancelReload();
+            StopReloadSound();
         }
 
         // ------------------------------------------------------------------ HP and items
@@ -562,6 +590,7 @@ namespace WolfArena.Game
             motion.Alive = false;
             motion.Healing = false;
             StopHealSound();
+            StopReloadSound();
             motion.Ads = false;
             motion.Sprinting = false;
             motion.Velocity = new GVec3(0f, Math.Min(motion.Velocity.y, 0f), 0f);
@@ -589,6 +618,7 @@ namespace WolfArena.Game
             throwAimed = false;
             CancelHeal();
             StopHealSound();
+            StopReloadSound();
             motion.Healing = false;
             hp.SetValue(HpMax);
             medkits.SetValue(FighterRules.START_MEDKITS);
@@ -616,7 +646,7 @@ namespace WolfArena.Game
             healUsed = false;
             HealLeft = FighterRules.HEAL_TIME;
             motion.Ads = false;
-            Weapon().CancelReload();
+            GiveUpReload();
             Drawn?.PlayHeal(true);          // model.play_heal(true): the heal's loop, the kit in the left hand
             StartHealSound();
             return true;
@@ -843,7 +873,7 @@ namespace WolfArena.Game
         // ------------------------------------------------------------------ the tick
 
         /// <summary>
-        /// fighter.gd _physics_process's combat part after _think: the weapon's timers (a finished reload's pump), the
+        /// fighter.gd _physics_process's combat part after _think: the weapon's timers (its reload's sound goes along), the
         /// heal, then what the movement reads of them (is_firing_recently, move_mult, fire_move).
         /// </summary>
         protected void CombatTick(double delta)
@@ -858,10 +888,24 @@ namespace WolfArena.Game
             if (!motion.Alive)
                 return;
             Bleed(delta);
-            if (Weapon().Tick(delta))
-                OnReloadDone();
+            Weapon().Tick(delta);
+            if (reloadSound.Valid)
+                reloadSound.MoveTo(GodotSpace.ToGodot(transform.position));
             UpdateHeal(delta);
             SyncMotionFlags();
+        }
+
+        /// <summary>
+        /// fighter.gd _physics_process's take-off, asked before the tick's step (after _think, the weapon's timers and the
+        /// heal): a jump from the floor (CharacterLocomotion.TakesOff) is heard once, where the body leaves it, whoever
+        /// jumps and whether a model draws it or not. True: the tick then tells the model (model.on_jump()).
+        /// </summary>
+        protected bool TakeOff()
+        {
+            if (!CharacterLocomotion.TakesOff(motion))
+                return false;
+            PlayAt("jump", -9.0);
+            return true;
         }
 
         /// <summary>

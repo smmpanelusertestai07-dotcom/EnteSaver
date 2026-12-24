@@ -5,8 +5,8 @@
 // (ITeamArenaView and ITeamFighterView: Scripts/Game/Contracts/HudTeamContracts.cs, the hud lane's contract for the
 // team arena), so a stand-in arena drives it in the tests:
 //  - the TEAM LIST under the minimap (the reference's place): a TEAM header, then a row per member in slot order (the
-//    player too): a number box in the member's colour (SLOT_COLORS: 1 cyan, 2 orange, 3 pink, 4 purple), the name (the
-//    player's yellow), the leader's flag (Leader) and a thin HP bar; KNOCKED: a red cross and the bleed-out bar (green
+//    player too): a number box in the member's colour (SLOT_COLORS: 1 white, 2 lime, 3 blue, 4 dark teal), the name (the
+//    player's light teal), the leader's flag (Leader) and a thin HP bar; KNOCKED: a red cross and the bleed-out bar (green
 //    while a teammate revives them); OUT: grey; LEFT: grey with LEFT. No "+" rows: nobody can be invited into a
 //    running match. It takes the first free place of: under the zone strip, right of the minimap, beside or under
 //    HudNet's buttons (never on a button: PanelRect);
@@ -29,22 +29,25 @@ using WolfArena.Core;
 using WolfArena.Core.Rules.Net;
 using WolfArena.Game;
 using WolfArena.Save;
+using LineupRules = WolfArena.Core.Rules.LineupRules;
 
 namespace WolfArena.UI.Hud
 {
     public sealed class HudTeam : ITouchHandler
     {
-        /// The members' colours by number (the reference's team colours): 1 cyan, 2 orange, 3 pink, 4 purple.
-        public static readonly Color[] SLOT_COLORS =
-        {
-            new Color(0.25f, 0.8f, 0.95f), new Color(1.0f, 0.56f, 0.16f), new Color(0.98f, 0.42f, 0.7f), new Color(0.62f, 0.45f, 0.95f),
-        };
-        public static readonly Color LEADER_YELLOW = new Color(1.0f, 0.8f, 0.16f);
+        /// The members' colours by number, the lobby's (LineupRules.MATE_COLORS; ours, not hud_team.gd's): 1 white, 2 lime,
+        /// 3 blue, 4 dark teal.
+        public static readonly Color[] SLOT_COLORS = MakeSlots();
+        /// A number on one of them.
+        public static readonly Color SLOT_INK = new Color(0.02f, 0.035f, 0.04f);
+        /// The leader's flag.
+        public static readonly Color LEADER_FLAG = UiKit.ACCENT_LINE;
         public const double TAG_UP = 2.2;              // m over a standing teammate's feet: the tag
         public const double TAG_UP_KNOCKED = 0.9;      // ... over a knocked one: the marker
         public const double EDGE_MARGIN = 46.0;        // px a pinned marker keeps from the screen edge
-        public const double HEAD_H = 0.042;            // the TEAM header's height (screen heights)
-        public const double ROW_H = 0.036;             // a member row's height
+        // (as tall as fits: two rows under the minimap end over SPRINT, four beside it over the bands of a round)
+        public const double HEAD_H = 0.036;            // the TEAM header's height (screen heights)
+        public const double ROW_H = 0.032;             // a member row's height
         const int NAME_FS_MIN = 8;                     // a long name is written smaller to fit, down to this size
         /// fighter.gd: a knocked fighter's KNOCK_HP, which runs out over BLEED_S.
         public const double KNOCK_HP = 100.0;
@@ -54,7 +57,6 @@ namespace WolfArena.UI.Hud
         /// [sp-voice] The speaking indicators' frame takes at most this long (s; TalkVoice.Since's cap on the screens).
         public const double TALK_STEP_MAX = 0.1;
 
-        static readonly Color Ink = new Color(0.05f, 0.05f, 0.06f);
         static readonly double[] ReviveExtra = { 0.0, 0.6, 1.4 };
         static readonly double[] ReviveDeg = { -150.0, -165.0, -135.0, 180.0, -120.0, 165.0, -105.0, 150.0, -90.0 };
         static readonly double[] BarY = { 0.6, 0.53, 0.42, 0.66, 0.36 };
@@ -65,7 +67,7 @@ namespace WolfArena.UI.Hud
 
         readonly HUD hud;
         readonly ITeamArenaView arena;
-        Canvas2D canvas;
+        Canvas2D canvas, list, over;                   // DrawHeads', and over it DrawList's and DrawOver's
         ICanvas2D measure;                             // what text widths are measured on: the canvas (a test's metrics)
         double time;
         double pressRevive, pressNext;                 // _pressed: seconds of press highlight
@@ -147,11 +149,13 @@ namespace WolfArena.UI.Hud
         /// wanted(a): a HUD bound to `a` gets the team layer: a team arena with more than one player a team.
         public static bool Wanted(IArenaView a) => a is ITeamArenaView t && t.TeamSize > 1;
 
-        /// Its element (an absolute full-screen canvas over the HUD and its minimap, under the panels) drawn with `fonts`.
+        /// Its element (an absolute full-screen canvas over the HUD and its minimap, under the panels) drawn with `fonts`: the
+        /// tags over the heads move with the camera in every picture, the list and the rest hardly ever change: a canvas each.
         public VisualElement MakeElement(IUiFonts fonts)
         {
-            canvas = new Canvas2D(fonts) { name = "Team" };
-            canvas.Draw += DrawOn;
+            canvas = Canvas2D.ForMatch(fonts, "Team", DrawHeads);
+            canvas.Add(list = Canvas2D.ForMatch(fonts, "TeamList", DrawList));
+            canvas.Add(over = Canvas2D.ForMatch(fonts, "TeamOver", DrawOver));
             measure = canvas;
             return canvas;
         }
@@ -196,6 +200,20 @@ namespace WolfArena.UI.Hud
 
         /// slot_color(n): the colour of member number `n` (1..4; grey for 0).
         public static Color SlotColor(int n) => n > 0 ? SLOT_COLORS[(n - 1) % SLOT_COLORS.Length] : HUD.OUT_GREY;
+
+        /// The tone of it a name or a number is written in on the match's dark grounds: lighter, so that every one reads.
+        public static Color SlotWord(int n) => UiColor.Lightened(SlotColor(n), 0.35f);
+
+        static Color[] MakeSlots()
+        {
+            var colors = new Color[LineupRules.MATE_COLORS.Count];
+            for (int i = 0; i < colors.Length; i++)
+            {
+                GColor c = LineupRules.MATE_COLORS[i];
+                colors[i] = new Color(c.r, c.g, c.b);
+            }
+            return colors;
+        }
 
         /// leader(): the player's team's leader (the flag in the list): the arena's team_leader() (null: no flag).
         public IFighterView Leader() => arena.TeamLeader(MyTeam());
@@ -456,10 +474,11 @@ namespace WolfArena.UI.Hud
         {
             double u = U();
             double mw = !hud.Layout.IsEmpty() ? HudLayout.SizePx(hud.Widget("minimap"), G(Size)) : 0.27 * u;
-            return new Vector2((float)Math.Max(mw * 0.88, 0.2 * u), (float)((HEAD_H + n * ROW_H + 0.008) * u));
+            return new Vector2((float)Math.Max(mw * 0.88, 0.2 * u), (float)((HEAD_H + n * ROW_H + 0.004) * u));
         }
 
-        /// panel_rect(): under the minimap first (the reference's place), lined up with its outer edge; else beside it.
+        /// panel_rect(): under the minimap first (the reference's place), lined up with its outer edge; else beside it, a little
+        /// further away where the gear's or SPRINT's touch area reaches into that column.
         public Rect PanelRect()
         {
             Vector2 vs = Size;
@@ -494,6 +513,9 @@ namespace WolfArena.UI.Hud
                     cands.Add(new Rect(new Vector2((float)xBeside, nr.yMax + 4f), ps));
                 }
             }
+            var clear = new Vector2((float)((rightSide ? 0.02 : -0.02) * U()), 0f);
+            for (int i = 1, all = cands.Count; i < all; i++)
+                cands.Add(new Rect(cands[i].position + clear, ps));
             return FreeSpot(cands, blocked);
         }
 
@@ -624,35 +646,63 @@ namespace WolfArena.UI.Hud
 
         // ------------------------------------------------------------------ the frame
 
-        /// _process: the clock of its pulses and the press highlights (the HUD redraws it every frame).
+        /// _process: the clock of its pulses and the press highlights.
         public void Tick(double delta)
         {
             time += delta;
             pressRevive = Math.Max(pressRevive - delta, 0.0);
             pressNext = Math.Max(pressNext - delta, 0.0);
+        }
+
+        /// Its canvases ask for a redraw (the HUD, in every frame: HUD.QueueRedraws).
+        public void QueueRedraw()
+        {
             canvas?.QueueRedraw();
+            list?.QueueRedraw();
+            over?.QueueRedraw();
         }
 
         public bool Pressed(string id) => (id == "revive" ? pressRevive : id == "next" ? pressNext : 0.0) > 0.0;
 
         // ------------------------------------------------------------------ drawing
 
-        /// hud_team.gd _draw on `ci` (its canvas; a test's RecordingCanvas).
+        /// hud_team.gd _draw on `ci` (a test's RecordingCanvas): what its canvases show, one over the other.
         public void DrawOn(ICanvas2D ci)
         {
+            DrawHeads(ci);
+            DrawList(ci);
+            DrawOver(ci);
+        }
+
+        bool Drawn(ICanvas2D ci)
+        {
             measure = ci;
-            if (arena == null || hud.Layout.IsEmpty() || hud.EditorMode || Player() == null)
+            return arena != null && !hud.Layout.IsEmpty() && !hud.EditorMode && Player() != null;
+        }
+
+        /// Over the teammates themselves: the tags of those who stand, the markers of the knocked ones.
+        void DrawHeads(ICanvas2D ci)
+        {
+            if (!Drawn(ci) || hud.MatchOver)
+                return;
+            double u = U();
+            DrawTags(ci, u);
+            DrawMarkers(ci, Size, u);
+        }
+
+        void DrawList(ICanvas2D ci)
+        {
+            if (Drawn(ci) && hud.BreakStep() != "score")     // (the break's score has the screen for itself)
+                DrawPanel(ci, U());
+        }
+
+        /// The player's own knock, REVIVE, SPECTATING.
+        void DrawOver(ICanvas2D ci)
+        {
+            if (!Drawn(ci) || hud.MatchOver)
                 return;
             Vector2 vs = Size;
             double u = U();
-            if (!hud.MatchOver)
-            {
-                DrawTags(ci, u);
-                DrawMarkers(ci, vs, u);
-            }
-            DrawPanel(ci, u);
-            if (hud.MatchOver)
-                return;
             DrawKnockedSelf(ci, vs, u);
             DrawReviving(ci, u);
             if (ReviveShown())
@@ -676,9 +726,9 @@ namespace WolfArena.UI.Hud
             Rect pr = PanelRect();
             double hh = HEAD_H * u;
             double rh = ROW_H * u;
-            // The header: a dark bar with a small flag and TEAM, a thin yellow line under it.
+            // The header: a dark bar with a small flag and TEAM, a thin light teal line under it.
             Rect head = Rc(pr.x, pr.y, pr.width, hh);
-            ci.DrawRect(head, new Color(0.04f, 0.04f, 0.05f, 0.72f));
+            ci.DrawRect(head, A(HUD.PLATE_INK, HUD.PLATE));
             ci.DrawRect(Rc(head.x, head.yMax - 2.0, head.width, 2.0), A(HudDraw.YELLOW, 0.85));
             Flag(ci, P(head.x + 0.02 * u, head.center.y), 0.022 * u, Color.white);
             HudDraw.Text(ci, "TEAM", P(head.x + 0.042 * u, head.center.y), (int)(0.024 * u), Color.white, 0, 2, "bold");
@@ -699,7 +749,7 @@ namespace WolfArena.UI.Hud
                 string st = row.Status;
                 bool gone = st == "out" || st == "left";
                 double cy = y + rh * 0.5;
-                ci.DrawRect(Rc(pr.x, y, pr.width, rh - 2.0), new Color(0f, 0f, 0f, 0.42f));
+                ci.DrawRect(Rc(pr.x, y, pr.width, rh - 2.0), A(HUD.PLATE_INK, HUD.PLATE));
                 // The number box in the member's colour (grey once out).
                 Rect box = Rc(pr.x + 0.004 * u, y + 0.003 * u, rh - 0.006 * u - 2.0, rh - 0.006 * u - 2.0);
                 // [sp-voice] a member talking on voice: their number box and name buzz, sound rings round the box; a
@@ -722,13 +772,13 @@ namespace WolfArena.UI.Hud
                 }
                 Rect shown = new Rect(box.position + buzz, box.size);
                 ci.DrawRect(shown, gone ? HUD.OUT_GREY : SlotColor(row.N));
-                HudDraw.Text(ci, HUD.Num(row.N), shown.center + new Vector2(0f, 0.5f), (int)(box.height * 0.78), Ink, 1, 0, "number");
+                HudDraw.Text(ci, HUD.Num(row.N), shown.center + new Vector2(0f, 0.5f), (int)(box.height * 0.78), SLOT_INK, 1, 0, "number");
                 if (mutedHere)
                     TalkLook.Muted(ci, new Vector2(box.xMax, box.yMin), box.height * 0.32f);
                 double x = box.xMax + 0.008 * u;
                 double flagW = row.Leader ? 0.026 * u : 0.0;
                 double room = pr.xMax - x - 0.008 * u - flagW;
-                Color nameCol = gone ? A(HUD.OUT_GREY, 0.9) : row.Me ? HudDraw.YELLOW : Color.white;
+                Color nameCol = gone ? HUD.OUT_WORD : row.Me ? HudDraw.YELLOW : Color.white;
                 string nm = row.NameUpper;
                 string tag = st == "knocked" ? "KNOCKED" : st == "out" ? "OUT" : st == "left" ? "LEFT" : "";
                 double tagW = tag != "" ? TextW(tag, (int)(fs * 0.85)) + 0.008 * u : 0.0;
@@ -741,9 +791,9 @@ namespace WolfArena.UI.Hud
                 HudDraw.Text(ci, nm, P(x, cy - rh * 0.12) + buzz, nfs, nameCol, 0, 2, "bold");
                 if (tag != "")
                     HudDraw.Text(ci, tag, P(pr.xMax - 0.008 * u - flagW, cy - rh * 0.12), (int)(fs * 0.85),
-                        st == "knocked" ? HUD.KNOCK_RED : HUD.OUT_GREY, 2, 2, "bold");
+                        st == "knocked" ? HUD.KNOCK_WORD : HUD.OUT_WORD, 2, 2, "bold");
                 if (flagW > 0.0)
-                    Flag(ci, P(pr.xMax - 0.008 * u - flagW * 0.5, cy), 0.02 * u, LEADER_YELLOW);
+                    Flag(ci, P(pr.xMax - 0.008 * u - flagW * 0.5, cy), 0.02 * u, LEADER_FLAG);
                 Rect bar = Rc(x, cy + rh * 0.24, room, Math.Max(2.0, 0.0045 * u));
                 ci.DrawRect(bar, new Color(0f, 0f, 0f, 0.5f));
                 if (st == "up")
@@ -819,10 +869,12 @@ namespace WolfArena.UI.Hud
                 double nw = TextW(nm, nfs);
                 double x0 = c.x - (r * 2.0 + 0.006 * u + nw) * 0.5;
                 Rect box = Rc(x0, c.y - r, r * 2.0, r * 2.0);
+                if (hud.OnWords(Rc(x0, c.y - r, r * 2.0 + 0.006 * u + nw, r * 2.0)))
+                    continue;              // (the match's words are read first)
                 ci.DrawRect(Grow(box, 1f), new Color(0f, 0f, 0f, 0.55f));
                 ci.DrawRect(box, col);
-                HudDraw.Text(ci, HUD.Num(n), box.center + new Vector2(0f, 0.5f), (int)(r * 1.5), Ink, 1, 0, "number");
-                HudDraw.Text(ci, nm, P(box.xMax + 0.006 * u, c.y), nfs, UiColor.Lightened(col, 0.35f), 0, 3, "bold");
+                HudDraw.Text(ci, HUD.Num(n), box.center + new Vector2(0f, 0.5f), (int)(r * 1.5), SLOT_INK, 1, 0, "number");
+                HudDraw.Text(ci, nm, P(box.xMax + 0.006 * u, c.y), nfs, SlotWord(n), 0, 3, "bold");
             }
         }
 
@@ -862,7 +914,7 @@ namespace WolfArena.UI.Hud
                 double ly = c.y < vs.y - r * 3.0 ? c.y + r * 1.6 : c.y - r * 1.7;
                 HudDraw.Text(ci, MetresText((int)GMath.Roundi(dist)), P(c.x, ly), (int)(0.022 * u), Color.white, 1, 3, "bold");
                 int n = i + 1;                 // badge(f)
-                HudDraw.Text(ci, HUD.Num(n), P(c.x + r * 1.15, c.y - r * 0.95), (int)(0.02 * u), UiColor.Lightened(SlotColor(n), 0.3f),
+                HudDraw.Text(ci, HUD.Num(n), P(c.x + r * 1.15, c.y - r * 0.95), (int)(0.02 * u), SlotWord(n),
                     1, 3, "number");
             }
         }
@@ -875,7 +927,7 @@ namespace WolfArena.UI.Hud
             bool on = rv != null;
             // (the HUD's button language: a charcoal disc without a bright rim; green while it revives)
             Color bg = pressRevive > 0.0 ? HudDraw.BTN_BG_PRESSED : HudDraw.BTN_BG;
-            HudDraw.Disk(ci, c, r, A(bg, 0.72));
+            HudDraw.Disk(ci, c, r, A(bg, HUD.PLATE));
             HudDraw.Ring(ci, c, r - 0.5, HudDraw.BTN_EDGE, 1.2);
             if (on)
                 HudDraw.Ring(ci, c, r - 1.0, A(HudDraw.HEAL_GREEN, 0.95), 2.0);
@@ -894,7 +946,12 @@ namespace WolfArena.UI.Hud
             {
                 IFighterView tg = ReviveTarget();
                 if (tg != null)
-                    HudDraw.Text(ci, NameOf(tg), c + new Vector2(0f, (float)(r + 0.022 * u)), (int)(0.019 * u), HUD.BLUE_TEXT, 1, 3, "bold");
+                {
+                    string nm = NameOf(tg);
+                    int nfs = (int)(0.019 * u);
+                    hud.WordPlate(ci, c.x, TextW(nm, nfs) * 0.5 + 0.004 * u, c.y + r + 0.009 * u, 0.026 * u, 0.01 * u, HUD.PLATE);
+                    HudDraw.Text(ci, nm, c + new Vector2(0f, (float)(r + 0.022 * u)), nfs, HUD.BLUE_TEXT, 1, 3, "bold");
+                }
             }
         }
 
@@ -930,7 +987,7 @@ namespace WolfArena.UI.Hud
             double w = 0.3 * u;
             Vector2 c = P(pr.center.x, pr.y + 0.05 * u);
             Rect bar = Rc(c.x - w * 0.5, c.y, w, Math.Max(6.0, 0.012 * u));
-            HudDraw.Plate(ci, pr, 0.6);
+            hud.WordPlate(ci, pr.center.x, pr.width * 0.5 - 0.025 * u, pr.y, pr.height, 0.025 * u, HUD.PLATE);
             HudDraw.Text(ci, title, P(c.x, c.y - 0.022 * u), (int)(0.032 * u), titleCol, 1, 3, "bold");
             ci.DrawRect(Grow(bar, 1f), new Color(0f, 0f, 0f, 0.6f));
             ci.DrawRect(Rc(bar.x, bar.y, bar.width * GMath.Clampf(frac, 0.0, 1.0), bar.height), col);
@@ -956,7 +1013,7 @@ namespace WolfArena.UI.Hud
             else
             {
                 double frac = GMath.Clampf(KnockHp(p) / KNOCK_HP, 0.0, 1.0);
-                Bar(ci, u, "BLEEDING OUT", HUD.KNOCK_RED, frac, A(HUD.KNOCK_RED, 0.8 + 0.2 * Math.Sin(time * 7.0)),
+                Bar(ci, u, "BLEEDING OUT", HUD.KNOCK_WORD, frac, A(HUD.KNOCK_RED, 0.8 + 0.2 * Math.Sin(time * 7.0)),
                     BleedText((int)GMath.Ceili(frac * BLEED_S)));
             }
         }
@@ -976,14 +1033,14 @@ namespace WolfArena.UI.Hud
             if (who == null)
                 return;
             SpectateRects(out Rect plate, out Rect nr);
-            HudDraw.Plate(ci, plate, 0.7);
+            hud.WordPlate(ci, plate.center.x, plate.width * 0.5 - 0.04 * u, plate.y, plate.height, 0.04 * u, HUD.PLATE);
             bool ally = who.Team == MyTeam() && who.Team >= 0;
             HudDraw.Text(ci, "SPECTATING", P(plate.center.x, plate.y + plate.height * 0.3), (int)(0.022 * u), HudDraw.YELLOW, 1, 2, "bold");
             HudDraw.Text(ci, NameOf(who), P(plate.center.x, plate.y + plate.height * 0.68), (int)(0.03 * u),
                 ally ? HUD.BLUE_TEXT : HUD.ORANGE_TEXT, 1, 2, "bold");
             if (!NextShown())
                 return;
-            ci.DrawRect(nr, new Color(0.08f, 0.09f, 0.1f, pressNext > 0.0 ? 0.85f : 0.7f));
+            ci.DrawRect(nr, A(pressNext > 0.0 ? UiColor.Lerp(HUD.PLATE_INK, Color.white, 0.14f) : HUD.PLATE_INK, HUD.PLATE));
             ci.DrawRect(nr, new Color(1f, 1f, 1f, 0.45f), false, 1.5f);
             HudDraw.Text(ci, "NEXT", nr.center + new Vector2((float)(-0.012 * u), 0f), (int)(0.03 * u), Color.white, 1, 2, "bold");
             double ax = nr.xMax - 0.03 * u;

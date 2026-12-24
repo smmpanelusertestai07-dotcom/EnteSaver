@@ -35,14 +35,14 @@ namespace WolfArena.UI
         public static void DrawCoin(ICanvas2D ci, Vector2 c, float r)
         {
             HudDraw.Disk(ci, c + new Vector2(0f, r * 0.14f), r, COIN_DARK);          // (its edge, seen under it)
-            HudDraw.Disk(ci, c, r, UiKit.ACCENT_EDGE);
-            HudDraw.Disk(ci, c, r * 0.84, UiKit.ACCENT);
-            HudDraw.Ring(ci, c, r * 0.6, UiKit.ACCENT_EDGE, Math.Max(1.5f, r * 0.1f));
+            HudDraw.Disk(ci, c, r, UiKit.GOLD_EDGE);
+            HudDraw.Disk(ci, c, r * 0.84, UiKit.GOLD);
+            HudDraw.Ring(ci, c, r * 0.6, UiKit.GOLD_EDGE, Math.Max(1.5f, r * 0.1f));
             float k = r * 0.3f;
             Fang[0] = c + new Vector2(-k, -k * 0.75f);
             Fang[1] = c + new Vector2(k, -k * 0.75f);
             Fang[2] = c + new Vector2(0f, k * 1.15f);
-            ci.DrawColoredPolygon(Fang, UiKit.ACCENT_EDGE);
+            ci.DrawColoredPolygon(Fang, UiKit.GOLD_EDGE);
         }
 
         /// <summary>LobbyCoins.draw_gem: our gem (a DIAMOND) centred on `c`, 2.2 r across and 1.9 r high (its picture, drawn nothing when the art is missing).</summary>
@@ -151,8 +151,8 @@ namespace WolfArena.UI
                     continue;
                 }
                 ci.DrawSetTransform(p, 0f, new Vector2(spin, 1f));
-                ci.DrawCircle(Vector2.zero, r, UiColor.WithAlpha(UiKit.ACCENT_EDGE, a));
-                ci.DrawCircle(new Vector2(-0.8f, -0.8f), r * 0.72f, UiColor.WithAlpha(UiKit.ACCENT, a));
+                ci.DrawCircle(Vector2.zero, r, UiColor.WithAlpha(UiKit.GOLD_EDGE, a));
+                ci.DrawCircle(new Vector2(-0.8f, -0.8f), r * 0.72f, UiColor.WithAlpha(UiKit.GOLD, a));
             }
             ci.DrawSetTransform(Vector2.zero, 0f, Vector2.one);
         }

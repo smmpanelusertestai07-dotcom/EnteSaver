@@ -90,11 +90,23 @@ namespace WolfArena.UI
             Panel.Build(Dialogs.Root);
             Team.Build(Dialogs.Root);
             Voice = VoiceButtons.LobbyPill(this, Dialogs.Root);
+            Under(Panel.Arrow);
+            Under(Team.Bar);
+            Under(Voice);
             Link.GroupChanged += Team.OnGroupChanged;
             Link.StartLobby();
             Team.OnGroupChanged();          // (a group from before this lobby: back from a match)
             if (Restore()?.Notice == true)
                 welcomeDue = true;
+        }
+
+        /// <summary>A control of the lobby itself goes under the window that is open already: back from a custom room's match the
+        /// room's page opens in the same frame, before these are built (Godot opens it a frame later: call_deferred).</summary>
+        void Under(VisualElement control)
+        {
+            VisualElement window = Dialogs.Modal;
+            if (window != null && window.parent == control.parent)
+                control.PlaceBehind(window);
         }
 
         /// <summary>Game.cloud_service().restore: the game's DeviceRestore (Cloud.Restore, its notice: Core's

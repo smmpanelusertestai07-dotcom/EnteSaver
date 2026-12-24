@@ -6,7 +6,8 @@
 // - the room's phases as arena.gd's (the LOBBY and a PREP 0, the FIGHT 1, END and VOID 2, the BREAK 3) and its clocks at
 //   the room's tick (the PREP's seconds, the fight's, the fight's time left);
 // - a team match's PREP: the pick panel on last_pick for the PREP less a second, "EVERY FIGHTER PICKS A GUN", the pick
-//   going out as PICK; a panel still open closed by the fight; a room's fixed gun as "WEAPON: <GUN>" with no panel;
+//   going out as PICK; a panel still open closed by the fight; a room's fixed gun as "WEAPON: <GUN>" with no panel; under
+//   the match's cover (OnlineCurtain) the panel, or the other side's pick, waits until it goes;
 // - the 1 vs 1's picker (the panel on preselected_pick, the cooldowns of the picks seen, the rounds' strip) and the one
 //   who watches ("<NAME> IS PICKING THE WEAPON", "<NAME> PICKED: <GUN>"), a round that keeps its gun ("WEAPON: <GUN>");
 // - ERROR BAD_PICK opening the panel again on the first gun the room allows with the refused gun marked, NOT_NOW closing
@@ -40,6 +41,8 @@ using UnityEngine.TestTools;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
+using WolfArena.Net.Protocol.Tests.Social;
+using WolfArena.Save;
 
 namespace WolfArena.Game.Online.Tests
 {
@@ -200,6 +203,54 @@ namespace WolfArena.Game.Online.Tests
         }
 
         static string N(double d) => d.ToString(CultureInfo.InvariantCulture);
+
+        // ------------------------------------------------------------------ the room waits for its players
+
+        // the 1 vs 1's room before the other one is in: the room has his seat, and no name for him yet
+        void AloneInTheRoom()
+        {
+            Welcome(MatchMode.Solo);
+            OtherIs("", 0);
+            Round(MatchPhase.Lobby, 0, 0, 0);
+        }
+
+        void OtherIs(string name, byte flags)
+        {
+            msg.Clear();
+            msg.Type = RoomMsg.Roster;
+            msg.Roster.Players[msg.Roster.Count++] = new MatchRosterPlayer { Slot = 0, Team = 0, Flags = RosterFlags.Connected, Name = "WOLF", Outfit = "default" };
+            msg.Roster.Players[msg.Roster.Count++] = new MatchRosterPlayer { Slot = 1, Team = 1, Flags = flags, Name = name, Outfit = "default" };
+            Assert.That(View.OnMessage(msg, now), Is.True);
+        }
+
+        [Test]
+        public void TheFasterPhoneSaysWhomItsMatchWaitsForAndNobodyReconnects()
+        {
+            AloneInTheRoom();
+            Assert.That(arena.Phase, Is.EqualTo(0));
+            Assert.That(arena.PrepLeft, Is.EqualTo(0f), "no countdown yet");
+            Assert.That(((OnlineFighterView)arena.Bot).Away, Is.False, "he has not been there: no RECONNECTING...");
+            Assert.That(arena.PickNote, Is.EqualTo("WAITING FOR YOUR OPPONENT..."), "nobody told this phone his name");
+            Assert.That(arena.PickNote, Is.SameAs(arena.PickNote), "made once: the HUD asks every frame");
+
+            OtherIs("RIVAL", RosterFlags.Connected);
+            Assert.That(arena.PickNote, Is.EqualTo("WAITING FOR RIVAL..."), "in, and still loading");
+
+            Round(MatchPhase.Prep, 1, 0, 600, gun: 3);
+            Assert.That(arena.PickNote, Is.EqualTo("WEAPON: M1014"), "the round's own line");
+            OtherIs("RIVAL", 0);
+            Assert.That(((OnlineFighterView)arena.Bot).Away, Is.True, "his line drops in the match: RIVAL RECONNECTING...");
+        }
+
+        [Test]
+        public void TheNameTheLobbyKnowsIsSaidBeforeTheRoomKnowsIt()
+        {
+            Services.Register(new GameState(new SocialFiles(), new SocialClock(), null, new SocialLog()) { TeamMatch = new GDict { ["vs"] = "RAVI" } });
+            AloneInTheRoom();
+            Assert.That(arena.PickNote, Is.EqualTo("WAITING FOR RAVI..."), "as the loading page named him");
+            OtherIs("RAVI", RosterFlags.Left);
+            Assert.That(arena.PickNote, Is.EqualTo(""), "he left for good: nobody to wait for");
+        }
 
         // ------------------------------------------------------------------ the phases, the clocks, the PREP's note
 
@@ -386,6 +437,56 @@ namespace WolfArena.Game.Online.Tests
             tick = 570;
             Refused(MatchErrorCode.BadPick);
             Assert.That(hud.Calls.Count, Is.EqualTo(1), "half a second left: no panel again");
+        }
+
+        [Test]
+        public void UnderTheMatchsCoverTheGunPageWaitsForThePrepThatIsLeft()
+        {
+            Duo();
+            arena.Covered = true;
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Round(MatchPhase.Prep, 1, 0, 600);
+            Assert.That(hud.Calls, Has.None.StartsWith("OpenWeaponPick"), "no page behind the cover for a finger to press");
+            Assert.That(hud.WeaponPicking(), Is.EqualTo(""));
+            tick = 120;
+            arena.Covered = false;
+            Assert.That(hud.Calls, Has.Member("OpenWeaponPick ar|7|-|-"), "as the cover goes: the PREP's 8 s left, less 1");
+            Assert.That(arena.PickNote, Is.EqualTo(OnlineArenaView.TEAM_PICK_NOTE));
+            hud.Pick("groza");
+            arena.Covered = true;
+            arena.Covered = false;
+            Assert.That(hud.Calls.FindAll(c => c.StartsWith("OpenWeaponPick", StringComparison.Ordinal)).Count, Is.EqualTo(1), "once a PREP");
+        }
+
+        [Test]
+        public void UnderTheMatchsCoverTheOtherSidesPickIsSaidAsItGoes()
+        {
+            Solo(rounds: 2);
+            arena.Covered = true;
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Round(MatchPhase.Prep, 1, 0, 600, picker: 1, mask: AllGuns);
+            Assert.That(hud.Calls, Has.None.StartsWith("WatchWeaponPick"));
+            Round(MatchPhase.Prep, 1, 0, 600, gun: 6, picker: 1, mask: AllGuns);
+            tick = 120;
+            arena.Covered = false;
+            Assert.That(arena.PickNote, Is.EqualTo("RIVAL PICKED: AK47"));
+            Assert.That(hud.WeaponPicking(), Is.EqualTo(""), "nothing left to watch");
+            Assert.That(arena.PickedWeapon, Is.EqualTo("ak"));
+        }
+
+        [Test]
+        public void AFightThatBeganUnderTheCoverOpensNoGunPage()
+        {
+            Duo();
+            arena.Covered = true;
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Round(MatchPhase.Prep, 1, 0, 600);
+            tick = 600;
+            Round(MatchPhase.Fight, 1, 600, 600 + 110 * 60, fightStart: 600);
+            arena.Covered = false;
+            Assert.That(hud.Calls, Has.None.StartsWith("OpenWeaponPick"));
+            Assert.That(arena.PickNote, Is.EqualTo(""));
+            Assert.That(arena.Counted, Is.True, "the match counts as ever");
         }
 
         // ------------------------------------------------------------------ round 1's count, the round's end, the pause
@@ -745,6 +846,20 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
+        public void WhereAllHaveTheSameGunAShotOutOfSightIsHeardAsThatGuns([Values(false, true)] bool roomsOneGun)
+        {
+            if (roomsOneGun)
+                Welcome(MatchMode.Duo, gunMode: GunMode.Fixed, gun: 11);
+            else
+                Welcome(MatchMode.Solo);
+            Roster((0, 0, "WOLF"), (1, 1, "RIVAL"));
+            ToRoundOnesFight(gun: 11);
+            arena.TellNoise(new MatchNoise { What = NoiseWhat.Gunshot, X = -8, Y = 0, Z = 4 });
+            Assert.That(audio.Calls, Has.Member("PlayAt kar98k_shot 2"));
+            Assert.That(audio.Calls, Has.No.Member("PlayAt " + OnlineArenaView.NOISE_SHOT_SOUND + " 2"));
+        }
+
+        [Test]
         public void TheOwnShotKicksTheAimAndSoundsAsPerformShotDoes()
         {
             Duo();
@@ -930,6 +1045,8 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(r.Get("hits"), Is.EqualTo(2L));
             Assert.That(r.Get("accuracy"), Is.EqualTo(40.0), "the results' ACCURACY");
             Assert.That(arena.ScoreboardRows()[0].Get("accuracy"), Is.EqualTo(40L), "and the table's");
+            for (int i = 1; i < arena.ScoreboardRows().Count; i++)
+                Assert.That(arena.ScoreboardRows()[i].Has("accuracy"), Is.False, "nobody tells this phone how often the others hit");
         }
 
         static int[] Things() => new[]

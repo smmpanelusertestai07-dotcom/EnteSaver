@@ -174,13 +174,14 @@ namespace WolfArena.Save.Tests
                         continue;
                     // What the game held when it wrote the case's save: its phone loaded (as SettingsTests and
                     // ProfileTests check against what Godot held), then saved (which stamps "created" on a first
-                    // save; a read-only profile is not written and holds what it read).
+                    // save; a read-only profile is not written and holds what it read). Of more than Godot's 50 blocks
+                    // (out_of_range) Godot's text holds the first 50.
                     CarryOver.ResetForTests();
                     GameState first = ProfileTests.Loaded(SettingsTests.Phone(c), ProfileTests.TestGuard(null), null);
                     first.SaveProfile();
                     foreach (string written in writes)
                     {
-                        GDict held = first.Profile.Duplicate(true);
+                        GDict held = ProfileTests.AsGodotKeepsIt(first.Profile.Duplicate(true));
                         byte[] text = GoldenBytes(written);
                         if (NameCutAfterASpace.TryGetValue(written, out string stripped))
                         {

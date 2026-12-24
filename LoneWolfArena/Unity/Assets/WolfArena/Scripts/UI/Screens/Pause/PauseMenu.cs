@@ -72,7 +72,8 @@ namespace WolfArena.UI
                 && GV.Truthy(teamMatch.Get("host", false));
         }
 
-        /// <summary>asks_before_quit(mode_id, online, practice): every match but TRAINING GROUND's target dummy.</summary>
+        /// <summary>asks_before_quit(mode_id, online, practice): every match but TRAINING GROUND's target dummy (and, as
+        /// `practice`, a warm-up: it counts for nothing).</summary>
         public static bool AsksBeforeQuit(string modeId, bool online, bool practice = false) =>
             online || !string.Equals(modeId, "training", StringComparison.Ordinal) || !practice;
 
@@ -93,12 +94,13 @@ namespace WolfArena.UI
         public void Ready(Vector2 viewport, Arena arena, Action leave)
         {
             MatchHud = arena.Hud;             // the scene's hud (_hide_match_hud: PauseMenu.HudEditor.cs)
-            Ready(viewport, () => new QuitState(arena.Mode, arena.Online, arena.Practice, arena.Counted), arena.RecordLeft, leave);
+            Ready(viewport, () => new QuitState(arena.Mode, arena.Online, arena.Practice || arena.WarmUp, arena.Counted), arena.RecordLeft, leave);
         }
 
         /// <summary>Ready with the match's state and its record_left given (a test's, or any other match).</summary>
         public void Ready(Vector2 viewport, Func<QuitState> state, Action recordLeft, Action leave)
         {
+            FrameMarks.Set(FrameMarks.Page);
             this.viewport = viewport;
             this.state = state;
             this.recordLeft = recordLeft;

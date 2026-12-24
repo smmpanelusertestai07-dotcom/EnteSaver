@@ -256,17 +256,14 @@ namespace WolfArena.Server
             Paid = was.Duplicate();
             if (IntAt(me, "team", -1, out long team) && (team == 0 || team == 1))
                 Paid["team"] = team;
-            long seated = 0;
+            var seated = new List<object>();
             if (page.Get("players") is List<object> players)
+                seated = players.FindAll(o => o is GDict p && TextAt(p, "st") == "in");
+            if (seated.Count >= 2)
             {
-                foreach (object o in players)
-                {
-                    if (o is GDict p && TextAt(p, "st") == "in")
-                        seated++;
-                }
+                Paid["players"] = (long)seated.Count;
+                PaidMates = SideCount(seated, IntAt(Paid, "team", -1));
             }
-            if (seated >= 2)
-                Paid["players"] = seated;
             Paid["rules"] = TextAt(t, "rules") ?? "";    // (its room, which said them, is gone)
             seatMs = clock.TicksMs - agoMs;
             MarkStarted();

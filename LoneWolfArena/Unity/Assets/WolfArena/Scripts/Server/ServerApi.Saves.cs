@@ -118,9 +118,12 @@ namespace WolfArena.Server
         public bool KeepRecovery(string code, string id, string path = RECOVERY_PATH) => saves.Write(path, Row("code", code, "id", id), mustSurvive: true);
 
         /// The kept recovery code of the account `id`, "" when none (or another account's). (A kept id that is not a
-        /// text: "". Godot stops there with a script error, whose typed function then gives "".)
+        /// text: "". Godot stops there with a script error, whose typed function then gives "".) Not in Godot: "" too once this
+        /// account's coins went to another phone (Closed, not AccountBlocked): that used its codes up. The file stays as it is.
         public string KeptRecovery(string id, string path = RECOVERY_PATH)
         {
+            if (Closed && !AccountBlocked)
+                return "";
             GDict d = saves.Read(path);
             if (string.IsNullOrEmpty(id) || !(d.Get("id", "") is string kept) || kept != id || !(d.Get("code") is string code))
                 return "";
@@ -176,6 +179,8 @@ namespace WolfArena.Server
             Closed = false;
             AccountBlocked = false;
             Full = false;
+            Crowded = false;
+            helloT = Math.Min(helloT, HELLO_RETRY_S);
             Fresh = false;
             Daily = 0;
             since = 0;
@@ -184,10 +189,13 @@ namespace WolfArena.Server
             Restored = new GDict();                  // (a RESTORE COINS answered "net" just above: nothing to settle)
             Unsure = new GDict();
             settleAsk = false;
+            InboxUnread = SupportUnread = -1;        // (the INBOX's and SUPPORT's counts: not in Godot)
             SetCoins(-1);                            // (and the wallets "--" until the new account's answer)
             DropRecovery(RecoveryPath);
             DropOrder();
+            DropKept();
             PaidCoins = 0;
+            Bought = -1;                             // (the new account's own answers say it)
             PaidChanged?.Invoke();
             CoinsChanged?.Invoke(Coins);
             InvitesChanged?.Invoke();

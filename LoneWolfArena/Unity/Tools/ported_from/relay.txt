@@ -54,8 +54,8 @@ engine:modules/websocket 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
   CONNECTING or with -1), the other side's close (OPEN straight to CLOSED, what came with it gone), a break without
   a close (-1), a message over inbound_buffer_size (1009), the subprotocol check, the defaults) and wslay's
   ordering of what is sent before a close; String.parse_url (core/string/ustring.cpp) as connect_to_url reads a
-  URL: Scripts/Net/Transport/UnityWebSocketPeer.cs on ClientWebSocket (STEP 2e). heartbeat_interval is
-  ClientWebSocket's KeepAliveInterval: a PING each interval, as Godot's, but no PONG waited for (a link whose
+  URL: Scripts/Net/Transport/UnityWebSocketPeer.cs on .NET's WebSocket (STEP 2e; how it opens: pmatch.txt). heartbeat_interval
+  is its keepAliveInterval: a PING each interval, as Godot's, but no PONG waited for (a link whose
   PONG never comes stays OPEN: the file's header). Not ported: the server half (accept_stream), TLS options,
   handshake_headers (cloud.gd sets none)
   goldens (STEP 2e): Goldens/Relay/transport.txt (make_transport.gd: Godot's own client against Godot's own

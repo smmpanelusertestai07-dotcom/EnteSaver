@@ -54,6 +54,8 @@ Shader "WolfArena/World Effect"
             #pragma target 3.0
             #pragma vertex Vert
             #pragma fragment Frag
+            // a graphics level's short way out (WorldLook.hlsl)
+            #pragma multi_compile_fragment _ _WORLD_LOW _WORLD_MEDIUM _WORLD_HIGH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/WolfArena/Shaders/WorldLook.hlsl"
 
@@ -61,9 +63,9 @@ Shader "WolfArena/World Effect"
             SAMPLER(sampler_BaseMap);
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor;
+                half4 _BaseColor;
                 float4 _BaseMap_ST;
-                float4 _Modulate;
+                half4 _Modulate;
                 float _Billboard;
             CBUFFER_END
 
@@ -114,8 +116,12 @@ Shader "WolfArena/World Effect"
 
             float4 Frag(Varyings input) : SV_Target
             {
-                float4 texel = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
+                half4 texel = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
+#if defined(WORLD_SHORT)
+                half4 albedo = half4(WorldTexelSrgb(texel.rgb), texel.a) * _BaseColor * _Modulate;
+#else
                 float4 albedo = float4(LinearToSRGB(texel.rgb), texel.a) * _BaseColor * _Modulate;
+#endif
                 if (_Billboard > 1.5)
                 {
                     float2 p = input.uv * 2.0 - 1.0;

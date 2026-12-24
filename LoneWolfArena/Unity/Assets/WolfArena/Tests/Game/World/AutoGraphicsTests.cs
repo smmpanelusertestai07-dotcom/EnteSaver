@@ -171,6 +171,158 @@ namespace WolfArena.Game.Tests.World
             Assert.That(Graphics(measured), Is.EqualTo(3));
         }
 
+        // ---------------------------------------------------------------- what a phone can hold (Unity's own)
+
+        /// AUTO's guess and its measurement stay within what the phone can hold (Core.Rules PhoneHolds): a phone sold with 4 GB
+        /// gets MEDIUM at most, one with 3 GB or with a weak chip LOW, however well three seconds in the lobby ran.
+        [Test]
+        public void AutoPicksNothingThePhoneCannotHold()
+        {
+            const long mib = 1024L * 1024L;
+            var phone = new Vector2Int(2400, 1080);
+            double t = 1000.0 / 60.0;
+            GodotChecks.All(() =>
+            {
+                Check(PerfGovernor.DeviceLevel("Adreno (TM) 740", 8, 3700 * mib, phone, true) == 1, "a strong chip with 4 GB: MEDIUM");
+                Check(PerfGovernor.DeviceLevel("Adreno (TM) 740", 8, 2800 * mib, phone, true) == 0, "with 3 GB: LOW");
+                Check(PerfGovernor.DeviceLevel("Mali-G57 MC2", 8, 3700 * mib, phone, true) == 1, "a middle chip with 4 GB: MEDIUM");
+                Check(PerfGovernor.DeviceLevel("Mali-G57 MC2", 8, 2800 * mib, phone, true) == 0, "with 3 GB: LOW");
+                Check(PerfGovernor.DeviceLevel("Adreno (TM) 740", 8, 5600 * mib, phone, true) == 2, "a strong chip with 6 GB: HIGH");
+                Check(PerfGovernor.RefineLevel(1, Frames(60, t), 5.0, t, true, false, 1) == 1, "MEDIUM runs well: no level up with 4 GB");
+                Check(PerfGovernor.RefineLevel(0, Frames(60, t), 5.0, t, true, false, 0) == 0, "LOW runs well: no level up with 3 GB");
+                Check(PerfGovernor.RefineLevel(0, Frames(60, t), 5.0, t, true, false, 1) == 1, "but up to what it holds");
+                Check(PerfGovernor.RefineLevel(1, Frames(60, t * 1.25), 15.0, t, true, false, 1) == 0, "and down as ever");
+                Check(PerfGovernor.RefineLevel(1, Frames(60, t), 5.0, t, true, false, 3) == 2, "never past HIGH");
+            });
+        }
+
+        static AutoGraphics Start(GameState game)
+        {
+            Services.Reset();
+            Services.Register(game);
+            return AutoGraphics.Register();
+        }
+
+        /// A level picked by hand that a match was too slow for: one step down, saved; the pick is tried again at the next start of
+        /// the app, and not a third time. A new pick starts afresh.
+        [Test]
+        public void ALevelPickedByHandThatIsTooSlowIsTriedOnceMore()
+        {
+            GameState game = NewGame();
+            AutoGraphics auto = Start(game);
+            auto.StopAutoGraphics();
+            game.Settings["graphics"] = 3L;                        // EXTREME, by hand
+            int changes = 0;
+            game.SettingsChanged += () => changes++;
+            auto.LowerForSlow();
+            Assert.That((Graphics(game), game.GraphicsPick, game.GraphicsPickFailed), Is.EqualTo((2L, 3L, 1L)), "HIGH for now");
+            Assert.That(changes, Is.EqualTo(1), "saved, and the match follows at once");
+            Assert.That(GV.Truthy(game.Settings["graphics_auto"]), Is.False, "AUTO stays off");
+            auto.LowerForSlow();                                   // the next match of the same run
+            Assert.That((Graphics(game), game.GraphicsPick, game.GraphicsPickFailed), Is.EqualTo((1L, 3L, 1L)), "one failure a run");
+
+            auto = Start(game);
+            Assert.That(Graphics(game), Is.EqualTo(3), "the next start: the player's own again");
+            auto.LowerForSlow();
+            Assert.That((Graphics(game), game.GraphicsPick, game.GraphicsPickFailed), Is.EqualTo((2L, 3L, 2L)), "too slow again");
+            auto = Start(game);
+            Assert.That(Graphics(game), Is.EqualTo(2), "twice is enough: it stays down");
+
+            auto.StopAutoGraphics();
+            game.Settings["graphics"] = 3L;                        // the player picks it once more
+            Assert.That((game.GraphicsPick, game.GraphicsPickFailed), Is.EqualTo((-1L, 0L)), "a new pick starts afresh");
+            auto.LowerForSlow();
+            Start(game).StartAutoGraphics();
+            Assert.That((game.GraphicsPick, game.GraphicsPickFailed), Is.EqualTo((-1L, 0L)), "AUTO too");
+            game.Settings["graphics"] = 0L;
+            auto.LowerForSlow();
+            Assert.That((Graphics(game), game.GraphicsPick), Is.EqualTo((0L, -1L)), "nothing under LOW");
+        }
+
+        /// AUTO's own pick that was too slow in a match stays down: it was a guess, no wish. And an older version's pick that is
+        /// more than the phone can hold comes down as the app starts.
+        [Test]
+        public void AutosPickStaysWhereAMatchTookIt()
+        {
+            GameState game = NewGame();
+            game.Settings["graphics_auto_done"] = true;
+            game.Settings["graphics"] = 2L;
+            Start(game).LowerForSlow();
+            Assert.That((Graphics(game), game.GraphicsPick, Done(game)), Is.EqualTo((1L, -1L, true)));
+            Assert.That(Start(game).AutoGraphicsPending, Is.False);
+            Assert.That(Graphics(game), Is.EqualTo(1), "the next start too");
+            game.Settings["graphics"] = 2L;
+            ThisPhone.Mobile = () => true;
+            ThisPhone.MemoryMb = () => 3700;
+            ThisPhone.Gpu = () => "Mali-G57 MC2";
+            try
+            {
+                Start(game);
+                Assert.That(Graphics(game), Is.EqualTo(1), "a phone with 4 GB holds MEDIUM");
+                game.Settings["graphics_auto"] = false;
+                game.Settings["graphics"] = 3L;
+                AutoGraphics auto = Start(game);
+                Assert.That(Graphics(game), Is.EqualTo(3), "a level picked by hand is the player's");
+                auto.LowerForSlow();
+                Assert.That((Graphics(game), game.GraphicsPick, game.GraphicsPickFailed), Is.EqualTo((1L, 3L, 1L)), "too slow: at once what it can hold");
+                ThisPhone.MemoryMb = () => 7400;
+                game.Settings["graphics"] = 3L;
+                Assert.That((ThisPhone.Most(), auto.LevelUnder()), Is.EqualTo((2, 1)), "HIGH would be the same picture: EXTREME is drawn as HIGH here");
+                game.Settings["graphics"] = 2L;
+                Assert.That(auto.LevelUnder(), Is.EqualTo(1));
+            }
+            finally
+            {
+                ThisPhone.AskTheDevice();
+            }
+        }
+
+        /// Unity's own: one name of a graphics chip stands for one core in some cheap phones and for two to five in others. The
+        /// processor's name tells them apart; without it the graphics chip's name counts, as in Godot.
+        [TestCase("Mali-G57", "Unisoc T612", -1)]
+        [TestCase("Mali-G57", "Spreadtrum T606", -1)]
+        [TestCase("Mali-G57", "UNISOC T7250", -1)]
+        [TestCase("Mali-G57", "ums9230_hulk ums9230_hulk", -1)]        // (before Android 12: the board's name)
+        [TestCase("Mali-G57", "Unisoc T740", 0)]                       // (their chips for 5G have more cores)
+        [TestCase("Mali-G57", "Unisoc T760", 0)]
+        [TestCase("Mali-G57", "Unisoc T820", 0)]
+        [TestCase("Mali-G57", "Unisoc T8100", 0)]
+        [TestCase("Mali-G57", "Unisoc T9100", 0)]
+        [TestCase("Mali-G57", "ums9620_1h10 ums9620_1h10", 0)]
+        [TestCase("Mali-G57", "Mediatek MT6789", 0)]
+        [TestCase("Mali-G57 MC2", "mt6789 k6789v1_64", 0)]
+        [TestCase("Mali-G57", "", 0)]
+        [TestCase("Mali-G57", null, 0)]
+        [TestCase("Mali-G52 MC2", "Unisoc T618", -1)]
+        [TestCase("Adreno (TM) 619", "QTI SM6375", 0)]
+        public void AGraphicsChipIsAsStrongAsItsProcessorHasCoresOfIt(string gpu, string chip, int tier) =>
+            Assert.That(PerfGovernor.GpuTier(gpu, chip), Is.EqualTo(tier));
+
+        /// AUTO's guess and what the phone can hold go by it.
+        [Test]
+        public void APhoneWithOneCoreOfAMiddleChipStartsOnLow()
+        {
+            ThisPhone.Mobile = () => true;
+            ThisPhone.MemoryMb = () => 5600;
+            ThisPhone.Gpu = () => "Mali-G57";
+            ThisPhone.Cores = () => 8;
+            ThisPhone.Chip = () => "Mediatek MT6789";
+            try
+            {
+                Assert.That((ThisPhone.Most(), PerfGovernor.ThisDeviceLevel()), Is.EqualTo((2, 1)), "two cores");
+                ThisPhone.Chip = () => "Unisoc T612";
+                Assert.That((ThisPhone.Most(), PerfGovernor.ThisDeviceLevel()), Is.EqualTo((0, 0)), "one core");
+                GameState game = NewGame();
+                new AutoGraphics(game, () => { }).StartAutoGraphics();
+                Assert.That(Graphics(game), Is.Zero);
+            }
+            finally
+            {
+                ThisPhone.AskTheDevice();
+            }
+            Assert.That(ThisPhone.Chip(), Is.EqualTo(""), "a computer tells none");
+        }
+
         // ---------------------------------------------------------------- helpers
 
         /// run_tests.gd _frames: n frame times of ms each (a PackedFloat32Array).

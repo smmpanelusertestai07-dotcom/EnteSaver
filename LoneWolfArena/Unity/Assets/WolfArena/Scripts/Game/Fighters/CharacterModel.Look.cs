@@ -403,8 +403,7 @@ namespace WolfArena.Game
 
         static void SetScissor(Material m, bool on, float threshold)
         {
-            m.SetFloat("_AlphaClip", on ? 1f : 0f);
-            m.SetFloat("_Cutoff", threshold);
+            MapMaterials.SetCutOut(m, on, threshold);
             m.renderQueue = on ? (int)RenderQueue.AlphaTest : (int)RenderQueue.Geometry;
             m.SetOverrideTag("RenderType", on ? "TransparentCutout" : "Opaque");
         }
@@ -751,6 +750,7 @@ namespace WolfArena.Game
             string file = e != null ? GV.Str(e.Get("file", "")) : "";
             if (file.Length == 0)
                 return null;
+            FrameMarks.Set(FrameMarks.Asset);
             var src = Resources.Load<GameObject>(BodyDir + Path.GetFileNameWithoutExtension(file));
             if (src == null)
                 return null;

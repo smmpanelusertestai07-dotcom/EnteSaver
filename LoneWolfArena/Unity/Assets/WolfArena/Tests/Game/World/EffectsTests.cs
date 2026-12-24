@@ -301,7 +301,8 @@ namespace WolfArena.Game.Tests.World
                     bool full = Bool(r["full"]);
                     Effects.Configure(level, full);
                     string what = "configure(" + S(level) + ", " + (full ? "true" : "false") + ")";
-                    Check(Effects.LightsEnabled == Bool(r["lights_enabled"]), what + ": lights");
+                    // (Unity's own, Tools/ported_from/world.txt: the lights are EXTREME's alone; Godot's table has them on HIGH too)
+                    Check(Effects.LightsEnabled == (Bool(r["lights_enabled"]) && level != 2), what + ": lights");
                     Near(Effects.ParticleShare, Num(r["particle_share"]), what + ": particle share", 1e-9);
                 }
             });
@@ -313,8 +314,10 @@ namespace WolfArena.Game.Tests.World
         {
             All(() =>
             {
+                Effects.Configure(3, true);
+                Check(Effects.LightsEnabled && Math.Abs(Effects.ParticleShare - 1.0) < 1e-6, "EXTREME with effects: lights and every particle");
                 Effects.Configure(2, true);
-                Check(Effects.LightsEnabled && Math.Abs(Effects.ParticleShare - 1.0) < 1e-6, "HIGH with effects: lights and every particle");
+                Check(!Effects.LightsEnabled && Math.Abs(Effects.ParticleShare - 1.0) < 1e-6, "HIGH with effects: every particle, no lights");
                 Effects.Configure(1, true);
                 Check(!Effects.LightsEnabled && Math.Abs(Effects.ParticleShare - 1.0) < 1e-6, "MEDIUM: no lights");
                 Effects.Configure(0, true);

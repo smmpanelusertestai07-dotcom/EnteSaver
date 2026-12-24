@@ -99,7 +99,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Words(HudPanels.PickHeader(1, 0)), Is.EqualTo("PICK YOUR WEAPON"), "the target dummy's");
             Assert.That(Words(HudPanels.PickHeader(9, 9)), Is.EqualTo("PICK FOR ROUND 9"), "the last round alone");
             TextPart[] h = HudPanels.PickHeader(3, 9, "Rex");
-            Assert.That(h[3].Color, Is.EqualTo(HudDraw.YELLOW), "the rounds in yellow");
+            Assert.That(h[3].Color, Is.EqualTo(HudDraw.YELLOW), "the rounds in light teal");
             Assert.That(h[1].Color, Is.EqualTo(new Color(1.0f, 0.72f, 0.52f)), "the picker's name in its colour");
         }
 
@@ -346,7 +346,7 @@ namespace WolfArena.UI.Hud.Tests
             Tap(hud.ScoreRect().center);
             Frame();
             List<string> texts = Texts(hud.Panels.DrawOn);
-            Assert.That(texts, Does.Contain("YOU").And.Contain("BOT").And.Contain("TAP THE SCORE BAR TO OPEN / CLOSE"), "the stand-in rows");
+            Assert.That(texts, Does.Contain("YOU").And.Contain("BOT").And.Contain("TAP THE SCORE TO CLOSE"), "the stand-in rows");
             Assert.That(texts, Does.Contain("SCOREBOARD   ").And.Contain("HEADSHOTS"));
             arena.RowsNotYet = false;
             arena.Rows.Add(new GDict
@@ -364,6 +364,10 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(texts, Does.Contain("Wolf").And.Contain("Rex").And.Contain("310").And.Contain("47%").And.Contain("154"));
             Assert.That(texts, Does.Contain("ELIMINATED"), "a fighter out of the round");
             Assert.That(texts, Does.Not.Contain("YOU"));
+            Assert.That(texts, Does.Contain("12%"));
+            arena.Rows[1].Erase("accuracy");
+            Frame(0.3f);
+            Assert.That(Texts(hud.Panels.DrawOn), Does.Contain("-").And.Contain("47%").And.Not.Contain("12%"), "an accuracy nobody told this phone");
         }
 
         [Test]
@@ -427,6 +431,111 @@ namespace WolfArena.UI.Hud.Tests
             texts = Texts(hud.Panels.DrawOn);
             Assert.That(texts, Does.Contain("REX PICKS THE GUN FOR BOTH FIGHTERS").And.Contain("THE GUN PICKED RESTS FOR THE 4 ROUNDS AFTER"));
             Assert.That(texts, Does.Not.Contain("DAMAGE"), "no stat panel while watching");
+        }
+
+        // ------------------------------------------------------------------ the panels' look (Tools/ported_from/look.txt)
+
+        List<CanvasCall> PanelCalls()
+        {
+            Frame(0.5f);                       // (a panel slides in)
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.Panels.DrawOn(canvas);
+            return canvas.Calls;
+        }
+
+        /// The colour of the plate that fills `r`: straight, its upper left corner cut and no other.
+        static Color Plate(List<CanvasCall> calls, Rect r, string what)
+        {
+            foreach (CanvasCall c in calls)
+            {
+                if (c.Op != "draw_colored_polygon" || !(c["points"] is Vector2[] p) || p.Length != 5)
+                    continue;
+                if (Has(p, new Vector2(r.xMax, r.y)) && Has(p, new Vector2(r.xMax, r.yMax)) && Has(p, new Vector2(r.x, r.yMax)))
+                {
+                    Assert.That(Has(p, r.position), Is.False, what + ": the upper left corner is cut");
+                    return (Color)c["color"];
+                }
+            }
+            Assert.Fail(what + ": no plate at " + r);
+            return default;
+        }
+
+        static bool Has(Vector2[] points, Vector2 at)
+        {
+            foreach (Vector2 p in points)
+                if (Vector2.Distance(p, at) < 0.01f)
+                    return true;
+            return false;
+        }
+
+        static void AssertRgb(Color mine, Color want, string what)
+            => Assert.That(new[] { mine.r, mine.g, mine.b }, Is.EqualTo(new[] { want.r, want.g, want.b }).Within(1e-4f), what);
+
+        static Color InkOf(List<CanvasCall> calls, string text)
+        {
+            foreach (CanvasCall c in calls)
+                if (c.Op == "draw_string" && (string)c["text"] == text)
+                    return (Color)c["modulate"];
+            Assert.Fail("\"" + text + "\" is not drawn");
+            return default;
+        }
+
+        /// Gold is a reward's colour: a panel over the match shows none.
+        static void AssertNoGold(List<CanvasCall> calls, string what)
+        {
+            foreach (CanvasCall c in calls)
+                foreach (object v in c.Values)
+                    foreach (Color one in v is Color single ? new[] { single } : v is Color[] many ? many : Array.Empty<Color>())
+                    {
+                        Color.RGBToHSV(one, out float hue, out float sat, out float val);
+                        Assert.That(sat > 0.35f && val > 0.5f && hue * 360f > 28f && hue * 360f < 70f, Is.False, what + ": " + c);
+                    }
+        }
+
+        [Test]
+        public void ThePickIsMadeOfTheMenusPlates()
+        {
+            hud.OpenWeaponPick(HudKit.PICKABLE, "sniper", 10f, null, null, RoundRules.PickerRows(9, true));
+            List<CanvasCall> calls = PanelCalls();
+            AssertRgb(Plate(calls, hud.Panels.PickRect(), "the panel"), UiKit.PAGE_BOTTOM, "the panel is ink");
+            int at = Array.IndexOf(HudKit.PICKABLE, "sniper");
+            for (int i = 0; i < HudKit.PICKABLE.Length; i++)
+                AssertRgb(Plate(calls, hud.Panels.CardRect(i), "card " + i), UiKit.CARD, "card " + i);
+            AssertRgb(Plate(calls, hud.Panels.SelectRect(), "SELECT"), UiKit.ACCENT, "SELECT is the teal button");
+            AssertRgb(InkOf(calls, "SELECT"), UiKit.INK, "SELECT's word");
+            Rect chosen = hud.Panels.CardRect(at);
+            int edges = 0;
+            foreach (CanvasCall c in calls)
+                if (c.Op == "draw_polyline" && c["points"] is Vector2[] line && line.Length == 6 && line[0] == line[5])
+                {
+                    Assert.That(Has(line, new Vector2(chosen.xMax, chosen.yMax)) && !Has(line, chosen.position), Is.True, "round the chosen card");
+                    AssertRgb((Color)c["color"], UiKit.ACCENT_LINE, "the chosen card's edge");
+                    edges++;
+                }
+            Assert.That(edges, Is.EqualTo(1), "one card is chosen");
+            AssertNoGold(calls, "the pick");
+            hud.WatchWeaponPick(HudKit.PICKABLE, 10f, "Rex", null, RoundRules.PickerRows(9, false));
+            calls = PanelCalls();
+            AssertRgb(Plate(calls, hud.Panels.SelectRect(), "SELECT while watching"), UiKit.CARD, "SELECT is asleep while the other side picks");
+            AssertRgb(InkOf(calls, "SELECT"), UiKit.TEXT_DIM, "its word too");
+            AssertNoGold(calls, "the other side's pick");
+        }
+
+        [Test]
+        public void TheScoreboardSaysWhatTheRoundsAreFor()
+        {
+            arena.RoundsToWinNow = 5;
+            Tap(hud.ScoreRect().center);
+            List<CanvasCall> calls = PanelCalls();
+            AssertRgb(Plate(calls, hud.Panels.BoardRect(), "the board"), UiKit.PAGE_BOTTOM, "the board is ink");
+            var texts = new List<string>();
+            foreach (CanvasCall c in calls)
+                if (c.Op == "draw_string")
+                    texts.Add((string)c["text"]);
+            int goal = texts.FindIndex(t => t.EndsWith("FIRST TO ", StringComparison.Ordinal));
+            Assert.That(goal, Is.GreaterThanOrEqualTo(0), "the first side with so many rounds wins");
+            Assert.That(texts[goal + 1], Is.EqualTo("5"));
+            AssertNoGold(calls, "the board");
         }
 
         // ------------------------------------------------------------------ SETTINGS' MY HUD picture (draw_layout)

@@ -72,6 +72,7 @@ namespace WolfArena.Server.Tests
             {
                 var http = new FakeHttp();
                 var api = new ServerApi(http, new TestClock(), null, null, new TestLog()) { Cloud = new TestCloud() };
+                api.SetCfg(ServerApi.DefaultCfg());                // (its settings came earlier this run: the money parts show)
                 var got = new List<ServerReply>();
                 http.Answer(429, "error code: 1027");
                 api.Request("GET", ServerApi.STATUS_PATH, null, got.Add);

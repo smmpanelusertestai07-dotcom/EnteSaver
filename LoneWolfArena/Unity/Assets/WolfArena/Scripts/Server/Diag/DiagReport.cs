@@ -523,8 +523,8 @@ namespace WolfArena.Server
         // ------------------------------------------------------------------ names
 
         /// The names a report may not carry (the phone's part of the scrub): the player's own, friends', friend
-        /// requests' both ways, recent opponents' and blocked players' (the profile's "name", "friends", "friend_in",
-        /// "friend_out", "recent", "blocked"). Names(...) of them.
+        /// requests' both ways, recent opponents', and blocked and muted players' (the profile's "name", "friends",
+        /// "friend_in", "friend_out", "recent", "blocked", "muted"). Names(...) of them.
         public static List<string> NamesOf(GameState game)
         {
             var raw = new List<string>();
@@ -543,7 +543,7 @@ namespace WolfArena.Server
                         raw.Add(name);
                 }
             }
-            foreach (string key in new[] { "recent", "blocked" })
+            foreach (string key in new[] { "recent", "blocked", "muted" })
             {
                 if (!(p.Get(key) is List<object> players))
                     continue;

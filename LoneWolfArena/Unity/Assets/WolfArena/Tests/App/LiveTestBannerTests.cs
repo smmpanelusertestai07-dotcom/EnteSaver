@@ -96,6 +96,7 @@ namespace WolfArena.App.Tests
             var text = canvas.GetComponentInChildren<Text>(true);
             Assert.That(text.font.name, Is.EqualTo("ui_semibold"), "the game's text font");
             Assert.That(text.color, Is.EqualTo(Color.white));
+            Assert.That((Color32)canvas.GetComponentInChildren<Image>(true).color, Is.EqualTo(new Color32(0xB1, 0x2F, 0x1A, 230)), "on the deep red, where white reads");
             LiveTestBanner.Show(() => phone);
             Assert.That(Object.FindObjectsByType<LiveTestBanner>(FindObjectsSortMode.None), Has.Length.EqualTo(1), "one banner");
         }

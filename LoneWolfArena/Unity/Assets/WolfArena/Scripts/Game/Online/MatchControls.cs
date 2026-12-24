@@ -6,7 +6,7 @@
 // the stand-in that reads the fingers until a HUD binds these (NetarenaHooks). The room moves, fires, reloads and heals
 // the fighter, and these only ask as player.gd's input asks its own fighter.
 // player.gd's input rules on main, as the room hears them (design/MATCH_SERVER.txt INPUT; rules.js _input):
-//   - the stick (move_dir) and the look (add_look: LOOK.curve's stroke, the sight's sensitivity, FIRE's drag at
+//   - the stick (move_dir) and the look (add_look: LookTurn's stroke, the sight's sensitivity, FIRE's drag at
 //     sens_fire, the run's free look of run modes TAP and DRAG) go into Wish every frame they move; the eye button's free
 //     look (start/add/end_free_look) turns only the camera (FreeYaw, FreePitch);
 //   - FIRE held is the FIRE bit, and a new press is also a FIRE tap (a press and its release between two ticks still
@@ -36,6 +36,10 @@ using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Net.Protocol.Match;
 using AimAssist = WolfArena.Core.Rules.Combat.AimAssist;
+using EarlyJump = WolfArena.Core.Rules.Combat.EarlyJump;
+using Feel = WolfArena.Core.Rules.Combat.Feel;
+using LookStroke = WolfArena.Core.Rules.Combat.LookStroke;
+using LookTurn = WolfArena.Core.Rules.Combat.LookTurn;
 using MotionStance = WolfArena.Core.Rules.Motion.Stance;
 
 namespace WolfArena.Game.Online
@@ -94,8 +98,7 @@ namespace WolfArena.Game.Online
         readonly OnlineWallGhost wallGhost = new OnlineWallGhost();
         bool freeLook, lookHeld, airLook, freeAir, lookSprint;
         Vector2 free;
-        readonly Vector2[] stroke = new Vector2[2];
-        readonly bool[] strokePlain = new bool[2];
+        readonly LookStroke[] strokes = new LookStroke[2];      // _stroke: a look stroke, FIRE's drag
         long stanceAsk = -1, handAsk = -1;          // the seq an ask went at (-1: none)
         double stanceAskS, handAskS;                // and the real time (no clock)
         long jumpAsk = -1;                          // a jump's from a crouch or prone: the room stands the fighter up
@@ -104,6 +107,7 @@ namespace WolfArena.Game.Online
         // what the controls saw last
         bool wasAlive = true, wasKnocked;
         int burst;
+        EarlyJump earlyJump;            // JUMP pressed in the air, on its way to the floor
         double lastOwnShotS = -99.0;
         double lastShotTime = -99.0;
         double reloadFull;
@@ -248,6 +252,8 @@ namespace WolfArena.Game.Online
                     lookSprint = false;
                 }
             }
+            if (earlyJump.Goes(OnFloor(), delta) && On && !Knocked)
+                Jump();
             EaseFreeLook(delta);
             ThinkAssist(delta);
             SetHeld(ref w, MatchButtons.Fire, firing && shotWait < 0.0);
@@ -341,6 +347,7 @@ namespace WolfArena.Game.Online
             wasAlive = true;
             wasKnocked = false;
             kitAtDeath = new GDict();
+            earlyJump.Forget();
             ResetAssist();
         }
 
@@ -353,6 +360,7 @@ namespace WolfArena.Game.Online
             adsUntilTap = false;
             ads = false;
             freeLook = false;
+            earlyJump.Forget();
             ResetAssist();
         }
 
@@ -458,23 +466,24 @@ namespace WolfArena.Game.Online
                 airLook = true;
                 freeAir = true;
                 lookSprint = lookSprint || Sprinting;
-                double r = StrokeRate(0, rel / vh);
-                free.x = (float)(free.x - rel.x * degPerPx * r * Deg);
-                free.y = ClampFreePitch(free.y - rel.y * degPerPx * Player.LOOK_PITCH * r * Deg);
+                strokes[0].Move(rel.x / (double)vh, rel.y / (double)vh, out double round, out double low);
+                free.x = (float)(free.x - round * vh * degPerPx * Deg);
+                free.y = ClampFreePitch(free.y - low * vh * degPerPx * Deg);
                 return;
             }
             if (fromFireButton)
                 degPerPx *= Math.Max(Player.Setting("sens_fire", Player.SENS_FIRE_DEFAULT), 1.0) / 100.0;
-            double rate = StrokeRate(fromFireButton ? 1 : 0, rel / vh);
-            AssistedLook(rel, degPerPx, rate, vh);
+            int k = fromFireButton ? 1 : 0;
+            strokes[k].Move(rel.x / (double)vh, rel.y / (double)vh, out double side, out double down);
+            AssistedLook(rel, degPerPx, side, down, strokes[k].UpRate, vh);
         }
 
-        /// look_deg_per_px(): the hip's or the sight's sensitivity, and through a sight the zoom.
+        /// look_deg_per_px(): the hip's or the sight's sensitivity, and through a sight the zoom and the sight's own share.
         public double LookDegPerPx(float viewHeight)
         {
             double rate = Player.LookDegPerPx(viewHeight, Player.Setting(Player.SensKey(Gun.Sight, ads), Player.SENS_GENERAL_DEFAULT));
             if (ads && ViewCamera != null)
-                rate *= Math.Tan(ViewCamera.fieldOfView * Deg * 0.5) / Math.Tan(PlayerCamera.FOV_HIP * Deg * 0.5);
+                rate *= Math.Tan(ViewCamera.fieldOfView * Deg * 0.5) / Math.Tan(PlayerCamera.HipFov * Deg * 0.5) * LookTurn.SightShare(Gun.Sight);
             return rate;
         }
 
@@ -485,8 +494,7 @@ namespace WolfArena.Game.Online
         public void LookBegin(bool fromFireButton, bool plain)
         {
             int k = fromFireButton ? 1 : 0;
-            stroke[k] = Vector2.zero;
-            strokePlain[k] = plain;
+            strokes[k].Begin(plain);
             if (k == 0)
             {
                 lookHeld = true;
@@ -585,6 +593,8 @@ namespace WolfArena.Game.Online
             if (!On || !Alive || Healing || Knocked || readyItem.Length > 0 || Gun.Melee)
                 return;
             ads = !ads;
+            if (ads)
+                help.OpenSight();       // (somebody near the crosshair: the view turns onto him once)
             SetHeld(ref Session.Wish, MatchButtons.Sprint, false);
             scopeHold = false;
             adsUntilTap = false;
@@ -592,13 +602,29 @@ namespace WolfArena.Game.Online
             Play("ui_select", -10.0);
         }
 
-        /// do_jump(): want_jump unless knocked (from a crouch or prone the room stands the fighter up).
+        /// do_jump(): want_jump unless knocked (from a crouch or prone the room stands the fighter up). Pressed in the air it
+        /// waits a moment for the floor (EarlyJump; player.gd's is lost, Feel.OldJump).
         public void DoJump()
         {
             if (!On || Knocked)
                 return;
+            if (!Feel.OldJump && Alive && !OnFloor())
+                earlyJump.Press();
+            else
+                Jump();
+        }
+
+        // The floor under the own fighter as the phone steps it ahead: the room's last word of it is some ticks old
+        bool OnFloor()
+        {
+            MatchClient client = Session.Client;
+            return client != null && client.Own.Has && !StateOverride.HasValue ? client.Own.OnFloor : !HasMe || Me.OnFloor;
+        }
+
+        void Jump()
+        {
             MatchSelf me = Me;
-            if (me.Alive && me.OnFloor && !me.Healing
+            if (me.Alive && (Feel.OldJump ? me.OnFloor : OnFloor()) && !me.Healing
                 && (me.Stance != MatchStance.Stand || (MatchStance)Session.Wish.Stance != MatchStance.Stand))
             {
                 jumpAsk = NextSeq();
@@ -842,21 +868,6 @@ namespace WolfArena.Game.Online
         static float ClampFreePitch(double p) =>
             (float)GMath.Clampf(p, Player.FREE_PITCH_MIN * Deg, Player.FREE_PITCH_MAX * Deg);
 
-        // _stroke_rate(k, move): exact for any size of move; the stroke goes on from there
-        double StrokeRate(int k, Vector2 move)
-        {
-            if (strokePlain[k])
-                return 1.0;
-            Vector2 from = stroke[k];
-            Vector2 to = from + move;
-            stroke[k] = to;
-            double d0 = from.magnitude;
-            double d1 = to.magnitude;
-            if (Math.Abs(d1 - d0) < 1e-5)
-                return (Player.LookTravel(d0 + 0.001) - Player.LookTravel(Math.Max(d0 - 0.001, 0.0))) / (0.001 + Math.Min(d0, 0.001));
-            return (Player.LookTravel(d1) - Player.LookTravel(d0)) / (d1 - d0);
-        }
-
         // air_look_allowed(): run modes TAP and DRAG, up, the stick moving, sprinting or in the air, nothing that acts
         // along the aim, not the eye button's free look
         bool AirLookAllowed()
@@ -962,7 +973,8 @@ namespace WolfArena.Game.Online
         public int Shields => HasMe ? Me.Walls : 0;
         public int Grenades => HasMe ? Me.Frags : 0;
         public string ReadyItem => readyItem;
-        public bool CrosshairOnTarget => onTarget;
+        /// The HUD's red crosshair: on an enemy, or FIRE would catch one now (the help: MatchControls.Assist.cs).
+        public bool CrosshairOnTarget => onTarget || (!Feel.OldHelp && help.PullReady);
 
         /// current_spread(): the sight's or the hip's, the run's share of the move's, the air's, the stance's, the
         /// bloom (the room's), on the target a quarter of it and a narrower cone, and half for a first bullet after a pause.

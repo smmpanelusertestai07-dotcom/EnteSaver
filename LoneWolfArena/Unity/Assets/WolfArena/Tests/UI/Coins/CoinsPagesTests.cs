@@ -99,6 +99,7 @@ namespace WolfArena.UI.Tests
             http = new AnswerHttp();
             api = new ServerApi(http, new FakeClock(), new FakeFiles(), null, new FakeLog());
             api.Cloud = new KeyedPhone();
+            api.SetCfg(ServerApi.DefaultCfg());         // (the server said its settings: every part on)
             Services.Register(api);
             host = new VisualElement();
             frame = CoinsFrame.For(host);
@@ -214,6 +215,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void TheFilterChipsPickTheRows()
         {
+            CoinsPage.PaidCustomShown = () => true;             // (money on: WITHDRAWALS shows)
             http.Answer(200, TxAnswer());
             CoinsTx.Open(frame);
             var chips = Find<UiBox>("TxChips");
@@ -355,7 +357,7 @@ namespace WolfArena.UI.Tests
             Assert.That(Find<VisualElement>("WithdrawHint").Q<VisualElement>("CoinsWinHint"), Is.Not.Null);
             Assert.That(Text("WithdrawHave"), Is.EqualTo("70"));
             Assert.That(Text("WithdrawRate"), Is.EqualTo("100 DIAMONDS = ₹100"));
-            Assert.That(Text("WithdrawHow"), Is.EqualTo(CoinsTexts.WITHDRAW_HOW));
+            Assert.That(Text("WithdrawHow"), Is.EqualTo(CoinsTexts.WithdrawHow(-1)), "the server has not said yet how much must be bought");
             Assert.That(Find<VisualElement>("WithdrawClosed"), Is.Null);
             // the diamonds came: the page follows
             Wallets(1010, 250);
@@ -386,6 +388,49 @@ namespace WolfArena.UI.Tests
             Wallets(250, 80);
             Assert.That(UiLayout.IsVisible(Find<VisualElement>("WithdrawHint")), Is.True, "the paid rooms show: the hint comes");
             Assert.That(UiLayout.IsVisible(Find<VisualElement>("WithdrawHint").Q<VisualElement>("CoinsWinHint")), Is.True);
+        }
+
+        /// <summary>The coins that must be bought before a withdrawal (the server's withdraw_min_bought and the account's "bought"):
+        /// the page says it before a request, not only as the answer to one, and follows both. Not in Godot (gap_money.txt THE
+        /// MINIMUM BEFORE A WITHDRAWAL).</summary>
+        [Test]
+        public void WithdrawSaysWhatMustBeBoughtBeforeARequest()
+        {
+            CoinsPage.OpenPaidCustom = () => { };
+            CoinsPage.PaidCustomShown = () => true;
+            void Me(long win, long bought)
+            {
+                http.Answer(200, new GDict { ["ok"] = true, ["coins"] = 500L, ["win_coins"] = win, ["bought"] = bought, ["active"] = "", ["ledger"] = new List<object>() });
+                api.FetchMe();
+            }
+            void Minimum(long rupees) => api.SetCfg(ServerApi.CleanCfg(new GDict { ["withdraw_min_bought"] = rupees }));
+            Minimum(10);
+            Me(250, 0);
+            CoinsWithdraw.Open(frame);
+            Assert.That(Text("WithdrawHow"), Is.EqualTo(CoinsTexts.WithdrawHow(10)));
+            Assert.That(Text("WithdrawNeed"), Is.EqualTo("BUY COINS FOR AT LEAST ₹10 FIRST, THEN WITHDRAW"));
+            Assert.That(UiLayout.IsVisible(Find<Label>("WithdrawNeed")), Is.True);
+            Assert.That(Find<UiButton>("WithdrawGo").Disabled, Is.True, "no request that the server would refuse");
+            Assert.That(UiLayout.IsVisible(Find<VisualElement>("WithdrawHint")), Is.False, "the diamonds are there: no word of winning them");
+            Assert.That(Find<UiButton>("WithdrawAmount_100").Disabled, Is.False, "an amount can be picked");
+            // some bought, then enough: the page follows
+            Minimum(25);
+            Me(250, 10);
+            Assert.That(Text("WithdrawNeed"), Is.EqualTo("BUY COINS FOR ₹15 MORE FIRST, THEN WITHDRAW"));
+            Assert.That(Text("WithdrawHow"), Is.EqualTo(CoinsTexts.WithdrawHow(25)));
+            Me(250, 25);
+            Assert.That(UiLayout.IsVisible(Find<Label>("WithdrawNeed")), Is.False);
+            Assert.That(Find<UiButton>("WithdrawGo").Disabled, Is.False);
+            // short of diamonds too: that first
+            Me(70, 0);
+            Assert.That(Text("WithdrawNeed"), Is.EqualTo("YOU NEED 100 DIAMONDS TO WITHDRAW"));
+            Assert.That(UiLayout.IsVisible(Find<VisualElement>("WithdrawHint")), Is.True);
+            // a server without this rule
+            Minimum(0);
+            Me(250, 0);
+            Assert.That(UiLayout.IsVisible(Find<Label>("WithdrawNeed")), Is.False);
+            Assert.That(Text("WithdrawHow"), Is.EqualTo(CoinsTexts.WITHDRAW_HOW));
+            Assert.That(Find<UiButton>("WithdrawGo").Disabled, Is.False);
         }
 
         [Test]
@@ -517,6 +562,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void ARequestSentShowsItsPanel()
         {
+            CoinsPage.PaidCustomShown = () => true;             // (money on: WITHDRAWALS shows among the transactions)
             Wallets(1010, 250);
             CoinsWithdraw.Open(frame, "name@bank");
             Find<UiButton>("WithdrawGo").EmitPressed();

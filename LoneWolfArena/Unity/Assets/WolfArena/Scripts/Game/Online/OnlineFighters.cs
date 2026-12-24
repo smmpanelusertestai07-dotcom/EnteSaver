@@ -45,6 +45,9 @@
 // Once all are made, one a frame again: each gun's file read (a hidden model holds it for a moment; in a team match nobody
 // is told an unseen one's gun) and the round's gun in the hands of those out of sight, in every round (a pick holds for two);
 // where each has a gun of his own (a team match) the one he had in the round before: he keeps it unless he picks another.
+// OwnReady and AllMade say how far that is: the cover over the join (OnlineCurtain) waits for them, so nobody sees the player's
+// body in the one frame before its animator has run (spread arms, no gun), in another outfit than his, or the long frames in
+// which the others are made.
 // THE PLAYER'S OWN FIGHTER is a model too (player.gd's own, fighter.gd setup_fighter in the ROSTER's outfit, which the
 // room has from the player's ticket): at MatchOwnFighter's place (YOUR STATE as the screen shows it), driven by YOUR STATE
 // as fighter.gd drives the player's model:
@@ -221,8 +224,19 @@ namespace WolfArena.Game.Online
         // fighter.gd's sounds of the player's own reload and med kit, off YOUR STATE
         readonly OnlineOwnSounds ownSounds = new OnlineOwnSounds();
 
+        int ownDressed;                         // frames in a row the player's own body was drawn as he is (2: enough)
+
+        /// The player's own body can be shown: his model was drawn in the ROSTER's outfit in the frame before this one too (so its
+        /// animator has run), or its capsule where there is no model to wait for.
+        public bool OwnReady => ownDressed > 1;
+
+        /// Nothing is left to be made ahead of the fight (MADE BEFORE THE FIGHT): the newest frame had no such work.
+        public bool AllMade { get; private set; }
+
         /// Whether the player's own med kit's loop plays (fighter.gd: is_instance_valid(_heal_sound)).
         public bool HealSoundPlaying => ownSounds.HealSoundPlaying;
+        /// Whether the player's own reload is heard (tests).
+        public bool ReloadSoundPlaying => ownSounds.ReloadSoundPlaying;
 
         // team_arena.gd _update_shadow_cut: the far fighters' shadows at LOW and MEDIUM (the offline team match's own)
         readonly ShadowCut shadowCut = new ShadowCut(Ids);
@@ -283,13 +297,14 @@ namespace WolfArena.Game.Online
             stamp++;
             MatchSession session = Arena != null ? Arena.Session : null;
             MatchClient client = session != null ? session.Client : null;
+            bool dressed = false;
+            AllMade = false;
             if (client != null && client.View.HasWelcome)
             {
                 MatchView view = client.View;
                 int round = view.HasRound ? view.Round.Round : 0;
                 MatchOthers drawn = client.Others;
-                if (NewModel != null)
-                    Make(view, drawn, round);
+                AllMade = NewModel == null || !Make(view, drawn, round);
                 for (int i = 0; i < drawn.Count; i++)
                 {
                     ref readonly MatchShownFighter f = ref drawn[i];
@@ -297,12 +312,14 @@ namespace WolfArena.Game.Online
                     Drive(view, session, in f, round, delta);
                 }
                 DriveOwn(view, session, round, delta);
+                dressed = OwnDressed(view, client.Own);
                 ownSounds.Step(client, round, delta);
                 if (view.TeamMode)
                     CutShadows(view.Slot, delta);
             }
             else
                 ownSounds.Quiet();
+            ownDressed = dressed ? Math.Min(ownDressed + 1, 2) : 0;
             for (int s = 0; s < Ids; s++)
             {
                 if (paces[s].Drawn != stamp)
@@ -320,15 +337,15 @@ namespace WolfArena.Game.Online
         // ------------------------------------------------------------------ before the fight
 
         // one piece of a frame's work ahead of the fight (MADE BEFORE THE FIGHT): a missing model, or a new outfit on one;
-        // when none is missing a gun's file, then the round's gun in the hands of a fighter out of sight
-        void Make(MatchView view, MatchOthers drawn, int round)
+        // when none is missing a gun's file, then the round's gun in the hands of a fighter out of sight. Whether there was one
+        bool Make(MatchView view, MatchOthers drawn, int round)
         {
             int me = view.Slot;
             // (not before the ROSTER names him: it says what he wears)
             if ((uint)me < Ids && (view.HasMe || view.TryGetPlayer(me, out _)) && Lacks(view, me))
             {
                 Dress(view, me);
-                return;
+                return true;
             }
             for (int i = 0; i < drawn.Count; i++)
             {
@@ -336,7 +353,7 @@ namespace WolfArena.Game.Online
                 if (slot != me && Lacks(view, slot))
                 {
                     Dress(view, slot);
-                    return;
+                    return true;
                 }
             }
             Puppet hidden = null, unarmed = null;
@@ -350,7 +367,7 @@ namespace WolfArena.Game.Online
                 if (Lacks(view, slot))
                 {
                     Dress(view, slot);
-                    return;
+                    return true;
                 }
                 Puppet p = puppets[slot];
                 if (slot == me || p.Model == null || p.Shown || p.Drawn == stamp)
@@ -364,17 +381,19 @@ namespace WolfArena.Game.Online
                 }
             }
             if (hidden == null)
-                return;
+                return false;
             for (int w = 0; w <= OnlineGuns.SidearmIndex; w++)
             {
                 if ((gunsRead & (1 << w)) != 0)
                     continue;
                 gunsRead |= 1 << w;
                 Hold(hidden, w, round);
-                return;
+                return true;
             }
-            if (unarmed != null)
-                Hold(unarmed, arm, round);
+            if (unarmed == null)
+                return false;
+            Hold(unarmed, arm, round);
+            return true;
         }
 
         // whether a slot has no model yet, or one in another outfit than the ROSTER's
@@ -382,6 +401,19 @@ namespace WolfArena.Game.Online
         {
             Puppet p = puppets[slot];
             return p == null || !string.Equals(BundleOf(view, slot), p.Bundle, StringComparison.Ordinal);
+        }
+
+        // whether this frame drew the player's own body as he is (OwnReady): YOUR STATE read, the ROSTER's word on what he wears,
+        // and his model in it; a body without a model (its capsule is the body) waits for nothing more
+        bool OwnDressed(MatchView view, MatchOwnFighter own)
+        {
+            int me = view.Slot;
+            if (!own.Has || (uint)me >= Ids || !view.TryGetPlayer(me, out _))
+                return false;
+            Puppet p = puppets[me];
+            if (NewModel == null || (p != null && p.NoModel))
+                return true;
+            return p != null && p.Model != null && p.Shown && p.Drawn == stamp && !Lacks(view, me);
         }
 
         // gun `w` in the hands of a model out of sight; what it held before is forgotten (Hands takes it from here when he is

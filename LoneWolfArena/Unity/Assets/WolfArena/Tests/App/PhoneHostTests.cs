@@ -349,6 +349,37 @@ namespace WolfArena.App.Tests
             Assert.That(host.LinesWaiting, Is.Zero);
         }
 
+        /// A level that would draw the same on this phone (EXTREME and HIGH on a small screen without the big shadow) cools nothing: the
+        /// step goes past it.
+        [Test]
+        public void AHotPhoneSkipsALevelThatWouldDrawTheSame([Values(3, 2, 1)] int from)
+        {
+            GameState game = GameWithGraphics(from);
+            Services.Register(new AutoGraphics(game));
+            Func<int> shortSide = GraphicsLevels.ShortSide;
+            GraphicsLevels.ShortSide = () => 720;
+            ThisPhone.Mobile = () => true;
+            ThisPhone.MemoryMb = () => 5600;
+            ThisPhone.Gpu = () => "Mali-G57 MC2";
+            ThisPhone.Chip = () => "";
+            try
+            {
+                host.EnterScene(SceneNames.Login);
+                phone.Thermal = HeatSteps.SEVERE;
+                host.Step(PhoneHost.HEAT_CHECK_S);
+                host.Step(PhoneHost.HEAT_CHECK_S);
+                int to = from >= 2 ? 1 : 0;
+                Assert.That(GV.Int(game.Settings.Get("graphics")), Is.EqualTo((long)to));
+                Assert.That(host.LastNote, Is.EqualTo(HeatSteps.HOT_NOTE + GameState.GRAPHICS_NAMES[to]), "the line names the level it is now");
+                Assert.That(GV.Truthy(game.Settings.Get("graphics_auto")), Is.False);
+            }
+            finally
+            {
+                GraphicsLevels.ShortSide = shortSide;
+                ThisPhone.AskTheDevice();
+            }
+        }
+
         [Test]
         public void TheNetworkLineShowsInAMenuOnly()
         {
@@ -822,13 +853,13 @@ namespace WolfArena.App.Tests
             }
         }
 
-        /// <summary>A phone with 3 GB or less, or any that was short of memory once, does not keep a scene's pictures into
+        /// <summary>A phone with 4 GB or less, or any that was short of memory once, does not keep a scene's pictures into
         /// the next: they are gone from memory with its first frame; one with more keeps them, as the Godot game's caches do.</summary>
         [UnityTest]
-        public IEnumerator APhoneShortOfMemoryLetsGoOfEachScenesPictures([Values(1850, 2800, 3700)] int mb)
+        public IEnumerator APhoneShortOfMemoryLetsGoOfEachScenesPictures([Values(1850, 2800, 3700, 5600)] int mb)
         {
             PhoneHost.MemoryMb = () => mb;
-            bool small = mb <= PhoneHost.SMALL_PHONE_MB;
+            bool small = mb < 5000;
             yield return Resources.UnloadUnusedAssets();
             string card = NotInMemory(1, PAGES)[0], icon = NotInMemory(1, ICONS)[0];
             host.EnterScene(SceneNames.Lobby);
@@ -910,10 +941,10 @@ namespace WolfArena.App.Tests
 
         /// <summary>The outfits that nobody wears in the next scene as well, and its sounds a moment later.</summary>
         [Test]
-        public void APhoneShortOfMemoryLetsGoOfEachScenesSoundsAndOutfits([Values(2800, 3700)] int mb)
+        public void APhoneShortOfMemoryLetsGoOfEachScenesSoundsAndOutfits([Values(2800, 3700, 5600)] int mb)
         {
             PhoneHost.MemoryMb = () => mb;
-            bool small = mb <= PhoneHost.SMALL_PHONE_MB;
+            bool small = mb < 5000;
             Audio audio = Audio.CreateForTests();
             Services.Register(audio);
             var stage = new GameObject("PhoneHostTests stage");

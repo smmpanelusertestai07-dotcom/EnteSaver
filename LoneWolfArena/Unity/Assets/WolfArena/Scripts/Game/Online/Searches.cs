@@ -44,8 +44,8 @@ namespace WolfArena.Game.Online
         public static int SizeOf(int mode) => mode == (int)MatchMode.Squad ? 4 : mode == (int)MatchMode.Duo ? 2 : 1;
 
         /// The mode the TeamArenaNet scene searches itself when no seat was handed to it (TakeSeated: once), from
-        /// game.gd's team_match of the last online match (a results screen's PLAY AGAIN): the 1 vs 1 seat's {size 1}
-        /// SOLO, which OnlineMatch.ModeFor (teams only) would make a DUO search; DUO / SQUAD as OnlineMatch.ModeFor.
+        /// game.gd's team_match: the 1 vs 1 seat's {size 1} SOLO, which OnlineMatch.ModeFor (teams only) would make a DUO
+        /// search; DUO / SQUAD as OnlineMatch.ModeFor. (A results screen's PLAY AGAIN searches in the lobby: NetarenaAgain.)
         public static int ModeFor(GDict teamMatch) =>
             teamMatch != null && GV.Int(teamMatch.Get("size", 2L)) == 1 ? (int)MatchMode.Solo : OnlineMatch.ModeFor(teamMatch);
 
@@ -59,6 +59,25 @@ namespace WolfArena.Game.Online
         {
             string b = game != null ? GV.Str(game.ProfileToShare().Get("bundle", "")) : "";
             return b.Length <= OUTFIT_MAX ? b : "";
+        }
+
+        /// Whether this player never finished a match against people: the counted LONE WOLF matches (a match counts as its first
+        /// fight begins) but those HISTORY shows as LEFT. A new player is offered the warm-up at once (SearchBehind.OFFER_S).
+        public static bool NeverMetPeople(GameState game)
+        {
+            if (game == null)
+                return false;
+            long played = 0;
+            if (game.Profile.Get("modes") is GDict modes)
+                foreach (KeyValuePair<string, object> m in modes)
+                    if (!string.Equals(m.Key, GameState.DEFAULT_MODE, StringComparison.Ordinal) && m.Value is GDict counts)
+                        played += Whole(counts.Get("matches"));
+            if (played > 0 && game.Profile.Get("history") is List<object> history)
+                foreach (object o in history)
+                    if (o is GDict e && !string.Equals(e.Get("mode") as string, GameState.DEFAULT_MODE, StringComparison.Ordinal)
+                        && string.Equals(e.Get("result") as string, "left", StringComparison.Ordinal))
+                        played--;
+            return played <= 0;
         }
 
         /// The search's CONNECTING...: no wait answer yet from the match server in this search, or its last ask failed
@@ -91,8 +110,7 @@ namespace WolfArena.Game.Online
         /// server's room plays it there; the Godot game played its phone-to-phone 1 vs 1 in the arena). And "vs", whom the
         /// match card names (Loading), where this phone knows anybody: a 1 vs 1's `other` player's name (a challenge's, a
         /// DUEL's, a SOLO room's, a quick match's from its seat: MatchSeat.Vs), a DUO's or SQUAD's {"with", "vs"} from its
-        /// quick match's seat (MatchSeat.With, Vs), else of the group or room it sits in (PlayersOf). PLAY AGAIN's new search
-        /// erases it (NetarenaHooks).
+        /// quick match's seat (MatchSeat.With, Vs), else of the group or room it sits in (PlayersOf).
         public static GDict SeatMatch(MatchSeat seat, string other = "")
         {
             int size = SizeOf(seat != null ? seat.Mode : (int)MatchMode.Solo);
@@ -114,8 +132,8 @@ namespace WolfArena.Game.Online
         }
 
         /// Whom the card of the online team match `tm` names: {"with": a teammate, "vs": a player of the other side}, each only
-        /// where this phone knows one before the match's own ROSTER; {} nobody (a player alone in the quick search, PLAY
-        /// AGAIN's new one). loading.gd team_info went through the session's roster by slot and named the last one of each
+        /// where this phone knows one before the match's own ROSTER; {} nobody (a player alone in the quick
+        /// search). loading.gd team_info went through the session's roster by slot and named the last one of each
         /// side. Here they come from the group or room this phone sat in as its seat came (SeatMatch), else from the match
         /// server's own list of a room's players, the last wait answer of the search handed to the scene (a room's host closes
         /// it as its own seat comes, mostly before the other players have theirs).
@@ -268,6 +286,8 @@ namespace WolfArena.Game.Online
         public const string TITLE = "QUICK MATCH";
         public const string NOBODY_TEXT = "DUEL CHALLENGES FROM IS NOBODY (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU.";
         public const string CONNECTING = "CONNECTING...";
+        /// A longer frame is no frame: the app did not run in it (Process).
+        public const double AWAY_S = 2.0;
 
         public QuickSearch(MatchSearch search)
         {
@@ -342,12 +362,20 @@ namespace WolfArena.Game.Online
         }
 
         /// _process: the time searched, the search's next ask.
-        public void Process(double delta)
+        public void Process(double delta) => Process(delta, delta);
+
+        /// The time searched (`clock`) and the time its search is told (`told`: SearchBehind asks less often than a lobby).
+        /// A frame longer than AWAY_S is time the app did not run (a call, the home button, a scene that loaded): the next ask
+        /// goes at once, with the same q, and the rest of that time is not told: MatchSearch would take it for the server's
+        /// silence and end the search on the first ask that finds no network yet.
+        public void Process(double clock, double told)
         {
             if (!Searching)
                 return;
-            Elapsed += delta;
-            Search.Process(delta);
+            Elapsed += clock;
+            if (clock > AWAY_S)
+                told = Math.Min(told, Math.Max(Search.WaitS, 0.0));
+            Search.Process(told);
         }
 
         /// status_line: CONNECTING... while the match server has not answered the search, else "" (the tab's estimate

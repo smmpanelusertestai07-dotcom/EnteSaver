@@ -145,7 +145,7 @@ namespace WolfArena.UI.Tests
             string n = "";
             foreach (CanvasCall c in ci.Calls)
             {
-                if (c.Op == "draw_circle" && (Color)c["color"] == UiKit.BAD)
+                if (c.Op == "draw_circle" && (Color)c["color"] == UiKit.DANGER_FILL)
                     dot = true;
                 if (c.Op == "draw_string")
                     n = (string)c["text"];
@@ -301,6 +301,32 @@ namespace WolfArena.UI.Tests
             view.RefreshChatStrip();
             Assert.That(Ticker(), Is.EqualTo("[FRIENDS] TAP TO CHAT WITH A FRIEND"));
             Assert.That(Badge(), Is.EqualTo("2"), "the team's unread goes with it");
+        }
+
+        /// <summary>[Unity only] A player muted here (NetVoice.SetMuted): the ticker shows the newest line of the others, and
+        /// the badge does not count theirs.</summary>
+        [Test]
+        public void AMutedPlayersLinesAreNeitherInTheTickerNorCounted()
+        {
+            Make();
+            NetVoice.ResetForTests();
+            NetChat.ResetForTest();
+            kit.Link.OwnGroupChat = true;
+            string ann = Id("ann"), bob = Id("bob");
+            Group((Me, "NEO WOLF 7"), (ann, "ANN"), (bob, "BOB"));
+            NetChat.GroupAdd("g1", 300, false, "BOB", "READY?", bob);
+            NetChat.GroupAdd("g1", 301, false, "ANN", "NOISE", ann);
+            NetChat.GroupAdd("g1", 302, false, "ANN", "MORE NOISE", ann);
+            view.RefreshChatStrip();
+            Assert.That((Ticker(), Badge()), Is.EqualTo(("[TEAM] ANN: MORE NOISE", "3")));
+            NetVoice.SetMuted(ann, true);
+            view.RefreshChatStrip();
+            Assert.That((Ticker(), Badge()), Is.EqualTo(("[TEAM] BOB: READY?", "1")));
+            NetVoice.SetMuted(bob, true);
+            view.RefreshChatStrip();
+            Assert.That((Ticker(), Badge()), Is.EqualTo(("[TEAM] TAP TO CHAT WITH YOUR TEAM", "")), "nobody left to read");
+            NetVoice.ResetForTests();
+            NetChat.ResetForTest();
         }
 
         // ---------------------------------------------------------------- the taps

@@ -183,7 +183,7 @@ namespace WolfArena.UI
                     + "keeps and everything it shares."),
                 ("Stored only on this phone", "Your player name, profile picture, name card and outfit, your settings and "
                     + "control layout, your match stats, match history and level, your friends list, friend requests and "
-                    + GStr.Format("blocked players, your last %d chat messages with each friend, and the random key pair behind your player ID "
+                    + GStr.Format("blocked and muted players, your last %d chat messages with each friend, and the random key pair behind your player ID "
                     + "(your name, look, level and match counts also have an encrypted restore copy on the game's server, and "
                     + "the game's server keeps the results of your online matches: below). ", (long)CHAT_HISTORY_MAX)
                     + "So that a crash can be reported, the game also keeps its last log lines and the crash reports waiting "
@@ -525,10 +525,10 @@ namespace WolfArena.UI
             consent.AddChild(Plain(" and the "));
             consent.AddChild(Link("Privacy Notice", "PrivacyLink", () => OpenDoc("PRIVACY NOTICE", PrivacySections())));
             col.AddChild(consent);
-            // The version, small in the top-left corner on a little dark plate (the only screen that shows it). In the
-            // live-test build it ends in its marker, BuildInfo.LiveTestSuffix (LiveTestBuild.Label) [sp-release], in the
-            // test-world build in TestWorldSuffix (TestWorldBuild.Label).
-            var ver = UiKit.Label("v" + TestWorldBuild.Label(LiveTestBuild.Label(BuildInfo.Version)), 14, new Color(1f, 1f, 1f, 0.9f), "semi");
+            // The version, small in the top-left corner on a little dark plate (the only screen that shows it): the one this
+            // app is installed with, as it tells its server (BuildInfo.Reported). A release shows its own, a test build its
+            // name with the mark at its end ("1.14.1-unity.2", "...-LIVETEST" [sp-release], "...-TESTWORLD").
+            var ver = UiKit.Label("v" + BuildInfo.Reported, 14, new Color(1f, 1f, 1f, 0.9f), "semi");
             ver.name = "Version";
             var plate = new StyleBoxFlat
             {

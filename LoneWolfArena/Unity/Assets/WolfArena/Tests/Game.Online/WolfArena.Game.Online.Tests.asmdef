@@ -1,7 +1,7 @@
 {
     "name": "WolfArena.Game.Online.Tests",
     "rootNamespace": "WolfArena.Game.Online.Tests",
-    "references": ["WolfArena.Core", "WolfArena.Net.Protocol", "WolfArena.Net.Protocol.Tests", "WolfArena.Game", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "references": ["WolfArena.Core", "WolfArena.Core.Rules", "WolfArena.Save", "WolfArena.Server", "WolfArena.Net.Protocol", "WolfArena.Net.Protocol.Tests", "WolfArena.Game", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

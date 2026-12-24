@@ -226,6 +226,7 @@ namespace WolfArena.App
         /// the way first (SetAsideUnread).
         public bool WriteBytes(string userPath, byte[] data)
         {
+            FrameMarks.Set(FrameMarks.Save);
             if (data != null && leftOut.Count > 0 && Relative(userPath, out string first) && first.EndsWith(FIRST, StringComparison.Ordinal)
                 && !leftOut.Contains(first.Substring(0, first.Length - FIRST.Length)))
                 SetAsideUnread(first);

@@ -288,32 +288,36 @@ namespace WolfArena.EditorTools
 
         /// <summary>
         /// What the URP asset of the graphics level `i` holds: ApplyRendering writes it, Check() holds the asset to it. HDR off
-        /// everywhere, MSAA off (LOW, MEDIUM) or 2x (HIGH, EXTREME). The shadows are the Godot game's, from MEDIUM up:
-        /// map_builder.gd's sun (48 m in two splits, the first to 0.22 of them, gone from 0.8 on), arena.gd apply_graphics'
-        /// shadow map (2048, 4096 on EXTREME; URP lays its two splits side by side in half of it), soft on each level
-        /// (map_builder.gd apply_quality: the finer filter on EXTREME; Game/World/SunShadow.cs gives it to the sun itself), and
-        /// the shadow of the lobby's key light (lobby.gd _apply_quality). An object takes five lights besides the sun: four of a
-        /// kind as in the Godot game (project.godot max_lights_per_object) and the one of the other kind beside them (the
-        /// lobby's fill light, the map's); with fewer the lobby's hero loses his face light and his fill light.
+        /// everywhere, MSAA off (LOW, MEDIUM) or 2x (HIGH, EXTREME). A smaller 3D picture is stretched smoothly at every size
+        /// (URP's own choice takes hard squares at exactly half of it, a size a slow phone does get to). The shadows are the
+        /// Godot game's, from MEDIUM up: map_builder.gd's sun (48 m in two splits, the first to 0.22 of them, gone from 0.8 on),
+        /// arena.gd apply_graphics' shadow map (2048; URP lays its two splits side by side in half of it), soft on each level
+        /// (map_builder.gd apply_quality), and the shadow of the lobby's key light (lobby.gd _apply_quality). EXTREME's bigger map
+        /// and finer filter are for the phones that hold them: a match gives them to the asset and the sun as it plays
+        /// (ArenaLookRules.SunShadowMap, Game/World/GraphicsLevels.cs, SunShadow.cs). An object takes one light besides the sun, the
+        /// map's fill light, and on EXTREME three more, for the lights of shots and blasts (ArenaLookRules.Lamps): each is
+        /// worked out for every pixel of it. The lobby's hero stands in five, four of a kind as in
+        /// the Godot game (project.godot max_lights_per_object) and the fill light beside them: the lobby asks for them while it
+        /// is open (GraphicsLevels.Lamps).
         /// </summary>
         static (string field, object value)[] LevelValues(int i)
         {
             bool shadows = i > 0;
-            int filter = (int)(i == 3 ? SoftShadowQuality.Medium : SoftShadowQuality.Low);
             return new (string, object)[]
             {
                 ("m_SupportsHDR", false),
                 ("m_MSAA", i >= 2 ? 2 : 1),
                 ("m_RenderScale", i == 0 ? 0.8f : 1f),
+                ("m_UpscalingFilter", (int)UpscalingFilterSelection.Linear),
                 ("m_MainLightShadowsSupported", shadows),
-                ("m_MainLightShadowmapResolution", i == 3 ? 4096 : 2048),
+                ("m_MainLightShadowmapResolution", 2048),
                 ("m_SoftShadowsSupported", shadows),
-                ("m_SoftShadowQuality", filter),
+                ("m_SoftShadowQuality", (int)SoftShadowQuality.Low),
                 ("m_ShadowDistance", MapBuilder.SUN_SHADOW_MAX_DISTANCE),
                 ("m_ShadowCascadeCount", MapBuilder.SUN_SHADOW_SPLITS),
                 ("m_Cascade2Split", MapBuilder.SUN_SHADOW_SPLIT_1),
                 ("m_CascadeBorder", (float)Math.Round(1.0 - MapBuilder.SUN_SHADOW_FADE_START, 3)),      // (the part that fades)
-                ("m_AdditionalLightsPerObjectLimit", 5),
+                ("m_AdditionalLightsPerObjectLimit", i >= 3 ? 4 : 1),
                 ("m_AdditionalLightShadowsSupported", shadows),
                 ("m_AdditionalLightsShadowmapResolution", KeyShadowTexels),
                 ("m_AdditionalLightsShadowResolutionTierHigh", KeyShadowTexels),      // (what a light asks for by default)
@@ -325,21 +329,36 @@ namespace WolfArena.EditorTools
         }
 
         /// <summary>What a graphics level's URP asset holds otherwise than LevelValues: empty when all is well.</summary>
-        static IEnumerable<string> LevelProblems(int i)
+        static IEnumerable<string> LevelProblems(int i) =>
+            AssetProblems(LevelAsset(i), QualityNames[i] + "'s URP asset", LevelValues(i));
+
+        /// <summary>
+        /// What the levels' one renderer holds. The whole picture is drawn into a texture of its own first only where something
+        /// needs it there (Auto): the glow's passes ask for it themselves, and so does a 3D picture smaller than the screen. As
+        /// URP makes it (Always), the first renderer feature anyone adds would bring that extra copy to every level, on LOW too.
+        /// </summary>
+        static readonly (string field, object value)[] RendererValues =
         {
-            string path = LevelAsset(i);
-            var asset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(path);
+            ("m_RenderingMode", 0),                     // Forward
+            ("m_DepthPrimingMode", 0),                  // off
+            ("m_IntermediateTextureMode", (int)IntermediateTextureMode.Auto),
+        };
+
+        // what the asset at `path` (`name` for people) holds otherwise than `values`
+        static IEnumerable<string> AssetProblems(string path, string name, (string field, object value)[] values)
+        {
+            var asset = AssetDatabase.LoadMainAssetAtPath(path);
             if (asset == null)
             {
                 yield return "no " + path + " (`uwrun setup` makes it)";
                 yield break;
             }
             var so = new SerializedObject(asset);
-            foreach (var (field, value) in LevelValues(i))
+            foreach (var (field, value) in values)
             {
                 var property = so.FindProperty(field);
                 if (property == null || !Holds(property, value))
-                    yield return QualityNames[i] + "'s URP asset: " + field + " must be "
+                    yield return name + ": " + field + " must be "
                         + Convert.ToString(value, CultureInfo.InvariantCulture) + " (`uwrun setup` writes it)";
             }
         }
@@ -360,8 +379,8 @@ namespace WolfArena.EditorTools
                 AssetDatabase.CreateAsset(renderer, RendererPath);
             }
             var rso = new SerializedObject(renderer);
-            Set(rso, "m_RenderingMode", 0);           // Forward
-            Set(rso, "m_DepthPrimingMode", 0);        // off
+            foreach (var (field, value) in RendererValues)
+                Set(rso, field, value);
             rso.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(renderer);
 
@@ -784,6 +803,7 @@ namespace WolfArena.EditorTools
             Expect(GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset, "the render pipeline must be URP");
             for (int i = 0; i < QualityNames.Length; i++)
                 problems.AddRange(LevelProblems(i));
+            problems.AddRange(AssetProblems(RendererPath, "the renderer", RendererValues));
 
             string project = ReadProjectFile("ProjectSettings/ProjectSettings.asset");
             Expect(!Regex.IsMatch(project, @"^\s*cloudProjectId:[ \t]*\S", RegexOptions.Multiline),

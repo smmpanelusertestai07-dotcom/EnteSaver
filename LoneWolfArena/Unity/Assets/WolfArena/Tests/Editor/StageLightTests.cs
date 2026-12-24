@@ -1,8 +1,9 @@
 // looks lane: the lobby stage's light held to Godot's own pictures of it (Goldens/World/stage_dump.json, made by
 // make_stage_dump.gd: small plates of six materials all over the lobby's stage, on LOW and MEDIUM, without the sky's
 // reflection and with it, and the sky itself). The sums are WorldStage.hlsl's and WorldSky.shader's in C# (the test
-// Editor has no graphics chip to run a shader on); the lamps are LobbyStage's own, the sky's reflection comes from the
-// file the game ships.
+// Editor has no graphics chip to run a shader on); the lamps are LobbyStage's own. The stage has colours of its own since then
+// (Tools/ported_from/look.txt, THE LOBBY'S YARD), so the sums are proven with the colours the pictures were made in: the lamps' and
+// the sun's from the golden, the sky's, the shade's and the haze's below; the file of the sky the game ships is held to our sky.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,6 +22,12 @@ namespace WolfArena.EditorTools.Tests
     {
         static GDict golden;
         static StageSkyBake.Cube sky;
+
+        // lobby.gd's evening, in which the pictures were made: its sky, its ambient colour (at LobbyStage's energy) and its haze
+        static readonly Color SKY_TOP = new Color(0.12f, 0.04f, 0.32f), SKY_HORIZON = new Color(1f, 0.46f, 0.32f),
+            GROUND_HORIZON = new Color(0.40f, 0.24f, 0.24f), GROUND_BOTTOM = new Color(0.05f, 0.04f, 0.05f),
+            AMBIENT = new Color(0.58f, 0.5f, 0.62f), HAZE = new Color(0.86f, 0.58f, 0.5f);
+        const float SKY_CURVE = 0.11f;
 
         static GDict Golden
         {
@@ -45,15 +52,36 @@ namespace WolfArena.EditorTools.Tests
         sealed class Lamp
         {
             public string Name;
-            public Vector3 At, Toward, Color;
+            public Vector3 At, Toward, Color;       // (the colour: the golden's)
+            public Color Ours;
             public float Energy, Range, Attenuation = 1f, Angle, AngleAttenuation = 1f, Specular = LobbyLookRules.LIGHT_SPECULAR;
         }
 
         static Lamp Spot(string name, Vector3 at, Vector3 to, float energy, float range, float angle, Color color) => new Lamp
         {
-            Name = name, At = at, Toward = (to - at).normalized, Color = new Vector3(color.r, color.g, color.b), Energy = energy,
+            Name = name, At = at, Toward = (to - at).normalized, Color = GodotsColor(name), Ours = color, Energy = energy,
             Range = range, Angle = angle,
         };
+
+        static Vector3 GodotsColor(string name)
+        {
+            foreach (object o in L(Golden.Get("lights")))
+                if ((string)((GDict)o).Get("name") == name)
+                    return V(((GDict)o).Get("color"));
+            Assert.Fail("the golden has no " + name);
+            return Vector3.zero;
+        }
+
+        static Color SunColor
+        {
+            get
+            {
+                Vector3 c = V(((GDict)L(Golden.Get("lights"))[0]).Get("color"));
+                return new Color(c.x, c.y, c.z);
+            }
+        }
+
+        static Material GodotsSky() => LobbyStage.SkyMaterial(SKY_TOP, SKY_HORIZON, SKY_CURVE, GROUND_HORIZON, GROUND_BOTTOM, SunColor);
 
         static Lamp[] Lamps()
         {
@@ -74,15 +102,14 @@ namespace WolfArena.EditorTools.Tests
                 new Lamp
                 {
                     Name = "FillLight", At = LobbyStage.FILL_POS, Toward = Vector3.back, Energy = LobbyStage.FILL_ENERGY,
-                    Range = LobbyStage.FILL_RANGE,
-                    Color = new Vector3(LobbyStage.FILL_COLOR.r, LobbyStage.FILL_COLOR.g, LobbyStage.FILL_COLOR.b),
+                    Range = LobbyStage.FILL_RANGE, Color = GodotsColor("FillLight"), Ours = LobbyStage.FILL_COLOR,
                 },
                 face,
             };
         }
 
         [Test]
-        public void TheLampsAreGodots()
+        public void TheLampsStandAndReachAsGodots()
         {
             List<object> lights = L(Golden.Get("lights"));
             Lamp[] lamps = Lamps();
@@ -97,7 +124,6 @@ namespace WolfArena.EditorTools.Tests
                 var g = (GDict)lights[i + 1];
                 Assert.That(g.Get("name"), Is.EqualTo(l.Name));
                 Assert.That(Vector3.Distance(V(g.Get("at")), l.At), Is.LessThan(1e-5f), l.Name + ": its place");
-                Assert.That(Vector3.Distance(V(g.Get("color")), l.Color), Is.LessThan(1e-5f), l.Name + ": its colour");
                 Assert.That(F(g.Get("energy")), Is.EqualTo(l.Energy).Within(1e-5f), l.Name + ": energy");
                 Assert.That(F(g.Get("range")), Is.EqualTo(l.Range).Within(1e-5f), l.Name + ": range");
                 Assert.That(F(g.Get("attenuation")), Is.EqualTo(l.Attenuation).Within(1e-5f), l.Name + ": attenuation");
@@ -107,6 +133,23 @@ namespace WolfArena.EditorTools.Tests
                 Assert.That(Vector3.Distance(V(g.Get("toward")), l.Toward), Is.LessThan(1e-5f), l.Name + ": where it looks");
                 Assert.That(F(g.Get("angle")), Is.EqualTo(l.Angle).Within(1e-5f), l.Name + ": spot_angle");
                 Assert.That(F(g.Get("angle_attenuation")), Is.EqualTo(l.AngleAttenuation).Within(1e-5f), l.Name + ": spot_angle_attenuation");
+            }
+        }
+
+        /// ... in our colours: the key and the face light are warm as his; the hero's edges are lit cool from one side (the sky's shade)
+        /// and warm from the other (the low sun), and the fill is the shade's.
+        [Test]
+        public void TheLampsColoursAreAMonsoonEvenings()
+        {
+            foreach (Lamp l in Lamps())
+            {
+                bool cool = l.Name == "RimLight" || l.Name == "FillLight";
+                Assert.That(cool ? l.Ours.b > l.Ours.r && l.Ours.g > l.Ours.r : l.Ours.r > l.Ours.g && l.Ours.g > l.Ours.b, Is.True,
+                    l.Name + (cool ? ": cool" : ": warm"));
+                if (l.Name == "KeyLight" || l.Name == "FaceLight")
+                    Assert.That(Vector3.Distance(new Vector3(l.Ours.r, l.Ours.g, l.Ours.b), l.Color), Is.LessThan(1e-5f), l.Name + ": as his");
+                Color.RGBToHSV(l.Ours, out float hue, out _, out _);
+                Assert.That(hue * 360f, Is.InRange(20f, 40f).Or.InRange(170f, 200f), l.Name + ": no purple, no pink");
             }
         }
 
@@ -156,7 +199,7 @@ namespace WolfArena.EditorTools.Tests
         [Test]
         public void TheSkyIsGodots()
         {
-            Material m = LobbyStage.SkyMaterial();
+            Material m = GodotsSky();
             var look = new StageSkyBake.Sky(m);
             UnityEngine.Object.DestroyImmediate(m);
             var s = (GDict)Golden.Get("sky");
@@ -238,7 +281,9 @@ namespace WolfArena.EditorTools.Tests
             return window * window * reach * cone;
         }
 
-        static Vector3 Ambient => new Vector3(LobbyStage.AmbientLinear.r, LobbyStage.AmbientLinear.g, LobbyStage.AmbientLinear.b);
+        static Vector3 Ambient => new Vector3(AMBIENT.linear.r, AMBIENT.linear.g, AMBIENT.linear.b) * LobbyStage.AMBIENT_ENERGY;
+
+        static Vector3 Haze => new Vector3(MapLook.SrgbToLinearExact(HAZE.r), MapLook.SrgbToLinearExact(HAZE.g), MapLook.SrgbToLinearExact(HAZE.b));
 
         static Vector3 Reflection(Surface s, Vector3 normal)
         {
@@ -255,7 +300,19 @@ namespace WolfArena.EditorTools.Tests
             return Vector3.Scale(c, share) * (horizon * horizon * occlusion);
         }
 
-        static StageSkyBake.Cube SkyFile => sky ??= StageSkyBake.Cube.From(File.ReadAllBytes(StageSkyBake.FILE));
+        /// His sky, baked as the game's file is.
+        static StageSkyBake.Cube SkyFile
+        {
+            get
+            {
+                if (sky != null)
+                    return sky;
+                Material m = GodotsSky();
+                sky = StageSkyBake.Cube.From(StageSkyBake.Bake(new StageSkyBake.Sky(m)));
+                UnityEngine.Object.DestroyImmediate(m);
+                return sky;
+            }
+        }
 
         // ---------------------------------------------------------------- the pictures
 
@@ -275,7 +332,7 @@ namespace WolfArena.EditorTools.Tests
                 Vector3 at = V(plates[i]), normal = V(plates[i], 3);
                 Surface s = Of(L(materials[(int)F(L(plates[i])[6])]), normal, (camera - at).normalized);
                 Vector3 still = Vector3.Scale(Ambient, s.Diffuse) + extra(s, normal), key = Vector3.zero;
-                still += Vector3.Scale(LampOnto(s, -LobbyStage.SUN_TOWARD_GODOT.normalized, StageLight.SUN_SPECULAR), Light(LobbyStage.SUN_COLOR, LobbyStage.SUN_ENERGY));
+                still += Vector3.Scale(LampOnto(s, -LobbyStage.SUN_TOWARD_GODOT.normalized, StageLight.SUN_SPECULAR), Light(SunColor, LobbyStage.SUN_ENERGY));
                 foreach (Lamp l in lamps)
                 {
                     float arrives = Arrives(l, at, out Vector3 toLight);
@@ -288,8 +345,8 @@ namespace WolfArena.EditorTools.Tests
                 // (the golden's buffer has the exposure at 1: LobbyLook.Encode without it)
                 float fog = LobbyLookRules.FogAmount(Vector3.Distance(camera, at));
                 buffer[i] = LobbyLookRules.KeyHasItsOwnPass(level)
-                    ? Encode(Vector3.Lerp(still, LobbyLook.FogColor, fog)) + Encode(key * (1f - fog))
-                    : Vector3.Min(Encode(Vector3.Lerp(still + key, LobbyLook.FogColor, fog)), Vector3.one);
+                    ? Encode(Vector3.Lerp(still, Haze, fog)) + Encode(key * (1f - fog))
+                    : Vector3.Min(Encode(Vector3.Lerp(still + key, Haze, fog)), Vector3.one);
             }
             foreach (string kind in level == 0 ? new[] { "dark" } : new[] { "dark", "bright" })
             {

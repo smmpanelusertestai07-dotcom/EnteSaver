@@ -66,8 +66,15 @@ namespace WolfArena.UI.Tests
             ["size"] = size, ["paid"] = paid, ["total"] = 2 * size, ["pw"] = false, ["rules"] = rules, ["created"] = MADE,
         };
 
-        /// The server's list came: these rooms (a new list each time, as ServerApi makes one).
-        void Listed(params GDict[] rooms) => server.Open = new List<object>(rooms);
+        /// The server's list came: these rooms (a new list each time, as ServerApi makes one). Their hosts are there, each with his room
+        /// card on the relay's list: without it a JOIN asks no fee (RoomsFlow.AwaitHost; RoomsFlowTests).
+        void Listed(params GDict[] rooms)
+        {
+            server.Open = new List<object>(rooms);
+            link.Listed = new List<GDict>();
+            foreach (GDict r in rooms)
+                link.Listed.Add(new GDict { ["id"] = r["host"], ["code"] = r["code"], ["name"] = r["name"], ["size"] = r["size"], ["filled"] = 1L, ["total"] = r["total"], ["pw"] = false, ["sv"] = RoomTexts.SIGNS });
+        }
 
         /// PAID CUSTOM with these rooms.
         void Open(params GDict[] rooms)

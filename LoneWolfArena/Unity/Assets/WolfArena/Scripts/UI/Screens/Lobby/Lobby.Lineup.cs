@@ -175,6 +175,7 @@ namespace WolfArena.UI
                 plate.MemberId = id;
                 plate.Ring = LineupColor(LineupRules.MEMBER_COLORS[slot]);
                 plate.PlatformR = LineupRules.PLATFORM_R_MEMBER;
+                plate.Away = GV.Truthy(m.Get("away", false));         // (in another app now: gap_away.txt)
                 plate.ShowMember(GV.Str(m.Get("name", "PLAYER")), groupLink != null ? SocialTeam.MemberLevel(m, game, groupLink) : 0,
                     GV.Truthy(m.Get("leader", false)), false);
             }
@@ -244,7 +245,7 @@ namespace WolfArena.UI
         /// <summary>
         /// _place_plates: "The name plates' places this frame: each under its character's feet (LobbyPlate.place; in the
         /// line-up on its platform's front rim), then, nearest the camera first (lowest on screen), a plate that would
-        /// overlap one already placed or the mode card moves up just clear of it. In the line-up the voice pill stands
+        /// overlap one already placed or the foot's joined bar (FootBar) moves up just clear of it. In the line-up the voice pill stands
         /// beside the hero's plate (pill_place), not under it, with TALK beside it under PUSH TO TALK: a member's plate
         /// keeps clear of the two as well." Alone the pill (where it stands) is kept clear of too, and pill_place is the
         /// spot over the chat strip. `delta`: the frame (a member's speaking indicator).
@@ -281,8 +282,8 @@ namespace WolfArena.UI
                 platesShown[j + 1] = x;
             }
             int t = 0;
-            if (ModeCard != null && VisibleInTree(ModeCard))
-                platesTaken[t++] = ToGRect(ModeCard.worldBound).Grow(4f);
+            if (FootBar != null && VisibleInTree(FootBar))
+                platesTaken[t++] = ToGRect(FootBar.worldBound).Grow(4f);
             VoiceButtons pill = SocialHooks.Current?.Voice;
             bool pillOn = pill != null && pill.panel == p && UiLayout.IsVisible(pill);
             if (pillOn && !lineupOn)

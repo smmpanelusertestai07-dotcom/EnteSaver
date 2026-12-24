@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game.World;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -47,13 +48,14 @@ namespace WolfArena.UI
         /// background, and when the panel closes): a setting survives the app being killed meanwhile."</summary>
         public const double SAVE_DELAY_S = 0.5;
 
-        /// <summary>The graphics row's note for a level picked by hand: what that level really does.</summary>
+        /// <summary>The graphics row's note for a level picked by hand: what that level really does. The pin's first three named
+        /// a share of the screen ("70 % resolution"), which no level is any more (ArenaLookRules.Scale3D).</summary>
         public static readonly ReadOnlyCollection<string> GRAPHICS_NOTES = Array.AsReadOnly(new[]
         {
-            "Low: 70 % resolution, no shadows or glow; runs best on older phones",
-            "Medium: shadows and glow, 85 % resolution",
-            "High: full resolution, smooth edges, lights on shots and blasts",
-            "Extreme: as High, with finer shadows",
+            "Low: the smallest 3D picture, no shadows or glow; runs best on older phones",
+            "Medium: shadows and glow, a smaller 3D picture",
+            "High: a sharp 3D picture and smooth edges",
+            "Extreme: as High, sharper still, with lights on shots and blasts; for strong phones",
         });
 
         /// <summary>The pages. The pin's tenth, HIT FEEDBACK, is gone (the owner's decision of 4 Dec; settings_panel.gd
@@ -255,7 +257,7 @@ namespace WolfArena.UI
         public static readonly Color METER_LOW = new Color(0.36f, 0.85f, 0.42f);
 
         /// <summary>Visual effects' note (DISPLAY).</summary>
-        public const string EFFECTS_NOTE = "All the sparks, and lights on shots and blasts from High graphics; off helps weak phones";
+        public const string EFFECTS_NOTE = "All the sparks, and lights on shots and blasts from Extreme graphics; off helps weak phones";
 
         /// <summary>A switch turned on buzzes this long (Game.vibrate(40, kind): this is what it does).</summary>
         public const int BUZZ_MS = 40;
@@ -698,6 +700,7 @@ namespace WolfArena.UI
         /// the preview pane on the preview pages; a finger drag on the rows scrolls them (a tap still presses).</summary>
         public void ShowTab(int i)
         {
+            FrameMarks.Set(FrameMarks.Page);
             current = Mathf.Clamp(i, 0, TABS.Count - 1);
             int m = MenuOf(current);
             foreach (var pair in menuButtons)
@@ -931,6 +934,8 @@ namespace WolfArena.UI
         {
             var s = Game.Settings;
             body.AddChild(UiKit.Section("GRAPHICS"));
+            if (SpeedTest != null && !InMatch)
+                body.AddChild(SpeedTestRow());
             int sel = GV.Truthy(s.Get("graphics_auto")) ? 0 : (int)GV.Int(s.Get("graphics")) + 1;
             graphicsSeg = UiKit.Segmented(GRAPHICS_CHOICES, sel, OnGraphics, 17, 96f);
             graphicsSeg.name = "GraphicsChoice";
@@ -981,6 +986,26 @@ namespace WolfArena.UI
             minimapNote = NoteOf(mmRow);
             body.AddChild(mmRow);
             hint.text = DISPLAY_HINT;
+        }
+
+        /// <summary>A test build's speed test (App/SpeedTest sets it; null in a release build: no row): it starts it and returns
+        /// "", or why it cannot now. (No Godot source.)</summary>
+        public static Func<string> SpeedTest;
+
+        UiPanel SpeedTestRow()
+        {
+            var b = UiKit.Button("SPEED TEST (1 MINUTE)", 18, "light", new Vector2(270f, 52f));
+            b.name = "SpeedTest";
+            var row = Plate("Speed test", b, "Finds what is slow on this phone");
+            UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_SHRINK_END);
+            var note = NoteOf(row);
+            b.Pressed += () =>
+            {
+                Game.PersistSettings();         // (a change of a moment ago: the page goes with its scene)
+                string why = SpeedTest?.Invoke();
+                note.text = string.IsNullOrEmpty(why) ? "The hall opens now ..." : why;
+            };
+            return row;
         }
 
         /// <summary>Game.fps_choices(): the frame rates this screen offers (GameState.FpsOptionsFor its refresh rate;
@@ -1054,7 +1079,8 @@ namespace WolfArena.UI
         }
 
         /// <summary>"The graphics row as the settings are now: AUTO or the level selected, AUTO's pick marked (accent
-        /// caption and bar) and named in the note; the picture of the level in use framed."</summary>
+        /// caption and bar) and named in the note; the picture of the level in use framed." Unity's own: the note of a level
+        /// picked by hand says when it is more than this phone can hold, and when a match went down from it (AutoGraphics).</summary>
         void RefreshGraphics()
         {
             if (graphicsSeg == null) return;
@@ -1086,6 +1112,14 @@ namespace WolfArena.UI
                     graphicsNote.text = "AUTO: " + picked + " for now, checking this phone";
                 else if (auto)
                     graphicsNote.text = "AUTO picked " + picked + " for this phone";
+                else if (Game.GraphicsPick > level)
+                    graphicsNote.text = GameState.GRAPHICS_NAMES[(int)Game.GraphicsPick] + " WAS TOO SLOW ON THIS PHONE."
+                        + (Game.GraphicsPickFailed < SlowPictures.TRIES ? " TRIED AGAIN AT THE NEXT START." : "");
+                else if (ThisPhone.Draws(level) < level)
+                    graphicsNote.text = "THIS PHONE DRAWS " + picked + " AS " + GameState.GRAPHICS_NAMES[ThisPhone.Draws(level)] + ".";
+                else if (level > ThisPhone.Most())
+                    graphicsNote.text = "TOO HEAVY FOR THIS PHONE. AUTO WOULD TAKE "
+                        + GameState.GRAPHICS_NAMES[PerfGovernor.ThisDeviceLevel()] + ".";
                 else
                     graphicsNote.text = GRAPHICS_NOTES[level];
             }

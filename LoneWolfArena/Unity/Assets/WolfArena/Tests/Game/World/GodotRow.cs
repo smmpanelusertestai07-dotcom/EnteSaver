@@ -66,6 +66,7 @@ namespace WolfArena.Game.Tests.World
             FillDegrees = new Vector3(-22f, 144f, 0f),
             FillColor = new Color(0.88f, 0.92f, 1.0f),
             FillEnergy = 0.34f,
+            FillSpecular = 0.2f,
             // Goldens/World/make_look_fit.py's fit of Godot's frames: its procedural sky's light at ambient_light_energy 0.5
             Sky = new SkyLight(new Vector3(0.387851f, 0.387491f, 0.385639f), new Vector3(0.223211f, 0.235972f, 0.268785f),
                 new Vector3(0.077678f, 0.079719f, 0.094917f), new Vector3(0.212624f, 0.227292f, 0.263314f),

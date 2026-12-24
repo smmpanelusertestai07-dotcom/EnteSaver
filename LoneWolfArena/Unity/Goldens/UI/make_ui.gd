@@ -71,8 +71,8 @@ extends SceneTree
 ## shape the run stops with an error: update this script when the pin moves.
 
 const PIN := "19eeff1"
-## The commit whose assets ui_art.json and pictures.json hold ("--art"; the last change to them is of 11 Dec 2026).
-const ART_PIN := "c75d998"
+## The commit whose assets ui_art.json and pictures.json hold ("--art"; the last change to them is of 23 Dec 2026).
+const ART_PIN := "fb63d34"
 const SRC_UI := "res://scripts/ui.gd"
 const SRC_LOADING := "res://scripts/loading.gd"
 const SRC_INTRO := "res://scripts/intro_sting.gd"

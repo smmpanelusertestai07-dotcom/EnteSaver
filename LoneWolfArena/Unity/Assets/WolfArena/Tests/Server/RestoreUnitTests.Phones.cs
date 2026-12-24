@@ -386,9 +386,10 @@ namespace WolfArena.Server.Tests
                 Lobby(c);
                 GDict row = RowFields();
                 Assert.That(c.Restore.Notice && c.Restore.Restored && GV.Int(game.Profile["xp"]) == 1040 && GV.Int(game.Profile["kills"]) == 11
-                    && GV.Str(game.Profile["name"]) == "NEWWOLF" && GV.Str(game.Profile["banner"]) == GV.Str(fresh["banner"]),
-                    "restore: (" + how + ") the look before the first save adds the old copy's counts (the name and look stay the player's)");
-                Assert.That(server.Rows[DEV_ID_1000].Pid == c.MyId && GV.Str(row.Get("id", "")) == c.MyId && GV.Int(row.Get("xp", 0L)) == 1040,
+                    && GV.Str(game.Profile["name"]) == GV.Str(before["name"]) && GV.Str(game.Profile["banner"]) == GV.Str(before["banner"]),
+                    "restore: (" + how + ") the look before the first save adds the old copy's counts (and its name and look: it has played more)");
+                Assert.That(server.Rows[DEV_ID_1000].Pid == c.MyId && GV.Str(row.Get("id", "")) == c.MyId && GV.Int(row.Get("xp", 0L)) == 1040
+                    && GV.Str(row.Get("name", "")) == GV.Str(before["name"]),
                     "restore: (" + how + ") and saves this account over it: backed up, never kept unsaved for good");
                 c.Restore.Checked = false;  // (its next run)
                 c.Restore.State["at"] = GV.Int(c.Restore.State["at"]) - DeviceRestore.REFRESH_MS;

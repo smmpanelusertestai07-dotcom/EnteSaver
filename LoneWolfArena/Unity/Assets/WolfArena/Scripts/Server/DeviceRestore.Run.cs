@@ -585,10 +585,11 @@ namespace WolfArena.Server
         }
 
         /// (_take_late) Another account's copy that the first look-up could not see: its progress joins this profile
-        /// now (the counts; the name and the look stay the player's), WELCOME BACK.
+        /// now (the counts, and the name and the look of whichever has played more: GameState.PlayedMore, as in Cloud's
+        /// SettleIdentity), WELCOME BACK.
         void TakeLate(GDict fields, GDict st)
         {
-            Apply(fields, game.Profile, game, false);
+            Apply(fields, game.Profile, game, GameState.PlayedMore(fields, game.Profile));
             game.SaveProfile();
             st["took"] = GV.Str(fields.Get("install", ""));
             st["took_at"] = GV.Int(fields.Get("at", 0L));

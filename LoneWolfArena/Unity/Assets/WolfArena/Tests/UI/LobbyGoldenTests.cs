@@ -161,7 +161,9 @@ namespace WolfArena.UI.Tests
         {
             Same(Lobby.HERO_X, LOBBY, "HERO_X", "Lobby.HERO_X");
             Same(WardrobeRules.WARD_X, LOBBY, "WARD_X", "WardrobeRules.WARD_X");
-            Same(Lobby.CARD_ICON_W, LOBBY, "CARD_ICON_W", "Lobby.CARD_ICON_W");
+            // not as Godot (Tools/ported_from/look.txt, THE LOBBY'S FOOT): the team's figure stands in the joined bar, a finger wide
+            Assert.That(Num(LOBBY, "CARD_ICON_W"), Is.EqualTo(74.0), "the card it had");
+            Assert.That(Lobby.TEAM_ICON_W, Is.EqualTo(UiKit.TOUCH_MIN));
             Same(LobbyRules.MODE_CARD_DIM, LOBBY, "MODE_CARD_DIM", "LobbyRules.MODE_CARD_DIM");
 
             // MODE_ART: {mode: [the picture's file in assets/ui, the part of it shown (a Rect2)]}
@@ -171,6 +173,13 @@ namespace WolfArena.UI.Tests
             {
                 var godot = (List<object>)art.Get(mode);
                 var part = (List<object>)godot[1];
+                if (string.Equals(mode, "lonewolf", StringComparison.Ordinal))
+                {
+                    // not as Godot (Tools/ported_from/look.txt, THE PICTURES OF THE MODES): two fighters in our own hall
+                    Assert.That((string)godot[0], Is.EqualTo("mode_lonewolf.jpg"), "the picture it had");
+                    Assert.That(Lobby.MODE_ART[mode].path, Is.EqualTo(UiKit.LOOK_DIR + "duel.jpg"));
+                    continue;
+                }
                 Assert.That(Lobby.MODE_ART[mode].path, Is.EqualTo((string)godot[0]), "Lobby.MODE_ART[" + mode + "]'s picture");
                 Assert.That(Lobby.MODE_ART[mode].part, Is.EqualTo(new Rect((float)(double)part[0], (float)(double)part[1],
                     (float)(double)part[2], (float)(double)part[3])), "Lobby.MODE_ART[" + mode + "]'s part");

@@ -135,12 +135,13 @@ namespace WolfArena.Game
         static MaterialPropertyBlock block;
         static readonly int ModulateId = UnityEngine.Shader.PropertyToID("_Modulate");
 
-        /// The graphics level and the VISUAL EFFECTS setting (full): lights on muzzle flashes and explosions from HIGH up
-        /// and only with the effects on; particle bursts at half on LOW and at half again with the effects off (a burst
-        /// keeps 2 particles at least, so hits still spark). Every match calls it (ArenaSetup.Apply).
+        /// The graphics level and the VISUAL EFFECTS setting (full): lights on muzzle flashes and explosions on EXTREME alone
+        /// (Unity's own: Tools/ported_from/world.txt; Godot's from HIGH up) and only with the effects on; particle bursts at
+        /// half on LOW and at half again with the effects off (a burst keeps 2 particles at least, so hits still spark). Every
+        /// match calls it (ArenaSetup.Apply).
         public static void Configure(int level, bool full)
         {
-            LightsEnabled = level >= 2 && full;
+            LightsEnabled = level >= 3 && full;
             ParticleShare = (level <= 0 ? 0.5 : 1.0) * (full ? 1.0 : 0.5);
         }
 
@@ -463,7 +464,7 @@ namespace WolfArena.Game
         }
 
         /// muzzle_flash(): the flash sprite (a billboard quad, 0.36 m, 0.55 m for a shotgun), 50 ms, 8 cm out along
-        /// the shot, and from HIGH up a short orange light. Its random roll about its own front is kept on the node,
+        /// the shot, and on EXTREME a short orange light. Its random roll about its own front is kept on the node,
         /// as Godot's rotate_object_local; the billboard draws none (WorldEffect.shader).
         public static void MuzzleFlash(Component ctx, Vector3 pos, Vector3 dir, bool big = false)
         {
@@ -599,7 +600,7 @@ namespace WolfArena.Game
         static readonly string[] MetalWords = { "container", "barrel", "tank", "fork", "metal", "cabinet", "rail", "truss", "shelf" };
         static readonly string[] WoodWords = { "crate", "pallet", "wood", "box", "plank" };
 
-        /// impact_sound(): "impact_<kind>" at the hit, -8 dB, pitch 0.92 .. 1.08, heard to 40 m; at most one every
+        /// impact_sound(): "impact_<kind>" at the hit, -6 dB (Godot: -8, with other sounds), pitch 0.92 .. 1.08, heard to 40 m; at most one every
         /// IMPACT_GAP_MS (real time).
         public static void ImpactSound(Component ctx, Vector3 pos, UnityEngine.Object col)
         {
@@ -612,7 +613,7 @@ namespace WolfArena.Game
             if (Services.TryGet(out IAudio audio))
             {
                 Vector3 g = GodotVec.ToGodot(pos);
-                audio.PlayAt(ImpactName(Scene(ctx), col), new GVec3(g.x, g.y, g.z), -8.0, 0.92 + 0.16 * Randf(), 40.0);
+                audio.PlayAt(ImpactName(Scene(ctx), col), new GVec3(g.x, g.y, g.z), -6.0, 0.92 + 0.16 * Randf(), 40.0);
             }
         }
 
@@ -1025,6 +1026,7 @@ namespace WolfArena.Game
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
+            FrameMarks.Set(FrameMarks.Fall);
             Burst(parent, pos + Vector3.up * 1.0f, Vector3.up, new Color(1f, 1f, 1f, 0.85f), 12, 2.6f, 0.05f, 0.5, -4.0f);
             EliminatedTag?.Invoke(parent, pos + Vector3.up * 1.9f);   // the tag: the UI assembly draws it once it sets the hook
         }
@@ -1062,6 +1064,7 @@ namespace WolfArena.Game
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
+            FrameMarks.Set(FrameMarks.Blast);
             Burst(parent, pos, Vector3.up, new Color(1.0f, 0.6f, 0.15f, 1f), 40, 11.0f, 0.12f, 0.55, -4.0f, puffs: true);
             Burst(parent, pos, Vector3.up, new Color(1.0f, 0.85f, 0.4f, 1f), 20, 6.0f, 0.25f, 0.3, 0.0f, puffs: true);
             Burst(parent, pos + Vector3.up * 0.3f, Vector3.up, SMOKE, 18, 2.5f, 0.6f, 1.6, 1.0f, adds: false, puffs: true);
@@ -1152,7 +1155,7 @@ namespace WolfArena.Game
             Camera cam = camGo.AddComponent<Camera>();
             cam.cullingMask = 1 << Layers.Actors;
             // (in the formats and with the samples the match's camera draws with: on Vulkan a program is made for both)
-            var rt = new RenderTexture(World.GraphicsLevels.ViewTarget(64, 64, Core.Rules.ArenaLookRules.Msaa(World.MapLook.Level))) { name = "WarmUp" };
+            var rt = new RenderTexture(World.GraphicsLevels.ViewTarget(64, 64, World.MapLook.Samples)) { name = "WarmUp" };
             cam.targetTexture = rt;
             // look_at_from_position(p + (0, 1, 6), p): Godot's -Z toward p, Unity's +Z
             Vector3 eye = p + GodotVec.ToUnity(new Vector3(0f, 1f, 6f));

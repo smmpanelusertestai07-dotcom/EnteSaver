@@ -329,7 +329,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void WithoutASeatTheSceneSearchesTheLastMatchsMode()
         {
-            // (TeamArenaNet with no seat handed, PLAY AGAIN: the team match of the last online match; a 1 vs 1 never DUO)
+            // (TeamArenaNet with no seat handed: the team match of the last online match; a 1 vs 1 never DUO)
             GDict solo = Searches.SeatMatch(new MatchSeat { Mode = (int)MatchMode.Solo });
             Assert.That(Searches.ModeFor(solo), Is.EqualTo((int)MatchMode.Solo), "the 1 vs 1 seat's {size 1}");
             Assert.That(OnlineMatch.ModeFor(solo), Is.EqualTo((int)MatchMode.Duo), "(teams only: why not that one)");
@@ -369,6 +369,45 @@ namespace WolfArena.UI.Tests
                 Assert.That(e.Get("team"), Is.EqualTo(i < 2 ? 0L : 1L));
             }
             Assert.That(GameScenes.ArenaScene(tm), Is.EqualTo(SceneNames.TeamArena));
+        }
+
+        // ------------------------------------------------------------------------------------- new to people
+
+        static GDict Played(string mode, string result)
+        {
+            var r = new GDict { ["mode_id"] = mode, ["won"] = result == "won", ["left"] = result == "left", ["enemy"] = "RAVEN" };
+            return r;
+        }
+
+        [Test]
+        public void APlayerIsNewToPeopleUntilAMatchAgainstThemIsFinished()
+        {
+            GameState game = SearchGame.Make();
+            Assert.That(Searches.NeverMetPeople(game), Is.True, "a new install");
+            Assert.That(Searches.NeverMetPeople(null), Is.False);
+            for (int i = 0; i < 3; i++)
+            {
+                game.CountMatch("training");
+                game.RecordMatch(Played("training", "won"));
+            }
+            Assert.That(Searches.NeverMetPeople(game), Is.True, "matches against bots are none against people");
+            game.CountMatch("lonewolf");
+            game.RecordMatch(Played("lonewolf", "left"));
+            Assert.That(Searches.NeverMetPeople(game), Is.True, "a match left before its end is not a finished one");
+            game.CountMatch("lonewolf");
+            game.RecordMatch(Played("lonewolf", "lost"));
+            Assert.That(Searches.NeverMetPeople(game), Is.False, "a lost match is a finished one");
+        }
+
+        [TestCase("lonewolf")]
+        [TestCase("duo")]
+        [TestCase("squad")]
+        public void EveryModeAgainstPeopleCounts(string mode)
+        {
+            GameState game = SearchGame.Make();
+            game.CountMatch(mode);
+            game.RecordMatch(Played(mode, "won"));
+            Assert.That(Searches.NeverMetPeople(game), Is.False);
         }
     }
 }

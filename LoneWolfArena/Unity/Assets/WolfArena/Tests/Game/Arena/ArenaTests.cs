@@ -3,6 +3,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Game.World;
 using Object = UnityEngine.Object;
 
@@ -37,6 +38,7 @@ namespace WolfArena.Game.Tests
         [TearDown]
         public void RemoveTheScene()
         {
+            Feel.All(false);
             foreach (var r in parent.GetComponentsInChildren<Renderer>())
                 Object.DestroyImmediate(r.sharedMaterial);
             Object.DestroyImmediate(parent);
@@ -69,6 +71,7 @@ namespace WolfArena.Game.Tests
             var map = new GreyboxMap();
             Assert.That(Golden.F(pose["yaw"]), Is.EqualTo(map.SpawnAYaw).Within(1e-6f), "stand_level looks as spawn A does");
             Assert.That(Golden.F(pose["pitch"]), Is.Zero);
+            Feel.OldView = true;                // (the golden's view is 68 degrees high)
             var arena = Arena.Create(parent.transform, map, GreyboxMap.NewMotionWorld(), camera);
             var offset = Golden.U(pose["camera"]) - Golden.U(pose["feet"]);
             var t = camera.transform;

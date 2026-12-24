@@ -10,6 +10,7 @@ using System.IO;
 using System.Text;
 using NUnit.Framework;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 
 namespace WolfArena.Save.Tests
 {
@@ -69,7 +70,7 @@ namespace WolfArena.Save.Tests
                     // In memory: what game.gd holds, but for a signature that fails what the file holds (game.gd keeps
                     // only the name and saves over the file: not in the migration window).
                     var held = (GoldenObject)(c.Has("loaded_unverified") ? c["loaded_unverified"] : c["loaded"]);
-                    GuardDictTests.AssertTyped(gs.Profile, held["value"], held["types"], name);     // keys in Godot's order
+                    GuardDictTests.AssertTyped(AsGodotKeepsIt(gs.Profile), held["value"], held["types"], name);     // keys in Godot's order
                     Assert.That(guard.Flags, Is.EqualTo(c["flags"]), name + ": Guard.flags as Godot's");
                     bool readOnly = ReadOnlyCases.TryGetValue(name, out string why);
                     Assert.That(gs.ProfileReadOnly, Is.EqualTo(readOnly), name + ": read-only");
@@ -126,7 +127,10 @@ namespace WolfArena.Save.Tests
 
                     // The golden "saved" is game.gd's save_profile text; Unity writes the file's unknown keys back too.
                     string expected = (string)(c.Has("saved_with_unknown") ? c["saved_with_unknown"] : c["saved"]);
-                    Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes(expected)), name + ": the text Godot writes");
+                    byte[] wrote = files.Files[Path0];
+                    if (name == "out_of_range")         // (63 blocks in that file, which this game keeps: Godot's save has its 50)
+                        wrote = SavedAsGodotKeepsIt(wrote);
+                    Assert.That(wrote, Is.EqualTo(GoldenBytes(expected)), name + ": the text Godot writes");
                     if (before.ContainsKey(Path0))
                     {
                         Assert.That(files.Files[Bak], Is.EqualTo(before[Path0]), name + ": the old file is the .bak");
@@ -145,6 +149,110 @@ namespace WolfArena.Save.Tests
                 }
                 Assert.That(written, Is.EqualTo(10));
             });
+        }
+
+        [Test]
+        public void AFileWithMoreBlocksThanGodotKeepsLosesNone()
+        {
+            // Goldens/Save/profile/out_of_range.json: 67 entries, 63 players in them, each once. Godot keeps the first 50.
+            var c = (GoldenObject)Cases["out_of_range"];
+            MemoryFiles files = SettingsTests.Phone(c);
+            var file = (GDict)GodotJson.ParseString(files.Text(Path0));
+            var players = new List<object>();
+            foreach (object e in (List<object>)file["blocked"])
+            {
+                object id = e is GDict d ? d.Get("id") : e;
+                if (SaveTables.IsIdText(id as string) && !players.Contains(id))
+                    players.Add(id);
+            }
+            Assert.That(players.Count, Is.EqualTo(63).And.GreaterThan(GodotBlocks));
+            GameState gs = Loaded(files, TestGuard(null), null);
+            Assert.That(((List<object>)gs.Profile["blocked"]).ConvertAll(e => ((GDict)e)["id"]), Is.EqualTo(players));
+            gs.SaveProfile();
+            CarryOver.ResetForTests();
+            gs = Loaded(files, TestGuard(null), null);
+            Assert.That(((List<object>)gs.Profile["blocked"]).ConvertAll(e => ((GDict)e)["id"]), Is.EqualTo(players), "and after a restart");
+        }
+
+        [Test]
+        public void MutesHoldAfterARestart_InAFileAnOlderBuildReadsAndKeeps()
+        {
+            var files = SettingsTests.Phone((GoldenObject)Cases["played"]);
+            var clock = Clock();
+            var gs = new GameState(files, clock, TestGuard(null), null);
+            gs.LoadProfile();
+            string before = GodotJson.Stringify(gs.Profile, "", true);
+            string loud = Id("loud"), rude = Id("rude"), quiet = Id("quiet");
+            gs.Mute(loud, "Loud One");
+            clock.UnixTime += 86400;
+            gs.Mute(rude);
+            gs.Mute(quiet, "QUIET");
+            gs.Unmute(quiet);
+            string said = "[{\"id\":\"" + loud + "\",\"name\":\"LOUD ONE\",\"t\":1780000000},{\"id\":\"" + rude
+                + "\",\"name\":\"\",\"t\":1780086400}]";
+            Assert.That(GodotJson.Stringify(gs.Profile["muted"], "", false), Is.EqualTo(said));
+
+            CarryOver.ResetForTests();
+            var log = new RecordingLog();
+            GameState again = Loaded(files, TestGuard(log), log);
+            Assert.That(again.ProfileVerified && !again.ProfileReadOnly, Is.True, "signed with them");
+            Assert.That(log.Lines, Is.Empty);
+            Assert.That(GodotJson.Stringify(again.Profile["muted"], "", false), Is.EqualTo(said), "who, their name and the day");
+            Assert.That(again.IsMuted(loud) && again.IsMuted(rude) && !again.IsMuted(quiet), Is.True);
+
+            // An older build: the profile's version is the one it knows, and "muted" a key it does not know, which it keeps and
+            // writes back signed (EveryVerifiedGoldenProfileIsWrittenBackAsGodotWritesItWithItsUnknownKeys). Godot reads such a
+            // file too: FromUnityTests, the phone "muted".
+            var file = (GDict)GodotJson.ParseString(files.Text(Path0));
+            Assert.That(GV.Int(file["profile_version"]), Is.EqualTo(3L).And.EqualTo((long)GameState.PROFILE_VERSION));
+            var unknown = new List<string>(file.Keys());
+            unknown.RemoveAll(k => k == "_sig" || GameState.DEFAULT_PROFILE.ContainsKey(k));
+            Assert.That(unknown, Is.EqualTo(new[] { "muted" }));
+            again.Unmute(loud);
+            again.Unmute(rude);
+            Assert.That(GodotJson.Stringify(again.Profile, "", true), Is.EqualTo(before), "nobody muted any more: the profile as it was");
+        }
+
+        [Test]
+        public void SavedMutesAreCleanedAsBlocksAre()
+        {
+            // Valid ids only, each once, at most MAX_MUTED; names cleaned; a bare id is a mute without a name.
+            string a = Id("a"), b = Id("b"), c = Id("c");
+            GDict p = GameState.DefaultProfile();
+            p["muted"] = new List<object> { Dict("id", a, "name", "  loud one! ", "t", 1700000000L), Dict("id", a, "name", "AGAIN"),
+                Dict("id", "zz"), Dict("name", "X"), b, 42L, Dict("id", c, "name", 5L, "t", -4L) };
+            p["blocked"] = ((List<object>)p["muted"]).ConvertAll(e => e);
+            GameState gs = SignedPhone(p);
+            Assert.That(GodotJson.Stringify(gs.Profile["muted"], "", false), Is.EqualTo("[{\"id\":\"" + a
+                + "\",\"name\":\"LOUD ONE\",\"t\":1700000000},{\"id\":\"" + b + "\",\"name\":\"\",\"t\":0},{\"id\":\"" + c
+                + "\",\"name\":\"\",\"t\":0}]"));
+            Assert.That(GodotJson.Stringify(gs.Profile["muted"]), Is.EqualTo(GodotJson.Stringify(gs.Profile["blocked"])), "the same rules");
+
+            var many = new List<object>();
+            for (int i = 0; i < 205; i++)
+                many.Add(Dict("id", Id("m" + GV.Str((long)i)), "name", "", "t", 1L));
+            p["muted"] = many;
+            gs = SignedPhone(p);
+            Assert.That(((List<object>)gs.Profile["muted"]).Count, Is.EqualTo(GameState.MAX_MUTED));
+
+            foreach (object junk in new object[] { "text", 5L, null, new GDict(), new List<object>(), new List<object> { 7L, "zz" } })
+            {
+                p["muted"] = junk;
+                gs = SignedPhone(p);
+                Assert.That(gs.ProfileVerified && !gs.Profile.Has("muted"), Is.True, GodotJson.Stringify(junk) + ": nobody is muted");
+                Assert.That(gs.IsMuted(a), Is.False);
+                gs.Mute(a, "A");
+                Assert.That(gs.IsMuted(a), Is.True);
+            }
+        }
+
+        /// A phone whose profile.json is `p`, signed; read as the game's start reads it.
+        static GameState SignedPhone(GDict p)
+        {
+            CarryOver.ResetForTests();
+            var files = new MemoryFiles();
+            Assert.That(GameState.WriteJson(files, Path0, TestGuard(null).SignDict(p)), Is.True);
+            return Loaded(files, TestGuard(null), null);
         }
 
         [Test]
@@ -413,7 +521,7 @@ namespace WolfArena.Save.Tests
                     if (verified)
                     {
                         Assert.That(shared, Is.SameAs(gs.Profile), name + ": the profile itself");
-                        GuardDictTests.AssertTyped(shared, godot["value"], godot["types"], name);
+                        GuardDictTests.AssertTyped(AsGodotKeepsIt(shared), godot["value"], godot["types"], name);
                         continue;
                     }
                     Assert.That((bool)c["godot_saved_over"], name + ": Godot kept only the name");
@@ -695,6 +803,31 @@ namespace WolfArena.Save.Tests
         }
 
         internal static FakeClock Clock() => new FakeClock { UnixTime = 1780000000.5 };
+
+        /// game.gd MAX_BLOCKED (Goldens/Save/game_constants.json): the blocks a Godot profile holds at most.
+        internal static int GodotBlocks => (int)(long)((GoldenObject)((GoldenObject)((GoldenObject)GoldenJson.Load("Save",
+            "game_constants.json"))["constants"])["MAX_BLOCKED"])["value"];
+
+        /// A profile of this game as the Godot game keeps it: the first of its blocks, as many as Godot keeps (this game keeps
+        /// GameState.MAX_BLOCKED), and not the key only this game has ("muted"). Any other profile is itself.
+        internal static GDict AsGodotKeepsIt(GDict profile)
+        {
+            GDict kept = profile.Duplicate();
+            kept.Erase("muted");
+            if (kept.Get("blocked") is List<object> all && all.Count > GodotBlocks)
+                kept["blocked"] = all.GetRange(0, GodotBlocks);
+            return kept;
+        }
+
+        /// The bytes of a saved profile with only what the Godot game keeps of it, signed and written again.
+        static byte[] SavedAsGodotKeepsIt(byte[] saved)
+        {
+            GDict check = TestGuard(null).VerifyDict((GDict)GodotJson.ParseString(new UTF8Encoding(false).GetString(saved)));
+            Assert.That(check["ok"], Is.EqualTo(true), "the save verifies");
+            var files = new MemoryFiles();
+            Assert.That(GameState.WriteJson(files, Path0, TestGuard(null).SignDict(AsGodotKeepsIt((GDict)check["data"]))), Is.True);
+            return files.Files[Path0];
+        }
 
         /// A player id as make_save.gd makes them: the first 32 characters of the seed's SHA-256 (hex).
         internal static string Id(string seed) => GStr.Left(GStr.Sha256Text(seed), 32);

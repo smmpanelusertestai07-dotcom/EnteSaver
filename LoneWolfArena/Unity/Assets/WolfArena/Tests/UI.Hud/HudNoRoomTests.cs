@@ -2,7 +2,8 @@
 // no room for (player.toggle_crouch / toggle_prone false: Fighter.set_stance refused it), a JUMP from prone or a crouch
 // that found no room to stand up (the player's stance_refused) and SPRINT from a crouch or prone without head room each
 // show "NO ROOM" in the middle of the screen (hud.gd _no_room: show_center("NO ROOM", 0.9, Color(1.0, 0.82, 0.22), 48)),
-// and the refused SPRINT does not run. Scripted fingers on a 1280 x 720 canvas with the default layout, as HudTouchTests.
+// and the refused SPRINT does not run; Unity only: never in the place of another message there. Scripted fingers on a
+// 1280 x 720 canvas with the default layout, as HudTouchTests.
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
@@ -124,6 +125,35 @@ namespace WolfArena.UI.Hud.Tests
             AssertNoRoom("SPRINT refused");
             Frame();
             Assert.That(player.Move, Is.EqualTo(Vector2.zero), "it does not run on its own");
+        }
+
+        /// ZONE SHRINKING, a player's LEFT, the training's opening: what the match says in the middle stays its time.
+        [Test]
+        public void AnotherMessageInTheMiddleStaysAndNoRoomWaits()
+        {
+            player.RoomForStance = false;
+            foreach (string button in new[] { "crouch", "prone", "sprint", "jump" })
+            {
+                hud.ShowCenter("ZONE SHRINKING", 1.6f, Color.cyan, 64);
+                player.StanceNow = button == "sprint" ? 1 : button == "jump" ? 2 : 0;
+                Tap(CenterOf(button));
+                if (button == "jump")
+                    player.RefuseStance();
+                Assert.That(hud.Center.Text, Is.EqualTo("ZONE SHRINKING"), button);
+                Assert.That((hud.Center.Size, hud.Center.Col), Is.EqualTo((64, Color.cyan)), button);
+                Assert.That(hud.Center.T, Is.EqualTo(1.6 - 2.0 * Frame60).Within(1e-3), button + ": its own time runs on");
+            }
+            while (hud.Center.T > 0.0)
+                Frame();
+            player.StanceNow = 0;
+            Tap(CenterOf("crouch"));
+            AssertNoRoom("the message over, a refusal is told again");
+            for (int i = 0; i < 20; i++)
+                Frame();
+            Tap(CenterOf("crouch"));
+            Assert.That(hud.Center.T, Is.EqualTo(0.9).Within(2.5 * Frame60), "and the next one keeps the word up");
+            hud.ShowCenter("WOLF LEFT", 2f, Color.white, 64);
+            Assert.That(hud.Center.Text, Is.EqualTo("WOLF LEFT"), "the match's own word still takes its place");
         }
 
         [Test]

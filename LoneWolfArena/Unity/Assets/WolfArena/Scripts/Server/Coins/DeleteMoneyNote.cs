@@ -16,22 +16,28 @@ namespace WolfArena.Server
         public const string MONEY_SAVE = "Save the code first.";
         public const string MONEY_NO_CODE = "Make sure you have it written down.";
         public const string MONEY_WITHDRAW = "You can also withdraw your diamonds first (COINS, WITHDRAW).";
-        /// Godot's ends in "It is never sent anywhere.": RESTORE COINS sends it to the game's server.
-        public const string CODE_TEXT = "Write this code down. RESTORE COINS on a new phone or after a reinstall takes it and brings your "
-            + "coins and diamonds back. Show it to nobody: whoever has it can take them.";
+        /// Godot's ends in "It is never sent anywhere.": RESTORE COINS sends it to the game's server. It names no diamonds (Godot's
+        /// does): it also shows while no money part does (gap_doors.txt).
+        public const string CODE_TEXT = "Write this code down. RESTORE COINS on a new phone or after a reinstall takes it and brings back "
+            + "what you have on the game's server. Show it to nobody: whoever has it can take it all. " + CoinsTexts.NEVER_ASKED;
+        /// Not in Godot, which says nothing then (gap_doors.txt): the coins went to another phone (RESTORE COINS there).
+        public static readonly string MONEY_MOVED = GStr.Format("The coins of this player are on another phone. Not you? Do not delete: write to us first (%s).",
+            GStr.ToLower(CoinsTexts.CONTACT));
 
         /// money_now: DELETE MY DATA's word on the money now (Note over the game's server's wallets): none when this
-        /// phone has no player ID (`myId` "": Game.cloud's) or the server holds no account for it (ServerApi.Full), or a
-        /// restore moved its coins to another phone (Closed, not AccountBlocked); with the wallets not known, coins and
+        /// phone has no player ID (`myId` "": Game.cloud's) or the server holds no account for it (ServerApi.NoAccount); once a
+        /// restore moved its coins to another phone (Closed, not AccountBlocked) MONEY_MOVED; with the wallets not known, coins and
         /// diamonds in general. WITHDRAW first only while it is open and the account is not blocked. `codeKept`: this
         /// account's recovery code is still kept on this phone (ServerApi.KeptRecovery). No server (none registered):
-        /// no account, no word.
+        /// no account, no word. While no money part shows (not in Godot: CoinsTexts.Said) it speaks of the coins alone.
         public static string Now(ServerApi server, string myId, bool codeKept)
         {
-            if (server == null || string.IsNullOrEmpty(myId) || server.Full || (server.Closed && !server.AccountBlocked))
+            if (server == null || string.IsNullOrEmpty(myId) || server.NoAccount)
                 return "";
-            return Note(server.WalletsKnown(), server.DepositCoins, server.WinCoins, codeKept,
-                server.ClosedWhy("withdraw") == "" && !server.Closed);
+            if (server.Closed && !server.AccountBlocked)
+                return MONEY_MOVED;
+            return CoinsTexts.Said(server, Note(server.WalletsKnown(), server.DepositCoins, server.WinCoins, codeKept,
+                server.ClosedWhy("withdraw") == "" && !server.Closed));
         }
 
         /// money_note: what DELETE MY DATA says about coins (the DEPOSIT wallet) and diamonds (WINNING), "" when the

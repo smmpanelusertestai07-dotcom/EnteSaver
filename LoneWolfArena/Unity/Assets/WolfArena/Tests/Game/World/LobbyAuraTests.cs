@@ -452,37 +452,44 @@ namespace WolfArena.Game.Tests.World
             Assert.That(Resources.Load<Texture2D>("Art/Aura/aura_wolf").format, Is.EqualTo(TextureFormat.R8));
         }
 
-        /// <summary>The spirit wolf as tools/media/make_aura.py draws it (_wolf_art): a translucent spirit (dim on
-        /// average), clear of the quad's edges (no mipmap bleed), facing right with its eye white-hot, the jaw open (the
-        /// mouth dim under a lit snout), its ears up, its neck fading into the body's fire at the bottom.</summary>
+        /// <summary>The light behind his left shoulder as Tools/look/make_pictures.py draws it (wave_of_light): a translucent
+        /// wave (dim on average), clear of the quad's edges (no mipmap bleed). Measured where it stands beside him, in metres
+        /// (his left is the viewer's right): it rises behind the shoulder and breaks outward above it, a bright crest over a
+        /// dark hollow; nothing of it lies before his face, and it fades into the body's fire at the bottom.</summary>
         [Test]
-        public void TheWolfIsATranslucentSpiritFacingRight()
+        public void TheWaveBreaksAboveHisShoulderAndLeavesHisFaceClear()
         {
             Pic img = Pic.Load(ArtFolder + "aura_wolf.png");
-            Assert.That((img.W, img.H), Is.EqualTo((512, 512)), "the wolf's art: 512 x 512");
-            double sum = 0.0, bottom = 0.0, middle = 0.0;
-            for (int y = 0; y < 512; y += 2)
-                for (int x = 0; x < 512; x += 2)
-                {
-                    double lum = img.Lum(x, y);
-                    sum += lum;
-                    if (y >= 490)
-                        bottom += lum;
-                    else if (y >= 200 && y < 300)
-                        middle += lum;
-                }
-            double mean = sum / (256.0 * 256.0);
-            double ring = 0.0;
+            Assert.That((img.W, img.H), Is.EqualTo((512, 512)), "the wave's art: 512 x 512");
+            AuraLayer l = Layer(LobbyAura.WolfName);
+            double left = l.Centre.x - l.Size.x * 0.5, right = left + l.Size.x, top = l.Centre.y + l.Size.y * 0.5, foot = top - l.Size.y;
+            // a box beside him (x to his left from his middle, y up from the floor): how bright on average, and its brightest
+            (double mean, double most) Box(double x0, double x1, double y0, double y1)
+            {
+                int u0 = (int)Math.Round((x0 - left) / l.Size.x * 512), u1 = (int)Math.Round((x1 - left) / l.Size.x * 512);
+                int v0 = (int)Math.Round((top - y1) / l.Size.y * 512), v1 = (int)Math.Round((top - y0) / l.Size.y * 512);
+                double sum = 0.0, most = 0.0;
+                for (int y = v0; y < v1; y++)
+                    for (int x = u0; x < u1; x++)
+                    {
+                        double lum = img.Lum(x, y);
+                        sum += lum;
+                        most = Math.Max(most, lum);
+                    }
+                return (sum / ((u1 - u0) * (double)(v1 - v0)), most);
+            }
+            double mean = Box(left, right, foot, top).mean, ring = 0.0;
             for (int i = 0; i < 512; i++)
                 foreach (int j in new[] { 0, 1, 510, 511 })
                     ring = Math.Max(ring, Math.Max(img.Lum(i, j), img.Lum(j, i)));
-            Assert.That(mean > 0.1 && mean < 0.35, Is.True, $"the wolf is translucent (mean {mean:F2})");
-            Assert.That(ring, Is.LessThan(0.1), "the wolf keeps clear of the quad's edges");
-            Assert.That(img.Px(0.595, 0.425), Is.GreaterThan(0.95), "its eye is white-hot");
-            Assert.That(img.Px(0.68, 0.645) < 0.3 && img.Px(0.78, 0.50) > 0.5, Is.True, "its jaw is open under a lit snout");
-            Assert.That(img.Px(0.95, 0.58), Is.LessThan(0.05), "it faces right, the nose clear of the edge");
-            Assert.That(img.Px(0.31, 0.09) > 0.4 && img.Px(0.597, 0.12) > 0.4, Is.True, "its two ears stand up");
-            Assert.That(bottom / (256.0 * 11.0), Is.LessThan(0.25 * middle / (256.0 * 50.0)), "its neck fades into fire at the bottom");
+            Assert.That(mean > 0.1 && mean < 0.35, Is.True, $"the wave is translucent (mean {mean:F2})");
+            Assert.That(ring, Is.LessThan(0.1), "it keeps clear of the quad's edges");
+            Assert.That(Box(left, 0.09, 1.50, 1.78).most, Is.LessThan(0.1), "nothing before his face");
+            Assert.That(Box(0.14, 0.31, 1.39, 1.53).mean, Is.GreaterThan(0.2), "it rises behind his shoulder");
+            double crest = Box(0.30, 0.55, 1.67, 1.84).mean, hollow = Box(0.38, 0.45, 1.50, 1.61).mean;
+            Assert.That(crest > 0.4 && hollow < 0.1, Is.True, $"a bright crest breaks over a dark hollow ({crest:F2}, {hollow:F2})");
+            Assert.That(Box(right - 0.03, right, foot, top).mean, Is.LessThan(0.02), "its spray ends before the quad does: no straight cut");
+            Assert.That(Box(left, right, foot, foot + 0.03).mean, Is.LessThan(0.25 * Box(left, right, 1.505, 1.64).mean), "it fades out at the bottom");
         }
 
         /// <summary>The fire round the hero as tools/media/make_aura.py draws it (_flames_art) on its quad (LAYERS'
@@ -723,9 +730,6 @@ namespace WolfArena.Game.Tests.World
                 int i = y * W + x;
                 return (byte)((r[i] + g[i] + b[i]) / 3) / 255f;
             }
-
-            /// <summary>_px(img, u, v) on the grey picture.</summary>
-            public double Px(double u, double v) => Lum((int)(u * W), (int)(v * H));
         }
     }
 }

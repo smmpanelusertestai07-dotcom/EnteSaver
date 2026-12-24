@@ -296,9 +296,11 @@ namespace WolfArena.Net.Protocol.Tests.Relay
     }
 
     /// The Server autoload as Cloud reads it (ServerApi: hello_ok, closed, account_blocked, full, server_offset), set
-    /// by the test; Hellos counts the hellos Cloud asked for (Server.hello()).
-    internal sealed class FakeServerLink : IServerLink
+    /// by the test; Hellos counts the hellos Cloud asked for (Server.hello()); Why: why no account was made (NoAccountLine).
+    internal sealed class FakeServerLink : IServerLink, INoAccountWhy
     {
+        public string Why = "";
+        public string NoAccountLine() => Why;
         public bool HelloOk { get; set; }
         public bool Closed { get; set; }
         public bool AccountBlocked { get; set; }

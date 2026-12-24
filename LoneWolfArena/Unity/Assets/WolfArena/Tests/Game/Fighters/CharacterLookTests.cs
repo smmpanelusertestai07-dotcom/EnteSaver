@@ -1,7 +1,8 @@
 // Chars lane, EditMode: what a character model wears (CharacterModel.Look.cs): an outfit of character.glb baked into one
 // mesh on the rig, made once per bundle and shared by every model wearing it, its surfaces made by _fix_materials' rules,
-// the enemy outline's hull its last submesh (the skin and outfit triangles); the bodies' maps imported as the Godot
-// game imports them (CharacterImport); and the two shaders compiling for the phone (uwrun's Editor has no GPU).
+// the enemy outline's hull its last submesh (the skin and outfit triangles); no hand of any look tied to the body or the
+// legs; the bodies' maps imported as the Godot game imports them (CharacterImport); and the two shaders compiling for the
+// phone (uwrun's Editor has no GPU).
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -52,6 +53,31 @@ namespace WolfArena.Game.Tests
                     return m;
             Assert.Fail("no material " + name + " among " + string.Join(", ", Array.ConvertAll(mats, x => x.name)));
             return null;
+        }
+
+        /// A gun shows its own colours and is metal in part: bare metal all over has nothing that a match's light falls on, and all
+        /// thirteen guns were black shapes. What a GLB says without a picture of its metal (a frag's steel) stays as it is.
+        [Test]
+        public void AGunHasItsColoursAndIsMetalInPart()
+        {
+            GameObject[] guns = Resources.LoadAll<GameObject>("Art/weapons");
+            Assert.That(guns.Length, Is.EqualTo(13));
+            foreach (GameObject src in guns)
+            {
+                GameObject gun = Object.Instantiate(src, parent.transform);
+                Renderer[] parts = gun.GetComponentsInChildren<Renderer>(true);
+                Assert.That(parts, Is.Not.Empty, src.name);
+                foreach (Renderer r in parts)
+                {
+                    CharacterModel.OwnMaterials(r);
+                    foreach (Material m in r.sharedMaterials)
+                    {
+                        Assert.That(m.GetTexture("_BaseMap"), Is.Not.Null, src.name + ": its colours");
+                        Assert.That(m.GetFloat("_Metallic"), Is.EqualTo(CharacterModel.GUN_METALLIC).Within(1e-6f), src.name);
+                        Assert.That(m.GetFloat("_Roughness"), Is.EqualTo(CharacterModel.GUN_ROUGHNESS).Within(1e-6f), src.name);
+                    }
+                }
+            }
         }
 
         [Test]
@@ -296,6 +322,42 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void NoHandIsTiedToTheBodyOrTheLegs()
+        {
+            // a point of a glove that follows the hip a little stays behind when the arm goes up: a long spike at the wrist
+            // in the winner's cheer
+            string[] trunk = { "root", "pelvis", "spine_", "neck_", "head", "thigh_", "calf_", "foot_", "ball_" };
+            string[] hand = { "hand_", "thumb_", "index_", "middle_", "ring_", "pinky_" };
+            foreach (string id in CharacterModel.BundleIds)
+            {
+                SkinnedMeshRenderer r = Make(id).BodyRenderer;
+                bool[] ofTrunk = Array.ConvertAll(r.bones, b => Starts(b.name, trunk)), ofHand = Array.ConvertAll(r.bones, b => Starts(b.name, hand));
+                Unity.Collections.NativeArray<byte> per = r.sharedMesh.GetBonesPerVertex();
+                Unity.Collections.NativeArray<BoneWeight1> weights = r.sharedMesh.GetAllBoneWeights();
+                int at = 0, hands = 0, tied = 0;
+                for (int v = 0; v < per.Length; v++)
+                {
+                    float h = 0f, t = 0f;
+                    for (int k = 0; k < per[v]; k++, at++)
+                    {
+                        BoneWeight1 w = weights[at];
+                        h += ofHand[w.boneIndex] ? w.weight : 0f;
+                        t += ofTrunk[w.boneIndex] ? w.weight : 0f;
+                    }
+                    if (h < 0.1f)
+                        continue;
+                    hands++;
+                    if (t > 0.05f)
+                        tied++;
+                }
+                Assert.That(hands, Is.GreaterThan(500), id + ": points of the hands");
+                Assert.That(tied, Is.EqualTo(0), id + ": points of the hands that follow the body or a leg");
+            }
+        }
+
+        static bool Starts(string bone, string[] names) => Array.Exists(names, n => bone.StartsWith(n, StringComparison.Ordinal));
+
+        [Test]
         public void TheBodiesMapsAreImportedAsTheGodotGameImportsThem()
         {
             const string dir = CharacterImportFolder;
@@ -333,7 +395,7 @@ namespace WolfArena.Game.Tests
             {
                 Array.Empty<string>(),
                 new[] { "_MAIN_LIGHT_SHADOWS_CASCADE", "_SHADOWS_SOFT_MEDIUM", "_ADDITIONAL_LIGHTS" },
-                new[] { "_MAIN_LIGHT_SHADOWS", "_SHADOWS_SOFT", "_CASTING_PUNCTUAL_LIGHT_SHADOW" },
+                new[] { "_MAIN_LIGHT_SHADOWS", "_SHADOWS_SOFT", "_CASTING_PUNCTUAL_LIGHT_SHADOW", MapMaterials.CUT_OUT },
             };
             var problems = new List<string>();
             int compiled = 0;

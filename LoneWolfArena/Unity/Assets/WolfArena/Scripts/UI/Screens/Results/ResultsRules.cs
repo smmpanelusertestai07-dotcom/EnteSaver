@@ -25,9 +25,6 @@ namespace WolfArena.UI
         public const int GUEST_GRACE_MS = 2500;
         public const int REMATCH_GREY_MS = 5000;
 
-        /// <summary>SlotPanel.TEAM_NAMES: a custom room's two sides.</summary>
-        public static readonly string[] TEAM_NAMES = { "BLUE", "ORANGE" };
-
         public static readonly string[] SIDE_NAMES =
         {
             "IRON WOLVES", "RED FANGS", "STORM RIDERS", "MIDNIGHT FOXES", "STEEL JACKALS", "ASH RAVENS",
@@ -149,14 +146,6 @@ namespace WolfArena.UI
         /// other's] of the match's `pair`.</summary>
         public static string[] OwnFirst(string[] pair, int side) => new[] { pair[side], pair[1 - side] };
 
-        /// <summary>room_sides(team, team_match, swap): a custom room's match names its sides BLUE and ORANGE.</summary>
-        public static string[] RoomSides(long team, GDict teamMatch, bool swap)
-        {
-            if ((teamMatch == null || teamMatch.IsEmpty()) && (team == 0 || team == 1))
-                return new[] { TEAM_NAMES[team], TEAM_NAMES[1 - team] };
-            return SidesFor(TEAM_NAMES, teamMatch, swap);
-        }
-
         public static string Kda(long kills, long deaths, long assists) => kills + "/" + deaths + "/" + assists;
 
         /// <summary>value_name(column): "K/D/A" -> Value_KDA, "HP LEFT" -> Value_HP_LEFT.</summary>
@@ -173,6 +162,10 @@ namespace WolfArena.UI
             string n = GMath.Roundi(x).ToString(System.Globalization.CultureInfo.InvariantCulture);
             return fmt == "%d%%" ? n + "%" : n;
         }
+
+        /// <summary>The ACCURACY of a scoreboard row that is not the player's own: "-" where nobody told this phone (no key: the match
+        /// server's RESULT has nobody's shots).</summary>
+        public static string Accuracy(GDict row) => row.Has("accuracy") ? Fmt(GV.Float(row["accuracy"]), "%d%%") : "-";
 
         /// <summary>won_line(text): a prize won ("+80 DIAMONDS WON").</summary>
         public static bool WonLine(string text) => text != null && text.StartsWith("+", StringComparison.Ordinal) && text.EndsWith(" WON", StringComparison.Ordinal);

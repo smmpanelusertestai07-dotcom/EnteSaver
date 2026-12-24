@@ -126,17 +126,24 @@ namespace WolfArena.Game.Tests
                 what + ": " + actual.ToString("F5") + ", expected " + expected.ToString("F5"));
         }
 
-        /// <summary>autoload/audio.gd as the fighters call it: each call as "Name sound volume_db".</summary>
+        /// <summary>
+        /// autoload/audio.gd as the fighters call it: each call as "Name sound volume_db", the placed ones' places (Godot
+        /// space) and reach too.
+        /// </summary>
         protected sealed class SoundLog : IAudio
         {
             public readonly List<string> Calls = new List<string>();
+            public readonly List<(string Name, GVec3 At, double Reach)> Placed = new List<(string, GVec3, double)>();
 
             static string Db(double db) => db.ToString(CultureInfo.InvariantCulture);
 
             public void Play(string soundName, double volumeDb = 0.0, double pitch = 1.0) => Calls.Add("Play " + soundName + " " + Db(volumeDb));
 
-            public void PlayAt(string soundName, GVec3 godotPos, double volumeDb = 0.0, double pitch = 1.0, double maxDistance = 90.0) =>
+            public void PlayAt(string soundName, GVec3 godotPos, double volumeDb = 0.0, double pitch = 1.0, double maxDistance = 90.0)
+            {
                 Calls.Add("PlayAt " + soundName + " " + Db(volumeDb));
+                Placed.Add((soundName, godotPos, maxDistance));
+            }
 
             public void PlayMusic(string soundName, double volumeDb = -3.0) => Calls.Add("PlayMusic " + soundName);
             public void StopMusic() => Calls.Add("StopMusic");

@@ -10,6 +10,7 @@
 // (ReportHooks.CanReport), the REPORT sheet over the card, "card", or "history" with the match's time when the card came
 // from a HISTORY row; Android back closes the sheet first.
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
@@ -622,7 +623,7 @@ namespace WolfArena.UI
                 var tile = new Rect(0f, 0f, w, w);
                 canvas.DrawRect(tile, new Color(0.075f, 0.075f, 0.085f, 0.95f));
                 SocialKit.DrawAvatar(canvas, art, new Rect(4f, 4f, w - 8f, w - 8f));
-                if (GV.Str(Game.Profile.Get("avatar", "")) == avatar)
+                if (GameState.ShownAvatar(GV.Str(Game.Profile.Get("avatar", ""))) == avatar)
                 {
                     canvas.DrawRect(new Rect(new Vector2(1.5f, 1.5f), tile.size - new Vector2(3f, 3f)), UiKit.ACCENT, false, 3f);
                     UiKit.DrawTickCorner(canvas, tile.size, 26f);
@@ -653,7 +654,7 @@ namespace WolfArena.UI
         void PaintPicked(UiButton b)
         {
             if (UiKit.Child(b, "AvatarName") is Label l)
-                l.style.color = b.name == "Avatar_" + GV.Str(Game.Profile.Get("avatar", "")) ? UiKit.TEXT : UiKit.TEXT_DIM;
+                l.style.color = b.name == "Avatar_" + GameState.ShownAvatar(GV.Str(Game.Profile.Get("avatar", ""))) ? UiKit.TEXT : UiKit.TEXT_DIM;
         }
 
         /// <summary>_after_card_change: a banner or picture was picked: the pickers, the name card and the lobby's player
@@ -678,41 +679,65 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- BLOCKED
 
+        /// <summary>The blocked players, then [Unity only: Godot forgets a mute at its end] the muted ones.</summary>
         void FillBlocked()
         {
-            var blocked = SocialTexts.Items(Game.Profile, "blocked");
             blockedShown = BlockedKey();
+            var blocked = SocialTexts.Items(Game.Profile, "blocked");
             list.AddChild(HeadRow("BLOCKED PLAYERS", GStr.Format("%d OF %d", blocked.Count, GameState.MAX_BLOCKED)));
             list.AddChild(SocialKit.Wrapped(SocialTexts.BLOCKED_NOTE, 16, UiKit.TEXT_DIM, "semi", 300f));
             if (blocked.Count == 0)
-            {
                 list.AddChild(EmptyPlate("BlockedEmpty", SocialTexts.NO_BLOCKED, SocialTexts.NO_BLOCKED_TEXT));
-                return;
-            }
-            for (int i = blocked.Count - 1; i >= 0; i--)          // the latest block first
+            ListPlayers(blocked, "BlockedRow_", "UNBLOCK", "Unblock_", AskUnblockListed);
+
+            var muted = SocialTexts.Items(Game.Profile, "muted");
+            list.AddChild(HeadRow("MUTED PLAYERS", GStr.Format("%d OF %d", muted.Count, GameState.MAX_MUTED)));
+            list.AddChild(SocialKit.Wrapped(SocialTexts.MUTED_NOTE, 16, UiKit.TEXT_DIM, "semi", 300f));
+            if (muted.Count == 0)
+                list.AddChild(EmptyPlate("MutedEmpty", SocialTexts.NO_MUTED, SocialTexts.NO_MUTED_TEXT));
+            ListPlayers(muted, "MutedRow_", "UNMUTE", "Unmute_", (id, who) =>
             {
-                string id = blocked[i] is GDict e ? GV.Str(e.Get("id", "")) : "";
+                VoiceButtons.Voice.SetMuted(id, false);
+                ShowTab("blocked", true);
+            });
+        }
+
+        /// <summary>A row for each of `players`, the latest first: their name, which opens their card, and `button`, which
+        /// lifts it (`lift`: the id and the label).</summary>
+        void ListPlayers(IList players, string rowName, string button, string buttonName, Action<string, string> lift)
+        {
+            for (int i = players.Count - 1; i >= 0; i--)
+            {
+                var e = players[i] as GDict;
+                string id = e != null ? GV.Str(e.Get("id", "")) : "";
                 string code = SocialTexts.FriendCode(id);
                 var row = SocialKit.HBox(12);
-                row.name = "BlockedRow_" + code;
-                string label = SocialTexts.WhoLabel(id, Game, Link);
+                row.name = rowName + code;
+                string label = SocialTexts.WhoLabel(id, Game, Link, e);
                 var nb = SocialKit.PlayerButton(id, label);
                 nb.Pressed += () => OpenPlayer(id, "");
                 row.AddChild(nb);
-                var un = UiKit.Button("UNBLOCK", 19, "light", new Vector2(170f, 56f));
-                un.name = "Unblock_" + code;
-                un.Pressed += () => AskUnblockListed(id, label);
+                var un = UiKit.Button(button, 19, "light", new Vector2(170f, 56f));
+                un.name = buttonName + code;
+                un.Pressed += () => lift(id, label);
                 row.AddChild(un);
                 list.AddChild(row);
             }
         }
 
-        /// <summary>_blocked_key: what BLOCKED shows, in one string: the blocks and the names known for them.</summary>
+        /// <summary>_blocked_key: what BLOCKED shows, in one string: the blocks and mutes, and the names known for them.</summary>
         string BlockedKey()
         {
             var parts = new List<string>();
-            foreach (object o in SocialTexts.Items(Game.Profile, "blocked"))
-                parts.Add(SocialTexts.WhoLabel(o is GDict e ? GV.Str(e.Get("id", "")) : "", Game, Link));
+            foreach (string k in new[] { "blocked", "muted" })
+            {
+                foreach (object o in SocialTexts.Items(Game.Profile, k))
+                {
+                    var e = o as GDict;
+                    parts.Add(SocialTexts.WhoLabel(e != null ? GV.Str(e.Get("id", "")) : "", Game, Link, e));
+                }
+                parts.Add(k);
+            }
             return string.Join("|", parts);
         }
 
@@ -808,7 +833,8 @@ namespace WolfArena.UI
             since.name = "CardSince";
             v.AddChild(since);
             cardBox.AddChild(UiKit.Spacer(10f));
-            cardBox.AddChild(SocialKit.Wrapped("Other players see this name card. Your career and history stay on this phone.", 15,
+            // (Godot says that the career stays on this phone: Tools/ported_from/gap_social.txt)
+            cardBox.AddChild(SocialKit.Wrapped("Other players see this name card, and your career unless you turn SHOW MY CAREER off.", 15,
                 UiKit.TEXT_DIM, "semi", cardW));
         }
 
@@ -1002,7 +1028,7 @@ namespace WolfArena.UI
                 head.Add(bar);
                 return head;
             }
-            foreach (var (word, bg, fg, on) in new[] { ("FRIEND", UiKit.ACCENT, UiKit.INK, friend), ("BLOCKED", UiKit.BAD, UiKit.TEXT, blocked) })
+            foreach (var (word, bg, fg, on) in new[] { ("FRIEND", UiKit.ACCENT, UiKit.INK, friend), ("BLOCKED", UiKit.DANGER_FILL, UiKit.TEXT, blocked) })
             {
                 if (!on)
                     continue;

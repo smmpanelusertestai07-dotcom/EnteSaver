@@ -68,7 +68,7 @@ namespace WolfArena.UI.Tests
             Assert.That(Text("TeamTimer"), Is.EqualTo("0:00"));
             Assert.That(Text("TeamFill"), Is.EqualTo("BOTS IN 0:03"));
             Assert.That(Text("TeamNote"), Is.EqualTo(
-                "A random player who pressed START in LONE WOLF DUO too: each of you leads a bot. Nobody found in time: your team plays against bots."));
+                "A random player who pressed PLAY in LONE WOLF DUO too: each of you leads a bot. Nobody found in time: your team plays against bots."));
             Assert.That(Caption(CancelButton), Is.EqualTo("CANCEL"));
             Assert.That(p.Searching, Is.True);
             Assert.That(desk.Last.Get("mode"), Is.EqualTo((long)MatchMode.Duo));

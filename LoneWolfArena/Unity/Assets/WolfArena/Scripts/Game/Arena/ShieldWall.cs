@@ -147,6 +147,7 @@ namespace WolfArena.Game
             var wall = go.AddComponent<ShieldWall>();
             wall.Ready(world, at, fwd);
             wall.Announce();
+            FrameMarks.Set(FrameMarks.Wall);
             return wall;
         }
 

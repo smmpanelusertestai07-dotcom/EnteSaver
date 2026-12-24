@@ -8,12 +8,14 @@
 //    (not as Godot: there the popup stayed, with a yellow ACCEPT that did nothing any more).
 //  - GROUP CODE (OpenPad): a keypad for a friend's Cloud.CODE_LEN-digit group code: light grey keys CodeKey_<0-9>,
 //    CodeKeyBack (yellow), CodeKeyGo (the yellow tick: Cloud.join_group_code) and CodeKeyPaste above them; the line under
-//    it follows Cloud.code_state and the pad closes once the join it started let this player in.
+//    it follows Cloud.code_state and the pad closes once the join it started let this player in. Not in Godot (Tools/
+//    ported_from/gap_away.txt): a join that nobody answers goes on for minutes, so the line says why that may be, CodePadCancel
+//    ends it, and so does closing the pad.
 //  - the leader: a player typed this group's code while JOIN BY CODE is off (Cloud.code_asked): a notice at the top
 //    "<NAME> WANTS TO JOIN" with ACCEPT and DECLINE for Cloud.CODE_ASK_WAIT_MS (no answer: no); an ACCEPT that cannot let
 //    them in any more says why (COULD NOT LET <NAME> IN).
 // Node names: GroupInvitePopup (GroupInviteText, GroupInviteBlock, DeclineButton, AcceptButton), CodePad (CodePadShown,
-// CodeKeyPaste, CodeKey_<n>, CodeKeyBack, CodeKeyGo, CodePadState), AskLayer (AskToast: AskText, AskAccept, AskDecline).
+// CodeKeyPaste, CodePadCancel, CodeKey_<n>, CodeKeyBack, CodeKeyGo, CodePadState), AskLayer (AskToast: AskText, AskAccept, AskDecline).
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -22,6 +24,7 @@ using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
@@ -34,6 +37,7 @@ namespace WolfArena.UI
         readonly SocialLobby s;
         Label padShown;
         Label padState;
+        UiButton padCancel;
         string padDigits = "";
         bool padAsked;
         bool listening;
@@ -226,6 +230,13 @@ namespace WolfArena.UI
             return SocialTeam.CodeStateText(state);
         }
 
+        /// <summary>The keypad's line while nobody has answered for a while (Cloud.CodeQuiet).</summary>
+        public const string PAD_QUIET = RoomTexts.CODE_QUIET + "\n" + RoomTexts.JOIN_QUIET_CODE;
+
+        /// <summary>The keypad's line before a code is asked for.</summary>
+        string PadHint() => Link.InGroup() ? "EXIT YOUR GROUP FIRST: a code joins another group."
+            : GStr.Format("Enter a friend's %d-digit GROUP CODE (with their JOIN BY CODE off, they are asked).", Cloud.CODE_LEN);
+
         /// <summary>The keypad's digits now (tests).</summary>
         public string PadDigits => padDigits;
 
@@ -244,11 +255,18 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(padShown, new Vector2(440f, 56f));
             UiKit.SetLabelStyle(padShown, UiKit.Box(new Color(0f, 0f, 0f, 0.5f), 0, 0, Color.clear, 8f));
             v.AddChild(padShown);
+            var over = SocialKit.HBox(8);           // (PASTE, and CANCEL beside it while a join goes on)
+            UiLayout.SetSizeFlagsHorizontal(over, UiLayout.SIZE_SHRINK_CENTER);
+            v.AddChild(over);
             var paste = UiKit.Button("PASTE", 15, "dark", new Vector2(140f, 44f));
             paste.name = "CodeKeyPaste";
-            UiLayout.SetSizeFlagsHorizontal(paste, UiLayout.SIZE_SHRINK_CENTER);
             paste.Pressed += () => PadKey("PASTE");
-            v.AddChild(paste);
+            over.AddChild(paste);
+            padCancel = UiKit.Button("CANCEL", 15, "light", new Vector2(140f, 44f));
+            padCancel.name = "CodePadCancel";
+            padCancel.Pressed += CancelPad;
+            UiLayout.SetVisible(padCancel, false);
+            over.AddChild(padCancel);
             // Light grey digit keys, the yellow back key and the yellow tick (JOIN) as the 12th key.
             var grid = new UiGrid { Columns = 3, HSeparation = 8, VSeparation = 8 };
             UiLayout.SetSizeFlagsHorizontal(grid, UiLayout.SIZE_SHRINK_CENTER);
@@ -278,9 +296,7 @@ namespace WolfArena.UI
                 grid.Add(b);
             }
             // (in a group already the code cannot be used: said at once, and the pad stays open)
-            padState = SocialKit.Wrapped(Link.InGroup() ? "EXIT YOUR GROUP FIRST: a code joins another group."
-                : GStr.Format("Enter a friend's %d-digit GROUP CODE (with their JOIN BY CODE off, they are asked).", Cloud.CODE_LEN),
-                16, UiKit.TEXT_DIM, "semi", 440f);
+            padState = SocialKit.Wrapped(PadHint(), 16, UiKit.TEXT_DIM, "semi", 440f);
             padState.name = "CodePadState";
             v.AddChild(padState);
             ShowPad();
@@ -308,6 +324,16 @@ namespace WolfArena.UI
             ShowPad();
         }
 
+        /// <summary>CANCEL: the join that goes on ends, and the pad waits for a code again.</summary>
+        void CancelPad()
+        {
+            Link.CancelGroupCode();
+            padAsked = false;
+            UiLayout.SetVisible(padCancel, false);
+            if (padState != null)
+                padState.text = PadHint();
+        }
+
         void ShowPad()
         {
             if (padShown != null && Alive(padShown))
@@ -315,7 +341,8 @@ namespace WolfArena.UI
         }
 
         /// <summary>_follow_pad: every frame while the keypad is open: it closes once the join this pad started let the
-        /// player in, and its line follows Cloud.code_state.</summary>
+        /// player in, and its line follows Cloud.code_state. Closed by the player, it takes a join along that nobody has answered:
+        /// that one would go on for minutes, and put him into the team while he does something else.</summary>
         void FollowPad()
         {
             if (padState == null)
@@ -323,6 +350,8 @@ namespace WolfArena.UI
             if (!Alive(padState))
             {
                 padState = null;
+                if (padAsked && Link.CodeState == "asking")
+                    Link.CancelGroupCode();
                 return;
             }
             // Closes once the join this pad started let the player in (not for a player who was in a group already:
@@ -333,9 +362,13 @@ namespace WolfArena.UI
                 s.Dialogs.CloseModal();
                 return;
             }
-            string st = PadText(Link.CodeState);
+            string code = Link.CodeState;
+            string st = Link.CodeQuiet() ? PAD_QUIET : PadText(code);
             if (padAsked && st != "" && padState.text != st)
                 padState.text = st;
+            bool goesOn = padAsked && (code == "asking" || code == "waiting" || code == "in");
+            if (UiLayout.IsVisible(padCancel) != goesOn)
+                UiLayout.SetVisible(padCancel, goesOn);
         }
 
         // ---------------------------------------------------------------- the code ask (the leader's notice)

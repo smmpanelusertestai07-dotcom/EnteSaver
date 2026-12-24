@@ -186,6 +186,72 @@ namespace WolfArena.App.Tests
             }
         }
 
+        // ------------------------------------------------------------------ the frame's parts and the level
+
+        [Test]
+        public void ThePlateSaysHowLongTheProcessorAndTheChipWorkAndTheLevel()
+        {
+            Assert.That(DebugOverlay.PartsText(11.2, 24.4, "MEDIUM"), Is.EqualTo("CPU 11  GPU 24  MEDIUM"));
+            Assert.That(DebugOverlay.PartsText(11.2, 0.0, "LOW"), Is.EqualTo("CPU 11  GPU -  LOW"), "a phone that does not tell its chip's");
+            Assert.That(DebugOverlay.PartsText(0.0, 0.0, "HIGH"), Is.EqualTo("CPU -  GPU -  HIGH"));
+            Assert.That(DebugOverlay.PartsText(11.2, 24.4, ""), Is.EqualTo("CPU 11  GPU 24"), "before the app has its settings");
+            Assert.That(DebugOverlay.PartsText(0.0, 0.0, ""), Is.EqualTo(""), "nothing known: nothing said");
+        }
+
+        [Test]
+        public void ThePartsAreTheHalfSecondsMean()
+        {
+            var overlay = DebugOverlay.Ensure(TestApp);
+            var one = new FrameTimes.Parts { Total = 30.0, Main = 10.0, Draw = 6.0, Gpu = 20.0 };
+            var two = new FrameTimes.Parts { Total = 30.0, Main = 5.0, Draw = 14.0, Gpu = 0.0 };
+            overlay.TakeParts(in one);
+            overlay.TakeParts(in two);
+            overlay.Measure(0.3);
+            string before = overlay.PartsLabel.text;
+            overlay.Measure(0.3);
+            Assert.That(before, Is.EqualTo(""), "not before the half second is full");
+            Assert.That(overlay.PartsLabel.text, Does.StartWith("CPU 12  GPU 20"), "the longer of the processor's parts; the chip's where it is told");
+            Assert.That(overlay.PartsLabel.gameObject.activeSelf, Is.True);
+        }
+
+        /// <summary>Every text the plate can have at once is more than its strip holds: the server's answer goes then (the log
+        /// has it), in an online match the frame's parts, and the plate never reaches the banner of a marked build.</summary>
+        [Test]
+        public void ThePlateNeverLeavesItsStrip()
+        {
+            var overlay = DebugOverlay.Ensure(TestApp);
+            var plate = (RectTransform)overlay.FpsLabel.transform.parent;
+            const float banner = (1280f + LiveTestBanner.WIDTH) / 2f;
+            foreach (float k in new[] { 1f, 1.5f, 2f })
+            {
+                overlay.Canvas.scaleFactor = k;
+                foreach (string answer in new[] { "server OK 85 ms", "server error: HTTP 503  writes off" })
+                {
+                    foreach (string net in new[] { "", "ping 238 ms  tick 123456 60/s\nsnap 30/s  lost 100  late 100" })
+                    {
+                        overlay.FpsLabel.text = "120 FPS  1000.0 ms";
+                        overlay.PartsLabel.text = DebugOverlay.PartsText(1000.0, 1000.0, "EXTREME");
+                        overlay.ServerLabel.text = answer;
+                        overlay.NetLabel.text = net;
+                        overlay.Fit(DebugOverlay.Room(1280f));
+                        LayoutRebuilder.ForceRebuildLayoutImmediate(plate);
+                        Rect at = InTheSafeArea(plate);
+                        string what = "at " + k + " pixels a unit: " + answer + " / " + net + " (" + at.width + " wide)";
+                        Assert.That(1280f + at.xMin, Is.GreaterThan(banner), what);
+                        Assert.That(at.xMax, Is.LessThanOrEqualTo(-60f), what);
+                        Assert.That(at.yMax, Is.LessThanOrEqualTo(net.Length > 0 ? 28f : 10f), what);
+                        Assert.That(overlay.FpsLabel.gameObject.activeSelf, Is.True, what);
+                        Assert.That(overlay.PartsLabel.gameObject.activeSelf || net.Length > 0, Is.True, what);
+                    }
+                }
+            }
+            overlay.NetLabel.text = "";
+            overlay.FpsLabel.text = "60 FPS  16.7 ms";
+            overlay.PartsLabel.text = "";
+            overlay.Fit(DebugOverlay.Room(1280f));
+            Assert.That(overlay.ServerLabel.gameObject.activeSelf, Is.True, "room for it: the answer is there again");
+        }
+
         [Test]
         public void TheServerIsAskedAgainAfterServerApisWaits()
         {
