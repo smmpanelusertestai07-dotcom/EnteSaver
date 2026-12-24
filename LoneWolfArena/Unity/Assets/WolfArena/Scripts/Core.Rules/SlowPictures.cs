@@ -32,9 +32,9 @@ namespace WolfArena.Core.Rules
         /// <summary>How long the line stays: up to the dark screen.</summary>
         public const double SAY_S = RoundRules.BREAK_SCORE_AT - RoundRules.BREAK_RESULT_AT;
 
-        // so many pictures a second are enough for a level the player or AUTO picked; and how much longer than that a picture may
-        // take (PerfGovernor.SLOW)
-        const double GOOD_FPS = 40.0, MARGIN = 1.15;
+        // so many pictures a second are enough for a level the player or AUTO picked: an even 30, which a screen of 60 Hz shows
+        // where the phone does not reach 60 (there is nothing between the two)
+        const double GOOD_FPS = 29.0;
 
         // a graphics chip that works under this share of the processor's time is clearly not what a picture waits for (a phone that
         // counts the processor's wait for the chip as its work tells two times that are nearly the same)
@@ -43,11 +43,12 @@ namespace WolfArena.Core.Rules
         double slowFor;
         bool said, taken;
 
-        /// <summary>Whether pictures of `averageS` seconds are too slow for the graphics level: clearly fewer than 40 a second, or
-        /// than the screen and the frame rate setting ask for where that is fewer (`targetS`). A player who picked HIGH and gets 40
-        /// a second of 60 keeps it; one whose phone shows every other picture of its screen, 30, does not. LOW has none under it.</summary>
+        /// <summary>Whether pictures of `averageS` seconds are too slow for the graphics level: fewer than an even 30 a second, or
+        /// than the screen and the frame rate setting ask for where that is fewer (`targetS`). A player who picked HIGH and gets
+        /// every other picture of his screen, 30 a second, keeps it: that is what a heavy level is meant to give on a small phone.
+        /// LOW has none under it.</summary>
         public static bool TooSlow(int level, double averageS, double targetS) =>
-            level > 0 && averageS > Math.Max(targetS, 1.0 / GOOD_FPS) * MARGIN;
+            level > 0 && averageS > Math.Max(targetS, 1.0 / GOOD_FPS);
 
         /// <summary>Whether the processor is what makes the pictures late: the longer of the two works for a picture (`busyMs`) misses
         /// the target and the graphics chip's own (`chipMs`) is clearly shorter. The processor has as much to do at every level (19
@@ -93,6 +94,10 @@ namespace WolfArena.Core.Rules
 
         /// <summary>A frame of the weapon pick before a round: a break that was cut short after its line gets its step here.</summary>
         public Act BeforeTheRound() => said ? Down() : Act.Nothing;
+
+        /// <summary>The pause menu is open over a fight that has no break after it (the target dummy): whether the level goes down
+        /// behind it.</summary>
+        public bool WhilePaused() => !taken && slowFor >= HOLD_S && Down() == Act.Lower;
 
         Act Down()
         {

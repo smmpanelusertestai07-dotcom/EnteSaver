@@ -45,6 +45,9 @@ namespace WolfArena.Game.World
         /// game.gd auto_graphics_pending: a measurement is wanted (the scene's PerfGovernor makes it).
         public bool AutoGraphicsPending { get; set; }
 
+        /// What the last fight at each graphics level left for the next one, while the app runs (PerfGovernor.BetweenFights).
+        internal readonly PerfGovernor.Fight[] LastFights = new PerfGovernor.Fight[GameState.GRAPHICS_NAMES.Count];
+
         /// int(settings.graphics): the level now.
         public int Graphics => (int)GV.Int(game.Settings.Get("graphics", GameState.DEFAULT_SETTINGS["graphics"]));
 

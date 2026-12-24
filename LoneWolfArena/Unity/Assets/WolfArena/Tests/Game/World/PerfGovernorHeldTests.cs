@@ -30,6 +30,7 @@ namespace WolfArena.Game.Tests.World
         [SetUp]
         public void SetUp()
         {
+            PerfGovernor.KnowsTheBeat = false;                       // Godot's rule; ModelPhoneTests has the one that is on
             GraphicsLevels.Scale3D = 1f;
             GraphicsLevels.ShortSide = () => 1080;
             Services.Reset();
@@ -41,6 +42,7 @@ namespace WolfArena.Game.Tests.World
         [TearDown]
         public void TearDown()
         {
+            PerfGovernor.KnowsTheBeat = true;
             Application.logMessageReceived -= Hear;
             PerfGovernor.LatestTiming = gameTiming;
             foreach (GameObject go in made)
