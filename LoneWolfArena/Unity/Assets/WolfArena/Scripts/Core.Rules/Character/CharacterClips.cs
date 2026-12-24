@@ -1,7 +1,7 @@
 // Chars lane: character_model.gd's clips outside its AnimationTree, engine-free: the AnimationPlayer's own playback for
 // play_death, play_victory and play_lobby (anim.play(name, custom_blend) once tree.active is false), and the lobby's idle
-// (play_lobby, _process, _lobby_base, _end_lobby: lobby_idle at a pace that varies a little, and every few seconds a
-// gesture clip, a look round or the cheer; STAND TALL holds). Each frame Process() gives every clip its time and weight;
+// (play_lobby, _process, _lobby_base, _end_lobby: STAND TALL or lobby_idle at a pace that varies a little, and between them
+// his acts, a small one and a big one by turns). Each frame Process() gives every clip its time and weight;
 // the Unity CharacterModel plays them on a full-body layer over the tree's.
 // The playback is Godot 4.7's AnimationPlayer: play() while a clip plays pushes that clip on the blend list with the
 // blend time, the new one fades in as the old ones fade out (get_current_blend_amount: 1 less the old ones' blend_left,
@@ -233,28 +233,47 @@ namespace WolfArena.Core.Rules.Character
         }
 
         // ---------------------------------------------------------------- the lobby's idle (play_lobby, _process)
+        // Not as Godot, where STAND TALL, the game's own pose, held still for good, and the others made a gesture or a look round
+        // every 5 to 9 s and the cheer in three turns of ten: here he does something by himself in every pose, a small act and a
+        // big one by turns, and each kind takes its clips in turn, so none comes twice running.
+
+        /// The lobby's first act, a small one, after it opened (s) ...
+        public const double FIRST_ACT_MIN = 3.0, FIRST_ACT_MAX = 5.5;
+
+        /// ... and from the start of one act of his to the start of the next (s): a small one and a big one take turns, so a big
+        /// one comes every 15 to 20 s.
+        public const double ACT_GAP_MIN = 7.5, ACT_GAP_MAX = 10.0;
+
+        /// How fast the head follows a look round (a share of the way a second, as Godot's lerp).
+        const double LOOK_RATE = 3.0;
 
         /// pose_choice: STANCE (STAND TALL), a LOBBY_GESTURES clip or "" (a random gesture each time).
         public string PoseChoice = "";
 
         bool lobby, lobbyCheer;
         double gestureIn, cheerLeft, look, lookTo, lookHold;
-        int gestureN;
+        bool bigNext;               // the next act is a big one
+        int smallN, bigN;           // how many of each there were (from a start of its own each time the lobby opens)
 
         /// The lobby's idle runs (play_lobby until _end_lobby).
         public bool InLobby => lobby;
+
+        /// An act of his plays now: another clip than the one he stands in.
+        public bool Acting => lobby && cheerLeft > 0.0;
 
         /// aim_mod.twist the lobby's look round gives (rad about up, + = to the character's left).
         public double Look => look;
 
         /// play_lobby(cheer)'s clip part (the model hides the gun and stops the tree): the lobby's loop (_lobby_base) at
-        /// once, then gestures and looks round now and then, and with `cheer` the victory cheer too.
+        /// once, then his acts, and with `cheer` the victory poses among the big ones.
         public void PlayLobby(bool cheer, Pcg32 rng)
         {
             lobby = true;
             lobbyCheer = cheer;
-            gestureIn = rng.RandfRange(3.0, 5.5);
-            gestureN = 0;
+            gestureIn = rng.RandfRange(FIRST_ACT_MIN, FIRST_ACT_MAX);
+            bigNext = false;
+            smallN = (int)(rng.Randi() % SMALL_ACTS);
+            bigN = (int)(rng.Randi() % 2u);
             cheerLeft = 0.0;
             lookTo = 0.0;
             SpeedScale = 1.0;
@@ -279,49 +298,28 @@ namespace WolfArena.Core.Rules.Character
             return has[LobbyIdle] ? LobbyIdle : Idle;
         }
 
-        /// _process(delta) in the lobby: the cheer and the gestures come and go, the head looks round and back (`hasAura`:
-        /// the outfit worn has a lobby aura, so no cheer: raised arms would stick out of the fire).
+        /// _process(delta) in the lobby: his acts come and go, the head looks round and back (`hasAura`: the outfit worn has a
+        /// lobby aura, so no arms go up: they would stick out of the fire).
         public void ProcessLobby(double delta, Pcg32 rng, bool hasAura)
         {
             if (!lobby)
                 return;
-            int b = LobbyBase();
             if (cheerLeft > 0.0)
             {
                 cheerLeft -= delta;
                 if (cheerLeft <= 0.0)
-                    Play(b, 0.5);
-            }
-            if (b == LobbyStance)
-            {
-                // STAND TALL holds: its own loop breathes and shifts the weight; no gesture, cheer or look round over
-                // it, the head back to the front
-                look = GMath.Lerp(look, 0.0, 1.0 - Math.Exp(-3.0 * delta));
-                return;
+                    Play(LobbyBase(), 0.5);
             }
             gestureIn -= delta;
             if (gestureIn <= 0.0 && cheerLeft <= 0.0 && Math.Abs(look) < 0.02)
             {
-                gestureIn = rng.RandfRange(5.0, 9.0);
+                gestureIn = rng.RandfRange(ACT_GAP_MIN, ACT_GAP_MAX);
                 SpeedScale = rng.RandfRange(0.88, 1.1);     // the weight shifts at a pace of their own
-                gestureN++;
-                int count = 0;
-                foreach (int g in LobbyGestures)
-                    if (has[g])
-                        count++;
-                if (lobbyCheer && !hasAura && has[Victory] && rng.Randf() < 0.3)
+                int act = bigNext ? BigAct(hasAura) : SmallAct();
+                bigNext = !bigNext;
+                if (act >= 0)
                 {
-                    Play(Victory, 0.4);
-                    cheerLeft = length[Victory] / SpeedScale - 0.2;
-                }
-                else if (gestureN % 2 == 0 && count > 0)
-                {
-                    // a gesture clip (the hand on the hip, the weight over, a look round), then the idle again
-                    int g = Gesture(PoseChoice);
-                    if (g < 0 || !has[g])
-                        g = NthGesture((int)(rng.Randi() % (uint)count));
-                    Play(g, 0.4);
-                    cheerLeft = length[g] / SpeedScale - 0.35;
+                    Act(act);
                 }
                 else
                 {
@@ -336,7 +334,38 @@ namespace WolfArena.Core.Rules.Character
                 if (lookHold <= 0.0)
                     lookTo = 0.0;
             }
-            look = GMath.Lerp(look, lookTo, 1.0 - Math.Exp(-3.0 * delta));
+            look = GMath.Lerp(look, lookTo, 1.0 - Math.Exp(-LOOK_RATE * delta));
+        }
+
+        // an act's clip, then the clip he stands in again
+        void Act(int clip)
+        {
+            Play(clip, 0.4);
+            cheerLeft = length[clip] / SpeedScale - 0.35;
+        }
+
+        // the small ones, by turns: the weight over, a look round with the head alone (-1), a look round the yard; the gesture
+        // picked in WARDROBE each time, when one is
+        const uint SMALL_ACTS = 3;
+
+        int SmallAct()
+        {
+            int own = Gesture(PoseChoice);
+            if (own >= 0 && has[own])
+                return own;
+            int clip = (smallN++ % (int)SMALL_ACTS) switch { 0 => LobbyShift, 1 => -1, _ => LobbyLook };
+            return clip >= 0 && has[clip] ? clip : -1;
+        }
+
+        // the big ones, by turns: the cheer, the hand on the hip, the fist up; without the victory poses, or under an aura, the
+        // hand on the hip each time (the gesture picked in WARDROBE, when one is)
+        int BigAct(bool hasAura)
+        {
+            int own = Gesture(PoseChoice), calm = own >= 0 && has[own] ? own : has[LobbyHip] ? LobbyHip : -1;
+            if (!lobbyCheer || hasAura)
+                return calm;
+            int clip = (bigN++ % 3) switch { 0 => Victory, 1 => calm, _ => VictoryPose };
+            return clip >= 0 && has[clip] ? clip : calm;
         }
 
         /// The clip of a name (ClipNames), -1 for another.
@@ -346,20 +375,6 @@ namespace WolfArena.Core.Rules.Character
         {
             int c = ClipOf(clipName);
             return Array.IndexOf(LobbyGestures, c) >= 0 ? c : -1;
-        }
-
-        // the n-th of the gestures the GLBs have (LOBBY_GESTURES.filter(has_animation)[n])
-        int NthGesture(int n)
-        {
-            foreach (int g in LobbyGestures)
-            {
-                if (!has[g])
-                    continue;
-                if (n == 0)
-                    return g;
-                n--;
-            }
-            return LobbyGestures[0];
         }
     }
 }

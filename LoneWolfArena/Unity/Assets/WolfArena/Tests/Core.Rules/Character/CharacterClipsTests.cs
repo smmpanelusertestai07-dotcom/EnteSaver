@@ -3,6 +3,7 @@
 // fades the old one out over the blend time, stop() forgets it all; the lobby's idle (STAND TALL holds, the gestures
 // and the looks round take turns, no cheer under an aura).
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
@@ -93,87 +94,118 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(c.Weight(C.Victory), Is.EqualTo(1f), "and with nothing to fade from");
         }
 
+        // the lobby for `seconds`, frame by frame: when each act of his began (an act: another clip than the one he stands in, or
+        // his head turned by itself), and which clip it was (-1: the head alone)
+        static List<(double at, int clip)> Acts(C c, Pcg32 rng, double seconds, bool aura = false)
+        {
+            var acts = new List<(double at, int clip)>();
+            int was = c.Current;
+            bool turned = Math.Abs(c.Look) > 0.1;
+            for (double t = Dt; t < seconds; t += Dt)
+            {
+                c.ProcessLobby(Dt, rng, aura);
+                c.Process(Dt);
+                bool turns = Math.Abs(c.Look) > 0.1;
+                if (c.Current != was && c.Current != c.LobbyBase())
+                    acts.Add((t, c.Current));
+                else if (turns && !turned)
+                    acts.Add((t, -1));
+                was = c.Current;
+                turned = turns;
+            }
+            return acts;
+        }
+
+        static bool IsBig(int clip) => clip == C.Victory || clip == C.VictoryPose || clip == C.LobbyHip;
+
         [Test]
-        public void StandTallHoldsWithoutGesturesAndTheHeadBackToTheFront()
+        public void HeDoesSomethingByHimselfInEveryPose()
+        {
+            foreach (string pose in new[] { C.STANCE, "", "lobby_hip", "lobby_shift", "lobby_look" })
+                for (ulong seed = 1; seed <= 40; seed++)
+                {
+                    C c = NewClips();
+                    c.PoseChoice = pose;
+                    var rng = new Pcg32(seed);
+                    c.PlayLobby(true, rng);
+                    Assert.That(c.Current, Is.EqualTo(pose == C.STANCE ? C.LobbyStance : C.LobbyIdle), "how he stands");
+                    string at = "pose \"" + pose + "\", seed " + seed;
+                    Assert.That(Acts(c, rng, 20.0), Has.Count.GreaterThanOrEqualTo(2), at + ": two acts in the first 20 s");
+                }
+        }
+
+        [Test]
+        public void ABigActComesEvery15To20SecondsAndASmallOneBetween()
+        {
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                C c = NewClips();
+                c.PoseChoice = C.STANCE;
+                var rng = new Pcg32(seed);
+                c.PlayLobby(true, rng);
+                List<(double at, int clip)> acts = Acts(c, rng, 180.0);
+                Assert.That(acts[0].at, Is.InRange(3.0, 5.8), "the first one soon");
+                for (int i = 0; i < acts.Count; i++)
+                    Assert.That(IsBig(acts[i].clip), Is.EqualTo(i % 2 == 1), "a small one and a big one by turns");
+                for (int i = 3; i < acts.Count; i += 2)
+                {
+                    Assert.That(acts[i].at - acts[i - 2].at, Is.InRange(14.7, 20.3), "from big to big (s)");
+                    Assert.That(acts[i].clip, Is.Not.EqualTo(acts[i - 2].clip), "never the same twice running");
+                }
+            }
+        }
+
+        [Test]
+        public void BetweenTwoActsHeStandsAsHePickedAndLooksToTheFront()
         {
             C c = NewClips();
             c.PoseChoice = C.STANCE;
             var rng = new Pcg32(3UL);
             c.PlayLobby(true, rng);
             Assert.That(c.InLobby, Is.True);
-            Assert.That(c.Current, Is.EqualTo(C.LobbyStance));
-            for (int i = 0; i < 60 * 30; i++)
-            {
-                c.ProcessLobby(Dt, rng, false);
-                c.Process(Dt);
-                Assert.That(c.Current, Is.EqualTo(C.LobbyStance));
-            }
-            Assert.That(c.Look, Is.EqualTo(0.0));
-        }
-
-        [Test]
-        public void TheLobbyIdleTakesTurnsLookingRoundAndGesturing()
-        {
-            C c = NewClips();
-            var rng = new Pcg32(11UL);
-            c.PlayLobby(false, rng);
-            Assert.That(c.Current, Is.EqualTo(C.LobbyIdle));
-            bool looked = false, gestured = false;
-            double most = 0.0;
-            int lastGesture = -1;
-            for (int i = 0; i < 60 * 40; i++)
+            double most = 0.0, calm = 0.0;
+            for (int i = 0; i < 60 * 120; i++)
             {
                 c.ProcessLobby(Dt, rng, false);
                 c.Process(Dt);
                 most = Math.Max(most, Math.Abs(c.Look));
-                if (Math.Abs(c.Look) > 0.3)
-                    looked = true;
-                if (c.Current != C.LobbyIdle)
-                {
-                    gestured = true;
-                    lastGesture = c.Current;
-                    Assert.That(looked, Is.True, "a look round first (the gestures alternate with the looks)");
-                }
-                Assert.That(c.Current, Is.Not.EqualTo(C.Victory), "no cheer without play_lobby(true)");
+                if (c.Current == C.LobbyStance && Math.Abs(c.Look) < 0.02)
+                    calm += Dt;
+                Assert.That(c.Current != C.LobbyIdle && c.Current != C.Idle, Is.True, "STAND TALL is how he stands");
+                Assert.That(c.Acting, Is.EqualTo(c.Current != C.LobbyStance), "Acting: while another clip plays");
             }
-            Assert.That(looked && gestured, Is.True);
-            Assert.That(Array.IndexOf(C.LobbyGestures, lastGesture), Is.GreaterThanOrEqualTo(0));
+            Assert.That(calm, Is.GreaterThan(60.0), "calm most of the time (s of 120)");
             Assert.That(most, Is.LessThanOrEqualTo(0.75), "a look round at most 0.75 rad");
             Assert.That(c.SpeedScale, Is.InRange(0.88, 1.1), "the weight shifts at a pace of its own");
             c.EndLobby();
-            Assert.That(c.InLobby, Is.False);
+            Assert.That(c.InLobby || c.Acting, Is.False);
             Assert.That(c.Look, Is.EqualTo(0.0));
             Assert.That(c.SpeedScale, Is.EqualTo(1.0));
         }
 
         [Test]
-        public void TheCheerNeverComesUnderALobbyAura()
+        public void NobodyRaisesHisArmsWithoutTheCheerOrUnderALobbyAura()
         {
-            C c = NewClips();
-            var rng = new Pcg32(5UL);
-            c.PlayLobby(true, rng);
-            for (int i = 0; i < 60 * 120; i++)
+            foreach (bool aura in new[] { false, true })
             {
-                c.ProcessLobby(Dt, rng, true);
-                c.Process(Dt);
-                Assert.That(c.Current, Is.Not.EqualTo(C.Victory));
+                C c = NewClips();
+                var rng = new Pcg32(5UL);
+                c.PlayLobby(aura, rng);             // (with the cheer, under the aura; without it, in no aura)
+                List<(double at, int clip)> acts = Acts(c, rng, 180.0, aura);
+                Assert.That(acts.Exists(a => a.clip == C.Victory || a.clip == C.VictoryPose), Is.False);
+                Assert.That(acts.Exists(a => a.clip == C.LobbyHip), Is.True, "his big act is the hand on the hip");
             }
         }
 
         [Test]
-        public void TheCheerComesNowAndThenWithoutAnAura()
+        public void TheVictoryPosesComeByTurnsWithoutAnAura()
         {
             C c = NewClips();
             var rng = new Pcg32(5UL);
             c.PlayLobby(true, rng);
-            bool cheered = false;
-            for (int i = 0; i < 60 * 300 && !cheered; i++)
-            {
-                c.ProcessLobby(Dt, rng, false);
-                c.Process(Dt);
-                cheered = c.Current == C.Victory;
-            }
-            Assert.That(cheered, Is.True, "30% of the turns");
+            List<(double at, int clip)> acts = Acts(c, rng, 75.0);
+            foreach (int clip in new[] { C.Victory, C.VictoryPose, C.LobbyHip, C.LobbyShift, C.LobbyLook, -1 })
+                Assert.That(acts.Exists(a => a.clip == clip), Is.True, "clip " + clip + " in the first 75 s");
         }
 
         [Test]
