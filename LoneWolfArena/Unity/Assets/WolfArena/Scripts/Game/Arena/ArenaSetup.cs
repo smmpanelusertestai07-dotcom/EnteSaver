@@ -129,6 +129,7 @@ namespace WolfArena.Game
             int level = ArenaLookRules.Level(g);
             // first: the level's URP asset (its MSAA) draws the match, and the switch undoes nothing set below
             QualitySettings.SetQualityLevel(level, true);
+            ShaderWarmup.Made(level);                           // (from here on the match itself draws with its programs)
             GraphicsLevels.SunShadowMap = ArenaLookRules.SunShadowMap(level, ThisPhone.HoldsTheBigShadow());
             if (float.IsNaN(scaleBefore))
                 scaleBefore = GraphicsLevels.Scale3D;

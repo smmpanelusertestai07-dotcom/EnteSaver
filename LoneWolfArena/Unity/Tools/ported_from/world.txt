@@ -142,6 +142,15 @@ scripts/shader_warmup.gd 19eeff1 3226adb   all of it but the fighters (STEP 3): 
   counted, and the mark then says "shader warm-up DID NOT WORK, the first match will stutter: ..." (unity only). Tests:
   ShaderWarmupTests.cs (TheTargetIsWhatTheArenasCameraDrawsInto, TheSettingsLevelIsOnBeforeAnythingIsDrawn,
   ADrawThatReportsAnErrorIsSaidInPlainWords)
+  Each level once (24 Dec; Unity's own, a DELIBERATE DIFFERENCE from Godot, whose warm-up runs at the start of the app alone):
+  every graphics level draws with programs of its own, and who picked another one after the start had them made in the middle of
+  his next fight, pictures of 0.1 to 0.3 s on a cheap phone. Now a level's programs are made once in a run of the app before the
+  match that needs them (ShaderWarmup.Prepare, IsMissing, Made): as SETTINGS closes, behind a plate over the lobby (LobbyEntry.Plate,
+  SETTING GRAPHICS..., 15 s at the longest), and under the match card, which stays until they are there, never longer than its
+  MATCH_MAX_S of 6 s (Loading.ArenaPrepared: AUTO's new pick, a warm-up that still runs). A level that cannot be prepared is tried
+  once. AUTO measures nothing while a warm-up runs (PerfGovernor.Process). Tests: ShaderWarmupTests.cs, LoadingTests.cs
+  (TheMatchCardWaitsForItsLevelsProgramsButNeverLongerThanItsLimit), LobbySceneTests.cs (ANewGraphicsLevelIsSetUpBehindAPlateOnce),
+  PerfGovernorTests.cs (AutoMeasuresNothingWhileALevelsProgramsAreMade)
 tests/run_tests.gd 19eeff1 ab0fb96   _test_auto_graphics, 26 of its 27 checks (its last, the settings file keeping graphics_auto_done, is game.gd _apply_saved_settings: the data lane's GameState), with _frames: Tests/Game/World/AutoGraphicsTests.cs; _test_perf_governor, all 16 checks, with _govern: Tests/Game/World/PerfGovernorTests.cs; its effects checks (Effects.configure, all 5, in its settings test): Tests/Game/World/EffectsTests.cs Configure_RunTestsChecks
 tests/anim_check.gd 19eeff1 01aca27   _check_bullet_holes (one layer, the newest MAX_HOLES kept): Tests/Game/World/EffectsTests.cs BulletHoles_ShareOneLayer
 tests/hud_feedback_unit.gd 19eeff1 0f9faad   _test_impact_kind: Tests/Game/World/EffectsTests.cs ImpactKind_HudFeedbackChecks

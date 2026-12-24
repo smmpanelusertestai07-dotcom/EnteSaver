@@ -354,6 +354,11 @@ namespace WolfArena.Game.World
             double cpuMs, gpuMs;
             if (Auto != null && Auto.AutoGraphicsPending)
             {
+                if (ShaderWarmup.Running != null)
+                {
+                    StopProbe();        // (frames that make a level's GPU programs say nothing about the phone: from the start after them)
+                    return;
+                }
                 MeasureRenderTime(out cpuMs, out gpuMs);
                 ProbeFrame(frame, cpuMs, gpuMs);
                 return;

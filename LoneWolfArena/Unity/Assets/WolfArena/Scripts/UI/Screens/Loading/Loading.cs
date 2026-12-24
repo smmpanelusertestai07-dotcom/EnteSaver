@@ -111,6 +111,13 @@ namespace WolfArena.UI
                 WolfArena.Game.World.ShaderWarmup.Create();
         };
 
+        /// <summary>The match card's question in each of its frames: whether the arena finds the GPU programs of its graphics level.
+        /// The boot made those of the level saved then; another one's (picked in SETTINGS, or by AUTO) are made here, not in the
+        /// first fight, as soon as the card is on the screen (true: they may be started now; ShaderWarmup.Prepare). Nothing is
+        /// made outside play or in an automated run. Tests put theirs in.</summary>
+        public static Func<bool, bool> ArenaPrepared = start => !Application.isPlaying || IntroSting.AutomatedRun
+            || (start ? WolfArena.Game.World.ShaderWarmup.Prepare() : WolfArena.Game.World.ShaderWarmup.IsPrepared());
+
         /// <summary>"boot" (the boot screen) or "match" (the match card, StartMatch).</summary>
         public string Mode = "boot";
 
@@ -796,16 +803,16 @@ namespace WolfArena.UI
             sting?.Process(delta);
         }
 
-        /// <summary>Whether the arena's scene is loaded: always (the arenas are built in code when their scene loads).</summary>
-        static bool ArenaLoaded() => true;
+        int cardFrames;                 // the match card's frames so far (its picture is on the screen by the third)
 
         /// <summary>_process_match: the line eased toward its goal (the card's time over MATCH_MIN_S; the arena is
-        /// built when its scene loads, so it is always "loaded"), the percent over it; once the card has been up
+        /// built when its scene loads: it counts as loaded once its GPU programs are there, ArenaPrepared), the percent over it;
+        /// once the card has been up
         /// MATCH_MIN_S (and DelayForTest real seconds), or MATCH_MAX_S of real time at the latest, "A cut to the arena:
         /// the card goes with the lobby's scene, its percent short of 100" (ISceneFlow.GotoArena).</summary>
         void ProcessMatch(double delta)
         {
-            bool loaded = ArenaLoaded();
+            bool loaded = leaving || ArenaPrepared(++cardFrames > 2);
             double goal = Clamp01(t / MATCH_MIN_S) * (loaded ? 1.0 : 0.85);
             Progress = StepProgress(Progress, goal, delta, 8.0);
             string p = PctText(Progress);

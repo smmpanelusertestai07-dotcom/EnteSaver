@@ -22,7 +22,8 @@ namespace WolfArena.App
     /// and _on_viewport_resized (LobbyStage.FollowViewport). LOADING and the login open this scene through ISceneFlow
     /// (SceneFlow.GotoLogin and GotoLobby: GameScenes); START goes on to the arena (the match card, then SceneFlow.GotoArena).
     /// Not as Godot (LobbyRests), so that the phone is cool when the match begins: the stage is not drawn behind a page that
-    /// fills the screen, and a lobby nobody touches is drawn every second frame.
+    /// fills the screen, and a lobby nobody touches is drawn every second frame. Nor is this: the GPU programs of a graphics level
+    /// picked in SETTINGS are made as soon as it closes, behind a plate (Plate), not in the middle of the next fight.
     /// </summary>
     public sealed class LobbyEntry : MonoBehaviour
     {
@@ -53,6 +54,19 @@ namespace WolfArena.App
 
         /// <summary>The stage is not drawn now: a page covers it.</summary>
         public bool StageCovered { get; private set; }
+
+        /// <summary>The plate over the whole lobby while a graphics level's GPU programs are made (null: none), its name and its
+        /// words.</summary>
+        public VisualElement Plate { get; private set; }
+        public const string PLATE = "GraphicsPlate";
+        public const string PLATE_WORDS = "SETTING GRAPHICS...";
+
+        /// <summary>The plate goes after this long at the latest (s).</summary>
+        public const float PLATE_MAX_S = 15f;
+
+        bool settingsOpen;          // SETTINGS was open in the last frame
+        int plateFrames;            // the plate's frames so far, and for how long it has been there (s)
+        float plateFor;
 
         VisualElement page;         // the page that covers the stage (null: none), and for how long it has been open (s)
         float pageFor;
@@ -103,7 +117,7 @@ namespace WolfArena.App
         {
             if (View == null)
                 return;
-            if (Input.GetKeyDown(KeyCode.Escape))
+            if (Input.GetKeyDown(KeyCode.Escape) && Plate == null)
                 View.GoBack();
             if (Screen.width != screenW || Screen.height != screenH)
             {
@@ -121,6 +135,7 @@ namespace WolfArena.App
         {
             if (View == null)
                 return;
+            SetTheLevel();
             float delta = Mathf.Min(Time.unscaledDeltaTime, 0.05f);     // (a page's fade waits for a long frame, and so does this)
             bool may = LobbyRests && !Measuring();
             VisualElement now = may ? Page() : null;
@@ -133,15 +148,54 @@ namespace WolfArena.App
             EverySecondFrame(may && calmFor >= RESTS_AFTER_S && View.Match == null);
         }
 
+        /// <summary>SETTINGS has closed with a graphics level whose GPU programs this run of the app has not made: they are made now
+        /// (ShaderWarmup.Prepare, each level's once), behind a plain plate, for the hall's look draws over the lobby's meanwhile.
+        /// The match card waits for them by itself (Loading.ArenaPrepared): a match that comes takes the plate away. Not while AUTO
+        /// measures the stage, nor in an automated run.</summary>
+        void SetTheLevel()
+        {
+            bool open = View.FindSettings() != null, closed = settingsOpen && !open;
+            settingsOpen = open;
+            if (Plate == null)
+            {
+                if (closed && View.Match == null && !IntroSting.AutomatedRun && !Measuring() && ShaderWarmup.IsMissing())
+                    LayThePlate();
+                return;
+            }
+            plateFor += Time.unscaledDeltaTime;
+            if (++plateFrames <= 2)
+                return;                                     // (its picture is on the screen before the phone is busy)
+            if (View.Match == null && plateFor < PLATE_MAX_S && !ShaderWarmup.Prepare())
+                return;
+            Plate.RemoveFromHierarchy();
+            Plate = null;
+        }
+
+        void LayThePlate()
+        {
+            Plate = new UiColorRect { name = PLATE, Color = OnlineScreens.COVER_COLOR };
+            UiKit.FullRect(Plate);                          // (it takes every tap)
+            Label words = UiKit.Label(PLATE_WORDS, 26, UiKit.TEXT, "heavy");
+            words.pickingMode = PickingMode.Ignore;
+            words.style.unityTextAlign = TextAnchor.MiddleCenter;
+            UiKit.Anchor(words, 0f, 0.5f, 1f, 0.5f, 0f, -24f, 0f, 24f);
+            Plate.Add(words);
+            Document.rootVisualElement.Add(Plate);
+            plateFrames = 0;
+            plateFor = 0f;
+        }
+
         /// <summary>AUTO measures how fast this phone draws the stage.</summary>
         static bool Measuring() => Services.TryGet<AutoGraphics>(out var auto) && auto.AutoGraphicsPending;
 
-        /// <summary>The page over the lobby that lets nothing of the stage through, null while the stage is seen: START's match card,
+        /// <summary>The page over the lobby that lets nothing of the stage through, null while the stage is seen: Plate, START's match card,
         /// SETTINGS, a page of the dialogs' (which mark it "page"; a popup is none), PROFILE once it stands on its blurred picture
         /// of the lobby (LOW has none: the stage shines through its shade). Under WARDROBE and what opens over it the stage is
         /// seen. Allocates nothing.</summary>
         VisualElement Page()
         {
+            if (Plate != null)
+                return Plate;
             if (View.Match != null && View.Match.panel != null)
                 return View.Match;
             if (Wardrobe.IsOpenOn(View))
