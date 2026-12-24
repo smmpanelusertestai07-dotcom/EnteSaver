@@ -41,6 +41,10 @@ namespace WolfArena.Core.Rules.Character
             "reload", "throw", "pump", "swap", "punch_r", "punch_l", "hit_react",
         };
 
+        /// The clip a node plays in the app: Godot's, but for the carry's arms, which are the aim's here: both hands round the
+        /// gun and the fingers closed on it under every gait (CharacterModel.Moves.cs bends them to where the gun is).
+        public static string Played(int clip) => clip == CarryA || clip == CarryB ? ClipNames[Idle] : ClipNames[clip];
+
         /// character_model.gd LOOP_ANIMS: these loop (LOOP_LINEAR); every other clip plays once and holds its end.
         public static readonly string[] LoopAnims =
         {

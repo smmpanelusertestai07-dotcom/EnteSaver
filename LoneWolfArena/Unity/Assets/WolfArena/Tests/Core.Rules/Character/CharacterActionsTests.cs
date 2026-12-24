@@ -39,24 +39,34 @@ namespace WolfArena.Core.Rules.Tests
             }
         }
 
+        /// (not the Godot game's one hand on a gun carried low: Tools/ported_from/body.txt)
         [Test]
-        public void BothHandsGoOnTheGunWhileItIsUpAndLetGoWhenItIsCarried()
+        public void BothHandsStayOnTheGunUpAndLowStandingRunningSprintingAndCrouched()
         {
             var r = new Rig("weapon_ar");
             r.Tick(0.1);
-            Assert.That(r.M.HoldWeight, Is.EqualTo(6.0 * Dt * 8.0).Within(1e-9), "eased in at 8/s, the gun up (the first half second)");
+            Assert.That(r.M.HoldWeight, Is.EqualTo(6.0 * Dt * 8.0).Within(1e-9), "eased in at 8/s");
             r.Tick(0.1);
             Assert.That(r.M.HoldWeight, Is.EqualTo(1.0));
             Assert.That(r.M.ArmsUp(), Is.True);
-            r.Tick(1.5);
-            Assert.That(r.M.Carry, Is.EqualTo(1.0), "carried low after the half second");
-            Assert.That(r.M.HoldWeight, Is.EqualTo(0.0), "one hand on a gun carried low");
-            Assert.That(r.M.ArmsUp(), Is.False);
-            Assert.That(r.M.GunFollow, Is.EqualTo(1.0), "the gun follows the hand");
+            foreach ((Stance stance, float v, bool sprint) in new[]
+                { (Stance.Stand, 0f, false), (Stance.Stand, 1.85f, false), (Stance.Stand, 4.6f, false), (Stance.Stand, 5.5f, true),
+                    (Stance.Crouch, 0f, false), (Stance.Crouch, 1.6f, false) })
+            {
+                r.M.Sprint = sprint;
+                for (int i = 0; i < 120; i++)
+                {
+                    r.Tick(Dt, stance, v);
+                    Assert.That(r.M.HoldWeight, Is.EqualTo(1.0), stance + " at " + v + " m/s: both hands");
+                    Assert.That(r.M.GunFollow, Is.EqualTo(0.0), stance + " at " + v + " m/s: the gun has its own place on the body");
+                }
+                Assert.That(r.M.ArmsUp(), Is.False, "low");
+                Assert.That(r.M.Carry, Is.EqualTo(1.0));
+            }
             r.M.OnFire(r.Now);
-            Assert.That(r.M.GunFollow, Is.EqualTo(0.0), "a shot: the gun along the aim at once");
-            r.Tick(0.2);
-            Assert.That(r.M.HoldWeight, Is.EqualTo(1.0), "up again");
+            r.Tick(0.1);
+            Assert.That(r.M.ArmsUp(), Is.True, "a shot: up again");
+            Assert.That(r.M.HoldWeight, Is.EqualTo(1.0));
         }
 
         [Test]

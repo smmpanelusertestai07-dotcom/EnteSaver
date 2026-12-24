@@ -1,0 +1,249 @@
+// A foot that stands stays where it stands (FeetOnFloor; not in the Godot game: Tools/ported_from/body.txt): under a body
+// that turns on the spot, that changes sides at a run, that runs off in the middle of a step, that is put somewhere else.
+using System;
+using NUnit.Framework;
+using WolfArena.Core.Rules.Character;
+
+namespace WolfArena.Core.Rules.Tests
+{
+    public sealed class FeetOnFloorTests
+    {
+        const double Dt = 1.0 / 60.0;
+        const double Degree = Math.PI / 180.0;
+
+        /// A body over two feet, as clips that stand or stride have them; the drawn feet are watched.
+        sealed class Body
+        {
+            public readonly FeetOnFloor F = new FeetOnFloor();
+            public double X, Z, Yaw, Turn, VX, VZ, Stride;      // Stride: m/s the clip's feet run (0: it stands)
+            public double Phase;
+            public bool OnFloor = true;
+            public readonly double[] DrawnX = new double[2], DrawnZ = new double[2], DrawnYaw = new double[2];
+            public readonly bool[] Stood = new bool[2];
+            public double Slid;                                 // m the drawn feet moved on the floor while they stood
+            public double MostStep;                             // the farthest a drawn foot went from one picture to the next
+            public int Both;                                    // pictures with both feet in a step
+
+            FootInClip InClip(int side)
+            {
+                double s = side == 0 ? -0.12 : 0.12, ahead = 0.0, height = 0.0;
+                if (Stride > 0.0)
+                {
+                    // half a cycle on the floor going back under him at his speed, half in the air coming forward: it leaves
+                    // the floor and comes down on it without a slide, as in the clips
+                    double p = (Phase + side * 0.5) % 1.0, len = 0.3 * Stride / Math.Max(Stride / 4.6, 0.5), u = 2.0 * p - 1.0;
+                    ahead = p < 0.5 ? len * (0.5 - 2.0 * p) : len * (-0.5 + 3.0 * u * u - 2.0 * u * u * u - (2.0 * u * u * u - 3.0 * u * u + u));
+                    height = p < 0.5 ? 0.0 : 0.6 * u * (1.0 - u);
+                }
+                double speed = Math.Sqrt(VX * VX + VZ * VZ), dx = speed > 1e-9 ? VX / speed : 0.0, dz = speed > 1e-9 ? VZ / speed : 1.0;
+                double sin = Math.Sin(Yaw), cos = Math.Cos(Yaw);
+                return new FootInClip { X = X + s * cos + ahead * dx, Z = Z - s * sin + ahead * dz, Yaw = Yaw, Height = height };
+            }
+
+            public void Tick(double seconds)
+            {
+                for (int i = (int)Math.Round(seconds / Dt); i > 0; i--)
+                {
+                    Yaw += Turn * Dt;
+                    X += VX * Dt;
+                    Z += VZ * Dt;
+                    // (a slower run has slower strides: CharacterGait.GaitScale)
+                    Phase = (Phase + Dt / 0.6 * Math.Max(Stride / 4.6, 0.5)) % 1.0;
+                    FootInClip l = InClip(0), r = InClip(1);
+                    F.Move(l, r, X, Z, Math.Sqrt(VX * VX + VZ * VZ), Turn, OnFloor, Dt);
+                    Both += F.Steps(0) && F.Steps(1) ? 1 : 0;
+                    for (int s = 0; s < 2; s++)
+                    {
+                        FootInClip c = s == 0 ? l : r;
+                        double x = c.X + F.OffX(s), z = c.Z + F.OffZ(s);
+                        double d = Math.Sqrt((x - DrawnX[s]) * (x - DrawnX[s]) + (z - DrawnZ[s]) * (z - DrawnZ[s]));
+                        if (F.Stands(s) && Stood[s])
+                            Slid += d;
+                        if (started)
+                            MostStep = Math.Max(MostStep, d);
+                        Stood[s] = F.Stands(s);
+                        DrawnX[s] = x;
+                        DrawnZ[s] = z;
+                        DrawnYaw[s] = c.Yaw + F.OffYaw(s);
+                    }
+                    started = true;
+                }
+            }
+
+            bool started;
+        }
+
+        [Test]
+        public void TurningOnTheSpotHeStepsRoundOneFootAfterTheOther()
+        {
+            foreach (double turn in new[] { 180.0, -180.0 })
+            {
+                var b = new Body();
+                b.Tick(0.5);
+                Assert.That(b.F.Stands(0) && b.F.Stands(1), Is.True);
+                b.Turn = turn * Degree;
+                b.Tick(0.5);
+                b.Turn = 0.0;
+                Assert.That(b.Slid, Is.LessThan(0.002), "a foot that stands does not slide under him");
+                b.Tick(1.5);
+                Assert.That(b.Slid, Is.LessThan(0.002));
+                Assert.That(b.Both, Is.LessThanOrEqualTo(3), "one foot after the other (pictures with both in a step, half a turn in half a second)");
+                Assert.That(b.MostStep, Is.LessThan(0.06), "no foot jumps (m from one picture to the next)");
+                for (int s = 0; s < 2; s++)
+                {
+                    Assert.That(Math.Sqrt(b.F.OffX(s) * b.F.OffX(s) + b.F.OffZ(s) * b.F.OffZ(s)), Is.LessThan(0.036), "both feet right again");
+                    Assert.That(Math.Abs(b.F.OffYaw(s)), Is.LessThan(0.121));
+                    Assert.That(b.F.Lift(s), Is.EqualTo(0.0));
+                }
+            }
+        }
+
+        [Test]
+        public void ALittleTurnMovesNoFootUntilHeRests()
+        {
+            var b = new Body();
+            b.Tick(0.3);
+            double x = b.DrawnX[0], z = b.DrawnZ[0], yaw = b.DrawnYaw[0];
+            b.Turn = 40.0 * Degree;
+            b.Tick(0.5);
+            b.Turn = -40.0 * Degree;
+            b.Tick(0.5);
+            Assert.That(b.DrawnX[0], Is.EqualTo(x).Within(1e-9));
+            Assert.That(b.DrawnZ[0], Is.EqualTo(z).Within(1e-9));
+            Assert.That(b.DrawnYaw[0], Is.EqualTo(yaw).Within(1e-9));
+            // 20 degrees and staying there: after a rest he puts them right
+            b.Turn = 40.0 * Degree;
+            b.Tick(0.5);
+            b.Turn = 0.0;
+            b.Tick(FeetOnFloor.SETTLE - 0.1);
+            Assert.That(b.DrawnYaw[0], Is.EqualTo(yaw).Within(1e-9));
+            b.Tick(1.0);
+            Assert.That(b.DrawnYaw[0], Is.EqualTo(b.Yaw).Within(0.121));
+        }
+
+        [Test]
+        public void ASteadyRunIsTheClipsOwn()
+        {
+            var b = new Body { VZ = 4.6, Stride = 4.6 };
+            b.Tick(3.0);
+            for (int i = 0; i < 60; i++)
+            {
+                b.Tick(Dt);
+                for (int s = 0; s < 2; s++)
+                    Assert.That(Math.Abs(b.F.OffX(s)) + Math.Abs(b.F.OffZ(s)), Is.LessThan(0.07), "(its touchdown is a picture early)");
+            }
+            Assert.That(b.Slid, Is.LessThan(0.01));
+        }
+
+        [Test]
+        public void ChangingSidesTheFootOnTheFloorHoldsAndTheNextOneGoesTheNewWay()
+        {
+            var b = new Body { VX = -4.6, Stride = 4.6 };
+            b.Tick(1.03);
+            b.Slid = 0.0;
+            b.MostStep = 0.0;
+            // from left to right in a quarter of a second
+            for (int i = 0; i < 15; i++)
+            {
+                b.VX += 9.2 / 15.0;
+                b.Stride = Math.Abs(b.VX);
+                b.Tick(Dt);
+            }
+            b.Tick(0.5);
+            Assert.That(b.Slid, Is.LessThan(0.13), "m both feet slid together while they stood (0.8 m without the hold)");
+            Assert.That(b.MostStep, Is.LessThan(0.32), "no foot jumps");
+            b.Tick(1.0);
+            for (int s = 0; s < 2; s++)
+                Assert.That(Math.Abs(b.F.OffX(s)) + Math.Abs(b.F.OffZ(s)), Is.LessThan(0.07), "the clip's own again");
+        }
+
+        [Test]
+        public void WhereverHisStrideIsWhenHeTurnsBackNoFootIsDraggedAlongTheFloor()
+        {
+            double most = 0.0, all = 0.0, far = 0.0;
+            for (int i = 0; i < 16; i++)
+            {
+                var b = new Body { VX = -4.6, Stride = 4.6 };
+                b.Tick(1.0 + i * 0.6 / 16.0);
+                b.Slid = 0.0;
+                b.MostStep = 0.0;
+                for (int k = 0; k < 15; k++)
+                {
+                    b.VX += 9.2 / 15.0;
+                    b.Stride = Math.Abs(b.VX);
+                    b.Tick(Dt);
+                }
+                b.Tick(0.5);
+                all += b.Slid / 16.0;
+                most = Math.Max(most, b.Slid);
+                far = Math.Max(far, b.MostStep);
+                b.Tick(1.0);
+                for (int s = 0; s < 2; s++)
+                    Assert.That(Math.Abs(b.F.OffX(s)) + Math.Abs(b.F.OffZ(s)), Is.LessThan(0.07), $"stride {i} of 16: the clip's own again");
+            }
+            Assert.That(most, Is.LessThan(0.15), $"m both feet slid together while they stood, in the worst part of the stride (mean {all:F3})");
+            Assert.That(far, Is.LessThan(0.36), "no foot jumps (m from one picture to the next; at a run the clip's own goes 0.25)");
+        }
+
+        [Test]
+        public void RunningOffInTheMiddleOfAStepTheFootComesDownSoftly()
+        {
+            var b = new Body();
+            b.Tick(0.3);
+            b.Turn = 300.0 * Degree;
+            for (int i = 0; i < 60 && !(b.F.Lift(0) > 0.04 || b.F.Lift(1) > 0.04); i++)
+                b.Tick(Dt);
+            int side = b.F.Lift(0) > 0.04 ? 0 : 1;
+            Assert.That(b.F.Lift(side), Is.GreaterThan(0.04), "in the middle of a step");
+            b.Turn = 0.0;
+            b.VZ = 3.0;
+            b.Stride = 3.0;
+            double was = b.F.Lift(side);
+            for (int i = 0; i < 30; i++)
+            {
+                b.Tick(Dt);
+                // (no faster than the quick step of a run comes down)
+                Assert.That(was - b.F.Lift(side), Is.LessThan(0.025), "the foot's height from one picture to the next (m)");
+                was = b.F.Lift(side);
+            }
+            Assert.That(was, Is.EqualTo(0.0).Within(1e-3));
+        }
+
+        [Test]
+        public void InTheAirTheFeetAreTheClipsAndSomewhereElseNothingIsLeft()
+        {
+            var b = new Body();
+            b.Tick(0.3);
+            b.Turn = 60.0 * Degree;
+            b.Tick(0.5);
+            b.Turn = 0.0;
+            Assert.That(Math.Abs(b.F.OffYaw(0)), Is.GreaterThan(0.3));
+            b.OnFloor = false;
+            b.Tick(0.4);
+            Assert.That(Math.Abs(b.F.OffYaw(0)) + Math.Abs(b.F.OffX(0)), Is.LessThan(0.01));
+            Assert.That(b.F.Stands(0), Is.False);
+            b.OnFloor = true;
+            b.Turn = 60.0 * Degree;
+            b.Tick(0.5);
+            b.Turn = 0.0;
+            b.X += 20.0;                // put on another place (a round's start)
+            b.Tick(Dt);
+            Assert.That(b.F.OffX(0), Is.EqualTo(0.0));
+            Assert.That(b.F.OffYaw(0), Is.EqualTo(0.0));
+            b.F.Let();
+            Assert.That(b.F.Still, Is.True);
+        }
+
+        [Test]
+        public void HoldingTheFeetAllocatesNothing()
+        {
+            var b = new Body { Turn = 4.0 };
+            b.Tick(0.1);
+            var c = new FootInClip { X = 0.1, Z = 0.2, Yaw = 0.3 };
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 200; i++)
+                b.F.Move(c, c, 0.0, 0.0, 0.0, 3.0, true, Dt);
+            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0L));
+        }
+    }
+}

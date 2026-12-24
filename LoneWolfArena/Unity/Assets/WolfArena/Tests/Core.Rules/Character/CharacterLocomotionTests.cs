@@ -1,5 +1,5 @@
 // Chars lane, tests only: character_model.gd's update_locomotion and its helpers (CharacterLocomotion) driving the
-// tree as the fighter's physics tick drives them: idle and run blends, the carry and the fists, the crouch backwards,
+// tree as the fighter's physics tick drives them: idle and run blends, the gun low and up and the fists, the crouch backwards,
 // the landing, the fall off an edge, the stand-up from prone, the lean, the sprint, the kick.
 using System;
 using NUnit.Framework;
@@ -45,25 +45,77 @@ namespace WolfArena.Core.Rules.Tests
             }
         }
 
+        /// (not the Godot game's carry in one hand at the thigh: Tools/ported_from/body.txt)
         [Test]
-        public void StandingWithAGunTheArmsGoDownToTheCarryAfterTheFirstHalfSecond()
+        public void StandingWithAGunItComesDownAcrossTheChestInBothHandsAfterTheFirstHalfSecond()
         {
             var r = new Rig(true);
             r.Tick(0f, 0f, Stance.Stand, true, 0.4);
             Assert.That(r.M.GunUp(r.Now), Is.True);
-            Assert.That(r.M.Carry, Is.EqualTo(0.0));
+            Assert.That(r.M.GunRaised, Is.EqualTo(1.0));
             Assert.That(r.Tree.ClipWeight(T.Idle), Is.EqualTo(1f));
             r.Tick(0f, 0f, Stance.Stand, true, 1.0);
             Assert.That(r.M.GunUp(r.Now), Is.False);
+            Assert.That(r.M.GunRaised, Is.EqualTo(0.0), "low");
             Assert.That(r.M.Carry, Is.EqualTo(1.0));
-            Assert.That(r.Tree.IdleCarry, Is.EqualTo(1.0));
-            Assert.That(r.Tree.ClipWeight(T.CarryIdle), Is.EqualTo(1f));
-            // a shot: up at once (0.1 s), for READY_HOLD
+            Assert.That(r.M.HoldWeight, Is.EqualTo(1.0), "both hands on it");
+            Assert.That(r.Tree.IdleCarry, Is.EqualTo(0.0), "he stands on both feet, one knee soft: never the relaxed clip");
+            Assert.That(r.Tree.ClipWeight(T.Idle), Is.EqualTo(1f));
+            Assert.That(r.Tree.LayerWeight(T.LayerCarry), Is.EqualTo(1f), "the hands closed round a gun, whatever the legs do");
+        }
+
+        /// The first bullet leaves 0.13 s after the finger: the gun is at the shoulder before it, and stays READY_HOLD s.
+        [Test]
+        public void AShotBringsTheGunToTheShoulderWithinATenthOfASecond()
+        {
+            var r = new Rig(true);
+            r.Tick(0f, 0f, Stance.Stand, true, 2.0);
+            Assert.That(r.M.GunRaised, Is.EqualTo(0.0));
             r.M.RaiseGun(r.Now);
-            r.Tick(0f, 0f, Stance.Stand, true, 0.1);
-            Assert.That(r.M.Carry, Is.EqualTo(0.0).Within(1e-9));
-            Assert.That(r.M.GunUp(r.Now + 1.8), Is.True);
-            Assert.That(r.M.GunUp(r.Now + 2.0), Is.False);
+            double last = 0.0;
+            for (int i = 0; i < 6; i++)
+            {
+                r.Tick(0f, 0f, Stance.Stand, true, Dt);
+                Assert.That(r.M.GunRaised, Is.GreaterThan(last), "up in every picture");
+                last = r.M.GunRaised;
+                if (i == 2)
+                    Assert.That(last, Is.GreaterThan(0.9), "nearly there after three pictures");
+            }
+            Assert.That(last, Is.EqualTo(1.0), "at the shoulder after 0.1 s");
+            Assert.That(r.M.ArmsUp(), Is.True);
+            Assert.That(CharacterGait.READY_HOLD, Is.InRange(1.2, 1.5));
+            r.Tick(0f, 0f, Stance.Stand, true, 1.2 - 0.1);
+            Assert.That(r.M.GunRaised, Is.EqualTo(1.0), "still up 1.2 s after the shot");
+            // down softly: it starts slowly, no picture takes more than an eighth of the way, low within half a second
+            double most = 0.0, first = -1.0;
+            last = 1.0;
+            for (int i = 0; i < 40; i++)
+            {
+                r.Tick(0f, 0f, Stance.Stand, true, Dt);
+                double step = last - r.M.GunRaised;
+                last = r.M.GunRaised;
+                most = Math.Max(most, step);
+                if (first < 0.0 && step > 0.0)
+                    first = step;
+            }
+            Assert.That(most, Is.LessThan(0.125));
+            Assert.That(first, Is.LessThan(0.03));
+            Assert.That(last, Is.LessThan(0.02), "all but the last of the way, softly");
+            r.Tick(0f, 0f, Stance.Stand, true, 0.3);
+            Assert.That(r.M.GunRaised, Is.EqualTo(0.0), "low");
+        }
+
+        [Test]
+        public void LyingAndGettingUpTheGunStaysUpAndCrouchedOrInTheAirItIsLow()
+        {
+            var r = new Rig(true);
+            r.Tick(0f, 0f, Stance.Crouch, true, 2.0);
+            Assert.That(r.M.GunRaised, Is.EqualTo(0.0), "crouched");
+            r.Tick(0f, 3f, Stance.Stand, false, 0.5);
+            Assert.That(r.M.GunRaised, Is.EqualTo(0.0), "in the air");
+            Assert.That(r.M.HoldWeight, Is.EqualTo(1.0));
+            r.Tick(0f, 0f, Stance.Prone, true, 1.0);
+            Assert.That(r.M.GunRaised, Is.EqualTo(1.0), "lying");
         }
 
         [Test]
@@ -96,8 +148,11 @@ namespace WolfArena.Core.Rules.Tests
             // backwards and sideways
             r.Tick(0f, -4.6f, Stance.Stand, true, 1.0);
             Assert.That(r.Tree.ClipWeight(T.RunBack), Is.EqualTo(1f).Within(Eps));
-            r.Tick(-4.6f, 0f, Stance.Stand, true, 1.0);
-            Assert.That(r.Tree.ClipWeight(T.RunLeft), Is.EqualTo(1f).Within(Eps));
+            // (the Godot game ran to the side on the side's clip alone, hips to the front; now the hips turn toward the run)
+            r.Tick(-4.6f, 0f, Stance.Stand, true, 2.0);
+            Assert.That(r.Tree.ClipWeight(T.RunLeft) + r.Tree.ClipWeight(T.RunFwd), Is.EqualTo(1f).Within(Eps));
+            Assert.That(r.Tree.ClipWeight(T.RunFwd), Is.InRange(0.35f, 0.75f));
+            Assert.That(r.Tree.LocoPosition.Length(), Is.EqualTo(1f).Within(Eps), "all of the run");
         }
 
         [Test]
@@ -194,8 +249,8 @@ namespace WolfArena.Core.Rules.Tests
             r.Tick(0f, 0f, Stance.Stand, true, Dt);
             Assert.That(r.Tree.ShotActive(T.ShotProneUp), Is.True);
             Assert.That(r.M.StandingUp(r.Now), Is.True);
-            // the gun stays down while getting up
-            Assert.That(r.M.Carry, Is.EqualTo(0.0));
+            // the gun stays at the shoulder while getting up
+            Assert.That(r.M.GunRaised, Is.EqualTo(1.0));
             // moving off at a walk fades it out early
             r.Tick(0f, 2f, Stance.Stand, true, 0.3);
             Assert.That(r.M.StandingUp(r.Now), Is.False);
@@ -203,19 +258,37 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.Tree.ShotActive(T.ShotProneUp), Is.False);
         }
 
+        /// (the Godot game rolled the whole model by 0.12 rad at most, about its feet, for the turn alone: the head went to
+        /// the side; CharacterWeight tilts him about his middle, CharacterWeightTests has the rest)
         [Test]
-        public void TheModelLeansIntoTurnsAtARun()
+        public void HeLeansIntoTurnsAtARun()
         {
             var r = new Rig(false) { TurnRate = 1.0 };
             r.Tick(0f, 4.6f, Stance.Stand, true, 3.0);
-            // turning left (yaw up) at 1 rad/s at a full run: -0.045 rad
-            Assert.That(r.M.Lean, Is.EqualTo(-0.045).Within(Eps));
+            double left = r.M.Weight.TiltRight;
+            Assert.That(left, Is.InRange(-0.06, -0.03), "turning left (yaw up) at 1 rad/s at a full run (rad)");
             r.TurnRate = -10.0;
             r.Tick(0f, 4.6f, Stance.Stand, true, 2.0);
-            Assert.That(r.M.Lean, Is.EqualTo(CharacterGait.LEAN_MAX).Within(Eps));
+            Assert.That(r.M.Weight.TiltRight, Is.InRange(0.08, CharacterWeight.PUSH_MAX + 1e-3), "to the right, at the most");
             r.TurnRate = 1.0;
             r.Tick(0f, 0f, Stance.Stand, true, 3.0);
-            Assert.That(r.M.Lean, Is.EqualTo(0.0).Within(Eps));
+            Assert.That(r.M.Weight.TiltRight, Is.EqualTo(0.0).Within(Eps));
+            Assert.That(r.M.Weight.TiltForward, Is.EqualTo(0.0).Within(Eps));
+        }
+
+        [Test]
+        public void ToTheSideTheHipsTurnAndTheRunsCycleGoesOnInThem()
+        {
+            var r = new Rig(true);
+            r.Tick(4.6f, 0f, Stance.Stand, true, 1.5);
+            Assert.That(r.M.Weight.HipsYaw, Is.EqualTo(CharacterWeight.HIPS_LOW).Within(Eps));
+            Assert.That(r.Tree.LocoPosition.y, Is.GreaterThan(0.7f), "ahead in his hips");
+            Assert.That(r.Tree.LocoPosition.x, Is.InRange(0.3f, 0.7f));
+            Assert.That(r.M.AimKick, Is.EqualTo(0.0), "nothing of it bends the aim");
+            r.Tick(-3f, -3f, Stance.Stand, true, 1.5);
+            Assert.That(r.M.Weight.Backward, Is.True);
+            Assert.That(r.Tree.LocoPosition.y, Is.LessThan(-0.85f), "back and to the left: straight back in his hips");
+            Assert.That(r.Tree.LocoPosition.x, Is.EqualTo(0f).Within(0.02f));
         }
 
         [Test]
@@ -227,11 +300,13 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.M.SprintAmount, Is.EqualTo(1.0));
             Assert.That(r.Tree.SprintBlend, Is.EqualTo(1.0));
             Assert.That(r.Tree.SprintScale, Is.EqualTo(1.0).Within(Eps));
-            Assert.That(r.Tree.CarryBlend, Is.EqualTo(0.0));
             Assert.That(r.Tree.ClipWeight(T.Sprint), Is.EqualTo(1f));
-            Assert.That(r.M.CarryGun, Is.EqualTo(1.0));
+            Assert.That(r.Tree.CarryBlend, Is.EqualTo(1.0), "the sprint's legs under arms that hold a gun");
+            Assert.That(r.M.HoldWeight, Is.EqualTo(1.0));
             r.Tick(0f, 5.5f, Stance.Stand, true, 1.0);
-            Assert.That(r.M.SprintLean, Is.EqualTo(CharacterGait.SPRINT_LEAN).Within(Eps));
+            Assert.That(r.M.GunRaised, Is.EqualTo(0.0));
+            Assert.That(r.M.Weight.LeanForward, Is.EqualTo(CharacterWeight.SPRINT_LEAN).Within(Eps), "from the hips up");
+            Assert.That(r.M.AimKick, Is.EqualTo(0.0), "not by the aim's bend of the chest");
             // crouched: no sprint
             r.Tick(0f, 1.6f, Stance.Crouch, true, 1.0);
             Assert.That(r.Tree.SprintBlend, Is.EqualTo(0.0));

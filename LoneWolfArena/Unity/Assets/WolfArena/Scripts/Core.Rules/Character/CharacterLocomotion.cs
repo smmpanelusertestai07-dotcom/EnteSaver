@@ -1,5 +1,5 @@
 // Chars lane: character_model.gd's per-tick API (update_locomotion with _track_landing, _stance_clips, _update_carry,
-// _update_lean, the hands' follow and hold; gun_up, raise_gun, on_fire, on_punch, on_jump, play_reload, play_heal,
+// the hands' follow and hold; gun_up, raise_gun, on_fire, on_punch, on_jump, play_reload, play_heal,
 // play_swap, play_hit, play_throw, play_death, revive, standing_up, land_dip, arms_up) over its AnimationTree
 // (CharacterAnimTree), engine-free. The Unity CharacterModel calls it from the fighter's physics tick, as fighter.gd
 // calls the model's, and gives it what it reads from the scene: the clock (Time.get_ticks_msec() / 1000.0), the model's
@@ -43,11 +43,9 @@ namespace WolfArena.Core.Rules.Character
 
         // ---------------------------------------------------------------- read by the model
 
-        /// _lean: the roll (rad) of the model into turns (root_scene.rotation.z).
-        public double Lean => lean;
-
-        /// _sprint_lean: rad the chest bends forward at a sprint (aim_mod.kick = _kick - _sprint_lean).
-        public double SprintLean => sprintLean;
+        /// How he leans, sinks and turns his hips as he runs, starts, stops and turns (the Godot game had a roll into turns
+        /// and a bend of the chest at a sprint).
+        public readonly CharacterWeight Weight = new CharacterWeight();
 
         /// _kick: the recoil's pitch kick (rad).
         public double Kick => kick;
@@ -55,8 +53,8 @@ namespace WolfArena.Core.Rules.Character
         /// _carry: 0 = the aim pose, 1 = the gun carried low.
         public double Carry => carry;
 
-        /// _carry_gun: how far the gun follows the hand instead of the aim (carry, sprint).
-        public double CarryGun => carryGun;
+        /// How far the gun is up at the shoulder (1) from low across the chest (0): up within RAISE_TIME, down softly.
+        public double GunRaised => raised;
 
         public double SprintAmount => sprintAmt;
         public double ProneAmount => proneAmt;
@@ -74,8 +72,11 @@ namespace WolfArena.Core.Rules.Character
         /// hold_ik.weight: how far both hands are on the gun (GunHoldIK), eased in and out.
         public double HoldWeight => holdWeight;
 
-        /// aim_mod.kick: the recoil's kick less the sprint's forward bend (rad, about the model's right).
+        /// aim_mod.kick: the recoil's kick (rad, about the model's right).
         public double AimKick => aimKick;
+
+        /// On the floor at the last tick.
+        public bool OnFloor => wasFloor;
 
         /// aim_mod.pitch_scale: less bend prone (the body already lies on the ground), the gun carried low or pumping in
         /// a sprint (the chest hardly follows the camera's pitch).
@@ -92,9 +93,9 @@ namespace WolfArena.Core.Rules.Character
         double fwdSign = 1.0;
         double airTime, landLeft, landPeak;
         bool dead;
-        double kick, lean, sprintLean;
-        double lastYaw = double.PositiveInfinity;
-        double readyUntil, carry, carryGun, sprintAmt;
+        double kick;
+        double readyUntil, carry, sprintAmt;
+        double raised = 1.0, raiseRate;
         bool jumped, wasFloor = true, landClip;
         int lastStance = -1;
         double proneUpUntil;
@@ -120,12 +121,6 @@ namespace WolfArena.Core.Rules.Character
             double sp = v.Length();
             double ease = 1.0 - Math.Exp(-10.0 * delta);
             speed = GMath.Lerp(speed, sp, ease);
-            GVec2 dir = sp > 0.05 ? v / (float)sp : GVec2.ZERO;
-            loco = loco.Lerp(dir * (float)CharacterGait.GaitWeight(sp, stance, RunAuthored), (float)ease);
-            // Crouch-walk and crawl only have a forward cycle: backing up plays it backwards (no moonwalk); the sign
-            // eases through 0, so a reversal slows the legs down instead of popping them.
-            if (sp > 0.15)
-                fwdSign = GMath.MoveToward(fwdSign, v.y < -0.3 * sp ? -1.0 : 1.0, delta * 6.0);
             TrackLanding(onFloor, delta);
             StanceClips(stance, onFloor, now);
             crouchAmt = GMath.MoveToward(crouchAmt, stance == Stance.Crouch ? 1.0 : 0.0, delta * 5.0);
@@ -133,21 +128,25 @@ namespace WolfArena.Core.Rules.Character
             air = GMath.MoveToward(air, onFloor ? 0.0 : 1.0, delta * 6.0);
             healAmt = GMath.MoveToward(healAmt, Healing ? 1.0 : 0.0, delta * 4.0);
             UpdateCarry(stance, onFloor, delta, now);
+            Weight.Step(v, yaw, onFloor, crouchAmt, proneAmt, raised, sprintAmt, delta);
+            // The legs' cycles go the way he runs as the hips have it, which turn toward it (Weight).
+            GVec2 dir = sp > 0.05 ? Weight.InHips(v / (float)sp) : GVec2.ZERO;
+            loco = loco.Lerp(dir * (float)CharacterGait.GaitWeight(sp, stance, RunAuthored), (float)ease);
+            // Crouch-walk and crawl only have a forward cycle: backing up plays it backwards (no moonwalk); the sign
+            // eases through 0, so a reversal slows the legs down instead of popping them.
+            if (sp > 0.15)
+                fwdSign = GMath.MoveToward(fwdSign, Weight.Backward ? -1.0 : 1.0, delta * 6.0);
             if (treeActive)
                 SetTree(delta);
             kick = GMath.MoveToward(kick, 0.0, delta * 0.6);
-            UpdateLean(delta, onFloor, yaw);
-            aimKick = kick - sprintLean;
+            aimKick = kick;
             // (the gun low or pumping in a sprint: the chest hardly follows the camera's pitch)
             pitchScale = (1.0 - 0.7 * proneAmt) * (1.0 - 0.8 * Math.Max(carry, sprintAmt));
             double wantFollow = now < followUntil || Healing ? 1.0 : 0.0;
             handFollow = GMath.MoveToward(handFollow, wantFollow, delta * 6.0);
-            // Both hands on the gun in the aim pose; not while the hands are busy (reload, heal, swap, the flinch: the
-            // gun follows the right hand), the gun is carried low in one hand or the arms pump in a sprint, nor with no
-            // gun in them.
-            double reach = 0.0;
-            if (GunShown(now))
-                reach = 1.0 - GMath.Clampf(Math.Max(Math.Max(handFollow, carry), Math.Max(carryGun, sprintAmt)), 0.0, 1.0);
+            // Both hands on the gun, low or up, standing, running or lying; not while a clip needs them (reload, heal, swap,
+            // the flinch: the gun follows the right hand), nor with no gun in them.
+            double reach = GunShown(now) ? 1.0 - GMath.Clampf(handFollow, 0.0, 1.0) : 0.0;
             holdWeight = GMath.MoveToward(holdWeight, reach, delta * 8.0);
         }
 
@@ -166,11 +165,13 @@ namespace WolfArena.Core.Rules.Character
             t.LocoScale = CharacterGait.GaitScale(speed, Stance.Stand, RunAuthored);
             t.CrouchScale = CharacterGait.GaitScale(speed, Stance.Crouch, RunAuthored) * fwdSign;
             t.ProneScale = CharacterGait.GaitScale(speed, Stance.Prone, RunAuthored) * fwdSign;
-            t.IdleCarry = carry;
+            t.IdleCarry = 0.0;
             t.SprintBlend = sprintAmt;
             t.SprintScale = GMath.Clampf(speed / CharacterGait.SPRINT_AUTHORED, 0.5, 1.6);
-            t.CarryBlend = carry * Math.Max(CharacterGait.GaitWeight(speed, Stance.Stand, RunAuthored), air) * (1.0 - sprintAmt);
-            t.CarrySwing = StridePhase;
+            // (a gun in the hands: the arms and the fingers of the aim clip under every gait, for the hold to bend from; lying,
+            // the clips' own)
+            t.CarryBlend = HasWeapon ? 1.0 - proneAmt : 0.0;
+            t.CarrySwing = 0.0;
             t.HealBlend = healAmt;
             fistsAmt = GMath.MoveToward(fistsAmt, (HasWeapon ? 0.0 : 1.0) * (1.0 - proneAmt), delta * 6.0);
             t.FistsBlend = fistsAmt;
@@ -182,11 +183,16 @@ namespace WolfArena.Core.Rules.Character
         /// victory), not dead, not in a throw.
         public bool GunShown(double now) => HasWeapon && ShowWeapon && !dead && now >= hideGunUntil;
 
-        /// arms_up(): the arms are in the aim pose (not carried, not pumping in a sprint, not on the way up).
-        public bool ArmsUp() => carry < 0.01 && sprintAmt < 0.01 && carryGun < 0.001;
+        /// arms_up(): the gun is up at the shoulder (not low, not on the way up).
+        public bool ArmsUp() => raised > 0.985;
 
-        /// max(_hand_follow, _carry_gun): how far the gun follows the hand (gun_pose).
-        public double GunFollow => Math.Max(handFollow, carryGun);
+        /// _hand_follow: how far the gun follows the hand of a clip (reload, heal, swap, the flinch).
+        public double GunFollow => handFollow;
+
+        /// Where the lowered gun is on the body (GunHold.Low) at this gait and in this stance.
+        public GunPlace LowGun(bool stock) => GunHold.Low(stock,
+            (float)CharacterGait.GaitWeight(speed, Stance.Stand, RunAuthored), (float)sprintAmt, (float)crouchAmt, (float)air,
+            (float)(StridePhase * 2.0 - 1.0));
 
         /// The start of update_locomotion: a swap's gun due now (the lowest point of the swap clip; never while dead).
         /// True gives the model to put in the hands (equip_weapon), and forgets it.
@@ -299,17 +305,40 @@ namespace WolfArena.Core.Rules.Character
             treeActive = false;
         }
 
-        /// _update_carry(): the hip carry and the sprint layer (READY_HOLD, sprint_fwd): the arms ease down to the carry
-        /// (about 0.35 s) and snap up to the aim (about 0.1 s); the gun follows the hand while carried.
+        /// _update_carry(): the gun down across the chest READY_HOLD s after the last shot, slowly, and up again fast (it is
+        /// at the shoulder when the first bullet leaves); the sprint's own legs. Lying and getting up it stays up.
         void UpdateCarry(Stance stance, bool onFloor, double delta, double now)
         {
             bool up = GunUp(now);
             bool standing = stance == Stance.Stand && HasWeapon && !Healing && !StandingUp(now);
-            double want = up || !standing ? 0.0 : 1.0;
-            carry = GMath.MoveToward(carry, want, delta * (want > carry ? 3.0 : 10.0));
+            bool low = !up && HasWeapon && !Healing && stance != Stance.Prone && !StandingUp(now);
+            Raise(low ? 0.0 : 1.0, delta);
+            carry = 1.0 - raised;
             bool sprintOn = Sprint && standing && onFloor && speed > FighterMotion.RUN_SPEED * 0.8;
             sprintAmt = GMath.MoveToward(sprintAmt, sprintOn ? 1.0 : 0.0, delta * (sprintOn ? 4.0 : 6.0));
-            carryGun = up ? 0.0 : Math.Max(carry, sprintAmt);
+        }
+
+        // up: most of the way at once, all of it within RAISE_TIME; down: a soft start and a soft end (a critically damped
+        // spring), LOWER_TIME for nearly all of the way
+        void Raise(double goal, double delta)
+        {
+            if (goal > raised)
+            {
+                raiseRate = 0.0;
+                raised += (goal - raised) * (1.0 - Math.Exp(-delta * 4.6 / CharacterGait.RAISE_TIME));
+                if (goal - raised < 0.012)
+                    raised = goal;
+                return;
+            }
+            double w = 5.8 / CharacterGait.LOWER_TIME, x = raised - goal;
+            double e = Math.Exp(-w * delta), k = (raiseRate + w * x) * delta;
+            raised = goal + (x + k) * e;
+            raiseRate = (raiseRate - w * k) * e;
+            if (raised - goal < 0.002)
+            {
+                raised = goal;
+                raiseRate = 0.0;
+            }
         }
 
         /// gun_up(): the gun is up in the aim pose (a shot within READY_HOLD s, scoped in), not carried low.
@@ -319,7 +348,6 @@ namespace WolfArena.Core.Rules.Character
         public void RaiseGun(double now)
         {
             readyUntil = now + CharacterGait.READY_HOLD;
-            carryGun = 0.0;
         }
 
         /// on_fire() (its tree part): the gun up and a kick.
@@ -348,6 +376,7 @@ namespace WolfArena.Core.Rules.Character
             if (!treeActive)
                 Tree.Restart();
             treeActive = true;
+            Weight.Reset();
         }
 
         /// fighter.gd _physics_process's take-off, read from the movement state before the tick's step: alive (a dead
@@ -364,17 +393,6 @@ namespace WolfArena.Core.Rules.Character
                 return;
             Tree.SeekJump(0.0);
             air = Math.Max(air, 0.5);            // (the take-off is short: no slow fade into it)
-        }
-
-        /// _update_lean(): the lean into turns and the sprint's forward bend.
-        void UpdateLean(double delta, bool onFloor, double yaw)
-        {
-            double rate = double.IsInfinity(lastYaw) || delta <= 0.0 ? 0.0 : GMath.Wrapf(yaw - lastYaw, -Math.PI, Math.PI) / delta;
-            lastYaw = yaw;
-            double run = GMath.Clampf((speed - 2.0) / 2.6, 0.0, 1.0) * (1.0 - crouchAmt) * (1.0 - proneAmt) * (onFloor ? 1.0 : 0.4);
-            double want = GMath.Clampf(-rate * CharacterGait.LEAN_PER_TURN * run, -CharacterGait.LEAN_MAX, CharacterGait.LEAN_MAX);
-            lean = GMath.Lerp(lean, want, 1.0 - Math.Exp(-8.0 * delta));
-            sprintLean = GMath.MoveToward(sprintLean, Sprint ? CharacterGait.SPRINT_LEAN * run : 0.0, delta * 0.8);
         }
 
         /// _track_landing(): counts the time off the floor; touching down after a real fall starts the landing dip

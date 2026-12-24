@@ -294,6 +294,14 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(t.ClipTime(T.Idle), Is.EqualTo(0.0));
         }
 
+        /// (the carry's arms are the aim's in the app: both hands round a gun, Tools/ported_from/body.txt)
+        [Test]
+        public void EveryNodePlaysItsGodotClipButTheCarrysArmsPlayTheAim()
+        {
+            for (int c = 0; c < T.ClipCount; c++)
+                Assert.That(T.Played(c), Is.EqualTo(c == T.CarryA || c == T.CarryB ? "idle" : T.ClipNames[c]));
+        }
+
         [Test]
         public void TheFilteredBlendsAreLayersWithTheirAmounts()
         {
