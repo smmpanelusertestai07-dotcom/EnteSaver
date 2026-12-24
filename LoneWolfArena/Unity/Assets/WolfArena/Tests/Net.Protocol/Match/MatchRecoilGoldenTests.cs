@@ -1,7 +1,7 @@
 // Tests only: Assets/WolfArena/Tests/Net.Protocol/Match/MatchRecoilGoldenTests.cs. THE ROOM'S RECOIL on the phone's own
 // shots (MatchPrediction, THE RECOIL): Goldens/Match/recoil_vectors.json, made by recoil_vectors.mjs from the match
-// server's own room (its head says how), has a phone's input ticks and every YOUR STATE it read while it fired an AK, a
-// pistol, a shotgun and a sniper from the hip and through the sight, standing, crouched and lying. The phone reads each
+// server's own room (its head says how), has a phone's input ticks and every YOUR STATE it read while it fired a GROZA, an
+// M1917, a shotgun and a sniper from the hip and through the sight, standing, crouched and lying. The phone reads each
 // YOUR STATE while its own newest tick is some ticks on (the way there and back): the recoil it predicts for that tick
 // must be what the room then says of it, to YOUR STATE's hundredth of a degree: up always, to the side (the room's own
 // random number) where no shot came in between. And the own fighter shows it: a shot's kick with the shot's own tick, a
@@ -27,8 +27,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
         static Dictionary<string, object> Root =>
             root ?? (root = MatchVectors.Obj(MatchVectors.Load("recoil_vectors.json")));
 
-        [TestCase("ak")]
-        [TestCase("pistol")]
+        [TestCase("groza")]
+        [TestCase("m1917")]
         [TestCase("sg")]
         [TestCase("sniper")]
         public void ThePhonesShotsKickTheViewAsTheRoomKicksTheAim(string gun)
@@ -109,8 +109,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
         /// Every shot the room fired in the ticks the phone is ahead by has its line kept with its own input tick, and no
         /// other tick has one: the place and the recoil YOUR STATE told for the tick just before it, and the tick's own aim.
         /// It is still there when the room has stepped the tick (its word of the shot comes with that).
-        [TestCase("ak")]
-        [TestCase("pistol")]
+        [TestCase("groza")]
+        [TestCase("m1917")]
         [TestCase("sg")]
         [TestCase("sniper")]
         public void EachShotsLineIsKeptWithItsInputTick(string gun)
@@ -205,7 +205,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             p.OnWelcome(in welcome);
             var me = new MatchSelf {
                 X = -10, Y = 0.001, Z = 0, FloorNy = 1, Flags = (byte)(MeFlags.Alive | MeFlags.OnFloor), Hp = 200, SinceShotS = double.NaN,
-                Hand = MatchKit.Gun, Gun = 6, GunMag = 30, GunReserve = -1, SideMag = 12, SideReserve = -1, Partner = MatchProtocol.None,
+                Hand = MatchKit.Gun, Gun = 7, GunMag = 30, GunReserve = -1, SideMag = 12, SideReserve = -1, Partner = MatchProtocol.None,
                 RecoilPitchDeg = 1.5, RecoilYawDeg = -0.5,
             };
             var rest = new MatchInputTick { Hand = (byte)MatchKit.Gun };
@@ -259,10 +259,10 @@ namespace WolfArena.Net.Protocol.Tests.Match
             own.OnWelcome(new MatchWelcome { Map = MatchProtocol.MapCargoCage, Speed = 100, Jump = 100, Hp = 200 });
             var me = new MatchSelf {
                 X = -10, Y = 0.001, Z = 0, FloorNy = 1, Flags = (byte)(MeFlags.Alive | MeFlags.OnFloor), Hp = 200, SinceShotS = double.NaN,
-                Hand = MatchKit.Gun, Gun = 6, GunMag = 30, GunReserve = -1, SideMag = 12, SideReserve = -1, Partner = MatchProtocol.None,
+                Hand = MatchKit.Gun, Gun = 7, GunMag = 30, GunReserve = -1, SideMag = 12, SideReserve = -1, Partner = MatchProtocol.None,
             };
-            Assert.That(MatchProtocol.WeaponIds[6], Is.EqualTo("ak"));
-            WolfArena.Core.Rules.Combat.WeaponDef ak = WolfArena.Core.Rules.Combat.Weapons.Def("ak");
+            Assert.That(MatchProtocol.WeaponIds[7], Is.EqualTo("groza"));
+            WolfArena.Core.Rules.Combat.WeaponDef groza = WolfArena.Core.Rules.Combat.Weapons.Def("groza");
             var rest = new MatchInputTick { Hand = (byte)MatchKit.Gun };
             var fire = new MatchInputTick { Hand = (byte)MatchKit.Gun, Buttons = MatchButtons.Fire };
             for (uint seq = 1; seq <= 8; seq++) own.Sent(seq, in rest, 0);
@@ -275,7 +275,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             own.Advance(0, 0);
             Assert.That(own.RecoilPitchDeg, Is.EqualTo(0), "the picture is still before the shot's tick");
             own.Advance(0, 1);
-            double kick = ak.RecoilV * (1 + ak.RecoilRamp) * (1 - MatchPrediction.RecoilKeep) * Math.Exp(-3.5 / 60);
+            double kick = groza.RecoilV * (1 + groza.RecoilRamp) * (1 - MatchPrediction.RecoilKeep) * Math.Exp(-3.5 / 60);
             Assert.That(own.RecoilPitchDeg, Is.EqualTo(kick).Within(1e-9), "then the room's part of the kick");
             own.Advance(0, 0.5);
             Assert.That(own.RecoilPitchDeg, Is.EqualTo(kick / 2).Within(1e-9), "and half of it half way");
@@ -288,7 +288,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             told.RecoilYawDeg = 0.3;
             told.Burst = 1;
             told.SinceShotS = 0;
-            told.CooldownS = Math.Round(ak.Interval - 1 / 60.0, 3);
+            told.CooldownS = Math.Round(groza.Interval - 1 / 60.0, 3);
             told.GunMag = 29;
             own.OnSnapshot(in told, 9, MatchPhase.Fight, 100);
             Assert.That(own.RecoilYawDeg, Is.EqualTo(0).Within(1e-9), "the screen stays where it was");
@@ -316,7 +316,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(p.RecoilLeftAtNextShot, Is.EqualTo(1), "not predicted");
             var me = new MatchSelf {
                 X = -10, Y = 0.001, Z = 0, FloorNy = 1, Flags = (byte)(MeFlags.Alive | MeFlags.OnFloor), Hp = 200, SinceShotS = double.NaN,
-                Hand = MatchKit.Gun, Gun = 6, GunMag = 30, GunReserve = -1, SideMag = 12, SideReserve = -1, Partner = MatchProtocol.None,
+                Hand = MatchKit.Gun, Gun = 7, GunMag = 30, GunReserve = -1, SideMag = 12, SideReserve = -1, Partner = MatchProtocol.None,
             };
             var fire = new MatchInputTick { Hand = (byte)MatchKit.Gun, Buttons = MatchButtons.Fire };
             uint seq = 0;
@@ -325,7 +325,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(p.RecoilLeftAtNextShot, Is.EqualTo(1), "the gun is ready");
             int shots = 0;
             double expected = double.NaN;
-            for (int i = 0; i < 60; i++)
+            for (int i = 0; i < 90; i++)
             {
                 double before = p.RecoilPitchDeg;
                 p.Sent(++seq, in fire);

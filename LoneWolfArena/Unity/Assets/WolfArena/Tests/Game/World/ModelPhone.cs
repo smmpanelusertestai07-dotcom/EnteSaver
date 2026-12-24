@@ -30,6 +30,8 @@ namespace WolfArena.Game.Tests.World
         public double Told = 1.0;
         /// <summary>Each picture's work is off by so much (one standard deviation), and slowly rises and falls by twice that.</summary>
         public double Noise = 0.05;
+        /// <summary>Another run of the same match: other noise, and what the fights cost swells and falls at other moments.</summary>
+        public int Run;
         /// <summary>A match's first seconds: everything takes so much longer.</summary>
         public double SlowFor = 10.0, SlowBy = 1.4;
         /// <summary>From this second on the phone is hot: within a minute everything takes so much longer.</summary>
@@ -64,6 +66,8 @@ namespace WolfArena.Game.Tests.World
             /// <summary>Changes of the 3D size in each fight, and between them.</summary>
             public readonly List<int> SizesInFights = new List<int>();
             public int SizesBetween;
+            /// <summary>... and how many of them made the picture bigger.</summary>
+            public int Bigger;
             /// <summary>The graphics levels one after the other, the fights before each new one, and the lines that said so.</summary>
             public readonly List<int> Levels = new List<int>(), NewLevelAfter = new List<int>();
             public readonly List<string> Said = new List<string>();
@@ -98,7 +102,7 @@ namespace WolfArena.Game.Tests.World
         readonly List<GameObject> made = new List<GameObject>();
         readonly FrameTiming[] told = new FrameTiming[TOLD_LATE + 1];
         ulong frames;
-        uint dice = 2463534242;
+        uint dice;
         double clock = 1.0, busy = 0.7, shownBefore; // the chip's clock, of its full one, and how much of the time it was busy of late
 
         public PerfGovernor Governor { get; private set; }
@@ -146,6 +150,8 @@ namespace WolfArena.Game.Tests.World
             };
             seen.Levels.Add(level);
             frames = 0;
+            if (dice == 0)
+                dice = 2463534242u + 7919u * (uint)Run;
             (clock, busy, shownBefore) = (1.0, 0.7, 0.0);
             int phase = PREP, fight = 0;
             double left = PICK_S, extra = 0.0, size = 1.0, fightT = 0.0, usual = 0.0;
@@ -193,6 +199,8 @@ namespace WolfArena.Game.Tests.World
                         seen.SizesInFights[seen.SizesInFights.Count - 1]++;
                     else
                         seen.SizesBetween++;
+                    if (now > size)
+                        seen.Bigger++;
                     extra += ANewSize;
                     size = now;
                 }
@@ -244,7 +252,7 @@ namespace WolfArena.Game.Tests.World
             double tick = 1000.0 / Hz;
             double slow = t < SlowFor ? SlowBy : 1.0;
             double hot = t < HotAt ? 1.0 : 1.0 + (HotBy - 1.0) * Math.Min((t - HotAt) / 60.0, 1.0);
-            double scene = (phase == FIGHT ? 1.0 + 2.0 * Noise * Math.Sin(t / 5.0) : phase == BREAK ? 0.6 : 0.9) * slow * hot * by;
+            double scene = (phase == FIGHT ? 1.0 + 2.0 * Noise * Math.Sin((t + 2.6 * Run) / 5.0) : phase == BREAK ? 0.6 : 0.9) * slow * hot * by;
             double main = Main * scene * (1.0 + Noise * Normal());
             double chip = Chip[level] * (Stays[level] + (1.0 - Stays[level]) * size * size) * scene * (1.0 + Noise * Normal()) / clock;
             double shown = Math.Max(Math.Ceiling(Math.Max(main, chip) / tick - 1e-9), PictureBeat.Asked(1000.0 / Math.Min(Asked, Hz), tick)) * tick;

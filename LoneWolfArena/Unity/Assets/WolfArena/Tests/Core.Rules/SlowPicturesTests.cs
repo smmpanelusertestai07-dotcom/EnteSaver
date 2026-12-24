@@ -88,8 +88,9 @@ namespace WolfArena.Core.Rules.Tests
         {
             Assert.That(Break(After(8.0)), Is.EqualTo((-1.0, -1.0)), "8 s: not yet");
             (double say, double lower) = Break(After(10.0));
-            Assert.That(say, Is.EqualTo(RoundRules.BREAK_RESULT_AT).Within(T60 + 1e-9), "the line comes with the result's band");
-            Assert.That(lower, Is.EqualTo(5.4).Within(T60 + 1e-9), "the level goes behind the dark screen with the scores");
+            Assert.That(say, Is.EqualTo(0.4).Within(T60 + 1e-9), "the line comes right after the round is decided");
+            Assert.That(SlowPictures.SAY_S, Is.GreaterThanOrEqualTo(2.0), "time to read its two lines");
+            Assert.That(lower, Is.EqualTo(3.0).Within(T60 + 1e-9), "the level goes behind the dark screen with the scores");
             Assert.That(say + SlowPictures.SAY_S, Is.LessThanOrEqualTo(RoundRules.BREAK_SCORE_AT + T60 + 1e-9), "the line is gone by then");
             Assert.That(lower, Is.LessThan(RoundRules.BREAK_BAND_AT), "well before the next round");
         }
@@ -146,9 +147,9 @@ namespace WolfArena.Core.Rules.Tests
         public void ABreakCutShortKeepsWordAndStep()
         {
             SlowPictures slow = After(10.0);
-            Assert.That(Break(slow, 1.0), Is.EqualTo((-1.0, -1.0)));
+            Assert.That(Break(slow, 0.3), Is.EqualTo((-1.0, -1.0)));
             Assert.That(slow.BeforeTheRound(), Is.EqualTo(SlowPictures.Act.Nothing), "nothing was said");
-            Assert.That(Break(slow, 3.0), Is.EqualTo((RoundRules.BREAK_RESULT_AT, -1.0)).Using<(double, double)>(
+            Assert.That(Break(slow, 2.0), Is.EqualTo((SlowPictures.SAY_AT, -1.0)).Using<(double, double)>(
                 (a, b) => System.Math.Abs(a.Item1 - b.Item1) < T60 + 1e-9 && a.Item2 == b.Item2 ? 0 : 1));
             Assert.That(slow.BeforeTheRound(), Is.EqualTo(SlowPictures.Act.Lower));
             Assert.That(slow.BeforeTheRound(), Is.EqualTo(SlowPictures.Act.Nothing), "once");
@@ -162,9 +163,9 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(Break(slow), Is.EqualTo((-1.0, -1.0)), "the slow seconds were another level's");
             for (int i = 0; i < 5; i++)
                 slow.Fought(2.0, true);
-            Assert.That(slow.InTheBreak(3.0), Is.EqualTo(SlowPictures.Act.Say));
+            Assert.That(slow.InTheBreak(1.0), Is.EqualTo(SlowPictures.Act.Say));
             slow.AnotherLevel();                          // picked in the pause menu, right after the line
-            Assert.That(slow.InTheBreak(6.0), Is.EqualTo(SlowPictures.Act.Nothing));
+            Assert.That(slow.InTheBreak(SlowPictures.LOWER_AT), Is.EqualTo(SlowPictures.Act.Nothing));
         }
     }
 }

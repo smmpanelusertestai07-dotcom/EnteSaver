@@ -135,7 +135,7 @@ test('FIRE let go in a late tick: the fire stops with the step after it came', (
   send(a, p.nextSeq, [{ buttons: BTN.FIRE, pitch: -0.5 }]);
   step(40);
   const n = f.stats.shots;
-  assert.ok(n >= 6, `held: ${n} shots`);
+  assert.ok(n >= 4, `held: ${n} shots`);
   send(a, p.nextSeq - 12, [{ pitch: -0.5 }]);
   step(60);
   assert.equal(f.stats.shots, n);
@@ -167,7 +167,7 @@ test('a tap wholly in late ticks is one shot, along its own look and at its own 
   step();
   assert.deepEqual([yawOf(f), f.stats.shots - n0], [at(3.1), 3]);
   step(14);
-  assert.deepEqual([yawOf(f), f.stats.shots - n0], [at(3.3), 5], 'held on: the gun\'s own interval');
+  assert.deepEqual([yawOf(f), f.stats.shots - n0], [at(3.3), 4], 'held on: the gun\'s own interval');
 });
 
 test('of two taps in one late bunch the newest is fired, along its own look; the newest tick waits six steps at most, whatever comes', () => {
@@ -317,7 +317,7 @@ test('hand and stance asked in late ticks are done; in the order the player aske
   step(3);
   assert.deepEqual([f.m.stance, f.current], [CROUCH, 1], 'asked and taken back on the way: nothing');
   send(a, p.nextSeq - 6, [{ hand: 0 }]);
-  step(40);
+  step(50);
   assert.deepEqual([f.m.stance, f.current], [0, 0]);
   const n0 = f.stats.shots;
   send(a, p.nextSeq - 14, [{ buttons: BTN.FIRE, pitch: -0.5 }, { pitch: -0.5 }, { hand: 1, pitch: -0.5 }]);

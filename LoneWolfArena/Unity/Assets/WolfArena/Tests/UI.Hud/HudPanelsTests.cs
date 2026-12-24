@@ -169,21 +169,21 @@ namespace WolfArena.UI.Hud.Tests
         static readonly Dictionary<string, double[]> GodotBars = new Dictionary<string, double[]>
         {
             // Godot 4.7.2, weapons.gd stat_bars at 041233d (STATS order)
-            ["ar"] = new[] { 54.0, 57.0, 79.0, 70.4, 30, 51.3417119032592, 68.3, 8.0 },
-            ["smg"] = new[] { 48.0, 83.03624901497243, 19.0, 70.4, 20, 33.82398566878318, 90.10000000000002, 10.0 },
-            ["lever"] = new[] { 92.5, 40.011583011583014, 16.5, 66.4, 2, 5.321934433892149, 75.20333333333329, 8.0 },
-            ["sg"] = new[] { 87.6, 38.98198198198198, 10.0, 46.400000000000006, 6, 5.321934433892149, 72.66, 0.0 },
-            ["pistol"] = new[] { 82.5, 33.9956002514142, 81.0, 78.4, 7, 28.861355469888935, 82.46999999999997, 0.0 },
-            ["sniper"] = new[] { 95.0, 25.714285714285715, 97.9, 42.400000000000006, 7, 100.0, 57.76333333333332, 10.0 },
-            ["ak"] = new[] { 61.5, 54.99198823589067, 73.0, 62.400000000000006, 30, 38.034875658925856, 68.3, 10.0 },
-            ["groza"] = new[] { 60.75, 58.01174345076784, 77.0, 70.4, 30, 80.25187979624785, 68.3, 30.0 },
-            ["bizon"] = new[] { 53.0, 74.96105383734249, 20.0, 62.400000000000006, 25, 49.32857458465257, 90.10000000000002, 0.0 },
-            ["m1917"] = new[] { 61.5, 57.0, 18.0, 48.400000000000006, 12, 35.91554413294046, 82.46999999999997, 20.0 },
-            ["sks"] = new[] { 77.875, 35.621566351627706, 94.30000000000001, 52.400000000000006, 10, 92.31163463866358, 61.396666666666654, 10.0 },
-            ["kar98k"] = new[] { 84.375, 27.06237006237006, 84.0, 36.400000000000006, 5, 100.0, 57.76333333333332, 54.0 },
-            ["sidearm"] = new[] { 39.0, 43.988185790581, 19.0, 98.4, 17, 40.118471038323136, 82.46999999999997, 0.0 },
-            ["fists"] = new[] { 39.0, 31.774774774774777, 2.0, 100.0, -1, 100.0, 100.0, 0.0 },
-            ["nope"] = new[] { 54.0, 57.0, 79.0, 70.4, 30, 51.3417119032592, 68.3, 8.0 },
+            ["ar"] = new[] { 39.400001525878906, 56.19317118326823, 79.0, 69.875, 30, 51.3417119032592, 68.3, 8.0 },
+            ["smg"] = new[] { 26.26666768391927, 88.99090853604403, 19.0, 69.875, 20, 33.82398566878318, 90.1, 10.0 },
+            ["lever"] = new[] { 92.1999992957482, 38.39638629591609, 16.5, 65.76470588235294, 2, 5.321934433892149, 75.385, 8.0 },
+            ["sg"] = new[] { 87.10399883563701, 35.39962519977923, 10.0, 46.583333333333336, 6, 5.321934433892149, 72.52374999999998, 0.0 },
+            ["pistol"] = new[] { 66.19999694824219, 31.062665628000225, 81.0, 78.18181818181819, 7, 28.861355469888935, 82.33375, 0.0 },
+            ["sniper"] = new[] { 100.0, 16.803335977568103, 97.9, 41.407407407407405, 7, 100.0, 57.80875, 10.0 },
+            ["ak"] = new[] { 43.37037121808088, 52.92704806301763, 73.0, 62.11111111111111, 30, 38.034875658925856, 68.3, 10.0 },
+            ["groza"] = new[] { 40.392593948929395, 56.19317118326823, 77.0, 69.875, 30, 80.25187979624785, 68.3, 30.0 },
+            ["bizon"] = new[] { 33.92777909172906, 71.95724066018255, 22.2, 62.11111111111111, 25, 49.32857458465257, 90.1, 0.0 },
+            ["m1917"] = new[] { 42.129630689267756, 56.19317118326823, 18.0, 49.68888888888889, 12, 35.91554413294046, 82.33375, 20.0 },
+            ["sks"] = new[] { 67.49999706561749, 33.74599244387484, 94.30000000000001, 52.0, 10, 92.31163463866358, 61.21499999999999, 10.0 },
+            ["kar98k"] = new[] { 83.74999853280875, 18.253417008713466, 84.0, 37.266666666666666, 5, 100.0, 57.80875, 54.0 },
+            ["sidearm"] = new[] { 25.1722231970893, 50.32386856462488, 19.0, 97.21739130434783, 17, 40.118471038323136, 82.33375, 0.0 },
+            ["fists"] = new[] { 33.92777909172906, 33.71666802300347, 2.0, 100.0, -1, 100.0, 95.55, 0.0 },
+            ["nope"] = new[] { 39.400001525878906, 56.19317118326823, 79.0, 69.875, 30, 51.3417119032592, 68.3, 8.0 },
         };
 
         [Test]
@@ -201,10 +201,10 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(HudKit.MagazineText("nope"), Is.EqualTo("30"));
             Assert.That(HudKit.AttachEffect("MAGAZINE", "sniper"), Is.EqualTo("5 -> 7 ROUNDS"));
             Assert.That(HudKit.AttachEffect("MAGAZINE", "ar"), Is.EqualTo("30 -> 30 ROUNDS"));
-            Assert.That(HudKit.AttachEffect("FOREGRIP", "ak"), Is.EqualTo("LESS RECOIL"));
+            Assert.That(HudKit.AttachEffect("FOREGRIP", "ak"), Is.EqualTo("STEADIER LONG BURSTS"));
             Assert.That(HudKit.AttachEffect("LASER", "ar"), Is.EqualTo(""));
             var p = new HudPanels();
-            Assert.That(p.StatTexts("ar"), Is.EqualTo(new[] { "54", "57", "79", "70", "", "51", "68", "8" }), "the numbers at the bars' ends");
+            Assert.That(p.StatTexts("ar"), Is.EqualTo(new[] { "39", "56", "79", "70", "", "51", "68", "8" }), "the numbers at the bars' ends");
             Assert.That(p.Chips("sniper"), Is.EqualTo(new[] { "ZOOM WHEN AIMING", "5 -> 7 ROUNDS" }), "the sniper's chips");
             Assert.That(p.Chips("smg"), Is.Empty, "no attachments");
         }
@@ -422,7 +422,7 @@ namespace WolfArena.UI.Hud.Tests
                 .And.Contain("MARKSMAN RIFLE"));
             Assert.That(texts, Does.Contain("2 Rounds").And.Contain("1 Round"), "the resting guns");
             Assert.That(texts, Does.Contain("Rounds").And.Contain("THE GUN YOU PICK RESTS FOR THE 4 ROUNDS AFTER").And.Contain("9"), "the strip");
-            Assert.That(texts, Does.Contain("DAMAGE").And.Contain("ARMOR PENETRATION").And.Contain("95").And.Contain("5").And.Contain("7"),
+            Assert.That(texts, Does.Contain("DAMAGE").And.Contain("ARMOR PENETRATION").And.Contain("100").And.Contain("17").And.Contain("5").And.Contain("7"),
                 "the sniper's stats, its magazine 5 -> 7");
             Assert.That(texts, Does.Contain("SCOPE 8X").And.Contain("ZOOM WHEN AIMING").And.Contain("MAGAZINE"), "its chips");
             Assert.That(texts, Does.Contain("10"), "the countdown");

@@ -13,8 +13,8 @@
 //   the other fighters' puppets (OnlineFighters) on the match;
 // - and with the room's word put into the session's view by hand (a client with no socket): round 1's fight counts the
 //   match once in the profile (game.gd count_match), QUIT MATCH's record puts it in HISTORY as LEFT once (record_left),
-//   a phone that joined in the fight counts and records nothing, the pick saves last_pick and the next panel opens on
-//   it; the progress marks in the log.
+//   a phone that joined in the fight counts and records nothing, the pick is kept as last_pick (its file is written when
+//   the round is over, the app goes away or the match is left) and the next panel opens on it; the progress marks in the log.
 // The pause menu itself (flow's PauseMenu in OnlineScreens' UI document) is opened here once, over the cover: UI's
 // PauseMenuTests cover the menu (and its hiding of PauseMenu.MatchHud), TeamArenaNetSceneTests the online scene on the local
 // match stack; here OnlineScreens holds the match's HUD for it (Hud). The session's voice is NetVoice.hub()
@@ -686,10 +686,51 @@ namespace WolfArena.App.Tests
             Round(v, MatchPhase.Lobby, 0, 0, 0);
             Round(v, MatchPhase.Prep, 1, 0, 600);
             Assert.That(hud.Opened, Is.EqualTo(new[] { "sks" }), "the panel on the player's last pick");
+            int told = 0;
+            game.SettingsChanged += () => told++;
             hud.Pick("smg");
             Assert.That(game.Settings["last_pick"], Is.EqualTo("smg"));
-            Assert.That(files.ReadText(GameState.SETTINGS_PATH), Does.Contain("\"smg\""), "save_settings");
             Assert.That(arena.PickedWeapon, Is.EqualTo("smg"), "the pick sent this PREP");
+            Round(v, MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600);
+            Assert.That(PickAtTheNextStart(), Is.Not.EqualTo("smg"), "no settings written as the fight begins (KeptPick)");
+            Round(v, MatchPhase.Break, 1, 2000, 2300, 600);
+            Assert.That(PickAtTheNextStart(), Is.EqualTo("smg"), "everyone stands still: written");
+            Assert.That(told, Is.Zero, "no other setting changed: nobody is told");
+        }
+
+        [Test]
+        public void AnAppThatGoesAwayInTheRoundHasThePickInItsFile()
+        {
+            NetarenaHooks.NewHud = _ => hud;
+            OnlineArenaView arena = Attach();
+            MatchView v = Joined(arena);
+            DuoRoom(v);
+            Round(v, MatchPhase.Prep, 1, 0, 600);
+            hud.Pick("smg");
+            Assert.That(PickAtTheNextStart(), Is.Not.EqualTo("smg"));
+            arena.AppPaused();
+            Assert.That(PickAtTheNextStart(), Is.EqualTo("smg"));
+        }
+
+        [Test]
+        public void AMatchLeftInItsRoundHasThePickInTheFile()
+        {
+            NetarenaHooks.NewHud = _ => hud;
+            OnlineArenaView arena = Attach();
+            MatchView v = Joined(arena);
+            DuoRoom(v);
+            Round(v, MatchPhase.Prep, 1, 0, 600);
+            hud.Pick("smg");
+            UnityEngine.Object.DestroyImmediate(matchGo);
+            Assert.That(PickAtTheNextStart(), Is.EqualTo("smg"));
+        }
+
+        // the gun the pick panel stands on after the app's next start
+        string PickAtTheNextStart()
+        {
+            var next = new GameState(files, new StillClock(), null, log);
+            next.LoadAll();
+            return GV.Str(next.Settings.Get("last_pick"));
         }
 
         // ------------------------------------------------------------------ the other side by its id (_match_result's enemy_id)

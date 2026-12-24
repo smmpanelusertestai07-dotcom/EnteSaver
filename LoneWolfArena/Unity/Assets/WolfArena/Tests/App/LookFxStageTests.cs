@@ -4,6 +4,7 @@
 // Tests/Game/World/LookFxTests.cs.
 using System;
 using System.Collections;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -152,6 +153,28 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
+        public void AThumbThatTurnsHimEndsTheEntranceAtOnce()
+        {
+            Open(OURS);
+            Run(0.5f);
+            Assert.That(stage.Fx.Playing, Is.True);
+            var asleep = new GameObject("LobbyEntry");      // (not awake: it builds no lobby, only its own way for a drag is used)
+            asleep.SetActive(false);
+            asleep.transform.SetParent(parent.transform, false);
+            LobbyEntry entry = asleep.AddComponent<LobbyEntry>();
+            typeof(LobbyEntry).GetProperty(nameof(LobbyEntry.Stage)).SetValue(entry, stage);
+            MethodInfo turn = typeof(LobbyEntry).GetMethod("Turn", BindingFlags.Instance | BindingFlags.NonPublic);
+            float yaw = LobbyStage.HeroYaw;
+            turn.Invoke(entry, new object[] { 0f });
+            Run(LookFx.CUT_S + 0.05f);
+            Assert.That(stage.Fx.Playing, Is.True, "a thumb that lies still turns nothing and ends nothing");
+            turn.Invoke(entry, new object[] { 40f });
+            Assert.That(LobbyStage.HeroYaw, Is.Not.EqualTo(yaw), "he turns");
+            Run(LookFx.CUT_S + 0.05f);
+            Assert.That(stage.Fx.Playing, Is.False);
+        }
+
+        [Test]
         public void ClosingTheWardrobePutsHisOwnLookOnWithoutAnEntrance()
         {
             LobbyWardrobeStage w = Open(OURS);
@@ -208,6 +231,36 @@ namespace WolfArena.App.Tests
             game.Settings["visual_effects"] = true;
             game.EmitSettingsChanged();
             Assert.That(stage.Fx.Pieces.enabled, Is.True);
+        }
+
+        [Test]
+        public void TheEyeOfWardrobeLeavesHisClothesLightAloneAndGivesAllOfItBack()
+        {
+            LobbyWardrobeStage w = Open(OTHER);
+            Color edgeWas = Albedo(stage.PodiumEdge);
+            w.Wear(OURS);
+            Run(LookFx.REST_S);
+            Color edge = Albedo(stage.PodiumEdge);
+            float behind = stage.RimLight2().intensity;
+            Assert.That(edge, Is.Not.EqualTo(edgeWas));
+            w.ShowInMatch(true);
+            for (int i = 0; i < 60; i++)
+            {
+                w.Step(1.0 / 60.0);
+                stage.Fx.Step(1f / 60f);
+            }
+            Assert.That(stage.InMatchOn, Is.True);
+            Assert.That(stage.Fx.Pieces.enabled || stage.Fx.Shadow.enabled, Is.False);
+            Assert.That(Albedo(stage.PodiumEdge), Is.EqualTo(edgeWas), "the plate is the hall's");
+            Assert.That(stage.RimLight2().intensity, Is.LessThan(0.5f * behind), "the lamp behind him is dark with the others");
+            for (int i = 0; i < 240; i++)
+            {
+                w.Step(1.0 / 60.0);
+                stage.Fx.Step(1f / 60f);
+            }
+            Assert.That(stage.InMatchOn, Is.False);
+            Assert.That(Albedo(stage.PodiumEdge).r, Is.EqualTo(edge.r).Within(0.1f));
+            Assert.That(stage.RimLight2().intensity, Is.EqualTo(behind).Within(0.05f * behind));
         }
 
         [UnityTest]

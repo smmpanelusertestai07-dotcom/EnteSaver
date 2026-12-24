@@ -12,7 +12,7 @@ namespace WolfArena.Game.Tests
     /// _drag_head_dir, add_look's drag regions, on main 041233d) against the bot 12 m ahead in the greybox's counted
     /// match, as autotest.gd's AIM checks drive Godot's: the red crosshair and the zone the crosshair is on; and FIRE's
     /// own drag from the chest over six ticks (the thumbs of "AIM thumbs"): a normal flick (0.15 of the screen) takes ONE
-    /// drag headshot (the helmet's 82) and firing then holds the body; a short one (0.045) stays on the body without one.
+    /// drag headshot (the helmet's 76) and firing then holds the body; a short one (0.045) stays on the body without one.
     /// The bot takes the hits without going down (endless_hp: "hits count, HP stays"). Both ways of the help (Feel.OldHelp); then the
     /// aim help's own on the player: nothing turns the view before FIRE, FIRE turns it onto him and holds him, a tap waits for that.
     /// </summary>
@@ -120,7 +120,7 @@ namespace WolfArena.Game.Tests
             var hits = RecordHits();
             string zone = Thumb(p, b, 0.15f, out int dragShots);
             Assert.That(dragShots, Is.EqualTo(1), "one drag headshot a flick");
-            Assert.That(hits.Count(h => h.Head && h.Amount == 82f), Is.GreaterThanOrEqualTo(1), "the head through the helmet");
+            Assert.That(hits.Count(h => h.Head && h.Amount == 76f), Is.GreaterThanOrEqualTo(1), "the head through the helmet");
             Assert.That(hits[0].Head, Is.True, "the press's first shot is the drag headshot");
             Assert.That(zone, Is.EqualTo("body"), "then the body again (no lasting head lock)");
             Assert.That(p.Stats.Shots, Is.GreaterThan(1));

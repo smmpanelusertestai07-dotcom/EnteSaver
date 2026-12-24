@@ -72,7 +72,7 @@ WANT = {
 WEAPON_FIELDS = [
     "class", "damage", "min_damage", "falloff_start", "range", "head_mult", "head_far_mult", "limb_mult", "pen",
     "interval", "auto", "mag", "reserve", "reload", "pellets", "spread_hip", "spread_ads", "spread_move",
-    "spread_air", "spread_per_shot", "spread_max", "spread_recover", "recoil_v", "recoil_h", "recoil_ramp",
+    "spread_air", "spread_per_shot", "spread_max", "spread_free", "spread_recover", "recoil_v", "recoil_h", "recoil_ramp",
     "scope", "ads_fov", "fire_move", "equip", "assist", "move", "melee",
 ]
 WEAPON_REQUIRED = [f for f in WEAPON_FIELDS if f not in ("move", "melee")]

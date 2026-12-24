@@ -322,11 +322,14 @@ namespace WolfArena.Game
         {
             double total = aimPitch * Locomotion.PitchScale + Locomotion.AimKick;
             if (Math.Abs(total) >= 0.0001)
-                TurnChain(SpineChain, null, aimAxis, total);
-            if (Math.Abs(Twist) >= 0.0001)
-                TurnChain(TwistChain, TwistWeights, Vector3.up, Twist);
+                TurnChain(SpineChain, null, BendAxis(), total);
+            if (Math.Abs(twisted) >= 0.0001)
+                TurnChain(TwistChain, TwistWeights, Vector3.up, twisted);
             FlinchSpine();
         }
+
+        // (the drawn man's right: CharacterModel.Weight.cs, ComesRound)
+        Vector3 BendAxis() => behind == 0f ? aimAxis : Quaternion.AngleAxis(behind, Vector3.up) * aimAxis;
 
         // _turn: each bone by angle x its weight about the axis (world), parent first (a child turns with its parent
         // already); an axis Godot names turns the other way round in Unity's mirrored space
@@ -389,7 +392,11 @@ namespace WolfArena.Game
                 return;
             }
             if (!holdFresh)
+            {
                 GunPose(out holdPos, out holdRot);
+                if (kicked)
+                    Kick(ref holdPos, ref holdRot);
+            }
             holdFresh = false;
             weapon.SetPositionAndRotation(holdPos, holdRot);
             PlaceParts();
@@ -411,14 +418,14 @@ namespace WolfArena.Game
 
         /// <summary>
         /// muzzle_position(): where shots leave from: the muzzle, or, with the gun low or on its way up, where the muzzle is
-        /// with the gun at the shoulder.
+        /// with the gun at the shoulder. A shot's kick (CharacterModel.Kick.cs) does not move it.
         /// </summary>
         public Vector3 MuzzlePosition()
         {
-            if (weapon != null && !Locomotion.ArmsUp() && aimMuzzleOk)
+            if (weapon != null && (behind != 0f || !Locomotion.ArmsUp()) && aimMuzzleOk)      // (behind: he comes round to his aim)
                 return aimMuzzle;
             if (weapon != null)
-                return weapon.position + weapon.rotation * muzzleLocal;
+                return StillMuzzle();
             if (roleBone[RHandR] != null)
                 return RolePos(RHandR) + aimDir * 0.3f;
             return transform.position + Vector3.up * 1.4f;
@@ -661,6 +668,9 @@ namespace WolfArena.Game
         /// <summary>play_reload(seconds): the gun loaded in its own way in the weapon's reload time.</summary>
         public void PlayReload(float seconds) => Locomotion.PlayReload(seconds, Now());
 
+        /// <summary>A reload is given up with nothing else in the hands (a knock-down): the gun goes on from where it is.</summary>
+        public void StopReload() => Locomotion.StopReload();
+
         /// <summary>play_heal(on): the heal's loop on the upper body, the kit in the left hand, the gun on the back.</summary>
         public void PlayHeal(bool on)
         {
@@ -717,7 +727,11 @@ namespace WolfArena.Game
         }
 
         /// <summary>play_throw(): the throw on the right arm; the left hand keeps the gun before the chest.</summary>
-        public void PlayThrow() => Locomotion.PlayThrow(Now());
+        public void PlayThrow()
+        {
+            KeepLastThrow();
+            Locomotion.PlayThrow(Now());
+        }
 
         /// <summary>play_death(): the death clip over the body (a cut to its first frame), the gun, holster and kit gone.</summary>
         public void PlayDeath()

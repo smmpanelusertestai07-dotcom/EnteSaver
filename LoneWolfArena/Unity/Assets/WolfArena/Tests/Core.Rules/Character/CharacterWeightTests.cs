@@ -16,6 +16,9 @@ namespace WolfArena.Core.Rules.Tests
         const double Dt = 1.0 / 60.0;
         const double Degree = Math.PI / 180.0;
 
+        // the bounds of a start and of a curve were found at a run of 4.6 m/s; what leans him goes with his speed
+        static readonly double Pace = FighterMotion.RUN_SPEED / 4.6;
+
         /// A fighter on the floor who speeds up and slows down as the game's do (38 m/s2 toward what is wanted).
         sealed class Man
         {
@@ -96,7 +99,7 @@ namespace WolfArena.Core.Rules.Tests
             m.Tick(0.5);
             Assert.That(most / Degree, Is.InRange(4.0, 8.03), "into the start, at most 8 degrees");
             Assert.That(at * Dt, Is.InRange(0.08, 0.25), "seconds to the most of it");
-            Assert.That(low, Is.LessThan(-0.005), "the hips give a little");
+            Assert.That(low, Is.LessThan(-0.005 * Pace), "the hips give a little");
             m.Tick(0.3);
             Assert.That(m.W.TiltForward / Degree, Is.EqualTo(0.0).Within(0.6), "over");
             most = least = 0.0;
@@ -121,8 +124,8 @@ namespace WolfArena.Core.Rules.Tests
                 return m.W.TiltRight / Degree;
             }
 
-            Assert.That(Curve(FighterMotion.RUN_SPEED, 45.0), Is.InRange(1.5, 2.5));
-            Assert.That(Curve(FighterMotion.RUN_SPEED, 90.0), Is.InRange(3.2, 4.8));
+            Assert.That(Curve(FighterMotion.RUN_SPEED, 45.0), Is.InRange(1.5 * Pace, 2.5 * Pace));
+            Assert.That(Curve(FighterMotion.RUN_SPEED, 90.0), Is.InRange(3.2 * Pace, 4.8 * Pace));
             Assert.That(Curve(FighterMotion.RUN_SPEED, -90.0), Is.EqualTo(-Curve(FighterMotion.RUN_SPEED, 90.0)).Within(1e-6), "as far to the left");
             Assert.That(Curve(FighterMotion.SPRINT_SPEED, 90.0), Is.GreaterThan(Curve(FighterMotion.RUN_SPEED, 90.0)));
             Assert.That(Curve(FighterMotion.WALK_SPEED, 90.0), Is.LessThan(2.0));
@@ -243,6 +246,37 @@ namespace WolfArena.Core.Rules.Tests
             c.Run(FighterMotion.CROUCH_SPEED, 0.0);
             c.Tick(1.5);
             Assert.That(c.W.HipsYaw, Is.EqualTo(W.HIPS_CROUCH).Within(0.01));
+        }
+
+        [Test]
+        public void GoingDownToTheFloorAllOfItGoesToNothingWithHisWayDownAndNoneOfItJumps()
+        {
+            foreach ((double right, double ahead) in new[] { (0.0, 4.6), (4.6, 0.0), (-3.2, -3.2), (3.2, -3.2) })
+                foreach (double from in new[] { 0.05, 0.12, 1.5 })
+                {
+                    var m = new Man();
+                    m.Run(right, ahead);
+                    m.Tick(from);
+                    double Turned() => Math.Abs(m.W.HipsYaw) + Math.Abs(m.W.ChestYaw);
+                    double Leant() => Math.Abs(m.W.LeanForward) + Math.Abs(m.W.LeanRight) + Math.Abs(m.W.TiltForward) + Math.Abs(m.W.TiltRight);
+                    double hips = m.W.HipsYaw, tilt = m.W.TiltForward, side = m.W.TiltRight, rise = m.W.Rise;
+                    m.Run(right * 0.15, ahead * 0.15);
+                    string who = $"to {right}, {ahead}, down after {from} s";
+                    for (int i = 1; i <= 20; i++)
+                    {
+                        m.Prone = Math.Min(i / 19.2, 1.0);
+                        m.Tick(Dt);
+                        Assert.That(Math.Abs(m.W.HipsYaw - hips), Is.LessThan(7.0 * Degree), who + ": the hips' turn, tick " + i);
+                        Assert.That(Math.Abs(m.W.TiltForward - tilt), Is.LessThan(2.2 * Degree), who + ": the tilt, tick " + i);
+                        Assert.That(Math.Abs(m.W.TiltRight - side), Is.LessThan(2.2 * Degree), who + ": the tilt to the side, tick " + i);
+                        Assert.That(Math.Abs(m.W.Rise - rise), Is.LessThan(0.013), who + ": the hips' height, tick " + i);
+                        hips = m.W.HipsYaw;
+                        tilt = m.W.TiltForward;
+                        side = m.W.TiltRight;
+                        rise = m.W.Rise;
+                    }
+                    Assert.That(Turned() + Leant() + Math.Abs(m.W.Rise), Is.EqualTo(0.0), who + ": what is left of it as he lies");
+                }
         }
 
         [Test]

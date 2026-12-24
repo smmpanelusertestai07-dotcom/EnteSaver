@@ -88,4 +88,5 @@ func on_fire() -> void:
 	cooldown = def.interval
 	since_shot = 0.0
 	burst += 1
-	bloom = minf(bloom + def.spread_per_shot, def.spread_max)
+	if burst >= int(def.spread_free):          # the first bullets of a burst stay on the dot
+		bloom = minf(bloom + def.spread_per_shot, def.spread_max)

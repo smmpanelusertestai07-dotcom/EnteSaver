@@ -22,8 +22,8 @@ namespace WolfArena.Core.Rules
     ///    long, in steps: a beat (the elimination at normal speed: the kill feed line, a small badge, the tag over
     ///    the body; no slow motion, as the reference), the result band near the top, a dimmed screen with the two
     ///    score plates (the winner's number counts up from the old score at BREAK_TICK_AT), then the next round's
-    ///    band; the prep follows (5 s, or the 15 s pick), so a round without a pick starts about 15.5 s after the
-    ///    kill;
+    ///    band; the prep follows (5 s, or the pick: 15 s at most, PICK_SEEN_S + 5 s once everyone has picked), so a
+    ///    round without a pick starts about 11 s after the kill;
     ///  - the 1 vs 1 WEAPON COOLDOWN: a gun picked for a pair of rounds cannot be picked again for the next
     ///    COOLDOWN_ROUNDS rounds, whoever picks.
     ///
@@ -41,11 +41,15 @@ namespace WolfArena.Core.Rules
         public const double ZONE_FINAL_R = 0.5;           // m: the zone's radius when stage 2 ends
         public const long COOLDOWN_ROUNDS = 4;
         public const long PICK_ROUNDS = 2;                // one pick holds for this many rounds
-        public const double BREAK_S = 10.5;               // the whole break, from the round's decision to the next prep
-        public const double BREAK_RESULT_AT = 2.5;        // the result band (VICTORY / DEFEAT / DRAW) near the top
-        public const double BREAK_SCORE_AT = 5.0;         // the dimmed screen with the two score plates
-        public const double BREAK_TICK_AT = 6.0;          // ... where the winner's number goes up
-        public const double BREAK_BAND_AT = 8.0;          // the next round's band (ROUND n / AREA), to the end of the break
+        public const double BREAK_S = 6.0;                // the whole break, from the round's decision to the next prep
+        public const double BREAK_RESULT_AT = 1.2;        // the result band (VICTORY / DEFEAT / DRAW) near the top
+        public const double BREAK_SCORE_AT = 2.6;         // the dimmed screen with the two score plates
+        public const double BREAK_TICK_AT = 3.3;          // ... where the winner's number goes up
+        public const double BREAK_BAND_AT = 4.7;          // the next round's band (ROUND n / AREA), to the end of the break
+
+        /// Once everyone who picks has picked, nobody waits for the rest of the pick's time: the prep goes on as a round's
+        /// without a pick this long after the last SELECT (one sees what was taken). Unity's own; in a room the server does it.
+        public const double PICK_SEEN_S = 0.6;
 
         /// The whole fight of a round (s): both stages.
         public static double FightTime(double stage2) => STAGE1_S + stage2;

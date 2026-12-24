@@ -220,6 +220,32 @@ namespace WolfArena.Game.Tests
             Assert.That(screens.Calls, Does.Contain("ClosePause"), "an open pause menu closes");
         }
 
+        /// <summary>Not Godot's, which saves all settings with the pick (KeptPick).</summary>
+        [Test]
+        public void ThePlayersPickIsWrittenOnceItsRoundIsOver()
+        {
+            var files = new KeptFiles();
+            game = new GameState(files, null, null, log);
+            game.LoadAll();
+            Services.Register(game);
+            Arena a = NewTeam(2);
+            int before = files.Written(GameState.SETTINGS_PATH), told = 0;
+            game.SettingsChanged += () => told++;
+            a.OnTeamWeaponPicked("sg");
+            Assert.That(game.Settings["last_pick"], Is.EqualTo("sg"), "kept at once");
+            ToTheFight(a);
+            Assert.That(files.Written(GameState.SETTINGS_PATH), Is.EqualTo(before), "no settings written as the fight begins");
+            a.SlotFighter(2).Knock(a.Player);
+            a.SlotFighter(3).Knock(a.Player);
+            Settle(a);
+            Assert.That(a.Phase, Is.EqualTo(ArenaPhase.Break));
+            Assert.That(files.Written(GameState.SETTINGS_PATH), Is.EqualTo(before + 1), "everyone stands still: written");
+            Assert.That(told, Is.Zero, "no other setting changed: nobody is told");
+            var next = new GameState(files, null, null, log);
+            next.LoadAll();
+            Assert.That(next.Settings["last_pick"], Is.EqualTo("sg"), "the panel stands on it after the app's next start");
+        }
+
         [Test]
         public void ASquadsRoundGoesOnUntilItsLastOneUpIsDown()
         {

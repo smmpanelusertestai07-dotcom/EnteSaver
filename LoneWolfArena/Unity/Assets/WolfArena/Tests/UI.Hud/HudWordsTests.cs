@@ -442,7 +442,7 @@ namespace WolfArena.UI.Hud.Tests
             side.Arena.PhaseNow = 3;
             side.Hud.MatchOver = true;
             side.Hud.ShowBreak("VICTORY", 2, 1, 1, 4, "CARGO CAGE", "MATCH POINT!");
-            Wait(3.6);
+            Wait(RoundRules.BREAK_RESULT_AT + 0.7);
             Clear("the result", false, "VICTORY", who + ": ");
         }
 
@@ -511,11 +511,11 @@ namespace WolfArena.UI.Hud.Tests
             Clear("the round's last picture", false, !fallen ? "HEADSHOT" : squad ? HUD.BEATEN_BY : "SPECTATING");
             Assert.That(controls.Exists(c => c.Id == "fire_r"), Is.EqualTo(!fallen), "FIRE");
             Assert.That(!fallen || controls.Count == 0 && !panels.Exists(p => p.Id == "the gun's panel"), "nothing to press for a fallen man");
-            Wait(3.0);                                           // (between two steps: nothing fades in or out)
+            Wait(RoundRules.BREAK_RESULT_AT + 0.7 - 0.6);        // (between two steps: nothing fades in or out)
             Clear("the result", false, word, "ROUND 3");
-            Wait(2.6);
+            Wait(RoundRules.BREAK_TICK_AT - RoundRules.BREAK_RESULT_AT);
             Clear("the score", true, word);
-            Wait(2.7);
+            Wait(RoundRules.BREAK_BAND_AT - RoundRules.BREAK_TICK_AT);
             Clear("the next round's band", false, "ROUND ", "4", "MATCH POINT!");
             Assert.That(!fallen || controls.Count == 0, "his buttons wait for the next prep");
 

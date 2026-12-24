@@ -9,7 +9,7 @@ import { NUMBERS_V, WEAPON_IDS, KIT } from '../src/core/gen/weapons.js';
 const f = Math.fround;
 
 export const SAMPLES = [
-  ['hello', 'c2s', { type: C.HELLO, proto: PROTO, numbers: 2, ticket: 'eyJyIjoiYWJjIn0.c2ln' }],
+  ['hello', 'c2s', { type: C.HELLO, proto: PROTO, numbers: NUMBERS_V, ticket: 'eyJyIjoiYWJjIn0.c2ln' }],
   [
     'input_2_ticks',
     'c2s',
@@ -53,7 +53,7 @@ export const SAMPLES = [
     {
       type: S.WELCOME,
       proto: PROTO,
-      numbers: 2,
+      numbers: NUMBERS_V,
       you: 1,
       team: 1,
       mode: MODE.SOLO,

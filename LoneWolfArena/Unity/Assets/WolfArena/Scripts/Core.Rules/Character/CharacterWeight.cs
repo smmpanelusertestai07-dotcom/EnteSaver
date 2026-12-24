@@ -36,7 +36,7 @@ namespace WolfArena.Core.Rules.Character
         public const double SHIFT_MAX = 0.16;       // m
         public const double TAP_DIP = 0.07;         // m the hips give in the picture of a jump's tap: the rules lift him at once
         public const double TAP_TIME = 0.20;        // s until they are up again
-        public const double TAKE_OFF = 0.3;         // so much of the jump's clip is there in that picture (half of it threw a foot 27 cm)
+        public const double TAKE_OFF = 0.28;        // so much of the jump's clip is there in that picture (half of it threw a foot 27 cm)
         public const double DRAWN_UP = 0.32;        // s of the jump's clip at which his legs are drawn up: sooner than in the clip,
         public const double DRAWS_UP = 1.7;         // so many times its speed until then,
         public const double HOLDS_UP = 0.64;        // and so much of it from there to its fall (CharacterGait.JUMP_FALL)
@@ -44,18 +44,19 @@ namespace WolfArena.Core.Rules.Character
 
         double tap = TAP_TIME;
         double lagE, lagN, leanF, leanFRate, leanR, leanRRate, tiltF, tiltFRate, tiltR, tiltRRate, sink, sinkRate, rise, riseRate, hips, hipsRate, wide, square;
+        double upright = 1.0;                       // (1 on his feet, 0 lying: as he goes down all of it goes with it, to nothing)
         bool started, backward;
 
         /// None of it, and no hold on the feet: the clips alone, as the Godot game drew them (a test against its poses).
         public bool Off;
 
         /// The trunk's lean from the hips up (rad): forward and to his right.
-        public double LeanForward => leanF;
-        public double LeanRight => leanR;
+        public double LeanForward => leanF * upright;
+        public double LeanRight => leanR * upright;
 
         /// The whole body's tilt (rad) with a start, a stop, a change of side, a curve: forward and to his right.
-        public double TiltForward => tiltF;
-        public double TiltRight => tiltR;
+        public double TiltForward => tiltF * upright;
+        public double TiltRight => tiltR * upright;
 
         /// How far the hips are higher (+) or lower than in the clips (m).
         public double Rise { get; private set; }
@@ -64,7 +65,7 @@ namespace WolfArena.Core.Rules.Character
         public double Wide => wide * STAND_WIDE;
 
         /// The hips' and the chest's turn toward the way he runs (rad, + = to his right).
-        public double HipsYaw => hips;
+        public double HipsYaw => hips * upright;
         public double ChestYaw { get; private set; }
 
         /// He runs backward: the legs' cycles play the other way round and the hips turn from behind.
@@ -77,7 +78,7 @@ namespace WolfArena.Core.Rules.Character
         /// The way (rad, + = to his right) the legs' cycles go in the hips' own frame, for the direction `v` he moves.
         public GVec2 InHips(GVec2 v)
         {
-            double c = Math.Cos(hips), s = Math.Sin(hips);
+            double c = Math.Cos(HipsYaw), s = Math.Sin(HipsYaw);
             return new GVec2((float)(v.x * c - v.y * s), (float)(v.x * s + v.y * c));
         }
 
@@ -100,7 +101,8 @@ namespace WolfArena.Core.Rules.Character
                 backward = v.y < -0.3 * v.Length();
                 return;
             }
-            double speed = v.Length(), upright = 1.0 - prone;
+            double speed = v.Length();
+            upright = 1.0 - prone;
             // the push: his velocity on the floor (east, north) against what it was a moment ago, in his own frame
             double sin = Math.Sin(yaw), cos = Math.Cos(yaw);
             double e = v.x * cos - v.y * sin, n = v.x * sin + v.y * cos;
@@ -143,12 +145,12 @@ namespace WolfArena.Core.Rules.Character
             Spring(ref rise, ref riseRate, GMath.Lerp(GMath.Lerp(RUN_RISE, SPRINT_RISE, sprint) * run * ahead * air,
                 -CROUCH_DIP * GMath.Clampf(speed / FighterMotion.CROUCH_SPEED, 0.0, 1.0) * upright, crouch), Up, delta);
             tap = Math.Min(tap + delta, TAP_TIME);
-            Rise = rise - sink - TAP_DIP * Math.Sin(Math.PI * Math.Sqrt(tap / TAP_TIME));
+            Rise = (rise - sink - TAP_DIP * Math.Sin(Math.PI * Math.Sqrt(tap / TAP_TIME))) * upright;
             double still = onFloor ? GMath.Clampf(1.0 - speed / 0.8, 0.0, 1.0) * (1.0 - crouch) * upright : 0.0;
             wide = GMath.MoveToward(wide, still, delta * 5.0);
             // (bladed, his left shoulder leads: it squares up as he runs ahead; the chest goes along to his right)
             square = GMath.MoveToward(square, speed < 1e-3 ? 0.0 : CHEST_SQUARE * run * Math.Max(v.y / speed, 0.0) * (1.0 - crouch) * (1.0 - sprint), delta * 1.2);
-            ChestYaw = (Math.Max(hips, 0.0) * CHEST_SHARE - square) * (1.0 - raised);
+            ChestYaw = (Math.Max(hips, 0.0) * CHEST_SHARE - square) * (1.0 - raised) * upright;
         }
 
         /// How far the drawn head and chest are off the hit zones (m, forward and to his right; without the shift): the whole
@@ -169,6 +171,7 @@ namespace WolfArena.Core.Rules.Character
             started = false;
             backward = false;
             tap = TAP_TIME;
+            upright = 1.0;
             leanF = leanFRate = leanR = leanRRate = tiltF = tiltFRate = tiltR = tiltRRate = sink = sinkRate = rise = riseRate = hips = hipsRate = wide = square = 0.0;
             Rise = ChestYaw = ShiftForward = ShiftRight = 0.0;
         }

@@ -5,6 +5,7 @@
 // (Tools/ported_from/body.txt). World space, nothing allocated; a man standing still costs a few comparisons, one far away
 // keeps the clips' legs.
 using UnityEngine;
+using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
 
 namespace WolfArena.Game
@@ -31,8 +32,44 @@ namespace WolfArena.Game
         float facing;                                           // the way he faced at it (degrees)
         bool facingOk;
 
+        // A shot, the sight or an item turns a man who ran another way to his aim in one picture (Player.FaceAim): he is drawn
+        // on his way there, a quarter turn in 80 ms, his gun pointing the way he faces (his shots leave from the aim's muzzle
+        // all the same). Only a fighter who is hit where he is drawn (Posed: his zones stand on the drawn bones); the way
+        // another phone's man faces is his room's.
+        internal const float ComesRound = 20f;                  // rad/s (a run's own turns: at most 14)
+
+        float behind;                                           // how far he is still behind the way he was turned (degrees, + = to his right)
+        double twisted;                                         // how far his chest and his head look round (Twist) as drawn
+        Vector3 stoodAt;                                        // where he was at the last skeleton update
+
         /// <summary>The feet's hold on the floor.</summary>
         public FeetOnFloor Feet => feet;
+
+        // the way he faces as drawn, `delta` s after the last skeleton update (degrees)
+        float Faces(float delta)
+        {
+            float yaw = transform.eulerAngles.y;
+            bool comes = Posed != null && facingOk && Locomotion.TreeActive && (transform.position - stoodAt).sqrMagnitude < 1f;
+            return comes ? Mathf.MoveTowardsAngle(facing, yaw, ComesRound * Mathf.Rad2Deg * delta) : yaw;
+        }
+
+        // his velocity in the frame of the man who is drawn, and the way that one faces (Godot's rad): who is still coming round
+        // goes on running the way he ran
+        GVec2 AsDrawn(GVec2 v, double delta, out double yaw)
+        {
+            yaw = GodotYaw();
+            if (Posed == null)
+                return v;
+            float off = Mathf.DeltaAngle(transform.eulerAngles.y, Faces(skeletonDelta + (float)delta)) * Mathf.Deg2Rad;
+            if (off == 0f)
+                return v;
+            yaw -= off;
+            float c = Mathf.Cos(off), s = Mathf.Sin(off);
+            return new GVec2(v.x * c - v.y * s, v.x * s + v.y * c);
+        }
+
+        // the way the drawn man faces, in the world
+        Quaternion Stands => behind == 0f ? transform.rotation : transform.rotation * Quaternion.AngleAxis(behind, Vector3.up);
 
         void CarryWeight()
         {
@@ -41,11 +78,15 @@ namespace WolfArena.Game
             poseDelta = delta;
             CharacterLocomotion loco = Locomotion;
             CharacterWeight w = loco.Weight;
-            float yaw = transform.eulerAngles.y;
+            float yaw = Faces(delta);
             float turn = facingOk && delta > 0f ? Mathf.DeltaAngle(facing, yaw) * Mathf.Deg2Rad / delta : 0f;
             facing = yaw;
             facingOk = true;
-            rootScene.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            stoodAt = transform.position;
+            behind = Mathf.DeltaAngle(transform.eulerAngles.y, yaw);
+            twisted = behind == 0f ? Twist : GMath.MoveToward(twisted, Twist, ComesRound * delta);
+            Quaternion own = behind == 0f ? Quaternion.identity : Quaternion.AngleAxis(behind, Vector3.up);
+            rootScene.SetLocalPositionAndRotation(Vector3.zero, own);
             float up = 1f - (float)loco.ProneAmount;
             Transform pelvis = roleBone[RPelvis];
             if (!loco.TreeActive || w.Off || up <= 0f || pelvis == null)
@@ -68,7 +109,7 @@ namespace WolfArena.Game
             Quaternion lay = tilted > 0.01f ? Quaternion.AngleAxis(tilted, tilt) : Quaternion.identity;
             var shift = new Vector3((float)w.ShiftRight * up, (float)w.Rise, (float)w.ShiftForward * up);
             var about = new Vector3(0f, TiltAt, 0f);
-            rootScene.SetLocalPositionAndRotation(about - lay * about + shift, lay);
+            rootScene.SetLocalPositionAndRotation(own * (about - lay * about + shift), own * lay);
 
             // the trunk from the hips up; the head level again, looking to the front
             Vector3 leanAxis = face * new Vector3((float)w.LeanForward, 0f, -(float)w.LeanRight);
@@ -111,14 +152,15 @@ namespace WolfArena.Game
             SetLeg(RThighR, 1, r, ankleR, ballR, round, floor);
         }
 
-        const float KneeRest = 0.064f, AnkleOnToes = 0.13f;     // a knee on the floor; the ankle of a shin along it, over its toes (m)
+        const float KneeRest = 0.064f;                          // a knee on the floor (m)
 
         // on the way down to the floor and up from it: he goes over his knees, not through the floor with them, and the shins
         // and the toes lie on it (between the clips of a stance and the next the legs would go through it)
         void KeepOffFloor()
         {
             CharacterLocomotion loco = Locomotion;
-            bool up = loco.StandingUp(Now());
+            // (the clip that gets him up is still in the pose for a moment when it is cut short)
+            bool up = loco.StandingUp(Now()) || loco.Tree.ShotActive(CharacterAnimTree.ShotProneUp);
             if (!loco.TreeActive || loco.Weight.Off || (!up && (loco.ProneAmount <= 0.0 || loco.ProneAmount >= 1.0)))
                 return;
             Transform kneeL = roleBone[RCalfL], kneeR = roleBone[RCalfR];
@@ -128,35 +170,125 @@ namespace WolfArena.Game
             float under = floor + KneeRest - Mathf.Min(kneeL.position.y, kneeR.position.y);
             if (under > 0f)
                 rootScene.localPosition += new Vector3(0f, under, 0f);
-            Vector3 back = -transform.forward;
+            Vector3 back = Stands * Vector3.back;
             ShinOnFloor(kneeL, roleBone[RFootL], roleBone[RBallL], floor, back);
             ShinOnFloor(kneeR, roleBone[RFootR], roleBone[RBallR], floor, back);
         }
 
+        // a shin is turned up about its knee until the foot, turned as the clips have it (flat, on its toes, along the floor),
+        // stands on the floor: the way the shin points over it, and the more it has to be turned the more to `back` (straight
+        // down it points nowhere)
         static void ShinOnFloor(Transform knee, Transform ankle, Transform ball, float floor, Vector3 back)
         {
             if (ankle == null || ball == null)
                 return;
-            Vector3 k = knee.position;
-            float drop = 1.15f * (k.y - floor - AnkleOnToes) / Mathf.Max(Vector3.Distance(k, ankle.position), 0.01f);
-            float level = 1f - Mathf.Clamp01(drop * drop);                  // (0: the shin upright, 1: along the floor)
-            EndOverFloor(knee, ankle, floor + Mathf.Lerp(AnkleRest, AnkleOnToes, level), back);
-            EndOverFloor(ankle, ball, floor + BallRest, back);
-        }
-
-        // a bone whose end would be lower than `height` is turned up about its start, the way it points over the floor (straight
-        // down: `back`)
-        static void EndOverFloor(Transform bone, Transform end, float height, Vector3 back)
-        {
-            Vector3 d = end.position - bone.position;
-            float y = height - bone.position.y;
+            Vector3 k = knee.position, a = ankle.position, d = a - k;
+            float y = floor + Mathf.Max(AnkleRest, BallRest + a.y - ball.position.y) - k.y;
             if (d.y >= y)
                 return;
             float length = d.magnitude;
+            Vector3 flat = new Vector3(d.x, 0f, d.z) + back * (y - d.y);
             y = Mathf.Clamp(y, -length, length);
-            var flat = new Vector3(d.x, 0f, d.z);
             flat = flat.sqrMagnitude > 1e-6f ? flat.normalized : back;
-            bone.rotation = Quaternion.FromToRotation(d, flat * Mathf.Sqrt(length * length - y * y) + new Vector3(0f, y, 0f)) * bone.rotation;
+            Quaternion foot = ankle.rotation;
+            knee.rotation = Quaternion.FromToRotation(d, flat * Mathf.Sqrt(length * length - y * y) + new Vector3(0f, y, 0f)) * knee.rotation;
+            ankle.rotation = foot;
+        }
+
+        // The trunk of a man who lies on his belly, as the lying clip has it: the turns of these bones on the ones they hang on
+        // (they move by less than half a degree in it, by 4 to 6 in the crawl's). The clips of a throw, a heal and a punch are a
+        // standing man's from the hips up: flat on the floor they would lay his face, his elbows and his hands into it.
+        static readonly int[] TrunkChain = { RSpine1, RSpine2, RSpine3, RNeck, RHead };
+        static readonly Quaternion[] TrunkLies =
+        {
+            new Quaternion(0.1992f, 0.0129f, 0.0020f, 0.9799f), new Quaternion(-0.1927f, 0.0131f, 0.0006f, 0.9812f),
+            new Quaternion(-0.0382f, 0.0172f, 0.0030f, 0.9991f), new Quaternion(0.0407f, -0.0606f, -0.0071f, 0.9973f),
+            new Quaternion(-0.4228f, -0.0835f, 0.0535f, 0.9008f),
+        };
+
+        const float ArmsAhead = 58f;                               // the lying chest looks this much more down than a standing one (degrees)
+
+        // whatever a man who lies does with his arms, his trunk and his head stay as he lies; a throw and a punch go ahead and
+        // up from him, not into the floor under his chest
+        void LieOnFloor()
+        {
+            CharacterLocomotion loco = Locomotion;
+            float prone = (float)loco.ProneAmount;
+            if (prone <= 0f || !loco.TreeActive)
+                return;
+            CharacterAnimTree t = loco.Tree;
+            float arms = (1f - t.LayerWeight(CharacterAnimTree.LayerThrow)) * (1f - t.LayerWeight(CharacterAnimTree.LayerPunchR)) *
+                (1f - t.LayerWeight(CharacterAnimTree.LayerPunchL));
+            float rest = arms * (1f - t.LayerWeight(CharacterAnimTree.LayerHeal));      // the share no such clip has in the pose
+            if (rest >= 1f)
+                return;
+            float w = prone * (1f - rest * rest * rest);
+            for (int i = 0; i < TrunkChain.Length; i++)
+            {
+                Transform b = roleBone[TrunkChain[i]];
+                if (b != null)
+                    b.localRotation = Quaternion.Slerp(b.localRotation, TrunkLies[i], w);
+            }
+            if (arms >= 1f || roleBone[RUpperL] == null || roleBone[RUpperR] == null)
+                return;
+            Quaternion up = Quaternion.AngleAxis(-ArmsAhead * prone * (1f - arms), Stands * Vector3.right);
+            roleBone[RUpperL].rotation = up * roleBone[RUpperL].rotation;
+            roleBone[RUpperR].rotation = up * roleBone[RUpperR].rotation;
+        }
+
+        const float HandClear = 0.025f, ElbowClear = 0.045f;    // the least a wrist, a knuckle and an elbow are over the floor (m)
+
+        // the arms of a man who lies stay over the floor
+        void ArmsOffFloor()
+        {
+            if (Locomotion.ProneAmount <= 0.0 || !holdR.Ok || !holdL.Ok)
+                return;
+            float floor = transform.position.y;
+            Vector3 right = Stands * Vector3.right;
+            ArmOffFloor(RUpperL, Lowest(RHandL, RIndexL, RPinkyL), floor, -right);
+            ArmOffFloor(RUpperR, Lowest(RHandR, RIndexR, RPinkyR), floor, right);
+        }
+
+        float Lowest(int hand, int index, int pinky)
+        {
+            float y = roleBone[hand].position.y;
+            if (roleBone[index] != null && roleBone[pinky] != null)
+                y = Mathf.Min(y, Mathf.Min(roleBone[index].position.y, roleBone[pinky].position.y));
+            return y;
+        }
+
+        // the hand is lifted straight up over the floor, turned as it is, and the elbow goes round the line from the shoulder to
+        // the hand until it is over it, on the side it is on (`side`: the outer one)
+        void ArmOffFloor(int arm, float lowest, float floor, Vector3 side)
+        {
+            Transform upper = roleBone[arm], lower = roleBone[arm + 1], hand = roleBone[arm + 2];
+            float under = Mathf.Max(floor + HandClear - lowest, 0f);
+            Vector3 s = upper.position, e = lower.position;
+            if (under <= 0f && e.y >= floor + ElbowClear)
+                return;
+            hand.GetPositionAndRotation(out Vector3 h, out Quaternion turned);
+            Vector3 u = e - s, l = h - e, to = h - s;
+            to.y += under;
+            float a = u.magnitude, b = l.magnitude, far = to.magnitude;
+            if (a < 0.01f || b < 0.01f || far < 0.01f)
+                return;
+            Vector3 dir = to / far;
+            float dist = Mathf.Clamp(far, Mathf.Abs(a - b) + 0.01f, (a + b) * 0.999f);
+            float along = (a * a + dist * dist - b * b) / (2f * dist), round = Mathf.Sqrt(Mathf.Max(0f, a * a - along * along));
+            Vector3 way = u - dir * Vector3.Dot(u, dir);
+            way = way.sqrMagnitude > 1e-8f ? way.normalized : side;
+            float low = floor + ElbowClear - s.y - dir.y * along, steep = Mathf.Sqrt(Mathf.Max(0f, 1f - dir.y * dir.y));
+            if (round * way.y < low && round * steep > 1e-3f)
+            {
+                Vector3 up = (Vector3.up - dir * dir.y) / steep, across = Vector3.Cross(dir, up);
+                float c = Mathf.Min(low / (round * steep), 1f), d = Mathf.Sqrt(1f - c * c);
+                way = up * c + across * (Vector3.Dot(way + side * 0.5f, across) >= 0f ? d : -d);
+            }
+            Quaternion fore = lower.rotation;
+            Vector3 elbow = dir * along + way * round;          // (off the shoulder)
+            upper.rotation = Quaternion.FromToRotation(u, elbow) * upper.rotation;
+            lower.rotation = Quaternion.FromToRotation(l, dir * dist - elbow) * fore;
+            hand.rotation = turned;
         }
 
         // how far the head and the chest are off where they can be hit: the body's place follows (CharacterWeight.Centre)
@@ -266,7 +398,7 @@ namespace WolfArena.Game
         {
             double rest = (aimPitch * (1.0 - Locomotion.PitchScale) * 0.75 - LooksAtGun * Locomotion.Loading.Looks(Now())) * (1.0 - Locomotion.ProneAmount);
             if (System.Math.Abs(rest) >= 0.0001)
-                TurnChain(HeadChain, HeadWeights, aimAxis, System.Math.Min(System.Math.Max(rest, -0.6), 0.6));
+                TurnChain(HeadChain, HeadWeights, BendAxis(), System.Math.Min(System.Math.Max(rest, -0.6), 0.6));
         }
     }
 }

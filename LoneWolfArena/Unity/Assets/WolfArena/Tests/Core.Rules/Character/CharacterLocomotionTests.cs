@@ -103,6 +103,43 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.M.GunRaised, Is.EqualTo(0.0), "low");
         }
 
+        /// He runs off after a shot: the gun is still up for the next shot of a burst, then it goes low as the sprint's own legs
+        /// come (the chest turns so far in a sprint that the left hand does not reach a gun at the shoulder).
+        [Test]
+        public void ASprintTakesTheGunDownWithIt()
+        {
+            var r = new Rig(true);
+            r.Tick(0f, 4.6f, Stance.Stand, true, 2.0);
+            for (int burst = 0; burst < 3; burst++)
+            {
+                r.M.RaiseGun(r.Now);
+                r.M.Sprint = false;                         // (FIRE stops the sprint, it comes back after the shot)
+                r.Tick(0f, 4.6f, Stance.Stand, true, 0.13);
+                Assert.That(r.M.GunRaised, Is.EqualTo(1.0), "at the shoulder when the bullet leaves");
+                r.M.OnFire(r.Now);
+                r.M.Sprint = true;
+                r.Tick(0f, 5.5f, Stance.Stand, true, 0.18);
+                Assert.That(r.M.GunRaised, Is.EqualTo(1.0), "still up for the next shot");
+            }
+            for (int i = 0; i < 60; i++)
+            {
+                double was = r.M.GunRaised;
+                r.Tick(0f, 5.5f, Stance.Stand, true, Dt);
+                Assert.That(was - r.M.GunRaised, Is.InRange(0.0, 0.125), "down softly");
+                Assert.That(r.M.SprintAmount, Is.LessThan(1.25 - r.M.GunRaised), "the sprint's legs as the gun goes down");
+                if (i == 30)
+                    Assert.That(r.M.GunRaised, Is.LessThan(0.03), "low half a second after it began");
+            }
+            Assert.That(r.M.SprintAmount, Is.EqualTo(1.0));
+            // back to a run, long before READY_HOLD is over: it stays low
+            r.M.Sprint = false;
+            for (int i = 0; i < 60; i++)
+            {
+                r.Tick(0f, 4.6f, Stance.Stand, true, Dt);
+                Assert.That(r.M.GunRaised, Is.LessThan(0.03), "it does not come up again by itself");
+            }
+        }
+
         [Test]
         public void LyingAndGettingUpTheGunStaysUpAndCrouchedOrInTheAirItIsLow()
         {
@@ -139,9 +176,9 @@ namespace WolfArena.Core.Rules.Tests
         {
             var r = new Rig(false);
             r.Tick(0f, (float)FighterMotion.RUN_SPEED, Stance.Stand, true, 1.0);
-            Assert.That(r.M.Speed, Is.EqualTo(4.6).Within(Eps));
+            Assert.That(r.M.Speed, Is.EqualTo(4.05).Within(Eps));
             Assert.That(r.Tree.LocoPosition.y, Is.EqualTo(1f).Within(Eps));
-            Assert.That(r.Tree.LocoScale, Is.EqualTo(0.92).Within(Eps));
+            Assert.That(r.Tree.LocoScale, Is.EqualTo(0.81).Within(Eps));
             Assert.That(r.Tree.ClipWeight(T.RunFwd), Is.EqualTo(1f).Within(Eps));
             // backwards and sideways
             r.Tick(0f, -4.6f, Stance.Stand, true, 1.0);
@@ -157,12 +194,12 @@ namespace WolfArena.Core.Rules.Tests
         public void AWalkIsHalfIdleHalfRun()
         {
             var r = new Rig(false);
-            r.Tick(0f, 1.38f, Stance.Stand, true, 1.5);
+            r.Tick(0f, 1.215f, Stance.Stand, true, 1.5);
             Assert.That(r.Tree.LocoPosition.y, Is.EqualTo(0.5f).Within(Eps));
             Assert.That(r.Tree.ClipWeight(T.Idle), Is.EqualTo(0.5f).Within(Eps));
             Assert.That(r.Tree.ClipWeight(T.RunFwd), Is.EqualTo(0.5f).Within(Eps));
-            // (the run at the full-weight speed's pace: 2.76 / 5)
-            Assert.That(r.Tree.LocoScale, Is.EqualTo(0.552).Within(Eps));
+            // (the run at the full-weight speed's pace: 2.43 / 5)
+            Assert.That(r.Tree.LocoScale, Is.EqualTo(0.486).Within(Eps));
         }
 
         [Test]
@@ -242,7 +279,7 @@ namespace WolfArena.Core.Rules.Tests
             r.M.OnJump();
             r.Tick(0f, 2f, Stance.Stand, false, Dt);
             Assert.That(r.Tree.ClipTime(T.JumpAir), Is.EqualTo(0.0));
-            Assert.That(r.Tree.AirBlend, Is.EqualTo(0.4).Within(1e-9));
+            Assert.That(r.Tree.AirBlend, Is.EqualTo(CharacterWeight.TAKE_OFF + 0.1).Within(1e-9));
             // (the knees give at once and the legs come up sooner than in the clip; its fall comes when it always did)
             Assert.That(r.M.Weight.Rise, Is.LessThan(hips - 0.05));
             for (int i = 0; i < 12; i++)

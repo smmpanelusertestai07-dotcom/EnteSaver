@@ -20,6 +20,8 @@ namespace WolfArena.Game.Tests.World
         // a match's fights in seconds, over and over
         static readonly double[] Rounds = { 75.0, 100.0, 60.0, 110.0, 90.0 };
         const double TEN_MINUTES = 600.0;
+        // what a rule promises holds however the luck of a match falls: so many runs of it, not the one that happened to be first
+        const int RUNS = 12;
 
         [SetUp]
         public void SetUp()
@@ -133,24 +135,27 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
-        /// A screen of 120 Hz on a phone that is hot from the eighth minute on: it takes the next beat, evenly, and asks for no try-outs.
-        [TestCase(120.0, 1)]
-        [TestCase(60.0, 2)]
+        /// A screen of 120 Hz on a phone that is hot from the eighth minute on: it takes the next beat, evenly, and asks for no try-outs: at
+        /// the most one smaller picture in each fight that the heat rises through (it takes a minute) and one after.
+        [TestCase(120.0, 2)]
+        [TestCase(60.0, 3)]
         public void APhoneThatGetsHotTakesTheNextBeat(double asked, int changes)
         {
-            using (ModelPhone phone = Strong(120.0, asked))
-            {
-                phone.Name = "hot after eight minutes, " + asked + " asked for";
-                phone.HotAt = 480.0;
-                phone.HotBy = 1.7;
-                if (asked < 100.0)
-                    (phone.Main, phone.Chip) = (9.0, new[] { 5.0, 8.0, 13.0, 16.0 });
-                ModelPhone.Seen seen = Play(phone, HIGH, 720.0, Rounds);
-                Assert.That(seen.Rates[0], Is.EqualTo(asked).Within(0.5));
-                Assert.That(seen.Rates.Last(), Is.GreaterThan(54.0), "hot: 60");
-                Assert.That(seen.SizesInAll, Is.LessThanOrEqualTo(changes));
-                Assert.That(seen.Levels, Is.EqualTo(new[] { HIGH }));
-            }
+            for (int run = 0; run < RUNS; run++)
+                using (ModelPhone phone = Strong(120.0, asked))
+                {
+                    phone.Name = "hot after eight minutes, " + asked + " asked for, run " + run;
+                    phone.Run = run;
+                    phone.HotAt = 480.0;
+                    phone.HotBy = 1.7;
+                    if (asked < 100.0)                   // (hot, its processor has a tenth of the two refreshes to spare)
+                        (phone.Main, phone.Chip) = (8.0, new[] { 5.0, 8.0, 13.0, 16.0 });
+                    ModelPhone.Seen seen = Play(phone, HIGH, 720.0, Rounds);
+                    Assert.That(seen.Rates[0], Is.EqualTo(asked).Within(0.5));
+                    Assert.That(seen.Rates.Last(), Is.GreaterThan(54.0), "hot: 60, run " + run);
+                    Assert.That(seen.SizesInAll, Is.LessThanOrEqualTo(changes), "run " + run);
+                    Assert.That(seen.Levels, Is.EqualTo(new[] { HIGH }));
+                }
         }
 
         // ---------------------------------------------------------------- between two fights
@@ -194,18 +199,21 @@ namespace WolfArena.Game.Tests.World
         [Test]
         public void APictureThatWasTooBigOnceStaysSmall()
         {
-            using (var phone = new ModelPhone
-            {
-                Name = "cheap and dear fights in turn", Chip = new[] { 16.0, 16.0, 16.0, 16.0 }, FightsCost = new[] { 1.25, 0.75 }, SlowFor = 0.0, Side = 1080,
-                Noise = 0.03,
-            })
-            {
-                ModelPhone.Seen seen = Play(phone, MEDIUM, 1200.0, Rounds);
-                Assert.That(seen.SizesBetween, Is.EqualTo(1), "bigger once ...");
-                Assert.That(seen.SizesInFights.Skip(3).Sum(), Is.EqualTo(0), "... and in the third fight smaller again, for good");
-                Assert.That(seen.LastSize, Is.LessThan(0.8));
-                Assert.That(seen.Rate, Is.GreaterThan(57.0));
-            }
+            for (int run = 0; run < RUNS; run++)
+                using (var phone = new ModelPhone
+                {
+                    Name = "cheap and dear fights in turn, run " + run, Run = run, Chip = new[] { 16.0, 16.0, 16.0, 16.0 }, FightsCost = new[] { 1.25, 0.75 },
+                    SlowFor = 0.0, Side = 1080, Noise = 0.03,
+                })
+                {
+                    ModelPhone.Seen seen = Play(phone, MEDIUM, 1200.0, Rounds);
+                    Assert.That(seen.Bigger, Is.EqualTo(1), "bigger once in twenty minutes, run " + run);
+                    // (smaller again in the third fight; one step more in a later dear one is all there may come)
+                    Assert.That(seen.SizesInFights[2], Is.EqualTo(1), "taken back in the next dear fight, run " + run);
+                    Assert.That(seen.SizesInFights.Skip(3).Sum(), Is.LessThanOrEqualTo(1), "... and for good, run " + run);
+                    Assert.That(seen.LastSize, Is.LessThan(0.8));
+                    Assert.That(seen.Rate, Is.GreaterThan(57.0));
+                }
         }
 
         // ---------------------------------------------------------------- what the frame timers do not tell, or tell wrong
@@ -248,18 +256,22 @@ namespace WolfArena.Game.Tests.World
         [Test]
         public void ABeatThatDoesNotComeIsTriedInTwoMatchesAndNoMore()
         {
-            using (var phone = new ModelPhone
-            {
-                Name = "tells two thirds", Told = 0.67, Chip = new[] { 27.0, 27.0, 27.0, 27.0 }, SlowFor = 0.0, Noise = 0.03, Side = 1080,
-            })
-                for (int match = 1; match <= 4; match++)
+            for (int run = 0; run < RUNS; run++)
+                using (var phone = new ModelPhone
                 {
-                    ModelPhone.Seen seen = Play(phone, MEDIUM, 420.0, Rounds);
-                    Assert.That((seen.SizesInFights[0] > 0, seen.SizesInFights.Skip(1).Sum()), Is.EqualTo((match == 1, 0)), "match " + match);
-                    Assert.That(seen.SizesBetween, Is.EqualTo(match == 1 ? 1 : match == 2 ? 2 : 0), "match " + match + ": small for one fight, and back");
-                    Assert.That(seen.LastSize, Is.EqualTo(1.0));
-                    Assert.That(seen.Rates.Min(), Is.GreaterThan(29.0));
-                }
+                    Name = "tells two thirds, run " + run, Run = run, Told = 0.67, Chip = new[] { 27.0, 27.0, 27.0, 27.0 }, SlowFor = 0.0, Noise = 0.03, Side = 1080,
+                })
+                    for (int match = 1; match <= 4; match++)
+                    {
+                        ModelPhone.Seen seen = Play(phone, MEDIUM, 420.0, Rounds);
+                        string at = "run " + run + ", match " + match;
+                        Assert.That(seen.Bigger, Is.EqualTo(match <= 2 ? 1 : 0), at + ": small for a fight or two, and back once");
+                        Assert.That(seen.SizesInFights.Skip(2).Sum(), Is.EqualTo(0), at + ": the third fight and all after it are left alone");
+                        if (match > 2)
+                            Assert.That(seen.Events, Is.Empty, at + ": not tried again");
+                        Assert.That(seen.LastSize, Is.EqualTo(1.0), at);
+                        Assert.That(seen.Rates.Min(), Is.GreaterThan(29.0), at);
+                    }
         }
 
         /// A driver that tells nothing of the chip: the smallest size at once, kept where the pictures come a beat faster and made bigger

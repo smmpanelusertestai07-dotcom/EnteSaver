@@ -17,7 +17,7 @@ namespace WolfArena.Game.Tests
     public sealed class FallTests
     {
         const double Dt = 1.0 / 60.0;
-        const float Run = (float)FighterMotion.RUN_SPEED;
+        static readonly float Run = (float)FighterMotion.RUN_SPEED;
 
         static readonly string[] Joints =
         {
@@ -274,6 +274,60 @@ namespace WolfArena.Game.Tests
             Assert.That(m.Bone("head").position.y, Is.InRange(-0.02f, 0.4f), "his head on the floor beside the crate");
             foreach (Transform j in joints)
                 Assert.That(j.position.y, Is.GreaterThan(-0.03f), j.name);
+        }
+
+        /// <summary>The next round begins like the first one, from its first picture on: on his feet, the gun in both hands, no
+        /// kit, whatever he died in.</summary>
+        [Test]
+        public void TheNextRoundBeginsOnHisFeetWhateverHeDiedIn(
+            [Values("standing", "lying", "crouched", "running", "healing", "loading", "throwing", "in the air")] string how)
+        {
+            for (int i = 0; i < 60; i++)
+                Frame();
+            switch (how)
+            {
+                case "lying": stance = Stance.Prone; break;
+                case "crouched": stance = Stance.Crouch; break;
+                case "running": speed = new Vector3(0f, 0f, Run); break;
+                case "healing": m.PlayHeal(true); break;
+                case "loading": m.PlayReload(2.5f); break;
+                case "throwing": m.PlayThrow(); break;
+                case "in the air": m.OnJump(); onFloor = false; break;
+            }
+            for (int i = 0; i < (how == "throwing" ? 18 : 50); i++)
+                Frame();
+            Out(Vector3.back, 0.5);
+            for (int f = 0; f < 110; f++)
+                Frame(false);
+            speed = Vector3.zero;
+            stance = Stance.Stand;
+            onFloor = true;
+            GameObject place = Made(new GameObject("the first round"));
+            place.transform.position = parent.transform.position;
+            CharacterModel first = CharacterModel.Create(place.transform, "default");
+            try
+            {
+                first.SetLoadout("weapon_ar");
+                m.Revive();
+                m.SetLoadout("weapon_ar");
+                for (int i = 0; i < 60; i++)
+                {
+                    Frame();
+                    first.Tick(GVec2.ZERO, Stance.Stand, true, false, false, Dt);
+                    first.SetAim(0f, Vector3.forward);
+                    first.Animate((float)Dt);
+                    first.EvaluateGraph();
+                    first.UpdateSkeleton();
+                    foreach (string j in Joints)
+                        Assert.That(Vector3.Distance(m.Bone(j).position, first.Bone(j).position), Is.LessThan(0.005f), how + ": " + j + " in picture " + i);
+                    Assert.That(Vector3.Distance(m.Weapon.position, first.Weapon.position), Is.LessThan(0.005f), how + ": the gun in picture " + i);
+                    Assert.That(m.KitShown, Is.False, how + ": the kit in picture " + i);
+                }
+            }
+            finally
+            {
+                first.ReleaseGraph();
+            }
         }
 
         [TestCase("weapon_ar")]

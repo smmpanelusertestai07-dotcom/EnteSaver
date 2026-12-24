@@ -350,7 +350,10 @@ namespace WolfArena.Game
                     // replaced by the first free one, as the picker's phone does.
                     if (data.Count == 2 && IsPickable(GV.Str(data[0])) && NetInt(data[1]) == RoundIndex && !IPick()
                         && (Phase == ArenaPhase.Prep || Phase == ArenaPhase.Fight) && !Rules.GunForced())
+                    {
                         ApplyPick(LegalPick(GV.Str(data[0])));
+                        PickIsOver(OneWay());           // (its prep goes on since it was sent: both fights start together)
+                    }
                     break;
                 case "shot":
                     // Its shots: muzzle flash, tracer, impact and sound here, while the round is fought and never faster

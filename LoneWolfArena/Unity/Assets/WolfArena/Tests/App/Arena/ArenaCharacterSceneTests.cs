@@ -28,6 +28,15 @@ namespace WolfArena.App.Tests
     /// </summary>
     public class ArenaCharacterSceneTests
     {
+        // (recorded at the speeds of that day: these runs are played at them; the game's own: FighterSpeedsTests)
+        IDisposable speeds;
+
+        [OneTimeSetUp]
+        public void AtTheSpeedsOfTheRecording() => speeds = FighterMotion.Speeds(4.6, 5.5, 1.6, 0.7, 0.7);
+
+        [OneTimeTearDown]
+        public void BackToTheGamesSpeeds() => speeds.Dispose();
+
         // the open centre bay: a second and more of a run from here at the golden run's yaw stays clear (ArenaSceneTests)
         static readonly Vector3 HallMiddle = Vector3.zero;
         const float Degrees = 0.5f;

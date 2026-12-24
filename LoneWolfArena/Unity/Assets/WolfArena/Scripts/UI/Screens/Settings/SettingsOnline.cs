@@ -60,16 +60,16 @@ namespace WolfArena.UI
             body.AddChild(UiKit.Section("CHAT"));
             body.AddChild(panel.Plate("Chat in matches", panel.Toggle("chat"),
                 "Quick messages and text with your team, end-to-end encrypted"));
-            var fc = UiKit.Segmented(new[] { "OFF", "FRIENDS ONLY" }, GV.Truthy(settings.Get("friend_chat")) ? 1 : 0,
-                v => panel.Apply("friend_chat", v == 1), 16, 150f);
+            var fc = SettingsPanel.Choices(new[] { "OFF", "FRIENDS ONLY" }, GV.Truthy(settings.Get("friend_chat")) ? 1 : 0,
+                v => panel.Apply("friend_chat", v == 1));
             fc.name = "Toggle_friend_chat";
             body.AddChild(panel.Plate("Friends chat", fc, "Messages from your friends only; blocked players never reach you"));
             body.AddChild(UiKit.Section("PROFILE"));
             body.AddChild(panel.Plate("Show my career", panel.Toggle("show_career"),
                 "Other players see your matches, wins, kills, K/D and headshot rate on your player card"));
             body.AddChild(UiKit.Section("WHO CAN REACH YOU"));
-            var duel = UiKit.Segmented(CHALLENGE_CHOICES, (int)GV.Int(settings.Get("challenges_from")),
-                v => panel.Apply("challenges_from", (long)v), 16, 128f);
+            var duel = SettingsPanel.Choices(CHALLENGE_CHOICES, (int)GV.Int(settings.Get("challenges_from")),
+                v => panel.Apply("challenges_from", (long)v));
             duel.name = "Toggle_challenges_from";
             body.AddChild(panel.Plate("Duel challenges from", duel, "Anyone else is declined at once; nothing pops up for you"));
             var requests = body.AddChild(panel.Plate("Friend requests", panel.Toggle("friend_requests"),

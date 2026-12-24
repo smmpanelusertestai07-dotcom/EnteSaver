@@ -65,6 +65,26 @@ namespace WolfArena.Game.Tests
         }
 
         /// <summary>
+        /// The round's gun is picked on one phone: neither waits out the rest of the pick's time (the Godot game does), and
+        /// both fights start together, however long the news took.
+        /// </summary>
+        [Test]
+        public void OnceTheGunIsPickedBothPhonesGoOnTogether()
+        {
+            link.DelayMs = 60;
+            Arena h = Load(host, 2);
+            Arena g = Load(guest, 2);
+            Assert.That(RunUntil(() => h.PrepLeft < Arena.PREP_TIME - 2.0 && g.PrepLeft < Arena.PREP_TIME - 2.0, 10.0), "round 1's prep never ran");
+            Assert.That(h.Phase == ArenaPhase.Prep && g.Phase == ArenaPhase.Prep && h.PickedWeapon == "" && g.PickedWeapon == "", Is.True);
+            h.OnWeaponPicked("sg");
+            Assert.That(h.PrepLeft, Is.EqualTo(RoundRules.PICK_SEEN_S + Arena.PREP_SHORT));
+            Run(0.5);
+            Assert.That(g.PickedWeapon, Is.EqualTo("sg"));
+            Assert.That(g.PrepLeft, Is.EqualTo(h.PrepLeft).Within(0.12));
+            Assert.That(RunUntil(() => BothFighting(1), 6.0), "no fight after the short prep");
+        }
+
+        /// <summary>
         /// arena.gd ahead_trip(): half the round trip to the other phone (at most 1 s), at least 0.3 s before it is measured:
         /// what the opponent's body is carried on by for where its phone has it now (remote_fighter.gd _trip_ms).
         /// </summary>

@@ -262,6 +262,7 @@ namespace WolfArena.Core.Rules.Tests
                 case "spread_air": return d.SpreadAir;
                 case "spread_per_shot": return d.SpreadPerShot;
                 case "spread_max": return d.SpreadMax;
+                case "spread_free": return d.SpreadFree;
                 case "spread_recover": return d.SpreadRecover;
                 case "recoil_v": return d.RecoilV;
                 case "recoil_h": return d.RecoilH;
@@ -408,6 +409,7 @@ namespace WolfArena.Core.Rules.Tests
                     case "pen": d.Pen = D(kv.Value); break;
                     case "move": d.Move = D(kv.Value); break;
                     case "spread_per_shot": d.SpreadPerShot = D(kv.Value); break;
+                    case "spread_free": d.SpreadFree = I(kv.Value); break;
                     case "melee": d.Melee = B(kv.Value); break;
                     default: Assert.Fail("a change the test does not know: " + kv.Key); break;
                 }

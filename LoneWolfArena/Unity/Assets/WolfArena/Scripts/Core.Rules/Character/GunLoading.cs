@@ -194,7 +194,7 @@ namespace WolfArena.Core.Rules.Character
         /// <summary>The shells this reload puts in, one by one (0: no shells).</summary>
         public int ShellsIn => shellsIn;
 
-        double placed;
+        double placed, ended;               // (ended: the share at which the last one was over or given up)
 
         /// <summary>play_reload: `gun` loaded in `takes` s.</summary>
         public void Begin(GunLoad gun, double takes, double now)
@@ -233,6 +233,8 @@ namespace WolfArena.Core.Rules.Character
         /// <summary>One tick; `free`: the hands are not needed for something else (a throw keeps the gun where it has it).</summary>
         public void Step(double delta, double now, bool free)
         {
+            if (On)
+                ended = ShareAt(now);
             if (On && now >= start + seconds)
                 On = false;
             double over = Math.Min(seconds * PLACE_SHARE, PLACE_MOST);
@@ -319,12 +321,13 @@ namespace WolfArena.Core.Rules.Character
             }
         }
 
-        /// <summary>The gun's small moves in its loading place as the hands work at it (added to the place).</summary>
+        /// <summary>The gun's small moves in its loading place as the hands work at it (added to the place); given up, it goes
+        /// back out of the one it was in.</summary>
         public GunPlace Moves(double now)
         {
-            if (!On)
+            if (load == null || (!On && placed <= 0.0))
                 return default;
-            float s = (float)ShareAt(now);
+            float s = (float)(On ? ShareAt(now) : ended);
             switch (load.Way)
             {
                 case LoadWay.Shells:
@@ -364,7 +367,7 @@ namespace WolfArena.Core.Rules.Character
             shells[shellKeys++] = K(Math.Max(at - 0.32f, 0.005f), Gun);
             for (int i = 0; i < n; i++, at += gap)
             {
-                float fetch = i > 0 ? at - gap * 0.52f : at - Math.Min(0.14f, at * 0.57f);
+                float fetch = i > 0 ? at - gap * 0.565f : at - Math.Min(0.14f, at * 0.57f);      // (as fast there as back)
                 shells[shellKeys++] = K(fetch, Belt);
                 shells[shellKeys++] = K(at - Math.Min(i > 0 ? gap * 0.16f : at * 0.1f, 0.03f), Port, 0f, -0.012f, -0.045f);
                 shells[shellKeys++] = K(at, Port);

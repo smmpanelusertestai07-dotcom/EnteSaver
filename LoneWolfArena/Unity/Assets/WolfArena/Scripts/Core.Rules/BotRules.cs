@@ -43,12 +43,12 @@ namespace WolfArena.Core.Rules
         /// The levels EASY, NORMAL, HARD (configure's `diff`: 0, 1, 2). NORMAL is for a casual player on a phone (one
         /// lost 0-5 in 2.5 minutes to its earlier, sharper numbers): it sits nearer EASY than HARD in reaction and
         /// aim. Every number keeps EASY &lt;= NORMAL &lt;= HARD in strength (tests/match_unit_check.gd). Head is the share
-        /// of bursts aimed at the head: with the head's hit zone the size of the head, NORMAL's 0.4 and HARD's 0.65
-        /// put about 11 % and 22 % of their hits on the head (tests/head_share_check.gd).
+        /// of bursts aimed at the head: with the head's hit zone the size of the head, NORMAL's 0.3 and HARD's 0.45
+        /// put about 6 % and 16 % of their hits on the head (tests/head_share_check.gd).
         public static readonly ReadOnlyCollection<BotLevel> DIFF = Array.AsReadOnly(new[] {
-            new BotLevel(0.85, 6.5, 0.06, 3, 5, 0.75, 150.0, 0.55, 0.2, 0.0, 30.0, 5.0, 0.0, 0.0),
-            new BotLevel(0.68, 5.4, 0.4, 3, 6, 0.6, 185.0, 0.65, 0.3, 0.08, 38.0, 6.0, 0.06, 0.2),
-            new BotLevel(0.24, 2.0, 0.65, 6, 12, 0.28, 380.0, 1.0, 0.75, 0.35, 60.0, 9.0, 0.25, 0.6),
+            new BotLevel(0.85, 9.1, 0.06, 3, 5, 0.75, 150.0, 0.55, 0.2, 0.0, 30.0, 5.0, 0.0, 0.0),
+            new BotLevel(0.68, 7.6, 0.3, 3, 6, 0.6, 185.0, 0.65, 0.3, 0.08, 38.0, 6.0, 0.06, 0.2),
+            new BotLevel(0.24, 5.0, 0.45, 6, 12, 0.28, 380.0, 1.0, 0.75, 0.35, 60.0, 9.0, 0.25, 0.6),
         });
 
         /// m: the zone keeps closing, so the bot stays this far inside the edge of where it will be ZONE_AHEAD_S from

@@ -114,6 +114,12 @@ NEW IN UNITY, no Godot source (the speed work before the release, 24 Dec): the f
   first until nothing is on its way (FileJobs.Wait); a pause, another scene and the end write in the frame, as before, and
   so does DELETE MY DATA until its files are gone (DiagLog.Forget, AfterDeleteMyData), so that none comes back. All other
   saves are written in the frame, as in Godot. FrameMarks.Set leaves out what another thread does.
+  A gun picked writes no file (Godot's _on_weapon_picked: save_settings, just before the fight or as it begins): last_pick is
+  kept in the settings at once, and their file is written, if it is another gun than before, once the round is over, the app
+  goes to the background or ends, or the match is left; the settings are not applied again and nobody is told, for no other
+  one changed. Scripts/Game/Arena/KeptPick.cs, for the match against bots and the one on the match server. Tests:
+  Tests/Game/Arena/ArenaPickTests.cs, ArenaTeamRoundsTests.cs; Tests/App/NetarenaHooksTests.cs, Arena/TeamArenaSceneTests.cs
+  (PlayMode).
   Tests: Tests/Server/FileJobsTests.cs, MatchSearchTests.cs, DiagLogTests.cs (with a store that takes its time: SlowFiles in
   ServerFakes.cs; dotnet); Tests/App/NetarenaHooksTests.cs, DeleteMyDataTests.cs (PlayMode).
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the speaking indicator (a player who talks: their mic, name

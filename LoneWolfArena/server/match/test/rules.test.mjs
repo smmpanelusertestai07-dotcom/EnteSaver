@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   Match, ticksOf, cooldownLeft, legalPick, pickMask, matchOverAfter, sanitizeRules, ruleFlags,
-  STATUS, DRAW, DOWN_FLAG, RESULT_REASON,
+  STATUS, DRAW, DOWN_FLAG, RESULT_REASON, PICK_SEEN_S,
 } from '../src/core/rules.js';
 import * as C from '../src/core/combat.js';
 import { PHASE, MODE, EV, BTN, NONE } from '../src/core/codec.js';
@@ -81,7 +81,7 @@ test('a 1 v 1: the pick, the prep, the fight, the round to the one standing, fir
   assert.ok(m.fighters.every((f) => f.holdFire && !f.frozen), 'the prep: move, no fire');
   assert.ok(m.barriers);
   until(m, PHASE.FIGHT);
-  assert.equal(m.tick, ticksOf(ARENA.PREP_TIME));
+  assert.equal(m.tick, ticksOf(PICK_SEEN_S + ARENA.PREP_SHORT), 'picked at once: nobody waits out the pick');
   assert.ok(!m.barriers);
   assert.ok(m.fighters.every((f) => !f.holdFire && !f.frozen));
   assert.equal(m.phaseEnd - m.phaseStart, ticksOf(ROUND.STAGE1_S + ROUND.STAGE2_S));
@@ -302,6 +302,71 @@ test('a revive stops when the reviver moves, fires or walks off', () => {
   assert.equal(enemy.reviving, -1, 'never an enemy');
 });
 
+test('1 v 1: the prep goes on once the picker has a gun, never later than it would have ended', () => {
+  const full = ticksOf(ARENA.PREP_TIME), seen = ticksOf(PICK_SEEN_S + ARENA.PREP_SHORT);
+  assert.ok(PICK_SEEN_S >= 0.6, 'the choice is seen, and a slow phone has it, before PREPARE counts');
+  const at = (tick) => {
+    const m = makeMatch(MODE.SOLO, 1);
+    m.begin(0);
+    m.roundChanged = false;
+    if (tick >= 0) {
+      run(m, tick);
+      assert.equal(m.phaseEnd, full, 'till then the whole time to pick in');
+      assert.equal(m.pick(1, gun('sg')), 3, 'not the picker: it moves nothing');
+      assert.deepEqual([m.phaseEnd, m.roundChanged], [full, false]);
+      assert.equal(m.pick(0, gun('sg')), 0);
+      assert.equal(m.roundChanged, true, 'both phones are told');
+    }
+    const end = m.phaseEnd;
+    until(m, PHASE.FIGHT);
+    assert.equal(m.tick, end);
+    return end;
+  };
+  assert.equal(at(0), seen);
+  assert.equal(at(120), 120 + seen);
+  assert.equal(at(full - seen), full, 'just in time');
+  assert.equal(at(full - 60), full, 'a late pick makes nothing longer');
+  assert.equal(at(-1), full, 'who is away holds the other as long as ever');
+});
+
+test('a team match: the prep goes on once everyone has picked; who is away holds the others as long as ever', () => {
+  const full = ticksOf(TEAM.TEAM_PREP_S), seen = ticksOf(PICK_SEEN_S + ARENA.PREP_SHORT);
+  const m = makeMatch(MODE.DUO, 2);
+  m.begin(0);
+  run(m, 60);
+  for (const slot of [2, 0, 3]) assert.equal(m.pick(slot, gun('ak')), 0);
+  assert.equal(m.phaseEnd, full, 'one is still choosing');
+  run(m, 30);
+  assert.equal(m.pick(0, gun('sg')), 0, 'another gun meanwhile');
+  assert.equal(m.phaseEnd, full);
+  m.roundChanged = false;
+  assert.equal(m.pick(1, gun('smg')), 0);
+  assert.deepEqual([m.phaseEnd, m.roundChanged], [90 + seen, true], 'the last one');
+  run(m, 30);
+  m.roundChanged = false;
+  assert.equal(m.pick(1, gun('sniper')), 0, 'a change of mind');
+  assert.deepEqual([m.phaseEnd, m.roundChanged, m.fighters[1].gunId], [90 + seen, false, gun('sniper')], 'gives the gun and moves nothing');
+  until(m, PHASE.FIGHT);
+  assert.equal(m.tick, 90 + seen);
+  // the next round asks everyone again
+  for (const s of [1, 3]) kill(m, s, 0);
+  until(m, PHASE.PREP);
+  const from = m.tick;
+  assert.equal(m.phaseEnd, from + full);
+  for (const slot of [0, 1, 2]) m.pick(slot, gun('ak'));
+  assert.equal(m.phaseEnd, from + full);
+  run(m, 45);
+  m.leave(3);
+  assert.equal(m.phaseEnd, from + 45 + seen, 'the one the others waited for is gone');
+  // nobody picks where the guns are given
+  const one = makeMatch(MODE.DUO, 2, { gun: 'fixed', gun_id: 'sg' });
+  one.begin(0);
+  assert.deepEqual([0, 1, 2, 3].map((slot) => one.pick(slot, gun('ak'))), [3, 3, 3, 3]);
+  assert.equal(one.phaseEnd, full);
+  one.leave(3);
+  assert.equal(one.phaseEnd, full);
+});
+
 test('a 4 v 4 to the end: first to 4; time-up by the HP standing', () => {
   const m = makeMatch(MODE.SQUAD, 4);
   assert.equal(m.goal, TEAM.TEAM_ROUNDS_TO_WIN);
@@ -427,11 +492,11 @@ test('a fighter\'s tick: the stick moves it, FIRE fires only in the fight, hand 
   run(m, 2, (slot) => (slot === 0 ? { ...idle(m, 0), buttons: BTN.FIRE } : null));
   assert.equal(eventsOf(m, EV.SHOT).length, 2);
   assert.equal(f.weapon().ammo, 28);
-  // a held FIRE fires at the gun's interval only (AR: 0.1 s), whatever the phone sends
+  // a held FIRE fires at the gun's interval only (AR: 0.166 s), whatever the phone sends
   const first = eventsOf(m, EV.SHOT).length;
   run(m, 60, (slot) => (slot === 0 ? { ...idle(m, 0), buttons: BTN.FIRE } : null));
   const shots = eventsOf(m, EV.SHOT).length - first;
-  assert.ok(shots >= 8 && shots <= 10, `${shots} shots in a second`);
+  assert.ok(shots >= 5 && shots <= 7, `${shots} shots in a second`);
   // the hand: acted on when it changes
   run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), hand: C.SIDE } : null));
   assert.equal(f.current, C.SIDE);

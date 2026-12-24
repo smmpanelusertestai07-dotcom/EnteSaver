@@ -96,7 +96,7 @@ namespace WolfArena.Game.Online
         /// The landing's sound (apply_state) and a hand switched (switch_weapon, another fighter's), dB.
         public const double LAND_DB = -9.0, DRAW_DB = -10.0;
         /// fighter.gd RUN_SPEED and WALK_SPEED (m/s): the steps' pace, and a walk's quiet step under WALK_SPEED + 0.3.
-        public const double RUN_SPEED = 4.6, WALK_SPEED = 1.85;
+        public const double RUN_SPEED = 4.05, WALK_SPEED = 1.85;
         /// _footsteps: no step under this horizontal speed (m/s); a step after this much of a run's pace (s), standing or lower.
         public const double STEP_SPEED = 1.4, STEP_STAND_S = 0.3, STEP_LOW_S = 0.5;
         /// _footsteps for anyone but the player: a run's step (dB, heard to m) and a walk's or a crouch's.
@@ -549,6 +549,8 @@ namespace WolfArena.Game.Online
                 if (held != null && !held.Infinite)
                     m.PlayReload((float)held.Reload);
             }
+            else if (p.Reload && !reload && f.Knocked)
+                m.StopReload();                 // (knocked down while he loaded: FighterBase.Knock)
             p.Reload = reload;
             bool thrown = (f.Flags & OtherFlags.Throwing) != 0;
             if (thrown && !p.Throw)
@@ -727,6 +729,8 @@ namespace WolfArena.Game.Online
                 if (held != null && !held.Infinite)
                     m.PlayReload((float)held.Reload);
             }
+            else if (p.Reload && !reload && me.Knocked)
+                m.StopReload();
             p.Reload = reload;
             bool thrown = me.ThrowS > 0;
             if (thrown && !p.Throw)
@@ -880,7 +884,8 @@ namespace WolfArena.Game.Online
         // player.gd _update_body_turn(delta) for the player's own model (Player.UpdateBodyTurn's rule, on the online
         // controls): holding, the aim's turn since the last frame goes into body_turn; otherwise body_turn goes to its
         // goal (0, or run_turn() running) at BODY_TURN_RATE, at most BODY_TURN_MAX rad/s; the held body's head toward the
-        // camera's look (aim_mod.twist, up to HEAD_FOLLOW)
+        // camera's look (aim_mod.twist, up to HEAD_FOLLOW). A shot, the sight or an item turns it to the aim as fast as the
+        // model comes round to it in practice (CharacterModel.ComesRound): the gun is on the aim for the first bullet
         void UpdateBodyTurn(double delta, double aimYaw, bool knocked, bool victory, ICharacterModel m)
         {
             if (double.IsPositiveInfinity(turnAim))
@@ -902,8 +907,9 @@ namespace WolfArena.Game.Online
             else
             {
                 double goal = mode == "run" ? Math.Atan2(-move.x, move.y) : 0.0;
-                double step = GMath.Wrapf(goal - bodyTurn, -Math.PI, Math.PI) * (1.0 - Math.Exp(-Player.BODY_TURN_RATE * delta));
-                double most = Player.BODY_TURN_MAX * delta;
+                double left = GMath.Wrapf(goal - bodyTurn, -Math.PI, Math.PI);
+                double step = acts ? left : left * (1.0 - Math.Exp(-Player.BODY_TURN_RATE * delta));
+                double most = (acts ? CharacterModel.ComesRound : Player.BODY_TURN_MAX) * delta;
                 bodyTurn = GMath.Wrapf(bodyTurn + GMath.Clampf(step, -most, most), -Math.PI, Math.PI);
                 if (Math.Abs(GMath.Wrapf(goal - bodyTurn, -Math.PI, Math.PI)) < 0.003)
                     bodyTurn = goal;

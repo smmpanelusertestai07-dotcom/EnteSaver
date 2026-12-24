@@ -298,6 +298,7 @@ namespace WolfArena.Game
                 Play("victory_sting", 0.0);
             else if (won != null)
                 Play("defeat_sting", 0.0);
+            keptPick.Write();                   // (both stand still now)
         }
 
         /// <summary>_how_down(victim, killer): how the player went down, for the ELIMINATED line.</summary>
@@ -540,6 +541,7 @@ namespace WolfArena.Game
         /// <summary>NOTIFICATION_APPLICATION_PAUSED: a decided match is recorded before the app may go; a fight pauses.</summary>
         public void AppPaused()
         {
+            keptPick.Write();
             Screens?.AppPaused();
             if (Phase == ArenaPhase.End && !resultsOpen && NetRecordsAsAppGoes())   // (not a match called off)
                 RecordDecided();
@@ -579,6 +581,7 @@ namespace WolfArena.Game
         // NOTIFICATION_WM_CLOSE_REQUEST: a decided match is recorded before the app closes.
         void OnApplicationQuit()
         {
+            keptPick.Write();
             if (Phase == ArenaPhase.End && !resultsOpen && NetRecordsAsAppGoes())   // (not a match called off)
                 RecordDecided();
         }

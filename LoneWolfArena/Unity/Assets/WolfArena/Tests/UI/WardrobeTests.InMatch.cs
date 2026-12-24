@@ -3,6 +3,7 @@
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
+using WolfArena.Core.Rules.Character;
 
 namespace WolfArena.UI.Tests
 {
@@ -28,6 +29,27 @@ namespace WolfArena.UI.Tests
             Assert.That(Seen(row), Is.False, "a pose has none");
             w.ShowKind("outfit");
             Assert.That(Seen(row), Is.True, "the shown outfit's again");
+        }
+
+        [Test]
+        public void EveryLookWithALightOfItsOwnHasItsLineAndNoOtherLookHasOne()
+        {
+            var (_, w) = Open();
+            var row = w.Layer.Q<UiButton>("InMatchEye");
+            int lines = 0;
+            foreach (LookInfo look in Looks.All)
+            {
+                Item(w, "Bundle_" + look.Id).EmitPressed();
+                Assert.That(Seen(row), Is.EqualTo(look.InMatch.Length != 0), look.Id);
+                Assert.That(WardrobeRules.InMatch(look.Id), Is.EqualTo(look.InMatch), look.Id);
+                if (look.InMatch.Length == 0)
+                    continue;
+                lines++;
+                Assert.That(row.Q<Label>("InMatchLine").text, Is.EqualTo(look.InMatch), look.Id);
+            }
+            Assert.That(lines, Is.GreaterThanOrEqualTo(5), "NIGHT ALPHA and the four people of the flooded town");
+            Assert.That(WardrobeRules.InMatch(null), Is.Empty);
+            Assert.That(WardrobeRules.InMatch("no such look"), Is.Empty);
         }
 
         [Test]

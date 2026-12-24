@@ -656,7 +656,8 @@ namespace WolfArena.Game
 
         /// <summary>
         /// What wearing a bundle loads beside character.glb, as Resources names. A bundle with a body of its own: the body's
-        /// GLB (BundleBody.glb_path), then the maps that Godot's GLB holds, and its glow map from MEDIUM up (GlowWanted). One
+        /// GLB (BundleBody.glb_path), then the maps that Godot's GLB holds, and its glow map from MEDIUM up (GlowWanted; for one
+        /// of our own looks the grey picture of the light in his clothes). One
         /// of character.glb's outfits: the pictures of the pieces it shows. Nothing for no bundle ("").
         /// </summary>
         public static List<string> WornFiles(string bundleId, int graphics)
@@ -691,6 +692,8 @@ namespace WolfArena.Game
             }
             if (graphics >= 1 && e.Get("glow") is GDict g)
                 Add(g, "file");
+            else if (graphics >= 1 && Looks.GlowOf(GV.Str(e.Get("key", ""))) != null)
+                files.Add(GlowPath(GV.Str(e.Get("key", ""))));
             return files;
 
             void AddPicture(string name)
