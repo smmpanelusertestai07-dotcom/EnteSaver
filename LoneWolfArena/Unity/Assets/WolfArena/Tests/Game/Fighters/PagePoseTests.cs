@@ -36,6 +36,7 @@ namespace WolfArena.Game.Tests
             foreach (CharacterModel m in parent.GetComponentsInChildren<CharacterModel>(true))
                 m.ReleaseGraph();
             Object.DestroyImmediate(parent);
+            Pcg32.Global.Randomize();                   // (no test leaves the game's generator on a known seed)
             Services.Reset();
         }
 
@@ -50,6 +51,7 @@ namespace WolfArena.Game.Tests
             if (clip == CharacterClips.ClipNames[CharacterClips.LobbyIdle] || clip == CharacterClips.STANCE)
             {
                 m.PoseChoice = clip == CharacterClips.STANCE ? clip : "";
+                Pcg32.Global.Seed = 24;                 // when a gesture comes, and which, is chance: the same for the two that are compared
                 m.PlayLobby();
             }
             else
@@ -126,7 +128,9 @@ namespace WolfArena.Game.Tests
                 Assert.That((Wide(match) - Wide(page)) * 500f, Is.EqualTo(into).Within(1.0), "after " + second + " s, mm in");
                 foreach (string side in new[] { "l", "r" })
                     Assert.That(Mm(page.Bone("hand_" + side).position, match.Bone("hand_" + side).position), Is.LessThan(into + 0.05f), "hand_" + side + " after " + second + " s");
+                Pcg32.Global.Seed = (ulong)second;
                 Play(page, 1f);
+                Pcg32.Global.Seed = (ulong)second;
                 Play(match, 1f);
             }
         }
