@@ -554,6 +554,56 @@ describe('TERMS AND PRIVACY', () => {
   });
 });
 
+describe('the public release: a build newer than every one of the old game', () => {
+  const at = (version) => renderPage(m({ version, notes: ['Smoother aim'] }));
+  const unity = (path) => gameFile(`Unity/${path}`);
+
+  test('the version says which of the two it is; a version with a tag is a test whatever its number', () => {
+    for (const v of ['1.14.2', '1.15.0', '1.100.0', '2.0.0', '10.0.0']) assert.equal(page.isPublic(v), true, v);
+    for (const v of ['1.14.1', '1.14.0', '1.9.9', '0.99.99', '1.15.0-trial', '2.0.0-rc.1', '1.14.1-unity.1', '', '2', '2.0', 'x']) assert.equal(page.isPublic(v), false, v);
+    // the old game's last release, as the new game's own list has it
+    const old = [.../GodotReleases =\s*\{([^}]*)\}/.exec(unity('Assets/WolfArena/Scripts/Core/BuildInfo.cs'))[1].matchAll(/"([\d.]+)", (\d+)/g)];
+    assert.ok(old.length > 10);
+    assert.equal(old.reduce((a, b) => (Number(b[2]) > Number(a[2]) ? b : a))[1], page.LAST_PRIVATE);
+    assert.ok(gameFile('server/README.txt').replace(/\s+/g, ' ').includes(`With a plain version above ${page.LAST_PRIVATE}, the old game's last one, the page is the public release's`));
+  });
+
+  test('it says that the game comes as it is and where to tell us, and nothing of a private test', () => {
+    const w = words(at('2.0.0'));
+    for (const line of [...page.TERMS_PUBLIC, ...page.PRIVACY]) assert.ok(w.includes(line), line);
+    assert.ok(w.includes('The game comes as it is: a new game can have bugs. Tell us in the game: SETTINGS > ACCOUNT > SUPPORT.'));
+    assert.match(w, /the game's own Terms of Use and Privacy Notice apply\. Find them in the game under SETTINGS > ACCOUNT\./);
+    assert.doesNotMatch(at('2.0.0'), /private|\btest\b|\btrial\b|not share|your own use/i);
+    assert.match(w, /Play Protect may warn you or offer a scan, because the game is not from the Play Store\./);
+    assert.match(w, /tap More details, then Install anyway/);
+    assert.equal(MONEY_RE.exec(at('2.0.0')), null);
+    // the private test keeps its words, letter by letter
+    const test = words(at('1.14.1'));
+    for (const line of page.TERMS) assert.ok(test.includes(line), line);
+    assert.ok(!test.includes('a new game can have bugs'));
+    assert.match(test, /That is normal for a test build\./);
+  });
+
+  test('it says only what the new game has: the Android it needs, and nothing of playing without internet, which it hides', () => {
+    const w = words(at('2.0.0'));
+    const api = Number(/AndroidMinSdkVersion: (\d+)/.exec(unity('ProjectSettings/ProjectSettings.asset'))[1]);
+    const needs = { 24: '7.0', 25: '7.1', 26: '8.0' }[api];
+    assert.equal(w.match(/Android \d+\.\d+ or newer/g).join(), `Android ${needs} or newer,Android ${needs} or newer`);
+    assert.match(unity('Assets/WolfArena/Scripts/UI/Screens/Lobby/LobbyRules.cs'), /bool LAN_SHOWN = false;/);
+    assert.doesNotMatch(w, /internet[.!]|without internet|no internet|same Wi.Fi/i);
+    assert.match(w, /Take on real players 1 vs 1, or team up with your friends\./);
+    // the names on it are the new game's too
+    const dir = new URL('Unity/Assets/WolfArena/Scripts/', GAME);
+    const says = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.cs'))
+      .flatMap((f) => [...readFileSync(new URL(f, dir), 'utf8').matchAll(/"([^"\n]*)"/g)].map((x) => x[1])).join('\n');
+    for (const name of ['LONE WOLF', 'TRAINING GROUND', 'DUEL', 'DUO', 'SQUAD', 'SHIELD WALL', 'FRAG', 'MEDKIT', 'SAFE ZONE', 'WARDROBE', 'NAME CARD', 'VICTORY!']) {
+      assert.ok(w.includes(name) && says.includes(name), name);
+    }
+    // the old game's page is as it was
+    assert.match(words(at('1.14.1')), /PLAY WITHOUT INTERNET[^]*Android 7\.0 or newer/);
+  });
+});
+
 describe("the page's files", () => {
   test('src/assets.js is what tools/site_assets.mjs makes from site/ (run it after changing a file there)', () => {
     assert.equal(readFileSync(new URL('../src/assets.js', import.meta.url), 'utf8'), assetsModule());

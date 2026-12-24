@@ -6,9 +6,8 @@
 // with the reason, the coins going back to WINNING); the player sees the state and the note in /v1/tx.
 // amount: one of the runtime setting withdraw_amounts (400 "bad" else, as before); 402 "buy" {need,
 // bought}: the account has not bought coins for at least the runtime setting withdraw_min_bought
-// rupees (the owner's rule, 5 Dec 2026: the welcome bonus of an account that never paid can never
-// be taken out, even after it was won as DIAMONDS; 0 = no such rule); 402 "win": enough coins but
-// not enough WINNING coins; 402 "coins": not enough coins at all; 429 "slow": more than
+// rupees (the owner's rule, 5 Dec 2026; 0 = no such rule); 402 "win": enough coins but not enough
+// WINNING coins; 402 "coins": not enough coins at all; 429 "slow": more than
 // WITHDRAWS_PER_DAY requests in 24 hours; 403 "off" / 503 "maintenance" (index.js).
 // AFTER RESTORE COINS: for the runtime setting withdraw_restore_wait_h hours after RESTORE COINS
 // moved coins into this account (a 'recover_in' row of this account since it was made), a request

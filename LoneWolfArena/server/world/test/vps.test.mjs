@@ -549,6 +549,37 @@ test('a compose text that is too long is not sent; --inline writes the variables
   assert.ok(!/(?<!\$)\$\{/.test(body.content) && body.content.includes('$${#COMMIT}'), 'only compose\'s own variables, not the shell\'s');
 });
 
+test('--fill and --gun: the scripted players are switched on in the text, the gun goes with the variables; the next update has neither', async (t) => {
+  const d = await desk(t);
+  const sent = () => d.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/docker')).at(-1).body;
+  const on = COMPOSE.replace('    profiles: [fill]\n', '');
+  const r = await d.tool('up', 'main', '--fill', '--gun', 'deal', '--go');
+  assert.equal(r.code, 0, r.text);
+  assert.equal(sent().content, on);
+  assert.match(sent().environment, /^DUEL_GUN=deal$/m);
+  assert.match(r.text, /^COMPANY {5}six scripted players[^\n]*\nTHE GUN {5}/m);
+  assert.match((await d.tool('status')).text, /^ {3}fill {3}running /m);
+  assert.equal((await d.tool('logs', 'fill')).code, 0);
+  const u = await d.tool('update', 'next', '--go');
+  assert.equal(u.code, 0, u.text);
+  assert.equal(sent().content, COMPOSE);
+  assert.doesNotMatch(`${sent().environment}${u.text}`, /DUEL_GUN|COMPANY|scripted players/);
+  assert.doesNotMatch((await d.tool('status')).text, /fill/);
+  // written into the text it is the same
+  assert.equal((await d.tool('update', 'next', '--fill', '--gun', 'deal', '--inline', '--go')).code, 0);
+  assert.ok(sent().content.includes('\n      DUEL_GUN: "deal"\n') && !sent().content.includes('profiles:') && sent().content.length <= TEXT_LIMIT);
+  // should the provider let the old ones play on, that is said, with what ends them
+  d.faults.leaves = true;
+  const left = await d.tool('update', 'next', '--go');
+  assert.equal(left.code, 0, left.text);
+  assert.equal(sent().content, COMPOSE);
+  assert.match(left.text, /NOTE {8}the scripted players of an earlier run are still there: .*down --go/);
+  for (const argv of [['up', 'main', '--gun', 'strong'], ['up', 'main', '--gun'], ['status', '--fill']]) assert.equal((await d.tool(...argv)).code, 2, argv.join(' '));
+  const old = await desk(t, {}, { compose: 'services:\n' });
+  assert.match((await old.tool('up', 'main', '--fill', '--go')).text, /no scripted players in its world\/compose\.yaml/);
+  assert.deepEqual(old.changes(), []);
+});
+
 test('--mirror: the same images by the same digests from the other place, should Docker Hub refuse', async (t) => {
   const images = (text) => [...text.matchAll(/^ {4}image: (\S+)/gm)].map((m) => m[1]);
   const d = await desk(t, { faults: { empty: true } });
@@ -558,7 +589,7 @@ test('--mirror: the same images by the same digests from the other place, should
   assert.equal((await d.tool('up', 'main', '--go', '--mirror')).code, 0);
   const [plain, other] = d.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/docker')).map((c) => c.body.content);
   assert.equal(plain, COMPOSE);
-  assert.ok(images(other).length === 6 && images(other).every((i) => /^mirror\.gcr\.io\/library\/[a-z]+@sha256:[0-9a-f]{64}$/.test(i)), images(other).join());
+  assert.ok(images(other).length === 7 && images(other).every((i) => /^mirror\.gcr\.io\/library\/[a-z]+@sha256:[0-9a-f]{64}$/.test(i)), images(other).join());
   assert.equal(other.replaceAll('mirror.gcr.io/library/', ''), COMPOSE, 'nothing else is another');
   assert.ok(other.length <= TEXT_LIMIT);
 });

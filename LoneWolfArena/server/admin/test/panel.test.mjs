@@ -87,7 +87,7 @@ function quoted(src = js) {
     .filter((l) => !l.trim().startsWith('//'))
     .map((l) => l.replace(/(^|\s)\/\/\s.*$/, ''))
     .join('\n');
-  return [...code.matchAll(/(['"`])((?:(?!\1)[^\\\n])*)\1/g)].map((m) => m[2].replace(/\$\{[^}]*\}/g, 'XXXXXXXX'));
+  return [...code.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g)].map((m) => m[2].replace(/\\(['"`])/g, '$1').replace(/\$\{[^}]*\}/g, 'XXXXXXXX'));
 }
 
 test("the panel's words are short: no text over 100 characters", () => {
@@ -103,15 +103,30 @@ function body(name) {
   return m[0];
 }
 
-test('words that are true: MAINTENANCE closes the coin parts, never the game (free play goes on)', () => {
+test('words that are true: MAINTENANCE closes the coin parts and new online matches, never the game (a match under way goes on, and so does the relay)', () => {
   // (src/index.js: a maintenance text closes the paid rooms, BUY COINS, WITHDRAW, gifts and
-  // RESTORE COINS; free play, a match already running and the relay go on)
+  // RESTORE COINS; src/match.js matchesShut: and every new match on the match server. A match
+  // already running and the relay, that is the free matches of the Godot game, go on)
   assert.deepEqual(quoted().filter((t) => /GAME (?:IS )?CLOSED|clos\w* the game|game (?:is )?(?:open|clos)|game CLOSES|game OPENS/i.test(t)), []);
   const m = js.match(/\n    maintenance: \{([\s\S]*?)\n    \},/);
   assert.ok(m, 'maintenance has its entry on SETTINGS');
-  assert.match(m[1], /what: '[^']*coin[^']*Free play goes on\.'/);
-  assert.match(body('pageHome'), /'MAINTENANCE: COINS CLOSED'/);
-  assert.match(body('settingRow'), /badge\('COINS CLOSED', 'bad'\)/);
+  assert.match(m[1], /what: '[^']*coin parts and new online matches[^']*Running matches go on\.'/);
+  assert.match(m[1], /old: `[^`]*The Godot versions keep their free matches\.`/);
+  assert.match(body('pageHome'), /'MAINTENANCE: COINS AND NEW MATCHES CLOSED'/);
+  assert.match(body('pageHome'), /'GAME STATUS' \}\), d\.maintenance \? badge\('MAINTENANCE', 'bad'\)/);
+  assert.match(body('settingRow'), /const on = s\.key === 'maintenance' && !!s\.value;[\s\S]*badge\('ON', 'bad'\)/);
+});
+
+test('words that are true: NEW ONLINE MATCHES says what it closes and what the game shows then, and HOME shows when it is off', () => {
+  const m = js.match(/\n {4}match_open: \{([\s\S]*?)\n {4}\},/);
+  assert.ok(m, 'match_open has its entry on SETTINGS');
+  assert.match(m[1], /title: 'NEW ONLINE MATCHES',\n {6}type: 'flag',\n {6}what: 'OFF: no new match[^']*free or paid: NOT AVAILABLE RIGHT NOW\. Running ones go on\.'/);
+  assert.match(m[1], /old: 'The Godot versions play phone to phone: nothing changes for them\.'/);
+  assert.match(body('pageHome'), /\['NEW ONLINE MATCHES', d\.match_open !== false\]/);
+  // the game's own words for a ticket refused with 403 "off" or 503 "maintenance"
+  const api = readFileSync(new URL('../../../Unity/Assets/WolfArena/Scripts/Server/ServerApi.cs', import.meta.url), 'utf8');
+  assert.match(api, /public const string CLOSED_TEXT = "NOT AVAILABLE RIGHT NOW";/);
+  assert.match(api, /\["maintenance"\] = CLOSED_TEXT, \["off"\] = CLOSED_TEXT/);
 });
 
 test('words that are true: BLOCK refuses coin actions at once and online play within an hour; UNBLOCK lets the game back within 10 minutes', () => {
@@ -183,7 +198,8 @@ test('words that are true: a setting reaches the server within a minute and the 
   assert.ok(page.includes('No game update needed: the server follows a change within a minute, phones within 5 minutes.'), 'SETTINGS');
   const sheet = body('settingSheet');
   assert.match(sheet, /: `\$\{m\.title\} saved\. Phones follow within 5 minutes\.`;/, 'the message after a save');
-  assert.ok(quoted(sheet).includes('The coin parts open again within 2 minutes.'), 'MAINTENANCE ended');
+  assert.ok(quoted(sheet).includes('Coins and new online matches close within a minute. Matches under way go on.'), 'MAINTENANCE set');
+  assert.ok(quoted(sheet).includes('Coins and online matches open again within 2 minutes.'), 'MAINTENANCE ended');
   assert.match(js, /\n {4}chat_keep_h: \{[^\n]*what: '[^']*\. Applied within an hour\.'/, 'CHAT KEPT FOR');
   assert.equal(PRUNE_EVERY, 60 * 60 * 1000);
   // no word says a change is live everywhere sooner
@@ -248,12 +264,78 @@ test("REPORTS: a reporter's words and copied chat lines go in as text only, the 
   assert.ok(quoted(row).includes('Copied by the reporter: the server cannot check chat.'));
 });
 
-test('REPORTS says what a ban here stops: online matches of the new game, not the current game', () => {
-  // (the ticket of an online match of the new game reads the ban, src/match.js standingOf; games
-  // 1.13 and 1.14 ask for no ticket: only BLOCK on PLAYERS keeps their players out)
+// One setting's entry in SET: its source.
+function entry(key) {
+  const m = js.match(new RegExp(`\\n    ${key}: \\{([\\s\\S]*?)\\n    \\},`));
+  assert.ok(m, `${key} has its entry on SETTINGS`);
+  return m[1];
+}
+
+test('words that are true: the settings that only the Cloudflare match host knows say so, in a group of their own', () => {
+  const at = (f) => readFileSync(new URL(`../../match/src/${f}`, import.meta.url), 'utf8');
+  const node = readdirSync(new URL('../../match/src/node/', import.meta.url)).map((f) => at(`node/${f}`)).join('\n');
+  const keys = ['room_pass', 'net_stats', 'paid_rtt_cap_ms'];
+  assert.match(js, new RegExp(`\\['ONLINE MATCHES ON CLOUDFLARE', \\[${keys.map((k) => `'${k}'`).join(', ')}\\]\\]`));
+  assert.match(js, /\n {2}const CF_ONLY = 'Only for rooms on Cloudflare \(wa-match\): our own match server does not know this setting\.';\n/);
+  for (const k of keys) {
+    assert.match(entry(k), /\n {6}old: CF_ONLY,/, k);
+    assert.ok(!node.includes(k), `our own match server (match/src/node) knows ${k} now: say so in panel.js (CF_ONLY)`);
+  }
+  assert.ok(!/\brttCap\b/.test(node), 'our own match server measures a paid join now: say so in panel.js (CF_ONLY)');
+});
+
+test('words that are true: what each switch of a match and of a paid room does today, in the new game and in the Godot versions', () => {
+  // DIRECT WITH STRANGERS: the Godot versions' free matches go phone to phone; the new game plays every
+  // online match on the match server
+  assert.ok(quoted().includes('Godot versions only: a free match goes phone to phone with players who are not friends'));
+  // FRIENDS ONLY: src/match.js meetingOf (NOBODY: 403 "nobody"; the block list counts, on or off)
+  assert.ok(quoted(entry('match_friends_only')).includes('Quick matches obey DUEL CHALLENGES FROM: FRIENDS meets friends only, NOBODY cannot search.'));
+  // REFUSE RE-SIGNED GAMES: only what a game reports is refused (src/match.js integrityOf), and a paid
+  // room only where its create or join brings the report (src/challenges.js)
+  const words = quoted(entry('match_integrity_refuse'));
+  assert.ok(words.includes('A game that reports a signature that is not ours gets no quick match and no custom room.'), words.join(' | '));
+  assert.ok(words.includes('Only a game that sends the report is refused; paid rooms too, once games send it there.'), words.join(' | '));
+  // PAID ROOMS NEED VERSION: compared with the version NAME a game gave at its hello
+  assert.ok(quoted(entry('paid_min_version')).includes("Never higher than the newest game's own version: that would keep everybody out."));
+  // INBOX MESSAGES: the new game has the page that shows them, the Godot versions have none
+  assert.ok(quoted(entry('notes')).includes('Only the new game has the page. On any money error turn it off at once.'));
+  assert.ok(quoted(entry('relay_exact_subs')).includes('Every game version listens only so, the new game too: nothing changes for them.'));
+});
+
+test('words that are true: what the new game and the Godot versions say past the most paid rooms a day, past the spending limit, and for a room size that is not offered', () => {
+  // (each game's own words: a change there asks for the panel's words again)
+  const unity = readFileSync(new URL('../../../Unity/Assets/WolfArena/Scripts/Server/ServerApi.Answers.cs', import.meta.url), 'utf8');
+  const godot = readFileSync(new URL('../../../scripts/server_api.gd', import.meta.url), 'utf8');
+  const said = (src, re) => {
+    const m = re.exec(src);
+    assert.ok(m, `${re} was found`);
+    return m[1];
+  };
+  // 429 "slow" {what: "paid_rooms"}
+  const rooms = said(unity, /ROOMS_DAY_TEXT = "([^":]+): TRY AGAIN TOMORROW"/);
+  assert.match(unity, /case "slow" when Said\(data, "what"\) == "paid_rooms":\n\s+return ROOMS_DAY_TEXT;/);
+  const slow = said(godot, /\nconst ERR_TEXT := \{[\s\S]*?"slow": "([^"]+)"/);
+  assert.ok(quoted(entry('paid_rooms_day_max')).includes(`Past it the new game says ${rooms}, Godot versions ${slow}.`));
+  // 429 "slow" {why: "spend", msg}: the new game shows the server's words, which name the limit
+  assert.match(unity, /case "slow" when Said\(data, "why"\) == "spend":[\s\S]{0,80}?return ServersWords\(data\);/);
+  const orders = said(godot, /\nconst BUY_ERR_TEXT := \{"slow": "([^"]+)"/);
+  assert.ok(quoted(entry('buy_day_max_inr')).includes(`Past it the new game says what the limit is, the Godot versions ${orders}.`));
+  // 403 "off" {what: "paid_size"} on CREATE: the new game offers only the sizes of the settings; the Godot
+  // versions do not read them, and 1.14.1 opens its notice for a part that is closed (its title)
+  assert.ok(!godot.includes('paid_size'), 'the Godot game reads the sizes now');
+  const page = (f) => readFileSync(new URL(`../../../scripts/${f}`, import.meta.url), 'utf8');
+  assert.match(page('lobby_friends.gd'), /\nfunc _paid_error\([\s\S]*?\n\tif err in \["maintenance", "off"\]:\n\t\tLobbyCoins\.closed_notice\(/);
+  assert.match(page('lobby_coins.gd'), /\nstatic func closed_notice\([^\n]*\n[^\n]*\n\tvar v := lobby\.dialogs\.open_modal\(ServerApi\.CLOSED_TEXT,/);
+  const closed = said(godot, /\nconst CLOSED_TEXT := "([^"]+)"/);
+  assert.ok(quoted(entry('paid_sizes')).includes(`The Godot versions still offer 1, 2 and 4; for a missing one 1.14.1 says ${closed}.`));
+});
+
+test('REPORTS says what a ban here stops: online matches of the new game, not those of the Godot versions', () => {
+  // (the ticket of an online match of the new game reads the ban, src/match.js standingOf; the Godot
+  // versions, 1.14.1 and older, ask for no ticket: only BLOCK on PLAYERS keeps their players out)
   const m = /\n {2}const BAN_SCOPE = \['([^']+)', '([^']+)'\];/.exec(js);
   assert.ok(m, 'BAN_SCOPE was found');
-  assert.equal(`${m[1]} ${m[2]}`, 'A ban here stops online matches in the new game only. For players of the current game (1.13, 1.14), use BLOCK on PLAYERS.');
+  assert.equal(`${m[1]} ${m[2]}`, 'A ban here stops online matches in the new game only. For players of the Godot versions (1.14.1 and older), use BLOCK on PLAYERS.');
   for (const name of ['pageReports', 'pageReport', 'banSheet']) assert.match(body(name), /\{ text: BAN_SCOPE\.join\(' '\) \}/, name);
 });
 

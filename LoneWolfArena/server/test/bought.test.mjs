@@ -104,6 +104,38 @@ describe('the rule', () => {
     audit(env);
   });
 
+  test('what a game can say before its player tries: cfg.withdraw_min_bought and bought, both whole rupees, tell exactly what the withdrawal would answer', async () => {
+    clock.set(T0);
+    // (SERVER.txt CLIENT, WITHDRAW NEEDS A PURCHASE: a game that knows neither number says nothing)
+    const line = (need, bought) => (need > 0 && bought < need ? [need, bought] : null);
+    const env = realEnv({ packs: [{ id: 'p10', coins: 10, inr: '10.00' }, { id: 'odd', coins: 5, inr: '5.50' }] });
+    const [a] = await players(env, 1, 'B');
+    give(env, a, 0, 900);
+    const said = [];
+    const step = async (what) => {
+      const need = (await cfgOf(env)).withdraw_min_bought;
+      const all = [(await hello(env, a)).body, (await get(env, a, '/v1/me')).body, (await get(env, a, '/v1/lobby')).body].map((r) => r.bought);
+      assert.ok(Number.isInteger(need) && Number.isInteger(all[0]), what);
+      assert.deepEqual(new Set(all), new Set([all[0]]), what);
+      const before = line(need, all[0]);
+      const w = await withdraw(env, a);
+      if (before) refused(w, ...before, what);
+      else assert.equal(w.status, 200, what);
+      said.push(before);
+    };
+    await step('nothing bought');
+    await buyCoins(env, a, 'odd');
+    await step('Rs 5.50 bought: Rs 5 told, Rs 5 to go');
+    await buyCoins(env, a, 'odd');
+    await step('Rs 11 bought');
+    setCfg(env, 'withdraw_min_bought', 12);
+    await step('Rs 12 needed');
+    setCfg(env, 'withdraw_min_bought', 0);
+    await step('no such rule');
+    assert.deepEqual(said, [[10, 0], [10, 5], null, [12, 11], null]);
+    audit(env);
+  });
+
   test('a bought total under the need is "buy" before "win" and "coins"; with enough bought, those come as before', async () => {
     clock.set(T0);
     const env = realEnv();
@@ -411,26 +443,25 @@ describe('at the same moment', () => {
   });
 });
 
-// The gap SERVER.txt names (POST /v1/withdraw, What it does not stop; hello, What the rule does not
-// catch): the owner left it while the server has at most 100 accounts. A rule against it changes this.
-describe('what the rule does not stop', () => {
-  test('it looks only at the account that withdraws: one Rs 10 purchase unlocks what 9 accounts that never paid lost to it in paid rooms; without the purchase nothing comes out', async () => {
+// Whose purchase the rule asks for (SERVER.txt POST /v1/withdraw, A WITHDRAWAL NEEDS A PURCHASE).
+describe('whose purchase counts', () => {
+  test('the rule reads the BOUGHT total of the account that withdraws: with Rs 10 of its own the request is taken, without it is refused, whatever it won', async () => {
     for (const buys of [false, true]) {
       clock.set(T0);
       const env = realEnv({ signup_bonus: 10 }); // the owner's defaults: the welcome bonus 10, a withdrawal needs Rs 10 bought
-      const [collector, ...others] = await players(env, 10, buys ? 'K' : 'U');
-      if (buys) await buyCoins(env, collector, 'p10');
+      const [winner, ...others] = await players(env, 10, buys ? 'K' : 'U');
+      if (buys) await buyCoins(env, winner, 'p10');
       for (const host of others) {
-        const tid = await challenge(env, host, [collector], { fee: 10 }); // 1 v 1: each puts in its welcome bonus
-        await startWith(env, host, tid, [[host, 0], [collector, 1]]);
+        const tid = await challenge(env, host, [winner], { fee: 10 });
+        await startWith(env, host, tid, [[host, 0], [winner, 1]]);
         await post(env, host, `/v1/t/${tid}/result`, { win_team: 1 });
-        assert.equal((await post(env, collector, `/v1/t/${tid}/result`, { win_team: 1 })).body.settled, true);
+        assert.equal((await post(env, winner, `/v1/t/${tid}/result`, { win_team: 1 })).body.settled, true);
       }
-      assert.deepEqual(others.map((p) => boughtOf(env, p)), Array(9).fill(0), 'none of the 9 ever paid');
-      assert.deepEqual(wallet(env, collector), buys ? { coins: 110, win_coins: 110, deposit: 0 } : { coins: 100, win_coins: 100, deposit: 0 });
-      const w = await withdraw(env, collector);
-      if (buys) assert.deepEqual([w.status, w.body.state, w.body.bought, w.body.coins], [200, 'requested', 10, 10], 'Rs 10 in, Rs 100 asked out');
-      else refused(w, 10, 0, 'nobody paid: nothing comes out');
+      assert.deepEqual(others.map((p) => boughtOf(env, p)), Array(9).fill(0), 'the others bought nothing');
+      assert.deepEqual(wallet(env, winner), buys ? { coins: 110, win_coins: 110, deposit: 0 } : { coins: 100, win_coins: 100, deposit: 0 });
+      const w = await withdraw(env, winner);
+      if (buys) assert.deepEqual([w.status, w.body.state, w.body.bought, w.body.coins], [200, 'requested', 10, 10], 'its own Rs 10');
+      else refused(w, 10, 0, 'nothing bought');
       audit(env);
     }
   });

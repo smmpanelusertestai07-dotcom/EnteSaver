@@ -89,3 +89,33 @@ test('one who waits for a match and whose app is gone is never given as an oppon
   await d.run(5000);
   assert.equal(other.last.room, undefined, 'he waits for a real one');
 });
+
+test('the timer of a busy machine comes late: the clock never goes back, and a lobby keeps its members in the order they came', async () => {
+  let t = 1_000_000;
+  const mm = new HostMatchmaker(async () => true, () => t);
+  const say = (i, extra) => mm.ask({ account: acc(i), name: `p${i}`, q: `q${i}`, mode: MODE.SOLO, proto: PROTO, numbers: NUMBERS_V, ...extra });
+  mm.running();
+  t += 2950;                                 // (late, and not yet so late that the machine must have stood still)
+  const { code } = await say(1, { code: 'new' });
+  t += 100;                                  // (now it is)
+  const { members } = await say(2, { code, team: 1 });
+  assert.deepEqual(members.map((m) => m.name), ['p1', 'p2']);
+  // over an hour of timers that come when they can, with looks at the clock in between
+  let last = mm._clock();
+  for (let i = 0, end = t + 3_600_000; t < end; i++) {
+    t += (i * 7919) % 1300;
+    if (i % 4 === 0) mm.running();
+    const now = mm._clock();
+    assert.ok(now >= last, `${last - now} ms back`);
+    last = now;
+  }
+  // and what a standstill takes from the clock is what it lasted, whatever was asked before it was noticed
+  mm.running();
+  const from = mm._clock();
+  t += 2900;
+  mm._clock();
+  t += 60_000;
+  mm.running();
+  t += 2500;
+  assert.equal(mm._clock() - from, 3500, 'one second of it, and what ran since');
+});

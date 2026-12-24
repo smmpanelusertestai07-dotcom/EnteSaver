@@ -133,7 +133,8 @@ export function heard(p, load) {
     p.shut = true;
     p.calm = 0;
   } else if (p.shut) {
-    p.calm = p.late < PLACE.OPEN ? p.calm + 1 : 0;
+    // (an idle one opens by what shuts it, else the odd late timer of the machine alone would keep it shut for good)
+    p.calm = p.late < PLACE.OPEN || (p.busy < PLACE.IDLE && !p.skipped) ? p.calm + 1 : 0;
     if (p.calm >= PLACE.OPEN_S) p.shut = false;
   }
 }

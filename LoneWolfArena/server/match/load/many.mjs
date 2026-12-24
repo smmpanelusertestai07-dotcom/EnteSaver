@@ -51,6 +51,7 @@ const FULL = 15;                                    // so many seconds without a
 export const BUSY = 85;                             // a phones' process: % of its time at most
 export const WAITED = 2;                            // the server: % of its time at most that it waits for a processor
 const START_MS = 120000;                            // (a busy machine starts processes slowly)
+const TRIES = 5;                                    // an ask whose line breaks: so many times at most
 const PARTS = fileURLToPath(new URL('./many_parts.mjs', import.meta.url));
 const EMPTY = fileURLToPath(new URL('./empty_rooms.mjs', import.meta.url));
 const COMMIT = /(?:^|\/)([0-9a-f]{40})(?:\/|$)/.exec(PARTS)?.[1] ?? '';
@@ -181,10 +182,19 @@ async function serverOf(c, { procs, front = null, empty = false }) {
   return s;
 }
 
-/** One of wa-api's asks. */
-async function ask(s, value) {
-  const { headers, body } = await signedJson(s.keys.server, 'POST', MM_PATH, value, Date.now());
-  const said = await (await fetch(s.url + MM_PATH, { method: 'POST', headers, body })).json();
+/**
+ * One of wa-api's asks. It is made again when its line breaks: the server shuts one on which nothing came
+ * for 5 s, and on a busy machine the next ask may go out on it before that is heard here.
+ */
+export async function ask(s, value) {
+  let said = null;
+  for (let tries = 1; !said; tries++) {
+    const { headers, body } = await signedJson(s.keys.server, 'POST', MM_PATH, value, Date.now());
+    said = await fetch(s.url + MM_PATH, { method: 'POST', headers, body }).then((r) => r.json()).catch((e) => {
+      if (tries === TRIES) throw new Error(`many: the matchmaker does not answer (${e.cause?.code ?? e.name})\n${s.part?.lines.slice(-40).join('\n') ?? ''}`);
+      return sleep(100 * tries);
+    });
+  }
   if (said.ok === false && said.err !== 'full' && said.err !== 'off') throw new Error(`many: the matchmaker says ${said.err}`);
   return said;
 }

@@ -800,3 +800,21 @@ test('the room\'s random numbers: seeded, repeatable, the spread inside its cone
   C.spreadDir(0, 1, 0, 2, rng, out);         // straight up: still a cone round it
   assert.ok(Math.acos(out.y) <= (2 * Math.PI) / 180 + 1e-9);
 });
+
+test('the room\'s random numbers start from the four random words of its host: every bit of them counts', () => {
+  const words = Uint32Array.of(1, 2, 3, 4);
+  const first = (w) => {
+    const r = new C.Rng(w);
+    return Array.from({ length: 8 }, () => r.u32()).join();
+  };
+  assert.deepEqual([...new C.Rng(words).s], [1, 2, 3, 4]);
+  const seen = new Set([first(words)]);
+  for (let bit = 0; bit < 128; bit++) {
+    const w = words.slice();
+    w[bit >> 5] ^= 1 << (bit & 31);
+    seen.add(first(w));
+  }
+  assert.equal(seen.size, 129);
+  assert.deepEqual([...words], [1, 2, 3, 4], 'the host keeps its own');
+  assert.notEqual(first(new Uint32Array(4)), new Array(8).fill(0).join(), 'four zeros would stay zeros');
+});

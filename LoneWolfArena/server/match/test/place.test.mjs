@@ -85,6 +85,21 @@ test('1 % late shuts a process, 10 s under half of it opens it, an idle one is n
   // two of them: the 99 % value is over 33 ms, whatever little it does itself
   heard(r, idle.run(2, { onTime: 9, late: [50] }));
   assert.deepEqual([r.shut, r.late, r.p99], [true, 2, 50]);
+  // it opens by the measure that shuts it: the odd late timer of the machine alone does not keep it shut, however long that goes on
+  const quiet = () => idle.run(2, { onTime: 9, late: [12] });
+  n = 0;
+  while (r.shut && n < 60) {
+    heard(r, quiet());
+    n++;
+  }
+  assert.deepEqual([r.shut, r.late, r.p99, n], [false, 10, 12, 8 + PLACE.OPEN_S]);
+  // a busy one waits until its timers come on time, and so does an idle one whose room skips ticks
+  const busy = place({ shut: true }), skips = place({ shut: true });
+  for (let i = 0; i < 60; i++) {
+    heard(busy, { late: 0.6, busy: PLACE.IDLE, p99: 12 });
+    heard(skips, { late: 0.6, busy: 2, p99: 12, skipped: 1 });
+  }
+  assert.deepEqual([busy.shut, skips.shut], [true, true]);
 });
 
 test('own is slow: a busy process does not talk itself free', () => {
