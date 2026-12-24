@@ -18,7 +18,7 @@ extends SceneTree
 ## The game's scripts are loaded by path once the autoloads exist: a script run with -s is compiled before
 ## them, so it never names the game's classes itself.
 
-const MAIN := "25416e0"
+const MAIN := "b0690450"
 const ID_A := "0123456789abcdef0123456789abcdef"
 const ID_B := "fedcba9876543210fedcba9876543210"
 ## A stand-in for a public key where only its text matters (never loaded): an asker's id is its SHA-256.

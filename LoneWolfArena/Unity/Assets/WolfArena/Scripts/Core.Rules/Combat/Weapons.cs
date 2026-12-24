@@ -84,7 +84,7 @@ namespace WolfArena.Core.Rules.Combat
     public static class Weapons
     {
         /// <summary>The version of the numbers that decide a hit (phones play each other only with the same one).</summary>
-        public const int NUMBERS_V = 2;
+        public const int NUMBERS_V = 3;
 
         public const string DEFAULT_PICK = "ar";
         /// <summary>The kit (Fighter.set_loadout): the weapon indexes every fighter carries, in every mode.</summary>
