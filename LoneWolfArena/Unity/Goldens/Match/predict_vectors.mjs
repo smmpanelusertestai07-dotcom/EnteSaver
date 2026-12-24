@@ -18,6 +18,8 @@
 // cooldown, RELOAD, a med kit (HEAL) stopping that reload, FIRE stopping the med kit, the magazine emptied, a med kit
 // with it empty: no reload until it ends; phone 0's health set 60 under the room's as the fight starts, as a hit
 // would, for a med kit to start). The other phone stands still in "corner" and "kit".
+// ("kit" is about the timers, so its walk keeps off a floor's edge in the very tick in which single and double
+// precision part there: seed 26; at the run of 4.05 m/s 25 did not. Edges and ramps are the second file's.)
 // The prediction's weapons are the room's (combat.js WeaponState, one for each of the kit's three: the one in hand
 // ticks, the two put away keep their cooldowns, as rules.js _fighterStep and combat.js switchWeapon, startReload and
 // useMedkit have them); a med kit's end, which the room alone times, it leaves to YOUR STATE, as the phone does. Tests/Net.Protocol/Match/MatchPredictionGoldenTests.cs steps every pair of snapshots a phone can predict
@@ -668,6 +670,6 @@ const out = {
   weapon_fields: ['move_mult', 'fire_move', 'equip', 'interval', 'reload', 'mag', 'melee'],
   weapons,
   runs: [run('move', 32, false), run('shoot', 22, true), run('corner', 23, false),
-    run('kit', 25, false, { seconds: 42, rules: { gun: 'fixed', gun_id: 'sniper' }, script: kitScript })],
+    run('kit', 26, false, { seconds: 42, rules: { gun: 'fixed', gun_id: 'sniper' }, script: kitScript })],
 };
 process.stdout.write(JSON.stringify(out) + '\n');

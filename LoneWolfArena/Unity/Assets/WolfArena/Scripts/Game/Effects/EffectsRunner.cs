@@ -97,8 +97,9 @@ namespace WolfArena.Game
         /// them on the wall at once, a rifle half a dozen, an MP40 sixteen; the eight guns of a SQUAD match at once some 100.
         static readonly int[] BurstRoom = { 8, 16, 48 };
         static readonly int[] BurstsReady = { 112, 10, 4 };
-        /// How many of each Kind are ready.
-        static readonly int[] PiecesReady = { 16, 8, 8, 1, 1 };
+        /// How many of each Kind are ready. (Flashes: one for each of a SQUAD match's eight guns, and one more for each of four
+        /// MP40s: at 15 shots a second the next one is lit in the picture in which the one before goes out.)
+        static readonly int[] PiecesReady = { 16, 12, 8, 1, 1 };
 
         readonly List<Timed> timed = new List<Timed>();
         readonly List<EffectBurst> bursts = new List<EffectBurst>();

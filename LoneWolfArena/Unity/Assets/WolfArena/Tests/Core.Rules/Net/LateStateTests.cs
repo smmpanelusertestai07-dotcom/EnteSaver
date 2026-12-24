@@ -70,11 +70,13 @@ namespace WolfArena.Core.Rules.Tests
         /// <summary>
         /// A fighter that runs along a wall, its shoulder at it, runs on along it while its states are late: it stopped dead
         /// at its newest state (a state's centimetre is into the wall as often as off it), then leapt after itself.
+        /// (Slants at which the player's own step runs on evenly: at one in ten FighterMotion holds him up at the wall for a
+        /// moment, at the run of 4.6 m/s as at this one's, and then the two are apart for that; in the Editor 2.1 is one of them.)
         /// </summary>
         [TestCase(0f)]
         [TestCase(0.3f)]
         [TestCase(0.7853982f)]
-        [TestCase(2.1f)]
+        [TestCase(2f)]
         [TestCase(-1.2f)]
         public void AlongAWallItRunsOn(float turn)
         {

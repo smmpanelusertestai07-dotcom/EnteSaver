@@ -242,7 +242,7 @@ namespace WolfArena.Core.Rules.Tests
             r.M.OnJump();
             r.Tick(0f, 2f, Stance.Stand, false, Dt);
             Assert.That(r.Tree.ClipTime(T.JumpAir), Is.EqualTo(0.0));
-            Assert.That(r.Tree.AirBlend, Is.EqualTo(0.4).Within(1e-9));
+            Assert.That(r.Tree.AirBlend, Is.EqualTo(CharacterWeight.TAKE_OFF + 0.1).Within(1e-9));
             // (the knees give at once and the legs come up sooner than in the clip; its fall comes when it always did)
             Assert.That(r.M.Weight.Rise, Is.LessThan(hips - 0.05));
             for (int i = 0; i < 12; i++)
