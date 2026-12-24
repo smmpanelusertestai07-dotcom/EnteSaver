@@ -580,6 +580,9 @@ export function audit(env) {
     const off = q(env, BOUGHT_SQL).filter((r) => r.have !== r.want);
     assert.deepEqual(off, [], 'BOUGHT: every bought_paise = its paid orders and those of the accounts restored into it');
   }
+  const wrong = moneyOff(env) ?? {};
+  delete wrong.orders_off; // (tests write paid orders in by hand; test/check_money.test.mjs holds this one)
+  assert.deepEqual(wrong, {}, 'tools/check_money.sql finds nothing wrong either');
   return { made, balances, escrow };
 }
 
@@ -587,5 +590,20 @@ export function audit(env) {
 // tools/check_bought.sql: README DEPLOY's check after the fill ({accounts, off}).
 export const FILL_BOUGHT = readFileSync(new URL('../tools/fill_bought.sql', import.meta.url), 'utf8');
 export const CHECK_BOUGHT = readFileSync(new URL('../tools/check_bought.sql', import.meta.url), 'utf8');
+
+// tools/check_money.sql: the rules of audit() above as one statement for the live database (DEPLOY_MONEY_V3.txt
+// steps 0, 5 and 9): what it finds wrong, {name_off: how much}; {} when every coin has its place. A database from
+// before it (a test of an early migration) has not every column yet: null.
+export const CHECK_MONEY = readFileSync(new URL('../tools/check_money.sql', import.meta.url), 'utf8');
+export function moneyOff(env) {
+  let row;
+  try {
+    row = q1(env, CHECK_MONEY);
+  } catch (e) {
+    if (/no such (table|column)/.test(e.message)) return null;
+    throw e;
+  }
+  return Object.fromEntries(Object.entries(row).filter(([k, n]) => k.endsWith('_off') && n !== 0));
+}
 const FILL_WITH = FILL_BOUGHT.replace(/^--.*\n/gm, '').split('UPDATE accounts SET bought_paise')[0];
 export const BOUGHT_SQL = `${FILL_WITH} SELECT a.id, a.bought_paise AS have, COALESCE((SELECT paise FROM paid WHERE paid.root = a.id), 0) AS want FROM accounts a`;
