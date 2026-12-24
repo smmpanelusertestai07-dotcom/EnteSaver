@@ -27,6 +27,7 @@ NEW IN UNITY, no Godot source (the game's own look): THE MARKS OF A HIT
 NEW IN UNITY, no Godot source (the game's own rules): WHAT THE MATCH SAYS, AND WHEN
   The badge of a kill names the man beaten (HUD.Bands.cs DrawKillBanner; before: the player's own name). In a DUO or a SQUAD
   the badge's place names who beat the player, once a round (HUD.AddTeamFeed, DrawBeatenBanner); the 1 vs 1 has its card.
+  Where nobody beat him it says THE ZONE, A FALL or YOUR OWN FRAG, as that card does (HUD.Cause).
   The red X stands on the fallen man from the picture of the kill on, and where it stands at the crosshair the kill's marks stay
   away (before the X waited 0.5 s for them: HUD.Info.cs DrawKillX).
   The score strip counts a round from its end on, and its clock never goes up in the break: it shows the time to the next prep, but

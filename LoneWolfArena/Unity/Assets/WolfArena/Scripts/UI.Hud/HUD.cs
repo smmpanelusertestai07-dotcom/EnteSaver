@@ -725,8 +725,19 @@ namespace WolfArena.UI.Hud
                 !player.Alive && player.Fighter is IFighterView me && string.Equals(me.DisplayName, victim, StringComparison.Ordinal))
             {
                 beatenRound = arena.RoundIndex;
-                string who = k.Weapon != "" ? killer : killer == "ZONE" ? "THE ZONE" : killer == "FALL" ? "A FALL" : killer;
-                SetKillBanner(KILL_BANNER_TIME, who, headshot, "", false, BEATEN_BY, beaten: true);
+                SetKillBanner(KILL_BANNER_TIME, k.Weapon != "" ? killer : Cause(killer), headshot, "", false, BEATEN_BY, beaten: true);
+            }
+        }
+
+        /// What beat the player where nobody did, as the 1 vs 1's card says it: the arena's line has the cause in the killer's place.
+        static string Cause(string line)
+        {
+            switch (line)
+            {
+                case "ZONE": return "THE ZONE";
+                case "FALL": return "A FALL";
+                case "SELF": return "YOUR OWN FRAG";
+                default: return line;
             }
         }
 
