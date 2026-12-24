@@ -273,8 +273,12 @@ namespace WolfArena.UI
                         UiKit.StyleSideTab(tb, string.Equals(tb.name, on, StringComparison.Ordinal));
             }
             Touched();
-            if (outfits && !string.Equals(was, Kind, StringComparison.Ordinal))
-                Stage?.Stand(WardrobeActs.BLEND_S);             // (from a pose of the other lists)
+            if (!string.Equals(was, Kind, StringComparison.Ordinal))
+            {
+                LookFrom(false);
+                if (outfits)
+                    Stage?.Stand(WardrobeActs.BLEND_S);         // (from a pose of the other lists)
+            }
             Fill();
         }
 
@@ -342,6 +346,7 @@ namespace WolfArena.UI
                 }
                 PreviewBundle = saved;
                 Kind = "outfit";
+                Closer = false;                                 // (the way home below ends the closer view)
             }
             if (lobby.MainUi != null)
                 UiLayout.SetVisible(lobby.MainUi, true);
@@ -385,6 +390,24 @@ namespace WolfArena.UI
         {
             if (acts.Touch())
                 Stage?.Stand(WardrobeActs.CUT_S);
+        }
+
+        /// <summary>The camera is at his head and chest, or on its way there (this game's own: the Godot game's wardrobe has one view).</summary>
+        public bool Closer { get; private set; }
+
+        /// <summary>A tap on him (HeroDrag): the camera comes to his head and chest, or goes back to the whole of him.</summary>
+        public void TapHero()
+        {
+            if (DragAllowed())
+                LookFrom(!Closer);
+        }
+
+        void LookFrom(bool closer)
+        {
+            if (Closer == closer)
+                return;
+            Closer = closer;
+            Stage?.MoveCloser(closer);
         }
 
         /// <summary>Whether a drag may turn the hero in WARDROBE's zone now: open, with nothing over it (a popup,

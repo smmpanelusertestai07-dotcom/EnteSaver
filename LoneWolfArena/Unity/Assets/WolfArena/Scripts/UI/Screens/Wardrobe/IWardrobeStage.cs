@@ -44,5 +44,9 @@ namespace WolfArena.UI
         /// <summary>lobby._move_camera to the wardrobe's view (_ward_view) when `wardrobe`, else to the main view
         /// (_main_view), over the next 0.45 s.</summary>
         void MoveCamera(bool wardrobe);
+
+        /// <summary>From WARDROBE's view the camera comes to his head and chest when `closer`, else it goes back to the whole of him,
+        /// over the same time.</summary>
+        void MoveCloser(bool closer);
     }
 }

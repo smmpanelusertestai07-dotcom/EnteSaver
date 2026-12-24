@@ -191,6 +191,7 @@ namespace WolfArena.UI.Tests
             public void PlayVictory(string clip) { }
             public bool PlayClip(string clip, double blend) => false;
             public void Stand(double blend) { }
+            public void MoveCloser(bool closer) { }
             public void Act(string clip, double blend) { }
             public void LookAtHimself(double blend) { }
             public void Step(double delta) { }

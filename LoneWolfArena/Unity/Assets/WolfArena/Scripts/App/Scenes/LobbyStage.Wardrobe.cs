@@ -121,7 +121,7 @@ namespace WolfArena.App
         /// camera at rest goes there at once.</summary>
         public void FollowViewport()
         {
-            var (pos, look) = CameraOnWardrobe ? WardView(Aspect()) : MainView(Aspect(), MemberCount > 0);
+            var (pos, look) = CameraOnWardrobe ? WardrobeView() : MainView(Aspect(), MemberCount > 0);
             camToPos = GodotSpace.ToUnity(pos);
             camToLook = GodotSpace.ToUnity(look);
             if (camT >= 1.0 && Camera != null)

@@ -220,6 +220,13 @@ namespace WolfArena.App
         }
 
         /// <summary>lobby._move_camera(_ward_view()) or (_main_view()).</summary>
-        public void MoveCamera(bool wardrobe) => Stage.MoveCamera(wardrobe);
+        public void MoveCamera(bool wardrobe)
+        {
+            Stage.MoveCloser(false);
+            Stage.MoveCamera(wardrobe);
+        }
+
+        /// <summary>WARDROBE's closer view (LobbyStage.Closer.cs).</summary>
+        public void MoveCloser(bool closer) => Stage.MoveCloser(closer);
     }
 }
