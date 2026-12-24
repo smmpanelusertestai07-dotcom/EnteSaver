@@ -49,8 +49,11 @@ namespace WolfArena.Core.Rules.Character
         /// them, which the Godot game's nine were made for.</summary>
         public readonly float ShouldersIn;
 
+        /// <summary>The effect around it in the lobby and the WARDROBE, by its name (Looks.AURA); "": none.</summary>
+        public readonly string Effect;
+
         internal LookInfo(string id, string name, string rarity, string line, GColor color, char sex, string body, bool openSheets, int botPlace,
-            float shouldersIn = 0f)
+            float shouldersIn = 0f, string effect = "")
         {
             Id = id;
             Name = name;
@@ -62,6 +65,7 @@ namespace WolfArena.Core.Rules.Character
             OpenSheets = openSheets;
             BotPlace = botPlace;
             ShouldersIn = shouldersIn;
+            Effect = effect;
         }
     }
 
@@ -76,16 +80,19 @@ namespace WolfArena.Core.Rules.Character
         /// <summary>The words a look's Rarity may be.</summary>
         public static readonly ReadOnlyCollection<string> RARITIES = Array.AsReadOnly(new[] { "common", "rare", "epic", "legendary" });
 
+        /// <summary>An Effect: blue fire around the fighter and a spirit wolf at his back (Game/World/LobbyAura.cs).</summary>
+        public const string AURA = "aura";
+
         /// <summary>Every look, in the wardrobe's order. The first is the one an id that names no look wears.</summary>
         public static readonly ReadOnlyCollection<LookInfo> All = Array.AsReadOnly(new[]
         {
-            //           id         name            rarity       line                                               colour (red, green, blue)  sex  body       open   bots  shoulders in
+            //           id         name            rarity       line                                               colour (red, green, blue)  sex  body       open   bots  shoulders in, effect
             new LookInfo("default", "ROOKIE",       "common",    "The classic starter look.",                       Rgb(0.80f, 0.82f, 0.86f), MAN, "",        false, 5),
             new LookInfo("desert",  "DESERT FOX",   "rare",      "Sun-baked tactical gear.",                        Rgb(0.88f, 0.67f, 0.38f), MAN, "",        false, 1),
             new LookInfo("neon",    "NEON STRIKER", "epic",      "Street style with a cyan edge.",                  Rgb(0.22f, 0.86f, 0.96f), MAN, "",        false, 2),
             new LookInfo("shadow",  "SHADOW OPS",   "epic",      "Silent black-ops kit.",                           Rgb(0.92f, 0.33f, 0.30f), MAN, "",        false, 3),
             new LookInfo("royal",   "ROYAL GOLD",   "legendary", "White and gold. Pure flex.",                      Rgb(1f, 0.74f, 0.18f),    MAN, "",        false, 4),
-            new LookInfo("wolf",    "NIGHT ALPHA",  "legendary", "Black and neon blue. A spirit wolf at your back.", Rgb(0.20f, 0.56f, 1f),   MAN, "hero_75", false, 0),
+            new LookInfo("wolf",    "NIGHT ALPHA",  "legendary", "Black and neon blue. A spirit wolf at your back.", Rgb(0.20f, 0.56f, 1f),   MAN, "hero_75", false, 0,  effect: AURA),
             new LookInfo("blaze",   "BLAZE RUNNER", "epic",      "White hood, orange fire. Always first in.",       Rgb(1f, 0.52f, 0.12f),    MAN, "orange",  true,  6),
             new LookInfo("phantom", "VOID PHANTOM", "legendary", "Silver hair, a dark visor, a violet glow.",       Rgb(0.70f, 0.36f, 1f),    MAN, "purple",  true,  7),
             new LookInfo("strike",  "GOLD STRIKE",  "epic",      "Black cap, gold lightning. Fast and loud.",       Rgb(1f, 0.85f, 0.12f),    MAN, "yellow",  true,  8),

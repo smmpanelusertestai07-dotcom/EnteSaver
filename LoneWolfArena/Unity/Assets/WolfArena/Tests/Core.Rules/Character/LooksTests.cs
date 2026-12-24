@@ -250,6 +250,17 @@ namespace WolfArena.Core.Rules.Tests
             }
         }
 
+        /// The table is where a look names the effect around it: the aura's own look has it, and so far no other look has any.
+        [Test]
+        public void ALookNamesTheEffectAroundIt()
+        {
+            foreach (LookInfo l in Looks.All)
+            {
+                Assert.That(l.Effect, Is.EqualTo(l.Id == CharacterBundles.LEGENDARY_ID ? Looks.AURA : ""), l.Id);
+                Assert.That(CharacterBundles.HasAura(l.Id), Is.EqualTo(l.Effect == Looks.AURA), l.Id);
+            }
+        }
+
         [Test]
         public void TheTableCannotBeChanged()
         {
