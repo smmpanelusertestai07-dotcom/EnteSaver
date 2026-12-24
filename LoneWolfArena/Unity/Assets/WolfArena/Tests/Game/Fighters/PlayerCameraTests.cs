@@ -61,7 +61,9 @@ namespace WolfArena.Game.Tests
             Assert.That(PlayerCamera.CAM_RAISE, Is.EqualTo(Golden.F(c["CAM_RAISE"])));
             Assert.That(PlayerCamera.CAM_DIST, Is.EqualTo(Golden.F(c["CAM_DIST"])));
             Assert.That(PlayerCamera.CAM_RADIUS, Is.EqualTo(Golden.F(c["CAM_RADIUS"])));
-            Assert.That(PlayerCamera.HEAD_CLEAR, Is.EqualTo(Golden.F(c["HEAD_CLEAR"])));
+            // (nearer than Godot's 0.45: down to there he is a drawing one looks through, CameraAtWallsTests)
+            Assert.That(Golden.F(c["HEAD_CLEAR"]), Is.EqualTo(0.45f));
+            Assert.That(PlayerCamera.HEAD_CLEAR, Is.EqualTo(0.35f));
             Assert.That(PlayerCamera.ADS_DIST, Is.EqualTo(Golden.F(c["ADS_DIST"])));
             Assert.That(PlayerCamera.FOV_HIP_OLD, Is.EqualTo(Golden.F(c["FOV_HIP"])));
             Assert.That(PlayerCamera.PITCH_MIN, Is.EqualTo(Golden.F(c["PITCH_MIN"])));
@@ -183,14 +185,14 @@ namespace WolfArena.Game.Tests
             var rig = NewRig();
             var cam = rig.Camera.transform;
             var head = new Vector3(2f, 1.6f, -3f);
-            cam.position = head + new Vector3(0f, 0f, 0.44f);
+            cam.position = head + new Vector3(0f, 0f, 0.34f);
             Assert.That(rig.UpdateFade(head, true), Is.True, "within HEAD_CLEAR: hidden");
             Assert.That(rig.HiddenClose, Is.True);
-            cam.position = head + new Vector3(0f, 0.48f, 0f);
+            cam.position = head + new Vector3(0f, 0.38f, 0f);
             Assert.That(rig.UpdateFade(head, true), Is.True, "hidden until 0.05 m past HEAD_CLEAR");
-            cam.position = head + new Vector3(0.51f, 0f, 0f);
+            cam.position = head + new Vector3(0.41f, 0f, 0f);
             Assert.That(rig.UpdateFade(head, true), Is.False, "out again");
-            cam.position = head + new Vector3(0f, 0f, -0.48f);
+            cam.position = head + new Vector3(0f, 0f, -0.38f);
             Assert.That(rig.UpdateFade(head, true), Is.False, "shown until within HEAD_CLEAR again");
             cam.position = head + new Vector3(0f, 0f, 0.1f);
             Assert.That(rig.UpdateFade(head, false), Is.False, "not the own view (eliminated): the model shows");
@@ -226,10 +228,13 @@ namespace WolfArena.Game.Tests
                 Assert.That(rig.NeedsSweep(0.0, 0.0), Is.False, "swept along the view");
                 Assert.That(rig.NeedsSweep(TowardTheWall, 0.0), Is.True, "another yaw: not swept along it");
                 Assert.That(rig.NeedsSweep(0.0, 0.1), Is.True, "another pitch");
-                // a sweep along the last frame's view, then the camera drawn along the new one: inside the wall
+                // a sweep along the last frame's view, then the camera drawn along the new one: the aim's arm ends inside the
+                // wall; the picture's own ray keeps the camera out of it
                 rig.ProcessSpring();
                 rig.Follow(Vector3.zero, PlayerCamera.CAM_HEIGHT, TowardTheWall, 0.0, false, false, 0f);
-                Assert.That(rig.Camera.transform.position.x, Is.LessThan(-2f), "the old view's sweep: past the wall's face");
+                rig.CameraRay(out Vector3 end, out _);
+                Assert.That(end.x, Is.LessThan(-2f), "the old view's sweep: past the wall's face");
+                Assert.That(rig.Camera.transform.position.x, Is.GreaterThan(-2f + PlayerCamera.CAM_RADIUS - 1e-3f), "the picture: not");
                 Assert.That(rig.NeedsSweep(TowardTheWall, 0.0), Is.True, "drawn along a view no sweep went along");
                 // the tick's order: the arm turned to the aim of this moment (SyncAim), then the sweep
                 rig.SyncAim(TowardTheWall, 0.0);
@@ -238,7 +243,7 @@ namespace WolfArena.Game.Tests
                 Assert.That(rig.HitLength, Is.GreaterThan(2f - PlayerCamera.CAM_RADIUS - PlayerCamera.CAM_DIST / 64f),
                     "at cast_motion's last clear step");
                 rig.Follow(Vector3.zero, PlayerCamera.CAM_HEIGHT, TowardTheWall, 0.0, false, false, 0f);
-                Assert.That(rig.Camera.transform.position.x, Is.GreaterThan(-2f + PlayerCamera.CAM_RADIUS),
+                Assert.That(rig.Camera.transform.position.x, Is.GreaterThan(-2f + PlayerCamera.CAM_RADIUS - 1e-5f),
                     "the camera's sphere short of the wall's face");
             }
             finally

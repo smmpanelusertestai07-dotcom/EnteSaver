@@ -1,0 +1,416 @@
+// Looks lane: the picture's own arm (PlayerCamera.Arm.cs) and one's own man seen through (CharacterModel.Chalk.cs), at the places
+// where a player lost sight of himself: out of the door of the own yard along its right side, with the back to a wall, in the
+// corner of a hall, in the open container and out of it, and firing beside a crate. Each is walked on the map's own colliders,
+// picture by picture; the camera that hung at the end of the aim's arm (HitLength: the Godot game's, unchanged for the shots) is
+// measured in the same walk, so the numbers written out are BEFORE and AFTER.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using NUnit.Framework;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Game.World;
+using Object = UnityEngine.Object;
+
+namespace WolfArena.Game.Tests
+{
+    public class CameraAtWallsTests
+    {
+        // the walks: seconds, the place on the map's ground (Godot's x and z), the way he looks (degrees: 0 = +x, 90 = +z)
+        static readonly (string Name, float[][] Way)[] PLACES =
+        {
+            ("out of the door, along its right side", new[]
+            {
+                new[] { 0f, -25.5f, 1.6f, 0f }, new[] { 0.75f, -21.4f, 2.3f, 0f }, new[] { 1f, -20.1f, 2.6f, 25f },
+                new[] { 1.3f, -19.6f, 3.9f, 80f }, new[] { 2.1f, -19.6f, 8.2f, 90f }, new[] { 2.8f, -19.6f, 8.2f, 90f },
+            }),
+            ("back to a wall", new[]
+            {
+                new[] { 0f, 0f, -11f, 90f }, new[] { 0.8f, 0f, -14.5f, 90f }, new[] { 1.6f, 0f, -14.5f, 90f },
+                new[] { 2.2f, 2.5f, -14.5f, 90f }, new[] { 2.6f, 2.5f, -13f, 60f },
+            }),
+            ("the corner of a hall", new[]
+            {
+                new[] { 0f, -17.5f, -9f, 45f }, new[] { 0.8f, -20.4f, -11.5f, 45f }, new[] { 1.4f, -20.4f, -11.5f, 45f },
+                new[] { 1.8f, -20.4f, -11.5f, 0f }, new[] { 2.2f, -20.4f, -11.5f, 90f }, new[] { 3f, -17f, -9f, 60f },
+            }),
+            ("in the open container", new[]
+            {
+                new[] { 0f, -14f, -8.7f, 0f }, new[] { 1f, -9.5f, -8.7f, 0f }, new[] { 1.4f, -9.5f, -8.7f, 90f },
+                new[] { 1.9f, -9.5f, -8.7f, 90f }, new[] { 2.3f, -9.5f, -8.7f, 180f }, new[] { 3f, -9.5f, -8.7f, 180f },
+            }),
+            ("out of the container and round it", new[]
+            {
+                new[] { 0f, -9.5f, -8.7f, 0f }, new[] { 0.75f, -5.55f, -8.7f, 0f }, new[] { 1.05f, -5.3f, -7.4f, 90f },
+                new[] { 1.5f, -5.3f, -6.6f, 100f }, new[] { 1.9f, -5.3f, -6.6f, 180f },
+            }),
+            ("firing beside a crate", new[]
+            {
+                new[] { 0f, -13.2f, -3f, 180f }, new[] { 0.5f, -14.2f, -0.6f, 180f }, new[] { 1f, -14.2f, -0.6f, 180f },
+                new[] { 1.5f, -14.2f, -1.6f, 150f }, new[] { 2f, -14.2f, -1.6f, 90f }, new[] { 2.6f, -14.2f, 1.6f, 90f },
+            }),
+        };
+
+        // what a walk showed of one camera
+        struct Seen
+        {
+            public float In, Out;          // the longest way in and out in one picture (m)
+            public float Between;          // the longest a wall stood between him and the camera (s)
+            public int BetweenStill;       // ... and the pictures of it while he stood still
+            public float Gone;             // how long he was not drawn (s)
+            public float Head;             // the most of the picture's height his whole head took
+            public float Nearest;
+            float last, between;
+            bool any;
+
+            public void Picture(float arm, bool wall, bool still, bool gone, bool whole, float d, float dt)
+            {
+                if (any)
+                {
+                    In = Mathf.Max(In, last - arm);
+                    Out = Mathf.Max(Out, arm - last);
+                }
+                any = true;
+                last = arm;
+                between = wall ? between + dt : 0f;
+                Between = Mathf.Max(Between, between);
+                if (wall && still)
+                    BetweenStill++;
+                if (gone)
+                    Gone += dt;
+                else if (whole)
+                    Head = Mathf.Max(Head, 0.26f / (2f * d * Mathf.Tan((float)PlayerCamera.HipFov * 0.5f * Mathf.Deg2Rad)));
+                Nearest = any ? Mathf.Min(Nearest <= 0f ? d : Nearest, d) : d;
+            }
+
+            public override string ToString() => string.Format(CultureInfo.InvariantCulture,
+                "in {0:0.00} m, out {1:0.00} m a picture; a wall between {2:0} ms ({3} pictures standing still); gone {4:0} ms; "
+                + "whole head {5:0} % of the height; nearest {6:0.00} m", In, Out, Between * 1000f, BetweenStill, Gone * 1000f, Head * 100f, Nearest);
+        }
+
+        GameObject scene;
+        MapBuilder map;
+        readonly List<GameObject> made = new List<GameObject>();
+
+        [OneTimeSetUp]
+        public void BuildTheMap()
+        {
+            scene = new GameObject("CameraAtWallsTests");
+            map = new MapBuilder();
+            map.Build(scene.transform);
+            map.SetBarriers(false);
+            Physics.SyncTransforms();
+        }
+
+        [OneTimeTearDown]
+        public void TakeTheMapDown()
+        {
+            map?.Dispose();
+            Object.DestroyImmediate(scene);
+        }
+
+        [TearDown]
+        public void CleanUp()
+        {
+            foreach (GameObject go in made)
+                if (go != null)
+                    Object.DestroyImmediate(go);
+            made.Clear();
+            if (scene != null)
+                scene.SetActive(true);
+            Physics.SyncTransforms();
+        }
+
+        PlayerCamera NewRig(bool online)
+        {
+            var go = new GameObject("CameraAtWallsTests camera", typeof(Camera));
+            made.Add(go);
+            return new PlayerCamera(go.GetComponent<Camera>()) { RoomRig = online };
+        }
+
+        // one picture: online the frame's view and then its sweep, offline the spring's own sweep first (Player.Draw)
+        static void Picture(PlayerCamera rig, Vector3 feet, double yaw, double pitch, bool ads, float dt)
+        {
+            if (!rig.RoomRig && rig.NeedsSweep(yaw, pitch))
+            {
+                rig.SyncAim(yaw, pitch);
+                rig.ProcessSpring();
+            }
+            rig.Follow(feet, PlayerCamera.CAM_HEIGHT, yaw, pitch, false, ads, dt);
+            if (rig.RoomRig)
+                rig.SweepNow();
+        }
+
+        static Vector3 HeadOf(Vector3 feet) => feet + Vector3.up * (PlayerCamera.CAM_HEIGHT + 0.06f);
+
+        // does something stand between the arm's start and `arm` m along it?
+        static bool Between(PlayerCamera rig, float arm)
+        {
+            rig.CameraRay(out Vector3 end, out Vector3 forward);
+            return arm > 0.03f && Physics.Raycast(end + forward * rig.HitLength, -forward, arm - 0.02f, Layers.CamMask);
+        }
+
+        // where the camera hung before: at the end of the aim's arm
+        static Vector3 EndOfTheAimsArm(PlayerCamera rig)
+        {
+            rig.CameraRay(out Vector3 end, out _);
+            return end;
+        }
+
+        static float[] At(float[][] way, float t)
+        {
+            for (int i = 1; i < way.Length; i++)
+                if (t <= way[i][0])
+                {
+                    float k = (t - way[i - 1][0]) / (way[i][0] - way[i - 1][0]);
+                    var at = new float[4];
+                    for (int c = 0; c < 4; c++)
+                        at[c] = Mathf.Lerp(way[i - 1][c], way[i][c], k);
+                    return at;
+                }
+            return way[way.Length - 1];
+        }
+
+        static double Yaw(float ground) => -(90.0 + ground) * Math.PI / 180.0;
+
+        [Test]
+        public void AtTheBadPlacesThePictureNeitherJumpsNorLosesHim([Values(30, 60)] int pictures, [Values(false, true)] bool online)
+        {
+            float dt = 1f / pictures;
+            foreach ((string name, float[][] way) in PLACES)
+            {
+                PlayerCamera rig = NewRig(online);
+                Seen before = default, after = default;
+                bool goneBefore = false;
+                float stood = 0f;
+                Vector3 was = Vector3.zero;
+                float yawWas = 0f;
+                int turns = 0;                     // from whole to chalk and back
+                bool chalk = false;
+                for (int i = 0; i * dt <= way[way.Length - 1][0] + 1e-4f; i++)
+                {
+                    float[] at = At(way, i * dt);
+                    var feet = new Vector3(at[1], 0f, -at[2]);
+                    Picture(rig, feet, Yaw(at[3]), 0.0, false, dt);
+                    stood = i > 0 && feet == was && at[3] == yawWas ? stood + dt : 0f;
+                    was = feet;
+                    yawWas = at[3];
+                    bool still = stood > 0.15f;
+                    Vector3 head = HeadOf(feet);
+                    float d = Vector3.Distance(rig.Camera.transform.position, head);
+                    bool gone = rig.UpdateFade(head, true);
+                    if (rig.OwnChalk != chalk)
+                        turns++;
+                    chalk = rig.OwnChalk;
+                    after.Picture(rig.DrawnLength, Between(rig, rig.DrawnLength), still, gone, !gone && !chalk, d, dt);
+                    Assert.That(gone, Is.False.Or.EqualTo(d < PlayerCamera.HEAD_CLEAR + 0.05f), name);
+                    // the camera as it hung before: at the end of the aim's arm
+                    float dBefore = Vector3.Distance(EndOfTheAimsArm(rig), head);
+                    goneBefore = dBefore < (goneBefore ? 0.5f : 0.45f);
+                    before.Picture(rig.HitLength, Between(rig, rig.HitLength), still, goneBefore, true, dBefore, dt);
+                }
+                string what = name + ", " + pictures + " pictures a second" + (online ? ", online" : "");
+                TestContext.WriteLine(what + "\n  BEFORE " + before + "\n  AFTER  " + after + "; to chalk and back " + turns);
+                // the whole arm is in within ARM_IN_S (0.07 s), out in a soft swing: at 30 pictures half of it in one at most
+                Assert.That(after.In, Is.LessThan(PlayerCamera.CAM_DIST * dt / PlayerCamera.ARM_IN_S + 0.01f), what + ": in");
+                Assert.That(after.Out, Is.LessThan(pictures == 30 ? 1.1f : 0.45f), what + ": out");
+                Assert.That(after.Between, Is.LessThan(2f / 30f + 0.001f), what + ": a wall between for more than two pictures of 1/30 s");
+                Assert.That(after.BetweenStill, Is.Zero, what + ": a wall between, standing still");
+                Assert.That(after.Gone, Is.LessThanOrEqualTo(before.Gone), what + ": gone");
+                Assert.That(after.Gone, Is.LessThan(0.07f), what + ": gone");
+                Assert.That(after.Head, Is.LessThan(0.18f), what + ": his whole head in the picture");
+                Assert.That(turns, Is.LessThanOrEqualTo(7), what + ": no flicker");
+            }
+        }
+
+        // a box standing on the ground (Unity's places)
+        GameObject Box(Vector3 centre, Vector3 size)
+        {
+            var go = new GameObject("CameraAtWallsTests box") { layer = Layers.World };
+            made.Add(go);
+            go.transform.position = centre;
+            go.AddComponent<BoxCollider>().size = size;
+            Physics.SyncTransforms();
+            return go;
+        }
+
+        // he runs `speed` m/s to the right (+x) past what stands behind him, looking along +z; the shortest arm he sees
+        float ShortestArmPast(bool online, float from, float to, float speed)
+        {
+            const float dt = 1f / 60f;
+            PlayerCamera rig = NewRig(online);
+            float shortest = float.MaxValue;
+            for (float x = from; x <= to; x += speed * dt)
+            {
+                Picture(rig, new Vector3(x, 0f, 0f), 0.0, 0.0, false, dt);
+                shortest = Mathf.Min(shortest, rig.DrawnLength);
+            }
+            return shortest;
+        }
+
+        [Test]
+        public void WhatOnlyPassesDoesNotPullTheCameraIn([Values(false, true)] bool online)
+        {
+            scene.SetActive(false);                // (these stand alone)
+            // a post 0.2 m thick, 1.2 m behind him: at a run and at a walk
+            GameObject post = Box(new Vector3(3f, 1.5f, -1.2f), new Vector3(0.2f, 3f, 0.2f));
+            Assert.That(ShortestArmPast(online, 0f, 6f, 5.6f), Is.EqualTo(PlayerCamera.CAM_DIST).Within(1e-3), "a post, at a run");
+            Assert.That(ShortestArmPast(online, 0f, 6f, 2.5f), Is.EqualTo(PlayerCamera.CAM_DIST).Within(1e-3), "a post, at a walk");
+            // he stops with it on the line of his aim: it is in the way now
+            PlayerCamera rig = NewRig(online);
+            const float dt = 1f / 60f;
+            float x = 1f;
+            for (int i = 0; i < 300; i++)
+            {
+                x = Mathf.Min(x + 5.6f * dt, 3f - PlayerCamera.CAM_SHOULDER);
+                Picture(rig, new Vector3(x, 0f, 0f), 0.0, 0.0, false, dt);
+                Assert.That(rig.DrawnLength, i < 21 ? Is.GreaterThan(3f) : Is.LessThan(PlayerCamera.CAM_DIST + 1e-3f), "picture " + i);
+            }
+            Assert.That(rig.DrawnLength, Is.LessThan(1.2f), "stood behind the post: in front of it");
+            Object.DestroyImmediate(post);
+            // a wall 3 m long is a wall
+            Box(new Vector3(4.5f, 1.5f, -1.2f), new Vector3(3f, 3f, 0.2f));
+            Assert.That(ShortestArmPast(online, 0f, 6f, 5.6f), Is.LessThan(1.2f), "a wall");
+        }
+
+        [Test]
+        public void AWallStepsBetweenAndTheCameraIsInFrontOfItInSevenHundredthsOfASecond([Values(false, true)] bool online)
+        {
+            scene.SetActive(false);
+            Box(new Vector3(0f, 1.5f, -1.3f), new Vector3(20f, 3f, 0.2f));
+            GameObject wall = made[made.Count - 1];
+            wall.SetActive(false);
+            Physics.SyncTransforms();
+            const float dt = 1f / 100f;
+            PlayerCamera rig = NewRig(online);
+            for (int i = 0; i < 10; i++)
+                Picture(rig, Vector3.zero, 0.0, 0.0, false, dt);
+            Assert.That(rig.DrawnLength, Is.EqualTo(PlayerCamera.CAM_DIST).Within(1e-4f));
+            wall.SetActive(true);
+            Physics.SyncTransforms();
+            float last = rig.DrawnLength;
+            for (int i = 1; i <= 7; i++)
+            {
+                Picture(rig, Vector3.zero, 0.0, 0.0, false, dt);
+                Assert.That(last - rig.DrawnLength, Is.InRange(0f, PlayerCamera.CAM_DIST * 0.15f), "in even steps, picture " + i);
+                last = rig.DrawnLength;
+            }
+            Assert.That(rig.Camera.transform.position.z, Is.GreaterThan(-1.2f), "in front of the wall's face");
+            float rest = rig.DrawnLength;
+            Assert.That(rest, Is.EqualTo(rig.HitLength).Within(0.1f), "where the aim's arm ends");
+            // away with it: out again, soft at both ends, within a quarter of a second
+            wall.SetActive(false);
+            Physics.SyncTransforms();
+            float widest = 0f, first = 0f;
+            for (int i = 1; i <= 25; i++)
+            {
+                float before = rig.DrawnLength;
+                Picture(rig, Vector3.zero, 0.0, 0.0, false, dt);
+                float step = rig.DrawnLength - before;
+                Assert.That(step, Is.GreaterThanOrEqualTo(0f));
+                widest = Mathf.Max(widest, step);
+                if (i == 1)
+                    first = step;
+            }
+            Assert.That(first, Is.LessThan(widest * 0.5f), "a soft start");
+            Assert.That(rig.DrawnLength, Is.GreaterThan(rest + 0.97f * (PlayerCamera.CAM_DIST - rest)), "out within 0.25 s");
+            // no time passes (the pause menu): the picture stands
+            float stands = rig.DrawnLength;
+            Picture(rig, Vector3.zero, 0.0, 0.0, false, 0f);
+            Assert.That(rig.DrawnLength, Is.EqualTo(stands));
+        }
+
+        [Test]
+        public void ACutIsAtRestAtOnce([Values(false, true)] bool online)
+        {
+            scene.SetActive(false);
+            Box(new Vector3(30f, 1.5f, -1.3f), new Vector3(10f, 3f, 0.2f));
+            PlayerCamera rig = NewRig(online);
+            Picture(rig, new Vector3(30f, 0f, 0f), 0.0, 0.0, false, 1f / 60f);
+            Assert.That(rig.Camera.transform.position.z, Is.GreaterThan(-1.2f), "the first picture");
+            Picture(rig, Vector3.zero, 0.0, 0.0, false, 1f / 60f);
+            Assert.That(rig.DrawnLength, Is.EqualTo(PlayerCamera.CAM_DIST).Within(1e-3f), "a new round's place: the whole arm at once");
+            Picture(rig, new Vector3(30f, 0f, 0f), 0.0, 0.0, false, 1f / 60f);
+            Picture(rig, new Vector3(30f, 0f, 0f), 0.0, 0.0, false, 1f / 60f);
+            Assert.That(rig.Camera.transform.position.z, Is.GreaterThan(-1.2f), "and back at the wall");
+        }
+
+        [Test]
+        public void TheNearerTheCameraTheFainterHeIs()
+        {
+            PlayerCamera rig = NewRig(false);
+            Transform cam = rig.Camera.transform;
+            var head = new Vector3(2f, 1.6f, -3f);
+            bool Gone(float d, bool own = true, bool covers = false)
+            {
+                cam.position = head + new Vector3(0f, 0f, -d);
+                return rig.UpdateFade(head, own, covers);
+            }
+            Assert.That(Gone(3.2f), Is.False);
+            Assert.That(rig.OwnChalk, Is.False, "far enough: whole");
+            Assert.That(Gone(1.35f), Is.False);
+            Assert.That(rig.OwnChalk, Is.False, "on the way in: whole down to CHALK_FROM");
+            Gone(1.29f);
+            Assert.That(rig.OwnChalk, Is.True, "near: one looks through him");
+            float near = rig.OwnNear;
+            Gone(1.39f);
+            Assert.That(rig.OwnChalk, Is.True, "still, until CHALK_TO");
+            Gone(1.41f);
+            Assert.That(rig.OwnChalk, Is.False);
+            for (float d = 1.2f; d > 0.4f; d -= 0.1f)
+            {
+                Assert.That(Gone(d), Is.False);
+                Assert.That(rig.OwnNear, Is.GreaterThan(near), "the nearer, the fainter, at " + d);
+                near = rig.OwnNear;
+            }
+            Assert.That(Gone(0.34f), Is.True, "the camera in his head: not at all");
+            Assert.That(rig.OwnChalk, Is.False);
+            // on the crosshair's line he is seen through at any distance; not while one watches another, nor in the scope
+            Gone(3.2f, true, true);
+            Assert.That(rig.OwnChalk, Is.True);
+            Gone(1f, false, true);
+            Assert.That(rig.OwnChalk, Is.False, "out of the round: the fall is shown whole");
+            rig.Scoped = true;
+            Assert.That(Gone(1f), Is.True);
+            Assert.That(rig.OwnChalk, Is.False);
+        }
+
+        [Test]
+        public void OnlyAWallAtTheShoulderBringsHimToTheCrosshair()
+        {
+            scene.SetActive(false);
+            PlayerCamera rig = NewRig(false);
+            for (int i = 0; i < 30; i++)
+                Picture(rig, Vector3.zero, 0.0, 0.0, i > 15, 1f / 60f);
+            for (int i = 0; i < 60; i++)
+                Picture(rig, Vector3.zero, 0.0, 0.0, false, 1f / 60f);
+            Assert.That(rig.ShoulderIn, Is.False, "in the open");
+            Box(new Vector3(0.65f, 1.5f, 0f), new Vector3(0.4f, 3f, 10f));
+            Picture(rig, Vector3.zero, 0.0, 0.0, false, 1f / 60f);
+            Assert.That(rig.ShoulderIn, Is.True, "a wall at the right shoulder");
+        }
+
+        [Test]
+        public void APictureAtAWallAllocatesNothing([Values(false, true)] bool online)
+        {
+            const float dt = 1f / 60f;
+            float[][] way = PLACES[0].Way;
+            PlayerCamera rig = NewRig(online);
+            void Walk()
+            {
+                float t = 0f;
+                for (int i = 0; i < 170; i++, t += dt)
+                {
+                    int k = 1;
+                    while (k < way.Length - 1 && t > way[k][0])
+                        k++;
+                    float s = Mathf.Clamp01((t - way[k - 1][0]) / (way[k][0] - way[k - 1][0]));
+                    var feet = new Vector3(Mathf.Lerp(way[k - 1][1], way[k][1], s), 0f, -Mathf.Lerp(way[k - 1][2], way[k][2], s));
+                    Picture(rig, feet, Yaw(Mathf.Lerp(way[k - 1][3], way[k][3], s)), 0.0, false, dt);
+                    rig.UpdateFade(HeadOf(feet), true, rig.ShoulderIn);
+                }
+            }
+            QuietFrame.AllocatesNothing(Walk, "a walk along the walls");
+        }
+    }
+}
