@@ -186,8 +186,9 @@ number_light.ttf; The Teko Project Authors), Bebas Neue (title.ttf; The Bebas Ne
 
 Resources/Art/character/*.glb - the character's base body, skin, hair and clothes
   From the MakeHuman / MPFB2 asset packs, CC0 1.0 (public domain dedication); assembled, recoloured,
-  rigged and animated for this game. Copied unchanged from the Godot game (assets/character). Credited
-  in the notice as the Godot game does.
+  rigged and animated for this game. Copied from the Godot game (assets/character): the clips unchanged,
+  character.glb with its pictures beside it and the first outfit's shirt laid anew by our own script
+  (tools/character/tee_shape.py). Credited in the notice as the Godot game does.
 
 Resources/Art/weapons/*.glb - the guns in the fighters' hands and on their backs
   Made for this game with the scripts in the Godot game's source (tools/props): ours. Copied unchanged from
@@ -200,7 +201,8 @@ strike, w_jugnu, w_koel, m_garaj, m_cheel): the GLBs, their maps and manifest.js
   it in a line of its own (BODIES).
   wolf, blaze, phantom and strike: the scripts are in the Godot game's source (tools/character/meshy_fit.py,
   meshy_paint.py and, for wolf's glowing trim, meshy_glow.py). Copied from the Godot game (assets/character/meshy)
-  unchanged but for each GLB's asset.generator, which names the tool alone.
+  unchanged but for each GLB's asset.generator, which names the tool alone, and for blaze's orange.glb, where one triangle
+  more closes a hole in his hood (tools/character/meshy_mend.py).
   The people of the flooded town (w_jugnu, w_koel, m_garaj, m_cheel): new, December 2026, for this game alone. Made on a
   paid plan of the tool from our own words and the pictures it drew of them, no picture from outside: no person of the
   real world. Fitted with meshy_fit.py; their colours, their hair and the light and dark of their cloth painted over by us.
