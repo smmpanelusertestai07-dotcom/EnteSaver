@@ -20,7 +20,7 @@ using WolfArena.Save;
 
 namespace WolfArena.UI.Tests
 {
-    public class WardrobeTests
+    public partial class WardrobeTests
     {
         static readonly Vector2 VIEW = new Vector2(1280f, 720f);
 
@@ -38,7 +38,14 @@ namespace WolfArena.UI.Tests
         sealed class RecordingStage : IWardrobeStage
         {
             public readonly List<string> Calls = new List<string>();
+            /// <summary>What he did by himself (Stand, LookAtHimself: WardrobeTests.Show.cs).</summary>
+            public readonly List<string> Acts = new List<string>();
+            public double Stepped;
             public string Worn { get; set; } = "default";
+
+            public void Stand(double blend) => Acts.Add("stand@" + blend.ToString(CultureInfo.InvariantCulture));
+            public void LookAtHimself(double blend) => Acts.Add("look@" + blend.ToString(CultureInfo.InvariantCulture));
+            public void Step(double delta) => Stepped += delta;
 
             public void Wear(string bundleId)
             {

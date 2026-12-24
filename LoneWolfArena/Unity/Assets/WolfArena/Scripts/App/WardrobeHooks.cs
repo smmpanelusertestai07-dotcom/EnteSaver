@@ -7,6 +7,7 @@
 // lobby's start) dresses the Lobby scene's stage for the hero's outfit (LobbyStage.DressStage: NIGHT ALPHA's aura and
 // the stage's cyan), and each wear dresses it again.
 using UnityEngine;
+using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Game;
 using WolfArena.UI;
@@ -100,6 +101,9 @@ namespace WolfArena.App
         /// <summary>model.play_lobby(cheer).</summary>
         public void PlayLobby(bool cheer)
         {
+            bowTo = 0.0;
+            if (bow != 0.0 && Stage.Hero is CharacterModel m && m != null)
+                Bow(m, 0.0);
             if (Worn != null)
                 Stage.Hero.PlayLobby(cheer);
         }
@@ -121,6 +125,59 @@ namespace WolfArena.App
                 return false;
             m.Playback.Play(c, blend);
             return true;
+        }
+
+        /// <summary>He stands tall and still. The lobby's idle ends (PlayLobby starts it again), so none of its gestures, cheers and
+        /// looks round comes into it.</summary>
+        public void Stand(double blend)
+        {
+            if (Stage.Hero is CharacterModel m && m != null)
+                Play(m, m.Playback.Has(CharacterClips.LobbyStance) ? CharacterClips.LobbyStance : CharacterClips.Idle, blend);
+        }
+
+        /// <summary>He looks down at what he wears: the clip turns him to his own shoulder with a hand's move, and his head and a
+        /// little of his chest bow (Step).</summary>
+        public void LookAtHimself(double blend)
+        {
+            if (Stage.Hero is CharacterModel m && m != null && m.Playback.Has(CharacterClips.LobbyLook))
+            {
+                Play(m, CharacterClips.LobbyLook, blend);
+                bowTo = LOOK_DOWN;
+            }
+        }
+
+        void Play(CharacterModel m, int clip, double blend)
+        {
+            m.Playback.EndLobby();
+            m.Playback.Play(clip, blend);
+            bowTo = 0.0;
+        }
+
+        // how far he bows to look at himself (rad, as an aim: most of it the head's: CharacterModel.LookHead), how fast the bow
+        // comes and goes and a head turned aside goes back to the front (1/s)
+        const double LOOK_DOWN = -0.8, HEAD_EASE = 6.0;
+        double bow, bowTo;
+
+        /// <summary>One frame: the bow comes and goes, and a head that the lobby's idle had turned aside goes back to the front (the
+        /// clips' EndLobby leaves it to the model's owner).</summary>
+        public void Step(double delta)
+        {
+            if (!(Stage.Hero is CharacterModel m) || m == null || m.Playback.InLobby)
+                return;
+            double part = 1.0 - System.Math.Exp(-HEAD_EASE * delta);
+            if (m.Twist != 0.0)
+                m.Twist = Eased(m.Twist, 0.0, part);
+            if (bow != bowTo)
+                Bow(m, Eased(bow, bowTo, part));
+        }
+
+        static double Eased(double from, double to, double part) =>
+            System.Math.Abs(to - from) < 0.001 ? to : GMath.Lerp(from, to, part);
+
+        void Bow(CharacterModel m, double to)
+        {
+            bow = to;
+            m.SetAim((float)bow, m.transform.forward);
         }
 
         /// <summary>lobby._move_camera(_ward_view()) or (_main_view()).</summary>
