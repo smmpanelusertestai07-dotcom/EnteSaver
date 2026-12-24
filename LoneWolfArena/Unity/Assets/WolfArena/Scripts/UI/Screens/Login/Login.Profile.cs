@@ -248,7 +248,7 @@ namespace WolfArena.UI
 
         /// <summary>GET /v1/status, for what CONFIRM has to know (OnlineOpen). One question that was lost, or a network that comes while
         /// the name is typed, does not keep a new player on the practice: a silent server is asked again (UpdateId). The waits grow only
-        /// while the phone has a network: without one nothing is sent.</summary>
+        /// while the phone has a network: without one the question ends on the phone itself.</summary>
         void AskServer()
         {
             askT = askGap;
