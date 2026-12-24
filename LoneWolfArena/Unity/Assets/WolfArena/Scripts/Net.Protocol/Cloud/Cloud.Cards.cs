@@ -373,7 +373,8 @@ namespace WolfArena.Net.Protocol
         /// then listed with every shown value cleaned. A card over MAX_MESSAGE bytes, wrong types, an
         /// over-long field, a "|" inside a v2 field (it would blur where the signed fields part) or a level
         /// that is not a whole number from 0 up reject the whole card; an avatar or banner this build does
-        /// not have shows as the default one (a newer build may have more), the level is kept to
+        /// not have shows as the default one (a newer build may have more; a newer build's look keeps its id:
+        /// GameState.KeepAvatar, SaveTables.BundleInfoId), the level is kept to
         /// 1..CARD_LEVEL_MAX and the signature goes through Game.clean_text (SIGNATURE_MAX).
         internal void CheckCard(byte[] payload)
         {
@@ -445,7 +446,7 @@ namespace WolfArena.Net.Protocol
             {
                 { "name", clean != "" ? clean : "PLAYER" }, { "bundle", SaveTables.BundleInfoId(bundle) }, { "pk", pk }, { "ts", ts },
                 { "v", v3 ? 3L : (v2 ? 2L : 1L) }, { "career", career },
-                { "avatar", game.AvatarIds().Contains(avatar) ? avatar : GV.Str(GameState.DEFAULT_PROFILE["avatar"]) },
+                { "avatar", GameState.KeepAvatar(avatar) },
                 { "banner", GameState.BANNERS.Contains(banner) ? banner : GV.Str(GameState.DEFAULT_PROFILE["banner"]) },
                 { "level", v2 ? GMath.Clampi(level, 1, CARD_LEVEL_MAX) : 0L },
                 { "signature", v2 ? game.CleanText(signature, GameState.SIGNATURE_MAX) : "" },

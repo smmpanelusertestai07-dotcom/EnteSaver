@@ -21,7 +21,7 @@ namespace WolfArena.Core.Rules.Tests
             foreach (LookInfo l in Looks.All)
             {
                 Assert.That(ids.Add(l.Id), Is.True, l.Id + " is there once");
-                Assert.That(l.Id.Length, Is.InRange(1, 24), l.Id + ": the match server keeps 24 characters of it");
+                Assert.That(l.Id.Length, Is.InRange(1, Looks.ID_MAX), l.Id + ": the match server passes on so many characters");
                 foreach (char c in l.Id)
                     Assert.That((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_', Is.True, l.Id + ": small letters, digits and _");
                 Assert.That(names.Add(l.Name), Is.True, l.Name + " is one look's name");
@@ -108,6 +108,93 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(CharacterBundles.BotBundles, Is.EqualTo(all));
             var team = (GoldenObject)((GoldenObject)GoldenJson.Load("Team", "team.json"))["constants"];
             Assert.That(TeamRules.BOT_OUTFITS, Is.EqualTo((List<object>)team["BOT_OUTFITS"]), "two linked phones pick from the same list: it stays Godot's");
+        }
+
+        // ---------------------------------------------------------------- ids this game does not have
+
+        /// Ids of looks a newer game may have: ours begin so.
+        internal static readonly string[] NEWER = { "w_later", "m_later", "w_2", "m_night_shift_2", "w_" + new string('a', 22), "m_a" };
+
+        /// Ids that name no look, whoever sends them.
+        internal static readonly string[] NONE =
+        {
+            null, "", " ", "xyz", "Default", "BLAZE", "blaze ", "outfit_2", "w_", "m_", "w", "x_later", "W_LATER", "w_Later", "w-later", " w_later", "w_later ",
+            "w_later\n", "w_la ter", "w_<b>", "w_a|b", "w_\u00e9", "w_\u0660", "w_\0", "../w_later", "w_../later", "ww_later", "w__\u200b",
+            "w_" + new string('\ud800', 1), "w_" + new string('a', 23), "m_" + new string('a', 200), new string('a', 200), new string('\u20ac', 200),
+        };
+
+        [Test]
+        public void ALookOnlyANewerGameHasKeepsItsIdAndIsShownAsOurFirstWomanOrMan()
+        {
+            LookInfo woman = null, man = null;
+            foreach (LookInfo l in Looks.All)
+            {
+                if (woman == null && l.Id.StartsWith("w_", StringComparison.Ordinal))
+                    woman = l;
+                if (man == null && l.Id.StartsWith("m_", StringComparison.Ordinal))
+                    man = l;
+            }
+            foreach (string id in NEWER)
+            {
+                Assert.That(Looks.Newer(id), Is.True, id);
+                Assert.That(Looks.Find(id), Is.Null, id + " is none of this game's");
+                Assert.That(Looks.Keep(id), Is.EqualTo(id), "saved and passed on as it is");
+                Assert.That(SaveTables.BundleInfoId(id), Is.EqualTo(id));
+                LookInfo shown = (id[0] == 'w' ? woman : man) ?? Looks.All[0];
+                Assert.That(Looks.Of(id), Is.SameAs(shown), id);
+                Assert.That(Looks.Named(id), Is.SameAs(shown), id);
+                Assert.That(CharacterBundles.Id(id), Is.EqualTo(shown.Id), "what the model wears for " + id);
+                Assert.That(CharacterBundles.Body(id), Is.EqualTo(shown.Body));
+            }
+        }
+
+        [Test]
+        public void AnIdThatNamesNoLookIsTheFirstLookEverywhere()
+        {
+            foreach (string id in NONE)
+            {
+                Assert.That(Looks.Newer(id), Is.False, id);
+                Assert.That(Looks.Named(id), Is.Null, id);
+                Assert.That(Looks.Of(id), Is.SameAs(Looks.All[0]), id);
+                Assert.That(Looks.Keep(id), Is.EqualTo("default"), id);
+                Assert.That(SaveTables.BundleInfoId(id), Is.EqualTo("default"), id);
+                Assert.That(CharacterBundles.Id(id), Is.EqualTo("default"), id);
+                Assert.That(CharacterBundles.Body(id), Is.EqualTo(""), id);
+                Assert.That(CharacterBundles.HasAura(id), Is.False, id);
+            }
+        }
+
+        /// Whoever hears an id keeps it (Keep) and shows what it kept: every phone shows the same for it, however often it was passed on.
+        [Test]
+        public void WhatIsKeptIsShownAsWhatCameIn()
+        {
+            foreach (string[] some in new[] { NEWER, NONE, new List<string>(Looks.Ids).ToArray() })
+            {
+                foreach (string id in some)
+                {
+                    string kept = Looks.Keep(id);
+                    Assert.That(Looks.Of(kept), Is.SameAs(Looks.Of(id)), id);
+                    Assert.That(Looks.Keep(kept), Is.EqualTo(kept), id);
+                    Assert.That(kept.Length, Is.InRange(1, Looks.ID_MAX), id + ": the match server passes it on whole");
+                }
+            }
+            foreach (string id in Looks.Ids)
+            {
+                Assert.That(Looks.Newer(id), Is.False, id + " is this game's own");
+                Assert.That(id == Looks.All[0].Id || Looks.Of(id).Id == id, Is.True);
+            }
+        }
+
+        /// The Godot game's looks have ids of their own; every later one begins with w_ or m_ and says so truly.
+        [Test]
+        public void ANewLooksIdSaysWhetherItIsAWomanOrAMan()
+        {
+            for (int i = 9; i < Looks.All.Count; i++)
+            {
+                LookInfo l = Looks.All[i];
+                Assert.That(l.Id, Does.StartWith(l.Sex + "_"), l.Id);
+                Assert.That(l.Id.Length, Is.InRange(3, Looks.ID_MAX), l.Id);
+            }
         }
 
         [Test]

@@ -142,6 +142,66 @@ namespace WolfArena.Save.Tests
             Assert.That(log.Lines, Is.Empty);
         }
 
+        /// A look only a newer game has (its id begins with w_ or m_): a player who opens an older copy of the game once does not
+        /// lose it, nor its portrait as the profile picture; both are saved again as they are.
+        [Test]
+        public void ANewerGamesLookAndPictureStayInTheSave()
+        {
+            foreach ((string look, string picture) in new[] { ("w_later", "m_later"), ("m_later", "w_later"), ("w_" + new string('a', 22), "wolf") })
+            {
+                var files = new MemoryFiles();
+                var first = new Autoload();
+                first.Game.Profile["bundle"] = look;
+                first.Game.Profile["avatar"] = picture;
+                first.Game.SaveProfile();
+                files.Files[ProfilePath] = first.Files.Files[ProfilePath];
+                for (int start = 1; start <= 3; start++)
+                {
+                    var log = new RecordingLog();
+                    GameState next = ProfileTests.Loaded(files, ProfileTests.TestGuard(log), log);
+                    Assert.That(next.Profile["bundle"], Is.EqualTo(look), "start " + start);
+                    Assert.That(next.Profile["avatar"], Is.EqualTo(picture), "start " + start);
+                    Assert.That(next.ProfileToShare()["bundle"], Is.EqualTo(look), "what the others hear");
+                    Assert.That(next.ProfileToShare()["avatar"], Is.EqualTo(picture));
+                    Assert.That(next.ProfileReadOnly, Is.False);
+                    Assert.That(log.Lines, Is.Empty);
+                    next.Profile["xp"] = (long)next.Profile["xp"] + 10L;
+                    next.SaveProfile();
+                }
+            }
+        }
+
+        [Test]
+        public void AnIdThatNamesNoLookReadsAsTheStartersAndTheEmblem()
+        {
+            GameState game = new Autoload().Game;
+            foreach (object id in new object[] { "xyz", "", null, 42L, new string('a', 200), "w_" + new string('a', 200), "W_LATER", "w_\u00e9", "w_a|b", "w_<b>", "m_", List("w_later") })
+            {
+                game.Profile["bundle"] = id;
+                game.Profile["avatar"] = id;
+                game.SanitizeProfile();
+                Assert.That(Text(game.Profile["bundle"], "default"), Str(id));
+                Assert.That(Text(game.Profile["avatar"], "emblem"), Str(id));
+                Assert.That(GameState.ShownAvatar(id as string), Is.EqualTo("emblem"), Str(id));
+            }
+        }
+
+        [Test]
+        public void TheShownPictureOfANewerLookIsThePortraitOfTheLookShownForIt()
+        {
+            foreach (string id in new[] { "w_later", "m_later" })
+            {
+                Assert.That(GameState.KeepAvatar(id), Is.EqualTo(id));
+                Assert.That(GameState.ShownAvatar(id), Is.EqualTo(Looks.Of(id).Id));
+                Assert.That(new Autoload().Game.AvatarIds(), Does.Contain(GameState.ShownAvatar(id)), "a picture this game has");
+            }
+            foreach (string id in new Autoload().Game.AvatarIds())
+            {
+                Assert.That(GameState.KeepAvatar(id), Is.EqualTo(id));
+                Assert.That(GameState.ShownAvatar(id), Is.EqualTo(id));
+            }
+        }
+
         // ------------------------------------------------------------------ against the Godot game (wardrobe_save.json)
 
         [Test]

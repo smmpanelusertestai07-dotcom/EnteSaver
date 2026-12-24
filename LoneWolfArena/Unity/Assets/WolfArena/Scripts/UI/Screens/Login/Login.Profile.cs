@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
@@ -125,7 +126,8 @@ namespace WolfArena.UI
         /// <summary>
         /// avatar_texture: "A profile picture's art: the game's emblem, a drawn picture (assets/ui/avatars/&lt;id&gt;.png)
         /// or an outfit portrait's head and shoulders; null for an id the game does not know." Made once per id, as a
-        /// Sprite: the whole picture, or a portrait's PORTRAIT_CROP of bundle_&lt;id&gt;.png (Godot's AtlasTexture).
+        /// Sprite: the whole picture, or a portrait's PORTRAIT_CROP of bundle_&lt;id&gt;.png (Godot's AtlasTexture). A look of
+        /// a newer game has the picture of the look shown for it (Looks.Of).
         /// </summary>
         public static Sprite AvatarTexture(string id)
         {
@@ -137,6 +139,8 @@ namespace WolfArena.UI
                 t = Whole(UiKit.Texture("emblem.png"));
             else if (GameState.AVATAR_ART.Contains(id))
                 t = Whole(UiKit.Texture("avatars/" + id + ".png"));
+            else if (Looks.Newer(id))
+                return AvatarTexture(Looks.Of(id).Id);
             else
             {
                 // the outfits' portraits: Game.avatar_ids() is the app's GameState's (none yet: no answer kept)

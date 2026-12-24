@@ -3,6 +3,11 @@
 // (SocialTexts) all read this one: a new look is one line here and its files.
 // The first nine are the Godot game's, word for word and in its order: character_model.gd BUNDLE_INFO (id, name, rarity,
 // text, body) and BOT_BUNDLES, lobby_wardrobe.gd OUTFIT_COLORS. Tests: Tests/Core.Rules/Character/LooksTests.cs.
+//
+// THE IDS OF NEW LOOKS begin with w_ (a woman) or m_ (a man), then small letters, digits and _, at most ID_MAX characters.
+// So a game that does not have a look yet still knows two things about it: that it is one, and whether it is a woman or a
+// man. It shows our first woman or our first man for it, and it keeps the id (Keep): in the save, in the list of a group or
+// a room, on a player's card, towards the match server. Any other id is none: the first look, as the Godot game has it.
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -56,10 +61,13 @@ namespace WolfArena.Core.Rules.Character
     {
         public const char WOMAN = 'w', MAN = 'm';
 
+        /// <summary>The longest id of a look: what the match server passes on.</summary>
+        public const int ID_MAX = 24;
+
         /// <summary>The words a look's Rarity may be.</summary>
         public static readonly ReadOnlyCollection<string> RARITIES = Array.AsReadOnly(new[] { "common", "rare", "epic", "legendary" });
 
-        /// <summary>Every look, in the wardrobe's order. The first is the one an unknown id wears.</summary>
+        /// <summary>Every look, in the wardrobe's order. The first is the one an id that names no look wears.</summary>
         public static readonly ReadOnlyCollection<LookInfo> All = Array.AsReadOnly(new[]
         {
             //           id         name            rarity       line                                               colour (red, green, blue)  sex  body       open   bots
@@ -79,11 +87,41 @@ namespace WolfArena.Core.Rules.Character
 
         static readonly Dictionary<string, LookInfo> byId = ById();
 
+        // whom a newer game's look is shown as (null: no look of ours begins so)
+        static readonly LookInfo firstWoman = FirstOf(WOMAN), firstMan = FirstOf(MAN);
+
         /// <summary>The look with exactly this id (capitals and spaces count), null when there is none.</summary>
         public static LookInfo Find(string id) => id != null && byId.TryGetValue(id, out LookInfo l) ? l : null;
 
-        /// <summary>The look an id wears: its own, or the first one for an id this game does not know.</summary>
-        public static LookInfo Of(string id) => Find(id) ?? All[0];
+        /// <summary>Whether an id is one of a newer game's looks: written as ours are (w_ or m_, then small letters, digits and
+        /// _, at most ID_MAX characters in all) and not in this game's table.</summary>
+        public static bool Newer(string id)
+        {
+            if (id == null || id.Length < 3 || id.Length > ID_MAX || id[1] != '_' || (id[0] != WOMAN && id[0] != MAN))
+                return false;
+            for (int i = 2; i < id.Length; i++)
+            {
+                char c = id[i];
+                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'))
+                    return false;
+            }
+            return Find(id) == null;
+        }
+
+        /// <summary>What this game saves and passes on for an id from outside: the id itself for a look it has and for a newer
+        /// game's (Newer), the first look's for anything else.</summary>
+        public static string Keep(string id) => Find(id) != null || Newer(id) ? id : All[0].Id;
+
+        /// <summary>The look shown for an id: its own; for a newer game's look the first woman or the first man of ours whose id
+        /// begins as its does; null for anything else.</summary>
+        public static LookInfo Named(string id)
+        {
+            LookInfo own = Find(id);
+            return own ?? (!Newer(id) ? null : (id[0] == WOMAN ? firstWoman : firstMan) ?? All[0]);
+        }
+
+        /// <summary>The look an id wears (Named), or the first one for an id that names none.</summary>
+        public static LookInfo Of(string id) => Named(id) ?? All[0];
 
         /// <summary>The ids of the looks a bot may wear, in the order it is picked from (LookInfo.BotPlace); `bodies`: also the
         /// ones that wear a body of their own.</summary>
@@ -95,6 +133,14 @@ namespace WolfArena.Core.Rules.Character
                     some.Add(l);
             some.Sort((a, b) => a.BotPlace.CompareTo(b.BotPlace));
             return IdsOf(some);
+        }
+
+        static LookInfo FirstOf(char sex)
+        {
+            foreach (LookInfo l in All)
+                if (l.Id[0] == sex && l.Id.Length > 2 && l.Id[1] == '_')
+                    return l;
+            return null;
         }
 
         static string[] IdsOf(IList<LookInfo> some)
