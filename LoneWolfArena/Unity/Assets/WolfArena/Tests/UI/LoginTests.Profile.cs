@@ -469,6 +469,67 @@ namespace WolfArena.UI.Tests
             Assert.That(again.MyId, Is.EqualTo(cloud.MyId), "the next start loads the same player ID");
         }
 
+        // ------------------------------------------------------------------ the first look (this game's own)
+
+        [Test]
+        public void ANewPlayerBeginsAsOneOfOurOwnPeopleAndIsNotAsked()
+        {
+            game.Profile = null;                 // a new install's
+            var view = OpenedProfile(new Vector2(1280f, 720f));
+            Field(view).Text = "NEO";
+            Field(view).EmitTextChanged();
+            Assert.That(game.Profile["bundle"], Is.EqualTo("default"), "nothing before CONFIRM");
+            Button(view, "ConfirmButton").EmitPressed();
+            string look = GV.Str(game.Profile["bundle"]);
+            Assert.That(new[] { "w_jugnu", "w_koel", "m_garaj", "m_cheel" }, Does.Contain(look));
+            var again = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            again.LoadAll();
+            Assert.That(again.Profile["name"], Is.EqualTo("NEO"));
+            Assert.That(again.Profile["bundle"], Is.EqualTo(look), "saved with the name");
+            Login.FirstLook(game);
+            Assert.That(game.Profile["bundle"], Is.EqualTo(look), "and never chosen a second time");
+        }
+
+        [Test]
+        public void HalfOfTheNewPlayersAreWomenAndEachOfTheFourComesAsOftenAsTheNext()
+        {
+            const int PLAYERS = 4000;
+            var times = new Dictionary<string, int>(StringComparer.Ordinal);
+            int women = 0;
+            Pcg32.Global.Seed = 20261227;
+            for (int i = 0; i < PLAYERS; i++)
+            {
+                game.Profile = null;
+                Login.FirstLook(game);
+                string look = GV.Str(game.Profile["bundle"]);
+                times[look] = times.TryGetValue(look, out int n) ? n + 1 : 1;
+                women += look[0] == 'w' ? 1 : 0;
+            }
+            Pcg32.Global.Randomize();
+            Assert.That(times, Has.Count.EqualTo(4));
+            Assert.That(women, Is.InRange(PLAYERS * 46 / 100, PLAYERS * 54 / 100));
+            foreach (var t in times)
+                Assert.That(t.Value, Is.InRange(PLAYERS * 21 / 100, PLAYERS * 29 / 100), t.Key);
+        }
+
+        [TestCase("guest_ok", true, "default")]
+        [TestCase("name_set", true, "default")]
+        [TestCase("xp", 40L, "default")]
+        [TestCase("matches", 1L, "default")]
+        [TestCase("bundle", "neon", "neon")]
+        [TestCase("bundle", "m_garaj", "m_garaj")]
+        [TestCase("bundle", "w_later", "w_later")]
+        public void WhoHasPlayedOrHasALookKeepsIt(string key, object value, string look)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                game.Profile = null;
+                game.Profile[key] = value;
+                Login.FirstLook(game);
+                Assert.That(game.Profile["bundle"], Is.EqualTo(look), key);
+            }
+        }
+
         // ------------------------------------------------------------------ CONFIRM
 
         [Test]

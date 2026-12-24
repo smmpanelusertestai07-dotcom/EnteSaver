@@ -101,8 +101,8 @@ namespace WolfArena.Core.Rules.Character
 
         static readonly Dictionary<string, LookInfo> byId = ById();
 
-        // whom a newer game's look is shown as (null: no look of ours begins so)
-        static readonly LookInfo firstWoman = FirstOf(WOMAN), firstMan = FirstOf(MAN);
+        // this game's own people, in the table's order
+        static readonly LookInfo[] women = OwnOf(WOMAN), men = OwnOf(MAN);
 
         /// <summary>The look with exactly this id (capitals and spaces count), null when there is none.</summary>
         public static LookInfo Find(string id) => id != null && byId.TryGetValue(id, out LookInfo l) ? l : null;
@@ -131,11 +131,22 @@ namespace WolfArena.Core.Rules.Character
         public static LookInfo Named(string id)
         {
             LookInfo own = Find(id);
-            return own ?? (!Newer(id) ? null : (id[0] == WOMAN ? firstWoman : firstMan) ?? All[0]);
+            if (own != null || !Newer(id))
+                return own;
+            LookInfo[] some = id[0] == WOMAN ? women : men;
+            return some.Length > 0 ? some[0] : All[0];
         }
 
         /// <summary>The look an id wears (Named), or the first one for an id that names none.</summary>
         public static LookInfo Of(string id) => Named(id) ?? All[0];
+
+        /// <summary>The id of the look a new player begins with, from two chance numbers: one of our own people, a woman for an
+        /// even `coin` and a man for an odd one, and with `pick` each of the women, or of the men, as likely as the next.</summary>
+        public static string First(uint coin, uint pick)
+        {
+            LookInfo[] some = (coin & 1u) == 0u ? women : men;
+            return some.Length > 0 ? some[(int)(pick % (uint)some.Length)].Id : All[0].Id;
+        }
 
         /// <summary>The ids of the looks a bot may wear, in the order it is picked from (LookInfo.BotPlace); `bodies`: also the
         /// ones that wear a body of their own.</summary>
@@ -149,12 +160,13 @@ namespace WolfArena.Core.Rules.Character
             return IdsOf(some);
         }
 
-        static LookInfo FirstOf(char sex)
+        static LookInfo[] OwnOf(char sex)
         {
+            var some = new List<LookInfo>();
             foreach (LookInfo l in All)
                 if (l.Id[0] == sex && l.Id.Length > 2 && l.Id[1] == '_')
-                    return l;
-            return null;
+                    some.Add(l);
+            return some.ToArray();
         }
 
         static string[] IdsOf(IList<LookInfo> some)

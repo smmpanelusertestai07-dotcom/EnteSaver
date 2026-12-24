@@ -77,6 +77,24 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void ANewPlayerBeginsAsAWomanOrAManOfOurOwnHalfAndHalf()
+        {
+            var times = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (uint coin = 0; coin < 2; coin++)
+                for (uint pick = 0; pick < 12; pick++)
+                {
+                    LookInfo l = Looks.Find(Looks.First(coin, pick));
+                    Assert.That(l, Is.Not.Null);
+                    Assert.That(l.Sex, Is.EqualTo(coin == 0 ? Looks.WOMAN : Looks.MAN), l.Id);
+                    Assert.That(l.Id, Does.StartWith(l.Sex + "_"), "one of our own people");
+                    times[l.Id] = times.TryGetValue(l.Id, out int n) ? n + 1 : 1;
+                }
+            Assert.That(times.Keys, Is.EquivalentTo(new[] { "w_jugnu", "w_koel", "m_garaj", "m_cheel" }));
+            Assert.That(times.Values, Is.All.EqualTo(6), "each as likely as the next");
+            Assert.That(Looks.Ids, Does.Contain(Looks.First(uint.MaxValue, uint.MaxValue)), "any number of the game's chance");
+        }
+
+        [Test]
         public void OnlyOurOwnPeopleStandWithTheirShouldersInOnThePages()
         {
             // (the Godot game's nine were made for the skeleton's shoulders; what the model does with the number:

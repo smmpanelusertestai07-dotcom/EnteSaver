@@ -197,6 +197,20 @@ namespace WolfArena.UI
             return new Rect(r.x, s.texture.height - r.y - r.height, r.width, r.height);
         }
 
+        /// <summary>The look a new player begins with (this game's own: Tools/ported_from/people.txt): one of our own people, a
+        /// woman or a man by chance, half and half (Looks.First). Nobody is asked, and the WARDROBE changes it at once. Only in a
+        /// new install's profile (no CONFIRM yet, no name given, the first look, nothing played): who has a look keeps it. The
+        /// boot calls it before it asks for the look's files (BootLoads.Start), CONFIRM once more (after DELETE MY DATA the
+        /// login comes back without a boot).</summary>
+        public static void FirstLook(GameState game)
+        {
+            var p = game.Profile;
+            if (GV.Truthy(p.Get("guest_ok", false)) || GV.Truthy(p.Get("name_set", false)) || GV.Str(p.Get("bundle", "")) != Looks.All[0].Id
+                || GameState.PlayedMore(p, null))
+                return;
+            p["bundle"] = Looks.First(Pcg32.Global.Randi(), Pcg32.Global.Randi());
+        }
+
         /// <summary>create_profile: "What CONFIRM writes: the name (cleaned; an empty one keeps the current name), the
         /// picture and the card (unknown ids keep the current ones), name_set and guest_ok, then the signed save."</summary>
         public static void CreateProfile(GameState game, string playerName, string avatar, string banner)
@@ -688,6 +702,7 @@ namespace WolfArena.UI
                 return;
             }
             nameField.ReleaseFocus();     // (the blur puts the keyboard away)
+            FirstLook(game);
             CreateProfile(game, n, avatar, banner);
             GameMarks.Mark("profile created");
             Welcome();
