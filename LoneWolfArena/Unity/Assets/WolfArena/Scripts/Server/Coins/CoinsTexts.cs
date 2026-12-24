@@ -142,14 +142,17 @@ namespace WolfArena.Server
         /// The total under the wallets: "TOTAL  250".
         public static string TotalText(ServerApi api) => "TOTAL  " + api.WalletText(api.TotalCoins());
 
-        /// Where a player writes to when the game itself cannot help him (an account that moved): this one line names it, everywhere.
-        /// The release puts the address in.
-        public const string CONTACT = "THE ADDRESS ON OUR WEBSITE";
+        /// Our mail address, the one line of the game that has it ("" while there is none yet; no release is made without one). Made by
+        /// server/tools/legal.mjs from server/site/brand.json, as the PRIVACY POLICY's: never by hand.
+        public const string CONTACT = "";
+        /// Where a player writes to when the game itself cannot help him (an account that moved), as a sentence says it: the address, or
+        /// where he finds it while this build has none.
+        public const string WRITE_TO = CONTACT == "" ? "THE ADDRESS ON OUR WEBSITE" : CONTACT;
 
         /// The old phone's line once its coins went to another one: where they are and (not in Godot: gap_doors.txt) what to do when
         /// this player did not do it, and how this phone starts new when he did.
         public const string MOVED_TEXT = "THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE: ITS COINS ARE THERE NOW.\n"
-            + "NOT YOU? DELETE NOTHING HERE. WRITE TO " + CONTACT + " TODAY, WITH YOUR PLAYER ID (SETTINGS, ACCOUNT).\n"
+            + "NOT YOU? DELETE NOTHING HERE. WRITE TO " + WRITE_TO + " TODAY, WITH YOUR PLAYER ID (SETTINGS, ACCOUNT).\n"
             + "WAS IT YOU? DELETE MY DATA, ON THE SAME PAGE, STARTS NEW HERE.";
 
         /// Why the server cannot be used from this page (CoinsOffline; "" when it can).
@@ -327,8 +330,8 @@ namespace WolfArena.Server
         public const string UPI_HINT = "NAME@BANK";
         public const int UPI_MAX = 60;
         public const string SENDING = "SENDING...";
-        public const string WITHDRAW_HOW = "Only diamonds (prizes of paid matches) can be withdrawn, not coins. The game's operator checks each request and pays it by hand to your UPI ID. TRANSACTIONS shows its state: REQUESTED, then PAID, or REJECTED with the reason (the diamonds come back).";
-        public const string WITHDRAW_NEXT = "The game's operator checks it and pays it by hand to this UPI ID. TRANSACTIONS shows when it is PAID.";
+        public const string WITHDRAW_HOW = "Only diamonds (prizes of paid matches) can be withdrawn, not coins. We check each request and pay it by hand to your UPI ID within 7 days. TRANSACTIONS shows its state: REQUESTED, then PAID, or REJECTED with the reason (the diamonds come back).";
+        public const string WITHDRAW_NEXT = "We check it and pay it by hand to this UPI ID within 7 days. TRANSACTIONS shows when it is PAID.";
 
         /// withdraw_done's last line: what happens now to the request (`wd`: ServerApi.CleanWithdrawal's); one that was answered before
         /// this phone read of it has the operator's note there (not in Godot: gap_money.txt ASKED TWICE).
@@ -409,7 +412,7 @@ namespace WolfArena.Server
 
         /// .. and its text.
         public static string WithdrawAskText(long amount, string upi) =>
-            GStr.Format("₹%d to %s. The game's operator checks your request and pays it by hand; its state shows in TRANSACTIONS.",
+            GStr.Format("₹%d to %s. We check your request and pay it by hand within 7 days; its state shows in TRANSACTIONS.",
                 amount * ServerApi.DIAMOND_INR, upi);
 
         /// WithdrawRate: "100 DIAMONDS = ₹100" (the smallest amount offered).
@@ -522,7 +525,8 @@ namespace WolfArena.Server
         public const string NO_COINS_TITLE = "NOT ENOUGH COINS";
         public const string FEE_TITLE = "PAID CHALLENGE";
         /// FEE_RULES: what happens to a paid room's fees (Godot's: "... or no result is agreed.", its players' votes).
-        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner.";
+        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner. "
+            + "A side that leaves or stays offline for 30 seconds loses.";
 
         /// NOT ENOUGH COINS's text: with the room's fee when it is known (`need` > 0).
         public static string NotEnoughText(long need) => need > 0

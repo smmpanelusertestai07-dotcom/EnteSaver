@@ -104,21 +104,27 @@ namespace WolfArena.UI.Hud
         const double PREP_TOP = 0.14, PREP_LINE = 0.0335, PREP_SIDES = 0.98;
 
         /// The phase before a round with the pick panel closed, one block between the score strip and the crosshair: who
-        /// against whom and the round's gun on one plate, then PREPARE and the seconds left.
+        /// against whom and the round's gun on one plate, then PREPARE and the seconds left. While an online match waits for its
+        /// players there are no seconds yet: the arena's word alone (IArenaView.PickNote: WAITING FOR ...).
         void DrawPrep(ICanvas2D ci, Vector2 vs, double u)
         {
             if (arena == null || editorMode || arena.Phase != 0 || panels.PickOpen)
                 return;
             double left = Math.Max(arena.PrepLeft, 0.0);
             int n = (int)Math.Ceiling(left);
+            bool middle = center.T > 0.0 && !string.IsNullOrEmpty(center.Text);      // (one thing in the middle at a time)
             if (n <= 0)
+            {
+                if (!middle && !string.IsNullOrEmpty(arena.PickNote))
+                    DrawPrepPlate(ci, vs, u, false);
                 return;
+            }
             double frac = left - Math.Floor(left);
             double pop = 1.0 + 0.3 * GMath.Clampf((frac - 0.8) / 0.2, 0.0, 1.0);
             double cx = vs.x * 0.5;
             double y = DrawPrepPlate(ci, vs, u) + 0.03 * u;
-            if (center.T > 0.0 && !string.IsNullOrEmpty(center.Text))
-                return;                    // (one thing in the middle at a time: the strip's clock counts on)
+            if (middle)
+                return;                    // (the strip's clock counts on)
             Said(Rc(cx - 0.1 * u, y - 0.02 * u, 0.2 * u, 0.155 * u));
             HudDraw.Text(ci, "PREPARE", P(cx, y), (int)(0.042 * u), new Color(1f, 1f, 1f, 0.95f), 1, 4, "bold");
             // (white: the start room's door stands red behind it)
@@ -126,14 +132,14 @@ namespace WolfArena.UI.Hud
         }
 
         /// The plate of the prep: the names in one line (DUO / SQUAD in two where one is too long), under them the round's gun
-        /// or who picks it. Gives its lower edge back.
-        double DrawPrepPlate(ICanvas2D ci, Vector2 vs, double u)
+        /// or who picks it (`names` false: that line alone). Gives its lower edge back.
+        double DrawPrepPlate(ICanvas2D ci, Vector2 vs, double u, bool names = true)
         {
             double room = vs.x - PREP_SIDES * u;
             TextPart[] first = null, second = null;
             int fs = (int)(0.032 * u);
-            IFighterView b = arena.Bot;
-            if (HasTeam)
+            IFighterView b = names ? arena.Bot : null;
+            if (HasTeam && names)
             {
                 if (!MatchupSame())
                     BuildMatchup();

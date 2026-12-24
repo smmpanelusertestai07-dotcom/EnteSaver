@@ -22,17 +22,20 @@ namespace WolfArena.UI.Tests
         static readonly string[] MONEY = { "buy", "paid", "withdraw", "gift" };
 
         /// <summary>The network: GET /v1/status is answered when the test says so (Say, Fail), GET /v1/me with what the player owns once a
-        /// test gave it (Me); every other call gets no answer at once (the game sends one call at a time: one that waited would hold up
-        /// the next question for the settings).</summary>
+        /// test gave it (Me) or with the refusal it named (Refuses); every other call gets no answer at once (the game sends one call at a
+        /// time: one that waited would hold up the next question for the settings).</summary>
         sealed class DoorsHttp : IHttp
         {
             public Action<HttpResp> Asked;
             public GDict Me;
+            public string Refuses;
 
             public void Send(HttpReq req, Action<HttpResp> done)
             {
                 if (req.Url.EndsWith(ServerApi.STATUS_PATH, StringComparison.Ordinal))
                     Asked = done;
+                else if (Refuses != null)
+                    done(new HttpResp { Code = 403, Body = new UTF8Encoding(false).GetBytes(GodotJson.Stringify(new GDict { ["ok"] = false, ["err"] = Refuses })) });
                 else if (Me != null && req.Url.EndsWith("/v1/me", StringComparison.Ordinal))
                     done(Answer(Me));
                 else
@@ -42,12 +45,16 @@ namespace WolfArena.UI.Tests
             static HttpResp Answer(GDict body) => new HttpResp { Code = 200, Body = new UTF8Encoding(false).GetBytes(GodotJson.Stringify(body)) };
 
             /// <summary>The settings come: the parts in `off` switched off, every other one on.</summary>
-            public void Say(params string[] off)
+            public void Say(params string[] off) => SayAlso(new GDict(), off);
+
+            /// <summary>The same with more settings in it (`cfg`: a maintenance's text, the owner's notice, ...).</summary>
+            public void SayAlso(GDict cfg, params string[] off)
             {
                 var features = new GDict();
                 foreach (string part in MONEY)
                     features[part] = Array.IndexOf(off, part) < 0;
-                Done(Answer(new GDict { ["ok"] = true, ["v"] = 2L, ["cfg"] = new GDict { ["features"] = features } }));
+                cfg["features"] = features;
+                Done(Answer(new GDict { ["ok"] = true, ["v"] = 2L, ["cfg"] = cfg }));
             }
 
             /// <summary>The question gets no answer.</summary>
@@ -265,6 +272,46 @@ namespace WolfArena.UI.Tests
             Assert.That(lobby.Dialogs.Modal?.Q("PaidInvite"), Is.Not.Null, "PAID CHALLENGE INVITE");
         }
 
+        // ------------------------------------------------------------------ an account whose coins moved to another phone
+
+        /// <summary>
+        /// This phone's recovery code was used on another phone: the lobby's line says so by itself, before a maintenance and the
+        /// owner's notice (UPDATE NEEDED alone comes first), and a tap opens COINS, whose page says what to do. A blocked account has
+        /// its own words, so that line stays out of it.
+        /// </summary>
+        [Test]
+        public void APhoneWhoseCoinsMovedSaysSoInTheLobbyAndLeadsToCoins()
+        {
+            string opened = null;
+            LobbyHooks.OpenCoins = (at, focus) => opened = focus;
+            http.SayAlso(new GDict { ["notice"] = "HELLO" });
+            Assert.That(LobbyWallets.NoticeNow(), Is.EqualTo(("notice", "HELLO")), "nothing moved: the owner's notice");
+            http.Refuses = "closed";
+            api.FetchMe();
+            Assert.That((api.Closed, api.AccountBlocked), Is.EqualTo((true, false)));
+            Assert.That(LobbyWallets.NoticeNow(), Is.EqualTo(("moved", "COINS MOVED TO ANOTHER PHONE. NOT YOU? OPEN COINS")));
+            Assert.That(UiKit.StringWidth("bold", LobbyWallets.MOVED_LINE, 15), Is.LessThan(LobbyRules.NOTICE_W - 42f), "whole in the line");
+            UiButton line = LobbyWallets.NoticeLine(new Lobby());
+            Assert.That(UiLayout.IsVisible(line), Is.True);
+            line.EmitPressed();
+            Assert.That(opened, Is.EqualTo(""), "a tap opens COINS");
+            Assert.That(CoinsTexts.OfflineNote(api), Is.EqualTo(CoinsTexts.MOVED_TEXT), "which says what to do");
+            Assert.That(SupportRules.MOVED, Is.EqualTo(CoinsTexts.MOVED_TEXT), "SUPPORT and INBOX say the same");
+            api.FetchConfig();
+            http.SayAlso(new GDict { ["maintenance"] = "BACK AT 5" });
+            Assert.That(LobbyWallets.NoticeNow().kind, Is.EqualTo("moved"), "before a maintenance");
+            api.FetchConfig();
+            http.SayAlso(new GDict { ["min_version_code"] = (long)api.InstalledCode + 1L });
+            Assert.That(LobbyWallets.NoticeNow().kind, Is.EqualTo("update"), "after UPDATE NEEDED");
+
+            Start();
+            http.SayAlso(new GDict { ["notice"] = "HELLO" });
+            http.Refuses = "blocked";
+            api.FetchMe();
+            Assert.That((api.Closed, api.AccountBlocked), Is.EqualTo((true, true)));
+            Assert.That(LobbyWallets.NoticeNow().kind, Is.EqualTo("notice"), "blocked: nothing moved");
+        }
+
         // ------------------------------------------------------------------ who owns diamonds
 
         /// <summary>A player who owned diamonds when the server last said so sees them and can withdraw them at the next start, also
@@ -329,7 +376,7 @@ namespace WolfArena.UI.Tests
         static readonly (string page, string text, string why)[] MAY =
         {
             ("LOGIN TERMS OF USE", null, "the paper says what holds once a part is on; its words are the owner's"),
-            ("LOGIN PRIVACY NOTICE", null, "the paper says what is kept once a part is on; its words are the owner's"),
+            ("LOGIN PRIVACY POLICY", null, "the paper says what is kept once a part is on; its words are the owner's"),
             ("SETTINGS help, LICENCES", null, "the texts of other people's licences"),
             ("SETTINGS delete", SettingsAccount.DELETE_TEXT, "what stays on the servers when the data is deleted, whatever is on; its words are the owner's"),
             ("TRANSACTIONS with rows", null, "the player's own past: what he paid and got while it was on"),

@@ -265,6 +265,32 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void AWindowThatIsOpenAlreadyLiesOverTheArrowTheTeamBarAndTheVoicePill()
+        {
+            // back from a custom room's match: the room's page is there before the social screens are built
+            kit.Env.Env.ShowLobby = null;
+            VisualElement window = view.Dialogs.Host(new VisualElement { name = "RoomPage" });
+            social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+            var plates = new VisualElement[] { social.Panel.Arrow, social.Team.Bar, social.Voice };
+            foreach (VisualElement plate in plates)
+            {
+                Assert.That(plate.parent, Is.SameAs(view), plate.name);
+                Assert.That(view.IndexOf(plate), Is.LessThan(view.IndexOf(window)), plate.name + " under the open page");
+                Assert.That(view.IndexOf(plate), Is.GreaterThan(view.IndexOf(view.MainUi)), plate.name + " over the lobby");
+            }
+            social.Process(0.016);
+            view.Process(1.0 / 60.0);
+            Assert.That(view.IndexOf(social.Voice), Is.LessThan(view.IndexOf(window)), "and it stays there");
+
+            // the page closed: all three can be pressed again, nothing of the lobby lies over them
+            view.Dialogs.CloseModal();
+            foreach (VisualElement plate in plates)
+                Assert.That(view.IndexOf(plate), Is.GreaterThan(view.IndexOf(view.MainUi)), plate.name);
+            view.Dialogs.Notice("DUEL", "x");
+            Assert.That(view.IndexOf(social.Voice), Is.LessThan(view.IndexOf(view.Dialogs.Modal)), "a later window as always");
+        }
+
+        [Test]
         public void TheLobbysLayersLieInGodotsOrder_WhateverComesWhen()
         {
             // the search tab 2 (ui.layer + 1), the notices 20, the asks 21, START's match card 100 (loading.gd)
@@ -355,7 +381,8 @@ namespace WolfArena.UI.Tests
             UiButton toast = Toast();
             Assert.That(toast, Is.Not.Null, "WELCOME BACK, quietly: a toast");
             Assert.That(toast.Q<Label>("ToastText").text, Is.EqualTo("WELCOME BACK"));
-            Assert.That(toast.Q<Label>("ToastCaption").text, Is.EqualTo("YOUR PROGRESS WAS RESTORED"));
+            Assert.That(toast.Q<Label>("ToastCaption").text, Is.EqualTo("NAME, LOOK AND LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE"), "(Godot's: YOUR PROGRESS WAS RESTORED)");
+            Assert.That(UiKit.StringWidth("semi", "WELCOME BACK", 20) + UiKit.StringWidth("bold", toast.Q<Label>("ToastCaption").text, 14), Is.LessThan(SocialKit.TOAST_W - 38f - 24f - 28f), "both whole in the toast");
             Assert.That(back.Notice, Is.False, "restore.notice = false: once");
             Assert.That(GameMarks.Marked("welcome back"), Is.EqualTo(Guard.MarksLogged()), "Game.mark(\"welcome back\") where marks are logged");
             Assert.That(view.Dialogs.Modal, Is.Null, "no popup to close");

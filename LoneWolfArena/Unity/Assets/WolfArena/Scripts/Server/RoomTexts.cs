@@ -37,7 +37,7 @@ namespace WolfArena.Server
         public readonly RoomTapKind Kind;
         public readonly string Note;
         public readonly long Need;
-        /// <summary>JoinById: the ID is not listed (a private room has a password; JOIN goes with what was typed).</summary>
+        /// <summary>JoinPaid: its host has no room card on the list (JOIN goes with what was typed, or with nothing).</summary>
         public readonly bool Maybe;
 
         public RoomTap(RoomTapKind kind, string note = "", long need = 0, bool maybe = false)
@@ -302,14 +302,16 @@ namespace WolfArena.Server
 
         /// <summary>lobby_friends.gd join_by_id: a code that is not 6 characters says so; a listed room (`listed`, the hub's
         /// card of the ID, empty when none) is tapped as typed (room_tapped(e, true): full, playing, old version and
-        /// password are checked); an ID that is not listed asks the password (Maybe).</summary>
+        /// password are checked). Not as Godot, which asks for a password then (Tools/ported_from/gap_away.txt): an ID that is not
+        /// listed is joined as it is. A room is off the list too while its host is in another app, and only the room itself knows
+        /// whether it has a password (HasPassword).</summary>
         public static RoomTap JoinById(string code, GDict listed, long withCode = 1)
         {
             if ((code ?? "").Length != 6)
                 return new RoomTap(RoomTapKind.Note, ENTER_ID);
             if (listed != null && !listed.IsEmpty())
                 return Tap(code, listed, true, withCode, 0, false);
-            return new RoomTap(RoomTapKind.AskPin, "", 0, true);
+            return new RoomTap(RoomTapKind.Join);
         }
 
         /// <summary>The host's app signs no answers (a card below SIGNS): it has to update before anybody joins it from here.</summary>
@@ -346,6 +348,13 @@ namespace WolfArena.Server
 
         /// <summary>The room password question's JOIN: a password of 4 or more digits goes, or an empty one when `maybe`.</summary>
         public static bool PinOk(string pin, bool maybe) => (pin ?? "").Length >= 4 || (maybe && (pin ?? "") == "");
+
+        /// <summary>The room's answer to a join that brought no password (not in Godot, which calls it a wrong one), and the button that
+        /// asks for it; after one that was wrong: TRY_PASSWORD.</summary>
+        public static string HasPassword(string code) => "ROOM " + code + " HAS A PASSWORD: ASK ITS HOST";
+
+        public const string TYPE_PASSWORD = "TYPE THE PASSWORD";
+        public const string TRY_PASSWORD = "TRY ANOTHER PASSWORD";
 
         /// <summary>The password popup's first line.</summary>
         public static string PinHead(string roomName, string code) => roomName != "" ? roomName + "  ·  ID " + code : "ROOM ID " + code;
@@ -387,12 +396,15 @@ namespace WolfArena.Server
         // ---------------------------------------------------------------- somebody is in another app
         // (not in the Godot game: Tools/ported_from/gap_away.txt)
 
-        /// <summary>The page of a join that has heard nothing for a while (Cloud.JoinQuiet), and the small line under it: this player may
-        /// have typed another ID than he was given.</summary>
-        public const string JOIN_QUIET = "NO ANSWER YET. THE HOST MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME.";
-        public const string JOIN_QUIET_CODE = "OR IS THE CODE WRONG?";
-        /// <summary>The same for a team joined by its GROUP CODE (Cloud.CodeQuiet).</summary>
+        /// <summary>The page of a join that has heard nothing for a while (Cloud.JoinQuiet): who typed the ID may have typed another one
+        /// than he was given; who picked the room from the list (`listed`) did not.</summary>
+        public static string JoinQuietText(bool listed) => listed ? JOIN_QUIET_LISTED : JOIN_QUIET;
+
+        public const string JOIN_QUIET = "NO ANSWER YET. CHECK THE ID, OR ASK THE HOST TO OPEN THE GAME.";
+        public const string JOIN_QUIET_LISTED = "NO ANSWER YET. THE HOST MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME.";
+        /// <summary>The same for a team joined by its GROUP CODE (Cloud.CodeQuiet), and the line under it.</summary>
         public const string CODE_QUIET = "NO ANSWER YET. THE LEADER MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME.";
+        public const string JOIN_QUIET_CODE = "OR IS THE CODE WRONG?";
         public const string CHANGE_CODE = "CHANGE CODE";
 
         /// <summary>The mark on the place of a player who is in another app.</summary>
@@ -685,7 +697,7 @@ namespace WolfArena.Server
         // FEE question and NOT ENOUGH COINS, are the coins lane's one copy: CoinsPopups, with CoinsTexts' words)
 
         /// <summary>LobbyCoins.FEE_RULES.</summary>
-        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner.";
+        public const string FEE_RULES = CoinsTexts.FEE_RULES;
 
         /// <summary>LobbyCoins.fee_text: a paid room's fee and what happens to it (the room page's PAID chip).</summary>
         public static string FeeText(long fee) => GStr.Format("ENTRY FEE %d COINS. %s", fee, FEE_RULES);

@@ -11,6 +11,7 @@ import { inboxOf, inboxStatement, noteRows, notesOn, verOf } from './notify.js';
 import { creditOnReturn } from './pay.js';
 import { cfgOf, publicCfg } from './settings.js';
 import { isDue, settleActive, settleTid } from './settle.js';
+import { moveTickets, supportOn, unreadOf, unreadStatement } from './support.js';
 import { b64decode, cleanText, isInt, istDay, newRecoveryCode, randomHex, recoveryLetters, rupeesOf, sha256Hex, toHex, utf8 } from './util.js';
 
 // GET /v1/status (no auth) -> {v, test_mode, fees, cfg}: cfg is every runtime setting but
@@ -64,7 +65,7 @@ export async function hello(cx) {
       .bind(id, daily, now, op),
     db.prepare('SELECT coins, win_coins, bought_paise FROM accounts WHERE id = ?1').bind(id),
   ]);
-  const a = r[3].results[0];
+  const a = present(r[3].results[0]);
   const { update_url } = await cfgOf(cx);
   return ok(
     { id, coins: a.coins, win_coins: a.win_coins, bought: rupeesOf(a.bought_paise), fresh: false, recovery: '', daily: r[1].meta.changes === 1 ? daily : 0, bonus: 0, update_url },
@@ -89,9 +90,7 @@ export async function adult(cx) {
 }
 
 // The accounts that count against the runtime setting max_accounts: every account row, closed ones
-// too. (An account closed by a recovery keeps its place until the admin panel deletes it: else a
-// fresh account's welcome bonus could be collected again and again by recovering new accounts
-// into one, each recovery freeing the place the next new account takes.)
+// too (an account closed by a recovery keeps its place until the admin panel deletes it).
 const ALL_ACCOUNTS = 'SELECT COUNT(*) AS n FROM accounts';
 
 // The first hello of an id: START_COINS (test mode), the welcome bonus (the runtime setting
@@ -180,10 +179,15 @@ export async function lobby(cx) {
   const acct = await settleActive(cx.env, await authenticate(cx), cx.now);
   const db = cx.env.DB;
   // the INBOX's count, only while `notes` is on (src/notify.js): off, the batch is its two statements
-  const inbox = notesOn(await cfgOf(cx));
+  const cfg = await cfgOf(cx);
+  const inbox = notesOn(cfg);
+  // (the same for the answers of SUPPORT he has not read: src/support.js, always the last statement)
+  const support = supportOn(cfg);
   const stmts = [db.prepare(ACCOUNT_SQL).bind(acct.id), invitesStatement(db, acct.id, since, cx.now)];
   if (inbox) stmts.push(inboxStatement(db, acct.id, cx.now, verOf(cx.url.searchParams.get('v'))));
-  const [a, inv, box] = await db.batch(stmts);
+  if (support) stmts.push(unreadStatement(db, acct.id));
+  const r = await db.batch(stmts);
+  const [a, inv, box] = r;
   const mine = present(a.results[0]);
   return ok(
     {
@@ -193,6 +197,7 @@ export async function lobby(cx) {
       active: mine.active || '',
       invites: inv.results.map((c) => card(c)),
       ...(inbox ? { inbox: inboxOf(box.results[0]) } : {}),
+      ...(support ? { support: unreadOf(r.at(-1).results[0]) } : {}),
     },
     cx.now
   );
@@ -302,6 +307,7 @@ export async function recover(cx) {
       .bind(old.id, op, acct.id, now),
     // a closed account's key is never handed back (restore.js)
     db.prepare(`DELETE FROM restores WHERE pid = ?1 AND ${moved}`).bind(old.id, op),
+    ...(supportOn(await cfgOf(cx)) ? [moveTickets(db, old.id, op, acct.id)] : []),
     // moved_away to the old account, as its recover_out row (INBOX; before the last statement)
     ...noteRows(db, await cfgOf(cx), { kind: 'moved_away', from: 'accounts', where: 'id = ?1 AND op = ?2', params: [old.id, op, acct.id, now], pid: 'id', at: now }),
     // the caller's wallets, and the take-back when this batch wrote it (still the newest row)

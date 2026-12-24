@@ -87,6 +87,7 @@ namespace WolfArena.UI.Tests
             Environment.SetEnvironmentVariable("LW_SERVER_URL", urlWas);
             CoinsPage.OpenPaidCustom = null;
             CoinsPage.PaidCustomShown = null;
+            CoinsPage.SellerUrl = CoinsPage.SellerPage(LegalTexts.DOMAIN);
             CoinsFrame.LobbyFrame = null;
             Services.Reset();
             fonts.Dispose();
@@ -204,6 +205,34 @@ namespace WolfArena.UI.Tests
             api.Cfg["maintenance"] = "BACK AT 6 PM";
             CoinsPage.Open(host);
             Assert.That(Find<VisualElement>("CoinsClosed").Q<Label>("ClosedWhy").text, Is.EqualTo("BACK AT 6 PM"));
+        }
+
+        /// <summary>
+        /// Who sells the coins, and when money comes back: the game's website says it, and a link under the packs opens that page. It
+        /// shows only while coins can be bought and the game has a website.
+        /// </summary>
+        [Test]
+        public void TheLinkToTheSellerShowsWhileCoinsAreSold()
+        {
+            Assert.That(CoinsPage.SellerPage(""), Is.EqualTo(""), "no website yet: no page to open");
+            Assert.That(CoinsPage.SellerPage("example.org"), Is.EqualTo("https://example.org/support"));
+            Assert.That(CoinsPage.SellerUrl, Is.EqualTo(CoinsPage.SellerPage(LegalTexts.DOMAIN)));
+            CoinsPage.SellerUrl = "";
+            CoinsPage.Open(host);
+            Assert.That(Find<UiButton>("CoinsSeller"), Is.Null, "no website: no dead link");
+            CoinsPage.SellerUrl = CoinsPage.SellerPage("example.org");
+            var phone = new FakePlatform();
+            Services.Register<IPlatform>(phone);
+            CoinsPage.Open(host);
+            var link = Find<UiButton>("CoinsSeller");
+            Assert.That(link, Is.Not.Null);
+            Assert.That(link.text, Is.EqualTo("SELLER AND REFUNDS >>"));
+            link.EmitPressed();
+            Assert.That(phone.Opened, Is.EqualTo(new[] { "https://example.org/support" }));
+            ((GDict)api.Cfg["features"])["buy"] = false;
+            CoinsPage.Open(host);
+            Assert.That(Find<UiGrid>("CoinsPacks"), Is.Not.Null, "(the packs, greyed)");
+            Assert.That(Find<UiButton>("CoinsSeller"), Is.Null, "nothing is sold now");
         }
 
         [Test]

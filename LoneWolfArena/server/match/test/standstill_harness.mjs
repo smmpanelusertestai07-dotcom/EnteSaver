@@ -28,6 +28,11 @@ export class Machine extends FakeHost {
     this.standing = false;
     this.inbox = [];             // what reached it while it stood
     this.events = [];            // {at, fn}: what happens on the lines and the phones
+    this.behind = 0;             // ms its clock did not go on (pause)
+  }
+
+  now() {
+    return this.t - this.behind;
   }
 
   /** fn in ms, on a line or a phone (whatever the machine does). */
@@ -63,14 +68,21 @@ export class Machine extends FakeHost {
   }
 
   /** The machine stands still for ms: its clock goes on, nothing else of it does. */
-  stand(ms) {
+  stand(ms, lost = 0) {
     this.standing = true;
     this.advance(ms);
     this.standing = false;
+    this.behind += lost;
+    if (this.timer) this.timer.at += lost;
     const box = this.inbox.splice(0), n = this.first === 'timer' ? 0 : this.first === 'between' ? box.length >> 1 : box.length;
     for (const fn of box.slice(0, n)) fn();
     this.advance(0);
     for (const fn of box.slice(n)) fn();
+  }
+
+  /** It stands still for ms and its clock with it (the computer it runs on put it aside): nothing in it can tell. */
+  pause(ms) {
+    this.stand(ms, ms);
   }
 
   send(sock, bytes) {

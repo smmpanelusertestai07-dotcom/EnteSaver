@@ -12,6 +12,13 @@ scripts/room_details.gd e54f2ce2 65f9cbc1   _money_column (a free room's): Scrip
 scripts/settings_account.gd e54f2ce2 2c00cfdb   money_now, show_code's words: Scripts/Server/Coins/DeleteMoneyNote.cs Now, MONEY_MOVED, CODE_TEXT.
 
 Where this port differs, and why:
+  A NEW PLAYER'S PLAY IS THE MATCH AGAINST A PERSON   Godot's PLAY stands on TRAINING GROUND after the first start (game.gd DEFAULT_MODE), so
+    a new player meets a bot and may never see that there are people. Here CONFIRM, and WELCOME BACK (a restore copy brings no
+    settings), sets LONE WOLF SOLO, the online 1 vs 1 (Login.FirstMode), and saves it. DEFAULT_MODE stays "training" and
+    create_profile writes what Godot's does. Who has chosen a mode, a team size or DUEL, or has played, keeps what he has. Where no
+    online match can be found (no network, a server that gave no answer, is being worked on, wants a newer version or has closed
+    the account, a build that may not ask for a seat: Login.OnlineOpen) PLAY stays on the practice. To know that, GET /v1/status is
+    asked when the profile step opens and not in the lobby first: still one question. Tests: Tests/UI/LoginTests.Profile.cs.
   THE MONEY PARTS UNTIL THE SERVER HAS SPOKEN   Godot starts with every part of the server switched on and learns from GET
     /v1/status what the owner switched off: a new player without a net, or in the seconds before the first answer, sees parts
     that may be off. Here buying, the paid rooms, withdrawals and gifts (ServerApi.MONEY_PARTS) count as switched off until this

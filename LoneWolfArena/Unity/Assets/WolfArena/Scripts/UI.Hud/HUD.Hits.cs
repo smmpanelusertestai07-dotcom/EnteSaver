@@ -144,6 +144,8 @@ namespace WolfArena.UI.Hud
             bool sameShot = tick == hitTick;
             hitTick = tick;
             hitT = HIT_T;                                  // (hit_marker: on in the fixed look)
+            if (!sameShot)
+                killMarkT = 0.0;                           // (the next man is hit: his mark, no longer the last kill's)
             hitHead = headshot || (sameShot && hitHead);
             if (headshot)
                 headIconT = 0.7;

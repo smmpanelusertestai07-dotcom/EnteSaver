@@ -12,24 +12,11 @@ import { fileURLToPath } from 'node:url';
 import { describe, test } from 'node:test';
 import { STATEMENT_MAX, checkSql, literal, restoreSql, rowsOf, schemaDiff, wranglerRows } from '../src/restore.js';
 import { backup, kindOf } from '../src/snapshot.js';
-import { MONEY_MIGRATIONS, PAY_MIGRATIONS, backupEnv, cronAt, cronTime, insertRow, rowOf, seed } from './helpers.mjs';
+import { README, backupEnv, cronAt, drillInput, insertRow, masterOf, newDb, plain, rowOf, seed, sunday, textOf, threeRuns } from './helpers.mjs';
 
 const SERVER = new URL('../../', import.meta.url);
-const README = readFileSync(new URL('backup/README.txt', SERVER), 'utf8');
 const TOOL = fileURLToPath(new URL('backup/tools/restore.mjs', SERVER));
-const DAY = 86400000;
-const sunday = (k) => cronTime(2026, 12, 19) + k * 7 * DAY;
 const bytes = (s) => new TextEncoder().encode(s).length;
-const plain = (rows) => rows.map((r) => ({ ...r }));
-
-// A new database as step 2 of the drill makes it.
-function newDb() {
-  const db = new DatabaseSync(':memory:');
-  for (const f of MONEY_MIGRATIONS) db.exec(readFileSync(new URL(`migrations/${f}`, SERVER), 'utf8'));
-  for (const f of PAY_MIGRATIONS) db.exec(readFileSync(new URL(`pay/migrations/${f}`, SERVER), 'utf8'));
-  return db;
-}
-const masterOf = (db) => plain(db.prepare('SELECT type, name, tbl_name, sql FROM sqlite_master').all());
 
 // The count check (restore.check.sql) run as the drill's step 5 runs it: each statement on its own
 // (wrangler prints a result for each; node:sqlite's prepare would run only the first), every row of
@@ -42,48 +29,6 @@ function checkRows(db, sql) {
 // The terms of a compound SELECT in a statement: 1 + its UNION, UNION ALL, INTERSECT and EXCEPT
 // (quoted names and texts left out). D1 refuses a statement with more than 5.
 const termsOf = (s) => 1 + (s.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"/g, '').match(/\b(UNION|INTERSECT|EXCEPT)\b/gi) ?? []).length;
-
-// Every copied table's rows as SQLite's JSON text, in rowid order (no number goes through a double).
-function textOf(db, t) {
-  const cols = db.prepare(`PRAGMA table_info("${t}")`).all().map((c) => `"${c.name}"`);
-  return db.prepare(`SELECT json_array(${cols.join(', ')}) AS j FROM "${t}" ORDER BY rowid`).all().map((r) => r.j);
-}
-function snapshot(sqlite) {
-  const names = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY rowid").all().map((r) => r.name);
-  return Object.fromEntries(names.filter((t) => kindOf(t) !== 'skip').map((t) => [t, textOf(sqlite, t)]));
-}
-
-// The drill's SELECT of run.json (README step 3), as wa-backup's database answers it.
-const DRILL = README.match(/wolf-arena-backup --remote --json --command "([^"]+)" > run\.json/)[1];
-function drillInput(env, n) {
-  const [runs, parts] = DRILL.replaceAll('<N>', String(n)).split('; ').map((sql) => plain(env.BACKUP.db.prepare(sql).all()));
-  return { runs, parts };
-}
-
-// Three Sundays: 30 rows everywhere; 10 more, updates and deletes in FULL tables; 600 ledger rows,
-// a config row of 240 KB (over one statement), a NUL in a text, an integer past 2^53.
-async function threeRuns() {
-  const env = backupEnv();
-  const at = {};
-  seed(env.DB, 0, 30);
-  await cronAt(env, sunday(0));
-  at[1] = snapshot(env.DB.db);
-  seed(env.DB, 30, 10);
-  env.DB.db.exec('UPDATE accounts SET coins = coins + 5 WHERE rowid % 2 = 1');
-  env.DB.db.exec('DELETE FROM match_seats WHERE rowid <= 3');
-  env.DB.db.exec('DELETE FROM pay_orders WHERE rowid = 2');
-  await cronAt(env, sunday(1));
-  at[2] = snapshot(env.DB.db);
-  seed(env.DB, 40, 600, ['ledger']);
-  insertRow(env.DB, 'config', { ...rowOf(env.DB, 'config', 900), v: `${'x'.repeat(120000)}'${'\u{1F600}'.repeat(30000)}` });
-  insertRow(env.DB, 'accounts', { ...rowOf(env.DB, 'accounts', 901), name: 'nul\u0000inside' });
-  env.DB.db.exec('UPDATE accounts SET last_ts = 1152921504606846977 WHERE rowid = 1');
-  await cronAt(env, sunday(2));
-  at[3] = snapshot(env.DB.db);
-  const states = env.BACKUP.db.prepare('SELECT state FROM backup_runs ORDER BY run').all().map((r) => r.state);
-  assert.deepEqual(states, ['ok', 'ok', 'ok']);
-  return { env, at };
-}
 
 describe('restore, the local proof', () => {
   test('each of three weekly runs restores to every copied table as it was at that run (APPEND tables from their chain of runs)', async () => {

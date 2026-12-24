@@ -30,9 +30,9 @@ const MAIN = (part) => `cf_${part}.js`;
 export const NEEDS = Object.freeze(['src', 'match/src', 'relay/src', 'migrations', 'world', 'package.json', 'wrangler.toml', 'match/wrangler.toml', 'relay/wrangler.toml']);
 
 // the tables of a wrangler.toml that this way knows what to do with (what the last four say is said here)
-const TABLES = new Set(['', 'vars', 'd1_databases', 'services', 'durable_objects.bindings', 'triggers', 'migrations', 'observability', 'observability.logs']);
+const TABLES = new Set(['', 'vars', 'd1_databases', 'services', 'durable_objects.bindings', 'durable_objects.code_update_strategy', 'triggers', 'migrations', 'observability', 'observability.logs']);
 /**
- * What a wrangler.toml of the game says: {vars, crons, objects, compatibilityDate}. Anything in it that
+ * What a wrangler.toml of the game says: {vars, crons, objects, update, compatibilityDate}. Anything in it that
  * this way would not give to the Worker is refused, so that a new setting is not simply missing there.
  */
 export function wranglerOf(file) {
@@ -41,7 +41,7 @@ export function wranglerOf(file) {
   all.push(one);
   for (const line of readFileSync(file, 'utf8').split('\n')) {
     const table = /^\s*\[\[?([\w.]+)\]\]?\s*(?:#.*)?$/.exec(line);
-    const pair = /^\s*(\w+)\s*=\s*("[^"]*"|\[[^\]]*\]|true|false)\s*(?:#.*)?$/.exec(line);
+    const pair = /^\s*(\w+)\s*=\s*("[^"]*"|\[[^\]]*\]|true|false|\d+)\s*(?:#.*)?$/.exec(line);
     if (table) all.push((one = { table: table[1] }));
     else if (pair) one[pair[1]] = JSON.parse(pair[2]);
     else if (!/^\s*(?:#.*)?$/.test(line)) throw new Error(`${relative(SERVER, file)}: a line this program cannot read`);
@@ -55,6 +55,7 @@ export function wranglerOf(file) {
   return {
     vars: Object.assign({}, ...of('vars')), crons: of('triggers')[0]?.crons ?? [], compatibilityDate: of('')[0].compatibility_date,
     objects: Object.fromEntries(of('durable_objects.bindings').map((x) => [x.name, x.class_name])),
+    update: of('durable_objects.code_update_strategy')[0] ?? null,       // (how long an object that is busy keeps its code)
   };
 }
 
@@ -148,9 +149,10 @@ export const newKeys = () => ({
 
 /**
  * What one Worker is uploaded with (the API's "metadata"). o: {server, database (its id), origin, gate,
- * keys, share, messages, before, note, marks, without}. keys and gate null: those it has stay, and an upload
- * that finds one of them gone is refused by Cloudflare as a whole. before: what an earlier world used of this
- * day ({day, n, matches}). without: a part that is not there yet (wa-api and the match server name each other).
+ * keys, share, messages, before, gun, note, marks, without}. keys and gate null: those it has stay, and an
+ * upload that finds one of them gone is refused by Cloudflare as a whole. before: what an earlier world used of
+ * this day ({day, n, matches}). gun: the match server's DUEL_GUN (--gun), left out without one. without: a part
+ * that is not there yet (wa-api and the match server name each other).
  */
 export function settingsOf(part, o) {
   const w = wranglerOf(join(o.server, MADE[part].from));
@@ -170,7 +172,7 @@ export function settingsOf(part, o) {
       ...vars, MATCH_CF_URL: MATCH_NODE_URL, WORLD_CRONS: JSON.stringify(w.crons), WORLD_SHARE: String(o.share), WORLD_MESSAGES: String(o.messages),
       ...(o.before ? { WORLD_BEFORE: JSON.stringify(o.before) } : {}),
     })],
-    match: () => [db, ...service('API', 'api'), day, ...Object.entries(w.objects).map(([k, c]) => own(k, c))],
+    match: () => [db, ...service('API', 'api'), day, ...Object.entries(w.objects).map(([k, c]) => own(k, c)), ...(o.gun ? text({ DUEL_GUN: o.gun }) : [])],
     relay: () => [db, day, ...Object.entries(w.objects).map(([k, c]) => own(k, c))],
     front: () => [...service('API', 'api'), ...service('RELAY', 'relay'), ...service('MATCH', 'match'), day],
   }[part]();
@@ -180,6 +182,7 @@ export function settingsOf(part, o) {
     compatibility_date: w.compatibilityDate,
     bindings: [...bindings, ...SECRETS[part].map(secret)],
     ...(classes.length ? { exports: Object.fromEntries(classes.map((c) => [c, { type: 'durable-object', storage: 'sqlite' }])) } : {}),
+    ...(w.update && part !== 'front' ? { code_update_strategy: w.update } : {}),
     observability: { enabled: false },       // (the account's logs of a day are for the live game)
     tags: [MARK, ...(o.marks ?? [])],
     annotations: { 'workers/message': o.note },

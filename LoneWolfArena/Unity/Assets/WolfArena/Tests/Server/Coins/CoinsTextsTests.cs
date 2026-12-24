@@ -111,7 +111,7 @@ namespace WolfArena.Server.Tests
             Assert.That(CoinsTexts.OfflineNote(api), Is.EqualTo("THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE: ITS COINS ARE THERE NOW.\n"
                 + "NOT YOU? DELETE NOTHING HERE. WRITE TO THE ADDRESS ON OUR WEBSITE TODAY, WITH YOUR PLAYER ID (SETTINGS, ACCOUNT).\n"
                 + "WAS IT YOU? DELETE MY DATA, ON THE SAME PAGE, STARTS NEW HERE."));
-            Assert.That(CoinsTexts.OfflineNote(api), Does.Contain("WRITE TO " + CoinsTexts.CONTACT + " TODAY"), "the address stands in one place");
+            Assert.That(CoinsTexts.OfflineNote(api), Does.Contain("WRITE TO " + CoinsTexts.WRITE_TO + " TODAY"), "the address stands in one place");
             Assert.That(api.KeptRecovery(api.Cloud.MyId), Is.EqualTo(""), "nothing to write down: that code works no more");
             Assert.That(CoinsTexts.WaitingCode(api), Is.False, "nor a dot on the coin pill");
             http.Answer(403, new GDict { ["ok"] = false, ["err"] = "blocked" });
@@ -248,13 +248,13 @@ namespace WolfArena.Server.Tests
             Assert.That(CoinsTexts.BuyFirstLine(-1, 0) + CoinsTexts.BuyFirstLine(10, -1), Is.EqualTo(""), "not known yet: the server says then");
             Assert.That(CoinsTexts.WithdrawHow(0), Is.EqualTo(CoinsTexts.WITHDRAW_HOW), "no such rule: as Godot's");
             Assert.That(CoinsTexts.WithdrawHow(10), Does.StartWith("Only diamonds (prizes of paid matches) can be withdrawn, not coins. "
-                + "To withdraw, you must have bought coins for at least ₹10 in all. The game's operator checks each request"));
+                + "To withdraw, you must have bought coins for at least ₹10 in all. We check each request"));
             Assert.That(CoinsTexts.WithdrawHow(-1), Does.StartWith("Only diamonds (prizes of paid matches) can be withdrawn, not coins. "
-                + "To withdraw, you must have bought coins before. The game's operator checks each request"), "a server that has not said how much");
+                + "To withdraw, you must have bought coins before. We check each request"), "a server that has not said how much");
             Assert.That(CoinsTexts.WithdrawHow(10).Replace(" To withdraw, you must have bought coins for at least ₹10 in all.", ""), Is.EqualTo(CoinsTexts.WITHDRAW_HOW), "the rest as it was");
             Assert.That(CoinsTexts.WithdrawAsk(100), Is.EqualTo("WITHDRAW 100 DIAMONDS?"));
             Assert.That(CoinsTexts.WithdrawAskText(100, "name@bank"),
-                Is.EqualTo("₹100 to name@bank. The game's operator checks your request and pays it by hand; its state shows in TRANSACTIONS."));
+                Is.EqualTo("₹100 to name@bank. We check your request and pay it by hand within 7 days; its state shows in TRANSACTIONS."));
             Assert.That(CoinsTexts.WithdrawRate(100), Is.EqualTo("100 DIAMONDS = ₹100"));
             Assert.That(CoinsTexts.WithdrawAmountText(200), Is.EqualTo("200 DIAMONDS  =  ₹200"));
             Assert.That(ServerApi.UPI_ERR_TEXT, Is.EqualTo("CHECK UPI ID"));

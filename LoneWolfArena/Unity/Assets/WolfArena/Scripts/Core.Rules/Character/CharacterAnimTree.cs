@@ -41,6 +41,10 @@ namespace WolfArena.Core.Rules.Character
             "reload", "throw", "pump", "swap", "punch_r", "punch_l", "hit_react",
         };
 
+        /// The clip a node plays in the app: Godot's, but for the carry's arms, which are the aim's here: both hands round the
+        /// gun and the fingers closed on it under every gait (CharacterModel.Moves.cs bends them to where the gun is).
+        public static string Played(int clip) => clip == CarryA || clip == CarryB ? ClipNames[Idle] : ClipNames[clip];
+
         /// character_model.gd LOOP_ANIMS: these loop (LOOP_LINEAR); every other clip plays once and holds its end.
         public static readonly string[] LoopAnims =
         {
@@ -146,7 +150,7 @@ namespace WolfArena.Core.Rules.Character
         public double CrouchScale = 1.0;  // parameters/crouch_ts/scale
         public double ProneScale = 1.0;   // parameters/prone_ts/scale
         public double SprintScale = 1.0;  // parameters/sprint_ts/scale
-        /// parameters/<action>_ts/scale of the upper-body one-shots (by shot; the landing and the stand-up have none).
+        /// parameters/<action>_ts/scale of the one-shots (by shot; the Godot game's landing and stand-up have none).
         public readonly double[] ShotScale = { 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 };
 
         // ---------------------------------------------------------------- state
@@ -372,7 +376,7 @@ namespace WolfArena.Core.Rules.Character
             double mainDelta = Frozen(main, mainSeek) ? 0.0 : d;
             // the shot: weight `blend` (CMP_EPSILON at 0, so its first key counts), FILTER_PASS, sync
             float sw = IsZero(b) ? (float)GMath.CMP_EPSILON : b;
-            double scale = layer == LayerBase ? 1.0 : ShotScale[s];
+            double scale = ShotScale[s];
             if (doStart)
                 Leaf(clip, d, true, 0.0);
             else if (seek)

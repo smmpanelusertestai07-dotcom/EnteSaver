@@ -209,7 +209,7 @@ namespace WolfArena.UI.Tests
                     window.Show(login);
                     UiLayout.SetVisible(login.Fade, false);     // (the cut in from black is over)
                     Page("LOGIN", window, look, () => login);
-                    foreach (var paper in new (string, List<(string title, string text)>)[] { ("TERMS OF USE", Login.TermsSections()), ("PRIVACY NOTICE", Login.PrivacySections()) })
+                    foreach (var paper in new (string, List<(string title, string text)>)[] { ("TERMS OF USE", Login.TermsSections()), ("PRIVACY POLICY", Login.PrivacySections()) })
                         Page("LOGIN " + paper.Item1, window, look, () =>
                         {
                             login.OpenDoc(paper.Item1, paper.Item2);
@@ -1023,7 +1023,10 @@ namespace WolfArena.UI.Tests
                 At("ROOM of a player", () => screen.Open("room"));
                 link.InRoomNow = false;
                 link.JoinState = "wrong";
+                At("ROOM, the room has a password", () => screen.Open("room"));
+                link.Locked = true;
                 At("ROOM, the join ended", () => screen.Open("room"));
+                link.Locked = false;
                 link.JoinState = "asking";
                 link.Quiet = true;
                 At("ROOM, nobody answers the join", () => screen.Open("room"));

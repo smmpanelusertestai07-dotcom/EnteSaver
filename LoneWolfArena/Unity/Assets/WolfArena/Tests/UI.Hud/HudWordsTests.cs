@@ -330,6 +330,32 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         [Test]
+        public void AMatchThatWaitsForItsPlayersSaysWhomAndCountsNothing([Values(false, true)] bool squad)
+        {
+            Begin(squad, 0);
+            string note = squad ? "WAITING FOR THE OTHER PLAYERS..." : "WAITING FOR " + THEIRS + "...";
+            side.Arena.PrepLeftNow = 0f;                         // (online: the room has no clock before its players are there)
+            side.Arena.PickNoteNow = note;
+            Wait(0.1);
+            Clear("the wait for the players", false, note);
+            Assert.That(words.Exists(w => w.Text == "PREPARE"), Is.False, "no seconds yet");
+            Assert.That(words.Exists(w => w.Text == (squad ? "BLUE: " : "   VS   ")), Is.False, "nor who against whom: nobody else is there");
+            side.Arena.PhaseNow = 3;                             // (said before: the prep itself says nothing more)
+            side.Hud.ShowCenter(MINE + " LEFT", 1f, Color.white, 64);
+            side.Arena.PhaseNow = 0;
+            Wait(0.1);
+            Look(Shapes[0]);
+            Assert.That(words.Exists(w => w.Text == note), Is.False, "one thing in the middle at a time");
+            Wait(2.0);
+            Look(Shapes[0]);
+            Assert.That(words.Exists(w => w.Text == note), Is.True, "and then again");
+            side.Arena.PickNoteNow = "";
+            Wait(0.1);
+            Look(Shapes[0]);
+            Assert.That(words.Exists(w => w.Text == note), Is.False, "nobody to wait for");
+        }
+
+        [Test]
         public void TheFirstRoundsBandAndItsTipsStandClear([Values(false, true)] bool squad)
         {
             Begin(squad, 1);

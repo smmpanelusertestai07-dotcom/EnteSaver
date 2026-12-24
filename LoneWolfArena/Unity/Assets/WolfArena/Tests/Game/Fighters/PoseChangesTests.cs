@@ -1,0 +1,307 @@
+// A pose never jumps: every change of what a fighter does (a shot, a hit, a throw, a heal, another gun, crouching, lying down,
+// getting up), on the real rig (Resources/Art/character) at 60 pictures a second. No picture moves a hand, the gun, a knee or
+// the head farther than a man can, no change is over in a picture or two, no foot and no knee is in the floor, and the gun is
+// always there: in the hands, in the left hand while the right one throws, on the back or at the hip. In the Godot game's
+// clips a gun change moved a hand 59 cm and the gun 43 cm in one picture, a hit threw the left hand 35 cm off the gun, and a
+// man lying down had his feet 42 cm in the floor (Tools/ported_from/body.txt).
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using NUnit.Framework;
+using UnityEngine;
+using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
+using WolfArena.Core.Rules.Motion;
+using Object = UnityEngine.Object;
+
+namespace WolfArena.Game.Tests
+{
+    public sealed class PoseChangesTests
+    {
+        const double Dt = 1.0 / 60.0;
+        const float Run = (float)FighterMotion.RUN_SPEED;
+
+        static readonly string[] Joints =
+        {
+            "hand_l", "hand_r", "lowerarm_l", "lowerarm_r", "head", "pelvis", "calf_l", "calf_r", "foot_l", "foot_r", "ball_l", "ball_r",
+        };
+
+        GameObject parent;
+        CharacterModel m;
+        Func<double> clock;
+        static double starts;
+        double now;
+        Vector3 speed, want;
+        Stance stance;
+        bool aiming;
+        Transform[] joints;
+
+        [SetUp]
+        public void MakeTheBody()
+        {
+            clock = FighterBase.Clock;
+            now = starts += 100.0;                          // (the shots of the test before are long past)
+            FighterBase.Clock = () => now;
+            parent = new GameObject(nameof(PoseChangesTests));
+            m = Body(parent);
+            joints = Array.ConvertAll(Joints, m.Bone);
+            speed = want = Vector3.zero;
+            stance = Stance.Stand;
+            aiming = false;
+        }
+
+        static CharacterModel Body(GameObject at)
+        {
+            CharacterModel body = CharacterModel.Create(at.transform, "default");
+            Assert.That(body, Is.Not.Null, "the character model (Resources/Art/character)");
+            return body;
+        }
+
+        [TearDown]
+        public void RemoveIt()
+        {
+            m.ReleaseGraph();
+            Object.DestroyImmediate(parent);
+            FighterBase.Clock = clock;
+        }
+
+        void Frame()
+        {
+            now += Dt;
+            speed = Vector3.MoveTowards(speed, want, 38f * (float)Dt);
+            parent.transform.position += speed * (float)Dt;
+            m.Tick(new GVec2(speed.x, speed.z), stance, true, false, aiming, Dt);
+            m.SetAim(0f, Vector3.forward);
+            m.Animate((float)Dt);
+            m.EvaluateGraph();
+            m.UpdateSkeleton();
+        }
+
+        void Frames(double seconds)
+        {
+            for (int i = (int)Math.Round(seconds / Dt); i > 0; i--)
+                Frame();
+        }
+
+        sealed class Change
+        {
+            public string Name;
+            public Action<PoseChangesTests> Before, Go;
+            public float Head = 1f, Knee = 4f, Hand = 18f;      // cm in one picture, at most
+            public double Takes = 0.08;                         // s, at least
+            public bool Gun = true;                             // a gun in the hands before and after
+        }
+
+        static readonly Change[] Changes =
+        {
+            new Change { Name = "a shot", Go = t => t.m.RaiseGun() },
+            new Change { Name = "a hit", Go = t => t.m.PlayHit(), Head = 4f, Hand = 4f },
+            new Change { Name = "a hit while he aims", Before = t => t.aiming = true, Go = t => t.m.PlayHit(), Head = 4f, Hand = 4f },
+            new Change { Name = "a throw", Go = t => t.m.PlayThrow(), Head = 3f },
+            new Change { Name = "a throw while he aims", Before = t => t.aiming = true, Go = t => t.m.PlayThrow(), Head = 3f },
+            new Change { Name = "a heal", Go = t => t.m.PlayHeal(true) },
+            new Change { Name = "a heal's end", Before = t => t.m.PlayHeal(true), Go = t => t.m.PlayHeal(false) },
+            new Change { Name = "a shot after a heal", Before = t => t.m.PlayHeal(true), Hand = 19f, Go = t => { t.m.PlayHeal(false); t.m.RaiseGun(); } },
+            new Change { Name = "the sidearm", Go = t => t.m.PlaySwap("weapon_sidearm", 0.15f), Takes = 0.25 },
+            new Change { Name = "the gun again", Before = t => t.m.PlaySwap("weapon_sidearm", 0.15f), Go = t => t.m.PlaySwap(t.gun, 0.35f), Takes = 0.25 },
+            new Change { Name = "the fists", Go = t => t.m.PlaySwap("", 0.2f), Takes = 0.2, Gun = false },
+            new Change { Name = "from the fists", Before = t => t.m.PlaySwap("", 0.2f), Go = t => t.m.PlaySwap(t.gun, 0.35f), Takes = 0.2 },
+            new Change { Name = "a reload", Go = t => t.m.PlayReload(2.4f) },
+            new Change { Name = "crouching", Go = t => t.stance = Stance.Crouch, Head = 6f, Knee = 6f },
+            new Change { Name = "up from the crouch", Before = t => t.stance = Stance.Crouch, Go = t => t.stance = Stance.Stand, Head = 6f, Knee = 6f },
+            new Change { Name = "lying down", Go = t => t.stance = Stance.Prone, Head = 11f, Knee = 13f, Takes = 0.25 },
+            new Change { Name = "getting up", Before = t => t.stance = Stance.Prone, Go = t => t.stance = Stance.Stand, Head = 11f, Knee = 22f, Takes = 0.4 },
+            new Change { Name = "from lying to the crouch", Before = t => t.stance = Stance.Prone, Go = t => t.stance = Stance.Crouch, Head = 11f, Knee = 15f, Takes = 0.25 },
+            new Change { Name = "from the crouch to the floor", Before = t => t.stance = Stance.Crouch, Go = t => t.stance = Stance.Prone, Head = 11f, Knee = 13f, Takes = 0.25 },
+            new Change { Name = "lying down at a run", Before = t => t.want = new Vector3(0f, 0f, Run), Head = 12f, Knee = 16f, Takes = 0.25,
+                Go = t => { t.stance = Stance.Prone; t.want = new Vector3(0f, 0f, 0.7f); } },
+            new Change { Name = "getting up into a run", Before = t => t.stance = Stance.Prone, Head = 12.5f, Knee = 18f, Takes = 0.25,
+                Go = t => { t.stance = Stance.Stand; t.want = new Vector3(0f, 0f, Run); } },
+        };
+
+        string gun;
+
+        static IEnumerable<TestCaseData> ChangesAndGuns()
+        {
+            foreach (Change c in Changes)
+                foreach (string gun in new[] { "weapon_ar", "weapon_sniper", "weapon_pistol" })
+                    yield return new TestCaseData(c.Name, gun);
+        }
+
+        [TestCaseSource(nameof(ChangesAndGuns))]
+        public void NoPictureJumps(string change, string weapon)
+        {
+            gun = weapon;
+            m.SetLoadout(gun);
+            Change c = Array.Find(Changes, x => x.Name == change);
+            c.Before?.Invoke(this);
+            Frames(2.0);
+            c.Go(this);
+            var was = new Vector3[Joints.Length];
+            var most = new float[Joints.Length];
+            float gunMost = 0f, gunTurn = 0f, low = 9f;
+            Vector3 gunWas = default;
+            Quaternion turnWas = Quaternion.identity;
+            Transform gunOf = null;
+            double last = 0.0;
+            for (int i = 0; i <= 84; i++)
+            {
+                Vector3 at = parent.transform.position;
+                float moved = 0f;
+                for (int j = 0; j < Joints.Length; j++)
+                {
+                    Vector3 p = joints[j].position - at;
+                    low = Mathf.Min(low, p.y * 100f);
+                    if (i > 0)
+                    {
+                        float d = Vector3.Distance(p, was[j]) * 100f;
+                        most[j] = Mathf.Max(most[j], d);
+                        if (j < 6)
+                            moved = Mathf.Max(moved, d);
+                    }
+                    was[j] = p;
+                }
+                if (moved > 0.35f)
+                    last = i * Dt;
+                Transform w = m.Weapon;
+                if (c.Gun && i > 0)
+                    Assert.That(w != null && w.gameObject.activeSelf, Is.True, change + ": the gun is there, " + i + " pictures in");
+                if (i > 1 && w != null && w == gunOf)
+                {
+                    gunMost = Mathf.Max(gunMost, Vector3.Distance(w.position - at, gunWas) * 100f);
+                    gunTurn = Mathf.Max(gunTurn, Quaternion.Angle(w.rotation, turnWas));
+                }
+                gunOf = i > 0 ? w : null;
+                if (w != null)
+                {
+                    gunWas = w.position - at;
+                    turnWas = w.rotation;
+                }
+                Frame();
+            }
+            string said = string.Format(CultureInfo.InvariantCulture,
+                "hands {0:F1} {1:F1} cm, elbows {2:F1} {3:F1}, head {4:F1}, hips {5:F1}, knees {6:F1} {7:F1}, the gun {8:F1} and {9:F0} degrees in one picture; {10:F0} ms; the lowest joint {11:F1} cm",
+                most[0], most[1], most[2], most[3], most[4], most[5], most[6], most[7], gunMost, gunTurn, last * 1000.0, low);
+            Debug.Log("WolfArena test: POSES " + change + " (" + weapon + "): " + said);
+            for (int j = 0; j < Joints.Length; j++)
+            {
+                float limit = j < 4 ? c.Hand : j < 6 ? c.Head : j < 8 ? c.Knee : float.MaxValue;
+                Assert.That(most[j], Is.LessThan(limit), change + ": cm " + Joints[j] + " moves in one picture. " + said);
+            }
+            Assert.That(gunMost, Is.LessThan(change == "a shot after a heal" ? 22f : c.Hand), change + ": cm the gun moves in one picture. " + said);
+            Assert.That(gunTurn, Is.LessThan(37f), change + ": degrees the gun turns in one picture. " + said);
+            Assert.That(last, Is.GreaterThanOrEqualTo(c.Takes - 1e-6), change + ": s it takes");
+            Assert.That(low, Is.GreaterThan(-0.5f), change + ": cm the lowest joint is over the floor");
+        }
+
+        [Test]
+        public void InAHealTheGunIsOnTheBackAndTheRightHandAtTheKit([Values("weapon_ar", "weapon_sniper", "weapon_groza")] string weapon)
+        {
+            m.SetLoadout(weapon);
+            Frames(2.0);
+            m.PlayHeal(true);
+            Frames(0.6);
+            for (int i = 0; i < 90; i++)
+            {
+                Frame();
+                Vector3 back = m.Bone("spine_03").position;
+                Assert.That(m.Weapon.position.z - back.z, Is.InRange(-0.30f, -0.08f), "behind the chest");
+                Assert.That(Mathf.Abs(m.Weapon.position.x - back.x), Is.LessThan(0.2f));
+                Assert.That(m.Weapon.TransformPoint(m.MuzzleLocal).y, Is.GreaterThan(back.y + 0.05f), "the muzzle up");
+                Assert.That(m.KitShown, Is.True);
+                Assert.That(Vector3.Distance(m.Bone("hand_r").position, m.Bone("hand_l").position), Is.LessThan(0.32f), "both hands at the kit");
+            }
+        }
+
+        [Test]
+        public void WhileHeThrowsTheLeftHandHoldsTheGunBeforeTheChest([Values("weapon_ar", "weapon_sniper", "weapon_pistol", "weapon_m1917")] string weapon)
+        {
+            m.SetLoadout(weapon);
+            Frames(2.0);
+            m.PlayThrow();
+            Frames(0.2);
+            for (int i = 0; i < 24; i++)
+            {
+                Frame();
+                Assert.That(m.HoldErrorLeft, Is.LessThan(0.015f), "the left palm on it");
+                Assert.That(m.Weapon.position.z - m.Bone("spine_03").position.z, Is.GreaterThan(0.05f), "before him");
+                Assert.That(m.Weapon.position.y, Is.GreaterThan(m.Bone("pelvis").position.y - 0.05f), "not under his hips");
+            }
+        }
+
+        [Test]
+        public void AGunChangeGoesByTheBackAndTheHip()
+        {
+            m.SetLoadout("weapon_ar");
+            Frames(2.0);
+            m.PlaySwap("weapon_sidearm", 0.3f);
+            bool back = false, hip = false;
+            for (int i = 0; i < 30; i++)
+            {
+                Frame();
+                Vector3 off = m.Weapon.position - m.Bone("spine_03").position;
+                if (m.WeaponId == "weapon_ar")
+                    back |= off.z < -0.08f;
+                else
+                    hip |= (m.Weapon.position - m.Bone("pelvis").position).x > 0.15f && Mathf.Abs(m.Weapon.position.y - m.Bone("pelvis").position.y) < 0.15f;
+                Assert.That(m.HoldErrorRight, Is.LessThan(0.02f), "the firing hand on the one it has");
+            }
+            Assert.That(back, Is.True, "the rifle goes to the back");
+            Assert.That(hip, Is.True, "the handgun comes from the hip");
+            Assert.That(m.WeaponId, Is.EqualTo("weapon_sidearm"));
+            Assert.That(m.HolsterShown, Is.True, "the round's gun is on the back");
+            Frames(0.5);
+            Vector3 rests = m.Holster.position - m.Bone("spine_03").position;
+            Assert.That(rests.z, Is.InRange(-0.30f, -0.08f), "it lies on the back");
+        }
+
+        /// <summary>He gives way to the shot that hits him: from before him, from behind, from a side; nobody seen: to his front.</summary>
+        [TestCase(0f, 12f, 0f, -1f)]
+        [TestCase(0f, -12f, 0f, 1f)]
+        [TestCase(12f, 0f, -1f, 0f)]
+        [TestCase(-9f, 9f, 0.7071f, -0.7071f)]
+        [TestCase(0f, 0f, 0f, -1f)]
+        public void AHitTurnsHimAwayFromTheShot(float fromRight, float fromAhead, float right, float ahead)
+        {
+            m.SetLoadout("weapon_ar");
+            Frames(2.0);
+            Vector3 still = m.Bone("spine_03").position - m.Bone("pelvis").position;
+            Quaternion chest = m.Bone("spine_03").rotation;
+            var other = new GameObject("Shooter");
+            CharacterModel shooter = Body(other);
+            try
+            {
+                if (fromRight != 0f || fromAhead != 0f)
+                {
+                    other.transform.position = new Vector3(fromRight, 0f, fromAhead);
+                    shooter.SetAim(0f, -other.transform.position.normalized);
+                    shooter.OnFire();
+                }
+                m.PlayHit();
+                float most = 0f;
+                Vector3 way = Vector3.zero;
+                for (int i = 0; i < 20; i++)
+                {
+                    Frame();
+                    Vector3 trunk = m.Bone("spine_03").position - m.Bone("pelvis").position;
+                    float deg = Quaternion.Angle(chest, m.Bone("spine_03").rotation);
+                    if (deg > most)
+                    {
+                        most = deg;
+                        way = trunk - still;
+                    }
+                    Assert.That(m.HoldErrorLeft, Is.LessThan(0.015f), "both hands on the gun");
+                    Assert.That(m.HoldErrorRight, Is.LessThan(0.015f));
+                }
+                Assert.That(most, Is.InRange(5f, 9f), "degrees his chest gives");
+                way.y = 0f;
+                Assert.That(Vector3.Dot(way.normalized, new Vector3(right, 0f, ahead)), Is.GreaterThan(0.9f), "away from the shot");
+            }
+            finally
+            {
+                shooter.ReleaseGraph();
+                Object.DestroyImmediate(other);
+            }
+        }
+    }
+}

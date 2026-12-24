@@ -556,6 +556,42 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void TheNumberOnFriendsCountsTheRequestsThatWaitForAnAnswer()
+        {
+            var friendsButton = new VisualElement { name = "FriendsButton" };
+            root.Add(friendsButton);
+            string anna = Id("anna"), pike = Id("pike");
+            kit.Link.Asks(anna, "ANNA");             // (it came in a match, or while the app was closed: no lobby heard of it)
+            social.Process(0.6);
+            var badge = friendsButton.Q<Label>("UnreadBadge");
+            Assert.That(badge.text, Is.EqualTo("1"));
+            Assert.That(UiLayout.IsVisible(badge), Is.True);
+            Assert.That(dialogs.Modal, Is.Null);
+
+            dialogs.Confirm("A QUESTION", "Waiting for its answer", "OK", null);
+            kit.Link.Asks(pike, "PIKE");             // over an open window there is only a short notice
+            kit.Link.FireFriends();
+            kit.Link.UnreadBy[Id("carl")] = 3;
+            social.Process(0.6);
+            Assert.That(badge.text, Is.EqualTo("5"), "two requests and three messages");
+            kit.Link.UnreadBy.Clear();
+            Tap("ConfirmCancel");
+
+            kit.Link.AnswerFriend(anna, true);
+            social.Process(0.6);
+            Assert.That(badge.text, Is.EqualTo("1"));
+            kit.Game.Settings["friend_requests"] = false;
+            social.Process(0.6);
+            Assert.That(UiLayout.IsVisible(badge), Is.False, "FRIEND REQUESTS off: none is shown and none is counted");
+            kit.Game.Settings["friend_requests"] = true;
+            social.Process(0.6);
+            Assert.That(UiLayout.IsVisible(badge), Is.True);
+            kit.Link.AnswerFriend(pike, false);
+            social.Process(0.6);
+            Assert.That(UiLayout.IsVisible(badge), Is.False, "all answered");
+        }
+
+        [Test]
         public void OtherPages_AreOtherLanes_AndTheExitCallsOffAChallenge()
         {
             kit.Env.Calls.Clear();                // (the lobby's ready: the TEAM box's size, SocialTeam.OnGroupChanged)

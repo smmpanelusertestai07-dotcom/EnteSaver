@@ -535,6 +535,47 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(arena.FighterAt(0).Away, Is.False, "never the player's own");
         }
 
+        [Test]
+        public void WhoIsNotInTheRoomYetIsWaitedForAndNotCalledAway()
+        {
+            Duo(foe1: 0);
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Assert.That(arena.FighterAt(2).Away, Is.False, "he never was there: no RECONNECTING...");
+            Assert.That(arena.PickNote, Is.EqualTo("WAITING FOR THE OTHER PLAYERS..."));
+            Round(MatchPhase.Prep, 1, 0, 600);
+            Assert.That(arena.FighterAt(2).Away, Is.True, "the room has his name: he was in, and his line dropped");
+            Assert.That(arena.PickNote, Is.EqualTo(OnlineArenaView.TEAM_PICK_NOTE));
+        }
+
+        /// A team's match begins without a player who takes too long. The room has a place for him, and no name before he is in.
+        [Test]
+        public void WhoNeverCameDoesNotReconnect()
+        {
+            Welcome(MatchMode.Duo);
+            FirstFoe("", 0);
+            Round(MatchPhase.Prep, 1, 0, 600);
+            Assert.That(arena.FighterAt(2).Away, Is.False, "nobody has been there: no RECONNECTING...");
+            FirstFoe("FOE1", On);
+            Assert.That(arena.FighterAt(2).Away, Is.False, "in after all");
+            FirstFoe("FOE1", 0);
+            Assert.That(arena.FighterAt(2).Away, Is.True, "his line dropped");
+        }
+
+        [Test]
+        public void WhoComesLastIntoATeamsMatchReadsNoWaiting()
+        {
+            const int ready = On | RosterFlags.Ready;
+            Welcome(MatchMode.Duo);
+            RosterOf((0, 0, "WOLF", On), (1, 0, "MATE", ready), (2, 1, "FOE1", RosterFlags.Left), (3, 1, "FOE2", ready));
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Assert.That(arena.PickNote, Is.EqualTo(""), "everybody else is in and ready, or has left");
+            RosterOf((0, 0, "WOLF", On), (1, 0, "MATE", ready), (2, 1, "FOE1", RosterFlags.Left), (3, 1, "FOE2", On));
+            Assert.That(arena.PickNote, Is.EqualTo("WAITING FOR THE OTHER PLAYERS..."), "FOE2's phone still loads");
+        }
+
+        void FirstFoe(string name, int flags) =>
+            RosterOf((0, 0, "WOLF", On), (1, 0, "MATE", On), (2, 1, name, flags), (3, 1, "FOE2", On));
+
         // ------------------------------------------------------------------ the revive
 
         [Test]

@@ -49,3 +49,6 @@ BuildKeys.Release.cs*
 /Assets/WolfArena/Resources/LiveTestAccounts.txt*
 # The test-world build's address (ReleaseMode.AddressAsset, BuildInfo.TestWorldResource), a secret: the same way.
 /Assets/WolfArena/Resources/TestWorldAddress.txt*
+# The name of the grievance officer, a person's (ReleaseMode.OfficerAsset, Login.OFFICER_RESOURCE), which a release
+# alone carries: the same way.
+/Assets/WolfArena/Resources/LegalOfficer.txt*

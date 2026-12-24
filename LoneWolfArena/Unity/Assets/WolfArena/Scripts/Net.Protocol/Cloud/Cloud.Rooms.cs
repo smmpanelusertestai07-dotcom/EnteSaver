@@ -419,8 +419,8 @@ namespace WolfArena.Net.Protocol
             }
         }
 
-        /// cloud.gd _room_team: this phone's team in its room now (0 BLUE, 1 ORANGE; -1 none): the results of the
-        /// room's match name the sides as the room's page did (ResultsScreen.room_sides).
+        /// cloud.gd _room_team: this phone's team in its room now (0 BLUE, 1 ORANGE; -1 none), kept for after the room's match
+        /// (Godot's results named the sides by it, room_sides; these have every online match's names: ported_from/gap_rematch.txt).
         long RoomTeam()
         {
             foreach (object o in GroupList())

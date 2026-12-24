@@ -91,6 +91,8 @@ namespace WolfArena.UI.Tests
         public bool RequestsAllowed() => Allowed && GV.Truthy(game.Settings.Get("friend_requests", true));
         public bool FriendChangesKept() => Kept;
         public string WaitingFor() => Waiting;
+        public bool Accepted;
+        public bool ChallengeAccepted() => Accepted;
 
         public bool Invite(string id)
         {

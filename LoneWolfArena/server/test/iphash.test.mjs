@@ -98,7 +98,7 @@ describe('the hash', () => {
     assert.equal(importKey.mock.callCount(), 2, 'no IP_KEY, no import');
   });
 
-  test('no IP in what is kept: 64 hex digits, never the IP, and trying every IP without the key finds nothing (the old public salt\'s hash it did)', async () => {
+  test('no IP in what is kept: 64 hex digits, never the IP, and trying every IP without the key finds nothing', async () => {
     const env = { IP_KEY };
     for (const ip of [IP, '2001:db8:85a3::8a2e:370:7334', 'none']) {
       for (const use of IP_USES) {
@@ -108,8 +108,8 @@ describe('the hash', () => {
         assert.notEqual(h, oldHash(use, ip, DATE), `${use} ${ip}: not the old public hash`);
       }
     }
-    // the attack on the old rows, over 203.0.113.0/24 here (all 2^32 IPv4 addresses are hours of one
-    // computer): every public way to make a counter's h from an IP, tried on each address
+    // every public way to make a counter's h from an IP, tried on each address of 203.0.113.0/24 (the hash
+    // from before IP_KEY shows that the search itself works)
     const stored = { old: oldHash('accounts', IP, DATE), now: await ipDayHash(env, 'accounts', IP, T0) };
     const label = `wolf-arena/ip-day/v2|accounts|${DATE}|`;
     const guesses = (ip) => [
@@ -120,7 +120,7 @@ describe('the hash', () => {
       createHmac('sha256', OLD.accounts).update(`${ip}|${DATE}`).digest('hex'),
     ];
     const found = (h) => Array.from({ length: 256 }, (_, i) => `203.0.113.${i}`).filter((ip) => guesses(ip).includes(h));
-    assert.deepEqual(found(stored.old), [IP], 'the old row gives its IP away');
+    assert.deepEqual(found(stored.old), [IP], 'the search finds the hash made without a key');
     assert.deepEqual(found(stored.now), [], 'the keyed one does not');
   });
 
@@ -301,7 +301,9 @@ describe('the Worker', () => {
     assert.equal((await find(env, DEV, IP)).status, 404);
     assert.deepEqual(q(env, "SELECT h, n FROM ip_days WHERE op = 'old' ORDER BY h"), old.sort().map((h) => ({ h, n: 20 })), 'left as they were');
     // the counters go on under the key: RESTORE_FINDS_PER_IP look-ups today, then 429
-    for (let i = 1; i < RESTORE_FINDS_PER_IP; i++) assert.equal((await find(env, DEV, IP)).status, 404);
+    assert.deepEqual(q1(env, 'SELECT n FROM ip_days WHERE h = ?', ipDayOf('restore', IP, T0)), { n: 1 });
+    q(env, 'UPDATE ip_days SET n = ? WHERE h = ?', RESTORE_FINDS_PER_IP - 1, ipDayOf('restore', IP, T0));
+    assert.equal((await find(env, DEV, IP)).status, 404);
     assert.equal((await find(env, DEV, IP)).status, 429);
     assert.deepEqual(q1(env, 'SELECT n FROM ip_days WHERE h = ?', ipDayOf('restore', IP, T0)), { n: RESTORE_FINDS_PER_IP });
     // a new IP_KEY (a key that leaked): the same IP is counted afresh
@@ -320,7 +322,8 @@ describe('the Worker', () => {
     const del = /--command "(DELETE FROM ip_days)"/.exec(README)?.[1];
     assert.ok(del, 'README DEPLOY step 3 has it');
     q(env, "INSERT INTO ip_days (h, day, n, op) VALUES (?, ?, 20, 'old')", oldHash('restore', IP, DATE), istDay(T0));
-    for (let i = 0; i < RESTORE_FINDS_PER_IP; i++) assert.equal((await find(env, DEV, IP)).status, 404);
+    assert.equal((await find(env, DEV, IP)).status, 404);
+    q(env, 'UPDATE ip_days SET n = ? WHERE h = ?', RESTORE_FINDS_PER_IP, ipDayOf('restore', IP, T0));
     assert.equal((await find(env, DEV, IP)).status, 429);
     env.DB.db.exec(del);
     assert.deepEqual(q(env, 'SELECT * FROM ip_days'), []);

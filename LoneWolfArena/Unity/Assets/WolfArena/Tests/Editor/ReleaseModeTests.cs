@@ -56,7 +56,11 @@ namespace WolfArena.EditorTools.Tests
 
         static string Text(int code) => code.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-        static ReleaseMode.Plan Release(string code = null, string name = Name) => ReleaseMode.Decide(true, false, false, false, code ?? Code, name);
+        // (its two texts are finished, as far as these tests go: TheReleaseNeedsItsTextsAndItsOfficer has the rest)
+        const string Officer = "Asha Example";
+
+        static ReleaseMode.Plan Release(string code = null, string name = Name) => ReleaseMode.Decide(true, false, false, false, code ?? Code, name,
+            officer: Officer, papersFault: _ => "");
 
         const string A = "0123456789abcdef0123456789abcdef";
         const string B = "fedcba9876543210fedcba9876543210";
@@ -431,6 +435,80 @@ namespace WolfArena.EditorTools.Tests
                         File.Delete(path);
                 }
             }
+        }
+
+        [Test]
+        public void TheReleaseNeedsItsTextsAndItsOfficer()
+        {
+            ReleaseMode.Plan Asked(string who, Func<string, string> fault) => ReleaseMode.Decide(true, false, false, false, Code, Name, officer: who, papersFault: fault);
+            Assert.That(Asked(Officer, _ => "").ToString(), Does.StartWith("release build ").And.Not.Contain("Asha").And.Not.Contain("Example"));
+            string given = null;
+            Refused(() => Asked(Officer, who => { given = who; return "the texts are still a draft"; }), "a release cannot go out: the texts are still a draft");
+            Assert.That(given, Is.EqualTo(Officer));
+            // the game's own answer (Login.ReleaseFault; its cases: LegalTextsTests): never without the officer, and it never names him
+            var e = Assert.Throws<InvalidOperationException>(() => Asked(null, null));
+            Assert.That(e.Message, Does.StartWith("a release cannot go out: the PRIVACY POLICY").And.EndWith("nothing built"));
+            // no other build asks for either
+            Assert.That(Test().Release || LiveTest().Release || TestWorld().Release, Is.False);
+        }
+
+        [Test]
+        public void TheReleaseCarriesItsOfficersNameForThatBuildAlone()
+        {
+            Assert.That(ReleaseMode.OfficerAsset, Is.EqualTo("Assets/WolfArena/Resources/LegalOfficer.txt"));
+            Assert.That(File.Exists(ReleaseMode.OfficerAsset), Is.False, "never in the project (Tools/check_project.py)");
+            Assert.That(ReleaseMode.Apply(Release(), saved), Does.Not.Contain("Asha"));
+            Assert.That(File.ReadAllText(ReleaseMode.OfficerAsset), Is.EqualTo(Officer + "\n"));
+            Assert.That(Resources.Load<TextAsset>("LegalOfficer").text.Trim(), Is.EqualTo(Officer), "what its texts name (UI's Login.Officer)");
+            ReleaseMode.Restore(saved);
+            foreach (string path in new[] { ReleaseMode.OfficerAsset, ReleaseMode.OfficerAsset + ".meta" })
+                Assert.That(File.Exists(path), Is.False, "taken away after the build");
+            Assert.That(Resources.Load<TextAsset>("LegalOfficer"), Is.Null);
+
+            // a name put in the project some other way: every other build is refused, nothing stamped
+            File.WriteAllText(ReleaseMode.OfficerAsset, Officer + "\n");
+            try
+            {
+                foreach (var other in new[] { Test(), LiveTest(), TestWorld() })
+                {
+                    var e = Assert.Throws<InvalidOperationException>(() => ReleaseMode.Apply(other, saved), other.ToString());
+                    Assert.That(e.Message, Does.Contain("only the release build carries it").And.EndWith("nothing built").And.Not.Contain("Asha"));
+                    Assert.That(saved.IsChanged, Is.False);
+                }
+            }
+            finally
+            {
+                foreach (string path in new[] { ReleaseMode.OfficerAsset, ReleaseMode.OfficerAsset + ".meta" })
+                {
+                    if (File.Exists(path))
+                        File.Delete(path);
+                }
+            }
+        }
+
+        [Test]
+        public void TheOfficersNameComesFromTheWebsitesPrivateFile()
+        {
+            string file = Path.GetTempFileName();
+            try
+            {
+                Assert.That(ReleaseMode.OfficerName(null), Is.Null, "not set: every other build");
+                File.WriteAllText(file, "{\"complaints_officer\": \" Asha Example \", \"seller\": {\"name\": \"Example Trader\"}}\n");
+                Assert.That(ReleaseMode.OfficerName(file), Is.EqualTo(Officer), "the file's other words are the website's");
+                foreach (string text in new[] { "", "Asha Example", "{\"complaints_officer\": ", "{\"seller\": {\"name\": \"Asha Trader\"}}", "{\"complaints_officer\": \"\"}",
+                             "{\"complaints_officer\": \"Asha\\nExample\"}" })
+                {
+                    File.WriteAllText(file, text);
+                    var e = Assert.Throws<InvalidOperationException>(() => ReleaseMode.OfficerName(file), text);
+                    Assert.That(e.Message, Does.StartWith("WA_RELEASE_OFFICER_FILE must name the website's private.json").And.EndWith("nothing built").And.Not.Contain("Asha"));
+                }
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+            foreach (string bad in new[] { "", file })
+                Assert.That(Assert.Throws<InvalidOperationException>(() => ReleaseMode.OfficerName(bad)).Message, Does.Contain("there is no such file"));
         }
 
         [Test]

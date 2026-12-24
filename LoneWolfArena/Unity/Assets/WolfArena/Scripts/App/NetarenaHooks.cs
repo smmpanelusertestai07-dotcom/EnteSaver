@@ -303,7 +303,9 @@ namespace WolfArena.App
         public const string COVER_WORDS = "MatchCoverWords";
         public const string COVER_LOADING = "LOADING...";
         public const string COVER_MATCHING = "MATCHING...";
-        /// The cover's colour: the side tabs' near-black, with nothing of the match through it.
+        /// The cover's picture: the match card's (MakeCover).
+        public const string COVER_ART = "MatchCoverArt";
+        /// The cover's colour under it: the side tabs' near-black, with nothing of the match through it.
         public static readonly Color COVER_COLOR = new Color(UiKit.TAB_DARK.r, UiKit.TAB_DARK.g, UiKit.TAB_DARK.b, 1f);
 
         /// The scene's entry the UI document goes under.
@@ -388,10 +390,31 @@ namespace WolfArena.App
                 BeginSearch();
         }
 
+        // The match card (Loading.StartMatch) went with the scene it lay over. Its picture stands here again under the same dark, so
+        // that the player sees one loading page until the match; the card made it and it is kept (Loading.BlurredArt): nothing is
+        // loaded or drawn anew in the scene's first frame. (A match gone back to after the app was opened again had no card: the
+        // picture is made here then, once.)
         void MakeCover()
         {
             var c = new UiColorRect { name = COVER, Color = COVER_COLOR };
             UiKit.FullRect(c);                  // (it takes every tap: nothing under it may be pressed)
+            Texture2D art = Loading.BlurredArt();
+            if (art != null)
+            {
+                UiTextureRect picture = UiKit.Cover(art);
+                picture.name = COVER_ART;
+                c.Add(picture);
+                UiTextureRect edges = UiKit.GradientRect(new[]
+                {
+                    (0f, new Color(0f, 0f, 0f, 0.28f)), (0.14f, new Color(0f, 0f, 0f, 0f)),
+                    (Loading.FOOT_DARK, new Color(0f, 0f, 0f, 0f)), (1f, new Color(0f, 0f, 0f, 0.7f)),
+                });
+                UiKit.FullRect(edges);
+                c.Add(edges);
+                var dark = new UiColorRect { Color = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.5f), pickingMode = PickingMode.Ignore };
+                UiKit.FullRect(dark);
+                c.Add(dark);
+            }
             Label words = UiKit.Label("", 26, UiKit.TEXT, "heavy");
             words.name = COVER_WORDS;
             words.pickingMode = PickingMode.Ignore;
