@@ -306,6 +306,27 @@ namespace WolfArena.Game.Tests
             Assert.That(a.PickedWeapon, Is.EqualTo(Weapons.DEFAULT_PICK), "not a gun of PICKABLE: DEFAULT_PICK");
         }
 
+        /// Nobody waits for the rest of the pick's time once the one player here has his gun: the bots have picked by then.
+        [Test]
+        public void ThePrepGoesOnOnceThePlayerHasPicked()
+        {
+            Arena a = NewTeam(2);
+            TickFor(a, 0.5);
+            Assert.That(a.PrepLeft, Is.EqualTo(TeamRules.TEAM_PREP_S - 0.5).Within(1e-9));
+            a.OnTeamWeaponPicked("sg");
+            const double Seen = RoundRules.PICK_SEEN_S + Arena.PREP_SHORT;
+            Assert.That(a.PrepLeft, Is.EqualTo(Seen));
+            TickFor(a, 3.5);
+            for (int s = 1; s < 4; s++)
+                Assert.That(a.PickedBySlot.ContainsKey(s), Is.True, "bot " + s + " picked meanwhile");
+            Assert.That(a.Phase, Is.EqualTo(ArenaPhase.Prep));
+            a.OnTeamWeaponPicked("ak");
+            Assert.That(a.PrepLeft, Is.EqualTo(Seen - 3.5).Within(1e-9), "a change of mind makes nothing longer");
+            TickFor(a, Seen - 3.5 + Dt);
+            Assert.That(a.Phase, Is.EqualTo(ArenaPhase.Fight));
+            Assert.That(a.PickedWeapon, Is.EqualTo("ak"));
+        }
+
         [Test]
         public void TheFightStartsWhenThePrepRunsOut()
         {

@@ -17,6 +17,8 @@ namespace WolfArena.Game.Tests
 {
     public sealed class WeightTests
     {
+        static readonly float Run = (float)FighterMotion.RUN_SPEED, Sprint = (float)FighterMotion.SPRINT_SPEED, Crouched = (float)FighterMotion.CROUCH_SPEED;
+
         const double Dt = 1.0 / 60.0;
         const float Ankle = 0.073f, Ball = 0.008f;      // the bones of a foot that stands flat, over the floor
 
@@ -101,21 +103,21 @@ namespace WolfArena.Game.Tests
         {
             TestCaseData Way(string name, float right, float ahead, Stance s, bool sprint, bool aiming, float turn, float head, float chest) =>
                 new TestCaseData(name, right, ahead, s, sprint, aiming, turn, head, chest);
-            const float run = (float)FighterMotion.RUN_SPEED, d = 3.2527f;
+            float run = Run, d = run * 0.7071f, firing = run * (float)Weapons.DEFS["ar"].FireMove;
             yield return Way("standing", 0f, 0f, Stance.Stand, false, false, 0f, 1f, 1f);                   // 6.7, 1.8
             yield return Way("walking", 0f, 1.85f, Stance.Stand, false, false, 0f, 4.4f, 3.6f);             // 4.5, 3.6
             yield return Way("running", 0f, run, Stance.Stand, false, false, 0f, 7f, 6f);                   // 8.0, 6.5
-            yield return Way("running, aiming", 0f, 3.9f, Stance.Stand, false, true, 0f, 5f, 4.5f);         // 7.5, 6.1
+            yield return Way("running, aiming", 0f, firing, Stance.Stand, false, true, 0f, 5f, 4.5f);         // 7.5, 6.1
             yield return Way("running to the left", -run, 0f, Stance.Stand, false, false, 0f, 5f, 4.5f);    // 5.7, 5.5
             yield return Way("running to the right", run, 0f, Stance.Stand, false, false, 0f, 5f, 4.5f);    // 5.7, 5.4
             yield return Way("running back", 0f, -run, Stance.Stand, false, false, 0f, 5.5f, 4.6f);         // 7.5, 4.6
             yield return Way("running ahead to the left", -d, d, Stance.Stand, false, false, 0f, 6f, 5.6f); // 6.0, 6.0
             yield return Way("running ahead to the right", d, d, Stance.Stand, false, false, 0f, 5.7f, 5.2f); // 5.9, 5.9
-            yield return Way("sprinting", 0f, 5.5f, Stance.Stand, true, false, 0f, 10.5f, 8.6f);            // 24.7, 9.0
+            yield return Way("sprinting", 0f, Sprint, Stance.Stand, true, false, 0f, 10.5f, 8.6f);            // 24.7, 9.0
             yield return Way("running a curve", 0f, run, Stance.Stand, false, false, 90f, 8.2f, 7f);        // 13.5, 10.4
             yield return Way("running a narrow curve", 0f, run, Stance.Stand, false, false, 180f, 10.5f, 8.4f); // 20.2, 14.9
             yield return Way("crouching", 0f, 0f, Stance.Crouch, false, false, 0f, 1f, 1f);                 // 0.2, 0.2
-            yield return Way("walking in a crouch", 0f, 1.6f, Stance.Crouch, false, false, 0f, 3f, 3f);     // 6.0, 5.4
+            yield return Way("walking in a crouch", 0f, Crouched, Stance.Crouch, false, false, 0f, 3f, 3f);     // 6.0, 5.4
         }
 
         [TestCaseSource(nameof(Ways))]
@@ -237,10 +239,10 @@ namespace WolfArena.Game.Tests
                 Assert.That(all, Is.LessThan(usual), what + ": on the average (m)");
             }
 
-            Change(right * -4.6f, right * 4.6f, 0.42f, 0.23f, "from left to right at a run");      // (the clips alone: 1.10 on the average, 1.58 at most)
-            Change(ahead * 4.6f, ahead * -4.6f, 0.36f, 0.2f, "from ahead to back");                // (1.02, 1.70)
-            Change(Vector3.zero, ahead * 4.6f, 0.25f, 0.14f, "a start");                           // (0.50, 0.86)
-            Change(ahead * 4.6f, Vector3.zero, 0.15f, 0.08f, "a stop");                            // (0.33, 0.43)
+            Change(right * -Run, right * Run, 0.42f, 0.23f, "from left to right at a run");      // (the clips alone: 1.10 on the average, 1.58 at most)
+            Change(ahead * Run, ahead * -Run, 0.36f, 0.2f, "from ahead to back");                // (1.02, 1.70)
+            Change(Vector3.zero, ahead * Run, 0.25f, 0.14f, "a start");                           // (0.50, 0.86)
+            Change(ahead * Run, Vector3.zero, 0.15f, 0.08f, "a stop");                            // (0.33, 0.43)
         }
 
         [Test]
@@ -248,10 +250,10 @@ namespace WolfArena.Game.Tests
         {
             foreach ((string name, Vector3 v, Stance s) in new[]
             {
-                ("walking", new Vector3(0f, 0f, 1.85f), Stance.Stand), ("running", new Vector3(0f, 0f, 4.6f), Stance.Stand),
-                ("running to the right", new Vector3(4.6f, 0f, 0f), Stance.Stand), ("running to the left", new Vector3(-4.6f, 0f, 0f), Stance.Stand),
-                ("running back", new Vector3(0f, 0f, -4.6f), Stance.Stand), ("back to the right", new Vector3(3.25f, 0f, -3.25f), Stance.Stand),
-                ("walking in a crouch", new Vector3(0f, 0f, 1.6f), Stance.Crouch), ("in a crouch to the right", new Vector3(1.6f, 0f, 0f), Stance.Crouch),
+                ("walking", new Vector3(0f, 0f, 1.85f), Stance.Stand), ("running", new Vector3(0f, 0f, Run), Stance.Stand),
+                ("running to the right", new Vector3(Run, 0f, 0f), Stance.Stand), ("running to the left", new Vector3(-Run, 0f, 0f), Stance.Stand),
+                ("running back", new Vector3(0f, 0f, -Run), Stance.Stand), ("back to the right", new Vector3(Run * 0.7071f, 0f, -Run * 0.7071f), Stance.Stand),
+                ("walking in a crouch", new Vector3(0f, 0f, Crouched), Stance.Crouch), ("in a crouch to the right", new Vector3(Crouched, 0f, 0f), Stance.Crouch),
             })
             {
                 want = v;
@@ -291,7 +293,7 @@ namespace WolfArena.Game.Tests
             Frames(2.0);
             Vector2 still = MeanTrunk(0.6);
             float most = 0f;
-            want = Vector3.forward * 4.6f;
+            want = Vector3.forward * Run;
             Frames(0.4, () => most = Mathf.Max(most, Trunk().y));
             Frames(1.5);
             Vector2 run = MeanTrunk(1.2);
@@ -302,20 +304,20 @@ namespace WolfArena.Game.Tests
             Frames(0.4, () => least = Mathf.Min(least, Trunk().y));
             Assert.That(least, Is.LessThan(still.y - 0.5f), "a short lean back as he stops");
             sprint = true;
-            want = Vector3.forward * 5.5f;
+            want = Vector3.forward * Sprint;
             Frames(2.0);
             Assert.That(MeanTrunk(1.2).y - still.y, Is.InRange(10f, 17f), "a sprint");
             sprint = false;
             turn = 120f;
             for (int i = 0; i < 90; i++)
             {
-                want = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * 4.6f;
+                want = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * Run;
                 Frame();
             }
             Vector2 curve = Vector2.zero;
             for (int i = 0; i < 72; i++)
             {
-                want = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * 4.6f;
+                want = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * Run;
                 Frame();
                 curve += Trunk() / 72f;
             }
@@ -328,7 +330,7 @@ namespace WolfArena.Game.Tests
             // the way the head points in his own frame, standing still
             Frames(2.0);
             Quaternion still = Quaternion.Inverse(parent.transform.rotation) * m.Bone("head").rotation;
-            foreach (Vector3 v in new[] { new Vector3(0f, 0f, 4.6f), new Vector3(4.6f, 0f, 0f), new Vector3(-4.6f, 0f, 0f), new Vector3(0f, 0f, -4.6f) })
+            foreach (Vector3 v in new[] { new Vector3(0f, 0f, Run), new Vector3(Run, 0f, 0f), new Vector3(-Run, 0f, 0f), new Vector3(0f, 0f, -Run) })
             {
                 want = v;
                 float most = 0f, sum = 0f;
@@ -357,7 +359,7 @@ namespace WolfArena.Game.Tests
             for (int k = 0; k < 24; k++)
             {
                 float a = (float)(r.NextDouble() * 2.0 * Math.PI);
-                want = r.Next(4) == 0 ? Vector3.zero : new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * 4.6f;
+                want = r.Next(4) == 0 ? Vector3.zero : new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * Run;
                 turn = (float)(r.NextDouble() - 0.5) * 500f;
                 aiming = r.Next(2) == 0;
                 Frames(0.4, () =>

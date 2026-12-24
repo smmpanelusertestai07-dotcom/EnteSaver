@@ -15,6 +15,7 @@ using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Game;
 using WolfArena.Game.World;
+using WolfArena.Core.Rules.Motion;
 using static WolfArena.App.Tests.ArenaGolden;
 using Object = UnityEngine.Object;
 using MotionStance = WolfArena.Core.Rules.Motion.Stance;
@@ -23,6 +24,15 @@ namespace WolfArena.App.Tests
 {
     public class ArenaCharacterLookTests
     {
+        // (recorded at the speeds of that day: these runs are played at them; the game's own: FighterSpeedsTests)
+        IDisposable speeds;
+
+        [OneTimeSetUp]
+        public void AtTheSpeedsOfTheRecording() => speeds = FighterMotion.Speeds(4.6, 5.5, 1.6, 0.7, 0.7);
+
+        [OneTimeTearDown]
+        public void BackToTheGamesSpeeds() => speeds.Dispose();
+
         static readonly Vector3 HallMiddle = Vector3.zero;
 
         ArenaEntry entry;

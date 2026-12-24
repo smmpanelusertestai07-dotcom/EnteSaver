@@ -250,7 +250,7 @@ namespace WolfArena.Game.Tests
                     Assert.That((b.LastSeenPos - G(p.transform.position)).Length(), Is.LessThan(1e-4f));
                 }
             }
-            Assert.That(steps, Is.InRange(3, 5), "about every 19 ticks at RUN_SPEED (a float32 4.6)");
+            Assert.That(steps, Is.InRange(3, 5), "about every 18 ticks at RUN_SPEED (4.05)");
             Assert.That(hud.Calls, Is.Empty, "the player's own steps show nothing");
         }
 
@@ -276,7 +276,7 @@ namespace WolfArena.Game.Tests
                 }
                 Assert.That(p.StepTimer, Is.EqualTo(shadow), "tick " + i);
             }
-            Assert.That(steps, Is.InRange(1, 2), "every 0.5 s at the pace of 1.6 m/s: about once in 87 ticks");
+            Assert.That(steps, Is.InRange(2, 3), "every 0.5 s at the pace of 2.35 m/s: about once in 52 ticks");
             Assert.That(audio.Steps().Count, Is.EqualTo(steps));
             Assert.That(audio.Steps().All(s => s.Db == -12.0 && s.Reach == 40.0), Is.True, "the player's own: soft all the same");
             Assert.That(b.HasInfo, Is.False, "a crouched step tells the arena nothing (no arena.on_footstep)");

@@ -19,7 +19,7 @@ const GROUPS := [
 		["v_scope", "SCOPE", "Aim down the red dot, or the sniper scope with a sniper rifle."],
 		["stance_crouch", "CROUCH · PRONE · JUMP", "Crouch and prone make you a smaller target; jump onto crates."],
 		["v_reload", "RELOAD", "Tap RELOAD beside FIRE or the weapon panel (or it reloads by itself when the magazine is empty)."],
-		["v_fist", "SWITCH  ·  SIDEARM  ·  FISTS", "SWITCH goes gun, WREN 9 sidearm, fists and round again (it shows what comes next); or tap a small slot under the weapon panel. Fists out you run 15 % faster."],
+		["v_fist", "SWITCH  ·  SIDEARM  ·  FISTS", "SWITCH goes gun, WREN 9 sidearm, fists and round again (it shows what comes next); or tap a small slot under the weapon panel. Fists out you run 20 % faster."],
 	]],
 	["ITEMS", [
 		["v_medkit", "MEDKIT  x2", "+75 HP over 4 seconds. You walk slower; firing cancels it."],

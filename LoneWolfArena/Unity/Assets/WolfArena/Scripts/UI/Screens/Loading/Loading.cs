@@ -68,7 +68,7 @@ namespace WolfArena.UI
         public static readonly ReadOnlyCollection<string> TIPS = Array.AsReadOnly(new[]
         {
             "Hold FIRE and drag to keep aiming while you shoot.",
-            "Headshots hit 2 to 2.6 times harder, legs count as the body. Aim for the head.",
+            "Headshots hit 2 to 4.1 times harder, legs count as the body. Aim for the head.",
             "A medkit heals 75 HP over 4 seconds. Firing cancels it.",
             "One tap on WALL puts up a shield wall. Tap the frag, then FIRE to throw it.",
             "Put up a shield wall, then heal behind it.",

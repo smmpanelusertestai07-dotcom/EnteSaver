@@ -94,11 +94,12 @@ namespace WolfArena.Game
         /// The bursts kept: up to so many particles, and how many of each (an impact's two of 7 and 4, a hit's 6 or 10, a
         /// wall's 8 .. 46, an explosion's 18 .. 40: whatever the graphics level leaves of them, so a level changed in a fight
         /// makes nothing new). An impact's two are there for 0.42 and 0.65 s: a shotgun fired as fast as it goes has some 40 of
-        /// them on the wall at once, a rifle a dozen.
+        /// them on the wall at once, a rifle half a dozen, an MP40 sixteen; the eight guns of a SQUAD match at once some 100.
         static readonly int[] BurstRoom = { 8, 16, 48 };
-        static readonly int[] BurstsReady = { 96, 10, 4 };
-        /// How many of each Kind are ready.
-        static readonly int[] PiecesReady = { 16, 8, 8, 1, 1 };
+        static readonly int[] BurstsReady = { 112, 10, 4 };
+        /// How many of each Kind are ready. (Flashes: one for each of a SQUAD match's eight guns, and one more for each of four
+        /// MP40s: at 15 shots a second the next one is lit in the picture in which the one before goes out.)
+        static readonly int[] PiecesReady = { 16, 12, 8, 1, 1 };
 
         readonly List<Timed> timed = new List<Timed>();
         readonly List<EffectBurst> bursts = new List<EffectBurst>();

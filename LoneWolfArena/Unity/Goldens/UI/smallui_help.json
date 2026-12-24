@@ -22,7 +22,7 @@
 					[
 						"v_fist",
 						"SWITCH  ·  SIDEARM  ·  FISTS",
-						"SWITCH goes gun, WREN 9 sidearm, fists and round again (it shows what comes next); or tap a small slot under the weapon panel. Fists out you run 15 % faster."
+						"SWITCH goes gun, WREN 9 sidearm, fists and round again (it shows what comes next); or tap a small slot under the weapon panel. Fists out you run 20 % faster."
 					]
 				]
 			],
@@ -105,7 +105,7 @@
 			"SCOPE": "SCOPE",
 			"SHIELD WALL  x2": "SHIELD WALL  x2",
 			"SWITCH  ·  SIDEARM  ·  FISTS": "SWITCH  ·  SIDEARM  ·  FISTS",
-			"SWITCH goes gun, WREN 9 sidearm, fists and round again (it shows what comes next); or tap a small slot under the weapon panel. Fists out you run 15 % faster.": "SWITCH goes gun, WREN 9 sidearm, fists and round again (it shows what comes next); or tap a small slot under the weapon panel. Fists out you run 15 % faster.",
+			"SWITCH goes gun, WREN 9 sidearm, fists and round again (it shows what comes next); or tap a small slot under the weapon panel. Fists out you run 20 % faster.": "SWITCH goes gun, WREN 9 sidearm, fists and round again (it shows what comes next); or tap a small slot under the weapon panel. Fists out you run 20 % faster.",
 			"THE KIT": "THE KIT",
 			"TRAINING GROUND": "TRAINING GROUND",
 			"Tap RELOAD beside FIRE or the weapon panel (or it reloads by itself when the magazine is empty).": "Tap RELOAD beside FIRE or the weapon panel (or it reloads by itself when the magazine is empty).",
@@ -1071,7 +1071,7 @@
 																	"props": {
 																		"autowrap_mode": "Word (Smart)",
 																		"custom_minimum_size": [380.0,0.0],
-																		"text": "SWITCH goes gun, WREN 9 sidearm, fists and round again (it shows what comes next); or tap a small slot under the weapon panel. Fists out you run 15 % faster.",
+																		"text": "SWITCH goes gun, WREN 9 sidearm, fists and round again (it shows what comes next); or tap a small slot under the weapon panel. Fists out you run 20 % faster.",
 																		"theme_override_colors/font_color": [0.9700000286102295,0.9700000286102295,0.9599999785423279,1.0],
 																		"theme_override_font_sizes/font_size": 15,
 																		"theme_override_fonts/font": {

@@ -262,7 +262,7 @@ describe('matches on several processes', together, () => {
   test('a room process and its parent, word by word: a room only in time, a phone only once the parent has let go of it, no end but the parent\'s', async (own) => {
     const dir = folder();
     const r = roomProcess(dir);
-    assert.deepEqual(await r.hear('ready'), { t: 'ready', ipc: 1, ver: '1.2', rooms: [], done: [], outbox: 0 });
+    assert.deepEqual(await r.hear('ready'), { t: 'ready', ipc: 1, ver: `1.${NUMBERS_V}`, rooms: [], done: [], outbox: 0 });
     r.tell({ t: 'make', n: 1, until: clock() - 1, config: config('q-late') });          // (it slept: nobody waits for this room)
     assert.deepEqual(await r.hear('made'), { t: 'made', n: 1, ok: false });
     assert.deepEqual(r.said.slice(0, 2).map((m) => m.t), ['ready', 'load'], 'how loaded it is, at once');
@@ -438,7 +438,7 @@ describe('matches on several processes', together, () => {
       assert.deepEqual([s.v, s.commit, s.full_at, s.duel_gun, s.waiting], [1, '', 70, 'pick', { '1:n': 1 }]);
       for (const p of s.procs) {
         const { n, commit, ver, state, ...numbers } = p;
-        assert.deepEqual([commit, ver], ['', '1.2']);
+        assert.deepEqual([commit, ver], ['', `1.${NUMBERS_V}`]);
         assert.ok(['start', 'on', 'late', 'drain'].includes(state));
         assert.deepEqual(Object.keys(numbers), ['rooms', 'players', 'busy', 'late', 'worst', 'skipped', 'mb', 'outbox', 'up_s', 'deaths']);
         for (const x of Object.values(numbers)) assert.equal(typeof x, 'number');

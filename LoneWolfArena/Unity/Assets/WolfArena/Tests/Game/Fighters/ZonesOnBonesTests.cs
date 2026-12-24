@@ -110,6 +110,15 @@ namespace WolfArena.Game.Tests
         // Loading his gun, the head: it goes down to the gun no farther (Godot's went 30 degrees down and 7 cm off).
         const float LoadsDeg = 10f;
 
+        // (recorded at the speeds of that day: these runs are played at them; the game's own: FighterSpeedsTests)
+        IDisposable speeds;
+
+        [OneTimeSetUp]
+        public void AtTheSpeedsOfTheRecording() => speeds = FighterMotion.Speeds(4.6, 5.5, 1.6, 0.7, 0.7);
+
+        [OneTimeTearDown]
+        public void BackToTheGamesSpeeds() => speeds.Dispose();
+
         GameObject parent;
         MotionWorld world;
         readonly List<Bot> bots = new List<Bot>();

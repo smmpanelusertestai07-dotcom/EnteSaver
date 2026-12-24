@@ -32,6 +32,15 @@ namespace WolfArena.Core.Rules.Tests
     [Category("Golden")]
     public sealed class FighterBodiesGoldenTests
     {
+        // (recorded at the speeds of that day: these runs are played at them; the game's own: FighterSpeedsTests)
+        IDisposable speeds;
+
+        [OneTimeSetUp]
+        public void AtTheSpeedsOfTheRecording() => speeds = FighterMotion.Speeds(4.6, 5.5, 1.6, 0.7, 0.7);
+
+        [OneTimeTearDown]
+        public void BackToTheGamesSpeeds() => speeds.Dispose();
+
         const string Pin = "09a2671";
         const double PlanWithin = 0.0001;   // m, rad: a plan's feet, yaw and lean
         const int Settle = 11;              // make_body.gd: SETTLE idle ticks and the one before its "first" row

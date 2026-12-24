@@ -367,7 +367,7 @@ namespace WolfArena.Core.Rules.Character
             shells[shellKeys++] = K(Math.Max(at - 0.32f, 0.005f), Gun);
             for (int i = 0; i < n; i++, at += gap)
             {
-                float fetch = i > 0 ? at - gap * 0.52f : at - Math.Min(0.14f, at * 0.57f);
+                float fetch = i > 0 ? at - gap * 0.565f : at - Math.Min(0.14f, at * 0.57f);      // (as fast there as back)
                 shells[shellKeys++] = K(fetch, Belt);
                 shells[shellKeys++] = K(at - Math.Min(i > 0 ? gap * 0.16f : at * 0.1f, 0.03f), Port, 0f, -0.012f, -0.045f);
                 shells[shellKeys++] = K(at, Port);

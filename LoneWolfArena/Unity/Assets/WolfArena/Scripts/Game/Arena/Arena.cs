@@ -598,7 +598,10 @@ namespace WolfArena.Game
                     {
                         botPickT -= delta;
                         if (botPickT <= 0.0)
+                        {
                             ApplyPick(BotChoice());
+                            PickIsOver();
+                        }
                     }
                     PrepLeft -= delta;
                     int n = (int)Math.Ceiling(PrepLeft);
@@ -1265,7 +1268,17 @@ namespace WolfArena.Game
                 game.SaveSettings();
             }
             ApplyPick(id);
+            PickIsOver();
             NetPicked(id);                      // online: the pick to the other phone ("pick")
+        }
+
+        // Nobody is left who picks (the round's one pick in a 1 vs 1; DUO and SQUAD here have one player, their bots pick
+        // meanwhile): the prep goes on as a round's without a pick, PICK_SEEN_S later, and never lasts longer than it would
+        // have. `late`: s the news took from the other phone. Unity's own: the Godot game waits out the pick's time.
+        void PickIsOver(double late = 0.0)
+        {
+            if (Phase == ArenaPhase.Prep)
+                PrepLeft = Math.Min(PrepLeft, RoundRules.PICK_SEEN_S + PREP_SHORT - late);
         }
 
         // _apply_pick(id): the round's gun (it rests for the next rounds' picks in a counted match), every fighter's kit

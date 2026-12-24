@@ -315,6 +315,29 @@ namespace WolfArena.Game.Online.Tests
 
         // ------------------------------------------------------------------ the pick
 
+        /// Everyone has picked: the room ends the PREP sooner (the server's rules.js). The phone's count follows, and nothing of
+        /// the PREP begins again.
+        [Test]
+        public void WhenEveryoneHasPickedTheCountFollowsTheRoom()
+        {
+            Duo();
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Round(MatchPhase.Prep, 1, 0, 600);
+            hud.Pick("groza");
+            tick = 120;
+            Assert.That(arena.PrepLeft, Is.EqualTo(8f));
+            int calls = hud.Calls.Count, sounds = audio.Calls.Count;
+            Round(MatchPhase.Prep, 1, 0, 120 + 336);
+            Assert.That(arena.PrepLeft, Is.EqualTo(5.6f).Within(1e-6), "0.6 s to see it, then PREPARE 5");
+            Assert.That(hud.Calls.Count, Is.EqualTo(calls), "no second panel, no tips again");
+            Assert.That(audio.Calls.Count, Is.EqualTo(sounds));
+            Assert.That(arena.PickedWeapon, Is.EqualTo("groza"));
+            Assert.That(arena.Phase, Is.EqualTo(0));
+            tick = 456;
+            Round(MatchPhase.Fight, 1, 456, 456 + 110 * 60, fightStart: 456);
+            Assert.That(arena.Phase, Is.EqualTo(1));
+        }
+
         [Test]
         public void ATeamPrepOpensThePanelOnLastPickAndThePickGoesOut()
         {
@@ -878,8 +901,8 @@ namespace WolfArena.Game.Online.Tests
             Duo();
             ToRoundOnesFight();
             double pitch = session.Wish.Pitch;
-            arena.TellShot(new MatchShot { Shooter = 0, Weapon = 0, X = 0, Y = 1, Z = -20, What = ShotWhat.Nothing, Mine = true });
-            Assert.That(audio.Calls, Has.Member("Play ar_shot -1"), "fighter.gd perform_shot: the player's own at -1 dB");
+            arena.TellShot(new MatchShot { Shooter = 0, Weapon = (byte)OnlineGuns.IndexOf("groza"), X = 0, Y = 1, Z = -20, What = ShotWhat.Nothing, Mine = true });
+            Assert.That(audio.Calls, Has.Member("Play groza_shot -1"), "fighter.gd perform_shot: the player's own at -1 dB");
             Assert.That(session.Wish.Pitch, Is.GreaterThan(pitch), "the kick's kept share in the aim (MatchControls.OwnShot)");
             Assert.That(controls.LastShotTime, Is.GreaterThan(-99.0), "the HUD's noise clock");
             Assert.That(hud.Calls, Has.No.Member("ShotHeard WOLF"), "no mark of the player's own shot");
@@ -1150,7 +1173,7 @@ namespace WolfArena.Game.Online.Tests
                 EffectsRunner r = Drawn();
                 byte lever = (byte)OnlineGuns.IndexOf("lever"), smg = (byte)OnlineGuns.IndexOf("smg"), ar = (byte)OnlineGuns.IndexOf("ar");
                 byte[] guns = { lever, smg, ar, smg, lever, smg, ar, smg };
-                int[] every = { 13, 5, 6, 5, 13, 5, 6, 5 };     // (ticks: weapons.gd's interval, 0.21, 0.0705 and 0.1 s)
+                int[] every = { 20, 4, 10, 4, 20, 4, 10, 4 };     // (ticks: weapons.gd's interval, 0.332, 0.066 and 0.166 s)
                 uint at = 700;
                 int shots = 0;
                 TestDelegate fight = () =>
@@ -1377,7 +1400,7 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
-        public void TheOwnShotIsShownOnItsInputTickAndTheRoomsWordAddsOnlyWhatItMet([Values("ar", "sg", "sniper")] string gun)
+        public void TheOwnShotIsShownOnItsInputTickAndTheRoomsWordAddsOnlyWhatItMet([Values("groza", "sg", "sniper")] string gun)
         {
             var others = new OtherColliders();
             others.PutAside();
