@@ -376,6 +376,28 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Seen(Way(0.0), HudCross.REST, 6f, 90f).y, Is.EqualTo(Opening(1.2) + 11.5).Within(0.4), "without the ring: the nails");
         }
 
+        /// DUO and SQUAD: a knocked player fires and throws nothing, so nothing says where it would go; up again, it is back. What
+        /// he did before still counts: his frag's hit has its mark.
+        [Test]
+        public void AKnockedPlayerHasNoCrosshairAndNoAimOfAnItem()
+        {
+            var me = new FakeTeamFighter { Me = true };
+            player.FighterNow = me;
+            foreach (string item in new[] { "", "shield", "grenade" })
+            {
+                player.ReadyItemNow = item;
+                me.KnockedNow = true;
+                Look();
+                Assert.That(near, Is.Empty, "knocked, in hand: " + item);
+                me.KnockedNow = false;
+                Look();
+                Assert.That(Off(At(Vector2.zero), GROUND), Is.GreaterThan(0.2f), "up again, in hand: " + item);
+            }
+            me.KnockedNow = true;
+            Hit(false, false);
+            Assert.That(near, Is.Not.Empty, "a hit's mark");
+        }
+
         [Test]
         public void TheRedDotSightIsAsItWas()
         {
