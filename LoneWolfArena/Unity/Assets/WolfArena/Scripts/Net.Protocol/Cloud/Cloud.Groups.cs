@@ -43,6 +43,31 @@ namespace WolfArena.Net.Protocol
 {
     public sealed partial class Cloud
     {
+        // ---------------------------------------------------------------- THE HOST IN ANOTHER APP [C#: not in cloud.gd]
+
+        /// Who of the group is in another app, and whether this phone was (Rooms/GroupAway.cs).
+        readonly GroupAway away = new GroupAway();
+
+        /// This phone ran no frame with a relay for `gap` ms (its app in the background, or its line gone) and does now. It heard
+        /// nobody meanwhile, so the others' silence counts from now on, and the time that a player on the way in still has goes on
+        /// where it was. Its own beat goes out at once.
+        void CameBack(long now, long gap)
+        {
+            if (Grp.IsEmpty())
+                return;
+            GDict seen = GrpTable("seen");
+            foreach (string id in seen.Keys())
+                seen[id] = now;
+            GDict invited = GrpTable("invited");
+            foreach (string id in invited.Keys())
+                invited[id] = Later(invited[id], now, gap);
+            Grp["leader_ms"] = now;
+            GrpBeatT = 0.0;
+        }
+
+        /// The tick time `t` moved on by `gap` ms (never past now: it may be this frame's own).
+        static long Later(object t, long now, long gap) => Math.Min(now, GV.Int(t) + gap);
+
         // ---------------------------------------------------------------- GROUPS (cloud.gd 5513-5797)
 
         /// cloud.gd in_group: in a group with at least one other player.

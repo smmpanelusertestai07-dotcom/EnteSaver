@@ -1,0 +1,12 @@
+# The host in another app (23 Dec): "<path> <pin> <the file's last commit at the pin>", then what of it is ported here and where. The pin
+# is main when the lane began. The rest of each file is its own lane's (relay.txt, social.txt, rooms.txt).
+scripts/cloud.gd e54f2ce2 2e3ed582   _notification (APPLICATION_PAUSED, _RESUMED), _tick_room's part "Asking to join", _tick_group, _on_group, _tick_code: Scripts/Net.Protocol/Cloud/Cloud.Connection.cs, Cloud.Groups.cs, Cloud.GroupCode.cs, with what stands below. What a phone knows of the others who are away, and the times: Scripts/Net.Protocol/Rooms/GroupAway.cs.
+
+Where this port differs, and why:
+  WHO COMES BACK THROWS NOBODY OUT   A phone in the background runs no frame, and one without a line hears nobody. In Godot its first
+    frame after that reads the others' last words as old as they are: a host who looked at another app for half a minute put his
+    whole room out as he came back, and a player who did so left it. Here, after a gap of more than GroupAway.GAP_MS (2 s) without a
+    frame on the relay, the silence of the others counts from now on (Cloud.CameBack), a place kept for a player on the way in is
+    kept for as long as it still had, and the phone's own beat or roster goes out at once. It is the tick clock that counts: the
+    wall clock is the player's to set. Who really left goes out after the group's own time as before, counted from there. Tests:
+    Tests/Net.Protocol/Social/CloudAwayTests.cs.

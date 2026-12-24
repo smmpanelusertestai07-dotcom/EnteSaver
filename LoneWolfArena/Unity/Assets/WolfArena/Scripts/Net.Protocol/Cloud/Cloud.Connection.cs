@@ -698,7 +698,14 @@ namespace WolfArena.Net.Protocol
 
         /// (_tick_room) Every frame while connected (now: the tick clock): the room handshake (and how long a
         /// challenge accepted here may take), the keep-alive while the match loads, the custom-room join.
-        internal void TickRoom(double delta) => TickRoom(delta, clock.TicksMs);
+        internal void TickRoom(double delta)
+        {
+            long now = clock.TicksMs;
+            long gap = away.Gap(now);
+            if (gap > 0)
+                CameBack(now, gap);     // [C#: the app was in the background, or the line was gone: Rooms/GroupAway.cs]
+            TickRoom(delta, now);
+        }
 
         internal void TickRoom(double delta, long now)
         {
