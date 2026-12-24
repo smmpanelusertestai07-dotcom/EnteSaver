@@ -207,8 +207,9 @@ namespace WolfArena.Game
                 : Quaternion.AngleAxis(Mathf.Atan2(-line.z, line.x) * Mathf.Rad2Deg, Vector3.up);
         }
 
-        // lying, the right arm goes round his side to his back and from there with its elbow over it (it has no room under it)
-        static readonly Vector3 ElbowOver = new Vector3(0.15f, 1.5f, 0f);
+        // lying, the right arm goes round his side to his back and from there with its elbow over it (it has no room under it);
+        // with no gun to bring along it comes down again behind it, to his fists
+        static readonly Vector3 ElbowOver = new Vector3(0.15f, 1.5f, 0f), ElbowBehind = new Vector3(0.8f, 1f, -0.5f);
 
         // both hands on the gun, by the hold's weight (0 with none) and each by what it does besides (a throw, a heal, a gun
         // change: GunWork; loading the gun: GunLoading)
@@ -238,8 +239,11 @@ namespace WolfArena.Game
             poleR = pole;
             pole = body * pole;
             FromGunToGun(ref overR, body, ref wrist, ref hand);
-            Protract(roleBone[RUpperR], wrist, holdR, firing);
-            ArmTo(roleBone[RUpperR], roleBone[RLowerR], roleBone[RHandR], holdR, wrist, hand, pole, firing);
+            if (firing >= 1f || stow <= 0f)                     // (else it is on its way round his side: HealHands)
+            {
+                Protract(roleBone[RUpperR], wrist, holdR, firing);
+                ArmTo(roleBone[RUpperR], roleBone[RLowerR], roleBone[RHandR], holdR, wrist, hand, pole, firing);
+            }
             HoldErrorRight = firing >= 1f && overR.Left <= 0f && !atWork
                 ? Vector3.Distance(roleBone[RHandR].position + roleBone[RHandR].rotation * rKnuckles, grip) : 0f;
             // the support hand: the palm turned to what it holds, its surface on the mark, nearer to the grip on a gun too
@@ -285,39 +289,60 @@ namespace WolfArena.Game
         static readonly Vector3 KitBefore = new Vector3(-0.07f, 0.10f, 0.27f);
         static readonly Quaternion KitHand = Quaternion.AngleAxis(-45f, Vector3.up) * new Quaternion(0.7908f, 0.3887f, 0.2694f, -0.3886f);
 
-        // the hands of a heal: the left one has the kit (the clip), the right one works at it
+        // where the firing hand passes his right side on its way between the gun on his back (a handgun at his hip) and what it
+        // does before him: off his shoulder, in the chest's frame; lying, in the body's (m)
+        static readonly Vector3 BesideHim = new Vector3(0.30f, -0.30f, -0.02f), BesideLying = new Vector3(0.75f, -0.12f, 0.04f);
+
+        // The hands of a heal: the left one has the kit (the clip), the right one works at it. And the right one's way between
+        // the gun on his back and what it does before him, the kit or his fists: round his side, not through him.
         void HealHands()
         {
-            float on = (float)GunWork.Smooth(Locomotion.HealAmount);
-            if (on <= 0f || !holdR.Ok || !holdL.Ok || roleBone[RHandL] == null)
+            float on = (float)GunWork.Smooth(Locomotion.HealAmount), stow = (float)Locomotion.Work.Stow;
+            float firing = (float)(GunWork.Smooth(Locomotion.HoldWeight) * Locomotion.Work.FiringHand);
+            bool round = firing > 0f && firing < 1f && stow > 0f && overR.Ok;
+            if ((on <= 0f && !round) || !holdR.Ok || !holdL.Ok || roleBone[RHandL] == null)
                 return;
             Quaternion root = rootScene.rotation;
             float prone = (float)Locomotion.ProneAmount;
-            if (prone > 0f)
+            if (on > 0f && prone > 0f)
             {
                 Vector3 to = (RolePosOr(RUpperL) + RolePosOr(RUpperR)) * 0.5f + root * new Vector3(KitBefore.x, 0f, KitBefore.z);
                 to.y = transform.position.y + KitBefore.y;
                 ArmTo(roleBone[RUpperL], roleBone[RLowerL], roleBone[RHandL], holdL, to, root * KitHand, root * new Vector3(-0.9f, -0.3f, -0.2f), on * prone);
             }
-            float firing = (float)(GunWork.Smooth(Locomotion.HoldWeight) * Locomotion.Work.FiringHand), heal = on * (1f - firing);
-            if (heal <= 0f)
+            if (firing >= 1f)
                 return;
-            Quaternion body = root * Quaternion.Slerp(TrunkLean(), Quaternion.identity, prone);
-            float beat = (float)(Locomotion.Tree.ClipTime(CharacterAnimTree.Heal) / Locomotion.Tree.ClipLength(CharacterAnimTree.Heal)) * 2f * Mathf.PI;
-            Vector3 at = roleBone[RHandL].position + body * new Vector3(0.115f + 0.02f * Mathf.Sin(beat), 0.05f + 0.03f * Mathf.Sin(beat * 2f), 0.045f);
-            Quaternion hand = body * HandTurned(false, new Vector3(-0.78f, -0.15f, 0.6f), new Vector3(-0.45f, -0.85f, -0.2f));
-            Vector3 wrist = at - hand * rKnuckles, pole = body * new Vector3(0.75f, -0.6f, -0.3f);
-            if (prone > 0f && firing > 0f && overR.Ok)
+            Transform upper = roleBone[RUpperR], lower = roleBone[RLowerR], end = roleBone[RHandR];
+            Quaternion body = root * Quaternion.Slerp(TrunkLean(), Quaternion.identity, prone), hand = Quaternion.identity;
+            Vector3 wrist = Vector3.zero, pole = Vector3.zero;
+            if (on > 0f)
             {
-                // lying, it comes from the gun on his back round his side to the kit, the elbow over it, and goes back the same way
-                float t = 1f - firing, a = firing * firing, b = 2f * firing * t, c = t * t;
-                Vector3 beside = RolePosOr(RUpperR) + root * new Vector3(0.75f, -0.12f, 0.04f);
-                wrist = Vector3.Lerp(wrist, (rootScene.position + root * overR.Was) * a + beside * b + wrist * c, prone);
-                hand = Quaternion.Slerp(hand, root * overR.TurnWas, firing * prone);
-                pole = Vector3.Lerp(pole, root * (poleR * a + ElbowOver * b) + pole * c, prone);
-                heal = Mathf.Lerp(heal, Mathf.Min(on * 4f, 1f), prone);
+                float beat = (float)(Locomotion.Tree.ClipTime(CharacterAnimTree.Heal) / Locomotion.Tree.ClipLength(CharacterAnimTree.Heal)) * 2f * Mathf.PI;
+                Vector3 at = roleBone[RHandL].position + body * new Vector3(0.115f + 0.02f * Mathf.Sin(beat), 0.05f + 0.03f * Mathf.Sin(beat * 2f), 0.045f);
+                hand = body * HandTurned(false, new Vector3(-0.78f, -0.15f, 0.6f), new Vector3(-0.45f, -0.85f, -0.2f));
+                wrist = at - hand * rKnuckles;
+                pole = body * new Vector3(0.75f, -0.6f, -0.3f);
             }
-            ArmTo(roleBone[RUpperR], roleBone[RLowerR], roleBone[RHandR], holdR, wrist, hand, pole, heal);
+            if (!round)
+            {
+                ArmTo(upper, lower, end, holdR, wrist, hand, pole, on * (1f - firing));
+                return;
+            }
+            // (before him it is where the clip has it, and at the kit as far as he heals)
+            end.GetPositionAndRotation(out Vector3 clip, out Quaternion clipHand);
+            wrist = Vector3.Lerp(clip, wrist, on);
+            hand = Quaternion.Slerp(clipHand, hand, on);
+            pole = Vector3.Lerp((lower.position - upper.position).normalized, pole, on);
+            float t = 1f - firing, a = firing * firing, b = 2f * firing * t, c = t * t;
+            Vector3 gun = rootScene.position + root * overR.Was;
+            Vector3 beside = upper.position + Vector3.Lerp(body * ChestTurn() * BesideHim, root * BesideLying, prone);
+            // (straight to it once the gun itself comes past his side: a shot that asks for it)
+            beside = Vector3.Lerp((gun + wrist) * 0.5f, beside, (stow - 0.5f) * 2.5f);
+            wrist = gun * a + beside * b + wrist * c;
+            hand = Quaternion.Slerp(hand, root * overR.TurnWas, firing);
+            pole = root * poleR * (a + b * 0.5f * (1f - prone)) + root * Vector3.Lerp(ElbowBehind, ElbowOver, on) * (b * prone) + pole * (c + b * 0.5f * (1f - prone));
+            Protract(upper, wrist, holdR, firing);
+            ArmTo(upper, lower, end, holdR, wrist, hand, pole, Mathf.Min(Mathf.Max(on, firing) * 4f, 1f));
         }
 
         // a hand goes from the gun it had to the one it is given: off the new place by what it was off it when it got it, over

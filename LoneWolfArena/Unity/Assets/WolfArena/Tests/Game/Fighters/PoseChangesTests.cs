@@ -238,6 +238,77 @@ namespace WolfArena.Game.Tests
             Assert.That(low, Is.GreaterThan(-0.5f), change + ": cm the lowest joint is over the floor");
         }
 
+        /// <summary>
+        /// The firing hand goes round his right side between the gun on his back (a handgun at his hip) and his fists or the kit
+        /// before him, at any moment of his stride: not through him, and no picture flings the arm.
+        /// </summary>
+        [Test]
+        public void TheFiringHandGoesRoundHisSideToTheGunOnHisBackAndFromThere(
+            [Values("to the fists", "from the fists", "a heal", "a heal's end")] string change, [Values(Stance.Stand, Stance.Crouch, Stance.Prone)] Stance as_)
+        {
+            Transform hand = m.Bone("hand_r"), elbow = m.Bone("lowerarm_r"), low = m.Bone("pelvis"), top = m.Bone("spine_03");
+            float handMost = 0f, elbowMost = 0f, near = 99f;
+            string handAt = "", elbowAt = "", nearAt = "";
+            foreach (string weapon in new[] { "weapon_ar", "weapon_kar98k", "weapon_pistol" })
+                for (int step = 0; step < 6; step++)
+                {
+                    m.Revive();
+                    m.SetLoadout(weapon);
+                    stance = as_;
+                    want = new Vector3(0f, 0f, step == 0 ? 0f : as_ == Stance.Prone ? 0.7f : as_ == Stance.Crouch ? 1.6f : Run);
+                    if (change == "from the fists")
+                        m.PlaySwap("", 0.2f);
+                    if (change == "a heal's end")
+                        m.PlayHeal(true);
+                    Frames(1.5 + step * 0.11);
+                    switch (change)
+                    {
+                        case "to the fists": m.PlaySwap("", 0.2f); break;
+                        case "from the fists": m.PlaySwap(weapon, 0.35f); break;
+                        default: m.PlayHeal(change == "a heal"); break;
+                    }
+                    Vector3 handWas = hand.position - parent.transform.position, elbowWas = elbow.position - parent.transform.position;
+                    for (int i = 1; i <= 50; i++)
+                    {
+                        Frame();
+                        Vector3 at = parent.transform.position, h = hand.position - at, e = elbow.position - at;
+                        string when = weapon + ", step " + step + ", picture " + i;
+                        Most(ref handMost, Vector3.Distance(h, handWas) * 100f, ref handAt, when);
+                        Most(ref elbowMost, Vector3.Distance(e, elbowWas) * 100f, ref elbowAt, when);
+                        handWas = h;
+                        elbowWas = e;
+                        // his spine, from the hips to the chest, and how near the wrist comes to it
+                        Vector3 a = low.position, way = top.position - a;
+                        float along = Vector3.Dot(hand.position - a, way) / way.sqrMagnitude;
+                        if (along > -0.1f && along < 1.1f)
+                        {
+                            float off = Vector3.Distance(hand.position, a + way * along) * 100f;
+                            if (off < near)
+                            {
+                                near = off;
+                                nearAt = when;
+                            }
+                        }
+                    }
+                    if (change == "a heal")
+                        m.PlayHeal(false);
+                }
+            string said = string.Format(CultureInfo.InvariantCulture, "the hand {0:F1} cm ({1}), the elbow {2:F1} cm ({3}) in one picture at most; the wrist {4:F1} cm from the middle of his trunk ({5})",
+                handMost, handAt, elbowMost, elbowAt, near, nearAt);
+            Debug.Log("WolfArena test: ROUND HIS SIDE " + change + ", " + as_ + ": " + said);
+            Assert.That(handMost, Is.LessThan(as_ == Stance.Prone ? 28f : 20f), said);       // (lying the way is half as long again)
+            Assert.That(elbowMost, Is.LessThan(as_ == Stance.Prone ? 28f : 20f), said);
+            Assert.That(near, Is.GreaterThan(17f), said);
+        }
+
+        static void Most(ref float most, float now, ref string at, string when)
+        {
+            if (now <= most)
+                return;
+            most = now;
+            at = when;
+        }
+
         static readonly Change[] LyingChanges =
         {
             new Change { Name = "a throw", Go = t => t.m.PlayThrow(), Hand = 16f },
