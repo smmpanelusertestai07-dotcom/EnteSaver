@@ -45,10 +45,14 @@ namespace WolfArena.Core
         public const int Blast = 1 << 17;
         public const int Fall = 1 << 18;
 
+        /// <summary>A message or a request signed; the map's picture taken for the HUD.</summary>
+        public const int Signature = 1 << 19;
+        public const int MapPicture = 1 << 20;
+
         static readonly string[] NAMES =
         {
             "heat", "network", "call", "screen rate", "memory", "level", "3D size", "picture", "sound", "asset", "page",
-            "bot way", "save", "log", "server", "sweep", "wall", "blast", "fall",
+            "bot way", "save", "log", "server", "sweep", "wall", "blast", "fall", "signature", "map picture",
         };
 
         /// <summary>How many marks there are, and the i-th one's name (its bit is 1 &lt;&lt; i).</summary>
