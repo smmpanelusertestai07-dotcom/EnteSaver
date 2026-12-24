@@ -85,6 +85,7 @@ namespace WolfArena.Game.World
                 1f / MapLook.Filmic(LobbyLookRules.TONEMAP_WHITE), LobbyLookRules.ADJUSTMENT_BRIGHTNESS, 0f));
             Shader.SetGlobalVector(MapLook.AdjustId, new Vector4(LobbyLookRules.ADJUSTMENT_CONTRAST,
                 LobbyLookRules.ADJUSTMENT_SATURATION, 0f, 0f));
+            WorldShort.WriteTone(WorldShort.LOBBY, WorldShort.LOBBY_F, LobbyLookRules.ADJUSTMENT_SATURATION);
             Shader.SetGlobalVector(MapLook.AmbientHorizonId, new Vector4(Ambient.r, Ambient.g, Ambient.b, 0f));
             Shader.SetGlobalVector(MapLook.AmbientBelowId, Vector4.zero);
             Shader.SetGlobalVector(MapLook.AmbientBelow2Id, Vector4.zero);

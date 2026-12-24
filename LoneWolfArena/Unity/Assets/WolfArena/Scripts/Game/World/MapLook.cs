@@ -349,6 +349,7 @@ namespace WolfArena.Game.World
                 FOG_DEPTH_CURVE, FOG_DENSITY));
             Shader.SetGlobalVector(ToneId, new Vector4(TONEMAP_EXPOSURE, 1f / Filmic(TONEMAP_WHITE), ADJUSTMENT_BRIGHTNESS, 0f));
             Shader.SetGlobalVector(AdjustId, new Vector4(ADJUSTMENT_CONTRAST, ADJUSTMENT_SATURATION, 0f, 0f));
+            WorldShort.WriteTone(WorldShort.HALL, WorldShort.HALL_F, ADJUSTMENT_SATURATION);
             Shader.SetGlobalFloat(LookOnId, 1f);
             Shader.SetGlobalVector(LobbyLook.OwnLightId, Vector4.zero);
             if (fillSpecular >= 0f)

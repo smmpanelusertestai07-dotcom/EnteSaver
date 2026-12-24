@@ -33,6 +33,7 @@
 #define WOLFARENA_WORLD_LOOK_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+#include "Assets/WolfArena/Shaders/ShortCurve.hlsl"
 
 // Set by MapLook.Apply (Shader.SetGlobal*); zero until a map is built.
 float _WorldLookOn;          // 1 while a map's look is on
@@ -44,6 +45,8 @@ float4 _WorldTone;           // x: tonemap_exposure, y: 1 / filmic(tonemap_white
 float4 _WorldAdjust;         // x: adjustment_contrast, y: adjustment_saturation
 float _WorldGlow;            // 1 while the camera's target is the 3D buffer (GlowPass sets it for each camera)
 float _WorldLow;             // 1 while a map's look draws on LOW (MapLook.SetLevel): the short way
+half4 _WorldShortA;          // the last step's one curve (WorldShort.cs): its numbers a, b, c, d
+half4 _WorldShortB;          // x: its number f, y: adjustment_saturation
 float _WorldSlantMip;        // how many mip levels finer the floor's picture is read (negative; MapLook.SLANT_MIP), 0 where the
                              // graphics level has the slant filter
 
@@ -126,6 +129,17 @@ float3 WorldPost(float3 buffer)
     c = lerp(0.5, c, _WorldAdjust.x);
     c = lerp(dot(float3(1.0, 1.0, 1.0), c) * (1.0 / 3.0), c, _WorldAdjust.y);
     return saturate(c);
+}
+
+// The same in one curve, for the last step of the finished picture (Glow.shader's Finish): the way back to linear light, the tone
+// map, linear_to_srgb and the contrast are one fraction of the buffer's value, within half a byte of WorldPost for every grey
+// and a byte (the lobby's most vivid colours: 1.3) for every colour. WorldShort.Tone is the C# twin.
+half3 WorldShortTone(half3 e)
+{
+    half3 c = (e * (e * _WorldShortA.x + _WorldShortA.y) + _WorldShortA.z)
+        / (e * (e * _WorldShortA.w + _WorldShortB.x) + half(1.0));
+    half grey = (c.r + c.g + c.b) * half(0.333333);
+    return saturate(grey + (c - grey) * _WorldShortB.y);
 }
 
 // What the frame shows for a linear scene colour (after its fog), as sRGB 0..1 (kept above 1.0 in the buffer: the glow
