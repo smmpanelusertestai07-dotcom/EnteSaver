@@ -172,7 +172,7 @@ class TheNumbers(unittest.TestCase):
         self.assertRegex(text, r"\nmemory +round 1: 3906 MB, free 1100 MB; this app 400 MB, engine 190 MB, driver -\n")
         self.assertRegex(text, r"\nAndroid's count +round 1: 400 MB, of it graphics 60 MB\n")
         self.assertRegex(text, r"\nlongest pictures +round 1: 3 over 50 ms, the longest:\n"
-                               r"  134 ms, FIGHT 45\.2 s Hall \(cpu 120\.1 wait 3\.0 draw 12\.0 gpu -\), beside it: heat, screen rate\n")
+                               r"  134 ms, FIGHT 45\.2 s Hall \(cpu 120\.1 wait 3\.0 draw 12\.0 gpu -, garbage 1\), beside it: heat, screen rate\n")
         self.assertRegex(text, r"\nthe end +round 1: ended after 105 s\n")
 
     def test_the_labs_phones_and_our_own_stand_in_one_table(self):
@@ -188,6 +188,22 @@ class TheNumbers(unittest.TestCase):
         self.assertRegex(text, r"\nHIGH +25\.0 +80 +12\.0 +6\.0 +36\.0\n")
         self.assertRegex(text, r"\nBEST LEVEL +MEDIUM\nSLOW PART +GRAPHICS CHIP\nHELPS MOST +3D SIZE HALF -17\.8 ms")
         self.assertIn("134 ms, FIGHT 45.2 s Hall", text)
+
+    def test_what_a_long_picture_says_of_itself(self):
+        # (the newer builds also tell how long the phone had no core free for the game, and the memory at a match's end)
+        path = self.plain("ours")
+        with open(os.path.join(path, "slowframe.txt"), "w", encoding="utf-8") as f:
+            f.write("S 150 ms: cpu 120.1 wait 3.0 draw 12.0 gpu -, no core 45, garbage 2, FIGHT 45.2 s, Hall, with heat, screen rate\n"
+                    "S 90 ms: cpu 80.0 wait 1.0 draw 9.0 gpu 40.0, no core 12, garbage 0, Login, with -\n"
+                    "S 70 ms: cpu 60.0 wai\n"
+                    "S sum Hall: 3000 pictures, 3 over 50 ms\n"
+                    "S memory Hall: app 410, engine 190, driver -, free 900 of 3906 MB\n")
+        text = "\n".join(lab.report(path))
+        self.assertIn("\n  150 ms, FIGHT 45.2 s Hall (cpu 120.1 wait 3.0 draw 12.0 gpu -, no core 45, garbage 2), beside it: heat, screen rate\n"
+                      "  90 ms, Login (cpu 80.0 wait 1.0 draw 9.0 gpu 40.0, no core 12), beside it: -\n"
+                      "  70 ms, - (cpu 60.0 wai), beside it: -\n"
+                      "  sum Hall: 3000 pictures, 3 over 50 ms\n"
+                      "  memory Hall: app 410, engine 190, driver -, free 900 of 3906 MB\n", text)
 
     def test_a_cut_file_is_filled_from_the_others_beside_it(self):
         path = self.plain("ours", only=12)                      # (two steps, then the phone's answer was cut)

@@ -84,8 +84,8 @@ class Round:
             self.why = text
         elif re.match(r"\d+ ms: ", text):
             self.slow.append(text)
-        elif text.startswith("sum "):
-            self.sums.append(text)
+        elif text.startswith(("sum ", "memory ")):
+            self.sums.append(text)      # (a match's end: its pictures, and the memory the app has then)
 
     def fill(self, other):
         """Takes from another reading of the same test what this one lacks (a phone's script may have cut a line short)."""
@@ -213,12 +213,14 @@ def overview(all_phones):
 
 
 def slow_picture(line):
-    """"134 ms: cpu 120.1 ... garbage 1, FIGHT 45.2 s, TeamArena, with heat, screen rate" in the table's words."""
+    """"134 ms: cpu 120.1 ..., garbage 1, FIGHT 45.2 s, TeamArena, with heat, screen rate" in the table's words: what stands
+    before the garbage is work (or a wait for a free core), what stands behind it is where the picture was."""
     head, _, marks = line.partition(", with ")
     ms, _, rest = head.partition(": ")
     parts = rest.split(", ")
-    where = " ".join(parts[2:]) if len(parts) > 2 else ""
-    return "%s, %s (%s), beside it: %s" % (ms, where or "-", parts[0], marks or "-")
+    at = next((i for i, part in enumerate(parts) if part.startswith("garbage ")), len(parts))
+    work = [part for part in parts[:at + 1] if part != "garbage 0"]
+    return "%s, %s (%s), beside it: %s" % (ms, " ".join(parts[at + 1:]) or "-", ", ".join(work), marks or "-")
 
 
 def side_by_side(columns):
