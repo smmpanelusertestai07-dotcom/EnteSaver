@@ -203,6 +203,11 @@ namespace WolfArena.Game
                 return;
             }
             GunPose(out Vector3 gp, out Quaternion gr);
+            if (kicked)
+            {
+                Kick(ref gp, ref gr);
+                Kick(ref restPos, ref restRot);
+            }
             holdPos = gp;
             holdRot = gr;
             holdFresh = true;
