@@ -33,5 +33,16 @@ namespace WolfArena.Core.Rules.Tests
         [TestCase(0, -1, 0)]
         public void TheHighestLevelAPhoneHolds(int memoryMb, int chip, int level) =>
             Assert.That(PhoneHolds.Most(memoryMb, chip), Is.EqualTo(level));
+
+        /// Which level is drawn for each of the four picked, and with how many samples a pixel, by the highest one the phone holds.
+        [TestCase(0, new[] { 0, 1, 2, 2 }, new[] { 1, 1, 1, 1 })]
+        [TestCase(1, new[] { 0, 1, 2, 2 }, new[] { 1, 1, 1, 1 })]          // sold with 4 GB: HIGH without its smooth edges
+        [TestCase(2, new[] { 0, 1, 2, 2 }, new[] { 1, 1, 2, 2 })]          // HIGH is held: whole; EXTREME is drawn as HIGH
+        [TestCase(3, new[] { 0, 1, 2, 3 }, new[] { 1, 1, 2, 2 })]
+        public void WhatIsDrawnForALevel(int most, int[] draws, int[] samples)
+        {
+            for (int level = 0; level < 4; level++)
+                Assert.That((PhoneHolds.Draws(level, most), PhoneHolds.Samples(level, most)), Is.EqualTo((draws[level], samples[level])), "level " + level);
+        }
     }
 }

@@ -363,8 +363,9 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   it does when the app goes to the background; a new audio device restarts the looping music and ambience
   (Audio.RouteChanged), the voice chat's started players with their waiting words (UnityVoiceIo.RouteChanged,
   UnityVoicePlayer.PlayOn) and a running microphone; a hot phone lowers the graphics one step as SETTINGS does, AUTO
-  off, with a line for the player; a memory warning, at most every 30 s, lets go of what the scene that is up does
-  not use and frees the unused assets, never in a fight, and a phone with 3 GB or less does so as each scene comes
+  off, with a line for the player (past a level that would draw the same on this phone: AutoGraphics.LevelUnder); a memory
+  warning, at most every 30 s, lets go of what the scene that is up does
+  not use and frees the unused assets, never in a fight, and a phone with 4 GB or less does so as each scene comes
   (gap_memory.txt); a phone that sends no warning (Android 14 and later) is asked for its memory every 10 s, and when it is
   short that counts as one (gap_small_looks.txt); a line when the internet
   went, came back or a Wi-Fi needs a sign-in, from what the player last read (a state at the start or from a match
