@@ -721,10 +721,11 @@ namespace WolfArena.UI
 
         void OnDirectoryChanged() => netSig = "-";
 
-        /// <summary>_update_badge: the unread count on the lobby's FRIENDS button, redrawn when it changes.</summary>
+        /// <summary>_update_badge: the unread count on the lobby's FRIENDS button, redrawn when it changes. Not as Godot
+        /// (Tools/ported_from/gap_social.txt): the friend requests that wait for an answer count too, while the player takes any.</summary>
         void UpdateBadge()
         {
-            long n = Link.UnreadTotal();
+            long n = Link.UnreadTotal() + (Link.RequestsAllowed() ? Link.FriendRequests.Count : 0);
             if (n == badgeN)
                 return;
             var row = Dialogs.Root.Q<VisualElement>("FriendsButton");

@@ -47,6 +47,9 @@ Where this port differs, and why:
     changes when a player leaves or drops out. A phone of the Godot game does not know "gkey" and drops out of the group then:
     no match with one in the group starts anyway (Cloud.Apps.cs, MIXED APPS IN ONE GROUP). Tests:
     Tests/Net.Protocol/Social/CloudRoomFlowTests.cs, CloudGroupCodeTests.cs.
+  THE NUMBER ON FRIENDS   Godot counts the unread messages alone, so a friend request that came while a window lay over its notice
+    was seen by nobody. Here the requests that wait for an answer count too, for a player who takes requests
+    (SocialFriends.UpdateBadge). Tests: Tests/UI/SocialFriendsTests.cs (TheNumberOnFriendsCountsTheRequests...).
   200 BLOCKED PLAYERS   GameState.MAX_BLOCKED is 200 (game.gd: 50), and MatchMeeting.BLOCKED_MAX with it: an ask for a match names
     everyone this player blocked. The match server and wa-api take as many (MM.BLOCKED_MAX, TICKET_MAX); one that takes 50
     refuses the ask of a player with more, so both are live before an app with this. The Godot game reads a longer list and
