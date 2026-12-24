@@ -69,11 +69,12 @@ scripts/perf_governor.gd 524c5cd 48db2df   sp-fixnow (R6-2, weak phones): the 3D
   PhoneHoldsTests.cs, ArenaLookRulesTests.cs (TheBigShadowIsExtremesOnAPhoneThatHoldsIt), SunShadowTests.cs,
   PerfGovernorTests.cs (TheSunsShadowMapIsTheMatchsAndEachAssetGetsItsOwnBack), MatchSetupTests.cs, ProjectSetupTests.cs
   speed, the lamps of an object (23 Dec): Godot's project.godot gives an object up to four lamps of a kind on every level, each
-  worked out for every pixel of it. Here a match's levels have a most of lamps besides the sun, 1 on LOW, 2, 3, 4 on EXTREME
+  worked out for every pixel of it. Here a match's levels have a most of lamps besides the sun, 1 and on EXTREME 4
   (ArenaLookRules.Lamps, m_AdditionalLightsPerObjectLimit of the URP assets), the nearest and brightest first: the sky's fill
-  light is always one of them, and only HIGH and EXTREME have others, the lamps of shots and blasts, so a quiet match looks as
-  before and a fight with many shots at once costs less. The lobby's stage keeps five (lobby.txt), and so does the results'
-  hero while his camera draws (GraphicsLevels.Lamps, SizeFor). Tests: ArenaLookRulesTests.cs, PerfGovernorTests.cs
+  light is always one of them, and EXTREME alone has others, the lamps of shots and blasts (Effects.Configure; Godot's
+  effects.gd configure lights them from HIGH up), so a fight with many shots costs what a quiet match does. The flash and the
+  fire ball stay on every level. The lobby's stage keeps five (lobby.txt), and so does the results' hero while his camera
+  draws (GraphicsLevels.Lamps, SizeFor). Tests: ArenaLookRulesTests.cs, EffectsTests.cs, MatchSetupTests.cs, PerfGovernorTests.cs
   (TheLobbysAndTheResultsHeroHaveAllTheirLamps), ProjectSetupTests.cs, LobbySceneTests.cs
   speed, the picture's way to the screen (23 Dec): the levels' one renderer draws the picture into a texture of its own first
   only where something needs it there (m_IntermediateTextureMode Auto; URP makes a renderer with Always, which costs nothing

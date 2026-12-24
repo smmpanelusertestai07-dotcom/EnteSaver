@@ -130,12 +130,13 @@ namespace WolfArena.Game
         static MaterialPropertyBlock block;
         static readonly int ModulateId = UnityEngine.Shader.PropertyToID("_Modulate");
 
-        /// The graphics level and the VISUAL EFFECTS setting (full): lights on muzzle flashes and explosions from HIGH up
-        /// and only with the effects on; particle bursts at half on LOW and at half again with the effects off (a burst
-        /// keeps 2 particles at least, so hits still spark). Every match calls it (ArenaSetup.Apply).
+        /// The graphics level and the VISUAL EFFECTS setting (full): lights on muzzle flashes and explosions on EXTREME alone
+        /// (Unity's own: Tools/ported_from/world.txt; Godot's from HIGH up) and only with the effects on; particle bursts at
+        /// half on LOW and at half again with the effects off (a burst keeps 2 particles at least, so hits still spark). Every
+        /// match calls it (ArenaSetup.Apply).
         public static void Configure(int level, bool full)
         {
-            LightsEnabled = level >= 2 && full;
+            LightsEnabled = level >= 3 && full;
             ParticleShare = (level <= 0 ? 0.5 : 1.0) * (full ? 1.0 : 0.5);
         }
 
@@ -434,7 +435,7 @@ namespace WolfArena.Game
         }
 
         /// muzzle_flash(): the flash sprite (a billboard quad, 0.36 m, 0.55 m for a shotgun), 50 ms, 8 cm out along
-        /// the shot, and from HIGH up a short orange light. Its random roll about its own front is kept on the node,
+        /// the shot, and on EXTREME a short orange light. Its random roll about its own front is kept on the node,
         /// as Godot's rotate_object_local; the billboard draws none (WorldEffect.shader).
         public static void MuzzleFlash(Component ctx, Vector3 pos, Vector3 dir, bool big = false)
         {
