@@ -421,8 +421,9 @@ namespace WolfArena.UI
             v.AddChild(row);
         }
 
-        /// <summary>ROOM PASSWORD: JOIN goes with 4 or more digits (an empty one when the room is not listed).</summary>
-        public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc)
+        /// <summary>ROOM PASSWORD: JOIN goes with 4 or more digits (`maybe`: an empty one too). `left`: LEAVE YOUR GROUP? was asked for this
+        /// room already (its ID was typed, and the room or its card said later that it has a password), so not a second time.</summary>
+        public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc, bool left = false)
         {
             UiBox v = OpenPopup("ROOM PASSWORD", 620f, () => Open("rooms"), true);
             v.AddChild(UiKit.Label(RoomTexts.PinHead(roomName, code), 20, UiKit.TEXT, "heavy"));
@@ -439,7 +440,7 @@ namespace WolfArena.UI
                     return;
                 string typed = pin.Text;
                 ClosePopup();
-                Flow.JoinPublic(code, typed, card, pc);
+                Flow.JoinPublic(code, typed, card, pc, false, left);
             };
             var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
             row.AddChild(go);

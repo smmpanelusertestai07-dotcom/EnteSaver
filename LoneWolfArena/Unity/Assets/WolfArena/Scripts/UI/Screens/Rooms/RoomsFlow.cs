@@ -21,7 +21,7 @@ namespace WolfArena.UI
         /// <summary>LobbyFriends.open: "rooms" (the list) or "room" (the create form, or the room this phone is in).</summary>
         void OpenPage(string page);
         /// <summary>ROOM PASSWORD: JOIN calls flow.JoinPublic(code, pin, card, pc).</summary>
-        void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc);
+        void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc, bool left = false);
         /// <summary>LobbyCoins.confirm_fee: the ENTRY FEE question of the paid card `pc` (PAY AND JOIN: ok; CANCEL and back: cancel).</summary>
         void ConfirmFee(GDict pc, Action ok, Action cancel);
         /// <summary>ARE YOU 18 OR OLDER? before a paid step (RoomsEnv.AskAdult; not in Godot): YES: yes; NO, X and back: no.</summary>
@@ -161,7 +161,7 @@ namespace WolfArena.UI
                 pc = server.CardFor(code, GV.Str(card.Get("id", "")));
             if (!pc.IsEmpty() && GV.Str(server.Paid.Get("tid", "")) != GV.Str(pc.Get("tid", "")))
             {
-                PayAndJoin(code, pin, pc);
+                PayAndJoin(code, pin, pc, left);
                 return;
             }
             JoinNow(code, pin, card, false);
@@ -170,13 +170,13 @@ namespace WolfArena.UI
         /// <summary>A paid room's JOIN, its password typed (or none): the ENTRY FEE asked, paid, and the room joined at its host's card.
         /// Without that card nothing is asked or paid (AwaitHost): neither now nor when the host went while the question was open. A room
         /// with a password that nobody was asked for yet (its ID was typed) asks for it before the fee, as its card's JOIN does
-        /// (RoomTexts.JoinPaid).</summary>
-        void PayAndJoin(string code, string pin, GDict pc)
+        /// (RoomTexts.JoinPaid). `left`: the player said already that he leaves his team for it.</summary>
+        void PayAndJoin(string code, string pin, GDict pc, bool left)
         {
             GDict host = HostCard(pc);
             if (host.IsEmpty())
             {
-                AwaitHost(pc, () => PayAndJoin(code, pin, pc));
+                AwaitHost(pc, () => PayAndJoin(code, pin, pc, left));
                 return;
             }
             if (GV.Int(host.Get("sv", 1L)) < RoomTexts.SIGNS)
@@ -186,7 +186,7 @@ namespace WolfArena.UI
             }
             if (string.IsNullOrEmpty(pin) && (GV.Truthy(pc.Get("pw", false)) || GV.Truthy(host.Get("pw", false))))
             {
-                view.AskPin(code, GV.Str(pc.Get("name", "")), false, host, pc);
+                view.AskPin(code, GV.Str(pc.Get("name", "")), false, host, pc, left);
                 return;
             }
             PayEntry(pc, () => JoinNow(code, pin, HostCard(pc), true), "rooms", true);

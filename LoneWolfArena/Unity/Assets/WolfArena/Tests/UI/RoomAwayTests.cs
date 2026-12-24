@@ -230,6 +230,21 @@ namespace WolfArena.UI.Tests
             Assert.That((Seen(b, "RoomJoin"), Seen(b, "SlotPanel")), Is.EqualTo((false, true)));
         }
 
+        /// The same with a password: that he leaves his team for this room he says once, before the room is asked.
+        [Test]
+        public void WhoIsInATeamIsAskedOnceWhetherHeLeavesIt()
+        {
+            BGoesIntoATeam(room.Third());
+            PhoneLobby b = BTypesTheId(RoomPhones.PIN);
+            Assert.That(b.Title, Is.EqualTo("LEAVE YOUR GROUP?"));
+            b.Tap("ConfirmOk");
+            room.Relay.Return(room.A);
+            room.Until(() => room.B.C.JoinState == "wrong", "the room says that it has a password");
+            TypeThePassword(b, RoomPhones.PIN);
+            Assert.That((b.Rooms.PopupOpen, room.B.C.JoinState), Is.EqualTo((false, "asking")), "no question any more");
+            room.Until(() => room.B.C.InRoom() && RoomPhones.Count(room.A.C) == 2, "B is in the room");
+        }
+
         // ---------------------------------------------------------------- the host is away
 
         [Test]
