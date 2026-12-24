@@ -268,8 +268,8 @@ namespace WolfArena.Game.Online
         void LateUpdate() => Fade();
 
         /// player.gd _update_fade for the player's own model, on the view this frame draws (LateUpdate's; the tests call it):
-        /// hidden in the sniper's scope and with the camera at its head; out of the round, the fall is shown. (The
-        /// see-through own body is not drawn, offline neither: Player.Draw says why.)
+        /// hidden in the sniper's scope and with the camera at its head; close to the camera, or on the crosshair's line, a
+        /// chalk drawing one sees through, as offline (Player.Draw); out of the round, the fall is shown.
         public void Fade()
         {
             Puppet p = ownSlot >= 0 ? puppets[ownSlot] : null;
@@ -280,9 +280,16 @@ namespace WolfArena.Game.Online
             bool alive = client.Own.Me.Alive;
             MatchControls controls = Arena.Controls;
             PlayerCamera rig = controls != null && controls.Eye != null ? controls.Eye.Rig : null;
-            bool gone = rig != null ? rig.UpdateFade(HitZone.CentreOnModel(p.Model, HitZone.HeadIndex), alive)
-                : controls != null && controls.IsScoped();
+            bool gone = controls != null && controls.IsScoped();
+            if (rig != null)
+            {
+                Vector3 head = HitZone.CentreOnModel(p.Model, HitZone.HeadIndex);
+                gone = rig.UpdateFade(head, alive, rig.ShoulderIn && HitZone.CoversCrosshair(p.Model, rig.Camera.transform, head,
+                    rig.OwnChalk ? 2f * Player.COVER_GAP : Player.COVER_GAP));
+            }
             gone &= alive;                      // (fighter.gd die: the sight is down)
+            if (!gone && p.Model is CharacterModel own)
+                own.SetChalk(rig != null && rig.OwnChalk, rig != null ? rig.OwnNear : 0f);
             if (gone == p.Hidden)
                 return;
             p.Hidden = gone;

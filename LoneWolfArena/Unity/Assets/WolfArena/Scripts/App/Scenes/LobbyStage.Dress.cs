@@ -1,6 +1,7 @@
 // Wardrobe lane (STEP 2): lobby.gd _dress_stage on main (63d87e2): what stands round the hero for the outfit he wears (the
 // aura of an outfit with one, lobby_aura.gd: Game/World/LobbyAura.cs, and the stage's colours with it) and _apply_quality's
-// aura.set_quality (LobbyAuraQuality). The stage's camera is LobbyStage.Wardrobe.cs's.
+// aura.set_quality (LobbyAuraQuality). Unity only: what an outfit of this game's own does there, its entrance and its rest
+// (Game/World/LookFx.cs). The stage's camera is LobbyStage.Wardrobe.cs's.
 using System;
 using UnityEngine;
 using WolfArena.Core;
@@ -12,7 +13,7 @@ using WolfArena.UI;
 
 namespace WolfArena.App
 {
-    public sealed partial class LobbyStage
+    public sealed partial class LobbyStage : ILookStage
     {
         // ---------------------------------------------------------------- the aura (lobby.gd _dress_stage)
 
@@ -26,6 +27,16 @@ namespace WolfArena.App
 
         MeshRenderer podiumEdge, podiumPool;
         bool podiumFound;
+
+        /// <summary>What an outfit of this game's own does round the hero, its entrance and its rest (LookFx; made the first time one
+        /// is worn that does something, null before). A tap or a drag on him cuts an entrance: Fx?.Cut().</summary>
+        public LookFx Fx { get; private set; }
+
+        static bool opened;             // a lobby's hero has been dressed since the app started
+        string dressed;                 // the outfit of the last DressStage, null before the first
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void NobodyDressedYet() => opened = false;
 
         /// <summary>model.bundle: the outfit the hero wears (null: no hero; the capsule standing in keeps the id it was
         /// given).</summary>
@@ -52,6 +63,10 @@ namespace WolfArena.App
         {
             string worn = HeroBundle();
             bool on = worn != null && CharacterBundles.HasAura(worn);
+            LookInfo look = worn != null ? Looks.Of(worn) : null;
+            bool ours = look != null && LookFx.ShowOf(look.Effect) != null;
+            if (!ours && Fx != null)
+                Fx.Wear(look, false);       // (it gives the stage its light back)
             if (on && Aura == null)
             {
                 var model = Hero as CharacterModel;
@@ -62,14 +77,45 @@ namespace WolfArena.App
             }
             if (Aura != null)
                 Aura.SetShown(on);
-            if (FindPodium())
+            bool again = string.Equals(dressed, worn, StringComparison.Ordinal), plays = dressed == null ? !opened : !again;
+            if (!ours || Fx == null || !again)
             {
-                Tint(podiumEdge, on ? LobbyAura.EDGE_COLOR : PODIUM_EDGE);
-                Tint(podiumPool, on ? LobbyAura.POOL_COLOR : PODIUM_POOL);
+                if (FindPodium())
+                {
+                    Tint(podiumEdge, on ? LobbyAura.EDGE_COLOR : PODIUM_EDGE);
+                    Tint(podiumPool, on ? LobbyAura.POOL_COLOR : PODIUM_POOL);
+                }
+                var rim2 = RimLight2();
+                if (rim2 != null)
+                    rim2.color = on ? LobbyAura.RIM_COLOR : RIM2_COLOR;
             }
-            var rim2 = RimLight2();
-            if (rim2 != null)
-                rim2.color = on ? LobbyAura.RIM_COLOR : RIM2_COLOR;
+            if (ours && !(again && Fx != null))
+                DressOurs(look, plays);
+            if (worn != null)
+            {
+                dressed = worn;
+                opened = true;
+            }
+        }
+
+        /// <summary>(Unity only) A tap or a drag on him: an entrance that still plays is over at once.</summary>
+        public void CutEntrance()
+        {
+            if (Fx != null)
+                Fx.Cut();
+        }
+
+        // (Unity only) the light and the entrance of an outfit of this game's own (LookFx), from the stage's own light. An entrance
+        // plays for an outfit that was not on him before, and when the app's first lobby opens; never for a lobby come back to
+        void DressOurs(LookInfo look, bool plays)
+        {
+            if (Fx == null)
+            {
+                Fx = LookFx.Create(this, Root.transform, Hero.Root.transform, Hero as CharacterModel, podiumEdge, podiumPool, RimLight2());
+                Fx.SetQuality(AuraGraphics(), AuraEffects());
+                LobbyAuraQuality.Follow(Fx);
+            }
+            Fx.Wear(look, plays);
         }
 
         /// <summary>lobby.gd _apply_quality's g: the settings' graphics level within STAGE_QUALITY's (0 LOW .. 3).</summary>
@@ -117,30 +163,46 @@ namespace WolfArena.App
     }
 
     /// <summary>
-    /// lobby.gd _apply_quality's aura.set_quality(g, visual_effects) on settings_changed: the aura follows the graphics
-    /// level and VISUAL EFFECTS while it lives (LobbyStage.DressStage puts it on the aura; LobbyStage.SetQuality, the
-    /// lobby lane's, does the stage's other parts). Nothing per frame.
+    /// lobby.gd _apply_quality's aura.set_quality(g, visual_effects) on settings_changed: the aura, and what our own outfits
+    /// do (LookFx), follow the graphics level and VISUAL EFFECTS while they live (LobbyStage.DressStage puts it on them;
+    /// LobbyStage.SetQuality, the lobby lane's, does the stage's other parts). Nothing per frame.
     /// </summary>
     public sealed class LobbyAuraQuality : MonoBehaviour
     {
         GameState game;
         LobbyAura aura;
+        LookFx fx;
 
         /// <summary>The aura follows the GameState's settings (none registered: it keeps the quality it was made with).</summary>
         public static void Follow(LobbyAura a)
         {
-            if (a == null || !Services.TryGet<GameState>(out var g))
-                return;
-            var f = a.gameObject.AddComponent<LobbyAuraQuality>();
-            f.aura = a;
+            if (a != null && On(a.gameObject) is LobbyAuraQuality q)
+                q.aura = a;
+        }
+
+        /// <summary>The same for what an outfit of our own does.</summary>
+        public static void Follow(LookFx f)
+        {
+            if (f != null && On(f.gameObject) is LobbyAuraQuality q)
+                q.fx = f;
+        }
+
+        static LobbyAuraQuality On(GameObject o)
+        {
+            if (!Services.TryGet<GameState>(out var g))
+                return null;
+            var f = o.AddComponent<LobbyAuraQuality>();
             f.game = g;
             g.SettingsChanged += f.Apply;
+            return f;
         }
 
         void Apply()
         {
             if (aura != null)
                 aura.SetQuality(LobbyStage.AuraGraphics(), LobbyStage.AuraEffects());
+            if (fx != null)
+                fx.SetQuality(LobbyStage.AuraGraphics(), LobbyStage.AuraEffects());
         }
 
         /// <summary>No longer follows (OnDestroy; an edit-mode caller calls it before DestroyImmediate).</summary>

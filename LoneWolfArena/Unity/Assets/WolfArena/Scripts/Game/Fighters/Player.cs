@@ -350,14 +350,17 @@ namespace WolfArena.Game
                 motion.Stance == MotionStance.Prone, motion.Ads, delta);
             // _update_fade: head_position() is the head's hit zone, which Godot's _process puts on the drawn model's
             // bones (fighter.gd _update_hitboxes: the head bone HEAD_LIFT along head_up()); without the character model
-            // the stand-in's zone (FighterBase's, at the tick's place) where the body is drawn. The see-through of the
-            // own body near the camera (GeometryInstance3D.transparency 0.75) is not ported: the game's Compatibility
-            // renderer ignores it (a Forward+ feature), so the Godot game draws the body opaque.
+            // the stand-in's zone (FighterBase's, at the tick's place) where the body is drawn. Close to the camera, or on
+            // the crosshair's line (only a wall at his right shoulder brings him there), he is a chalk drawing.
             Vector3 head = model != null ? model.BonePosition("head") + model.HeadUp() * HEAD_LIFT
                 : bodyAt + (HeadPosition() - transform.position);
-            bool gone = Rig.UpdateFade(head, motion.Alive);
+            bool gone = Rig.UpdateFade(head, motion.Alive, Rig.ShoulderIn && CoversCrosshair(Rig.OwnChalk ? 2f * COVER_GAP : COVER_GAP));
             if (model != null)
+            {
                 model.SetVisible(!gone);
+                if (!gone)
+                    model.SetChalk(Rig.OwnChalk, Rig.OwnNear);
+            }
             else if (bodyRenderer.enabled == gone)
                 bodyRenderer.enabled = !gone;
         }

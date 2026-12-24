@@ -110,6 +110,14 @@ namespace WolfArena.Game.World
             }
         }
 
+        // the last frame of the first view: the player's fighter as the drawing one looks through that he is with a wall at his
+        // back (CharacterModel.Chalk.cs), in the outfit and with the gun he plays in, so that the first wall costs nothing
+        void ChalkFrame(bool on)
+        {
+            if (models.Count > 0 && models[0] != null && models[0].IsChalk != on)
+                models[0].SetChalk(on, 0f);
+        }
+
         // finish()'s fighters, as the stage is freed: no frame of them after it, a body's materials out of Kept (but the
         // enemy outline's), its maps let go with the body taken off, the graph stopped
         void ReleaseFighters()

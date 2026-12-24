@@ -208,6 +208,8 @@ strike, w_jugnu, w_koel, m_garaj, m_cheel): the GLBs, their maps and manifest.js
   real world. Fitted with meshy_fit.py; their colours, their hair and the light and dark of their cloth painted over by us;
   JUGNU's long hair is built by our own tools/character/jugnu_hair.py.
   Credit: made with Meshy AI (meshy.ai).
+  The glow pictures <body>_glow.png but wolf's (where the light in an outfit's clothes is): made by Unity/Tools/art/look_glow.py
+  from the body's own colours and shape, December 2026: ours.
 
 Godot Engine (godotengine.org, the engine the Godot game is made with): routines of Godot 4.7.2 ported to C#,
 so that the Unity game computes what the Godot game computes; compiled into the game's code (libil2cpp.so)
@@ -398,6 +400,8 @@ the blue fire of NIGHT ALPHA's aura
   Not copied: the profile pictures (UI/avatars/), the name cards UI/banners/banner_7, 8, 9 and 12, the wave of light of
   the aura (Aura/aura_wolf.png) and the badge of an elimination (Hud/badge_elim.png). Drawn for this game by
   Unity/Tools/look/make_pictures.py from shapes and numbers: ours, as the rest.
+  Not copied, new for this game: the sheet of the small pictures that fly round an outfit in the lobby (Aura/look_sheet.png:
+  a feather, sparks, drops). Drawn by Unity/Tools/art/look_sheet.py from arithmetic alone, December 2026: ours.
   Not copied either: the portraits of the people of the flooded town (UI/bundle_w_jugnu.png, bundle_w_koel.png,
   bundle_m_garaj.png, bundle_m_cheel.png), rendered from their own bodies by the Godot game's tests/portrait_bundle.gd as
   the other outfits' were: ours.

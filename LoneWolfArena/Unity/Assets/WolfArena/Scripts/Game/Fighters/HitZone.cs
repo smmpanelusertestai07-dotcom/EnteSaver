@@ -111,5 +111,26 @@ namespace WolfArena.Game
             GVec3 b = GodotSpace.ToGodot(Bone(model, i, true));
             return FighterRules.ZoneHeight(h, a.DistanceTo(b));
         }
+
+        /// <summary>
+        /// player.gd covers_crosshair(gap) for a model alone (the online player's own, which has no zones of its own in the
+        /// scene): whether one of its zones, or the gun in its hands, comes within `gap` m of the crosshair's ray from `cam` to a
+        /// little past the body (`head` m away + 1.2). Player.CoversCrosshair is the same on a fighter's zones.
+        /// </summary>
+        public static bool CoversCrosshair(ICharacterModel model, Transform cam, Vector3 head, float gap)
+        {
+            Vector3 from = cam.position;
+            Vector3 to = from + cam.forward * (Vector3.Distance(from, head) + 1.2f);
+            for (int i = 0; i < FighterRules.HITBOX_DEFS.Count; i++)
+            {
+                HitboxDef h = FighterRules.HITBOX_DEFS[i];
+                float r = (float)h.Radius;
+                OnModel(model, i, out Vector3 centre, out Vector3 axis);
+                Vector3 half = h.Sphere ? Vector3.zero : axis * Mathf.Max(BuiltHeight(model, i) * 0.5f - r, 0f);
+                if (FighterBase.SegmentDistance(from, to, centre - half, centre + half) < r + gap)
+                    return true;
+            }
+            return FighterBase.SegmentDistance(from, to, model.BonePosition("hand_r"), model.MuzzlePosition()) < 0.05f + gap;
+        }
     }
 }

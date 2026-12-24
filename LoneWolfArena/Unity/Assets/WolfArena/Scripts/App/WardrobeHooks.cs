@@ -56,7 +56,7 @@ namespace WolfArena.App
         }
 
         /// <summary>The Lobby scene's entry whose screen `lobby` is (null: none).</summary>
-        static LobbyEntry EntryOf(Lobby lobby)
+        internal static LobbyEntry EntryOf(Lobby lobby)
         {
             foreach (var e in Object.FindObjectsByType<LobbyEntry>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                 if (e.View == lobby)
