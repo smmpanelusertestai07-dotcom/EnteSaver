@@ -6,9 +6,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const WORLD = fileURLToPath(new URL('..', import.meta.url));
@@ -37,7 +37,7 @@ const valueOf = (lines, key) => {
 };
 const bytes = (v) => Number(v.slice(0, -1)) * { m: 1, g: 1024 }[v.slice(-1)];
 
-const FILES = { 'compose.yaml': ['code', 'npm', 'world', 'match', 'front', 'check'], 'match_only.yaml': ['code', 'match', 'front'] };
+const FILES = { 'compose.yaml': ['code', 'npm', 'world', 'match', 'front', 'check', 'fill'], 'match_only.yaml': ['code', 'match', 'front'] };
 for (const [file, names] of Object.entries(FILES)) {
   test(`${file}: short enough, every service pinned, small, without rights, and only the front open`, () => {
     const yaml = text(file);
@@ -61,8 +61,10 @@ for (const [file, names] of Object.entries(FILES)) {
       assert.match(v('logging'), /^\{ driver: json-file, options: \{ max-size: [12]m, max-file: "2" \} \}$/, say);
       assert.match(v('volumes'), /^\["[a-z]+:\/[^"]*"(, "[a-z]+:\/[^"]*")*\]$/, `${say}: named volumes only, never a folder of the machine`);
       const once = ['code', 'npm', 'check'].includes(name);
+      const asked = name === 'fill';                // the scripted players: there only when somebody asks for them by name
+      assert.equal(v('profiles'), asked ? '[fill]' : undefined, `${say}: whether it starts by itself`);
       assert.equal(v('restart'), name === 'check' ? '"no"' : once ? 'on-failure:20' : 'unless-stopped', say);
-      if (once) assert.equal(v('healthcheck'), undefined, say);
+      if (once || asked) assert.equal(v('healthcheck'), undefined, say);
       else {
         assert.match(v('healthcheck'), /^\{ test: \[CMD.*interval: \d+s, timeout: \d+s, retries: \d+, start_period: \dm \}$/, say);
         cpus += Number(v('cpus'));
@@ -81,7 +83,7 @@ for (const [file, names] of Object.entries(FILES)) {
     assert.ok(!/\b\d{1,3}(\.\d{1,3}){3}\b/.test(yaml.replaceAll('127.0.0.1', '').replaceAll('0.0.0.0', '')), 'no address');
     // every variable is asked for by name: nothing of the world stands in the public file
     const vars = new Set([...yaml.matchAll(/(?<!\$)\$\{([A-Z_]+)(:[?-][^}]*)?\}/g)].map((m) => m[1] + (m[2] ?? '')));
-    const want = file === 'compose.yaml' ? ['CERTS:-', 'COMMIT:?', 'GATE:?', 'HOST:?', 'HTTPS_PORT:-443', 'HTTP_PORT:-80', 'REPO:?']
+    const want = file === 'compose.yaml' ? ['CERTS:-', 'COMMIT:?', 'DUEL_GUN:-', 'GATE:?', 'HOST:?', 'HTTPS_PORT:-443', 'HTTP_PORT:-80', 'REPO:?']
       : ['CERTS:-', 'COMMIT:?', 'HOST:?', 'HTTPS_PORT:-443', 'HTTP_PORT:-80', 'MATCH_API_URL:?', 'MATCH_SERVER_KEY_NODE:?', 'MATCH_TICKET_KEY:?', 'REPO:?'];
     assert.deepEqual([...vars].sort(), want);
   });
@@ -92,12 +94,13 @@ test('compose.yaml: what holds the database and the keys has no way out, and no 
   const s = servicesOf(yaml);
   assert.match(yaml, /\nnetworks: \{ in: \{ internal: true \}, out: \{\} \}\n/);
   const nets = Object.fromEntries(Object.entries(s).map(([k, l]) => [k, valueOf(l, 'networks')]));
-  assert.deepEqual(nets, { code: '[out]', npm: '[out]', world: '[in]', match: '[in]', front: '[in, out]', check: '[in, out]' });
+  assert.deepEqual(nets, { code: '[out]', npm: '[out]', world: '[in]', match: '[in]', front: '[in, out]', check: '[in, out]', fill: '[out]' });
   // the code is written by the two that fetch it and only read by the rest; the keys are read by the match server only
   const vols = Object.fromEntries(Object.entries(s).map(([k, l]) => [k, JSON.parse(valueOf(l, 'volumes'))]));
   assert.deepEqual(vols, {
     code: ['code:/var/tmp'], npm: ['code:/code'], world: ['code:/code:ro', 'world:/home/node', 'keys:/var/tmp'],
     match: ['code:/code:ro', 'match:/home/node', 'keys:/var/tmp:ro'], front: ['code:/code:ro', 'front:/var/tmp'], check: ['code:/code:ro'],
+    fill: ['code:/code:ro'],
   });
   const all = (name) => s[name].join('\n');
   // one commit, whole and checked, or nothing
@@ -108,6 +111,29 @@ test('compose.yaml: what holds the database and the keys has no way out, and no 
   // the match server gets its keys from the file only this world has
   assert.match(all('match'), /--env-file=\/var\/tmp\/match\.env /);
   assert.ok(!/TICKET_KEY|SERVER_KEY|IP_KEY|TEST_MODE/.test(yaml));
+});
+
+test('the scripted players: with the world\'s public address only, as a phone; the match server is told who says the gun', () => {
+  const s = servicesOf(text('compose.yaml'));
+  const [check, fill] = ['check', 'fill'].map((name) => valueOf(s[name], 'environment'));
+  assert.equal(fill, check, 'the address the check has, and nothing more');
+  assert.equal(valueOf(s.fill, 'command'), '["until [ -e $$AT/packages.ready ]; do sleep 1; done; umask 077; echo $$URL >/tmp/world; : >/tmp/world.test; exec node $$AT/match/load/fill.mjs /tmp/world --again"]');
+  assert.ok(s.match.includes('  DUEL_GUN: "${DUEL_GUN:-}"'), 'empty: a player picks it, as without the setting');
+});
+
+// Everything the live game is deployed from, runs from or is started with: the folders of its Workers, the kit of its
+// match host, the match host of this folder and the papers that say what is typed. (Not match/load and world/ itself,
+// where the scripted players live, nor the tests.)
+const SERVER = join(WORLD, '..');
+const LIVE = ['wrangler.toml', 'package.json', 'src', 'migrations', 'match/src', 'match/wrangler.toml', 'relay', 'admin', 'backup', 'diag', 'dl', 'pay', 'site', 'watch', 'house', 'tools', 'world/match_only.yaml', 'world/Caddyfile.match_only', 'DEPLOY_MATCH_CF.txt'];
+const under = (path) => (statSync(path).isDirectory() ? readdirSync(path).filter((f) => !['test', 'node_modules'].includes(f)).flatMap((f) => under(join(path, f))) : [path]);
+test('the scripted players are in the test world only: nothing the live game is made of or started with names them', () => {
+  const words = /match\/load\/fill|\bfill(?:_brain)?\.mjs|COMPOSE_PROFILES|--profile|\bprofiles: *\[ *"?fill/;
+  assert.match(text('compose.yaml'), words, 'these words find them');
+  for (const place of LIVE) assert.ok(existsSync(join(SERVER, place)), place);
+  const files = LIVE.flatMap((place) => under(join(SERVER, place)));
+  assert.ok(files.length > 150, `${files.length} files`);
+  assert.deepEqual(files.filter((f) => words.test(readFileSync(f, 'latin1'))).map((f) => relative(SERVER, f)), []);
 });
 
 test('match_only.yaml says in its head that it needs the owner\'s yes, and fetches no more than the match server', () => {

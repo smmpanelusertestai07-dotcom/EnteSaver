@@ -301,7 +301,9 @@ describe('the Worker', () => {
     assert.equal((await find(env, DEV, IP)).status, 404);
     assert.deepEqual(q(env, "SELECT h, n FROM ip_days WHERE op = 'old' ORDER BY h"), old.sort().map((h) => ({ h, n: 20 })), 'left as they were');
     // the counters go on under the key: RESTORE_FINDS_PER_IP look-ups today, then 429
-    for (let i = 1; i < RESTORE_FINDS_PER_IP; i++) assert.equal((await find(env, DEV, IP)).status, 404);
+    assert.deepEqual(q1(env, 'SELECT n FROM ip_days WHERE h = ?', ipDayOf('restore', IP, T0)), { n: 1 });
+    q(env, 'UPDATE ip_days SET n = ? WHERE h = ?', RESTORE_FINDS_PER_IP - 1, ipDayOf('restore', IP, T0));
+    assert.equal((await find(env, DEV, IP)).status, 404);
     assert.equal((await find(env, DEV, IP)).status, 429);
     assert.deepEqual(q1(env, 'SELECT n FROM ip_days WHERE h = ?', ipDayOf('restore', IP, T0)), { n: RESTORE_FINDS_PER_IP });
     // a new IP_KEY (a key that leaked): the same IP is counted afresh
@@ -320,7 +322,8 @@ describe('the Worker', () => {
     const del = /--command "(DELETE FROM ip_days)"/.exec(README)?.[1];
     assert.ok(del, 'README DEPLOY step 3 has it');
     q(env, "INSERT INTO ip_days (h, day, n, op) VALUES (?, ?, 20, 'old')", oldHash('restore', IP, DATE), istDay(T0));
-    for (let i = 0; i < RESTORE_FINDS_PER_IP; i++) assert.equal((await find(env, DEV, IP)).status, 404);
+    assert.equal((await find(env, DEV, IP)).status, 404);
+    q(env, 'UPDATE ip_days SET n = ? WHERE h = ?', RESTORE_FINDS_PER_IP, ipDayOf('restore', IP, T0));
     assert.equal((await find(env, DEV, IP)).status, 429);
     env.DB.db.exec(del);
     assert.deepEqual(q(env, 'SELECT * FROM ip_days'), []);

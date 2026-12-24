@@ -16,6 +16,9 @@
 //   --share <1..40>  the world's part of the account's day, in per cent (40)
 //   --messages 20    Cloudflare counts 20 messages at a socket as one request: only once that is proved for
 //                    this account (CLOUDFLARE.txt, THE BRAKE); until then every message is counted
+//   --gun pick|deal  who says the gun of a quick 1 V 1, a player or the server; the next up or update without
+//                    the word is without it (README.txt, COMPANY FOR TWO PHONES). The scripted players of that
+//                    part are no Worker: they are started on a computer (CLOUDFLARE.txt)
 //   --new-gate       with up: a new address for the world, when the file with the old one is lost
 //   --file <path>    where the world's address is kept (world.json in the folder .lonewolf of the home
 //                    folder), one file for each world
@@ -36,6 +39,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DATABASE, MARK, MIGRATIONS_TABLE, MONEY_OFF, NEEDS, OWN_TABLES, PARTS, ROOM_PASS, SECRETS, bundle, idsIn, migrationsOf, nameOf, newKeys, settingsOf, wrongIn } from './cf_build.mjs';
 import { ALLOWANCE, SHARE, matchCost, nothing, usedOf } from './cf_day.js';
+import { saidExtras, wrongExtras } from './extras.mjs';
 import { MINUTE, Stop, Usage, answered, desk, filesOf, gitOf, misfit, readWorld, saveWorld, started, wordsOf } from './machine.mjs';
 import { newGate } from './vps.mjs';
 import { NO_MONEY, SERVER } from './world.mjs';
@@ -110,7 +114,7 @@ function uploadOf(part, db) {
   const setting = { type: 'plain_text', name: /^[A-Z][A-Z0-9_]{0,40}$/, text: (t) => typeof t === 'string' && t.length <= 5000 };
   const may = [day, ...{
     api: [base, service('MATCH', 'match'), setting],
-    match: [base, service('API', 'api'), own('ROOM', 'MatchRoomObject'), own('MM', 'MatchmakerObject')],
+    match: [base, service('API', 'api'), own('ROOM', 'MatchRoomObject'), own('MM', 'MatchmakerObject'), { type: 'plain_text', name: 'DUEL_GUN', text: /^(?:pick|deal)$/ }],
     relay: [base, own('HUB', 'Hub')],
     front: [service('API', 'api'), service('RELAY', 'relay'), service('MATCH', 'match')],
   }[part], ...SECRETS[part].flatMap((name) => [{ type: 'secret_text', name, text: SECRET[name] }, { type: 'inherit', name }])];
@@ -601,7 +605,7 @@ export async function run(argv, {
     const put = async (part, more = {}) => {
       await holds();
       const metadata = settingsOf(part, {
-        server: b.server, database: known.db, origin: `https://${x.host}`, gate: kept ? null : gate, keys, share: world.share, messages: world.messages, before: world.before,
+        server: b.server, database: known.db, origin: `https://${x.host}`, gate: kept ? null : gate, keys, share: world.share, messages: world.messages, before: world.before, gun: o.gun,
         note: `the test world, commit ${commit.slice(0, 12)}`, marks: marksOf(part).map((k) => `${k}-${marks[k]}`), ...more,
       });
       const secrets = metadata.bindings.filter((v) => v.type === 'secret_text').length;
@@ -671,7 +675,8 @@ export async function run(argv, {
     // (the file is written again only when it is still about this: the check took its time)
     const is = readWorld(o);
     if (is.gate === world.gate && is.commit === commit) keep({ ...is, good: commit });
-    return tell(`THE WORLD IS UP. Its address is in ${files()}`);
+    tell(`THE WORLD IS UP. Its address is in ${files()}`);
+    for (const l of saidExtras(o)) tell(l);
   };
 
   const nobody = () => new Stop('there is no world in this account: up <commit>');
@@ -809,12 +814,14 @@ export async function run(argv, {
   };
 
   return answered('cloudflare.mjs', commands, d, (l) => say(clean(d.veil(l))), async () => {
-    o = wordsOf(argv, ['go', 'new-gate'], ['share', 'messages', 'file']);
+    o = wordsOf(argv, ['go', 'new-gate', 'fill'], ['share', 'messages', 'file', 'gun']);
     d.go = o.go;
     if (!Object.hasOwn(commands, o.command ?? '')) throw new Usage(o.command ? `what is ${o.command}?` : 'what shall it do?');
     if (o.share !== undefined && !(/^\d{1,2}$/.test(o.share) && Number(o.share) >= 1 && Number(o.share) <= SHARE)) throw new Usage(`--share needs a number from 1 to ${SHARE}`);
     if (o.messages !== undefined && !/^(?:1|20)$/.test(o.messages)) throw new Usage('--messages is 1 or 20');
     if ((o.share ?? o.messages) !== undefined && !['plan', 'up', 'update'].includes(o.command)) throw new Usage('--share and --messages go with up and update');
+    if (o.fill) throw new Usage('--fill is for a machine. Beside this world the scripted players are started on a computer with an open network: node match/load/fill.mjs (CLOUDFLARE.txt, TWO PHONES AND SIX SCRIPTED PLAYERS)');
+    if (wrongExtras(o)) throw new Usage(wrongExtras(o));
     world = kept();
     const [share, messages] = counts();
     if (['plan', 'up', 'update'].includes(o.command) && share < least(messages)) {

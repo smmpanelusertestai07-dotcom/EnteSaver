@@ -69,7 +69,8 @@ WHAT IT CHECKS, AND WHY
   withdrawals  5 min    none waits longer than a day                                -          -
   accounts     5 min    a new player can come in: the accounts there are, and the   when full  when full
                         owner's PLAYER LIMIT (from 80 percent on)
-  networks     60 min   no network has used up its new accounts of today            -          -
+  networks     60 min   no network has used up its new accounts of today, or the    -          -
+                        look-ups by which a game installed again gets its level back
   matchfull    15 min   the match server at Cloudflare is under 80 percent of the   -          -
                         rooms it may have at once and may make in a day
   matchlate    15 min   the matches of the last hour kept time and were not called  -          -
@@ -126,6 +127,8 @@ WHAT EACH MESSAGE MEANS, AND WHAT THE AGENT DOES THEN
   accounts full, near: the owner's: SETTINGS, PLAYER LIMIT.
   networks used_up: a higher NEW_ACCOUNTS_PER_IP in the accounts server's secret API_LIMITS, and the same number here as
       PER_ADDRESS.
+  networks look_ups: a higher RESTORE_FINDS_PER_IP in the accounts server's code (../src/config.js), no secret has it; then
+      the accounts server and this Worker are deployed again, for both read it there.
   matchfull day, rooms: a higher number in the settings of the match server at Cloudflare, after a look at what it costs.
   matchlate called_off, late: the match server's log and load. After a new version of it: the one before.
   matchouts mistake: for which reason, and in which version of the game. The accounts server has let the players back in

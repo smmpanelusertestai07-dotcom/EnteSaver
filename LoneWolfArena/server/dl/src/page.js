@@ -6,6 +6,12 @@
 // social-share tags. Every link is relative to /<TOKEN>/, so the token is never written into the
 // page.
 //
+// TWO STATES, which the build's version tells (isPublic). Up to LAST_PRIVATE a build is the old game's, a
+// private test for those who have the link: the page says so, and asks not to share it. A newer one is the
+// public release, the new game's: then nothing here speaks of a private test, and the page names the Android
+// that game needs and leaves out what it does not have. With no build to offer the words stay those of the
+// private test. The pictures (site/) are the same in both.
+//
 // NO MONEY TALK: the game has paid features, and a page that promotes a money game is not allowed.
 // This page presents the game as a game (the arena, the modes, the outfits, friends) and never
 // mentions coins, prizes, winning cash, withdrawals, rupees or earning (dl/test/page.test.mjs checks
@@ -40,6 +46,18 @@ export const shaText = (hex) => hex.match(/.{1,8}/g).map(esc).join('<wbr>');
 // comes from. Android itself installs an update only over a build signed with the same key.
 export const SIGNING_CERT_SHA256 = '5083e7479cc27806a62abb04fe370c4780a3b57c7dce70d37449b52e7743e2b6';
 
+// The old game's last release. dl/test/page.test.mjs holds it to the new game's list of them.
+export const LAST_PRIVATE = '1.14.1';
+
+// Is a build with this version the public release? Three plain numbers above LAST_PRIVATE; a version with
+// a tag ("1.15.0-trial") is a test.
+export function isPublic(version) {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return false;
+  const [a, b] = [version, LAST_PRIVATE].map((v) => v.split('.').map(Number));
+  const i = a.findIndex((n, k) => n !== b[k]);
+  return i >= 0 && a[i] > b[i];
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 // unix ms -> "5 Dec 2026", the date in India
@@ -72,6 +90,7 @@ export const FEATURES = [
   ['i-wifi', 'PLAY WITHOUT INTERNET', 'Two phones on the same Wi‑Fi or hotspot can play each other. No internet needed.'],
   ['i-shirt', 'MAKE IT YOURS', 'Pick an outfit in the WARDROBE, set up your NAME CARD, and put the controls where you like.'],
 ];
+const OLD_GAME_ONLY = 'PLAY WITHOUT INTERNET'; // (the new game does not show it)
 
 // Our own icons (24 x 24, drawn with the current text colour).
 const SPRITE = `<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -100,18 +119,23 @@ const STEPS = [
   ['INSTALL', 'Tap Install. Then open Wolf Arena and play.'],
 ];
 const STEP1_NONE = 'Nothing to download right now: see the notice at the top. When DOWNLOAD is back, tap it. If your browser asks whether to keep the file, tap Download anyway.';
-const PLAY_PROTECT = 'Play Protect may warn you or offer a scan, because the game is not from the Play Store. That is normal for a test build. If it stops the install, tap More details, then Install anyway.';
+const playProtect = (pub) => `Play Protect may warn you or offer a scan, because the game is not from the Play Store. That is normal for ${pub ? 'a game from a website' : 'a test build'}. If it stops the install, tap More details, then Install anyway.`;
 const PLAY_PROTECT_SHA = ' The SHA-256 below lets you check that the file is ours.';
 const UPDATING = 'Install the new file over the old game: do not uninstall it first. Your profile, outfits, friends and settings all stay. Uninstalling deletes them from the phone.';
 
 // TERMS AND PRIVACY: what this site is and what it keeps (SERVER.txt DOWNLOAD SITE, THE COUNTER; true
 // to the game's own Terms of Use and Privacy Notice, scripts/login.gd, which the game shows under
 // SETTINGS > ACCOUNT: dl/test/page.test.mjs checks that these names and that place are still the game's).
+const GAME_TERMS = "When you play, the game's own Terms of Use and Privacy Notice apply. Find them in the game under SETTINGS > ACCOUNT.";
 export const TERMS = [
   'This is a private test build of Wolf Arena, for your own use.',
   'Please do not share this link or the file.',
   'The game comes as it is: a test build can have bugs.',
-  "When you play, the game's own Terms of Use and Privacy Notice apply. Find them in the game under SETTINGS > ACCOUNT.",
+  GAME_TERMS,
+];
+export const TERMS_PUBLIC = [
+  'The game comes as it is: a new game can have bugs. Tell us in the game: SETTINGS > ACCOUNT > SUPPORT.',
+  GAME_TERMS,
 ];
 export const PRIVACY = [
   'This site keeps one thing: how many times each build was downloaded, per day.',
@@ -137,14 +161,14 @@ function section(id, eyebrow, title, body, { cls = '', narrow = false, after = '
 </section>`;
 }
 
-// What the page offers: the current build with what it says of it, or null (nothing published, or
-// the manifest could not be read)
+// What the page offers: the current build with what it says of it (pub: it is the public release), or
+// null (nothing published, or the manifest could not be read)
 function offerOf(m) {
   const b = m?.cur;
   if (!b) return null;
   const ver = b.version || '';
   const size = sizeText(b.size);
-  return { b, ver, size, label: `Download Wolf Arena${ver ? ` ${ver}` : ''} for Android, ${size}` };
+  return { b, ver, size, pub: isPublic(ver), label: `Download Wolf Arena${ver ? ` ${ver}` : ''} for Android, ${size}` };
 }
 
 // DOWNLOAD: a relative link to the file, so the browser saves it under its own name. The small one
@@ -154,6 +178,9 @@ function download(d, big) {
   if (!big) return `${a}DOWNLOAD</a>`;
   return `${a}<span class="btn-t"><b>DOWNLOAD</b><small>${d.ver ? `${esc(d.ver)} · ` : ''}${d.size} · APK</small></span></a>`;
 }
+
+// the Android the build needs, the oldest its game is made for
+const needs = (d) => `Android ${d?.pub ? '7.1' : '7.0'} or newer`;
 
 // nothing to download: a notice in the big DOWNLOAD's place
 function notice(down) {
@@ -192,16 +219,16 @@ function hero(d, down) {
 <img class="hero-logo" src="${src('emblem.webp')}" alt="" width="132" height="132">
 <p class="eyebrow">FOR ANDROID${d?.ver ? ` · VERSION ${esc(d.ver)}` : ''}</p>
 <h1 id="top-h">WOLF ARENA</h1>
-<p class="lede">Fast gunfights, one round at a time. Take on real players 1 vs 1, team up with your friends, or play the friend next to you with no internet.</p>
+<p class="lede">Fast gunfights, one round at a time. Take on real players 1 vs 1, ${d?.pub ? 'or team up with your friends' : 'team up with your friends, or play the friend next to you with no internet'}.</p>
 ${d ? download(d, true) : notice(down)}
-<p class="fine">${icon('i-phone')}Android 7.0 or newer · <a href="#install">How to install</a></p>
+<p class="fine">${icon('i-phone')}${needs(d)} · <a href="#install">How to install</a></p>
 </div>
 </div>
 </section>`;
 }
 
-function features() {
-  const items = FEATURES.map(([id, title, text]) => `<li class="card">${icon(id, 'feat-ic')}<h3>${esc(title)}</h3><p>${esc(text)}</p></li>`);
+function features(d) {
+  const items = FEATURES.filter(([, title]) => !(d?.pub && title === OLD_GAME_ONLY)).map(([id, title, text]) => `<li class="card">${icon(id, 'feat-ic')}<h3>${esc(title)}</h3><p>${esc(text)}</p></li>`);
   return section('game', 'THE GAME', 'HOW YOU PLAY', `<ul class="features">${items.join('')}</ul>`);
 }
 
@@ -236,7 +263,7 @@ const callout = (id, title, text) => `<div class="callout">${icon(id, 'callout-i
 
 function install(d) {
   const steps = STEPS.map(([title, text], i) => `<li class="card"><span class="num" aria-hidden="true">${i + 1}</span><h3>${esc(title)}</h3><p>${esc(i === 0 && !d ? STEP1_NONE : text)}</p></li>`);
-  const notes = callout('i-check', 'PLAY PROTECT WARNING?', d ? PLAY_PROTECT + PLAY_PROTECT_SHA : PLAY_PROTECT) + callout('i-update', 'UPDATING?', UPDATING);
+  const notes = callout('i-check', 'PLAY PROTECT WARNING?', playProtect(d?.pub) + (d ? PLAY_PROTECT_SHA : '')) + callout('i-update', 'UPDATING?', UPDATING);
   return section('install', 'INSTALL', 'INSTALL IN FOUR STEPS', `<ol class="steps">${steps.join('')}</ol><div class="install-notes">${notes}</div>`);
 }
 
@@ -246,7 +273,7 @@ function install(d) {
 function buildCard(d) {
   if (!d) return '';
   const { b, ver } = d;
-  const short = [ver && ['VERSION', esc(ver)], b.date && ['RELEASED', dateText(b.date)], ['SIZE', d.size], ['NEEDS', 'Android 7.0 or newer']].filter(Boolean);
+  const short = [ver && ['VERSION', esc(ver)], b.date && ['RELEASED', dateText(b.date)], ['SIZE', d.size], ['NEEDS', needs(d)]].filter(Boolean);
   const facts = short.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   const sha = (k, hex) => `<div class="wide"><dt>${k}</dt><dd><code class="sha">${shaText(hex)}</code></dd></div>`;
   const file = `<div class="wide"><dt>FILE</dt><dd>${esc(b.name)}</dd></div>${sha('SHA-256', b.sha256)}${sha('SIGNING CERTIFICATE SHA-256', SIGNING_CERT_SHA256)}`;
@@ -255,9 +282,9 @@ function buildCard(d) {
 </section>`;
 }
 
-function legal() {
+function legal(d) {
   const part = (id, title, lines) => `<div class="card" id="${id}"><h3>${title}</h3><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
-  return section('legal', 'THE SMALL PRINT', 'TERMS AND PRIVACY', `<div class="legal">${part('terms', 'TERMS', TERMS)}${part('privacy', 'PRIVACY', PRIVACY)}</div>`, { narrow: true });
+  return section('legal', 'THE SMALL PRINT', 'TERMS AND PRIVACY', `<div class="legal">${part('terms', 'TERMS', d?.pub ? TERMS_PUBLIC : TERMS)}${part('privacy', 'PRIVACY', PRIVACY)}</div>`, { narrow: true });
 }
 
 function footer() {
@@ -276,12 +303,12 @@ ${SPRITE}
 ${topBar(d)}
 <main id="main">
 ${hero(d, o.down)}
-${features()}
+${features(d)}
 ${screenshots()}
 ${whatsNew(d)}
 ${install(d)}
 ${buildCard(d)}
-${legal()}
+${legal(d)}
 </main>
 ${footer()}
 </body>

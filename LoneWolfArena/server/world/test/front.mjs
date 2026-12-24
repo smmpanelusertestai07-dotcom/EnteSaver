@@ -1,7 +1,8 @@
 // A stand-in for the front (Caddy, ../Caddyfile) in the tests that run without Docker: the same ways
 // in and nothing more, in Node, without TLS. faults (a test of the check itself): what this front
 // does wrong on purpose; tickets: so many calls for one get through, then the match server is full;
-// full: so many calls for one hear that it is full, and then it is not any more.
+// full: so many calls for one hear that it is full, and then it is not any more; lost: so many POSTs get
+// through and their line is shut before the answer; known: a hello says that the account was there before.
 import http from 'node:http';
 import net from 'node:net';
 
@@ -45,7 +46,16 @@ export async function standIn({ gate, faults = {} }) {
       res.writeHead(503, { 'content-type': 'application/json' }).end('{"ok":false,"err":"full"}');
       return;
     }
+    if (faults.known && m?.[1] === '/v1/hello') {
+      res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true,"fresh":false}');
+      return;
+    }
     const up = http.request({ ...at(state ? to.state || to.match : to.api), path: state ? '/state' : m[1], method: req.method, headers: { ...req.headers, 'cf-connecting-ip': '203.0.113.9' } }, (r) => {
+      if (req.method === 'POST' && faults.lost-- > 0) {
+        r.resume();
+        req.socket.destroy();
+        return;
+      }
       res.writeHead(r.statusCode, r.headers);
       r.pipe(res);
     });

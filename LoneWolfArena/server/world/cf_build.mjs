@@ -149,9 +149,10 @@ export const newKeys = () => ({
 
 /**
  * What one Worker is uploaded with (the API's "metadata"). o: {server, database (its id), origin, gate,
- * keys, share, messages, before, note, marks, without}. keys and gate null: those it has stay, and an upload
- * that finds one of them gone is refused by Cloudflare as a whole. before: what an earlier world used of this
- * day ({day, n, matches}). without: a part that is not there yet (wa-api and the match server name each other).
+ * keys, share, messages, before, gun, note, marks, without}. keys and gate null: those it has stay, and an
+ * upload that finds one of them gone is refused by Cloudflare as a whole. before: what an earlier world used of
+ * this day ({day, n, matches}). gun: the match server's DUEL_GUN (--gun), left out without one. without: a part
+ * that is not there yet (wa-api and the match server name each other).
  */
 export function settingsOf(part, o) {
   const w = wranglerOf(join(o.server, MADE[part].from));
@@ -171,7 +172,7 @@ export function settingsOf(part, o) {
       ...vars, MATCH_CF_URL: MATCH_NODE_URL, WORLD_CRONS: JSON.stringify(w.crons), WORLD_SHARE: String(o.share), WORLD_MESSAGES: String(o.messages),
       ...(o.before ? { WORLD_BEFORE: JSON.stringify(o.before) } : {}),
     })],
-    match: () => [db, ...service('API', 'api'), day, ...Object.entries(w.objects).map(([k, c]) => own(k, c))],
+    match: () => [db, ...service('API', 'api'), day, ...Object.entries(w.objects).map(([k, c]) => own(k, c)), ...(o.gun ? text({ DUEL_GUN: o.gun }) : [])],
     relay: () => [db, day, ...Object.entries(w.objects).map(([k, c]) => own(k, c))],
     front: () => [...service('API', 'api'), ...service('RELAY', 'relay'), ...service('MATCH', 'match'), day],
   }[part]();

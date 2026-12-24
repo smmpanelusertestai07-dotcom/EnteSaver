@@ -72,7 +72,8 @@ case "$*" in
   'stats '*) echo 'world 1.50%, 180MiB / 3.8GiB' ;;
   *' logs '*) for s in code npm world match front check; do case "$*" in *" $s") cat log.$s; exit ;; esac; done; cat log.* ;;
   *' stop') : >stopped ;;
-  *' up -d '*) rm -f stopped ;;
+  *' rm -sf fill') rm -f fill ;;
+  *' up -d '*) rm -f stopped; ! grep -q '^COMPOSE_PROFILES=fill$' '${join(m.root, 'opt/world/world.env')}' || : >fill ;;
 esac`);
     stub('journalctl', 'echo "E: Could not get lock /var/lib/dpkg/lock-frontend"');
     stub('cloud-init', 'echo "status: error"');
@@ -110,7 +111,7 @@ esac`);
       if (lasts && existsSync(join(m.root, 'docker/stopped'))) return `part ${name}|exited|Exited (0) 2 seconds ago\n`;
       if (!lasts) return `part ${name}|${up >= s ? 'exited' : 'running'}|${up >= s ? `Exited (${failed ? 1 : 0}) 2 seconds ago` : 'Up 3 seconds'}\n`;
       return `part ${name}|running|Up ${Math.round(up)} seconds (${failed ? 'unhealthy' : up >= s ? 'healthy' : 'health: starting'})\n`;
-    }).join(''));
+    }).join('') + (parts.length && existsSync(join(m.root, 'docker/fill')) ? 'part fill|running|Up 3 seconds\n' : ''));
     put('log.code', 'code: the commit is in place\n');
     put('log.npm', 'npm: done\n');
     put('log.world', up >= 35 ? `world: ready: money off, database of ${m.born} UTC (20 migrations, 0 new), ${accounts} accounts, 3 matches\n${faults.played ? `world: now: database of ${m.born} UTC, ${accounts} accounts, ${faults.played} matches\n` : ''}` : 'world: starting\n');

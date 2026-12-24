@@ -125,14 +125,14 @@ test('without --procs every text is today\'s, byte for byte', async (t) => {
   }
   // (made with the tools as they were before --procs. A text that is changed on purpose gets its new value here)
   assert.deepEqual(got, {
-    'azure: the start-up text': '5250f71d78c2563f2958f8ca',
-    'azure: the same with a mail': '5a30a78f8fe19894fa84fd02',
-    'linode: the start-up text': 'da432aef83db731c195f6c4e',
-    'azure: setup.sh': 'ce05064a965db27f9b9fe542',
-    'linode: setup.sh': '121572df9863d7cf158ef72f',
-    'azure: what is run on the machine': 'de0cc3e678730b32e8fb84d7',
-    'linode: every call that changes something': '6 calls, eab033264dfe2eacaf1d295a',
-    'azure: every call that changes something': '20 calls, 01b52b80aaac1ba313de9930',
+    'azure: the start-up text': '9ab282f210b25e3f01c9d2e5',
+    'azure: the same with a mail': 'a6e5dedf528c420db4ee23a9',
+    'linode: the start-up text': 'c276ab89ec12c9323d7dc49b',
+    'azure: setup.sh': 'da244423f102951dcb9a0d20',
+    'linode: setup.sh': '912b059602773fc8c31835eb',
+    'azure: what is run on the machine': '84283ff425371f290290dfdf',
+    'linode: every call that changes something': '6 calls, ebbcb9b83af012f1ec865c32',
+    'azure: every call that changes something': '20 calls, 71e252a044f662ed3afd4dd5',
     'vps: every call that changes something': '8 calls, d374b7865a1afc80ee7da5db',
   });
 });
@@ -334,7 +334,7 @@ test('the start-up text with the overlay: one file and its variables more, and c
     assert.equal(r.code, 0, r.said);
     assert.equal(m.read(STATE), `done ${COMMIT}\n`);
     const kit = `docker compose -p wolf-world --env-file world.env -f compose.yaml -f over.yaml${provider === 'azure' ? ' -f near.yaml' : ''}`;
-    assert.deepEqual(r.calls.filter((c) => /^docker compose (?!version)/.test(c)), [`${kit} pull -q --policy missing`, `${kit} up -d --remove-orphans`]);
+    assert.deepEqual(r.calls.filter((c) => /^docker compose (?!version)/.test(c)), [`${kit} pull -q --policy missing`, `${kit} --profile fill rm -sf fill`, `${kit} up -d --remove-orphans`]);
   }
   // the two belong together, and no variable may be more than a value
   const vars = { GATE, COMMIT, REPO };
@@ -609,8 +609,9 @@ const LOAD = text('load.yaml');
 
 test('the overlay of the load test: only the test itself, the front and the commit, on the whole machine', () => {
   assert.ok(/^[\x20-\x7e\n]*$/.test(LOAD) && LOAD.length < 2048, `${LOAD.length} plain characters`);
-  const [own, all] = [servicesOf(LOAD), Object.keys(servicesOf(COMPOSE))];
-  assert.deepEqual(all.filter((s) => own[s]?.join() !== 'profiles: ["no"]'), ['code', 'match', 'front'], 'nothing else of the world starts');
+  const [own, all] = [servicesOf(LOAD), servicesOf(COMPOSE)];
+  const off = (s) => own[s]?.join() === 'profiles: ["no"]' || all[s].includes('profiles: [fill]');   // (the scripted players: only when asked for)
+  assert.deepEqual(Object.keys(all).filter((s) => !off(s)), ['code', 'match', 'front'], 'nothing else of the world starts');
   assert.deepEqual(own, {
     npm: ['profiles: ["no"]'], world: ['profiles: ["no"]'], check: ['profiles: ["no"]'],
     match: [

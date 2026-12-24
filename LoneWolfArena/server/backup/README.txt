@@ -2,9 +2,10 @@ WOLF ARENA WEEKLY BACKUP (wa-backup)
 ====================================
 A copy of the game's money database (D1 wolf-arena) once a week, inside our own Cloudflare account,
 in a D1 database of its own (wolf-arena-backup), with a tool that turns a copy back into a database
-(RESTORE DRILL). The money database is only ever read: every statement wa-backup sends it is a
-SELECT (the tests send it through a proxy that refuses anything else). The same Worker's cron also
-deletes old crash reports from wa-diag's database (RETENTION in ../diag/README.txt).
+(RESTORE DRILL) and one that seals a copy for a place outside that account (THE COPY OUTSIDE). The
+money database is only ever read: every statement wa-backup sends it is a SELECT (the tests send it
+through a proxy that refuses anything else). The same Worker's cron also deletes old crash reports
+from wa-diag's database (RETENTION in ../diag/README.txt).
 
 D1 Time Travel already lets Cloudflare rewind the live database to any minute of the last 7 days
 (30 on Workers Paid), but only in place: it overwrites. This backup is older history, kept apart.
@@ -17,10 +18,13 @@ FILES
   src/snapshot.js              when a run starts, what it copies, the run itself
   src/restore.js               a run back into SQL for a new database (RESTORE DRILL)
   tools/restore.mjs            the drill's tool: run.json and schema.json in, restore.sql out
+  tools/outside.mjs            keys, seal, open: a copy that only the owner's private key opens (THE
+                               COPY OUTSIDE). Its head says how the file is made
   src/prune.js                 the crash database's retention
   migrations/0001_backup.sql   backup_runs, backup_parts, backup_marks
   test/                        node --test (npm test in server/ runs them); after_copy.test.mjs is the
-                               drill's steps 6 and 7 with the game's own code
+                               drill's steps 6 and 7 with the game's own code, outside.test.mjs the way
+                               from the money database through a sealed copy to a restored one
 
 WHEN
   The cron runs every night at 21:23 UTC (02:53 IST, quiet hours, off the busy :00). A run starts
@@ -40,7 +44,8 @@ server/pay/migrations that is in no list, or in two)
           SQLite's, D1's and Cloudflare's own tables (sqlite_*, d1_*, _cf_*); net_stats (wa-match's
           round-trip counts by data centre) and search_slots (how many searched for a match: both no
           player, no money); restores (the phones' encrypted reinstall copies: DELETE MY DATA deletes
-          a player's, so no backup keeps it; the phones send them again by themselves);
+          a player's, so no backup keeps it; the phones send them again by themselves) and phones
+          (which accounts a phone has had: DELETE MY DATA deletes them too);
           support_tickets, support_msgs, support_days (SUPPORT: a ticket goes 90 days after it was
           closed, and with its account). The two migrations tables (d1_migrations, and wa-pay's
           d1_migrations_pay) go into the run's manifest instead.
@@ -98,7 +103,8 @@ SIZE (public constants of src/snapshot.js)
   room of 1v1 with its two entries 650): about 1,000 accounts with a busy week. From about 1,400
   accounts on, accounts alone is over the limit and is left out: a copy without it gives nobody his
   coins back. HOME is red then; Workers Paid lets the CPU limit go up (limits.cpu_ms in
-  wrangler.toml) and BACKUP_MAX_BYTES with it. The owner decides, better before it is red.
+  wrangler.toml) and BACKUP_MAX_BYTES with it. The owner decides, better before it is red. THE COPY
+  OUTSIDE with --live has no such limit: it holds every account.
   ('too_big' is a state of the first version's runs, which kept nothing in such a case.)
 
 MANIFEST (backup_runs.manifest, JSON)
@@ -140,6 +146,8 @@ from server/backup; N is the run: HOME's LAST BACKUP, or SELECT run, day, state 
      rows per table, and for a 'partial' run what is NOT IN it, with the newest run that has that
      table whole. Read those lines first: a run without accounts is not one to restore, one without
      the finished rooms is.
+     wrangler keeps a log of all it prints, the rows too (.wrangler/logs, in the home folder or its
+     .config): with WRANGLER_WRITE_LOGS=false set it writes none.
   4. npx wrangler d1 execute wolf-arena-restore-<date> --remote --file=restore.sql
   5. npx wrangler d1 execute wolf-arena-restore-<date> --remote --command "$(cat restore.check.sql)"
      One query a table (D1 takes no compound SELECT of more than 5 terms), each with a result: no
@@ -186,13 +194,72 @@ from server/backup; N is the run: HOME's LAST BACKUP, or SELECT run, day, state 
      wa-backup notices the other database by itself: its marks' rows are not there any more, so its
      next run copies the APPEND tables whole once.
   Not in a copy (SKIP): match_results, ip_days, net_stats, search_slots, the phones' reinstall copies
-  (they come back by themselves), the admin log-ins (make them again with
+  (they come back by themselves), which accounts a phone has had (table phones: from then on each
+  phone's account of now), the admin log-ins (make them again with
   ../admin/tools/make_admin.mjs), REPORT A PLAYER's reports, checks and day counters (the restored
   game has no report: MY REPORTS is empty, the REPORTS page shows only the bans) and SUPPORT's tickets
   (the page is empty; an open question has to be asked again). AUTOINCREMENT tables
   (pay_events, match_actions, player_bans) go on from their highest restored id; reports start again
   at id 1 (an automatic ban whose key an old one has is held for the owner: ../src/reports.js
   ACTION_SQL).
+
+THE COPY OUTSIDE (tools/outside.mjs; by hand, by whoever runs the servers; from server/backup)
+  The weekly copies lie in the same Cloudflare account as the money database: who loses the account loses
+  both. So one more copy goes to places that have nothing to do with this account, sealed: the owner's
+  private key opens it, and nothing else does. Without that key the file shows its size and its date.
+  seal needs npm ci in server/ and npx wrangler login; keys and open need this repository and Node 22, and
+  no network. (Node says that SQLite is experimental: no harm.)
+  ONCE, into a folder outside the repository:
+       node tools/outside.mjs keys <folder>
+     outside.private.txt   opens every copy. The OWNER keeps it, in two places: his password manager, and
+                           on paper or a stick in a drawer (its line that begins with private is enough).
+                           Nobody else has it, and it is never in a repository, a mail or a chat. When it
+                           is lost no copy opens any more: then at once a new pair and a new copy.
+     outside.public.txt    only seals. It stays with whoever makes the copies. It is no secret, but it is
+                           not published either: who has it can seal a file of his own. (So every copy
+                           has a CHECKSUM, and the private notes have it.)
+     Then one round to see that it works: seal, open, every line says "as sealed". Only after that the
+     private key goes away from this computer.
+  WHEN    Every Sunday, once HOME shows the new LAST BACKUP:
+       node tools/outside.mjs seal outside.public.txt <folder>
+     It takes the newest finished weekly copy. With --live it takes the tables as they are at that
+     moment instead, in one read:
+       node tools/outside.mjs seal outside.public.txt <folder> --live
+     That one every evening while the game is new, right before the migrations of an update, and whenever
+     the weekly copy could not hold accounts, withdrawals, pay_orders and ledger (SIZE; seal does not
+     take such a one by itself). Both only read: the game goes on. No row is written to this computer's
+     disk. (Up to now it has only run on the tests' databases: the first time on the live ones at a quiet
+     hour, and with a look at what it prints.)
+  WHO KEEPS WHAT
+     the private key       the owner alone, in two places
+     the public key        whoever makes the copies
+     the sealed files      two places, none of them at Cloudflare: the owner's own disk, and the storage
+                           of another company
+     each CHECKSUM         the private notes, beside the date
+     the secrets           the owner's password manager. No copy has them, and Cloudflare never shows
+                           one again. REC_KEY has to be the same one again (../README.txt SECRETS)
+     A copy that is 8 weeks old goes, in both places (seal names those in its folder): the Privacy page
+     says that a safety copy holds what a player had deleted for 8 weeks at most.
+  Once a month the owner opens the newest one, without a folder: then it only looks, and writes nothing.
+  EVERYTHING BACK, when the account or its databases are gone
+    1. The newest file and the private key, on a computer with this repository:
+       node tools/outside.mjs open <file> outside.private.txt <folder>
+       It compares every table's rows and all COINS with what was sealed, and writes run.json. Its
+       CHECKSUM is the one in the private notes, else it is not our file.
+    2. The account, and its databases made new, with their ids in the wrangler.toml files: ../README.txt
+       DEPLOY 1, wolf-arena-backup as in 1 and 2 of DEPLOY below.
+    3. RESTORE DRILL, its steps 2 to 5. In a new account the database it fills is wolf-arena itself,
+       still empty, so its wrangler.toml files are used as they are. open has printed how far the
+       migrations of step 2 go, and the last line of step 3: this run.json is the run, and only
+       schema.json is asked for.
+    4. Its step 6: what came after the copy's time, entered by hand with MAINTENANCE on. The old
+       database cannot be asked any more: the bank's list and TranzUPI's dashboard are all there is.
+    5. Its step 7. b is every Worker made anew there, with its secrets (../README.txt DEPLOY). With
+       another REC_KEY than before nobody's keyed recovery code is found any more.
+    6. The addresses that end in workers.dev are gone with the account, and the games have them inside:
+       only a domain of our own, kept at another company, can be pointed at the new servers. Without one
+       every player needs a new version of the game.
+    7. run.json and restore.sql deleted: every player's rows stand in them in plain text.
 
 DEPLOY (only on the owner's go; from server/backup; needs a Cloudflare login: npx wrangler login)
   1. npx wrangler d1 create wolf-arena-backup

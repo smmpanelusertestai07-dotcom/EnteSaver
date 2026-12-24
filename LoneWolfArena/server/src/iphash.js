@@ -1,18 +1,18 @@
 // THE IP AS A KEYED HASH (SERVER.txt hello and RESTORE; README PRIVACY). Three things are counted per
 // IP and IST day, each in table ip_days under its own h: new accounts (src/accounts.js,
-// NEW_ACCOUNTS_PER_IP), restore look-ups (src/restore.js, RESTORE_FINDS_PER_IP) and messages to
-// SUPPORT (src/support.js, DAY_ADDRESS). An IP is never stored. h is, in hex,
+// NEW_ACCOUNTS_PER_IP), restore look-ups (src/restore.js, RESTORE_FINDS_PER_IP) and SUPPORT messages
+// (src/support.js, DAY_ADDRESS). An IP is never stored. h is, in hex,
 //   HMAC-SHA256(IP_KEY, "wolf-arena/ip-day/v2|" + use + "|" + IST date (YYYY-MM-DD) + "|" + ip)
 // where IP_KEY is a Worker secret (32 random bytes in base64; README DEPLOY) and use is the
-// counter's own: "accounts" or "restore" (SUPPORT: "restore", and "support " before the ip). The same
-// IP, use and IST day always give the same h (that is what is counted); another day, another use or
-// another key gives an unrelated one. Without the key a row tells nothing about its IP, not even to
-// someone who tries every address. (Rows of a wa-api from before this hash match nothing, and the cron
-// deletes them within 2 days.)
+// counter's own: "accounts" or "restore" (a SUPPORT message: "restore" with "support " before the
+// ip). The same IP, use and IST day always give the same h (that is what is counted); another day,
+// another use or another key gives an unrelated one. Without the key a row tells nothing about its
+// IP, not even to someone who tries every address. (Rows of a wa-api from before this hash match
+// nothing, and the cron deletes them within 2 days.)
 //
-// WHOSE ROW IT IS. A row's op is the token of the call that counted last. In the rows of the look-ups
-// and of SUPPORT the counter's name and a space stand before it ("restore <token>"), so that who reads
-// how many new accounts the addresses had (wa-watch, watch/src/checks/networks.js) leaves them out.
+// WHOSE COUNT A ROW IS stands in its op, the token of the call that wrote it last: bare for a new
+// account, "restore <token>" for a look-up, "support <token>" for a message. h cannot say it, and
+// the watch holds each count to its own number (watch/src/checks/networks.js).
 //
 // ONE NETWORK, ONE COUNT. What is hashed is netOf(ip): an IPv4 address as it is, an IPv6 address
 // by its first 64 bits (one line, home or phone, gets a whole /64 of addresses), an IPv4-mapped
@@ -25,10 +25,17 @@
 // before, the hello of an account that exists too. There is no fallback key: every isolate has to
 // count with the one secret key.
 // The tests and wrangler dev set a key of their own (test/helpers.mjs; README RUN LOCALLY).
+//
+// THE CODE OF A PHONE (table phones: src/restore.js) is made with the same secret under a label of
+// its own, so it shares nothing with a counter's h: phoneCode below. It does not fail closed: without
+// a usable key there is no code, nothing is written of the phone and the reinstall copy goes on. It
+// has no day in it, so a phone keeps its code for as long as IP_KEY stays: a new IP_KEY gives every
+// phone a new one, and which accounts it had before is then not found again.
 import { b64decode, istDate, toHex, utf8 } from './util.js';
 
 export const IP_USES = Object.freeze(['accounts', 'restore']);
 const LABEL = 'wolf-arena/ip-day/v2';
+const PHONE_LABEL = 'wolf-arena/phone/v1';
 // 32 bytes in base64: 43 characters and the padding "=" (or none); the URL-safe alphabet too
 const KEY_RE = /^[A-Za-z0-9+/_-]{43}=?$/;
 
@@ -95,4 +102,10 @@ export async function ipDayHash(env, use, ip, ms) {
   const { key, why } = await keyOf(env);
   if (!key) throw new Error(`${why}: new accounts and restore look-ups are refused until it is (npx wrangler secret put IP_KEY; README DEPLOY)`);
   return toHex(await crypto.subtle.sign('HMAC', key, utf8(`${LABEL}|${use}|${istDate(ms)}|${netOf(ip)}`)));
+}
+
+// The code of the phone whose look-up id is dev (64 hex), or null without a usable IP_KEY.
+export async function phoneCode(env, dev) {
+  const { key } = await keyOf(env);
+  return key ? toHex(await crypto.subtle.sign('HMAC', key, utf8(`${PHONE_LABEL}|${dev}`))) : null;
 }

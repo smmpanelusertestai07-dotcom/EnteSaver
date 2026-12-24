@@ -10,7 +10,8 @@
 // an error and is started again, for ever), silent (the variables of a project are not given back),
 // held (the provider holds the processor back), hides (a container that ended is not listed), garbled
 // (this many calls are answered 200 with a page instead of JSON; done all the same), says (a path -> what
-// it answers instead), sets (the state a machine is in once its setup has had its time: "running").
+// it answers instead), sets (the state a machine is in once its setup has had its time: "running"), leaves
+// (a container that the text of the next deploy does not start any more is let be).
 import http from 'node:http';
 
 export function clockOf(start = Date.UTC(2026, 11, 22, 9)) {
@@ -59,7 +60,8 @@ export async function provider({ bearer = 'the-word-of-nobody', machines = [mach
   // what Node writes when a program ends at its start: the reason, then where it was
   const NODE_ENDS = (name) => [`${name}: a file of this commit does not load`, ...Array.from({ length: 9 }, (_, i) => `    at step${i} (node:internal/modules/x:${i}:1)`), '', 'Node.js v22.24.0'];
   // the containers of our compose text, some seconds after the deploy
-  const containersOf = (p) => everyOf(p).filter((c) => !(faults.hides && c.state === 'exited'));
+  const containersOf = (p) => [...everyOf(p).filter((c) => !(faults.hides && c.state === 'exited')),
+    ...(p.fill ? [{ id: `${p.fill}cf`.padEnd(12, '0'), name: 'wolf-world-fill-1', image: 'node@sha256:0', command: 'sh -euc …', status: 'Up 5 seconds', state: 'running', health: '', ports: [], stats: null }] : [])];
   const everyOf = (p) => (faults.empty ? [] : [['code', 20], ['npm', 60], ['world', 75], ['match', 70], ['front', 15], ['check', faults.late ?? 110]].map(([service, s], i) => {
     const age = (clock.at - p.at) / 1000;
     const lasts = ['world', 'match', 'front'].includes(service);
@@ -142,6 +144,8 @@ export async function provider({ bearer = 'the-word-of-nobody', machines = [mach
       const list = projects.get(m.id) ?? [];
       const old = list.find((p) => p.name === body.project_name);
       const p = { name: body.project_name, content: body.content, environment: body.environment ?? null, at: clock.at + 60000, n: ++deploys, born: old && !faults.lost ? old.born : iso(clock.at).replace('T', ' ').replace('Z', ''), accounts: old && !faults.lost ? old.accounts + 2 : 0 };
+      // (the scripted players: a service that starts when its profile's line is not there)
+      p.fill = /\n {2}fill:\n(?! {4}profiles:)/.test(p.content) ? p.n : faults.leaves ? old?.fill : undefined;
       projects.set(m.id, [...list.filter((x) => x !== old), p]);
       return action('Docker compose up', 1, faults.action ?? 'success');
     }],
