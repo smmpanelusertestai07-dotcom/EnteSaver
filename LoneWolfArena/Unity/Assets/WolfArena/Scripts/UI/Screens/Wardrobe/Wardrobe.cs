@@ -41,6 +41,10 @@ namespace WolfArena.UI
             { "victory", "" },
         };
         readonly List<UiButton> items = new List<UiButton>();
+        readonly WardrobeActs acts = new WardrobeActs();        // what he does by himself (not in the Godot game)
+
+        /// <summary>A longer frame counts as this long for what he does (s): one that loads a body takes nothing of his show.</summary>
+        const double LONGEST_S = 0.1;
 
         UiBox tabs;
         WardrobeTag tag;
@@ -157,8 +161,10 @@ namespace WolfArena.UI
             PreviewBundle = WornCard();
             previewPose["lobby"] = Equipped("lobby");
             previewPose["victory"] = Equipped("victory");
+            acts.Touch();
             var layer = new VisualElement { name = WardrobeRules.LAYER_NODE, pickingMode = PickingMode.Ignore };
             UiKit.FullRect(layer);
+            layer.RegisterCallback<PointerDownEvent>(_ => Touched(), TrickleDown.TrickleDown);
             lobby.Add(layer);                                   // lobby.ui.add_child(layer)
             Layer = layer;
             if (lobby.MainUi != null)
@@ -256,7 +262,9 @@ namespace WolfArena.UI
         /// <summary>show_kind: "Another category: its items, the info strip and EQUIP follow."</summary>
         public void ShowKind(string k)
         {
+            string was = Kind;
             Kind = k ?? "outfit";
+            bool outfits = string.Equals(Kind, "outfit", StringComparison.Ordinal);
             if (tabs != null)
             {
                 string on = WardrobeRules.TabNode(Kind);
@@ -264,6 +272,9 @@ namespace WolfArena.UI
                     if (tabs[i] is UiButton tb)
                         UiKit.StyleSideTab(tb, string.Equals(tb.name, on, StringComparison.Ordinal));
             }
+            Touched();
+            if (outfits && !string.Equals(was, Kind, StringComparison.Ordinal))
+                Stage?.Stand(WardrobeActs.BLEND_S);             // (from a pose of the other lists)
             Fill();
         }
 
@@ -338,9 +349,42 @@ namespace WolfArena.UI
         }
 
         /// <summary>process: "Every frame: EQUIP is a hero button, which animates." Allocates nothing.</summary>
-        public void Process()
+        public void Process() => Step(Time.unscaledDeltaTime);
+
+        /// <summary>One frame, `delta` s after the last: EQUIP, the stage, and what he does by himself under OUTFIT with nothing over
+        /// WARDROBE. Allocates nothing.</summary>
+        public void Step(double delta)
         {
             equipButton?.MarkDirtyRepaint();
+            var st = Stage;
+            if (Layer == null || st == null)
+                return;
+            delta = Math.Min(delta, LONGEST_S);
+            st.Step(delta);
+            if (!string.Equals(Kind, "outfit", StringComparison.Ordinal) || lobby.ModalOpen())
+            {
+                Touched();
+                return;
+            }
+            switch (acts.Step(delta))
+            {
+                case WardrobeActs.Cue.Look:
+                    st.LookAtHimself(WardrobeActs.BLEND_S);
+                    break;
+                case WardrobeActs.Cue.Act:
+                    st.Act(acts.Clip, WardrobeActs.BLEND_S);
+                    break;
+                case WardrobeActs.Cue.Stand:
+                    st.Stand(WardrobeActs.BLEND_S);
+                    break;
+            }
+        }
+
+        /// <summary>A finger on the page or on him (HeroDrag): what he does by himself is cut, he stands.</summary>
+        public void Touched()
+        {
+            if (acts.Touch())
+                Stage?.Stand(WardrobeActs.CUT_S);
         }
 
         /// <summary>Whether a drag may turn the hero in WARDROBE's zone now: open, with nothing over it (a popup,
@@ -487,7 +531,14 @@ namespace WolfArena.UI
             {
                 UiKit.Play("ui_select", -6.0);
                 PreviewBundle = id;
-                Stage?.Wear(id);
+                var st = Stage;
+                if (st != null)
+                {
+                    if (!string.Equals(st.Worn, id, StringComparison.Ordinal))      // (the shown card again: he has it on)
+                        st.Wear(id);
+                    st.Stand(WardrobeActs.BLEND_S);
+                    acts.Show();
+                }
                 UpdateInfo();
                 RedrawItems();
             };
