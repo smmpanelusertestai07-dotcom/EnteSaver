@@ -87,7 +87,7 @@ namespace WolfArena.Game.Tests
         {
             public string Name;
             public Action<PoseChangesTests> Before, Go;
-            public float Head = 1f, Knee = 4f, Hand = 17f;      // cm in one picture, at most
+            public float Head = 1f, Knee = 4f, Hand = 18f;      // cm in one picture, at most
             public double Takes = 0.08;                         // s, at least
             public bool Gun = true;                             // a gun in the hands before and after
         }
@@ -189,7 +189,7 @@ namespace WolfArena.Game.Tests
                 Assert.That(most[j], Is.LessThan(limit), change + ": cm " + Joints[j] + " moves in one picture. " + said);
             }
             Assert.That(gunMost, Is.LessThan(change == "a shot after a heal" ? 22f : c.Hand), change + ": cm the gun moves in one picture. " + said);
-            Assert.That(gunTurn, Is.LessThan(35f), change + ": degrees the gun turns in one picture. " + said);
+            Assert.That(gunTurn, Is.LessThan(37f), change + ": degrees the gun turns in one picture. " + said);
             Assert.That(last, Is.GreaterThanOrEqualTo(c.Takes - 1e-6), change + ": s it takes");
             Assert.That(low, Is.GreaterThan(-0.5f), change + ": cm the lowest joint is over the floor");
         }

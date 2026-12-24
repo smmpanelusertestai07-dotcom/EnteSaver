@@ -112,22 +112,22 @@ namespace WolfArena.Game
                 restRot = rot;
                 return;
             }
-            float raised = (float)loco.GunRaised, thrown = (float)GunWork.Smooth(loco.Work.Throwing), stow = (float)GunWork.Smooth(loco.Work.Stow);
-            Quaternion body = raised < 1f || thrown > 0f || stow > 0f ? rootScene.rotation * TrunkLean() : Quaternion.identity;
+            float raised = (float)loco.GunRaised, thrown = (float)GunWork.Smooth(loco.Work.Throwing), stow = (float)GunWork.Swing(loco.Work.Stow);
+            Quaternion body = raised < 1f || thrown > 0f || stow > 0f ? rootScene.rotation * TrunkLean() * ChestTurn() : Quaternion.identity;
             if (raised < 1f)
             {
                 GunPlace p = loco.LowGun(shape.Stock);
-                Vector3 lowAt = from + body * new Vector3(p.X, p.Y, p.Z);
-                Quaternion low = body * Quaternion.Euler(p.Down, -p.Left, p.Roll);
+                Vector3 lowAt = from + body * At(p);
+                Quaternion low = body * Turned(p);
                 at = Vector3.Lerp(lowAt, at, raised);
                 rot = Quaternion.Slerp(low, aimed, raised);
             }
             pos = at - rot * butt;
             if (thrown > 0f)
             {
-                CarryPlace p = shape.Stock ? CarriedGun.LongInLeft : CarriedGun.HandInLeft;
+                GunPlace p = shape.Stock ? CarriedGun.LongInLeft : CarriedGun.HandInLeft;
                 Quaternion turn = body * Turned(p);
-                pos = Vector3.Lerp(pos, RolePosOr(RUpperL) + body * V(p.At) - turn * supportLocal, thrown);
+                pos = Vector3.Lerp(pos, RolePosOr(RUpperL) + body * At(p) - turn * supportLocal, thrown);
                 rot = Quaternion.Slerp(rot, turn, thrown);
             }
             float follow = Mathf.Clamp01((float)loco.GunFollow);
@@ -143,17 +143,23 @@ namespace WolfArena.Game
             restRot = rot;
             if (stow > 0f)
             {
-                // round his right side: toward a place beside him and from there on, both at once
-                CarryPlace p = shape.Stock ? CarriedGun.BesideHim : CarriedGun.BeforeHip;
-                Vector3 side = shoulder + body * V(p.At);
-                Quaternion turn = body * Turned(p);
+                // round his right side: out ahead of him, past his side, and onto the back (a curve through both places)
+                GunPlace a = shape.Stock ? CarriedGun.LongAhead : CarriedGun.HandAhead, b = shape.Stock ? CarriedGun.LongBeside : CarriedGun.HandBeside;
+                Vector3 pa = shoulder + body * At(a), pb = shoulder + body * At(b);
+                Quaternion ra = body * Turned(a), rb = body * Turned(b);
                 CarriedAt(shape, out Vector3 end, out Quaternion ends);
-                pos = Vector3.Lerp(Vector3.Lerp(pos, side, stow), Vector3.Lerp(side, end, stow), stow);
-                rot = Quaternion.Slerp(Quaternion.Slerp(rot, turn, stow), Quaternion.Slerp(turn, ends, stow), stow);
+                float t = stow, u = 1f - stow;
+                pos = pos * (u * u * u) + pa * (3f * u * u * t) + pb * (3f * u * t * t) + end * (t * t * t);
+                Quaternion q = Quaternion.Slerp(ra, rb, t);
+                rot = Quaternion.Slerp(Quaternion.Slerp(Quaternion.Slerp(rot, ra, t), q, t), Quaternion.Slerp(q, Quaternion.Slerp(rb, ends, t), t), t);
             }
         }
 
         static Vector3 V(GVec3 v) => new Vector3(v.x, v.y, v.z);
+
+        static Vector3 At(in GunPlace p) => new Vector3(p.X, p.Y, p.Z);
+
+        static Quaternion Turned(in GunPlace p) => Quaternion.Euler(p.Down, -p.Left, p.Roll);
 
         static Quaternion Turned(in CarryPlace p) => Quaternion.LookRotation(V(p.Barrel), V(p.Top));
 
@@ -176,6 +182,15 @@ namespace WolfArena.Game
             Vector3 up = Quaternion.Inverse(rootScene.rotation) * ((RolePosOr(RUpperR) + RolePosOr(RUpperL)) * 0.5f - RolePosOr(RPelvis));
             float lean = Mathf.Atan2(up.z, up.y) * Mathf.Rad2Deg - TrunkStands;
             return Quaternion.AngleAxis(Mathf.Clamp(lean, -TrunkMost, TrunkMost) * LeanAlong, Vector3.right);
+        }
+
+        // ... and turns with his chest: the line through his shoulders against the way he stands (33 degrees to his right
+        // standing, 3 at a sprint, 49 running to his right)
+        Quaternion ChestTurn()
+        {
+            Vector3 line = Quaternion.Inverse(rootScene.rotation) * (RolePosOr(RUpperR) - RolePosOr(RUpperL));
+            return line.x * line.x + line.z * line.z < 1e-6f ? Quaternion.identity
+                : Quaternion.AngleAxis(Mathf.Atan2(-line.z, line.x) * Mathf.Rad2Deg, Vector3.up);
         }
 
         // both hands on the gun, by the hold's weight (0 while a clip needs the hands) and each by what it does besides (a

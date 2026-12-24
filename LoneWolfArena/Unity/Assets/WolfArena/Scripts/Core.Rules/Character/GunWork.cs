@@ -132,6 +132,10 @@ namespace WolfArena.Core.Rules.Character
             x = Math.Min(Math.Max(x, 0.0), 1.0);
             return x * x * (3.0 - 2.0 * x);
         }
+
+        /// 0 to 1 at a steadier pace: a gun that is swung to the back and from there, fast, but no picture of it much faster
+        /// than the others.
+        public static double Swing(double x) => (Math.Min(Math.Max(x, 0.0), 1.0) + Smooth(x)) * 0.5;
     }
 
     /// <summary>
