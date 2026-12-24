@@ -62,7 +62,18 @@ namespace WolfArena.UI.Tests
 
         string NoteText => social.Chat.Note?.text;
 
-        /// <summary>The conversation's rows' names, in order.</summary>
+        const string CAUTION = "(NEVER SEND A CODE OR MONEY TO ANYBODY)";
+
+        /// <summary>The conversation as it reads, in order; what the chat says itself in brackets.</summary>
+        List<string> Lines()
+        {
+            var lines = new List<string>();
+            foreach (VisualElement row in social.Chat.List.Children())
+                lines.Add(row is Label l ? "(" + l.text + ")" : row.Query<UiPanel>().Last()?.Q<Label>()?.text ?? row.name);
+            return lines;
+        }
+
+        /// <summary>The names of the messages' rows, in order (not the chat's own lines).</summary>
         List<string> Rows()
         {
             var names = new List<string>();
@@ -70,7 +81,10 @@ namespace WolfArena.UI.Tests
             if (list == null)
                 return names;
             foreach (VisualElement c in list.Children())
-                names.Add(c.name);
+            {
+                if (c.name != "ChatSaid")
+                    names.Add(c.name);
+            }
             return names;
         }
 
@@ -240,17 +254,40 @@ namespace WolfArena.UI.Tests
             Assert.That(kit.Link.SentFriend.Count, Is.EqualTo(1));
         }
 
+        /// <summary>[Changed on purpose, 24 Dec: Godot's tap sent the phrase at once] The ready sentences stand in two columns; a
+        /// tap puts one into the field, SEND sends it.</summary>
         [Test]
-        public void QuickPhrases_OneTapSendsOne()
+        public void ReadySentences_ATapPutsOneIntoTheField_SendSendsIt()
         {
             social.Chat.Open(ann, "ANN", "");
             Tap("ChatQuickButton");
             Assert.That(social.Chat.QuickOpen, Is.True);
-            for (int i = 0; i < NetChat.QUICK.Count; i++)
-                Assert.That(root.Q<UiButton>("Quick_" + i).text, Is.EqualTo(NetChat.QUICK[i]));
-            Tap(root.Q<UiButton>("Quick_2"), "Quick_2");
-            Assert.That(kit.Link.SentFriend, Is.EqualTo(new[] { ann + ":" + NetChat.QUICK[2] }));
+            Assert.That(NetChat.CHAT_QUICK, Has.Count.EqualTo(8));
+            for (int i = 0; i < NetChat.CHAT_QUICK.Count; i++)
+            {
+                var b = root.Q<UiButton>("Quick_" + i);
+                Assert.That(b.text, Is.EqualTo(NetChat.CHAT_QUICK[i]));
+                Assert.That(b.parent, Is.SameAs(root.Q<UiButton>("Quick_" + i / 2 * 2).parent), "two in a line");
+                Assert.That(b.parent.IndexOf(b), Is.EqualTo(i % 2));
+            }
+            Tap(root.Q<UiButton>("Quick_3"), "Quick_3");
+            Assert.That(kit.Link.SentFriend, Is.Empty, "nothing goes by itself");
+            Assert.That(social.Chat.Field.Text, Is.EqualTo("2 MINUTES"));
             Assert.That(social.Chat.QuickOpen, Is.False, "the list closes");
+            Tap("ChatQuickButton");
+            Tap(root.Q<UiButton>("Quick_6"), "Quick_6");
+            Assert.That(social.Chat.Field.Text, Is.EqualTo("GOOD GAME"), "another one takes its place");
+            social.Chat.Field.Text = "well done";
+            Tap("ChatQuickButton");
+            Tap(root.Q<UiButton>("Quick_1"), "Quick_1");
+            Assert.That(social.Chat.Field.Text, Is.EqualTo("well done ONE MORE MATCH?"), "his own words stay");
+            Tap("ChatSend");
+            Assert.That(kit.Link.SentFriend, Is.EqualTo(new[] { ann + ":well done ONE MORE MATCH?" }));
+            string full = new string('a', (int)NetChat.FRIEND_MAX - 5);
+            social.Chat.Field.Text = full;
+            Tap("ChatQuickButton");
+            Tap(root.Q<UiButton>("Quick_0"), "Quick_0");
+            Assert.That(social.Chat.Field.Text, Is.EqualTo(full), "no room for it");
             Tap("ChatQuickButton");
             Tap(root.Q<UiButton>("ChatQuickList"), "ChatQuickList");
             Assert.That(social.Chat.QuickOpen, Is.False, "a tap beside the list closes it");
@@ -275,6 +312,22 @@ namespace WolfArena.UI.Tests
             Assert.That(kit.Audio.Played, Does.Contain(("ui_select", -6.0)));
             kit.Link.FireChat(Id("someone"));
             Assert.That(Rows().Count, Is.EqualTo(3), "another friend's message: only their unread count");
+        }
+
+        /// <summary>[Unity only] Once a day, before its first message (behind the last one while nothing was said yet), stands the one
+        /// sentence every player should know.</summary>
+        [Test]
+        public void OneWordOfCautionADay_BeforeTheDaysFirstMessage()
+        {
+            social.Chat.Open(ann, "ANN", "");
+            Assert.That(Lines(), Is.EqualTo(new[] { CAUTION, "(NO MESSAGES YET. SAY HELLO!)" }));
+            long now = kit.Env.Now;
+            kit.Link.Chats[ann] = new List<object> { Msg(now - 80000, false, "yesterday's"), Msg(now - 60, true, "mine"), Msg(now, false, "hers") };
+            kit.Link.FireChat(ann);
+            Assert.That(Lines(), Is.EqualTo(new[] { "yesterday's", CAUTION, "mine", "hers" }));
+            kit.Env.Now += 86400;
+            social.Process(0.6);
+            Assert.That(Lines(), Is.EqualTo(new[] { "yesterday's", "mine", "hers", CAUTION }), "the next day: for what is said on it");
         }
 
         [Test]
@@ -390,8 +443,68 @@ namespace WolfArena.UI.Tests
         {
             var said = new List<string>();
             foreach (VisualElement row in social.Chat.List.Children())
-                said.Add(row.Query<UiPanel>().Last()?.Q<Label>()?.text ?? row.name);
+            {
+                if (row.name != "ChatSaid")
+                    said.Add(row.Query<UiPanel>().Last()?.Q<Label>()?.text ?? row.name);
+            }
             return said;
+        }
+
+        /// <summary>[Unity only] The chat says itself who came into the team and who left it: between the messages, in the middle,
+        /// without a box; nothing twice when the player comes back from a match with the same team.</summary>
+        [Test]
+        public void TeamChannel_SaysWhoCameAndWhoLeft()
+        {
+            (string, string) me = (Me, "NEO WOLF 7"), bob = (Id("bob"), "BOB"), cat = (Id("cat"), "CAT");
+            kit.Link.SetGroup("g7", me, bob);
+            kit.Link.FireGroup();
+            social.Chat.OpenGroup();
+            Assert.That(Lines(), Is.EqualTo(new[] { CAUTION, "(BOB IS HERE)", "(NO MESSAGES YET: SAY HI TO YOUR TEAM!)" }));
+            kit.Link.GroupChats["g7"] = new List<object> { new List<object> { kit.Env.Now, false, "BOB", "hi team", bob.Item1 } };
+            kit.Link.SetGroup("g7", me, bob, cat);
+            kit.Link.FireGroup();
+            kit.Link.GroupChats["g7"].Add(new List<object> { kit.Env.Now, true, "NEO WOLF 7", "hello", Me });
+            kit.Link.SetGroup("g7", me, cat);
+            kit.Link.FireGroup();
+            kit.Link.FireGroup();
+            social.Process(0.6);
+            string[] all = { CAUTION, "(BOB IS HERE)", "hi team", "(CAT IS HERE)", "hello", "(BOB LEFT)" };
+            Assert.That(Lines(), Is.EqualTo(all));
+            Label line = social.Chat.List.Query<Label>("ChatSaid").Last();
+            Assert.That(line.style.unityTextAlign.value, Is.EqualTo(TextAnchor.MiddleCenter));
+            Assert.That(line.parent, Is.SameAs(social.Chat.List), "no box round it");
+            Color teal = UiKit.ACCENT_LINE;
+            teal.a = 0.8f;
+            Assert.That(line.style.color.value, Is.EqualTo(teal));
+
+            social.Exit();
+            dialogs.CloseModal();
+            social = new SocialLobby(kit.Game, kit.Link, dialogs, kit.Env.Env);
+            social.Ready();
+            social.Chat.OpenGroup();
+            Assert.That(Lines(), Is.EqualTo(all), "back from a match");
+        }
+
+        /// <summary>[Unity only] Who comes into a team himself is not told who was there before him (they stand beside the chat), and
+        /// a custom room's chat names its map.</summary>
+        [Test]
+        public void TeamChannel_OneWhoJoinsHearsOfTheNextOnes_ARoomNamesItsMap()
+        {
+            (string, string) me = (Me, "NEO WOLF 7"), bob = (Id("bob"), "BOB"), cat = (Id("cat"), "CAT");
+            kit.Link.SetGroup("g8", bob, me);
+            kit.Link.FireGroup();
+            social.Chat.OpenGroup();
+            Assert.That(Lines(), Is.EqualTo(new[] { CAUTION, "(NO MESSAGES YET: SAY HI TO YOUR TEAM!)" }));
+            kit.Link.SetGroup("g8", bob, me, cat);
+            kit.Link.FireGroup();
+            social.Process(0.6);
+            Assert.That(Lines(), Is.EqualTo(new[] { CAUTION, "(CAT IS HERE)", "(NO MESSAGES YET: SAY HI TO YOUR TEAM!)" }));
+            dialogs.CloseModal();
+            kit.Link.Room = true;
+            kit.Link.SetGroup("r1", me, bob);
+            kit.Link.FireGroup();
+            social.Chat.OpenGroup();
+            Assert.That(Lines(), Is.EqualTo(new[] { CAUTION, "(MAP: CARGO CAGE)", "(BOB IS HERE)", "(NO MESSAGES YET: SAY HI TO YOUR ROOM!)" }));
         }
 
         [Test]
