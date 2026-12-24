@@ -47,6 +47,7 @@ namespace WolfArena.Tour.Tests
             int vSyncWas = QualitySettings.vSyncCount;
             Application.targetFrameRate = Uncapped();          // Engine.max_fps = 0
             QualitySettings.vSyncCount = 0;                     // VSYNC_DISABLED
+            App.LobbyEntry.LobbyRests = false;                  // (every frame drawn, though nobody touches it)
             try
             {
                 using (var counters = new Monitors.FrameCounters())
@@ -73,6 +74,7 @@ namespace WolfArena.Tour.Tests
             {
                 Application.targetFrameRate = capWas;
                 QualitySettings.vSyncCount = vSyncWas;
+                App.LobbyEntry.LobbyRests = true;
             }
             yield return Gave(0);
         }

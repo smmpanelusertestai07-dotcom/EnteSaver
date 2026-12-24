@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
@@ -19,6 +21,8 @@ namespace WolfArena.App
     /// him, or WARDROBE's while it is open, with nothing open over the lobby), _process's camera move (LobbyStage.StepCamera)
     /// and _on_viewport_resized (LobbyStage.FollowViewport). LOADING and the login open this scene through ISceneFlow
     /// (SceneFlow.GotoLogin and GotoLobby: GameScenes); START goes on to the arena (the match card, then SceneFlow.GotoArena).
+    /// Not as Godot (LobbyRests), so that the phone is cool when the match begins: the stage is not drawn behind a page that
+    /// fills the screen, and a lobby nobody touches is drawn every second frame.
     /// </summary>
     public sealed class LobbyEntry : MonoBehaviour
     {
@@ -37,6 +41,24 @@ namespace WolfArena.App
         /// <summary>lobby.gd STAGE_QUALITY's 3D scale per graphics level (LOW 0.85, else 1.0: "the stage [...] is a little
         /// lighter than the arena, so each level gets a bit more than in a match").</summary>
         public static readonly ReadOnlyCollection<float> STAGE_SCALE_3D = Array.AsReadOnly(new[] { 0.85f, 1f, 1f, 1f });
+
+        /// <summary>The lobby rests: see the class. False: every frame is drawn whole, as Godot's (a bench).</summary>
+        public static bool LobbyRests { get; set; } = true;
+
+        /// <summary>The stage goes this long after a page opened over it (s; the page's fade takes 0.12 to 0.18) ...</summary>
+        public const float COVERED_AFTER_S = 0.25f;
+
+        /// <summary>... and every second frame is left out this long after the last touch, key or change of what is open (s).</summary>
+        public const float RESTS_AFTER_S = 2f;
+
+        /// <summary>The stage is not drawn now: a page covers it.</summary>
+        public bool StageCovered { get; private set; }
+
+        VisualElement page;         // the page that covers the stage (null: none), and for how long it has been open (s)
+        float pageFor;
+        float calmFor;              // since the last touch, key or change of what is open (s)
+        (int lobby, int document, VisualElement modal) open;        // what was open over the stage in the last frame
+        (int mask, CameraClearFlags clear, Color colour) draws;     // the camera's own settings while the stage is covered
 
         GameState watched;          // the GameState whose settings_changed the stage follows
         (int level, bool effects)? qualityOn;      // the graphics level and VISUAL EFFECTS ApplyQuality last set
@@ -67,6 +89,11 @@ namespace WolfArena.App
             FirstMoment.OnPage(this, RoomPage);     // (START lies where the results' LOBBY was)
             screenW = Screen.width;
             screenH = Screen.height;
+            var root = Document.rootVisualElement;
+            root.RegisterCallback<PointerDownEvent>(Heard, TrickleDown.TrickleDown);
+            root.RegisterCallback<PointerMoveEvent>(Heard, TrickleDown.TrickleDown);
+            root.RegisterCallback<KeyDownEvent>(Heard, TrickleDown.TrickleDown);
+            RenderPipelineManager.beginContextRendering += BeforeAPicture;
         }
 
         // Android back first (KeyCode.Escape: Godot's NOTIFICATION_WM_GO_BACK_REQUEST), the screen's size, the drag, the
@@ -89,8 +116,80 @@ namespace WolfArena.App
             View.Process(Time.unscaledDeltaTime);
         }
 
+        // After all that opened, closed or was touched in this frame.
+        void LateUpdate()
+        {
+            if (View == null)
+                return;
+            float delta = Mathf.Min(Time.unscaledDeltaTime, 0.05f);     // (a page's fade waits for a long frame, and so does this)
+            bool may = LobbyRests && !Measuring();
+            VisualElement now = may ? Page() : null;
+            pageFor = now != null && now == page ? pageFor + delta : 0f;
+            page = now;
+            Cover();
+            var over = (View.childCount, Document.rootVisualElement.childCount, View.Dialogs.Modal);
+            calmFor = over == open && Input.touchCount == 0 && !Input.anyKey ? calmFor + delta : 0f;
+            open = over;
+            EverySecondFrame(may && calmFor >= RESTS_AFTER_S && View.Match == null);
+        }
+
+        /// <summary>AUTO measures how fast this phone draws the stage.</summary>
+        static bool Measuring() => Services.TryGet<AutoGraphics>(out var auto) && auto.AutoGraphicsPending;
+
+        /// <summary>The page over the lobby that lets nothing of the stage through, null while the stage is seen: START's match card,
+        /// SETTINGS, a page of the dialogs' (which mark it "page"; a popup is none), PROFILE once it stands on its blurred picture
+        /// of the lobby (LOW has none: the stage shines through its shade). Under WARDROBE and what opens over it the stage is
+        /// seen. Allocates nothing.</summary>
+        VisualElement Page()
+        {
+            if (View.Match != null && View.Match.panel != null)
+                return View.Match;
+            if (Wardrobe.IsOpenOn(View))
+                return null;
+            if (View.FindSettings() is SettingsPanel settings)
+                return settings;
+            if (View.Dialogs.Modal is VisualElement modal && GV.Truthy(UiLayout.GetMeta(modal, "page")))
+                return modal;
+            for (int i = View.childCount - 1; i >= 0; i--)
+                if (string.Equals(View[i].name, "Profile", StringComparison.Ordinal))
+                    return View[i].childCount > 0 && View[i][0] is UiBlurShade shade && shade.Blurred != null ? View[i] : null;
+            return null;
+        }
+
+        // The last moment before a picture is drawn: a page that a touch closed since LateUpdate leaves no picture without the stage.
+        void BeforeAPicture(ScriptableRenderContext context, List<Camera> cameras) => Cover();
+
+        /// <summary>The stage's camera draws black and nothing else while a page covers the stage (it stays on: the interface is
+        /// laid over its picture), and what it drew before as soon as none does.</summary>
+        void Cover()
+        {
+            bool cover = page != null && pageFor >= COVERED_AFTER_S && page.resolvedStyle.opacity >= 1f && Page() == page;
+            var camera = Stage?.Camera;
+            if (cover == StageCovered || camera == null)
+                return;
+            StageCovered = cover;
+            if (cover)
+                draws = (camera.cullingMask, camera.clearFlags, camera.backgroundColor);
+            (camera.cullingMask, camera.clearFlags, camera.backgroundColor) = cover ? (0, CameraClearFlags.SolidColor, Color.black) : draws;
+        }
+
+        static void EverySecondFrame(bool on) => OnDemandRendering.renderFrameInterval = on ? 2 : 1;
+
+        /// <summary>A finger or a key on the interface.</summary>
+        void Heard(EventBase _) => WakeUp();
+
+        void OnApplicationPause(bool paused) => WakeUp();
+
+        void WakeUp()
+        {
+            calmFor = 0f;
+            EverySecondFrame(false);
+        }
+
         void OnDestroy()
         {
+            RenderPipelineManager.beginContextRendering -= BeforeAPicture;
+            EverySecondFrame(false);
             if (watched != null)
                 watched.SettingsChanged -= ApplyQuality;
             watched = null;
