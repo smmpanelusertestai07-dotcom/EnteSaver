@@ -89,7 +89,7 @@ namespace WolfArena.Net.Protocol
     // of everybody's window), so a host with a wrong clock is told on its room's page that other
     // players may not see the room. A card off on its own stays hidden; while no listed room agrees
     // with this phone's clock the page says so (`hidden_for_time`).
-    // What it shows anyone online: the room's name, its host's name and its code (the Privacy Notice
+    // What it shows anyone online: the room's name, its host's name and its code (the Privacy Policy
     // says so); the password never leaves the host's phone (only whether there is one).
 
     /// scripts/net_rooms.gd (class_name NetRooms): the public custom rooms' live list and this phone's own

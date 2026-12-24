@@ -1,8 +1,10 @@
 // PAID ROOMS ACROSS APPS (SERVER.txt /v1/t/create and join, migration 0019): a paid challenge
 // keeps the app it was made in (app "unity" from the Unity game; a create without it comes from the
-// Godot game, every version, as every challenge made before 0019 did). While the runtime setting
-// paid_same_app is on (it is off by default), a join from the other app is refused with 409
-// {"err": "other_app", "error": "other_app"} and pays nothing; with it off every join goes as before.
+// Godot game, every version, as every challenge made before 0019 did), and every list and page a
+// phone reads before it pays says it. A join from the Unity game goes only into a room of the Unity
+// game, whatever the settings say. While the runtime setting paid_same_app is on (it is off by
+// default), a join from the Godot game goes only into a room of the Godot game too. A join from the
+// other app is refused with 409 {"err": "other_app", "error": "other_app"} and pays nothing.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { D1Shim, IP_KEY, MIGRATION_FILES, T0, audit, clock, coins, get, makeEnv, makeKeys, migrationSql, players, post, q, q1, setCfg } from './helpers.mjs';
@@ -75,22 +77,66 @@ describe('paid rooms across apps', () => {
     audit(env);
   });
 
-  test('the switch off (as it ships): a Unity phone joins a Godot room and a Godot phone a Unity room, as before; each room keeps its creator\'s app', async () => {
+  test('the switch off (as it ships): a Unity phone never joins a room of the Godot game and pays nothing; every other join goes as before; each room keeps its creator\'s app', async () => {
     clock.set(T0);
     const env = makeEnv();
     assert.equal(q1(env, "SELECT COUNT(*) AS n FROM config WHERE k = 'paid_same_app'").n, 0, 'no stored value: the default');
     const [a, b, c, d, e, f, g, h] = await players(env, 8);
     const godotRoom = await room(env, a, false, { size: 2, code: '000001' });
     const unityRoom = await room(env, b, true, { size: 2, code: '000002' });
-    await joined(env, c, godotRoom, UNITY);
+    // a Unity phone into the Godot room: refused, asked twice too, and a room of its own is open to it
+    await refused(env, c, godotRoom, UNITY);
+    await refused(env, c, godotRoom, UNITY);
+    await joined(env, c, unityRoom, UNITY);
+    // the Godot game's phones among themselves, and into a Unity room
     await joined(env, d, unityRoom, {});
     await joined(env, e, unityRoom, { app: 'godot' });
-    await joined(env, f, godotRoom, UNITY);
+    await joined(env, f, godotRoom, {});
+    await joined(env, h, godotRoom, { app: 'godot' });
     assert.deepEqual([appOfRoom(env, godotRoom), appOfRoom(env, unityRoom)], ['godot', 'unity']);
+    // one who left a Godot room does not come back to it from a Unity phone
+    const l = await post(env, f, `/v1/t/${godotRoom}/leave`);
+    assert.equal(l.status, 200, JSON.stringify(l.body));
+    await refused(env, f, godotRoom, UNITY);
+    await joined(env, f, godotRoom, {});
     // set off by hand: the same
     setCfg(env, 'paid_same_app', false);
-    const third = await room(env, g, false, { code: '000003' });
-    await joined(env, h, third, UNITY);
+    await refused(env, g, godotRoom, UNITY);
+    audit(env);
+  });
+
+  test('a stored value of paid_same_app that is not true or false: a Unity phone still joins only rooms of the Unity game', async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const [a, b, c, d] = await players(env, 4);
+    const godotRoom = await room(env, a, false, { code: '000001' });
+    const unityRoom = await room(env, b, true, { code: '000002' });
+    for (const v of ['RAW:not json', 'RAW:"off"', 0, null]) {
+      setCfg(env, 'paid_same_app', v);
+      await refused(env, c, godotRoom, UNITY);
+    }
+    await joined(env, c, unityRoom, UNITY);
+    await joined(env, d, godotRoom, {});
+    audit(env);
+  });
+
+  test('a phone sees a room\'s app before it pays: the open list, the list by code, the lobby\'s invites and the room\'s page all say it, with the switch on or off', async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const [a, b, c] = await players(env, 3);
+    const rooms = [[await room(env, a, false, { code: '111111' }), a, 'godot', '111111'], [await room(env, b, true, { code: '222222' }), b, 'unity', '222222']];
+    for (const [tid, host] of rooms) assert.equal((await post(env, host, `/v1/t/${tid}/invite`)).status, 200);
+    for (const on of [false, true]) {
+      setCfg(env, 'paid_same_app', on);
+      const want = Object.fromEntries(rooms.map(([tid, , app]) => [tid, app]));
+      const appsIn = (list) => Object.fromEntries(list.map((x) => [x.tid, x.app]));
+      assert.deepEqual(appsIn((await get(env, c, '/v1/t/open')).body.list), want, `the open list (${on})`);
+      assert.deepEqual(appsIn((await get(env, c, '/v1/lobby?since=0')).body.invites), want, `the invites (${on})`);
+      for (const [tid, , app, code] of rooms) {
+        assert.deepEqual(appsIn((await get(env, c, `/v1/t/open?code=${code}`)).body.list), { [tid]: app }, `by code (${on})`);
+        assert.equal((await get(env, c, `/v1/t/${tid}`)).body.t.app, app, `the page (${on})`);
+      }
+    }
     audit(env);
   });
 
@@ -126,10 +172,13 @@ describe('paid rooms across apps', () => {
     assert.equal(l.status, 200, JSON.stringify(l.body));
     await refused(env, e, godotRoom, UNITY);
     await joined(env, e, godotRoom, {});
-    // switched off again: the next join from the other app goes in
+    // switched off again: the next join of a Godot phone into a Unity room goes in, a Unity phone's
+    // into a Godot room does not
     setCfg(env, 'paid_same_app', false);
     const third = await room(env, g, true, { code: '000003' });
     await joined(env, h, third, {});
+    const fourth = await room(env, (await players(env, 1, 'Q'))[0], false, { code: '000004' });
+    await refused(env, (await players(env, 1, 'R'))[0], fourth, UNITY);
     audit(env);
   });
 
@@ -150,7 +199,7 @@ describe('paid rooms across apps', () => {
     audit(env);
   });
 
-  test('rooms made before the change (an open room in the database when 0019 is applied) are the Godot game\'s: Godot joins go on, a Unity join is refused only while the switch is on', async () => {
+  test('rooms made before the change (an open room in the database when 0019 is applied) are the Godot game\'s: Godot joins go on, a Unity join is refused with the switch on or off', async () => {
     clock.set(T0);
     const BEFORE = MIGRATION_FILES.filter((f) => f < '0019');
     const APP = MIGRATION_FILES.filter((f) => f >= '0019' && f < '0020');
@@ -188,7 +237,8 @@ describe('paid rooms across apps', () => {
     await refused(env, c, R1, UNITY);
     await joined(env, d, R1, {});
     setCfg(env, 'paid_same_app', false);
-    await joined(env, c, R2, UNITY);
+    await refused(env, c, R2, UNITY);
+    await joined(env, c, R2, {});
     assert.deepEqual([appOfRoom(env, R1), appOfRoom(env, R2)], ['godot', 'godot']);
     audit(env);
   });

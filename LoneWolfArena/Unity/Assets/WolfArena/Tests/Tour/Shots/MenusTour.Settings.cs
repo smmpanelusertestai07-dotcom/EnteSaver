@@ -1,6 +1,6 @@
 // The tours lane (STEP 2): the MENUS tour's SETTINGS over the lobby (tests/shots_menus.gd main 8dca1cd): open from the
 // gear, walk the tabs with taps, tap a few options (HIGH graphics, EXTREME's question, a CONTROLS row's picture, the
-// HIGH / DEFAULT sensitivity presets, RESET's question, SOUND, ACCOUNT with the Privacy Notice and DELETE MY DATA's
+// HIGH / DEFAULT sensitivity presets, RESET's question, SOUND, ACCOUNT with the Privacy Policy and DELETE MY DATA's
 // question), HOW TO PLAY from the settings, and back to close them.
 //
 // Android back in the lobby reaches an open SETTINGS panel: Lobby.GoBack hands back to the panel while nothing visible
@@ -107,11 +107,11 @@ namespace WolfArena.Tour.Tests
             yield return Tap(sp.Q("PrivacyLink"));
             yield return Settle(0.5);
             yield return Shot("m11c_settings_privacy");
-            Check(UiKit.Child(sp, "Sheet") != null && sp.Q("DocScroll") != null, "the Privacy Notice opens over the settings");
+            Check(UiKit.Child(sp, "Sheet") != null && sp.Q("DocScroll") != null, "the Privacy Policy opens over the settings");
             Back();
             yield return Settle(0.4);
-            Check(UiKit.Child(sp, "Sheet") == null && lobby.FindSettings() != null, "back closes the Privacy Notice, not the settings");
-            yield return AfterStrayQuit("the Privacy Notice's X", () => UiKit.Child(sp, "Sheet")?.Q("Close"));
+            Check(UiKit.Child(sp, "Sheet") == null && lobby.FindSettings() != null, "back closes the Privacy Policy, not the settings");
+            yield return AfterStrayQuit("the Privacy Policy's X", () => UiKit.Child(sp, "Sheet")?.Q("Close"));
             yield return Tap(sp.Q("DeleteData"));
             yield return Settle(0.4);
             yield return Shot("m11d_settings_delete_ask");

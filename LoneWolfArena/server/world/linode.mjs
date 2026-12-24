@@ -29,6 +29,10 @@
 //                    cores); by hand for another number, on a machine that is there only with --fresh
 //   --fresh          with up or update: the machine's disk made new, with that commit on it for sure; the
 //                    test accounts are gone then, and so is the certificate (Let's Encrypt gives five a week)
+//   --fill           six scripted players in the world, company for two phones in a 4 V 4 (README.txt, COMPANY FOR
+//                    TWO PHONES); --gun pick|deal: who says the gun of a quick 1 V 1, a player or the server. Both
+//                    go into the text of a new disk only (a new machine, or --fresh), and a new disk without the
+//                    word has it no more
 //   --json <file>    with load: its numbers go into this file too
 //   --mail <address> an e-mail address for the front, so that Caddy may ask a second authority by itself
 //   --show --file --repo --unpushed    as in azure.mjs
@@ -51,6 +55,7 @@ import { randomBytes } from 'node:crypto';
 import { accessSync, constants, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { envFile, startUp } from './cloudinit.mjs';
+import { extrasOf, saidExtras, wrongExtras } from './extras.mjs';
 import { ENDS, LOST, MINUTE, Stop, Usage, answered, checkOutside, clientOf, commitOf, countOf, desk, filesOf, gitOf, keyOfNobody, manyOf, readWorld, saveWorld, started, wordsOf } from './machine.mjs';
 import { loadOf, rightFor } from './procs.mjs';
 import { newGate, repoOf } from './vps.mjs';
@@ -295,7 +300,7 @@ export async function run(argv, {
 
   // ---- the machine
   const textOf = ({ commit, compose, over, vars }, gate) => Buffer.from(startUp({
-    provider: 'linode', compose, over, vars: { GATE: gate, COMMIT: commit, REPO: o.repo ?? repoOf(git(['remote', 'get-url', 'origin'])), ...(o.mail ? { MAIL: o.mail } : {}), ...vars },
+    provider: 'linode', compose, over, vars: { GATE: gate, COMMIT: commit, REPO: o.repo ?? repoOf(git(['remote', 'get-url', 'origin'])), ...(o.mail ? { MAIL: o.mail } : {}), ...vars, ...extrasOf(o) },
   })).toString('base64');
   const NOBODY = 'the machine\'s only key is of nobody: its private half is thrown away at once; no password is set';
   const running = async (id, what, then) => {
@@ -355,6 +360,7 @@ export async function run(argv, {
     if (!await outside(filesOf(o).url, { env, say: tell, procs: world.procs })) throw new Stop(`the world is not good: see above. Again in a minute with health; update <commit> --fresh --go makes its disk new${back}`);
     keep({ ...world, good: world.commit });
     tell(`THE WORLD IS UP. Its address is in ${o.file ?? 'world.json and world.url in the folder .lonewolf of your home folder'}`);
+    for (const l of saidExtras(o)) tell(l);
     return true;
   };
   const fresh = async (m, what) => {
@@ -374,6 +380,7 @@ export async function run(argv, {
   const refresh = async (m, what) => {
     if (m.status !== 'running') throw new Stop(`the machine is "${m.status}": the owner looks at it in Cloud Manager, Linodes`);
     if (o.fresh) return fresh(m, what);
+    if (o.fill || o.gun !== undefined) throw new Usage(`${o.fill ? '--fill' : '--gun'} works for a new disk only: with --fresh (its test accounts are gone then)`);
     if (!world.gate) throw lost();
     // (the gate is kept before the machine is made, its name only after: a run that was cut off there)
     if (!world.host) keep({ ...world, host: hostOf(m), url: `https://${hostOf(m)}/${world.gate}` });
@@ -588,7 +595,7 @@ export async function run(argv, {
       await commands.up();
     },
     up: async () => {
-      const what = commitOf(git, o.words[0], tell, { go: d.go, unpushed: o.unpushed });
+      const what = commitOf(git, o.words[0], tell, { go: d.go, unpushed: o.unpushed, extras: o });
       const x = await begin();
       if (x.others) throw new Stop(ALONE);
       if (x.machine) tell(about(x.machine));
@@ -599,7 +606,7 @@ export async function run(argv, {
       if (!d.go) tell('nothing was sent that changes anything (--go sends it)');
     },
     update: async () => {
-      const what = commitOf(git, o.words[0], tell, { go: d.go, unpushed: o.unpushed });
+      const what = commitOf(git, o.words[0], tell, { go: d.go, unpushed: o.unpushed, extras: o });
       const { machine } = await needed();
       tell(about(machine));
       await refresh(machine, laid(what, machine));
@@ -658,7 +665,7 @@ export async function run(argv, {
   commands.load = () => (o.away ? cleared() : tested(o.words[0]));
 
   return answered('linode.mjs', commands, d, say, async () => {
-    o = wordsOf(argv, ['go', 'show', 'cheap', 'fresh', 'unpushed', 'away'], ['mail', 'file', 'repo', 'procs', 'cores', 'json']);
+    o = wordsOf(argv, ['go', 'show', 'cheap', 'fresh', 'unpushed', 'away', 'fill'], ['mail', 'file', 'repo', 'procs', 'cores', 'json', 'gun']);
     d.go = o.go;
     d.show = o.show;
     if (!Object.hasOwn(commands, o.command ?? '')) throw new Usage(o.command ? `what is ${o.command}?` : 'what shall it do?');
@@ -674,6 +681,7 @@ export async function run(argv, {
       }
     }
     countOf(o);
+    if (wrongExtras(o)) throw new Usage(wrongExtras(o));
     if (o.cores !== undefined && !Object.hasOwn(MORE_TYPES, o.cores)) throw new Usage('--cores is 4 or 8; without it the machine has 2');
     if (o.cores !== undefined && o.cheap) throw new Usage('--cheap and --cores are two different machines: one of them');
     o.fixed = o.cores !== undefined;

@@ -8,23 +8,26 @@
 // Hosts (wrangler vars and bindings; none set: 503 "match_off"):
 //   MATCH (a service binding to wa-match) + MATCH_CF_URL (its public https address): the
 //     Cloudflare host, rooms of up to 8 players;
-//   MATCH_NODE_URL (https address): the Node host, BR and anything when there is no Cloudflare host.
+//   MATCH_NODE_URL (https address): the Node host: BR, and the rest while the owner's runtime setting
+//     match_host says so or there is no Cloudflare host.
 // Secrets: MATCH_TICKET_KEY (tickets) and MATCH_SERVER_KEY (wa-api <-> hosts), as the hosts have them;
-// a host's own key once set (MATCH_SERVER_KEY_CF, MATCH_SERVER_KEY_NODE: hostKey). The keys' rule and
-// the room pass are the hosts' own code (match/src/host/sign.js hostKey, roomPass): one place.
+// a host's own key once set (MATCH_SERVER_KEY_CF, MATCH_SERVER_KEY_NODE: hostKey), and its own for the
+// tickets (MATCH_TICKET_KEY_CF, MATCH_TICKET_KEY_NODE: ticketKey). The server keys' rule and the room
+// pass are the hosts' own code (match/src/host/sign.js hostKey, roomPass): one place.
 // The tables are migration 0011's and 0013's (match_seats). Nothing here moves a coin: a paid room's
 // report is the vote of every roster player it seated and the challenge is then settled by the usual
 // rule (settle.js).
 import { authenticate } from './auth.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { loadSnap, refereedSql, settleTid } from './settle.js';
-import { cfgOf } from './settings.js';
+import { cfgOf, settings } from './settings.js';
 import { ID_RE, TID_RE, isInt, randomHex } from './util.js';
 import { REASONS, banHolds, breakerTrips, flagsOf, nextBan, scoreMatch } from '../match/src/core/anticheat.js';
 import { acOf } from './limits.js';
 import { MODE } from '../match/src/core/codec.js';
 import { MM, modeOfSides } from '../match/src/core/matchmaker.js';
 import { RULES_TEXT_MAX, rulesOfText } from '../match/src/core/rules_text.js';
+import { SEARCHES } from '../match/src/host/searches.js';
 import { checkSigned, hostKey, roomPass, signedJson } from '../match/src/host/sign.js';
 import { hmacKey, outfitId, signTicket } from '../match/src/host/ticket.js';
 
@@ -32,12 +35,14 @@ export const TICKET_PATH = '/v1/match/ticket';
 export const REPORT_PATH = '/v1/match/report';
 export const REPORT_MAX = 256 * 1024;            // bytes of one report (a 100-player result row)
 // Bytes of one ticket ask (most other calls take MAX_BODY, 4,096: too few once both id lists are
-// full). The largest ask the contract allows (askOfBody: each field in its form at its longest,
-// both id lists at 50, and every character of the free texts, outfit 64 and rules 400, written as
-// a 6-byte \u escape) is 6,784 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character)
-// at most 5,392. 8 KB holds either with room for an encoder's spacing, and what wa-api sends on to
-// a host stays well under the host's own cap on an ask (MAX_ASK, 16 KB).
-export const TICKET_MAX = 8 * 1024;
+// full). An id in a list is 35 bytes; the lists hold at most MM.BLOCKED_MAX and MM.FRIENDS_MAX of them.
+// All the rest of the largest ask the contract allows (askOfBody: each field in its form at its
+// longest, every character of the free texts, outfit 64 and rules 400, written as a 6-byte \u escape)
+// is 3,284 bytes; as the games' own JSON writes it (raw UTF-8, at most 3 bytes a character) 1,892. So
+// a player with 200 blocks and 50 friends sends at most 12,034 bytes: 16 KB holds that with room for
+// an encoder's spacing, and what wa-api sends on to a host stays under the host's own cap on an ask
+// (MAX_ASK, 16 KB: the free texts are raw by then, the integrity report and the tid stay here).
+export const TICKET_MAX = 16 * 1024;
 const MM_PATH = '/v1/mm';
 const HOST_TIMEOUT_MS = 5000;
 const START_ASK_MS = 3000;                        // (START's batch comes after it, and the game waits 8 s)
@@ -67,18 +72,28 @@ export function hostsOf(env) {
   return out;
 }
 
-/** Where a room of this kind is made: BR on the Node host only; the rest on Cloudflare first. */
-export const hostFor = (hosts, mode) => (mode === MODE.BR ? hosts.node : hosts.cf ?? hosts.node) ?? null;
+/**
+ * Where a room of this kind is made: BR on the Node host only; the rest on the host the owner chose (the
+ * runtime setting match_host: 'cf', its default, or 'node'), or on the other one when only that is set up.
+ */
+export const hostFor = (hosts, mode, chosen) => (mode === MODE.BR || (chosen === 'node' && hosts.node) ? hosts.node : hosts.cf ?? hosts.node) ?? null;
 
 // The key wa-api and a host ('cf' or 'node') sign with (hostKey: the host's own, MATCH_SERVER_KEY_CF
 // or MATCH_SERVER_KEY_NODE, once it is set, else the one shared MATCH_SERVER_KEY; nothing for any
-// other name), and the pass of a room on the Cloudflare host, which that host asks for while the
-// runtime setting room_pass is on (roomPass: base64url of the first 16 bytes of HMAC-SHA256(the
-// host's key, "WAM1-ROOM\n" + room id), 22 characters; null without a usable key or for an id too
-// long to carry one in the url's 64 characters). Both are the hosts' own functions, so the two sides
-// cannot drift apart: a host keeps hearing wa-api when the keys are split, a key of one host never
-// speaks for the other, and every pass wa-api writes is one the host takes.
+// other name), and the pass of a room on the Cloudflare host, which that host always asks for (it
+// makes matches only while the runtime setting room_pass is on; roomPass: base64url of the first 16
+// bytes of HMAC-SHA256(the host's key, "WAM1-ROOM\n" + room id), 22 characters; null without a usable
+// key or for an id too long to carry one in the url's 64 characters). Both are the hosts' own
+// functions, so the two sides cannot drift apart: a host keeps hearing wa-api when the keys are
+// split, a key of one host never speaks for the other, and every pass wa-api writes is one the host
+// takes.
 export { hostKey, roomPass };
+
+/**
+ * The key a host's tickets are signed with here and checked with there: its own once it is set, else the
+ * one MATCH_TICKET_KEY. A host has one key and knows it as MATCH_TICKET_KEY; only wa-api has them all.
+ */
+export const ticketKey = (env, host) => (host === 'cf' ? env.MATCH_TICKET_KEY_CF : env.MATCH_TICKET_KEY_NODE) || env.MATCH_TICKET_KEY;
 
 // A room's address for the phone: with a pass, /v1/match/<room id>_<pass>.
 const wsUrl = (base, room, pass = null) => `${base.replace(/^http/, 'ws')}/v1/match/${pass === null ? room : `${room}_${pass}`}`;
@@ -103,7 +118,34 @@ async function askHost(env, host, body, now, wait = HOST_TIMEOUT_MS) {
     console.error(`wa-api: the match host ${host.name} answered ${res.status}`);
     throw new HttpError(503, 'match_off');
   }
+  const searches = res.headers.get(SEARCHES);
+  if (searches !== null) await countSearches(env, host.name, searches, now);
   return out;
+}
+
+// SEARCHES COUNTED (match/src/host/searches.js): beside some of its answers a host tells how many searches for a quick match
+// began, got a seat and ended without one since it told last, and the seconds waited: [[mode, begun, seated, gone,
+// seconds], ...]. They are added up in search_slots (migration 0024), one row for ten minutes, a host and a mode, and rows
+// older than SEARCH_DAYS go. Only totals, for the owner's numbers (watch/README.txt): when they cannot be written the
+// search goes on.
+const SEARCH_SLOT_MS = 10 * 60000;
+const SEARCH_DAYS = 60;
+const SEARCH_MOST = 1000000;
+async function countSearches(env, host, told, now) {
+  try {
+    const rows = JSON.parse(told);
+    if (rows.length > 4 || !rows.every((r) => r.length === 5 && isInt(r[0], 1, 4) && r.every((n) => isInt(n, 0, SEARCH_MOST)))) throw new Error('no counts');
+    const slot = Math.floor(now / SEARCH_SLOT_MS);
+    const add = env.DB.prepare(`INSERT INTO search_slots (slot, host, mode, begun, seated, gone, wait_s) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+      ON CONFLICT (slot, host, mode) DO UPDATE SET begun = begun + excluded.begun, seated = seated + excluded.seated,
+        gone = gone + excluded.gone, wait_s = wait_s + excluded.wait_s`);
+    await env.DB.batch([
+      ...rows.map((r) => add.bind(slot, host, ...r)),
+      env.DB.prepare('DELETE FROM search_slots WHERE slot < ?1').bind(slot - (SEARCH_DAYS * 86400000) / SEARCH_SLOT_MS),
+    ]);
+  } catch (e) {
+    console.error('wa-api: searches not counted:', e && e.message ? e.message : String(e));
+  }
 }
 
 /**
@@ -115,10 +157,46 @@ async function askHost(env, host, body, now, wait = HOST_TIMEOUT_MS) {
  */
 export async function refereeThere(env, account, roster, now) {
   const on = (team) => roster.filter((p) => p.team === team).length;
-  const host = hostFor(hostsOf(env), modeOfSides(on(0), on(1)));
-  if (!host || !(await hmacKey(env.MATCH_TICKET_KEY))) throw new HttpError(503, 'match_off');
+  const host = hostFor(hostsOf(env), modeOfSides(on(0), on(1)), (await settings(env, now)).match_host);
+  if (!host || !(await hmacKey(ticketKey(env, host.name)))) throw new HttpError(503, 'match_off');
   const out = await askHost(env, host, { account, leave: true }, now, START_ASK_MS);
   if (out.ok !== true) throw new HttpError(503, 'match_off');
+}
+
+// AFTER A SWITCH (match_host changed within the life of a room code and of the seats its start gave): what
+// the other host has of this search counts first. A seat there is given again, and he no longer waits on
+// the chosen host; a room code the chosen host does not know is asked there. A host that does not answer
+// this is asked again DEAF_MS later at the soonest: nobody waits for it.
+const SWITCHED_SQL = "SELECT at FROM config WHERE k = 'match_host'";
+const SWITCH_MS = MM.CODE_MS + MM.KEEP_MS;
+const OTHER_ASK_MS = 1500;
+const DEAF_MS = 30000;
+const deaf = new WeakMap();                       // the database (one an isolate) -> until when the other host is not asked
+
+/** askHost of the host that was chosen before; null when it does not answer, or did not a moment ago. */
+async function askOther(env, host, body, now) {
+  if (now < (deaf.get(env.DB) ?? 0)) return null;
+  try {
+    return await askHost(env, host, body, now, OTHER_ASK_MS);
+  } catch {
+    deaf.set(env.DB, now + DEAF_MS);
+    return null;
+  }
+}
+
+/** One ask of a search, and the host that answered it (other: the one not chosen, after a switch; else null). */
+async function asked(env, host, other, body, now) {
+  // (a code nobody has: the seat of this q, or "code", and from then on he waits for nothing there)
+  if (other && !CODE_RE.test(body.code ?? '')) {
+    const seat = await askOther(env, other, { ...body, code: NO_CODE, start: false }, now);
+    if (seat?.ok === true) {
+      await askHost(env, host, { account: body.account, leave: true }, now).catch(() => null);
+      return { host: other, out: seat };
+    }
+  }
+  const out = await askHost(env, host, body, now);
+  const there = other && out.err === 'code' ? await askOther(env, other, body, now) : null;
+  return there ? { host: other, out: there } : { host, out };
 }
 
 // the matchmaker's refusals as this API's errors
@@ -160,6 +238,30 @@ export function integrityOf(v) {
 export function refuseIntegrity(cfg, sig) {
   if (sig === 'mismatch' && cfg.match_integrity_refuse === true) throw new HttpError(403, 'integrity');
 }
+
+// ------------------------------------------------------------ when no new match begins
+
+// ONLINE MATCHES CLOSED (SERVER.txt RUNTIME SETTINGS): while the owner's switch match_open is off (it
+// is on by default), and while the setting maintenance has a text, no new match on the match server
+// is begun, free or paid. Refused with 403 "off" {what: "match", msg} or
+// 503 "maintenance" {msg: the text}: every ticket for a new quick match or custom room, also the next
+// ask of a player who waits already (ticket); and, before any coin moves, a paid room of the Unity
+// game made, joined, invited to or started (src/challenges.js; in a maintenance the gate 'paid' of
+// src/index.js closes every paid room first). A match under way goes on to its end: a seat a search
+// was given is given again to that search (ticket), and so are the seats of a started paid room; a
+// leave always goes. Settings that cannot be read at all close no ticket: it moves no coins.
+const MATCHES_OFF = 'Online matches are switched off for now. Please try again later.';
+
+/** What a new match on the match server is refused with now (cfg: the runtime settings), or null: they are open. */
+export function matchesShut(cfg) {
+  if (cfg.maintenance) return new HttpError(503, 'maintenance', { msg: cfg.maintenance });
+  return cfg.match_open ? null : new HttpError(403, 'off', { what: 'match', msg: MATCHES_OFF });
+}
+
+// A room code no host ever gives out (match/src/host/mm.js randomCode: never a 0 in front). An ask
+// for it takes the player out of whatever he waits for and starts nothing; what it still answers is
+// the seat its search (q) was given before, or a "wait" while that seat's room is being made.
+const NO_CODE = '000000';
 
 // ------------------------------------------------------------ POST /v1/match/ticket
 
@@ -288,7 +390,7 @@ async function paidRoom(cx, acct, tid, hosts) {
   const boundSql = db.prepare('SELECT room, host FROM match_paid WHERE tid = ?1').bind(tid);
   let bound = await boundSql.first();
   if (!bound) {
-    const host = hostFor(hosts, mode);
+    const host = hostFor(hosts, mode, (await cfgOf(cx)).match_host);
     if (!host) throw new HttpError(503, 'match_off');
     // any started challenge, also one a phone has reported on: a player who comes to the room after
     // another one's phone report gets his seat, his entering and his vote all the same (review of
@@ -354,8 +456,9 @@ function meetingOf(a, cfg) {
 // {integrity?} (THE INTEGRITY REPORT).
 // -> a seat {room, slot, team, mode, url, ticket[, vs, with: an opponent's and a teammate's name, of a quick match]} | {wait, retry_ms, ...} | {left}.
 // 403 "banned" {until, level, reason} (standingOf) and 403 "integrity" (sig=mismatch while
-// match_integrity_refuse is on), neither ever for a paid room's seat; 403 "nobody" (meetingOf); 503
-// "match_off" (no host, or it cannot be reached).
+// match_integrity_refuse is on), neither ever for a paid room's seat; 403 "off" {what: "match", msg}
+// and 503 "maintenance" {msg} (ONLINE MATCHES CLOSED); 403 "nobody" (meetingOf); 503 "match_off" (no
+// host, or it cannot be reached).
 export async function ticket(cx) {
   const a = askOfBody(parseJson(cx.raw));
   if (!a) throw bad();
@@ -369,7 +472,8 @@ export async function ticket(cx) {
     return ok({ left: true }, now);
   }
   const nowS = Math.floor(now / 1000);
-  const [stand, owned] = await env.DB.batch(standingStatements(env.DB, acct.id, nowS, a.group ?? []));
+  const both = hosts.cf && hosts.node && !a.tid && a.mode !== MODE.BR;
+  const [stand, owned, switched] = await env.DB.batch([...standingStatements(env.DB, acct.id, nowS, a.group ?? []), ...(both ? [env.DB.prepare(SWITCHED_SQL)] : [])]);
   const st = stand.results[0] ?? null;
   const ban = standingOf(st, owned.results[0] ?? null, nowS);
   const cfg = await cfgOf(cx);
@@ -380,17 +484,20 @@ export async function ticket(cx) {
     if (ban) throw new HttpError(403, 'banned', ban);
     refuseIntegrity(cfg, a.sig);
   }
-  const meeting = meetingOf(a, cfg);
+  const shut = a.tid ? null : matchesShut(cfg);
+  const wants = shut ? { code: NO_CODE } : { group: a.group, code: a.code, team: a.team, rules: a.rules, start: a.start, ...meetingOf(a, cfg) };
   let host;
   let mode = a.mode;
   let paid = null;
   if (a.tid) ({ host, mode, paid } = await paidRoom(cx, acct, a.tid, hosts));
-  else host = a.code ? hosts.cf ?? hosts.node : hostFor(hosts, a.mode);
+  else host = hostFor(hosts, a.mode, cfg.match_host);
   if (!host) throw new HttpError(503, 'match_off');
-  const out = await askHost(env, host, {
-    account: acct.id, name: acct.name, outfit: a.outfit, q: a.q, mode, proto: a.proto, numbers: a.numbers, low: st?.low === 1,
-    group: a.group, code: a.code, team: a.team, rules: a.rules, start: a.start, paid, ...meeting,
-  }, now);
+  const other = now - (switched?.results[0]?.at ?? -Infinity) < SWITCH_MS ? hosts[host.name === 'cf' ? 'node' : 'cf'] : null;
+  let out;
+  ({ host, out } = await asked(env, host, other, {
+    account: acct.id, name: acct.name, outfit: a.outfit, q: a.q, mode, proto: a.proto, numbers: a.numbers, low: st?.low === 1, paid, ...wants,
+  }, now));
+  if (shut && out.ok !== true) throw shut;
   if (out.ok !== true) {
     const [status, err] = REFUSED[out.err] ?? [503, 'match_off'];
     throw new HttpError(status, err);
@@ -406,7 +513,7 @@ export async function ticket(cx) {
     pass = await roomPass(hostKey(env, 'cf'), out.room);
     if (pass === null) throw new HttpError(503, 'match_off');
   }
-  const t = await signTicket(env.MATCH_TICKET_KEY, { room: out.room, account: acct.id, slot: out.slot, team: out.team, mode: out.mode, name: acct.name, outfit: a.outfit }, now);
+  const t = await signTicket(ticketKey(env, host.name), { room: out.room, account: acct.id, slot: out.slot, team: out.team, mode: out.mode, name: acct.name, outfit: a.outfit }, now);
   if (!t) throw new HttpError(503, 'match_off');
   if (paid) await seat(env, a.tid, acct.id, now);
   const names = {};
@@ -471,8 +578,8 @@ export async function breakerOn(env, reason, now) {
 // The breaker (anticheat.js BAN): more than BREAKER.ACCOUNTS established accounts (made MIN_AGE_D
 // days ago or more, with MIN_MATCHES refereed matches or more: match_trust.matches), or more than
 // ANY_ACCOUNTS accounts of any age, banned for one reason within WINDOW_S: lift those bans, and that
-// reason only kicks for OFF_S (a broken build, not cheaters arriving together). New accounts made to
-// trip it count only past ANY_ACCOUNTS. MIN_AGE_D and MIN_MATCHES both 0: every account counts.
+// reason only kicks for OFF_S (a broken build, not cheaters). MIN_AGE_D and MIN_MATCHES both 0: every
+// account is an established one.
 export async function checkBreaker(env, reason, now) {
   const db = env.DB;
   const b = acOf(env).BREAKER;

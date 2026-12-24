@@ -501,6 +501,14 @@ namespace WolfArena.UI
             return null;
         }
 
+        /// <summary>The foot of SUPPORT: who answers complaints (Login.Officer) and where to write without the game.</summary>
+        static Label Complaints()
+        {
+            Label l = Text(SupportRules.Complaints(Login.Officer(), CoinsTexts.CONTACT), 16, UiKit.TEXT_DIM, "semi", "SupportComplaints");
+            l.style.unityTextAlign = TextAnchor.UpperCenter;
+            return l;
+        }
+
         void ShowHome()
         {
             UiBox v = NewView("SupportHome", 8);
@@ -513,11 +521,13 @@ namespace WolfArena.UI
             if (list.Off)
             {
                 v.AddChild(Nothing(SupportRules.OFF_TEXT, SupportRules.OFF_SUB));
+                v.AddChild(Complaints());
                 return;
             }
             if (list.Shut)
             {
                 v.AddChild(Nothing(list.Text, ""));
+                v.AddChild(Complaints());
                 return;
             }
             UiScroll sc = ListIn(v, "SupportRows", 8, out UiBox rows);
@@ -569,6 +579,8 @@ namespace WolfArena.UI
                 free.style.paddingRight = ROW_PAD;
                 line.AddChild(free);
             }
+            rows.AddChild(UiKit.Spacer(2f));
+            rows.AddChild(Complaints());
             UiKit.DragScroll(sc, rows);
             homeScroll = sc;
             if (homeAt > 0f)

@@ -25,9 +25,8 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER, MY REPORTS
   searches (OnFailed, in place of the plain notice), its room tickets (OnRoomFailed: the room's page still hears the
   short line, RoomTickets.Ended), the DUO / SQUAD popup (TeamMatchPopup.OnFailed: NO MATCH with the short line, the
   notice over it); the lobby's Android back closes it first (Lobby.GoBack: BanNotice.Back()).
-  No HELP, FAQ or APPEAL button (OWNER CHANGE 15 Dec: not now). The Privacy Notice's "Reporting a player" says what a
-  report sends and the server keeps (Scripts/UI/Screens/Login/Login.cs PrivacySections, owner decision (d) of 17 Dec:
-  a draft for the owner's approval; Tests/UI/LoginTests.cs).
+  No HELP, FAQ or APPEAL button (OWNER CHANGE 15 Dec: not now). The Privacy Policy's CHAT, VOICE AND REPORTS says what
+  a report sends and ON OUR SERVERS how long the server keeps it (LoneWolfArena/legal/; Tests/UI/LoginTests.cs).
   Tests: Tests/Server/ReportRulesTests.cs, BanWordsTests.cs, ServerApiReportTests.cs, MatchSearchTests.cs (the
   ban's reason); Tests/UI/ReportSheetTests.cs, ReportEntryTests.cs, MyReportsTests.cs, BanNoticeTests.cs; the ban
   notice's places: Tests/UI/Search/LobbyOnlineTests.cs, RoomTicketsTests.cs, TeamMatchPopupTests.cs and
@@ -103,9 +102,8 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
   Scripts/App/RegisterPlatform.cs), ExitReasons.cs. Settings > ONLINE has CRASH REPORTS after Godot's rows, before REPORTS (Scripts/UI/
   Screens/Settings/SettingsCrash.cs: ON as a new install's; OFF deletes the queued reports at once; not a settings.json key,
   so RESET leaves it); DELETE MY DATA forgets the log's lines, the queued reports and the marker's tail, and keeps a
-  player's OFF (SettingsAccount: ICrashReports.Forget, AfterDeleteMyData). The Privacy Notice's "Crash reports"
-  says what a report holds, the scrub, the caps and the service's keeping (Login.PrivacySections: owner decision (d)
-  of 17 Dec, a draft for the owner's approval). Tests: Tests/Server/DiagReportTests.cs,
+  player's OFF (SettingsAccount: ICrashReports.Forget, AfterDeleteMyData). The Privacy Policy's ON OUR SERVERS
+  says what a report holds, how long it is kept and where it is turned off (LoneWolfArena/legal/). Tests: Tests/Server/DiagReportTests.cs,
   DiagQueueTests.cs, DiagPrefsTests.cs, DiagLogTests.cs, ServerApiDiagTests.cs (dotnet); Tests/App/CrashLogTests.cs,
   ExitReasonsTests.cs, DeleteMyDataTests.cs (PlayMode); Tests/UI/SettingsCrashTests.cs, SettingsPanelTests.cs.
 NEW IN UNITY, no Godot source (the speed work before the release, 24 Dec): the files a match writes while it plays are
@@ -200,10 +198,9 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android
   paid room, ServerApi.Paid.cs, both through IntegrityReport.AddTo, for the server to weigh for that match, never with
   the hello: the signing certificate's state, a debugger, a tracer, su or Magisk, test keys, a hook framework's library;
   nothing on the phone acts on them; the Editor, the tests and test builds send none; the switch
-  IntegrityReport.SEND_SIGNALS is off until the owner approves the Privacy Notice's words for them, IntegrityReport.NOTICE,
-  which Login.PrivacySections' match server section shows exactly while it is on; while it is off nothing is probed or
-  sent). Tests: Tests/Server/IntegritySignalsTests.cs (dotnet), Tests/UI/LoginTests.cs
-  TheNoticeSaysWhatATicketAskCarriesExactlyWhileItCarriesIt.
+  IntegrityReport.SEND_SIGNALS is off until the owner approves the Privacy Policy's words for them, IntegrityReport.NOTICE;
+  while it is off nothing is probed or sent, and no release goes out while the switch and the policy say different things:
+  Login.ReleaseFault). Tests: Tests/Server/IntegritySignalsTests.cs (dotnet), Tests/UI/LegalTextsTests.cs.
 NEW IN UNITY, no Godot source (the phone test of 21 Dec: the login said CREATING... for about a minute): a new player's ID
   As in the Godot game, Cloud makes a new account's RSA-2048 key on a worker thread and takes it into use once
   DeviceRestore's first look-up for this phone's copy is over; until then the login shows CREATING... as the PLAYER ID.
@@ -760,3 +757,46 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 23 Dec): WARM UP WITH A BOT, the sea
   Tests: Tests/UI/Search/SearchBehindTests.cs, SearchesTests.cs, LobbyWarmUpTests.cs, WarmUpOfferTests.cs, WarmUpLineTests.cs,
   WarmUpSceneTests.cs, WarmUpPagesTests.cs; Tests/UI.Hud/WarmUpLineHudTests.cs; Tests/Game/Arena/ArenaWarmUpTests.cs;
   Tests/App/WarmUpTests.cs, SearchAgainTests.cs, LobbyOnlineE2eTests.WarmUp.cs (two phones on the local match stack).
+DIFFERENT FROM GODOT (login.gd privacy_sections, terms_sections, _open_doc's loop, the consent line): the game's two texts are its own, and short
+  Godot's two texts say what the Godot game does (its phones vote on a match's winner, a match's chat goes to the opponent),
+  and what this game had made of them was too long to be read by a player. Now the PRIVACY POLICY has 8 parts and at most 768
+  words, a line for each thing that is kept (what, why, how long), and the TERMS OF USE 9 parts and at most 500. The one source
+  is LoneWolfArena/legal/privacy_en.txt and terms_en.txt (README.txt there: the rules, the form, how to change a text);
+  server/tools/legal.mjs makes Scripts/UI/Screens/Login/LegalTexts.cs of it, the website's two pages and the old link's, and
+  tests hold every made file to it. Login.Papers.cs shows them: PrivacySections and TermsSections, the name of the grievance
+  officer, which a release alone carries (Editor's ReleaseMode; every other build says that it follows), and ReleaseFault, what
+  still stops a release. Each line of a part is a label of its own (AddDocSections; Godot: a label a part). The consent line
+  accepts the Terms alone: "By playing you accept the Terms of Use. The Privacy Policy says what we keep.": a policy tells, it is
+  no deal to accept. The one mail address a player reads is CoinsTexts.CONTACT, made by the same tool, "" until there is one;
+  the game's sentences then say THE ADDRESS ON OUR WEBSITE (WRITE_TO).
+  Tests: Tests/UI/LegalTextsTests.cs, LoginTests.cs (TheTextsSayWhatLoginCheckChecks), Tests/Editor/ReleaseModeTests.cs;
+  server/test/legal.test.mjs, server/dl/test/legal.test.mjs, server/site/test.
+DIFFERENT FROM GODOT (login.gd GUEST_NOTE, GUEST_NOTE_BACK, NAME_HINT and _welcome_back's line, lobby_friends.gd _say_welcome_back's, lobby_coins.gd's money sentences and notice_now): what is true here
+  A REINSTALL   Godot's log-in page says that guest progress "comes back" (or that all of it is deleted), and WELCOME BACK that
+    "YOUR PROGRESS WAS RESTORED". The restore copy holds the name, the look and the level; the coins and diamonds are an account
+    of the game's server, which a new install reaches with the recovery code alone. So the two notes say both (Login.GUEST_NOTE,
+    GUEST_NOTE_BACK, one line each), and WELCOME BACK, on the login (BACK_AFTER_S, 3.2 s instead of 1.7) and as the lobby's
+    toast, says NAME, LOOK AND LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE (Login.BACK_LINE).
+  THE NAME   everybody online can open a player's card, so NAME_HINT asks for a name that is not the real one.
+  AN ACCOUNT THAT MOVED   Godot says it on COINS alone. Here the lobby's line says it by itself (LobbyWallets.MOVED_LINE, after
+    UPDATE NEEDED, before a maintenance and the owner's notice; a tap opens COINS), the friends' line leads there too (Cloud.
+    OfflineLine), and INBOX and SUPPORT, which nobody can write from on such a phone, say the page's own words (SupportRules.MOVED).
+  MONEY   a withdrawal says who pays it and by when: "We check it and pay it by hand to this UPI ID within 7 days."
+    (CoinsTexts.WITHDRAW_HOW, WITHDRAW_NEXT, WithdrawAskText), and FEE_RULES ends with who loses without a last kill: "A side that
+    leaves or stays offline for 30 seconds loses." (RoomTexts.FEE_RULES is the same constant). UPDATE NEEDED without the server's
+    address names the game's website once it has one (LobbyWallets.NEW_VERSION).
+  DELETE MY DATA   its question ends with what to do to have the account deleted too, and a phone that kept a file says "The game
+    could not delete ...", not the game's old name (SettingsAccount.DELETE_TEXT, LEFT_TEXT).
+  Tests: LoginTests (TheConstantsAreLoginGds, WithOwnWords), LoginTests.Profile.cs, SocialOnLobbyTests, MoneyDoorsPageTests
+  (APhoneWhoseCoinsMovedSaysSoInTheLobbyAndLeadsToCoins), CloudConnectionTests, CoinsTextsTests, RoomTextsTests, LobbyGoldenTests,
+  SettingsAccountTests, SupportRulesTests.
+NEW IN UNITY, no Godot source: who answers for the game and who sells its coins, where a player looks for it
+  THE FOOT OF SUPPORT   its first page ends with who answers complaints: "COMPLAINTS: <name>, GRIEVANCE OFFICER, <mail address>"
+    (SupportRules.Complaints, InboxPage), also while SUPPORT is closed or shut for this account. The name is the PRIVACY
+    POLICY's (Login.Officer: a release carries it, other builds say that it follows), the address CoinsTexts.CONTACT, left out
+    while there is none.
+  SELLER AND REFUNDS   a link under the packs of COINS (CoinsPage.SellerUrl) to the website's page /support, which names the
+    seller and says when money comes back. It shows while coins can be bought and the game has a website, and opens through
+    IPlatform.OpenUrl, so a test-world build opens nothing (Tests/Server/OpenPlacesTests.cs).
+  Tests: SupportRulesTests (The_Foot_Names_Who_Answers_Complaints), InboxPageTests, CoinsPageTests
+  (TheLinkToTheSellerShowsWhileCoinsAreSold).

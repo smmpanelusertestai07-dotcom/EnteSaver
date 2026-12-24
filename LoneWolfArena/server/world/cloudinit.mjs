@@ -14,6 +14,7 @@
 // it is there for the load test only), and with it the variables OVER (its name), BASE and the overlay's own
 // (envOf and loadOf in procs.mjs). Without it nothing of that is in the text. BASE is the commit the
 // machine's lasting parts were started on; nothing reads it yet, and here it always goes along with COMMIT.
+// COMPOSE_PROFILES and DUEL_GUN: only when a run asked for them (extras.mjs).
 //
 // What the machine keeps is in one folder (HOME), for root only: compose.yaml (and over.yaml) and world.env
 // (the variables) and setup.sh, which runs at every start and again after an update and leaves alone what is
@@ -53,6 +54,8 @@ const FORM = {
   MATCH_MEM: /^\d{3,5}m$/,
   MATCH_PIDS: /^\d{2,4}$/,
   FRONT_CPUS: /^\d{1,2}(?:\.\d{1,2})?$/,
+  COMPOSE_PROFILES: /^fill$/,
+  DUEL_GUN: /^(?:pick|deal)$/,
 };
 
 /** The variables as compose's file for them, each looked at: this file is read by a shell that is root. */
@@ -74,10 +77,16 @@ fi`;
 
 // Azure turns the public address into a private one outside of the machine, and whether a machine reaches
 // itself that way is written nowhere. So its own check asks for the public name, with the certificate and
-// all, but at the machine's own door. (That the name leads here from outside, the authority has looked at
-// before it gave the certificate, and the check from outside looks again.)
+// all, but at the machine's own door, and so do the scripted players, where this text has them. (That the
+// name leads here from outside, the authority has looked at before it gave the certificate, and the check
+// from outside looks again.)
 const NEAR = `
-printf 'services: { check: { extra_hosts: ["%s:host-gateway"] } }\\n' "$(sed -n 's/^HOST=//p' world.env)" >near.yaml`;
+{
+  echo services:
+  for s in check fill; do
+    ! grep -q "^  $s:" compose.yaml || echo "  $s: { extra_hosts: [\\"$(sed -n 's/^HOST=//p' world.env):host-gateway\\"] }"
+  done
+} >near.yaml`;
 
 // (sent.sh has stopped the world: a restart of the machine at night, or after a sleep, is no reason to begin
 // again. azure.mjs takes the file away when somebody says up or update)
@@ -198,6 +207,8 @@ step '7 the images'
 world() { docker compose -p wolf-world --env-file world.env -f compose.yaml${over ? ' -f over.yaml' : ''}${linode ? '' : ' -f near.yaml'} "$@"; }
 world pull -q --policy missing
 step '8 the world'
+# (scripted players that are not asked for any more: up alone would let them play on)
+grep -q '^COMPOSE_PROFILES=' world.env || ! grep -q '^  fill:' compose.yaml || world --profile fill rm -sf fill
 world up -d --remove-orphans
 step "done $(sed -n 's/^COMMIT=//p' world.env)"
 `;

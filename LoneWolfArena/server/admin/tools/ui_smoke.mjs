@@ -14,23 +14,24 @@
 // request that hides where to pay until then, BOUNCED on a paid one, the copy button, PLAYERS
 // (a search, an order, a player with a fortune), ADD coins (too many first), BLOCK (a wrong name
 // first), UNBLOCK, DELETE, a moved account, the transactions (a filter, a reference, the coin
-// orders, REFUNDED BY UPI), a page that does not load, FORCE REFUND, settings (the notice, a switch, a refused
-// value, MAINTENANCE on and RESET TO DEFAULT), REPORTS (NO VIOLATION; a player in a paid room
-// with reports, his words and copied chat lines like an attack, refereed matches and a check in
-// shadow: BAN, a note first, then LIFT that tells his reporters), a password change and the audit
-// log. Then every page again on a tablet (768 x 1024) and a desktop (1366 x 768), and LOG OUT
-// EVERYWHERE. It
+// orders, REFUNDED BY UPI), a page that does not load, FORCE REFUND, settings (the notice, a switch,
+// a refused value, a pack that is too cheap, NEW ONLINE MATCHES off, MAINTENANCE on and RESET TO
+// DEFAULT), REPORTS (NO VIOLATION; a player in a paid room with reports, his words and copied chat
+// lines like an attack, refereed matches and a check in shadow: BAN, a note first, then LIFT that
+// tells his reporters), a password change and the audit log. Then every page again on a tablet
+// (768 x 1024) and a desktop (1366 x 768), and LOG OUT EVERYWHERE. It
 // fails on any script error, CSP report, dialog (an attack that ran), request to another site,
 // page wider than the screen, target smaller than 44 px (a link inside a line too, and its tap
 // area not cut by a box or another link), big number split or wider than its card, UPI id broken
-// inside a word, field showing its hint and its error at once, chosen tab or chip out of sight in
-// its strip (and on a tablet or desktop a player's tab), control with no name for a screen
-// reader, section with no heading, more than one message (toast) at once, one without its X, over
-// what has the keyboard, the bottom bar or an open sheet's CANCEL and YES (a finger's tap on HOME
-// while one shows must open HOME), or that a tap does not close, a copy that shows a message (its
-// button says it), HOME on a phone whose MONEY IN THE GAME or DOWNLOADS is not one card, SETTINGS
-// that says what old games do on the page and not with CHANGE, or a database that does not show
-// what the page said it did. Screenshots of every step go to --out for a person to look at.
+// inside a word, field showing its hint and its error at once, error of a field out of sight in an
+// open sheet, chosen tab or chip out of sight in its strip (and on a tablet or desktop a player's
+// tab), control with no name for a screen reader, section with no heading, more than one message
+// (toast) at once, one without its X, over what has the keyboard, the bottom bar or an open
+// sheet's CANCEL and YES (a finger's tap on HOME while one shows must open HOME), or that a tap
+// does not close, a copy that shows a message (its button says it), HOME on a phone whose MONEY IN
+// THE GAME or DOWNLOADS is not one card, SETTINGS that says what old games do on the page and not
+// with CHANGE, or a database that does not show what the page said it did. Screenshots of every
+// step go to --out for a person to look at.
 //
 // Needs Playwright (the npm package "playwright") and Chrome or Chromium on the machine; neither is
 // a dependency of this project. CHROME=<path> picks the browser (default: Playwright's own
@@ -284,7 +285,7 @@ async function check(page, tag, out, name, fullPage = true) {
   await page.waitForTimeout(200);
   const view = page.viewportSize().width;
   const found = await page.evaluate((wide) => {
-    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, toasts: document.querySelectorAll('.toast').length, small: [], unnamed: [], cut: [], split: [], strips: [], twice: [], bare: [] };
+    const res = { width: document.documentElement.scrollWidth, imgs: document.querySelectorAll('img').length, toasts: document.querySelectorAll('.toast').length, small: [], unnamed: [], cut: [], split: [], strips: [], twice: [], unseen: [], bare: [] };
     const what = (el) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : ''} "${(el.textContent || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().slice(0, 30)}"`;
     const top = document.querySelector('dialog[open]') || document;
     // (shown: not in a closed DETAILS, not hidden)
@@ -358,6 +359,12 @@ async function check(page, tag, out, name, fullPage = true) {
       const [hint, err] = [f.querySelector(':scope > .field-hint'), f.querySelector(':scope > .field-err')];
       if (hint && err && shown(hint) && shown(err)) res.twice.push(`"${hint.textContent}" and "${err.textContent}"`);
     }
+    // and the words that say what is wrong are in sight, not under the open sheet's buttons
+    for (const e of top.querySelectorAll('.sheet-body .field-err')) {
+      if (!shown(e)) continue;
+      const [r, b] = [e.getBoundingClientRect(), e.closest('.sheet-body').getBoundingClientRect()];
+      if (r.top < b.top - 1 || r.bottom > b.bottom + 1) res.unseen.push(`"${e.textContent}" is at ${Math.round(r.top)} to ${Math.round(r.bottom)} px, the sheet shows ${Math.round(b.top)} to ${Math.round(b.bottom)}`);
+    }
     // a strip of tabs or chips shows its chosen one whole, not behind an edge or its fade; on a
     // tablet or a desktop a player's tabs are all in sight (no swiping with a mouse)
     for (const strip of top.querySelectorAll('.seg, .chips')) {
@@ -381,6 +388,7 @@ async function check(page, tag, out, name, fullPage = true) {
   for (const x of [...new Set(found.split)].slice(0, 6)) problems.push(`${tag} ${name}: ${x.startsWith('the UPI id') ? x : `a big number does not fit: ${x}`}`);
   for (const x of [...new Set(found.strips)].slice(0, 6)) problems.push(`${tag} ${name}: ${x}`);
   for (const x of [...new Set(found.twice)].slice(0, 6)) problems.push(`${tag} ${name}: a field shows its hint and its error at once: ${x}`);
+  for (const x of [...new Set(found.unseen)].slice(0, 6)) problems.push(`${tag} ${name}: a field's error is out of sight: ${x}`);
   for (const x of [...new Set(found.unnamed)].slice(0, 6)) problems.push(`${tag} ${name}: no name for a screen reader: ${x}`);
   for (const x of [...new Set(found.bare)].slice(0, 6)) problems.push(`${tag} ${name}: a section with no heading: ${x}`);
   const file = join(out, `${tag}-${name}.png`);
@@ -788,11 +796,29 @@ async function phone(browser, base, origin, env, d, out) {
   await s.getByText('Each amount only once.').waitFor();
   await check(page, tag, out, '19-settings-refused', false);
   await s.getByRole('button', { name: 'CANCEL' }).click();
+  // (a pack that sells a coin for less than ₹1: refused where it is typed)
+  await page.getByRole('button', { name: 'Change COIN PACKS' }).click();
+  s = sheet(page, 'COIN PACKS');
+  await s.getByLabel('PRICE ₹').last().fill('1');
+  await s.getByRole('button', { name: 'REVIEW' }).click();
+  await s.getByText('A coin costs ₹1 or more: with a cheaper one every phone turns WITHDRAW off.').waitFor();
+  await check(page, tag, out, '19-packs-refused', false);
+  await s.getByRole('button', { name: 'CANCEL' }).click();
+  await page.getByRole('button', { name: 'Change NEW ONLINE MATCHES' }).click();
+  s = sheet(page, 'NEW ONLINE MATCHES');
+  await s.getByRole('switch', { name: 'NEW ONLINE MATCHES' }).uncheck();
+  await s.getByRole('button', { name: 'REVIEW' }).click();
+  await s.getByRole('button', { name: 'YES, SAVE' }).waitFor();
+  await check(page, tag, out, '19-matches-off-review', false);
+  await s.getByRole('button', { name: 'YES, SAVE' }).click();
+  await toast(page, 'NEW ONLINE MATCHES saved. Phones follow');
+  assert.equal(q1(env, "SELECT v FROM config WHERE k = 'match_open'").v, 'false');
+  await settled(page);
   await page.getByRole('button', { name: 'Change MAINTENANCE' }).click();
   s = sheet(page, 'MAINTENANCE');
   await s.getByLabel('NEW TEXT').fill('Back at 9 PM');
   await s.getByRole('button', { name: 'REVIEW' }).click();
-  await s.getByText('The coin parts close for everybody within a minute. Free play goes on.').waitFor();
+  await s.getByText('Coins and new online matches close within a minute. Matches under way go on.').waitFor();
   await s.getByRole('button', { name: 'YES, SAVE' }).click();
   await toast(page, 'MAINTENANCE saved. Phones follow');
   assert.equal(q1(env, "SELECT v FROM config WHERE k = 'maintenance'").v, JSON.stringify('Back at 9 PM'));
@@ -801,7 +827,7 @@ async function phone(browser, base, origin, env, d, out) {
   assert.equal(await page.locator('.toasts .toast').count(), 1, 'the message still shows');
   await page.touchscreen.tap(home.x + home.width / 2, home.y + home.height / 2);
   await title(page, 'HOME');
-  await page.getByText('MAINTENANCE: COINS CLOSED').waitFor();
+  await page.getByText('MAINTENANCE: COINS AND NEW MATCHES CLOSED').waitFor();
   await check(page, tag, out, '20-home-closed');
   await page.getByRole('link', { name: 'CHANGE IN SETTINGS' }).first().click();
   await title(page, 'SETTINGS');
@@ -967,7 +993,7 @@ async function main() {
     for (const p of problems) console.log(`  - ${p}`);
     process.exit(1);
   }
-  console.log('ui_smoke: every step worked; no script error, CSP report, dialog, outside request, page too wide, small or cut target, split number, hidden tab, unnamed control or section without a heading.');
+  console.log('ui_smoke: every step worked; no script error, CSP report, dialog, outside request, page too wide, small or cut target, split number, hidden tab or error, unnamed control or section without a heading.');
 }
 
 await main();

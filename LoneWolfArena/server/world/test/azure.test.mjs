@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { FIRST, SCRIPTS, SIZES, callsOf, placesOf, run, stateOf, wrongOf } from '../azure.mjs';
-import { setupText } from '../cloudinit.mjs';
+import { STATE, setupText } from '../cloudinit.mjs';
 import { clientOf, misfit } from '../machine.mjs';
 import { APP, IP, WORD, SUB, TENANT, azure } from './azure-provider.mjs';
 
@@ -726,6 +726,58 @@ test('update to another name, and with an e-mail address for a second authority 
   await first.tool('up', 'main', '--name', 'sslip', '--mail', mail, '--go');
   assert.equal(first.env('HOST'), `${IP.replaceAll('.', '-')}.sslip.io`);
   assert.equal(first.env('CERTS'), `email ${mail}`);
+});
+
+test('--fill and --gun: the scripted players and the dealt gun for as long as they are asked for, on a commit that runs already too', async (t) => {
+  const d = await up(t);
+  const has = () => d.env('COMMIT') && d.vm().machine.read('/opt/world/world.env').split('\n').filter((l) => /^(?:COMPOSE_PROFILES|DUEL_GUN)=/.test(l));
+  assert.deepEqual(has(), []);
+  assert.doesNotMatch((await d.tool('status')).text, /fill/);
+  const plan = await d.tool('update', 'main', '--fill', '--gun', 'deal');
+  assert.match(plan.text, /WOULD SEND {2}POST wolf-world\/virtualMachines\/world-machine\/runCommand\n.*\n.*the scripted players start; DUEL_GUN=deal\n/);
+  const r = await d.tool('update', 'main', '--fill', '--gun', 'deal', '--go');
+  assert.equal(r.code, 0, r.text);
+  assert.deepEqual(has(), ['COMPOSE_PROFILES=fill', 'DUEL_GUN=deal']);
+  assert.match(r.text, /^COMPANY {5}six scripted players search a 4 V 4 there now/m);
+  assert.match(r.text, /^THE GUN {5}of a quick 1 V 1: the server deals it/m);
+  const s = await d.tool('status');
+  assert.equal(s.code, 0, s.text);
+  assert.match(s.text, /^ {3}fill {3}running /m);
+  assert.equal((await d.tool('logs', 'fill')).code, 0);
+  // the same words again change nothing, others do
+  assert.match((await d.tool('up', 'main', '--fill', '--gun', 'deal', '--go')).text, /runs on c0ffee000000 already/);
+  assert.equal((await d.tool('update', 'main', '--fill', '--go')).code, 0);
+  assert.deepEqual(has(), ['COMPOSE_PROFILES=fill']);
+  // without the word they are gone, on the same commit and on another one
+  const gone = await d.tool('update', 'main', '--go');
+  assert.equal(gone.code, 0, gone.text);
+  assert.doesNotMatch(gone.text, /already|COMPANY|THE GUN/);
+  assert.match(gone.text, /the scripted players go/);
+  assert.deepEqual(has(), []);
+  assert.doesNotMatch((await d.tool('status')).text, /fill/);
+  await d.tool('update', 'main', '--fill', '--gun', 'pick', '--go');
+  assert.deepEqual(has(), ['COMPOSE_PROFILES=fill', 'DUEL_GUN=pick']);
+  assert.equal((await d.tool('update', 'next', '--go')).code, 0);
+  assert.deepEqual([has(), d.env('COMMIT')], [[], NEXT]);
+  // asked for while the machine is still at work on that commit: it is waited for, and what was not taken is said
+  const m = d.vm().machine;
+  Object.assign(m, { begun: d.clock.at, again: true, up: null });
+  writeFileSync(join(m.root, STATE), '7 the images\n');
+  const early = await d.tool('up', 'next', '--fill', '--go');
+  assert.equal(early.code, 0, early.text);
+  assert.match(early.text, /^NOTE {8}the machine was still at work, so --fill and --gun were not taken: the same command once more$/m);
+  assert.doesNotMatch(early.text, /COMPANY/);
+  // a new machine has them from its first start
+  const first = await desk(t);
+  assert.equal((await first.tool('up', 'main', '--fill', '--gun', 'deal', '--go')).code, 0);
+  assert.deepEqual([first.env('COMPOSE_PROFILES'), first.env('DUEL_GUN')], ['fill', 'deal']);
+  assert.match((await first.tool('status')).text, /^ {3}fill {3}running /m);
+  // a commit from before they were there, and words that make no sense: said before anything is sent
+  const old = await desk(t, {}, { repository: (args) => (args[0] === 'show' ? 'services:\n' : git(args)) });
+  assert.match((await old.tool('up', 'main', '--fill', '--go')).text, /no scripted players in its world\/compose\.yaml/);
+  assert.match((await old.tool('up', 'main', '--gun', 'deal', '--go')).text, /does not hand DUEL_GUN on/);
+  for (const argv of [['up', 'main', '--gun', 'strong'], ['up', 'main', '--gun'], ['status', '--fill'], ['down', '--gun', 'deal']]) assert.equal((await old.tool(...argv)).code, 2, argv.join(' '));
+  assert.deepEqual(old.changes(), []);
 });
 
 test('an update that the machine can not take changes nothing there', async (t) => {

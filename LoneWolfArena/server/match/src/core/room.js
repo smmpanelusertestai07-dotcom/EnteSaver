@@ -27,13 +27,15 @@ export const LIMITS = {
   HELLO_MS: 5000,           // HELLO within 5 s of opening the socket (NO_HELLO)
   IDLE_MS: 10000,           // nothing from a socket for 10 s (IDLE)
   HOLD_MS: 30000,           // a player away this long has left the match
+  AT_ONCE_MS: 2000,         // every line silent from the same moment on, give or take: it is not one player's line that failed
+  CUT_MS: 20000,            // ... for this long: a phone's own 30 s may be over before it finds the way back (_backAt)
   FILL_MS: 20000,           // the lobby starts 20 s after the first join when every team is there
   VOID_MS: 60000,           // ... or the match is VOID 60 s after the room started
   BUCKET_RATE: 80,          // messages a second per socket
   BUCKET_DEPTH: 400,
   FLOOD: 160,               // dropped by the bucket within WINDOW_S: KICK FLOOD
   WINDOW_S: 10,
-  BAD_TICKS: 240,           // early or duplicate input ticks within WINDOW_S: KICK IMPOSSIBLE
+  BAD_TICKS: 240,           // early or duplicate input ticks within WINDOW_S: the line is closed (KICK IDLE)
   BAD_VALUES: 30,           // input ticks with impossible values in a match: KICK IMPOSSIBLE
   QUEUE: 12,                // input ticks a player may have waiting (early beyond)
   LATE_KEEP: 30,            // a late tick's presses are kept up to this many ticks late (a FIRE tap: behind the newest)
@@ -113,6 +115,12 @@ class Window {
     this.sum += k;
     return this.sum;
   }
+
+  /** Nothing counted yet. */
+  clear() {
+    this.sec = -1;
+    this.sum = 0;
+  }
 }
 
 /** A socket as the room sees it. */
@@ -129,6 +137,7 @@ class Conn {
     this.drops = new Window(lim.WINDOW_S);
     this.dropped = 0;
     this.pingAt = now;
+    this.pinged = -1;            // the time in the last PING sent to it
     this.pongs = 0;              // answers to the room's PINGs (ROUND TRIPS: the 5th hands over the room's measure)
     this.probe = null;           // ROUND TRIPS: a paid room's first join being measured (_lineHeld)
     this.lineOk = false;         // ... and measured within the cap
@@ -148,6 +157,8 @@ class Player {
     this.left = false;
     this.joined = false;         // took the slot at least once (its seqs run from then on)
     this.awaySince = -1;         // ms; -1: here (or not held yet)
+    this.wordAt = -1;            // ms: when the line it lost last said something
+    this.cut = false;            // not here since every line was lost at once, and for long (_backAt)
     this.kept = false;           // not here because of the room's own standstills, one right after the other (_stoodStill)
     this.shown = -1;             // the newest tick its phone said it was showing (INPUT's view)
     this.heard = -1;             // the tick up to which its phone surely got everything (the PINGs it answered)
@@ -158,6 +169,7 @@ class Player {
     this.run = -1;               // the first of the ticks it sends one after the other now (_newRun)
     this.back = false;           // told that it is early, and not gone back since
     this.again = 0;              // it went back: so many of the ticks it sends again the room can have already
+    this.deaf = 0;               // so many of its early ticks counted since the last one that came in time: it goes on as before
     this.nextSeq = 0;
     this.queue = new Map();      // seq -> a cleaned input tick
     this.recv = new Float64Array(RING).fill(-1);
@@ -183,7 +195,8 @@ class Player {
 
 /**
  * config: { id (the room id), mode, map, teams, maxPlayers, numbers (NUMBERS_V), players:
- * [{slot, team, account}], rules (a custom room's, or null) }. host: see the top of the file.
+ * [{slot, team, account}], rules (a custom room's, or null), deal (true: rules.js Match; else not
+ * there) }. host: see the top of the file.
  */
 export class MatchRoom {
   constructor(host, config) {
@@ -196,8 +209,8 @@ export class MatchRoom {
     this.teams = config.teams ?? 2;
     this.match = new Match({
       mode: config.mode, map: config.map ?? 1, teams: this.teams, maxPlayers: this.maxPlayers,
-      players: config.players.map((p) => ({ slot: p.slot, team: p.team })), rules: config.rules ?? null,
-      seed: host.seed >>> 0,
+      players: config.players.map((p) => ({ slot: p.slot, team: p.team })), rules: config.rules ?? null, deal: config.deal,
+      seed: host.seed,
     });
     this.snapEvery = this.maxPlayers <= 8 ? 2 : 3;
     this.inputBatch = this.maxPlayers <= 8 ? 2 : 4;
@@ -448,7 +461,7 @@ export class MatchRoom {
     const lost = this.skips.add(this.stoodAt, skipped);
     this.measures.stood(this.tick);
     for (const p of this.slots) {
-      p.owed = p.told === KNOWS ? skipped : p.owed + skipped;
+      p.owed += skipped;
       p.told = UNTOLD;
     }
     for (const c of this.conns.values()) {
@@ -465,8 +478,8 @@ export class MatchRoom {
   /**
    * It is no use going on: the room was away for as long as it holds a place itself (or a restart cannot resume), and the
    * phones gave up meanwhile; or it was in standstills right after each other, and a player who was not back in between did
-   * not come any more (Player.kept). The match is VOID, and nobody is blamed for it (PERSISTENCE; RESULTS: a paid room's
-   * fees).
+   * not come any more (Player.kept); or every line was lost at once, and a side did not come back from that (_cutOff). The
+   * match is VOID, and nobody is blamed for it (PERSISTENCE; RESULTS: a paid room's fees).
    */
   _tooLate() {
     this.closedKick = KICK.RESTARTED;
@@ -526,27 +539,32 @@ export class MatchRoom {
       else if (!c.player && now - c.openedAt >= 2 * LIMITS.HELLO_MS) this._kick(c, KICK.BAD_TICKET, '');   // no answer from the ticket check
       else if (now - c.lastRx >= LIMITS.IDLE_MS) this._kick(c, KICK.IDLE, '');
       else if (c.player && now - c.pingAt >= LIMITS.PING_MS) {
-        const time = Math.floor(now) >>> 0;
+        const time = Math.floor(now) >>> 0, tells = c.player.told === TELLING;
+        if (tells && time === c.pinged) continue;    // the one of just before, in this same ms, asked nothing yet: at the next wake
         c.pingAt = now;
-        if (c.player.told === TELLING) c.player.told = time;
+        c.pinged = time;
+        if (tells) c.player.told = time;
         this._send(c, { type: S.PING, time });
       }
     }
     const phase = this.match.phase;
     if (phase === PHASE.LOBBY) this._lobby(now);
     else if (phase === PHASE.PREP || phase === PHASE.FIGHT || phase === PHASE.BREAK) {
-      // away past the hold: out. When that is everyone still in the match at once (a restart
-      // nobody came back to), it is VOID: no slot order may decide a winner.
-      let live = 0, gone = 0, kept = false;
+      // away past the hold: out, while somebody still in the match is here. With nobody here (the network they
+      // all came by is gone, a restart nobody came back to) no hold ends before the last one's, and then the
+      // match is VOID: neither a slot order nor who was heard last may decide a winner.
+      let live = 0, here = 0, gone = 0, kept = false;
       for (const p of this.slots) {
         if (p.left) continue;
         live++;
+        if (p.conn) here++;
         if (!this._holdOver(p, now)) continue;
         gone++;
         kept ||= p.kept;
       }
-      if (kept) this._tooLate();
-      else if (gone > 0) {
+      const over = gone > 0 && (here > 0 || gone === live);
+      if (kept || (over && this._cutOff(now))) this._tooLate();
+      else if (over) {
         if (gone === live) this.match.voidMatch(this.tick);
         for (const p of this.slots) if (!p.left && this._holdOver(p, now)) this._leave(p, now, false);
       }
@@ -556,6 +574,45 @@ export class MatchRoom {
 
   _holdOver(p, now) {
     return !p.conn && p.awaySince >= 0 && now - p.awaySince >= LIMITS.HOLD_MS;
+  }
+
+  /**
+   * Somebody comes back (or in). While nobody still in the match was here, nobody's hold ran: the others' go on from
+   * where they were when the last one went. So who is back first (by a moment, when the network they all lost is there
+   * again) puts nobody else out. And when all of them fell silent at once and nobody came for a long time, it was nobody's
+   * own line, and a phone may have given up before the way back was there: see _cutOff.
+   */
+  _backAt(now) {
+    let last = -1, first = Infinity, word = -1;
+    for (const p of this.slots) {
+      if (p.left) continue;
+      if (p.conn) return;
+      last = Math.max(last, p.awaySince);
+      word = Math.max(word, p.wordAt);
+      first = Math.min(first, p.wordAt);
+    }
+    const cut = first >= 0 && word - first <= LIMITS.AT_ONCE_MS && now - word >= LIMITS.CUT_MS;
+    for (const p of this.slots) {
+      if (p.left || p.awaySince < 0) continue;
+      p.awaySince += now - last;
+      p.cut ||= cut;
+    }
+  }
+
+  /**
+   * Whether only one side would be left without those whose time to come back is over now, and one of them never came back
+   * from the time in which every line was lost (Player.cut): nobody has won by that. While two sides are still in it, the
+   * match goes on without him.
+   */
+  _cutOff(now) {
+    let cut = false, side = -1;
+    for (const p of this.slots) {
+      if (p.left) continue;
+      if (this._holdOver(p, now)) cut ||= p.cut;
+      else if (side < 0) side = p.team;
+      else if (side !== p.team) return false;
+    }
+    return cut;
   }
 
   /**
@@ -718,7 +775,10 @@ export class MatchRoom {
       if (p.left) m.leave(p.slot);                  // (one that left after the round began)
       const f = m.fighters[p.slot];
       Object.assign(p.last, { mx: 0, my: 0, yaw: f.m.yaw, pitch: 0, p16: 0, buttons: 0, hand: f.wantHand, stance: f.wantStance });
-      if (s.round && !p.left) p.awaySince = now;   // every socket is gone: the hold starts for all
+      if (s.round && !p.left) {                     // every socket is gone, at once: the hold starts for all
+        p.awaySince = now;
+        p.wordAt = s.savedAt;
+      }
     }
     this.rosterChanged = true;
   }
@@ -773,6 +833,7 @@ export class MatchRoom {
     if (this._lineHeld(c, p, who, now)) return;    // ROUND TRIPS: a paid room's first join is measured first
     if (owner === undefined) this._keepNonce(p, who.nonce);
     if (p.conn && p.conn !== c) this._kick(p.conn, KICK.REPLACED, '');
+    this._backAt(now);
     c.player = p;
     p.conn = c;
     p.account = String(who.account ?? p.account);
@@ -826,6 +887,7 @@ export class MatchRoom {
   }
 
   _away(p, now) {
+    p.wordAt = p.conn.lastRx;
     p.conn = null;
     p.awaySince = now;
     for (const s of p.queue.keys()) p.recv[s % RING] = -1;   // never stepped: a new socket may send them
@@ -902,6 +964,8 @@ export class MatchRoom {
         continue;
       }
       p.recv[k] = s;
+      p.deaf = 0;
+      if (p.told === KNOWS) p.owed = 0;
       p.queue.set(s, this._clean(p, t, view0 + i));
     }
   }
@@ -938,6 +1002,7 @@ export class MatchRoom {
   _newRun(p, seq, now) {
     p.run = seq;
     p.kept = false;
+    p.cut = false;
     if (seq > p.sent) {
       if (this.skips.add(now, 0) > 0) p.told = UNTOLD;
     } else {
@@ -947,26 +1012,34 @@ export class MatchRoom {
   }
 
   /**
-   * Early and duplicate ticks: more than BAD_TICKS within WINDOW_S is no honest phone. rel: how far this one is ahead of
-   * the tick the room steps next. What the room skipped itself is not held against a phone. Its clock went on while the
-   * machine stood still, so its ticks are that much further ahead: none of them counts until it heard so. And once it goes
-   * back as it is told to, the ticks it sends again come twice where the room has them: once each, and none of those counts.
-   * Who goes on as before though he heard, who sends more of them twice and who is further ahead than the room fell behind
-   * counts as ever, and all of them are dropped as ever.
+   * Early and duplicate ticks: dropped, never stepped, so nobody is a step further on for them. More than BAD_TICKS within
+   * WINDOW_S: the phone's clock and the room's have parted, and its line is closed as a silent one is (IDLE). It comes back
+   * with its ticket and goes on from the room's tick (RECONNECT); its place is held, its new line is counted by itself, and
+   * nothing is reported: an honest phone sends such ticks too, when the machine stood still together with its clock, for the
+   * room cannot see that. rel: how far this one is ahead of the tick the room steps next.
+   * What the room did see that it skipped is not even held against the line. The phone's clock went on while the machine
+   * stood still, so its ticks are that much further ahead: none of them counts until it heard so. And once it goes back as
+   * it is told to, the ticks it sends again come twice where the room has them: once each, and none of those counts. Who
+   * goes on as before though he heard (longer than the few ticks that are on their way then: he is not waited for again
+   * until one of his ticks came in time), who sends more of them twice and who is further ahead than the room fell behind
+   * counts as ever.
    */
   _badTick(p, rel, now, early) {
     // what the room lost of late or, if that is more, all this phone has yet to hear of: so far ahead can it be, and so much
     // later does it hear (first the room has to step the ticks it sent before)
     const lost = Math.max(p.owed, this.skips.add(now, 0));
     if (now - this.stoodAt < LIMITS.WINDOW_S * 1000 + (lost * 1000) / TICK_HZ) {
-      if (early && p.told !== KNOWS && rel < LIMITS.QUEUE + LIMITS.CATCH_UP + lost && this._answers(p, now)) return;
+      const waits = p.told !== KNOWS && p.deaf <= LIMITS.QUEUE && this._answers(p, now);
+      if (early && waits && rel < LIMITS.QUEUE + LIMITS.CATCH_UP + lost) return;
       if (!early && p.again > 0) {
         p.again--;
         return;
       }
     }
-    const n = p.bad.add(now);
-    if (n > this.lim.BAD_TICKS && p.conn) this._kick(p.conn, KICK.IMPOSSIBLE, `${n} early or duplicate input ticks in ${this.lim.WINDOW_S} s`);
+    if (early) p.deaf++;
+    if (p.bad.add(now) <= this.lim.BAD_TICKS || !p.conn) return;
+    p.bad.clear();
+    this._kick(p.conn, KICK.IDLE, '');
   }
 
   /**
@@ -1276,7 +1349,8 @@ export class MatchRoom {
         case EV.SHOT: {
           const s = fs[e.shooter], sb = s.m.body;
           const shot = { kind: EV.SHOT, shooter: e.shooter, weapon: e.weapon, x: q.pos16(e.x), y: q.pos16(e.y), z: q.pos16(e.z), what: e.what };
-          const noise = { kind: EV.NOISE, what: 0, x: round2(sb.x), y: round2(sb.y), z: round2(sb.z) };
+          // (a blow with the fists is no gunshot: who does not see him hears nothing of it)
+          const noise = e.weapon === C.FISTS_ID ? null : { kind: EV.NOISE, what: 0, x: round2(sb.x), y: round2(sb.y), z: round2(sb.z) };
           let blind = null;          // for those who cannot see the fighter it met: where the map stops it
           for (const p of this.slots) {
             if (!p.conn) continue;
@@ -1289,7 +1363,7 @@ export class MatchRoom {
                 }
                 this._push(p, blind);
               }
-            } else if (dist(fs[p.slot].m.body, sb) <= LIMITS.SHOT_HEAR_M) this._push(p, noise);
+            } else if (noise && dist(fs[p.slot].m.body, sb) <= LIMITS.SHOT_HEAR_M) this._push(p, noise);
           }
           break;
         }

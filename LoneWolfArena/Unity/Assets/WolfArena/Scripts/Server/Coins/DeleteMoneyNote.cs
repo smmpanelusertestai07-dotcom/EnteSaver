@@ -22,7 +22,7 @@ namespace WolfArena.Server
             + "what you have on the game's server. Show it to nobody: whoever has it can take it all. " + CoinsTexts.NEVER_ASKED;
         /// Not in Godot, which says nothing then (gap_doors.txt): the coins went to another phone (RESTORE COINS there).
         public static readonly string MONEY_MOVED = GStr.Format("The coins of this player are on another phone. Not you? Do not delete: write to us first (%s).",
-            GStr.ToLower(CoinsTexts.CONTACT));
+            GStr.ToLower(CoinsTexts.WRITE_TO));
 
         /// money_now: DELETE MY DATA's word on the money now (Note over the game's server's wallets): none when this
         /// phone has no player ID (`myId` "": Game.cloud's) or the server holds no account for it (ServerApi.NoAccount); once a

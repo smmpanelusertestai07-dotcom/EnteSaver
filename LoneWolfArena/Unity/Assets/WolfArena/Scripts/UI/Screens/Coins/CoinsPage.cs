@@ -494,7 +494,8 @@ namespace WolfArena.UI
         /// <summary>_packs: ADD COINS (CoinsAddHead): a big card per pack the server sells now (CoinsPacks: 4 in a
         /// row, more on a second row): a pile of coins, "100 COINS", the price, BUY; a tap makes a UPI order and its
         /// PAY page (CoinsBuy). Switched off (or a maintenance), each BUY is greyed and says NOT AVAILABLE RIGHT NOW
-        /// (a tap: why). Under them what the payments' check said (CoinsCheckNote).</summary>
+        /// (a tap: why). Under them what the payments' check said (CoinsCheckNote), and while coins can be bought who sells them
+        /// (CoinsSeller; not in Godot).</summary>
         static void Packs(IPopupFrame frame, UiBox col)
         {
             ServerApi api = Api;
@@ -533,7 +534,26 @@ namespace WolfArena.UI
             said.name = "CoinsCheckNote";
             said.style.whiteSpace = WhiteSpace.Normal;
             col.AddChild(said);
+            if (SellerUrl == "" || why != "" || api.Closed || api.NoAccount)
+                return;
+            UiButton seller = SocialKit.LinkButton(SELLER_LINK, 17);
+            seller.name = "CoinsSeller";
+            UiLayout.SetSizeFlagsHorizontal(seller, UiLayout.SIZE_SHRINK_BEGIN);
+            seller.Pressed += () =>
+            {
+                if (Services.TryGet(out IPlatform phone))
+                    phone.OpenUrl(SellerUrl);       // (a test-world build opens no page: ServerConfig.MayOpenPage)
+            };
+            col.AddChild(seller);
         }
+
+        /// Who sells the coins, his address and hours, and when money comes back: the game's website says it (its page /support).
+        public const string SELLER_LINK = "SELLER AND REFUNDS";
+
+        /// <summary>That page's address, "" while the game has no website (no link then). A test may set it.</summary>
+        public static string SellerUrl = SellerPage(LegalTexts.DOMAIN);
+
+        public static string SellerPage(string domain) => domain == "" ? "" : "https://" + domain + "/support";
 
         static GradientTexture2D packGlow;
 
@@ -654,7 +674,7 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(t, new Vector2(560f, 0f));
             tv.AddChild(t);
             string url = api?.UpdateUrl() ?? "";
-            var o = UiKit.Label(url != "" ? ServerApi.UPDATE_OFFLINE : "GET THE NEW VERSION WHERE YOU GOT THE GAME. " + ServerApi.UPDATE_OFFLINE, 17, UiKit.TEXT_DIM, "bold");
+            var o = UiKit.Label(url != "" ? ServerApi.UPDATE_OFFLINE : LobbyWallets.NEW_VERSION + ServerApi.UPDATE_OFFLINE, 17, UiKit.TEXT_DIM, "bold");
             o.name = "UpdateOffline";
             o.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(o, new Vector2(560f, 0f));

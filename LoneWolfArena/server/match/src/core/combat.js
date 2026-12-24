@@ -172,14 +172,19 @@ export function moveMult(d) {
 
 // ---------------------------------------------------------------- the room's random numbers
 
-/** xoshiro128**, seeded by splitmix32: the room's own numbers, never a phone's. */
+/**
+ * xoshiro128**: the room's own numbers, never a phone's. seed: its whole state, four random u32 as a host
+ * draws them; or one number, from which splitmix32 makes the four (tests).
+ */
 export class Rng {
   constructor(seed = 1) {
     this.s = new Uint32Array(4);
-    this.seed(seed);
+    if (typeof seed === 'object') this.s.set(seed);
+    else this._spread(seed);
+    if (!(this.s[0] | this.s[1] | this.s[2] | this.s[3])) this.s[0] = 1;
   }
 
-  seed(v) {
+  _spread(v) {
     let x = v >>> 0;
     for (let i = 0; i < 4; i++) {
       x = (x + 0x9e3779b9) >>> 0;
@@ -188,7 +193,6 @@ export class Rng {
       z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0;
       this.s[i] = (z ^ (z >>> 16)) >>> 0;
     }
-    if (!(this.s[0] | this.s[1] | this.s[2] | this.s[3])) this.s[0] = 1;
   }
 
   /** A 32-bit unsigned integer. */

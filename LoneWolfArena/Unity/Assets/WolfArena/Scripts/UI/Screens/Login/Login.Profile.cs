@@ -37,6 +37,8 @@ namespace WolfArena.UI
 
         /// <summary>_welcome: the cut to the lobby comes 1.7 s after CONFIRM.</summary>
         public const double LOBBY_AFTER_S = 1.7;
+        /// WELCOME BACK stays longer: its line says what to do about the coins (BACK_LINE), two sentences to read.
+        public const double BACK_AFTER_S = 3.2;
 
         /// <summary>The left column's width as Godot 4.7.2 lays it out. _build_profile sizes it (COL_W, 0) before it is
         /// in the tree, where Godot measures a label in the engine's own fallback font at 16 px: the name rules' line
@@ -765,12 +767,12 @@ namespace WolfArena.UI
             Refresh();
             FirstMode(game, OnlineOpen());
             GameMarks.Mark("profile restored");
-            Welcome("WELCOME BACK", "YOUR PROGRESS WAS RESTORED");
+            Welcome("WELCOME BACK", BACK_LINE, BACK_AFTER_S);
         }
 
         /// <summary>_welcome: "WELCOME (title): the choices fade, the name card moves to the middle and grows, the title
         /// pops in above it, `line` below; then a cut to the lobby." (Game.goto_lobby 1.7 s later, no fade.)</summary>
-        void Welcome(string title = "WELCOME", string line = "YOUR PROFILE IS READY")
+        void Welcome(string title = "WELCOME", string line = "YOUR PROFILE IS READY", double lobbyAfter = LOBBY_AFTER_S)
         {
             step = "welcome";
             nameField.Editable = false;
@@ -803,7 +805,7 @@ namespace WolfArena.UI
             pop.Property(() => Opacity(hi), a => hi.style.opacity = a, 1f, 0.2, 0.25);
             pop.Property(() => ScaleOf(hi), s => hi.style.scale = new Scale(new Vector2(s, s)), 1f, 0.3, 0.25, UiTween.Ease.BackOut);
             pop.Property(() => Opacity(readyL), a => readyL.style.opacity = a, 1f, 0.25, 0.45);
-            tweens.Create().Interval(LOBBY_AFTER_S).Callback(GotoLobby);   // a cut to the lobby (no fade)
+            tweens.Create().Interval(lobbyAfter).Callback(GotoLobby);   // a cut to the lobby (no fade)
         }
 
         static void GotoLobby()

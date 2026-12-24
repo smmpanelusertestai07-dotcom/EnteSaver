@@ -1,18 +1,20 @@
 # Wolf Arena match server (see src/cf/index.js and design/MATCH_SERVER.txt): the referee of every
 # online match, one Durable Object per room (MatchRoomObject, SQLite storage), and one matchmaker
-# (MatchmakerObject), created near India ("apac", a best-effort hint given when an object is first
-# reached). The D1 binding is the game's database, as wa-relay has it (this Worker has no
+# (MatchmakerObject), both made in Singapore, the nearest place to India that has objects
+# (src/cf/place.js). The D1 binding is the game's database, as wa-relay has it (this Worker has no
 # migrations of its own: the results go to wa-api, design RESULTS).
-# DEPLOY only on the owner's go, and before the wa-api that binds it (MATCH): README.txt MATCH
-# SERVER has the order, the keys and the checks. While the runtime setting room_pass is off (the
-# default) this host takes a room id without its pass too (src/cf/room_do.js roomOf), so neither
-# order of the two deploys refuses a seat; room_pass goes on once both are deployed.
+# DEPLOY only on the owner's go, and before the wa-api that binds it (MATCH): ../DEPLOY_MATCH_CF.txt
+# has the order, the keys, the checks, the price and the way back. This host makes a match only while
+# it has its two keys and the runtime setting room_pass is on; without one of them every ask of
+# wa-api's gets match_off, and the log says what is missing (src/cf/door.js).
 # Secrets, set with `wrangler secret put`, never in a file: MATCH_TICKET_KEY (tickets) and
 # MATCH_SERVER_KEY_CF (this host's own key: the signed requests between wa-api and this Worker and
 # the room passes in the phones' urls; src/host/sign.js), each the same as wa-api's. The Node host
-# has a key of its own (MATCH_SERVER_KEY_NODE); a host without its own key, and wa-api for that
-# host, use the shared MATCH_SERVER_KEY. Optional: ROOM_LIMITS (JSON, the rooms' hidden numbers:
-# src/core/limits.js, README.txt THE HIDDEN NUMBERS; without it the code's own values).
+# has a key of its own (MATCH_SERVER_KEY_NODE); a key shared by both (MATCH_SERVER_KEY) is not read
+# here. Optional: ROOM_LIMITS (JSON, the rooms' hidden numbers: src/core/limits.js, README.txt THE
+# HIDDEN NUMBERS; without it the code's own values). Optional, no secret, a [vars] entry: DUEL_GUN,
+# "pick" (as without it: a player picks the gun of a quick 1 v 1) or "deal" (the server deals it:
+# src/host/mm.js duelGunOf); with another word no ask is answered.
 # Rooms of up to 8 players only: one object has a soft limit of 1,000 requests a second and a
 # 100-player room gets about 1,650 messages a second (design COST AND THE FREE PLAN); BR rooms go to
 # the Node host until a measured test on the deployed host says otherwise.
@@ -51,6 +53,16 @@ class_name = "MatchRoomObject"
 [[durable_objects.bindings]]
 name = "MM"
 class_name = "MatchmakerObject"
+
+# A deploy waits for the matches that go on: an object that is busy keeps its code until it is idle (a
+# room: until its match is over), for an hour at most; no match lasts as long (src/cf/guard.js LIFE_MS).
+# New rooms have the new code at once. So two versions run side by side for a while: what the Worker,
+# the matchmaker and the rooms say to one another (their RPC calls, a room's config, the save) is only
+# ever added to. For a repair that cannot wait: deploy with --durable-objects-code-update-mode immediate;
+# every match then starts its round again (test/cf_restart.test.mjs: what the players see).
+[durable_objects.code_update_strategy]
+mode = "deferred"
+max_delay = 3600
 
 [[migrations]]
 tag = "v1"
