@@ -604,9 +604,13 @@ namespace WolfArena.UI
             Texture portrait = UiKit.Texture("bundle_" + id + ".png");
             Texture glow = UiKit.RadialGlow(UiColor.WithAlpha(rc, WardrobeRules.GLOW_A)).Texture;
             Texture floorGlow = UiKit.RadialGlow(UiColor.WithAlpha(UiColor.Lightened(rc, WardrobeRules.FLOOR_LIGHTEN), WardrobeRules.FLOOR_A)).Texture;
+            bool effect = Looks.Of(id).Effect.Length != 0;
             var card = lobby.DrawnButton(WardrobeRules.CardNode(id), (ci, b) =>
-                DrawCard(ci, rc, portrait, glow, floorGlow, string.Equals(id, WornCard(), StringComparison.Ordinal),
-                    b.ButtonPressed, b.IsHovered()));
+            {
+                bool worn = string.Equals(id, WornCard(), StringComparison.Ordinal);
+                DrawCard(ci, rc, portrait, glow, floorGlow, worn, b.ButtonPressed, b.IsHovered());
+                DrawSigns(ci, effect, !worn && NewLooks.Is(id));
+            });
             card.ToggleMode = true;
             card.ButtonGroup = group;
             card.ButtonPressed = string.Equals(id, PreviewBundle, StringComparison.Ordinal);
@@ -620,6 +624,7 @@ namespace WolfArena.UI
             {
                 UiKit.Play("ui_select", -6.0);
                 PreviewBundle = id;
+                NewLooks.Open(id);
                 var st = Stage;
                 if (st != null)
                 {
@@ -671,6 +676,45 @@ namespace WolfArena.UI
                 ci.DrawRect(new Rect(new Vector2(1f, 1f), s - new Vector2(2f, 2f)), new Color(1f, 1f, 1f, 0.5f), false, 2f);
             else if (!worn)
                 ci.DrawRect(new Rect(new Vector2(0.5f, 0.5f), s - new Vector2(1f, 1f)), new Color(1f, 1f, 1f, 0.1f), false, 1f);
+        }
+
+        // the signs' shapes, for a card CARD_SIZE wide: the corner, its spark (four points), the plate of NEW
+        const float SIGN = 34f, NEW_W = 46f, NEW_H = 22f;
+        static readonly Vector2[] corner =
+        {
+            new Vector2(WardrobeRules.CARD_SIZE.x - SIGN, 0f), new Vector2(WardrobeRules.CARD_SIZE.x, 0f), new Vector2(WardrobeRules.CARD_SIZE.x, SIGN),
+        };
+        static readonly Vector2[] spark = Spark(new Vector2(WardrobeRules.CARD_SIZE.x - SIGN * 0.31f, SIGN * 0.31f), 9f, 2.8f);
+        static readonly Vector2[] plate =
+        {
+            Vector2.zero, new Vector2(NEW_W, 0f), new Vector2(NEW_W, NEW_H - 7f), new Vector2(NEW_W - 7f, NEW_H), new Vector2(0f, NEW_H),
+        };
+
+        static Vector2[] Spark(Vector2 at, float far, float near)
+        {
+            var p = new Vector2[8];
+            for (int i = 0; i < p.Length; i++)
+            {
+                float a = Mathf.PI * 0.25f * i, r = i % 2 == 0 ? far : near;
+                p[i] = at + new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * r;
+            }
+            return p;
+        }
+
+        /// <summary>The signs of an outfit's card (this game's own): a spark in marigold on a dark corner, top right: its outfit has an
+        /// effect; NEW on a cream plate, top left (NewLooks). `ci`: the card's canvas.</summary>
+        public static void DrawSigns(ICanvas2D ci, bool effect, bool isNew)
+        {
+            if (effect)
+            {
+                ci.DrawColoredPolygon(corner, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.92f));
+                ci.DrawColoredPolygon(spark, UiKit.GOLD);
+            }
+            if (isNew)
+            {
+                ci.DrawColoredPolygon(plate, UiKit.LIGHT);
+                ci.DrawString("heavy", new Vector2(0f, NEW_H - 5.5f), WardrobeRules.NEW, HAlign.Center, NEW_W, 16, UiKit.INK);
+            }
         }
 
         /// <summary>_update_ward_info: the info strip, the tag and EQUIP follow the shown item: its name and line, the

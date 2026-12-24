@@ -72,6 +72,9 @@ namespace WolfArena.UI
         public static readonly Color INFO_HEAD = UiColor.WithAlpha(UiKit.CARD, 0.95f);
         public static readonly Color INFO_BODY = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.9f);
 
+        /// <summary>The word on the card of a look that is new (NewLooks).</summary>
+        public const string NEW = "NEW";
+
         /// <summary>The info strip's line of a look with a light the others see in a match (this game's own), and how long its eye
         /// shows it (s: once round).</summary>
         public const string IN_A_MATCH = "IN A MATCH";

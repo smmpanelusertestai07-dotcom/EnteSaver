@@ -34,6 +34,7 @@ namespace WolfArena.App
         {
             if (lobby == null)
                 return;
+            NewLooks.Start();
             var entry = EntryOf(lobby);
             if (entry != null && entry.Stage != null)
                 entry.Stage.DressStage();
