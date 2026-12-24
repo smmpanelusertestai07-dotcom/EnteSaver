@@ -78,6 +78,9 @@ namespace WolfArena.Server
         public bool GuestThere;
         /// <summary>NetGroup.plan(members, size) for a DUO / SQUAD room ("match", "search", or the words it says).</summary>
         public string Plan = "match";
+        /// <summary>Not in the Godot game (Tools/ported_from/gap_away.txt): the host is in another app now, as he said himself, or he
+        /// may be (nothing is heard of him since this phone has a line again).</summary>
+        public bool HostAway, HostMayBeAway;
     }
 
     public static class RoomTexts
@@ -374,6 +377,14 @@ namespace WolfArena.Server
             }
             return GStr.Format(fmt, code);
         }
+
+        // ---------------------------------------------------------------- somebody is in another app
+        // (not in the Godot game: Tools/ported_from/gap_away.txt)
+
+        /// <summary>The mark on the place of a player who is in another app.</summary>
+        public const string AWAY = "AWAY";
+        public const string HOST_AWAY = "THE HOST IS IN ANOTHER APP";
+        public const string HOST_MAY_BE_AWAY = "THE HOST MAY BE IN ANOTHER APP";
 
         // ---------------------------------------------------------------- the create page (room_create.gd)
 
@@ -690,7 +701,8 @@ namespace WolfArena.Server
         public static string ModeLine(GDict rules, long size) =>
             "LONE WOLF  ·  " + (SizeWord(size) != "" ? SizeWord(size) : "SOLO") + "  ·  " + (RoomRules.IsClassic(rules, size > 1) ? "CLASSIC" : "CUSTOM");
 
-        /// <summary>RoomPage.status: whether the room can START now and the one line its players panel says about it.</summary>
+        /// <summary>RoomPage.status: whether the room can START now and the one line its players panel says about it. Not in Godot
+        /// (gap_away.txt): a player reads that the host is in another app.</summary>
         public static RoomStatus Status(RoomFacts f)
         {
             if (!f.InRoom)
@@ -699,6 +711,8 @@ namespace WolfArena.Server
                 return new RoomStatus(false, "STARTING...");
             if (!f.Online)
                 return new RoomStatus(false, "OFFLINE: RECONNECTING...");
+            if (!f.Host && (f.HostAway || f.HostMayBeAway))
+                return new RoomStatus(false, f.HostAway ? HOST_AWAY : HOST_MAY_BE_AWAY);
             string why = "";
             if (f.Size <= 1 && f.Host)
             {

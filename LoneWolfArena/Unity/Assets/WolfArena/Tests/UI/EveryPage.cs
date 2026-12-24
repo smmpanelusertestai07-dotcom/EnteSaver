@@ -667,6 +667,13 @@ namespace WolfArena.UI.Tests
                         Slide();
                     });
                     At("TEAMS " + who, () => social.Team.OpenTeams());
+                    kit.Link.SetGroup("g8" + who, (c, who), (kit.Link.MyId, who), (a, who));
+                    ((GDict)kit.Link.MemberList[0])["away"] = ((GDict)kit.Link.MemberList[2])["away"] = true;
+                    At("TEAM, two are away " + who, () =>
+                    {
+                        social.Team.OpenPanel();
+                        Slide();
+                    });
                     kit.Link.SetGroup("");
                     dialogs.CloseModal();
                     foreach (var (text, line) in new[]
@@ -929,6 +936,15 @@ namespace WolfArena.UI.Tests
                 link.InRoomNow = false;
                 link.JoinState = "wrong";
                 At("ROOM, the join ended", () => screen.Open("room"));
+                link.JoinState = "in";
+                link.InRoomNow = true;
+                GDict Seat(string id, long team, long slot, bool host, bool away) => new GDict
+                {
+                    ["id"] = id, ["name"] = WIDE, ["team"] = team, ["slot"] = slot, ["leader"] = host, ["me"] = id == link.MyId, ["away"] = away,
+                    ["lk"] = new List<object> { "", "", 99L },
+                };
+                link.MembersNow = new List<GDict> { Seat("h7", 0L, 0L, true, true), Seat(link.MyId, 1L, 0L, false, false), Seat("p3", 1L, 1L, false, true) };
+                At("ROOM of a player, its host is away", () => screen.Open("room"));
             }
             finally
             {

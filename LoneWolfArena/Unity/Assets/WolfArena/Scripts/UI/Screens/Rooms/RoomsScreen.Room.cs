@@ -9,6 +9,7 @@
 // PAID or TAP TO PAY) in the top bar and the host's INVITE ALL ONLINE. A tap on another player's seat opens their card (PlayerMenu,
 // room_page.gd card): their banner, PROFILE, ADD FRIEND, MUTE and the host's KICK; new in Unity (REPORT A PLAYER, no Godot source: OWNER
 // CHANGE 15 Dec) REPORT under them. A join that ended has its own "room" page (lobby_friends.gd _build_room_tab: BuildJoinEnded).
+// Somebody in another app (not in Godot: Tools/ported_from/gap_away.txt): AWAY on his seat, and the status line says where the host is.
 // Node names: RoomHead (RoomMe), RoomInfo, RoomId, RoomCopyId, RoomShare, RoomArena, RoomMode (RoomModeLock), RoomClass, RoomRuleTable,
 // RoomRulesMore, RoomRulesAll, RoomPlayers, RoomCount, RoomStatus, RoomNote, SlotPanel (its own names), RoomInvite, RoomStart,
 // RoomStartWhy, RoomWait, RoomPaid, RoomInviteAll, RoomFeeWhen; PlayerMenu (RoomPlayerCard, CardProfile, CardAddFriend, CardMute,
@@ -149,9 +150,18 @@ namespace WolfArena.UI
                 long t = Math.Max(0, Math.Min(GV.Int(m.Get("team", 0L)), 1));
                 if (t == 0) f.Blue++;
                 else f.Orange++;
+                if (!IsAway(m) || !GV.Truthy(m.Get("leader", false)))
+                    continue;
+                if (GV.Truthy(m.Get("guess", false)))
+                    f.HostMayBeAway = true;
+                else
+                    f.HostAway = true;
             }
             return RoomTexts.Status(f);
         }
+
+        /// <summary>Whether a player of the room is in another app now, or may be (Cloud.GroupMembers' "away", "guess").</summary>
+        static bool IsAway(GDict member) => GV.Truthy(member.Get("away", false));
 
         /// <summary>
         /// lobby_friends.gd _build_room_tab, a join that ended (Cloud.join_state wrong, full, none, closed, version) on the "room"
@@ -614,6 +624,7 @@ namespace WolfArena.UI
                     ["host"] = GV.Truthy(m.Get("leader", false)),
                     ["me"] = GV.Truthy(m.Get("me", false)),
                     ["lk"] = m.Get("lk", new List<object>()),
+                    ["away"] = IsAway(m),
                 });
             }
             string sig = SeatsDrawnNow(size, entries);
@@ -659,7 +670,8 @@ namespace WolfArena.UI
         }
 
         /// <summary>What the seats are drawn from: who sits where, and all a seat shows of its player (the name, the host's mark, the
-        /// own row, the picture, banner and level, muted here or not): one that comes or changes later draws the seats again.</summary>
+        /// own row, the picture, banner and level, muted here or not, in another app or not): one that comes or changes later draws the
+        /// seats again.</summary>
         static string SeatsDrawnNow(long size, List<GDict> entries)
         {
             var sb = new System.Text.StringBuilder().Append(GV.Str(size));
@@ -667,7 +679,8 @@ namespace WolfArena.UI
             {
                 sb.Append('|').Append(GV.Str(e["id"])).Append(':').Append(GV.Str(e["team"])).Append(':').Append(GV.Str(e["slot"]))
                     .Append(GV.Truthy(e["host"]) ? ":host" : "").Append(GV.Truthy(e["me"]) ? ":me" : "")
-                    .Append(VoiceButtons.Voice.IsMuted(GV.Str(e["id"])) ? ":muted" : "").Append(':').Append(GV.Str(e["name"]));
+                    .Append(VoiceButtons.Voice.IsMuted(GV.Str(e["id"])) ? ":muted" : "").Append(GV.Truthy(e["away"]) ? ":away" : "")
+                    .Append(':').Append(GV.Str(e["name"]));
                 if (e["lk"] is List<object> look)
                     foreach (object part in look)
                         sb.Append(':').Append(GV.Str(part));

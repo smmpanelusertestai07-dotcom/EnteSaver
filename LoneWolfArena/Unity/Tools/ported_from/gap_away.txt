@@ -1,6 +1,10 @@
 # The host in another app (23 Dec): "<path> <pin> <the file's last commit at the pin>", then what of it is ported here and where. The pin
 # is main when the lane began. The rest of each file is its own lane's (relay.txt, social.txt, rooms.txt).
 scripts/cloud.gd e54f2ce2 2e3ed582   _notification (APPLICATION_PAUSED, _RESUMED), _tick_room's part "Asking to join", _tick_group, _on_group, _tick_code: Scripts/Net.Protocol/Cloud/Cloud.Connection.cs, Cloud.Groups.cs, Cloud.GroupCode.cs, with what stands below. What a phone knows of the others who are away, and the times: Scripts/Net.Protocol/Rooms/GroupAway.cs.
+scripts/slot_panel.gd e54f2ce2 60df1a63   _seat_row: Scripts/UI/Screens/Rooms/SlotPanel.cs SeatRow, with AWAY.
+scripts/lobby_team.gd e54f2ce2 e1a6539d   _member_tile: Scripts/UI/Screens/Social/SocialTeam.cs MemberTile, with AWAY.
+scripts/lobby_plate.gd e54f2ce2 c9d17ea4   fit_size, _draw_row: Scripts/UI/Screens/Lobby/LobbyPlate.cs, with AWAY.
+scripts/room_page.gd e54f2ce2 c3824e5c   status: Scripts/Server/RoomTexts.cs, Scripts/UI/Screens/Rooms/RoomsScreen.Room.cs, with what stands below.
 
 Where this port differs, and why:
   WHO COMES BACK THROWS NOBODY OUT   A phone in the background runs no frame, and one without a line hears nobody. In Godot its first
@@ -10,3 +14,14 @@ Where this port differs, and why:
     kept for as long as it still had, and the phone's own beat or roster goes out at once. It is the tick clock that counts: the
     wall clock is the player's to set. Who really left goes out after the group's own time as before, counted from there. Tests:
     Tests/Net.Protocol/Social/CloudAwayTests.cs.
+  A PLACE IS KEPT FOR THREE MINUTES   In Godot who goes to another app says good-bye to the lobby alone; for his room or team he is
+    silent, and gone after the group's own time (GROUP_SLOW_TIMEOUT_MS, 35 s): the host who sends his room's ID to a friend lost the
+    ones he had. Here he says it to them too ("gaway" in the group's room, signed as his other words are: Cloud.SayAway), and they
+    keep his place for GroupAway.HOLD_MS (3 minutes) from there; his next word ends it. Whoever closes his room or leaves it is heard
+    at once as before, and without the word (no line, an empty battery) the group's own time stands. A phone that had no line itself
+    when the word came never hears it: there, who has been silent since in the group and in the lobby counts as away for as long
+    (Cloud.MayBeAway). Who is heard in the lobby after his word but not in the group had his game ended by Android meanwhile: he has
+    the group's own time from there. A room with an entry fee keeps Godot's waits (its host says no such word). A phone that does
+    not know the word passes it over. Shown as AWAY on the player's seat, in the TEAM panel and on his plate in the lobby (where his
+    level or his mic is), and as the room's status line for its players: THE HOST IS IN ANOTHER APP (MAY BE, where the word was
+    missed). Tests: CloudAwayTests.cs, RoomTextsTests.cs, Tests/UI/RoomAwayTests.cs, SocialAwayTests.cs, LobbyLineupTests.cs.

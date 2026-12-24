@@ -528,6 +528,7 @@ namespace WolfArena.Net.Protocol
             {
                 PausedUnix = clock.UnixTime;
                 NetRooms.Hub().Away(this);      // (a PUBLIC room hosted here leaves the list while the app sleeps)
+                SayAway();                      // [C#] (this phone's room or team hears it: Rooms/GroupAway.cs)
                 if (Connected && WantLobby)
                     SayBye();                   // (the others take this phone off their lists while it sleeps)
                 if (Ws != null)
@@ -539,6 +540,7 @@ namespace WolfArena.Net.Protocol
                 PausedUnix = 0.0;
                 if (WantLobby)
                     AnnounceSoon(0.0);          // back: listed again by the others at once
+                GrpBeatT = 0.0;                 // [C#] (and in its room or team)
                 if (Ws == null && RelayRefused == "")
                     RetryT = Math.Min(RetryT, 0.5);     // (offline: the network may be back with the app)
             }
@@ -701,9 +703,8 @@ namespace WolfArena.Net.Protocol
         internal void TickRoom(double delta)
         {
             long now = clock.TicksMs;
-            long gap = away.Gap(now);
-            if (gap > 0)
-                CameBack(now, gap);     // [C#: the app was in the background, or the line was gone: Rooms/GroupAway.cs]
+            if (away.WasAway(now, Ws, out long gap, out bool missed))
+                CameBack(now, gap, missed);     // [C#: the app was in the background, or the line was gone: Rooms/GroupAway.cs]
             TickRoom(delta, now);
         }
 

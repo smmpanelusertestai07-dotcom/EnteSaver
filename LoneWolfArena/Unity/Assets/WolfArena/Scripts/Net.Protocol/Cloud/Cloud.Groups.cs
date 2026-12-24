@@ -50,8 +50,8 @@ namespace WolfArena.Net.Protocol
 
         /// This phone ran no frame with a relay for `gap` ms (its app in the background, or its line gone) and does now. It heard
         /// nobody meanwhile, so the others' silence counts from now on, and the time that a player on the way in still has goes on
-        /// where it was. Its own beat goes out at once.
-        void CameBack(long now, long gap)
+        /// where it was. Its own beat goes out at once. (missed: what they said meanwhile is lost, GroupAway.Missed.)
+        void CameBack(long now, long gap, bool missed)
         {
             if (Grp.IsEmpty())
                 return;
@@ -63,10 +63,76 @@ namespace WolfArena.Net.Protocol
                 invited[id] = Later(invited[id], now, gap);
             Grp["leader_ms"] = now;
             GrpBeatT = 0.0;
+            if (missed)
+                away.Missed(now);
         }
 
         /// The tick time `t` moved on by `gap` ms (never past now: it may be this frame's own).
         static long Later(object t, long now, long gap) => Math.Min(now, GV.Int(t) + gap);
+
+        /// The game goes to the background (PauseChanged): the others of the group hear it now, while this phone can still speak. A
+        /// host signs it as what only he may say, under a number of its own (_group_packet: "ct", "sn", "hs"), so that the same
+        /// words said again count once. Not for a room with an entry fee: it keeps its own waits.
+        void SayAway()
+        {
+            if (!Connected || Grp.IsEmpty() || GV.Truthy(Grp.Get("joining")) || RoomTid != "")
+                return;
+            if (InRoom() && GV.Str(Group.Get("leader", "")) == MyId)
+                Grp["ct"] = "";
+            GroupSend(new GDict { { "k", GroupAway.KIND } });
+        }
+
+        /// Whether the place of `id` is kept for him now, however long he is silent: he said that he goes to another app, or he may
+        /// have said it while this phone had no line. (A room with an entry fee has its own waits.)
+        bool Kept(string id, long now) =>
+            (away.Holds(id, now, Peers.Get(id) is GDict p ? Ms(p, "seen", -1) : -1, GROUP_SLOW_TIMEOUT_MS) || MayBeAway(id, now)) && !RoomHasFee();
+
+        /// Whether `id` may be in another app, and his word for it lost: nothing is heard of him since this phone has a line again,
+        /// neither in the group nor in the lobby (where one is heard who left the group, or whose group is over).
+        bool MayBeAway(string id, long now)
+        {
+            long heard = id == GV.Str(Group.Get("leader", "")) ? Ms(Grp, "leader_ms", now) : Ms(GrpTable("seen"), id, now);
+            if (Peers.Get(id) is GDict p)
+                heard = Math.Max(heard, Ms(p, "seen", 0));
+            return away.MayBe(id, heard, now);
+        }
+
+        /// Whether `id` is shown as away for that.
+        bool GuessedAway(string id, long now) => id != MyId && away.Shown(now) && MayBeAway(id, now);
+
+        /// Every frame: no word comes when such a guess begins or ends, so who shows the group (the lobby's places, the team's panel)
+        /// hears it from here.
+        void FollowGuesses(long now)
+        {
+            if (!away.LookDue(now))
+                return;
+            int who = 0, bit = 1;
+            foreach (GDict m in GroupList())
+            {
+                if (GuessedAway(GV.Str(m.Get("id", "")), now))
+                    who |= bit;
+                bit <<= 1;
+            }
+            if (away.Guess(who))
+                GroupChanged?.Invoke();
+        }
+
+        /// Whether the room this phone hosts, sits in or joins has an entry fee that its player paid.
+        bool RoomHasFee() => RoomTid != "" || (!Join.IsEmpty() && FeePaid(GV.Str(Join.Get("code", ""))));
+
+        /// Whether this phone's player paid an entry fee for the room `code`.
+        bool FeePaid(string code) => away.FeePaid != null && away.FeePaid(code);
+
+        /// How to ask the game's server's part that (UI/Screens/Social/SocialRooms.cs; until then: none is paid).
+        public void AskFeePaid(Func<string, bool> paid) => away.FeePaid = paid;
+
+        /// Whether `f` signed `d` with the key it came in with, or another one that is surely its own: for a word that counts only
+        /// when it is proven, from a member whose other words this phone takes unproven still (_member_key).
+        bool SignedByItself(string f, string gid, long n, GDict d)
+        {
+            string pk = LetInKey(f);
+            return pk != "" && d.Get("sg") is string sg && Bucket("gM", 40.0, 40.0) && VerifySigned(pk, GroupMsgText(gid, f, n, d), sg);
+        }
 
         // ---------------------------------------------------------------- GROUPS (cloud.gd 5513-5797)
 
@@ -77,22 +143,32 @@ namespace WolfArena.Net.Protocol
         public bool IsGroupLeader() => Group.IsEmpty() || GV.Str(Group.Get("leader", "")) == MyId;
 
         /// cloud.gd group_members: [{"id", "name", "bundle", "leader", "me", "team", "slot", "lk"}], the leader first,
-        /// then in join order.
+        /// then in join order. [C#: and "away": true for one who is in another app now (Rooms/GroupAway.cs; with "guess": true for one
+        /// who may be: MayBeAway); no such keys else.]
         public List<object> GroupMembers()
         {
             var list = new List<object>();
             if (Group.IsEmpty())
                 return list;
             string leader = GV.Str(Group.Get("leader", ""));
+            long now = clock.TicksMs;
             foreach (GDict m in GroupList())
             {
                 string id = GV.Str(m.Get("id", ""));
-                list.Add(new GDict
+                var row = new GDict
                 {
                     { "id", id }, { "name", GV.Str(m.Get("name", "")) }, { "bundle", GV.Str(m.Get("bundle", "")) },
                     { "leader", id == leader }, { "me", id == MyId }, { "team", GV.Int(m.Get("team", 0L)) },
                     { "slot", GV.Int(m.Get("slot", 0L)) }, { "lk", id == MyId ? MyLook() : m.Get("lk", null) ?? new List<object>() },
-                });
+                };
+                if (away.Is(id))
+                    row["away"] = true;
+                else if (GuessedAway(id, now))
+                {
+                    row["away"] = true;
+                    row["guess"] = true;
+                }
+                list.Add(row);
             }
             return list;
         }
@@ -565,6 +641,7 @@ namespace WolfArena.Net.Protocol
             Grp = new GDict();
             GrpBeatT = 0.0;
             GrpJoinT = 0.0;
+            away.Clear();
             Group = new GDict();
             JoinedRules = new GDict();
             HostReopens = false;
@@ -576,6 +653,7 @@ namespace WolfArena.Net.Protocol
         /// new roster.
         internal void GroupDrop(string id)
         {
+            away.Back(id);
             List<object> members = GroupList();
             for (int i = 0; i < members.Count; i++)
             {
@@ -680,6 +758,12 @@ namespace WolfArena.Net.Protocol
                 their[f] = n;
             }
             long now = clock.TicksMs;
+            // [C#] Somebody goes to another app: his own word, or it counts for nothing, and each counts once (a room's host has
+            // the number of his signed message, _room_ctl, which may come again).
+            bool goes = k == GroupAway.KIND;
+            long number = hostPk != "" && f == leader ? GV.Int(Grp.Get("ctl_n", -1L)) : n;
+            if (goes && (!(proven || SignedByItself(f, gid, n, d)) || !away.IsNews(f, number)))
+                return;
             GrpTable("seen")[f] = now;
             if (d.Has("bt"))
             {
@@ -688,8 +772,12 @@ namespace WolfArena.Net.Protocol
                 GrpTable("slow")[f] = true;      // (a phone of this version: group_beat_s, _group_timeout_ms)
             }
             HeardApp(f, GroupApps.IsUnityApp(d));    // [sp-e2e] this port's phone or the Godot game's (Cloud.Apps.cs)
-            if (f == leader && (proven || hostPk == ""))
+            bool sure = f != leader || proven || hostPk == "";    // (what comes as the host's without his signature may be another's)
+            if (f == leader && sure)
                 Grp["leader_ms"] = now;
+            if (goes)
+                away.Went(f, now, number);
+            bool shown = goes || (sure && away.Back(f));
             switch (k)
             {
                 case "gjoin":
@@ -754,6 +842,8 @@ namespace WolfArena.Net.Protocol
                         OnGroupKeys(d);
                     break;
             }
+            if (shown)
+                GroupChanged?.Invoke();          // (his AWAY comes, or goes)
         }
 
         /// cloud.gd _room_ctl: a signed message of this room's host (ROOM_SIGNED), opened: what its "ct" says, or {}
@@ -948,6 +1038,7 @@ namespace WolfArena.Net.Protocol
                 }
             }
             Group["members"] = list;
+            away.KeepOnly(GroupHas);
             Group["status"] = gStatus;
             RoomStatusCame(gStatus);             // [C#: Cloud.MatchCodes.cs]
             Group["mode"] = mode;
@@ -1004,9 +1095,10 @@ namespace WolfArena.Net.Protocol
                     GroupSend(new GDict { { "k", "gbeat" } });
             }
             GvkTick(now);
+            FollowGuesses(now);
             if (leader != MyId)
             {
-                if (now - Ms(Grp, "leader_ms", now) > GroupTimeoutMs(leader))
+                if (now - Ms(Grp, "leader_ms", now) > GroupTimeoutMs(leader) && !Kept(leader, now))
                 {
                     if (InRoom())
                         RoomGone("THE HOST OF ROOM %s LEFT");
@@ -1023,7 +1115,7 @@ namespace WolfArena.Net.Protocol
             foreach (GDict m in GroupList())
             {
                 string id = GV.Str(m.Get("id", ""));
-                if (id != MyId && now - Ms(seen, id, now) > GroupTimeoutMs(id))
+                if (id != MyId && now - Ms(seen, id, now) > GroupTimeoutMs(id) && !Kept(id, now))
                     (gone ??= new List<string>()).Add(id);
             }
             if (gone != null)
@@ -1220,10 +1312,11 @@ namespace WolfArena.Net.Protocol
         /// int(d.get(key, def)) of a tick time (ms), without boxing the default (TickGroup: every frame).
         static long Ms(GDict d, string key, long def) => d.TryGetValue(key, out object v) && v != null ? GV.Int(v) : def;
 
-        /// `k in ROOM_SIGNED`, and the room's match server code [C#: CodeRelay.GROUP_KIND, no kind of cloud.gd's].
+        /// `k in ROOM_SIGNED`, and [C#: no kinds of cloud.gd's] the room's match server code (CodeRelay.GROUP_KIND) and the host's
+        /// word that he goes to another app (GroupAway.KIND).
         static bool IsRoomSigned(string k)
         {
-            if (k == CodeRelay.GROUP_KIND)
+            if (k == CodeRelay.GROUP_KIND || k == GroupAway.KIND)
                 return true;
             foreach (string s in ROOM_SIGNED)
             {

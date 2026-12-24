@@ -536,6 +536,25 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(true, "READY: TAP START")));
         }
 
+        /// <summary>Not in Godot (Tools/ported_from/gap_away.txt): a player reads where the room's host is.</summary>
+        [Test]
+        public void Page_Status_While_The_Host_Is_In_Another_App()
+        {
+            RoomFacts f = Facts(host: false);
+            f.HostMayBeAway = true;
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(false, "THE HOST MAY BE IN ANOTHER APP")));
+            f.HostAway = true;
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(false, "THE HOST IS IN ANOTHER APP")));
+            f.Members = 1;
+            Assert.That(RoomTexts.Status(f).Text, Is.EqualTo("THE HOST IS IN ANOTHER APP"), "before who is missing");
+            f.Starting = true;
+            Assert.That(RoomTexts.Status(f).Text, Is.EqualTo("STARTING..."), "his START was heard");
+            f.Starting = false;
+            f.Online = false;
+            Assert.That(RoomTexts.Status(f).Text, Is.EqualTo("OFFLINE: RECONNECTING..."), "this phone hears nobody");
+            Assert.That(RoomTexts.AWAY, Is.EqualTo("AWAY"), "the mark on his seat");
+        }
+
         [Test]
         public void Page_Texts()
         {
