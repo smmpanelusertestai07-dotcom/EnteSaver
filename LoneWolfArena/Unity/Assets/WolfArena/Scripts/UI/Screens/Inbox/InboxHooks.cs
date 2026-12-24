@@ -33,8 +33,9 @@ namespace WolfArena.UI
         /// <summary>The game shows its money parts (CoinsPage.MoneyShown; the owner's rule: a money part switched off is hidden,
         /// not greyed, and nothing speaks of it).</summary>
         bool MoneyShown { get; }
-        /// <summary>TRANSACTIONS' rows (ServerApi.FetchTx): the player's own orders, withdrawals and paid rooms.</summary>
-        void Money(Action<List<object>> done);
+        /// <summary>TRANSACTIONS' rows (ServerApi.FetchTx): the player's own orders, withdrawals and paid rooms, and whether they
+        /// could be read (no: only the orders this phone itself keeps).</summary>
+        void Money(Action<List<object>, bool> done);
         /// <summary>Whether the game has the page a message leads to now.</summary>
         bool Leads(NoteGo go);
         /// <summary>Opens that page over `lobby` (in the INBOX's place; the update's in the phone's browser).</summary>
@@ -97,13 +98,13 @@ namespace WolfArena.UI
 
         public bool MoneyShown => CoinsPage.MoneyShown();
 
-        public void Money(Action<List<object>> done)
+        public void Money(Action<List<object>, bool> done)
         {
             ServerApi api = Api;
             if (api == null)
-                done?.Invoke(new List<object>());
+                done?.Invoke(new List<object>(), false);
             else
-                api.FetchTx((ok, err) => done?.Invoke(api.Tx));
+                api.FetchTx((ok, err) => done?.Invoke(api.Tx, ok));
         }
 
         public bool Leads(NoteGo go)
@@ -147,11 +148,13 @@ namespace WolfArena.UI
 
     /// <summary>
     /// What a player typed for the team and did not send, and what he picked with it: kept while the game runs, so that a net
-    /// that fails or a page left by mistake loses nothing; never on disk. For one account: another one starts with none.
+    /// that fails or a page left by mistake loses nothing; never on disk. For one account: another one starts with none. And
+    /// which of them are on their way to the server now: he can leave the page before its answer comes.
     /// </summary>
     public static class InboxDrafts
     {
-        static readonly Dictionary<string, (string words, string pick)> kept = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
+        static readonly Dictionary<string, (string words, string pick, string why)> kept = new Dictionary<string, (string, string, string)>(StringComparer.Ordinal);
+        static readonly HashSet<(string account, string key)> away = new HashSet<(string, string)>();
         static string owner = "";
 
         /// <summary>The place of a new question's words (its topic) or of a reply's (its question's id).</summary>
@@ -161,8 +164,11 @@ namespace WolfArena.UI
 
         public static string Pick(string account, string key) => Of(account, key).pick;
 
-        static (string words, string pick) Of(string account, string key) =>
-            owner == (account ?? "") && kept.TryGetValue(key, out var d) ? d : ("", "");
+        /// <summary>Why they did not go when he sent them, until he changes them ("" he has not tried).</summary>
+        public static string Why(string account, string key) => Of(account, key).why;
+
+        static (string words, string pick, string why) Of(string account, string key) =>
+            owner == (account ?? "") && kept.TryGetValue(key, out var d) ? d : ("", "", "");
 
         public static void Keep(string account, string key, string words, string pick)
         {
@@ -174,15 +180,33 @@ namespace WolfArena.UI
             if (string.IsNullOrEmpty(words) && string.IsNullOrEmpty(pick))
                 kept.Remove(key);
             else
-                kept[key] = (words ?? "", pick ?? "");
+                kept[key] = (words ?? "", pick ?? "", "");
         }
 
-        /// <summary>It went out.</summary>
+        /// <summary>They are on their way (Go), until the server's answer (Came) says that they went, and nothing of them is kept,
+        /// or that they did not, and why.</summary>
+        public static bool Away(string account, string key) => away.Contains((account ?? "", key));
+
+        public static void Go(string account, string key) => away.Add((account ?? "", key));
+
+        public static void Came(string account, string key, bool went, string why)
+        {
+            away.Remove((account ?? "", key));
+            if (owner != (account ?? ""))
+                return;
+            if (went)
+                kept.Remove(key);
+            else if (kept.TryGetValue(key, out var d))
+                kept[key] = (d.words, d.pick, why ?? "");
+        }
+
+        /// <summary>Nothing of them is kept any more.</summary>
         public static void Drop(string key) => kept.Remove(key);
 
         public static void Clear()
         {
             kept.Clear();
+            away.Clear();
             owner = "";
         }
     }

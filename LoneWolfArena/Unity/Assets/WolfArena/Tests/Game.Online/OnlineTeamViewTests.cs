@@ -535,6 +535,18 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(arena.FighterAt(0).Away, Is.False, "never the player's own");
         }
 
+        [Test]
+        public void WhoIsNotInTheRoomYetIsWaitedForAndNotCalledAway()
+        {
+            Duo(foe1: 0);
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Assert.That(arena.FighterAt(2).Away, Is.False, "he never was there: no RECONNECTING...");
+            Assert.That(arena.PickNote, Is.EqualTo("WAITING FOR THE OTHER PLAYERS..."));
+            Round(MatchPhase.Prep, 1, 0, 600);
+            Assert.That(arena.FighterAt(2).Away, Is.True, "the match has begun without him");
+            Assert.That(arena.PickNote, Is.EqualTo(OnlineArenaView.TEAM_PICK_NOTE));
+        }
+
         // ------------------------------------------------------------------ the revive
 
         [Test]
@@ -887,7 +899,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(view.fieldOfView, Is.InRange(zoomed, 45f), "the zoom too");
             for (int i = 0; i < 100; i++)
                 DrawOut(eye);
-            Assert.That(view.fieldOfView, Is.EqualTo(PlayerCamera.FOV_HIP).Within(0.01f));
+            Assert.That(view.fieldOfView, Is.EqualTo((float)PlayerCamera.HipFov).Within(0.01f));
             Assert.That(Vector3.Distance(view.transform.position, arena.Player.Position + Vector3.up * 0.6f),
                 Is.EqualTo(Mathf.Sqrt(OnlineArenaView.DEAD_VIEW_DIST * OnlineArenaView.DEAD_VIEW_DIST + PlayerCamera.HIP_PIVOT.sqrMagnitude)).Within(0.01f));
 

@@ -621,7 +621,7 @@ namespace WolfArena.UI.Tests
                 string path = IconsFolder + name + ".png";
                 Assert.That(sha.ContainsKey(name), name + ": one of Godot's icons (assets/ui/icons)");
                 string file = Hex(hash.ComputeHash(File.ReadAllBytes(path)));
-                if (Array.IndexOf(OurIcons, name) >= 0)
+                if (Array.IndexOf(OurIcons, name) >= 0 || name == "v_wall")        // (the shield wall is sand bags here: make_look.py, part "bags")
                     Assert.That(file, Is.Not.EqualTo((string)sha[name]), path + ": our own file");
                 else
                     Assert.That(file, Is.EqualTo((string)sha[name]), path + ": Godot's file" + Regenerate);

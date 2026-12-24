@@ -43,11 +43,12 @@ namespace WolfArena.UI
         int inboxSeen = -2, supportSeen = -2;       // the counts the tabs show
 
         NotesAnswer notes;                          // the last answer (null: none yet)
-        bool notesAsked, notesTold;                 // it is asked for; what it shows was said to be read
+        bool notesAsked, notesTold;                 // it is asked for; what it has was shown, and is said to be read
+        readonly HashSet<string> fresh = new HashSet<string>();     // the messages marked NEW until he leaves the tab
         SupportList list;
         bool listAsked, showAll;
         List<object> money;                         // TRANSACTIONS' rows, for the lists to pick from (null: not in yet)
-        bool moneyAsked;
+        bool moneyAsked, moneyRead;                 // it is asked for; `money` is all of it (no: it could not be read)
 
         /// <summary>The tab that is open.</summary>
         public string Tab { get; private set; } = "";
@@ -108,17 +109,21 @@ namespace WolfArena.UI
             return b;
         }
 
-        /// <summary>Whether this page is still the one the lobby shows (an answer of the server can come later).</summary>
-        bool Alive => ReferenceEquals(lobby.Dialogs.Modal, modal);
+        /// <summary>Whether this page is still the one the lobby shows, on the screen (an answer of the server can come after it was
+        /// closed, or after the lobby went).</summary>
+        bool Alive => ReferenceEquals(lobby.Dialogs.Modal, modal) && modal.panel != null;
 
         /// <summary>The counts, as the lobby's poll and this page's own calls say them: each tab's red circle, no INBOX tab while
         /// that part is off, and the open tab asked for again when something new came. Allocates nothing while they stay.</summary>
-        public void Follow()
+        public void Follow() => TakeCounts(false, false);
+
+        /// <summary>`notesCame`, `listCame`: that list just came in, its count with it: what is new is in it already.</summary>
+        void TakeCounts(bool notesCame, bool listCame)
         {
             int a = link.InboxUnread, b = link.SupportUnread;
             if (a == inboxSeen && b == supportSeen)
                 return;
-            bool newNote = inboxSeen >= 0 && a > inboxSeen, newAnswer = supportSeen >= 0 && b > supportSeen;
+            bool newNote = !notesCame && inboxSeen >= 0 && a > inboxSeen, newAnswer = !listCame && supportSeen >= 0 && b > supportSeen;
             inboxSeen = a;
             supportSeen = b;
             UiLayout.SetVisible(inboxTab, a >= 0);
@@ -142,11 +147,14 @@ namespace WolfArena.UI
             page.title.text = tab == INBOX ? NotesRules.TITLE : SupportRules.TITLE;
             if (tab == INBOX)
             {
+                fresh.Clear();
                 ShowNotes();
                 AskNotes();
             }
             else
             {
+                if (!moneyRead)
+                    money = null;                   // (ShowHome asks for it again where it needs it)
                 ShowHome();
                 AskList();
             }
@@ -341,7 +349,7 @@ namespace WolfArena.UI
                 }
                 if (a.Off && Tab == INBOX)
                     Show(SUPPORT);
-                Follow();
+                TakeCounts(true, false);
             });
         }
 
@@ -370,27 +378,30 @@ namespace WolfArena.UI
         {
             UiScroll sc = ListIn(v, "InboxRows", 6, out UiBox rows);
             long now = link.NowMs;
-            bool unread = false;
+            bool first = !notesTold, unread = false;
+            notesTold = true;
             for (int i = 0; i < notes.Rows.Count; i++)
             {
-                unread |= !notes.Rows[i].Read;
-                rows.AddChild(NoteRowOf(notes.Rows[i], i, now));
+                NoteRow n = notes.Rows[i];
+                if (first && !n.Read)
+                {
+                    unread = true;
+                    fresh.Add(n.Id);
+                }
+                rows.AddChild(NoteRowOf(n, i, now, fresh.Contains(n.Id)));
             }
             UiKit.DragScroll(sc, rows);
             v.AddChild(Text(GStr.Format(NotesRules.KEEP_FMT, (long)notes.KeepDays), 15, UiKit.TEXT_DIM, "semi", "InboxKeep"));
-            if (unread && !notesTold)       // (they are on the screen now: up to the newest of this list, not one that came since)
-            {
-                notesTold = true;
+            if (unread)                     // (they are on the screen now: up to the newest of this list, not one that came since)
                 link.NotesRead(notes.N, notes.C);
-            }
         }
 
-        UiPanel NoteRowOf(NoteRow n, int i, long now)
+        UiPanel NoteRowOf(NoteRow n, int i, long now, bool isNew)
         {
             var row = new UiPanel { name = "InboxRow_" + GStr.Format("%d", (long)i) };
             StyleBoxFlat st = RowBox(UiKit.ROW);
             st.ContentMarginLeft = 18f;
-            if (!n.Read)
+            if (isNew)
             {
                 st.BorderWidthLeft = 4;
                 st.BorderColor = UiKit.ACCENT;
@@ -407,7 +418,7 @@ namespace WolfArena.UI
             Label title = UiKit.Label(n.Title, 20, UiKit.TEXT, "bold");
             title.name = "InboxTitle";
             head.AddChild(title);
-            if (!n.Read)
+            if (isNew)
                 head.AddChild(NewMark("InboxNew"));
             if (n.Body != "")
                 col.AddChild(Text(n.Body, 17, UiColor.WithAlpha(UiKit.TEXT, 0.82f), "semi", "InboxBody"));
@@ -446,7 +457,7 @@ namespace WolfArena.UI
                     list = a;
                 if (Tab == SUPPORT)
                     ListCame();
-                Follow();
+                TakeCounts(false, true);
             });
         }
 
@@ -586,8 +597,7 @@ namespace WolfArena.UI
             again.Pressed += () =>
             {
                 list = null;
-                ShowHome();
-                AskList();
+                Show(SUPPORT);
             };
             h.AddChild(again);
             return row;
@@ -723,10 +733,11 @@ namespace WolfArena.UI
             if (moneyAsked)
                 return;
             moneyAsked = true;
-            link.Money(rows =>
+            link.Money((rows, read) =>
             {
                 moneyAsked = false;
                 money = rows ?? new List<object>();
+                moneyRead = read;
                 if (!Alive || Tab != SUPPORT)
                     return;
                 if (picks != null)
@@ -741,11 +752,7 @@ namespace WolfArena.UI
         {
             picks.Clear();
             List<SupportPick> own = SupportRules.PicksOf(At, money);
-            if (own.Count == 0)
-            {
-                picks.AddChild(Text(money == null ? SupportRules.LOADING : SupportRules.NonePicked(At), 16, UiKit.TEXT_DIM, "semi", "SupportPickLine"));
-                return;
-            }
+            string line = money == null ? SupportRules.LOADING : SupportRules.PickLine(At, own.Count, moneyRead);
             long now = link.NowMs;
             var buttons = new List<UiButton>();
             for (int i = 0; i < own.Count; i++)
@@ -774,6 +781,8 @@ namespace WolfArena.UI
                 buttons.Add(b);
                 picks.AddChild(b);
             }
+            if (line != "")
+                picks.AddChild(Text(line, 16, UiKit.TEXT_DIM, "semi", "SupportPickLine"));
             if (picks.hierarchy.parent is UiBox rows && rows.GetFirstAncestorOfType<UiScroll>() is UiScroll sc)
                 UiKit.DragScroll(sc, rows);
         }
@@ -782,41 +791,67 @@ namespace WolfArena.UI
 
         void Send(InboxWrite write, long id, string topic, string words)
         {
-            string pick = id > 0 ? "" : write.Pick, key = InboxDrafts.KeyOf(id, topic);
+            string me = link.MyId, pick = id > 0 ? "" : write.Pick, key = InboxDrafts.KeyOf(id, topic);
+            InboxDrafts.Go(me, key);
             write.SetBusy(true);
             link.Send(id, topic, pick, words, a =>
             {
-                if (a.Ok)
-                    InboxDrafts.Drop(key);              // (it went, also when the page is gone meanwhile)
-                if (!Alive)
-                    return;
-                if (a.Ok)
-                    Added(a, id, topic, pick, words);
-                if (!ReferenceEquals(Write, write))
-                    return;                             // (he looks at something else)
-                if (a.Ok)
-                {
-                    write.Empty();
-                    SupportTicket t = Ticket(a.Id);
-                    if (t != null)
-                        ShowTalk(t, a.Text);
-                }
-                else
-                {
-                    write.SetBusy(false);
-                    write.Say(a.Text, false);
-                }
-                AskList();                              // (what the server has now: also after a refusal)
+                InboxDrafts.Came(me, key, a.Ok, a.Text);
+                InboxPage now = Of(lobby);              // (he can have closed this page meanwhile, and opened it again)
+                bool open = now != null && now.Alive;
+                if (!a.Ok && !(open && now.WritesAt(key)))
+                    PillFx.Toast?.Invoke(lobby, SupportRules.NOT_SENT_NOTE, SupportRules.NOT_SENT_TAP, () => OpenAt(lobby, id, topic), "v_info", SocialKit.TOAST_TOP);
+                if (open)
+                    now.SentCame(a, id, topic, pick, words);
             });
         }
 
-        /// <summary>What was sent, in the list at once (the server's own follows).</summary>
+        /// <summary>He looks at the box where these words are written.</summary>
+        bool WritesAt(string key) => Tab == SUPPORT && Write != null && At == key;
+
+        /// <summary>A message's answer, on the page that is open by then: its box says what became of it, SUPPORT's first page has the
+        /// question at once.</summary>
+        void SentCame(SupportSent a, long id, string topic, string pick, string words)
+        {
+            bool here = WritesAt(InboxDrafts.KeyOf(id, topic));
+            if (a.Ok)
+                Added(a, id, topic, pick, words);
+            if (here && a.Ok)
+                ShowTalk(Ticket(a.Id), a.Text);
+            else if (here)
+            {
+                Write.SetBusy(false);
+                Write.Say(a.Text, false);
+            }
+            else if (a.Ok && Tab == SUPPORT && At == "")
+                ShowHome();
+            AskList();                                  // (what the server has now: also after a refusal)
+        }
+
+        /// <summary>The words that did not go, in their box again: a new question's page, or its question's talk (SUPPORT's first page
+        /// while the questions are not in yet).</summary>
+        static void OpenAt(Lobby lobby, long id, string topic)
+        {
+            InboxPage p = Of(lobby);
+            if (p == null)
+                p = Open(lobby, SUPPORT);
+            else
+                p.Show(SUPPORT);
+            if (id <= 0)
+                p.ShowForm(topic);
+            else if (p.Ticket(id) is SupportTicket t)
+                p.ShowTalk(t);
+        }
+
+        /// <summary>What was sent, in the list at once (the server's own follows). The same message sent again after its answer was
+        /// lost can be there already: the server keeps it once.</summary>
         void Added(SupportSent a, long id, string topic, string pick, string words)
         {
             if (list == null || !list.Ok)
                 list = new SupportList { Ok = true };
             list.LeftToday = a.LeftToday;
             long now = link.NowMs;
+            string clean = SupportRules.CleanWords(words);
             SupportTicket t = Ticket(a.Id);
             if (t == null)
                 t = new SupportTicket { Id = a.Id, Topic = topic, Ref = SupportRules.RefOf(pick), At = now };
@@ -824,7 +859,9 @@ namespace WolfArena.UI
                 list.Tickets.Remove(t);
             t.State = SupportRules.OPEN;
             t.Upd = now;
-            t.Msgs.Add(new SupportMsg { Mine = true, At = now, Words = SupportRules.CleanWords(words) });
+            SupportMsg last = t.Msgs.Count > 0 ? t.Msgs[t.Msgs.Count - 1] : null;
+            if (last == null || !last.Mine || last.Words != clean)
+                t.Msgs.Add(new SupportMsg { Mine = true, At = now, Words = clean });
             list.Tickets.Insert(0, t);
             homeAt = 0f;                                    // (it is the first of MY QUESTIONS now)
         }

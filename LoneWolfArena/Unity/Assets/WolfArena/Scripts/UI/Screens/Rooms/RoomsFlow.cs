@@ -24,6 +24,8 @@ namespace WolfArena.UI
         void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc);
         /// <summary>LobbyCoins.confirm_fee: the ENTRY FEE question of the paid card `pc` (PAY AND JOIN: ok; CANCEL and back: cancel).</summary>
         void ConfirmFee(GDict pc, Action ok, Action cancel);
+        /// <summary>ARE YOU 18 OR OLDER? before a paid step (RoomsEnv.AskAdult; not in Godot): YES: yes; NO, X and back: no.</summary>
+        void AskAdult(Action yes, Action no);
         /// <summary>LobbyCoins.not_enough: NOT ENOUGH COINS with ADD COINS (`need` 0: no fee named).</summary>
         void NotEnough(long need, Action back);
         /// <summary>LobbyCoins.closed_notice: NOT AVAILABLE RIGHT NOW and why.</summary>
@@ -100,10 +102,7 @@ namespace WolfArena.UI
                     view.Note(t.Note);
                     break;
                 case RoomTapKind.AskPin:
-                    if (e != null && !e.IsEmpty())
-                        view.AskPin(code, GV.Str(e.Get("name", "")), false, e, new GDict());
-                    else
-                        view.AskPin(code, "", t.Maybe, new GDict(), new GDict());
+                    view.AskPin(code, GV.Str(e.Get("name", "")), false, e, new GDict());
                     break;
                 default:
                     JoinPublic(code, "", e, new GDict());
@@ -169,7 +168,9 @@ namespace WolfArena.UI
         }
 
         /// <summary>A paid room's JOIN, its password typed (or none): the ENTRY FEE asked, paid, and the room joined at its host's card.
-        /// Without that card nothing is asked or paid (AwaitHost): neither now nor when the host went while the question was open.</summary>
+        /// Without that card nothing is asked or paid (AwaitHost): neither now nor when the host went while the question was open. A room
+        /// with a password that nobody was asked for yet (its ID was typed) asks for it before the fee, as its card's JOIN does
+        /// (RoomTexts.JoinPaid).</summary>
         void PayAndJoin(string code, string pin, GDict pc)
         {
             GDict host = HostCard(pc);
@@ -181,6 +182,11 @@ namespace WolfArena.UI
             if (GV.Int(host.Get("sv", 1L)) < RoomTexts.SIGNS)
             {
                 view.Note(RoomTexts.OldHost(code));
+                return;
+            }
+            if (string.IsNullOrEmpty(pin) && (GV.Truthy(pc.Get("pw", false)) || GV.Truthy(host.Get("pw", false))))
+            {
+                view.AskPin(code, GV.Str(pc.Get("name", "")), false, host, pc);
                 return;
             }
             PayEntry(pc, () => JoinNow(code, pin, HostCard(pc), true), "rooms", true);
@@ -258,20 +264,42 @@ namespace WolfArena.UI
 
         /// <summary>_pay_entry: the ENTRY FEE asked, then paid (/v1/t/&lt;tid&gt;/join), then `then`; an answer that comes after the
         /// lobby went does nothing (RoomsEnv.Alive). `joins`: the room is not joined yet, so its host has to be there still when
-        /// the player says yes (AwaitHost).</summary>
+        /// the player says yes (AwaitHost). Not in Godot: ARE YOU 18 OR OLDER? before the fee, when it is due (AsksAdult).</summary>
         void PayEntry(GDict pc, Action then, string backTo, bool joins)
         {
-            view.ConfirmFee(pc, () =>
+            if (server.AsksAdult())
             {
-                Open(backTo);
-                if (joins && HostCard(pc).IsEmpty())
-                    AwaitHost(pc, () => Pay(pc, then, backTo));
-                else
-                    Pay(pc, then, backTo);
-            }, () => Open(backTo));
+                view.AskAdult(() => PayEntry(pc, then, backTo, joins), () => Open(backTo));
+                return;
+            }
+            view.ConfirmFee(pc, () => PayAgreed(pc, then, backTo, joins), () => Open(backTo));
         }
 
-        void Pay(GDict pc, Action then, string backTo)
+        /// <summary>The player said yes to the ENTRY FEE.</summary>
+        void PayAgreed(GDict pc, Action then, string backTo, bool joins)
+        {
+            Open(backTo);
+            if (joins && HostCard(pc).IsEmpty())
+                AwaitHost(pc, () => Pay(pc, then, backTo, joins));
+            else
+                Pay(pc, then, backTo, joins);
+        }
+
+        /// <summary>
+        /// Not in Godot (gap_doors.txt ARE YOU 18 OR OLDER): the server refused a paid step because this account has not said that its
+        /// player is 18 or older (403 ServerApi.ADULT_ERR, whatever this phone keeps): asked over the page `kind`, and with YES
+        /// `again` goes on. False, nothing asked: another refusal, or that page is not the one open any more or has a popup over it
+        /// (the refusal's own words are said then, and the question comes with the next step).
+        /// </summary>
+        public bool AskedAdult(ServerReply r, string kind, Action again)
+        {
+            if (r.Err != ServerApi.ADULT_ERR || Page != kind || !env.Shown() || view.Asking)
+                return false;
+            view.AskAdult(again, () => Open(kind));
+            return true;
+        }
+
+        void Pay(GDict pc, Action then, string backTo, bool joins)
         {
             view.Note(RoomTexts.PAYING);
             server.JoinChallenge(pc, r =>
@@ -280,7 +308,8 @@ namespace WolfArena.UI
                     return;               // (the lobby went: a fee paid comes back by itself, ServerApi.follow_paid)
                 if (!r.Ok)
                 {
-                    PaidError(r.Err, backTo, r.Data);
+                    if (!AskedAdult(r, backTo, () => PayAgreed(pc, then, backTo, joins)))
+                        PaidError(r.Err, backTo, r.Data);
                     return;
                 }
                 then();
@@ -445,6 +474,11 @@ namespace WolfArena.UI
                     view.NotEnough(step.Fee, () => Open("room"));
                     return;
                 case RoomCreateKind.CreatePaid:
+                    if (server.AsksAdult())
+                    {
+                        view.AskAdult(() => CreateAgain(left), () => Open("room"));
+                        return;
+                    }
                     CreatePaid(Draft.Pin, Draft.RulesFor(name), step.Fee);
                     return;
                 default:
@@ -454,6 +488,13 @@ namespace WolfArena.UI
                     Open("room");
                     return;
             }
+        }
+
+        /// <summary>CREATE ROOM once more after ARE YOU 18 OR OLDER? (not in Godot): the form as it was, checked again.</summary>
+        void CreateAgain(bool left)
+        {
+            Open("room");
+            CreateRoom(left);
         }
 
         /// <summary>
@@ -479,7 +520,8 @@ namespace WolfArena.UI
                 }
                 if (!r.Ok)
                 {
-                    PaidError(r.Err, "room", r.Data);
+                    if (!AskedAdult(r, "room", () => CreateAgain(true)))        // (from a group: he said already that he leaves it)
+                        PaidError(r.Err, "room", r.Data);
                     return;
                 }
                 if (link.RoomCode != "" || link.JoinState == "asking" || link.JoinState == "in")
@@ -545,6 +587,12 @@ namespace WolfArena.UI
                     return;
                 }
                 starting(false);
+                if (AskedAdult(r, "room", () =>
+                    {
+                        Open("room");
+                        Start(starting);
+                    }))
+                    return;
                 string why = server.ErrWhy(r.Err, "paid", r.Data);     // (a maintenance, paid rooms switched off: and why)
                 if (r.Err == "coins")
                     why = RoomTexts.StartCoinsText(GV.Int(server.Paid.Get("fee", 0L)));

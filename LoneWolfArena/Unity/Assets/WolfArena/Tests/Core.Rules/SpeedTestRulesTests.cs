@@ -237,6 +237,57 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(SpeedTestRules.Slow(rows, 60, ROOMY), Is.EqualTo(SlowPart.Processor), "the fighters cost more than the HUD");
         }
 
+        /// <summary>HIGH, HUD OFF and 3D SIZE HALF as (processor, graphics chip) in ms on a phone that shows them at `fps`, the
+        /// other steps like HIGH.</summary>
+        static SpeedRow[] Steps(double fps, (double main, double gpu) high, (double main, double gpu) noHud, (double main, double gpu) half,
+            double halfFps) =>
+            Rows(Row(0, fps, high.main, 5, high.gpu), Row(1, fps, high.main, 5, high.gpu), Row(2, fps, high.main, 5, high.gpu),
+                Row(3, fps, high.main, 5, high.gpu), (SpeedTestRules.NO_HUD, Row(4, fps, noHud.main, 5, noHud.gpu)),
+                (SpeedTestRules.HALF_SIZE, Row(9, halfFps, half.main, 5, half.gpu)));
+
+        /// <summary>What a step saves is what it takes from the part of the phone it helps, also where another part works as
+        /// long: the longest one before against the longest one after hid most of what the buttons cost the processor.</summary>
+        [Test]
+        public void WhatAStepSavesIsReadFromThePartItHelps()
+        {
+            SpeedRow[] rows = Steps(30, (19.5, 17.8), (5.8, 16.3), (19.1, 8.2), 30);
+            Assert.That(SpeedTestRules.Saved(rows, SpeedTestRules.NO_HUD, 30), Is.EqualTo(13.7).Within(1e-9));
+            Assert.That(SpeedTestRules.Saved(rows, SpeedTestRules.HALF_SIZE, 30), Is.EqualTo(9.6).Within(1e-9));
+            Assert.That(SpeedTestRules.Most(rows, 30), Is.EqualTo(SpeedTestRules.NO_HUD));
+            Assert.That(SpeedTestReport.HelpsLine(rows, 30), Is.EqualTo("HELPS MOST: HUD OFF -13.7 ms, 3D SIZE HALF -9.6 ms"));
+            Assert.That(SpeedTestRules.Slow(rows, 30, ROOMY), Is.EqualTo(SlowPart.Nothing), "its screen's rate held");
+            rows[SpeedTestRules.NO_HUD] = Row(4, 30, 21, 6, 19);
+            Assert.That(SpeedTestRules.Saved(rows, SpeedTestRules.NO_HUD, 30), Is.Zero, "a step that takes longer saves nothing");
+            rows[SpeedTestRules.NO_HUD] = Row(4, 30, NONE, 3.5, NONE);
+            Assert.That(SpeedTestRules.Saved(rows, SpeedTestRules.NO_HUD, 30), Is.EqualTo(1.5), "a part that is not told saves nothing");
+        }
+
+        /// <summary>The HUD is drawn by the processor's main part. It is the slow part where a quarter of that part goes with it
+        /// and nothing else of the phone works longer; on a phone whose chip works longer the chip is, however much the HUD
+        /// takes.</summary>
+        [Test]
+        public void TheHudIsTheSlowPartOnlyWhereTheProcessorsMainPartIs()
+        {
+            Assert.That(SpeedTestRules.Slow(Steps(20, (41, 38), (14, 36), (41, 16), 20), 60, ROOMY), Is.EqualTo(SlowPart.Hud));
+            Assert.That(SpeedTestRules.Slow(Steps(20, (30, 40), (8, 38), (30, 20), 27), 60, ROOMY), Is.EqualTo(SlowPart.GraphicsChip));
+            Assert.That(SpeedTestRules.Slow(Steps(20, (19.5, 40), (5.8, 38.5), (19.5, 16), 40), 60, ROOMY), Is.EqualTo(SlowPart.GraphicsChip));
+        }
+
+        /// <summary>A phone that tells no part of its work: the pictures' time, as it was.</summary>
+        [Test]
+        public void WhereNoPartIsToldThePicturesTimeTells()
+        {
+            SpeedRow Told(int i, double fps) => Row(i, fps, NONE, NONE, NONE);
+            SpeedRow[] rows = Rows(Told(0, 28), Told(1, 26), Told(2, 25), Told(3, 24), (SpeedTestRules.NO_HUD, Told(4, 40)),
+                (SpeedTestRules.HALF_SIZE, Told(9, 27)));
+            Assert.That(SpeedTestRules.Saved(rows, SpeedTestRules.NO_HUD, 60), Is.EqualTo(15.0).Within(1e-9), "40 ms and 25");
+            Assert.That(SpeedTestRules.Slow(rows, 60, ROOMY), Is.EqualTo(SlowPart.Hud));
+            rows[SpeedTestRules.NO_HUD] = Told(4, 31);
+            Assert.That(SpeedTestRules.Slow(rows, 60, ROOMY), Is.EqualTo(SlowPart.Processor), "under a quarter of it");
+            Assert.That(SpeedTestRules.Saved(rows, SpeedTestRules.NO_HUD, 25), Is.EqualTo(40.0 - 1000.0 / 31.0).Within(1e-9),
+                "also at the screen's rate, where nothing else is told");
+        }
+
         [Test]
         public void AShortMemoryIsTheSlowPartOnlyWherePicturesHang()
         {

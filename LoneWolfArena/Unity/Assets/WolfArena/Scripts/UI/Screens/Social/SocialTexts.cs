@@ -120,13 +120,14 @@ namespace WolfArena.UI
         public static string RequestsWaiting(int n) => GStr.Format("%d FRIEND REQUEST%s WAITING", n, n == 1 ? "" : "S");
 
         /// <summary>The ONLINE window's status line (_refresh_friends) before the list: the service's state, a challenge
-        /// waiting, the window's note, nothing on FRIENDS / REQUESTS, else whether players are listed.</summary>
-        public static string NetStatus(string status, string offlineLine, string waiting, string note, string kind, int listed)
+        /// waiting, the window's note, nothing on FRIENDS / REQUESTS, else whether players are listed. Not in Godot, where the match
+        /// was there with the answer: `accepted`, the player has said yes and the match is being made.</summary>
+        public static string NetStatus(string status, string offlineLine, string waiting, string note, string kind, int listed, bool accepted = false)
         {
             if (status != "online")
                 return offlineLine ?? "";
             if (!string.IsNullOrEmpty(waiting))
-                return GStr.Format("WAITING FOR %s TO ACCEPT...", waiting);
+                return GStr.Format(accepted ? "%s ACCEPTED. STARTING THE MATCH..." : "WAITING FOR %s TO ACCEPT...", waiting);
             if (!string.IsNullOrEmpty(note))
                 return note;
             if (kind == "friends" || kind == "requests")

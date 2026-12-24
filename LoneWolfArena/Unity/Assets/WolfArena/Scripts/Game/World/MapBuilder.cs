@@ -45,8 +45,8 @@ namespace WolfArena.Game.World
         public const double RAMP_RUN = 4.76;           // horizontal run of the steel ramps up to the container roofs
         public const int LAYER_ROOF = 2;
         public const int LAYER_FX = 4;                 // same bit as CharacterModel.LAYER_ACTORS (not in the minimap)
-        /// Corrugated walls, columns and lintels: excluded from the sun's cull mask (soft ambient only, no harsh
-        /// grazing-light stripes on the real corrugation) and from the minimap camera.
+        /// Corrugated walls, columns and lintels: not in the minimap camera's picture; whether the sun reaches them is the map's
+        /// row's (MapStyle.WallsLit: a low sun does not graze their corrugation; Godot's high one did, and left them out).
         public const int LAYER_WALLS = 16;
         public static readonly double[] TRUSS_X = { -15.0, -9.0, -3.0, 3.0, 9.0, 15.0 };
 
@@ -60,16 +60,9 @@ namespace WolfArena.Game.World
         public const double ZONE_START_R = 47.0;
         public const string MAP_NAME = "CARGO CAGE";
 
-        // _build_environment's lights (rotation_degrees, light_energy, light_color; the environment is MapLook's)
-        public static readonly Vector3 SUN_ROTATION_DEGREES = new Vector3(-66f, -36f, 0f);
-        public const float SUN_ENERGY = 1.05f;
-        public static readonly Color SUN_COLOR = new Color(1.0f, 0.97f, 0.92f);
-        public static readonly Vector3 FILL_ROTATION_DEGREES = new Vector3(-22f, 144f, 0f);
-        public const float FILL_ENERGY = 0.34f;
-        public static readonly Color FILL_COLOR = new Color(0.88f, 0.92f, 1.0f);
-        // light_specular: the fill lights the specular at a fifth (WorldLighting.hlsl, _WorldFillSpecular)
+        // _build_environment's lights: where they stand, their colours and strengths are the map's row's (MapStyle; the
+        // environment is MapLook's). light_specular: the fill's is the row's too
         public const float SUN_SPECULAR = 1.0f;
-        public const float FILL_SPECULAR = 0.2f;
         // The sun's shadow, Godot's values (shadow_bias, shadow_normal_bias, shadow_blur; directional_shadow_mode
         // PARALLEL_2_SPLITS with split_1 0.22, max_distance 48 m, fade_start 0.8). URP keeps a shadow's reach, its splits,
         // its fade and its map's size in the level's URP asset: ProjectSetup's LevelValues writes these numbers there
@@ -245,23 +238,25 @@ namespace WolfArena.Game.World
 
         /// _build_environment: the WorldEnvironment (its sky, ambient light, fog, tone map and adjustments: MapLook, on
         /// for every world shader until Dispose; the sky is RenderSettings.skybox, which a camera shows with clearFlags
-        /// Skybox) and the two lights, Sun and Fill. Godot's light_cull_mask leaves LAYER_WALLS out: the wall renderers
-        /// have the materials those lights do not reach (MapMaterials.Get sunLit false), and the Unity culling masks say
-        /// the same.
+        /// Skybox) and the two lights, Sun and Fill, as the map's row has them (MapStyle). Where the row keeps the sun off the
+        /// walls (Godot's light_cull_mask leaves LAYER_WALLS out), the wall renderers have the materials it does not reach
+        /// (MapMaterials.Get sunLit false), and its culling mask says the same. The fill's leaves the walls out always: a light
+        /// more on each wall would cost every pixel of it, and the sky's light is enough there.
         void BuildEnvironment()
         {
             MapLook.Apply();
             lookOn = true;
-            // High, slightly warm daylight through the roof lights: crisp container / crate shadows.
-            Sun = MakeLight("Sun", SUN_ROTATION_DEGREES, SUN_COLOR, SUN_ENERGY, true);
+            // One low warm sun: long, soft-coloured container and crate shadows.
+            Sun = MakeLight("Sun", style.SunDegrees, style.SunColor, style.SunEnergy, true, style.WallsLit);
             // Weak, shadowless counter-light from the other side, low (daylight bounced off the far walls): faces the
             // sun never reaches keep some direction in their shading, so container ribs and crate edges still read on
             // the shaded sides.
-            Fill = MakeLight("Fill", FILL_ROTATION_DEGREES, FILL_COLOR, FILL_ENERGY, false);
-            MapLook.SetFillSpecular(FILL_SPECULAR);     // [sp-lineup] kept for when the map's look draws again after the lobby's
+            Fill = MakeLight("Fill", style.FillDegrees, style.FillColor, style.FillEnergy, false, false);
+            WorldShort.SetFill(Fill);
+            MapLook.SetFillSpecular(style.FillSpecular);     // [sp-lineup] kept for when the map's look draws again after the lobby's
         }
 
-        Light MakeLight(string name, Vector3 rotationDegrees, Color color, float energy, bool shadows)
+        Light MakeLight(string name, Vector3 rotationDegrees, Color color, float energy, bool shadows, bool walls)
         {
             var go = new GameObject(name) { layer = Layers.World };
             go.transform.SetParent(Root.transform, false);
@@ -272,7 +267,7 @@ namespace WolfArena.Game.World
             light.color = color;
             light.intensity = energy;
             light.shadows = shadows ? LightShadows.Soft : LightShadows.None;
-            light.cullingMask = ~(1 << Layers.Walls);
+            light.cullingMask = walls ? ~0 : ~(1 << Layers.Walls);
             return light;
         }
 
@@ -310,12 +305,20 @@ namespace WolfArena.Game.World
         /// filter with the light, SunShadow.cs, to which SunShadowQuality hands the sun and the level.
         /// [sp-lineup] Each level's choice is Core.Rules ArenaLookRules (SunShadow, SunSoftFilter, ShadowAtlas).
         /// The look follows the level too (MapLook.SetLevel): arena.gd's apply_graphics turns the sun's shadows on from
-        /// MEDIUM up (Godot then draws the sun in a pass of its own) and the glow off on LOW (its 3D buffer clips at 1.0).
+        /// MEDIUM up (Godot then draws the sun in a pass of its own) and the glow off on LOW (its 3D buffer clips at 1.0). On
+        /// LOW, without that pass, the sun and the sky's light have the strengths the map's row has for it (MapStyle SunLow, SkyLow).
+        /// The fill light is off where a short program draws the level: it has that light as a number (WorldShort.SetFill), and a
+        /// second lamp would only be sorted and handed to every object for nothing.
         public void ApplyQuality(int g)
         {
             MapLook.SetLevel(g);
+            if (Fill != null)
+                Fill.enabled = !WorldShort.Draws(g);
             if (Sun != null)
+            {
+                Sun.intensity = style.SunEnergy * (MapLook.SunHasItsOwnPass(g) ? 1f : style.SunLow);
                 SunShadowQuality?.Invoke(Sun, g);       // [sp-lineup]
+            }
             foreach (GameObject n in minor)
                 if (n != null)
                     n.SetActive(g >= 1);

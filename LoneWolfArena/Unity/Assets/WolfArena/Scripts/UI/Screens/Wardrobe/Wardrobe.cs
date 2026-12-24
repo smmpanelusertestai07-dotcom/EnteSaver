@@ -360,7 +360,7 @@ namespace WolfArena.UI
             if (string.Equals(Kind, "outfit", StringComparison.Ordinal))
             {
                 grid.Columns = 3;
-                foreach (var o in WardrobeRules.OUTFITS)
+                foreach (var o in WardrobeRules.CARDS)
                     items.Add(grid.AddChild(Card(o.id, o.name, group)));
             }
             else

@@ -23,7 +23,7 @@ namespace WolfArena.App
             {
                 Model = SystemInfo.deviceModel,
                 Android = SystemInfo.operatingSystem,
-                Chip = SystemInfo.processorType,
+                Chip = ThisPhone.Chip() != "" ? ThisPhone.Chip() : SystemInfo.processorType,
                 Cores = SystemInfo.processorCount,
                 GraphicsChip = SystemInfo.graphicsDeviceName,
                 Interface = SystemInfo.graphicsDeviceType.ToString(),
@@ -64,10 +64,6 @@ namespace WolfArena.App
                 {
                     p.Android = version.GetStatic<string>("RELEASE");
                     p.Model = build.GetStatic<string>("MANUFACTURER") + " " + build.GetStatic<string>("MODEL");
-                    // (the chip's own name from Android 12 on; before it the board's)
-                    p.Chip = version.GetStatic<int>("SDK_INT") >= 31
-                        ? build.GetStatic<string>("SOC_MANUFACTURER") + " " + build.GetStatic<string>("SOC_MODEL")
-                        : build.GetStatic<string>("HARDWARE") + " " + build.GetStatic<string>("BOARD");
                 }
             });
             Try(() =>

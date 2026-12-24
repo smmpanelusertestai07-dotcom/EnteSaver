@@ -192,6 +192,10 @@ namespace WolfArena.Net.Protocol
 
         public string WaitingFor() => GV.Str(Outgoing.Get("name", ""));
 
+        /// Whether the player WaitingFor names has said yes: his match with this phone is being made, and the challenge stays this
+        /// phone's one challenge until it begins (HoldChallenge). Not in the Godot game, whose match was there with the answer.
+        public bool ChallengeAccepted() => GV.Truthy(Outgoing.Get("took"));
+
         /// The id of the player this phone's challenge or team invite waits for ("" when none).
         public string WaitingForId() => GV.Str(Outgoing.Get("id", ""));
 

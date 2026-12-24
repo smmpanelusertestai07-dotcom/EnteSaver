@@ -41,6 +41,7 @@ namespace WolfArena.UI
         UiButton dJoin;
         UiBox dJoinFace;
         VisualElement[] dJoinMoney = new VisualElement[0];           // (the coin and the fee on JOIN)
+        VisualElement dMoney;                            // (MoneyColumn's: ShowDetails says when a free room has it)
         readonly List<PlaceRow> dSlots = new List<PlaceRow>();
         IVisualElementScheduledItem dTimer;
 
@@ -102,7 +103,7 @@ namespace WolfArena.UI
             v.AddChild(SheetHead());
             var columns = HBox(26);
             columns.AddChild(MapColumn());
-            columns.AddChild(MoneyColumn());
+            columns.AddChild(dMoney = MoneyColumn());
             columns.AddChild(PlacesColumn());
             v.AddChild(columns);
             SheetRules(v);
@@ -205,7 +206,8 @@ namespace WolfArena.UI
             return row;
         }
 
-        /// <summary>_money_column: a free room's FREE; a PAID card's ENTRY FEE, PRIZE POOL, how the winners share it and the refund.</summary>
+        /// <summary>_money_column: a free room's FREE; a PAID card's ENTRY FEE, PRIZE POOL, how the winners share it and the refund. Not
+        /// as Godot (W03: what is hidden is not named): a free room has it only while the paid rooms show (ShowDetails).</summary>
         UiBox MoneyColumn()
         {
             var col = VBox(2);
@@ -448,6 +450,7 @@ namespace WolfArena.UI
             long nowMs = env.UnixMs() + server.ServerOffset;
             string shut = server.ClosedWhy("paid");
             bool paidIn = dPaid && GV.Str(dRoom.Get("tid", "")) != "" && GV.Str(server.Paid.Get("tid", "")) == GV.Str(dRoom.Get("tid", ""));
+            UiLayout.SetVisible(dMoney, dPaid || server.PaidShown());    // (hidden: the players' column has its room too)
             string was = dState;
             dState = dPaid ? RoomTexts.PaidState(dRoom, dPage, dListed, nowMs, shut, me) : RoomTexts.FreeState(dGone ? new GDict() : dRoom);
             string chip = RoomTexts.STATE_WORDS.TryGetValue(dState, out string w) ? w : "";

@@ -364,6 +364,10 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(texts, Does.Contain("Wolf").And.Contain("Rex").And.Contain("310").And.Contain("47%").And.Contain("154"));
             Assert.That(texts, Does.Contain("ELIMINATED"), "a fighter out of the round");
             Assert.That(texts, Does.Not.Contain("YOU"));
+            Assert.That(texts, Does.Contain("12%"));
+            arena.Rows[1].Erase("accuracy");
+            Frame(0.3f);
+            Assert.That(Texts(hud.Panels.DrawOn), Does.Contain("-").And.Contain("47%").And.Not.Contain("12%"), "an accuracy nobody told this phone");
         }
 
         [Test]

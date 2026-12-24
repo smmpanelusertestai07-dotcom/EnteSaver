@@ -43,6 +43,7 @@ namespace WolfArena.Game.World
         public bool VertexColorAsAlbedo, VertexColorIsSrgb, DisableReceiveShadows;
         public bool DisableFog;                      // [sp-lineup] disable_fog (WorldMap.shader _NoFog: the lobby's glows)
         public int TextureFilter = 3;                // 3 linear with mipmaps, 5 ... anisotropic
+        public bool Slanted;                         // (ours) finer where there is no anisotropic filter: MapLook.SLANT_MIP
         // the container ShaderMaterial (map_kit.gd _container_material)
         public string ContainerTexture;
         public Color Tint = Color.white;
@@ -91,13 +92,16 @@ namespace WolfArena.Game.World
         }
 
         /// The Unity material of a key (one per key, made on first use, as map_kit.gd mat()). sunLit false: the
-        /// material of a wall renderer, which the sun and the fill light leave out (their cull masks skip LAYER_WALLS).
-        public Material Get(string key, bool sunLit = true)
+        /// material of a wall renderer the sun and the fill light leave out (the Godot game's walls: MapStyle.WallsLit).
+        /// fillLit false: the one of a renderer that the fill light alone leaves out, by its culling mask (every wall:
+        /// MapBuilder.BuildEnvironment). The short programs have that light as a number, for which there is no mask; so what lies on
+        /// a wall and elsewhere has two materials.
+        public Material Get(string key, bool sunLit = true, bool fillLit = true)
         {
-            string id = sunLit ? key : key + "#walls";
+            string id = !sunLit ? key + "#walls" : !fillLit ? key + "#nofill" : key;
             if (made.TryGetValue(id, out Material m))
                 return m;
-            m = Create(Def(key), sunLit);
+            m = Create(Def(key), sunLit, sunLit && fillLit);
             made[id] = m;
             return m;
         }
@@ -118,7 +122,7 @@ namespace WolfArena.Game.World
             made.Clear();
         }
 
-        Material Create(MapMaterialDef d, bool sunLit)
+        Material Create(MapMaterialDef d, bool sunLit, bool fillLit)
         {
             if (d.Class == "ShaderMaterial")
             {
@@ -134,17 +138,17 @@ namespace WolfArena.Game.World
                     return b;
                 }
                 if (d.Shader == "container")
-                    return ContainerMaterial(d, sunLit);
+                    return ContainerMaterial(d, sunLit, fillLit);
                 throw new NotSupportedException("WolfArena: no world shader for the ShaderMaterial " + d.Key + " ("
                     + d.Shader + ")");
             }
-            return Standard(d, Tex(d.AlbedoTexture), Tex(d.NormalTexture), sunLit);
+            return Standard(d, Tex(d.AlbedoTexture), Tex(d.NormalTexture), sunLit, fillLit);
         }
 
         /// A StandardMaterial3D's Unity material (the WorldMap shader) from its Godot values and its textures, null for
         /// none. MapMaterials makes the map's keys with it, Effects the bullet holes' material (effects.gd
         /// _hole_material, whose texture is drawn in code).
-        public static Material Standard(MapMaterialDef d, Texture2D albedo, Texture2D normal, bool sunLit = true)
+        public static Material Standard(MapMaterialDef d, Texture2D albedo, Texture2D normal, bool sunLit = true, bool fillLit = true)
         {
             if (mapShader == null)
                 mapShader = LoadShader(MapShader);
@@ -179,10 +183,11 @@ namespace WolfArena.Game.World
             m.SetFloat("_AlphaCurve", d.Key == "decals" ? MapLook.DECAL_ALPHA_CURVE : 1f);
             m.SetFloat("_Unshaded", d.ShadingMode == 0 ? 1f : 0f);
             m.SetFloat("_NoFog", d.DisableFog ? 1f : 0f);       // [sp-lineup]
+            m.SetFloat("_Slanted", d.Slanted ? 1f : 0f);
             m.SetFloat("_ReceiveShadows", d.DisableReceiveShadows ? 0f : 1f);
             m.SetFloat("_SunLit", sunLit ? 1f : 0f);
-            m.SetFloat("_AlphaClip", d.Transparency == 2 ? 1f : 0f);
-            m.SetFloat("_Cutoff", d.AlphaScissor);
+            m.SetFloat("_FillLit", fillLit ? 1f : 0f);
+            SetCutOut(m, d.Transparency == 2, d.AlphaScissor);
             m.SetFloat("_Cull", (float)(d.CullMode == 2 ? CullMode.Off : d.CullMode == 1 ? CullMode.Front : CullMode.Back));
             bool blend = d.Transparency == 1;
             m.SetFloat("_SrcBlend", (float)(blend ? BlendMode.SrcAlpha : BlendMode.One));
@@ -191,17 +196,38 @@ namespace WolfArena.Game.World
             bool zwrite = d.DepthDrawMode == 1 || (d.DepthDrawMode == 0 && !blend);
             m.SetFloat("_ZWrite", zwrite ? 1f : 0f);
             m.renderQueue = blend ? (int)RenderQueue.Transparent : d.Transparency == 2 ? (int)RenderQueue.AlphaTest
-                : (int)RenderQueue.Geometry;
+                : d.Key == "void" ? UNDER_THE_FLOOR_QUEUE : (int)RenderQueue.Geometry;
             m.SetOverrideTag("RenderType", blend ? "Transparent" : d.Transparency == 2 ? "TransparentCutout" : "Opaque");
             m.SetShaderPassEnabled("ShadowCaster", !blend);
             return m;
+        }
+
+        /// When the ground round the building ("void") is drawn: after every other solid thing. It lies in the floor's batch,
+        /// 6 cm under the floor, and the top-down map alone sees it; drawn before the floor it would be shaded all over the
+        /// lower half of the picture and then painted over.
+        public const int UNDER_THE_FLOOR_QUEUE = (int)RenderQueue.Geometry + 100;
+
+        /// The shaders' variant that cuts holes (WorldMap, Character: their alpha scissor).
+        public const string CUT_OUT = "_ALPHATEST_ON";
+
+        /// Whether a material of a shader with a cut-out leaves its pixels out under `threshold` of alpha. Only those that do
+        /// have the program with the discard in it: a phone's GPU shades every pixel of a surface drawn with such a program,
+        /// also the ones a nearer thing hides.
+        public static void SetCutOut(Material m, bool on, float threshold)
+        {
+            m.SetFloat("_AlphaClip", on ? 1f : 0f);
+            m.SetFloat("_Cutoff", threshold);
+            if (on)
+                m.EnableKeyword(CUT_OUT);
+            else
+                m.DisableKeyword(CUT_OUT);
         }
 
         /// _container_material(): the container shader with the key's parameters. Godot's shader code sees its
         /// source_color tint as stored (sRGB: the Compatibility renderer), so _Tint holds those values as they are
         /// (SetVector: SetColor would make them linear); the texture's uv_scale / uv_offset go to _BaseMap's scale and
         /// offset as WorldMap's uv1 (V up: the V offset becomes 1 - offset - scale).
-        Material ContainerMaterial(MapMaterialDef d, bool sunLit)
+        Material ContainerMaterial(MapMaterialDef d, bool sunLit, bool fillLit)
         {
             if (containerShader == null)
                 containerShader = LoadShader(ContainerShader);
@@ -219,6 +245,7 @@ namespace WolfArena.Game.World
             m.SetFloat("_Rib", d.Rib);
             m.SetFloat("_OpenInside", d.OpenInside ? 1f : 0f);
             m.SetFloat("_SunLit", sunLit ? 1f : 0f);
+            m.SetFloat("_FillLit", fillLit ? 1f : 0f);
             return m;
         }
 
@@ -311,7 +338,7 @@ namespace WolfArena.Game.World
             var list = new List<MapMaterialDef>
             {
                 // polished slab concrete, UVs come from the floor mesh (1 UV = one 4 m slab)
-                SetTex(Std("floor", s.Floor, 0.6f), "floor_concrete", "floor_concrete_n", 0.55f),
+                Slanted(SetTex(Std("floor", s.Floor, 0.6f), "floor_concrete", "floor_concrete_n", 0.55f)),
                 // container paint: near-white texture x per-instance colour (MultiMesh colours), the rib slopes shaded a
                 // little darker. Box-projected prop UVs are in metres (V = 1 - height): one tile = 4 m wide and exactly
                 // one container height (2.591 m), top at V = 0.
@@ -330,13 +357,13 @@ namespace WolfArena.Game.World
                 Uv(SetTex(Std("wall_upper", s.WallUpper, 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f, 0.5f, 8f / 9f),
                 // flat cladding (lintels, gables): the grime texture carries the baked ribs
                 Uv(SetTex(Std("header", s.Header, 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f),
-                Std("steel", new Color(0.3f, 0.32f, 0.35f), 0.45f, 0.55f),
-                Std("frame", new Color(0.22f, 0.24f, 0.27f), 0.5f, 0.35f),
-                Emissive("window", new Color(0.86f, 0.93f, 1.0f), 1.7f),
-                Roof(),
+                Std("steel", s.Steel, 0.45f, 0.55f),
+                Std("frame", s.Frame, 0.5f, 0.35f),
+                Window(s),
+                Roof(s),
                 Std("truss", s.Truss, 0.65f, 0.3f),
                 Std("purlin", s.Purlin, 0.65f, 0.3f),
-                Emissive("lamp", new Color(0.9f, 0.96f, 1.0f), 4.5f),
+                Emissive("lamp", s.Lamp, s.LampEnergy),
                 Std("lamp_housing", new Color(0.9f, 0.92f, 0.94f), 0.4f, 0.25f),
                 Uv(SetTex(Std("crate", s.Crate, 0.8f), "crate_wood"), 0.8f, 0.8f),
                 Uv(SetTex(Std("crate_dark", s.CrateDark, 0.85f), "crate_wood"), 0.8f, 0.8f),
@@ -344,14 +371,14 @@ namespace WolfArena.Game.World
                 Uv(SetTex(Std("pallet_dark", s.PalletDark, 0.85f), "crate_wood"), 1.4f, 1.4f),
                 Uv(SetTex(Std("wood_floor", s.WoodFloor, 0.8f), "wood_planks"), 0.6f, 0.6f),
                 Std("metal", new Color(0.56f, 0.59f, 0.62f), 0.4f, 0.7f),
-                Std("metal_dark", new Color(0.22f, 0.23f, 0.25f), 0.5f, 0.55f),
+                Std("metal_dark", s.Iron, 0.5f, 0.55f),
                 Std("rubber", new Color(0.05f, 0.05f, 0.05f), 0.9f),
                 Std("yellow", s.Post, 0.5f, 0.1f),
                 Std("black", new Color(0.06f, 0.06f, 0.065f), 0.65f),
                 Std("red_paint", s.FireBox, 0.45f, 0.25f),
                 Std("glass_small", new Color(0.55f, 0.68f, 0.78f), 0.1f, 0.3f),
-                Uv(SetTex(Std("shutter", new Color(0.74f, 0.77f, 0.8f), 0.5f, 0.35f), "metal_painted"), 0.5f, 0.5f),
-                Uv(SetTex(Std("diamond", new Color(0.88f, 0.9f, 0.94f), 0.42f, 0.6f), "diamond_plate", "diamond_plate_n", 1f),
+                Uv(SetTex(Std("shutter", s.Shutter, 0.5f, 0.35f), "metal_painted"), 0.5f, 0.5f),
+                Uv(SetTex(Std("diamond", s.RampPlate, 0.42f, 0.6f), "diamond_plate", "diamond_plate_n", 1f),
                     1.6f, 1.6f),
                 // the ramps' side plates and, over a start's mouth and on the floor, the river gauge boards (the Godot game's
                 // safety stripes); geometry UVs are in metres, the 1024 x 256 texture covers 4 m x 1 m (square texels)
@@ -407,14 +434,25 @@ namespace WolfArena.Game.World
 
         /// "underside of the roof sheets: faces away from the sun, so a little self-light keeps it a light warehouse
         /// grey instead of a dark lid"
-        static MapMaterialDef Roof()
+        static MapMaterialDef Roof(MapStyle s)
         {
-            MapMaterialDef m = SetTex(Std("roof", new Color(0.86f, 0.87f, 0.9f), 0.6f, 0.1f), "metal_painted", "corrugated_n", 1f);
+            MapMaterialDef m = SetTex(Std("roof", s.Roof, 0.6f, 0.1f), "metal_painted", "corrugated_n", 1f);
             m.EmissionEnabled = true;
-            m.Emission = new Color(0.36f, 0.37f, 0.39f);
+            m.Emission = s.RoofGlow;
             m.EmissionEnergy = 1f;
             return m;
         }
+
+        /// How many wall bays one picture of what lies outside goes along (MapKit moves each bay's windows on along it), and
+        /// where it hangs: from a little under the panes to a little over them (6.1 to 7.7 m, the UVs' V being 1 - the height).
+        public const int WINDOW_BAYS = 3;
+
+        /// The wall bays' windows: the row's picture as it is painted, by its own daylight (no lamp and no sun lights it), or the
+        /// Godot game's white glow.
+        static MapMaterialDef Window(MapStyle s) => s.WindowPicture == null
+            ? Emissive("window", new Color(0.86f, 0.93f, 1.0f), 1.7f)
+            : Unshaded(Uv(SetTex(Std("window", s.WindowLight, 1f), s.WindowPicture),
+                (float)(1.0 / (MapBuilder.BAY * WINDOW_BAYS)), 1f / 1.6f, 0f, 6.7f / 1.6f));
 
         static MapMaterialDef Hatch(MapStyle s)
         {
@@ -452,6 +490,12 @@ namespace WolfArena.Game.World
         static MapMaterialDef Unshaded(MapMaterialDef m)
         {
             m.ShadingMode = 0;
+            return m;
+        }
+
+        static MapMaterialDef Slanted(MapMaterialDef m)
+        {
+            m.Slanted = true;
             return m;
         }
 

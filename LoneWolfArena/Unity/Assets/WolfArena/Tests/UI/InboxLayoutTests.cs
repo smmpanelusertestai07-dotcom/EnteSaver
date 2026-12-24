@@ -109,6 +109,25 @@ namespace WolfArena.UI.Tests
             Assert.That(a.x, Is.EqualTo(b.x).Within(NEAR));
         }
 
+        /// <summary>The longest title and text the server sends, in the widest letters and without a space: NEW, the time and the arrow
+        /// keep their places beside them.</summary>
+        [TestCase(1280, 720)]
+        [TestCase(1600, 720)]
+        public void TheLongestMessageStaysInItsRow(int w, int h)
+        {
+            screen = new InboxScreen(w, h);
+            screen.Link.NotesSaid = NotesOf(2, 0, Note("n2", new string('W', NotesRules.TITLE_MAX), new string('W', NotesRules.BODY_MAX), "tx", NOW - 400 * DAY, false));
+            screen.Open(InboxPage.INBOX);
+            VisualElement row = screen.Find("InboxRow_0");
+            Rect all = row.worldBound, title = row.Q("InboxTitle").worldBound, mark = row.Q("InboxNew").worldBound, body = row.Q("InboxBody").worldBound, when = row.Q("InboxWhen").worldBound;
+            Assert.That(mark.x, Is.GreaterThanOrEqualTo(title.xMax - NEAR), "NEW beside the title");
+            Assert.That(mark.xMax, Is.LessThanOrEqualTo(when.x + NEAR), "and before the time");
+            Assert.That(body.xMax, Is.LessThanOrEqualTo(when.x + NEAR), "the text too");
+            Assert.That(body.yMax, Is.LessThanOrEqualTo(all.yMax + NEAR), "all its lines in the row");
+            Assert.That(row.Q("Chevron").worldBound.xMax, Is.LessThanOrEqualTo(all.xMax + NEAR), "the arrow too");
+            Assert.That(all.xMax, Is.LessThanOrEqualTo(w));
+        }
+
         /// <summary>What a row says stands at its left (a button's own words stand in its middle).</summary>
         [Test]
         public void ARowsWordsStandAtItsLeft()

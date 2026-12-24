@@ -1,0 +1,39 @@
+# How the thumb, the view, the aim help and the recoil feel (lane aim, 24 Dec): "<path> <pin> <the file's last commit at the
+# pin>", then what of it differs here on purpose and where. The pin is main when the lane began. UNITY ONLY marks what differs
+# from the Godot game on purpose; what the Godot game did stays behind a flag of Scripts/Core.Rules/Combat/Feel.cs (all off in
+# the game; a test build plays it with the launch extra wa_feel_old, DebugOverlay.cs), and the goldens' tests hold it with that
+# flag on. Nothing that decides a hit differs: the match server's rules and the phone's copy of them are untouched.
+scripts/player.gd e54f2ce2 8246fdb1   FOV_HIP, _process's _cam_y and _fov, the guns' ads_fov: Scripts/Game/Fighters/PlayerCamera.cs, PlayerCamera.Out.cs, Player.cs, Scripts/Game/Online/OnlineCamera.cs, MatchControls.cs. UNITY ONLY: the view, below (Feel.OldView).
+scripts/player.gd e54f2ce2 8246fdb1   LOOK.curve, look_travel, _stroke_rate, look_deg_per_px: Scripts/Core.Rules/Combat/LookTurn.cs, for Scripts/Game/Fighters/Player.cs and Scripts/Game/Online/MatchControls.cs. UNITY ONLY: how far a drag turns, below (Feel.OldLook).
+scripts/player.gd e54f2ce2 8246fdb1   _update_aim_assist, add_look on a target, _think's first shot: Scripts/Core.Rules/Combat/AimHelp.cs, for Scripts/Game/Online/MatchControls.Assist.cs. UNITY ONLY: the aim help, below (Feel.OldHelp).
+
+Where this port differs, and why:
+  THE VIEW IS 60 DEGREES HIGH, NOT 68   A fighter fills a sixth more of the picture's height, at every distance. The guns' tables
+    (Weapons, OnlineGuns: ads_fov) keep their numbers, which stand for a hip's view of 68: PlayerCamera.SightFov narrows each
+    sight by the same share of the picture, so a sight zooms as much against the hip as it did (58 -> 50.8, 56 -> 48.9,
+    50 -> 43.5, 14 -> 12.0 degrees) and LOOK's rate through it is the same share of the hip's. The camera's place, its arm and
+    its shoulder are Godot's. Tests: Tests/Game/Fighters/PlayerCameraTests.cs, Tests/Game.Online/OnlineCameraTests.cs.
+  THE VIEW IS SOONER AT A STANCE AND AT A SIGHT   _cam_y eased at 10 a second and _fov at 14; both at 22 now (nine tenths of the way in a
+    tenth of a second). The shot leaves from the new stance's own height at once, so until the picture is there the crosshair
+    and the shot are not the same line. The view of one who is out or watches eases as before (PlayerCamera.Out.cs). Tests:
+    PlayerCameraTests.cs (TheViewIsSoon..., TheEasesTakeTheSameTime...).
+  A DRAG TURNS BY WHERE THE FINGER IS, EACH AXIS ALONE   LOOK.curve took the finger's distance from where it went down, any way: a
+    quarter of the full rate over the first twelfth of the screen, then the full rate, about twice it past half a screen. Now
+    the side and the height each have their own table (LookTurn): nothing over the first two hundredths of a screen, so that a
+    thumb settling on the glass does not move the crosshair; sideways then 0.56 of the full rate, rising evenly to 2.08 at half
+    a screen; up and down 0.51 of it all along. A finger back where it went down has turned nothing. LOOK's yaw, the
+    sensitivities and FIRE's own share stay, and LOOK.pitch for the eye button and a test's even stroke. The 2x sight turns
+    at 0.73 of the rate its zoom gives. The online stand-in's stroke (OnlineControls.cs) still follows LOOK.curve. Tests:
+    Tests/Core.Rules/Combat/LookTurnTests.cs, Tests/Game/Fighters/PlayerLookTests.cs (Godot's strokes with the old look),
+    Tests/Game.Online/MatchControlsTests.cs, Tests/Tour/ThumbCoreTests.cs.
+  THE AIM HELP WORKS WHILE FIRE IS DOWN, AND THEN AT ONCE   player.gd's assist slowed every drag on a target, followed it and slid an
+    upward drag onto its column with nobody firing, and pulled at 20 a second while firing, to the chest. Now (AimHelp) the
+    view is the thumb's alone before FIRE; only a slow thumb on a body turns less (six tenths at the least). FIRE catches the
+    enemy nearest to the crosshair within 7 degrees of it on the screen (4 from 45 m on, nobody past 50 m; the fists 3 m),
+    turns the view onto him at 57 a second for an eighth of a second at most, then holds him at 27 a second: where the crosshair was
+    on him, on the head too, or his chest when it was beside him. The thumb counts for 0.35 meanwhile; a quick upward drag still
+    goes through AimAssist.SlowedPitch for its one drag headshot, also when it began just before FIRE. The first bullet, a
+    tap's too, waits until the crosshair is on him, a tenth of a second at most. A sight that opens turns onto him once. A sniper
+    rifle gets the slow thumb and no more. The HUD's crosshair is red when FIRE would catch somebody (AimHelp.PullReady); the red
+    that the spread, the magnet and the match server go by is player.gd's (OnTarget). Tests: Tests/Core.Rules/Combat/AimHelpTests.cs,
+    Tests/Game.Online/MatchControlsTests.cs (both ways).

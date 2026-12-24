@@ -19,7 +19,10 @@ using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
+using AimHelp = WolfArena.Core.Rules.Combat.AimHelp;
+using Feel = WolfArena.Core.Rules.Combat.Feel;
 using Is = UnityEngine.TestTools.Constraints.Is;
+using LookTurn = WolfArena.Core.Rules.Combat.LookTurn;
 
 namespace WolfArena.Game.Online.Tests
 {
@@ -58,6 +61,7 @@ namespace WolfArena.Game.Online.Tests
             if (session != null) Object.DestroyImmediate(session.gameObject);
             others.PutBack();
             Services.Reset();
+            Feel.All(false);
         }
 
         // YOUR STATE of a fighter up on the floor: kit gun `gun` (a weapon index), `hand` in hand, `stance`, full HP, the
@@ -910,9 +914,9 @@ namespace WolfArena.Game.Online.Tests
 
             session.Wish.Yaw = 0.0;
             session.Wish.Pitch = 0.0;
-            controls.AddLook(new Vector2(216f, 0f), true, ViewHeight);       // FIRE's drag: its own stroke on LOOK.curve
+            controls.AddLook(new Vector2(216f, 0f), true, ViewHeight);       // FIRE's drag: its own stroke (LookTurn)
             Assert.That(session.Wish.Yaw,
-                Is.EqualTo(-Player.LOOK_YAW * Player.SensGain(65.0) * Player.LookTravel(0.2) * Deg).Within(1e-6));
+                Is.EqualTo(-Player.LOOK_YAW * Player.SensGain(65.0) * LookTurn.Side(216.0 / ViewHeight) * Deg).Within(1e-6));
             controls.SetFiring(false);
 
             controls.LookBegin(false, true);
@@ -1130,17 +1134,23 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
-        public void TheRedCrosshairIsOnAnEnemysBodyOrHeadInTheGunsReachAndInSight()
+        public void TheCrosshairIsRedWhenFireWouldCatchAnEnemyAndTheRoomsOwnRedIsOnHisBody([Values] bool oldHelp)
         {
+            Feel.OldHelp = oldHelp;
             AssistMatch();
             AimAt(foe.ChestPosition);
             controls.Step(Frame);
             Assert.That(controls.CrosshairOnTarget, Is.True, "red on the chest");
+            Assert.That(controls.OnTarget, Is.True);
             Assert.That(controls.AssistTarget, Is.SameAs(foe));
             Assert.That(controls.AimZone, Is.EqualTo("body"));
             AimAt(foe.HeadPosition);
             controls.Step(Frame);
             Assert.That(controls.AimZone, Is.EqualTo("head"));
+            AimAt(foe.ChestPosition + Vector3.right * 1f);
+            controls.Step(Frame);
+            Assert.That(controls.CrosshairOnTarget, Is.EqualTo(!oldHelp), "a metre beside him: FIRE would turn onto him");
+            Assert.That(controls.OnTarget, Is.False, "a bullet of now would miss him: the spread stays wide");
             AimAt(foe.ChestPosition + Vector3.right * 1.5f);
             controls.Step(Frame);
             Assert.That(controls.CrosshairOnTarget, Is.False, "1.5 m beside it");
@@ -1151,23 +1161,227 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(controls.AssistTarget, Is.Null);
         }
 
+        // how far a plain stroke of `frames` frames, `px` pixels to the side each, turns the aim
+        double Turned(float px, int frames)
+        {
+            double yaw = session.Wish.Yaw;
+            controls.LookBegin(false, true);            // (plain strokes: the full rate)
+            for (int i = 0; i < frames; i++)
+            {
+                controls.AddLook(new Vector2(px, 0f), false, ViewHeight);
+                controls.Step(Frame);
+            }
+            return System.Math.Abs(session.Wish.Yaw - yaw);
+        }
+
         [Test]
-        public void TheLookSlowsOnATargetWhileTheRoomAllowsTheAssist()
+        public void ASlowThumbTurnsLessOnAnEnemyWhileTheRoomAllowsTheAssist()
         {
             AssistMatch();
             AimAt(foe.ChestPosition);
             controls.Step(Frame);
+            double slow = Turned(1f, 10);               // 0.06 of the screen a second
+            controls.AssistOn = false;
+            controls.Step(Frame);
+            double plain = Turned(1f, 10);
+            Assert.That(plain, Is.GreaterThan(0.0));
+            Assert.That(slow / plain, Is.EqualTo(0.6).Within(0.01), "a slow thumb");
+            controls.AssistOn = true;
+            AimAt(foe.ChestPosition);
+            controls.Step(Frame);
+            for (int i = 0; i < 12; i++)
+                controls.Step(Frame);
+            double quick = Turned(20f, 6);              // 1.1 of it
+            controls.AssistOn = false;
+            controls.Step(Frame);
+            Assert.That(quick / Turned(20f, 6), Is.EqualTo(1.0).Within(0.02), "a quick one turns all its way");
+        }
+
+        [Test]
+        public void TheOldHelpSlowsEveryDragOnATarget()
+        {
+            Feel.OldHelp = true;
+            AssistMatch();
+            AimAt(foe.ChestPosition);
+            controls.Step(Frame);
             double yaw = session.Wish.Yaw;
-            controls.LookBegin(false, true);            // (plain strokes: the full rate)
+            controls.LookBegin(false, true);
             controls.AddLook(new Vector2(10f, 0f), false, ViewHeight);
             double slowed = System.Math.Abs(session.Wish.Yaw - yaw);
             controls.AssistOn = false;
             yaw = session.Wish.Yaw;
             controls.LookBegin(false, true);
             controls.AddLook(new Vector2(10f, 0f), false, ViewHeight);
-            double plain = System.Math.Abs(session.Wish.Yaw - yaw);
-            Assert.That(plain, Is.GreaterThan(0.0));
-            Assert.That(slowed / plain, Is.EqualTo(1.0 - 0.9 * (1.0 - 0.4)).Within(0.02), "lerp(1, FRICTION, strength)");
+            Assert.That(slowed / System.Math.Abs(session.Wish.Yaw - yaw), Is.EqualTo(1.0 - 0.9 * (1.0 - 0.4)).Within(0.02), "lerp(1, FRICTION, strength)");
+        }
+
+        [Test]
+        public void BeforeFireNothingTurnsTheViewAndFireTurnsItOntoHimAndHoldsHim()
+        {
+            AssistMatch();
+            foe.Position = new Vector3(-2.5f, 0f, 10f);
+            AimAt(new Vector3(0f, foe.ChestPosition.y, 10f));
+            double yaw = session.Wish.Yaw, pitch = session.Wish.Pitch;
+            bool red = false;
+            for (int i = 0; i < 60; i++)
+            {
+                foe.Position += Vector3.right * (5f / 60f);         // he walks through the crosshair
+                controls.Step(Frame);
+                red |= controls.CrosshairOnTarget;
+            }
+            Assert.That(red, Is.True);
+            Assert.That(session.Wish.Yaw, Is.EqualTo(yaw), "not by a hair");
+            Assert.That(session.Wish.Pitch, Is.EqualTo(pitch));
+
+            foe.Position = new Vector3(0.9f, 0f, 10f);
+            controls.Step(Frame);
+            double off = Beside();
+            Assert.That(off, Is.InRange(4.5, 5.5));
+            controls.SetFiring(true);
+            for (int i = 0; i < 2; i++)
+                FrameOn();
+            Assert.That(1.0 - Beside() / off, Is.EqualTo(1.0 - System.Math.Exp(-57.0 / 30.0)).Within(0.02), "85 % of the way in a thirtieth of a second");
+            for (int i = 0; i < 20; i++)
+                FrameOn();
+            Assert.That(Beside(), Is.LessThan(0.02));
+            Assert.That(controls.Anchor, Is.EqualTo("body"));
+            for (int i = 0; i < 60; i++)
+            {
+                foe.Position += Vector3.right * (4.6f / 60f);
+                FrameOn();
+            }
+            Assert.That(Beside(), Is.InRange(0.3, 1.5), "it runs along with him by itself");
+            controls.SetFiring(false);
+            controls.Step(Frame);
+            yaw = session.Wish.Yaw;
+            for (int i = 0; i < 20; i++)
+            {
+                foe.Position += Vector3.right * (4.6f / 60f);
+                controls.Step(Frame);
+            }
+            Assert.That(session.Wish.Yaw, Is.EqualTo(yaw), "FIRE up: free again");
+        }
+
+        // a frame with the camera where the aim is, before and after
+        void FrameOn()
+        {
+            Turn();
+            controls.Step(Frame);
+            Turn();
+        }
+
+        // degrees between the crosshair and the enemy's middle, to the side
+        double Beside()
+        {
+            Vector3 d = foe.ChestPosition - eye.transform.position;
+            return System.Math.Abs(GMath.Wrapf(System.Math.Atan2(-d.x, d.z) - session.Wish.Yaw, -System.Math.PI, System.Math.PI)) / Deg;
+        }
+
+        [Test]
+        public void ACrosshairOnTheHeadStaysThereWhileFiringUnderTheRoomsRecoil()
+        {
+            AssistMatch(12f);
+            AimAt(foe.HeadPosition);
+            controls.Step(Frame);
+            controls.SetFiring(true);
+            int on = 0;
+            for (int i = 0; i < 60; i++)
+            {
+                foe.Position += Vector3.right * (1.5f / 60f);       // he walks
+                Kicked(0.22 * System.Math.Min(i / 6, 10));
+                on += Player.ZoneAt(foe.HeadPosition, 0.0, eye.transform.position, eye.transform.forward) == "head" ? 1 : 0;
+            }
+            Assert.That(controls.Anchor, Is.EqualTo("head"));
+            Assert.That(on, Is.GreaterThanOrEqualTo(57), "of 60 frames");
+        }
+
+        [Test]
+        public void ATapBesideHimFiresItsOneShotOnceTheCrosshairIsOnHim()
+        {
+            AssistMatch();
+            AimAt(foe.ChestPosition + Vector3.right * 1.1f);
+            controls.Step(Frame);
+            Assert.That(controls.CrosshairOnTarget, Is.True);
+            controls.SetFiring(true);
+            FrameOn();
+            controls.SetFiring(false);
+            Assert.That(presses, Is.Empty, "the crosshair is not on him yet");
+            int frames = 1;
+            for (; frames < 7 && presses.Count == 0; frames++)
+                FrameOn();
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Fire }));
+            Assert.That(frames, Is.LessThanOrEqualTo(6), "a tenth of a second at most");
+            Assert.That(controls.OnTarget || Beside() < AimHelp.Width(10.0) / Deg, Is.True);
+            for (int i = 0; i < 20; i++)
+                FrameOn();
+            Assert.That(presses.Count, Is.EqualTo(1), "one tap, one shot");
+            Assert.That(controls.ShotWait, Is.EqualTo(-1.0));
+
+            // two taps in a row: two shots
+            presses.Clear();
+            AimAt(foe.ChestPosition + Vector3.right * 1.1f);
+            controls.Step(Frame);
+            controls.SetFiring(true);
+            controls.SetFiring(false);
+            controls.SetFiring(true);
+            controls.SetFiring(false);
+            for (int i = 0; i < 10; i++)
+                FrameOn();
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Fire, MatchButtons.Fire }));
+        }
+
+        [Test]
+        public void ASightThatOpensTurnsOntoHimOnceAndIsFreeThen()
+        {
+            AssistMatch();
+            AimAt(foe.ChestPosition + Vector3.right * 0.8f);
+            controls.Step(Frame);
+            controls.ToggleAds();
+            for (int i = 0; i < 9; i++)
+                FrameOn();
+            Assert.That(Beside(), Is.LessThan(0.2));
+            double yaw = session.Wish.Yaw;
+            for (int i = 0; i < 20; i++)
+            {
+                foe.Position += Vector3.right * 0.03f;
+                FrameOn();
+            }
+            Assert.That(session.Wish.Yaw, Is.EqualTo(yaw), "he walks on, the view stays");
+        }
+
+        [Test]
+        public void AFrameOfTheHelpAllocatesNothing()
+        {
+            AssistMatch();
+            AimAt(foe.ChestPosition + Vector3.right * 0.8f);
+            controls.Step(Frame);
+            controls.SetFiring(true);
+            for (int i = 0; i < 20; i++)
+                Drag(new Vector2(0.5f, -0.5f));
+            QuietFrame.AllocatesNothing(() =>
+            {
+                controls.AddLook(new Vector2(0.5f, -0.5f), true, ViewHeight);
+                controls.Step(Frame);
+            }, "a frame of the help holding an enemy");
+        }
+
+        [Test]
+        public void ASniperRifleTurnsOntoNobody()
+        {
+            AssistMatch();
+            Have(Up((byte)OnlineGuns.IndexOf("sniper")));
+            AimAt(foe.ChestPosition + Vector3.right * 0.8f);
+            double yaw = session.Wish.Yaw;
+            controls.Step(Frame);
+            Assert.That(controls.CrosshairOnTarget, Is.False, "red only on him");
+            controls.ToggleAds();
+            for (int i = 0; i < 20; i++)
+                FrameOn();
+            controls.ToggleAds();
+            controls.SetFiring(true);
+            for (int i = 0; i < 20; i++)
+                FrameOn();
+            Assert.That(session.Wish.Yaw, Is.EqualTo(yaw));
         }
 
         [Test]
@@ -1233,6 +1447,7 @@ namespace WolfArena.Game.Online.Tests
 
             // the look still for FLICK_PAUSE ticks, then a new flick: fresh again
             AimAt(foe.HeadPosition);
+            controls.ForgetAimHold();
             for (int i = 0; i < MatchControls.FLICK_PAUSE + 1; i++)
                 controls.Step(Frame);
             Drag(new Vector2(0f, -22f));
@@ -1288,8 +1503,9 @@ namespace WolfArena.Game.Online.Tests
         /// two shots the aim does not rise (the room's flick rule would take it for the thumb); after the burst it comes back
         /// to the hold with the recoil and does not sink under it.
         [Test]
-        public void TheHoldOnATargetTakesTheRoomsRecoilOutOfTheAimAndGivesItBack()
+        public void TheHoldOnATargetTakesTheRoomsRecoilOutOfTheAimAndGivesItBack([Values] bool oldHelp)
         {
+            Feel.OldHelp = oldHelp;
             AssistMatch(15f);
             AimAt(foe.ChestPosition);
             controls.Step(Frame);

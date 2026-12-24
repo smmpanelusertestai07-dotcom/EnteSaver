@@ -19,6 +19,8 @@ The names and what they are:
                              arrow (the way out of a start), SAFE; see-through around them
   floor_hatch   1024 x 512   left: the frame painted round a place on the floor, with a mark every sixteenth, worn by feet and
                              wheels, see-through inside. Right: the hall's number, a 9, brushed on by hand, 470 pixels high
+  window_view   1024 x 128   what lies outside the hall's windows: 18 m of the far bank and the river under rain clouds, three wall
+                             bays with three windows each; it goes on from its right edge to its left
 
 The colours are the style's: clay 8F8069, river green 6B7F70, old cream CFC4AB, slate 6E787C, brick 96685A, bottle green
 55695C; loud are only flood teal 0FA69B and vermilion E8452C."""
@@ -283,7 +285,88 @@ def painted_number(text, size, high=470, seed=9):
     return np.clip(much, 0.0, 0.97), tone
 
 
-PICTURES = {"sandbags": sandbags, "hazard_stripes": hazard_stripes, "signs": signs, "floor_hatch": floor_hatch}
+# ---------------------------------------------------------------- outside the windows
+
+def palm(d, x, foot, top, lean, crown, colour, rng, scale):
+    """A coconut palm on `d` (an ImageDraw at `scale` times the size): a thin trunk with a bend, a crown of hanging fronds."""
+    k = scale
+    trunk = [(x + lean * t * t, foot + (top - foot) * t) for t in np.linspace(0.0, 1.0, 12)]
+    for (x0, y0), (x1, y1) in zip(trunk, trunk[1:]):
+        d.line([(x0 * k, y0 * k), (x1 * k, y1 * k)], fill=colour, width=max(int(crown * 0.075 * k), 1))
+    cx, cy = trunk[-1]
+    for angle in np.linspace(-196.0, 16.0, 12) + rng.uniform(-8.0, 8.0, 12):
+        a, length = np.radians(angle), crown * rng.uniform(0.80, 1.12)
+        fall = crown * rng.uniform(0.62, 0.90)
+        t = np.linspace(0.0, 1.0, 14)
+        rib = np.stack([cx + np.cos(a) * length * t, cy + np.sin(a) * length * 0.78 * t + fall * t * t * (0.35 + 0.65 * abs(np.cos(a)))], 1)
+        along = np.gradient(rib, axis=0)
+        along /= np.maximum(np.hypot(along[:, 0], along[:, 1]), 1e-6)[:, None]
+        across = np.stack([-along[:, 1], along[:, 0]], 1) * np.where(along[:, :1] >= 0.0, 1.0, -1.0)
+        wide = crown * 0.17 * np.sin(np.pi * np.clip(t * 0.90 + 0.10, 0.0, 1.0)) ** 0.8
+        ragged = np.where(np.arange(14) % 2 == 0, 1.0, 0.62)
+        under = rib + across * (wide * ragged)[:, None]
+        over = rib - across * (wide * 0.25)[:, None]
+        d.polygon([tuple(q) for q in np.concatenate([over, under[::-1]]) * k], fill=colour)
+    d.ellipse([(cx - crown * 0.10) * k, (cy - crown * 0.04) * k, (cx + crown * 0.10) * k, (cy + crown * 0.14) * k], fill=colour)
+
+
+def window_view(w=1024, h=128, seed=11):
+    """Rain clouds with the light low behind them, the far bank with its palms, the river. Quiet and pale: it is far away and
+    behind wet glass, and nothing in it is as bright as a lamp."""
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:h, 0:w].astype(float) + 0.5
+    up = 1.0 - y / h                                                 # 0 at the sill, 1 at the window's top
+    bank = 0.30                                                      # where the sky begins
+    sky = np.clip((up - bank) / (1.0 - bank), 0.0, 1.0)
+    top, middle, low = rgb((118, 130, 136)), rgb((158, 165, 163)), rgb((221, 212, 188))
+    colour = low + (middle - low) * smooth(0.0, 0.42, sky)[..., None] + (top - middle) * smooth(0.35, 1.0, sky)[..., None]
+    clouds = 0.72 * noise(h, w, 1.75, rng, low=2, high=60, stretch=(1.0, 0.30)) + 0.55 * noise(h, w, 1.9, rng, low=5, high=60, stretch=(1.0, 0.8))
+    colour *= (1.0 + 0.060 * clouds * smooth(0.02, 0.5, sky))[..., None]
+    lit = smooth(0.7, 2.0, clouds) * smooth(0.0, 0.25, sky) * (1.0 - 0.7 * sky)
+    colour += (low - colour) * (0.45 * lit)[..., None]
+    # rain hangs under the clouds here and there, in slanting veils
+    veil = noise(h, w, 1.6, rng, low=2, high=26, stretch=(1.0, 6.0))
+    colour *= (1.0 - 0.045 * smooth(0.2, 1.6, np.roll(veil, 3, 1)) * smooth(0.1, 0.5, sky))[..., None]
+
+    # the river: the sky again, darker, with the low light lying on it
+    water = up < bank * 0.52
+    deep = rgb((118, 131, 124)) + (rgb((190, 187, 168)) - rgb((118, 131, 124))) * smooth(0.0, 1.0, up / (bank * 0.52))[..., None]
+    ripple = noise(h, w, 1.2, rng, low=3, high=80, stretch=(1.0, 0.16))
+    deep *= (1.0 + 0.050 * ripple)[..., None]
+    colour = np.where(water[..., None], deep, colour)
+
+    # the far bank: a band of trees, further ones paler
+    def ridge(amount, low_, high_):
+        r = noise(4, w, 1.5, rng, low=low_, high=high_)[0]
+        return amount * r
+    for base, rough, tone in ((bank + 0.035, ridge(0.016, 2, 18), (150, 160, 156)), (bank - 0.02, ridge(0.022, 3, 44), (116, 130, 120))):
+        line = base + rough
+        soft = 1.0 / h
+        cover = smooth(line + soft, line - soft, up) * (up > bank * 0.52)
+        colour += (rgb(tone) - colour) * cover[..., None]
+    picture_ = picture(colour)
+
+    # the palms, drawn at four times the size (three turns of the picture, so that they go over its edge)
+    k = 4
+    for tone, crown, tops, places in (((132, 145, 138), 11.0, (0.50, 0.62), (70, 205, 238, 392, 520, 662, 700, 850, 985)),
+                                      ((78, 95, 86), 19.0, (0.58, 0.82), (128, 168, 452, 590, 768, 812))):
+        mask = Image.new("L", (w * k, h * k), 0)
+        d = ImageDraw.Draw(mask)
+        for x0 in places:
+            r = np.random.default_rng(seed * 1000 + x0)
+            top_ = h * (1.0 - r.uniform(*tops))
+            lean = r.uniform(-14.0, 14.0)
+            for turn in (-w, 0, w):
+                palm(d, x0 + turn, h * (1.0 - bank * 0.6), top_, lean, crown * np.random.default_rng(x0).uniform(0.85, 1.15), 255,
+                     np.random.default_rng(seed * 77 + x0), k)
+        mask = np.asarray(mask.resize((w, h), Image.LANCZOS)).astype(float) / 255.0
+        a = np.asarray(picture_).astype(float) / 255.0
+        a += (rgb(tone) - a) * (0.94 * mask)[..., None]
+        picture_ = picture(a)
+    return picture_
+
+
+PICTURES = {"window_view": window_view, "sandbags": sandbags, "hazard_stripes": hazard_stripes, "signs": signs, "floor_hatch": floor_hatch}
 
 
 def main():

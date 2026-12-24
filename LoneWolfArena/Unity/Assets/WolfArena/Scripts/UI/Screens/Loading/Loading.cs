@@ -82,9 +82,10 @@ namespace WolfArena.UI
         });
 
         // The progress is water at the page's foot (the game's own look: Tools/ported_from/look.txt, THE LOADING PAGE): it stands
-        // WATER_LOW of its place high at the start and fills it at the end; the words' last line stands over its place.
+        // WATER_LOW of the place over its bed high at the start and fills it at the end; the words' last line stands over it.
         public const double WATER_H = 0.12;            // the water's place, of the page's height
-        public const double WATER_LOW = 0.18;          // how high it stands at the start, of its place
+        public const float WATER_BED = 12f;            // px: its lowest part, always under water: a plain ground
+        public const double WATER_LOW = 0.18;          // how high it stands over the bed at the start
         public const float EDGE_X = 48f;               // the words' left edge, and the tip's right one from the other side (px)
         public const float FOOT_DARK = 0.6f;           // from here down the picture grows dark, for the words
         const float INSIDE_W = 280f;                   // the match card's chips and sentence (px): its 304 with the frame around them
@@ -110,6 +111,13 @@ namespace WolfArena.UI
             if (Application.isPlaying && WolfArena.Game.World.ShaderWarmup.CanRun)
                 WolfArena.Game.World.ShaderWarmup.Create();
         };
+
+        /// <summary>The match card's question in each of its frames: whether the arena finds the GPU programs of its graphics level.
+        /// The boot made those of the level saved then; another one's (picked in SETTINGS, or by AUTO) are made here, not in the
+        /// first fight, as soon as the card is on the screen (true: they may be started now; ShaderWarmup.Prepare). Nothing is
+        /// made outside play or in an automated run. Tests put theirs in.</summary>
+        public static Func<bool, bool> ArenaPrepared = start => !Application.isPlaying || IntroSting.AutomatedRun
+            || (start ? WolfArena.Game.World.ShaderWarmup.Prepare() : WolfArena.Game.World.ShaderWarmup.IsPrepared());
 
         /// <summary>"boot" (the boot screen) or "match" (the match card, StartMatch).</summary>
         public string Mode = "boot";
@@ -440,6 +448,9 @@ namespace WolfArena.UI
             bool online = game != null && game.Online && session != null;
             string opponent = online ? session.Value.opponent ?? "" : "";
             long difficulty = game != null ? GV.Int(game.Settings.Get("difficulty", 1L)) : 1L;
+            bool warmUp = LobbyHooks.Online is LobbyOnline side && side.Behind.CardUp();       // (WARM UP WITH A BOT's match: its bot's level)
+            if (warmUp)
+                difficulty = SearchBehind.BotLevel(difficulty);
             var tm = game != null ? game.TeamMatch : null;
             bool team = tm != null && !tm.IsEmpty();
             // (a seat of the match server, Searches.SeatMatch: Game.team_match holds the 1 vs 1's too, {size 1, online}; the
@@ -527,7 +538,7 @@ namespace WolfArena.UI
                 chips.Add(cp);
             }
             bv.AddChild(chips);
-            string d0 = GV.Str(info["desc"]);
+            string d0 = warmUp ? WARM_UP_DESC : GV.Str(info["desc"]);
             bool said = d0.StartsWith("NO PLAYER FOUND", StringComparison.Ordinal);    // the team search found nobody: said plainly
             var desc = UiKit.Label(d0, said ? 16 : 14, said ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, said ? "heavy" : "semi");
             desc.name = "MatchDesc";
@@ -554,12 +565,19 @@ namespace WolfArena.UI
         /// <summary>The word beside the percent of a match's loading.</summary>
         public const string LOADING_TEXT = "LOADING";
 
-        /// <summary>The water's place at the page's foot, WATER_H of its height and over its whole width (under a camera cutout too),
-        /// drawn with the shown progress (touches pass through it).</summary>
+        /// <summary>The match card's line of a warm-up (new in Unity: the search goes on behind it).</summary>
+        public const string WARM_UP_DESC = "A warm-up: nothing counts, and the search goes on.";
+
+        /// <summary>The water's place at the page's foot, WATER_H of its height and over its whole width (under a camera cutout too):
+        /// the bed, deep water that never changes (a plain ground: a test build has its line of numbers there, App DebugOverlay),
+        /// and over it what is drawn with the shown progress. Touches pass through both.</summary>
         void BuildWater()
         {
+            var bed = new UiColorRect { name = "WaterBed", Color = UiColor.WithAlpha(WATER_DEEP, 1f), pickingMode = PickingMode.Ignore };
+            UiKit.Anchor(bed, 0f, 1f, 1f, 1f, 0f, -WATER_BED - 1f, 0f, 0f);        // (1 px up under the drawn water: no gap between them)
+            Add(bed);
             bar = new Canvas2D { name = "ProgressLine", pickingMode = PickingMode.Ignore };
-            UiKit.Anchor(bar, 0f, (float)(1.0 - WATER_H), 1f, 1f, 0f, 0f, 0f, 0f);
+            UiKit.Anchor(bar, 0f, (float)(1.0 - WATER_H), 1f, 1f, 0f, 0f, 0f, -WATER_BED);
             bar.Draw += ci =>
             {
                 drawnFrac = Math.Min(Progress, SHOWN_MAX);
@@ -573,7 +591,7 @@ namespace WolfArena.UI
         static readonly List<Color> depth = new List<Color>(258);
 
         /// <summary>The water's colours: the wave behind, the one before it (the picture shows through both near the top), and both
-        /// at the page's foot, where it is deep.</summary>
+        /// where it is deep, over the bed.</summary>
         public static readonly Color WATER_BEHIND = UiColor.WithAlpha(UiKit.ACCENT_EDGE, 0.6f), WATER = UiColor.WithAlpha(UiKit.ACCENT, 0.66f),
             WATER_DEEP = UiColor.WithAlpha(Color.Lerp(UiKit.ACCENT_EDGE, UiKit.PAGE_BOTTOM, 0.4f), 0.95f);
 
@@ -796,16 +814,16 @@ namespace WolfArena.UI
             sting?.Process(delta);
         }
 
-        /// <summary>Whether the arena's scene is loaded: always (the arenas are built in code when their scene loads).</summary>
-        static bool ArenaLoaded() => true;
+        int cardFrames;                 // the match card's frames so far (its picture is on the screen by the third)
 
         /// <summary>_process_match: the line eased toward its goal (the card's time over MATCH_MIN_S; the arena is
-        /// built when its scene loads, so it is always "loaded"), the percent over it; once the card has been up
+        /// built when its scene loads: it counts as loaded once its GPU programs are there, ArenaPrepared), the percent over it;
+        /// once the card has been up
         /// MATCH_MIN_S (and DelayForTest real seconds), or MATCH_MAX_S of real time at the latest, "A cut to the arena:
         /// the card goes with the lobby's scene, its percent short of 100" (ISceneFlow.GotoArena).</summary>
         void ProcessMatch(double delta)
         {
-            bool loaded = ArenaLoaded();
+            bool loaded = leaving || ArenaPrepared(++cardFrames > 2);
             double goal = Clamp01(t / MATCH_MIN_S) * (loaded ? 1.0 : 0.85);
             Progress = StepProgress(Progress, goal, delta, 8.0);
             string p = PctText(Progress);
@@ -899,13 +917,13 @@ namespace WolfArena.UI
         /// <summary>
         /// TeachCard: "The teaching diagram (ours, drawn): ZONE the arena from above with the closing ring, SHIELD WALL
         /// a fighter crouched behind a wall with shots stopping on it, ROUNDS the score band; each with dashed teal
-        /// callouts to short labels." Drawn once (touches pass through it).
+        /// callouts to short labels." In the game's own look (Tools/ported_from/look.txt): the wall, the fighter and the medkit
+        /// are the signs of the match's own buttons, water stands round the ring. Drawn once (touches pass through it).
         /// </summary>
         public static class TeachCard
         {
             static readonly List<Vector2> dashes = new List<Vector2>(64);
             static readonly Vector2[] tri = new Vector2[3];
-            static readonly Vector2[] quad = new Vector2[4];
             const double CUT = 18.0;
 
             /// <summary>The diagram of `topic` (a key of TOPICS) on a canvas of its own (node "TeachCard"); ROUNDS shows
@@ -979,21 +997,30 @@ namespace WolfArena.UI
                 (0.42f, 0.42f, 0.14f, 0.14f, new Color(0.812f, 0.769f, 0.671f)),
             };
 
+            /// <summary>The hall's dry floor and the water round it.</summary>
+            public static readonly Color FLOOR = new Color(0.180f, 0.216f, 0.220f), WATER = new Color(0.180f, 0.340f, 0.420f);
+            const int WAVES = 13;
+            static readonly List<Vector2> wave = new List<Vector2>(128);
+
             static void Zone(ICanvas2D ci, Rect r)
             {
                 var c = r.center;
                 float s = Mathf.Min(r.width, r.height);
-                // the hall from above: the floor, its containers
+                // the hall from above: water over its floor, a round of it dry; its containers stand in both
                 var floorR = new Rect(c - new Vector2(s * 0.42f, s * 0.42f), new Vector2(s * 0.84f, s * 0.84f));
-                ci.DrawRect(floorR, new Color(0.2f, 0.21f, 0.24f));
+                var ringC = c + new Vector2(s * 0.05f, s * 0.03f);
+                float ringR = s * 0.3f;
+                ci.DrawRect(floorR, WATER);
+                for (int i = 0; i < WAVES; i++)
+                {
+                    UiKit.WavePoints(wave, floorR.x, floorR.xMax, floorR.y + floorR.height * (i + 0.5f) / WAVES, 2.5, s * 0.14f, i * 0.37);
+                    ci.DrawPolyline(wave, UiColor.WithAlpha(UiKit.TEXT, 0.22f), 1.5f, true);
+                }
+                ci.DrawCircle(ringC, ringR, FLOOR);
                 foreach (var b in Blocks)
                     ci.DrawRect(new Rect(floorR.position + Vector2.Scale(new Vector2(b.x, b.y), floorR.size),
                         Vector2.Scale(new Vector2(b.wide, b.tall), floorR.size)), b.c);
-                // outside the ring: the zone's colour; the ring and where it closes to
-                var ringC = c + new Vector2(s * 0.05f, s * 0.03f);
-                float ringR = s * 0.3f;
-                ci.DrawRect(floorR, new Color(0.3f, 0.45f, 0.95f, 0.22f));
-                ci.DrawCircle(ringC, ringR, new Color(0.2f, 0.21f, 0.24f, 0.55f));
+                // the ring and where it closes to
                 ci.DrawArc(ringC, ringR, 0f, Mathf.PI * 2f, 72, new Color(1f, 1f, 1f, 0.95f), 3f, true);
                 ci.DrawArc(ringC, ringR * 0.45f, 0f, Mathf.PI * 2f, 48, new Color(1f, 1f, 1f, 0.6f), 2f, true);
                 for (int i = 0; i < 4; i++)
@@ -1007,46 +1034,49 @@ namespace WolfArena.UI
                     tri[2] = p1 + FromAngle(a - 2.6f) * 9f;
                     ci.DrawColoredPolygon(tri, new Color(1f, 1f, 1f, 0.7f));
                 }
-                Callout(ci, ringC + new Vector2(-ringR * 0.2f, -ringR * 0.1f), new Vector2(r.x - 30f, r.y + r.height * 0.55f), "SAFE ZONE");
+                Callout(ci, ringC + new Vector2(-ringR * 0.66f, ringR * 0.05f), new Vector2(r.x - 30f, r.y + r.height * 0.55f), "SAFE ZONE");
                 Callout(ci, ringC + FromAngle(-0.7f) * ringR, new Vector2(r.xMax + 30f, r.y + r.height * 0.18f), "IT CLOSES IN");
                 Callout(ci, floorR.position + Vector2.Scale(floorR.size, new Vector2(0.92f, 0.92f)),
                     new Vector2(r.xMax + 30f, r.y + r.height * 0.82f), "OUTSIDE: YOU LOSE HP");
             }
 
+            /// <summary>The signs on the wall's drawing, those of the match's own buttons, and the part of its (square) picture each
+            /// one fills, in shares of it: they stand on the ground by it.</summary>
+            public static readonly (string name, Rect part) BAGS = ("v_wall", Part(10, 33, 183, 159, 192)),
+                LOW = ("stance_crouch", Part(32, 15, 224, 241, 256)), KIT = ("v_medkit", Part(21, 18, 171, 162, 192));
+
+            static Rect Part(int x0, int y0, int x1, int y1, float side) => Rect.MinMaxRect(x0 / side, y0 / side, x1 / side, y1 / side);
+
+            /// <summary>`sign` on the ground `g`, `high` px high, from `left` on, looking the other way when `turned`; where it is.</summary>
+            static Rect Stand(ICanvas2D ci, (string name, Rect part) sign, float left, float g, float high, Color col, bool turned = false)
+            {
+                Rect part = sign.part;
+                float side = high / part.height;
+                var at = new Rect(left, g - high, side * part.width, high);
+                Texture picture = HudDraw.Tex(sign.name);
+                if (picture != null)                               // (a negative width: the picture mirrored, Godot's own rule)
+                    ci.DrawTextureRect(picture, new Rect(at.x - side * (turned ? 1f - part.xMax : part.x), at.y - side * part.y, turned ? -side : side, side), col);
+                return at;
+            }
+
             static void Wall(ICanvas2D ci, Rect r)
             {
-                float g = r.y + r.height * 0.78f;
-                ci.DrawRect(new Rect(r.x + 6f, g, r.width - 12f, r.yMax - g - 6f), new Color(0.18f, 0.18f, 0.2f));
-                // the wall: a tall panel with the wave line at its head
-                var wall = new Rect(r.x + r.width * 0.52f, r.y + r.height * 0.34f, r.width * 0.06f, g - r.y - r.height * 0.34f);
-                ci.DrawRect(wall, new Color(0.35f, 0.62f, 0.95f, 0.85f));
-                ci.DrawRect(wall, new Color(0.8f, 0.9f, 1f), false, 2f);
-                UiKit.DrawHazard(ci, new Rect(wall.x, wall.y, wall.width, 10f), 6f);
-                // the fighter crouched behind it (a simple figure of ours)
-                float fx = r.x + r.width * 0.4f;
-                var col = new Color(0.92f, 0.92f, 0.94f);
-                ci.DrawCircle(new Vector2(fx, g - r.height * 0.3f), r.height * 0.045f, col);
-                quad[0] = new Vector2(fx - r.width * 0.05f, g - r.height * 0.25f);
-                quad[1] = new Vector2(fx + r.width * 0.04f, g - r.height * 0.25f);
-                quad[2] = new Vector2(fx + r.width * 0.06f, g - r.height * 0.1f);
-                quad[3] = new Vector2(fx - r.width * 0.06f, g - r.height * 0.1f);
-                ci.DrawColoredPolygon(quad, col);
-                ci.DrawRect(new Rect(fx - r.width * 0.06f, g - r.height * 0.1f, r.width * 0.12f, r.height * 0.1f), UiColor.Darkened(col, 0.25f));
-                // the medkit's cross by it
-                var mk = new Vector2(fx - r.width * 0.13f, g - r.height * 0.06f);
-                ci.DrawRect(new Rect(mk - new Vector2(14f, 14f), new Vector2(28f, 28f)), new Color(0.9f, 0.2f, 0.2f));
-                ci.DrawRect(new Rect(mk - new Vector2(3f, 10f), new Vector2(6f, 20f)), Color.white);
-                ci.DrawRect(new Rect(mk - new Vector2(10f, 3f), new Vector2(20f, 6f)), Color.white);
-                // shots from the right stopping on it
+                float g = r.y + r.height * 0.84f, tall = Mathf.Min(r.width * 0.34f, r.height * 0.5f);
+                ci.DrawRect(new Rect(r.x + 6f, g, r.width - 12f, r.yMax - g - 6f), UiKit.CARD);
+                // from the left: a medkit, the fighter low behind the wall, the wall of sand bags
+                Rect kit = Stand(ci, KIT, r.x + 18f, g, tall * 0.24f, HudDraw.HEAL_GREEN);
+                Rect low = Stand(ci, LOW, kit.xMax + 10f, g, tall * 0.66f, HudDraw.BLUE, true);
+                Rect wall = Stand(ci, BAGS, low.xMax + 6f, g, tall, UiKit.AMBER);
+                // shots from the right stop on it, one at each of its lower rows
                 for (int i = 0; i < 3; i++)
                 {
-                    float y = wall.y + wall.height * (0.25f + 0.25f * i);
-                    DashedLine(ci, new Vector2(r.xMax - 20f, y - 10f + i * 6f), new Vector2(wall.xMax + 4f, y), new Color(1f, 0.6f, 0.2f, 0.9f), 2f, 12f);
-                    ci.DrawCircle(new Vector2(wall.xMax + 2f, y), 4f, UiKit.TEXT);
+                    float y = wall.y + wall.height * (0.47f + 0.22f * i);
+                    DashedLine(ci, new Vector2(r.xMax - 16f, y - 10f + i * 6f), new Vector2(wall.xMax + 5f, y), HudDraw.ORANGE, 2.5f, 10f);
+                    ci.DrawCircle(new Vector2(wall.xMax + 3f, y), 4f, UiKit.TEXT);
                 }
-                Callout(ci, wall.position + new Vector2(wall.width * 0.5f, 4f), new Vector2(r.xMax + 30f, r.y + r.height * 0.16f), "SHIELD WALL");
-                Callout(ci, mk, new Vector2(r.x - 30f, r.y + r.height * 0.5f), "HEAL BEHIND IT");
-                Callout(ci, new Vector2(wall.xMax + 2f, wall.y + wall.height * 0.75f), new Vector2(r.xMax + 30f, r.y + r.height * 0.74f), "SHOTS STOP HERE");
+                Callout(ci, new Vector2(wall.x + wall.width * 0.7f, wall.y + 6f), new Vector2(r.xMax + 30f, r.y + r.height * 0.16f), "SHIELD WALL");
+                Callout(ci, new Vector2(kit.center.x, kit.y), new Vector2(r.x - 30f, r.y + r.height * 0.5f), "HEAL BEHIND IT");
+                Callout(ci, new Vector2(wall.xMax + 3f, wall.y + wall.height * 0.91f), new Vector2(r.xMax + 30f, r.y + r.height * 0.88f), "SHOTS STOP HERE");
             }
 
             /// The strip at the top of a match, large: the clock, a drop for each round a side needs, the won ones full.

@@ -6,7 +6,8 @@
 //   drawn in his outfit in two frames, and the others and the guns are made; the frame it goes shows all of that; never up again
 //   (a new round, a line lost later);
 // - on a slow phone the others and the guns are waited for REST_S at the most, the player's own body DRESS_S, a room that says
-//   nothing LIMIT_S;
+//   nothing LIMIT_S; in a fight (on already as the app is opened again in the middle of a round, or begun meanwhile) only his own
+//   body is;
 // - a line lost before the WELCOME: gone at once (the HUD says it); left while it is up: it stays until the scene goes, for
 //   LIMIT_S at the most; Drop (Back) takes it away for good;
 // - nothing allocated by a frame of it.
@@ -168,6 +169,7 @@ namespace WolfArena.Game.Online.Tests
         public void ASlowPhoneWaitsForTheOthersAndTheGunsOnlyALittle()
         {
             Seat();
+            room.PrepTicks = 600;                       // (a team round's PREP, 10 s: the fight is far)
             room.Dressing = s => s.OtherCount = 0;      // (the other one out of sight: his gun's files are read too, one a frame)
             double read = -1, left = -1;
             for (int i = 0; i < 60 && left < 0; i++)
@@ -182,6 +184,59 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(left, Is.EqualTo(read + OnlineCurtain.REST_S * 1000).Within(1), "the others and the guns: this long at the most");
             Assert.That(fighters.OwnReady, Is.True, "the player's own body is there");
             Assert.That(fighters.AllMade, Is.False, "(some of the guns' files are still to come)");
+        }
+
+        [Test]
+        public void AFightThatIsOnAlreadyWaitsForThePlayersOwnBodyOnly()
+        {
+            room = new LoopbackRoom(net) { PrepTicks = 1 };
+            room.Pump(now);
+            room.StartRound();
+            now += 1000;
+            room.Pump(now);
+            Assert.That(room.Phase, Is.EqualTo(MatchPhase.Fight), "(the round's fight is on before this phone is there)");
+            Seat(false);
+            room.Dressing = s => s.OtherCount = 0;      // (as on the slow phone above: the guns' files are read too, one a frame)
+            double read = -1, ready = -1, left = -1;
+            for (int i = 0; i < 60 && left < 0; i++)
+            {
+                Frame(250);
+                if (read < 0 && WordsRead())
+                    read = now;
+                if (ready < 0 && fighters.OwnReady)
+                    ready = now;
+                if (read >= 0 && curtain.Now == OnlineCover.None)
+                    left = now;
+            }
+            Assert.That(read, Is.GreaterThan(0), "the room's words read");
+            Assert.That(session.Client.View.Phase, Is.EqualTo(MatchPhase.Fight), "its ROUND says so");
+            Assert.That(ready, Is.GreaterThanOrEqualTo(read), "his own body is there");
+            Assert.That(left, Is.EqualTo(ready), "seen in that very frame: he can move and shoot");
+            Assert.That(fighters.AllMade, Is.False, "(the guns' files still to come)");
+            Assert.That(left, Is.LessThan(read + OnlineCurtain.REST_S * 1000));
+        }
+
+        [Test]
+        public void AFightThatBeginsUnderTheCoverTakesItAway()
+        {
+            Seat();                                     // (this room's PREP is over after a second)
+            room.Dressing = s => s.OtherCount = 0;
+            double read = -1, fight = -1, left = -1;
+            for (int i = 0; i < 60 && left < 0; i++)
+            {
+                Frame(250);
+                if (read < 0 && WordsRead())
+                    read = now;
+                if (fight < 0 && read >= 0 && session.Client.View.Phase == MatchPhase.Fight)
+                    fight = now;
+                if (read >= 0 && curtain.Now == OnlineCover.None)
+                    left = now;
+            }
+            Assert.That(read, Is.GreaterThan(0), "the room's words read");
+            Assert.That(fight, Is.GreaterThan(read), "the PREP seen");
+            Assert.That(left, Is.EqualTo(fight), "seen with the fight's first frame");
+            Assert.That(fighters.OwnReady, Is.True, "the player's own body is there");
+            Assert.That(fighters.AllMade, Is.False, "(the guns' files still to come)");
         }
 
         [Test]

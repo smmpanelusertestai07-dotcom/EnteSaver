@@ -105,7 +105,7 @@ namespace WolfArena.Game
         /// (ArenaLookRules.Scale3D: arena.gd's LEVEL_SCALE_3D as the viewport's float, and no more lines than the level's;
         /// GraphicsLevels.Scale3D) handed to PerfGovernor.Attach, the sun's
         /// shadows from MEDIUM up (sun.shadow_enabled = g >= 1: soft, as the map makes them), `onLevel` (the outfits' glow:
-        /// set_glow(g >= 1)), the effects (Effects.configure: lights on shots and blasts from HIGH up with VISUAL EFFECTS
+        /// set_glow(g >= 1)), the effects (Effects.configure: lights on shots and blasts on EXTREME with VISUAL EFFECTS
         /// on, half the sparks on LOW and half again with VISUAL EFFECTS off), then the map's quality (map.apply_quality:
         /// its look's level, the minor decoration, the small props' shadows). The environment's glow (glow_enabled from
         /// MEDIUM up) follows the look's level (MapLook.SetLevel, drawn by GlowPass), and a far body's LOD bias
@@ -119,7 +119,8 @@ namespace WolfArena.Game
                 Unwatch();
                 return;
             }
-            int g = (int)GV.Int(Arena.Setting("graphics"));
+            // (EXTREME on a phone that does not hold it is HIGH in everything below)
+            int g = ThisPhone.Draws((int)GV.Int(Arena.Setting("graphics")));
             always?.Invoke();
             bool effects = GV.Truthy(Arena.Setting("visual_effects"));
             if (on.HasValue && on.Value.level == g && on.Value.effects == effects)
@@ -129,6 +130,7 @@ namespace WolfArena.Game
             int level = ArenaLookRules.Level(g);
             // first: the level's URP asset (its MSAA) draws the match, and the switch undoes nothing set below
             QualitySettings.SetQualityLevel(level, true);
+            ShaderWarmup.Made(level);                           // (from here on the match itself draws with its programs)
             GraphicsLevels.SunShadowMap = ArenaLookRules.SunShadowMap(level, ThisPhone.HoldsTheBigShadow());
             if (float.IsNaN(scaleBefore))
                 scaleBefore = GraphicsLevels.Scale3D;

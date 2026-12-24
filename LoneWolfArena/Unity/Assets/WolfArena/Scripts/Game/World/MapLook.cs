@@ -51,10 +51,11 @@ namespace WolfArena.Game.World
         public static readonly Vector3 BACKGROUND_COLOR = new Vector3(0.6f, 0.62f, 0.65f);
         /// "Ambient from a neutral "indoor" sky: bright from above and the sides (windows, walls), darker from below, so
         /// shapes read even where the sun does not reach." (sRGB, as the sky's shader code sees them)
-        public static readonly Vector3 SKY_TOP_COLOR = new Vector3(0.78f, 0.8f, 0.84f);
-        public static readonly Vector3 SKY_HORIZON_COLOR = new Vector3(0.9f, 0.89f, 0.86f);
-        public static readonly Vector3 GROUND_HORIZON_COLOR = new Vector3(0.62f, 0.6f, 0.57f);
-        public static readonly Vector3 GROUND_BOTTOM_COLOR = new Vector3(0.5f, 0.49f, 0.47f);
+        /// (these and every other colour, distance and strength of the look that is not a const: the current map's row, MapStyle)
+        public static Vector3 SKY_TOP_COLOR => Rgb(MapStyle.Current.SkyTop);
+        public static Vector3 SKY_HORIZON_COLOR => Rgb(MapStyle.Current.SkyHorizon);
+        public static Vector3 GROUND_HORIZON_COLOR => Rgb(MapStyle.Current.GroundHorizon);
+        public static Vector3 GROUND_BOTTOM_COLOR => Rgb(MapStyle.Current.GroundBottom);
         public const float SKY_CURVE = 0.15f;           // ProceduralSkyMaterial defaults: sky_curve, ground_curve
         public const float GROUND_CURVE = 0.02f;
         public const float SKY_ENERGY = 1f;             // energy_multiplier x sky_energy_multiplier (defaults)
@@ -67,22 +68,25 @@ namespace WolfArena.Game.World
         public static float ADJUSTMENT_SATURATION => MapStyle.Current.Saturation;
         public const float GLOW_INTENSITY = 0.55f;      // drawn by GlowPass (above)
         public const float GLOW_HDR_THRESHOLD = 1.05f;
-        /// "light indoor haze on long views only: it starts beyond 38 m, so the top-down minimap render (camera 30 m above
-        /// the floor) stays crisp" (FOG_MODE_DEPTH; fog_sky_affect 0, the fog's other values Godot's defaults).
-        public static readonly Vector3 FOG_LIGHT_COLOR = new Vector3(0.78f, 0.8f, 0.83f);
+        /// The haze (FOG_MODE_DEPTH; fog_sky_affect 0, the fog's other values Godot's defaults). Godot's begins beyond 38 m, "so
+        /// the top-down minimap render (camera 30 m above the floor) stays crisp"; here the shaders leave it out of such a
+        /// picture (WorldLook.hlsl WorldFogAmount), and a row can begin it where it looks right.
+        public static Vector3 FOG_LIGHT_COLOR => Rgb(MapStyle.Current.Haze);
         public const float FOG_LIGHT_ENERGY = 1f;
-        public const float FOG_DENSITY = 0.35f;
-        public const float FOG_DEPTH_BEGIN = 38f;
-        public const float FOG_DEPTH_END = 75f;
+        public static float FOG_DENSITY => MapStyle.Current.HazeMost;
+        public static float FOG_DEPTH_BEGIN => MapStyle.Current.HazeBegin;
+        public static float FOG_DEPTH_END => MapStyle.Current.HazeEnd;
         public const float FOG_DEPTH_CURVE = 1f;
 
-        // ---- the ambient light (linear), Goldens/World/make_look_fit.py's fit of Godot's frames: at n.y = 0, then the
-        // n.y and n.y^2 terms below the horizon and above it
-        public static readonly Vector3 AMBIENT_HORIZON = new Vector3(0.387851f, 0.387491f, 0.385639f);
-        public static readonly Vector3 AMBIENT_BELOW_1 = new Vector3(0.223211f, 0.235972f, 0.268785f);
-        public static readonly Vector3 AMBIENT_BELOW_2 = new Vector3(0.077678f, 0.079719f, 0.094917f);
-        public static readonly Vector3 AMBIENT_ABOVE_1 = new Vector3(0.212624f, 0.227292f, 0.263314f);
-        public static readonly Vector3 AMBIENT_ABOVE_2 = new Vector3(-0.100257f, -0.097495f, -0.099680f);
+        // ---- the ambient light (linear), the row's (SkyLight): at n.y = 0, then the n.y and n.y^2 terms below the horizon
+        // and above it
+        public static Vector3 AMBIENT_HORIZON => MapStyle.Current.Sky.Side;
+        public static Vector3 AMBIENT_BELOW_1 => MapStyle.Current.Sky.Below1;
+        public static Vector3 AMBIENT_BELOW_2 => MapStyle.Current.Sky.Below2;
+        public static Vector3 AMBIENT_ABOVE_1 => MapStyle.Current.Sky.Above1;
+        public static Vector3 AMBIENT_ABOVE_2 => MapStyle.Current.Sky.Above2;
+
+        static Vector3 Rgb(Color c) => new Vector3(c.r, c.g, c.b);
 
         // ---- the global shader values (WorldLook.hlsl, WorldLighting.hlsl)
         public static readonly int LookOnId = Shader.PropertyToID("_WorldLookOn");
@@ -96,6 +100,8 @@ namespace WolfArena.Game.World
         public static readonly int AmbientAboveId = Shader.PropertyToID("_WorldAmbientAbove");
         public static readonly int AmbientAbove2Id = Shader.PropertyToID("_WorldAmbientAbove2");
         public static readonly int PassesId = Shader.PropertyToID("_WorldPasses");
+        public static readonly int LowId = Shader.PropertyToID("_WorldLow");
+        public static readonly int SlantMipId = Shader.PropertyToID("_WorldSlantMip");
         public static readonly int FillSpecularId = Shader.PropertyToID("_WorldFillSpecular");
 
         /// The decals' alpha curve (WorldMap.shader _AlphaCurve: alpha' = 1 - (1 - alpha)^curve): the decals are black
@@ -105,8 +111,20 @@ namespace WolfArena.Game.World
         /// the alpha as it is).
         public const float DECAL_ALPHA_CURVE = 2.2f;
 
+        /// How many mip levels finer the floor's picture (MapMaterialDef.Slanted) is read on each graphics level. HIGH and EXTREME
+        /// have the Godot game's slant filter (four samples); LOW and MEDIUM have none (ProjectSetup), and a GPU then picks the
+        /// level by the floor's far side, where one pixel covers many times what it covers across: a grey blur after a few metres.
+        /// Three quarters of a level finer shows half as much again of the picture, for no sample more and no memory, and is
+        /// still no finer than a pixel is wide from three metres on, so it does not flicker.
+        public static readonly float[] SLANT_MIP = { -0.75f, -0.75f, 0f, 0f };
+
         /// The graphics level the look draws (SetLevel; MapBuilder.ApplyQuality). HIGH until one is set.
         public static int Level { get; private set; } = 2;
+
+        /// The samples a pixel that a match at that level has on this phone (ThisPhone.Samples), asked as the level is set: whoever
+        /// needs them in a frame has them from here.
+        public static int Samples => samples > 0 ? samples : samples = ThisPhone.Samples(Level);
+        static int samples;
 
         static int users;
         /// The row of values the look was last written with (Apply: a map with another row writes its own).
@@ -185,6 +203,36 @@ namespace WolfArena.Game.World
         static float Tone(float e, float white) =>
             LinearToSrgb(Mathf.Max(Filmic(SrgbToLinear(Mathf.Max(e, 0f))) * white * ADJUSTMENT_BRIGHTNESS, 0f));
 
+        /// LOW's short way (WorldLook.hlsl WorldOutputLow, its twin): the frame's colour (sRGB 0..1) for a linear scene colour
+        /// after its fog, as Post(Buffer) gives it where the buffer clips at 1.0, by one fraction in the light's square root
+        /// for the encoding, the tone map and the encoding again (exposure 1, white 6).
+        public static Vector3 LowDisplay(Vector3 linear)
+        {
+            // (the contrast and the saturation in one step: Contrast and Saturate, multiplied out)
+            float saturation = ADJUSTMENT_SATURATION;
+            var c = new Vector3(LowTone(linear.x), LowTone(linear.y), LowTone(linear.z));
+            float grey = (c.x + c.y + c.z) * (ADJUSTMENT_CONTRAST * (1f - saturation) / 3f) + (0.5f - 0.5f * ADJUSTMENT_CONTRAST);
+            c = c * (ADJUSTMENT_CONTRAST * saturation) + Vector3.one * grey;
+            return new Vector3(Mathf.Clamp01(c.x), Mathf.Clamp01(c.y), Mathf.Clamp01(c.z));
+        }
+
+        static float LowTone(float v)
+        {
+            float s = Mathf.Sqrt(Mathf.Clamp01(v));
+            return Mathf.Max(s * (0.56829f * s + 1.49097f) - 0.07398f, 0f) / (s * (0.94658f * s + 0.43932f) + 1f);
+        }
+
+        /// The way back in WorldOutputLow: the linear value the sRGB target makes the display value of again.
+        public static float LowLinear(float c) =>
+            c * (c * (c * (c * (c * 0.75071f - 1.77757f) + 1.76922f) + 0.19499f) + 0.06643f);
+
+        /// WorldLook.hlsl WorldTexelSrgb's twin: a texture's sRGB value from the linear one its sampler gives.
+        public static float TexelSrgb(float linear)
+        {
+            float s = Mathf.Sqrt(linear);
+            return s * (s * (s * 74.882f + 20.5001f) - 0.0527f) / (s * (s * 84.3097f + 9.7737f) + 1f);
+        }
+
         /// arena.gd apply_graphics: the sun casts shadows from MEDIUM up, and a directional light that casts shadows is
         /// drawn in an additive pass of its own.
         public static bool SunHasItsOwnPass(int level) => level >= 1;
@@ -231,11 +279,15 @@ namespace WolfArena.Game.World
         /// A linear colour seen `distance` metres away, fogged.
         public static Vector3 Fog(Vector3 color, float distance) => Vector3.Lerp(color, FogColor, FogAmount(distance));
 
-        /// The environment's ambient light (linear) on a surface whose unit normal has the height `ny`.
-        public static Vector3 Ambient(float ny)
+        /// How many times as strong the sky's light is at a graphics level: the row's SkyLow on LOW, where the sun has no pass
+        /// of its own to brighten the picture, else 1.
+        public static float SkyStrength(int level) => SunHasItsOwnPass(level) ? 1f : MapStyle.Current.SkyLow;
+
+        /// The environment's ambient light (linear) on a surface whose unit normal has the height `ny`, at a graphics level.
+        public static Vector3 Ambient(float ny, int level = 2)
         {
             Vector3 slope = ny < 0f ? AMBIENT_BELOW_1 + AMBIENT_BELOW_2 * ny : AMBIENT_ABOVE_1 + AMBIENT_ABOVE_2 * ny;
-            Vector3 a = AMBIENT_HORIZON + slope * ny;
+            Vector3 a = (AMBIENT_HORIZON + slope * ny) * SkyStrength(level);
             return new Vector3(Mathf.Max(a.x, 0f), Mathf.Max(a.y, 0f), Mathf.Max(a.z, 0f));
         }
 
@@ -271,7 +323,10 @@ namespace WolfArena.Game.World
             if (users++ == 0)
                 TurnOn();
             else if (lobbyDrew || !ReferenceEquals(written, MapStyle.Current))
+            {
+                PaintSky();
                 WriteGlobals();
+            }
             BindScene();
         }
 
@@ -279,6 +334,11 @@ namespace WolfArena.Game.World
         {
             WriteGlobals();
             skyMaterial = new Material(SkyShader) { name = "WorldSky" };
+            PaintSky();
+        }
+
+        static void PaintSky()
+        {
             skyMaterial.SetVector("_SkyTop", SKY_TOP_COLOR);
             skyMaterial.SetVector("_SkyHorizon", SKY_HORIZON_COLOR);
             skyMaterial.SetVector("_GroundHorizon", GROUND_HORIZON_COLOR);
@@ -297,11 +357,7 @@ namespace WolfArena.Game.World
                 FOG_DEPTH_CURVE, FOG_DENSITY));
             Shader.SetGlobalVector(ToneId, new Vector4(TONEMAP_EXPOSURE, 1f / Filmic(TONEMAP_WHITE), ADJUSTMENT_BRIGHTNESS, 0f));
             Shader.SetGlobalVector(AdjustId, new Vector4(ADJUSTMENT_CONTRAST, ADJUSTMENT_SATURATION, 0f, 0f));
-            Shader.SetGlobalVector(AmbientHorizonId, AMBIENT_HORIZON);
-            Shader.SetGlobalVector(AmbientBelowId, AMBIENT_BELOW_1);
-            Shader.SetGlobalVector(AmbientBelow2Id, AMBIENT_BELOW_2);
-            Shader.SetGlobalVector(AmbientAboveId, AMBIENT_ABOVE_1);
-            Shader.SetGlobalVector(AmbientAbove2Id, AMBIENT_ABOVE_2);
+            WorldShort.WriteTone(WorldShort.HALL, WorldShort.HALL_F, ADJUSTMENT_SATURATION);
             Shader.SetGlobalFloat(LookOnId, 1f);
             Shader.SetGlobalVector(LobbyLook.OwnLightId, Vector4.zero);
             if (fillSpecular >= 0f)
@@ -326,11 +382,13 @@ namespace WolfArena.Game.World
             RenderSettings.fog = false;
         }
 
-        /// The graphics level 0..3 (LOW..EXTREME) the look draws: the sun's own pass from MEDIUM up, the clip at 1.0 on
-        /// LOW (MapBuilder.ApplyQuality calls it with the level arena.gd's apply_graphics gets).
+        /// The graphics level 0..3 (LOW..EXTREME) the look draws: the sun's own pass from MEDIUM up, the clip at 1.0 and the
+        /// row's own strength of the sky's light on LOW (MapBuilder.ApplyQuality calls it with the level arena.gd's
+        /// apply_graphics gets).
         public static void SetLevel(int level)
         {
             Level = Mathf.Clamp(level, 0, 3);
+            samples = ThisPhone.Samples(Level);
             if (!LobbyDraws)                // [sp-lineup] the lobby's look draws its own (LobbyLook.SetLevel)
                 SetPasses();
         }
@@ -351,6 +409,13 @@ namespace WolfArena.Game.World
         internal static void LobbyTurnedOn()
         {
             lobbyOver = true;
+            LobbyWrites();
+        }
+
+        /// The lobby's look draws: its own values (its tone is another: never the short way).
+        static void LobbyWrites()
+        {
+            Shader.SetGlobalFloat(LowId, 0f);
             LobbyLook.Write();
         }
 
@@ -375,8 +440,19 @@ namespace WolfArena.Game.World
             Shader.SetGlobalVector(LobbyLook.OwnLightId, Vector4.zero); // [sp-lineup]
         }
 
-        static void SetPasses() => Shader.SetGlobalVector(PassesId,
-            new Vector4(SunHasItsOwnPass(Level) ? 1f : 0f, BufferClips(Level) ? 1f : 0f, 0f, 0f));
+        /// What of the look follows the level.
+        static void SetPasses()
+        {
+            Shader.SetGlobalVector(PassesId, new Vector4(SunHasItsOwnPass(Level) ? 1f : 0f, BufferClips(Level) ? 1f : 0f, 0f, 0f));
+            Shader.SetGlobalFloat(LowId, !SunHasItsOwnPass(Level) && BufferClips(Level) ? 1f : 0f);
+            Shader.SetGlobalFloat(SlantMipId, SLANT_MIP[Level]);
+            float sky = SkyStrength(Level);
+            Shader.SetGlobalVector(AmbientHorizonId, AMBIENT_HORIZON * sky);
+            Shader.SetGlobalVector(AmbientBelowId, AMBIENT_BELOW_1 * sky);
+            Shader.SetGlobalVector(AmbientBelow2Id, AMBIENT_BELOW_2 * sky);
+            Shader.SetGlobalVector(AmbientAboveId, AMBIENT_ABOVE_1 * sky);
+            Shader.SetGlobalVector(AmbientAbove2Id, AMBIENT_ABOVE_2 * sky);
+        }
 
         /// Undoes one Apply (MapBuilder.Dispose); the last one turns the look off and gives the scene BindScene last changed
         /// its own skybox and fog back, while it is still the active one (RenderSettings are the active scene's): a map
@@ -390,7 +466,7 @@ namespace WolfArena.Game.World
             if (LobbyLook.IsOn)
             {
                 if (!lobbyOver)
-                    LobbyLook.Write();
+                    LobbyWrites();
                 lobbyOver = false;
             }
             else

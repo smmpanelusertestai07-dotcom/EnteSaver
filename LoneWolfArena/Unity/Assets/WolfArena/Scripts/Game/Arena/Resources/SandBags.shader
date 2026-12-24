@@ -33,11 +33,11 @@ Shader "WolfArena/Sand Bags"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
-            float4 _Paint;
-            float4 _Sand;
+            half4 _Paint;
+            half4 _Sand;
             float4 _AmbientSky;
             float4 _AmbientGround;
-            float _Flash;
+            half _Flash;
             float _Fade;
             float _Damage;
         CBUFFER_END
@@ -84,6 +84,8 @@ Shader "WolfArena/Sand Bags"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            // a graphics level's short program, as the map's (WorldMap.shader)
+            #pragma multi_compile _ _WORLD_LOW _WORLD_MEDIUM _WORLD_HIGH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/WolfArena/Shaders/WorldLighting.hlsl"
 
@@ -103,6 +105,7 @@ Shader "WolfArena/Sand Bags"
                 float3 positionWS : TEXCOORD0;
                 half3 normalWS : TEXCOORD1;
                 float4 uv : TEXCOORD2;          // the picture's, then metres along the wall and up it
+                WORLD_SHORT_PLACES(3, 4, 5, 6)
             };
 
             Varyings Vert(Attributes input)
@@ -115,6 +118,7 @@ Shader "WolfArena/Sand Bags"
                 output.positionWS = position.positionWS;
                 output.normalWS = TransformObjectToWorldNormal(normalOS);
                 output.uv = float4(input.uv, input.uv.x * 1.24, input.positionOS.y);
+                WORLD_SHORT_PLACES_OUT(output)
                 return output;
             }
 
@@ -138,23 +142,33 @@ Shader "WolfArena/Sand Bags"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                float3 colour = LinearToSRGB(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy).rgb) * _Paint.rgb;
-                float running = Running();
+                half3 colour = WorldTexelSrgb(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy).rgb) * _Paint.rgb;
+                half up = (half)input.uv.w;
                 // the lowest bags lie in the shade of those above them (the wall throws no shadow on the floor: without this it
                 // seems to float over it)
-                colour *= lerp(0.5, 1.0, smoothstep(0.0, 0.2, input.uv.w));
-                // the sand at the foot, the streams, and the dust of a hit
-                float sand = max(saturate(1.4 - input.uv.w * 9.0) * running, 0.85 * Streams(input.uv.zw, running));
-                colour = lerp(colour, _Sand.rgb * 0.88, sand);
-                colour = lerp(colour, _Sand.rgb, 0.45 * _Flash);
+                colour *= lerp(half(0.5), half(1.0), smoothstep(half(0.0), half(0.2), up));
+                // the sand at the foot and the streams, on a wall that has less than half of its strength left; the dust of a hit
+                float running = Running();
+                UNITY_BRANCH
+                if (running > 0.0)
+                {
+                    half sand = max(saturate(half(1.4) - up * half(9.0)) * (half)running, half(0.85) * Streams(input.uv.zw, running));
+                    colour = lerp(colour, _Sand.rgb * half(0.88), sand);
+                }
+                colour = lerp(colour, _Sand.rgb, half(0.45) * _Flash);
 
                 half3 albedo = (half3)WorldSrgbToLinear(colour);
                 half3 normalWS = normalize(input.normalWS);
+                WORLD_SHORT_PLACES_IN(input, 1.0, 1.0)
                 half3 sunLight;
                 half3 light = WorldLit(albedo, 1.0h, 0.0h, 0.25h, 0.95h, normalWS, input.positionWS, 1.0h, 1.0h, sunLight);
-                if (_WorldLookOn < 0.5)
+#if defined(WORLD_SHORT)
+                return half4(WorldShortOut(light, sunLight, WorldHaze), 1.0h);
+#else
+                if (_WorldLookOn < 0.5)            // (a short program draws a map's look alone)
                     light += (half3)lerp(_AmbientGround.rgb, _AmbientSky.rgb, normalWS.y * 0.5 + 0.5) * albedo;
                 return half4(WorldOutputLit(light, sunLight, input.positionWS), 1.0h);
+#endif
             }
             ENDHLSL
         }

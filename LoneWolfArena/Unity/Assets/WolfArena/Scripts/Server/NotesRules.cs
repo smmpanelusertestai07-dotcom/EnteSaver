@@ -193,8 +193,8 @@ namespace WolfArena.Server
 
         // ------------------------------------------------------------------ what the two parts share
 
-        /// A part the owner switched off (404 "off").
-        internal static bool IsOff(string err, int code) => code == 404 && err == "off";
+        /// A part the owner switched off (404 "off"), or that this server does not have yet (404 "route": it is older).
+        internal static bool IsOff(string err, int code) => code == 404 && (err == "off" || err == "route");
 
         /// Why a list could not be loaded, in the page's words: no answer at all (`noInternet`), the free plan's day cap, the
         /// server being worked on, a blocked account, or anything else (`failed`).

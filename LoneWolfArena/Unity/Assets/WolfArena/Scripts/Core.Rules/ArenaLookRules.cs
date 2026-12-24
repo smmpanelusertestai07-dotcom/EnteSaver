@@ -75,9 +75,9 @@ namespace WolfArena.Core.Rules
         public static SoftFilter SunShadowFilter(int g, bool big) => big ? SunSoftFilter(g) : SoftFilter.SoftLow;
 
         /// <summary>Unity's own (Tools/ported_from/world.txt): the most lamps besides the sun that light one object in a match, each
-        /// worked out for every pixel of it. The sky's fill light is always one; from HIGH up the lamps of the shots and the
-        /// blasts come to it, the brightest first.</summary>
-        public static int Lamps(int g) => 1 + Level(g);
+        /// worked out for every pixel of it. The sky's fill light is always one; on EXTREME alone three lamps of shots and blasts
+        /// come to it, the brightest first.</summary>
+        public static int Lamps(int g) => Level(g) >= 3 ? 4 : 1;
 
         /// <summary>env.environment.glow_enabled = g >= 1.</summary>
         public static bool Glow(int g) => Level(g) >= 1;

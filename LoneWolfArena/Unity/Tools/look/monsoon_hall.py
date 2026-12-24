@@ -6,7 +6,14 @@
 #           camera (Screens/Results/HeroView.cs), so that he stands on its floor
 #   yard    the card behind the lobby's stage (Resources/Art/UI/lobby_skyline.png, 2048, 20), seen by the lobby's camera; its
 #           upper edge and its sides fade into the stage's own sky
+#   key     the game's one large picture, behind the boot page, the loading page and the log-in (Resources/Art/UI/keyart_clean.jpg,
+#           1920, 20): the same hall from deeper inside, a player on its wet floor looking out into the light. He stands between the
+#           words at the lower left and what the loading page teaches; the upper right is the dark roof under the logo
+#   duel    two players facing each other in that hall, the picture of the 1 VS 1 (Resources/Art/Look/duel.jpg, 1600, 20; and
+#           640 wide as Resources/Art/UI/mode_lonewolf.jpg)
+import json
 import math
+import os
 import random
 import sys
 
@@ -16,6 +23,7 @@ import numpy as np
 args = sys.argv[sys.argv.index("--") + 1:]
 view, out, width, samples = args[0], args[1], int(args[2]), int(args[3])
 random.seed(7)
+GAME = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -393,7 +401,8 @@ def hall():
         while y < OPEN + 0.6:
             y1 = min(y + (0.95 if i % 5 == 3 else 1.9), OPEN + 0.7)
             a, b, c = (s * (W + 0.6), y, EAVE + 0.14), (s * (W + 0.6), y1, EAVE + 0.14), (0, y, RIDGE + 0.24)
-            sheet("Sheet", a, b, c, light if i % 5 == 3 else roof)
+            clear = i % 5 == 3 and not (view == "key" and s > 0)        # (the logo stands over the right side of the key picture's roof)
+            sheet("Sheet", a, b, c, light if clear else roof)
             y, i = y1, i + 1
     # the closed gable over the opening
     for k in range(16):
@@ -459,6 +468,16 @@ def goods():
     drum(5.85, 8.1, brick)
     drum(5.95, 7.35, teal)
     crate(6.6, 8.9, 0, 1.0, -14)
+    if view == "duel":                          # along the wall behind the second player
+        crate(6.5, -0.4, 0, 1.05, 4)
+        crate(6.45, 0.95, 0, 1.05, -6)
+        crate(6.5, 0.2, 1.05, 0.8, 17)
+        drum(6.6, 2.1, teal)
+        for k, (x, y) in enumerate(((2.6, 2.4), (3.4, 2.15), (4.2, 1.9))):      # and a low row of sacks between the two
+            sack(x, y, 0.0, -17)
+            sack(x + 0.02, y, 0.24, -14)
+            if k < 2:
+                sack(x + 0.4, y - 0.12, 0.48, -18)
     # a stack of pallets
     for k in range(5):
         for j in range(5):
@@ -638,10 +657,58 @@ def outside():
         box("Post", (x, 38, 0.6), (0.7, 0.7, 2.6), wall, bevel=0.05)
 
 
+# ------------------------------------------------------------------ the player, seen from behind (the game's own model, pose and gun)
+def player(x, y, yaw, second, outfit="desert"):
+    from mathutils import Matrix, Vector
+    here = os.path.join(GAME, "assets", "character")
+    gun = os.path.join(GAME, "Unity", "Assets", "WolfArena", "Resources", "Art", "weapons", "weapon_ar.glb")
+    with open(os.path.join(here, "manifest.json"), encoding="utf-8") as f:
+        wear = next(b for b in json.load(f)["bundles"] if b["id"] == outfit)
+    before = set(scene.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(here, "character.glb"))
+    new = [o for o in scene.objects if o not in before]
+    rig = next(o for o in new if o.type == "ARMATURE")
+    for ob in new:
+        part = ob.name.split(".")[0]
+        if ob.type == "MESH" and (part in wear.get("hide", []) or part.startswith("Outfit_") and part not in wear["meshes"]):
+            bpy.data.objects.remove(ob, do_unlink=True)
+    moves = rig.animation_data
+    for t in list(moves.nla_tracks):
+        moves.nla_tracks.remove(t)
+    act = next(a for a in bpy.data.actions if a.name.split(".")[0].replace("_Armature", "") == "idle")
+    moves.action = act
+    moves.action_slot = act.slots[0]
+    scene.frame_set(int(round(second * scene.render.fps)))
+    rig.rotation_mode = "XYZ"
+    rig.location = (x, y, 0.0)
+    rig.rotation_euler = (0.0, 0.0, math.radians(180.0 - yaw))      # (the model looks at the viewer; yaw: to the right of straight ahead)
+    bpy.context.view_layer.update()
+
+    def bone(name):
+        return rig.matrix_world @ rig.pose.bones[name].head
+
+    hand, fore = bone("hand_r"), bone("lowerarm_r")
+    grip = hand + (hand - fore).normalized() * 0.055                # (CharacterModel.GunPose)
+    other = (bone("hand_l") + bone("middle_01_l")) * 0.5
+    before = set(scene.objects)
+    bpy.ops.import_scene.gltf(filepath=gun)
+    parts = [o for o in scene.objects if o not in before]
+    body = next(o for o in parts if o.type == "MESH")
+    ahead = other - grip
+    ahead.z *= 0.5
+    ahead.normalize()
+    side = ahead.cross(Vector((0, 0, 1))).normalized()
+    up = side.cross(ahead)
+    body.matrix_world = Matrix.Translation(grip) @ Matrix((side, ahead, up)).transposed().to_4x4()
+    for ob in parts:
+        if ob.type != "MESH":
+            ob.hide_render = True
+
+
 def lights():
     s = bpy.data.lights.new("Sun", "SUN")
     s.color = (1.0, 0.72, 0.44)
-    s.energy = 5.2
+    s.energy = 5.2 if view in ("result", "yard") else 6.4
     s.angle = math.radians(2.6)
     ob = bpy.data.objects.new("Sun", s)
     scene.collection.objects.link(ob)
@@ -656,7 +723,7 @@ def lights():
     a.shape = "RECTANGLE"
     a.size, a.size_y = 14, 5
     a.color = (0.62, 0.80, 0.84)
-    a.energy = 620
+    a.energy = {"key": 420, "duel": 460}.get(view, 620)
     ob = bpy.data.objects.new("Shade", a)
     ob.location = (0, -12, 3.2)
     ob.rotation_euler = (math.radians(82), 0, 0)
@@ -690,6 +757,16 @@ def camera():
         ob.location = (0.0, -3.18, 0.95)
         ob.rotation_euler = (math.radians(90), 0, 0)
         return 2048 / 384
+    if view == "key":
+        c.lens = 28.0
+        ob.location = (-0.98, -8.4, 1.12)
+        ob.rotation_euler = (math.radians(90.2), 0, math.radians(-3.0))
+        return 16 / 9
+    if view == "duel":
+        c.lens = 30.0
+        ob.location = (-5.9, -8.0, 1.2)
+        ob.rotation_euler = (math.radians(90.0), 0, math.radians(-40.0))
+        return 16 / 9
     raise SystemExit("no view " + view)
 
 
@@ -698,6 +775,11 @@ if view != "yard":
     hall()
     goods()
 outside()
+if view == "key":
+    player(-1.62, -4.55, 42.0, 0.6)
+if view == "duel":                      # across the camera's way, 3.8 m apart, both turned to it a little
+    player(-4.02, -2.80, 142.0, 0.6, "default")
+    player(-1.10, -5.24, 298.0, 1.1, "desert")
 lights()
 aspect = camera()
 r = scene.render

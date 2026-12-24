@@ -2,6 +2,7 @@ using System;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Save;
 using Object = UnityEngine.Object;
@@ -10,9 +11,10 @@ namespace WolfArena.Game.Tests
 {
     /// <summary>
     /// The look (unity/arena STEP 1e) against Goldens/Arena/camera.json, Godot's own player.gd at the pin: LOOK.curve
-    /// and look_travel(); the sensitivity settings (game.gd's a new install has, which Godot's run used; the sight's own
-    /// while aiming, through its zoom); look strokes through add_look, the look area's and FIRE's, the aim after every
-    /// move on a view 1280 px high (the headless window's); the free look (the eye button) turning the camera, not the
+    /// and look_travel() (the old look's, Feel.OldLook); the sensitivity settings (game.gd's a new install has, which Godot's
+    /// run used; the sight's own while aiming, through its zoom); look strokes through add_look, the look area's and FIRE's: the
+    /// game's own (LookTurn), and Godot's with the old look, the aim after every move on a view 1280 px high (the headless
+    /// window's); the free look (the eye button) turning the camera, not the
     /// aim, and easing back once let go; a jump's free look in run mode TAP or DRAG; a registered GameState's
     /// sensitivities turning the look (a saved Sensitivity).
     /// </summary>
@@ -53,18 +55,19 @@ namespace WolfArena.Game.Tests
             Object.DestroyImmediate(parent);
             Object.DestroyImmediate(camera.gameObject);
             Services.Reset();
+            Feel.All(false);
         }
 
         [Test]
         public void LooksCurveAndItsTravelArePlayerGds()
         {
             var curve = Golden.List(Golden.Obj(golden["LOOK"])["curve"]);
-            Assert.That(Player.LookCurvePoints, Is.EqualTo(curve.Count));
+            Assert.That(LookTurn.CurveOldPoints, Is.EqualTo(curve.Count));
             for (int i = 0; i < curve.Count; i++)
             {
                 var point = Golden.List(curve[i]);
-                Assert.That(Player.LookCurveDistance(i), Is.EqualTo((double)point[0]), "LOOK.curve point " + i);
-                Assert.That(Player.LookCurveRate(i), Is.EqualTo((double)point[1]), "LOOK.curve point " + i);
+                Assert.That(LookTurn.CurveOldDistance(i), Is.EqualTo((double)point[0]), "LOOK.curve point " + i);
+                Assert.That(LookTurn.CurveOldRate(i), Is.EqualTo((double)point[1]), "LOOK.curve point " + i);
             }
             foreach (var sample in Golden.List(golden["look_travel"]))
             {
@@ -132,17 +135,49 @@ namespace WolfArena.Game.Tests
             for (int frame = 0; frame < 150; frame++)
                 player.Draw(1f, Dt);
             Assert.That(player.Rig.Fov, Is.EqualTo(50f).Within(1e-4f), "the view zoomed to the gun's ads_fov");
-            double zoom = Math.Tan(player.Rig.Fov * Math.PI / 360.0) / Math.Tan(PlayerCamera.FOV_HIP * Math.PI / 360.0);
+            double zoom = Math.Tan(player.Rig.Fov * Math.PI / 360.0) / Math.Tan(PlayerCamera.HipFov * Math.PI / 360.0);
             Assert.That(player.LookDegPerPx(viewHeight), Is.EqualTo(perScreen * Player.SensGain(85.0) * zoom).Within(1e-9),
                 "iron sights: Red Dot's (85), slowed by the zoom");
             player.Sight = "sniper";
             Assert.That(player.LookDegPerPx(viewHeight), Is.EqualTo(perScreen * Player.SensGain(75.0) * zoom).Within(1e-9),
                 "through the sniper scope: Sniper's (75)");
+            player.Sight = "2x";
+            double gain = Player.SensGain(Player.Setting("sens_2x", 0.0));
+            Assert.That(player.LookDegPerPx(viewHeight), Is.EqualTo(perScreen * gain * zoom * LookTurn.SIGHT_2X).Within(1e-9),
+                "through the 2x: finer than its zoom alone");
+            Feel.OldLook = true;
+            Assert.That(player.LookDegPerPx(viewHeight), Is.EqualTo(perScreen * gain * zoom).Within(1e-9), "the old look: the zoom alone");
+        }
+
+        [Test]
+        public void ADragTurnsByWhereTheFingerIsFromWhereItWentDown()
+        {
+            double full = Player.LookDegPerPx(viewHeight, Player.SENS_GENERAL_DEFAULT) * viewHeight * Math.PI / 180.0;
+            foreach (bool fire in new[] { false, true })
+            {
+                // in one piece, in twenty, and out and back
+                player.ResetForRound(Vector3.zero, 0f);
+                player.LookBegin(fire, false);
+                player.AddLook(new Vector2(0.2f * viewHeight, -0.1f * viewHeight), fire, viewHeight);
+                Assert.That(player.AimYaw, Is.EqualTo(-LookTurn.Side(0.2) * full).Within(1e-6));
+                Assert.That(player.AimPitch, Is.EqualTo(LookTurn.Height(0.1) * full).Within(1e-6));
+                for (int i = 0; i < 20; i++)
+                    player.AddLook(new Vector2(0.01f * viewHeight, 0f), fire, viewHeight);
+                Assert.That(player.AimYaw, Is.EqualTo(-LookTurn.Side(0.4) * full).Within(1e-5));
+                player.AddLook(new Vector2(-0.4f * viewHeight, 0.1f * viewHeight), fire, viewHeight);
+                Assert.That(player.AimYaw, Is.EqualTo(0.0).Within(1e-5), "back where the finger went down");
+                Assert.That(player.AimPitch, Is.EqualTo(0.0).Within(1e-6));
+                // a thumb that settles turns nothing; the next finger starts afresh
+                player.LookBegin(fire, false);
+                player.AddLook(new Vector2(0.01f * viewHeight, 0.01f * viewHeight), fire, viewHeight);
+                Assert.That(player.AimYaw, Is.EqualTo(0.0).Within(1e-5));
+            }
         }
 
         [TestCaseSource(nameof(Strokes))]
         public void EachStrokeTurnsTheAimAsGodotsDid(string name)
         {
+            Feel.OldLook = true;
             var stroke = Golden.Named(golden["look_strokes"], name);
             bool fire = (bool)stroke["from_fire"];
             player.ResetForRound(Vector3.zero, Golden.D(stroke["yaw"]));
@@ -220,15 +255,12 @@ namespace WolfArena.Game.Tests
             Jump();
             Assert.That(player.AirLookAllowed(), Is.True);
             player.LookBegin();
-            var rel = new Vector2(100f, -40f);
-            player.AddLook(rel, false, viewHeight);
-            double d = (rel / viewHeight).magnitude;
-            double rate = Player.LookTravel(d) / d;
-            double degPerPx = Player.LookDegPerPx(viewHeight, Player.SENS_GENERAL_DEFAULT);
+            player.AddLook(new Vector2(100f, -40f), false, viewHeight);
+            double full = Player.LookDegPerPx(viewHeight, Player.SENS_GENERAL_DEFAULT) * viewHeight * Math.PI / 180.0;
             Assert.That(player.AimYaw, Is.EqualTo(0.0), "the run keeps its way");
             Assert.That(player.AimPitch, Is.EqualTo(0.0));
-            Assert.That(player.FreeOffset.x, Is.EqualTo(-100.0 * degPerPx * rate * Math.PI / 180.0).Within(1e-6));
-            Assert.That(player.FreeOffset.y, Is.EqualTo(40.0 * degPerPx * Player.LOOK_PITCH * rate * Math.PI / 180.0).Within(1e-6));
+            Assert.That(player.FreeOffset.x, Is.EqualTo(-LookTurn.Side(100.0 / viewHeight) * full).Within(1e-6));
+            Assert.That(player.FreeOffset.y, Is.EqualTo(LookTurn.Height(40.0 / viewHeight) * full).Within(1e-6));
             Assert.That(player.IsFreeLooking(), Is.True);
             // the stroke turns the camera until the finger is up, landed or not
             for (int tick = 0; tick < 120 && !player.Motion.OnFloor; tick++)

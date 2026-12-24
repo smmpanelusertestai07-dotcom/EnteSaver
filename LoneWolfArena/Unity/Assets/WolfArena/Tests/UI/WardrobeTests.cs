@@ -207,10 +207,11 @@ namespace WolfArena.UI.Tests
                 Assert.That(UiLayout.GetMeta(tab, "on"), Is.EqualTo(i == 0), tab.name);
             }
             Assert.That(w.Kind, Is.EqualTo("outfit"));
-            // every outfit in the game's order, the equipped one shown
+            // every outfit, the game's own people first, the equipped one shown
             var cards = new List<string>();
-            foreach (var id in CharacterBundles.Ids)
-                cards.Add("Bundle_" + id);
+            foreach (var c in WardrobeRules.CARDS)
+                cards.Add("Bundle_" + c.id);
+            Assert.That(cards.Count, Is.EqualTo(CharacterBundles.Ids.Length));
             Assert.That(Names(w), Is.EqualTo(cards));
             foreach (var b in w.Items)
             {

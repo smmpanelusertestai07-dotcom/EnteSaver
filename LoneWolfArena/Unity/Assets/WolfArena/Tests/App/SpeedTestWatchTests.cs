@@ -2,10 +2,12 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using WolfArena.App;
 using WolfArena.Core;
@@ -23,6 +25,7 @@ namespace WolfArena.App.Tests
 
         readonly List<string> said = new List<string>();
         Action<string> say;
+        string kernelFile, madeUp;
 
         [SetUp]
         public void Listen()
@@ -34,6 +37,8 @@ namespace WolfArena.App.Tests
             say = SlowFrames.Say;
             said.Clear();
             SlowFrames.Say = said.Add;
+            kernelFile = CoreWait.KernelFile;
+            madeUp = null;
         }
 
         [TearDown]
@@ -43,6 +48,17 @@ namespace WolfArena.App.Tests
             DebugOverlay.CheckServer = true;
             FrameTimes.ResetForTests();
             SlowFrames.Say = say;
+            CoreWait.KernelFile = kernelFile;
+            if (madeUp != null)
+                File.Delete(madeUp);
+        }
+
+        // a file as a phone's kernel writes it, with so many ms without a core
+        void TheKernelSays(double ms)
+        {
+            madeUp ??= Path.Combine(Application.temporaryCachePath, "schedstat_test");
+            CoreWait.KernelFile = madeUp;
+            File.WriteAllText(madeUp, "90000000 " + (ms * 1e6).ToString("0", CultureInfo.InvariantCulture) + " 12\n");
         }
 
         static FrameTiming Timing(ulong start, double total, double main, double wait, double draw, double gpu) => new FrameTiming
@@ -120,6 +136,74 @@ namespace WolfArena.App.Tests
             Assert.That(ms, Is.GreaterThanOrEqualTo(119), lines[0]);
         }
 
+        /// <summary>The picture that hung has the time in which the phone had no core free for the game, and only its own.</summary>
+        [UnityTest]
+        public IEnumerator APictureWithoutAFreeCoreIsToldSo()
+        {
+            TheKernelSays(5000.0);
+            DebugOverlay.Ensure(TestApp);
+            yield return new WaitForSecondsRealtime(SlowFrames.QUIET_S + 0.2f);
+            foreach (string what in new[] { "sweep", "heat" })
+            {
+                FrameMarks.Set(what == "heat" ? FrameMarks.Heat : FrameMarks.Sweep);
+                TheKernelSays(what == "heat" ? 5061.0 : 5033.0);
+                Thread.Sleep(120);
+                for (int i = 0; i < SlowFrameRules.WAIT + 4; i++)
+                    yield return null;
+                string line = said.Single(l => l.EndsWith(", with " + what, StringComparison.Ordinal));
+                Assert.That(line, Does.Contain(what == "heat" ? ", no core 28, garbage " : ", no core 33, garbage "));
+            }
+        }
+
+        [Test]
+        public void ThePhonesKernelTellsHowLongTheGameHadNoCore()
+        {
+            using (var wait = new CoreWait())
+            {
+                double first = wait.Ms();
+                Thread.Sleep(20);
+                Assert.That(wait.Ms(), Is.GreaterThanOrEqualTo(first).And.LessThan(first + 60000.0), "this machine's own");
+                Assert.That(() =>
+                {
+                    for (int i = 0; i < 100; i++)
+                        wait.Ms();
+                }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not));
+            }
+            TheKernelSays(28.4);
+            using (var wait = new CoreWait())
+            {
+                Assert.That(wait.Ms(), Is.EqualTo(28.4).Within(1e-9));
+                TheKernelSays(1028.4);
+                Assert.That(wait.Ms(), Is.EqualTo(1028.4).Within(1e-9), "read again each time");
+                File.WriteAllText(madeUp, "something else\n");
+                Assert.That(wait.Ms(), Is.EqualTo(1028.4).Within(1e-9), "told no more: no time goes by");
+            }
+            CoreWait.KernelFile = madeUp + ".none";
+            using (var none = new CoreWait())
+                Assert.That((none.Ms(), none.Ms()), Is.EqualTo((0.0, 0.0)), "a phone without the file");
+        }
+
+        /// <summary>A match's end has its pictures' sum and the app's memory, so that one match can be compared with the next.</summary>
+        [UnityTest]
+        public IEnumerator AMatchsEndTellsItsPicturesAndTheAppsMemory()
+        {
+            DebugOverlay.Ensure(TestApp);
+            Scene before = SceneManager.GetActiveScene();
+            Scene match = SceneManager.CreateScene(SceneNames.TeamArena);
+            SceneManager.SetActiveScene(match);
+            yield return new WaitForSecondsRealtime(SlowFrames.QUIET_S + 0.2f);
+            for (int i = 0; i < 3; i++)
+                yield return null;
+            Assert.That(said.Where(l => l.StartsWith("SLOWFRAME memory", StringComparison.Ordinal)), Is.Empty, "the match is on");
+            SceneManager.SetActiveScene(before);
+            yield return SceneManager.UnloadSceneAsync(match);
+            string[] end = said.Where(l => l.StartsWith("SLOWFRAME sum", StringComparison.Ordinal)
+                || l.StartsWith("SLOWFRAME memory", StringComparison.Ordinal)).ToArray();
+            Assert.That(end, Has.Length.EqualTo(2), string.Join("\n", said));
+            Assert.That(end[0], Does.StartWith("SLOWFRAME sum TeamArena: "));
+            Assert.That(end[1], Does.Match(@"^SLOWFRAME memory TeamArena: app \S+, engine \d+, driver \S+, free \S+ of \d+ MB"));
+        }
+
         [Test]
         public void ANormalPictureAllocatesNothing()
         {
@@ -131,7 +215,7 @@ namespace WolfArena.App.Tests
                 for (int i = 0; i < 100; i++)
                 {
                     FrameTimes.Take();
-                    watch.Picture(16.7, FrameMarks.BotWay, 0, false);
+                    watch.Picture(16.7, FrameMarks.BotWay, 0, false, 3.0);
                 }
             }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not));
         }

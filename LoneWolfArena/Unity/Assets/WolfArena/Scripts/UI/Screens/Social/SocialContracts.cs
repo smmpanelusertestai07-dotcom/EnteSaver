@@ -60,6 +60,8 @@ namespace WolfArena.UI
         bool FriendChangesKept();
 
         string WaitingFor();
+        /// <summary>That player has accepted: his match with this phone is being made (Cloud.ChallengeAccepted).</summary>
+        bool ChallengeAccepted();
         bool Invite(string id);
         void CancelInvite();
         bool HasInvite();
@@ -111,6 +113,11 @@ namespace WolfArena.UI
 
         /// <summary>Cloud.join_group_code(code): "" when the join went out, else why not (a notice).</summary>
         string JoinGroupCode(string code);
+
+        /// <summary>Not in Godot (Tools/ported_from/gap_away.txt): the join by code has heard nothing for a while: the leader may be in
+        /// another app (Cloud.CodeQuiet), and it ends at this player's word (Cloud.CancelGroupCode).</summary>
+        bool CodeQuiet();
+        void CancelGroupCode();
 
         /// <summary>Cloud.answer_code_ask(id, yes): the answer sent ({"t": "gin" ...} let in; {} the ask ran out).</summary>
         GDict AnswerCodeAsk(string id, bool accept);

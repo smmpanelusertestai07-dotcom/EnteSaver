@@ -9,7 +9,8 @@
 // WHEN THE JOIN'S GOES, by itself:
 //   - once the room's WELCOME, ROSTER, ROUND and the first YOUR STATE are read (MatchView) and the player's own body has been
 //     drawn in his outfit (OnlineFighters.OwnReady); the other bodies and the guns' files, made one a frame behind it, may take
-//     REST_S longer (AllMade): their long frames are not seen either;
+//     REST_S longer (AllMade): their long frames are not seen either. But not in a fight (on already as the app is opened again in
+//     the middle of a round, or begun meanwhile): there he is shot at, so it goes with his own body, the rest made before his eyes;
 //   - DRESS_S after the room's words at the latest, whatever the bodies do (the round's PREP runs behind it, 10 or 15 s);
 //   - LIMIT_S after the seat was there at the latest, whatever comes (a socket that never opens is given up after 10 s:
 //     MatchSocket.ConnectWaitMs);
@@ -113,16 +114,26 @@ namespace WolfArena.Game.Online
             Set(OnlineCover.None);
         }
 
+        MatchClient Client => Match.Session != null ? Match.Session.Client : null;
+
         // the room's first words are all read: who the player is, who else is there and what they wear, the round, where he is
         bool Heard()
         {
-            MatchClient client = Match.Session != null ? Match.Session.Client : null;
+            MatchClient client = Client;
             MatchView v = client != null ? client.View : null;
             return v != null && v.HasWelcome && v.HasRound && client.Own.Has && v.TryGetPlayer(v.Slot, out _);
         }
 
         // ... and the picture is right: his body as he is, and the others made (or no more waited for)
-        bool Seen() => sinceWords >= 0 && (Fighters == null || (Fighters.OwnReady && (Fighters.AllMade || sinceWords >= REST_S)));
+        bool Seen() => sinceWords >= 0
+            && (Fighters == null || (Fighters.OwnReady && (Fighters.AllMade || sinceWords >= REST_S || Fighting())));
+
+        // the round's fight is on
+        bool Fighting()
+        {
+            MatchClient client = Client;
+            return client != null && client.View.HasRound && client.View.Phase == MatchPhase.Fight;
+        }
 
         void Set(OnlineCover cover)
         {

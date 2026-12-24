@@ -300,7 +300,8 @@ namespace WolfArena.UI
                 pageNote = noteOffline ? link.OfflineLine : "";
             }
             bool ownPlace = (page == "rooms" && !Flow.RoomsPaid) || rNote != null;
-            noteLabel.text = SocialTexts.NetStatus(link.Online ? "online" : "", ownPlace ? pageNote : link.OfflineLine, link.WaitingFor(), pageNote, "friends", 0);
+            noteLabel.text = SocialTexts.NetStatus(link.Online ? "online" : "", ownPlace ? pageNote : link.OfflineLine, link.WaitingFor(), pageNote, "friends", 0,
+                link.ChallengeAccepted());
             bool shown = noteLabel.text != "" && (rNote == null || link.Online);
             UiLayout.SetVisible(noteLabel, shown);
             if (rNote != null)
@@ -457,6 +458,9 @@ namespace WolfArena.UI
         /// <summary>LobbyCoins.closed_notice(lobby, "paid", back): the coins lane's NOT AVAILABLE RIGHT NOW and why in the lobby's
         /// frame (RoomsEnv.ClosedNotice).</summary>
         public void ClosedNotice(Action back) => env.ClosedNotice(back);
+
+        /// <summary>ARE YOU 18 OR OLDER? before a paid step (the coins lane's, in the lobby's frame: RoomsEnv.AskAdult; not in Godot).</summary>
+        public void AskAdult(Action yes, Action no) => env.AskAdult(yes, no);
 
         /// <summary>_ask_leave_group: LEAVE YOUR GROUP? before a room is joined or created from a group.</summary>
         public void AskLeaveGroup(bool leads, Action then, Action back) =>
