@@ -6,7 +6,7 @@
 //   grenade.gd 9debba9f10fb655550fdab867613924e240f67217bb23c6a21a405e0b8ea9df7
 //   player.gd 00c7928ca14883b9dc5ad320469b53e929812feb281bb1ce993f66be65b9b423
 //   room_rules.gd 12fc65177878b56960cdcb42331ed1d9732842ca3d8a286ffc828f410416eff1
-//   round_rules.gd 4e2b85ff28c4bf3167b08d2f31fb55f2fb67f914bb8d3bfc3e7f7caa15e353b0
+//   round_rules.gd 1633fdbd13a7e01448fac18b24810df9de66d8a02c3d00d1bc27901ca949a737
 //   shield_wall.gd af58c89769ac5916bd85af0a10b0dabf8fc0ebd8c47108691a4f546e480690fd
 //   team_arena.gd 643ad602193ade7ab49e62de177599fb9818704160f827b917d373789b37810d
 //   weapons.gd 7449342c256576696b239abdd7592ddb345cedeacf6ac614ec08822790b301b5
@@ -108,7 +108,7 @@ export const ROUND = {
   ZONE_FINAL_R: 0.5,
   COOLDOWN_ROUNDS: 4,
   PICK_ROUNDS: 2,
-  BREAK_S: 10.5,
+  BREAK_S: 6.0,
 };
 
 export const ARENA = {

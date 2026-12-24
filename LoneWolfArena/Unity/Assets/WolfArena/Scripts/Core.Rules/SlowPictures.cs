@@ -25,12 +25,13 @@ namespace WolfArena.Core.Rules
         /// <summary>A level picked by hand that was too slow in so many runs of the app is not tried again.</summary>
         public const int TRIES = 2;
 
-        /// <summary>The line comes with the result's band, and the level goes down behind the dark screen with the scores, where
-        /// a picture or two that take long are not seen (RoundRules' break).</summary>
-        public const double SAY_AT = RoundRules.BREAK_RESULT_AT, LOWER_AT = RoundRules.BREAK_SCORE_AT + 0.4;
+        /// <summary>The line comes right after the round is decided (it takes longer to read than the result's word), and the
+        /// level goes down behind the dark screen with the scores, where a picture or two that take long are not seen
+        /// (RoundRules' break).</summary>
+        public const double SAY_AT = 0.4, LOWER_AT = RoundRules.BREAK_SCORE_AT + 0.4;
 
         /// <summary>How long the line stays: up to the dark screen.</summary>
-        public const double SAY_S = RoundRules.BREAK_SCORE_AT - RoundRules.BREAK_RESULT_AT;
+        public const double SAY_S = RoundRules.BREAK_SCORE_AT - SAY_AT;
 
         // so many pictures a second are enough for a level the player or AUTO picked: an even 30, which a screen of 60 Hz shows
         // where the phone does not reach 60 (there is nothing between the two)

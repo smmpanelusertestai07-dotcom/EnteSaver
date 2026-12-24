@@ -908,9 +908,11 @@ ROOM LIFECYCLE
    paid room with the round-trip cap on also waits for every slot to have got in: ROUND TRIPS);
    otherwise after 60 s it is VOID.
 3. Rounds as arena.gd (1 v 1) and team_arena.gd (DUO / SQUAD): PREP (the pick on pick rounds:
-   PREP_TIME 15 s, a kept gun 5 s; teams 10 s; barriers up, fire held) -> FIGHT (the zone; ends when
+   PREP_TIME 15 s, a kept gun 5 s; teams 10 s; once the picker, in a team match everyone who is
+   there, has picked: PICK_SEEN_S 0.6 s and PREP_SHORT 5 s from then, never later than without;
+   barriers up, fire held) -> FIGHT (the zone; ends when
    one side is out, with DEATH_SETTLE_S 0.35 s for a trade to count as a draw, or on time: the HP
-   difference decides, under 0.5 a draw) -> BREAK (BREAK_S 10.5 s) -> the next round, until a side
+   difference decides, under 0.5 a draw) -> BREAK (BREAK_S 6 s) -> the next round, until a side
    has the rounds to win or MAX_ROUNDS (9) are played -> END (RESULT, the sockets close 10 s later,
    the room writes its result and empties its storage).
    No PICK by the fight: the 1 v 1 round gets DEFAULT_PICK, or the first gun off cooldown; a team

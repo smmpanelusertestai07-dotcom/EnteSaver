@@ -8,7 +8,8 @@ import { LIMITS } from '../src/core/room.js';
 import { roomLimitsOf } from '../src/core/limits.js';
 import { C as CT, S, KICK, ERR, PHASE, MODE, EV, BTN, NO_SEQ, NONE, q, RECOIL_KEEP } from '../src/core/codec.js';
 import * as C from '../src/core/combat.js';
-import { FIGHTER, PLAYER } from '../src/core/gen/weapons.js';
+import { PICK_SEEN_S, ticksOf } from '../src/core/rules.js';
+import { ARENA, FIGHTER, PLAYER } from '../src/core/gen/weapons.js';
 import { Phone, TICK_MS, play, makeRoom, join, tickOf, claims, NUMBERS_V } from './room_harness.mjs';
 
 const ready = (phones) => phones.forEach((p) => p.send({ type: CT.READY, ready: 1 }));
@@ -552,6 +553,9 @@ test('PICK: the picker\'s gun goes to the ROUND; a wrong pick or picker gets ERR
   a.send({ type: CT.PICK, gun: 3 });
   const r = b.last(S.ROUND);
   assert.deepEqual([r.gun, r.pickMask], [3, 0]);
+  assert.deepEqual(r, a.last(S.ROUND), 'both hear the same');
+  assert.equal(r.phaseEnd, room.tick + ticksOf(PICK_SEEN_S + ARENA.PREP_SHORT), 'and when the fight begins now');
+  assert.ok(r.phaseEnd < r0.phaseEnd);
   play(host, room, [a, b], 2);
   assert.equal(b.last(S.SNAPSHOT).me.gun, 3);
 });
@@ -577,7 +581,7 @@ test('lag compensation: a view is held between now and the room\'s measure of th
   assert.equal(room._clampView(p, n + 50, n), n - 1, 'the future is now');
   const cap = room.rewindOf(p);
   assert.ok(cap >= 4 && cap <= LIMITS.REWIND);
-  assert.equal(room._clampView(p, n - 500, n), n - 1 - cap);
+  assert.equal(room._clampView(p, n - 100, n), n - 1 - cap);
   assert.equal(room._clampView(p, n - 3, n), n - 3);
   p.rtt = 2000;
   assert.equal(room.rewindOf(p), LIMITS.REWIND, 'never more than 333 ms');

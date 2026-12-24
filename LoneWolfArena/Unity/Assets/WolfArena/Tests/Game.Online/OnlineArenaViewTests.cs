@@ -315,6 +315,29 @@ namespace WolfArena.Game.Online.Tests
 
         // ------------------------------------------------------------------ the pick
 
+        /// Everyone has picked: the room ends the PREP sooner (the server's rules.js). The phone's count follows, and nothing of
+        /// the PREP begins again.
+        [Test]
+        public void WhenEveryoneHasPickedTheCountFollowsTheRoom()
+        {
+            Duo();
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Round(MatchPhase.Prep, 1, 0, 600);
+            hud.Pick("groza");
+            tick = 120;
+            Assert.That(arena.PrepLeft, Is.EqualTo(8f));
+            int calls = hud.Calls.Count, sounds = audio.Calls.Count;
+            Round(MatchPhase.Prep, 1, 0, 120 + 336);
+            Assert.That(arena.PrepLeft, Is.EqualTo(5.6f).Within(1e-6), "0.6 s to see it, then PREPARE 5");
+            Assert.That(hud.Calls.Count, Is.EqualTo(calls), "no second panel, no tips again");
+            Assert.That(audio.Calls.Count, Is.EqualTo(sounds));
+            Assert.That(arena.PickedWeapon, Is.EqualTo("groza"));
+            Assert.That(arena.Phase, Is.EqualTo(0));
+            tick = 456;
+            Round(MatchPhase.Fight, 1, 456, 456 + 110 * 60, fightStart: 456);
+            Assert.That(arena.Phase, Is.EqualTo(1));
+        }
+
         [Test]
         public void ATeamPrepOpensThePanelOnLastPickAndThePickGoesOut()
         {

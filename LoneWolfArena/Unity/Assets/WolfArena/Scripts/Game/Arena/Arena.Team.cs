@@ -491,6 +491,7 @@ namespace WolfArena.Game
                 game.SaveSettings();
             }
             SetPick(Player, id);
+            PickIsOver();
             Announce("pick", new List<object> { (long)MySlot, id, (long)RoundIndex });
         }
 

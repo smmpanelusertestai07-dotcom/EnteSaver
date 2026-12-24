@@ -3,6 +3,7 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Game.World;
@@ -139,6 +140,34 @@ namespace WolfArena.Game.Tests
             HoldTheGun(arena, "smg");
         }
 
+        /// One press and it goes on: PICK_SEEN_S to see what was taken, then the short prep of a round without a pick (the
+        /// Godot game waits out the pick's 15 s).
+        [Test]
+        public void ThePrepGoesOnOnceTheGunIsPickedAndNeverLastsLonger()
+        {
+            const double Seen = RoundRules.PICK_SEEN_S + Arena.PREP_SHORT;
+            Assert.That(RoundRules.PICK_SEEN_S, Is.GreaterThanOrEqualTo(0.6));
+            Arena arena = NewArena(new MatchHud());
+            for (int i = 0; i < 120; i++)
+                arena.Tick(FighterMotion.Dt);
+            Assert.That(arena.PrepLeft, Is.EqualTo(Arena.PREP_TIME - 2.0).Within(1e-9), "till then the whole time to pick in");
+            arena.OnWeaponPicked("sg");
+            Assert.That(arena.PrepLeft, Is.EqualTo(Seen));
+            int ticks = 0;
+            while (arena.Phase == ArenaPhase.Prep && ticks < 1000)
+            {
+                arena.Tick(FighterMotion.Dt);
+                ticks++;
+            }
+            Assert.That(ticks * FighterMotion.Dt, Is.EqualTo(Seen).Within(2 * FighterMotion.Dt), "then the fight");
+            HoldTheGun(arena, "sg");
+
+            NextPrep(arena, 5);
+            arena.PrepLeft = 2.0;
+            arena.OnWeaponPicked("ak");
+            Assert.That(arena.PrepLeft, Is.EqualTo(2.0), "a late pick makes nothing longer");
+        }
+
         [Test]
         public void ThePairsSecondRoundSaysItsGunAndTheBotPicksTheNextPair()
         {
@@ -176,6 +205,8 @@ namespace WolfArena.Game.Tests
             Assert.That(arena.PickNote, Is.EqualTo(arena.Bot.DisplayName + " PICKED: " + Weapons.DEFS[gun].Name));
             HoldTheGun(arena, gun);
             Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Prep));
+            Assert.That(arena.PrepLeft, Is.EqualTo(RoundRules.PICK_SEEN_S + Arena.PREP_SHORT - FighterMotion.Dt).Within(1e-9),
+                "nobody waits out the rest of the pick's time");
 
             // the fight: the pick was the bot's, so nothing is closed or taken for this player
             arena.PrepLeft = 0.5 * FighterMotion.Dt;

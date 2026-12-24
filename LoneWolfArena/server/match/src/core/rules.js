@@ -33,6 +33,9 @@ export const GUN_MODE = { pick: 0, fixed: 1, random: 2 };
 export const RESULT_REASON = { ROUNDS: 0, LEFT: 1, VOID: 2 };
 export const END_S = 10;                 // the sockets close this long after RESULT
 export const DEAL_PREP_S = 10;           // a dealt match's first prep; every later one is PREP_SHORT (nobody picks)
+/** The pick is over this long after the last SELECT, then the prep goes on as a round's without a pick (PREP_SHORT): one sees
+ *  what was taken, and a phone with 200 ms to the room has the gun before PREPARE counts. */
+export const PICK_SEEN_S = 0.6;
 const STATUS = { UP: 0, KNOCKED: 1, OUT: 2 };
 const ZONE_DPS = [5, 10, 20];            // arena.gd _update_zone: < 10 s outside, < 20 s, after
 const ZONE_TELL_S = 1;                   // zone damage is told (HURT) once a second
@@ -204,6 +207,7 @@ export class Match {
     this.barriers = true;
     this.gun = C.NO_WEAPON;                       // the 1 v 1 round's gun
     this.picker = NONE;
+    this.pickOver = false;                        // this prep's pick is made (_pickIsOver)
     this.picks = new Map();                       // pick round -> weapon index (the cooldowns)
     this.zoneFrom = { x: this.map.zone_center[0], z: this.map.zone_center[2] };
     this.zoneTo = { x: this.zoneFrom.x, z: this.zoneFrom.z };
@@ -311,13 +315,31 @@ export class Match {
       if (slot !== this.picker || this.gun !== C.NO_WEAPON) return 3;
       if (!(gun >= 0 && gun < C.PICKABLE_COUNT) || cooldownLeft(gun, this.round, this.picks) > 0) return 4;
       this._applyRoundGun(gun);
+      this._pickIsOver();
       return 0;
     }
     if (!(gun >= 0 && gun < C.PICKABLE_COUNT)) return 4;
     f.lastPick = gun;
     C.setLoadout(f, gun);
     this._kit(f);
+    this._pickIsOver();
     return 0;
+  }
+
+  /**
+   * Everyone who picks has picked: nobody waits for the rest of the pick's time. The prep ends PICK_SEEN_S + PREP_SHORT from
+   * now, never later than it would have; a pick that is changed after that moves nothing. Who is away has not picked: the
+   * others wait for it as long as the prep lasts anyway.
+   */
+  _pickIsOver() {
+    if (this.phase !== PHASE.PREP || this.rules.gun !== 'pick') return;
+    if (this.team ? this.fighters.some((f) => f && !f.left && f.lastPick === NONE) : this.gun === C.NO_WEAPON) return;
+    if (this.pickOver) return;
+    this.pickOver = true;
+    const end = this.tick + ticksOf(PICK_SEEN_S + ARENA.PREP_SHORT);
+    if (end >= this.phaseEnd) return;
+    this.phaseEnd = end;
+    this.roundChanged = true;
   }
 
   /** The slot is gone for good (LEAVE, or 30 s away): out for the rest of the match. */
@@ -341,7 +363,7 @@ export class Match {
       this._conclude(winner, RESULT_REASON.LEFT);
     } else if (present.size === 0) {
       this.voidMatch(this.tick);
-    }
+    } else if (this.team) this._pickIsOver();      // (the last one the others waited for)
   }
 
   // ------------------------------------------------------------ the tick
@@ -462,6 +484,7 @@ export class Match {
     // the prep: the barriers up, nobody fires; the pick
     let prep;
     this.picker = NONE;
+    this.pickOver = false;
     const forced = this._forcedGun();
     if (!this.team) {
       const pickRound = (this.round - 1) % ROUND.PICK_ROUNDS === 0;
