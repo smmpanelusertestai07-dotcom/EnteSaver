@@ -55,6 +55,31 @@ namespace WolfArena.Game.Tests
             return null;
         }
 
+        /// A gun shows its own colours and is metal in part: bare metal all over has nothing that a match's light falls on, and all
+        /// thirteen guns were black shapes. What a GLB says without a picture of its metal (a frag's steel) stays as it is.
+        [Test]
+        public void AGunHasItsColoursAndIsMetalInPart()
+        {
+            GameObject[] guns = Resources.LoadAll<GameObject>("Art/weapons");
+            Assert.That(guns.Length, Is.EqualTo(13));
+            foreach (GameObject src in guns)
+            {
+                GameObject gun = Object.Instantiate(src, parent.transform);
+                Renderer[] parts = gun.GetComponentsInChildren<Renderer>(true);
+                Assert.That(parts, Is.Not.Empty, src.name);
+                foreach (Renderer r in parts)
+                {
+                    CharacterModel.OwnMaterials(r);
+                    foreach (Material m in r.sharedMaterials)
+                    {
+                        Assert.That(m.GetTexture("_BaseMap"), Is.Not.Null, src.name + ": its colours");
+                        Assert.That(m.GetFloat("_Metallic"), Is.EqualTo(CharacterModel.GUN_METALLIC).Within(1e-6f), src.name);
+                        Assert.That(m.GetFloat("_Roughness"), Is.EqualTo(CharacterModel.GUN_ROUGHNESS).Within(1e-6f), src.name);
+                    }
+                }
+            }
+        }
+
         [Test]
         public void AnOutfitIsOneMeshOnTheRigMadeOncePerBundle()
         {

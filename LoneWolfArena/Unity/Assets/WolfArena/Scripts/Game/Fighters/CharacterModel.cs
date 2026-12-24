@@ -259,6 +259,10 @@ namespace WolfArena.Game
             r.sharedMaterials = own;
         }
 
+        /// How metallic and how rough a gun is as a whole: the middle of what the thirteen guns' own pictures say (0.14 to 0.55 and
+        /// 0.39 to 0.57 over a gun's surface).
+        public const float GUN_METALLIC = 0.34f, GUN_ROUGHNESS = 0.49f;
+
         // A GLB's material as Godot imports it (a gun's, the holster's, the medkit's, a frag's: the map's shader,
         // MapMaterials.Standard): albedo colour sRGB, its texture, normal map, roughness, metallic, two-sided as the glTF
         // says; MASK and BLEND become alpha scissor 0.45 and two-sided.
@@ -285,6 +289,13 @@ namespace WolfArena.Game
                     d.Metallic = src.GetFloat("metallicFactor");
                 if (src.HasProperty("roughnessFactor"))
                     roughness = src.GetFloat("roughnessFactor");
+                // A gun's GLB says in a second picture which of its parts are metal and how rough they are. The map's shader reads
+                // none, and all of the gun was bare metal, which no light of a match reaches but the sun's highlight: a black shape.
+                if (src.HasProperty("metallicRoughnessTexture") && src.GetTexture("metallicRoughnessTexture") != null)
+                {
+                    d.Metallic *= GUN_METALLIC;
+                    roughness *= GUN_ROUGHNESS;
+                }
                 d.CullMode = TwoSided(src) ? 2 : 0;      // doubleSided: cull_mode disabled
                 if (Scissored(src))
                 {
