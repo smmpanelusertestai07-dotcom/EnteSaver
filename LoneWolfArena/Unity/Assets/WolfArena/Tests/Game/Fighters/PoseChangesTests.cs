@@ -307,6 +307,42 @@ namespace WolfArena.Game.Tests
         }
 
         /// <summary>
+        /// At any moment of a punch the right hand may go to the handgun at his hip: the elbow goes round to its other side with
+        /// it, it does not spring there in one picture.
+        /// </summary>
+        [Test]
+        public void OutOfAPunchTheElbowComesRoundToTheGunAtHisHip([Values(Stance.Stand, Stance.Crouch, Stance.Prone)] Stance as_)
+        {
+            Transform elbow = m.Bone("lowerarm_r");
+            float most = 0f;
+            string where = "";
+            for (int way = 0; way < 4; way++)
+                for (int late = 0; late < 10; late++)
+                {
+                    m.Revive();
+                    m.SetLoadout("weapon_ar");
+                    stance = as_;
+                    want = new Vector3(Mathf.Sin(way * Mathf.PI * 0.5f), 0f, Mathf.Cos(way * Mathf.PI * 0.5f)) * (as_ == Stance.Prone ? 0.7f : as_ == Stance.Crouch ? 1.6f : Run);
+                    m.PlaySwap("", 0.2f);
+                    Frames(1.5);
+                    m.OnPunch();
+                    Frames(0.0834 + late * 0.0334);                  // (his fist is out)
+                    m.PlaySwap("weapon_sidearm", 0.5f);
+                    Vector3 was = elbow.position - parent.transform.position;
+                    for (int i = 1; i <= 40; i++)
+                    {
+                        Frame();
+                        Vector3 e = elbow.position - parent.transform.position;
+                        Most(ref most, Vector3.Distance(e, was) * 100f, ref where, way * 90 + " degrees, " + late * 2 + " pictures later, picture " + i);
+                        was = e;
+                    }
+                }
+            string said = string.Format(CultureInfo.InvariantCulture, "the elbow {0:F1} cm in one picture at most ({1})", most, where);
+            Debug.Log("WolfArena test: OUT OF A PUNCH " + as_ + ": " + said);
+            Assert.That(most, Is.LessThan(as_ == Stance.Prone ? 30f : 24f), said);
+        }
+
+        /// <summary>
         /// He goes down, and comes up again, out of any step of a walk in the crouch and of a run, whichever way he goes: no
         /// picture throws a foot or a knee farther than the steps of the run themselves.
         /// </summary>

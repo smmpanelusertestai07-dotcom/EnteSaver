@@ -544,6 +544,7 @@ namespace WolfArena.Game
             if (!falling)
             {
                 HealHands();
+                KeepElbows();
                 ArmsOffFloor();
             }
             if (ShouldersIn > 0f)

@@ -352,6 +352,61 @@ namespace WolfArena.Game
             ArmTo(upper, lower, end, holdR, wrist, hand, pole, Mathf.Min(Mathf.Max(on, firing) * 4f, 1f));
         }
 
+        // An elbow goes round the line from its shoulder to its wrist no faster than this: where the way it is asked to point
+        // passes that line (a gun swung round his side, a fist that goes to his hip) it would be on the other side in one picture.
+        const float ElbowRound = 6f;              // m/s
+
+        // which way an elbow was off that line at the last picture (both in the body's frame)
+        struct ElbowSide
+        {
+            public Vector3 Line, Off;
+            public bool Ok;
+        }
+
+        ElbowSide sideR, sideL;
+
+        void KeepElbows()
+        {
+            if (!Locomotion.TreeActive || !holdR.Ok || !holdL.Ok || !LegsNear())
+            {
+                sideR.Ok = sideL.Ok = false;
+                return;
+            }
+            KeepElbow(ref sideR, roleBone[RUpperR], roleBone[RLowerR], roleBone[RHandR]);
+            KeepElbow(ref sideL, roleBone[RUpperL], roleBone[RLowerL], roleBone[RHandL]);
+        }
+
+        void KeepElbow(ref ElbowSide side, Transform upper, Transform lower, Transform end)
+        {
+            Quaternion root = rootScene.rotation, inv = Quaternion.Inverse(root);
+            Vector3 shoulder = upper.position;
+            end.GetPositionAndRotation(out Vector3 wrist, out Quaternion hand);
+            Vector3 line = (inv * (wrist - shoulder)).normalized, elbow = inv * (lower.position - shoulder);
+            Vector3 off = elbow - line * Vector3.Dot(elbow, line);
+            float round = off.magnitude;
+            if (round < 0.005f)
+            {
+                side.Ok = false;
+                return;
+            }
+            off /= round;
+            if (side.Ok)
+            {
+                Vector3 was = Quaternion.FromToRotation(side.Line, line) * side.Off;
+                float turn = Vector3.SignedAngle(was, off, line), most = ElbowRound * poseDelta / round * Mathf.Rad2Deg;
+                if (Mathf.Abs(turn) > most)
+                {
+                    Quaternion back = Quaternion.AngleAxis(Mathf.Clamp(turn, -most, most) - turn, line);
+                    off = back * off;
+                    upper.rotation = root * back * inv * upper.rotation;
+                    end.rotation = hand;
+                }
+            }
+            side.Line = line;
+            side.Off = off;
+            side.Ok = true;
+        }
+
         // a hand goes from the gun it had to the one it is given: off the new place by what it was off it when it got it, over
         // HandOver.Time
         void FromGunToGun(ref HandOver over, Quaternion body, ref Vector3 wrist, ref Quaternion hand)

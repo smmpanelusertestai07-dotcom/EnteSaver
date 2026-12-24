@@ -204,6 +204,29 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.M.HoldWeight, Is.EqualTo(to.Length > 0 ? 1.0 : 0.0));
         }
 
+        /// A hand has a long way between his fists and a gun on his back, round his side: a sixth of a second there and back.
+        [Test]
+        public void TheHandTakesAsLongToAGunOnHisBackAsFromItToHisFists([Values("weapon_ar", "weapon_sidearm")] string gun, [Values(0.35, 0.75)] double takes)
+        {
+            var r = new Rig("");
+            r.Tick(1.0);
+            Assert.That(r.M.PlaySwap(gun, takes, r.Now), Is.True);
+            r.M.Equip(gun);
+            r.Tick(0.1);
+            Assert.That(r.M.HoldWeight, Is.EqualTo(0.6).Within(1e-9), "to the gun");
+            r.Tick(0.1);
+            Assert.That(r.M.HoldWeight, Is.EqualTo(1.0));
+            r.Tick(1.0);
+            Assert.That(r.M.Work.InHands, Is.True);
+            Assert.That(r.M.PlaySwap("", 0.2, r.Now), Is.False);
+            for (int i = 0; i < 60 && !r.M.TakeDueEquip(r.Now, out _); i++)
+                r.Tick(Dt);
+            r.M.Equip("");
+            double had = r.M.HoldWeight;
+            r.Tick(0.1);
+            Assert.That(had - r.M.HoldWeight, Is.EqualTo(0.6).Within(1e-9), "and to his fists");
+        }
+
         [Test]
         public void AShotAfterAHealBringsTheGunFromTheBackAtOnce()
         {

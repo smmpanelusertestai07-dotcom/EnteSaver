@@ -180,6 +180,7 @@ namespace WolfArena.Game
         {
             fall.Step(delta);
             fallSince += delta;
+            sideR.Ok = sideL.Ok = false;          // (his next round's elbows do not go round from here)
             Quaternion root = fallTurn;
             Vector3 origin = fallAt;
             GVec3[] at = fall.At;

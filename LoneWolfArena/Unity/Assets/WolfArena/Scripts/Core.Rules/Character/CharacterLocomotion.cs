@@ -157,9 +157,9 @@ namespace WolfArena.Core.Rules.Character
             Work.Step(pendingEquip != null, Healing, delta, now);
             Flinch.Step(delta);
             Loading.Step(delta, now, Work.InHands);
-            // Both hands on the gun, low or up, standing, running or lying; not with no gun in them (from the one on his back
-            // to his fists the hand has a long way).
-            holdWeight = GMath.MoveToward(holdWeight, GunShown() ? 1.0 : 0.0, delta * (GunShown() || Work.Stow <= 0.0 ? 8.0 : 6.0));
+            // Both hands on the gun, low or up, standing, running or lying; not with no gun in them (between the one on his
+            // back and his fists the hand has a long way).
+            holdWeight = GMath.MoveToward(holdWeight, GunShown() ? 1.0 : 0.0, delta * (Work.Stow > 0.0 ? 6.0 : 8.0));
         }
 
         // The tree's parameters (only while it poses the body: a clip outside it leaves them where they were).
