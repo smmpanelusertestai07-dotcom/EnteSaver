@@ -150,14 +150,9 @@ namespace WolfArena.UI.Hud
         public VisualElement MakeElement(IUiFonts f)
         {
             fonts = f;
-            canvas = new Canvas2D(f) { name = "HudNet", OnlyWhenChanged = true };
-            canvas.Draw += DrawButtons;
-            moving = new Canvas2D(f) { name = "HudNetMoving", OnlyWhenChanged = true };
-            moving.Draw += DrawMoving;
-            canvas.Add(moving);
-            lines = new Canvas2D(f) { name = "HudNetLines", OnlyWhenChanged = true };
-            lines.Draw += DrawLines;
-            canvas.Add(lines);
+            canvas = Canvas2D.ForMatch(f, "HudNet", DrawButtons);
+            canvas.Add(moving = Canvas2D.ForMatch(f, "HudNetMoving", DrawMoving));
+            canvas.Add(lines = Canvas2D.ForMatch(f, "HudNetLines", DrawLines));
             measure = canvas;
             host = canvas;
             return canvas;

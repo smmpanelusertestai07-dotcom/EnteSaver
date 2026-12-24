@@ -116,6 +116,8 @@ namespace WolfArena.UI.Tests
         sealed class NullCanvas : ICanvas2D
         {
             public Vector2 Size { get; set; } = new Vector2(232f, 36f);
+            /// <summary>The words drawn on it, one after the other (null: not kept).</summary>
+            public string Words;
             public void DrawRect(Rect rect, Color color, bool filled = true, float width = -1f, bool antialiased = false) { }
             public void DrawCircle(Vector2 center, float radius, Color color, bool filled = true, float width = -1f, bool antialiased = false) { }
             public void DrawArc(Vector2 center, float radius, float startAngle, float endAngle, int pointCount, Color color, float width = -1f, bool antialiased = false) { }
@@ -124,7 +126,12 @@ namespace WolfArena.UI.Tests
             public void DrawMultiline(IReadOnlyList<Vector2> points, Color color, float width = -1f, bool antialiased = false) { }
             public void DrawColoredPolygon(IReadOnlyList<Vector2> points, Color color) { }
             public void DrawPolygon(IReadOnlyList<Vector2> points, IReadOnlyList<Color> colors) { }
-            public void DrawString(string fontKind, Vector2 pos, string text, HAlign align, float width, int fontSize, Color color) { }
+            public void DrawString(string fontKind, Vector2 pos, string text, HAlign align, float width, int fontSize, Color color)
+            {
+                if (Words != null)
+                    Words += text + "|";
+            }
+
             public void DrawStringOutline(string fontKind, Vector2 pos, string text, HAlign align, float width, int fontSize, int outlineSize, Color color) { }
             public float StringWidth(string fontKind, string text, int fontSize) => 0f;
             public float FontAscent(string fontKind, int fontSize) => 0f;
@@ -280,6 +287,38 @@ namespace WolfArena.UI.Tests
             Assert.That(stage.Calls, Is.Empty, "nothing more until the group changes");
             Assert.That(stage.GroupShown, Is.True);
             Assert.That(stage.On, Is.True);
+        }
+
+        /// <summary>Not in the Godot game (Tools/ported_from/gap_away.txt): a member in another app has AWAY where his mic is, and his
+        /// plate is as wide as that needs; back in the game he has his mic again.</summary>
+        [Test]
+        public void AMemberInAnotherAppHasAwayOnHisPlate()
+        {
+            Make();
+            string ann = Id("ann"), bob = Id("bob");
+            Group((Me, "NEO WOLF 7"), (ann, "ANN OF THE N"), (bob, "BOB"));
+            LobbyPlate anns = view.MemberPlates[ann];
+            anns.Lineup = true;                 // (the lobby sets it every frame it places the plates)
+            float w = anns.Size.x;
+            Assert.That((anns.Away, Drawn(anns)), Is.EqualTo((false, "ANN OF THE N|")));
+
+            ((GDict)kit.Link.MemberList[1])["away"] = true;
+            kit.Link.FireGroup();
+            Assert.That((anns.Away, Drawn(anns)), Is.EqualTo((true, "ANN OF THE N|AWAY|")));
+            Assert.That(anns.Size.x, Is.InRange(w + 10f, LineupRules.ROW.x), "wider by what the word needs more than the mic");
+            Assert.That((view.MemberPlates[bob].Away, view.HeroPlate.Away), Is.EqualTo((false, false)), "nobody else's");
+
+            ((GDict)kit.Link.MemberList[1]).Erase("away");
+            kit.Link.FireGroup();
+            Assert.That((anns.Away, Drawn(anns), anns.Size.x), Is.EqualTo((false, "ANN OF THE N|", w)), "he is back");
+        }
+
+        /// <summary>The words on a plate as it is drawn now.</summary>
+        static string Drawn(LobbyPlate p)
+        {
+            var on = new NullCanvas { Size = p.Size, Words = "" };
+            p.Paint(on);
+            return on.Words;
         }
 
         [Test]

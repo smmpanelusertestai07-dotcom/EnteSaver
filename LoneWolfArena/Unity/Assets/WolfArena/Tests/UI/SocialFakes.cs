@@ -233,6 +233,17 @@ namespace WolfArena.UI.Tests
             return JoinWhy;
         }
 
+        public bool CodeQuietNow;
+        public bool CodeQuiet() => CodeQuietNow;
+        public int CodeCancels;
+
+        public void CancelGroupCode()
+        {
+            CodeCancels++;
+            CodeStateNow = "";
+            CodeQuietNow = false;
+        }
+
         public GDict AnswerCodeAsk(string id, bool accept)
         {
             CodeAnswers.Add((id, accept));

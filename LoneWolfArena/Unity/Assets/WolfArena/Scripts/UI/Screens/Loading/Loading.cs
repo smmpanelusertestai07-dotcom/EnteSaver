@@ -441,6 +441,9 @@ namespace WolfArena.UI
             bool online = game != null && game.Online && session != null;
             string opponent = online ? session.Value.opponent ?? "" : "";
             long difficulty = game != null ? GV.Int(game.Settings.Get("difficulty", 1L)) : 1L;
+            bool warmUp = LobbyHooks.Online is LobbyOnline side && side.Behind.CardUp();       // (WARM UP WITH A BOT's match: its bot's level)
+            if (warmUp)
+                difficulty = SearchBehind.BotLevel(difficulty);
             var tm = game != null ? game.TeamMatch : null;
             bool team = tm != null && !tm.IsEmpty();
             // (a seat of the match server, Searches.SeatMatch: Game.team_match holds the 1 vs 1's too, {size 1, online}; the
@@ -528,7 +531,7 @@ namespace WolfArena.UI
                 chips.Add(cp);
             }
             bv.AddChild(chips);
-            string d0 = GV.Str(info["desc"]);
+            string d0 = warmUp ? WARM_UP_DESC : GV.Str(info["desc"]);
             bool said = d0.StartsWith("NO PLAYER FOUND", StringComparison.Ordinal);    // the team search found nobody: said plainly
             var desc = UiKit.Label(d0, said ? 16 : 14, said ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, said ? "heavy" : "semi");
             desc.name = "MatchDesc";
@@ -554,6 +557,9 @@ namespace WolfArena.UI
 
         /// <summary>The word beside the percent of a match's loading.</summary>
         public const string LOADING_TEXT = "LOADING";
+
+        /// <summary>The match card's line of a warm-up (new in Unity: the search goes on behind it).</summary>
+        public const string WARM_UP_DESC = "A warm-up: nothing counts, and the search goes on.";
 
         /// <summary>The water's place at the page's foot, WATER_H of its height and over its whole width (under a camera cutout too):
         /// the bed, deep water that never changes (a plain ground: a test build has its line of numbers there, App DebugOverlay),

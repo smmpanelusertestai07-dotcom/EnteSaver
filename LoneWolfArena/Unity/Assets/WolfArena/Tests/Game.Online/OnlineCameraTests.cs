@@ -130,7 +130,8 @@ namespace WolfArena.Game.Online.Tests
                 if (square)
                     Assert.That(ahead, Is.LessThan(0.02f), what + ": the same place");
                 Assert.That(eye.Rig.Scoped, Is.EqualTo(D(r[Col.Scoped]) > 0), what);
-                Assert.That(eye.ViewCamera.fieldOfView, Is.EqualTo(ads ? (float)gun.AdsFov : PlayerCamera.FOV_HIP).Within(1e-3f), what + ": the zoom");
+                Assert.That(eye.ViewCamera.fieldOfView, Is.EqualTo((float)(ads ? PlayerCamera.SightFov(gun.AdsFov) : PlayerCamera.HipFov)).Within(1e-3f),
+                    what + ": the zoom");
                 rows++;
             }
             Assert.That(rows, Is.EqualTo(2160));
@@ -220,14 +221,14 @@ namespace WolfArena.Game.Online.Tests
             for (int i = 0; i < 60; i++)
                 eye.Show(feet, MatchStance.Crouch, 0, 0, 0, 0, true, sniper, Frame);
             Assert.That(cam.position.y, Is.EqualTo(1.14f).Within(1e-3f), "the crouched eye, through the scope");
-            Assert.That(eye.ViewCamera.fieldOfView, Is.EqualTo(14f).Within(0.01f), "zoomed in");
+            Assert.That(eye.ViewCamera.fieldOfView, Is.EqualTo(12f).Within(0.01f), "zoomed in");
             Assert.That(Vector3.Distance(cam.position, new Vector3(3f, 1.14f, 4f)), Is.LessThan(0.06f), "first person");
             eye.Show(feet, MatchStance.Stand, 0, 0, 0, 0, false, sniper, Frame);
             Assert.That(eye.ViewCamera.fieldOfView, Is.InRange(15f, 40f), "and out again smoothly");
             eye.Cut();
             eye.Show(new GVec3(10f, 0f, 0f), MatchStance.Stand, 0, 0, 0, 0, false, sniper, Frame);
             Assert.That(Vector3.Distance(cam.position, new Vector3(10.55f, 1.82f, -3.25f)), Is.LessThan(1e-3f), "a cut: at once");
-            Assert.That(eye.ViewCamera.fieldOfView, Is.EqualTo(68f).Within(1e-3f));
+            Assert.That(eye.ViewCamera.fieldOfView, Is.EqualTo(60f).Within(1e-3f));
         }
 
         // A match on the loopback room (MatchSessionTests): the view follows the session's own fighter, the wish's aim, the

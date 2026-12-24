@@ -44,10 +44,11 @@ namespace WolfArena.UI
         public long PickFee(long fee) => api.PickFee(fee);
         public string ClosedWhy(string what) => api.ClosedWhy(what);
         public bool PaidShown() => RoomsHooks.PaidShown(api);
+        public bool AsksAdult() => api.AsksAdult();
         public bool UpdateNeeded() => api.UpdateNeeded();
         public bool Reachable() => api.Reachable();
-        public bool Full => api.Full;
-        public string FullText() => api.FullText();
+        public bool Full => api.NoAccount;
+        public string FullText() => api.NoAccountText();
         public List<object> OpenList => api.OpenList;
         public long OpenMs => api.OpenMs;
         public long ServerOffset => api.ServerOffset;
@@ -132,6 +133,7 @@ namespace WolfArena.UI
         public GDict JoinCard() => cloud.JoinCard();
         public bool RoomWaitingHost() => cloud.RoomWaitingHost();
         public bool RoomHeld() => cloud.RoomHeld();
+        public bool JoinQuiet() => cloud.JoinQuiet();
         public string RoomNotice { get => cloud.RoomNotice; set => cloud.RoomNotice = value; }
         public bool ClosedForMatch() => cloud.HeldRoomNotice().Length != 0;
 

@@ -54,7 +54,8 @@ namespace WolfArena.Server.Tests
             Assert.That(ServerConfig.MaySendCall("POST", "/v1/buy", "http://127.0.0.1:47891", new GDict(), ""), Is.True, "a test server everything");
             Assert.That(ServerApi.BasePath(), Is.EqualTo(ServerConfig.BasePath(ServerApi.BaseUrl())));
             var api = new ServerApi(null, new TestClock(), null, null, new TestLog());
-            Assert.That(api.Feature("buy"), Is.True, "this build reads the server's switch (the built-in settings: on)");
+            api.SetCfg(ServerApi.DefaultCfg());
+            Assert.That(api.Feature("buy"), Is.True, "this build reads the server's switch (its settings came: on)");
             Assert.That(TestWorldBuild.Label("1.14.1"), Is.EqualTo("1.14.1"));
         }
 
@@ -90,6 +91,7 @@ namespace WolfArena.Server.Tests
             }
         }
 
+        [TestCase("POST", "/v1/adult")]
         [TestCase("POST", "/v1/buy")]
         [TestCase("GET", "/v1/buy/WA0123456789ABCDEF01234567")]
         [TestCase("GET", "/v1/pay/done")]

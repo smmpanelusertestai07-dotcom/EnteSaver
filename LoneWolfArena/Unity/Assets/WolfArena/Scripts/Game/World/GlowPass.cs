@@ -36,7 +36,7 @@ namespace WolfArena.Game.World
     {
         /// The shader (Shaders/Resources/Glow.shader), and its passes.
         public const string SHADER = "Glow";
-        public const int FILTER = 0, DOWN = 1, UP = 2, FINISH = 3;
+        public const int FILTER = 0, DOWN = 1, UP = 2, FINISH = 3, FINISH_LONG = 4;
 
         /// What the buffer and the glow's sizes can be kept in, the best first; the first that works on this device is taken:
         ///  - ten bits a colour and two of alpha, 4 bytes a pixel: Godot's own. A step is one of the picture's 256.
@@ -459,7 +459,7 @@ namespace WolfArena.Game.World
                     data.From = buffer;
                     data.Light = sizes[GlowRules.SHOWN];
                     data.To = to;
-                    data.Pass = FINISH;
+                    data.Pass = WorldShort.On ? FINISH : FINISH_LONG;
                     data.Sides = default;
                     data.Values = values;
                     data.Encoded = encoded ? 1f : 0f;

@@ -617,11 +617,12 @@ namespace WolfArena.UI.Tests
             // run_tests.gd _test_delete_money's flow (the Godot game's change of 15 Dec 2026): with coins or diamonds on
             // the game's server the first question says that they stay there and that only the recovery code brings them
             // back; while the code is kept on this phone SAVE RECOVERY CODE comes before DELETE (its I SAVED IT asks again,
-            // the code stays kept). Here no server answered, so the wallets are not known: the word in general (the
+            // the code stays kept). Here no server said the wallets, so they are not known: the word in general (the
             // numbers, WITHDRAW, no account, coins moved: Tests/Server/DeleteMoneyNoteTests).
             const string CODE = "ABCD-EFGH-JKLM";
             RegisterCloud(ME);
             var server = new ServerApi(null, clock, files, game, log);
+            server.SetCfg(ServerApi.DefaultCfg());           // (its settings came: the money parts show)
             Services.Register(server);
             Assert.That(server.KeepRecovery(CODE, ME, server.RecoveryPath), Is.True);
             var p = OpenAccount();

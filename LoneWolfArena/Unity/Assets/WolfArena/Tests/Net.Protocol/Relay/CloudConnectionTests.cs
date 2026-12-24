@@ -1036,6 +1036,32 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             Assert.That(r.Server.Hellos, Is.EqualTo(0), "no hello for it either");
         }
 
+        /// Not in Godot (gap_doors.txt NO ACCOUNT FOR THIS PHONE): the server made no account because of the network this phone is on
+        /// today. The relay takes only phones with an account, so it is not asked; the line says the server's reason; and once the
+        /// account is made the link opens within a second, not REFUSED_RETRY_S later.
+        [Test]
+        public void ManyNewPlayersOnTheNetwork_TheLineSaysSoAndTheLinkOpensOnceTheAccountIsMade()
+        {
+            const string MANY = "MANY NEW PLAYERS ON THIS NETWORK TODAY: TRY AGAIN TOMORROW, OR WITH ANOTHER NETWORK";
+            var r = new RelayRig(1);
+            r.Server.HelloOk = false;
+            r.Server.Full = true;
+            r.Server.Why = MANY;
+            r.C.StartLobby();
+            for (int k = 0; k < 400; k++)
+                r.Frame(1.0);
+            Assert.That(r.Net.Made, Is.Empty, "no link while there is no account");
+            Assert.That(r.Server.Hellos, Is.EqualTo(0), "the game's server is asked at its own times");
+            Assert.That(r.C.OfflineLine(), Is.EqualTo(MANY), "the friends' and the rooms' page");
+            r.Server.Full = false;
+            r.Server.HelloOk = true;
+            r.Server.Why = "";
+            for (int k = 0; k < 5; k++)
+                r.Frame(0.25);
+            Assert.That(r.Net.Made.Count, Is.EqualTo(1), "the account is made: online soon");
+            Assert.That(r.C.OfflineLine(), Is.EqualTo("CONNECTING..."));
+        }
+
         /// _connect's socket: Godot's WebSocketPeer for the relay, and _link_reset's state for a new link.
         [Test]
         public void TheSocketIsTheRelaysAndANewLinkStartsClean()

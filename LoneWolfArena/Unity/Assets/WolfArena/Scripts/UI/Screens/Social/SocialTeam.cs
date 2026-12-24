@@ -22,6 +22,7 @@ using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
@@ -451,7 +452,8 @@ namespace WolfArena.UI
             return box;
         }
 
-        /// <summary>_member_tile: a member (GroupMember_&lt;n&gt;): the level, the name (yellow for this player), YOU / MEMBER, a
+        /// <summary>_member_tile: a member (GroupMember_&lt;n&gt;): the level, the name (yellow for this player), YOU / MEMBER (and AWAY
+        /// while he is in another app; not in Godot: gap_away.txt), a
         /// free place for the speaking mark (SpeakMark_&lt;n&gt;), the leader's flag (LeaderTag) or, for the leader, REMOVE on
         /// the others.</summary>
         UiPanel MemberTile(int n, GDict m, bool canRemove)
@@ -471,8 +473,11 @@ namespace WolfArena.UI
                 tags.Add("LEADER");
             if (me)
                 tags.Add("YOU");
+            bool away = GV.Truthy(m.Get("away", false));
+            if (away)
+                tags.Add(RoomTexts.AWAY);
             VisualElement nameBlock = TileText(GV.Str(m.Get("name", "PLAYER")), me ? UiKit.ACCENT : UiKit.TEXT,
-                tags.Count > 0 ? string.Join("  ·  ", tags) : "MEMBER", UiKit.TEXT_DIM);
+                tags.Count > 0 ? string.Join("  ·  ", tags) : "MEMBER", away ? UiKit.ACCENT : UiKit.TEXT_DIM);
             h.AddChild(nameBlock);
             var speak = new VisualElement { name = "SpeakMark_" + n, pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(speak, new Vector2(24f, 24f));
