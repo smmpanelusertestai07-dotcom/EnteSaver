@@ -427,11 +427,11 @@ test('a fighter\'s tick: the stick moves it, FIRE fires only in the fight, hand 
   run(m, 2, (slot) => (slot === 0 ? { ...idle(m, 0), buttons: BTN.FIRE } : null));
   assert.equal(eventsOf(m, EV.SHOT).length, 2);
   assert.equal(f.weapon().ammo, 28);
-  // a held FIRE fires at the gun's interval only (AR: 0.1 s), whatever the phone sends
+  // a held FIRE fires at the gun's interval only (AR: 0.166 s), whatever the phone sends
   const first = eventsOf(m, EV.SHOT).length;
   run(m, 60, (slot) => (slot === 0 ? { ...idle(m, 0), buttons: BTN.FIRE } : null));
   const shots = eventsOf(m, EV.SHOT).length - first;
-  assert.ok(shots >= 8 && shots <= 10, `${shots} shots in a second`);
+  assert.ok(shots >= 5 && shots <= 7, `${shots} shots in a second`);
   // the hand: acted on when it changes
   run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), hand: C.SIDE } : null));
   assert.equal(f.current, C.SIDE);

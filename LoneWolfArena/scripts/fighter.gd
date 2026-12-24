@@ -43,8 +43,8 @@ const MASK_ROOM := LAYER_WORLD | LAYER_SHIELD
 const MAX_HP := 200.0
 const GRAVITY := 22.0
 const JUMP_V := 7.6              # apex ~1.3 m: a 1.2 m crate can be jumped onto
-## Base speeds (m/s) with a rifle in hand, what the M4A1 always ran at; Weapons.move_mult scales
-## them per weapon in hand (fists 1.15 x, each gun its own, none faster than 1.06 x).
+## Base speeds (m/s) with a rifle in hand, the M4A1's; Weapons.move_mult scales
+## them per weapon in hand (fists 1.2 x, each gun its own, none faster than 1.16 x).
 const RUN_SPEED := 4.6
 const SPRINT_SPEED := 5.5
 const WALK_SPEED := 1.85

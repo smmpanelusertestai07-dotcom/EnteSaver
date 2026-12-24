@@ -125,7 +125,7 @@ export class WeaponState {
     this.cooldown = d.interval;
     this.sinceShot = 0;
     this.burst += 1;
-    this.bloom = Math.min(this.bloom + d.spread_per_shot, d.spread_max);
+    if (this.burst >= d.spread_free) this.bloom = Math.min(this.bloom + d.spread_per_shot, d.spread_max);   // (the first bullets of a burst stay on the dot)
   }
 }
 

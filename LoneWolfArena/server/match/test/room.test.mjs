@@ -293,7 +293,7 @@ test('missing ticks: the held values go on (FIRE too) with no presses; away: sta
   const shots0 = room.match.fighters[0].stats.shots;
   play(host, room, [b], 60);
   assert.ok(room.players[0].counts.missing >= 59);
-  assert.ok(f.stats.shots - shots0 >= 8, 'FIRE held on');
+  assert.ok(f.stats.shots - shots0 >= 5, 'FIRE held on');
   assert.ok(Math.hypot(f.m.body.vx, f.m.body.vz) > 3, 'the stick held on');
   assert.ok(f.m.body.floor, 'one jump only (no presses repeated)');
   room.closed(a);
@@ -831,7 +831,8 @@ test('the drag headshot through the room: one per flick of the look the phone se
   let rise = 0;
   const look = (buttons) => ({ buttons, yaw: aim.yaw, pitch: aim.pitch + rise * U });
   const turn = (ph, what) => {
-    fb.hp = fb.hpMax;                               // (the target never falls here)
+    fb.hp = fb.hpMax;                               // (the target never falls here,
+    fa.weapon().ammo = fa.weapon().def.mag;         //  and the magazine never runs out)
     return ph === a ? what() : { yaw: Math.PI };
   };
   // a held drag: the look rises every tick while FIRE and ASSIST are held: one drag headshot
