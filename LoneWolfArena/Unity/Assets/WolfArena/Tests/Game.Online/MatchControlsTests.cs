@@ -1262,6 +1262,28 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(session.Wish.Yaw, Is.EqualTo(yaw), "FIRE up: free again");
         }
 
+        [Test]
+        public void WhileThePrepHoldsFireBackItTurnsNothing()
+        {
+            AssistMatch();
+            foe.Position = new Vector3(0.9f, 0f, 10f);
+            MatchSelf prep = Up();
+            prep.Flags |= MeFlags.HoldFire;
+            Have(prep);
+            AimAt(new Vector3(0f, foe.ChestPosition.y, 10f));
+            controls.Step(Frame);
+            double yaw = session.Wish.Yaw;
+            controls.SetFiring(true);
+            for (int i = 0; i < 20; i++)
+                FrameOn();
+            Assert.That(session.Wish.Yaw, Is.EqualTo(yaw));
+            Assert.That(controls.CrosshairOnTarget, Is.False, "FIRE catches nobody yet");
+            Have(Up());                                             // the fight begins with FIRE down
+            for (int i = 0; i < 20; i++)
+                FrameOn();
+            Assert.That(Beside(), Is.LessThan(0.02), "and he is caught");
+        }
+
         // a frame with the camera where the aim is, before and after
         void FrameOn()
         {

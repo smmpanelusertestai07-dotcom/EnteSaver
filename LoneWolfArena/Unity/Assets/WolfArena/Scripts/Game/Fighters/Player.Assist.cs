@@ -185,6 +185,13 @@ namespace WolfArena.Game
             return miss <= GMath.DegToRad(AimAssist.BUBBLE_DEG) ? "body" : "";
         }
 
+        /// <summary>His head is further along from his chest than it is over it.</summary>
+        public static bool Lies(Vector3 chest, Vector3 head)
+        {
+            double x = head.x - chest.x, z = head.z - chest.z;
+            return head.y - chest.y < Math.Sqrt(x * x + z * z);
+        }
+
         /// <summary>
         /// An enemy as the aim help wants him (AimHelp.Man): `zone`, `gap` and `dist` where the crosshair is on him (ZoneAt, LineGap),
         /// then his chest and his head's middle from the camera at `camera` looking along `fwd`, the player's eyes at `eye`.
@@ -200,6 +207,7 @@ namespace WolfArena.Game
             {
                 Who = who,
                 Knocked = knocked,
+                Lies = Lies(chest, head),
                 Zone = zone,
                 Gap = gap,
                 Dist = dist,

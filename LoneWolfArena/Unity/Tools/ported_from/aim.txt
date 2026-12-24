@@ -34,6 +34,7 @@ Where this port differs, and why:
     on him, on the head too, or his chest when it was beside him. The thumb counts for 0.35 meanwhile; a quick upward drag still
     goes through AimAssist.SlowedPitch for its one drag headshot, also when it began just before FIRE. The first bullet, a
     tap's too, waits until the crosshair is on him, a tenth of a second at most. A sight that opens turns onto him once. A sniper
-    rifle gets the slow thumb and no more. The HUD's crosshair is red when FIRE would catch somebody (AimHelp.PullReady); the red
+    rifle gets the slow thumb and no more. The recoil lifts no crosshair held on one who lies (his head is beside his chest, not
+    over it). While the prep holds FIRE back the help does nothing. The HUD's crosshair is red when FIRE would catch somebody (AimHelp.PullReady); the red
     that the spread, the magnet and the match server go by is player.gd's (OnTarget). Tests: Tests/Core.Rules/Combat/AimHelpTests.cs,
     Tests/Game.Online/MatchControlsTests.cs (both ways).
