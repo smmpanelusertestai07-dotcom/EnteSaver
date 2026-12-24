@@ -270,7 +270,13 @@ namespace WolfArena.UI.Tests
         public void Note(string text) => Log.Add("note:" + text);
         public bool Asking { get; set; }
         public void OpenPage(string page) => Log.Add("page:" + page);
-        public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc) => Log.Add("pin:" + code + ":" + roomName + ":" + maybe);
+        public bool LastLeft;
+        public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc, bool left = false)
+        {
+            Log.Add("pin:" + code + ":" + roomName + ":" + maybe);
+            LastLeft = left;
+        }
+
         public void ConfirmFee(GDict pc, Action ok, Action cancel)
         {
             Log.Add("fee:" + GV.Int(pc.Get("fee", 0L)));
@@ -406,6 +412,26 @@ namespace WolfArena.UI.Tests
             view.LastOk();
             Assert.That(server.Calls, Has.Member("pay:t1"));
             Assert.That(link.Calls, Is.EqualTo(new[] { "join:444444:" + (pw ? "4321" : "") + ":card" }));
+        }
+
+        /// <summary>The same from a team: LEAVE YOUR GROUP? comes once, not again after the password.</summary>
+        [Test]
+        public void Join_By_Id_From_A_Team_Asks_Once_Whether_He_Leaves_It()
+        {
+            link.Group = true;
+            GDict pc = PaidCardOf("444444", 20);
+            pc["pw"] = true;
+            server.Open.Add(pc);
+            flow.JoinById("444444");
+            Assert.That(view.Log, Is.EqualTo(new[] { "leavegroup:False" }));
+            view.LastThen();
+            link.Listed.Add(Room("444444", pw: true));
+            After(300);
+            Assert.That(view.Log, Has.Member("pin:444444:PAID 444444:False"));
+            flow.JoinPublic("444444", "4321", link.Listed[0], pc, false, view.LastLeft);
+            Assert.That(view.Log.FindAll(l => l.StartsWith("leavegroup:")), Has.Count.EqualTo(1));
+            Assert.That(view.Log, Has.Member("fee:20"));
+            NothingPaidOrJoined();
         }
 
         [Test]

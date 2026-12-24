@@ -13,8 +13,8 @@
 //   BUCKET_DEPTH   the bucket's depth                          340 .. 10000   (400)
 //   FLOOD          messages dropped within WINDOW_S: KICK FLOOD 20 .. 10000   (160)
 //   WINDOW_S       seconds                                     5 .. 60        (10)
-//   BAD_TICKS      early or duplicate input ticks within WINDOW_S: KICK IMPOSSIBLE
-//                                                              60 .. 10000    (240)
+//   BAD_TICKS      early or duplicate input ticks within WINDOW_S: the line is closed (KICK IDLE; no
+//                  report, the phone comes back)               60 .. 10000    (240)
 //   BAD_VALUES     input ticks with impossible values in a match: KICK IMPOSSIBLE
 //                                                              5 .. 1000      (30)
 //   MEASURE {      the aim measures (measures.js), in ticks (1/60 s), degrees and metres

@@ -18,6 +18,7 @@ import { NodeHost } from '../match/src/node/server.js';
 import { NodeStore } from '../match/src/node/store.js';
 import { decodeServer } from '../match/src/core/codec.js';
 import { NUMBERS_V } from '../match/src/core/gen/weapons.js';
+import { MM } from '../match/src/core/matchmaker.js';
 import { checkSigned, signedJson } from '../match/src/host/sign.js';
 import * as hostSign from '../match/src/host/sign.js';
 import { readTicket } from '../match/src/host/ticket.js';
@@ -51,10 +52,11 @@ class Base {
 function fakeHost(key = SERVER_KEY) {
   const made = [];
   const env = {
-    MATCH_SERVER_KEY: key,
+    MATCH_SERVER_KEY_CF: key,
+    MATCH_TICKET_KEY: TICKET_KEY,
     ROOM: { idFromName: (name) => ({ name }), get: () => ({ make: async (config) => (made.push(config), true) }) },
   };
-  const mm = new (makeMatchmakerObject(Base))({}, env);
+  const mm = new (makeMatchmakerObject(Base))(new FakeCtx(), env);
   env.MM = { idFromName: (name) => ({ name }), get: () => mm };
   return { made, mm, fetch: (req) => handle(req, env) };
 }
@@ -194,10 +196,12 @@ test('a seat goes by the ask\'s protocol and gun numbers, never by the version a
 test('blocks and DUEL CHALLENGES FROM at the ticket: the fields checked (bad ones 400); none sent: the ask is as before', async () => {
   const { env, cf } = setup();
   const [a] = await players(env, 1);
-  const fifty = [...Array(50).keys()].map((k) => k.toString(16).padStart(32, 'e'));
+  // (as many ids as the matchmaker takes, and one more)
+  const list = (n) => [...Array(n).keys()].map((k) => k.toString(16).padStart(32, 'e'));
+  const [blocks, friends] = [list(MM.BLOCKED_MAX), list(MM.FRIENDS_MAX)];
   for (const body of [
-    { blocked: 'x' }, { blocked: [a.id.toUpperCase().replace(/[0-9]/g, 'A')] }, { blocked: ['x'] }, { blocked: [...fifty, a.id] }, { blocked: {} },
-    { friends: 5 }, { friends: [7] }, { friends: [...fifty, a.id] }, { challenges_from: 3 }, { challenges_from: -1 }, { challenges_from: '1' },
+    { blocked: 'x' }, { blocked: [a.id.toUpperCase().replace(/[0-9]/g, 'A')] }, { blocked: ['x'] }, { blocked: [...blocks, a.id] }, { blocked: {} },
+    { friends: 5 }, { friends: [7] }, { friends: [...friends, a.id] }, { challenges_from: 3 }, { challenges_from: -1 }, { challenges_from: '1' },
     { challenges_from: 1.5 }, { challenges_from: null },
   ]) {
     const r = await ask(env, a, { mode: MODE.SOLO, ...body });
@@ -208,10 +212,10 @@ test('blocks and DUEL CHALLENGES FROM at the ticket: the fields checked (bad one
   const keep = cf.mm.ask.bind(cf.mm);
   cf.mm.ask = (v) => (asks.push(v), keep(v));
   assert.equal((await ask(env, a, { mode: MODE.SOLO })).body.wait, true);
-  assert.equal((await ask(env, a, { mode: MODE.SOLO, blocked: [], friends: fifty, challenges_from: 1 })).body.wait, true);
+  assert.equal((await ask(env, a, { mode: MODE.SOLO, blocked: [], friends, challenges_from: 1 })).body.wait, true);
   assert.deepEqual(asks.map((v) => ['blocked', 'friends'].filter((k) => k in v)), [[], []], 'nothing to pass while the setting is off');
-  assert.equal((await ask(env, a, { mode: MODE.SOLO, blocked: fifty })).status, 200, '50 blocks: fine');
-  assert.deepEqual(asks[2].blocked, fifty);
+  assert.equal((await ask(env, a, { mode: MODE.SOLO, blocked: blocks })).status, 200, `${blocks.length} blocks: fine`);
+  assert.deepEqual(asks[2].blocked, blocks);
 });
 
 test('blocks at the ticket: two who may not meet never get one room (quick and custom rooms; never in a paid room); always on', async () => {
@@ -1239,10 +1243,10 @@ test('the breaker: a 21st established account banned for one reason within the h
   clock.set(T0);
 });
 
-test('the breaker (C13): new accounts made to trip it count only past ANY_ACCOUNTS; a young account with matches or an old one without is not established', async () => {
+test('the breaker: an account that is not established yet (young, or without a refereed match) counts only past ANY_ACCOUNTS', async () => {
   const { env } = setup();
   const fresh = await players(env, 24, 'NEW');
-  // 21 brand-new accounts banned for one bad message each within the hour: no breaker (it was the hole)
+  // 21 brand-new accounts banned for one reason within the hour: no breaker
   for (let i = 0; i < 21; i++) await tamper(env, fresh[i], 'BAD_MESSAGE');
   assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_breaker').n, 0);
   assert.equal(q1(env, "SELECT COUNT(*) AS n FROM match_actions WHERE reason = 'BAD_MESSAGE' AND level = 1 AND lifted = 0").n, 21, 'every ban stands');
@@ -1600,35 +1604,39 @@ test('node-host urls never carry a pass', async () => {
   clock.set(T0);
 });
 
-test('room_pass and the Cloudflare host agree in any order: every seat\'s url reaches its room on the real Worker, the setting unset, off, on and off again', async () => {
+test('room_pass and the Cloudflare host: with it on, every seat\'s url reaches its room on the real Worker; unset or off, the host makes no match (match_off), and a url with its pass still leads back to its room', async () => {
   // wa-match's Worker (handle) and its matchmaker, as deployed, over the game's database (its D1
   // binding: the host reads room_pass itself); the rooms' objects stand in, answering a socket with
   // their name
   const made = [];
-  const host = { MATCH_SERVER_KEY_CF: CF_KEY };
+  const host = { MATCH_SERVER_KEY_CF: CF_KEY, MATCH_TICKET_KEY: TICKET_KEY };
   host.ROOM = {
     idFromName: (name) => ({ name }),
-    get: (id) => ({ make: async (config) => (made.push(config), true), fetch: async () => `the room ${id.name}` }),
+    get: (id) => ({ make: async (config) => (made.push(config), true), fetch: async () => new Response(`the room ${id.name}`) }),
   };
-  const mm = new (makeMatchmakerObject(Base))({}, host);
+  const mm = new (makeMatchmakerObject(Base))(new FakeCtx(), host);
   host.MM = { idFromName: (name) => ({ name }), get: () => mm };
   const env = makeEnv({ MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY_CF: CF_KEY, MATCH_CF_URL: 'https://wa-match.test', MATCH: { fetch: (req) => handle(req, host) } });
   host.DB = env.DB;
   const socket = async (url) => {
     const res = await handle(new Request(url.replace(/^wss:/, 'https:'), { headers: { upgrade: 'websocket' } }), host);
-    return typeof res === 'string' ? res : res.status;
+    return res.status === 200 ? res.text() : res.status;
   };
   const before = [];
-  for (const [step, v] of [['unset', undefined], ['off', false], ['on', true], ['off again', false]]) {
+  for (const [step, v] of [['unset', undefined], ['off', false], ['on', true], ['off again', false], ['on again', true]]) {
     if (v !== undefined) setCfg(env, 'room_pass', v);
     clock.add(PASS_TTL); // the host's copy of the setting is read again
-    const seat = await quickSeat(env, `RP${before.length}`);
-    assert.equal(seat.url, `wss://wa-match.test/v1/match/${seat.room}${v === true ? `_${passOf(CF_KEY, seat.room)}` : ''}`, step);
-    assert.equal(await socket(seat.url), `the room ${seat.room}`, `${step}: the seat's url reaches its room`);
-    assert.equal(await socket(`wss://wa-match.test/v1/match/${seat.room}`), v === true ? 404 : `the room ${seat.room}`, `${step}: the room id alone`);
-    // the urls handed out before: one with its pass always gets in, one without only while off
-    for (const b of before) assert.equal(await socket(b.url), v === true && !b.passed ? 404 : `the room ${b.room}`, `${step}: ${b.url}`);
-    before.push({ url: seat.url, room: seat.room, passed: v === true });
+    if (v === true) {
+      const seat = await quickSeat(env, `RP${before.length}`);
+      assert.equal(seat.url, `wss://wa-match.test/v1/match/${seat.room}_${passOf(CF_KEY, seat.room)}`, step);
+      assert.equal(await socket(`wss://wa-match.test/v1/match/${seat.room}`), 404, `${step}: the room id alone`);
+      before.push(seat);
+    } else {
+      const [p] = await players(env, 1, `RPOFF${step.length}`);
+      const no = await ask(env, p, { mode: MODE.SOLO });
+      assert.deepEqual([no.status, no.body.err], [503, 'match_off'], step);
+    }
+    for (const b of before) assert.equal(await socket(b.url), `the room ${b.room}`, `${step}: ${b.url}`);
   }
   assert.deepEqual(made.map((c) => c.id), before.map((b) => b.room), 'each room made on its host first');
   clock.set(T0);
@@ -1638,7 +1646,7 @@ test('end to end: a ticket lets a phone into the real room; its kick bans, its r
   // wa-match as deployed: its Worker, its matchmaker and real room objects (stand-ins for the
   // runtime), its reports to wa-api through the API binding
   const objects = new Map();
-  const host = { MATCH_SERVER_KEY: SERVER_KEY, MATCH_TICKET_KEY: TICKET_KEY };
+  const host = { MATCH_SERVER_KEY_CF: SERVER_KEY, MATCH_TICKET_KEY: TICKET_KEY };
   host.ROOM = {
     idFromName: (name) => ({ name }),
     get: (id) => {
@@ -1646,7 +1654,7 @@ test('end to end: a ticket lets a phone into the real room; its kick bans, its r
       return objects.get(id.name);
     },
   };
-  const mm = new (makeMatchmakerObject(CfBase))({}, host);
+  const mm = new (makeMatchmakerObject(CfBase))(new FakeCtx(), host);
   host.MM = { idFromName: (name) => ({ name }), get: () => mm };
   const env = makeEnv({ MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY: SERVER_KEY, MATCH_CF_URL: 'https://wa-match.test', MATCH: { fetch: (req) => handle(req, host) } });
   host.API = { fetch: (req) => worker.fetch(req, env) };

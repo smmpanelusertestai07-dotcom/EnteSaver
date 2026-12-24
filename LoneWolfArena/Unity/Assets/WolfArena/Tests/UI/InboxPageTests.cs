@@ -292,16 +292,32 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Text("EmptySub"), Is.EqualTo("Then you can write to us here and read our answer."));
             Assert.That(screen.Find("EmptyLink"), Is.Null, "nothing to try again");
             Assert.That(screen.Find("SupportTopic_payment"), Is.Null);
+            AssertComplaintsFoot();
+        }
+
+        /// <summary>The foot of SUPPORT says who answers complaints, as the PRIVACY POLICY names him; it lies inside the page and below
+        /// everything else of it. Its words: SupportRules.Complaints.</summary>
+        void AssertComplaintsFoot()
+        {
+            var foot = (Label)screen.Find("SupportComplaints");
+            Assert.That(foot, Is.Not.Null, "the foot");
+            Assert.That(foot.text, Is.EqualTo(SupportRules.Complaints(Login.Officer(), CoinsTexts.CONTACT)));
+            Assert.That(foot.text, Does.StartWith("COMPLAINTS: ").And.Contain(", GRIEVANCE OFFICER"));
+            Rect page = screen.Modal.worldBound, at = foot.worldBound;
+            Assert.That(at.xMin >= page.xMin && at.xMax <= page.xMax + 0.6f, Is.True, "in the page: " + at);
+            var above = (VisualElement)screen.Find("EmptyText") ?? screen.Find("SupportTopic_other");
+            Assert.That(at.yMin, Is.GreaterThanOrEqualTo(above.worldBound.yMax - 0.6f), "under the rest");
         }
 
         [TestCase("blocked", "THIS ACCOUNT IS BLOCKED.")]
-        [TestCase("closed", "YOUR COINS MOVED TO ANOTHER PHONE: ASK US THERE.")]
+        [TestCase("closed", CoinsTexts.MOVED_TEXT)]
         public void AnAccountThatCannotWriteIsToldWhy(string err, string says)
         {
             link.ListSaid = NoList(err, 403);
             screen.Open(InboxPage.SUPPORT);
             Assert.That(screen.Text("EmptyText"), Is.EqualTo(says));
             Assert.That(screen.Find("SupportTopic_other"), Is.Null);
+            AssertComplaintsFoot();
         }
 
         [Test]
@@ -313,6 +329,7 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Texts("TopicWords"), Is.EqualTo(new[] { "PAYMENT", "WITHDRAWAL", "PAID ROOM", "ACCOUNT", "BUG", "MY DATA & PRIVACY", "IDEA", "SOMETHING ELSE" }));
             Assert.That(screen.Find("SupportRow_3").worldBound.yMax, Is.LessThan(screen.Find("SupportTopic_payment").worldBound.y));
             Assert.That(Heads(), Is.EqualTo(new[] { "MY QUESTIONS", "HOW CAN WE HELP?" }));
+            AssertComplaintsFoot();
         }
 
         [Test]
@@ -411,7 +428,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(screen.Texts("SupportHelpLine"), Is.EqualTo(SupportRules.HelpOf(t.Key)), t.Key);
                 Assert.That(screen.Texts("SupportHelpLine").Count, Is.InRange(2, 3), t.Key);
                 Assert.That(screen.Find("SupportWordsHead").Q<Label>().text, Is.EqualTo(SupportRules.WordsHeadOf(t.Key)), t.Key + ": the box asks for what it is about");
-                Assert.That(screen.Text("SupportAlong"), Is.EqualTo("We also get your player ID, the game's version and your phone's model."), t.Key);
+                Assert.That(screen.Text("SupportAlong"), Is.EqualTo("We also get your player ID, the game's version and your phone's model. An AI assistant helps us answer."), t.Key);
                 Assert.That(screen.Find("SupportPicks") != null, Is.EqualTo(t.Key == "payment" || t.Key == "withdraw" || t.Key == "room"), t.Key + ": a list to pick from");
             }
         }

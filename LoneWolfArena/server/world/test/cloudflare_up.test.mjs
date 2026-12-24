@@ -69,7 +69,7 @@ test('up puts a world there on which the check plays its match, and status then 
     'the seats are on this world\'s own address', 'one leaves, the other wins', 'a socket that sends no User-Agent gets in, as the app\'s',
   ]) assert.ok(r.text.includes(`PASS  ${name}`), `${name}\n${r.text}`);
   assert.match(r.text, /\nTHE WORLD IS UP/);
-  assert.deepEqual(w.outside, [], 'no Worker called anything outside');
+  assert.deepEqual([...new Set(w.outside)], ['GET https://www.cloudflare.com/cdn-cgi/trace'], 'the matchmaker looks where it stands; no Worker called anything else outside');
 
   // the day as this world itself wrote it down is what status reads
   await w.day('room', 'nobody', 99);

@@ -11,13 +11,16 @@ namespace WolfArena.Core.Rules.Combat
     /// <summary>
     /// BEFORE FIRE the view is the thumb's alone: nothing turns it. Only a slow thumb turns less while the crosshair is on a body,
     /// so that it is easy to stop there. FIRE CATCHES the enemy nearest to the crosshair within REACH and turns the view onto
-    /// him at once (the snap), then holds the crosshair on the spot it caught: where it was on him, on the head too, or his chest
-    /// when it was beside him. While he is held the thumb counts for little and the crosshair comes back to that spot, so it
-    /// follows him by itself; only a quick upward drag is free, for the drag headshot (one that began just before FIRE counts as
-    /// if FIRE had come first). FIRE up, his end, cover between or a hard swipe let him go. RED means that FIRE would catch
-    /// somebody now.
+    /// him at once (the snap), then holds the crosshair on the spot it caught: where it was on him, on the head too (at his arm: the
+    /// torso beside it), or his chest when it was beside him. While he is held the thumb counts for little and the crosshair comes
+    /// back to that spot, so it follows him by itself; only a quick upward drag is free, for the drag headshot (one that began just
+    /// before FIRE counts as if FIRE had come first, unless it went off to the side). FIRE up, his end, cover between or a hard
+    /// swipe let him go; after a swipe he is caught again once the thumb has rested, or with a new press. With FIRE down already,
+    /// somebody who comes into sight beside the crosshair is caught a moment later: the view does not turn onto one nobody has seen
+    /// yet. RED means that FIRE would catch somebody now.
     /// Everything is a rate a second worked out for a whole picture at once (what moved in it moved evenly), so that 20, 30, 60
-    /// and 120 pictures a second play the same. Nothing here decides a hit: the match server never hears of it, only the look.
+    /// and 120 pictures a second play the same, also where the places told are a picture old (Man.LeadYaw). Nothing here decides a
+    /// hit: it only turns the view.
     /// Angles in radians unless named _DEG or Deg; yaw grows to the left and pitch up, as the aim's do.
     /// </summary>
     public sealed class AimHelp
@@ -33,17 +36,21 @@ namespace WolfArena.Core.Rules.Combat
         public const double FIST_M = 3.0;           // the fists: only somebody this near to the player
         public const double KEEP_DEG = 1.0;         // the thumb tears him loose this far past the reach
         public const double UNSEEN_S = 0.1;         // s behind cover until he is let go
+        public const double FRESH_S = 0.15;         // s in sight until a FIRE that is down already catches somebody beside the crosshair ...
+        public const double GONE_S = 0.8;           // ... when he comes into sight after this long out of it
         public const double SLOW = 0.4;             // what a slow thumb loses on a body
         public const double SLOW_FULL = 0.07;       // screen heights a second up to which it loses all of that ...
         public const double SLOW_NONE = 0.20;       // ... and from which it loses nothing
         public const double SLOW_EASE = 0.05;       // s over which the thumb's speed is taken
         public const double STEP_DEG = 10.0;        // the most one picture turns: a camera close behind the shoulder must not jump
         public const double SHOT_S = 0.10;          // s the first bullet waits at most for the snap
-        public const double HALF_WIDTH = 0.32;      // m from his middle line that count as on him
+        public const double HALF_WIDTH = 0.32;      // m from his middle line that count as on him ...
+        public const double HOLD_SIDE = 0.15;       // ... and that a spot on his body is held at most: an arm's edge is lost as he runs
         public const double HEAD_CLIMB = 0.25;      // share of the head band over its middle the recoil may lift a crosshair held on a head to
         const double SWING_LEAST = 0.25;            // (Man.Swing near the camera)
         const double SETTLED_DEG = 0.2;             // a snap this near to its end is over
         const double PAUSE_S = 0.1;                 // a thumb still for this long starts afresh
+        const int MANY = 16;                        // enemies in sight at once whose time it keeps
         const double Deg = Math.PI / 180.0;
 
         /// <summary>An enemy as the caller sees him this picture.</summary>
@@ -74,6 +81,11 @@ namespace WolfArena.Core.Rules.Combat
             /// moves the crosshair over him by this share of it.
             /// </summary>
             public double Swing;
+            /// <summary>
+            /// How far his chest goes on across the camera's view until the shot leaves (radians, as the aim's): the online match's places are
+            /// a picture old by then. 0 where he is told as the shot finds him.
+            /// </summary>
+            public double LeadYaw, LeadPitch;
         }
 
         // a spot on him: on the head, `Side` m to the right of its middle and `Up` m over it; on the body the height `F` (0 the chest, 1 the
@@ -96,11 +108,18 @@ namespace WolfArena.Core.Rules.Combat
         bool there, sees, isOn;                     // he was told this picture, in sight, with the crosshair on his own width
         double unseen;
         Spot hold;
-        bool snapped, opening, torn, freed;
+        bool snapped, opening, freed;
+        object swiped;                              // the one a hard swipe has just freed the view from: not again before the thumb has rested
         double snapLeft;
         double leftYaw, leftPitch;                  // what is left of the way to the held spot after the last picture (turn of the view)
         double pullYaw, pullPitch;                  // the thumb's own part of it
         double pushYaw, pushPitch;                  // the thumb's turn since then
+
+        // with FIRE down (and somebody to catch by it): since when, and who is in sight since when, and when last (s on this clock)
+        bool fireDown;
+        double clock, fireSince = double.PositiveInfinity;
+        readonly object[] met = new object[MANY];
+        readonly double[] metSince = new double[MANY], metLast = new double[MANY];
 
         // the thumb (screen heights)
         double sum, sumUp, sumSide, since = 99.0, before, speed, lastS = 1.0 / 60.0;
@@ -153,17 +172,20 @@ namespace WolfArena.Core.Rules.Combat
 
         /// <summary>
         /// A picture `delta` s after the last begins: `active` the help is on (the setting, the room's rule, no free look), the gun in hand,
-        /// `viewZoom` tan(half the view) over the same of the hip's (1 from the hip). A sniper rifle gets no pull, only the slow
-        /// thumb. `armed`: a drag headshot is armed; `had`: the upward movement going on has had its headshot.
+        /// `viewZoom` tan(half the view) over the same of the hip's (1 from the hip), `fire` FIRE is down. A sniper rifle gets no pull,
+        /// only the slow thumb. `armed`: a drag headshot is armed; `had`: the upward movement going on has had its headshot.
         /// </summary>
-        public void Begin(double delta, bool active, WeaponDef gun, double viewZoom, bool armed, bool had)
+        public void Begin(double delta, bool active, WeaponDef gun, double viewZoom, bool fire, bool armed, bool had)
         {
             dt = Math.Max(delta, 0.0);
+            clock += dt;
             live = armed;
             spent = had;
             works = active;
             melee = gun.Melee;
             catches = active && gun.Class != "SNIPER";
+            fireDown = catches && fire;
+            fireSince = fireDown ? Math.Min(fireSince, clock) : double.PositiveInfinity;
             assist = Math.Min(gun.Assist, 1.0);
             farthest = gun.Range * 1.6;
             zoom = viewZoom;
@@ -175,9 +197,9 @@ namespace WolfArena.Core.Rules.Combat
 
         /// <summary>
         /// Whether this enemy matters now, so that the caller measures him and asks whether he is in sight (Tell): one under the
-        /// crosshair always, and with the help on whom it holds and who is in reach.
+        /// crosshair always, and with the help on whom it holds and who is in reach, with FIRE down everybody.
         /// </summary>
-        public bool Asks(object who, string zone, double dist, double gap, double near) => zone.Length > 0
+        public bool Asks(object who, string zone, double dist, double gap, double near) => zone.Length > 0 || fireDown
             || (works && (ReferenceEquals(who, man.Who) || ReferenceEquals(who, riseWho) || InReach(dist, gap, near)));
 
         /// <summary>One of those, `seen` with nothing between him and the player's eyes.</summary>
@@ -193,14 +215,32 @@ namespace WolfArena.Core.Rules.Combat
             }
             if (!seen)
                 return;
+            bool fresh = fireDown && Fresh(m.Who);
             if (ReferenceEquals(m.Who, riseWho))
                 risen = m;
             slows |= on && works;
             if (m.Zone.Length > 0 && (under.Who == null || m.Gap < under.Gap))
                 under = m;
-            if (InReach(m.Dist, m.Gap, m.Near)
+            if (InReach(m.Dist, m.Gap, m.Near) && !ReferenceEquals(m.Who, swiped) && (!fresh || m.Zone.Length > 0)
                 && (best.Who == null || (m.Knocked == best.Knocked ? m.Gap < best.Gap : best.Knocked)))
                 best = m;
+        }
+
+        // He is in sight with FIRE down: whether he came into it only a moment ago. A press knows everybody it finds.
+        bool Fresh(object who)
+        {
+            int k = 0;
+            for (int i = 0; i < MANY && !ReferenceEquals(met[k], who); i++)
+                if (ReferenceEquals(met[i], who) || metLast[i] < metLast[k])
+                    k = i;                          // (his place, else that of the one out of sight for the longest)
+            bool known = ReferenceEquals(met[k], who);
+            if (!known && met[k] != null && metLast[k] >= clock)
+                return false;                       // (more of them than places)
+            if (!known || clock - metLast[k] >= GONE_S - 1e-9)
+                metSince[k] = clock;
+            met[k] = who;
+            metLast[k] = clock;
+            return metSince[k] > fireSince && clock - metSince[k] < FRESH_S - 1e-9;
         }
 
         static bool On(string zone, double dist, double gap) => zone.Length > 0 && gap <= Width(dist);
@@ -218,24 +258,25 @@ namespace WolfArena.Core.Rules.Combat
             if (man.Who != null)
             {
                 unseen = there && sees ? 0.0 : unseen + dt;
-                if (!wanted || !there || torn || unseen >= UNSEEN_S - 1e-9 || (melee && man.Near > FIST_M + 0.5))
+                if (!wanted || !there || unseen >= UNSEEN_S - 1e-9 || (melee && man.Near > FIST_M + 0.5))
                     LetGo();
             }
-            else if (wanted && ((fire && Flew(climb)) || best.Who != null))
+            else if (wanted && ((fire && Flew(yaw, climb)) || best.Who != null))
                 Catch(yaw, ref pitch, climb, kick);
             if (man.Who == null)
                 opening = false;
         }
 
         // FIRE comes with a flick that began on somebody a moment ago: he is the one, unless it brought the crosshair near another, or
-        // it was so long that it goes over his head (then it was a look like any other)
-        bool Flew(double climb)
+        // it was so long that it goes over his head, or it left his reach to the side (then it was a look like any other)
+        bool Flew(double yaw, double climb)
         {
             if (!rising || !riseQuick || spent || risen.Who == null || (best.Who != null && !ReferenceEquals(best.Who, risen.Who)))
                 return false;
             man = risen;
             hold = riseSpot;
-            FlickCaught = UpHisColumn(SpotPitch(climb), rise, climb) < man.LipHi;
+            double spot = SpotPitch(climb), beside = GMath.Wrapf(Column(man, spot) - yaw, -Math.PI, Math.PI);
+            FlickCaught = UpHisColumn(spot, rise, climb) < man.LipHi && Math.Abs(beside) <= ReachDeg(man.Dist) * zoom * Deg;
             if (!FlickCaught)
                 man = default;
             return FlickCaught;
@@ -249,7 +290,6 @@ namespace WolfArena.Core.Rules.Combat
             isOn = On(man.Zone, man.Dist, man.Gap);
             sees = there = true;
             unseen = 0.0;
-            torn = false;
             snapLeft = snapped ? 0.0 : SNAP_S;
             snapped = true;
             // a flick that begins with FIRE, or just before: he is held from where the crosshair was when it began, and it goes up his
@@ -294,6 +334,8 @@ namespace WolfArena.Core.Rules.Combat
                 else
                     s.F = Math.Max((at - m.ChestPitch) / neck, AimAssist.HOLD_F_MIN);
                 s.Side = Math.Tan(GMath.Wrapf(Column(m, m.ChestPitch + s.F * neck) + kick - yaw, -Math.PI, Math.PI)) * m.ChestFlat;
+                if (!m.Lies)
+                    s.Side = GMath.Clampf(s.Side, -HOLD_SIDE, HOLD_SIDE);
             }
             return s;
         }
@@ -326,7 +368,7 @@ namespace WolfArena.Core.Rules.Combat
         {
             man = default;
             Arrived = true;
-            torn = freed = false;
+            freed = false;
             snapLeft = pullYaw = pullPitch = 0.0;
         }
 
@@ -340,8 +382,10 @@ namespace WolfArena.Core.Rules.Combat
             if (man.Who != null)
             {
                 bool flick = Flicks;
-                double swing = Math.Max(man.Swing, SWING_LEAST);
+                double swing = Math.Max(man.Swing, SWING_LEAST), wasYaw = yaw, wasPitch = pitch;
                 Off(yaw, pitch, climb, kick, out double errYaw, out double errPitch);
+                errYaw += man.LeadYaw / swing;
+                errPitch += man.LeadPitch / swing;
                 if (freed && !flick)
                     leftPitch = errPitch;           // the flick is over: back from where it took the crosshair
                 // the way left at the picture's end, when its start had `left` of it and what came since came evenly: a = the rate x the time
@@ -365,8 +409,18 @@ namespace WolfArena.Core.Rules.Combat
                 if (Arrived && off < SETTLED_DEG * Deg)
                     snapLeft = 0.0;
                 double tear = (ReachDeg(man.Dist) + KEEP_DEG) * zoom * Deg;
-                torn = !flick && (off * swing > tear || Math.Sqrt(pullYaw * pullYaw + pullPitch * pullPitch) > tear);
-                if (snapLeft <= 0.0)
+                bool swipe = !flick && Math.Sqrt(pullYaw * pullYaw + pullPitch * pullPitch) > tear;
+                if (swipe)
+                {
+                    // (this whole picture is the thumb's already)
+                    swiped = man.Who;
+                    yaw = wasYaw + pushYaw * (1.0 / THUMB - 1.0);
+                    pitch = wasPitch + pushPitch * (1.0 / THUMB - 1.0);
+                }
+                // (far from HIM: close to the camera it is further from his feet to his chest than the reach)
+                if (swipe || (!flick && man.Gap > tear && off * swing > tear))
+                    LetGo();
+                else if (snapLeft <= 0.0)
                 {
                     opening = false;                // (an opened sight has had its one snap)
                     if (!fire)
@@ -384,12 +438,20 @@ namespace WolfArena.Core.Rules.Combat
         {
             LetGo();
             snapped = false;
+            swiped = null;
+            fireSince = double.PositiveInfinity;
         }
 
-        /// <summary>A sight opens (not a sniper's): one snap onto somebody in reach, without FIRE; then the view is free again.</summary>
+        /// <summary>
+        /// A sight opens (not a sniper's): one snap onto somebody in reach, without FIRE; then the view is free again. Whom FIRE holds
+        /// already stays held where he is.
+        /// </summary>
         public void OpenSight()
         {
-            Press();
+            if (man.Who != null)
+                snapLeft = SNAP_S;
+            else
+                Press();
             opening = true;
         }
 
@@ -418,6 +480,8 @@ namespace WolfArena.Core.Rules.Combat
         public void Clear()
         {
             Press();
+            Array.Clear(met, 0, MANY);
+            Array.Clear(metLast, 0, MANY);
             opening = slows = false;
             best = default;
             under = default;
@@ -444,12 +508,12 @@ namespace WolfArena.Core.Rules.Combat
             if (man.Who == null)
                 Rises(yaw, pitch, climb, moveY, -down);
             // its speed: over the time since it last moved, and at first the last picture's
-            double t = Math.Max(since > PAUSE_S ? lastS : since, 1e-4);
+            double t = Math.Max(Rested ? lastS : since, 1e-4);
             sum += Math.Sqrt(moveX * moveX + moveY * moveY);
             sumUp -= moveY;
             sumSide += Math.Abs(moveX);
             double keep = Math.Exp(-t / SLOW_EASE);
-            speed = (since > PAUSE_S ? 0.0 : before) * keep + sum / t * (1.0 - keep);
+            speed = (Rested ? 0.0 : before) * keep + sum / t * (1.0 - keep);
             quickUp = (sumUp / t >= AimAssist.DRAG_HEAD_SPEED && sumSide <= sumUp * 2.0) || (quickUpBefore && moveY < 0.0);
             if (man.Who == null)
             {
@@ -501,6 +565,9 @@ namespace WolfArena.Core.Rules.Combat
         public static double SlowShare(double speed, double assist) =>
             1.0 - SLOW * GMath.Clampf((SLOW_NONE - speed) / (SLOW_NONE - SLOW_FULL), 0.0, 1.0) * Math.Min(assist, 1.0);
 
+        // (whole pictures make up this time: the small margin lets no rounding add one)
+        bool Rested => since >= PAUSE_S - 1e-9;
+
         void EndThumb()
         {
             if (sum > 0.0)
@@ -512,9 +579,10 @@ namespace WolfArena.Core.Rules.Combat
             else
             {
                 quickUpBefore = false;
-                if (since > PAUSE_S)
+                if (Rested)
                 {
                     before = speed = 0.0;
+                    swiped = null;
                     NoRise();
                 }
             }

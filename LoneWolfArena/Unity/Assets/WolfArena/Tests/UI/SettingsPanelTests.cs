@@ -560,10 +560,10 @@ namespace WolfArena.UI.Tests
             p.OnGraphics(4);
             ScreenTree.AssertNode(p.Question, Golden.Obj(confirm["EXTREME"]), "EXTREME's question");
             p.CloseAsk();
-            p.OpenDoc("PRIVACY NOTICE", Login.PrivacySections());
-            // Godot's sheet with the port's Privacy Notice in it (owner decision (d): LoginTests.WithThePortsNotice)
-            ScreenTree.AssertNode(p.Sheet, LoginTests.WithThePortsNotice(Golden.Obj(G()["sheet"]), "the Privacy Notice over the panel"),
-                "the Privacy Notice over the panel");
+            p.OpenDoc("PRIVACY POLICY", Login.PrivacySections());
+            // Godot's sheet with the port's Privacy Policy in it (LoginTests.WithThePortsText)
+            ScreenTree.AssertNode(p.Sheet, LoginTests.WithThePortsText(Golden.Obj(G()["sheet"]), Login.PrivacySections(), "the Privacy Policy over the panel"),
+                "the Privacy Policy over the panel");
         }
 
         /// <summary>make_ui.gd's page_trees: what a page builds (_page_parts: the rows' scroll box, the preview pane,
@@ -2835,7 +2835,7 @@ namespace WolfArena.UI.Tests
             int closed = 0;
             p.Closed += () => closed++;
             p.ShowTab(0);
-            p.OpenDoc("PRIVACY NOTICE", Login.PrivacySections());
+            p.OpenDoc("PRIVACY POLICY", Login.PrivacySections());
             Assert.That(p.Sheet.Q("DocScroll"), Is.Not.Null);
             p.AskReset();
             Assert.That(p.Question.parent.IndexOf(p.Question), Is.GreaterThan(p.Question.parent.IndexOf(p.Sheet)), "a question stays on top");

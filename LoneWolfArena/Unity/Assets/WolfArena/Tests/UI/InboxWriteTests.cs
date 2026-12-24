@@ -119,7 +119,7 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Texts("SupportMsgWords"), Is.EqualTo(new[] { WORDS }), "as the server keeps it");
             Assert.That(screen.Text("SupportState"), Is.EqualTo("WAITING FOR US"));
             Assert.That(screen.Text("SupportRef"), Is.EqualTo("ORDER WAFE...BA98"));
-            Assert.That(screen.Text("SupportLine"), Is.EqualTo("WE GOT IT. THE ANSWER COMES HERE, MOSTLY WITHIN 24 HOURS."));
+            Assert.That(screen.Text("SupportLine"), Is.EqualTo("WE GOT IT. THE ANSWER COMES HERE WITHIN 7 DAYS."));
             Assert.That(screen.Shows("SupportLine"), Is.True);
             UiKitTests.AssertColor(screen.Page.Write.Line.style.color.value, CoinsDraw.GREEN, "it went: green");
             Assert.That(screen.Page.Write.Words.Text, Is.EqualTo(""));
@@ -205,7 +205,7 @@ namespace WolfArena.UI.Tests
             link.SentSaid = SentOk(1, 0);
             link.ListSaid = ListOf(0, Ticket(1, "bug", "open", false, "", Me(NOW - HOUR, "The first one."), Team(NOW - MIN, "Which map?"), Me(NOW, "It was Cargo Cage.")));
             screen.Tap("SupportSend");
-            Assert.That(screen.Text("SupportLine"), Is.EqualTo("WE GOT IT. THE ANSWER COMES HERE, MOSTLY WITHIN 24 HOURS."));
+            Assert.That(screen.Text("SupportLine"), Is.EqualTo("WE GOT IT. THE ANSWER COMES HERE WITHIN 7 DAYS."));
             Assert.That(screen.Page.Write.Words.Editable, Is.False);
             Assert.That(screen.Page.Write.Words.PlaceholderText, Is.EqualTo("NO MORE MESSAGES TODAY. WRITE AGAIN TOMORROW."));
         }
@@ -285,7 +285,7 @@ namespace WolfArena.UI.Tests
             link.SentDone(SentOk(4, 4));
             screen.Settle();
             Assert.That(screen.Page.At, Is.EqualTo("#4"));
-            Assert.That(screen.Text("SupportLine"), Is.EqualTo("WE GOT IT. THE ANSWER COMES HERE, MOSTLY WITHIN 24 HOURS."));
+            Assert.That(screen.Text("SupportLine"), Is.EqualTo("WE GOT IT. THE ANSWER COMES HERE WITHIN 7 DAYS."));
             Assert.That((screen.Page.Write.Busy, screen.Page.Write.Words.Text), Is.EqualTo((false, "")));
             Assert.That(link.Sent.Count, Is.EqualTo(1));
         }

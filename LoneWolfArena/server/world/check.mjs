@@ -49,6 +49,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const ANSWER_MS = 15000;                           // one call's time at most
 const PING_MS = 200;                               // a round trip is measured this often
+const SHUT = new Set(['UND_ERR_SOCKET', 'ECONNRESET', 'EPIPE']);   // a line that was shut (fetch's word, and the system's two)
 
 /** A world's address from the text of its file: {url, host, port, gate, tls}. */
 export function addressOf(text) {
@@ -202,7 +203,21 @@ export class Account {
     this.last = 0;
   }
 
+  /**
+   * One signed call: the answer, with its status. When the line is shut before an answer came (a server shuts one on
+   * which nothing came for some seconds, and a busy machine hears of it too late), it is asked once more, and the
+   * answer says so: again.
+   */
   async call(method, path, body) {
+    try {
+      return await this._call(method, path, body);
+    } catch (e) {
+      if (!SHUT.has(whyOf(e))) throw e;
+      return { ...await this._call(method, path, body), again: true };
+    }
+  }
+
+  async _call(method, path, body) {
     const text = method === 'GET' ? '' : JSON.stringify(body ?? {});
     const ts = Math.max(Date.now(), this.last + 1);
     this.last = ts;
@@ -564,7 +579,8 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
       for (const p of pair) answers.push(await p.hello());
       pairs.push(pair);
     }
-    const bad = answers.find((r) => !r.ok || r.fresh !== true);
+    // (one that was asked for again may be there since the first time, whose answer was lost)
+    const bad = answers.find((r) => !r.ok || (r.fresh !== true && !r.again));
     step(matches === 1 ? 'two new accounts say hello' : `${2 * matches} new accounts say hello`, !bad, bad ? show(bad) : '');
     if (bad) pairs.length = 0;
   });
@@ -672,6 +688,7 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
     out.tick = spread(all('ticks'));
     out.missed = missed;
     out.snaps = snaps;
+    out.sent = inputs;
     step('one leaves, the other wins', played.every((p) => p.result?.reason === 1 && p.result.winner === p.team), played.map((p) => (p.result ? `winner ${p.result.winner}, reason ${p.result.reason}` : 'no result'))[0]);
     if (out.trip.n > 0) say(`      round trip of the match socket: median ${out.trip.p50.toFixed(1)} ms, 95 in 100 within ${out.trip.p95.toFixed(1)} ms (${out.trip.n} measured)`);
     if (out.tick.n > 0) say(`      the server's tick as the phones see it: median ${out.tick.p50.toFixed(1)} ms, 95 in 100 within ${out.tick.p95.toFixed(1)} ms (60 a second is 16.7)`);

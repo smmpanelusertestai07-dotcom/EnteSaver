@@ -112,6 +112,40 @@ test('the outbox: wa-api away for some minutes while matches end: each result is
   }
 });
 
+test('the outbox: the machine\'s clock is set right between two tries: a report waits one wait more at most, not as long as the clock was ahead', async () => {
+  const tries = async (st, n) => {                            // (n of them, each when it is due)
+    for (let i = 0; i < n; i++) {
+      st.now = st.box.next();
+      await st.box.flush();
+    }
+  };
+  for (const [before, wait] of [[1, OUTBOX.FIRST_MS], [2, OUTBOX.SOON_MS], [34, 8 * OUTBOX.SOON_MS]]) {
+    for (const by of [1000, wait, wait + 1, 3_600_000, 5 * 86400000]) {
+      const st = box({ status: 401 });                        // (wa-api takes no signature of a clock so far ahead)
+      st.box.add(resultReport('node', { room: 't-1', players: [] }));
+      await tries(st, before);
+      const what = `after ${before} tries, set back by ${by} ms`;
+      assert.deepEqual([st.sent.length, st.box.next() - st.now], [before, wait], what);
+      st.now -= by;
+      st.status = 200;
+      // as its host does: one timer for the time that next() says, a flush, and so on
+      let waited = 0;
+      for (let i = 0, ms = wait; st.box.size && i < 5; i++, ms = Math.max(0, st.box.next() - st.now)) {
+        st.now += ms;
+        waited += ms;
+        await st.box.flush();
+      }
+      assert.deepEqual([st.box.size, st.stored.size, st.sent.length], [0, 0, before + 1], `${what}: sent`);
+      assert.ok(waited <= 2 * wait, `${what}: ${waited} ms later`);
+      // a host that starts again meanwhile sends it at once, or after what was left of its wait
+      const again = box();
+      again.now = st.now - waited;
+      again.box.load('t-1:r', { report: { id: 't-1:r' }, at: 1_000_000, tries: before, next: again.now + by + wait });
+      assert.ok(again.box.next() - again.now <= 2 * wait, `${what}: a new process`);
+    }
+  }
+});
+
 test('the outbox: the report that has waited longest for its try goes first', async () => {
   // eight reports whose tries get no answer, and one made after them: it goes before their second tries
   const st = box(), tried = [];

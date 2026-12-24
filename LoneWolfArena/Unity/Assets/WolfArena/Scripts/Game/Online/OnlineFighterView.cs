@@ -211,9 +211,10 @@ namespace WolfArena.Game.Online
         public IFighterView Reviving => reviving;
 
         /// RemoteFighter.away: another player whose line dropped (the ROSTER: not connected, not left); the room holds
-        /// its fighter, standing, until it is back or RECONNECT's wait ends (then LEFT). Never the player's own; and nobody while the
+        /// its fighter, standing, until it is back or RECONNECT's wait ends (then LEFT). Never the player's own; nobody while the
         /// room waits for its players before the first round (LOBBY): who is not there yet has not been there, and the match says whom
-        /// it waits for (OnlineArenaView.PickNote).
+        /// it waits for (OnlineArenaView.PickNote); and in a team's match that began without him nobody the room has no name for: it
+        /// learns a player's name as he comes in.
         public bool Away
         {
             get
@@ -222,7 +223,7 @@ namespace WolfArena.Game.Online
                 if (client == null || IsPlayer || (client.View.HasRound && client.View.Phase == MatchPhase.Lobby)
                     || !client.View.TryGetPlayer(Slot, out MatchRosterPlayer p))
                     return false;
-                return (p.Flags & RosterFlags.Connected) == 0 && (p.Flags & RosterFlags.Left) == 0;
+                return (p.Flags & RosterFlags.Connected) == 0 && (p.Flags & RosterFlags.Left) == 0 && !string.IsNullOrEmpty(p.Name);
             }
         }
 

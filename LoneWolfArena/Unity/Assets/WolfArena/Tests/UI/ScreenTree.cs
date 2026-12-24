@@ -355,6 +355,9 @@ namespace WolfArena.UI.Tests
                 if (l.text.EndsWith(" ", StringComparison.Ordinal))
                     Assert.That(set && l.style.whiteSpace.value == WhiteSpace.Pre, Is.True,
                         what + ": one line, the space at its end kept as Godot's Label keeps it (Pre: NoWrap drops it)");
+                else if (l.text.StartsWith(" ", StringComparison.Ordinal))      // (the words behind a link: Pre keeps their first space)
+                    Assert.That(!set || l.style.whiteSpace.value == WhiteSpace.NoWrap || l.style.whiteSpace.value == WhiteSpace.Pre, Is.True,
+                        what + ": one line");
                 else
                     Assert.That(!set || l.style.whiteSpace.value == WhiteSpace.NoWrap, Is.True, what + ": one line");
             }

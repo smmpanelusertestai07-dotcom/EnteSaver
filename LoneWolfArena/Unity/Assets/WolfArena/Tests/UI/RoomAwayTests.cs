@@ -74,9 +74,9 @@ namespace WolfArena.UI.Tests
             return TypesTheId();
         }
 
-        PhoneLobby TypesTheId()
+        PhoneLobby TypesTheId(MemRelay.Phone who = null)
         {
-            PhoneLobby b = room.LobbyOf(room.B);
+            PhoneLobby b = room.LobbyOf(who ?? room.B);
             b.Open("rooms");
             b.Find<UiLineEdit>("RoomsIdField").Text = room.Code;
             b.Tap("RoomsJoin");
@@ -148,6 +148,22 @@ namespace WolfArena.UI.Tests
             Pass(2.0);
             Assert.That(Text(b, "JoinState"), Is.EqualTo("NO ROOM " + room.Code + " FOUND (OR ITS HOST LEFT)"), "181 s");
             Assert.That(b.Word("JoinBack"), Is.EqualTo("BACK TO THE ROOMS"));
+        }
+
+        /// Two friends type the ID of a 1 vs 1 room, and its host is away for two minutes: one gets the place, the other reads why not.
+        [Test]
+        public void TwoWaitForTheOnePlace_AndOneReadsThatItIsTaken()
+        {
+            MemRelay.Phone c = room.Third();
+            room.OpenAlone(1, true, "");
+            room.Relay.Leave(room.A);
+            PhoneLobby b = TypesTheId(), d = TypesTheId(c);
+            Pass(120.0);
+            Assert.That((room.B.C.JoinState, c.C.JoinState), Is.EqualTo(("asking", "asking")), "both still ask");
+            room.Relay.Return(room.A);
+            room.Until(() => (room.B.C.InRoom() && c.C.JoinState == "full") || (c.C.InRoom() && room.B.C.JoinState == "full"), "one is in", 8.0);
+            Assert.That(Text(room.B.C.InRoom() ? d : b, "JoinState"), Is.EqualTo("ROOM " + room.Code + " IS FULL"));
+            Assert.That(RoomPhones.Count(room.A.C), Is.EqualTo(2), "the host and one more");
         }
 
         [Test]
@@ -228,6 +244,21 @@ namespace WolfArena.UI.Tests
             room.Relay.Return(room.A);
             room.Until(() => room.B.C.InRoom() && RoomPhones.Count(room.A.C) == 2, "B is in the room");
             Assert.That((Seen(b, "RoomJoin"), Seen(b, "SlotPanel")), Is.EqualTo((false, true)));
+        }
+
+        /// The same with a password: that he leaves his team for this room he says once, before the room is asked.
+        [Test]
+        public void WhoIsInATeamIsAskedOnceWhetherHeLeavesIt()
+        {
+            BGoesIntoATeam(room.Third());
+            PhoneLobby b = BTypesTheId(RoomPhones.PIN);
+            Assert.That(b.Title, Is.EqualTo("LEAVE YOUR GROUP?"));
+            b.Tap("ConfirmOk");
+            room.Relay.Return(room.A);
+            room.Until(() => room.B.C.JoinState == "wrong", "the room says that it has a password");
+            TypeThePassword(b, RoomPhones.PIN);
+            Assert.That((b.Rooms.PopupOpen, room.B.C.JoinState), Is.EqualTo((false, "asking")), "no question any more");
+            room.Until(() => room.B.C.InRoom() && RoomPhones.Count(room.A.C) == 2, "B is in the room");
         }
 
         // ---------------------------------------------------------------- the host is away

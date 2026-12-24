@@ -725,8 +725,19 @@ namespace WolfArena.UI.Hud
                 !player.Alive && player.Fighter is IFighterView me && string.Equals(me.DisplayName, victim, StringComparison.Ordinal))
             {
                 beatenRound = arena.RoundIndex;
-                string who = k.Weapon != "" ? killer : killer == "ZONE" ? "THE ZONE" : killer == "FALL" ? "A FALL" : killer;
-                SetKillBanner(KILL_BANNER_TIME, who, headshot, "", false, BEATEN_BY, beaten: true);
+                SetKillBanner(KILL_BANNER_TIME, k.Weapon != "" ? killer : Cause(killer), headshot, "", false, BEATEN_BY, beaten: true);
+            }
+        }
+
+        /// What beat the player where nobody did, as the 1 vs 1's card says it: the arena's line has the cause in the killer's place.
+        static string Cause(string line)
+        {
+            switch (line)
+            {
+                case "ZONE": return "THE ZONE";
+                case "FALL": return "A FALL";
+                case "SELF": return "YOUR OWN FRAG";
+                default: return line;
             }
         }
 
@@ -745,18 +756,21 @@ namespace WolfArena.UI.Hud
             streakRound = r;
             if (SettingOn("kill_badges", true))
                 SetKillBanner(KILL_BANNER_TIME, victimName, headshot, "", false, StreakWord(streakN, HasTeam, headshot));
-            if (arena == null)
-                return;
+            if (arena == null || killXT >= KILL_X_TIME)
+                return;                                // (the hit that beat him has just put the X on him)
             IReadOnlyList<IFighterView> fighters = arena.Fighters;
+            IFighterView him = null;
             for (int i = 0; i < fighters.Count; i++)
             {
                 IFighterView f = fighters[i];
-                if (f != null && string.Equals(f.DisplayName, victimName, StringComparison.Ordinal))
-                {
-                    killXPos = HudFighters.Chest(f);
-                    killXT = KILL_X_TIME;
-                }
+                // (two may have one name: it is never the player himself, and one who is down before one who stands)
+                if (f != null && f != player?.Fighter && string.Equals(f.DisplayName, victimName, StringComparison.Ordinal) && (him == null || !f.Alive))
+                    him = f;
             }
+            if (him == null)
+                return;
+            killXPos = HudFighters.Chest(him);
+            killXT = KILL_X_TIME;
         }
 
         /// The badge's word for the player's `n`th kill this round: DOUBLE / TRIPLE in DUO / SQUAD, else HEADSHOT or

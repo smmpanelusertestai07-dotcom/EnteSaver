@@ -392,7 +392,8 @@ namespace WolfArena.App
 
         // The match card (Loading.StartMatch) went with the scene it lay over. Its picture stands here again under the same dark, so
         // that the player sees one loading page until the match; the card made it and it is kept (Loading.BlurredArt): nothing is
-        // loaded or drawn anew in the scene's first frame.
+        // loaded or drawn anew in the scene's first frame. (A match gone back to after the app was opened again had no card: the
+        // picture is made here then, once.)
         void MakeCover()
         {
             var c = new UiColorRect { name = COVER, Color = COVER_COLOR };

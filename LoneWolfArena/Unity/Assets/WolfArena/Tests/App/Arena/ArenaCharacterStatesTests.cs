@@ -151,8 +151,9 @@ namespace WolfArena.App.Tests
             model.PlayReload(2f);
             yield return Frames(24);
             Assert.That(tree.ShotActive(T.ShotReload), Is.True, "the reload plays");
-            Assert.That(model.Locomotion.HandFollow, Is.EqualTo(1.0), "the gun follows the hand");
-            Assert.That(model.Locomotion.HoldWeight, Is.EqualTo(0.0), "the support hand is busy");
+            Assert.That(model.Locomotion.Loading.On, Is.True);
+            Assert.That(model.Locomotion.Loading.Placed, Is.GreaterThan(0.9), "the gun before him where his hands load it");
+            Assert.That(model.Locomotion.HoldWeight, Is.EqualTo(1.0), "his hands have it all the time");
             Assert.That(model.Kit, Is.Null, "built on the first heal");
             model.PlayHeal(true);
             yield return Frames(30);
@@ -173,13 +174,13 @@ namespace WolfArena.App.Tests
         }
 
         [UnityTest]
-        public IEnumerator ASwapShowsTheNewGunAtTheClipsLowestPointAndTheRoundsGunOnTheBack()
+        public IEnumerator ASwapShowsTheNewGunOnceTheRoundsGunIsOnTheBack()
         {
             string first = model.WeaponId;
             Assert.That(first, Is.Not.EqualTo("weapon_pistol"), "(a pick other than the pistol: the default AR)");
             model.PlaySwap("weapon_pistol", 0.6f);
             yield return null;
-            Assert.That(model.WeaponId, Is.EqualTo(first), "not before the clip's lowest point");
+            Assert.That(model.WeaponId, Is.EqualTo(first), "not before the first one is on the back");
             yield return WallSeconds(1.2f);
             Assert.That(model.WeaponId, Is.EqualTo("weapon_pistol"));
             Assert.That(model.Weapon.GetChild(0).name, Does.StartWith("weapon_pistol"));
@@ -210,21 +211,23 @@ namespace WolfArena.App.Tests
         }
 
         [UnityTest]
-        public IEnumerator ADeathPlaysOverTheTreeAndAReviveGivesTheBodyBack()
+        public IEnumerator AFighterWhoIsOutFallsAndAReviveGivesTheBodyBack()
         {
             yield return Frames(5);
             float feet = player.transform.position.y;
             Assert.That(model.BonePosition("head").y - feet, Is.GreaterThan(1.4f), "standing");
             model.PlayDeath();
-            Assert.That(model.Playback.Current, Is.EqualTo(C.Death));
+            Assert.That(model.Fall, Is.Not.Null, "let go from the pose he had (FallTests); the Godot game's one death clip is not played");
             Assert.That(model.Locomotion.TreeActive, Is.False);
-            Assert.That(model.WeaponShown, Is.False, "the gun goes");
+            Assert.That(model.WeaponShown, Is.True, "the gun falls with him");
             yield return null;
-            Assert.That(model.Playback.Weight(C.Death), Is.EqualTo(1f), "a cut to the death's first frame");
+            Assert.That(model.BonePosition("head").y - feet, Is.GreaterThan(1.3f), "no jump to a first frame of anything");
             yield return Frames(150);
-            Assert.That(model.Playback.Time(C.Death), Is.EqualTo(model.Playback.ClipLength(C.Death)), "held at its end");
-            Assert.That(model.BonePosition("head").y - feet, Is.LessThan(0.6f), "on the ground");
+            Assert.That(model.Fall.Still, Is.True, "he lies");
+            Assert.That(model.BonePosition("head").y - feet, Is.LessThan(0.45f), "on the ground");
+            Assert.That(model.Weapon.position.y - feet, Is.LessThan(0.25f), "and his gun beside him");
             model.Revive();
+            Assert.That(model.Fall, Is.Null);
             Assert.That(model.Playback.Enabled, Is.False);
             Assert.That(model.Locomotion.TreeActive, Is.True);
             yield return Frames(20);

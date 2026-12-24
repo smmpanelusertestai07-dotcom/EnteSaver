@@ -123,9 +123,12 @@ test('a day that is over closes every socket: 1013, try again later', async (t) 
   const w = world(t, { verdict: () => ({ open: false, rooms: false, most: 0, ms: 1000 }) });
   w.socket();
   w.socket();
+  const lines = [];
+  w.o.closeLines = (...how) => lines.push(how);       // (a room's object keeps its phones' lines itself)
   await w.o.webSocketMessage(null, 'x');
   await w.pass(2000);
   assert.deepEqual(w.closed, [[1013, 'closed until 00:00 UTC'], [1013, 'closed until 00:00 UTC']]);
+  assert.deepEqual(lines, [[1013, 'closed until 00:00 UTC']]);
 });
 
 test('a day that does not answer loses nothing for two minutes, and then it counts as over', async (t) => {

@@ -229,7 +229,7 @@ namespace WolfArena.UI.Tests
                 + "history, friends, blocked players, chats, settings and button layout.\nDELETED ON OUR SERVERS: your player card, "
                 + "waiting friend requests and messages, and the copy that can bring your progress back after a reinstall.\nSTAYS ON "
                 + "OUR SERVERS: your account with its coins, diamonds and payments, match results, bans and reports, for payments and "
-                + "fair play."));
+                + "fair play.\nYour account too? Withdraw your diamonds and ask in SUPPORT first."));
             Assert.That(SettingsAccount.SURE_TEXT, Is.EqualTo("%s and all your progress will be gone for good: this cannot be undone. "
                 + "The game then starts again at the guest login."));
             Assert.That(CacheCleaner.CACHE_DIRS, Is.EqualTo(new[] { "shader_cache", "vulkan" }));
@@ -251,7 +251,7 @@ namespace WolfArena.UI.Tests
             Assert.That(SettingsAccount.DoneText(true, true), Does.Not.Contain("copy"));
             Assert.That(SettingsAccount.DELETE_TEXT, Does.Contain("bring your progress back"));
             // The port's own: a file the erase deletes is still there, so the notice does not say everything is deleted.
-            Assert.That(SettingsAccount.LEFT_TEXT, Is.EqualTo("Wolf Arena could not delete everything it kept on this phone: some of its "
+            Assert.That(SettingsAccount.LEFT_TEXT, Is.EqualTo("The game could not delete everything it kept on this phone: some of its "
                 + "files are still there (clearing the app's storage in the phone's settings deletes them)."));
             Assert.That(SettingsAccount.DoneText(true, true, false), Is.EqualTo(SettingsAccount.LEFT_TEXT
                 + " The server for friends and chat was asked to delete your player card, friend requests and messages."));
@@ -314,13 +314,13 @@ namespace WolfArena.UI.Tests
             var links = p.Q<UiBox>("AccountLinks");
             Assert.That(links.parent, Is.SameAs(p), "set_footer: on the panel, along its bottom");
             Assert.That(links.Separation, Is.EqualTo(30));
-            Assert.That(links.childCount, Is.EqualTo(4), "DELETE MY DATA, a gap, the Terms of Use, the Privacy Notice");
+            Assert.That(links.childCount, Is.EqualTo(4), "DELETE MY DATA, a gap, the Terms of Use, the Privacy Policy");
             Assert.That(links[0].name, Is.EqualTo("DeleteData"));
             Assert.That(UiLayout.IsVisible(links[1]) && !(links[1] is UiButton), Is.True, "the gap");
             Assert.That(links[1].pickingMode, Is.EqualTo(PickingMode.Ignore), "the gap lets touches through");
             Assert.That(links[2].name, Is.EqualTo("TermsLink"));
             Assert.That(links[3].name, Is.EqualTo("PrivacyLink"));
-            string[] captions = { "Delete my data", null, "Terms of Use", "Privacy Notice" };
+            string[] captions = { "Delete my data", null, "Terms of Use", "Privacy Policy" };
             for (int i = 0; i < 4; i++)
             {
                 if (captions[i] == null)
@@ -377,7 +377,7 @@ namespace WolfArena.UI.Tests
             Assert.That(p.Sheet, Is.Not.Null);
             Assert.That(p.Sheet.Q("DocScroll"), Is.Not.Null);
             Assert.That(p.Sheet.Q("SheetOk"), Is.Not.Null);
-            Assert.That(Texts(p.Sheet), Does.Contain("PRIVACY NOTICE"));
+            Assert.That(Texts(p.Sheet), Does.Contain("PRIVACY POLICY"));
             p.GoBack();
             Assert.That(p.Sheet, Is.Null, "back closes the page, not the settings");
             Assert.That(p.hierarchy.parent, Is.SameAs(lobby));

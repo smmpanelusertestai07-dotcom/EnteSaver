@@ -37,6 +37,7 @@ test('a value that could be more than a value is refused', () => {
     ['HOST', 'a.b\nGATE=x'], ['HOST', 'machine'], ['HOST', '$(id).test'], ['COMMIT', 'main'], ['REPO', 'https://user:word@host/a/b'], ['REPO', 'https://h/a b'],
     ['MAIL', 'a@b.test }'], ['MAIL', 'nobody'], ['OTHER', 'x'],
     ['HOST', 'a.test b'], ['COMMIT', 'abc1234'], ['COMMIT', 'a'.repeat(41)], ['COMMIT', 'A'.repeat(40)], ['REPO', 'http://h/a/b'], ['REPO', 'file:///a/b'], ['REPO', 'https://h/a;id'], ['MAIL', 'a@b.test\nGATE=x'],
+    ['COMPOSE_PROFILES', '*'], ['COMPOSE_PROFILES', 'fill,other'], ['COMPOSE_PROFILES', ''], ['DUEL_GUN', 'dealt'], ['DUEL_GUN', 'deal\nGATE=x'],
   ]) assert.throws(() => startUp({ ...AZURE, vars: { ...AZURE.vars, [name]: bad } }), new RegExp(name), `${name} ${bad}`);
   for (const bad of ['g'.repeat(23), 'g'.repeat(41), 'G'.repeat(32), `${GATE}\nX=y`]) assert.throws(() => startUp({ ...LINODE, vars: { ...LINODE.vars, GATE: bad } }), /^Error: GATE has not the form/, bad);
 });
@@ -78,10 +79,36 @@ test('letter by letter: what keeps the machine shut, up to date at night, small,
     'apt-get -q -y -o Acquire::Retries=5 -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold --no-install-recommends install docker-ce docker-ce-cli containerd.io docker-compose-plugin chrony unattended-upgrades',
   ]);
   const kit = 'docker compose -p wolf-world --env-file world.env -f compose.yaml -f near.yaml';
-  assert.deepEqual(r.calls.filter((c) => /^docker compose (?!version)/.test(c)), [`${kit} pull -q --policy missing`, `${kit} up -d --remove-orphans`]);
+  const all = [`${kit} pull -q --policy missing`, `${kit} --profile fill rm -sf fill`, `${kit} up -d --remove-orphans`];
+  assert.deepEqual(r.calls.filter((c) => /^docker compose (?!version)/.test(c)), all);
   const l = machineOf(startUp(LINODE), { docker: true });
   writeFileSync(join(l.root, 'answer'), 'ipv4.public: 192.0.2.17/24\n');
-  assert.deepEqual(l.run().calls.filter((c) => /^docker compose (?!version)/.test(c)), [`${kit.replace(' -f near.yaml', '')} pull -q --policy missing`, `${kit.replace(' -f near.yaml', '')} up -d --remove-orphans`]);
+  assert.deepEqual(l.run().calls.filter((c) => /^docker compose (?!version)/.test(c)), all.map((c) => c.replace(' -f near.yaml', '')));
+});
+
+test('the scripted players start with the world when they were asked for, and those of an earlier run go when they are not', () => {
+  for (const [o, near] of [[AZURE, ' -f near.yaml'], [LINODE, '']]) {
+    const m = machineOf(startUp({ ...o, vars: { ...o.vars, COMPOSE_PROFILES: 'fill', DUEL_GUN: 'deal' } }), { docker: true });
+    writeFileSync(join(m.root, 'answer'), 'ipv4.public: 192.0.2.17/24\n');
+    const does = () => {
+      const r = m.run();
+      assert.equal(r.code, 0, r.said);
+      return r.calls.filter((c) => /^docker compose (?!version)/.test(c)).map((c) => c.replace(`docker compose -p wolf-world --env-file world.env -f compose.yaml${near} `, ''));
+    };
+    const [pull, up] = ['pull -q --policy missing', 'up -d --remove-orphans'];
+    assert.match(m.read('/opt/world/world.env'), /^COMPOSE_PROFILES=fill\nDUEL_GUN=deal$/m);
+    assert.deepEqual(does(), [pull, up]);
+    // (they call the world by its public name, which leads to the machine's own door at Azure: as the check does)
+    const door = (name) => `  ${name}: { extra_hosts: ["machine.example.test:host-gateway"] }\n`;
+    if (near) assert.equal(m.read('/opt/world/near.yaml'), `services:\n${door('check')}${door('fill')}`);
+    // not asked for any more: up alone would let them play on
+    writeFileSync(join(m.root, 'opt/world/world.env'), m.read('/opt/world/world.env').replace(/^(?:COMPOSE_PROFILES|DUEL_GUN)=.*\n/gm, ''));
+    assert.deepEqual(does(), [pull, '--profile fill rm -sf fill', up]);
+    // the text of a commit from before they were there: nobody asks for a service it does not know
+    writeFileSync(join(m.root, 'opt/world/compose.yaml'), COMPOSE.replace(/^ {2}fill:\n(?: {4}.*\n)+/m, ''));
+    assert.deepEqual(does(), [pull, up]);
+    if (near) assert.equal(m.read('/opt/world/near.yaml'), `services:\n${door('check')}`);
+  }
 });
 
 test('the files: the kit\'s own compose text, and the variables for root only', () => {
@@ -130,7 +157,7 @@ test('the first start: Docker with its key looked at, updates at night, the gate
   for (const t of ['apt-daily', 'apt-daily-upgrade']) assert.match(m.read(`/etc/systemd/system/${t}.timer.d/world.conf`), /^OnCalendar=\nOnCalendar=\*-\*-\* 2[01]:\d\d:00 UTC$/m);
   const env = m.read('/opt/world/world.env');
   assert.match(env, /^GATE=[a-z0-9]{32}$/m);
-  assert.equal(m.read('/opt/world/near.yaml'), 'services: { check: { extra_hosts: ["machine.example.test:host-gateway"] } }\n');
+  assert.match(m.read('/opt/world/near.yaml'), /^services:\n {2}check: \{ extra_hosts: \["machine\.example\.test:host-gateway"\] \}\n/);
   assert.ok(r.calls.some((c) => / -f compose\.yaml -f near\.yaml up -d /.test(c)));
   assert.equal(m.mode('/opt/world/world.env'), '600');
   assert.equal(m.mode('/opt/world'), '700');

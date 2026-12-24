@@ -14,6 +14,7 @@ import { restoreFind, restoreForget, restoreSave } from './restore.js';
 import { recoveryNew, recoverySaved } from './accounts.js';
 import { cfgOf, isFallback } from './settings.js';
 import { sweep } from './settle.js';
+import { SUPPORT_BODY, SUPPORT_PATH, SUPPORT_READ_PATH, SUPPORT_SEND_PATH, supportList, supportRead, supportSend, sweepSupport } from './support.js';
 import { EMPTY_SHA256, sha256Hex } from './util.js';
 
 // A route: [method, handler, gate, body cap]. The gate is what the owner can close with the
@@ -28,8 +29,11 @@ import { EMPTY_SHA256, sha256Hex } from './util.js';
 // Never closed: status, hello, adult, every read, a challenge's leave, kick and cancel (they give fees
 // back), a withdrawal's cancel (it gives diamonds back), beat and result (a running match goes on to
 // its end), an order's state (a payment made is always credited), the restore calls, the payment
-// webhook, the cron and the match server's two calls (src/match.js: a ticket, a host's report;
-// they move no coins). The one read that closes: GET /v1/gift/limits, with gifts ('gift').
+// webhook, the cron and a match host's report. The one read that closes: GET /v1/gift/limits, with
+// gifts ('gift'). A match ticket has no gate here, since a match under way needs it to its end: the
+// call itself refuses a new match while `maintenance` has a text or the switch match_open is off
+// (src/match.js ONLINE MATCHES CLOSED), and so do the calls that make, join, invite to or start a
+// paid room of the Unity game (src/challenges.js).
 const ROUTES = new Map([
   ['/v1/status', ['GET', status]],
   ['/v1/hello', ['POST', hello]],
@@ -57,6 +61,10 @@ const ROUTES = new Map([
   [REPORT_PATH, ['POST', report, '', REPORT_MAX]],
   [REPORTS_SEND_PATH, ['POST', sendReport, '', REPORTS_BODY]],
   [REPORTS_PATH, ['GET', myReports]],
+  // (never closed by `maintenance`: a player can ask for help then too; 404 "off" by its own setting)
+  [SUPPORT_PATH, ['GET', supportList]],
+  [SUPPORT_SEND_PATH, ['POST', supportSend, '', SUPPORT_BODY]],
+  [SUPPORT_READ_PATH, ['POST', supportRead]],
 ]);
 
 const ACTIONS = {
@@ -153,9 +161,9 @@ export default {
   },
 
   // The cron (design/MONEY_AUTO.txt E1, E2, W2): the rooms first, then the withdrawals whose time
-  // ran out, then the coin orders, then once an hour the reports' upkeep, each part on its own, so
-  // neither a gateway that does not answer nor a failure in one part keeps the others from running
-  // (whatever is left is done by the next run).
+  // ran out, then the coin orders, then once an hour the upkeep of the reports and of the tickets, each
+  // part on its own, so neither a gateway that does not answer nor a failure in one part keeps the
+  // others from running (whatever is left is done by the next run).
   async scheduled(controller, env) {
     // the notes cron (its own schedule, wrangler.toml): the INBOX's upkeep only (src/notify.js)
     if (controller?.cron === NOTES_CRON) {
@@ -195,6 +203,13 @@ export default {
         }
       } catch (e) {
         console.error('wa-api sweep: the reports part failed:', e && e.message ? e.message : String(e));
+      }
+      // the tickets' upkeep, in the same run (src/support.js sweepSupport)
+      try {
+        const t = await sweepSupport(env, Date.now());
+        if (t.closed || t.deleted || t.orphans) console.log(`wa-api sweep: tickets ${t.closed} closed, ${t.deleted} deleted, ${t.orphans} of no account deleted`);
+      } catch (e) {
+        console.error('wa-api sweep: the support part failed:', e && e.message ? e.message : String(e));
       }
     }
   },

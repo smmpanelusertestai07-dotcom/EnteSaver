@@ -97,7 +97,7 @@ export function newDb() {
 }
 
 export function dlEnv(o = {}) {
-  const env = { TOKEN, KV: new KVShim(), ...o };
+  const env = { TOKEN, KV: new KVShim(), NEW_HOME: '', ...o }; // (the page that offers the file: home.test.mjs has the other)
   if (!('DB' in o)) env.DB = newDb();
   return env;
 }
