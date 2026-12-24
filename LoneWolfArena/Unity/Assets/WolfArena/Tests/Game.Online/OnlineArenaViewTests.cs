@@ -249,7 +249,20 @@ namespace WolfArena.Game.Online.Tests
             AloneInTheRoom();
             Assert.That(arena.PickNote, Is.EqualTo("WAITING FOR RAVI..."), "as the loading page named him");
             OtherIs("RAVI", RosterFlags.Left);
-            Assert.That(arena.PickNote, Is.EqualTo(""), "he left for good: nobody to wait for");
+            Assert.That(arena.PickNote, Is.EqualTo("RAVI LEFT"), "for good: nobody to wait for any more");
+        }
+
+        /// Both in at once: the round begins with the last one's own READY, and his phone says WAITING in none of the pictures before.
+        [Test]
+        public void WhoComesLastReadsNoWaiting()
+        {
+            Welcome(MatchMode.Solo);
+            OtherIs("RIVAL", RosterFlags.Connected | RosterFlags.Ready);
+            Round(MatchPhase.Lobby, 0, 0, 0);
+            Assert.That(arena.PickNote, Is.EqualTo(""), "RIVAL is in and ready");
+            OtherIs("RIVAL", RosterFlags.Ready);
+            Assert.That(arena.PickNote, Is.EqualTo("WAITING FOR RIVAL..."), "he was ready, and his line dropped");
+            Assert.That(((OnlineFighterView)arena.Bot).Away, Is.False, "that says it: no RECONNECTING... beside it");
         }
 
         // ------------------------------------------------------------------ the phases, the clocks, the PREP's note

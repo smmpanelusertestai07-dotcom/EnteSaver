@@ -26,6 +26,9 @@
 //   --mail <address> an e-mail address for the front, so that Caddy may ask a second authority by itself
 //   --procs N        a machine with more cores (--size): N processes hold the match server's rooms (three
 //                    quarters of the cores are right). It stays so with every update, until another N is said
+//   --fill           six scripted players in the world, company for two phones in a 4 V 4 (README.txt, COMPANY FOR
+//                    TWO PHONES); --gun pick|deal: who says the gun of a quick 1 V 1, a player or the server. Both
+//                    are for as long as they are asked for: the next up or update without the word takes it away
 //   --group <name>   the resource group that azure_setup.sh made, when it is not wolf-world
 //   --show           ids, names and addresses too (never the gate, never a key)
 //   --file <path>    where the world's address is kept (world.json in the folder .lonewolf of the home
@@ -47,6 +50,7 @@
 import { constants, generateKeyPairSync, privateDecrypt, randomInt } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { HOME, STATE, envFile, packed, setupText, startUp } from './cloudinit.mjs';
+import { EXTRAS, extrasOf, saidExtras, wrongExtras } from './extras.mjs';
 import { MINUTE, Stop, Usage, answered, checkOutside, clientOf, commitOf, countOf, desk, filesOf, gitOf, keyOfNobody, manyOf, readWorld, saveWorld, started, wordsOf } from './machine.mjs';
 import { repoOf } from './vps.mjs';
 
@@ -67,6 +71,7 @@ const LIVE = ['Enabled', 'PastDue'];               // the states of a subscripti
 const NAMES = { wall: 'world-firewall', net: 'world-network', address: 'world-address', card: 'world-card', vm: 'world-machine', disk: 'world-disk' };
 const LASTING = ['world', 'match', 'front'];        // run all the time; the others end by themselves
 const PARTS = ['code', 'npm', ...LASTING, 'check'];
+const SHOWN = [...PARTS, 'fill'];                   // (the scripted players: only with --fill, and no part of what makes a world good)
 // what stands in the way when one of these ends in an error again and again
 const STUCK = {
   code: 'does not get through: is the commit pushed, and does the machine reach the repository?', npm: 'does not get through: does the machine reach the package registry?',
@@ -194,6 +199,7 @@ export const SCRIPTS = {
   state: () => script('state', `{
   echo "setup $(cat "$S" || echo 'not begun')"
   echo "commit $(sed -n 's/^COMMIT=//p' world.env)"
+  sed -n -E 's/^(${EXTRAS.join('|')})=/extra &/p' world.env
   docker ps -a --filter label=com.docker.compose.project=wolf-world --format 'part {{.Label "com.docker.compose.service"}}|{{.State}}|{{.Status}}'
   docker compose -p wolf-world logs --no-log-prefix --no-color world | grep -E 'ready: money off|now: database of' | tail -n 1 | sed 's/^/world /'
   C=$(docker ps -aq --filter label=com.docker.compose.project=wolf-world --filter label=com.docker.compose.service=check | head -n 1)
@@ -217,18 +223,19 @@ rm -f "$K"`),
   docker stats --no-stream --format '{{.Label "com.docker.compose.service"}} {{.CPUPerc}} processor, {{.MemUsage}}' || docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} processor, {{.MemUsage}}'
 } | answer`),
   // everything is made beside the old files and looked at before it takes their place. over, vars: the
-  // overlay and its variables (manyOf in machine.mjs)
-  update: ({ commit, compose, host, mail, over, vars = {} }) => script('update', `{
+  // overlay and its variables (manyOf in machine.mjs); extras: what this run switches on (extrasOf in
+  // extras.mjs), and what an earlier one did goes
+  update: ({ commit, compose, host, mail, over, vars = {}, extras = {} }) => script('update', `{
   exec 2>&1
   set -e
   umask 077
   base64 -d <<<'${packed(compose)}' | gunzip >compose.new
   ${over ? `base64 -d <<<'${packed(over)}' | gunzip >over.new
   ` : ''}base64 -d <<<'${packed(setupText('azure', Boolean(over)))}' | gunzip >setup.new
-  sed -e 's/^COMMIT=.*/COMMIT=${commit}/'${host ? ` -e 's/^HOST=.*/HOST=${host}/'` : ''}${mail ? ` -e '/^CERTS=/d'` : ''}${over ? ` -e '/^\\(${Object.keys(vars).join('\\|')}\\)=/d'` : ''} world.env >env.new
+  sed -e 's/^COMMIT=.*/COMMIT=${commit}/'${host ? ` -e 's/^HOST=.*/HOST=${host}/'` : ''}${mail ? ` -e '/^CERTS=/d'` : ''} -e '/^\\(${[...(over ? Object.keys(vars) : []), ...EXTRAS].join('\\|')}\\)=/d' world.env >env.new
   ${mail ? `echo 'CERTS=email ${mail}' >>env.new` : ':'}
-  ${over ? `cat >>env.new <<'E'
-${envFile(vars)}E
+  ${over || Object.keys(extras).length ? `cat >>env.new <<'E'
+${envFile({ ...(over ? vars : {}), ...extras })}E
   ` : ''}grep -q '^COMMIT=${commit}$' env.new
   bash -n setup.new
   chmod 700 setup.new
@@ -245,7 +252,7 @@ ${envFile(vars)}E
 
 /** What the script state says, read. */
 export function stateOf(text) {
-  const s = { setup: 'not begun', commit: '', parts: {}, world: [], check: [], trouble: [] };
+  const s = { setup: 'not begun', commit: '', parts: {}, extra: [], world: [], check: [], trouble: [] };
   for (const l of text.split('\n')) {
     const m = /^(\w+) ?(.*)$/.exec(l);
     if (!m) continue;
@@ -608,7 +615,7 @@ export async function run(argv, {
     account();
   };
   const machine = async (host, { commit, compose, procs, over, vars, line }) => {
-    const text = startUp({ provider: 'azure', compose, over, vars: { HOST: host, COMMIT: commit, REPO: o.repo ?? repoOf(git(['remote', 'get-url', 'origin'])), ...(o.mail ? { MAIL: o.mail } : {}), ...vars } });
+    const text = startUp({ provider: 'azure', compose, over, vars: { HOST: host, COMMIT: commit, REPO: o.repo ?? repoOf(git(['remote', 'get-url', 'origin'])), ...(o.mail ? { MAIL: o.mail } : {}), ...vars, ...extrasOf(o) } });
     const sizes = o.size ? [o.size] : USUAL;
     price(sizes);
     if (line) tell(line);
@@ -758,6 +765,8 @@ export async function run(argv, {
     if (bad.length) throw new Stop(`the world is not good yet: see above${back()}`);
     if (!from) throw new Stop('the world is good on the machine itself, but not from here: see above. The firewall is between (the command firewall looks at it), and this network, which may not let that name through: a phone on mobile data tells them apart');
     tell(`THE WORLD IS UP. Its address is in ${o.file ?? 'world.json and world.url in the folder .lonewolf of your home folder'}`);
+    const taken = Object.entries(extrasOf(o)).every(([k, v]) => s.extra.includes(`${k}=${v}`));
+    for (const l of taken ? saidExtras(o) : ['NOTE        the machine was still at work, so --fill and --gun were not taken: the same command once more']) tell(l);
     return true;
   };
   const refresh = async (what, cores) => {
@@ -774,16 +783,22 @@ export async function run(argv, {
       return tell(`   ${s.setup}\nthe machine is still setting itself up on this commit: up --go waits for it`);
     }
     const host = o.name ? nameOf(await get(p.address)) : null;
-    if (s.commit === commit && procs === had && !host && !o.mail && !stopped && badOf(s).length === 0) {
+    const extras = extrasOf(o);
+    const lines = Object.entries(extras).map(([k, v]) => `${k}=${v}`);
+    const as = lines.toSorted().join() === s.extra.toSorted().join();
+    if (s.commit === commit && procs === had && as && !host && !o.mail && !stopped && badOf(s).length === 0) {
       tell(`OK          the world runs on ${commit.slice(0, 12)} already`);
       return d.go ? settled({ commit }) : true;
     }
     if (line) tell(line);
     tell(`${d.go ? 'SEND' : 'WOULD SEND'}  POST ${short(p.run)}`);
     tell(`            commit ${commit.slice(0, 12)} in the place of ${s.commit.slice(0, 12)}; its compose.yaml, ${compose.length} characters${host ? '; another name' : ''}${o.mail ? '; an e-mail address for the certificates' : ''}`);
+    const gone = s.extra.filter((l) => !lines.includes(l) && !Object.hasOwn(extras, l.split('=')[0]));
+    const says = [...(extras.COMPOSE_PROFILES ? ['the scripted players start'] : []), ...(extras.DUEL_GUN ? [`DUEL_GUN=${extras.DUEL_GUN}`] : []), ...gone.map((l) => (l.startsWith('COMPOSE_') ? 'the scripted players go' : `${l} goes`))];
+    if (says.length) tell(`            ${says.join('; ')}`);
     tell('            the gate, the accounts and the certificates stay on the machine');
     if (!d.go) return true;
-    const said = (await ask('update', { commit, compose, host, mail: o.mail, over, vars })).trim();
+    const said = (await ask('update', { commit, compose, host, mail: o.mail, over, vars, extras })).trim();
     if (said !== 'taken') {
       tell(`   ${said.slice(-400)}`);
       throw new Stop('the machine did not take the update; it runs on as before');
@@ -798,7 +813,7 @@ export async function run(argv, {
       await commands.up();
     },
     up: async () => {
-      const what = commitOf(git, o.words[0], tell, { go: d.go, unpushed: o.unpushed });
+      const what = commitOf(git, o.words[0], tell, { go: d.go, unpushed: o.unpushed, extras: o });
       await begin();
       let vm = await theMachine();
       if (/^(?:Creating|Updating)$/.test(vm?.properties.provisioningState)) {
@@ -824,7 +839,7 @@ export async function run(argv, {
       if (!d.go) tell('nothing was sent that changes anything (--go sends it)');
     },
     update: async () => {
-      const what = commitOf(git, o.words[0], tell, { go: d.go, unpushed: o.unpushed });
+      const what = commitOf(git, o.words[0], tell, { go: d.go, unpushed: o.unpushed, extras: o });
       await begin();
       const vm = await awake();
       tell(about(vm));
@@ -849,13 +864,13 @@ export async function run(argv, {
       tell(`   setup  ${s.setup}`);
       for (const l of s.trouble) tell(`          ${l}`);
       if (STOPPED.test(s.setup)) tell(`          up ${s.commit.slice(0, 12)} --go starts it again`);
-      for (const n of PARTS.filter((x) => s.parts[x])) tell(`   ${n.padEnd(6)} ${s.parts[n].state.padEnd(10)} ${(s.parts[n].health ?? '-').padEnd(10)} ${s.parts[n].status}`);
+      for (const n of SHOWN.filter((x) => s.parts[x])) tell(`   ${n.padEnd(6)} ${s.parts[n].state.padEnd(10)} ${(s.parts[n].health ?? '-').padEnd(10)} ${s.parts[n].status}`);
       const r = countsOf(s);
       if (r) tell(`   the database: from ${r.born} UTC; ${r.now ? 'now' : 'at the last start'} ${r.accounts} accounts, ${r.matches} matches`);
       return badOf(s).length === 0;
     },
     logs: async () => {
-      if (o.words[0] && !['setup', ...PARTS].includes(o.words[0])) throw new Usage(`logs of what? setup, ${PARTS.join(', ')}`);
+      if (o.words[0] && !['setup', ...SHOWN].includes(o.words[0])) throw new Usage(`logs of what? setup, ${SHOWN.join(', ')}`);
       await begin();
       await awake();
       await known();
@@ -936,7 +951,7 @@ export async function run(argv, {
   };
 
   return answered('azure.mjs', commands, d, say, async () => {
-    o = wordsOf(argv, ['go', 'show', 'unpushed'], ['size', 'name', 'mail', 'group', 'file', 'repo', 'procs']);
+    o = wordsOf(argv, ['go', 'show', 'unpushed', 'fill'], ['size', 'name', 'mail', 'group', 'file', 'repo', 'procs', 'gun']);
     d.go = o.go;
     d.show = o.show;
     if (!Object.hasOwn(commands, o.command ?? '')) throw new Usage(o.command ? `what is ${o.command}?` : 'what shall it do?');
@@ -945,6 +960,7 @@ export async function run(argv, {
     if (o.group !== undefined && !/^[A-Za-z0-9_-]{1,64}$/.test(o.group)) throw new Usage('--group needs the name of a resource group');
     if (o.repo !== undefined && !/^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9_./-]+$/.test(o.repo)) throw new Usage('--repo needs an https address without a name or a key in it');
     countOf(o);
+    if (wrongExtras(o)) throw new Usage(wrongExtras(o));
     hide(o.mail, '<mail>', true);
     if (o.mail !== undefined) {
       try {

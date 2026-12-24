@@ -2,6 +2,7 @@ WOLF ARENA MATCH SERVER (protocol v1): the referee every online match runs on
 ===========================================================================
 
 WHY AND WHAT
+- Whoever has to run it on a day with players reads RUNNING IT first; the rest is for who changes it.
 - Owner, 5 Dec 2026: the whole online match runs on our own server; nothing on a phone decides
   anything. ONE room per match is the referee (MatchRoom). A phone sends only its INPUTS (stick,
   look, buttons, numbered); the room steps every fighter itself and decides movement, shots, hits,
@@ -56,12 +57,16 @@ PIECES (server/match/)
                    re-run of the generator (the files say how).
 - src/host/        what both hosts share: ticket.js (the ticket check: TICKETS), sign.js (the signed
                    requests between wa-api and a host), report.js (the reports and their outbox:
-                   RESULTS) and mm.js (the matchmaker's part on a host: MATCHMAKING).
+                   RESULTS), mm.js (the matchmaker's part on a host: MATCHMAKING) and searches.js
+                   (how many search, and what comes of it: counts only).
 - src/cf/          the Cloudflare host "wa-match": index.js (the Worker: GET /v1/match/<room id>,
                    a WebSocket upgrade, goes to that room's Durable Object; wa-api's signed POST
                    /v1/mm to the matchmaker's; nothing else is public), room_do.js (the MatchRoom
-                   Durable Object around core/room.js), mm_do.js (the matchmaker's object) and
-                   net.js (the round-trip counts and settings: ROUND TRIPS).
+                   Durable Object around core/room.js), line.js (its lines), mm_do.js (the
+                   matchmaker's object), door.js (what has to be set before this host plays, and the
+                   url's pass), guard.js (how many rooms it may make), place.js (where they stand),
+                   shelf.js (an object's own storage) and net.js (the round-trip counts and settings:
+                   ROUND TRIPS).
 - src/node/        the Node host (HOSTS AND STORAGE): main.js (the one command), server.js (HTTP,
                    the routes, the address limits, the rooms), ws.js (the WebSocket server, RFC
                    6455), store.js (the SQLite file: the saves and the outbox) and place.js (what a
@@ -73,7 +78,9 @@ PIECES (server/match/)
                    node_host.mjs (the Node host it measures) and cf_worker.js (its helper Worker in
                    workerd). For a machine with several cores: many.mjs (the command),
                    many_parts.mjs (the match server and the phones as it starts them) and
-                   empty_rooms.mjs (rooms that cost nothing, to measure the parent alone).
+                   empty_rooms.mjs (rooms that cost nothing, to measure the parent alone). And
+                   company for real phones in a test world: fill.mjs (the command) and fill_brain.mjs
+                   (how its players play): SCRIPTED PLAYERS.
 - wrangler.toml    the Cloudflare host's config (no preview addresses; Workers Logs keep what the
                    code writes, without invocation logs: no request's url, headers or address;
                    after a deploy one of the code's log events is checked to carry no request
@@ -82,22 +89,20 @@ PIECES (server/match/)
 
 PROTOCOL V1: GENERAL
 - One WebSocket per player: wss://<wa-match host>/v1/match/<room id> on the Node host,
-  wss://<wa-match host>/v1/match/<room id>_<pass> on the Cloudflare host while the owner's runtime
-  setting room_pass is on (off: /v1/match/<room id> there too). The url and the ticket come from
-  wa-api (TICKETS). A room id is 1 to 64 of A-Z a-z 0-9 _ - (else HTTP 404; a request that is not
-  a WebSocket upgrade gets 426). Binary frames only; a text frame closes the socket (KICK
+  wss://<wa-match host>/v1/match/<room id>_<pass> on the Cloudflare host. The url and the ticket
+  come from wa-api (TICKETS). A room id is 1 to 64 of A-Z a-z 0-9 _ - (else HTTP 404; a request that
+  is not a WebSocket upgrade gets 426). Binary frames only; a text frame closes the socket (KICK
   BAD_MESSAGE).
 - The room pass (src/host/sign.js): pass = base64url(the first 16 bytes of HMAC-SHA256(
   MATCH_SERVER_KEY_CF, "WAM1-ROOM\n" room id)), 22 characters without padding, so a room id that
   carries one is 1 to 41 characters (the whole part stays within the 64). wa-api makes the pass
-  when it answers a seat on the Cloudflare host while room_pass is on (src/match.js). The
-  Cloudflare host checks it before it names a room's object (src/cf/room_do.js roomOf): with
-  room_pass on, a part without the right pass is HTTP 404 and reaches no object; with room_pass off
-  (the default), wa-api's urls carry the room id alone, and the host takes those as well as parts
-  with their pass. The host reads room_pass from the game's database itself (the row of the table
-  config, as wa-api reads it: only true is on), at most once every 30 s per isolate; a read that
-  fails keeps the value known, and with none the pass is asked for (as when on). So wa-api and
-  wa-match deploy in either order (HOSTS AND STORAGE, DEPLOYING). With no key of at least 32
+  when it answers a seat on the Cloudflare host while the owner's runtime setting room_pass is on
+  (src/match.js). The Cloudflare host checks it before it names a room's object (src/cf/door.js
+  roomOf): a part without the right pass is HTTP 404 and reaches no object, whatever the setting
+  says. With room_pass off (the default) that host makes no match: every ask gets match_off, a match
+  that goes on is played to its end. It reads room_pass from the game's database itself (the row of
+  the table config, as wa-api reads it: only true is on), at most once every 30 s per isolate; a read
+  that fails keeps the value known, and with none it counts as on. With no key of at least 32
   characters, every part is a 404 (no room is reached). A phone takes the url as it comes: the
   part is one name to it.
 - Every message is one frame. Byte 0 is its type. All numbers are little-endian. i8/i16/i32 are
@@ -193,7 +198,8 @@ WELCOME 0x81 (28 bytes)
           bit 3 throw (walls and frags at all), bit 4 zone (it closes), bit 5 aim (assist allowed)
   22 u16  hp (every fighter's health: 200, 150, 100 or 50)
   24 u8   speed %    25 u8 jump %    26 u8 gun mode (0 pick, 1 fixed, 2 random)    27 u8 fixed gun
-  (RoomRules: a match that is not a custom room's has DEFAULTS.)
+  (RoomRules: a match that is not a custom room's has DEFAULTS; a dealt 1 v 1 says gun mode 2: ROOM
+  LIFECYCLE 3.)
 
 SNAPSHOT 0x82 (11 + 72 + 1 + 14 x others + 1 + 7 x frags + 1 + events): every snap_every ticks.
   0  u8   0x82
@@ -267,7 +273,7 @@ ROUND 0x86 (34 + teams bytes): the match's state; sent on join and on every chan
   .. u8   last round's winner (team; 254 draw; 255 none yet)
   .. u8   flags: bit 0 the spawn barriers are up, bit 1 the zone closes this round
   .. u8   the round's gun (weapon index; 255: not picked yet)
-  .. u8   picker (the slot that picks this round; 255: nobody, the gun is fixed or drawn)
+  .. u8   picker (the slot that picks this round; 255: nobody, the gun is fixed, drawn or dealt)
   .. u16  pick mask: bit i = PICKABLE[i] may be picked now (not on cooldown: RoundRules)
   .. pos16 zone from x, z     .. pos16 zone to x, z
   .. u16  zone start radius, 1/16 m       .. u16 stage 2 seconds (90 or 120)
@@ -279,8 +285,10 @@ KICK 0x87 (2): u8 0x87, u8 reason; the room then closes the socket with code 400
   1 BAD_VERSION  2 BAD_NUMBERS  3 BAD_TICKET  4 TICKET_EXPIRED  5 TICKET_USED  6 ROOM_FULL
   7 ROOM_CLOSED (over: but RECONNECT, the last 10 s; void, or not made)  8 NO_HELLO  9 BAD_MESSAGE
   10 TOO_BIG  11 FLOOD
-  12 REPLACED (the same player joined on another socket)  13 IDLE (nothing for 10 s)
-  14 RESTARTED (the room restarted and could not resume, or stood still too long itself: TIMING)
+  12 REPLACED (the same player joined on another socket)
+  13 IDLE (nothing for 10 s, or input ticks far from the room's clock: TIMING; the phone comes back)
+  14 RESTARTED (called off: the room restarted and could not resume, or stood still too long itself:
+     TIMING; or every line was lost at once for too long: RECONNECT)
   15 LEFT (your LEAVE, done; or your slot is out of the match for good: RECONNECT)
   16 IMPOSSIBLE (inputs no honest phone sends: ANTI-CHEAT b)
   17 SLOW_LINE (a paid room's first join, its round trip measured over the cap: ROUND TRIPS)
@@ -292,8 +300,9 @@ ERROR 0x88 (3): u8 0x88, u8 code, u8 the type of the message it is about. Not fa
   BAD_MESSAGE).
 RESULT 0x89 (8 + 8 x count): the end of the match; the socket closes 10 s later.
   0  u8   0x89      1 u8 winner team (255: draw or void)
-  2  u8   reason: 0 rounds won, 1 the other side left, 2 void (restart, nobody came, a fault, a
-          standstill of the room itself: TIMING)
+  2  u8   reason: 0 rounds won, 1 the other side left, 2 void (a restart too late to go on, nobody
+          came, nobody there any more or every line lost at once: RECONNECT, a fault, a standstill
+          of the room itself: TIMING)
   3  u32  end tick  7 u8 count, then per player: u8 slot, u8 team, u8 kills, u8 deaths,
           u16 damage (whole points dealt), u8 headshots, u8 flags (bit 0 left before the end)
 
@@ -319,7 +328,8 @@ EVENTS (inside SNAPSHOT; who gets which is in INTEREST)
   9 WALL_HP   3: u8 id, u16 hp
   10 WALL_GONE 1: u8 id
   11 NOISE    7: u8 what (0 a gunshot, 1 footsteps), pos16 x, y, z rounded to 2 m (someone you
-                 cannot see, within hearing: 80 m for shots, 10 m for running feet)
+                 cannot see, within hearing: 80 m for shots, 10 m for running feet; a blow with the
+                 fists is none)
 
 TIMING
 - The room's loop: a setTimeout chain aimed at the next tick's due time (start + n x 1000/60 ms,
@@ -346,6 +356,10 @@ TIMING
   * duplicate (a seq that already came: queued, stepped or late): dropped; counted.
   * early (seq 12 or more past next_seq, or the queue already 12 ticks long): dropped; counted.
     So a phone that sends faster than 60 ticks a second does not move faster.
+  When more than 240 of a phone's ticks came early or twice within 10 s (BAD_TICKS), its clock and
+  the room's have parted, and the room closes its line as it closes a silent one (KICK IDLE): the
+  phone comes back with its ticket and goes on from the room's tick (RECONNECT). These ticks won it
+  nothing, so nothing is reported, its place is held, and its new line is counted by itself.
 - LATE TICKS (room.js _stand, _take; test/late_inputs.test.mjs). A line that turns slower for good
   by more than the queue holds makes EVERY tick late until the phone's clock has caught up. The
   fighter then does what its player does, so many ticks later, never something the player has long
@@ -430,21 +444,25 @@ TIMING
     they measure, a ticket's expiry, the windows that things are counted in. Whatever wakes the room
     first, its timer or a message that waited, sees the standstill before anything is judged by a
     time. A save has the host's times (PERSISTENCE counts on from them).
-  * The phones' clocks went on, so their ticks look early until they have found back, and some come
-    twice as they do. The room drops and counts them as ever, but does not hold them against the
-    phone (ANTI-CHEAT b). An early one, no further ahead than the room fell behind since the phone
-    heard of it last, does not count until it has heard that it is early: the room sends a PING
-    right behind the first snapshot that tells it so, and the answer (or one to a later PING) says
-    that it has read both. A phone on a line that lives answers all of them, so one that has
-    answered none for as long as IDLE takes is not waited for, and none is for longer than the room
-    lost and the window (WINDOW_S) after its last standstill. (A phone that jumped on or went back
-    takes no snapshot for its new ticks before the room has stepped the first of them; and one that
-    stood still itself soon after a standstill of the room's jumps to where it takes the room to be,
-    too far on: it has to hear it again. room.js _newRun.) One that comes twice does not count when
-    the phone was told to go back and did: each tick once that it sends again and the room can have,
-    until it goes back untold. All other ticks count as if the room had never stood still, so who
-    sends them as no honest phone does is put out as soon as ever, but for what the room stood and
-    the round trip in which his phone hears of it.
+  * The phones' clocks went on, so their ticks look early until they have found back, and some
+    come twice as they do. The room drops and counts them as ever, but does not hold them against
+    the phone (BAD_TICKS, above). An early one, no further ahead than all the room fell behind since a
+    tick of the phone's last came in time with nothing left to hear, does not count until it has
+    heard that it is early: the room sends a PING right behind the first snapshot that tells it
+    so, with a time no PING before it had, and the answer (or one to a later PING) says that it has
+    read both. (Heard is not yet back: a phone that waits for the room and stumbles meanwhile goes
+    on from as far ahead as it was.) One that has heard and goes on as before, for longer than the
+    few ticks that are on their way then, is waited for again only once a tick of its came in time.
+    A phone on a line that lives answers all the PINGs, so one that has answered none for as long as
+    IDLE takes is not waited for, and none is for longer than the room lost and the window (WINDOW_S)
+    after its last standstill. (A phone that jumped on or went back takes no snapshot for its new ticks
+    before the room has stepped the first of them; and one that stood still itself soon after a
+    standstill of the room's jumps to where it takes the room to be, too far on: it has to hear it
+    again. room.js _newRun.) One that comes twice does not count when the phone was told to go
+    back and did: each tick once that it sends again and the room can have, until it goes back
+    untold. All other ticks count as if the room had never stood still, so who sends them as no
+    honest phone does is off his line as soon as ever, but for what the room stood and the round
+    trip in which his phone hears of it.
   * The messages of the whole standstill come at once: the buckets (LIMITS) filled meanwhile as if
     the room had run.
   * A paid room that measures a line begins again (ROUND TRIPS): an answer that lay in the machine
@@ -462,6 +480,10 @@ TIMING
     without a chance. So one who was not back by the end of them, and does not come within the 30 s
     a place is held either, is not out: the match is VOID in the same way. Everybody back: it goes on.
   * A host's clock that is set back changes nothing either: the room's goes on from where it was.
+  * A machine that stood still together with its clock (the computer it runs on put it aside) cannot
+    tell, and nor can the room: all the phones' ticks are early at once. A phone finds back by byte 9,
+    or, far ahead, its line is closed (BAD_TICKS) and it comes back in within a moment. Nobody is
+    reported, and the match goes on.
   The fighters stand where they were as long as the room stands, and obey again a round trip after
   it goes on: the first snapshot says "early" (byte 9), and the phone's clock goes back with it.
 - Clock: PONG 0x85 gives the room's tick; the phone keeps tick_now = that tick + half the round
@@ -749,8 +771,8 @@ so a room made again after a restart goes on with the same values (a read that f
 turns a running room's cap off); with both off nothing is kept and a restart reads them again. The
 Worker reads neither (its one read stays room_pass). The Node host has neither: it never measures a
 join and counts nothing, so a paid room is measured only on the Cloudflare host (wa-api makes paid
-rooms there while MATCH_CF_URL and the MATCH binding are set; with the Node host alone, or a battle
-royale, a paid room's join is not measured).
+rooms there while MATCH_CF_URL and the MATCH binding are set and the runtime setting match_host is not
+"node"; on the Node host, a battle royale among them, a paid room's join is not measured).
 - net_stats (true / false; default false): the round trips are counted by the Cloudflare data
   centre each phone came through (its colo code: three capital letters, an airport's), the day and
   a bucket, into D1 net_stats (migration 0020). Nothing of a player is kept: no address, account,
@@ -830,9 +852,9 @@ INTEREST (what each phone is sent; nothing about a hidden enemy)
   line. No field of view test (the camera can turn in one frame), but a range of 300 m. The first
   snapshot after a WELCOME also has every enemy that is out of the round (RECONNECT).
 - A dead player (or one spectating) gets what its living teammates see.
-- Events go to: SHOT the shooter and those who see the shooter (others hear a NOISE); HIT the
-  shooter; HURT the victim; DOWN, REVIVED, FRAG, BOOM, WALL, WALL_HP, WALL_GONE everyone (a FRAG's
-  thrower only to those who see it).
+- Events go to: SHOT the shooter and those who see the shooter (others hear a gunshot as a NOISE, and
+  nothing of a blow with the fists); HIT the shooter; HURT the victim; DOWN, REVIVED, FRAG, BOOM,
+  WALL, WALL_HP, WALL_GONE everyone (a FRAG's thrower only to those who see it).
 - A SHOT that met a fighter a phone is not sent (an enemy hidden from it) goes to that phone with
   where the shot's line would end with no fighter on it: on the map, on a shield wall, or nowhere
   within reach (the gun's range x 1.6, the fists' 2 m). Its tracer passes where the hidden fighter
@@ -893,13 +915,19 @@ ROOM LIFECYCLE
    the room writes its result and empties its storage).
    No PICK by the fight: the 1 v 1 round gets DEFAULT_PICK, or the first gun off cooldown; a team
    fighter keeps the gun it had (round 1: DEFAULT_PICK).
+   On a host with the setting DUEL_GUN=deal (HOSTS AND STORAGE; pick when it is not set) the guns of
+   a quick 1 v 1 are dealt: all of PICKABLE shuffled once as the match begins, the next one for both
+   sides every PICK_ROUNDS (2) rounds, none twice until all have been, and a PREP of 10 s in round 1
+   and 5 s from then on. The phones are told as of a custom room's RANDOM (gun mode 2, picker 255,
+   the gun in the PREP's first ROUND), so any phone plays it: it shows WEAPON: <the gun's name>
+   and no pick; a PICK is NOT_NOW. Custom and paid rooms, DUO and SQUAD never change with it.
    Outside the zone a fighter loses 5 HP a second, 10 after 10 s outside in the round, 20 after 20 s.
    Team modes (team_referee.gd): at 0 HP a fighter is KNOCKED (KNOCK_HP 100, bleeding out over 30 s,
    crawling at 0.8 m/s, no gun); a teammate within 2 m holding REVIVE for 5 s, still, stands it up
    with 50 HP; a side whose fighters are all knocked or out loses the round; on time the side with
    more HP standing wins.
-4. A room whose players have all gone for 30 s ends: the side still there wins; nobody there,
-   VOID (PERSISTENCE).
+4. A side whose players have all been gone for 30 s has left: the side still there wins. With
+   nobody there, or when it was nobody's own line that failed, the match is VOID (RECONNECT).
 5. A fault in the room's own code (an exception: a bug) ends the match VOID at once: RESULT, the
    store's row, the sockets closed; the host logs it. A match cannot go on fairly after one.
 6. A room that stood still itself for as long as a place is held ends the match VOID; so does one
@@ -914,6 +942,18 @@ RECONNECT
   continues, D is the same), ROSTER, ROUND, a full snapshot. After 30 s the slot counts as left (out
   for the rest of the match; in 1 v 1 the other side wins); a socket for it then gets KICK LEFT, as
   after a LEAVE.
+- That takes somebody still in the match who is there. While nobody is (the network every phone came
+  by is gone, a restart), nobody's line is the one that failed: no slot counts as left, and when even
+  the last one's 30 s are over the match is VOID. Who was heard last, or by how much, never decides a
+  winner. When somebody comes back before that, the others go on with what was left of their 30 s as
+  the last one went, so being back first by a moment puts nobody out (room.js _timeouts, _backAt;
+  test/restart.test.mjs).
+- When every line fell silent at once (within 2 s) and nobody was back for 20 s, some phones may have
+  given up before the way back was there: they try for 30 s from when they noticed, and one try can
+  hang for 10. So a side that does not come back from that has not lost: when only one side would be
+  left, the match is VOID (RESULT reason 2; KICK RESTARTED for who comes later). While two sides are
+  still in it, who stays away is out as ever and it goes on. A restart takes every line at once too:
+  its 20 s count from the save. (room.js _cutOff)
 - What still lasts of the round is told with that first full snapshot, to that phone alone, in the
   events there are (room.js _missed, _shows; test/comeback.test.mjs); a first join in the middle of a
   round gets the same:
@@ -957,10 +997,10 @@ PERSISTENCE
   save a wake): its config, its tick and clocks, each slot's player (joined, left, ready, next_seq,
   account, name, outfit, counts), the tickets it let in (their nonces) and the start of the round
   going on (rules.js roundSave: the round, the scores, the last winner, the round's gun, the picks,
-  the random generator's state, each fighter's gun and numbers and whether it had left) with the aim
-  measures as that round began. Positions, HP, ammo and items are not saved: a restart plays the
-  round again from its start. Nothing is saved after the result: the host drops the save in the
-  same write that keeps the result for wa-api (RESULTS).
+  a dealt match's guns in their order, the random generator's state, each fighter's gun and numbers
+  and whether it had left) with the aim measures as that round began. Positions, HP, ammo and items
+  are not saved: a restart plays the round again from its start. Nothing is saved after the result:
+  the host drops the save in the same write that keeps the result for wa-api (RESULTS).
 - A restarted room (a deploy, a runtime update, an eviction, the Node host's process) is made again
   from its last save (MatchRoom.restore). Within 60 s of the save, and at most 3 restarts in a
   match, it goes on: the lobby as it was (who joined and is ready; its clocks stood still while it
@@ -970,10 +1010,12 @@ PERSISTENCE
   ticket (RECONNECT; a ticket the room let in before needs no expiry), with the same next_seq and D.
   Otherwise (older, a fourth restart, a save it cannot read) the match is VOID at once (RESULT
   reason 2, reported as any result) and a socket gets KICK RESTARTED.
-- Everyone still in the match away past the 30 s hold at once (a restart nobody came back to, or
-  every phone's network gone): VOID. No slot order decides a winner.
-- A deploy restarts every object on Cloudflare (its sockets close): a match going on resumes as
-  above, so a deploy costs at most the round going on.
+- A restart nobody comes back to within the 30 s: VOID, and so is one of 20 s or more that a side does
+  not come back from (RECONNECT). No slot order decides a winner.
+- A deploy waits for the matches that go on at Cloudflare, an hour at most (match/wrangler.toml
+  code_update_strategy); no match lasts as long. An object that restarts all the same (a fault, a move,
+  a deploy with the mode immediate) loses its lines: a match going on resumes as above, so it costs at
+  most the round going on.
 
 TICKETS
 - wa-api POST /v1/match/ticket (src/match.js; signed exactly like every /v1 call: SERVER.txt AUTH;
@@ -984,17 +1026,18 @@ TICKETS
     paid room    {q, proto, numbers, tid, outfit?}: a started PAID CUSTOM challenge of the caller
     leave        {leave: true}: out of the queue, the custom room and the seat, on every host
   q is the search's random id (MATCHMAKING); group the accounts of the caller's group, itself in it.
-  The body is at most 8 KB (8,192 bytes: src/match.js TICKET_MAX; most other calls take 4 KB,
+  The body is at most 16 KB (16,384 bytes: src/match.js TICKET_MAX; most other calls take 4 KB,
   SERVER.txt AUTH); past it 413 "big", read no further. The largest ask this contract allows, each
-  field in its form at its longest (q 64, group 4, outfit 64, code 6, rules 400, tid, blocked and
-  friends 50 ids each, integrity 79) and every character of outfit and rules written as a 6-byte
-  \u escape, is 6,784 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character) at most
-  5,392. So a custom room's ask with both lists and a long rules text always reaches its checks
+  field in its form at its longest (q 64, group 4, outfit 64, code 6, rules 400, tid, blocked 200
+  and friends 50 ids, integrity 79) and every character of outfit and rules written as a 6-byte
+  \u escape, is 12,034 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character) at most
+  10,642. So a custom room's ask with both lists and a long rules text always reaches its checks
   (at 4 KB it could get 413 first).
   Every ask but leave may also carry who the player may meet (MATCHMAKING: BLOCKS AND FRIENDS
   ONLY), each field optional; an old phone sends none and nothing changes for it:
     blocked          the player's block list: a list of account ids (32 lowercase hex each), at
-                     most 50 (the games keep 50 blocks at most), a repeated id counted once
+                     most 200 (the Unity game keeps 200 blocks at most, the Godot game 50), a
+                     repeated id counted once
     challenges_from  his DUEL CHALLENGES FROM, as the games keep it: 0 EVERYONE, 1 FRIENDS ONLY,
                      2 NOBODY (absent: 0)
     friends          his friends: a list of account ids as blocked, at most 50 (the games keep 50
@@ -1025,7 +1068,7 @@ TICKETS
   before the switch went on). A phone can lie: the switch only stops a re-signed game that reports
   itself honestly, so it is one sign among others, never the only one.
   Answers: a seat {"ok": true, "room", "slot", "team", "mode", "url": "wss://<host>/v1/match/<room>"
-  (on the Cloudflare host, while room_pass is on, "<room>_<pass>": PROTOCOL V1: GENERAL),
+  (on the Cloudflare host "<room>_<pass>": PROTOCOL V1: GENERAL),
   "ticket"}, of a quick 1 v 1, DUO or SQUAD with "vs", the name of a player of the other side, and
   "with", a teammate's (the match card's VS <NAME> and WITH <NAME>: the last of each side by slot that
   has a name; none when nobody there has one); a wait {"ok": true, "wait": true, "retry_ms", and "waiting" (quick) or the lobby
@@ -1086,6 +1129,8 @@ MATCHMAKING
 - QUICK MATCH: a bucket per (mode, trust). Its players wait oldest first (a group since its first
   member asked); a full set makes a room: 1 + 1 for 1 v 1, 2 + 2 for DUO, 4 + 4 for SQUAD, the sides
   filled from the oldest on (a group too big for the room left on a side waits for the next room).
+  With DUEL_GUN=deal the config of its 1 v 1 says deal: true (no other room's ever does), and the
+  room keeps it over a restart, whatever the host is set to then.
   BR: up to 100, every group its own team; it starts once 100 are there, or once its oldest has
   waited 60 s with two teams there at least.
   A group: each member asks with the same list of the group's accounts (itself in it; at most a
@@ -1130,9 +1175,14 @@ MATCHMAKING
 - A restart (a deploy, a move of its object, the Node host's process): the queue lives in memory, so
   the waiting phones ask again with their q and wait anew, custom codes not started yet are gone
   (the owner makes a new one), and the rooms made go on (a phone in one keeps its ticket:
-  RECONNECT).
+  RECONNECT). At Cloudflare the object also sleeps, and forgets who waits, once nobody has asked it
+  anything for 10 s: the rooms that go on, each with its seats, are in its own storage (src/cf/guard.js).
 - Bounded: at most 100,000 seats kept and 10,000 paid rooms remembered (the oldest go first); the
   upkeep (who stopped asking, old codes and seats) runs at most once a second, on an ask.
+- Counted: how many searches for a quick match begin, get a seat, and end without one, and the
+  seconds those with a seat waited, by mode; nothing about who (src/host/searches.js).
+  The host tells wa-api what is new in the header x-wa-searches of an answer, once a minute at most
+  or as soon as nobody waits any more; wa-api adds it up in D1 search_slots (migration 0024).
 
 RESULTS
 - At END the room gives its host one row (room.js _resultRow): room, mode, winner (a team; 255
@@ -1150,8 +1200,9 @@ RESULTS
   network, 10 s without an answer) is tried again after 30 s, then every minute for half an hour,
   then after 2, 4, 8 ... minutes, at most every 6 hours, and given up (logged) 3 days after the
   report was made; the report that has waited longest goes first. So in that half hour a result is
-  there within a minute once wa-api answers again. A paid room whose result has not come by its
-  deadline is refunded (PAID ROOMS).
+  there within a minute once wa-api answers again. When the machine's clock is set back meanwhile, a
+  report waits one such wait more at most. A paid room whose result has not come by its deadline is
+  refunded (PAID ROOMS).
 - wa-api (src/match.js) applies a report once (its id; a room's result once, even sent twice at
   the same moment): match_results keeps the row, and in the same batch every player's scores and
   the bans they bring (ANTI-CHEAT c); a tampering report bans at the account's next level
@@ -1186,15 +1237,15 @@ RESULTS
     no vote and is not waited for. With every player seated every vote is the same: that side is
     paid, or everybody is refunded. The money rules are the usual ones: only who votes changes.
   - VOID (a fault in the room; a restart or a stall too long to go on: PERSISTENCE, TIMING; nobody
-    of any side there any more: RECONNECT; the lobby's 60 s without both sides, or without every
-    slot with the round-trip cap on: ROUND TRIPS) is the seated players' -1. With every player
-    seated, everybody is refunded ('draw'). With some seated, it is their own "no result": in a
-    Godot challenge the others' phone votes count with it (in 1 v 1 against the other's win: a
-    'split' refund, as two phone reports that do not agree). When nobody of one side entered the
-    match (no seat; in a Godot challenge no beat and no vote either), every fee goes back, why
-    'nostart', whatever the side that came says (the owner's decision of 11 Dec 2026: MONEY_AUTO
-    R9): in a Unity room as soon as the room reports, else NOSTART (5 min) after START. A side
-    that left during the match: the other side wins (reason 1).
+    of any side there any more, or a side not back since every line was lost at once: RECONNECT; the
+    lobby's 60 s without both sides, or without every slot with the round-trip cap on: ROUND TRIPS)
+    is the seated players' -1. With every player seated, everybody is refunded ('draw'). With some
+    seated, it is their own "no result": in a Godot challenge the others' phone votes count with it
+    (in 1 v 1 against the other's win: a 'split' refund, as two phone reports that do not agree).
+    When nobody of one side entered the match (no seat; in a Godot challenge no beat and no vote
+    either), every fee goes back, why 'nostart', whatever the side that came says (the owner's
+    decision of 11 Dec 2026: MONEY_AUTO R9): in a Unity room as soon as the room reports, else
+    NOSTART (5 min) after START. A side that left during the match: the other side wins (reason 1).
   - No report (a host gone for good): nothing is written, and the deadline (MATCH_MAX after its
     start) decides by the usual rule, in which a seated player is there and has not voted:
     everybody is refunded ('noreport' when nobody voted; 'unconfirmed' when phones of a Godot
@@ -1209,6 +1260,47 @@ RESULTS
     vote's check ran just before): the room's report then takes its place. The online client sends
     no vote of its own for a challenge it asked a ticket for, and keeps beating a started challenge
     until its result, as the Godot game does.
+
+RUNNING IT (the Node host on a day with players: all that whoever runs it has to know; why it is so, below)
+- On a rented machine the kit server/house does all of this from one text, and says how it is without a login
+  (house/HOUSE.txt). By hand, from server/match/:  node src/node/main.js
+- THE SETTINGS, from the environment only. One that cannot be right stops the start and says why:
+    MATCH_TICKET_KEY, MATCH_SERVER_KEY_NODE   two secrets, the very values wa-api has for this host
+    MATCH_API_URL   wa-api's https address: the results go there
+    MATCH_DB        the file (match.db), on a disk that outlives the process
+    MATCH_PROCS     auto, on a small machine too: only the parent of SEVERAL PROCESSES starts one that died
+                    again, says how all of them are, and takes no more matches than they can hold
+    When not set: MATCH_FULL_AT 70, DUEL_GUN pick, PORT 8080, MATCH_HOST 127.0.0.1, ROOM_LIMITS the code's.
+- IS IT UP? It logs "wa-match: machine on 127.0.0.1 port 8080; 3 processes; 0 rooms restored; DUEL_GUN=pick",
+  and before it no line that begins "wa-match: no MATCH_". On the machine GET / is 404 (503: no process has
+  been ready for 30 s); through the proxy GET /v1/match/x is 426 and POST /v1/mm 401. Then MATCH_NODE_URL goes
+  to wa-api. Where wa-match is there too, the setting match_host becomes "node" (HOSTS AND STORAGE, WHICH
+  HOST). Then two phones play one match.
+- IS IT WELL? Its line once a minute says the rooms, the players, how busy and how late each process is, who
+  waits, and deaths. Well is: late under 0.5 %, busy under 70, no new deaths; and in GET /state an outbox of 0
+  (the results that wait for wa-api: a few for a minute are nothing).
+- HOW MANY PLAYERS? By the table of LATE AND FULL a process at 70 holds 17 matches 1 v 1 (34 players), 10 of
+  4 v 4 (80) or 3 of 100. Once they run it goes by what they really cost: at best three times as many, at
+  worst half.
+- A NEW VERSION OR SETTING: SIGTERM, then the start, within a minute: every match goes on from the start of its
+  round and the phones come back by themselves; who waits asks again; the code of a room not started yet is
+  gone. A minute later every match that went on is called off. Best at 0 rooms.
+- WHEN SOMETHING IS WRONG
+    phones hear 503 match_off    wa-api does not reach it. When its log says "the match host node answered 401",
+                                 MATCH_SERVER_KEY_NODE differs, or the clocks do, by more than 60 s
+    phones are put out as they   MATCH_TICKET_KEY differs (KICK 3 BAD_TICKET)
+      join a match
+    phones hear 503 full         busy at 70: it is full; more processes, or a bigger machine. Late 1 % or more:
+                                 something else takes the processor or stops the machine; new matches come again
+                                 after 10 s on time. The matches in it go on either way
+    the outbox grows             wa-api does not take the results: its address, or the key. They wait 3 days and
+                                 go by themselves once it is right
+    "process 1 ended"            nothing to do: it is back within some seconds, and so are its matches
+    "a room failed"              a fault in the code: that one match was called off. Keep the lines below it
+    it does not come back        where wa-match is there too: the setting match_host to "cf", and within half a
+                                 minute new matches of up to 8 are made there. Where it is not: the setting
+                                 match_open off until this host is back (SERVER.txt ONLINE MATCHES CLOSED)
+- While matches run: no snapshot, backup or move of the machine, and its clock is never set by a jump.
 
 HOSTS AND STORAGE (free first)
 - core/room.js knows nothing of where it runs. Its host gives it:
@@ -1227,32 +1319,44 @@ HOSTS AND STORAGE (free first)
               MatchRoom.restore(host, its last save)); result(row) at END (with every player's
               aim measures, ANTI-CHEAT c: the host keeps it until wa-api has it and drops the save
               in the same write); tamper(account, reason, evidence, slot) for ANTI-CHEAT b.
-    seed      a random u32 for the match (spread, the drawn guns); error(e) logs a fault (ROOM
-              LIFECYCLE 5); done() when the room has closed.
-- The Cloudflare host (src/cf/, Worker "wa-match"): one Durable Object per room, named by the
-  room id (with room_pass on, only once its pass checks: PROTOCOL V1: GENERAL; then no other name
-  reaches or makes an object) and placed near India (location hint "apac" on the first call), the
-  tick a setTimeout chain, the sockets accepted with the hibernation API as wa-relay's (a running
-  match never hibernates). The matchmaker makes a room by calling its object's make(config) (an
+    seed      four random u32, where the match's random numbers start (spread, recoil, the zone's
+              end, the guns nobody picks); error(e) logs a fault (ROOM LIFECYCLE 5); done() when
+              the room has closed.
+- Both hosts read DUEL_GUN, who says the gun of a quick 1 v 1: pick (a player; also when it is not
+  set) or deal (the server: ROOM LIFECYCLE 3). Another word stops the start and the log says which
+  there are (Cloudflare: the matchmaker's object does not start, every ask fails with that sentence).
+- WHICH HOST. wa-api makes a battle royale on the Node host, and everything else on the one the owner
+  chose (the runtime setting match_host: "cf", its default, or "node"), or on the other when only that
+  is set up (server/src/match.js hostFor). After a switch what goes on stays where it is: for as long
+  as a room code and the seats of its START live, wa-api asks the host of before too.
+- The Cloudflare host (src/cf/, Worker "wa-match"; server/DEPLOY_MATCH_CF.txt: its live start, its price
+  and its way back): one Durable Object per room, named by the room id (only once the url's pass
+  checks: PROTOCOL V1: GENERAL; no other name reaches or makes an object) and placed near India
+  (place.js: the matchmaker in the south-east of Asia-Pacific, each room beside it), the tick a
+  setTimeout chain, the sockets taken with accept() (line.js; a running match never hibernates). It
+  makes matches only with MATCH_TICKET_KEY, its own MATCH_SERVER_KEY_CF and room_pass on (door.js: else
+  every ask gets match_off), and only so many at once and a day (guard.js: 50 and 1,000, or the rows
+  match_cf_rooms and match_cf_day of the table config; past them "full"). GET /v1/mm/count, signed as an
+  ask is, says how many there are. The matchmaker makes a room by calling its object's make(config) (an
   RPC call from our own Worker; no public request can); until then a socket for it gets KICK
   ROOM_CLOSED. For tests, a few small matches a day on the free plan, or the Workers Paid plan
   (COST AND THE FREE PLAN). Rooms of up to 8 players only, until a measured test on the deployed
   host says more fit (the local load test fits 50 in one object, not 100: LOAD TEST); BR rooms go
   to the Node host. Its store (room_do.js):
   - the object's own SQLite storage, one small table written only once a room is made (a socket
-    for a room id nobody made writes nothing): "room" the save (one row, replaced at each save),
-    "net" the ROUND TRIPS settings read for the room (only while one is on) and "out:<report id>"
-    the outbox. The result and the save's removal are one transaction.
+    for a room id nobody made writes nothing): "net" the ROUND TRIPS settings read for the room (only
+    while one is on) and "out:<report id>" the outbox; beside it "room", the save (one value, replaced
+    at each save: shelf.js). The result and the save's removal are one transaction.
   - its reports go to wa-api through the service binding API (src/host/report.js); wa-api writes
     every table, for both hosts the same way (the Worker keeps the game's D1 binding, as wa-relay;
-    it reads one row there, the runtime setting room_pass, and a room's object the two settings of
-    ROUND TRIPS; its one write there is the round-trip counts, net_stats, only while that setting
-    is on).
+    it reads there the runtime setting room_pass, the matchmaker's object the guard's two numbers, and
+    a room's object the two settings of ROUND TRIPS; its one write there is the round-trip counts,
+    net_stats, only while that setting is on).
   - its alarm: while the room runs, never more than 120 s away (set again when it fires), so an
     object that restarted and that nobody came back to still wakes, makes its room again (VOID
-    after the 30 s hold) and reports it; then the outbox's next try. A restarted object reads its
-    storage before anything reaches it, closes the sockets the old instance had (1012: the phones
-    come back with their tickets) and refuses a make() while its reports are on their way.
+    after the 30 s hold) and reports it; then the outbox's next try. The lines of the old instance
+    ended with it (the phones come back with their tickets); the new one reads its storage before
+    anything reaches it, and refuses a make() while its reports are on their way.
   - once the room has closed and wa-api has every report: the storage and the alarm are deleted
     (an object with no storage costs nothing).
 - The Node host (src/node/): one Node.js process holds many rooms, on any Linux VM or container
@@ -1260,11 +1364,13 @@ HOSTS AND STORAGE (free first)
   node:crypto: no dependency). One command, from server/match/:
       MATCH_TICKET_KEY=... MATCH_SERVER_KEY_NODE=... MATCH_API_URL=https://<wa-api> node src/node/main.js
   (and PORT 8080, MATCH_HOST 127.0.0.1, MATCH_DB match.db, the SQLite file, on a disk that outlives
-  the process, MATCH_FULL_AT and MATCH_PROCS below, ROOM_LIMITS as on Cloudflare). The keys are
-  secrets in the environment, never in a file; a key missing is logged and then works as on
-  Cloudflare (every ticket refused; no ask taken, no report sent). It listens on localhost; the
+  the process, MATCH_FULL_AT and MATCH_PROCS below, DUEL_GUN above, ROOM_LIMITS as on Cloudflare).
+  The keys are secrets in the environment, never in a file; a key missing is logged and then works
+  as on Cloudflare (every ticket refused; no ask taken, no report sent). Once it listens it logs one
+  line: the address, how many rooms it made again, and DUEL_GUN. It listens on localhost; the
   integrator puts TLS in front (a reverse proxy with a certificate) and gives wa-api its https
-  address (MATCH_NODE_URL). Its routes are the Worker's: GET /v1/match/<room id>
+  address (MATCH_NODE_URL); server/house/HOUSE.txt is the kit for a rented machine, that front
+  included. Its routes are the Worker's: GET /v1/match/<room id>
   (a room it does not have: KICK ROOM_CLOSED) and wa-api's signed POST /v1/mm (its matchmaker in
   the process makes the room before it answers: MATCHMAKING).
   - its store (store.js): rooms (each running room's last save) and outbox (its reports); the
@@ -1283,6 +1389,13 @@ HOSTS AND STORAGE (free first)
     headers within 10 s and all of it within 15 s. Behind a proxy on the same machine or a private
     network the address is the last one of X-Forwarded-For (the proxy must set it). A closed room
     still answers a late socket with its KICK for 2 minutes, then it is forgotten.
+  - its clocks: what the host times itself (an address's new sockets, who waits for a match) is on a
+    clock nobody sets, so a player whose line dropped comes back at once whatever happens to the
+    machine's own. The rooms are on the machine's: it may be set, or stand still for a moment, and
+    the match goes on (TIMING). The signatures, the tickets' expiry and the saves need it to be right
+    (NTP), and better slewed than stepped. Each such moment is still a hole in every match on the
+    machine: while matches run no snapshot, backup or move of it that stops it, and none of its
+    memory swapped out.
   - LATE AND FULL (src/node/place.js; the setting MATCH_FULL_AT, 30 to 95, in % of a core: without
     it nothing of this runs and the host is never full). A room costs, by its players: up to 2 of
     them 4 % of a core, 4: 6, 8: 7, 16: 8, 32: 9, 50: 10, 75: 15, 100: 19 (2, 8, 50 and 100 as
@@ -1294,8 +1407,10 @@ HOSTS AND STORAGE (free first)
     A new room is made while the load and its cost stay within MATCH_FULL_AT, and while the timers
     come on time: 1 % of them late or one skipped tick, and the loop at least 30 % busy or its 99 %
     value over 33 ms (a hiccup of a shared machine shuts no idle process), and no new room is made
-    until 10 s in a row were under 0.5 %. Who plays there stays. While players wait for a BR, a room
-    of up to 8 leaves it a place for twice as many as wait (100 at most).
+    until 10 s in a row were under 0.5 %, or for a loop under 30 % busy until 10 s in a row had no
+    skipped tick and a 99 % value within 33 ms (nor does it keep one shut). Who plays there stays.
+    While players wait for a BR, a room of up to 8 leaves it a place for twice as many as wait (100
+    at most).
     With no room to make, a new search and a new code get "full" (wa-api answers 503, and the game
     has its text for it), and nobody who waits is sent away: a set that is full waits until there is
     room, the oldest first; the owner's START gets "full" and his lobby and its code stay. A paid
@@ -1353,8 +1468,9 @@ HOSTS AND STORAGE (free first)
       there and the process starts without them). In any other trouble (a full disk, a locked file)
       the file stays, the reports in it wait, and the process tries again.
     * GET /state says how the parent and each process are: rooms, players, how busy and how late
-      (the last 10 s), reports that wait, deaths. Numbers only, no id, account, address or key; it
-      is for the machine itself: a live host's proxy passes the two routes above and nothing else.
+      (the last 10 s), reports that wait, deaths; and DUEL_GUN's word (duel_gun). No id, account,
+      address or key; it is for the machine itself: a live host's proxy passes the two routes above
+      and nothing else.
       The log says the same in one line, once a minute and at each change. GET / answers 503
       instead of 404 once no process was ready for 30 s (for a health check).
     * SIGTERM or SIGINT to the parent: as above for every process, within 4 s. When the parent
@@ -1369,26 +1485,23 @@ HOSTS AND STORAGE (free first)
   matchmaker (POST /v1/mm) and a host reports to wa-api (POST /v1/match/report). Each carries
   X-WAM-Ts (unix ms) and X-WAM-Sig = base64url(HMAC-SHA256(the host's key, "WAM1\n" method "\n"
   path "\n" ts "\n" the body's SHA-256 in hex)); the receiver takes a time within 60 s of its own
-  clock only, and an ask of at most 16 KB. A copy sent again within the 60 s changes nothing: an ask
-  answers the same seat again, a report carries its own id. Each host has a key of its own, at
-  least 32 characters: MATCH_SERVER_KEY_CF (a wrangler secret of wa-match; it makes the room passes
+  clock only, and an ask of at most 16 KB (src/host/mm.js MAX_ASK; the largest, a team's search with
+  200 blocks and 50 friends, is 9.6 KB: test/ask_size.test.mjs). A copy sent again within the 60 s
+  changes nothing: an ask answers the same seat again, a report carries its own id. Each host has a
+  key of its own, at least 32 characters: MATCH_SERVER_KEY_CF (a wrangler secret of wa-match; it makes the room passes
   too) and MATCH_SERVER_KEY_NODE (the Node host's environment); wa-api holds both, signs an ask with
   that host's key and checks a report with the key of the host it names, so one host's key cannot
-  speak for the other. Until wa-api does so, a host without its own key uses the one key both had
-  before, MATCH_SERVER_KEY (sign.js hostKey); with its own key set, that one is never read. On
-  Cloudflare a Worker cannot reach another Worker of the same account through its workers.dev
-  address, so wa-api reaches wa-match through a service binding (MATCH) and wa-match reaches wa-api
-  through one (API).
-- DEPLOYING (server/README.txt MATCH SERVER has the commands): the database's migrations (0011,
-  0013) first; then wa-match with its keys (MATCH_TICKET_KEY, MATCH_SERVER_KEY_CF); then wa-api with
-  the same keys, its binding MATCH and MATCH_CF_URL (wa-match first, so that the binding has a
-  Worker to name); then, with both running and no match going on, the owner turns room_pass on.
-  The room pass does not make the order matter: while room_pass is off (the default) wa-api hands
-  out urls without a pass and wa-match takes them, and wa-match always takes a url with its pass.
-  Each side follows a change of room_pass within about 30 s, so in the minute after one, a join
-  may fail once (the phone asks again): while wa-api's copy of the setting says off and wa-match's
-  still (or already) says on, a url without its pass gets 404. That is so when turning room_pass
-  off again too (wa-api may follow first); once both sides follow it, every url works.
+  speak for the other. A Node host without its own key uses the one key both had before,
+  MATCH_SERVER_KEY (sign.js hostKey); with its own key set, that one is never read. The Cloudflare host
+  never reads it (door.js). On Cloudflare a Worker cannot reach another Worker of the same account
+  through its workers.dev address, so wa-api reaches wa-match through a service binding (MATCH) and
+  wa-match reaches wa-api through one (API).
+- DEPLOYING (server/DEPLOY_MATCH_CF.txt has the commands and the checks): the database's migrations
+  first; room_pass on; then wa-match with its keys (MATCH_TICKET_KEY, MATCH_SERVER_KEY_CF); then wa-api
+  with the same keys, its binding MATCH and MATCH_CF_URL (wa-match first, so that the binding has a
+  Worker to name); and match_open on last, which server/DEPLOY_MONEY_V3.txt has turned off (SERVER.txt
+  ONLINE MATCHES CLOSED). wa-api and wa-match each follow a change of room_pass within about 30 s: in
+  the minute after one an ask may get match_off, or a join fail, once (the phone asks again).
 
 LIMITS (per socket and per room)
 - A client message is at most 96 bytes (HELLO at most 1030): bigger is KICK TOO_BIG.
@@ -1430,13 +1543,11 @@ b. Proven tampering closes the socket at once (KICK) and bans the account, when 
                   second HELLO (the official client's codec is checked against the vectors file)
      TOO_BIG      a message over the limit
      FLOOD        160 messages dropped by the bucket within 10 s (LIMITS)
-     IMPOSSIBLE   more than 240 early or duplicate input ticks within 10 s (ticks sent 40 % faster
-                  than real time, or the same ticks again: an honest phone keeps to the room's pace
-                  through byte 9 and TCP never repeats a message; its stalls and bad networks only
-                  make LATE ticks, which never count here; nor do those that look early or come
-                  twice only because the room itself stood still: TIMING), or more than 30 input
-                  ticks with impossible values in a match (LIMITS: the official client sends none; a
-                  late tick that stands in for a missing one is read as strictly: TIMING)
+     IMPOSSIBLE   more than 30 input ticks with impossible values in a match (LIMITS: the official
+                  client sends none; a late tick that stands in for a missing one is read as
+                  strictly: TIMING)
+   Early and duplicate input ticks are never reported, however many: the room drops them, so they win
+   nothing, and an honest phone sends them too when the machine under the room stood still (TIMING).
    Refused but never banned: anything before a valid HELLO (NO_HELLO, a malformed or oversized
    HELLO, BAD_VERSION, BAD_NUMBERS) and every ticket refusal (BAD_TICKET, TICKET_EXPIRED,
    TICKET_USED, ROOM_FULL, ROOM_CLOSED). The owner asked for forged, expired and replayed tickets
@@ -1565,9 +1676,8 @@ WHAT AN ATTACKER CAN STILL DO
   its chance; 34 in 300 ms for a 1 v 1 is over 110 a second, where the Node host lets one address
   open 20), kept up for the 30 s a dropped player's slot is held. On Cloudflare nothing limits one
   address: such a stream of requests is a flood of the room's object (its 1,000 a second).
-- While room_pass is off (PROTOCOL V1: GENERAL): open sockets to room ids nobody handed out. Each
-  reaches a Durable Object of that name, which has no room (KICK ROOM_CLOSED, nothing written) but
-  counts against the free plan's requests. With room_pass on, such a name gets 404 and no object.
+- Open sockets to room ids nobody handed out: on Cloudflare such a name gets 404 and no object
+  (PROTOCOL V1: GENERAL); on the Node host KICK ROOM_CLOSED.
 
 COST AND THE FREE PLAN (Cloudflare's own pages, read 5 Dec 2026: durable-objects/platform/pricing
 and limits, both modified 13 Nov 2026; workers/platform/pricing)
@@ -1673,8 +1783,8 @@ LOAD TEST (measured 10 Dec 2026 on a shared development machine; never against C
   Twice in 4 runs at 2 players workerd stood still for about 200 ms although its thread was not
   busy (and, the one time it was measured, not waiting for a CPU either); never on the Node host.
 - The same room with the standard WebSocket API (accept() and listeners) instead of the
-  hibernation API cost the same at 50 players (4.4 and 4.6 ms a tick against 4.7): the room keeps
-  the hibernation API.
+  hibernation API cost the same at 50 players (4.4 and 4.6 ms a tick against 4.7). The room measured
+  here had the hibernation API; since 23 Dec it has accept() (src/cf/line.js).
 - ONE CLOUDFLARE ROOM (the owner, 9 Dec: can a 50-player match run on Cloudflare alone?):
   * Yes, as far as one object goes: at 50 players its thread is 28 % busy and its busiest tick-long
     stretches 76 to 83 % (p99), so it keeps time with a margin; it gets 826 messages a second,
@@ -1693,9 +1803,9 @@ LOAD TEST (measured 10 Dec 2026 on a shared development machine; never against C
   * workerd needs about 3 times the Node host's CPU for the same room (4.7 against 1.7 ms a tick
     at 50 players; 9.6 against 3.1 at 100).
   * Not measured here, only by the integrator's test on the deployed host (with the owner's yes):
-    Cloudflare's own machines (an object shares its machine; nothing promises it a core), the way
-    from India to the object, and the saves there (an object holds back its outgoing messages
-    until its storage writes are safe, so a save, every 5 s, may delay a snapshot).
+    Cloudflare's own machines (an object shares its machine; nothing promises it a core) and the way
+    from India to the object. (An object holds back its outgoing messages until its storage writes
+    are safe; the room's save is written so that none waits for it: src/cf/shelf.js.)
 - THE NODE HOST: a 100-player room took a fifth of one core here (3.1 ms a tick, its busiest
   stretches 63 % at p99) with nothing late, at 4 and at 8 ticks an INPUT. One process runs all its
   rooms on one core: about 3 rooms of 100 at once on a core like these, leaving room for their
@@ -1740,3 +1850,16 @@ LOAD TEST (measured 10 Dec 2026 on a shared development machine; never against C
   third as heavy), 15 snapshots a second instead of 20 (a quarter less to send), 8 ticks an INPUT
   (under 1,000 messages a second), or a second object for the far part of the map (relevancy). The
   Node host needs none of them.
+
+SCRIPTED PLAYERS (load/fill.mjs: its head says how to start it, how to stop it and who plays with whom)
+- With them two real phones play a 4 v 4 in a test world (server/world) when nobody else is there. From
+  server/:  node match/load/fill.mjs <file with the world's address> [--aim weak] [--again] [--room <code>]
+  Six players (--players) sign up at that world's accounts server, search as the app does and play on
+  the load test's phones to the end of the match; with --again they search the next one.
+- Each knows what the room tells its phone and nothing more. It walks over a grid of the map's free
+  floor, fights whom it sees after a moment of surprise, keeps inside the zone, heals and stands up a
+  teammate near by when all is quiet; no frags, no walls. Of 100 shots about 35 hit (weak: 24). To the
+  room they are players: none gets a flag of ANTI-CHEAT c, and one that is stopped has left.
+- Only in a test world: the live hosts are refused by name, and so is a server that nobody has called a
+  test world (world.json of the kit beside the address, or an empty file <address file>.test), that
+  answers without its gate, or that has anything about money switched on.

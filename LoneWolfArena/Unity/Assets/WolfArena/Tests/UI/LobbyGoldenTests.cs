@@ -274,10 +274,10 @@ namespace WolfArena.UI.Tests
             Same(CoinsTexts.RESTORE_MINE, COINS, "RESTORE_MINE", "CoinsTexts.RESTORE_MINE");
             Same(CoinsTexts.RESTORE_HELD_FMT, COINS, "RESTORE_HELD_FMT", "CoinsTexts.RESTORE_HELD_FMT");
             Same(CoinsTexts.BONUS_BACK_FMT, COINS, "BONUS_BACK_FMT", "CoinsTexts.BONUS_BACK_FMT");
-            // (but its end: Godot's players had to agree on a result, here the match server names the winner)
+            // (but its end: Godot's players had to agree on a result, here the match server names the winner, and who left loses)
             string fees = (string)Value(COINS, "FEE_RULES");
             Assert.That(fees, Does.EndWith(" or no result is agreed."));
-            fees = fees.Replace(" or no result is agreed.", " or has no winner.");
+            fees = fees.Replace(" or no result is agreed.", " or has no winner. A side that leaves or stays offline for 30 seconds loses.");
             Assert.That(CoinsTexts.FEE_RULES, Is.EqualTo(fees), "CoinsTexts.FEE_RULES is " + COINS + " FEE_RULES but its end");
             Assert.That(RoomTexts.FEE_RULES, Is.EqualTo(fees), "RoomTexts.FEE_RULES (the room page's PAID chip) too");
             Same(CoinsTexts.BONUS_RULE, COINS, "BONUS_RULE", "CoinsTexts.BONUS_RULE");

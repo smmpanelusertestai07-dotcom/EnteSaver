@@ -6,10 +6,17 @@
 // social-share tags. Every link is relative to /<TOKEN>/, so the token is never written into the
 // page.
 //
+// TWO STATES, which the build's version tells (isPublic). Up to LAST_PRIVATE a build is the old game's, a
+// private test for those who have the link: the page says so, and asks not to share it. A newer one is the
+// public release, the new game's: then nothing here speaks of a private test, and the page names the Android
+// that game needs and leaves out what it does not have. With no build to offer the words stay those of the
+// private test. The pictures (site/) are the same in both.
+//
 // NO MONEY TALK: the game has paid features, and a page that promotes a money game is not allowed.
 // This page presents the game as a game (the arena, the modes, the outfits, friends) and never
 // mentions coins, prizes, winning cash, withdrawals, rupees or earning (dl/test/page.test.mjs checks
 // every character of it against build.js MONEY_RE; the notes from the manifest are filtered by it too).
+import { LEGAL } from './legal_texts.js';
 import { ASSETS } from './assets.js';
 import { istDay } from './count.js';
 
@@ -39,6 +46,18 @@ export const shaText = (hex) => hex.match(/.{1,8}/g).map(esc).join('<wbr>');
 // code, not taken from the manifest: what the page shows does not come from the store the file
 // comes from. Android itself installs an update only over a build signed with the same key.
 export const SIGNING_CERT_SHA256 = '5083e7479cc27806a62abb04fe370c4780a3b57c7dce70d37449b52e7743e2b6';
+
+// The old game's last release. dl/test/page.test.mjs holds it to the new game's list of them.
+export const LAST_PRIVATE = '1.14.1';
+
+// Is a build with this version the public release? Three plain numbers above LAST_PRIVATE; a version with
+// a tag ("1.15.0-trial") is a test.
+export function isPublic(version) {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return false;
+  const [a, b] = [version, LAST_PRIVATE].map((v) => v.split('.').map(Number));
+  const i = a.findIndex((n, k) => n !== b[k]);
+  return i >= 0 && a[i] > b[i];
+}
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -72,6 +91,7 @@ export const FEATURES = [
   ['i-wifi', 'PLAY WITHOUT INTERNET', 'Two phones on the same Wi‑Fi or hotspot can play each other. No internet needed.'],
   ['i-shirt', 'MAKE IT YOURS', 'Pick an outfit in the WARDROBE, set up your NAME CARD, and put the controls where you like.'],
 ];
+const OLD_GAME_ONLY = 'PLAY WITHOUT INTERNET'; // (the new game does not show it)
 
 // Our own icons (24 x 24, drawn with the current text colour).
 const SPRITE = `<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -100,18 +120,23 @@ const STEPS = [
   ['INSTALL', 'Tap Install. Then open Wolf Arena and play.'],
 ];
 const STEP1_NONE = 'Nothing to download right now: see the notice at the top. When DOWNLOAD is back, tap it. If your browser asks whether to keep the file, tap Download anyway.';
-const PLAY_PROTECT = 'Play Protect may warn you or offer a scan, because the game is not from the Play Store. That is normal for a test build. If it stops the install, tap More details, then Install anyway.';
+const playProtect = (pub) => `Play Protect may warn you or offer a scan, because the game is not from the Play Store. That is normal for ${pub ? 'a game from a website' : 'a test build'}. If it stops the install, tap More details, then Install anyway.`;
 const PLAY_PROTECT_SHA = ' The SHA-256 below lets you check that the file is ours.';
 const UPDATING = 'Install the new file over the old game: do not uninstall it first. Your profile, outfits, friends and settings all stay. Uninstalling deletes them from the phone.';
 
 // TERMS AND PRIVACY: what this site is and what it keeps (SERVER.txt DOWNLOAD SITE, THE COUNTER; true
 // to the game's own Terms of Use and Privacy Notice, scripts/login.gd, which the game shows under
 // SETTINGS > ACCOUNT: dl/test/page.test.mjs checks that these names and that place are still the game's).
+const GAME_TERMS = "When you play, the game's own Terms of Use and Privacy Notice apply. Find them in the game under SETTINGS > ACCOUNT.";
 export const TERMS = [
   'This is a private test build of Wolf Arena, for your own use.',
   'Please do not share this link or the file.',
   'The game comes as it is: a test build can have bugs.',
-  "When you play, the game's own Terms of Use and Privacy Notice apply. Find them in the game under SETTINGS > ACCOUNT.",
+  GAME_TERMS,
+];
+export const TERMS_PUBLIC = [
+  'The game comes as it is: a new game can have bugs. Tell us in the game: SETTINGS > ACCOUNT > SUPPORT.',
+  GAME_TERMS,
 ];
 export const PRIVACY = [
   'This site keeps one thing: how many times each build was downloaded, per day.',
@@ -120,6 +145,20 @@ export const PRIVACY = [
   'No ads, no trackers, and nothing loaded from other sites.',
   'This page is not in search engines. Only people with the link can open it.',
 ];
+
+// THE GAME'S OWN PRIVACY AND TERMS, on pages of their own beside the small print (/<TOKEN>/privacy and /<TOKEN>/terms: a true
+// text calls everything by its name, which the page that offers an app does not: build.js MONEY_WORDS). For the game as people
+// have it today its own notice, inside the game, holds; what the server keeps since and that notice does not say yet stands
+// here (PHONE_CODE, the same sentence as in LoneWolfArena/legal/privacy_en.txt: the server writes it for every version of the
+// game). Under it the whole new texts, as soon as they are final (legal_texts.js); /terms is there only then.
+export const PHONE_CODE = 'Copy of your progress only this phone can open, a code for the phone and its player IDs, for reinstalls and lost coins: until DELETE MY DATA.';
+const TODAY = [
+  'For the game as you have it today, its own Privacy Notice holds: in the game, SETTINGS > ACCOUNT.',
+  'Our server now also keeps something that notice does not name yet:',
+  PHONE_CODE,
+  'DELETE MY DATA is in the game under SETTINGS > ACCOUNT. It deletes the copy and the code too.',
+];
+const OFFICER_LATER = '(the name follows with the launch)'; // (as the website and the game say it)
 
 // The width a screenshot is shown at, as site.css lays the strip out (.gallery: 84 % of the screen
 // less its 16 px sides on a phone, 46 % from 640 px, three columns of the page's width from 960):
@@ -137,14 +176,14 @@ function section(id, eyebrow, title, body, { cls = '', narrow = false, after = '
 </section>`;
 }
 
-// What the page offers: the current build with what it says of it, or null (nothing published, or
-// the manifest could not be read)
+// What the page offers: the current build with what it says of it (pub: it is the public release), or
+// null (nothing published, or the manifest could not be read)
 function offerOf(m) {
   const b = m?.cur;
   if (!b) return null;
   const ver = b.version || '';
   const size = sizeText(b.size);
-  return { b, ver, size, label: `Download Wolf Arena${ver ? ` ${ver}` : ''} for Android, ${size}` };
+  return { b, ver, size, pub: isPublic(ver), label: `Download Wolf Arena${ver ? ` ${ver}` : ''} for Android, ${size}` };
 }
 
 // DOWNLOAD: a relative link to the file, so the browser saves it under its own name. The small one
@@ -155,6 +194,9 @@ function download(d, big) {
   return `${a}<span class="btn-t"><b>DOWNLOAD</b><small>${d.ver ? `${esc(d.ver)} · ` : ''}${d.size} · APK</small></span></a>`;
 }
 
+// the Android the build needs, the oldest its game is made for
+const needs = (d) => `Android ${d?.pub ? '7.1' : '7.0'} or newer`;
+
 // nothing to download: a notice in the big DOWNLOAD's place
 function notice(down) {
   const [title, text] = down
@@ -163,7 +205,7 @@ function notice(down) {
   return `<p class="soon" role="status"><b>${title}</b><span>${text}</span></p>`;
 }
 
-function head() {
+function head(title = 'Download for Android') {
   return `<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -172,7 +214,7 @@ function head() {
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0e0b12">
 <meta name="format-detection" content="telephone=no">
-<title>Wolf Arena · Download for Android</title>
+<title>Wolf Arena · ${title}</title>
 <link rel="icon" type="image/png" href="${src('icon.png')}">
 <link rel="preload" href="${src('bebas.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="${src('rajdhani-700.woff2')}" as="font" type="font/woff2" crossorigin>
@@ -184,24 +226,26 @@ function topBar(d) {
   return `<header class="top"><div class="wrap top-in"><a class="brand" href="#top"><img src="${src('emblem.webp')}" alt="" width="36" height="36"><span>WOLF ARENA</span></a><nav class="nav" aria-label="On this page"><a href="#game">THE GAME</a><a href="#shots">SCREENSHOTS</a><a href="#install">INSTALL</a></nav>${d ? download(d, false) : ''}</div></header>`;
 }
 
+const heroArt = () => `<picture class="hero-art"><source media="(max-width: 719px)" srcset="${src('hero-m.webp')}" width="1080" height="1080"><img src="${src('hero.webp')}" alt="A Wolf Arena fighter, ready for the next round" width="1920" height="1080" fetchpriority="high"></picture>`;
+
 function hero(d, down) {
   return `<section class="hero" id="top" aria-labelledby="top-h">
-<picture class="hero-art"><source media="(max-width: 719px)" srcset="${src('hero-m.webp')}" width="1080" height="1080"><img src="${src('hero.webp')}" alt="A Wolf Arena fighter, ready for the next round" width="1920" height="1080" fetchpriority="high"></picture>
+${heroArt()}
 <div class="wrap hero-in">
 <div class="hero-copy">
 <img class="hero-logo" src="${src('emblem.webp')}" alt="" width="132" height="132">
 <p class="eyebrow">FOR ANDROID${d?.ver ? ` · VERSION ${esc(d.ver)}` : ''}</p>
 <h1 id="top-h">WOLF ARENA</h1>
-<p class="lede">Fast gunfights, one round at a time. Take on real players 1 vs 1, team up with your friends, or play the friend next to you with no internet.</p>
+<p class="lede">Fast gunfights, one round at a time. Take on real players 1 vs 1, ${d?.pub ? 'or team up with your friends' : 'team up with your friends, or play the friend next to you with no internet'}.</p>
 ${d ? download(d, true) : notice(down)}
-<p class="fine">${icon('i-phone')}Android 7.0 or newer · <a href="#install">How to install</a></p>
+<p class="fine">${icon('i-phone')}${needs(d)} · <a href="#install">How to install</a></p>
 </div>
 </div>
 </section>`;
 }
 
-function features() {
-  const items = FEATURES.map(([id, title, text]) => `<li class="card">${icon(id, 'feat-ic')}<h3>${esc(title)}</h3><p>${esc(text)}</p></li>`);
+function features(d) {
+  const items = FEATURES.filter(([, title]) => !(d?.pub && title === OLD_GAME_ONLY)).map(([id, title, text]) => `<li class="card">${icon(id, 'feat-ic')}<h3>${esc(title)}</h3><p>${esc(text)}</p></li>`);
   return section('game', 'THE GAME', 'HOW YOU PLAY', `<ul class="features">${items.join('')}</ul>`);
 }
 
@@ -236,7 +280,7 @@ const callout = (id, title, text) => `<div class="callout">${icon(id, 'callout-i
 
 function install(d) {
   const steps = STEPS.map(([title, text], i) => `<li class="card"><span class="num" aria-hidden="true">${i + 1}</span><h3>${esc(title)}</h3><p>${esc(i === 0 && !d ? STEP1_NONE : text)}</p></li>`);
-  const notes = callout('i-check', 'PLAY PROTECT WARNING?', d ? PLAY_PROTECT + PLAY_PROTECT_SHA : PLAY_PROTECT) + callout('i-update', 'UPDATING?', UPDATING);
+  const notes = callout('i-check', 'PLAY PROTECT WARNING?', playProtect(d?.pub) + (d ? PLAY_PROTECT_SHA : '')) + callout('i-update', 'UPDATING?', UPDATING);
   return section('install', 'INSTALL', 'INSTALL IN FOUR STEPS', `<ol class="steps">${steps.join('')}</ol><div class="install-notes">${notes}</div>`);
 }
 
@@ -246,7 +290,7 @@ function install(d) {
 function buildCard(d) {
   if (!d) return '';
   const { b, ver } = d;
-  const short = [ver && ['VERSION', esc(ver)], b.date && ['RELEASED', dateText(b.date)], ['SIZE', d.size], ['NEEDS', 'Android 7.0 or newer']].filter(Boolean);
+  const short = [ver && ['VERSION', esc(ver)], b.date && ['RELEASED', dateText(b.date)], ['SIZE', d.size], ['NEEDS', needs(d)]].filter(Boolean);
   const facts = short.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   const sha = (k, hex) => `<div class="wide"><dt>${k}</dt><dd><code class="sha">${shaText(hex)}</code></dd></div>`;
   const file = `<div class="wide"><dt>FILE</dt><dd>${esc(b.name)}</dd></div>${sha('SHA-256', b.sha256)}${sha('SIGNING CERTIFICATE SHA-256', SIGNING_CERT_SHA256)}`;
@@ -255,13 +299,77 @@ function buildCard(d) {
 </section>`;
 }
 
-function legal() {
-  const part = (id, title, lines) => `<div class="card" id="${id}"><h3>${title}</h3><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
-  return section('legal', 'THE SMALL PRINT', 'TERMS AND PRIVACY', `<div class="legal">${part('terms', 'TERMS', TERMS)}${part('privacy', 'PRIVACY', PRIVACY)}</div>`, { narrow: true });
+function legal(d) {
+  const part = (id, title, lines, more) => `<div class="card" id="${id}"><h3>${title}</h3><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${more}</div>`;
+  const link = (to, text) => `<p class="fine"><a href="${to}">${text}</a></p>`;
+  return section('legal', 'THE SMALL PRINT', 'TERMS AND PRIVACY', `<div class="legal">${part('terms', 'TERMS', d?.pub ? TERMS_PUBLIC : TERMS, LEGAL ? link('terms', 'Terms of Use of the new version') : '')}${part('privacy', 'PRIVACY', PRIVACY, link('privacy', 'What the game itself keeps'))}</div>`, { narrow: true });
 }
 
-function footer() {
-  return `<footer class="foot"><div class="wrap foot-in"><p class="foot-brand"><img src="${src('emblem.webp')}" alt="" width="28" height="28" loading="lazy" decoding="async">WOLF ARENA</p><nav class="foot-nav" aria-label="The small print"><a href="#terms">Terms</a><a href="#privacy">Privacy</a></nav><p class="small">Fonts: Bebas Neue and Rajdhani, under the SIL Open Font License 1.1.</p></div></footer>`;
+// home: where the small print stands; or its own pages (own: their names), once the page has none
+function footer(home = '', own = null) {
+  const link = (name, word) => (!own || own.includes(name) ? `<a href="${own ? name : `${home}#${name}`}">${word}</a>` : '');
+  return `<footer class="foot"><div class="wrap foot-in"><p class="foot-brand"><img src="${src('emblem.webp')}" alt="" width="28" height="28" loading="lazy" decoding="async">WOLF ARENA</p><nav class="foot-nav" aria-label="The small print">${link('terms', 'Terms')}${link('privacy', 'Privacy')}</nav><p class="small">Fonts: Bebas Neue and Rajdhani, under the SIL Open Font License 1.1.</p></div></footer>`;
+}
+
+// The page of the game's own Privacy or Terms; null: there is no such page (yet). texts: legal_texts.js (tests: another).
+// home: the website's address once the game lives there (homeOf): what stood in the small print of this link then stands here.
+export function renderLegal(name, texts = LEGAL, home = '') {
+  const t = texts?.[name];
+  if (!t && name !== 'privacy') return null;
+  const card = (title, lines) => `<div class="card"><h3>${esc(title)}</h3>${lines.map((l) => `<p>${esc(l.replace('{OFFICER}', OFFICER_LATER))}</p>`).join('')}</div>`;
+  const parts = [
+    ...(name === 'privacy' ? [card('THE GAME TODAY', TODAY)] : []),
+    ...(name === 'privacy' && home ? [card('THIS LINK', PRIVACY)] : []),
+    ...(t ? [card(`THE NEW VERSION, FROM ${t.from.split('-').reverse().join('.')}`, [t.note]), ...t.parts.map(([h, lines]) => card(h, lines))] : []),
+  ];
+  return `<!doctype html>
+<html lang="en">
+${head()}
+<body>
+<main id="main">
+${section('legal', 'THE SMALL PRINT', t ? esc(t.title) : 'PRIVACY', `<div class="legal">${parts.join('')}</div><p class="fine"><a href="./">Back to the page</a></p>`, { narrow: true })}
+</main>
+${footer('./', home ? ownPages(texts) : null)}
+</body>
+</html>
+`;
+}
+
+// THE GAME'S NEW HOME: "https://<domain>" of the website (the domain of ../../site/brand.json), written here in the hour the
+// public game is out, before the settings update_url and min_version_code. The game people have today opens no address but this
+// link, so the page then stays as the way there: one line and one button; beside them only the small print, on its own pages.
+// '': the page offers the file. The way back: npx wrangler rollback -c dl/wrangler.toml
+export const NEW_HOME = '';
+const HOME_RE = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+// (env.NEW_HOME: the tests' own; a value that is not a website's bare address counts as none)
+export const homeOf = (env) => {
+  const said = env?.NEW_HOME ?? NEW_HOME;
+  return typeof said === 'string' && HOME_RE.test(said) ? said : '';
+};
+const ownPages = (texts = LEGAL) => ['terms', 'privacy'].filter((n) => n === 'privacy' || texts?.[n]);
+
+export function renderMoved(home) {
+  return `<!doctype html>
+<html lang="en">
+${head('The game has a new home')}
+<body>
+<main id="main">
+<section class="hero" id="top" aria-labelledby="top-h">
+${heroArt()}
+<div class="wrap hero-in">
+<div class="hero-copy">
+<img class="hero-logo" src="${src('emblem.webp')}" alt="" width="132" height="132">
+<h1 id="top-h">WOLF ARENA</h1>
+<p class="lede">The game has a new home: ${esc(home).replace('//', '//<wbr>')}</p>
+<a class="btn btn-xl" href="${esc(home)}/"><span class="btn-t"><b>OPEN THE NEW PAGE</b></span></a>
+</div>
+</div>
+</section>
+</main>
+${footer('', ownPages())}
+</body>
+</html>
+`;
 }
 
 // m: the manifest ({cur, prev}) or null (nothing published, or o.down: it could not be read)
@@ -276,12 +384,12 @@ ${SPRITE}
 ${topBar(d)}
 <main id="main">
 ${hero(d, o.down)}
-${features()}
+${features(d)}
 ${screenshots()}
 ${whatsNew(d)}
 ${install(d)}
 ${buildCard(d)}
-${legal()}
+${legal(d)}
 </main>
 ${footer()}
 </body>

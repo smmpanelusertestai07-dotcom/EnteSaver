@@ -8,7 +8,7 @@
 // and the filtered layers (carry, fists, heal, the upper-body one-shots) an AnimationLayerMixerPlayable whose layers are
 // masked to their filters' bones. The physics tick drives it as fighter.gd drives the model (Tick: update_locomotion),
 // the frame advances the tree (Update: the AnimationTree's idle process), and after the Animator has posed the bones
-// LateUpdate fixes the base clips' toes (_fix_base_toes), leans the body into turns (_update_lean) and runs the
+// LateUpdate fixes the base clips' toes (_fix_base_toes), gives him his weight (CharacterModel.Weight.cs) and runs the
 // skeleton's modifiers as Godot's skeleton update does (CharacterModel.Hands.cs: the aim and look bend, both hands on the
 // gun, a body's fit, the gun placed, the holster and the medkit). The clips outside the tree (death, the victory, the
 // lobby's idle: CharacterClips, Godot's AnimationPlayer) play on a full-body layer over the tree's. Per frame nothing is
@@ -210,7 +210,7 @@ namespace WolfArena.Game
             CharacterAnimTree tree = Locomotion.Tree;
             for (int c = 0; c < CharacterAnimTree.ClipCount; c++)
             {
-                AnimationClip clip = Clip(CharacterAnimTree.ClipNames[c]) ?? Clip("idle");
+                AnimationClip clip = Clip(CharacterAnimTree.Played(c)) ?? Clip("idle");
                 if (clip != null)
                     tree.SetClipLength(c, clip.length);
             }
@@ -410,7 +410,7 @@ namespace WolfArena.Game
             Locomotion.StridePhase = StridePhase();
             Locomotion.UpdateLocomotion(v, stance, onFloor, delta, now, GodotYaw());
             if (!Locomotion.Dead && weapon != null && Locomotion.HasWeapon)
-                weaponShown = Locomotion.GunShown(now);      // weapon_node.visible
+                weaponShown = Locomotion.GunShown();         // weapon_node.visible
         }
 
         /// <summary>update_locomotion() (ICharacterModel's form).</summary>
@@ -421,7 +421,11 @@ namespace WolfArena.Game
         public void OnJump() => Locomotion.OnJump();
 
         /// <summary>on_fire(): the gun up along the aim and a kick.</summary>
-        public void OnFire() => Locomotion.OnFire(Now());
+        public void OnFire()
+        {
+            Locomotion.OnFire(Now());
+            TellShot(false);
+        }
 
         /// <summary>raise_gun().</summary>
         public void RaiseGun() => Locomotion.RaiseGun(Now());
@@ -463,6 +467,7 @@ namespace WolfArena.Game
         {
             if (animator == null)
                 return;
+            skeletonDelta += delta;
             if (!graph.IsValid())
                 BuildGraph();
             if (Locomotion.TreeActive)
@@ -479,7 +484,7 @@ namespace WolfArena.Game
                     clipPlayables[c].SetTime(t);
                 }
                 for (int l = 1; l < CharacterAnimTree.LayerCount; l++)
-                    layerMixer.SetInputWeight(l, tree.LayerWeight(l));
+                    layerMixer.SetInputWeight(l, l == CharacterAnimTree.LayerReload ? 0f : tree.LayerWeight(l));      // (his hands load the gun: CharacterModel.Reload.cs)
             }
             // the model's _process (the lobby's idle), then the AnimationPlayer's (Godot processes a parent first)
             if (Playback.InLobby)
@@ -509,28 +514,37 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// Godot's skeleton update on the pose the Animator gave the bones: the toes of the base clips, the lean (the
-        /// root scene's roll), then the modifiers in their order (the aim and look bend, both hands on the gun, a body's
-        /// fit; on a page our own people's shoulders, CharacterModel.PagePose.cs), the gun placed on the modified pose (skeleton_updated); bone_position() reads the pose from before the modifiers
+        /// Godot's skeleton update on the pose the Animator gave the bones: the toes of the base clips, the weight of a man
+        /// who moves (CharacterModel.Weight.cs), then the modifiers in their order (the aim and look bend, a body's fit, both
+        /// hands on the gun; on a page our own people's shoulders, CharacterModel.PagePose.cs), the gun placed on the modified
+        /// pose (skeleton_updated); bone_position() reads the pose from before the modifiers
         /// (Godot puts it back after its update). Then the holster on the back, as update_locomotion places it.
         /// LateUpdate runs it; a test in the editor calls it after it evaluated the graph.
         /// </summary>
         public void UpdateSkeleton()
         {
             FixToes();
-            rootScene.localRotation = Quaternion.Euler(0f, 0f, (float)(-Locomotion.Lean * Mathf.Rad2Deg));
+            CarryWeight();
+            if (falling)
+                FallDown(poseDelta);
+            else
+                KeepOffFloor();
             CachePose();
             inPass = true;
             AimSpine();
-            HoldGun();
+            LookHead();
             if (bodyLook != null)
                 FitBody(Time.deltaTime);
+            HoldGun();
+            if (!falling)
+                HealHands();
             if (ShouldersIn > 0f)
                 PagePose();
             OnSkeletonUpdated();
             inPass = false;
-            if (Locomotion.TreeActive)
+            if (Locomotion.TreeActive || falling)
                 PlaceHolster();
+            TakeOutKit();
             ShowAttachments();
             Posed?.Invoke();                // [sp-zones] the fighter's hit zones go on this pose (fighter.gd _process)
         }
@@ -615,7 +629,7 @@ namespace WolfArena.Game
             for (int c = 0; c < CharacterAnimTree.ClipCount; c++)
             {
                 // _anim_node: a clip the GLBs lack plays the idle
-                if (!all.TryGetValue(CharacterAnimTree.ClipNames[c], out AnimationClip clip))
+                if (!all.TryGetValue(CharacterAnimTree.Played(c), out AnimationClip clip))
                     clip = idle;
                 AnimationClipPlayable p = AnimationClipPlayable.Create(graph, clip);
                 p.SetApplyFootIK(false);

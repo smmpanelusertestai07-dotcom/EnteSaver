@@ -482,13 +482,13 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.PAID_HELP, Does.Contain(" Every fee comes back if the match does not start or has no winner. VIEW DETAILS "));
             Assert.That(RoomTexts.HELP_FEE, Does.Contain("; every fee comes back if the match does not start or has no winner. Add coins "));
             Assert.That(RoomTexts.REFUND_NOTE, Is.EqualTo("No start, or no winner: every fee comes back."));
-            Assert.That(RoomTexts.FEE_RULES, Is.EqualTo(CoinsTexts.FEE_RULES).And.EndsWith(" Every fee comes back if the match does not start or has no winner."));
+            Assert.That(RoomTexts.FEE_RULES, Is.EqualTo(CoinsTexts.FEE_RULES).And.EndsWith(" Every fee comes back if the match does not start or has no winner. A side that leaves or stays offline for 30 seconds loses."));
         }
 
         [Test]
         public void Entry_Fee_Popup_Words()
         {
-            Assert.That(RoomTexts.FeeText(20), Is.EqualTo("ENTRY FEE 20 COINS. The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner."));
+            Assert.That(RoomTexts.FeeText(20), Is.EqualTo("ENTRY FEE 20 COINS. The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner. A side that leaves or stays offline for 30 seconds loses."));
             Assert.That(RoomTexts.FeeSplitText(20, 50, 20), Is.EqualTo(""));
             Assert.That(RoomTexts.FeeSplitText(20, -1, 0), Is.EqualTo(""), "the wallets are not known");
             Assert.That(RoomTexts.FeeSplitText(20, 5, 0), Is.EqualTo("You have no coins: the fee comes from your diamonds."));

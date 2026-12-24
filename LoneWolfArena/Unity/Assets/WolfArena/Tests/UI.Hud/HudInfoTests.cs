@@ -227,6 +227,26 @@ namespace WolfArena.UI.Hud.Tests
             Assert.AreEqual(HUD.KILL_X_TIME, hud.KillXTime, 1e-9);
         }
 
+        /// A man falls and the next one is hit at once: the marks at the crosshair are that hit's, and the kill's do not come back
+        /// after it. The red X stays on the fallen man.
+        [Test]
+        public void AHitOnTheNextManIsToldRightAfterAKill()
+        {
+            var fell = new FakeFighter { At = new Vector3(1f, 0f, 9f) };
+            var next = new FakeFighter { At = new Vector3(3f, 0f, 9f) };
+            player.Hit(fell, 80f, true, fell.At, true);
+            player.Hit(next, 40f, false, next.At, false);
+            Assert.AreEqual("kill", hud.HitKind(), "one shot or one frag did both");
+            hud.Process(0.1f);
+            tick++;
+            player.Hit(next, 30f, false, next.At, false);
+            Assert.AreEqual("body", hud.HitKind());
+            Assert.AreEqual(HudFighters.Chest(fell), hud.KillXPos);
+            Assert.That(hud.KillXTime, Is.GreaterThan(0.0));
+            hud.Process((float)HUD.HIT_T + 0.01f);
+            Assert.AreEqual("", hud.HitKind());
+        }
+
         [Test]
         public void ADamageDirectionFromTheSameShooterIsRefreshedNotStacked()
         {
@@ -658,6 +678,26 @@ namespace WolfArena.UI.Hud.Tests
             }
         }
 
+        /// Two men may have one name, and mine: the X stands on the one who fell.
+        [Test]
+        public void TheRedXKnowsMenOfOneNameApart()
+        {
+            var fell = new FakeFighter { Name = "KING", At = new Vector3(0f, 0f, 9f), AliveNow = false };
+            var stands = new FakeFighter { Name = "KING", At = new Vector3(4f, 0f, 9f) };
+            var me = new FakeFighter { Name = "KING" };
+            player.FighterNow = me;
+            arena.FightersNow.AddRange(new[] { stands, fell, stands, me });
+            hud.KillBanner("KING", false);
+            Assert.AreEqual(HudFighters.Chest(fell), hud.KillXPos);
+            hud.Process((float)HUD.KILL_X_TIME);
+            var second = new FakeFighter { Name = "KING", At = new Vector3(-4f, 0f, 9f) };
+            arena.FightersNow.Insert(0, second);
+            player.Hit(second, 80f, false, second.At, true);
+            second.AliveNow = false;
+            hud.KillBanner("KING", false);
+            Assert.AreEqual(HudFighters.Chest(second), hud.KillXPos, "where the hit was that beat him");
+        }
+
         [Test]
         public void AShotOfMyOwnPutsNoSignOnTheScreen()
         {
@@ -694,6 +734,8 @@ namespace WolfArena.UI.Hud.Tests
             arena.PhaseNow = 0;
             arena.PrepLeftNow = 4f;
             Assert.That(Clock("00:04"), Is.EqualTo(UiKit.BAD));
+            arena.PrepLeftNow = 0f;
+            Assert.That(Clock("00:00"), Is.EqualTo(UiKit.TEXT), "an online match waits for its players: nothing counts down yet");
         }
 
         [TestCase(65f, "01:05", 4.5)]

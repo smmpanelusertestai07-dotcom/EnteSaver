@@ -140,6 +140,7 @@ namespace WolfArena.UI.Hud.Tests
         [TestCase("Rex", "AR", "REX")]
         [TestCase("ZONE", "", "THE ZONE")]         // (nobody's: the arena names the cause in the killer's place, without a gun)
         [TestCase("FALL", "", "A FALL")]
+        [TestCase("SELF", "", "YOUR OWN FRAG")]
         public void WhenIFallInATeamFightTheBadgeNamesWhoBeatMe(string killer, string gun, string named)
         {
             slots[0].Name = "Asha";

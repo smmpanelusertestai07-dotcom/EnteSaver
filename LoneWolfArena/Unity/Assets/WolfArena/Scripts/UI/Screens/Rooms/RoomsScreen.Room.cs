@@ -213,10 +213,11 @@ namespace WolfArena.UI
                 UiButton again = UiKit.Button(none ? RoomTexts.TYPE_PASSWORD : RoomTexts.TRY_PASSWORD, 19, "primary", new Vector2(300f, 56f));
                 again.name = "JoinRetry";
                 GDict card = link.JoinCard();       // (the same host again: the room picked from the list)
+                bool left = link.InGroup();         // (who is in a team said before this join that he leaves it for the room)
                 again.Pressed += () =>
                 {
                     link.LeaveJoin();
-                    AskPin(code, "", false, card, new GDict());
+                    AskPin(code, "", false, card, new GDict(), left);
                 };
                 row.AddChild(again);
             }

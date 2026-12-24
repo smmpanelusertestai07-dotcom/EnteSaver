@@ -2226,31 +2226,55 @@ namespace WolfArena.Game.Online
         public string PickNote => hasPhase && phase == MatchPhase.Lobby ? WaitNote() : pickNote;
 
         string waitName, waitNote = "";
+        bool waitGone;
 
-        // "WAITING FOR <NAME>...", made once a name ("" while there is nobody to wait for: the HUD asks every frame)
+        // "WAITING FOR <NAME>..." while somebody is missing; "<NAME> LEFT" once the 1 vs 1's other player has left for good (the room
+        // calls such a match off, within a minute). Made once a name: the HUD asks every frame.
         string WaitNote()
         {
-            string name = WaitName();
-            if (!string.Equals(name, waitName, StringComparison.Ordinal))
+            MatchView v = View;
+            if (v == null)
+                return "";
+            bool gone = !TeamMode && bot != null && v.TryGetPlayer(bot.Slot, out MatchRosterPlayer p) && (p.Flags & RosterFlags.Left) != 0;
+            string name = gone || OthersMissing(v) ? WaitName() : "";
+            if (gone != waitGone || !string.Equals(name, waitName, StringComparison.Ordinal))
             {
+                waitGone = gone;
                 waitName = name;
-                waitNote = name.Length == 0 ? "" : GStr.Format("WAITING FOR %s...", name);
+                waitNote = name.Length == 0 ? "" : GStr.Format(gone ? "%s LEFT" : "WAITING FOR %s...", name);
             }
             return waitNote;
         }
 
         // The 1 vs 1's other player: the room's name for him (it has none before he is in), else the one this phone was matched with
-        // (team_match's "vs", what the loading page showed), else YOUR OPPONENT; "" once he has left for good. A team match: the others.
+        // (team_match's "vs", what the loading page showed), else YOUR OPPONENT. A team match: the others.
         string WaitName()
         {
             if (TeamMode)
                 return "THE OTHER PLAYERS";
-            if (bot != null && View.TryGetPlayer(bot.Slot, out MatchRosterPlayer p) && (p.Flags & RosterFlags.Left) != 0)
-                return "";
             string name = bot != null ? bot.DisplayName : "";
             if (string.IsNullOrEmpty(name) && Services.TryGet(out GameState game))
                 name = game.TeamMatch.Get("vs") as string;
             return string.IsNullOrEmpty(name) ? "YOUR OPPONENT" : name;
+        }
+
+        // Whether the room waits for anybody but this phone: a player who is not in, or in and not ready yet (his scene still loads).
+        // Not for one who left for good; and who comes last finds the others in and ready: the round begins with his own word, so no
+        // WAITING FOR flashes by before it.
+        static bool OthersMissing(MatchView v)
+        {
+            const int ready = RosterFlags.Connected | RosterFlags.Ready;
+            bool listed = false;
+            for (int i = 0; i < v.RosterCount; i++)
+            {
+                ref readonly MatchRosterPlayer p = ref v.Player(i);
+                if (p.Slot == v.Slot)
+                    continue;
+                listed = true;
+                if ((p.Flags & RosterFlags.Left) == 0 && (p.Flags & ready) != ready)
+                    return true;
+            }
+            return !listed;                     // (the room's list is not there yet)
         }
 
         /// team_match's mode_id; else the room's mode ("duo", "squad"; the 1 vs 1 "lonewolf"). A SOLO room (or team_match's

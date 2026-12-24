@@ -41,6 +41,8 @@ namespace WolfArena.UI.Hud
         public const float GAP = 12f;
         public const double FEED_S = 9.0;
         public const int FEED_LINES = 3;
+        /// The rows of one line of the chat at most, its name's own row with them: under them stand the words of the match.
+        const int LINE_ROWS = 4;
         public static readonly string[] IDS = { "speaker", "mic", "talk", "chat", "mute", "quickchat", "marker" };
         /// The speaking list's line height.
         public const float SPEAK_ROW = 22f;
@@ -1238,7 +1240,7 @@ namespace WolfArena.UI.Hud
                 float whoW = lead + (float)TextW(e.WhoColon, 16, "bold");
                 bool under = Under(e, room - whoW);
                 float beside = under ? 0f : whoW;
-                List<string> lines = stk >= 0 ? EmptyLine : Wrapped(e, room - beside);
+                List<string> lines = stk >= 0 ? EmptyLine : Wrapped(e, room - beside, under);
                 float h = 24f * (lines.Count + (under && stk < 0 ? 1 : 0));
                 float w = whoW;
                 for (int i = 0; i < lines.Count; i++)
@@ -1282,29 +1284,45 @@ namespace WolfArena.UI.Hud
         /// What stands before a feed line's name: [n] or the ALL tag, with the gap after it.
         float Lead(FeedLine e) => e.Num > 0 ? 30f : e.All ? (float)TextW("ALL", 11, "bold") + 16f : 0f;
 
-        /// Whether a feed line's words, or its sticker, stand under its name: what is left of the row (`beside`) is too little.
-        bool Under(FeedLine e, float beside) =>
-            e.Stk >= 0 ? beside < Size.y * 0.06f + 8f : beside < 100f && TextW(e.Text, 16, "semi") > beside;
+        /// Whether a feed line's words, or its sticker, stand under its name: what is left of the row (`beside`) is too little, or
+        /// they would need three rows and more there.
+        bool Under(FeedLine e, float beside)
+        {
+            if (e.Stk >= 0)
+                return beside < Size.y * 0.06f + 8f;
+            double w = TextW(e.Text, 16, "semi");
+            return w > beside && (beside < 100f || w > 2.6 * beside);
+        }
 
         int Rows(FeedLine e, float room)
         {
             float beside = room - Lead(e) - (float)TextW(e.WhoColon, 16, "bold");
             bool under = Under(e, beside);
-            return (e.Stk >= 0 ? 2 : Wrapped(e, under ? room : beside).Count) + (under ? 1 : 0);
+            return (e.Stk >= 0 ? 2 : Wrapped(e, under ? room : beside, under).Count) + (under ? 1 : 0);
         }
 
-        /// The feed line's words wrapped to `maxW` (made again only when the width changes).
-        List<string> Wrapped(FeedLine e, double maxW)
+        /// The feed line's words wrapped to `maxW`, beside its name or `under` it (made again only when the width changes); what
+        /// does not go on LINE_ROWS is left out, "..." says so.
+        List<string> Wrapped(FeedLine e, double maxW, bool under)
         {
             if (!(Math.Abs(e.WrapW - maxW) < 0.01))
             {
                 e.WrapW = maxW;
                 WrapWords(measure, e.Text, 16, maxW, e.Lines);
+                int most = under ? LINE_ROWS - 1 : LINE_ROWS;
+                if (e.Lines.Count > most)
+                {
+                    e.Lines.RemoveRange(most, e.Lines.Count - most);
+                    string last = e.Lines[most - 1] + "...";
+                    while (last.Length > 3 && TextW(last, 16, "semi") > maxW)
+                        last = last.Remove(last.Length - 4, 1);
+                    e.Lines[most - 1] = last;
+                }
             }
             return e.Lines;
         }
 
-        /// wrap_words(text, font_size, max_w): words on lines no wider than max_w (a word longer than a line is cut),
+        /// wrap_words(text, font_size, max_w): words on lines no wider than max_w (a word longer than a line goes on in the next),
         /// measured on `m` (null: half an em a letter), into `into`.
         public static void WrapWords(ICanvas2D m, string text, int fontSize, double maxW, List<string> into)
         {
@@ -1317,12 +1335,17 @@ namespace WolfArena.UI.Hud
                 if (line.Length != 0 && Width(m, next, fontSize, "semi") > maxW)
                 {
                     into.Add(line);
-                    line = words[i];
+                    next = words[i];
                 }
-                else
+                while (next.Length > 1 && Width(m, next, fontSize, "semi") > maxW)
                 {
-                    line = next;
+                    int n = 1;
+                    while (Width(m, next.Substring(0, n + 1), fontSize, "semi") <= maxW)
+                        n++;
+                    into.Add(next.Substring(0, n));
+                    next = next.Substring(n);
                 }
+                line = next;
             }
             if (line.Length != 0 || into.Count == 0)
                 into.Add(line);

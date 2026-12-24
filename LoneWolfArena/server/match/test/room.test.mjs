@@ -351,15 +351,41 @@ test('early ticks are dropped: sending faster than 60 a second does not move a f
   assert.equal(a.code, null, 'not yet beyond any honest phone');
 });
 
-test('IMPOSSIBLE: more than 240 early or duplicate ticks within 10 s kicks and bans', () => {
+test('more than 240 early or duplicate ticks within 10 s: the line is closed as a silent one (IDLE), no report; the phone comes back with its ticket', () => {
   const { host, room, a, b } = fighting();
-  const seq = room.players[0].nextSeq;
-  const t = tickOf({}, a);
-  for (let i = 0; i < 40 && a.code === null; i++) a.input(seq + 20 + i * 8, new Array(8).fill(t), room.tick);
-  assert.equal(a.code, 4000 + KICK.IMPOSSIBLE);
-  assert.deepEqual(host.tampered.map((x) => [x[0], x[1], x[3]]), [['acct-0', 'IMPOSSIBLE', 0]]);
-  assert.match(host.tampered[0][2], /^IMPOSSIBLE 24\d early or duplicate input ticks in 10 s, room room-1$/);
-  assert.equal(b.code, null);
+  const p = room.players[0], t = tickOf({ my: 1 }, a);
+  const bad = () => p.counts.early + p.counts.duplicate;
+  // 8 ticks a message, every one of them early
+  const early = (ph) => ph.input(p.nextSeq + 20, new Array(8).fill(t), room.tick);
+  while (bad() + 8 <= LIMITS.BAD_TICKS) early(a);
+  assert.equal(a.code, null, 'at the limit: not yet');
+  const body = room.match.fighters[0].m.body, { x, z } = body;
+  early(a);
+  assert.deepEqual([a.code, a.last(S.KICK).reason, bad()], [4000 + KICK.IDLE, KICK.IDLE, LIMITS.BAD_TICKS + 1]);
+  early(a);
+  assert.equal(bad(), LIMITS.BAD_TICKS + 1, 'nothing of that line is read any more');
+  assert.deepEqual([p.left, p.conn, host.tampered, b.code], [false, null, [], null], 'its place is held, nobody is told');
+  play(host, room, [b], 60);
+  assert.deepEqual([body.x, body.z], [x, z], 'and not one of those ticks moved it');
+  // back on a new line, with the same D: that one is counted by itself (the 10 s are not over yet)
+  const a2 = new Phone(room);
+  a2.hello('t0');
+  assert.equal(a2.D, a.D);
+  early(a2);
+  play(host, room, [a2, b], 30, (ph) => (ph === a2 ? { my: 1 } : {}));
+  assert.deepEqual([a2.code, p.conn !== null], [null, true]);
+  assert.ok(Math.hypot(body.x - x, body.z - z) > 1, 'it plays on');
+  // the same ticks again count too
+  a2.input(p.nextSeq, new Array(8).fill(t), room.tick);
+  const at = bad();
+  for (let i = 0; i < 3; i++) a2.input(p.nextSeq, new Array(8).fill(t), room.tick);
+  assert.equal(bad() - at, 24);
+  // forgotten after 10 s
+  play(host, room, [a2, b], LIMITS.WINDOW_S * 60 + 60);
+  for (let i = 0; i < LIMITS.BAD_TICKS / 8; i++) early(a2);
+  assert.equal(a2.code, null);
+  early(a2);
+  assert.deepEqual([a2.code, p.left, host.tampered, host.results], [4000 + KICK.IDLE, false, [], []], 'and so on: never a report');
 });
 
 test('impossible values are clamped and counted; more than 30 in a match kicks and bans', () => {
@@ -642,6 +668,40 @@ test('interest: a hidden enemy is never sent, a seen one is (for 0.5 s after); t
   assert.ok(frag0 && frag3, 'everyone sees a frag fly');
   assert.equal(frag0.thrower, NONE);
   assert.equal(frag3.thrower, 1);
+});
+
+test('a blow with the fists is no gunshot: who does not see the fighter hears nothing of it, who sees him gets the SHOT', () => {
+  const { host, room } = makeRoom({ perTeam: 2 });
+  const ph = join(room, 4);
+  ready(ph);
+  while (room.match.phase !== PHASE.FIGHT) play(host, room, ph, 1);
+  const place = (slot, x, z) => {
+    const b = room.match.fighters[slot].m.body;
+    b.place(x, 0, z); b.vx = 0; b.vz = 0;
+  };
+  // 1 (team 1) behind the container from 0 and from 2 (team 0); 3 is his teammate
+  place(0, -9, 0); place(1, -1, 0); place(2, -20, 0); place(3, 20, -12);
+  play(host, room, ph, 60, (p) => (p === ph[1] ? { hand: C.FISTS } : {}));
+  assert.ok(![ph[0], ph[2]].some((p) => p.last(S.SNAPSHOT).others.some((o) => o.slot === 1)), 'hidden from both');
+  const had = ph.map((p) => p.rx.length);
+  /** What a phone was told of blows and shots since. */
+  const told = (i) => ph[i].rx.slice(had[i]).filter((m) => m.type === S.SNAPSHOT).flatMap((m) => m.events)
+    .filter((e) => e.kind === EV.SHOT || e.kind === EV.NOISE);
+  const blows = room.match.fighters[1].stats.shots;
+  play(host, room, ph, 90, (p) => (p === ph[1] ? { hand: C.FISTS, buttons: BTN.FIRE, yaw: Math.PI / 2 } : {}));
+  const n = room.match.fighters[1].stats.shots - blows;
+  assert.ok(n >= 2, `${n} blows`);
+  play(host, room, ph, 4);
+  assert.deepEqual([told(0), told(2)], [[], []]);
+  for (const i of [1, 3]) {
+    assert.equal(told(i).length, n, 'he and his teammate: every blow');
+    assert.ok(told(i).every((e) => e.kind === EV.SHOT && e.shooter === 1 && e.weapon === C.FISTS_ID));
+  }
+  // in the open an enemy who sees him gets it too
+  place(0, -2, 0); place(1, 2, 0);
+  play(host, room, ph, 4, (p) => (p === ph[1] ? { hand: C.FISTS } : {}));
+  play(host, room, ph, 60, (p) => (p === ph[1] ? { hand: C.FISTS, buttons: BTN.FIRE, yaw: Math.PI / 2 } : {}));
+  assert.ok(told(0).length > 0 && told(0).every((e) => e.kind === EV.SHOT && e.weapon === C.FISTS_ID));
 });
 
 /** The yaw and pitch that put the shot's line (player.gd's rig) through a point. */

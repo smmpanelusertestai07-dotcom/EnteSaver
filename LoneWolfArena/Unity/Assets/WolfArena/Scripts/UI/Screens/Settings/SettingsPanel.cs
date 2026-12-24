@@ -1831,7 +1831,7 @@ namespace WolfArena.UI
             askLayer = null;
         }
 
-        /// <summary>open_sheet: "A page over the panel (HOW TO PLAY, the Terms of Use, the Privacy Notice) in the popup
+        /// <summary>open_sheet: "A page over the panel (HOW TO PLAY, the Terms of Use, the Privacy Policy) in the popup
         /// look: the light header with the title and its X ("Close"), the dark body, at most `width` px wide and most
         /// of the screen tall. Returns the body's column, whose content should fill it (a scroll box that expands);
         /// open_doc adds an OK under it. Back and the X close it (close_sheet)." An open question stays on top.</summary>

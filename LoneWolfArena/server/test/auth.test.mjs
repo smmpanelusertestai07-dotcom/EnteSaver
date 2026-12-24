@@ -70,10 +70,12 @@ describe('status', () => {
         gift_amounts: [1, 5, 10],
         gift_daily_max: 50,
         withdraw_min_bought: 10,
+        match_open: true,
         paid_min_version: '',
         adult_only: false,
         buy_day_max_inr: 0,
         notes: false,
+        support: false,
         paid_sizes: [1, 2, 4],
       },
       now: T0,
@@ -229,6 +231,48 @@ describe('hello', () => {
     assert.equal(q1(env, 'SELECT ver FROM accounts WHERE id = ?', p.id).ver, '1.11.1');
   });
 
+  test('an odd hello is a 4xx, of a new phone and of one the server knows: each field of every kind, a body that is no object, headers of no use; nothing is written for one', async (t) => {
+    const errors = t.mock.method(console, 'error', () => {});
+    const env = makeEnv();
+    const known = new Player('KNOWN');
+    assert.equal((await hello(env, known)).status, 200);
+    const rows = () => JSON.stringify(['accounts', 'ledger', 'ip_days'].map((x) => q(env, `SELECT * FROM ${x}`)));
+    const FIELDS = [undefined, null, 0, 1.5, true, '', '   ', 'x'.repeat(601), 'A\u0000', '\ud800', '\u202eA', [], ['A'], {}, { a: 1 }];
+    const BODIES = ['', '{', '[]', '[{}]', 'null', 'true', '1', '"x"', '{"pk":{}}', '\ufeff{}', '['.repeat(4000), '['.repeat(5000), `{"name":${'['.repeat(900)}${']'.repeat(900)}}`];
+    const HEADERS = [{ ts: 0 }, { ts: '1' }, { ts: '-5' }, { ts: '1e3' }, { ts: '9'.repeat(16) }, { ts: Date.now() + 2 * TS_AHEAD }, { sig: '' }, { sig: 'A'.repeat(701) }, { sig: Buffer.alloc(256).toString('base64') }, { id: '0'.repeat(32) }, { id: 'x' }];
+    const seen = new Set();
+    const odd = async (what, p, body, o) => {
+      const was = rows();
+      const r = await send(env, signedRequest(p, 'POST', '/v1/hello', body, o));
+      assert.ok(r.status >= 400 && r.status < 500 && typeof r.body.err === 'string', `${what}: ${r.status} ${JSON.stringify(r.body)}`);
+      assert.equal(rows(), was, `${what}: nothing written`);
+      seen.add(`${r.status} ${r.body.err}`);
+    };
+    for (const [who, phone] of [['a known phone', () => known], ['a new phone', () => new Player('NEW')]]) {
+      const right = (p) => ({ pk: p.pk, name: 'NAME', ver: '1.14.1' });
+      for (const k of ['pk', 'name', 'ver']) {
+        for (const v of FIELDS) {
+          if (k === 'ver' && (v === undefined || v === 0 || v === '' || v === '   ')) continue; // (no ver, a version code and an empty one are fine)
+          const p = phone();
+          const what = `${who}, ${k} ${JSON.stringify(v)?.slice(0, 20)}`;
+          await odd(what, p, { ...right(p), [k]: v });
+          // (a pk that is the id's own: the check of the key itself)
+          if (k === 'pk' && typeof v === 'string') await odd(what, p, { ...right(p), pk: v }, { id: sha256(v).slice(0, 32) });
+        }
+      }
+      for (const body of BODIES) await odd(`${who}, body ${body.slice(0, 20)}`, phone(), body);
+      for (const o of HEADERS) {
+        if (o.ts === '1' && who === 'a new phone') continue; // (older than nothing: a first hello)
+        const p = phone();
+        await odd(`${who}, ${JSON.stringify(o).slice(0, 40)}`, p, right(p), o);
+      }
+    }
+    assert.deepEqual([...seen].sort(), ['400 bad', '401 sig', '409 clock', '409 ts', '413 big']);
+    assert.deepEqual(errors.mock.calls.map((c) => c.arguments.join(' ')), [], 'no error line');
+    assert.equal((await hello(env, known, { ts: Date.now() + SEC })).status, 200, 'the known phone goes on');
+    audit(env);
+  });
+
   test('the key: id = the start of SHA-256(pk text); RSA-2048 only; one spelling per key', async () => {
     const env = makeEnv();
     const p = new Player('K');
@@ -365,8 +409,9 @@ describe('signatures', () => {
 
 describe('an account the admin panel deletes while its call is under way', () => {
   // Each call that reads the caller's row in a batch of its own, by the account p (o: another player,
-  // tid: a room of o's, code: the recovery code of o's old phone).
+  // tid: a room of o's, code: the recovery code of o's old phone, hosted: READY's room of p's).
   const CALLS = {
+    hello: (env, p) => hello(env, p),
     me: (env, p) => get(env, p, '/v1/me'),
     lobby: (env, p) => get(env, p, '/v1/lobby?since=0'),
     create: (env, p) => post(env, p, '/v1/t/create', { code: '222222', name: 'R2', size: 1, fee: 5 }),
@@ -376,6 +421,17 @@ describe('an account the admin panel deletes while its call is under way', () =>
     withdraw: (env, p) => post(env, p, '/v1/withdraw', { amount: 100, upi: 'me@ybl' }),
     gift: (env, p, x) => post(env, p, '/v1/gift', { to: x.o.id, amount: 1, op: 'g_0123456789abcdef' }),
     recover: (env, p, x) => post(env, p, '/v1/recover', { code: x.code }),
+    'start, sent again': (env, p, x) => post(env, p, `/v1/t/${x.hosted.tid}/start`, { roster: x.hosted.roster }),
+  };
+  // What only one of them needs: a room p hosts, started with two others in it and without him.
+  const READY = {
+    'start, sent again': async (env, p) => {
+      const two = await players(env, 2, 'Q');
+      for (const y of two) give(env, y, 100);
+      const tid = await challenge(env, p, two, { size: 2, fee: 5, code: '444444' });
+      await startWith(env, p, tid, two.map((y, i) => [y, i]));
+      return { hosted: { tid, roster: two.map((y, i) => ({ id: y.id, team: i })) } };
+    },
   };
 
   test('401 "hello" whatever the call and whatever it had read before, never a 500; nothing is made or moved for it', async (t) => {
@@ -395,6 +451,7 @@ describe('an account the admin panel deletes while its call is under way', () =>
         for (const y of [o, p]) await post(env, y, `/v1/t/${over}/result`, { win_team: 0 });
         const tid = await challenge(env, o, [], { fee: 5, code: '333333' });
         const code = (await post(env, other, '/v1/recovery/new')).body.recovery;
+        const more = READY[name] ? await READY[name](env, p) : {};
         // the row goes right before the at-th batch of the call (the first call counts them)
         const batch = env.DB.batch.bind(env.DB);
         const state = () => JSON.stringify(['ledger', 'entries', 'challenges', 'withdrawals', 'gifts'].map((x) => q(env, `SELECT * FROM ${x}`)));
@@ -406,7 +463,7 @@ describe('an account the admin panel deletes while its call is under way', () =>
           if (++n === at) env.DB.db.prepare('DELETE FROM accounts WHERE id = ?').run(p.id);
           return batch(list);
         };
-        const r = await callIt(env, p, { o, tid, over, code });
+        const r = await callIt(env, p, { o, tid, over, code, ...more });
         if (at === 1) reads = n;
         assert.ok(n > 0, `${name} reads the account in a batch`);
         assert.deepEqual([r.status, r.body.err], [401, 'hello'], `${name}, before its batch ${at} of ${reads}: ${JSON.stringify(r.body)}`);
@@ -415,6 +472,25 @@ describe('an account the admin panel deletes while its call is under way', () =>
       }
     }
     assert.deepEqual(errors.mock.calls.map((c) => c.arguments.join(' ')), [], 'no error line');
+  });
+
+  test('hello: 401 "hello" too, and the next hello makes the account again, as a new one', async () => {
+    clock.set(T0);
+    const env = makeEnv({ TEST_MODE: 'false' }, { signup_bonus: 7 });
+    const [p] = await players(env, 1);
+    const batch = env.DB.batch.bind(env.DB);
+    env.DB.batch = async (list) => {
+      env.DB.batch = batch;
+      for (const t of ['ledger', 'accounts']) env.DB.db.prepare(`DELETE FROM ${t} WHERE ${t === 'ledger' ? 'pid' : 'id'} = ?`).run(p.id);
+      return batch(list);
+    };
+    const gone = await hello(env, p, { name: 'NEWNAME' });
+    assert.deepEqual([gone.status, gone.body.err], [401, 'hello']);
+    assert.equal(q(env, 'SELECT * FROM accounts').length, 0, 'nothing made');
+    const again = await hello(env, p, { name: 'NEWNAME' });
+    assert.deepEqual([again.status, again.body.id, again.body.fresh, again.body.coins, again.body.bonus], [200, p.id, true, 7, 7]);
+    assert.match(again.body.recovery, CODE_RE);
+    audit(env);
   });
 });
 

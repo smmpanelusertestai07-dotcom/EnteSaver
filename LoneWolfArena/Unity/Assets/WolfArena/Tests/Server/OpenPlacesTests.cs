@@ -85,6 +85,7 @@ namespace WolfArena.Server.Tests
             P("Net/Transport/UnityWebSocketPeer.cs", Address, 4, "", "two schemes read"),
             P("Net.Protocol/Match/MatchSocket.cs", Address, 2, "", "two schemes read"),
             P("UI/Screens/Lobby/LobbyWallets.cs", Address, 1, "", "the update link's scheme read"),
+            P("UI/Screens/Coins/CoinsPage.cs", Address, 1, "phone.OpenUrl(SellerUrl)", "SELLER AND REFUNDS: the game's own website, opened by IPlatform.OpenUrl alone, which asks"),
         };
 
         static string Line(string file, string kind, int count) =>
