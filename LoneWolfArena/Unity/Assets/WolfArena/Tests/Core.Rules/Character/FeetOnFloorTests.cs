@@ -43,31 +43,35 @@ namespace WolfArena.Core.Rules.Tests
             public void Tick(double seconds)
             {
                 for (int i = (int)Math.Round(seconds / Dt); i > 0; i--)
+                    Picture(Dt);
+            }
+
+            /// One picture of `dt` s; put on by `metres` in it.
+            public void Picture(double dt, double metres = 0.0)
+            {
+                Yaw += Turn * dt;
+                X += VX * dt;
+                Z += VZ * dt + metres;
+                // (a slower run has slower strides: CharacterGait.GaitScale)
+                Phase = (Phase + dt / 0.6 * Math.Max(Stride / 4.6, 0.5)) % 1.0;
+                FootInClip l = InClip(0), r = InClip(1);
+                F.Move(l, r, X, Z, Math.Sqrt(VX * VX + VZ * VZ), Turn, OnFloor, dt);
+                Both += F.Steps(0) && F.Steps(1) ? 1 : 0;
+                for (int s = 0; s < 2; s++)
                 {
-                    Yaw += Turn * Dt;
-                    X += VX * Dt;
-                    Z += VZ * Dt;
-                    // (a slower run has slower strides: CharacterGait.GaitScale)
-                    Phase = (Phase + Dt / 0.6 * Math.Max(Stride / 4.6, 0.5)) % 1.0;
-                    FootInClip l = InClip(0), r = InClip(1);
-                    F.Move(l, r, X, Z, Math.Sqrt(VX * VX + VZ * VZ), Turn, OnFloor, Dt);
-                    Both += F.Steps(0) && F.Steps(1) ? 1 : 0;
-                    for (int s = 0; s < 2; s++)
-                    {
-                        FootInClip c = s == 0 ? l : r;
-                        double x = c.X + F.OffX(s), z = c.Z + F.OffZ(s);
-                        double d = Math.Sqrt((x - DrawnX[s]) * (x - DrawnX[s]) + (z - DrawnZ[s]) * (z - DrawnZ[s]));
-                        if (F.Stands(s) && Stood[s])
-                            Slid += d;
-                        if (started)
-                            MostStep = Math.Max(MostStep, d);
-                        Stood[s] = F.Stands(s);
-                        DrawnX[s] = x;
-                        DrawnZ[s] = z;
-                        DrawnYaw[s] = c.Yaw + F.OffYaw(s);
-                    }
-                    started = true;
+                    FootInClip c = s == 0 ? l : r;
+                    double x = c.X + F.OffX(s), z = c.Z + F.OffZ(s);
+                    double d = Math.Sqrt((x - DrawnX[s]) * (x - DrawnX[s]) + (z - DrawnZ[s]) * (z - DrawnZ[s]));
+                    if (F.Stands(s) && Stood[s])
+                        Slid += d;
+                    if (started)
+                        MostStep = Math.Max(MostStep, d);
+                    Stood[s] = F.Stands(s);
+                    DrawnX[s] = x;
+                    DrawnZ[s] = z;
+                    DrawnYaw[s] = c.Yaw + F.OffYaw(s);
                 }
+                started = true;
             }
 
             bool started;
@@ -232,6 +236,37 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(b.F.OffYaw(0), Is.EqualTo(0.0));
             b.F.Let();
             Assert.That(b.F.Still, Is.True);
+        }
+
+        // where another phone's man is shown can go on in one picture (his room's word came late): he is put there with his
+        // feet, no leg is left behind; what he can run himself, however slow the phone draws, is a run
+        [TestCase(4.6, 0.7, 60.0)]
+        [TestCase(4.6, -0.5, 60.0)]
+        [TestCase(0.0, 0.5, 60.0)]
+        [TestCase(4.6, 0.9, 20.0)]
+        public void PutOnInOnePictureHisFeetGoWithHim(double speed, double metres, double pictures)
+        {
+            for (int phase = 0; phase < 24; phase++)
+            {
+                var b = new Body { VZ = speed, Stride = speed, Turn = speed > 0.0 ? 0.0 : 90.0 * Degree };
+                b.Tick(0.5 + phase / 40.0);
+                b.Turn = 0.0;
+                double dt = 1.0 / pictures;
+                var was = new double[4];
+                for (int i = 0; i < 6; i++)
+                {
+                    b.Picture(dt, i == 3 ? metres : 0.0);
+                    for (int s = 0; s < 2; s++)
+                    {
+                        double x = b.DrawnX[s] - b.X, z = b.DrawnZ[s] - b.Z;
+                        if (i >= 3)
+                            Assert.That(Math.Sqrt((x - was[2 * s]) * (x - was[2 * s]) + (z - was[2 * s + 1]) * (z - was[2 * s + 1])),
+                                Is.LessThan(speed > 0.0 ? 0.26 * 60.0 / pictures : 0.05), "a foot under him from one picture to the next (m)");
+                        was[2 * s] = x;
+                        was[2 * s + 1] = z;
+                    }
+                }
+            }
         }
 
         [Test]
