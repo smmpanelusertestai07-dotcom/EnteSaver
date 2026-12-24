@@ -609,6 +609,49 @@ namespace WolfArena.UI.Tests
             Assert.That(game.TeamSize, Is.EqualTo(1));
         }
 
+        /// <summary>One question that was lost, or a network that he switches on while he types his name, does not keep a new player on
+        /// the practice: a server that gave no answer is asked again, and one that did is not.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AServerThatWasSilentIsAskedAgainWhileTheNameIsTyped(bool network)
+        {
+            ServerWay way = ANewInstall(network);
+            way.Code = 0;
+            var view = OpenedProfile(new Vector2(1280f, 720f));
+            if (!network)
+                Types(view, 60.0);
+            way.Code = 200;
+            Assert.That(Services.TryGet(out IPhoneLife phone), Is.True);
+            ((PhoneLife)phone).SetNet(NetSample.Up(NetKind.Mobile));
+            int asked = way.Asked.Count;
+            Types(view, 4.2);
+            Assert.That(way.Asked, Has.Count.EqualTo(asked + 1), "again after 4 s, however long it had no network");
+            Types(view, 60.0);
+            Assert.That(way.Asked, Has.Count.EqualTo(asked + 1), "it has answered");
+            Confirms(view);
+            Assert.That(StartRoute(), Is.EqualTo("quick"));
+        }
+
+        [Test]
+        public void AServerThatStaysSilentIsAskedLessAndLess()
+        {
+            ServerWay way = ANewInstall();
+            way.Code = 0;
+            var view = OpenedProfile(new Vector2(1280f, 720f));
+            Types(view, 60.0);
+            Assert.That(way.Asked, Has.Count.EqualTo(5), "as the step opens, then after 4, 8, 16 and 20 s");
+            Confirms(view);
+            Assert.That(StartRoute(), Is.EqualTo("training"));
+            Types(view, 60.0);
+            Assert.That(way.Asked, Has.Count.EqualTo(5), "not after CONFIRM: the lobby asks");
+        }
+
+        static void Types(Login view, double seconds)
+        {
+            for (double t = 0; t < seconds; t += 0.1)
+                view.Process(0.1);
+        }
+
         [TestCase("mode", "lonewolf", 2)]
         [TestCase("mode", "training", 4)]
         [TestCase("duel", true, 1)]
