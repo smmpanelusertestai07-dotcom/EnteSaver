@@ -1094,7 +1094,7 @@ namespace WolfArena.UI
                 var go = UiKit.Button("TRAINING", 18, "light", new Vector2(170f, 52f));
                 go.name = "TryTraining";
                 go.Pressed += () => Train(lobby);
-                body.AddChild(Plate("Try them at once", go, "The Training Ground against the bot, with these numbers"));
+                body.AddChild(Plate("Try them at once", go, "A match against the bot, with these numbers"));
             }
             hint.text = SENSITIVITY_HINT;
         }
