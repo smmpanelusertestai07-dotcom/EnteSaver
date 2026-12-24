@@ -39,6 +39,7 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Text("SupportTopic"), Is.EqualTo("PAYMENT"));
             Assert.That(screen.Text("SupportState"), Is.EqualTo("ANSWERED"));
             Assert.That(screen.Text("SupportRef"), Is.EqualTo("ORDER WA01...4567"));
+            Assert.That(screen.Text("SupportNumber"), Is.EqualTo("QUESTION 9"), "its number, to name it by: the server's own");
             Assert.That(screen.Texts("SupportMsgWords"), Is.EqualTo(new[] { "No coins came.", "Which UTR number?", "UTR 123456789012\n\nPlease check.", "They are there now." }));
             string[] who = { "YOU", "THE TEAM", "YOU", "THE TEAM" }, when = { "TODAY, 2:05 PM", "TODAY, 3:05 PM", "TODAY, 5:05 PM", "TODAY, 6:05 PM" };
             Rect list = screen.Find("SupportTalkRowsScroll").worldBound;
@@ -161,7 +162,7 @@ namespace WolfArena.UI.Tests
             Assert.That(link.Sent, Is.EqualTo(new[] { "9|payment||Thank you, they came." }), "no new question, and what it is about is known");
             Assert.That(screen.Texts("SupportMsgWords").Last(), Is.EqualTo("Thank you, they came."));
             Assert.That(screen.Text("SupportState"), Is.EqualTo("WAITING FOR US"));
-            Assert.That(screen.Text("SupportLine"), Is.EqualTo("WE GOT IT. THE ANSWER COMES HERE, MOSTLY WITHIN 24 HOURS."));
+            Assert.That(screen.Text("SupportLine"), Is.EqualTo("WE GOT IT. THE ANSWER COMES HERE WITHIN 7 DAYS."));
             Assert.That(screen.Page.Write.Words.Text, Is.EqualTo(""));
         }
 

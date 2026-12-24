@@ -113,6 +113,23 @@ namespace WolfArena.UI.Tests
         /// keep their places beside them.</summary>
         [TestCase(1280, 720)]
         [TestCase(1600, 720)]
+        public void TheLongestHeadOfAQuestionStaysOnThePage(int w, int h)
+        {
+            screen = new InboxScreen(w, h);
+            string longest = SupportRules.TOPICS[0].Key;
+            foreach (KeyValuePair<string, string> t in SupportRules.TOPICS)
+                if (SupportRules.TopicWord(t.Key).Length > SupportRules.TopicWord(longest).Length)
+                    longest = t.Key;
+            screen.Link.ListSaid = ListOf(3, Ticket(1234567, longest, "open", false, "WD0123456789ABCDEF", Me(NOW - HOUR, "Hello.")));
+            screen.Talk(1234567);
+            Rect head = screen.Find("SupportTalkHead").worldBound, about = screen.Find("SupportRef").worldBound, number = screen.Find("SupportNumber").worldBound;
+            Assert.That(screen.Text("SupportNumber"), Is.EqualTo("QUESTION 1234567"));
+            Assert.That(number.xMin, Is.GreaterThan(about.xMax), "beside what it is about");
+            Assert.That(number.xMax, Is.LessThanOrEqualTo(head.xMax), "and on the page");
+        }
+
+        [TestCase(1280, 720)]
+        [TestCase(1600, 720)]
         public void TheLongestMessageStaysInItsRow(int w, int h)
         {
             screen = new InboxScreen(w, h);

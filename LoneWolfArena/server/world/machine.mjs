@@ -11,6 +11,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'n
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { lackingExtras } from './extras.mjs';
 import { envOf, saidOf, wrongN } from './procs.mjs';
 import { Stop } from './vps.mjs';
 
@@ -173,9 +174,10 @@ export function gitOf(args) {
 /**
  * A commit by any name git knows, with the kit's compose text as that commit has it. One that is not pushed
  * is refused with --go before anything is sent (unpushed: all the same; null: that is not offered): a world
- * that runs would go down for it, and stay down until the commit is there.
+ * that runs would go down for it, and stay down until the commit is there. extras: the words of this run
+ * (extras.mjs) that the commit's compose text has to know.
  */
-export function commitOf(git, word, tell, { go = false, unpushed = false } = {}) {
+export function commitOf(git, word, tell, { go = false, unpushed = false, extras = {} } = {}) {
   if (!word) throw new Usage('which commit?');
   const commit = git(['rev-parse', '--verify', '--quiet', `${word}^{commit}`]).trim();
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Stop(`git knows no commit "${word}"`);
@@ -186,6 +188,8 @@ export function commitOf(git, word, tell, { go = false, unpushed = false } = {})
   }
   const compose = git(['show', `${commit}:LoneWolfArena/server/world/compose.yaml`]);
   if (!compose) throw new Stop('that commit has no world/compose.yaml');
+  const lacks = lackingExtras(extras, compose);
+  if (lacks) throw new Stop(lacks);
   return { commit, compose };
 }
 

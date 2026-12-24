@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { HEAD, coresOf, halvesOf, lineOf, needed, optionsOf, run, verdictOf, whyNot } from '../load/many.mjs';
+import { HEAD, ask, coresOf, halvesOf, lineOf, needed, optionsOf, run, verdictOf, whyNot } from '../load/many.mjs';
 
 const MANY = fileURLToPath(new URL('../load/many.mjs', import.meta.url));
 process.env.ROOM_PROGRAM = fileURLToPath(new URL('./machine_rooms.mjs', import.meta.url));
@@ -25,6 +25,20 @@ test('two processes for three seconds: the table has its form', async () => {
   const [row] = out.rows;
   assert.deepEqual([out.v, out.rows.length, row.mode, row.procs, row.busy.length, row.rooms > 0, row.players > 0], [1, 1, 'solo', 2, 2, true, true]);
   assert.equal(out.good, !/^NOT VALID|^FAIL/.test(said[3]));
+});
+
+test('an ask whose line breaks is made again, as phones do; a server that is not there is said, with the reason', async (t) => {
+  let asked = 0;
+  const server = createServer((req, res) => (++asked < 3 ? req.socket.destroy() : res.end('{"ok":true,"wait":true}')));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const s = { url: `http://127.0.0.1:${server.address().port}`, keys: { server: 'k'.repeat(32) } };
+  assert.deepEqual([await ask(s, { q: 'x' }), asked], [{ ok: true, wait: true }, 3]);
+  await new Promise((r) => {
+    server.close(r);
+    server.closeAllConnections();
+  });
+  await assert.rejects(ask(s, { q: 'x' }), /^Error: many: the matchmaker does not answer \(ECONNREFUSED\)/);
 });
 
 const row = (o) => ({ mode: 'solo', procs: 1, rooms: 20, players: 40, late: 0.2, worst: 9, skipped: 0, busy: [80], parent: 3, phones: 40, waited: 0.4, why: [], ...o });

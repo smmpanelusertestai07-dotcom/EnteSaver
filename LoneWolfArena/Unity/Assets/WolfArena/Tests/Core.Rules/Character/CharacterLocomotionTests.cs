@@ -186,30 +186,41 @@ namespace WolfArena.Core.Rules.Tests
             r.Tick(0f, 3f, Stance.Stand, true, 1.0);
             r.Tick(0f, 3f, Stance.Stand, false, 0.5);
             r.Tick(0f, 3f, Stance.Stand, true, Dt);
-            // the dip: 0.425 (0.2 + 0.5 s x 0.45) x sin(pi (1 - left / 0.34))
-            double dip = 0.425 * Math.Sin(Math.PI * Dt / CharacterGait.LAND_TIME);
-            Assert.That(r.M.LandDip(), Is.EqualTo(dip).Within(1e-6));
-            Assert.That(r.Tree.CrouchBlend, Is.EqualTo(dip).Within(1e-6));
+            // the dip: 0.27 of a crouch x 0.5 s of the 0.7 s in the air, quick down, slower up
+            double most = 0.27 * 0.5 / 0.7, dip = most * Math.Sin(Math.PI * Math.Pow(Dt / 0.25, 0.75));
+            Assert.That(r.M.LandDip(), Is.EqualTo(dip).Within(1e-4));
+            Assert.That(r.Tree.CrouchBlend, Is.EqualTo(r.M.LandDip()).Within(1e-9));
+            double deepest = 0.0;
+            for (int i = 2; i <= 9; i++)
+            {
+                r.Tick(0f, 3f, Stance.Stand, true, Dt);
+                deepest = Math.Max(deepest, r.Tree.CrouchBlend);
+            }
+            Assert.That(deepest, Is.EqualTo(most).Within(1e-3), "within 0.15 s");
+            r.Tick(0f, 3f, Stance.Stand, true, 0.1 + Eps);
+            Assert.That(r.Tree.CrouchBlend, Is.EqualTo(0.0).Within(Eps), "over after a quarter of a second");
             Assert.That(r.Tree.ShotActive(T.ShotJumpLand), Is.False);
-            r.Tick(0f, 3f, Stance.Stand, true, 0.17 - Dt);
-            Assert.That(r.Tree.CrouchBlend, Is.EqualTo(0.425).Within(Eps));
-            r.Tick(0f, 3f, Stance.Stand, true, 0.2);
-            Assert.That(r.Tree.CrouchBlend, Is.EqualTo(0.0));
         }
 
         [Test]
-        public void ASlowLandingPlaysJumpLandInstead()
+        public void ALandingStandingStillDipsThemDeeperAndPlaysNoClip()
         {
             var r = new Rig(true);
-            r.Tick(0f, 0f, Stance.Stand, false, 0.5);
-            r.Tick(0f, 0f, Stance.Stand, true, Dt);
-            Assert.That(r.Tree.ShotActive(T.ShotJumpLand), Is.True);
-            Assert.That(r.Tree.CrouchBlend, Is.EqualTo(0.0));
+            r.Tick(0f, 0f, Stance.Stand, false, 0.72);
+            double deepest = 0.0;
+            for (int i = 1; i <= 15; i++)
+            {
+                r.Tick(0f, 0f, Stance.Stand, true, Dt);
+                deepest = Math.Max(deepest, r.Tree.CrouchBlend);
+                Assert.That(r.Tree.ShotActive(T.ShotJumpLand), Is.False, "he does not stand rooted for a clip");
+            }
+            Assert.That(deepest, Is.EqualTo(0.5).Within(5e-3), "half the way down to a crouch");
+            Assert.That(r.Tree.CrouchBlend, Is.EqualTo(0.0).Within(Eps), "over after a quarter of a second");
             // a short hop (under LAND_MIN_AIR) lands as it is
             r.Tick(0f, 0f, Stance.Stand, true, 1.0);
             r.Tick(0f, 0f, Stance.Stand, false, 0.2);
             r.Tick(0f, 0f, Stance.Stand, true, Dt);
-            Assert.That(r.Tree.ShotActive(T.ShotJumpLand), Is.False);
+            Assert.That(r.Tree.CrouchBlend, Is.EqualTo(0.0));
         }
 
         [Test]
@@ -227,14 +238,22 @@ namespace WolfArena.Core.Rules.Tests
         {
             var r = new Rig(true);
             r.Tick(0f, 2f, Stance.Stand, true, 0.5);
+            double hips = r.M.Weight.Rise;
             r.M.OnJump();
             r.Tick(0f, 2f, Stance.Stand, false, Dt);
             Assert.That(r.Tree.ClipTime(T.JumpAir), Is.EqualTo(0.0));
-            Assert.That(r.Tree.AirBlend, Is.EqualTo(0.6).Within(1e-9));
-            r.Tick(0f, 2f, Stance.Stand, false, 0.5);
+            Assert.That(r.Tree.AirBlend, Is.EqualTo(0.4).Within(1e-9));
+            // (the knees give at once and the legs come up sooner than in the clip; its fall comes when it always did)
+            Assert.That(r.M.Weight.Rise, Is.LessThan(hips - 0.05));
+            for (int i = 0; i < 12; i++)
+                r.Tick(0f, 2f, Stance.Stand, false, Dt);
             Assert.That(r.Tree.AirBlend, Is.EqualTo(1.0));
             Assert.That(r.Tree.ClipWeight(T.JumpAir), Is.EqualTo(1f));
-            Assert.That(r.Tree.ClipTime(T.JumpAir), Is.EqualTo(0.5).Within(1e-6));
+            Assert.That(r.Tree.ClipTime(T.JumpAir), Is.EqualTo(CharacterWeight.DRAWN_UP).Within(0.03), "drawn up after 0.2 s");
+            Assert.That(r.M.Weight.Rise, Is.GreaterThan(hips - 0.02));
+            for (int i = 0; i < 21; i++)
+                r.Tick(0f, 2f, Stance.Stand, false, Dt);
+            Assert.That(r.Tree.ClipTime(T.JumpAir), Is.EqualTo(CharacterGait.JUMP_FALL).Within(0.03), "and coming down after 0.55 s");
         }
 
         [Test]

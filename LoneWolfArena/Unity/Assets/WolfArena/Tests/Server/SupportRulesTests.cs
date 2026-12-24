@@ -313,7 +313,7 @@ namespace WolfArena.Server.Tests
             Assert.That(r.Body, Is.EqualTo("{\"device\":\"Maker Model 5\",\"ref\":\"" + ORDER + "\",\"topic\":\"payment\",\"ver\":" + ver + ",\"words\":\"I paid,\\nno coins came\"}"));
             string signed = Wa1.SignedText("POST", SupportRules.SEND_PATH, FakeHttp.LongHeader(r, "X-WA-Ts"), r.Body);
             Assert.That(((TestCloud)api.Cloud).Verify(signed, FakeHttp.Headers(r)["X-WA-Sig"]), Is.True, "WA1: the phone's key signed this very request");
-            Assert.That((a.Ok, a.Id, a.LeftToday, a.Text), Is.EqualTo((true, 12L, 4, "WE GOT IT. THE ANSWER COMES HERE, MOSTLY WITHIN 24 HOURS.")));
+            Assert.That((a.Ok, a.Id, a.LeftToday, a.Text), Is.EqualTo((true, 12L, 4, "WE GOT IT. THE ANSWER COMES HERE WITHIN 7 DAYS.")));
         }
 
         [Test]
@@ -366,7 +366,22 @@ namespace WolfArena.Server.Tests
             }
             Assert.That(Send(api).Text, Is.EqualTo("NO INTERNET: NOT SENT. YOUR WORDS ARE STILL HERE: TRY AGAIN."), "(FakeHttp has no answer left)");
             http.Answer(403, Dict("ok", false, "err", "closed"));
-            Assert.That(Send(api).Text, Is.EqualTo("YOUR COINS MOVED TO ANOTHER PHONE: ASK US THERE."));
+            Assert.That(Send(api).Text, Is.EqualTo(CoinsTexts.MOVED_TEXT));
+        }
+
+        /// The foot of SUPPORT: the officer for complaints, and the mail address only once there is one (no hole, no "write to" nobody).
+        [Test]
+        public void A_Question_Has_The_Number_The_Server_Gave_It()
+        {
+            Assert.That(SupportRules.NumberText(12), Is.EqualTo("QUESTION 12"));
+            Assert.That(SupportRules.NumberText(0), Is.EqualTo(""), "not sent yet: none");
+        }
+
+        [Test]
+        public void The_Foot_Names_Who_Answers_Complaints()
+        {
+            Assert.That(SupportRules.Complaints("Asha Example", ""), Is.EqualTo("COMPLAINTS: Asha Example, GRIEVANCE OFFICER"));
+            Assert.That(SupportRules.Complaints("Asha Example", "help@example.org"), Is.EqualTo("COMPLAINTS: Asha Example, GRIEVANCE OFFICER, help@example.org"));
         }
 
         [Test]
@@ -407,7 +422,7 @@ namespace WolfArena.Server.Tests
             Assert.That(said, Is.EqualTo(new[]
             {
                 "NO INTERNET: YOUR QUESTIONS COULD NOT BE LOADED.", "SERVERS BUSY UNTIL 05:30 IST", "YOUR QUESTIONS COULD NOT BE LOADED. TRY AGAIN LATER.",
-                "shut: THIS ACCOUNT IS BLOCKED.", "shut: YOUR COINS MOVED TO ANOTHER PHONE: ASK US THERE.",
+                "shut: THIS ACCOUNT IS BLOCKED.", "shut: " + CoinsTexts.MOVED_TEXT,
             }));
         }
     }

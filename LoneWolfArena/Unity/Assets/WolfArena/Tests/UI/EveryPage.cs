@@ -209,7 +209,7 @@ namespace WolfArena.UI.Tests
                     window.Show(login);
                     UiLayout.SetVisible(login.Fade, false);     // (the cut in from black is over)
                     Page("LOGIN", window, look, () => login);
-                    foreach (var paper in new (string, List<(string title, string text)>)[] { ("TERMS OF USE", Login.TermsSections()), ("PRIVACY NOTICE", Login.PrivacySections()) })
+                    foreach (var paper in new (string, List<(string title, string text)>)[] { ("TERMS OF USE", Login.TermsSections()), ("PRIVACY POLICY", Login.PrivacySections()) })
                         Page("LOGIN " + paper.Item1, window, look, () =>
                         {
                             login.OpenDoc(paper.Item1, paper.Item2);

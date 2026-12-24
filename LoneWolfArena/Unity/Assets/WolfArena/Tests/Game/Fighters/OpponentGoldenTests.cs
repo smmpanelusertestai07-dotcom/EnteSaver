@@ -247,8 +247,9 @@ namespace WolfArena.Game.Tests
             Physics.SyncTransforms();
             RemoteFighter it = RemoteFighter.Create(parent.transform, world);
             Assert.That(it.Model, Is.Not.Null, "drawn as the character model");
-            // (the clips are driven as Godot's: that his legs' cycles go by the hips, which turn toward the way he runs, is
-            // this app's own rule on top of it; its tests are CharacterWeightTests and WeightTests)
+            // (the clips are driven as Godot's: that his legs' cycles go by the hips, which turn toward the way he runs, and
+            // that a jump takes off more softly, are this app's own rules on top of it; their tests are CharacterWeightTests,
+            // WeightTests and JumpTests)
             it.Model.Locomotion.Weight.Off = true;
             List<object> start = List(g["start"]), states = List(g["states"]), shots = List(g["shots"]), rows = List(pass["rows"]);
             double t0 = Bits(g["clock"]);

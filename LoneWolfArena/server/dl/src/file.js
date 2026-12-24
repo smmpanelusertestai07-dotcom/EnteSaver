@@ -132,11 +132,12 @@ export async function serveFile(req, env, ctx, m, name, token, now) {
     // (Cache-Control no-store, as every answer of respond(): the next publish moves it)
     return respond(302, '', 'text/plain; charset=utf-8', { location: `/${token}/${b.name}` });
   }
-  return sendFile(req, env, ctx, b, now, true);
+  return sendFile(req, env, ctx, b, now, (what, at) => counted(env, b, what, at));
 }
 
-// Build b's file for GET and HEAD, by the rules above (also the test build's: src/test.js). count:
-// whether the download counter counts it (a test download never is).
+// Build b's file for GET and HEAD, by the rules above (also the test build's: src/test.js, and the
+// public site's: ../../site/src/app.js). count(what, now): who counts it, what being 'started' or
+// 'done'; false for nobody (a test download is never counted).
 export function sendFile(req, env, ctx, b, now, count) {
   const headers = fileHeaders(b);
   // the conditions in the order of RFC 9110 13.2.2: If-Match, If-None-Match, then If-Range
@@ -169,9 +170,9 @@ export function sendFile(req, env, ctx, b, now, count) {
   // connection is not a new download) and once when its last byte has gone out.
   const startsAt0 = start === 0;
   const reachesEnd = end === b.size - 1;
-  if (count && startsAt0) ctx.waitUntil(counted(env, b, 'started', now));
+  if (count && startsAt0) ctx.waitUntil(count('started', now));
   ctx.waitUntil(
-    s.done.then((ok) => (count && ok && reachesEnd ? counted(env, b, 'done', Date.now()) : undefined)),
+    s.done.then((ok) => (count && ok && reachesEnd ? count('done', Date.now()) : undefined)),
   );
   return new Response(s.readable, { status, headers });
 }

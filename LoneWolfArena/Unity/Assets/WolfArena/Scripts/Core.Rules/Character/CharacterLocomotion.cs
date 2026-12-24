@@ -53,6 +53,9 @@ namespace WolfArena.Core.Rules.Character
         /// The flinch of a hit (rad off the trunk's lean).
         public readonly Flinch Flinch = new Flinch();
 
+        /// The gun being loaded, and the bolt after a shot (what each hand does at it).
+        public readonly GunLoading Loading = new GunLoading();
+
         /// _kick: the recoil's pitch kick (rad).
         public double Kick => kick;
 
@@ -76,9 +79,6 @@ namespace WolfArena.Core.Rules.Character
         /// tree.active: the tree poses the body (false while a clip outside it does: death, the victory, the lobby).
         public bool TreeActive => treeActive;
 
-        /// _hand_follow: 0 = the gun along the aim, 1 = the gun follows the right hand (a reload).
-        public double HandFollow => handFollow;
-
         /// hold_ik.weight: how far both hands are on the gun (GunHoldIK), eased in and out; Work takes one off it.
         public double HoldWeight => holdWeight;
 
@@ -99,18 +99,18 @@ namespace WolfArena.Core.Rules.Character
 
         GVec2 loco = GVec2.ZERO;
         double speed;
-        double crouchAmt, proneAmt, air, healAmt, fistsAmt;
+        double crouchAmt, proneAmt, air, gunAir, healAmt, fistsAmt;
         double fwdSign = 1.0;
         double airTime, landLeft, landPeak;
         bool dead;
         double kick;
         double readyUntil, carry, sprintAmt;
         double raised = 1.0, raiseRate;
-        bool jumped, wasFloor = true, landClip;
+        bool jumped, wasFloor = true;
         int lastStance = -1;
         double proneUpUntil;
         bool treeActive = true;
-        double handFollow, followUntil, nextFlinch, holdWeight;
+        double nextFlinch, holdWeight;
         double aimKick, pitchScale = 1.0;
         bool punchLeft = true;
         string pendingEquip;            // _pending_equip: swapped in at the lowest point of the swap clip (null: none)
@@ -137,6 +137,7 @@ namespace WolfArena.Core.Rules.Character
             crouchAmt = GMath.MoveToward(crouchAmt, stance == Stance.Crouch ? 1.0 : 0.0, delta * 5.0);
             proneAmt = GMath.MoveToward(proneAmt, stance == Stance.Prone ? 1.0 : 0.0, delta / CharacterGait.PRONE_TIME);
             air = GMath.MoveToward(air, onFloor ? 0.0 : 1.0, delta * 6.0);
+            gunAir = GMath.MoveToward(gunAir, onFloor ? 0.0 : 1.0, delta * 6.0);
             healAmt = GMath.MoveToward(healAmt, Healing ? 1.0 : 0.0, delta * 4.0);
             UpdateCarry(stance, onFloor, delta, now);
             Weight.Step(v, yaw, onFloor, crouchAmt, proneAmt, raised, sprintAmt, delta);
@@ -155,11 +156,9 @@ namespace WolfArena.Core.Rules.Character
             pitchScale = (1.0 - 0.7 * proneAmt) * (1.0 - 0.8 * Math.Max(carry, sprintAmt));
             Work.Step(pendingEquip != null, Healing, delta, now);
             Flinch.Step(delta);
-            handFollow = GMath.MoveToward(handFollow, now < followUntil && Work.InHands ? 1.0 : 0.0, delta * 6.0);
-            // Both hands on the gun, low or up, standing, running or lying; not while a clip needs them (the reload: the gun
-            // follows the right hand), nor with no gun in them.
-            double reach = GunShown() ? 1.0 - GMath.Clampf(handFollow, 0.0, 1.0) : 0.0;
-            holdWeight = GMath.MoveToward(holdWeight, reach, delta * 8.0);
+            Loading.Step(delta, now, Work.InHands);
+            // Both hands on the gun, low or up, standing, running or lying; not with no gun in them.
+            holdWeight = GMath.MoveToward(holdWeight, GunShown() ? 1.0 : 0.0, delta * 8.0);
         }
 
         // The tree's parameters (only while it poses the body: a clip outside it leaves them where they were).
@@ -172,9 +171,10 @@ namespace WolfArena.Core.Rules.Character
             t.PronePosition = CharacterGait.GaitWeight(speed, Stance.Prone, RunAuthored);
             // (down to the floor and up from it over a bent knee, not like a plank; every way with a soft start and end)
             double lying = GunWork.Smooth(proneAmt), kneel = StandingUp(now) ? 0.0 : CharacterGait.KNEEL * Math.Sin(Math.PI * proneAmt);
-            t.CrouchBlend = Math.Max(Math.Max(GunWork.Smooth(crouchAmt), kneel), landClip ? 0.0 : LandDip());
+            t.CrouchBlend = Math.Max(Math.Max(GunWork.Smooth(crouchAmt), kneel), LandDip());
             t.ProneBlend = lying;
             t.AirBlend = air;
+            t.JumpScale = Weight.JumpScale(t.ClipTime(CharacterAnimTree.JumpAir));
             // The feet cover the real speed (any weapon class, the fists, walk to sprint).
             t.LocoScale = CharacterGait.GaitScale(speed, Stance.Stand, RunAuthored);
             t.CrouchScale = CharacterGait.GaitScale(speed, Stance.Crouch, RunAuthored) * fwdSign;
@@ -198,14 +198,11 @@ namespace WolfArena.Core.Rules.Character
         public bool GunShown() => HasWeapon && ShowWeapon && !dead;
 
         /// arms_up(): the gun is up at the shoulder (not low, not on the way up, not on the back or in one hand).
-        public bool ArmsUp() => raised > 0.985 && Work.InHands;
-
-        /// _hand_follow: how far the gun follows the hand of a clip (a reload).
-        public double GunFollow => handFollow;
+        public bool ArmsUp() => raised > 0.985 && Work.InHands && Loading.Placed <= 0.0;
 
         /// Where the lowered gun is on the body (GunHold.Low) at this gait and in this stance.
         public GunPlace LowGun(bool stock) => GunHold.Low(stock,
-            (float)CharacterGait.GaitWeight(speed, Stance.Stand, RunAuthored), (float)sprintAmt, (float)crouchAmt, (float)air,
+            (float)CharacterGait.GaitWeight(speed, Stance.Stand, RunAuthored), (float)sprintAmt, (float)crouchAmt, (float)gunAir,
             (float)(StridePhase * 2.0 - 1.0));
 
         /// The start of update_locomotion: a swap's gun due now (the old one is on the back; never while dead).
@@ -226,6 +223,7 @@ namespace WolfArena.Core.Rules.Character
         public void Equip(string model)
         {
             pendingEquip = null;
+            Loading.Reset();
             WeaponId = model ?? "";
             Work.Equip(HasWeapon);
         }
@@ -243,7 +241,8 @@ namespace WolfArena.Core.Rules.Character
                 Tree.Fire(punchLeft ? CharacterAnimTree.ShotPunchL : CharacterAnimTree.ShotPunchR);
         }
 
-        /// play_reload(seconds): the upper-body reload stretched to the weapon's reload time; the gun follows the hand.
+        /// play_reload(seconds): the upper-body reload stretched to the weapon's reload time. Its clip only keeps the time: the
+        /// hands load the gun in its own way (GunLoading; the model draws that and not the clip).
         public void PlayReload(double seconds, double now)
         {
             if (!treeActive)
@@ -251,16 +250,16 @@ namespace WolfArena.Core.Rules.Character
             double length = Tree.ClipLength(CharacterAnimTree.Reload);
             Tree.ShotScale[CharacterAnimTree.ShotReload] = GMath.Clampf(length / Math.Max(seconds, 0.3), 0.4, 3.0);
             Tree.Fire(CharacterAnimTree.ShotReload);
-            followUntil = now + seconds;
+            Loading.Begin(HasWeapon ? GunLoads.Of(WeaponId) : null, seconds, now);
         }
 
         /// play_heal(on): the heal's loop on the upper body (the kit in the left hand: the model's), the gun on the back. A
-        /// heal ends a reload (Fighter.start_heal cancels it): its clip goes too.
+        /// heal ends a reload (Fighter.start_heal cancels it).
         public void PlayHeal(bool on, double now)
         {
             Healing = on;
             if (on && treeActive)
-                StopReload(now);
+                StopReload();
         }
 
         /// play_swap(model, seconds): the gun in the hands goes to the back and the new one comes from there (a handgun: from
@@ -272,7 +271,7 @@ namespace WolfArena.Core.Rules.Character
             pendingEquip = null;
             if (!treeActive || (WeaponId.Length == 0 && model.Length == 0))
                 return true;
-            StopReload(now);
+            StopReload();
             if (WeaponId.Length == 0)
             {
                 Work.Take(seconds, now);
@@ -283,12 +282,12 @@ namespace WolfArena.Core.Rules.Character
             return false;
         }
 
-        // a reload its clip shows is over: something else needs the hands
-        void StopReload(double now)
+        // a reload is given up: something else needs the hands
+        void StopReload()
         {
             if (Tree.ShotActive(CharacterAnimTree.ShotReload))
                 Tree.FadeOut(CharacterAnimTree.ShotReload);
-            followUntil = Math.Min(followUntil, now);
+            Loading.Stop();
         }
 
         /// play_hit(): a short flinch of the trunk away from the shot (at most one each FLINCH_GAP s), both hands on the gun.
@@ -315,6 +314,7 @@ namespace WolfArena.Core.Rules.Character
         public void StopTree()
         {
             treeActive = false;
+            Loading.Reset();
         }
 
         /// _update_carry(): the gun down across the chest READY_HOLD s after the last shot, slowly, and up again fast (it is
@@ -362,10 +362,11 @@ namespace WolfArena.Core.Rules.Character
             Work.Ask();
         }
 
-        /// on_fire() (its tree part): the gun up and a kick.
+        /// on_fire() (its tree part): the gun up and a kick; a bolt gun's bolt is worked after it.
         public void OnFire(double now)
         {
             RaiseGun(now);
+            Loading.Shot(HasWeapon ? GunLoads.Of(WeaponId) : null, now);
             kick = Math.Min(kick + 0.035, 0.09);
         }
 
@@ -375,6 +376,7 @@ namespace WolfArena.Core.Rules.Character
         {
             dead = true;
             Work.Reset();
+            Loading.Reset();
             Flinch.Reset();
             holdWeight = 0.0;
             aimKick = 0.0;
@@ -392,6 +394,7 @@ namespace WolfArena.Core.Rules.Character
             treeActive = true;
             Weight.Reset();
             Work.Reset();
+            Loading.Reset();
             Flinch.Reset();
         }
 
@@ -407,12 +410,12 @@ namespace WolfArena.Core.Rules.Character
             jumped = true;
             if (!treeActive)
                 return;
+            Weight.Jumped();
             Tree.SeekJump(0.0);
-            air = Math.Max(air, 0.5);            // (the take-off is short: no slow fade into it)
+            air = Math.Max(air, Weight.TakeOff); // (the take-off is short: no slow fade into it; the gun's way is one: gunAir)
         }
 
-        /// _track_landing(): counts the time off the floor; touching down after a real fall starts the landing dip
-        /// (or, slow, jump_land).
+        /// _track_landing(): counts the time off the floor; touching down after a real fall starts the landing dip.
         void TrackLanding(bool onFloor, double delta)
         {
             if (!onFloor)
@@ -423,15 +426,11 @@ namespace WolfArena.Core.Rules.Character
             if (airTime >= CharacterGait.LAND_MIN_AIR)
             {
                 landLeft = CharacterGait.LAND_TIME;
-                landPeak = GMath.Clampf(0.2 + airTime * 0.45, 0.25, 0.6);
-                landClip = speed < CharacterGait.LAND_CLIP_MAX_SPEED && treeActive;
-                if (landClip)
-                    Tree.Fire(CharacterAnimTree.ShotJumpLand);
+                landPeak = GMath.Lerp(CharacterGait.LAND_STILL, CharacterGait.LAND_RUN, GMath.Clampf(speed / CharacterGait.LAND_RUN_SPEED, 0.0, 1.0))
+                    * Math.Min(airTime / CharacterGait.LAND_FULL_AIR, 1.0);
             }
             airTime = 0.0;
             landLeft = Math.Max(landLeft - delta, 0.0);
-            if (landLeft <= 0.0)
-                landClip = false;
         }
 
         /// _stance_clips(): the jump's fall part when the body leaves the ground without a jump; the stand-up from
@@ -462,12 +461,12 @@ namespace WolfArena.Core.Rules.Character
         /// standing_up(): getting up from prone (prone_up playing).
         public bool StandingUp(double now) => now < proneUpUntil;
 
-        /// land_dip(): 0..~0.6, how far the knees give right now (a smooth bump over LAND_TIME).
+        /// land_dip(): how far the knees give right now, 1 a crouch (a bump over LAND_TIME, quick down, slower up).
         public double LandDip()
         {
             if (landLeft <= 0.0)
                 return 0.0;
-            return landPeak * Math.Sin(Math.PI * (1.0 - landLeft / CharacterGait.LAND_TIME));
+            return landPeak * Math.Sin(Math.PI * Math.Pow(1.0 - landLeft / CharacterGait.LAND_TIME, 0.75));
         }
     }
 }

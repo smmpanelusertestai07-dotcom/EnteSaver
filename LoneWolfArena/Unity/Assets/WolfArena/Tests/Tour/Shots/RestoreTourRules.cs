@@ -58,7 +58,7 @@ namespace WolfArena.Tour.Tests
         /// <summary>The login's title over the card, and the lobby's toast (its text, then its line).</summary>
         public const string WELCOME_BACK = "WELCOME BACK";
 
-        public const string RESTORED = "YOUR PROGRESS WAS RESTORED";
+        public const string RESTORED = WolfArena.UI.Login.BACK_LINE;
 
         /// <summary>Settings' ACCOUNT page (tab 5) on a phone whose restore is on.</summary>
         public const int ACCOUNT_TAB = 5;

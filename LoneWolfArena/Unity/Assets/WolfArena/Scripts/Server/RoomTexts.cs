@@ -697,7 +697,7 @@ namespace WolfArena.Server
         // FEE question and NOT ENOUGH COINS, are the coins lane's one copy: CoinsPopups, with CoinsTexts' words)
 
         /// <summary>LobbyCoins.FEE_RULES.</summary>
-        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner.";
+        public const string FEE_RULES = CoinsTexts.FEE_RULES;
 
         /// <summary>LobbyCoins.fee_text: a paid room's fee and what happens to it (the room page's PAID chip).</summary>
         public static string FeeText(long fee) => GStr.Format("ENTRY FEE %d COINS. %s", fee, FEE_RULES);

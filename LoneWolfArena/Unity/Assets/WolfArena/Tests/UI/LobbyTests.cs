@@ -1590,7 +1590,7 @@ namespace WolfArena.UI.Tests
         /// The menus tour's walk through the lobby's SETTINGS (Tests/Tour/Shots/MenusTour.Settings.cs, after
         /// tests/shots_menus.gd) with its three Android backs, each a Lobby.GoBack with the lobby's search layer kept
         /// over the panel as every frame keeps it: back answers EXTREME's question and keeps the panel and the graphics
-        /// as they were; back closes the Privacy Notice, not the panel; back with nothing over the panel saves and
+        /// as they were; back closes the Privacy Policy, not the panel; back with nothing over the panel saves and
         /// closes it and asks nothing (settings_panel.gd _notification: the question, then the page, then the panel).
         /// The tour reaches these backs only where SETTINGS opens from the gear in a tour run; this walk holds them
         /// wherever the lobby is built.
@@ -1623,17 +1623,17 @@ namespace WolfArena.UI.Tests
             Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2), "back closes the question: EXTREME not applied");
             Assert.That(view.Dialogs.Modal, Is.Null, "no quit question over the panel");
 
-            // ACCOUNT: the Privacy Notice opens over the settings
+            // ACCOUNT: the Privacy Policy opens over the settings
             Button(sp, "Menu_ACCOUNT").EmitPressed();
             Frames(view, 0.4);
             Assert.That(sp.Q("PlayerIdValue"), Is.Not.Null, "ACCOUNT: the player ID");
             Button(sp, "PrivacyLink").EmitPressed();
             Frames(view, 0.5);
-            Assert.That(UiKit.Child(sp, "Sheet")?.Q("DocScroll"), Is.Not.Null, "the Privacy Notice opens over the settings");
+            Assert.That(UiKit.Child(sp, "Sheet")?.Q("DocScroll"), Is.Not.Null, "the Privacy Policy opens over the settings");
             view.GoBack();
             Frames(view, 0.4);
-            Assert.That(UiKit.Child(sp, "Sheet"), Is.Null, "back closes the Privacy Notice, not the settings");
-            Assert.That(view.FindSettings(), Is.SameAs(sp), "back closes the Privacy Notice, not the settings");
+            Assert.That(UiKit.Child(sp, "Sheet"), Is.Null, "back closes the Privacy Policy, not the settings");
+            Assert.That(view.FindSettings(), Is.SameAs(sp), "back closes the Privacy Policy, not the settings");
             Assert.That(view.Dialogs.Modal, Is.Null, "no quit question over the panel");
 
             // DELETE MY DATA's question and its CANCEL, HOW TO PLAY and its X, as the tour goes on

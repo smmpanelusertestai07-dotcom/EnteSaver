@@ -86,11 +86,12 @@ namespace WolfArena.Game.Tests
                 Frame(p, aiming);
         }
 
-        // degrees to his left and down that the gun points
+        // degrees to the left of where his chest faces (across the line of his shoulders) and down that the gun points
         void Points(out float left, out float down)
         {
-            Vector3 f = m.Weapon.forward;
-            left = Mathf.Atan2(-f.x, f.z) * Mathf.Rad2Deg;
+            Vector3 f = m.Weapon.forward, line = m.BonePosition("upperarm_r") - m.BonePosition("upperarm_l");
+            Vector3 chest = Vector3.Cross(line, Vector3.up);
+            left = Vector3.SignedAngle(new Vector3(f.x, 0f, f.z), new Vector3(chest.x, 0f, chest.z), Vector3.up);
             down = Mathf.Asin(-f.y) * Mathf.Rad2Deg;
         }
 
@@ -146,9 +147,8 @@ namespace WolfArena.Game.Tests
                     Assert.That(m.HoldErrorRight, Is.LessThan(0.01f), who + ": the firing hand's knuckles round the grip");
                     Assert.That(m.HoldErrorLeft, Is.LessThan(0.01f), who + ": the support palm on the gun");
                     Points(out float left, out float down);
-                    // (sprinting it lies more across him)
-                    Assert.That(left, Is.InRange(stock ? 20f : 4f, p.Sprint ? 70f : 65f), who + ": to the front left");
-                    Assert.That(down, Is.InRange(12f, 56f), who + ": the muzzle down");
+                    Assert.That(left, stock ? Is.InRange(50f, 75f) : Is.InRange(22f, 52f), who + ": across his chest, to the front left");
+                    Assert.That(down, Is.InRange(5f, 56f), who + ": the muzzle down");
                     Vector3 grip = m.Weapon.position, chest = m.BonePosition("spine3"), belt = m.BonePosition("pelvis");
                     // (his trunk bent forward in a crouch and in the air: up to the height of his shoulder)
                     float top = p.Stance == Stance.Stand && p.OnFloor ? chest.y + 0.05f : m.BonePosition("upperarm_r").y;

@@ -88,7 +88,8 @@ test('the counts\' parts: buckets, colo codes, a day; NetStats rows hold a day, 
 
 test('the Worker hands the room\'s object the line as Cloudflare saw it (colo, TCP round trip), over whatever the phone sent', async () => {
   const seen = [];
-  const env = { MATCH_SERVER_KEY_CF: KEY, ROOM: { idFromName: (name) => ({ name }), get: () => ({ fetch: async (req) => (seen.push(req), 'the object\'s answer') }) } };
+  const theirs = new Response('the object\'s answer');
+  const env = { MATCH_SERVER_KEY_CF: KEY, ROOM: { idFromName: (name) => ({ name }), get: () => ({ fetch: async (req) => (seen.push(req), theirs) }) } };
   const good = await passedRoom(KEY, 'Ab_9-x');
   const req = (cf, line) => {
     const headers = { upgrade: 'websocket' };
@@ -97,7 +98,7 @@ test('the Worker hands the room\'s object the line as Cloudflare saw it (colo, T
     if (cf) Object.defineProperty(r, 'cf', { value: cf });
     return r;
   };
-  assert.equal(await handle(req({ colo: 'BOM', clientTcpRtt: 23.4 }, 'SIN;1'), env), 'the object\'s answer');
+  assert.equal(await handle(req({ colo: 'BOM', clientTcpRtt: 23.4 }, 'SIN;1'), env), theirs);
   assert.equal(seen[0].headers.get(LINE_HEADER), 'BOM;23', 'Cloudflare\'s, never the phone\'s');
   assert.equal(seen[0].headers.get('upgrade'), 'websocket');
   assert.equal(seen[0].url, req().url);
@@ -305,21 +306,20 @@ test('the object reads the settings once for its room, and takes no socket befor
     globalThis.WebSocketPair = was.pair;
     globalThis.Response = was.response;
   });
-  const ctx = new FakeCtx();
-  const obj = new (makeRoomObject(Base, { admit }))(ctx, env);
+  const obj = new (makeRoomObject(Base, { admit }))(new FakeCtx(), env);
   assert.deepEqual(reads, [], 'nothing read for an object with no room');
   obj.make(configOf(PAID));
   assert.equal(reads.length, 1);
   const up = new Request('https://wa-room/', { headers: { upgrade: 'websocket', [LINE_HEADER]: 'BOM;30' } });
   const answer = obj.fetch(up);
   for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
-  assert.deepEqual(ctx.sockets, [], 'not taken while the settings are being read');
+  assert.deepEqual(servers, [], 'not taken while the settings are being read');
   release();
   assert.equal((await answer).status, 101);
   const [server] = servers;
-  assert.deepEqual(ctx.sockets, [server]);
+  assert.equal(server.accepted, true);
   assert.deepEqual(obj.net, { stats: false, cap: 150 });
-  assert.deepEqual(obj.lines.get(server), { colo: 'BOM', rtt: 30 });
+  assert.deepEqual([obj.lines.get(server).colo, obj.lines.get(server).rtt], ['BOM', 30]);
   obj.webSocketMessage(server, hello(PAID, 0));
   assert.deepEqual(server.got.map((m) => m.type), [S.PING], 'the cap read for this room');
   assert.equal((await obj.fetch(new Request('https://wa-room/', { headers: { upgrade: 'websocket' } }))).status, 101);

@@ -35,21 +35,24 @@ namespace WolfArena.Core.Rules.Character
         const float BackZ = -0.158f;
         static readonly GVec3 BackBarrel = new GVec3(-0.5f, 0.8660254f, 0f), BackTop = new GVec3(-0.8660254f, -0.5f, 0f);
 
-        /// <summary>A handgun at the right hip (off the pelvis), the muzzle down.</summary>
-        public static readonly CarryPlace AtHip = new CarryPlace(new GVec3(0.192f, -0.015f, -0.02f), new GVec3(0f, -0.985f, -0.17f), new GVec3(0f, -0.17f, 0.985f));
+        /// <summary>A handgun at the right hip (off the pelvis), beside the thigh, the muzzle down.</summary>
+        public static readonly CarryPlace AtHip = new CarryPlace(new GVec3(0.222f, -0.015f, -0.02f), new GVec3(0.12f, -0.978f, -0.17f), new GVec3(0f, -0.171f, 0.985f));
 
         /// <summary>
-        /// On the way (off the right shoulder joint): a long gun beside the right flank, the muzzle up; a handgun before the
-        /// right hip, the muzzle down.
+        /// On its way between the chest and the back: where its grip is off the right shoulder joint, as his chest faces. A long
+        /// gun goes out ahead of him as its muzzle comes up, and past his right side upright, its magazine away from him; a
+        /// handgun goes round the front of the right hip.
         /// </summary>
-        public static readonly CarryPlace BesideHim = new CarryPlace(new GVec3(0.105f, -0.335f, 0.01f), new GVec3(-0.10f, 0.86f, 0.50f), new GVec3(-0.80f, -0.34f, -0.50f));
-        public static readonly CarryPlace BeforeHip = new CarryPlace(new GVec3(0.07f, -0.42f, 0.13f), new GVec3(0.05f, -0.80f, 0.60f), new GVec3(0.05f, 0.60f, 0.80f));
+        public static readonly GunPlace LongAhead = new GunPlace(0.128f, -0.276f, 0.353f, 56f, -22f, -24f);
+        public static readonly GunPlace LongBeside = new GunPlace(0.266f, -0.209f, -0.086f, -50f, -72f, -8f);
+        public static readonly GunPlace HandAhead = new GunPlace(0.108f, -0.336f, 0.204f, 8f, 48f, 0f);
+        public static readonly GunPlace HandBeside = new GunPlace(0.179f, -0.354f, 0.084f, -20f, 55f, 2f);
 
         /// <summary>
-        /// In the left hand alone, off the left shoulder joint: where the hand's mark on the gun is, a long gun with its muzzle
-        /// up to the left, a handgun low before the belly.
+        /// In the left hand alone: where the hand's mark on the gun is off the left shoulder joint, as his chest faces; a long
+        /// gun lies across the chest, a handgun low before the belly.
         /// </summary>
-        public static readonly CarryPlace LongInLeft = new CarryPlace(new GVec3(0.035f, -0.265f, 0.245f), new GVec3(-0.42f, 0.55f, 0.72f), new GVec3(0.15f, 0.82f, -0.54f));
-        public static readonly CarryPlace HandInLeft = new CarryPlace(new GVec3(0.095f, -0.325f, 0.215f), new GVec3(0.10f, -0.45f, 0.89f), new GVec3(0.05f, 0.89f, 0.45f));
+        public static readonly GunPlace LongInLeft = new GunPlace(-0.093f, -0.244f, 0.275f, 69f, -9f, 15f);
+        public static readonly GunPlace HandInLeft = new GunPlace(-0.005f, -0.316f, 0.263f, 27f, 25f, 0f);
     }
 }

@@ -381,12 +381,18 @@ namespace WolfArena.Game
         // _on_skeleton_updated(): the gun where the hands' hold put it (or GunPose)
         void OnSkeletonUpdated()
         {
-            if (weapon == null || gunFalls || roleBone[RHandR] == null || roleBone[RLowerR] == null)
+            if (weapon == null || roleBone[RHandR] == null || roleBone[RLowerR] == null)
                 return;
+            if (gunFalls)
+            {
+                PlaceParts();                       // (in one piece, whatever he did to it)
+                return;
+            }
             if (!holdFresh)
                 GunPose(out holdPos, out holdRot);
             holdFresh = false;
             weapon.SetPositionAndRotation(holdPos, holdRot);
+            PlaceParts();
         }
 
         /// <summary>
@@ -486,9 +492,11 @@ namespace WolfArena.Game
                         supportLocal = GunFrame(HANDGUN_MARK);
                     supportOk = true;
                 }
+                SetParts(inst);
             }
             else
             {
+                SetParts(null);
                 FallbackGun(modelName);
             }
             Prepare(weapon, ShadowCastingMode.On);
@@ -650,7 +658,7 @@ namespace WolfArena.Game
             TellShot(true);
         }
 
-        /// <summary>play_reload(seconds): the upper-body reload stretched to the weapon's reload time.</summary>
+        /// <summary>play_reload(seconds): the gun loaded in its own way in the weapon's reload time.</summary>
         public void PlayReload(float seconds) => Locomotion.PlayReload(seconds, Now());
 
         /// <summary>play_heal(on): the heal's loop on the upper body, the kit in the left hand, the gun on the back.</summary>

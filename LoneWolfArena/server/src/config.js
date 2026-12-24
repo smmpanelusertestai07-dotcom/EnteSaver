@@ -188,8 +188,7 @@ export const WITHDRAW_AMOUNTS = Object.freeze([100]);
 export const WITHDRAWS_PER_DAY = 3;
 // A withdrawal needs coins the account really bought: the rupees of its PAID coin orders (and of
 // the accounts restored into it) must reach this many (the owner's rule, 5 Dec 2026: "at least
-// Rs 10", so a fake account that never paid can take nothing out). The default of the runtime
-// setting `withdraw_min_bought`; 0 = off.
+// Rs 10"). The default of the runtime setting `withdraw_min_bought`; 0 = off.
 export const WITHDRAW_MIN_BOUGHT = 10;
 // NO REQUEST WAITS FOR GOOD (src/withdraw.js; design/MONEY_AUTO.txt W2, W3): the cron returns a
 // request nobody answered WITHDRAW_WAIT after it was made (state 'rejected', its diamonds back to
@@ -224,8 +223,11 @@ export const SETTINGS_RETRY = 5 * SECOND;
 export const CHAT_KEEP_H = 24;
 
 // RESTORE AFTER A REINSTALL (src/restore.js): the blob's size, the body that carries it, and how
-// often one IP may ask for a blob in an IST day (counted like new accounts: only a keyed hash of
-// the IP with the day is kept, under a counter of its own: src/iphash.js).
+// often one IP may ask for a blob in an IST day (only a keyed hash of the IP with the day is kept,
+// under a counter of its own: src/iphash.js). A mobile company puts thousands of phones behind one
+// address and every fresh install asks, so this is far more than the new accounts of one address.
 export const RESTORE_BLOB_MAX = 8192; // characters of base64
 export const RESTORE_BODY = RESTORE_BLOB_MAX + 1024; // bytes
-export const RESTORE_FINDS_PER_IP = 20; // (as many as NEW_ACCOUNTS_PER_IP: a failed find makes a new account)
+export const RESTORE_FINDS_PER_IP = 3000;
+// Which accounts a phone has had (table phones): so many phones are kept for one account, its first ones.
+export const PHONES_MAX = 5;

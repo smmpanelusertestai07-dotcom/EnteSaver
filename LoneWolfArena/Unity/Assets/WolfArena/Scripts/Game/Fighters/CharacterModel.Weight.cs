@@ -260,10 +260,11 @@ namespace WolfArena.Game
         static readonly int[] HeadChain = { RNeck, RHead };
         static readonly double[] HeadWeights = { 0.35, 0.65 };
 
-        // the head looks where the crosshair looks while the gun is low too (the chest hardly follows the camera then)
+        // the head looks where the crosshair looks while the gun is low too (the chest hardly follows the camera then), and a
+        // little down to the gun he loads
         void LookHead()
         {
-            double rest = aimPitch * (1.0 - Locomotion.PitchScale) * 0.75 * (1.0 - Locomotion.ProneAmount);
+            double rest = (aimPitch * (1.0 - Locomotion.PitchScale) * 0.75 - LooksAtGun * Locomotion.Loading.Looks(Now())) * (1.0 - Locomotion.ProneAmount);
             if (System.Math.Abs(rest) >= 0.0001)
                 TurnChain(HeadChain, HeadWeights, aimAxis, System.Math.Min(System.Math.Max(rest, -0.6), 0.6));
         }

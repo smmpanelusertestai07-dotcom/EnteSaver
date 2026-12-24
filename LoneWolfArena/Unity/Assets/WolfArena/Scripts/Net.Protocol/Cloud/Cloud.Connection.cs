@@ -317,7 +317,8 @@ namespace WolfArena.Net.Protocol
         /// Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET is hidden (UI's LobbyRules.LAN_SHOWN), so these lines say
         /// TRAINING, the lobby's own word, where Godot's say PLAY WITHOUT INTERNET. And a test build says that it never
         /// goes online, whatever it is doing (GateShut: never a release build's line). And a phone whose account was refused for
-        /// another reason than SERVER IS FULL says that one (INoAccountWhy; gap_doors.txt NO ACCOUNT FOR THIS PHONE).
+        /// another reason than SERVER IS FULL says that one (INoAccountWhy; gap_doors.txt NO ACCOUNT FOR THIS PHONE). And a phone
+        /// whose account moved to another one leads to COINS, which says what to do (Godot's: NO ONLINE PLAY HERE).
         public string OfflineLine()
         {
             if (GateShut())
@@ -332,7 +333,7 @@ namespace WolfArena.Net.Protocol
                     string why = (server as INoAccountWhy)?.NoAccountLine() ?? "";
                     return why != "" ? why : "SERVER IS FULL: ONLINE PLAY NEEDS A SPOT. TRAINING STILL WORKS";
                 case "closed":
-                    return "THIS ACCOUNT MOVED TO ANOTHER PHONE: NO ONLINE PLAY HERE. TRAINING STILL WORKS";
+                    return "THIS ACCOUNT MOVED TO ANOTHER PHONE. NOT YOU? OPEN COINS. TRAINING STILL WORKS";
                 case "blocked":
                     return "THIS ACCOUNT IS BLOCKED: NO ONLINE PLAY. TRAINING STILL WORKS";
                 case "hello":
