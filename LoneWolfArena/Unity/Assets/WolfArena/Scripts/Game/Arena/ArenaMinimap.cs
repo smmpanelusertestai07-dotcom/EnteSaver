@@ -53,6 +53,7 @@ namespace WolfArena.Game
             cam.targetTexture = target;
             World.GraphicsLevels.DrawsAtItsOwnSize(cam);
             yield return new WaitForEndOfFrame();
+            FrameMarks.Set(FrameMarks.MapPicture);
             RenderTexture before = RenderTexture.active;
             RenderTexture.active = target;
             Texture2D image = NewImage(w, h);

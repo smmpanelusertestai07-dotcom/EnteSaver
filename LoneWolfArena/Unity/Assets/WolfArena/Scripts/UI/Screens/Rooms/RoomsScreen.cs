@@ -458,6 +458,9 @@ namespace WolfArena.UI
         /// frame (RoomsEnv.ClosedNotice).</summary>
         public void ClosedNotice(Action back) => env.ClosedNotice(back);
 
+        /// <summary>ARE YOU 18 OR OLDER? before a paid step (the coins lane's, in the lobby's frame: RoomsEnv.AskAdult; not in Godot).</summary>
+        public void AskAdult(Action yes, Action no) => env.AskAdult(yes, no);
+
         /// <summary>_ask_leave_group: LEAVE YOUR GROUP? before a room is joined or created from a group.</summary>
         public void AskLeaveGroup(bool leads, Action then, Action back) =>
             Ask(RoomTexts.LEAVE_GROUP_TITLE, RoomTexts.LeaveGroupText(leads), "LEAVE GROUP", then, back: back);

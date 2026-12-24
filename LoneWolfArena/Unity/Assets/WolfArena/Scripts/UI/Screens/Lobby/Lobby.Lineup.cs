@@ -175,6 +175,7 @@ namespace WolfArena.UI
                 plate.MemberId = id;
                 plate.Ring = LineupColor(LineupRules.MEMBER_COLORS[slot]);
                 plate.PlatformR = LineupRules.PLATFORM_R_MEMBER;
+                plate.Away = GV.Truthy(m.Get("away", false));         // (in another app now: gap_away.txt)
                 plate.ShowMember(GV.Str(m.Get("name", "PLAYER")), groupLink != null ? SocialTeam.MemberLevel(m, game, groupLink) : 0,
                     GV.Truthy(m.Get("leader", false)), false);
             }

@@ -621,7 +621,7 @@ namespace WolfArena.Game
         {
             double rate = LookDegPerPx(viewHeight, Setting(SensKey(Sight, motion.Ads), SENS_GENERAL_DEFAULT));
             if (motion.Ads)
-                rate *= Math.Tan(Rig.Fov * DegToRad * 0.5) / Math.Tan(PlayerCamera.FOV_HIP * DegToRad * 0.5);
+                rate *= Math.Tan(Rig.Fov * DegToRad * 0.5) / Math.Tan(PlayerCamera.HipFov * DegToRad * 0.5);
             return rate;
         }
 
@@ -1099,7 +1099,7 @@ namespace WolfArena.Game
             WeaponDef d = Weapon().Def;
             Sight = SightOf(d);
             if (Rig != null)
-                Rig.AdsFov = (float)d.AdsFov;
+                Rig.AdsFov = (float)PlayerCamera.SightFov(d.AdsFov);
             base.OnWeaponSwitched();
         }
 

@@ -153,7 +153,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.ReloadProgress(), Is.Zero);
             Assert.That(p.ScopeType(), Is.EqualTo("reddot"));
             Assert.That(p.Sight, Is.EqualTo("reddot"), "sight_of: a red dot without SCOPE 2X");
-            Assert.That(p.Rig.AdsFov, Is.EqualTo(50f), "the M4A1's ads_fov");
+            Assert.That(p.Rig.AdsFov, Is.EqualTo(43.52f).Within(0.01f), "the M4A1's ads_fov (50) in the game's view");
             Assert.That(p.IsScoped(), Is.False);
             Assert.That(p.HealProgress(), Is.Zero);
             Assert.That(p.CrosshairOnTarget, Is.False);
@@ -614,7 +614,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.Ammo, Is.EqualTo(17));
             Assert.That(p.Reserve, Is.EqualTo(34));
             Assert.That(p.Ads, Is.False, "select_weapon: the sight down");
-            Assert.That(p.Rig.AdsFov, Is.EqualTo(58f));
+            Assert.That(p.Rig.AdsFov, Is.EqualTo(50.77f).Within(0.01f), "its ads_fov: 58");
             Assert.That(audio.Calls.Last(), Is.EqualTo("PlayAt weapon_draw -6"));
             Assert.That(p.NextWeapon(), Is.EqualTo(Weapons.FISTS), "CYCLE: gun, sidearm, fists");
 
@@ -636,7 +636,7 @@ namespace WolfArena.Game.Tests
             Assert.That(p.WeaponId(Weapons.GUN), Is.EqualTo("sniper"));
             Assert.That(p.Current, Is.EqualTo(Weapons.GUN));
             Assert.That(p.Sight, Is.EqualTo("sniper"));
-            Assert.That(p.Rig.AdsFov, Is.EqualTo(14f));
+            Assert.That(p.Rig.AdsFov, Is.EqualTo(12f).Within(0.01f), "its ads_fov: 14");
         }
 
         [Test]

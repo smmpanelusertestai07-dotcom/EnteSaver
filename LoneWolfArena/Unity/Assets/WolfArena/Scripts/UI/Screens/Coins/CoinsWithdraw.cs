@@ -120,8 +120,9 @@ namespace WolfArena.UI
                     note.text = CoinsTexts.NeedText(amount);
                     return;
                 }
-                frame.Confirm(CoinsTexts.WithdrawAsk(amount), CoinsTexts.WithdrawAskText(amount, id), "WITHDRAW",
-                    () => Send(frame, id, amount), () => Open(frame, id));
+                // (not in Godot: the first time the recovery code's own page stands before the question)
+                CoinsCode.BeforeWithdrawal(frame, () => frame.Confirm(CoinsTexts.WithdrawAsk(amount), CoinsTexts.WithdrawAskText(amount, id),
+                    "WITHDRAW", () => Send(frame, id, amount), () => Open(frame, id)));
             };
             // the side: the diamonds, the rate, how it works
             var card = new UiPanel { name = "WithdrawCard" };
@@ -201,7 +202,7 @@ namespace WolfArena.UI
             need.text = short_ != "" ? short_ : CoinsTexts.BuyFirstLine(api.WithdrawMinBought(), api.Bought);
             UiLayout.SetVisible(need, need.text != "");
             var go = root.Q<UiButton>("WithdrawGo");
-            go.Disabled = why != "" || need.text != "" || amounts.Count == 0 || api.Closed || api.Full
+            go.Disabled = why != "" || need.text != "" || amounts.Count == 0 || api.Closed || api.NoAccount
                 || UiLayout.GetMeta(go, "sending", false) is bool sending && sending;
             var hint = root.Q<UiBox>("WithdrawHint");
             bool hintOn = short_ != "" && CoinsPage.WinHintShown();        // (W03: no PAID CUSTOM hint while the paid rooms are hidden)
@@ -309,6 +310,11 @@ namespace WolfArena.UI
                 go.Disabled = false;
                 if (!r.Ok)
                 {
+                    if (r.Err == ServerApi.ADULT_ERR)                   // (not in Godot: CoinsAdult; the request was confirmed already)
+                    {
+                        CoinsAdult.Ask(frame, "withdraw", () => Send(frame, upi, amount), () => Open(frame, upi));
+                        return;
+                    }
                     if (ServerApi.SaysClosed(r.Err, r.Data))
                     {
                         Open(frame, upi);                               // (the page says why now: NOT AVAILABLE RIGHT NOW)

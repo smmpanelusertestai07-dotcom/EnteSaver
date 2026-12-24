@@ -83,6 +83,7 @@ namespace WolfArena.Server.Tests
             StringAssert.Contains("paid challenge", LiveTestBuild.TicketRefusal(Ask("tid", "0123456789abcdef")));
         }
 
+        [TestCase("POST", "/v1/adult")]
         [TestCase("POST", "/v1/buy")]
         [TestCase("GET", "/v1/buy/WA0123456789ABCDEF01234567")]
         [TestCase("GET", "/v1/pay/done")]
@@ -178,7 +179,8 @@ namespace WolfArena.Server.Tests
                 Assert.That(LiveTestBuild.MoneyOff(part), Is.True, part);
             Assert.That(LiveTestBuild.MoneyOff("direct_strangers"), Is.False);
             var api = new ServerApi(null, new TestClock(), null, null, new TestLog());
-            Assert.That(api.Feature("buy"), Is.True, "this build reads the server's switch (the built-in settings: on)");
+            api.SetCfg(ServerApi.DefaultCfg());
+            Assert.That(api.Feature("buy"), Is.True, "this build reads the server's switch (its settings came: on)");
             Assert.That(LiveTestBuild.Banner, Is.EqualTo("TEST BUILD - NOT FOR PLAYERS"));
             Assert.That(LiveTestBuild.StartLine("1.14.1-unity.3-LIVETEST"), Is.EqualTo("WolfArena: TEST BUILD - NOT FOR PLAYERS "
                 + "(1.14.1-unity.3-LIVETEST): talks to the live server for 2 test account(s) only: custom rooms, no quick match, no money"));

@@ -1,8 +1,10 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -323,6 +325,168 @@ namespace WolfArena.App.Tests
             Assert.That(motes.gameObject.activeSelf, Is.False, "VISUAL EFFECTS off drops them");
             stage.SetQuality(1, true);
             Assert.That(motes.gameObject.activeSelf, Is.True);
+        }
+
+        static IEnumerator Until(Func<bool> so, string what)
+        {
+            float until = Time.realtimeSinceStartup + 20f;
+            while (!so())
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), what);
+                yield return null;
+            }
+        }
+
+        static IEnumerator Seconds(float s)
+        {
+            for (float t = 0f; t < s; t += Time.unscaledDeltaTime)
+                yield return null;
+        }
+
+        /// <summary>The app's settings and profile, in memory alone (SETTINGS and PROFILE show them).</summary>
+        static GameState NewGame()
+        {
+            var game = new GameState(new NetarenaHooksTests.MemoryStore(), null, null, null);
+            game.ResetSettings();
+            Services.Register(game);
+            return game;
+        }
+
+        /// <summary>PROFILE stands on a blurred picture of the lobby: here it gets one where no renderer takes it.</summary>
+        static void GiveItsPicture(UiBlurShade shade)
+        {
+            if (shade.Blurred == null)
+                typeof(UiBlurShade).GetMethod("CaptureDone", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(shade, new object[] { RenderTexture.GetTemporary(8, 8) });
+        }
+
+        /// <summary>The page CoinsPage.Open opens (its own way needs the game's server).</summary>
+        static void OpenCoins(Lobby view) => ((IPopupFrame)view.Dialogs).OpenPage("COINS", false);
+
+        /// <summary>A page that fills the screen: once its fade is over the camera draws nothing of the stage behind it, and
+        /// everything again in the frame that closes it. It stays on: the interface is laid over its picture.</summary>
+        [UnityTest]
+        public IEnumerator BehindAPageThatFillsTheScreenTheStageIsNotDrawn()
+        {
+            NewGame();
+            yield return LoadTheLobby();
+            Lobby view = entry.View;
+            Camera camera = entry.Stage.Camera;
+            int all = camera.cullingMask;
+            Assert.That(all, Is.Not.Zero);
+            var pages = new List<(string name, Action open)>
+            {
+                ("SETTINGS", view.OpenSettings), ("PROFILE", view.OpenProfile), ("COINS", () => OpenCoins(view)),
+                ("ROOMS, FRIENDS and the chat", () => view.Dialogs.Host(new VisualElement())),
+                ("SELECT MODE", view.Dialogs.SelectMode), ("HOW TO PLAY", view.Dialogs.HowToPlay),
+            };
+            foreach (var (name, open) in pages)
+            {
+                open();
+                yield return null;
+                Assert.That((entry.StageCovered, camera.cullingMask), Is.EqualTo((false, all)), name + " fades in over the stage");
+                if (view.Q("Profile") is VisualElement profile)
+                    GiveItsPicture((UiBlurShade)profile[0]);
+                yield return Until(() => entry.StageCovered, name + " covers the stage");
+                Assert.That((camera.cullingMask, camera.clearFlags, camera.backgroundColor, camera.enabled),
+                    Is.EqualTo((0, CameraClearFlags.SolidColor, Color.black, true)), name);
+                for (int i = 0; i < 3 && view.ModalOpen(); i++)
+                    view.GoBack();                              // (HOW TO PLAY's back is SELECT MODE)
+                Assert.That(view.Bare(), Is.True, name + " closes");
+                yield return null;
+                Assert.That((entry.StageCovered, camera.cullingMask, camera.clearFlags), Is.EqualTo((false, all, CameraClearFlags.Skybox)),
+                    name + " closed: the whole stage, in that frame");
+            }
+        }
+
+        /// <summary>What lets the stage through covers nothing: a popup, WARDROBE and what opens over it, PROFILE where its ground
+        /// is a shade alone (LOW); nor does a page while AUTO measures how fast this phone draws the stage.</summary>
+        [UnityTest]
+        public IEnumerator TheStageIsDrawnWhileAnythingOfItIsSeen()
+        {
+            var auto = new Game.World.AutoGraphics(NewGame(), () => { }) { Autotest = "unit" };
+            Services.Register(auto);
+            yield return LoadTheLobby();
+            Lobby view = entry.View;
+            view.Dialogs.Notice("A POPUP", "the lobby is seen round it");
+            yield return Seconds(2f * LobbyEntry.COVERED_AFTER_S);
+            Assert.That(entry.StageCovered, Is.False, "a popup");
+            view.Dialogs.CloseModal();
+
+            var wardrobe = Wardrobe.Of(view);
+            wardrobe.Open();
+            OpenCoins(view);
+            yield return Seconds(2f * LobbyEntry.COVERED_AFTER_S);
+            Assert.That(entry.StageCovered, Is.False, "a page over WARDROBE");
+            view.Dialogs.CloseModal();
+            wardrobe.Close();
+
+            var profile = new VisualElement { name = "Profile" };
+            UiKit.FullRect(profile);
+            var shade = new UiBlurShade(0.44f);
+            profile.Add(shade);
+            view.Add(profile);
+            yield return Seconds(2f * LobbyEntry.COVERED_AFTER_S);
+            if (shade.Blurred == null)                          // (no renderer: no picture)
+            {
+                Assert.That(entry.StageCovered, Is.False, "the stage shines through the shade");
+                GiveItsPicture(shade);
+            }
+            yield return Until(() => entry.StageCovered, "on its blurred picture nothing of the stage is seen");
+            profile.RemoveFromHierarchy();
+
+            view.OpenSettings();
+            yield return Until(() => entry.StageCovered, "SETTINGS");
+            auto.AutoGraphicsPending = true;                    // (AUTO picked there: it measures at once)
+            yield return Seconds(2f * LobbyEntry.RESTS_AFTER_S);
+            Assert.That((entry.StageCovered, OnDemandRendering.renderFrameInterval), Is.EqualTo((false, 1)), "AUTO measures the stage");
+            auto.AutoGraphicsPending = false;
+            yield return Until(() => entry.StageCovered && OnDemandRendering.renderFrameInterval == 2, "measured");
+        }
+
+        /// <summary>A lobby nobody touches is drawn every second frame; a finger, a key, anything that opens by itself and the way
+        /// out of the lobby bring every frame back at once.</summary>
+        [UnityTest]
+        public IEnumerator ALobbyNobodyTouchesIsDrawnEverySecondFrame()
+        {
+            NewGame();
+            yield return LoadTheLobby();
+            Lobby view = entry.View;
+            Func<bool> rests = () => OnDemandRendering.renderFrameInterval == 2;
+            yield return Seconds(LobbyEntry.RESTS_AFTER_S * 0.5f);
+            Assert.That(rests(), Is.False, "just opened");
+            yield return Until(rests, "nobody touches it");
+
+            using (var finger = PointerDownEvent.GetPooled(new Touch { phase = TouchPhase.Began }, EventModifiers.None))
+            {
+                finger.target = view;
+                view.SendEvent(finger);
+            }
+            Assert.That(rests(), Is.False, "a finger, in the same frame");
+            yield return Until(rests, "still again");
+
+            using (var key = KeyDownEvent.GetPooled('a', KeyCode.A, EventModifiers.None))
+            {
+                key.target = view;
+                view.SendEvent(key);
+            }
+            Assert.That(rests(), Is.False, "a key");
+            yield return Until(rests, "still again");
+
+            view.Dialogs.Notice("A NOTICE", "opens by itself");
+            yield return null;
+            Assert.That(rests(), Is.False, "a notice");
+            yield return Until(rests, "under a popup too");
+
+            view.Dialogs.CloseModal();
+            view.OpenSettings();
+            yield return null;
+            Assert.That(rests(), Is.False, "a page");
+            yield return Until(rests, "and under a page");
+
+            SceneManager.SetActiveScene(SceneManager.CreateScene("LobbySceneTests.AMatch"));
+            yield return SceneManager.UnloadSceneAsync(SceneNames.Lobby);
+            Assert.That(rests(), Is.False, "a match is drawn in every frame");
         }
 
         /// <summary>

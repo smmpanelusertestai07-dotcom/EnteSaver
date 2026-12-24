@@ -1,0 +1,17 @@
+# How the thumb, the view, the aim help and the recoil feel (lane aim, 24 Dec): "<path> <pin> <the file's last commit at the
+# pin>", then what of it differs here on purpose and where. The pin is main when the lane began. UNITY ONLY marks what differs
+# from the Godot game on purpose; what the Godot game did stays behind a flag of Scripts/Core.Rules/Combat/Feel.cs (all off in
+# the game; a test build plays it with the launch extra wa_feel_old, DebugOverlay.cs), and the goldens' tests hold it with that
+# flag on. Nothing that decides a hit differs: the match server's rules and the phone's copy of them are untouched.
+scripts/player.gd e54f2ce2 8246fdb1   FOV_HIP, _process's _cam_y and _fov, the guns' ads_fov: Scripts/Game/Fighters/PlayerCamera.cs, PlayerCamera.Out.cs, Player.cs, Scripts/Game/Online/OnlineCamera.cs, MatchControls.cs. UNITY ONLY: the view, below (Feel.OldView).
+
+Where this port differs, and why:
+  THE VIEW IS 60 DEGREES HIGH, NOT 68   A fighter fills a sixth more of the picture's height, at every distance. The guns' tables
+    (Weapons, OnlineGuns: ads_fov) keep their numbers, which stand for a hip's view of 68: PlayerCamera.SightFov narrows each
+    sight by the same share of the picture, so a sight zooms as much against the hip as it did (58 -> 50.8, 56 -> 48.9,
+    50 -> 43.5, 14 -> 12.0 degrees) and LOOK's rate through it is the same share of the hip's. The camera's place, its arm and
+    its shoulder are Godot's. Tests: Tests/Game/Fighters/PlayerCameraTests.cs, Tests/Game.Online/OnlineCameraTests.cs.
+  THE VIEW IS SOONER AT A STANCE AND AT A SIGHT   _cam_y eased at 10 a second and _fov at 14; both at 22 now (nine tenths of the way in a
+    tenth of a second). The shot leaves from the new stance's own height at once, so until the picture is there the crosshair
+    and the shot are not the same line. The view of one who is out or watches eases as before (PlayerCamera.Out.cs). Tests:
+    PlayerCameraTests.cs (TheViewIsSoon..., TheEasesTakeTheSameTime...).

@@ -50,7 +50,7 @@ namespace WolfArena.Server
     /// anything missing is the built-in default). Kept in memory only: a new run starts from the built-in defaults
     /// (FEES, PACKS, WITHDRAW_AMOUNTS, ...) until the server answers.
     /// </summary>
-    public sealed partial class ServerApi : IServerLink
+    public sealed partial class ServerApi : IServerLink, INoAccountWhy
     {
         // ------------------------------------------------------------------ the consts (server_api.gd, in its order)
 
@@ -157,7 +157,9 @@ namespace WolfArena.Server
         public const string MAINTENANCE_TEXT = "THE GAME'S SERVER IS BEING WORKED ON. TRY AGAIN IN A WHILE.";
         /// A version too old for the server (UpdateNeeded): what the online parts say instead.
         public const string UPDATE_TITLE = "UPDATE NEEDED";
-        public const string UPDATE_TEXT = "A NEW VERSION OF THE GAME IS OUT. UPDATE IT TO PLAY ONLINE AND USE YOUR COINS AND DIAMONDS: THEY ARE SAFE ON THE SERVER.";
+        /// Not as Godot, whose "USE YOUR COINS AND DIAMONDS: THEY ARE SAFE ON THE SERVER." also shows where no money part does
+        /// (gap_doors.txt).
+        public const string UPDATE_TEXT = "A NEW VERSION OF THE GAME IS OUT. UPDATE IT TO PLAY ONLINE AND USE YOUR COINS: EVERYTHING YOU HAVE IS SAFE ON THE SERVER.";
         /// Not as Godot (OWNER CHANGE 15 Dec: PLAY WITHOUT INTERNET is hidden): Godot's "PRACTICE AND PLAY WITHOUT
         /// INTERNET STILL WORK." says TRAINING, the lobby's own word (ServerConstsTests holds both).
         public const string UPDATE_OFFLINE = "TRAINING STILL WORKS.";
@@ -431,6 +433,8 @@ namespace WolfArena.Server
                 return OTHER_APP_TEXT;              // [sp-coins] the paid rooms across apps (not in Godot's ERR_TEXT)
             if (err == DAY_CAP_ERR)
                 return DAY_CAP_TEXT;
+            if (err == "accounts")
+                return CROWDED_TEXT;                // (not Godot's TOO MANY REQUESTS: ServerApi.NoAccount.cs)
             string said = data == null ? "" : KnowsErr(err) ? AnswerText(err, data) : ServersWords(data);
             if (said != "")
                 return said;

@@ -150,7 +150,8 @@ namespace WolfArena.Core.Rules
         ///  - MEMORY: the phone is short of it (or garbage is collected in every step) and pictures hang although the rate is
         ///    good;
         ///  - NOTHING: HIGH is smooth, and hardly a picture hangs;
-        ///  - HUD: without it a quarter of the work is gone, more than with anything else;
+        ///  - HUD: without it a quarter of the work of the processor's main part is gone, more than anything else saves, and
+        ///    no other part of the phone works longer than that one (where no part is told: a quarter of the picture's time);
         ///  - GRAPHICS CHIP: at half the 3D size the pictures come faster, or the chip works longer on a picture than either
         ///    part of the processor; where the phone does not tell its work, LOW makes the pictures come faster;
         ///  - PROCESSOR: everything else.
@@ -163,8 +164,7 @@ namespace WolfArena.Core.Rules
             SpeedRow high = rows[HIGH];
             if (high.Fps >= Smooth(limit))
                 return hangs >= 1.0 ? SlowPart.Processor : SlowPart.Nothing;
-            double hud = Saved(rows, NO_HUD, limit);
-            if (hud >= 0.25 * Cost(high, ByParts(rows, limit)) && Most(rows, limit) == NO_HUD)
+            if (HudIsSlow(rows, limit))
                 return SlowPart.Hud;
             double cpu = Longer(high.Main, high.Draw);
             // (first what really happens: a drawing thread that waits for the chip can look as busy as the chip)
@@ -175,6 +175,17 @@ namespace WolfArena.Core.Rules
             if (cpu >= 0.75 * high.Ms)
                 return SlowPart.Processor;
             return rows[LOW].Ms <= 0.8 * high.Ms ? SlowPart.GraphicsChip : SlowPart.Processor;
+        }
+
+        // (0.9: two parts that take about as long are both the longest)
+        static bool HudIsSlow(IReadOnlyList<SpeedRow> rows, double limit)
+        {
+            if (Most(rows, limit) != NO_HUD)
+                return false;
+            SpeedRow high = rows[HIGH];
+            if (ByParts(rows, limit) && high.Main > 0.0)
+                return Won(high.Main, rows[NO_HUD].Main) >= 0.25 * high.Main && high.Main >= 0.9 * Work(high);
+            return Saved(rows, NO_HUD, limit) >= 0.25 * high.Ms;
         }
 
         /// <summary>Whether the memory is short: the phone says so, too little of it is free, or the app takes too much.</summary>
@@ -206,26 +217,30 @@ namespace WolfArena.Core.Rules
         }
 
         /// <summary>
-        /// Whether what a step costs is read from its parts (the longest of them counts) and not from its pictures' time: where
-        /// the phone tells the graphics chip's work, and where HIGH already comes at the screen's rate (a picture's time then
-        /// shows no saving).
+        /// Whether what a step saves is read from its parts and not from its pictures' time: where the phone tells the
+        /// graphics chip's work, and where HIGH already comes at the screen's rate (a picture's time then shows no saving).
         /// </summary>
         public static bool ByParts(IReadOnlyList<SpeedRow> rows, double limit) =>
             rows[HIGH].Gpu > 0.0 || rows[HIGH].Fps >= 0.93 * Limit(limit);
 
-        /// <summary>The ms of work in a step's picture (ByParts; a phone that tells no part: the picture's time).</summary>
-        public static double Cost(in SpeedRow row, bool byParts)
-        {
-            double part = Longer(Longer(row.Main, row.Draw), row.Gpu);
-            return byParts && part > 0.0 ? part : row.Ms;
-        }
-
-        /// <summary>The ms of work that go when step `i`'s thing is off, against HIGH's picture (never below 0).</summary>
+        /// <summary>
+        /// The ms of work that go when step `i`'s thing is off, against HIGH's picture (never below 0). ByParts: the most that
+        /// one part of the phone wins (its main part, its drawing part or its graphics chip: also where another one works as
+        /// long, so that the picture itself hardly comes faster); a phone that tells no part: the picture's time.
+        /// </summary>
         public static double Saved(IReadOnlyList<SpeedRow> rows, int i, double limit)
         {
-            bool parts = ByParts(rows, limit);
-            return Math.Max(0.0, Cost(rows[HIGH], parts) - Cost(rows[i], parts));
+            SpeedRow high = rows[HIGH], row = rows[i];
+            if (ByParts(rows, limit) && Work(high) > 0.0)
+                return Math.Max(Won(high.Main, row.Main), Math.Max(Won(high.Draw, row.Draw), Won(high.Gpu, row.Gpu)));
+            return Won(high.Ms, row.Ms);
         }
+
+        /// <summary>What a part wins (0: it takes longer, or one of the two times is not known).</summary>
+        static double Won(double before, double after) => before > after ? before - after : 0.0;
+
+        /// <summary>The time of the part that works the longest on a picture (NaN: the phone tells none).</summary>
+        static double Work(in SpeedRow row) => Longer(Longer(row.Main, row.Draw), row.Gpu);
 
         /// <summary>The step after EXTREME whose missing thing saves the most (the first of equal ones).</summary>
         public static int Most(IReadOnlyList<SpeedRow> rows, double limit)

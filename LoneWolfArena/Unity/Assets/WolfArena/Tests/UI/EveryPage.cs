@@ -23,6 +23,26 @@ namespace WolfArena.UI.Tests
     {
         public delegate void Look(string page, VisualElement root);
 
+        /// The tour of a phone whose server has every money part switched off and whose player owns no diamonds: the same pages, but
+        /// for those that only a money part opens (the `Money` and `Paid` ones below). MoneyDoorsPageTests reads it.
+        public static bool MoneyOff;
+
+        /// The server's settings (GET /v1/status) with `offer` in them; on MoneyOff's tour every money part is off.
+        static GDict Cfg(GDict offer)
+        {
+            GDict c = offer.Duplicate(true);
+            if (MoneyOff)
+            {
+                var off = new GDict();
+                foreach (string part in ServerApi.MONEY_PARTS)
+                    off[part] = false;
+                c["features"] = off;
+            }
+            return ServerApi.CleanCfg(c);
+        }
+
+        static long Diamonds => MoneyOff ? 0L : 999999999L;
+
         /// A line of a chat or a notice as long as they get.
         const string LONG = "The friend's phone has an older version of the game: both need the same version to play together. Update the game on both phones, then ask again.";
 
@@ -58,16 +78,16 @@ namespace WolfArena.UI.Tests
         /// The recovery code the server below makes, in its widest letters.
         const string NEW_CODE = "WWWW-MMMM-WWWW";
 
-        /// The server of a player with the fullest wallets and every kind of row in TRANSACTIONS, who gets a new recovery code; it
-        /// answers nothing else.
+        /// The server of a player with the fullest wallets (no diamonds on MoneyOff's tour), a welcome bonus he has not seen and every
+        /// kind of row in TRANSACTIONS, who gets a new recovery code; it answers nothing else.
         sealed class RichHttp : IHttp
         {
             public void Send(HttpReq req, Action<HttpResp> done)
             {
                 GDict said = req.Url.EndsWith("/v1/me", StringComparison.Ordinal)
-                    ? new GDict { ["ok"] = true, ["coins"] = 1999999998L, ["win_coins"] = 999999999L, ["ledger"] = new List<object>(), ["active"] = "" }
+                    ? new GDict { ["ok"] = true, ["coins"] = 1999999998L, ["win_coins"] = Diamonds, ["ledger"] = new List<object> { Row(10, 0, "bonus", "welcome bonus") }, ["active"] = "" }
                     : req.Url.EndsWith("/v1/tx", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["rows"] = Rows(), ["orders"] = new List<object> { Order("pending"), Order("failed") } }
-                    : req.Url.EndsWith("/v1/hello", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["coins"] = 1999999998L, ["fresh"] = false, ["recovery"] = "" }
+                    : req.Url.EndsWith("/v1/hello", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["coins"] = 1999999998L, ["bought"] = 100L, ["fresh"] = false, ["recovery"] = "" }
                     : req.Url.EndsWith("/v1/recovery/new", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["recovery"] = NEW_CODE } : null;
                 if (said != null) done(new HttpResp { Code = 200, Body = new UTF8Encoding(false).GetBytes(GodotJson.Stringify(said)) });
             }
@@ -97,6 +117,19 @@ namespace WolfArena.UI.Tests
                 }
                 return rows;
             }
+        }
+
+        /// The server of an account whose coins went to another phone (RESTORE COINS there): every call is answered 403 "closed".
+        sealed class ClosedHttp : IHttp
+        {
+            public void Send(HttpReq req, Action<HttpResp> done) =>
+                done(new HttpResp { Code = 403, Body = new UTF8Encoding(false).GetBytes("{\"ok\":false,\"err\":\"closed\"}") });
+        }
+
+        /// A server that cannot be reached: no call gets an answer.
+        sealed class DeadHttp : IHttp
+        {
+            public void Send(HttpReq req, Action<HttpResp> done) => done(new HttpResp { Result = 2 });
         }
 
         /// PLAY WITHOUT INTERNET on a phone that is on no Wi-Fi: no socket opens. `Says`: what the phone says of its
@@ -238,7 +271,8 @@ namespace WolfArena.UI.Tests
                 Services.Register<ISceneFlow>(new FakeSceneFlow());
                 var api = new ServerApi(new NoHttp(), services.Clock, services.Files, null, services.Log);
                 Services.Register(api);
-                CoinsPage.PaidCustomShown = () => true;
+                api.SetCfg(Cfg(new GDict()));
+                CoinsPage.PaidCustomShown = () => !MoneyOff;
                 CoinsPage.OpenPaidCustom = () => { };
                 using var window = new GodotWindow(services.Fonts, w, h);
                 var lobby = new Lobby();
@@ -250,6 +284,10 @@ namespace WolfArena.UI.Tests
                     open();
                     return lobby.Dialogs.Modal;
                 });
+                void Money(string page, Action open)            // (a page only a money part opens)
+                {
+                    if (!MoneyOff) Popup(page, open);
+                }
                 Page("LOBBY", window, look, () => lobby);
                 Popup("CONFIRM", () => lobby.Dialogs.Confirm("QUIT THE GAME?", LONG, "QUIT", () => { }));
                 Popup("NOTICE", () => lobby.Dialogs.Notice("NOTICE", LONG));
@@ -264,41 +302,40 @@ namespace WolfArena.UI.Tests
                 });
                 foreach (string mode in new[] { "lonewolf", "training", "duo" })
                     Popup("MODE HELP " + mode, () => lobby.Dialogs.ModeHelp(mode));
-                Popup("PAID ROOMS CLOSED", () => LobbyWallets.ClosedNotice(lobby, "paid"));
+                Money("PAID ROOMS CLOSED", () => LobbyWallets.ClosedNotice(lobby, "paid"));
                 Popup("UPDATE from the lobby", () => LobbyWallets.UpdatePanel(lobby));
                 foreach (string room in new[] { "Friday Brawl", WIDE + " " + WIDE.Substring(0, 5), "" })
-                    Popup("PAID CHALLENGE INVITE " + room, () => PaidInvitePopup.Show(frame, Invite(room, WIDE, 4, 1000), _ => { }, (_, __) => { }));
-                Popup("ENTRY FEE", () => CoinsPopups.ConfirmFee(frame, new GDict { ["tid"] = "t1", ["code"] = "424242", ["fee"] = 20L, ["size"] = 2L, ["name"] = "Friday brawl" }, () => { }));
-                Popup("BONUS", () => CoinsPopups.ShowBonus(frame));
+                    Money("PAID CHALLENGE INVITE " + room, () => PaidInvitePopup.Show(frame, Invite(room, WIDE, 4, 1000), _ => { }, (_, __) => { }));
+                Money("ENTRY FEE", () => CoinsPopups.ConfirmFee(frame, new GDict { ["tid"] = "t1", ["code"] = "424242", ["fee"] = 20L, ["size"] = 2L, ["name"] = "Friday brawl" }, () => { }));
                 foreach (string upi in new[] { "name@bank", "a.very.long.name.of.a.player.1234567890@somebank" })
                 {
-                    Popup("REQUEST SENT " + upi, () => CoinsWithdraw.Done(frame, "W1234567890", 100000, upi));
+                    Money("REQUEST SENT " + upi, () => CoinsWithdraw.Done(frame, "W1234567890", 100000, upi));
                     GDict answered = new GDict { ["state"] = "rejected", ["note"] = GStr.Left(LONG + " " + LONG, (int)ServerApi.TX_NOTE_MAX) };
-                    Popup("A REQUEST ANSWERED MEANWHILE " + upi, () => CoinsWithdraw.Done(frame, "W1234567890", 100000, upi, answered));
+                    Money("A REQUEST ANSWERED MEANWHILE " + upi, () => CoinsWithdraw.Done(frame, "W1234567890", 100000, upi, answered));
                 }
                 Popup("COINS", () => CoinsPage.Open(frame));
                 Popup("COINS at the diamonds", () => CoinsPage.Open(frame, "win"));
-                Popup("WITHDRAW", () => CoinsWithdraw.Open(frame));
+                Money("WITHDRAW", () => CoinsWithdraw.Open(frame));
                 Popup("TRANSACTIONS", () => CoinsTx.Open(frame));
                 Popup("UPDATE", () => CoinsPage.UpdatePanel(frame));
-                Popup("NOT ENOUGH COINS", () => CoinsPopups.NotEnough(frame, 50));
+                Money("NOT ENOUGH COINS", () => CoinsPopups.NotEnough(frame, 50));
                 Popup("RESTORE", () => CoinsAccount.RestorePopup(frame));
                 GDict order = ServerApi.CleanOrder(new GDict
                 {
                     ["oid"] = "WA0123456789ABCDEF01234567", ["pack"] = GV.Str(((GDict)api.Packs()[0])["id"]), ["coins"] = 100L,
                     ["inr"] = "100.00", ["qr_svg"] = "", ["pay_url"] = "", ["ttl"] = 180L,
                 }, UiTime.TicksMs);
-                Popup("PAY", () => CoinsBuy.OpenPay(frame, order));
+                Money("PAY", () => CoinsBuy.OpenPay(frame, order));
                 foreach (string end in new[] { "paid", "failed", "expired" })
-                    Popup("PAY " + end, () =>
+                    Money("PAY " + end, () =>
                     {
                         CoinsBuy.OpenPay(frame, order);
                         CoinsBuy.ShowEnd(frame, frame.Modal.Q("PayPage"), order, end);
                     });
-                Popup("PAY, leave", () => CoinsBuy.AskLeave(frame, order));
-                Popup("PAY, cancel", () => CoinsBuy.AskLeave(frame, order, true));
-                Popup("PAID CHALLENGE, its fee", () => lobby.Dialogs.Notice("PAID CHALLENGE", RoomTexts.FeeText(ServerApi.FEE_MAX)));
-                Popup("CANNOT START, a paid match", () => lobby.Dialogs.Notice(RoomTickets.CANNOT_START, RoomTexts.NoSeatText(Searches.OTHER_APP_TEXT, false)));
+                Money("PAY, leave", () => CoinsBuy.AskLeave(frame, order));
+                Money("PAY, cancel", () => CoinsBuy.AskLeave(frame, order, true));
+                Money("PAID CHALLENGE, its fee", () => lobby.Dialogs.Notice("PAID CHALLENGE", RoomTexts.FeeText(ServerApi.FEE_MAX)));
+                Money("CANNOT START, a paid match", () => lobby.Dialogs.Notice(RoomTickets.CANNOT_START, RoomTexts.NoSeatText(Searches.OTHER_APP_TEXT, false)));
 
                 // the same pages for a player with the fullest wallets, with the most and the largest packs and amounts a server offers
                 api = new ServerApi(new RichHttp(), services.Clock, services.Files, null, services.Log) { Cloud = new KeyedPhone() };
@@ -307,14 +344,16 @@ namespace WolfArena.UI.Tests
                 for (int i = 1; i <= ServerApi.PACKS_MAX; i++)
                     packs.Add(new GDict { ["id"] = "p" + i, ["coins"] = ServerApi.PACK_COINS_MAX / 10 * (i + 2), ["inr"] = ServerApi.PACK_INR_MAX / 10 * (i + 2) - 0.5 });
                 GDict offer = new GDict { ["packs"] = packs, ["withdraw_amounts"] = new List<object> { 100L, 500L, 1000L, 5000L, 10000L, 20000L, 50000L, ServerApi.AMOUNT_MAX } };
-                api.SetCfg(ServerApi.CleanCfg(offer));
+                api.SetCfg(Cfg(offer));
                 api.FetchMe();
-                Assert.That(api.WinCoins, Is.EqualTo(999999999), "the wallets came");
+                Assert.That(api.WinCoins, Is.EqualTo(Diamonds), "the wallets came");
+                Popup("BONUS", () => CoinsPopups.ShowBonus(frame));
+                Assert.That(frame.Modal.Q("WelcomeBonus"), Is.Not.Null, "the bonus came with them");
                 Popup("COINS, all full", () => CoinsPage.Open(frame));
                 Popup("COINS, all full, at the diamonds", () => CoinsPage.Open(frame, "win"));
                 Popup("TRANSACTIONS with rows", () => CoinsTx.Open(frame));
                 Assert.That(api.Tx.Count, Is.EqualTo(9), "the rows came");
-                foreach (string upi in new[] { "name@bank", LONG_UPI })
+                foreach (string upi in MoneyOff ? new string[0] : new[] { "name@bank", LONG_UPI })
                 {
                     Popup("WITHDRAW to " + upi, () =>
                     {
@@ -325,24 +364,43 @@ namespace WolfArena.UI.Tests
                     Assert.That(frame.Modal.Q("ConfirmOk"), Is.Not.Null, "WITHDRAW n DIAMONDS?");
                 }
                 offer["features"] = new GDict { ["buy"] = false, ["withdraw"] = false, ["paid"] = false };
-                api.SetCfg(ServerApi.CleanCfg(offer));
+                api.SetCfg(Cfg(offer));
                 Popup("COINS, closed", () => CoinsPage.Open(frame));
-                Popup("WITHDRAW, closed", () => CoinsWithdraw.Open(frame));
+                Money("WITHDRAW, closed", () => CoinsWithdraw.Open(frame));
                 offer.Erase("features");
-                api.SetCfg(ServerApi.CleanCfg(offer));
-                Popup("BUY COINS", () => CoinsBuy.Start(frame, "p1"));
+                api.SetCfg(Cfg(offer));
+                Money("BUY COINS", () => CoinsBuy.Start(frame, "p1"));
 
                 // not Godot's: a new recovery code while none is kept on the phone, and a phone that could not copy the old game's files
                 // (a client of its own: the last one still waits for BUY COINS' answer)
                 api = new ServerApi(new RichHttp(), services.Clock, services.Files, null, services.Log) { Cloud = new KeyedPhone() };
                 Services.Register(api);
+                api.SetCfg(Cfg(new GDict()));
                 api.Hello();
                 Assert.That(api.HelloOk, Is.True, "the server knows the account");
+                Popup("THE CODE BY ITSELF, none kept", () => CoinsCode.AfterPurchase(frame, () => { }));
+                Assert.That(frame.Modal.Q("CodePage")?.Q("CoinsNewCodeRow"), Is.Not.Null, "coins were bought: a new code is offered");
                 Popup("COINS, no recovery code", () => CoinsPage.Open(frame));
                 Popup("GET A NEW CODE", () => frame.Modal.Q<UiButton>("CoinsNewCode").EmitPressed());
                 Popup("YOUR NEW CODE", () => frame.Modal.Q<UiButton>("NewCodeGo").EmitPressed());
                 Assert.That(frame.Modal.Q<Label>("CoinsRecoveryCode")?.text, Is.EqualTo(NEW_CODE), "the new code came");
+                Popup("THE CODE BY ITSELF", () => CoinsCode.AfterPurchase(frame, () => { }));
+                Assert.That(frame.Modal.Q("CodePage")?.Q("CoinsRecoveryCode"), Is.Not.Null, "coins were bought: the code kept here");
                 Popup("NOTHING IS SAVED NOW", () => lobby.Dialogs.Notice(Said("NOT_COPIED_TITLE"), Said("NOT_COPIED_TEXT")));
+                api = new ServerApi(new ClosedHttp(), services.Clock, services.Files, null, services.Log) { Cloud = new KeyedPhone() };
+                Services.Register(api);
+                api.SetCfg(Cfg(new GDict()));
+                api.FetchMe();
+                Assert.That(api.Closed && !api.AccountBlocked, Is.True, "this phone's coins are on another one");
+                Popup("COINS, moved to another phone", () => CoinsPage.Open(frame));
+                Assert.That(frame.Modal.Q("CoinsRecovery"), Is.Null, "its code is used up: none to write down");
+                api = new ServerApi(new DeadHttp(), services.Clock, services.Files, null, services.Log) { Cloud = new KeyedPhone() };
+                Services.Register(api);
+                api.SetCfg(Cfg(new GDict()));
+                foreach (string what in new[] { "buy", "withdraw", "paid" })
+                    Money("ARE YOU 18 OR OLDER, " + what, () => CoinsAdult.Ask(frame, what, () => { }, () => { }));
+                Money("ARE YOU 18 OR OLDER, no answer", () => frame.Modal.Q<UiButton>("AdultYes").EmitPressed());
+                Assert.That(MoneyOff || frame.Modal.Q<Label>("AdultNote").text == CoinsTexts.ADULT_NOT_SENT, Is.True, "YES did not reach the server");
 
                 // lobby_lan.gd: the window's steps, for the host and for the one who joins
                 services.Game.Profile["name"] = WIDE;
@@ -415,7 +473,10 @@ namespace WolfArena.UI.Tests
             try
             {
                 Services.Register<ISceneFlow>(new FakeSceneFlow());
-                Services.Register(new ServerApi(new NoHttp(), services.Clock, services.Files, null, services.Log));
+                var api = new ServerApi(new NoHttp(), services.Clock, services.Files, null, services.Log);
+                api.SetCfg(Cfg(new GDict()));
+                Services.Register(api);
+                CoinsPage.PaidCustomShown = () => !MoneyOff;
                 HowToPlay.Notices = Notices;
                 foreach (bool inMatch in new[] { true, false })
                 {
@@ -462,6 +523,7 @@ namespace WolfArena.UI.Tests
                     // DELETE MY DATA of a player with the fullest wallets whose recovery code is still kept on this phone: all it can say
                     var phone = new KeyedPhone();
                     var rich = new ServerApi(new RichHttp(), services.Clock, services.Files, null, services.Log) { Cloud = phone };
+                    rich.SetCfg(Cfg(new GDict()));
                     Services.Register(rich);
                     Services.Register(new Cloud(null, services.Clock, services.Files, services.Game, null, services.Log) { MyId = phone.MyId });
                     rich.FetchMe();
@@ -469,8 +531,20 @@ namespace WolfArena.UI.Tests
                     Page("SETTINGS delete, all full", window, look, () =>
                     {
                         SettingsAccount.AskDelete(p);
-                        Assert.That(p.Q<Label>("DeleteMoney").text, Does.Contain("999999999 coins and 999999999 diamonds"));
+                        Assert.That(p.Q<Label>("DeleteMoney").text, Does.Contain(MoneyOff ? "1999999998 coins" : "999999999 coins and 999999999 diamonds"));
                         Assert.That(p.Q("SaveRecovery"), Is.Not.Null, "SAVE RECOVERY CODE");
+                        return p;
+                    });
+                    // .. and of one whose coins went to another phone: the same code is used up
+                    var moved = new ServerApi(new ClosedHttp(), services.Clock, services.Files, null, services.Log) { Cloud = phone };
+                    moved.SetCfg(Cfg(new GDict()));
+                    Services.Register(moved);
+                    moved.FetchMe();
+                    Page("SETTINGS delete, moved to another phone", window, look, () =>
+                    {
+                        SettingsAccount.AskDelete(p);
+                        Assert.That(p.Q<Label>("DeleteMoney").text, Is.EqualTo(DeleteMoneyNote.MONEY_MOVED));
+                        Assert.That(p.Q("SaveRecovery"), Is.Null, "no code to save");
                         return p;
                     });
                     var rows = new List<object>();
@@ -486,6 +560,7 @@ namespace WolfArena.UI.Tests
             }
             finally
             {
+                CoinsPage.PaidCustomShown = null;
                 HowToPlay.Notices = null;
                 ReportHooks.ResetForTests();
                 LobbyHooks.ResetForTests();
@@ -637,6 +712,15 @@ namespace WolfArena.UI.Tests
                 At("GROUP INVITE sent", () => social.Team.AskFriend(a, WIDE));
                 At("GROUP INVITE", () => social.Group.ShowGroupInvite(NAME));
                 At("GROUP CODE", () => social.Group.OpenPad());
+                At("GROUP CODE, nobody answers", () =>
+                {
+                    kit.Env.Clip = "4815162342";
+                    social.Group.PadKey("PASTE");
+                    dialogs.Modal.Q<UiButton>("CodeKeyGo").EmitPressed();
+                    kit.Link.CodeQuietNow = true;
+                    social.Process(0.016);
+                });
+                kit.Link.CancelGroupCode();
                 At("TEAM", () => social.Team.OpenPanel());
                 At("TEAM LEAVE", () => social.Team.AskLeave());
                 At("TEAMS", () => social.Team.OpenTeams());
@@ -667,6 +751,13 @@ namespace WolfArena.UI.Tests
                         Slide();
                     });
                     At("TEAMS " + who, () => social.Team.OpenTeams());
+                    kit.Link.SetGroup("g8" + who, (c, who), (kit.Link.MyId, who), (a, who));
+                    ((GDict)kit.Link.MemberList[0])["away"] = ((GDict)kit.Link.MemberList[2])["away"] = true;
+                    At("TEAM, two are away " + who, () =>
+                    {
+                        social.Team.OpenPanel();
+                        Slide();
+                    });
                     kit.Link.SetGroup("");
                     dialogs.CloseModal();
                     foreach (var (text, line) in new[]
@@ -849,7 +940,7 @@ namespace WolfArena.UI.Tests
             Services.Register<IAudio>(new FakeAudio());
             UiKit.MarginsForTest = new Vector2(-1f, -1f);
             var link = new FakeRoomsLink();
-            var server = new FakeRoomsServer();
+            var server = new FakeRoomsServer { PaidOn = !MoneyOff };
             var screen = new RoomsScreen(link, server, new RoomsEnv { Ticks = () => 5_000_000, PlayerName = () => WIDE });
             try
             {
@@ -860,6 +951,10 @@ namespace WolfArena.UI.Tests
                     open();
                     return screen;
                 });
+                void Paid(string page, Action open)             // (a page of the paid rooms)
+                {
+                    if (!MoneyOff) At(page, open);
+                }
                 void Tap(string button) => screen.Q<UiButton>(button).EmitPressed();
                 string RoundsStep() => screen.Q<UiButton>("Rule_rounds").text;
                 GDict all = RoomRules.Classic(4);
@@ -884,26 +979,26 @@ namespace WolfArena.UI.Tests
                         ["total"] = 8L, ["pw"] = true, ["rules"] = RoomRules.Text(all), ["created"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                     },
                 };
-                At("PAID CUSTOM", () =>
+                Paid("PAID CUSTOM", () =>
                 {
                     screen.Flow.RoomsPaid = true;
                     screen.Open("rooms");
                 });
-                At("PAID CUSTOM, VIEW DETAILS", () => Tap("PaidDetails_483920"));
-                screen.Back();
-                At("PAID CUSTOM closed", () =>
+                Paid("PAID CUSTOM, VIEW DETAILS", () => Tap("PaidDetails_483920"));
+                if (!MoneyOff) screen.Back();
+                Paid("PAID CUSTOM closed", () =>
                 {
                     server.Closed = LONG;
                     screen.Tick();
                 });
                 server.Closed = "";
-                At("PAID CUSTOM empty", () =>
+                Paid("PAID CUSTOM empty", () =>
                 {
                     server.Open = new List<object>();
                     screen.Tick();
                 });
                 screen.Flow.RoomsPaid = false;
-                foreach (bool paid in new[] { false, true })
+                foreach (bool paid in MoneyOff ? new[] { false } : new[] { false, true })
                 {
                     string kind = paid ? " paid" : "";
                     At("CREATE ROOM" + kind, () => screen.Flow.CreatePage(paid));
@@ -929,6 +1024,24 @@ namespace WolfArena.UI.Tests
                 link.InRoomNow = false;
                 link.JoinState = "wrong";
                 At("ROOM, the join ended", () => screen.Open("room"));
+                link.JoinState = "asking";
+                link.Quiet = true;
+                At("ROOM, nobody answers the join", () => screen.Open("room"));
+                link.JoinState = "in";
+                link.InRoomNow = true;
+                GDict Seat(string id, long team, long slot, bool host, bool away) => new GDict
+                {
+                    ["id"] = id, ["name"] = WIDE, ["team"] = team, ["slot"] = slot, ["leader"] = host, ["me"] = id == link.MyId, ["away"] = away,
+                    ["lk"] = new List<object> { "", "", 99L },
+                };
+                link.MembersNow = new List<GDict> { Seat("h7", 0L, 0L, true, true), Seat(link.MyId, 1L, 0L, false, false), Seat("p3", 1L, 1L, false, true) };
+                At("ROOM of a player, its host is away", () => screen.Open("room"));
+                link.RoomCode = "654321";
+                link.Leader = true;
+                link.MembersNow = new List<GDict> { Seat(link.MyId, 0L, 0L, true, false), Seat("p2", 1L, 0L, false, true) };
+                At("ROOM of its host, a player is away", () => screen.Open("room"));
+                At("ROOM, START without a player who is away", () => Tap("RoomStart"));
+                Assert.That(screen.PopupOpen, Is.True, "it asks first");
             }
             finally
             {

@@ -252,6 +252,7 @@ namespace WolfArena.Game.World
             // sun never reaches keep some direction in their shading, so container ribs and crate edges still read on
             // the shaded sides.
             Fill = MakeLight("Fill", style.FillDegrees, style.FillColor, style.FillEnergy, false, false);
+            WorldShort.SetFill(Fill);
             MapLook.SetFillSpecular(style.FillSpecular);     // [sp-lineup] kept for when the map's look draws again after the lobby's
         }
 
@@ -306,9 +307,13 @@ namespace WolfArena.Game.World
         /// The look follows the level too (MapLook.SetLevel): arena.gd's apply_graphics turns the sun's shadows on from
         /// MEDIUM up (Godot then draws the sun in a pass of its own) and the glow off on LOW (its 3D buffer clips at 1.0). On
         /// LOW, without that pass, the sun and the sky's light have the strengths the map's row has for it (MapStyle SunLow, SkyLow).
+        /// The fill light is off where a short program draws the level: it has that light as a number (WorldShort.SetFill), and a
+        /// second lamp would only be sorted and handed to every object for nothing.
         public void ApplyQuality(int g)
         {
             MapLook.SetLevel(g);
+            if (Fill != null)
+                Fill.enabled = !WorldShort.Draws(g);
             if (Sun != null)
             {
                 Sun.intensity = style.SunEnergy * (MapLook.SunHasItsOwnPass(g) ? 1f : style.SunLow);

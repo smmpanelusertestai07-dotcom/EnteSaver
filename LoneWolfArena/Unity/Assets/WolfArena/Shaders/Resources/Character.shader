@@ -66,7 +66,7 @@ Shader "WolfArena/Character"
             half _RimTint;
             float _Grow;
             half4 _Edge;
-            float4 _EdgeShape;
+            half4 _EdgeShape;
             half _EmissionEnergy;
             half _Cutoff;
         CBUFFER_END
@@ -114,8 +114,8 @@ Shader "WolfArena/Character"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            // the lobby stage's light (WorldStage.hlsl), on while its look draws (StageLight)
-            #pragma multi_compile_fragment _ _WORLD_STAGE
+            // whose light, as the map's (WorldMap.shader)
+            #pragma multi_compile _ _WORLD_STAGE _WORLD_LOW _WORLD_MEDIUM
             // [sp-lineup] the lobby's key light casts its shadow from MEDIUM up (lobby.gd _apply_quality; URP draws it
             // once the level's pipeline asset has additional-light shadows: the integrator's)
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
@@ -139,6 +139,7 @@ Shader "WolfArena/Character"
                 float3 positionWS : TEXCOORD1;
                 half3 normalWS : TEXCOORD2;
                 half4 tangentWS : TEXCOORD3;
+                WORLD_SHORT_PLACES(4, 5, 6, 7)
             };
 
             Varyings Vert(Attributes input)
@@ -151,6 +152,7 @@ Shader "WolfArena/Character"
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.normalWS = normal.normalWS;
                 output.tangentWS = half4(normal.tangentWS, input.tangentOS.w * GetOddNegativeScale());
+                WORLD_SHORT_PLACES_OUT(output)
                 return output;
             }
 
@@ -164,12 +166,20 @@ Shader "WolfArena/Character"
             // of it on the shoulders and the head than under the arms, more and broader with the distance.
             half CharacterEdge(half3 normalWS, float3 positionWS)
             {
+#if defined(WORLD_SHORT)
+                // the same without a power: the rim's exponent goes from 3 near to 1.2 far (WorldShort.EdgeRim, its twin)
+                half farther = saturate(WorldMetres * _EdgeShape.w - _EdgeShape.z * _EdgeShape.w);
+                half e = half(1.0) - saturate(dot(normalWS, WorldToCamera) / WorldMetres);
+                return e * lerp(e * e, half(0.62) + half(0.38) * e, farther) * lerp(_EdgeShape.x, _EdgeShape.y, farther)
+                    * (half(0.7) + half(0.3) * normalWS.y);
+#else
                 float3 toView = _WorldSpaceCameraPos - positionWS;
                 float d = length(toView);
                 half away = (half)saturate((d - _EdgeShape.z) * _EdgeShape.w);
                 half facing = (half)saturate(dot((float3)normalWS, toView / d));
                 half rim = pow(max(1.0h - facing, 0.001h), lerp(3.0h, 1.2h, away));
                 return rim * (half)lerp(_EdgeShape.x, _EdgeShape.y, away) * (0.7h + 0.3h * normalWS.y);
+#endif
             }
 
             half4 Frag(Varyings input, FRONT_FACE_TYPE frontFace : FRONT_FACE_SEMANTIC) : SV_Target
@@ -188,14 +198,27 @@ Shader "WolfArena/Character"
                 {
                     // Godot: normalize(mix(NORMAL, the mapped normal, normal_map_depth))
                     half3 tangentNormal = UnpackNormal(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, input.uv));
+#if defined(WORLD_SHORT)
+                    normalWS = WorldShortRelief(normalWS, input.tangentWS, tangentNormal, _BumpScale);
+#else
                     half3 tangentWS = normalize(input.tangentWS.xyz);
                     half3 bitangentWS = input.tangentWS.w * cross(normalWS, tangentWS);
                     half3 mapped = TransformTangentToWorld(tangentNormal, half3x3(tangentWS, bitangentWS, normalWS));
                     normalWS = normalize(lerp(normalWS, mapped, _BumpScale));
+#endif
                 }
                 // a two-sided surface is lit on the side it is seen from (Godot flips the back face's normal)
                 normalWS = IS_FRONT_VFACE(frontFace, normalWS, -normalWS);
 
+#if defined(WORLD_SHORT)
+                WORLD_SHORT_PLACES_IN(input, 1.0, 1.0)
+                half cover = 0.0;                  // (the edge light's, which the sun does not shine through)
+                UNITY_BRANCH
+                if (_Edge.a > 0.0)
+                    cover = CharacterEdge(smoothWS, input.positionWS);
+                WorldSunSeen *= half(1.0) - cover;
+#else
+                // (the short programs leave the rim out: a weak white line a pixel wide)
                 half3 rimFactor = 0.0h;
                 if (_Rim > 0.0h)
                 {
@@ -205,13 +228,14 @@ Shader "WolfArena/Character"
                     rimFactor = (half3)(rimLight * _Rim * PI) * lerp((half3)1.0h, albedo.rgb, _RimTint)
                         * albedo.rgb * (1.0h - metallic);
                 }
+#endif
 #if defined(_WORLD_STAGE)
                 WorldStageRim = rimFactor;       // (the stage's lamps add it with their own light)
 #endif
                 half3 sunLight;
                 half3 baseLight = WorldLit(albedo.rgb, 1.0h, metallic, _Specular, roughness, normalWS, input.positionWS,
                     1.0h, 1.0h, sunLight);
-#if !defined(_WORLD_STAGE)
+#if !defined(_WORLD_STAGE) && !defined(WORLD_SHORT)
                 if (_Rim > 0.0h)
                 {
                     // [sp-lineup] each rim goes with its light's pass: with a light of a pass of its own (WorldLit's
@@ -240,6 +264,9 @@ Shader "WolfArena/Character"
                     half3 glow = WorldTexelSrgb(SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, input.uv).rgb) * _EmissionEnergy;
                     baseLight += WorldSrgbToLinear(glow);
                 }
+#if defined(WORLD_SHORT)
+                return half4(WorldShortOut(lerp(baseLight, _Edge.rgb, cover), sunLight, WorldHaze), 1.0h);
+#else
                 UNITY_BRANCH
                 if (_Edge.a > 0.0h)
                 {
@@ -248,6 +275,7 @@ Shader "WolfArena/Character"
                     sunLight *= 1.0h - cover;
                 }
                 return half4(WorldOutputLit(baseLight, sunLight, input.positionWS), 1.0h);
+#endif
             }
             ENDHLSL
         }

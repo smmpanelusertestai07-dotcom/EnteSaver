@@ -3,6 +3,10 @@
 // are drawn as one fraction each, fitted to the long way and held to it in numbers (WorldShortTests).
 //  - The last step (Glow.shader's Finish): the tone, the contrast and the way back to linear light of the finished 3D picture.
 //  - The interface laid over it (UiComposite.shader, UiCompositor): the way back to linear light of its colours.
+//  - The match's own surfaces on LOW and MEDIUM (the world shaders' variants _WORLD_LOW and _WORLD_MEDIUM: WorldLighting.hlsl
+//    WorldShortLit, WorldLook.hlsl WorldShortOut): a program for each level, with the light that level shows. What they leave out: the
+//    sun's highlight, the fighters' weak white rim, the lamps (these levels have none: ArenaLookRules.Lamps). The fill light is two
+//    numbers there, and the light itself off (MapBuilder.ApplyQuality).
 // ONE SWITCH: On. False, and all of it is drawn the long way, as before.
 using UnityEngine;
 
@@ -12,6 +16,26 @@ namespace WolfArena.Game.World
     {
         /// The switch: false draws everything the long way (the picture the short way is measured against).
         public static bool On = true;
+
+        // ---- the levels' own programs
+        /// The world shaders' variants, by graphics level. StageLight.Follow turns one on for each camera; a level beyond has none.
+        public static readonly string[] KEYWORDS = { "_WORLD_LOW", "_WORLD_MEDIUM" };
+
+        /// Whether a map is drawn with a short program at a graphics level.
+        public static bool Draws(int level) => On && level >= 0 && level < KEYWORDS.Length;
+
+        /// The fill light as the short programs have it: xyz the way towards it; rgb its colour x strength, as URP hands it on.
+        public static readonly int FillDirId = Shader.PropertyToID("_WorldFillDir");
+        public static readonly int FillLightId = Shader.PropertyToID("_WorldFillLight");
+
+        /// The map's fill light (MapBuilder.BuildEnvironment), as numbers.
+        internal static void SetFill(Light fill)
+        {
+            Vector3 to = -fill.transform.forward;
+            Shader.SetGlobalVector(FillDirId, new Vector4(to.x, to.y, to.z, 0f));
+            Color c = fill.color.linear * fill.intensity;
+            Shader.SetGlobalVector(FillLightId, new Vector4(c.r, c.g, c.b, 0f));
+        }
 
         // ---- the last step: WorldPost (WorldLook.hlsl) without its saturation, as (a e^2 + b e + c) / (d e^2 + f e + 1) of the 3D
         // buffer's value e. One set of numbers for each look: a white point, a contrast and a brightness of its own.
@@ -45,6 +69,20 @@ namespace WolfArena.Game.World
         }
 
         static float Curve(float e, Vector4 n, float f) => (e * (e * n.x + n.y) + n.z) / (e * (e * n.w + f) + 1f);
+
+        /// WorldLook.hlsl WorldShortEncode: a linear colour as a value of the 3D buffer (MapLook.Encode).
+        public static Vector3 Encode(Vector3 linear) => new Vector3(Enc(linear.x), Enc(linear.y), Enc(linear.z));
+
+        static float Enc(float x)
+        {
+            x = Mathf.Max(x, 0f);
+            float s = Mathf.Sqrt(x);
+            return Mathf.Max((x * 3.33885f + s * 1.42982f - 0.041466f) / (x * 0.215418f + s * 3.51005f + 1f), 0f);
+        }
+
+        /// Character.shader CharacterEdge of a short program: how much of the edge light a surface has that is `e` from facing the
+        /// camera (0 it does, 1 its very edge), `away` 0 near .. 1 far: pow(e, lerp(3, 1.2, away)).
+        public static float EdgeRim(float e, float away) => e * Mathf.Lerp(e * e, 0.62f + 0.38f * e, away);
 
         /// ShortCurve.hlsl WorldShortLinear: an sRGB number as linear light.
         public static float Linear(float c) =>
