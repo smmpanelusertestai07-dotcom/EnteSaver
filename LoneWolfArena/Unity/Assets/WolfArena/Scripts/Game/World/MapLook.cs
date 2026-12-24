@@ -203,9 +203,12 @@ namespace WolfArena.Game.World
         /// for the encoding, the tone map and the encoding again (exposure 1, white 6).
         public static Vector3 LowDisplay(Vector3 linear)
         {
-            var c = new Vector3(Contrast(LowTone(linear.x)), Contrast(LowTone(linear.y)), Contrast(LowTone(linear.z)));
-            float mean = (c.x + c.y + c.z) * (1f / 3f);
-            return new Vector3(Saturate(mean, c.x), Saturate(mean, c.y), Saturate(mean, c.z));
+            // (the contrast and the saturation in one step: Contrast and Saturate, multiplied out)
+            float saturation = ADJUSTMENT_SATURATION;
+            var c = new Vector3(LowTone(linear.x), LowTone(linear.y), LowTone(linear.z));
+            float grey = (c.x + c.y + c.z) * (ADJUSTMENT_CONTRAST * (1f - saturation) / 3f) + (0.5f - 0.5f * ADJUSTMENT_CONTRAST);
+            c = c * (ADJUSTMENT_CONTRAST * saturation) + Vector3.one * grey;
+            return new Vector3(Mathf.Clamp01(c.x), Mathf.Clamp01(c.y), Mathf.Clamp01(c.z));
         }
 
         static float LowTone(float v)

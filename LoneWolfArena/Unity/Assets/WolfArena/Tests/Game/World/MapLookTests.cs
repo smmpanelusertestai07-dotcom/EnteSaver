@@ -156,9 +156,11 @@ namespace WolfArena.Game.Tests.World
             string look = System.IO.File.ReadAllText("Assets/WolfArena/Shaders/WorldLook.hlsl");
             foreach (string line in new[]
             {
-                "half3 c = max(s * (0.56829h * s + 1.49097h) - 0.07398h, 0.0h) / (s * (0.94658h * s + 0.43932h) + 1.0h);",
-                "return c * (c * (c * (c * (c * 0.75071h - 1.77757h) + 1.76922h) + 0.19499h) + 0.06643h);",
-                "return s * (s * (s * 74.882h + 20.5001h) - 0.0527h) / (s * (s * 84.3097h + 9.7737h) + 1.0h);",
+                "half3 c = max(s * (half(0.56829) * s + half(1.49097)) - half(0.07398), half(0.0)) / (s * (half(0.94658) * s + half(0.43932)) + half(1.0));",
+                "half grey = (c.r + c.g + c.b) * (contrast * (half(1.0) - saturation) * half(0.333333)) + (half(0.5) - half(0.5) * contrast);",
+                "c = saturate(c * (contrast * saturation) + grey);",
+                "return c * (c * (c * (c * (c * half(0.75071) - half(1.77757)) + half(1.76922)) + half(0.19499)) + half(0.06643));",
+                "return s * (s * (s * half(74.882) + half(20.5001)) - half(0.0527)) / (s * (s * half(84.3097) + half(9.7737)) + half(1.0));",
             })
                 Assert.That(look, Does.Contain(line));
         }

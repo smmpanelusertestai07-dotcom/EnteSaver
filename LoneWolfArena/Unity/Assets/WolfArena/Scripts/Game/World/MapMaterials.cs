@@ -93,12 +93,15 @@ namespace WolfArena.Game.World
 
         /// The Unity material of a key (one per key, made on first use, as map_kit.gd mat()). sunLit false: the
         /// material of a wall renderer the sun and the fill light leave out (the Godot game's walls: MapStyle.WallsLit).
-        public Material Get(string key, bool sunLit = true)
+        /// fillLit false: the one of a renderer that the fill light alone leaves out, by its culling mask (every wall:
+        /// MapBuilder.BuildEnvironment). The short programs have that light as a number, for which there is no mask; so what lies on
+        /// a wall and elsewhere has two materials.
+        public Material Get(string key, bool sunLit = true, bool fillLit = true)
         {
-            string id = sunLit ? key : key + "#walls";
+            string id = !sunLit ? key + "#walls" : !fillLit ? key + "#nofill" : key;
             if (made.TryGetValue(id, out Material m))
                 return m;
-            m = Create(Def(key), sunLit);
+            m = Create(Def(key), sunLit, sunLit && fillLit);
             made[id] = m;
             return m;
         }
@@ -119,7 +122,7 @@ namespace WolfArena.Game.World
             made.Clear();
         }
 
-        Material Create(MapMaterialDef d, bool sunLit)
+        Material Create(MapMaterialDef d, bool sunLit, bool fillLit)
         {
             if (d.Class == "ShaderMaterial")
             {
@@ -135,17 +138,17 @@ namespace WolfArena.Game.World
                     return b;
                 }
                 if (d.Shader == "container")
-                    return ContainerMaterial(d, sunLit);
+                    return ContainerMaterial(d, sunLit, fillLit);
                 throw new NotSupportedException("WolfArena: no world shader for the ShaderMaterial " + d.Key + " ("
                     + d.Shader + ")");
             }
-            return Standard(d, Tex(d.AlbedoTexture), Tex(d.NormalTexture), sunLit);
+            return Standard(d, Tex(d.AlbedoTexture), Tex(d.NormalTexture), sunLit, fillLit);
         }
 
         /// A StandardMaterial3D's Unity material (the WorldMap shader) from its Godot values and its textures, null for
         /// none. MapMaterials makes the map's keys with it, Effects the bullet holes' material (effects.gd
         /// _hole_material, whose texture is drawn in code).
-        public static Material Standard(MapMaterialDef d, Texture2D albedo, Texture2D normal, bool sunLit = true)
+        public static Material Standard(MapMaterialDef d, Texture2D albedo, Texture2D normal, bool sunLit = true, bool fillLit = true)
         {
             if (mapShader == null)
                 mapShader = LoadShader(MapShader);
@@ -183,6 +186,7 @@ namespace WolfArena.Game.World
             m.SetFloat("_Slanted", d.Slanted ? 1f : 0f);
             m.SetFloat("_ReceiveShadows", d.DisableReceiveShadows ? 0f : 1f);
             m.SetFloat("_SunLit", sunLit ? 1f : 0f);
+            m.SetFloat("_FillLit", fillLit ? 1f : 0f);
             SetCutOut(m, d.Transparency == 2, d.AlphaScissor);
             m.SetFloat("_Cull", (float)(d.CullMode == 2 ? CullMode.Off : d.CullMode == 1 ? CullMode.Front : CullMode.Back));
             bool blend = d.Transparency == 1;
@@ -223,7 +227,7 @@ namespace WolfArena.Game.World
         /// source_color tint as stored (sRGB: the Compatibility renderer), so _Tint holds those values as they are
         /// (SetVector: SetColor would make them linear); the texture's uv_scale / uv_offset go to _BaseMap's scale and
         /// offset as WorldMap's uv1 (V up: the V offset becomes 1 - offset - scale).
-        Material ContainerMaterial(MapMaterialDef d, bool sunLit)
+        Material ContainerMaterial(MapMaterialDef d, bool sunLit, bool fillLit)
         {
             if (containerShader == null)
                 containerShader = LoadShader(ContainerShader);
@@ -241,6 +245,7 @@ namespace WolfArena.Game.World
             m.SetFloat("_Rib", d.Rib);
             m.SetFloat("_OpenInside", d.OpenInside ? 1f : 0f);
             m.SetFloat("_SunLit", sunLit ? 1f : 0f);
+            m.SetFloat("_FillLit", fillLit ? 1f : 0f);
             return m;
         }
 
