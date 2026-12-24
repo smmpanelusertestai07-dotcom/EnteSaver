@@ -1264,7 +1264,8 @@ namespace WolfArena.Game
                 NearMiss(me, rayOrigin, baseDir, tally);
             AfterShot(w, ref tally);
             Drawn?.OnFire();                // model.on_fire(): the gun's kick
-            Effects.MuzzleFlash(this, muzzle, AimForward(), d.Pellets > 1);
+            if (!(this is Player self && self.IsScoped()))      // (through a scope one looks past the muzzle: no fire in the picture's middle)
+                Effects.MuzzleFlash(this, muzzle, AimForward(), Effects.FlashOf(d.Class), Drawn, !IsPlayerSelf);
             if (IsPlayerSelf)
                 Play(d.Sound, -1.0, d.Pitch * rng.RandfRange(0.96, 1.04));
             else

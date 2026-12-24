@@ -95,6 +95,29 @@ namespace WolfArena.Game.Tests
             return p.PerformShot(from, dir);
         }
 
+        [Test]
+        public void AShotShowsItsFlash_ButNotThroughAScope()
+        {
+            Player p = arena.Player;
+            int Flashes()
+            {
+                int n = 0;
+                foreach (Transform t in Effects.Scene(p).transform)
+                    n += t.name == "MuzzleFlash" && t.gameObject.activeSelf ? 1 : 0;
+                return n;
+            }
+            p.HoldFire = false;
+            p.SetLoadout("sniper");
+            p.ToggleAds();
+            Assert.That(p.IsScoped(), Is.True);
+            Assert.That(ShootAt(p.EyePosition() + Vector3.up * 6f), Is.True, "through the scope");      // (up: past the bot)
+            Assert.That(Flashes(), Is.EqualTo(0), "no fire in the picture's middle");
+            p.ToggleAds();
+            Assert.That(p.IsScoped(), Is.False);
+            Assert.That(ShootAt(p.EyePosition() + Vector3.up * 6f), Is.True, "from the hip");
+            Assert.That(Flashes(), Is.EqualTo(1));
+        }
+
         // The zone of `f` whose key is `key`.
         static HitZone Zone(FighterBase f, string key)
         {
