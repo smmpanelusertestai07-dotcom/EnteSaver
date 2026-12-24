@@ -35,8 +35,8 @@ export function fakeTrailer({ early = true, codec = 'avc1', width = 1280, height
 }
 
 // An invented final text for legal/privacy.txt or terms.txt (the repository may still have the short
-// note from before the launch, which cannot go live).
-export const FINAL = (name) => `status: final 2026-12-26\ntitle: ${name}\n\n# Who we are\nThis is the text of {studio} for {name}, {domain}.`;
+// note from before the launch, which cannot go live). The help sends to its part Delete my account.
+export const FINAL = (name) => `status: final 2026-12-26\ntitle: ${name}\n\n# Who we are\nThis is the text of {studio} for {name}, {domain}.\n\n# Delete my account\nWrite to {mail}.`;
 
 // brand.json as it will be when nothing is missing, with names nobody uses. o: what differs.
 export function finished(o = {}, apk = null) {

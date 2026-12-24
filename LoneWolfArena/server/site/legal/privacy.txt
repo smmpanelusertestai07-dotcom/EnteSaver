@@ -10,6 +10,11 @@ We count, for each day, how many people came through one of our short links, how
 
 The pages and the file are delivered by Cloudflare. Its servers see the network address of your phone, as every web server does. We do not keep it.
 
+# Delete my account
+Write to {mail} with your player ID and something that shows it is yours. We delete the account within 7 days.
+
+Some records stay, for fairness and our books: the full text names them.
+
 # When you write to us
 We use what you write to answer you. A computer assistant (AI) helps us to read and answer mail.
 

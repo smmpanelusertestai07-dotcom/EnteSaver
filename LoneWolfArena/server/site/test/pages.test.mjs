@@ -284,7 +284,12 @@ test('/support: how to reach us, who answers complaints and how fast, and the pl
   const page = html(made(), '/support');
   const text = textOf(page);
   assert.match(text, /Our grievance officer is Asha Example: support@kelpvarn\.example/);
-  for (const t of ['24 hours', '7 days', '36 hours', '2 hours', 'spam folder', 'Auto Blocker', 'we show you the button OPEN IN CHROME', 'There is no version for iPhone']) assert.ok(text.includes(t), t);
+  for (const t of ['24 hours', '7 days', 'these go before everything else', 'spam folder', 'Auto Blocker', 'we show you the button OPEN IN CHROME', 'There is no version for iPhone']) assert.ok(text.includes(t), t);
+  assert.doesNotMatch(text, /36 hours|2 hours/, 'no hour is promised that nobody measures');
+  assert.match(text, /My child plays\. What can I do\? The game is for players from 16\./);
+  // where the help sends for what stays: the Privacy page has that part, with that address
+  assert.match(page, /<a href="\/privacy#delete-my-account">/);
+  assert.match(html(made(), '/privacy'), /<h2 id="delete-my-account">Delete my account<\/h2>/);
   assert.match(read('pages/help.mjs'), /\/\/ THE FORM WITHOUT LOGIN comes here in a later step[^\n]*\n[^\n]*\nconst LATER_FORM = '';/);
   assert.match(read('pages/help.mjs'), /\$\{LATER_FORM\}<h3>Complaints<\/h3>/, 'between the ways to reach us and the complaints');
   // Cloudflare must not put a script in the place of an address
