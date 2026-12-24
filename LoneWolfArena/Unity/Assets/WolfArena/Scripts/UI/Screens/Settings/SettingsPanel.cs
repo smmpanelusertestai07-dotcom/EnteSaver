@@ -98,8 +98,12 @@ namespace WolfArena.UI
             Array.AsReadOnly(new[] { "chat", "friend_chat", "show_career", "challenges_from", "friend_requests", "paid_invites", "vibration", "direct_connect" }),
             Array.AsReadOnly(new string[0]),
             Array.AsReadOnly(new string[0]),
-            Array.AsReadOnly(new[] { "vibrate_footsteps", "vibrate_damage", "vibrate_shooting" }),
-            Array.AsReadOnly(new[] { "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges" }),
+            Array.AsReadOnly(new[] { "vibrate_footsteps", "vibrate_enemy_shots", "vibrate_damage", "vibrate_shooting" }),
+            Array.AsReadOnly(new[]
+            {
+                "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges",
+                "team_names", "kill_feed_full", "scoreboard_hold",
+            }),
         });
 
         /// <summary>"The pages with the preview picture on the left (SENSITIVITY, CONTROLS, INFORMATION)."</summary>
@@ -138,9 +142,13 @@ namespace WolfArena.UI
         public static readonly ReadOnlyCollection<(string title, string key, string note)> VIBRATION_ROWS = Array.AsReadOnly(new[]
         {
             ("Enemy footsteps", "vibrate_footsteps", "A light buzz with each step of an enemy running close by"),
+            ("Enemy gun shots", "vibrate_enemy_shots", "A light buzz when an enemy fires within 60 m"),
             ("Taking damage", "vibrate_damage", "A buzz when you are hit"),
             ("Shooting", "vibrate_shooting", "A buzz with each shotgun or sniper shot, and on a kill"),
         });
+
+        /// <summary>The first rows of VIBRATION_ROWS, under ENEMIES; the rest stand under YOU.</summary>
+        const int VIBRATION_OF_ENEMIES = 2;
 
         /// <summary>"The choices of the settings aim_precision and left_fire, by value, with aim precision's notes."</summary>
         public static readonly ReadOnlyCollection<string> PRECISION_NAMES = Array.AsReadOnly(new[] { "ASSIST", "SCOPE MANUAL", "MANUAL" });
@@ -1080,7 +1088,25 @@ namespace WolfArena.UI
                     note += " (" + string.Join(", ", GunsWithSight("2x")) + ")";
                 SensRow(r.title, r.key, note);
             }
+            var with = LobbyHooks.Online;       // (in a room or a search, or in a team another player leads, it cannot start)
+            if (parent is Lobby lobby && (with == null || !with.InRoom() && !with.IsMember() && string.IsNullOrEmpty(with.SearchKind())))
+            {
+                var go = UiKit.Button("TRAINING", 18, "light", new Vector2(170f, 52f));
+                go.name = "TryTraining";
+                go.Pressed += () => Train(lobby);
+                body.AddChild(Plate("Try them at once", go, "The Training Ground against the bot, with these numbers"));
+            }
             hint.text = SENSITIVITY_HINT;
+        }
+
+        /// <summary>TRAINING on SENSITIVITY: the numbers are saved and the lobby starts the Training Ground, as its START does with
+        /// that mode for one player.</summary>
+        void Train(Lobby lobby)
+        {
+            Close();
+            Game.Mode = "training";
+            Game.TeamSize = 1;
+            lobby.PressStart();
         }
 
         /// <summary>
@@ -1306,6 +1332,24 @@ namespace WolfArena.UI
                 "Marks round the crosshair point to shooters off screen within 60 m; fainter further away", "No marks for gunshots off screen");
             InfoProw("kill_badges", "Kill streak badges", "top",
                 "An elimination badge with your name, DOUBLE and TRIPLE for a streak", "No elimination badge");
+            body.AddChild(UiKit.Spacer(2));
+            body.AddChild(UiKit.Section("MESSAGES"));
+            ChoiceProw("team_names", "Team-mate names", "center", new[] { "HIDE", "SHOW" }, true,
+                "Their names stand over your team-mates in DUO and SQUAD", "No names over team-mates; a knocked one keeps his marker");
+            ChoiceProw("kill_feed_full", "Kill messages", "feed", new[] { "FULL", "SHORT" }, false,
+                "Who, how, whom and with which gun", "Only the two names; red for a headshot");
+            ChoiceProw("scoreboard_hold", "Scoreboard", "score", new[] { "TAP", "HOLD" }, true,
+                "It stands while you hold the score at the top", "Tap the score at the top to open and close it");
+        }
+
+        /// <summary>A row of INFORMATION with two words for its on / off setting; `onLast`: the second word is ON.</summary>
+        void ChoiceProw(string key, string title, string spot, string[] names, bool onLast, string onText, string offText)
+        {
+            Prow(key, title, Toggle(key, names, onLast), () =>
+            {
+                bool on = GV.Truthy(Game.Settings.Get(key));
+                return PreviewInfo.At(spot, names[on == onLast ? 1 : 0], on ? onText : offText);
+            });
         }
 
         /// <summary>_info_prow: "An OFF / ON row of INFORMATION with its picture".</summary>
@@ -1608,12 +1652,15 @@ namespace WolfArena.UI
         void BuildVibration()
         {
             body.AddChild(UiKit.Section("ENEMIES NEARBY"));
-            var r0 = VIBRATION_ROWS[0];
-            body.AddChild(Plate(r0.title, Toggle(r0.key), r0.note));
-            body.AddChild(UiKit.Spacer(2f));
-            body.AddChild(UiKit.Section("YOU"));
-            for (int i = 1; i < VIBRATION_ROWS.Count; i++)
+            for (int i = 0; i < VIBRATION_ROWS.Count; i++)
+            {
+                if (i == VIBRATION_OF_ENEMIES)
+                {
+                    body.AddChild(UiKit.Spacer(2f));
+                    body.AddChild(UiKit.Section("YOU"));
+                }
                 body.AddChild(Plate(VIBRATION_ROWS[i].title, Toggle(VIBRATION_ROWS[i].key), VIBRATION_ROWS[i].note));
+            }
             hint.text = VIBRATION_HINT;
         }
 
@@ -1635,9 +1682,14 @@ namespace WolfArena.UI
         }
 
         /// <summary>_toggle: OFF / ON for a true-or-false setting ("Toggle_&lt;key&gt;"), dark segments.</summary>
-        internal UiBox Toggle(string key)
+        internal UiBox Toggle(string key) => Toggle(key, OFF_ON, true);
+
+        static readonly string[] OFF_ON = { "OFF", "ON" };
+
+        /// <summary>The same with other words; `onLast`: the second one is ON.</summary>
+        UiBox Toggle(string key, string[] names, bool onLast)
         {
-            var t = Choices(new[] { "OFF", "ON" }, GV.Truthy(Game.Settings.Get(key)) ? 1 : 0, v => Apply(key, v == 1));
+            var t = Choices(names, GV.Truthy(Game.Settings.Get(key)) == onLast ? 1 : 0, v => Apply(key, (v == 1) == onLast));
             t.name = "Toggle_" + key;
             DarkSegments(t);
             return t;

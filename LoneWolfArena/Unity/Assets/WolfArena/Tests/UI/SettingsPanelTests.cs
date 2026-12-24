@@ -392,8 +392,13 @@ namespace WolfArena.UI.Tests
                 // INFORMATION's start with damage_numbers, HIT FEEDBACK's one setting a page still shows
                 var expected = t == 8 ? new List<object> { "damage_numbers" } : new List<object>();
                 expected.AddRange(Golden.List(tabKeys[t]));
-                if (t == 8)         // (version 13 of the settings: this game's own row, the first of ENEMIES)
+                if (t == 7)         // (version 13 of the settings: this game's own rows)
+                    expected.Insert(1, "vibrate_enemy_shots");
+                if (t == 8)
+                {
                     expected.Insert(2, "enemy_outline");
+                    expected.AddRange(new[] { "team_names", "kill_feed_full", "scoreboard_hold" });
+                }
                 AssertStrings(SettingsPanel.TAB_KEYS[t], expected, "TAB_KEYS " + t);
             }
             var hitKeys = new List<string>();
@@ -409,7 +414,10 @@ namespace WolfArena.UI.Tests
             AssertStrings(SettingsPanel.MINIMAP_NOTES, c["MINIMAP_NOTES"], "MINIMAP_NOTES");
             AssertStrings(SettingsPanel.JOYSTICK_NAMES, c["JOYSTICK_NAMES"], "JOYSTICK_NAMES");
             AssertStrings(SettingsPanel.JOYSTICK_NOTES, c["JOYSTICK_NOTES"], "JOYSTICK_NOTES");
-            AssertRows(SettingsPanel.VIBRATION_ROWS, c["VIBRATION_ROWS"], "VIBRATION_ROWS");
+            var buzzes = new List<(string title, string key, string note)>(SettingsPanel.VIBRATION_ROWS);
+            Assert.That(buzzes[1].key, Is.EqualTo("vibrate_enemy_shots"), "this game's own row, the second under ENEMIES");
+            buzzes.RemoveAt(1);
+            AssertRows(buzzes, c["VIBRATION_ROWS"], "VIBRATION_ROWS");
             AssertStrings(SettingsPanel.PRECISION_NAMES, Golden.List(c["PRECISION_NAMES"]).ConvertAll(n => (object)Ours((string)n)), "PRECISION_NAMES");
             AssertStrings(SettingsPanel.PRECISION_NOTES, c["PRECISION_NOTES"], "PRECISION_NOTES");
             AssertStrings(SettingsPanel.LEFT_FIRE_NAMES, Golden.List(c["LEFT_FIRE_NAMES"]).ConvertAll(n => (object)Ours((string)n)), "LEFT_FIRE_NAMES");
@@ -453,6 +461,7 @@ namespace WolfArena.UI.Tests
             foreach (string k in defaults.Keys)
                 if (Array.IndexOf(REMOVED_V12, k) < 0)
                     v12Keys.Add(k);
+            v12Keys.AddRange(new[] { "team_names", "kill_feed_full", "scoreboard_hold", "vibrate_enemy_shots" });    // (this game's own: v13)
             Assert.That(GameState.REMOVED_V12, Is.EquivalentTo(REMOVED_V12), "GameState.REMOVED_V12 is game.gd 1.14's");
             Assert.That(GameState.DEFAULT_SETTINGS.Keys, Is.EquivalentTo(v12Keys), "DEFAULT_SETTINGS' keys (v11's without REMOVED_V12)");
             AssertStrings(GameState.GRAPHICS_NAMES, ctx["GRAPHICS_NAMES"], "GRAPHICS_NAMES");
@@ -460,7 +469,7 @@ namespace WolfArena.UI.Tests
             Assert.That(GameState.FPS_OPTIONS.Count, Is.EqualTo(fps.Count), "FPS_OPTIONS");
             for (int i = 0; i < fps.Count; i++) Assert.That(GameState.FPS_OPTIONS[i], Is.EqualTo((long)Golden.I(fps[i])), "FPS_OPTIONS " + i);
             var vib = Golden.Obj(ctx["VIBRATE_KEYS"]);
-            Assert.That(GameState.VIBRATE_KEYS.Count, Is.EqualTo(vib.Count), "VIBRATE_KEYS");
+            Assert.That(GameState.VIBRATE_KEYS.Count, Is.EqualTo(vib.Count + 1), "VIBRATE_KEYS and this game's own, enemy_shots");
             foreach (var pair in vib) Assert.That(GameState.VIBRATE_KEYS[pair.Key], Is.EqualTo((string)pair.Value), "VIBRATE_KEYS " + pair.Key);
             // Game.fps_choices() on a screen whose refresh rate is not known: 30 and 60
             var choices = Golden.List(ctx["fps_choices"]);
@@ -505,8 +514,9 @@ namespace WolfArena.UI.Tests
             Assert.That(SettingsPanel.LOBBY_ONLY, Is.EqualTo(new[] { "ONLINE", "ACCOUNT" }), "in a match the column leaves out ONLINE and ACCOUNT");
             pages.Sort();
             Assert.That(pages, Is.EqualTo(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 }), "every page is in the tab column once");
-            Assert.That(SettingsPanel.TAB_KEYS[8], Is.EqualTo(new[] { "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges" }),
-                "INFORMATION holds Damage numbers, then the crosshair, gunshot alerts and kill badges");
+            Assert.That(SettingsPanel.TAB_KEYS[8], Is.EqualTo(new[] { "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges",
+                "team_names", "kill_feed_full", "scoreboard_hold" }),
+                "INFORMATION holds Damage numbers, then the crosshair, what shows enemies, and the messages");
             Assert.That(SettingsPanel.PREVIEW_TABS, Is.EqualTo(new[] { 1, 2, 8 }), "the preview pages: SENSITIVITY, CONTROLS, INFORMATION");
             Assert.That(SettingsPanel.TAB_KEYS[0], Is.EqualTo(new[] { "graphics_auto", "graphics", "fps", "visual_effects", "minimap_turns" }),
                 "DISPLAY: graphics (AUTO), frame rate, visual effects, the minimap's turning");
@@ -518,7 +528,7 @@ namespace WolfArena.UI.Tests
             Assert.That(SettingsPanel.TAB_KEYS[6], Is.Empty, "HUD: no setting");
             var vibKeys = new List<string>();
             foreach (var r in SettingsPanel.VIBRATION_ROWS) vibKeys.Add(r.key);
-            Assert.That(vibKeys, Is.EqualTo(new[] { "vibrate_footsteps", "vibrate_damage", "vibrate_shooting" }), "VIBRATION: enemy footsteps, taking damage, shooting");
+            Assert.That(vibKeys, Is.EqualTo(new[] { "vibrate_footsteps", "vibrate_enemy_shots", "vibrate_damage", "vibrate_shooting" }), "VIBRATION: enemies' steps and shots, taking damage, shooting");
             Assert.That(SettingsPanel.TAB_KEYS[7], Is.EqualTo(vibKeys), "VIBRATION's RESET puts back its rows");
             var sens = SettingsPanel.TAB_KEYS[1];
             var sensKeys = new List<string>();
@@ -578,6 +588,14 @@ namespace WolfArena.UI.Tests
             p.ShowTab(7);
             var expected = Golden.Obj(Copy(Golden.Obj(G()["trees"])["vibration 1280x720"]));
             DropNode(expected, "Sub_HIT FEEDBACK");          // the owner's decision of 4 Dec: no HIT FEEDBACK sub-tab
+            var rows = RowsOf(expected);
+            int steps = At(rows, "Toggle_vibrate_footsteps");
+            var shots = Golden.Obj(Copy(rows[steps]));       // this game's own row, after Enemy footsteps
+            Rename(shots, "Toggle_vibrate_footsteps", "Toggle_vibrate_enemy_shots");
+            SetText(shots, "Enemy footsteps", "Enemy gun shots");
+            SetText(shots, SettingsPanel.VIBRATION_ROWS[0].note, SettingsPanel.VIBRATION_ROWS[1].note);
+            SetPressed(shots, "Toggle_vibrate_enemy_shots", 0);
+            rows.Insert(steps + 1, shots);
             ScreenTree.AssertNode(p, ReadableTree(expected), "settings VIBRATION", TIMED);
         }
 
@@ -1100,6 +1118,24 @@ namespace WolfArena.UI.Tests
             SetText(line, "Gunshot alerts", "Enemy outline");
             rows.Insert(4, line);
             rows.InsertRange(0, new[] { section, row, Copy(rows[2]) });
+            // MESSAGES, the last section: this game's own (settings version 13)
+            var messages = Golden.Obj(Copy(rows[0]));
+            SetText(messages, "HITS", "MESSAGES");
+            rows.Add(Copy(rows[2]));
+            rows.Add(messages);
+            var kept = rows.Find(r => NameOf(Golden.Obj(r)) == "Row_gunshot_alerts");
+            foreach (var (key, title, first, second, pressed) in new[] { ("team_names", "Team-mate names", "HIDE", "SHOW", 1),
+                ("kill_feed_full", "Kill messages", "FULL", "SHORT", 0), ("scoreboard_hold", "Scoreboard", "TAP", "HOLD", 0) })
+            {
+                var own = Golden.Obj(Copy(kept));
+                Rename(own, "Row_gunshot_alerts", "Row_" + key);
+                Rename(own, "Toggle_gunshot_alerts", "Toggle_" + key);
+                SetText(own, "Gunshot alerts", title);
+                SetText(own, "OFF", first);
+                SetText(own, "ON", second);
+                SetPressed(own, "Toggle_" + key, pressed);
+                rows.Add(own);
+            }
             return page;
         }
 
@@ -1118,7 +1154,8 @@ namespace WolfArena.UI.Tests
 
         [Test]
         public void TheInformationRowsPicturesAreGodots() => AssertPreviews(8,
-            "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges");
+            "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges",
+            "team_names", "kill_feed_full", "scoreboard_hold");
 
         /// <summary>The owner's decision of 4 Dec: Damage numbers is INFORMATION's one OFF / ON row of hits (HITS, first),
         /// with its line for each value (settings_panel.gd 1.14's, word for word: the ON line names the numbers' colours, the fixed look's).</summary>
@@ -1334,7 +1371,8 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.IsVisible(p.Pane) && UiLayout.IsVisible(p.SubTabs) && UiLayout.IsVisible(p.ResetButton), Is.True,
                 "INFORMATION: the preview picture, the IN-MATCH sub-tabs, RESET");
             Assert.That(p.Hint.text, Is.Empty, "no hint");
-            Assert.That(p.PreviewRows, Is.EqualTo(new[] { "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges" }));
+            Assert.That(p.PreviewRows, Is.EqualTo(new[] { "damage_numbers", "dynamic_crosshair", "enemy_outline", "gunshot_alerts", "kill_badges",
+                "team_names", "kill_feed_full", "scoreboard_hold" }));
             Seg(p.Q("Toggle_damage_numbers"), 0).EmitPressed();
             Assert.That(game.Settings["damage_numbers"], Is.EqualTo(false), "Damage numbers OFF");
             Assert.That(p.Info().Value, Is.EqualTo("OFF"));
@@ -1353,6 +1391,12 @@ namespace WolfArena.UI.Tests
                 Assert.That(p.Selected, Is.EqualTo(k), k + "'s row selected");
                 Assert.That(p.Info().Value, Is.EqualTo("OFF"), k + "'s value under the picture");
             }
+            foreach (var (k, second, value, word) in new[] { ("team_names", 0, false, "HIDE"), ("kill_feed_full", 1, false, "SHORT"), ("scoreboard_hold", 1, true, "HOLD") })
+            {
+                Seg(p.Q("Toggle_" + k), second).EmitPressed();
+                Assert.That(game.Settings[k], Is.EqualTo(value), k + " " + word);
+                Assert.That((p.Selected, p.Info().Value), Is.EqualTo((k, word)), word + " under the picture");
+            }
             foreach (var k in REMOVED_V12)
                 foreach (var prefix in new[] { "Row_", "Toggle_", "Colors_", "Choice_" })
                     Assert.That(p.Q(prefix + k), Is.Null, "the fixed hit look: no " + prefix + k);
@@ -1362,8 +1406,8 @@ namespace WolfArena.UI.Tests
             p.Process(SettingsPanel.SAVE_DELAY_S + 0.01);
             var saved = SavedSettings();
             foreach (var k in SettingsPanel.TAB_KEYS[8])
-                Assert.That(saved[k], Is.EqualTo(false), "saved: " + k);
-            // RESET on INFORMATION: its five back, not the removed settings a 1.13 file still has
+                Assert.That(saved[k], Is.EqualTo(k == "scoreboard_hold"), "saved: " + k);
+            // RESET on INFORMATION: its own back, not the removed settings a 1.13 file still has
             game.Settings["hit_marker"] = false;
             game.Settings["outline_color"] = 3L;
             p.AskReset();

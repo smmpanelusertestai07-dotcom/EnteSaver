@@ -103,12 +103,12 @@ namespace WolfArena.Save.Tests
                 "the crosshair keeps the size the HUD drew before");
             bool everyBuzz = true;
             foreach (string k in GameState.VIBRATE_KEYS.Values)
-                everyBuzz &= d.ContainsKey(k) && GameState.BOOL_SETTINGS.Contains(k);
+                everyBuzz &= d.ContainsKey(k) && (GameState.BOOL_SETTINGS.Contains(k) || GameState.BOOL_SETTINGS_R8.Contains(k));
             Assert.That(everyBuzz, "every kind of buzz has its on/off setting");
             // What each kind of buzz needs.
             SetDefaults(game);
             Assert.That(game.VibrationOn("footsteps") && !game.VibrationOn("damage") && !game.VibrationOn("shooting") && game.VibrationOn("lobby")
-                && !game.VibrationOn("nope"), "a new install buzzes for footsteps and in the lobby only");
+                && !game.VibrationOn("enemy_shots") && !game.VibrationOn("nope"), "a new install buzzes for footsteps and in the lobby only");
             game.Settings.Merge(Dict("vibrate_damage", true, "vibrate_footsteps", false), true);
             Assert.That(game.VibrationOn("damage") && !game.VibrationOn("footsteps"), "each row turns its own buzz on and off");
             // Ranges and on/off values.

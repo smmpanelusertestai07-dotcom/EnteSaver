@@ -274,6 +274,55 @@ namespace WolfArena.UI.Hud.Tests
             Assert.AreEqual(0.0, HUD.GunAlertAlpha(90.0), 1e-9);
         }
 
+        /// <summary>A phone that counts its buzzes.</summary>
+        sealed class Phone : IPlatform
+        {
+            public int Buzzes;
+            public string OsName => "Android";
+            public string UniqueId => "";
+            public string Model => "";
+            public bool HasFeature(string tag) => tag == "mobile";
+            public void Vibrate(int ms) => Buzzes++;
+            public int VirtualKeyboardHeight => 0;
+            public string ClipboardGet() => "";
+            public void ClipboardSet(string text) { }
+            public void OpenUrl(string url) { }
+            public float ScreenRefreshRate => 60f;
+            public float[] SafeAreaInsets => new float[4];
+            public bool MicGranted => false;
+            public void RequestMic(System.Action<bool> done) => done?.Invoke(false);
+            public string SigningCheck(IList<byte[]> acceptedCertSha256) => "";
+            public string ArchitectureName => "";
+            public bool PerAppIds() => false;
+        }
+
+        /// <summary>SETTINGS > VIBRATION > Enemy gun shots: off for a new install; on, a shot within 60 m buzzes, a burst not at every shot.</summary>
+        [Test]
+        public void AnEnemysShotBuzzesWithItsRowOn()
+        {
+            var phone = new Phone();
+            Services.Register<IPlatform>(phone);
+            try
+            {
+                var near = new FakeFighter { At = new Vector3(10f, 0f, 0f) };
+                hud.ShotHeard(near);
+                Assert.AreEqual(0, phone.Buzzes, "off for a new install");
+                game.Settings["vibrate_enemy_shots"] = true;
+                hud.ShotHeard(new FakeFighter { At = new Vector3(0f, 0f, 61f) });
+                Assert.AreEqual(0, phone.Buzzes, "too far away");
+                hud.ShotHeard(near);
+                hud.ShotHeard(near);
+                Assert.AreEqual(1, phone.Buzzes, "a burst is no hum");
+                hud.Process((float)HUD.SHOT_BUZZ_S + 0.01f);
+                hud.ShotHeard(near);
+                Assert.AreEqual(2, phone.Buzzes);
+            }
+            finally
+            {
+                Services.Reset();
+            }
+        }
+
         [Test]
         public void AGunshotAlertNeedsTheSettingAndAnotherShooterInRange()
         {
@@ -396,6 +445,23 @@ namespace WolfArena.UI.Hud.Tests
             Assert.AreEqual(HUD.FEED_Y_SOLO, HUD.SoloFeedY(0, 1), 1e-9);
             Assert.AreEqual(HUD.FEED_Y_SOLO2, HUD.SoloFeedY(0, 2), 1e-9);
             Assert.AreEqual(HUD.FEED_Y_SOLO, HUD.SoloFeedY(1, 2), 1e-9);
+        }
+
+        /// <summary>SETTINGS > INFORMATION > Kill messages SHORT: who and whom, a sign in the verb's colour, no gun; what is no elimination
+        /// keeps its word.</summary>
+        [Test]
+        public void AShortKillMessageIsTheTwoNames()
+        {
+            game.Settings["kill_feed_full"] = false;
+            hud.AddKillFeed("WOLF", "BOT REX", "AR", "weapon_ar", true, true);
+            HUD.FeedLine k = hud.KillFeed[0];
+            Assert.AreEqual(3, k.Parts.Length);
+            Assert.AreEqual("WOLF  >  BOT REX", k.Parts[0].Text + k.Parts[1].Text + k.Parts[2].Text);
+            Assert.AreEqual(HudDraw.FEED_HEAD, k.Parts[1].Color, "a headshot's colour");
+            hud.AddTeamFeed("A", true, "B", false, "AR", "weapon_ar", false, false);
+            Assert.AreEqual("A  >  B", hud.KillFeed[0].Parts[0].Text + hud.KillFeed[0].Parts[1].Text + hud.KillFeed[0].Parts[2].Text);
+            hud.AddTeamFeed("A", true, "B", false, "AR", "weapon_ar", false, false, "REVIVED");
+            Assert.AreEqual("Revived  ", hud.KillFeed[0].Parts[1].Text);
         }
 
         [Test]

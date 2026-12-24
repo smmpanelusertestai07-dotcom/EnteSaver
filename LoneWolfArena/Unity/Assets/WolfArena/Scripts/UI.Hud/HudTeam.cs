@@ -833,9 +833,12 @@ namespace WolfArena.UI.Hud
         }
 
         /// Tags over the teammates who stand (knocked ones get the marker instead): the member's number box in its
-        /// colour and the name; none over the minimap, the weapon panel, the score bar or the team list.
+        /// colour and the name; none over the minimap, the weapon panel, the score bar or the team list, and none at all with
+        /// TEAM-MATE NAMES on HIDE (the marker of a knocked one stays: he needs help).
         void DrawTags(ICanvas2D ci, double u)
         {
+            if (!hud.SettingOn("team_names", true))
+                return;
             IFighterView p = Player();
             Camera cam = hud.Player?.Camera;
             if (cam == null)

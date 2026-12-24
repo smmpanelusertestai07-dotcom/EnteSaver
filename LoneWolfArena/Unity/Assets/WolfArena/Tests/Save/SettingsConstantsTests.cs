@@ -117,6 +117,11 @@ namespace WolfArena.Save.Tests
                         if (!added.Contains(k))
                             on.Add(k);
                     return on.AsReadOnly();
+                case "VIBRATE_KEYS":                // (this game's own row: an enemy's shot)
+                    var buzz = new Dictionary<string, string>(GameState.VIBRATE_KEYS);
+                    Assert.That(buzz["enemy_shots"], Is.EqualTo("vibrate_enemy_shots"));
+                    buzz.Remove("enemy_shots");
+                    return new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(buzz);
                 case "REMOVED_V12":                 // (the ENEMY OUTLINE's switch came back: Godot's list names it second)
                     var gone = new List<string>(GameState.REMOVED_V12);
                     gone.Insert(1, "enemy_outline");

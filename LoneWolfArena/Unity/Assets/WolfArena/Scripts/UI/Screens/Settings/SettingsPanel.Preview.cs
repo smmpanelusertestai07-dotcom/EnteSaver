@@ -22,8 +22,8 @@ namespace WolfArena.UI
         /// Text; Cross is this game's own). A field Godot's dictionary does not have is null.</summary>
         public sealed class PreviewInfo
         {
-            /// <summary>What is ringed: a button of the HUD (HudLayout's id), "center" (the crosshair) or "top" (where an
-            /// elimination's badge stands); "swipe" or "": the drag on the right side.</summary>
+            /// <summary>What is ringed: a button of the HUD (HudLayout's id), "center" (the crosshair), "top" (where an elimination's
+            /// badge stands), "score" (the score's strip) or "feed" (the kill messages); "swipe" or "": the drag on the right side.</summary>
             public string Spot;
             /// <summary>The crosshair's row: today's crosshair of the gun in hand (PaintCross), open as while its player walks
             /// (true) or as it stays (false); null: no crosshair.</summary>
@@ -181,6 +181,10 @@ namespace WolfArena.UI
                 return (r.center, r.height * 0.05f);
             if (spot == "top")
                 return (new Vector2(r.center.x, r.y + r.height * 0.2f), r.height * 0.06f);
+            if (spot == "score")
+                return (new Vector2(r.center.x, r.y + r.height * 0.06f), r.height * 0.045f);
+            if (spot == "feed")
+                return (new Vector2(r.center.x, r.y + r.height * 0.77f), r.height * 0.05f);
             GVec2 inset = HudLayout.Inset;              // (a picture has no camera cutout: HUD.DrawLayout)
             HudLayout.Inset = GVec2.ZERO;
             try
