@@ -205,7 +205,8 @@ strike, w_jugnu, w_koel, m_garaj, m_cheel): the GLBs, their maps and manifest.js
   more closes a hole in his hood (tools/character/meshy_mend.py).
   The people of the flooded town (w_jugnu, w_koel, m_garaj, m_cheel): new, December 2026, for this game alone. Made on a
   paid plan of the tool from our own words and the pictures it drew of them, no picture from outside: no person of the
-  real world. Fitted with meshy_fit.py; their colours, their hair and the light and dark of their cloth painted over by us.
+  real world. Fitted with meshy_fit.py; their colours, their hair and the light and dark of their cloth painted over by us;
+  JUGNU's long hair is built by our own tools/character/jugnu_hair.py.
   Credit: made with Meshy AI (meshy.ai).
   The glow pictures <body>_glow.png but wolf's (where the light in an outfit's clothes is): made by Unity/Tools/art/look_glow.py
   from the body's own colours and shape, December 2026: ours.

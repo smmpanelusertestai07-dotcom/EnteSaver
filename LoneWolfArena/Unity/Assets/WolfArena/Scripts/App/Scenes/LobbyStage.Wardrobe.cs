@@ -30,6 +30,10 @@ namespace WolfArena.App
         /// (easing out: 1 - (1 - t)^3).</summary>
         public const double CAM_MOVE_S = 0.45;
 
+        /// <summary>Not in Godot: how much further back than its view the camera starts when a page that hid the stage has closed
+        /// (ComeHome), as a share of its distance.</summary>
+        public const float CAM_HOME = 0.05f;
+
         // _cam_t, _cam_from_pos, _cam_from_look, _cam_to_pos, _cam_to_look (Unity's space): at rest on the main view
         double camT = 1.0;
         Vector3 camFromPos = GodotSpace.ToUnity(new GVec3(0f, CAM_Y, CAM_DIST));
@@ -117,11 +121,23 @@ namespace WolfArena.App
             t.LookAt(Vector3.Lerp(camFromLook, camToLook, k));
         }
 
+        /// <summary>Not in Godot: the stage is seen again after a page that filled the screen: the camera starts CAM_HOME further back
+        /// and settles on its view over CAM_MOVE_S, quick first (StepCamera). One that is on its way goes on as it was.</summary>
+        public void ComeHome()
+        {
+            if (camT < 1.0 || Camera == null)
+                return;
+            camFromLook = camToLook;
+            camFromPos = camToLook + (camToPos - camToLook) * (1f + CAM_HOME);
+            camT = 0.0;
+            Camera.transform.position = camFromPos;
+        }
+
         /// <summary>_on_viewport_resized: the view the camera is on (or on its way to) for the screen's new aspect; a
         /// camera at rest goes there at once.</summary>
         public void FollowViewport()
         {
-            var (pos, look) = CameraOnWardrobe ? WardView(Aspect()) : MainView(Aspect(), MemberCount > 0);
+            var (pos, look) = CameraOnWardrobe ? WardrobeView() : MainView(Aspect(), MemberCount > 0);
             camToPos = GodotSpace.ToUnity(pos);
             camToLook = GodotSpace.ToUnity(look);
             if (camT >= 1.0 && Camera != null)

@@ -458,21 +458,10 @@ namespace WolfArena.UI.Hud
         /// fighter.gd can_draw(index): in the kit, and before the pick only the fists.
         public bool CanDraw(int index) => index >= 0 && index < KitSize && (!AwaitingPick || index == HudKit.FISTS);
 
-        /// fighter.gd next_weapon(): what SWITCH draws next (HudKit.CYCLE: gun -> sidearm -> fists -> gun), past what
-        /// cannot be drawn now.
-        public int NextWeapon()
-        {
-            int current = Current;
-            int n = HudKit.CYCLE.Length;
-            int at = Array.IndexOf(HudKit.CYCLE, current);
-            for (int k = 1; k <= n; k++)
-            {
-                int i = HudKit.CYCLE[(at + k) % n];
-                if (CanDraw(i))
-                    return i;
-            }
-            return current;
-        }
+        /// What SWITCH draws next, the fighter's own rule (FighterBase.NextOf): the two guns change places.
+        public int NextWeapon() => FighterBase.NextOf(Current, Loaded(HudKit.GUN), Loaded(HudKit.SIDE));
+
+        bool Loaded(int index) => CanDraw(index) && AmmoOf(index) + ReserveOf(index) > 0;
     }
 }
 

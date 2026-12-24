@@ -1360,6 +1360,22 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
+        public void AShotThroughAScopeShowsNoFlash()
+        {
+            Duo();
+            ToRoundOnesFight();
+            arena.Step(1f / 60);
+            var armed = Armed("sniper");
+            controls.ToggleAds();
+            Assert.That(controls.IsScoped(), Is.True, "through the scope");
+            Pull(armed);
+            Assert.That(controls.IsScoped(), Is.True, "still, as it leaves");
+            arena.Step(1f / 60);
+            Assert.That(Active(Drawn(), "Tracer"), Is.EqualTo(1), "the shot is shown");
+            Assert.That(Active(Drawn(), "MuzzleFlash"), Is.EqualTo(0), "with no fire in the picture's middle");
+        }
+
+        [Test]
         public void TheOwnShotIsShownOnItsInputTickAndTheRoomsWordAddsOnlyWhatItMet([Values("ar", "sg", "sniper")] string gun)
         {
             var others = new OtherColliders();

@@ -34,6 +34,7 @@ namespace WolfArena.App
         {
             if (lobby == null)
                 return;
+            NewLooks.Start();
             var entry = EntryOf(lobby);
             if (entry != null && entry.Stage != null)
                 entry.Stage.DressStage();
@@ -174,6 +175,7 @@ namespace WolfArena.App
         /// clips' EndLobby leaves it to the model's owner).</summary>
         public void Step(double delta)
         {
+            Stage.StepInMatch(delta);
             if (!(Stage.Hero is CharacterModel m) || m == null || m.Playback.InLobby)
                 return;
             double part = 1.0 - System.Math.Exp(-HEAD_EASE * delta);
@@ -220,6 +222,16 @@ namespace WolfArena.App
         }
 
         /// <summary>lobby._move_camera(_ward_view()) or (_main_view()).</summary>
-        public void MoveCamera(bool wardrobe) => Stage.MoveCamera(wardrobe);
+        public void MoveCamera(bool wardrobe)
+        {
+            Stage.MoveCloser(false);
+            Stage.MoveCamera(wardrobe);
+        }
+
+        /// <summary>He turns round once in a dark hall (LobbyStage.InMatch.cs).</summary>
+        public void ShowInMatch(bool on) => Stage.ShowInMatch(on);
+
+        /// <summary>WARDROBE's closer view (LobbyStage.Closer.cs).</summary>
+        public void MoveCloser(bool closer) => Stage.MoveCloser(closer);
     }
 }
