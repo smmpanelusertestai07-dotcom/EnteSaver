@@ -228,7 +228,7 @@ namespace WolfArena.UI.Hud
         double SpreadPx()
         {
             Camera cam = player.Camera;
-            double fov = cam != null ? cam.fieldOfView : 68.0;
+            double fov = cam != null ? cam.fieldOfView : PlayerCamera.HipFov;
             return Math.Tan(GMath.DegToRad(player.CurrentSpread())) / Math.Tan(GMath.DegToRad(fov) * 0.5) * size.y * 0.5;
         }
 

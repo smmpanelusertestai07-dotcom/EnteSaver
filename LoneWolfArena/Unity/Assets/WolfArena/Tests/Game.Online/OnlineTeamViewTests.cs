@@ -887,7 +887,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(view.fieldOfView, Is.InRange(zoomed, 45f), "the zoom too");
             for (int i = 0; i < 100; i++)
                 DrawOut(eye);
-            Assert.That(view.fieldOfView, Is.EqualTo(PlayerCamera.FOV_HIP).Within(0.01f));
+            Assert.That(view.fieldOfView, Is.EqualTo((float)PlayerCamera.HipFov).Within(0.01f));
             Assert.That(Vector3.Distance(view.transform.position, arena.Player.Position + Vector3.up * 0.6f),
                 Is.EqualTo(Mathf.Sqrt(OnlineArenaView.DEAD_VIEW_DIST * OnlineArenaView.DEAD_VIEW_DIST + PlayerCamera.HIP_PIVOT.sqrMagnitude)).Within(0.01f));
 

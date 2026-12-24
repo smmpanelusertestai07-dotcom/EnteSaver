@@ -132,7 +132,7 @@ namespace WolfArena.Game.Tests
             for (int frame = 0; frame < 150; frame++)
                 player.Draw(1f, Dt);
             Assert.That(player.Rig.Fov, Is.EqualTo(50f).Within(1e-4f), "the view zoomed to the gun's ads_fov");
-            double zoom = Math.Tan(player.Rig.Fov * Math.PI / 360.0) / Math.Tan(PlayerCamera.FOV_HIP * Math.PI / 360.0);
+            double zoom = Math.Tan(player.Rig.Fov * Math.PI / 360.0) / Math.Tan(PlayerCamera.HipFov * Math.PI / 360.0);
             Assert.That(player.LookDegPerPx(viewHeight), Is.EqualTo(perScreen * Player.SensGain(85.0) * zoom).Within(1e-9),
                 "iron sights: Red Dot's (85), slowed by the zoom");
             player.Sight = "sniper";
