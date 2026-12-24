@@ -162,6 +162,22 @@ namespace WolfArena.Server.Tests
         }
 
         [Test]
+        public void AServerThatCannotSayItsSettingsNowOpensNothing()
+        {
+            var shut = new GDict { ["ok"] = false, ["err"] = "maintenance", ["msg"] = "Please try again in a minute." };
+            http.Answer(503, shut);
+            api.Process(0.1);
+            Assert.That(http.Sent.Count + "|" + Open() + "|" + api.SettingsKnown, Is.EqualTo("1||False"), "GET /v1/status itself refused: no word on the four");
+            Assert.That(api.ClosedWhy("buy"), Is.EqualTo("Please try again in a minute."), "the pages say the server's own line");
+            http.Answer(200, Status("buy"));
+            api.Process(ServerApi.HELLO_RETRY_S + 0.1);
+            Assert.That(http.Sent.Count + "|" + Open() + "|" + api.Maintenance(), Is.EqualTo("2|paid withdraw gift|"), "asked again soon: now exactly what it says");
+            http.Answer(503, shut);
+            api.FetchConfig();
+            Assert.That(Open() + "|" + api.ClosedWhy("buy"), Is.EqualTo("paid withdraw gift|Please try again in a minute."), "later: the last word on the four stays under its line");
+        }
+
+        [Test]
         public void APartSwitchedOffIsSaidEvenBeforeTheFirstSettings()
         {
             api.ClosedNow(false, "", "withdraw");
