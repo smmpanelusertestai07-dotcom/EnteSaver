@@ -27,6 +27,9 @@ namespace WolfArena.App.Tests
     public class FarFightersSceneTests
     {
         static readonly string[] Levels = { "LOW", "MEDIUM", "HIGH" };
+        // the places are those of the bench, laid out for a view of 68 degrees; the view is 60 now, and so much farther away a
+        // fighter is as tall in the picture as he was there (tan 34 / tan 30)
+        const double FARTHER = 1.17;
         static readonly (int w, int h)[] Windows = { (1560, 720), (2400, 1080) };
         static readonly string[] Bodies = { "wolf", "blaze", "phantom", "strike" }, Outfits = { "default", "desert", "neon", "shadow", "royal" };
 
@@ -102,7 +105,7 @@ namespace WolfArena.App.Tests
                 bot.HoldFire = true;
                 bot.Invulnerable = true;
                 int i = s - 1, row = i < 4 ? 0 : 1, col = i % 4;
-                bot.Place(GodotSpace.ToUnity(arena.ClosestNavPoint(new GVec3((float)(-2.4 + col * 1.6 + row * 0.8), 0f, (float)(5.2 - 4.5 - row * 3.0)))));
+                bot.Place(GodotSpace.ToUnity(arena.ClosestNavPoint(new GVec3((float)(-2.4 + col * 1.6 + row * 0.8), 0f, (float)(5.2 - (4.5 + row * 3.0) * FARTHER)))));
                 bot.AimYaw = Math.PI;
                 others.Add(bot);
             }
