@@ -39,3 +39,48 @@ NEW IN UNITY, no Godot source (the game's own rules): WHAT THE MATCH SAYS, AND W
   Tests: Tests/UI.Hud/HudInfoTests.cs (AShotsPartsAndABurstOnOneManAreOneNumberThatGrows and the two after it,
   TheRoundJustWonFillsItsDropFromTheRoundsEndOn and the six after it), HudTeamTests.cs
   (WhenIFallInATeamFightTheBadgeNamesWhoBeatMe).
+NEW IN UNITY, no Godot source (the game's own look): WHERE THE WORDS STAND, AND ON WHAT
+  Every word of the match has a place of its own at 16:9, 20:9 and 21:9: on no other word, button or panel, never on the middle of
+  the crosshair (HUD.Bands.cs, HUD.Info.cs). It stands on a dark plate that is whole under its letters and fades out beyond them
+  (WordPlate: ink .03 .04 .06, 93 % as the score strip's, the hall comes through as light), or has a thick outline of its own.
+  Before: plates of 45 to 74 %, dark in their middle only.
+  The prep, one block from 0.14 of the height down: the names in one line (a DUO or a SQUAD in two where one is too long), under
+  them the round's gun, all on one plate, 0.98 of the unit narrower than the screen (at 16:9 it ends before MUTE); then PREPARE,
+  0.03 of the unit further down, and the seconds, white, 0.076 under it and 0.13 high. Before: the names over the crosshair, the
+  seconds red and 0.2 high. RECONNECTING stands under them, at 0.475. While words from the end of the break still stand in the
+  middle (a man LEFT) PREPARE and its seconds are away; the strip's clock counts on.
+  The band ROUND n: from 0.17 of the height down (before 0.3, on the chat's and the marker's buttons), dark between two lines in
+  the sides' colours (before a blue and an orange field, white on it); it and the result's band are 0.97 of the unit wide,
+  between the voice's column and the gun's panel. The last score's band stands 0.27 under VICTORY (0.17), and both score bands
+  are a tenth deeper in colour and nearly solid.
+  Outside the zone the words of its warning stand still and its sign blinks, on and off three times in two seconds (before the
+  words faded in and out in every picture).
+  A kill's badge at 0.17 of the height, 0.225 under the zone's warning; the words in the middle at 0.435, under QUICK CHAT and the
+  marker and over the crosshair (before 0.36 to 0.55: on it). Two lines while there is a crosshair: at 0.415, letters of 0.061 of
+  the unit at most, the second line 0.045 under the first; where the first is narrower than 0.32 (the seconds of a phone that
+  comes back) at 0.37, as large as asked for.
+  The chat's lines stand right of the score strip, as far as the gun's panel, three rows at most, a long name in a row of its own
+  (before three lines in the middle under the strip: on the zone's warning, the badge and the bands); so has a sticker that finds
+  no room beside a name. The short note of the voice's buttons has a plate too, stands under the names of those who speak and is
+  written in the light teal (before the dark one).
+  The name over a mate's head and the line of one whose phone is away (... RECONNECTING) are not drawn where words of the match
+  stand (HUD.OnWords).
+  The stick, the buttons and the gun's panel of a fallen man stay away until the next prep (HUD.ControlsShown; before they came
+  back with ROUND n, under the cards ELIMINATED BY and SPECTATING). In a DUO or a SQUAD they go as before.
+  The first tips: FIRE's in two short lines (one long line lay on the wall's button). The line HP 200/200 is 0.023 of the unit
+  high (0.019) and stands with its blocks on a plate of 87 %.
+  The feed of a DUO or a SQUAD stands at 0.822, 0.779 and 0.736 of the height, over the buttons of the medkit and the frag (before
+  0.853, 0.81 and 0.767). Every line of a feed leaves 0.52 of the unit free at each side, the wall's button and what is right of
+  it, and is smaller where it would not fit (two long names at 16:9), on a plate of 97 % (58 and 50 %); the 1 vs 1's plate fades
+  out over two letters (three).
+  In a DUO or a SQUAD the cards SPECTATING, NEXT, REVIVING, BLEEDING OUT and BEING REVIVED stand on the same plate (before 60
+  and 70 %, fading from the middle on), and so do the list of the team (72 and 42 %), a line of the chat and the name of one
+  who speaks (45 %), REVIVE (72 %) and the name under it (none). KNOCKED and OUT are written in lighter tones than their marks
+  (HUD.KNOCK_WORD, OUT_WORD), the chat's names in the text colours of the two sides. The list is a little lower (HEAD_H .036,
+  ROW_H .032, before .042 and .036): a DUO's ends over SPRINT, a SQUAD's over the bands; where the gear or SPRINT reach into
+  its column it moves .02 aside, and under the break's dark sheet with the score it is away.
+  The gun's panel: every tile shows its weapon, the one in hand too, with a teal line at its foot (before that tile was empty;
+  its rounds are in the big slot); while the round's gun is being picked the gun's tile shows the chosen one or "--" and the
+  sidearm's its picture, both pale. Its ground is as solid as the layout lets it be (before 76 % of that).
+  A button with nothing to do (RELOAD with a full magazine, FIRE before a round) has 62 % of its white (HUD.OFF_GLYPH; 38 %).
+  Tests: Tests/UI.Hud/HudWordsTests.cs, HudInfoTests.cs (TheDeathCardEndsBeforeTheHpIconsOnEveryAspect), HudTouchTests.cs.

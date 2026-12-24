@@ -69,7 +69,7 @@ namespace WolfArena.UI.Hud
         public const double FIRE_GROW = HudDraw.FIRE_BAND;   // FIRE held: its disc drawn this much larger
         public const double FIRE_GROW_S = 0.08;      // ... eased in over this long, and back as long on release
         public const double FEED_LIFE_SOLO = 3.5;    // the 1 vs 1's lines stay a short while (team lines FEED_LIFE)
-        public static readonly double[] FEED_Y = { 0.853, 0.81, 0.767 };
+        public static readonly double[] FEED_Y = { 0.822, 0.779, 0.736 };   // DUO / SQUAD: over the medkit's and the frag's buttons
         public const double FEED_Y_SOLO = 0.767;     // the 1 vs 1's line: the reference's place, over the bottom row
         public const double FEED_Y_SOLO2 = 0.80;     // ... and a second line at the same time stacks under it
         public const string FEED_FONT = "semi";      // the feed's weight: lighter than the HUD's numbers, like the reference's
@@ -84,9 +84,12 @@ namespace WolfArena.UI.Hud
         /// hud_team.gd's KNOCKED red and OUT / LEFT grey.
         public static readonly Color KNOCK_RED = new Color(0.95f, 0.24f, 0.2f);
         public static readonly Color OUT_GREY = new Color(0.55f, 0.56f, 0.6f);
+        /// The same two as letters on a dark plate, where the marks' own tones are too dark to be read.
+        public static readonly Color KNOCK_WORD = new Color(1.0f, 0.62f, 0.56f);
+        public static readonly Color OUT_WORD = new Color(0.74f, 0.75f, 0.79f);
         public static readonly string[,] TIPS =
         {
-            { "joystick", "MOVE" }, { "fire_r", "HOLD TO FIRE \u00b7 DRAG TO AIM" }, { "wall", "TAP: SHIELD WALL" },
+            { "joystick", "MOVE", "" }, { "fire_r", "HOLD TO FIRE", "DRAG TO AIM" }, { "wall", "TAP: SHIELD WALL", "" },
         };
         /// An opponent who went down by itself: what out_banner says took them out.
         static readonly Dictionary<string, string> OUT_LINES = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -599,18 +602,14 @@ namespace WolfArena.UI.Hud
 
         public bool ResultWon() => result.On && result.Title.StartsWith("VICTORY", StringComparison.Ordinal);
 
-        /// Whether the controls and the weapon panel are drawn: through the fight; in the break for a player still
-        /// standing, and for everyone from the next round's band; never at the match's end.
+        /// Whether the controls and the weapon panel are drawn: through the fight, and in the break for a player still
+        /// standing. A fallen one gets them back with the next prep: until then the cards of who beat him and of whom he
+        /// watches stand in their places. Never at the match's end.
         public bool ControlsShown()
         {
             if (!matchOver)
                 return true;
-            if (player == null || ResultTitle() != "")
-                return false;
-            string step = BreakStep();
-            if (step == "")
-                return false;
-            return player.Alive || step == "band";
+            return player != null && player.Alive && ResultTitle() == "" && BreakStep() != "";
         }
 
         /// The weapon pick panel (HudPanels.open_pick); a 1 vs 1 passes the guns on cooldown and the ROUNDS strip (who
