@@ -10,6 +10,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
+using WolfArena.Game.World;
 
 namespace WolfArena.Game
 {
@@ -21,7 +22,8 @@ namespace WolfArena.Game
     /// camera's pull-in (Layers.CamMask) meet, and the same three boxes in the arena's MotionWorld (ShieldWallBoxes, on
     /// LayerShield), which the fighters' bodies meet as Godot's CharacterBody3D meets the StaticBody3D. A curved slab
     /// (ShieldWallMesh: lumpy faces, rounded ends), concave toward whoever put it down, drawn as filled jute bags one on the
-    /// other (Resources/SandBags.shader, the picture Art/Textures/sandbags; solid; no shadow of its own).
+    /// other (Resources/SandBags.shader, the picture Art/Textures/sandbags; solid; no shadow of its own, but the floor it stands
+    /// on is dark round its foot as it is round the map's boxes: ShieldWallMesh.Foot).
     /// Place puts one down as fighter.gd deploy_shield and arena.gd's walls do (add_child, global_position, look_at; the
     /// spot, the fighter's walls and the net's walls come with the fighter, STEP 2c, and the online lanes). It rises
     /// over FORM_TIME (the mesh's height from 0.04, TRANS_BACK, EASE_OUT), dusty while it comes up; TakeBullet and
@@ -74,6 +76,7 @@ namespace WolfArena.Game
         static Texture2D bagTexture;
         static Material ghost;
         static Material warmUpBags;
+        static Material foot;
 
         MotionWorld world;
         int[] boxes;                 // the wall's boxes in `world` (null once taken out)
@@ -178,6 +181,32 @@ namespace WolfArena.Game
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             Visual = visual.transform;
             Visual.localScale = new Vector3(1f, FORM_FROM, 1f);
+            if (!OnAFloor())
+                return;
+            // the dark round its foot stays on the floor while the slab rises and sinks
+            var under = new GameObject("Foot") { layer = Layers.World };
+            under.transform.SetParent(transform, false);
+            under.AddComponent<MeshFilter>().sharedMesh = ShieldWallMesh.Foot;
+            var dark = under.AddComponent<MeshRenderer>();
+            dark.sharedMaterial = FootMaterial();
+            dark.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        // Whether a floor is under the wall, at its middle and at both its ends: it goes down at the height of the thrower's feet
+        // (FighterBase.ShieldSpot), so beyond the edge of a container's roof, or on a ramp, it hangs in the air. Asked once, as it
+        // goes down.
+        bool OnAFloor()
+        {
+            const float near = 0.06f;           // m over and under its own height
+            for (int k = 0; k < Shapes.Length; k++)
+            {
+                // the middle one's middle, and the outer end of those beside it
+                Vector3 at = Shapes[k].transform.TransformPoint(new Vector3((k - 1) * 0.5f * Shapes[k].size.x, 0f, 0f));
+                at.y = transform.position.y + near;
+                if (!Physics.Raycast(at, Vector3.down, near * 2f, 1 << Layers.World, QueryTriggerInteraction.Ignore))
+                    return false;
+            }
+            return true;
         }
 
         // shield_wall.gd _announce: the water and the dust it throws up (Effects.shield_form(self, global_transform)) and the
@@ -225,13 +254,13 @@ namespace WolfArena.Game
         /// <summary>take_explosion(damage): a grenade's (grenade.gd: 250 within its radius) wears it as a shot does.</summary>
         public void TakeExplosion(double damage) => TakeBullet(damage);
 
-        // shield_wall.gd _break: once (a wall already going stays quiet): the effects' torn bags
+        // shield_wall.gd _break: once (a wall already going stays quiet): the effects' torn bags all along it
         // (Effects.shield_break(self, global_position)), the break sound where it stood, and it goes.
         void Break()
         {
             if (Queued)
                 return;
-            Effects.ShieldBreak(this, transform.position);
+            Effects.ShieldBreak(this, transform.position, transform.rotation);
             if (Services.TryGet<IAudio>(out var audio))
                 audio.PlayAt("shield_break", GodotSpace.ToGodot(transform.position), 0.0);
             QueueFree();
@@ -321,6 +350,17 @@ namespace WolfArena.Game
             if (ghost == null)
                 ghost = new Material(GhostShader) { name = "ShieldWall ghost" };
             return ghost;
+        }
+
+        /// <summary>The dark on the floor round a wall's foot: the material of that round the map's boxes (MapMaterials "decals"); one, shared.</summary>
+        public static Material FootMaterial()
+        {
+            if (foot == null)
+            {
+                MapMaterialDef decals = MapMaterials.Def("decals");
+                foot = MapMaterials.Standard(decals, Resources.Load<Texture2D>(MapKit.TEX + decals.AlbedoTexture), null);
+            }
+            return foot;
         }
 
         /// <summary>

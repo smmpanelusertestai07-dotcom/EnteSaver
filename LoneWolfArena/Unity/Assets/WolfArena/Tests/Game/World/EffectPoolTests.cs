@@ -285,20 +285,23 @@ namespace WolfArena.Game.Tests.World
             var vertices = new List<Vector3[]>();
             bounds = new List<Bounds>();
             indices = new List<uint>();
+            var puff = new List<Vector2>();
             foreach (EffectBurst b in r.Bursts)
             {
+                b.Mesh.GetUVs(1, puff);                 // (a box's corners are where they are; a puff's reach out from its middle)
                 Vector3[] all = b.Mesh.vertices;
                 Array.Resize(ref all, b.Amount * 8);
                 vertices.Add(all);
                 Bounds of = b.Mesh.bounds;
                 bounds.Add(of);
                 Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
-                foreach (Vector3 v in all)
+                for (int v = 0; v < all.Length; v++)
                 {
-                    low = Vector3.Min(low, v);
-                    high = Vector3.Max(high, v);
+                    Vector3 reach = Vector3.one * (b.Puffs ? puff[v].x : 0f);
+                    low = Vector3.Min(low, all[v] - reach);
+                    high = Vector3.Max(high, all[v] + reach);
                 }
-                Assert.That((of.min - low).magnitude + (of.max - high).magnitude, Is.LessThan(1e-4f), "the bounds of the boxes it draws");
+                Assert.That((of.min - low).magnitude + (of.max - high).magnitude, Is.LessThan(1e-4f), "the bounds of the pieces it draws");
                 indices.Add(b.Mesh.GetIndexCount(0));
                 Assert.That(b.Showing, Is.True);
             }

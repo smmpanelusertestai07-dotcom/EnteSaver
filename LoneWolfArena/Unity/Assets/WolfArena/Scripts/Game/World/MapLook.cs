@@ -6,9 +6,11 @@
 // fragment), with the values set here as global shader values; this class holds the values and the C# twin of the
 // shaders' maths (the tests check the twin against Godot's frames; keep the two the same):
 //  - the ambient light: Godot's procedural sky as the ambient (ambient_light_source SKY, energy 0.5) depends only on a
-//    surface's height of normal; here it is one quadratic in n.y below the horizon and one above (AMBIENT_*), fitted to
-//    Godot's frames by Goldens/World/make_look_fit.py (within 1/255 on the golden's 77 normals);
-//  - the depth fog: mix(colour, fog colour, pow(smoothstep(38, 75, distance), 1) x 0.35);
+//    surface's height of normal; here it is one quadratic in n.y below the horizon and one above (AMBIENT_*: the map's row,
+//    MapStyle.Sky; Godot's own, which the tests build with, was fitted to its frames by Goldens/World/make_look_fit.py,
+//    within 1/255 on the golden's 77 normals);
+//  - the depth fog: mix(colour, fog colour, pow(smoothstep(begin, end, distance), 1) x most), the row's too (MapStyle.Haze...;
+//    Godot's: 38 m, 75 m, 0.35);
 //  - what Godot's post pass does to a pixel: the Filmic tone map (white 6), the brightness, contrast (1.06) and
 //    saturation adjustment (MapStyle's; 1.18 in Godot), with Godot's own sRGB approximations;
 //  - the sky: with its fog on, the Compatibility renderer draws the environment's procedural sky behind everything

@@ -14,6 +14,10 @@
 // BILLBOARD (Godot's BaseMaterial3D code): MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1],
 // INV_VIEW_MATRIX[2], MODEL_MATRIX[3]), then the model's scale kept (the lengths of its three axes): the quad faces the
 // camera with the camera's own up, so a roll of the model (effects.gd muzzle_flash's rotate_object_local) never shows.
+// PUFFS (_Billboard 2, the game's own: a burst's dust, smoke and fire, EffectBurst.cs): a burst's mesh is many flat pieces, and the
+// eight corners of each stand at its middle: every corner is moved out toward the camera's right and up by the puff's radius
+// (TEXCOORD1: the radius in metres, and how much of the puff is left). It is drawn round, whole in its middle and nothing from its
+// edge on (Effects.PuffAlpha is its C# twin). TEXCOORD1 is read for them alone: no other mesh of the effects has it.
 // Ported from the Godot Engine (scene/resources/material.cpp, BaseMaterial3D's billboard code), MIT: Copyright (c)
 // 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The
 // notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine").
@@ -25,7 +29,7 @@ Shader "WolfArena/World Effect"
         _BaseColor ("Albedo (sRGB, as written)", Vector) = (1, 1, 1, 1)
         _BaseMap ("Albedo texture (sRGB)", 2D) = "white" {}
         _Modulate ("Instance colour (sRGB) and transparency", Vector) = (1, 1, 1, 1)
-        _Billboard ("Billboard, keeping the scale (0 or 1)", Float) = 0
+        _Billboard ("Billboard, keeping the scale (1), or a burst's puffs (2)", Float) = 0
         _SrcBlend ("Colour source blend", Float) = 5
         _DstBlend ("Colour destination blend", Float) = 1
         _SrcBlendA ("Alpha source blend", Float) = 5
@@ -67,6 +71,7 @@ Shader "WolfArena/World Effect"
             {
                 float4 positionOS : POSITION;
                 float2 uv : TEXCOORD0;
+                float2 puff : TEXCOORD1;
             };
 
             struct Varyings
@@ -74,12 +79,21 @@ Shader "WolfArena/World Effect"
                 float4 positionCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
                 float3 positionWS : TEXCOORD1;
+                float left : TEXCOORD2;
             };
 
             Varyings Vert(Attributes input)
             {
                 Varyings output;
-                if (_Billboard > 0.5)
+                output.left = input.puff.y;
+                if (_Billboard > 1.5)
+                {
+                    float3 positionVS = TransformWorldToView(TransformObjectToWorld(input.positionOS.xyz));
+                    positionVS.xy += (input.uv * 2.0 - 1.0) * input.puff.x;
+                    output.positionWS = mul(UNITY_MATRIX_I_V, float4(positionVS, 1.0)).xyz;
+                    output.positionCS = TransformWViewToHClip(positionVS);
+                }
+                else if (_Billboard > 0.5)
                 {
                     // the camera's right and up at the model's origin, each axis scaled by the model's own scale
                     float3 scale = float3(length(UNITY_MATRIX_M._m00_m10_m20), length(UNITY_MATRIX_M._m01_m11_m21),
@@ -102,6 +116,12 @@ Shader "WolfArena/World Effect"
             {
                 float4 texel = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 float4 albedo = float4(LinearToSRGB(texel.rgb), texel.a) * _BaseColor * _Modulate;
+                if (_Billboard > 1.5)
+                {
+                    float2 p = input.uv * 2.0 - 1.0;
+                    float soft = saturate(1.0 - dot(p, p));
+                    albedo.a *= soft * soft * input.left;
+                }
                 return float4(WorldOutput(WorldSrgbToLinear(albedo.rgb), input.positionWS), albedo.a);
             }
             ENDHLSL

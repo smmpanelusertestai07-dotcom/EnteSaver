@@ -70,10 +70,10 @@ namespace WolfArena.Game
 
         /// What the shield wall's bags throw about, the game's own (Tools/ported_from/own_look.txt; the Godot game's wall threw
         /// frost): sand and torn jute, dust, and water off the wet floor. sRGB; drawn over what is behind them (mixed, not
-        /// added: sand does not shine).
+        /// added: sand does not shine). Dust is thin (the last number, of the middle of a puff: Burst's puffs).
         public static readonly Color SAND = new Color(0.70f, 0.61f, 0.46f, 1f);
         public static readonly Color JUTE = new Color(0.56f, 0.48f, 0.36f, 1f);
-        public static readonly Color DUST = new Color(0.69f, 0.63f, 0.52f, 0.34f);
+        public static readonly Color DUST = new Color(0.69f, 0.63f, 0.52f, 0.55f);
         public static readonly Color WATER = new Color(0.70f, 0.77f, 0.74f, 0.72f);
 
         /// What a bullet throws up, by what it hit (ImpactKind), the game's own too (the Godot game: sparks and a grey haze off
@@ -81,8 +81,12 @@ namespace WolfArena.Game
         /// sparks alone, which are light (SPARK: the Godot game's).
         public static readonly Color CHIP = new Color(0.74f, 0.71f, 0.64f, 1f);
         public static readonly Color SPLINTER = new Color(0.72f, 0.54f, 0.35f, 1f);
-        public static readonly Color SAWDUST = new Color(0.76f, 0.64f, 0.48f, 0.34f);
+        public static readonly Color SAWDUST = new Color(0.76f, 0.64f, 0.48f, 0.55f);
         public static readonly Color SPARK = new Color(1.0f, 0.75f, 0.35f, 1f);
+
+        /// An explosion's smoke, the game's own too: brown and grey, drawn over what is behind it (the Godot game added light, and
+        /// its smoke was white).
+        public static readonly Color SMOKE = new Color(0.54f, 0.49f, 0.42f, 0.5f);
         public const double ELIMINATED_S = 1.6;
 
         /// Resources names: the muzzle and glow sprites (world: Art/Textures) and the splat (the hud lane's copy of
@@ -119,6 +123,7 @@ namespace WolfArena.Game
         static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>(StringComparer.Ordinal);
         // the same materials by what a call of Mat gives (its key text is new strings: made once a material, not at each spark)
         static readonly Dictionary<Look, Material> looks = new Dictionary<Look, Material>();
+        static readonly Dictionary<Look, Material> puffLooks = new Dictionary<Look, Material>();
         static readonly Dictionary<Vector3, Mesh> boxes = new Dictionary<Vector3, Mesh>();
         static readonly Dictionary<Vector2, Mesh> quads = new Dictionary<Vector2, Mesh>();
         static readonly List<EffectsRunner> runners = new List<EffectsRunner>();
@@ -180,15 +185,39 @@ namespace WolfArena.Game
             string key = MatKey(color, additive, tex, billboard);
             if (mats.TryGetValue(key, out Material m) && m != null)
                 return m;
-            m = new Material(Shader()) { name = key };
+            mats[key] = m = NewMaterial(key, color, additive, tex, billboard ? 1f : 0f);
+            return m;
+        }
+
+        static Material NewMaterial(string name, Color color, bool additive, Texture2D tex, float billboard)
+        {
+            var m = new Material(Shader()) { name = name };
             m.SetVector("_BaseColor", new Vector4(color.r, color.g, color.b, color.a));    // sRGB, as written
             m.SetTexture("_BaseMap", tex != null ? tex : Texture2D.whiteTexture);
-            m.SetFloat("_Billboard", billboard ? 1f : 0f);
+            m.SetFloat("_Billboard", billboard);
             SetBlend(m, additive);
             m.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
             m.renderQueue = (int)RenderQueue.Transparent;
-            mats[key] = m;
             return m;
+        }
+
+        /// Mat's material for a burst of soft puffs (EffectBurst.Puffs), one a colour: its name ends with PUFFS.
+        public static Material PuffMat(Color color, bool additive)
+        {
+            var look = new Look(color, additive, null, false);
+            if (!puffLooks.TryGetValue(look, out Material m) || m == null)
+                puffLooks[look] = m = NewMaterial(MatKey(color, additive, null, false) + PUFFS, color, additive, null, 2f);
+            return m;
+        }
+
+        public const string PUFFS = "|puffs";
+
+        /// How much of a puff's colour shows at a place of it (uv: 0 .. 1 is its width), WorldEffect.shader's C# twin: all in the
+        /// middle, nothing from its edge on.
+        public static float PuffAlpha(Vector2 uv)
+        {
+            float soft = Mathf.Clamp01(1f - (uv * 2f - Vector2.one).sqrMagnitude);
+            return soft * soft;
         }
 
         /// The key _mat() files a material under.
@@ -474,18 +503,20 @@ namespace WolfArena.Game
         /// _burst(): amount particles (at least 2 after ParticleShare), speed between half and all of speed, boxes of
         /// size x size x 3 size, life seconds (a double, as GDScript's float: the burst's end compares its age with
         /// it), freed 0.2 s after. pos and normal in Unity space. adds: the colour is light added to the picture, as all of
-        /// Godot's; else it is drawn over it.
+        /// Godot's; else it is drawn over it. puffs: soft round puffs as big as the boxes are long (dust, smoke, fire). wide:
+        /// they start all over an upright plane of this half size and not at pos (EffectBurst.GodotWide, in Unity space).
         public static EffectBurst Burst(EffectsRunner parent, Vector3 pos, Vector3 normal, Color color, int amount,
-            float speed, float size, double life, float gravity = -9.0f, bool adds = true)
+            float speed, float size, double life, float gravity = -9.0f, bool adds = true, bool puffs = false, Vector3 wide = default)
         {
             int n = Math.Max((int)Math.Round(amount * ParticleShare, MidpointRounding.AwayFromZero), 2);
             Vector3 at = GodotVec.ToGodot(pos), dir = GodotVec.ToGodot(normal), box = new Vector3(size, size, size * 3.0f);
-            Material mat = Mat(color, adds);
+            Material mat = puffs ? PuffMat(color, adds) : Mat(color, adds);
+            Vector3 from = GodotVec.ToGodot(wide);
             EffectBurst b = parent.TakeBurst(n);
             if (b != null)
-                b.Again(at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at);
+                b.Again(at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at, puffs, from);
             else
-                b = new EffectBurst(parent.transform, at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at);
+                b = new EffectBurst(parent.transform, at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at, puffs, from);
             AddBurst(parent, b);
             return b;
         }
@@ -521,7 +552,7 @@ namespace WolfArena.Game
             bool steel = string.Equals(hit, METAL, StringComparison.Ordinal), wood = string.Equals(hit, WOOD, StringComparison.Ordinal);
             Burst(parent, pos + normal * 0.02f, normal, steel ? SPARK : wood ? SPLINTER : CHIP, 7, 5.0f, 0.025f, 0.22, adds: steel);
             if (!steel)
-                Burst(parent, pos + normal * 0.05f, normal, wood ? SAWDUST : DUST, 4, 1.2f, 0.09f, 0.45, 0.5f, false);
+                Burst(parent, pos + normal * 0.05f, normal, wood ? SAWDUST : DUST, 4, 1.2f, 0.09f, 0.45, 0.5f, adds: false, puffs: true);
             Vector3 gn = GodotVec.ToGodot(normal), gp = GodotVec.ToGodot(pos);
             Vector3 up = Mathf.Abs(gn.y) < 0.95f ? Vector3.up : Vector3.right;
             HoleLayer(parent);
@@ -973,14 +1004,18 @@ namespace WolfArena.Game
             Burst(parent, pos, normal, SAND, 8, 3.0f, 0.03f, 0.3, -2.0f, false);
         }
 
-        /// shield_break(): a shield wall bursting: torn bags and their dust.
-        public static void ShieldBreak(Component ctx, Vector3 pos)
+        /// A shield wall's dust and jute start all along it (Burst's wide; the wall is 3.5 m wide and 2 m high).
+        static readonly Vector3 WALL_WIDE = new Vector3(1.5f, 0.7f, 0f);
+
+        /// shield_break(): a shield wall bursting, turned by `rotation` (none: not turned): torn bags and their dust.
+        public static void ShieldBreak(Component ctx, Vector3 pos, Quaternion? rotation = null)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            Burst(parent, pos + Vector3.up, Vector3.up, JUTE, 46, 6.5f, 0.07f, 0.9, adds: false);
-            Burst(parent, pos + Vector3.up * 0.8f, Vector3.up, DUST, 14, 1.6f, 0.4f, 1.0, 0.4f, false);
+            Vector3 wide = (rotation ?? Quaternion.identity) * WALL_WIDE;
+            Burst(parent, pos + Vector3.up, Vector3.up, JUTE, 46, 6.5f, 0.07f, 0.9, adds: false, wide: wide);
+            Burst(parent, pos + Vector3.up * 0.8f, Vector3.up, DUST, 14, 1.6f, 0.4f, 1.0, 0.4f, adds: false, puffs: true, wide: wide);
         }
 
         /// eliminated(): a fighter eliminated (on every phone, whoever it is): one short white burst over the body
@@ -1013,11 +1048,11 @@ namespace WolfArena.Game
                     WATER, 10, 4.0f, 0.07f, 0.45, adds: false);
             // xf.basis.z: the wall's Godot +Z, Unity's back (-forward)
             Burst(parent, position + rotation * GodotVec.ToUnity(new Vector3(0f, 0.8f, 0.3f)), rotation * Vector3.back,
-                DUST, 12, 1.5f, 0.35f, 0.9, 0.5f, false);
+                DUST, 12, 1.5f, 0.35f, 0.9, 0.5f, adds: false, puffs: true, wide: rotation * WALL_WIDE);
         }
 
-        /// explosion(): a fireball (three bursts and a ball growing to 7 times in 0.25 s) and from HIGH up a light fading
-        /// in 0.4 s. The ball fades with its growth by the alpha of its own copy of the effects' material, 0.7 to 0
+        /// explosion(): a fireball (three bursts of puffs: embers, flames and smoke; and a ball growing to 7 times in 0.25 s) and
+        /// from HIGH up a light fading in 0.4 s. The ball fades with its growth by the alpha of its own copy of the effects' material, 0.7 to 0
         /// (effects.gd explosion, 7305756: "GeometryInstance3D.transparency is not drawn by the Compatibility renderer
         /// (the phones')", which its tween ran before: Goldens/World/fx_dump.json's frame shows it). Here the ball's own
         /// modulate (Godot's albedo_color:a over the shared material's 0.7: the same alpha drawn, 0.7 x (1 - t), with no
@@ -1027,9 +1062,9 @@ namespace WolfArena.Game
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            Burst(parent, pos, Vector3.up, new Color(1.0f, 0.6f, 0.15f, 1f), 40, 11.0f, 0.12f, 0.55, -4.0f);
-            Burst(parent, pos, Vector3.up, new Color(1.0f, 0.85f, 0.4f, 1f), 20, 6.0f, 0.25f, 0.3, 0.0f);
-            Burst(parent, pos + Vector3.up * 0.3f, Vector3.up, new Color(0.25f, 0.23f, 0.22f, 0.6f), 18, 2.5f, 0.6f, 1.6, 1.0f);
+            Burst(parent, pos, Vector3.up, new Color(1.0f, 0.6f, 0.15f, 1f), 40, 11.0f, 0.12f, 0.55, -4.0f, puffs: true);
+            Burst(parent, pos, Vector3.up, new Color(1.0f, 0.85f, 0.4f, 1f), 20, 6.0f, 0.25f, 0.3, 0.0f, puffs: true);
+            Burst(parent, pos + Vector3.up * 0.3f, Vector3.up, SMOKE, 18, 2.5f, 0.6f, 1.6, 1.0f, adds: false, puffs: true);
             EffectsRunner.Piece ball = parent.Take(EffectsRunner.Kind.Fireball);
             ball.At.localPosition = pos;
             ball.At.localScale = Vector3.one;
@@ -1090,7 +1125,7 @@ namespace WolfArena.Game
             MuzzleFlash(ctx, p, forward, true);
             Impact(ctx, p, Vector3.up);
             Mat(SPLINTER, false);                    // (what a bullet throws up off wood and steel: the same program as concrete's)
-            Mat(SAWDUST, false);
+            PuffMat(SAWDUST, false);
             Mat(SPARK);
             HitSpark(ctx, p, Vector3.up, false);
             HitSpark(ctx, p, Vector3.up, true);
