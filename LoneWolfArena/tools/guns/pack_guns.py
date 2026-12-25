@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The game's files of the guns from what show_guns.py or paint_guns.py left in the work folder (our own work).
+"""The game's files of the guns from what paint_guns.py left in its work folder (our own work).
 
     python3 pack_guns.py <work folder> [id ...]
 

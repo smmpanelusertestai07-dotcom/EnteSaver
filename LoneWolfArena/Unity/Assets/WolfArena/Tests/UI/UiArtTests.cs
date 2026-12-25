@@ -125,7 +125,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/Hud/emote_rain.png"] = "the same",
             ["Resources/Art/Hud/emote_champion.png"] = "the same",
             ["Resources/Art/Hud/v_guns.png"] = "the lobby's way to GUNS, our own pistol's outline (tools/guns/make_icon.py)",
-            ["Resources/Art/guns/pick_ar.png"] = "a gun of ours in colour, from its own model (tools/guns/show_guns.py)",
+            ["Resources/Art/guns/pick_ar.png"] = "a gun of ours in colour, from its own model (tools/guns/paint_guns.py)",
             ["Resources/Art/guns/pick_smg.png"] = "the same",
             ["Resources/Art/guns/pick_lever.png"] = "the same",
             ["Resources/Art/guns/pick_sg.png"] = "the same",

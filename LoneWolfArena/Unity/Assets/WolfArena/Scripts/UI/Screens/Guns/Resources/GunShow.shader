@@ -1,7 +1,7 @@
 // Guns lane: one gun alone on the page GUNS, up close (GunView.cs). It brings its own light: a low warm lamp from the upper left,
 // a warm one behind it at the right that draws its upper edge, the cool sky from behind at the left and from below, and what a
 // polished part mirrors of them. So no lamp of a scene is needed, and none reaches it. Its two pictures are baked by
-// LoneWolfArena/tools/guns/show_guns.py: the colour, and roughness, metal and height.
+// LoneWolfArena/tools/guns/paint_guns.py: the colour, and roughness, metal and height.
 Shader "WolfArena/GunShow"
 {
     Properties
