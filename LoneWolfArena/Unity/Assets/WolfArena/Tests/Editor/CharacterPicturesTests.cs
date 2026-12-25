@@ -43,6 +43,14 @@ namespace WolfArena.EditorTools.Tests
             return list;
         }
 
+        /// ... and the one of our own: the first shirt's folds (tools/character/cloth_pictures.py), which the GLB gives a colour alone.
+        static List<(string name, int width, int height, string file)> AllPictures()
+        {
+            List<(string, int, int, string)> all = Pictures();
+            all.Add((CharacterModel.TEE_PICTURE, 512, 512, Folder + "character_" + CharacterModel.TEE_PICTURE + ".jpg"));
+            return all;
+        }
+
         [Test]
         public void TheCharactersGlbHasNoPictureInside()
         {
@@ -56,8 +64,8 @@ namespace WolfArena.EditorTools.Tests
         [Test]
         public void EveryPictureIsAFileOfOneMaterial()
         {
-            List<(string name, int width, int height, string file)> pictures = Pictures();
-            Assert.That(pictures, Has.Count.EqualTo(21));
+            Assert.That(Pictures(), Has.Count.EqualTo(21));
+            List<(string name, int width, int height, string file)> pictures = AllPictures();
             string[] materials = L(Json(File.ReadAllBytes(CharacterPictures.GLB))["materials"]).Cast<GDict>().Select(m => GV.Str(m["name"])).ToArray();
             foreach ((string name, int width, int height, string file) in pictures)
             {
@@ -68,7 +76,7 @@ namespace WolfArena.EditorTools.Tests
             }
             string[] files = Directory.GetFiles(Folder, "character_*").Where(f => f.EndsWith(".jpg", StringComparison.Ordinal) || f.EndsWith(".png", StringComparison.Ordinal))
                 .Select(f => f.Replace('\\', '/')).ToArray();
-            Assert.That(files, Is.EquivalentTo(pictures.Select(p => p.file)), "Godot's 21 files and no other");
+            Assert.That(files, Is.EquivalentTo(pictures.Select(p => p.file)), "Godot's 21 files, the first shirt's and no other");
         }
 
         /// Their settings are the bodies' maps' (CharacterLookTests) but ASTC on the phone: the head's picture is 453 wide, which
@@ -80,7 +88,7 @@ namespace WolfArena.EditorTools.Tests
         {
             double all = 0.0, before = 0.0;
             var size = new Dictionary<string, double>();
-            foreach ((string name, int width, int height, string file) in Pictures())
+            foreach ((string name, int width, int height, string file) in AllPictures())
             {
                 var ti = (TextureImporter)AssetImporter.GetAtPath(file);
                 Assert.That(ti.textureType, Is.EqualTo(TextureImporterType.Default), file);
@@ -114,7 +122,7 @@ namespace WolfArena.EditorTools.Tests
             }
             TestContext.WriteLine("inside the GLB " + (before / 1048576.0).ToString("F1") + " MB, all as files " + (all / 1048576.0).ToString("F2") + " MB");
             Assert.That(before / 1048576.0, Is.GreaterThan(55.0));
-            Assert.That(all / 1048576.0, Is.LessThan(6.6));
+            Assert.That(all / 1048576.0, Is.LessThan(6.7));
             foreach (string bundle in new[] { "default", "desert", "neon", "shadow", "royal" })
             {
                 double worn = CharacterModel.WornFiles(bundle, 1).Sum(f => size[f]) / 1048576.0;

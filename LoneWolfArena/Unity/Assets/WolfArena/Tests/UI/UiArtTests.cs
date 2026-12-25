@@ -103,6 +103,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/UI/bundle_m_garaj.png"] = "the same",
             ["Resources/Art/UI/bundle_m_cheel.png"] = "the same",
             ["Shaders/Resources/WaterRipple.png"] = "the slope of the flood's small waves (tools/media/make_water.py)",
+            ["Resources/Art/character/character_default_Top.jpg"] = "the first shirt's folds, seams and stripe (tools/character/cloth_pictures.py)",
             ["Resources/Art/character/meshy/jugnu.glb"] = "the body of a look of our own (Licences.txt)",
             ["Resources/Art/character/meshy/jugnu_albedo.jpg"] = "her colours",
             ["Resources/Art/character/meshy/jugnu_normal.png"] = "her relief",
