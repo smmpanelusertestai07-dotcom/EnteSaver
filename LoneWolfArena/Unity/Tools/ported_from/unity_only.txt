@@ -77,6 +77,8 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec): CUPS, tournaments that run 
   again after a match), CupsMatch.cs (the door of a cup's match: RoomTicket.Cup, LobbyOnline.StartCup, StopCup), CupBar.cs (the
   bar that calls him, over the lobby and its pages; when: Scripts/Server/CupsCall.cs, engine-free, ASK_MS 10 minutes),
   CupsResults.cs (BACK TO CUP on the results).
+  A cup of teams (4 against 4): CupsRules.Short, CanCode, InviteText, CupsData's CupMate and IsCode, CupsDraw.Team, the field
+  for a friend's code at the page's foot (CupCodeField), ICupsLink.Send (RoomsEnv.PhoneShare, else the clipboard).
   Not Godot's in ported parts: the row CUPS on the mode page (ModePage.MakeList; LobbyRules.MODE_WAYS stays as it is),
   LobbyDialogs.OnWay "cups", RoomTickets.cs (a cup's ticket is stopped and seated as a paid room's; what the page is told
   when it ended), ServerApi.CleanCfg "cups", IntegrationHooks (LobbyHooks.BackInLobby), PauseMenu.QUIT_CUP and QUIT_ENTRY (what

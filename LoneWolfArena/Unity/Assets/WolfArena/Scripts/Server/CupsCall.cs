@@ -77,7 +77,7 @@ namespace WolfArena.Server
             if (c.Next != null && c.Me == CupsRules.IN)
             {
                 if (c.Next.Playing)
-                    return CupCallKind.Back;
+                    return c.Next.Without ? CupCallKind.None : CupCallKind.Back;     // (his team plays, and he has no seat there)
                 till = c.Next.Late;
                 return nowMs < till ? CupCallKind.Match : CupCallKind.None;
             }

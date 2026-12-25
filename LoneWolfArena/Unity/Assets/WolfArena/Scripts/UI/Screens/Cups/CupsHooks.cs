@@ -4,6 +4,7 @@
 // their own.
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Server;
@@ -25,7 +26,9 @@ namespace WolfArena.UI
         /// <summary>ServerApi.FetchCups, FetchCup and CupStep.</summary>
         void List(Action<CupsAnswer> done);
         void One(string cid, Action<CupsAnswer> done);
-        void Step(string cid, string what, int entry, Action<CupsAnswer> done);
+        void Step(string cid, string what, int entry, string team, Action<CupsAnswer> done);
+        /// <summary>His team's code goes to his friends, through the phone's share sheet; false: there is none, it is on the clipboard.</summary>
+        bool Send(CupView v);
         /// <summary>LobbyOnline's StartCup ("" when the ticket goes, else why not), AtCup and StopCup.</summary>
         string Enter(string gid, string vs, double leftS);
         bool AtDoor(string gid);
@@ -75,7 +78,17 @@ namespace WolfArena.UI
                 done?.Invoke(NoNet);
         }
 
-        public void Step(string cid, string what, int entry, Action<CupsAnswer> done)
+        public bool Send(CupView v)
+        {
+            string text = CupsRules.InviteText(v, Api?.UpdateUrl() ?? "");
+            Func<string, bool> sheet = RoomsEnv.PhoneShare();
+            if (sheet != null && sheet(text))
+                return true;
+            GUIUtility.systemCopyBuffer = text;
+            return false;
+        }
+
+        public void Step(string cid, string what, int entry, string team, Action<CupsAnswer> done)
         {
             ServerApi api = Api;
             if (api == null)
@@ -83,7 +96,7 @@ namespace WolfArena.UI
                 done?.Invoke(NoNet);
                 return;
             }
-            api.CupStep(cid, what, entry, a =>
+            api.CupStep(cid, what, entry, team, a =>
             {
                 if (a.Ok && entry > 0)
                     api.FetchMe();                  // (coins went or came back: the wallet as the server has it)
@@ -151,7 +164,7 @@ namespace WolfArena.UI
                 if (left == 0)
                     done();
                 for (int i = 0; i < mine.Count; i++)
-                    link.Step(mine[i].Cid, CupsRules.LEAVE, 0, _ =>
+                    link.Step(mine[i].Cid, CupsRules.LEAVE, 0, "", _ =>
                     {
                         if (--left == 0)
                             done();

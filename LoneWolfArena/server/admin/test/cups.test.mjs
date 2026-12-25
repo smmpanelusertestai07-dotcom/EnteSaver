@@ -226,6 +226,34 @@ describe('the pages', () => {
   });
 });
 
+test('a cup of teams: the list counts teams, a team goes by its first player, and one taken out takes his team with him', async (t) => {
+  const w = await world(t);
+  const ps = await players(w.env, 12);
+  const by = byId(ps);
+  for (const p of ps) give(w.env, p, 10, 0);
+  assert.equal((await w.send('make', form({ team: 4 }))).field, 'team', 'not before the game shows teams');
+  const cid = w.make({ entry: 10, team: 4, least: 2, most: 4, start: T0 + 60 * MIN });
+  for (const i of [0, 4, 8]) await w.team(cid, ps.slice(i, i + 4));
+  const [row] = (await w.b.get('cups')).body.list;
+  assert.deepEqual([row.team, row.n, row.waiting, row.m_in, row.held], [4, 3, 0, 120, 120]);
+  clock.set(T0 + 45 * MIN);
+  await w.check(cid, ...ps);
+  clock.set(T0 + 60 * MIN);
+  await w.push(cid, { draw: (n) => n - 1 });
+  let page = await w.one(cid);
+  assert.deepEqual([page.cup.team, page.cup.n, page.cup.players, page.players.map((p) => p.team)], [4, 3, 3, [0, 4, 8].flatMap((i) => Array(4).fill(ps[i].name))]);
+  assert.deepEqual(page.games.map((g) => [g.a, g.a_name, g.b, g.b_name]), [[ps[4].id, ps[4].name, ps[8].id, ps[8].name]]);
+  assert.ok(!w.players(cid).some((p) => JSON.stringify(page).includes(`"${p.side}"`)), 'the codes stay with the teams');
+  assert.equal((await w.send('out', { cid, state: 'run', pid: ps[5].id, reason: 'unfair play' })).status, 200);
+  page = await w.one(cid);
+  assert.deepEqual(page.players.slice(4, 8).map((p) => [p.st, p.why, p.amt * p.held]), [['out', 'team', 10], ['out', 'admin', 10], ['out', 'team', 10], ['out', 'team', 10]]);
+  await w.playAll(cid, by, () => 0);
+  await w.push(cid);
+  assert.deepEqual([w.cup(cid).state, w.book(cid)], ['paid', { in: 120, house: 12, prize: 108 }]);
+  assert.deepEqual(ps.slice(0, 4).map((p) => wallet(w.env, p).coins), [27, 27, 27, 27]);
+  w.sound();
+});
+
 describe('PAY PRIZES', () => {
   test('a cup with an entry waits for a person: one press pays all of it once; places that changed ask again', async (t) => {
     const w = await world(t);

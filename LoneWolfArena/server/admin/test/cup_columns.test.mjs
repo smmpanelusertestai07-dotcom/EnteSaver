@@ -1,4 +1,4 @@
-// MIGRATION 0027 ON A DATABASE THAT HAS THE CUPS OF 0026 (a file that was applied is never applied again, so what the cups got
+// MIGRATIONS 0027 AND 0028 ON A DATABASE THAT HAS THE CUPS OF 0026 (a file that was applied is never applied again, so what the cups got
 // later is a file of its own): the cups in it go on, and new ones are made, read, played and paid from the panel.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -13,18 +13,18 @@ before(async () => {
 });
 after(() => clock.restore());
 
-const NEW = '0027_cup_prizes.sql';
-const columns = (DB) => DB.db.prepare('PRAGMA table_info(cups)').all().map((c) => ({ ...c, cid: 0 }));
+const [NEW, TEAMS] = ['0027_cup_prizes.sql', '0028_cup_teams.sql'];
+const columns = (DB, table = 'cups') => DB.db.prepare(`PRAGMA table_info(${table})`).all().map((c) => ({ ...c, cid: 0 }));
 const three = [['award', 'TEXT', "''"], ['told', 'INTEGER', '0'], ['yes', 'INTEGER', '0']];
 
-test('0026 is there with its cups: 0027 adds three columns to it, the old cup goes on, a new one is made, read, played and paid', async () => {
+test('0026 is there with its cups: 0027 and 0028 add their columns to it, the old cup goes on, a new one is made, read, played and paid', async () => {
   // the database as 0001 to 0026 leave it, with what this world writes into every one
   const w = cupWorld({}, { ADMIN_PATH: SECRET });
   const DB = new D1Shim();
   for (const f of MIGRATION_FILES.filter((x) => x < NEW)) DB.db.exec(migrationSql(f));
   w.env.DB = DB;
   for (const [k, v] of Object.entries({ signup_bonus: 0, withdraw_min_bought: 0, cups: true, cups_paid: true })) setCfg(w.env, k, v);
-  assert.deepEqual(MIGRATION_FILES.filter((x) => x >= '0026'), ['0026_cups.sql', NEW]);
+  assert.deepEqual(MIGRATION_FILES.filter((x) => x >= '0026'), ['0026_cups.sql', NEW, TEAMS]);
   const had = columns(DB);
   assert.ok(!had.some((c) => three.some(([name]) => c.name === name)), '0026 stays as it was applied');
 
@@ -40,18 +40,24 @@ test('0026 is there with its cups: 0027 adds three columns to it, the old cup go
 
   // before the columns are there the panel says what is missing, and nobody can turn the cups on
   assert.deepEqual([(await b.get('cups')).body.tables, (await b.get('cup', { cid: old })).body.err, (await send('make', {})).err], [false, 'cups_table', 'cups_table']);
-  assert.match((await b.get('cup', { cid: old })).body.msg, /migration 0027/);
+  assert.match((await b.get('cup', { cid: old })).body.msg, /migrations 0027 and 0028/);
 
   DB.db.exec(migrationSql(NEW));
   assert.deepEqual(columns(DB).slice(had.length).map((c) => [c.name, c.type, c.dflt_value, c.notnull]), three.map((c) => [...c, 1]));
   assert.throws(() => DB.db.exec("UPDATE cups SET award = 'gold'"), /CHECK/);
+  assert.equal((await b.get('cups')).body.tables, false, 'not before the last file');
+  const men = columns(DB, 'cup_players').length;
+  DB.db.exec(migrationSql(TEAMS));
+  assert.deepEqual(columns(DB).slice(had.length + 3).map((c) => [c.name, c.dflt_value, c.notnull]), [['team', '1', 1]]);
+  assert.deepEqual(columns(DB, 'cup_players').slice(men).map((c) => [c.name, c.dflt_value, c.notnull]), [['side', "''", 1], ['here', '0', 1]]);
+  assert.throws(() => DB.db.exec('UPDATE cups SET team = 2'), /CHECK/);
   const fresh = new D1Shim();
   for (const f of MIGRATION_FILES) fresh.db.exec(migrationSql(f));
-  assert.deepEqual(columns(DB), columns(fresh), 'a new database has the same table');
+  for (const t of ['cups', 'cup_players']) assert.deepEqual(columns(DB, t), columns(fresh, t), 'a new database has the same table');
 
   // the old cup as it is now, and two new ones made in the panel: one with an entry, a free one
-  assert.deepEqual(q(w.env, 'SELECT name, state, award, told, yes FROM cups ORDER BY name'), [
-    { name: 'OLD CUP', state: 'open', award: '', told: 0, yes: 0 }, { name: 'OVER', state: 'paid', award: '', told: 0, yes: 0 }]);
+  assert.deepEqual(q(w.env, 'SELECT name, state, award, told, yes, team FROM cups ORDER BY name'), [
+    { name: 'OLD CUP', state: 'open', award: '', told: 0, yes: 0, team: 1 }, { name: 'OVER', state: 'paid', award: '', told: 0, yes: 0, team: 1 }]);
   const form = { name: 'NEW CUP', kind: 'knockout', start: start + 2 * 60 * MIN, ends: 0, entry: 20, house: 10, least: 2, most: 4 };
   const made = await send('make', form);
   const free = await send('make', { ...form, name: 'FREE CUP', entry: 0, start: form.start + 2 * 60 * MIN });
