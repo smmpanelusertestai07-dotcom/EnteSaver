@@ -112,8 +112,12 @@ namespace WolfArena.Core.Rules
             ("BUILD", Text(p.Build)),
         };
 
+        /// <summary>The big map on one level, and whether it runs as it should.</summary>
+        public static string BayLine(in SpeedRow r) => TAG + " " + r.Name + ": " + (SpeedTestRules.BayWell(r) ? "GOOD" : "TOO SLOW") + ", main " + One(r.Main)
+            + " ms, graphics chip " + One(r.Gpu) + " ms, slowest picture " + Whole(r.WorstMs) + " ms, " + One(r.Fps) + " a second, garbage " + Count(r.Garbage);
+
         /// <summary>Everything as the log gets it, a line a fact and a step, the words at the end.</summary>
-        public static List<string> Lines(SpeedPhone phone, IReadOnlyList<SpeedRow> rows)
+        public static List<string> Lines(SpeedPhone phone, IReadOnlyList<SpeedRow> rows, IReadOnlyList<SpeedRow> bay = null)
         {
             var lines = new List<string>();
             foreach ((string name, string value) in Facts(phone))
@@ -127,6 +131,8 @@ namespace WolfArena.Core.Rules
                 lines.Add(TAG + " " + helps);
             if (rows.Count > SpeedTestRules.RUN)
                 lines.Add(TAG + " " + RunLine(rows[SpeedTestRules.RUN]));
+            for (int i = 0; bay != null && i < bay.Count; i++)
+                lines.Add(BayLine(bay[i]));
             return lines;
         }
 

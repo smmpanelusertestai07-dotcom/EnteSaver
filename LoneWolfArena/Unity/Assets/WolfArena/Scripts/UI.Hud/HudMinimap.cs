@@ -25,6 +25,23 @@ using WolfArena.Game;
 
 namespace WolfArena.UI.Hud
 {
+    /// What the match of a big map has to show on the small map (BayMapPage.cs; drawn by BayMiniPlaces.cs). World x, z.
+    public interface IMapPlaces
+    {
+        /// The player's own pin, or null.
+        Vector2? Mark { get; }
+        /// How many places the water can take.
+        int Count { get; }
+        /// The four corners of place `i`, into `four`.
+        void Corners(int i, Vector2[] four);
+        /// s until the water comes into place `i`, told beforehand; negative: nothing is told.
+        double Told(int i);
+        /// The water is in place `i`.
+        bool Broken(int i);
+        /// The place the player is in, or -1.
+        int Yours { get; }
+    }
+
     public sealed class HudMinimap : IDisposable
     {
         public const double VIEW_M = MapWindow.NEAR;                       // metres shown on a map too big to show whole (view_m)
@@ -58,6 +75,13 @@ namespace WolfArena.UI.Hud
         Texture2D tex;                  // the same, made ready (MapTexture)
 
         // ------------------------------------------------------------------ the flood
+
+        /// The hall's plan on the small map: a veil over the floor, the covers in old cream (the low small things on it darker) with an
+        /// edge of ink, on a ground of ink.
+        static readonly Color32 VEIL = new Color32(0x6B, 0x7F, 0x70, 255), COVER = new Color32(0xCF, 0xC4, 0xAB, 255), SMALL = new Color32(0x8F, 0x80, 0x69, 255);
+        const float VEILED = 0.35f, COVERED = 0.9f, SMALL_M = 1.2f;
+        const double PLAN_EDGE = 1.5, PLAN_SIDE = 200.0;          // minimap units: a cover's edge on a small map this wide
+        const double GROUND = 0.92, WALLS = 2.5;
 
         /// The mud over the hall's floor outside the zone's circle, its little waves, and the line of foam that is its edge.
         public static readonly Color MUD = new Color32(0x6E, 0x5F, 0x3B, 0xC4), WAVE = new Color32(0xCF, 0xC4, 0xAB, 0x8C), EDGE = new Color32(0xF3, 0xEB, 0xD8, 0xF2);
@@ -116,6 +140,10 @@ namespace WolfArena.UI.Hud
 
         public void QueueRedraw() => canvas.QueueRedraw();
 
+        /// What a big map's match shows on the small map besides (null in the hall).
+        public IMapPlaces Places { get; set; }
+        readonly BayMiniPlaces places = new BayMiniPlaces();
+
         readonly MapWindow window = new MapWindow();
 
         /// `delta` seconds later: the window of a map that is not shown whole opens while the flood's edge is out of its sight.
@@ -141,9 +169,8 @@ namespace WolfArena.UI.Hud
 
         // ------------------------------------------------------------------ the map's render
 
-        /// The arena's render, made ready once: darker and punchier (it is lit like the hall: Godot's adjust_bcs(0.6, 1.3,
-        /// 1.25) on its RGBA8 pixels), with mipmaps (it is drawn ~2.5x smaller than rendered), sent to the GPU and then given
-        /// up by the CPU. In the render's own texture: Godot makes a second picture of it, which a phone would hold beside
+        /// The arena's render, made ready once: adjusted and veiled, with the hall's covers drawn on it as a plan (Adjust), with
+        /// mipmaps (it is drawn ~2.5x smaller than rendered), sent to the GPU and then given up by the CPU. In the render's own texture: Godot makes a second picture of it, which a phone would hold beside
         /// the first. It stays the arena's, who frees it with the match; one the CPU has given up already was made ready
         /// before (by a HUD made anew in the same match) and is drawn as it is.
         Texture2D MapTexture()
@@ -155,7 +182,7 @@ namespace WolfArena.UI.Hud
                 tex = s as Texture2D;
                 if (tex != null && tex.isReadable)
                 {
-                    Adjust(tex);
+                    Adjust(tex, arena.MapRect, arena.Obstacles);
                     tex.filterMode = FilterMode.Trilinear;      // TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
                     tex.Apply(true, true);
                 }
@@ -163,21 +190,56 @@ namespace WolfArena.UI.Hud
             return tex;
         }
 
-        /// The render's pixels as hud_minimap.gd _map_texture adjusts them, in `t` itself, on the CPU: the arena's RGBA8
-        /// where they lie (nothing is allocated), any other format through a copy.
-        public static void Adjust(Texture2D t)
+        /// The render's pixels as the small map shows them, in `t` itself, on the CPU: Godot's adjust_bcs, the veil, and over them the
+        /// covers `boxes` of the hall `map` (world X / Z). The arena's RGBA8 where they lie (nothing is allocated), any other format
+        /// through a copy. Drawn into the picture once, the plan costs no frame anything, and turns with it without a jagged edge.
+        public static void Adjust(Texture2D t, Rect map = default, IReadOnlyList<Rect> boxes = null)
         {
-            const float BRIGHTNESS = 0.6f, CONTRAST = 1.3f, SATURATION = 1.25f;
             if (t.format == TextureFormat.RGBA32)
             {
-                NativeArray<Color32> own = t.GetPixelData<Color32>(0);
-                for (int i = 0; i < own.Length; i++)
-                    own[i] = Adjusted(own[i], BRIGHTNESS, CONTRAST, SATURATION);
+                Plan(t.GetPixelData<Color32>(0).AsSpan(), t.width, t.height, map, boxes);
                 return;
             }
             Color32[] px = t.GetPixels32();
-            AdjustBcs(px, BRIGHTNESS, CONTRAST, SATURATION);
+            Plan(px, t.width, t.height, map, boxes);
             t.SetPixels32(px);
+        }
+
+        static void Plan(Span<Color32> px, int w, int h, Rect map, IReadOnlyList<Rect> boxes)
+        {
+            const float BRIGHTNESS = 0.85f, CONTRAST = 1.15f, SATURATION = 1.25f;
+            for (int i = 0; i < px.Length; i++)
+                px[i] = Over(Adjusted(px[i], BRIGHTNESS, CONTRAST, SATURATION), VEIL, VEILED);
+            if (boxes == null || map.width <= 0f || map.height <= 0f)
+                return;
+            float edge = (float)(PLAN_EDGE * ViewM(map) / PLAN_SIDE);
+            for (int i = 0; i < boxes.Count; i++)                       // (all the edges first: covers side by side are one shape)
+                Fill(px, w, h, map, boxes[i], edge, UiKit.INK, 1f);
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < boxes.Count; i++)
+                {
+                    bool small = Math.Min(boxes[i].width, boxes[i].height) < SMALL_M - 0.01f;
+                    if (small == (pass == 1))
+                        Fill(px, w, h, map, boxes[i], 0f, small ? SMALL : COVER, COVERED);
+                }
+        }
+
+        /// `box` grown by `more` m on every side, `part` of `c` over the picture's pixels: its top row is the hall's north, the least z.
+        static void Fill(Span<Color32> px, int w, int h, Rect map, Rect box, float more, Color32 c, float part)
+        {
+            float kx = w / map.width, ky = h / map.height;
+            int x0 = Math.Max(Mathf.RoundToInt((box.xMin - more - map.xMin) * kx), 0), x1 = Math.Min(Mathf.RoundToInt((box.xMax + more - map.xMin) * kx), w);
+            int y0 = Math.Max(Mathf.RoundToInt((map.yMax - box.yMax - more) * ky), 0), y1 = Math.Min(Mathf.RoundToInt((map.yMax - box.yMin + more) * ky), h);
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++)
+                    px[y * w + x] = Over(px[y * w + x], c, part);
+        }
+
+        /// `part` of the colour `c` over `under`.
+        public static Color32 Over(Color32 under, Color32 c, float part)
+        {
+            byte Mix(byte a, byte b) => (byte)(a + (b - a) * part + 0.5f);
+            return new Color32(Mix(under.r, c.r), Mix(under.g, c.g), Mix(under.b, c.b), under.a);
         }
 
         /// Godot's Image.adjust_bcs on RGBA8 pixels.
@@ -382,6 +444,26 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// The player's own pin on a big map; beyond the window its head alone, held at the frame.
+        void DrawPin(ICanvas2D ci, Transform2D xf, Vector2 s, bool window, double o)
+        {
+            if (!(Places?.Mark is Vector2 at) || o < 0.05)
+                return;
+            Vector2 p = xf.Xform(at);
+            double x = p.x, y = p.y;
+            if (window)
+                MapWindow.Clamp(ref x, ref y, s.x, EDGE_IN);
+            var to = new Vector2((float)x, (float)y);
+            if ((to - p).sqrMagnitude < 1f)
+            {
+                BayMapPage.Pin(ci, p, 36f, four);
+                return;
+            }
+            ci.DrawCircle(to, 11f, A(UiKit.INK, o));
+            ci.DrawCircle(to, 9f, A(BayMapPage.Marigold, o));
+            ci.DrawCircle(to, 3.6f, A(UiKit.INK, o));
+        }
+
         /// The place that stays dry to the end: a dashed teal ring, from ten seconds before the flood moves until it is closed.
         void DrawGoal(ICanvas2D ci, Transform2D xf, double k, Vector2 s, bool window, double o)
         {
@@ -442,7 +524,9 @@ namespace WolfArena.UI.Hud
                     ci.DrawPolyline(wave, line, 1.1f, true);
                 }
             }
-            ci.DrawArc(xf.Xform(middle), (float)(radius * k), 0f, (float)TAU, EDGE_POINTS, A(EDGE, EDGE.a * o), 1.6f, true);
+            var far = new Vector2(Mathf.Max(middle.x - mr.xMin, mr.xMax - middle.x), Mathf.Max(middle.y - mr.yMin, mr.yMax - middle.y));
+            if (radius < far.magnitude)                                 // (a circle round the whole hall is no edge of anything)
+                ci.DrawArc(xf.Xform(middle), (float)(radius * k), 0f, (float)TAU, EDGE_POINTS, A(EDGE, EDGE.a * o), 1.6f, true);
         }
 
         /// The hall outside the circle in convex pieces, each cut off at the hall's four walls.
@@ -517,9 +601,11 @@ namespace WolfArena.UI.Hud
         {
             Vector2 s = size;
             double o = opacity;
-            ci.DrawRect(new Rect(Vector2.zero, s), A(HudDraw.SLOT_BG, 0.76 * o));   // the weapon panel's dark ground
             HudPlayer player = hud?.Player;
-            if (hud == null || hud.EditorMode || arena == null || player == null)
+            bool none = hud == null || hud.EditorMode || arena == null || player == null;
+            bool plan = !none && MapWindow.Whole(Math.Max(arena.MapRect.width, arena.MapRect.height));     // (a hall, not a window on a big map)
+            ci.DrawRect(new Rect(Vector2.zero, s), plan ? A(UiKit.INK, GROUND * o) : A(HudDraw.SLOT_BG, 0.76 * o));    // else the weapon panel's dark ground
+            if (none)
             {
                 Placeholder(ci, s, o, Turns());
                 Frame(ci, s, o);
@@ -530,7 +616,7 @@ namespace WolfArena.UI.Hud
             bool turn = Turns();
             double yaw = player.AimYaw;
             double metres = Metres(mr);
-            bool part = !MapWindow.Whole(Math.Max(mr.width, mr.height));       // (a window on a big map)
+            bool part = !plan;
             Transform2D xf = ViewXform(pp, yaw, s.x, mr, turn, metres);
             double k = s.x / metres;
             // The floor plan: drawn in world units through the view's transform, only the part on screen.
@@ -553,20 +639,22 @@ namespace WolfArena.UI.Hud
                 ci.DrawSetTransformMatrix(xf);
                 IReadOnlyList<Rect> obstacles = arena.Obstacles;
                 for (int i = 0; obstacles != null && i < obstacles.Count; i++)
-                    ci.DrawRect(obstacles[i], new Color(0.55f, 0.6f, 0.66f, (float)(0.55 * o)));
+                    ci.DrawRect(obstacles[i], A(Math.Min(obstacles[i].width, obstacles[i].height) < SMALL_M - 0.01f ? SMALL : COVER, COVERED * o));
                 ci.DrawSetTransformMatrix(Transform2D.Identity);
             }
             // The flood round the safe zone (once the fight started).
             if (arena.ZoneRadius < NO_FLOOD)
                 DrawFlood(ci, mr, XZ(arena.ZoneCenter), arena.ZoneRadius, xf, k, o);
             DrawGoal(ci, xf, k, s, part, o);
-            // The arena's walls: a white outline, always (the reference's cage outline).
+            if (part)
+                places.Draw(ci, Places, xf, pp, s.x, o);
+            // The arena's walls: a line, always (the reference's cage outline).
             outline[0] = xf.Xform(mr.position);
             outline[1] = xf.Xform(new Vector2(mr.xMax, mr.y));
             outline[2] = xf.Xform(mr.max);
             outline[3] = xf.Xform(new Vector2(mr.x, mr.yMax));
             outline[4] = outline[0];
-            ci.DrawPolyline(outline, new Color(1f, 1f, 1f, (float)(0.85 * o)), 1.6f, true);
+            ci.DrawPolyline(outline, plan ? A(UiKit.TEXT, o) : new Color(1f, 1f, 1f, (float)(0.85 * o)), plan ? (float)WALLS : 1.6f, true);
             // Enemy footsteps: red footprints that fade out.
             IReadOnlyList<HUD.MapMark> steps = hud.Steps;
             for (int i = 0; i < steps.Count; i++)
@@ -581,6 +669,7 @@ namespace WolfArena.UI.Hud
             // Teammates (DUO / SQUAD): dots numbered and coloured as the team list's boxes, always.
             HudTeam team = hud.Team;
             DrawMarks(ci, xf, s, part, o);
+            DrawPin(ci, xf, s, part, o);
             AllyMarks(team, xf, allies);
             for (int i = 0; i < allies.Count; i++)
                 Mate(ci, allies[i], s, part, o);

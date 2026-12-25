@@ -35,6 +35,7 @@ namespace WolfArena.UI.Hud
             top = Layer("BayTop", DrawTop);
             dry = Layer("BayDry", DrawDry);
             dry.style.display = DisplayStyle.None;
+            MakeSign();
             top.schedule.Execute(Look).Every(50);
             if (match.Many)
                 hud.Wears = match.Wears;

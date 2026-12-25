@@ -889,7 +889,7 @@ namespace WolfArena.UI
 
         UiPanel SpeedTestRow()
         {
-            var b = UiKit.Button("SPEED TEST (1 MINUTE)", 18, "light", new Vector2(270f, 52f));
+            var b = UiKit.Button("SPEED TEST (4 MINUTES)", 18, "light", new Vector2(270f, 52f));
             b.name = "SpeedTest";
             var row = Plate("Speed test", b, "Finds what is slow on this phone");
             UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_SHRINK_END);

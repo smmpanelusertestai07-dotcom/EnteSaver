@@ -465,7 +465,7 @@ namespace WolfArena.UI.Tests
             foreach (string k in defaults.Keys)
                 if (Array.IndexOf(REMOVED_V12, k) < 0)
                     v12Keys.Add(k);
-            v12Keys.AddRange(new[] { "team_names", "auto_calls", "kill_feed_full", "scoreboard_hold", "vibrate_enemy_shots" });    // (this game's own: v13)
+            v12Keys.AddRange(new[] { "team_names", "auto_calls", "kill_feed_full", "scoreboard_hold", "bay_landing", "vibrate_enemy_shots" });    // (this game's own: v13)
             Assert.That(GameState.REMOVED_V12, Is.EquivalentTo(REMOVED_V12), "GameState.REMOVED_V12 is game.gd 1.14's");
             Assert.That(GameState.DEFAULT_SETTINGS.Keys, Is.EquivalentTo(v12Keys), "DEFAULT_SETTINGS' keys (v11's without REMOVED_V12)");
             AssertStrings(GameState.GRAPHICS_NAMES, ctx["GRAPHICS_NAMES"], "GRAPHICS_NAMES");
@@ -2630,7 +2630,7 @@ namespace WolfArena.UI.Tests
                 p.ShowTab(0);
                 UiButton b = Button(p, "SpeedTest");
                 Assert.That(b, Is.Not.Null);
-                Assert.That(b.text, Is.EqualTo("SPEED TEST (1 MINUTE)"));
+                Assert.That(b.text, Is.EqualTo("SPEED TEST (4 MINUTES)"));
                 Assert.That(p.Scroll.Query<UiButton>().First(), Is.SameAs(b), "the first button of the page");
                 var texts = p.Scroll.Query<Label>().ToList().ConvertAll(l => l.text);
                 Assert.That(texts, Has.Member("Finds what is slow on this phone"));
