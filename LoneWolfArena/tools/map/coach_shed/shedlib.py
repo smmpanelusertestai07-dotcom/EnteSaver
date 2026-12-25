@@ -50,9 +50,10 @@ MARK_CELLS = {
     "shade": (512, 192, 128, 128), "glowspot": (640, 192, 128, 128), "oil": (768, 192, 128, 128), "stud": (896, 192, 64, 64),
     "ring": (960, 192, 64, 64), "arrow": (896, 256, 128, 64),
     "chalk_a": (512, 320, 128, 64), "chalk_b": (640, 320, 128, 64), "chalk_c": (768, 320, 128, 64), "chalk_d": (896, 320, 128, 64),
-    "tide": (0, 576, 1024, 128), "rust": (0, 704, 1024, 64), "leak": (0, 768, 1024, 128), "splash": (0, 896, 1024, 64),
-    "wear": (0, 960, 1024, 64),
+    "tide": (0, 576, 1024, 128), "rust": (0, 704, 1024, 64), "leak": (0, 768, 1024, 128),
+    "panel": (0, 896, 1024, 128),       # the face of the lower walls, PANEL metres of it, as high as PANEL_TOP
 }
+PANEL, PANEL_TOP = 8.0, 2.17
 GLYPHS = "ABCDEFGHIKLMNOPRSTUVWY0123456789"      # two rows of sixteen, 64 x 96 pixels each
 GLYPH_ROW = 384
 
@@ -84,6 +85,14 @@ STEEL_DK = rgb("3E4344")
 IRON = rgb("4A4643")
 LIGHT = rgb("D2C9B2")
 WHITE = np.ones(3)
+# this hall's own face: slate blue walls under warm cream, bottle green steel, signs in the game's ink, paper and marigold
+WALL_BLUE = rgb("4F6F80")
+WALL_CREAM = rgb("C9BFA4")
+BOTTLE = rgb("55695C")
+BOTTLE_DK = rgb("3E5048")
+INK = rgb("0E2329")
+PAPER = rgb("F3EBD8")
+MARIGOLD = rgb("F0A21C")
 
 # face letter -> axis, sign, right, up (right x up = the face's normal)
 FACES = {
