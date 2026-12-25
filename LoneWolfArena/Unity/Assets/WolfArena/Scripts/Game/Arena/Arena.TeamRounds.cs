@@ -138,6 +138,7 @@ namespace WolfArena.Game
                 Play("victory_sting", 0.0);
             else if (winTeam >= 0)
                 Play("defeat_sting", 0.0);
+            CountBotRound(winTeam == MyTeam);
             keptPick.Write();                   // (everyone stands still now)
         }
 
@@ -179,6 +180,8 @@ namespace WolfArena.Game
                 if (Referee.Left.Contains(f.Slot))
                     continue;
                 PlaceFighter(f, SpawnFor(f), YawFor(f.Team));
+                if (!Online && f is Bot b)
+                    b.SetLevel(TeamBotLevel(b), b.Team != MyTeam && FirstBot());
             }
             Mark(GStr.Format("round %d", (long)RoundIndex));
             StartPrep();

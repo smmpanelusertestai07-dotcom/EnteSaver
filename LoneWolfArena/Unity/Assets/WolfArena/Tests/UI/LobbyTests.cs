@@ -190,7 +190,7 @@ namespace WolfArena.UI.Tests
             Assert.That(view.StartButton.Disabled, Is.False);
             Assert.That(UiLayout.IsVisible(view.StartReason), Is.False, "a bright START");
             Assert.That(view.ModeName.text, Is.EqualTo("TRAINING GROUND"));
-            Assert.That(view.ModeFormat.text, Is.EqualTo("Cargo Cage  ·  Bot: Normal"));
+            Assert.That(view.ModeFormat.text, Is.EqualTo("Cargo Cage  ·  Bot: Easy"), "a new player's");
             Assert.That(view.PlayerName.text, Is.EqualTo("NEO WOLF 7"));
             Assert.That(view.PlayerLevel.text, Is.EqualTo("LV 1"));
             Assert.That(view.WalletBar.Q<UiButton>("CoinPill"), Is.Not.Null);
@@ -662,7 +662,7 @@ namespace WolfArena.UI.Tests
                 for (int level = 0; level < GameState.DIFFICULTY_NAMES.Count; level++)
                 {
                     game.Mode = m;
-                    game.Settings["difficulty"] = (long)level;
+                    game.PickBotLevel(level);
                     view.RefreshMode();
                     foreach ((Label l, string font, int size) in new[] { (view.ModeName, "heavy", 30), (view.ModeFormat, "semi", 17) })
                     {
@@ -751,7 +751,7 @@ namespace WolfArena.UI.Tests
             page.Q<UiButton>("HallTile_2").EmitPressed();
             Assert.That(On(), Is.EqualTo(((object)false, (object)true)));
             Assert.That(page.Q<Label>("ModeArena").text, Is.EqualTo("COACH SHED"));
-            Assert.That(view.ModeFormat.text, Is.EqualTo("Coach Shed  ·  Bot: Normal"));
+            Assert.That(view.ModeFormat.text, Is.EqualTo("Coach Shed  ·  Bot: Easy"));
             Assert.That(game.TrainingMap, Is.EqualTo(2));
             Assert.That(WolfArena.Game.World.GameMaps.ToPlay(game, null), Is.EqualTo(2), "what the arena builds");
             page.Q<UiButton>("Mode_lonewolf").EmitPressed();
@@ -1108,6 +1108,7 @@ namespace WolfArena.UI.Tests
             Button(view.Dialogs.SizeBox, "LevelTile_HARD").EmitPressed();
             Assert.That(GV.Int(game.Settings["difficulty"]), Is.EqualTo(2));
             Assert.That(view.ModeFormat.text, Is.EqualTo("Cargo Cage  ·  Bot: Hard"));
+            Assert.That(game.OnFirstSteps(), Is.False, "the level he picked counts from now on");
             view.GoBack();
             Assert.That(view.Dialogs.SizeBox, Is.Null, "back closes it");
             // LONE WOLF: its four types and the group's rows

@@ -479,7 +479,7 @@ namespace WolfArena.Game.Tests
             Assert.That(r1["score_player"], Is.EqualTo(5L));
             Assert.That(r1["score_bot"], Is.EqualTo(0L));
             Assert.That(r1["hp_left"], Is.EqualTo(78L));
-            Assert.That(r1["difficulty"], Is.EqualTo("NORMAL"));
+            Assert.That(r1["difficulty"], Is.EqualTo("EASY"), "a new player's first match won: its bot was EASY");
             Assert.That(r1["taken"], Is.EqualTo(120L));
             Assert.That(r1["shots"], Is.EqualTo(40L));
             Assert.That(r1["hits"], Is.EqualTo(10L));

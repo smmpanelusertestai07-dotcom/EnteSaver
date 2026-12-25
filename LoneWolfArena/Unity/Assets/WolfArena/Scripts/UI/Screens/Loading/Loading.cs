@@ -471,7 +471,7 @@ namespace WolfArena.UI
             var session = Session?.Invoke();
             bool online = game != null && game.Online && session != null;
             string opponent = online ? session.Value.opponent ?? "" : "";
-            long difficulty = game != null ? GV.Int(game.Settings.Get("difficulty", 1L)) : 1L;
+            long difficulty = game != null ? game.BotLevel() : 1L;
             bool warmUp = LobbyHooks.Online is LobbyOnline side && side.Behind.CardUp();       // (WARM UP WITH A BOT's match: its bot's level)
             if (warmUp)
                 difficulty = SearchBehind.BotLevel(difficulty);

@@ -298,6 +298,7 @@ namespace WolfArena.Game
                 Play("victory_sting", 0.0);
             else if (won != null)
                 Play("defeat_sting", 0.0);
+            CountBotRound(IsPlayer(won));
             keptPick.Write();                   // (both stand still now)
         }
 
@@ -357,6 +358,8 @@ namespace WolfArena.Game
                 Effects.Free(frag.gameObject);  // (_next_round: c is ShieldWall or c is Grenade: a frag still out too)
             Player.ResetForRound(Map.SpawnA, Map.SpawnAYaw);
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
+            if (!Online)
+                Bot.SetLevel(BotLevel(), FirstBot());
             NetSpawnSwap();                     // online the guest starts at the other end
             combat.SetRoundOver(Player, false);
             combat.SetRoundOver(Bot, false);

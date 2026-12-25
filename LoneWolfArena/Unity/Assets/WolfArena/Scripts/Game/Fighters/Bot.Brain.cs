@@ -114,12 +114,21 @@ namespace WolfArena.Game
         /// the arena's too: CharacterBundles.PickBotBundle, worn by the bot's character model from Bot.Create on
         /// (Arena.SpawnFighters, the team arena's FighterFor).
         /// </summary>
-        public void Configure(long diff, FighterBase enemy)
+        public void Configure(long diff, FighterBase enemy, bool first = false)
         {
-            Difficulty = BotRules.Difficulty(diff);
-            Level = BotRules.DIFF[(int)Difficulty];
+            SetLevel(diff, first);
             Target = enemy;
             StrafeDir = rng.Randf() < 0.5 ? 1.0 : -1.0;
+        }
+
+        /// <summary>
+        /// The level alone (configure's half without the draw of the strafe's side): `diff`, or, for the first bot of a new
+        /// player (`first`, with EASY), BotRules.FIRST. The arena asks again before each round.
+        /// </summary>
+        public void SetLevel(long diff, bool first)
+        {
+            Difficulty = BotRules.Difficulty(diff);
+            Level = BotRules.Level(Difficulty, first);
         }
 
         /// <summary>

@@ -248,11 +248,11 @@ namespace WolfArena.UI
             return GStr.ToUpper(word.Substring(0, 1)) + GStr.ToLower(word.Substring(1));
         }
 
-        /// <summary>The setting difficulty as the lobby reads it (int(Game.settings.difficulty), clamped to the bot's
-        /// levels).</summary>
+        /// <summary>The bots' level as the lobby shows it (int(Game.settings.difficulty), clamped to the bot's levels; EASY
+        /// while a new player is on his first steps: GameState.BotLevel).</summary>
         public static int Difficulty(GameState game)
         {
-            long d = game != null ? GV.Int(game.Settings.Get("difficulty", 1L)) : 1L;
+            long d = game != null ? game.BotLevel() : 1L;
             return (int)Math.Clamp(d, 0L, GameState.DIFFICULTY_NAMES.Count - 1L);
         }
 

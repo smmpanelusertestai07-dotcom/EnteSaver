@@ -861,7 +861,7 @@ namespace WolfArena.UI
             var game = Game;
             if (game == null)
                 return;
-            game.Settings["difficulty"] = (long)idx;
+            game.PickBotLevel(idx);
             Choose("training");
         }
 

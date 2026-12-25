@@ -425,7 +425,7 @@ namespace WolfArena.Game
             Bot.DisplayName = botName;
             Bot.ResetForRound(Map.SpawnB, Map.SpawnBYaw);
             Bot.SetLoadout(pick);
-            Bot.Configure(BotLevel(), Player);         // bot.configure(Game.settings.difficulty, player)
+            Bot.Configure(BotLevel(), Player, FirstBot());     // bot.configure(Game.settings.difficulty, player)
             Bot.HoldFire = true;
             Bot.Frozen = true;
             if (Practice)
@@ -444,11 +444,24 @@ namespace WolfArena.Game
             NetSpawned();                       // online: the guest's ends, the opponent; _rules_to_fighters
         }
 
-        // int(Game.settings.difficulty): the bot's level, 0 EASY, 1 NORMAL, 2 HARD (a warm-up's: SearchBehind.BotLevel)
+        // int(Game.settings.difficulty): the bot's level, 0 EASY, 1 NORMAL, 2 HARD (a warm-up's: SearchBehind.BotLevel); a
+        // new player's is EASY until his first match won (GameState.BotLevel: Core.Rules' BotLadder)
         long BotLevel()
         {
-            long level = GV.Int(Setting("difficulty"));
+            long level = Services.TryGet<GameState>(out var game) ? game.BotLevel() : GV.Int(Setting("difficulty"));
             return WarmUp ? WolfArena.Game.Online.SearchBehind.BotLevel(level) : level;
+        }
+
+        // The bot across from a new player is the first bot (BotRules.FIRST) until he has won three rounds against bots. Asked
+        // when a match begins and before each of its rounds.
+        bool FirstBot() => !Online && Services.TryGet<GameState>(out var game) && game.FirstBot();
+
+        // A round against bots is over: won by the player's side it counts for his first steps (a warm-up's too; not the
+        // dummy's, nor a match that is void).
+        void CountBotRound(bool won)
+        {
+            if (won && !Practice && !Online && !invalid && Services.TryGet<GameState>(out var game))
+                game.CountBotRound();
         }
 
         // died(victim, killer, headshot) -> _on_fighter_died: the fighters are the round flow's IFighterViews (a null

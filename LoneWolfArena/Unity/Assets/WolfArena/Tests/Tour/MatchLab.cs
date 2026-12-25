@@ -110,7 +110,7 @@ namespace WolfArena.Tour.Tests
                 yield break;
             }
             at.Game.Practice = false;
-            at.Game.Settings["difficulty"] = o.Level;
+            at.Game.PickBotLevel(o.Level);
             at.LogLine(MatchLabRules.HeaderLine(o, at.Game.RoundsToWin()));
             for (long m = 0; m < o.Matches; m++)
             {

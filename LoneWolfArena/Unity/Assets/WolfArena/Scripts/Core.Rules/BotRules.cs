@@ -46,10 +46,18 @@ namespace WolfArena.Core.Rules
         /// of bursts aimed at the head: with the head's hit zone the size of the head, NORMAL's 0.3 and HARD's 0.45
         /// put about 6 % and 16 % of their hits on the head (tests/head_share_check.gd).
         public static readonly ReadOnlyCollection<BotLevel> DIFF = Array.AsReadOnly(new[] {
-            new BotLevel(0.85, 9.1, 0.06, 3, 5, 0.75, 150.0, 0.55, 0.2, 0.0, 30.0, 5.0, 0.0, 0.0),
+            new BotLevel(1.0, 11.0, 0.06, 2, 4, 1.0, 150.0, 0.55, 0.2, 0.0, 30.0, 5.0, 0.0, 0.0),
             new BotLevel(0.68, 7.6, 0.3, 3, 6, 0.6, 185.0, 0.65, 0.3, 0.08, 38.0, 6.0, 0.06, 0.2),
             new BotLevel(0.24, 5.0, 0.45, 6, 12, 0.28, 380.0, 1.0, 0.75, 0.35, 60.0, 9.0, 0.25, 0.6),
         });
+
+        /// [Unity only] The bot a new player meets before EASY (BotLadder): slower to answer, wider, two or three shots at
+        /// a time, never at the head; it turns and slides slowly, hears less and neither walls itself in nor throws. Its
+        /// difficulty stays EASY's (0): it is no fourth level, no setting names it and the results say EASY. A hand that
+        /// answers after a second and puts one bullet in five on the body wins about four rounds of five against it with
+        /// an assault rifle at 8 m (two of three against EASY).
+        public static readonly BotLevel FIRST =
+            new BotLevel(1.15, 11.5, 0.0, 2, 3, 1.05, 110.0, 0.35, 0.0, 0.0, 24.0, 5.0, 0.0, 0.0);
 
         /// m: the zone keeps closing, so the bot stays this far inside the edge of where it will be ZONE_AHEAD_S from
         /// now (Arena.zone_at). The circles of stage 2 are nested, so a spot inside that one stays inside the zone
@@ -80,6 +88,10 @@ namespace WolfArena.Core.Rules
 
         /// configure(diff, ...)'s difficulty: `diff` held to 0 (EASY) .. 2 (HARD).
         public static long Difficulty(long diff) => GMath.Clampi(diff, 0, 2);
+
+        /// The numbers a bot fights with: FIRST's for the first bot of a new player, whose `diff` is EASY, else the
+        /// level's (an own level above EASY is never softened).
+        public static BotLevel Level(long diff, bool first) => first && Difficulty(diff) == 0 ? FIRST : Level(diff);
 
         /// configure's p: the level's numbers for `diff` (held to 0 .. 2).
         public static BotLevel Level(long diff) => DIFF[(int)Difficulty(diff)];
