@@ -86,7 +86,7 @@ def chimney():
 
 
 def tank():
-    """the water tank on its legs, 13.6 m, a gauge and the name on its front"""
+    """the water tank on its legs, 13.6 m, a gauge and one word on its front (it stands in two places, so it names neither)"""
     t = Thing('tank', (1024, 512), foot=.6, streak=.9, moss=.45, reach=1.6); L = 2.16
     for i, (x, y) in enumerate(((-L, -L), (L, -L), (L, L), (-L, L))):
         t.box((x, y, .0), (.62, .62, .42), 'concrete', OLD, 'block', 'nf', 'd', q=.9); t.box((x, y, .42), (.36, .36, 8.1), S, JADE, 'leg', 'nf', 'ud', q=.75); t.box((x, y, .42), (.5, .5, .05), S, JADE, 'plate', 'n', 'd'); t.box((x, y, 7.9), (.62, .62, .2), S, JADE, 'head', 'n', '')
@@ -106,12 +106,12 @@ def tank():
     for z in (.0, 2.6, 5.6): t.lathe([(.4, z), (.56, z + .02), (.56, z + .16), (.4, z + .18)], 10, S, JADE, 'flange', 'n')
     t.pipe([(1.1, -2.6, 9.4), (1.35, -3.05, 9.3), (1.4, -3.12, 8.9), (1.4, -3.12, .9), (1.4, -3.3, .5)], .09, 6, S, SLATE, 'over', 'n', q=.6); ladder(t, -1.5, -3.08, 0, 9.9)
     with t.at(rz=0): t.box((0, -2.8, 9.0), (.5, .07, 3.4), W, DARK, 'gback', 'nf', 'b', q=.6); t.rect4((-.22, -2.845, 9.02), (.22, -2.845, 9.02), (.22, -2.845, 12.38), (-.22, -2.845, 12.38), 'gauge', OLD, 'gauge', 'nf', q=1.5)
-    with t.at(rz=0): t.box((0, -3.0, 7.3), (3.6, .08, .72), W, DARK, 'nback', 'nf', '', q=.6); t.rect4((-1.75, -3.045, 7.34), (1.75, -3.045, 7.34), (1.75, -3.045, 7.98), (-1.75, -3.045, 7.98), 'pump', OLD, 'name', 'nf', q=1.4)
+    with t.at(rz=0): t.box((0, -3.0, 7.3), (3.6, .08, .72), W, DARK, 'nback', 'nf', '', q=.6); t.rect4((-1.75, -3.045, 7.34), (1.75, -3.045, 7.34), (1.75, -3.045, 7.98), (-1.75, -3.045, 7.98), 'water', OLD, 'name', 'nf', q=1.4)
     return t
 
 
 def signal():
-    """a small railway cabin on iron legs with two arms on its mast, 12 m"""
+    """a small railway cabin on iron legs with signal lamps on its mast, 12 m"""
     t = Thing('signal', (1024, 1024), foot=.6, streak=.6, moss=.4, boxes=[(x, 3.3, z, .3, 6.6, .3) for x in (-1.2, 1.2) for z in (-1.2, 1.2)]); L = 1.2
     for x in (-L, L):
         for y in (-L, L): t.box((x, y, 0), (.6, .6, .35), 'concrete', OLD, 'block', 'nf', 'd'); t.box((x, y, .35), (.24, .24, 6.4), S, SLATE, 'leg', 'nf', 'ud', q=.8)
@@ -131,9 +131,12 @@ def signal():
             t.box((-1.36, -1.36, 6.76), (.12, .12, 2.3), W, OLD, 'post', 'n', 'ud')
             n = Vector((0, -1, 0)); t.poly([(-1.95, -1.95, 8.98), (1.95, -1.95, 8.98), (0, 0, 10.35)], T_, RED, 'roof', 'nf', .9); t.poly([(1.95, -1.95, 8.98), (-1.95, -1.95, 8.98), (-1.3, -1.3, 9.06), (1.3, -1.3, 9.06)], W, WOOD, 'soffit', 'nf', .5); t.box((0, -1.95, 8.9), (3.9, .05, .16), W, OLD, 'fascia', 'n', 'lr')
     t.lathe([(.16, 10.2), (.12, 10.45), (.2, 10.6), (.02, 10.95)], 6, S, OLD, 'knob', 'n'); t.box((0, -1.42, 8.62), (1.9, .06, .3), W, DARK, 'nb', 'n', 'b'); t.rect4((-.92, -1.456, 8.63), (.92, -1.456, 8.63), (.92, -1.456, 8.91), (-.92, -1.456, 8.91), 'signal', OLD, 'name', 'n', q=1.6)
-    t.round((1.72, -1.72, 0), (1.72, -1.72, 12.0), .13, .07, 7, S, WHITE, 'mast', 'nf', 4, q=.7); t.lathe([(.1, 12.0), (.17, 12.1), (.02, 12.5)], 6, S, RED, 'top', 'n', c=(1.72, -1.72, 0))
-    for z, d in ((11.5, 0), (10.3, 32)):
-        with t.at(1.72, -1.86, z, 0, 0, d): t.poly([(-.1, 0, -.15), (1.75, 0, -.19), (1.68, 0, 0), (1.75, 0, .19), (-.1, 0, .15)], S, RED, 'arm', 'nf', 1.1, True); t.poly([(-.1, .012, .15), (1.75, .012, .19), (1.68, .012, 0), (1.75, .012, -.19), (-.1, .012, -.15)], S, WHITE, 'armback', 'nf', .8); t.box((1.38, 0, -.19), (.17, .02, .38), S, WHITE, 'stripe', 'n', 'ud'); t.box((-.28, 0, -.2), (.36, .05, .4), S, DARK, 'glasses', 'nf'); t.box((-.28, .0, -.12), (.16, .09, .16), P, 0x5FC2A2 if d else 0xE8452C, 'lamp%d' % (d > 0), 'n', 'b')
+    t.round((1.72, -1.72, 0), (1.72, -1.72, 12.0), .13, .07, 7, S, WHITE, 'mast', 'nf', 4, q=.7); t.lathe([(.1, 12.0), (.17, 12.1), (.02, 12.5)], 6, S, SLATE, 'top', 'n', c=(1.72, -1.72, 0))
+    for z, turn, lamps in ((10.95, 0, (0xE8452C, 0x5FC2A2)), (9.7, 90, (0xF0A21C,))):                 # lamps, no arms: from afar an arm looks like a flag
+        with t.at(1.72, -1.72, z, turn):
+            n = len(lamps); h = .5 * n + .16; t.box((0, -.2, 0), (.6, .08, h), S, DARK, 'lboard%d' % n, 'nf', q=1.1); t.box((0, -.17, -.05), (.72, .05, h + .1), S, WHITE, 'lrim%d' % n, 'nf', q=.8); t.box((0, -.09, h * .5), (.09, .16, .09), S, SLATE, 'larm', 'n', 'b')
+            for i, c in enumerate(lamps):
+                m = .33 + .5 * i; t.poly([(.17 * math.cos(a * math.pi / 4), -.245, m + .17 * math.sin(a * math.pi / 4)) for a in range(8)], P, c, 'lens%d%d' % (n, i), 'nf', .8); t.round((0, -.24, m), (0, -.5, m), .2, .2, 8, S, DARK, 'hood%d' % n, 'n', part=(-90, 90), q=.7)
     ladder(t, -.3, -2.02, 0, 7.7); ladder(t, 1.72, -1.96, 7.2, 11.4, .3, .5); t.box((-1.2, -1.75, 0), (.7, .5, 1.05), S, JADE, 'box', 'nf', 'd', q=.9); t.box((-1.2, -1.75, 1.05), (.8, .6, .07), S, OLD, 'boxlid', 'n', 'd')
     for i in range(4): bar(t, (-1.4 + i * .14, -1.75, .95), (-1.45 + i * .14, -1.95 - .05 * i, 1.75), .035, S, (RED, WHITE, SLATE, RED)[i], 'lever%d' % (i % 3), 'n')
     return t
