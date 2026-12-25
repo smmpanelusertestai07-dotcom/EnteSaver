@@ -520,13 +520,19 @@ test('a fighter\'s tick: the stick moves it, FIRE fires only in the fight, hand 
   assert.equal(f.current, C.SIDE);
   run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), hand: C.SIDE } : null));
   assert.equal(f.current, C.SIDE);
-  // the stance: crouch on the change, then the lock holds fire
-  run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1 } : null));
+  // the stance: crouch on the change, and he shoots on; lying down the lock holds fire
+  run(m, 60, (slot) => (slot === 0 ? { ...idle(m, 0) } : null));
+  let before = eventsOf(m, EV.SHOT).length;
+  run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1, buttons: BTN.FIRE } : null));
   assert.equal(f.m.stance, 1);
+  assert.equal(eventsOf(m, EV.SHOT).length, before + 1, 'a crouch holds no shot back');
+  run(m, 60, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1 } : null));
+  run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 2 } : null));
+  assert.equal(f.m.stance, 2);
   assert.ok(f.m.stanceLock > 0);
-  const before = eventsOf(m, EV.SHOT).length;
-  run(m, 3, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1, buttons: BTN.FIRE } : null));
-  assert.equal(eventsOf(m, EV.SHOT).length, before, 'the stance change holds fire');
+  before = eventsOf(m, EV.SHOT).length;
+  run(m, 3, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 2, buttons: BTN.FIRE } : null));
+  assert.equal(eventsOf(m, EV.SHOT).length, before, 'lying down holds fire');
   // a jump from a crouch stands up; the wanted stance then simply follows
   run(m, 20, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1 } : null));
   run(m, 1, (slot) => (slot === 0 ? { ...idle(m, 0), stance: 1, buttons: BTN.JUMP } : null));

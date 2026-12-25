@@ -119,6 +119,7 @@ export const SAMPLES = [
         zoneOut: 0,
         partner: 255,
         extra: 0,
+        eye: 1467,
       },
       others: [
         {
@@ -205,6 +206,7 @@ export const SAMPLES = [
         zoneOut: 0,
         partner: 255,
         extra: 1,
+        eye: 1600,
       },
       others: [],
       frags: [],

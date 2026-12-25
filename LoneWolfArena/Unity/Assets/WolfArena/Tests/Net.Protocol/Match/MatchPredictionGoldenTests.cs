@@ -265,6 +265,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     t.Timed++;
                     int mag = after.Hand == MatchKit.Gun ? after.GunMag : after.Hand == MatchKit.Side ? after.SideMag : -1;
                     int reload = p.Reloading ? MatchQuant.Ms16(p.ReloadLeft) : 0;
+                    if (Math.Abs(p.Eye - after.EyeM) > 0.0016 && wrong.Count < 6)
+                        wrong.Add(string.Format(CultureInfo.InvariantCulture, "{0} pair {1} (tick {2}, acks {3}..{4}): the eye {5:F4} m up; the room's {6:F3}",
+                            name, k, MatchVectors.L(b[0]), ackA, ackB, p.Eye, after.EyeM));
                     if ((p.Hand != (byte)after.Hand || MatchQuant.Ms16(p.Cooldown) != MatchQuant.Ms16(after.CooldownS) ||
                          reload != MatchQuant.Ms16(after.ReloadS) || p.Mag != mag || p.Healing != after.Healing) &&
                         wrong.Count < 6)
@@ -339,6 +342,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 Revive = (ushort)L("revive"),
                 Partner = (byte)L("partner"),
                 Extra = (byte)L("extra"),
+                Eye = (ushort)(at.ContainsKey("eye") ? L("eye") : 0),
             };
             return MatchSelf.Of(in me, (uint)MatchVectors.L(s[0]));
         }

@@ -603,6 +603,7 @@ export function fighterNumbers(F) {
     heights: [f32(F.STAND_HEIGHT), f32(F.CROUCH_HEIGHT), f32(F.PRONE_HEIGHT)],
     radii: [f32(0.36), f32(0.36), f32(0.32)],
     eyes: [F.EYE_HEIGHT, F.CROUCH_EYE, F.PRONE_EYE],
+    eyeStep: 1 - Math.exp(-F.EYE_RATE * DT),
     stanceTime: F.STANCE_TIME,
   };
 }
@@ -616,6 +617,7 @@ export class MoveState {
     this.body = new Body();
     this.stance = STAND;
     this.stanceLock = 0;
+    this.eye = 0;                     // how high it looks and shoots from (easeEye; resetMove: standing)
     this.sprinting = false;
     this.wantJump = false;
     this.moveX = 0; this.moveY = 0;   // move_dir (the stick)
@@ -651,7 +653,17 @@ export function resetMove(m, N, x, y, z, yaw) {
   m.stance = STAND;
   m.body.r = N.radii[STAND]; m.body.h = N.heights[STAND];
   m.stanceLock = 0;
+  m.eye = N.eyes[STAND];
   m.fall = 0;
+}
+
+/**
+ * The eye on its way to its stance's height, once a tick before the tick's shot: the camera hangs on it and the shots
+ * leave along its line, so that both stay one through a change of the stance (the phone steps the same:
+ * FighterMotion.EaseEye). It is in YOUR STATE.
+ */
+export function easeEye(m, N) {
+  m.eye += (N.eyes[m.stance] - m.eye) * N.eyeStep;
 }
 
 const _ray = { t: 0, nx: 0, ny: 0, nz: 0, box: -1 };

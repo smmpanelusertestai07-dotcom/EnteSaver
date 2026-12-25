@@ -561,6 +561,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 me.Vz = f.Velocity.z;
                 me.Flags = (byte)(MeFlags.Alive | (f.OnFloor ? MeFlags.OnFloor : 0) | (f.Ads ? MeFlags.Ads : 0));
                 me.StanceLock = MatchQuant.Ms16(f.StanceLock);
+                me.Eye = (ushort)Math.Round(f.Eye * 1000);
                 if (shotTick >= 0) me.SinceShot = MatchQuant.Ms16((room.Tick - shotTick) / 60.0);
                 me.GunMag = (byte)fighter.Mag;
                 me.Cooldown = MatchQuant.Ms16(fighter.Cooldown);

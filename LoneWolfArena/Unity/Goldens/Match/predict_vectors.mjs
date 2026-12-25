@@ -38,7 +38,7 @@
 //               fighter at the end of snapshot k's ack_seq is not exactly (to the float) where snapshot k's YOUR STATE
 //               has it, that fighter after them: x, y, z, vx, vy, vz, stance, floor, sprint; timed 1: "plain"'s weapon
 //               in hand there is YOUR STATE's (the kit index, the cooldown and the reload to the ms, the magazine) and so
-//               is its med kit (going on or not); pushed 1: the room's body rules or
+//               is its med kit (going on or not) and its eye's height (to the mm); pushed 1: the room's body rules or
 //               the phone's (with them) moved the fighter in the pair's ticks (bodies.js counts each push); touched 1:
 //               "plain"'s move_and_slide ended a tick of them on a wall or under a ceiling (where two ports of Godot's
 //               single-precision touch test may tip a touch differently: the design's MOVEMENT)
@@ -66,7 +66,7 @@
 //               (MatchBodies.Begin)
 import { C as CT, S, BTN, PHASE, EV, q } from '../../../server/match/src/core/codec.js';
 import { World } from '../../../server/match/src/core/world.js';
-import { Mover, MoveState, setStance, setSprint, doJump, stepMove, DT } from '../../../server/match/src/core/motion.js';
+import { Mover, MoveState, setStance, easeEye, setSprint, doJump, stepMove, DT } from '../../../server/match/src/core/motion.js';
 import { PRONE_TURN_RATE, initBody, fitStance, moveBody, wrapAngle, depthInRoom, depthAmong } from '../../../server/match/src/core/bodies.js';
 import * as C from '../../../server/match/src/core/combat.js';
 import { WEAPONS, SHIELD } from '../../../server/match/src/core/gen/weapons.js';
@@ -81,7 +81,7 @@ const RUN_S = 30;
 /** YOUR STATE's wire fields the prediction reads, in the file's order. */
 export const ME_FIELDS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'fnx', 'fny', 'fnz', 'stance', 'flags', 'stanceLock',
   'sinceShot', 'hand', 'gun', 'gunMag', 'gunReserve', 'sideMag', 'sideReserve', 'cooldown', 'reload', 'heal',
-  'revive', 'partner', 'extra', 'hp', 'medkits'];
+  'revive', 'partner', 'extra', 'hp', 'medkits', 'eye'];
 
 /**
  * test/predict.test.mjs's Prediction (its from, hold, keep and step as they stand), with the body rules switched by
@@ -143,6 +143,7 @@ class Prediction {
     this.awaitingPick = (me.flags & 128) !== 0;
     const own = this.kept && this.kept.seq === want.seq && this.kept.hand === me.hand ? this.kept : null;
     m.stanceLock = own && q.ms16(own.stanceLock) === me.stanceLock ? own.stanceLock : me.stanceLock / 1000;
+    m.eye = own && Math.round(own.eye * 1000) === me.eye ? own.eye : me.eye / 1000;
     this.gun = me.gun;
     // the kit as YOUR STATE has it (the gun's and the side arm's magazines and reserves); the two put away with the
     // cooldowns this step left them after the ack's tick (none at a new round's place: resetForRound's setLoadout)
@@ -190,7 +191,7 @@ class Prediction {
 
   keep(seq) {
     const w = this.ws[this.hand];
-    this.kept = { seq, hand: this.hand, stanceLock: this.m.stanceLock, cooldown: w.cooldown, reloading: w.reloading, reloadLeft: w.reloadLeft };
+    this.kept = { seq, hand: this.hand, stanceLock: this.m.stanceLock, eye: this.m.eye, cooldown: w.cooldown, reloading: w.reloading, reloadLeft: w.reloadLeft };
   }
 
   step(t, seq) {
@@ -231,6 +232,7 @@ class Prediction {
       this.wasFiring = false;
     }
     m.stanceLock = Math.max(m.stanceLock - DT, 0);
+    easeEye(m, N);
     this.since++;
     const w = this.ws[this.hand];
     if (m.alive && !this.frozen) {
@@ -295,7 +297,7 @@ class Prediction {
     const w = this.ws[this.hand];
     const mag = this.hand === C.GUN ? me.gunMag : this.hand === C.SIDE ? me.sideMag : w.ammo;
     return this.hand === me.hand && q.ms16(w.cooldown) === me.cooldown && (w.reloading ? q.ms16(w.reloadLeft) : 0) === me.reload
-      && w.ammo === mag && this.m.healing === (me.heal > 0);
+      && w.ammo === mag && this.m.healing === (me.heal > 0) && Math.abs(Math.round(this.m.eye * 1000) - me.eye) <= 1;
   }
 
   /** Where it is now: x, y, z, vx, vy, vz, stance, floor, sprint (the file's pairs). */

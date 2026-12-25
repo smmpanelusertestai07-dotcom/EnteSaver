@@ -358,7 +358,7 @@ namespace WolfArena.Net.Protocol.Match
         public const int LeaveBytes = 1;
         public const int WelcomeBytes = 28;
         public const int SnapshotHeadBytes = 11;        // type, tick, ack_seq, queue, phase
-        public const int MeBytes = 72;                  // YOUR STATE, from byte 11
+        public const int MeBytes = 74;                  // YOUR STATE, from byte 11
         public const int OtherBytes = 14;               // each other fighter
         public const int FragBytes = 7;                 // each frag in the air
         public const int RosterPlayerBytes = 5;         // slot, team, flags, the two lengths; + name + outfit
@@ -371,11 +371,11 @@ namespace WolfArena.Net.Protocol.Match
 
         /// Where SNAPSHOT's YOUR STATE starts, and its count of others (after YOUR STATE).
         public const int SnapshotMeAt = 11;
-        public const int SnapshotOthersAt = 83;
+        public const int SnapshotOthersAt = 85;
 
         public static int HelloBytes(int ticketLength) => HelloHeadBytes + ticketLength;
         public static int InputBytes(int ticks) => InputHeadBytes + TickBytes * ticks;
-        /// 11 + 72 + 1 + 14 x others + 1 + 7 x frags + 1 + the events (each its kind byte and EventBytes).
+        /// 11 + 74 + 1 + 14 x others + 1 + 7 x frags + 1 + the events (each its kind byte and EventBytes).
         public static int SnapshotBytes(int others, int frags, int eventBytes) =>
             SnapshotHeadBytes + MeBytes + 1 + OtherBytes * others + 1 + FragBytes * frags + 1 + eventBytes;
         /// 0x83, the count, then per player its 5 bytes, its name and its outfit (each at most MaxName bytes).

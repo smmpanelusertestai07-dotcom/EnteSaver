@@ -72,6 +72,7 @@ namespace WolfArena.Net.Protocol.Match
         public ushort ZoneOut;      // +68 ms16: the time outside the zone (its damage grows with it)
         public byte Partner;        // +70 the revive partner's slot: the one you revive, or who revives you (255 none)
         public byte Extra;          // +71 bit 0 (MeFlags.ExtraMovedByRoom): moved by the room, do not smooth
+        public ushort Eye;          // +72 mm: how high you look and shoot from (FighterMotion.EaseEye)
     }
 
     /// Another fighter in a SNAPSHOT (14 bytes, codec.js OTHER): every teammate, and every enemy you may see.
@@ -131,7 +132,7 @@ namespace WolfArena.Net.Protocol.Match
         public ushort Hp;
     }
 
-    /// SNAPSHOT 0x82 (11 + 72 + 1 + 14 x others + 1 + 7 x frags + 1 + events): every snap_every ticks.
+    /// SNAPSHOT 0x82 (11 + 74 + 1 + 14 x others + 1 + 7 x frags + 1 + events): every snap_every ticks.
     public sealed class MatchSnapshot
     {
         public uint Tick;           // the state below is the end of this tick

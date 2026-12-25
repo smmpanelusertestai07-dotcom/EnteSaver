@@ -193,6 +193,7 @@ namespace WolfArena.Net.Protocol.Match
             me.ZoneOut = r.U16();
             me.Partner = r.U8();
             me.Extra = r.U8();
+            me.Eye = r.U16();
         }
 
         /// One event: its kind byte, then its kind's fields (every other field 0). False on a kind v1 does not have.
@@ -549,6 +550,7 @@ namespace WolfArena.Net.Protocol.Match
             w.U16(me.ZoneOut);
             w.U8(me.Partner);
             w.U8(me.Extra);
+            w.U16(me.Eye);
         }
 
         /// The kind byte, then the kind's fields (RoomBytes has refused a kind v1 does not have).

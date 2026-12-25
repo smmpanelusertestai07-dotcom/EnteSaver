@@ -61,6 +61,7 @@ while (rows.length < ROWS) {
   const stance = Math.floor(r() * 3);
   if (stance) setStance(mover, f.m, C.N, stance);
   for (let n = 0; n < 40; n++) stepMove(mover, f.m, C.N);      // it stands, crouches or lies there
+  f.m.eye = C.N.eyes[f.m.stance];                              // (and has done so for a while)
   for (let k = 0; k < 5; k++) {
     const [gun, ads] = HOLDS[Math.floor(r() * HOLDS.length)];
     f.gunId = WEAPON_IDS.indexOf(gun);

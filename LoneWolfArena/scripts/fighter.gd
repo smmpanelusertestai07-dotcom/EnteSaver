@@ -65,12 +65,15 @@ const CROUCH_EYE := 1.12
 ## game's own model keeps the clip. The eye stays: the view over a crate is as it was.
 const CROUCH_LOW := 0.15
 const PRONE_EYE := 0.40
+## 1/s: how fast the eye comes to its stance's height, for the camera and for the line the shots leave along alike
+## (90 % of the way in 0.1 s).
+const EYE_RATE := 22.0
 const STAND_HEIGHT := 1.8
 const CROUCH_HEIGHT := 1.25
 const PRONE_HEIGHT := 0.7
 const BODY_RADIUS := 0.36        # the movement capsule's radius standing and crouched ...
 const PRONE_RADIUS := 0.32       # ... and prone (the pads below hold the rest of the lying body)
-const STANCE_TIME := [0.0, 0.2, 0.45]
+const STANCE_TIME := [0.0, 0.0, 0.45]
 ## Prone, the body lies along the floor, far past the round capsule (its hit zones reach 0.72 m
 ## ahead of the feet and 1.24 m behind, 0.51 m to the side): three pads of PRONE_PAD_R go with the
 ## capsule, at these points in the lying body's frame (x right, -z ahead, from the feet): the head

@@ -117,12 +117,12 @@ namespace WolfArena.Game.Tests
         public void TheStanceLockCountsDownOnceATick()
         {
             Bot b = arena.Bot;
-            Assert.That(b.TakeStance(MotionStance.Crouch), Is.True, "it crouches");
+            Assert.That(b.TakeStance(MotionStance.Prone), Is.True, "it lies down");
             double locked = b.Motion.StanceLock;
             Assert.That(locked, Is.GreaterThan(2 * Dt), "a stance change holds a while");
             b.Tick();
             Assert.That(b.Motion.StanceLock, Is.EqualTo(locked - Dt).Within(1e-12), "one tick off (the brain's count given back)");
-            Assert.That(b.Motion.Stance, Is.EqualTo(MotionStance.Crouch));
+            Assert.That(b.Motion.Stance, Is.EqualTo(MotionStance.Prone));
         }
 
         [Test]

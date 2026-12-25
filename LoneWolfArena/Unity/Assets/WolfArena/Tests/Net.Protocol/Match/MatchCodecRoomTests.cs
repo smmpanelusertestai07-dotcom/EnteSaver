@@ -64,7 +64,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         static readonly string[] MeNames = { "x", "y", "z", "vx", "vy", "vz", "fnx", "fny", "fnz", "stance", "flags", "stanceLock", "sinceShot", "hp",
             "knockHp", "hand", "gun", "gunMag", "gunReserve", "sideMag", "sideReserve", "cooldown", "reload", "bloom", "burst", "medkits", "walls", "frags",
-            "heal", "throw", "revive", "recoilPitch", "recoilYaw", "zoneOut", "partner", "extra" };
+            "heal", "throw", "revive", "recoilPitch", "recoilYaw", "zoneOut", "partner", "extra", "eye" };
 
         static readonly string[] OtherNames = { "slot", "x", "y", "z", "yaw", "pitch", "flags", "weapon", "hp" };
         static readonly string[] FragNames = { "id", "x", "y", "z" };
@@ -113,7 +113,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 SideReserve = U16(f, "sideReserve"), Cooldown = U16(f, "cooldown"), Reload = U16(f, "reload"), Bloom = U16(f, "bloom"),
                 Burst = U8(f, "burst"), Medkits = U8(f, "medkits"), Walls = U8(f, "walls"), Frags = U8(f, "frags"), Heal = U16(f, "heal"),
                 Throw = U16(f, "throw"), Revive = U16(f, "revive"), RecoilPitch = I16(f, "recoilPitch"), RecoilYaw = I16(f, "recoilYaw"),
-                ZoneOut = U16(f, "zoneOut"), Partner = U8(f, "partner"), Extra = U8(f, "extra"),
+                ZoneOut = U16(f, "zoneOut"), Partner = U8(f, "partner"), Extra = U8(f, "extra"), Eye = U16(f, "eye"),
             };
         }
 
@@ -126,6 +126,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             ["bloom"] = (long)me.Bloom, ["burst"] = (long)me.Burst, ["medkits"] = (long)me.Medkits, ["walls"] = (long)me.Walls, ["frags"] = (long)me.Frags,
             ["heal"] = (long)me.Heal, ["throw"] = (long)me.Throw, ["revive"] = (long)me.Revive, ["recoilPitch"] = (long)me.RecoilPitch,
             ["recoilYaw"] = (long)me.RecoilYaw, ["zoneOut"] = (long)me.ZoneOut, ["partner"] = (long)me.Partner, ["extra"] = (long)me.Extra,
+            ["eye"] = (long)me.Eye,
         };
 
         static MatchEvent EventOf(Dictionary<string, object> f, string what)
@@ -825,7 +826,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             ("gun", "u8", 41), ("gunMag", "u8", 42), ("gunReserve", "u16", 43), ("sideMag", "u8", 45), ("sideReserve", "u16", 46),
             ("cooldown", "u16", 48), ("reload", "u16", 50), ("bloom", "u16", 52), ("burst", "u8", 54), ("medkits", "u8", 55),
             ("walls", "u8", 56), ("frags", "u8", 57), ("heal", "u16", 58), ("throw", "u16", 60), ("revive", "u16", 62),
-            ("recoilPitch", "i16", 64), ("recoilYaw", "i16", 66), ("zoneOut", "u16", 68), ("partner", "u8", 70), ("extra", "u8", 71) };
+            ("recoilPitch", "i16", 64), ("recoilYaw", "i16", 66), ("zoneOut", "u16", 68), ("partner", "u8", 70), ("extra", "u8", 71), ("eye", "u16", 72) };
 
         static readonly (string name, string kind, int at)[] OtherLayout = {
             ("slot", "u8", 0), ("x", "i16", 1), ("y", "i16", 3), ("z", "i16", 5), ("yaw", "u16", 7), ("pitch", "i8", 9), ("flags", "u16", 10),
@@ -967,7 +968,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 at += 1 + MatchProtocol.EventBytes(kinds[i]);
             }
             // The design's YOUR STATE and others end where the next part starts.
-            Assert.That(MeLayout[MeLayout.Length - 1].at + 1, Is.EqualTo(MatchProtocol.MeBytes));
+            Assert.That(MeLayout[MeLayout.Length - 1].at + 2, Is.EqualTo(MatchProtocol.MeBytes));
             Assert.That(OtherLayout[OtherLayout.Length - 1].at + 1, Is.EqualTo(MatchProtocol.OtherBytes));
             Assert.That(FragLayout[FragLayout.Length - 1].at + 2, Is.EqualTo(MatchProtocol.FragBytes));
 
@@ -1453,7 +1454,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                         KnockHp = r.UShort(), Hand = r.Byte(), Gun = r.Byte(), GunMag = r.Byte(), GunReserve = r.UShort(), SideMag = r.Byte(),
                         SideReserve = r.UShort(), Cooldown = r.UShort(), Reload = r.UShort(), Bloom = r.UShort(), Burst = r.Byte(), Medkits = r.Byte(),
                         Walls = r.Byte(), Frags = r.Byte(), Heal = r.UShort(), Throw = r.UShort(), Revive = r.UShort(), RecoilPitch = r.Short(),
-                        RecoilYaw = r.Short(), ZoneOut = r.UShort(), Partner = r.Byte(), Extra = r.Byte(),
+                        RecoilYaw = r.Short(), ZoneOut = r.UShort(), Partner = r.Byte(), Extra = r.Byte(), Eye = r.UShort(),
                     };
                     s.OtherCount = r.Count();
                     for (int i = 0; i < s.OtherCount; i++)
@@ -1768,7 +1769,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     if (MatchCodec.DecodeRoom(f, m) != MatchDecodeError.None) failures++;
                 if (MatchCodec.DecodeRoom(refused, m) != MatchDecodeError.Malformed) failures++;
                 room.Snapshot.Tick++;
-                if (MatchCodec.EncodeRoom(room, out1) != 188) failures++;
+                if (MatchCodec.EncodeRoom(room, out1) != 190) failures++;
                 if (MatchCodec.EncodeRoom(roomRoster, out1) != 45) failures++;
             };
             // The counter counts on this runtime (else a 0 below would prove nothing).

@@ -854,12 +854,15 @@ test('team play: a fighter at 0 is knocked, and the next hits finish it', () => 
   assert.ok(match.downs[1].knocked);
 });
 
-test('a stance change holds fire for its time; a knocked or healing fighter cannot fire', () => {
+test('a crouch fires at once, lying down holds fire for its time; a knocked or healing fighter cannot fire', () => {
   const match = makeMatch();
   const a = addFighter(match, 0, 0, 0, 0);
   assert.ok(setStance(match.mover, a.m, C.N, CROUCH));
+  assert.ok(C.tryFire(match, a, -1, false));
+  ticks(match, 12, a);
+  assert.ok(setStance(match.mover, a.m, C.N, PRONE));
   assert.ok(!C.tryFire(match, a, -1, false));
-  ticks(match, Math.ceil(FIGHTER.STANCE_TIME[CROUCH] * 60) + 1, a);
+  ticks(match, Math.ceil(FIGHTER.STANCE_TIME[PRONE] * 60) + 1, a);
   assert.ok(C.tryFire(match, a, -1, false));
   ticks(match, 10, a);
   a.hp = 100;
@@ -868,6 +871,34 @@ test('a stance change holds fire for its time; a knocked or healing fighter cann
   C.cancelHeal(a);
   a.holdFire = true;
   assert.ok(!C.tryFire(match, a, -1, false), 'held (PREP)');
+});
+
+test('FIRE held through a crouch and up again loses no shot, and each leaves from the height the camera has on its way', () => {
+  const match = makeMatch();
+  const a = addFighter(match, 0, 0, 0, 0);
+  const shots = [];
+  match.onShot = (f, weapon, x, y, z, what, line, rig) => shots.push({ tick, eye: rig.ey - f.m.body.y, camera: rig.cy - f.m.body.y });
+  let tick = 0, eye = FIGHTER.EYE_HEIGHT;
+  const heights = [];
+  for (; tick < 90; tick++) {
+    if (tick === 25) assert.ok(setStance(match.mover, a.m, C.N, CROUCH));
+    if (tick === 58) assert.ok(setStance(match.mover, a.m, C.N, 0));
+    match.time += DT;
+    C.beginStep(a, DT);
+    eye += ((tick >= 25 && tick < 58 ? FIGHTER.CROUCH_EYE : FIGHTER.EYE_HEIGHT) - eye) * (1 - Math.exp(-FIGHTER.EYE_RATE / 60));
+    assert.ok(Math.abs(a.m.eye - eye) < 1e-12);
+    heights.push(a.m.eye);
+    a.recoilPitch = a.recoilYaw = 0;
+    C.tryFire(match, a, -1, false);
+    a.weapon().tick(DT);
+  }
+  // the AR's interval is every tenth tick: through both changes too
+  assert.deepEqual(shots.map((s) => s.tick), [0, 10, 20, 30, 40, 50, 60, 70, 80]);
+  for (const s of shots) assert.ok(Math.abs(s.eye - heights[s.tick]) < 1e-12, `the shot of tick ${s.tick} leaves at ${s.eye}`);
+  // 1.6 m to 1.12 m: under 1.46 m in the first tick, within 4 cm after seven
+  assert.ok(heights[25] < 1.46 && heights[25] > 1.44, `${heights[25]}`);
+  assert.ok(heights[31] < FIGHTER.CROUCH_EYE + 0.04, `${heights[31]}`);
+  assert.ok(Math.abs(heights[57] - FIGHTER.CROUCH_EYE) < 1e-4);
 });
 
 test('the room\'s random numbers: seeded, repeatable, the spread inside its cone', () => {

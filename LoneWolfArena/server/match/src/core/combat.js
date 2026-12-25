@@ -13,7 +13,7 @@
 import { WEAPONS, WEAPON_IDS, KIT, ARMOUR, FIGHTER, PLAYER, GRENADE, SHIELD } from './gen/weapons.js';
 import HIT from './gen/hit_shapes.js';
 import { LAYER_WORLD, LAYER_SHIELD, MASK_SIGHT } from './world.js';
-import { MoveState, STAND, CROUCH, PRONE, setStance, fighterNumbers, resetMove } from './motion.js';
+import { MoveState, STAND, CROUCH, PRONE, setStance, easeEye, fighterNumbers, resetMove } from './motion.js';
 import { partsOf, tiltFor, PRONE_FIRE_CONE } from './bodies.js';
 import { RECOIL_KEEP, q } from './codec.js';
 
@@ -549,9 +549,10 @@ export function syncMove(f) {
   m.firing = f.firing;
 }
 
-/** fighter.gd _physics_process's start: the stance change runs out (no shot until it has). */
+/** fighter.gd _physics_process's start: the stance change runs out (no shot until it has), and the eye follows it. */
 export function beginStep(f, dt) {
   f.m.stanceLock = Math.max(f.m.stanceLock - dt, 0);
+  easeEye(f.m, N);
 }
 
 /** set_loadout: the kit (the gun, the fists, the sidearm), all full, the gun in hand. */
@@ -682,14 +683,14 @@ export function newRig() {
 }
 
 /**
- * player.gd's rig at rest for this fighter now: the view (the aim plus the room's recoil), the
- * camera's pivot (eye + 0.02, CAM_SHOULDER right and CAM_RAISE up in the view's axes; 0.42 / 0.1
+ * player.gd's rig for this fighter now: the view (the aim plus the room's recoil), the
+ * camera's pivot (the eye, on its way to its stance's height as the camera is, + 0.02, CAM_SHOULDER right and CAM_RAISE up in the view's axes; 0.42 / 0.1
  * aiming; none in a sniper scope; kept out of walls), the camera (the spring arm straight back:
  * CAM_DIST, ADS_DIST aiming, x 0.9 prone, 0.05 scoped, short of a wall), the shot's start (on the
  * view's line, level with the eye) and the eye. Into rig.
  */
 export function aimRig(world, f, rig) {
-  const b = f.m.body, pose = POSES[f.m.stance];
+  const b = f.m.body, eye = f.m.eye;
   const yaw = f.m.yaw + f.recoilYaw * DEG;
   const pitch = clamp(f.pitch, PITCH_MIN, PITCH_MAX) + f.recoilPitch * DEG;
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -699,7 +700,7 @@ export function aimRig(world, f, rig) {
   const su = scoped ? 0 : f.ads ? PLAYER.CAM_RAISE * 0.5 : PLAYER.CAM_RAISE;
   // right (cos y, 0, -sin y) and the view's up (sin y sin p, cos p, cos y sin p)
   let px = cy * sx + sy * sp * su, py = cp * su, pz = -sy * sx + cy * sp * su;
-  const rx = b.x, ry = b.y + pose.eye + 0.02, rz = b.z;
+  const rx = b.x, ry = b.y + eye + 0.02, rz = b.z;
   const pl = Math.hypot(px, py, pz);
   if (pl > 1e-6 && world.raycast(rx, ry, rz, px / pl, py / pl, pz / pl, pl + PLAYER.CAM_RADIUS, MASK_SIGHT, _hit)) {
     const k = clamp((_hit.t - PLAYER.CAM_RADIUS) / pl, 0, 1);
@@ -712,10 +713,10 @@ export function aimRig(world, f, rig) {
     arm = clamp(_hit.t - PLAYER.CAM_RADIUS - SPRING_MARGIN, 0, arm);
   }
   rig.cx = ox - vx * arm; rig.cy = oy - vy * arm; rig.cz = oz - vz * arm;
-  const along = Math.max((b.x - rig.cx) * vx + (b.y + pose.eye - rig.cy) * vy + (b.z - rig.cz) * vz, 0);
+  const along = Math.max((b.x - rig.cx) * vx + (b.y + eye - rig.cy) * vy + (b.z - rig.cz) * vz, 0);
   rig.ox = rig.cx + vx * along; rig.oy = rig.cy + vy * along; rig.oz = rig.cz + vz * along;
   rig.dx = vx; rig.dy = vy; rig.dz = vz;
-  rig.ex = b.x; rig.ey = b.y + pose.eye; rig.ez = b.z;
+  rig.ex = b.x; rig.ey = b.y + eye; rig.ez = b.z;
   rig.scoped = scoped;
   return rig;
 }

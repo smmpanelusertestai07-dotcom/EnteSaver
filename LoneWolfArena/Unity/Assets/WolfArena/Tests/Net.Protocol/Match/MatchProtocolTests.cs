@@ -391,7 +391,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         {
             // codec.test.mjs "sizes are the design file's", with the C# numbers.
             Assert.That(MatchProtocol.TickBytes, Is.EqualTo(10));
-            Assert.That(MatchProtocol.MeBytes, Is.EqualTo(72));
+            Assert.That(MatchProtocol.MeBytes, Is.EqualTo(74));
             Assert.That(MatchProtocol.OtherBytes, Is.EqualTo(14));
             Assert.That(MatchProtocol.FragBytes, Is.EqualTo(7));
             Assert.That(MatchProtocol.SnapshotMeAt + MatchProtocol.MeBytes, Is.EqualTo(MatchProtocol.SnapshotOthersAt));
@@ -411,10 +411,10 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(size["error"], Is.EqualTo(3).And.EqualTo(MatchProtocol.ErrorBytes));
             Assert.That(size["round"], Is.EqualTo(34 + 2).And.EqualTo(MatchProtocol.RoundBytes(2)));
             Assert.That(size["result"], Is.EqualTo(8 + 8 * 2).And.EqualTo(MatchProtocol.ResultBytes(2)));
-            Assert.That(size["snapshot_empty"], Is.EqualTo(11 + 72 + 3).And.EqualTo(MatchProtocol.SnapshotBytes(0, 0, 0)));
+            Assert.That(size["snapshot_empty"], Is.EqualTo(11 + 74 + 3).And.EqualTo(MatchProtocol.SnapshotBytes(0, 0, 0)));
             // the full sample: one other, one frag, events of 10+6+7+5+3+15+8+13+4+2+8 bytes
             int events = 10 + 6 + 7 + 5 + 3 + 15 + 8 + 13 + 4 + 2 + 8;
-            Assert.That(size["snapshot"], Is.EqualTo(11 + 72 + 1 + 14 + 1 + 7 + 1 + events).And.EqualTo(MatchProtocol.SnapshotBytes(1, 1, events)));
+            Assert.That(size["snapshot"], Is.EqualTo(11 + 74 + 1 + 14 + 1 + 7 + 1 + events).And.EqualTo(MatchProtocol.SnapshotBytes(1, 1, events)));
             int eventSum = 0;
             for (byte k = 1; k <= 11; k++) eventSum += 1 + MatchProtocol.EventBytes(k);
             Assert.That(eventSum, Is.EqualTo(events));

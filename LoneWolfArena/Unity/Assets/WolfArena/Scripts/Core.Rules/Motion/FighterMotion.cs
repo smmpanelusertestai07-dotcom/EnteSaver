@@ -27,6 +27,7 @@ namespace WolfArena.Core.Rules.Motion
         public bool Sprinting;          // sprinting
         public bool WantJump;           // want_jump: do_jump() sets it, every tick clears it
         public double StanceLock;       // stance_lock: s until the stance change finishes
+        public double Eye;              // how high it looks and shoots from, on the way to its stance's height (EaseEye)
 
         // what the movement reads from the rest of the fighter
         public bool Alive;              // alive
@@ -160,7 +161,7 @@ namespace WolfArena.Core.Rules.Motion
         {
             switch (s)
             {
-                case Stance.Crouch: return 0.2;        // CATCH-UP guns
+                case Stance.Crouch: return 0.0;        // (0.2 until numbers 4: a crouch holds up no shot)
                 case Stance.Prone: return 0.45;        // CATCH-UP guns
                 default: return 0.0;                   // CATCH-UP guns
             }
@@ -190,6 +191,18 @@ namespace WolfArena.Core.Rules.Motion
                 default: return EYE_HEIGHT;
             }
         }
+
+        /// <summary>EYE_RATE: 1/s, how fast the eye comes to its stance's height (90 % of the way in 0.1 s).</summary>
+        public const double EYE_RATE = 22.0;
+
+        static readonly double EyeStep = 1.0 - Math.Exp(-EYE_RATE * Dt);
+
+        /// <summary>
+        /// The eye one tick on its way to its stance's height: once a tick, before the tick's shot (the match server's
+        /// motion.js easeEye). An online match's camera hangs on it and its shots leave along that camera's line, so that
+        /// the two stay one through a change of the stance; the offline camera eases the same way with its own frames.
+        /// </summary>
+        public static void EaseEye(ref FighterMotionState s) => s.Eye += (EyeHeight(s.Stance) - s.Eye) * EyeStep;
 
         /// <summary>_land(): the fall damage of a landing after a drop of `drop` m (0 within FALL_SAFE).</summary>
         public static double FallDamage(double drop) => drop > FALL_SAFE ? (drop - FALL_SAFE) * FALL_DMG_PER_M : 0.0;
@@ -251,6 +264,7 @@ namespace WolfArena.Core.Rules.Motion
             s.PeakY = position.y;
             s.AimYaw = yaw; // CATCH-UP guns
             SetStance(ref s, Stance.Stand, world, true, true);
+            s.Eye = EYE_HEIGHT;
             world.Bodies.Publish(s);
         }
 
