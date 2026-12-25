@@ -748,6 +748,8 @@ namespace WolfArena.UI.Hud
         {
             if (verb == "REVIVED" || verb == "LEFT")
                 weaponName = "";
+            if (weaponName == "" && victim != "" && verb != "REVIVED")
+                killer = Cause(killer);
             AddKillFeed(killer, victim, weaponName, weaponIcon, headshot, mine, verb);
             if (killFeed.Count == 0)
                 return;
@@ -763,7 +765,7 @@ namespace WolfArena.UI.Hud
             {
                 beatenRound = arena.RoundIndex;
                 k.T = k.Life = FEED_LIFE_MINE;
-                SetKillBanner(KILL_BANNER_TIME, k.Weapon != "" ? killer : Cause(killer), headshot, "", false, BEATEN_BY, beaten: true);
+                SetKillBanner(KILL_BANNER_TIME, killer, headshot, "", false, BEATEN_BY, beaten: true);
             }
         }
 
@@ -777,7 +779,7 @@ namespace WolfArena.UI.Hud
             killFeed[0].VictimN = team.Badge(victim);
         }
 
-        /// What beat the player where nobody did, as the 1 vs 1's card says it: the arena's line has the cause in the killer's place.
+        /// What did it where nobody did, in the words of the 1 vs 1's card: the arena's line has the cause in the killer's place.
         static string Cause(string line)
         {
             switch (line)

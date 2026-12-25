@@ -373,6 +373,18 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(hud.BannerKind(), Is.EqualTo(""));
         }
 
+        /// Where nobody did it the kill line has the words of the rest of the game: the flood, a fall. (The arena names the cause in the
+        /// killer's place, without a gun.) A player who calls himself so keeps his name.
+        [TestCase("ZONE", "", "", "THE FLOOD  Eliminated  Kite")]
+        [TestCase("ZONE", "", "KNOCKED", "THE FLOOD  Knocked  Kite")]
+        [TestCase("FALL", "", "", "A FALL  Eliminated  Kite")]
+        [TestCase("ZONE", "AR", "", "ZONE  Eliminated  Kite  (AR)")]
+        public void TheKillLineSaysTheFloodWhereNobodyDidIt(string killer, string gun, string verb, string line)
+        {
+            hud.AddTeamFeed(killer, false, "Kite", true, gun, "", false, false, verb);
+            Assert.That(Words(hud.KillFeed[0].Parts), Is.EqualTo(line));
+        }
+
         /// The team's lines go after three seconds and a half; what I did myself and who beat me stay for five.
         [Test]
         public void MyOwnLinesOfTheFeedStayLonger()
