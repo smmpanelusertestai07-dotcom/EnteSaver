@@ -1247,6 +1247,50 @@ namespace WolfArena.Game.Online.Tests
             }, "a frame of the stick, SPRINT and the look");
         }
 
+        /// In the water outside the zone the room gives no med kit: MEDKIT sends nothing there; one going on it still stops; on dry
+        /// ground it is asked for as ever.
+        [Test]
+        public void NoMedKitIsAskedForInTheWater()
+        {
+            var view = new MatchView();
+            var msg = new MatchRoomMessage { Type = RoomMsg.Round };
+            msg.Round.Phase = (byte)MatchPhase.Fight;
+            msg.Round.Round = 1;
+            msg.Round.PhaseStart = msg.Round.FightStart = 600;
+            msg.Round.PhaseEnd = 600 + 110 * 60;
+            msg.Round.Teams = 2;
+            msg.Round.LastWinner = msg.Round.Gun = msg.Round.Picker = MatchProtocol.None;
+            msg.Round.Flags = RoundFlags.Zone;
+            msg.Round.ZoneStartR = MatchQuant.ZoneR16(29);
+            msg.Round.Stage2 = 90;
+            Assert.That(view.OnMessage(msg, 0.0), Is.True);
+            controls.View = view;
+            MatchSelf me = Up();
+            me.Medkits = 1;
+            me.Hp = 100.0;
+            me.X = 20.0;
+            me.Z = 0.0;
+            me.Tick = 600 + 19 * 60;                // (the last second before the horn)
+            Have(me);
+            controls.UseMedkit();
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Heal }), "the hall is dry");
+            presses.Clear();
+            me.Tick = 600 + 80 * 60;                // (the circle has closed to 10 m)
+            Have(me);
+            controls.UseMedkit();
+            Assert.That(presses, Is.Empty, "in the water");
+            me.HealS = 2.0;
+            Have(me);
+            controls.UseMedkit();
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Heal }), "a heal going on is stopped there too");
+            presses.Clear();
+            me.HealS = 0.0;
+            me.X = 5.0;
+            Have(me);
+            controls.UseMedkit();
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Heal }), "on dry ground");
+        }
+
         /// <summary>What the test above demands: a frame that allocates every time fails, however often it is measured.</summary>
         [Test]
         public void AFrameThatAllocatesEveryTimeIsStillCaught()
@@ -1776,6 +1820,49 @@ namespace WolfArena.Game.Online.Tests
                 Object.DestroyImmediate(its.gameObject);
                 Physics.SyncTransforms();
                 GraphicsLevels.Scale3D = scale3D;
+            }
+        }
+
+        [Test]
+        public void InASnipersScopeTheSignIsRedWhereTheBulletHits([Values] bool oldHelp)
+        {
+            Feel.OldHelp = oldHelp;
+            AssistMatch(40f);
+            Have(Up((byte)OnlineGuns.IndexOf("sniper")));
+            Vector3 beside = foe.ChestPosition + Vector3.right * 0.7f;
+            AimAt(beside);
+            controls.Step(Frame);
+            Assert.That(controls.CrosshairOnTarget, Is.True, "from the hip: the room's own margin");
+            controls.ToggleAds();
+            for (int i = 0; i < 20; i++)
+                FrameOn();
+            Assert.That(controls.IsScoped(), Is.True);
+            AimAt(beside);
+            controls.Step(Frame);
+            Assert.That(controls.CrosshairOnTarget, Is.False, "0.7 m beside him the bullet misses");
+            Assert.That(controls.OnTarget, Is.True, "(the spread asks the room's own)");
+            foreach (Vector3 at in new[] { foe.ChestPosition, foe.HeadPosition, foe.Position + Vector3.up * 0.4f })
+            {
+                AimAt(at);
+                controls.Step(Frame);
+                Assert.That(controls.CrosshairOnTarget, Is.True, "on him, " + at.y + " m up");
+            }
+            var wall = new GameObject("a low wall (test)", typeof(BoxCollider)) { layer = Layers.World };
+            try
+            {
+                wall.transform.position = foe.Position + new Vector3(0f, 0.4f, -2f);
+                wall.transform.localScale = new Vector3(4f, 0.8f, 0.4f);
+                Physics.SyncTransforms();
+                controls.Step(Frame);
+                Assert.That(controls.CrosshairOnTarget, Is.False, "his legs are behind it");
+                AimAt(foe.ChestPosition);
+                controls.Step(Frame);
+                Assert.That(controls.CrosshairOnTarget, Is.True, "over it");
+            }
+            finally
+            {
+                Object.DestroyImmediate(wall);
+                Physics.SyncTransforms();
             }
         }
 

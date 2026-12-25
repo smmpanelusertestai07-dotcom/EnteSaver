@@ -100,6 +100,9 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// Over the lines of the kills (HUD.FEED_Y, FEED_Y_SOLO), under the crosshair.
+        public const float TOOK_Y = 0.69f;
+
         void DrawTook(ICanvas2D ci)
         {
             if (shownTook.Length == 0)
@@ -107,7 +110,7 @@ namespace WolfArena.UI.Hud
             Vector2 vs = ci.Size;
             int size = (int)(0.032f * Unit(vs));
             float w = (float)HudDraw.TextWidth(ci, shownTook, size, "heavy") + size * 1.4f, h = size * 1.7f;
-            var at = new Vector2(vs.x * 0.5f, vs.y * 0.775f);
+            var at = new Vector2(vs.x * 0.5f, vs.y * TOOK_Y);
             ci.DrawRect(new Rect(at.x - w * 0.5f, at.y - h * 0.5f, w, h), Ink);
             HudDraw.Text(ci, shownTook, at, size, Teal, 1, 0, "heavy");
         }

@@ -83,6 +83,7 @@ namespace WolfArena.Game
         ScopeStay stay;                // the scope after a shot through it
         bool scopeByFire, sprintAsked; // FIRE held it open (then it does not come back); SetSprint's last word
         bool crosshairOnTarget;        // crosshair_on_target: the crosshair's line meets a fighter (the red crosshair)
+        bool scopeRed;                 // ... and a sniper's bullet, which gets no help, hits him there (the sign in the scope)
         EarlyJump earlyJump;           // JUMP pressed in the air, on its way to the floor
         readonly PlayerRecoil recoil = new PlayerRecoil();
         double shakeX, shakeY;          // the last drawn frame's shake (degrees), sideways and up
@@ -193,7 +194,7 @@ namespace WolfArena.Game
             firing = false;
             shotWait = -1.0;
             scopeHold = false;
-            crosshairOnTarget = false;
+            crosshairOnTarget = scopeRed = false;
             earlyJump.Forget();
             recoil.Reset();
             freeLook = false;
@@ -211,7 +212,7 @@ namespace WolfArena.Game
             sinceAim = FACE_RUN_DELAY;
             PutAwayItem();
             ShowStance();
-            Rig.Follow(transform.position, CamYTarget(), AimYaw, AimPitch, motion.Stance == MotionStance.Prone, motion.Ads, 0f);
+            Rig.Follow(transform.position, CamYTarget(), AimYaw, AimPitch, motion.Stance, motion.Ads, 0f);
         }
 
         void FixedUpdate()
@@ -358,22 +359,24 @@ namespace WolfArena.Game
             Rig.Middle = EmoteLook.Share(emoteLook, free);
             Rig.PitchAdd = (recoil.Pitch + shakeY + recoil.Punch) * DegToRad;
             Rig.Follow(drawn, CamYTarget(), AimYaw + free.x + (recoil.Yaw + shakeX) * DegToRad, AimPitch + free.y,
-                motion.Stance == MotionStance.Prone, motion.Ads, delta);
+                motion.Stance, motion.Ads, delta);
             // _update_fade: head_position() is the head's hit zone, which Godot's _process puts on the drawn model's
             // bones (fighter.gd _update_hitboxes: the head bone HEAD_LIFT along head_up()); without the character model
             // the stand-in's zone (FighterBase's, at the tick's place) where the body is drawn. Close to the camera, or on
-            // the crosshair's line (only a wall at his right shoulder brings him there), he is a chalk drawing.
+            // the crosshair's line (only a wall at his right shoulder brings him there), pixels of him are left out (Thinning).
             Vector3 head = model != null ? model.BonePosition("head") + model.HeadUp() * HEAD_LIFT
                 : bodyAt + (HeadPosition() - transform.position);
-            bool gone = Rig.UpdateFade(head, motion.Alive, Rig.ShoulderIn && CoversCrosshair(Rig.OwnChalk ? 2f * COVER_GAP : COVER_GAP));
+            bool covers = motion.Alive && Rig.ShoulderIn && CoversCrosshair(Rig.Own.OnLine > 0f ? 2f * COVER_GAP : COVER_GAP);
+            bool gone = Rig.UpdateFade(head, covers, model);
             if (model != null)
             {
                 model.SetVisible(!gone);
                 if (!gone)
-                    model.SetChalk(Rig.OwnChalk, Rig.OwnNear);
+                    model.SetThinned(Rig.Own);
             }
             else if (bodyRenderer.enabled == gone)
                 bodyRenderer.enabled = !gone;
+            ThinOthers();
         }
 
         /// <summary>
@@ -1103,9 +1106,9 @@ namespace WolfArena.Game
 
         /// <summary>
         /// The HUD's red crosshair: crosshair_on_target (the crosshair's line meets a fighter within the gun's reach), or FIRE would
-        /// catch somebody now (the aim help: Player.Assist.cs).
+        /// catch somebody now (the aim help: Player.Assist.cs). In a sniper's scope: the bullet hits (AimHelp.ScopeRed).
         /// </summary>
-        public bool CrosshairOnTarget => crosshairOnTarget || (!Feel.OldHelp && help.PullReady);
+        public bool CrosshairOnTarget => IsScoped() ? scopeRed : crosshairOnTarget || (!Feel.OldHelp && help.PullReady);
         public bool CrosshairBlocked => cover.Blocked && motion.Alive;
         public Vector3 CrosshairBlockedAt => cover.At;
 

@@ -165,18 +165,20 @@ namespace WolfArena.UI
         void TakeList(CupsAnswer a)
         {
             listAsked = false;
+            if (a.Ok)
+                CupBar.Heard(a.List, link.NowMs);       // (also when he has closed the page by now)
             if (!Alive)
                 return;
             listAt = link.NowMs + (a.Ok ? LIST_MS : RETRY_MS);
             if (!a.Ok)
             {
-                if (list == null || a.Off)
+                // (a page that shows a cup keeps it: the list is asked for again soon, a cup of his is asked for by itself)
+                if (a.Off || (list == null && View == null && Cid.Length == 0))
                     ShowNone(a.Off ? CupsRules.NO_CUPS : a.Err == "net" ? CupsRules.NO_NET : CupsRules.FAILED,
                         a.Off ? CupsRules.NO_CUPS_SUB : a.Err == "net" ? CupsRules.NO_NET_SUB : CupsRules.FAILED_SUB);
                 return;
             }
             bool paid = link.PaidShown;
-            CupBar.Heard(a.List, link.NowMs);
             list = a.List.FindAll(c => c.Free || paid || c.Me.Length != 0);
             if (list.Count == 0 && View == null)
             {
@@ -258,6 +260,8 @@ namespace WolfArena.UI
             link.Step(cid, what, View?.Card.Entry ?? 0, a =>
             {
                 stepping = false;
+                if (what == CupsRules.JOIN)
+                    CupBar.AskAgain();                  // (the same: the bar calls him to his check-in)
                 TakeView(cid, a, what);
             });
         }
@@ -329,7 +333,7 @@ namespace WolfArena.UI
             string cid = Cid;
             Lobby l = lobby;
             link.BeforePaid(l, () => l.Dialogs.Confirm("SIGN UP FOR " + v.Card.Name,
-                GStr.Format("The entry is %d coins. It comes back if you leave before the check-in closes, or if the cup is called off.", (long)v.Card.Entry),
+                GStr.Format("The entry is %d coins. It comes back if you leave before the start, or if the cup is called off.", (long)v.Card.Entry),
                 "SIGN UP", () => Again(l, cid, v, CupsRules.JOIN), () => Again(l, cid, v, "")), () => Again(l, cid, v, ""));
         }
 
@@ -526,6 +530,7 @@ namespace WolfArena.UI
         {
             Tab = tab;
             ShowContent();
+            ShowFoot();
         }
 
         void ShowContent()
@@ -618,7 +623,8 @@ namespace WolfArena.UI
             sub.text = note.Length != 0 ? note : line.Sub;
             sub.style.color = note.Length != 0 ? UiKit.BAD : UiKit.TEXT_DIM;
             UiLayout.SetVisible(sub, sub.text.Length != 0);
-            UiLayout.SetVisible(act, a != CupAct.None);
+            // (the table or the tree is open already: a button to it would do nothing)
+            UiLayout.SetVisible(act, a != CupAct.None && !(a == CupAct.See && Tab == WHO));
             UiKit.SetCaption(act, CupsRules.ActText(a, View));
             act.Disabled = stepping || a == CupAct.Waiting || a == CupAct.Stand;
             bool stop = at || looking;

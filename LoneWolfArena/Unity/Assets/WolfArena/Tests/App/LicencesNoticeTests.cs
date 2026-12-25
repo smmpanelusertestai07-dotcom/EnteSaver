@@ -347,8 +347,8 @@ namespace WolfArena.App.Tests
                 Assert.That(Regex.IsMatch(entry, @"\b" + Regex.Escape(name) + @"\b.{1,200}?\(tools/character/\w+\.py\)"), Is.True,
                     "the entry " + head + " names " + name + " and what changed it");
             }
-            Assert.That(changed, Is.EquivalentTo(new[] { "character.glb", "orange.glb" }), "the two mended ones");
-            Assert.That(same, Is.EqualTo(5), "the clips and the other bodies");
+            Assert.That(changed, Is.EquivalentTo(new[] { "character.glb", "orange.glb", "anims_extra2.glb" }), "two mended ones and a clip more");
+            Assert.That(same, Is.EqualTo(4), "the other clips and bodies");
         }
 
         // the SHA-256 of a GLB's binary part: its meshes, without the header's text

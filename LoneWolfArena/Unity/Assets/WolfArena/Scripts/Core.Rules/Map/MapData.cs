@@ -15,12 +15,13 @@ namespace WolfArena.Core.Rules.Map
         readonly int[] barriers;
         readonly GRect2[] obstacles;
         readonly MapBox[] steps;
+        readonly GVec3[] ways;
 
         /// `boxes` in their own order (each one's Index its place), the spawn barriers among them (MapBox.Barrier);
-        /// `obstacles`: Obstacles.
+        /// `obstacles`: Obstacles; `ways`: Ways.
         public MapData(int id, string name, float hx, float hz, GVec3 spawnA, double spawnAYaw, GVec3 spawnB, double spawnBYaw,
             GVec3 zoneCenter, float zoneStartRadius, GRect2 rect, ReadOnlySpan<MapBox> boxes,
-            ReadOnlySpan<GRect2> obstacles = default)
+            ReadOnlySpan<GRect2> obstacles = default, ReadOnlySpan<GVec3> ways = default)
         {
             if (id < 1 || id > 255)
                 throw new ArgumentOutOfRangeException(nameof(id), "a map's number is WELCOME's byte, 1 to 255");
@@ -37,6 +38,7 @@ namespace WolfArena.Core.Rules.Map
             Rect = rect;
             this.boxes = boxes.ToArray();
             this.obstacles = obstacles.ToArray();
+            this.ways = ways.ToArray();
             var found = new List<int>();
             for (int i = 0; i < this.boxes.Length; i++)
             {
@@ -69,6 +71,20 @@ namespace WolfArena.Core.Rules.Map
         public GVec3 ZoneCenter { get; }
         public float ZoneStartRadius { get; }
 
+        /// m: a start room behind the hall's end wall, its depth and half its width (map_builder.gd AL_D, AL_HW; alike in every hall).
+        const float START_DEEP = 6f, START_HALF = 3f;
+
+        /// m from the zone's first middle to the hall's farthest floor: a corner of the hall, or of a start room (rules.js
+        /// zoneStartFor's, RoundRules.ZoneStartFor).
+        public double FarthestFloor
+        {
+            get
+            {
+                double end = (double)HX + START_DEEP, side = Math.Abs((double)SpawnA.z) + START_HALF;
+                return Math.Max(Math.Sqrt((double)HX * HX + (double)HZ * HZ), Math.Sqrt(end * end + side * side));
+            }
+        }
+
         /// The ground it covers, Godot X / Z (the minimap's picture).
         public GRect2 Rect { get; }
 
@@ -84,5 +100,9 @@ namespace WolfArena.Core.Rules.Map
         /// The ground its covers stand on, Godot X / Z: the last circle keeps a metre off them. None for CARGO CAGE, whose
         /// builder measures its own as it makes them (Game.World.MapBuilder.Obstacles).
         public ReadOnlySpan<GRect2> Obstacles => obstacles;
+
+        /// The ways from one start to the other: the place each leads through half way, in the middle of the hall's length. The bots of
+        /// a team take different ones as a round starts. None: they go as they like.
+        public ReadOnlySpan<GVec3> Ways => ways;
     }
 }

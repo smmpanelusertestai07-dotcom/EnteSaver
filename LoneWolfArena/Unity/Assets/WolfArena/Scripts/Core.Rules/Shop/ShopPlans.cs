@@ -1,5 +1,5 @@
 // GUN COUNTER: how a bot buys (server/match/src/core/shop.js has the same for the scripted teams of its tests; both are held
-// by Goldens/Rules/gun_counter.json). A team does one thing together: SAVE a round, buy HALF, or buy it FULL.
+// by Goldens/Shop/gun_counter.json). A team does one thing together: SAVE a round, buy HALF, or buy it FULL.
 using System;
 using System.Collections.Generic;
 using WolfArena.Core.Rules.Combat;

@@ -108,6 +108,11 @@ namespace WolfArena.UI
             UiLayout.SetMeta(m, "rooms_live", true);
             refreshT = REFRESH_S;
             s.Open(list ? "rooms" : "room");
+            if (!list && link.RoomWasPaid() && Inside(link))
+            {
+                link.RoomWasPaidSaid();         // (not in Godot: BACK TO ROOM after a paid match, once, on each phone: the room is free now)
+                s.Notice(RoomTexts.PAID_OVER_TITLE, RoomTexts.PAID_OVER_TEXT);
+            }
         }
 
         /// <summary>lobby_friends.gd join_invite: a PAID CUSTOM invite's JOIN (PaidInvitePopup): the PAID list, then that room's JOIN
@@ -391,13 +396,17 @@ namespace WolfArena.UI
                 ok.Pressed += () => OpenAgain(l, "rooms");
         }
 
-        /// <summary>The notice of a KICK out of the room this phone's player paid for: the fee is back too (the host's KICK and this
-        /// phone's own /leave both give it back; not once its START came, which put the fee in the match). Every other notice as it
-        /// is.</summary>
+        /// <summary>The notice of a way out of the room this phone's player paid for: after a KICK the fee is back too (the host's KICK and
+        /// this phone's own /leave both give it back), and out of a room that closed, or whose host is gone, it comes back by itself
+        /// (this phone's /leave). Not once its START came, which put the fee in the match. Every other notice as it is.</summary>
         static string OutOfPaid(string why)
         {
             string code = heardServer != null && !heardServer.PaidStartKnown() ? GV.Str(heardServer.Paid.Get("code", "")) : "";
-            return code != "" && Cloud.SaysKicked(why, code) ? GStr.Format(ServerApi.REMOVED_FMT, code) : why;
+            if (code == "" || why.IndexOf(code, StringComparison.Ordinal) < 0)
+                return why;
+            if (Cloud.SaysKicked(why, code))
+                return GStr.Format(ServerApi.REMOVED_FMT, code);
+            return GV.Str(heardServer.Paid.Get("role", "")) == "host" ? why : why + ". " + RoomTexts.FEE_BACK;
         }
 
         /// <summary>IRoomsServer.PutOut: the game's server has this phone's account out of its paid room (KICKed, or the room closed)

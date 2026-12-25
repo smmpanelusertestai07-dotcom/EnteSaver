@@ -18,7 +18,7 @@
 ["RETARGET_S",["float","3fe0000000000000"]],
 ["REVIVE_QUIET_S",["float","3ff8000000000000"]],
 ["REVIVE_SEEK_M",["float","402e000000000000"]],
-["FOLLOW_M",["float","401c000000000000"]]
+["FOLLOW_M",["float","4024000000000000"]]
 ],
 "configure": [
 [["int","-9223372036854775808"],["int","0"],[]],

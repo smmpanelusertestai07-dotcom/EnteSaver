@@ -58,10 +58,9 @@ namespace WolfArena.UI.Hud
         public const double FEED_LIFE = 3.5, FEED_LIFE_MINE = 5.0;
         public const double ROUND_BANNER_TIME = 1.9;
         public const double KILL_BANNER_TIME = 2.3;
-        public const double KILL_X_TIME = 0.9;
-        /// The weapon panel's magazine bar turns coral from this share of a magazine down.
-        public const double LOW_MAG = 0.5;
-        public static readonly Color AMMO_LOW = UiKit.BAD;
+        public const double KILL_X_TIME = 0.45;
+        /// The weapon panel's rounds are marigold from this share of a magazine down.
+        public const double LOW_MAG = 0.25;
         public const double SPRINT_PUSH = 1.0;       // joystick deflection (in ring radii) that counts as past the ring
         public const double SPRINT_HOLD = 0.12;      // seconds past the ring before the sprint locks
         public const double JOY_ZONE_X = 0.4;        // floating joystick: the left 40 % of the screen
@@ -188,7 +187,11 @@ namespace WolfArena.UI.Hud
         ResultState result;
         KillBadge killBanner = new KillBadge { Name = "", Cause = "", Word = "", NameUpper = "" };
         int streakRound = -1, streakN;
-        int beatenRound = -1;                          // the round in which the badge told who beat the player
+        int beatenRound = -1;                          // the round in which it was told who beat the player
+        string beatenBy = "";                          // who, for the badge's place: it waits beatenT s for the card (TickFall)
+        bool beatenHead;
+        double beatenT;
+        const double BEATEN_WAIT_S = 0.3;
 
         /// One line of the kill feed (add_kill_feed's dictionary), its text parts made once.
         public sealed class FeedLine
@@ -758,13 +761,14 @@ namespace WolfArena.UI.Hud
             k.VictimAlly = victimAlly;
             Color verbCol = FEED_VERB_COLORS.TryGetValue(k.Verb, out Color vc) ? vc : headshot ? HudDraw.FEED_HEAD : HudDraw.FEED_ELIM;
             k.Parts = FeedParts(k, SideColor(killerAlly), verbCol, SideColor(victimAlly), SettingOn("kill_feed_full", true));
-            // The player's own fall, once a round (a mate may have the same name): the badge's place tells who did it.
+            // The player's own fall, once a round (a mate may have the same name): the badge's place tells who did it, where no
+            // card does (TickFall).
             if (k.Verb == "" && !killerAlly && victimAlly && arena != null && beatenRound != arena.RoundIndex && player != null &&
                 !player.Alive && player.Fighter is IFighterView me && string.Equals(me.DisplayName, victim, StringComparison.Ordinal))
             {
                 beatenRound = arena.RoundIndex;
-                k.T = k.Life = FEED_LIFE_MINE;
-                SetKillBanner(KILL_BANNER_TIME, killer, headshot, "", false, BEATEN_BY, beaten: true);
+                k.T = k.Life = FEED_LIFE;
+                (beatenBy, beatenHead, beatenT) = (killer, headshot, BEATEN_WAIT_S);
             }
         }
 
@@ -796,6 +800,7 @@ namespace WolfArena.UI.Hud
         public void KnockBanner(string victimName)
         {
             SetKillBanner(KILL_BANNER_TIME * 0.8, victimName, false, "", true, "");
+            netLayer?.Knocked();
         }
 
         public void KillBanner(string victimName, bool headshot)
@@ -857,7 +862,21 @@ namespace WolfArena.UI.Hud
             };
         }
 
-        /// The word over the name of who beat the player (DUO / SQUAD; the 1 vs 1 has its card: DrawEliminatedBy).
+        /// The player's own fall in a team's round: its card (DrawFallCard) tells who did it; the badge's place says it only where
+        /// no card has come BEATEN_WAIT_S after the kill's line.
+        void TickFall(double real)
+        {
+            bool fallen = HasTeam && player != null && !player.Alive;
+            bool card = fallen && arena?.EliminatedBy != null && !arena.EliminatedBy.IsEmpty();
+            fallAge = card ? Math.Min(fallAge + real, 10.0) : 0.0;
+            if (beatenT <= 0.0)
+                return;
+            beatenT -= real;
+            if (beatenT <= 0.0 && fallen && !card)
+                SetKillBanner(KILL_BANNER_TIME, beatenBy, beatenHead, "", false, BEATEN_BY, beaten: true);
+        }
+
+        /// The word over the name of who beat the player (DUO / SQUAD, without a card; the 1 vs 1 has its own: DrawEliminatedBy).
         public const string BEATEN_BY = "TAKEN DOWN BY";
 
         /// What the banner in the elimination badge's place shows now: "", "knock", "beaten", "kill" or an out_banner's cause.
@@ -986,6 +1005,7 @@ namespace WolfArena.UI.Hud
                 UpdateMovement(delta);
             TickPressed(real);
             fireK = GMath.MoveToward(fireK, heldFireR ? 1.0 : 0.0, real / FIRE_GROW_S);
+            TickDown(real);
             TickHits(delta, real);
             TickCross(real);
             TickMen(real);
@@ -994,6 +1014,7 @@ namespace WolfArena.UI.Hud
             if (arena != null && arena.Phase <= 1)
                 roundClock = arena.Phase == 1 ? arena.StageLeft() : -1.0;
             center.T = Math.Max(center.T - real, 0.0);
+            TickPlates(real);
             bool up = player == null || player.Alive;
             if (wasUp && !up && string.IsNullOrEmpty(center.Sub))
                 center.T = 0.0;            // (the fight's words would stand over his own fall; what has a second line is about the match)
@@ -1008,6 +1029,7 @@ namespace WolfArena.UI.Hud
             if (result.On)
                 result.Age += real;
             killBanner.T = Math.Max(killBanner.T - real, 0.0);
+            TickFall(real);
             TickTips(real);
             for (int i = killFeed.Count - 1; i >= 0; i--)
             {

@@ -196,6 +196,36 @@ namespace WolfArena.App.Tests
             }
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ACupsMatchFoundAgainAfterTheAppWasClosedIsStillTheCups(bool cup)
+        {
+            var seatFiles = new MemoryStore();
+            MatchSearch seated = SeatedSearch((int)MatchMode.Duo, Room, new List<GDict>());
+            GDict ask = seated.Fields;
+            if (cup)
+                ask["cup"] = true;
+            Assert.That(MatchResume.Save(seatFiles, seated.Seat, seated.Q, ask, 4992000L, MatchProtocol.Numbers, CountedNote()), Is.True);
+            var go = new GameObject("Online match (a cup's, found again)");
+            try
+            {
+                var m = go.AddComponent<OnlineMatch>();
+                m.SeatFiles = seatFiles;
+                m.UnixMs = () => 5000000L;
+                Assert.That(m.BeginResumed(seated, new ConnectingNet(), MatchResume.Load(seatFiles), false), Is.True);
+                game.TeamMatch = Searches.SeatMatch(seated.Seat);
+                NetarenaHooks.NewHud = _ => hud;
+                NetarenaHooks.Attach(entryGo.transform, m, null, null, null);
+                Assert.That(NetarenaHooks.Stake(), Is.EqualTo(cup ? MatchStake.Cup : MatchStake.None));
+                Assert.That(CupsHooks.Played, Is.EqualTo(cup ? CupsHooks.FOUND : ""));
+            }
+            finally
+            {
+                CupsHooks.Played = "";
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
         [Test]
         public void ARejoinPlaysTheHandedSeatCountedAsItWasAndKeepsItsNoteWithTheSeat()
         {
@@ -510,6 +540,10 @@ namespace WolfArena.App.Tests
             Assert.That(q.Online, Is.True);
             Assert.That(q.Practice, Is.False);
             Assert.That(q.Counted, Is.False, "nothing counted before round 1's fight");
+            Assert.That(q.Stake, Is.EqualTo(MatchStake.None), "no cup's match, no paid room's");
+            CupsHooks.Played = "ccccccccccccccc1";
+            Assert.That(screens.State().Stake, Is.EqualTo(MatchStake.Cup), "started from a cup's page");
+            CupsHooks.Played = "";
 
             Assert.That(madeUnder, Is.SameAs(entryGo.transform), "the HUD under the scene's entry");
             Assert.That(arena.Hud, Is.SameAs(hud));
