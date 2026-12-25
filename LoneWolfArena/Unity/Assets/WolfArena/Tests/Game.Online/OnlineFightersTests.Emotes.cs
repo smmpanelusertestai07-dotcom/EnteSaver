@@ -43,6 +43,44 @@ namespace WolfArena.Game.Online.Tests
                 Assert.That(Model(slot).Emote, Is.EqualTo(Emotes.None), "seat " + slot);
         }
 
+        /// <summary>The same with the game's own body: as the room's word drives it, it stands, and a step ends the emote.</summary>
+        [Test]
+        public void TheGamesOwnBodiesMakeThemToo()
+        {
+            OnlineFighters.ResetSeams();                // (the game's CharacterModel)
+            others.Add(O(1, 2, -3));
+            others.Add(O(2, 5, -5));
+            DuoFighting();
+            var his = (CharacterModel)fighters.ModelOf(2);
+            var own = (CharacterModel)fighters.ModelOf(0);
+            MatchControls controls = arena.Controls;
+            controls.Bodies = fighters;
+            controls.Tell = e => "";
+            double x = 5.0;
+            void Go(int frames, double step)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    x += step;
+                    others[1] = O(2, x, -5);
+                    controls.Step(0.05f);
+                    Frame();
+                    his.UpdateSkeleton();
+                    own.UpdateSkeleton();
+                }
+            }
+
+            Go(10, 0.0);
+            fighters.PlayEmote(2, Emotes.Dhol);
+            Assert.That(controls.PlayEmote(Emotes.RainDance), Is.True, "the player's own");
+            Go(10, 0.0);
+            Assert.That(his.Emote, Is.EqualTo(Emotes.Dhol), "he stands: it goes on");
+            Assert.That(own.Emote, Is.EqualTo(Emotes.RainDance));
+            Go(10, 0.2);
+            Assert.That(his.Emote, Is.EqualTo(Emotes.None), "he walks: it is over");
+            Assert.That(own.Emote, Is.EqualTo(Emotes.RainDance), "the player's goes on");
+        }
+
         [Test]
         public void TheOwnEmotePlaysOnTheOwnFigureAndTheOthersAreTold()
         {
