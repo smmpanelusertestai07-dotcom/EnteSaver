@@ -22,6 +22,7 @@
 //   --money test|off a world with every money part ON, for a test (CLOUDFLARE.txt, WITH MONEY FOR A TEST): test coins,
 //                    paid rooms, cups, gifts and withdrawals that a robot answers; buying takes REAL rupees. Kept
 //                    until the other word is said; a world nobody said it of has money off
+//   --even-with-open-orders  with down: also while somebody may still be paying for coins (real rupees)
 //   --new-gate       with up: a new address for the world, when the file with the old one is lost
 //   --file <path>    where the world's address is kept (world.json in the folder .lonewolf of the home
 //                    folder), one file for each world
@@ -61,6 +62,8 @@ const TRIES = 5;
 // ------------------------------------------------------------ the statements
 
 const CLOCK = "CAST(strftime('%s', 'now') AS INTEGER)";
+/** An order of coins as this tool speaks of it: open is one that may still be paid (src/pay.js isOpen). */
+const ORDER = "CASE WHEN state IN ('pending', 'failed') THEN CASE closed_at WHEN 0 THEN 'open' ELSE 'closed' END ELSE state END";
 /** What the world's own database is asked and told, beside the migrations of a commit: these texts and no other. */
 export const SQL = Object.freeze({
   tables: "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB '_cf_*' AND name NOT GLOB 'sqlite_*' ORDER BY name",
@@ -73,6 +76,9 @@ export const SQL = Object.freeze({
   ownDoors: OWN_DOORS,
   // a world with money for a test (--money test), and back
   moneyTest: MONEY_TEST, moneyWas: MONEY_WAS, moneyBack: MONEY_BACK, testCoins: TEST_COINS,
+  // what the robot operator did there, and the orders of real rupees: only to be read
+  robot: `SELECT (SELECT v FROM world_kit WHERE k = 'robot') AS last, ${CLOCK} AS now, (SELECT json_group_object(state, n) FROM (SELECT state, COUNT(*) AS n FROM cups GROUP BY state)) AS cups, (SELECT COUNT(*) FROM withdrawals WHERE state = 'requested' AND created < (${CLOCK} - 180) * 1000) AS waiting`,
+  orders: `SELECT json_group_object(state, n) AS orders FROM (SELECT ${ORDER} AS state, COUNT(*) AS n FROM pay_orders GROUP BY 1)`,
 });
 /** One run at a time: the row is this run's when it is nobody's, its own already, or of one long gone (the database's clock). */
 export const hold = (run) => `INSERT INTO world_kit (k, v) VALUES ('run', '${run} ' || ${CLOCK}) ON CONFLICT (k) DO UPDATE SET v = excluded.v WHERE substr(world_kit.v, 1, 16) = '${run}' OR CAST(substr(world_kit.v, 18) AS INTEGER) < ${CLOCK} - ${HOLD_S} RETURNING v`;
@@ -353,6 +359,11 @@ function dayFor(n, all, { share, messages }) {
   const over = (v) => Object.keys(ALLOWANCE).some((u) => v(u) > ALLOWANCE[u] * share / 100);
   return over((u) => used[u]) ? CLOSED : over((u) => held[u] + one[u]) ? FULL : '';
 }
+/** How many matches of this size still fit into what is left of a day, one after the other (used, share: in the allowance's units). */
+const stillFit = (used, share, messages, size) => {
+  const one = usedOf(matchCost(size), messages);
+  return Math.max(0, Math.floor(Math.min(...Object.keys(ALLOWANCE).map((u) => (share[u] - used[u]) / one[u]))));
+};
 /** The smallest part of a day, in per cent of it, in which one match has room. */
 const least = (messages) => {
   const one = usedOf(matchCost(2), messages);
@@ -728,6 +739,28 @@ export async function run(argv, {
     if (v.ratio !== 1) tell(`      (${v.ratio} messages at a socket counted as one request)`);
   };
 
+  /** How many matches of 1 v 1 still fit today, in plain words. */
+  const fitLine = (row) => {
+    const [share, messages] = counts();
+    const whole = Object.fromEntries(Object.entries(ALLOWANCE).map(([u, v]) => [u, v * share / 100]));
+    const v = row?.day === today() ? JSON.parse(row.v) : null;
+    const n = v?.over ? 0 : v ? stillFit(usedOf(useOf(row).n, v.ratio), v.share, v.ratio, 2) : stillFit(usedOf(nothing(), 1), whole, messages, 2);
+    tell(`   TODAY: ${n === 0 ? 'no match of 1 v 1 fits any more' : `${number(n)} more match${n > 1 ? 'es' : ''} of 1 v 1 fit${n > 1 ? '' : 's'}, when nothing else is played`} (until 00:00 UTC, 05:30 in India)`);
+  };
+
+  const told = (json, words = {}) => Object.entries(JSON.parse(json ?? '{}')).map(([k, n]) => `${number(n)} ${words[k] ?? k}`).join(', ') || 'none';
+  const ordersOf = async (x) => (x.db?.mine && x.db.tables.includes('pay_orders') ? (await ask(SQL.orders))[0]?.orders : null);
+  /** What the robot operator of a world with money for a test did, and what waits for it. */
+  const robotLines = async (x) => {
+    if (!['world_kit', 'cups', 'withdrawals'].every((t) => x.db.tables.includes(t))) return;
+    const [r] = await ask(SQL.robot);
+    const min = Math.floor((Number(r.now) * 1000 - Number(r.last)) / MINUTE);
+    tell(`   the robot: ${r.last === null ? 'has not worked yet' : `last at work ${min < 1 ? 'within the last minute' : `${number(min)} minute${min > 1 ? 's' : ''} ago`}`} (it works every minute, and rests when nobody was there for ten)`);
+    tell(`   cups: ${told(r.cups, { open: 'open', set: 'about to begin', run: 'under way', done: 'over and not paid yet', paid: 'over and paid', off: 'called off' })}`);
+    tell(`   withdrawals that wait for more than 3 minutes: ${number(r.waiting)}`);
+    tell(`   orders of coins (real rupees): ${told(await ordersOf(x))}`);
+  };
+
   // ---- the commands
   const commands = {
     plan: async () => {
@@ -771,12 +804,15 @@ export async function run(argv, {
       if (!x.db) tell(`   ${DATABASE.padEnd(18)} the database is not there`);
       else if (!x.db.tables.includes('match_results') || !x.db.mine) tell(`   ${DATABASE.padEnd(18)} the database is there, and not as it should be`);
       else {
-        if (x.db.tables.includes('config')) tell(Number((await ask(SQL.moneyWas))[0]?.n) > 0 ? '   money: ON FOR A TEST (update <commit> --money off --go takes it back)' : '   money: off');
+        const on = x.db.tables.includes('config') && Number((await ask(SQL.moneyWas))[0]?.n) > 0;
+        if (x.db.tables.includes('config')) tell(on ? '   money: ON FOR A TEST (update <commit> --money off --go takes it back)' : '   money: off');
+        if (on) await robotLines(x);
         const [c] = await ask(SQL.counts);
         tell(`   ${DATABASE.padEnd(18)} the database: ${number(c.accounts)} test accounts, ${number(c.matches)} matches${x.db.size ? `, ${(x.db.size / 1e6).toFixed(1)} MB` : ''}`);
         const [day] = await ask(SQL.days);
         if (day) dayLines(day);
         else tell('   nobody has played yet');
+        fitLine(day);
       }
       tell(good ? 'OK          the world is whole' : 'NOT WHOLE   up <commit> --go makes it so');
       return good;
@@ -827,6 +863,13 @@ export async function run(argv, {
       else if (!d.go) tell('the world and all it keeps: the test accounts, the matches, the keys. An up after it has the same address, as long as the kept file is here');
       const { under } = JSON.parse((await rowOf(x))?.v ?? '{}');
       if (under) tell(`NOTE        ${under > 1 ? `${under} matches are under way: they end with the world, and nobody wins them` : '1 match is under way: it ends with the world, and nobody wins it'}`);
+      const orders = JSON.parse(await ordersOf(x) ?? '{}');
+      if (Object.keys(orders).length) tell(`NOTE        orders of coins for real rupees: ${number(orders.paid ?? 0)} paid, ${number(orders.open ?? 0)} open. All that is known of them here goes with the database`);
+      if (orders.open && !o['even-with-open-orders']) {
+        const why = 'an open one may still be paid, and then nobody could give the coins any more. It ends by itself within a day, while somebody plays here';
+        if (d.go) throw new Stop(`nothing was taken away: ${why}. After that the same command again, or now with --even-with-open-orders`);
+        tell(`NOTE        with --go this stops as long as one is open: ${why} (--even-with-open-orders does it all the same)`);
+      }
       if (await gateway(x).catch(() => false)) tell(`NOTE        the gateway's key goes with ${nameOf('api')}: after the next up the owner puts it in again (${WHERE})`);
       try {
         if (x.db?.mine) await holds();
@@ -856,12 +899,13 @@ export async function run(argv, {
   };
 
   return answered('cloudflare.mjs', commands, d, (l) => say(clean(d.veil(l))), async () => {
-    o = wordsOf(argv, ['go', 'new-gate', 'fill'], ['share', 'messages', 'file', 'gun', 'money']);
+    o = wordsOf(argv, ['go', 'new-gate', 'fill', 'even-with-open-orders'], ['share', 'messages', 'file', 'gun', 'money']);
     d.go = o.go;
     if (!Object.hasOwn(commands, o.command ?? '')) throw new Usage(o.command ? `what is ${o.command}?` : 'what shall it do?');
     if (o.share !== undefined && !(/^\d{1,2}$/.test(o.share) && Number(o.share) >= 1 && Number(o.share) <= SHARE)) throw new Usage(`--share needs a number from 1 to ${SHARE}`);
     if (o.messages !== undefined && !/^(?:1|20)$/.test(o.messages)) throw new Usage('--messages is 1 or 20');
     if ((o.share ?? o.messages) !== undefined && !['plan', 'up', 'update'].includes(o.command)) throw new Usage('--share and --messages go with up and update');
+    if (o['even-with-open-orders'] && o.command !== 'down') throw new Usage('--even-with-open-orders goes with down');
     if (o.money !== undefined && !/^(?:test|off)$/.test(o.money)) throw new Usage('--money is test or off');
     if (o.money !== undefined && !['plan', 'up', 'update'].includes(o.command)) throw new Usage('--money goes with up and update');
     if (o.fill) throw new Usage('--fill is for a machine. Beside this world the scripted players are started on a computer with an open network: node match/load/fill.mjs (CLOUDFLARE.txt, TWO PHONES AND SIX SCRIPTED PLAYERS)');

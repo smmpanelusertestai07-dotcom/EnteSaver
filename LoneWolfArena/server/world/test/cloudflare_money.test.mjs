@@ -145,6 +145,47 @@ test('the gateway\'s key: never sent and never lost; status says whether it is t
   assert.equal(d.api()[GATEWAY_KEY]?.text, 'a-key-of-the-owner');
 });
 
+test('status says what the robot did and what waits for it; down stops while an order of real rupees is open', async (t) => {
+  const d = await desk(t);
+  assert.equal((await d.tool('up', 'main', '--go')).code, 0);
+  assert.doesNotMatch((await d.tool('status')).text, /robot|cups:|orders/, 'a world without money has none');
+  assert.equal((await d.tool('update', 'main', '--money', 'test', '--go')).code, 0);
+  assert.match((await d.tool('status')).text, /\n {3}the robot: has not worked yet \([^\n]*\)\n {3}cups: none\n {3}withdrawals that wait for more than 3 minutes: 0\n {3}orders of coins \(real rupees\): none\n/);
+  const { base } = d.world();
+  const at = d.clock.at;
+  base.prepare("INSERT INTO accounts (id, pk, name, created, coins) VALUES ('a', 'a', 'P', 1000, 10)").run();
+  base.prepare("INSERT INTO world_kit (k, v) VALUES ('robot', ?)").run(String(at - 7.5 * MIN));
+  const cup = base.prepare("INSERT INTO cups (cid, name, kind, start, ends, entry, house, least, most, state, made) VALUES (?, 'C', 'knockout', 1, 0, 0, 0, 2, 8, ?, 1)");
+  for (const [i, state] of ['open', 'open', 'done', 'paid', 'off'].entries()) cup.run(String(i).repeat(16), state);
+  const ask = base.prepare("INSERT INTO withdrawals (wid, pid, upi, amount, state, created) VALUES (?, 'a', 'x@y', 5, ?, ?)");
+  ask.run('w1', 'requested', at - 4 * MIN);
+  ask.run('w2', 'requested', at - MIN);
+  ask.run('w3', 'rejected', at - 9 * MIN);
+  const order = base.prepare("INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires, next_check, closed_at, paid_at) VALUES (?, 'a', 't1', 1, '1.00', 'v', '', ?, ?, ?, 0, ?, ?)");
+  order.run('o1', 'paid', at, at, 0, at);
+  order.run('o2', 'pending', at, at, at, 0);
+  let r = await d.tool('status');
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /the robot: last at work 7 minutes ago \(/);
+  assert.match(r.text, /\n {3}cups: 1 over and not paid yet, 1 called off, 2 open, 1 over and paid\n/);
+  assert.match(r.text, /wait for more than 3 minutes: 1\n {3}orders of coins \(real rupees\): 1 closed, 1 paid\n/);
+
+  // (paid and closed ones are named; nothing holds the world)
+  r = await d.tool('down');
+  assert.match(r.text, /NOTE {8}orders of coins for real rupees: 1 paid, 0 open\./);
+  assert.doesNotMatch(r.text, /even-with-open-orders/);
+  order.run('o3', 'failed', at, at, 0, 0);
+  r = await d.tool('down');
+  assert.deepEqual([r.code, /1 paid, 1 open[^]*with --go this stops as long as one is open/.test(r.text)], [0, true], r.text);
+  d.calls.length = 0;
+  r = await d.tool('down', '--go');
+  assert.deepEqual([r.code, /nothing was taken away: an open one may still be paid/.test(r.text), d.changes()], [1, true, []], r.text);
+  assert.equal((await d.tool('status')).code, 0, 'the world is whole');
+  assert.match((await d.tool('status', '--even-with-open-orders')).text, /goes with down/);
+  r = await d.tool('down', '--go', '--even-with-open-orders');
+  assert.deepEqual([r.code, /NOTHING OF THE WORLD IS IN THE ACCOUNT ANY MORE/.test(r.text), d.world().base], [0, true, null], r.text);
+});
+
 test('what the tool may send for it, and no more', () => {
   const db = '00000000-0000-4000-8000-000000000001';
   const send = clientFor({ api: 'http://127.0.0.1:9', calls: callsOf({ account: ACCOUNT, db }), token: 'x', sleep: async () => {} });
