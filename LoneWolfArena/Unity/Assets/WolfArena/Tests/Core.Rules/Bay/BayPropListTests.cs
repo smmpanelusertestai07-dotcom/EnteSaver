@@ -169,6 +169,50 @@ namespace WolfArena.Core.Rules.Bay.Tests
             }
         }
 
+        /// the top of the ground at a spot (flat, or leaning along its own x), below 0 where there is none
+        static float Ground(BayMap map, float x, float z)
+        {
+            float top = -9f;
+            foreach (BayShape g in map.Shapes)
+            {
+                if ((g.Flags & (BayShape.GROUND | BayShape.SOLID)) != (BayShape.GROUND | BayShape.SOLID) || MathF.Abs(x - g.Cx) + MathF.Abs(z - g.Cz) > (g.Hx + g.Hz) * 1.5f)
+                    continue;
+                float cos = MathF.Cos(g.Yaw), sin = MathF.Sin(g.Yaw), dx = x - g.Cx, dz = z - g.Cz, u = dx * cos - dz * sin, v = dx * sin + dz * cos, lean = MathF.Cos(g.Pitch);
+                if (MathF.Abs(u) <= g.Hx * lean && MathF.Abs(v) <= g.Hz)
+                    top = MathF.Max(top, g.Cy + g.Hy * lean + u * MathF.Tan(g.Pitch));
+            }
+            return top;
+        }
+
+        [Test]
+        public void NoPlantHangsOverTheGroundOrGrowsThroughAThing()
+        {
+            BayMap map = BayMapTests.Map();
+            string[] plants = { "palm", "palm_tall", "tree", "banana_plant", "bamboo", "grass" }, soft = { "banana_plant", "bamboo", "grass" };
+            BayStand[] things = Stands().All.Where(s => !List().Things[s.Thing].Plant && !List().Things[s.Thing].Name.StartsWith("banyan")).ToArray();
+            int seen = 0;
+            foreach (BayStand p in Stands().All)
+            {
+                string name = List().Things[p.Thing].Name, where = name + " at " + p.X + ", " + p.Z + AGAIN;
+                if (!plants.Contains(name))
+                    continue;
+                seen++;
+                Assert.Less(p.Y - Ground(map, p.X, p.Z), .15f, where);
+                if (!soft.Contains(name))
+                    continue;
+                foreach (BayStand t in things)
+                {
+                    float dx = p.X - t.X, dz = p.Z - t.Z;
+                    if (MathF.Abs(dx) + MathF.Abs(dz) > 24f || MathF.Abs(p.Y - t.Y) > 1f || (t.Flags & BayStand.NEW_FORM) != 0)
+                        continue;
+                    BayThing b = List().Things[t.Thing];
+                    float cos = MathF.Cos(t.Yaw), sin = MathF.Sin(t.Yaw), u = dx * cos - dz * sin, v = dx * sin + dz * cos;
+                    Assert.IsFalse(u > b.MinX * t.SizeX && u < b.MaxX * t.SizeX && v > b.MinZ * t.SizeZ && v < b.MaxZ * t.SizeZ, where + ", in a " + b.Name);
+                }
+            }
+            Assert.Greater(seen, 300);
+        }
+
         [Test]
         public void ATakenShapeIsNeverGroundNorPartOfWhatTheFloodTakesAway()
         {

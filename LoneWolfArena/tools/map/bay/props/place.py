@@ -164,6 +164,17 @@ def wishes(m, T, say):
     return out
 
 
+def stood(folder, m, T):
+    """the big things of an earlier run on this very map: they stay where their bodies are (its ways are cut for them already), so that
+    a second run changes nothing but looks. None for a map fresh from ../make_bay.py"""
+    path = os.path.join(folder, 'props', 'stands.bytes')
+    if not m.body.any() or not os.path.exists(path): return None
+    d = open(path, 'rb').read(); k, n, _ = struct.unpack_from('<Iii', d, 4)
+    if k != key(m): return None
+    was = [struct.unpack_from('<HbB7f', d, 16 + 32 * q) for q in range(n)]
+    return [(i, p, *v, 0, 0) for i, p, f, *v in was if not f & 1 and T.names[i] != 'reeds']
+
+
 def own_forms(m, T, out, taken):
     """the finished form of what the map itself has: plants, landmarks, crates, heaps of sacks, market stalls, boats"""
     R = np.random.default_rng(5); K, F, L, box = m.kind, m.flags, m.kind[:, 2], m.box; free = (K[:, 3] == 0) & ~np.isin(np.arange(len(K)), list(taken)); rgb = K[:, 4] << 16 | K[:, 5] << 8 | K[:, 6]
@@ -172,11 +183,19 @@ def own_forms(m, T, out, taken):
     def take(k): taken.update(int(i) for i in np.nonzero(k)[0])
     def place(n): return next(p for p in m.places if p['name'] == n)
     def around(x, z, r): return np.hypot(box[:, 0] - x, box[:, 2] - z) < r
-    # ---- plants: each on its own foot, as high and as turned as the map says
-    fields = place('RICE STEPS'); rice = []
+    # ---- plants: each on its own foot, as high and as turned as the map says; none grows through a thing
+    feet = [(np.array((q[2], q[4])) + A[0] * (lo[0] + hi[0]) / 2 - A[1] * (lo[2] + hi[2]) / 2, (hi[0] - lo[0]) / 2 + .3, (hi[2] - lo[2]) / 2 + .3, A) for q in out if not T.names[q[0]].startswith('banyan') for A, lo, hi in [(axes(q[5]), T.lo[q[0]] * q[6:9], T.hi[q[0]] * q[6:9])]]
+    def in_thing(x, y, z, wide):
+        """does a plant's foot stand in one of the big things or in a solid shape of the map itself (a crate, a wall, a heap)?"""
+        if any(abs(u) < a and abs(v) < b for c, a, b, A in feet for u, v in [A @ (np.array((x, z)) - c)]): return True
+        q = m.come(x, z, 3).s; b = box[q]; e = np.abs(np.einsum('nij,nj->ni', m.AX[q], np.array((x, z)) - b[:, [0, 2]])) - b[:, [3, 5]]
+        return bool(((e < wide).all(1) & (b[:, 1] + b[:, 4] > y + .3) & (b[:, 1] - b[:, 4] < y + .5)).any())
+    fields = place('RICE STEPS'); rice, inside = [], []
     for i in np.nonzero(m.form >= 3)[0]:
         f, (x, y, z, hx, hy, hz, yaw, pitch) = m.form[i], box[i]
         if f > 7 or K[i, 3] > 0: continue
+        if f > 4 and in_thing(x, y, z, {5: .3, 6: .5}.get(f, .05)): taken.add(int(i)); inside.append(f); continue
+        if y > 1.9: g = m.come(x, z, 3).floor(x, z); y = g if g is not None and .15 < y - g < 2.2 else y            # (a few stand at the end of a bank, over its edge: down to the ground)
         if f == 3: put('palm' if hy < 8.4 else 'palm_tall', x, y - .1, z, yaw, hy / (7.6 if hy < 8.4 else 10.2))
         elif f == 4: put('tree', x, y - .1, z, yaw, hx / 3.0 * .98, hy / 6.4, hx / 3.0 * .98)
         elif f == 5: put('banana_plant', x, y - .05, z, R.uniform(0, 6.28), hy / 2.35)
@@ -192,6 +211,7 @@ def own_forms(m, T, out, taken):
         x, y, z = box[i, :3]
         if all(math.hypot(x - a, z - b) > 1.5 for a, b in kept): kept.append((x, z)); put('lotus', x, y - .01, z, R.uniform(0, 6.28), R.uniform(.75, 1.05))
         take(pads & around(x, z, .3) | (m.form == 2) & (F & DETAIL > 0) & around(x, z, .3) & (box[:, 1] < 5.5) & (box[:, 1] > 4.9))
+    print('plants that stood inside a thing or a wall, left out: %d' % len(inside))
     # ---- the landmarks, in their own measure (the walls behind the cinema's front stay)
     def mark(name, p, u, v, r, low, y, turn=0.0, k=1.0, but=None):
         x, z = spot(p, u, v); q = around(x, z, r) & (box[:, 1] - box[:, 4] >= low - .01) & (F & GROUND == 0) & free & (np.maximum(box[:, 3], box[:, 5]) < 7) & (box[:, 1] + box[:, 4] > low + .3)
@@ -228,14 +248,17 @@ def own_forms(m, T, out, taken):
             put('reeds', p[0], g - .12, p[1], R.uniform(0, 6.28), R.uniform(.9, 1.35), R.uniform(.75, 1.15), None, 0)
 
 
-def given(m, T, out, taken):
+def given(m, T, out, taken, say):
     """places.json, written by ../make_bay.py: simple things of the map that have a finished form here: [name, x, y, z, turn, first shape,
     how many]. Their bodies stay as they are; the finished form is fitted to them"""
     path = os.path.join(HERE, 'places.json')
     for name, x, y, z, yaw, first, many in json.load(open(path)) if os.path.exists(path) else ():
-        q = np.arange(first, first + many); i = T.no[name]; A = axes(yaw); b = m.box[q]; d = (b[:, [0, 2]] - (x, z)) @ A.T; t = b[:, 6] - yaw; c, e = np.abs(np.cos(t)), np.abs(np.sin(t)); hx, hz = b[:, 3] * c + b[:, 5] * e, b[:, 3] * e + b[:, 5] * c
+        q = np.arange(first, first + many); floor = m.come(x, z, 3).floor(x, z); taken.update(int(v) for v in q if not m.flags[v] & HIDDEN)
+        if floor is not None and floor - y > .6: say.append('%s of the map at %.1f, %.1f stands inside the ground: left out' % (name, x, z)); continue
+        if floor is not None and floor - y > .1: y = floor - .05                                  # (a boat drawn up on the bank)
+        i = T.no[name]; A = axes(yaw); b = m.box[q]; d = (b[:, [0, 2]] - (x, z)) @ A.T; t = b[:, 6] - yaw; c, e = np.abs(np.cos(t)), np.abs(np.sin(t)); hx, hz = b[:, 3] * c + b[:, 5] * e, b[:, 3] * e + b[:, 5] * c
         wide = np.array([(d[:, 0] + hx).max() - (d[:, 0] - hx).min(), (b[:, 1] + b[:, 4]).max() - y, (d[:, 1] + hz).max() - (d[:, 1] - hz).min()]); k = np.clip(wide / (T.hi[i] - np.minimum(T.lo[i], (99, 0, 99))), .8, 1.3)
-        out.append((i, next((n for n, p in enumerate(m.places) if max(map(abs, own(p, x, z))) < (57 if n < 9 else 30)), -1), x, y, z, yaw, *k, 1, 0)); taken.update(int(v) for v in q if not m.flags[v] & HIDDEN)
+        out.append((i, next((n for n, p in enumerate(m.places) if max(map(abs, own(p, x, z))) < (57 if n < 9 else 30)), -1), x, y, z, yaw, *k, 1, 0))
 
 
 def key(m):
@@ -253,11 +276,12 @@ def bodies(T, s):
     return out
 
 
-def write(folder, m, T, out, taken):
+def write(folder, m, T, out, taken, fresh):
     d = bytearray(b'BST1') + struct.pack('<Iii', key(m), len(out), len(taken))
     for i, n, x, y, z, yaw, sx, sy, sz, flag, _ in out: d += struct.pack('<HbB7f', i, n, flag | (2 if flag == 0 and len(T.boxes[i]) else 0), x, y, z, yaw % (2 * math.pi), sx, sy, sz)
     rank = np.cumsum(~m.body) - 1; d += rank[sorted(taken)].astype('<u2').tobytes()                      # counted without the things' bodies: they may come and go
     open(os.path.join(folder, 'props', 'stands.bytes'), 'wb').write(d)
+    if not fresh: return len(d), (int(m.body.sum()), 0, 0)                                               # (the map holds the bodies already, to the millimetre)
     return len(d), into_map(os.path.join(folder, 'bay.bytes'), m, [q for s in out if s[9] == 0 or T.names[s[0]] in ('cinema', 'chimney') for q in bodies(T, s)])
 
 
@@ -313,7 +337,7 @@ def main(folder, check=False):
                 if not (m.body & (np.abs(m.box[:, :3] - b[:3]) < .02).all(1)).any(): w = w or 'the map does not hold its body'
             if w: say.append('%s at %.1f, %.1f: %s' % (T.names[i], v[0], v[2], w))
         print('%d stand, %d of the map\'s shapes get a new form, %d faults' % (n, t, len(say))); print('\n'.join(say)); sys.exit(1 if say else 0)
-    taken, there = set(), []; given(m, T, there, taken); out = wishes(m, T, say) + there; own_forms(m, T, out, taken); size = write(folder, m, T, out, taken); ground = os.path.join(folder, 'bay_ground.png'); n = shade(ground, T, out) if os.path.exists(ground) else 0; print('\n'.join(say)); print('shade under', n); c = {}
+    taken, there = set(), []; given(m, T, there, taken, say); big = stood(folder, m, T); out = (wishes(m, T, say) if big is None else big) + there; own_forms(m, T, out, taken); size = write(folder, m, T, out, taken, big is None); ground = os.path.join(folder, 'bay_ground.png'); n = shade(ground, T, out) if os.path.exists(ground) else 0; print('\n'.join(say)); print('shade under', n); c = {}
     for s in out: c.setdefault(m.places[s[1]]['name'] if s[1] >= 0 else 'SHORE', {}).setdefault(T.names[s[0]], []).append(1)
     for n, q in c.items(): print('%-15s %s' % (n, ', '.join('%s %d' % (k, len(v)) for k, v in q.items())))
     print('stands %d, new forms for %d shapes, %d bytes, %d bodies, %d points and %d ways less' % (len(out), len(taken), size[0], *size[1]))

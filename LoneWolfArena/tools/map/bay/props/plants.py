@@ -68,7 +68,7 @@ def paint():
     for name in ('grass', 'rice'):
         s = out[name] = Sheet(name); q = name == 'rice'
         for i in range(150 if q else 120):
-            f = i / 150; x = r.uniform(24, s.W - 24); h = s.H * r.uniform(.55, .93) * (1 if q else r.uniform(.6, 1.0)); b = r.uniform(-34, 34) + (x / s.W - .5) * -30; s.leaf(x, s.H + 6, 90 + b * .25, h, 17 if q else 22, (mix(r, (108, 146, 54), (130, 164, 66), (92, 128, 50)) if q else mix(r, (82, 116, 48), (104, 138, 56), (124, 148, 66))) * (.8 + .3 * f), bend=b * 1.6, belly=.35)
+            f = i / 150; x = r.uniform(24, s.W - 24); h = s.H * r.uniform(.55, .93) * (1 if q else r.uniform(.6, 1.0)); b = r.uniform(-34, 34) + (x / s.W - .5) * -30; side = x / s.W - .5; s.leaf(x if q else s.W * (.5 + side * .62), s.H + 6 - (0 if q else (i * 7 % 5) * 5 + abs(side) * 60), 90 + b * .25 - (0 if q else side * 58), h, 17 if q else 22, (mix(r, (108, 146, 54), (130, 164, 66), (92, 128, 50)) if q else mix(r, (82, 116, 48), (104, 138, 56), (124, 148, 66))) * (.8 + .3 * f), bend=b * 1.6, belly=.35)
         if q:
             for i in range(24):
                 x, y = r.uniform(50, s.W - 50), s.H * r.uniform(.10, .36); k = r.choice((-1, 1))
