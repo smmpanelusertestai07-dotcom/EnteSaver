@@ -162,6 +162,27 @@ namespace WolfArena.App.Tests
             }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not));
         }
 
+#if UNITY_EDITOR
+        // a form of the shader that does not compile for Android would leave the things out on the phone, and only the build of the app would say so
+        [Test]
+        public void TheShaderCompilesForThePhoneInEveryForm()
+        {
+            var shader = Resources.Load<Shader>("Art/map/bay/props/BayProps");
+            Assert.IsNotNull(shader);
+            string Said(UnityEditor.ShaderMessage[] said) => string.Join("; ", said.Select(m => m.message + " (" + m.file + ":" + m.line + ")"));
+            Assert.IsFalse(UnityEditor.ShaderUtil.ShaderHasError(shader), Said(UnityEditor.ShaderUtil.GetShaderMessages(shader)));
+            UnityEditor.ShaderData.Subshader sub = UnityEditor.ShaderUtil.GetShaderData(shader).GetSubshader(0);
+            Assert.AreEqual(1, sub.PassCount, "one picture and the haze: no second pass for a cheap phone");
+            foreach (string[] form in new[] { new string[0], new[] { "_WORLD_LOW" }, new[] { "_LEAVES" }, new[] { "_LEAVES", "_WORLD_LOW" } })
+                foreach (var api in new[] { UnityEditor.Rendering.ShaderCompilerPlatform.Vulkan, UnityEditor.Rendering.ShaderCompilerPlatform.GLES3x })
+                    foreach (var stage in new[] { UnityEditor.Rendering.ShaderType.Vertex, UnityEditor.Rendering.ShaderType.Fragment })
+                    {
+                        UnityEditor.ShaderData.VariantCompileInfo made = sub.GetPass(0).CompileVariant(stage, form, api, UnityEditor.BuildTarget.Android);
+                        Assert.IsTrue(made.Success, stage + " for " + api + " with [" + string.Join(" ", form) + "]: " + Said(made.Messages));
+                    }
+        }
+#endif
+
         [Test]
         public void TheWholeListIsLightEnoughForACheapPhone()
         {

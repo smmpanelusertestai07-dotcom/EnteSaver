@@ -65,10 +65,13 @@ Shader "WolfArena/Bay Props"
             half4 Frag(Varyings i) : SV_Target
             {
                 half4 paint = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
+                float away = distance(i.positionWS, _WorldSpaceCameraPos);
             #if defined(_LEAVES)
-                clip(paint.a - half(0.45));
+                // a leaf right before the eye thins out grain by grain: gone at 0.9 m, whole from 1.8 m on, so it never covers the screen
+                float grain = frac(52.9829 * frac(dot(i.positionCS.xy, float2(0.06711056, 0.00583715))));
+                clip(min(paint.a - 0.45, (away - 0.9) * 1.12 - grain));
             #endif
-                half haze = WorldShortHaze((half)distance(i.positionWS, _WorldSpaceCameraPos), i.light.a);
+                half haze = WorldShortHaze((half)away, i.light.a);
                 return half4(WorldShortOut(paint.rgb * i.light.rgb, half3(0.0, 0.0, 0.0), haze), 1.0);
             }
             ENDHLSL
