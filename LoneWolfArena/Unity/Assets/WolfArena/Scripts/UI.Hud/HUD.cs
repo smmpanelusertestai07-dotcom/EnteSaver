@@ -851,7 +851,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// The word over the name of who beat the player (DUO / SQUAD; the 1 vs 1 has its card: DrawEliminatedBy).
-        public const string BEATEN_BY = "ELIMINATED BY";
+        public const string BEATEN_BY = "TAKEN DOWN BY";
 
         /// What the banner in the elimination badge's place shows now: "", "knock", "beaten", "kill" or an out_banner's cause.
         public string BannerKind()

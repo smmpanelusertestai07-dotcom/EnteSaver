@@ -502,7 +502,7 @@ namespace WolfArena.Game.Online.Tests
             Round(MatchPhase.Fight, 1, 600, 600 + 110 * 60, gun: 10, picker: 0, fightStart: 600);
             tick = 1200;
             Round(MatchPhase.Break, 1, 1200, 1500, winner: 0, gun: 10, score0: 1, fightStart: 600);
-            Assert.That(hud.Calls, Has.Member("ShowBreak VICTORY|1|0|1|2||MATCH POINT!"));
+            Assert.That(hud.Calls, Has.Member("ShowBreak ROUND WON|1|0|1|2||MATCH POINT!"));
             tick = 1500;
             Round(MatchPhase.Prep, 2, 1500, 2100, gun: 10, score0: 1);
             Assert.That(arena.PickNote, Is.EqualTo("WEAPON: SKS"), "round 2 keeps round 1's pick");
@@ -510,7 +510,7 @@ namespace WolfArena.Game.Online.Tests
             Round(MatchPhase.Fight, 2, 2100, 2100 + 110 * 60, gun: 10, score0: 1, fightStart: 2100);
             tick = 2700;
             Round(MatchPhase.Break, 2, 2700, 3000, winner: 1, gun: 10, score0: 1, score1: 1, fightStart: 2100);
-            Assert.That(hud.Calls, Has.Member("ShowBreak DEFEAT|1|1|-1|3||FINAL ROUND"));
+            Assert.That(hud.Calls, Has.Member("ShowBreak ROUND LOST|1|1|-1|3||FINAL ROUND"));
             arena.Step(0.6f);
             Assert.That(audio.Calls, Has.Member("Play round_lost -2.5"));
             arena.Step(4.7f);
@@ -691,7 +691,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(controls.Deaf, Is.False, "closed: the controls take input again");
             Assert.That(hud.Calls, Has.Member("ReloadLayout"));
             Assert.That(hud.MatchOver, Is.True, "the HUD stops");
-            Assert.That(hud.Calls, Has.Member("ShowBreak VICTORY|1|0|1|2||"));
+            Assert.That(hud.Calls, Has.Member("ShowBreak ROUND WON|1|0|1|2||"));
             arena.Step(0.6f);
             Assert.That(audio.Calls, Has.Member("Play round_won -2.5"));
             Assert.That(audio.Calls, Has.No.Member("Play victory_sting 0"), "the sting is the match's");
@@ -708,7 +708,7 @@ namespace WolfArena.Game.Online.Tests
             tick = 2700;
             Round(MatchPhase.End, 2, 2700, 3300, winner: 0, score0: 2, fightStart: 2100);
             Assert.That(screens.PauseOpen, Is.False, "the match's end closes it");
-            Assert.That(hud.Calls, Has.No.Member("ShowBreak VICTORY|2|0|1|3||"), "the match's end has no break (its results are STEP 3's)");
+            Assert.That(hud.Calls, Has.No.Member("ShowBreak ROUND WON|2|0|1|3||"), "the match's end has no break (its results are STEP 3's)");
             hud.Press();
             arena.GoBack();
             Assert.That(screens.Opens, Is.EqualTo(2), "never at the match's end, by the gear or back");
@@ -730,7 +730,7 @@ namespace WolfArena.Game.Online.Tests
             Round(MatchPhase.Fight, 2, 2100, 2100 + 110 * 60, fightStart: 2100);
             tick = 2700;
             Round(MatchPhase.Break, 2, 2700, 3000, winner: 1, score1: 1, fightStart: 2100);
-            Assert.That(hud.Calls, Has.Member("ShowBreak DEFEAT|0|1|-1|3||"));
+            Assert.That(hud.Calls, Has.Member("ShowBreak ROUND LOST|0|1|-1|3||"));
             arena.Step(0.6f);
             Assert.That(audio.Calls, Has.Member("Play round_lost -2.5"));
         }
@@ -838,7 +838,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(by.Get("damage"), Is.EqualTo(87L), "roundi of the damage taken from the killer this round");
             tick = 5700;
             Round(MatchPhase.Break, 4, 5700, 6000, winner: 1, score0: 3, score1: 1, fightStart: 5100);
-            Assert.That(hud.Calls, Has.Member("ShowBreak DEFEAT|3|1|-1|5||"));
+            Assert.That(hud.Calls, Has.Member("ShowBreak ROUND LOST|3|1|-1|5||"));
             Assert.That(Count(hud.Calls, "KillBanner RIVAL|1") + Count(hud.Calls, "KillBanner RIVAL|0"), Is.EqualTo(2), "no banner for a round lost");
         }
 

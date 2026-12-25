@@ -264,6 +264,12 @@ namespace WolfArena.UI.Tests
             ["Hold the big button to shoot; keep holding and drag to aim while firing."] =
                 "Red crosshair: press FIRE. Flick up while firing for one headshot.",
 
+            // friends who play together are a TEAM on every page (Tools/ported_from/growth.txt)
+            ["A DUEL IS FOR A GROUP OF TWO"] = "DUEL IS FOR TWO",
+            ["SOLO PLAYS WITHOUT A GROUP"] = "LEAVE TEAM FOR SOLO",
+            ["SOLO: a random player. DUEL: 1 VS 1 with the friend in your group. DUO and SQUAD: your group against real players. Pick one on the mode card's team icon."] =
+                "SOLO: a random player. DUEL: 1 VS 1 with the friend in your team. DUO and SQUAD: your team against real players. Pick one on the mode card's team icon.",
+
             // the closing zone is a flood here (Tools/ported_from/flood_ring.txt)
             ["THE CLOSING ZONE"] = "THE FLOOD",
             ["Where the round is fought"] = "Dry ground is safe, water hurts",
@@ -284,7 +290,7 @@ namespace WolfArena.UI.Tests
         };
 
         /// <summary>A text in our words: Said's, and the target dummy's page, whose rounds are filled in, has no flood.</summary>
-        static string Words(string text) =>
+        public static string Words(string text) =>
             Said.TryGetValue(text, out var ours) ? ours : text.Replace("no zone, no clock", "no flood, no clock", StringComparison.Ordinal);
 
         /// <summary>A text in our words, its words marked in our accent ("[color=#...]").</summary>

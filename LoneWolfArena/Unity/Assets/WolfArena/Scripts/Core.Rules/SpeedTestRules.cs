@@ -30,19 +30,39 @@ namespace WolfArena.Core.Rules
         Memory,
     }
 
-    /// <summary>One step: a graphics level (LOW 0 .. EXTREME 3) and at most one thing off.</summary>
+    /// <summary>What the player does in the step that runs and fires (SpeedTestRules.ACTS).</summary>
+    public enum SpeedAct
+    {
+        Fire,
+        Stop,
+        Reload,
+        SideGun,
+        Gun,
+        TakeGrenade,
+        Throw,
+        Wall,
+    }
+
+    /// <summary>One step: a graphics level (LOW 0 .. EXTREME 3) and at most one thing off; in the last one the player runs.</summary>
     public readonly struct SpeedStep
     {
         public readonly string Name;
         public readonly int Level;
         public readonly SpeedOff Off;
+        /// <summary>The player runs his way round the hall and does what a fight has (ACTS), measured for RUN_S; in the others he stands
+        /// and looks about.</summary>
+        public readonly bool Run;
 
-        public SpeedStep(string name, int level, SpeedOff off = SpeedOff.Nothing)
+        public SpeedStep(string name, int level, SpeedOff off = SpeedOff.Nothing, bool run = false)
         {
             Name = name;
             Level = level;
             Off = off;
+            Run = run;
         }
+
+        /// <summary>So long the step is measured (s).</summary>
+        public double Seconds => Run ? SpeedTestRules.RUN_S : SpeedTestRules.MEASURE_S;
     }
 
     /// <summary>What was measured in a step. NaN: the phone does not tell.</summary>
@@ -53,6 +73,8 @@ namespace WolfArena.Core.Rules
         /// SpeedTestRules.LONG_MS.</summary>
         public double Fps, Ms, WorstMs;
         public int Long;
+        /// <summary>Pictures a second that came later than LATE beats of the screen: there one was missing.</summary>
+        public double Missed;
         /// <summary>The middle values: the processor's main part, its drawing part, the graphics chip (ms of work: the wait
         /// for the screen is not in them), and that wait of the main part.</summary>
         public double Main, Draw, Gpu, Wait;
@@ -74,9 +96,15 @@ namespace WolfArena.Core.Rules
         /// go by), then measured.</summary>
         public const double SETTLE_S = 1.5;
         public const double MEASURE_S = 4.0;
+        /// <summary>The step that runs and fires is measured for so long.</summary>
+        public const double RUN_S = 12.0;
 
         /// <summary>A picture longer than this is felt as a hang (ms).</summary>
         public const double LONG_MS = 50.0;
+        /// <summary>A picture later than so many beats of the screen: one is missing.</summary>
+        public const double LATE = 1.5;
+        /// <summary>What the step that runs and fires should keep: at most so many pictures missing a second, none longer than so many ms.</summary>
+        public const double RUN_MISSED = 0.5, RUN_WORST_MS = 80.0;
 
         /// <summary>The directions the view looks in, in every step the same.</summary>
         public const int VIEWS = 8;
@@ -84,6 +112,9 @@ namespace WolfArena.Core.Rules
         /// <summary>The rows the rules read: LOW's, HIGH's (from which one thing after another is taken away) and those without
         /// the HUD and at half the 3D size.</summary>
         public const int LOW = 0, HIGH = 2, EXTREME = 3, NO_HUD = 4, HALF_SIZE = 9;
+        /// <summary>The row of the step that runs and fires, the last one. The rules for the slow part and the best level read the ones
+        /// before it, in which the view is the same.</summary>
+        public const int RUN = 11;
 
         public static readonly IReadOnlyList<SpeedStep> STEPS = Array.AsReadOnly(new[]
         {
@@ -98,7 +129,37 @@ namespace WolfArena.Core.Rules
             new SpeedStep("EXTRA LAMPS OFF", 2, SpeedOff.ExtraLamps),
             new SpeedStep("3D SIZE HALF", 2, SpeedOff.HalfSize),
             new SpeedStep("FIGHTERS HIDDEN", 2, SpeedOff.Fighters),
+            new SpeedStep("MEDIUM, RUN AND FIRE", 1, SpeedOff.Nothing, true),
         });
+
+        /// <summary>What the player does on the way, each once, at these seconds of the measured part: one magazine, its reload, the other
+        /// gun and back, a grenade, a wall.</summary>
+        public static readonly IReadOnlyList<(double At, SpeedAct Act)> ACTS = Array.AsReadOnly(new[]
+        {
+            (0.5, SpeedAct.Fire), (4.5, SpeedAct.Stop), (4.6, SpeedAct.Reload), (7.4, SpeedAct.SideGun), (8.4, SpeedAct.Gun),
+            (9.2, SpeedAct.TakeGrenade), (9.8, SpeedAct.Throw), (10.8, SpeedAct.Wall),
+        });
+
+        /// <summary>His way round the hall: so many places on a ring of so many metres about its middle; how fast he turns to where he runs
+        /// (rad a second), and how near a corner of the way counts as reached (m).</summary>
+        public const int RUN_PLACES = 8;
+        public const double RUN_REACH = 7.0, RUN_TURN = 3.5, RUN_NEAR = 0.7;
+
+        /// <summary>All the steps' time (s).</summary>
+        public static double Whole()
+        {
+            double s = 0.0;
+            foreach (SpeedStep step in STEPS)
+                s += SETTLE_S + step.Seconds;
+            return s;
+        }
+
+        /// <summary>How far he turns in `delta` s towards a way that is `off` rad beside where he looks.</summary>
+        public static double Turn(double off, double delta) =>
+            Math.Max(-RUN_TURN * delta, Math.Min(RUN_TURN * delta, Math.IEEERemainder(off, GMath.TAU)));
+
+        /// <summary>The step that runs and fires went as it should.</summary>
+        public static bool RunsWell(in SpeedRow row) => row.Missed <= RUN_MISSED && row.WorstMs <= RUN_WORST_MS;
 
         /// <summary>The direction the view looks in `t` seconds into a step (0 .. VIEWS - 1): all of them once while it
         /// settles, all of them once again while it is measured.</summary>
@@ -159,7 +220,7 @@ namespace WolfArena.Core.Rules
         public static SlowPart Slow(IReadOnlyList<SpeedRow> rows, double limit, in SpeedMemory memory)
         {
             double hangs = Hangs(rows);
-            if (hangs >= 1.0 && (Short(memory) || Garbage(rows) >= rows.Count))
+            if (hangs >= 1.0 && (Short(memory) || Garbage(rows) >= Standing(rows)))
                 return SlowPart.Memory;
             SpeedRow high = rows[HIGH];
             if (high.Fps >= Smooth(limit))
@@ -198,7 +259,7 @@ namespace WolfArena.Core.Rules
         public static double Hangs(IReadOnlyList<SpeedRow> rows)
         {
             int n = 0, hangs = 0;
-            for (int i = 0; i < rows.Count; i++)
+            for (int i = 0; i < Standing(rows); i++)
             {
                 if (rows[i].Fps < 29.0)
                     continue;
@@ -208,10 +269,13 @@ namespace WolfArena.Core.Rules
             return n > 0 ? (double)hangs / n : 0.0;
         }
 
+        /// <summary>The rows of the steps in which he stands: all before RUN.</summary>
+        public static int Standing(IReadOnlyList<SpeedRow> rows) => Math.Min(rows.Count, RUN);
+
         static int Garbage(IReadOnlyList<SpeedRow> rows)
         {
             int n = 0;
-            for (int i = 0; i < rows.Count; i++)
+            for (int i = 0; i < Standing(rows); i++)
                 n += rows[i].Garbage;
             return n;
         }
@@ -246,7 +310,7 @@ namespace WolfArena.Core.Rules
         public static int Most(IReadOnlyList<SpeedRow> rows, double limit)
         {
             int most = NO_HUD;
-            for (int i = NO_HUD + 1; i < rows.Count; i++)
+            for (int i = NO_HUD + 1; i < Standing(rows); i++)
             {
                 if (Saved(rows, i, limit) > Saved(rows, most, limit))
                     most = i;
@@ -269,16 +333,18 @@ namespace WolfArena.Core.Rules
 
         readonly double[] mains = new double[MOST], draws = new double[MOST], gpus = new double[MOST], waits = new double[MOST];
         int mainN, drawN, gpuN, waitN;
-        double seconds, worst;
-        int frames, longs, garbage0;
+        double seconds, worst, late;
+        int frames, longs, missed, garbage0;
 
         public int Frames => frames;
 
-        /// <summary>A new step; `garbage`: the collections so far (GC.CollectionCount).</summary>
-        public void Begin(int garbage)
+        /// <summary>A new step; `garbage`: the collections so far (GC.CollectionCount); `limit`: the pictures a second that the screen and
+        /// the game's own cap let through.</summary>
+        public void Begin(int garbage, double limit = 60.0)
         {
-            mainN = drawN = gpuN = waitN = frames = longs = 0;
+            mainN = drawN = gpuN = waitN = frames = longs = missed = 0;
             seconds = worst = 0.0;
+            late = SpeedTestRules.LATE / (limit > 0.0 ? limit : 60.0);
             garbage0 = garbage;
         }
 
@@ -293,6 +359,8 @@ namespace WolfArena.Core.Rules
                 worst = s;
             if (s * 1000.0 > SpeedTestRules.LONG_MS)
                 longs++;
+            if (s > late)
+                missed++;
         }
 
         /// <summary>A picture's parts in ms (0 or less, or NaN: that part is not known), and the main part's wait for the
@@ -320,6 +388,7 @@ namespace WolfArena.Core.Rules
             Ms = frames > 0 ? seconds * 1000.0 / frames : 0.0,
             WorstMs = worst * 1000.0,
             Long = longs,
+            Missed = seconds > 0.0 ? missed / seconds : 0.0,
             Main = Median(mains, mainN),
             Draw = Median(draws, drawN),
             Gpu = Median(gpus, gpuN),

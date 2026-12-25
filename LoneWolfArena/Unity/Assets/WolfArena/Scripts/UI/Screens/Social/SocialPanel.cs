@@ -221,7 +221,7 @@ namespace WolfArena.UI
                 Open();
             };
             tools.AddChild(rf);
-            var tc = UiKit.Button("GROUP CODE", 14, "light", new Vector2(0f, 56f));
+            var tc = UiKit.Button("TEAM CODE", 14, "light", new Vector2(0f, 56f));
             tc.name = "SocialGroupCode";
             UiLayout.SetSizeFlagsHorizontal(tc, UiLayout.SIZE_EXPAND_FILL);
             tc.Pressed += () => s.Env.OpenGroupCode?.Invoke();
@@ -508,7 +508,7 @@ namespace WolfArena.UI
                         Open();
                     }
                     else
-                        s.Toast("COULD NOT SEND THE REQUEST", "TRY AGAIN WHEN ONLINE", null);
+                        s.Toast("REQUEST NOT SENT", "Try again when you are online.", null);
                 };
                 row.AddChild(add);
                 return row;

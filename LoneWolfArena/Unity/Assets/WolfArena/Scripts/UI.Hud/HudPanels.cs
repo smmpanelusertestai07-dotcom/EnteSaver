@@ -64,11 +64,11 @@ namespace WolfArena.UI.Hud
         static readonly string[] TeamCols = { "STATUS", "KILLS", "KNOCKS", "REVIVES", "DAMAGE", "HP" };
         static readonly TextPart[] BothUse =
         {
-            new TextPart("BOTH FIGHTERS USE THE ", new Color(0.72f, 0.76f, 0.82f)), new TextPart("SELECTED WEAPON", HudDraw.YELLOW),
+            new TextPart("BOTH PLAYERS GET ", new Color(0.72f, 0.76f, 0.82f)), new TextPart("THIS GUN", HudDraw.YELLOW),
         };
         static readonly TextPart[] OwnPick =
         {
-            new TextPart("EVERY FIGHTER PICKS ", new Color(0.72f, 0.76f, 0.82f)), new TextPart("THEIR OWN WEAPON", HudDraw.YELLOW),
+            new TextPart("EVERY PLAYER PICKS ", new Color(0.72f, 0.76f, 0.82f)), new TextPart("THEIR OWN GUN", HudDraw.YELLOW),
         };
         static readonly string[] RoundsWon = new string[32];
 
@@ -264,9 +264,9 @@ namespace WolfArena.UI.Hud
         {
             Color white = Color.white;
             if (own)
-                return new[] { new TextPart("PICK YOUR WEAPON FOR ", white), new TextPart("ROUND " + GV.Str((long)r), HudDraw.YELLOW) };
+                return new[] { new TextPart("PICK YOUR GUN FOR ", white), new TextPart("ROUND " + GV.Str((long)r), HudDraw.YELLOW) };
             if (last <= 0)
-                return new[] { new TextPart("PICK YOUR WEAPON", white) };
+                return new[] { new TextPart("PICK YOUR GUN", white) };
             string span = RoundRules.PickSpan(r, last);
             if (!string.IsNullOrEmpty(watch))
             {
@@ -660,7 +660,7 @@ namespace WolfArena.UI.Hud
             // "| WEAPON", and who uses the gun
             double ly = r.y + 0.11 * u + StripH();
             ci.DrawRect(new Rect((float)(r.x + 0.025 * u), (float)(ly - 0.014 * u), (float)(0.007 * u), (float)(0.028 * u)), A(HudDraw.YELLOW, a));
-            double lw = HudDraw.Text(ci, "WEAPON", new Vector2((float)(r.x + 0.045 * u), (float)ly), (int)(0.03 * u), W(a), 0, 0, "bold");
+            double lw = HudDraw.Text(ci, "GUN", new Vector2((float)(r.x + 0.045 * u), (float)ly), (int)(0.03 * u), W(a), 0, 0, "bold");
             HudDraw.TextParts(ci, OwnPicks ? OwnPick : BothUse, new Vector2((float)(r.x + 0.07 * u + lw), (float)ly), (int)(0.021 * u), 0, 0,
                 "semi", a);
             for (int i = 0; i < pickOptions.Count; i++)

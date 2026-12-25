@@ -602,7 +602,7 @@ namespace WolfArena.UI.Tests
             Assert.That(online.Starts, Is.Empty, "a member's START is the leader's");
             view.ModeCard.EmitPressed();
             Assert.That(OpenTitle(view), Is.EqualTo("SELECT MODE"), "the leader picks");
-            StringAssert.StartsWith("ALPHA picks the mode while you are in their group", view.Dialogs.Modal.Q<Label>("NoticeText").text);
+            StringAssert.StartsWith("ALPHA picks the mode: ", view.Dialogs.Modal.Q<Label>("NoticeText").text);
             view.Dialogs.CloseModal();
             // the leader's search: MATCHING... in START's place; back cancels it
             online.Member = false;
@@ -901,9 +901,9 @@ namespace WolfArena.UI.Tests
             // a group of three: too big for a DUEL and for SOLO
             online.Players = 3;
             view.Dialogs.SelectMode();
-            Assert.That(view.Dialogs.Modes.PlayReason.text, Is.EqualTo("A DUEL IS FOR A GROUP OF TWO"));
+            Assert.That(view.Dialogs.Modes.PlayReason.text, Is.EqualTo("DUEL IS FOR TWO"));
             Button(view.Dialogs.Modal, "SizeTile_1").EmitPressed();
-            Assert.That(view.Dialogs.Modes.PlayReason.text, Is.EqualTo("SOLO PLAYS WITHOUT A GROUP"));
+            Assert.That(view.Dialogs.Modes.PlayReason.text, Is.EqualTo("LEAVE TEAM FOR SOLO"));
             view.Dialogs.Modes.Play.EmitPressed();
             Assert.That(OpenTitle(view), Is.EqualTo("SOLO"));
             Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(LobbyRules.SOLO_GROUP_TEXT));

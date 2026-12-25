@@ -328,7 +328,7 @@ namespace WolfArena.UI.Tests
             kit.Link.CardAnswer = "none";
             kit.Link.FireDirectory();
             social.Process(0.5);
-            Assert.That(Answer(), Is.EqualTo("NOBODY WITH THIS ID WAS ONLINE IN THE LAST 7 DAYS. CHECK THE ID, OR ASK YOUR FRIEND TO OPEN THE GAME ONCE."));
+            Assert.That(Answer(), Is.EqualTo("Not seen for 7 days. Check the ID, or ask them to open the game."));
             kit.Link.Card(z, "ZED", Now - 3 * 3600);
             kit.Link.CardAnswer = "here";
             kit.Link.FireDirectory();

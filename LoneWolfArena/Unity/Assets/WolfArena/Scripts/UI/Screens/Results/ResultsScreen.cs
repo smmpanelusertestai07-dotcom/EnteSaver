@@ -464,7 +464,7 @@ namespace WolfArena.UI
             v.AddChild(bar);
             var cells = new UiBox(false) { Separation = 10 };
             v.AddChild(cells);
-            foreach (var c in new[] { ("ELIMINATIONS", "kills", "HeroKills"), ("DAMAGE", "damage", "HeroDamage"), ("HEADSHOTS", "headshots", "HeroHeadshots") })
+            foreach (var c in new[] { ("KILLS", "kills", "HeroKills"), ("DAMAGE", "damage", "HeroDamage"), ("HEADSHOTS", "headshots", "HeroHeadshots") })
             {
                 // (each as wide as its own word, and the rest shared: the longest is twice the shortest)
                 var cell = new UiBox(true) { Separation = -6 };

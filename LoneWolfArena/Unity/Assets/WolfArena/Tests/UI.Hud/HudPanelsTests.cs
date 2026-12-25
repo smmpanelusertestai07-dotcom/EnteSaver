@@ -95,8 +95,8 @@ namespace WolfArena.UI.Hud.Tests
         {
             Assert.That(Words(HudPanels.PickHeader(1, 9)), Is.EqualTo("PICK FOR ROUNDS 1-2"), "the picker's header names its rounds");
             Assert.That(Words(HudPanels.PickHeader(3, 9, "Rex")), Is.EqualTo("WAITING FOR REX TO PICK FOR ROUNDS 3-4"), "the waiting side's");
-            Assert.That(Words(HudPanels.PickHeader(2, 3, "", true)), Is.EqualTo("PICK YOUR WEAPON FOR ROUND 2"), "DUO / SQUAD's");
-            Assert.That(Words(HudPanels.PickHeader(1, 0)), Is.EqualTo("PICK YOUR WEAPON"), "the target dummy's");
+            Assert.That(Words(HudPanels.PickHeader(2, 3, "", true)), Is.EqualTo("PICK YOUR GUN FOR ROUND 2"), "DUO / SQUAD's");
+            Assert.That(Words(HudPanels.PickHeader(1, 0)), Is.EqualTo("PICK YOUR GUN"), "the target dummy's");
             Assert.That(Words(HudPanels.PickHeader(9, 9)), Is.EqualTo("PICK FOR ROUND 9"), "the last round alone");
             TextPart[] h = HudPanels.PickHeader(3, 9, "Rex");
             Assert.That(h[3].Color, Is.EqualTo(HudDraw.YELLOW), "the rounds in light teal");
@@ -281,7 +281,7 @@ namespace WolfArena.UI.Hud.Tests
         {
             hud.WatchWeaponPick(HudKit.PICKABLE, 10f, "Rex");
             Assert.That(hud.Panels.Watching, Is.True);
-            Assert.That(Words(hud.Panels.Header), Is.EqualTo("PICK YOUR WEAPON"), "no last_round: the target dummy's header");
+            Assert.That(Words(hud.Panels.Header), Is.EqualTo("PICK YOUR GUN"), "no last_round: the target dummy's header");
             Frame();
             Assert.That(hud.Panels.Watching, Is.True);
             arena.Picked = "ak";
@@ -289,7 +289,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(hud.PickOpen, Is.False, "the pick arrived");
             arena.Picked = "";
             hud.WatchWeaponPick(HudKit.PICKABLE, 10f, "");
-            Assert.That(Words(hud.Panels.Header), Is.EqualTo("PICK YOUR WEAPON"));
+            Assert.That(Words(hud.Panels.Header), Is.EqualTo("PICK YOUR GUN"));
             arena.PhaseNow = 1;
             Frame();
             Assert.That(hud.PickOpen, Is.False, "the prep is over");
@@ -386,10 +386,10 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(texts, Does.Contain("WOLF").And.Contain("AVA").And.Contain("KNOCKED").And.Contain("LEFT").And.Contain("REVIVES"));
             Tap(hud.Panels.BoardCloseRect().center);
             hud.OpenWeaponPick(HudKit.PICKABLE, "ar", 10f, null);
-            Assert.That(Words(hud.Panels.Header), Is.EqualTo("PICK YOUR WEAPON FOR ROUND 1"));
+            Assert.That(Words(hud.Panels.Header), Is.EqualTo("PICK YOUR GUN FOR ROUND 1"));
             Frame();                           // (the pick fades in: nothing shows before its first frame)
             texts = Texts(hud.Panels.DrawOn);
-            Assert.That(texts, Does.Contain("EVERY FIGHTER PICKS ").And.Contain("THEIR OWN WEAPON"));
+            Assert.That(texts, Does.Contain("EVERY PLAYER PICKS ").And.Contain("THEIR OWN GUN"));
         }
 
         [Test]
@@ -401,11 +401,11 @@ namespace WolfArena.UI.Hud.Tests
             hud.Bind(player, duel);
             Assert.That(hud.Panels.TeamBoard(), Is.False);
             hud.OpenWeaponPick(HudKit.PICKABLE, "ar", 10f, null);
-            Assert.That(Words(hud.Panels.Header), Is.EqualTo("PICK YOUR WEAPON"), "not DUO / SQUAD's header");
+            Assert.That(Words(hud.Panels.Header), Is.EqualTo("PICK YOUR GUN"), "not DUO / SQUAD's header");
             Frame();                           // (the pick fades in: nothing shows before its first frame)
             List<string> texts = Texts(hud.Panels.DrawOn);
-            Assert.That(texts, Does.Contain("BOTH FIGHTERS USE THE ").And.Contain("SELECTED WEAPON"));
-            Assert.That(texts, Does.Not.Contain("EVERY FIGHTER PICKS "));
+            Assert.That(texts, Does.Contain("BOTH PLAYERS GET ").And.Contain("THIS GUN"));
+            Assert.That(texts, Does.Not.Contain("EVERY PLAYER PICKS "));
         }
 
         // ------------------------------------------------------------------ the pick's drawing
@@ -417,7 +417,7 @@ namespace WolfArena.UI.Hud.Tests
                 RoundRules.PickerRows(9, true));
             Frame();
             List<string> texts = Texts(hud.Panels.DrawOn);
-            Assert.That(texts, Does.Contain("WEAPON").And.Contain("SELECT").And.Contain("BOTH FIGHTERS USE THE ").And.Contain("SELECTED WEAPON"));
+            Assert.That(texts, Does.Contain("GUN").And.Contain("SELECT").And.Contain("BOTH PLAYERS GET ").And.Contain("THIS GUN"));
             Assert.That(texts, Does.Contain("M4A1").And.Contain("ASSAULT RIFLE").And.Contain("FALCON SR").And.Contain("SNIPER RIFLE")
                 .And.Contain("MARKSMAN RIFLE"));
             Assert.That(texts, Does.Contain("2 Rounds").And.Contain("1 Round"), "the resting guns");

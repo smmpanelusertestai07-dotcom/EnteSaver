@@ -185,7 +185,7 @@ namespace WolfArena.UI
                 return;
             CloseCard();
             if (s.Dialogs.Modal == null)
-                s.Toast(GStr.Format("%s'S GROUP INVITE RAN OUT", who), "ASK FOR A NEW ONE", () => { });
+                s.Toast(GStr.Format("%s'S TEAM INVITE RAN OUT", who), "ASK FOR A NEW ONE", () => { });
         }
 
         /// <summary>This player's word on the invite on the screen.</summary>
@@ -203,8 +203,8 @@ namespace WolfArena.UI
         {
             const double lasts = Cloud.INVITE_TIMEOUT_MS / 1000.0;
             inviter = who;
-            ShowCard(new InviteCard(InviteCard.TEAM, "GROUP INVITE", ArtOf(GV.Str(Link.GroupInviteFrom().Get("id", ""))),
-                SocialTexts.GroupInviteText(who), "UP TO 4 PLAYERS  ·  THE LEADER STARTS", "ACCEPT", lasts, lasts - waited, s.Env.Now, who,
+            ShowCard(new InviteCard(InviteCard.TEAM, "TEAM INVITE", ArtOf(GV.Str(Link.GroupInviteFrom().Get("id", ""))),
+                SocialTexts.GroupInviteText(who), "Up to 4 players  ·  The leader starts", "ACCEPT", lasts, lasts - waited, s.Env.Now, who,
                 () =>
                 {
                     bool old = s.Env.NeedsUpdate();
@@ -271,8 +271,8 @@ namespace WolfArena.UI
         public const string PAD_QUIET = RoomTexts.CODE_QUIET + "\n" + RoomTexts.JOIN_QUIET_CODE;
 
         /// <summary>The keypad's line before a code is asked for.</summary>
-        string PadHint() => Link.InGroup() ? "EXIT YOUR GROUP FIRST: a code joins another group."
-            : GStr.Format("Enter a friend's %d-digit GROUP CODE (with their JOIN BY CODE off, they are asked).", Cloud.CODE_LEN);
+        string PadHint() => Link.InGroup() ? "LEAVE YOUR TEAM FIRST: a code joins another team."
+            : GStr.Format("Enter your friend's %d-digit TEAM CODE. If JOIN BY CODE is off, they are asked first.", Cloud.CODE_LEN);
 
         /// <summary>The keypad's digits now (tests).</summary>
         public string PadDigits => padDigits;
@@ -282,7 +282,7 @@ namespace WolfArena.UI
         /// GROUP FIRST there and the pad stays open).</summary>
         public void OpenPad()
         {
-            UiBox v = s.Dialogs.OpenModal("GROUP CODE", 520f, true);
+            UiBox v = s.Dialogs.OpenModal("TEAM CODE", 520f, true);
             v.name = "CodePad";
             padDigits = "";
             padAsked = false;
@@ -320,7 +320,7 @@ namespace WolfArena.UI
                     b.Add(tick);
                     b.Pressed += () =>
                     {
-                        string why = Link.JoinGroupCode(padDigits);
+                        string why = SocialTexts.InTeamWords(Link.JoinGroupCode(padDigits));
                         padAsked = why == "";
                         padState.text = why != "" ? why : PadText(Link.CodeState);
                     };
@@ -434,8 +434,8 @@ namespace WolfArena.UI
             if (answer == null || answer.IsEmpty())
                 return "THE REQUEST RAN OUT";
             if (answer.Get("full") is bool full && full)
-                return "THE GROUP IS FULL";
-            return "YOU CANNOT TAKE PLAYERS IN RIGHT NOW";
+                return "THE TEAM IS FULL";
+            return "You cannot take players in right now.";
         }
 
         /// <summary>LobbyNet.ask_toast: a notice at the top of the lobby that asks: `text`, ACCEPT and DECLINE (AskAccept /

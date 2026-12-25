@@ -620,7 +620,7 @@ namespace WolfArena.Game
             motion.Knocked = false;
             Drawn?.PlayDeath();             // model.play_death()
             if (!QuietDeath && LastHitCause != "left")
-                Effects.Eliminated(this, transform.position, !(killer is Player mine && killer != this && !mine.NoBadges && Player.KillBadges));
+                Effects.Eliminated(this, transform.position);
             Died?.Invoke(this, killer, headshot);
         }
 

@@ -624,13 +624,15 @@ namespace WolfArena.Server.Tests
         {
             const string page = "https://downloads.example.invalid/v24/get";
             string text = RoomTexts.ShareTeam("12 3456 7890", page);
-            Assert.That(text, Is.EqualTo("JOIN MY TEAM! GROUP CODE: 12 3456 7890. IN THE LOBBY TAP THE ARROW ON THE RIGHT, THEN GROUP CODE, THEN PASTE. "
+            Assert.That(text, Is.EqualTo("JOIN MY TEAM! TEAM CODE: 12 3456 7890. IN THE LOBBY TAP THE ARROW ON THE RIGHT, THEN TEAM CODE, THEN PASTE. "
                 + "GET THE GAME: " + page));
             Assert.That(RoomTexts.ShareTeam("12 3456 7890", ""), Does.EndWith("THEN PASTE."));
             Assert.That(RoomTexts.TeamCodeIn(text), Is.EqualTo("1234567890"), "not the page's digits too");
             Assert.That(RoomTexts.TeamCodeIn("[25/12, 2:14 pm] Friend 7: " + text), Is.EqualTo("1234567890"));
             Assert.That(RoomTexts.TeamCodeIn("48-1516 2342 99"), Is.EqualTo("481516234299"), "a number alone, however it is written");
-            Assert.That(RoomTexts.TeamCodeIn("GROUP CODE"), Is.EqualTo(""));
+            Assert.That(RoomTexts.TeamCodeIn("JOIN MY TEAM! GROUP CODE: 12 3456 7890. IN THE LOBBY TAP THE ARROW ON THE RIGHT, THEN GROUP CODE, THEN PASTE."),
+                Is.EqualTo("1234567890"), "the text of a phone with an older app");
+            Assert.That(RoomTexts.TeamCodeIn("TEAM CODE"), Is.EqualTo(""));
             Assert.That(RoomTexts.TeamCodeIn(null), Is.EqualTo(""));
             Assert.That(RoomTexts.ReadPasted(text, out _, out _), Is.False, "no room's ID");
         }
@@ -666,7 +668,7 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.PlaceText(1, 0, 2), Is.EqualTo("Move to place 3 (ORANGE)?"));
             Assert.That(RoomTexts.PlaceText(0, 1, 2), Is.EqualTo("Move to place 2 (BLUE)?"));
             Assert.That(RoomTexts.LeaveGroupText(true), Does.EndWith("its players are back in their own lobbies."));
-            Assert.That(RoomTexts.LeaveGroupText(false), Does.EndWith("You leave your group when you go into a room."));
+            Assert.That(RoomTexts.LeaveGroupText(false), Does.EndWith("You leave your team when you go in."));
         }
 
         [Test]

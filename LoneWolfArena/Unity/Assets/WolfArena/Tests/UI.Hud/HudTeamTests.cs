@@ -834,8 +834,8 @@ namespace WolfArena.UI.Hud.Tests
             arena.StatusNow.Remove(slots[3]);
             arena.SpectatedNow = slots[3];
             List<string> texts = Texts(hud.Team.DrawOn);
-            Assert.That(texts, Does.Contain("SPECTATING").And.Contain("NEXT"));
-            Assert.That(Texts(hud.DrawOn), Does.Not.Contain("SPECTATING"), "the HUD leaves SPECTATING to the team layer");
+            Assert.That(texts, Does.Contain("WATCHING").And.Contain("NEXT"));
+            Assert.That(Texts(hud.DrawOn), Does.Not.Contain("WATCHING").And.Not.Contain("WATCHING "), "the HUD leaves WATCHING to the team layer");
             hud.Team.SpectateRects(out _, out Rect next);
             arena.Log.Clear();
             Tap(next.center);
