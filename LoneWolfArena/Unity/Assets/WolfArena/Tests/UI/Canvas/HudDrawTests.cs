@@ -679,6 +679,7 @@ namespace WolfArena.UI.Tests
         static readonly string[] EmoteIcons =
         {
             "emote_wave", "emote_come", "emote_clap", "emote_laugh", "emote_salute", "emote_dhol", "emote_rain", "emote_champion",
+            "emote_sixer", "emote_kick", "emote_thok", "emote_swag",
         };
         /// Our own glyph of a page, made as the emotes' pictures are (tools/guns/make_icon.py): the lobby's way to GUNS, GLYPH_SIZE
         /// wide and high: it is drawn at a third of that.

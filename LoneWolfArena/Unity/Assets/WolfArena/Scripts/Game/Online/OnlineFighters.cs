@@ -879,7 +879,8 @@ namespace WolfArena.Game.Online
             if (victory && !p.Victory)
             {
                 p.Victory = true;
-                m.PlayVictory();
+                if (Arena.Controls == null || !Arena.Controls.Win(Player.WinEmote()))
+                    m.PlayVictory();            // (with an emote chosen for a win he makes that: MatchControls.Emote.cs)
             }
         }
 

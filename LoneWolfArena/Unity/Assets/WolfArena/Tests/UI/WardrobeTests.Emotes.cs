@@ -1,4 +1,4 @@
-// WARDROBE > EMOTES (this game's own page: WardrobeEmotes.cs) on the lobby: the eight emotes, a tap plays one on him, the
+// WARDROBE > EMOTES (this game's own page: WardrobeEmotes.cs) on the lobby: the twelve emotes, a tap plays one on him, the
 // wheel's eight places under them, a tap on a place lays the shown one there and saves it; no EQUIP; the page leaves the
 // other lists as they were.
 using System.Linq;
@@ -21,7 +21,7 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void EmotesShowsAllEightAndATapPlaysOneOnHim()
+        public void EmotesShowsAllOfThemAndATapPlaysOneOnHim()
         {
             Lobby view = Make();
             LobbyHooks.OpenWardrobe(view);
@@ -66,6 +66,62 @@ namespace WolfArena.UI.Tests
             w.EmotePlaces.Press(Place(w.EmotePlaces, 3));
             w.EmotePlaces.Release(Place(w.EmotePlaces, 6));
             Assert.That(game.EmoteWheelNow()[3], Is.EqualTo(Emotes.Laugh), "a finger that slid off it lays nothing");
+        }
+
+        static bool Dotted(Lobby view, Wardrobe w, int emote) => Draws(view, w.Items[emote], "draw_circle");
+
+        static bool Draws(Lobby view, UiButton b, string op)
+        {
+            var ci = new RecordingCanvas { Size = new Vector2(123f, 126f) };
+            view.CanvasOf(b).DrawTo(ci);
+            return ci.Calls.Any(c => c.Op == op);
+        }
+
+        [Test]
+        public void TheTickedOneIsPlayedAfterAWin()
+        {
+            Lobby view = Make();
+            LobbyHooks.OpenWardrobe(view);
+            Wardrobe w = Wardrobe.Of(view);
+            w.ShowKind("emotes");
+            UiButton row = w.Layer.Q<UiButton>("EmoteAfterWin");
+            bool Ticked() => Draws(view, row, "draw_polyline");
+            bool Cornered(int e) => Draws(view, w.Items[e], "draw_colored_polygon");
+            w.Items[Emotes.Dhol].EmitPressed();
+            Assert.That(Ticked(), Is.False);
+            Assert.That(Cornered(Emotes.Champion), Is.True, "the game's own choice");
+            Assert.That(Cornered(Emotes.Dhol), Is.False);
+            row.EmitPressed();
+            Assert.That(game.VictoryEmoteNow(), Is.EqualTo(Emotes.Dhol));
+            Assert.That(Ticked() && Cornered(Emotes.Dhol) && !Cornered(Emotes.Champion), Is.True, "one of them at a time");
+            w.Items[Emotes.Champion].EmitPressed();
+            Assert.That(Ticked(), Is.False, "the shown one's tick");
+            w.Items[Emotes.Dhol].EmitPressed();
+            row.EmitPressed();
+            Assert.That(game.VictoryEmoteNow(), Is.EqualTo(Emotes.None), "the tick taken away: the cheer");
+            Assert.That(Ticked() || Cornered(Emotes.Dhol) || Cornered(Emotes.Champion), Is.False);
+        }
+
+        [Test]
+        public void OneThatIsNotOnTheWheelIsGivenAPlaceOnIt()
+        {
+            Lobby view = Make();
+            LobbyHooks.OpenWardrobe(view);
+            Wardrobe w = Wardrobe.Of(view);
+            w.ShowKind("emotes");
+            Assert.That(w.Layer.Q<Label>("EmoteHint").text, Is.EqualTo("TAP A PLACE ON THE WHEEL TO PUT IT THERE."));
+            w.Items[Emotes.Sixer].EmitPressed();
+            Assert.That(stage.Emotes.Last(), Is.EqualTo(Emotes.Sixer), "a tap shows it on him, on the wheel or not");
+            Assert.That(w.EmotePlaces.Marked, Is.EqualTo(-1));
+            Assert.That(Dotted(view, w, Emotes.Sixer), Is.False);
+            Assert.That(Dotted(view, w, Emotes.Clap), Is.True);
+            Assert.That(w.Layer.Q<Label>("EmoteHint").text, Is.EqualTo("PICK A PLACE FOR IT."));
+            TapPlace(w.EmotePlaces, 2);
+            Assert.That(EmoteWheel.Write(game.EmoteWheelNow()), Is.EqualTo("wave come sixer laugh salute dhol rain champion"));
+            Assert.That(w.EmotePlaces.Marked, Is.EqualTo(2));
+            Assert.That(w.Layer.Q<Label>("EmoteHint").text, Is.EqualTo("TAP A PLACE ON THE WHEEL TO PUT IT THERE."));
+            Assert.That(Dotted(view, w, Emotes.Sixer), Is.True, "a dot on those that lie on it");
+            Assert.That(Dotted(view, w, Emotes.Clap), Is.False, "none on the one that had to go");
         }
     }
 }

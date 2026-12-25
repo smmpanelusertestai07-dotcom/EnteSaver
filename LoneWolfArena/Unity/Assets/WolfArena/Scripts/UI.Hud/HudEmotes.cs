@@ -20,8 +20,8 @@ namespace WolfArena.UI.Hud
         /// The kind of the finger it takes (the router's claim).
         public const string KIND = "emote";
         /// Held this long (s), or moved this far (canvas units), the wheel opens.
-        public const double HOLD_S = 0.18;
-        public const float SWIPE = 16f;
+        public const double HOLD_S = EmoteWheel.HOLD_S;
+        public const float SWIPE = (float)EmoteWheel.PULL;
         /// The wheel's radius and how far right of QUICK CHAT the button is, parts of the HUD's unit (the screen's height).
         public const double WHEEL = 0.235, ASIDE = 0.196;
         /// How long the word under the button stays (s).
@@ -42,7 +42,7 @@ namespace WolfArena.UI.Hud
             hud = h ?? throw new ArgumentNullException(nameof(h));
             player = p;
             ReadWheel();
-            EmoteWheelDraw.Preload();
+            EmoteWheelDraw.Preload(wheel);
         }
 
         /// Its canvas over the network layer's buttons, under the panels.

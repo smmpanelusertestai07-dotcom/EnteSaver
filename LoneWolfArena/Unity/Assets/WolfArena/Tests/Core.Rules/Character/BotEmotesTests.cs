@@ -48,7 +48,7 @@ namespace WolfArena.Core.Rules.Tests
                 }
                 Assert.That(made / (double)Rounds, Is.EqualTo(BotEmotes.ANSWERS).Within(0.03), Emotes.Name(to));
             }
-            Assert.That(seen.Count, Is.EqualTo(Emotes.Count), "each of the eight is an answer to something");
+            Assert.That(seen.Count, Is.EqualTo(Emotes.Count), "each of them is an answer to something");
             Assert.That(bot.Answer(99, out _), Is.EqualTo(Emotes.None));
             Assert.That(bot.Answer(Emotes.None, out _), Is.EqualTo(Emotes.None));
         }
@@ -62,7 +62,7 @@ namespace WolfArena.Core.Rules.Tests
                 Assert.That(a.AfterRound(out double s), Is.EqualTo(b.AfterRound(out double t)));
                 Assert.That(s, Is.EqualTo(t));
             }
-            Assert.That(new BotEmotes(0).AfterRound(out double _), Is.InRange(-1, 7), "any seed will do");
+            Assert.That(new BotEmotes(0).AfterRound(out double _), Is.InRange(-1, Emotes.Count - 1), "any seed will do");
         }
     }
 }

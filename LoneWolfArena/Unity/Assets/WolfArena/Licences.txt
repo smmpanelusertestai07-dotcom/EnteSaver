@@ -192,14 +192,14 @@ Resources/Art/character/*.glb - the character's base body, skin, hair and clothe
   character.glb with its pictures beside it and the first outfit's shirt laid anew by our own script
   (tools/character/tee_shape.py). Credited in the notice as the Godot game does.
 
-Resources/Art/character/emotes.bytes - the eight emotes' keys
+Resources/Art/character/emotes.bytes - the twelve emotes' keys
   Made for this game with our own script (tools/character/emotes.py; December 2026): every movement is written there as
   numbers, none is recorded from a person or taken from a dance, a film, a sport or another game. Ours, CC0 like the clips.
 
 Resources/Art/Hud/emote_*.png - the pictures of the emotes on their wheel
   Drawn by our own script (tools/character/emotes_look.py, wheel) from those keys on one of the game's own bodies: ours.
 
-Resources/Audio/Emotes/emote_*.wav - the sounds of the emotes (a clap, a laugh, two drum strokes, a splash, heels, a stamp, a whistle)
+Resources/Audio/Emotes/emote_*.wav - the sounds of the emotes (a clap, a laugh, two drum strokes, a splash, heels, a stamp, a whistle, a ball off a bat, a small motor, a hand over cloth)
   Calculated by our own script (tools/character/emotes_sound.py; December 2026), without any recording or sample: ours.
 
 Resources/Art/weapons/*.glb - the guns in the fighters' hands and on their backs

@@ -98,7 +98,7 @@ namespace WolfArena.Game
             bool cut = watch != null && watch != watched;
             watched = watch;
             bool alive = owner == null || owner.IsAlive;       // (no owner: not out yet, or online, where Out draws that)
-            bool victory = owner != null && owner.VictoryCam;
+            bool victory = owner != null && owner.VictoryCam && !owner.WinsWithEmote;      // (an emote: Player.Emote.cs, WinTick)
             if (alive && !victory)
             {
                 outView = false;
@@ -127,6 +127,15 @@ namespace WolfArena.Game
             Scoped = Sighted = false;              // (fighter.gd die: the sight is down)
             OutFrame(feet, watching ? eyeHeight + 0.02 : OUT_CAM_Y, watching, cut, turns, yaw, pitch,
                 watching ? CAM_DIST : OUT_DIST, false, delta);
+        }
+
+        /// <summary>
+        /// Whether the view could hang `metres` behind MIDDLE_PIVOT turned to `yaw` and `pitch` (Godot radians): nothing is in its way.
+        /// </summary>
+        public bool HasRoom(double yaw, double pitch, float metres)
+        {
+            Quaternion view = ViewRotation(yaw, pitch);
+            return CastMotion(rigPosition + view * Unity(MIDDLE_PIVOT), view * Vector3.back * metres) >= 1f;
         }
 
         // one frame of it (FollowOut's words): `turns` false holds the view (victory_cam); `dist` the spring's length

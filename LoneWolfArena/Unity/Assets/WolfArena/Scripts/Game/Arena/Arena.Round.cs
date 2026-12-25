@@ -418,6 +418,8 @@ namespace WolfArena.Game
             ClosePause();
             Time.timeScale = 1f;
             resultsOpen = true;
+            if (Player != null)
+                Player.EndEmote();              // (a dance he won with goes on until here)
             RecordDecided();
             Screens?.ShowResults(Result, this);
             Mark("results shown");

@@ -188,6 +188,10 @@ PICTURES = {
     "emote_dhol": (2.36, 18, -0.06, 2.42, 0.0, [("note", 0.86, 0.36, 0.15), ("note", 0.10, 0.62, 0.12)]),
     "emote_rain": (4.20, 8, -0.05, 2.20, 0.0, [("drop", 0.31, 0.15, 0.11), ("drop", 0.69, 0.15, 0.11), ("drop", 0.07, 0.17, 0.09), ("drop", 0.93, 0.17, 0.09)]),
     "emote_champion": (0.58, 14, 0.12, 2.62, 0.0, [("star", 0.13, 0.30, 0.11), ("star", 0.87, 0.26, 0.13), ("star", 0.84, 0.55, 0.08)]),
+    "emote_sixer": (1.18, 22, 0.42, 1.86, -0.10, [("bat", 0.70, 0.17, 0.97, 0.47), ("ball", 0.13, 0.15, 0.055), ("line", 0.23, 0.25, 0.30, 0.32), ("line", 0.14, 0.29, 0.17, 0.38)]),
+    "emote_kick": (0.67, 38, 0.02, 1.98, 0.06, [("line", 0.19, 0.86, 0.12, 0.93), ("line", 0.13, 0.79, 0.04, 0.82)]),
+    "emote_thok": (0.60, -14, 0.10, 1.84, 0.06, [("line", 0.17, 0.44, 0.08, 0.40), ("line", 0.20, 0.35, 0.14, 0.27), ("line", 0.16, 0.54, 0.07, 0.55)]),
+    "emote_swag": (1.30, 10, 0.86, 1.10, 0.0, [("star", 0.88, 0.16, 0.11), ("star", 0.11, 0.25, 0.08)]),
 }
 SIDE, FINE = 192, 4          # a picture's side in pixels; drawn this many times larger
 LIMBS = ("_l", "_r")
@@ -265,6 +269,16 @@ def beside(dr, marks):
             r = s * 0.36
             dr.ellipse([x - r, y - r, x + r, y + r], 255)
             dr.polygon([(x - r * 0.94, y - r * 0.34), (x + r * 0.94, y - r * 0.34), (x, y - s)], 255)
+        elif m[0] == "ball":
+            dr.ellipse([x - s, y - s, x + s, y + s], 255)
+        elif m[0] == "bat":
+            # the handle, then the blade, from his hands to its end
+            ex, ey = m[3] * n, m[4] * n
+            mx, my = x + (ex - x) * 0.34, y + (ey - y) * 0.34
+            long = math.hypot(ex - x, ey - y)
+            ox, oy = (y - ey) / long * w * 1.05, (ex - x) / long * w * 1.05
+            dr.line([x, y, mx, my], 255, int(w * 0.9))
+            dr.polygon([(mx + ox * 0.7, my + oy * 0.7), (ex + ox, ey + oy), (ex - ox, ey - oy), (mx - ox * 0.7, my - oy * 0.7)], 255)
         elif m[0] == "note":
             r = s * 0.27
             dr.ellipse([x - r * 1.25, y - r, x + r * 1.25, y + r], 255)
