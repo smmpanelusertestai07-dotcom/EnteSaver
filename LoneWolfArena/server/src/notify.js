@@ -53,23 +53,23 @@ const DAY_MS = 24 * 3600 * 1000;
 // hold {n}, the note's number. No UPI ID, link, price or game name in any of them.
 export const KINDS = Object.freeze({
   paid: ['Coins added', 'Your payment went through: {n} coins are in your wallet.', 'coins', true],
-  paid_short: ['Payment too small', 'Your payment was less than the price of one coin, so no coins were added. Ask us for a refund.', 'tx', false],
+  paid_short: ['Payment too small', 'Your payment was less than the price of one coin, so no coins were added. Ask SUPPORT for a refund, with the bank\'s UTR number.', 'tx', false],
   paid_back: ['Coins from an earlier payment', '{n} coins from a payment made before this account are now in your wallet.', 'coins', false],
   room_refund: ['Room fee back', 'A room did not take place: its fee of {n} coins is back in your wallet.', 'tx', true],
   room_out: ['Room started without you', 'A room started without you: your fee of {n} coins is back in your wallet.', 'tx', true],
   room_kicked: ['Removed from a room', 'The host removed you from a room: your fee of {n} coins is back in your wallet.', 'tx', true],
   room_start: ['Your room started', 'A room you joined has started. Open the game to play.', 'room', true],
-  room_won: ['You won a room', '{n} coins from the room you won are in your WINNING wallet.', 'tx', true],
+  room_won: ['You won a room', '{n} diamonds from the room you won are in your wallet.', 'tx', true],
   room_lost: ['Room over', 'A room you played has ended. Its result is in your history.', 'tx', false],
   wd_late: ['Withdrawal returned', 'Your withdrawal was not paid in time: its {n} diamonds are back in your wallet.', 'tx', true],
   wd_paid: ['Withdrawal paid', 'Your withdrawal of {n} diamonds was paid.', 'tx', true],
   wd_back: ['Withdrawal returned', 'Your withdrawal was not paid: its {n} diamonds are back in your wallet.', 'tx', true],
   wd_bounced: ['Withdrawal returned', 'The payment of your withdrawal did not go through: its {n} diamonds are back in your wallet.', 'tx', true],
   gift: ['You got a gift', 'A player sent you {n} coins.', 'coins', true],
-  moved_away: ['Account moved', 'Your recovery code was used on another phone and your coins moved there. Not you? Contact us.', '', true],
+  moved_away: ['Account moved', 'Your recovery code was used on another phone and your coins moved there. Not you? Write to SUPPORT.', '', true],
   coins_add: ['Coins added', 'The team added {n} coins to your wallet.', 'coins', true],
   coins_minus: ['Coins taken back', 'The team took {n} coins from your wallet.', 'coins', true],
-  diamonds_minus: ['Diamonds taken back', 'The team took {n} diamonds from your WINNING wallet.', 'tx', true],
+  diamonds_minus: ['Diamonds taken back', 'The team took {n} diamonds from your wallet.', 'tx', true],
   bonus_all: ['Coins from the team', 'The team gave every player {n} coins.', 'coins', false],
 });
 

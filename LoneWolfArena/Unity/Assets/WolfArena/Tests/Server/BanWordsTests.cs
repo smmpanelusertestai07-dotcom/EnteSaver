@@ -69,7 +69,7 @@ namespace WolfArena.Server.Tests
         public void Every_Reason_Has_Its_Line()
         {
             Assert.That(BanWords.Why("aim"), Is.EqualTo("AIM HELP WAS FOUND IN YOUR MATCHES."));
-            Assert.That(BanWords.Why("tamper"), Is.EqualTo("YOUR GAME SENT MATCH DATA THAT AN UNCHANGED GAME NEVER SENDS."));
+            Assert.That(BanWords.Why("tamper"), Is.EqualTo("CHANGED GAME FILES OR A HELPER TOOL."));
             Assert.That(BanWords.Why("cheat"), Is.EqualTo("CHEATING."));
             Assert.That(BanWords.Why("abuse_chat"), Is.EqualTo("ABUSIVE CHAT."));
             Assert.That(BanWords.Why("abuse_voice"), Is.EqualTo("ABUSIVE VOICE CHAT."));
