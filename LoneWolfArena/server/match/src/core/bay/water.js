@@ -10,7 +10,7 @@ export const WARN = 45, FILL = 0.17, FILL_LAST = 0.10;            // s before a 
 export const BANK1 = 20, BANK2 = 40, LOOSE = 8.5;                 // s after a break; m of the river
 export const WET_FREE = 3;                                        // s in deep water that cost nothing
 export const FLOOR = 2, CANAL = 5, DRY = -100;
-export const BREAKS = [180, 180, 255, 255, 315, 315, 375, 420, 465];
+export const BREAKS = [180, 180, 255, 255, 315, 315, 345, 375, 420];
 const T = [0, 105, 135, 180, 210, 255, 280, 360, 390, 545, 565];
 const Y = [0.75, 0.75, 3.5, 3.5, 5.9, 5.9, 7.4, 7.4, 9.9, 9.9, 14];
 export const ENDS = 600, RISE = 0.3;                              // s: from here on it rises, m a second, until nothing is left

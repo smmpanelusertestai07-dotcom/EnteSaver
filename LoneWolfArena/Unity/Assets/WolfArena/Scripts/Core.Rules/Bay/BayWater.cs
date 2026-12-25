@@ -14,7 +14,7 @@ namespace WolfArena.Core.Rules.Bay
         public const double SWIM = 1.3;                                          // m of him under the water when he floats
         public const double ENDS = 600.0;                                         // s: from here on it rises until nothing is left
         public const float FLOOR = 2f, CANAL = 5f, DRY = -100f;
-        public static readonly double[] BREAKS = { 180, 180, 255, 255, 315, 315, 375, 420, 465 };
+        public static readonly double[] BREAKS = { 180, 180, 255, 255, 315, 315, 345, 375, 420 };
         static readonly double[] T = { 0, 105, 135, 180, 210, 255, 280, 360, 390, 545, 565 };
         static readonly double[] Y = { 0.75, 0.75, 3.5, 3.5, 5.9, 5.9, 7.4, 7.4, 9.9, 9.9, 14 };
         public static readonly double[] STEPS = { 105, 180, 255, 360 };          // the river begins to rise

@@ -70,7 +70,7 @@ test('the river rises by the clock, the canals stand from the start, a break is 
   assert.equal(w.level(RIVER, 0), 0.75);
   assert.equal(w.level(CANALS, 0), 5);
   assert.equal(w.level(CANALS, 300), 7.4);
-  assert.deepEqual([0, 134.9, 135, 209, 210, 270, 330, 375, 420].map((t) => w.told(t)), [0, 0, 2, 2, 4, 6, 7, 8, 9]);
+  assert.deepEqual([0, 134.9, 135, 209, 210, 270, 300, 330, 375].map((t) => w.told(t)), [0, 0, 2, 2, 4, 6, 7, 8, 9]);
 });
 
 test('what it does to a man: slower from the knee on, HP after three seconds in deep water', () => {
