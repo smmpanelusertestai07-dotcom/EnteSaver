@@ -324,6 +324,49 @@ namespace WolfArena.Game.Tests
             Assert.That(b.AimYaw, Is.EqualTo(0.0).Within(BotRules.FACE_ON_DEG * Math.PI / 180.0), "facing -Z");
         }
 
+        // --- the stance ---------------------------------------------------------------------------------------------
+
+        /// It lies or crouches to fight. Once he is out of its sight it gets up and runs after him, also when it hears his steps on the
+        /// way; it does not get up at once (he may show himself again), nor while it heals behind its wall.
+        [Test]
+        public void ItGetsUpAgainWhenItHasLostHim([Values(MotionStance.Crouch, MotionStance.Prone)] MotionStance low, [Values] bool hears)
+        {
+            Bot b = BotAhead(20f);
+            arena.PrepLeft = 0.5 * Dt;
+            arena.Tick(Dt);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            Assert.That(b.TakeStance(low), Is.True);
+            b.PerceiveTimer = 1000.0;                   // (it looks no more: he is behind something)
+            b.SeeTarget = false;
+            b.HasInfo = true;
+            b.LastSeenPos = G(arena.Player.transform.position);
+            double lost = b.LastSeenTime = now;
+            void To(double s)
+            {
+                while (now < lost + s - 1e-9)
+                {
+                    now += Dt;
+                    if (hears)
+                        b.Hear(arena.Player.transform.position, 1.0);
+                    b.Tick();
+                }
+            }
+            To(0.8);
+            Assert.That(b.State, Is.EqualTo(BotRules.S.CHASE), "after him");
+            Assert.That(b.Motion.Stance, Is.EqualTo(low), "not at once");
+            To(1.2);
+            Assert.That(b.Motion.Stance, Is.EqualTo(MotionStance.Stand), "up again");
+            To(2.5);
+            Assert.That(b.State, Is.EqualTo(BotRules.S.CHASE));
+            Assert.That(b.Motion.Sprinting, Is.True, "and it runs");
+            Assert.That(b.TakeStance(low), Is.True);
+            b.SetHp(b.HpMax * 0.3);
+            b.State = BotRules.S.HEAL;
+            To(3.0);
+            Assert.That(b.State, Is.EqualTo(BotRules.S.HEAL), "(it heals)");
+            Assert.That(b.Motion.Stance, Is.EqualTo(low), "and stays down for it");
+        }
+
         // --- teams ----------------------------------------------------------------------------------------------
 
         [Test]

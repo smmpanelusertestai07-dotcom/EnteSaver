@@ -80,6 +80,9 @@ namespace WolfArena.Core.Rules
         /// sight it revives a knocked teammate nearby (REVIVE_QUIET_S s of quiet, within REVIVE_SEEK_M m) and keeps
         /// near a human teammate (FOLLOW_M m), never while the zone presses.
         public const double RETARGET_S = 0.5;
+        /// So long out of its sight (s) an enemy is before a bot that lay or crouched for him gets up again (the game's own). Under a
+        /// second: a sound it hears counts as "seen a second ago".
+        public const double UP_AGAIN_S = 0.9;
         public const double REVIVE_QUIET_S = 1.5;
         public const double REVIVE_SEEK_M = 15.0;
         public const double FOLLOW_M = 7.0;
