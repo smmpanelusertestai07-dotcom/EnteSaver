@@ -296,6 +296,8 @@ scripts/cloud.gd 19eeff1 ab0fb96
   TRAINING STILL WORKS (Cloud.Connection.cs OfflineLine); CloudConnectionGoldenTests.OfflineLineIsGodots takes
   Godot's lines through that one change (OwnerChange15Dec), and the line of an account that moved through one more: where
   Godot's says NO ONLINE PLAY HERE it says NOT YOU? OPEN COINS (unity_only.txt, the paragraph of the true sentences)
+  unity/25 Dec: NO INTERNET is said only by a phone that has no network; with one the line begins with SERVER NOT REACHABLE
+  (Core/Mobile/PhoneLife.cs NoAnswer.Line; the INBOX, SUPPORT and REPORT pages ask it too)
 scripts/net_ping.gd 19eeff1 9c801cd
   Its engine-free half (STEP 2d): GOOD_MS, FAIR_MS, MAX_MS, the colours (GColor), color, bars, label, smooth and
   match_ms: Scripts/Net.Protocol/Ping/NetPing.cs (Cloud's _rtt_sample smooths with it). Not here: the engine half

@@ -37,11 +37,17 @@ WORD = the same in one word and small letters, DOMAIN = the bare domain. Before 
     there, it would get into the new APK, and the build would refuse that APK. All tests:
     tools/rename/test_rename.py, tools/qa/test_*.py, those in Unity/Tools (with test_build_apk.sh and test_release_fence.sh),
     dotnet_test.sh, the servers', the whole Unity suites.
- 8. TREE = the repository's folder, OUT = a file in a folder that is in no repository. A hardened test APK on a phone,
+ 8. THE TWO TEXTS FIRST: neither a release nor the website in state "live" is made from a draft (legal/README.txt). After the yes to
+    them: "status: final DAY" as the first line of legal/privacy_en.txt and of legal/terms_en.txt; "match_host" in
+    server/site/brand.json ("" while the matches run at Cloudflare); the game's switch IntegrityReport.SEND_SIGNALS as the policy
+    says it (both or neither, the build looks). Then in server/ node tools/legal.mjs, its tests, a commit. The officer's name is in
+    no commit: export WA_RELEASE_OFFICER_FILE = the full path of the file of server/SITE.txt, section 3, step 6.
+    TREE = the repository's folder, OUT = a file in a folder that is in no repository. A hardened test APK on a phone,
     WA_HARDEN=1 UW_ENV=ENV Unity/Tools/build_apk.sh TREE OUT.apk: the whole game once, a restart, the phone's log. From the same
     commit, with no change beside it, the release: UW_ENV=ENV Unity/Tools/build_apk.sh --release --version-code N
     --version-name X.Y.Z TREE OUT.apk (tools/qa/release_codes.py says the next free code N). Before that APK leaves the machine:
-    tools/qa/release_codes.py add N X.Y.Z, commit, and step 9 (the crash server takes no report of a build it does not know).
+    tools/qa/release_codes.py add N X.Y.Z, commit, and step 9 (the crash server takes no report of a build it does not know). A
+    release takes its slot's whole build cache away with its keys: the next build there starts from nothing (6 GB of free disk).
  9. The servers are deployed from this commit: pay, diag, relay, match, dl, api (MATCH_CF_URL = https://match.DOMAIN), admin. The
     payment company's page gets the same path on pay.DOMAIN; one small real order is paid and its coins arrive.
 10. The website (server/SITE.txt): the APK's facts and the last names in site/brand.json; "live" when its own check says YES.

@@ -391,11 +391,17 @@ Resources/Art/Textures/window_view.png (the river and the palms outside the hall
   game's own fonts (Resources/Fonts). "python3 Tools/art/make_pictures.py --check" says whether a file is what the
   script makes.
 
-Resources/Art/Look/*.jpg (the hall behind the results' hero, the two players of the 1 VS 1) and, by the same script,
-Resources/Art/UI/keyart_clean.jpg, mode_lonewolf.jpg and lobby_skyline.png
+Resources/Art/Look/results_place.jpg (the hall behind the results' hero) and, by the same script,
+Resources/Art/UI/lobby_skyline.png
   Made for this game with Tools/look/monsoon_hall.py, December 2026: a place of our own, built by the script and rendered with
-  Blender, with the game's own fighters and gun in it (Resources/Art/character, Resources/Art/weapons): ours. No photo, picture
-  or model of others goes in.
+  Blender: ours. No photo, picture or model of others goes in.
+
+Resources/Art/Look/duel.jpg, squad.jpg and practice.jpg, Resources/Art/UI/keyart_clean.jpg and mode_lonewolf.jpg (the large
+pictures of the modes, of the first page and of the loading page)
+  Made for this game, December 2026: our own people (the outfits w_jugnu, w_koel, m_garaj, m_cheel) with our own gun in our own
+  hall. Our scripts set the bodies into the empty hall of Tools/look/monsoon_hall.py as a drawing; an AI image model painted over
+  it (through Meshy, meshy.ai, a paid account), and what it got wrong was mended by us. No photo and no picture of others went in,
+  and no person of the real world is shown. Ours, but not made with our scripts alone, so this game's notice says so (PICTURES).
 
 Resources/Art/UI/ with its avatars/, banners/, icons/ and settings/, Resources/Art/Hud/*.png and
 Resources/Art/Aura/*.png - the game's own pictures: the logo and the wolf emblem, the key art, the mode card, the

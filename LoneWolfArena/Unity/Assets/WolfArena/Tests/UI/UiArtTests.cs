@@ -32,13 +32,15 @@ namespace WolfArena.UI.Tests
         const string ICONS = GODOT_FOLDER + "icons/";
         const string HUD_FOLDER = "Assets/WolfArena/Resources/Art/Hud/";
 
-        /// <summary>The game's own pictures that fill a page (Tools/look/monsoon_hall.py paints them), none of them Godot's: their
-        /// folder, each file and what it shows (Tools/ported_from/look.txt).</summary>
+        /// <summary>The game's own pictures that fill a page, none of them Godot's: their folder, each file and what it shows
+        /// (Tools/ported_from/look.txt).</summary>
         const string LOOK_FOLDER = "Resources/Art/Look/";
         static readonly Dictionary<string, string> Large = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["results_place.jpg"] = "the hall the results' hero stands in",
-            ["duel.jpg"] = "two players facing each other in that hall, the picture of the 1 VS 1",
+            ["duel.jpg"] = "two of our people aiming at each other in that hall, the picture of the 1 VS 1",
+            ["squad.jpg"] = "all four of them running, the picture of a team's match",
+            ["practice.jpg"] = "one of them shooting at a target, the picture of TRAINING GROUND",
         };
 
         /// <summary>The pictures and models of the game that are not Godot's file, and why.</summary>
@@ -67,8 +69,8 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/Hud/v_wall.png"] = "the shield wall is a wall of sand bags here (Tools/look/make_look.py)",
             ["Resources/Art/Hud/v_zone.png"] = "the closing zone is a flood here: rain on waves (Tools/look/make_flood.py)",
             ["Resources/Art/UI/lobby_skyline.png"] = "the lobby's own yard under a monsoon sky (Tools/look/monsoon_hall.py)",
-            ["Resources/Art/UI/keyart_clean.jpg"] = "a player in our own goods hall in the monsoon (Tools/look/monsoon_hall.py)",
-            ["Resources/Art/UI/mode_lonewolf.jpg"] = "two players facing each other in that hall (the same, from duel.jpg)",
+            ["Resources/Art/UI/keyart_clean.jpg"] = "our four people in our own goods hall in the monsoon (Tools/ported_from/look.txt)",
+            ["Resources/Art/UI/mode_lonewolf.jpg"] = "two of them aiming at each other in that hall (duel.jpg, small)",
             ["Resources/Art/UI/banners/banner_3.png"] = "in our own teal, not yellow (Tools/look/make_look.py)",
             ["Resources/Art/UI/banners/banner_5.png"] = "the same",
             ["Resources/Art/Hud/v_fire.png"] = "FIRE's own sign, a flash of six points (Tools/look/make_look.py)",

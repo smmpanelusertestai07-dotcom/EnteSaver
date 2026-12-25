@@ -975,6 +975,9 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                     Assert.That(r.C.FailN, Is.EqualTo(n));
                     Assert.That(r.C.RetryT, Is.EqualTo(Math.Pow(2.0, n - 1)), "retry_delay " + n);
                     Assert.That(r.C.OfflineLine(), Is.EqualTo("NO INTERNET: RETRYING... TRAINING STILL WORKS"));
+                    Services.Register<IPhoneLife>(new PhoneLife(new FakeClock()));      // (a phone with a network)
+                    Assert.That(r.C.OfflineLine(), Is.EqualTo("SERVER NOT REACHABLE: RETRYING... TRAINING STILL WORKS"));
+                    Services.Reset();
                     r.FramesUntil(() => r.Net.Made.Count == n + 1, 0.25, 40);
                 }
                 Assert.That(r.Server.Hellos, Is.EqualTo(0));

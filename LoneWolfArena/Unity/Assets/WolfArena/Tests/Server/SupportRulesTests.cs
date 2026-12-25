@@ -365,6 +365,8 @@ namespace WolfArena.Server.Tests
                 Assert.That((a.Ok, a.Text), Is.EqualTo((false, words)));
             }
             Assert.That(Send(api).Text, Is.EqualTo("NO INTERNET: NOT SENT. YOUR WORDS ARE STILL HERE: TRY AGAIN."), "(FakeHttp has no answer left)");
+            using (new PhoneWithANetwork())
+                Assert.That(Send(api).Text, Is.EqualTo("SERVER NOT REACHABLE: NOT SENT. YOUR WORDS ARE STILL HERE: TRY AGAIN."));
             http.Answer(403, Dict("ok", false, "err", "closed"));
             Assert.That(Send(api).Text, Is.EqualTo(CoinsTexts.MOVED_TEXT));
         }

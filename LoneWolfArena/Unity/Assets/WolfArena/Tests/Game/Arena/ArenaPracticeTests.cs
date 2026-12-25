@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
@@ -238,6 +239,30 @@ namespace WolfArena.Game.Tests
             Assert.That(arena.EliminatedBy.Count, Is.Zero);
             Assert.That(arena.ScorePlayer + arena.ScoreBot, Is.Zero);
             Assert.That(hud.Centers.Count, Is.EqualTo(1));
+        }
+
+        /// Nobody gets ready behind the gate against the dummy: once the gun is picked it opens (the Godot game waits out the pick's
+        /// 15 s, a match against somebody the short prep: ArenaPickTests).
+        [Test]
+        public void OnceTheGunIsPickedTheGateOpens()
+        {
+            var hud = new RecordingHud();
+            var arena = NewArena(hud);
+            for (int i = 0; i < 120; i++)
+                TickAll(arena);
+            Assert.That(arena.PrepLeft, Is.EqualTo(Arena.PREP_TIME - 2.0).Within(1e-9), "till then the whole time to pick in");
+            hud.PickDone("sg");
+            Assert.That(arena.PrepLeft, Is.EqualTo(RoundRules.PICK_SEEN_S), "long enough to see what was taken");
+            int ticks = 0;
+            while (arena.Phase == ArenaPhase.Prep && ticks < 1000)
+            {
+                TickAll(arena);
+                ticks++;
+            }
+            Assert.That(ticks * FighterMotion.Dt, Is.EqualTo(RoundRules.PICK_SEEN_S).Within(2 * FighterMotion.Dt), "then the fight");
+            foreach (FighterBase f in new FighterBase[] { arena.Player, arena.Bot })
+                Assert.That(f.WeaponId(Weapons.GUN), Is.EqualTo("sg"), f.name);
+            Assert.That(hud.PickClosed, Is.Zero, "the panel closed itself with the pick");
         }
 
         [Test]

@@ -153,5 +153,36 @@ namespace WolfArena.Core.Tests
             Assert.That(new NetSample { Kind = NetKind.Wifi, Validated = true, CaptivePortal = true }.Online, Is.False);
             Assert.That(NetSample.Up(NetKind.Mobile).Online, Is.True);
         }
+
+        /// NO INTERNET only from a phone that has none (a sign-in page before the network counts as none); with a network it is our
+        /// server that does not answer. A line that says something else, and a phone nobody told of, stay as they are.
+        [Test]
+        public void NoInternetIsSaidOnlyByAPhoneWithoutOne()
+        {
+            const string LINE = "NO INTERNET: YOUR REPORT WAS NOT SENT.";
+            Services.Reset();
+            try
+            {
+                Assert.That(NoAnswer.Line(LINE), Is.EqualTo(LINE), "nobody says how the phone is");
+                Services.Register<IPhoneLife>(life);
+                foreach (NetSample up in new[] { NetSample.Up(NetKind.Wifi), NetSample.Up(NetKind.Mobile), new NetSample { Kind = NetKind.Mobile } })
+                {
+                    life.SetNet(up);
+                    Assert.That(NoAnswer.Line(LINE), Is.EqualTo("SERVER NOT REACHABLE: YOUR REPORT WAS NOT SENT."), up.ToString());
+                }
+                foreach (NetSample none in new[] { NetSample.Offline, new NetSample { Kind = NetKind.Wifi, CaptivePortal = true } })
+                {
+                    life.SetNet(none);
+                    Assert.That(NoAnswer.Line(LINE), Is.EqualTo(LINE), none.ToString());
+                }
+                life.SetNet(NetSample.Up(NetKind.Wifi));
+                foreach (string other in new[] { "CONNECTING...", "", null })
+                    Assert.That(NoAnswer.Line(other), Is.EqualTo(other));
+            }
+            finally
+            {
+                Services.Reset();
+            }
+        }
     }
 }

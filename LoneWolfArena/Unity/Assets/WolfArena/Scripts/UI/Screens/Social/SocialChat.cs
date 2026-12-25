@@ -261,7 +261,7 @@ namespace WolfArena.UI
             list.name = "ChatList";
             UiLayout.SetSizeFlagsHorizontal(list, UiLayout.SIZE_EXPAND_FILL);
             scroll.Add(list);
-            note = SocialKit.Wrapped(IsGroup() ? GStr.Format("END-TO-END ENCRYPTED WITH YOUR %s'S OWN KEY: ONLY ITS PLAYERS READ IT.", who)
+            note = SocialKit.Wrapped(IsGroup() ? GStr.Format("ENCRYPTED WITH YOUR %s'S OWN KEY.", who)
                 : "END-TO-END ENCRYPTED. WHILE YOUR FRIEND IS OFFLINE, YOUR LAST MESSAGE WAITS FOR THEM.", 14, UiKit.TEXT_DIM, "semi");
             note.name = "ChatNote";
             conv.AddChild(note);
@@ -841,7 +841,7 @@ namespace WolfArena.UI
             if (why == "")
             {
                 field.Text = "";
-                note.text = "SENT, END-TO-END ENCRYPTED.";
+                note.text = "SENT, ENCRYPTED.";
                 note.style.color = UiTheme.DEFAULT_FONT_COLOR;   // (remove_theme_color_override: a Label's own colour)
                 Refresh();
             }

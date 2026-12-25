@@ -44,7 +44,7 @@ namespace WolfArena.UI
         public static readonly Vector2 WAY_SIZE = new Vector2(170f, UiKit.TOUCH_MIN);
 
         /// <summary>edit_name's hint and its preview when nothing typed can be shown.</summary>
-        public const string NAME_HINT = "Type a name or tap RANDOM. Up to 14 letters or digits; shown in matches.";
+        public const string NAME_HINT = "Up to 14 letters or digits. Everybody sees it: not your real name.";
         public const string NAME_NOTHING = "USE LETTERS A-Z OR DIGITS: NOTHING HERE CAN BE SHOWN";
 
         readonly Lobby lobby;

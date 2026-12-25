@@ -318,7 +318,8 @@ namespace WolfArena.Net.Protocol
         /// TRAINING, the lobby's own word, where Godot's say PLAY WITHOUT INTERNET. And a test build says that it never
         /// goes online, whatever it is doing (GateShut: never a release build's line). And a phone whose account was refused for
         /// another reason than SERVER IS FULL says that one (INoAccountWhy; gap_doors.txt NO ACCOUNT FOR THIS PHONE). And a phone
-        /// whose account moved to another one leads to COINS, which says what to do (Godot's: NO ONLINE PLAY HERE).
+        /// whose account moved to another one leads to COINS, which says what to do (Godot's: NO ONLINE PLAY HERE). And NO INTERNET
+        /// is said only by a phone without a network: with one it is SERVER NOT REACHABLE (NoAnswer).
         public string OfflineLine()
         {
             if (GateShut())
@@ -340,7 +341,7 @@ namespace WolfArena.Net.Protocol
                 case "refused":
                     return "THE GAME'S SERVER HAS NOT LET THIS PHONE IN YET: RETRYING...";
             }
-            return "NO INTERNET: RETRYING... TRAINING STILL WORKS";
+            return NoAnswer.Line("NO INTERNET: RETRYING... TRAINING STILL WORKS");
         }
 
         /// Whether THE LIVE RELAY GATE keeps this build off the relay it would log in to: a test build's (ServerConfig.

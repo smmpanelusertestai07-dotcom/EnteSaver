@@ -151,12 +151,17 @@ NEW IN UNITY, no Godot source (the game's own look): THE RESULTS' PLACE
   Resources/Art/Look and are imported as the key picture is (Scripts/Editor/Import/UiImport.cs).
   Tests: Tests/UI/HeroPlaceTests.cs, Tests/UI/UiArtTests.cs (TheGamesOwnPicturesAreImportedAsTheKeyArt).
 NEW IN UNITY, no Godot source (the game's own look): THE PICTURES OF THE MODES
-  The picture behind the boot page, the loading page and the log-in is a player on the wet floor of our goods hall who
-  looks out into the evening (Resources/Art/UI/keyart_clean.jpg, 1920 x 1080 as before); it was a harbour under an
-  orange and purple sky with a crane. TRAINING GROUND shows its middle, the same part as before (Lobby.MODE_ART). The
-  1 VS 1 shows two players who face each other in that hall (Resources/Art/Look/duel.jpg, 1600 x 900, so that it is
-  sharp on the mode page); the same picture, small, stands in the lists of rooms (Resources/Art/UI/mode_lonewolf.jpg,
-  640 x 360 as before). Tools/look/monsoon_hall.py paints them from our own models (views key and duel).
+  The picture behind the boot page, the loading page and the log-in shows the four people of the flooded town, who run
+  over the wet floor of our goods hall at the evening (Resources/Art/UI/keyart_clean.jpg, 1920 x 1080 as before): two on
+  the left, two on the right, the low sun and its light on the water between them, where PLAY AS GUEST stands; the upper
+  right is the dark roof under the logo. It was a harbour under an orange and purple sky with a crane. The 1 VS 1 shows
+  JUGNU and GARAJ, who aim at each other in that hall (Resources/Art/Look/duel.jpg, 1600 x 900, so that it is sharp on
+  the mode page); the same picture, small, stands in the lists of rooms (Resources/Art/UI/mode_lonewolf.jpg, 640 x 360
+  as before). A team's match shows all four (squad.jpg; Lobby.TEAM_ART), TRAINING GROUND shows KOEL, who shoots at a
+  target (practice.jpg; it was a part of the key picture). Where the place is lower than the picture, a fifth of what is
+  cut away goes at the upper edge, not a half (Lobby.ART_UP): the heads stay in it.
+  How they were made: the bodies, posed by our own scripts, set into the empty hall of Tools/look/monsoon_hall.py as a
+  drawing, painted over by an image model, then searched at 100 to 1000 % and mended by hand (Licences.txt).
   Tests: Tests/UI/UiArtTests.cs (Differ, Large), Tests/UI/LobbyTests.cs (EveryModeHasItsArtAndItsPartFitsTheTexture),
   Tests/UI/LobbyGoldenTests.cs, Tests/App/MemoryScenesTests.cs (a match lets go of them).
 NEW IN UNITY, no Godot source (the game's own look): WORDS AND SIGNS

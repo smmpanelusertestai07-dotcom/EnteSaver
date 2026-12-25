@@ -99,7 +99,7 @@ namespace WolfArena.Server
             if (!ok)
             {
                 a.Off = IsOff(err, code);
-                a.Text = a.Off ? "" : FailedText(err, code, NO_INTERNET, FAILED);
+                a.Text = a.Off ? "" : FailedText(err, code, NoAnswer.Line(NO_INTERNET), FAILED);
                 return a;
             }
             a.Rows = RowsOf(data?.Get("notes"));

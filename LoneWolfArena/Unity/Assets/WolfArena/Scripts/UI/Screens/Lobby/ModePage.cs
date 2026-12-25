@@ -220,7 +220,8 @@ namespace WolfArena.UI
         void DrawPicture(ICanvas2D ci)
         {
             var s = ci.Size;
-            Lobby.DrawModeArt(ci, Mode(), new Rect(Vector2.zero, s));
+            var game = Game;
+            Lobby.DrawModeArt(ci, Mode(), new Rect(Vector2.zero, s), game != null ? game.TeamType() : "solo");
             float from = Mathf.Max(s.y * 0.5f, s.y - 200f);
             veil[0] = new Vector2(0f, from);
             veil[1] = new Vector2(s.x, from);

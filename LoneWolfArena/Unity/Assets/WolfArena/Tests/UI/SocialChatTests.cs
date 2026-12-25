@@ -228,7 +228,7 @@ namespace WolfArena.UI.Tests
             Tap("ChatSend");
             Assert.That(kit.Link.SentFriend, Is.EqualTo(new[] { ann + ":hello there" }));
             Assert.That(social.Chat.Field.Text, Is.EqualTo(""), "sent: the field is cleared");
-            Assert.That(NoteText, Is.EqualTo("SENT, END-TO-END ENCRYPTED."));
+            Assert.That(NoteText, Is.EqualTo("SENT, ENCRYPTED."));
             Assert.That(social.Chat.Note.style.color.value, Is.EqualTo(UiTheme.DEFAULT_FONT_COLOR), "remove_theme_color_override: a Label's own colour");
             social.Chat.Field.Text = "   ";
             social.Chat.Send();
@@ -461,7 +461,7 @@ namespace WolfArena.UI.Tests
             Assert.That(InChat<Label>("ChatStatus").text, Is.EqualTo("2 PLAYERS"));
             Assert.That(kit.Link.GroupMarked, Does.Contain("g7"), "read");
             Assert.That(InChat<VisualElement>("ChatMember_0"), Is.Not.Null, "its players in the column");
-            Assert.That(NoteText, Is.EqualTo("END-TO-END ENCRYPTED WITH YOUR TEAM'S OWN KEY: ONLY ITS PLAYERS READ IT."));
+            Assert.That(NoteText, Is.EqualTo("ENCRYPTED WITH YOUR TEAM'S OWN KEY."));
             Assert.That(InChat<Label>("ChatEmpty").text, Is.EqualTo("NO MESSAGES YET: SAY HI TO YOUR TEAM!"));
             kit.Link.GroupChats["g7"] = new List<object> { new List<object> { kit.Env.Now, false, "BOB", "hi team" } };
             kit.Link.FireGroupChat();

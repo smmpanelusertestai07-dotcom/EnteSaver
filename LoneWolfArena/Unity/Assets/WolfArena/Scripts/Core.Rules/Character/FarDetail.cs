@@ -25,6 +25,11 @@ namespace WolfArena.Core.Rules.Character
         /// <summary>A level is let go for a finer one at this share of the distance it was taken at.</summary>
         public const float HOLD = 0.9f;
 
+        /// <summary>How far (metres) a body is off when each of its points follows two bones instead of all four: 95 of 100
+        /// points of every look in every pose are no further (a long coat in a crouch the most). The rest, at its hem and at the
+        /// shoulders, tears it open, seen from near.</summary>
+        public const float TWO_BONES_OFF = 0.04f;
+
         /// <summary>The box round a standing fighter, from its feet to its front (its arms), back, left and right side and up
         /// (metres): the engine measures the distance to the posed body's box, which detail.json has by direction.</summary>
         public const float FRONT = 0.725f, BACK = 0.351f, LEFT = 0.477f, RIGHT = 0.598f, HEIGHT = 1.758f;
@@ -56,6 +61,14 @@ namespace WolfArena.Core.Rules.Character
         /// <summary>How far off a mesh may be (metres) at a distance, in a view `pixels` wide.</summary>
         public static float Allowed(double distance, double widthAtOne, int pixels, float bias) =>
             (float)(distance * widthAtOne * THRESHOLD_PX / (Math.Max(pixels, 1) * (double)bias));
+
+        /// <summary>
+        /// Whether another fighter's points follow two bones instead of four: only on LOW, and only so far away that
+        /// TWO_BONES_OFF is no more than a body may be off there (2.5 pixels; a scope brings it near). `now`: they do already,
+        /// and take all four again a tenth nearer. Not in the Godot game: there the graphics chip bends every body.
+        /// </summary>
+        public static bool TwoBones(double distance, double widthAtOne, int pixels, int graphics, bool now) =>
+            graphics < 1 && Allowed(distance, widthAtOne, pixels, FAR_LOD_BIAS) >= (now ? TWO_BONES_OFF * HOLD : TWO_BONES_OFF);
 
         /// <summary>mesh_surface_get_lod: the level drawn (0: the full mesh, 1: the first of `edges`, finest first).</summary>
         public static int Level(float[] edges, float allowed)

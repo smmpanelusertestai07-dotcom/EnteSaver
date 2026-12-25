@@ -327,7 +327,7 @@ namespace WolfArena.Server
             if (a.Code == 503 && a.Err == "busy")
                 return PAUSED_TEXT;
             if (a.Code == 0 && a.Err == "net")
-                return NO_INTERNET_TEXT;
+                return NoAnswer.Line(NO_INTERNET_TEXT);
             if (a.Err == ServerApi.DAY_CAP_ERR)
                 return BUSY_TEXT;
             return NOT_SENT_TEXT;
