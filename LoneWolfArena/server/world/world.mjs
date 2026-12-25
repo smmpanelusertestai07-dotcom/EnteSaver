@@ -244,8 +244,9 @@ export async function migrate(db, dir = join(SERVER, 'migrations')) {
 /** The setting features with everything about money off (whatever features there are: all but the direct path of free matches). */
 export const NO_MONEY = Object.freeze(Object.fromEntries(FEATURES.map((k) => [k, k === 'direct_strangers'])));
 
-async function moneyOff(db, now) {
-  await db.prepare(`INSERT INTO config (k, v, at, by) VALUES ('features', ?1, ?2, 'world')
+/** What stands in the settings of every such world: money off, and the relay gives a phone only the lines the game asks for. */
+async function ownSettings(db, now) {
+  await db.prepare(`INSERT INTO config (k, v, at, by) VALUES ('features', ?1, ?2, 'world'), ('relay_exact_subs', 'true', ?2, 'world')
     ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by`).bind(JSON.stringify(NO_MONEY), now).run();
 }
 
@@ -318,7 +319,7 @@ export async function startWorld(config, { log = say, onDead = () => process.exi
   try {
     const db = await maker.getD1Database('DB');
     done = await migrate(db, join(server, 'migrations'));
-    await moneyOff(db, Date.now());
+    await ownSettings(db, Date.now());
   } finally {
     await maker.dispose();
   }

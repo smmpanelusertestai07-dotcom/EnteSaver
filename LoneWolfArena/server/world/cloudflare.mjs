@@ -19,6 +19,10 @@
 //   --gun pick|deal  who says the gun of a quick 1 V 1, a player or the server; the next up or update without
 //                    the word is without it (README.txt, COMPANY FOR TWO PHONES). The scripted players of that
 //                    part are no Worker: they are started on a computer (CLOUDFLARE.txt)
+//   --money test|off a world with every money part ON, for a test (CLOUDFLARE.txt, WITH MONEY FOR A TEST): test coins,
+//                    paid rooms, cups, gifts and withdrawals that a robot answers; buying takes REAL rupees. Kept
+//                    until the other word is said; a world nobody said it of has money off
+//   --even-with-open-orders  with down: also while somebody may still be paying for coins (real rupees)
 //   --new-gate       with up: a new address for the world, when the file with the old one is lost
 //   --file <path>    where the world's address is kept (world.json in the folder .lonewolf of the home
 //                    folder), one file for each world
@@ -37,7 +41,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DATABASE, MARK, MIGRATIONS_TABLE, MONEY_OFF, NEEDS, OWN_TABLES, PARTS, ROOM_PASS, SECRETS, bundle, idsIn, migrationsOf, nameOf, newKeys, settingsOf, wrongIn } from './cf_build.mjs';
+import {
+  DATABASE, GATEWAY_KEY, MARK, MIGRATIONS_TABLE, MONEY_BACK, MONEY_OFF, MONEY_TEST, MONEY_TEST_SETTINGS, MONEY_WAS, NEEDS, OWN_TABLES, PARTS, OWN_DOORS, SECRETS, TEST_COINS, bundle, idsIn, migrationsOf, nameOf, newKeys, settingsOf, wrongIn,
+} from './cf_build.mjs';
 import { ALLOWANCE, SHARE, matchCost, nothing, usedOf } from './cf_day.js';
 import { saidExtras, wrongExtras } from './extras.mjs';
 import { MINUTE, Stop, Usage, answered, desk, filesOf, gitOf, misfit, readWorld, saveWorld, started, wordsOf } from './machine.mjs';
@@ -56,6 +62,8 @@ const TRIES = 5;
 // ------------------------------------------------------------ the statements
 
 const CLOCK = "CAST(strftime('%s', 'now') AS INTEGER)";
+/** An order of coins as this tool speaks of it: open is one that may still be paid (src/pay.js isOpen). */
+const ORDER = "CASE WHEN state IN ('pending', 'failed') THEN CASE closed_at WHEN 0 THEN 'open' ELSE 'closed' END ELSE state END";
 /** What the world's own database is asked and told, beside the migrations of a commit: these texts and no other. */
 export const SQL = Object.freeze({
   tables: "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB '_cf_*' AND name NOT GLOB 'sqlite_*' ORDER BY name",
@@ -65,7 +73,12 @@ export const SQL = Object.freeze({
   counts: 'SELECT (SELECT COUNT(*) FROM accounts) AS accounts, (SELECT COUNT(*) FROM match_results) AS matches',
   setup: [...OWN_TABLES, MIGRATIONS_TABLE].join(';\n'),
   moneyOff: MONEY_OFF,
-  roomPass: ROOM_PASS,
+  ownDoors: OWN_DOORS,
+  // a world with money for a test (--money test), and back
+  moneyTest: MONEY_TEST, moneyWas: MONEY_WAS, moneyBack: MONEY_BACK, testCoins: TEST_COINS,
+  // what the robot operator did there, and the orders of real rupees: only to be read
+  robot: `SELECT (SELECT v FROM world_kit WHERE k = 'robot') AS last, ${CLOCK} AS now, (SELECT json_group_object(state, n) FROM (SELECT state, COUNT(*) AS n FROM cups GROUP BY state)) AS cups, (SELECT COUNT(*) FROM withdrawals WHERE state = 'requested' AND created < (${CLOCK} - 180) * 1000) AS waiting`,
+  orders: `SELECT json_group_object(state, n) AS orders FROM (SELECT ${ORDER} AS state, COUNT(*) AS n FROM pay_orders GROUP BY 1)`,
 });
 /** One run at a time: the row is this run's when it is nobody's, its own already, or of one long gone (the database's clock). */
 export const hold = (run) => `INSERT INTO world_kit (k, v) VALUES ('run', '${run} ' || ${CLOCK}) ON CONFLICT (k) DO UPDATE SET v = excluded.v WHERE substr(world_kit.v, 1, 16) = '${run}' OR CAST(substr(world_kit.v, 18) AS INTEGER) < ${CLOCK} - ${HOLD_S} RETURNING v`;
@@ -118,7 +131,9 @@ function uploadOf(part, db) {
       { type: 'plain_text', name: 'MATCH_MAPS', text: /^[1-9][0-9]{0,2}(?:,[1-9][0-9]{0,2})*$/ }],
     relay: [base, own('HUB', 'Hub')],
     front: [service('API', 'api'), service('RELAY', 'relay'), service('MATCH', 'match')],
-  }[part], ...SECRETS[part].flatMap((name) => [{ type: 'secret_text', name, text: SECRET[name] }, { type: 'inherit', name }])];
+  }[part], ...SECRETS[part].flatMap((name) => [{ type: 'secret_text', name, text: SECRET[name] }, { type: 'inherit', name }]),
+  // (the owner's own key: it may stay, and is never sent)
+  ...(part === 'api' ? [{ type: 'inherit', name: GATEWAY_KEY }] : [])];
   return {
     metadata: {
       main_module: `cf_${part}.js`,
@@ -156,6 +171,8 @@ export function callsOf({ account = null, db = null, mine = true, migrations = [
       ['POST', path(`${script}/subdomain`), { enabled: part === 'front' ? (v) => typeof v === 'boolean' : false, previews_enabled: false }],
       ['DELETE', path(`${script}\\?force=true`)],
     );
+    // (the names of its secrets, never what they are: Cloudflare gives that to nobody)
+    if (part === 'api') calls.push(['GET', path(`${script}/secrets`)]);
     if (db !== null && mine) calls.push(['PUT', path(`${script}${NEW}`), uploadOf(part, db)]);
   }
   if (db !== null && !mine) calls.push(['POST', path(`/d1/database/${db}/query`), { sql: SQL.tables }]);
@@ -259,7 +276,7 @@ export function clientFor({ api, calls, token, never = () => [], leaks = () => '
 
 const inRepo = (file) => `LoneWolfArena/server/${file}`;
 
-function commitOf(git, word, tell, go) {
+function commitOf(git, word, tell, go, money) {
   if (!word) throw new Usage('which commit?');
   const commit = git(['rev-parse', '--verify', '--quiet', `${word}^{commit}`]).trim();
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Stop(`git knows no commit "${word}"`);
@@ -269,6 +286,7 @@ function commitOf(git, word, tell, go) {
     tell(`NOTE        ${why}`);
   }
   if (!git(['show', `${commit}:${inRepo('world/cf_front.js')}`])) throw new Stop('that commit has no world/cf_front.js: it is from before this way was there');
+  if (money && !git(['show', `${commit}:${inRepo('world/cf_operator.js')}`])) throw new Stop('that commit has no world/cf_operator.js: with --money test nobody would answer a withdrawal there. A newer commit, or --money off');
   return commit;
 }
 
@@ -299,8 +317,8 @@ export async function buildOf(commit, dir) {
 export const childEnv = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => !/^(?:CLOUDFLARE|CF|AZURE|LINODE|HOSTINGER)_/.test(k)));
 
 /** The check as a program of its own (cf_edge.mjs: check.mjs behind Cloudflare's edge). */
-export function checkOutside(file, { env, say, look = false }) {
-  const r = spawnSync(process.execPath, [join(HERE, 'cf_edge.mjs'), file, ...(look ? ['--look'] : ['--wait', '180'])], { encoding: 'utf8', env: childEnv(env), timeout: 6 * MINUTE });
+export function checkOutside(file, { env, say, look = false, money = false }) {
+  const r = spawnSync(process.execPath, [join(HERE, 'cf_edge.mjs'), file, ...(look ? ['--look'] : ['--wait', '180']), ...(money ? ['--money', 'test'] : [])], { encoding: 'utf8', env: childEnv(env), timeout: 6 * MINUTE });
   for (const l of `${r.stdout ?? ''}${r.stderr ?? ''}`.split('\n').filter(Boolean)) say(`   ${l}`);
   return r.status === 0;
 }
@@ -319,6 +337,7 @@ const KEPT = {
   good: (v) => /^[0-9a-f]{40}$/.test(v),
   share: (v) => Number.isInteger(v) && v >= 1 && v <= SHARE,
   messages: (v) => v === 1 || v === 20,
+  money: (v) => v === 'test',                               // (money off is not written down: it is how a world is)
   before: (v) => /^20\d\d-\d\d-\d\d$/.test(v?.day) && Number.isInteger(v.matches) && Object.keys(nothing()).every((k) => Number.isFinite(v.n?.[k]) && v.n[k] >= 0),
 };
 /** What a world used of its day, from the row it wrote: the matches that were under way with their whole cost. */
@@ -340,6 +359,11 @@ function dayFor(n, all, { share, messages }) {
   const over = (v) => Object.keys(ALLOWANCE).some((u) => v(u) > ALLOWANCE[u] * share / 100);
   return over((u) => used[u]) ? CLOSED : over((u) => held[u] + one[u]) ? FULL : '';
 }
+/** How many matches of this size still fit into what is left of a day, one after the other (used, share: in the allowance's units). */
+const stillFit = (used, share, messages, size) => {
+  const one = usedOf(matchCost(size), messages);
+  return Math.max(0, Math.floor(Math.min(...Object.keys(ALLOWANCE).map((u) => (share[u] - used[u]) / one[u]))));
+};
 /** The smallest part of a day, in per cent of it, in which one match has room. */
 const least = (messages) => {
   const one = usedOf(matchCost(2), messages);
@@ -521,6 +545,12 @@ export async function run(argv, {
     if (n > all) return tell(`NOTE        ${had}, which is more than the ${number(all)} of a free day. Did the live game's relay work on that day until 00:00 UTC? Then Cloudflare counts twenty messages as one (--messages 20). Did it stop? Then this world has no room here`);
     return tell(`NOTE        ${had}; ${beside} no room in the ${number(all)} of a day: ${left >= least(messages) ? `--share ${left} has` : 'not even one match a day has'}`);
   };
+  /** Whether the world has money for a test after this run: as said now, else as before. */
+  const money = () => (o.money ?? world.money) === 'test';
+  /** Whether wa-api has the gateway's key, which the owner puts in by hand: its name is asked for, and nothing else is ever known of it. */
+  const gateway = async (x) => Boolean(x.parts.api?.mine) && list(await get(at(`/workers/scripts/${nameOf('api')}/secrets`))).some((v) => v?.name === GATEWAY_KEY);
+  const WHERE = `the dashboard, Workers & Pages > ${nameOf('api')} > Settings > Variables and Secrets, a Secret with the name ${GATEWAY_KEY}`;
+
   /** How the world counts its day after this run: as said now, else as before. */
   const counts = () => [Number(o.share ?? world.share ?? SHARE), Number(o.messages ?? world.messages ?? 1)];
 
@@ -579,13 +609,28 @@ export async function run(argv, {
       tell(`            ${missing.length} migrations in their order, one by one`);
       if (d.go) for (const sql of missing) await send('POST', at(`/d1/database/${known.db}/query`), { sql });
     }
-    await statement(SQL.moneyOff, ['money off: no buying, no withdrawing, no gift, no paid room, before anything answers']);
-    await statement(SQL.roomPass, ['each room only for who has a seat in it: its address carries a pass']);
-    if (d.go) {
+    // (a world with money for a test keeps it on over an update; one that gets it has it off until its new Workers are there)
+    const was = Boolean(x.db?.tables.includes('config')) && Number((await ask(SQL.moneyWas))[0]?.n) > 0;
+    if (!was || !money()) {
+      await statement(SQL.moneyOff, ['money off: no buying, no withdrawing, no gift, no paid room, before anything answers']);
+      if (was) await statement(SQL.moneyBack, ['what else was set for the test of money is as in the game again (cups off); the coins stay']);
+    }
+    await statement(SQL.ownDoors, ['each room only for who has a seat in it: its address carries a pass; and the relay gives a phone only its own lines']);
+    if (d.go && was && money()) tell(`OK          the database: ${names.length} migrations, money on for a test, as it was`);
+    else if (d.go) {
       const v = (await ask(SQL.money))[0]?.v;
       if (v !== JSON.stringify(NO_MONEY)) throw new Stop('the database does not say that money is off: nothing more is put there');
       tell(`OK          the database: ${names.length} migrations, money off`);
     }
+  };
+
+  /** Money on for a test: once the Workers are there that answer for it. */
+  const moneyOn = async () => {
+    await statement(SQL.moneyTest, ['money on FOR A TEST: buying (1 and 10 rupees, real ones), paid rooms, cups free and with an entry, gifts, withdrawals (nothing is paid out)']);
+    await statement(SQL.testCoins, ['test coins for every account that was there before, once']);
+    if (!d.go) return;
+    if ((await ask(SQL.money))[0]?.v !== JSON.stringify(MONEY_TEST_SETTINGS.features)) throw new Stop('the database does not say that money is on for a test: the same command again');
+    tell('OK          money is on for a test');
   };
 
   const address = async (part, there, on) => {
@@ -603,10 +648,11 @@ export async function run(argv, {
     for (const v of Object.values(keys ?? {})) d.secret(v, '<key>');
     const marks = { commit, run: id, keys: same ? x.parts.api.keys : random(), gate: gateMark(gate) };
     const kept = x.parts.front?.gate === marks.gate;
+    const key = await gateway(x);
     const put = async (part, more = {}) => {
       await holds();
       const metadata = settingsOf(part, {
-        server: b.server, database: known.db, origin: `https://${x.host}`, gate: kept ? null : gate, keys, share: world.share, messages: world.messages, before: world.before, gun: o.gun,
+        server: b.server, database: known.db, origin: `https://${x.host}`, gate: kept ? null : gate, keys, share: world.share, messages: world.messages, before: world.before, gun: o.gun, money: world.money, gateway: key,
         note: `the test world, commit ${commit.slice(0, 12)}`, marks: marksOf(part).map((k) => `${k}-${marks[k]}`), ...more,
       });
       const secrets = metadata.bindings.filter((v) => v.type === 'secret_text').length;
@@ -623,13 +669,16 @@ export async function run(argv, {
     if (!x.parts.match) await put('api', { keys: null });
     await put('relay');
     await put('front');
+    if (world.money) await moneyOn();
     await address('front', d.go || x.parts.front, true);
+    if (world.money && !key) tell(`NOTE        buying answers "soon" until the owner puts the gateway's key in: ${WHERE}`);
   };
 
   // gateOf(x): the gate for the world that is there, or why there can not be one. It is asked before anything
   // is made, and again when this run is the only one: another one may have been here in between.
   const lay = async (commit, gateOf) => {
     let note = '';
+    tell(money() ? 'MONEY       ON FOR A TEST: buying with REAL rupees (1 or 10), test coins, paid rooms, cups, gifts, withdrawals that are never paid out' : 'MONEY       off: no buying, no withdrawing, no gift, no paid room, no cup');
     let x = await begin();
     room(x);
     gateOf(x);
@@ -645,7 +694,7 @@ export async function run(argv, {
       }
       const gate = gateOf(x);
       const [share, messages] = counts();
-      const next = { ...world, gate, host: x.host, url: `https://${x.host}/${gate}`, commit, before: await before(x) ?? undefined, share, messages };
+      const next = { ...world, gate, host: x.host, url: `https://${x.host}/${gate}`, commit, before: await before(x) ?? undefined, share, messages, money: money() ? 'test' : undefined };
       if (next.before) tell(`NOTE        a world was up here today already: what it used of the day stays counted (${number(usedOf(next.before.n, next.messages).objects)} requests of objects)`);
       const day = x.parts.api ? await rowOf(x) : null;
       const v = day && JSON.parse(day.v);
@@ -669,7 +718,7 @@ export async function run(argv, {
     if (note) tell(note);
     const back = world.good && world.good !== commit ? `; update ${world.good.slice(0, 12)} --go brings back what ran before` : '';
     tell('OK          the four Workers. The world\'s check, from here:');
-    if (!await outside(filesOf(o).url, { env, say: tell })) {
+    if (!await outside(filesOf(o).url, { env, say: tell, money: money() })) {
       throw new Stop(note ? 'the check did not pass, and the note above may be all of the reason: look at its lines, and send the same command again after 00:00 UTC'
         : `the world is not good: see above. Again in a minute with health; the same command again is safe${back}`);
     }
@@ -688,6 +737,29 @@ export async function run(argv, {
     tell(`   the day ${row.day}, as it was at ${when} UTC: ${v.over ? 'its part is used up, closed until 00:00 UTC' : v.open ? 'open' : 'the matches under way hold the rest of it'}; ${v.matches} matches begun, ${v.under} under way${v.most ? `, one of ${v.most} still fits` : v.over ? '' : ', no other one fits'}`);
     for (const u of Object.keys(UNITS)) tell(`      ${UNITS[u].padEnd(30)} ${number(used[u]).padStart(10)} of ${number(v.share[u])}`);
     if (v.ratio !== 1) tell(`      (${v.ratio} messages at a socket counted as one request)`);
+    if (v.turned > 0) tell(`      (besides, ${number(v.turned)} request${v.turned > 1 ? 's were' : ' was'} turned away at the front: no right way in, or too many from one caller. They close nothing)`);
+  };
+
+  /** How many matches of 1 v 1 still fit today, in plain words. */
+  const fitLine = (row) => {
+    const [share, messages] = counts();
+    const whole = Object.fromEntries(Object.entries(ALLOWANCE).map(([u, v]) => [u, v * share / 100]));
+    const v = row?.day === today() ? JSON.parse(row.v) : null;
+    const n = v?.over ? 0 : v ? stillFit(usedOf(useOf(row).n, v.ratio), v.share, v.ratio, 2) : stillFit(usedOf(nothing(), 1), whole, messages, 2);
+    tell(`   TODAY: ${n === 0 ? 'no match of 1 v 1 fits any more' : `${number(n)} more match${n > 1 ? 'es' : ''} of 1 v 1 fit${n > 1 ? '' : 's'}, when nothing else is played`} (until 00:00 UTC, 05:30 in India)`);
+  };
+
+  const told = (json, words = {}) => Object.entries(JSON.parse(json ?? '{}')).map(([k, n]) => `${number(n)} ${words[k] ?? k}`).join(', ') || 'none';
+  const ordersOf = async (x) => (x.db?.mine && x.db.tables.includes('pay_orders') ? (await ask(SQL.orders))[0]?.orders : null);
+  /** What the robot operator of a world with money for a test did, and what waits for it. */
+  const robotLines = async (x) => {
+    if (!['world_kit', 'cups', 'withdrawals'].every((t) => x.db.tables.includes(t))) return;
+    const [r] = await ask(SQL.robot);
+    const min = Math.floor((Number(r.now) * 1000 - Number(r.last)) / MINUTE);
+    tell(`   the robot: ${r.last === null ? 'has not worked yet' : `last at work ${min < 1 ? 'within the last minute' : `${number(min)} minute${min > 1 ? 's' : ''} ago`}`} (it works every minute, and rests when nobody was there for ten)`);
+    tell(`   cups: ${told(r.cups, { open: 'open', set: 'about to begin', run: 'under way', done: 'over and not paid yet', paid: 'over and paid', off: 'called off' })}`);
+    tell(`   withdrawals that wait for more than 3 minutes: ${number(r.waiting)}`);
+    tell(`   orders of coins (real rupees): ${told(await ordersOf(x))}`);
   };
 
   // ---- the commands
@@ -697,7 +769,7 @@ export async function run(argv, {
       await commands.up();
     },
     up: async () => {
-      const commit = commitOf(git, o.words[0], tell, d.go);
+      const commit = commitOf(git, o.words[0], tell, d.go, money());
       const fresh = newGate();
       await lay(commit, (x) => {
         if (o['new-gate']) return fresh;
@@ -710,7 +782,7 @@ export async function run(argv, {
     },
     update: async () => {
       if (o['new-gate']) throw new Usage('--new-gate goes with up: update keeps the address');
-      const commit = commitOf(git, o.words[0], tell, d.go);
+      const commit = commitOf(git, o.words[0], tell, d.go, money());
       await lay(commit, (x) => {
         if (!PARTS.some((p) => x.parts[p])) throw nobody();
         if (!x.db || PARTS.some((p) => !x.parts[p])) throw new Stop('the world is not whole (an up was cut off?): up <commit> --go');
@@ -729,14 +801,19 @@ export async function run(argv, {
         good &&= Boolean(it?.mine) && it.run === x.parts.front?.run && open === (p === 'front') && a.previews_enabled === false;
         tell(`   ${nameOf(p).padEnd(18)} ${!it ? 'is not there' : !it.mine ? 'was not made by this tool' : `commit ${it.commit.slice(0, 12)}, since ${it.at} UTC, ${open ? 'has the address' : 'no address of its own'}`}`);
       }
+      if (x.parts.api?.mine) tell(`   the gateway's key ${GATEWAY_KEY}: ${await gateway(x) ? 'is there, and stays there over an update' : `not there (only a world with money for a test wants it). The owner puts it in by hand: ${WHERE}`}`);
       if (!x.db) tell(`   ${DATABASE.padEnd(18)} the database is not there`);
       else if (!x.db.tables.includes('match_results') || !x.db.mine) tell(`   ${DATABASE.padEnd(18)} the database is there, and not as it should be`);
       else {
+        const on = x.db.tables.includes('config') && Number((await ask(SQL.moneyWas))[0]?.n) > 0;
+        if (x.db.tables.includes('config')) tell(on ? '   money: ON FOR A TEST (update <commit> --money off --go takes it back)' : '   money: off');
+        if (on) await robotLines(x);
         const [c] = await ask(SQL.counts);
         tell(`   ${DATABASE.padEnd(18)} the database: ${number(c.accounts)} test accounts, ${number(c.matches)} matches${x.db.size ? `, ${(x.db.size / 1e6).toFixed(1)} MB` : ''}`);
         const [day] = await ask(SQL.days);
         if (day) dayLines(day);
         else tell('   nobody has played yet');
+        fitLine(day);
       }
       tell(good ? 'OK          the world is whole' : 'NOT WHOLE   up <commit> --go makes it so');
       return good;
@@ -748,7 +825,7 @@ export async function run(argv, {
       if (world.url !== `https://${x.host}/${world.gate}`) throw new Stop('the file here is about a world at another address than the one in this account: bring the right one here (--file), or up <commit> --go writes this one\'s into it');
       const row = await rowOf(x);
       if (row && JSON.parse(row.v).over) tell(CLOSED);
-      const yes = await outside(filesOf(o).json, { env, say: tell, look: true });
+      const yes = await outside(filesOf(o).json, { env, say: tell, look: true, money: money() });
       tell(yes ? 'OK          it answers from outside' : 'NOT GOOD    it does not answer from outside');
       return yes;
     },
@@ -787,6 +864,14 @@ export async function run(argv, {
       else if (!d.go) tell('the world and all it keeps: the test accounts, the matches, the keys. An up after it has the same address, as long as the kept file is here');
       const { under } = JSON.parse((await rowOf(x))?.v ?? '{}');
       if (under) tell(`NOTE        ${under > 1 ? `${under} matches are under way: they end with the world, and nobody wins them` : '1 match is under way: it ends with the world, and nobody wins it'}`);
+      const orders = JSON.parse(await ordersOf(x) ?? '{}');
+      if (Object.keys(orders).length) tell(`NOTE        orders of coins for real rupees: ${number(orders.paid ?? 0)} paid, ${number(orders.open ?? 0)} open. All that is known of them here goes with the database`);
+      if (orders.open && !o['even-with-open-orders']) {
+        const why = 'an open one may still be paid, and then nobody could give the coins any more. It ends by itself within a day, while somebody plays here';
+        if (d.go) throw new Stop(`nothing was taken away: ${why}. After that the same command again, or now with --even-with-open-orders`);
+        tell(`NOTE        with --go this stops as long as one is open: ${why} (--even-with-open-orders does it all the same)`);
+      }
+      if (await gateway(x).catch(() => false)) tell(`NOTE        the gateway's key goes with ${nameOf('api')}: after the next up the owner puts it in again (${WHERE})`);
       try {
         if (x.db?.mine) await holds();
         if (d.go && world.gate && x.db?.mine) {
@@ -815,12 +900,15 @@ export async function run(argv, {
   };
 
   return answered('cloudflare.mjs', commands, d, (l) => say(clean(d.veil(l))), async () => {
-    o = wordsOf(argv, ['go', 'new-gate', 'fill'], ['share', 'messages', 'file', 'gun']);
+    o = wordsOf(argv, ['go', 'new-gate', 'fill', 'even-with-open-orders'], ['share', 'messages', 'file', 'gun', 'money']);
     d.go = o.go;
     if (!Object.hasOwn(commands, o.command ?? '')) throw new Usage(o.command ? `what is ${o.command}?` : 'what shall it do?');
     if (o.share !== undefined && !(/^\d{1,2}$/.test(o.share) && Number(o.share) >= 1 && Number(o.share) <= SHARE)) throw new Usage(`--share needs a number from 1 to ${SHARE}`);
     if (o.messages !== undefined && !/^(?:1|20)$/.test(o.messages)) throw new Usage('--messages is 1 or 20');
     if ((o.share ?? o.messages) !== undefined && !['plan', 'up', 'update'].includes(o.command)) throw new Usage('--share and --messages go with up and update');
+    if (o['even-with-open-orders'] && o.command !== 'down') throw new Usage('--even-with-open-orders goes with down');
+    if (o.money !== undefined && !/^(?:test|off)$/.test(o.money)) throw new Usage('--money is test or off');
+    if (o.money !== undefined && !['plan', 'up', 'update'].includes(o.command)) throw new Usage('--money goes with up and update');
     if (o.fill) throw new Usage('--fill is for a machine. Beside this world the scripted players are started on a computer with an open network: node match/load/fill.mjs (CLOUDFLARE.txt, TWO PHONES AND SIX SCRIPTED PLAYERS)');
     if (wrongExtras(o)) throw new Usage(wrongExtras(o));
     world = kept();

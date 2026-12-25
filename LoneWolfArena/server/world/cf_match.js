@@ -19,7 +19,9 @@ export default {
   async fetch(req, env) {
     const name = ROOM.exec(new URL(req.url).pathname)?.[1];
     if (!name || await roomOf(env, name) !== null) return match.fetch(req, env);
-    return unpacked(req, kicked(KICK.ROOM_CLOSED));
+    const away = unpacked(req, kicked(KICK.ROOM_CLOSED));
+    away.headers.set('x-world-away', '1');                   // (so the front counts him with those it turned away)
+    return away;
   },
 };
 

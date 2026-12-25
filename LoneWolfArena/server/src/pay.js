@@ -113,12 +113,22 @@ async function fetchWithin(url, init, wait, read) {
   }
 }
 
+// The company's key as it is used: without the blank or the line end that a paste into the dashboard can leave.
+const keyOf = (env) => String(env.TRANZUPI_KEY ?? '').trim();
+
 function gateway(env, path, fields, wait) {
-  const body = new URLSearchParams({ user_token: env.TRANZUPI_KEY || '', ...fields });
+  const body = new URLSearchParams({ user_token: keyOf(env), ...fields });
   return fetchWithin(PAY_BASE + path, { method: 'POST', body, headers: { accept: 'application/json' } }, wait, (r) => r.json());
 }
 
 const clip = (v, n = 40) => (typeof v === 'string' || typeof v === 'number' ? String(v).replace(/[^\x20-\x7e]/g, '').slice(0, n) : '');
+// What TranzUPI said when it made no order, for the log: its status and its words, short, and never the key.
+function refusal(env, j) {
+  if (j === null) return 'no answer';
+  const words = [j?.message, j?.msg, j?.error].find((v) => typeof v === 'string' && v !== '') ?? '';
+  const key = keyOf(env);
+  return `status ${clip(String(j?.status), 20)}, "${clip(key ? words.replaceAll(key, '(the key)') : words, 120)}"`;
+}
 const paise = (v) => Math.round(Number(v) * 100);
 const inrOf = (p) => `${Math.floor(p / 100)}.${String(p % 100).padStart(2, '0')}`;
 
@@ -167,7 +177,7 @@ const spendErr = (limit) =>
 export async function buy(cx) {
   const b = parseJson(cx.raw);
   const acct = await authenticate(cx);
-  if (!cx.env.TRANZUPI_KEY) throw new HttpError(501, 'soon');
+  if (!keyOf(cx.env)) throw new HttpError(501, 'soon');
   const pack = (await cfgOf(cx)).packs.find((p) => p.id === b.pack);
   if (!pack) throw bad();
   const db = cx.env.DB;
@@ -194,7 +204,11 @@ export async function buy(cx) {
     BUY_WAIT
   );
   const url = String(j?.result?.payment_url || '');
-  if (j?.status !== true || !url.startsWith(PAY_BASE + '/pay/')) throw new HttpError(502, 'pay');
+  if (j?.status !== true || !url.startsWith(PAY_BASE + '/pay/')) {
+    // (a wrong key and a used-up plan come this way too, and the player reads the same words for all of them)
+    console.warn(`wa-api pay: ${oid}: TranzUPI made no order: ${refusal(cx.env, j)}`);
+    throw new HttpError(502, 'pay');
+  }
   // the QR and its life, from the hosted payment page, in what is left of BUY_WAIT
   const html = (await fetchWithin(url, {}, until - Date.now(), (r) => r.text())) || '';
   const qr = /id="qr-image"\s+src="data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)"/.exec(html)?.[1] || '';
@@ -556,9 +570,9 @@ export async function webhook(req, env, now) {
   }
   if (!f) return refused(400, 'bad', `a body that is not a form, JSON or multipart (${clip(type, 60)})`);
   const sig = req.headers.get('x-tranzupi-signature');
-  if (sig && env.TRANZUPI_KEY) {
+  if (sig && keyOf(env)) {
     const pairs = [...f.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([k, v]) => `${k}=${v}`);
-    const key = await crypto.subtle.importKey('raw', utf8(env.TRANZUPI_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const key = await crypto.subtle.importKey('raw', utf8(keyOf(env)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     const want = toHex(await crypto.subtle.sign('HMAC', key, utf8(pairs.join('&'))));
     if (!same(want, sig.trim().toLowerCase())) return refused(401, 'bad signature', 'a signature that does not match');
   }
@@ -642,7 +656,7 @@ const GIVE_UP = 'UPDATE pay_orders SET misses = misses + 1, next_check = 0, clos
 
 export async function sweepOrders(env, now) {
   const out = { asked: 0, paid: 0, closed: 0, missed: 0 };
-  if (!env.TRANZUPI_KEY) return out;
+  if (!keyOf(env)) return out;
   const db = env.DB;
   const due = await db.prepare(DUE_SQL).bind(now, ORDER_SWEEP_N, ORDERS_WATCHED_FROM).all();
   const end = Date.now() + ORDER_SWEEP_MS;
@@ -807,11 +821,12 @@ const text = (status, s) => new Response(s, { status, headers: { 'content-type':
 //   cancel whether this player may cancel it now; an answered one has no until and no cancel)
 //   order: {oid, inr, coins, pack, utr, created, state, reason} (an order closed at once, whose QR was
 //   never shown, is not listed)
-const TX_SQL = `SELECT l.at, l.kind, l.d, l.pd, l.w, l.ref, l.note, c.name AS cname, c.outcome AS cout, c.tid AS ctid, c.started AS cstart, c.ended AS cend,
+// (cups: whether this database has the cups' tables, migration 0026. A cup's fee, refund and prize rows have its id in ref)
+const txSql = (cups) => `SELECT l.at, l.kind, l.d, l.pd, l.w, l.ref, l.note, ${cups ? 'COALESCE(c.name, k.name)' : 'c.name'} AS cname, c.outcome AS cout, c.tid AS ctid, c.started AS cstart, c.ended AS cend,
     o.oid, o.inr, o.utr, o.state, o.pack, w.upi, w.state AS wstate, w.note AS wnote, w.by AS wby, w.pid AS wpid,
     w.created AS wcreated, w.claimed_at AS wclaimed, w.auto_return AS wauto, w.bounced_at AS wbounced
   FROM ledger l
-  LEFT JOIN challenges c ON l.kind IN ('fee', 'refund', 'prize') AND c.tid = l.ref
+  LEFT JOIN challenges c ON l.kind IN ('fee', 'refund', 'prize') AND c.tid = l.ref${cups ? "\n  LEFT JOIN cups k ON l.kind IN ('fee', 'refund', 'prize') AND k.cid = l.ref" : ''}
   LEFT JOIN pay_orders o ON l.kind = 'buy' AND o.oid = l.ref
   LEFT JOIN withdrawals w ON l.kind IN ('withdraw', 'withdraw_back') AND w.wid = l.ref
   WHERE l.pid = ?1 ORDER BY l.n DESC LIMIT 50`;
@@ -847,7 +862,7 @@ const told = (prefix, note) => (note ? `${prefix}: ${note}` : prefix);
 // note ("Withdrawal not paid within 3 days: diamonds returned"). The owner's REJECT and DELETE read
 // "Withdrawal rejected: <reason>" as before. A paid request whose payment the bank returned (the
 // admin panel's BOUNCED, MONEY_AUTO W5: r.wbounced > 0) reads "(returned by bank)" and
-// "Withdrawal returned by the bank: diamonds returned". (r.wby, r.wbounced: TX_SQL's; a row
+// "Withdrawal returned by the bank: diamonds returned". (r.wby, r.wbounced: txSql's; a row
 // without them reads as before.)
 const RETURNED = { SERVER: 'not paid', PLAYER: 'cancelled' };
 const bounced = (r) => r.wstate === 'rejected' && r.wbounced > 0;
@@ -874,8 +889,8 @@ function refundWhy(r) {
   return 'you left';
 }
 
-// A ledger row's reason as the player reads it (r: a TX_SQL row: kind, d, w, note and the joined
-// challenge / order / withdrawal). One entry per kind; a kind not listed reads as an admin's.
+// A ledger row's reason as the player reads it (r: a row of txSql: kind, d, w, note and the joined
+// challenge or cup / order / withdrawal). One entry per kind; a kind not listed reads as an admin's.
 // note is plain text (an admin's reason, a player's name): the game shows it as text, never markup.
 const REASONS = {
   start: () => 'Welcome coins',
@@ -907,7 +922,11 @@ export const reasonOf = (r) => (Object.hasOwn(REASONS, r.kind) ? REASONS[r.kind]
 export async function tx(cx) {
   const acct = await authenticate(cx);
   const db = cx.env.DB;
-  const [l, o] = await db.batch([db.prepare(TX_SQL).bind(acct.id), db.prepare(ORDERS_SQL).bind(acct.id)]);
+  const read = (cups) => db.batch([db.prepare(txSql(cups)).bind(acct.id), db.prepare(ORDERS_SQL).bind(acct.id)]);
+  const [l, o] = await read(true).catch((e) => {
+    if (!/no such table: cups/.test(e?.message ?? '')) throw e;
+    return read(false);
+  });
   const rows = l.results.map((r) => ({
     at: r.at, kind: r.kind, d: r.d, pd: r.pd, w: r.w, ref: r.ref, reason: reasonOf(r),
     withdrawal:

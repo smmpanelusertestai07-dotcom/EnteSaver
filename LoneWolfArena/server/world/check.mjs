@@ -3,6 +3,7 @@
 //
 //   node world/check.mjs <file with the world's address> [--wait <s>] [--seconds <s>] [--matches <n>]
 //                        [--inside http://<name>:<port>] [--http <port>] [--procs <n>] [--look]
+//                        [--money test]
 //
 // The file holds https://<host>/<gate> on its first line (or is the world.json of vps.mjs). The
 // address never stands in the command, and neither the host nor the gate is ever printed.
@@ -11,6 +12,10 @@
 //               and HTTP/2; no certificate for another name; port 80 answers nothing else either
 //   accounts    two new test accounts (keys made here, kept in memory) say hello
 //   money       buying, withdrawing, gifts and paid rooms are off, and so is the test mode
+//               --money test (CLOUDFLARE.txt, WITH MONEY FOR A TEST): all of it is ON, the test mode and the cups
+//               too, and it is played: both have test coins, a paid room by its code is made, joined and left
+//               again, a cup with an entry and a free one take a sign-up and give it back, every coin comes
+//               back. Nothing is bought there and no withdrawal is asked for
 //   relay       both sign in; a line from one reaches the other; a wrong signature does not get in
 //   match       a custom 1 v 1 (never the quick queue: a tester may be waiting in it), both sockets
 //               joined, inputs sent and snapshots read for --seconds (12), the round trip and the
@@ -449,10 +454,10 @@ const lineOf = (p) => `      process ${p.n}: ${p.rooms} room${p.rooms === 1 ? ''
 
 /**
  * The whole check of the world at w (addressOf). say(line); options: wait, seconds, matches, inside,
- * httpPort, procs, look; patience: for so many ms it is waited for processes that take no new room at the
+ * httpPort, procs, look, money (a world with money for a test); patience: for so many ms it is waited for processes that take no new room at the
  * moment. Resolves to {ok, failed, left, trip, tick, ...}.
  */
-export async function check(w, { say = console.log, wait = 0, seconds = 12, matches, inside = '', httpPort = 80, proxied = false, procs = 0, look = false, patience = 60000 } = {}) {
+export async function check(w, { say = console.log, wait = 0, seconds = 12, matches, inside = '', httpPort = 80, proxied = false, procs = 0, look = false, patience = 60000, money = false } = {}) {
   w = { ...w, proxied };
   const out = { ok: false, failed: [], left: [], trip: null, tick: null };
   // (whatever an error says: never the host, the gate, an address)
@@ -557,7 +562,11 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
 
   // ---- money and accounts
   const f = st.cfg?.features ?? {};
-  step('money is off, and so is the test mode', st.test_mode === false && ['buy', 'withdraw', 'gift', 'paid'].every((k) => f[k] === false), `features ${Object.keys(f).filter((k) => f[k]).join(', ') || 'none'} on`);
+  if (money) {
+    for (const end = Date.now() + STALE_MS; notOn(st).length && Date.now() < end; await sleep(3000)) st = await get(`${w.url}/v1/status`).catch(() => st);
+    const off = notOn(st);
+    step('money is ON for a test: buying, withdrawing, gifts, paid rooms, the cups, and the test mode', off.length === 0, off.length ? `not there: ${off.join(', ')}` : 'packs of 10 real rupees at most, and the lobby says so');
+  } else step('money is off, and so is the test mode', st.test_mode === false && ['buy', 'withdraw', 'gift', 'paid'].every((k) => f[k] === false), `features ${Object.keys(f).filter((k) => f[k]).join(', ') || 'none'} on`);
   // ---- the processes of the match server, when it has several
   const count = has ? has.procs.filter(lasting).length : 1;
   const not = dead.map((p) => `process ${p.n} does not run${p.deaths > 0 ? `: it ended ${p.deaths} time${p.deaths === 1 ? '' : 's'} so far` : ''}`).join('; ');
@@ -586,7 +595,8 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
   });
   if (pairs.length === 0) return out;
   const [A, B] = pairs[0];
-  await ways('buying, withdrawing, a gift and a paid room are refused', async () => {
+  if (money) await playMoney(A, B, { ways, step, show, say });
+  else await ways('buying, withdrawing, a gift and a paid room are refused', async () => {
     const r = [];
     for (const [path, what] of [['/v1/buy', 'buy'], ['/v1/withdraw', 'withdraw'], ['/v1/gift', 'gift'], ['/v1/t/create', 'paid']]) {
       const x = await A.call('POST', path, {});
@@ -610,6 +620,9 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
       const mine = await b.subscribe(`${ROOT}/u/${B.id}`);
       const his = await a.subscribe(`${ROOT}/u/${B.id}`);
       step('the relay: each may hear its own line only', mine?.body[2] === 0 && his?.body[2] === 0x80);
+      let all = await b.subscribe(`${ROOT}/r/+`);
+      for (const end = Date.now() + STALE_MS; all?.body[2] === 0 && Date.now() < end; all = await b.subscribe(`${ROOT}/r/+`)) await sleep(3000);
+      step('the relay: nobody may hear every room at once', all?.body[2] === 0x80);
       const text = `check ${randomBytes(8).toString('hex')}`;
       const t = performance.now();
       a.publish(`${ROOT}/u/${B.id}`, text);
@@ -725,6 +738,80 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
   return out;
 }
 
+// ------------------------------------------------------------ a world with money for a test
+
+const MONEY_PARTS = ['buy', 'withdraw', 'gift', 'paid'];
+const STALE_MS = 45000;                            // a setting that was just changed is known everywhere after 30 s
+const ENTRY = 10;                                  // the entry of the cups with one (cf_operator.js)
+
+/** What is not on in the status of a world with money for a test ([]: all of it is). */
+export function notOn(st) {
+  const cfg = st?.cfg ?? {};
+  const packs = Array.isArray(cfg.packs) ? cfg.packs : [];
+  return [
+    ...MONEY_PARTS.filter((k) => cfg.features?.[k] !== true), ...(cfg.cups === true ? [] : ['cups']), ...(cfg.notes === true ? [] : ['the INBOX']), ...(st?.test_mode === true ? [] : ['the test mode']),
+    // (what is bought there costs real rupees: nothing above ten of them, and the text on the lobby says so)
+    ...(packs.length && packs.every((p) => Number(p.inr) > 0 && Number(p.inr) <= 10) ? [] : ['packs of 10 rupees at most']),
+    ...(/REAL MONEY/.test(cfg.notice ?? '') ? [] : ['the notice that buying takes real money']),
+  ];
+}
+
+/** Money as two new players use it: every coin that goes comes back. The rest: as in check(). */
+async function playMoney(A, B, { ways, step, show, say }) {
+  const need = (r, what) => {
+    if (!r.ok) throw new Error(`${what}: ${show(r)}`);
+    return r;
+  };
+  const coins = async (p) => need(await p.call('GET', '/v1/me'), 'GET /v1/me').coins;
+  await ways('both have test coins', async () => {
+    const c = [await coins(A), await coins(B)];
+    step('both have test coins', c.every((n) => n >= ENTRY), c.join(' and '));
+  });
+  await ways('buying, withdrawing and gifts are open', async () => {
+    // (each is asked for something that is not on offer: nothing begins, and the answer is not "off")
+    const r = [await A.call('POST', '/v1/buy', { pack: 'none' }), await A.call('POST', '/v1/withdraw', {}), await A.call('GET', '/v1/gift/limits')];
+    const key = r[0].status !== 501;
+    step('buying, withdrawing and gifts are open', (r[0].status === 400 || !key) && r[1].status === 400 && r[2].ok === true, r.map((x) => show(x) || 'yes').join(', '));
+    say(key ? '      a key of the gateway is there; only a real purchase shows whether it is right (1 rupee is enough)' : '      NOTE: the gateway\'s key is not there yet, and buying answers "soon" (CLOUDFLARE.txt, WITH MONEY FOR A TEST)');
+  });
+  await ways('the INBOX is there', async () => {
+    const { inbox } = need(await A.call('GET', '/v1/lobby'), 'GET /v1/lobby');
+    step('the INBOX is there', Number.isInteger(inbox?.unread), inbox ? `${inbox.unread} unread` : 'the lobby\'s answer has none');
+  });
+  const room = 'a paid room by its code: made, joined, left, and every coin back';
+  await ways(room, async () => {
+    const before = [await coins(A), await coins(B)];
+    const code = String(100000 + randomBytes(4).readUInt32LE() % 900000);
+    const { tid } = need(await A.call('POST', '/v1/t/create', { code, name: 'CHECK', size: 1, fee: 5, public: false, app: 'unity' }), 'make it');
+    try {
+      const { list } = need(await B.call('GET', `/v1/t/open?code=${code}`), 'look for its code');
+      const there = list.some((t) => t.tid === tid);
+      const paid = need(await B.call('POST', `/v1/t/${tid}/join`, { app: 'unity' }), 'join it').coins;
+      const back = need(await B.call('POST', `/v1/t/${tid}/leave`), 'leave it').coins;
+      const end = need(await A.call('POST', `/v1/t/${tid}/cancel`), 'close it').coins;
+      step(room, there && paid === before[1] - 5 && back === before[1] && end === before[0], `${before[1]} -> ${paid} -> ${back} coins`);
+    } catch (e) {
+      await A.call('POST', `/v1/t/${tid}/cancel`).catch(() => {});
+      throw e;
+    }
+  });
+  await ways('the next cups are on the list, free ones and ones with an entry', async () => {
+    const { list, now } = need(await A.call('GET', '/v1/cups'), 'GET /v1/cups');
+    const next = list.filter((c) => c.start > (now ?? Date.now()) && ['sign', 'check', 'set'].includes(c.phase));
+    const of = (entry) => next.findLast((c) => c.entry === entry);
+    if (!step('the next cups are on the list, free ones and ones with an entry', Boolean(of(0) && of(ENTRY)), `${next.length} to come`)) return;
+    for (const [p, c, what] of [[A, of(ENTRY), 'a cup with an entry: signed up, left, and every coin back'], [B, of(0), 'a free cup: signed up and left']]) {
+      await ways(what, async () => {
+        const before = await coins(p);
+        const mine = async (r, how) => [need(r, how).me?.st, await coins(p)];
+        const into = await mine(await p.call('POST', `/v1/cup/${c.cid}/join`), 'sign up');
+        const out = await mine(await p.call('POST', `/v1/cup/${c.cid}/leave`), 'leave');
+        step(what, into.join() === `in,${before - c.entry}` && out.join() === `left,${before}`, `${before} -> ${into[1]} -> ${out[1]} coins`);
+      });
+    }
+  });
+}
+
 // ------------------------------------------------------------ the command
 
 async function main() {
@@ -732,7 +819,7 @@ async function main() {
   const o = {};
   let file = '';
   const usage = (why) => {
-    console.log(`${why}\nusage: node world/check.mjs <file with the world's address> [--wait <s>] [--seconds <s>] [--matches <n>] [--inside <address>] [--http <port>] [--procs <n>] [--look]`);
+    console.log(`${why}\nusage: node world/check.mjs <file with the world's address> [--wait <s>] [--seconds <s>] [--matches <n>] [--inside <address>] [--http <port>] [--procs <n>] [--look] [--money test]`);
     process.exit(2);
   };
   for (let i = 0; i < args.length; i++) {
@@ -741,6 +828,7 @@ async function main() {
       o[n] = Number(args[++i]);
       if (!Number.isInteger(o[n]) || o[n] < 0 || o[n] > 65535) usage(`${args[i - 1]} needs a whole number`);
     } else if (args[i] === '--look') o.look = true;
+    else if (args[i] === '--money') o.money = args[++i] === 'test' || usage('--money is test (without the word: money is off)');
     else if (args[i] === '--inside') o.inside = args[++i] ?? usage('--inside needs an address');
     else if (args[i].startsWith('--') || file) usage(`what is ${args[i].startsWith('--') ? args[i] : 'the second file'}?`);
     else file = args[i];

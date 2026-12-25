@@ -605,8 +605,8 @@ test('RESTORE COINS in the middle of a cup: the entry comes back, and a prize go
     assert.equal((await post(w.env, to, '/v1/recover', { code })).status, 200);
   };
   const open = (o) => w.make({ entry: 10, least: 2, most: 4, start: Date.now() + 10 * MIN, ...o });
-  // (the same player with both his accounts: each entry comes back)
-  const cid = open();
+  // (the same player with both his accounts: each entry comes back. Before the check-in, that is: cup_moves.test.mjs)
+  const cid = open({ start: Date.now() + 60 * MIN });
   await w.join(cid, a, b, a2);
   await move(a, a2);
   assert.deepEqual(wallet(w.env, a2), { coins: 20, win_coins: 20, deposit: 0 });
@@ -617,7 +617,7 @@ test('RESTORE COINS in the middle of a cup: the entry comes back, and a prize go
   assert.equal(wallet(w.env, a3).win_coins, 28);
   assert.deepEqual(q(w.env, "SELECT d, w, bal FROM ledger WHERE pid = ? AND kind = 'refund' ORDER BY n", a3.id).map((x) => [x.d, x.w, x.bal]), [[10, 4, 30], [10, 4, 40]]);
   w.sound();
-  // the winner restores his coins on another phone before the last match is reported
+  // the winner restores his coins on another phone before the prizes are paid
   const two = open();
   await w.join(two, b, c);
   clock.set(w.cup(two).start);
@@ -626,8 +626,9 @@ test('RESTORE COINS in the middle of a cup: the entry comes back, and a prize go
   await w.door(b, g.gid);
   await w.door(c, g.gid);
   const [d] = await players(w.env, 1);
-  await move(b, d);
   await w.report(g.gid, { win: g.a === b.id ? 0 : 1 });
+  assert.equal(w.cup(two).state, 'done');
+  await move(b, d);
   await w.pay(two);
   assert.equal(w.cup(two).state, 'paid');
   assert.deepEqual([wallet(w.env, b).coins, wallet(w.env, d)], [0, { coins: 28, win_coins: 28, deposit: 0 }]);

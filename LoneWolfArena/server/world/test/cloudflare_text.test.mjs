@@ -4,7 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { DAILY_COINS, START_COINS } from '../../src/config.js';
+import { GATEWAY_KEY, MONEY_TEST_SETTINGS } from '../cf_build.mjs';
+import { CALLS_A_MINUTE } from '../cf_count.js';
 import { ALLOWANCE, SHARE, SIZES, matchCost, usedOf } from '../cf_day.js';
+import { ROBOT } from '../cf_operator.js';
 import { ROOM, callsOf, free, hold, run } from '../cloudflare.mjs';
 import { SERVER } from '../world.mjs';
 
@@ -38,6 +42,26 @@ test('the limits an account has, and how long a run is waited for', () => {
   assert.ok(free('0'.repeat(16)).includes("k = 'run'"));
 });
 
+test('money for a test: the numbers of the text are those of the settings, and its words those of the robot', () => {
+  const flat = text.replace(/\s+/g, ' ');
+  const s = MONEY_TEST_SETTINGS;
+  for (const words of [
+    `Test coins: ${START_COINS} for every new account and ${DAILY_COINS} a day, and ${START_COINS} once`, `Paid rooms by code from ${Math.min(...s.fees)} coins`, `Withdrawals, from ${Math.min(...s.withdraw_amounts)} diamonds`,
+    `one for ${ROBOT.least} to ${ROBOT.most} players begins, one free, the next with an entry of ${ROBOT.entry} coins`, ROBOT.note, GATEWAY_KEY,
+  ]) assert.ok(flat.includes(words), words);
+  assert.deepEqual([ROBOT.apart, ROBOT.first, ROBOT.ahead, ROBOT.waits], [600000, 600000, 3, 60000]);
+  assert.ok(flat.includes(`has not begun ${ROBOT.gone / 60000} minutes after its start`));
+  assert.ok(flat.includes(`One caller has ${CALLS_A_MINUTE} requests a minute and gets 429`));
+  // (the lines of the check that the text names are those it says)
+  const [, named] = /Those about money: (.*?)\. In all of them/.exec(flat);
+  const check = read('check.mjs');
+  const quoted = [...named.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(quoted.length, 8);
+  for (const words of quoted) assert.ok(check.includes(`'${words}`), words);
+  assert.ok(readFileSync(join(SERVER, 'src/pay.js'), 'utf8').includes('TranzUPI made no order'));
+  assert.deepEqual(s.packs.map((p) => `${p.coins} for ${Number(p.inr)}`), ['1 for 1', '10 for 10']);
+});
+
 test('every command the text shows is one of the tool\'s, and every one of the tool\'s is shown, in the README too', async () => {
   const said = [];
   assert.equal(await run([], { say: (l) => said.push(l) }), 2);
@@ -46,7 +70,7 @@ test('every command the text shows is one of the tool\'s, and every one of the t
   const readme = read('README.txt');
   const [, part] = /node world\/cloudflare\.mjs (usage[^.]*)\./.exec(readme);
   assert.deepEqual(part.split('|').map((s) => s.trim().split(' ')[0]).sort(), [...all].sort());
-  for (const f of ['cloudflare.mjs', 'CLOUDFLARE.txt', 'cf_front.js', 'cf_api.js', 'cf_relay.js', 'cf_match.js', 'cf_day.js', 'cf_count.js', 'cf_build.mjs', 'cf_edge.mjs']) assert.ok(readme.includes(f), f);
+  for (const f of ['cloudflare.mjs', 'CLOUDFLARE.txt', 'cf_front.js', 'cf_api.js', 'cf_relay.js', 'cf_match.js', 'cf_day.js', 'cf_count.js', 'cf_build.mjs', 'cf_edge.mjs', 'cf_operator.js']) assert.ok(readme.includes(f), f);
   assert.ok(callsOf({ account: '0'.repeat(32) }).length > 5);
 });
 

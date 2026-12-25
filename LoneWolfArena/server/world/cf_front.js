@@ -7,11 +7,12 @@
 //   anything else                      404 with an empty body, the same for all
 //
 // The other three have no address: they are reached through the service bindings API, RELAY and MATCH
-// only. GATE is a secret of this Worker. It is also where the world's day is kept shut (cf_day.js): every
-// request is counted here, and once the world has had its part of the day each right way in gets 503 with
+// only. GATE is a secret of this Worker. One caller has a bound number of requests a minute, and gets 429 for
+// the rest of it. It is also where the world's day is kept shut (cf_day.js): every request with a right way in
+// is counted here, and once the world has had its part of the day each of them gets 503 with
 // a plain word until the next one. That word holds "error code: 1027", Cloudflare's own number for a day
 // that is used up, which the game reads as "SERVERS BUSY UNTIL 05:30 IST" (Unity: ServerApi.cs, daycap).
-import { rowsOf } from './cf_count.js';
+import { Callers, rowsOf } from './cf_count.js';
 import { dayOf, nothing } from './cf_day.js';
 
 export default {
@@ -33,14 +34,19 @@ const DROPPED = /^(?:forwarded|via|x-real-ip|true-client-ip|cf-connecting-ip(?:v
 
 async function front(req, env, ctx) {
   const side = sideOf(env);
-  side.count({ requests: 1 });
-  const way = wayOf(req, env.GATE);
+  const ip = req.headers.get('cf-connecting-ip');           // (always there at Cloudflare: Cloudflare writes it)
+  const slow = ip !== null && side.callers.tooMany(ip);
+  const way = slow ? null : wayOf(req, env.GATE);
   if (!way) {
-    side.later(ctx);
-    return none(404);
+    // (in a sum of its own that closes nothing: else anybody could close the world for everybody. It would not keep
+    // one such request away either. It is told with the others only, or it would cost the day a request itself)
+    side.count({ turned: 1 });
+    return slow ? tooMany() : none(404);
   }
+  const room = way.to === 'MATCH';
+  if (!room) side.count({ requests: 1 });
   const day = await side.verdict(ctx);
-  if (!(way.to === 'MATCH' ? day.rooms : day.open)) return closed(day);
+  if (!(room ? day.rooms : day.open)) return closed(day);
   let body = null;
   if (req.method === 'POST') {
     body = await readAtMost(req, BODY_MAX);
@@ -49,7 +55,6 @@ async function front(req, env, ctx) {
   const headers = new Headers();
   for (const [k, v] of req.headers) if (!DROPPED.test(k)) headers.append(k, v);
   // (twice: whether the platform hands CF-Connecting-IP on from Worker to Worker as it is given, its pages do not say)
-  const ip = req.headers.get('cf-connecting-ip');
   for (const k of ip ? ['cf-connecting-ip', 'x-world-ip'] : []) headers.set(k, ip);
   const to = new URL(req.url);
   to.pathname = way.path;
@@ -59,6 +64,8 @@ async function front(req, env, ctx) {
   } catch {
     return none(502);
   }
+  // (a room's address has no gate: who has no seat in it is sent away by the match host, and is one of those as well)
+  if (room) side.count(res.status === 101 && !res.headers.has('x-world-away') ? { requests: 1 } : { turned: 1 });
   if (way.to !== 'API') return res;
   side.count(rowsOf(res));
   const out = new Headers(res.headers);
@@ -109,6 +116,11 @@ const closed = (day) => new Response(day.lost ? LOST : OVER, {
   status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'retry-after': String(Math.max(1, Math.ceil(day.ms / 1000))) },
 });
 
+/** Too many requests of one caller in this minute, in the words wa-api has for it. */
+const tooMany = () => new Response(JSON.stringify({ ok: false, err: 'slow', now: Date.now() }), {
+  status: 429, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'retry-after': String(60 - Math.floor(Date.now() / 1000) % 60) },
+});
+
 // ------------------------------------------------------------ this isolate's side of the day
 
 const SHUT = { open: false, rooms: false, most: 0, ms: AGAIN_MS, lost: true };
@@ -118,11 +130,14 @@ function sideOf(env) {
   return sides.get(env);
 }
 
+/** What the front counts: turned are the requests it sent away itself, for want of a right way in or because they were too many. */
+const zero = () => ({ ...nothing(), turned: 0 });
 /** What this isolate counted and has not told yet, and what the day said last. */
 class Side {
   constructor(env) {
     this.env = env;
-    this.n = nothing();
+    this.callers = new Callers();
+    this.n = zero();
     this.said = null;
     this.until = 0;                        // the verdict may be used until then
     this.next = 0;                         // somebody tells the day until then
@@ -136,8 +151,8 @@ class Side {
   async tell() {
     // (what still came while the day was over belongs to that day: the new one begins with this request)
     const ended = this.said && !this.said.rooms && !this.said.lost;
-    const n = ended ? { ...nothing(), requests: 1 } : this.n;
-    this.n = nothing();
+    const n = ended ? { ...zero(), requests: 1 } : this.n;
+    this.n = zero();
     try {
       this.said = await dayOf(this.env).add(n);
       this.until = Date.now() + this.said.ms;
