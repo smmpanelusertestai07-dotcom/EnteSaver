@@ -38,6 +38,7 @@ namespace WolfArena.Net.Protocol.Match
         public const byte Kick = 0x87;      // 2: the reason; the room then closes with code 4000 + reason
         public const byte Error = 0x88;     // 3: not fatal (NOT_NOW, BAD_PICK) and the type it is about
         public const byte Result = 0x89;    // 8 + 8 x count: the end of the match; the socket closes 10 s later
+        public const byte Shop = 0x8c;      // 7 + 11 x men: a room with a counter alone (GUN COUNTER): your own team's
     }
 
     /// INPUT's buttons: one tick's u16. Bits 10-15 are 0 (a phone that sets one sends an impossible value).
@@ -302,6 +303,7 @@ namespace WolfArena.Net.Protocol.Match
         Pick = 0,
         Fixed = 1,
         Random = 2,
+        Counter = 3,            // guns and armour are bought before every round (GUN COUNTER: SHOP 0x8c)
     }
 
     /// Protocol v1's numbers: versions, sizes, rates, limits and the close codes.
@@ -426,8 +428,8 @@ namespace WolfArena.Net.Protocol.Match
         /// A type the phone sends (0x01 .. 0x07); anything else from a phone is UNKNOWN_TYPE to the room.
         public static bool IsClientType(byte type) => type >= ClientMsg.Hello && type <= ClientMsg.Leave;
 
-        /// A type the room sends (0x81 .. 0x89); anything else from the room is UNKNOWN_TYPE to the phone.
-        public static bool IsRoomType(byte type) => type >= RoomMsg.Welcome && type <= RoomMsg.Result;
+        /// A type the room sends (0x81 .. 0x89, SHOP 0x8c); anything else from the room is UNKNOWN_TYPE to the phone.
+        public static bool IsRoomType(byte type) => (type >= RoomMsg.Welcome && type <= RoomMsg.Result) || type == RoomMsg.Shop;
 
         // ------------------------------------------------------------------------------------- limits
 

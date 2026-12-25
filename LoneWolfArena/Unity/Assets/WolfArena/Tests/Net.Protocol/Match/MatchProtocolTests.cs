@@ -113,7 +113,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 ("PONG", ClientMsg.Pong), ("PICK", ClientMsg.Pick), ("READY", ClientMsg.Ready), ("LEAVE", ClientMsg.Leave));
             SameCodes("server_types", ("WELCOME", RoomMsg.Welcome), ("SNAPSHOT", RoomMsg.Snapshot), ("ROSTER", RoomMsg.Roster),
                 ("PING", RoomMsg.Ping), ("PONG", RoomMsg.Pong), ("ROUND", RoomMsg.Round), ("KICK", RoomMsg.Kick),
-                ("ERROR", RoomMsg.Error), ("RESULT", RoomMsg.Result));
+                ("ERROR", RoomMsg.Error), ("RESULT", RoomMsg.Result), ("SHOP", RoomMsg.Shop));
             SameCodes("buttons", ("FIRE", MatchButtons.Fire), ("ADS", MatchButtons.Ads), ("JUMP", MatchButtons.Jump),
                 ("SPRINT", MatchButtons.Sprint), ("RELOAD", MatchButtons.Reload), ("HEAL", MatchButtons.Heal),
                 ("THROW", MatchButtons.Throw), ("WALL", MatchButtons.Wall), ("REVIVE", MatchButtons.Revive),
@@ -266,6 +266,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     return b.Length > 11 ? MatchProtocol.RoundBytes(b[11]) : -1;
                 case RoomMsg.Result:
                     return b.Length > 7 ? MatchProtocol.ResultBytes(b[7]) : -1;
+                case RoomMsg.Shop:
+                    return b.Length > 6 ? MatchShop.Bytes(b[6]) : -1;
             }
             throw new InvalidOperationException("type 0x" + type.ToString("x2", CultureInfo.InvariantCulture) + " has no size rule");
         }

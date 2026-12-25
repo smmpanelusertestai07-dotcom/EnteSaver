@@ -172,6 +172,13 @@ namespace WolfArena.Core.Rules.Shop
             }
         }
 
+        /// An online match's counter: the room has told how it stands (the men's numbers are the room's, set by who read them).
+        public void Told(bool full)
+        {
+            Open = true;
+            Full = full;
+        }
+
         /// The fight begins: nothing is bought or given back any more.
         public void Close()
         {

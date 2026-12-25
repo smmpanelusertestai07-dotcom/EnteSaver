@@ -293,6 +293,9 @@ namespace WolfArena.Net.Protocol.Match
         /// RESULT 0x89.
         public readonly MatchResult Result = new MatchResult();
 
+        /// SHOP 0x8c.
+        public readonly MatchShop Shop = new MatchShop();
+
         /// Back to nothing decoded.
         public void Clear()
         {
@@ -307,6 +310,7 @@ namespace WolfArena.Net.Protocol.Match
             Code = 0;
             About = 0;
             Result.Clear();
+            Shop.Clear();
         }
     }
 }

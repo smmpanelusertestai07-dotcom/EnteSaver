@@ -16,7 +16,7 @@ import * as C from './combat.js';
 import { MASK_SIGHT } from './world.js';
 import {
   PROTO, C as CT, S, BTN, BTN_PRESSES, BTN_KNOWN, KICK, ERR, PHASE, EV, NONE, NO_SEQ,
-  MAX_CLIENT_BYTES, MAX_HELLO_BYTES, ProtoError, encodeServer, decodeClient, q,
+  MAX_CLIENT_BYTES, MAX_HELLO_BYTES, ProtoError, encodeServer, decodeClient, q, SHOP_FLAG,
 } from './codec.js';
 import { NUMBERS_V, WEAPON_IDS } from './gen/weapons.js';
 import { SnapshotWriter, meOf, otherOf } from './snapshot.js';
@@ -519,6 +519,10 @@ export class MatchRoom {
       m.roundChanged = false;
       this._broadcast(this._roundMsg());
     }
+    if (m.shopTold !== 0) {
+      for (const p of this.slots) if (p.conn && (m.shopTold >> p.team) & 1) this._send(p.conn, this._shopMsg(p));
+      m.shopTold = 0;
+    }
     if (this.rosterChanged && wake) {
       this.rosterChanged = false;
       this._broadcast(this._rosterMsg());
@@ -859,12 +863,13 @@ export class MatchRoom {
       type: S.WELCOME, proto: PROTO, numbers: this.numbers, you: p.slot, team: p.team, mode: m.mode,
       map: m.mapId, tickHz: TICK_HZ, snapEvery: this.snapEvery, inputBatch: this.inputBatch,
       maxPlayers: this.maxPlayers, tick: this.tick, nextSeq: p.nextSeq, rounds: m.goal,
-      ruleFlags: ruleFlags(r), hp: r.hp, speed: r.speed, jump: r.jump, gunMode: GUN_MODE[r.gun],
+      ruleFlags: ruleFlags(r), hp: r.hp, speed: r.speed, jump: r.jump, gunMode: m.counter ? GUN_MODE.counter : GUN_MODE[r.gun],
       gun: WEAPON_IDS.indexOf(r.gun_id),
     });
     this._send(c, this._rosterMsg());            // its own at once; everyone's with the next wake
     this.rosterChanged = true;
     this._send(c, this._roundMsg());
+    if (m.counter) this._send(c, this._shopMsg(p));
     this._missed(p);
     this.snap.prepare(m);
     this._sendBytes(c, this._snapshotBytes(p, this.tick, true));
@@ -1513,7 +1518,7 @@ export class MatchRoom {
   _roundMsg() {
     const m = this.match;
     let mask = 0;
-    if (m.phase === PHASE.PREP && m.rules.gun === 'pick') {
+    if (m.phase === PHASE.PREP && m.rules.gun === 'pick' && !m.counter) {
       if (!m.team && m.picker !== NONE && m.gun === C.NO_WEAPON) mask = pickMask(m.round, m.picks);
       else if (m.team) mask = (1 << C.PICKABLE_COUNT) - 1;
     }
@@ -1524,6 +1529,20 @@ export class MatchRoom {
       zoneFromX: q.pos16(m.zoneFrom.x), zoneFromZ: q.pos16(m.zoneFrom.z),
       zoneToX: q.pos16(m.zoneTo.x), zoneToZ: q.pos16(m.zoneTo.z),
       zoneStartR: q.zoneR16(m.zoneStartR), stage2: u16(m.stage2), fightStart: m.fightStart,
+    };
+  }
+
+  /** GUN COUNTER: the counter of p's own team, and what the round before brought p. */
+  _shopMsg(p) {
+    const k = this.match.counter, me = k.men[p.slot], F = SHOP_FLAG;
+    return {
+      type: S.SHOP, flags: k.full ? 1 : 0, gotRound: me.gotRound, gotKills: me.gotKills,
+      men: k.men.filter((x) => x && x.team === p.team).map((x) => ({
+        slot: x.slot, points: x.points, gun: x.gun, gunOld: x.gunOld, gunPaid: x.gunPaid,
+        vest: x.vest + 4 * x.vestOld, vestPaid: x.vestPaid,
+        flags: (x.helmet ? F.HELMET : 0) | (x.helmetPaid > 0 ? F.HELMET_PAID : 0) | (x.bags ? F.BAGS : 0) | (x.frag ? F.FRAG : 0)
+          | (x.kits ? F.KITS : 0) | (x.laid ? F.LAID : 0) | (x.ready ? F.READY : 0) | (x.left ? F.LEFT : 0),
+      })),
     };
   }
 

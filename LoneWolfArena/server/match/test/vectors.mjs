@@ -248,6 +248,20 @@ export const SAMPLES = [
       fightStart: 0,
     },
   ],
+  [
+    'shop',
+    's2c',
+    {
+      type: S.SHOP,
+      flags: 1,
+      gotRound: 2200,
+      gotKills: 400,
+      men: [
+        { slot: 1, points: 2900, gun: 6, gunOld: 255, gunPaid: 2000, vest: 6, vestPaid: 600, flags: 0b01000101 },
+        { slot: 3, points: 9000, gun: 255, gunOld: 255, gunPaid: 0, vest: 0, vestPaid: 0, flags: 0 },
+      ],
+    },
+  ],
   ['kick', 's2c', { type: S.KICK, reason: KICK.FLOOD }],
   ['error', 's2c', { type: S.ERROR, code: 4, about: C.PICK }],
   [

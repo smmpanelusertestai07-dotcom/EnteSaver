@@ -81,6 +81,9 @@ namespace WolfArena.Net.Protocol.Match
                     m.Code = r.U8();
                     m.About = r.U8();
                     break;
+                case RoomMsg.Shop:
+                    ReadShop(ref r, m.Shop);
+                    break;
                 default:
                     ReadResult(ref r, m.Result);
                     break;
@@ -392,6 +395,9 @@ namespace WolfArena.Net.Protocol.Match
                 case RoomMsg.Result:
                     CheckCount(m.Result.Count, "RESULT: players");
                     return MatchProtocol.ResultBytes(m.Result.Count);
+                case RoomMsg.Shop:
+                    CheckCount(m.Shop.Count, "SHOP: men");
+                    return MatchShop.Bytes(m.Shop.Count);
                 case RoomMsg.Welcome:
                 case RoomMsg.Ping:
                 case RoomMsg.Pong:
@@ -437,6 +443,9 @@ namespace WolfArena.Net.Protocol.Match
                 case RoomMsg.Error:
                     w.U8(m.Code);
                     w.U8(m.About);
+                    break;
+                case RoomMsg.Shop:
+                    WriteShop(ref w, m.Shop);
                     break;
                 default:
                     WriteResult(ref w, m.Result);
