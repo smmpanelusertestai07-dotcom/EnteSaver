@@ -173,16 +173,12 @@ namespace WolfArena.UI.Tests
             {
                 var godot = (List<object>)art.Get(mode);
                 var part = (List<object>)godot[1];
-                if (string.Equals(mode, "lonewolf", StringComparison.Ordinal))
-                {
-                    // not as Godot (Tools/ported_from/look.txt, THE PICTURES OF THE MODES): two fighters in our own hall
-                    Assert.That((string)godot[0], Is.EqualTo("mode_lonewolf.jpg"), "the picture it had");
-                    Assert.That(Lobby.MODE_ART[mode].path, Is.EqualTo(UiKit.LOOK_DIR + "duel.jpg"));
-                    continue;
-                }
-                Assert.That(Lobby.MODE_ART[mode].path, Is.EqualTo((string)godot[0]), "Lobby.MODE_ART[" + mode + "]'s picture");
-                Assert.That(Lobby.MODE_ART[mode].part, Is.EqualTo(new Rect((float)(double)part[0], (float)(double)part[1],
-                    (float)(double)part[2], (float)(double)part[3])), "Lobby.MODE_ART[" + mode + "]'s part");
+                // not as Godot (Tools/ported_from/look.txt, THE PICTURES OF THE MODES): our own people in our own hall, a picture each
+                bool duel = string.Equals(mode, "lonewolf", StringComparison.Ordinal);
+                Assert.That((string)godot[0], Is.EqualTo(duel ? "mode_lonewolf.jpg" : "keyart_clean.jpg"), "the picture it had");
+                Assert.That(Lobby.MODE_ART[mode].path, Is.EqualTo(UiKit.LOOK_DIR + (duel ? "duel.jpg" : "practice.jpg")));
+                Assert.That(Lobby.MODE_ART[mode].part.width / Lobby.MODE_ART[mode].part.height,
+                    Is.EqualTo((float)((double)part[2] / (double)part[3])).Within(0.3f), "Lobby.MODE_ART[" + mode + "]'s part: about the shape it had");
             }
 
             // GATE_REASONS: {route: the dimmed START's reason}, every route and every text

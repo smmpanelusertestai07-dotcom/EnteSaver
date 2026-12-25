@@ -642,8 +642,8 @@ POST /v1/withdraw {upi, amount, op?}  [withdraw]
      - Takes WINNING coins only and records a request; nothing is sent. The owner pays it by hand and
        answers it in the admin panel: 'paid' with a note (such as the bank reference), or
        'rejected' with the reason (the coins go back to WINNING: a withdraw_back row). The player
-       sees the state and the note in /v1/tx. note: "Withdrawal request received. It is paid to
-       your UPI ID after the owner checks it.", and with the automatic return on " If it is not
+       sees the state and the note in /v1/tx. note: "Withdrawal request received. We check it and
+       pay it to your UPI ID within 7 days.", and with the automatic return on " If it is not
        paid by <day, time> IST, your diamonds come back by themselves."; until: that moment (unix
        ms; NO REQUEST WAITS FOR GOOD), 0 with it off.
      - op (optional; MONEY_AUTO W4): the phone's token for this one request, 16..64 of A-Z a-z 0-9 _ -

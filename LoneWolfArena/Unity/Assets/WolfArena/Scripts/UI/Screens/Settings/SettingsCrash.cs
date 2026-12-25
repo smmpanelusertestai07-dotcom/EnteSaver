@@ -22,7 +22,7 @@ namespace WolfArena.UI
         public const string TITLE = "Send crash reports";
 
         /// <summary>The row's note.</summary>
-        public const string NOTE = "When the game crashes, it sends what went wrong to our own server: no name, no chat, no account";
+        public const string NOTE = "When the game crashes, it sends what went wrong and your phone's model to our own server: no name, no chat, no player ID";
 
         /// <summary>The section and its row into the panel's body (after the tab's own rows, before its hint).</summary>
         public static void Build(SettingsPanel panel)

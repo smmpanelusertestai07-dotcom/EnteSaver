@@ -28,8 +28,8 @@ namespace WolfArena.UI
     /// out (_build_direct: the CONNECTION section and "Direct connection"): the port has no direct path, so the switch
     /// would change nothing and its note would promise what the game never does. direct_connect stays a setting as
     /// Godot's (GameState reads, checks and saves it with the others, and RESET still puts TAB_KEYS[4]'s eight back), so
-    /// an old save keeps its choice and nothing reads it. The hint and the CHAT notes speak of chat and voice, which stay
-    /// end-to-end.
+    /// an old save keeps its choice and nothing reads it. The hint and the CHAT notes speak of chat and voice, which leave
+    /// the phone encrypted (a friend's own chat end-to-end).
     /// Not as Godot (the owner's rule W03, Unity only: a money part switched off is hidden, not greyed): "Paid challenge
     /// invites" shows only while the paid rooms do (CoinsPopups.PaidInvitesShown), also when that changes while the page is
     /// open (CoinsPopups.RowWhilePaid); paid_invites stays a setting all the same.
@@ -44,7 +44,7 @@ namespace WolfArena.UI
         public static readonly ReadOnlyCollection<string> CHALLENGE_CHOICES = Array.AsReadOnly(new[] { "EVERYONE", "FRIENDS ONLY", "NOBODY" });
 
         /// <summary>The tab's hint along the bottom (Godot's began "No account:": the game's server keeps one, its coins').</summary>
-        public const string HINT = "Chat and voice are encrypted on your phone; our servers only pass them on.";
+        public const string HINT = "Chat and voice leave your phone encrypted; our servers pass them on.";
 
         static GameState Game => Services.Get<GameState>();
 
@@ -59,7 +59,7 @@ namespace WolfArena.UI
             var settings = Game.Settings;
             body.AddChild(UiKit.Section("CHAT"));
             body.AddChild(panel.Plate("Chat in matches", panel.Toggle("chat"),
-                "Quick messages and text with your team, end-to-end encrypted"));
+                "Quick messages and text with your team, encrypted"));
             var fc = SettingsPanel.Choices(new[] { "OFF", "FRIENDS ONLY" }, GV.Truthy(settings.Get("friend_chat")) ? 1 : 0,
                 v => panel.Apply("friend_chat", v == 1));
             fc.name = "Toggle_friend_chat";

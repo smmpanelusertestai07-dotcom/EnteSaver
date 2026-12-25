@@ -52,14 +52,21 @@ namespace WolfArena.UI
         public const float HERO_X = 0.5f;
 
         /// <summary>MODE_ART: "The art each mode shows (the lobby's foot, the mode page): [texture, the part of it to show]. LONE
-        /// WOLF is the two fighters facing off, TRAINING GROUND our hero aiming at a far-off target." The two fighters are
-        /// this game's own picture, wide enough for the mode page (Tools/look/monsoon_hall.py).</summary>
+        /// WOLF is the two fighters facing off, TRAINING GROUND our hero aiming at a far-off target." Both are this game's own
+        /// people in its own hall, wide enough for the mode page (Tools/ported_from/look.txt, THE PICTURES OF THE MODES).</summary>
         public static readonly ReadOnlyDictionary<string, (string path, Rect part)> MODE_ART =
             new ReadOnlyDictionary<string, (string path, Rect part)>(new Dictionary<string, (string path, Rect part)>(StringComparer.Ordinal)
             {
-                { "training", ("keyart_clean.jpg", new Rect(380f, 150f, 1320f, 660f)) },
+                { "training", (UiKit.LOOK_DIR + "practice.jpg", new Rect(0f, 75f, 1600f, 800f)) },
                 { "lonewolf", (UiKit.LOOK_DIR + "duel.jpg", new Rect(0f, 75f, 1600f, 800f)) },
             });
+
+        /// <summary>What LONE WOLF shows when a team plays it: four of our people who run together, not two against each other.</summary>
+        public static readonly (string path, Rect part) TEAM_ART = (UiKit.LOOK_DIR + "squad.jpg", new Rect(0f, 75f, 1600f, 800f));
+
+        /// <summary>Of what a low, wide place cuts away of a mode's picture, this share goes at its upper edge (Godot: half): the
+        /// people's heads stand high in it, so the rest goes at their feet.</summary>
+        public const float ART_UP = 0.2f;
 
         /// <summary>The popups and pages (lobby_dialogs.gd).</summary>
         public LobbyDialogs Dialogs { get; }
@@ -393,18 +400,18 @@ namespace WolfArena.UI
         void DrawModeCard(ICanvas2D ci, UiButton c)
         {
             var game = Game;
-            DrawModeSign(ci, game != null ? game.Mode : GameState.DEFAULT_MODE, c.IsHovered(), c.IsPressed());
+            DrawModeSign(ci, game != null ? game.Mode : GameState.DEFAULT_MODE, c.IsHovered(), c.IsPressed(), TeamType());
         }
 
-        /// <summary>DrawModeCard for a mode (tests): the words stand on the first MODE_WORDS px, where at least 0.8 of the
-        /// ground is the plate's own colour.</summary>
-        public static void DrawModeSign(ICanvas2D ci, string mode, bool hot, bool held)
+        /// <summary>DrawModeCard for a mode and a team type (tests): the words stand on the first MODE_WORDS px, where at least
+        /// 0.8 of the ground is the plate's own colour.</summary>
+        public static void DrawModeSign(ICanvas2D ci, string mode, bool hot, bool held, string type = "solo")
         {
             var s = ci.Size;
             float cut = UiKit.HeroCut(s.y), from = s.x * 0.26f, words = Mathf.Max(s.x * 0.62f, MODE_WORDS);
             UiKit.HeroPoints(new Rect(Vector2.zero, s), cut, modePts);
             ci.DrawColoredPolygon(modePts, UiKit.CARD);
-            DrawModeArt(ci, mode, new Rect(from, 0f, s.x - from, s.y));
+            DrawModeArt(ci, mode, new Rect(from, 0f, s.x - from, s.y), type);
             Veil(ci, from, words, s.y, 1f, 0.8f);
             Veil(ci, words, s.x, s.y, 0.8f, 0.15f);
             if (held)
@@ -513,11 +520,11 @@ namespace WolfArena.UI
 
         /// <summary>
         /// draw_mode_art: "Draws a mode's art into `dest` of `ci`, cut from its MODE_ART part to dest's shape
-        /// (centred)"; without the texture the plain ground.
+        /// (centred)"; without the texture the plain ground. (Not centred in its height here: ART_UP.)
         /// </summary>
-        public static void DrawModeArt(ICanvas2D ci, string m, Rect dest)
+        public static void DrawModeArt(ICanvas2D ci, string m, Rect dest, string type = "solo")
         {
-            var art = MODE_ART.TryGetValue(m ?? "", out var found) ? found : MODE_ART[GameState.DEFAULT_MODE];
+            var art = ArtOf(m, type);
             var tex = UiKit.Texture(art.path);
             if (tex == null)
             {
@@ -534,9 +541,18 @@ namespace WolfArena.UI
             else
             {
                 float h = src.width / want;
-                src = new Rect(src.x, src.y + (src.height - h) * 0.5f, src.width, h);
+                src = new Rect(src.x, src.y + (src.height - h) * ART_UP, src.width, h);
             }
             ci.DrawTextureRectRegion(tex, dest, src, Color.white);
+        }
+
+        /// <summary>The picture of a mode for a team type ("solo", "duel", "duo", "squad").</summary>
+        public static (string path, Rect part) ArtOf(string m, string type)
+        {
+            bool team = string.Equals(type, "duo", StringComparison.Ordinal) || string.Equals(type, "squad", StringComparison.Ordinal);
+            if (team && string.Equals(m, "lonewolf", StringComparison.Ordinal))
+                return TEAM_ART;
+            return MODE_ART.TryGetValue(m ?? "", out var found) ? found : MODE_ART[GameState.DEFAULT_MODE];
         }
 
         // ---------------------------------------------------------------- START

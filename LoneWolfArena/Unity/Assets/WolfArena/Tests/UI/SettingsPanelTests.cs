@@ -1790,7 +1790,7 @@ namespace WolfArena.UI.Tests
         static readonly (string title, string key, string[] choices, int picked, int font, float width, string note)[] ONLINE_ROWS =
         {
             ("CHAT", null, null, 0, 0, 0f, null),
-            ("Chat in matches", "chat", new[] { "OFF", "ON" }, 1, 17, 104f, "Quick messages and text with your team, end-to-end encrypted"),
+            ("Chat in matches", "chat", new[] { "OFF", "ON" }, 1, 17, 104f, "Quick messages and text with your team, encrypted"),
             ("Friends chat", "friend_chat", new[] { "OFF", "FRIENDS ONLY" }, 1, 16, 150f, "Messages from your friends only; blocked players never reach you"),
             ("PROFILE", null, null, 0, 0, 0f, null),
             ("Show my career", "show_career", new[] { "OFF", "ON" }, 1, 17, 104f,
@@ -1824,7 +1824,7 @@ namespace WolfArena.UI.Tests
                 yield return r;
         }
 
-        const string ONLINE_HINT = "Chat and voice are encrypted on your phone; our servers only pass them on.";
+        const string ONLINE_HINT = "Chat and voice leave your phone encrypted; our servers pass them on.";
 
         /// <summary>game.gd's DEFAULT_SETTINGS for ONLINE's eight (main's, as the pin's).</summary>
         static readonly Dictionary<string, object> ONLINE_DEFAULTS = new Dictionary<string, object>(StringComparer.Ordinal)

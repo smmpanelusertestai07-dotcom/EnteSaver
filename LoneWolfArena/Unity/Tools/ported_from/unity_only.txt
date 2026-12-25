@@ -783,7 +783,11 @@ DIFFERENT FROM GODOT (login.gd GUEST_NOTE, GUEST_NOTE_BACK, NAME_HINT and _welco
     of the game's server, which a new install reaches with the recovery code alone. So the two notes say both (Login.GUEST_NOTE,
     GUEST_NOTE_BACK, one line each), and WELCOME BACK, on the login (BACK_AFTER_S, 3.2 s instead of 1.7) and as the lobby's
     toast, says NAME, LOOK AND LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE (Login.BACK_LINE).
-  THE NAME   everybody online can open a player's card, so NAME_HINT asks for a name that is not the real one.
+  THE NAME   everybody online can open a player's card, so NAME_HINT, the login's and the name popup's (LobbyDialogs), asks for a
+    name that is not the real one.
+  CHAT AND CRASH REPORTS   END-TO-END is said of a friend's own chat alone: a group's and a room's keys come with its leader or its
+    password, so their notes and SETTINGS, ONLINE say ENCRYPTED (SocialChat, SettingsOnline). The servers "pass them on", not "only":
+    the last message to a friend who is offline waits a day. The crash row names the phone's model too (SettingsCrash.NOTE).
   AN ACCOUNT THAT MOVED   Godot says it on COINS alone. Here the lobby's line says it by itself (LobbyWallets.MOVED_LINE, after
     UPDATE NEEDED, before a maintenance and the owner's notice; a tap opens COINS), the friends' line leads there too (Cloud.
     OfflineLine), and INBOX and SUPPORT, which nobody can write from on such a phone, say the page's own words (SupportRules.MOVED).
@@ -795,7 +799,7 @@ DIFFERENT FROM GODOT (login.gd GUEST_NOTE, GUEST_NOTE_BACK, NAME_HINT and _welco
     could not delete ...", not the game's old name (SettingsAccount.DELETE_TEXT, LEFT_TEXT).
   Tests: LoginTests (TheConstantsAreLoginGds, WithOwnWords), LoginTests.Profile.cs, SocialOnLobbyTests, MoneyDoorsPageTests
   (APhoneWhoseCoinsMovedSaysSoInTheLobbyAndLeadsToCoins), CloudConnectionTests, CoinsTextsTests, RoomTextsTests, LobbyGoldenTests,
-  SettingsAccountTests, SupportRulesTests.
+  SettingsAccountTests, SupportRulesTests, SettingsPanelTests, SettingsCrashTests, SocialChatTests.
 NEW IN UNITY, no Godot source: who answers for the game and who sells its coins, where a player looks for it
   THE FOOT OF SUPPORT   its first page ends with who answers complaints: "COMPLAINTS: <name>, GRIEVANCE OFFICER, <mail address>"
     (SupportRules.Complaints, InboxPage), also while SUPPORT is closed or shut for this account. The name is the PRIVACY
