@@ -24,6 +24,7 @@ namespace WolfArena.Core.Rules.Bay
         public int Index, Landing, Level = 1;                                              // Level: BotRules.DIFF
         public string Name = "";
         public bool You, Alive = true;
+        public bool Beginner;                                                     // the player on EASY: the others see him late
         public bool Led;                                                          // the head leads the player's man too (a match that plays itself)
         public IBayBody Body;
         public GVec3 At;
@@ -66,6 +67,7 @@ namespace WolfArena.Core.Rules.Bay
         public const double FAR_THINKS_S = 0.25;                                   // how often one without a body thinks
         const double RUN = 5.2;                                                   // m a second of a man who is not seen
         const double LATE = 1.8;                                                  // the last ones settle an unseen fight so much faster
+        const double CROWD = 1.7;                                                 // on EASY the others are quicker done with each other: more often the player is there at the end
         const double DRY_S = 12.0, DRY_LATE_S = 4.0;                              // so long a bot looks for rounds: then he finds a last magazine
 
         public readonly BayMap Map;
@@ -173,7 +175,7 @@ namespace WolfArena.Core.Rules.Bay
             m.WantGoal = -1;
             Searches++;
             int a = Ways.Nearest(m.At, Water);
-            m.PathN = Ways.Find(a, goal, Water, m.Path, m.Index + 1);
+            m.PathN = Ways.Find(a, goal, Water, m.Path, m.Index + 1, m.NoWay < 2);   // (at last over a bridge that may go under him)
             m.PathI = m.PathN > 1 ? 1 : 0;
             m.PathAt = Clock;
             m.Goal = goal;
@@ -367,6 +369,8 @@ namespace WolfArena.Core.Rules.Bay
                 if (o == m || !o.Alive)
                     continue;
                 double d = m.At.DistanceTo(o.At);
+                if (o.Beginner && Clock - m.HurtAt > 6.0)
+                    d *= Clock < 110.0 ? 2.4 : 1.5;
                 if (d >= secondD || !BotSteer.Looks(m.Yaw, eye, new GVec3(o.At.x, o.At.y + 1.1f, o.At.z), Clock - m.SeenAt, Clock - m.HurtAt))
                     continue;
                 if (d < bestD)
@@ -751,7 +755,8 @@ namespace WolfArena.Core.Rules.Bay
             m.Yaw = Math.Atan2(-d.x, -d.z);
             if (Clock < m.Reaction)
                 return;
-            double dist = d.Length(), hit = Strength(m.Fed ? m.BestGun : "", m.Level, dist) * (Late ? LATE : 1.0) * dt * Rng.RandfRange(0.2, 1.8);
+            double dist = d.Length(), hit = Strength(m.Fed ? m.BestGun : "", m.Level, dist) * (Late ? LATE : 1.0)
+                * (m.Level == 0 && !m.Beginner && !foe.Beginner ? CROWD : 1.0) * dt * Rng.RandfRange(0.2, 1.8);
             FarShot?.Invoke(m, foe);
             if (Rng.Randf() < 0.3)
                 Heard(m, m.At);

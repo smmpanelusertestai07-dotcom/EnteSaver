@@ -134,6 +134,7 @@ namespace WolfArena.Game.Bay
                 m.Body = body;
                 m.Level = level;
                 m.You = m.Real = i == 0;
+                m.Beginner = i == 0 && level == 0;
                 m.Name = f is IFighterView v ? v.DisplayName : "";
                 f.Man = m;
                 if (bots > 0)
