@@ -416,7 +416,8 @@ namespace WolfArena.Game
             Player.HoldFire = true;
             // (the draws in Godot's order: the name, then BundleBody.pick_bot_bundle's outfit)
             string botName = "BOT " + BOT_NAMES[(int)(Rng.Randi() % (uint)BOT_NAMES.Count)];
-            string botBundle = CharacterBundles.PickBotBundle(Rng, (int)Player.Setting("graphics", 1.0));
+            string botBundle = CharacterBundles.PickBotBundle(Rng, (int)Player.Setting("graphics", 1.0), Array.Empty<string>(),
+                new[] { Player.ProfileBundle() });      // (never the player's own look)
             Bot = Online ? RemoteFighter.Create(transform, World, NetOpponentBundle(), CharacterModel.GunModel(pick))
                 : Bot.Create(transform, World, botBundle, CharacterModel.GunModel(pick));
             Bot.DisplayName = botName;

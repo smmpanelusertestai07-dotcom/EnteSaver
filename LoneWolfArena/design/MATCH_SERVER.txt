@@ -36,6 +36,7 @@ PIECES (server/match/)
     codec.js       protocol v1: encode / decode of every message below.
     world.js       the map's boxes as data: sweeps, rays, line of sight, a grid to find boxes fast.
     motion.js      the movement step (fighter.gd's movement over Godot's move_and_slide).
+    steps.js       the low stairs round the map's flat pallets, for the feet alone (MOVEMENT).
     bodies.js      fighters' bodies as solids around that step: room for a stance, the lying
                    body's pads and turn, never inside another fighter or the map (BODIES).
     combat.js      weapons, shots, hit shapes, lag compensation, damage, armour, items.
@@ -531,9 +532,9 @@ MOVEMENT (the same step on the room and in FighterMotion)
      then move_and_slide; a landing after a drop of more than FALL_SAFE m hurts (drop - 4) x 12.
      On the room, before it a lying body turns toward the aim as far as it fits, and after it the
      body is kept out of the other fighters and the map (BODIES).
-- move_speed(): RUN 4.6, SPRINT 5.5 (sprinting and stick y > 0.3), a stick under 0.45 walks at
-  WALK 1.85 x deflection / 0.45, CROUCH 1.6, PRONE 0.7, KNOCKED 0.8; x the weapon in hand's
-  move_mult, x 0.7 ADS, x the gun's fire_move on a shot's tick and the 11 ticks after it
+- move_speed(): RUN 4.05, SPRINT 5.65 (sprinting and stick y > 0.3), a stick under 0.45 walks at
+  WALK 1.85 x deflection / 0.45, CROUCH 2.35, PRONE 1.17, KNOCKED 0.8; x the weapon in hand's
+  move_mult, x 0.4 ADS, x the gun's fire_move on a shot's tick and the 11 ticks after it
   (fighter.gd's 0.2 s, counted in ticks: YOUR STATE's "since your last shot" / 1000 x 60, rounded,
   is under 12), x 0.6 healing, 0 while reviving, x the room's speed rule.
 - move_and_slide is Godot 4's CharacterBody3D in grounded mode with fighter.gd's settings:
@@ -562,6 +563,17 @@ MOVEMENT (the same step on the room and in FighterMotion)
   tools/match/make_match_data.gd does; the arena lane's must when it next makes its runs).
 - The room steps the capsule against the map as DATA (src/core/gen/map_cargo.js: every box collider
   map_builder.gd makes, centre, size and rotation; the spawn barriers apart).
+- A FLAT PALLET IS A STEP, NOT A WALL (25 Dec 2026). The engine's step takes a foot up 0.1286 m: the
+  radius of the capsule and the 50 degrees. The stacks of two and of four pallets are 0.144 and
+  0.288 m high, so a run stopped dead at them. Round every level box that stands on the floor and
+  is higher than that and at most 0.4 m, steps.js lays low boxes, one inside the next, each at most
+  0.1 m higher than the one round it and 0.17 m farther in: a stair on every side. They are a layer
+  of their own (LAYER_STEP) that only the step of a fighter on his feet meets: no shot, no line of
+  sight, no camera, no grenade, no wall's place, no push of a body, and not a fighter who lies, for
+  whom a stack stays the cover it is. The stacks of 0.432 m stay walls that a jump takes. The app
+  makes the same boxes from its own map (Core.Rules/Map/MapSteps.cs); Unity/Goldens/Match/
+  map_steps.json holds both to each other. The numbers' version is as it was: a phone without the
+  steps still plays, and is put right by the next snapshot when it runs over a pallet.
 
 BODIES (fighters solid to each other, never inside the map: src/core/bodies.js as fighter.gd)
 - The owner's rule (10 Dec 2026): players never pass through each other, and no stance change,

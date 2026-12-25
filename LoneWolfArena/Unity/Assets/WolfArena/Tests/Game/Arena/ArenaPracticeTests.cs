@@ -342,6 +342,7 @@ namespace WolfArena.Game.Tests
             // _spawn_fighters' draws: the bot's name, then BundleBody.pick_bot_bundle's outfit
             Assert.That(CharacterBundles.BotBundles, Does.Contain(model.Bundle), "one of BOT_BUNDLES");
             Assert.That(CharacterBundles.BotBundlesFor((int)Player.Setting("graphics", 1.0)), Does.Contain(model.Bundle));
+            Assert.That(model.Bundle, Is.Not.EqualTo(Player.ProfileBundle()), "never the player's own look");
             Golden.Near(body.position, arena.Map.SpawnB, 1e-4f, "standing on the floor at spawn B");
             // drawn only, FighterMotion moves it as data: its only colliders are the hit zones the shots ask for (triggers
             // on Layers.Hitbox: the combat lane's FighterBase)

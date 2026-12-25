@@ -234,7 +234,7 @@ namespace WolfArena.UI.Tests
         static readonly Dictionary<string, string> Said = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["Tap it, then FIRE: frozen-foam cover that soaks 600 damage for 45 seconds."] =
-                "Tap it, then FIRE: a wall of sand bags that takes 600 damage for 45 seconds.",
+                "One tap puts a wall of sand bags in front of you: it takes 600 damage and stands for 45 seconds.",
 
             // the closing zone is a flood here (Tools/ported_from/flood_ring.txt)
             ["THE CLOSING ZONE"] = "THE FLOOD",

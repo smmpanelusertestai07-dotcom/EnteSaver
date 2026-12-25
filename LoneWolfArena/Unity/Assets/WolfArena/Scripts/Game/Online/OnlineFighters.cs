@@ -75,6 +75,7 @@
 // (CharacterModel animates at order 100); Fade after the frame's view (OnlineCamera's LateUpdate, order 5). Nothing is
 // allocated per frame: a slot's place and model are made once, before the fight.
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using WolfArena.Core;
@@ -1083,7 +1084,22 @@ namespace WolfArena.Game.Online
         {
             if (view.TryGetPlayer(slot, out MatchRosterPlayer r) && !string.IsNullOrEmpty(r.Outfit))
                 return r.Outfit;
-            return drawnOutfit[slot] ??= CharacterBundles.PickBotBundle(rng, (int)GV.Int(WolfArena.Game.Arena.Setting("graphics")));
+            return drawnOutfit[slot] ??= DrawBundle(view, slot);
+        }
+
+        // from the drawn one on, the first that nobody of his team, and then nobody of the match, wears (Arena.Team.cs does
+        // the same for the bots of a practice match)
+        string DrawBundle(MatchView view, int slot)
+        {
+            var team = new List<string>();
+            var others = new List<string>();
+            for (int s = 0; s < Ids; s++)
+            {
+                string worn = view.TryGetPlayer(s, out MatchRosterPlayer p) && !string.IsNullOrEmpty(p.Outfit) ? p.Outfit : drawnOutfit[s];
+                if (s != slot && !string.IsNullOrEmpty(worn))
+                    (view.TeamMode && view.TeamOf(s) == view.TeamOf(slot) ? team : others).Add(worn);
+            }
+            return CharacterBundles.PickBotBundle(rng, (int)GV.Int(WolfArena.Game.Arena.Setting("graphics")), team, others);
         }
 
         // not sent now: put away, and its floor and place forgotten (back, it starts again as a new state would)

@@ -652,6 +652,31 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Glyph("Hud fire_r") / full, Is.InRange(0.55f, 0.8f), "FIRE before the round");
         }
 
+        /// Knocked down no button of the fight works: each is as pale as an empty one, and as bright as before when the man
+        /// is up again. The gear and the free look are not of the fight.
+        [Test]
+        public void AKnockedMansButtonsArePale()
+        {
+            Begin(true, 1);
+            side.Player.AmmoNow = 12;
+            side.Player.HoldFireNow = false;
+            Wait(0.1);
+            string[] fight = { "fire_r", "scope", "jump", "crouch", "prone", "sprint", "medkit", "wall", "grenade", "reload", "swap" };
+            var up = new Dictionary<string, float>();
+            foreach (string id in fight)
+                up[id] = Glyph("Hud " + id);
+            float gear = Glyph("Hud settings");
+            side.Me.KnockedNow = true;
+            Wait(0.1);
+            foreach (string id in fight)
+                Assert.That(Glyph("Hud " + id) / up[id], Is.InRange(0.55f, 0.8f), id + " of a knocked man");
+            Assert.That(Glyph("Hud settings"), Is.EqualTo(gear).Within(1e-4f), "the gear works as ever");
+            side.Me.KnockedNow = false;
+            Wait(0.1);
+            foreach (string id in fight)
+                Assert.That(Glyph("Hud " + id), Is.EqualTo(up[id]).Within(1e-4f), id + " of a man on his feet");
+        }
+
         /// The strongest white a button's pictures have.
         float Glyph(string canvas)
         {

@@ -1,6 +1,6 @@
 // People lane: how this game's own people stand on a page (CharacterModel.PagePose.cs): in the lobby, in a group, in the
 // WARDROBE and on the result page their shoulders come in and a little down (LookInfo.ShouldersIn), the hands stay where the
-// clip has them; the Godot game's nine stand as they did. In a match nothing of it runs: with a gun, and in the cheer after
+// clip has them; the four bodies of the Godot game stand as they did. In a match nothing of it runs: with a gun, and in the cheer after
 // it, every bone is where the clip puts it. The clips are played by hand here, as the model's Update and LateUpdate play
 // them in the game (Animate, EvaluateGraph, UpdateSkeleton).
 using System;
@@ -138,7 +138,8 @@ namespace WolfArena.Game.Tests
         [Test]
         public void ALookChangedOnThePageStandsAsItsOwn()
         {
-            CharacterModel m = In("default", "lobby_idle", 0.5f, true);
+            Assert.That(Looks.Of("strike").ShouldersIn, Is.Zero, "one that stands as the clip has him");
+            CharacterModel m = In("strike", "lobby_idle", 0.5f, true);
             float man = Wide(m);
             m.ApplyBundle("w_koel");
             Play(m, 0.1f);
@@ -147,7 +148,7 @@ namespace WolfArena.Game.Tests
             Assert.That(m.ShouldersIn, Is.EqualTo(0f), "taken into a match");
             m.Setup("w_koel", false);
             Assert.That(m.ShouldersIn, Is.EqualTo(Looks.Of("w_koel").ShouldersIn), "and back on a page");
-            m.ApplyBundle("default");
+            m.ApplyBundle("strike");
             Play(m, 0.1f);
             Assert.That(Wide(m), Is.EqualTo(man).Within(2e-3f));
         }
