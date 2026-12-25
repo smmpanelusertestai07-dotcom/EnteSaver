@@ -760,6 +760,33 @@ namespace WolfArena.UI
             WolfArena.Game.Bay.BayStart.Go();
         }
 
+        /// <summary>The mode page's GUN COUNTER: four against four with bots and a counter before every round (Arena.Shop.cs).</summary>
+        public void StartCounter()
+        {
+            var game = Game;
+            if (game == null || !MayGo(LobbyRules.COUNTER_WAY.text, LobbyRules.COUNTER_MEMBER_TEXT))
+                return;
+            string why = Server?.LocalMatchWhy() ?? "";
+            if (why.Length != 0)
+            {
+                Dialogs.Notice(ServerApi.PAID_MATCH_TITLE, why);
+                return;
+            }
+            var team = LobbyRules.OfflineMatch(4, "training", LobbyRules.Difficulty(game),
+                GV.Str(game.Profile.Get("name", "")), GV.Str(game.Profile.Get("bundle", "")));
+            team["shop"] = true;
+            if (!GameScenes.ArenaIn(team))
+            {
+                var (t, text) = GameScenes.ArenaMissing(team);
+                Dialogs.Notice(t, text);
+                return;
+            }
+            Dialogs.CloseModal();
+            game.Practice = false;
+            game.TeamMatch = team;
+            LoadMatch();
+        }
+
         // Whether the target dummy or the walk may start now: no room, no search, no duel's answer awaited, no group's member; a
         // notice under `title` says why not.
         bool MayGo(string title, string memberText)
