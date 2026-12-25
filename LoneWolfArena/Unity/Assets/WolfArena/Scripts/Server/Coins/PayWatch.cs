@@ -89,31 +89,35 @@ namespace WolfArena.Server
                 return text;
             poll -= delta;
             if (poll <= 0.0 && !asking)
-            {
-                poll = ServerApi.BUY_POLL_S;
-                asking = true;
-                int asked = backs;                 // (both here, not outside: the question keeps them, a frame without one allocates nothing)
-                bool askedLate = late;
-                buyState?.Invoke(GV.Str(order.Get("oid", "")), (ok, state, err, coins) =>
-                {
-                    asking = false;
-                    if (ok && state == "paid" && coins >= 0)
-                        order["coins"] = coins;
-                    if (asked == backs && (ok || !ServerApi.NoWord(err)))
-                        heard = true;              // (a question from before his return: its answer may be from before he paid)
-                    if (!InTree)
-                    {
-                        if (ok && state == "paid")
-                            PaidLater?.Invoke(GV.Int(order.Get("coins", ZERO)));
-                        return;
-                    }
-                    if (ok && (state == "paid" || state == "failed"))
-                        End(state);
-                    else if (!back && (askedLate || (ok && state == "expired")))
-                        End("expired");
-                });
-            }
+                Question(late);
             return text;
+        }
+
+        /// <summary>GET /v1/buy/&lt;oid&gt; once; `late`: the QR is over. (A method of its own: the answer's closure is made when Step has
+        /// something to ask, not on every frame, as an optimized build makes it inside Step.)</summary>
+        void Question(bool late)
+        {
+            poll = ServerApi.BUY_POLL_S;
+            asking = true;
+            int asked = backs;
+            buyState?.Invoke(GV.Str(order.Get("oid", "")), (ok, state, err, coins) =>
+            {
+                asking = false;
+                if (ok && state == "paid" && coins >= 0)
+                    order["coins"] = coins;
+                if (asked == backs && (ok || !ServerApi.NoWord(err)))
+                    heard = true;                  // (a question from before his return: its answer may be from before he paid)
+                if (!InTree)
+                {
+                    if (ok && state == "paid")
+                        PaidLater?.Invoke(GV.Int(order.Get("coins", ZERO)));
+                    return;
+                }
+                if (ok && (state == "paid" || state == "failed"))
+                    End(state);
+                else if (!back && (late || (ok && state == "expired")))
+                    End("expired");
+            });
         }
 
         void End(string state)
