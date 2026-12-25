@@ -821,11 +821,14 @@ namespace WolfArena.UI.Hud
             string step = BreakStep();
             if (t <= 0.0 || (step != "" && step != "beat") || ResultTitle() != "")
                 return;                    // (the result band takes over from the badge)
-            double age = KILL_BANNER_TIME - t;
-            double a = GMath.Clampf(age / 0.12, 0.0, 1.0) * GMath.Clampf(t / 0.35, 0.0, 1.0);
-            double pop = 1.0;
+            double age = killBanner.Life - t;
+            double a = BadgePop.Alpha(age, t), pop = BadgePop.Scale(age);
             Vector2 c = P(vs.x * 0.5, vs.y * (ZoneWords(out _) != "" ? BADGE_Y_ZONE : BADGE_Y));
-            Said(Rc(c.x - 0.06 * u, c.y - 0.06 * u, 0.12 * u, 0.12 * u));      // (its emblem)
+            bool head = killBanner.Head;
+            double bs = 0.12 * u;
+            if (BannerKind() == "kill")
+                bs = (killBanner.Streak > 0 ? BADGE_STREAK : head ? BADGE_HEAD : BADGE) * u / 960.0;
+            Said(Rc(c.x - bs * 0.5, c.y - bs * 0.5, bs, bs));      // (its emblem)
             if (killBanner.Knock)
             {
                 DrawKnockBanner(ci, c, u, a, pop);
@@ -836,20 +839,19 @@ namespace WolfArena.UI.Hud
                 DrawOutBanner(ci, c, u, a, killBanner.Cause);
                 return;
             }
-            // Small and still (no glow, no pulse, no pop): a headshot kill only tints the badge red and puts the head
-            // target on it.
-            double bs = 0.12 * u;
-            bool head = killBanner.Head;
             if (killBanner.Beaten)
             {
                 DrawBeatenBanner(ci, P(c.x, c.y + bs * 0.5 + 0.022 * u), u, a);
                 return;
             }
-            HudDraw.Icon(ci, HudDraw.Tex("badge_elim"), c, P(bs, bs), head ? new Color(1.0f, 0.62f, 0.55f, (float)a) : new Color(1f, 1f, 1f, (float)a));
+            // The emblem drops onto its place and gives once (BadgePop), then nothing on it moves. A headshot has the head target in
+            // cream on a vermilion disc in its middle.
+            double es = bs * pop, tp = HEAD_TARGET * u / 960.0 * pop;
+            HudDraw.Icon(ci, HudDraw.Tex("badge_elim"), c, P(es, es), new Color(1f, 1f, 1f, (float)a));
             if (head)
             {
-                HudDraw.Disk(ci, c, bs * 0.17, new Color(0.55f, 0.05f, 0.03f, (float)(0.9 * a)));
-                HudDraw.Icon(ci, HudDraw.Tex("v_headshot"), c, P(bs * 0.27, bs * 0.27), new Color(1.0f, 0.86f, 0.8f, (float)a));
+                HudDraw.Disk(ci, c, tp * 0.62, A(UiKit.DANGER, a));
+                HudDraw.Icon(ci, HudDraw.Tex("v_headshot"), c, P(tp, tp), A(UiKit.TEXT, a));
             }
             // One dark plate under the badge holds both lines (HEADSHOT / ELIMINATED, then the name of the man beaten), so
             // they stay readable over a bright hall or the character's raised arms.
@@ -864,6 +866,24 @@ namespace WolfArena.UI.Hud
             double lineY = ty + 0.026 * u;
             ci.DrawRect(Rc(c.x - pw * 0.5, lineY, pw, Math.Max(1.5, 0.003 * u)), A(HudDraw.KILL_RED, a));
             HudDraw.Text(ci, nm, P(c.x, lineY + 0.025 * u), fs, new Color(1f, 1f, 1f, (float)a), 1, 2, "bold");
+            if (killBanner.Streak > 0)
+                DrawTally(ci, c.x, ty + 0.074 * u, u, killBanner.Streak, a);
+        }
+
+        /// The kill badge's size at rest (pixels of 960 a screen's height): a kill, a headshot, DOUBLE and TRIPLE; the head target.
+        const double BADGE = 130.0, BADGE_HEAD = 140.0, BADGE_STREAK = 155.0, HEAD_TARGET = 60.0;
+
+        /// DOUBLE and TRIPLE as a tally under the plate: two or three leaning strokes in marigold on ink.
+        void DrawTally(ICanvas2D ci, double x, double top, double u, int n, double a)
+        {
+            double px = u / 960.0, high = 26.0 * px, lean = 5.0 * px, apart = 17.0 * px;
+            Said(Rc(x - apart * n * 0.5, top, apart * n, high));
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < n; i++)
+                {
+                    double at = x + (i - (n - 1) * 0.5) * apart;
+                    ci.DrawLine(P(at - lean, top + high), P(at + lean, top), A(pass == 0 ? UiKit.INK : UiKit.GOLD, a), (float)((pass == 0 ? 11.0 : 6.0) * px), true);
+                }
         }
 
         /// The player is out of a DUO / SQUAD's round: the badge's plate without its emblem (that one is for a man beaten),

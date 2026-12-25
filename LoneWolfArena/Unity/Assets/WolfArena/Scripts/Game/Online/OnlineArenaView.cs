@@ -1558,7 +1558,7 @@ namespace WolfArena.Game.Online
             victim.MarkOut();
             if (victim.IsPlayer)
                 PlayerOut(by);
-            Effects.Eliminated(this, victim.Position);
+            Effects.Eliminated(this, victim.Position, !(enemy && by.IsPlayer && WolfArena.Game.Player.KillBadges));
             if (TeamMode)
             {
                 // team_arena.gd _apply_out (its own frag: nobody's)

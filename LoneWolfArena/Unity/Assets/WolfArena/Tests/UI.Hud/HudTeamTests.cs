@@ -855,6 +855,30 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(arena.Log, Does.Not.Contain("SpectateNext"), "the scoreboard over NEXT takes the tap");
         }
 
+        /// The last one of them who stands falls to a headshot, and who lay there goes out with him: one badge, of the one I shot, and it
+        /// counts both. A kill a second later has its own.
+        [Test]
+        public void TwoOutInOneMomentAreOneBadge()
+        {
+            hud.KillBanner("P5", true);
+            hud.KillBanner("P6", false);
+            Assert.That(hud.Badge.Name, Is.EqualTo("P5"));
+            Assert.That(hud.Badge.Head, Is.True);
+            Assert.That(hud.Badge.Word, Is.EqualTo("DOUBLE + HEADSHOT"));
+            Assert.That(hud.Badge.Streak, Is.EqualTo(2));
+            Assert.That(hud.Badge.T, Is.EqualTo(1.6), "in a team fight the next man may come at once");
+            hud.Process(1f);
+            hud.KillBanner("P7", false);
+            Assert.That(hud.Badge.Name, Is.EqualTo("P7"));
+            Assert.That(hud.Badge.Word, Is.EqualTo("TRIPLE"));
+            hud.Process(0.3f);
+            Assert.That(Texts(hud.DrawOn), Does.Contain("TRIPLE").And.Contain("P7"));
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.DrawOn(canvas);
+            Assert.That(canvas.Calls.FindAll(c => c.Op == "draw_line" && Mathf.Abs(((Color)c["color"]).r - UiKit.GOLD.r) < 0.01f
+                && Mathf.Abs(((Color)c["color"]).b - UiKit.GOLD.b) < 0.01f).Count, Is.EqualTo(3), "three strokes under it");
+        }
+
         [Test]
         public void ThePrepNamesBothTeams()
         {

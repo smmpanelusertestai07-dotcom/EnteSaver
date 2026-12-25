@@ -415,6 +415,7 @@ namespace WolfArena.Game
             if (!Weapons.DEFS.ContainsKey(pick))
                 pick = Weapons.DEFAULT_PICK;
             Player = Player.Create(transform, camera, World);
+            Player.NoBadges = Practice;
             Player.DisplayName = ProfileName();
             Player.ResetForRound(Map.SpawnA, Map.SpawnAYaw);
             Player.SetLoadout(pick);

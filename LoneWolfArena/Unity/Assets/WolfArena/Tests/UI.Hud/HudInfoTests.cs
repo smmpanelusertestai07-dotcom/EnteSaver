@@ -1038,6 +1038,25 @@ namespace WolfArena.UI.Hud.Tests
             }
         }
 
+        /// The badge drops onto its place in 0.18 s, gives once and stands still from 0.26 s on: 130, a headshot's 140 of 960.
+        [Test]
+        public void TheBadgeDropsOntoItsPlaceAndStandsStill([Values(false, true)] bool head)
+        {
+            float Wide()
+            {
+                Texture badge = HudDraw.Tex("badge_elim");
+                return ((Rect)Drawn().Find(c => c.Op == "draw_texture_rect" && ReferenceEquals(c["texture"], badge))["rect"]).width;
+            }
+
+            float rest = (head ? 140f : 130f) * 0.75f;
+            hud.KillBanner("Bot Ghost", head);
+            hud.Process(0.09f);
+            Assert.That(Wide(), Is.EqualTo(rest * 1.175f).Within(0.5f));
+            hud.Process(0.21f);
+            Assert.That(Wide(), Is.EqualTo(rest).Within(0.01f));
+            Assert.That(hud.Badge.Life, Is.EqualTo(HUD.KILL_BANNER_TIME), "alone against one it stands longer");
+        }
+
         /// The red X's two lines (KILL_RED, over their dark ones).
         List<CanvasCall> KillX() => Drawn().FindAll(c => c.Op == "draw_line" && Same((Color)c["color"], HudDraw.KILL_RED));
 

@@ -173,9 +173,12 @@ namespace WolfArena.UI.Hud
         /// or, Beaten, who beat the player in a DUO / SQUAD.
         public struct KillBadge
         {
-            public double T;
+            /// The seconds it still stands, and how long it stands in all.
+            public double T, Life;
             public string Name, Cause, Word;
             public bool Head, Knock, Beaten;
+            /// DOUBLE 2, TRIPLE 3 (and more), else 0: the strokes under its plate.
+            public int Streak;
             /// Name in capitals, as drawn (made once).
             public string NameUpper;
         }
@@ -800,7 +803,16 @@ namespace WolfArena.UI.Hud
             streakN = streakRound == r ? streakN + 1 : 1;
             streakRound = r;
             if (SettingOn("kill_badges", true))
-                SetKillBanner(KILL_BANNER_TIME, victimName, headshot, "", false, StreakWord(streakN, HasTeam, headshot));
+            {
+                // Two in one moment (the last one who stood falls, and who lay there goes with him): the first one's badge stays,
+                // his name and how he fell; only its word rises.
+                bool same = streakN > 1 && BannerKind() == "kill" && killBanner.Life - killBanner.T <= BadgePop.SAME_S;
+                if (same)
+                    killBanner.Word = StreakWord(streakN, HasTeam, killBanner.Head);
+                else
+                    SetKillBanner(HasTeam ? BadgePop.TEAM_LIFE : KILL_BANNER_TIME, victimName, headshot, "", false, StreakWord(streakN, HasTeam, headshot));
+                killBanner.Streak = HasTeam && streakN >= 2 ? Math.Min(streakN, 3) : 0;
+            }
             if (arena == null || killXT >= KILL_X_TIME)
                 return;                                // (the hit that beat him has just put the X on him)
             IReadOnlyList<IFighterView> fighters = arena.Fighters;
@@ -818,14 +830,14 @@ namespace WolfArena.UI.Hud
             killXT = KILL_X_TIME;
         }
 
-        /// The badge's word for the player's `n`th kill this round: DOUBLE / TRIPLE in DUO / SQUAD, else HEADSHOT or
-        /// ELIMINATED.
+        /// The badge's word for the player's `n`th kill this round: DOUBLE / TRIPLE in DUO / SQUAD (and that it was a headshot),
+        /// else HEADSHOT or ELIMINATED.
         public static string StreakWord(int n, bool teams, bool headshot)
         {
             if (teams && n >= 3)
-                return "TRIPLE";
+                return headshot ? "TRIPLE + HEADSHOT" : "TRIPLE";
             if (teams && n == 2)
-                return "DOUBLE";
+                return headshot ? "DOUBLE + HEADSHOT" : "DOUBLE";
             return headshot ? "HEADSHOT" : "ELIMINATED";
         }
 
@@ -839,7 +851,7 @@ namespace WolfArena.UI.Hud
         {
             killBanner = new KillBadge
             {
-                T = t, Name = name ?? "", Head = head, Cause = cause, Knock = knock, Word = word, Beaten = beaten,
+                T = t, Life = t, Name = name ?? "", Head = head, Cause = cause, Knock = knock, Word = word, Beaten = beaten,
                 NameUpper = GStr.ToUpper(name ?? ""),
             };
         }

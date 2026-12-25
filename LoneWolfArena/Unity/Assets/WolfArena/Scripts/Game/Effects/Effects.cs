@@ -1159,15 +1159,17 @@ namespace WolfArena.Game
         }
 
         /// eliminated(): a fighter eliminated (on every phone, whoever it is): one short white burst over the body
-        /// (the "ELIMINATED" tag over it is drawn by WolfArena.UI through EliminatedTag: this file's header says how).
-        public static void Eliminated(Component ctx, Vector3 pos)
+        /// (the "ELIMINATED" tag over it is drawn by WolfArena.UI through EliminatedTag: this file's header says how). `word`: whether the
+        /// tag comes; not where the player's own badge says it (Player.KillBadges).
+        public static void Eliminated(Component ctx, Vector3 pos, bool word = true)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
             FrameMarks.Set(FrameMarks.Fall);
             Burst(parent, pos + Vector3.up * 1.0f, Vector3.up, new Color(1f, 1f, 1f, 0.85f), 12, 2.6f, 0.05f, 0.5, -4.0f);
-            EliminatedTag?.Invoke(parent, pos + Vector3.up * 1.9f);   // the tag: the UI assembly draws it once it sets the hook
+            if (word)
+                EliminatedTag?.Invoke(parent, pos + Vector3.up * 1.9f);   // the tag: the UI assembly draws it once it sets the hook
         }
 
         /// shield_form(): a wall coming up: water splashes off the wet floor along its base, with a puff of dust. wall: the
