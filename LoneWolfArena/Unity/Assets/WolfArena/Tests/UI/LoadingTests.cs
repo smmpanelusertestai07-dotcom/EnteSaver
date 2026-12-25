@@ -157,6 +157,8 @@ namespace WolfArena.UI.Tests
             Assert.That(tips[1], Is.EqualTo("Headshots hit 2 to 4 times harder, legs take less. Aim for the head."), "the pin's tip 1");
             Assert.That(tips[11], Is.EqualTo("A frag does up to 150 damage after a 3-second fuse. A vest stops a third of it."),
                 "the pin's tip 11");
+            Assert.That(tips[0], Is.EqualTo("Hold FIRE and drag to keep aiming while you shoot."), "the pin's tip 0");
+            tips[0] = "Crosshair red? FIRE now.";                  // (ours: how this game's aim helps, Tools/ported_from/look.txt)
             tips[1] = "Headshots hit 2 to 4.1 times harder, legs count as the body. Aim for the head.";
             tips[11] = "A frag does up to 130 damage after a 3-second fuse. A vest stops a quarter.";
             Assert.That(Loading.TIPS, Is.EqualTo(tips), "TIPS (main's, but for the legs)");

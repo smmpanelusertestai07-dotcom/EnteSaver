@@ -201,6 +201,10 @@ NEW IN UNITY, no Godot source (the game's own look): WORDS AND SIGNS
   The loading page's drawings are made of the signs of the match's own buttons (Loading.cs TeachCard): SHIELD WALL shows
   the wall of sand bags, the low fighter behind it and his medkit (it was a bar, a figure of blocks and a red box); in
   THE CLOSING ZONE water stands round the ring and its floor is dry (all of it was one indigo square).
+  How the aim helps is said where it is asked for, as it is now (Tools/ported_from/aim.txt: nothing turns before FIRE or an
+  opened sight, a bolt gun is aimed by hand): AIM PRECISION's note "Crosshair red? Press FIRE: the aim goes to the enemy.
+  Sniper rifles aim by hand.", HOW TO PLAY's FIRE "Red crosshair: press FIRE. Flick up while firing for one headshot." and
+  the first loading tip "Crosshair red? FIRE now." (Settings/SettingsPanel.cs, Help/HowToPlay.cs, Loading/Loading.cs).
   Tests: Tests/UI/ModeHelpTests.cs (TheDuelsPictureShowsTheMatchsOwnStrip), Tests/UI/HowToPlayTests.cs (OurLook.Said),
   Tests/UI/LoadingTests.cs (TheWallsDrawingIsMadeOfTheMatchsOwnSigns, WaterStandsRoundTheSafeRing,
   NoDrawingHasIndigoOrPurpleInIt), Tests/UI/UiArtTests.cs (Differ), Tests/UI/Canvas/HudDrawTests.cs

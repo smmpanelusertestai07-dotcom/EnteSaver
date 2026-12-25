@@ -154,7 +154,7 @@ namespace WolfArena.UI
         public static readonly ReadOnlyCollection<string> PRECISION_NAMES = Array.AsReadOnly(new[] { "ASSIST", "SCOPE MANUAL", "MANUAL" });
         public static readonly ReadOnlyCollection<string> PRECISION_NOTES = Array.AsReadOnly(new[]
         {
-            "The aim sticks to an enemy and holds the head or body you drag to",
+            "Crosshair red? Press FIRE: the aim goes to the enemy. Sniper rifles aim by hand.",
             "No aim assist while aiming down a sight; assisted from the hip",
             "No aim assist: shots go exactly where you aim",
         });
