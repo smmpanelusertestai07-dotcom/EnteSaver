@@ -44,7 +44,7 @@ using WolfArena.Server;
 namespace WolfArena.UI
 {
     /// One custom or paid room's ticket on the match server (the file's head).
-    public sealed class RoomTicket
+    public sealed partial class RoomTicket
     {
         /// An owner waits this long after the room's code for its players (Cloud.JOIN_TIMEOUT_MS).
         public const double JOIN_S = Cloud.JOIN_TIMEOUT_MS / 1000.0;
@@ -204,13 +204,13 @@ namespace WolfArena.UI
         }
 
         /// Given up: out of the room ({leave: true}; an owner's room goes with it). A paid room's place stays (its fee is in the
-        /// match: the next lobby asks for it again, ServerApi.SeatLeft).
+        /// match: the next lobby asks for it again, ServerApi.SeatLeft), and a cup's (Cups/CupsMatch.cs).
         public void Stop()
         {
             if (!Running)
                 return;
             Running = false;
-            if (Kind == "paid")
+            if (Fixed)
                 Search.Stop();
             else
                 Search.Leave();
@@ -482,8 +482,8 @@ namespace WolfArena.UI
             return OwnRoom("room", c.RoomRules, solo ? 0 : MyTeam(c), expected, (int)size, other);
         }
 
-        /// RoomTickets.Join: a room player's ticket (a running one for another code gives way, but not a paid challenge's: its
-        /// fees are in that match; the searches stop: NewRoomTicket).
+        /// RoomTickets.Join: a room player's ticket (a running one for another code gives way, but not a paid challenge's, whose
+        /// fees are in that match, nor a cup's; the searches stop: NewRoomTicket).
         public string JoinRoom(string kind, string code, int team, string other)
         {
             if (!RoomTicket.IsCode(code))
@@ -492,7 +492,7 @@ namespace WolfArena.UI
             {
                 if (string.Equals(room.Code, code, StringComparison.Ordinal))
                     return "";
-                if (room.Kind == "paid")
+                if (room.Kind == "paid" || room.Kind == RoomTicket.CUP)
                     return TeamSearch.STARTING_TEXT;
                 room.Stop();
             }
@@ -574,7 +574,7 @@ namespace WolfArena.UI
         void OnRoomFound(RoomTicket t)
         {
             ISearchLobby l = lobby;
-            bool multi = t.Kind == "group" || t.Kind == "paid" || (t.Kind == "room" && t.Size > 1);   // (a paid seat is never given back: its fee is in the match)
+            bool multi = t.Kind == "group" || t.Kind == "paid" || t.Kind == RoomTicket.CUP || (t.Kind == "room" && t.Size > 1);   // (a paid seat is never given back: its fee is in the match)
             if (l == null || matchLoading || (l.StartDisabled && !multi))
             {
                 t.Search.Leave();
@@ -653,7 +653,7 @@ namespace WolfArena.UI
                 BanNotice.ShowOver(l.Root, t.Search.BanUntil, t.Search.BanLevel, t.Search.BanReason);   // why, until when
                 return;
             }
-            if (why.Length != 0)
+            if (!TellCup(t, why) && why.Length != 0)
                 NoticeOverRooms(l.Dialogs, title, why);          // (room_page.gd tell: a room's page comes back after it)
         }
 

@@ -607,6 +607,8 @@ export function viewOf(s, me, now) {
       ra: n2.game?.ra ?? 0, rb: n2.game?.rb ?? 0,
     });
     out.tree = { rounds: tree.rounds.map((r) => r.map(show)), third: tree.third && show(tree.third) };
+    // (still in it: a match of his is to come, also the one for place 3)
+    if (mine) out.me.still = isIn(mine) && [...tree.rounds.flat(), ...(tree.third ? [tree.third] : [])].some((n2) => n2.win === undefined && (n2.a === me || n2.b === me));
   }
   if (mine) {
     for (const g of games) {

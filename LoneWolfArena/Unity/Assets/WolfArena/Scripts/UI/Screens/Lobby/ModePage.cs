@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
@@ -167,6 +168,8 @@ namespace WolfArena.UI
             list.AddChild(line);
             var ways = new UiBox(true) { name = "ModeWays" };
             ways.Separation = 6;
+            if (CupsHooks.Shown())                  // (not in Godot: only while the game's server has the cups on, design/CUPS.txt)
+                ways.AddChild(dialogs.ModeWay("cups", CupsRules.TITLE, "v_trophy"));
             foreach (var w in LobbyRules.MODE_WAYS)
                 ways.AddChild(dialogs.ModeWay(w.kind, w.text, w.icon));
             list.AddChild(ways);

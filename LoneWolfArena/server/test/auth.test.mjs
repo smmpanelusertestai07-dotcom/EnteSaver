@@ -65,6 +65,7 @@ describe('status', () => {
         min_version_code: 0,
         update_url: '',
         chat_keep_h: 24,
+        cups: false,
         max_accounts: 100,
         signup_bonus: 10,
         gift_amounts: [1, 5, 10],

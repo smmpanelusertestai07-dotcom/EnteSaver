@@ -450,6 +450,8 @@ namespace WolfArena.UI
                 HowToPlay();
             else if (kind == "training")
                 lobby.StartPractice();
+            else if (kind == "cups")
+                CupsPage.Open(lobby);
             else
                 lobby.OpenFriends(kind);
         }
