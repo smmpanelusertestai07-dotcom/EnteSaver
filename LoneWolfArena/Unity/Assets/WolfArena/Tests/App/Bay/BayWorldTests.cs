@@ -82,6 +82,28 @@ namespace WolfArena.App.Tests
             Assert.LessOrEqual(mostTriangles, triangles);
         }
 
+        [Test]
+        public void TheRainFallsFromMediumUpAndOnlyFartherOffUnderARoof()
+        {
+            Transform rain = match.World.Root.transform.Find("Rain");
+            Assert.IsNotNull(rain, "there is no rain over the bay");
+            var drops = rain.GetComponent<MeshRenderer>();
+            for (int level = 0; level < 4; level++)
+            {
+                match.World.ApplyQuality(level);
+                Assert.AreEqual(level > 0, drops.enabled, "level " + level);
+                Assert.AreEqual(level > 0, Shader.GetGlobalVector("_BayWind").x > 0f, "the leaves sway on level " + level);
+            }
+            Assert.IsNotNull(match.World.Root.transform.Find("Smoke and birds"));
+            BayHouse h = match.World.Map.Houses[0];
+            InView(new Vector3(h.X, h.Y + 1.6f, -h.Z), 0f);
+            Assert.Greater(drops.sharedMaterial.GetFloat("_Near"), 5f, "it rains in the room");
+            InView(new Vector3(0f, 30f, 0f), 0f);
+            Assert.Less(drops.sharedMaterial.GetFloat("_Near"), 2f, "no rain near the camera in the open");
+            foreach (string name in new[] { "BayWorld", "BayWater", "BayFar", "BaySky", "BayRain", "BayAir" })
+                Assert.IsTrue(Resources.Load<Shader>(name) != null && Resources.Load<Shader>(name).isSupported, name + " does not run here");
+        }
+
         [UnityTest]
         public IEnumerator ThePlayerStandsAtTheBoatsRunsInlandAndTheGroundStopsABullet()
         {

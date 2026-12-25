@@ -2,22 +2,23 @@
 """MONSOON BAY, the big map: writes its files (python3 make_bay.py <folder Resources/Art/map/bay>).
 bay.bytes = every shape, group, place, landing, loot spot, house, water and way of the bots; bay_ground.png = the ground seen
 from above (north up); bay_map.png = the same with all that stands on it, for the small map and the map page; bay_detail.bytes
-= sixteen small grey pictures (brick, planks, tiles ...).
+= sixteen small grey pictures (brick, planks, tiles ...) and the clouds.
 x = west to east, z = north to south, y = up, in metres, the middle at 0, 0. A turn is a shape's yaw: from above against the
 clock. Everything here is our own drawing."""
-import math, os, random, struct, sys
+import json, math, os, random, struct, sys
 from contextlib import contextmanager
 import numpy as np
 from PIL import Image, ImageDraw
 
 R = random.Random(27)
 H = dict(floor=2.0, t1=3.2, t2=4.4, t3=5.6, berm=6.8, path=8.0, bank1=9.0, bank=10.0, bridge=10.6, bed=4.4, keep=7.8, land=4.8)
-SOLID, DETAIL, GROUND, LEAF, HIDDEN = 1, 2, 4, 8, 16
-BOX, PRISM, POST, PALM, TREE, BANANA, BAMBOO, TUFT, WIRE, SIGN = range(10)
+SOLID, DETAIL, GROUND, LEAF, HIDDEN, LAMP = 1, 2, 4, 8, 16, 32
+BOX, PRISM, POST, PALM, TREE, BANANA, BAMBOO, TUFT, WIRE, SIGN, SMOKE, BIRDS = range(12)
 PLASTER, BRICK, PLANK, IRON, TILE, CONCRETE, EARTH, GRASS, ROAD, THATCH, STONE, CRATE, LEAVES, BARK, SACK, PANEL = range(16)
-C = dict(clay=0x8F8069, river=0x6B7F70, cream=0xCFC4AB, slate=0x6E787C, brick=0x96685A, bottle=0x55695C, wood=0x8A6E50, dark=0x4B4038,
+C = dict(lamp=0xFFC46A, bulb=0xFFDF9E, neon=0xFF3018, fire=0xFF6414, green=0x2AE07A, black=0x33363A, clay=0x8F8069, river=0x6B7F70, cream=0xCFC4AB, slate=0x6E787C, brick=0x96685A, bottle=0x55695C, wood=0x8A6E50, dark=0x4B4038,
          teal=0x3E8C86, marigold=0xD29A3C, red=0xA5493A, white=0xDDD8C8, grey=0x8C8F8B, rust=0x8A5A44, grass=0x74864F, jute=0xA8946C, blue=0x5B7F92, bark=0x6A5745, palm=0x7A9A55, leaf=0x74955A, rice=0x8AA455, tea=0x5B8049, moss=0x6B7F70, sand=0xC2B08A, mud=0x7F6F58)
 shapes, groups, places, landings, loot, houses, signs, waters = [], [('none', -1, -1)], [], [], [], [], [], []
+pools = []                                      # the light of the lamps on the ground: x, z, height, how far, how strong
 tops, strokes, taken = [], [], []              # the ground's tops as painted from above | what is painted on them | the ground a thing stands on
 
 # ---- frames: whatever is placed in one is moved and turned with it
@@ -41,6 +42,7 @@ def group(kind, a, b=-1):
     if (kind, a, b) not in groups: groups.append((kind, a, b))
     return groups.index((kind, a, b))
 def add(t, c, h, col, layer=PLASTER, flags=SOLID, yaw=0.0, pitch=0.0, g=0):
+    if isinstance(col, str) and col not in C or not all(isinstance(i, int) for i in (flags, layer, g)): raise KeyError((col, layer, flags, g))
     x, z = W(c[0], c[2])
     if t == WIRE: a, b = W(h[0], h[2]); h = (a, h[1], b)
     shapes.append((t, flags, layer, g, C.get(col, col) if isinstance(col, str) else col, (x, c[1], z), h, yaw + (TURN[2] if t != WIRE else 0.0), pitch))
@@ -58,7 +60,10 @@ def ramp(x0, z0, y0, x1, z1, y1, w, col='clay', layer=EARTH, g=0, thick=None, fl
     run = math.hypot(x1 - x0, z1 - z0); L = math.hypot(run, y1 - y0); p = math.atan2(y1 - y0, run); yaw = math.atan2(-(z1 - z0), x1 - x0)
     up = (-math.cos(yaw) * math.sin(p), math.cos(p), math.sin(yaw) * math.sin(p))
     add(BOX, tuple(m - u * thick / 2 for m, u in zip(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), up)), (L / 2, thick / 2, w / 2), col, layer, flags, yaw, p, g)
-    if flags & GROUND: tops.append(((y0 + y1) / 2, top_of(shapes[-1]), paint or (120, 118, 84)))
+    if flags & GROUND:                                                  # (from above in strips of half a metre, each at its own height: the steps beside it stay below)
+        n = max(2, int(run / .5)); a, b = -(z1 - z0) / run * w / 2, (x1 - x0) / run * w / 2
+        for i in range(n):
+            (p0, q0), (p1, q1) = [(x0 + (x1 - x0) * f, z0 + (z1 - z0) * f) for f in (i / n, (i + 1) / n)]; tops.append((y0 + (y1 - y0) * (i + .5) / n + .02, [W(p0 + a, q0 + b), W(p1 + a, q1 + b), W(p1 - a, q1 - b), W(p0 - a, q0 - b)], paint or (120, 118, 84)))
 def drum(u, v, r, top, bottom, n, col, layer, g=0, flags=SOLID, paint=None):
     """a body with 2n sides: n boxes one walks on, each side as wide as its box"""
     b = math.pi / (2 * n)
@@ -67,6 +72,15 @@ def drum(u, v, r, top, bottom, n, col, layer, g=0, flags=SOLID, paint=None):
 def stroke(pts, rgb, alpha=255, y=2.05): strokes.append((y, [W(*p) for p in pts], rgb, alpha))
 def lane(u0, v0, u1, v1, w, rgb, alpha=255, y=2.05):
     L = max(math.hypot(u1 - u0, v1 - v0), 1e-6); a, b = -(v1 - v0) / L * w / 2, (u1 - u0) / L * w / 2; stroke([(u0 + a, v0 + b), (u1 + a, v1 + b), (u1 - a, v1 - b), (u0 - a, v0 - b)], rgb, alpha, y)
+KNOWN = []
+def known(name, y=2.0):
+    """a thing of boxes that props/place.py may draw with a finer form: props/places.json tells where each stands and which shapes it is made of"""
+    def wrap(make):
+        def made(u, v, *a, **more):
+            n = len(shapes); make(u, v, *a, **more); X, Z = W(u, v); foot, turn = (y, a[0]) if y is not None else (a[0], a[1])
+            KNOWN.append([name, round(X, 3), round(foot, 3), round(Z, 3), round(TURN[2] + turn, 4), n, len(shapes) - n])
+        return made
+    return wrap
 def take(u, v, hw, hd, a=0.0): x, z = W(u, v); taken.append((x, z, hw, hd, TURN[2] + a))
 def clear(x, z, r):
     """no thing stands nearer than r to a point of the world"""
@@ -99,35 +113,113 @@ def house(u, v, w, d, y, a, col, roof, rcol, floors=1, wall=PLASTER, trim='dark'
             ramp(w / 2 + 0.8, d / 2 + 0.4, y, w / 2 + 0.8, -d / 2 + 2.3, y + hh + 0.25, 1.5, 'cream', CONCRETE)
             b(w / 2, -d / 2 + 0.3, w / 2 + 1.6, -d / 2 + 2.35, hh + 0.05, hh + 0.25, col='cream', layer=CONCRETE)
         top = floors * (hh + 0.25) - 0.25
+        foot = .88 if col in ('cream', 'white') and wall == PLASTER and trim == 'dark' else .45
+        if foot > .5: trim = ('brick', 'bottle', 'slate', 'rust', 'blue')[len(houses) % 5]
         o, dw = 0.02, 0.9                                               # the skirting: a band outside, open at the doors
         for s, at in ((1, -w / 4), (-1, w / 4)):
-            for a0, a1 in ((-w / 2 - o, at - dw), (at + dw, w / 2 + o)): b(a0, s * d / 2 - o, a1, s * d / 2 + o, 0, 0.45, col=trim, layer=wall, flags=DETAIL)
-        for s in (1, -1): b(s * w / 2 - o, -d / 2, s * w / 2 + o, d / 2, 0, 0.45, col=trim, layer=wall, flags=DETAIL)
+            for a0, a1 in ((-w / 2 - o, at - dw), (at + dw, w / 2 + o)): b(a0, s * d / 2 - o, a1, s * d / 2 + o, 0, foot, col=trim, layer=wall, flags=DETAIL)
+        for s in (1, -1): b(s * w / 2 - o, -d / 2, s * w / 2 + o, d / 2, 0, foot, col=trim, layer=wall, flags=DETAIL)
         b(-w / 2 + t, -d / 2 + t, w / 2 - t, d / 2 - t, 0, 0.02, col='wood' if roof == 'gable' else 'cream', layer=PLANK if roof == 'gable' else CONCRETE, flags=DETAIL)
         if roof == 'gable':
             r = d / 2 + 0.6; rise = 0.52 * r
             for s in (1, -1): ramp(0, s * r, y + top - 0.25, 0, 0, y + top - 0.25 + rise + 0.05, w + 1.0, rcol, TILE if rcol in ('brick', 'red', 'rust') else IRON, thick=0.14)
             add(PRISM, (0, y + top + (rise - 0.32) / 2, 0), (w / 2, (rise - 0.32) / 2, d / 2), col, wall, 0)
-            b(-w / 2, -d / 2, w / 2, d / 2, top - 0.02, top + 0.06, col='wood', layer=PLANK)
+            b(-w / 2 - .04, -d / 2 - .04, w / 2 + .04, d / 2 + .04, top - 0.06, top + 0.06, col='wood', layer=PLANK)
+            if spots:                                                   # the ridge and the boards along the roof's ends
+                b(-w / 2 - .54, -.17, w / 2 + .54, .17, top + rise - .3, top + rise - .12, col='dark' if rcol in ('slate', 'bottle', 'river') else 'brick', layer=CONCRETE, flags=DETAIL)
+                for e in (-1, 1):
+                    for s in (1, -1): ramp(e * (w / 2 + .5), s * (r + .03), y + top - .22, e * (w / 2 + .5), 0, y + top + rise - .17, .07, 'cream' if col != 'cream' else 'white', PLANK, thick=.24, flags=DETAIL)
         elif roof == 'shed':
             ramp(0, d / 2 + 0.7, y + top + 0.1, 0, -d / 2 - 0.5, y + top + 1.3, w + 0.8, rcol, IRON, thick=0.12)
             b(-w / 2, -d / 2, w / 2, -d / 2 + t, top, top + 1.1, col=col, layer=wall)
-            b(-w / 2, -d / 2, w / 2, d / 2, top - 0.02, top + 0.06, col='wood', layer=PLANK)
+            b(-w / 2 - .04, -d / 2 - .04, w / 2 + .04, d / 2 + .04, top - 0.06, top + 0.06, col='wood', layer=PLANK)
         else:
             b(-w / 2 - 0.15, -d / 2 - 0.15, w / 2 + 0.15, d / 2 + 0.15, top, top + 0.25, col=rcol, layer=CONCRETE)
             for q in ((-w / 2 - .15, -d / 2 - .15, w / 2 + .15, -d / 2 + .05), (-w / 2 - .15, d / 2 - .05, w / 2 + .15, d / 2 + .15)): b(*q, top + 0.25, top + 0.75, col=rcol, layer=CONCRETE)
+        if spots: dress(w, d, y, floors, col, roof, wall)
         X, Z = W(0, 0); houses.append((X, y, Z, w, d, int(round(-TURN[2] / (math.pi / 2))) % 4, floors, TURN[2]))
         take(0.8 if floors == 2 else 0, 0, w / 2 + (1.0 if floors == 2 else .3), d / 2 + .4)
         for f in range(floors if spots else 0):
             for p, q in ((-w / 4 + 0.2, -d / 4), (w / 4, d / 4)) if w > 5.5 else ((0, 0),):
                 X, Z = W(p, q); loot.append((X, y + f * (hh + 0.25), Z, 1 if f == 0 else 2))
+# ---- flat things: a panel is one sheet seen from its front (v of its frame), letters are painted strokes of it
+GLYPHS = dict(A='0026 4026 1232', B='0006 0636 3633 0343 4340 0040', C='0006 0646 0040', D='0006 0636 3644 4442 4230 0030', E='0006 0646 0333 0040', F='0006 0646 0333', G='0006 0646 0040 4043 2343', H='0006 4046 0343', I='2026', J='4046 0040 0002', K='0006 0246 1340',
+              L='0006 0040', M='0006 4046 0623 4623', N='0006 4046 0640', O='0006 4046 0646 0040', P='0006 0646 4643 0343', Q='0006 4046 0646 0040 2240', R='0006 0646 4643 0343 2340', S='0646 0603 0343 4340 0040', T='2026 0646', U='0006 4046 0040', V='0620 4620', W='0610 1024 2430 3046',
+              X='0046 0640', Y='0623 4623 2320', Z='0646 0046 0040')
+GLYPHS.update({'0': GLYPHS['O'], '1': '2026 0526', '2': '0646 4643 0343 0300 0040', '3': '0646 4046 0040 1343', '4': '0603 0343 4046', '5': '0646 0603 0343 4340 0040', '6': '0646 0006 0040 4043 0343', '7': '0646 4620', '8': '0006 4046 0646 0040 0343', '9': '0646 0603 0343 4046 0040', ':': '2122 2425', '-': '1333', ' ': ''})
+def panel(u, y, v, w, h, col, layer=PLASTER, roll=0.0, flags=DETAIL): add(SIGN, (u, y, v), (w / 2, h / 2, 0), col, layer, flags, 0.0, roll)
+def write_(text, u, y, v, high, col, wide=None, flags=DETAIL):
+    """a word in strokes, its middle at u and y; never wider than `wide`"""
+    k = high / 6; L = sum(2.4 if c in 'I1: ' else 5.7 for c in text) - 1.7
+    if wide and L * k > wide: k = wide / L
+    x = u - L * k / 2
+    for c in text:
+        narrow = c in 'I1: '; g = GLYPHS[c]
+        for q in g.split():
+            x0, y0, x1, y1 = (int(i) for i in q)
+            if narrow: x0, x1 = x0 - 1.65, x1 - 1.65
+            n = math.hypot(x1 - x0, y1 - y0) or 1; e = .5 if x0 == x1 or y0 == y1 else .2
+            panel(x + (x0 + x1) / 2 * k, y + ((y0 + y1) / 2 - 3) * k, v, (n + 2 * e) * k, 1.0 * k, col, PLASTER, math.atan2(y1 - y0, x1 - x0), flags)
+        x += (2.4 if narrow else 5.7) * k
+def sign(u, y, v, deg, w, h, text, col, ink='cream', flags=DETAIL):
+    """a board and what it says"""
+    X, Z = W(u, v); signs.append((X, y, Z, deg - math.degrees(TURN[2]), w, h, C.get(col, col), C.get(ink, ink), text))
+    with frame(u, v, math.radians(deg)):
+        slab(-w / 2, -.05, w / 2, .05, y + h / 2, y - h / 2, col, PLANK, flags); panel(0, y + h / 2 - .05, .062, w, .1, ink, PLASTER, 0, flags); panel(0, y - h / 2 + .05, .062, w, .1, ink, PLASTER, 0, flags); write_(text, 0, y, .07, h * .56, ink, w * .88, flags)
+WORDS = {0: ('TEA', 'LEAF', 'HOT TEA'), 1: ('COAL', 'TICKETS', 'STORES'), 2: ('BRICKS', 'LIME', 'KILN 9'), 3: ('TIMBER', 'NAILS', 'SAWS'), 4: ('RICE', 'SPICES', 'CLOTH', 'POTS', 'FRUIT', 'TAILOR', 'MILK', 'LAMPS'), 5: ('CHILLI', 'SALT', 'SPICES'), 6: ('TODAY', 'POSTERS', 'SNACKS'), 7: ('PUMPS', 'PIPES', 'WATER'), 8: ('TYRES', 'REPAIRS', 'SNACKS', 'TICKETS')}
+TRIMS = ('teal', 'bottle', 'blue', 'brick', 'white', 'marigold'); dressed = [0]
+def place_now(): X, Z = W(0, 0); return min(range(9), key=lambda n: math.hypot(X - MID[n][0], Z - MID[n][1])) if 'MID' in globals() else 0
+def dress(w, d, y, floors, col, roof, wall, plain=False):
+    """what makes a house one that is lived in: frames, shutters, shades, a painted foot, a word on the wall"""
+    dressed[0] += 1; q = random.Random(dressed[0] * 77 + 5); trim = q.choice([t for t in TRIMS if t != col and not (col in ('cream', 'white') and t == 'white')]); X, Z = W(0, 0); near = max(abs(X), abs(Z)) < 160; n = place_now(); wx = min(1.4, w / 4); hh = 3.05
+    sides = ((0, d / 2, 0, w), (0, -d / 2, math.pi, w), (-w / 2, 0, -math.pi / 2, d), (w / 2, 0, math.pi / 2, d))
+    for k, (u, v, a, L) in enumerate(sides):
+        with frame(u, v, a):
+            for f in range(floors):
+                y0 = y + f * hh; long = k < 2; ops = []
+                if long: ops = [(-w / 4, 1.8, 0, 2.15) if f == 0 else (-w / 4, 1.6, .9, 2.1), (w / 4, wx, .95, 2.05)]
+                elif not (f and k == 3): ops = [(0, 1.4, .95, 2.05)]
+                for c, ow, a0, a1 in ops:
+                    for s in (-1, 1): panel(c + s * (ow / 2 + .05), y0 + (a0 + a1) / 2, .03, .1, a1 - a0, trim, PLANK)
+                    panel(c, y0 + a1 + .05, .03, ow + .2, .1, trim, PLANK)
+                    if a0: slab(c - ow / 2 - .14, 0, c + ow / 2 + .14, .13, y0 + a0, y0 + a0 - .07, 'cream', CONCRETE, DETAIL)
+                    if a0 and wall != IRON:                                  # shutters, open against the wall
+                        lw = min(.62, ow / 2)
+                        for s in (-1, 1):
+                            if abs(c + s * (ow / 2 + .12 + lw)) < L / 2 and (k or f or s > 0): panel(c + s * (ow / 2 + .12 + lw / 2), y0 + (a0 + a1) / 2, .045, lw, a1 - a0 + .06, trim, PLANK if q.random() < .7 else PANEL)
+                    if long and (a0 == 0 or q.random() < .5): ramp(c, .72, y0 + a1 + .16, c, -.02, y0 + a1 + .42, ow + .7, q.choice(('slate', 'rust')) if roof != 'flat' else 'cream', IRON if roof != 'flat' else CONCRETE, thick=.06, flags=DETAIL)
+            if near and wall != IRON and k in (2, 3) and L > 5 and floors == 1 and q.random() < .55:       # a painted word on the blank part of a wall
+                panel(0, y + 2.52, .02, L * .8, .5, trim, PLASTER); write_(q.choice(WORDS[n]), 0, y + 2.52, .035, .32, 'cream' if trim not in ('white', 'marigold') else 'dark', L * .7)
+            elif long_wall(k) and q.random() < .5: panel(q.choice((-.02, .04)) * w, y + 1.5, .03, .5, .7, q.choice(('marigold', 'red', 'white', 'teal')), PLASTER, q.uniform(-.05, .05))
+    for f in range(floors): lamp(0, y + f * hh + 2.45, 0, .2, .26, None, 0, 0, 'bulb')                # the light inside
+    if q.random() < .8:                                                 # a lamp beside the front door
+        at = -w / 4 + 1.32; slab(at - .03, d / 2, at + .03, d / 2 + .3, y + 2.32, y + 2.27, 'dark', IRON, DETAIL); lamp(at, y + 2.16, d / 2 + .26, .17, .22, None, 3.6, .62)
+    if roof == 'flat':                                                  # a water tank, a line with washing, the ends of the iron
+        top = y + floors * hh + .02; tu, tv = q.choice((-1, 1)) * (w / 2 - 1.1), -d / 2 + 1.1
+        post(tu, tv, top, top + 1.25, .6, 'dark', IRON, DETAIL); post(tu, tv, top + 1.25, top + 1.4, .3, 'dark', IRON, DETAIL)
+        for s in (-1, 1): post(s * (w / 2 - .2), d / 2 - .3, top, top + 1.9, .04, 'dark', IRON, DETAIL)
+        for i in range(4): panel(-w / 2 + .9 + i * (w - 1.8) / 3.2, top + 1.35, d / 2 - .3, .7, .75, q.choice(('white', 'teal', 'marigold', 'red', 'blue')), SACK); panel_back(-w / 2 + .9 + i * (w - 1.8) / 3.2, top + 1.35, d / 2 - .31, .7, .75, 'cream', SACK)
+def long_wall(k): return k < 2
+def panel_back(u, y, v, w, h, col, layer):
+    with frame(u, v, math.pi): panel(0, y, 0, w, h, col, layer)
+def lamp(u, y, v, w=.22, h=.2, d=None, far=3.4, power=.5, col='lamp', flags=DETAIL):
+    """a thing that shines by itself, and its light on the ground"""
+    d = d or w; slab(u - w / 2, v - d / 2, u + w / 2, v + d / 2, y + h / 2, y - h / 2, col, PLASTER, flags | LAMP); X, Z = W(u, v)
+    if power: pools.append((X, Z, y, far, power))
+def rope(u0, y0, v0, u1, y1, v1, col='jute', thick=.018): add(WIRE, (u0, y0, v0), (u1, y1, v1), col, SACK, DETAIL, 0.0, thick)
+def bulbs(u0, y0, v0, u1, y1, v1, n, power=.3):
+    """a line of small lamps, hanging a little"""
+    rope(u0, y0, v0, u1, y1, v1, 'dark', .011)
+    for i in range(n): f = (i + .5) / n; lamp(u0 + (u1 - u0) * f, y0 + (y1 - y0) * f - 3.6 * f * (1 - f) - .11, v0 + (v1 - v0) * f, .1, .14, None, 3.2, power if i % 2 else 0, 'bulb')
+def smoke(u, y, v, r, rise, strength, col): add(SMOKE, (u, y, v), (r, rise, strength), col, PLASTER, 0)
+def birds(u, y, v, r, n): add(BIRDS, (u, y, v), (r, 0, n), 'dark', PLASTER, 0)
+
 def post(u, v, y0, y1, r, col, layer=CONCRETE, flags=SOLID, r1=None): add(POST, (u, (y0 + y1) / 2, v), (r, (y1 - y0) / 2, r if r1 is None else r1), col, layer, flags)
 def palm(u, v, y, h=None): h = h or R.uniform(6.5, 10); add(PALM, (u, y, v), (R.uniform(2.3, 3.1), h, 0.16), 'palm', LEAVES, SOLID | LEAF, R.uniform(0, 6.28), R.uniform(-.09, .09))
 def tree(u, v, y, s=1.0, col='leaf'): add(TREE, (u, y, v), (3.0 * s * R.uniform(.85, 1.15), 6.4 * s, 0.24 * s), col, LEAVES, SOLID | LEAF, R.uniform(0, 6.28))
 def plant(t, u, v, y, s=1.0, col='leaf'): add(t, (u, y, v), (1.1 * s * R.uniform(.8, 1.2), (2.4 if t == BANANA else 6.0 if t == BAMBOO else 0.8) * s * R.uniform(.85, 1.2), 0), col, LEAVES, DETAIL | LEAF, R.uniform(0, 6.28))
 def crate(u, v, y, s=1.1, col='wood', g=0, layer=CRATE, a=0.0):
     with frame(u, v, a): slab(-s / 2, -s / 2, s / 2, s / 2, y + s, y, col, layer, g=g); take(0, 0, s / 2, s / 2)
-def sign(u, y, v, deg, w, h, text, col, ink=0xF3EBD8): x, z = W(u, v); signs.append((x, y, z, deg - math.degrees(TURN[2]), w, h, C.get(col, col), ink, text))
 def stack(u, v, w, d, y, col, layer, h, a=0.0):
     """a low solid heap one takes cover behind"""
     with frame(u, v, a): slab(-w / 2, -d / 2, w / 2, d / 2, y + h, y, col, layer); take(0, 0, w / 2, d / 2)
@@ -311,7 +403,7 @@ for i in range(RN):
             sheet(2, [(-L / 2, 12.2, 5.12), (L / 2, 12.2, 5.12), (L / 2, 13.7, 5.1), (-L / 2, 13.7, 5.1)]); sheet(2, [(-L / 2, 13.7, 5.1), (L / 2, 13.7, 5.1), (L / 2, 20.6, .7), (-L / 2, 20.6, .7)])
             for u in (-L / 2 - 1.2, L / 2 + 1.2):
                 slab(u - 1.3, 10.6, u + 1.3, 38, 5.3, -.5, 'cream', STONE, flags=G, paint=STONES); ramp(u, 17.4, 5.3, u, 10.4, 8.0, 2.4, 'cream', STONE, paint=STONES, flags=G)
-                post(u, 36.6, 5.3, 9.2, .12, 'dark', IRON); slab(u - .3, 36.3, u + .3, 36.9, 9.7, 9.2, 'marigold', PANEL, 0); slab(u - .9, 34.6, u + .9, 35.6, 6.2, 5.3, 'moss', STONE); take(u, 25, 1.6, 14)
+                post(u, 36.6, 5.3, 9.2, .12, 'dark', IRON); slab(u - .3, 36.3, u + .3, 36.9, 9.7, 9.2, 'lamp', PANEL, LAMP); pools.append((*W(u, 36.6), 9.4, 6.5, .7)); slab(u - .9, 34.6, u + .9, 35.6, 6.2, 5.3, 'moss', STONE); take(u, 25, 1.6, 14)
             take(0, 24, L / 2, 14); stroke([(-L / 2, 12.4), (L / 2, 12.4), (L / 2, 21), (-L / 2, 21)], (150, 176, 172), 255, 5.6); [lane(-L / 2 + 1 + i * 2.1, 13.4 + i % 2, -L / 2 + 1 + i * 2.1, 20.6 - i % 3, .5, (206, 216, 208), 200, 5.61) for i in range(int(L / 2.1))]
         else:
             slab(-L / 2 - ex[0] * ROAD, 1.0, L / 2 + ex[1] * ROAD, ROAD, H['path'] + .004 + e, 6.2, 'moss', STONE, flags=G, paint=PATHWAY)
@@ -464,12 +556,14 @@ with place(TIMBER):                                                     # a hill
               (25.6, 25.4, 9, 7.6, 2.0, 0, 'wood', 'shed', 'slate', 1, PLANK), (-2.4, 28, 9, 6.2, 2.0, 0, 'wood', 'gable', 'bottle', 1, PLANK)): house(*a)
     for u, v, a, l, m in ((-27, 11.4, 0, 7.5, 3), (-27, 15.2, 0, 7.5, 2), (-27, -12, 0, 7.5, 3), (-27, -16, 0, 7.5, 2), (19, 13.6, 0, 7, 3), (19, 17.4, 0, 7, 2), (18, -9, Q, 7, 3), (14, -13.4, 0, 6, 2)): logs(u, v, 2.0, a, l, m)
 
+@known('market_stall')
 def stall(u, v, a, col):
     with frame(u, v, a):
         for p in (-1.6, 1.6):
             for q in (-1.1, 1.1): post(p, q, 2.0, 2.0 + (2.5 if q > 0 else 2.1), .05, 'wood', PLANK, DETAIL)
         ramp(0, -1.6, 4.05, 0, 1.6, 4.6, 4, col, SACK, thick=.06, flags=0); slab(-1.4, -.5, 1.4, .4, 2.95, 2.0, 'wood', CRATE); take(0, 0, 1.9, 1.5)
-        for i in range(4): p, q = -1 + i * .66, R.uniform(-.2, .2); slab(p - .24, q - .24, p + .24, q + .24, 3.2, 2.95, R.choice(['marigold', 'red', 'grass', 'cream']), SACK, DETAIL)
+        for i in range(4): p, q = -1 + i * .66, R.uniform(-.1, .1); c = R.choice(['marigold', 'red', 'rice', 'cream', 'rust']); post(p, q, 2.95, 3.27, .29, c, SACK, DETAIL, .05)
+        lamp(0, 3.95, .1, .12, .16, None, 3.4, .75, 'bulb')
 with place(MARKET):                                                     # a square of stone steps with the lamp tower; beside it the street of the bazaar, 5 m wide
     with frame(-9, -2):
         mound(MARKET, [(-8, -8, 8, 8)]); up(0, 8, 0, 8.0); up(1, -8, 2 * Q); up(8, -1.5, Q, 2.6, 8.4)
@@ -505,7 +599,7 @@ with place(CINEMA):                                                     # the st
         with frame(0, -10.2, math.pi):                                  # the picture house looks into the yard
             house(0, -.4, 13, 9, K, 0, 'cream', 'flat', 'cream', 2)
             for w, h in ((13.4, 8.4), (9.4, 10.2), (5.4, 12)): slab(-w / 2, 4.1, w / 2, 4.6, K + h, K + 5.8, 'white')
-            slab(-.5, 4.6, .5, 5.5, K + 15.5, K + 5.8, 'red'); sign(0, K + 8.4, 4.68, 0, 11, 1.7, 'CINEMA', 'teal'); sign(0, K + 4.3, 4.2, 0, 6, .8, 'TODAY: RAIN', 'dark'); slab(-5, 4.1, 5, 6.2, K + 3.3, K + 3.05, 'teal', PLASTER)
+            slab(-.5, 4.6, .5, 5.5, K + 15.5, K + 5.8, 'red'); slab(-5.6, 5.5, 5.6, 5.62, K + 9.4, K + 7.5, 'dark', PANEL, 0); write_('CINEMA', 0, K + 8.45, 5.66, 1.25, 'neon', 10, LAMP); [panel(0, K + e, 5.65, 11, .09, 'lamp', PLASTER, 0, LAMP) for e in (7.62, 9.28)]; sign(0, K + 4.55, 4.2, 0, 6, .8, 'TODAY: RAIN', 'dark'); slab(-5, 4.1, 5, 6.2, K + 3.3, K + 3.05, 'teal', PLASTER)
     for a in ((8, -24, 9, 6.4, 2.0, D(9), 'cream', 'gable', 'brick'), (-20.6, -16.6, 7.6, 5.6, 2.0, D(9), 'teal', 'gable', 'brick'), (26.4, -14.4, 8, 6.8, 2.0, D(-8) + Q, 'white', 'gable', 'red', 2), (20.6, 21.4, 8, 7.2, 2.0, D(-5), 'marigold', 'flat', 'cream', 2),
               (-1, 23, 9, 6.2, 2.0, D(-5), 'slate', 'shed', 'grey'), (-12.4, 15.2, 7, 5.6, 2.0, D(-5), 'cream', 'gable', 'teal')): house(*a)
     for i in range(5):
@@ -537,7 +631,8 @@ with place(BUS):                                                        # a long
     shelter(-11.6, 13, 24, 6.4, 2.0, D(-3), 'teal', 3.2, posts='white')
     for u, v, a, col in ((-15, 13, D(-3), 'red'), (-4.2, 13, D(-3), 'marigold'), (23.4, -7.6, D(-1) + Q, 'blue'), (9.6, 19, D(62), 'red')): house(u, v, 9.4, 3.1, 2.0, a, col, 'flat', 'white', wall=PANEL)
     for a in ((21.4, 17.4, 8, 6.4, 2.0, D(-1) + Q, 'cream', 'flat', 'cream', 2), (17.6, -23.4, 8, 6, 2.0, D(-4), 'white', 'gable', 'red'), (-3.2, -25.2, 8, 5.8, 2.0, D(-4), 'cream', 'gable', 'brick'), (-22, 28, 8.4, 6.6, 2.0, D(8), 'slate', 'shed', 'grey', 1, IRON)): house(*a)
-# ---- what stands about: cover on the floors, green, lamps with their wires
+# ---- what people left standing: each place's own small things. Most are only seen; what one can hide behind has one plain body
+KEPT = R.getstate()                              # (this part draws its chances elsewhere: what comes after it stays where it was)
 def floor_of(n, more=0.0):
     """the floor's four corners: each side's foot, `more` metres farther in"""
     L = []
@@ -546,7 +641,7 @@ def floor_of(n, more=0.0):
     out = []
     for (a, b, c), (d, e, f) in zip(L[-1:] + L[:-1], L): m = a * e - b * d; out.append(((c * e - f * b) / m, (a * f - d * c) / m))
     return out
-def some(n, count, r, more=1.5, tries=60):
+def some(n, count, r, more=1.5, tries=60, R=R):
     """free points of a floor, each at least r from everything that stands"""
     q = floor_of(n, more); xs, zs = [p[0] for p in q], [p[1] for p in q]; out = []
     for _ in range(count * tries):
@@ -554,6 +649,258 @@ def some(n, count, r, more=1.5, tries=60):
         x, z = R.uniform(min(xs), max(xs)), R.uniform(min(zs), max(zs))
         if inside(q, x, z) and clear(x, z, r) and all(math.hypot(x - p[0], z - p[1]) > 5.5 for p in out): out.append((x, z))
     return out
+P = random.Random(64); LYING = math.pi / 2
+def body(u0, v0, u1, v1, y0, y1): slab(u0, v0, u1, v1, y1, y0, 'dark', PLASTER, SOLID | HIDDEN)
+def bit(u, y, v, w, h, d, col, layer=PLANK, a=0.0, p=0.0, flags=DETAIL): add(BOX, (u, y, v), (w / 2, h / 2, d / 2), col, layer, flags, a, p)
+def heap(u, v, y, r, h, col, layer=EARTH, r1=.03, flags=DETAIL): post(u, v, y, y + h, r, col, layer, flags, r1)
+def bar(u, y, v, L, r, a, col, layer=BARK, flags=DETAIL): add(POST, (u, y, v), (r, L / 2, r), col, layer, flags, a, LYING)
+def wheel(u, y, v, r, w, a, col='dark'): bar(u, y, v, w, r, a, col, SACK); bar(u, y, v, w + .06, r * .42, a, 'cream', PLASTER)
+def pot(u, v, y, s=1.0, col='brick'): post(u, v, y, y + .2 * s, .13 * s, col, PLASTER, DETAIL, .25 * s); post(u, v, y + .2 * s, y + .42 * s, .25 * s, col, PLASTER, DETAIL, .1 * s); post(u, v, y + .42 * s, y + .48 * s, .15 * s, col, PLASTER, DETAIL)
+def basket(u, v, y, r, col, load=None):
+    post(u, v, y, y + r * .8, r * .72, 'jute', THATCH, DETAIL, r)
+    if load: heap(u, v, y + r * .7, r * .92, r * .6, load, LEAVES if load in ('tea', 'leaf', 'bottle') else SACK, .06)
+def bench(u, v, y, a, L=1.8, col='wood'):
+    with frame(u, v, a):
+        for i in range(3): bit(0, y + .45, -.16 + i * .16, L, .05, .13, col)
+        for s in (-1, 1): bit(s * (L / 2 - .2), y + .22, 0, .08, .44, .42, 'dark')
+def board(u, y, v, a, w, h, text, col, ink='cream', posts=True, back=True):
+    """a name on two posts, to be read from both sides"""
+    with frame(u, v, a):
+        if posts:
+            for s in (-1, 1): post(s * (w / 2 - .15), -.02, 2.0 if y < 6 else K, y + h / 2 + .12, .07, 'white', PLASTER)
+        sign(0, y, .06, 0, w, h, text, col, ink, 0)
+        if back: sign(0, y, -.1, 180, w, h, text, col, ink, 0)
+def cloth_roof(u, v, a, y, w, d, c1, c2, n=5, fall=.5):
+    """a roof of striped cloth on the front of a shop"""
+    with frame(u, v, a):
+        for i in range(n):
+            x = -w / 2 + (i + .5) * w / n; c = c1 if i % 2 == 0 else c2; ramp(x, d, y - fall, x, 0, y, w / n, c, SACK, thick=.05, flags=DETAIL); panel(x, y - fall - .13, d + .01, w / n * .98, .24, c, SACK)
+            with frame(x, d, math.pi): panel(0, y - fall - .13, .02, w / n * .98, .24, c, SACK)
+GOODS = dict(FRUIT=('marigold', 'red', 'rice', 'grass'), SPICES=('red', 'marigold', 'rust', 'rice'), RICE=('white', 'jute', 'cream', 'rice'), SALT=('white', 'white', 'grey', 'cream'), CHILLI=('red', 'red', 'rust', 'grass'), TEA=('bottle', 'dark', 'tea', 'rust'))
+def shop(w, d, y, text, c1, c2, floors=1):
+    """in a house's frame: what a shop shows at its front window"""
+    x = w / 4; L = min(3.3, w * .46); cloth_roof(x, d / 2 + .02, 0, y + 2.86, L, 1.25, c1, c2)
+    for i in range(2): bit(x, y + .86 - i * .3, d / 2 + .3 + i * .22, L - .3, .05, .44, 'wood')
+    for s in (-1, 1): bit(x + s * (L / 2 - .25), y + .42, d / 2 + .4, .06, .84, .56, 'dark')
+    lamp(x, y + 2.2, d / 2 + .7, .13, .18, None, 3.4, .7, 'bulb')
+    for i in range(5):
+        u = x - (L - .6) / 2 + i * (L - .6) / 4
+        if text in GOODS: c = GOODS[text]; heap(u, d / 2 + .3, y + .88, .22, .26, c[i % 4], SACK); heap(u, d / 2 + .53, y + .58, .2, .22, c[(i + 2) % 4], SACK)
+        elif text in ('POTS', 'MILK', 'LAMPS'): pot(u, d / 2 + .3, y + .88, .62, ('brick', 'marigold', 'grey')[i % 3] if text != 'MILK' else 'grey'); pot(u + .1, d / 2 + .54, y + .58, .5, 'rust' if text != 'MILK' else 'white')
+        else: c = ('teal', 'red', 'marigold', 'blue', 'white', 'bottle'); [bit(u, y + .95 + j * .11, d / 2 + .3, .46, .1, .3, c[(i * 2 + j) % 6], SACK) for j in range(1 + i % 3)]; panel(u, y + 1.95, d / 2 + .06, .4, .9, c[(i + 3) % 6], SACK)
+    sign(-w / 4 + (.35 if floors == 1 else .2), y + 2.62 if floors == 1 else y + 3.12, d / 2 + .1, 0, min(2.4, w * .34) if floors == 1 else w * .42, .46, text, P.choice(('teal', 'brick', 'bottle', 'blue')))
+@known('hand_cart')
+def handcart(u, v, a, load='jute'):
+    with frame(u, v, a):
+        bit(0, 2.74, 0, 2.3, .09, 1.15, 'wood'); wheel(.1, 2.5, .68, .5, .08, Q); wheel(.1, 2.5, -.68, .5, .08, -Q); bar(-1.9, 2.72, .38, 1.7, .035, 0, 'dark'); bar(-1.9, 2.72, -.38, 1.7, .035, 0, 'dark'); bit(-1.1, 2.3, 0, .07, .6, .07, 'dark')
+        for i in range(3): bit(-.6 + i * .62, 2.98, 0, .56, .42, .84, load, SACK, P.uniform(-.08, .08))
+        bit(-.25, 3.36, .05, .58, .38, .7, load, SACK, .2); body(-1.1, -.55, 1.1, .55, 2.0, 3.3); take(0, 0, 2, .9)
+def floor(n, layer, more=-.2, col='cream'):
+    """the place's own ground under the feet: only its grain, the colour is the picture's"""
+    q = floor_of(n, more); a = MID[n][2]; c, s = math.cos(a), math.sin(a); cx, cz = (sum(p[i] for p in q) / 4 for i in (0, 1)); uv = [((x - cx) * c - (z - cz) * s, (x - cx) * s + (z - cz) * c) for x, z in q]
+    u0, u1, v0, v1 = max(min(p[0] for p in uv), -40), min(max(p[0] for p in uv), 40), min(p[1] for p in uv), max(p[1] for p in uv)
+    with world(cx, cz, a): add(BOX, ((u0 + u1) / 2, 1.905, (v0 + v1) / 2), ((u1 - u0) / 2 + 3, .1, (v1 - v0) / 2 + 3), col, layer, GROUND)
+def flood_marks(u, v, a, y=2.0):
+    """a tall board that shows how high the water once stood"""
+    with frame(u, v, a):
+        slab(-.24, -.06, .24, 0, y + 4.2, y, 'white', PLANK, 0)
+        for i in range(8): panel(-.11 if i % 2 else .11, y + .42 + i * .5, .012, .2, .25, 'teal'); (write_(str(i // 2 + 1), .11, y + .42 + i * .5, .014, .26, 'dark') if i % 2 else None)
+
+def umbrella(u, v, y, col, r=1.05, high=1.95):
+    post(u, v, y, y + high + .3, .025, 'dark', IRON, DETAIL); post(u, v, y + high - .1, y + high + .3, r, col, SACK, DETAIL, .03)
+def sack(u, v, y, load, s=1.0): post(u, v, y, y + .62 * s, .3 * s, 'jute', SACK, DETAIL, .34 * s); heap(u, v, y + .6 * s, .32 * s, .2 * s, load, SACK, .05)
+def lights_on_post(u, v, y, a, h=4.4, arms=2):
+    with frame(u, v, a):
+        post(0, 0, y, y + h, .07, 'dark', IRON, 0); bit(0, y + h - .1, 0, 1.7 if arms == 2 else .9, .06, .06, 'dark', IRON)
+        for s in (-1, 1)[:arms]: lamp(s * .78, y + h - .28, 0, .3, .26, None, 5.0, .7)
+def tyres(u, v, y, n):
+    for i in range(n): post(u + P.uniform(-.05, .05), v, y + i * .24, y + i * .24 + .2, .42, 'black', SACK, DETAIL)
+
+# MAIN MARKET: a bazaar street under lines of lamps
+floor(MARKET, STONE)
+with place(MARKET):
+    with frame(20, 0, D(6)):
+        for u, v, a, w, d, fl, text, c1, c2 in ((5.7, -21.6, -Q, 8.2, 6.8, 2, 'SPICES', 'red', 'cream'), (5.6, -9.8, -Q, 7.6, 6.4, 2, 'CLOTH', 'teal', 'cream'), (5.4, 11.6, -Q, 8, 6.6, 2, 'LAMPS', 'marigold', 'cream'), (5.6, 22.2, -Q, 7.6, 6.6, 1, 'RICE', 'bottle', 'cream'),
+                                                (-5.4, -18.6, Q, 7.6, 6, 1, 'FRUIT', 'marigold', 'white'), (-5.8, -8, Q, 7.4, 6, 1, 'TAILOR', 'blue', 'cream'), (-5.6, 10.4, Q, 7.6, 6, 1, 'POTS', 'brick', 'cream'), (-5.4, 20.4, Q, 7.6, 6, 2, 'TEA', 'teal', 'white')):
+            with frame(u, v, a): shop(w, d, 2.0, text, c1, c2, fl)
+        for i, v in enumerate((-25.4, -19.6, -13.6, -7.4, 8.6, 14.2, 19.8, 25.2)): s = 1 if i % 2 else -1; bulbs(-2.9, 2 + (4.7 if v in (19.8, 25.2) else 3.2), v - 1.3 * s, 2.7, 2 + (5.0 if v < 15 else 3.4), v + 1.3 * s, 8)
+    with frame(-9, -2):
+        for a, b, c, e in ((-6.6, 6.6, 6.6, 6.6), (6.6, 6.6, 6.6, -6.6), (6.6, -6.6, -6.6, -6.6), (-6.6, -6.6, -6.6, 6.6)): bulbs(a, K + 3.5, b, (a + c) / 2, K + 3.5, (b + e) / 2, 6); bulbs((a + c) / 2, K + 3.5, (b + e) / 2, c, K + 3.5, e, 6)
+        lamp(0, K + 13.7, 0, 1.5, 1.4, None, 0, 0, 'bulb', 0)
+    handcart(1.6, 14.2, D(24)); handcart(-24, -13.5, D(-70), 'white'); handcart(5.2, -17.6, D(100), 'jute')
+    for u, v in ((-22.6, 14.6), (4.4, -26.4), (-4.4, 22.6)):
+        for i in range(7): a = i * .9; r = .35 + .28 * (i % 3); pot(u + math.cos(a) * r * 1.5, v + math.sin(a) * r * 1.5, 2.0, P.uniform(.8, 1.4), P.choice(('brick', 'rust', 'brick', 'dark')))
+        take(u, v, 1.1, 1.1)
+    with frame(-28.2, -5.6):                                            # the well under its small roof
+        for i in range(8):
+            with frame(0, 0, i * Q / 2): slab(-.62, 1.2, .62, 1.52, 2.85, 1.9, 'moss', STONE, SOLID if i % 2 == 0 else 0)
+        post(0, 0, 2.0, 2.45, 1.25, 'river', PLASTER, DETAIL)
+        for s in (-1, 1): post(s * 1.35, 0, 2.0, 4.5, .09, 'wood', BARK, 0); ramp(0, s * 1.5, 4.35, 0, 0, 5.1, 3.6, 'brick', TILE, thick=.08, flags=0)
+        bar(0, 4.2, 0, 2.7, .08, 0, 'wood'); rope(.2, 4.2, 0, .2, 2.9, .05); pot(1.1, 1.75, 2.0, 1.1, 'grey'); pot(1.55, 1.3, 2.0, .9, 'brick'); take(0, 0, 1.9, 1.9)
+    flood_marks(2.4, 3.4, D(60)); birds(-9, K + 20, -2, 17, 9)
+
+# BRICK FIELD: the fire looks out of the kiln
+floor(KILN, BRICK)
+with place(KILN):
+    with frame(5, 1, D(-3)):
+        for i in range(12):
+            with frame(0, 0, i * math.pi / 6):
+                panel(0, 2.72, 9.14, 1.02, 1.35, 'fire' if i % 3 != 1 else 'lamp', EARTH, 0, DETAIL | LAMP); bit(0, 3.98, 9.1, 1.9, .2, .34, 'cream', BRICK); X, Z = W(0, 10.6); pools.append((X, Z, 3.4, 3.6, .75))
+        smoke(0, K + 21.4, 0, .95, 21, .62, 'slate'); birds(4, K + 24, 6, 24, 7)
+    for u, v, a in ((-9.6, 17.4, 0), (-12, -21, .2), (22.4, -12.4, 1.1)):         # sand and clay in heaps, with a spade
+        heap(u, v, 2.0, 1.9, 1.3, 'rust', EARTH, .2); heap(u + 1.8, v + .6, 2.0, 1.2, .8, 'brick', EARTH, .1); body(u - 1.0, v - 1.0, u + 1.0, v + 1.0, 2.0, 2.8); take(u, v, 2.4, 2); add(BOX, (u - .9, 3.0, v + .9), (.03, .8, .03), 'wood', PLANK, DETAIL, a, .3)
+    for u, v, n in ((-17.2, 9.2, 9), (-17.4, 6.8, 9), (17.6, 21.6, 7), (17.2, 23.8, 7)):         # fresh bricks laid out on the ground to dry, straw over some
+        for i in range(n): bit(u + i * .82, 2.14, v, .5, .26, 1.2, P.choice(('rust', 'brick', 'clay')), BRICK)
+        if n == 9: ramp(u + 1.6, v - .9, 2.36, u + 1.6, v, 2.72, 3.4, 'jute', THATCH, thick=.08, flags=DETAIL); ramp(u + 1.6, v + .9, 2.36, u + 1.6, v, 2.72, 3.4, 'jute', THATCH, thick=.08, flags=DETAIL)
+    handcart(-3.4, 14.2, D(12), 'brick'); handcart(19.4, 1.4, D(76), 'brick'); handcart(-24, 6.8, D(-20), 'brick'); flood_marks(-10.6, -7.4, D(-40))
+
+# CINEMA: letters of light over a wet yard
+floor(CINEMA, CONCRETE)
+with place(CINEMA):
+    with SIDE[CINEMA][WEST].frame():
+        with frame(0, -10.2, math.pi):
+            for x, c in ((-5.0, 'red'), (-2.6, 'teal'), (2.6, 'marigold'), (5.0, 'blue')):       # what is played, in frames with a lamp over each
+                bit(x, K + 1.75, 4.14, 1.7, 2.3, .06, 'dark'); panel(x, K + 1.75, 4.18, 1.5, 2.1, c, PLASTER); panel(x, K + 2.2, 4.19, .8, .8, 'cream', PLASTER, .785); panel(x, K + 1.15, 4.19, 1.2, .16, 'cream'); panel(x, K + .92, 4.19, .8, .1, 'cream'); lamp(x, K + 3.0, 4.4, .5, .1, .2, 2.6, .7, 'bulb')
+            for i in range(9): lamp(-4.6 + i * 1.15, K + 3.0, 6.12, .16, .16, None, 2.4 if i % 2 else 0, .4, 'bulb')
+            for w, h in ((13.4, 8.4), (9.4, 10.2), (5.4, 12)):
+                for i in range(int(w / .9)): lamp(-w / 2 + .45 + i * (w - .9) / (int(w / .9) - 1), K + h + .09, 4.35, .15, .16, None, 0, 0, 'bulb', 0)
+    for u, v in ((4.4, 9.2), (14.6, 9.6), (4.6, -9.6), (14.8, -9.4)): post(u, v, 2, 6.6, .08, 'dark', IRON)
+    for p, q in (((4.4, 9.2), (14.6, 9.6)), ((14.6, 9.6), (14.8, -9.4)), ((14.8, -9.4), (4.6, -9.6)), ((4.4, 9.2), (4.6, -9.6))): m = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2); bulbs(p[0], 6.5, p[1], m[0], 6.3, m[1], 7); bulbs(m[0], 6.3, m[1], q[0], 6.5, q[1], 7)
+    with frame(18.6, 3.0, D(-86)):                                      # where the tickets are sold
+        slab(-1.1, -.9, 1.1, .9, 4.5, 2.0, 'red', PLANK); ramp(0, 1.5, 4.55, 0, -1.1, 4.95, 2.8, 'cream', IRON, thick=.08, flags=0); panel(0, 3.35, .91, 1.1, .7, 'lamp', PLASTER, 0, DETAIL | LAMP); X, Z = W(0, 1.9); pools.append((X, Z, 3.6, 3.4, .8)); sign(0, 4.15, .93, 0, 2.0, .42, 'TICKETS', 'dark'); take(0, 0, 1.5, 1.5)
+        for i in range(4): post(-1.4 - i * 1.1, 2.0, 2, 3.0, .04, 'dark', IRON, DETAIL); (rope(-1.4 - i * 1.1, 2.95, 2.0, -2.5 - i * 1.1, 2.95, 2.0, 'red') if i < 3 else None)
+    with frame(-8.6, -4.6, D(70)):                                      # a cart with hot corn
+        bit(0, 2.75, 0, 1.7, .7, .9, 'marigold'); wheel(.1, 2.36, .5, .36, .07, Q); wheel(.1, 2.36, -.5, .36, .07, -Q); [post(s * .75, q * .38, 3.1, 4.2, .03, 'white', PLASTER, DETAIL) for s in (-1, 1) for q in (-1, 1)]; cloth_roof(0, -.7, 0, 4.45, 2.0, 1.4, 'red', 'cream', 5, .25); heap(-.3, 0, 3.1, .36, .34, 'bulb', SACK, .1); lamp(.4, 3.7, 0, .12, .16, None, 3.2, .7, 'bulb'); body(-.85, -.45, .85, .45, 2, 3.2); take(0, 0, 1.2, 1.0)
+    flood_marks(24.6, 4.6, D(-80)); handcart(-14.4, 2.4, D(40), 'red'); birds(-6, K + 22, 0, 20, 6)
+
+# TEA GARDEN: leaf in flat baskets, umbrellas between the rows
+with place(TEA):
+    for u, v, a in ((12.6, -7.2, D(82)), (12.0, -2.4, D(82)), (11.6, 2.4, D(82))):        # tables with leaf spread to dry
+        with frame(u, v, a):
+            for s in (-1, 1): bit(s * 1.7, 2.42, 0, .1, .84, 1.0, 'wood')
+            bit(0, 2.88, 0, 4.2, .07, 1.3, 'wood'); [bit(-1.6 + i * 1.07, 2.97, 0, .98, .12, 1.16, ('tea', 'bottle', 'rust', 'dark')[i], LEAVES) for i in range(4)]; body(-2.1, -.6, 2.1, .6, 2.0, 2.95); take(0, 0, 2.2, 1)
+    with frame(16.8, 11.6, D(20)):                                      # hot tea
+        slab(-1.3, -.4, 1.3, .4, 2.95, 2.0, 'bottle', PLANK); [post(s * 1.3, q, 2, 4.5 - (.3 if q > 0 else 0), .04, 'wood', PLANK, DETAIL) for s in (-1, 1) for q in (-1.0, 1.1)]; cloth_roof(0, -1.2, 0, 4.7, 3.2, 2.6, 'bottle', 'white', 6, .45)
+        post(-.7, 0, 2.95, 3.3, .2, 'grey', IRON, DETAIL, .14); post(-.7, 0, 3.3, 3.42, .1, 'dark', IRON, DETAIL, .03); [post(.1 + i * .22, .1 * (i % 2), 2.95, 3.08, .05, 'marigold', PLASTER, DETAIL) for i in range(5)]; lamp(.2, 4.0, .4, .12, .16, None, 3.6, .8, 'bulb'); smoke(-.7, 3.5, 0, .16, 2.6, .4, 'white'); take(0, 0, 1.8, 1.6)
+        for q, l in ((2.6, .1), (3.4, 2.0)): bench(l - .8, q, 2.0, .1 * l, 1.9)
+    for x, z in some(TEA, 7, 1.0, 1.0, R=P):
+        with world(x, z, P.uniform(0, 6)): basket(0, 0, 2.0, .5, 'jute', 'tea'); basket(.95, .3, 2.0, .42, 'jute', 'leaf'); take(.4, .1, .9, .7)
+    for i, (x, z) in enumerate(some(TEA, 5, .9, .5, R=P)):
+        with world(x, z): umbrella(0, 0, 2.0, ('black', 'teal', 'red', 'marigold', 'black')[i], 1.15, 1.7); basket(.3, .2, 2.0, .42, 'jute', 'tea'); take(0, 0, .6, .6)
+    with frame(-4, 2, D(-10)): [smoke(b, K + 14.0, 4.4 + a, .8, 9, .32, 'white') for a, b in ((-3.3, -2.2), (3.3, 2.2))]
+    flood_marks(9.4, -13.6, D(70)); birds(-4, K + 21, 2, 19, 7); handcart(3.4, 19.4, D(8), 'tea')
+
+# COACH YARD: carriages with lit windows, name boards, coal
+floor(COACH, 8)
+def carriage(u, v, w, d, text, stripe):
+    """wheels, a stripe, window frames and lamps on a long house: a carriage or a bus"""
+    with frame(u, v):
+        for s in (-1, 1):
+            with frame(0, 0, 0 if s > 0 else math.pi):
+                for x in (-w / 2 + 1.5, -w / 2 + 2.7, w / 2 - 2.7, w / 2 - 1.5): bar(x, 2.36, d / 2 + .03, .12, .42, Q, 'black', PANEL); bar(x, 2.36, d / 2 + .07, .12, .17, Q, 'grey', PANEL)
+                panel(0, 2.86, d / 2 + .035, w + .04, .16, stripe); panel(0, 4.62, d / 2 + .035, w + .04, .12, stripe); write_(text, w * .02, 4.38, d / 2 + .04, .26, 'cream', 3)
+with place(COACH):
+    with frame(0, 1, D(4)):
+        for u, v, w, t, c in ((-9, -10.8, 13, 'COACH 4', 'cream'), (6.5, -10.8, 13, 'COACH 5', 'teal'), (8, 10.8, 13, 'COACH 9', 'marigold')): carriage(u, v, w, 3.3, t, c)
+        for u in (-10.6, 11.0): board(u, K + 2.5, -3.7, 0, 4.2, .85, 'COACH YARD', 'teal')
+        for u in (-7.4, 0.2): lights_on_post(u, 3.7, K, 0)
+        for u, v in ((-4.6, 3.6), (-9.8, 3.2)): bench(u, v, K, math.pi, 2.2, 'bottle')
+        for v in (-10.8, 10.8):                                         # the ends of the rails
+            for u in (-32.6, 32.6): bit(u, 3.0, v, .34, .5, 2.6, 'red', PANEL, flags=0); [bit(u + (.5 if u > 0 else -.5), 2.5, v + e, .7, 1.1, .2, 'dark', PANEL) for e in (-.9, .9)]; [bar(u - (.26 if u > 0 else -.26), 3.0, v + e, .22, .26, 0, 'grey', PANEL) for e in (-.75, .75)]; lamp(u, 3.42, v, .26, .3, None, 3.4, .6, 'neon')
+        with frame(7.5, .4): lamp(3, K + 14.4, 3.02, .36, .36, .2, None or 0, 0, 'green', 0); lamp(3, K + 15.6, 3.02, .36, .36, .2, 0, 0, 'neon', 0); [lamp(e * 1.6, K + 10.4, 2.62, 1.0, .7, .05, 0, 0, 'bulb', 0) for e in (-1, 1)]
+    for u, v, r in ((-27.6, -8.6, 2.0), (-25.2, -7.2, 1.4), (27.4, 5.2, 1.8)): heap(u, v, 2.0, r, r * .62, 'black', EARTH, .2); body(u - r * .55, v - r * .55, u + r * .55, v + r * .55, 2.0, 2.0 + r * .45); take(u, v, r, r)
+    for x, z in some(COACH, 4, 1.6, 1.0, R=P):
+        with world(x, z, P.choice((0, Q)) + MID[COACH][2]):             # sleepers in a pile
+            for j in range(3):
+                for i in range(4): (bit(0, 2.12 + j * .24, -.7 + i * .47, 2.3, .22, .3, 'dark', BARK) if j % 2 == 0 else bit(-.8 + i * .53, 2.12 + j * .24, 0, .3, .22, 2.0, 'dark', BARK))
+            body(-1.1, -.9, 1.1, .9, 2.0, 2.7); take(0, 0, 1.3, 1.1)
+    flood_marks(-19.6, 4.4, D(30)); handcart(24.6, -4.6, D(80), 'grey'); birds(4, K + 22, -4, 22, 6); smoke(-24.5, 6.2, -19, .3, 6, .35, 'grey')
+
+# TIMBER YARD: planks in piles, a saw, heaps of sawdust
+with place(TIMBER):
+    def planks(u, v, a, L=4.2, n=6):
+        with frame(u, v, a):
+            for j in range(n):
+                for i in range(4): bit(P.uniform(-.08, .08), 2.14 + j * .2, -.72 + i * .48, L + P.uniform(-.2, .2), .1, .44, P.choice(('wood', 'jute', 'marigold', 'wood')))
+                if j < n - 1: [bit(s * L * .36, 2.24 + j * .2, 0, .12, .1, 1.9, 'dark') for s in (-1, 1)]
+            body(-L / 2, -.95, L / 2, .95, 2.0, 2.0 + n * .2); take(0, 0, L / 2 + .1, 1.1)
+    for i, (x, z) in enumerate(some(TIMBER, 5, 2.4, 1.0, R=P)):
+        with world(x, z, MID[TIMBER][2] + (0, Q, D(12), 0, Q)[i]): planks(0, 0, 0, 4.0, 4 + i % 3)
+    for i, (x, z) in enumerate(some(TIMBER, 4, 1.7, 1.0, R=P)):
+        with world(x, z): heap(0, 0, 2.0, 1.5, .85, 'bulb' if i % 2 else 'jute', EARTH, .15); heap(1.2, .5, 2.0, .8, .5, 'jute', EARTH, .1); post(-1.5, .7, 2.0, 2.5, .36, 'wood', BARK, DETAIL); take(0, 0, 1.6, 1.4)
+    with frame(12.2, -20.4, D(4)):                                      # the saw under its roof
+        bit(0, 2.86, 0, 3.6, .1, 1.3, 'wood'); [bit(s * 1.5, 2.4, 0, .14, .84, 1.1, 'dark') for s in (-1, 1)]; bar(.2, 2.95, 0, .035, .62, Q, 'white', PANEL); bar(-.4, 3.1, .12, 4.4, .24, 0, 'bark'); body(-1.8, -.65, 1.8, .65, 2.0, 2.9); heap(1.0, 1.4, 2.0, .9, .5, 'bulb', EARTH, .1); take(0, .3, 2.2, 1.6)
+    with frame(1, 2): lamp(0, K + 11.4, 3.0, .7, .24, None, 9, .5); [lamp(a, K + 12.62, b, .34, .24, None, 0, 0, 'lamp', 0) for a, b in ((-15, 3), (9, 3))]; lights_on_post(-10, 7.2, K, 0, 4.2, 1)
+    flood_marks(9.6, 12.6, D(120)); handcart(7.4, 21, D(-12), 'wood'); birds(-6, K + 23, 6, 21, 6)
+
+# CHILLI YARD: red in rows on the ground, red on strings at the walls
+floor(CHILLI, CONCRETE)
+with place(CHILLI):
+    for u, v, w, d in ((-15.5, -11, 7.6, 6), (12, -12.6, 6, 4.6), (12, 15.4, 7, 6), (-10.4, 14.4, 6.6, 4.6), (-20.6, 12.6, 5, 5)):
+        m = int(d / .62); [bar(u, 2.02, v - d / 2 + .4 + i * (d - .8) / (m - 1), w - .5, .17, 0, P.choice(('red', 'red', 'brick', 'rust')), SACK) for i in range(m)]; bit(u + w / 2 - .7, 2.75, v + .3, .05, 1.5, .05, 'wood', PLANK, 0, .5)
+        for i in range(3): basket(u - w / 2 - .5, v - .9 + i * .9, 2.0, .4, 'jute', 'red' if i != 1 else 'marigold')
+    for x, z in some(CHILLI, 7, 1.2, 1.0, R=P):
+        with world(x, z, P.uniform(0, 3)): [sack(i % 3 * .72 - .7, (i // 3) * .75 - .3, 2.0, ('red', 'rust', 'marigold', 'red', 'rice')[i], P.uniform(.9, 1.15)) for i in range(5)]; body(-1, -.6, 1, .7, 2.0, 2.65); take(0, 0, 1.2, .9)
+    for x, y, z, w, d, k, fl, yaw in list(houses):
+        if inside(CREST[CHILLI], x, z) and y < 3:
+            with world(x, z, yaw):
+                for s in (0, math.pi):
+                    with frame(0, 0, s): [panel(-w * .04 + (i - 2.5) * .3, y + 2.1 - .1 * (i % 2), d / 2 + .05, .13, .95 + .2 * (i % 2), 'red' if i % 3 else 'rust', LEAVES) for i in range(6)]
+    with frame(-1, 0, D(3)): lights_on_post(4.6, -3.4, K, 0, 4.2, 1); lights_on_post(-4.6, 3.4, K, math.pi, 4.2, 1)
+    for u in (16.2, 22): lamp(u, K + 11.0, -18.3, .4, .3, None, 0, 0, 'lamp', 0)
+    flood_marks(9.2, -3.2, D(80)); handcart(-14.6, 3.2, D(66), 'red'); handcart(19.6, -10.2, D(-14), 'jute'); birds(19, K + 20, -20, 15, 7)
+
+# PUMP HOUSE: fat pipes with red wheels, a gate in the channel
+floor(PUMP, STONE)
+with place(PUMP):
+    def pipes(u, v, a, L=5.0):
+        with frame(u, v, a):
+            bar(0, 2.78, 0, L, .46, 0, 'teal', PANEL)
+            for x in (-L / 2 + .12, -.75, .75, L / 2 - .12): bar(x, 2.78, 0, .16, .6, 0, 'bottle', PANEL)
+            for x in (-L / 2 + .8, L / 2 - .8): bit(x, 2.2, 0, .3, .42, .9, 'grey', CONCRETE)
+            post(0, 0, 3.1, 3.75, .1, 'grey', PANEL, DETAIL); post(0, 0, 3.72, 3.8, .42, 'red', PANEL, DETAIL); post(0, 0, 3.8, 3.86, .14, 'cream', PANEL, DETAIL); body(-L / 2, -.5, L / 2, .5, 2.0, 3.3); take(0, 0, L / 2 + .2, .9)
+    for i, (x, z) in enumerate(some(PUMP, 4, 2.9, 1.0, R=P)):
+        with world(x, z, MID[PUMP][2]): pipes(0, 0, (0, Q, 0, Q)[i])
+    with frame(2, 4, D(-1)):
+        for s in (-1, 1): slab(s * 2.1, -20.3, s * 2.5, -19.9, 5.2, 2.0, 'grey', CONCRETE)
+        bit(0, 5.1, -20.1, 4.9, .3, .4, 'grey', CONCRETE, flags=0); bit(0, 3.6, -20.1, 4.1, 1.5, .12, 'rust', PANEL, flags=0); post(0, -20.1, 5.2, 6.0, .06, 'dark', IRON, DETAIL); post(0, -20.1, 5.95, 6.03, .5, 'red', PANEL, DETAIL)
+        for a in range(4):
+            with frame(0, 0, a * Q): lamp(2.75, K + 8.3, 2.75, .4, .3, None, 5, .5, 'lamp', 0)
+        for a, b in ((6.9, 6.9), (-6.9, -6.9)): lights_on_post(a, b, K, D(45), 4.0)
+    flood_marks(10.8, -9.4, D(60)); board(-14.6, 4.4, -8.8, D(20), 3.6, .7, 'DEEP WATER', 'red'); handcart(13.4, 15, D(30), 'grey'); birds(2, K + 23, 4, 20, 8)
+
+# BUS STAND: buses with lamps on, benches in the dry, lines on the wet road
+floor(BUS, 8)
+with place(BUS):
+    for u, v, a, c, t in ((-15, 13, D(-3), 'cream', 'TOWN 2'), (-4.2, 13, D(-3), 'red', 'RIVER 5'), (23.4, -7.6, D(-1) + Q, 'cream', 'HILLS 8'), (9.6, 19, D(62), 'cream', 'FERRY 3')):
+        with frame(u, v, a):
+            carriage(0, 0, 9.4, 3.1, t, c)
+            with frame(0, 0, Q):                                        # the front: the wide window, its lamps, where it goes
+                panel(0, 4.05, 4.735, 2.5, 1.15, 'slate', PANEL); panel(0, 4.88, 4.74, 1.9, .36, 'bulb', PLASTER, 0, DETAIL | LAMP); write_(t, 0, 4.88, 4.76, .2, 'dark', 1.7); [lamp(s * 1.1, 2.95, 4.78, .3, .26, .1, 0, 0, 'bulb') for s in (-1, 1)]; bit(0, 2.5, 4.8, 3.0, .22, .2, 'grey', PANEL); X, Z = W(0, 7.4); pools.append((X, Z, 3.2, 3.8, .6))
+            bit(-1, 4.98 + .75, 0, 4.4, .06, 1.9, 'dark', IRON); [bit(-2.4 + i * 1.3, 5.98, (-.3, .4, 0)[i], 1.0, .44, .7, ('rust', 'teal', 'jute')[i], SACK) for i in range(3)]
+    with frame(-11.6, 13, D(-3)):
+        for i, u in enumerate((-9.4, -2.6, 4.2, 10.4)): sign(u, 4.75, 3.5, 0, 1.0, .5, str(i + 1), 'marigold', 'dark'); lamp(u - 1.9, 4.7, 0, .9, .1, .16, 4.2, .6, 'bulb')
+        for u in (-6, 1, 8): bench(u, -4.3, 2.0, 0, 2.4, 'teal'); take(u, -4.3, 1.4, .5)
+    with frame(1, -6, D(-1)):
+        for a, b in ((12.2, 4.2), (4.6, -4.2)): lights_on_post(a, b, K, 0, 4.2)
+        for u in (3.4, 6.4): bench(u, 3.9, K, math.pi, 2.2, 'teal')
+        board(-1.2, K + 2.4, -4.2, 0, 4.0, .85, 'BUS STAND', 'red')
+    for x, z in some(BUS, 3, 1.2, 1.0, R=P):
+        with world(x, z): tyres(0, 0, 2.0, 5); tyres(.95, .2, 2.0, 3); tyres(.3, .95, 2.0, 2); body(-.4, -.4, 1.3, .6, 2.0, 3.0); take(.4, .3, 1.1, 1.0)
+    for i in range(7): lane(-31 + i * 8.6, 6.4, -27 + i * 8.6, 6.2, .22, (214, 208, 190), 210)
+    for u in (-20.8, -9.6, 1.2): lane(u, 9.2, u, 16.8, .18, (214, 208, 190), 200)
+    flood_marks(17.2, 3.2, D(-60)); handcart(-24.6, 3.2, D(80), 'jute'); birds(-6, K + 21, -6, 18, 6)
+
+# green on the steps of the hills: tufts at the foot of each riser, some hanging over an edge
+for n in (TEA, TIMBER, CHILLI, PUMP, BUS, COACH, MARKET):
+    kept = [s for s in shapes if s[1] & GROUND and s[0] == BOX and abs(s[8]) < .01 and 3 < s[5][1] + s[6][1] < 7 and s[6][0] < 22 and math.hypot(s[5][0] - MID[n][0], s[5][2] - MID[n][1]) < 13]
+    for s in kept:
+        t = top_of(s); y = s[5][1] + s[6][1]; m = max(3, int((s[6][0] + s[6][2]) / 3.2))
+        for i in range(m if n != MARKET else m // 2):
+            j = P.randrange(4); f = P.uniform(.06, .94); (x0, z0), (x1, z1) = t[j], t[(j + 1) % 4]; x, z = x0 + (x1 - x0) * f, z0 + (z1 - z0) * f; d = math.hypot(x - s[5][0], z - s[5][2]); e = P.choice((.35, .5, 1.15)) / d; x, z = x + (s[5][0] - x) * e, z + (s[5][2] - z) * e
+            with world(x, z): plant(TUFT, 0, 0, y - .05, P.uniform(.55, .95), P.choice(('grass', 'leaf', 'rice')))
+R.setstate(KEPT)
+# ---- what stands about: cover on the floors, green, lamps with their wires
 FEET = {CINEMA: (118, 112, 100), COACH: (134, 128, 116), BUS: (112, 112, 108), MARKET: (142, 132, 110)}
 for n in range(9):
     a = MID[n][2]; q = floor_of(n, -1.5); feet = [(x, z) for x, z, y in WAY if y == 2.0 and inside(q, x, z)]; near = [p for p in feet if math.hypot(p[0] - MID[n][0], p[1] - MID[n][1]) < 25]
@@ -591,6 +938,7 @@ for n in range(9):
                 for f in (-.96, -.4, .22, .96):
                     u = f * (S.L / 2 - 3); u += 3.4 if min(abs(u - r) for r in S.ramps) < 2.6 else 0
                     post(u, 3.2, 8, 14.4, .11, 'dark', PLANK); slab(u - .06, 2.3, u + .06, 4.1, 14.05, 13.9, 'dark', PLANK, DETAIL)
+                    if f in (-.4, .96): slab(u - .04, .9, u + .04, 3.2, 13.1, 13.0, 'dark', PLANK, DETAIL); lamp(u, 12.94, .9, .34, .16, .5, 7.0, .6)
                     if last is not None:
                         for e in (2.4, 4.0): add(WIRE, (last, 14.0, e), (u, 14.0, e), 'dark', PLASTER, DETAIL)
                     last = u
@@ -603,13 +951,14 @@ with world(0, 0):                                                       # the ri
     for i, (x, z, ox, oz) in enumerate(resample(ring_line(0), 21.0)):
         if all(math.hypot(x - m[0][0], z - m[0][1]) > 16 for m in MOUTHS.values()):
             with world(x, z, math.atan2(ox, oz)):
-                post(0, 10.5, 8, 14.2, .11, 'dark', PLANK); slab(-.05, 8.7, .05, 10.6, 14.1, 13.98, 'dark', PLANK, DETAIL); slab(-.2, 8.5, .2, 9.1, 13.98, 13.8, 'marigold', PANEL, DETAIL)
+                post(0, 10.5, 8, 14.2, .11, 'dark', PLANK); slab(-.05, 8.7, .05, 10.6, 14.1, 13.98, 'dark', PLANK, DETAIL); lamp(0, 13.88, 8.8, .4, .18, .6, 7.5, .62)
                 if i % 3 != 1: (palm if i % 2 else tree)(8.5, 14.2, 6.2)
                 if i % 4 == 2: crate(5.5, R.choice([4.6, 9.4]), 8.0, 1.2, R.choice(['wood', 'grey', 'wood']))
                 way((0, 7.2, 8.0), (10.5, 7.2, 8.0))
 def blob(u, v, hw, hd, y, a, col, paint):
     with frame(u, v, a): slab(-hw, -hd, hw, hd, y, -.2, col, EARTH, G, paint=paint)
 # ---- twenty landings along the shore, each with a pier, stone stairs up the bank and one way to the ring road
+@known('boat', None)
 def boat(u, v, y, a, col='wood'):
     with frame(u, v, a):
         for b, w, h, yy, c in ((0, .72, .12, .15, 'dark'), (.78, .1, .34, .4, col), (-.78, .1, .34, .4, col)): add(BOX, (0, y + yy, b), (2.7, h, w), c, PLANK, 0)
@@ -625,7 +974,7 @@ def room(x, z, ox, oz, lim=199.0): return min(((lim - abs(p)) / abs(q) if p * q 
 def village(name, end):
     """what the people of a river place live from; u along the shore, v out to the river, the land's edge at 0"""
     if name == 'FERRY ROPE':                                            # a raft on a rope over the river
-        for u in (-3.4, 3.4): post(u, 9.6, .2, 5.4, .22, 'dark', BARK); add(WIRE, (u * .5, 5.1, 9.6), (1.9, .3, .035), 'jute', SACK, DETAIL)
+        for u in (-3.4, 3.4): post(u, 9.6, .2, 5.4, .22, 'dark', BARK); rope(u, 5.1, 9.6, u * .4 - 3.6, 1.3, end + 9)
         with frame(-6.2, end - 1.6, D(4)):
             slab(-3.4, -2.2, 3.4, 2.2, 1.2, .5, 'wood', PLANK)
             for s in (-1, 1): slab(-3.3, s * 2.1 - .06, 3.3, s * 2.1 + .06, 2.2, 2.1, 'dark', PLANK, DETAIL); [slab(u - .06, s * 2.1 - .06, u + .06, s * 2.1 + .06, 2.2, 1.2, 'dark', PLANK, DETAIL) for u in (-3.2, 0, 3.2)]
@@ -655,8 +1004,8 @@ def village(name, end):
         for j in range(3):
             v = -11.6 + j * 2.9
             for u in (15, 25): post(u, v, 4.8, 7.1, .08, 'wood', BARK, DETAIL)
-            add(WIRE, (20, 7.0, v), (5, .28, .025), 'jute', SACK, DETAIL)
-            for i in range(5): u = 16.2 + i * 1.9; slab(u - .75, v - .03, u + .75, v + .03, 6.86, 5.3 + R.uniform(0, .4), R.choice(['teal', 'marigold', 'white', 'red', 'river']), PLASTER, DETAIL)
+            rope(15, 7.05, v, 25, 7.05, v)
+            for i in range(5): u = 16.2 + i * 1.9; hang = 7.05 - 3.6 * ((u - 15) / 10) * (1 - (u - 15) / 10); slab(u - .75, v - .03, u + .75, v + .03, hang, hang - R.uniform(1.1, 1.5), R.choice(['teal', 'marigold', 'white', 'red', 'river']), SACK, DETAIL)
     elif name == 'LOTUS POND':                                          # a pond in a rim of stone, lotus on it
         u0, v0, u1, v1 = 15.4, -13, 28.4, -3.4; stroke([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], (62, 104, 92), 255, 5.0); take((u0 + u1) / 2, (v0 + v1) / 2, 7, 5.4)
         for q in ((u0 - .5, v0 - .5, u1 + .5, v0), (u0 - .5, v1, u1 + .5, v1 + .5), (u0 - .5, v0, u0, v1), (u1, v0, u1 + .5, v1)): slab(*q, 5.35, 4.6, 'moss', STONE)
@@ -665,9 +1014,9 @@ def village(name, end):
             u, v, r = R.uniform(u0 + .8, u1 - .8), R.uniform(v0 + .8, v1 - .8), R.uniform(.35, .7); post(u, v, 5.02, 5.07, r, 'leaf' if i % 3 else 'rice', LEAVES, DETAIL)
             if i % 3 == 0: post(u + .2, v, 5.07, 5.42, .05, 'white', PLASTER, DETAIL, .2)
     elif name == 'NET RACKS':                                           # a great net on four poles over the water, nets hung up to dry
-        for s in (-1, 1): post(-7 + s * 2.2, 8.8, .3, 7.6, .16, 'wood', BARK); add(WIRE, (-7 + s * 1.9, 6.3, 12.6), (3.6, .5, .03), 'jute', SACK, DETAIL, Q)
+        for s in (-1, 1): post(-7 + s * 2.2, 8.8, .3, 7.6, .16, 'wood', BARK); rope(-7 + s * 2.2, 7.4, 8.8, -7 + s * 2.7, 3.5, 16.4)
         slab(-9.4, 8.7, -4.6, 8.95, 7.7, 7.45, 'wood', PLANK, DETAIL)
-        for i in range(5): add(WIRE, (-7, 3.4, 10.6 + i * 1.5), (2.7, 1.0, .03), 'jute', SACK, DETAIL); add(WIRE, (-9 + i, 3.4, 13.6), (3, 1.0, .03), 'jute', SACK, DETAIL, Q)
+        for i in range(5): rope(-9.7, 3.5, 10.6 + i * 1.45, -4.3, 3.5, 10.6 + i * 1.45); rope(-9.7 + i * 1.35, 3.5, 10.6, -9.7 + i * 1.35, 3.5, 16.4)
         for j in range(3):
             v = -11.4 + j * 3
             for u in (15, 20, 25): post(u, v, 4.8, 6.9, .08, 'wood', BARK, DETAIL)
@@ -681,7 +1030,12 @@ for i, (x, z, ox, oz, deep) in enumerate(spots):
         slab(-wide, 8.7, wide, end, 1.35, 1.1, 'wood', PLANK); ramp(0, 9.6, 1.2, 0, -.2, 4.87, 3.2, 'cream', STONE, flags=G, paint=STONES); slab(-1.6, -deep - .4, 1.6, 0, 4.87, 4.4, 'cream', STONE, G, paint=STONES); ramp(0, -deep + .5, 4.6, 0, -deep - 6.0, 8.06, 3.2, 'cream', STONE, flags=G, paint=STONES)
         for v in (11.5, end - .3):
             for s in (-1, 1): post(s * (wide + .1), v, -.5, 2.3, .1, 'dark', PLANK, DETAIL)
-        for s in (-1, 1): post(s * 2.0, -deep - 5.4, 7.6, 10.4, .12, 'dark', PLANK); slab(s * 2.0 - .22, -deep - 5.62, s * 2.0 + .22, -deep - 5.18, 10.8, 10.4, 'marigold', PANEL, DETAIL)
+        for s in (-1, 1): post(s * 2.0, -deep - 5.4, 7.6, 10.4, .12, 'dark', PLANK); slab(s * 2.0 - .22, -deep - 5.62, s * 2.0 + .22, -deep - 5.18, 10.8, 10.4, 'lamp', PANEL, DETAIL | LAMP); pools.append((*W(s * 2.0, -deep - 5.4), 10.6, 5.5, .7))
+        side = -1 if i % 2 else 1; post(side * (wide + .1), end - .3, 2.2, 4.5, .07, 'dark', PLANK, DETAIL); bit(side * (wide - .15), 4.44, end - .3, .6, .06, .06, 'dark', IRON); lamp(side * (wide - .4), 4.22, end - .3, .3, .34, None, 0, 0)       # a light at the end of the pier
+        for q in range(26):                                             # reeds and stones along the water
+            s = P.choice((-1, 1)); u, v = s * P.uniform(3.2, 15), P.uniform(3.6, 10.6)
+            if q % 4 == 3: post(u, v, bank_y(v) - .25, bank_y(v) + P.uniform(.12, .4), P.uniform(.25, .6), P.choice(('grey', 'moss', 'clay')), STONE, DETAIL, P.uniform(.12, .22))
+            else: kept_ = R.getstate(); plant(TUFT, u, v, bank_y(v) - .08, P.uniform(1.0, 1.9), P.choice(('rice', 'grass', 'leaf', 'palm'))); R.setstate(kept_)
         X, Z = W(0, at); landings.append((X, 1.35, Z, math.atan2(-ox, -oz))); take(0, 4, 2.4, 14 + deep / 2)
         way((0, at, 1.35), (0, 4, bank_y(4)), (0, -1.5, 4.87), (0, -deep + .8, 4.87), (0, -deep - 7.2, 8.0)); boat(R.choice([-4.2, 4.2]), end - 2.5, .62, Q + R.uniform(-.3, .3), R.choice(['teal', 'brick', 'wood']))
         if i in villages:
@@ -817,6 +1171,8 @@ for q in nodes: out += struct.pack('<3f', *q)
 for e in edges: out += struct.pack('<2H', *e)
 for kind, pts in waters: out += struct.pack('<i12f', kind, *(c for x, z, y in pts for c in (x, y, z)))
 open(os.path.join(OUT, 'bay.bytes'), 'wb').write(out)
+PROPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'props'); os.makedirs(PROPS, exist_ok=True)
+open(os.path.join(PROPS, 'places.json'), 'w').write('[\n' + ',\n'.join(json.dumps(k) for k in KNOWN) + '\n]\n')
 # ---- the ground from above: its tops from the lowest to the highest, on them the roads, lanes and mats, then shade and wet
 S = 1024; PX = S / 400.0; rng = np.random.default_rng(5)
 def noise(size, cells, seed):
@@ -833,14 +1189,43 @@ def heights(items):
     for top, pts in sorted(items, key=lambda q: q[0]): dr.polygon(px(pts), fill=float(top))
     return np.asarray(img).astype(float)
 def blur(a, r): return np.fft.irfft2(np.fft.rfft2(a) * np.exp(-2 * (math.pi * r) ** 2 * (np.fft.rfftfreq(a.shape[1])[None, :] ** 2 + np.fft.fftfreq(a.shape[0])[:, None] ** 2)), s=a.shape)
+SHADE = (.60, .66, .74)                                                   # what is left of the light in a shadow (the sun's part of it is gone)
+def roofs():
+    """the pitched roofs as pieces of one height each, for their shadows"""
+    out = []
+    for s in shapes:
+        if s[0] == BOX and s[1] & SOLID and not s[1] & (HIDDEN | GROUND) and abs(s[8]) > .05 and s[5][1] < 26:
+            c, h, yaw, p = s[5], s[6], s[7], s[8]
+            for i in range(6):
+                e = (i + .5) / 6 * 2 - 1; t = (*s[:5], (c[0] + e * h[0] * math.cos(yaw) * math.cos(p), c[1] + e * h[0] * math.sin(p), c[2] - e * h[0] * math.sin(yaw) * math.cos(p)), (h[0] / 6, h[1], h[2]), yaw, p); out.append((t[5][1], top_of(t)))
+    return out
 A = np.asarray(paint_ground(BED, BED)).astype(float)
 gm = heights([(t, p) for t, p, c in tops]); hm = np.maximum(gm, heights([(s[5][1] + s[6][1], top_of(s)) for s in shapes if s[0] == BOX and s[1] & SOLID and not s[1] & HIDDEN and s[5][1] + s[6][1] < 26]))
 shade = np.clip(1 - .11 * np.clip(blur(hm, 3.2) - gm, 0, 5) - .05 * np.clip(blur(hm, 9) - gm, 0, 5), .42, 1)
+# the low sun stands in the north-west: what is higher throws its shadow over the ground, softer the farther it falls
+SUN = (-.788, -.616, .90); shadow = np.zeros((S, S)); hs = np.maximum(hm, heights([(t + .01, p) for t, p in roofs()] + [(s[5][1] + s[6][1], [(s[5][0] + s[6][0] * math.cos(i * .785), s[5][2] + s[6][0] * math.sin(i * .785)) for i in range(8)]) for s in shapes if s[0] == POST and s[6][0] > .3 and abs(s[8]) < .1]))
+for k in range(1, 68):
+    d = k * .36; sx, sz = d * SUN[0] * PX, d * SUN[1] * PX; far = np.roll(np.roll(hs, -int(round(sx)), 1), -int(round(sz)), 0)
+    shadow = np.maximum(shadow, np.clip((far - gm - .15 - d * SUN[2]) / (.3 + .05 * d), 0, 1))
+for s in shapes:                                                        # the crowns: a round soft shadow each
+    if s[0] in (TREE, PALM):
+        hc = s[6][1] * (.72 if s[0] == TREE else .95); r = s[6][0] * (.86 if s[0] == TREE else .62); X, Z = s[5][0], s[5][2]; gy = gm[min(S - 1, max(0, int((Z + 200) * PX))), min(S - 1, max(0, int((X + 200) * PX)))]; d = (s[5][1] + hc - gy) / SUN[2]; X, Z = (X - d * SUN[0] + 200) * PX, (Z - d * SUN[1] + 200) * PX; R_ = r * PX * 1.25; x0, x1, z0, z1 = int(max(0, X - R_ - 2)), int(min(S, X + R_ + 3)), int(max(0, Z - R_ - 2)), int(min(S, Z + R_ + 3))
+        if x1 > x0 and z1 > z0: yy_, xx_ = np.mgrid[z0:z1, x0:x1]; q = np.hypot(xx_ - X, yy_ - Z) / R_; shadow[z0:z1, x0:x1] = np.maximum(shadow[z0:z1, x0:x1], np.clip((1 - q) * 2.4, 0, .82))
+shadow = blur(shadow, .55).clip(0, 1)[..., None]
 n1, n2, n3 = noise(S, 160, 1), noise(S, 44, 2), noise(S, 330, 3)
 mix = np.clip((n2 * .6 + n1 * .4 - .5) * 3.0, 0, 1)[..., None]; A = A * (1 - mix * .35) + np.array([106, 98, 72]) * mix * .35
-wet = np.clip((noise(S, 60, 7) * .55 + noise(S, 25, 8) * .45 - .60) * 14, 0, 1) * ((np.abs(gm - 2) < .1) | (np.abs(gm - 8) < .1) | (gm < 3.7)); A = A * (1 - wet[..., None] * .5) + np.array([100, 108, 104]) * wet[..., None] * .5
-A = A * (.86 + .28 * n3[..., None]) * shade[..., None]
-Image.fromarray(np.clip(A, 0, 255).astype('uint8')).save(os.path.join(OUT, 'bay_ground.png'), optimize=True)
+# water stands in the small hollows of all that is level, most in the lanes and on the road; round it the ground is damp. The picture's fourth number says how wet
+zz_, xx_ = np.mgrid[0:S, 0:S] / PX - 200; shore = np.maximum(np.abs(xx_), np.abs(zz_)) > 158; gz_, gx_ = np.gradient(gm); level = blur(((np.hypot(gx_, gz_) * PX < .06) & ((np.abs(gm - 2) < .1) | (np.abs(gm - 8) < .1) | ((gm > 4.6) & (gm < 5.0)))).astype(float), .8); lanes_ = blur(heights([(1, p) for t, p, c, al in strokes if 200 < sum(c) < 560 and al > 150]).clip(0, 1), 1.2)
+hollow = noise(S, 96, 7) * .42 + noise(S, 210, 8) * .30 + noise(S, 38, 9) * .28; line = np.percentile(hollow, 94.5); over = hollow - line + .035 * lanes_
+wet = np.clip(over * 13 + .5, 0, 1) * np.clip(level * 3 - 2, 0, 1); wet = np.maximum(wet, np.clip((3.9 - gm) * .5, 0, .40) * (gm > .3) * (gm < 3.9) * shore); damp = np.clip(blur(np.clip(over * 7 + .75, 0, 1), 2.2) * 1.5, 0, 1) * np.clip(level * 3 - 2, 0, 1)
+A = A * (1 - .34 * damp[..., None])
+A = A * (.86 + .28 * n3[..., None]) * shade[..., None] * (1 - shadow * (1 - np.array(SHADE)))
+glow = np.zeros((S, S))                                                 # the lamps' light on the ground
+for x, z, y, far, power in pools:
+    X, Z, r = (x + 200) * PX, (z + 200) * PX, far * PX; x0, x1, z0, z1 = max(0, int(X - r)), min(S, int(X + r) + 2), max(0, int(Z - r)), min(S, int(Z + r) + 2)
+    if x1 > x0 and z1 > z0: yy_, xx_ = np.mgrid[z0:z1, x0:x1]; q = np.clip(1 - np.hypot(xx_ - X, yy_ - Z) / r, 0, 1); glow[z0:z1, x0:x1] += power * q * q * (3 - 2 * q) * (gm[z0:z1, x0:x1] < y)
+glow = ((1 - np.exp(-1.15 * glow)) * .74).clip(0, .7)[..., None]; A = A * (1 + glow * np.array([.92, .52, .10])) + glow * np.array([40, 20, 2])
+Image.fromarray(np.dstack([np.clip(A, 0, 255), wet * 255]).astype('uint8'), 'RGBA').save(os.path.join(OUT, 'bay_ground.png'), optimize=True)
 # the map picture: the ground in flat colours and on it all that stands, seen from above, the light from the north-west
 WATER, CANAL = (70, 112, 118), (78, 126, 130); M = paint_ground(WATER, CANAL); dm = ImageDraw.Draw(M, 'RGBA'); INK = (14, 35, 41)
 def tint(col, k): return tuple(int(min(255, max(0, (col >> b & 255) * k))) for b in (16, 8, 0))
@@ -866,6 +1251,7 @@ lay(.72 + .14 * n_(10, 8) + .08 * n_(80, 9)); lay(.64 + .2 * n_(20, 10) + .14 * 
 lay(.6 + .3 * np.asarray(Image.fromarray((n_(110, 16) * 255).astype('uint8')).resize((T, 10)).resize((T, T))) / 255 - .2 * (yy % 64 < 5)); r = yy // 43; w = (xx + r * 37) % 85; lay(.7 + .16 * np.random.default_rng(6).random((7, 4))[np.minimum(r, 6), ((xx + r * 37) // 85) % 3] + .1 * n_(50, 17) - .26 * ((yy % 43 < 3) | (w < 3)))
 edge = np.minimum(np.minimum(xx, T - 1 - xx), np.minimum(yy, T - 1 - yy)); lay(np.where(edge < 26, .86, .66 + .1 * ((xx // 34) % 2)) + .1 * n_(60, 18) - .4 * ((edge >= 26) & (edge < 30)) - .25 * ((edge >= 30) & (xx % 34 < 2))); lay(.42 + .5 * n_(26, 19) * n_(60, 20) + .16 * n_(120, 21))
 lay(.58 + .34 * np.asarray(Image.fromarray((n_(80, 22) * 255).astype('uint8')).resize((T, 12)).resize((T, T))) / 255); r = yy // 64; lay(.66 + .2 * np.sin((yy % 64) / 64 * math.pi) * np.sqrt(np.abs(np.sin(((xx + (r % 2) * 64) % 128) / 128 * math.pi))) + .08 * n_(120, 23)); lay(.78 + .05 * n_(10, 24) - .22 * ((xx % 64 < 2) | (yy % 128 < 2)) + .08 * n_(90, 25))
+c = .46 * noise(T, 4, 131) + .27 * noise(T, 9, 132) + .16 * noise(T, 21, 133) + .11 * noise(T, 47, 134); lay((c - np.percentile(c, 2)) / (np.percentile(c, 98) - np.percentile(c, 2)))      # the clouds of the sky
 open(os.path.join(OUT, 'bay_detail.bytes'), 'wb').write(b''.join(a.tobytes() for a in layers))
 print('shapes', len(shapes), 'solid', len(SOL), 'groups', len(groups), 'houses', len(houses), 'loot', len(good), 'of', len(loot), 'ways', len(nodes), len(edges), 'cut off', len(lost), 'bytes', len(out),
       'landings in the ways', sum(any(math.hypot(l[0] - q[0], l[2] - q[2]) < 1.5 for q in nodes) for l in landings))
