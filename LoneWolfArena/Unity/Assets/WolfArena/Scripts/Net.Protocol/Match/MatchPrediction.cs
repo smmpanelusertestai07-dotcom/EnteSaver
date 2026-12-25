@@ -81,6 +81,7 @@
 // Zero allocations per tick and per snapshot: numbers, and arrays made once.
 using System;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Bay;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Map;
 using WolfArena.Core.Rules.Motion;
@@ -158,6 +159,7 @@ namespace WolfArena.Net.Protocol.Match
 
         MotionWorld world;
         readonly bool ofAMap;       // the world is MapWorld's: the map WELCOME names (its spawn barriers stand until the fight)
+        readonly MatchBayGround bay;    // the world is the big map's (OnBay), whose water and second gun every tick asks
         bool barriersOn;
         bool onMap = true;          // the room plays the map the world is
 
@@ -256,6 +258,19 @@ namespace WolfArena.Net.Protocol.Match
         /// A prediction on the room's map (MapWorld.Build, the boxes the room steps against): the first arena until a WELCOME
         /// names another (OnWelcome).
         public static MatchPrediction OnMap() => new MatchPrediction(MapWorld.Build(), true);
+
+        /// A prediction on the big map (Core.Rules.Bay): its boxes, its water and the gun in the second hand as `ground` keeps
+        /// them (MatchBayGround). In a room on another map the fighter is where YOUR STATE says.
+        public static MatchPrediction OnBay(MatchBayGround ground) => new MatchPrediction(ground);
+
+        MatchPrediction(MatchBayGround ground) : this(ground.World)
+        {
+            bay = ground;
+            bay.Bodies = bodies;
+        }
+
+        /// The big map's ground (OnBay); null in the halls.
+        public MatchBayGround Bay => bay;
 
         /// THE BODY RULES run around the step, as in the room. Off (tests): the capsule's step alone (motion.js), the lying body
         /// turning unblocked.
@@ -361,7 +376,8 @@ namespace WolfArena.Net.Protocol.Match
             ruleSpeed = w.Speed / 100.0;
             ruleJump = Math.Sqrt(w.Jump / 100.0);
             hpMax = w.Hp;
-            onMap = !ofAMap || PlayOn(w.Map);
+            onMap = bay != null ? w.Map == BayOnline.MAP : !ofAMap || PlayOn(w.Map);
+            bay?.Forget();
             bodies.Salt = w.You * 1999 + 7;     // bodies.js initBody
             Forget();
         }
@@ -730,9 +746,34 @@ namespace WolfArena.Net.Protocol.Match
             s.BasisSz = 0f;
         }
 
+        // the tick on the big map: its water, its second gun and the fight's first tick (MatchBayGround), then the step as everywhere
+        void Step(in MatchInputTick t, uint seq)
+        {
+            if (bay == null)
+            {
+                StepOn(in t, seq);
+                return;
+            }
+            MatchInputTick u = t;
+            long tick = baseMe.Tick + (long)unchecked(seq - baseAck);
+            if (bay.Fights(tick))
+            {
+                frozen = holdFire = false;
+                m.RuleSpeed = bay.Pace(tick, in m.Position, out bool sprint);
+                if (!sprint)
+                {
+                    u.Buttons &= unchecked((ushort)~MatchButtons.Sprint);
+                    m.Sprinting = false;
+                }
+            }
+            else bay.Stand();
+            if (u.Hand == (byte)MatchKit.Side && bay.Side == MatchProtocol.None) u.Hand = wantHand;
+            StepOn(in u, seq);
+        }
+
         // rules.js _fighterStep for a living fighter with this tick's input (predict.test.mjs Prediction.step), then
         // what it made of the tick kept for the next snapshot
-        void Step(in MatchInputTick t, uint seq)
+        void StepOn(in MatchInputTick t, uint seq)
         {
             Steps++;
             const double dt = FighterMotion.Dt;
@@ -926,7 +967,7 @@ namespace WolfArena.Net.Protocol.Match
         {
             hand = index;
             int id = index == (byte)MatchKit.Gun ? gun
-                : index == (byte)MatchKit.Fists ? MatchProtocol.WeaponFists : MatchProtocol.WeaponSidearm;
+                : index == (byte)MatchKit.Fists ? MatchProtocol.WeaponFists : bay != null ? bay.Side : MatchProtocol.WeaponSidearm;
             if (id >= numbers.Length) id = MatchProtocol.WeaponFists;
             weapon = (byte)id;
             def = numbers[id];

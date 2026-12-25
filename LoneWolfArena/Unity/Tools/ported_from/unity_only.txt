@@ -894,7 +894,12 @@ NEW IN UNITY, no Godot source: MONSOON BAY against real players (up to twenty, e
     wait, by the match server's word); PLAY WITH BOTS NOW comes under it after 20 s (after 6 s while the match server never answered),
     and every search that ends without a match offers the same. A team's leader is told first that everybody plays alone there.
   THE CARD   UI/Screens/Loading: MONSOON BAY, THE LAST ONE WINS, ALONE, UP TO 20 PLAYERS, REAL PLAYERS, 9 MINUTES.
-  Tests: Tests/Server/BayOnlineTests.cs, Tests/UI/Search/LobbyBayTests.cs, Tests/UI/LoadingBayTests.cs.
+  THE OWN MAN'S STEP   Net.Protocol/Match/MatchBayGround.cs in MatchPrediction (OnBay): the map's own boxes, those of a place that breaks
+    gone at the tick the match server takes them (and back when a step is repeated from before it), the river's and a flooded place's
+    water at the server's pace (knee 0.85, hip 0.7 and no sprint, chest 0.4), the gun of the second hand with its own numbers.
+    Goldens/Match/predict_bay.mjs records the server's own room; the phone's step is within a centimetre of it.
+  Tests: Tests/Server/BayOnlineTests.cs, Tests/UI/Search/LobbyBayTests.cs, Tests/UI/LoadingBayTests.cs,
+  Tests/Net.Protocol/Match/MatchPredictionBayTests.cs.
 
 NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec): GUNS, the lobby's page of every gun, and what a gun does in a fight
   Scripts/Core.Rules/Combat/GunFacts.cs (engine-free: damage, hits and seconds through the vest at 10, 25 and 40 m, hits at the
