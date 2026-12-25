@@ -795,6 +795,7 @@ namespace WolfArena.UI.Hud
         public void KnockBanner(string victimName)
         {
             SetKillBanner(KILL_BANNER_TIME * 0.8, victimName, false, "", true, "");
+            netLayer?.Knocked();
         }
 
         public void KillBanner(string victimName, bool headshot)
