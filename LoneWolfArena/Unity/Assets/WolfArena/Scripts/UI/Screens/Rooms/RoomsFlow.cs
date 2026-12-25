@@ -34,6 +34,10 @@ namespace WolfArena.UI
         void AskLeaveGroup(bool leads, Action then, Action back);
         /// <summary>A notice with one OK (lobby.dialogs.notice, RoomPage.tell).</summary>
         void Notice(string title, string text);
+        /// <summary>WAITING FOR THE HOST TO COME BACK over the page (not in Godot): CANCEL, X and back close it, which ends the wait.</summary>
+        void WaitForHost();
+        /// <summary>.. closed again: the host is there, or the time is over.</summary>
+        void HostWaitOver();
     }
 
     public sealed class RoomsFlow
@@ -47,9 +51,14 @@ namespace WolfArena.UI
         /// <summary>How long a paid room's host is looked for before its JOIN says that he is not there (AwaitHost): this many ms after
         /// the tap, and never before RoomTexts.LOOK_MS after the list last began to listen (its cards are still coming then).</summary>
         public const long HOST_WAIT_MS = 1500;
+        /// <summary>.. and for how long he is waited for then, in all (3 minutes, as a typed ID's join waits: GroupAway.WAIT_MS): he sends the
+        /// room's ID in another app, and while he is there his card is off the list.</summary>
+        public const long HOST_BACK_MS = 180000;
+        const long SLEPT_MS = 2000;       // not asked for longer than this (RoomsHost.REFRESH_S): the game itself stood still
         GDict awaited;                    // the paid card whose host's room card is looked for (null: none)
         Action awaitedThen;               // ... and what goes on once it is there
-        long awaitedFrom, awaitedPage, awaitedN;
+        long awaitedFrom, awaitedSeen, awaitedPage, awaitedN;
+        bool awaitedLong;                 // WAITING FOR THE HOST TO COME BACK is open over the page
 
         public readonly RoomDraft Draft = new RoomDraft();
         /// <summary>The page the player is on now (a join's answer for another page is dropped: _look_holds).</summary>
@@ -212,8 +221,9 @@ namespace WolfArena.UI
 
         /// <summary>
         /// Not in Godot (Tools/ported_from/gap_money.txt): `then` once the host of the paid room `pc` has its room card on the list
-        /// (Follow); while there is none LOOKING AT ROOM..., and after HOST_WAIT_MS that its host is offline or plays another
-        /// version. A phone that is not on the relay itself (when JOIN is tapped, or at the end) has no list: its own line instead.
+        /// (Follow); while there is none LOOKING AT ROOM..., after HOST_WAIT_MS the popup that waits for him, and after HOST_BACK_MS
+        /// what the player can do. Nothing is paid before. A phone that is not on the relay itself (when JOIN is tapped, or after
+        /// HOST_WAIT_MS) has no list: its own line instead.
         /// </summary>
         void AwaitHost(GDict pc, Action then)
         {
@@ -225,7 +235,10 @@ namespace WolfArena.UI
             string code = GV.Str(pc.Get("code", ""));
             bool again = awaited != null && LookHolds(awaitedPage, awaitedN) && GV.Str(awaited.Get("tid", "")) == GV.Str(pc.Get("tid", ""));
             if (!again)                                 // (JOIN tapped again: the look that is on goes on)
-                awaitedFrom = env.Ticks();
+            {
+                awaitedFrom = awaitedSeen = env.Ticks();
+                awaitedLong = false;
+            }
             awaited = pc;
             awaitedThen = then;
             awaitedPage = PageId;
@@ -234,29 +247,52 @@ namespace WolfArena.UI
         }
 
         /// <summary>The look for a paid room's host goes on (AwaitHost): the page asks with every change of the list and every
-        /// RoomsHost.REFRESH_S. Another page, a popup of the lobby or another room asked for ends it without a word.</summary>
+        /// RoomsHost.REFRESH_S. Another page, a popup of the lobby or another room asked for ends it without a word, and so does the
+        /// CANCEL of the popup that waits. The time this phone's own game stood still (it was in another app too) does not count.</summary>
         public void Follow()
         {
             if (awaited == null)
                 return;
             GDict pc = awaited;
             Action then = awaitedThen;
+            long now = env.Ticks();
+            if (now - awaitedSeen > SLEPT_MS)
+                awaitedFrom += now - awaitedSeen;
+            awaitedSeen = now;
             bool here = LookHolds(awaitedPage, awaitedN);
             bool there = here && !HostCard(pc).IsEmpty();
             // (asked each time: REFRESH, or the relay lost and back, begins the list anew from nothing)
-            long until = Math.Max(awaitedFrom + HOST_WAIT_MS, link.RoomsListenMs + RoomTexts.LOOK_MS);
-            if (here && !there && env.Ticks() < until)
+            long until = Math.Max(awaitedFrom + (awaitedLong ? HOST_BACK_MS : HOST_WAIT_MS), link.RoomsListenMs + RoomTexts.LOOK_MS);
+            if (here && !there && now < until)
                 return;
+            long hidden = here && !there ? link.HiddenForTime(now) : 0;    // (his card may be hidden for this phone's clock: the list's words)
+            if (here && !there && !awaitedLong && link.Online && hidden == 0)
+            {
+                awaitedLong = true;
+                view.WaitForHost();
+                awaitedPage = PageId;             // (the popup is what is open now: closed, the look is over)
+                return;
+            }
+            bool waited = awaitedLong;
             awaited = null;
             awaitedThen = null;
+            awaitedLong = false;
+            if (waited && here)
+                view.HostWaitOver();
             if (there)
                 then();
             else if (here)
-            {
-                long hidden = link.HiddenForTime(env.Ticks());    // (his card may be hidden for this phone's clock: the list's words)
-                view.Note(!link.Online ? link.OfflineLine
-                    : hidden > 0 ? RoomTexts.ClockText(hidden) : RoomTexts.NoHost(GV.Str(pc.Get("code", ""))));
-            }
+                view.Note(!link.Online ? link.OfflineLine : hidden > 0 ? RoomTexts.ClockText(hidden) : RoomTexts.NO_HOST);
+        }
+
+        /// <summary>The names of the room's players who are in another app now, or may be (Cloud.GroupMembers' "away").</summary>
+        public static List<string> AwayOf(List<GDict> members)
+        {
+            var away = new List<string>();
+            foreach (GDict m in members)
+                if (GV.Truthy(m.Get("away", false)))
+                    away.Add(GV.Str(m.Get("name", "PLAYER")));
+            return away;
         }
 
         /// <summary>_look_holds: the server's answer goes on only while the page that asked is the one open (not closed with X or
@@ -574,6 +610,8 @@ namespace WolfArena.UI
                 return;
             }
             string refused = link.RoomStartWhy();       // (before /start moves the fees)
+            if (refused == "" && !server.RoomPaid().IsEmpty() && AwayOf(link.Members()) is List<string> away && away.Count > 0)
+                refused = RoomTexts.AwayFeeLine(away);  // (.. of a player who may miss the match: the page's START is dimmed for it)
             if (refused != "")
             {
                 starting(false);

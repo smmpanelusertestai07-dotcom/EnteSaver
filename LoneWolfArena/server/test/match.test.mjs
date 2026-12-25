@@ -405,6 +405,18 @@ test('a seat\'s other players as a host says them (vs, with): texts of 64 letter
   }
 });
 
+test('what the matchmaker says no to: the phone hears its word, few: not enough players came; a word nobody knows is match_off', async () => {
+  for (const [err, want] of [
+    ['bad', [400, 'bad']], ['group', [400, 'group']], ['code', [404, 'code']], ['owner', [403, 'owner']], ['player', [403, 'player']], ['sides', [409, 'sides']],
+    ['version', [409, 'version']], ['full', [503, 'full']], ['few', [409, 'few']], ['tea', [503, 'match_off']], [undefined, [503, 'match_off']],
+  ]) {
+    const { env } = setup({ MATCH: { fetch: async () => new Response(JSON.stringify({ ok: false, err })) } });
+    const [a] = await players(env, 1);
+    const r = await ask(env, a, { mode: MODE.SOLO });
+    assert.deepEqual([r.status, r.body.err], want, String(err));
+  }
+});
+
 test('custom room: a code, its lobby, the owner\'s start; the room plays the rules sent', async () => {
   const { env, cf } = setup();
   const [a, b] = await players(env, 2);

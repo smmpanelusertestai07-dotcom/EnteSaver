@@ -3,6 +3,8 @@
 // after a cup's match (Back). What the page needs from the game goes through ICupsLink: GameCupsLink is the game's, tests give
 // their own.
 using System;
+using System.Collections.Generic;
+using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Server;
 
@@ -107,6 +109,8 @@ namespace WolfArena.UI
 
         /// <summary>The cup whose match this phone went into ("" none): the lobby opens its page after it.</summary>
         public static string Played = "";
+        /// <summary>Played of a cup's match that was found again after the app was closed: the page opens at the cup he is in.</summary>
+        public const string FOUND = "found";
 
         static readonly ICupsLink game = new GameCupsLink();
 
@@ -115,28 +119,113 @@ namespace WolfArena.UI
         /// <summary>The row on the mode page is there now.</summary>
         public static bool Shown() => LinkNow().On;
 
-        /// <summary>LobbyHooks.BackInLobby: after a cup's match its page again, once the new lobby is on the screen.</summary>
+        /// <summary>LobbyHooks.BackInLobby: the bar that calls him to his cup (CupBar) comes into each lobby, and after a cup's match
+        /// the cup's page again, once the new lobby is on the screen.</summary>
         public static void Back(Lobby lobby)
         {
             string cid = Played;
             Played = "";
-            if (cid.Length == 0 || lobby == null || !Shown())
+            string page = cid == FOUND ? "" : cid;
+            if (lobby == null)
                 return;
-            lobby.schedule.Execute(() => Reopen(lobby, cid));
+            lobby.schedule.Execute(() => CupBar.Attach(lobby));
+            if (cid.Length == 0 || !Shown())
+                return;
+            lobby.schedule.Execute(() => Reopen(lobby, page));
         }
 
-        /// <summary>The cup's page over the lobby, when no window is open there.</summary>
+        /// <summary>DELETE MY DATA: out of every cup that has not begun, while the key that signs it is still here (an entry comes back
+        /// with it). Calls `done` once the server has answered; at once when there is no cup to leave.</summary>
+        public static void LeaveAll(Action done)
+        {
+            ICupsLink link = LinkNow();
+            if (!link.On)
+            {
+                done();
+                return;
+            }
+            link.List(said =>
+            {
+                List<CupCard> mine = said.Ok ? said.List.FindAll(CupsRules.CanLeave) : new List<CupCard>();
+                int left = mine.Count;
+                if (left == 0)
+                    done();
+                for (int i = 0; i < mine.Count; i++)
+                    link.Step(mine[i].Cid, CupsRules.LEAVE, 0, _ =>
+                    {
+                        if (--left == 0)
+                            done();
+                    });
+            });
+        }
+
+        const long NOTICE_MS = 100;
+
+        /// <summary>The cup's page over the lobby: at once, or as soon as the window that is open there (the notice of his match) is
+        /// closed.</summary>
         public static void Reopen(Lobby lobby, string cid)
         {
-            if (lobby.panel != null && lobby.Dialogs != null && lobby.Dialogs.Modal == null)
+            if (lobby.panel == null || lobby.Dialogs == null)
+                return;
+            VisualElement notice = lobby.Dialogs.Modal;
+            bool done = AfterNotice(lobby, cid, notice);
+            if (!done)
+                lobby.schedule.Execute(() => done = done || AfterNotice(lobby, cid, notice)).Every(NOTICE_MS).Until(() => done);
+        }
+
+        /// <summary>One look: false while the `notice` is still open. The page opens when no window is there; when another one came in
+        /// the notice's place he went on by himself, and nothing opens any more.</summary>
+        public static bool AfterNotice(Lobby lobby, string cid, VisualElement notice)
+        {
+            VisualElement now = lobby.Dialogs.Modal;
+            if (now == null && lobby.panel != null)
                 CupsPage.Open(lobby, cid);
+            return now == null || now != notice || lobby.panel == null;
+        }
+
+        static string asked = "";
+
+        // what is asked before a match of his own choice (CupsCall.Soon; "" nothing), and about what: once a cup before its start and
+        // once while it runs
+        static string Ask(out string key)
+        {
+            CupCard c = Shown() ? CupBar.Soon(LinkNow().NowMs) : null;
+            key = c == null ? "" : c.Cid + c.Phase;
+            return c == null || key == asked ? "" : CupsCall.SoonText(c);
+        }
+
+        /// <summary>PLAY and TRAINING in a lobby: true when his cup is asked about first; `press` is the same button again, on his
+        /// yes.</summary>
+        public static bool AsksFirst(Lobby lobby, Action press)
+        {
+            string ask = Ask(out string key);
+            if (ask.Length == 0)
+                return false;
+            lobby.Dialogs.Confirm("YOUR CUP", ask, "PLAY", () =>
+            {
+                asked = key;
+                press();
+            });
+            return true;
+        }
+
+        /// <summary>PLAY AGAIN and REMATCH on the results: the first tap says it ("" nothing to say), the next one plays.</summary>
+        public static string FirstTap()
+        {
+            string ask = Ask(out string key);
+            if (ask.Length == 0)
+                return "";
+            asked = key;
+            return ask + " TAP AGAIN.";
         }
 
         public static void ResetForTests()
         {
             Link = null;
             Played = "";
+            asked = "";
             LobbyOnline.CupEnded = null;
+            CupBar.ResetForTests();
         }
     }
 }

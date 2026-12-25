@@ -108,7 +108,7 @@ test('a host\'s report: who won, the rounds, a player who never came, a match th
 test('a cup as the owner makes it: what is allowed', () => {
   const now = T0;
   const good = { name: ' NIGHT CUP ', kind: 'league', start: now + HOUR, ends: now + 3 * HOUR, entry: 0, house: 10, least: 4, most: 24 };
-  assert.deepEqual(cupOf(good, now), { ...good, name: 'NIGHT CUP' });
+  assert.deepEqual(cupOf(good, now), { ...good, name: 'NIGHT CUP', award: '' });
   assert.equal(cupOf({ ...good, kind: 'knockout', most: 8, ends: 5 }, now).ends, 0);
   for (const [k, o] of [['name', { name: '' }], ['kind', { kind: 'x' }], ['start', { start: now }], ['start', { start: 'soon' }], ['entry', { entry: 15 }], ['house', { house: 31 }],
     ['most', { most: 65 }], ['most', { kind: 'knockout', most: 12 }], ['least', { least: 25 }], ['least', { least: 1 }], ['ends', { ends: now + HOUR }]]) {
@@ -422,6 +422,24 @@ test('on the waiting list with a check-in and still no place, or banned before t
   w.sound();
 });
 
+test('the place of a player who is banned before the start goes to who waits first, not to who signs up later', async (t) => {
+  fresh(t);
+  const w = cupWorld();
+  const ps = await players(w.env, 8);
+  for (const p of ps) give(w.env, p, 10, 0);
+  const cid = w.make({ entry: 10, least: 2, most: 4 });
+  await w.join(cid, ...ps.slice(0, 7));
+  assert.deepEqual(w.players(cid).map((p) => p.st), ['in', 'in', 'in', 'in', 'wait', 'wait', 'wait']);
+  const ban = w.env.DB.db.prepare("INSERT INTO player_bans (account, at, until, reason, admin, op) VALUES (?, ?, 0, 'cheat', 'owner', ?)");
+  for (const i of [1, 2]) ban.run(ps[i].id, Date.now(), `op-${i}`);
+  assert.deepEqual(await w.push(cid), ['out']);
+  assert.deepEqual(ps.slice(0, 7).map((p) => w.of(cid, p).st), ['in', 'out', 'out', 'in', 'in', 'in', 'wait'], 'two places, the first two who waited');
+  await w.join(cid, ps[7]);
+  assert.equal(w.of(cid, ps[7]).st, 'wait', 'behind the one who waits still');
+  assert.deepEqual([1, 2].map((i) => wallet(w.env, ps[i]).coins), [10, 10]);
+  w.sound();
+});
+
 test('too few at the start: everybody gets everything back, once, whatever pushes it and however often', async (t) => {
   fresh(t);
   const w = cupWorld();
@@ -476,6 +494,8 @@ test('a step that is cut off in the middle did not happen: the next push does al
   left = 1;
   const before = ps.map((p) => wallet(w.env, p));
   await w.report(g.gid, { win: 0 });
+  assert.equal(await w.owner(cid2, 'pay', w.cup(cid2).rev), true);
+  await assert.rejects(w.tick(cid2));
   assert.equal(left, 0, 'one batch broke');
   assert.deepEqual(ps.map((p) => wallet(w.env, p)), before);
   w.sound();
@@ -585,8 +605,8 @@ test('RESTORE COINS in the middle of a cup: the entry comes back, and a prize go
     assert.equal((await post(w.env, to, '/v1/recover', { code })).status, 200);
   };
   const open = (o) => w.make({ entry: 10, least: 2, most: 4, start: Date.now() + 10 * MIN, ...o });
-  // (the same player with both his accounts: each entry comes back)
-  const cid = open();
+  // (the same player with both his accounts: each entry comes back. Before the check-in, that is: cup_moves.test.mjs)
+  const cid = open({ start: Date.now() + 60 * MIN });
   await w.join(cid, a, b, a2);
   await move(a, a2);
   assert.deepEqual(wallet(w.env, a2), { coins: 20, win_coins: 20, deposit: 0 });
@@ -597,7 +617,7 @@ test('RESTORE COINS in the middle of a cup: the entry comes back, and a prize go
   assert.equal(wallet(w.env, a3).win_coins, 28);
   assert.deepEqual(q(w.env, "SELECT d, w, bal FROM ledger WHERE pid = ? AND kind = 'refund' ORDER BY n", a3.id).map((x) => [x.d, x.w, x.bal]), [[10, 4, 30], [10, 4, 40]]);
   w.sound();
-  // the winner restores his coins on another phone before the last match is reported
+  // the winner restores his coins on another phone before the prizes are paid
   const two = open();
   await w.join(two, b, c);
   clock.set(w.cup(two).start);
@@ -606,8 +626,10 @@ test('RESTORE COINS in the middle of a cup: the entry comes back, and a prize go
   await w.door(b, g.gid);
   await w.door(c, g.gid);
   const [d] = await players(w.env, 1);
-  await move(b, d);
   await w.report(g.gid, { win: g.a === b.id ? 0 : 1 });
+  assert.equal(w.cup(two).state, 'done');
+  await move(b, d);
+  await w.pay(two);
   assert.equal(w.cup(two).state, 'paid');
   assert.deepEqual([wallet(w.env, b).coins, wallet(w.env, d)], [0, { coins: 28, win_coins: 28, deposit: 0 }]);
   assert.deepEqual(q(w.env, "SELECT pid, d, bal FROM ledger WHERE kind = 'prize'").map((x) => [x.pid, x.d, x.bal]), [[d.id, 18, 28]]);
@@ -644,6 +666,7 @@ test('a league with an entry: 12 players, four matches each at most, never the s
     clock.set(w.cup(cid).ends);
     await w.push(cid);
   }
+  if (w.cup(cid).state === 'done') await w.pay(cid);
   assert.equal(w.cup(cid).state, 'paid');
   const page = await w.page(ps[0], cid);
   assert.deepEqual([page.players[0].name, page.players[0].place, page.players[0].prize, page.me.place, page.left], [ps[0].name, 1, page.me.prize, 1, 0]);
@@ -735,4 +758,60 @@ test('the cron pushes every cup that is due and lets the others be', async (t) =
   clock.set(T0 + 10 * MIN);
   assert.deepEqual(await sweepCups(w.env, Date.now()), { cups: 1, failed: 0 });
   assert.deepEqual([w.cup(now).state, w.cup(later).state, q1(w.env, 'SELECT COUNT(*) AS n FROM cup_games').n, q(w.env, 'SELECT * FROM cup_book').length], ['run', 'open', 1, 0]);
+});
+
+test('a player who is still in a match of another cup is waited for: his three minutes for the next one begin after it', async (t) => {
+  fresh(t);
+  const w = cupWorld();
+  const [a, b, c] = await players(w.env, 3);
+  const one = w.make({ start: T0 + 28 * MIN });
+  const two = w.make({ start: T0 + 30 * MIN });
+  await w.join(one, a, b);
+  await w.join(two, a, c);
+  clock.set(T0 + 16 * MIN);
+  await w.check(one, a, b);
+  await w.check(two, a, c);
+  clock.set(T0 + 28 * MIN);
+  await w.tick(one);
+  const [long] = w.games(one);
+  await w.door(a, long.gid);
+  clock.add(2 * SEC);
+  assert.equal((await w.door(b, long.gid)).status, 200);
+  clock.set(T0 + 30 * MIN);
+  await w.tick(two);
+  const [next] = w.games(two);
+  assert.equal(next.state, 'call');
+  for (let i = 1; i <= 6; i++) {
+    clock.set(T0 + (30 + i) * MIN);
+    assert.equal((await w.door(c, next.gid)).wait, true);
+    await w.tick(two);
+    assert.deepEqual([w.games(two).length, w.games(two)[0].state], [1, 'call'], `${i} minutes after the call he still plays the other one`);
+  }
+  assert.equal((await w.report(long.gid, { win: 0 })).applied, true);
+  clock.add(2 * MIN);
+  await w.door(c, next.gid);
+  await w.tick(two);
+  assert.equal(w.games(two)[0].state, 'call', 'two minutes after his other match');
+  clock.add(58 * SEC);
+  await w.door(c, next.gid);
+  clock.add(4 * SEC);
+  await w.tick(two);
+  const g = w.games(two)[0];
+  assert.deepEqual([g.state, g.why, g.win], ['done', 'late', g.a === c.id ? 0 : 1], 'free again and not there after three minutes: as always');
+});
+
+test('the list has 24 cups: those to come first, then the ones that are over, the newest of them first', async (t) => {
+  fresh(t);
+  const w = cupWorld();
+  const [p] = await players(w.env, 1);
+  const over = [];
+  for (let i = 0; i < 25; i++) {
+    const cid = w.make({ start: T0 - (300 - 10 * i) * MIN });
+    w.env.DB.db.prepare("UPDATE cups SET state = 'paid', ended = start + 480000 WHERE cid = ?").run(cid);
+    over.push(cid);
+  }
+  const late = w.make({ start: T0 + 90 * MIN });
+  const soon = w.make({ start: T0 + 30 * MIN });
+  const { list } = await w.list(p);
+  assert.deepEqual(list.map((c) => c.cid), [soon, late, ...over.reverse().slice(0, 22)]);
 });

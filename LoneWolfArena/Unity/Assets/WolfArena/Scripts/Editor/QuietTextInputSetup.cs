@@ -7,11 +7,14 @@
 //     package a call of Log.v, Log.d or Log.i becomes the 0 it would answer. Its other code, its warnings and errors, and every
 //     other class of the APK stay as they were compiled: no class, method or field goes away or is renamed, so what Unity and
 //     its native code look up by name is there (R8's -assumenosideeffects would need the whole APK minified for the same);
-//   - a test build keeps them (what a text field gets is there to read when a phone's keyboard is looked at).
+//   - so does the test-world build with money (ReleaseMode.TestMoneyVariable), which is no hardened one: its players type their UPI
+//     IDs and their chats into it;
+//   - any other test build keeps them (what a text field gets is there to read when a phone's keyboard is looked at).
 // Unity's post-generate step, callbackOrder 3 (after the manifest steps; it changes build.gradle alone). Unity keeps the
 // generated project between builds, so the step first takes an earlier build's block away. Tools/build_apk.sh checks the APK
 // (check_java_log): no such call is left in the library's classes, and the library is there under that name.
 // Tests: Tests/Editor/QuietTextInputSetupTests.cs.
+using System;
 using System.IO;
 using UnityEditor.Android;
 
@@ -87,12 +90,13 @@ androidComponents {
         /// <summary>Unity passes the unityLibrary module's folder; the launcher module is beside it.</summary>
         public void OnPostGenerateGradleAndroidProject(string unityLibraryPath)
         {
-            Apply(Path.Combine(unityLibraryPath, "..", "launcher", "build.gradle"), ReleaseHardening.InForce);
+            Apply(Path.Combine(unityLibraryPath, "..", "launcher", "build.gradle"),
+                ReleaseHardening.InForce || Environment.GetEnvironmentVariable(ReleaseMode.TestMoneyVariable) == "1");
         }
 
         /// <summary>
-        /// The launcher module's build.gradle for a hardened build (the block at its end, once) or for any other (Unity's own
-        /// text). Running it again changes nothing. Stops the build (InvalidDataException) when the file is not an app
+        /// The launcher module's build.gradle for a build that leaves the lines out (`hardened`: the block at its end, once) or for
+        /// any other (Unity's own text). Running it again changes nothing. Stops the build (InvalidDataException) when the file is not an app
         /// module's, or holds half a block.
         /// </summary>
         public static void Apply(string launcherGradle, bool hardened)

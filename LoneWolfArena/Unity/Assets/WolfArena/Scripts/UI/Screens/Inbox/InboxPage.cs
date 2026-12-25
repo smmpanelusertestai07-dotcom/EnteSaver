@@ -426,7 +426,7 @@ namespace WolfArena.UI
             when.name = "InboxWhen";
             UiLayout.SetSizeFlagsVertical(when, UiLayout.SIZE_SHRINK_CENTER);
             h.AddChild(when);
-            NoteGo go = NotesRules.GoOf(n.Go, out _);
+            NoteGo go = NotesRules.GoOf(n.Go, out string id);
             if (go != NoteGo.None && link.Leads(go))
             {
                 h.AddChild(InboxDraw.Chevron());
@@ -435,7 +435,7 @@ namespace WolfArena.UI
                     if (!Alive)
                         return;
                     UiKit.Play("ui_click", -4.0);
-                    link.Follow(lobby, go);
+                    link.Follow(lobby, go, id);
                 });
             }
             return row;
@@ -520,7 +520,7 @@ namespace WolfArena.UI
             }
             if (list.Off)
             {
-                v.AddChild(Nothing(SupportRules.OFF_TEXT, SupportRules.OFF_SUB));
+                v.AddChild(Nothing(SupportRules.OffText(), SupportRules.OffSub()));
                 v.AddChild(Complaints());
                 return;
             }

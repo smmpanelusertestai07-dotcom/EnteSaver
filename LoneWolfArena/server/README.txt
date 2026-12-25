@@ -16,7 +16,7 @@ FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the two crons: the sweep every 5 minutes, and the notes
                              cron at minutes 3, 8, .. 58 (THE INBOX below; src/notify.js NOTES_CRON)
-  migrations/0001..0026      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0027      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
                              (MONEY SAFETY below), 0016_money_v3.sql the columns of MONEY V3
@@ -36,7 +36,9 @@ FILES
                              many searched for a quick match and what came of it (src/match.js
                              SEARCHES COUNTED), 0025_phones.sql which accounts a phone has had
                              (src/restore.js), 0026_cups.sql the cups, their players, matches and
-                             book (src/cups.js, ../design/CUPS.txt).
+                             book (src/cups.js, ../design/CUPS.txt), 0027_cup_prizes.sql three later
+                             columns of the cups (a winner's award, the word in the INBOX, the yes to
+                             the prizes).
                              Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
@@ -520,7 +522,7 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
                               Unity game plays every online match on the match server, so nothing
                               changes there. It closes no call of the server.
     cups                      CUPS IN THE GAME (off): the page CUPS and its calls (../design/CUPS.txt).
-                              Needs migration 0026: the panel turns it on only once it is there.
+                              Needs migrations 0026 and 0027: the panel turns it on only once they are there.
     cups_paid                 CUPS WITH AN ENTRY (off): also cups with an entry; paid rooms must be on.
     cup_house                 THE GAME'S PART OF A CUP (0 to 30 %; default 10): what a new cup keeps.
     paid_min_version          PAID ROOMS NEED VERSION ("" by default: every version): a version name
@@ -1243,9 +1245,10 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
   accounts of any age count towards ANY_ACCOUNTS.
   NO SECRET IN A WRANGLER.TOML (E3): test/wrangler_secrets.test.mjs reads every Worker's wrangler.toml
   and fails when a [vars] table holds anything but the plain switches and addresses (TEST_MODE,
-  MAX_ACCOUNTS, WITHDRAW_AUTO_RETURN, CREDIT_ON_RETURN, MATCH_CF_URL, MATCH_NODE_URL, DUEL_GUN), when
-  any secret's name has a value there, or when a value looks like a key or a token. Its list of secrets
-  is checked against the names the Workers' code reads. Checked 18 Dec: no wrangler.toml holds one.
+  MAX_ACCOUNTS, WITHDRAW_AUTO_RETURN, CREDIT_ON_RETURN, MATCH_CF_URL, MATCH_NODE_URL, DUEL_GUN,
+  MATCH_MAPS), when any secret's name has a value there, or when a value looks like a key or a token. Its
+  list of secrets is checked against the names the Workers' code reads. Checked 18 Dec: no wrangler.toml
+  holds one.
 
   DEPLOY
     wa-match has its own list, for the owner's yes: DEPLOY_MATCH_CF.txt (the plan and its limits, the
@@ -1257,6 +1260,8 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
     WHO SAYS THE GUN of a quick 1 v 1: DUEL_GUN, pick (one of its two players; also without it) or deal
     (the server), no secret: in the [vars] of match/wrangler.toml and in the Node host's environment,
     the same word on both.
+    WHICH HALLS A CUSTOM ROOM MAY PLAY: MATCH_MAPS, the numbers of the maps, no secret, at the same two
+    places; without it the first hall alone.
 
 LIMITS TO KEEP IN MIND (free plan)
   - The plan's Worker requests of a day are for the whole game (Cloudflare's dashboard shows how many

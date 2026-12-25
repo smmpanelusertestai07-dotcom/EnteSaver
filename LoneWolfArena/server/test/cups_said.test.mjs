@@ -47,6 +47,7 @@ test('what a phone is told about the cups is what the game was tested with', asy
 
   clock.set(START - 12 * MIN);
   await say('free_check', free);
+  said.list_check = await w.list(me);
   await w.check(free, me, two, three, four);
   await say('free_checked', free);
   await w.check(paid, ...ps.slice(0, 7));
@@ -56,6 +57,7 @@ test('what a phone is told about the cups is what the game was tested with', asy
   for (const cid of [free, paid]) await w.push(cid, { draw: (k) => k - 1 });
   await say('free_run', free);
   await say('paid_run', paid);
+  said.list_run = await w.list(two);
   await w.playAll(paid, by, first);
   await say('paid_won', paid);
   await say('paid_lost', paid, ps[6]);

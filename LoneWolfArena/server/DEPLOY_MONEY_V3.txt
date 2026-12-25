@@ -55,7 +55,7 @@ one sees that it is on. The step that is named says how it is done; the order is
   BY WHOEVER CARRIES THIS LIST OUT, with the update
     wa-backup                first      step 1, before the database grows. SEEN: HOME, LAST BACKUP: a good
                                         copy, at most 7 days old.
-    migrations               0014-0026  step 2, all of them, in their order. SEEN: its CHECK names nothing
+    migrations               0014-0027  step 2, all of them, in their order. SEEN: its CHECK names nothing
                                         that is left.
     REC_KEY                  set        step 3, and the owner has his copy of it. SEEN: npx wrangler
                                         secret list in server/ names it.
@@ -175,11 +175,15 @@ one sees that it is on. The step that is named says how it is done; the order is
                              written from the first reinstall copy on that the new wa-api takes)
     0026_cups.sql            new tables cups, cup_players, cup_games and cup_book (CUPS: used once the
                              setting cups is on; ../design/CUPS.txt)
+    0027_cup_prizes.sql      three columns of the cups that 0026 made: what a winner gets besides coins,
+                             that the check-in was told of, and a person's yes to the prizes (a file of
+                             its own: 0026 was applied to a test world before they were there)
          None of them deletes or changes anything that is there: each only adds a table, an index or a
          column with a default. The Workers that are live today work on with all of them: the tests of
          the commit that wa-api runs, 691 with the panel's, the webhook's, the relay's and the download
-         site's, passed on a database with 0014 to 0021 (23 Dec). 0022 to 0026 are new tables only,
-         which of the Workers of today the backup server alone reads: that is why step 1 comes first.
+         site's, passed on a database with 0014 to 0021 (23 Dec). 0022 to 0027 are new tables only (0027:
+         three columns of one of them), which of the Workers of today the backup server alone reads: that
+         is why step 1 comes first.
          Always before the new Workers, which answer an error to what they cannot read: without 0019
          the lobby and the paid rooms, without 0014 the reports and every new paid room and match,
          without 0015 and 0021 gifts and recovery codes, without 0025 the reinstall copies, without 0016
@@ -382,6 +386,7 @@ one sees that it is on. The step that is named says how it is done; the order is
             4, 7 and 8 are c, b and d here). The Node host: its one command, its keys and ROOM_LIMITS in the
             machine's environment, and https in front of it; house/HOUSE.txt is the kit for a rented machine.
             On both, DUEL_GUN (no secret) says who picks the gun of a quick 1 v 1: README.txt MATCH SERVER.
+            And MATCH_MAPS (no secret) says which halls a custom room's host may pick: the same place.
          b. wa-api gets the same keys, and AC_RULES (wa-admin too). In its wrangler.toml the binding MATCH
             and MATCH_CF_URL for wa-match, MATCH_NODE_URL for the machine; then npx wrangler deploy. The
             change of wrangler.toml is on main first: a later deploy without it takes the host away again.

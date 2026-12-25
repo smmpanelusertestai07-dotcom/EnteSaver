@@ -39,7 +39,7 @@ namespace WolfArena.UI
         /// <summary>Whether the game has the page a message leads to now.</summary>
         bool Leads(NoteGo go);
         /// <summary>Opens that page over `lobby` (in the INBOX's place; the update's in the phone's browser).</summary>
-        void Follow(Lobby lobby, NoteGo go);
+        void Follow(Lobby lobby, NoteGo go, string id);
     }
 
     /// <summary>The game's IInboxLink: Services' ServerApi, the phone and the lobby's pages (no ServerApi registered: as with no
@@ -116,11 +116,12 @@ namespace WolfArena.UI
                 case NoteGo.Transactions: return CoinsPage.MoneyShown();
                 case NoteGo.Room: return RoomsHost.Ready && RoomsHooks.PaidShown(Api);
                 case NoteGo.Update: return UpdateLink() != "";
+                case NoteGo.Cup: return CupsHooks.Shown();
                 default: return false;
             }
         }
 
-        public void Follow(Lobby lobby, NoteGo go)
+        public void Follow(Lobby lobby, NoteGo go, string id)
         {
             if (lobby == null || !Leads(go))
                 return;
@@ -138,6 +139,9 @@ namespace WolfArena.UI
                 case NoteGo.Update:
                     if (Services.TryGet(out IPlatform phone))
                         phone.OpenUrl(UpdateLink());
+                    break;
+                case NoteGo.Cup:
+                    CupsPage.Open(lobby, id);
                     break;
             }
         }

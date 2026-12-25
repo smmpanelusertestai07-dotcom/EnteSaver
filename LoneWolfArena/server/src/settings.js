@@ -239,7 +239,7 @@ const SPEC = {
   // migration 0022 (wa-admin refuses to turn it on while a table of it is missing).
   support: [() => false, flag],
   // CUPS (cups.js), off by default: on, the game shows the cups the owner made and players sign up to them; off, the list
-  // answers 404 "off" and a cup under way goes on to its end. Needs migration 0026 (wa-admin refuses to turn it on while
+  // answers 404 "off" and a cup under way goes on to its end. Needs migrations 0026 and 0027 (wa-admin refuses to turn it on while
   // a table of it is missing). cups_paid: also cups with an entry. cup_house: the % a new cup keeps (0 to 30).
   cups: [() => false, flag],
   cups_paid: [() => false, flag],

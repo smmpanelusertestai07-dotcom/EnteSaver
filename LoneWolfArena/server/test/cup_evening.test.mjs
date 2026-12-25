@@ -154,6 +154,8 @@ test('an evening of three cups: every match played in a real room, and the books
       const said = await w.hostSays(r.row);
       assert.deepEqual([said.status, said.applied], [200, true], JSON.stringify(said));
       assert.equal((await w.hostSays(r.row)).applied, false, 'the same report once more moves nothing');
+      const { ra, rb } = q1(env, 'SELECT ra, rb FROM cup_games WHERE gid = ?', r.g.gid);
+      assert.deepEqual([ra, rb], r.row.scores, 'the rounds are the room\'s own');
       done.push(r);
     }
     for (const { g, a } of waits) {
@@ -176,6 +178,7 @@ test('an evening of three cups: every match played in a real room, and the books
     }
     await playOut();
     await cron();
+    for (const cid of [evening, night]) if (w.cup(cid).state === 'done') await w.pay(cid);     // (a person looks at it and says yes)
   }
 
   // ---- how it ended

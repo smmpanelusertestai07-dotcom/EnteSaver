@@ -859,7 +859,8 @@ namespace WolfArena.UI
             xpT0 = UiTime.TicksMs + 450;
             if (levelled) page1.Add(LevelBand(lvA));
             // Buttons in the reference band.
-            if (online) BuildOnline();
+            if (CupsHooks.Played.Length != 0) BuildBackToCup();         // (not in Godot: after a cup's match)
+            else if (online) BuildOnline();
             else if ((team && teamOnline) || roomMatch) BuildTeamOnline();
             else
             {
@@ -931,7 +932,7 @@ namespace WolfArena.UI
 
         void PlayAgain()
         {
-            if (again == null || again.Disabled) return;
+            if (again == null || again.Disabled || CupFirst()) return;
             again.Disabled = true;
             // [sp-e2e] a match on the match server (TakeServerRematch) searches its next one on a new ticket even though the
             // lobby loaded it as an online match (Lobby.LoadMatch(true): game.Online); only a match over a session (a

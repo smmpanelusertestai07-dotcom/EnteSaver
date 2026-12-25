@@ -133,7 +133,7 @@ namespace WolfArena.UI.Tests
 
         /// A paid room's JOIN needs its host's room card, and the real list has it: tapped in the moment the room opens it looks for it,
         /// asks the ENTRY FEE when it comes, and the fee paid, this phone sits in the room. Once the host closed the room his card is gone
-        /// too: the page says that he is not there, and no fee is asked.
+        /// too: no fee is asked, the page waits for him, and once he opened it again it goes on by itself.
         [Test]
         public void APaidRoomsJoinFindsItsHostOnTheListUntilHeClosesTheRoom()
         {
@@ -161,9 +161,14 @@ namespace WolfArena.UI.Tests
             pay = null;
             s.Open("rooms");
             s.Flow.JoinPaid(card);
-            Cards(2.0);
-            Assert.That(s.NoteText, Is.EqualTo(RoomTexts.NoHost(code)));
+            Cards(1.0);
+            Cards(1.0);
+            Assert.That(s.Q("HostWait"), Is.Not.Null, "the popup that waits for him");
             Assert.That(pay, Is.Null, "no fee for a room that is gone");
+            Assert.That(room.A.C.OpenRoom("", new GDict(), code, 1, true), Is.EqualTo(code));
+            Cards(2.0);
+            Assert.That(s.Q("HostWait"), Is.Null);
+            Assert.That(pay, Is.Not.Null, "he is back: the ENTRY FEE");
         }
     }
 }
