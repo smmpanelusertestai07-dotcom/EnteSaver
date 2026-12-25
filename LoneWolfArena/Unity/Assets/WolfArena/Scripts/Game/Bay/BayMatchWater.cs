@@ -10,6 +10,7 @@ namespace WolfArena.Game.Bay
     public sealed partial class BayMatch
     {
         const double RIVER_SAID = 10.0;             // s before a step of the river
+        const double ASHORE_QUIET_S = 5.0;          // s after the boats in which no arrow leads away
         double told = -1.0, saidUntil;
 
         /// <summary>The place whose flood is told, or -1; two at once: the one the player is in, else the first.</summary>
@@ -19,7 +20,7 @@ namespace WolfArena.Game.Bay
         /// <summary>The next water is the river's.</summary>
         public bool NextIsRiver { get; private set; }
         public bool Rising { get; private set; }
-        /// <summary>Where the nearest dry ground is while the player stands in water, else null.</summary>
+        /// <summary>Where the nearest dry ground is while the player stands in water over his hips, else null (nor right after the boats).</summary>
         public Vector3? DryGround { get; private set; }
         public float DryMetres { get; private set; }
         double dryIn;
@@ -147,7 +148,7 @@ namespace WolfArena.Game.Bay
         {
             DryGround = null;
             GVec3 you = GodotSpace.ToGodot(You.transform.localPosition);
-            if (!You.IsAlive || Water.Depth(you) <= BayWater.KNEE)
+            if (!You.IsAlive || Clock < BayTown.BOATS_S + ASHORE_QUIET_S || Water.Depth(you) < BayWater.HIP)
                 return;
             GVec3[] ways = World.Map.Ways;
             float best = float.MaxValue;

@@ -1,27 +1,39 @@
 // How a match on MONSOON BAY begins: everybody comes in over the river in his own small boat, stands in it and looks round for
-// ten seconds (nobody shoots, nobody walks), steps up on his landing, and the boats stay there. A boat is one mesh made here.
+// ten seconds (nobody shoots, nobody walks), hops from the bow to the dry bank before the stairs, and the boats stay there, each
+// with its bow at the bank (BayPlaces.BoatEnd reads the place off the map). A boat is one mesh made here.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Bay;
+using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Game.Bay
 {
     /// <summary>The boats of one match.</summary>
     sealed class BayBoats : IDisposable
     {
-        const float START = 30f, END = 8.3f, STEP_UP = 0.7f, SEEN = 150f;
+        const float START = 30f, SEEN = 150f;
+        const float STANDS = 0.75f;                               // m before the boat's middle: there he stands
+        const float HOP_S = 0.7f, HOP_UP = 0.7f, HOP_MS = 8f;     // the hop: at least so long, so high, at most so fast
 
         readonly BayMap map;
+        readonly float[] ends, hops;                              // of each landing: where its boat comes to rest, how long the hop is
         readonly Transform[] boats;
         readonly Mesh mesh;
         readonly Material wood, paint;
 
-        public BayBoats(BayMap map, Transform parent, int count)
+        public BayBoats(BayMap map, MotionWorld world, float river, Transform parent, int count)
         {
             this.map = map;
+            ends = new float[map.Landings.Length];
+            hops = new float[ends.Length];
+            for (int i = 0; i < ends.Length; i++)
+            {
+                ends[i] = BayPlaces.BoatEnd(map.Landings[i], world, river);
+                hops[i] = Mathf.Max(HOP_S, (ends[i] - STANDS - BayPlaces.ASHORE) / HOP_MS);
+            }
             mesh = Hull();
             wood = Greybox.NewMaterial("Boat wood", new Color32(0x6E, 0x4E, 0x36, 255), true);
             paint = Greybox.NewMaterial("Boat paint", new Color32(0x0F, 0x8F, 0x86, 255), true);
@@ -38,27 +50,26 @@ namespace WolfArena.Game.Bay
             }
         }
 
-        // the way out over the water from a landing
-        static GVec3 Out(BaySpot l) => new GVec3(-MathF.Sin(l.Yaw), 0f, -MathF.Cos(l.Yaw));
+        /// <summary>How far the hop off the boat of a landing has come `t` s after the start: 0 he stands in it, 1 he is ashore.</summary>
+        public float Hop(int landing, double t) => Mathf.Clamp01((float)(t - (BayTown.BOATS_S - hops[landing])) / hops[landing]);
 
         /// <summary>Where a man stands `t` s after the start, the boat of his landing with him.</summary>
         public GVec3 At(int boat, int landing, double t, float water)
         {
             BaySpot l = map.Landings[landing];
-            GVec3 way = Out(l);
-            float go = Mathf.Clamp01((float)(t / (BayTown.BOATS_S - STEP_UP))), far = Mathf.Lerp(START, END, 1f - (1f - go) * (1f - go) * (1f - 0.35f * go));
+            GVec3 way = BayPlaces.Out(l);
+            float go = Mathf.Clamp01((float)(t / (BayTown.BOATS_S - hops[landing]))), far = Mathf.Lerp(START, ends[landing], 1f - (1f - go) * (1f - go) * (1f - 0.35f * go));
             float bob = Mathf.Sin((float)t * 1.7f + boat) * 0.045f;
             var at = new GVec3(l.X + way.x * far, water + bob, l.Z + way.z * far);
             Transform b = boats[boat];
             b.localPosition = GodotSpace.ToUnity(at);
             b.localRotation = Quaternion.Euler(Mathf.Sin((float)t * 1.3f + boat) * 1.2f, GodotSpace.YawToUnityDeg(l.Yaw + Mathf.PI), Mathf.Sin((float)t * 1.1f + 2f * boat) * 1.8f);
-            var stands = new GVec3(at.x, at.y + 0.22f, at.z);
-            float up = Mathf.Clamp01((float)(t - (BayTown.BOATS_S - STEP_UP)) / STEP_UP);
+            var stands = new GVec3(at.x - way.x * STANDS, at.y + 0.22f, at.z - way.z * STANDS);
+            float up = Hop(landing, t);
             if (up <= 0f)
                 return stands;
-            var land = new GVec3(l.X + way.x * 4f, l.Y + 0.2f, l.Z + way.z * 4f);
-            GVec3 p = stands + (land - stands) * up;
-            p.y += Mathf.Sin(up * Mathf.PI) * 0.7f;
+            GVec3 p = stands + (BayPlaces.Ashore(l) - stands) * up;
+            p.y += Mathf.Sin(up * Mathf.PI) * HOP_UP;
             return p;
         }
 
@@ -141,7 +152,7 @@ namespace WolfArena.Game.Bay
         void Boats()
         {
             if (boats == null)
-                boats = new BayBoats(World.Map, transform, BayTown.MEN);
+                boats = new BayBoats(World.Map, Motion, (float)Water.Level(BayPlaces.RIVER), transform, BayTown.MEN);
             float water = (float)Water.Level(BayPlaces.RIVER);
             for (int i = 0; i < bodies.Length; i++)
             {
@@ -151,8 +162,29 @@ namespace WolfArena.Game.Bay
                 m.At = boats.At(i, m.Landing, Town.Clock, water);
                 bodies[i].F.BayCarry(m.At, FighterMotionDt);
             }
+            TurnInland();
             Vector3 eye = You.transform.localPosition;
             boats.Look(eye, water);
+        }
+
+        double hopFrom, hopSet;
+        bool hopHis;
+
+        // in the hop the camera turns to the land; the thumb that moves it has it at once
+        void TurnInland()
+        {
+            double up = boats.Hop(Me.Landing, Town.Clock), now = You.AimYaw;
+            if (up <= 0.0)
+            {
+                hopFrom = hopSet = now;
+                hopHis = false;
+                return;
+            }
+            hopHis |= Math.Abs(GMath.AngleDifference(hopSet, now)) > 0.001;
+            if (hopHis)
+                return;
+            double inland = World.Map.Landings[Me.Landing].Yaw + Math.PI;
+            You.AimYaw = hopSet = hopFrom + GMath.AngleDifference(hopFrom, inland) * up * up * (3.0 - 2.0 * up);
         }
 
         const double FighterMotionDt = Core.Rules.Motion.FighterMotion.Dt;
