@@ -3,8 +3,11 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Net.Protocol.Match;
+using WolfArena.Net.Protocol.Tests.Social;
+using WolfArena.Save;
 
 namespace WolfArena.Game.Online.Tests
 {
@@ -136,6 +139,66 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(controls.Emote, Is.EqualTo(Emotes.None), "his gun is back at once");
             Assert.That(controls.PlayEmote(Emotes.Wave), Is.False);
             controls.SetFiring(false);
+        }
+
+        [Test]
+        public void TheWinnerMakesHisOwnAndTheOthersAreTold()
+        {
+            var profile = new GameState(new SocialFiles(), new SocialClock(), null, new SocialLog());
+            profile.Profile["victory_emote"] = "dhol";
+            Services.Register(profile);
+            DuoFighting();
+            MatchControls controls = arena.Controls;
+            var told = new List<int>();
+            controls.Bodies = fighters;
+            controls.Tell = e =>
+            {
+                told.Add(e);
+                return "";
+            };
+            void Go(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    controls.Step(0.05f);
+                    Frame();
+                }
+            }
+
+            Go(2);
+            arena.TellEnded(new MatchEnded { Winner = 0, Reason = ResultReason.RoundsWon, Won = true });
+            Go(2);
+            Assert.That(controls.WinsWithEmote, Is.True);
+            Assert.That(controls.Emote, Is.EqualTo(Emotes.None), "a moment later");
+            Go(12);
+            Assert.That(controls.Emote, Is.EqualTo(Emotes.Dhol));
+            Assert.That(Model(0).Calls, Has.No.Member("PlayVictory"), "in place of the cheer");
+            Assert.That(told, Is.EqualTo(new[] { Emotes.Dhol }), "once");
+            Go(12);
+            Assert.That(controls.EmoteMiddle, Is.GreaterThan(0.9f), "the view is round at his face");
+            Assert.That(controls.PlayEmote(Emotes.Wave), Is.False, "the match is over: no other one");
+            Assert.That(arena.ResultsOpen, Is.False);
+            arena.ShowResults();
+            Go(4);
+            Assert.That(controls.Emote, Is.EqualTo(Emotes.None), "the results cover him");
+            Assert.That(controls.EmoteMiddle, Is.GreaterThan(0.9f), "and the view stays");
+            Assert.That(told, Is.EqualTo(new[] { Emotes.Dhol, Emotes.None }));
+        }
+
+        [Test]
+        public void TheWinnerWhoWantsTheCheerOrIsDownMakesNoEmote()
+        {
+            DuoFighting();
+            MatchControls controls = arena.Controls;
+            Assert.That(controls.Win(Emotes.Dhol), Is.False, "without his figure");
+            controls.Bodies = fighters;
+            Frame();
+            Assert.That(controls.Win(Emotes.None), Is.False);
+            Assert.That(controls.Win(99), Is.False);
+            me.Flags = MeFlags.Alive | MeFlags.OnFloor | MeFlags.Knocked;
+            Frame();
+            Assert.That(controls.Win(Emotes.Dhol), Is.False, "knocked");
+            Assert.That(controls.WinsWithEmote, Is.False);
         }
 
         [Test]

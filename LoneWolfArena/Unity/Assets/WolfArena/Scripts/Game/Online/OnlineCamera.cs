@@ -141,7 +141,7 @@ namespace WolfArena.Game.Online
             double sx = (Pcg32.Global.Randf() - 0.5) * shake * 0.6;
             double sy = (Pcg32.Global.Randf() - 0.5) * shake * 0.6;
             // player.gd victory_cam: the view stays as it was (the rig goes with the body, its turn holds)
-            if (Arena == null || !Arena.VictoryCam)
+            if (Arena == null || !Arena.VictoryCam || (controls != null && controls.WinsWithEmote))
             {
                 // (the eye button's and the run's free look turn only this view: the aim stays, and FIRE takes it up)
                 heldYaw = session.Wish.Yaw + (controls != null ? controls.FreeYaw : 0.0);
@@ -154,6 +154,9 @@ namespace WolfArena.Game.Online
             Show(new GVec3((float)own.X, (float)own.Y, (float)own.Z), own.Eye, own.Stance, heldYaw, heldPitch,
                 heldRecoilYaw, heldRecoilPitch, sees && controls.Ads, sees ? controls.Gun : null, delta);
         }
+
+        /// PlayerCamera.HasRoom for this view (one not made yet: yes).
+        public bool HasRoom(double yaw, double pitch, float metres) => rig == null || rig.HasRoom(yaw, pitch, metres);
 
         /// player.gd _sync_aim_rig and _shot_ray: the crosshair's line of this moment (Unity space): from where the camera
         /// hangs, along the aim, the free look and the recoil as they are now, before the frame's view is drawn (its shake

@@ -373,6 +373,7 @@ namespace WolfArena.Game.Online
             free = Vector2.zero;
             EndEmote();
             emoteLook.Drop();
+            win.Drop();
             burst = 0;
             wasAlive = true;
             wasKnocked = false;
@@ -489,8 +490,8 @@ namespace WolfArena.Game.Online
         /// player.gd add_look(): a drag of `rel` pixels (y down) on a view `viewHeight` high (on a target, the assist's turn).
         public void AddLook(Vector2 rel, bool fromFireButton, float viewHeight)
         {
-            if (!On || !Alive)
-                return;
+            if (!On || !Alive || (win.On && !emoteLook.On))
+                return;                         // (won: the view holds until it goes round to his front)
             float vh = Mathf.Max(viewHeight, 1f);
             double degPerPx = LookDegPerPx(vh);
             if (!fromFireButton && emoteLook.On)
@@ -985,7 +986,7 @@ namespace WolfArena.Game.Online
         // _process: the free look's offset eases back once nothing holds it (AIR_LOOK_RETURN after the run's)
         void EaseFreeLook(float delta)
         {
-            if (emoteLook.Frame(ref free, Session.Wish.Pitch, !freeLook && Emote != Emotes.None, MoveDir.magnitude > Player.MOVE_FACE_MIN, delta))
+            if (emoteLook.Frame(ref free, Session.Wish.Pitch, ShownFromTheFront(), MoveDir.magnitude > Player.MOVE_FACE_MIN, delta))
                 return;
             if (freeLook || airLook)
                 return;

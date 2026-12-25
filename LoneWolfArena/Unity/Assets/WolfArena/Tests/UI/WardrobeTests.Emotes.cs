@@ -68,11 +68,38 @@ namespace WolfArena.UI.Tests
             Assert.That(game.EmoteWheelNow()[3], Is.EqualTo(Emotes.Laugh), "a finger that slid off it lays nothing");
         }
 
-        static bool Dotted(Lobby view, Wardrobe w, int emote)
+        static bool Dotted(Lobby view, Wardrobe w, int emote) => Draws(view, w.Items[emote], "draw_circle");
+
+        static bool Draws(Lobby view, UiButton b, string op)
         {
             var ci = new RecordingCanvas { Size = new Vector2(123f, 126f) };
-            view.CanvasOf(w.Items[emote]).DrawTo(ci);
-            return ci.Calls.Any(c => c.Op == "draw_circle");
+            view.CanvasOf(b).DrawTo(ci);
+            return ci.Calls.Any(c => c.Op == op);
+        }
+
+        [Test]
+        public void TheTickedOneIsPlayedAfterAWin()
+        {
+            Lobby view = Make();
+            LobbyHooks.OpenWardrobe(view);
+            Wardrobe w = Wardrobe.Of(view);
+            w.ShowKind("emotes");
+            UiButton row = w.Layer.Q<UiButton>("EmoteAfterWin");
+            bool Ticked() => Draws(view, row, "draw_polyline");
+            bool Cornered(int e) => Draws(view, w.Items[e], "draw_colored_polygon");
+            w.Items[Emotes.Dhol].EmitPressed();
+            Assert.That(Ticked(), Is.False);
+            Assert.That(Cornered(Emotes.Champion), Is.True, "the game's own choice");
+            Assert.That(Cornered(Emotes.Dhol), Is.False);
+            row.EmitPressed();
+            Assert.That(game.VictoryEmoteNow(), Is.EqualTo(Emotes.Dhol));
+            Assert.That(Ticked() && Cornered(Emotes.Dhol) && !Cornered(Emotes.Champion), Is.True, "one of them at a time");
+            w.Items[Emotes.Champion].EmitPressed();
+            Assert.That(Ticked(), Is.False, "the shown one's tick");
+            w.Items[Emotes.Dhol].EmitPressed();
+            row.EmitPressed();
+            Assert.That(game.VictoryEmoteNow(), Is.EqualTo(Emotes.None), "the tick taken away: the cheer");
+            Assert.That(Ticked() || Cornered(Emotes.Dhol) || Cornered(Emotes.Champion), Is.False);
         }
 
         [Test]

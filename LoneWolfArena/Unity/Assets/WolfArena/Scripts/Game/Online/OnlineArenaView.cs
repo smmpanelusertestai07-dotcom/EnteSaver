@@ -2025,6 +2025,8 @@ namespace WolfArena.Game.Online
                 return;
             ClosePause();
             resultsOpen = true;
+            if (Controls != null)
+                Controls.EndEmote();            // (a dance he won with goes on until here)
             RecordDecided();
             result ??= FinalResult();
             Screens?.ShowResults(result, null);

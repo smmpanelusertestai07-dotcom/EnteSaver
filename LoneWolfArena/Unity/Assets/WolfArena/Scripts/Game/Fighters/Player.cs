@@ -530,7 +530,7 @@ namespace WolfArena.Game
         // AIR_LOOK_RETURN after the run's free look, which ends once it is nearly back).
         void EaseFreeLook(float delta)
         {
-            if (emoteLook.Frame(ref free, AimPitch, !freeLook && Emote != Emotes.None, StickMoves(), delta))
+            if (emoteLook.Frame(ref free, AimPitch, ShownFromTheFront(), StickMoves(), delta))
                 return;
             if (airLook)
             {
@@ -724,8 +724,8 @@ namespace WolfArena.Game
         /// </summary>
         public void AddLook(Vector2 rel, bool fromFireButton, float viewHeight)
         {
-            if (!motion.Alive)
-                return;
+            if (!motion.Alive || (WinsWithEmote && !emoteLook.On))
+                return;                         // (won: the view holds until it goes round to his front)
             float vh = Mathf.Max(viewHeight, 1f);
             double degPerPx = LookDegPerPx(viewHeight);
             if (!fromFireButton && emoteLook.On)
@@ -1293,7 +1293,7 @@ namespace WolfArena.Game
         /// </summary>
         void SyncRig()
         {
-            if (!motion.Alive || VictoryCam)
+            if (!motion.Alive || (VictoryCam && !WinsWithEmote))
                 return;                         // the eliminated and the victory view turn in the frame (Player.Spectate.cs)
             Rig.PitchAdd = recoil.Pitch * DegToRad;
             Rig.SyncAim(AimYaw + free.x + recoil.Yaw * DegToRad, AimPitch + free.y);

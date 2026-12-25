@@ -35,10 +35,16 @@ namespace WolfArena.UI
         public event Action<int> EmoteMade;
 
         VisualElement emoteLayer;
+        // the finger on the button, where it went down, how long it is there (s), whether it opened the wheel by holding or pulling, and
+        // whether it was off its start at all
+        int emoteFinger = PointerId.invalidPointerId;
+        Vector2 emoteFrom;
+        double emoteHeld;
+        bool emoteSlides, emotePulled;
         Vector2 emoteAt = new Vector2(float.NaN, 0f);
 
         /// <summary>Each frame, after the plates: the button beside his feet, away while he is covered.</summary>
-        void LayTheEmotes()
+        void LayTheEmotes(double delta)
         {
             if (!(Lineup is IEmoteStage) || MainUi == null || panel == null)
                 return;
@@ -49,8 +55,14 @@ namespace WolfArena.UI
                 if (!on)
                     return;
                 EmoteButton = DrawnButton("EmoteButton", DrawEmoteButton);
+                EmoteButton.RegisterCallback<PointerDownEvent>(e => EmoteDown(e.pointerId, e.position), TrickleDown.TrickleDown);
+                EmoteButton.RegisterCallback<PointerMoveEvent>(e => EmoteMove(e.pointerId, e.position), TrickleDown.TrickleDown);
+                EmoteButton.RegisterCallback<PointerUpEvent>(e => EmoteUp(e.pointerId, e.position), TrickleDown.TrickleDown);
+                EmoteButton.RegisterCallback<PointerCancelEvent>(e => EmoteGone(e.pointerId), TrickleDown.TrickleDown);
                 EmoteButton.Pressed += () =>
                 {
+                    if (emoteSlides)
+                        return;                                 // (the wheel was open under this finger: it has picked, or not)
                     UiKit.Play("ui_click", -6.0);
                     OpenEmotes();
                 };
@@ -62,9 +74,14 @@ namespace WolfArena.UI
                 UiLayout.SetVisible(EmoteButton, on);
             if (!on)
             {
+                EmoteGone(emoteFinger);
                 CloseEmotes();
                 return;
             }
+            if (emoteFinger == PointerId.invalidPointerId)
+                emoteSlides = false;
+            else if (!emoteSlides && (emoteHeld += delta) >= EmoteWheel.HOLD_S)
+                SlideOpen();
             Rect ub = MainUi.worldBound;
             Vector2 at = feet - (float.IsNaN(ub.x) ? Vector2.zero : ub.position) + EMOTE_ASIDE;
             if ((at - emoteAt).sqrMagnitude < 0.25f)
@@ -73,6 +90,67 @@ namespace WolfArena.UI
             EmoteButton.style.left = at.x - EMOTE_BUTTON * 0.5f;
             EmoteButton.style.top = at.y - EMOTE_BUTTON * 0.5f;
             LayTheWheel();
+        }
+
+        // ---- the match's rule (UI.Hud's HudEmotes): held, or pulled off its start, the button opens the wheel; the finger's way from
+        // there points at a field, letting go plays it, and back in the middle nothing. (The button has the pointer: the hero does not turn.)
+
+        public void EmoteDown(int finger, Vector2 at)
+        {
+            if (emoteFinger != PointerId.invalidPointerId)
+                return;
+            emoteFinger = finger;
+            emoteFrom = at;
+            emoteHeld = 0.0;
+            emoteSlides = emotePulled = false;
+        }
+
+        public void EmoteMove(int finger, Vector2 at)
+        {
+            if (finger != emoteFinger || finger == PointerId.invalidPointerId)
+                return;
+            Vector2 way = at - emoteFrom;
+            if (way.magnitude > EmoteWheel.PULL)
+            {
+                emotePulled = true;
+                if (!emoteSlides)
+                    SlideOpen();
+            }
+            if (emoteSlides && EmoteWheelOpen != null)
+                EmoteWheelOpen.Light(EmoteWheel.FieldAt(way.x, way.y, EMOTE_WHEEL * EmoteWheelDraw.MIDDLE));
+        }
+
+        public void EmoteUp(int finger, Vector2 at)
+        {
+            if (finger != emoteFinger || finger == PointerId.invalidPointerId)
+                return;
+            EmoteMove(finger, at);
+            emoteFinger = PointerId.invalidPointerId;
+            if (!emoteSlides || EmoteWheelOpen == null)
+                return;
+            if (EmoteWheelOpen.Lit != Emotes.None)
+                PlayFromWheel(EmoteWheelOpen.Lit);
+            else if (emotePulled)
+                CloseEmotes();                                  // (back in the middle; only held, a slow tap: it stays open)
+        }
+
+        // the system took the finger away, or the button goes: nothing is played
+        public void EmoteGone(int finger)
+        {
+            if (finger != emoteFinger || finger == PointerId.invalidPointerId)
+                return;
+            emoteFinger = PointerId.invalidPointerId;
+            if (emoteSlides)
+                CloseEmotes();
+        }
+
+        void SlideOpen()
+        {
+            emoteSlides = true;
+            if (EmoteWheelOpen != null)
+                return;
+            UiKit.Play("ui_click", -6.0);
+            OpenEmotes();
         }
 
         static void DrawEmoteButton(ICanvas2D ci, UiButton b)

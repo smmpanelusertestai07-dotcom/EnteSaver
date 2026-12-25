@@ -10,6 +10,10 @@ namespace WolfArena.Core.Rules.Character
     {
         public const int FIELDS = 8;
 
+        /// A thumb held on the emote button so long (s), or pulled so far off its start (units), opens the wheel; its way from there
+        /// points at the field. A shorter touch is a tap.
+        public const double HOLD_S = 0.18, PULL = 16.0;
+
         /// The field in the direction (x to the right, y DOWN) from the wheel's middle; Emotes.None no farther than `middle`
         /// from it (a thumb let go there picks nothing). A thumb past the rim means the field in its direction.
         public static int FieldAt(double x, double y, double middle)
