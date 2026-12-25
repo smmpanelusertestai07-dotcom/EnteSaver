@@ -1,8 +1,9 @@
-// MONSOON BAY as the player sees it: the map file's shapes (about 25,000) joined into pieces of 50 x 50 m, one mesh a piece, and
-// pieces of 80 m with the small things (grass, wires, rails, goods), which are drawn only near by. The haze ends the view by the
-// graphics level; behind it stand the tops of the nine landmarks and a far shore of low hills, so one always knows the way. The
-// evening sun, its shadows, the wet and the lamps' light are painted into the ground's picture; clouds pass over it. From MEDIUM up
-// it rains lightly and the leaves move. Solid shapes are one collider a piece; what a flood takes away has its own.
+// MONSOON BAY as the player sees it: the map file's shapes (about 25,000) joined into pieces of 72 x 72 m, one mesh a piece, and
+// pieces of 50 m with the small things (wires, rails, lamps, signs) and the finest (goods, handles, flowers), which are drawn only
+// near by. Sides that nobody can see are left out (tools/map/bay/faces.py finds them). The haze ends the view by the graphics level;
+// behind it stand the tops of the nine landmarks and a far shore of low hills, so one always knows the way. The evening sun, its
+// shadows, the wet and the lamps' light are painted into the ground's picture; clouds pass over it. From MEDIUM up it rains lightly
+// and the leaves move. Solid shapes are one collider a piece; what a flood takes away has its own.
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -18,10 +19,12 @@ namespace WolfArena.Game.Bay
 {
     public sealed class BayWorld : IMapBuilder, IDisposable
     {
-        public const float PIECE = 50f, SMALL_PIECE = 80f, SIGHT = 620f;      // SIGHT: how far the far shore is drawn on every level
+        public const float PIECE = 72f, SMALL_PIECE = 50f, SIGHT = 620f;      // SIGHT: how far the far shore is drawn on every level
         public static readonly float[] FAR = { 120f, 180f, 260f, 260f };      // how far one sees on LOW, MEDIUM, HIGH, EXTREME
-        public static readonly float[] SMALL = { 42f, 62f, 95f, 125f };       // how far the small things are drawn
-        static readonly float[] TILE = { 2.4f, 1.1f, 1.4f, 1.8f, 1.7f, 2.6f, 2.4f, 2.2f, 2.6f, 1.8f, 1.7f, 1.15f, 1.6f, 1.2f, 1.2f, 2f };
+        public static readonly float[] SMALL = { 34f, 50f, 76f, 96f };        // how far the small things are drawn, to the nearest edge of their piece
+        public static readonly float[] FINE = { 8f, 22f, 38f, 58f };          // and the finest, less than half a metre long (goods, handles, flowers)
+        static readonly float[] TILE = { 2.4f, 1.1f, 1.4f, 1.8f, 1.7f, 2.6f, 2.4f, 2.2f, 2.6f, 1.8f, 1.7f, 1.15f, 1.6f, 1.2f, 1.2f, 2f, 2.2f };
+        const int STAIRS = 16;                               // the grain of stone stairs: only on top of a way up, its sides are plain stone
         // the monsoon's evening: warm mist, slate-blue clouds, one bright band where the low sun stands behind the rain
         static readonly Color Haze = new Color32(0xC3, 0xC4, 0xB6, 255), SkyTop = new Color32(0x70, 0x80, 0x8B, 255), Band = new Color32(0xB4, 0x92, 0x58, 255),
             CloudLight = new Color32(0xC4, 0xC7, 0xC0, 255), CloudDark = new Color32(0x62, 0x70, 0x7B, 255);
@@ -64,13 +67,13 @@ namespace WolfArena.Game.Bay
         public readonly BayMap Map;
         public readonly int[] Slots;                 // each shape's box in the movement's world (-1: none)
         readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>();
-        readonly List<(MeshRenderer small, Vector3 middle)> small = new List<(MeshRenderer, Vector3)>();
+        readonly List<(MeshRenderer small, Bounds place, bool fine)> small = new List<(MeshRenderer, Bounds, bool)>();
         readonly float[] cull = new float[32];
         Material land, water, distant, sky, drops;
         BayProps props;                              // the finished things and plants; null: the map shows its own plain ones
         MeshRenderer rain;
         Camera camera;
-        float smallFar = SMALL[2], turn;
+        float turn;
         int level = 2;
         bool look, indoors;
         static readonly int NearId = Shader.PropertyToID("_Near");
@@ -127,10 +130,10 @@ namespace WolfArena.Game.Bay
             Picture = Resources.Load<Texture2D>("Art/map/bay/bay_ground");
             MapPicture = Resources.Load<Texture2D>("Art/map/bay/bay_map");
             MapPicture.wrapMode = TextureWrapMode.Clamp;             // (past the edge its last colour, never the other bank)
-            var grain = new Texture2DArray(256, 256, 16, TextureFormat.R8, true, true) { name = "Bay grain", wrapMode = TextureWrapMode.Repeat, anisoLevel = 2 };
+            var grain = new Texture2DArray(256, 256, STAIRS + 1, TextureFormat.R8, true, true) { name = "Bay grain", wrapMode = TextureWrapMode.Repeat, anisoLevel = 2 };
             byte[] px = File("bay_detail").bytes;
-            for (int i = 0; i < 16; i++)
-                grain.SetPixelData(px, 0, i, i * 65536);
+            for (int i = 0; i <= STAIRS; i++)
+                grain.SetPixelData(px, 0, i, (i == STAIRS ? 17 : i) * 65536);
             grain.Apply(true, true);
             land = Made(new Material(Resources.Load<Shader>("BayWorld")) { name = "Bay land" });
             land.SetTexture("_Detail", Made(grain));
@@ -145,7 +148,7 @@ namespace WolfArena.Game.Bay
             water.SetVector("_Mud", new Vector4(0.235f, 0.215f, 0.125f));
             water.SetVector("_Deep", new Vector4(0.085f, 0.105f, 0.062f));
             var clouds = new Texture2D(256, 256, TextureFormat.R8, true, true) { name = "Bay clouds", wrapMode = TextureWrapMode.Repeat };
-            clouds.SetPixelData(px, 0, 16 * 65536);              // (the picture after the sixteen grains)
+            clouds.SetPixelData(px, 0, 16 * 65536);              // (the picture after the first sixteen grains)
             clouds.Apply(true, true);
             sky = Made(new Material(Resources.Load<Shader>("BaySky")) { name = "Bay sky" });
             sky.SetTexture("_Clouds", Made(clouds));
@@ -194,7 +197,7 @@ namespace WolfArena.Game.Bay
             var big = new Dictionary<int, List<int>>();
             var little = new Dictionary<int, List<int>>();
             var solid = new Dictionary<int, List<int>>();
-            int Wide(float x, float z) => 5000 + (int)((x + 400f) / SMALL_PIECE) + 100 * (int)((z + 400f) / SMALL_PIECE);
+            int Wide(float x, float z, bool fine) => (fine ? 10000 : 5000) + (int)((x + 400f) / SMALL_PIECE) + 100 * (int)((z + 400f) / SMALL_PIECE);
             int Key(float x, float z) => Mathf.Clamp((int)((x + BayMap.HALF) / PIECE + 1f), 0, n - 1) + 100 * Mathf.Clamp((int)((z + BayMap.HALF) / PIECE + 1f), 0, n - 1);
             void Note(Dictionary<int, List<int>> d, int key, int i)
             {
@@ -226,7 +229,7 @@ namespace WolfArena.Game.Bay
                         return null;
                     });
                 else if ((s.Flags & BayShape.DETAIL) != 0 && s.Group == 0)                // (the small parts of what a flood takes go with it: one draw less for each)
-                    Note(little, Wide(s.Cx, s.Cz), i);
+                    Note(little, Wide(s.Cx, s.Cz, (s.Flags & BayShape.LAMP) == 0 && s.Form != BayForm.Wire && Mathf.Max(Mathf.Max(s.Hx, s.Hy), s.Hz) < 0.25f), i);
                 else
                     Note(big, kept, i);
             }
@@ -258,8 +261,9 @@ namespace WolfArena.Game.Bay
             foreach (var part in little)
             {
                 Fill(part.Key, part.Value);
-                MeshRenderer r = Show("Small ", part.Key, p);
-                small.Add((r, r.bounds.center));
+                bool fine = part.Key >= 10000;
+                MeshRenderer r = Show(fine ? "Fine " : "Small ", part.Key, p);
+                small.Add((r, r.bounds, fine));
             }
             rooms = null;
             foreach (var part in solid)
@@ -371,6 +375,8 @@ namespace WolfArena.Game.Bay
             }
             bool right = Vector3.Dot(Vector3.Cross(b - a, c - a), n) > 0f;
             p.Tri.Add(k); p.Tri.Add(right ? k + 1 : k + 2); p.Tri.Add(right ? k + 2 : k + 1);
+            if (c == d)                                          // (a gable, the slice of a round end: one triangle)
+                return;
             p.Tri.Add(k + 2); p.Tri.Add(right ? k + 1 : k + 3); p.Tri.Add(right ? k + 3 : k + 1);
         }
 
@@ -393,13 +399,18 @@ namespace WolfArena.Game.Bay
                 Face(p, a - Y, b - Y, a + m, b + m, n, paint, lo, 1f, layer, 2f * wide / t, v * cut);
                 Face(p, a + m, b + m, a + Y, b + Y, n, paint, 1f, 0.58f, layer, 2f * wide / t, v, 0f, v * cut);
             }
-            Side(-Z, X, -z, h.x);
-            Side(Z, X, z, h.x);
-            Side(-X, Z, -x, h.z);
-            Side(X, Z, x, h.z);
-            if (!head)
+            int hides = shade ? s.Hides : 0;                     // (what stands on the ground or against a wall: a body's box is whole)
+            if ((hides & 1) == 0)
+                Side(-Z, X, -z, h.x);
+            if ((hides & 2) == 0)
+                Side(Z, X, z, h.x);
+            if ((hides & 4) == 0)
+                Side(-X, Z, -x, h.z);
+            if ((hides & 8) == 0)
+                Side(X, Z, x, h.z);
+            if (!head && (hides & 16) == 0)
                 Face(p, c - X + Y - Z, c + X + Y - Z, c - X + Y + Z, c + X + Y + Z, y, paint, 1f, 1f, layer, 2f * h.x / t, 2f * h.z / t);
-            if (!foot)
+            if (!foot && (hides & 32) == 0)
                 Face(p, c - X - Y - Z, c + X - Y - Z, c - X - Y + Z, c + X - Y + Z, -y, paint, 0.8f, 0.8f, layer, 2f * h.x / t, 2f * h.z / t);
         }
 
@@ -411,7 +422,8 @@ namespace WolfArena.Game.Bay
             s.Axes(out var gx, out var gy, out var gz);
             Vector3 x = U(gx), y = U(gy) * s.Hy, z = U(gz) * s.Hz, n = U(gy);
             int parts = Mathf.CeilToInt(2f * s.Hx / PIECE - 0.01f);
-            float h = s.Hx / parts, t = TILE[s.Layer], v = 2f * s.Hy / t;
+            int side = s.Layer == STAIRS ? 10 : s.Layer;
+            float h = s.Hx / parts, t = TILE[side], v = 2f * s.Hy / t;
             int top = s.Layer == 6 || s.Layer == 9 ? 7 : s.Layer;        // (earth and straw are grass from above, all else keeps its grain)
             var paint = new Color32(s.R, s.G, s.B, 255);
             bool flat = s.Hx > 19f && s.Hz > 19f;                // the floor under the town: its sides are nowhere seen
@@ -421,18 +433,20 @@ namespace WolfArena.Game.Bay
                 Piece p = of(c.x, -c.z);
                 if (p == null)
                     continue;
-                Face(p, c - X + y - z, c + X + y - z, c - X + y + z, c + X + y + z, n, paint, 1f, 1f, top, 2f * h / 2.2f, 2f * s.Hz / 2.2f, 1f);
+                if ((s.Hides & 16) == 0)
+                    Face(p, c - X + y - z, c + X + y - z, c - X + y + z, c + X + y + z, n, paint, 1f, 1f, top, 2f * h / 2.2f, 2f * s.Hz / 2.2f, 1f);
                 if (flat)
                     continue;
-                Face(p, c - X - y - z, c + X - y - z, c - X + y - z, c + X + y - z, -U(gz), paint, 0.6f, 1f, s.Layer, 2f * h / t, v);
+                if ((s.Hides & 1) == 0)
+                    Face(p, c - X - y - z, c + X - y - z, c - X + y - z, c + X + y - z, -U(gz), paint, 0.6f, 1f, side, 2f * h / t, v);
                 if ((s.Flags & BayShape.SLIME) != 0)
-                    Slime(p, c - X - y + z, c + X - y + z, 2f * s.Hy, U(gz), paint, s.Layer, t);
-                else
-                    Face(p, c - X - y + z, c + X - y + z, c - X + y + z, c + X + y + z, U(gz), paint, 0.6f, 1f, s.Layer, 2f * h / t, v);
-                if (i == 0)
-                    Face(p, c - X - y - z, c - X - y + z, c - X + y - z, c - X + y + z, -x, paint, 0.6f, 1f, s.Layer, 2f * s.Hz / t, v);
-                if (i == parts - 1)
-                    Face(p, c + X - y - z, c + X - y + z, c + X + y - z, c + X + y + z, x, paint, 0.6f, 1f, s.Layer, 2f * s.Hz / t, v);
+                    Slime(p, c - X - y + z, c + X - y + z, 2f * s.Hy, U(gz), paint, side, t);
+                else if ((s.Hides & 2) == 0)
+                    Face(p, c - X - y + z, c + X - y + z, c - X + y + z, c + X + y + z, U(gz), paint, 0.6f, 1f, side, 2f * h / t, v);
+                if (i == 0 && (s.Hides & 4) == 0)
+                    Face(p, c - X - y - z, c - X - y + z, c - X + y - z, c - X + y + z, -x, paint, 0.6f, 1f, side, 2f * s.Hz / t, v);
+                if (i == parts - 1 && (s.Hides & 8) == 0)
+                    Face(p, c + X - y - z, c + X - y + z, c + X + y - z, c + X + y + z, x, paint, 0.6f, 1f, side, 2f * s.Hz / t, v);
             }
         }
 
@@ -481,7 +495,7 @@ namespace WolfArena.Game.Bay
                     }
                     break;
                 case BayForm.Post:
-                    Post(p, s, c - y * s.Hy, c + y * s.Hy, s.Hx, s.Hz, x, z, s.Hx > 1f ? 12 : s.Hx > 0.3f ? 8 : 5, paint, s.Layer);
+                    Post(p, s, c - y * s.Hy, c + y * s.Hy, s.Hx, s.Hz, x, z, s.Hx > 1f ? 12 : s.Hx > 0.3f ? 8 : s.Hx > 0.06f ? 5 : s.Hx > 0.025f ? 4 : 3, paint, s.Layer);
                     break;
                 case BayForm.Wire:
                 {
@@ -816,7 +830,6 @@ namespace WolfArena.Game.Bay
         {
             level = Mathf.Clamp(g, 0, 3);
             MapLook.SetLevel(g);
-            smallFar = SMALL[level];
             props?.ApplyQuality(level);
             Shader.SetGlobalVector("_BayWind", level == 0 ? Vector4.zero : new Vector4(0.12f, 2.1f, 0f, 0f));       // (LOW: the leaves are still)
             if (rain != null)
@@ -857,8 +870,10 @@ namespace WolfArena.Game.Bay
             props?.Near(at);
             for (int i = 0; i < small.Count; i++)
             {
-                Vector3 d = small[i].middle - at;
-                bool on = d.x * d.x + d.z * d.z < (smallFar + SMALL_PIECE * 0.4f) * (smallFar + SMALL_PIECE * 0.4f);
+                Bounds b = small[i].place;                       // (to its nearest edge: nothing nearer than that is ever missing)
+                float x = Mathf.Max(Mathf.Abs(b.center.x - at.x) - b.extents.x, 0f), z = Mathf.Max(Mathf.Abs(b.center.z - at.z) - b.extents.z, 0f);
+                float far = small[i].fine ? FINE[level] : SMALL[level];
+                bool on = x * x + z * z < far * far;
                 if (small[i].small.enabled != on || all)
                     small[i].small.enabled = on;
             }

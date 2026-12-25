@@ -15,6 +15,7 @@ namespace WolfArena.Core.Rules.Bay
         public const int SOLID = 1, DETAIL = 2, GROUND = 4, LEAF = 8, HIDDEN = 16, LAMP = 32, SLIME = 64, EAVE = 128;      // for the picture: it shines by itself | its foot stands in a canal | a roof hangs over it
         public BayForm Form;
         public byte Flags, Layer, Group, R, G, B;
+        public byte Hides;                           // the sides nobody ever sees (for the picture): 1 back, 2 front, 4 left, 8 right, 16 top, 32 bottom
         public float Cx, Cy, Cz, Hx, Hy, Hz, Yaw, Pitch;
 
         public bool Solid => (Flags & SOLID) != 0;
@@ -102,7 +103,7 @@ namespace WolfArena.Core.Rules.Bay
                 Groups[i] = new BayGroup { Kind = S(), A = (sbyte)data[at++], B = (sbyte)data[at++] };
             for (int i = 0; i < Shapes.Length; i++)
             {
-                var s = new BayShape { Form = (BayForm)data[at], Flags = data[at + 1], Layer = data[at + 2], Group = data[at + 3], R = data[at + 4], G = data[at + 5], B = data[at + 6] };
+                var s = new BayShape { Form = (BayForm)data[at], Flags = data[at + 1], Layer = data[at + 2], Group = data[at + 3], R = data[at + 4], G = data[at + 5], B = data[at + 6], Hides = data[at + 7] };
                 at += 8;
                 s.Cx = F(); s.Cy = F(); s.Cz = F(); s.Hx = F(); s.Hy = F(); s.Hz = F(); s.Yaw = F(); s.Pitch = F();
                 Shapes[i] = s;
