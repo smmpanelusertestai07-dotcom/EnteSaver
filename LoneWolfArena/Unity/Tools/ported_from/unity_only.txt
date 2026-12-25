@@ -74,10 +74,15 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec): CUPS, tournaments that run 
   and on the test world's list (TestWorldBuild: the free ones alone).
   The page (Scripts/UI/Screens/Cups): CupsPage.cs (the list at the left, the chosen cup at the right), CupsDraw.cs (a card, the
   picture, how it pays, the table, the tree, the rules), CupsHooks.cs (what the page asks of the game: ICupsLink; its page
-  again after a match), CupsMatch.cs (the door of a cup's match: RoomTicket.Cup, LobbyOnline.StartCup, StopCup).
+  again after a match), CupsMatch.cs (the door of a cup's match: RoomTicket.Cup, LobbyOnline.StartCup, StopCup), CupBar.cs (the
+  bar that calls him, over the lobby and its pages; when: Scripts/Server/CupsCall.cs, engine-free, ASK_MS 10 minutes),
+  CupsResults.cs (BACK TO CUP on the results).
   Not Godot's in ported parts: the row CUPS on the mode page (ModePage.MakeList; LobbyRules.MODE_WAYS stays as it is),
   LobbyDialogs.OnWay "cups", RoomTickets.cs (a cup's ticket is stopped and seated as a paid room's; what the page is told
-  when it ended), ServerApi.CleanCfg "cups", IntegrationHooks (LobbyHooks.BackInLobby).
+  when it ended), ServerApi.CleanCfg "cups", IntegrationHooks (LobbyHooks.BackInLobby), PauseMenu.QUIT_CUP and QUIT_ENTRY (what
+  is lost, by OnlineEnd's MatchStake), OnlineEnd.CUP_DECIDES in place of NOTHING_COUNTED, the question of CupsHooks.AsksFirst at
+  Lobby's PLAY and TRAINING and at the results' PLAY AGAIN and REMATCH, SettingsAccount.CUP_LEAVE_TEXT and the line IN A CUP of
+  DELETE_TEXT (the cups are left before the account goes, CALL_OFF_WAIT_S at most).
   Tests: Tests/Server/CupsRulesTests.cs, TestWorldBuildTests.cs; Tests/UI/CupsPageTests.cs, CupsScreen.cs (their lobby and
   their server's answers: Goldens/Server/cups_said.json, written by server/test/cups_said.test.mjs), Search/CupsMatchTests.cs,
   EveryPage.Cups (PageTextTests.cs, PageBuildTests.cs).
