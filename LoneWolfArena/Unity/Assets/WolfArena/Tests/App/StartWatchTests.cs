@@ -86,6 +86,9 @@ namespace WolfArena.App.Tests
             foreach (Scene scene in made)
                 if (scene.IsValid() && scene.isLoaded)
                     yield return SceneManager.UnloadSceneAsync(scene);
+            Scene login = SceneManager.GetSceneByName(SceneNames.Login);
+            if (login.IsValid() && login.isLoaded)
+                yield return SceneManager.UnloadSceneAsync(login);
             Services.Reset();
             AppRoot.ResetForTests();
             Pump.ResetForTests();
@@ -161,9 +164,29 @@ namespace WolfArena.App.Tests
             Assert.That((warmUps, Watching), Is.EqualTo((0, false)));
         }
 
+        /// <summary>The login's scene without the login: nothing is built in it.</summary>
+        sealed class NoPage : MonoBehaviour { }
+
         /// <summary>The app's own scene flow on its way to the login: how far it is, never back, and all of it once it is there.</summary>
         [UnityTest]
         public IEnumerator TheSceneFlowKnowsHowFarThePageIs()
+        {
+            Type page = SceneEntry.EntryFor(SceneNames.Login);
+            SceneEntry.Unregister(SceneNames.Login);
+            SceneEntry.Register(SceneNames.Login, typeof(NoPage));
+            try
+            {
+                yield return TheWayToTheLogin();
+            }
+            finally
+            {
+                SceneEntry.Unregister(SceneNames.Login);
+                if (page != null)
+                    SceneEntry.Register(SceneNames.Login, page);
+            }
+        }
+
+        static IEnumerator TheWayToTheLogin()
         {
             var flow = new SceneFlow();
             Services.Register<ISceneFlow>(flow);
