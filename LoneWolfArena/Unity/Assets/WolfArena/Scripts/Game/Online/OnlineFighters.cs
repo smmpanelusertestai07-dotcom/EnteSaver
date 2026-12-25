@@ -152,6 +152,8 @@ namespace WolfArena.Game.Online
         /// standing he is never drawn farther than this off his aim (rad: a third of a half turn), and with more than this between
         /// the two his shots leave from the aim and not from his gun.
         public const double RUNS_AT = 0.3, STANDS_AT = 0.15, STAND_OFF = Math.PI / 3.0, TURNED_AWAY = 0.35;
+        /// For so long (s) after a shot of another's his FIRE counts as held: on his own phone he turns to his aim fast while it is.
+        const double FIRE_HELD = 0.12;
 
         /// The match's view: its Session (the room's word, the capsules) and its fighters (their models).
         public OnlineArenaView Arena;
@@ -631,7 +633,7 @@ namespace WolfArena.Game.Online
                 p.Row = CharacterLocomotion.InARow(p.SinceShot);
                 p.SinceShot = 0.0;
             }
-            bool acts = shot || (f.Flags & (OtherFlags.Ads | OtherFlags.Throwing)) != 0;
+            bool acts = shot || p.SinceShot < FIRE_HELD || (f.Flags & (OtherFlags.Ads | OtherFlags.Throwing)) != 0;
             double k = p.Fresh ? 1.0 : 1.0 - Math.Exp(-25.0 * delta), least = p.Runs ? STANDS_AT : RUNS_AT;
             p.Vx += (vx - p.Vx) * k;
             p.Vz += (vz - p.Vz) * k;
