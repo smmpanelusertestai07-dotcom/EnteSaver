@@ -206,7 +206,7 @@ namespace WolfArena.Game.Tests
             Assert.That(a.ScorePlayer, Is.EqualTo(1), "score mirrors team_score");
             Assert.That(a.ScoreBot, Is.EqualTo(0));
             Assert.That(a.RoundsToWin, Is.EqualTo(TeamRules.TEAM_ROUNDS_TO_WIN));
-            Assert.That(hud.Calls, Does.Contain("ShowBreak VICTORY|1|0|1|2|" + a.MapName + "|" + a.RoundSub(2)));
+            Assert.That(hud.Calls, Does.Contain("ShowBreak ROUND WON|1|0|1|2|" + a.MapName + "|" + a.RoundSub(2)));
             Assert.That(hud.Calls, Does.Contain("MatchOver true"));
             Assert.That(hud.Calls, Does.Contain("ReleaseAll"));
             Assert.That(audio.Calls, Does.Contain("Play victory_sting 0"));
@@ -603,7 +603,7 @@ namespace WolfArena.Game.Tests
             Assert.That(a.Phase, Is.EqualTo(ArenaPhase.Break), "this round's word");
             Assert.That(a.TeamScore, Is.EqualTo(new[] { 0, 1 }));
             Assert.That(a.ScoreBot, Is.EqualTo(1));
-            Assert.That(hud.Calls, Does.Contain("ShowBreak DEFEAT|0|1|-1|2|" + a.MapName + "|" + a.RoundSub(2)));
+            Assert.That(hud.Calls, Does.Contain("ShowBreak ROUND LOST|0|1|-1|2|" + a.MapName + "|" + a.RoundSub(2)));
             Assert.That(audio.Calls, Does.Contain("Play defeat_sting 0"));
             a.ApplyDecision("round", new List<object> { 3L, 2L, 1L });
             Assert.That(a.RoundIndex, Is.EqualTo(3), "a later round's word");

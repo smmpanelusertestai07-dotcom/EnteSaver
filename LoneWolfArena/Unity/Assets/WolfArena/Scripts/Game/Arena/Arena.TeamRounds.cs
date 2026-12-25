@@ -122,7 +122,7 @@ namespace WolfArena.Game
             }
             if (!decided)
             {
-                Hud?.ShowBreak(winTeam < 0 ? "DRAW" : (winTeam == MyTeam ? "VICTORY" : "DEFEAT"), mine, theirs,
+                Hud?.ShowBreak(winTeam < 0 ? "DRAW" : (winTeam == MyTeam ? "ROUND WON" : "ROUND LOST"), mine, theirs,
                     winTeam < 0 ? 0 : (winTeam == MyTeam ? 1 : -1), RoundIndex + 1, MapName, RoundSub(RoundIndex + 1));
             }
             else if (timedOut)

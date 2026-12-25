@@ -774,7 +774,7 @@ namespace WolfArena.Game.Online
             if (!decided)
             {
                 Mark("round over");
-                Hud?.ShowBreak(draw ? "DRAW" : (won ? "VICTORY" : "DEFEAT"), mine, theirs, draw ? 0 : (won ? 1 : -1), r.Round + 1,
+                Hud?.ShowBreak(draw ? "DRAW" : (won ? "ROUND WON" : "ROUND LOST"), mine, theirs, draw ? 0 : (won ? 1 : -1), r.Round + 1,
                     MapName, RoundSub(r.Round + 1));
             }
             roundEnded = true;

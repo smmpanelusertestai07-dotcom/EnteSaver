@@ -390,7 +390,7 @@ namespace WolfArena.UI.Hud.Tests
             side.Me.HealLeftNow = 2.5f;
             side.Hud.OutBanner(THEIRS, "zone");
             Wait(0.4);
-            Clear("outside the zone", false, THEIRS, "TAKEN BY THE FLOOD", "IN THE FLOOD: GET TO DRY GROUND!", "THE FLOOD IS COMING");
+            Clear("outside the zone", false, THEIRS, "TAKEN BY THE FLOOD", "GET OUT OF THE WATER!", "THE FLOOD IS COMING");
             side.Arena.InZoneNow = true;
             side.Arena.ZoneWarningNow = "";
             side.Hud.KnockBanner(THEIRS);
@@ -441,9 +441,9 @@ namespace WolfArena.UI.Hud.Tests
             Clear("a kill under the zone's warning", false, "HEADSHOT", who + ": ");
             side.Arena.PhaseNow = 3;
             side.Hud.MatchOver = true;
-            side.Hud.ShowBreak("VICTORY", 2, 1, 1, 4, "CARGO CAGE", "MATCH POINT!");
+            side.Hud.ShowBreak("ROUND WON", 2, 1, 1, 4, "CARGO CAGE", "MATCH POINT!");
             Wait(RoundRules.BREAK_RESULT_AT + 0.7);
-            Clear("the result", false, "VICTORY", who + ": ");
+            Clear("the result", false, "ROUND WON", who + ": ");
         }
 
         /// DUO and SQUAD: a mate's name over his head is away while words of the match stand there, and back when they are gone; so
@@ -485,7 +485,7 @@ namespace WolfArena.UI.Hud.Tests
         {
             Begin(squad, 1);
             HUD hud = side.Hud;
-            string word = fallen ? "DEFEAT" : "VICTORY";
+            string word = fallen ? "ROUND LOST" : "ROUND WON";
             if (fallen)
             {
                 side.Player.AliveNow = side.Me.AliveNow = false;
@@ -508,7 +508,7 @@ namespace WolfArena.UI.Hud.Tests
             hud.MatchOver = true;
             hud.ShowBreak(word, 2, 1, fallen ? -1 : 1, 4, "CARGO CAGE", "MATCH POINT!");
             Wait(0.6);
-            Clear("the round's last picture", false, !fallen ? "HEADSHOT" : squad ? HUD.BEATEN_BY : "SPECTATING");
+            Clear("the round's last picture", false, !fallen ? "HEADSHOT" : squad ? HUD.BEATEN_BY : "WATCHING ");
             Assert.That(controls.Exists(c => c.Id == "fire_r"), Is.EqualTo(!fallen), "FIRE");
             Assert.That(!fallen || controls.Count == 0 && !panels.Exists(p => p.Id == "the gun's panel"), "nothing to press for a fallen man");
             Wait(RoundRules.BREAK_RESULT_AT + 0.7 - 0.6);        // (between two steps: nothing fades in or out)
@@ -586,7 +586,7 @@ namespace WolfArena.UI.Hud.Tests
             side.Player.HpNow = side.Me.HpNow = 0f;
             side.Team.SpectatedNow = side.Mate;
             Wait(0.1);
-            Clear("out of the round", false, "SPECTATING", "RAVI", "NEXT", "OUT");
+            Clear("out of the round", false, "WATCHING", "RAVI", "NEXT", "OUT");
         }
 
         // ------------------------------------------------------------------------------------------- the gun's panel

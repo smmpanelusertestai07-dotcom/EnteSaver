@@ -557,7 +557,7 @@ namespace WolfArena.UI.Hud
             double u = U();
             IFighterView who = Spectated();
             string nm = who != null ? NameOf(who) : "PLAYER";
-            double pw = Math.Max(TextW(nm, (int)(0.03 * u)), TextW("SPECTATING", (int)(0.022 * u))) + 0.1 * u;
+            double pw = Math.Max(TextW(nm, (int)(0.03 * u)), TextW("WATCHING", (int)(0.022 * u))) + 0.1 * u;
             double h = Math.Max(0.085 * u, UiKit.TOUCH_MIN);
             double nw = Math.Max(0.16 * u, UiKit.TOUCH_MIN * 2.0);
             double gw = pw + 0.02 * u + nw;
@@ -1038,7 +1038,7 @@ namespace WolfArena.UI.Hud
             SpectateRects(out Rect plate, out Rect nr);
             hud.WordPlate(ci, plate.center.x, plate.width * 0.5 - 0.04 * u, plate.y, plate.height, 0.04 * u, HUD.PLATE);
             bool ally = who.Team == MyTeam() && who.Team >= 0;
-            HudDraw.Text(ci, "SPECTATING", P(plate.center.x, plate.y + plate.height * 0.3), (int)(0.022 * u), HudDraw.YELLOW, 1, 2, "bold");
+            HudDraw.Text(ci, "WATCHING", P(plate.center.x, plate.y + plate.height * 0.3), (int)(0.022 * u), HudDraw.YELLOW, 1, 2, "bold");
             HudDraw.Text(ci, NameOf(who), P(plate.center.x, plate.y + plate.height * 0.68), (int)(0.03 * u),
                 ally ? HUD.BLUE_TEXT : HUD.ORANGE_TEXT, 1, 2, "bold");
             if (!NextShown())

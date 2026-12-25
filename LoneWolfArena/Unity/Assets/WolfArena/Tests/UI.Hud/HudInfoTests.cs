@@ -755,7 +755,8 @@ namespace WolfArena.UI.Hud.Tests
             Assert.AreEqual("  (AR)", k.Parts[3].Text);
             hud.Process(0.6f);
             List<string> texts = Texts();
-            CollectionAssert.IsSubsetOf(new[] { "WOLF  ", "Headshot  ", "BOT REX", "  (AR)" }, texts);
+            CollectionAssert.IsSubsetOf(new[] { "WOLF", "BOT REX" }, texts, "drawn as two names with the gun's picture (HudFeedTests)");
+            CollectionAssert.DoesNotContain(texts, "Headshot  ");
             hud.AddTeamFeed("A", true, "B", false, "AR", "weapon_ar", false, false, "REVIVED");
             Assert.AreEqual(3, hud.KillFeed[0].Parts.Length, "REVIVED names no gun");
             Assert.AreEqual(HUD.BLUE_TEXT, hud.KillFeed[0].Parts[0].Color);
@@ -768,8 +769,8 @@ namespace WolfArena.UI.Hud.Tests
         [Test]
         public void TheVerbOfALineStandsOutAndMyOwnLinesHaveATealBar()
         {
-            hud.AddKillFeed("WOLF", "BOT REX", "AR", "weapon_ar", false, true);
-            hud.AddKillFeed("BOT REX", "WOLF", "AR", "weapon_ar", false, false);
+            hud.AddKillFeed("WOLF", "BOT REX", "AR", "", false, true);           // (a line in words: nothing to show for a gun)
+            hud.AddKillFeed("BOT REX", "WOLF", "AR", "", false, false);
             hud.Process(0.6f);
             List<CanvasCall> calls = Drawn();
             Assert.That(HudDraw.FEED_ELIM, Is.EqualTo(UiKit.GOLD));
@@ -1212,7 +1213,10 @@ namespace WolfArena.UI.Hud.Tests
             arena.PhaseNow = 2;
             arena.EliminatedByNow = new GDict { ["cause"] = "gun", ["name"] = "bot rex", ["gun"] = "AR", ["gun_id"] = "ar", ["damage"] = 180L };
             List<string> texts = Texts();
-            CollectionAssert.IsSubsetOf(new[] { "ELIMINATED BY ", "BOT REX", "AR", "DMG ", "180" }, texts);
+            CollectionAssert.IsSubsetOf(new[] { "TAKEN DOWN BY ", "BOT REX", "AR", "DAMAGE TAKEN ", "180" }, texts);
+            CollectionAssert.DoesNotContain(texts, "HIS HP LEFT ", "online nobody told this phone");
+            arena.EliminatedByNow["hp"] = 34L;
+            CollectionAssert.IsSubsetOf(new[] { "TAKEN DOWN BY ", "BOT REX", "HIS HP LEFT ", "34" }, Texts());
             CollectionAssert.DoesNotContain(texts, "HP 200/200", "no HP block out of the round");
         }
 

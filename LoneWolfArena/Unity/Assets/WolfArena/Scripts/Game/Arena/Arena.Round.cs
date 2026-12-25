@@ -216,6 +216,7 @@ namespace WolfArena.Game
                 { "gun", cause == "frag" ? "FRAG" : combat.WeaponName(by) },
                 { "gun_id", gunId },
                 { "damage", GMath.Roundi(combat.RoundTaken(Player, by)) },
+                { "hp", (long)GMath.Roundi(by.Hp) },             // (this phone counts the match: it knows what he has left)
             };
         }
 
@@ -266,7 +267,7 @@ namespace WolfArena.Game
             }
             if (!decided)
             {
-                Hud?.ShowBreak(won == null ? "DRAW" : (IsPlayer(won) ? "VICTORY" : "DEFEAT"), mine, theirs,
+                Hud?.ShowBreak(won == null ? "DRAW" : (IsPlayer(won) ? "ROUND WON" : "ROUND LOST"), mine, theirs,
                     won == null ? 0 : (IsPlayer(won) ? 1 : -1), RoundIndex + 1, MapName, RoundSub(RoundIndex + 1));
             }
             else if (timedOut)

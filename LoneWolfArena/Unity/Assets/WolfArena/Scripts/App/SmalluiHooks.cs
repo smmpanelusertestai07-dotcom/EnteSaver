@@ -35,7 +35,6 @@ namespace WolfArena.App
         public static void Install()
         {
             Effects.WarmUpExtra = WarmUpWall;
-            Effects.EliminatedTag = EliminatedTags.Show;
             LobbyHooks.HelpContent = HelpContent;
             LobbyHooks.FirstLesson = true;
             LobbyHooks.Today = true;

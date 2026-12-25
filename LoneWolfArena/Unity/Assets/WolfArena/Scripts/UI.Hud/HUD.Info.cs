@@ -741,6 +741,8 @@ namespace WolfArena.UI.Hud
                 FeedLine k = killFeed[i];
                 double t = k.T;
                 double a = GMath.Clampf(t / 0.5, 0.0, 1.0) * GMath.Clampf((k.Life - t) / 0.15, 0.0, 1.0);
+                if (DrawKill(ci, k, vs, vs.y * (feedLines <= 2 ? SoloFeedY(i, Math.Min(killFeed.Count, feedLines)) : FEED_Y[i]), u, most, a))
+                    continue;                           // (HUD.Feed.cs: two names and the gun's picture)
                 bool solo = feedLines <= 2;
                 int fs = large;
                 double tw = FeedWidth(ci, k.Parts, fs);
@@ -999,12 +1001,12 @@ namespace WolfArena.UI.Hud
             if (player != null && player.Alive && arena.Phase == 1 && arena.ZoneRadius < 200f && !arena.InZone(player.Position))
             {
                 danger = true;
-                return "IN THE FLOOD: GET TO DRY GROUND!";
+                return "GET OUT OF THE WATER!";
             }
             return arena.ZoneWarning ?? "";
         }
 
-        /// The zone's warnings under the score bar ("FLOOD IN 7s" / "IN THE FLOOD: GET TO DRY GROUND!").
+        /// The zone's warnings under the score bar ("FLOOD IN 7s" / "GET OUT OF THE WATER!").
         void DrawZoneBanner(ICanvas2D ci, Vector2 vs, double u)
         {
             string msg = ZoneWords(out bool danger);
