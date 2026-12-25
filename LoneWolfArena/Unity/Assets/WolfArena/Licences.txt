@@ -448,6 +448,12 @@ point, an enemy knocked down, the second and the third kill of a round, the menu
   Calculated by our own script (LoneWolfArena/tools/media/make_match_sounds.py; December 2026), without any recording or
   sample: ours.
 
+Resources/Art/Look/level_frames.png and Resources/Audio/Pages/level_up.wav (the frames round a player's picture by his level, and
+the sound of a new level)
+  PICTURE AND SOUND. Made for this game by our own scripts, December 2026: the eight frames are painted by
+  Unity/Tools/art/level_frames.py and the four struck bowls are worked out by Unity/Tools/art/level_sound.py, from
+  arithmetic alone (Python, numpy, Pillow), without any photo, picture, recording or sample: ours.
+
 NOT SHIPPED (the Editor and the tests only; the goldens APK, the golden runner's test app that only the
 integrator's test phones get (PLAN 3.6), also holds the Test Framework's UnityEngine.TestRunner and NUnit)
 

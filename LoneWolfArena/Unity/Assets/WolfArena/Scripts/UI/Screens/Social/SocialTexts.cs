@@ -376,10 +376,15 @@ namespace WolfArena.UI
         /// profile never saved yet starts today.</summary>
         public static string SinceText(long created, long now, long biasS)
         {
-            long t = (created > 0 ? created : now) + biasS;
-            t = Math.Min(Math.Max(t, 0L), 253402300799L);       // (DateTimeOffset's range; profiles end at UNIX_MAX)
+            return "PLAYING SINCE " + DayText(created > 0 ? created : now, biasS);
+        }
+
+        /// <summary>A day in the phone's own time: "4 NOV 2026".</summary>
+        public static string DayText(long unix, long biasS)
+        {
+            long t = Math.Min(Math.Max(unix + biasS, 0L), 253402300799L);       // (DateTimeOffset's range; profiles end at UNIX_MAX)
             DateTime d = DateTimeOffset.FromUnixTimeSeconds(t).UtcDateTime;
-            return GStr.Format("PLAYING SINCE %d %s %d", d.Day, MONTHS[Mathf.Clamp(d.Month - 1, 0, 11)], d.Year);
+            return GStr.Format("%d %s %d", d.Day, MONTHS[Mathf.Clamp(d.Month - 1, 0, 11)], d.Year);
         }
 
         /// <summary>The phone's time zone now (Time.get_time_zone_from_system().bias, in seconds).</summary>

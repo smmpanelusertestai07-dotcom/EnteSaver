@@ -615,7 +615,6 @@ namespace WolfArena.UI.Hud
         /// reset, FIRE let go without a shot (player.cancel_input).
         public void ReleaseAll()
         {
-            tipsTime = 0.0;
             router?.Release(this);
             heldFireR = false;
             heldFireL = false;

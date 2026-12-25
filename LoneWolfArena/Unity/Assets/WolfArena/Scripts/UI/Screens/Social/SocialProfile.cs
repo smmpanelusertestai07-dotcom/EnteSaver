@@ -18,6 +18,7 @@ using System.Globalization;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Save;
 using WolfArena.Server;
 
@@ -342,7 +343,8 @@ namespace WolfArena.UI
         void FillCareer()
         {
             GDict p = Game.Profile;
-            list.AddChild(HeadRow("TOTALS", "EVERY COUNTED MATCH"));
+            long firstWin = Game.FirstWin();
+            list.AddChild(HeadRow("TOTALS", firstWin > 0 ? "FIRST WIN " + SocialTexts.DayText(firstWin, SocialTexts.LocalBiasS()) : "EVERY COUNTED MATCH"));
             var grid = new UiGrid { name = "Career", Columns = 2, HSeparation = 8, VSeparation = 6 };
             list.AddChild(grid);
             foreach (string[] st in SocialTexts.CareerStats(p))
@@ -961,7 +963,8 @@ namespace WolfArena.UI
                 var change = UiKit.Label("CHANGE", 14, UiKit.TEXT, "bold");
                 change.name = "AvatarChange";
                 change.style.unityTextAlign = TextAnchor.MiddleCenter;
-                UiKit.Anchor(change, 0f, 1f, 1f, 1f, 3f, -23f, -3f, -3f);
+                float up = LevelFrame.Has(level) ? (h - 18f) * LevelFrames.OPENING * 0.5f - (h - 36f) * 0.5f : 0f;         // (to the frame's opening)
+                UiKit.Anchor(change, 0f, 1f, 1f, 1f, 3f, -23f + up, -3f, -3f + up);
                 ab.Add(change);
                 void Hot() => change.style.color = ab.IsHovered() || ab.IsPressed() ? UiKit.ACCENT : UiKit.TEXT;
                 ab.RegisterCallback<PointerEnterEvent>(_ => Hot());
@@ -971,7 +974,7 @@ namespace WolfArena.UI
                 ab.RegisterCallback<PointerCaptureOutEvent>(_ => Hot());
                 ab.Draw += mgc =>
                 {
-                    AvatarTile(ab.Size, pic, true, ab.IsHovered() || ab.IsPressed());
+                    AvatarTile(ab.Size, pic, true, ab.IsHovered() || ab.IsPressed(), level);
                     canvas.Paint(mgc);
                 };
                 av = ab;
@@ -982,7 +985,7 @@ namespace WolfArena.UI
                 var plain = av;
                 av.generateVisualContent += mgc =>
                 {
-                    AvatarTile(plain.layout.size, pic, false, false);
+                    AvatarTile(plain.layout.size, pic, false, false, level);
                     canvas.Paint(mgc);
                 };
             }
@@ -1101,8 +1104,20 @@ namespace WolfArena.UI
 
         /// <summary>_draw_avatar_tile: a profile picture on its tile with an accent frame; this player's own one (a button)
         /// says CHANGE along its foot (its label).</summary>
-        void AvatarTile(Vector2 sz, Sprite pic, bool button, bool hot)
+        void AvatarTile(Vector2 sz, Sprite pic, bool button, bool hot, long level)
         {
+            if (LevelFrame.Has(level))
+            {
+                // (the frame reaches 9 px out of the tile, into the card's own margin: the picture keeps most of its size)
+                var room = new Rect(-9f, -9f, sz.x + 18f, sz.y + 18f);
+                Rect open = LevelFrame.Opening(room);
+                canvas.DrawRect(open, new Color(0.07f, 0.07f, 0.08f, 0.95f));
+                SocialKit.DrawAvatar(canvas, pic, open);
+                if (button)
+                    canvas.DrawRect(new Rect(open.x, open.yMax - 22f, open.width, 22f), new Color(0f, 0f, 0f, hot ? 0.8f : 0.66f));
+                LevelFrame.Draw(canvas, level, room);
+                return;
+            }
             canvas.DrawRect(new Rect(Vector2.zero, sz), new Color(0.07f, 0.07f, 0.08f, 0.95f));
             SocialKit.DrawAvatar(canvas, pic, new Rect(new Vector2(3f, 3f), sz - new Vector2(6f, 6f)));
             if (button)

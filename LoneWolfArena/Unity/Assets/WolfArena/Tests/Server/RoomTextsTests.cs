@@ -108,7 +108,7 @@ namespace WolfArena.Server.Tests
         [Test]
         public void The_Free_Lists_Guide_Names_The_Paid_Tab_Only_While_It_Shows()
         {
-            Assert.That(RoomTexts.FREE_HELP, Is.EqualTo("The free rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or QUICK JOIN a room with a free place and no password. The tabs on the left show one team size. Rooms with an entry fee are on the PAID CUSTOM tab."));
+            Assert.That(RoomTexts.FREE_HELP, Is.EqualTo("The free rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or tap ANY OPEN ROOM for one with a free place and no password. The tabs on the left show one team size. Rooms with an entry fee are on the PAID CUSTOM tab."));
             Assert.That(RoomTexts.FreeHelp(true), Is.EqualTo(RoomTexts.FREE_HELP));
             Assert.That(RoomTexts.FreeHelp(false), Is.EqualTo(RoomTexts.FREE_HELP_ROOMS));
             Assert.That(RoomTexts.FreeHelp(false), Does.Not.Contain("PAID").And.Not.Contain("fee"));

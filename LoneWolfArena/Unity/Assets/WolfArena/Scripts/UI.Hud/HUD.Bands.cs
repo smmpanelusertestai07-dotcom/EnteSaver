@@ -1,7 +1,7 @@
 // HUD's match-flow drawing (hud.gd main: _draw_prep, _draw_spectating, _draw_eliminated_by, death_card_rect, _fit_fs,
 // _draw_round_banner, _draw_round_band, _draw_break, _draw_match_result, _draw_victory_word, _draw_victory_top,
 // _draw_result_band, _draw_break_score, split_band_rect, _draw_split_score, _draw_sparks, _their_name,
-// _draw_kill_banner, _draw_knock_banner, _draw_out_banner, _draw_center_text, _draw_tips, _draw_team_matchup,
+// _draw_kill_banner, _draw_knock_banner, _draw_out_banner, _draw_center_text, _draw_team_matchup,
 // team_matchup_lines). DUO / SQUAD's SPECTATING card is the team layer's (HudTeam). Where each stands, and the dark plate under
 // its words, are the Unity game's own (Tools/ported_from/cross.txt, HudWordsTests).
 using System;
@@ -972,29 +972,6 @@ namespace WolfArena.UI.Hud
             HudDraw.Text(ci, center.TextUpper, P(vs.x * 0.5, y), fsize, A(col, col.a * a), 1, Math.Max(4, fsize / 12), "title");
             if (sub != "")
                 HudDraw.Text(ci, sub, P(vs.x * 0.5, y + low), sfs, new Color(1f, 1f, 1f, (float)a), 1, 4, "bold");
-        }
-
-        void DrawTips(ICanvas2D ci, Vector2 vs, double u)
-        {
-            if (tipsTime <= 0.0 || panels.PickOpen || matchOver)
-                return;
-            double a = GMath.Clampf(tipsTime, 0.0, 1.0);
-            GVec2 g = Vs;
-            for (int i = 0; i < TIPS.GetLength(0); i++)
-            {
-                if (!(layout.Get(TIPS[i, 0]) is GDict w))
-                    continue;
-                // One or two short lines on a plate under the button (over it where the screen ends).
-                GVec2 c = HudLayout.Center(w, g);
-                double r = HudLayout.Radius(w, g) + 0.008 * u;
-                int fs = (int)(0.02 * u), lines = TIPS[i, 2] != "" ? 2 : 1;
-                double lh = 0.022 * u, h = lh * lines + 0.006 * u;
-                double top = c.y + r + h < vs.y - 0.008 * u ? c.y + r : c.y - r - h;
-                double wide = Math.Max(HudDraw.TextWidth(ci, TIPS[i, 1], fs, "bold"), HudDraw.TextWidth(ci, TIPS[i, 2], fs, "bold"));
-                WordPlate(ci, c.x, wide * 0.5 + 0.004 * u, top, h, 0.01 * u, PLATE * a);
-                for (int k = 0; k < lines; k++)
-                    HudDraw.Text(ci, TIPS[i, 1 + k], P(c.x, top + 0.003 * u + lh * (k + 0.5)), fs, A(HudDraw.YELLOW, a), 1, 2, "bold");
-            }
         }
     }
 }

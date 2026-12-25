@@ -495,8 +495,8 @@ namespace WolfArena.Game
             {
                 Hud?.OpenWeaponPick(Weapons.PICKABLE, LastPick(), (float)(PrepLeft - 1.0), OnTeamWeaponPicked);
             }
-            if (RoundIndex == 1 && ProfileMatches() < 1 && Hud != null)       // (the profile's first match only)
-                Hud.TipsTime = 9f;
+            if (Hud != null && HudTips.Due(RoundIndex, ProfileMatches()))       // (the profile's first two matches)
+                Hud.TipsTime = HudTips.SECONDS;
             Mark("prep started");
             return true;
         }

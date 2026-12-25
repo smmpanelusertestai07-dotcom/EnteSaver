@@ -284,7 +284,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(arena.PrepLeft, Is.EqualTo(4f), "(300 - 60) / 60 s");
             Assert.That(arena.Elapsed, Is.EqualTo(0f), "no fight yet");
             Assert.That(arena.PickNote, Is.EqualTo("WEAPON: M1014"), "a round whose gun is set and nobody picks");
-            Assert.That(hud.TipsTime, Is.EqualTo(OnlineArenaView.FIRST_TIPS_S), "round 1 of a profile's first match: the tips");
+            Assert.That(hud.TipsTime, Is.EqualTo(HudTips.SECONDS), "round 1 of a profile's first match: the tips");
             Assert.That(hud.MatchOver, Is.False);
 
             tick = 360;

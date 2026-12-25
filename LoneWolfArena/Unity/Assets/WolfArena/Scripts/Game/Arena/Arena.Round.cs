@@ -195,6 +195,8 @@ namespace WolfArena.Game
                 killer = null;
             if (NetDeath(victim, killer, headshot))
                 return;                         // online the host decides the round a moment later; the guest waits
+            if (LessonDied(victim, killer, headshot))
+                return;                         // the led first round goes on (Arena.Lesson.cs)
             IFighterView won = killer ?? (ReferenceEquals(victim, Bot) ? (IFighterView)Player : Bot);
             EndRound(won, headshot, false, killer);
         }
@@ -536,6 +538,8 @@ namespace WolfArena.Game
         {
             if (Screens != null && (Screens.PauseOpen || resultsOpen))
                 Screens.Back();
+            else if (Lesson)
+                LessonBack?.Invoke();
             else if (Phase != ArenaPhase.End)
                 OpenPause();
         }
@@ -562,6 +566,7 @@ namespace WolfArena.Game
         {
             FreezeAll();
             standsStill = true;
+            LessonIsOver();
         }
 
         bool standsStill;               // StandStill, HoldForLeave: no tick of this match any more

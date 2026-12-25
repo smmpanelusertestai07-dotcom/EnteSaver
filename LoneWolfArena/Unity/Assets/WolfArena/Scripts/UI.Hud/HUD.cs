@@ -88,10 +88,6 @@ namespace WolfArena.UI.Hud
         /// The same two as letters on a dark plate, where the marks' own tones are too dark to be read.
         public static readonly Color KNOCK_WORD = new Color(1.0f, 0.62f, 0.56f);
         public static readonly Color OUT_WORD = new Color(0.74f, 0.75f, 0.79f);
-        public static readonly string[,] TIPS =
-        {
-            { "joystick", "MOVE", "" }, { "fire_r", "HOLD TO FIRE", "DRAG TO AIM" }, { "wall", "TAP: SHIELD WALL", "" },
-        };
         /// An opponent who went down by itself: what out_banner says took them out.
         static readonly Dictionary<string, string> OUT_LINES = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -112,7 +108,6 @@ namespace WolfArena.UI.Hud
         string selectedId = "";
         Rect editorPanel;
         bool matchOver;
-        double tipsTime;
         int feedLines = 3;
         bool visible = true;
         Vector2 size = new Vector2(UiRoot.VIEWPORT_WIDTH, UiRoot.VIEWPORT_HEIGHT);
@@ -395,13 +390,12 @@ namespace WolfArena.UI.Hud
         public bool MatchOver
         {
             get => matchOver;
-            set => matchOver = value;
-        }
-
-        public float TipsTime
-        {
-            get => (float)tipsTime;
-            set => tipsTime = value;
+            set
+            {
+                matchOver = value;
+                if (value)
+                    tipsTime = 0.0;        // (the round is decided: its hints go with it)
+            }
         }
 
         /// Lines the kill feed keeps: three in DUO / SQUAD (and a HUD never bound), two in the 1 vs 1.
@@ -1003,7 +997,7 @@ namespace WolfArena.UI.Hud
             if (result.On)
                 result.Age += real;
             killBanner.T = Math.Max(killBanner.T - real, 0.0);
-            tipsTime = Math.Max(tipsTime - real, 0.0);
+            TickTips(real);
             for (int i = killFeed.Count - 1; i >= 0; i--)
             {
                 killFeed[i].T -= real;

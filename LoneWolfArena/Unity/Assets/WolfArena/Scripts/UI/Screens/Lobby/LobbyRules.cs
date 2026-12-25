@@ -82,6 +82,13 @@ namespace WolfArena.UI
         /// <summary>Whether a START route plays online (ONLINE_ROUTES: UPDATE NEEDED first on an old version).</summary>
         public static bool IsOnlineRoute(string route) => route != null && ONLINE_ROUTES.Contains(route);
 
+        /// <summary>Whether a new player's first PLAY on this route is the led first round (Lobby.PressStart): on every route that would
+        /// begin a match or a search for him alone; the others only open a page or say something.</summary>
+        public static bool IsLessonRoute(string route) => route == "quick" || route == "team_search" || route == "training" || route == "training_team";
+
+        /// <summary>Whether PLAY on this route looks for a player nobody named (the led round's PLAY A REAL PLAYER).</summary>
+        public static bool FindsAPlayer(string route) => route == "quick" || route == "team_search";
+
         /// <summary>
         /// lobby.gd fill_needed: "Whether START in DUO / SQUAD (`size` a team) with a group of `group_n` players needs
         /// players from outside the group IN ITS OWN TEAM: when the group is smaller than one team (a solo, a SQUAD group
@@ -117,6 +124,10 @@ namespace WolfArena.UI
         /// <summary>start_practice's notices (the mode page's TRAINING): a search running, a duel's answer awaited, a
         /// group member.</summary>
         public const string PRACTICE_TITLE = "TRAINING";
+
+        /// <summary>The led first round's name on its button and its notices, and what a group's member reads who asks for it.</summary>
+        public const string LESSON_TITLE = "PLAY THE LESSON";
+        public const string LESSON_MEMBER_TEXT = "EXIT GROUP to play the lesson: your group's leader picks what it plays.";
         public const string CANCEL_SEARCH_FIRST = "CANCEL THE SEARCH FIRST";
         public const string WAIT_DUEL_FIRST = "WAIT FOR THE DUEL'S ANSWER FIRST";
         public const string PRACTICE_MEMBER_TEXT = "EXIT GROUP to practise on the target dummy: your group's leader picks what it plays.";

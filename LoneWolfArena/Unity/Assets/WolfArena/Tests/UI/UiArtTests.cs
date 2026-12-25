@@ -105,6 +105,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/character/meshy/cheel_albedo.jpg"] = "his colours",
             ["Resources/Art/character/meshy/cheel_normal.png"] = "his relief",
             ["Resources/Art/character/meshy/cheel_orm.jpg"] = "how rough and how much of metal",
+            ["Resources/Art/Look/level_frames.png"] = "the frames that a level puts round a player's picture (Tools/art/level_frames.py)",
             ["Resources/Art/Aura/look_sheet.png"] = "the small pictures that fly round an outfit in the lobby (Tools/art/look_sheet.py)",
             ["Resources/Art/character/meshy/cheel_glow.png"] = "where the light in his clothes is (Tools/art/look_glow.py)",
             ["Resources/Art/character/meshy/garaj_glow.png"] = "the same",
@@ -517,6 +518,26 @@ namespace WolfArena.UI.Tests
                 worst = Math.Min(worst, db);
             }
             Assert.That(worst, Is.GreaterThan(44.0));
+        }
+
+        /// <summary>The guns' pictures of the HUD lie packed on the phone too (HudPacked): 6 MB of plain pixels, 1.5 now, and each stays as
+        /// close to its file as the others above.</summary>
+        [Test]
+        public void TheGunsPicturesArePackedAndLookTheSame()
+        {
+            string[] files = Directory.GetFiles(HUD_FOLDER, "weapon_*.png");
+            Assert.That(files.Length, Is.GreaterThanOrEqualTo(13));
+            foreach (string file in files)
+            {
+                string path = file.Replace('\\', '/');
+                var android = ((TextureImporter)AssetImporter.GetAtPath(path)).GetPlatformTextureSettings("Android");
+                Assert.That((android.overridden, android.format), Is.EqualTo((true, TextureImporterFormat.ASTC_4x4)), path);
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                Assert.That((tex.mipmapCount > 1, tex.filterMode, tex.ignoreMipmapLimit), Is.EqualTo((true, FilterMode.Trilinear, true)), path);
+                if (EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android)
+                    Assert.That(tex.format, Is.EqualTo(TextureFormat.ASTC_4x4), path + ": packed");
+                Assert.That(PackedDb(path, TextureFormat.ASTC_4x4), Is.GreaterThan(44.0), path + ": looks the same");
+            }
         }
 
         /// <summary>How close a picture stays to its file, packed as the import packs it: the signal to noise ratio (dB) of what

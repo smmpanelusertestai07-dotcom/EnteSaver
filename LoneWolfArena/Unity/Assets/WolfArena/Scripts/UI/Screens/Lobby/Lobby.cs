@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game;
 using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -157,6 +158,8 @@ namespace WolfArena.UI
                 game.TeamMatch = new GDict();       // a team match is set up by START or a team invite, never left over
                 game.Practice = false;              // the target dummy is the TRAINING button's match only (start_practice)
             }
+            LessonStart.Take();                     // (nor is the led first round anybody's but its own match's)
+            afterLesson = LessonStart.TakeNext();
             LobbyHooks.BackInLobby?.Invoke(this);
             LobbyHooks.WearAura?.Invoke(this);
             Server?.UnbindPaid();                   // G1: a lobby again: no match is the paid challenge's now
@@ -637,6 +640,11 @@ namespace WolfArena.UI
                 LobbyWallets.UpdatePanel(this);     // (a version the server no longer takes: online play waits for the update)
                 return;
             }
+            if (LobbyHooks.FirstLesson && game.LessonDue() && groupN < 2 && LobbyRules.IsLessonRoute(route))
+            {
+                StartLesson(true);                      // (a new player's first PLAY)
+                return;
+            }
             switch (route)
             {
                 case "duel_invite":
@@ -743,6 +751,43 @@ namespace WolfArena.UI
             game.Practice = true;
             game.TeamMatch = new GDict();
             LoadMatch();
+        }
+
+        LessonAfter afterLesson;        // what the led round's SKIP or its last page leaves for this lobby to do
+
+        /// <summary>The led first round at once (Game/Arena/Arena.Lesson.cs), under the same conditions as TRAINING: a new player's
+        /// first PLAY, and PLAY THE LESSON on HOW TO PLAY.</summary>
+        public void StartLesson(bool byPlay = false)
+        {
+            if (!MayGo(LobbyRules.LESSON_TITLE, LobbyRules.LESSON_MEMBER_TEXT))
+                return;
+            CloseLayers();
+            var game = Game;
+            if (game == null)
+                return;
+            game.Practice = false;
+            game.TeamMatch = new GDict();
+            LessonStart.Ask(byPlay);
+            LoadMatch();
+            if (!StartButton.Disabled)
+                LessonStart.Take();             // (a paid challenge holds this phone: LoadMatch said so)
+        }
+
+        // PLAY presses itself once the lobby stands with nothing open over it: as the mode card says, or for a real player whatever it says.
+        void PlayAfterLesson()
+        {
+            bool real = afterLesson == LessonAfter.RealPlayer;
+            afterLesson = LessonAfter.Nothing;
+            var game = Game;
+            if (game == null)
+                return;
+            if (real && !LobbyRules.FindsAPlayer(LobbyRules.StartRoute(game.Mode, game.TeamSize, GameState.TEAMS_ONLINE, GroupPlayers(), game.Duel)))
+            {
+                game.TeamSize = 1;
+                game.Duel = false;
+                Dialogs.Choose("lonewolf");
+            }
+            PressStart();
         }
 
         /// <summary>The mode page's MONSOON BAY: the walk through the big map at once, under the same conditions as TRAINING.</summary>
@@ -1148,6 +1193,8 @@ namespace WolfArena.UI
                 UpdateStartGate();
                 LobbyWallets.Follow(this, ref noticeKind, ref noticeText);
                 LobbyWallets.FollowWallets(this, ref walletsSeen);
+                if (afterLesson != LessonAfter.Nothing && Bare())
+                    PlayAfterLesson();
                 bool full = Server != null && Server.Full;
                 if (full && !fullSeen)
                     fullDue = true;         // (full_changed)

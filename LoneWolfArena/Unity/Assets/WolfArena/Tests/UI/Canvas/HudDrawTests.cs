@@ -686,14 +686,17 @@ namespace WolfArena.UI.Tests
                 Assert.That(ti.alphaIsTransparency, Is.True, at + "process/fix_alpha_border=true");
                 Assert.That(ti.npotScale, Is.EqualTo(TextureImporterNPOTScale.None), at + "process/size_limit=0: its own size");
                 Assert.That(ti.isReadable, Is.False, at + "GPU only");
-                Assert.That(ti.GetPlatformTextureSettings("Android").overridden, Is.False, at + "the phone takes these settings");
-                Assert.That(ti.GetAutomaticFormat("Android"), Is.EqualTo(TextureImporterFormat.RGBA32), at + "lossless on the phone too");
+                bool packed = name.StartsWith("weapon_", StringComparison.Ordinal);   // (HudPacked: UiArtTests.TheGunsPicturesArePackedAndLookTheSame)
+                Assert.That(ti.GetPlatformTextureSettings("Android").overridden, Is.EqualTo(packed), at + "the phone takes these settings");
+                if (!packed)
+                    Assert.That(ti.GetAutomaticFormat("Android"), Is.EqualTo(TextureImporterFormat.RGBA32), at + "lossless on the phone too");
                 var t = Resources.Load<Texture2D>(HudDraw.ICON_RESOURCES + name);
                 Assert.That(t, Is.Not.Null, at + "loads by name");
                 var size = own ? new List<object> { (double)OWN_SIZE, (double)OWN_SIZE } : (List<object>)sizes[name];
                 Assert.That(new Vector2(t.width, t.height), Is.EqualTo(new Vector2((float)D(size[0]), (float)D(size[1]))), at + (own ? "the emotes' size" : "Godot's size"));
                 Assert.That(t.mipmapCount, Is.GreaterThan(1), at + "mipmapped");
-                Assert.That(t.format, Is.EqualTo(TextureFormat.RGBA32), at + "the PNG's own texels");
+                if (!packed)
+                    Assert.That(t.format, Is.EqualTo(TextureFormat.RGBA32), at + "the PNG's own texels");
                 Assert.That(HudDraw.Tex(name), Is.SameAs(t), at + "HudDraw.Tex");
             }
         }
