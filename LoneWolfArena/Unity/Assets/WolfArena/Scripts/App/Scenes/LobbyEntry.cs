@@ -39,6 +39,9 @@ namespace WolfArena.App
         /// <summary>The lobby's 3D stage.</summary>
         public LobbyStage Stage { get; private set; }
 
+        /// <summary>How long (s) the yard and the page over it took to build: the start's line in the log says it (StartWatch).</summary>
+        public (double yard, double page) Took { get; private set; }
+
         /// <summary>lobby.gd STAGE_QUALITY's 3D scale per graphics level (LOW 0.85, else 1.0: "the stage [...] is a little
         /// lighter than the arena, so each level gets a bit more than in a match").</summary>
         public static readonly ReadOnlyCollection<float> STAGE_SCALE_3D = Array.AsReadOnly(new[] { 0.85f, 1f, 1f, 1f });
@@ -102,14 +105,17 @@ namespace WolfArena.App
                 watched = game;
                 game.SettingsChanged += ApplyQuality;        // lobby.gd: settings_changed -> _apply_quality
             }
+            double began = Time.realtimeSinceStartupAsDouble;
             Stage = LobbyStage.Build(transform, camera, bundle, Graphics(), Effects());
             ApplyQuality();
+            double yard = Time.realtimeSinceStartupAsDouble;
             Document = UiRoot.Create(this);
             View = new Lobby();
             View.Lineup = Stage;                    // [sp-lineup] the group's line-up stands on this stage (lobby.gd show_group_members)
             Document.rootVisualElement.Add(View);
             View.Ready(UiRoot.CanvasSize(new Vector2(Screen.width, Screen.height)));
             View.Dialogs.PagesFade = true;
+            Took = (yard - began, Time.realtimeSinceStartupAsDouble - yard);
             FirstMoment.OnPage(this, RoomPage);     // (START lies where the results' LOBBY was)
             screenW = Screen.width;
             screenH = Screen.height;
