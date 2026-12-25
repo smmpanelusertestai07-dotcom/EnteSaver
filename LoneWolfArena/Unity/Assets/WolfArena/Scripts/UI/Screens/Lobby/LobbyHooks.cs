@@ -132,6 +132,9 @@ namespace WolfArena.UI
         /// <summary>The TODAY card stands under the player card (LobbyToday; Save/DayBoard.cs counts from then on): the app says so.</summary>
         public static bool Today;
 
+        /// <summary>CUPS and ROOMS stand in one card under it (LobbyDoors): the app says so.</summary>
+        public static bool Doors;
+
         /// <summary>A level's frame stands round a player's picture (LevelFrame): the app says so.</summary>
         public static bool LevelFrames;
 
@@ -177,7 +180,8 @@ namespace WolfArena.UI
             CloseProfile = null;
             HelpContent = null;
             FirstLesson = false;
-            Today = false;
+            Today = Doors = false;
+            LobbyDoors.ResetForTests();
             LevelFrames = false;
             Online = null;
             BareLobby = null;

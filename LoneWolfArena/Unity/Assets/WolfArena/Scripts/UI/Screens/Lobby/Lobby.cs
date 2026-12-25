@@ -1333,6 +1333,8 @@ namespace WolfArena.UI
             FollowSearch(delta);
             Search?.Step(delta);
             FollowRoom();
+            Doors?.Stand(SearchKind().Length == 0 && !InRoom() && Dialogs.SizeBox == null
+                && (Dialogs.Modal == null || !UiLayout.HasMeta(Dialogs.Modal, "page")));
             ProcessLineup(delta);                   // [sp-lineup] the group's line-up and its plates (Lobby.Lineup.cs)
             ProcessChat(delta);                     // [sp-lineup] the chat strip twice a second, ADD shown (Lobby.Chat.cs)
             gateT -= delta;

@@ -127,3 +127,8 @@ Chosen first, then PLAY (26 December):
       the mode. A mode picked, a group or a room takes it back.
   ART   Lobby.KeepOneArt, UiKit.Unload                 of the pages' large pictures only the one in sight stays in memory (ART_GOES 3 frames after the pick).
   Tests: Tests/UI/LobbyRulesTests.cs, LobbyTests.cs, Tests/App/Bay/BayEntryTests.cs, MemoryScenesTests.cs, Tests/Save/SettingsTests.cs.
+  DOORS (no Godot source)                              LobbyDoors.cs: CUPS and ROOMS as one tile of 287 x 60 under the TODAY card (x 11, 10 under its foot: y 202, 72
+      without it), in that card's colours: at the left the cup with the next cup's start or SIGN UP OPEN, at the right the rooms and how many
+      are open. A tap opens what the same ways of the mode page open, and back comes to the lobby. Without the cups ROOMS has the tile alone.
+      The cups' list is asked for as the lobby opens and once a minute (LobbyDoors.ASK_MS). It is not there under a page, the TEAM box or a search, nor in a room.
+  Tests: Tests/UI/LobbyDoorsTests.cs.
