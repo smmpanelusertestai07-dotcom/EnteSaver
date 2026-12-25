@@ -46,4 +46,9 @@ The page after a match:
       0.22 s, 45 units), the medal swells (at 0.25 s), the numbers come from the right (at 0.45 s, in 0.30 s, 60 units) and count up in
       0.6 s with the level's bar (Godot's bar: 0.9 s), one light passes over a win's medal. A tap shows the end at once; with the
       phone's animations off it stands from the start. Godot only fades the page in and swells the medal.
-  Tests: Tests/Core.Rules/ResultsTimesTests.cs, Tests/UI/ResultsMovesTests.cs.
+  scripts/results_screen.gd _build_hero_view          ResultsTeam, HeroPlace, ModelHeroView.ShowTeam: after a DUO or SQUAD the mates
+      stand 0.75 m beside the player and 0.4 m behind him with their names over them, in a film of 1280 x 720, each made a frame after
+      the one before; the best of the team has the win's pose. On LOW and with 4 GB one mate. Godot shows the player alone. ScoreboardRows says
+      what each one wears ("bundle").
+  Tests: Tests/Core.Rules/ResultsTimesTests.cs, ResultsTeamTests.cs, Tests/UI/ResultsMovesTests.cs, ResultsFriendTests.cs,
+  Tests/App/Arena/ResultsSceneTests.cs.

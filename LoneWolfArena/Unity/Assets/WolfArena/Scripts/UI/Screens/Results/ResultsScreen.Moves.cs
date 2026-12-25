@@ -52,7 +52,7 @@ namespace WolfArena.UI
                 Comes(node, ResultsTimes.MEDAL_AT, 0.12, 0f);
             foreach (string node in new[] { "HeroPlate", "TeamBest" })
                 Comes(node, ResultsTimes.NUMBERS_AT, ResultsTimes.NUMBERS_S, ResultsTimes.NUMBERS_WAY);
-            foreach (string node in new[] { "XpRow", "HonourSlot" })
+            foreach (string node in new[] { "XpRow", "HonourSlot", "MateName_1", "MateName_2", "MateName_3" })
                 Comes(node, ResultsTimes.NUMBERS_AT, 0.2, 0f);
             Counts("HeroDamage", "", GV.Int(result.Get("damage", 0L)), "");
             Counts("XpGain", "+", GV.Int(result.Get("xp", 0L)), " XP");

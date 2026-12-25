@@ -2469,6 +2469,7 @@ namespace WolfArena.Game.Online
                         { "slot", (long)f.Slot }, { "id", me ? "" : KnownIdOf(f.Slot) },
                         { "status", left ? "left" : (!f.Alive ? "out" : (f.Knocked ? "knocked" : "up")) },
                         { "knocks", (long)knocksOf[f.Slot] }, { "revives", (long)revivesOf[f.Slot] }, { "bot", false },
+                        { "bundle", p.Outfit ?? "" },           // (what he wears: he stands on the results' page)
                     };
                     if (me)
                         row["accuracy"] = shots > 0 ? GMath.Roundi((double)shotHits / shots * 100.0) : 0L;

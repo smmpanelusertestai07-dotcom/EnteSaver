@@ -561,7 +561,7 @@ namespace WolfArena.Game
                 GDict st = SlotStats(f.Slot);
                 long shots = GV.Int(st.Get("shots", 0L));
                 double acc = shots == 0 ? 0.0 : GV.Float(st.Get("hits", 0L)) / shots * 100.0;
-                rows.Add(new GDict(18)
+                rows.Add(new GDict(19)
                 {
                     { "name", NameOf(f) },
                     { "me", f == Player },
@@ -581,6 +581,7 @@ namespace WolfArena.Game
                     { "revives", GV.Int(st.Get("revives", 0L)) },
                     { "bot", GV.Truthy(RosterEntry(f.Slot).Get("bot", false)) },
                     { "deaths", GV.Int(st.Get("deaths", 0L)) },
+                    { "bundle", f.Model != null ? f.Model.Bundle : "" },        // (what he wears: he stands on the results' page)
                 });
             }
             return rows;

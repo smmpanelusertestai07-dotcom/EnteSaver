@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -397,7 +398,15 @@ namespace WolfArena.UI
             if (hero != null)
             {
                 string bundle = game != null ? GV.Str(game.Profile.Get("bundle", "default")) : "default";
-                hero.Show(box, kind == "victory", bundle, VictoryClip(game?.Profile));
+                List<ResultsTeam.One> stand = team ? ResultsTeam.Of(TeamRows(), ResultsRules.BestOf(TeamRows(), true), bundle, TeamBodies()) : null;
+                if (stand != null && stand.Count > 1)
+                {
+                    // as high as for one alone, and wide: his mates stand beside him
+                    UiKit.Anchor(box, 0.5f, 0.2f, 0.5f, 0.99f, -TEAM_BOX_W * 0.5f, 0f, TEAM_BOX_W * 0.5f, 0f);
+                    hero.ShowTeam(box, stand, kind == "victory", VictoryClip(game?.Profile));
+                }
+                else
+                    hero.Show(box, kind == "victory", bundle, VictoryClip(game?.Profile));
             }
             if (kind != "victory") return;
             // the light of a win, on the place the hero stands in and behind him
@@ -406,6 +415,11 @@ namespace WolfArena.UI
             UiKit.Anchor(halo, 0.5f, 0.55f, 0.5f, 0.55f, -GLOW_W * 0.5f, -GLOW_W * 0.5f, GLOW_W * 0.5f, GLOW_W * 0.5f);
             page1.Insert(page1.IndexOf(box), halo);
         }
+
+        /// <summary>The width of the box a team stands in: its film at the height the page gives it.</summary>
+        const float TEAM_BOX_W = 720f * 0.79f * CapsuleHeroView.TEAM_W / CapsuleHeroView.TEAM_H;
+
+        int TeamBodies() => ResultsTeam.Most((int)GV.Int(game != null ? game.Settings.Get("graphics", 1L) : 1L), WolfArena.Game.World.ThisPhone.MemoryMb());
 
         /// <summary>A plate's place beside him, from `top` to `bottom`: a fifth of the screen, and on a 16:9 screen as much more to
         /// the left as the three words over the numbers need (PLATE_W).</summary>
