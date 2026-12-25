@@ -22,3 +22,4 @@ Scripts/Game/Online/MatchControls.Emote.cs | new, not in Godot | online the own 
 Scripts/Game/Online/OnlineFighters.cs PlayEmote | 0.8 s | another's emote waits this long for his figure to stand still, then it is let go
 Scripts/Core.Rules/Character/BotEmotes.cs | new, not in Godot | once a round is over a bot that is still up makes an emote of his own 35 times in 100, and answers the player's 70 times in 100, 0.7 to 2 s later
 Scripts/Game/Arena/Arena.Emotes.cs | 25 m | how near a bot has to be to answer; between two phones the other's emote plays on his figure
+Scripts/Core.Rules/Character/EmoteSounds.cs | new, not in Godot | the emotes' sounds (tools/character/emotes_sound.py): each at the moment of the move, 8 dB down and heard 26 m far (a loud step: 1 dB up, 48 m); in the menus 9 dB down

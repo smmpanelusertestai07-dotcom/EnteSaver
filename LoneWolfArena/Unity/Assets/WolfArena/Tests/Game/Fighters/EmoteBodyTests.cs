@@ -340,6 +340,33 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void HeIsHeardAsHeIsSeen()
+        {
+            var audio = new MatchAudio();
+            WolfArena.Core.Services.Register<WolfArena.Core.IAudio>(audio);
+            try
+            {
+                m.PlayEmote(Emotes.Clap);
+                Go(0.45);
+                Assert.That(audio.Calls, Is.Empty, "the palms have not met yet");
+                Go(1.9);
+                Assert.That(audio.Calls.FindAll(c => c.StartsWith("PlayAt " + EmoteSounds.CLAP)).Count, Is.EqualTo(3));
+                audio.Calls.Clear();
+                m.PlayEmote(Emotes.Dhol);
+                Go(0.6);
+                m.EndEmote();
+                int heard = audio.Calls.Count;
+                Assert.That(heard, Is.GreaterThanOrEqualTo(3), "two beats, and what comes between");
+                Go(1.0);
+                Assert.That(audio.Calls.Count, Is.EqualTo(heard), "over with the emote");
+            }
+            finally
+            {
+                WolfArena.Core.Services.Reset();
+            }
+        }
+
+        [Test]
         public void AFrameOfItAllocatesNothing()
         {
             void All()
