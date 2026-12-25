@@ -106,6 +106,7 @@ namespace WolfArena.Game
                 if (!ReferenceEquals(teamFighters[i].Reviving, null))
                     EndRevive(teamFighters[i]);
             }
+            ShopRoundOver(winTeam);
             int mine = teamScore[MyTeam];
             int theirs = teamScore[1 - MyTeam];
             bool decided = ArenaRules.MatchOverAfter(RoundIndex, mine, theirs, RoundsToWin);
@@ -407,6 +408,7 @@ namespace WolfArena.Game
             if (by != null && by.Team != f.Team)
             {
                 by.Stats.Kills++;
+                shop?.Kill(by.Slot);
                 if (by == Player)
                     Hud?.KillBanner(NameOf(f), hs);
             }

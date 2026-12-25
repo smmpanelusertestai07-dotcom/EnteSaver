@@ -343,6 +343,7 @@ namespace WolfArena.Game
             }
             Fighters = Array.AsReadOnly(views);
             Referee.Setup(teams);
+            ShopSetup(match);                           // (GUN COUNTER: Arena.Shop.cs)
             return true;
         }
 
@@ -472,6 +473,8 @@ namespace WolfArena.Game
                 if (f is Bot && RunsHere(f))
                     SetPickTimer(f.Slot, Rng.RandfRange(1.5, 3.5));
             }
+            if (ShopPrep())
+                return true;
             string forced = ForcedPick();
             if (forced != "" && Weapons.DEFS.ContainsKey(forced))
             {
@@ -566,6 +569,7 @@ namespace WolfArena.Game
         {
             if (!IsTeamArena)
                 return false;
+            ShopClose();
             Phase = ArenaPhase.Fight;
             if (RoundIndex == 1 && !Counted)
             {
@@ -645,6 +649,7 @@ namespace WolfArena.Game
                         if (pickAt[s] <= 0.0)
                             BotPick(s);
                     }
+                    ShopTick(delta);
                     PrepLeft -= delta;
                     int n = (int)Math.Ceiling(PrepLeft);
                     if (PrepLeft <= 3.0 && n != lastCount && n > 0)
