@@ -216,12 +216,12 @@ namespace WolfArena.UI
 
         public const float MENU_W = 210f;
         /// <summary>The page's colours: the kit's column (TAB_DARK) and rows (ROW), and only the settings': the
-        /// unselected segment, the sub-tab bar and the open sub-tab's light grey.</summary>
+        /// unselected segment and the sub-tab bar; the open sub-tab is a cream plate, as what is chosen in a row is.</summary>
         public static readonly Color COLUMN_BG = UiKit.TAB_DARK;
         public static readonly Color ROW_BG = UiKit.ROW;
         public static readonly Color SEG_OFF = new Color(0.051f, 0.043f, 0.055f, 0.95f);
         public static readonly Color SUBBAR_BG = new Color(0.192f, 0.184f, 0.196f, 0.9f);
-        public static readonly Color SUBTAB_ON = new Color(0.906f, 0.906f, 0.906f);
+        public static readonly Color SUBTAB_ON = UiKit.LIGHT;
 
         /// <summary>_ready's fade in: modulate:a from 0 to 1 over 0.18 s; open_sheet's over 0.15 s.</summary>
         public const float FADE_S = 0.18f;
@@ -581,8 +581,8 @@ namespace WolfArena.UI
             return b;
         }
 
-        /// <summary>"A sub-tab (IN-MATCH's second row): light grey when selected, with hazard stripes along its right
-        /// and bottom edges and a cut top-left corner (the reference's), else plain text on the bar."</summary>
+        /// <summary>A sub-tab (IN-MATCH's second row): a cream plate with the house cut when it is open, the wave along its right
+        /// and bottom edges, else plain text on the bar.</summary>
         UiButton SubButton(int page)
         {
             var b = new UiButton { name = "Sub_" + TABS[page] };
@@ -597,7 +597,7 @@ namespace WolfArena.UI
             b.AddThemeFontOverride("bold");
             b.AddThemeFontSizeOverride(19);
             var off = new StyleBoxEmpty();
-            var on = UiKit.Chamfer(SUBTAB_ON, 10, 0, Color.clear, 8f, new[] { "tl" });
+            var on = UiKit.Chamfer(SUBTAB_ON, 10, 0, Color.clear, 8f);
             on.ContentMarginBottom = 12f;
             b.AddThemeStyleboxOverride("normal", off);
             b.AddThemeStyleboxOverride("hover", off);

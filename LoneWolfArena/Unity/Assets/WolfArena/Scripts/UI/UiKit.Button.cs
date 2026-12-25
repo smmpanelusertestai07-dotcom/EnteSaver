@@ -15,7 +15,8 @@ namespace WolfArena.UI
         /// ui.gd button: Buttons. style: "primary" (teal, heavy ink text), "light" (cream enamel, ink text),
         /// "dark" (a dark card, cream text), "ghost" (outline only), "danger" (deep vermilion); any other style is
         /// "dark". A straight plate (its upper left corner cut by 16 % of the height, 6 .. 11 px) that lightens
-        /// when hovered, darkens when pressed and fades when disabled; a tap plays "ui_click".
+        /// when hovered and darkens when pressed; disabled, every style is the same quiet plate (OFF) with quiet words that
+        /// can still be read; a tap plays "ui_click".
         /// </summary>
         public static UiButton Button(string text, int size = 22, string style = "dark", Vector2? minSize = null)
         {
@@ -56,7 +57,8 @@ namespace WolfArena.UI
                     break;
             }
             foreach (var st in FONT_COLOR_STATES) b.AddThemeColorOverride(st, fg);
-            b.AddThemeColorOverride("font_disabled_color", UiColor.WithAlpha(fg, 0.45f));
+            b.AddThemeColorOverride("font_disabled_color", TEXT_DIM);
+            b.AddThemeColorOverride("icon_disabled_color", TEXT_DIM);
             int cut = Mathf.Clamp((int)(ms.y * 0.16), 6, 11);
             var normal = Chamfer(bas, cut, border, borderCol, 12f);
             if (heavy)
@@ -72,13 +74,14 @@ namespace WolfArena.UI
             pressed.BgColor = UiColor.Darkened(bas, style == "primary" ? TEAL_PRESSED : 0.16f);
             b.AddThemeStyleboxOverride("pressed", pressed);
             b.AddThemeStyleboxOverride("hover_pressed", pressed);
-            var disabled = (StyleBoxFlat)normal.Duplicate();
-            disabled.BgColor = UiColor.WithAlpha(UiColor.Darkened(bas, 0.35f), (float)(bas.a * 0.6));
-            b.AddThemeStyleboxOverride("disabled", disabled);
+            b.AddThemeStyleboxOverride("disabled", Chamfer(OFF, cut, 1, UiColor.WithAlpha(TEXT, OFF_EDGE), 12f));
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
             b.Pressed += () => Play("ui_click", -4.0);
             return b;
         }
+
+        /// <summary>How strong the thin cream edge of a button is that cannot be pressed.</summary>
+        public const float OFF_EDGE = 0.18f;
 
         /// <summary>How much darker a teal plate gets while it is held: not more, ink would no longer read on it.</summary>
         public const float TEAL_PRESSED = 0.08f;
@@ -151,7 +154,7 @@ namespace WolfArena.UI
                 water = UiColor.Darkened(water, 0.35f);
                 line = UiColor.WithAlpha(line, line.a * 0.35f);
             }
-            else if (b.ButtonPressed || b.IsPressed())
+            else if (b.ButtonPressed || b.LooksHeld)
             {
                 plate = UiColor.Darkened(plate, style == "primary" ? TEAL_PRESSED : 0.12f);
                 water = UiColor.Darkened(water, 0.12f);
