@@ -364,11 +364,11 @@ namespace WolfArena.UI.Hud.Tests
             const string NOTE = "ALLOW THE MIC IN THE LOBBY FIRST";
             side.Voice.Note(NOTE);
             Wait(0.6);
-            Clear("the first round", false, "ROUND ", "1", "FIRST TO 5", "MOVE", "HOLD TO FIRE", "DRAG TO AIM", "TAP: SHIELD WALL", NOTE);
+            Clear("the first round", false, "ROUND 1", "FIRST TO 5", "MOVE", "HOLD TO FIRE", "DRAG TO AIM", "TAP: SHIELD WALL", NOTE);
             Assert.That(Contrast(words.Find(w => w.Text == NOTE)), Is.GreaterThanOrEqualTo(4.5), "small letters");
             side.Hud.NetLink = null;
             Wait(0.1);
-            Clear("the first round against bots", false, "ROUND ", "1", "FIRST TO 5");
+            Clear("the first round against bots", false, "ROUND 1", "FIRST TO 5");
         }
 
         [Test]
@@ -566,7 +566,8 @@ namespace WolfArena.UI.Hud.Tests
             hud.MatchOver = true;
             hud.ShowBreak(word, 2, 1, fallen ? -1 : 1, 4, "CARGO CAGE", "MATCH POINT!");
             Wait(0.6);
-            Clear("the round's last picture", false, !fallen ? "HEADSHOT" : squad ? HUD.BEATEN_BY : "WATCHING ");
+            Clear("the round's last picture", false, !fallen ? "HEADSHOT" : squad ? "FINISHED" : "WATCHING ");
+            Assert.That(words.Exists(w => w.Text == HUD.BEATEN_BY), Is.False, "the card at the lower left has said it");
             Assert.That(controls.Exists(c => c.Id == "fire_r"), Is.EqualTo(!fallen), "FIRE");
             Assert.That(!fallen || controls.Count == 0 && !panels.Exists(p => p.Id == "the gun's panel"), "nothing to press for a fallen man");
             Wait(RoundRules.BREAK_RESULT_AT + 0.7 - 0.6);        // (between two steps: nothing fades in or out)
@@ -575,7 +576,7 @@ namespace WolfArena.UI.Hud.Tests
             // (the hall is seen behind it, and the buttons: it stands clear of them as the bands before and after it do)
             Clear("the score", false, word, squad ? "YOUR TEAM" : MINE, squad ? "THE OTHER TEAM" : THEIRS);
             Wait(RoundRules.BREAK_BAND_AT - RoundRules.BREAK_TICK_AT);
-            Clear("the next round's band", false, "ROUND ", "4", "MATCH POINT!");
+            Clear("the next round's band", false, "ROUND 4", "MATCH POINT!");
             Assert.That(!fallen || controls.Count == 0, "his buttons wait for the next prep");
 
             side.Player.AliveNow = side.Me.AliveNow = true;
@@ -638,8 +639,15 @@ namespace WolfArena.UI.Hud.Tests
             side.Team.ReviveNow[side.Me] = 0.3f;
             Wait(0.1);
             Clear("helped up", false, "BEING REVIVED");
+            side.Team.ReviveNow[side.Me] = 0.95f;
+            Wait(0.05);
             side.All[2].RevivingNow = null;
             side.Team.ReviveNow.Clear();
+            side.Me.KnockedNow = false;
+            Wait(0.25);
+            Clear("up again", false, "BACK UP");
+            side.Me.KnockedNow = true;
+            Wait(0.1);
             side.Me.KnockedNow = side.Player.AliveNow = side.Me.AliveNow = false;
             side.Player.HpNow = side.Me.HpNow = 0f;
             side.Team.SpectatedNow = side.Mate;
@@ -739,10 +747,10 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Glyph("Hud fire_r") / full, Is.InRange(0.55f, 0.8f), "FIRE before the round");
         }
 
-        /// Knocked down no button of the fight works: what he crawls with is as pale as an empty one, the scope, the items, RELOAD and
-        /// SWITCH are away, and all are as bright as before when the man is up again. The gear and the free look are not of the fight.
+        /// Knocked down no button of the fight works: they are away, and all as bright as before when the man is up again. The gear and
+        /// the free look are not of the fight.
         [Test]
-        public void AKnockedMansButtonsArePale()
+        public void AKnockedMansButtonsAreAway()
         {
             Begin(true, 1);
             side.Player.AmmoNow = 12;
@@ -754,15 +762,12 @@ namespace WolfArena.UI.Hud.Tests
                 up[id] = Glyph("Hud " + id);
             float gear = Glyph("Hud settings");
             side.Me.KnockedNow = true;
-            Wait(0.1);
+            Wait(0.25);
             foreach (string id in fight)
-                if (Array.IndexOf(new[] { "scope", "medkit", "wall", "grenade", "reload", "swap" }, id) >= 0)
-                    Assert.That(Glyph("Hud " + id), Is.EqualTo(0f), id + " of a knocked man is away");
-                else
-                    Assert.That(Glyph("Hud " + id) / up[id], Is.InRange(0.55f, 0.8f), id + " of a knocked man");
+                Assert.That(Glyph("Hud " + id), Is.EqualTo(0f), id + " of a knocked man is away");
             Assert.That(Glyph("Hud settings"), Is.EqualTo(gear).Within(1e-4f), "the gear works as ever");
             side.Me.KnockedNow = false;
-            Wait(0.1);
+            Wait(0.25);
             foreach (string id in fight)
                 Assert.That(Glyph("Hud " + id), Is.EqualTo(up[id]).Within(1e-4f), id + " of a man on his feet");
         }

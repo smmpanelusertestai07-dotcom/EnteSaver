@@ -112,7 +112,7 @@ namespace WolfArena.UI.Hud
 
         void DrawGun(ICanvas2D ci)
         {
-            if (FightControls())
+            if (FightControls() && DownFade() > 0.0)
                 DrawWeaponPanel(ci, Vs);
         }
 
@@ -126,7 +126,9 @@ namespace WolfArena.UI.Hud
         {
             if (id == "sprint" && ItemInHand && FightControls())
                 DrawItemButtons(ci, Vs);
-            else if (id == "settings" ? player != null && ControlsShown() : FightControls() && ButtonVisible(id))
+            else if (id == "fire_r" && CallThere && FightControls())
+                DrawCall(ci);
+            else if (id == "settings" ? player != null && ControlsShown() : FightControls() && ButtonThere(id) && DownFade(id) > 0.0)
                 DrawButton(ci, id, Vs);
         }
 
@@ -159,6 +161,7 @@ namespace WolfArena.UI.Hud
             Vector2 v = size;
             if (HpSubject(out IFighterView other))
                 DrawHpBlock(ci, v, u, other);      // (out of the round: no HP 0/200; spectating: the watched fighter's)
+            DrawBackUp(ci, v, u);
             DrawKillFeed(ci, v, u);
             DrawScoreBar(ci, v, u);
             if (HasTeam)
@@ -562,7 +565,7 @@ namespace WolfArena.UI.Hud
         /// A control with nothing to do now (RELOAD with a full magazine, no medkit left): its glyph's white, of the
         /// button's opacity. Paler than one that works, and still plain to see on a bright floor.
         public const double OFF_GLYPH = 0.62;
-        /// FIRE's ring while it does nothing (the player lies knocked down), of the button's opacity.
+        /// FIRE's ring while it does nothing (before a round), of the button's opacity.
         const double OFF_RING = 0.3;
 
         void DrawButton(ICanvas2D ci, string id, GVec2 vs)
@@ -570,7 +573,7 @@ namespace WolfArena.UI.Hud
             GDict w = W(id);
             GVec2 c = HudLayout.Center(w, vs);
             double r = HudLayout.Radius(w, vs);
-            double o = Opacity(w);
+            double o = Opacity(w) * DownFade(id);
             bool pressed = IsPressed(id) || Held(id);
             bool act = false;
             bool en = true;
@@ -619,9 +622,6 @@ namespace WolfArena.UI.Hud
                         en = !melee && (player.Reloading || player.CanReload());
                         break;
                 }
-                // Knocked down, nothing of the fight works: all of it pale and none of it lit (the eye still looks round).
-                if (id != "freelook" && Down())
-                    en = act = false;
             }
             else if (editorMode)
             {
@@ -825,7 +825,7 @@ namespace WolfArena.UI.Hud
                 HudDraw.Disk(ci, V(c), r * 0.34, new Color(0.74f, 0.75f, 0.77f, (float)(0.66 * a)));
             }
             // Sprint lock cue above the ring, where RUN's own sign is not shown (it tells the same: DrawRun).
-            if (touching && SettingInt("run_mode", 2) != 0 && player != null && !ButtonVisible("sprint"))
+            if (touching && SettingInt("run_mode", 2) != 0 && player != null && !ButtonVisible("sprint") && !Down())
             {
                 GVec2 lc = c + new GVec2(0f, (float)(-r * 1.32));
                 double prog = GMath.Clampf(joyOutT / SPRINT_HOLD, 0.0, 1.0);
@@ -844,7 +844,7 @@ namespace WolfArena.UI.Hud
         void DrawWeaponPanel(ICanvas2D ci, GVec2 vs)
         {
             GDict w = W("weapons");
-            double o = Opacity(w);
+            double o = Opacity(w) * DownFade();
             double s = HudLayout.SizePx(w, vs);
             GRect2 main = HudLayout.WeaponMain(w, vs);
             string id = HudKit.DEFAULT_PICK;

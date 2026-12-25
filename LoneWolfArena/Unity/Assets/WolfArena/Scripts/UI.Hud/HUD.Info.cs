@@ -59,22 +59,29 @@ namespace WolfArena.UI.Hud
 
         // ------------------------------------------------------------------ feedback
 
+        /// The red edge of a hit (it goes at once) and of low health (it beats while he stands); its depth of the height for each.
+        /// Knocked down he has another, softer one of his own (HudTeam.DrawKnockedSelf): his health is 0 then, and says nothing.
+        const double HIT_DEEP = 0.24, LOW_DEEP = 0.14;
+
         void DrawVignette(ICanvas2D ci, Vector2 vs)
         {
             double low = 0.0;
-            if (player.Alive && !matchOver)
+            if (player.Alive && !matchOver && !Lies)
                 low = GMath.Clampf(1.0 - player.Hp / (player.HpMax * 0.35), 0.0, 1.0);
-            double pulse = low * (0.26 + 0.12 * Math.Sin(time * 6.5));
+            double pulse = low * (0.18 + 0.10 * Math.Sin(time * 6.5));
             double vig = Math.Max(flash, pulse);
             if (vig > 0.01)
-                EdgeGlow(ci, vs, new Color(0.85f, 0.04f, 0.04f, (float)vig), vs.y * 0.24);
+                EdgeGlow(ci, vs, new Color(0.85f, 0.04f, 0.04f, (float)vig),
+                    vs.y * GMath.Lerp(LOW_DEEP, HIT_DEEP, GMath.Clampf((flash - pulse) / 0.15, 0.0, 1.0)));
+            DrawUpEdge(ci, vs);
             if (zoneHurt > 0.0)
-                DrawZoneSplats(ci, vs, GMath.Clampf(zoneHurt / 0.6, 0.0, 1.0));
+                DrawZoneSplats(ci, vs, GMath.Clampf(zoneHurt / 0.6, 0.0, 1.0) * (Lies ? 0.4 : 1.0));
         }
 
         void DrawZoneSplats(ICanvas2D ci, Vector2 vs, double a)
         {
-            EdgeGlow(ci, vs, new Color(0.8f, 0.05f, 0.04f, (float)(0.16 * a)), vs.y * 0.12);
+            if (!Lies)
+                EdgeGlow(ci, vs, new Color(0.8f, 0.05f, 0.04f, (float)(0.16 * a)), vs.y * 0.12);
             Texture2D t = HudDraw.Tex("v_splat");
             if (t == null)
                 return;
@@ -120,7 +127,7 @@ namespace WolfArena.UI.Hud
             }
             Texture2D t = LensTexture();
             if (t != null)
-                ci.DrawTextureRect(t, Rc(c.x - rad, c.y - rad, rad * 2.0, rad * 2.0), Color.white);
+                Lens(ci, t, c, rad);
             HudDraw.Ring(ci, c, rad + tube * 0.5, new Color(0.07f, 0.075f, 0.08f), tube);
             HudDraw.Ring(ci, c, rad + 1.0 * px, new Color(0f, 0f, 0f, 0.85f), 3.0 * px);
             HudDraw.Ring(ci, c, rad + tube - 1.5 * px, new Color(1f, 1f, 1f, 0.10f), 2.0 * px);
@@ -142,6 +149,24 @@ namespace WolfArena.UI.Hud
             }
             // (as the crosshair's: a hit has marks of its own. A bolt gun is aimed by hand, so this sign is all that is said of him)
             HudCross.DrawSight(ci, c, HudLayout.Unit(Vs), player.CrosshairOnTarget || (Feel.OldCross && hitT > 0.0));
+        }
+
+        /// The lens's edge shading, a square picture, in ten strips as long as the lens is wide there: their corners end under the tube.
+        /// All of the square would darken the picture round the tube too, in four corners.
+        static void Lens(ICanvas2D ci, Texture2D t, Vector2 c, double rad)
+        {
+            const int HALF = 5;
+            double k = t.width * 0.5;
+            for (int i = 0; i < HALF; i++)
+            {
+                double y = Math.Sqrt((double)i / HALF), h = Math.Sqrt((i + 1.0) / HALF) - y, w = Math.Sqrt(1.0 - y * y);
+                for (int side = 0; side < 2; side++)
+                {
+                    double top = side == 0 ? y : -y - h;
+                    ci.DrawTextureRectRegion(t, Rc(c.x - rad * w, c.y + rad * top, rad * w * 2.0, rad * h), Rc(k * (1.0 - w), k * (1.0 + top), k * w * 2.0, k * h),
+                        Color.white);
+                }
+            }
         }
 
         /// Where the reticle's thick lower post begins (of the lens's radius): a man is seen between it and the middle.

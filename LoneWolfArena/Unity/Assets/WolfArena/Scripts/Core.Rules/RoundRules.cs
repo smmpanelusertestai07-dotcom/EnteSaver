@@ -42,10 +42,11 @@ namespace WolfArena.Core.Rules
         public const long COOLDOWN_ROUNDS = 4;
         public const long PICK_ROUNDS = 2;                // one pick holds for this many rounds
         public const double BREAK_S = 6.0;                // the whole break, from the round's decision to the next prep
-        public const double BREAK_RESULT_AT = 1.2;        // the result band (VICTORY / DEFEAT / DRAW) near the top
-        public const double BREAK_SCORE_AT = 2.6;         // the dimmed screen with the two score plates
-        public const double BREAK_TICK_AT = 3.3;          // ... where the winner's number goes up
-        public const double BREAK_BAND_AT = 4.7;          // the next round's band (ROUND n / AREA), to the end of the break
+        // (the marks inside it are the phone's alone: a room knows the whole break, not its steps. Godot's: 1.2, 2.6, 3.3, 4.7)
+        public const double BREAK_RESULT_AT = 0.9;        // the result band (ROUND WON / ROUND LOST / DRAW) near the top
+        public const double BREAK_SCORE_AT = 2.2;         // the dimmed screen with the two score plates
+        public const double BREAK_TICK_AT = 2.9;          // ... where the winner's number goes up
+        public const double BREAK_BAND_AT = 4.2;          // the next round's band (ROUND n / AREA), to the end of the break
 
         /// Once everyone who picks has picked, nobody waits for the rest of the pick's time: the prep goes on as a round's
         /// without a pick this long after the last SELECT (one sees what was taken). Unity's own; in a room the server does it.
