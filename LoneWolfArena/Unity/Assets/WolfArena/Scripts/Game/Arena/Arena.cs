@@ -280,7 +280,8 @@ namespace WolfArena.Game
         /// against the bot, or the uncounted one (`warmUp`: see WarmUp and the other Create).
         /// </summary>
         public static Arena Create(Transform parent, IMapBuilder map, Camera camera, IHud hud = null,
-            bool practice = true, bool warmUp = false) => Create(parent, map, WorldFor(map), camera, hud, practice, warmUp);
+            bool practice = true, bool warmUp = false, bool lesson = false) =>
+            Create(parent, map, WorldFor(map), camera, hud, practice, warmUp, lesson);
 
         /// <summary>
         /// An arena under `parent` on `map` (built here, and freed with the arena when it is IDisposable) whose boxes as
@@ -294,7 +295,7 @@ namespace WolfArena.Game
         /// practice until then.
         /// </summary>
         public static Arena Create(Transform parent, IMapBuilder map, MotionWorld world, Camera camera, IHud hud = null,
-            bool practice = true, bool warmUp = false)
+            bool practice = true, bool warmUp = false, bool lesson = false)
         {
             if (map == null)
                 throw new ArgumentNullException(nameof(map));
@@ -319,6 +320,7 @@ namespace WolfArena.Game
             arena.ZoneStartRadius = ZoneStartFor(map.MapRect, map.ZoneStartRadius, arena.Online);
             arena.Practice = practice && !arena.Online;
             arena.WarmUp = warmUp && !practice && !arena.Online;
+            arena.Lesson = lesson && !practice && !warmUp && !arena.Online;     // (Arena.Lesson.cs)
             arena.Mode = arena.Online ? "lonewolf" : "training";
             arena.ModeName = GameState.RECORD_MODES[arena.Mode];        // Game.mode_name(mode)
             if (game != null)
@@ -513,6 +515,7 @@ namespace WolfArena.Game
         void StartPrep()
         {
             if (TeamStartPrep()) return;                // DUO / SQUAD: Arena.Team.cs
+            if (LessonStarts()) return;                 // the led first round: Arena.Lesson.cs
             EliminatedBy = new GDict();
             downCause.Clear();
             NetPrep();                          // the round's deaths and items used, the room's rules (_apply_room_rules)
@@ -593,6 +596,7 @@ namespace WolfArena.Game
                 EmotesTick(delta);                      // (Arena.Emotes.cs)
             CheckBeforeTheMatch();
             if (TeamTick(delta)) return;                // DUO / SQUAD: Arena.Team.cs
+            if (LessonTick(delta)) return;              // the led first round: Arena.Lesson.cs
             if (worldBarriers && MapWorld.BarriersOn(World) != barriersWanted)
                 MapWorld.SetBarriers(World, barriersWanted);
             NetPhysics(delta);                  // the room's rules; online the player's state (or "back") goes out
@@ -930,15 +934,22 @@ namespace WolfArena.Game
         /// </summary>
         public Vector3 DummySpot()
         {
+            return ClearSpot(GodotSpace.ToGodot(Map.SpawnA), Map.SpawnAYaw, DUMMY_SIDES, DUMMY_DISTS, out Vector3 spot) ? spot
+                : GodotSpace.ToUnity(ClosestNavPoint(ZoneCenterGodot));
+        }
+
+        // dummy_spot's search: the first place on the floor of `from` (Godot space) where a figure can stand and is seen whole
+        // from there, at `sides` degrees from straight ahead of `yaw` and `dists` metres away, in their order.
+        bool ClearSpot(GVec3 from, float yaw, IReadOnlyList<double> sides, IReadOnlyList<double> dists, out Vector3 spot)
+        {
             Physics.SyncTransforms();        // (the map's colliders as they stand now)
-            GVec3 from = GodotSpace.ToGodot(Map.SpawnA);
             GVec3 eye = from + Up((float)FighterMotion.EYE_HEIGHT);
-            GVec3 ahead = TurnY(new GVec3(0f, 0f, -1f), Map.SpawnAYaw);
+            GVec3 ahead = TurnY(new GVec3(0f, 0f, -1f), yaw);
             GVec3 across = TurnY(ahead, (float)(Math.PI * 0.5));
             IReadOnlyList<Collider> skip = Map.BarrierBodies();
-            foreach (double side in DUMMY_SIDES)
+            foreach (double side in sides)
             {
-                foreach (double dist in DUMMY_DISTS)
+                foreach (double dist in dists)
                 {
                     GVec3 want = from + TurnY(ahead, (float)(side * (Math.PI / 180.0))) * (float)dist;
                     GVec3 at = ClosestNavPoint(want);
@@ -950,10 +961,14 @@ namespace WolfArena.Game
                     if (!Ray(at + Up(1.2f), at + Up(-1.8f), skip, out GVec3 feet) || Math.Abs((double)feet.y - from.y) > FLOOR_LEVEL)
                         continue;
                     if (InSight(eye, feet, across, skip))
-                        return GodotSpace.ToUnity(feet);
+                    {
+                        spot = GodotSpace.ToUnity(feet);
+                        return true;
+                    }
                 }
             }
-            return GodotSpace.ToUnity(ClosestNavPoint(ZoneCenterGodot));
+            spot = default;
+            return false;
         }
 
         // dummy_spot's sight check: every point of the figure standing at `feet` seen from `eye` (the first blocked one

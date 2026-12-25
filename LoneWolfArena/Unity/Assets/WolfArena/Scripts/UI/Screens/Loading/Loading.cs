@@ -6,6 +6,7 @@ using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Map;
+using WolfArena.Game;
 using WolfArena.Game.Online;
 using WolfArena.Game.World;
 using WolfArena.Save;
@@ -489,7 +490,8 @@ namespace WolfArena.UI
             }
             else if (team)
                 rounds = seat && game.RoomRules.Count > 0 ? game.RoundsToWin(true) : TeamRoundsToWin();   // (a room's own number)
-            var info = team ? TeamInfo(tm, rounds)
+            bool lesson = LessonStart.Asked && !online && !team;                // (the led first round)
+            var info = lesson ? LessonInfo() : team ? TeamInfo(tm, rounds)
                 : MatchInfo(online || duel, opponent.Length != 0 ? opponent : "PLAYER", game != null && game.Practice && !online && !duel,
                     difficulty, rounds, !duel && online && session.Value.local);
             topic = TOPICS.ContainsKey(TopicForTest ?? "") ? TopicForTest : TOPIC_KEYS[UnityEngine.Random.Range(0, TOPIC_KEYS.Count)];
@@ -515,7 +517,7 @@ namespace WolfArena.UI
             var place = new UiBox(true) { name = "MatchPlace", pickingMode = PickingMode.Ignore };
             place.Separation = 4;
             foot.Add(place);
-            var arena = UiKit.Shadowed(UiKit.Label(Halls.Name(warmUp ? Maps.First : GameMaps.ToPlay(game, tm)), 46, UiKit.TEXT, "heavy"), new Vector2(0f, 2f), new Color(0f, 0f, 0f, 0.7f));
+            var arena = UiKit.Shadowed(UiKit.Label(Halls.Name(warmUp || lesson ? Maps.First : GameMaps.ToPlay(game, tm)), 46, UiKit.TEXT, "heavy"), new Vector2(0f, 2f), new Color(0f, 0f, 0f, 0.7f));
             arena.name = "MatchArena";
             arena.style.whiteSpace = WhiteSpace.NoWrap;
             UiLayout.SetSizeFlagsHorizontal(arena, UiLayout.SIZE_SHRINK_BEGIN);        // (no wider than its words)
@@ -737,6 +739,14 @@ namespace WolfArena.UI
                 ["desc"] = "Win the duel before the flood closes in.",
             };
         }
+
+        /// <summary>The card of the led first round (this game's own).</summary>
+        public static GDict LessonInfo() => new GDict
+        {
+            ["mode"] = "YOUR FIRST ROUND", ["badge"] = "LEARN",
+            ["chips"] = new List<object> { "5 STEPS", "1 EASY BOT", "NOTHING COUNTS" },
+            ["desc"] = "Learn the buttons, then win your first fight.",
+        };
 
         /// <summary>team_rounds_to_win: "The rounds a DUO / SQUAD match is played to: TeamArena.TEAM_ROUNDS_TO_WIN, or
         /// LW_ROUNDS_TO_WIN in test runs of the editor binary (never an exported game)" (IPlatform's "template").</summary>

@@ -121,6 +121,10 @@ namespace WolfArena.UI
         /// mode), which the lobby puts in its HOW TO PLAY page or its mode's help popup.</summary>
         public static Func<string, VisualElement> HelpContent;
 
+        /// <summary>PLAY's first match is the led first round for who has not played yet (Lobby.StartLesson, GameState.LessonDue): the
+        /// app says so; the UI's own tests press PLAY without it.</summary>
+        public static bool FirstLesson;
+
         /// <summary>The online lane's lobby (null: offline, a solo with no group).</summary>
         public static ILobbyOnline Online;
 
@@ -161,6 +165,7 @@ namespace WolfArena.UI
             ProfileOpen = null;
             CloseProfile = null;
             HelpContent = null;
+            FirstLesson = false;
             Online = null;
             BareLobby = null;
             ServerFull = null;

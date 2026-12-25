@@ -110,6 +110,7 @@ namespace WolfArena.App.Tests
             game.LoadAll();
             game.Profile["name"] = "TESTER";
             game.Profile["name_set"] = true;
+            game.Profile["lesson_done"] = true;    // (and the led first round behind him: START does what the mode card says)
             game.Mode = "lonewolf";             // (LONE WOLF SOLO on the mode card: START's QUICK MATCH)
             game.TeamSize = 1;
             game.Duel = false;

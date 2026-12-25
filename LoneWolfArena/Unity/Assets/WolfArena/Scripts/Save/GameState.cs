@@ -32,7 +32,7 @@ using WolfArena.Core.Rules.Character;
 
 namespace WolfArena.Save
 {
-    public sealed class GameState
+    public sealed partial class GameState
     {
         public const string SETTINGS_PATH = "user://settings.json";
         public const string PROFILE_PATH = "user://profile.json";
@@ -1495,6 +1495,7 @@ namespace WolfArena.Save
             bool ok = Verified(check);
             GDict data = check.Get("data") as GDict ?? new GDict();
             MigrateProfile(data);
+            TakeFirsts(data);                               // (GameState.First.cs)
             var unknown = new GDict();
             foreach (KeyValuePair<string, object> e in data)
             {
@@ -1629,6 +1630,7 @@ namespace WolfArena.Save
                 }
             }
             p["history"] = history;
+            CleanFirsts(p);
         }
 
         /// _history_entry: one HISTORY entry from saved or untrusted data (see DEFAULT_PROFILE "history"): every value

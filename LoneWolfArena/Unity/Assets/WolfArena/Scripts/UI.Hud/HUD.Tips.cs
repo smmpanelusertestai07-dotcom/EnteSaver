@@ -110,6 +110,7 @@ namespace WolfArena.UI.Hud
 
         void DrawTips(ICanvas2D ci, Vector2 vs, double u)
         {
+            DrawLesson(ci, u);                                   // (HUD.Lesson.cs)
             if (tipsTime <= 0.0 || TipsWait)
                 return;
             double a = GMath.Clampf(tipsTime, 0.0, 1.0), px = u / 960.0;
