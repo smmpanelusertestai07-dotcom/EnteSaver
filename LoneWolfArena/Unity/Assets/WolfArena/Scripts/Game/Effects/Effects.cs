@@ -232,6 +232,14 @@ namespace WolfArena.Game
 
         public const string STREAKS = "|streaks";
 
+        /// The one material of the dark places under everybody's feet (FighterFootShade): black, drawn before all else one sees through.
+        public static Material ShadeMat()
+        {
+            Material m = NewMaterial("shade", Color.black, false, null, 6f);
+            m.renderQueue = (int)RenderQueue.Transparent - 10;
+            return m;
+        }
+
         /// Metres before the camera: a puff nearer than the first is not drawn, one farther than the second is whole
         /// (WorldEffect.shader): dust that flies past the camera never covers the picture.
         public const float PUFF_NEAR_NONE = 0.6f, PUFF_NEAR_ALL = 1.5f;

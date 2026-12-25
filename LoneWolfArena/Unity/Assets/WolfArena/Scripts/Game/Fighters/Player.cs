@@ -162,6 +162,7 @@ namespace WolfArena.Game
             {
                 player.Body = player.model.transform;
                 player.model.SetLoadout(CharacterModel.GunModel(GunPick()));
+                FighterFootShade.Add(player.model);
             }
             else
             {

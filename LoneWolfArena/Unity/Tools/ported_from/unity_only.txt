@@ -856,3 +856,9 @@ NEW IN UNITY, no Godot source: who answers for the game and who sells its coins,
     IPlatform.OpenUrl, so a test-world build opens nothing (Tests/Server/OpenPlacesTests.cs).
   Tests: SupportRulesTests (The_Foot_Names_Who_Answers_Complaints), InboxPageTests, CoinsPageTests
   (TheLinkToTheSellerShowsWhileCoinsAreSold).
+NEW IN UNITY, no Godot source: a soft dark place under everybody's feet (Scripts/Game/Fighters/FighterFootShade.cs, Effects.ShadeMat,
+  WorldEffect.shader's _Billboard 6), so a fighter stands on the floor and does not float over it, on LOW and where the sun does not
+  come. It lies on what is under him (one ray down a frame), goes with his feet as his pose has them, is long under one who lies, gets
+  wider and thinner as he jumps and is gone a man's height up, and in the flood, where the water has its own ring round his legs. One
+  mesh and one material for all, a draw call each at most, nothing allocated in a frame; who is out or not drawn has none.
+  Tests: Tests/Game/Fighters/FighterFootShadeTests.cs, BotCheckSceneTests, OnlineFightersTests.
