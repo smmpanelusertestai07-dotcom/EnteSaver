@@ -181,6 +181,7 @@ namespace WolfArena.UI
             OpenLocal = null;
             OpenInbox = null;
             Lobby.ownPick = null;
+            GunsPage.Tried = "";
         }
 
         /// <summary>The words of a stand-in page: what is not in this build yet.</summary>

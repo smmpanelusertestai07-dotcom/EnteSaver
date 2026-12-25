@@ -635,7 +635,10 @@ namespace WolfArena.UI.Tests
         {
             "emote_wave", "emote_come", "emote_clap", "emote_laugh", "emote_salute", "emote_dhol", "emote_rain", "emote_champion",
         };
-        const float OWN_SIZE = 192f;
+        /// Our own glyph of a page, made as the emotes' pictures are (tools/guns/make_icon.py): the lobby's way to GUNS, GLYPH_SIZE
+        /// wide and high: it is drawn at a third of that.
+        static readonly string[] OwnGlyphs = { "v_guns" };
+        const float OWN_SIZE = 192f, GLYPH_SIZE = 96f;
 
         /// Resources/Art/Hud holds the HUD's icons, each Godot's file byte for byte (hud_draw_helpers.json's SHA-256; but
         /// OurIcons) at Godot's size, imported as its Godot .import says (HudImport: lossless, mipmapped, sampled between
@@ -650,7 +653,8 @@ namespace WolfArena.UI.Tests
                 copied.Add(Path.GetFileNameWithoutExtension(path));
             var all = new List<string>(HudIcons);
             all.AddRange(EmoteIcons);
-            Assert.That(copied, Is.EquivalentTo(all), "Resources/Art/Hud holds the HUD's icons, the emotes' and nothing else");
+            all.AddRange(OwnGlyphs);
+            Assert.That(copied, Is.EquivalentTo(all), "Resources/Art/Hud holds the HUD's icons, the emotes', our glyphs and nothing else");
             var emotes = new List<string>();
             for (int e = 0; e < WolfArena.Core.Rules.Character.Emotes.Count; e++)
                 emotes.Add("emote_" + WolfArena.Core.Rules.Character.Emotes.Id(e));
@@ -659,7 +663,7 @@ namespace WolfArena.UI.Tests
             foreach (var name in all)
             {
                 string path = IconsFolder + name + ".png";
-                bool own = Array.IndexOf(EmoteIcons, name) >= 0;
+                bool own = Array.IndexOf(EmoteIcons, name) >= 0 || Array.IndexOf(OwnGlyphs, name) >= 0;
                 Assert.That(sha.ContainsKey(name), Is.EqualTo(!own), name + ": one of Godot's icons (assets/ui/icons), or an emote's");
                 string file = Hex(hash.ComputeHash(File.ReadAllBytes(path)));
                 if (own)
@@ -692,7 +696,8 @@ namespace WolfArena.UI.Tests
                     Assert.That(ti.GetAutomaticFormat("Android"), Is.EqualTo(TextureImporterFormat.RGBA32), at + "lossless on the phone too");
                 var t = Resources.Load<Texture2D>(HudDraw.ICON_RESOURCES + name);
                 Assert.That(t, Is.Not.Null, at + "loads by name");
-                var size = own ? new List<object> { (double)OWN_SIZE, (double)OWN_SIZE } : (List<object>)sizes[name];
+                double side = Array.IndexOf(OwnGlyphs, name) >= 0 ? GLYPH_SIZE : OWN_SIZE;
+                var size = own ? new List<object> { side, side } : (List<object>)sizes[name];
                 Assert.That(new Vector2(t.width, t.height), Is.EqualTo(new Vector2((float)D(size[0]), (float)D(size[1]))), at + (own ? "the emotes' size" : "Godot's size"));
                 Assert.That(t.mipmapCount, Is.GreaterThan(1), at + "mipmapped");
                 if (!packed)

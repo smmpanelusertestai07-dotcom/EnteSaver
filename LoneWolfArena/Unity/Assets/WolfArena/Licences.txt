@@ -467,6 +467,12 @@ Resources/Art/map/bay/props/ (the things and the plants of MONSOON BAY: props.jp
   No photo, picture or model of others went in; nothing in them shows a person, a brand or a place of the real world.
   Credit: made with Meshy AI (meshy.ai).
 
+Resources/Art/guns/ (the thirteen guns of the page GUNS: a shape and two pictures each, .bytes, and pick_*.png, their
+pictures for the cards and the gun pick) and Resources/Art/Hud/v_guns.png (the page's glyph)
+  SHAPES AND PICTURES. Made for this game by LoneWolfArena/tools/guns, December 2026, from this game's own gun models
+  (tools/props): its scripts work out the wear of every edge, the grain of the wood and the dirt in the corners from the
+  shapes by their own rules, and draw the pictures. No picture and no model made by others is in them: ours.
+
 NOT SHIPPED (the Editor and the tests only; the goldens APK, the golden runner's test app that only the
 integrator's test phones get (PLAN 3.6), also holds the Test Framework's UnityEngine.TestRunner and NUnit)
 

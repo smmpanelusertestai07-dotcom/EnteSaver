@@ -177,6 +177,30 @@ namespace WolfArena.App.Tests
             Assert.That(arena.ZoneWall.Visible, Is.False, "no zone against the dummy");
         }
 
+        [UnityTest]
+        public IEnumerator TryItPlaysTheTargetDummyWithThatGunAndComesBackToIt()
+        {
+            game.Settings["last_pick"] = "smg";
+            Lobby lobby = null;
+            yield return OpenTheLobby(l => lobby = l);
+            GunsPage.Open(lobby, "sniper").TryIt();
+            yield return WaitForTheArena();
+            Arena arena = entry.Arena;
+            Assert.That(arena.Practice, Is.True);
+            Assert.That(arena.Player.Gun().Def.Id, Is.EqualTo("sniper"), "in hand from the first moment");
+            Assert.That(arena.PickedWeapon, Is.EqualTo("sniper"), "no gun pick");
+            Assert.That(game.TryGun, Is.Empty, "taken");
+            Assert.That(game.Settings["last_pick"], Is.EqualTo("smg"), "the own pick stays");
+            Object.Destroy(entry.gameObject);
+            entry = null;
+            yield return OpenTheLobby(l => lobby = l);
+            Assert.That(GunsPage.Of(lobby)?.Gun, Is.EqualTo("sniper"), "back at the same gun");
+            Object.Destroy(Object.FindAnyObjectByType<LobbyEntry>().gameObject);
+            yield return null;                          // (this lobby is gone: the next one is found)
+            yield return OpenTheLobby(l => lobby = l);
+            Assert.That(GunsPage.Of(lobby), Is.Null, "once");
+        }
+
         [Test]
         public void TheArenaPlaysWhatTheGameChoseAndTheSceneAloneTheDummy()
         {

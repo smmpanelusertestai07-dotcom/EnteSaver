@@ -14,7 +14,7 @@ namespace WolfArena.UI.Tests
 {
     /// <summary>
     /// The lobby's screen (scripts/lobby.gd and lobby_dialogs.gd on main, 041233d) as a player uses it: what it builds
-    /// (the player card, the wallets, FRIENDS and the gear, WARDROBE and PROFILE, the joined bar of the mode and PLAY),
+    /// (the player card, the wallets, FRIENDS and the gear, WARDROBE and GUNS, the joined bar of the mode and PLAY),
     /// PLAY for each route (TRAINING GROUND's match card and its way on to the arena, an online one with and without the
     /// online lane's hook, a dimmed PLAY's reason), the mode page with its list and its PLAY, the TEAM box's tiles, the pages
     /// other lanes build (their hooks, or a stand-in page each), the name editor (asked once of a new player), and
@@ -200,7 +200,8 @@ namespace WolfArena.UI.Tests
             Assert.That(view.FriendsButton, Is.Not.Null);
             Assert.That(view.SettingsButton, Is.Not.Null);
             Assert.That(view.BottomBar.Q<UiButton>("BundlesButton").text, Is.EqualTo("WARDROBE"));
-            Assert.That(view.BottomBar.Q<UiButton>("ProfileButton").text, Is.EqualTo("PROFILE"));
+            Assert.That(view.BottomBar.Q<UiButton>("GunsButton").text, Is.EqualTo("GUNS"));
+            Assert.That(view.BottomBar.Q<UiButton>("ProfileButton"), Is.Null, "PROFILE has one door: the player's own card");
             Assert.That(UiLayout.IsVisible(view.WaitLeader), Is.False);
             Assert.That(UiLayout.IsVisible(view.MatchingPlate), Is.False);
             Assert.That(UiLayout.IsVisible(view.SizeBoxButton), Is.True);
@@ -403,6 +404,17 @@ namespace WolfArena.UI.Tests
             view.LoadMatch(true);                          // (a match its ticket found: the paid one itself)
             Assert.That(view.Dialogs.Modal, Is.Null, "an online match is not held back");
             Assert.That(view.Match, Is.Not.Null);
+        }
+
+        [Test]
+        public void ATryThatMayNotStartLeavesNoGunBehind()
+        {
+            PaidStarted("t7", false, false);
+            var view = Make();
+            view.StartPractice("ak");
+            Assert.That(OpenTitle(view), Is.EqualTo("PAID MATCH"));
+            Assert.That(game.TryGun, Is.Empty, "no later training starts with it");
+            Assert.That(GunsPage.Tried, Is.Empty, "and no later lobby opens its page");
         }
 
         [Test]
@@ -1166,8 +1178,8 @@ namespace WolfArena.UI.Tests
             AssertStubPage(view, "FRIENDS");
             Button(view.BottomBar, "BundlesButton").EmitPressed();
             AssertStubPage(view, "WARDROBE");
-            Button(view.BottomBar, "ProfileButton").EmitPressed();
-            AssertStubPage(view, "PROFILE");
+            Button(view.BottomBar, "GunsButton").EmitPressed();
+            Assert.That(GunsPage.Of(view), Is.Not.Null, "GUNS (GunsPageTests)");
             view.PlayerCard.EmitPressed();
             AssertStubPage(view, "PROFILE");
             var coins = new List<string>();
@@ -1179,7 +1191,7 @@ namespace WolfArena.UI.Tests
             Button(view.WalletBar, "GemPill").EmitPressed();
             Assert.That(coins, Is.EqualTo(new[] { "", "win" }), "the DIAMONDS pill: the page's DIAMONDS side");
             Button(view.BottomBar, "BundlesButton").EmitPressed();
-            Button(view.BottomBar, "ProfileButton").EmitPressed();
+            view.PlayerCard.EmitPressed();
             Assert.That((wardrobe, profile), Is.EqualTo((1, 1)));
             Assert.That(view.Dialogs.Modal, Is.Null, "the hooks' own pages");
         }

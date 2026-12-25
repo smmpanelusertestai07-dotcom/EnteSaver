@@ -885,3 +885,16 @@ NEW IN UNITY, no Godot source: MONSOON BAY's match, twenty men on the big map ag
     button opens the hall's settings page (App/Scenes/BayEntry.cs), the match waits meanwhile.
   Tests: Tests/Core.Rules/Bay (BayWaterTests, BayWaterGoldenTests, BayTownTests), Tests/App/Bay (BayWaterViewTests, BayMatchTests,
   BayEntryTests; BayTableTests prints the table of many whole matches when it is asked for by name).
+
+NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec): GUNS, the lobby's page of every gun, and what a gun does in a fight
+  Scripts/Core.Rules/Combat/GunFacts.cs (engine-free: damage, hits and seconds through the vest at 10, 25 and 40 m, hits at the
+  head, the five bars HITS TO DOWN, TIME TO DOWN, REACH, STEADY, RELOAD; all worked out from the tables and the fight's own rules,
+  no number of its own but the distances and the bars' ends), Scripts/UI/Screens/Guns (GunsPage, GunsLayout, GunView with its
+  shaders GunShow and GunGround, GunTurn: 20 degrees a second, 3 s of rest after a finger, a tap looks 1.6 times closer; GunWindow,
+  GunBars, GunFactsDraw, GunWords: a gun in five words and one line). Its files: Resources/Art/guns (shapes, surfaces, and pick_*.png
+  for the cards) and Resources/Art/Hud/v_guns.png, made by LoneWolfArena/tools/guns from this game's own models.
+  Not Godot's in ported parts: the lobby's bottom bar has GUNS where Godot has PROFILE (Lobby.Bars.cs; PROFILE's door is the
+  player's own card, so its icon v_profile is not in the app); Lobby.StartPractice(gun), GameState.TryGun and Arena.TakeTryGun:
+  TRY IT starts the target dummy with that gun in hand, once, without the gun pick, and the next lobby opens the page on it again.
+  Tests: Tests/Core.Rules/Combat/GunFactsTests, Tests/Game/Fighters/GunFactsFightTests, Tests/Game/Arena/ArenaTryGunTests,
+  Tests/UI/GunWordsTests, GunsPageTests, Tests/App/GunsSceneTests, Tests/App/Arena/ArenaStartFlowTests.
