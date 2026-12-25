@@ -120,7 +120,7 @@ namespace WolfArena.UI
         }
 
         // A tick of half the size `k` round `c`, drawn as far as `part` (0 to 1): the short stroke, then the long one.
-        void Tick(ICanvas2D ci, Vector2 c, float k, float part, Color col, float width)
+        internal static void Tick(ICanvas2D ci, Vector2 c, float k, float part, Color col, float width)
         {
             Vector2 a = c + new Vector2(-k, -0.05f * k), b = c + new Vector2(-0.3f * k, 0.7f * k), e = c + new Vector2(k, -0.75f * k);
             const float FIRST = 0.35f;

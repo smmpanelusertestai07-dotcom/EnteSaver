@@ -54,6 +54,8 @@ namespace WolfArena.UI
                 Comes(node, ResultsTimes.NUMBERS_AT, ResultsTimes.NUMBERS_S, ResultsTimes.NUMBERS_WAY);
             foreach (string node in new[] { "XpRow", "HonourSlot", "MateName_1", "MateName_2", "MateName_3" })
                 Comes(node, ResultsTimes.NUMBERS_AT, 0.2, 0f);
+            Comes("TodayRow", ResultsTimes.NUMBERS_AT, 0.2, 0f);
+            TodayWaits();
             Counts("HeroDamage");
             Counts("XpGain");
             RegisterCallback<PointerDownEvent>(_ => ShowTheEnd(), TrickleDown.TrickleDown);
@@ -88,6 +90,7 @@ namespace WolfArena.UI
                 return;
             ShowAt(ResultsTimes.END);
             introT = -1.0;
+            TodayGrows();
         }
 
         void StepIntro(double delta)

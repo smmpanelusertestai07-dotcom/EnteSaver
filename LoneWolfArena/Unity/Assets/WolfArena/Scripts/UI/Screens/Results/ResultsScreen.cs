@@ -909,6 +909,7 @@ namespace WolfArena.UI
             xr.pickingMode = PickingMode.Ignore;
             UiKit.Anchor(xr, 0.026f, 0.88f, 0.37f, 0.96f);
             page1.Add(xr);
+            BuildToday(tag != "");
             var xpl = UiKit.Shadowed(UiKit.Label("+" + xp + " XP", 32, xp > 0 ? UiKit.ACCENT : UiKit.TEXT_DIM, "number_italic"));
             xpl.name = "XpGain";
             xr.AddChild(xpl);
@@ -979,8 +980,21 @@ namespace WolfArena.UI
             var l = UiKit.Label("LEVEL " + level, 48, UiKit.ACCENT_LINE, "heavy");
             l.name = "LevelBandText";
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
-            if (frame == "")
+            int next = LobbyHooks.LevelFrames ? LevelFrames.Next(level) : -1;
+            if (frame == "" && next < 0)
                 levelBand.AddChild(l);
+            else if (frame == "")
+            {
+                var words = new UiBox(true) { Separation = -8, Alignment = UiBox.AlignmentMode.Center };
+                words.pickingMode = PickingMode.Ignore;
+                l.style.fontSize = 40;
+                words.AddChild(l);
+                var says = UiKit.Label(LevelFrames.NAMES[next] + " FRAME AT LEVEL " + LevelFrames.LEVELS[next], 18, UiKit.GOLD, "heavy");
+                says.name = "LevelBandNext";
+                says.style.unityTextAlign = TextAnchor.MiddleCenter;
+                words.AddChild(says);
+                levelBand.AddChild(words);
+            }
             else
             {
                 var row = new UiBox(false) { Separation = 14, Alignment = UiBox.AlignmentMode.Center };

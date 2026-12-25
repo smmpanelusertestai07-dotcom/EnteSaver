@@ -561,7 +561,42 @@ namespace WolfArena.UI
             foreach (string a in Game.AvatarIds())
                 row.Add(AvatarChoice(a));
             list.AddChild(SocialKit.Wrapped("Saved at once. Other players see your name card when they tap your name in their ONLINE window.",
-                16, UiKit.TEXT_DIM, "semi", 300f));
+                17, UiKit.TEXT_DIM, "semi", 300f));
+        }
+
+        /// <summary>The eight frames of the levels in one row, each with its level: those he has in their colours, the others pale. There is
+        /// nothing to choose: the highest one stands round his picture by itself.</summary>
+        VisualElement FramesRow()
+        {
+            const float GAP = 9f, LINE = 22f;
+            int count = LevelFrames.LEVELS.Count, level = Game.Level();
+            float wide = width - SocialTexts.WORDS_LEFT - SocialTexts.MARGIN - cardW - 24f;      // (the tab's own: ShowTab)
+            float side = Mathf.Min(64f, Mathf.Floor((wide - GAP * (count - 1)) / count));
+            var row = new VisualElement { name = "Frames", pickingMode = PickingMode.Ignore };
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.flexShrink = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                int needs = LevelFrames.LEVELS[i];
+                var cell = new VisualElement { name = "Frame_" + needs, pickingMode = PickingMode.Ignore };
+                cell.style.width = side;
+                cell.style.height = side + LINE;
+                cell.style.marginRight = i < count - 1 ? GAP : 0f;
+                cell.style.flexShrink = 0f;
+                var pic = new DrawnElement { name = "FramePicture", pickingMode = PickingMode.Ignore };
+                pic.OnDraw = (ci, size) => LevelFrame.Draw(ci, needs, new Rect(Vector2.zero, size));
+                pic.style.width = side;
+                pic.style.height = side;
+                pic.style.opacity = level >= needs ? 1f : 0.45f;
+                cell.Add(pic);
+                var says = UiKit.Label("LV " + needs, 17, level >= needs ? UiKit.TEXT : UiKit.TEXT_DIM, "bold");
+                says.name = "FrameLevel";
+                says.style.unityTextAlign = TextAnchor.MiddleCenter;
+                UiKit.Anchor(says, 0f, 1f, 1f, 1f, -4f, -LINE, 4f, 0f);
+                cell.Add(says);
+                row.Add(cell);
+            }
+            return row;
         }
 
         /// <summary>HFlowContainer with h / v separation 10: children in rows that wrap (each keeps 10 px right and below;
@@ -618,6 +653,12 @@ namespace WolfArena.UI
             {
                 UiKit.Play("ui_select", -6.0);
                 Game.Profile["banner"] = id;
+            if (LobbyHooks.LevelFrames)
+            {
+                list.AddChild(HeadRow("FRAMES", "THEY COME WITH YOUR LEVEL"));
+                list.AddChild(FramesRow());
+                list.AddChild(UiKit.Spacer(4f));
+            }
                 Game.SaveProfile();
                 AfterCardChange();
             };
@@ -1093,6 +1134,16 @@ namespace WolfArena.UI
         /// <summary>The status dot: a circle of radius 6 round (7, 7), closed (draw_circle's 64 points are more than a
         /// 14 px dot shows: 32).</summary>
         static Vector2[] Dot()
+                int next = LobbyHooks.LevelFrames ? LevelFrames.Next(level) : -1;
+                if (next >= 0)
+                {
+                    var frame = UiKit.Outlined(UiKit.Label(GStr.Format("NEXT FRAME: %s AT LV %d", LevelFrames.NAMES[next], LevelFrames.LEVELS[next]), 17, UiKit.GOLD, "heavy"), 3,
+                        new Color(0f, 0f, 0f, 0.5f));
+                    frame.name = "CardNextFrame";
+                    frame.style.unityTextAlign = TextAnchor.MiddleLeft;
+                    UiKit.Anchor(frame, 0f, 0f, 0f, 0f, x, 86f, w - 18f, 110f);
+                    head.Add(frame);
+                }
         {
             const int n = 32;
             var pts = new Vector2[n + 1];
