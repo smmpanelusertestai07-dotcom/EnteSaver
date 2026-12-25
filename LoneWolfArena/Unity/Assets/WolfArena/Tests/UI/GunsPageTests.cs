@@ -28,6 +28,9 @@ namespace WolfArena.UI.Tests
 
         UiFonts fonts;
         FakeAudio audio;
+        FakeFiles files;
+        FakeClock clock;
+        FakeLog log;
         GameState game;
 
         static List<string> Guns => Weapons.GunIds();
@@ -42,9 +45,10 @@ namespace WolfArena.UI.Tests
             CarryOver.ResetForTests();
             fonts = new UiFonts();
             audio = new FakeAudio();
-            var log = new FakeLog();
-            var clock = new FakeClock { Ms = 1000 };
-            game = new GameState(new FakeFiles(), clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            log = new FakeLog();
+            clock = new FakeClock { Ms = 1000 };
+            files = new FakeFiles();
+            game = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
             game.AfterDeleteMyData();
             foreach (var pair in GameState.DEFAULT_SETTINGS) game.Settings[pair.Key] = pair.Value;
             foreach (var pair in GameState.FIXED_SETTINGS) game.Settings[pair.Key] = pair.Value;
@@ -182,6 +186,107 @@ namespace WolfArena.UI.Tests
             Assert.That(game.Practice, Is.False);
             back.GoBack();
             Assert.That(GunsPage.Of(Make()), Is.Null, "once: the next lobby is a lobby");
+        }
+
+        // the gun the pick opens on after the app's next start (Arena.PreselectedPick reads this setting: ArenaPickTests)
+        string PickAtTheNextStart()
+        {
+            var next = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            next.LoadAll();
+            return next.Settings["last_pick"] as string;
+        }
+
+        static bool Shown(VisualElement e) => e.style.display != DisplayStyle.None;
+
+        /// Whether `id`'s card has the teal corner at its upper right.
+        static bool HasTheOwnCorner(Lobby view, GunsPage page, string id)
+        {
+            var ci = new RecordingCanvas { Size = GunsLayout.Card(0).size };
+            view.CanvasOf(page.Q<UiButton>("GunCard_" + id)).DrawTo(ci);
+            return ci.Calls.Any(c => c.Op == "draw_colored_polygon" && (Color)c["color"] == UiKit.ACCENT
+                && ((Vector2[])c["points"]).Contains(new Vector2(GunsLayout.CARD_W, 0f)));
+        }
+
+        [Test]
+        public void AGunIsMadeOnesOwnWithOnePress_WrittenAtOnce()
+        {
+            game.Settings["last_pick"] = "ar";
+            Lobby view = Make();
+            GunsPage page = OpenByTheDoor(view);
+            UiButton make = page.Q<UiButton>("GunMakeMine");
+            VisualElement plate = page.Q("GunMine");
+            Assert.That(page.Own, Is.EqualTo("ar"));
+            Assert.That((Shown(make), Shown(plate)), Is.EqualTo((false, true)), "on the own gun: a plate that says so, no button");
+            Assert.That(plate.pickingMode, Is.EqualTo(PickingMode.Ignore));
+
+            page.Show("sg");
+            Assert.That((Shown(make), Shown(plate)), Is.EqualTo((true, false)));
+            Assert.That(make.Q<Label>("Caption").text, Is.EqualTo("MAKE IT MY GUN"));
+            Assert.That(game.Settings["last_pick"], Is.EqualTo("ar"), "looking at a gun changes nothing");
+            int sounds = audio.Played.Count;
+            make.EmitPressed();
+            Assert.That((game.Settings["last_pick"] as string, page.Own), Is.EqualTo(("sg", "sg")));
+            Assert.That(PickAtTheNextStart(), Is.EqualTo("sg"), "in the settings' file at once");
+            Assert.That((Shown(make), Shown(plate)), Is.EqualTo((false, true)));
+            Assert.That(audio.Played.Skip(sounds).Select(p => p.name), Is.EqualTo(new[] { "ui_select" }), "one sound");
+            page.Show("ar");
+            Assert.That(Shown(make), Is.True, "the one before can be made it again");
+            Assert.That(game.Settings["last_pick"], Is.EqualTo("sg"));
+        }
+
+        [Test]
+        public void TheOwnGunsCardHasTheCorner_AlsoInAClassJustOpened()
+        {
+            game.Settings["last_pick"] = "ar";
+            Lobby view = Make();
+            GunsPage page = OpenByTheDoor(view);
+            Assert.That(Cards(page).Where(id => HasTheOwnCorner(view, page, id)), Is.EqualTo(new[] { "ar" }));
+            page.Show("sg");
+            Assert.That(Cards(page).Where(id => HasTheOwnCorner(view, page, id)), Is.Empty);
+            page.MakeMine();
+            Assert.That(Cards(page).Where(id => HasTheOwnCorner(view, page, id)), Is.EqualTo(new[] { "sg" }));
+            page.ShowClass(GunWords.ClassOf("ar"));
+            Assert.That(Cards(page).Where(id => HasTheOwnCorner(view, page, id)), Is.Empty, "the old one's is gone");
+            page.ShowClass(GunWords.ClassOf("sg"));
+            Assert.That(Cards(page).Where(id => HasTheOwnCorner(view, page, id)), Is.EqualTo(new[] { "sg" }));
+        }
+
+        [Test]
+        public void ItsCardPopsOnceAndComesToRest()
+        {
+            Lobby view = Make();
+            GunsPage page = OpenByTheDoor(view);
+            page.Show("sg");
+            page.MakeMine();
+            UiButton card = page.Q<UiButton>("GunCard_sg");
+            float most = 0f;
+            for (int k = 0; k < 24; k++)
+            {
+                page.Process(0.01);
+                most = Mathf.Max(most, card.style.scale.value.value.x);
+                if (k == 11)
+                    Assert.That(most, Is.EqualTo(1f + GunsPage.POP).Within(1e-3f), "at its largest after 0.12 s");
+            }
+            page.Process(0.01);
+            Assert.That(most, Is.EqualTo(1f + GunsPage.POP).Within(1e-3f));
+            Assert.That(card.style.scale.keyword, Is.EqualTo(StyleKeyword.Null), "at rest: no scale of its own");
+        }
+
+        /// The pistol on the hip is everybody's: the gun pick does not offer it.
+        [Test]
+        public void OnlyAGunOfTheGunPickCanBeMadeOnesOwn()
+        {
+            game.Settings["last_pick"] = "smg";
+            GunsPage page = OpenByTheDoor(Make());
+            foreach (string id in Guns)
+            {
+                page.Show(id);
+                bool may = Weapons.PICKABLE.Contains(id);
+                Assert.That((Shown(page.Q("GunMakeMine")), Shown(page.Q("GunMine"))), Is.EqualTo((may && id != "smg", id == "smg")), id);
+            }
+            page.Show(Weapons.SIDEARM);
+            page.MakeMine();
+            Assert.That((game.Settings["last_pick"] as string, page.Own), Is.EqualTo(("smg", "smg")));
         }
 
         [Test]
