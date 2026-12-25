@@ -35,6 +35,20 @@ namespace WolfArena.App.Tests
         Transform Child(string name) => match.World.Root.transform.Find(name);
 
         [UnityTest]
+        public IEnumerator TheCanalsAreSeenUntilTheRiverComesIn()
+        {
+            yield return null;
+            Assert.IsTrue(Child("Canals").gameObject.activeSelf, "no water in the canals");
+            Assert.IsFalse(Child("Water between").gameObject.activeSelf, "two waters in the canals");
+            match.ClockTo(300.0);
+            yield return new WaitForFixedUpdate();
+            yield return null;
+            Assert.IsFalse(Child("Canals").gameObject.activeSelf, "two waters in the canals");
+            Assert.IsTrue(Child("Water between").gameObject.activeSelf, "no water in the canals");
+            Assert.AreEqual(match.Water.Level(BayPlaces.CANALS), Child("Water between").localPosition.y, 0.02f);
+        }
+
+        [UnityTest]
         public IEnumerator APlaceFillsItsGateAndBanksAreGoneAndTheOthersStayDry()
         {
             BayWater w = match.Water;

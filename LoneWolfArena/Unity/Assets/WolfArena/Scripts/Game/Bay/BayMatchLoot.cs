@@ -21,9 +21,48 @@ namespace WolfArena.Game.Bay
         /// <summary>What the player took last and when: for the small line on the screen.</summary>
         public string Took { get; private set; } = "";
         public double TookAt { get; private set; } = -99.0;
+        /// <summary>Where the nearest gun lies while the player has only his fists and none before him (not on HARD), else null.</summary>
+        public Vector3? NearestGun { get; private set; }
+        public float GunMetres { get; private set; }
+        double gunIn;
+
+        /// <summary>What the one on the screen wears: the level of his helmet (0) or of his vest (1), 0 for none.</summary>
+        public int Wears(int piece)
+        {
+            BayMan m = Watched.Man ?? Me;
+            return piece == 0 ? m.Helmet : m.Vest;
+        }
+
+        void FindGun()
+        {
+            NearestGun = null;
+            if (!Many || Me.Level > 1 || !You.IsAlive || Over || Me.GunA != "" || Me.GunB != "" || ListCount > 0)
+                return;
+            GVec3 feet = GodotSpace.ToGodot(You.transform.localPosition);
+            BayLoot loot = Town.Loot;
+            float best = float.MaxValue;
+            for (int i = 0; i < loot.Count; i++)
+            {
+                ref BayItem t = ref loot.Things[i];
+                if (!t.There || t.Kind != BayKind.Gun || t.Ammo + t.Reserve <= 0)
+                    continue;
+                float d = Off(i, feet) + 4f * (t.Y - feet.y) * (t.Y - feet.y);
+                if (d >= best || Water.KnownDry(Water.Region(t.X, t.Z), t.Y, Clock) < 30.0)
+                    continue;
+                best = d;
+                NearestGun = new Vector3(t.X, t.Y, -t.Z);
+                GunMetres = Mathf.Sqrt(Off(i, feet));
+            }
+        }
 
         void LootTick(double dt)
         {
+            gunIn -= dt;
+            if (gunIn <= 0.0)
+            {
+                gunIn = 0.4;
+                FindGun();
+            }
             pickIn -= dt;
             if (pickIn > 0.0 || !Many || InBoats)
                 return;
@@ -64,7 +103,7 @@ namespace WolfArena.Game.Bay
             if (i < 0 || i >= ListCount || !You.IsAlive || Over || !Town.Loot.Things[list[i]].There)
                 return;
             Take(bodies[0], list[i]);
-            pickIn = 0.0;
+            pickIn = gunIn = 0.0;
         }
 
         void Take(Body b, int thing)
