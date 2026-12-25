@@ -391,7 +391,7 @@ the music), Resources/Boot/boot_splash.png
   and reload_*, new syntheses of ours.
 
 Resources/Art/Textures/sandbags.png (the shield wall's sand bags), hazard_stripes.png (the river gauge boards), signs.png
-(the enamel plates) and floor_hatch.png (the places painted on the floor, and the hall's number),
+(the enamel plates), floor_hatch.png (the places painted on the floor, and the hall's number) and floor_way.png (the ways on it),
 Resources/Art/Textures/window_view.png (the river and the palms outside the hall's windows)
   Made for this game with Tools/art/make_pictures.py, from arithmetic alone (shapes and seeded noise; no photo and no
   other picture goes in), December 2026: ours. The letters and numbers on the boards and plates are drawn with the

@@ -146,6 +146,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/guns/pick_sidearm.png"] = "the same",
             ["Resources/Art/Textures/sandbags.png"] = "the shield wall's sand bags (Tools/art/make_pictures.py)",
             ["Resources/Art/Textures/window_view.png"] = "the river outside the hall's windows (the same script)",
+            ["Resources/Art/Textures/floor_way.png"] = "the ways painted on the hall's floor (the same script)",
         };
 
         /// <summary>The folders in which every picture and every model is this game's own, and what makes them.</summary>
