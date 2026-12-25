@@ -25,17 +25,17 @@ namespace WolfArena.Core
         /// n: its code then goes into IssuedTestCodes, and a test (BuildInfoTests) holds the next build above them all.
         /// </summary>
         public const int TestCodeBase = 1000;
-        public const int UnityBuild = 15;
+        public const int UnityBuild = 16;
         public const int UnityVersionCode = TestCodeBase + UnityBuild;
         public const string TestNameMark = "-unity.";
-        public const string UnityVersionName = Version + TestNameMark + "15";   // ... + UnityBuild (a test checks)
+        public const string UnityVersionName = Version + TestNameMark + "16";   // ... + UnityBuild (a test checks)
 
         /// <summary>
         /// The Android versionCodes test builds of the Unity game already went out with (com.lonewolf.arena.unity):
         /// 31, an early test APK of 1.14.0 (before the 1000 + n numbering), and 1001, UNITY-TEST-1 of 11 Dec
         /// ("1.14.0-unity.1"). No new test build takes one of these again: UnityVersionCode is above them all.
         /// </summary>
-        public static readonly int[] IssuedTestCodes = { 31, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014 };
+        public static readonly int[] IssuedTestCodes = { 31, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015 };
 
         /// <summary>
         /// The real game's Android package (the Godot game's, export_presets.cfg package/unique_name). It stands in
