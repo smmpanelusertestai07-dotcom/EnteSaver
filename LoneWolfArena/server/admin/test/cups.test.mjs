@@ -44,7 +44,7 @@ describe('the calls', () => {
     assert.deepEqual([log.target, log.user, log.detail.cup, log.detail.entry], [r.cid, 'owner', 'NIGHT CUP', 10]);
     const sooner = (await w.send('make', form({ kind: 'league', start: Date.now() + HOUR, ends: Date.now() + 2 * HOUR, entry: 0, most: 24 }))).cid;
     const list = (await w.b.get('cups')).body;
-    assert.deepEqual([list.list.map((c) => c.cid), list.counts, list.on, list.paid_on, list.house, list.tables], [[sooner, r.cid], { live: 2, over: 0 }, true, true, 10, true]);
+    assert.deepEqual([list.list.map((c) => c.cid), list.counts, list.on, list.paid_on, list.house, list.tables], [[sooner, r.cid], { live: 2, over: 0, asks: 0 }, true, true, 10, true]);
     const page = await w.one(r.cid);
     assert.deepEqual([page.cup.phase, page.players, page.games, page.table, page.tree], ['sign', [], [], null, null]);
     assert.deepEqual(page.book, { in: 0, back: 0, house: 0, prize: 0, held: 0, off: 0 });
@@ -266,6 +266,37 @@ describe('PAY PRIZES', () => {
     assert.deepEqual([w.cup(cid).state, wallet(w.env, by.get(second.pid)).coins, w.book(cid)], ['paid', 47, { in: 80, house: 8, prize: 72 }]);
     const logs = logRows(w.env, 'cup_pay');
     assert.deepEqual([logs.length, logs[0].target, logs[0].detail.prizes, logs[0].detail.players], [1, cid, 72, 2]);
+    w.sound();
+  });
+
+  test('the list says of each cup what came in, went back, was paid and is held, and which one waits for a yes', async (t) => {
+    const w = await world(t);
+    w.person = false;
+    const ps = await players(w.env, 10);
+    const by = byId(ps);
+    for (const p of ps) give(w.env, p, 40, 0);
+    const start = T0 + 10 * MIN;
+    const [first, second, free] = [w.make({ name: 'FIRST CUP', entry: 10, least: 4, most: 8, start }), w.make({ name: 'SECOND CUP', entry: 20, least: 4, most: 8, start: start + MIN }), w.make({ name: 'FREE CUP', entry: 0, least: 2, most: 8, start: start + 2 * MIN })];
+    await w.join(first, ...ps.slice(0, 9));
+    await w.join(second, ...ps.slice(0, 3));
+    await w.join(free, ...ps.slice(0, 2));
+    assert.equal((await w.do(ps[8], first, 'leave')).status, 200);
+    const money = async (view) => {
+      const { list, counts } = (await w.b.get('cups', view ? { view } : {})).body;
+      return [counts.asks, list.map((c) => [c.name, c.phase, c.m_in, c.m_back, c.m_prize, c.m_house, c.held])];
+    };
+    assert.deepEqual(await money(), [0, [['FIRST CUP', 'check', 90, 10, 0, 0, 80], ['SECOND CUP', 'check', 60, 0, 0, 0, 60], ['FREE CUP', 'check', 0, 0, 0, 0, 0]]]);
+    clock.set(start + 2 * MIN);
+    await w.push(second);
+    for (const cid of [first, free]) {
+      await w.push(cid);
+      while (await w.playAll(cid, by, () => 0)) await w.push(cid);
+    }
+    assert.deepEqual(await money(), [1, [['FIRST CUP', 'done', 90, 10, 0, 0, 80]]]);
+    const page = (await openPage(w.env, w.b, '#/cups')).text();
+    for (const x of ['PRIZES WAIT FOR YOUR YES', '1 cup is played to the end', 'LOOK AT THE PLACES AND PAY', 'MONEY IN', 'HELD NOW']) assert.ok(page.includes(x), x);
+    assert.equal((await w.send('pay', { cid: first, state: 'done', rev: w.cup(first).rev })).status, 200);
+    assert.deepEqual(await money('over'), [0, [['FREE CUP', 'paid', 0, 0, 0, 0, 0], ['SECOND CUP', 'off', 60, 60, 0, 0, 0], ['FIRST CUP', 'paid', 90, 10, 72, 8, 0]]]);
     w.sound();
   });
 

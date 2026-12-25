@@ -33,7 +33,9 @@ async function tables(db) {
 }
 
 // GET cups?view=live|over&after= -> {list, next, counts, on, paid_on, house, tables}: live: the next to begin first; over:
-// the newest first. on, paid_on: the owner's switches; house: the % a new cup starts with; tables: false before 0026.
+// the newest first. Of each cup the coins that came in, went back, were paid as prizes and stayed with the game, out of its
+// book, and what it holds now. counts.asks: cups whose prizes wait for a person's yes. on, paid_on: the owner's switches;
+// house: the % a new cup starts with; tables: false before 0026.
 export async function cups(cx) {
   const s = cx.url.searchParams;
   const view = s.get('view') || 'live';
@@ -42,7 +44,7 @@ export async function cups(cx) {
   const db = cx.env.DB;
   const cfg = await settings(cx.env, cx.now);
   const top = { on: cfg.cups, paid_on: cfg.cups_paid && cfg.features.paid, house: cfg.cup_house };
-  if (!(await cupTables(db))) return ok({ list: [], next: null, counts: { live: 0, over: 0 }, tables: false, ...top });
+  if (!(await cupTables(db))) return ok({ list: [], next: null, counts: { live: 0, over: 0, asks: 0 }, tables: false, ...top });
   const [way, more] = view === 'live' ? ['ASC', '>'] : ['DESC', '<'];
   const w = new Where();
   w.add(VIEWS[view]);
@@ -53,14 +55,15 @@ export async function cups(cx) {
           (SELECT COUNT(*) FROM cup_players p WHERE p.cid = c.cid AND p.st = 'in') AS n,
           (SELECT COUNT(*) FROM cup_players p WHERE p.cid = c.cid AND p.st = 'wait') AS waiting,
           (SELECT COALESCE(SUM(p.amt * p.held), 0) FROM cup_players p WHERE p.cid = c.cid) AS held,
+          ${['in', 'back', 'prize', 'house'].map((k) => `(SELECT COALESCE(SUM(b.amount), 0) FROM cup_book b WHERE b.cid = c.cid AND b.kind = '${k}') AS m_${k}`).join(', ')},
           (SELECT COUNT(*) FROM cup_players p WHERE p.cid = c.cid AND p.st = 'in' AND p.hold = 1) AS holds
         FROM cups c WHERE ${w.sql} ORDER BY c.start ${way}, c.cid ${way} LIMIT ${PAGE + 1}`)
       .bind(...w.params),
-    db.prepare("SELECT SUM(state NOT IN ('paid', 'off')) AS live, SUM(state IN ('paid', 'off')) AS over FROM cups"),
+    db.prepare("SELECT SUM(state NOT IN ('paid', 'off')) AS live, SUM(state IN ('paid', 'off')) AS over, SUM(state = 'done' AND entry > 0) AS asks FROM cups"),
   ]);
   const p = page(l.results, (x) => `${x.start}.${x.cid}`);
   const n = c.results[0];
-  return ok({ list: p.list.map((x) => ({ ...x, phase: phaseOf(x, cx.now) })), next: p.next, counts: { live: n.live ?? 0, over: n.over ?? 0 }, tables: true, ...top });
+  return ok({ list: p.list.map((x) => ({ ...x, phase: phaseOf(x, cx.now) })), next: p.next, counts: { live: n.live ?? 0, over: n.over ?? 0, asks: n.asks ?? 0 }, tables: true, ...top });
 }
 
 // GET cup?cid= -> {cup, players, games, table | tree, pay, book}. book: in = back + house + prize + held, always.

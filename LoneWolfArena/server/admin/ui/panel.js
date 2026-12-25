@@ -2674,6 +2674,9 @@
       first.on && !first.paid_on && first.list.some((c) => c.entry > 0 && v === 'live')
         ? cupsOffBanner('CUPS WITH AN ENTRY ARE OFF', 'Players see them, but only free cups take players.', 'cups_paid')
         : null,
+      first.counts.asks
+        ? h('div.banner', null, icon('cup'), h('div.banner-body', null, h('b', { text: 'PRIZES WAIT FOR YOUR YES' }), h('p', { text: `${plural(first.counts.asks, 'cup is', 'cups are')} played to the end. Nobody is paid before you looked at the places and pressed PAY PRIZES.` })))
+        : null,
       h(
         'nav.seg',
         { 'aria-label': 'Cups' },
@@ -2693,7 +2696,8 @@
       'div.room',
       null,
       h('div.room-top', null, h('a.name', { href: cupHref(c.cid), text: c.name }), cupBadge(c), c.holds ? badge('PRIZE HELD', 'warm') : null),
-      h('div.room-nums', null, fig('START', when(c.start)), fig('PLAYERS', `${num(c.n)} of ${num(c.most)}`), fig('ENTRY', c.entry ? money(c.entry, 'deposit') : 'FREE'), c.held ? fig('HELD NOW', num(c.held)) : null),
+      h('div.room-nums', null, fig('START', when(c.start)), fig('PLAYERS', `${num(c.n)} of ${num(c.most)}`), fig('ENTRY', c.entry ? money(c.entry, 'deposit') : 'FREE')),
+      c.m_in ? h('div.room-nums', null, fig('MONEY IN', num(c.m_in)), fig('WENT BACK', num(c.m_back)), fig('PRIZES PAID', num(c.m_prize)), fig("THE GAME'S PART", num(c.m_house)), fig('HELD NOW', num(c.held))) : null,
       h(
         'div.meta',
         null,
@@ -2702,6 +2706,7 @@
         c.waiting ? h('span.dotsep', { text: `${num(c.waiting)} waiting` }) : null,
         c.why ? h('span.dotsep', { text: CUP_WHY[c.why] || c.why }) : null,
       ),
+      c.state === 'done' && c.entry ? h('div.btns', null, h('a.btn.btn-sm.btn-primary', { href: cupHref(c.cid) }, icon('cup'), 'LOOK AT THE PLACES AND PAY')) : null,
     );
   }
 
