@@ -63,6 +63,18 @@ namespace WolfArena.UI.Hud
         /// <summary>One's own mark for the small map (x east, z south).</summary>
         public Vector2? Mark => match.Mark is Vector3 m ? new Vector2(m.x, -m.z) : (Vector2?)null;
 
+        // the places for the small map
+        int IMapPlaces.Count => BayPlaces.FIELDS;
+        bool IMapPlaces.Broken(int i) => match.Water.Broken(i);
+        double IMapPlaces.Told(int i) => match.Water.Told(i) ? match.Water.BreakAt(i) - match.Clock : -1.0;
+        int IMapPlaces.Yours => match.YourField;
+        void IMapPlaces.Corners(int i, Vector2[] four)
+        {
+            GVec2[] at = match.WaterView.Corners(i);
+            for (int c = 0; c < 4; c++)
+                four[c] = new Vector2(at[c].x, at[c].y);
+        }
+
         /// <summary>The map's square on a page of this size.</summary>
         public static Rect MapRect(Vector2 page)
         {

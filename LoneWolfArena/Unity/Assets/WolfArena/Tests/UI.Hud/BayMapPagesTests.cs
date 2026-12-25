@@ -112,6 +112,10 @@ namespace WolfArena.UI.Hud.Tests
             }
         }
 
+        [Test]
+        public void TheLightLevelKeepsTheMapsPictureWhole() =>
+            Assert.IsTrue(Resources.Load<Texture2D>("Art/map/bay/bay_map").ignoreMipmapLimit, "the small map shows a third of it: half its size would be a blur");
+
         // the marigold discs on the small map
         static int Heads(HudMinimap map)
         {
@@ -132,6 +136,11 @@ namespace WolfArena.UI.Hud.Tests
         sealed class Pinned : IMapPlaces
         {
             public Vector2? Mark { get; set; }
+            public int Count => 0;
+            public int Yours => -1;
+            public double Told(int i) => -1.0;
+            public bool Broken(int i) => false;
+            public void Corners(int i, Vector2[] four) { }
         }
 
         sealed class Letters : ITextMetrics
