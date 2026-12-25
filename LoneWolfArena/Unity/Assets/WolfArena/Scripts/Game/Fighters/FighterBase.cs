@@ -552,8 +552,8 @@ namespace WolfArena.Game
                     RoundTaken[attacker] = before + dmg;
                 }
             }
-            if (motion.Healing && zone != "zone")
-                CancelHeal();
+            if (motion.Healing && (zone != "zone" || InFlood))
+                CancelHeal();                   // (no med kit in the flood)
             damaged?.Invoke((float)dmg, fromPos, head, attacker as IFighterView);
             if (HpValue <= 0.001)
             {
@@ -625,6 +625,7 @@ namespace WolfArena.Game
             ResetTeam();
             LastAttacker = null;
             RoundTaken.Clear();
+            InFlood = false;
             throwing = false;
             throwAimed = false;
             CancelHeal();
@@ -643,13 +644,17 @@ namespace WolfArena.Game
             PlaceHitZones(0.0);
         }
 
+        /// <summary>He stands in the flood outside the zone (Arena.UpdateZone, each tick): no med kit there.</summary>
+        public bool InFlood { get; set; }
+
         /// <summary>
         /// start_heal(): a medkit: HEAL_WINDUP s, then HEAL_RATE HP/s up to HEAL_AMOUNT (the sight drops); the heal's
-        /// loop plays where it began (-6 dB) until the heal ends.
+        /// loop plays where it began (-6 dB) until the heal ends. None in the flood outside the zone (combat.js
+        /// useMedkit; Tools/ported_from/flood_ring.txt).
         /// </summary>
         public bool StartHeal()
         {
-            if (motion.Healing || Medkits <= 0 || HpValue >= HpMax || !motion.Alive || motion.Knocked || motion.Reviving)
+            if (motion.Healing || Medkits <= 0 || HpValue >= HpMax || !motion.Alive || motion.Knocked || motion.Reviving || InFlood)
                 return false;
             motion.Healing = true;
             motion.Sprinting = false;

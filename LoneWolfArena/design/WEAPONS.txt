@@ -377,7 +377,8 @@ THE ROUND'S KIT (every round, every mode), the reference's Lone Wolf against our
   wall            2 a round, 600 HP          -> 2 SHIELD WALLS, was 3 (Fighter.START_SHIELDS);
                                                 600 HP (ShieldWall.MAX_HP, unchanged)
   med kit         75 HP in 4 s, 2 a round    -> 2 x 75 HP in 4 s (START_MEDKITS, HEAL_AMOUNT,
-                                                HEAL_TIME, unchanged)
+                                                HEAL_TIME, unchanged); none in the flood (the
+                                                Unity game and its match server, numbers 4)
   grenade         1 a round, at least 60     -> 1 FRAG (START_GRENADES, unchanged)
 Decisions:
 - The armour takes the level 2 shares. The FRAG (Grenade.blast_at): 130 at the centre down to 60

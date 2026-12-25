@@ -928,7 +928,15 @@ namespace WolfArena.Game.Tests
 
                 p.UseMedkit();
                 Assert.That(p.HealSoundPlaying, Is.True);
-                p.TakeDamage(500.0, "zone", null, p.transform.position, "zone");    // (the zone's damage keeps a heal on)
+                p.TakeDamage(1.0, "zone", null, p.transform.position, "zone");      // (the big map's water leaves it on)
+                Assert.That(p.Healing && p.HealSoundPlaying, Is.True, "other water");
+                p.InFlood = true;                                                   // (the flood outside the zone ends it, as any hit)
+                p.TakeDamage(1.0, "zone", null, p.transform.position, "zone");
+                Assert.That(p.Healing || p.HealSoundPlaying, Is.False, "the flood");
+                p.InFlood = false;
+                p.UseMedkit();
+                Assert.That(p.HealSoundPlaying, Is.True);
+                p.TakeDamage(500.0, "zone", null, p.transform.position, "zone");
                 Assert.That(p.Alive, Is.False);
                 Assert.That(p.HealSoundPlaying, Is.False, "die");
 

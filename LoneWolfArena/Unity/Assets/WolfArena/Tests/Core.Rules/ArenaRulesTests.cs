@@ -121,17 +121,34 @@ namespace WolfArena.Core.Rules.Tests
                 Assert.That(ArenaRules.ZoneDps(outside), Is.EqualTo(dps), outside.ToString("R", CultureInfo.InvariantCulture));
         }
 
+        [Test]
+        public void TheOneVsOneSaysTheFloodShortlyAndTheTeamsAsLongAsBefore()
+        {
+            // elapsed s, the 1 vs 1's words, a team arena's (its line across the middle comes at 20 s: THE FLOOD IS COMING)
+            var steps = new (double at, string quiet, string team)[] {
+                (0.0, "", ""), (10.0, "", ""), (10.001, "", "FLOOD IN 10s"), (15.0, "", "FLOOD IN 5s"), (15.001, "FLOOD IN 5s", "FLOOD IN 5s"),
+                (16.5, "FLOOD IN 4s", "FLOOD IN 4s"), (19.999, "FLOOD IN 1s", "FLOOD IN 1s"), (20.0, "WATER RISING", ""),
+                (21.999, "WATER RISING", ""), (22.0, "", ""), (60.0, "", ""), (double.NaN, "", ""),
+            };
+            foreach (var (at, quiet, team) in steps)
+            {
+                string s = at.ToString("R", CultureInfo.InvariantCulture);
+                Assert.That(ArenaRules.ZoneWarning(at, true), Is.EqualTo(quiet), "1 vs 1 at " + s);
+                Assert.That(ArenaRules.ZoneWarning(at, false), Is.EqualTo(team), "teams at " + s);
+            }
+        }
+
         [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void TheZoneAllocatesNothingPerTick()
         {
             // _update_zone runs on every physics tick of the fight (AGENTS.txt: per-frame code allocates nothing): a team
-            // arena's warning through stage 1's last 10 s, the 1 vs 1's quiet one, who is inside and the damage outside.
+            // arena's warning through stage 1's last 10 s, the 1 vs 1's short one, who is inside and the damage outside.
             // Allocations.AssertNone runs the ticks twice: the first makes what is made once (the JIT's work, the
             // warning's texts); the second must allocate nothing, under dotnet and in Unity's Editor alike.
             var center = new GVec3(1.5f, 0f, -2f);
             var fighter = new GVec3(19f, 0.5f, 7f);
             const double delta = 1.0 / 60.0;
-            long shown = 0;
+            long shown = 0, shownQuiet = 0;
             double hurt = 0.0;
             Allocations.AssertNone("22 s of a fight's ticks", () =>
             {
@@ -141,7 +158,8 @@ namespace WolfArena.Core.Rules.Tests
                     double elapsed = tick * delta;
                     if (ArenaRules.ZoneWarning(elapsed, false).Length > 0)
                         shown++;
-                    shown += ArenaRules.ZoneWarning(elapsed, true).Length;
+                    if (ArenaRules.ZoneWarning(elapsed, true).Length > 0)
+                        shownQuiet++;
                     if (!ArenaRules.InZone(fighter, center, 15.0))
                     {
                         outside += delta;
@@ -150,6 +168,7 @@ namespace WolfArena.Core.Rules.Tests
                 }
             });
             Assert.That(shown, Is.EqualTo(2L * 599), "the team arena's warning shows between 10 s and 20 s (neither end)");
+            Assert.That(shownQuiet, Is.EqualTo(2L * (299 + 120)), "the 1 vs 1's between 15 s and 22 s");
             Assert.That(hurt, Is.GreaterThan(0.0), "the fighter outside the zone is hurt");
         }
 

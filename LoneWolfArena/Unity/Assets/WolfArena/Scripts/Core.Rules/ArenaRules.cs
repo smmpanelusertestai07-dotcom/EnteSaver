@@ -175,23 +175,30 @@ namespace WolfArena.Core.Rules
             new GVec2((float)((double)p.x - zoneCenter.x), (float)((double)p.z - zoneCenter.z)).Length() <= zoneRadius;
 
         /// _update_zone's warning at `elapsed` s of the fight: in stage 1's last 10 s the whole seconds left, rounded
-        /// up ("SAFE ZONE SHRINKS IN 8s" at 12.5 s), unless the arena changes stages quietly (`quiet`: the 1 vs 1;
-        /// a team arena shows it), else "". A room without the zone (its rules' zone() false) shows "" before this.
-        /// It runs on every physics tick and allocates nothing: the seconds left are 1 to 10 (a time strictly between
-        /// 0 and 10 s, rounded up), whose texts are formatted once (ZoneWarningTexts).
+        /// up ("FLOOD IN 8s" at 12.5 s), else "". An arena that changes stages quietly (`quiet`: the 1 vs 1) says it for
+        /// the last QUIET_WARN_S alone and has no line across the middle when stage 2 begins: there WATER RISING stands in
+        /// the same place for RISING_S (Godot's 1 vs 1 says nothing; Tools/ported_from/flood_ring.txt). A room without the
+        /// zone (its rules' zone() false) shows "" before this. It runs on every physics tick and allocates nothing: the
+        /// seconds left are 1 to 10 (a time strictly between 0 and 10 s, rounded up), whose texts are formatted once
+        /// (ZoneWarningTexts).
         public static string ZoneWarning(double elapsed, bool quiet)
         {
             double toStart = RoundRules.STAGE1_S - elapsed;
-            return toStart > 0.0 && toStart < 10.0 && !quiet ? ZoneWarningTexts[(int)GMath.Ceili(toStart)] : "";
+            if (toStart > 0.0)
+                return toStart < (quiet ? QUIET_WARN_S : 10.0) ? ZoneWarningTexts[(int)GMath.Ceili(toStart)] : "";
+            return quiet && toStart > -RISING_S ? FloodRises : "";
         }
+
+        /// s: how long before stage 2 the 1 vs 1 says it, and how long WATER RISING stands once it has begun.
+        public const double QUIET_WARN_S = 5.0, RISING_S = 2.0;
 
         /// ZoneWarning's texts by the whole seconds left, 1 to 10 (index 0 unused): _update_zone's
         /// warning % ceili(to_start), formatted by GStr.Format as Godot formats it. The words are the flood's
         /// (Tools/ported_from/flood_ring.txt).
         static readonly string[] ZoneWarningTexts = MakeZoneWarningTexts();
 
-        /// The warning's words, and the line where stage 2 begins.
-        public const string FloodIn = "FLOOD IN %ds", FloodComes = "THE FLOOD IS COMING";
+        /// The warning's words, the line where stage 2 begins, and the 1 vs 1's words for that.
+        public const string FloodIn = "FLOOD IN %ds", FloodComes = "THE FLOOD IS COMING", FloodRises = "WATER RISING";
 
         static string[] MakeZoneWarningTexts()
         {

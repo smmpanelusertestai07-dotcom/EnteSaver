@@ -745,15 +745,27 @@ test('the med kit: a second\'s wind-up, then 25 HP a second up to 75; a hit stop
   // 25 a second on every tick from the wind-up's end to HEAL_TIME, as fighter.gd's own float steps
   // count them: a hair over 75
   assert.ok(a.hp >= 175 && a.hp < 176, `${a.hp}`);
-  // stopped by a hit (not by the zone)
-  assert.ok(C.useMedkit(a));
-  for (let i = 0; i < 70; i++) C.updateHeal(a, DT);
-  C.takeDamage(match, a, 1, C.ZONE.STORM, null, C.CAUSE.ZONE);
+  // stopped by a hit, and by the flood outside the zone
+  for (const [amount, zone, cause] of [[10, C.ZONE.BODY, C.CAUSE.FALL], [0.1, C.ZONE.STORM, C.CAUSE.ZONE]]) {
+    a.medkits = 1;
+    assert.ok(C.useMedkit(a));
+    for (let i = 0; i < 70; i++) C.updateHeal(a, DT);
+    a.inFlood = zone === C.ZONE.STORM;
+    C.takeDamage(match, a, amount, zone, null, cause);
+    a.inFlood = false;
+    assert.ok(!a.healing, `stopped by ${amount} HP of cause ${cause}`);
+    assert.equal(a.medkits, 0, 'the wind-up was over: that kit is used');
+    assert.ok(!C.useMedkit(a), 'none left');
+  }
+  // none is begun in the flood; on dry ground again it is, and other water (the big map's) leaves it on
+  a.medkits = 1;
+  a.inFlood = true;
+  assert.ok(!C.useMedkit(a) && !a.healing, 'not in the flood');
+  a.inFlood = false;
+  assert.ok(C.useMedkit(a) && a.healing);
+  C.takeDamage(match, a, 0.1, C.ZONE.STORM, null, C.CAUSE.ZONE);
   assert.ok(a.healing);
-  C.takeDamage(match, a, 10, C.ZONE.BODY, null, C.CAUSE.FALL);
-  assert.ok(!a.healing);
-  assert.equal(a.medkits, 0, 'the wind-up was over: that kit is used');
-  assert.ok(!C.useMedkit(a), 'none left');
+  C.cancelHeal(a);
   // a second press stops it too
   a.hp = 50;
   a.medkits = 1;
