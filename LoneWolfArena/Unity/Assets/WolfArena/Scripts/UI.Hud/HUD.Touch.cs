@@ -490,6 +490,9 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// A finger at `pos` plays: one of the HUD's controls, or the stick's place.
+        public bool Plays(Vector2 pos) => WidgetAt(pos).Length != 0 || InJoyZone(G(pos), Vs);
+
         bool InJoyZone(GVec2 pos, GVec2 vs)
         {
             GDict w = W("joystick");

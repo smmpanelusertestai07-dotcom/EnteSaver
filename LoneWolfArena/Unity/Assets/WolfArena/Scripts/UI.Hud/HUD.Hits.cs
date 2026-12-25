@@ -381,6 +381,9 @@ namespace WolfArena.UI.Hud
         /// Whether `f` was in the player's sight at the last look (10 times a second).
         public bool Seen(IFighterView f) => f != null && seen.TryGetValue(f, out bool s) && s;
 
+        /// Everybody in the match (null: there is none).
+        internal IReadOnlyList<IFighterView> Fighters => arena?.Fighters;
+
         // hud.gd _update_seen
         void UpdateSeen()
         {

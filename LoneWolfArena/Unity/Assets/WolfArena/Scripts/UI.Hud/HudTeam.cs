@@ -553,7 +553,7 @@ namespace WolfArena.UI.Hud
         // hud_team.gd _input's press: REVIVE or NEXT takes the finger (its drags and its lift then come here, unused).
         public bool TouchDown(int index, Vector2 position, ref TouchClaim claim)
         {
-            if (hud.EditorMode || !hud.Visible || hud.Panels.Visible || !hud.IsProcessingInput())
+            if (hud.EditorMode || !hud.Visible || hud.Panels.Visible || !hud.IsProcessingInput() || hud.Net != null && hud.Net.Covered(position))
                 return false;              // (the weapon pick, the scoreboard, the chat or the quick words over it take the taps)
             string id = ButtonAt(position);
             if (id == "")

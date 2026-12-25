@@ -365,6 +365,23 @@ namespace WolfArena.UI.Hud
 
         readonly Vector2[] tick = new Vector2[3];
 
+        /// The team's marks (HudNet): a drop of 12 of 960 where each stands, an enemy's in vermilion; outside the window on its edge.
+        void DrawMarks(ICanvas2D ci, Transform2D xf, Vector2 s, bool window, double o)
+        {
+            HudNet net = hud.Net;
+            for (int i = 0; net != null && i < net.Marks; i++)
+            {
+                double solid = net.Mark(i, out Vector3 at, out Color col) * o;
+                if (solid <= 0.0)
+                    continue;
+                Vector2 p = xf.Xform(XZ(at));
+                double x = p.x, y = p.y;
+                if (window)
+                    MapWindow.Clamp(ref x, ref y, s.x, EDGE_IN);
+                HudNet.Drop(ci, new Vector2((float)x, (float)y), 5.6f, A(col, solid), new Color(0f, 0f, 0f, (float)(0.75 * solid)));
+            }
+        }
+
         /// The place that stays dry to the end: a dashed teal ring, from ten seconds before the flood moves until it is closed.
         void DrawGoal(ICanvas2D ci, Transform2D xf, double k, Vector2 s, bool window, double o)
         {
@@ -563,6 +580,7 @@ namespace WolfArena.UI.Hud
             ci.DrawSetTransform(Vector2.zero);
             // Teammates (DUO / SQUAD): dots numbered and coloured as the team list's boxes, always.
             HudTeam team = hud.Team;
+            DrawMarks(ci, xf, s, part, o);
             AllyMarks(team, xf, allies);
             for (int i = 0; i < allies.Count; i++)
                 Mate(ci, allies[i], s, part, o);
