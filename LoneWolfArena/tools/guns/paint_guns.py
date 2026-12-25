@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""A gun's surfaces for the page GUNS by plain sums, without Blender: the way for a gun that show_guns.py has not dressed (our own work).
+"""The guns as the page GUNS and the gun pick show them, up close (our own work, from our own models).
 
-    python3 paint_guns.py <work folder> <id ...>      then pack_guns.py <work folder> <id ...>
+    python3 paint_guns.py <work folder> [id ...]        (every gun without ids; then: python3 pack_guns.py <work folder> [id ...])
 
-The gun's own model (assets/props/weapon_<id>.glb) is unfolded face by face; every point of its skin then gets the colour of its part by
-the same rules as in show_guns.py: grain and pores in the wood, the brush in the steel, chips in the paint, edges rubbed bare where they
-stand out, shade and dust where another part is near. All of it comes from the shape and from noise with fixed seeds: the same files
-every time. It writes <id>.mesh.npz, .base.png, .mask.png (roughness, metal, height) and .pick.png, as show_guns.py does."""
+The models in the fighters' hands (assets/props/weapon_<id>.glb, tools/props/build_*.py) have one plain colour a part: right for a gun seen
+at arm's length, plain for one that fills the screen. This script unfolds such a model face by face and gives every point of its skin a
+surface, worked out by rules from the shape itself, no picture drawn or bought: brushed steel rubbed bare at the edges that stand out,
+moulded parts with grey worn corners, oiled wood with its grain along the gun, paint chipped to the metal, shade and dust where another part
+is near; then screws in the corners of its flat plates, and our own mark (a drop over two waves) on its widest field, both sides.
+It writes <id>.mesh.npz, <id>.base.png (colour), <id>.mask.png (roughness, metal, height) and <id>.pick.png (the gun's picture for the
+cards); pack_guns.py makes the game's files from them. Same model, same files (the seeds are fixed); about ten seconds a gun."""
 import ast
 import io
 import json
@@ -23,18 +26,19 @@ MODELS = os.path.join(HERE, '..', '..', 'assets', 'props', 'weapon_%s.glb')
 SIDE = 1024         # the surface picture, wide and high
 METAL, WOOD = {'GunMetal', 'Steel', 'Brass', 'Chrome'}, {'Wood', 'Walnut', 'Amber', 'Oak'}
 PAINT = {'Orange', 'Yellow', 'Red', 'Teal'}
+PLATES = METAL | {'Graphite'}                  # (the parts that are screwed on)
+STEP = 0.002        # the grid on which a gun's side is looked at for them (m)
+GUNS = ['ar', 'smg', 'lever', 'sg', 'pistol', 'sniper', 'ak', 'groza', 'bizon', 'm1917', 'sks', 'kar98k', 'sidearm']
 
 
 def palette():
-    """The gun models' colours by name (tools/props/gunlib.py, read as text: it wants Blender)."""
-    for folder, _, files in os.walk(os.path.join(HERE, '..')):
-        if 'gunlib.py' in files:
-            with open(os.path.join(folder, 'gunlib.py'), encoding='utf-8') as f:
-                for n in ast.parse(f.read()).body:
-                    if isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') == 'PALETTE':
-                        rows = ast.literal_eval(n.value)
-                        return [r[0] for r in rows], np.array([[int(r[1].lstrip('#')[k:k + 2], 16) for k in (0, 2, 4)] for r in rows], float)
-    raise SystemExit('no gunlib.py')
+    """The gun models' colours by name (tools/props/gunlib.py, read as text: it is a script for Blender)."""
+    with open(os.path.join(HERE, '..', 'props', 'gunlib.py'), encoding='utf-8') as f:
+        for n in ast.parse(f.read()).body:
+            if isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') == 'PALETTE':
+                rows = ast.literal_eval(n.value)
+                return [r[0] for r in rows], np.array([[int(r[1].lstrip('#')[k:k + 2], 16) for k in (0, 2, 4)] for r in rows], float)
+    raise SystemExit('no PALETTE in gunlib.py')
 
 
 def model(gid):
@@ -240,6 +244,146 @@ def colours(p, c, rough, name, far, shade):
     return mix((1 - shade) * ramp(mid, .42, .62) * .13, base, np.array([.15, .13, .105])) * (.30 + .70 * shade)[:, None], r, h
 
 
+def nearest(x, y, far, wide, high):
+    """A view of wide x high cells: for each the nearest triangle (-1: none) and the place in it. x, y (cells) and far: (triangles, 3)."""
+    depth, tri, share = np.full((high, wide), 1e9), np.full((high, wide), -1), np.zeros((high, wide, 3))
+    for t in range(len(x)):
+        (xa, xb, xc), (ya, yb, yc) = x[t], y[t]
+        area = (yb - yc) * (xa - xc) + (xc - xb) * (ya - yc)
+        box = np.s_[max(int(y[t].min()), 0):min(int(y[t].max()) + 2, high), max(int(x[t].min()), 0):min(int(x[t].max()) + 2, wide)]
+        if abs(area) < 1e-9 or box[0].stop <= box[0].start or box[1].stop <= box[1].start:
+            continue
+        gx, gy = np.meshgrid(np.arange(box[1].start, box[1].stop) + .5, np.arange(box[0].start, box[0].stop) + .5)
+        u = ((yb - yc) * (gx - xc) + (xc - xb) * (gy - yc)) / area
+        v = ((yc - ya) * (gx - xc) + (xa - xc) * (gy - yc)) / area
+        w = np.stack([u, v, 1 - u - v], -1)
+        z = w @ far[t]
+        k = (w.min(-1) >= -1e-6) & (z < depth[box])
+        depth[box][k], tri[box][k], share[box][k] = z[k], t, w[k]
+    return tri, share
+
+
+def regions(x, kind):
+    """Connected flat fields of one swatch and one height: a list of masks. x: the surface's height, kind: its swatch (-1: not flat)."""
+    left = kind >= 0
+    out = []
+    while left.any():
+        seed = tuple(np.argwhere(left)[0])
+        m = np.zeros(x.shape, bool)
+        m[seed] = True
+        like = left & (kind == kind[seed]) & (np.abs(x - x[seed]) < 0.0003)
+        while True:
+            g = m.copy()
+            g[1:] |= m[:-1]
+            g[:-1] |= m[1:]
+            g[:, 1:] |= m[:, :-1]
+            g[:, :-1] |= m[:, 1:]
+            g &= like
+            if (g == m).all():
+                break
+            m = g
+        left &= ~m
+        if m.sum() * STEP * STEP > 0.00012:
+            out.append(m)
+    return out
+
+
+def depth(m):
+    """How far each cell of the field is from its edge (cells)."""
+    d = np.zeros(m.shape, int)
+    a = np.pad(m, 1)
+    k = 0
+    while a.any():
+        k += 1
+        d[a[1:-1, 1:-1]] = k
+        a = a & np.roll(a, 1, 0) & np.roll(a, -1, 0) & np.roll(a, 1, 1) & np.roll(a, -1, 1)
+    return d
+
+
+def places(ys, zs, x, kind, names, painted):
+    """The screws' places (y, z, x: in the corners of the metal plates, never close together) and the mark's (the widest field that is
+    not painted: how far its middle is from its edge, y, z, x, its cell; None without one)."""
+    screws, best = [], None
+    fields = sorted(regions(x, kind), key=lambda m: -m.sum())
+    for m in fields:
+        name = names[kind[tuple(np.argwhere(m)[0])]]
+        d = depth(m)
+        i, j = np.unravel_index(np.argmax(d), d.shape)
+        room = d[i, j] * STEP
+        if name not in painted and (best is None or room > best[0] + 0.0015):
+            best = (room, ys[i], zs[j], x[i, j], i, j)
+        if name not in PLATES or d.max() < 4:
+            continue
+        ring = np.argwhere(d == 4)
+        corner = []
+        for i, j in ring:
+            a = m[max(i - 6, 0):i + 7, max(j - 6, 0):j + 7]
+            corner.append(a.sum())
+        for k in np.argsort(corner, kind='stable'):
+            i, j = ring[k]
+            if corner[k] > 0.72 * 169 or len(screws) >= 7:
+                break
+            p = (ys[i], zs[j], x[i, j])
+            if all(math.hypot(p[0] - q[0], p[1] - q[1]) > 0.034 for q in screws):
+                screws.append(p)
+    if best is not None:
+        screws = [s for s in screws if math.hypot(s[0] - best[1], s[1] - best[2]) > best[0] + 0.004]
+    return screws, best
+
+
+def mark_size(best):
+    return min(max(best[0] * 1.25, 0.010), 0.034)
+
+
+def side(corners, flat, part, sx):
+    """What one looks at from the side sx, on a grid of STEP: the surface's x, and its part's number where it is flat (else -1)."""
+    low, high = corners.reshape(-1, 3).min(0), corners.reshape(-1, 3).max(0)
+    ys, zs = np.arange(low[1], high[1], STEP) + STEP / 2, np.arange(low[2], high[2], STEP) + STEP / 2
+    tri, share = nearest((corners[..., 1] - low[1]) / STEP, (corners[..., 2] - low[2]) / STEP, -sx * corners[..., 0], len(ys), len(zs))
+    x = np.where(tri >= 0, (share * corners[tri, :, 0]).sum(-1), np.nan)
+    kind = np.where((tri >= 0) & (flat[tri, 0] * sx > .995), part[tri], -1)
+    return ys, zs, np.where(kind >= 0, x, np.nan).T, kind.T
+
+
+def drop_and_waves(a, b):
+    """How far inside our own mark (a drop over two waves; shares of its size) the place a, b is: below 0 outside."""
+    t = np.linspace(.62 * math.pi, -.62 * math.pi, 13)
+    ring = np.array([(0, .52)] + [(.17 * math.sin(k), .17 - .17 * math.cos(k)) for k in t])[::-1]
+    drop = np.full(a.shape, 9.)
+    for p, q in zip(ring, np.roll(ring, -1, 0)):
+        d = (q - p) / np.linalg.norm(q - p)
+        drop = np.minimum(drop, d[0] * (b - p[1]) - d[1] * (a - p[0]))
+    waves = [np.minimum(.0425 - abs(b - low - .0425 - .055 * np.sin(a / .52 * 2 * math.pi)), .52 - abs(a)) for low in (-.16, -.36)]
+    return np.maximum(drop, np.maximum(*waves))
+
+
+def fittings(p, n, sx, screws, best, turns, pixel, base, rough, metal, high):
+    """The side's screws (a rubbed head in a dark seat, its slot turned as chance will) and the mark, painted over the finished skin."""
+    def on(x, y, z, wide):
+        return np.where((n[:, 0] * sx > .99) & (abs(p[:, 0] - x) < .0005) & (abs(p[:, 1] - y) < wide) & (abs(p[:, 2] - z) < wide))[0]
+
+    def cover(inside):
+        return np.clip(inside / pixel + .5, 0, 1)
+    for (y, z, x), turn in zip(screws, turns):
+        a = on(x, y, z, .006)
+        dy, dz = p[a, 1] - y, p[a, 2] - z
+        far, along, across = np.hypot(dy, dz), math.cos(turn) * dy + math.sin(turn) * dz, math.cos(turn) * dz - math.sin(turn) * dy
+        head, slot = cover(.0031 - far), np.minimum(cover(.0023 - abs(along)), cover(.00055 - abs(across)))
+        for k, colour, r, m, h in ((cover(.0040 - far) * .7, (.010, .011, .012), .7, .2, .25), (head, (.30, .31, .32), .34, .9, .62),
+                                   (head * slot, (.006, .006, .007), .7, .2, .2)):
+            base[a] = mix(k, base[a], np.array(colour))
+            for channel, value in ((rough, r), (metal, m), (high, h)):
+                channel[a] += (value - channel[a]) * k
+    if best is not None:
+        size = mark_size(best)
+        a = on(best[3], best[1], best[2], size * .6)
+        ink = cover(drop_and_waves((p[a, 1] - best[1]) * sx / size, (p[a, 2] - best[2]) / size) * size)
+        ink = ink * (1 - .8 * ramp(noise(p[a], (260, 260, 260), 3, 4.1), .60, .74))      # (worn where hands were)
+        base[a] = mix(ink, base[a], np.array([.68, .61, .43]))
+        rough[a] += (.55 - rough[a]) * ink
+        metal[a] *= 1 - ink
+
+
 def paint(work, gid, names, table):
     pos, nor, uv, tri, swatches = model(gid)
     corners = pos[tri]
@@ -250,24 +394,30 @@ def paint(work, gid, names, table):
     at = uv[tri].mean(1)
     colour, metal = (np.asarray(s)[np.clip(((1 - at[:, 1]) * s.height).astype(int), 0, s.height - 1),
                                    np.clip((at[:, 0] * s.width).astype(int), 0, s.width - 1)] / 255. for s in swatches[:2])
-    part = np.array([names[int(np.argmin(((table - q * 255) ** 2).sum(1)))] for q in colour])
+    number = np.array([int(np.argmin(((table - q * 255) ** 2).sum(1))) for q in colour])
+    part = np.array(names)[number]
     sharp, piece = edges_and_pieces(corners, flat, (colour * 255).astype(int) @ np.array([65536, 256, 1]))
-    places, scale = unfold(corners, flat, piece)
-    on, t, share, far = texels(places, sharp, scale)
+    flat_out, scale = unfold(corners, flat, piece)
+    on, t, share, far = texels(flat_out, sharp, scale)
     t, share = t[on], share[on].astype(np.float64)
     p = np.einsum('ij,ijk->ik', share, corners[t]).astype(np.float32)
     n = np.einsum('ij,ijk->ik', share, nor[tri][t])
     n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
     base, rough, high = colours(p, lin(colour[t]).astype(np.float32), metal[t][:, 1], part[t], far[on], near_parts(p, n))
-    for name, a, size in (('base', srgb(base), SIDE), ('mask', np.stack([np.clip(rough, .05, 1), metal[t][:, 2], np.clip(high, 0, 1)], 1), SIDE // 2)):
+    steel, chance, count = metal[t][:, 2].copy(), np.random.default_rng(sum(gid.encode())), 0
+    for sx in (1, -1):
+        screws, best = places(*side(corners, flat, number, sx), names, PAINT)
+        fittings(p, n, sx, screws, best, chance.uniform(0, math.pi, len(screws)), 1 / scale, base, rough, steel, high)
+        count += len(screws)
+    for name, a, size in (('base', srgb(base), SIDE), ('mask', np.stack([np.clip(rough, .05, 1), steel, np.clip(high, 0, 1)], 1), SIDE // 2)):
         page = np.zeros((SIDE, SIDE, 3))
         page[on], page[~on] = a, np.median(a[::997], 0)
         Image.fromarray((page * 255 + .5).astype(np.uint8)).resize((size, size), Image.BOX).save(os.path.join(work, '%s.%s.png' % (gid, name)))
     np.savez(os.path.join(work, gid + '.mesh.npz'), pos=corners.reshape(-1, 3).astype(np.float32), nor=nor[tri].reshape(-1, 3).astype(np.float32),
-             uv=np.stack([places[..., 0] / SIDE, 1 - places[..., 1] / SIDE], -1).reshape(-1, 2).astype(np.float32),
+             uv=np.stack([flat_out[..., 0] / SIDE, 1 - flat_out[..., 1] / SIDE], -1).reshape(-1, 2).astype(np.float32),
              tri=np.arange(len(tri) * 3, dtype=np.int32).reshape(-1, 3))
     pick(work, gid)
-    print('%-8s %d pieces, %.0f pixels a metre' % (gid, piece.max() + 1, scale), flush=True)
+    print('%-8s %d pieces, %.0f pixels a metre, %d screws' % (gid, piece.max() + 1, scale, count), flush=True)
 
 
 LAMPS = (((-1, -1.6, 1.5), (2.6, 2.184, 1.612)), ((1.3, 1.1, .9), (2.2, 1.716, 1.1)), ((-.9, 1.2, .5), (.975, 1.235, 1.235)), ((.9, -1.9, -.5), (.496, .72, .72)))
@@ -281,27 +431,15 @@ def pick(work, gid):
     turn = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]])
     q, n = (m['pos'] - (m['pos'].min(0) + m['pos'].max(0)) / 2) @ turn.T, m['nor'] @ turn.T
     scale = wide / max(np.ptp(m['pos'][:, 1]) * 1.07, np.ptp(m['pos'][:, 2]) * 1.10 * wide / high)
-    sx, sy, depth = q[:, 0] * scale + wide / 2, high / 2 - q[:, 2] * scale, np.full((high, wide), 1e9)
-    normal, place = np.zeros((high, wide, 3)), np.zeros((high, wide, 2))
-    for t in m['tri']:
-        x, y = sx[t], sy[t]
-        area = (y[1] - y[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (y[0] - y[2])
-        box = np.s_[max(int(y.min()), 0):min(int(y.max()) + 2, high), max(int(x.min()), 0):min(int(x.max()) + 2, wide)]
-        if abs(area) < 1e-9 or box[0].stop <= box[0].start or box[1].stop <= box[1].start:
-            continue
-        gx, gy = np.meshgrid(np.arange(box[1].start, box[1].stop) + .5, np.arange(box[0].start, box[0].stop) + .5)
-        u = ((y[1] - y[2]) * (gx - x[2]) + (x[2] - x[1]) * (gy - y[2])) / area
-        v = ((y[2] - y[0]) * (gx - x[2]) + (x[0] - x[2]) * (gy - y[2])) / area
-        w = 1 - u - v
-        z = u * q[t[0], 1] + v * q[t[1], 1] + w * q[t[2], 1]
-        k = (u >= -1e-6) & (v >= -1e-6) & (w >= -1e-6) & (z < depth[box])
-        s = np.stack([u[k], v[k], w[k]], 1)
-        depth[box][k], normal[box][k], place[box][k] = z[k], s @ n[t], s @ m['uv'][t]
-    on = depth < 1e8
-    n = normal[on] / (np.linalg.norm(normal[on], axis=1, keepdims=True) + 1e-9)
+    tri = m['tri']
+    at, share = nearest(q[tri, 0] * scale + wide / 2, high / 2 - q[tri, 2] * scale, q[tri, 1], wide, high)
+    on = at >= 0
+    corner, share = tri[at[on]], share[on][:, :, None]
+    normal, place = (n[corner] * share).sum(1), (m['uv'][corner] * share).sum(1)
+    n = normal / (np.linalg.norm(normal, axis=1, keepdims=True) + 1e-9)
     n[n[:, 1] > 0] *= -1
-    read = lambda im: im[np.clip(((1 - place[on][:, 1]) * im.shape[0]).astype(int), 0, im.shape[0] - 1),
-                         np.clip((place[on][:, 0] * im.shape[1]).astype(int), 0, im.shape[1] - 1)]
+    read = lambda im: im[np.clip(((1 - place[:, 1]) * im.shape[0]).astype(int), 0, im.shape[0] - 1),
+                         np.clip((place[:, 0] * im.shape[1]).astype(int), 0, im.shape[1] - 1)]
     c, k = lin(read(base)), read(mask)
     r, metal, eye = np.clip(k[:, 0], .15, 1), k[:, 1:2], np.array([0, -1., 0])
     shine, own = .04 * (1 - metal) + c * metal, c * (1 - metal)
@@ -319,5 +457,6 @@ def pick(work, gid):
 
 if __name__ == '__main__':
     NAMES, TABLE = palette()
-    for one in sys.argv[2:]:
+    os.makedirs(sys.argv[1], exist_ok=True)
+    for one in sys.argv[2:] or GUNS:
         paint(sys.argv[1], one, NAMES, TABLE)
