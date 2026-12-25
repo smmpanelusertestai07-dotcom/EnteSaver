@@ -1151,8 +1151,9 @@ namespace WolfArena.Game.Tests.World
 
         // ---------------------------------------------------------------- the hit splash
 
-        /// The player's own hit is a soft round glow and no red blot: marigold on a body, vermilion on a head, 25 to 55 cm wide in an
-        /// eighth of a second, over everything (as the Godot game's sprite), one of eight sprites in turn: a shotgun has as many pellets.
+        /// The player's own hit is a soft round glow and no red blot: marigold on a body, vermilion on a head, 50 to 95 cm wide in a
+        /// sixth of a second and whole for the first third of it, over everything (as the Godot game's sprite), one of eight sprites in
+        /// turn: a shotgun has as many pellets.
         [Test]
         public void HitSplash_IsAGlow([Values] bool kept)
         {
@@ -1200,30 +1201,34 @@ namespace WolfArena.Game.Tests.World
                     GameObject sp = used.First(u => (u.transform.position - at).magnitude < 1e-5f);
                     float Wide() => sp.GetComponent<MeshFilter>().sharedMesh.bounds.size.x * sp.transform.lossyScale.x;
                     Color c = Effects.Modulate(sp), want = head ? Effects.HEAD_EDGE : Effects.HIT_EDGE;
-                    Near(Wide(), 0.25, "its first width", 1e-4);
+                    Near(Wide(), 0.5, "its first width", 1e-4);
                     Check(sp.activeSelf && Mathf.Abs(c.r - want.r) + Mathf.Abs(c.g - want.g) + Mathf.Abs(c.b - want.b) < 1e-4f && c.a == 1f, "its colour " + c);
-                    for (int f = 0; f < 60; f++)
+                    for (int f = 0; f < 50; f++)
                         r.Tick(DT);
-                    Near(Wide(), 0.25 + 0.3 * 0.75, "half way", 5e-3);
-                    Near(Effects.Modulate(sp).a, 0.5, "half of it is left", 0.02);
-                    for (int f = 0; f < 59; f++)
+                    Near(Effects.Modulate(sp).a, 1.0, "all of it is left after a third of its time", 1e-3);
+                    for (int f = 0; f < 30; f++)
                         r.Tick(DT);
-                    Check(sp.activeSelf, "seen to its end");
-                    Near(Wide(), 0.55, "its last width", 5e-3);
+                    Near(Wide(), 0.5 + 0.45 * 0.75, "half way", 5e-3);
+                    Near(Effects.Modulate(sp).a, 0.865, "a little less of it", 0.02);
+                    for (int f = 0; f < 79; f++)
+                        r.Tick(DT);
+                    Check(sp.activeSelf && Effects.Modulate(sp).a < 0.01f, "seen to its end");
+                    Near(Wide(), 0.95, "its last width", 5e-3);
                     for (int f = 0; f < 3; f++)
                         r.Tick(DT);
-                    Check(!sp.activeSelf, "gone after 0.12 s");
+                    Check(!sp.activeSelf, "gone after 0.16 s");
                 }
             });
         }
 
-        /// A hit on somebody throws long bright streaks and no small red bits: eight off a body with a marigold edge, twelve off a head with
-        /// a vermilion one, both with a cream middle, drawn over the picture and not added to it; on LOW, which draws half of a burst, five
-        /// of them at least. Only the player's own hit has the glow.
+        /// A hit on somebody throws long bright streaks and no small red bits: ten off a body with a marigold edge, fourteen off a head with
+        /// a vermilion one, both with a cream middle, drawn over the picture and not added to it; on LOW, which draws half of a burst, eight
+        /// and ten. Most of them fly across his way of looking and not at him. Only the player's own hit has the glow.
         [Test]
         public void AHit_ThrowsStreaks([Values] bool kept)
         {
             EffectsRunner r = RunnerThat(kept);
+            int across = 0, thrown = 0;
             All(() =>
             {
                 foreach (double share in new[] { 1.0, 0.5 })
@@ -1235,8 +1240,8 @@ namespace WolfArena.Game.Tests.World
                         Effects.HitSpark(ctx.transform, U(0f, 1.3f, -5f), U(0f, 0f, 1f), head, false);
                         Check(r.Bursts.Count == first + 1 && !r.SplashSprites.Any(s => s.activeSelf), what + ": one burst, no glow");
                         EffectBurst b = r.Bursts[first];
-                        Check(b.Streaks && !b.Puffs && b.Amount == (share == 1.0 ? head ? 12 : 8 : head ? 6 : 5), what + ": " + S(b.Amount) + " streaks");
-                        Check(b.Size == new Vector3(0.012f, 0.16f, 0.012f) && b.Lifetime == 0.18 && b.VelocityMax == 5f, what + ": thin, long, fast, short");
+                        Check(b.Streaks && !b.Puffs && b.Amount == (share == 1.0 ? head ? 14 : 10 : head ? 10 : 8), what + ": " + S(b.Amount) + " streaks");
+                        Check(b.Size == new Vector3(0.02f, 0.26f, 0.02f) && b.Lifetime == 0.19 && b.VelocityMax == 5f, what + ": thin, long, fast, short");
                         Material m = b.Material;
                         Vector4 core = m.GetVector("_BaseColor"), edge = m.GetVector("_Modulate");
                         Color want = head ? Effects.HEAD_EDGE : Effects.HIT_EDGE;
@@ -1264,16 +1269,20 @@ namespace WolfArena.Game.Tests.World
                             return longest;
                         }
                         float new_ = Longest();
+                        for (int i = 0; i < b.Amount; i++, thrown++)
+                            if (Mathf.Abs(GodotVec.ToUnity(b.GodotVelocity(i)).normalized.z) < 0.6f)
+                                across++;
                         for (int f = 0; f < 120; f++)
                             r.Tick(DT);
                         float old = Longest();
-                        Check(new_ > 0.096f && new_ < 0.2f && old < 0.7f * new_, what + ": " + S(new_) + " m long at first, then " + S(old));
-                        for (int f = 0; f < 70; f++)
+                        Check(new_ > 0.156f && new_ < 0.32f && old < 0.7f * new_, what + ": " + S(new_) + " m long at first, then " + S(old));
+                        for (int f = 0; f < 80; f++)
                             r.Tick(DT);
                         Check(!b.Showing, what + ": over");
                         for (int f = 0; f < 220; f++)
                             r.Tick(DT);
                     }
+                Check(thrown == 42 && across > 28, S(across) + " of " + S(thrown) + " fly across his way of looking");
                 Effects.ParticleShare = 1.0;
                 Effects.HitSpark(ctx.transform, U(0f, 1.3f, -5f), U(0f, 0f, 1f), false, true);
                 Check(r.SplashSprites.Count(s => s.activeSelf) == 1, "the player's own hit has its glow");
@@ -1281,7 +1290,7 @@ namespace WolfArena.Game.Tests.World
         }
 
         /// Every direction comes back out of the two numbers a streak's corner has for it; and the program opens them and turns the
-        /// strip to the camera as counted on, never thinner than two lines of a picture 960 high.
+        /// strip to the camera as counted on, never thinner than four lines of a picture 960 high.
         [Test]
         public void TheStreaksProgram_KnowsTheirWay()
         {

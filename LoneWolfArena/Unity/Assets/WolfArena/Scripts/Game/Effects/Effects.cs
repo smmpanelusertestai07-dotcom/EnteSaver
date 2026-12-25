@@ -64,11 +64,12 @@ namespace WolfArena.Game
         /// HIDDEN_HOLE: an empty slot, no size, far below (Transform3D(ZERO, ZERO, ZERO, (0, -1000, 0))).
         public static readonly Vector3 HIDDEN_HOLE_ORIGIN = new Vector3(0f, -1000f, 0f);
         /// The player's hit splash (round 8): a few red splat sprites reused in turn, never made per hit.
-        /// The player's own hit: a soft round glow where the bullet landed, for SPLASH_LIFE s, so wide at its first and its last (m); as
-        /// many at once as a shotgun has pellets on somebody (OWN: the Godot game's is a small red blot, four at once, for 0.25 s).
+        /// The player's own hit: a soft round glow where the bullet landed, for SPLASH_LIFE s, so wide at its first and its last (m: its
+        /// picture is thin outside a third of that), whole for SPLASH_HOLD of the time; as many at once as a shotgun has pellets on
+        /// somebody (OWN: the Godot game's is a small red blot, four at once, for 0.25 s).
         public const int SPLASH_POOL = 8;
-        public const double SPLASH_LIFE = 0.12;
-        public const float SPLASH_FROM = 0.25f, SPLASH_TO = 0.55f;
+        public const double SPLASH_LIFE = 0.16, SPLASH_HOLD = 0.35;
+        public const float SPLASH_FROM = 0.5f, SPLASH_TO = 0.95f;
         const float SPLASH_QUAD = 0.3f;
         public const int IMPACT_GAP_MS = 70;
 
@@ -672,7 +673,7 @@ namespace WolfArena.Game
         /// so many of them on LOW too. after: so many seconds from now.
         public static EffectBurst Burst(EffectsRunner parent, Vector3 pos, Vector3 normal, Color color, int amount,
             float speed, float size, double life, float gravity = -9.0f, bool adds = true, bool puffs = false, Vector3 wide = default,
-            float length = 0f, int least = 2, double after = 0.0)
+            float length = 0f, int least = 2, double after = 0.0, float fan = 0f)
         {
             int n = Math.Max((int)Math.Round(amount * ParticleShare, MidpointRounding.AwayFromZero), least);
             bool streaks = length > 0f;
@@ -685,6 +686,7 @@ namespace WolfArena.Game
             else
                 b = new EffectBurst(parent.transform, at, dir, mat, n, speed * 0.5f, speed, box, life, gravity, at, puffs, from, streaks);
             b.Wait = after;
+            b.Fan = fan;
             AddBurst(parent, b);
             return b;
         }
@@ -1050,10 +1052,11 @@ namespace WolfArena.Game
 
         /// A hit on somebody throws streaks of light: how many off a body and off a head, and at least so many on LOW, which draws
         /// half of a burst; how thick (never thinner than so many lines of a picture 960 lines high: WorldEffect.shader) and how long one
-        /// is (m), how fast the fastest flies (m/s), and how long they are seen (s).
-        public const int HIT_STREAKS = 8, HEAD_STREAKS = 12, HIT_LEAST = 5;
-        public const float STREAK_WIDE = 0.012f, STREAK_LEAST_PX = 2f, STREAK_LONG = 0.16f, STREAK_SPEED = 5f;
-        public const double STREAK_S = 0.18;
+        /// is (m), how fast the fastest flies (m/s), how long they are seen (s), and how much less than it would each flies toward the
+        /// shooter: one that comes straight at him is a dot, so they go out to all sides like a star.
+        public const int HIT_STREAKS = 10, HEAD_STREAKS = 14, HIT_LEAST = 8, HEAD_LEAST = 10;
+        public const float STREAK_WIDE = 0.02f, STREAK_LEAST_PX = 4f, STREAK_LONG = 0.26f, STREAK_SPEED = 5f, HIT_FAN = 0.8f;
+        public const double STREAK_S = 0.19;
         /// Their bright middle, and their edge off a body and off a head; a hit's glow has the edge's colour.
         public static readonly Color STREAK_CORE = new Color(1f, 241f / 255f, 208f / 255f), HIT_EDGE = new Color(240f / 255f, 162f / 255f, 28f / 255f),
             HEAD_EDGE = new Color(232f / 255f, 69f / 255f, 44f / 255f);
@@ -1072,7 +1075,7 @@ namespace WolfArena.Game
             if (parent == null)
                 return;
             Burst(parent, pos, normal, headshot ? HEAD_EDGE : HIT_EDGE, headshot ? HEAD_STREAKS : HIT_STREAKS, STREAK_SPEED, STREAK_WIDE, STREAK_S,
-                adds: false, length: STREAK_LONG, least: HIT_LEAST);
+                adds: false, length: STREAK_LONG, least: headshot ? HEAD_LEAST : HIT_LEAST, fan: HIT_FAN);
             if (byPlayer)
                 HitSplash(ctx, pos, headshot);
         }
@@ -1127,10 +1130,10 @@ namespace WolfArena.Game
             };
             grow.Apply = t =>
             {
-                // scale: TRANS_QUAD, EASE_OUT; alpha: linear (EASE_IN of TRANS_LINEAR), the colour as it is
+                // scale: TRANS_QUAD, EASE_OUT; alpha: whole at first, then softly to nothing (Godot's is linear); the colour as it is
                 sp.transform.localScale = Vector3.one * (s0 + (grow.To - s0) * (t * (2f - t)));
                 Color c = Modulate(sp);
-                c.a = a0 + (0f - a0) * t;
+                c.a = a0 * (float)(1.0 - Smoothstep(SPLASH_HOLD, 1.0, t));
                 SetModulate(sp, c);
             };
             grow.Done = () => sp.SetActive(false);
