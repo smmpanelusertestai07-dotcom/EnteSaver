@@ -579,10 +579,11 @@ namespace WolfArena.UI.Hud.Tests
         {
             var want = new Dictionary<string, (string Word, Color Ground)>
             {
-                ["sg"] = ("CLOSE", UiKit.DANGER), ["lever"] = ("CLOSE", UiKit.DANGER), ["m1917"] = ("CLOSE", UiKit.DANGER),
-                ["smg"] = ("CLOSE", UiKit.DANGER), ["bizon"] = ("CLOSE", UiKit.DANGER),
-                ["ak"] = ("MID", UiKit.GOLD), ["groza"] = ("MID", UiKit.GOLD), ["ar"] = ("MID", UiKit.GOLD), ["pistol"] = ("MID", UiKit.GOLD),
-                ["kar98k"] = ("FAR", UiKit.ACCENT), ["sks"] = ("FAR", UiKit.ACCENT), ["sniper"] = ("FAR", UiKit.ACCENT),
+                ["sg"] = ("SHORT RANGE", UiKit.TEXT), ["lever"] = ("SHORT RANGE", UiKit.TEXT), ["m1917"] = ("SHORT RANGE", UiKit.TEXT),
+                ["smg"] = ("SHORT RANGE", UiKit.TEXT), ["bizon"] = ("SHORT RANGE", UiKit.TEXT),        // (a red box with CLOSE read like a button)
+                ["ak"] = ("MID RANGE", UiKit.GOLD), ["groza"] = ("MID RANGE", UiKit.GOLD), ["ar"] = ("MID RANGE", UiKit.GOLD),
+                ["pistol"] = ("MID RANGE", UiKit.GOLD),
+                ["kar98k"] = ("LONG RANGE", UiKit.ACCENT), ["sks"] = ("LONG RANGE", UiKit.ACCENT), ["sniper"] = ("LONG RANGE", UiKit.ACCENT),
             };
             Assert.That(want.Keys, Is.EquivalentTo(Weapons.PICKABLE));
             hud.OpenWeaponPick(HudKit.PICKABLE, "ar", 10f, null, null, RoundRules.PickerRows(9, true));

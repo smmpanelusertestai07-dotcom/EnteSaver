@@ -49,8 +49,8 @@ namespace WolfArena.UI.Hud
         };
         /// How far a gun is for, by its RANGE of 100: below the first, below the second, from there on.
         const double MID_FROM = 40.0, FAR_FROM = 83.0, REACH_TEXT = 0.0215;
-        static readonly string[] REACH = { "CLOSE", "MID", "FAR" };
-        static readonly Color[] ReachGround = { UiKit.DANGER, UiKit.GOLD, UiKit.ACCENT };
+        static readonly string[] REACH = { "SHORT RANGE", "MID RANGE", "LONG RANGE" };
+        static readonly Color[] ReachGround = { UiKit.TEXT, UiKit.GOLD, UiKit.ACCENT };
         static readonly int RangeStat = Array.IndexOf(HudKit.STATS, "RANGE");
         /// The pick's plate and its cards: next to nothing of the arena behind them shows (the scoreboard lets more through).
         static readonly Color PICK_BG = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.98f), PICK_CARD = UiColor.WithAlpha(UiKit.CARD, 0.98f);
