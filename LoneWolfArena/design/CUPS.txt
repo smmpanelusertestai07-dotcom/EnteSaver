@@ -48,6 +48,11 @@ A BAN     a banned or blocked player is out of the cup: before the start his ent
   his place; after it, it stays in, his opponents go on and everybody below him moves up. The owner can take a player out the
   same way.
 
+THE INBOX   three lines, only while the setting `notes` is on (server/src/notify.js): when the check-in opens, to everybody who
+  has a place or waits for one and has not checked in, YOUR CUP BEGINS AT 8:00 PM; when the cup is paid, YOU WON THE CUP to the
+  first place, and to everybody with a prize how much it is. Each is written in the batch it tells of, so it comes once; a tap
+  opens that cup.
+
 STEPS     whoever comes pushes a cup forward: a player's call, a match's report, the cron every 5 minutes. A step is one
   database batch behind the cup's own number (cups.rev): of two at once one changes something and the other nothing, and one
   that is cut off never happened.
@@ -98,8 +103,9 @@ ON THE PHONE (Unity/Assets/WolfArena/Scripts/UI/Screens/Cups, the words in Scrip
 
 THE CALLS (every /v1 call is signed; each answer of a cup is its whole page)
   GET  /v1/cups                 the cards: to come, running, over for less than two days. Of a cup he is in also: checked, his
-                                place, and next, his called match {gid, vs, at, late, play}. Every card has its rules in
-                                numbers (check, close, late: minutes; games: a league's matches that count)
+                                place, next, his called match {gid, vs, at, late, play}, and still (a knock-out: another match
+                                of his is to come). Every card has its rules in numbers (check, close, late: minutes; games: a
+                                league's matches that count)
   GET  /v1/cup/<cid>            the page; in the tree `me` is his side of a match: 0, 1, or -1 (not his)
   POST /v1/cup/<cid>/join | leave | check | ready | stop
   POST /v1/match/ticket {.., tid: <the match>, cup: true}   {wait, retry_ms} until both are there, then the seat, as in a paid room

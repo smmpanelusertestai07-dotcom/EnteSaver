@@ -10,6 +10,7 @@ import { makeMatchmakerObject } from '../match/src/cf/mm_do.js';
 import { signedJson } from '../match/src/host/sign.js';
 import { Base, FakeCtx } from '../match/test/cf_fakes.mjs';
 import { callOff, holdPrize, loadCup, nextStep, payPrizes, pushCup, stepStatements, takeOut } from '../src/cups.js';
+import { settings } from '../src/settings.js';
 import { MIN, SEC, audit, clock, get, makeEnv, post, q, q1 } from './helpers.mjs';
 
 export const TICKET_KEY = 'test-only-ticket-key-0123456789abcdef';
@@ -117,6 +118,7 @@ export function cupWorld(cfg = {}, vars = {}) {
     q(env, 'SELECT * FROM cup_players ORDER BY cid, pid'),
     q(env, 'SELECT * FROM cup_games ORDER BY cid, round, spot, again'),
     q(env, 'SELECT cid, kind, pid, amount, won FROM cup_book ORDER BY n'),
+    q(env, 'SELECT pid, kind, ref, num FROM notes ORDER BY n'),
   ]);
   /**
    * The cup pushed as two at once would do it, for every step that is due: both work out the same step from the same
@@ -125,6 +127,7 @@ export function cupWorld(cfg = {}, vars = {}) {
   const old = [];
   w.push = async (cid, o = {}) => {
     const steps = [];
+    const cfg = await settings(env, Date.now());
     for (;;) {
       const s = await loadCup(env, cid, Date.now());
       const step = nextStep(s, Date.now(), o);
@@ -135,7 +138,7 @@ export function cupWorld(cfg = {}, vars = {}) {
       }
       steps.push(step.do);
       const token = () => String(++n).padStart(32, 'f');
-      const [one, two] = [stepStatements(env.DB, s, step, token(), Date.now()), stepStatements(env.DB, s, step, token(), Date.now())];
+      const [one, two] = [0, 1].map(() => stepStatements(env.DB, s, step, token(), Date.now(), cfg));
       await env.DB.batch(one);
       const after = w.dump();
       for (const again of [two, ...old]) await env.DB.batch(again);

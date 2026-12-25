@@ -29,6 +29,7 @@ import { MINUTE } from './config.js';
 import { HttpError, ok, parseJson } from './http.js';
 import { MODE } from '../match/src/core/codec.js';
 import { hostFor, integrityOf, matchesShut, refuseBanned, refuseIntegrity } from './match.js';
+import { KINDS, noteRows, notesOn } from './notify.js';
 import { ENTRIES, HOUSE_MAX, checkHouse, payTable, prizesOf } from './prize.js';
 import { cfgOf, isFallback, settings } from './settings.js';
 import { cleanText, randomHex, statement } from './util.js';
@@ -275,7 +276,7 @@ function pairLeft(players, games) {
  * The next step of a cup at `now`, or null (nothing is due). shut: no match can begin now (match.js matchesShut): nobody
  * is late then, the clock of the called matches stands. draw: n -> a whole number below n (the draw of a knock-out).
  */
-export function nextStep(s, now, { shut = false, draw = drawNumber } = {}) {
+export function nextStep(s, now, { shut = false, draw = drawNumber, tell = false } = {}) {
   const { c, players, games } = s;
   const here = players.filter(isIn);
   const banned = here.filter((p) => p.banned).map((p) => p.pid);
@@ -288,7 +289,10 @@ export function nextStep(s, now, { shut = false, draw = drawNumber } = {}) {
     return here.some((p) => p.hold === 1) || (c.entry > 0 && !c.yes) ? null : { do: 'pay' };
   }
   if (c.state === 'open') {
-    if (now < c.start - CUP.CLOSE_MS) return null;
+    if (now < c.start - CUP.CLOSE_MS) {
+      // (tell: the cron, with the INBOX on. Once a cup, when its check-in opens)
+      return tell && !c.told && now >= c.start - CUP.CHECK_MS && players.some((p) => (isIn(p) || p.st === 'wait') && !p.checked) ? { do: 'tell' } : null;
+    }
     const late = players.filter((p) => (isIn(p) || p.st === 'wait') && !p.checked).map((p) => p.pid);
     const stay = here.length - here.filter((p) => !p.checked).length;
     const queue = players.filter((p) => p.st === 'wait' && p.checked).map((p) => p.pid);
@@ -459,8 +463,23 @@ export const payPrizes = (db, cid, state, rev, log, tok, now) => [
     AND NOT EXISTS (SELECT 1 FROM cup_players WHERE cid = ?1 AND hold = 1 AND st = 'in')`, now, rev),
 ];
 
-/** The batch of one step. */
-export function stepStatements(db, s, step, op, now) {
+// THE INBOX (notify.js: nothing of it while `notes` is off). The check-in is open: to everybody who has not checked in.
+const soonNotes = (db, cfg, cid, op, now) => noteRows(db, cfg, {
+  kind: 'cup_soon', from: 'cup_players p JOIN cups c ON c.cid = p.cid', where: "p.cid = ?1 AND c.op = ?2 AND p.st IN ('in', 'wait') AND p.checked = 0",
+  params: [cid, op], pid: 'p.pid', ref: 'p.cid', num: 'c.start / 60000', at: now,
+});
+// The cup is over and paid: to the first place, and to everybody who won something (where his coins are now).
+const wonNotes = (db, cfg, cid, op, now) => [
+  ['cup_won', 'x.place = 1 AND x.prize = 0'], ['cup_prize', 'x.place = 1 AND x.prize > 0', KINDS.cup_won[0]], ['cup_prize', 'x.place > 1 AND x.prize > 0'],
+].flatMap(([kind, who, title]) => noteRows(db, cfg, {
+  kind, title, params: [cid, op], pid: 'x.home', ref: 'x.cid', num: 'x.prize', at: now,
+  from: `(WITH ${HOMES} SELECT p.cid, p.place, p.prize, COALESCE(h.home, p.pid) AS home FROM cup_players p LEFT JOIN homes h ON h.pid = p.pid
+    WHERE p.cid = ?1 AND p.st = 'in' AND p.place > 0) x`,
+  where: `${who} AND EXISTS (SELECT 1 FROM cups WHERE cid = ?1 AND op = ?2 AND state = 'paid')`,
+}));
+
+/** The batch of one step. cfg: the settings (whether the INBOX is on). */
+export function stepStatements(db, s, step, op, now, cfg = null) {
   const { c } = s;
   const st = (sql, ...more) => statement(db, sql, [c.cid, op, now, ...more]);
   const gone = (pids, state, why) => st(`UPDATE cup_players SET st = ?5, why = ?6 WHERE cid = ?1 AND pid IN ${LISTED} AND ${GATE}`, JSON.stringify(pids), state, why);
@@ -470,6 +489,8 @@ export function stepStatements(db, s, step, op, now) {
         gateOf(db, c, op, ''), ...(step.back ? backStatements(db, c.cid, op, now, step.pids) : []), gone(step.pids, 'out', 'ban'),
         ...(step.back ? step.pids.map(() => st(NEXT_UP)) : []),      // (his place goes to who waits, as when somebody leaves)
       ];
+    case 'tell':
+      return [gateOf(db, c, op, 'told = 1'), ...soonNotes(db, cfg, c.cid, op, now)];
     case 'close':
       return [
         gateOf(db, c, op, "state = 'set'"),
@@ -520,6 +541,7 @@ export function stepStatements(db, s, step, op, now) {
         st(`INSERT INTO cup_book (cid, kind, amount, at) SELECT ?1, 'house', h.n, ?3
           FROM (SELECT SUM(CASE WHEN held = 1 THEN amt - prize ELSE 0 END) AS n FROM cup_players WHERE cid = ?1) h WHERE h.n > 0 AND ${paid}`),
         ...coinsOut(st, 'prize', 'prize', 'p.prize', 'p.prize', `p.cid = ?1 AND p.held = 1 AND p.prize > 0 AND ${paid}`),
+        ...wonNotes(db, cfg, c.cid, op, now),
         st(`UPDATE cup_players SET held = 0 WHERE cid = ?1 AND held = 1 AND ${paid}`),
       ];
     }
@@ -534,9 +556,9 @@ export async function pushCup(env, cid, now, o = {}) {
   const shut = matchesShut(cfg) !== null;
   for (let i = 0; i < CUP.STEPS; i++) {
     const s = await loadCup(env, cid, now);
-    const step = s && nextStep(s, now, { shut, ...o });
+    const step = s && nextStep(s, now, { shut, ...o, tell: o.tell === true && notesOn(cfg) });
     if (!step) return s;
-    await env.DB.batch(stepStatements(env.DB, s, step, randomHex(16), now));
+    await env.DB.batch(stepStatements(env.DB, s, step, randomHex(16), now, cfg));
   }
   return loadCup(env, cid, now);
 }
@@ -544,19 +566,19 @@ export async function pushCup(env, cid, now, o = {}) {
 // (the tables come with migration 0026: while they are not there, there are no cups)
 const noTable = (e) => /no such table: cup/.test(e?.message ?? '');
 
-/** The cron: every cup that is not over, the next to begin first, each on its own. */
+/** The cron: every cup from its check-in on, the first to begin first, each on its own; last those that wait for a person's yes. */
 export async function sweepCups(env, now) {
   const done = { cups: 0, failed: 0 };
   let list;
   try {
-    list = await env.DB.prepare("SELECT cid FROM cups WHERE state IN ('open', 'set', 'run', 'done') AND start <= ?1 ORDER BY start, cid LIMIT ?2").bind(now + CUP.CLOSE_MS, CUP.LIVE).all();
+    list = await env.DB.prepare("SELECT cid FROM cups WHERE state IN ('open', 'set', 'run', 'done') AND start <= ?1 ORDER BY state = 'done', start, cid LIMIT ?2").bind(now + CUP.CHECK_MS, CUP.LIVE).all();
   } catch (e) {
     if (noTable(e)) return done;
     throw e;
   }
   for (const { cid } of list.results) {
     try {
-      await pushCup(env, cid, now);
+      await pushCup(env, cid, now, { tell: true });        // (only here: a player's own call needs no word in his INBOX)
       done.cups++;
     } catch (e) {
       done.failed++;
