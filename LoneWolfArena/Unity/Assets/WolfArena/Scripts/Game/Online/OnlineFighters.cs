@@ -70,9 +70,9 @@
 //                   steps (_footsteps: -12 dB heard to 40 m, at a run's pace from YOUR STATE's speed)
 //   out and back    play_death once YOUR STATE says it is out; a new round's revive()
 //   the victory     arena.gd / team_arena.gd _conclude: the match won (OnlineArenaView.VictoryCam), play_victory() once
-//   out of the way  player.gd _update_fade: hidden while the sniper's scope is up and while the camera is at its head (a
-//                   corner behind and beside it): PlayerCamera.UpdateFade's answer, the offline match's own, for the view
-//                   as this frame draws it (OnlineCamera's rig; Fade, in LateUpdate). Out, its fall is always shown
+//   out of the way  player.gd _update_fade: hidden while the sniper's scope is up, and with pixels left out of what is close to
+//                   the camera or on the crosshair's line: PlayerCamera.UpdateFade's answer (Thinning), the offline match's
+//                   own, for the view as this frame draws it (OnlineCamera's rig; Fade, in LateUpdate). Out, its fall is shown
 // never outlined (the player is nobody's enemy on its own phone); its capsule (MatchSession.Me) not drawn under it.
 // THE ORDER: after MatchSession (the client's frame, the capsules) and OnlineArenaView, before the models' own frame
 // (CharacterModel animates at order 100); Fade after the frame's view (OnlineCamera's LateUpdate, order 5). Nothing is
@@ -294,8 +294,8 @@ namespace WolfArena.Game.Online
         void LateUpdate() => Fade();
 
         /// player.gd _update_fade for the player's own model, on the view this frame draws (LateUpdate's; the tests call it):
-        /// hidden in the sniper's scope and with the camera at its head; close to the camera, or on the crosshair's line, a
-        /// chalk drawing one sees through, as offline (Player.Draw); out of the round, the fall is shown.
+        /// hidden in the sniper's scope; close to the camera, or on the crosshair's line, with pixels of it left out, as offline
+        /// (Player.Draw); out of the round, the fall is shown.
         public void Fade()
         {
             Puppet p = ownSlot >= 0 ? puppets[ownSlot] : null;
@@ -310,12 +310,12 @@ namespace WolfArena.Game.Online
             if (rig != null)
             {
                 Vector3 head = HitZone.CentreOnModel(p.Model, HitZone.HeadIndex);
-                gone = rig.UpdateFade(head, alive, rig.ShoulderIn && HitZone.CoversCrosshair(p.Model, rig.Camera.transform, head,
-                    rig.OwnChalk ? 2f * Player.COVER_GAP : Player.COVER_GAP));
+                gone = rig.UpdateFade(head, alive && rig.ShoulderIn && HitZone.CoversCrosshair(p.Model, rig.Camera.transform, head,
+                    rig.Own.OnLine > 0f ? 2f * Player.COVER_GAP : Player.COVER_GAP), p.Model);
             }
             gone &= alive;                      // (fighter.gd die: the sight is down)
-            if (!gone && p.Model is CharacterModel own)
-                own.SetChalk(rig != null && rig.OwnChalk, rig != null ? rig.OwnNear : 0f);
+            if (!gone && rig != null && p.Model is CharacterModel own)
+                own.SetThinned(rig.Own);
             if (gone == p.Hidden)
                 return;
             p.Hidden = gone;

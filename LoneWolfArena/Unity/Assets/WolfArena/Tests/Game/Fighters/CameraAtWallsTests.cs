@@ -1,4 +1,4 @@
-// Looks lane: the picture's own arm (PlayerCamera.Arm.cs) and one's own man seen through (CharacterModel.Chalk.cs), at the places
+// Looks lane: the picture's own arm (PlayerCamera.Arm.cs) and what is left out of one's own man (Thinning), at the places
 // where a player lost sight of himself: out of the door of the own yard along its right side, with the back to a wall, in the
 // corner of a hall, in the open container and out of it, and firing beside a crate. Each is walked on the map's own colliders,
 // picture by picture; the camera that hung at the end of the aim's arm (HitLength: the Godot game's, unchanged for the shots) is
@@ -9,6 +9,8 @@ using System.Globalization;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Motion;
 using WolfArena.Game.World;
 using Object = UnityEngine.Object;
 
@@ -58,12 +60,14 @@ namespace WolfArena.Game.Tests
             public float Between;          // the longest a wall stood between him and the camera (s)
             public int BetweenStill;       // ... and the pictures of it while he stood still
             public float Gone;             // how long he was not drawn (s)
-            public float Head;             // the most of the picture's height his whole head took
+            public float Head;             // the most of the picture's height his head took while he stood still, by its pixels
+            public float Full;             // the longest it took more than 0.18 of it (s)
+            public float Jump;             // the most that came or went of a part of him in one picture (0..1)
             public float Nearest;
-            float last, between;
+            float last, between, full;
             bool any;
 
-            public void Picture(float arm, bool wall, bool still, bool gone, bool whole, float d, float dt)
+            public void Picture(float arm, bool wall, bool still, bool gone, float share, float d, float dt)
             {
                 if (any)
                 {
@@ -78,14 +82,18 @@ namespace WolfArena.Game.Tests
                     BetweenStill++;
                 if (gone)
                     Gone += dt;
-                else if (whole)
-                    Head = Mathf.Max(Head, 0.26f / (2f * d * Mathf.Tan((float)PlayerCamera.HipFov * 0.5f * Mathf.Deg2Rad)));
+                float head = share * 0.26f / (2f * d * Mathf.Tan((float)PlayerCamera.HipFov * 0.5f * Mathf.Deg2Rad));
+                if (still)
+                    Head = Mathf.Max(Head, head);
+                full = head > 0.18f ? full + dt : 0f;
+                Full = Mathf.Max(Full, full);
                 Nearest = any ? Mathf.Min(Nearest <= 0f ? d : Nearest, d) : d;
             }
 
             public override string ToString() => string.Format(CultureInfo.InvariantCulture,
                 "in {0:0.00} m, out {1:0.00} m a picture; a wall between {2:0} ms ({3} pictures standing still); gone {4:0} ms; "
-                + "whole head {5:0} % of the height; nearest {6:0.00} m", In, Out, Between * 1000f, BetweenStill, Gone * 1000f, Head * 100f, Nearest);
+                + "head {5:0} % of the height, over 18 % for {7:0} ms; most in one picture {8:0} %; nearest {6:0.00} m", In, Out, Between * 1000f,
+                BetweenStill, Gone * 1000f, Head * 100f, Nearest, Full * 1000f, Jump * 100f);
         }
 
         GameObject scene;
@@ -112,6 +120,10 @@ namespace WolfArena.Game.Tests
         [TearDown]
         public void CleanUp()
         {
+            foreach (CharacterModel m in men)
+                if (m != null)
+                    m.ReleaseGraph();
+            men.Clear();
             foreach (GameObject go in made)
                 if (go != null)
                     Object.DestroyImmediate(go);
@@ -185,8 +197,8 @@ namespace WolfArena.Game.Tests
                 float stood = 0f;
                 Vector3 was = Vector3.zero;
                 float yawWas = 0f;
-                int turns = 0;                     // from whole to chalk and back
-                bool chalk = false;
+                CharacterModel man = Man();
+                var parts = new float[FighterRules.HITBOX_DEFS.Count];
                 for (int i = 0; i * dt <= way[way.Length - 1][0] + 1e-4f; i++)
                 {
                     float[] at = At(way, i * dt);
@@ -198,29 +210,56 @@ namespace WolfArena.Game.Tests
                     bool still = stood > 0.15f;
                     Vector3 head = HeadOf(feet);
                     float d = Vector3.Distance(rig.Camera.transform.position, head);
-                    bool gone = rig.UpdateFade(head, true);
-                    if (rig.OwnChalk != chalk)
-                        turns++;
-                    chalk = rig.OwnChalk;
-                    after.Picture(rig.DrawnLength, Between(rig, rig.DrawnLength), still, gone, !gone && !chalk, d, dt);
-                    Assert.That(gone, Is.False.Or.EqualTo(d < PlayerCamera.HEAD_CLEAR + 0.05f), name);
+                    man.transform.SetPositionAndRotation(feet, Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)Yaw(at[3])), 0f));
+                    Assert.That(rig.UpdateFade(head, rig.ShoulderIn && HitZone.CoversCrosshair(man, rig.Camera.transform, head,
+                        rig.Own.OnLine > 0f ? 2f * Player.COVER_GAP : Player.COVER_GAP), man), Is.False, name + ": never gone");
+                    after.Jump = Mathf.Max(after.Jump, Parts(rig, man, parts, i > 0));
+                    after.Picture(rig.DrawnLength, Between(rig, rig.DrawnLength), still, false, rig.Own.Share(Mathf.Max(d - 0.13f, 0f)), d, dt);
                     // the camera as it hung before: at the end of the aim's arm
                     float dBefore = Vector3.Distance(EndOfTheAimsArm(rig), head);
                     goneBefore = dBefore < (goneBefore ? 0.5f : 0.45f);
-                    before.Picture(rig.HitLength, Between(rig, rig.HitLength), still, goneBefore, true, dBefore, dt);
+                    before.Picture(rig.HitLength, Between(rig, rig.HitLength), still, goneBefore, goneBefore ? 0f : 1f, dBefore, dt);
                 }
                 string what = name + ", " + pictures + " pictures a second" + (online ? ", online" : "");
-                TestContext.WriteLine(what + "\n  BEFORE " + before + "\n  AFTER  " + after + "; to chalk and back " + turns);
+                TestContext.WriteLine(what + "\n  BEFORE " + before + "\n  AFTER  " + after);
                 // the whole arm is in within ARM_IN_S (0.07 s), out in a soft swing: at 30 pictures half of it in one at most
                 Assert.That(after.In, Is.LessThan(PlayerCamera.CAM_DIST * dt / PlayerCamera.ARM_IN_S + 0.01f), what + ": in");
                 Assert.That(after.Out, Is.LessThan(pictures == 30 ? 1.1f : 0.45f), what + ": out");
                 Assert.That(after.Between, Is.LessThan(2f / 30f + 0.001f), what + ": a wall between for more than two pictures of 1/30 s");
                 Assert.That(after.BetweenStill, Is.Zero, what + ": a wall between, standing still");
-                Assert.That(after.Gone, Is.LessThanOrEqualTo(before.Gone), what + ": gone");
-                Assert.That(after.Gone, Is.LessThan(0.07f), what + ": gone");
-                Assert.That(after.Head, Is.LessThan(0.18f), what + ": his whole head in the picture");
-                Assert.That(turns, Is.LessThanOrEqualTo(7), what + ": no flicker");
+                Assert.That(after.Head, Is.LessThan(0.18f), what + ": his head in the picture");
+                Assert.That(after.Full, Is.LessThan(0.18f), what + ": his head before it is thinned");
+                Assert.That(after.Jump, Is.LessThan(0.2f), what + ": nothing of him comes or goes within a picture");
             }
+        }
+
+        // one's own man, who goes where the walk says
+        CharacterModel Man()
+        {
+            var go = new GameObject("CameraAtWallsTests man");
+            made.Add(go);
+            CharacterModel m = CharacterModel.Create(go.transform, "default");
+            men.Add(m);
+            m.EquipWeapon("weapon_ar");
+            return m;
+        }
+
+        readonly List<CharacterModel> men = new List<CharacterModel>();
+
+        // how many pixels of each part of him are drawn now; the most that one of them changed since the picture before
+        static float Parts(PlayerCamera rig, CharacterModel man, float[] parts, bool any)
+        {
+            Transform cam = rig.Camera.transform;
+            float most = 0f;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                Vector3 to = HitZone.CentreOnModel(man, i) - cam.position;
+                float share = rig.Own.Share(to.magnitude, Vector3.Cross(to, cam.forward).magnitude);
+                if (any)
+                    most = Mathf.Max(most, Mathf.Abs(share - parts[i]));
+                parts[i] = share;
+            }
+            return most;
         }
 
         // a box standing on the ground (Unity's places)
@@ -271,6 +310,43 @@ namespace WolfArena.Game.Tests
             // a wall 3 m long is a wall
             Box(new Vector3(4.5f, 1.5f, -1.2f), new Vector3(3f, 3f, 0.2f));
             Assert.That(ShortestArmPast(online, 0f, 6f, 5.6f), Is.LessThan(1.2f), "a wall");
+        }
+
+        // A crate or a barrel behind him is lower than the camera: it hides his legs, and the camera stays where it is, while he runs
+        // at it backwards and while he stands with his back to it. `up`: the pitch he looks along.
+        [TestCase(1.2f, PlayerCamera.CAM_HEIGHT, 0.0)]
+        [TestCase(1.2f, PlayerCamera.CAM_HEIGHT, 6.0)]
+        [TestCase(1.2f, PlayerCamera.CAM_HEIGHT, -10.0)]
+        [TestCase(0.9f, PlayerCamera.CAM_HEIGHT, 13.0)]
+        [TestCase(1.2f, FighterMotion.CROUCH_EYE + 0.02, 0.0)]
+        [TestCase(1.2f, FighterMotion.CROUCH_EYE + 0.02, -8.0)]
+        [TestCase(0.9f, FighterMotion.CROUCH_EYE + 0.02, 5.0)]
+        public void LowCoverBehindHimLeavesTheCameraWhereItIs(float high, double eyes, double up)
+        {
+            scene.SetActive(false);
+            Box(new Vector3(0.3f, high * 0.5f, -3.6f), new Vector3(1.2f, high, 1.2f));     // (its front is at z = -3)
+            const float dt = 1f / 60f;
+            foreach (bool online in new[] { false, true })
+            {
+                PlayerCamera rig = NewRig(online);
+                for (int i = -60; i < 110; i++)    // (the first second: the rig comes to his eyes)
+                {
+                    var feet = new Vector3(0f, 0f, Mathf.Clamp(2.5f - 4.6f * dt * i, -2.55f, 2.5f));
+                    if (!online && rig.NeedsSweep(0.0, up * Mathf.Deg2Rad))
+                    {
+                        rig.SyncAim(0.0, up * Mathf.Deg2Rad);
+                        rig.ProcessSpring();
+                    }
+                    rig.Follow(feet, eyes, 0.0, up * Mathf.Deg2Rad, false, false, dt);
+                    if (online)
+                        rig.SweepNow();
+                    if (i < 0)
+                        continue;
+                    Assert.That(rig.DrawnLength, Is.EqualTo(PlayerCamera.CAM_DIST).Within(0.02f), (online ? "online, " : "") + "at " + feet.z);
+                    Assert.That(rig.UpdateFade(feet + Vector3.up * ((float)eyes + 0.06f), rig.ShoulderIn), Is.False);
+                    Assert.That(rig.Own.On, Is.False, "whole, in his own colours");
+                }
+            }
         }
 
         [Test]
@@ -336,43 +412,43 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
-        public void TheNearerTheCameraTheFainterHeIs()
+        public void TheNearerTheCameraTheFewerOfHisPixels()
         {
             PlayerCamera rig = NewRig(false);
             Transform cam = rig.Camera.transform;
             var head = new Vector3(2f, 1.6f, -3f);
-            bool Gone(float d, bool own = true, bool covers = false)
+            // (another place altogether each time: he is as he should be there at once)
+            float Head(float d, bool covers = false)
             {
+                rig.Follow(new Vector3(d * 50f, 0f, 0f), PlayerCamera.CAM_HEIGHT, 0.0, 0.0, false, false, 1f / 60f);
                 cam.position = head + new Vector3(0f, 0f, -d);
-                return rig.UpdateFade(head, own, covers);
+                Assert.That(rig.UpdateFade(head, covers), Is.False, "never gone, at " + d);
+                return rig.Own.Share(d - 0.13f);
             }
-            Assert.That(Gone(3.2f), Is.False);
-            Assert.That(rig.OwnChalk, Is.False, "far enough: whole");
-            Assert.That(Gone(1.35f), Is.False);
-            Assert.That(rig.OwnChalk, Is.False, "on the way in: whole down to CHALK_FROM");
-            Gone(1.29f);
-            Assert.That(rig.OwnChalk, Is.True, "near: one looks through him");
-            float near = rig.OwnNear;
-            Gone(1.39f);
-            Assert.That(rig.OwnChalk, Is.True, "still, until CHALK_TO");
-            Gone(1.41f);
-            Assert.That(rig.OwnChalk, Is.False);
-            for (float d = 1.2f; d > 0.4f; d -= 0.1f)
+            Assert.That(Head(3.2f), Is.EqualTo(1f));
+            Assert.That(rig.Own.On, Is.False, "far enough: his own materials");
+            Assert.That(Head(1.35f), Is.EqualTo(1f), "whole down to a step away");
+            float last = 1f;
+            for (float d = 1.25f; d > 0.5f; d -= 0.1f)
             {
-                Assert.That(Gone(d), Is.False);
-                Assert.That(rig.OwnNear, Is.GreaterThan(near), "the nearer, the fainter, at " + d);
-                near = rig.OwnNear;
+                float now = Head(d);
+                Assert.That(now, Is.LessThanOrEqualTo(last).And.GreaterThanOrEqualTo(Thinning.LEAST - 1e-4f), "at " + d);
+                last = now;
             }
-            Assert.That(Gone(0.34f), Is.True, "the camera in his head: not at all");
-            Assert.That(rig.OwnChalk, Is.False);
-            // on the crosshair's line he is seen through at any distance; not while one watches another, nor in the scope
-            Gone(3.2f, true, true);
-            Assert.That(rig.OwnChalk, Is.True);
-            Gone(1f, false, true);
-            Assert.That(rig.OwnChalk, Is.False, "out of the round: the fall is shown whole");
+            Assert.That(last, Is.EqualTo(Thinning.LEAST).Within(1e-3f));
+            Assert.That(Head(0.15f), Is.LessThan(0.05f), "the lens in his head: no view from inside it");
+            Assert.That(rig.Own.Share(0.9f), Is.GreaterThan(0.6f), "... but his hands and his gun before it");
+            // on the crosshair's line he is thinned there at any distance; not when he is out of the round
+            Head(3.2f, true);
+            Assert.That(rig.Own.On, Is.True);
+            Assert.That(rig.Own.Share(3.1f, 0.05f), Is.EqualTo(Thinning.LEAST).Within(1e-3f));
+            Assert.That(rig.Own.Share(3.1f, 0.4f), Is.EqualTo(1f));
+            Head(3.2f);                            // (he stands where he stood: no cut any more)
             rig.Scoped = true;
-            Assert.That(Gone(1f), Is.True);
-            Assert.That(rig.OwnChalk, Is.False);
+            Assert.That(rig.UpdateFade(head), Is.True, "in the scope: not at all");
+            rig.Scoped = false;
+            Assert.That(rig.UpdateFade(head), Is.False);
+            Assert.That(rig.Own.Share(3.1f), Is.LessThan(0.7f), "out of it: he comes in softly");
         }
 
         [Test]
@@ -396,6 +472,7 @@ namespace WolfArena.Game.Tests
             const float dt = 1f / 60f;
             float[][] way = PLACES[0].Way;
             PlayerCamera rig = NewRig(online);
+            CharacterModel man = Man();
             void Walk()
             {
                 float t = 0f;
@@ -407,7 +484,9 @@ namespace WolfArena.Game.Tests
                     float s = Mathf.Clamp01((t - way[k - 1][0]) / (way[k][0] - way[k - 1][0]));
                     var feet = new Vector3(Mathf.Lerp(way[k - 1][1], way[k][1], s), 0f, -Mathf.Lerp(way[k - 1][2], way[k][2], s));
                     Picture(rig, feet, Yaw(Mathf.Lerp(way[k - 1][3], way[k][3], s)), 0.0, false, dt);
-                    rig.UpdateFade(HeadOf(feet), true, rig.ShoulderIn);
+                    man.transform.position = feet;
+                    rig.UpdateFade(HeadOf(feet), rig.ShoulderIn, man);
+                    man.SetThinned(rig.Own);
                 }
             }
             QuietFrame.AllocatesNothing(Walk, "a walk along the walls");

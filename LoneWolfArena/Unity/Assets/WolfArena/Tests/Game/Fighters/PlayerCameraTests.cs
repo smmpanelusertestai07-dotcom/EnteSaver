@@ -14,7 +14,7 @@ namespace WolfArena.Game.Tests
     /// camera's near and far; the poses with nothing near the camera (its place, forward and up after 2.5 s still, so
     /// the rig's lerps have settled), standing, crouching, prone, the pitch clamped at both ends and aiming down the
     /// sight (ADS_DIST, ADS_PIVOT, the gun's ads_fov); the spring arm's stop on the floor at cast_motion's step
-    /// (SafeFraction); the own model hidden with the camera at the head (HEAD_CLEAR); the physics tick turning the
+    /// (SafeFraction); the own model hidden in the scope alone (Thinning says the rest); the physics tick turning the
     /// spring arm to the aim of that moment before it sweeps (player.gd _sync_aim_rig), and the player's frame sweeping
     /// it once more when no sweep went along the view it draws (a frame without a tick, a turn after the tick). The
     /// pull-in against walls and the floor in the engine's own frame loop: WolfArena.App.Tests ArenaCameraTests.
@@ -62,8 +62,7 @@ namespace WolfArena.Game.Tests
             Assert.That(PlayerCamera.CAM_DIST, Is.EqualTo(Golden.F(c["CAM_DIST"])));
             Assert.That(PlayerCamera.CAM_RADIUS, Is.EqualTo(Golden.F(c["CAM_RADIUS"])));
             // (nearer than Godot's 0.45: down to there he is a drawing one looks through, CameraAtWallsTests)
-            Assert.That(Golden.F(c["HEAD_CLEAR"]), Is.EqualTo(0.45f));
-            Assert.That(PlayerCamera.HEAD_CLEAR, Is.EqualTo(0.35f));
+            Assert.That(Golden.F(c["HEAD_CLEAR"]), Is.EqualTo(0.45f), "(ours: Thinning, never gone but for what is at the lens)");
             Assert.That(PlayerCamera.ADS_DIST, Is.EqualTo(Golden.F(c["ADS_DIST"])));
             Assert.That(PlayerCamera.FOV_HIP_OLD, Is.EqualTo(Golden.F(c["FOV_HIP"])));
             Assert.That(PlayerCamera.PITCH_MIN, Is.EqualTo(Golden.F(c["PITCH_MIN"])));
@@ -179,26 +178,19 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
-        public void TheOwnModelHidesWithTheCameraAtTheHead()
+        public void TheOwnModelIsHiddenInTheScopeAlone()
         {
-            // _update_fade: within HEAD_CLEAR of the head the model is hidden, and shows again 0.05 m further out
             var rig = NewRig();
             var cam = rig.Camera.transform;
             var head = new Vector3(2f, 1.6f, -3f);
-            cam.position = head + new Vector3(0f, 0f, 0.34f);
-            Assert.That(rig.UpdateFade(head, true), Is.True, "within HEAD_CLEAR: hidden");
-            Assert.That(rig.HiddenClose, Is.True);
-            cam.position = head + new Vector3(0f, 0.38f, 0f);
-            Assert.That(rig.UpdateFade(head, true), Is.True, "hidden until 0.05 m past HEAD_CLEAR");
-            cam.position = head + new Vector3(0.41f, 0f, 0f);
-            Assert.That(rig.UpdateFade(head, true), Is.False, "out again");
-            cam.position = head + new Vector3(0f, 0f, -0.38f);
-            Assert.That(rig.UpdateFade(head, true), Is.False, "shown until within HEAD_CLEAR again");
-            cam.position = head + new Vector3(0f, 0f, 0.1f);
-            Assert.That(rig.UpdateFade(head, false), Is.False, "not the own view (eliminated): the model shows");
+            foreach (float d in new[] { 0.05f, 0.34f, 0.41f, 2f })
+            {
+                cam.position = head + new Vector3(0f, 0f, d);
+                Assert.That(rig.UpdateFade(head), Is.False, d + " m from his head: what is near of him is left out, not he");
+            }
             rig.Scoped = true;
             cam.position = head + new Vector3(0f, 0f, -2f);
-            Assert.That(rig.UpdateFade(head, true), Is.True, "in the scope (first person): hidden");
+            Assert.That(rig.UpdateFade(head), Is.True, "in the scope (first person): hidden");
         }
 
         /// Through a 2x sight the picture is taken at the gun, with its first frame, and the man is not in it; the line of the aim and its
@@ -213,13 +205,13 @@ namespace WolfArena.Game.Tests
             rig.CameraRay(out Vector3 from, out Vector3 along);
             float length = rig.HitLength;
             Assert.That(rig.DrawnLength, Is.EqualTo(length).Within(1e-3f));
-            Assert.That(rig.UpdateFade(head, true), Is.False);
+            Assert.That(rig.UpdateFade(head), Is.False);
             rig.Sighted = true;
             rig.Follow(feet, 1.82, 0.7, -0.2, false, true, Dt);
             rig.CameraRay(out Vector3 from2, out Vector3 along2);
             Assert.That(rig.DrawnLength, Is.EqualTo(PlayerCamera.SCOPE_DIST).Within(1e-3f), "with the first picture");
-            Assert.That(rig.UpdateFade(head, true), Is.True, "one's own man is not in it");
-            Assert.That(rig.UpdateFade(head + Vector3.back * 5f, true), Is.True);
+            Assert.That(rig.UpdateFade(head), Is.True, "one's own man is not in it");
+            Assert.That(rig.UpdateFade(head + Vector3.back * 5f), Is.True);
             Assert.That(rig.HitLength, Is.EqualTo(length).Within(1e-3f), "the aim's arm");
             Assert.That(Vector3.Distance(from2, from), Is.LessThan(1e-3f), "the line of a shot begins where it began");
             Assert.That(Vector3.Distance(along2, along), Is.LessThan(1e-5f));

@@ -1821,7 +1821,7 @@ namespace WolfArena.Game.Online.Tests
         static List<string> Seen(FakeModel m) => m.Calls.FindAll(c => c.StartsWith("Visible", StringComparison.Ordinal));
 
         [Test]
-        public void ThePlayersOwnModelHidesWithTheCameraAtItsHead()
+        public void ThePlayersOwnModelStaysWithTheCameraAtItsHead()
         {
             DuoFighting();
             Frame();
@@ -1834,17 +1834,11 @@ namespace WolfArena.Game.Online.Tests
                 cam.position = head + new Vector3(0.6f, 0f, -0.8f) * m;
                 fighters.Fade();
             }
-            Assert.That(PlayerCamera.HEAD_CLEAR, Is.EqualTo(0.35f));
-            At(0.36f);
-            Assert.That(Seen(own), Is.Empty, "0.36 m from the head: shown");
-            At(0.34f);
-            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }), "_update_fade: no view from inside the head");
-            At(0.39f);
-            Assert.That(Seen(own).Count, Is.EqualTo(1), "5 cm more to come back: no flicker at the edge");
-            At(0.41f);
-            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0", "Visible 1" }));
-            At(0.36f);
-            Assert.That(Seen(own).Count, Is.EqualTo(2), "shown still");
+            foreach (float m in new[] { 0.36f, 0.34f, 0.1f, 0.41f, 2f })
+            {
+                At(m);
+                Assert.That(Seen(own), Is.Empty, m + " m from the head: what is near is left out, not he");
+            }
         }
 
         [Test]
@@ -1867,19 +1861,22 @@ namespace WolfArena.Game.Online.Tests
             Wall(new Vector3(1.4f, 1.5f, 0f), new Vector3(2f, 6f, 20f));
             Frame();
             Assert.That(Vector3.Distance(eye.ViewCamera.transform.position, own.Bones["head"]), Is.LessThan(0.45f));
-            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }), "_update_fade: a wall behind and beside it");
+            Assert.That(Seen(own), Is.Empty, "a wall behind and beside it: he is there");
+            Assert.That(eye.Rig.Own.On, Is.True, "... with pixels left out");
+            Assert.That(eye.Rig.Own.Share(0.1f), Is.LessThan(Thinning.LEAST), "no view from inside the head");
             // out of the round there: the fall is shown
             own.Calls.Clear();
             me.Flags = MeFlags.OnFloor;
             Frame();
             Assert.That(own.Calls, Has.Member("PlayDeath"));
-            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 1" }), "dead: the camera is on the fall");
+            Assert.That(Seen(own), Is.Empty, "dead: the camera is on the fall");
             // the next round, still in that corner: at the head again
             own.Calls.Clear();
             me.Flags = MeFlags.Alive | MeFlags.OnFloor;
             Round(MatchPhase.Prep, 2, 7200, 7800);
             Frame();
-            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }));
+            Assert.That(Seen(own), Is.Empty);
+            Assert.That(eye.Rig.Own.On, Is.True);
         }
 
         [Test]
@@ -1921,7 +1918,7 @@ namespace WolfArena.Game.Online.Tests
             Vector3.Distance(eye.ViewCamera.transform.position, m.Bones["head"] + m.Up * OnlineFighterView.HEAD_LIFT);
 
         [Test]
-        public void InEveryStanceTheOwnModelHidesInACornerAndIsBackInTheOpen([Values(0, 1, 2)] int stance)
+        public void InEveryStanceTheOwnModelIsThinnedInACornerAndWholeInTheOpen([Values(0, 1, 2)] int stance)
         {
             DuoFighting();
             AnEye();
@@ -1938,20 +1935,23 @@ namespace WolfArena.Game.Online.Tests
                 Corner(fighters.PlaceOf(0).position);
                 Frame();
                 Frame();
-                Assert.That(FromHead(own), Is.LessThan(PlayerCamera.HEAD_CLEAR));
-                Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }));
-                // the scope up and down there: hidden all along
+                Assert.That(FromHead(own), Is.LessThan(0.45f));
+                Assert.That(Seen(own), Is.Empty);
+                Assert.That(eye.Rig.Own.Share(0.1f), Is.LessThan(Thinning.LEAST), "what is at the lens is gone");
+                // the scope up and down there: hidden while it is up
                 arena.Controls.ToggleAds();
                 Assert.That(arena.Controls.IsScoped(), Is.True);
                 Frame();
+                Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }));
                 arena.Controls.ToggleAds();
                 Frame();
-                Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }), "the camera is at the head still");
+                Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0", "Visible 1" }), "down: he is there again");
                 NoWalls();
                 for (int i = 0; i < 20; i++)
                     Frame();
                 Assert.That(FromHead(own), Is.GreaterThan(2f), "the arm is out again");
-                Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0", "Visible 1" }));
+                Assert.That(eye.Rig.Own.On, Is.False, "whole");
+                Assert.That(Seen(own).Count, Is.EqualTo(2));
             }
         }
 
@@ -2000,8 +2000,8 @@ namespace WolfArena.Game.Online.Tests
                 fighters.Fade();
             }
             Assert.That(arena.Spectated(), Is.SameAs(arena.FighterAt(1)));
-            Assert.That(FromHead(mate), Is.LessThan(PlayerCamera.HEAD_CLEAR), "the walls hold the camera at its head");
-            Assert.That(Seen(mate), Is.Empty, "player.gd _update_fade: only the own model hides");
+            Assert.That(FromHead(mate), Is.LessThan(0.45f), "the walls hold the camera at its head");
+            Assert.That(Seen(mate), Is.Empty, "he is there");
             Assert.That(Seen(own), Is.Empty, "the own fall is drawn too");
         }
 
@@ -2041,26 +2041,31 @@ namespace WolfArena.Game.Online.Tests
             for (int i = 0; i < 40; i++)
                 Frame();
             Assert.That(Drawn(own), Is.EqualTo(whole), "all of it again");
-            // a wall behind, a step away: he is a drawing one looks through; whole again in the open
-            Assert.That(own.IsChalk, Is.False);
+            // a wall behind, a step away: pixels of him are left out; whole again in the open
+            Assert.That(own.IsThinned, Is.False);
             Wall(fighters.PlaceOf(0).position + new Vector3(0f, 1.5f, -1.6f), new Vector3(20f, 6f, 2f));
             Frame();
             Frame();
-            Assert.That(own.IsChalk, Is.True, "the camera close behind him");
+            Assert.That(own.IsThinned, Is.True, "the camera close behind him");
             Assert.That(Drawn(own), Is.EqualTo(whole), "all of him is drawn so");
             NoWalls();
             for (int i = 0; i < 20; i++)
                 Frame();
-            Assert.That(own.IsChalk, Is.False);
+            Assert.That(own.IsThinned, Is.False);
             Corner(fighters.PlaceOf(0).position);
             Frame();
             Frame();
             Assert.That(Vector3.Distance(eye.ViewCamera.transform.position, WolfArena.Game.HitZone.CentreOnModel(own, 0)),
-                Is.LessThan(PlayerCamera.HEAD_CLEAR));
-            Assert.That(Drawn(own), Is.EqualTo(0), "the camera at its head");
+                Is.LessThan(0.45f));
+            Assert.That(Drawn(own), Is.EqualTo(whole), "the camera at its head: he is there");
+            Assert.That(own.IsThinned, Is.True);
             me.Heal = 2000;
             Frame();
-            Assert.That(Drawn(own), Is.EqualTo(0), "nor a med kit in its hand");
+            Frame();
+            Assert.That(Drawn(own), Is.GreaterThanOrEqualTo(2), "with the med kit in its hand");
+            foreach (Renderer r in own.GetComponentsInChildren<Renderer>(false))
+                if (r.enabled)
+                    Assert.That(r.sharedMaterial.shader.name, Is.EqualTo("WolfArena/Thinned"), r.name);
         }
 
         // ------------------------------------------------------------------ the hit boxes
