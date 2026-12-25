@@ -26,8 +26,8 @@ namespace WolfArena.Game
         public bool Following => following;
 
         /// <summary>
-        /// _team_errand(delta, may_follow): with no enemy in sight or shooting for REVIVE_QUIET_S, a knocked teammate
-        /// within REVIVE_SEEK_M that nobody else revives: walked to, then revived (the team arena's start_revive) from
+        /// _team_errand(delta, may_follow): a knocked player whom it is to help up comes first (HelpUp; the game's own). Then,
+        /// with no enemy in sight or shooting for REVIVE_QUIET_S, a knocked bot of its team within REVIVE_SEEK_M that nobody else revives: walked to, then revived (the team arena's start_revive) from
         /// within REVIVE_RANGE - 0.3 m on the floor and REVIVE_RANGE in 3-D (bot.gd b5f1a20c, lane sp-body:
         /// FighterBodies.NearEnoughToRevive; a mate lying up a slope holds the bot off with its legs farther than that in
         /// 3-D); else (`mayFollow`, and it does not go its own way as a round starts: OwnWay) its first human teammate up kept near: past
@@ -36,6 +36,12 @@ namespace WolfArena.Game
         /// </summary>
         public bool RunTeamErrand(double delta, bool mayFollow)
         {
+            FighterBase he = HelpsNow();
+            if (he != null)
+            {
+                HelpUp(he, delta);
+                return true;
+            }
             if (Now() - LastSeenTime > BotRules.REVIVE_QUIET_S && Now() - LastAttackedTime > BotRules.REVIVE_QUIET_S)
             {
                 FighterBase down = null;
@@ -43,7 +49,7 @@ namespace WolfArena.Game
                 for (int i = 0; i < Allies.Count; i++)
                 {
                     FighterBase a = Allies[i];
-                    if (a == null || !a.IsAlive || !KnockedOf(a))
+                    if (a == null || a is Player || !a.IsAlive || !KnockedOf(a))
                         continue;
                     FighterBase by = TeamArena != null ? TeamArena.RevivedBy(a) : null;
                     if (by != null && by != this)
@@ -103,6 +109,72 @@ namespace WolfArena.Game
             }
             following = false;
             return false;
+        }
+
+        // --- a knocked player (the game's own: BotRules.HUMAN_QUIET_S and what follows it) ---------------------------------
+
+        double helpWallAt = double.NegativeInfinity;    // when it last thought of a wall beside him
+
+        /// <summary>It could help a knocked player of its team up now: up itself, with nothing else in its hands, and nobody in its sight or
+        /// at its throat for HUMAN_QUIET_S.</summary>
+        public bool CanHelp => motion.Alive && !motion.Knocked && !motion.Frozen && !motion.Reviving && !motion.Healing && !Throwing
+            && (State == BotRules.S.SEARCH || State == BotRules.S.CHASE)
+            && Now() - LastSeenTime > BotRules.HUMAN_QUIET_S && Now() - LastAttackedTime > BotRules.HUMAN_QUIET_S;
+
+        /// <summary>The knocked player whom it is to help up, it and nobody else (IBotTeam.HelperOf); null: none.</summary>
+        public FighterBase HelpsNow()
+        {
+            if (TeamArena == null || (State != BotRules.S.SEARCH && State != BotRules.S.CHASE))
+                return null;
+            for (int i = 0; i < Allies.Count; i++)
+            {
+                FighterBase a = Allies[i];
+                if (a is Player && a != null && a.IsAlive && KnockedOf(a) && TeamArena.HelperOf(a) == this)
+                    return a;
+            }
+            return null;
+        }
+
+        // One tick of it: to him; near enough it may set up a wall toward the enemy it knows of, then it kneels down to him.
+        void HelpUp(FighterBase down, double delta)
+        {
+            GVec3 at = Pos(down);
+            if (!FighterBodies.NearEnoughToRevive(motion.Position, at))
+            {
+                MoveTo(at, delta);
+                FacePoint(at + GVec3.UP * 1.2f, delta, 0.6);
+                return;
+            }
+            motion.MoveDir = GVec2.ZERO;
+            motion.Sprinting = false;
+            if (Now() - helpWallAt > BotRules.HELP_WALL_REST_S && Shields > 0 && P.Shield > 0.0 && HasInfo
+                && Now() - LastSeenTime < BotRules.HELP_WALL_S)
+            {
+                helpWallAt = Now();
+                if (rng.Randf() < BotRules.HELP_WALL[(int)Difficulty])
+                    DeployShield(W(LastSeenPos) - transform.position, 2f);
+            }
+            FacePoint(at + GVec3.UP * 0.3f, delta, 0.8);
+            TeamArena?.StartRevive(this, down);
+        }
+
+        static readonly List<GVec3> wayThere = new List<GVec3>(32);
+
+        /// <summary>How far (m) it has to walk to `p` (Godot space): along the mesh, straight while there is none; infinite where no way
+        /// leads there.</summary>
+        public double WayTo(GVec3 p)
+        {
+            if (!NavReady)
+                return Flat(motion.Position, p);
+            wayThere.Clear();
+            QueryPath(motion.Position, p, wayThere);
+            int n = wayThere.Count;
+            if (n == 0 || Flat(wayThere[n - 1], p) > TeamRules.REVIVE_RANGE)
+                return double.PositiveInfinity;
+            double m = Flat(motion.Position, wayThere[0]);
+            for (int i = 1; i < n; i++)
+                m += wayThere[i - 1].DistanceTo(wayThere[i]);
+            return m;
         }
 
         // Where each of a team walks beside its human teammate, by its place in the team (right and behind him as he looks, m): to his

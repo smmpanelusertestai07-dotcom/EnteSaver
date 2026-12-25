@@ -35,6 +35,7 @@ namespace WolfArena.Game.Tests
             public void CancelRevive(FighterBase f) { }
             public bool Knocked(FighterBase f) => false;
             public FighterBase RevivedBy(FighterBase f) => null;
+            public FighterBase HelperOf(FighterBase down) => null;
             public int SlotOf(FighterBase f) => Slot;
         }
 

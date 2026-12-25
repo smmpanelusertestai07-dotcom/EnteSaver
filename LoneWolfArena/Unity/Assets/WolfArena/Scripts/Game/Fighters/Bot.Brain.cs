@@ -296,7 +296,7 @@ namespace WolfArena.Game
             if (TurnToThrow(delta))
                 return;
             MaybeGrenade();
-            if (LooksRound(delta))
+            if (HelpsNow() == null && LooksRound(delta))
             {
                 ArmUp();
                 LoadUp();

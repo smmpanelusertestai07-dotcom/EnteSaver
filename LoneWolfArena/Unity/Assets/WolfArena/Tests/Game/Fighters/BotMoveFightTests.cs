@@ -87,6 +87,8 @@ namespace WolfArena.Game.Tests
 
             public bool Knocked(FighterBase f) => Down.Contains(f);
             public FighterBase RevivedBy(FighterBase f) => Reviver.TryGetValue(f, out FighterBase by) ? by : null;
+            public FighterBase Helper;
+            public FighterBase HelperOf(FighterBase down) => Knocked(down) ? RevivedBy(down) ?? Helper : null;
             public int SlotOf(FighterBase f) => Slot;
         }
 
@@ -615,27 +617,34 @@ namespace WolfArena.Game.Tests
         // --- _team_errand and _crawl ------------------------------------------------------------------------------
 
         [Test]
-        public void WithNoEnemyAboutTheBotGoesToReviveAKnockedTeammate()
+        public void TheBotGoesToHelpAKnockedPlayerUp_WhenTheTeamsArenaNamesIt()
         {
+            // (who is named and when: ArenaTeamTests; a knocked bot of its team: the same place)
             Player p = arena.Player;
             Bot b = BotAhead(10f);
-            var team = new Mates(b, p);
+            var team = new Mates(b, p) { Helper = b };
             b.JoinTeam(team);
             Assert.That(b.Allies, Is.EqualTo(new List<FighterBase> { p }));
             Assert.That(b.RunTeamErrand(Dt, false), Is.False, "nobody knocked, may not follow: no errand");
+            Assert.That(b.HelpsNow(), Is.Null);
 
             team.Down.Add(p);
-            Assert.That(b.RunTeamErrand(Dt, false), Is.True, "its teammate knocked 10 m off");
+            Assert.That(b.HelpsNow(), Is.SameAs(p));
+            Assert.That(b.RunTeamErrand(Dt, false), Is.True, "the player knocked 10 m off");
             Assert.That(b.Motion.MoveDir.y, Is.GreaterThan(0.99f), "it walks there (straight ahead)");
+            Assert.That(b.Motion.Sprinting, Is.True, "at a run");
             Assert.That(team.Revives, Is.Empty, "not there yet");
 
-            b.LastSeenTime = now - 1.0;
-            Assert.That(b.RunTeamErrand(Dt, false), Is.False, "an enemy seen a second ago: not now");
-            b.LastSeenTime = -999.0;
+            team.Helper = null;
+            Assert.That(b.RunTeamErrand(Dt, false), Is.False, "another one is named, or nobody: it stays at its work");
+            team.Helper = b;
             team.Reviver[p] = p;
             Assert.That(b.RunTeamErrand(Dt, false), Is.False, "someone else revives it");
             team.Reviver.Clear();
             Assert.That(b.RunTeamErrand(Dt, false), Is.True);
+            b.State = BotRules.S.COVER;
+            Assert.That(b.HelpsNow(), Is.Null, "on its way behind a cover: it needs help itself");
+            b.State = BotRules.S.SEARCH;
 
             b = BotAhead((float)(FighterRules.REVIVE_RANGE - 0.5));
             Assert.That(b.RunTeamErrand(Dt, false), Is.True);
@@ -652,7 +661,7 @@ namespace WolfArena.Game.Tests
             // lying legs farther than REVIVE_RANGE - 0.4 in 3-D, where the bot used to press into the legs for good
             Player p = arena.Player;
             Bot b = BotAhead(10f);
-            var team = new Mates(b, p);
+            var team = new Mates(b, p) { Helper = b };
             b.JoinTeam(team);
             team.Down.Add(p);
             GVec3 at = G(p.transform.position);
@@ -698,7 +707,6 @@ namespace WolfArena.Game.Tests
 
             team.Down.Add(p);
             b = BotAhead(12f);
-            b.LastSeenTime = now - 1.0;                  // (no revive: an enemy seen a second ago)
             Assert.That(b.RunTeamErrand(Dt, true), Is.False, "a knocked teammate is not followed");
         }
 

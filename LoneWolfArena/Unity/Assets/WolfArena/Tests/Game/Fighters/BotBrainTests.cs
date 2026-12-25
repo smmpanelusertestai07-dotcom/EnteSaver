@@ -57,6 +57,7 @@ namespace WolfArena.Game.Tests
             public void CancelRevive(FighterBase f) => Cancels++;
             public bool Knocked(FighterBase f) => Down.Contains(f);
             public FighterBase RevivedBy(FighterBase f) => null;
+            public FighterBase HelperOf(FighterBase down) => null;
             public int SlotOf(FighterBase f) => 0;
         }
 
