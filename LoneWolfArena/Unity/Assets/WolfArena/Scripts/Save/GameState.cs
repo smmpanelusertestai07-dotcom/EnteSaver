@@ -488,6 +488,15 @@ namespace WolfArena.Save
             set => Settings["practice"] = value;
         }
 
+        /// The gun the next training starts with in hand (the page GUNS' TRY IT), "" for the gun pick as ever: the match takes
+        /// it once, and no file has it.
+        public string TryGun
+        {
+            get => tryGun;
+            set => tryGun = value ?? "";
+        }
+        string tryGun = "";
+
         /// LONE WOLF's team type DUEL (with team_size 1, START plays the 1 vs 1 against the friend in the group), kept
         /// as the setting "duel" (missing in older saves: SOLO).
         public bool Duel
