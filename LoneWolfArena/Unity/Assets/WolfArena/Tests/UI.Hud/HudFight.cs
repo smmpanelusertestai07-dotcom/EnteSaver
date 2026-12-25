@@ -295,9 +295,9 @@ namespace WolfArena.UI.Hud.Tests
             if (At(0.3))
                 h.OpenWeaponPick(HudKit.PICKABLE, "ar", 3f, id => p.Kit[0] = id, new Dictionary<string, int> { ["sg"] = 1 });
             if (In(0.9, 1.5))
-                Tap(s, h.Panels.CardRect(1).center, 1.0);
+                Tap(s, h.Panels.CardRect(h.Panels.CardOf("smg")).center, 1.0);
             if (In(1.4, 2.0))
-                Tap(s, h.Panels.CardRect(5).center, 1.5);
+                Tap(s, h.Panels.CardRect(h.Panels.CardOf("sniper")).center, 1.5);
             p.Picking = T < 2.5;
             if (At(2.5))
                 h.CloseWeaponPick();
