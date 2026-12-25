@@ -1464,6 +1464,12 @@ files = server/** tools/**
 what = (?<![A-Za-z0-9])\.lonewolf\b|(?<=:-)wolf-world(?=\})
 why = a folder on our own machines, and the test world's names in our own account
 
+[our own machine's tag at the cloud company]
+do = KEEP
+files = server/house/**
+what = (?<![A-Za-z0-9-])wolf-house(?![A-Za-z0-9-])
+why = the tag by which aws.sh finds what it made in our own account, and nothing else; a machine made before the new name must be found after it
+
 [scripts: a folder in a path]
 do = KEEP
 files = tools/**

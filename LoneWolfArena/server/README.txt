@@ -1243,9 +1243,10 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
   accounts of any age count towards ANY_ACCOUNTS.
   NO SECRET IN A WRANGLER.TOML (E3): test/wrangler_secrets.test.mjs reads every Worker's wrangler.toml
   and fails when a [vars] table holds anything but the plain switches and addresses (TEST_MODE,
-  MAX_ACCOUNTS, WITHDRAW_AUTO_RETURN, CREDIT_ON_RETURN, MATCH_CF_URL, MATCH_NODE_URL, DUEL_GUN), when
-  any secret's name has a value there, or when a value looks like a key or a token. Its list of secrets
-  is checked against the names the Workers' code reads. Checked 18 Dec: no wrangler.toml holds one.
+  MAX_ACCOUNTS, WITHDRAW_AUTO_RETURN, CREDIT_ON_RETURN, MATCH_CF_URL, MATCH_NODE_URL, DUEL_GUN,
+  MATCH_MAPS), when any secret's name has a value there, or when a value looks like a key or a token. Its
+  list of secrets is checked against the names the Workers' code reads. Checked 18 Dec: no wrangler.toml
+  holds one.
 
   DEPLOY
     wa-match has its own list, for the owner's yes: DEPLOY_MATCH_CF.txt (the plan and its limits, the
@@ -1257,6 +1258,8 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
     WHO SAYS THE GUN of a quick 1 v 1: DUEL_GUN, pick (one of its two players; also without it) or deal
     (the server), no secret: in the [vars] of match/wrangler.toml and in the Node host's environment,
     the same word on both.
+    WHICH HALLS A CUSTOM ROOM MAY PLAY: MATCH_MAPS, the numbers of the maps, no secret, at the same two
+    places; without it the first hall alone.
 
 LIMITS TO KEEP IN MIND (free plan)
   - The plan's Worker requests of a day are for the whole game (Cloudflare's dashboard shows how many
