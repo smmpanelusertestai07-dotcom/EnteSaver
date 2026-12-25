@@ -125,6 +125,10 @@ ON THE PHONE (Unity/Assets/WolfArena/Scripts/UI/Screens/Cups, the words in Scrip
   The page asks the server again by itself: every 30 seconds before the check-in, every 10 around it, every 6 while his cup
   runs. Without the internet it says so and tries again; a list that does not come leaves the cup that is open as it is.
   Who missed the check-in reads that, and that his entry came back, also after the start.
+  A CUP OF TEAMS: 4 VS 4 under its name, TEAMS in place of PLAYERS. MAKE A TEAM signs him up and opens TEAMS with his own at the top: its
+  code, the four, who has checked in. SEND THE CODE is the button until it has its four (the phone's share sheet, else the
+  clipboard); a friend presses I HAVE A CODE and writes its six digits at the foot of the page. HOW IT PAYS says what each of the
+  four gets. At the door it waits for all eight; who comes too late reads YOUR TEAM PLAYS WITHOUT YOU.
   QUIT MATCH in a cup's match says that the match is lost, from the moment the server counts it. When a match ends early the
   notice says THE CUP DECIDES THIS MATCH, and its OK leads to the cup's page.
   DELETE MY DATA leaves the cups that have not begun first, so their entries come back before the account goes.

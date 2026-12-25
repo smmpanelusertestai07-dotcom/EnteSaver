@@ -43,6 +43,8 @@ namespace WolfArena.Server.Tests
             Assert.That(CupsCall.Of(list, n.Late).Kind, Is.EqualTo(CupCallKind.Check), "too late there: his other cup calls");
             n.Playing = true;
             Assert.That((CupsCall.Of(list, n.Late).Head, CupsCall.Of(list, n.Late).Urgent), Is.EqualTo(("YOUR MATCH IS ON", false)));
+            n.Without = true;
+            Assert.That(CupsCall.Of(list, n.Late).Kind, Is.EqualTo(CupCallKind.Check), "his team plays without him: nothing to go back to");
         }
 
         [Test]

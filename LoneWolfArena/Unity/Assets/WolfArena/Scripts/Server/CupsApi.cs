@@ -37,9 +37,19 @@ namespace WolfArena.Server
         /// One cup's page: done(answer) with its View.
         public void FetchCup(string cid, Action<CupsAnswer> done) => Cup("GET", cid, "", null, done);
 
-        /// A step of this player in a cup (CupsRules.JOIN, LEAVE, CHECK_IN, READY, STOP). `entry`: the entry the page showed him.
-        public void CupStep(string cid, string what, int entry, Action<CupsAnswer> done) =>
-            Cup("POST", cid, "/" + what, what == CupsRules.JOIN ? new GDict { ["entry"] = (long)entry } : new GDict(), done);
+        /// A step of this player in a cup (CupsRules.JOIN, LEAVE, CHECK_IN, READY, STOP). `entry`: the entry the page showed him; `team`:
+        /// the code of the friend's team he comes to ("" none: in a cup of teams he makes one).
+        public void CupStep(string cid, string what, int entry, string team, Action<CupsAnswer> done)
+        {
+            var body = new GDict();
+            if (what == CupsRules.JOIN)
+            {
+                body["entry"] = (long)entry;
+                if (!string.IsNullOrEmpty(team))
+                    body["team"] = team;
+            }
+            Cup("POST", cid, "/" + what, body, done);
+        }
 
         void Cup(string method, string cid, string step, GDict body, Action<CupsAnswer> done)
         {
