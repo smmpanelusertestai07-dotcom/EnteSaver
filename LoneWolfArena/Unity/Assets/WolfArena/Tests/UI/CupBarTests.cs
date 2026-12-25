@@ -100,6 +100,21 @@ namespace WolfArena.UI.Tests
             Assert.That(Lists, Is.EqualTo(3), "every half minute");
         }
 
+        /// <summary>A line of the INBOX about a cup (that its check-in is open, that he won it) leads to that cup's own page.</summary>
+        [Test]
+        public void ANoteAboutACupOpensThatCup()
+        {
+            var inbox = new GameInboxLink();
+            Assert.That(NotesRules.GoOf("cup:" + FakeCupsLink.PAID, out string id), Is.EqualTo(NoteGo.Cup));
+            Assert.That(inbox.Leads(NoteGo.Cup), Is.True);
+            screen.Link.Said[""] = FakeCupsLink.Cup("paid_won");
+            inbox.Follow(screen.Lobby, NoteGo.Cup, id);
+            screen.Settle();
+            Assert.That(screen.Page.Cid, Is.EqualTo(FakeCupsLink.PAID));
+            screen.Link.On = false;
+            Assert.That(inbox.Leads(NoteGo.Cup), Is.False, "no cups on this server: the line leads nowhere");
+        }
+
         [Test]
         public void WhileNothingChangesNothingIsAllocated()
         {
