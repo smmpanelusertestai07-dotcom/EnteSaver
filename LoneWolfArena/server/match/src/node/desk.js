@@ -24,9 +24,9 @@ export class Desk {
   /**
    * procs: the machine's processes (machine.js Proc: each one a place of place.js, too); where: room
    * id -> its process; limit: MATCH_FULL_AT; count: how many processes the machine is meant to have;
-   * makeMs: how long a process has to make a room; duelGun: DUEL_GUN, open: MATCH_MAPS (host/mm.js).
+   * makeMs: how long a process has to make a room; duelGun: DUEL_GUN, open: MATCH_MAPS, bay: BAY_START (host/mm.js).
    */
-  constructor({ procs, where, limit, count, makeMs, now, log, duelGun, open }) {
+  constructor({ procs, where, limit, count, makeMs, now, log, duelGun, open, bay }) {
     Object.assign(this, { procs, where, limit, count, makeMs, log });
     this.n = 0;
     this.makes = new Map();                  // n -> a make not answered yet
@@ -39,6 +39,7 @@ export class Desk {
       back: true,
       duelGun,
       open,
+      bay,
     });
   }
 
