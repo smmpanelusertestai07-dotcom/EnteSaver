@@ -140,10 +140,10 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Encloses(new Rect(Vector2.zero, vs), r) && r.yMax <= vs.y * 0.93f, Is.True, "the pick fits the screen above the HP bar " + r);
             Assert.That(Encloses(r, sr) && sr.y > last.yMax && sr.yMax < sel.y, Is.True,
                 "the stat panel sits under the cards and above SELECT, inside the pick " + sr);
-            for (int i = 0; i < HudKit.STATS.Length; i++)
+            for (int i = 0; i <= GunFacts.BARS.Count; i++)           // (the last place is MAGAZINE's)
             {
                 Rect row = p.StatRect(i);
-                Assert.That(Encloses(Grow(sr, 0.5f), row) && row.height >= 18f && row.width >= 0.3 * u, Is.True, "stat " + i + " has its row " + row);
+                Assert.That(Encloses(Grow(sr, 0.5f), row) && row.height >= 28f && row.width >= 0.5 * u, Is.True, "bar " + i + " has its row " + row);
                 for (int j = 0; j < i; j++)
                     Assert.That(row.Overlaps(p.StatRect(j)), Is.False, "stats " + i + " and " + j + " each have their own row");
             }
@@ -204,7 +204,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(HudKit.AttachEffect("FOREGRIP", "ak"), Is.EqualTo("STEADIER LONG BURSTS"));
             Assert.That(HudKit.AttachEffect("LASER", "ar"), Is.EqualTo(""));
             var p = new HudPanels();
-            Assert.That(p.StatTexts("ar"), Is.EqualTo(new[] { "39", "56", "79", "70", "", "51", "68", "8" }), "the numbers at the bars' ends");
+            Assert.That(p.Facts("ar"), Is.SameAs(GunFacts.For("ar")), "the bars say what the page GUNS says");
             Assert.That(p.Chips("sniper"), Is.EqualTo(new[] { "ZOOM WHEN AIMING", "5 -> 7 ROUNDS" }), "the sniper's chips");
             Assert.That(p.Chips("smg"), Is.Empty, "no attachments");
         }
@@ -422,15 +422,21 @@ namespace WolfArena.UI.Hud.Tests
                 .And.Contain("MARKSMAN RIFLE"));
             Assert.That(texts, Does.Contain("2 Rounds").And.Contain("1 Round"), "the resting guns");
             Assert.That(texts, Does.Contain("Rounds").And.Contain("THE GUN YOU PICK RESTS FOR THE 4 ROUNDS AFTER").And.Contain("9"), "the strip");
-            Assert.That(texts, Does.Contain("DAMAGE").And.Contain("ARMOR PENETRATION").And.Contain("100").And.Contain("17").And.Contain("5").And.Contain("7"),
-                "the sniper's stats, its magazine 5 -> 7");
+            foreach (string question in GunFacts.BARS)
+                Assert.That(texts, Does.Contain(question), "the five questions of a fight");
+            GunFacts f = GunFacts.For("sniper");
+            for (int k = 0; k < GunFacts.BARS.Count; k++)
+                Assert.That(texts, Does.Contain(f.Value(k)), GunFacts.BARS[k] + ": the sniper's own number");
+            Assert.That(texts, Does.Contain("5").And.Contain("7"), "its magazine 5 -> 7");
+            foreach (string gone in new[] { "DAMAGE", "RATE OF FIRE", "ACCURACY", "MOVEMENT SPEED", "ARMOR PENETRATION" })
+                Assert.That(texts, Does.Not.Contain(gone), "no number without a meaning in a fight");
             Assert.That(texts, Does.Contain("SCOPE 8X").And.Contain("ZOOM WHEN AIMING").And.Contain("MAGAZINE"), "its chips");
             Assert.That(texts, Does.Contain("10"), "the countdown");
             hud.WatchWeaponPick(HudKit.PICKABLE, 10f, "Rex", null, RoundRules.PickerRows(9, false));
             Frame();
             texts = Texts(hud.Panels.DrawOn);
             Assert.That(texts, Does.Contain("REX PICKS THE GUN FOR BOTH FIGHTERS").And.Contain("THE GUN PICKED RESTS FOR THE 4 ROUNDS AFTER"));
-            Assert.That(texts, Does.Not.Contain("DAMAGE"), "no stat panel while watching");
+            Assert.That(texts, Does.Not.Contain(GunFacts.BARS[0]), "no numbers while watching");
         }
 
         // ------------------------------------------------------------------ the panels' look (Tools/ported_from/look.txt)
@@ -654,9 +660,9 @@ namespace WolfArena.UI.Hud.Tests
             for (int i = 0; i < HudKit.PICKABLE.Length; i++)
                 Assert.That(Plate(calls, hud.Panels.CardRect(i), "card " + i).a, Is.EqualTo(0.98f).Within(0.005f), "card " + i);
             var sizes = new List<int>();
-            foreach (string stat in HudKit.STATS)
+            foreach (string stat in new List<string>(GunFacts.BARS) { "MAGAZINE" })
                 sizes.Add((int)calls.Find(c => c.Op == "draw_string" && (string)c["text"] == stat && hud.Panels.StatsRect().Contains((Vector2)c["pos"]))["font_size"]);
-            Assert.That(sizes, Is.All.EqualTo(16).Or.All.EqualTo(15), "22 px on a phone 960 high: " + string.Join(", ", sizes));
+            Assert.That(sizes, Is.All.EqualTo(18), "24 px on a phone 960 high: " + string.Join(", ", sizes));
             hud.Panels.ClosePick();
             Tap(hud.ScoreRect().center);
             Assert.That(Plate(PanelCalls(), hud.Panels.BoardRect(), "the scoreboard").a, Is.EqualTo(HudDraw.PANEL_BG.a).Within(0.005f));

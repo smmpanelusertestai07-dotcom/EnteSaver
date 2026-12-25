@@ -1,9 +1,9 @@
 // HudPanels (hud lane): scripts/hud_panels.gd (main), the in-match HUD's overlay panels, drawn above everything else
 // (the minimap too):
 //  - the pre-round weapon pick: an ink plate, a header that names the rounds the pick holds
-//    for (pick_header), "| WEAPON", a 6-column grid of gun cards (silhouette, name, class; the choice outlined in
-//    light teal with a tick), the choice's stat panel (weapons.gd's eight stats in two columns, bars 0-100, the magazine
-//    as its rounds), how far it is for and its attachments as chips, a countdown and a teal SELECT. The cards stand by
+//    for (pick_header), "| WEAPON", a 6-column grid of gun cards (the gun in colour, name, class; the choice outlined in
+//    light teal with a tick), what the choice does in a fight (Unity only: GunFacts' five bars as on the page GUNS, the
+//    magazine as its rounds), how far it is for and its attachments as chips, a countdown and a teal SELECT. The cards stand by
 //    kind (SHELF: not the order of the options, which are the numbers a match is played with). It calls on_pick exactly
 //    once: SELECT confirms the choice, so does the timer. No X in a match (Unity only, Tools/ported_from/pages.txt: it
 //    did what SELECT does); against the target dummy it has one. A 1 vs 1 adds the ROUNDS strip (a disc per round: blue the
@@ -24,6 +24,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Game;
 using WolfArena.Save;
 
@@ -38,8 +39,10 @@ namespace WolfArena.UI.Hud
         };
         public const int COLS = 6;
         public const double CARD_H = 0.16;           // a gun card's height (HUD units)
-        public const double STAT_ROW = 0.03;         // one row of the stat panel: its eight stats in two columns of four
-        public const int STAT_ROWS = 4;
+        public const double STAT_ROW = 0.044;        // one row of the chosen gun's numbers: GunFacts' five bars and MAGAZINE, in two columns
+        public const int STAT_ROWS = 3;
+        /// The letters of the numbers' rows.
+        const double STAT_TEXT = 0.025;
         /// The cards from left to right, row by row (COLS each), for the eye only: the rifles and the guns that shoot fast, then
         /// the ones for close by, then the ones for far away.
         static readonly string[] SHELF =
@@ -100,11 +103,10 @@ namespace WolfArena.UI.Hud
         TextPart[] header = new TextPart[0];
         string watchLine = "", stripNote = "";
         readonly Dictionary<string, string> resting = new Dictionary<string, string>(StringComparer.Ordinal);
-        // the stat panel's, made when the choice changes (_stats_for)
+        // the chosen gun's, made when the choice changes (_stats_for)
         string statsId = "-";
-        double[] stats = new double[8];
+        GunFacts facts;
         int reach;                             // (REACH's place)
-        readonly string[] statVals = new string[8];
         TextPart[] magParts = new TextPart[0];
         readonly List<string> chipNames = new List<string>(4), chipEffects = new List<string>(4);
         // the board's, made when it opens or what they show changes, and when the rows come
@@ -448,7 +450,7 @@ namespace WolfArena.UI.Hud
         /// stats_h: the stat panel's height with the gap over it (0 while only watching: no gun is chosen here).
         public double StatsH() => !Watching ? (0.022 + STAT_ROWS * STAT_ROW) * U() : 0.0;
 
-        /// stats_rect: the chosen gun's stat panel under the cards: two columns of STAT_ROWS rows.
+        /// stats_rect: the chosen gun's numbers under the cards: two columns of STAT_ROWS rows.
         public Rect StatsRect()
         {
             double u = U();
@@ -458,15 +460,8 @@ namespace WolfArena.UI.Hud
             return new Rect((float)(r.x + 0.03 * u), (float)top, (float)(r.width - 0.06 * u), (float)(STAT_ROWS * STAT_ROW * u));
         }
 
-        /// stat_rect(i): stat `i` of STATS: its row (label, bar and number) in the stat panel.
-        public Rect StatRect(int i)
-        {
-            Rect sr = StatsRect();
-            double gap = 0.04 * U();
-            double cw = (sr.width - gap) * 0.5;
-            double rh = sr.height / (double)STAT_ROWS;
-            return new Rect((float)(sr.x + (i / STAT_ROWS) * (cw + gap)), (float)(sr.y + (i % STAT_ROWS) * rh), (float)cw, (float)rh);
-        }
+        /// The row of bar `i` of GunFacts.BARS (its question, the bar, the number); the place after the last bar is MAGAZINE's.
+        public Rect StatRect(int i) => GunBars.Row(StatsRect(), i, 2, (float)(STAT_ROW * U()));
 
         /// strip_disc(r): the centre of the ROUNDS strip's disc for round `r` (1-based).
         public Vector2 StripDisc(int r)
@@ -712,8 +707,7 @@ namespace WolfArena.UI.Hud
             string cls = CLASS_NAMES.TryGetValue(c, out string cn) ? cn : c;
             HudDraw.Text(ci, cls, r.position + new Vector2((float)(0.016 * u), (float)(0.062 * u)), Fit(ci, cls, 0.021 * u, r.width - 0.032 * u, "semi"),
                 A(Grey, a), 0, 0, "semi");
-            var gunBox = new Vector2(r.width * 0.8f, r.height * 0.42f);
-            HudDraw.Icon(ci, HudDraw.WeaponTex(def), new Vector2(r.center.x, r.y + r.height * 0.69f), gunBox, W((sel ? 0.97 : 0.62) * a));
+            GunsPage.Picture(ci, id, new Rect(r.x + r.width * 0.05f, r.y + r.height * 0.44f, r.width * 0.9f, r.height * 0.52f), (float)((sel ? 1.0 : 0.8) * a));
             if (resting.TryGetValue(id, out string rest))
                 DrawResting(ci, r, rest, a, u);
             if (sel)
@@ -778,38 +772,21 @@ namespace WolfArena.UI.Hud
             return Math.Max(9, (int)(px * Math.Min(1.0, room / Math.Max(w, 1.0))));
         }
 
-        /// _draw_details: the chosen gun's stat panel (stats_rect) and, on the footer's line left of the countdown (`at`,
-        /// `width`), how far it is for and its attachments: each stat its label, a bar on the one scale every gun shares and its
-        /// number, the MAGAZINE its rounds; then the reach in one word on its own colour and a chip per attachment with what it
-        /// does, these all at one size that fits.
+        /// _draw_details: what the chosen gun does in a fight (stats_rect: the page GUNS' five bars, GunBars, and the rounds of its
+        /// magazine) and, on the footer's line left of the countdown (`at`, `width`), how far it is for and its attachments: the
+        /// reach in one word on its own colour and a chip per attachment with what it does, these all at one size that fits.
         void DrawDetails(ICanvas2D ci, Vector2 at, double width, double a, double u)
         {
             StatsFor(pickChoice);
             Rect sr = StatsRect();
             float lineY = (float)(sr.y - 0.011 * u);
             ci.DrawLine(new Vector2(sr.x, lineY), new Vector2(sr.xMax, lineY), W(0.08 * a), 1f);
-            double labelW = 0.2 * u;
-            double numW = 0.05 * u;
-            double bh = Math.Max(0.009 * u, 3.0);
             Color grey = A(Grey, a);
-            for (int i = 0; i < HudKit.STATS.Length; i++)
-            {
-                string key = HudKit.STATS[i];
-                Rect row = StatRect(i);
-                float cy = row.center.y;
-                HudDraw.Text(ci, key, new Vector2(row.x, cy), Fit(ci, key, 0.023 * u, labelW - 0.012 * u, "semi"), grey, 0, 0, "semi");
-                double bx = row.x + labelW;
-                if (key == "MAGAZINE")
-                {
-                    HudDraw.TextParts(ci, magParts, new Vector2((float)bx, cy), (int)(0.022 * u), 0, 0, "bold", a);
-                    continue;
-                }
-                double bw = Math.Max(row.width - labelW - numW, 0.04 * u);
-                ci.DrawRect(new Rect((float)bx, (float)(cy - bh * 0.5), (float)bw, (float)bh), W(0.14 * a));
-                ci.DrawRect(new Rect((float)bx, (float)(cy - bh * 0.5), (float)(bw * GMath.Clampf(stats[i] / 100.0, 0.0, 1.0)), (float)bh),
-                    A(HudDraw.YELLOW, 0.95 * a));
-                HudDraw.Text(ci, statVals[i], new Vector2(row.xMax, cy), (int)(0.021 * u), W(0.92 * a), 2, 0, "number");
-            }
+            int fs = (int)(STAT_TEXT * u);
+            GunBars.Draw(ci, sr, facts, 2, (float)(STAT_ROW * u), fs, (float)a);
+            Rect mag = StatRect(GunFacts.BARS.Count);
+            GunBars.Plain(ci, mag, "MAGAZINE", fs, (float)a);
+            HudDraw.TextParts(ci, magParts, new Vector2(mag.xMax, mag.center.y), fs, 2, 0, "heavy", a);
             double pad = 0.014 * u;
             double gap = 0.01 * u;
             double ch = 0.044 * u;
@@ -853,16 +830,15 @@ namespace WolfArena.UI.Hud
             return Math.Max(9, (int)(fs * Math.Min(1.0, width / Math.Max(total, 1.0))));
         }
 
-        /// _stats_for: the stat panel's numbers and texts for gun `id`, made when the choice changes.
+        /// _stats_for: the numbers and texts of gun `id`, made when the choice changes.
         void StatsFor(string id)
         {
             if (id == statsId)
                 return;
             statsId = id;
-            stats = HudKit.StatBars(id);
-            reach = stats[RangeStat] < MID_FROM ? 0 : stats[RangeStat] < FAR_FROM ? 1 : 2;
-            for (int i = 0; i < HudKit.STATS.Length; i++)
-                statVals[i] = HudKit.STATS[i] == "MAGAZINE" ? "" : GV.Str(GMath.Roundi(stats[i]));
+            facts = GunFacts.For(id);
+            double range = HudKit.StatBars(id)[RangeStat];
+            reach = range < MID_FROM ? 0 : range < FAR_FROM ? 1 : 2;
             string mag = HudKit.MagazineText(id);
             int arrow = mag.IndexOf(" -> ", StringComparison.Ordinal);
             magParts = arrow < 0
@@ -878,11 +854,11 @@ namespace WolfArena.UI.Hud
             }
         }
 
-        /// The stat panel's numbers as drawn (STATS' order; "" for MAGAZINE) and the chips, for gun `id`.
-        public IReadOnlyList<string> StatTexts(string id)
+        /// What the bars of gun `id` show, and what its chips say.
+        public GunFacts Facts(string id)
         {
             StatsFor(id);
-            return statVals;
+            return facts;
         }
 
         public IReadOnlyList<string> Chips(string id)
