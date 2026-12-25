@@ -36,6 +36,8 @@ namespace WolfArena.UI.Tests
         /// <summary>All that was asked: "list", "one", "join 20", "door VS 190", "leave the door".</summary>
         public readonly List<string> Asked = new List<string>();
         public Action<CupsAnswer> ListDone, OneDone, StepDone;
+        /// <summary>Set: it keeps the answer to every step for the test.</summary>
+        public Action<Action<CupsAnswer>> Stepped;
         public string EnterSaid = "", Door = "";
 
         public static CupsAnswer Cups(string moment) => new CupsAnswer { Ok = true, Data = Of(moment), List = CupsData.ListOf(Of(moment)) };
@@ -92,7 +94,9 @@ namespace WolfArena.UI.Tests
         public void Step(string cid, string what, int entry, Action<CupsAnswer> done)
         {
             Asked.Add(what + (what == CupsRules.JOIN ? GStr.Format(" %d", (long)entry) : ""));
-            if (Hold)
+            if (Stepped != null)
+                Stepped(done);
+            else if (Hold)
                 StepDone = done;
             else if (what != CupsRules.STOP)          // (nobody waits for that answer)
                 done(Said[what]);

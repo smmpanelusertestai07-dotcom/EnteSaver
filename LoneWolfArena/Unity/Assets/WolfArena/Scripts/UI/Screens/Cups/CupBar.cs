@@ -105,6 +105,9 @@ namespace WolfArena.UI
             askAt = s > 0.0 ? now + (long)(s * 1000.0) : long.MaxValue;
         }
 
+        /// <summary>The cup a match of his own choice would come in the way of (CupsCall.Soon), of the list as it was last heard.</summary>
+        public static CupCard Soon(long now) => CupsCall.Soon(list, now);
+
         public static void ResetForTests()
         {
             list = null;

@@ -637,6 +637,9 @@ namespace WolfArena.UI
                 LobbyWallets.UpdatePanel(this);     // (a version the server no longer takes: online play waits for the update)
                 return;
             }
+            // (not in Godot: a cup of his starts soon or runs: asked once, then this press again)
+            if ((LobbyRules.IsOnlineRoute(route) || route.StartsWith("training", StringComparison.Ordinal)) && CupsHooks.AsksFirst(this, PressStart))
+                return;
             switch (route)
             {
                 case "duel_invite":
@@ -734,7 +737,7 @@ namespace WolfArena.UI
         /// </summary>
         public void StartPractice()
         {
-            if (!MayGo(LobbyRules.PRACTICE_TITLE, LobbyRules.PRACTICE_MEMBER_TEXT))
+            if (!MayGo(LobbyRules.PRACTICE_TITLE, LobbyRules.PRACTICE_MEMBER_TEXT) || CupsHooks.AsksFirst(this, StartPractice))
                 return;
             Dialogs.CloseModal();
             var game = Game;
@@ -756,6 +759,8 @@ namespace WolfArena.UI
                 Dialogs.Notice(ServerApi.PAID_MATCH_TITLE, why);
                 return;
             }
+            if (CupsHooks.AsksFirst(this, StartBay))
+                return;
             Dialogs.CloseModal();
             WolfArena.Game.Bay.BayStart.Go();
         }
