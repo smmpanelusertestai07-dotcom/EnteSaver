@@ -466,12 +466,32 @@ namespace WolfArena.Save
         public int TrainingMap { get; set; }
 
         /// The mode START plays (a key of MODE_NAMES), kept as the setting "mode": SaveSettings() stores it. Anything
-        /// else sets the default mode.
+        /// else sets the default mode. A mode picked ends a Way.
         public string Mode
         {
             get => GV.Str(Settings.Get("mode", DEFAULT_MODE));
-            set => Settings["mode"] = value != null && MODE_NAMES.ContainsKey(value) ? value : DEFAULT_MODE;
+            set
+            {
+                Settings["mode"] = value != null && MODE_NAMES.ContainsKey(value) ? value : DEFAULT_MODE;
+                Way = "";
+            }
         }
+
+        /// This game's own: what PLAY starts in place of the mode, one of WAYS ("bay" the match on the big map, "counter" GUN COUNTER);
+        /// "" the mode itself, which stays as it is. Kept in the settings' file beside the settings, as GraphicsPick.
+        public string Way
+        {
+            get => settingsUnknown?.Get("way") is string w && WAYS.Contains(w) ? w : "";
+            set
+            {
+                settingsUnknown ??= new GDict();
+                if (value != null && WAYS.Contains(value))
+                    settingsUnknown["way"] = value;
+                else
+                    settingsUnknown.Erase("way");
+            }
+        }
+        public static readonly ReadOnlyCollection<string> WAYS = Array.AsReadOnly(new[] { "bay", "counter" });
 
         /// The team size START plays, kept as the setting "team_size" (anything else is SOLO).
         public int TeamSize

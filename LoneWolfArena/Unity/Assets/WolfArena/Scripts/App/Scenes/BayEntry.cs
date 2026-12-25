@@ -5,6 +5,7 @@ using WolfArena.Core;
 using WolfArena.Core.Rules.Bay;
 using WolfArena.Game;
 using WolfArena.Game.Bay;
+using WolfArena.Save;
 using WolfArena.UI;
 using WolfArena.UI.Hud;
 
@@ -32,7 +33,8 @@ namespace WolfArena.App
             camera.clearFlags = CameraClearFlags.Skybox;
             IHud view = ArenaEntry.NewHud?.Invoke(transform);
             hud = view as HUD;
-            Match = BayMatch.Create(transform, camera, view, bots: BayTown.MEN - 1);
+            Match = BayMatch.Create(transform, camera, view, bots: BayTown.MEN - 1,
+                level: Services.TryGet(out GameState game) ? LobbyRules.Difficulty(game) : -1);     // (as BOT LEVEL shows it: a new player's EASY too)
             Match.PauseAsked += Pause;
             Show();
             if (Services.TryGet(out phone))

@@ -72,6 +72,17 @@ namespace WolfArena.UI
         /// part of it in memory).</summary>
         public static readonly (string path, Rect part) SHED_ART = (UiKit.MAP_DIR + "coach_shed/practice.jpg", new Rect(0f, 0f, 1600f, 800f));
 
+        /// <summary>MONSOON BAY's and GUN COUNTER's pictures, taken in the game itself: the land in the water, the counter in the hall.</summary>
+        public static readonly (string path, Rect part) BAY_ART = (UiKit.LOOK_DIR + "bay.jpg", new Rect(0f, 0f, 1600f, 800f));
+        public static readonly (string path, Rect part) COUNTER_ART = (UiKit.LOOK_DIR + "counter.jpg", new Rect(0f, 0f, 1600f, 800f));
+
+        /// <summary>The large pictures of what PLAY plays. The lobby holds one of them, the one it shows, and a second only while a page
+        /// over it shows another (KeepOneArt).</summary>
+        public static readonly ReadOnlyCollection<string> LARGE_ART = Array.AsReadOnly(new[]
+        {
+            MODE_ART["lonewolf"].path, TEAM_ART.path, MODE_ART["training"].path, SHED_ART.path, BAY_ART.path, COUNTER_ART.path,
+        });
+
         /// <summary>Of what a low, wide place cuts away of a mode's picture, this share goes at its upper edge (Godot: half): the
         /// people's heads stand high in it, so the rest goes at their feet.</summary>
         public const float ART_UP = 0.2f;
@@ -461,7 +472,7 @@ namespace WolfArena.UI
         void DrawModeCard(ICanvas2D ci, UiButton c)
         {
             var game = Game;
-            DrawModeSign(ci, game != null ? game.Mode : GameState.DEFAULT_MODE, c.IsHovered(), c.IsPressed(), TeamType(), GameMaps.OfPractice(game));
+            DrawModeSign(ci, LobbyRules.Picked(game), c.IsHovered(), c.IsPressed(), TeamType(), GameMaps.OfPractice(game));
         }
 
         /// <summary>DrawModeCard for a mode, a team type and TRAINING GROUND's hall (tests): the words stand on the first MODE_WORDS px, where at least
@@ -563,12 +574,13 @@ namespace WolfArena.UI
         public void RefreshMode()
         {
             var game = Game;
-            string m = game != null ? game.Mode : GameState.DEFAULT_MODE;
-            ModeName.text = game != null ? game.ModeName() : GameState.MODE_NAMES[GameState.DEFAULT_MODE];
+            string m = LobbyRules.Picked(game);
+            ModeName.text = LobbyRules.PickName(m);
             ModeFormat.text = LobbyRules.ModeLine(m, LobbyRules.Difficulty(game), Halls.PracticeWord(game));
             RedrawOf(ModeCard);
             RedrawOf(SizeBoxButton);
             Dialogs.Modes?.Refresh();
+            artGoesIn = ART_GOES;
             UpdateStartGate();
         }
 
@@ -576,7 +588,33 @@ namespace WolfArena.UI
         static string TeamType()
         {
             var game = Game;
-            return game != null ? game.TeamType() : "solo";
+            return LobbyRules.PickType(game, LobbyRules.Picked(game));
+        }
+
+        /// <summary>So many frames after another picture is shown (the card and the page have drawn it by then) the one before goes out of
+        /// memory.</summary>
+        public const int ART_GOES = 3;
+        int artGoesIn;
+
+        // how many of the large pictures are in memory now
+        static int ArtHeld()
+        {
+            int n = 0;
+            for (int i = 0; i < LARGE_ART.Count; i++)
+                if (UiKit.Holds(LARGE_ART[i]))
+                    n++;
+            return n;
+        }
+
+        /// <summary>Of the large pictures (LARGE_ART) only the one PLAY's mode shows stays in memory; one asked for again is loaded
+        /// again.</summary>
+        public static void KeepOneArt()
+        {
+            var game = Game;
+            string kept = ArtOf(LobbyRules.Picked(game), TeamType(), GameMaps.OfPractice(game)).path;
+            foreach (string path in LARGE_ART)
+                if (!string.Equals(path, kept, StringComparison.Ordinal))
+                    UiKit.Unload(path);
         }
 
         /// <summary>
@@ -587,7 +625,19 @@ namespace WolfArena.UI
         {
             var art = ArtOf(m, type, hall);
             if (!DrawArt(ci, art.path, art.part, dest, Color.white))
-                ci.DrawRect(dest, new Color(0.12f, 0.11f, 0.1f));
+                DrawNoArt(ci, m, dest, 0.5f);
+        }
+
+        /// <summary>Where a mode's picture would stand while it is not in: the plain ground, and the icon of what has one
+        /// (MONSOON BAY, GUN COUNTER) in its middle, `share` of the place's height.</summary>
+        public static void DrawNoArt(ICanvas2D ci, string m, Rect dest, float share)
+        {
+            ci.DrawRect(dest, LobbyRules.IsWay(m) ? UiKit.CARD : new Color(0.12f, 0.11f, 0.1f));
+            if (!LobbyRules.IsWay(m))
+                return;
+            string icon = string.Equals(m, LobbyRules.BAY, StringComparison.Ordinal) ? LobbyRules.BAY_WAY.icon : LobbyRules.COUNTER_WAY.icon;
+            float s = Mathf.Min(dest.height, dest.width) * share;
+            HudDraw.Icon(ci, UiKit.IconTexture(icon), dest.center, new Vector2(s, s), UiColor.WithAlpha(UiKit.ACCENT_LINE, 0.55f));
         }
 
         /// <summary>A picture's `part` over `dest`, cut to its shape (ART_UP) and multiplied with `tint`; false: there is no such
@@ -619,6 +669,8 @@ namespace WolfArena.UI
         {
             if (hall == Maps.CoachShed && string.Equals(m, "training", StringComparison.Ordinal))
                 return SHED_ART;
+            if (LobbyRules.IsWay(m))
+                return string.Equals(m, LobbyRules.BAY, StringComparison.Ordinal) ? BAY_ART : COUNTER_ART;
             bool team = string.Equals(type, "duo", StringComparison.Ordinal) || string.Equals(type, "squad", StringComparison.Ordinal);
             if (team && string.Equals(m, "lonewolf", StringComparison.Ordinal))
                 return TEAM_ART;
@@ -653,17 +705,28 @@ namespace WolfArena.UI
             int groupN = GroupPlayers();
             string route = LobbyRules.StartRoute(game.Mode, size, GameState.TEAMS_ONLINE, groupN, game.Duel);
             var server = Server;
-            if (LobbyRules.IsOnlineRoute(route) && server != null && server.UpdateNeeded())
+            if (game.Way.Length == 0 && LobbyRules.IsOnlineRoute(route) && server != null && server.UpdateNeeded())
             {
                 LobbyWallets.UpdatePanel(this);     // (a version the server no longer takes: online play waits for the update)
                 return;
             }
-            // (not in Godot: a cup of his starts soon or runs: asked once, then this press again)
-            if ((LobbyRules.IsOnlineRoute(route) || route.StartsWith("training", StringComparison.Ordinal)) && CupsHooks.AsksFirst(this, PressStart))
+            string way = game.Way;
+            // (not in Godot: a cup of his starts soon or runs: asked once, then this press again; the big map and the gun counter ask
+            // where they start)
+            if (way.Length == 0 && (LobbyRules.IsOnlineRoute(route) || route.StartsWith("training", StringComparison.Ordinal))
+                && CupsHooks.AsksFirst(this, PressStart))
                 return;
-            if (LobbyHooks.FirstLesson && game.LessonDue() && groupN < 2 && LobbyRules.IsLessonRoute(route))
+            if (LobbyHooks.FirstLesson && game.LessonDue() && groupN < 2 && (way.Length != 0 || LobbyRules.IsLessonRoute(route)))
             {
                 StartLesson(true);                      // (a new player's first PLAY)
+                return;
+            }
+            if (way.Length != 0)
+            {
+                if (string.Equals(way, LobbyRules.BAY, StringComparison.Ordinal))
+                    StartBay();
+                else
+                    StartCounter();
                 return;
             }
             switch (route)
@@ -822,7 +885,8 @@ namespace WolfArena.UI
                 easyOnce = false;
                 return;
             }
-            if (real && !LobbyRules.FindsAPlayer(LobbyRules.StartRoute(game.Mode, game.TeamSize, GameState.TEAMS_ONLINE, GroupPlayers(), game.Duel)))
+            if (real && (game.Way.Length != 0
+                || !LobbyRules.FindsAPlayer(LobbyRules.StartRoute(game.Mode, game.TeamSize, GameState.TEAMS_ONLINE, GroupPlayers(), game.Duel))))
             {
                 game.TeamSize = 1;
                 game.Duel = false;
@@ -831,7 +895,7 @@ namespace WolfArena.UI
             PressStart();
         }
 
-        /// <summary>The mode page's MONSOON BAY: the match on the big map against bots at once, under the same conditions as TRAINING.</summary>
+        /// <summary>PLAY of MONSOON BAY: the match on the big map against bots, under the same conditions as TRAINING.</summary>
         public void StartBay()
         {
             if (!MayGo(LobbyRules.BAY_WAY.text, LobbyRules.BAY_MEMBER_TEXT))
@@ -848,7 +912,7 @@ namespace WolfArena.UI
             WolfArena.Game.Bay.BayStart.Go();
         }
 
-        /// <summary>The mode page's GUN COUNTER: four against four with bots and a counter before every round (Arena.Shop.cs).</summary>
+        /// <summary>PLAY of GUN COUNTER: four against four with bots and a counter before every round (Arena.Shop.cs).</summary>
         public void StartCounter()
         {
             var game = Game;
@@ -953,6 +1017,12 @@ namespace WolfArena.UI
             bool searching = SearchKind().Length != 0;
             bool room = InRoom();
             bool member = IsMember();
+            if (game != null && game.Way.Length != 0 && (room || member || GroupPlayers() > 1))
+            {
+                game.Way = "";              // (a team and a room play a mode: the card shows it, and RefreshMode comes back here)
+                RefreshMode();
+                return;
+            }
             string text = "";
             if (member && !searching && !room)
                 text = LobbyRules.ReadyLine(SaysReady(), LobbyHooks.Online?.LeaderName() ?? "");
@@ -965,7 +1035,7 @@ namespace WolfArena.UI
             UiLayout.SetVisible(MatchingPlate, matching);
             UiLayout.SetVisible(StartButton, text.Length == 0 && !matching);
             string why = "";
-            if (!member && !StartButton.Disabled && !room && game != null)
+            if (!member && !StartButton.Disabled && !room && game != null && game.Way.Length == 0)
             {
                 string m = game.Mode;
                 int size = game.TeamSize;
@@ -980,6 +1050,8 @@ namespace WolfArena.UI
             if (!StartButton.Disabled)
                 play.Caption = room ? "IN ROOM" : invite ? LobbyRules.INVITE : LobbyRules.PLAY;
             Dialogs.FollowModePage(member || room, matching, why);
+            if (artGoesIn == 0 && Dialogs.Modal == null && ArtHeld() > 1)
+                artGoesIn = ART_GOES;           // (a page that showed another one is closed)
             float dim = room ? LobbyRules.MODE_CARD_DIM : 1f;
             if (modeCardOpacity != dim)
             {
@@ -1289,6 +1361,8 @@ namespace WolfArena.UI
             FindSettings()?.Process(delta);
             Match?.Process(delta);
             KeepLayersOnTop();
+            if (artGoesIn > 0 && --artGoesIn == 0)
+                KeepOneArt();
             firstFrame = false;
         }
 

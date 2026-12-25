@@ -114,3 +114,16 @@ What six players of a test app saw (25 December):
       plate (Resources/Art/map/coach_shed/practice.jpg: a view of the game itself, coloured for the evening; it lies with its hall, so a
       match elsewhere has no part of it in memory). Godot has one hall and one picture.
   Tests: Tests/UI/LobbyTests.cs (TheHallOfTheTrainingGroundIsPickedOnThePage), UiArtTests.cs.
+
+Chosen first, then PLAY (26 December):
+  MODES scripts/lobby.gd MODE_ORDER, _mode_page       ModePage.cs, LobbyRules.PAGE_MODES: SELECT MODE begins with four rows of one kind, LONE WOLF, MONSOON
+      BAY, GUN COUNTER and TRAINING GROUND, 84 high and 8 apart (two of 100), each with its own picture at its right end (ROW_ART 0.55 of the
+      row, ROW_VEIL 0.04 of the row's colour on it, ROW_QUIET 0.85 of its strength in a row that is not chosen) and the word at 32, the line
+      under it at 17. The chosen one has a frame of 2 units round it beside the teal bar. Under the wave: CUPS, CUSTOM ROOM, and TRAINING and
+      HOW TO PLAY side by side. MODE_ORDER itself is Godot's: the online side reads it.
+      A tap on a row only picks; PLAY starts what is picked, on the page and in the lobby, whose card and picture follow it. MONSOON BAY and
+      GUN COUNTER have one team each (SOLO, SQUAD) and the level of the bots, as TRAINING GROUND has. Before, their buttons started them at once.
+  WAY   scripts/game.gd settings                      GameState.Way ("way": "", "bay", "counter"; kept with the settings the Godot game does not know): the pick beside
+      the mode. A mode picked, a group or a room takes it back.
+  ART   Lobby.KeepOneArt, UiKit.Unload                 of the pages' large pictures only the one in sight stays in memory (ART_GOES 3 frames after the pick).
+  Tests: Tests/UI/LobbyRulesTests.cs, LobbyTests.cs, Tests/App/Bay/BayEntryTests.cs, MemoryScenesTests.cs, Tests/Save/SettingsTests.cs.
