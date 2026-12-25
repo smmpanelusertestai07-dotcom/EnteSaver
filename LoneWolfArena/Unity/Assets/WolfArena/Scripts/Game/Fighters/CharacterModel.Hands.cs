@@ -423,7 +423,7 @@ namespace WolfArena.Game
         /// </summary>
         public Vector3 MuzzlePosition()
         {
-            if (weapon != null && (behind != 0f || EmoteShown || !Locomotion.ArmsUp()) && aimMuzzleOk)      // (behind: he comes round to his aim)
+            if (weapon != null && (behind != 0f || wallNear > 0f || EmoteShown || !Locomotion.ArmsUp()) && aimMuzzleOk)      // (behind: he comes round to his aim)
                 return aimMuzzle;
             if (weapon != null)
                 return StillMuzzle();

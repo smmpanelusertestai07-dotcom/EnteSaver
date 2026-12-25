@@ -430,7 +430,8 @@ namespace WolfArena.Game
         public void OnFire()
         {
             EndEmote();
-            Locomotion.OnFire(Now());
+            Locomotion.OnFire(firedAt = Now());
+            wallWait = 0;                                       // (up with it now, wall or none)
             StartKick();
             TellShot(false);
         }
