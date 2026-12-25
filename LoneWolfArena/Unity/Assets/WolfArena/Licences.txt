@@ -15,8 +15,8 @@ the game. The Unity game shows them in every build under LICENCES at the foot of
 its tabs, and the mode page's help), and prints them to the system log (logcat on Android) at start as the Godot game
 does (scripts/licences.gd: Licences.publish()) in every build but a release, whose log takes no print line. The port of
 licences.gd (Scripts/App/Licences.cs) says, in this order, the game's own line ("an original game ... except the parts
-credited below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, how the outfits' own bodies
-and the game's pictures and sounds were made (BODIES, PICTURES, SOUNDS: three lines the Godot game's notice has not), "Made with Unity" (the
+credited below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, how the outfits' own bodies,
+the small things of the big map and the game's pictures and sounds were made (BODIES, THINGS, PICTURES, SOUNDS: four lines the Godot game's notice has not), "Made with Unity" (the
 engine), then every NOTICE entry below with its copyright lines, then the licence texts: the Apache License 2.0
 (with the LLVM Exceptions for libc++), the MIT licence (the Godot Engine, RadeonRays, the Sobol sampler,
 musl, Grisu2, FastNoiseLite, Robert Penner's Easing Functions, ThorVG), NVIDIA's FXAA licence (its conditions and
