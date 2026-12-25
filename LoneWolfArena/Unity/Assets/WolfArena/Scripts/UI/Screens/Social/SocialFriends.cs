@@ -31,6 +31,7 @@ namespace WolfArena.UI
         string netNote = "";
         double netRefreshT;
         string friendQuery = "";
+        bool askedNothing;              // the search was pressed with nothing in its field
         bool dirOn;
         string placeKind = "";
         float placeScroll;
@@ -86,6 +87,7 @@ namespace WolfArena.UI
             if (kind != "friends" && kind != "requests")
                 kind = "online";
             netKind = kind;
+            askedNothing = false;
             scrollBack = back && placeKind == kind ? placeScroll : -1f;
             scrollWait = 2;
             Link.StartLobby();
@@ -183,6 +185,7 @@ namespace WolfArena.UI
             Action search = () =>
             {
                 friendQuery = SocialTexts.FriendQuery(le.Text, Game);
+                askedNothing = friendQuery == "";
                 AskWholeId();
                 netSig = "-";
                 Refresh();
@@ -507,6 +510,13 @@ namespace WolfArena.UI
                     UiLayout.SetSizeFlagsHorizontal(hl, UiLayout.SIZE_EXPAND_FILL);
                     netList.AddChild(hl);
                 }
+            }
+            else if (askedNothing)
+            {
+                var type = SocialKit.Wrapped(SocialTexts.TYPE_FIRST, 18, UiKit.TEXT, "semi");
+                type.name = "SearchEmpty";
+                UiLayout.SetSizeFlagsHorizontal(type, UiLayout.SIZE_EXPAND_FILL);
+                netList.AddChild(type);
             }
             GDict friends = FriendsMap();
             if (friends.IsEmpty())

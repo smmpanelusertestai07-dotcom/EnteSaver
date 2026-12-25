@@ -83,3 +83,6 @@ What six players of a test app saw (25 December):
       the button editor to SETTINGS, which opens on its HUD rows (LobbyHooks.SettingsNext). Godot closes the page under the tip, and
       from all three it goes to the bare lobby.
   Tests: Tests/UI/UiKitControlsTests.cs, RoomsHostTests.cs, CupsPageTests.cs, HudEditorTests.cs.
+  WORDS scripts/rooms_flow.gd quick_join              RoomsFlow.QuickJoin: a phone that is offline says the page's own offline line, not that
+      no room is free. scripts/social_friends.gd's search with an empty field (SocialFriends.cs) says TYPE A NAME OR ID; Godot does nothing.
+  Tests: Tests/UI/RoomsFlowTests.cs, SocialFriendsTests.cs.
