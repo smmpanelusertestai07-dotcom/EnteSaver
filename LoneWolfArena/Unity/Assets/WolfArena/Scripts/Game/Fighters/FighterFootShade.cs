@@ -3,6 +3,7 @@
 // middle and nothing at its edge (WorldEffect.shader's flat shade, _Billboard 6). All of them are one mesh with one material: one draw a
 // picture, however many fighters. Weaker from MEDIUM on, where the sun's shadow is there too; thinner the higher he jumps; none for
 // one who is hidden, out, in the flood or far away; cut off where what he stands on ends. A picture and nothing else.
+// (On the big map each of them has the sun's shadow beside him too: FighterFootShade.Sun.cs.)
 using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Game.World;
@@ -11,7 +12,7 @@ namespace WolfArena.Game
 {
     [DefaultExecutionOrder(110)]         // (LateUpdate after CharacterModel's: where each of them is drawn in this picture)
     [DisallowMultipleComponent]
-    public sealed class FighterFootShade : MonoBehaviour
+    public sealed partial class FighterFootShade : MonoBehaviour
     {
         /// As many fighters as it draws.
         public const int ROOM = 32;
@@ -44,14 +45,15 @@ namespace WolfArena.Game
         struct Corner
         {
             public Vector3 At;
-            public Vector2 Uv, Dark;            // (Dark.y: how dark its middle is; the puffs' TEXCOORD1)
+            public Vector2 Uv, Dark;            // (Dark.y: how dark its middle is, below 0 the sun's; the puffs' TEXCOORD1)
         }
 
         static Material material;
 
         readonly Foot[] feet = new Foot[ROOM];
-        readonly Corner[] corners = new Corner[ROOM * 4];
+        readonly Corner[] corners = new Corner[ROOM * 8];      // (first everybody's soft place, then everybody's shadow from the sun)
         int used, turn;
+        bool sunWas;
         Mesh mesh;
 
         /// What draws them, how many of them the last picture has, and how many fighters have one.
@@ -104,8 +106,8 @@ namespace WolfArena.Game
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 2));
             mesh.SetVertexBufferData(corners, 0, 0, corners.Length, 0, Quietly);
-            var tris = new ushort[ROOM * 6];
-            for (int i = 0; i < ROOM; i++)
+            var tris = new ushort[ROOM * 12];
+            for (int i = 0; i < ROOM * 2; i++)
                 for (int k = 0; k < 6; k++)
                     tris[i * 6 + k] = (ushort)(i * 4 + (k < 3 ? k : k == 3 ? 0 : k - 2));
             mesh.SetIndexBufferParams(tris.Length, IndexFormat.UInt16);
@@ -162,7 +164,7 @@ namespace WolfArena.Game
             WaterSurface water = WaterSurface.Now;
             Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
             turn++;
-            Shown = 0;
+            Shown = SunShown = 0;
             for (int i = 0; i < used; i++)
             {
                 ref Foot f = ref feet[i];
@@ -188,7 +190,8 @@ namespace WolfArena.Game
                 }
                 float crouch = (float)f.Model.Locomotion.CrouchAmount, prone = (float)f.Model.Locomotion.ProneAmount;
                 Vector2 half = 0.5f * Vector2.Lerp(Vector2.Lerp(STANDS, CROUCHES, crouch), LIES, prone);
-                if (!f.Known || (turn + i) % EVERY == 0 || (at - f.Asked).sqrMagnitude > MOVED * MOVED)
+                bool ask = !f.Known || (turn + i) % EVERY == 0 || (at - f.Asked).sqrMagnitude > MOVED * MOVED;
+                if (ask)
                     Ask(ref f, at, body, Mathf.Max(half.x, half.y) + 0.1f);
                 float ground = f.Ground ? f.At.y - ((at.x - f.At.x) * f.Up.x + (at.z - f.At.z) * f.Up.z) / f.Up.y : 0f;
                 left *= f.Ground ? 1f - Mathf.Clamp01((at.y - ground) / GONE_M) : 0f;
@@ -206,12 +209,16 @@ namespace WolfArena.Game
                 Put(i * 4 + 1, middle - right * l + ahead * a, -l / half.x, a / half.y, left, ref low, ref high);
                 Put(i * 4 + 2, middle + right * r + ahead * a, r / half.x, a / half.y, left, ref low, ref high);
                 Put(i * 4 + 3, middle + right * r - ahead * b, r / half.x, -b / half.y, left, ref low, ref high);
+                PutSun(i, f, at, ground, left / dark, crouch, prone, ask, dt, ref low, ref high);
                 Shown++;
             }
             Drawn.enabled = Shown > 0;
             if (Shown == 0)
                 return;
             mesh.SetVertexBufferData(corners, 0, 0, used * 4, 0, Quietly);
+            if (SunShown > 0 || sunWas)
+                mesh.SetVertexBufferData(corners, ROOM * 4, ROOM * 4, used * 4, 0, Quietly);
+            sunWas = SunShown > 0;
             mesh.bounds = new Bounds((low + high) * 0.5f, high - low);
         }
 
@@ -222,11 +229,18 @@ namespace WolfArena.Game
             high = Vector3.Max(high, at);
         }
 
-        // nothing of his in the picture: his four corners in one place
+        // nothing of his in the picture: his corners in one place
         void Clear(int i)
         {
-            for (int c = i * 4; c < i * 4 + 4; c++)
-                corners[c] = default;
+            None(i * 4);
+            None((ROOM + i) * 4);
+            shadows[i].Known = false;
+        }
+
+        void None(int c)
+        {
+            for (int k = c; k < c + 4; k++)
+                corners[k] = default;
         }
 
         // the ground under his feet, and how far it goes on to each side of him where it ends within `reach`

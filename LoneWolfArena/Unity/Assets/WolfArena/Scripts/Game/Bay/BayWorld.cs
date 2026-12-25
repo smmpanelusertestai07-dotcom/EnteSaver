@@ -129,6 +129,7 @@ namespace WolfArena.Game.Bay
             Sun.color = new Color(1f, 0.93f, 0.8f);
             Sun.intensity = 0.9f;
             Sun.shadows = LightShadows.None;
+            FighterFootShade.Sun = sun.transform.forward;            // (the land takes no shadow: each fighter has a flat one)
             Picture = Resources.Load<Texture2D>("Art/map/bay/bay_ground");
             MapPicture = Resources.Load<Texture2D>("Art/map/bay/bay_map");
             MapPicture.wrapMode = TextureWrapMode.Clamp;             // (past the edge its last colour, never the other bank)
@@ -844,6 +845,7 @@ namespace WolfArena.Game.Bay
         {
             level = Mathf.Clamp(g, 0, 3);
             MapLook.SetLevel(g);
+            Sun.shadows = LightShadows.None;                    // (who sets a map's level up puts the halls' shadows on before this)
             props?.ApplyQuality(level);
             Shader.SetGlobalVector("_BayWind", level == 0 ? Vector4.zero : new Vector4(0.12f, 2.1f, 0f, 0f));       // (LOW: the leaves are still)
             if (rain != null)
@@ -907,6 +909,7 @@ namespace WolfArena.Game.Bay
             look = false;
             if (Effects.GroundOf == groundOf)
                 Effects.GroundOf = null;
+            FighterFootShade.Sun = Vector3.zero;
             props?.Dispose();
             props = null;
             foreach (UnityEngine.Object o in made)
