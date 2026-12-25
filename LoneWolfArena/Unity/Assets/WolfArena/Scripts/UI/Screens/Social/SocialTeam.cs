@@ -35,9 +35,9 @@ namespace WolfArena.UI
         public static readonly Color ONLINE_GREEN = new Color(0.38f, 0.86f, 0.44f);
         public const int GROUP_MAX_DEFAULT = 4;
         /// <summary>A member's line where the GROUP CODE would be while the leader's JOIN BY CODE is off.</summary>
-        public const string CODE_NOTE = "THE LEADER SHARES THE GROUP CODE";
+        public const string CODE_NOTE = "The leader shares the TEAM CODE.";
         /// <summary>Under the code: whom it lets in (the leader's JOIN BY CODE).</summary>
-        public const string CODE_OPEN = "OPEN TO ANYONE WITH THE CODE", CODE_ASKS = "YOU ARE ASKED FIRST";
+        public const string CODE_OPEN = "Open to anyone with the code.", CODE_ASKS = "YOU ARE ASKED FIRST";
 
         /// <summary>The phone's share sheet, as a custom room's SHARE has it (RoomsEnv.PhoneShare; null: there is none, and no
         /// SHARE).</summary>
@@ -215,11 +215,11 @@ namespace WolfArena.UI
         {
             switch (state)
             {
-                case "asking": return "LOOKING FOR THE GROUP...";
-                case "in": return "JOINING THE GROUP...";
-                case "full": return "THE GROUP IS FULL";
-                case "none": return "NO GROUP WITH THIS CODE";
-                case "blocked": return "YOU BLOCKED THIS GROUP'S LEADER";
+                case "asking": return "LOOKING FOR THE TEAM...";
+                case "in": return "JOINING THE TEAM...";
+                case "full": return "THE TEAM IS FULL";
+                case "none": return "NO TEAM WITH THIS CODE";
+                case "blocked": return "YOU BLOCKED THIS TEAM'S LEADER";
                 case "failed": return "COULD NOT JOIN: TRY AGAIN";
             }
             return "";
@@ -400,9 +400,9 @@ namespace WolfArena.UI
             if (GV.Truthy(acts["teams"]))
                 panelV.AddChild(ActionButton("TEAMS", "GroupTeams", "dark", OpenTeams));
             if (GV.Truthy(acts["exit"]))
-                panelV.AddChild(ActionButton("EXIT GROUP", "GroupExit", "light", AskExit));
+                panelV.AddChild(ActionButton("LEAVE TEAM", "GroupExit", "light", AskExit));
             if (GV.Truthy(acts["disband"]))
-                panelV.AddChild(ActionButton("DISBAND GROUP", "GroupDisband", "danger", AskDisband));
+                panelV.AddChild(ActionButton("CLOSE TEAM", "GroupDisband", "danger", AskDisband));
         }
 
         static StyleBoxFlat TileStyle(Color bg, Color edge)
@@ -514,7 +514,7 @@ namespace WolfArena.UI
                 rm.name = "GroupRemove_" + n;
                 string id = GV.Str(m.Get("id", ""));
                 string who = GV.Str(m.Get("name", "PLAYER"));
-                rm.Pressed += () => s.Dialogs.Confirm("REMOVE FROM GROUP", GStr.Format("Remove %s from your group?", who), "REMOVE",
+                rm.Pressed += () => s.Dialogs.Confirm("REMOVE FROM TEAM", GStr.Format("Remove %s from your team?", who), "REMOVE",
                     () => Link.KickFromGroup(id), null, true);
                 h.AddChild(rm);
             }
@@ -540,7 +540,7 @@ namespace WolfArena.UI
             v.Alignment = UiBox.AlignmentMode.Center;
             UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
             v.pickingMode = PickingMode.Ignore;
-            v.AddChild(UiKit.Label("GROUP CODE", 14, UiKit.TEXT_DIM, "bold"));
+            v.AddChild(UiKit.Label("TEAM CODE", 14, UiKit.TEXT_DIM, "bold"));
             var l = UiKit.Label(Cloud.CodeDisplay(code), 20, UiKit.ACCENT, "heavy");
             l.name = "GroupCode";
             v.AddChild(l);
@@ -552,7 +552,7 @@ namespace WolfArena.UI
                 s.Env.ClipboardSet?.Invoke(text);
                 if (leader)
                     Link.SetCodeJoin(true);
-                s.Toast("GROUP CODE COPIED", leader ? "JOIN BY CODE IS ON" : Cloud.CodeDisplay(code), null);
+                s.Toast("TEAM CODE COPIED", leader ? "JOIN BY CODE IS ON" : Cloud.CodeDisplay(code), null);
             }
             copy.Pressed += () => Copy(code);
             h.AddChild(copy);
@@ -613,12 +613,12 @@ namespace WolfArena.UI
 
         /// <summary>EXIT GROUP (a member), asked first.</summary>
         void AskExit() =>
-            s.Dialogs.Confirm("EXIT GROUP", GStr.Format("Leave %s's group? The others stay together.", LeaderName(Members())), "EXIT GROUP",
+            s.Dialogs.Confirm("LEAVE TEAM", GStr.Format("Leave %s's team? The others stay together.", LeaderName(Members())), "LEAVE TEAM",
                 Link.LeaveGroup, null, true);
 
         /// <summary>DISBAND GROUP (the leader), asked first: everyone leaves.</summary>
         void AskDisband() =>
-            s.Dialogs.Confirm("DISBAND GROUP", "Disband your group? Every member leaves it.", "DISBAND", Link.LeaveGroup, null, true);
+            s.Dialogs.Confirm("CLOSE TEAM", "Close your team? Every member leaves it.", "CLOSE", Link.LeaveGroup, null, true);
 
         // ---------------------------------------------------------------- invites
 
@@ -632,7 +632,7 @@ namespace WolfArena.UI
         {
             if (!Link.GroupInvite(id))
             {
-                s.Toast(GStr.Format("%s COULD NOT BE REACHED", who), "INVITE AGAIN WHEN THEY ARE ONLINE", null);
+                s.Toast(GStr.Format("%s COULD NOT BE REACHED", who), "Invite again when they are online.", null);
                 return;
             }
             Sent.Ask(id, who);
@@ -678,7 +678,7 @@ namespace WolfArena.UI
         public void OpenTeams()
         {
             bool leader = IsLeader();
-            UiBox v = s.Dialogs.OpenModal("GROUP TEAMS", 760f);
+            UiBox v = s.Dialogs.OpenModal("SPLIT TEAMS", 760f);
             v.name = "GroupTeamPanel";
             v.AddChild(SocialKit.Wrapped(leader ? "Tap a player, then a place, to move them. Empty places stay empty: no bots."
                 : "The leader sets the teams.", 17, UiKit.TEXT_DIM, "semi", 680f));

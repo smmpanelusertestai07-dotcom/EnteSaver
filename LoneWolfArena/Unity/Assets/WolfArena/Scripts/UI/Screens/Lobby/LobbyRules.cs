@@ -26,8 +26,8 @@ namespace WolfArena.UI
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 { "duel_invite", "INVITE A FRIEND TO DUEL" },
-                { "duel_group", "A DUEL IS FOR A GROUP OF TWO" },
-                { "solo_group", "SOLO PLAYS WITHOUT A GROUP" },
+                { "duel_group", "DUEL IS FOR TWO" },
+                { "solo_group", "LEAVE TEAM FOR SOLO" },
             });
 
         /// <summary>lobby_coins.gd ONLINE_ROUTES: "The lobby's START routes that play online (an old version: UPDATE
@@ -82,6 +82,13 @@ namespace WolfArena.UI
         /// <summary>Whether a START route plays online (ONLINE_ROUTES: UPDATE NEEDED first on an old version).</summary>
         public static bool IsOnlineRoute(string route) => route != null && ONLINE_ROUTES.Contains(route);
 
+        /// <summary>Whether a new player's first PLAY on this route is the led first round (Lobby.PressStart): on every route that would
+        /// begin a match or a search for him alone; the others only open a page or say something.</summary>
+        public static bool IsLessonRoute(string route) => route == "quick" || route == "team_search" || route == "training" || route == "training_team";
+
+        /// <summary>Whether PLAY on this route looks for a player nobody named (the led round's PLAY A REAL PLAYER).</summary>
+        public static bool FindsAPlayer(string route) => route == "quick" || route == "team_search";
+
         /// <summary>
         /// lobby.gd fill_needed: "Whether START in DUO / SQUAD (`size` a team) with a group of `group_n` players needs
         /// players from outside the group IN ITS OWN TEAM: when the group is smaller than one team (a solo, a SQUAD group
@@ -98,31 +105,35 @@ namespace WolfArena.UI
         {
             string word = TypeName(GameState.SIZE_TYPES.TryGetValue(size, out string t) ? t : "duo");
             return (GStr.Format("LONE WOLF %s", word),
-                GStr.Format("FILL EMPTY PLACES is off: no other players join your team, so only a whole team starts (%d players in %s). Invite more players, or tick FILL EMPTY PLACES in the TEAM box (the team icon on the mode card).",
+                GStr.Format("Only a whole team starts: %d players in %s. Invite more, or turn on FILL EMPTY PLACES.",
                     NetGroup.PerTeam(size), word));
         }
 
         /// <summary>_start's notice for the "duel_group" route (`groupN`: the group's players).</summary>
         public static string DuelGroupText(int groupN) => GStr.Format(
-            "A DUEL is 1 VS 1 between you and one friend, and your group has %d players. Pick DUO or SQUAD on the mode card's team icon to play together, or keep one friend in the group.",
+            "A DUEL is for two, and your team has %d. Pick DUO or SQUAD, or keep one friend.",
             (long)groupN);
 
         /// <summary>_start's notice for the "solo_group" route.</summary>
-        public const string SOLO_GROUP_TEXT = "SOLO is 1 VS 1 against a random player online and is played without a group. Pick DUEL to play your friend, or DUO or SQUAD to play together (the team icon on the mode card), or EXIT GROUP to search alone.";
+        public const string SOLO_GROUP_TEXT = "SOLO is played alone. Pick DUEL, DUO or SQUAD to play together, or LEAVE TEAM.";
 
         /// <summary>_start's notice for the "team_later" route (online teams off).</summary>
         public const string TEAM_LATER_TITLE = "ONLINE DUO / SQUAD";
-        public const string TEAM_LATER_TEXT = "Online DUO and SQUAD come in the next update. Play them now in TRAINING GROUND, you and bot teammates against bots.";
+        public const string TEAM_LATER_TEXT = "Online DUO and SQUAD come later. Play them now against bots in TRAINING GROUND.";
 
         /// <summary>start_practice's notices (the mode page's TRAINING): a search running, a duel's answer awaited, a
         /// group member.</summary>
         public const string PRACTICE_TITLE = "TRAINING";
+
+        /// <summary>The led first round's name on its button and its notices, and what a group's member reads who asks for it.</summary>
+        public const string LESSON_TITLE = "PLAY THE LESSON";
+        public const string LESSON_MEMBER_TEXT = "LEAVE TEAM to play the lesson: your team's leader picks what it plays.";
         public const string CANCEL_SEARCH_FIRST = "CANCEL THE SEARCH FIRST";
         public const string WAIT_DUEL_FIRST = "WAIT FOR THE DUEL'S ANSWER FIRST";
-        public const string PRACTICE_MEMBER_TEXT = "EXIT GROUP to practise on the target dummy: your group's leader picks what it plays.";
+        public const string PRACTICE_MEMBER_TEXT = "LEAVE TEAM to practise on the target dummy: your team's leader picks what it plays.";
 
         /// <summary>The same for a group member at MONSOON BAY's row.</summary>
-        public const string BAY_MEMBER_TEXT = "EXIT GROUP to walk through the big map: your group's leader picks what it plays.";
+        public const string BAY_MEMBER_TEXT = "LEAVE TEAM to play MONSOON BAY: your team's leader picks what it plays.";
 
         /// <summary>confirm_quit's text.</summary>
         public const string QUIT_TEXT = "Your name, outfits, settings and progress stay saved on this phone.";
@@ -179,19 +190,25 @@ namespace WolfArena.UI
         /// </summary>
         public static readonly bool LAN_SHOWN = false;
 
-        /// <summary>The big map's row among the other ways to play: a walk through it, no mode (its match is in work: BAY_NOTE says so
-        /// at the row's right end).</summary>
+        /// <summary>The big map's row among the other ways to play: its match against bots, no mode of the hall (BAY_NOTE at the
+        /// row's right end says what it is).</summary>
         public static readonly (string kind, string text, string icon) BAY_WAY = ("bay", "MONSOON BAY", "v_zone");
-        public const string BAY_NOTE = "IN WORK";
+        public const string BAY_NOTE = "20 PLAYERS, 9 MINUTES,\nAGAINST BOTS";
+
+        /// <summary>GUN COUNTER's row: four against four with a counter before every round (Core.Rules/Shop), against bots on this
+        /// phone; with friends it is a custom room's.</summary>
+        public static readonly (string kind, string text, string icon) COUNTER_WAY = ("counter", "GUN COUNTER", "v_mag");
+        public const string COUNTER_NOTE = "4V4, FIRST TO 4";
+        public const string COUNTER_MEMBER_TEXT = "You are in a team. LEAVE TEAM first, or play GUN COUNTER in a CUSTOM ROOM.";
 
         /// <summary>lobby_dialogs.gd MODE_WAYS: the mode page's other ways to play [kind, caption, icon], under its modes. Not as
         /// Godot: MONSOON BAY first (BAY_WAY), and (OWNER CHANGE 15 Dec) PLAY WITHOUT INTERNET ("local") only while LAN_SHOWN,
-        /// so they are MONSOON BAY, CUSTOM ROOM, TRAINING and HOW TO PLAY.</summary>
+        /// so they are MONSOON BAY, GUN COUNTER, CUSTOM ROOM, TRAINING and HOW TO PLAY.</summary>
         public static readonly ReadOnlyCollection<(string kind, string text, string icon)> MODE_WAYS = WithTheBay(ModeWays(LAN_SHOWN));
 
         static ReadOnlyCollection<(string kind, string text, string icon)> WithTheBay(IReadOnlyList<(string kind, string text, string icon)> ways)
         {
-            var all = new List<(string kind, string text, string icon)>(ways.Count + 1) { BAY_WAY };
+            var all = new List<(string kind, string text, string icon)>(ways.Count + 2) { BAY_WAY, COUNTER_WAY };
             all.AddRange(ways);
             return all.AsReadOnly();
         }
@@ -248,11 +265,11 @@ namespace WolfArena.UI
             return GStr.ToUpper(word.Substring(0, 1)) + GStr.ToLower(word.Substring(1));
         }
 
-        /// <summary>The setting difficulty as the lobby reads it (int(Game.settings.difficulty), clamped to the bot's
-        /// levels).</summary>
+        /// <summary>The bots' level as the lobby shows it (int(Game.settings.difficulty), clamped to the bot's levels; EASY
+        /// while a new player is on his first steps: GameState.BotLevel).</summary>
         public static int Difficulty(GameState game)
         {
-            long d = game != null ? GV.Int(game.Settings.Get("difficulty", 1L)) : 1L;
+            long d = game != null ? game.BotLevel() : 1L;
             return (int)Math.Clamp(d, 0L, GameState.DIFFICULTY_NAMES.Count - 1L);
         }
 
@@ -329,7 +346,7 @@ namespace WolfArena.UI
         /// &lt;MODE&gt; &lt;TYPE&gt;. EXIT GROUP to pick your own."</summary>
         public static string MemberModeText(string leader, string modeName, string teamType)
         {
-            return GStr.Format("%s picks the mode while you are in their group: %s %s. EXIT GROUP to pick your own.",
+            return GStr.Format("%s picks the mode: %s %s. LEAVE TEAM to pick your own.",
                 string.IsNullOrEmpty(leader) ? "The leader" : leader, modeName, TypeName(teamType));
         }
 

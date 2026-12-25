@@ -39,7 +39,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { MADE } from '../../watch/src/checks/ledger.js';
+import { CUPS, MADE } from '../../watch/src/checks/ledger.js';
 import { restoreSql } from '../src/restore.js';
 import { CORE, KEEP_DAYS, SKIP, backup, istDay, quoted } from '../src/snapshot.js';
 
@@ -330,12 +330,15 @@ function listed({ n, runs, parts }) {
     const rows = db.prepare(`SELECT json_array(${cols.join(', ')}) AS j FROM ${quoted(t)} ORDER BY rowid`).all().map((r) => r.j);
     tables[t] = { rows: rows.length, sha256: sha256(rows.join('\n')) };
   }
-  // all coins together, by the rule of ../../watch/src/checks/ledger.js (the finished rooms hold none)
-  const whole = ['accounts', 'entries', 'ledger'].every((t) => t in tables && !got.missing.some((m) => m.table === t && !m.only));
+  // all coins together, by the rule of ../../watch/src/checks/ledger.js (the finished rooms hold none; cups: what
+  // the cups hold or the game kept of them, in a copy of a database that has cups)
+  const cups = got.manifest.schema.some(([type, name]) => type === 'table' && name === 'cup_book');
+  const whole = ['accounts', 'entries', 'ledger', ...(cups ? ['cup_book'] : [])].every((t) => t in tables && !got.missing.some((m) => m.table === t && !m.only));
   const coins = !whole ? null : {
     ...db.prepare('SELECT COALESCE(SUM(coins), 0) AS players, COALESCE(SUM(win_coins), 0) AS won FROM accounts').get(),
     ...db.prepare("SELECT COALESCE(SUM(amt * held), 0) AS rooms FROM entries WHERE st IN ('paid', 'in')").get(),
     ...db.prepare(`SELECT COALESCE(SUM(d), 0) AS book FROM ledger WHERE kind IN (${MADE.map((k) => `'${k}'`).join(', ')})`).get(),
+    ...(cups ? { cups: db.prepare(CUPS).get().coins } : {}),
   };
   return { missing: got.missing, manifest: got.manifest, list: { tables, coins } };
 }
@@ -364,9 +367,9 @@ function tell(say, copy, { missing, list }, end = '') {
   say(`  ${copy.kind === 'live' ? '' : 'the weekly copy, '}${isOf(copy)}: what came after it is not in it`);
   for (const [t, { rows }] of Object.entries(list.tables)) say(`  ${t.padEnd(16)} ${num(rows).padStart(9)} rows${end}`);
   if (list.coins) {
-    const { players, won, rooms, book } = list.coins;
-    const over = players + rooms - book;
-    say(`  ${'COINS'.padEnd(16)} the players hold ${num(players)} (${num(won)} of them DIAMONDS), rooms under way ${num(rooms)}, the book says ${num(book)}: it ${over ? 'does NOT fit' : 'fits'}${end}`);
+    const { players, won, rooms, book, cups = 0 } = list.coins;
+    const over = players + rooms + cups - book;
+    say(`  ${'COINS'.padEnd(16)} the players hold ${num(players)} (${num(won)} of them DIAMONDS), rooms under way ${num(rooms)}, ${'cups' in list.coins ? `cups ${num(cups)}, ` : ''}the book says ${num(book)}: it ${over ? 'does NOT fit' : 'fits'}${end}`);
     if (over) say(`  ${''.padEnd(16)} (${num(Math.abs(over))} ${over > 0 ? 'more' : 'fewer'} than the book: the copy is what the database was, so look there)`);
   }
   for (const m of missing) {

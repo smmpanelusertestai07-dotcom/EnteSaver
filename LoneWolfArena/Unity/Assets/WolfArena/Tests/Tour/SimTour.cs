@@ -18,7 +18,7 @@ namespace WolfArena.Tour.Tests
     {
         public static IEnumerator Run(AutoTour at)
         {
-            at.Game.Settings["difficulty"] = 1L;
+            at.Game.PickBotLevel(1);
             yield return at.GotoArena();
             yield return at.Wait(0.5);
             Time.timeScale = (float)RunRules.SIM_TIME_SCALE;     // after the scene change, which resets it

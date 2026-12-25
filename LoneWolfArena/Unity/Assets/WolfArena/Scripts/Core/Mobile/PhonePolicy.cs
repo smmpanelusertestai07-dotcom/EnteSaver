@@ -114,6 +114,60 @@ namespace WolfArena.Core
     }
 
     /// <summary>
+    /// The phone too hot on LOW, where HeatSteps has no level left to take: SEVERE or worse for HeatSteps.HOT_HOLD_S there, and the match
+    /// goes on at FPS pictures a second, from its next break (never in the middle of a fight) until it is left. The rate is the player's
+    /// own again then, and the lobby says once why it was slower.
+    /// </summary>
+    public sealed class HeatCap
+    {
+        public const int FPS = 30;
+        /// <summary>The player's line in the lobby (Unity-only text).</summary>
+        public const string NOTE = "THE PHONE WAS HOT - YOUR MATCH RAN AT 30 FPS";
+
+        double hotFor;
+        bool hot;                         // the last reading was hot, on LOW
+
+        /// <summary>This match runs at FPS.</summary>
+        public bool On { get; private set; }
+
+        /// <summary>One check, `dt` seconds after the last, with the thermal status and the graphics level now and whether a match is on the
+        /// screen: true while the cap is due (Begin: as soon as nobody fights).</summary>
+        public bool Check(double dt, int thermal, int level, bool match)
+        {
+            if (On || !match)
+                return false;
+            if (thermal < HeatSteps.SEVERE || level > 0)
+            {
+                Forget();
+                return false;
+            }
+            if (hot && dt > 0.0 && !double.IsInfinity(dt))
+                hotFor += dt;
+            hot = true;                   // (the hold starts with the first hot reading)
+            return hotFor >= HeatSteps.HOT_HOLD_S;
+        }
+
+        /// <summary>The cap begins.</summary>
+        public void Begin() => On = true;
+
+        /// <summary>The match is left: whether it was capped (then the rate goes back and the line is due).</summary>
+        public bool Leave()
+        {
+            bool was = On;
+            On = false;
+            Forget();
+            return was;
+        }
+
+        /// <summary>The app was away: the next hot reading starts a new hold.</summary>
+        public void Forget()
+        {
+            hot = false;
+            hotFor = 0.0;
+        }
+    }
+
+    /// <summary>
     /// What this phone could not keep although the account hangs on it, and the one plain line that says so (Unity only:
     /// Tools/ported_from/gap_keep.txt; the Godot game goes on and says nothing): the player's key that is not on the disk
     /// (Cloud.Identity tells it), or the first copy of the old game's files that could not be made, so that this run

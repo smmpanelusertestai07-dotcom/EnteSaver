@@ -16,6 +16,8 @@ namespace WolfArena.Core.Rules.Tests
         {
             public readonly FeetOnFloor F = new FeetOnFloor();
             public double X, Z, Yaw, Turn, VX, VZ, Stride;      // Stride: m/s the clip's feet run (0: it stands)
+            public double Low;                                  // how low in a crouch he walks (0..1)
+            public double Behind;                               // the farthest a foot that stands was from the clip's place
             public double Phase;
             public bool OnFloor = true;
             public readonly double[] DrawnX = new double[2], DrawnZ = new double[2], DrawnYaw = new double[2];
@@ -55,7 +57,7 @@ namespace WolfArena.Core.Rules.Tests
                 // (a slower run has slower strides: CharacterGait.GaitScale)
                 Phase = (Phase + dt / 0.6 * Math.Max(Stride / 4.6, 0.5)) % 1.0;
                 FootInClip l = InClip(0), r = InClip(1);
-                F.Move(l, r, X, Z, Math.Sqrt(VX * VX + VZ * VZ), Turn, OnFloor, dt);
+                F.Move(l, r, X, Z, Math.Sqrt(VX * VX + VZ * VZ), Turn, OnFloor, dt, Low);
                 Both += F.Steps(0) && F.Steps(1) ? 1 : 0;
                 for (int s = 0; s < 2; s++)
                 {
@@ -63,7 +65,10 @@ namespace WolfArena.Core.Rules.Tests
                     double x = c.X + F.OffX(s), z = c.Z + F.OffZ(s);
                     double d = Math.Sqrt((x - DrawnX[s]) * (x - DrawnX[s]) + (z - DrawnZ[s]) * (z - DrawnZ[s]));
                     if (F.Stands(s) && Stood[s])
+                    {
                         Slid += d;
+                        Behind = Math.Max(Behind, Math.Sqrt(F.OffX(s) * F.OffX(s) + F.OffZ(s) * F.OffZ(s)));
+                    }
                     if (started)
                         MostStep = Math.Max(MostStep, d);
                     Stood[s] = F.Stands(s);
@@ -159,6 +164,33 @@ namespace WolfArena.Core.Rules.Tests
             b.Tick(1.0);
             for (int s = 0; s < 2; s++)
                 Assert.That(Math.Abs(b.F.OffX(s)) + Math.Abs(b.F.OffZ(s)), Is.LessThan(0.07), "the clip's own again");
+        }
+
+        [Test]
+        public void LowInACrouchAFootLeftBehindIsPickedUpSooner()
+        {
+            foreach (double low in new[] { 0.0, 1.0 })
+            {
+                double behind = 0.0, far = 0.0;
+                for (int i = 0; i < 16; i++)
+                {
+                    var b = new Body { VX = -2.35, Stride = 2.35, Low = low };
+                    b.Tick(1.0 + i * 0.6 / 16.0);
+                    b.MostStep = b.Behind = 0.0;
+                    for (int k = 14; k >= 0; k--)                    // (he goes round to the other way without a stop)
+                    {
+                        b.VX = 2.35 * Math.Cos(Math.PI * k / 15.0);
+                        b.VZ = 2.35 * Math.Sin(Math.PI * k / 15.0);
+                        b.Tick(Dt);
+                    }
+                    b.Tick(1.0);
+                    behind = Math.Max(behind, b.Behind);
+                    far = Math.Max(far, b.MostStep);
+                }
+                double most = low > 0.0 ? FeetOnFloor.FAR_LOW : FeetOnFloor.FAR_RUN;
+                Assert.That(behind, Is.InRange(most * 0.8, most + 0.001), $"low {low}: m a standing foot was behind");
+                Assert.That(far, Is.LessThan(0.36), $"low {low}: no foot jumps");
+            }
         }
 
         [Test]

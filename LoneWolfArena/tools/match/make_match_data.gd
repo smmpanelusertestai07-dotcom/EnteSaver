@@ -48,6 +48,8 @@ const MAP_RUNS := [
 	["prone_under", Vector3(9.2, 0.0, 12.2), PI, [[0, "prone"], [0, "move", 0.0, 1.0]]],
 ]
 
+const LowCrouch := preload("low_crouch.gd")
+
 var fighter_gd
 var player_gd
 var weapons_gd
@@ -192,10 +194,24 @@ func _hit_shapes(head: Dictionary, map: Variant) -> Dictionary:
 				shapes.append({"key": hb_key, "zone": d[0], "r": cap.radius,
 					"a": _v3(xf.origin - axis * half), "b": _v3(xf.origin + axis * half)})
 		var pivot: Vector3 = inv * (f.model.bone_position("spine3") as Vector3)
+		var offset: Vector3 = inv * (f.model.muzzle_position() as Vector3) - pivot
+		var head_at: Vector3 = inv * (f.head_position() as Vector3)
+		var chest_at: Vector3 = inv * (f.chest_position() as Vector3)
+		if key == "CROUCH":          # (the hips lower than in the clip: low_crouch.gd)
+			var low := float(fighter_gd.CROUCH_LOW)
+			var at: Dictionary = LowCrouch.bones(LowCrouch.read(f, inv), low)
+			for s: Dictionary in shapes:
+				var d: Array = fighter_gd.HITBOX_DEFS[s.key]
+				var z: Array = LowCrouch.zone(d, at, inv.basis * (f.model.head_up() as Vector3), fighter_gd.HEAD_LIFT)
+				var half := Vector3(s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]).length() * 0.5
+				s.a = _v3(z[0] - z[1] * half)
+				s.b = _v3(z[0] + z[1] * half)
+			pivot += Vector3.DOWN * low
+			head_at += Vector3.DOWN * low
+			chest_at += Vector3.DOWN * low
 		stances[key] = {"value": fighter_gd.Stance[key], "eye_height": f.eye_height(),
 			"capsule_radius": f._capsule.radius, "capsule_height": f._capsule.height,
-			"head": _v3(inv * (f.head_position() as Vector3)), "chest": _v3(inv * (f.chest_position() as Vector3)),
-			"muzzle_pivot": _v3(pivot), "muzzle_offset": _v3(inv * (f.model.muzzle_position() as Vector3) - pivot),
+			"head": _v3(head_at), "chest": _v3(chest_at), "muzzle_pivot": _v3(pivot), "muzzle_offset": _v3(offset),
 			"shapes": shapes}
 	out["stances"] = stances
 	f.queue_free()

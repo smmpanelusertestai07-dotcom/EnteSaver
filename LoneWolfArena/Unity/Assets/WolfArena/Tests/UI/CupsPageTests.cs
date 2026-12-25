@@ -133,7 +133,8 @@ namespace WolfArena.UI.Tests
             screen.Tap("CupAct");
             Assert.That(link.Asked, Does.Contain("join 0"));
             Assert.That(screen.Text("CupHead"), Is.EqualTo("YOU ARE IN"));
-            Assert.That(screen.Shown("CupAct"), Is.False);
+            Assert.That((screen.Caption("CupAct"), screen.Modal.Q<UiButton>("CupAct").Disabled), Is.EqualTo(("YOU ARE IN", true)), "nothing to press now: the button says where he stands");
+            Assert.That(screen.Texts("CupFactSub").Count, Is.EqualTo(4));
             Assert.That(screen.Shown("CupLeave"), Is.True);
         }
 
@@ -226,11 +227,13 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Page.Tab, Is.EqualTo(CupsPage.WHO), "a cup that began opens on its table");
             Assert.That(screen.Texts("CupRowName"), Is.EqualTo(new[] { "PLAYER", "P1", "P2", "P3", "P4" }));
             Assert.That(screen.Texts("CupRowPoints"), Is.EqualTo(new[] { "POINTS", "3.5", "0.2", "0.0", "0.0" }));
-            Assert.That(screen.Modal.Query<UiPanel>("CupRow").ToList().Select(r => ((StyleBoxFlat)r.Panel).BorderWidthLeft), Is.EqualTo(new[] { 4, 0, 0, 0 }));
+            Assert.That(screen.Modal.Query<UiPanel>("CupRow").ToList().Select(r => ((StyleBoxFlat)r.Panel).BorderWidthLeft), Is.EqualTo(new[] { 6, 0, 0, 0 }));
             screen.Page.ShowTab(CupsPage.MINE);
             Assert.That(screen.Words(), Does.Contain("AGAINST P2").And.Contain("WON 5 : 2"));
             screen.Open("paid_third");
-            Assert.That(screen.Modal.Query("CupRound").ToList().Select(c => c.Query("CupNode").ToList().Count), Is.EqualTo(new[] { 4, 2, 2 }), "the last one: the final, and the match for place 3");
+            Assert.That(screen.Modal.Query("CupRound").ToList().Select(c => c.Query("CupNode").ToList().Count), Is.EqualTo(new[] { 3, 1, 1 }), "the last one: the final");
+            Assert.That(screen.Modal.Query("CupRound").ToList().Select(c => c.Query<UiPanel>("CupNodeMine").ToList().Select(p => ((StyleBoxFlat)p.Panel).BorderWidthLeft).ToArray()),
+                Is.EqualTo(new[] { new[] { 5 }, new[] { 5 }, new[] { 5 } }), "his own boxes are the bright ones, the match for place 3 too");
             Assert.That(screen.Words(), Does.Contain("QUARTER-FINALS").And.Contain("SEMI-FINALS").And.Contain("FINAL").And.Contain("PLACE 3").And.Contain("FREE PASS"));
         }
 
@@ -241,6 +244,25 @@ namespace WolfArena.UI.Tests
             screen.Page.ShowTab(CupsPage.RULES);
             Assert.That(screen.Modal.Query("CupRule").ToList().Count, Is.EqualTo(12));
         }
+
+        [Test]
+        public void AFingerThatStartsOnACardARowOrABoxOfTheTreeMovesTheList()
+        {
+            foreach (string moment in new[] { "free_in", "free_table", "paid_third", "paid_in" })
+            {
+                screen.Open(moment);
+                Moves("CupsCards");
+                foreach (string tab in new[] { CupsPage.HOW, CupsPage.WHO, CupsPage.MINE, CupsPage.RULES })
+                {
+                    screen.Page.ShowTab(tab);
+                    Moves(tab == CupsPage.HOW ? "CupHow" : tab == CupsPage.WHO ? "CupWho" : tab == CupsPage.MINE ? "CupMine" : "CupRules");
+                }
+            }
+        }
+
+        /// <summary>Nothing below `list` keeps a finger to itself (UiScroll: such a drag would not move the list).</summary>
+        void Moves(string list) => Assert.That(screen.Find(list).Query<VisualElement>().ToList()
+            .Where(e => e.name != list && UiLayout.GetMouseFilter(e) == UiLayout.MOUSE_FILTER_STOP).Select(e => e.name), Is.Empty, list);
 
         // ------------------------------------------------------------------ his match
 

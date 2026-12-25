@@ -64,7 +64,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         public const string PIN = "19eeff1";
 
         /// The Godot game on main the MAIN_MADE goldens were made at (the port follows main: the rooms protocol's wire).
-        public const string MAIN = "b0690450";
+        public const string MAIN = "ead26469";
 
         /// The goldens made at MAIN (make_rooms.gd's): their head names it instead of the pin.
         public static readonly HashSet<string> MAIN_MADE = new HashSet<string>(StringComparer.Ordinal) { "rooms_main.txt" };

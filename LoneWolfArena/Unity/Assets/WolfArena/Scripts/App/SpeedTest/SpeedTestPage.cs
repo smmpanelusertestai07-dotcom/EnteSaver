@@ -20,9 +20,9 @@ namespace WolfArena.App
         /// <summary>Over the match's HUD, its pause menu and results.</summary>
         public const float LAYER = 200f;
 
-        const float ROW = 36f;
+        const float ROW = 33f;
         const int TEXT = 18;
-        static readonly float[] WIDTHS = { 226f, 66f, 66f, 92f, 86f, 66f, 66f, 66f, 92f };       // (SpeedTestReport.COLUMNS)
+        static readonly float[] WIDTHS = { 230f, 62f, 62f, 90f, 86f, 82f, 62f, 66f, 62f, 90f };       // (SpeedTestReport.COLUMNS)
         const float FACT_NAME = 104f;
         static readonly Color GROUND = new Color(0.06f, 0.05f, 0.08f, 1f);
         static readonly Color STRIPE = new Color(1f, 1f, 1f, 0.05f);
@@ -86,7 +86,8 @@ namespace WolfArena.App
             middle.Add(Table);
             Table.Add(Cells(SpeedTestReport.COLUMNS, Palette.TextDim, false));
             for (int i = 0; i < rows.Count; i++)
-                Table.Add(Cells(SpeedTestReport.Cells(rows[i]), i == best ? UiKit.ACCENT : UiKit.TEXT, i % 2 == 0));
+                Table.Add(Cells(SpeedTestReport.Cells(rows[i]), i == best ? UiKit.ACCENT
+                    : i == SpeedTestRules.RUN && !SpeedTestRules.RunsWell(rows[i]) ? UiKit.GOLD : UiKit.TEXT, i % 2 == 0));
             Facts = new VisualElement { name = "Facts" };
             Facts.style.flexGrow = 1f;
             Facts.style.flexShrink = 1f;

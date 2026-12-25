@@ -125,6 +125,16 @@ namespace WolfArena.UI
         /// mode), which the lobby puts in its HOW TO PLAY page or its mode's help popup.</summary>
         public static Func<string, VisualElement> HelpContent;
 
+        /// <summary>PLAY's first match is the led first round for who has not played yet (Lobby.StartLesson, GameState.LessonDue): the
+        /// app says so; the UI's own tests press PLAY without it.</summary>
+        public static bool FirstLesson;
+
+        /// <summary>The TODAY card stands under the player card (LobbyToday; Save/DayBoard.cs counts from then on): the app says so.</summary>
+        public static bool Today;
+
+        /// <summary>A level's frame stands round a player's picture (LevelFrame): the app says so.</summary>
+        public static bool LevelFrames;
+
         /// <summary>The online lane's lobby (null: offline, a solo with no group).</summary>
         public static ILobbyOnline Online;
 
@@ -166,6 +176,9 @@ namespace WolfArena.UI
             ProfileOpen = null;
             CloseProfile = null;
             HelpContent = null;
+            FirstLesson = false;
+            Today = false;
+            LevelFrames = false;
             Online = null;
             BareLobby = null;
             ServerFull = null;
@@ -173,6 +186,7 @@ namespace WolfArena.UI
             OpenLocal = null;
             OpenInbox = null;
             Lobby.ownPick = null;
+            GunsPage.Tried = "";
         }
 
         /// <summary>The words of a stand-in page: what is not in this build yet.</summary>

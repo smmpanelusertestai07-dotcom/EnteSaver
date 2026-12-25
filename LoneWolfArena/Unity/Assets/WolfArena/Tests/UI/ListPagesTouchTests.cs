@@ -185,6 +185,31 @@ namespace WolfArena.UI.Tests
             Assert.That(n, Is.GreaterThanOrEqualTo(2), "a report, the room between two");
         }
 
+        /// <summary>COINS: a drag that starts on a pack or a wallet scrolls the page and taps no pack.</summary>
+        [Test]
+        public void TheCoinsPage()
+        {
+            root.style.height = LOW;
+            Func<bool> shown = CoinsPage.PaidCustomShown;
+            try
+            {
+                CoinsPage.PaidCustomShown = () => true;
+                var api = new ServerApi(null, new FakeClock(), new FakeFiles(), null, new FakeLog());
+                api.SetCfg(ServerApi.DefaultCfg());
+                Services.Register(api);
+                IPopupFrame frame = CoinsFrame.For(root);
+                CoinsPage.Open(frame);
+                VisualElement page = frame.Modal;
+                int n = DragFromEverything(root.Q<UiScroll>("CoinsScroll"), "COINS");
+                Assert.That(n, Is.GreaterThanOrEqualTo(3), "a wallet, a pack, the room between them");
+                Assert.That(frame.Modal, Is.SameAs(page), "no order was made");
+            }
+            finally
+            {
+                CoinsPage.PaidCustomShown = shown;
+            }
+        }
+
         /// <summary>The lobby's layers over a fake online service with `n` players in it.</summary>
         SocialLobby Lobby(int n)
         {

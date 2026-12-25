@@ -122,9 +122,9 @@ export async function support(cx) {
 }
 
 // The bans of his that hold now (?2: unix s), as the page REPORT reads them (reports.js): the end of
-// the newest automatic one and of the owner's longest (0: for good; null: none).
+// the longest automatic one and of the owner's longest (0: for good; null: none).
 const BANS = `(SELECT until FROM match_actions WHERE account = a.id AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2)
-    ORDER BY id DESC LIMIT 1) AS auto_ban,
+    ORDER BY until = 0 DESC, until DESC LIMIT 1) AS auto_ban,
   (SELECT until FROM player_bans WHERE account = a.id AND lifted = 0 AND (until = 0 OR until > ?2)
     ORDER BY until = 0 DESC, until DESC LIMIT 1) AS owner_ban`;
 
@@ -144,6 +144,24 @@ const whyOf = (t) => {
 // {kind: room, state, name, code, fee, size, created, ended, why (it ended without a winner), and his
 // entry: st, prize ('' and 0 when it is not found)}, each with its ref; {kind, ref, gone: true} when it
 // is not there any more; null without a ref.
+// A cup (its id looks like a room's), and how he did in it; null: there is none (or no table of the cups yet).
+async function cupAbout(db, ref, pid) {
+  try {
+    const c = await db
+      .prepare(`SELECT c.name, c.kind, c.state, c.why, c.entry, c.start, c.ended, p.st, p.why AS his, p.place, p.prize FROM cups c LEFT JOIN cup_players p
+        ON p.cid = c.cid AND (p.pid = ?2 OR (SELECT moved_to FROM accounts WHERE id = p.pid) = ?2) WHERE c.cid = ?1`)
+      .bind(ref, pid)
+      .first();
+    return c && {
+      kind: 'cup', ref, name: c.name, cup: c.kind, state: c.state, why: c.why, entry: c.entry, start: c.start, ended: c.ended,
+      st: c.st ?? '', his: c.his ?? '', place: c.place ?? 0, prize: c.prize ?? 0,
+    };
+  } catch (e) {
+    if (/no such table/i.test(String(e && e.message))) return null;
+    throw e;
+  }
+}
+
 async function aboutOf(cx, { ref, pid }) {
   const db = cx.env.DB;
   if (OID_RE.test(ref)) {
@@ -167,7 +185,7 @@ async function aboutOf(cx, { ref, pid }) {
         ON e.tid = c.tid AND (e.pid = ?2 OR (SELECT moved_to FROM accounts WHERE id = e.pid) = ?2) WHERE c.tid = ?1`)
       .bind(ref, pid)
       .first();
-    if (!c) return { kind: 'room', ref, gone: true };
+    if (!c) return (await cupAbout(db, ref, pid)) ?? { kind: 'room', ref, gone: true };
     return {
       kind: 'room', ref, state: c.state === 'started' ? 'running' : c.state, name: c.name, code: c.code, fee: c.fee, size: c.size,
       created: c.created, ended: c.ended, why: whyOf(c.outcome), st: c.st ?? '', prize: c.prize ?? 0,

@@ -571,6 +571,29 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(p.B.C.RoomNotice, Is.EqualTo(room ? "YOU ARE NO LONGER IN ROOM " + p.Code : ""));
         }
 
+        /// A member's game was ended while he was in another app: he opens it again and joins the room once more, with its ID or from
+        /// the list. The host has him in the roster still, and lets him in at once.
+        [Test]
+        public void AMemberWhoseGameWasEnded_JoinsAgainAndIsInAtOnce([Values] bool listed)
+        {
+            Party p = new Party(true).Full();
+            GDict card = p.B.C.JoinCard();
+            p.Go(p.B);
+            p.R.Run(20.0, 0.25);
+            Assert.That(p.Who(p.A), Is.EqualTo("ABC"), "his place is kept");
+            MemRelay.Phone again = p.R.Add("B again", 2, "JOINB");
+            again.C.StartLobby();
+            p.R.Until(() => again.C.Connected, 0.05, 100);
+            if (listed)
+                again.C.JoinRoom(p.Code, Pin, card);
+            else
+                p.Type(again);
+            p.R.Run(6.0, 0.05);
+            Assert.That((again.Id, p.In(again), p.Who(again), p.Who(p.A)), Is.EqualTo((p.B.Id, true, "ABC", "ABC")));
+            p.R.Run(40.0, 0.05);
+            Assert.That((p.In(again), p.Who(p.A), p.Away(p.A)), Is.EqualTo((true, "ABC", "-")), "and he stays");
+        }
+
         [Test]
         public void AMemberWhoIsBackIsNoLongerAway([Values] bool room)
         {

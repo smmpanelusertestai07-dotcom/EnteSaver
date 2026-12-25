@@ -465,7 +465,7 @@ namespace WolfArena.UI
 
         /// <summary>_ask_leave_group: LEAVE YOUR GROUP? before a room is joined or created from a group.</summary>
         public void AskLeaveGroup(bool leads, Action then, Action back) =>
-            Ask(RoomTexts.LEAVE_GROUP_TITLE, RoomTexts.LeaveGroupText(leads), "LEAVE GROUP", then, back: back);
+            Ask(RoomTexts.LEAVE_GROUP_TITLE, RoomTexts.LeaveGroupText(leads), "LEAVE TEAM", then, back: back);
 
         /// <summary>RoomPage.ask_leave: the host CLOSE THIS ROOM?, a player LEAVE THIS ROOM?; leaving closes or leaves the room and goes back to the list.</summary>
         void AskLeave()

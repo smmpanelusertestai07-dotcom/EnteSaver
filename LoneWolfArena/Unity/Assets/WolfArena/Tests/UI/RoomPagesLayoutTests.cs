@@ -238,7 +238,7 @@ namespace WolfArena.UI.Tests
             AssertOpens(a, "ROOM PASSWORD", 0.72f, 0.15f);
             int left = 0, back = 0;
             a.Rooms.AskLeaveGroup(true, () => left++, () => back++);
-            AssertOpens(a, "LEAVE YOUR GROUP?", 0.72f, 0.15f);
+            AssertOpens(a, "LEAVE YOUR TEAM?", 0.72f, 0.15f);
             Assert.That(a.Find<Label>("ConfirmText").style.fontSize.value.value, Is.EqualTo(20f));
             Assert.That(a.Find<UiButton>("ConfirmOk").CustomMinimumSize, Is.EqualTo(new Vector2(210f, 56f)));
             a.Tap("ConfirmCancel");

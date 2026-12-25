@@ -14,7 +14,7 @@ namespace WolfArena.UI.Tests
 {
     /// <summary>
     /// The lobby's screen (scripts/lobby.gd and lobby_dialogs.gd on main, 041233d) as a player uses it: what it builds
-    /// (the player card, the wallets, FRIENDS and the gear, WARDROBE and PROFILE, the joined bar of the mode and PLAY),
+    /// (the player card, the wallets, FRIENDS and the gear, WARDROBE and GUNS, the joined bar of the mode and PLAY),
     /// PLAY for each route (TRAINING GROUND's match card and its way on to the arena, an online one with and without the
     /// online lane's hook, a dimmed PLAY's reason), the mode page with its list and its PLAY, the TEAM box's tiles, the pages
     /// other lanes build (their hooks, or a stand-in page each), the name editor (asked once of a new player), and
@@ -190,7 +190,7 @@ namespace WolfArena.UI.Tests
             Assert.That(view.StartButton.Disabled, Is.False);
             Assert.That(UiLayout.IsVisible(view.StartReason), Is.False, "a bright START");
             Assert.That(view.ModeName.text, Is.EqualTo("TRAINING GROUND"));
-            Assert.That(view.ModeFormat.text, Is.EqualTo("Cargo Cage  ·  Bot: Normal"));
+            Assert.That(view.ModeFormat.text, Is.EqualTo("Cargo Cage  ·  Bot: Easy"), "a new player's");
             Assert.That(view.PlayerName.text, Is.EqualTo("NEO WOLF 7"));
             Assert.That(view.PlayerLevel.text, Is.EqualTo("LV 1"));
             Assert.That(view.WalletBar.Q<UiButton>("CoinPill"), Is.Not.Null);
@@ -200,7 +200,8 @@ namespace WolfArena.UI.Tests
             Assert.That(view.FriendsButton, Is.Not.Null);
             Assert.That(view.SettingsButton, Is.Not.Null);
             Assert.That(view.BottomBar.Q<UiButton>("BundlesButton").text, Is.EqualTo("WARDROBE"));
-            Assert.That(view.BottomBar.Q<UiButton>("ProfileButton").text, Is.EqualTo("PROFILE"));
+            Assert.That(view.BottomBar.Q<UiButton>("GunsButton").text, Is.EqualTo("GUNS"));
+            Assert.That(view.BottomBar.Q<UiButton>("ProfileButton"), Is.Null, "PROFILE has one door: the player's own card");
             Assert.That(UiLayout.IsVisible(view.WaitLeader), Is.False);
             Assert.That(UiLayout.IsVisible(view.MatchingPlate), Is.False);
             Assert.That(UiLayout.IsVisible(view.SizeBoxButton), Is.True);
@@ -410,6 +411,17 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void ATryThatMayNotStartLeavesNoGunBehind()
+        {
+            PaidStarted("t7", false, false);
+            var view = Make();
+            view.StartPractice("ak");
+            Assert.That(OpenTitle(view), Is.EqualTo("PAID MATCH"));
+            Assert.That(game.TryGun, Is.Empty, "no later training starts with it");
+            Assert.That(GunsPage.Tried, Is.Empty, "and no later lobby opens its page");
+        }
+
+        [Test]
         public void TrainingWaitsForASentChallengesAnswer()
         {
             // lobby.gd start_practice: "duel_waiting() or Game.cloud_service().waiting_for_id() != """: the leader's DUEL, and
@@ -594,7 +606,7 @@ namespace WolfArena.UI.Tests
             Assert.That(online.Starts, Is.Empty, "a member's START is the leader's");
             view.ModeCard.EmitPressed();
             Assert.That(OpenTitle(view), Is.EqualTo("SELECT MODE"), "the leader picks");
-            StringAssert.StartsWith("ALPHA picks the mode while you are in their group", view.Dialogs.Modal.Q<Label>("NoticeText").text);
+            StringAssert.StartsWith("ALPHA picks the mode: ", view.Dialogs.Modal.Q<Label>("NoticeText").text);
             view.Dialogs.CloseModal();
             // the leader's search: MATCHING... in START's place; back cancels it
             online.Member = false;
@@ -666,7 +678,7 @@ namespace WolfArena.UI.Tests
                 for (int level = 0; level < GameState.DIFFICULTY_NAMES.Count; level++)
                 {
                     game.Mode = m;
-                    game.Settings["difficulty"] = (long)level;
+                    game.PickBotLevel(level);
                     view.RefreshMode();
                     foreach ((Label l, string font, int size) in new[] { (view.ModeName, "heavy", 30), (view.ModeFormat, "semi", 17) })
                     {
@@ -770,7 +782,7 @@ namespace WolfArena.UI.Tests
             Assert.That(On(), Is.EqualTo(((object)false, (object)true)));
             Shows(SHED, "the second");
             Assert.That(page.Q<Label>("ModeArena").text, Is.EqualTo("COACH SHED"));
-            Assert.That(view.ModeFormat.text, Is.EqualTo("Coach Shed  ·  Bot: Normal"));
+            Assert.That(view.ModeFormat.text, Is.EqualTo("Coach Shed  ·  Bot: Easy"));
             Assert.That(game.TrainingMap, Is.EqualTo(2));
             Assert.That(WolfArena.Game.World.GameMaps.ToPlay(game, null), Is.EqualTo(2), "what the arena builds");
             page.Q<UiButton>("Mode_lonewolf").EmitPressed();
@@ -806,10 +818,11 @@ namespace WolfArena.UI.Tests
             Assert.That(page.Q("Help_training"), Is.Not.Null, "the picture help of the mode it shows");
             var ways = page.Q("ModeWays");
             // not as Godot (OWNER CHANGE 15 Dec): no PLAY WITHOUT INTERNET while LobbyRules.LAN_SHOWN is off
-            Assert.That(Names(ways), Is.EqualTo(new[] { "ModeWay_bay", "ModeWay_rooms", "ModeWay_training", "ModeWay_help" }), "one list for every way to play");
-            Assert.That(new[] { ((UiButton)ways[0]).text, ((UiButton)ways[1]).text, ((UiButton)ways[2]).text, ((UiButton)ways[3]).text },
-                Is.EqualTo(new[] { "MONSOON BAY", "CUSTOM ROOM", "TRAINING", "HOW TO PLAY" }));
-            Assert.That(ways[0].Q<Label>("WayNote").text, Is.EqualTo("IN WORK"), "no match there yet: a walk");
+            Assert.That(Names(ways), Is.EqualTo(new[] { "ModeWay_bay", "ModeWay_counter", "ModeWay_rooms", "ModeWay_training", "ModeWay_help" }), "one list for every way to play");
+            Assert.That(new[] { ((UiButton)ways[0]).text, ((UiButton)ways[1]).text, ((UiButton)ways[2]).text, ((UiButton)ways[3]).text, ((UiButton)ways[4]).text },
+                Is.EqualTo(new[] { "MONSOON BAY", "GUN COUNTER", "CUSTOM ROOM", "TRAINING", "HOW TO PLAY" }));
+            Assert.That(ways[1].Q<Label>("WayNote").text, Is.EqualTo("4V4, FIRST TO 4"));
+            Assert.That(ways[0].Q<Label>("WayNote").text, Is.EqualTo("20 PLAYERS, 9 MINUTES,\nAGAINST BOTS"), "what a tap starts");
             Assert.That(page.Q("ModePicture").Query<UiButton>().ToList().ConvertAll(b => b.name), Is.EqualTo(new[] { "Help_training", "HallTile_1", "HallTile_2" }),
                 "the picture help and the two halls to pick, no other tile lies on the picture");
             foreach (VisualElement row in rows.Children())
@@ -908,9 +921,9 @@ namespace WolfArena.UI.Tests
             // a group of three: too big for a DUEL and for SOLO
             online.Players = 3;
             view.Dialogs.SelectMode();
-            Assert.That(view.Dialogs.Modes.PlayReason.text, Is.EqualTo("A DUEL IS FOR A GROUP OF TWO"));
+            Assert.That(view.Dialogs.Modes.PlayReason.text, Is.EqualTo("DUEL IS FOR TWO"));
             Button(view.Dialogs.Modal, "SizeTile_1").EmitPressed();
-            Assert.That(view.Dialogs.Modes.PlayReason.text, Is.EqualTo("SOLO PLAYS WITHOUT A GROUP"));
+            Assert.That(view.Dialogs.Modes.PlayReason.text, Is.EqualTo("LEAVE TEAM FOR SOLO"));
             view.Dialogs.Modes.Play.EmitPressed();
             Assert.That(OpenTitle(view), Is.EqualTo("SOLO"));
             Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(LobbyRules.SOLO_GROUP_TEXT));
@@ -924,7 +937,21 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(ServerApi.CLOSED_TEXT));
         }
 
-        /// MONSOON BAY is a row of the list, not a tile on the picture: a tap starts the walk, under TRAINING's conditions.
+        /// GUN COUNTER's row starts four against four with bots and a counter before every round; no mode of its own is kept.
+        [Test]
+        public void GunCounterStartsFromItsRowOfTheList()
+        {
+            var view = Make();
+            view.Dialogs.SelectMode();
+            Button(view.Dialogs.Modal, "ModeWay_counter").EmitPressed();
+            Assert.That(GV.Truthy(game.TeamMatch.Get("shop", false)), Is.True);
+            Assert.That(GV.Int(game.TeamMatch["size"]), Is.EqualTo(4));
+            Assert.That(((List<object>)game.TeamMatch["roster"]).Count, Is.EqualTo(8));
+            Assert.That(GameScenes.ArenaScene(game.TeamMatch), Is.EqualTo(SceneNames.TeamArena));
+            Assert.That(game.Mode, Is.EqualTo("training"));
+        }
+
+        /// MONSOON BAY is a row of the list, not a tile on the picture: a tap starts its match, under TRAINING's conditions.
         [Test]
         public void TheBigMapStartsFromItsRowOfTheList()
         {
@@ -942,7 +969,7 @@ namespace WolfArena.UI.Tests
                 online.Searching = "";
                 view.Dialogs.SelectMode();
                 Button(view.Dialogs.Modal, "ModeWay_bay").EmitPressed();
-                Assert.That(WolfArena.Game.Bay.BayStart.Wanted, Is.True, "the walk");
+                Assert.That(WolfArena.Game.Bay.BayStart.Wanted, Is.True, "the big map");
                 Assert.That(view.Dialogs.Modal, Is.Null, "the page goes");
                 Assert.That(game.Mode, Is.EqualTo("training"), "no mode of its own is kept");
             }
@@ -1128,6 +1155,7 @@ namespace WolfArena.UI.Tests
             Button(view.Dialogs.SizeBox, "LevelTile_HARD").EmitPressed();
             Assert.That(GV.Int(game.Settings["difficulty"]), Is.EqualTo(2));
             Assert.That(view.ModeFormat.text, Is.EqualTo("Cargo Cage  ·  Bot: Hard"));
+            Assert.That(game.OnFirstSteps(), Is.False, "the level he picked counts from now on");
             view.GoBack();
             Assert.That(view.Dialogs.SizeBox, Is.Null, "back closes it");
             // LONE WOLF: its four types and the group's rows
@@ -1170,8 +1198,8 @@ namespace WolfArena.UI.Tests
             AssertStubPage(view, "FRIENDS");
             Button(view.BottomBar, "BundlesButton").EmitPressed();
             AssertStubPage(view, "WARDROBE");
-            Button(view.BottomBar, "ProfileButton").EmitPressed();
-            AssertStubPage(view, "PROFILE");
+            Button(view.BottomBar, "GunsButton").EmitPressed();
+            Assert.That(GunsPage.Of(view), Is.Not.Null, "GUNS (GunsPageTests)");
             view.PlayerCard.EmitPressed();
             AssertStubPage(view, "PROFILE");
             var coins = new List<string>();
@@ -1183,7 +1211,7 @@ namespace WolfArena.UI.Tests
             Button(view.WalletBar, "GemPill").EmitPressed();
             Assert.That(coins, Is.EqualTo(new[] { "", "win" }), "the DIAMONDS pill: the page's DIAMONDS side");
             Button(view.BottomBar, "BundlesButton").EmitPressed();
-            Button(view.BottomBar, "ProfileButton").EmitPressed();
+            view.PlayerCard.EmitPressed();
             Assert.That((wardrobe, profile), Is.EqualTo((1, 1)));
             Assert.That(view.Dialogs.Modal, Is.Null, "the hooks' own pages");
         }

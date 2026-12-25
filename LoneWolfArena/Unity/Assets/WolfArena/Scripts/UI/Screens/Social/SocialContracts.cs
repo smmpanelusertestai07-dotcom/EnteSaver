@@ -48,6 +48,10 @@ namespace WolfArena.UI
         void AskCard(string id);
         string CardAsked(string id);
 
+        /// <summary>[Unity only] Cloud.RefuseChallengeCode: a no after ACCEPT, while the duel is still on its way: its room is left
+        /// and the challenger told.</summary>
+        void CallOffAccepted();
+
         bool PeerInMatch(string id);
         bool FriendAsked(string id);
         bool RequestFriend(string id);

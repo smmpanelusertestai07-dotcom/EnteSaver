@@ -144,6 +144,7 @@ namespace WolfArena.App.Tests
             for (int i = 0; i < 30 && arena.Phase != ArenaPhase.Fight; i++)
                 yield return new WaitForFixedUpdate();
             Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight), "arena reached FIGHT");
+            Assert.That(arena.GetComponentInChildren<FighterFootShade>()?.Followed, Is.EqualTo(2), "a shade under the feet of both");
             yield return GrenadeArc(b);
             yield return ZoneSurvival(p, b);
         }

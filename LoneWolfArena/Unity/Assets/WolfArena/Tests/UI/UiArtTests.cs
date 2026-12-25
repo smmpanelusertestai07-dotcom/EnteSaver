@@ -44,6 +44,14 @@ namespace WolfArena.UI.Tests
             ["practice.jpg"] = "one of them shooting at a target, the picture of TRAINING GROUND",
         };
 
+        /// <summary>Godot's icons that nothing here draws, so the app does not carry them, and why.</summary>
+        static readonly Dictionary<string, string> Undrawn = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["v_profile"] = "the lobby's PROFILE button: the player's own card is that page's one door",
+            ["v_prone"] = "hud.gd's spare sign of PRONE (GLYPH_FALLBACK): its own sign is always there, and every match kept this one in its memory",
+            ["v_sprint"] = "the same of RUN",
+        };
+
         /// <summary>The pictures and models of the game that are not Godot's file, and why.</summary>
         static readonly Dictionary<string, string> Differ = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -107,6 +115,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/character/meshy/cheel_albedo.jpg"] = "his colours",
             ["Resources/Art/character/meshy/cheel_normal.png"] = "his relief",
             ["Resources/Art/character/meshy/cheel_orm.jpg"] = "how rough and how much of metal",
+            ["Resources/Art/Look/level_frames.png"] = "the frames that a level puts round a player's picture (Tools/art/level_frames.py)",
             ["Resources/Art/Aura/look_sheet.png"] = "the small pictures that fly round an outfit in the lobby (Tools/art/look_sheet.py)",
             ["Resources/Art/character/meshy/cheel_glow.png"] = "where the light in his clothes is (Tools/art/look_glow.py)",
             ["Resources/Art/character/meshy/garaj_glow.png"] = "the same",
@@ -120,6 +129,21 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/Hud/emote_dhol.png"] = "the same",
             ["Resources/Art/Hud/emote_rain.png"] = "the same",
             ["Resources/Art/Hud/emote_champion.png"] = "the same",
+            ["Resources/Art/Look/sight_2x.png"] = "the ring of a 2x sight, which one looks through (Tools/look/make_sight.py)",
+            ["Resources/Art/Hud/v_guns.png"] = "the lobby's way to GUNS, our own pistol's outline (tools/guns/make_icon.py)",
+            ["Resources/Art/guns/pick_ar.png"] = "a gun of ours in colour, from its own model (tools/guns/paint_guns.py)",
+            ["Resources/Art/guns/pick_smg.png"] = "the same",
+            ["Resources/Art/guns/pick_lever.png"] = "the same",
+            ["Resources/Art/guns/pick_sg.png"] = "the same",
+            ["Resources/Art/guns/pick_pistol.png"] = "the same",
+            ["Resources/Art/guns/pick_sniper.png"] = "the same",
+            ["Resources/Art/guns/pick_ak.png"] = "the same",
+            ["Resources/Art/guns/pick_groza.png"] = "the same",
+            ["Resources/Art/guns/pick_bizon.png"] = "the same",
+            ["Resources/Art/guns/pick_m1917.png"] = "the same",
+            ["Resources/Art/guns/pick_sks.png"] = "the same",
+            ["Resources/Art/guns/pick_kar98k.png"] = "the same",
+            ["Resources/Art/guns/pick_sidearm.png"] = "the same",
             ["Resources/Art/Textures/sandbags.png"] = "the shield wall's sand bags (Tools/art/make_pictures.py)",
             ["Resources/Art/Textures/window_view.png"] = "the river outside the hall's windows (the same script)",
         };
@@ -191,12 +215,18 @@ namespace WolfArena.UI.Tests
             Assert.That(copies, Does.Contain("logo.png"));
             Assert.That(copies, Does.Contain("emblem.png"));
             // ui.gd icon() and glyph_button(): any icon by name, from here or, when the HUD draws it, from Art/Hud
-            int icons = 0, huds = 0;
+            int icons = 0, huds = 0, undrawn = 0;
             foreach (var path in files.Keys)
             {
                 if (!path.StartsWith(ICONS, StringComparison.Ordinal)) continue;
                 icons++;
                 string rel = path.Substring(GODOT_FOLDER.Length), name = Path.GetFileNameWithoutExtension(path);
+                if (Undrawn.TryGetValue(name, out string why))
+                {
+                    undrawn++;
+                    Assert.That(copies.Contains(rel) || File.Exists(HUD_FOLDER + name + ".png"), Is.False, name + ": " + why);
+                    continue;
+                }
                 if (!copies.Contains(rel)) huds++;
                 // hud_draw.gd tex() and ui.gd icon_texture(): every icon, the guns' too, and Godot's file wherever it lies
                 Texture2D drawn = HudDraw.Tex(name);
@@ -208,6 +238,7 @@ namespace WolfArena.UI.Tests
                     Assert.That(Sha256(at), Is.EqualTo((string)Obj(files[path])["sha256"]), name + " as the HUD draws it");
             }
             Assert.That(icons, Is.EqualTo(60), "assets/ui/icons at the pin");
+            Assert.That(undrawn, Is.EqualTo(Undrawn.Count));
             // login.gd avatar_texture and banner_texture: every drawn profile picture, every name card and the
             // outfits' portraits (bundle_<id>.png, cropped)
             int art = 0;
@@ -239,7 +270,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(OwnPortrait(portrait), Is.True, id + ": named in Ours");
             }
             Assert.That(own, Is.EqualTo(CharacterBundles.Ids.Length - 9), "the looks after the Godot game's nine");
-            Assert.That(copies.Count, Is.EqualTo(3 + (60 - huds) + 29 + lobby.Length + own),
+            Assert.That(copies.Count, Is.EqualTo(3 + (60 - huds - undrawn) + 29 + lobby.Length + own),
                 "only what the kit, LOADING, the studio mark, the login and the lobby draw (the other lanes copy theirs)");
         }
 
@@ -519,6 +550,26 @@ namespace WolfArena.UI.Tests
                 worst = Math.Min(worst, db);
             }
             Assert.That(worst, Is.GreaterThan(44.0));
+        }
+
+        /// <summary>The guns' pictures of the HUD lie packed on the phone too (HudPacked): 6 MB of plain pixels, 1.5 now, and each stays as
+        /// close to its file as the others above.</summary>
+        [Test]
+        public void TheGunsPicturesArePackedAndLookTheSame()
+        {
+            string[] files = Directory.GetFiles(HUD_FOLDER, "weapon_*.png");
+            Assert.That(files.Length, Is.GreaterThanOrEqualTo(13));
+            foreach (string file in files)
+            {
+                string path = file.Replace('\\', '/');
+                var android = ((TextureImporter)AssetImporter.GetAtPath(path)).GetPlatformTextureSettings("Android");
+                Assert.That((android.overridden, android.format), Is.EqualTo((true, TextureImporterFormat.ASTC_4x4)), path);
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                Assert.That((tex.mipmapCount > 1, tex.filterMode, tex.ignoreMipmapLimit), Is.EqualTo((true, FilterMode.Trilinear, true)), path);
+                if (EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android)
+                    Assert.That(tex.format, Is.EqualTo(TextureFormat.ASTC_4x4), path + ": packed");
+                Assert.That(PackedDb(path, TextureFormat.ASTC_4x4), Is.GreaterThan(44.0), path + ": looks the same");
+            }
         }
 
         /// <summary>How close a picture stays to its file, packed as the import packs it: the signal to noise ratio (dB) of what

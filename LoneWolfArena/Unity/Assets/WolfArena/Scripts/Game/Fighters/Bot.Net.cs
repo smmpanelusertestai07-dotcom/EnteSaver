@@ -34,6 +34,7 @@ namespace WolfArena.Game
             {
                 bot.Body = bot.model.transform;
                 bot.model.SetLoadout(gunModel);
+                FighterFootShade.Add(bot.model);
             }
             else
             {

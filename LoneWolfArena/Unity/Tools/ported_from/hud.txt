@@ -63,13 +63,11 @@ assets/ui/icons/v_headshot.png 19eeff1 3154cff
 assets/ui/icons/v_helmet.png 19eeff1 3154cff
 assets/ui/icons/v_mag.png 19eeff1 3154cff
 assets/ui/icons/v_medkit.png 19eeff1 3154cff
-assets/ui/icons/v_prone.png 19eeff1 3154cff
 assets/ui/icons/v_scope.png 19eeff1 0a0c5df
 assets/ui/icons/v_scope_on.png 19eeff1 4ebd752
 assets/ui/icons/v_settings.png 19eeff1 3154cff
 assets/ui/icons/v_skull.png 19eeff1 3154cff
 assets/ui/icons/v_splat.png 19eeff1 2657aef
-assets/ui/icons/v_sprint.png 19eeff1 3154cff
 assets/ui/icons/v_tick.png 19eeff1 3154cff
 assets/ui/icons/v_vest.png 19eeff1 3154cff
 assets/ui/icons/v_wall.png 19eeff1 3154cff

@@ -77,7 +77,7 @@ namespace WolfArena.UI
         double slideT = -1.0;
         int scrollEndDue;
         bool listening;
-        bool dirOn;
+        string asked = "";                  // the friend whose player card (its key) this chat asked for ("": nobody)
         readonly StringBuilder sb = new StringBuilder();
 
         public SocialChat(SocialLobby owner)
@@ -292,8 +292,8 @@ namespace WolfArena.UI
             Listen();
             if (!IsGroup() && Link.FriendKey(id) == "")
             {
-                dirOn = true;
-                Link.StartDirectory("chat");       // their key comes with their player card
+                asked = id;
+                Link.AskCard(id);                  // their key comes with their player card: that one alone is asked for
             }
             Refresh();
         }
@@ -335,10 +335,11 @@ namespace WolfArena.UI
                 Link.GroupChatChanged -= OnGroupMessage;
                 Link.GroupChanged -= OnGroupChanged;
             }
-            if (dirOn)
+            if (asked != "")
             {
-                dirOn = false;
-                Link.StopDirectory("chat");
+                if (Link.CardAsked(asked) != "")
+                    Link.AskCard("");              // (not the FRIENDS page's own search, which may be open again by now)
+                asked = "";
             }
             window = null;
             frame = null;

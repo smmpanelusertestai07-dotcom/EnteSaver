@@ -32,7 +32,7 @@ namespace WolfArena.EditorTools
         public const string Folder = "Assets/WolfArena/Resources/Art/UI/";
 
         /// The game's own pictures (Tools/ported_from/look.txt; Resources.Load name "Art/Look/<name>"): photos that fill a page, so
-        /// packed on the phone and without mipmaps, as the key art.
+        /// packed on the phone and without mipmaps, as the key art (but for Small).
         public const string Own = "Assets/WolfArena/Resources/Art/Look/";
         const string OwnRule = "look/";
 
@@ -42,6 +42,9 @@ namespace WolfArena.EditorTools
         /// Not as Godot, which keeps its pixels: so big that the phone gets it packed as the lossy ones, 1 MB for 4, and it looks
         /// the same (44 to 48 dB: Tools/ported_from/gap_small_looks.txt).
         static readonly string[] Packed = { "lobby_skyline.png" };
+
+        /// Of the game's own pictures the one that is drawn at half its size and less: the frames round a player's picture.
+        static readonly string[] Small = { OwnRule + "level_frames.png" };
 
         /// Godot's mipmaps/generate=false at the pin: these files, and every file in these folders.
         static readonly string[] NoMipmaps = { "boot_splash.png", "keyart.jpg", "keyart_clean.jpg", "settings/", OwnRule };
@@ -77,7 +80,7 @@ namespace WolfArena.EditorTools
         public static bool IsPacked(string path) => IsLossy(path) || Listed(Packed, path);
 
         /// True when Godot makes mipmaps for the file (its path under assets/ui).
-        public static bool HasMipmaps(string path) => !Listed(NoMipmaps, path);
+        public static bool HasMipmaps(string path) => Listed(Small, path) || !Listed(NoMipmaps, path);
 
         static bool Listed(string[] list, string path)
         {

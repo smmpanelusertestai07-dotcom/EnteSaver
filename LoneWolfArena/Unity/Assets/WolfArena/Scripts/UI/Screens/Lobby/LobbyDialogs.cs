@@ -442,6 +442,8 @@ namespace WolfArena.UI
                 b.AddThemeColorOverride(c, UiKit.TEXT);
             if (kind == "bay")
                 b.Add(WayNote(LobbyRules.BAY_NOTE));
+            else if (kind == "counter")
+                b.Add(WayNote(LobbyRules.COUNTER_NOTE));
             b.Pressed += () => OnWay(kind);
             return b;
         }
@@ -449,7 +451,7 @@ namespace WolfArena.UI
         // a quiet word at a row's right end, where CUSTOM ROOM has its count
         static Label WayNote(string text)
         {
-            var l = UiKit.Label(text, 14, UiKit.TEXT_DIM, "semi");
+            var l = UiKit.Label(text, 13, UiKit.TEXT_DIM, "semi");
             l.name = "WayNote";
             l.pickingMode = PickingMode.Ignore;
             l.style.position = Position.Absolute;
@@ -473,6 +475,8 @@ namespace WolfArena.UI
             }
             else if (kind == "bay")
                 lobby.StartBay();
+            else if (kind == "counter")
+                lobby.StartCounter();
             else
                 lobby.OpenFriends(kind);
         }
@@ -874,7 +878,7 @@ namespace WolfArena.UI
             var game = Game;
             if (game == null)
                 return;
-            game.Settings["difficulty"] = (long)idx;
+            game.PickBotLevel(idx);
             Choose("training");
         }
 

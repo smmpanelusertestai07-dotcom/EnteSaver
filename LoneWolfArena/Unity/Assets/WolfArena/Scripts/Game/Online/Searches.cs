@@ -287,7 +287,7 @@ namespace WolfArena.Game.Online
     {
         /// net_match.gd start's notice when DUEL CHALLENGES FROM is NOBODY.
         public const string TITLE = "QUICK MATCH";
-        public const string NOBODY_TEXT = "DUEL CHALLENGES FROM IS NOBODY (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU.";
+        public const string NOBODY_TEXT = "Duels are off. Turn them on in Settings, Online.";
         public const string CONNECTING = "CONNECTING...";
         /// A longer frame is no frame: the app did not run in it (Process).
         public const double AWAY_S = 2.0;
@@ -535,7 +535,7 @@ namespace WolfArena.Game.Online
 
         /// start's _end text when DUEL CHALLENGES FROM is NOBODY.
         public static string NobodyText(int size) => GStr.Format(
-            "DUEL CHALLENGES FROM IS NOBODY (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU. TRAINING GROUND PLAYS %s AGAINST BOTS.", Word(size));
+            "Duels are off. Turn them on in Settings, Online. TRAINING GROUND has %s against bots.", Word(size));
 
         /// open and start: a search of another size stops first; "" when the search runs (or goes on), else why not
         /// (NobodyText: the popup ends with it).

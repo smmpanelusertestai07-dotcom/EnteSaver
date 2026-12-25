@@ -56,6 +56,9 @@ namespace WolfArena.Core.Rules
         public static readonly ReadOnlyCollection<long> SPEED = Array.AsReadOnly(new[] { 100L, 50L, 75L, 125L, 150L });
         public static readonly ReadOnlyCollection<long> JUMP = Array.AsReadOnly(new[] { 100L, 150L, 200L });
         public static readonly ReadOnlyCollection<string> GUNS = Array.AsReadOnly(new[] { "pick", "fixed", "random" });
+        /// The one more way of `gun`, which the Godot game has not: GUN COUNTER, guns and armour bought before every round
+        /// (Core.Rules/Shop), in a room of four against four. An older build reads it as "pick".
+        public const string COUNTER = "counter";
         public const long TEXT_V = 1;                  // the first field of Text(): its layout
         public const long NAME_MAX = 24;
         /// The keys an older build does not know: any of them off its default needs this build.
@@ -136,7 +139,7 @@ namespace WolfArena.Core.Rules
             output["hp"] = Choice(d.Get("hp"), HP, 200);
             output["speed"] = Choice(d.Get("speed"), SPEED, 100);
             output["jump"] = Choice(d.Get("jump"), JUMP, 100);
-            output["gun"] = d.Get("gun") is string gun && GUNS.Contains(gun) ? gun : "pick";
+            output["gun"] = d.Get("gun") is string gun && (GUNS.Contains(gun) || gun == COUNTER) ? gun : "pick";
             output["gun_id"] = d.Get("gun_id") is string id && SaveTables.PICKABLE.Contains(id) ? id : SaveTables.DEFAULT_PICK;
             output["name"] = d.Get("name") is string name ? CleanName(name) : "";
             object map = d.Get(MAP);
@@ -276,7 +279,7 @@ namespace WolfArena.Core.Rules
         }
 
         /// Whether a pick round gives a gun without the pick panel (ONE GUN or RANDOM).
-        public bool GunForced() => Custom && Read("gun", "gun_forced", "202", out object v) && GV.Str(v) != "pick";
+        public bool GunForced() => Custom && Read("gun", "gun_forced", "202", out object v) && GV.Str(v) != "pick" && GV.Str(v) != COUNTER;
 
         /// The gun the round's pick gives without the pick panel: "fixed" its gun, "random" one drawn from `draw`
         /// (the same on every phone), "" = the pick panel as today.
@@ -345,6 +348,9 @@ namespace WolfArena.Core.Rules
                     break;
                 case "random":
                     gun = "RANDOM";
+                    break;
+                case COUNTER:
+                    gun = "COUNTER";
                     break;
             }
             bool thrown = GV.Truthy(s["throw"]);
@@ -417,6 +423,9 @@ namespace WolfArena.Core.Rules
                     break;
                 case "random":
                     output.Add("RANDOM GUNS");
+                    break;
+                case COUNTER:
+                    output.Add("GUN COUNTER");
                     break;
             }
             if (!GV.Truthy(s["throw"]))

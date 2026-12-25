@@ -6,6 +6,7 @@ using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Map;
+using WolfArena.Game;
 using WolfArena.Game.Online;
 using WolfArena.Game.World;
 using WolfArena.Net.Protocol;
@@ -159,11 +160,16 @@ namespace WolfArena.UI
             UiKit.FullRect(this);
             pickingMode = PickingMode.Ignore;
             var game = Game;
+            string tried = GunsPage.Tried;          // (the gun of the training this lobby comes from: back to its page, once)
+            GunsPage.Tried = "";
             if (game != null)
             {
+                game.TryGun = "";
                 game.TeamMatch = new GDict();       // a team match is set up by START or a team invite, never left over
                 game.Practice = false;              // the target dummy is the TRAINING button's match only (start_practice)
             }
+            LessonStart.Take();                     // (nor is the led first round anybody's but its own match's)
+            afterLesson = LessonStart.TakeNext();
             LobbyHooks.BackInLobby?.Invoke(this);
             LobbyHooks.WearAura?.Invoke(this);
             Server?.UnbindPaid();                   // G1: a lobby again: no match is the paid challenge's now
@@ -177,6 +183,8 @@ namespace WolfArena.UI
             if (notice.HasValue)        // (over the name editor too: lobby_friends.gd's deferred notice opens in its place)
                 Dialogs.Notice(notice.Value.title, notice.Value.text);     // a match that could not start or ended early says why
             SayPaidEnd(notice);
+            if (tried.Length != 0 && Dialogs.Modal == null)
+                GunsPage.Open(this, tried);
             if (Services.TryGet<IAudio>(out var audio))
                 audio.PlayMusic(MUSIC, MUSIC_DB);
             GameMarks.Mark("lobby ready");
@@ -650,6 +658,11 @@ namespace WolfArena.UI
                 LobbyWallets.UpdatePanel(this);     // (a version the server no longer takes: online play waits for the update)
                 return;
             }
+            if (LobbyHooks.FirstLesson && game.LessonDue() && groupN < 2 && LobbyRules.IsLessonRoute(route))
+            {
+                StartLesson(true);                      // (a new player's first PLAY)
+                return;
+            }
             switch (route)
             {
                 case "duel_invite":
@@ -746,7 +759,11 @@ namespace WolfArena.UI
         /// endless HP, no zone, no clock, nothing counted), whatever the mode card holds; not while a search runs or
         /// for a group member (the leader's lobby)."
         /// </summary>
-        public void StartPractice()
+        public void StartPractice() => StartPractice("");
+
+        /// <summary>The same with the gun `gun` in hand, without the gun pick (the page GUNS' TRY IT; "": as ever), and the way back
+        /// to that page (Ready).</summary>
+        public void StartPractice(string gun)
         {
             if (!MayGo(LobbyRules.PRACTICE_TITLE, LobbyRules.PRACTICE_MEMBER_TEXT))
                 return;
@@ -756,10 +773,49 @@ namespace WolfArena.UI
                 return;
             game.Practice = true;
             game.TeamMatch = new GDict();
+            game.TryGun = gun;
             LoadMatch();
+            GunsPage.Tried = game.TryGun;           // ("" when it may not start: LoadMatch)
         }
 
-        /// <summary>The mode page's MONSOON BAY: the walk through the big map at once, under the same conditions as TRAINING.</summary>
+        LessonAfter afterLesson;        // what the led round's SKIP or its last page leaves for this lobby to do
+
+        /// <summary>The led first round at once (Game/Arena/Arena.Lesson.cs), under the same conditions as TRAINING: a new player's
+        /// first PLAY, and PLAY THE LESSON on HOW TO PLAY.</summary>
+        public void StartLesson(bool byPlay = false)
+        {
+            if (!MayGo(LobbyRules.LESSON_TITLE, LobbyRules.LESSON_MEMBER_TEXT))
+                return;
+            CloseLayers();
+            var game = Game;
+            if (game == null)
+                return;
+            game.Practice = false;
+            game.TeamMatch = new GDict();
+            LessonStart.Ask(byPlay);
+            LoadMatch();
+            if (!StartButton.Disabled)
+                LessonStart.Take();             // (a paid challenge holds this phone: LoadMatch said so)
+        }
+
+        // PLAY presses itself once the lobby stands with nothing open over it: as the mode card says, or for a real player whatever it says.
+        void PlayAfterLesson()
+        {
+            bool real = afterLesson == LessonAfter.RealPlayer;
+            afterLesson = LessonAfter.Nothing;
+            var game = Game;
+            if (game == null)
+                return;
+            if (real && !LobbyRules.FindsAPlayer(LobbyRules.StartRoute(game.Mode, game.TeamSize, GameState.TEAMS_ONLINE, GroupPlayers(), game.Duel)))
+            {
+                game.TeamSize = 1;
+                game.Duel = false;
+                Dialogs.Choose("lonewolf");
+            }
+            PressStart();
+        }
+
+        /// <summary>The mode page's MONSOON BAY: the match on the big map against bots at once, under the same conditions as TRAINING.</summary>
         public void StartBay()
         {
             if (!MayGo(LobbyRules.BAY_WAY.text, LobbyRules.BAY_MEMBER_TEXT))
@@ -774,7 +830,34 @@ namespace WolfArena.UI
             WolfArena.Game.Bay.BayStart.Go();
         }
 
-        // Whether the target dummy or the walk may start now: no room, no search, no duel's answer awaited, no group's member; a
+        /// <summary>The mode page's GUN COUNTER: four against four with bots and a counter before every round (Arena.Shop.cs).</summary>
+        public void StartCounter()
+        {
+            var game = Game;
+            if (game == null || !MayGo(LobbyRules.COUNTER_WAY.text, LobbyRules.COUNTER_MEMBER_TEXT))
+                return;
+            string why = Server?.LocalMatchWhy() ?? "";
+            if (why.Length != 0)
+            {
+                Dialogs.Notice(ServerApi.PAID_MATCH_TITLE, why);
+                return;
+            }
+            var team = LobbyRules.OfflineMatch(4, "training", LobbyRules.Difficulty(game),
+                GV.Str(game.Profile.Get("name", "")), GV.Str(game.Profile.Get("bundle", "")));
+            team["shop"] = true;
+            if (!GameScenes.ArenaIn(team))
+            {
+                var (t, text) = GameScenes.ArenaMissing(team);
+                Dialogs.Notice(t, text);
+                return;
+            }
+            Dialogs.CloseModal();
+            game.Practice = false;
+            game.TeamMatch = team;
+            LoadMatch();
+        }
+
+        // Whether the target dummy or the big map may start now: no room, no search, no duel's answer awaited, no group's member; a
         // notice under `title` says why not.
         bool MayGo(string title, string memberText)
         {
@@ -822,6 +905,7 @@ namespace WolfArena.UI
                 {
                     game.Practice = false;
                     game.TeamMatch = new GDict();
+                    game.TryGun = "";
                 }
                 Dialogs.Notice(ServerApi.PAID_MATCH_TITLE, why);
                 return;
@@ -1075,6 +1159,9 @@ namespace WolfArena.UI
             LobbyHooks.StubPage(this, "WARDROBE");
         }
 
+        /// <summary>GUNS: every gun of the game, big, with what it does (Unity's own: the Godot game has no such page).</summary>
+        public void OpenGuns() => GunsPage.Open(this);
+
         /// <summary>_open_profile: PROFILE (its lane's); a stand-in without it.</summary>
         public void OpenProfile()
         {
@@ -1163,6 +1250,8 @@ namespace WolfArena.UI
                 UpdateStartGate();
                 LobbyWallets.Follow(this, ref noticeKind, ref noticeText);
                 LobbyWallets.FollowWallets(this, ref walletsSeen);
+                if (afterLesson != LessonAfter.Nothing && Bare())
+                    PlayAfterLesson();
                 bool full = Server != null && Server.Full;
                 if (full && !fullSeen)
                     fullDue = true;         // (full_changed)
@@ -1176,6 +1265,7 @@ namespace WolfArena.UI
             }
             fullDue = false;
             Wardrobe.Find(this)?.Process();         // wardrobe_ui.process()
+            GunsPage.Of(this)?.Process(delta);
             FindSettings()?.Process(delta);
             Match?.Process(delta);
             KeepLayersOnTop();

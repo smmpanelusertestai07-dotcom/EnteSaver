@@ -6,6 +6,7 @@ using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Map;
+using WolfArena.Game;
 using WolfArena.Game.Online;
 using WolfArena.Game.World;
 using WolfArena.Save;
@@ -436,7 +437,7 @@ namespace WolfArena.UI
             var session = Session?.Invoke();
             bool online = game != null && game.Online && session != null;
             string opponent = online ? session.Value.opponent ?? "" : "";
-            long difficulty = game != null ? GV.Int(game.Settings.Get("difficulty", 1L)) : 1L;
+            long difficulty = game != null ? game.BotLevel() : 1L;
             bool warmUp = LobbyHooks.Online is LobbyOnline side && side.Behind.CardUp();       // (WARM UP WITH A BOT's match: its bot's level)
             if (warmUp)
                 difficulty = SearchBehind.BotLevel(difficulty);
@@ -454,7 +455,8 @@ namespace WolfArena.UI
             }
             else if (team)
                 rounds = seat && game.RoomRules.Count > 0 ? game.RoundsToWin(true) : TeamRoundsToWin();   // (a room's own number)
-            var info = team ? TeamInfo(tm, rounds)
+            bool first = LessonStart.Asked && !online && !team;                // (the led first round)
+            var info = first ? LessonInfo() : team ? TeamInfo(tm, rounds)
                 : MatchInfo(online || duel, opponent.Length != 0 ? opponent : "PLAYER", game != null && game.Practice && !online && !duel,
                     difficulty, rounds, !duel && online && session.Value.local);
             string d0 = warmUp ? WARM_UP_DESC : GV.Str(info["desc"]);
@@ -468,7 +470,7 @@ namespace WolfArena.UI
                 Match = tm,
                 Topic = lesson,
                 Tip = TipOf(lesson, n),
-                Arena = Halls.Name(warmUp ? Maps.First : GameMaps.ToPlay(game, tm)),
+                Arena = Halls.Name(warmUp || first ? Maps.First : GameMaps.ToPlay(game, tm)),
                 Info = info,
                 Desc = d0,
                 Rounds = (int)rounds,
@@ -735,6 +737,14 @@ namespace WolfArena.UI
                 ["desc"] = "Win the duel before the flood closes in.",
             };
         }
+
+        /// <summary>The card of the led first round (this game's own).</summary>
+        public static GDict LessonInfo() => new GDict
+        {
+            ["mode"] = "YOUR FIRST ROUND", ["badge"] = "LEARN",
+            ["chips"] = new List<object> { "5 STEPS", "1 EASY BOT", "NOTHING COUNTS" },
+            ["desc"] = "Learn the buttons, then win your first fight.",
+        };
 
         /// <summary>team_rounds_to_win: "The rounds a DUO / SQUAD match is played to: TeamArena.TEAM_ROUNDS_TO_WIN, or
         /// LW_ROUNDS_TO_WIN in test runs of the editor binary (never an exported game)" (IPlatform's "template").</summary>

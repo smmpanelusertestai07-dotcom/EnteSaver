@@ -700,6 +700,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(foe.Animating, Is.True);
             Assert.That(foe.WeaponId, Is.EqualTo(OnlineGuns.Of(2).Model));
             Assert.That(after, Is.EqualTo(before), "no object, mesh, material, picture or renderer is made for him");
+            Assert.That(fighters.GetComponentInChildren<FighterFootShade>()?.Followed, Is.GreaterThan(1), "a shade under everybody's feet");
         }
 
         // every model of a match is made now, whoever is seen: with the match they go, all they were made of too

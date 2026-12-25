@@ -553,7 +553,7 @@ namespace WolfArena.UI
             icon.style.left = ITEM.x * 0.5f - 18f;
             icon.style.top = 6f;
             b.Add(icon);
-            Label l = UiKit.Label(NetVoice.MODE_NAMES[m], 15, ink, "bold");
+            Label l = UiKit.Label(SocialTexts.InTeamWords(NetVoice.MODE_NAMES[m]), 15, ink, "bold");
             l.name = "ModeName";
             l.pickingMode = PickingMode.Ignore;
             l.style.unityTextAlign = TextAnchor.MiddleCenter;

@@ -178,6 +178,10 @@ describe('a ticket', () => {
     env.DB.db.prepare('UPDATE accounts SET closed = 1, blocked = 1 WHERE id = ?').run(p.id);
     t = await open(b, id);
     assert.deepEqual([t.player.state, t.player.auto_ban, t.player.owner_ban], ['blocked', s + 500, 0]);
+    // an automatic one for good holds, whatever shorter one came after it (a restored account brings its bans along)
+    auto.run('r4', p.id, Date.now(), 0, 0);
+    auto.run('r5', p.id, Date.now(), s + 700, 0);
+    assert.equal((await open(b, id)).player.auto_ban, 0);
     // his other tickets, the newest change first; a talk longer than the page shows
     const others = Array.from({ length: OTHERS_SHOWN + 2 }, (_, i) => addTicket(env, p.id, { state: 'closed', at: T0 - DAY + i }));
     for (let i = 0; i < TALK_SHOWN + 5; i++) env.DB.db.prepare("INSERT INTO support_msgs (ticket, who, at, words) VALUES (?, 'me', ?, ?)").run(id, T0 + i, `Line ${i}`);

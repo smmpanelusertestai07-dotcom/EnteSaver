@@ -61,6 +61,9 @@ namespace WolfArena.UI
 
         /// <summary>A new level's band over the XP: how long it is there.</summary>
         public const double LEVEL_BAND_S = 1.5;
+        public const string LEVEL_SOUND = "Pages/level_up";
+        /// The line under VICTORY after the first match a player ever won.
+        public const string FIRST_WIN = "YOUR FIRST WIN";
 
         /// <summary>The hero of page 1: the player's own character model (ModelHeroView; tests put theirs in).</summary>
         public static Func<IHeroView> HeroFactory = () => new ModelHeroView();
@@ -233,12 +236,15 @@ namespace WolfArena.UI
             return true;
         }
 
-        /// <summary>_pick_sides: page 2's two names, the player's own side first (its bar is the blue one on every phone, the other's is
-        /// orange). Not as Godot, which calls a custom room's sides BLUE and ORANGE: a player of its orange side read ORANGE on the
-        /// blue bar. Here a room's match takes the names every online match has.</summary>
+        /// <summary>The two sides' names wherever the page names a side, the player's own first (its bar is the blue one on every phone,
+        /// the other's is orange): the two players' own names after a 1 vs 1, _pick_sides' two after a DUO or a SQUAD. Not as Godot,
+        /// which gave one player alone a team's name, and which calls a custom room's sides BLUE and ORANGE: a player of its orange
+        /// side read ORANGE on the blue bar. Here a room's match takes the names every online match has.</summary>
         string[] PickSides()
         {
-            var tm = team && game != null ? game.TeamMatch : new GDict();
+            if (!team)
+                return new[] { GStr.ToUpper(game != null ? GV.Str(game.Profile.Get("name", "PLAYER")) : "PLAYER"), GStr.ToUpper(GV.Str(result.Get("enemy", "THE OPPONENT"))) };
+            var tm = game != null ? game.TeamMatch : new GDict();
             bool swap = game != null && game.Online && !AmHost();
             int side = Server != null ? Server.Side : -1;      // (the match server's seat: its team_match has no roster)
             var pair = ResultsRules.SideNames(SeedValue());
@@ -289,7 +295,7 @@ namespace WolfArena.UI
             Add(head);
             head.AddChild(UiKit.Shadowed(UiKit.Label(GStr.ToUpper(GV.Str(r.Get("mode", game != null ? game.ModeName(GV.Str(r.Get("mode_id", ""))) : ""))), 36, UiKit.TEXT, "heavy")));
             head.AddChild(UiKit.Shadowed(UiKit.Label(GStr.ToUpper(GV.Str(r.Get("map", "CARGO CAGE"))), 28, new Color(0.72f, 0.72f, 0.74f), "heavy")));
-            var sub = UiKit.Outlined(UiKit.Label("VS " + GStr.ToUpper(GV.Str(r.Get("enemy", "BOT"))) + "  ·  " + GStr.ToUpper(GV.Str(r.Get("difficulty", ""))), 16, UiKit.TEXT, "bold"), 4);
+            var sub = UiKit.Outlined(UiKit.Label("VS " + sides[1] + "  ·  " + GStr.ToUpper(GV.Str(r.Get("difficulty", ""))), 16, UiKit.TEXT, "bold"), 4);
             head.AddChild(UiKit.Spacer(8f));
             head.AddChild(sub);
             // ---- page 1
@@ -304,7 +310,15 @@ namespace WolfArena.UI
             title = TitleLabel("Title", 80, pal, 52f);
             page1.Add(title);
             Tagline = ResultsRules.TaglineOf(result, kind, SeedValue());
-            var line = UiKit.Outlined(UiKit.Label(Tagline, 22, Color.Lerp(pal[0], Color.white, 0.4f), "bold"), 4);
+            bool first = kind == "victory" && GV.Truthy(r.Get("first_win", false));
+            if (first)
+                Tagline = FIRST_WIN;
+            else if (kind == "defeat" && game != null)
+            {
+                string better = ResultsRules.BetterThanLast(r, game.Profile.Get("history") as System.Collections.IList, ReferenceEquals(game.LastResult, r));
+                if (better != "") Tagline = better;
+            }
+            var line = UiKit.Outlined(UiKit.Label(Tagline, first ? 25 : 22, first ? UiKit.TEXT : Color.Lerp(pal[0], Color.white, 0.4f), first ? "heavy" : "bold"), 4);
             line.name = "Tagline";
             UiKit.Anchor(line, 0.25f, 0f, 0.75f, 0f, 0f, 140f, 0f, 168f);
             line.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -312,7 +326,7 @@ namespace WolfArena.UI
             page1.Add(PageScore());
             string note = "";
             if (kind == "invalid") note = ResultsRules.INVALID_NOTE;
-            else if (GV.Truthy(r.Get("opponent_left", false))) note = GStr.ToUpper(GV.Str(r.Get("enemy", "THE OPPONENT"))) + " LEFT THE MATCH  -  THE WIN IS YOURS";
+            else if (GV.Truthy(r.Get("opponent_left", false))) note = sides[1] + " LEFT THE MATCH  -  THE WIN IS YOURS";
             if (note != "")
             {
                 var why = UiKit.Outlined(UiKit.Label(note, 17, kind == "invalid" ? new Color(1f, 0.6f, 0.55f) : new Color(1f, 0.86f, 0.45f), "bold"), 4);
@@ -496,7 +510,7 @@ namespace WolfArena.UI
             v.AddChild(bar);
             var cells = new UiBox(false) { Separation = 10 };
             v.AddChild(cells);
-            foreach (var c in new[] { ("ELIMINATIONS", "kills", "HeroKills"), ("DAMAGE", "damage", "HeroDamage"), ("HEADSHOTS", "headshots", "HeroHeadshots") })
+            foreach (var c in new[] { ("KILLS", "kills", "HeroKills"), ("DAMAGE", "damage", "HeroDamage"), ("HEADSHOTS", "headshots", "HeroHeadshots") })
             {
                 // (each as wide as its own word, and the rest shared: the longest is twice the shortest)
                 var cell = new UiBox(true) { Separation = -6 };
@@ -881,7 +895,8 @@ namespace WolfArena.UI
                 slot.AddChild(tp);
             }
             // XP gained + level bar.
-            long xp = GV.Int(r.Get("xp", 0L));
+            long today = GV.Int(r.Get("day_xp", 0L)), week = GV.Int(r.Get("week_xp", 0L));     // (TODAY's, by itself: Save/DayBoard.cs)
+            long xp = GV.Int(r.Get("xp", 0L)) + today + week;
             long total = game != null ? GV.Int(game.Profile.Get("xp", 0L)) : 0L;
             bool recorded = game != null && ReferenceEquals(game.LastResult, r);
             long before = recorded ? Math.Max(total - xp, 0L) : total;
@@ -906,6 +921,13 @@ namespace WolfArena.UI
             levelLabel.name = "LevelLabel";
             UiLayout.SetSizeFlagsHorizontal(levelLabel, UiLayout.SIZE_EXPAND_FILL);
             top.AddChild(levelLabel);
+            if (today + week > 0)
+            {
+                var gift = UiKit.Label((today > 0 ? "TODAY +" + today : "") + (week > 0 ? (today > 0 ? "   " : "") + "WEEK +" + week : ""), 15, UiKit.GOLD, "heavy");
+                gift.name = "XpToday";
+                UiLayout.SetSizeFlagsHorizontal(gift, UiLayout.SIZE_EXPAND_FILL);
+                top.AddChild(gift);
+            }
             var note = UiKit.Label((after % PER) + " / " + PER + " XP", 14, UiKit.TEXT_DIM, "bold");
             note.name = "XpNote";
             top.AddChild(note);
@@ -916,9 +938,10 @@ namespace WolfArena.UI
             xpFill = xpFrom;
             levelled = lvA != lvB;
             lvBefore = (int)lvB;
-            if (levelled) page1.Add(LevelBand(lvA));
+            if (levelled) page1.Add(LevelBand(lvB, lvA));
             // Buttons in the reference band.
-            if (online) BuildOnline();
+            if (CupsHooks.Played.Length != 0) BuildBackToCup();         // (not in Godot: after a cup's match)
+            else if (online) BuildOnline();
             else if ((team && teamOnline) || roomMatch) BuildTeamOnline();
             else
             {
@@ -945,17 +968,45 @@ namespace WolfArena.UI
             ShowPage(1);
         }
 
-        /// <summary>LEVEL n in the reward's marigold, over the XP's row: made with the page, shown for LEVEL_BAND_S as the bar passes the
-        /// level, and gone by itself.</summary>
-        UiPanel LevelBand(long level)
+        /// <summary>LEVEL n over the XP's row, with the frame that level brings beside it: made with the page, shown for LEVEL_BAND_S as the
+        /// bar passes the level with its own rising sound, and gone by itself or with a tap anywhere.</summary>
+        UiPanel LevelBand(long before, long level)
         {
             levelBand = new UiPanel { name = "LevelBand", Panel = UiKit.Chamfer(UiColor.WithAlpha(UiKit.INK, 0.97f), 14, 0, Color.clear, 0f) };
             levelBand.pickingMode = PickingMode.Ignore;
             UiKit.Anchor(levelBand, 0.026f, 0.882f, 0.37f, 0.992f);
-            var l = UiKit.Label("LEVEL " + level, 48, UiKit.GOLD, "heavy");
+            string frame = LobbyHooks.LevelFrames ? LevelFrames.New(before, level) : "";
+            var l = UiKit.Label("LEVEL " + level, 48, UiKit.ACCENT_LINE, "heavy");
             l.name = "LevelBandText";
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
-            levelBand.AddChild(l);
+            if (frame == "")
+                levelBand.AddChild(l);
+            else
+            {
+                var row = new UiBox(false) { Separation = 14, Alignment = UiBox.AlignmentMode.Center };
+                row.pickingMode = PickingMode.Ignore;
+                var pic = new DrawnElement { name = "LevelBandFrame" };
+                UiLayout.SetCustomMinimumSize(pic, new Vector2(66f, 66f));
+                UiLayout.SetSizeFlagsVertical(pic, UiLayout.SIZE_SHRINK_CENTER);
+                Sprite face = Login.AvatarTexture(GameState.ShownAvatar(game != null ? GV.Str(game.Profile.Get("avatar", "")) : null));
+                pic.OnDraw = (ci, s) =>
+                {
+                    var room = new Rect(Vector2.zero, s);
+                    if (face != null) ci.DrawTextureRectRegion(face.texture, LevelFrame.Opening(room), Login.UvOf(face, new Rect(Vector2.zero, face.rect.size)), Color.white);
+                    LevelFrame.Draw(ci, level, room);
+                };
+                row.AddChild(pic);
+                var words = new UiBox(true) { Separation = -8, Alignment = UiBox.AlignmentMode.Center };
+                words.pickingMode = PickingMode.Ignore;
+                l.style.fontSize = 40;
+                words.AddChild(l);
+                var says = UiKit.Label("NEW FRAME: " + frame, 18, UiKit.GOLD, "heavy");
+                says.name = "LevelBandNew";
+                says.style.unityTextAlign = TextAnchor.MiddleCenter;
+                words.AddChild(says);
+                row.AddChild(words);
+                levelBand.AddChild(row);
+            }
             UiLayout.SetVisible(levelBand, false);
             return levelBand;
         }
@@ -964,11 +1015,14 @@ namespace WolfArena.UI
         {
             VisualElement band = levelBand, words = levelBand.Q<Label>("LevelBandText");
             UiLayout.SetVisible(band, true);
-            UiKit.Play("kill_confirm", -8.0);
-            tweens.Create().Property(() => 1.3f, s => words.style.scale = new Scale(new Vector3(s, s, 1f)), 1f, 0.18, 0.0, UiTween.Ease.BackOut);
+            UiKit.Play(LEVEL_SOUND, -6.0);
+            tweens.Create().Property(() => 1.3f, s => words.style.scale = new Scale(new Vector3(s, s, 1f)), 1f, 0.25, 0.0, UiTween.Ease.BackOut);
             tweens.Create().Interval(LEVEL_BAND_S - 0.2).Property(() => 1f, a => band.style.opacity = a, 0f, 0.2)
                 .Callback(() => UiLayout.SetVisible(band, false));
+            RegisterCallback<PointerDownEvent>(_ => EndLevelBand(), TrickleDown.TrickleDown);
         }
+
+        public void EndLevelBand() => UiLayout.SetVisible(levelBand, false);
 
         /// <summary>_place: a button in the 0.88-0.96 H band between two shares of the width.</summary>
         static void Place(VisualElement c, float x0, float x1) => UiKit.Anchor(c, x0, 0.88f, x1, 0.96f);
