@@ -88,7 +88,8 @@ namespace WolfArena.UI
         public static readonly Color ORANGE = new Color(0.875f, 0.447f, 0.216f);
         public static readonly Color RED = UiKit.DANGER;
         public static readonly Color KILL_RED = new Color(0.792f, 0.306f, 0.259f);
-        public static readonly Color DMG_BODY = UiKit.TEXT;
+        /// a body hit's number: warm, so that it is not taken for a part of the cream crosshair and the cream marks of the hit
+        public static readonly Color DMG_BODY = new Color32(0xFF, 0xCC, 0x33, 0xFF);
         public static readonly Color DMG_HEAD = UiKit.DANGER;
         /// the verb of an elimination in the feed: marigold, the one warm mark of the match screen (a reward's colour)
         public static readonly Color FEED_ELIM = UiKit.GOLD;

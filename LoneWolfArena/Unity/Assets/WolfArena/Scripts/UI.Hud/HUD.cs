@@ -58,7 +58,7 @@ namespace WolfArena.UI.Hud
         public const double FEED_LIFE = 3.5, FEED_LIFE_MINE = 5.0;
         public const double ROUND_BANNER_TIME = 1.9;
         public const double KILL_BANNER_TIME = 2.3;
-        public const double KILL_X_TIME = 0.9;
+        public const double KILL_X_TIME = 0.45;
         /// The weapon panel's magazine bar turns coral from this share of a magazine down.
         public const double LOW_MAG = 0.5;
         public static readonly Color AMMO_LOW = UiKit.BAD;
