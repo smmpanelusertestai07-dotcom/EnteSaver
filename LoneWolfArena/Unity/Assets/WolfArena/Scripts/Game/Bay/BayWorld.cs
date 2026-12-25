@@ -1,0 +1,494 @@
+// MONSOON BAY as the player sees it: the map file's 6,600 shapes joined into pieces of 40 x 40 m, one mesh a piece and a second
+// one with its small things (grass, wires, rails), which is drawn only near by. The camera's far plane and the haze end the
+// view by the graphics level. Solid shapes are one collider a piece; what a flood takes away has its own.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using WolfArena.Core;
+using WolfArena.Core.Rules.Bay;
+using WolfArena.Core.Rules.Motion;
+using WolfArena.Game.World;
+
+namespace WolfArena.Game.Bay
+{
+    public sealed class BayWorld : IMapBuilder, IDisposable
+    {
+        public const float PIECE = 40f;
+        public static readonly float[] FAR = { 120f, 180f, 260f, 260f };      // how far one sees on LOW, MEDIUM, HIGH, EXTREME
+        public static readonly float[] SMALL = { 42f, 62f, 95f, 125f };       // how far the small things are drawn
+        static readonly float[] TILE = { 2.4f, 1.1f, 1.4f, 1.8f, 1.7f, 2.6f, 2.4f, 2.2f, 2.6f, 1.8f, 1.7f, 1.15f, 1.6f, 1.2f, 1.2f, 2f };
+        static readonly Color Haze = new Color32(0xB9, 0xC0, 0xBB, 255), SkyTop = new Color32(0x7F, 0x8D, 0x95, 255), Band = new Color32(0xE3, 0xD9, 0xBE, 255);
+
+        sealed class Piece
+        {
+            public readonly List<Vector3> At = new List<Vector3>(), Normal = new List<Vector3>();
+            public readonly List<Color32> Paint = new List<Color32>();
+            public readonly List<Vector4> Uv = new List<Vector4>();
+            public readonly List<int> Tri = new List<int>();
+        }
+
+        public readonly BayMap Map;
+        public readonly int[] Slots;                 // each shape's box in the movement's world (-1: none)
+        readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>();
+        readonly List<(MeshRenderer small, Vector3 middle)> small = new List<(MeshRenderer, Vector3)>();
+        Material land, water;
+        Camera camera;
+        float smallFar = SMALL[2], turn;
+        int level = 2;
+        bool look;
+
+        public BayWorld(BayMap map = null)
+        {
+            Map = map ?? new BayMap(File("bay").bytes);
+            Slots = new int[Map.Shapes.Length];
+        }
+
+        static TextAsset File(string name) => Resources.Load<TextAsset>("Art/map/bay/" + name)
+            ?? throw new InvalidOperationException("WolfArena: the big map's " + name + " is not in this build");
+
+        public GameObject Root { get; private set; }
+        public Light Sun { get; private set; }
+        public Texture2D Picture { get; private set; }           // the map from above, north up
+        public Texture2D MapPicture { get; private set; }        // the same with all that stands on it: the small map and the map page
+        public string MapName => "MONSOON BAY";
+        public Rect MapRect => new Rect(-BayMap.HALF, -BayMap.HALF, 2f * BayMap.HALF, 2f * BayMap.HALF);
+        public Vector3 SpawnA => Spot(Map.Landings[7]);
+        public float SpawnAYaw => Map.Landings[7].Yaw + Mathf.PI;
+        public Vector3 SpawnB => Spot(Map.Landings[2]);
+        public float SpawnBYaw => Map.Landings[2].Yaw + Mathf.PI;
+        public Vector3 ZoneCenter => Vector3.zero;
+        public float ZoneStartRadius => 1000f;
+        public IReadOnlyList<Rect> Obstacles => Array.Empty<Rect>();
+        public IReadOnlyList<Vector3> CoverPoints => Array.Empty<Vector3>();
+        public void SetBarriers(bool on) { }
+        public IReadOnlyList<Collider> BarrierBodies() => Array.Empty<Collider>();
+        public int Pieces { get; private set; }
+        public int Triangles { get; private set; }
+
+        public static Vector3 Spot(BaySpot s) => new Vector3(s.X, s.Y + 0.05f, -s.Z);
+        static Vector3 U(GVec3 v) => new Vector3(v.x, v.y, -v.z);
+
+        public MotionWorld NewMotionWorld() => Map.NewWorld(Slots);
+
+        public void Build(Transform parent)
+        {
+            Root = new GameObject("Monsoon Bay") { layer = Layers.World };
+            Root.transform.SetParent(parent, false);
+            MapLook.Apply();
+            look = true;
+            var sun = new GameObject("Sun") { layer = Layers.World };
+            sun.transform.SetParent(Root.transform, false);
+            sun.transform.rotation = Quaternion.Euler(42f, 128f, 0f);
+            Sun = sun.AddComponent<Light>();
+            Sun.type = LightType.Directional;
+            Sun.color = new Color(1f, 0.93f, 0.8f);
+            Sun.intensity = 0.9f;
+            Sun.shadows = LightShadows.None;
+            Picture = Resources.Load<Texture2D>("Art/map/bay/bay_ground");
+            MapPicture = Resources.Load<Texture2D>("Art/map/bay/bay_map");
+            MapPicture.wrapMode = TextureWrapMode.Clamp;             // (past the edge its last colour, never the other bank)
+            var grain = new Texture2DArray(256, 256, 16, TextureFormat.R8, true, true) { name = "Bay grain", wrapMode = TextureWrapMode.Repeat, anisoLevel = 2 };
+            byte[] px = File("bay_detail").bytes;
+            for (int i = 0; i < 16; i++)
+                grain.SetPixelData(px, 0, i, i * 65536);
+            grain.Apply(true, true);
+            land = Made(new Material(Resources.Load<Shader>("BayWorld")) { name = "Bay land" });
+            land.SetTexture("_Detail", Made(grain));
+            land.SetTexture("_Ground", Picture);
+            land.SetVector("_Up", new Vector4(0.80f, 0.85f, 0.88f));
+            land.SetVector("_Side", new Vector4(0.50f, 0.53f, 0.54f));
+            land.SetVector("_Down", new Vector4(0.30f, 0.28f, 0.24f));
+            land.SetVector("_Sun", new Vector4(0.62f, 0.52f, 0.38f));
+            land.SetVector("_SunWay", -sun.transform.forward);
+            water = Made(new Material(Resources.Load<Shader>("BayWater")) { name = "Bay water" });
+            water.SetTexture("_Ripple", Resources.Load<Texture2D>("WaterRipple"));
+            water.SetVector("_Mud", new Vector4(0.20f, 0.19f, 0.125f));
+            water.SetVector("_Sky", ((Color)Haze).linear * 0.85f);
+            BuildPieces();
+            BuildWater();
+            Paint();
+        }
+
+        T Made<T>(T o) where T : UnityEngine.Object
+        {
+            made.Add(o);
+            return o;
+        }
+
+        // ------------------------------------------------------------------ the pieces
+
+        void BuildPieces()
+        {
+            int n = (int)(2f * BayMap.HALF / PIECE) + 2;
+            var big = new Dictionary<int, Piece>();
+            var little = new Dictionary<int, Piece>();
+            var solid = new Dictionary<int, Piece>();
+            int Key(float x, float z) => Mathf.Clamp((int)((x + BayMap.HALF) / PIECE + 1f), 0, n - 1) + 100 * Mathf.Clamp((int)((z + BayMap.HALF) / PIECE + 1f), 0, n - 1);
+            Piece Of(Dictionary<int, Piece> d, int key) => d.TryGetValue(key, out var p) ? p : d[key] = new Piece();
+            var order = new int[Map.Shapes.Length];
+            var top = new float[order.Length];
+            for (int i = 0; i < order.Length; i++)
+            {
+                order[i] = i;
+                top[i] = -(Map.Shapes[i].Cy + Map.Shapes[i].Hy);
+            }
+            Array.Sort(top, order);                              // the highest first: what they hide costs no pixel
+            foreach (int i in order)
+            {
+                BayShape s = Map.Shapes[i];
+                int key = Key(s.Cx, s.Cz), kept = s.Group > 0 ? -s.Group : key;      // what a flood takes away: one piece a group
+                if (s.Body(out var c, out var h, out var x, out var y, out var z))
+                    Box(Of(solid, kept), s, U(c), h, U(x), U(y), U(z), false);
+                if ((s.Flags & BayShape.HIDDEN) != 0)
+                    continue;
+                Piece into = Of((s.Flags & BayShape.DETAIL) != 0 ? little : big, kept);
+                if ((s.Flags & BayShape.GROUND) != 0)
+                    Ground(s, (px, pz) => Of(big, s.Group > 0 ? -s.Group : Key(px, pz)));
+                else
+                    Draw(into, s);
+            }
+            foreach (var p in big)
+                Show("Piece ", p.Key, p.Value);
+            foreach (var p in little)
+            {
+                MeshRenderer r = Show("Small ", p.Key, p.Value);
+                small.Add((r, r.bounds.center));
+            }
+            foreach (var p in solid)
+            {
+                Mesh m = Made(new Mesh { name = "Bay body " + p.Key, indexFormat = IndexFormat.UInt32 });
+                m.SetVertices(p.Value.At);
+                m.SetTriangles(p.Value.Tri, 0);
+                var c = Child("Body " + p.Key).AddComponent<MeshCollider>();
+                c.sharedMesh = m;
+            }
+        }
+
+        GameObject Child(string name)
+        {
+            var go = new GameObject(name) { layer = Layers.World };
+            go.transform.SetParent(Root.transform, false);
+            return go;
+        }
+
+        MeshRenderer Show(string name, int key, Piece p)
+        {
+            Mesh m = Made(new Mesh { name = "Bay " + name + key, indexFormat = p.At.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 });
+            m.SetVertices(p.At);
+            m.SetNormals(p.Normal);
+            m.SetColors(p.Paint);
+            m.SetUVs(0, p.Uv);
+            m.SetTriangles(p.Tri, 0);
+            m.UploadMeshData(true);
+            GameObject go = Child(name + key);
+            go.AddComponent<MeshFilter>().sharedMesh = m;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = land;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            r.lightProbeUsage = LightProbeUsage.Off;
+            r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            Pieces++;
+            Triangles += p.Tri.Count / 3;
+            return r;
+        }
+
+        static void Face(Piece p, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Color32 paint, float low, float high, int layer, float u, float v, float ground = 0f)
+        {
+            int k = p.At.Count;                                  // a, b below, c, d above (b beside a, d beside c)
+            p.At.Add(a); p.At.Add(b); p.At.Add(c); p.At.Add(d);
+            byte lo = (byte)(low * 255f), hi = (byte)(high * 255f);
+            for (int i = 0; i < 4; i++)
+            {
+                p.Normal.Add(n);
+                p.Paint.Add(new Color32(paint.r, paint.g, paint.b, i < 2 ? lo : hi));
+                p.Uv.Add(new Vector4((i & 1) == 0 ? 0f : u, i < 2 ? 0f : v, layer, ground));
+            }
+            bool right = Vector3.Dot(Vector3.Cross(b - a, c - a), n) > 0f;
+            p.Tri.Add(k); p.Tri.Add(right ? k + 1 : k + 2); p.Tri.Add(right ? k + 2 : k + 1);
+            p.Tri.Add(k + 2); p.Tri.Add(right ? k + 1 : k + 3); p.Tri.Add(right ? k + 3 : k + 1);
+        }
+
+        static void Box(Piece p, in BayShape s, Vector3 c, GVec3 h, Vector3 x, Vector3 y, Vector3 z, bool shade = true)
+        {
+            Vector3 X = x * h.x, Y = y * h.y, Z = z * h.z;
+            var paint = new Color32(s.R, s.G, s.B, 255);
+            float t = TILE[s.Layer], lo = shade && h.y > 0.35f ? 0.62f : 0.9f;
+            Face(p, c - X - Y - Z, c + X - Y - Z, c - X + Y - Z, c + X + Y - Z, -z, paint, lo, 1f, s.Layer, 2f * h.x / t, 2f * h.y / t);
+            Face(p, c - X - Y + Z, c + X - Y + Z, c - X + Y + Z, c + X + Y + Z, z, paint, lo, 1f, s.Layer, 2f * h.x / t, 2f * h.y / t);
+            Face(p, c - Z - Y - X, c + Z - Y - X, c - Z + Y - X, c + Z + Y - X, -x, paint, lo, 1f, s.Layer, 2f * h.z / t, 2f * h.y / t);
+            Face(p, c - Z - Y + X, c + Z - Y + X, c - Z + Y + X, c + Z + Y + X, x, paint, lo, 1f, s.Layer, 2f * h.z / t, 2f * h.y / t);
+            Face(p, c - X + Y - Z, c + X + Y - Z, c - X + Y + Z, c + X + Y + Z, y, paint, 1f, 1f, s.Layer, 2f * h.x / t, 2f * h.z / t);
+            Face(p, c - X - Y - Z, c + X - Y - Z, c - X - Y + Z, c + X - Y + Z, -y, paint, 0.8f, 0.8f, s.Layer, 2f * h.x / t, 2f * h.z / t);
+        }
+
+        // a piece of the ground, cut at the pieces' borders; its top takes the picture of the map, its sides their own paint
+        static void Ground(in BayShape s, Func<float, float, Piece> of)
+        {
+            float x0 = s.Cx - s.Hx, x1 = s.Cx + s.Hx, z0 = s.Cz - s.Hz, z1 = s.Cz + s.Hz, top = s.Cy + s.Hy, low = Mathf.Max(s.Cy - s.Hy, top - 1.7f), t = TILE[s.Layer];
+            var paint = new Color32(s.R, s.G, s.B, 255);
+            for (float z = z0; z < z1 - 0.001f;)
+            {
+                float zn = Mathf.Min(z1, (Mathf.Floor((z + 0.001f) / PIECE) + 1f) * PIECE);
+                for (float x = x0; x < x1 - 0.001f;)
+                {
+                    float xn = Mathf.Min(x1, (Mathf.Floor((x + 0.001f) / PIECE) + 1f) * PIECE);
+                    Piece p = of((x + xn) * 0.5f, (z + zn) * 0.5f);
+                    Vector3 P(float a, float b, float c) => new Vector3(a, b, -c);
+                    if (top > 0.1f)                              // (the river's bed lies under all of it)
+                        Face(p, P(x, top, zn), P(xn, top, zn), P(x, top, z), P(xn, top, z), Vector3.up, paint, 1f, 1f, top > 1f && s.Layer != 10 ? 7 : s.Layer, (xn - x) / 2.2f, (zn - z) / 2.2f, 1f);
+                    float v = (top - low) / t;
+                    if (z == z0) Face(p, P(x, low, z), P(xn, low, z), P(x, top, z), P(xn, top, z), Vector3.forward, paint, 0.6f, 1f, s.Layer, (xn - x) / t, v);
+                    if (zn == z1) Face(p, P(x, low, zn), P(xn, low, zn), P(x, top, zn), P(xn, top, zn), Vector3.back, paint, 0.6f, 1f, s.Layer, (xn - x) / t, v);
+                    if (x == x0) Face(p, P(x, low, z), P(x, low, zn), P(x, top, z), P(x, top, zn), Vector3.left, paint, 0.6f, 1f, s.Layer, (zn - z) / t, v);
+                    if (xn == x1) Face(p, P(xn, low, z), P(xn, low, zn), P(xn, top, z), P(xn, top, zn), Vector3.right, paint, 0.6f, 1f, s.Layer, (zn - z) / t, v);
+                    x = xn;
+                }
+                z = zn;
+            }
+        }
+
+        static void Draw(Piece p, in BayShape s)
+        {
+            s.Axes(out var gx, out var gy, out var gz);
+            Vector3 c = new Vector3(s.Cx, s.Cy, -s.Cz), x = U(gx), y = U(gy), z = U(gz);
+            var paint = new Color32(s.R, s.G, s.B, 255);
+            switch (s.Form)
+            {
+                case BayForm.Prism:                              // the wall under a pitched roof: two triangles
+                    for (int e = -1; e <= 1; e += 2)
+                    {
+                        Vector3 o = c + x * (s.Hx * e) - y * s.Hy, up = o + y * (2f * s.Hy);
+                        Face(p, o - z * s.Hz, o + z * s.Hz, up, up, x * e, paint, 0.9f, 1f, s.Layer, 2f * s.Hz / TILE[s.Layer], 2f * s.Hy / TILE[s.Layer]);
+                    }
+                    break;
+                case BayForm.Post:
+                    Post(p, s, c - y * s.Hy, c + y * s.Hy, s.Hx, s.Hz, x, z, s.Hx > 1f ? 12 : s.Hx > 0.3f ? 8 : 5, paint, s.Layer);
+                    break;
+                case BayForm.Wire:
+                {
+                    Vector3 b = new Vector3(s.Hx, s.Hy, -s.Hz), last = c, w = Vector3.up * 0.035f;
+                    for (int i = 1; i <= 4; i++)
+                    {
+                        float f = i / 4f;
+                        Vector3 at = Vector3.Lerp(c, b, f) + Vector3.down * (0.9f * 4f * f * (1f - f)), side = Vector3.Cross(b - c, Vector3.up).normalized;
+                        Face(p, last - w, at - w, last + w, at + w, side, paint, 1f, 1f, s.Layer, 1f, 1f);
+                        Face(p, last - w, at - w, last + w, at + w, -side, paint, 1f, 1f, s.Layer, 1f, 1f);
+                        last = at;
+                    }
+                    break;
+                }
+                case BayForm.Palm: Palm(p, s, c); break;
+                case BayForm.Tree: Tree(p, s, c); break;
+                case BayForm.Banana:
+                case BayForm.Bamboo:
+                case BayForm.Tuft: Plant(p, s, c); break;
+                default: Box(p, s, c, new GVec3(s.Hx, s.Hy, s.Hz), x, y, z); break;
+            }
+        }
+
+        static void Post(Piece p, in BayShape s, Vector3 a, Vector3 b, float r0, float r1, Vector3 x, Vector3 z, int n, Color32 paint, int layer)
+        {
+            float t = TILE[layer], long_ = Vector3.Distance(a, b) / t;
+            for (int i = 0; i < n; i++)
+            {
+                float f = i * Mathf.PI * 2f / n, g = (i + 1) * Mathf.PI * 2f / n;
+                Vector3 d = x * Mathf.Cos(f) + z * Mathf.Sin(f), e = x * Mathf.Cos(g) + z * Mathf.Sin(g), m = (d + e).normalized;
+                Face(p, a + d * r0, a + e * r0, b + d * r1, b + e * r1, m, paint, r0 > 0.3f ? 0.72f : 0.85f, 1f, layer, 6.28f * r0 / n / t, long_);
+                if (r1 > 0.25f)
+                    Face(p, b + d * r1, b + e * r1, b, b, (b - a).normalized, paint, 1f, 1f, layer, 1f, 1f);
+            }
+        }
+
+        static readonly Color32 Bark = new Color32(0x7A, 0x66, 0x50, 255);
+
+        static float Random(ref uint seed) => ((seed = seed * 1664525u + 1013904223u) >> 8) / 16777216f;
+
+        static void Leaf(Piece p, Vector3 a, Vector3 b, Vector3 across, float w0, float w1, Color32 paint, float low, float high)
+        {
+            Vector3 n = Vector3.Cross(across, b - a).normalized;
+            if (n.y < 0f)
+                n = -n;
+            Vector3 lit = (n + Vector3.up).normalized;
+            for (int e = 1; e >= -1; e -= 2)
+            {
+                int k = p.Normal.Count;
+                Face(p, a - across * w0, a + across * w0, b - across * w1, b + across * w1, n * e, paint, e > 0 ? low : low * 0.72f, e > 0 ? high : high * 0.72f, 12, 0.6f, 1.4f);
+                for (int i = k; i < k + 4; i++)
+                    p.Normal[i] = lit;
+            }
+        }
+
+        static void Palm(Piece p, in BayShape s, Vector3 at)
+        {
+            uint seed = (uint)(s.Cx * 91f + s.Cz * 37f + 9000f);
+            Vector3 lean = new Vector3(Mathf.Cos(s.Yaw), 0f, Mathf.Sin(s.Yaw)) * (s.Hy * s.Pitch * 2f), mid = at + lean * 0.35f + Vector3.up * (s.Hy * 0.5f), top = at + lean + Vector3.up * s.Hy;
+            Post(p, s, at, mid, 0.2f, 0.15f, Vector3.right, Vector3.forward, 5, Bark, 13);
+            Post(p, s, mid, top, 0.15f, 0.12f, Vector3.right, Vector3.forward, 5, Bark, 13);
+            var paint = new Color32(s.R, s.G, s.B, 255);
+            for (int i = 0; i < 9; i++)
+            {
+                float a = i * 0.698f + Random(ref seed) * 0.4f, up = 0.25f + 0.55f * Random(ref seed);
+                Vector3 d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)), across = new Vector3(-d.z, 0f, d.x), k = top + d * (s.Hx * 0.5f) + Vector3.up * (s.Hx * up * 0.6f);
+                Leaf(p, top, k, across, 0.10f, 0.42f, paint, 0.6f, 0.95f);
+                Leaf(p, k, top + d * s.Hx + Vector3.down * (s.Hx * (0.75f - up)), across, 0.42f, 0.06f, paint, 0.95f, 1f);
+            }
+        }
+
+        static void Tree(Piece p, in BayShape s, Vector3 at)
+        {
+            uint seed = (uint)(s.Cx * 57f + s.Cz * 83f + 9000f);
+            Post(p, s, at, at + Vector3.up * (s.Hy * 0.6f), s.Hz * 1.2f, s.Hz * 0.7f, Vector3.right, Vector3.forward, 6, Bark, 13);
+            var paint = new Color32(s.R, s.G, s.B, 255);
+            for (int b = 0; b < 4; b++)                          // four round heads of leaves
+            {
+                float a = b * 2.1f + s.Yaw, r = s.Hx * (b == 0 ? 0.72f : 0.5f + 0.12f * Random(ref seed));
+                Vector3 m = at + Vector3.up * (s.Hy * (b == 0 ? 0.86f : 0.66f + 0.1f * Random(ref seed))) + (b == 0 ? Vector3.zero : new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (s.Hx * 0.55f));
+                const int N = 7;
+                for (int ring = 0; ring < 4; ring++)
+                    for (int i = 0; i < N; i++)
+                    {
+                        Vector3 At(int j, int k)
+                        {
+                            float e = -1.2f + j * 0.69f, f = k * Mathf.PI * 2f / N + j * 0.4f, bump = 1f + 0.16f * Mathf.Sin(k * 2.4f + j * 1.7f + b);
+                            return new Vector3(Mathf.Cos(e) * Mathf.Cos(f) * bump, Mathf.Sin(e) * 0.72f, Mathf.Cos(e) * Mathf.Sin(f) * bump) * r;
+                        }
+                        Vector3 v0 = At(ring, i), v1 = At(ring, i + 1), v2 = At(ring + 1, i), v3 = At(ring + 1, i + 1);
+                        Face(p, m + v0, m + v1, m + v2, m + v3, (v0 + v1 + v2 + v3).normalized, paint, 0.64f + ring * 0.1f, 0.74f + ring * 0.09f, 12, 1f, 1f);
+                    }
+            }
+        }
+
+        static void Plant(Piece p, in BayShape s, Vector3 at)
+        {
+            uint seed = (uint)(s.Cx * 71f + s.Cz * 29f + 9000f);
+            var paint = new Color32(s.R, s.G, s.B, 255);
+            int n = s.Form == BayForm.Tuft ? 7 : s.Form == BayForm.Banana ? 7 : 9;
+            for (int i = 0; i < n; i++)
+            {
+                float a = i * 6.283f / n + Random(ref seed), r = s.Hx * (0.7f + 0.5f * Random(ref seed)), h = s.Hy * (0.7f + 0.4f * Random(ref seed));
+                Vector3 d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)), across = new Vector3(-d.z, 0f, d.x);
+                if (s.Form == BayForm.Tuft)
+                    Leaf(p, at + d * (r * 0.35f), at + d * r + Vector3.up * h, across, 0.16f, 0.03f, paint, 0.55f, 1f);
+                else if (s.Form == BayForm.Banana)
+                {
+                    Vector3 k = at + d * (r * 0.55f) + Vector3.up * h;
+                    Leaf(p, at + Vector3.up * (h * 0.35f), k, across, 0.08f, 0.34f, paint, 0.6f, 1f);
+                    Leaf(p, k, at + d * (r * 1.25f) + Vector3.up * (h * 0.72f), across, 0.34f, 0.05f, paint, 1f, 0.9f);
+                }
+                else
+                {
+                    Vector3 foot = at + d * (r * 0.4f), k = foot + d * (r * 0.3f) + Vector3.up * h;
+                    Post(p, s, foot, k, 0.05f, 0.035f, Vector3.right, Vector3.forward, 3, new Color32(0x9A, 0x9C, 0x5C, 255), 13);
+                    for (int j = 0; j < 3; j++)
+                        Leaf(p, Vector3.Lerp(foot, k, 0.55f + j * 0.2f), Vector3.Lerp(foot, k, 0.55f + j * 0.2f) + d * 1.1f + across * (j - 1) * 0.6f + Vector3.up * 0.25f, across, 0.2f, 0.04f, paint, 0.8f, 1f);
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ the water, the haze, the distance
+
+        void BuildWater()
+        {
+            Mesh Flat(string name, params Rect[] parts)
+            {
+                var at = new List<Vector3>();
+                var tri = new List<int>();
+                foreach (Rect r in parts)
+                {
+                    int k = at.Count;
+                    at.Add(new Vector3(r.xMin, 0f, r.yMin)); at.Add(new Vector3(r.xMin, 0f, r.yMax)); at.Add(new Vector3(r.xMax, 0f, r.yMax)); at.Add(new Vector3(r.xMax, 0f, r.yMin));
+                    tri.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
+                }
+                Mesh m = Made(new Mesh { name = name });
+                m.SetVertices(at);
+                m.SetTriangles(tri, 0);
+                return m;
+            }
+            const float a = 157f, b = 520f, c = 143.6f;
+            Plane("River", 0.75f, Flat("River", new Rect(-b, -b, 2 * b, b - a), new Rect(-b, a, 2 * b, b - a), new Rect(-b, -a, b - a, 2 * a), new Rect(a, -a, b - a, 2 * a)));
+            Plane("Canals", 5f, Flat("Canals", new Rect(-54f, -c, 8f, 2 * c), new Rect(46f, -c, 8f, 2 * c), new Rect(-c, -54f, 2 * c, 8f), new Rect(-c, 46f, 2 * c, 8f)));
+        }
+
+        void Plane(string name, float level, Mesh mesh)
+        {
+            GameObject go = Child(name);
+            go.transform.localPosition = new Vector3(0f, level, 0f);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = water;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        public void Watch(Camera c)
+        {
+            camera = c;
+            Paint();
+        }
+
+        public void ApplyQuality(int g)
+        {
+            level = Mathf.Clamp(g, 0, 3);
+            MapLook.SetLevel(g);
+            smallFar = SMALL[level];
+            Paint();
+            Near(true);
+        }
+
+        // the haze in the sky's colour hides where the view ends
+        void Paint()
+        {
+            float far = FAR[level];
+            Color h = Haze.linear;
+            Shader.SetGlobalVector(MapLook.FogColorId, new Vector4(h.r, h.g, h.b, 0f));
+            Shader.SetGlobalVector(MapLook.FogParamsId, new Vector4(far * 0.16f, 1f / (far * 0.80f), 1f, 1f));
+            Material sky = MapLook.SkyMaterial;
+            if (sky != null)
+            {
+                sky.SetVector("_SkyTop", (Vector4)SkyTop);
+                sky.SetVector("_SkyHorizon", (Vector4)Haze);
+                sky.SetVector("_GroundHorizon", (Vector4)Haze);
+                sky.SetVector("_GroundBottom", (Vector4)Haze);
+            }
+            if (camera != null)
+                camera.farClipPlane = far;
+        }
+
+        /// <summary>Four times a second: the small things near the camera on, the far ones off.</summary>
+        public void Frame(float dt)
+        {
+            turn -= dt;
+            if (turn <= 0f)
+                Near(false);
+        }
+
+        void Near(bool all)
+        {
+            turn = 0.25f;
+            if (camera == null)
+                return;
+            Vector3 at = camera.transform.position;
+            for (int i = 0; i < small.Count; i++)
+            {
+                Vector3 d = small[i].middle - at;
+                bool on = d.x * d.x + d.z * d.z < (smallFar + PIECE * 0.5f) * (smallFar + PIECE * 0.5f);
+                if (small[i].small.enabled != on || all)
+                    small[i].small.enabled = on;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (look)
+                MapLook.Clear();
+            look = false;
+            foreach (UnityEngine.Object o in made)
+                if (o != null)
+                    UnityEngine.Object.Destroy(o);
+            made.Clear();
+            if (Root != null)
+                UnityEngine.Object.Destroy(Root);
+        }
+    }
+}

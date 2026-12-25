@@ -113,17 +113,18 @@ export const SKIP = Object.freeze([
   'support_tickets', 'support_msgs', 'support_days',
 ]);
 export const SKIP_PREFIXES = Object.freeze(['sqlite_', 'd1_', '_cf_']);
-export const APPEND = Object.freeze(['ledger', 'admin_log', 'pay_events', 'gifts', 'gift_backs']);
+export const APPEND = Object.freeze(['ledger', 'admin_log', 'pay_events', 'gifts', 'gift_backs', 'cup_book']);
 export const FULL = Object.freeze([
   'accounts', 'challenges', 'entries', 'pay_orders', 'withdrawals', 'config', 'match_paid', 'match_seats',
   'downloads', 'site_days', 'match_trust', 'match_actions', 'match_breaker', 'player_bans',
+  'cups', 'cup_players', 'cup_games',
 ]);
 // (the first four: in every copy, SIZE)
 export const CORE = Object.freeze(['accounts', 'withdrawals', 'pay_orders', 'ledger']);
 // (the rooms: whole, or only the rows of the rooms under way, all four alike: SIZE)
 export const ROOMS = Object.freeze(['challenges', 'entries', 'match_paid', 'match_seats']);
 export const UNDER_WAY = "tid IN (SELECT tid FROM challenges WHERE state IN ('open', 'started'))";
-export const MONEY = Object.freeze([...CORE, 'config', 'gifts', 'gift_backs', 'pay_events', ...ROOMS]);
+export const MONEY = Object.freeze([...CORE, 'config', 'gifts', 'gift_backs', 'pay_events', 'cups', 'cup_players', 'cup_book', ...ROOMS]);
 
 // skip, append or full (a table no list knows: full).
 export function kindOf(name) {

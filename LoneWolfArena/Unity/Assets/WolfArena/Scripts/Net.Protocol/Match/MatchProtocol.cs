@@ -317,7 +317,7 @@ namespace WolfArena.Net.Protocol.Match
         /// generated table says 2 (server/match/src/core/gen/weapons.js); a new gun is a new NUMBERS.
         public const ushort Numbers = Weapons.NUMBERS_V;
 
-        /// WELCOME's map: 1 CARGO CAGE (map_builder.gd).
+        /// WELCOME's map: 1 CARGO CAGE (map_builder.gd); every map's number: Core.Rules.Map.Maps.
         public const byte MapCargoCage = 1;
 
         // ------------------------------------------------------------------------------------- the weapon byte

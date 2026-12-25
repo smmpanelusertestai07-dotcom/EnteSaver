@@ -1383,7 +1383,7 @@ namespace WolfArena.Game
             netObstacles.Clear();
             for (int i = 0; i < obstacles.Count; i++)
                 netObstacles.Add(new GRect2(obstacles[i].x, obstacles[i].y, obstacles[i].width, obstacles[i].height));
-            return ArenaRules.ZoneFinalFor(Session.MatchSeed(ArenaRules.ZoneSeedKey(r)), MapBuilder.HX, MapBuilder.HZ,
+            return ArenaRules.ZoneFinalFor(Session.MatchSeed(ArenaRules.ZoneSeedKey(r)), HallX, HallZ,
                 netObstacles, GodotSpace.ToGodot(Map.ZoneCenter));
         }
 

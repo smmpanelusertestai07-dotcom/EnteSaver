@@ -39,9 +39,10 @@ export class HostMatchmaker {
   /**
    * fits, full: the two questions of a host that can be full (none: it never is); back: a lobby
    * whose START got no room is there again (core/matchmaker.js; node/desk.js asks for it); duelGun:
-   * duelGunOf the host's setting (none: 'pick').
+   * duelGunOf the host's setting (none: 'pick'); maps: the host's own list of each mode's maps (none:
+   * the code's own, core/maps.js).
    */
-  constructor(makeRoom, now = () => Date.now(), { fits, full, back, duelGun } = {}) {
+  constructor(makeRoom, now = () => Date.now(), { fits, full, back, duelGun, maps } = {}) {
     this.makeRoom = makeRoom;
     this.hostNow = now;
     this.stood = 0;                   // ms the machine stood still, in all
@@ -60,6 +61,7 @@ export class HostMatchmaker {
       full,
       back,
       duelGun,
+      maps,
     });
   }
 

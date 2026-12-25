@@ -190,6 +190,13 @@ Resources/Art/character/*.glb - the character's base body, skin, hair and clothe
   character.glb with its pictures beside it and the first outfit's shirt laid anew by our own script
   (tools/character/tee_shape.py). Credited in the notice as the Godot game does.
 
+Resources/Art/character/emotes.bytes - the eight emotes' keys
+  Made for this game with our own script (tools/character/emotes.py; December 2026): every movement is written there as
+  numbers, none is recorded from a person or taken from a dance, a film, a sport or another game. Ours, CC0 like the clips.
+
+Resources/Art/Hud/emote_*.png - the pictures of the emotes on their wheel
+  Drawn by our own script (tools/character/emotes_look.py, wheel) from those keys on one of the game's own bodies: ours.
+
 Resources/Art/weapons/*.glb - the guns in the fighters' hands and on their backs
   Made for this game with the scripts in the Godot game's source (tools/props): ours. Copied unchanged from
   the Godot game (assets/props/weapon_*.glb).
@@ -420,6 +427,11 @@ the blue fire of NIGHT ALPHA's aura
   Not copied either: the portraits of the people of the flooded town (UI/bundle_w_jugnu.png, bundle_w_koel.png,
   bundle_m_garaj.png, bundle_m_cheel.png), rendered from their own bodies by the Godot game's tests/portrait_bundle.gd as
   the other outfits' were: ours.
+
+Resources/Art/map/coach_shed/ (the hall COACH SHED: 31 GLB models, shed_atlas.png, shed_marks.png, shed_layout.json)
+  MODELS AND PICTURES. Made for this game by LoneWolfArena/tools/map/coach_shed, December 2026: the shapes and both
+  pictures are drawn by its scripts from numbers alone (Python and numpy), and Blender works out the soft shade in their
+  corners. Nothing in them was made by others: ours. Its floor is the first hall's concrete (Resources/Art/Textures/).
 
 NOT SHIPPED (the Editor and the tests only; the goldens APK, the golden runner's test app that only the
 integrator's test phones get (PLAN 3.6), also holds the Test Framework's UnityEngine.TestRunner and NUnit)

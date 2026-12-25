@@ -887,6 +887,7 @@
     ['users', 'PLAYERS', 'users'],
     ['tx', 'TRANSACTIONS', 'tx'],
     ['rooms', 'ROOMS', 'rooms'],
+    ['cups', 'CUPS', 'cup'],
     ['gifts', 'GIFTS', 'gift'],
     null,
     ['settings', 'SETTINGS', 'settings'],
@@ -904,6 +905,7 @@
     ['support', 'SUPPORT', 'chat', 'What players write to you'],
     ['tx', 'TRANSACTIONS', 'tx', 'Coin history and coin orders'],
     ['rooms', 'ROOMS', 'rooms', 'Paid rooms and FORCE REFUND'],
+    ['cups', 'CUPS', 'cup', 'Tournaments that run by themselves'],
     ['gifts', 'GIFTS', 'gift', 'Coins players sent each other'],
     ['settings', 'SETTINGS', 'settings', 'Fees, coin packs, switches, notice'],
     ['admin', 'ADMIN', 'admin', 'Your password and your logins'],
@@ -2622,6 +2624,319 @@
     );
   }
 
+  // ---------------------------------------------------------------- CUPS
+  const CUP_STATE = {
+    sign: ['SIGN-UP', 'info'], check: ['CHECK-IN', 'info'], set: ['STARTS SOON', 'info'], run: ['RUNNING', 'good'], done: ['PRIZES WAIT', 'warm'], paid: ['OVER', ''], off: ['CALLED OFF', 'bad'],
+  };
+  const CUP_KIND = { league: 'League', knockout: 'Knock-out' };
+  const CUP_WHY = { few: 'too few players', nobody: 'nobody played', broken: 'our own fault: matches could not be played', admin: 'by an admin' };
+  const CUP_ST = { in: 'in', wait: 'waiting list', left: 'left', out: 'taken out' };
+  const CUP_LEFT = { self: 'left by himself', late: 'did not check in', full: 'no place became free', admin: 'taken out by an admin', ban: 'banned' };
+  const CUP_END = { played: '', late: 'the other one came too late', nobody: 'nobody came', out: 'the other one was taken out', broken: 'our own fault' };
+  const CUP_ENTRY = [['0', 'FREE'], ['10', '10'], ['20', '20'], ['50', '50']];
+  const CUP_TABS = [['live', 'COMING AND RUNNING'], ['over', 'OVER']];
+  const cupHref = (cid) => `#/cup/${encodeURIComponent(cid)}`;
+  const cupBadge = (c) => badge(...(CUP_STATE[c.phase] || [c.phase, '']));
+  const cupTime = (c) => (c.ends ? `${when(c.start)} to ${timeOf(c.ends)}` : when(c.start));
+  const WEEK = 7 * 24 * 3600 * 1000;
+  // "2026-12-25" and "20:00" in India as unix ms; NaN: not a day or a time
+  const istOf = (day, time) => Date.parse(`${day}T${time}:00+05:30`);
+  const clockOf = (ms) => new Date(ms + 330 * 60000).toISOString().slice(11, 16);
+
+  const cupsOffBanner = (title, text, key) =>
+    h(
+      'div.banner.banner-info',
+      null,
+      icon('info'),
+      h('div.banner-body', null, h('b', { text: title }), h('p', { text }), h('div.btns', null, h('a.btn.btn-sm', { href: hrefOf('settings', { key }) }, icon('settings'), 'CHANGE IN SETTINGS'))),
+    );
+
+  async function pageCups(view, params) {
+    const v = params.get('view') === 'over' ? 'over' : 'live';
+    const first = await api('GET', 'cups', { view: v });
+    if (!view.live()) return;
+    if (!first.tables) {
+      view.show(emptyBox('cup', 'NOT READY YET', 'Apply migration 0026 first: it makes the tables of the cups.'));
+      return;
+    }
+    const [list, more] = pager({
+      first,
+      more: (after) => api('GET', 'cups', { view: v, after }),
+      row: cupRow,
+      empty: v === 'live' ? emptyBox('cup', 'NO CUP', 'Make one: the server does the rest by itself.') : emptyBox('cup', 'NO CUP IS OVER YET', ''),
+    });
+    view.show(h(
+      'div.stack',
+      null,
+      first.on ? null : cupsOffBanner('CUPS ARE OFF IN THE GAME', 'Players see none of these, and nobody can sign up.', 'cups'),
+      first.on && !first.paid_on && first.list.some((c) => c.entry > 0 && v === 'live')
+        ? cupsOffBanner('CUPS WITH AN ENTRY ARE OFF', 'Players see them, but only free cups take players.', 'cups_paid')
+        : null,
+      h(
+        'nav.seg',
+        { 'aria-label': 'Cups' },
+        CUP_TABS.map(([k, label]) =>
+          h('a.seg-a', { href: hrefOf('cups', { view: k === 'live' ? '' : k }), cls: k === v ? 'on' : '', 'aria-current': k === v ? 'page' : null }, label, h('span.seg-n', { text: num(first.counts[k]) })),
+        ),
+      ),
+      h('p.lede', { text: 'Sign-up, check-in, matches, places and prizes go by themselves. All times are India time.' }),
+      h('div.btns', null, button('NEW CUP', 'plus', 'btn-primary', () => cupSheet({ name: 'EVENING CUP', kind: 'league', entry: 0, least: 4, most: 24, house: first.house }))),
+      list,
+      more,
+    ));
+  }
+
+  function cupRow(c) {
+    return h(
+      'div.room',
+      null,
+      h('div.room-top', null, h('a.name', { href: cupHref(c.cid), text: c.name }), cupBadge(c), c.holds ? badge('PRIZE HELD', 'warm') : null),
+      h('div.room-nums', null, fig('START', when(c.start)), fig('PLAYERS', `${num(c.n)} of ${num(c.most)}`), fig('ENTRY', c.entry ? money(c.entry, 'deposit') : 'FREE'), c.held ? fig('HELD NOW', num(c.held)) : null),
+      h(
+        'div.meta',
+        null,
+        CUP_KIND[c.kind] || c.kind,
+        h('span.dotsep', { text: `least ${num(c.least)}` }),
+        c.waiting ? h('span.dotsep', { text: `${num(c.waiting)} waiting` }) : null,
+        c.why ? h('span.dotsep', { text: CUP_WHY[c.why] || c.why }) : null,
+      ),
+    );
+  }
+
+  // A new cup, filled with `c` (REPEAT: last week's, a week later).
+  function cupSheet(c) {
+    const now = Date.now();
+    const evening = istOf(dayOf(now), '20:00');
+    const start = c.start || (evening > now + 15 * 60000 ? evening : evening + 24 * 3600 * 1000);
+    const name = textInput({ maxLength: 24, value: c.name });
+    const day = h('input.input', { type: 'date', value: dayOf(start), min: dayOf(now) });
+    const from = h('input.input', { type: 'time', value: clockOf(start) });
+    const to = h('input.input', { type: 'time', value: clockOf(c.ends || start + 105 * 60000) });
+    const least = numInput({ value: String(c.least) });
+    const most = numInput({ value: String(c.most) });
+    const house = numInput({ value: String(c.house) });
+    const kind = choice('KIND', [['league', 'LEAGUE', 'From the start to its end: four matches each, the table decides'], ['knockout', 'KNOCK-OUT', '4, 8 or 16 places: who loses is out']], c.kind);
+    const entry = choice('ENTRY', CUP_ENTRY.map(([k, t]) => [k, t]), String(c.entry));
+    const f = {
+      name: field('NAME', name, { hint: 'What the players see.' }),
+      start: field('DAY', day),
+      from: field('START', from, { hint: 'India time. Check-in is from 15 to 5 minutes before.' }),
+      ends: field('END', to, { hint: 'No new match begins after it.' }),
+      least: field('LEAST PLAYERS', least, { hint: 'Fewer at the start: the cup is called off, every entry goes back.' }),
+      most: field('PLACES', most),
+      house: field("THE GAME'S PART", house, { hint: '% of the entries. 0: all of it goes to the players.' }),
+    };
+    const show = () => {
+      f.ends.hidden = kind.value !== 'league';
+      f.house.hidden = entry.value === '0';
+    };
+    for (const el of [kind.el, entry.el]) for (const x of el.querySelectorAll('input')) x.addEventListener('change', show);
+    show();
+    changeSheet({
+      title: c.start ? 'REPEAT THIS CUP' : 'NEW CUP',
+      key: 'cup:new',
+      fields: [f.name, kind.el, f.start, f.from, f.ends, entry.el, f.least, f.most, f.house],
+      submit: 'REVIEW',
+      check() {
+        const at = istOf(day.value, from.value);
+        if (!Number.isFinite(at)) throw new Problem('Pick the day and the time.', f.start);
+        let ends = 0;
+        if (kind.value === 'league') {
+          ends = istOf(day.value, to.value);
+          if (!Number.isFinite(ends)) throw new Problem('Pick the time of the end.', f.ends);
+          if (ends <= at) ends += 24 * 3600 * 1000;
+        }
+        const whole = (box, lo, hi, field) => {
+          const n = intOf(box.value, lo, hi);
+          if (n === null) throw new Problem(rangeErr(box.value, lo, hi), field);
+          return n;
+        };
+        const p = {
+          name: name.value.trim(), kind: kind.value, start: at, ends, entry: Number(entry.value),
+          house: entry.value === '0' ? c.house : whole(house, 0, 30, f.house), least: whole(least, 2, 64, f.least), most: whole(most, 2, 64, f.most),
+        };
+        if (!p.name) throw new Problem('Write the name.', f.name);
+        if (p.kind === 'knockout' && ![4, 8, 16].includes(p.most)) throw new Problem('A knock-out has 4, 8 or 16 places.', f.most);
+        if (p.least > p.most) throw new Problem('Not more than the places.', f.least);
+        return {
+          payload: p,
+          sig: JSON.stringify(p),
+          review: [
+            kv([
+              ['NAME', p.name],
+              ['KIND', CUP_KIND[p.kind]],
+              ['TIME', cupTime(p)],
+              ['ENTRY', p.entry ? num(p.entry) : 'FREE'],
+              ['PLAYERS', `${num(p.least)} to ${num(p.most)}`],
+              p.entry ? ["THE GAME'S PART", `${num(p.house)} %`] : null,
+            ].filter(Boolean)),
+            h('p.help', { text: 'Players can sign up at once. The rest goes by itself.' }),
+          ],
+          yes: 'YES, MAKE THE CUP',
+        };
+      },
+      run: (p, op) => api('POST', 'cups/make', { ...p, op }),
+      fieldOf: { name: f.name, start: f.start, ends: f.ends, least: f.least, most: f.most, house: f.house },
+      done(res) {
+        go(cupHref(res.cid));
+        return res.again ? 'This cup was made already.' : 'The cup is made.';
+      },
+    });
+  }
+
+  // One of the owner's changes of a cup: what it does (top), a reason, and its button.
+  function cupChange(d, o) {
+    const reason = o.reason === false ? null : textInput({ maxLength: 120, enterKeyHint: 'done' });
+    const fReason = reason ? field('REASON', reason, { hint: 'Kept in the audit log.' }) : null;
+    changeSheet({
+      title: o.title,
+      danger: o.danger,
+      oneStep: true,
+      key: `${o.name}:${d.cup.cid}:${o.pid || ''}:${o.on === undefined ? '' : o.on}`,
+      top: o.top.map((t) => (typeof t === 'string' ? h('p.help', { text: t }) : t)),
+      fields: [fReason],
+      submit: o.yes,
+      focus: reason || undefined,
+      check() {
+        const t = reason ? reason.value.trim() : '';
+        if (reason && !t) throw new Problem('Write the reason.', fReason);
+        return { payload: { cid: d.cup.cid, state: d.cup.state, reason: t, ...(o.pid ? { pid: o.pid } : {}), ...(o.on === undefined ? {} : { on: o.on }) }, sig: t };
+      },
+      run: (p, op) => api('POST', `cups/${o.name}`, { ...p, op }),
+      fieldOf: { reason: fReason },
+      conflict(e, s) {
+        if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'state') return false;
+        s.close(true);
+        toast(errText(e), 'bad');
+        route(true);
+        return true;
+      },
+      done(res) {
+        route(true);
+        return res.again ? 'Done already: nothing more changed.' : o.said;
+      },
+    });
+  }
+
+  const roundName = (n, all) => (n === all ? 'FINAL' : n === all - 1 ? 'SEMI-FINALS' : `ROUND ${n}`);
+  function treeLine(g) {
+    const side = (text, won) => (won ? h('b', { text: text || '-' }) : h('span', { text: text || (g.over ? 'free round' : 'to come') }));
+    return h(
+      'div.entry',
+      null,
+      h('span', null, side(g.a, g.win === 0), ' v ', side(g.b, g.win === 1)),
+      h('span.cell-r.dim', { text: g.over && g.a && g.b ? `${num(g.ra)} : ${num(g.rb)}` : '' }),
+    );
+  }
+
+  async function pageCup(view, params, id) {
+    const d = await api('GET', 'cup', { cid: id });
+    if (!view.live()) return;
+    const c = d.cup;
+    const live = c.state !== 'paid' && c.state !== 'off';
+    const paid = c.entry > 0;
+    const heldN = d.players.filter((p) => p.held).length;
+    const off = () =>
+      cupChange(d, {
+        name: 'off', title: 'CALL OFF WITH EVERYTHING BACK', danger: true, yes: 'YES, CALL IT OFF', said: 'Called off.',
+        top: [paid ? `${num(d.book.held)} COINS and DIAMONDS go back to ${plural(heldN, 'player', 'players')}, each to where it came from.` : 'A free cup: nothing was paid.', 'The cup ends at once. It cannot be opened again.'],
+      });
+    const out = (p) =>
+      cupChange(d, {
+        name: 'out', pid: p.pid, title: 'TAKE OUT', danger: true, yes: 'YES, TAKE OUT', said: `${p.name} is out.`,
+        top: [h('p', null, h('b', { text: p.name }), ' is out of this cup for good.'), c.state === 'open' || c.state === 'set' ? (paid ? 'The entry goes back.' : 'The first of the waiting list has the place.') : `${paid ? 'The entry stays in. ' : ''}The other players go on without this one and move up.`],
+      });
+    const hold = (p) =>
+      cupChange(d, {
+        name: 'hold', pid: p.pid, on: true, title: 'HOLD THE PRIZE', yes: 'YES, HOLD IT', said: 'Held.',
+        top: [h('p', null, 'The prize of ', h('b', { text: p.name }), ' waits for you. Nobody of this cup is paid before that.')],
+      });
+    const free = (p) =>
+      cupChange(d, {
+        name: 'hold', pid: p.pid, on: false, reason: false, title: 'LET THE PRIZE GO', yes: 'YES, LET IT GO', said: 'Let go.',
+        top: [h('p', null, h('b', { text: p.name }), ' gets what the place brings. When no prize is held any more, the whole cup is paid at once.')],
+      });
+    const canHold = paid && (c.state === 'run' || c.state === 'done');
+    const placeText = (p) => (p.place ? `place ${p.place}${p.prize ? ` · ${c.state === 'paid' ? 'won' : 'waits for'} ${num(p.prize)} DIAMONDS` : ''}` : '');
+    const playerRow = (p) =>
+      h(
+        'div.entry',
+        null,
+        h('span', null, who(p.pid, p.name)),
+        h('span.cell-r', null, p.hold && live ? badge('HELD', 'warm') : null, p.banned ? badge('BANNED', 'bad') : null),
+        h('span.meta', {
+          text: [p.why ? CUP_LEFT[p.why] || p.why : CUP_ST[p.st] || p.st, p.st === 'in' && !c.began ? (p.checked ? 'checked in' : 'not checked in') : '', placeText(p), p.amt ? `entry ${num(p.amt)}${p.win_amt ? ` (${num(p.win_amt)} from DIAMONDS)` : ''}${p.held ? '' : p.st === 'left' || c.state === 'off' ? ', given back' : ''}` : '']
+            .filter(Boolean)
+            .join(' · '),
+        }),
+        live && (p.st === 'in' || p.st === 'wait')
+          ? h('div.btns', null, canHold && p.st === 'in' ? (p.hold ? button('LET THE PRIZE GO', 'unlock', 'btn-sm', () => free(p)) : button('HOLD THE PRIZE', 'lock', 'btn-sm', () => hold(p))) : null, button('TAKE OUT', 'block', 'btn-sm btn-soft-bad', () => out(p)))
+          : null,
+      );
+    const gameRow = (g) =>
+      h(
+        'div.entry',
+        null,
+        h('span', null, g.win === 0 ? h('b', { text: g.a_name }) : g.a_name, ' v ', g.win === 1 ? h('b', { text: g.b_name }) : g.b_name),
+        h('span.cell-r.dim', { text: g.state === 'done' ? `${num(g.ra)} : ${num(g.rb)}` : g.state === 'void' ? 'not counted' : g.state === 'play' ? 'playing' : 'called' }),
+        h('span.meta', { text: [when(g.at), g.again ? `played again (${g.again})` : '', CUP_END[g.why] || ''].filter(Boolean).join(' · ') }),
+      );
+    const pays = (t) => t.places.map((n, i) => `${i + 1}: ${num(n)}`).join('   ');
+    const n = d.tree ? d.tree.rounds.length : 0;
+    view.show(h(
+      'div.stack',
+      null,
+      card(
+        c.name,
+        'cup',
+        h('div', null, cupBadge(c)),
+        kv([
+          ['KIND', CUP_KIND[c.kind] || c.kind],
+          ['TIME', cupTime(c)],
+          ['ENTRY', paid ? num(c.entry) : 'FREE'],
+          ['PLAYERS', `${num(c.n)} of ${num(c.most)}, at least ${num(c.least)}${c.waiting ? `, ${num(c.waiting)} waiting` : ''}`],
+          ['CHECK-IN', `${timeOf(c.check)} to ${timeOf(c.close)}`],
+          c.why ? ['WHY', CUP_WHY[c.why] || c.why] : null,
+          c.ended ? ['ENDED', when(c.ended)] : null,
+        ].filter(Boolean)),
+        h(
+          'div.btns',
+          null,
+          button('REPEAT NEXT WEEK', 'calendar', '', () => cupSheet({ ...c, start: c.start + WEEK, ends: c.ends ? c.ends + WEEK : 0 })),
+          live ? button('CALL OFF', 'refund', 'btn-soft-bad', off) : null,
+        ),
+      ),
+      paid
+        ? card(
+            'BOOK',
+            'receipt',
+            kv([
+              ['ENTRIES', num(d.book.in)],
+              ['GIVEN BACK', num(d.book.back)],
+              ['HELD NOW', num(d.book.held)],
+              ['PRIZES', num(d.book.prize)],
+              ["THE GAME'S PART", num(d.book.house)],
+              ['DIFFERENCE', d.book.off === 0 ? '0' : badge(signed(d.book.off), 'bad')],
+            ]),
+            d.pay ? h('p.help', { text: `Pays with ${plural(d.pay.now.players, 'player', 'players')}: ${pays(d.pay.now)}` }) : null,
+            d.pay && d.pay.full.players !== d.pay.now.players ? h('p.help', { text: `Pays when full, ${num(d.pay.full.players)}: ${pays(d.pay.full)}` }) : null,
+          )
+        : null,
+      d.table
+        ? card(
+            'TABLE',
+            'cup',
+            h('div.entries', null, d.table.map((r) => h('div.entry', null, h('span', null, h('b', { text: r.place ? `${r.place}. ` : '- ' }), r.name), h('span.cell-r', { text: `${(r.pts / 10).toFixed(1)} points` }), h('span.meta', { text: `${plural(r.games, 'match', 'matches')} · ${plural(r.wins, 'win', 'wins')} · ${plural(r.rounds, 'round', 'rounds')} · ${plural(r.outs, 'out', 'outs')}` })))),
+          )
+        : null,
+      d.tree
+        ? card('TREE', 'cup', d.tree.rounds.map((r, i) => [h('p.lbl', { text: roundName(i + 1, n) }), h('div.entries', null, r.map(treeLine))]), d.tree.third ? [h('p.lbl', { text: 'PLACE 3' }), h('div.entries', null, treeLine(d.tree.third))] : null)
+        : null,
+      card('PLAYERS', 'users', d.players.length ? h('div.entries', null, d.players.map(playerRow)) : h('p.help', { text: 'Nobody has signed up yet.' })),
+      d.games.length ? card('MATCHES', 'clock', h('div.entries', null, d.games.map(gameRow))) : null,
+    ));
+  }
+
   // ---------------------------------------------------------------- TRANSACTIONS
   const KINDS = [
     ['gift', 'Gifts'],
@@ -3043,6 +3358,7 @@
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
     ['THE RELAY', ['relay_exact_subs', 'relay_replay_check', 'relay_signed_door']],
+    ['CUPS', ['cups', 'cups_paid', 'cup_house']],
     ['SUPPORT', ['support']],
     ['INBOX', ['notes']],
     ['ONLINE MATCHES ON CLOUDFLARE', ['room_pass', 'net_stats', 'paid_rtt_cap_ms']],
@@ -3225,6 +3541,28 @@
       type: 'flag',
       what: 'Each coin move also leaves a message in the INBOX of the player it reached.',
       old: 'Only the new game has the page. On any money error turn it off at once.',
+    },
+    cups: {
+      title: 'CUPS IN THE GAME',
+      type: 'flag',
+      what: 'Players sign up, check in and play cups that run by themselves. You make them on the page CUPS.',
+      old: 'Off: the page is hidden. A cup under way goes on to its end.',
+    },
+    cups_paid: {
+      title: 'CUPS WITH AN ENTRY',
+      type: 'flag',
+      what: 'Also cups with an entry of 10, 20 or 50. Off: only free cups take players.',
+      old: 'PAID ROOMS, 18+ and the least version for paid rooms count for these cups too.',
+    },
+    cup_house: {
+      title: 'THE GAME\'S PART OF A CUP',
+      type: 'int',
+      min: 0,
+      max: 30,
+      unit: '%',
+      zero: 'all of it goes to the players',
+      what: 'How much of the entries a new cup keeps. The rest is prizes. A cup that exists keeps its own number.',
+      old: SERVER_SIDE,
     },
     support: {
       title: 'SUPPORT IN THE GAME',
@@ -3869,6 +4207,11 @@
     ['unblock', 'UNBLOCK'],
     ['delete', 'DELETE'],
     ['room_refund', 'FORCE REFUND'],
+    ['cup_make', 'NEW CUP'],
+    ['cup_off', 'CUP CALLED OFF'],
+    ['cup_out', 'TAKEN OUT OF A CUP'],
+    ['cup_hold', 'PRIZE HELD'],
+    ['cup_free', 'PRIZE LET GO'],
     ['gift_back', 'GIFT REVERSED'],
     ['gift_block', 'GIFT SWITCHES'],
     ['setting', 'Setting changed'],
@@ -3907,6 +4250,11 @@
     unblock: ['unlock', 'good'],
     delete: ['trash', 'bad'],
     room_refund: ['refund', 'money'],
+    cup_make: ['cup', ''],
+    cup_off: ['refund', 'money'],
+    cup_out: ['block', ''],
+    cup_hold: ['lock', 'money'],
+    cup_free: ['unlock', 'money'],
     gift_back: ['refund', 'money'],
     gift_block: ['toggle', 'info'],
     setting: ['settings', 'info'],
@@ -3946,6 +4294,14 @@
     fee: 'Fee',
     players: 'Players',
     coins_back: 'Entry fees back',
+    cup: 'Cup',
+    cid: 'Its page',
+    start: 'Start',
+    entry: 'Entry',
+    house: 'The game\'s part, %',
+    least: 'Least players',
+    most: 'Places',
+    prize: 'Prize',
     agent: 'Browser',
     sid: 'Login',
     created: 'Joined',
@@ -4037,6 +4393,9 @@
       else if (k === 'other_player') text = who(v);
       else if (k === 'ticket') text = h('a.ref', { href: ticketHref(v), text: `#${v}` });
       else if (k === 'topic') text = TOPIC_TEXT[v] || v;
+      else if (k === 'cid') text = h('a.ref', { href: cupHref(v), text: 'OPEN' });
+      else if (k === 'start') text = when(v);
+      else if (k === 'kind' && CUP_KIND[v]) text = CUP_KIND[v];
       else if (k === 'inr') text = rupees(v);
       else if (k === 'paid_at') text = when(v);
       else if (k === 'until') text = v.before === v.after ? when(v.after) : [v.before, v.after].map((x) => (x ? when(x) : 'never')).join(' → ');
@@ -4064,6 +4423,7 @@
     if (l.action === 'setting' || l.action === 'setting_reset') return h('a.ref', { href: hrefOf('settings', { key: Object.hasOwn(SET, l.target) ? l.target : '' }), text: (SET[l.target] || { title: l.target }).title });
     // (a room, a withdrawal: its coin moves; an order: its row in COIN ORDERS)
     if (l.action === 'room_refund' || l.action.startsWith('withdrawal_')) return h('a.mono.ref', { href: hrefOf('tx', { ref: l.target }), text: l.target });
+    if (l.action === 'cup_make' || l.action === 'cup_off') return h('a.mono.ref', { href: cupHref(l.target), text: l.target });
     if (l.action.startsWith('order_')) return h('a.mono.ref', { href: hrefOf('tx', { tab: 'orders', q: l.target }), text: l.target });
     if (l.action === 'crash_state' && HASH_RE.test(l.target)) return h('a.mono.ref', { href: crashHref(l.target), text: l.target });
     return h('span.mono.dim', { text: l.target });
@@ -5535,6 +5895,8 @@
     user: { title: 'PLAYER', nav: 'users', parent: '#/users', skel: 'player', page: pageUser },
     tx: { title: 'TRANSACTIONS', nav: 'tx', skel: 'tx', page: pageTx },
     rooms: { title: 'ROOMS', nav: 'rooms', skel: 'queue', page: pageRooms },
+    cups: { title: 'CUPS', nav: 'cups', skel: 'queue', page: pageCups },
+    cup: { title: 'CUP', nav: 'cups', parent: '#/cups', skel: 'player', page: pageCup },
     settings: { title: 'SETTINGS', nav: 'settings', skel: 'cards', page: pageSettings },
     admin: { title: 'ADMIN', nav: 'admin', skel: 'cards', page: pageAdmin },
     log: { title: 'AUDIT LOG', nav: 'log', parent: '#/admin', skel: 'log', page: pageLog },

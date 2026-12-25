@@ -61,6 +61,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Save;
 
 namespace WolfArena.Game.World
@@ -91,7 +92,7 @@ namespace WolfArena.Game.World
 
         static RenderPipeline.StandardRequest request;
 
-        MapBuilder map;
+        IGameMap map;
         Transform stage;
         Camera cam;
         Light[] lights = Array.Empty<Light>();
@@ -103,7 +104,7 @@ namespace WolfArena.Game.World
         string error, firstError;        // what the draw of the moment reported, and the first of all
 
         /// The map it draws (null before Ready and once the stage is freed).
-        public MapBuilder Map => map;
+        public IGameMap Map => map;
         /// The camera (`_cam`), drawn only by Draw.
         public Camera Camera => cam;
         /// The viewport: what the camera draws into.
@@ -223,7 +224,7 @@ namespace WolfArena.Game.World
             stage = stageGo.transform;
             stage.SetParent(transform, false);
             stage.position = STAGE;
-            map = new MapBuilder();
+            map = GameMaps.Create(Maps.First);
             map.Build(stage);
             BuildFighters();                       // (the fighters: ShaderWarmup.Fighters.cs)
             foreach (Collider c in stage.GetComponentsInChildren<Collider>(true))

@@ -146,6 +146,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         // the tests' controls
         public MatchKick Refuse;            // the ticket check says this KICK (None: let in)
+        public byte Map = MatchProtocol.MapCargoCage;   // WELCOME's map
         public bool FreshMoves;             // the first SNAPSHOT of every socket has the moved bit (the file's head)
         public bool Silent;                 // the room sends nothing more (its loop goes on)
         public bool Hold;                   // the phone's frames wait on the line (taken all at once when it ends)
@@ -379,7 +380,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             w.You = 0;
             w.Team = 0;
             w.Mode = (byte)MatchMode.Solo;
-            w.Map = MatchProtocol.MapCargoCage;
+            w.Map = Map;
             w.TickHz = MatchProtocol.TickHz;
             w.SnapEvery = SnapEvery;
             w.InputBatch = InputBatch;

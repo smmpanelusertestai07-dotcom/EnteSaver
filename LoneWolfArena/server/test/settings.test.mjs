@@ -88,6 +88,9 @@ describe('checkSetting: every key', () => {
       'buy_day_max_inr',
       'notes',
       'support',
+      'cups',
+      'cups_paid',
+      'cup_house',
       'net_stats',
       'paid_rtt_cap_ms',
       'match_host',
@@ -107,6 +110,18 @@ describe('checkSetting: every key', () => {
         badValue(k, v);
       }
     }
+  });
+
+  test('cups, cups_paid: on or off, off at first; cup_house: 0 to 30 %, 10 at first', () => {
+    const d = defaults({});
+    assert.deepEqual([d.cups, d.cups_paid, d.cup_house], [false, false, 10]);
+    for (const k of ['cups', 'cups_paid']) {
+      good(k, true);
+      good(k, false);
+      for (const v of [1, 0, 'on', null, {}]) badValue(k, v);
+    }
+    for (const v of [0, 10, 30]) good('cup_house', v);
+    for (const v of [-1, 31, 1.5, '10', null, true]) badValue('cup_house', v);
   });
 
   test('packs: 1 to 8 of {id, coins, inr}; the price as the gateway takes it ("10.00")', () => {
@@ -451,7 +466,7 @@ describe('the loader', () => {
       'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
       'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
       'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
-      'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'match_host', 'paid_rooms_day_max', 'paid_restore_wait_h',
+      'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'match_host', 'paid_rooms_day_max', 'paid_restore_wait_h', 'cups_paid', 'cup_house',
     ]);
     for (const k of HIDDEN) assert.ok(SETTING_KEYS.includes(k), k);
     clock.set(T0);

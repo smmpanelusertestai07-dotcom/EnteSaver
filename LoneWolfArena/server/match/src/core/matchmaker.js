@@ -21,6 +21,11 @@
 // phone that asks for a fresh ticket); an ask with another q is a new search and gives it up.
 // Only phones of this server's protocol and numbers get a room (others: "version", update first).
 //
+// THE MAP (maps.js). An ask says which maps its phone has; a room is played on the first map of its
+// mode's list (the host's, else the code's own) that every phone in it has, and a seat on another
+// map than the first arena names it (map). A paid room keeps the map it was made on, by its first
+// player's phone: another player whose phone has not got it updates first ("version").
+//
 // A HOST THAT CAN BE FULL answers two more questions (the Node host with MATCH_FULL_AT: node/
 // place.js; without them nothing below changes). A new search and a new code are turned away
 // ("full") while the host has no room for them; who waits already keeps his place and is never sent
@@ -39,6 +44,7 @@
 // written anywhere, never logged, gone with the entry. Old phones send none: nothing changes.
 import { MODE, PROTO } from './codec.js';
 import { NUMBERS_V } from './gen/weapons.js';
+import { FIRST_MAP, MAPS_OF_MODE, mapFor, mapList } from './maps.js';
 
 export const MM = {
   POLL_MS: 2000,             // retry_ms: a waiting phone asks again this often
@@ -101,9 +107,10 @@ export function askOf(v) {
   const a = {
     account: v.account, name: text(v.name, 64), outfit: text(v.outfit, 64), q: '', mode: 0, proto: 0, numbers: 0,
     low: v.low === true, group: null, code: null, team: null, rules: null, start: v.start === true, paid: null,
-    leave: v.leave === true, blocked: null, friends: null,
+    leave: v.leave === true, blocked: null, friends: null, maps: mapList(v.maps),
   };
   if (a.leave) return a;
+  if (a.maps === undefined) return null;
   a.blocked = accountList(v.blocked, MM.BLOCKED_MAX);
   a.friends = accountList(v.friends, MM.FRIENDS_MAX);
   if (a.blocked === undefined || a.friends === undefined) return null;
@@ -179,7 +186,8 @@ function lastName(side, me = '') {
 export class Matchmaker {
   /**
    * host: { now() ms, roomId(prefix) a fresh unique room id, code() a fresh 6-digit code,
-   * make(config) makes the room (core/room.js's config) }; and, for a host that can be full:
+   * make(config) makes the room (core/room.js's config) }; maps: its own list of a mode's maps
+   * ({mode: [map, ...]}, maps.js MAPS_OF_MODE without it); and, for a host that can be full:
    * fits(mode, n) whether a room of n players can be made now, full(mode, n) whether a new search
    * for one is turned away; and back: true for a host that says of every room good(id) or drop(id):
    * a lobby whose START got no room is then there again. duelGun: 'deal' and the guns of a quick
@@ -189,11 +197,11 @@ export class Matchmaker {
     this.host = host;
     this.buckets = new Map();        // bucket key -> Map account -> waiting entry
     this.where = new Map();          // account -> the bucket key it waits in
-    this.seats = new Map();          // account -> {room, slot, team, mode, q, until}
+    this.seats = new Map();          // account -> {room, slot, team, mode, map, q, until}
     this.codes = new Map();          // code -> a custom room waiting for its start
     this.inCode = new Map();         // account -> the code of the custom room it is in
     this.starting = new Map();       // room id -> the lobby it was started from, until it is made (host.back)
-    this.made = new Map();           // paid room id -> until (made already)
+    this.made = new Map();           // paid room id -> {map, until} (made already)
     this.swept = -Infinity;
   }
 
@@ -201,8 +209,8 @@ export class Matchmaker {
    * One ask (wa-api's, for one account): {account, name, outfit, q, mode, proto, numbers, low,
    * group: [accounts] | null, code: null | 'new' | 6 digits, team: 0 | 1 | null, rules, start,
    * paid: {room, roster: [{account, team}], rules} | null, leave, blocked: [accounts] | null,
-   * friends: [accounts] | null (friends only: the only accounts it may meet)}.
-   * -> a seat {ok, room, slot, team, mode[, vs][, with]} | {ok, wait, retry_ms, ...} | {ok: false, err}.
+   * friends: [accounts] | null (friends only: the only accounts it may meet), maps: [the maps its phone has]}.
+   * -> a seat {ok, room, slot, team, mode[, map][, vs][, with]} | {ok, wait, retry_ms, ...} | {ok: false, err}.
    */
   ask(a) {
     const now = this.host.now();
@@ -225,13 +233,19 @@ export class Matchmaker {
 
   _answer(s) {
     const out = { ok: true, room: s.room, slot: s.slot, team: s.team, mode: s.mode };
+    if (s.map !== FIRST_MAP) out.map = s.map;
     if (s.vs) out.vs = s.vs;
     if (s.with) out.with = s.with;
     return out;
   }
 
-  _seat(p, room, mode, now) {
-    const s = { room, slot: p.slot, team: p.team, mode, q: p.q ?? '', until: now + MM.KEEP_MS, vs: p.vs ?? '', with: p.with ?? '' };
+  /** The map of a room of this mode: the first of the mode's list that every one of these phones (each one's maps) has. */
+  _mapOf(mode, phones) {
+    return mapFor(this.host.maps?.[mode] ?? MAPS_OF_MODE[mode], phones);
+  }
+
+  _seat(p, room, mode, map, now) {
+    const s = { room, slot: p.slot, team: p.team, mode, map, q: p.q ?? '', until: now + MM.KEEP_MS, vs: p.vs ?? '', with: p.with ?? '' };
     this.seats.delete(p.account);                 // (re-inserted: the map stays oldest first)
     this.seats.set(p.account, s);
     capOldest(this.seats, MM.SEATS);
@@ -291,6 +305,7 @@ export class Matchmaker {
       account: a.account, name: a.name ?? '', outfit: a.outfit ?? '', q: a.q ?? '',
       group: group.join(','), size: group.length, last: now, since: same ? old.since : now,
       blocked: blockSet(a.blocked), friends: friendSet(a.friends),   // (this search's own, latest ask)
+      maps: a.maps,
     });
     this.where.set(a.account, key);
     this._form(key, b, a, now);
@@ -381,13 +396,14 @@ export class Matchmaker {
       if (this._noRoom(a.mode, 2 * size)) return;                    // (they wait on, in their order)
       const players = seatsOf(sides.map((s) => s.map((e) => ({ account: e.account, q: e.q }))));
       const room = this.host.roomId(PREFIX.quick);
+      const map = this._mapOf(a.mode, sides.flat().map((e) => e.maps));
       const deal = a.mode === MODE.SOLO && this.host.duelGun === 'deal';
-      this._make({ id: room, mode: a.mode, teams: 2, maxPlayers: players.length, numbers: a.numbers, players, rules: null, deal });
+      this._make({ id: room, mode: a.mode, map, teams: 2, maxPlayers: players.length, numbers: a.numbers, players, rules: null, deal });
       for (const p of players) {
         p.vs = lastName(sides[1 - p.team]);
         p.with = lastName(sides[p.team], p.account);
       }
-      this._seatAll(key, b, players, room, a.mode, now);
+      this._seatAll(key, b, players, room, a.mode, map, now);
       return;
     }
   }
@@ -447,24 +463,25 @@ export class Matchmaker {
     take.forEach((u, team) => { for (const e of u.members) players.push({ account: e.account, q: e.q, team }); });
     players.forEach((p, slot) => { p.slot = slot; });
     const room = this.host.roomId(PREFIX.quick);
-    this._make({ id: room, mode: MODE.BR, teams: take.length, maxPlayers: players.length, numbers: a.numbers, players, rules: null });
-    this._seatAll(key, b, players, room, MODE.BR, now);
+    const map = this._mapOf(MODE.BR, take.flatMap((u) => u.members.map((e) => e.maps)));
+    this._make({ id: room, mode: MODE.BR, map, teams: take.length, maxPlayers: players.length, numbers: a.numbers, players, rules: null });
+    this._seatAll(key, b, players, room, MODE.BR, map, now);
   }
 
   /** A quick room's players: out of their bucket, into their seats. */
-  _seatAll(key, b, players, room, mode, now) {
+  _seatAll(key, b, players, room, mode, map, now) {
     for (const p of players) {
       this._search(mode, 'seated', now - b.get(p.account).since);
       b.delete(p.account);
       this.where.delete(p.account);
-      this._seat(p, room, mode, now);
+      this._seat(p, room, mode, map, now);
     }
     if (b.size === 0) this.buckets.delete(key);
   }
 
   _make(c) {
     const config = {
-      id: c.id, mode: c.mode, map: 1, teams: c.teams, maxPlayers: c.maxPlayers, numbers: c.numbers ?? NUMBERS_V,
+      id: c.id, mode: c.mode, map: c.map, teams: c.teams, maxPlayers: c.maxPlayers, numbers: c.numbers ?? NUMBERS_V,
       players: c.players.map((p) => ({ slot: p.slot, team: p.team, account: p.account })), rules: c.rules ?? null,
     };
     if (c.deal) config.deal = true;
@@ -514,6 +531,7 @@ export class Matchmaker {
       const m = c.members.get(a.account);
       m.last = now;
       m.q = a.q ?? m.q;
+      m.maps = a.maps;
       m.blocked = blockSet(a.blocked);
       if ((a.team === 0 || a.team === 1) && a.team !== m.team && this._count(c, a.team) < MM.TEAM_MAX) m.team = a.team;
       // a block made in the lobby: of two members who may not meet, the one who came later leaves
@@ -549,7 +567,7 @@ export class Matchmaker {
   _member(c, a, team, now) {
     c.members.set(a.account, {
       account: a.account, name: a.name ?? '', outfit: a.outfit ?? '', team, q: a.q ?? '', joined: now, last: now,
-      blocked: blockSet(a.blocked), friends: null,
+      blocked: blockSet(a.blocked), friends: null, maps: a.maps,
     });
     this.inCode.set(a.account, c.code);
   }
@@ -595,10 +613,11 @@ export class Matchmaker {
     const mode = modeOfSides(sides[0].length, sides[1].length);
     if (this._noRoom(mode, players.length)) return { ok: false, err: 'full' };       // (the lobby and its code stay)
     const room = this.host.roomId(PREFIX.custom);
-    this._make({ id: room, mode, teams: 2, maxPlayers: players.length, numbers: c.numbers, players, rules: c.rules });
+    const map = this._mapOf(mode, ordered.map((m) => m.maps));
+    this._make({ id: room, mode, map, teams: 2, maxPlayers: players.length, numbers: c.numbers, players, rules: c.rules });
     this._dropCode(c);
     if (this.host.back) this.starting.set(room, c);
-    for (const p of players) this._seat(p, room, mode, now);
+    for (const p of players) this._seat(p, room, mode, map, now);
     return this._answer(this.seats.get(a.account));
   }
 
@@ -625,15 +644,18 @@ export class Matchmaker {
     const me = players.find((p) => p.account === a.account);
     if (!me) return { ok: false, err: 'player' };
     const mode = modeOfSides(sides[0].length, sides[1].length);
-    if (!((this.made.get(room) ?? 0) > now)) {
-      this._make({ id: room, mode, teams: 2, maxPlayers: players.length, numbers: a.numbers, players, rules: a.paid.rules });
+    let made = this.made.get(room);
+    if (!(made?.until > now)) {
+      made = { map: this._mapOf(mode, [a.maps]), until: now + MM.KEEP_MS };
+      this._make({ id: room, mode, map: made.map, teams: 2, maxPlayers: players.length, numbers: a.numbers, players, rules: a.paid.rules });
       this.made.delete(room);
-      this.made.set(room, now + MM.KEEP_MS);
+      this.made.set(room, made);
       capOldest(this.made, MM.MADE);
     }
+    if (made.map !== FIRST_MAP && !a.maps.includes(made.map)) return { ok: false, err: 'version' };
     this._unwait(a.account);
     this._leaveCodes(a.account);
-    return { ok: true, room, slot: me.slot, team: me.team, mode };
+    return this._answer({ room, slot: me.slot, team: me.team, mode, map: made.map });
   }
 
   // ------------------------------------------------------------ upkeep
@@ -654,7 +676,7 @@ export class Matchmaker {
     }
     for (const c of [...this.codes.values()]) this._prune(c, now);
     for (const [acc, s] of this.seats) if (s.until <= now) this.seats.delete(acc);
-    for (const [room, until] of this.made) if (until <= now) this.made.delete(room);
+    for (const [room, m] of this.made) if (m.until <= now) this.made.delete(room);
   }
 
   /** How many wait, per bucket (the hosts' stats). */

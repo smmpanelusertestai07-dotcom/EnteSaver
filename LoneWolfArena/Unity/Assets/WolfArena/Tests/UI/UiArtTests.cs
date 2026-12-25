@@ -113,6 +113,12 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/Textures/window_view.png"] = "the river outside the hall's windows (the same script)",
         };
 
+        /// <summary>The folders in which every picture and every model is this game's own, and what makes them.</summary>
+        static readonly Dictionary<string, string> OursWhole = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Resources/Art/map/"] = "the halls and lands that only this game has (tools/map)",
+        };
+
         /// <summary>The portrait of a look that only this game has: it is imported as the other outfits' portraits are.</summary>
         static bool OwnPortrait(string rel) => rel.StartsWith("bundle_", StringComparison.Ordinal) && Ours.ContainsKey("Resources/Art/UI/" + rel);
 
@@ -269,6 +275,7 @@ namespace WolfArena.UI.Tests
             var wrong = new List<string>();
             var differ = new HashSet<string>(StringComparer.Ordinal);
             var ours = new HashSet<string>(StringComparer.Ordinal);
+            var wholes = new HashSet<string>(StringComparer.Ordinal);
             int same = 0;
             foreach (string file in Directory.GetFiles(ROOT, "*", SearchOption.AllDirectories))
             {
@@ -277,6 +284,15 @@ namespace WolfArena.UI.Tests
                 if (Ours.ContainsKey(rel))
                 {
                     ours.Add(rel);
+                    continue;
+                }
+                string whole = null;
+                foreach (string folder in OursWhole.Keys)
+                    if (rel.StartsWith(folder, StringComparison.Ordinal))
+                        whole = folder;
+                if (whole != null)
+                {
+                    wholes.Add(whole);
                     continue;
                 }
                 string his = null;
@@ -298,6 +314,7 @@ namespace WolfArena.UI.Tests
             Assert.That(wrong, Is.Empty, "pictures that are older than the game's, or its no more");
             Assert.That(differ, Is.EquivalentTo(Differ.Keys), "the ones that differ on purpose");
             Assert.That(ours, Is.EquivalentTo(Ours.Keys), "the game's own pictures");
+            Assert.That(wholes, Is.EquivalentTo(OursWhole.Keys), "the folders of the game's own pictures");
             // the four bodies: another line in the header, the meshes and the pictures are Godot's to the byte (but for the one
             // point and the one triangle that close a hood's hole)
             foreach (string rel in Differ.Keys)
@@ -349,8 +366,10 @@ namespace WolfArena.UI.Tests
                 var size = List(g["size"]);
                 var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(FOLDER + rel);
                 Assert.That(tex, Is.Not.Null, rel + " is imported as a texture");
-                Assert.That(tex.width, Is.EqualTo(I(size[0])), rel + ": width");
-                Assert.That(tex.height, Is.EqualTo(I(size[1])), rel + ": height");
+                if (rel == "logo.png" && tex.height != I(size[1]))   // a painted one of ours has a form of its own: LoadingTests.ThePicturesAreTheGamesCopies
+                    Assert.That(tex.width <= 1024 && tex.height <= 512, Is.True, rel + ": a painted logo's size (" + tex.width + " x " + tex.height + ")");
+                else
+                    Assert.That((tex.width, tex.height), Is.EqualTo((I(size[0]), I(size[1]))), rel + ": its size");
                 // UiKit.Texture's name for it ("icons/v_star.png" -> "Art/UI/icons/v_star") finds this file
                 var loaded = Resources.Load<Texture2D>(UiKit.ResourcePathOf(rel));
                 Assert.That(loaded, Is.Not.Null, rel + ": Resources.Load(" + UiKit.ResourcePathOf(rel) + ")");

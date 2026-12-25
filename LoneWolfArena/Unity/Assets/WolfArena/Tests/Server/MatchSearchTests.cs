@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Save;
 
 namespace WolfArena.Server.Tests
@@ -190,6 +191,34 @@ namespace WolfArena.Server.Tests
                 Assert.That(team.State, Is.EqualTo(MatchSearchState.Seated));
                 Assert.That((team.Seat.With, team.Seat.Vs), Is.EqualTo((want, "KABIR")));
                 Assert.That(team.Seat.ToString(), Does.Not.Contain("WOLF7").And.Not.Contain("KABIR"));
+            }
+        }
+
+        [Test]
+        public void EveryAskSaysWhichMapsThisGameHasAndTheSeatNamesItsRoomsMap()
+        {
+            MatchSearch s = NewSearch();
+            s.Quick(2, 1, 2);
+            var here = new List<object>();
+            foreach (int id in Maps.Ids)
+                here.Add((long)id);
+            Assert.That(asked[0].Get("maps"), Is.EqualTo(here), "every map of this game");
+            Assert.That(GodotJson.Stringify(asked[0]), Does.Contain("\"maps\":[1"), "whole numbers, the first arena's first");
+            Assert.That(s.Fields.Has("maps"), Is.False, "never in the search's own fields (a saved seat asks with this game's maps)");
+            Give(Ok(WaitAnswer(1000)));
+            Frames(s, 1.1);
+            Assert.That(asked[1].Get("maps"), Is.EqualTo(here), "the next ask too");
+            Give(Ok(SeatAnswer()));
+            Assert.That(s.Seat.Map, Is.EqualTo(Maps.First), "a seat that names none: the first arena");
+
+            foreach ((object said, int want) in new (object, int)[] { (7.0, 7), (1.0, 1), (0.0, 1), (256.0, 1), (1.5, 1), ("7", 1) })
+            {
+                GDict answer = SeatAnswer();
+                answer["map"] = said;
+                MatchSeat seat = MatchSearch.SeatOf(answer);
+                Assert.That(seat, Is.Not.Null);
+                Assert.That(seat.Map, Is.EqualTo(want), GodotJson.Stringify(answer));
+                Assert.That(seat.ToString(), want == 1 ? Does.Not.Contain("map") : Does.Contain(" map 7 in "));
             }
         }
 

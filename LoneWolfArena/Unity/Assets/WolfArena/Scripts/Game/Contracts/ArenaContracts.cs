@@ -123,6 +123,11 @@ namespace WolfArena.Game
         float CurrentSpread();                       // degrees
         bool Firing { get; }
         bool HoldFire { get; }                       // prep: cannot shoot
+        /// [Unity only] Whether this player has emotes; plays one (Core.Rules' Emotes; false: not now, he does something
+        /// else); the one he makes (Emotes.None: none).
+        bool EmotesOn => false;
+        bool PlayEmote(int emote) => false;
+        int Emote => WolfArena.Core.Rules.Character.Emotes.None;
         Camera Camera { get; }
         /// hit_landed(target, amount, headshot, pos, killed): once for a shot's head part, once for its body part.
         event Action<IFighterView, float, bool, Vector3, bool> HitLanded;

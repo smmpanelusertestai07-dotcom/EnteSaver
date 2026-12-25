@@ -26,7 +26,7 @@ namespace WolfArena.Core.Rules.Map
         /// <summary>Higher things are jumped on.</summary>
         public const double MOST = 0.4;
 
-        /// <summary>The steps of MapColliders' boxes: the lowest and broadest of a thing first.</summary>
+        /// <summary>The steps of MapColliders' boxes (the first map's; every map's own: MapData.Steps): the lowest and broadest of a thing first.</summary>
         public static ReadOnlySpan<MapBox> Boxes => BOXES;
 
         static readonly MapBox[] BOXES = Of(MapColliders.Boxes);

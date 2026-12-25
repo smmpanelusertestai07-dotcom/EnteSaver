@@ -318,6 +318,8 @@ namespace WolfArena.Game.Tests
         {
             var arena = NewArena(new MapBuilder());
             arena.Bot.SeedRng((ulong)seed);
+            arena.Rng.Seed = (ulong)seed;                           // (where a bot goes next is drawn from the arena's luck
+            Pcg32.Global.Seed = (ulong)seed;                        // and, on the walkable ground, from the game's)
             arena.PrepLeft = 0.5 * FighterMotion.Dt;
             arena.Tick(FighterMotion.Dt);
             ZoneWall flood = arena.ZoneWall;

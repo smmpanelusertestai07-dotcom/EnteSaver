@@ -1115,6 +1115,8 @@ namespace WolfArena.UI
             }
             if (Dialogs.Modal != null)
                 Dialogs.Back();
+            else if (CloseEmotes())
+                return;                     // the emotes' wheel
             else if (Dialogs.SizeBox != null)
                 Dialogs.CloseSizeBox();
             else if (ProfileToClose())

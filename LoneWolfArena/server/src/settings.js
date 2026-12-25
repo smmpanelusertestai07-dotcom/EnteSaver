@@ -27,6 +27,7 @@ import {
   WITHDRAW_AMOUNTS,
   WITHDRAW_MIN_BOUGHT,
 } from './config.js';
+import { HOUSE, HOUSE_MAX } from './prize.js';
 import { cleanText } from './util.js';
 
 export const LIST_MAX = 8; // fees, packs, withdrawal and gift amounts: at most this many of each
@@ -237,6 +238,12 @@ const SPEC = {
   // answers there, and GET /v1/lobby has `support`; off, its three calls answer 404 "off". Needs
   // migration 0022 (wa-admin refuses to turn it on while a table of it is missing).
   support: [() => false, flag],
+  // CUPS (cups.js), off by default: on, the game shows the cups the owner made and players sign up to them; off, the list
+  // answers 404 "off" and a cup under way goes on to its end. Needs migration 0026 (wa-admin refuses to turn it on while
+  // a table of it is missing). cups_paid: also cups with an entry. cup_house: the % a new cup keeps (0 to 30).
+  cups: [() => false, flag],
+  cups_paid: [() => false, flag],
+  cup_house: [() => HOUSE, range(0, HOUSE_MAX)],
   // the match server's round trips, read by wa-match itself (design/MATCH_SERVER.txt ROUND TRIPS):
   // counted by data centre, and the paid rooms' cap on a join's round trip (ms); off by default
   net_stats: [() => false, flag],
@@ -260,7 +267,7 @@ export const HIDDEN = Object.freeze([
   'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
   'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
   'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'match_host', 'paid_rooms_day_max',
-  'paid_restore_wait_h',
+  'paid_restore_wait_h', 'cups_paid', 'cup_house',
 ]);
 
 // cfg without the HIDDEN keys: what GET /v1/status shows.
