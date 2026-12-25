@@ -249,7 +249,8 @@ SNAPSHOT 0x82 (11 + 74 + 1 + 14 x others + 1 + 7 x frags + 1 + events): every sn
      +7  yaw16 yaw       +9 pitch8 pitch
      +10 u16 flags: bits 0-1 stance, 2 sprinting, 3 ADS, 4 on the floor, 5 reloading, 6 healing,
              7 throwing, 8 knocked, 9 reviving, 10 dead, 11 fired since the last snapshot,
-             12 seen (0: a teammate behind cover), 13 moved by the room (do not smooth), 14-15 0
+             12 seen (0: a teammate behind cover), 13 moved by the room (do not smooth), 14 rounds are
+             left in what he reloads (with 5: the short reload, weapons.gd reload_short), 15 0
      +12 u8  weapon in hand (weapon index)   +13 u8 hp (whole points, max 255; knock hp if knocked)
   .. u8   frags in the air (count), then 7 bytes each: u8 id, pos16 x, y, z (all of them)
   .. u8   events (count), then each event: u8 kind and its bytes (EVENTS)

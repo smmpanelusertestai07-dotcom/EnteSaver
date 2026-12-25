@@ -122,6 +122,29 @@ test('weapon state: the magazine, the fire interval, the reload and the reserve 
   assert.ok(!fists.startReload());
 });
 
+test('a reload with rounds left is over once the new magazine is in: 0.76 of it, for guns with one', () => {
+  // (the others are loaded shell by shell, with a clip or by the bolt: the same time always)
+  const SHORT = { ar: 1.216, smg: 1.216, groza: 1.216, ak: 1.368, bizon: 1.368, pistol: 1.0868, sniper: 2.052, sidearm: 0.874 };
+  for (const def of WEAPONS) {
+    if (def.id === 'fists') continue;
+    for (const left of [0, 1, def.mag - 1]) {
+      const w = new C.WeaponState(id(def.id));
+      w.ammo = left;
+      const takes = left > 0 ? SHORT[def.id] ?? def.reload : def.reload;
+      assert.equal(w.reloadTakes(), takes, `${def.id} with ${left}`);
+      assert.ok(w.startReload());
+      let done = -1;
+      for (let i = 1; i <= 300 && done < 0; i++) {
+        assert.ok(!w.canFire(), `${def.id} with ${left}: no shot before it is over`);
+        if (w.tick(DT)) done = i;
+      }
+      assert.ok(done >= takes * 60 - 1e-6 && done <= takes * 60 + 1.001, `${def.id} with ${left}: ${done} ticks`);
+      assert.equal(w.ammo, def.mag);
+      assert.equal(w.reserve, def.reserve - (def.mag - left));
+    }
+  }
+});
+
 test('YOUR STATE: a reload says 0 only once it is over (one with under 0.5 ms left ends on the next tick)', () => {
   const match = makeMatch();
   const a = addFighter(match, 0, 0, 0, 0, 'sidearm');

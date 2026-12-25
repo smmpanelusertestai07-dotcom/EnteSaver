@@ -119,13 +119,13 @@ namespace WolfArena.Net.Protocol.Tests.Match
             {
                 MatchGunNumbers room = RoomNumbers(MatchVectors.Arr(rows[i])), game = p.NumbersOf(i);
                 if (room.MoveMult != game.MoveMult || room.FireMove != game.FireMove || room.Equip != game.Equip ||
-                    room.Interval != game.Interval || room.Reload != game.Reload || room.Mag != game.Mag ||
+                    room.Interval != game.Interval || room.Reload != game.Reload || room.ReloadShort != game.ReloadShort || room.Mag != game.Mag ||
                     room.Melee != game.Melee)
                     differ.Add(string.Format(CultureInfo.InvariantCulture,
-                        "{0}: the room's move {1} fire_move {2} equip {3} interval {4} reload {5} mag {6}; the game's " +
-                        "{7} {8} {9} {10} {11} {12}", MatchProtocol.WeaponIds[i], room.MoveMult, room.FireMove, room.Equip,
+                        "{0}: the room's move {1} fire_move {2} equip {3} interval {4} reload {5} mag {6} short {13}; the game's " +
+                        "{7} {8} {9} {10} {11} {12} {14}", MatchProtocol.WeaponIds[i], room.MoveMult, room.FireMove, room.Equip,
                         room.Interval, room.Reload, room.Mag, game.MoveMult, game.FireMove, game.Equip, game.Interval,
-                        game.Reload, game.Mag));
+                        game.Reload, game.Mag, room.ReloadShort, game.ReloadShort));
             }
             foreach (string d in differ) TestContext.WriteLine("the room's weapon numbers differ: " + d);
             // the fists and the AR, the kit every room has, are the same
@@ -141,6 +141,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Reload = MatchVectors.D(w[4]),
             Mag = (int)MatchVectors.L(w[5]),
             Melee = MatchVectors.L(w[6]) == 1,
+            ReloadShort = MatchVectors.D(w[7]),
         };
 
         sealed class Tally

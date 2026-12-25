@@ -55,15 +55,15 @@ export function meOf(m, f, fresh) {
 
 /** Another fighter as a phone draws it (SNAPSHOT others). */
 export function otherOf(o, seen) {
-  const mv = o.m, b = mv.body;
+  const mv = o.m, b = mv.body, w = o.weapon();
   const flags = mv.stance | (mv.sprinting ? 4 : 0) | (o.ads ? 8 : 0) | (b.floor ? 16 : 0)
-    | (o.weapon().reloading ? 32 : 0) | (o.healing ? 64 : 0) | (o.throwLeft > 0 ? 128 : 0)
+    | (w.reloading ? (w.ammo > 0 ? 32 | 16384 : 32) : 0) | (o.healing ? 64 : 0) | (o.throwLeft > 0 ? 128 : 0)
     | (o.knocked ? 256 : 0) | (o.reviving >= 0 ? 512 : 0) | (!o.alive ? 1024 : 0) | (o.fired ? 2048 : 0)
     | (seen ? 4096 : 0) | (o.moved ? 8192 : 0);
   const hp = o.alive ? (o.knocked ? o.knockHp : o.hp) : 0;
   return {
     slot: o.slot, x: q.pos16(b.x), y: q.pos16(b.y), z: q.pos16(b.z), yaw: q.yaw16(mv.yaw), pitch: q.pitch8(o.pitch),
-    flags, weapon: o.weapon().id, hp: Math.min(255, Math.ceil(Math.max(hp, 0))),
+    flags, weapon: w.id, hp: Math.min(255, Math.ceil(Math.max(hp, 0))),
   };
 }
 

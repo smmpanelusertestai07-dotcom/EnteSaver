@@ -971,7 +971,7 @@ func start_reload() -> bool:
 	if w.start_reload():
 		Audio.play_at("reload_mag" if int(w.def.pellets) == 1 else "reload_shell", global_position, -4.0 if is_player else -8.0)
 		if model:
-			model.play_reload(float(w.def.reload))
+			model.play_reload(w.reload_takes())
 		return true
 	return false
 

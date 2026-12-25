@@ -31,8 +31,10 @@ namespace WolfArena.Game.Tests
 
         static IEnumerable<string> Guns() => GunHold.Shapes.Select(s => s.Model);
 
+        // (a gun with a magazine as well with rounds left in it: done at 0.76 of the time, its bolt as it is)
         static IEnumerable<TestCaseData> GunsAndPoses() =>
-            Guns().SelectMany(g => new[] { "standing", "running", "crouching", "lying" }.Select(p => new TestCaseData(g, p)));
+            Guns().SelectMany(g => new[] { "standing", "running", "crouching", "lying" }.SelectMany(p =>
+                (GunLoads.Of(g).HasMagazine ? new[] { 1f, 0.76f } : new[] { 1f }).Select(o => new TestCaseData(g, p, o))));
 
         static double SecondsOf(string gun) => Weapons.DEFS.Values.First(d => d.Model == gun && !d.Melee).Reload;
 
@@ -126,7 +128,7 @@ namespace WolfArena.Game.Tests
         }
 
         [TestCaseSource(nameof(GunsAndPoses))]
-        public void HeLoadsItInItsTimeAndNothingJumps(string gun, string pose)
+        public void HeLoadsItInItsTimeAndNothingJumps(string gun, string pose, float over)
         {
             GunLoad load = GunLoads.Of(gun);
             double seconds = SecondsOf(gun);
@@ -145,8 +147,11 @@ namespace WolfArena.Game.Tests
             Quaternion turnWas = Quaternion.identity, chestWas = Quaternion.identity;
             GunShape shape = GunHold.ShapeOf(gun);
             float far = 0f, worked = 0f, grip = 0f;
-            m.PlayReload((float)seconds);
-            int pictures = (int)Math.Ceiling(seconds / Dt) + 12;
+            if (over < 1f)
+                m.PlayReload((float)seconds, over);
+            else
+                m.PlayReload((float)seconds);
+            int pictures = (int)Math.Ceiling(seconds * over / Dt) + 12;
             for (int i = 0; i < pictures; i++)
             {
                 Frame();
@@ -189,7 +194,7 @@ namespace WolfArena.Game.Tests
             }
             Assert.That(grip, Is.LessThan(0.14f), "the grip in his right hand");
             Assert.That(far, Is.GreaterThan(0.2f), "what goes in came from his hip");
-            Assert.That(worked, load.HasPart ? Is.GreaterThan(0.028f) : Is.EqualTo(0f), "its bolt, slide, cylinder or lever moved");
+            Assert.That(worked, load.HasPart && over == 1f ? Is.GreaterThan(0.028f) : Is.EqualTo(0f), "its bolt, slide, cylinder or lever moved");
             Assert.That(m.Locomotion.Loading.On, Is.False);
             Assert.That(GunNow(), Is.SameAs(whole), "in one piece again");
             Assert.That(m.Magazine == null && m.MovingPart == null, Is.True);

@@ -112,7 +112,7 @@ test('the writer at its limits: every field\'s whole range, 255 others, frags an
   // some not in the air: more than a snapshot may carry
   const fighters = [];
   for (let slot = 0; slot < 256; slot++) {
-    const w = { reloading: rng.next() < 0.5, id: rng.int(14) };
+    const w = { reloading: rng.next() < 0.5, ammo: rng.int(3), id: rng.int(14) };
     fighters.push({
       slot, alive: rng.next() < 0.8, knocked: rng.next() < 0.2, ads: rng.next() < 0.5, healing: rng.next() < 0.2,
       throwLeft: rng.next() < 0.3 ? 0.4 : 0, reviving: rng.next() < 0.2 ? 3 : -1, fired: rng.next() < 0.5, moved: rng.next() < 0.1,
@@ -159,6 +159,20 @@ test('the writer at its limits: every field\'s whole range, 255 others, frags an
   const bad = { ...Object.fromEntries(ME_KINDS.map(([n]) => [n, 0])), y: NaN };
   assert.throws(() => encodeServer({ type: S.SNAPSHOT, tick: 1, ackSeq: 1, queue: 0, phase: 0, me: bad, others: [], frags: [], events: [] }), TypeError);
   assert.throws(() => sw.begin(1, 1, 0, 0, bad), TypeError);
+});
+
+test('the others are told whether rounds are left in what he reloads (his reload is the short one)', () => {
+  const w = { reloading: false, ammo: 5, id: 0 };
+  const f = {
+    slot: 3, alive: true, knocked: false, ads: false, healing: false, throwLeft: 0, reviving: -1, fired: false, moved: false,
+    pitch: 0, hp: 200, knockHp: 0, m: { stance: 0, sprinting: false, yaw: 0, body: { x: 0, y: 0, z: 0, floor: true } }, weapon: () => w,
+  };
+  const told = () => otherRecord(f).flags & (32 | 16384);
+  assert.equal(told(), 0, 'no reload');
+  w.reloading = true;
+  assert.equal(told(), 32 | 16384);
+  w.ammo = 0;
+  assert.equal(told(), 32, 'an empty magazine');
 });
 
 /** An other's record (snapshot.js otherOf, seen clear) for a fake fighter. */

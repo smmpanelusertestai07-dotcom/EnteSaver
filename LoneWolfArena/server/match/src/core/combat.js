@@ -108,10 +108,15 @@ export class WeaponState {
     return !this.infinite() && !this.reloading && this.ammo < this.def.mag && this.reserve > 0;
   }
 
+  /** The seconds a reload takes: with rounds left in the magazine a new one is all it needs, the bolt stays as it is. */
+  reloadTakes() {
+    return this.ammo > 0 ? this.def.reload_short : this.def.reload;
+  }
+
   startReload() {
     if (!this.canReload()) return false;
     this.reloading = true;
-    this.reloadLeft = this.def.reload;
+    this.reloadLeft = this.reloadTakes();
     return true;
   }
 

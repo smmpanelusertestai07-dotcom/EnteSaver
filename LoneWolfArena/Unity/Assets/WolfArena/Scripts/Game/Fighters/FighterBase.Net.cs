@@ -43,7 +43,7 @@ namespace WolfArena.Game
         /// <summary>
         /// RemoteFighter.pack(f, round_index) of this fighter into `state` (RemotePack.STATE_SIZE floats): its feet (the
         /// arena's Godot space), the aim, the stance, the flags (the player's: its body's facing too; UNITY ONLY: its reload
-        /// and throw, RemoteFighter.RELOADING and THROWING), the kit's index in hand, the HP and the round.
+        /// and throw, RemoteFighter.RELOADING, ROUNDS_LEFT and THROWING), the kit's index in hand, the HP and the round.
         /// </summary>
         public void PackState(float[] state, long roundIndex = 1)
         {
@@ -51,7 +51,7 @@ namespace WolfArena.Game
             double bodyTurn = this is Player p ? p.BodyTurn : 0.0;
             long flags = RemotePack.Flags(motion.Sprinting, motion.Ads, motion.Healing, motion.OnFloor, motion.Knocked,
                 motion.Reviving, isPlayer, bodyTurn)
-                | (Weapon().Reloading ? RemoteFighter.RELOADING : 0) | (throwing ? RemoteFighter.THROWING : 0);
+                | (Weapon().Reloading ? RemoteFighter.RELOADING | (Weapon().Ammo > 0 ? RemoteFighter.ROUNDS_LEFT : 0) : 0) | (throwing ? RemoteFighter.THROWING : 0);
             // TODO(squad): the knock HP while knocked (f.knock_hp if f.knocked), once the team modes keep it; the 1 vs 1
             // never knocks (team -1).
             RemotePack.Pack(state, motion.Position, motion.AimYaw, AimPitch, (int)motion.Stance, flags, current, HpValue,

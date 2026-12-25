@@ -640,9 +640,9 @@ namespace WolfArena.Game.Tests
             Assert.That(p.ReloadProgress(), Is.Zero);
             for (int i = 0; i < 48; i++)
                 p.Tick();
-            Assert.That(p.ReloadProgress(), Is.EqualTo(0.5f).Within(1e-4f));
+            Assert.That(p.ReloadProgress(), Is.EqualTo((float)(0.8 / 1.216)).Within(1e-4f), "rounds left: 1.216 s");
             Assert.That(p.Ammo, Is.EqualTo(10));
-            for (int i = 0; i < 49; i++)
+            for (int i = 0; i < 25; i++)
                 p.Tick();
             Assert.That(p.Reloading, Is.False);
             Assert.That(p.Ammo, Is.EqualTo(30));

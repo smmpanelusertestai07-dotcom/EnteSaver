@@ -71,6 +71,9 @@ namespace WolfArena.Core.Rules.Character
         /// <summary>A shell takes at least this long (s): more than the time allows are not put in one by one.</summary>
         public const double SHELL_LEAST = 0.30;
 
+        // (with rounds left: the magazine is in at this share, and the hand goes back to the gun over so much of the time from there)
+        const float MAG_HOME = 0.735f, HOMEWARD = 0.07f;
+
         /// <summary>The bolt after a shot is done after this (s).</summary>
         public const double CYCLE = 1.16;
 
@@ -195,14 +198,19 @@ namespace WolfArena.Core.Rules.Character
         public int ShellsIn => shellsIn;
 
         double placed, ended;               // (ended: the share at which the last one was over or given up)
+        double until = 1.0;                 // (the share at which this one is over: rounds left, and nobody pulls the bolt)
+        bool homeward;                      // (it is over, and the hand is still on its way from the magazine)
 
-        /// <summary>play_reload: `gun` loaded in `takes` s.</summary>
-        public void Begin(GunLoad gun, double takes, double now)
+        /// <summary>play_reload: `gun` loaded in `takes` s. `over`: the share of them at which it is done, under 1 with rounds left
+        /// in the magazine: the new one is in, both hands go back to the gun and the bolt stays as it is.</summary>
+        public void Begin(GunLoad gun, double takes, double now, double over = 1.0)
         {
             load = gun;
             seconds = Math.Max(takes, 0.2);
+            until = Math.Min(Math.Max(over, 0.0), 1.0);
             start = now;
             On = gun != null;
+            homeward = false;
             shotAt = -100.0;
             shellsIn = 0;
             if (On && gun.Way == LoadWay.Shells)
@@ -210,12 +218,12 @@ namespace WolfArena.Core.Rules.Character
         }
 
         /// <summary>The reload is given up (a gun change, a heal, a shot): the hands go back to the gun.</summary>
-        public void Stop() => On = false;
+        public void Stop() => On = homeward = false;
 
         /// <summary>Nothing to load (a round's start, a death, another gun).</summary>
         public void Reset()
         {
-            On = false;
+            On = homeward = false;
             placed = 0.0;
             shotAt = -100.0;
         }
@@ -235,10 +243,13 @@ namespace WolfArena.Core.Rules.Character
         {
             if (On)
                 ended = ShareAt(now);
-            if (On && now >= start + seconds)
+            if (On && now >= start + seconds * until)
+            {
                 On = false;
+                homeward = until < 1.0 && load.HasMagazine;
+            }
             double over = Math.Min(seconds * PLACE_SHARE, PLACE_MOST);
-            if (On && free && now < start + seconds - over)
+            if (On && free && now < start + seconds * until - over)
                 placed = Math.Min(placed + delta / over, 1.0);
             else
                 placed = Math.Max(placed - delta / (On ? over : Math.Min(over, DROP)), 0.0);
@@ -257,9 +268,13 @@ namespace WolfArena.Core.Rules.Character
         /// <summary>The support hand at `now`.</summary>
         public HandMove Left(double now)
         {
-            if (!On)
-                return default;
             float s = (float)ShareAt(now);
+            if (homeward && s >= MAG_HOME + HOMEWARD)
+                homeward = false;
+            if (!On && !homeward)
+                return default;
+            if (until < 1.0 && load.HasMagazine && s >= MAG_HOME)
+                return new HandMove { From = Mag, To = Gun, Share = (float)GunWork.Smooth((s - MAG_HOME) / HOMEWARD) };
             switch (load.Way)
             {
                 case LoadWay.Shells: return At(shells, shellKeys, s);
@@ -274,7 +289,7 @@ namespace WolfArena.Core.Rules.Character
         {
             if (Cycling(now))
                 return At(CycleRight, CycleRight.Length, CycleAt(now));
-            if (!On)
+            if (!On || (until < 1.0 && load.HasMagazine))
                 return default;
             float s = (float)ShareAt(now);
             switch (load.Way)
@@ -290,7 +305,7 @@ namespace WolfArena.Core.Rules.Character
         {
             if (Cycling(now))
                 return At(CyclePart, CycleAt(now));
-            if (!On)
+            if (!On || (until < 1.0 && load.HasMagazine))
                 return 0f;
             float s = (float)ShareAt(now);
             switch (load.Way)
@@ -351,7 +366,7 @@ namespace WolfArena.Core.Rules.Character
             if (!On)
                 return 0.0;
             double s = ShareAt(now);
-            return GunWork.Smooth(s / 0.15) * GunWork.Smooth((0.92 - s) / 0.16);
+            return GunWork.Smooth(s / 0.15) * GunWork.Smooth((until - 0.08 - s) / 0.16);
         }
 
         // the shells' ways: in time for the last one at LastIn, as many as the gun holds and the seconds allow
