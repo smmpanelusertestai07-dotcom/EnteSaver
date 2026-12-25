@@ -591,7 +591,7 @@ namespace WolfArena.UI
                 seatWaitS = 0;                          // [sp-e2e]
             int size = (int)(c.SearchNeeded / 2);
             bool wanted = !mateEnded && lobby != null && c.SearchNeeded > 0 && (size == 2 || size == 4) && InGroup(c) && !IsLeader(c)
-                && !c.InSession && !c.SessionMulti && !c.InRoom() && !RoomBusy();
+                && !c.InSession && !c.SessionMulti && !c.InRoom() && !RoomBusy() && !CoinsBuy.Paying(lobby.Dialogs?.Modal);  // (his QR stays open)
             if (wanted && (!following || team.Size != size))
             {
                 if (team == null)

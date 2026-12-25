@@ -74,10 +74,15 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec): CUPS, tournaments that run 
   and on the test world's list (TestWorldBuild: the free ones alone).
   The page (Scripts/UI/Screens/Cups): CupsPage.cs (the list at the left, the chosen cup at the right), CupsDraw.cs (a card, the
   picture, how it pays, the table, the tree, the rules), CupsHooks.cs (what the page asks of the game: ICupsLink; its page
-  again after a match), CupsMatch.cs (the door of a cup's match: RoomTicket.Cup, LobbyOnline.StartCup, StopCup).
+  again after a match), CupsMatch.cs (the door of a cup's match: RoomTicket.Cup, LobbyOnline.StartCup, StopCup), CupBar.cs (the
+  bar that calls him, over the lobby and its pages; when: Scripts/Server/CupsCall.cs, engine-free, ASK_MS 10 minutes),
+  CupsResults.cs (BACK TO CUP on the results).
   Not Godot's in ported parts: the row CUPS on the mode page (ModePage.MakeList; LobbyRules.MODE_WAYS stays as it is),
   LobbyDialogs.OnWay "cups", RoomTickets.cs (a cup's ticket is stopped and seated as a paid room's; what the page is told
-  when it ended), ServerApi.CleanCfg "cups", IntegrationHooks (LobbyHooks.BackInLobby).
+  when it ended), ServerApi.CleanCfg "cups", IntegrationHooks (LobbyHooks.BackInLobby), PauseMenu.QUIT_CUP and QUIT_ENTRY (what
+  is lost, by OnlineEnd's MatchStake), OnlineEnd.CUP_DECIDES in place of NOTHING_COUNTED, the question of CupsHooks.AsksFirst at
+  Lobby's PLAY and TRAINING and at the results' PLAY AGAIN and REMATCH, SettingsAccount.CUP_LEAVE_TEXT and the line IN A CUP of
+  DELETE_TEXT (the cups are left before the account goes, CALL_OFF_WAIT_S at most).
   Tests: Tests/Server/CupsRulesTests.cs, TestWorldBuildTests.cs; Tests/UI/CupsPageTests.cs, CupsScreen.cs (their lobby and
   their server's answers: Goldens/Server/cups_said.json, written by server/test/cups_said.test.mjs), Search/CupsMatchTests.cs,
   EveryPage.Cups (PageTextTests.cs, PageBuildTests.cs).
@@ -372,6 +377,15 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 22 Dec: online matches of two test p
   Tests/App/MatchNetOverlayTests.cs, Tests/Net.Protocol/Match/MatchNetMeterTests.cs, Tests/Editor/ReleaseModeTests.cs,
   FramePacingOffTests.cs and ShotTests.cs, Tools/test_build_apk_args.sh, test_build_apk.sh, test_uwrun.sh, test_uwarm.py and
   test_check_project.py (TestWorldSwitch).
+NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec: the money parts tried on that private world): the test-world build with money
+  Its second kind (Tools/AGENTS.txt, TEST-WORLD BUILD, the last paragraph): BuildInfo.TestWorldMoneyDefine beside the first
+  define, ServerConfig.TestWorldMoney, TestWorldBuild.MoneyOn with MoneyCalls and MoneyCall (the exact list of the money's calls
+  it sends its own world) and the ..In methods (each rule for either kind, for the tests); BuildInfo.TestWorldMoneyMark in the
+  version name and TestWorldMoneyBanner; ReleaseMode.TestMoneyVariable and Plan.TestMoney; Tools/build_apk.sh --test-money,
+  Tools/uwrun.sh. On the pages (CoinsTexts.TestMoney): CoinsRealMoney over the packs and PayRealMoney beside the QR (buying takes
+  real money), WithdrawTest on top of WITHDRAW and its three texts (nothing is paid out); no link to a web page
+  (CoinsPage.SellerUrl). Tests: those above, Dotnet/WolfArena.TestWorldMoneyBuild.Tests, Tests/Server/Coins/CoinsTextsTests.cs,
+  Tests/UI/Coins/CoinsPageTests.cs and CoinsPagesTests.cs.
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone setting or system service): the phone's life
   Lane sp-mobile. Scripts/Core/Mobile/PhoneLife.cs (engine-free: IPhoneLife, the app paused and back with the time
   away by the phone's clock since boot, the focus, the network as NetSample, a phone call, the heat, a new audio

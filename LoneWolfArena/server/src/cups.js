@@ -81,18 +81,26 @@ export const payable = (cid, secs) => `EXISTS (SELECT 1 FROM cup_players p WHERE
     AND NOT EXISTS (SELECT 1 FROM cup_players p WHERE p.cid = ${cid} AND ((p.st = 'in' AND (p.hold = 1 OR ${BANNED.replaceAll('?2', secs)})) OR (p.st = 'out' AND p.place > 0)))
     AND NOT ${UNEVEN.replace('?1', cid)}`;
 
-/** A cup as it is now: {c, players, games, reports: Map(gid -> the host's row)}; null: no such cup. */
+/**
+ * A cup as it is now: {c, players, games, reports: Map(gid -> the host's row), busy: Set(the called matches one of whose
+ * players is in a match of another cup)}; null: no such cup.
+ */
 export async function loadCup(env, cid, now) {
   const db = env.DB;
-  const [c, p, g, r] = await db.batch([
+  const [c, p, g, r, b] = await db.batch([
     db.prepare('SELECT * FROM cups WHERE cid = ?1').bind(cid),
     db.prepare(`SELECT p.*, ${BANNED} AS banned FROM cup_players p WHERE p.cid = ?1 ORDER BY p.joined, p.pid`).bind(cid, Math.floor(now / 1000)),
     db.prepare('SELECT * FROM cup_games WHERE cid = ?1 ORDER BY round, spot, again').bind(cid),
     db.prepare(`SELECT g.gid, m.row FROM cup_games g JOIN match_results m ON m.room = g.room AND m.host = g.host
       WHERE g.cid = ?1 AND g.state = 'play'`).bind(cid),
+    db.prepare(`SELECT g.gid FROM cup_games g WHERE g.cid = ?1 AND g.state = 'call'
+      AND EXISTS (SELECT 1 FROM cup_games o WHERE o.cid <> ?1 AND o.state = 'play' AND (o.a IN (g.a, g.b) OR o.b IN (g.a, g.b)))`).bind(cid),
   ]);
   if (!c.results[0]) return null;
-  return { c: c.results[0], players: p.results, games: g.results, reports: new Map(r.results.map((x) => [x.gid, x.row])) };
+  return {
+    c: c.results[0], players: p.results, games: g.results, reports: new Map(r.results.map((x) => [x.gid, x.row])),
+    busy: new Set(b.results.map((x) => x.gid)),
+  };
 }
 
 // ------------------------------------------------------------ the rules (pure)
@@ -289,7 +297,7 @@ function pairLeft(players, games) {
  * is late then, the clock of the called matches stands. draw: n -> a whole number below n (the draw of a knock-out).
  */
 export function nextStep(s, now, { shut = false, draw = drawNumber, tell = false } = {}) {
-  const { c, players, games } = s;
+  const { c, players, games, busy } = s;
   const here = players.filter(isIn);
   const banned = here.filter((p) => p.banned).map((p) => p.pid);
   if (['open', 'set', 'run', 'done'].includes(c.state) && banned.length) return { do: 'out', pids: banned, back: c.state === 'open' || c.state === 'set' };
@@ -331,7 +339,7 @@ export function nextStep(s, now, { shut = false, draw = drawNumber, tell = false
     const lost = { state: 'done', ra: 0, rb: 0, oa: 0, ob: 0 };
     if (report !== undefined) over.push({ gid: g.gid, ...readReport(g, report) });
     else if (out.has(g.a) || out.has(g.b)) over.push({ gid: g.gid, ...lost, win: out.has(g.a) ? (out.has(g.b) ? -1 : 1) : 0, why: 'out' });
-    else if (g.state === 'call' && !shut && now >= g.at + CUP.LATE_MS) {
+    else if (g.state === 'call' && !shut && !busy?.has(g.gid) && now >= g.at + CUP.LATE_MS) {
       const came = (at) => at >= g.at + CUP.LATE_MS - CUP.HERE_MS;
       const [a, b] = [came(g.here_a), came(g.here_b)];
       if (!a || !b) over.push({ gid: g.gid, ...lost, win: a ? 0 : b ? 1 : -1, why: a || b ? 'late' : 'nobody' });
@@ -344,7 +352,9 @@ export function nextStep(s, now, { shut = false, draw = drawNumber, tell = false
   const began = players.filter((p) => p.seed > 0);
   if (!here.length) return { do: 'off', why: 'nobody' };
   if (began.reduce((n, p) => n + p.amt * p.held, 0) !== c.entry * began.length) return { do: 'off', why: 'broken' };
-  if (shut && games.some((g) => g.state === 'call' && now - g.at > MINUTE)) return { do: 'wait' };
+  // (.. nor of a match one of whose two players is still in a match of another cup: his time for this one begins after it)
+  const held = games.filter((g) => g.state === 'call' && now - g.at > MINUTE && (shut || busy?.has(g.gid)));
+  if (held.length) return { do: 'wait', games: held };
 
   if (c.kind === KNOCKOUT) {
     const tree = treeOf(players, games);
@@ -525,7 +535,10 @@ export function stepStatements(db, s, step, op, now, cfg = null) {
     case 'off':
       return [gateOf(db, c, op, "state = 'off', why = ?5, ended = ?6", step.why, now), ...allBack(db, c.cid, op, now)];
     case 'wait':
-      return [gateOf(db, c, op, ''), st(`UPDATE cup_games SET at = ?3 WHERE cid = ?1 AND state = 'call' AND ${GATE}`)];
+      return [
+        gateOf(db, c, op, ''),
+        ...step.games.map((g) => st(`UPDATE cup_games SET at = ?3 WHERE cid = ?1 AND gid = ?4 AND state = 'call' AND ${GATE}`, g.gid)),
+      ];
     case 'over':
       return [
         gateOf(db, c, op, ''),
@@ -720,7 +733,7 @@ export async function cupList(cx) {
   const [l, g, over] = await db.batch([
     db.prepare(`SELECT ${CARD}, m.st, m.checked, m.place FROM cups c LEFT JOIN cup_players m ON m.cid = c.cid AND m.pid = ?1
       WHERE c.state IN ('open', 'set', 'run', 'done') OR (c.state IN ('paid', 'off') AND c.ended > ?2)
-      ORDER BY c.state IN ('paid', 'off'), c.start, c.cid LIMIT 24`).bind(acct.id, cx.now - CUP.SHOWN_MS),
+      ORDER BY c.state IN ('paid', 'off'), CASE WHEN c.state IN ('paid', 'off') THEN -c.start ELSE c.start END, c.cid LIMIT 24`).bind(acct.id, cx.now - CUP.SHOWN_MS),
     db.prepare(`SELECT g.cid, g.gid, g.at, g.state, o.name AS vs FROM cup_players m JOIN cup_games g ON g.cid = m.cid AND g.state IN ('call', 'play') AND ?1 IN (g.a, g.b)
       JOIN cup_players o ON o.cid = g.cid AND o.pid = CASE WHEN g.a = ?1 THEN g.b ELSE g.a END WHERE m.pid = ?1 AND m.st = 'in'`).bind(acct.id),
     db.prepare(`SELECT g.cid, g.round, g.win = (g.b = ?1) AS won FROM cup_players m JOIN cups c ON c.cid = m.cid AND c.state = 'run' AND c.kind = 'knockout'

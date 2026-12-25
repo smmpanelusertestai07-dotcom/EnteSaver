@@ -26,8 +26,8 @@ namespace WolfArena.Server
         NotEnough,
         /// <summary>Paid rooms are closed (NOT AVAILABLE RIGHT NOW and why).</summary>
         Closed,
-        /// <summary>A paid room's host has no room card on the list: it is looked for a moment longer (RoomsFlow.HOST_WAIT_MS),
-        /// then RoomTap.Note says that the host is not there. Nothing is joined or paid.</summary>
+        /// <summary>A paid room's host has no room card on the list: it is looked for a moment longer (RoomsFlow.HOST_WAIT_MS), then
+        /// waited for (HOST_BACK_MS), then RoomTap.Note says what to do. Nothing is joined or paid before it is there.</summary>
         NoHost,
     }
 
@@ -83,6 +83,9 @@ namespace WolfArena.Server
         public bool HostAway, HostMayBeAway;
         /// <summary>.. and the other players who are, or may be, by name.</summary>
         public List<string> Away = new List<string>();
+        /// <summary>A paid room before its START (gap_away.txt): START puts every player's fee into the match, so it waits for the players
+        /// who are away.</summary>
+        public bool FeesWait;
     }
 
     public static class RoomTexts
@@ -317,8 +320,11 @@ namespace WolfArena.Server
         /// <summary>The host's app signs no answers (a card below SIGNS): it has to update before anybody joins it from here.</summary>
         public static string OldHost(string code) => "ROOM " + code + ": ITS HOST MUST UPDATE THE GAME FIRST (AN OLDER VERSION)";
 
-        /// <summary>Not in Godot: a paid room whose host is not there to let a player in (no room card of it on the list).</summary>
-        public static string NoHost(string code) => "ROOM " + code + ": ITS HOST IS OFFLINE OR PLAYS ANOTHER VERSION";
+        /// <summary>Not in Godot: a paid room whose host is not there to let a player in (no room card of it on the list): he sends its ID in
+        /// another app, most of the time. The popup that waits for him over the page, and what the page says once it waited in vain.</summary>
+        public const string NO_HOST = "THE HOST MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME, THEN TAP JOIN AGAIN.";
+        public const string HOST_WAIT_TITLE = "WAITING FOR THE HOST TO COME BACK";
+        public const string HOST_WAIT_TEXT = "The host may be in another app. Ask them to open the game: you go on by yourself when they are back. No coins are taken before that.";
 
         /// <summary>lobby_friends.gd join_paid: JOIN on a PAID CUSTOM card. closedWhy: ServerApi.ClosedWhy("paid");
         /// short: LobbyCoins.short_of(fee) (the coins and diamonds known not to cover it); alreadyPaid: this phone's
@@ -336,7 +342,7 @@ namespace WolfArena.Server
                 return new RoomTap(RoomTapKind.Note, "ROOM " + code + " IS FULL");
             GDict card = hostCard != null && GV.Str(hostCard.Get("code", "")) == code ? hostCard : null;
             if (card == null && !alreadyPaid)
-                return new RoomTap(RoomTapKind.NoHost, NoHost(code));
+                return new RoomTap(RoomTapKind.NoHost, NO_HOST);
             if (short_ && !alreadyPaid)
                 return new RoomTap(RoomTapKind.NotEnough, "", GV.Int(pc.Get("fee", 0L)));
             if (card != null && GV.Int(card.Get("sv", 1L)) < SIGNS)
@@ -418,6 +424,11 @@ namespace WolfArena.Server
         /// <summary>The host's status line while players of his are away.</summary>
         public static string AwayLine(List<string> away) =>
             WhoIsAway(away) + (away.Count == 1 ? " IS AWAY" : " ARE AWAY") + ": WAIT, OR START WITHOUT THEM";
+
+        /// <summary>.. in a paid room before its START: it would take the fee of a player who may miss the match, so it waits for them;
+        /// a KICK gives the fee back.</summary>
+        public static string AwayFeeLine(List<string> away) =>
+            WhoIsAway(away) + (away.Count == 1 ? " IS AWAY" : " ARE AWAY") + ": WAIT, OR KICK THEM";
 
         /// <summary>START while players are away asks first.</summary>
         public static string StartAwayTitle(List<string> away) => GStr.Format("START WITHOUT %s?", WhoIsAway(away));
@@ -722,6 +733,18 @@ namespace WolfArena.Server
         public const string LEAVE_PLAYER_TITLE = "LEAVE THIS ROOM?";
         public const string LEAVE_HOST_TEXT = "The room closes for everyone in it: they go back to the lobby.";
         public const string LEAVE_PLAYER_TEXT = "You leave the room. You can join it again while it is open.";
+
+        /// <summary>Not in Godot: what every way out of a paid room says before its START: the leave question, the notice of a room that
+        /// closed and a join that failed. A host's own fee is not taken before START, so his question names the players' (PAID_OFF_TEXT).</summary>
+        public const string FEE_BACK = "YOUR ENTRY FEE COMES BACK BY ITSELF.";
+
+        /// <summary>RoomPage.ask_leave's text; `fees`: a paid room before its START.</summary>
+        public static string LeaveText(bool host, bool fees) =>
+            (host ? LEAVE_HOST_TEXT : LEAVE_PLAYER_TEXT) + (!fees ? "" : "\n" + (host ? PAID_OFF_TEXT : FEE_BACK));
+
+        /// <summary>Not in Godot: the room BACK TO ROOM opens after its paid match: it is the same room, but nobody pays or wins in it.</summary>
+        public const string PAID_OVER_TITLE = "CUSTOM ROOM";
+        public const string PAID_OVER_TEXT = "THE PAID MATCH IS OVER. THIS ROOM IS FREE NOW: NO COINS, NO PRIZE. FOR COINS THE HOST CREATES A NEW PAID ROOM.";
         public const string LEAVE_GROUP_TITLE = "LEAVE YOUR GROUP?";
 
         /// <summary>_ask_leave_group's text.</summary>
@@ -744,7 +767,8 @@ namespace WolfArena.Server
             "LONE WOLF  ·  " + (SizeWord(size) != "" ? SizeWord(size) : "SOLO") + "  ·  " + (RoomRules.IsClassic(rules, size > 1) ? "CLASSIC" : "CUSTOM");
 
         /// <summary>RoomPage.status: whether the room can START now and the one line its players panel says about it. Not in Godot
-        /// (gap_away.txt): a player reads that the host is in another app, the host which players are.</summary>
+        /// (gap_away.txt): a player reads that the host is in another app, the host which players are. Everybody reads that the sides are
+        /// uneven, not the host alone.</summary>
         public static RoomStatus Status(RoomFacts f)
         {
             if (!f.InRoom)
@@ -770,10 +794,13 @@ namespace WolfArena.Server
             }
             if (why != "")
                 return new RoomStatus(false, why);
+            if (f.Host && f.FeesWait && f.Away.Count > 0)
+                return new RoomStatus(false, AwayFeeLine(f.Away));
+            if (f.Size > 1 && f.Blue != f.Orange)
+                return new RoomStatus(f.Host, GStr.Format(f.Host ? "THE SIDES ARE UNEVEN (%d VS %d): START WHEN READY"
+                    : "THE SIDES ARE UNEVEN (%d VS %d): THE HOST CAN START", f.Blue, f.Orange));
             if (!f.Host)
                 return new RoomStatus(false, "WAITING FOR THE HOST TO START");
-            if (f.Size > 1 && f.Blue != f.Orange)
-                return new RoomStatus(true, GStr.Format("THE SIDES ARE UNEVEN (%d VS %d): START WHEN READY", f.Blue, f.Orange));
             if (f.Away.Count > 0)
                 return new RoomStatus(true, AwayLine(f.Away));
             return new RoomStatus(true, "READY: TAP START");
