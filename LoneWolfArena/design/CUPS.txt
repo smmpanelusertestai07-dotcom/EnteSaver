@@ -26,7 +26,8 @@ ITS LIFE
            the end has it. The result is the match host's signed report, never a phone's word
   done     every match over: the places and the prizes are fixed. A free cup is over at once. A cup with an entry waits, however
            long, until a person presses PAY PRIZES in the panel: yes to the places he saw (cups.rev). A player taken out, or a ban,
-           makes new places and asks again; a prize the owner holds keeps the whole cup unpaid
+           makes new places and asks again; a prize the owner holds keeps the whole cup unpaid. His yes and the prizes are one
+           batch: the log says CUP PRIZES PAID only when they were
   paid     prizes into the winners' won coins, the part of the game into the cup's book
   off      called off: too few, nobody played, our own fault, or the owner. Everybody gets everything back, every part to
            the coins it came from, once

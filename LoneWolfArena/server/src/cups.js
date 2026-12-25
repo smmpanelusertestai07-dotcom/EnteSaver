@@ -69,6 +69,18 @@ const BANNED = `(EXISTS (SELECT 1 FROM match_actions m WHERE m.account = p.pid A
   OR EXISTS (SELECT 1 FROM player_bans b WHERE b.account = p.pid AND b.lifted = 0 AND (b.until = 0 OR b.until > ?2))
   OR EXISTS (SELECT 1 FROM accounts x WHERE x.id = p.pid AND x.blocked = 1))`;
 
+// Whether more would be paid as prizes than the cup ?1 holds (or to somebody whose entry it does not hold): then nobody is.
+const UNEVEN = 'EXISTS (SELECT 1 FROM cup_players WHERE cid = ?1 GROUP BY cid HAVING SUM(prize) > SUM(amt * held) OR SUM(prize * (1 - held)) > 0)';
+
+/**
+ * Whether the places of a cup can be paid as they stand, as SQL. cid and secs (the time in seconds): how the statement around it has
+ * them. Somebody won, no prize is held, nobody who is banned or was taken out has a place (nextStep: the others move up first), and
+ * the book is even.
+ */
+export const payable = (cid, secs) => `EXISTS (SELECT 1 FROM cup_players p WHERE p.cid = ${cid} AND p.st = 'in' AND p.prize > 0)
+    AND NOT EXISTS (SELECT 1 FROM cup_players p WHERE p.cid = ${cid} AND ((p.st = 'in' AND (p.hold = 1 OR ${BANNED.replaceAll('?2', secs)})) OR (p.st = 'out' AND p.place > 0)))
+    AND NOT ${UNEVEN.replace('?1', cid)}`;
+
 /**
  * A cup as it is now: {c, players, games, reports: Map(gid -> the host's row), busy: Set(the called matches one of whose
  * players is in a match of another cup)}; null: no such cup.
@@ -427,8 +439,10 @@ const allBack = (db, cid, op, now) => [
 ];
 
 // The first statement of a step: the cup as the step read it (rev), now one change further, with the step's own token.
+// (c.said: only on top of the change with this token)
 const gateOf = (db, c, op, set, ...more) =>
-  statement(db, `UPDATE cups SET rev = rev + 1, op = ?2${set ? `, ${set}` : ''} WHERE cid = ?1 AND rev = ?3 AND state = ?4`, [c.cid, op, c.rev, c.state, ...more]);
+  statement(db, `UPDATE cups SET rev = rev + 1, op = ?2${set ? `, ${set}` : ''} WHERE cid = ?1 AND rev = ?3 AND state = ?4${c.said ? ` AND op = ?${5 + more.length}` : ''}`,
+    [c.cid, op, c.rev, c.state, ...more, ...(c.said ? [c.said] : [])]);
 
 // A place became free: the first of the waiting list has it.
 const NEXT_UP = `UPDATE cup_players SET st = 'in' WHERE cid = ?1 AND ${GATE}
@@ -466,12 +480,15 @@ export const holdPrize = (db, cid, state, pid, on, log, tok) => [
 
 /**
  * PAY PRIZES: a person looked at the places and says yes. `rev`: the cup's number as his page showed it, so that he says yes to
- * these places only (a player taken out meanwhile makes new ones, and they ask again). The next step pays all of it at once.
+ * these places only (a player taken out meanwhile makes new ones, and they ask again). The next step pays all of it at once:
+ * payNow, in the same batch, so that nothing comes between the yes and the prizes.
  */
 export const payPrizes = (db, cid, state, rev, log, tok, now) => [
-  ownGate(db, cid, tok, log, state, ', yes = ?5', ` AND state = 'done' AND entry > 0 AND yes = 0 AND rev = ?6
-    AND NOT EXISTS (SELECT 1 FROM cup_players WHERE cid = ?1 AND hold = 1 AND st = 'in')`, now, rev),
+  ownGate(db, cid, tok, log, state, ', yes = ?5', ` AND state = 'done' AND entry > 0 AND yes = 0 AND rev = ?6 AND ${payable('?1', '?7')}`, now, rev, Math.floor(now / 1000)),
 ];
+/** The prizes, in the batch of that yes: only where it was said (tok: its token), and as the step does it. cfg: the settings. */
+export const payNow = (db, cid, rev, tok, now, cfg) =>
+  stepStatements(db, { c: { cid, rev: rev + 1, state: 'done', said: tok } }, { do: 'pay' }, randomHex(16), now, cfg);
 
 // THE INBOX (notify.js: nothing of it while `notes` is off). The check-in is open: to everybody who has not checked in.
 const soonNotes = (db, cfg, cid, op, now) => noteRows(db, cfg, {
@@ -549,7 +566,7 @@ export function stepStatements(db, s, step, op, now, cfg = null) {
       const paid = `${GATE} AND (SELECT state FROM cups WHERE cid = ?1) = 'paid'`;
       return [
         gateOf(db, c, op, `state = CASE WHEN (entry > 0 AND yes = 0) OR EXISTS (SELECT 1 FROM cup_players WHERE cid = ?1 AND hold = 1 AND st = 'in')
-          OR EXISTS (SELECT 1 FROM cup_players WHERE cid = ?1 GROUP BY cid HAVING SUM(prize) > SUM(amt * held) OR SUM(prize * (1 - held)) > 0) THEN state ELSE 'paid' END`),
+          OR ${UNEVEN} THEN state ELSE 'paid' END`),
         // the game's part: what the cup holds and nobody won
         st(`INSERT INTO cup_book (cid, kind, amount, at) SELECT ?1, 'house', h.n, ?3
           FROM (SELECT SUM(CASE WHEN held = 1 THEN amt - prize ELSE 0 END) AS n FROM cup_players WHERE cid = ?1) h WHERE h.n > 0 AND ${paid}`),
