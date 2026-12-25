@@ -43,6 +43,10 @@ namespace WolfArena.UI.Tests
             ["practice.jpg"] = "one of them shooting at a target, the picture of TRAINING GROUND",
         };
 
+        /// <summary>The two icons of the Godot game that this one leaves out: the spare signs of PRONE and RUN (hud.gd's GLYPH_FALLBACK).
+        /// Their own signs are always there, and every match kept the spare ones in its memory.</summary>
+        static readonly string[] Spare = { "v_prone", "v_sprint" };
+
         /// <summary>The pictures and models of the game that are not Godot's file, and why.</summary>
         static readonly Dictionary<string, string> Differ = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -119,6 +123,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/Hud/emote_dhol.png"] = "the same",
             ["Resources/Art/Hud/emote_rain.png"] = "the same",
             ["Resources/Art/Hud/emote_champion.png"] = "the same",
+            ["Resources/Art/Look/sight_2x.png"] = "the ring of a 2x sight, which one looks through (Tools/look/make_sight.py)",
             ["Resources/Art/Textures/sandbags.png"] = "the shield wall's sand bags (Tools/art/make_pictures.py)",
             ["Resources/Art/Textures/window_view.png"] = "the river outside the hall's windows (the same script)",
         };
@@ -197,6 +202,11 @@ namespace WolfArena.UI.Tests
                 icons++;
                 string rel = path.Substring(GODOT_FOLDER.Length), name = Path.GetFileNameWithoutExtension(path);
                 if (!copies.Contains(rel)) huds++;
+                if (Array.IndexOf(Spare, name) >= 0)
+                {
+                    Assert.That(copies.Contains(rel) || File.Exists(HUD_FOLDER + name + ".png"), Is.False, name + ": nothing draws it");
+                    continue;
+                }
                 // hud_draw.gd tex() and ui.gd icon_texture(): every icon, the guns' too, and Godot's file wherever it lies
                 Texture2D drawn = HudDraw.Tex(name);
                 Assert.That(drawn, Is.Not.Null, "HudDraw.Tex(" + name + ")");

@@ -1067,6 +1067,8 @@ namespace WolfArena.Game.Online
         public bool Ads => ads;
         public bool IsScoped() => ads && Gun.Scope == "sniper";
         public string ScopeType() => Gun.Scope;
+        /// Player.LooksThrough: the picture is taken at the gun, through a scope or a 2x sight.
+        public bool LooksThrough => ads && (Gun.Scope2x || Gun.Scope == "sniper");
         public bool Healing => HasMe && Me.Healing;
 
         /// heal_progress(): the med kit's way (HEAL_TIME) while healing.
