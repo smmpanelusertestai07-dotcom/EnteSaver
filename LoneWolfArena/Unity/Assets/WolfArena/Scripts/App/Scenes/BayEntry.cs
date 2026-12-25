@@ -25,7 +25,10 @@ namespace WolfArena.App
         /// <summary>The settings lie over the match, with the way out (the hall's page).</summary>
         public PauseMenu Menu => menu;
 
-        void Start()
+        void Start() => MatchCover.Over(this, true, Build, () => hud, () => menu != null);
+
+        // the bay, under the loading page where the app has one
+        void Build()
         {
             var camera = Camera.main;
             if (camera == null)
@@ -44,6 +47,8 @@ namespace WolfArena.App
 
         void Update()
         {
+            if (Match == null)
+                return;                                         // (the loading page has only just come)
             if (Map == null && hud != null)
                 Show();                                         // (its small map comes with its canvas)
             if (Input.GetKeyDown(KeyCode.Escape))

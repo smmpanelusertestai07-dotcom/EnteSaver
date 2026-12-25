@@ -1335,6 +1335,10 @@ namespace WolfArena.App.Tests
                 Assert.That(screens.CoverView, Is.SameAs(cover), "the player's body drawn once: not yet");
                 CoverFrames(m, 1);
                 Assert.That(screens.CoverView, Is.Null, "gone by itself");
+                Assert.That(cover.pickingMode, Is.EqualTo(PickingMode.Ignore), "touches are free at once");
+                screens.Process(CoverFade.SECONDS * 0.5);
+                Assert.That(cover.style.opacity.value, Is.EqualTo(0.5f).Within(1e-3f), "its picture fades");
+                screens.Process(CoverFade.SECONDS * 0.6);
                 Assert.That(cover.parent, Is.Null);
                 Assert.That(real.Visible, Is.True, "the HUD with the match");
                 Assert.That(real.PickOpen, Is.True, "and the gun page now");
@@ -1373,6 +1377,7 @@ namespace WolfArena.App.Tests
                 }
                 Assert.That(most, Is.InRange(61, 95));
                 Assert.That(screens.CoverView, Is.Null);
+                screens.Process(CoverFade.SECONDS);
                 Assert.That(cover.parent, Is.Null, "gone with the cover");
             }, () =>
             {

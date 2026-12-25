@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game.Bay;
 using WolfArena.Core.Rules.Map;
 using WolfArena.Game;
 using WolfArena.Game.Online;
@@ -198,6 +199,7 @@ namespace WolfArena.UI
         public static Loading StartMatch(VisualElement host, Vector2 viewport)
         {
             var l = new Loading { Mode = "match", name = "MatchLoading" };
+            cardAt = Time.realtimeSinceStartupAsDouble;
             UiLayout.MarkCanvasLayer(l, 100);   // (Godot: a CanvasLayer of its own, layer 100, on `host`)
             host.Add(l);
             l.Ready(null, viewport);
@@ -430,8 +432,8 @@ namespace WolfArena.UI
         }
 
         /// <summary>What the match's page says (Page), from the game as it stands now: _build_match's own reading. `lesson`: the topic (""
-        /// the one whose turn it is: Loading.Tips.cs).</summary>
-        Page ReadPage(string lesson)
+        /// the one whose turn it is: Loading.Tips.cs); `bay`: MONSOON BAY's (Loading.Bay.cs).</summary>
+        Page ReadPage(string lesson, bool bay = false)
         {
             var game = Services.TryGet<GameState>(out var g) ? g : null;
             var session = Session?.Invoke();
@@ -442,6 +444,8 @@ namespace WolfArena.UI
             if (warmUp)
                 difficulty = SearchBehind.BotLevel(difficulty);
             var tm = game != null ? game.TeamMatch : null;
+            if (bay || BayStart.Wanted)
+                return BayPage(tm, LobbyRules.Difficulty(game));
             bool team = tm != null && !tm.IsEmpty();
             // (a seat of the match server, Searches.SeatMatch: Game.team_match holds the 1 vs 1's too, {size 1, online}; the
             // Godot game's 1 vs 1 is no team_match, its card the duel's)
@@ -474,7 +478,7 @@ namespace WolfArena.UI
                 Info = info,
                 Desc = d0,
                 Rounds = (int)rounds,
-                Share = seat ? CARD_SHARE : 1.0,
+                Share = seat || CoverAll ? CARD_SHARE : 1.0,
             };
         }
 
@@ -503,10 +507,11 @@ namespace WolfArena.UI
             head.style.left = 48f;
             head.style.top = 40f;
             content.Add(head);
-            var title = UiKit.Section(TOPICS[topic].title, 32);
+            var words = topic == BAY_TOPIC ? BAY_WORDS : TOPICS[topic];
+            var title = UiKit.Section(words.title, 32);
             title.name = "TeachTitle";
             head.AddChild(title);
-            var sub = UiKit.Label(TOPICS[topic].sub, 19, UiKit.TEXT_DIM, "semi");
+            var sub = UiKit.Label(words.sub, 19, UiKit.TEXT_DIM, "semi");
             sub.name = "TeachSub";
             head.AddChild(sub);
             // Where and what is played, at the lower left, its foot over the percent: the arena's name, the match's own card
@@ -953,7 +958,7 @@ namespace WolfArena.UI
         /// callouts to short labels." In the game's own look (Tools/ported_from/look.txt): the wall, the fighter and the medkit
         /// are the signs of the match's own buttons, water stands round the ring. Drawn once (touches pass through it).
         /// </summary>
-        public static class TeachCard
+        public static partial class TeachCard
         {
             static readonly List<Vector2> dashes = new List<Vector2>(64);
             static readonly Vector2[] tri = new Vector2[3];
@@ -981,6 +986,9 @@ namespace WolfArena.UI
                         break;
                     case "rounds":
                         RoundsBand(ci, r, rounds);
+                        break;
+                    case BAY_TOPIC:
+                        Places(ci, r);
                         break;
                     default:
                         Zone(ci, r);

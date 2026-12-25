@@ -101,6 +101,8 @@ namespace WolfArena.Game.Bay
         {
             Hold(false);
             BayStart.Go();
+            if (Services.TryGet<ISceneFlow>(out var flow))
+                flow.GotoArena();                               // (its own page stands over it at once: App's MatchCover)
         }
 
         /// <summary>Against bots the match waits while a page lies over it.</summary>

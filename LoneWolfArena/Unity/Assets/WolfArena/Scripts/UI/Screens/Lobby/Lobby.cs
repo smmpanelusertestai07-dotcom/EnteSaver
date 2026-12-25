@@ -180,6 +180,7 @@ namespace WolfArena.UI
                 game.Practice = false;              // the target dummy is the TRAINING button's match only (start_practice)
             }
             LessonStart.Take();                     // (nor is the led first round anybody's but its own match's)
+            WolfArena.Game.Bay.BayStart.Take();     // (nor the big map)
             afterLesson = LessonStart.TakeNext();
             LobbyHooks.BackInLobby?.Invoke(this);
             LobbyHooks.WearAura?.Invoke(this);
@@ -689,6 +690,7 @@ namespace WolfArena.UI
         /// </summary>
         public void PressStart()
         {
+            Loading.Asked();
             if (StartButton.Disabled)
                 return;
             if (InRoom())
@@ -909,7 +911,11 @@ namespace WolfArena.UI
             if (CupsHooks.AsksFirst(this, StartBay))
                 return;
             Dialogs.CloseModal();
+            var game = Game;
+            if (game != null)
+                game.Practice = false;
             WolfArena.Game.Bay.BayStart.Go();
+            LoadMatch();
         }
 
         /// <summary>PLAY of GUN COUNTER: four against four with bots and a counter before every round (Arena.Shop.cs).</summary>
@@ -997,7 +1003,11 @@ namespace WolfArena.UI
             if (game != null)
                 game.Online = online;
             if (online)
+            {
+                WolfArena.Game.Bay.BayStart.Take();     // (the seat goes first)
+                Loading.Asked();
                 CloseLayers();
+            }
             StartButton.Disabled = true;
             play.Caption = "LOADING";
             Match = Loading.StartMatch(this, Viewport);

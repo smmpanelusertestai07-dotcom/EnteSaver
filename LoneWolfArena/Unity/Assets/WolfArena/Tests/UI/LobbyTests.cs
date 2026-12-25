@@ -1008,6 +1008,15 @@ namespace WolfArena.UI.Tests
                 Assert.That(WolfArena.Game.Bay.BayStart.Wanted, Is.True, "the lobby's PLAY plays what its foot says");
                 Assert.That(online.Starts, Is.Empty);
                 Assert.That((game.Mode, game.Way), Is.EqualTo(("training", "bay")));
+                Assert.That((view.StartButton.Disabled, Caption(view.StartButton)), Is.EqualTo((true, "LOADING")), "the tap is answered at once");
+                Assert.That((view.Match.Q<Label>("MatchArena").text, view.Match.Q<Label>("MatchMode").text), Is.EqualTo(("MONSOON BAY", Loading.BAY_LINE)));
+                Assert.That(flow.Calls, Is.Empty, "the card first");
+                for (int f = 0; f < 80; f++)
+                    view.Process(1.0 / 60.0);
+                Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_arena" }), "and it goes on to the scene, once");
+                Assert.That(WolfArena.Game.Bay.BayStart.Wanted, Is.True);
+                Make();
+                Assert.That(WolfArena.Game.Bay.BayStart.Wanted, Is.False, "a lobby again: no longer asked for");
             }
             finally
             {

@@ -132,3 +132,14 @@ Chosen first, then PLAY (26 December):
       are open. A tap opens what the same ways of the mode page open, and back comes to the lobby. Without the cups ROOMS has the tile alone.
       The cups' list is asked for as the lobby opens and once a minute (LobbyDoors.ASK_MS). It is not there under a page, the TEAM box or a search, nor in a room.
   Tests: Tests/UI/LobbyDoorsTests.cs.
+
+One loading page into every match, step A to C (26 December):
+  BAY   (no Godot source)                              Loading.Bay.cs: MONSOON BAY has the page the other matches have: its name, LAST ONE STANDING, SOLO, 20 PLAYERS,
+      9 MINUTES and the bots' level, a drawing of the round (land, find a gun, the water comes) and one of four tips, in turn. Its start is
+      Lobby.LoadMatch like every other; a start again after the round goes through the scene flow too.
+  COVER scripts/loading.gd's cut to the arena          App/Scenes/MatchCover.cs: a match on this phone keeps the page over its scene while the scene is built (Godot
+      cuts to the arena first and builds before the eyes: there and here one long frame with nothing on the screen). The match stands still under
+      it (Time.timeScale 0; an online one never stands), its HUD takes no touch, and the page fades away in 0.2 s (CoverFade.SECONDS) once the
+      match has drawn 2 pictures, or after 1 s at the latest (the big map: 6 s). Android's back takes it away at once.
+      A line in the log says when PLAY was tapped, when the card was there, the scene, the match and its first picture, in seconds (Loading.WayLine).
+  Tests: Tests/UI/LoadingCoverTests.cs, LobbyTests.cs, Tests/App/MatchCoverTests.cs, Bay/BayEntryTests.cs, NetarenaHooksTests.cs.
