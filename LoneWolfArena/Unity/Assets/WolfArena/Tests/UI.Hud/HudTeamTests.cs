@@ -840,6 +840,12 @@ namespace WolfArena.UI.Hud.Tests
             Tap(next.center);
             Assert.That(arena.Log, Is.EqualTo(new[] { "SpectateNext" }), "NEXT follows the next teammate");
             Assert.That(hud.Team.Pressed("next"), Is.True, "NEXT lights up");
+            // The quick words over it take the taps (the HUD listens to no finger meanwhile).
+            hud.SetProcessInput(false);
+            arena.Log.Clear();
+            Tap(next.center);
+            Assert.That(arena.Log, Is.Empty, "one tap does one thing");
+            hud.SetProcessInput(true);
             // The scoreboard over it takes the taps.
             Tap(hud.ScoreRect().center);
             Assert.That(hud.BoardOpen, Is.True);
