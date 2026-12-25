@@ -108,6 +108,13 @@ namespace WolfArena.App
             }
         }
 
+        /// What goes with the match on now: the cup's whose page it was started from, or the entry of the paid room it is bound to.
+        public static MatchStake Stake() => CupsHooks.Played.Length != 0 ? MatchStake.Cup
+            : Services.TryGet(out ServerApi api) && api.PaidMatchNow() ? MatchStake.Entry : MatchStake.None;
+
+        /// The room has gone past its lobby: who leaves it from there on has lost.
+        public static bool Begun(MatchView view) => view != null && view.HasRound && view.Phase != MatchPhase.Lobby;
+
         /// The controls, the match's view, its HUD and the pause menu on the online match `match` that `entry` plays on
         /// `map`, seen through `view`. `stand` is the stand-in controls (OnlineControls): the switch of MatchControls, and
         /// muted once a HUD drives the player. Returns the match's view (null without a match).
@@ -127,6 +134,8 @@ namespace WolfArena.App
             if (Services.TryGet(out GameState game))
                 arena.ModeId = GV.Str(game.TeamMatch.Get("mode_id", ""));
             arena.Resume(match.Resumed);         // sp-net: a match rejoined after the app was closed counts as it did
+            if (match.Resumed != null && GV.Truthy(match.Resumed.Ask.Get("cup", false)))
+                CupsHooks.Played = CupsHooks.FOUND;     // (it was a cup's: so are its question, its end and the way back)
             arena.NoteMatch = match.NoteSeat;    // (cloud.gd note_match: the match's note kept with its seat on disk)
             arena.MatchRecorded = match.MatchRecorded;  // (cloud.gd match_recorded: the seat's file goes with the record)
             controls.Arena = arena;
@@ -140,11 +149,13 @@ namespace WolfArena.App
                 Out(end);
             };
             end.NobodyComes = () => NobodyComes(match);
+            end.Stake = Stake;                   // (a cup's match, a paid room's: the game's server settles it)
             match.HoldEnd();                     // (OnlineEnd tells the end: the scene stays for the results)
             var rematch = new OnlineRematch(match);
             var screens = go.AddComponent<OnlineScreens>();
             screens.Entry = entry;
-            screens.State = () => new PauseMenu.QuitState(arena.Mode, arena.Online, arena.Practice, arena.Counted);
+            screens.State = () => new PauseMenu.QuitState(arena.Mode, arena.Online, arena.Practice, arena.Counted,
+                PauseMenu.StakeOf(Stake(), Begun(arena.View)));
             screens.RecordLeft = arena.RecordLeft;
             screens.Leave = () => Out(end);
             screens.Scoreboard = arena.ScoreboardRows;

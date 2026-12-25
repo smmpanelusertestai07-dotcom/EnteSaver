@@ -658,6 +658,9 @@ namespace WolfArena.UI
                 LobbyWallets.UpdatePanel(this);     // (a version the server no longer takes: online play waits for the update)
                 return;
             }
+            // (not in Godot: a cup of his starts soon or runs: asked once, then this press again)
+            if ((LobbyRules.IsOnlineRoute(route) || route.StartsWith("training", StringComparison.Ordinal)) && CupsHooks.AsksFirst(this, PressStart))
+                return;
             if (LobbyHooks.FirstLesson && game.LessonDue() && groupN < 2 && LobbyRules.IsLessonRoute(route))
             {
                 StartLesson(true);                      // (a new player's first PLAY)
@@ -765,7 +768,7 @@ namespace WolfArena.UI
         /// to that page (Ready).</summary>
         public void StartPractice(string gun)
         {
-            if (!MayGo(LobbyRules.PRACTICE_TITLE, LobbyRules.PRACTICE_MEMBER_TEXT))
+            if (!MayGo(LobbyRules.PRACTICE_TITLE, LobbyRules.PRACTICE_MEMBER_TEXT) || CupsHooks.AsksFirst(this, () => StartPractice(gun)))
                 return;
             Dialogs.CloseModal();
             var game = Game;
@@ -784,7 +787,7 @@ namespace WolfArena.UI
         /// first PLAY, and PLAY THE LESSON on HOW TO PLAY.</summary>
         public void StartLesson(bool byPlay = false)
         {
-            if (!MayGo(LobbyRules.LESSON_TITLE, LobbyRules.LESSON_MEMBER_TEXT))
+            if (!MayGo(LobbyRules.LESSON_TITLE, LobbyRules.LESSON_MEMBER_TEXT) || CupsHooks.AsksFirst(this, () => StartLesson(byPlay)))
                 return;
             CloseLayers();
             var game = Game;
@@ -826,6 +829,8 @@ namespace WolfArena.UI
                 Dialogs.Notice(ServerApi.PAID_MATCH_TITLE, why);
                 return;
             }
+            if (CupsHooks.AsksFirst(this, StartBay))
+                return;
             Dialogs.CloseModal();
             WolfArena.Game.Bay.BayStart.Go();
         }
@@ -842,6 +847,8 @@ namespace WolfArena.UI
                 Dialogs.Notice(ServerApi.PAID_MATCH_TITLE, why);
                 return;
             }
+            if (CupsHooks.AsksFirst(this, StartCounter))
+                return;
             var team = LobbyRules.OfflineMatch(4, "training", LobbyRules.Difficulty(game),
                 GV.Str(game.Profile.Get("name", "")), GV.Str(game.Profile.Get("bundle", "")));
             team["shop"] = true;
