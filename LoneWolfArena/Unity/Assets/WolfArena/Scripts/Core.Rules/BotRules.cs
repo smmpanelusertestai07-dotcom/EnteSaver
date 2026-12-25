@@ -85,7 +85,13 @@ namespace WolfArena.Core.Rules
         public const double UP_AGAIN_S = 0.9;
         public const double REVIVE_QUIET_S = 1.5;
         public const double REVIVE_SEEK_M = 15.0;
-        public const double FOLLOW_M = 7.0;
+        public const double FOLLOW_M = 10.0;
+        /// The game's own from here on. At the start of a round each bot of a team goes into the hall by a way of its own (MapData.Ways)
+        /// for so long (s), or until it knows of somebody; and an enemy whom CROWD of its mates fight already counts CROWD_M m farther
+        /// to it, so that a team does not shoot at one and leave the others alone.
+        public const double WAY_S = 6.0;
+        public const int CROWD = 2;
+        public const double CROWD_M = 8.0;
 
         // --- the level -------------------------------------------------------------------------------------------
 

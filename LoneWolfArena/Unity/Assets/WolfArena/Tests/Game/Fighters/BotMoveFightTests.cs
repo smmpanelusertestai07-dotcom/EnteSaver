@@ -649,10 +649,10 @@ namespace WolfArena.Game.Tests
         public void TheBotKeepsNearItsHumanTeammate()
         {
             Player p = arena.Player;
-            Bot b = BotAhead(10f);
+            Bot b = BotAhead(12f);
             var team = new Mates(b, p);
             b.JoinTeam(team);
-            Assert.That(b.RunTeamErrand(Dt, true), Is.True, "10 m from the player (past FOLLOW_M): it goes to it");
+            Assert.That(b.RunTeamErrand(Dt, true), Is.True, "12 m from the player (past FOLLOW_M): it goes to it");
             Assert.That(b.Following, Is.True);
             Assert.That(b.Motion.MoveDir.y, Is.GreaterThan(0.9f), "toward the spot behind the player");
 
@@ -661,11 +661,11 @@ namespace WolfArena.Game.Tests
             b = BotAhead(3f);
             Assert.That(b.RunTeamErrand(Dt, true), Is.False, "3 m off: there");
             Assert.That(b.Following, Is.False);
-            b = BotAhead(5f);
-            Assert.That(b.RunTeamErrand(Dt, true), Is.False, "5 m off, not on its way: it stays (within FOLLOW_M)");
+            b = BotAhead(9.5f);
+            Assert.That(b.RunTeamErrand(Dt, true), Is.False, "9.5 m off, not on its way: it stays (within FOLLOW_M)");
 
             team.Down.Add(p);
-            b = BotAhead(10f);
+            b = BotAhead(12f);
             b.LastSeenTime = now - 1.0;                  // (no revive: an enemy seen a second ago)
             Assert.That(b.RunTeamErrand(Dt, true), Is.False, "a knocked teammate is not followed");
         }

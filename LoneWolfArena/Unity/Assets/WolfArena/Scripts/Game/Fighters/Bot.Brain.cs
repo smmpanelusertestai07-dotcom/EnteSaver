@@ -165,6 +165,7 @@ namespace WolfArena.Game
             ResetFight();
             ResetHunt();
             Peek.ResetForRound();
+            ResetWay();
             CoverPoint = GVec3.INF;
             WanderPoint = GVec3.INF;
             ResetMoves();
@@ -244,6 +245,7 @@ namespace WolfArena.Game
                 return;
             }
             Decide(delta);
+            wayLeft = SeeTarget || HasInfo ? 0.0 : wayLeft - delta;
             if (State != BotRules.S.ENGAGE)
                 Peek.Stop();
             // (it lay or crouched for a fight that is over: it would crawl through the hall until the next)
@@ -525,11 +527,11 @@ namespace WolfArena.Game
                 FighterBase e = Enemies[i];
                 if (e != null && e.IsAlive && !KnockedOf(e))
                 {
-                    double d = motion.Position.DistanceTo(Pos(e));
-                    if (d < bestD && d < 85.0 && (CanSee(e.ChestPosition()) || CanSee(e.HeadPosition())))
+                    double d = motion.Position.DistanceTo(Pos(e)), counts = d + Crowded(e);
+                    if (counts < bestD && d < 85.0 && (CanSee(e.ChestPosition()) || CanSee(e.HeadPosition())))
                     {
                         best = e;
-                        bestD = d;
+                        bestD = counts;
                     }
                 }
             }
@@ -586,8 +588,8 @@ namespace WolfArena.Game
         double searchStood;
 
         /// <summary>
-        /// _search(delta): to one place after the other (NextPlace), looking ahead; at each it stands for a moment and looks to both
-        /// sides (LooksRound). Another place too (not in the Godot game) when it stands: right over or under its point, or where
+        /// _search(delta): to one place after the other (OwnWay as a round starts, then NextPlace), looking ahead; at each it stands for
+        /// a moment and looks to both sides (LooksRound). Another place too (not in the Godot game) when it stands: right over or under its point, or where
         /// the mesh leads no nearer.
         /// </summary>
         public void Search(double delta)
@@ -598,7 +600,8 @@ namespace WolfArena.Game
             if (none || motion.Position.DistanceTo(WanderPoint) < 1.5 || searchStood > SEARCH_STAND_S)
             {
                 searchStood = 0.0;
-                WanderPoint = a != null ? NextPlace(a) : motion.Position;
+                GVec3 way = none && a != null ? OwnWay(a) : GVec3.INF;
+                WanderPoint = way != GVec3.INF ? way : a != null ? NextPlace(a) : motion.Position;
                 if (!none)
                 {
                     Hunt.LookRound(motion.AimYaw, BotHunt.PLACE_MIN_S, BotHunt.PLACE_MAX_S, rng);
