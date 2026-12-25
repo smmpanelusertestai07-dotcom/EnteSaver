@@ -234,6 +234,12 @@ namespace WolfArena.UI.Tests
             social.Chat.Send();
             Assert.That(NoteText, Is.EqualTo("TYPE A MESSAGE FIRST"));
             Assert.That(social.Chat.Note.style.color.value, Is.EqualTo(UiKit.ACCENT));
+            // [Unity only] something was typed, but no letter a chat can carry
+            kit.Link.SendWhy = "EMPTY";
+            social.Chat.Field.Text = "\u0928\u092E\u0938\u094D\u0924\u0947";
+            social.Chat.Send();
+            Assert.That(NoteText, Is.EqualTo(SocialChat.ONLY_LETTERS));
+            Assert.That(NetChat.Clean(SocialChat.ONLY_LETTERS, 200), Does.Contain("KAISE HO"), "what it says to write can be sent");
             var why = new Dictionary<string, string>
             {
                 ["WAIT"] = "ONE MESSAGE A SECOND",

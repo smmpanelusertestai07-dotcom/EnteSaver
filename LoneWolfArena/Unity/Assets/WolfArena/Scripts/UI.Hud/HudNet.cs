@@ -613,7 +613,8 @@ namespace WolfArena.UI.Hud
                 return true;
             }
             if (panelNote != null)
-                panelNote.text = why == "WAIT" ? WaitNote : why == "EMPTY" ? "TYPE A MESSAGE FIRST" : why == "NO TEAM" ? "NO TEAMMATE TO READ IT"
+                panelNote.text = why == "WAIT" ? WaitNote
+                    : why == "EMPTY" ? string.IsNullOrWhiteSpace(text) ? "TYPE A MESSAGE FIRST" : SocialChat.ONLY_LETTERS : why == "NO TEAM" ? "NO TEAMMATE TO READ IT"
                     : why == "OLD TEAM" ? OLD_TEAM_NOTE : "CHAT IS OFF";
             return false;
         }

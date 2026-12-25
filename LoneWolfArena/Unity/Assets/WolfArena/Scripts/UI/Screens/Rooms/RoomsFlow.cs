@@ -110,6 +110,17 @@ namespace WolfArena.UI
             }
         }
 
+        /// <summary>Not in Godot: a copied invitation: its room as its ID typed goes, and the password that came with it is not asked
+        /// for.</summary>
+        public void JoinInvited(string code, string pin)
+        {
+            GDict e = link.ByCode(code);
+            if (string.IsNullOrEmpty(pin) || RoomTexts.JoinById(code, e, link.WithCode(code)).Kind == RoomTapKind.Note)
+                JoinById(code);
+            else
+                JoinPublic(code, pin, e, new GDict());
+        }
+
         /// <summary>quick_join: a room with a free place and no password, one by chance among the best known hosts'.</summary>
         public void QuickJoin()
         {

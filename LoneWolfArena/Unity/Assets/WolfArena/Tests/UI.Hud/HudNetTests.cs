@@ -468,6 +468,14 @@ namespace WolfArena.UI.Hud.Tests
             var notes = new List<string>();
             Net.ChatPanel.Query<Label>().ForEach(l => notes.Add(l.text));
             Assert.That(notes, Does.Contain("ONE MESSAGE EVERY " + GV.Str((long)HudNetRules.RATE_S) + " SECONDS"), "too soon: the panel says why");
+            link.Answer = "EMPTY";
+            foreach (var (typed, says) in new[] { ("  ", "TYPE A MESSAGE FIRST"), ("\u0928\u092E\u0938\u094D\u0924\u0947", SocialChat.ONLY_LETTERS) })
+            {
+                Assert.That(Net.Send(typed), Is.False);
+                notes.Clear();
+                Net.ChatPanel.Query<Label>().ForEach(l => notes.Add(l.text));
+                Assert.That(notes, Does.Contain(says));
+            }
             Assert.That(Net.ChatPanel, Is.Not.Null);
             var beside = new Vector2(640f, 650f);
             Assert.That(hud.WidgetAt(beside), Is.EqualTo(""));

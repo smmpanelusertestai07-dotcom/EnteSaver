@@ -794,13 +794,78 @@ namespace WolfArena.Server
             return cls;
         }
 
+        const string SHARE_ID = "ROOM ID", SHARE_PIN = "PASSWORD", SHARE_TEAM = "GROUP CODE";
+
         /// <summary>lobby_friends.room_share_text: what COPY and INVITE give of the room.</summary>
         public static string ShareRoom(string code, bool host, string pin)
         {
-            string t = "JOIN MY CUSTOM ROOM! ROOM ID: " + code;
+            string t = "JOIN MY CUSTOM ROOM! " + SHARE_ID + ": " + code;
             if (host && pin != "")
-                t += " PASSWORD: " + pin;
+                t += " " + SHARE_PIN + ": " + pin;
             return t;
+        }
+
+        /// <summary>Not in Godot (Tools/ported_from/pages.txt): the one reader of ShareRoom's words, for a copied invitation and for a
+        /// friend's chat: the last one in `text`, whatever stands before it (a name, a time) or behind it (InviteText's page), its
+        /// room's ID and the password right behind the ID ("" none came with it).</summary>
+        public static bool ReadShare(string text, out string code, out string pin)
+        {
+            code = pin = "";
+            int at = Behind(text, (text ?? "").LastIndexOf(SHARE_ID, StringComparison.OrdinalIgnoreCase), SHARE_ID);
+            string id = Number(text, at);
+            if (id.Length != ID_LEN)
+                return false;
+            code = id;
+            int word = at + ID_LEN;
+            while (word < text.Length && !char.IsLetterOrDigit(text[word]))
+                word++;
+            if (string.Compare(text, word, SHARE_PIN, 0, SHARE_PIN.Length, StringComparison.OrdinalIgnoreCase) != 0)
+                return true;
+            string p = Number(text, Behind(text, word, SHARE_PIN));
+            if (p.Length <= ID_LEN && PinOk(p, false))
+                pin = p;
+            return true;
+        }
+
+        /// <summary>The room a copied text is about: an invitation (ReadShare), or a room's ID and nothing else ("482913", "482 913"). A
+        /// longer number is somebody's phone.</summary>
+        public static bool ReadPasted(string text, out string code, out string pin)
+        {
+            if (ReadShare(text, out code, out pin))
+                return true;
+            foreach (char c in text ?? "")
+            {
+                if ((c < '0' || c > '9') && c != '-' && !char.IsWhiteSpace(c))
+                    return false;
+            }
+            string d = Digits(text);
+            if (d.Length != ID_LEN)
+                return false;
+            code = d;
+            return true;
+        }
+
+        /// <summary>A room's ID has this many digits, its password at most as many.</summary>
+        public const int ID_LEN = 6;
+
+        /// <summary>Where what is named by `word`, found at `at` (-1: nowhere), begins.</summary>
+        static int Behind(string text, int at, string word)
+        {
+            if (at < 0)
+                return -1;
+            at += word.Length;
+            while (at < text.Length && (text[at] == ':' || char.IsWhiteSpace(text[at])))
+                at++;
+            return at;
+        }
+
+        /// <summary>The digits that stand together from `at` on.</summary>
+        static string Number(string text, int at)
+        {
+            int end = at;
+            while (at >= 0 && end < text.Length && text[end] >= '0' && text[end] <= '9')
+                end++;
+            return at < 0 ? "" : text.Substring(at, end - at);
         }
 
         // ---------------------------------------------------------------- the share sheet (not at the pin: NOTES 11.05)
@@ -814,7 +879,38 @@ namespace WolfArena.Server
         /// (cfg update_url, which ServerApi.CleanUrl keeps on the game's own download site; "" adds nothing). Never a word
         /// about coins or prizes: an invite is not an advert.</summary>
         public static string InviteText(string code, bool host, string pin, string downloadLink) =>
-            ShareRoom(code, host, pin) + (string.IsNullOrEmpty(downloadLink) ? "" : " GET THE GAME: " + downloadLink);
+            ShareRoom(code, host, pin) + GetTheGame(downloadLink);
+
+        static string GetTheGame(string downloadLink) => string.IsNullOrEmpty(downloadLink) ? "" : " GET THE GAME: " + downloadLink;
+
+        /// <summary>What SHARE beside the team's GROUP CODE sends (not in Godot): the code as the game shows it (`shown`:
+        /// Cloud.CodeDisplay), where it goes, and where to get the game.</summary>
+        public static string ShareTeam(string shown, string downloadLink) =>
+            "JOIN MY TEAM! " + SHARE_TEAM + ": " + shown + ". IN THE LOBBY TAP THE ARROW ON THE RIGHT, THEN GROUP CODE, THEN PASTE."
+            + GetTheGame(downloadLink);
+
+        /// <summary>The digits of the group code in a copied text: ShareTeam's (not the ones of the page behind it), else all there
+        /// are.</summary>
+        public static string TeamCodeIn(string text)
+        {
+            int word = (text ?? "").IndexOf(SHARE_TEAM, StringComparison.OrdinalIgnoreCase);
+            if (word < 0)
+                return Digits(text);
+            string code = "";
+            for (; word >= 0; word = text.IndexOf(SHARE_TEAM, word + 1, StringComparison.OrdinalIgnoreCase))
+            {
+                int at = Behind(text, word, SHARE_TEAM), end = at;
+                while (end < text.Length && ((text[end] >= '0' && text[end] <= '9') || char.IsWhiteSpace(text[end])))
+                    end++;
+                string d = Digits(text.Substring(at, end - at));
+                if (d.Length != 0)
+                    code = d;                      // (the last one said: the newest, as with a room's invitation)
+            }
+            return code;
+        }
+
+        /// <summary>The keypad's answer to a room's invitation.</summary>
+        public const string ROOM_NOT_TEAM = "THAT IS AN INVITATION TO A CUSTOM ROOM: PASTE IT ON THE CUSTOM ROOM PAGE";
 
         /// <summary>RoomPage.start_coins_text: what START says when the host no longer has its own fee (402 "coins").</summary>
         public static string StartCoinsText(long fee) =>
