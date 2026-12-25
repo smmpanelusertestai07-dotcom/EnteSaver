@@ -70,6 +70,19 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             ["Akeys"] = "TALK TO EVERYONE (Cloud.MatchTalk.All.cs, Unity only): the players' ALL keys given to this phone",
             ["akT"] = "TALK TO EVERYONE (Cloud.MatchTalk.All.cs, Unity only): the ALL key's timer",
             ["away"] = "THE HOST IN ANOTHER APP (Rooms/GroupAway.cs, Unity only): who of the group is away, and whether this phone was (gap_away.txt)",
+            ["EMOTE_KIND"] = "EMOTES (Cloud.Emotes.cs, Unity only): the kind of the line that names an emote in a match",
+            ["GROUP_EMOTE_KIND"] = "EMOTES (Cloud.Emotes.cs, Unity only): the kind of the line that names an emote in the lobby's team",
+            ["EMOTE_RATE"] = "EMOTES (Cloud.Emotes.cs, Unity only): how many a second one player's bucket lets through",
+            ["EMOTE_BURST"] = "EMOTES (Cloud.Emotes.cs, Unity only): how many that bucket holds",
+            ["emoteOutMs"] = "EMOTES (Cloud.Emotes.cs, Unity only): when this phone's last one went into the match",
+            ["groupEmoteOutMs"] = "EMOTES (Cloud.Emotes.cs, Unity only): when this phone's last one went to the team",
+        };
+
+        /// The port's own events (public, as the pages listen to them), and why each is there.
+        static readonly Dictionary<string, string> PortEvents = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["EmoteFrom"] = "EMOTES (Cloud.Emotes.cs, Unity only): a player of this match makes one, or stops it",
+            ["GroupEmoteFrom"] = "EMOTES (Cloud.Emotes.cs, Unity only): a member of the team makes one in the lobby",
         };
 
         /// The mirror naming rule (PLAN 2.9): snake_case, a leading "_" dropped, to PascalCase; consts keep their name.
@@ -341,7 +354,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             foreach (EventInfo e in typeof(Cloud).GetEvents(Declared))
             {
                 events.Add(e.Name);
-                if (!expected.Contains(e.Name))
+                if (!expected.Contains(e.Name) && !PortEvents.ContainsKey(e.Name))
                     extra.Add("event " + e.Name);
             }
             foreach (FieldInfo f in typeof(Cloud).GetFields(Declared))
@@ -369,6 +382,11 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                 FieldInfo f = typeof(Cloud).GetField(p.Key, Declared);
                 Assert.That(f != null && !f.IsPublic && !f.IsStatic, Is.True, "the port's own field " + p.Key + " (" + p.Value + ")");
                 Assert.That(expected.Contains(p.Key), Is.False, p.Key + " is a cloud.gd name now: it is no port field");
+            }
+            foreach (KeyValuePair<string, string> p in PortEvents)
+            {
+                Assert.That(events.Contains(p.Key), Is.True, "the port's own event " + p.Key + " (" + p.Value + ")");
+                Assert.That(expected.Contains(p.Key), Is.False, p.Key + " is a cloud.gd name now: it is no event of the port's own");
             }
         }
 
