@@ -476,6 +476,16 @@ namespace WolfArena.Game.Tests
             return took;
         }
 
+        // what the end of the frame does with a wall that is down (outside play mode it says that it goes and no more: ShieldWall.QueueFree)
+        void TakeAway(ShieldWall wall)
+        {
+            Assert.That(wall.Queued, Is.True, "it goes");
+            foreach (int box in wall.MotionBoxes)
+                arena.World.RemoveBox(box);
+            UnityEngine.Object.DestroyImmediate(wall.gameObject);
+            Physics.SyncTransforms();
+        }
+
         // the map's own walls at both hands of the way there, as on a ramp or in a door
         void ShutBothSides(GVec3 at, GVec3 way)
         {
@@ -549,6 +559,7 @@ namespace WolfArena.Game.Tests
             double took = Until(b, 6.0, () => wall == null || wall.Hp <= 0.0);
             Assert.That(took, Is.LessThan(5.0), "the wall is down");
             Assert.That(b.Stats.Shots, Is.GreaterThan(3));
+            TakeAway(wall);
             took += Until(b, 6.0, () => b.Motion.Position.DistanceTo(b.LastSeenPos) <= 1.6);
             Assert.That(took, Is.LessThan(9.0), "and it came to where it heard him");
         }

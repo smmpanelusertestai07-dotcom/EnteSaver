@@ -215,7 +215,7 @@ namespace WolfArena.UI.Tests
             {
                 Assert.That(row.childCount, Is.EqualTo(2));
                 float half = (body.layout.width - 24f) / 2f;
-                Assert.That(half, Is.GreaterThan(480f), "in the settings' 1060 px sheet (Godot's halves are 489 px)");
+                Assert.That(half, Is.EqualTo(480f).Within(1f), "in the settings' 1060 px sheet, clear of its scroll bar (Godot's halves are 489 px)");
                 for (int i = 0; i < 2; i++)
                 {
                     Assert.That(row[i].layout.x, Is.EqualTo(i * (half + 24f)).Within(1f), row.name + " " + i);
