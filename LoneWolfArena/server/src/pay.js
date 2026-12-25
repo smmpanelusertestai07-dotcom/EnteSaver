@@ -113,12 +113,22 @@ async function fetchWithin(url, init, wait, read) {
   }
 }
 
+// The company's key as it is used: without the blank or the line end that a paste into the dashboard can leave.
+const keyOf = (env) => String(env.TRANZUPI_KEY ?? '').trim();
+
 function gateway(env, path, fields, wait) {
-  const body = new URLSearchParams({ user_token: env.TRANZUPI_KEY || '', ...fields });
+  const body = new URLSearchParams({ user_token: keyOf(env), ...fields });
   return fetchWithin(PAY_BASE + path, { method: 'POST', body, headers: { accept: 'application/json' } }, wait, (r) => r.json());
 }
 
 const clip = (v, n = 40) => (typeof v === 'string' || typeof v === 'number' ? String(v).replace(/[^\x20-\x7e]/g, '').slice(0, n) : '');
+// What TranzUPI said when it made no order, for the log: its status and its words, short, and never the key.
+function refusal(env, j) {
+  if (j === null) return 'no answer';
+  const words = [j?.message, j?.msg, j?.error].find((v) => typeof v === 'string' && v !== '') ?? '';
+  const key = keyOf(env);
+  return `status ${clip(String(j?.status), 20)}, "${clip(key ? words.replaceAll(key, '(the key)') : words, 120)}"`;
+}
 const paise = (v) => Math.round(Number(v) * 100);
 const inrOf = (p) => `${Math.floor(p / 100)}.${String(p % 100).padStart(2, '0')}`;
 
@@ -167,7 +177,7 @@ const spendErr = (limit) =>
 export async function buy(cx) {
   const b = parseJson(cx.raw);
   const acct = await authenticate(cx);
-  if (!cx.env.TRANZUPI_KEY) throw new HttpError(501, 'soon');
+  if (!keyOf(cx.env)) throw new HttpError(501, 'soon');
   const pack = (await cfgOf(cx)).packs.find((p) => p.id === b.pack);
   if (!pack) throw bad();
   const db = cx.env.DB;
@@ -194,7 +204,11 @@ export async function buy(cx) {
     BUY_WAIT
   );
   const url = String(j?.result?.payment_url || '');
-  if (j?.status !== true || !url.startsWith(PAY_BASE + '/pay/')) throw new HttpError(502, 'pay');
+  if (j?.status !== true || !url.startsWith(PAY_BASE + '/pay/')) {
+    // (a wrong key and a used-up plan come this way too, and the player reads the same words for all of them)
+    console.warn(`wa-api pay: ${oid}: TranzUPI made no order: ${refusal(cx.env, j)}`);
+    throw new HttpError(502, 'pay');
+  }
   // the QR and its life, from the hosted payment page, in what is left of BUY_WAIT
   const html = (await fetchWithin(url, {}, until - Date.now(), (r) => r.text())) || '';
   const qr = /id="qr-image"\s+src="data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)"/.exec(html)?.[1] || '';
@@ -556,9 +570,9 @@ export async function webhook(req, env, now) {
   }
   if (!f) return refused(400, 'bad', `a body that is not a form, JSON or multipart (${clip(type, 60)})`);
   const sig = req.headers.get('x-tranzupi-signature');
-  if (sig && env.TRANZUPI_KEY) {
+  if (sig && keyOf(env)) {
     const pairs = [...f.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([k, v]) => `${k}=${v}`);
-    const key = await crypto.subtle.importKey('raw', utf8(env.TRANZUPI_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const key = await crypto.subtle.importKey('raw', utf8(keyOf(env)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     const want = toHex(await crypto.subtle.sign('HMAC', key, utf8(pairs.join('&'))));
     if (!same(want, sig.trim().toLowerCase())) return refused(401, 'bad signature', 'a signature that does not match');
   }
@@ -642,7 +656,7 @@ const GIVE_UP = 'UPDATE pay_orders SET misses = misses + 1, next_check = 0, clos
 
 export async function sweepOrders(env, now) {
   const out = { asked: 0, paid: 0, closed: 0, missed: 0 };
-  if (!env.TRANZUPI_KEY) return out;
+  if (!keyOf(env)) return out;
   const db = env.DB;
   const due = await db.prepare(DUE_SQL).bind(now, ORDER_SWEEP_N, ORDERS_WATCHED_FROM).all();
   const end = Date.now() + ORDER_SWEEP_MS;
