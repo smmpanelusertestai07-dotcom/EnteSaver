@@ -88,8 +88,8 @@ namespace WolfArena.Game
             CharacterLocomotion l = Locomotion;
             if (falling || l.Dead)
                 return false;
-            if (!l.TreeActive)
-                return onPage && Playback.InLobby;
+            if (!l.TreeActive)                      // (in the vault he only stands: LobbyWardrobeStage.Stand)
+                return onPage && (Playback.InLobby || Playback.Current == CharacterClips.LobbyStance || Playback.Current == CharacterClips.Idle);
             return emoteStands && l.OnFloor && l.Velocity.Length() < EMOTE_STEP && l.ProneAmount <= 0.0 && !l.StandingUp(Now()) && !l.Aiming && !l.Healing
                 && l.Loading.Placed <= 0.0 && l.Work.Throwing <= 0.0 && !throws;
         }

@@ -339,7 +339,7 @@ namespace WolfArena.UI
             {
                 LookFrom(false);
                 Stage?.PlayEmote(Emotes.None);
-                if (outfits)
+                if (outfits || string.Equals(Kind, WardrobeEmotes.KIND, StringComparison.Ordinal))
                     Stage?.Stand(WardrobeActs.BLEND_S);         // (from a pose of the other lists)
             }
             Fill();
