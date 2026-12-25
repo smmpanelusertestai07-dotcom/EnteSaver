@@ -839,6 +839,9 @@ namespace WolfArena.UI.Hud
         static Color Deep(Color c) => new Color(c.r * TAB_DEEP, c.g * TAB_DEEP, c.b * TAB_DEEP);
 
         readonly SidePieces ourMen = new SidePieces(), theirMen = new SidePieces();
+        readonly LastMan lastMan = new LastMan();
+        LastMan.Say lastSaid;
+        double lastT;                                  // (s the line about a side's last man still stands)
 
         /// A round won fills its drop from below in this time (s), from the round's end on.
         public const double DROP_FILL_S = 0.5;
@@ -857,6 +860,21 @@ namespace WolfArena.UI.Hud
                 return;
             TakeMen(ourMen, team.MyTeam(), delta);
             TakeMen(theirMen, 1 - team.MyTeam(), delta);
+            bool fight = arena.Phase == 1;
+            LastMan.Say say = lastMan.Look(arena.RoundIndex, fight, ourMen.Standing, ourMen.Count, theirMen.Standing, theirMen.Count);
+            if (say != LastMan.Say.Nothing)
+            {
+                lastSaid = say;
+                lastT = ScorePlate.LAST_MAN_S;
+            }
+            else if (!fight || ourMen.Standing < 1 || theirMen.Standing < 1 || (lastSaid == LastMan.Say.Alone ? ourMen.Standing : theirMen.Standing) > 1)
+            {
+                lastT = 0.0;                           // (helped up, or it is over)
+            }
+            else if (killBanner.T <= 0.0)
+            {
+                lastT = Math.Max(lastT - delta, 0.0);          // (it waits for a kill's badge, which stands in its place)
+            }
         }
 
         void TakeMen(SidePieces men, int side, double delta)

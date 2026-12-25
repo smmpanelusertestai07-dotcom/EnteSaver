@@ -1252,6 +1252,53 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(word, Is.InRange(40f, tabs[1].box.xMin - tabs[0].box.xMax), "the word fits between them");
         }
 
+        /// A match point says whose it is: on the next round's band and again while the round is prepared.
+        [TestCase(4, 2, "MATCH POINT: YOU")]
+        [TestCase(1, 4, "MATCH POINT: BOT REX")]
+        public void AMatchPointSaysWhoseItIs(int mine, int theirs, string words)
+        {
+            Color Said()
+            {
+                foreach (CanvasCall c in Drawn())
+                    if (c.Op == "draw_string" && (string)c["text"] == words)
+                    {
+                        Assert.That(0.5f * (int)c["font_size"] * words.Length, Is.LessThanOrEqualTo(391f), "it fits its place");
+                        return (Color)c["modulate"];
+                    }
+                return Color.clear;
+            }
+
+            arena.BotNow = new FakeFighter { Name = "Bot Rex" };
+            arena.PhaseNow = 3;
+            arena.ScorePlayerNow = mine;
+            arena.ScoreBotNow = theirs;
+            hud.ShowBreak("VICTORY", mine, theirs, 1, 7, "NORTH", "MATCH POINT!");
+            hud.Process((float)RoundRules.BREAK_BAND_AT + 0.4f);
+            Assert.That(Texts(), Has.No.Member("MATCH POINT!"));
+            Color col = Said();
+            Assert.That(mine > theirs ? col.b > col.r : col.r > col.b, "in its side's colour: " + col);
+            arena.PhaseNow = 0;
+            arena.PrepLeftNow = 3f;
+            hud.Process(1f / 60f);
+            Assert.That(Said().a, Is.GreaterThan(0.9f), "on the prep's plate too");
+        }
+
+        [Test]
+        public void TheLastRoundIsCalledThatOnThePrepToo()
+        {
+            arena.PhaseNow = 3;
+            arena.ScorePlayerNow = arena.ScoreBotNow = 4;
+            hud.ShowBreak("DEFEAT", 4, 4, -1, 9, "NORTH", "FINAL ROUND");
+            arena.PhaseNow = 0;
+            arena.RoundNow = 9;
+            arena.PrepLeftNow = 3f;
+            hud.Process(1f / 60f);
+            Assert.That(Texts(), Has.Member("FINAL ROUND"));
+            arena.RoundNow = 1;                         // (another match)
+            arena.ScorePlayerNow = arena.ScoreBotNow = 0;
+            Assert.That(Texts(), Has.No.Member("FINAL ROUND"));
+        }
+
         [Test]
         public void ThePrepShowsItsCountdownAndTheMatchUp()
         {

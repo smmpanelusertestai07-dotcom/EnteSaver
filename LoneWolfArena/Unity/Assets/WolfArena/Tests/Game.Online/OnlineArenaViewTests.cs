@@ -813,6 +813,32 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(hud.Calls, Has.Member("OutBanner RIVAL|self"));
         }
 
+        /// The player's card of a team's round: who took him down and who finished him, each with the damage since the row before; a
+        /// mate who helps him up begins it anew.
+        [Test]
+        public void TheCardOfATeamFallHasItsTwoRows()
+        {
+            Duo();
+            ToRoundOnesFight();
+            arena.TellHurt(new MatchHurt { Cause = HurtCause.Gun, Damage = 150, From = 2 });
+            arena.TellDown(new MatchDown { Victim = 0, By = 2, Weapon = 0, Flags = DownFlags.Knocked });
+            Assert.That(arena.EliminatedBy.IsEmpty(), Is.True, "down is not out");
+            arena.TellRevived(new MatchRevived { Slot = 0, By = 1 });
+            arena.TellHurt(new MatchHurt { Cause = HurtCause.Gun, Damage = 120, From = 2 });
+            arena.TellHurt(new MatchHurt { Cause = HurtCause.Gun, Damage = 5, From = 3 });
+            arena.TellDown(new MatchDown { Victim = 0, By = 2, Weapon = 0, Flags = DownFlags.Knocked });
+            arena.TellHurt(new MatchHurt { Cause = HurtCause.Gun, Damage = 25, From = 3 });
+            arena.TellDown(new MatchDown { Victim = 0, By = 3, Weapon = 1, Flags = DownFlags.Out });
+            GDict fall = arena.EliminatedBy;
+            Assert.That(fall.Get("name"), Is.EqualTo("FOE2"));
+            Assert.That(fall.Get("gun"), Is.EqualTo("MP40"));
+            Assert.That(fall.Get("damage"), Is.EqualTo(25L), "what he did after the knock");
+            var knock = (GDict)fall.Get("knock");
+            Assert.That(knock.Get("name"), Is.EqualTo("FOE1"));
+            Assert.That(knock.Get("gun_id"), Is.EqualTo("ar"));
+            Assert.That(knock.Get("damage"), Is.EqualTo(120L), "since he stood up again");
+        }
+
         [Test]
         public void TheTeamFeedKnocksBleedsFragsTheZoneAndRevives()
         {

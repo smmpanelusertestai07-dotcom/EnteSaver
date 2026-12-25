@@ -606,6 +606,8 @@ namespace WolfArena.Game.Online
             sentGun = -1;
             lastGun = r.Gun;
             Array.Clear(takenFrom, 0, Ids);
+            Array.Clear(fallCounted, 0, Ids);
+            fallDown = null;
             eliminatedBy = new GDict();
             oppOut = oppOutByMe = oppOutHeadshot = roundEnded = roundWon = bannerShown = false;
             oppOutCause = "";
@@ -1538,6 +1540,11 @@ namespace WolfArena.Game.Online
             {
                 // team_arena.gd _apply_knock
                 victim.MarkKnocked(true);
+                if (victim.IsPlayer)
+                {
+                    fallDown = FallRow(cause, by == victim ? null : by, e.Weapon);
+                    Array.Copy(takenFrom, fallCounted, Ids);
+                }
                 if (enemy)
                 {
                     knocksOf[by.Slot]++;
@@ -1557,6 +1564,12 @@ namespace WolfArena.Game.Online
                 // team_arena.gd _apply_out (its own frag: nobody's)
                 if (by == victim)
                     by = null;
+                if (victim.IsPlayer)
+                {
+                    eliminatedBy = FallRow(cause, by, e.Weapon);
+                    if (fallDown != null)
+                        eliminatedBy["knock"] = fallDown;
+                }
                 if (enemy && by.IsPlayer)
                     Hud?.KillBanner(victim.DisplayName, e.Headshot);
                 TeamFeed(by, victim, cause, e.Headshot, "", e.Weapon);
@@ -1652,6 +1665,22 @@ namespace WolfArena.Game.Online
             };
         }
 
+        // The player's card of a team's round (eliminatedBy; "knock" is its first row): who took him down and who finished him,
+        // with what, and the damage each did since the row before. Unity's own: the Godot game showed it in the 1 vs 1 alone.
+        GDict fallDown;
+        readonly double[] fallCounted = new double[Ids];
+
+        GDict FallRow(string cause, OnlineFighterView by, byte weapon)
+        {
+            OnlineGun g = by != null && cause == "gun" ? KillGun(weapon, by) : null;
+            return new GDict
+            {
+                { "cause", cause }, { "name", by != null ? by.DisplayName : "" },
+                { "gun", cause == "frag" ? "FRAG" : (g != null ? g.Name : "") }, { "gun_id", g != null ? g.Id : "" },
+                { "damage", by != null ? GMath.Roundi(takenFrom[by.Slot] - fallCounted[by.Slot]) : 0L },
+            };
+        }
+
         /// REVIVED: team_arena.gd _apply_revive's feed line.
         public void TellRevived(in MatchRevived e)
         {
@@ -1659,6 +1688,11 @@ namespace WolfArena.Game.Online
             if (f == null)
                 return;
             f.MarkKnocked(false);
+            if (f.IsPlayer)
+            {
+                fallDown = null;
+                Array.Copy(takenFrom, fallCounted, Ids);
+            }
             OnlineFighterView by = FighterAt(e.By);
             if (by != null)
                 revivesOf[by.Slot]++;

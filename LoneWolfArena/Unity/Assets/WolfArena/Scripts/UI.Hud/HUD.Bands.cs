@@ -27,7 +27,7 @@ namespace WolfArena.UI.Hud
         readonly TextPart[] elimParts = new TextPart[2];
         readonly TextPart[] dmgParts = new TextPart[2];
         readonly Vector2[] diamond = new Vector2[5];
-        readonly Upper specName = new Upper(), mineName = new Upper(), theirName = new Upper(), elimName = new Upper();
+        readonly Upper specName = new Upper(), mineName = new Upper(), theirName = new Upper(), elimName = new Upper(), knockName = new Upper();
 
         /// A name in capitals, made again only when the name changes (GStr.ToUpper: Godot's own tables).
         internal sealed class Upper
@@ -161,7 +161,11 @@ namespace WolfArena.UI.Hud
             }
             string note = arena.PickNote ?? "";
             double top = vs.y * PREP_TOP;
-            int lines = (first != null ? 1 : 0) + (second != null ? 1 : 0) + (note != "" ? 1 : 0);
+            Color pointCol = HudDraw.YELLOW;
+            string point = names ? PointText(arena.ScorePlayer, arena.ScoreBot, out pointCol) : "";
+            if (names && lastSubRound == arena.RoundIndex && lastSub == "FINAL ROUND")
+                (point, pointCol) = (lastSub, HudDraw.YELLOW);
+            int lines = (first != null ? 1 : 0) + (second != null ? 1 : 0) + (note != "" ? 1 : 0) + (point != "" ? 1 : 0);
             if (lines == 0)
                 return top;
             double wide = first != null ? HudDraw.PartsWidth(ci, first, fs) : 0.0;
@@ -174,6 +178,8 @@ namespace WolfArena.UI.Hud
             }
             int nfs = FitFs(ci, note, (int)(0.028 * u), room);
             wide = Math.Max(wide, HudDraw.TextWidth(ci, note, nfs, "bold"));
+            int pfs = FitFs(ci, point, (int)(0.034 * u), Math.Min(room, POINT_W * u));
+            wide = Math.Max(wide, HudDraw.TextWidth(ci, point, pfs, "bold"));
             double h = (PREP_LINE * lines + 0.013) * u;
             WordPlate(ci, vs.x * 0.5, wide * 0.5 + 0.014 * u, top, h, 0.025 * u, PLATE);
             Vector2 at = P(vs.x * 0.5, top + (PREP_LINE * 0.5 + 0.0065) * u);
@@ -181,6 +187,8 @@ namespace WolfArena.UI.Hud
                 HudDraw.TextParts(ci, first, at, fs, 1, 2, "bold");
             if (second != null)
                 HudDraw.TextParts(ci, second, at + P(0.0, PREP_LINE * u), fs, 1, 2, "bold");
+            if (point != "")
+                HudDraw.Text(ci, point, at + P(0.0, PREP_LINE * u * (lines - (note != "" ? 2 : 1))), pfs, pointCol, 1, 2, "bold");
             if (note != "")
                 HudDraw.Text(ci, note, at + P(0.0, PREP_LINE * u * (lines - 1)), nfs, new Color(1.0f, 0.86f, 0.35f), 1, 2, "bold");
             return top + h;
@@ -314,11 +322,16 @@ namespace WolfArena.UI.Hud
         /// / "... YOUR OWN FRAG".
         void DrawEliminatedBy(ICanvas2D ci, Vector2 vs, double u)
         {
-            if (HasTeam || arena == null || player == null || player.Alive || arena.Phase < 2)
+            if (arena == null || player == null || player.Alive || arena.Phase < (HasTeam ? 1 : 2))
                 return;
             GDict e = arena.EliminatedBy;
             if (e == null || e.IsEmpty())
                 return;
+            if (HasTeam)
+            {
+                DrawFallCard(ci, vs, u, e);
+                return;
+            }
             string cause = GV.Str(e.Get("cause", ""));
             string byName = elimName.Of(GV.Str(e.Get("name", "")));
             string what;
@@ -365,6 +378,71 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// A row of the team's card, and what it leaves free over and under the rows (of u).
+        const double FALL_ROW = 0.046, FALL_PAD = 0.0095;
+        /// Its plate, darker than most: a red word is read on it before a pale floor.
+        const double FALL_PLATE = 0.97;
+
+        /// DUO / SQUAD: the player is out of the round: until the next one a small card at the bottom left tells how it came: who
+        /// knocked him down and who finished him, each with the gun and the damage. One row where he went at once.
+        void DrawFallCard(ICanvas2D ci, Vector2 vs, double u, GDict e)
+        {
+            var knock = e.Get("knock") as GDict;
+            Rect r = FallCardRect(ci, vs, u, knock != null);
+            ci.DrawRect(r, A(PLATE_INK, FALL_PLATE));
+            ci.DrawRect(Rc(r.x, r.y, 0.0083 * u, r.height), UiKit.DANGER);
+            double y = r.y + (FALL_PAD + FALL_ROW * 0.5) * u;
+            if (knock != null)
+            {
+                DrawFallRow(ci, r, y, u, "KNOCKED", UiKit.GOLD, knock, knockName);
+                y += FALL_ROW * u;
+            }
+            DrawFallRow(ci, r, y, u, GV.Str(e.Get("cause", "")) == "bleed" ? "BLED OUT" : "FINISHED", UiKit.BAD, e, elimName);
+        }
+
+        /// Where that card stands: at the foot of the ELIMINATED BY card's place.
+        public Rect FallCardRect(ICanvas2D ci, Vector2 vs, double u, bool two)
+        {
+            Rect r = DeathCardRect(ci, vs, u);
+            double h = (FALL_PAD * 2.0 + FALL_ROW * (two ? 2.0 : 1.0)) * u;
+            return Rc(r.x, r.yMax - h, r.width, h);
+        }
+
+        void DrawFallRow(ICanvas2D ci, Rect r, double y, double u, string how, Color col, GDict e, Upper name)
+        {
+            double k = GMath.Clampf(r.width / (0.56 * u), 0.6, 1.0);
+            double x = r.x + 0.024 * u * k;
+            int fs = (int)(0.026 * u * k), nfs = (int)(0.028 * u * k);
+            HudDraw.Text(ci, how, P(x, y), fs, col, 0, 2, "bold");
+            x += 0.138 * u * k;
+            string cause = GV.Str(e.Get("cause", ""));
+            bool shot = cause == "gun" || cause == "frag";
+            string who = shot ? name.Of(GV.Str(e.Get("name", ""))) : FallCause(cause);
+            double room = (shot ? 0.17 : 0.36) * u * k;
+            HudDraw.Text(ci, who, P(x, y), FitFs(ci, who, nfs, room), Color.white, 0, 2, "bold");
+            if (!shot)
+                return;
+            x += room + 0.045 * u * k;
+            Texture2D t = cause == "frag" ? HudDraw.Tex("item_grenade") : HudDraw.WeaponTex(HudKit.Def(GV.Str(e.Get("gun_id", ""))));
+            HudDraw.Icon(ci, t, P(x, y), P(0.08 * u * k, 0.036 * u * k), new Color(1f, 1f, 1f, 0.92f));
+            int damage = (int)GV.Int(e.Get("damage", 0L));
+            if (damage > 0)
+                HudDraw.Text(ci, Num(damage), P(r.xMax - 0.02 * u * k, y), nfs, HudDraw.YELLOW, 2, 2, "number");
+        }
+
+        /// What took him down where nobody shot him.
+        static string FallCause(string cause)
+        {
+            switch (cause)
+            {
+                case "zone": return "THE FLOOD";
+                case "fall": return "A FALL";
+                case "self": return "YOUR OWN FRAG";
+                case "bleed": return "NO HELP IN TIME";
+                default: return "";
+            }
+        }
+
         /// The ELIMINATED BY card's rectangle: bottom left, at most 0.56u wide and ending at least 0.01u before the HP
         /// block's first armour icon (the block may show the watched fighter's HP).
         public Rect DeathCardRect(ICanvas2D ci, Vector2 vs, double u)
@@ -408,6 +486,50 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// Whose match point the next round is, in words: "" for none, or where the arena's own word says it (FINAL ROUND, a point
+        /// for both).
+        string PointText(int ours, int theirs, out Color col)
+        {
+            ScorePlate.Point p = arena != null && !arena.Practice ? ScorePlate.MatchPoint(ours, theirs, arena.RoundsToWin) : ScorePlate.Point.None;
+            col = p == ScorePlate.Point.Ours ? BLUE_TEXT : ORANGE_TEXT;
+            if (p == ScorePlate.Point.Ours)
+                return HasTeam ? "MATCH POINT: YOUR TEAM" : "MATCH POINT: YOU";
+            if (p != ScorePlate.Point.Theirs)
+                return "";
+            if (HasTeam)
+                return "MATCH POINT: THE OTHER TEAM";
+            string name = TheirName();
+            if (!ReferenceEquals(name, pointName))
+            {
+                pointName = name;
+                pointTheirs = "MATCH POINT: " + GStr.ToUpper(name);
+            }
+            return pointTheirs;
+        }
+
+        string pointName, pointTheirs = "";
+        const double POINT_FS = 44.0 / 960.0, POINT_W = 520.0 / 960.0;
+
+        /// DUO / SQUAD: one man of a side is left, on a plate under the score strip (under the zone's warning while that stands):
+        /// ALONE: 1 AGAINST n for ours, ONE LEFT for theirs.
+        void DrawLastMan(ICanvas2D ci, Vector2 vs, double u)
+        {
+            if (lastT <= 0.0 || !HasTeam || arena == null || arena.Phase != 1 || killBanner.T > 0.0 || panels.PickOpen)
+                return;
+            double a = GMath.Clampf((ScorePlate.LAST_MAN_S - lastT) / 0.1, 0.0, 1.0) * GMath.Clampf(lastT / 0.25, 0.0, 1.0);
+            bool alone = lastSaid == LastMan.Say.Alone;
+            lastParts[0] = new TextPart(alone ? ScorePlate.ALONE : "", UiKit.TEXT);
+            lastParts[1] = alone ? new TextPart(ScorePlate.AgainstText(theirMen.Standing), UiKit.BAD) : new TextPart(ScorePlate.ONE_LEFT, ORANGE_TEXT);
+            int fs = (int)(0.042 * u);
+            double wide = HudDraw.PartsWidth(ci, lastParts, fs), h = 0.056 * u;
+            double top = 0.105 * vs.y + (ZoneWords(out _) != "" ? 0.06 * u : 0.0);
+            WordPlate(ci, vs.x * 0.5, wide * 0.5 + 0.01 * u, top, h, 0.05 * u, PLATE * a);
+            HudDraw.TextParts(ci, lastParts, P(vs.x * 0.5, top + h * 0.5), fs, 1, 2, "bold", a);
+            Said(Rc(vs.x * 0.5 - wide * 0.5, top, wide, h));
+        }
+
+        readonly TextPart[] lastParts = new TextPart[2];
+
         /// "ROUND n / AREA: name" (or the sub-line: MATCH POINT! / FINAL ROUND) on a dark band between two lines in the
         /// sides' colours, `age` s after it came and `left` s before it goes (it slides in and fades out).
         void DrawRoundBand(ICanvas2D ci, Vector2 vs, double u, int roundN, string area, string sub, double age, double left)
@@ -427,7 +549,14 @@ namespace WolfArena.UI.Hud
             roundParts[0] = new TextPart("ROUND ", Color.white);
             roundParts[1] = new TextPart(Num(roundN), HudDraw.YELLOW);
             HudDraw.TextParts(ci, roundParts, tc, (int)(0.078 * u), 1, 3, "bold", a);
-            if (!string.IsNullOrEmpty(sub))
+            Color pointCol = HudDraw.YELLOW;
+            string point = !string.IsNullOrEmpty(sub) && arena != null
+                ? PointText(breakState.On ? breakState.Mine : arena.ScorePlayer, breakState.On ? breakState.Theirs : arena.ScoreBot, out pointCol) : "";
+            if (point != "")
+            {
+                HudDraw.Text(ci, point, P(xm, y0 + h * 0.79), FitFs(ci, point, (int)(POINT_FS * u), POINT_W * u), A(pointCol, a), 1, 2, "bold");
+            }
+            else if (!string.IsNullOrEmpty(sub))
             {
                 HudDraw.Text(ci, sub, P(xm, y0 + h * 0.8), (int)(0.032 * u), A(HudDraw.YELLOW, a), 1, 2, "bold");
             }

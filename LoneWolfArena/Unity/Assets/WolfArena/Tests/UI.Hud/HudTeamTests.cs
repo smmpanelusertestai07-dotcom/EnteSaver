@@ -6,8 +6,8 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Save;
-using LineupRules = WolfArena.Core.Rules.LineupRules;
 
 namespace WolfArena.UI.Hud.Tests
 {
@@ -229,6 +229,89 @@ namespace WolfArena.UI.Hud.Tests
             arena.StageNow = stage;
             arena.ZoneNextNow = left;
             Assert.That(string.Concat(Texts(hud.DrawOn)), Does.Contain(line));
+        }
+
+        // ------------------------------------------------------------------ the last man of a side
+
+        [Test]
+        public void TheLastManIsToldOnceUnderTheStripAndWaitsForAKillsBadge()
+        {
+            bool Told(string word) => Texts(hud.DrawOn).Contains(word);
+
+            Frame();                                    // (P1 is down, P2 out, P3 left)
+            Frame(0.1f);                                // (the line comes in softly)
+            Assert.That(Told("ALONE: ") && Told("1 AGAINST 4"));
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.DrawOn(canvas);
+            foreach (CanvasCall c in canvas.Calls)
+                if (c.Op == "draw_string" && (string)c["text"] == "1 AGAINST 4")
+                    Assert.That(((Vector2)c["pos"]).y, Is.GreaterThan(HUD.ScoreStrip(hud.Size, 720.0).yMax + 4f).And.LessThan(130f), "under the strip");
+            for (int i = 0; i < 100; i++)
+                Frame();
+            Assert.That(Told("ALONE: "), Is.False, "for " + ScorePlate.LAST_MAN_S + " s");
+            arena.RoundNow = 2;
+            hud.KillBanner("P4", false);
+            Frame();
+            Assert.That(Told("ALONE: "), Is.False, "the badge stands in its place");
+            for (int i = 0; i < 150 && hud.BannerKind() != ""; i++)
+                Frame();
+            Frame(0.1f);
+            Assert.That(Told("ALONE: "), "after it");
+            slots[1].KnockedNow = false;
+            Frame();
+            Assert.That(Told("ALONE: "), Is.False, "helped up: two stand");
+            slots[4].AliveNow = slots[5].AliveNow = slots[6].AliveNow = false;
+            Frame();
+            Frame(0.1f);
+            Assert.That(Told("ONE LEFT"), "their last man");
+            arena.PhaseNow = 3;
+            Frame();
+            Assert.That(Told("ONE LEFT"), Is.False, "over");
+        }
+
+        // ------------------------------------------------------------------ how I fell
+
+        static GDict Fall(string cause, string name, string gun, string id, long damage) =>
+            new GDict { ["cause"] = cause, ["name"] = name, ["gun"] = gun, ["gun_id"] = id, ["damage"] = damage };
+
+        [Test]
+        public void OutOfATeamsRoundACardTellsWhoTookMeDownAndWhoFinishedMe()
+        {
+            GDict fall = Fall("gun", "P4", "MP40", "smg", 25L);
+            fall["knock"] = Fall("gun", "P5", "M4A1", "ar", 125L);
+            arena.EliminatedByNow = fall;
+            Assert.That(Texts(hud.DrawOn), Has.No.Member("FINISHED"), "he is up");
+            slots[0].AliveNow = player.AliveNow = false;
+            List<string> texts = Texts(hud.DrawOn);
+            Assert.That(texts, Is.SupersetOf(new[] { "KNOCKED", "P5", "125", "FINISHED", "P4", "25" }));
+            Assert.That(texts.IndexOf("KNOCKED"), Is.LessThan(texts.IndexOf("FINISHED")), "in this order");
+            arena.PhaseNow = 3;
+            Assert.That(Texts(hud.DrawOn), Has.Member("FINISHED"), "until the next round");
+            arena.PhaseNow = 0;
+            Assert.That(Texts(hud.DrawOn), Has.No.Member("FINISHED"));
+            arena.PhaseNow = 1;
+            arena.EliminatedByNow = Fall("zone", "", "", "", 0L);
+            texts = Texts(hud.DrawOn);
+            Assert.That(texts, Has.Member("THE FLOOD").And.No.Member("KNOCKED"), "one row where he went at once");
+            fall = Fall("bleed", "", "", "", 0L);
+            fall["knock"] = Fall("frag", "P5", "FRAG", "", 110L);
+            arena.EliminatedByNow = fall;
+            Assert.That(Texts(hud.DrawOn), Is.SupersetOf(new[] { "KNOCKED", "P5", "BLED OUT", "NO HELP IN TIME" }));
+        }
+
+        [TestCase(1280f)]
+        [TestCase(1600f)]
+        public void TheCardStandsClearOfTheListAndOfNext(float w)
+        {
+            hud.Size = new Vector2(w, 720f);
+            slots[0].AliveNow = player.AliveNow = false;
+            arena.SpectatedNow = slots[1];
+            Frame();
+            Rect card = hud.FallCardRect(new RecordingCanvas(new HalfEm()), hud.Size, 720.0, true);
+            Assert.That(card.xMin >= 0f && card.yMax <= 720f && card.height > 60f && card.width > 240f, card.ToString());
+            Assert.That(card.Overlaps(hud.Team.PanelRect()), Is.False, "the team's list");
+            hud.Team.SpectateRects(out Rect plate, out Rect next);
+            Assert.That(card.Overlaps(plate) || card.Overlaps(next), Is.False, "SPECTATING and NEXT");
         }
 
         // ------------------------------------------------------------------ who beat me (the 1 vs 1 has a card for it: HudInfoTests)

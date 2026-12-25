@@ -183,6 +183,8 @@ namespace WolfArena.UI.Hud
         CenterText center = new CenterText { Text = "", Sub = "", Dur = 1.0, Col = Color.white, Size = 96, TextUpper = "", SubUpper = "" };
         RoundBand roundBanner = new RoundBand { Round = 1, Area = "", Sub = "" };
         BreakState breakState;
+        string lastSub = "";                           // the line under the next round's number, and that round
+        int lastSubRound = -1;
         double roundClock = -1.0;                      // the fight's clock as last seen (below 0: none this round)
         ResultState result;
         KillBadge killBanner = new KillBadge { Name = "", Cause = "", Word = "", NameUpper = "" };
@@ -592,6 +594,8 @@ namespace WolfArena.UI.Hud
                 On = true, Age = 0.0, Title = title ?? "", Mine = mine, Theirs = theirs, Won = won, Round = nextRound,
                 Area = area ?? "", Sub = sub ?? "",
             };
+            lastSub = sub ?? "";
+            lastSubRound = nextRound;
             roundBanner.T = 0.0;
         }
 

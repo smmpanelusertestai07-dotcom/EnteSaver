@@ -56,7 +56,7 @@ namespace WolfArena.Game
         IReadOnlyDictionary<string, int> PickCooldowns();   // gun id -> rounds left (RoundRules.cooldowns)
         string PreselectedPick();
         string LegalPick(string id);
-        GDict EliminatedBy { get; }                  // {} or {"cause", "name", "gun", "gun_id", "damage"}
+        GDict EliminatedBy { get; }                  // {} or {"cause", "name", "gun", "gun_id", "damage"}; in a team's round also "knock", the same of who took him down
         string WatchedPlayerId(IFighterView f);
         IReadOnlyList<IFighterView> Fighters { get; }
         IFighterView Player { get; }

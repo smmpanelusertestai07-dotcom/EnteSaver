@@ -175,6 +175,7 @@ namespace WolfArena.UI.Hud
             saidN = 0;
             saying = true;
             DrawZoneBanner(ci, v, u);
+            DrawLastMan(ci, v, u);
             DrawPrep(ci, v, u);
             DrawBreak(ci, v, u);
             DrawMatchResult(ci, v, u);

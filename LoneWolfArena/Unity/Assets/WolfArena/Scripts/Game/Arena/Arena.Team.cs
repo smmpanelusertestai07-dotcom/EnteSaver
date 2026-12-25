@@ -455,6 +455,7 @@ namespace WolfArena.Game
                 return false;
             ResetZone();
             downCause.Clear();
+            ForgetFalls();
             teamSettleT = -1.0;
             Phase = ArenaPhase.Prep;
             PrepLeft = TeamRules.TEAM_PREP_S;

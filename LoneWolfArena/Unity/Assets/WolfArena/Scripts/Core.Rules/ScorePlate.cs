@@ -77,12 +77,16 @@ namespace WolfArena.Core.Rules
 
         public int Count { get; private set; }
 
+        /// How many of them stand.
+        public int Standing { get; private set; }
+
         /// The side has `up` standing, `down` knocked and `all` fighters, `delta` s after the last look at it.
         public void Take(int up, int down, int all, double delta)
         {
             all = all < 0 ? 0 : all > MOST ? MOST : all;
             bool same = all == Count;              // (another room's side is not one that fell)
             Count = all;
+            Standing = up < all ? up : all;
             for (int i = 0; i < all; i++)
             {
                 int state = i < up ? UP : i < up + down ? DOWN : OUT;
@@ -97,7 +101,7 @@ namespace WolfArena.Core.Rules
 
         public void Clear()
         {
-            Count = 0;
+            Count = Standing = 0;
             for (int i = 0; i < MOST; i++)
                 lit[i] = 0.0;
         }
