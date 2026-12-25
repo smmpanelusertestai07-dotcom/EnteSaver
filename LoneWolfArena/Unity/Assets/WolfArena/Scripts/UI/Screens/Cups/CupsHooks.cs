@@ -3,6 +3,7 @@
 // after a cup's match (Back). What the page needs from the game goes through ICupsLink: GameCupsLink is the game's, tests give
 // their own.
 using System;
+using System.Collections.Generic;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Server;
@@ -131,6 +132,31 @@ namespace WolfArena.UI
             if (cid.Length == 0 || !Shown())
                 return;
             lobby.schedule.Execute(() => Reopen(lobby, page));
+        }
+
+        /// <summary>DELETE MY DATA: out of every cup that has not begun, while the key that signs it is still here (an entry comes back
+        /// with it). Calls `done` once the server has answered; at once when there is no cup to leave.</summary>
+        public static void LeaveAll(Action done)
+        {
+            ICupsLink link = LinkNow();
+            if (!link.On)
+            {
+                done();
+                return;
+            }
+            link.List(said =>
+            {
+                List<CupCard> mine = said.Ok ? said.List.FindAll(CupsRules.CanLeave) : new List<CupCard>();
+                int left = mine.Count;
+                if (left == 0)
+                    done();
+                for (int i = 0; i < mine.Count; i++)
+                    link.Step(mine[i].Cid, CupsRules.LEAVE, 0, _ =>
+                    {
+                        if (--left == 0)
+                            done();
+                    });
+            });
         }
 
         const long NOTICE_MS = 100;

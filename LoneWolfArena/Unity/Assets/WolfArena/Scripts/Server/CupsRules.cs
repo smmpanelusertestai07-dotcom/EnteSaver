@@ -288,7 +288,9 @@ namespace WolfArena.Server
         }
 
         /// LEAVE stands beside it until the cup begins.
-        public static bool CanLeave(CupView v) => v.Card.Mine && (v.Card.Phase == SIGN || v.Card.Phase == CHECK || v.Card.Phase == SET);
+        public static bool CanLeave(CupView v) => CanLeave(v.Card);
+
+        public static bool CanLeave(CupCard c) => c.Mine && (c.Phase == SIGN || c.Phase == CHECK || c.Phase == SET);
 
         // ------------------------------------------------------------------ this player's state
 
