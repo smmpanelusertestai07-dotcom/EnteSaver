@@ -98,6 +98,11 @@ namespace WolfArena.App
         float scaleWas;
         readonly List<Renderer> hidden = new List<Renderer>();
 
+        // The step that runs and fires.
+        List<Vector3> way;                          // round the hall (the arena's space)
+        int corner, act;                            // where he runs to, what he does next
+        Vector2 push;                               // the way he is pushed (as a stick would)
+
         Canvas sign;                                // the line on the screen while it runs
         Text signText;
         SpeedTestPage page;
@@ -142,7 +147,7 @@ namespace WolfArena.App
             arena = null;
             rows = new SpeedRow[SpeedTestRules.STEPS.Count];
             Hold();
-            Log("begins: " + Number(rows.Length) + " steps, about a minute");
+            Log("begins: " + Number(rows.Length) + " steps, " + Number((int)Math.Ceiling(WARM_S + SpeedTestRules.Whole())) + " seconds");
             Services.Get<ISceneFlow>().GotoArena();
         }
 
@@ -177,6 +182,7 @@ namespace WolfArena.App
         void PutBack()
         {
             Switch(SpeedOff.Nothing);
+            Stand();
             if (sign != null)
                 sign.enabled = false;
             if (!held)
@@ -215,6 +221,13 @@ namespace WolfArena.App
                         Done();
                     break;
             }
+        }
+
+        // The HUD gives the player its stick's direction in its own Update, none here: what the step wants of him counts after it.
+        void LateUpdate()
+        {
+            if (state == State.Steps && way != null && arena != null && arena.Player != null)
+                arena.Player.MoveDir = push;
         }
 
         void Opening(double delta)
@@ -277,11 +290,15 @@ namespace WolfArena.App
             else if (t >= SpeedTestRules.SETTLE_S)
             {
                 counting = true;
-                meter.Begin(GC.CollectionCount(0));
+                meter.Begin(GC.CollectionCount(0), PhoneFacts.Limit(Application.targetFrameRate, PhoneFacts.ScreenHz()));
             }
-            if (t < SpeedTestRules.SETTLE_S + SpeedTestRules.MEASURE_S)
+            SpeedStep now = SpeedTestRules.STEPS[step];
+            if (t < SpeedTestRules.SETTLE_S + now.Seconds)
             {
-                Look(t);
+                if (now.Run)
+                    Run(delta);
+                else
+                    Look(t);
                 return;
             }
             rows[step] = meter.Row(SpeedTestRules.STEPS[step].Name, GC.CollectionCount(0));
@@ -297,6 +314,65 @@ namespace WolfArena.App
             arena.Player.AimPitch = 0.0;
         }
 
+        // The step that runs and fires: he runs on to the way's next corner and looks where he runs, and does what is due. The same in
+        // every run of the test (nobody's health goes down, his magazine is full). Allocates nothing.
+        void Run(double delta)
+        {
+            Player p = arena.Player;
+            Vector3 to = ToCorner(p);
+            if (to.magnitude < SpeedTestRules.RUN_NEAR && way.Count > 0)
+            {
+                corner = (corner + 1) % way.Count;
+                to = ToCorner(p);
+            }
+            if (to.sqrMagnitude > 0.0001f)
+            {
+                to.Normalize();
+                p.AimYaw += SpeedTestRules.Turn(Math.Atan2(-to.x, to.z) - p.AimYaw, delta);
+                float sin = (float)Math.Sin(p.AimYaw), cos = (float)Math.Cos(p.AimYaw);
+                push = new Vector2(to.x * cos + to.z * sin, to.z * cos - to.x * sin);     // (right and ahead of where he looks)
+            }
+            p.AimPitch = 0.0;
+            while (act < SpeedTestRules.ACTS.Count && t - SpeedTestRules.SETTLE_S >= SpeedTestRules.ACTS[act].At)
+                Act(p, SpeedTestRules.ACTS[act++].Act);
+        }
+
+        Vector3 ToCorner(Player p)
+        {
+            if (way == null || way.Count == 0)
+                return Vector3.zero;
+            Vector3 to = way[corner] - p.transform.localPosition;
+            to.y = 0f;
+            return to;
+        }
+
+        static void Act(Player p, SpeedAct what)
+        {
+            switch (what)
+            {
+                case SpeedAct.Fire: p.SetFiring(true); break;
+                case SpeedAct.Stop: p.SetFiring(false); break;
+                case SpeedAct.Reload: p.DoReload(); break;
+                case SpeedAct.SideGun: p.SelectWeapon(Weapons.SIDE); break;
+                case SpeedAct.Gun: p.SelectWeapon(Weapons.GUN); break;
+                case SpeedAct.TakeGrenade: p.UseGrenade(); p.SetFiring(true); break;
+                case SpeedAct.Throw: p.SetFiring(false); break;
+                case SpeedAct.Wall: p.QuickWall(); break;
+            }
+        }
+
+        // He stands still again.
+        void Stand()
+        {
+            if (way == null)
+                return;
+            way = null;
+            if (arena == null || arena.Player == null)
+                return;
+            arena.Player.MoveDir = Vector2.zero;
+            arena.Player.SetFiring(false);
+        }
+
         void BeginStep(int i)
         {
             step = i;
@@ -308,7 +384,15 @@ namespace WolfArena.App
             game.Settings["graphics"] = (long)s.Level;       // (in memory: the class comment)
             arena.ApplyGraphics();
             Switch(s.Off);
-            Look(0.0);
+            Stand();
+            if (s.Run)
+            {
+                way = arena.SpeedTestWay(SpeedTestRules.RUN_PLACES, SpeedTestRules.RUN_REACH);
+                corner = act = 0;
+                push = Vector2.zero;
+            }
+            else
+                Look(0.0);
             Sign("SPEED TEST  " + Number(i + 1) + " / " + Number(rows.Length) + "   " + s.Name);
         }
 

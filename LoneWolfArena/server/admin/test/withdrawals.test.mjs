@@ -61,6 +61,7 @@ describe('the list', () => {
       state: 'requested', created: T0 + i * MIN, done_at: 0, note: '', by: '', bought_inr: ['0.00', '50.00', '10.00'][i],
       claimed_at: 0, claimed_by: '', until: 0, result: '', auto_return: 0, bounced_at: 0, bounced_by: '',
       gifts_in: 0, gifts_from: 0, won: 0, won_free: 0, marks: [], loser: null, gifts_losers: 0, no_shows: 0,
+      ban: null, ban_before: false,
     })));
     assert.equal(r.body.next, null);
     assert.deepEqual(r.body.counts, { requested: { n: 3, coins: 300 }, paid: { n: 0, coins: 0 }, rejected: { n: 0, coins: 0 } });
@@ -70,6 +71,38 @@ describe('the list', () => {
     assert.deepEqual((await b.get('withdrawals', { state: 'paid' })).body.list.map((x) => x.wid), [made[0].wid]);
     assert.deepEqual((await b.get('withdrawals', { state: 'rejected' })).body.list, []);
     assert.deepEqual((await b.get('withdrawals', { state: 'done' })).body, { ok: false, err: 'bad', field: 'state', msg: 'No such state.' });
+  });
+
+  test('a ban of its player is shown: the one that holds longest, or that there was one for fair play; it holds nothing back', async () => {
+    const env = freshEnv();
+    const s = Math.floor(T0 / 1000);
+    const all = [];
+    for (const t of ['FREE', 'AIM', 'BOTH', 'ENDED', 'LIFTED', 'NAME']) all.push(await requester(env, t));
+    const [free, aim, both, ended, lifted, name] = all;
+    let n = 0;
+    const auto = (x, reason, until, off = 0) => q(env, `INSERT INTO match_actions (report, account, at, reason, level, until, lifted) VALUES (?, ?, ?, ?, 1, ?, ?)`, `r:${++n}`, x.p.id, T0, reason, until, off);
+    const own = (x, reason, until, off = 0) => q(env, "INSERT INTO player_bans (account, at, until, reason, admin, op, lifted) VALUES (?, ?, ?, ?, 'owner', ?, ?)", x.p.id, T0, until, reason, `op-${++n}`, off);
+    auto(aim, 'AIM', s + 86400);
+    auto(both, 'FLOOD', s + 7 * 86400);
+    own(both, 'cheat', 0);
+    auto(ended, 'AIM', s - 5);
+    auto(lifted, 'AIM', 0, 1);
+    own(lifted, 'cheat', 0, 1);
+    own(name, 'name', s - 5);
+    const b = await loggedIn(env);
+    const { list } = (await b.get('withdrawals')).body;
+    const of = (x) => { const w = list.find((l) => l.wid === x.wid); return [w.ban, w.ban_before]; };
+    assert.deepEqual(all.map(of), [
+      [null, false], [{ until: s + 86400, reason: 'AIM' }, true], [{ until: 0, reason: 'cheat' }, true], [null, true], [null, false], [null, false],
+    ]);
+    const page = await openPage(env, b, '#/withdrawals');
+    const card = (x) => [...page.doc.querySelectorAll('.wd')].find((el) => [...el.querySelectorAll('a')].some((a) => a.getAttribute('href') === `#/user/${x.p.id}`));
+    assert.match(page.text(card(both)), /BANNED CHEATING OR HACKS, for good/);
+    assert.match(page.text(card(aim)), /BANNED AIM, until /);
+    assert.ok([...card(both).querySelectorAll('a')].some((a) => a.getAttribute('href') === `#/report/${both.p.id}`), 'on to his reports and bans');
+    assert.match(page.text(card(ended)), /CHECK Had a ban for fair play before/);
+    for (const x of [free, lifted, name]) assert.doesNotMatch(page.text(card(x)), /BANNED|fair play/);
+    assert.equal((await answer(b, both.wid, 'paid', 'UTR 9')).status, 200, 'it informs only');
   });
 
   test('50 a page; the cursor goes on exactly where a page ended', async () => {

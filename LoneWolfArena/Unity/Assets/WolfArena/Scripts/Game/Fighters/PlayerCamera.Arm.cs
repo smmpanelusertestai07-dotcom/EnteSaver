@@ -13,11 +13,12 @@
 //  - WHAT STANDS BESIDE THE LINE does not pull it either, as long as the lens itself is free (LENS_CLEAR: the corners of the
 //    near plane, and a little more). Pulled in once, it goes out only when the line is free by that much: a man who fires
 //    beside a crate has an edge that trembles in and out of the line with each shot.
-// One's own man, the nearer the camera: whole, then a chalk drawing one looks through (CHALK_FROM), and not at all only with
-// the camera in his head (HEAD_CLEAR): UpdateFade says which, CharacterModel.Chalk.cs draws it.
+// One's own man, the nearer the camera: whole, then with ever more pixels of what is near left out (Thinning); not at all only in
+// the scope and behind a 2x sight: UpdateFade says how much, CharacterModel.Thin.cs draws it.
 // Casts: in a picture at most four more than the arm's own sweep (a walk on open ground: two). Nothing is allocated. Tests: Tests/Game/Fighters/CameraAtWallsTests.cs walks the places where the man used to be gone.
 using System;
 using UnityEngine;
+using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Game
 {
@@ -50,9 +51,6 @@ namespace WolfArena.Game
         /// <summary>How far ahead (s) the arm looks for a wall that comes between.</summary>
         public const float COMES_S = 0.1f;
 
-        /// <summary>One's own man is a chalk drawing with the camera nearer to his head than CHALK_FROM (m), whole again from CHALK_TO.</summary>
-        public const float CHALK_FROM = 1.3f, CHALK_TO = 1.4f;
-
         const float SHOULDER_IN = 0.9f;
         const float FREE_BY = 1e-3f;               // (m) nearer to the whole length than this: nothing is in the way
         // a frame this long (s), a step this wide (m), a turn this far (rad, 45 degrees) in one picture: another view altogether,
@@ -68,22 +66,22 @@ namespace WolfArena.Game
         Vector3 rigSpeed;                          // the run (m/s) and the turn (rad/s) now
         double yawSpeed, pitchSpeed;
         float pulled;                              // how much shorter than the spring the picture's arm is (m)
+        float hungFree;                            // how long the spring was in the picture before (m)
         float inSpeed, outSpeed;                   // its way in and out (m/s)
+        float nearer;                              // how much shorter it is for his stance (m)
         float letPass;                             // for how long something has been let pass (STAYS_S and more: it counts)
         bool atWall;                               // something holds the arm in: out only when the line is free by LENS_CLEAR
         bool sweptFree = true;                     // the arm's last sweep met nothing
         float sweptBall, sweptLine;                // how far its sphere and its ray came (m)
         float frameS;                              // the frame Follow draws (s)
-        bool chalkClose;
+        bool cutNow;                               // the picture is another view altogether (Moved): nothing eases into it
+        Thinning own;
 
         /// <summary>How far behind the pivot the camera hangs in the picture (m).</summary>
         public float DrawnLength { get; private set; } = CAM_DIST;
 
-        /// <summary>One's own man is a chalk drawing now: the camera is close to him, or he stands on the crosshair's line.</summary>
-        public bool OwnChalk { get; private set; }
-
-        /// <summary>How near the camera is to him, 0 (CHALK_FROM and further) to 1 (HEAD_CLEAR): the nearer, the fainter he is.</summary>
-        public float OwnNear { get; private set; }
+        /// <summary>What is left out of one's own man in the picture: the camera is close to him, or he stands on the crosshair's line.</summary>
+        public ref readonly Thinning Own => ref own;
 
         /// <summary>
         /// Whether a wall cuts the step to the shoulder short of SHOULDER_IN of its way (or it is not back out yet): only then
@@ -110,8 +108,23 @@ namespace WolfArena.Game
                 if (line < free)
                     ball = Mathf.Min(ball, line + ROOM_MARGIN);
             }
-            bool cut = !Moved(frameS);
-            float drawn = Mathf.Max(free - pulled, 0f), stop = free;
+            bool cut = cutNow = !Moved(frameS);
+            // the spring itself gets shorter (he lies down, he aims): a lens that a wall holds stays where it is
+            if (!cut)
+                pulled = Mathf.Max(pulled - Mathf.Max(hungFree - free, 0f), 0f);
+            hungFree = free;
+            if (Sighted)
+            {
+                // through a 2x sight: at the gun with the first picture (after it the arm swings out as from a wall), nearer where a
+                // wall is at his shoulder
+                DrawnLength = Mathf.Clamp(Mathf.Min(ball, line), 0f, SCOPE_DIST);
+                pulled = free - DrawnLength;
+                inSpeed = outSpeed = letPass = 0f;
+                atWall = false;
+                Camera.transform.position = springOrigin + springBack * DrawnLength;
+                return;
+            }
+            float drawn = Drawn(free), stop = free;
             bool comes = false;
             if (line < free - FREE_BY)
             {
@@ -135,23 +148,18 @@ namespace WolfArena.Game
                     comes = Comes(drawn, free, ball >= free - FREE_BY, ref stop);
             }
             Ease(free - stop, cut, comes ? COMES_S : ARM_IN_S, comes ? 0f : ARM_IN_SPEED);
-            DrawnLength = Mathf.Max(free - pulled, 0f);
+            DrawnLength = Drawn(free);
             Camera.transform.position = springOrigin + springBack * DrawnLength;
         }
 
-        // the watcher's and the fallen's view (PlayerCamera.Out.cs) hangs where its sweep says; the next picture starts from there
-        void HangAsSwept()
+        // the picture's arm where the aim's is `free` m long: short by what holds it in, or by his stance where that is more
+        float Drawn(float free) => Mathf.Max(free - Mathf.Max(pulled, nearer), 0f);
+
+        // `delta` seconds on, for a man in `stance` (aiming down a sight he is seen as standing)
+        void Nearer(Stance stance, float delta)
         {
-            pulled = Mathf.Max(springLength - hitLength, 0f);
-            DrawnLength = hitLength;
-            ShoulderIn = false;
-            inSpeed = outSpeed = letPass = 0f;
-            rigSpeed = Vector3.zero;
-            yawSpeed = pitchSpeed = 0.0;
-            hungRig = rigPosition;
-            hungYaw = armYaw;
-            hungPitch = armPitch;
-            hung = true;
+            float want = stance == Stance.Crouch ? CROUCH_NEARER : stance == Stance.Prone ? PRONE_NEARER : 0f;
+            nearer += (want - nearer) * (1f - (float)Math.Exp(-NEARER_RATE * delta));
         }
 
         // the run and the turn since the picture before; false for a cut (the first picture, a place far away, a view all

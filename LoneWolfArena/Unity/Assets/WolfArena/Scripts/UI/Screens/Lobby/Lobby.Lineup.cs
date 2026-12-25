@@ -175,6 +175,7 @@ namespace WolfArena.UI
                 {
                     // _add_member's plate, under the hero's own (_main_ui.move_child(p2, _hero_plate.get_index()))
                     plate = LobbyPlate.Make(false);
+                    plate.Rung += RingFor;
                     int at = HeroPlate != null && HeroPlate.parent == MainUi ? MainUi.IndexOf(HeroPlate) : MainUi.childCount;
                     MainUi.Insert(at, plate);
                     memberPlates[id] = plate;
@@ -187,6 +188,7 @@ namespace WolfArena.UI
                 plate.ShowMember(GV.Str(m.Get("name", "PLAYER")), groupLink != null ? SocialTeam.MemberLevel(m, game, groupLink) : 0,
                     GV.Truthy(m.Get("leader", false)), false);
             }
+            MarkReady(list);
             SyncLineup(true);
             RefreshHeroPlate();
             // the camera frames the row while members stand in it (back on the hero alone when alone again)
@@ -201,8 +203,11 @@ namespace WolfArena.UI
         /// </summary>
         void SyncLineup(bool force)
         {
+            bool was = lineupOn;
             lineupOn = Lineup != null && Lineup.MemberCount > 0 && !Wardrobe.IsOpenOn(this);
             Lineup?.SyncLineup(lineupOn, force);
+            if (lineupOn != was)
+                PlaceTopTabs();             // (the search tab stands beside the man)
         }
 
         /// <summary>

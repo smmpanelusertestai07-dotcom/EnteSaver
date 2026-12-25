@@ -3,6 +3,7 @@
 // between it and the world.
 //
 //   node world/cf_edge.mjs <file with the world's address> [--wait <s>] [--seconds <s>] [--matches <n>] [--look]
+//                         [--money test]
 //
 // Every address at workers.dev is answered by that edge, the live game's as well. What it does by itself is
 // no part of this world, and check.mjs, which is made for a machine, would take it for a fault. So for this
@@ -141,7 +142,7 @@ async function main() {
   const o = {};
   let file = '';
   const usage = (why) => {
-    console.log(`${why}\nusage: node world/cf_edge.mjs <file with the world's address> [--wait <s>] [--seconds <s>] [--matches <n>] [--look]`);
+    console.log(`${why}\nusage: node world/cf_edge.mjs <file with the world's address> [--wait <s>] [--seconds <s>] [--matches <n>] [--look] [--money test]`);
     process.exit(2);
   };
   const args = process.argv.slice(2);
@@ -151,6 +152,7 @@ async function main() {
       if (!/^\d{1,4}$/.test(v ?? '') || (args[i - 1] !== '--wait' && Number(v) === 0)) usage(`${args[i - 1]} needs a whole number`);
       o[args[i - 1].slice(2)] = Number(v);
     } else if (args[i] === '--look') o.look = true;
+    else if (args[i] === '--money') o.money = args[++i] === 'test' || usage('--money is test (without the word: money is off)');
     else if (args[i].startsWith('--') || file) usage(`what is ${args[i].startsWith('--') ? args[i] : 'the second file'}?`);
     else file = args[i];
   }

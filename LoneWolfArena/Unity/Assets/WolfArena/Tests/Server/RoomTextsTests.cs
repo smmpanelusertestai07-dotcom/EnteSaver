@@ -108,7 +108,7 @@ namespace WolfArena.Server.Tests
         [Test]
         public void The_Free_Lists_Guide_Names_The_Paid_Tab_Only_While_It_Shows()
         {
-            Assert.That(RoomTexts.FREE_HELP, Is.EqualTo("The free rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or QUICK JOIN a room with a free place and no password. The tabs on the left show one team size. Rooms with an entry fee are on the PAID CUSTOM tab."));
+            Assert.That(RoomTexts.FREE_HELP, Is.EqualTo("The free rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or tap ANY OPEN ROOM for one with a free place and no password. The tabs on the left show one team size. Rooms with an entry fee are on the PAID CUSTOM tab."));
             Assert.That(RoomTexts.FreeHelp(true), Is.EqualTo(RoomTexts.FREE_HELP));
             Assert.That(RoomTexts.FreeHelp(false), Is.EqualTo(RoomTexts.FREE_HELP_ROOMS));
             Assert.That(RoomTexts.FreeHelp(false), Does.Not.Contain("PAID").And.Not.Contain("fee"));
@@ -189,7 +189,7 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.JoinPaid(Paid(10, 2), "", false, false, null).Note, Is.EqualTo("ROOM 123456 IS FULL"));
             RoomTap gone = RoomTexts.JoinPaid(Paid(20), "", false, false, null);
             Assert.That(gone.Kind, Is.EqualTo(RoomTapKind.NoHost));
-            Assert.That(gone.Note, Is.EqualTo("ROOM 123456: ITS HOST IS OFFLINE OR PLAYS ANOTHER VERSION"));
+            Assert.That(gone.Note, Is.EqualTo("THE HOST MAY BE IN ANOTHER APP: ASK THEM TO OPEN THE GAME, THEN TAP JOIN AGAIN."));
             Assert.That(RoomTexts.JoinPaid(Paid(20), "", true, false, null).Kind, Is.EqualTo(RoomTapKind.NoHost), "said before the coins: none are bought for it");
             Assert.That(RoomTexts.JoinPaid(Paid(20, pw: true), "", false, false, null).Kind, Is.EqualTo(RoomTapKind.NoHost), "and before its password");
             RoomTap nc = RoomTexts.JoinPaid(Paid(20), "", true, false, host);
@@ -531,7 +531,11 @@ namespace WolfArena.Server.Tests
             f.Blue = 2;
             f.Orange = 1;
             Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(true, "THE SIDES ARE UNEVEN (2 VS 1): START WHEN READY")));
+            f.Host = false;
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(false, "THE SIDES ARE UNEVEN (2 VS 1): THE HOST CAN START")), "everybody reads it");
             f.Orange = 2;
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(false, "WAITING FOR THE HOST TO START")));
+            f.Host = true;
             Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(true, "READY: TAP START")));
         }
 
@@ -576,6 +580,35 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.START_ANYWAY, Is.EqualTo("START ANYWAY"));
             f.Members = 1;
             Assert.That(RoomTexts.Status(f).Ok, Is.False, "what keeps the room from starting stands as ever");
+        }
+
+        /// <summary>Not in Godot: a paid room's START takes every player's fee, so before it the room waits for those who are away, or its
+        /// host puts them out (their fee comes back then).</summary>
+        [Test]
+        public void A_Paid_Room_Does_Not_Start_While_A_Player_Is_Away()
+        {
+            RoomFacts f = Facts(2, true, 3);
+            f.FeesWait = true;
+            f.Blue = 2;
+            f.Orange = 1;
+            Assert.That(RoomTexts.Status(f).Ok, Is.True, "nobody is away");
+            f.Away.Add("CATHY");
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(false, "CATHY IS AWAY: WAIT, OR KICK THEM")));
+            f.Away.Add("DAN");
+            Assert.That(RoomTexts.Status(f), Is.EqualTo(new RoomStatus(false, "2 PLAYERS ARE AWAY: WAIT, OR KICK THEM")));
+            f.Host = false;
+            Assert.That(RoomTexts.Status(f).Text, Is.EqualTo("THE SIDES ARE UNEVEN (2 VS 1): THE HOST CAN START"), "(a player reads what the room is)");
+        }
+
+        /// <summary>The leave question: before a paid room's START it says what becomes of the fees. A host's own is not taken before it, so
+        /// his names every player's.</summary>
+        [Test]
+        public void The_Leave_Question_Says_What_Becomes_Of_The_Fees()
+        {
+            Assert.That(RoomTexts.LeaveText(true, false), Is.EqualTo("The room closes for everyone in it: they go back to the lobby."));
+            Assert.That(RoomTexts.LeaveText(false, false), Is.EqualTo("You leave the room. You can join it again while it is open."));
+            Assert.That(RoomTexts.LeaveText(true, true), Is.EqualTo("The room closes for everyone in it: they go back to the lobby.\nEVERY ENTRY FEE COMES BACK BY ITSELF."));
+            Assert.That(RoomTexts.LeaveText(false, true), Is.EqualTo("You leave the room. You can join it again while it is open.\nYOUR ENTRY FEE COMES BACK BY ITSELF."));
         }
 
         /// <summary>Not in Godot (gap_away.txt): why perhaps nobody answers a join, in a room and in a team.</summary>
@@ -624,13 +657,15 @@ namespace WolfArena.Server.Tests
         {
             const string page = "https://downloads.example.invalid/v24/get";
             string text = RoomTexts.ShareTeam("12 3456 7890", page);
-            Assert.That(text, Is.EqualTo("JOIN MY TEAM! GROUP CODE: 12 3456 7890. IN THE LOBBY TAP THE ARROW ON THE RIGHT, THEN GROUP CODE, THEN PASTE. "
+            Assert.That(text, Is.EqualTo("JOIN MY TEAM! TEAM CODE: 12 3456 7890. IN THE LOBBY TAP THE ARROW ON THE RIGHT, THEN TEAM CODE, THEN PASTE. "
                 + "GET THE GAME: " + page));
             Assert.That(RoomTexts.ShareTeam("12 3456 7890", ""), Does.EndWith("THEN PASTE."));
             Assert.That(RoomTexts.TeamCodeIn(text), Is.EqualTo("1234567890"), "not the page's digits too");
             Assert.That(RoomTexts.TeamCodeIn("[25/12, 2:14 pm] Friend 7: " + text), Is.EqualTo("1234567890"));
             Assert.That(RoomTexts.TeamCodeIn("48-1516 2342 99"), Is.EqualTo("481516234299"), "a number alone, however it is written");
-            Assert.That(RoomTexts.TeamCodeIn("GROUP CODE"), Is.EqualTo(""));
+            Assert.That(RoomTexts.TeamCodeIn("JOIN MY TEAM! GROUP CODE: 12 3456 7890. IN THE LOBBY TAP THE ARROW ON THE RIGHT, THEN GROUP CODE, THEN PASTE."),
+                Is.EqualTo("1234567890"), "the text of a phone with an older app");
+            Assert.That(RoomTexts.TeamCodeIn("TEAM CODE"), Is.EqualTo(""));
             Assert.That(RoomTexts.TeamCodeIn(null), Is.EqualTo(""));
             Assert.That(RoomTexts.ReadPasted(text, out _, out _), Is.False, "no room's ID");
         }
@@ -666,7 +701,7 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.PlaceText(1, 0, 2), Is.EqualTo("Move to place 3 (ORANGE)?"));
             Assert.That(RoomTexts.PlaceText(0, 1, 2), Is.EqualTo("Move to place 2 (BLUE)?"));
             Assert.That(RoomTexts.LeaveGroupText(true), Does.EndWith("its players are back in their own lobbies."));
-            Assert.That(RoomTexts.LeaveGroupText(false), Does.EndWith("You leave your group when you go into a room."));
+            Assert.That(RoomTexts.LeaveGroupText(false), Does.EndWith("You leave your team when you go in."));
         }
 
         [Test]

@@ -30,6 +30,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -192,6 +193,36 @@ namespace WolfArena.App.Tests
             {
                 OnlineMatch.ResetResumeForTests();
                 Searches.TakeSeated();
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ACupsMatchFoundAgainAfterTheAppWasClosedIsStillTheCups(bool cup)
+        {
+            var seatFiles = new MemoryStore();
+            MatchSearch seated = SeatedSearch((int)MatchMode.Duo, Room, new List<GDict>());
+            GDict ask = seated.Fields;
+            if (cup)
+                ask["cup"] = true;
+            Assert.That(MatchResume.Save(seatFiles, seated.Seat, seated.Q, ask, 4992000L, MatchProtocol.Numbers, CountedNote()), Is.True);
+            var go = new GameObject("Online match (a cup's, found again)");
+            try
+            {
+                var m = go.AddComponent<OnlineMatch>();
+                m.SeatFiles = seatFiles;
+                m.UnixMs = () => 5000000L;
+                Assert.That(m.BeginResumed(seated, new ConnectingNet(), MatchResume.Load(seatFiles), false), Is.True);
+                game.TeamMatch = Searches.SeatMatch(seated.Seat);
+                NetarenaHooks.NewHud = _ => hud;
+                NetarenaHooks.Attach(entryGo.transform, m, null, null, null);
+                Assert.That(NetarenaHooks.Stake(), Is.EqualTo(cup ? MatchStake.Cup : MatchStake.None));
+                Assert.That(CupsHooks.Played, Is.EqualTo(cup ? CupsHooks.FOUND : ""));
+            }
+            finally
+            {
+                CupsHooks.Played = "";
+                UnityEngine.Object.DestroyImmediate(go);
             }
         }
 
@@ -509,6 +540,10 @@ namespace WolfArena.App.Tests
             Assert.That(q.Online, Is.True);
             Assert.That(q.Practice, Is.False);
             Assert.That(q.Counted, Is.False, "nothing counted before round 1's fight");
+            Assert.That(q.Stake, Is.EqualTo(MatchStake.None), "no cup's match, no paid room's");
+            CupsHooks.Played = "ccccccccccccccc1";
+            Assert.That(screens.State().Stake, Is.EqualTo(MatchStake.Cup), "started from a cup's page");
+            CupsHooks.Played = "";
 
             Assert.That(madeUnder, Is.SameAs(entryGo.transform), "the HUD under the scene's entry");
             Assert.That(arena.Hud, Is.SameAs(hud));
@@ -658,7 +693,7 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
-        public void APhoneThatJoinedInTheFightCountsAndRecordsNothing()
+        public void APhoneThatJoinedInTheFightCountsTheMatchItPlays()
         {
             NetarenaHooks.NewHud = _ => hud;
             OnlineArenaView arena = Attach();
@@ -667,12 +702,12 @@ namespace WolfArena.App.Tests
             DuoRoom(v);
             tick = 900;
             Round(v, MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600);
-            Assert.That(arena.Counted, Is.False);
-            Assert.That(Matches(), Is.EqualTo(0L));
+            Assert.That(arena.Counted, Is.True, "its first fight, whichever way it came into it");
+            Assert.That(Matches(), Is.EqualTo(1L));
             screens.RecordLeft();
-            Assert.That(game.LastResult.Count, Is.EqualTo(0), "nothing recorded");
-            Assert.That(History().Count, Is.EqualTo(0));
-            Assert.That(log.Lines, Has.No.Member("[LoneWolf] match left"));
+            Assert.That(History().Count, Is.EqualTo(1));
+            Assert.That(((GDict)History()[0]).Get("result"), Is.EqualTo("left"));
+            Assert.That(log.Lines, Has.Member("[LoneWolf] match left"));
         }
 
         [Test]
@@ -1212,7 +1247,8 @@ namespace WolfArena.App.Tests
 
         // a DUO seated in its room whose socket is still being made, attached with the app's fonts and the game's own HUD, hidden
         // and shown as the app does it (SmalluiHooks.Install); the capsules are the bodies
-        void OnACoveredJoin(Action<OnlineMatch, OnlineArenaView, OnlineScreens, WolfArena.UI.Hud.HUD> check)
+        // (`before`: with the match known, before its scene opens)
+        void OnACoveredJoin(Action<OnlineMatch, OnlineArenaView, OnlineScreens, WolfArena.UI.Hud.HUD> check, Action before = null)
         {
             var fonts = new UiFonts();
             Services.Register<IUiFonts>(fonts);
@@ -1222,6 +1258,7 @@ namespace WolfArena.App.Tests
             PauseMenu.HudShown = h => ((WolfArena.UI.Hud.HUD)h).Visible;
             OnlineFighters.NewModel = null;
             game.TeamMatch = DuoMatch.Duplicate();
+            before?.Invoke();
             WolfArena.UI.Hud.HUD real = null;
             NetarenaHooks.NewHud = t => real = WolfArena.UI.Hud.HUD.Create(t, new ScriptedTouchSource(), false);
             var go = new GameObject("Online match (cover test)");
@@ -1281,14 +1318,20 @@ namespace WolfArena.App.Tests
                 Assert.That(cover.pickingMode, Is.EqualTo(PickingMode.Position), "it takes every tap");
                 Assert.That(((UiColorRect)cover).Color.a, Is.EqualTo(1f), "nothing of the match through it");
                 Assert.That(((UiColorRect)cover).Color.grayscale, Is.LessThan(0.1f), "dark");
-                Assert.That(cover.Q<Label>(OnlineScreens.COVER_WORDS).text, Is.EqualTo("LOADING..."));
+                Assert.That(cover.Q<Label>("ProgressStatus").text, Is.EqualTo("LOADING"));
+                Assert.That(cover.Q("TeachTitle").Q<Label>().text, Is.EqualTo(Loading.TOPICS["rounds"].title), "no card before it: the first lesson");
+                Label percent = cover.Q<Label>("ProgressPct");
                 Assert.That(real.Visible, Is.False, "the HUD is under it: it draws nothing and takes no finger");
 
                 CoverFrames(m, 20);
+                screens.Process(0.5);
+                Assert.That(percent.text, Is.EqualTo("60%"), "the scene is there");
                 Assert.That(screens.CoverView, Is.SameAs(cover), "the room has said nothing yet");
                 FirstWords(m);
                 Assert.That(real.PickOpen, Is.False, "round 1's gun page waits");
                 CoverFrames(m, 1);
+                screens.Process(0.5);
+                Assert.That(percent.text, Is.EqualTo("85%"), "its words are read");
                 Assert.That(screens.CoverView, Is.SameAs(cover), "the player's body drawn once: not yet");
                 CoverFrames(m, 1);
                 Assert.That(screens.CoverView, Is.Null, "gone by itself");
@@ -1298,35 +1341,52 @@ namespace WolfArena.App.Tests
             });
         }
 
+        /// The page the player saw until the scene changed stands in the match's scene as it was, word for word, over the same picture:
+        /// one loading page, not two.
         [Test]
-        public void TheCoverShowsThePictureOfTheMatchCardUnderTheSameDark()
+        public void TheCoverIsTheMatchCardsPageAndItsPercentGoesOn()
         {
+            Loading card = null;
             OnACoveredJoin((m, arena, screens, real) =>
             {
                 VisualElement cover = screens.CoverView;
-                var host = new VisualElement();
-                var card = Loading.StartMatch(host, new Vector2(1280f, 720f));      // (what the player saw until the scene changed)
-                var picture = cover.Q<UiTextureRect>(OnlineScreens.COVER_ART);
-                Assert.That(picture, Is.Not.Null, "not a bare dark page");
-                Assert.That(picture.Texture, Is.Not.Null);
-                Assert.That(picture.Texture, Is.SameAs(card.Art.Texture), "the card's own copy, made once: nothing is made at the change");
-                Assert.That(picture.StretchMode, Is.EqualTo(card.Art.StretchMode));
-                // the two layers of dark over it are the card's: no jump of its light at the change either
-                int at = card.IndexOf(card.Art), mine = cover.IndexOf(picture);
-                GradientTexture2D theirs = ((UiTextureRect)card[at + 1]).Gradient, here = ((UiTextureRect)cover[mine + 1]).Gradient;
-                Assert.That(here.Offsets, Is.EqualTo(theirs.Offsets));
-                Assert.That(here.Colors, Is.EqualTo(theirs.Colors));
-                Assert.That(((UiColorRect)cover[mine + 2]).Color, Is.EqualTo(((UiColorRect)card[at + 2]).Color));
-                Assert.That(cover[mine + 3].name, Is.EqualTo(OnlineScreens.COVER_WORDS), "LOADING... over them");
-                foreach (VisualElement layer in cover.Children())
-                    Assert.That(layer.pickingMode, Is.EqualTo(PickingMode.Ignore), "the cover itself takes the taps");
+                var page = cover.Q<Loading>();
+                Assert.That(page, Is.Not.Null);
+                Assert.That(cover.Q(OnlineScreens.COVER_WORDS), Is.Null, "no second LOADING...");
+                Assert.That(Words(page), Is.EqualTo(Words(card)), "the lesson, the tip, the match, the percent");
+                Assert.That(Kinds(page), Is.EqualTo(Kinds(card)), "and nothing else on it");
+                Assert.That(page.Art != null && page.Art.Texture != null, Is.True, "not a bare dark page");
+                Assert.That(page.Art.Texture, Is.SameAs(card.Art.Texture), "the card's own copy, made once: nothing is made at the change");
+                int was = Percent(page);
+                Assert.That(was, Is.InRange(50, 60), "the card's part of the way");
+                screens.Process(0.016);
+                Assert.That(Percent(page), Is.InRange(was, 60), "on from there");
 
                 FirstWords(m);
-                CoverFrames(m, 2);
+                int most = 0;
+                for (int i = 0; i < 2 && screens.CoverView != null; i++)
+                {
+                    CoverFrames(m, 1);
+                    screens.Process(0.1);
+                    Assert.That(Percent(page), Is.GreaterThanOrEqualTo(Math.Max(most, was)), "never back");
+                    most = Percent(page);
+                }
+                Assert.That(most, Is.InRange(61, 95));
                 Assert.That(screens.CoverView, Is.Null);
                 Assert.That(cover.parent, Is.Null, "gone with the cover");
+            }, () =>
+            {
+                card = Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f));
+                for (int i = 0; i < 70; i++)
+                    card.Process(1.0 / 60.0);
             });
         }
+
+        static List<string> Words(VisualElement page) => page.Query<Label>().ToList().ConvertAll(l => l.name + ": " + l.text);
+
+        static List<string> Kinds(VisualElement page) => page.Query<VisualElement>().ToList().ConvertAll(e => e.GetType().Name + " " + e.name);
+
+        static int Percent(Loading page) => int.Parse(page.Pct.text.TrimEnd('%'), CultureInfo.InvariantCulture);
 
         [Test]
         public void ThePauseMenuNeverOpensUnderTheCoverAndTheHudIsThereAfterIt()

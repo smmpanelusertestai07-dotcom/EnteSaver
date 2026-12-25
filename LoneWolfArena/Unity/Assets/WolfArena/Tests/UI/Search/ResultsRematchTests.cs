@@ -328,7 +328,7 @@ namespace WolfArena.UI.Tests
             Run(3.0);
             foreach (RematchPhone p in new[] { a, b })
             {
-                Assert.That(p.Status, Is.EqualTo("DUEL CHALLENGES ARE OFF ON BOTH PHONES: NO REMATCH"), p.Name);
+                Assert.That(p.Status, Is.EqualTo("Duels are off. Turn them on in Settings, Online."), p.Name);
                 Assert.That(p.Button.Disabled, Is.True, p.Name);
                 Assert.That(p.Caption, Is.EqualTo("REMATCH"), p.Name);
             }
@@ -438,7 +438,7 @@ namespace WolfArena.UI.Tests
             relay.Cut(pa);
             Until(() => a.Screen.Starting, "the session is given up", 150.0, 0.1);
             Until(() => !a.Screen.Starting, "the challenge cannot go", 60.0, 0.1);
-            Assert.That(a.Status, Is.EqualTo("COULD NOT SEND THE CHALLENGE: TAP REMATCH AGAIN").Or.EqualTo("JOINB IS NOT ONLINE NOW"));
+            Assert.That(a.Status, Is.EqualTo("The challenge was not sent. Tap REMATCH again.").Or.EqualTo("JOINB IS NOT ONLINE NOW"));
             Assert.That(a.Button.Disabled, Is.False);
         }
 

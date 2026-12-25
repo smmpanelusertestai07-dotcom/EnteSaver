@@ -70,9 +70,9 @@
 //                   steps (_footsteps: -12 dB heard to 40 m, at a run's pace from YOUR STATE's speed)
 //   out and back    play_death once YOUR STATE says it is out; a new round's revive()
 //   the victory     arena.gd / team_arena.gd _conclude: the match won (OnlineArenaView.VictoryCam), play_victory() once
-//   out of the way  player.gd _update_fade: hidden while the sniper's scope is up and while the camera is at its head (a
-//                   corner behind and beside it): PlayerCamera.UpdateFade's answer, the offline match's own, for the view
-//                   as this frame draws it (OnlineCamera's rig; Fade, in LateUpdate). Out, its fall is always shown
+//   out of the way  player.gd _update_fade: hidden while the sniper's scope is up, and with pixels left out of what is close to
+//                   the camera or on the crosshair's line: PlayerCamera.UpdateFade's answer (Thinning), the offline match's
+//                   own, for the view as this frame draws it (OnlineCamera's rig; Fade, in LateUpdate). Out, its fall is shown
 // never outlined (the player is nobody's enemy on its own phone); its capsule (MatchSession.Me) not drawn under it.
 // THE ORDER: after MatchSession (the client's frame, the capsules) and OnlineArenaView, before the models' own frame
 // (CharacterModel animates at order 100); Fade after the frame's view (OnlineCamera's LateUpdate, order 5). Nothing is
@@ -131,7 +131,12 @@ namespace WolfArena.Game.Online
             Visible = GameVisible;
         }
 
-        static ICharacterModel GameModel(Transform parent, string bundle) => CharacterModel.Create(parent, bundle);
+        static ICharacterModel GameModel(Transform parent, string bundle)
+        {
+            CharacterModel m = CharacterModel.Create(parent, bundle);
+            FighterFootShade.Add(m);
+            return m;
+        }
 
         static void GameGait(ICharacterModel m, bool sprint, bool aiming)
         {
@@ -289,10 +294,11 @@ namespace WolfArena.Game.Online
         void LateUpdate() => Fade();
 
         /// player.gd _update_fade for the player's own model, on the view this frame draws (LateUpdate's; the tests call it):
-        /// hidden in the sniper's scope and with the camera at its head; close to the camera, or on the crosshair's line, a
-        /// chalk drawing one sees through, as offline (Player.Draw); out of the round, the fall is shown.
+        /// hidden in the sniper's scope; close to the camera, or on the crosshair's line, with pixels of it left out, as offline
+        /// (Player.Draw); out of the round, the fall is shown.
         public void Fade()
         {
+            ThinOthers(Arena != null && Arena.Controls != null && Arena.Controls.Eye != null ? Arena.Controls.Eye.Rig : null);
             Puppet p = ownSlot >= 0 ? puppets[ownSlot] : null;
             MatchSession session = Arena != null ? Arena.Session : null;
             MatchClient client = session != null ? session.Client : null;
@@ -305,16 +311,29 @@ namespace WolfArena.Game.Online
             if (rig != null)
             {
                 Vector3 head = HitZone.CentreOnModel(p.Model, HitZone.HeadIndex);
-                gone = rig.UpdateFade(head, alive, rig.ShoulderIn && HitZone.CoversCrosshair(p.Model, rig.Camera.transform, head,
-                    rig.OwnChalk ? 2f * Player.COVER_GAP : Player.COVER_GAP));
+                gone = rig.UpdateFade(head, alive && rig.ShoulderIn && HitZone.CoversCrosshair(p.Model, rig.Camera.transform, head,
+                    rig.Own.OnLine > 0f ? 2f * Player.COVER_GAP : Player.COVER_GAP), p.Model);
             }
             gone &= alive;                      // (fighter.gd die: the sight is down)
-            if (!gone && p.Model is CharacterModel own)
-                own.SetChalk(rig != null && rig.OwnChalk, rig != null ? rig.OwnNear : 0f);
+            if (!gone && rig != null && p.Model is CharacterModel own)
+                own.SetThinned(rig.Own);
             if (gone == p.Hidden)
                 return;
             p.Hidden = gone;
             Visible?.Invoke(p.Model, !gone);
+        }
+
+        bool othersThinned;                         // the last frame's view was one of who watches
+
+        // while the player watches: the men near the lens, as offline (Player.ThinOthers)
+        void ThinOthers(PlayerCamera rig)
+        {
+            if (rig == null || !rig.OutView && !othersThinned)
+                return;
+            othersThinned = rig.OutView;
+            for (int s = 0; s < Ids; s++)
+                if (s != ownSlot && puppets[s] != null && puppets[s].Shown && puppets[s].Model is CharacterModel man)
+                    rig.ThinWatched(man);
         }
 
         /// One frame of `delta` seconds (Update's; the tests call it): every other fighter the room shows now, and the
@@ -577,7 +596,7 @@ namespace WolfArena.Game.Online
             {
                 OnlineGun held = OnlineGuns.Of(w);
                 if (held != null && !held.Infinite)
-                    m.PlayReload((float)held.Reload);
+                    m.PlayReload((float)held.Reload, held.ReloadOver((f.Flags & OtherFlags.RoundsLeft) != 0));
             }
             else if (p.Reload && !reload && f.Knocked)
                 m.StopReload();                 // (knocked down while he loaded: FighterBase.Knock)
@@ -838,7 +857,7 @@ namespace WolfArena.Game.Online
             {
                 OnlineGun held = OnlineGuns.Of(p.Weapon);
                 if (held != null && !held.Infinite)
-                    m.PlayReload((float)held.Reload);
+                    m.PlayReload((float)held.Reload, held.ReloadOver((me.Hand == MatchKit.Side ? me.SideMag : me.GunMag) > 0));
             }
             else if (p.Reload && !reload && me.Knocked)
                 m.StopReload();

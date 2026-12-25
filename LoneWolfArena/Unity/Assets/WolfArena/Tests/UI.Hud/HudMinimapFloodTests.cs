@@ -59,6 +59,60 @@ namespace WolfArena.UI.Hud.Tests
             Object.DestroyImmediate(hud.gameObject);
         }
 
+        static bool Painted(CanvasCall c, string op, Color col) => c.Op == op && Same((Color)c["color"], col);
+
+        /// Twelve teal dashes round the place that stays dry, from ten seconds before the water moves until it is closed.
+        [Test]
+        public void TheLastDryPlaceIsRingedFromTenSecondsBeforeTheWaterMoves()
+        {
+            arena.GoalNow = new Vector3(6f, 0f, 3f);             // (Unity space: Godot's z is -3)
+            arena.PhaseNow = 1;
+            arena.ZoneNextNow = 12f;
+            List<CanvasCall> Dashes() => Picture(0f, 0f, 20f).Where(c => Painted(c, "draw_arc", UiKit.ACCENT_LINE)).ToList();
+            Assert.That(Dashes(), Is.Empty, "not yet");
+            arena.ZoneNextNow = 9.9f;
+            List<CanvasCall> ring = Dashes();
+            Assert.That(ring.Count, Is.EqualTo(12));
+            Transform2D xf = HudMinimap.ViewXform(Vector2.zero, hud.Player.AimYaw, SIDE, HALL, true);
+            Assert.That(Vector2.Distance((Vector2)ring[0]["center"], xf.Xform(new Vector2(6f, -3f))), Is.LessThan(0.01f));
+            Assert.That((float)ring[0]["radius"], Is.GreaterThanOrEqualTo(10.5f), "never smaller than an eye finds");
+            arena.StageNow = 2;
+            arena.ZoneStateNow = "shrinking";
+            Assert.That(Dashes().Count, Is.EqualTo(12), "while it comes");
+            arena.ZoneStateNow = "closed";
+            Assert.That(Dashes(), Is.Empty, "the dry circle is it");
+            arena.ZoneStateNow = "stationary";
+            arena.StageNow = 1;
+            arena.GoalNow = null;
+            Assert.That(Dashes(), Is.Empty, "not known");
+        }
+
+        /// On a map of 400 m the window shows 120 m, and a mate outside it stands on its edge toward him, a little smaller.
+        [Test]
+        public void AMateOutsideTheWindowOfABigMapStandsOnItsEdge()
+        {
+            arena.MapRectNow = new Rect(-200f, -200f, 400f, 400f);
+            var near = new FakeTeamFighter { Name = "P2", TeamNow = 0, At = new Vector3(20f, 0f, 0f) };
+            var far = new FakeTeamFighter { Name = "P3", TeamNow = 0, At = new Vector3(0f, 0f, 150f) };
+            arena.Blue.Add(near);
+            arena.Blue.Add(far);
+            arena.TeamSizeNow = 4;
+            hud.Bind(player, arena);
+            List<CanvasCall> calls = Picture(0f, 0f, 999f);
+            CanvasCall Disc(int n) => calls.Last(c => Painted(c, "draw_circle", new Color(HudTeam.SlotColor(n).r, HudTeam.SlotColor(n).g, HudTeam.SlotColor(n).b)));
+            Transform2D xf = HudMinimap.ViewXform(Vector2.zero, hud.Player.AimYaw, SIDE, arena.MapRectNow, true);
+            Assert.That(Vector2.Distance((Vector2)Disc(2)["position"], xf.Xform(new Vector2(20f, 0f))), Is.LessThan(0.01f));
+            Assert.That((float)Disc(2)["radius"], Is.EqualTo(9f));
+            var edge = (Vector2)Disc(3)["position"];
+            Vector2 off = edge - new Vector2(SIDE, SIDE) * 0.5f, way = xf.Xform(new Vector2(0f, -150f)) - new Vector2(SIDE, SIDE) * 0.5f;
+            Assert.That(Mathf.Max(Mathf.Abs(off.x), Mathf.Abs(off.y)), Is.EqualTo(SIDE * 0.5f - 14f).Within(0.01f));
+            Assert.That(Vector2.Angle(off, way), Is.LessThan(0.1f), "toward him");
+            Assert.That((float)Disc(3)["radius"], Is.EqualTo(7.2f).Within(1e-3f));
+            far.KnockedNow = true;
+            calls = Picture(0f, 0f, 999f);
+            Assert.That(calls.Exists(c => Painted(c, "draw_circle", UiKit.GOLD)), Is.True, "down: a cross on marigold");
+        }
+
         List<CanvasCall> Picture(float x, float z, float radius)
         {
             arena.ZoneCenterNow = new Vector3(x, 0f, -z);         // (Godot's x and z)

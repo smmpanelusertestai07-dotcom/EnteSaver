@@ -34,6 +34,11 @@ namespace WolfArena.UI.Hud
         GVec2 joyVec;                          // the finger from the base in ring radii (can exceed 1)
         double joyOutT;
         bool sprintLock;                       // run mode drag / mixed: pushed past the ring
+        bool keepRun;                          // ... and the thumb is where letting go keeps him running (RunStays)
+        GVec2 joyStart, joyFinger;             // where the stick's finger came down, and where it is
+        /// How near RUN's centre a lift counts as on it, how far above where the thumb came down it counts too, and how far a thumb
+        /// slides off a button before it turns the view (pixels of 960 a screen's height).
+        const double RUN_NEAR = 63.0, RUN_UP = 230.0, SLIDE = 18.0;
         bool autoSprint;                       // run mode tap / mixed: the sprint button
         bool sprintWanted;
         bool heldFireR, heldFireL, heldItem;   // _held: the fire buttons held down (and the left one of an item in hand)
@@ -216,7 +221,7 @@ namespace WolfArena.UI.Hud
             return (float)d;
         }
 
-        internal bool ButtonVisible(string id)
+        public bool ButtonVisible(string id)
         {
             if (editorMode)
                 return true;
@@ -224,6 +229,8 @@ namespace WolfArena.UI.Hud
                 return CanRepick();        // CHANGE GUN: against the target dummy only
             if (!ButtonEnabled(id, Game))
                 return false;
+            if (player != null && Down() && NotWhileDown(id))
+                return false;                 // (it does nothing now, and the place is free: back at once when he is helped up)
             switch (id)
             {
                 case "sprint":
@@ -293,12 +300,12 @@ namespace WolfArena.UI.Hud
                 case "crouch":
                     CancelAutoSprint();
                     if (!player.ToggleCrouch())
-                        NoRoom();
+                        NoRoom(id);
                     break;
                 case "prone":
                     CancelAutoSprint();
                     if (!player.ToggleProne())
-                        NoRoom();
+                        NoRoom(id);
                     break;
                 case "sprint":
                     ToggleAutoSprint();
@@ -306,7 +313,7 @@ namespace WolfArena.UI.Hud
                 case "medkit":
                     CancelAutoSprint();
                     if (HealthIsFull())
-                        ShortWord(HEALTH_FULL);
+                        ShortWord(HEALTH_FULL, id);
                     player.UseMedkit();
                     break;
                 case "wall":
@@ -368,12 +375,21 @@ namespace WolfArena.UI.Hud
             {
                 case KIND_JOY:
                     double jr = JoyRadius(Vs);
+                    joyFinger = pos;
                     joyVec = (pos - joyCenter) / (float)jr;
                     // Floating stick: the base follows a finger that runs far past the ring.
                     if (SettingOn("dynamic_joystick", false) && joyVec.Length() > 1.6)
                     {
                         joyCenter = pos - joyVec.Normalized() * (float)jr * 1.6f;
                         joyVec = (pos - joyCenter) / (float)jr;
+                    }
+                    break;
+                case KIND_UI:
+                    // A thumb that slides off a button it has pressed turns the view, from here on, instead of sticking to it.
+                    if (SlidesToLook(claim.Id) && pos.DistanceTo(G(claim.Start)) > SLIDE * HudLayout.Unit(Vs) / 960.0 && !OtherFingerLooks())
+                    {
+                        claim.Kind = KIND_LOOK;
+                        player.LookBegin();
                     }
                     break;
                 case KIND_LOOK:
@@ -387,6 +403,28 @@ namespace WolfArena.UI.Hud
                         player.AddLook(rel * pxPerUnit, true);
                     break;
             }
+        }
+
+        static bool SlidesToLook(string id) => id == "jump" || id == "crouch" || id == "prone" || id == "scope" || id == "reload" || id == "swap";
+
+        /// A finger turns the view already: one that looks, or FIRE (it turns the view as it is dragged).
+        bool OtherFingerLooks()
+        {
+            for (int i = 0; i < router.ClaimCount; i++)
+            {
+                TouchClaim t = router.ClaimAt(i);
+                if (ReferenceEquals(t.Owner, this) && (t.Kind == KIND_LOOK || t.Kind == KIND_FIRE))
+                    return true;
+            }
+            return false;
+        }
+
+        /// The thumb that holds the sprint is on RUN's sign, or far above where it came down: let go here, he runs on by himself.
+        bool RunStays()
+        {
+            double px = HudLayout.Unit(Vs) / 960.0;
+            return joyStart.y - joyFinger.y >= RUN_UP * px
+                || (ButtonVisible("sprint") && joyFinger.DistanceTo(HudLayout.Center(W("sprint"), Vs)) <= RUN_NEAR * px);
         }
 
         /// A held FIRE button moves with the finger like a joystick knob: in the drag's direction, at most FIRE_TRAVEL x
@@ -417,6 +455,9 @@ namespace WolfArena.UI.Hud
                     joyVec = GVec2.ZERO;
                     joyOutT = 0.0;
                     sprintLock = false;
+                    if (keepRun && !canceled)
+                        autoSprint = true;       // (let go on the sign: he runs on, until one of autoSprint's own ends)
+                    keepRun = false;
                     break;
                 case KIND_FREE:
                     player.EndFreeLook();
@@ -449,6 +490,9 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// A finger at `pos` plays: one of the HUD's controls, or the stick's place.
+        public bool Plays(Vector2 pos) => WidgetAt(pos).Length != 0 || InJoyZone(G(pos), Vs);
+
         bool InJoyZone(GVec2 pos, GVec2 vs)
         {
             GDict w = W("joystick");
@@ -470,6 +514,8 @@ namespace WolfArena.UI.Hud
                 joyCenter = HudLayout.Center(W("joystick"), vs);
             joyVec = (pos - joyCenter) / (float)r;
             joyOutT = 0.0;
+            joyStart = joyFinger = pos;
+            keepRun = false;
             claim.Kind = KIND_JOY;
             claim.Id = "joystick";
             if (autoSprint && -joyVec.y < 0.3)
@@ -492,7 +538,7 @@ namespace WolfArena.UI.Hud
                 up = player.ToggleProne();
             if (!up)
             {
-                NoRoom();                       // (no head room to get up: no sprint)
+                NoRoom("sprint");               // (no head room to get up: no sprint)
                 return;
             }
             if (player.Ads)
@@ -503,24 +549,26 @@ namespace WolfArena.UI.Hud
         const string NO_ROOM = "NO ROOM", HEALTH_FULL = "HEALTH IS FULL";
 
         /// hud.gd _no_room(): a stance button, or JUMP from prone or a crouch, the body has no room for (Fighter.set_stance:
-        /// a ceiling, a wall, a fighter in the way): a short word in the middle of the screen. Not as Godot's, it never takes
-        /// the place of another message there (ZONE SHRINKING, a player's LEFT): while one stands, it is not shown.
-        public void NoRoom() => ShortWord(NO_ROOM);
+        /// a ceiling, a wall, a fighter in the way), or a wall with no place for it: a short word. Not as Godot's it stands over the
+        /// button `id` and not in the middle of the screen, where the man is who is aimed at (HUD.Plates.cs).
+        public void NoRoom(string id) => ShortWord(NO_ROOM, id);
 
         /// MEDKIT with nothing to heal: the kit stays in the bag (FighterBase.StartHeal, the match host's useMedkit), and the
-        /// middle of the screen says why nothing happens. Knocked down no button of the fight works: nothing is said.
+        /// word over the button says why nothing happens. Knocked down no button of the fight works: nothing is said.
         bool HealthIsFull() => player.Alive && !Down() && player.Medkits > 0 && !player.Healing && player.Hp >= player.HpMax;
+
+        /// The buttons that are away while he is down.
+        static bool NotWhileDown(string id)
+        {
+            switch (id)
+            {
+                case "medkit": case "wall": case "grenade": case "reload": case "swap": case "scope": return true;
+                default: return false;
+            }
+        }
 
         /// Knocked down (DUO / SQUAD): the player crawls and looks round, and that is all.
         bool Down() => HudTeam.Knocked(player.Fighter);
-
-        /// Why a button did nothing: never over another message.
-        void ShortWord(string word)
-        {
-            if (center.T > 0.0 && center.Text != "" && center.Text != NO_ROOM && center.Text != HEALTH_FULL)
-                return;
-            ShowCenter(word, 0.9f, new Color(1f, 0.82f, 0.22f), 48);
-        }
 
         void CancelAutoSprint()
         {
@@ -559,7 +607,6 @@ namespace WolfArena.UI.Hud
         /// reset, FIRE let go without a shot (player.cancel_input).
         public void ReleaseAll()
         {
-            tipsTime = 0.0;
             router?.Release(this);
             heldFireR = false;
             heldFireL = false;
@@ -568,10 +615,13 @@ namespace WolfArena.UI.Hud
             joyVec = GVec2.ZERO;
             joyOutT = 0.0;
             sprintLock = false;
+            keepRun = false;
             autoSprint = false;
             if (player != null)
             {
                 player.CancelInput();
+                player.LookEnd();
+                player.EndFreeLook();
                 player.MoveDir = Vector2.zero;
                 if (sprintWanted)
                     player.SetSprint(false);
@@ -587,6 +637,7 @@ namespace WolfArena.UI.Hud
                 player.MoveDir = Vector2.zero;
                 autoSprint = false;
                 sprintLock = false;
+                keepRun = false;
                 ApplySprint(false);
                 return;
             }
@@ -613,6 +664,7 @@ namespace WolfArena.UI.Hud
                 sprintLock = false;
                 joyOutT = 0.0;
             }
+            keepRun = sprintLock && RunStays();
             if (autoSprint)
             {
                 if (player.Ads || player.Healing || player.Firing || player.Stance != HudPlayer.STAND)
@@ -641,6 +693,7 @@ namespace WolfArena.UI.Hud
         public Vector2 StickVec => V(joyVec);
         public bool SprintLocked => sprintLock;
         public bool AutoSprint => autoSprint;
+        public bool RunKept => keepRun;
 
         void SetHeld(string id, bool on)
         {

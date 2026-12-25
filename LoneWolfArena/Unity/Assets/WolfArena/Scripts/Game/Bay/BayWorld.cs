@@ -26,8 +26,8 @@ namespace WolfArena.Game.Bay
         static readonly float[] TILE = { 2.4f, 1.1f, 1.4f, 1.8f, 1.7f, 2.6f, 2.4f, 2.2f, 2.6f, 1.8f, 1.7f, 1.15f, 1.6f, 1.2f, 1.2f, 2f, 2.2f, 1.25f };
         const int STAIRS = 16;                               // the grain of stone stairs: only on top of a way up, its sides are plain stone
         // the monsoon's evening: warm mist, slate-blue clouds, one bright band where the low sun stands behind the rain
-        static readonly Color Haze = new Color32(0xC3, 0xC4, 0xB6, 255), SkyTop = new Color32(0x70, 0x80, 0x8B, 255), Band = new Color32(0xB4, 0x92, 0x58, 255),
-            CloudLight = new Color32(0xC4, 0xC7, 0xC0, 255), CloudDark = new Color32(0x62, 0x70, 0x7B, 255);
+        static readonly Color Haze = new Color32(0xBF, 0xCA, 0xCA, 255), SkyTop = new Color32(0x6A, 0x8F, 0xAE, 255), Band = new Color32(0xB4, 0x92, 0x58, 255),
+            CloudLight = new Color32(0xE4, 0xE4, 0xDA, 255), CloudDark = new Color32(0x71, 0x87, 0x9A, 255);
 
         sealed class Piece
         {
@@ -138,10 +138,10 @@ namespace WolfArena.Game.Bay
             land = Made(new Material(Resources.Load<Shader>("BayWorld")) { name = "Bay land" });
             land.SetTexture("_Detail", Made(grain));
             land.SetTexture("_Ground", Picture);
-            land.SetVector("_Up", new Vector4(0.66f, 0.74f, 0.81f));             // (the ground picture's shadows hold the same numbers: make_bay.py, SHADE)
-            land.SetVector("_Side", new Vector4(0.43f, 0.48f, 0.53f));
-            land.SetVector("_Down", new Vector4(0.30f, 0.28f, 0.25f));
-            land.SetVector("_Sun", new Vector4(1.00f, 0.82f, 0.54f));
+            land.SetVector("_Up", new Vector4(0.58f, 0.66f, 0.76f));             // (the ground picture's shadows hold the same numbers: make_bay.py, SHADE)
+            land.SetVector("_Side", new Vector4(0.34f, 0.39f, 0.47f));
+            land.SetVector("_Down", new Vector4(0.22f, 0.21f, 0.20f));
+            land.SetVector("_Sun", new Vector4(1.15f, 0.99f, 0.76f));
             land.SetVector("_SunWay", -sun.transform.forward);
             water = Made(new Material(Resources.Load<Shader>("BayWater")) { name = "Bay water" });
             water.SetTexture("_Ripple", Resources.Load<Texture2D>("WaterRipple"));
@@ -848,7 +848,7 @@ namespace WolfArena.Game.Bay
             float far = FAR[level];
             Color h = Haze.linear;
             Shader.SetGlobalVector(MapLook.FogColorId, new Vector4(h.r, h.g, h.b, 0f));
-            Shader.SetGlobalVector(MapLook.FogParamsId, new Vector4(far * 0.16f, 1f / (far * 0.80f), 1f, 1f));
+            Shader.SetGlobalVector(MapLook.FogParamsId, new Vector4(far * 0.28f, 1f / (far * 0.68f), 1f, 1f));
             if (camera == null)
                 return;
             camera.farClipPlane = SIGHT;

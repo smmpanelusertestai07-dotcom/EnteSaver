@@ -78,8 +78,12 @@ NEW IN UNITY, no Godot source (the game's own look): THE FOUR MEMBERS
 NEW IN UNITY, no Godot source (the game's own look): THE MATCH SCREEN'S MARKS
   HudDraw's colours (their names stay): what is on or chosen, in place of three yellows -> light teal 3FE0C5 (GOLD,
   YELLOW, ON_INK); danger, a headshot's number and the last seconds -> E8452C (RED, DMG_HEAD); a headshot's line in
-  the list of eliminations and the last rounds in a magazine -> FF7D66 (FEED_HEAD, AMMO_LOW; the marks of a hit: cross.txt);
-  a body hit's number -> cream F3EBD8 (DMG_BODY); an elimination's verb in the feed -> marigold
+  the list of eliminations -> FF7D66 (FEED_HEAD; the marks of a hit: cross.txt); the panel of the gun in hand (HUD.Draw.cs): a tick for each
+  round along its foot, for every two over 30 (Godot: one bar), marigold in the last quarter of the magazine (Godot: orange from half of it),
+  the bag's rounds in old cream CFC4AB under the gun's own (Godot: "/180" beside them), RELOADING in marigold and EMPTY in vermilion only while
+  they say something (Godot: "Reload" all the time), the fist alone where Godot has an infinity sign beside it, no line under a tile's rounds,
+  the cut corner at the lower left (Godot: the upper right);
+  a body hit's number -> a light marigold FFCC33 (DMG_BODY: cream was the crosshair's own colour); an elimination's verb in the feed -> marigold
   F0A21C in the bold face (FEED_ELIM: a reward of its kind, the one gold of this screen), KNOCKED -> cream; the health line -> F2F6F5; the grounds over the match -> 0A1A1F and 0E3B43 (PANEL_BG, SLOT_BG, CARD_BG); a
   panel's X -> cream. Blue for us and orange for them stay.
   The pick between two rounds, its cards, SELECT and the scoreboard are the menus' plates with the house cut and without
@@ -131,8 +135,8 @@ NEW IN UNITY, no Godot source (the game's own look): THE LOBBY'S FOOT AND THE MO
   mode picks it and the page stays; X and back return to the lobby. Each mode's row shows the mode's own picture on its right
   45 % (ModePage.RowArtOf: small copies, Resources/Art/UI/mode_lonewolf.jpg and Resources/Art/Look/practice_small.jpg, 512 x
   256), strong in the chosen row, at 55 % in another; its word is always cream. Every other way to play is a row under them,
-  the walk through MONSOON BAY first (LobbyRules.BAY_WAY, "IN WORK" at its end; it was a tile on the picture): no tile lies on
-  the picture. A team's tile says under its word who plays: 1 VS 1, 2 VS 2, 4 VS 4, WITH A FRIEND. A DUEL without a friend turns
+  MONSOON BAY first (LobbyRules.BAY_WAY, what a match there is at its end, BAY_NOTE; it was a tile on the picture): no tile lies
+  on the picture. A team's tile says under its word who plays: 1 VS 1, 2 VS 2, 4 VS 4, WITH A FRIEND. A DUEL without a friend turns
   PLAY into INVITE A FRIEND, bright, here and in the lobby: it opens the page to invite one (it was a dim PLAY with the reason
   under it). Between the team and PLAY is the place where FREE
   and PAID will stand side by side: it is built and not shown (LobbyRules.ENTRY_SHOWN). What a group, a running search
@@ -167,7 +171,7 @@ NEW IN UNITY, no Godot source (the game's own look): THE LOADING PAGE
   no hatching, no spark. The words stand at the lower left over it, 48 px from the side: at boot one line of 30 px (it
   was 16 px in the middle); before a match the arena's name (46 px), the match's own card with the mode under it (it
   was at the upper left) and the percent (38 px) with LOADING beside it, in place of "LOADING <mode> (<arena>)...".
-  One tip at the right of the percent, on two lines where it needs them. The topic's drawing stands more to the right
+  One short tip at the right of the percent, on one line (Tools/ported_from/ui3.txt). The topic's drawing stands more to the right
   (from 42 to 79 % of the width), on a plate with the house cut in place of a white frame; the one about the rounds
   shows the match's own score strip with its drops. The picture grows dark from 60 % of its height down (it was 86 %),
   for the words.

@@ -151,7 +151,7 @@ namespace WolfArena.Game.Online
             }
             bool sees = controls != null;
             rig.Middle = sees ? controls.EmoteMiddle : 0f;
-            Show(new GVec3((float)own.X, (float)own.Y, (float)own.Z), own.Stance, heldYaw, heldPitch,
+            Show(new GVec3((float)own.X, (float)own.Y, (float)own.Z), own.Eye, own.Stance, heldYaw, heldPitch,
                 heldRecoilYaw, heldRecoilPitch, sees && controls.Ads, sees ? controls.Gun : null, delta);
         }
 
@@ -182,7 +182,7 @@ namespace WolfArena.Game.Online
             rig.PitchAdd = s.RecoilPitchDeg * Deg;
             rig.SyncAim(s.Yaw + s.RecoilYawDeg * Deg, s.Pitch);
             rig.CameraRay(out camera, out forward);
-            camera += GodotSpace.ToUnity(s.At) + Vector3.up * (float)rig.CamY - rig.RigPosition;
+            camera += GodotSpace.ToUnity(s.At) + Vector3.up * (float)(s.Eye + 0.02) - rig.RigPosition;
             return true;
         }
 
@@ -218,10 +218,16 @@ namespace WolfArena.Game.Online
             AddShake(GMath.Clampf(1.0 - d / GrenadeRules.SHAKE_RANGE, 0.0, 1.0), BLAST_SHAKE_MOST);
         }
 
-        /// The view from the fighter at `feet` (Godot space) in `stance`, along `yaw` and `pitch` (Godot radians, the
+        /// The same with the eye at rest at its stance's height.
+        public void Show(GVec3 feet, MatchStance stance, double yaw, double pitch, double recoilYaw, double recoilPitch,
+            bool ads, OnlineGun gun, float delta) =>
+            Show(feet, FighterMotion.EyeHeight((MotionStance)(int)stance), stance, yaw, pitch, recoilYaw, recoilPitch, ads, gun, delta);
+
+        /// The view from the fighter at `feet` (Godot space) whose eye is `eye` up (MatchOwnFighter.Eye: eased already) in
+        /// `stance`, along `yaw` and `pitch` (Godot radians, the
         /// aim) with `recoilYaw` and `recoilPitch` (radians) on it, `ads` through the sight of `gun` (null: none), a
         /// frame of `delta` seconds on (0: nothing eases; the first frame and the one after Cut: at rest at once).
-        public void Show(GVec3 feet, MatchStance stance, double yaw, double pitch, double recoilYaw, double recoilPitch,
+        public void Show(GVec3 feet, double eye, MatchStance stance, double yaw, double pitch, double recoilYaw, double recoilPitch,
             bool ads, OnlineGun gun, float delta)
         {
             if (rig == null)
@@ -232,10 +238,11 @@ namespace WolfArena.Game.Online
                 delta = CutS;
             }
             rig.Scoped = ads && gun != null && gun.Scope == "sniper";
+            rig.Sighted = ads && gun != null && gun.Scope2x;
             rig.AdsFov = (float)(gun != null ? PlayerCamera.SightFov(gun.AdsFov) : PlayerCamera.HipFov);
             rig.PitchAdd = recoilPitch;
-            rig.Follow(GodotSpace.ToUnity(feet), FighterMotion.EyeHeight((MotionStance)(int)stance) + 0.02,
-                yaw + recoilYaw, pitch, stance == MatchStance.Prone, ads, delta);
+            rig.Follow(GodotSpace.ToUnity(feet), eye + 0.02,
+                yaw + recoilYaw, pitch, (MotionStance)(int)stance, ads, delta);
             rig.SweepNow();                 // (no physics tick sweeps for this view: from where it stands now)
         }
     }

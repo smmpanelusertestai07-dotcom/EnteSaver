@@ -1,4 +1,4 @@
-CUPS: tournaments that run by themselves (server/src/cups.js, server/src/prize.js, migration 0026_cups.sql)
+CUPS: tournaments that run by themselves (server/src/cups.js, server/src/prize.js, migrations 0026_cups.sql and 0027_cup_prizes.sql)
 ===========================================================================================================
 Everything here is off until the owner turns it on. Three runtime settings (admin panel, SETTINGS):
   cups        the page CUPS in the game and its calls. Off: the list answers 404 "off"; a cup under way goes on to its end
@@ -6,9 +6,10 @@ Everything here is off until the owner turns it on. Three runtime settings (admi
   cup_house   the % a new cup keeps, 0 to 30 (10)
 A cup is 1 against 1. Coins are whole rupees of a player's wallet. A free cup moves no coin at all.
 
-A CUP     a name, a kind, a start, an entry (0, 10, 20 or 50), the least and the most players, the part of the game
+A CUP     a name, a kind, a start, an entry (0, 10, 20 or 50), the least and the most players, the part of the game,
+          and what the winner gets besides coins: today only the honour (AWARDS in cups.js: a new one comes once the game shows it)
   LEAGUE       from the start to its end the server pairs the players who wait. The first 4 matches of each player count,
-               never the same opponent twice. A win 3 points, a round won .1. Ties: points, wins, outs, the direct match of
+               never the same opponent twice. A win 3 points, a round won .1 (the rounds are the room's own count). Ties: points, wins, outs, the direct match of
                two; else the place is shared
   KNOCK-OUT    4, 8 or 16 places, drawn at the start; who has nobody against him goes on; a match for place 3. The losers of
                one round share a place. A draw goes to who made more outs, then more damage
@@ -21,33 +22,47 @@ ITS LIFE
            A free place can still be taken until the start
   start    fewer than the least: called off
   run      the matches. Both are called; at the door within 3 minutes, or the match is lost (nobody there: lost for both).
-           The room is made once both are at the door. The result is the match host's signed report, never a phone's word
-  done     every match over: the places and the prizes are fixed. A prize the owner holds keeps the whole cup unpaid
+           While one of the two still plays a match of another cup, these minutes wait for him
+           The room is made once both are at the door. Who leaves its lobby again has lost the match, and who waited in it to
+           the end has it. The result is the match host's signed report, never a phone's word
+  done     every match over: the places and the prizes are fixed. A free cup is over at once. A cup with an entry waits, however
+           long, until a person presses PAY PRIZES in the panel: yes to the places he saw (cups.rev). A player taken out, or a ban,
+           makes new places and asks again; a prize the owner holds keeps the whole cup unpaid. His yes and the prizes are one
+           batch: the log says CUP PRIZES PAID only when they were
   paid     prizes into the winners' won coins, the part of the game into the cup's book
   off      called off: too few, nobody played, our own fault, or the owner. Everybody gets everything back, every part to
            the coins it came from, once
 
 OUR OWN FAULT   a room that ended without a match although both came, or no report 25 minutes after a match began. A knock-out
-  plays the match again, twice at most, then the cup is called off. A league counts it for nobody; with more broken matches
+  plays the match again, twice at most, then the cup is called off (the match for place 3 only: both have that place and share
+  its prize, and the cup goes on). A league counts a broken match for nobody; with more broken matches
   than played ones at its end it is called off. While online matches are switched off nobody is late.
 
 THE OWNER'S PAGE   admin panel, CUPS: NEW CUP (or REPEAT NEXT WEEK), and for each cup its players, its table or tree, its
   matches and its book. CALL OFF: everybody gets everything back. TAKE OUT a player. HOLD THE PRIZE of a player while the cup
-  runs: nobody of the cup is paid before it is let go. Each asks once more, needs a reason and stands in the audit log. A
+  runs: nobody of the cup is paid before it is let go. PAY PRIZES: the card PRIZES WAIT FOR YOUR YES lists who gets what; one
+  press pays all of it at once, once. Each asks once more, needs a reason and stands in the audit log. A
   player whose entry a cup holds cannot be deleted before that cup is over.
 
 COINS THAT MOVED   who restored his coins on another phone meanwhile gets his entry or his prize there.
 
-A BAN     a banned or blocked player is out of the cup: before the start his entry comes back; after it, it stays in, his opponents go on
-  and everybody below him moves up. The owner can take a player out the same way.
+A BAN     a banned or blocked player is out of the cup: before the start his entry comes back and the first of the waiting list has
+  his place; after it, it stays in, his opponents go on and everybody below him moves up. The owner can take a player out the
+  same way.
+
+THE INBOX   three lines, only while the setting `notes` is on (server/src/notify.js): when the check-in opens, to everybody who
+  has a place or waits for one and has not checked in, YOUR CUP BEGINS AT 8:00 PM; when the cup is paid, YOU WON THE CUP to the
+  first place, and to everybody with a prize how much it is. Each is written in the batch it tells of, so it comes once; a tap
+  opens that cup.
 
 STEPS     whoever comes pushes a cup forward: a player's call, a match's report, the cron every 5 minutes. A step is one
   database batch behind the cup's own number (cups.rev): of two at once one changes something and the other nothing, and one
   that is cut off never happened.
 
 BOOK      cup_book, one row for every coin moved: in, back, house, prize. When a cup is over in = back + house + prize.
-  tools/check_cups.sql checks all of it. (tools/check_money.sql knows no cups: once a cup had an entry, its coins_off is minus
-  what the cups hold and what the game kept.)
+  tools/check_cups.sql checks all of it. (tools/check_money.sql also reads a database without cups and so knows none: once a cup
+  had an entry, its coins_off is minus what the cups hold and what the game kept.) test/cup_money.test.mjs plays whole evenings,
+  every call made twice at the same moment, and reads both after every step.
 
 HOW IT PAYS (server/src/prize.js; test/prize.test.mjs)
   in       the entries that were really taken
@@ -70,20 +85,38 @@ HOW IT PAYS (server/src/prize.js; test/prize.test.mjs)
       32      320    32    116, 72, 43, 34, 23
 
 ON THE PHONE (Unity/Assets/WolfArena/Scripts/UI/Screens/Cups, the words in Scripts/Server/CupsRules.cs)
+  THE CALL (CupBar.cs; when: Scripts/Server/CupsCall.cs): a bar at the top middle of the lobby and of every page over it, only
+  while he must act: CHECK IN NOW, YOUR MATCH, in the last minute in vermilion. One tap checks him in, or takes him to the door.
+  One sound and one short buzz for each call. No window opens by itself, no line counts down. The list is asked for every 30
+  seconds before the check-in of his cup, every 5 from there until he is out, once more after each sign-up, never by a player
+  who is in no cup. Over a page of the coins (buying, sending, paying out) the bar is not there; it comes when that page is closed.
+  A MATCH OF HIS OWN CHOICE: PLAY, TRAINING and PLAY AGAIN ask once, YOUR CUP STARTS AT 9:40 PM. PLAY ANYWAY?, when a cup he is
+  checked in for starts within 10 minutes (CupsCall.ASK_MS) or runs with a match of his to come.
   The mode page has the row CUPS only while the server's setting `cups` is on. The page: the cups at the left (name, day and
-  hour in India's time, FREE or the entry, the places left); at the right the chosen one with HOW IT GOES (with an entry also
+  hour in India's time, FREE or the entry, the places left), those to come first, then the ones that are over, the newest of
+  them first; at the right the chosen one with HOW IT GOES (with an entry also
   HOW IT PAYS: each place's prize with the players there are now and with all of them), PLAYERS / TABLE / TREE, MY MATCHES and
-  RULES; at the foot where the player stands and the one thing he can do now: SIGN UP, CHECK IN, FIND MY MATCH, PLAY. A sign-up
+  RULES; before the start four facts, ENTRY, PLACE 1 WINS (a free cup: SIGN UP FREE, YOU PLAY FOR HONOUR), SEATS, STARTS; while his match is called YOU VS HIM
+  with the round; at the foot where the player stands and the one thing he does next: SIGN UP, CHECK IN, FIND MY MATCH, PLAY, SEE
+  RESULT. In the tree his boxes are the bright ones, and an open side says who can come. After a cup's match the result page has
+  BACK TO CUP in place of PLAY AGAIN. A sign-up
   with an entry and LEAVE are asked once more. A cup with an entry is shown only while the paid rooms are. A free cup's page
   has no word about money.
   FIND MY MATCH (a league) says every 3 seconds that this player is ready; once the server has a match for him, the phone goes
   to its door by itself. STOP, or the page closed, takes that back at once. The match loads as from a room, and after it the
   cup's page comes back. Who closes the page leaves the door; the match itself stands until its three minutes are over.
   The page asks the server again by itself: every 30 seconds before the check-in, every 10 around it, every 6 while his cup
-  runs. Without the internet it says so and tries again.
+  runs. Without the internet it says so and tries again; a list that does not come leaves the cup that is open as it is.
+  Who missed the check-in reads that, and that his entry came back, also after the start.
+  QUIT MATCH in a cup's match says that the match is lost, from the moment the server counts it. When a match ends early the
+  notice says THE CUP DECIDES THIS MATCH, and its OK leads to the cup's page.
+  DELETE MY DATA leaves the cups that have not begun first, so their entries come back before the account goes.
 
 THE CALLS (every /v1 call is signed; each answer of a cup is its whole page)
-  GET  /v1/cups                 the cards: to come, running, over for less than two days
-  GET  /v1/cup/<cid>            the page
+  GET  /v1/cups                 the cards: to come, running, over for less than two days. Of a cup he is in also: checked, his
+                                place, next, his called match {gid, vs, at, late, play}, and still (a knock-out: another match
+                                of his is to come). Every card has its rules in numbers (check, close, late: minutes; games: a
+                                league's matches that count)
+  GET  /v1/cup/<cid>            the page; in the tree `me` is his side of a match: 0, 1, or -1 (not his)
   POST /v1/cup/<cid>/join | leave | check | ready | stop
   POST /v1/match/ticket {.., tid: <the match>, cup: true}   {wait, retry_ms} until both are there, then the seat, as in a paid room

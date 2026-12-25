@@ -557,17 +557,18 @@ describe('rows', () => {
     cards(sql, 60);
     const s = await online(hub, a);
     await s.send(PINGREQ);
-    const step = async (what, want, ...sent) => {
+    const step = async (what, { free = 0, ...want }, ...sent) => {
       const was = used(hub, a);
       const rows = await rowsOf(sql, () => s.send(...sent));
       assert.deepEqual(rows, want, what);
-      assert.equal(used(hub, a) - was, sent.length + rows.read + WRITE_COST * rows.written, what);
+      assert.equal(used(hub, a) - was, sent.length + rows.read - free + WRITE_COST * rows.written, what);
       assert.equal(s.closed, false, what);
     };
     clock.add(SEC);
     const letter = (i, text = 'a letter') => publish(R(`fm/${id(i)}/${a.id}`), text, true);
     await step('a PINGREQ, a live message', { read: 0, written: 0 }, PINGREQ, publish(R('lobby'), 'hello'));
-    await step('the first new card since the hub woke: all stored messages are counted for it', { read: 60, written: 3 }, publish(R(`p/${a.id}`), 'first', true));
+    // (that count is for everybody: the one whose card came first does not pay for it)
+    await step('the first new card since the hub woke: all stored messages are counted', { read: 60, free: 60, written: 3 }, publish(R(`p/${a.id}`), 'first', true));
     await step('all cards', { read: 61, written: 0 }, subscribePacket(1, R('p/+')));
     await step('one topic nothing is stored for', { read: 0, written: 0 }, subscribePacket(2, R(`rm/${a.id}`)));
     await step('a new letter', { read: 1, written: 3 }, letter(1));

@@ -1,6 +1,6 @@
 """MONSOON BAY, the things: puts every finished thing into the app's three files, props.jpg (one picture for all things),
 plants.png (one with cut-out edges for all plants) and things.bytes (near, far and coarse forms, solid boxes).
-python3 pack.py <work folder> <folder with the finished bought things: name.glb, name_far.glb, name.jpg> <out folder> [picture size]"""
+python3 pack.py <work folder> <folder with the finished bought things: name.glb, name_far.glb, name.jpg> <out folder>"""
 import json, os, struct, sys
 import numpy as np
 from PIL import Image
@@ -8,9 +8,13 @@ import afar
 
 HEROES = ['cinema', 'chimney', 'tank', 'signal', 'clock', 'bus', 'stand', 'pump', 'teashed', 'rack', 'chilli', 'banyan', 'crate', 'sacks']
 BOUGHT = ['boat', 'tea_stall', 'rickshaw', 'hand_pump', 'market_stall', 'wall_corner', 'nets', 'trailer', 'tractor', 'water_pump', 'clay_mixer', 'hand_cart', 'sack_wall', 'barrel_group', 'trolley_wood', 'jute_heap', 'brick_stack', 'brick_stack_b', 'brick_row', 'brick_row_b', 'cement_pipes']
-PLANTS = ['palm', 'palm_tall', 'banana_plant', 'bamboo', 'tree', 'banyan_top', 'rice', 'reeds', 'grass', 'lotus']
+PLANTS = ['palm', 'palm_tall', 'banana_plant', 'bamboo', 'tree', 'banyan_top', 'rice', 'reeds', 'grass', 'lotus', 'flowers']
 NO_COVER = ('hand_pump', 'banana')
-CELL = 512
+WIDE, HIGH = 4096, 2048
+# the room of each thing in the picture (full to the last corner): about forty dots for each metre of its sides, more where there is writing or where people hide
+ROOM = {(1024, 1024): 'cinema', (1024, 512): 'tank bus pump teashed', (512, 1024): 'chimney', (512, 512): 'signal clock stand banyan boat tea_stall rickshaw market_stall tractor sack_wall trolley_wood',
+        (256, 512): 'brick_stack brick_stack_b', (512, 256): 'rack chilli wall_corner nets trailer hand_cart jute_heap cement_pipes', (256, 256): 'crate sacks hand_pump water_pump clay_mixer barrel_group brick_row brick_row_b'}
+ROOM = {n: size for size, names in ROOM.items() for n in names.split()}
 
 
 def glb(path):
@@ -25,14 +29,13 @@ def glb(path):
     p, q, u = (np.concatenate([o[i] for o in out]).astype(float) for i in range(3)); t = np.concatenate(ids); flip = np.array((1, 1, -1.0)); return p * flip, q * flip, np.stack([u[:, 0], 1 - u[:, 1]], 1), t[:, ::-1]
 
 
-def cells(sizes, n):
-    """where each picture goes: a grid of 512"""
-    used = np.zeros((n, n), bool); out = {}
-    for name, (w, h) in sorted(sizes.items(), key=lambda s: (-s[1][0] * s[1][1], -s[1][1])):
-        a, b = (w + CELL - 1) // CELL, (h + CELL - 1) // CELL
-        spot = next(((y, x) for y in range(0, n - b + 1) for x in range(0, n - a + 1) if (w < 1024 or x % 2 == 0) and not used[y:y + b, x:x + a].any()), None)
+def cells(names, step=256):
+    """where each picture goes: the large ones first, each on a multiple of its own size, so that the small copies of the picture do not mix neighbours"""
+    used = np.zeros((HIGH // step, WIDE // step), bool); out = {}
+    for name in sorted(names, key=lambda n: (-ROOM[n][0] * ROOM[n][1], -ROOM[n][1], n)):
+        w, h = (v // step for v in ROOM[name]); spot = next(((y, x) for y in range(0, len(used), h) for x in range(0, len(used[0]), w) if not used[y:y + h, x:x + w].any()), None)
         if spot is None: raise SystemExit('no room for ' + name)
-        used[spot[0]:spot[0] + b, spot[1]:spot[1] + a] = True; out[name] = (spot[1] * CELL, spot[0] * CELL)
+        used[spot[0]:spot[0] + h, spot[1]:spot[1] + w] = True; out[name] = (spot[1] * step, spot[0] * step)
     return out
 
 
@@ -41,7 +44,7 @@ def quiet(a, most=.52):
     a = a.astype(float) / 255; hi, lo = a.max(-1), a.min(-1); s = (hi - lo) / np.maximum(hi, 1e-6); k = np.where(s > most, (most + (s - most) * .35) / np.maximum(s, 1e-6), 1.0)[..., None]; return (np.clip(hi[..., None] - (hi[..., None] - a) * k, 0, 1) * 255).astype('uint8')
 
 
-def main(work, bought, out, size=4096):
+def main(work, bought, out):
     things, pics = [], {}
     for n in HEROES:
         p = os.path.join(work, 'things', n)
@@ -49,18 +52,18 @@ def main(work, bought, out, size=4096):
         d = np.load(p + '.npz'); pics[n] = Image.open(p + '.png').convert('RGB'); things.append((n, 0, d['boxes'] * np.array((1, 1, -1, 1, 1, 1.0)), [tuple(d[f + '_' + k] for k in 'pnut') for f in ('near', 'far')]))
     lists = {t['name']: t for t in json.load(open(os.path.join(bought, 'list.json')))}
     for n in BOUGHT:
-        p = os.path.join(bought, n); pics[n] = Image.open(p + '.jpg').convert('RGB').resize((CELL, CELL), Image.LANCZOS); b = [] if n in NO_COVER else [(*q['middle'], *q['size']) for q in lists[n]['server_boxes_x_height_z_m']]; things.append((n, 0, np.array(b, float).reshape(-1, 6) * np.array((1, 1, -1, 1, 1, 1.0)), [glb(p + '.glb'), glb(p + '_far.glb')]))
-    at = cells({n: im.size for n, im in pics.items()}, size // CELL); sheet = np.full((size, size, 3), 128, 'uint8')
-    for n, im in pics.items(): x, y = at[n]; a = quiet(np.asarray(im)); sheet[y:y + a.shape[0], x:x + a.shape[1]] = a
+        p = os.path.join(bought, n); pics[n] = Image.open(p + '.jpg').convert('RGB'); b = [] if n in NO_COVER else [(*q['middle'], *q['size']) for q in lists[n]['server_boxes_x_height_z_m']]; things.append((n, 0, np.array(b, float).reshape(-1, 6) * np.array((1, 1, -1, 1, 1, 1.0)), [glb(p + '.glb'), glb(p + '_far.glb')]))
+    at = cells(pics); sheet = np.full((HIGH, WIDE, 3), 128, 'uint8')
+    for n, im in pics.items(): x, y = at[n]; a = quiet(np.asarray(im.resize(ROOM[n], Image.LANCZOS))); sheet[y:y + a.shape[0], x:x + a.shape[1]] = a
     os.makedirs(out, exist_ok=True); Image.fromarray(sheet).save(os.path.join(out, 'props.jpg'), quality=90, subsampling=0, optimize=True); o = bytearray(b'BPT2' + struct.pack('<i', len(things) + len(PLANTS)))
-    small, cards = afar.forms({n: (np.asarray(f[0][0], float), np.asarray(f[0][2], float), f[0][3], np.asarray(pics[n], np.float32) / 255) for n, _, _, f in things if n in BOUGHT + ['sacks']})          # (the landmarks keep their far form: they are seen from everywhere)
+    small, cards = afar.forms({n: (np.asarray(f[0][0], float), np.asarray(f[0][2], float), f[0][3], np.asarray(pics[n].resize((512, 512), Image.LANCZOS), np.float32) / 255) for n, _, _, f in things if n in BOUGHT + ['sacks']})          # (the landmarks keep their far form: they are seen from everywhere)
     leaves = np.array(Image.open(os.path.join(work, 'plants.png')).convert('RGBA')); assert leaves.shape[:2] == small.shape[:2]
     c = leaves[..., :3].astype(float); grey = c.mean(2, keepdims=True); leaves[..., :3] = np.clip((grey + (c - grey) * .84) * (.80, .77, .78), 0, 255)          # (monsoon leaves are dark; the sun of the map makes them light again)
     Image.fromarray(np.hstack([leaves, (np.clip(small, 0, 1) * 255 + .5).astype('uint8')]), 'RGBA').save(os.path.join(out, 'plants.png'), optimize=True)
     for n, kind, boxes, forms in things:
-        x, y = at[n]; w, h = pics[n].size; o += bytes([len(n)]) + n.encode() + struct.pack('<BB', kind, len(boxes)) + np.asarray(boxes, '<f4').tobytes()
+        x, y = at[n]; w, h = ROOM[n]; o += bytes([len(n)]) + n.encode() + struct.pack('<BB', kind, len(boxes)) + np.asarray(boxes, '<f4').tobytes()
         for p, q, u, t in forms + [cards.get(n, ((), (), (), ()))]: o += struct.pack('<HH', len(p), len(t))
-        for p, q, u, t in forms: o += pack(p, q, np.stack([(x + np.clip(u[:, 0], 0, 1) * w) / size, 1 - (y + (1 - np.clip(u[:, 1], 0, 1)) * h) / size], 1), None, t)
+        for p, q, u, t in forms: o += pack(p, q, np.stack([(x + np.clip(u[:, 0], 0, 1) * w) / WIDE, 1 - (y + (1 - np.clip(u[:, 1], 0, 1)) * h) / HIGH], 1), None, t)
         if n in cards: p, q, u, t = cards[n]; o += pack(p, q, u * (.5, 1) + (.5, 0), None, t)
         print('%-14s near %5d far %5d afar %4d triangles, %d boxes, picture %d x %d' % (n, len(forms[0][3]), len(forms[1][3]), len(cards[n][3]) if n in cards else 0, len(boxes), w, h))
     for n in PLANTS:
@@ -78,4 +81,4 @@ def pack(p, q, u, sway, t):
     v['p'], v['n'], v['s'], v['u'] = np.rint(p * 1000), np.rint(q * 127), 255 if sway is None else np.rint(np.clip(sway, 0, 1) * 255), np.rint(np.clip(u, 0, 1) * 65535); return v.tobytes() + np.asarray(t, '<u2').tobytes()
 
 
-if __name__ == '__main__': main(sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 4096)
+if __name__ == '__main__': main(*sys.argv[1:4])

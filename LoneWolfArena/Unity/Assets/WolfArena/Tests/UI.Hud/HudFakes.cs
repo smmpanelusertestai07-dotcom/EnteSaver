@@ -142,6 +142,7 @@ namespace WolfArena.UI.Hud.Tests
         public event Action<IFighterView, float, bool, Vector3, bool> HitLanded;
         public event Action<float, Vector3, bool, IFighterView> Damaged;
         public event Action<int> StanceRefused;
+        public event Action WallRefused;
 
         /// The player's hit_landed, as the combat lane's Player raises it.
         public void Hit(IFighterView target, float amount, bool headshot, Vector3 pos, bool killed) =>
@@ -149,6 +150,9 @@ namespace WolfArena.UI.Hud.Tests
 
         /// stance_refused.emit(STAND): the tick's jump found no room to stand up.
         public void RefuseStance() => StanceRefused?.Invoke(0);
+
+        /// There is no room for the shield wall.
+        public void RefuseWall() => WallRefused?.Invoke();
 
         /// The player's damaged.
         public void Hurt(float amount, Vector3 fromPos, bool headshot, IFighterView attacker) =>
@@ -230,13 +234,16 @@ namespace WolfArena.UI.Hud.Tests
         public string ModeName => "TRAINING GROUND";
         public bool Practice => PracticeNow;
         public bool Online => OnlineNow;
-        public int Stage() => 1;
+        public int StageNow = 1;
+        public int Stage() => StageNow;
         public float StageLeft() => StageLeftNow;
         public string ZoneState => ZoneStateNow;
         public float ZoneRadius => ZoneRadiusNow;
         public Vector3 ZoneCenter => ZoneCenterNow;
         public string ZoneWarning => ZoneWarningNow;
         public float ZoneNext() => ZoneNextNow;
+        public Vector3? GoalNow;
+        public Vector3? ZoneGoal => GoalNow;
         public bool InZone(Vector3 pos) => InZoneNow;
         public bool QuietStageChange() => false;
         public IReadOnlyDictionary<int, string> Picks => new Dictionary<int, string>();

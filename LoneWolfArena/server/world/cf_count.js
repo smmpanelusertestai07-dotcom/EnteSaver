@@ -220,3 +220,38 @@ export function counted(Base, { match = () => null, calls = [] } = {}) {
   }
   return Counted;
 }
+
+// ------------------------------------------------------------ one caller at the front
+
+/** Requests one caller may make in a minute: a phone that searches or plays needs about 60, and a home's phones share an address. */
+export const CALLS_A_MINUTE = 600;
+const CALLERS = 5000;                      // when there are more of them in a minute, the count begins again
+
+/**
+ * How often each caller came in this minute, in the memory of one isolate. No address is kept: it is made into a number
+ * with a random one that is thrown away with the minute, and of an IPv6 address only its network counts (the rest of it
+ * is for the caller to choose).
+ */
+export class Callers {
+  constructor(now = Date.now) {
+    this.now = now;
+    this.minute = -1;
+    this.seen = new Map();
+  }
+
+  /** One more request of this caller; whether he had his of this minute already. */
+  tooMany(ip) {
+    const minute = Math.floor(this.now() / 60000);
+    if (minute !== this.minute || this.seen.size >= CALLERS) {
+      this.minute = minute;
+      this.salt = crypto.getRandomValues(new Uint32Array(1))[0];
+      this.seen.clear();
+    }
+    const from = (ip.includes(':') && ip.split('::')[0].split(':').slice(0, 4).join(':')) || ip;
+    let who = this.salt;
+    for (let i = 0; i < from.length; i++) who = Math.imul(who ^ from.charCodeAt(i), 16777619);
+    const n = (this.seen.get(who) ?? 0) + 1;
+    this.seen.set(who, n);
+    return n > CALLS_A_MINUTE;
+  }
+}

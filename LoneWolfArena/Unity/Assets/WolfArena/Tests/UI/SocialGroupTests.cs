@@ -71,7 +71,7 @@ namespace WolfArena.UI.Tests
         /// <summary>The words of the invitation at the lobby's edge (null: there is none).</summary>
         string CardText(string card = InviteCard.TEAM) => Find<VisualElement>(card)?.Q<Label>("GroupInviteText").text;
 
-        const string FROM_ANN = "ANN invites you to their group";
+        const string FROM_ANN = "ANN invites you to their team";
 
         string ToastText() => Find<Label>("ToastText")?.text;
 
@@ -100,16 +100,16 @@ namespace WolfArena.UI.Tests
             Assert.That(SocialTeam.StartGateText(true, true, "ANN"), Is.EqualTo(""));
             Assert.That(SocialTeam.StartGateText(true, false, "ANN"), Is.EqualTo("WAITING FOR ANN TO START"));
             Assert.That(SocialTeam.StartGateText(true, false, ""), Is.EqualTo("WAITING FOR THE LEADER TO START"));
-            Assert.That(SocialTeam.CodeStateText("asking"), Is.EqualTo("LOOKING FOR THE GROUP..."));
-            Assert.That(SocialTeam.CodeStateText("none"), Is.EqualTo("NO GROUP WITH THIS CODE"));
+            Assert.That(SocialTeam.CodeStateText("asking"), Is.EqualTo("LOOKING FOR THE TEAM..."));
+            Assert.That(SocialTeam.CodeStateText("none"), Is.EqualTo("NO TEAM WITH THIS CODE"));
             Assert.That(SocialTeam.CodeStateText(""), Is.EqualTo(""));
             Assert.That(SocialGroup.PadText("waiting"), Is.EqualTo("ASKED THE LEADER..."));
             Assert.That(SocialGroup.PadText("said_no"), Is.EqualTo("THE LEADER SAID NO"));
             Assert.That(SocialGroup.PadText("no_answer"), Is.EqualTo("THE LEADER DID NOT ANSWER"));
-            Assert.That(SocialGroup.PadText("full"), Is.EqualTo("THE GROUP IS FULL"));
+            Assert.That(SocialGroup.PadText("full"), Is.EqualTo("THE TEAM IS FULL"));
             Assert.That(SocialGroup.CodeRefusalText(new GDict()), Is.EqualTo("THE REQUEST RAN OUT"));
-            Assert.That(SocialGroup.CodeRefusalText(new GDict { ["t"] = "gno", ["full"] = true }), Is.EqualTo("THE GROUP IS FULL"));
-            Assert.That(SocialGroup.CodeRefusalText(new GDict { ["t"] = "gno", ["no"] = true }), Is.EqualTo("YOU CANNOT TAKE PLAYERS IN RIGHT NOW"));
+            Assert.That(SocialGroup.CodeRefusalText(new GDict { ["t"] = "gno", ["full"] = true }), Is.EqualTo("THE TEAM IS FULL"));
+            Assert.That(SocialGroup.CodeRefusalText(new GDict { ["t"] = "gno", ["no"] = true }), Is.EqualTo("You cannot take players in right now."));
         }
 
         [Test]
@@ -169,7 +169,7 @@ namespace WolfArena.UI.Tests
             Assert.That(SocialTeam.StartGateText(true, false, "ZORA"), Is.EqualTo("WAITING FOR ZORA TO START"), "a member waits for the leader");
             Assert.That(SocialTeam.StartGateText(true, true, "ME") == "" && SocialTeam.StartGateText(false, true, "") == "", Is.True,
                 "the leader's and a solo's START works");
-            Assert.That(SocialTexts.GroupInviteText("VIPER"), Is.EqualTo("VIPER invites you to their group"), "GROUP INVITE's words");
+            Assert.That(SocialTexts.GroupInviteText("VIPER"), Is.EqualTo("VIPER invites you to their team"), "GROUP INVITE's words");
         }
 
         /// <summary>tests/group_lobby_unit.gd _real_api (main), its lobby side: the lobby reads the service's group (its
@@ -260,7 +260,7 @@ namespace WolfArena.UI.Tests
             Assert.That(InModal<UiButton>("GroupTeams"), Is.Null, "SOLO: no TEAMS");
             Assert.That(InModal<UiButton>("GroupExit"), Is.Null);
             Tap("GroupRemove_2");
-            Assert.That(ModalText("ConfirmText"), Is.EqualTo("Remove ANN from your group?"));
+            Assert.That(ModalText("ConfirmText"), Is.EqualTo("Remove ANN from your team?"));
             Tap("ConfirmOk");
             Assert.That(kit.Link.Kicked, Is.EqualTo(new[] { Id("ann") }));
 
@@ -271,7 +271,7 @@ namespace WolfArena.UI.Tests
             Assert.That(social.Panel.Tab, Is.EqualTo("friends"), "+ INVITE: the social panel's FRIENDS");
             social.Team.OpenPanel();
             Tap("GroupDisband");
-            Assert.That(ModalText("ConfirmText"), Is.EqualTo("Disband your group? Every member leaves it."));
+            Assert.That(ModalText("ConfirmText"), Is.EqualTo("Close your team? Every member leaves it."));
             Tap("ConfirmOk");
             Assert.That(kit.Link.Leaves, Is.EqualTo(1));
             Assert.That(UiLayout.IsVisible(social.Team.Bar), Is.False);
@@ -296,10 +296,10 @@ namespace WolfArena.UI.Tests
             Tap("GroupCodeCopy");
             Assert.That(kit.Env.Clip, Is.EqualTo(kit.Link.Code), "the bare digits");
             Assert.That(kit.Link.CodeJoins, Is.Empty, "a member's COPY switches nothing");
-            Assert.That(ToastText(), Is.EqualTo("GROUP CODE COPIED"));
+            Assert.That(ToastText(), Is.EqualTo("TEAM CODE COPIED"));
             Assert.That(ToastCaption(), Is.EqualTo(Cloud.CodeDisplay(kit.Link.Code)));
             Tap("GroupExit");
-            Assert.That(ModalText("ConfirmText"), Is.EqualTo("Leave ANN's group? The others stay together."));
+            Assert.That(ModalText("ConfirmText"), Is.EqualTo("Leave ANN's team? The others stay together."));
             Tap("ConfirmOk");
             Assert.That(kit.Link.Leaves, Is.EqualTo(1));
         }
@@ -346,27 +346,28 @@ namespace WolfArena.UI.Tests
         public void InviteOut_InvitedThenJoinedOrDeclined_UnreachableSaysSo()
         {
             kit.Link.SetGroup("g4", (Me, "NEO WOLF 7"));
+            // (not as Godot, whose window over the list said it for one friend at a time: each friend's own row says it)
+            SentInvites sent = social.Team.Sent;
             social.Team.AskFriend(Id("ann"), "ANN");
-            Assert.That(kit.Link.GroupInvites, Is.EqualTo(new[] { Id("ann") }));
-            Assert.That(ModalText("GroupInvited"), Is.EqualTo("INVITED ANN"));
+            social.Team.AskFriend(Id("bob"), "BOB");
+            Assert.That(kit.Link.GroupInvites, Is.EqualTo(new[] { Id("ann"), Id("bob") }), "two side by side, a tap each");
+            Assert.That(dialogs.Modal, Is.Null, "no window");
+            Assert.That(sent.Of(Id("ann")) == SentInvites.State.Asked && sent.Of(Id("bob")) == SentInvites.State.Asked, Is.True);
             kit.Link.SetGroup("g4", (Me, "NEO WOLF 7"), (Id("ann"), "ANN"));
             kit.Link.FireGroup();
-            Assert.That(ModalText("GroupInvited"), Is.EqualTo("ANN JOINED YOUR GROUP"));
-            Tap("GroupInvitedOk");
-            Assert.That(dialogs.Modal, Is.Null);
+            Assert.That(sent.Of(Id("ann")), Is.EqualTo(SentInvites.State.None), "she is in the team");
 
-            social.Team.AskFriend(Id("bob"), "BOB");
             social.Team.OnAnswered(false, "SOMEONE ELSE");
-            Assert.That(ModalText("GroupInvited"), Is.EqualTo("INVITED BOB"), "another player's answer");
+            Assert.That(sent.Of(Id("bob")), Is.EqualTo(SentInvites.State.Asked), "another player's answer");
             social.Team.OnAnswered(false, "BOB");
-            Assert.That(ModalText("GroupInvited"), Is.EqualTo("BOB DECLINED"));
+            Assert.That(sent.Of(Id("bob")), Is.EqualTo(SentInvites.State.Declined));
+            Assert.That(ToastText(), Is.EqualTo("BOB DECLINED"), "the friends' panel is closed: a toast says it");
 
-            dialogs.CloseModal();
             kit.Link.GroupInviteOk = false;
             social.Team.AskFriend(Id("cat"), "CAT");
-            Assert.That(dialogs.Modal, Is.Null, "no popup for an invite that did not go out");
+            Assert.That(sent.Of(Id("cat")), Is.EqualTo(SentInvites.State.None), "an invite that did not go out");
             Assert.That(ToastText(), Is.EqualTo("CAT COULD NOT BE REACHED"));
-            Assert.That(ToastCaption(), Is.EqualTo("INVITE AGAIN WHEN THEY ARE ONLINE"));
+            Assert.That(ToastCaption(), Is.EqualTo("Invite again when they are online."));
         }
 
         // ---------------------------------------------------------------- GROUP INVITE in
@@ -649,7 +650,7 @@ namespace WolfArena.UI.Tests
             kit.Link.GroupInviteIn = new GDict();
             kit.Link.FireGroup();
             Assert.That(CardText(), Is.Null, "the card went with the invite");
-            Assert.That(ToastText(), Is.EqualTo("ANN'S GROUP INVITE RAN OUT"));
+            Assert.That(ToastText(), Is.EqualTo("ANN'S TEAM INVITE RAN OUT"));
             Assert.That(ToastCaption(), Is.EqualTo("ASK FOR A NEW ONE"));
             Assert.That(kit.Link.GroupAnswers, Is.Empty, "nobody answered it: no word goes out");
         }
@@ -734,11 +735,11 @@ namespace WolfArena.UI.Tests
             Assert.That(kit.Env.Clip, Is.Not.EqualTo(sentence), "the sheet opened: nothing is copied");
             kit.Link.CodeIsOpen = true;
             kit.Link.FireGroup();
-            Assert.That(ModalText("GroupCodeState"), Is.EqualTo("OPEN TO ANYONE WITH THE CODE"), "the panel follows");
+            Assert.That(ModalText("GroupCodeState"), Is.EqualTo("Open to anyone with the code."), "the panel follows");
             opens = false;
             Tap("GroupCodeShare");
             Assert.That(kit.Env.Clip, Is.EqualTo(sentence), "no sheet: it is copied");
-            Assert.That(ToastText(), Is.EqualTo("GROUP CODE COPIED"));
+            Assert.That(ToastText(), Is.EqualTo("TEAM CODE COPIED"));
 
             kit.Link.SetGroup("");
             kit.Link.FireGroup();
@@ -785,7 +786,7 @@ namespace WolfArena.UI.Tests
             social.Group.OpenPad();
             Assert.That(dialogs.Modal.Q<VisualElement>("CodePad"), Is.Not.Null);
             Assert.That(ModalText("CodePadShown"), Is.EqualTo(new string('-', (int)Cloud.CODE_LEN)));
-            Assert.That(ModalText("CodePadState"), Is.EqualTo("Enter a friend's 10-digit GROUP CODE (with their JOIN BY CODE off, they are asked)."));
+            Assert.That(ModalText("CodePadState"), Is.EqualTo("Enter your friend's 10-digit TEAM CODE. If JOIN BY CODE is off, they are asked first."));
             Tap("CodeKey_4");
             Tap("CodeKey_8");
             Assert.That(social.Group.PadDigits, Is.EqualTo("48"));
@@ -799,7 +800,7 @@ namespace WolfArena.UI.Tests
             Assert.That(social.Group.PadDigits, Is.EqualTo("4815162342"), "no more than CODE_LEN");
             Tap("CodeKeyGo");
             Assert.That(kit.Link.JoinedCodes, Is.EqualTo(new[] { "4815162342" }));
-            Assert.That(ModalText("CodePadState"), Is.EqualTo("LOOKING FOR THE GROUP..."));
+            Assert.That(ModalText("CodePadState"), Is.EqualTo("LOOKING FOR THE TEAM..."));
             kit.Link.CodeStateNow = "waiting";
             social.Process(0.016);
             Assert.That(ModalText("CodePadState"), Is.EqualTo("ASKED THE LEADER..."), "the line follows Cloud.code_state");
@@ -814,12 +815,12 @@ namespace WolfArena.UI.Tests
             social.Group.OpenPad();
             kit.Link.JoinWhy = "THAT IS YOUR OWN GROUP CODE";
             Tap("CodeKeyGo");
-            Assert.That(ModalText("CodePadState"), Is.EqualTo("THAT IS YOUR OWN GROUP CODE"));
+            Assert.That(ModalText("CodePadState"), Is.EqualTo("THAT IS YOUR OWN TEAM CODE"));
             social.Process(0.016);
             Assert.That(dialogs.Modal, Is.Not.Null, "the pad stays");
             kit.Link.SetGroup("g6", (Me, "NEO WOLF 7"), (Id("ann"), "ANN"));
             social.Group.OpenPad();
-            Assert.That(ModalText("CodePadState"), Is.EqualTo("EXIT YOUR GROUP FIRST: a code joins another group."));
+            Assert.That(ModalText("CodePadState"), Is.EqualTo("LEAVE YOUR TEAM FIRST: a code joins another team."));
             social.Process(0.016);
             Assert.That(dialogs.Modal, Is.Not.Null, "a player in a group already: the pad stays open");
         }
@@ -845,7 +846,7 @@ namespace WolfArena.UI.Tests
             kit.Link.FireCodeAsked(Id("bob"), "BOB");
             Tap(Find<UiPanel>("AskToast").Q<UiButton>("AskAccept"), "AskAccept");
             Assert.That(ToastText(), Is.EqualTo("COULD NOT LET BOB IN"));
-            Assert.That(ToastCaption(), Is.EqualTo("THE GROUP IS FULL"));
+            Assert.That(ToastCaption(), Is.EqualTo("THE TEAM IS FULL"));
 
             kit.Link.FireCodeAsked(Id("cat"), "CAT");
             kit.Link.FireCodeAsked(Id("dan"), "DAN");
@@ -877,7 +878,7 @@ namespace WolfArena.UI.Tests
             Assert.That(SocialHooks.OpenTeam(), Is.True);
             Assert.That(social.Team.PanelRows, Is.Not.Null);
             Assert.That(SocialHooks.AskLeave(), Is.True);
-            Assert.That(ModalText("ConfirmText"), Is.EqualTo("Disband your group? Every member leaves it."), "the leader's leave glyph");
+            Assert.That(ModalText("ConfirmText"), Is.EqualTo("Close your team? Every member leaves it."), "the leader's leave glyph");
             dialogs.CloseModal();
             Assert.That(SocialHooks.RefreshTeam(), Is.True);
             Assert.That(SocialHooks.OpenGroupChat(), Is.True);
@@ -907,9 +908,9 @@ namespace WolfArena.UI.Tests
                 env.Env.OpenChat(Id("fay"), "FAY", "");
                 Assert.That(other.Chat.Id, Is.EqualTo(Id("fay")), "OpenChat: the chat panel");
                 env.Env.AskFriendToGroup(Id("ann"), "ANN");
-                Assert.That(dialogs2.Modal.Q<Label>("GroupInvited").text, Is.EqualTo("INVITED ANN"), "the GROUP INVITE out");
+                Assert.That(other.Team.Sent.Of(Id("ann")), Is.EqualTo(SentInvites.State.Asked), "the GROUP INVITE out");
                 env.Env.InviteAnswered(false, "ANN");
-                Assert.That(dialogs2.Modal.Q<Label>("GroupInvited").text, Is.EqualTo("ANN DECLINED"));
+                Assert.That(other.Team.Sent.Of(Id("ann")), Is.EqualTo(SentInvites.State.Declined));
                 env.Env.OpenGroupCode();
                 Assert.That(dialogs2.Modal.Q<VisualElement>("CodePad"), Is.Not.Null, "the keypad");
                 kit.Link.GroupInviteIn = new GDict { ["id"] = Id("ann"), ["name"] = "ANN" };

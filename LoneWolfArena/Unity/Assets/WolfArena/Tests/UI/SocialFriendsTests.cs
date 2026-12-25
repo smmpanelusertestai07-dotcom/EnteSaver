@@ -271,6 +271,25 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void ASearchForNothingSaysWhatToTypeWithOrWithoutTheNet()
+        {
+            social.Friends.Open("friends");
+            Assert.That(Find<Label>("SearchEmpty"), Is.Null, "nothing was searched for yet");
+            foreach (string text in new[] { "", "   " })
+            {
+                Search(text);
+                Assert.That(Find<Label>("SearchEmpty").text, Is.EqualTo("TYPE A NAME OR ID"));
+                Assert.That(Find<Label>("EmptyText").text, Is.EqualTo("YOU HAVE NO FRIENDS YET"), "the page is as it was");
+            }
+            Search("QQQQ");
+            Assert.That(Find<Label>("SearchEmpty"), Is.Null, "a name was typed");
+            Search("");
+            Assert.That(Find<Label>("SearchEmpty"), Is.Not.Null);
+            social.Friends.Open("friends");
+            Assert.That(Find<Label>("SearchEmpty"), Is.Null, "the page opened again");
+        }
+
+        [Test]
         public void Search_ByNameAndById_AStartOfAnIdAsksFirst()
         {
             string y = Id("player-y"), b = Id("blocked-b");
@@ -328,7 +347,7 @@ namespace WolfArena.UI.Tests
             kit.Link.CardAnswer = "none";
             kit.Link.FireDirectory();
             social.Process(0.5);
-            Assert.That(Answer(), Is.EqualTo("NOBODY WITH THIS ID WAS ONLINE IN THE LAST 7 DAYS. CHECK THE ID, OR ASK YOUR FRIEND TO OPEN THE GAME ONCE."));
+            Assert.That(Answer(), Is.EqualTo("Not seen for 7 days. Check the ID, or ask them to open the game."));
             kit.Link.Card(z, "ZED", Now - 3 * 3600);
             kit.Link.CardAnswer = "here";
             kit.Link.FireDirectory();
@@ -520,6 +539,75 @@ namespace WolfArena.UI.Tests
             Assert.That(kit.Env.Calls, Does.Contain("update"));
         }
 
+        /// The PAY page, CREATING ORDER and every other coins page stay whatever the notice's tap says; the challenge shows once the
+        /// page is closed.
+        [TestCase("PayPage")]
+        [TestCase("BuyWait")]
+        [TestCase("WithdrawPage")]
+        [TestCase("CoinsRecovery")]
+        public void AChallengeNeverClosesACoinsPage(string node)
+        {
+            dialogs.OpenModal("COINS").Add(new VisualElement { name = node });
+            VisualElement page = dialogs.Modal;
+            kit.Link.Incoming = new GDict { ["id"] = Id("carl"), ["name"] = "CARL" };
+            kit.Link.FireInvited("CARL");
+            Assert.That(dialogs.Modal, Is.SameAs(page));
+            Tap("LobbyToast");
+            Assert.That(dialogs.Modal, Is.SameAs(page), "nor does the notice's tap");
+            Assert.That(kit.Link.ChallengeAnswers, Is.Empty, "it waits for its answer");
+            dialogs.CloseModal();
+            social.Process(0.016);
+            Assert.That(Find<UiButton>("AcceptButton"), Is.Not.Null);
+        }
+
+        /// Nor do the taps on a friend's message and on a friend request: they wait in the chat and in REQUESTS.
+        [TestCase("PayPage")]
+        [TestCase("BuyWait")]
+        [TestCase("WithdrawPage")]
+        [TestCase("CoinsRecovery")]
+        public void AFriendsNoticeNeverClosesACoinsPage(string node)
+        {
+            dialogs.OpenModal("COINS").Add(new VisualElement { name = node });
+            VisualElement page = dialogs.Modal;
+            string f = Id("fern");
+            kit.Game.AddFriend(f, "FERN");
+            kit.Link.Chats[f] = new List<object> { new List<object> { 1L, false, "hello there" } };
+            kit.Link.FireChat(f);
+            Tap("LobbyToast");
+            Assert.That(dialogs.Modal, Is.SameAs(page));
+            Assert.That(kit.Env.Calls, Has.None.StartsWith("chat "), "the message waits in the chat");
+            Assert.That(Find<UiButton>("LobbyToast"), Is.Null, "the tap closes the notice alone");
+            kit.Link.Asks(Id("dora"), "DORA");
+            kit.Link.FireFriends();
+            Tap("LobbyToast");
+            Assert.That(dialogs.Modal, Is.SameAs(page));
+            Assert.That(social.Friends.Kind, Is.Not.EqualTo("requests"), "the request waits in REQUESTS");
+            dialogs.CloseModal();
+            kit.Link.FireChat(f);
+            Tap("LobbyToast");
+            Assert.That(kit.Env.Calls, Does.Contain("chat FERN "), "over the bare lobby the tap opens the chat");
+        }
+
+        /// CONNECTING: DECLINE and X end the duel that is on its way; BLOCK is off (the challenge is answered).
+        [TestCase("DeclineButton")]
+        [TestCase("back")]
+        public void ANoAfterAcceptCallsTheDuelOff(string way)
+        {
+            kit.Link.Incoming = new GDict { ["id"] = Id("carl"), ["name"] = "CARL" };
+            kit.Link.FireInvited("CARL");
+            Tap("AcceptButton");
+            kit.Link.Incoming = new GDict();           // (Cloud.Answer took it)
+            Assert.That(Find<UiButton>("ChallengeBlock").Disabled, Is.True);
+            Assert.That(kit.Link.CalledOff, Is.EqualTo(0));
+            if (way == "back")
+                dialogs.Back();
+            else
+                Tap(way);
+            Assert.That(kit.Link.CalledOff, Is.EqualTo(1));
+            Assert.That(kit.Link.ChallengeAnswers, Is.EqualTo(new[] { true }));
+            Assert.That(dialogs.Modal, Is.Null);
+        }
+
         [Test]
         public void Answers_Cancelled_Declined_TheBadge()
         {
@@ -534,8 +622,13 @@ namespace WolfArena.UI.Tests
             Assert.That(kit.Env.Calls, Does.Contain("accepted PIKE"));
 
             kit.Link.Incoming = new GDict { ["id"] = p, ["name"] = "PIKE" };
+            VisualElement page = dialogs.Modal;
             kit.Link.FireInvited("PIKE");
-            Assert.That(Find<UiButton>("AcceptButton"), Is.Not.Null);
+            // (the challenge took the open window away here: it might have been a payment's)
+            Assert.That(dialogs.Modal, Is.SameAs(page), "the open window stays");
+            Assert.That(Find<UiButton>("LobbyToast").Q<Label>("ToastText").text, Is.EqualTo("PIKE challenges you to a 1 vs 1 duel"));
+            Tap("LobbyToast");
+            Assert.That(Find<UiButton>("AcceptButton"), Is.Not.Null, "the notice's tap lets the challenge in");
             kit.Link.Incoming = new GDict();
             kit.Link.FireInviteCancelled();
             Assert.That(dialogs.Modal, Is.Null, "the challenger called it off: its popup goes");

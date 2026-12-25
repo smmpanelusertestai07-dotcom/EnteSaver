@@ -502,6 +502,36 @@ namespace WolfArena.UI.Tests
             Assert.That(Count("start profile") + Count("stop profile"), Is.EqualTo(4), "nothing more once it is off");
         }
 
+        /// A card opened over the lobby (the social panel, no PROFILE there) or from a room asks for the player's card as well.
+        [TestCase("")]
+        [TestCase("room")]
+        public void ACardOpenedWithoutProfileIsListenedToAsWell(string from)
+        {
+            string y = Id("player-y");
+            social.Profile.OpenPlayer(y, from);
+            Assert.That(social.Profile.Layer, Is.Null);
+            social.Process(0.016);
+            Assert.That(Count("start profile"), Is.EqualTo(1));
+            kit.Link.Card(y, "YURI", Now - 300, 7);
+            social.Process(0.6);
+            Assert.That(InPlayer<Label>("CardLevel").text, Is.EqualTo("LV 7"), "it came: the open card shows it");
+            dialogs.CloseModal();
+            social.Process(0.016);
+            Assert.That(Count("stop profile"), Is.EqualTo(1));
+        }
+
+        /// BLOCKED on the FRIENDS page while PROFILE is open beneath it: the page makes room for PROFILE's BLOCKED tab.
+        [Test]
+        public void BlockedOnFriendsOverAnOpenProfileShowsIt()
+        {
+            social.Profile.Open("history");
+            social.Friends.Open("online");
+            Assert.That(dialogs.Modal, Is.Not.Null);
+            Tap("FriendsBlocked");
+            Assert.That(dialogs.Modal, Is.Null, "the FRIENDS page is gone");
+            Assert.That(social.Profile.Tab, Is.EqualTo("blocked"));
+        }
+
         // ---------------------------------------------------------------- another player's card
 
         [Test]
@@ -564,6 +594,70 @@ namespace WolfArena.UI.Tests
             Assert.That(InPlayer<UiButton>("FriendChat"), Is.Null, "CHAT is for friends");
         }
 
+        /// <summary>SEND COINS on a friend's card (not in Godot): there only while the server has gifts on; the server's amounts, the tapped
+        /// one asked once more, the same gift again after no answer, and back on the card.</summary>
+        [Test]
+        public void PlayerCard_SendCoins_OnlyWhileTheServerHasGiftsOn_AskedFirst_OneGift()
+        {
+            string f = Id("friend-f");
+            kit.Link.Card(f, "FINN", Now - 50);
+            kit.Game.AddFriend(f, "FINN");
+            social.Profile.OpenPlayer(f, "friends");
+            Assert.That(InPlayer<UiButton>("PlayerGift"), Is.Null, "no server: no gifts");
+            string urlWas = System.Environment.GetEnvironmentVariable("LW_SERVER_URL");
+            System.Environment.SetEnvironmentVariable("LW_SERVER_URL", "http://127.0.0.1:47851");
+            try
+            {
+                var http = new PathHttp();
+                var api = new Server.ServerApi(http, kit.Clock, kit.Files, null, kit.Log) { Cloud = new MoneyPhone() };
+                Services.Register(api);
+                void Gifts(bool on, bool money = true) => api.SetCfg(Server.ServerApi.CleanCfg(new GDict
+                {
+                    ["features"] = new GDict { ["gift"] = on, ["buy"] = money, ["paid"] = money }, ["gift_amounts"] = new List<object> { 1L, 5L, 10L },
+                }));
+                social.Profile.OpenPlayer(f, "friends");
+                Assert.That(InPlayer<UiButton>("PlayerGift"), Is.Null, "the server has not said anything yet");
+                Gifts(false);
+                social.Profile.OpenPlayer(f, "friends");
+                Assert.That(InPlayer<UiButton>("PlayerGift"), Is.Null, "switched off");
+                Gifts(true, false);
+                social.Profile.OpenPlayer(f, "friends");
+                Assert.That(InPlayer<UiButton>("PlayerGift"), Is.Null, "the money is off");
+                Gifts(true);
+                void Send5()
+                {
+                    http.Answer("/v1/gift/limits", 200, new GDict { ["ok"] = true, ["sendable"] = 7L, ["left"] = 50L, ["why"] = "", ["until"] = 0L });
+                    Tap(InPlayer<UiButton>("PlayerGift"), "SEND COINS");
+                    Assert.That(dialogs.Modal.Q<Label>("GiftTo").text, Is.EqualTo("TO FINN"));
+                    Assert.That(dialogs.Modal.Q<Label>("GiftNote").text, Is.EqualTo("YOU CAN SEND 7 COINS NOW. ONLY COINS YOU ADDED CAN BE SENT."));
+                    Assert.That(dialogs.Modal.Q<UiButton>("Gift_1").text, Is.EqualTo("1 COIN"));
+                    Assert.That(dialogs.Modal.Q<UiButton>("Gift_10").Disabled, Is.True, "more than can go now");
+                    Tap(dialogs.Modal.Q<UiButton>("Gift_5"), "5 COINS");
+                    Assert.That(dialogs.Modal.Q<Label>("ConfirmText").text, Is.EqualTo("SEND 5 COINS TO FINN? SENT COINS DO NOT COME BACK."));
+                    Tap(dialogs.Modal.Q<UiButton>("ConfirmOk"), "SEND");
+                }
+                social.Profile.OpenPlayer(f, "friends");
+                Send5();
+                Assert.That(http.Times("/v1/gift"), Is.EqualTo(1), "(no answer to it)");
+                Assert.That(dialogs.Modal.Q<Label>("GiftNote").text, Is.EqualTo(Server.CoinsTexts.GIFT_AGAIN));
+                Tap(dialogs.Modal.Q<UiButton>("GiftOk"), "OK");
+                Assert.That(InPlayer<UiButton>("PlayerGift"), Is.Not.Null, "back on the card");
+                http.Answer("/v1/gift", 200, new GDict { ["ok"] = true, ["coins"] = 2L, ["win_coins"] = 0L, ["gift"] = new GDict { ["to"] = f, ["name"] = "FINN", ["amount"] = 5L } });
+                Send5();
+                Assert.That(dialogs.Modal.Q<Label>("GiftNote").text, Is.EqualTo("5 COINS SENT TO FINN."));
+                Assert.That(api.Coins, Is.EqualTo(2), "the wallet as the answer says it");
+                Assert.That(http.Times("/v1/gift"), Is.EqualTo(2));
+                Assert.That(http.Body("/v1/gift", 1), Is.EqualTo(http.Body("/v1/gift", 0)), "the same gift, with its own ID: the server makes it once");
+                kit.Game.Block(f, "FINN");
+                social.Profile.OpenPlayer(f, "friends");
+                Assert.That(InPlayer<UiButton>("PlayerGift"), Is.Null, "none to a blocked player");
+            }
+            finally
+            {
+                System.Environment.SetEnvironmentVariable("LW_SERVER_URL", urlWas);
+            }
+        }
+
         [Test]
         public void PlayerCard_AStrangerOffline_AddFriend_RequestSent_OrWhyNot()
         {
@@ -621,7 +715,7 @@ namespace WolfArena.UI.Tests
             Assert.That(TextIn(social.Profile.PlayerBox, "HEADSHOT RATE"), Is.Not.Null);
             Assert.That(InPlayer<Label>("CareerHidden"), Is.Null);
             social.Profile.OpenPlayer(b);
-            Assert.That(InPlayer<Label>("CareerHidden").text, Is.EqualTo("THIS PLAYER KEEPS THEIR CAREER HIDDEN"), "SHOW MY CAREER off");
+            Assert.That(InPlayer<Label>("CareerHidden").text, Is.EqualTo("This player does not show the career."), "SHOW MY CAREER off");
             Assert.That(InPlayer<Label>("PlayerCareer_0"), Is.Null);
             social.Profile.OpenPlayer(c);
             Assert.That(InPlayer<VisualElement>("PlayerCareer"), Is.Null, "a card from before v3: no CAREER block");

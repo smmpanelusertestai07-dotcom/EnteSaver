@@ -70,7 +70,7 @@ namespace WolfArena.App
         /// </summary>
         public static ICharacterModel NewLobbyMember(Transform holder, string bundle) => CharacterModel.Create(holder, bundle ?? "", false);
 
-        /// <summary>game.gd lobby_pose_clip(v): "" (STAND TALL) the stance, "random" a gesture now and then (""), else
+        /// <summary>game.gd lobby_pose_clip(v): "" (here: AT EASE) the game's own, "random" a gesture now and then (""), else
         /// the clip itself (one rule: the wardrobe lane's WardrobeRules.LobbyPoseClip, which WARDROBE plays by).</summary>
         public static string LobbyPoseClip(string v) => WardrobeRules.LobbyPoseClip(v);
     }

@@ -120,6 +120,7 @@ namespace WolfArena.UI.Tests
             CoinsPopups.FullTold = false;
             CoinsPage.OpenPaidCustom = null;
             CoinsPage.PaidCustomShown = null;
+            CoinsTexts.TestMoney = false;
             Services.Reset();
             fonts.Dispose();
         }
@@ -503,6 +504,32 @@ namespace WolfArena.UI.Tests
             Assert.That(how.layout.height, Is.GreaterThan(4f * how.resolvedStyle.fontSize), "its 4 lines");
         }
 
+        /// <summary>The wallets changed while TRANSACTIONS is open (a withdrawal came back: the lobby's poll says it): the rows are read
+        /// again, once, so no row says REQUESTED over diamonds that are back. The same wallets, or a page that is gone, read nothing.</summary>
+        [Test]
+        public void AnOpenPageReadsItsRowsAgainWhenTheWalletsChange()
+        {
+            Wallets(1010, 150);
+            http.Answer(200, TxAnswer());
+            CoinsTx.Open(frame);
+            Assert.That(http.LastPath, Is.EqualTo("/v1/tx"));
+            int sent = http.Sent.Count;
+            Wallets(1010, 150);
+            Assert.That(http.Sent.Count, Is.EqualTo(sent + 1), "the same wallets: /v1/me alone");
+            // the diamonds come back
+            http.Answer(200, new GDict { ["ok"] = true, ["coins"] = 1110L, ["win_coins"] = 250L, ["ledger"] = new List<object>(), ["active"] = "" });
+            GDict after = TxAnswer();
+            ((List<object>)after["rows"]).Insert(0, new GDict { ["at"] = 5000L, ["d"] = 100L, ["w"] = 100L, ["kind"] = "withdraw_back", ["reason"] = "withdrawal returned" });
+            http.Answer(200, after);
+            api.FetchMe();
+            Assert.That(http.Sent.Count, Is.EqualTo(sent + 3), "/v1/me and the rows, once");
+            Assert.That(http.LastPath, Is.EqualTo("/v1/tx"));
+            Assert.That(Find<UiBox>("TxList").childCount, Is.EqualTo(5), "the new row shows");
+            frame.CloseModal();
+            Wallets(1111, 250);
+            Assert.That(http.Sent.Count, Is.EqualTo(sent + 4), "the page is gone: /v1/me alone");
+        }
+
         /// <summary>A rejected withdrawal's longest note wraps left of its REJECTED chip, which keeps its place at the
         /// row's end.</summary>
         [Test]
@@ -626,6 +653,28 @@ namespace WolfArena.UI.Tests
             Assert.That(Text("WithdrawId"), Is.EqualTo("W1"));
             Assert.That(UiLayout.GetMeta(Find<VisualElement>("WithdrawState"), "text"), Is.EqualTo(pill));
             Assert.That(Text("WithdrawNext"), Is.EqualTo(next));
+        }
+
+        /// <summary>The test-world build with money: WITHDRAW says on top that nothing is paid out, and none of its texts promises a
+        /// payment, from the page to the panel of a request sent.</summary>
+        [Test]
+        public void ATestAppsWithdrawalPromisesNoPayment()
+        {
+            Wallets(1010, 250);
+            CoinsWithdraw.Open(frame, "name@bank");
+            Assert.That(Find<Label>("WithdrawTest"), Is.Null, "no other build says it");
+            CoinsTexts.TestMoney = true;
+            CoinsWithdraw.Open(frame, "name@bank");
+            api.SetCfg(ServerApi.CleanCfg(new GDict { ["withdraw_min_bought"] = 0L }));
+            Assert.That(host.Query<Label>("WithdrawTest").ToList().Count, Is.EqualTo(1), "once, however often the page follows the settings");
+            Assert.That(Text("WithdrawTest"), Is.EqualTo("TEST APP: NOTHING IS PAID OUT."));
+            Assert.That(Text("WithdrawHow"), Is.EqualTo(CoinsTexts.TEST_HOW));
+            Find<UiButton>("WithdrawGo").EmitPressed();
+            string ask = "₹100 to name@bank. Test app: no money is sent, and your diamonds come back soon.";
+            Assert.That(host.Query<Label>().ToList().Exists(l => l.text == ask), Is.True, ask);
+            http.Answer(200, new GDict { ["ok"] = true, ["wid"] = "W1", ["amount"] = 100L, ["state"] = "requested", ["note"] = "", ["coins"] = 910L, ["win_coins"] = 150L });
+            Find<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(Text("WithdrawNext"), Is.EqualTo(CoinsTexts.TEST_NEXT));
         }
 
         [Test]

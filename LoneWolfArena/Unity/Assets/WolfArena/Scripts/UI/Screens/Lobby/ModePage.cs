@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game.World;
 using WolfArena.Save;
 using WolfArena.Server;
 
@@ -12,7 +13,7 @@ namespace WolfArena.UI
     /// SELECT MODE's page in the game's own arrangement (Tools/ported_from/look.txt; the rules are lobby_dialogs.gd's:
     /// LobbyDialogs, LobbyRules). At the left a list of big words (ModeList): the modes first (Mode_&lt;m&gt; in MODE_ORDER, a
     /// small line under each says who plays there, its own picture stands at its right end; the chosen one a card with the teal
-    /// bar), under a wave line the other ways to play (ModeWays: MONSOON BAY's walk, CUSTOM ROOM with its count of open rooms,
+    /// bar), under a wave line the other ways to play (ModeWays: MONSOON BAY, CUSTOM ROOM with its count of open rooms,
     /// TRAINING, HOW TO PLAY). At the right ONE large picture of the
     /// chosen mode (ModePicture: the arena's name, the sides and the rounds, the "?" of its picture help Help_&lt;m&gt;), under it
     /// the team (TypeTiles), for TRAINING GROUND the bot's level (LevelTiles), and PLAY (ModePlay), the lobby's own PLAY with its
@@ -247,7 +248,7 @@ namespace WolfArena.UI
         {
             var s = ci.Size;
             var game = Game;
-            Lobby.DrawModeArt(ci, Mode(), new Rect(Vector2.zero, s), game != null ? game.TeamType() : "solo");
+            Lobby.DrawModeArt(ci, Mode(), new Rect(Vector2.zero, s), game != null ? game.TeamType() : "solo", GameMaps.OfPractice(game));
             float from = Mathf.Max(s.y * 0.5f, s.y - 200f);
             veil[0] = new Vector2(0f, from);
             veil[1] = new Vector2(s.x, from);

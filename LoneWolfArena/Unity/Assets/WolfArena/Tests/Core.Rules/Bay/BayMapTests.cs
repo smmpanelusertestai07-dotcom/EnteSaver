@@ -330,6 +330,15 @@ namespace WolfArena.Core.Rules.Bay.Tests
                 float x = s.Position.x, z = s.Position.z;
                 Assert.GreaterOrEqual(End(), BayMap.HALF - 1.2f, "something else stops him at " + x + ", " + z);
                 Assert.IsTrue(Array.Exists(m.Shapes, q => q.Form == BayForm.Sign && q.Cy > 2f && Math.Abs(q.Cx - x) + Math.Abs(q.Cz - z) < 9f), "no board tells why at " + x + ", " + z);
+                GVec3 was = s.Position;
+                for (int i = 0; i < 60; i++)
+                {
+                    was = s.Position;
+                    s = FighterMotion.Step(s, w);
+                }
+                float dx = s.Position.x - was.x, dz = s.Position.z - was.z;
+                double goes = MathF.Sqrt(dx * dx + dz * dz) / FighterMotion.Dt, shown = MathF.Sqrt(s.Velocity.x * s.Velocity.x + s.Velocity.z * s.Velocity.z);
+                Assert.Less(shown - goes, 0.2, "his legs run on the spot at " + s.Position.x + ", " + s.Position.z);
             }
             for (float a = -BayMap.HALF + 1f; a < BayMap.HALF; a += 1f)        // and all along the edge stand stakes with ropes
                 foreach (var (x, z) in new[] { (a, -BayMap.HALF), (a, BayMap.HALF), (-BayMap.HALF, a), (BayMap.HALF, a) })

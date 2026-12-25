@@ -148,7 +148,9 @@ namespace WolfArena.Game
             {
                 GunPlace p = shape.Stock ? CarriedGun.LongInLeft : CarriedGun.HandInLeft;
                 Quaternion turn = body * Turned(p);
-                pos = Vector3.Lerp(pos, RolePosOr(RUpperL) + body * At(p) - turn * supportLocal, thrown);
+                // (his raised knee is high before him in a crouch: the gun over it)
+                Vector3 over = new Vector3(0f, OverKnee * (float)loco.CrouchAmount, 0f);
+                pos = Vector3.Lerp(pos, RolePosOr(RUpperL) + body * At(p) - turn * supportLocal + over, thrown);
                 rot = Quaternion.Slerp(rot, turn, thrown);
             }
             restPos = pos;
@@ -170,6 +172,8 @@ namespace WolfArena.Game
                     pos.y += Mathf.Max(transform.position.y - pos.y - LowestOfGun(rot), 0f) * prone * Mathf.Min(t * 4f, 1f);
             }
         }
+
+        const float OverKnee = 0.085f;            // m the gun in the left hand is higher in a crouch
 
         // how far under its grip point the gun reaches, turned as `q` (a negative number, with the hand's thickness round the grip)
         float LowestOfGun(Quaternion q)
@@ -239,6 +243,9 @@ namespace WolfArena.Game
                 Kick(ref gp, ref gr);
                 Kick(ref restPos, ref restRot);
             }
+            MindTheWall(gp, gr);
+            AlongTheWall(ref gp, ref gr);
+            AlongTheWall(ref restPos, ref restRot);
             holdPos = gp;
             holdRot = gr;
             holdFresh = true;

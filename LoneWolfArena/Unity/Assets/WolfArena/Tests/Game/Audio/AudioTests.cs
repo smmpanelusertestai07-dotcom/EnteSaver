@@ -33,12 +33,13 @@ namespace WolfArena.Game.Tests
             "groza_shot_2", "groza_shot_3", "grunt_1", "grunt_2", "grunt_3", "heal", "heal_done", "hit_body",
             "hit_head", "hurt", "impact_concrete", "impact_concrete_2", "impact_concrete_3", "impact_metal",
             "impact_metal_2", "impact_metal_3", "impact_wood", "impact_wood_2", "impact_wood_3", "intro_sting",
-            "jump", "kar98k_shot", "kar98k_shot_2", "kar98k_shot_3", "kill_confirm", "land", "lever_shot",
-            "lever_shot_2", "lever_shot_3", "lobby_music", "m1917_shot", "m1917_shot_2", "m1917_shot_3",
-            "match_ambience", "match_found", "pistol_shot", "pistol_shot_2", "pistol_shot_3", "punch_hit",
+            "jump", "kar98k_shot", "kar98k_shot_2", "kar98k_shot_3", "kill_2", "kill_3", "kill_confirm", "knock",
+            "land", "lever_shot", "lever_shot_2", "lever_shot_3", "lobby_music", "m1917_shot", "m1917_shot_2", "m1917_shot_3",
+            "match_ambience", "match_found", "match_point", "pistol_shot", "pistol_shot_2", "pistol_shot_3", "punch_hit",
             "punch_swish", "reload_ak", "reload_ar", "reload_bizon", "reload_groza", "reload_kar98k", "reload_lever",
             "reload_m1917", "reload_pistol", "reload_sg", "reload_sidearm", "reload_sks", "reload_smg",
-            "reload_sniper", "sg_shot", "sg_shot_2", "sg_shot_3", "shield_break", "shield_deploy", "sidearm_shot",
+            "reload_sniper", "round_lost", "round_won", "sg_shot", "sg_shot_2", "sg_shot_3", "shield_break", "shield_deploy",
+            "sidearm_shot",
             "sidearm_shot_2", "sidearm_shot_3", "sks_shot", "sks_shot_2", "sks_shot_3", "smg_shot", "smg_shot_2",
             "smg_shot_3", "sniper_shot", "sniper_shot_2", "sniper_shot_3", "ui_back", "ui_click", "ui_invite",
             "ui_msg", "ui_select", "victory_sting", "weapon_draw",
@@ -449,7 +450,7 @@ namespace WolfArena.Game.Tests
             Dictionary<string, double> list = MatchSounds();
             foreach (string name in list.Keys)
                 Assert.That(GodotSounds, Does.Contain(name));
-            var onTheScreen = new Regex("\\bPlay\\(\"(\\w+)\", (-?\\d+(?:\\.\\d+)?)");
+            var onTheScreen = new Regex("\\b(?:Play|Later)\\(\"(\\w+)\", (-?\\d+(?:\\.\\d+)?)");
             var inTheWorld = new Regex("\\bPlayAt\\(\"(\\w+)\"");
             int plays = 0, places = 0;
             foreach (string code in TheFightsCode())
@@ -784,6 +785,40 @@ namespace WolfArena.Game.Tests
             Assert.That(next.Valid, Is.True);
             Assert.That(default(Sound3D).Valid, Is.False);
             default(Sound3D).QueueFree();
+        }
+
+        /// A reload that is done before its sound: no click, and no bolt that nobody pulls.
+        [Test]
+        public void A3DSoundThatIsToEndGoesQuietEvenlyAndIsFreed()
+        {
+            Ears(Vector3.zero, Quaternion.identity);
+            var reload = audio.PlayAt("reload_ar", new GVec3(0f, 0f, -4f));
+            var other = audio.PlayAt("heal", new GVec3(0f, 0f, -4f));
+            AudioSource source = audio.SourceOf(reload);
+            playing.Add(source);
+            audio.Tick(0.016);
+            float loud = source.volume, others = audio.SourceOf(other).volume;
+            Assert.That(loud, Is.GreaterThan(0f));
+            reload.FadeOut(0.05);
+            audio.Tick(0.02);
+            Assert.That(source.volume, Is.EqualTo(loud * 0.6f).Within(1e-4f));
+            reload.FadeOut(0.05);      // (again: it goes on as it was going)
+            audio.Tick(0.02);
+            Assert.That(source.volume, Is.EqualTo(loud * 0.2f).Within(1e-4f));
+            Assert.That(reload.Valid, Is.True);
+            audio.Tick(0.02);
+            Assert.That(reload.Valid, Is.False, "over: freed");
+            Assert.That(audio.SourceOf(other).volume, Is.EqualTo(others), "the others stay as loud");
+            reload.FadeOut(0.05);      // (nothing)
+            default(Sound3D).FadeOut(0.05);
+
+            // the voice is used again at its full loudness; no time to fade: at once
+            var next = audio.PlayAt("reload_ar", new GVec3(0f, 0f, -4f));
+            playing.Add(audio.SourceOf(next));
+            audio.Tick(0.016);
+            Assert.That(audio.SourceOf(next).volume, Is.EqualTo(loud).Within(1e-4f));
+            next.FadeOut(0.0);
+            Assert.That(next.Valid, Is.False);
         }
 
         [Test]

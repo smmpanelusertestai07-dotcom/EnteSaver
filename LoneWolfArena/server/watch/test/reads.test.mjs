@@ -35,6 +35,7 @@ const MAY = {
   'SCAN entries USING INDEX entries_live': /amt \* held/,               // only the entries of rooms under way are in this index
   'SCAN pay_orders USING INDEX pay_orders_due': /next_check/,           // only open orders are in this one
   'SCAN pay_orders': /state = 'orphan'/,                                // every three hours
+  'SCAN cup_book': /AS coins FROM cup_book$/,                           // the sum of everything too: once an hour, two or three rows a player of a cup
   'SCAN match_breaker': /match_breaker/,                                // five rows at most, one a reason
 };
 

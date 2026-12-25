@@ -172,9 +172,7 @@ namespace WolfArena.UI.Hud
             if (bubble != null || !ChatOn)
                 return;
             if (panel != null)
-                ClosePanel();
-            hud.ReleaseAll();
-            hud.SetProcessInput(false);
+                ClosePanel();                   // (the stick and FIRE stay under their thumbs: a phrase is no reason to stand still)
             Vector2 vs = Size;
             bubble = new UiPanel { name = "QuickBubble" };
             bubble.Panel = UiKit.Box(new Color(0.05f, 0.05f, 0.06f, 0.92f), 10, 1, new Color(1f, 1f, 1f, 0.16f), 8f);
@@ -269,6 +267,14 @@ namespace WolfArena.UI.Hud
             b.style.unityTextAlign = TextAnchor.MiddleLeft;     // (alignment LEFT)
             b.Pressed += () => SendQuick(id);
             rows.AddChild(b);
+        }
+
+        void ToggleBubble()
+        {
+            if (bubble != null)
+                CloseBubble();
+            else
+                OpenBubble();
         }
 
         public void CloseBubble()
@@ -400,7 +406,7 @@ namespace WolfArena.UI.Hud
             icon.style.left = ITEM.x * 0.5f - 18f;
             icon.style.top = 6f;
             b.Add(icon);
-            Label l = UiKit.Label(HudNetRules.MODE_NAMES[m], 15, ink, "bold");
+            Label l = UiKit.Label(HudNetRules.MODE_WORDS[m], 15, ink, "bold");
             l.pickingMode = PickingMode.Ignore;
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
             l.style.position = Position.Absolute;

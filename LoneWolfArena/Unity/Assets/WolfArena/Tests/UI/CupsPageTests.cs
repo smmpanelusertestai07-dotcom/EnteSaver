@@ -48,6 +48,23 @@ namespace WolfArena.UI.Tests
             screen.Tap("ModeWay_cups");
             Assert.That(screen.Page, Is.Not.Null);
             Assert.That(screen.Text("PageTitle"), Is.EqualTo("CUPS"));
+            screen.Lobby.GoBack();
+            Assert.That(screen.Find("ModeRows"), Is.Not.Null, "back: the page it was opened from");
+        }
+
+        /// <summary>The phone's back over a "?"'s tooltip: the tooltip closes, the page under it stays.</summary>
+        [Test]
+        public void BackClosesAnOpenTooltipFirst()
+        {
+            screen.Lobby.ModeCard.EmitPressed();
+            screen.Settle();
+            var tip = UiKit.ShowTooltip(screen.Lobby.Dialogs.Modal, "WHAT THIS PAGE DOES");
+            Assert.That(tip.panel, Is.Not.Null);
+            screen.Lobby.GoBack();
+            Assert.That(tip.panel, Is.Null, "the tooltip is gone");
+            Assert.That(screen.Find("ModeRows"), Is.Not.Null, "and the page is there");
+            screen.Lobby.GoBack();
+            Assert.That(screen.Lobby.Dialogs.Modal, Is.Null, "then the page");
         }
 
         [Test]
@@ -116,7 +133,8 @@ namespace WolfArena.UI.Tests
             screen.Tap("CupAct");
             Assert.That(link.Asked, Does.Contain("join 0"));
             Assert.That(screen.Text("CupHead"), Is.EqualTo("YOU ARE IN"));
-            Assert.That(screen.Shown("CupAct"), Is.False);
+            Assert.That((screen.Caption("CupAct"), screen.Modal.Q<UiButton>("CupAct").Disabled), Is.EqualTo(("YOU ARE IN", true)), "nothing to press now: the button says where he stands");
+            Assert.That(screen.Texts("CupFactSub").Count, Is.EqualTo(4));
             Assert.That(screen.Shown("CupLeave"), Is.True);
         }
 
@@ -209,12 +227,27 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Page.Tab, Is.EqualTo(CupsPage.WHO), "a cup that began opens on its table");
             Assert.That(screen.Texts("CupRowName"), Is.EqualTo(new[] { "PLAYER", "P1", "P2", "P3", "P4" }));
             Assert.That(screen.Texts("CupRowPoints"), Is.EqualTo(new[] { "POINTS", "3.5", "0.2", "0.0", "0.0" }));
-            Assert.That(screen.Modal.Query<UiPanel>("CupRow").ToList().Select(r => ((StyleBoxFlat)r.Panel).BorderWidthLeft), Is.EqualTo(new[] { 4, 0, 0, 0 }));
+            Assert.That(screen.Modal.Query<UiPanel>("CupRow").ToList().Select(r => ((StyleBoxFlat)r.Panel).BorderWidthLeft), Is.EqualTo(new[] { 6, 0, 0, 0 }));
             screen.Page.ShowTab(CupsPage.MINE);
             Assert.That(screen.Words(), Does.Contain("AGAINST P2").And.Contain("WON 5 : 2"));
             screen.Open("paid_third");
-            Assert.That(screen.Modal.Query("CupRound").ToList().Select(c => c.Query("CupNode").ToList().Count), Is.EqualTo(new[] { 4, 2, 2 }), "the last one: the final, and the match for place 3");
+            Assert.That(screen.Modal.Query("CupRound").ToList().Select(c => c.Query("CupNode").ToList().Count), Is.EqualTo(new[] { 3, 1, 1 }), "the last one: the final");
+            Assert.That(screen.Modal.Query("CupRound").ToList().Select(c => c.Query<UiPanel>("CupNodeMine").ToList().Select(p => ((StyleBoxFlat)p.Panel).BorderWidthLeft).ToArray()),
+                Is.EqualTo(new[] { new[] { 5 }, new[] { 5 }, new[] { 5 } }), "his own boxes are the bright ones, the match for place 3 too");
             Assert.That(screen.Words(), Does.Contain("QUARTER-FINALS").And.Contain("SEMI-FINALS").And.Contain("FINAL").And.Contain("PLACE 3").And.Contain("FREE PASS"));
+        }
+
+        [TestCase("paid_lost", "SEE THE TREE")]
+        [TestCase("paid_over", "SEE RESULT")]
+        [TestCase("free_over", "SEE RESULT")]
+        public void TheButtonToTheTableOrTheTreeIsThereOnlyWhileAnotherTabIsOpen(string sample, string word)
+        {
+            screen.Open(sample);
+            Assert.That((screen.Page.Tab, screen.Shown("CupAct")), Is.EqualTo((CupsPage.WHO, false)), "what it opens is open: a press would do nothing");
+            screen.Page.ShowTab(CupsPage.RULES);
+            Assert.That((screen.Shown("CupAct"), screen.Caption("CupAct")), Is.EqualTo((true, word)));
+            screen.Tap("CupAct");
+            Assert.That((screen.Page.Tab, screen.Shown("CupAct")), Is.EqualTo((CupsPage.WHO, false)));
         }
 
         [Test]
@@ -224,6 +257,25 @@ namespace WolfArena.UI.Tests
             screen.Page.ShowTab(CupsPage.RULES);
             Assert.That(screen.Modal.Query("CupRule").ToList().Count, Is.EqualTo(12));
         }
+
+        [Test]
+        public void AFingerThatStartsOnACardARowOrABoxOfTheTreeMovesTheList()
+        {
+            foreach (string moment in new[] { "free_in", "free_table", "paid_third", "paid_in" })
+            {
+                screen.Open(moment);
+                Moves("CupsCards");
+                foreach (string tab in new[] { CupsPage.HOW, CupsPage.WHO, CupsPage.MINE, CupsPage.RULES })
+                {
+                    screen.Page.ShowTab(tab);
+                    Moves(tab == CupsPage.HOW ? "CupHow" : tab == CupsPage.WHO ? "CupWho" : tab == CupsPage.MINE ? "CupMine" : "CupRules");
+                }
+            }
+        }
+
+        /// <summary>Nothing below `list` keeps a finger to itself (UiScroll: such a drag would not move the list).</summary>
+        void Moves(string list) => Assert.That(screen.Find(list).Query<VisualElement>().ToList()
+            .Where(e => e.name != list && UiLayout.GetMouseFilter(e) == UiLayout.MOUSE_FILTER_STOP).Select(e => e.name), Is.Empty, list);
 
         // ------------------------------------------------------------------ his match
 
@@ -326,6 +378,24 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void APageThatShowsACupKeepsItWhenTheListDoesNotCome()
+        {
+            link.ListSaid = No("net");
+            screen.Open("paid_in");
+            Assert.That((screen.Page.Cid, screen.Text("CupHead")), Is.EqualTo((PAID, "YOU ARE IN")));
+            Assert.That(screen.Words(), Does.Not.Contain(CupsRules.NO_NET));
+            Assert.That(link.Asked, Does.Not.Contain("leave the door"));
+            link.ListSaid = Cups("list");
+            link.Asked.Clear();
+            screen.After(6);
+            Assert.That(link.Asked, Does.Contain("list"), "it is asked for again by itself");
+            Assert.That(screen.Page.Cid, Is.EqualTo(PAID));
+            link.ListSaid = No("off", true);
+            screen.After(31);
+            Assert.That(screen.Words(), Does.Contain(CupsRules.NO_CUPS), "the cups are off: that is said");
+        }
+
+        [Test]
         public void AfterItsMatchTheCupsPageComesBack()
         {
             CupsHooks.Played = PAID;
@@ -337,6 +407,21 @@ namespace WolfArena.UI.Tests
             screen.Lobby.Dialogs.Notice("A", "B");
             CupsHooks.Reopen(screen.Lobby, PAID);
             Assert.That(screen.Page, Is.Null, "not over a window that is open");
+            VisualElement notice = screen.Modal;
+            Assert.That((CupsHooks.AfterNotice(screen.Lobby, PAID, notice), screen.Page), Is.EqualTo((false, (CupsPage)null)), "he reads the notice of his match first");
+            screen.Lobby.Dialogs.CloseModal();
+            Assert.That(CupsHooks.AfterNotice(screen.Lobby, PAID, notice), Is.True);
+            screen.Settle();
+            Assert.That(screen.Page?.Cid, Is.EqualTo(PAID), "and then his cup");
+            screen.Lobby.Dialogs.OpenPage("ANOTHER PAGE", false);
+            Assert.That(CupsHooks.AfterNotice(screen.Lobby, PAID, notice), Is.True);
+            Assert.That(screen.Page, Is.Null, "he went on to another page: his stays");
+            screen.Lobby.Dialogs.CloseModal();
+            CupsHooks.Played = CupsHooks.FOUND;
+            CupsHooks.Back(screen.Lobby);
+            CupsHooks.Reopen(screen.Lobby, "");         // (a match found again after the app was closed: its cup is the one he is in)
+            screen.Settle();
+            Assert.That(link.ListSaid.List.Find(c => c.Cid == screen.Page?.Cid)?.Mine, Is.True);
         }
 
         // ------------------------------------------------------------------ by itself, and still

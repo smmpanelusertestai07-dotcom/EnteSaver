@@ -34,23 +34,25 @@ namespace WolfArena.Core.Rules
         public const string TAG = "SPEEDTEST";
 
         /// <summary>The table's columns: the step, pictures a second, a picture's mean ms, the slowest one's, how many took
-        /// longer than 50 ms, the processor's main and drawing part, the graphics chip, collections of garbage.</summary>
+        /// longer than 50 ms, how many a second are missing, the processor's main and drawing part, the graphics chip, collections of
+        /// garbage.</summary>
         public static readonly IReadOnlyList<string> COLUMNS = Array.AsReadOnly(new[]
         {
-            "STEP", "FPS", "MS", "SLOWEST", "OVER 50", "CPU", "DRAW", "GPU", "GARBAGE",
+            "STEP", "FPS", "MS", "SLOWEST", "OVER 50", "MISSED", "CPU", "DRAW", "GPU", "GARBAGE",
         });
 
         /// <summary>A step's cells, in COLUMNS' order; "-" for what the phone does not tell.</summary>
         public static string[] Cells(in SpeedRow r) => new[]
         {
-            r.Name, One(r.Fps), One(r.Ms), Whole(r.WorstMs), Count(r.Long), One(r.Main), One(r.Draw), One(r.Gpu), Count(r.Garbage),
+            r.Name, One(r.Fps), One(r.Ms), Whole(r.WorstMs), Count(r.Long), One(r.Missed), One(r.Main), One(r.Draw), One(r.Gpu), Count(r.Garbage),
         };
 
         /// <summary>A step's line for the log: "SPEEDTEST 3/11 HIGH: fps 31.2 ms 32.1 slowest 88 over50 2 cpu 14.1 wait 16.0 draw
-        /// 9.2 gpu 28.4 garbage 1" (wait: the game's thread waited so long for the screen or the chip).</summary>
+        /// 9.2 gpu 28.4 garbage 1 missed 0.5" (wait: the game's thread waited so long for the screen or the chip; missed: a second).</summary>
         public static string Line(in SpeedRow r, int number, int of) => TAG + " " + Count(number) + "/" + Count(of) + " " + r.Name
             + ": fps " + One(r.Fps) + " ms " + One(r.Ms) + " slowest " + Whole(r.WorstMs) + " over50 " + Count(r.Long)
-            + " cpu " + One(r.Main) + " wait " + One(r.Wait) + " draw " + One(r.Draw) + " gpu " + One(r.Gpu) + " garbage " + Count(r.Garbage);
+            + " cpu " + One(r.Main) + " wait " + One(r.Wait) + " draw " + One(r.Draw) + " gpu " + One(r.Gpu) + " garbage " + Count(r.Garbage)
+            + " missed " + One(r.Missed);
 
         public static string Word(SlowPart part)
         {
@@ -68,6 +70,10 @@ namespace WolfArena.Core.Rules
 
         public static string BestLine(int level) => "BEST LEVEL FOR THIS PHONE: " + SpeedTestRules.STEPS[level].Name;
 
+        /// <summary>How running and firing went: "RUN AND FIRE: GOOD", or what was too much of it.</summary>
+        public static string RunLine(in SpeedRow r) => "RUN AND FIRE: " + (SpeedTestRules.RunsWell(r) ? "GOOD"
+            : One(r.Missed) + " PICTURES MISSING A SECOND, THE SLOWEST " + Whole(r.WorstMs) + " MS");
+
         /// <summary>What saves the most, the first three of it: "HELPS MOST: SUN SHADOW OFF -6.1 ms, HUD OFF -3.0 ms"; things that
         /// save less than half a ms are not named; "" when nothing is.</summary>
         public static string HelpsLine(IReadOnlyList<SpeedRow> rows, double limit)
@@ -77,7 +83,7 @@ namespace WolfArena.Core.Rules
             for (int n = 0; n < 3; n++)
             {
                 int most = -1;
-                for (int i = SpeedTestRules.NO_HUD; i < rows.Count; i++)
+                for (int i = SpeedTestRules.NO_HUD; i < SpeedTestRules.Standing(rows); i++)
                 {
                     if (!told[i] && (most < 0 || SpeedTestRules.Saved(rows, i, limit) > SpeedTestRules.Saved(rows, most, limit)))
                         most = i;
@@ -119,6 +125,8 @@ namespace WolfArena.Core.Rules
             string helps = HelpsLine(rows, phone.LimitFps);
             if (helps.Length > 0)
                 lines.Add(TAG + " " + helps);
+            if (rows.Count > SpeedTestRules.RUN)
+                lines.Add(TAG + " " + RunLine(rows[SpeedTestRules.RUN]));
             return lines;
         }
 

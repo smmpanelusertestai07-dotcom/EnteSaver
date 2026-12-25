@@ -80,6 +80,8 @@ namespace WolfArena.Game
         bool firing;                   // player.gd firing
         double shotWait = -1.0;        // _shot_wait: s since the press while the first shot waits (-1: none waits)
         bool scopeHold;                // _scope_hold: a sniper's FIRE held through the scope (hold_fire_scope)
+        ScopeStay stay;                // the scope after a shot through it
+        bool scopeByFire, sprintAsked; // FIRE held it open (then it does not come back); SetSprint's last word
         bool crosshairOnTarget;        // crosshair_on_target: the crosshair's line meets a fighter (the red crosshair)
         EarlyJump earlyJump;           // JUMP pressed in the air, on its way to the floor
         readonly PlayerRecoil recoil = new PlayerRecoil();
@@ -162,6 +164,7 @@ namespace WolfArena.Game
             {
                 player.Body = player.model.transform;
                 player.model.SetLoadout(CharacterModel.GunModel(GunPick()));
+                FighterFootShade.Add(player.model);
             }
             else
             {
@@ -208,7 +211,7 @@ namespace WolfArena.Game
             sinceAim = FACE_RUN_DELAY;
             PutAwayItem();
             ShowStance();
-            Rig.Follow(transform.position, CamYTarget(), AimYaw, AimPitch, motion.Stance == MotionStance.Prone, motion.Ads, 0f);
+            Rig.Follow(transform.position, CamYTarget(), AimYaw, AimPitch, motion.Stance, motion.Ads, 0f);
         }
 
         void FixedUpdate()
@@ -249,7 +252,10 @@ namespace WolfArena.Game
                     Think(FighterMotion.Dt);
                 thinkLock = -1.0;
                 CombatTick(FighterMotion.Dt);
+                StayTick(FighterMotion.Dt);
             }
+            else
+                stay.Drop();
             // the take-off (a jump from the floor standing: its sound, and model.on_jump() below), after _think, the weapon
             // and the heal
             bool takeOff = TakeOff();
@@ -348,25 +354,28 @@ namespace WolfArena.Game
                 shakeY = (Pcg32.Global.Randf() - 0.5) * recoil.Shake * 0.6;
             }
             Rig.Scoped = IsScoped();
+            Rig.Sighted = motion.Ads && Sight == "2x";
             Rig.Middle = EmoteLook.Share(emoteLook, free);
             Rig.PitchAdd = (recoil.Pitch + shakeY + recoil.Punch) * DegToRad;
             Rig.Follow(drawn, CamYTarget(), AimYaw + free.x + (recoil.Yaw + shakeX) * DegToRad, AimPitch + free.y,
-                motion.Stance == MotionStance.Prone, motion.Ads, delta);
+                motion.Stance, motion.Ads, delta);
             // _update_fade: head_position() is the head's hit zone, which Godot's _process puts on the drawn model's
             // bones (fighter.gd _update_hitboxes: the head bone HEAD_LIFT along head_up()); without the character model
             // the stand-in's zone (FighterBase's, at the tick's place) where the body is drawn. Close to the camera, or on
-            // the crosshair's line (only a wall at his right shoulder brings him there), he is a chalk drawing.
+            // the crosshair's line (only a wall at his right shoulder brings him there), pixels of him are left out (Thinning).
             Vector3 head = model != null ? model.BonePosition("head") + model.HeadUp() * HEAD_LIFT
                 : bodyAt + (HeadPosition() - transform.position);
-            bool gone = Rig.UpdateFade(head, motion.Alive, Rig.ShoulderIn && CoversCrosshair(Rig.OwnChalk ? 2f * COVER_GAP : COVER_GAP));
+            bool covers = motion.Alive && Rig.ShoulderIn && CoversCrosshair(Rig.Own.OnLine > 0f ? 2f * COVER_GAP : COVER_GAP);
+            bool gone = Rig.UpdateFade(head, covers, model);
             if (model != null)
             {
                 model.SetVisible(!gone);
                 if (!gone)
-                    model.SetChalk(Rig.OwnChalk, Rig.OwnNear);
+                    model.SetThinned(Rig.Own);
             }
             else if (bodyRenderer.enabled == gone)
                 bodyRenderer.enabled = !gone;
+            ThinOthers();
         }
 
         /// <summary>
@@ -675,7 +684,35 @@ namespace WolfArena.Game
         }
 
         /// <summary>player.gd set_sprint(): never crouched or prone, aiming, healing or firing.</summary>
-        public void SetSprint(bool on) => FighterMotion.SetSprint(ref motion, on, firing);
+        public void SetSprint(bool on)
+        {
+            if (on && !sprintAsked)
+                EndStay();
+            sprintAsked = on;
+            FighterMotion.SetSprint(ref motion, on, firing);
+        }
+
+        // RUN, a jump, the reload, another gun, a medkit and what else the thumb begins while the scope stays up after a shot: it comes
+        // down at once, and it does not come back.
+        void EndStay()
+        {
+            if (stay.Up)
+                motion.Ads = false;
+            stay.Drop();
+        }
+
+        // The scope after a shot through it (ScopeStay): up a moment, down, and up again where SCOPE had opened it.
+        void StayTick(double delta)
+        {
+            if (stay.Up && !motion.Ads)
+                stay.Drop();                    // (something else took it down)
+            int step = stay.Step(delta);
+            if (step < 0)
+                motion.Ads = false;
+            else if (step > 0 && !sprintAsked && !motion.Healing && !motion.Knocked && !motion.Reviving && ReadyItem == "" && !itemHeld
+                && !Weapon().Reloading && ScopeType() == "sniper")
+                motion.Ads = true;
+        }
 
         /// <summary>player.gd add_look() on the screen (the drag and Screen.height in the same pixels).</summary>
         public void AddLook(Vector2 relPx, bool fromFireButton = false) => AddLook(relPx, fromFireButton, Screen.height);
@@ -790,6 +827,7 @@ namespace WolfArena.Game
         /// </summary>
         public void DoJump()
         {
+            EndStay();
             if (!Feel.OldJump && motion.Alive && !motion.Knocked && !motion.OnFloor)
                 earlyJump.Press();                  // (the tick in the air drops it: it waits for the floor)
             FighterMotion.DoJump(ref motion);
@@ -970,8 +1008,10 @@ namespace WolfArena.Game
             }
             if (ScopeType() == "sniper" && holdScope)
             {
-                if (firing && !was && !motion.Ads)
+                if (firing && !was && (!motion.Ads || (stay.Up && scopeByFire)))
                 {
+                    scopeByFire = !stay.Returns;    // (SCOPE had it open and it was to come back: it still does)
+                    stay.Drop();
                     motion.Ads = true;
                     scopeHold = true;
                     firing = false;
@@ -980,7 +1020,8 @@ namespace WolfArena.Game
                 {
                     scopeHold = false;
                     FireOnce();
-                    motion.Ads = false;
+                    if (!stay.Up)
+                        motion.Ads = false;         // (no shot: down at once)
                 }
             }
         }
@@ -1001,7 +1042,14 @@ namespace WolfArena.Game
             if (!motion.Alive || motion.Healing || motion.Knocked || ReadyItem != "" || Weapons.IsMelee(Weapon().Def))
                 return;
             EndEmote();
+            if (emoteLook.On || EmoteLook.Share(emoteLook, free) > 0f)
+            {
+                emoteLook.Drop();       // (round him, or on its way back: a sight looks where he aims)
+                free = Vector2.zero;
+            }
             motion.Ads = !motion.Ads;
+            stay.Drop();
+            scopeByFire = false;
             if (motion.Ads)
                 help.OpenSight();       // (somebody near the crosshair: the view turns onto him once)
             motion.Sprinting = false;
@@ -1023,6 +1071,7 @@ namespace WolfArena.Game
             PutAwayItem();
             SwitchWeapon(index);
             motion.Ads = false;
+            scopeHold = false;
         }
 
         /// <summary>player.gd use_medkit(): the heal starts, or stops when one goes on.</summary>
@@ -1047,6 +1096,9 @@ namespace WolfArena.Game
 
         /// <summary>player.gd is_scoped(): aiming through a sniper scope.</summary>
         public bool IsScoped() => motion.Ads && ScopeType() == "sniper";
+
+        /// <summary>The picture is taken at the gun, through a scope or a 2x sight: the man and his muzzle are not in it.</summary>
+        public bool LooksThrough => motion.Ads && (Sight == "2x" || IsScoped());
 
         /// <summary>player.gd scope_type(): the gun in hand's scope, "reddot", "sniper" or "none".</summary>
         public string ScopeType() => Weapon().Def.Scope;
@@ -1211,7 +1263,7 @@ namespace WolfArena.Game
                 if (recoil.Apply(w, motion.Ads, motion.Stance, rng, held, held ? ClimbCap() : double.NaN, ref AimPitch))
                     Vibrate(25, "shooting");            // a shotgun's or a sniper rifle's shot
                 if (ScopeType() == "sniper" && motion.Ads && !scopeHold)
-                    motion.Ads = false;
+                    stay.Shot(w.Def.Id, w.Def.Interval, !scopeByFire);
             }
         }
 

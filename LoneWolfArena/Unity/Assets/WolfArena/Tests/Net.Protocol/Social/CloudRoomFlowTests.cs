@@ -199,6 +199,27 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(a.C.RoomStartWhy(), Is.EqualTo("A MATCH IS ALREADY STARTING"));
         }
 
+        [Test]
+        public void SoloRoom_APlayerWhoNeverCameIn_IsNotItsOtherPlayerAnyMore()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            string code = Open(r, a, 1);
+            b.C.JoinRoom(code, Pin);
+            r.Until(() => b.SaidOn(R + "/c/" + code).Count > 0, 0.016, 200);
+            b.Stopped = true;                    // (CANCEL before the host's answer is there)
+            r.Until(() => !a.C.RoomGuest.IsEmpty(), 0.016, 200);
+            Assert.That(b.C.InRoom(), Is.False);
+            b.C.LeaveJoin();
+            b.Stopped = false;
+            int changed = 0;
+            a.C.RoomChanged += () => changed++;
+            r.Run(Cloud.INVITE_TIMEOUT_MS / 1000.0 + 2.0, 0.05);
+            Assert.That((a.C.RoomGuest.IsEmpty(), changed > 0), Is.EqualTo((true, true)), "the place is free again, and the page hears it");
+            Join(r, b, code);
+            r.Run(0.5);
+            Assert.That(GV.Str(a.C.RoomGuest["id"]), Is.EqualTo(b.Id), "who joins then is the other player");
+        }
+
         // ---------------------------------------------------------------- CLOSE, KICK, the host gone
 
         [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)

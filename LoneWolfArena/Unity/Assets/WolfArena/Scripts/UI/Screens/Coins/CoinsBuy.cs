@@ -29,6 +29,13 @@ namespace WolfArena.UI
 
         static ServerApi Api => Services.TryGet(out ServerApi api) ? api : null;
 
+        /// <summary>The mark on the modal of CREATING ORDER, the PAY page and its question LEAVE?: a search waits, and says nothing over
+        /// it (LobbyOnline).</summary>
+        const string PAYING = "paying";
+
+        /// <summary>`modal` (a frame's Modal) is a payment's: CREATING ORDER, the PAY page or its question LEAVE?.</summary>
+        public static bool Paying(VisualElement modal) => modal != null && UiLayout.HasMeta(modal, PAYING);
+
         /// <summary>start: a pack's tap (and TRY AGAIN's): the order made (Order). Not as Godot: ARE YOU 18 OR OLDER? before it,
         /// where the owner has it asked and the player has not said yes yet (CoinsAdult).</summary>
         public static void Start(IPopupFrame frame, string packId)
@@ -37,6 +44,12 @@ namespace WolfArena.UI
             if (api == null || api.PackOf(packId).IsEmpty())
                 return;
             UiKit.Play("ui_click", -4.0);
+            // A DUO / SQUAD search cannot wait for a payment as QUICK MATCH's does (others count on it): it is stopped first.
+            if (Lobby.SearchKind() == "group")
+            {
+                frame.Notice(CoinsTexts.BUY_TITLE, LobbyRules.CANCEL_SEARCH_FIRST);
+                return;
+            }
             CoinsAdult.Before(frame, "buy", () => Order(frame, packId), () => CoinsPage.Open(frame));
         }
 
@@ -48,6 +61,7 @@ namespace WolfArena.UI
             if (api == null)
                 return;
             UiBox v = frame.OpenModal(CoinsTexts.BUY_TITLE, 560f);
+            UiLayout.SetMeta(frame.Modal, PAYING, true);
             frame.OnBack = () => CoinsPage.Open(frame);
             var row = new UiBox(false);
             row.Separation = 16;
@@ -124,6 +138,7 @@ namespace WolfArena.UI
         {
             ServerApi api = Api;
             UiBox body = frame.OpenPage(CoinsTexts.PAY_TITLE, false);
+            UiLayout.SetMeta(frame.Modal, PAYING, true);
             frame.OnBack = () => AskLeave(frame, order);
             var root = new UiBox(false) { name = "PayPage", Alignment = UiBox.AlignmentMode.Center };
             root.Separation = 40;
@@ -159,6 +174,7 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(col, new Vector2(470f, 0f));
             UiLayout.SetSizeFlagsVertical(col, UiLayout.SIZE_SHRINK_CENTER);
             root.AddChild(col);
+            CoinsPage.RealMoney(col, "PayRealMoney", 20, 470f);        // (the test-world build with money alone)
             var how = UiKit.Label(CoinsTexts.HOW, 20, UiKit.TEXT, "semi");
             how.name = "PayHow";
             how.style.whiteSpace = WhiteSpace.Normal;
@@ -208,6 +224,11 @@ namespace WolfArena.UI
                     UiKit.Play("ui_click", -2.0);
                 ShowEnd(frame, root, order, state);
             };
+            watch.PaidLater += coins =>
+            {
+                if (frame.Modal?.Q("PayPage") == null)   // (STAY: the page is there again, and says it itself)
+                    Api?.TellAdded(GV.Str(order.Get("oid", "")), coins);
+            };
             Action gone = null;
             gone = () =>
             {
@@ -216,9 +237,15 @@ namespace WolfArena.UI
             };
             frame.ModalClosed += gone;
             string shown = null;
+            bool checking = false;
             root.schedule.Execute(ts =>
             {
                 string text = watch.Step(UiTime.TicksMs, ts.deltaTime / 1000.0, out bool red);
+                if (watch.Checking != checking)
+                {
+                    checking = watch.Checking;
+                    note.text = checking ? CoinsTexts.CHECKING : CoinsTexts.WAITING;
+                }
                 if (ReferenceEquals(text, shown))
                     return;                              // (the same second: its text and colour are on already)
                 shown = text;
@@ -234,6 +261,7 @@ namespace WolfArena.UI
         {
             UiButton stay = frame.Confirm(CoinsTexts.LeaveTitle(cancel), CoinsTexts.LEAVE_TEXT, CoinsTexts.LeaveOk(cancel),
                 () => CoinsPage.Open(frame), () => OpenPay(frame, order));
+            UiLayout.SetMeta(frame.Modal, PAYING, true);
             UiKit.SetCaption(stay, CoinsTexts.STAY);
         }
 
@@ -275,10 +303,19 @@ namespace WolfArena.UI
             row.AddChild(t);
             if (paid && Api != null)
             {
-                var sub = UiKit.Label(GStr.Format(CoinsTexts.HAVE_FMT, CoinsTexts.DepositText(Api)), 18, UiKit.TEXT_DIM, "bold");
+                var sub = UiKit.Label(CoinsTexts.HaveText(Api), 18, UiKit.TEXT_DIM, "bold");
                 sub.name = "PayEndSub";
                 sub.style.unityTextAlign = TextAnchor.UpperCenter;
                 v.AddChild(sub);
+            }
+            if (!paid)
+            {
+                var sure = UiKit.Label(CoinsTexts.SureText(), 17, UiKit.TEXT, "semi");
+                sure.name = "PayEndSure";
+                sure.style.whiteSpace = WhiteSpace.Normal;
+                sure.style.unityTextAlign = TextAnchor.UpperCenter;
+                UiLayout.SetCustomMinimumSize(sure, new Vector2(600f, 0f));
+                v.AddChild(sure);
             }
             UiButton b = UiKit.Button(paid ? CoinsTexts.DONE : CoinsTexts.TRY_AGAIN, 22, "primary", new Vector2(240f, UiKit.TOUCH_MIN));
             b.name = paid ? "PayDone" : "PayAgain";

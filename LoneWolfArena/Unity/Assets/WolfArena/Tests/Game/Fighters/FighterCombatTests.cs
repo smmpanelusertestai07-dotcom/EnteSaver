@@ -640,9 +640,9 @@ namespace WolfArena.Game.Tests
             Assert.That(p.ReloadProgress(), Is.Zero);
             for (int i = 0; i < 48; i++)
                 p.Tick();
-            Assert.That(p.ReloadProgress(), Is.EqualTo(0.5f).Within(1e-4f));
+            Assert.That(p.ReloadProgress(), Is.EqualTo((float)(0.8 / 1.216)).Within(1e-4f), "rounds left: 1.216 s");
             Assert.That(p.Ammo, Is.EqualTo(10));
-            for (int i = 0; i < 49; i++)
+            for (int i = 0; i < 25; i++)
                 p.Tick();
             Assert.That(p.Reloading, Is.False);
             Assert.That(p.Ammo, Is.EqualTo(30));
@@ -666,7 +666,7 @@ namespace WolfArena.Game.Tests
             p.SelectWeapon(Weapons.SIDE);
             Assert.That(p.Current, Is.EqualTo(Weapons.SIDE));
             Assert.That(p.WeaponId(p.Current), Is.EqualTo("sidearm"));
-            Assert.That(p.Weapon().Cooldown, Is.EqualTo(0.5), "WREN 9's equip");
+            Assert.That(p.Weapon().Cooldown, Is.EqualTo(0.3), "WREN 9's equip");
             Assert.That(p.Mag, Is.EqualTo(17));
             Assert.That(p.Ammo, Is.EqualTo(17));
             Assert.That(p.Reserve, Is.EqualTo(34));
@@ -710,8 +710,38 @@ namespace WolfArena.Game.Tests
             Assert.That(p.Ammo, Is.EqualTo(7), "no shot while it is held");
             p.SetFiring(false);
             Assert.That(p.Ammo, Is.EqualTo(6), "letting go fires");
-            Assert.That(p.Ads, Is.False, "the bolt: the scope drops after the shot");
+            Assert.That(p.Ads, Is.True, "a moment more: the shot's end is seen in the lens");
             Assert.That(p.Weapon().Cooldown, Is.EqualTo(Weapons.Def("sniper").Interval));
+            void Pass(double s)
+            {
+                for (int i = 0; i < (int)(s / FighterMotion.Dt) + 1; i++)
+                    p.Tick();
+            }
+            Pass(0.71);
+            Assert.That(p.Ads, Is.False, "the bolt: the scope comes down");
+            Pass(1.5);
+            Assert.That(p.Ads, Is.False, "FIRE had opened it: it stays down");
+
+            // opened with SCOPE it goes up again as the gun gets ready; RUN ends that
+            p.ToggleAds();
+            p.SetFiring(true);
+            p.Tick();
+            p.SetFiring(false);
+            Assert.That(p.Ammo, Is.EqualTo(5), "through the open scope FIRE shoots at once");
+            Pass(0.75);
+            Assert.That(p.Ads, Is.False);
+            Pass(0.76);
+            Assert.That(p.Ads, Is.True);
+            Pass(0.4);
+            p.SetFiring(true);
+            p.Tick();
+            p.SetFiring(false);
+            Assert.That(p.Ammo, Is.EqualTo(4));
+            p.SetSprint(true);
+            Assert.That(p.Ads, Is.False, "RUN: at once");
+            p.SetSprint(false);
+            Pass(2.0);
+            Assert.That(p.Ads, Is.False, "and it does not come back");
 
             // cancel_input closes a held scope without the shot
             p.Weapon().Cooldown = 0.0;
@@ -720,7 +750,22 @@ namespace WolfArena.Game.Tests
             p.CancelInput();
             Assert.That(p.Ads, Is.False);
             p.SetFiring(false);
-            Assert.That(p.Ammo, Is.EqualTo(6));
+            Assert.That(p.Ammo, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void AnotherGunInHandEndsTheHeldScope()
+        {
+            Player p = arena.Player;
+            p.HoldFire = false;
+            p.SetLoadout("sniper");
+            p.SetFiring(true);
+            Assert.That(p.Ads, Is.True);
+            p.SelectWeapon(Weapons.FISTS);
+            Assert.That(p.Ads, Is.False);
+            p.SetFiring(false);
+            Assert.That(p.Firing, Is.False);
+            Assert.That(p.ActsAlongAim(), Is.False, "nothing is held any more: his body and his emotes are free");
         }
 
         [Test]
@@ -928,7 +973,15 @@ namespace WolfArena.Game.Tests
 
                 p.UseMedkit();
                 Assert.That(p.HealSoundPlaying, Is.True);
-                p.TakeDamage(500.0, "zone", null, p.transform.position, "zone");    // (the zone's damage keeps a heal on)
+                p.TakeDamage(1.0, "zone", null, p.transform.position, "zone");      // (the big map's water leaves it on)
+                Assert.That(p.Healing && p.HealSoundPlaying, Is.True, "other water");
+                p.InFlood = true;                                                   // (the flood outside the zone ends it, as any hit)
+                p.TakeDamage(1.0, "zone", null, p.transform.position, "zone");
+                Assert.That(p.Healing || p.HealSoundPlaying, Is.False, "the flood");
+                p.InFlood = false;
+                p.UseMedkit();
+                Assert.That(p.HealSoundPlaying, Is.True);
+                p.TakeDamage(500.0, "zone", null, p.transform.position, "zone");
                 Assert.That(p.Alive, Is.False);
                 Assert.That(p.HealSoundPlaying, Is.False, "die");
 

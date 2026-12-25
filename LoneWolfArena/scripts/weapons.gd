@@ -26,8 +26,9 @@ extends RefCounted
 ## each other only with the same one (Cloud's room handshake "wv" and its join answers, Lan.PROTOCOL,
 ## the QUICK MATCH kinds): a hit is worked out on the shooter's phone and its armour on the target's.
 ## Builds up to 1.13.0 had the numbers before the 2026 values (version 1) and say none; 2 is the
-## first released with them (1.14.0); 3: longer fights, the first bullets on the dot.
-const NUMBERS_V := 3
+## first released with them (1.14.0); 3: longer fights, the first bullets on the dot; 4: a lower
+## crouch that answers at once, quicker hands, a job for every gun.
+const NUMBERS_V := 4
 
 ## `interval` is the shortest time between two trigger pulls: every weapon fires again while the
 ## trigger is held, once it is over (WeaponState). `auto` only describes the gun: nothing reads it.
@@ -37,32 +38,32 @@ const DEFS := {
 		"damage": 36.0, "min_damage": 21.6, "falloff_start": 45.1, "range": 112.9,
 		"head_mult": 3.6, "head_far_mult": 1.0, "limb_mult": 1.0, "pen": 0.08,
 		"interval": 0.166, "auto": true, "mag": 30, "reserve": 120,
-		"reload": 1.6, "pellets": 1, "spread_hip": 0.35, "spread_ads": 0.25, "spread_move": 0.35, "spread_air": 0.4,
+		"reload": 1.6, "reload_short": 1.216, "pellets": 1, "spread_hip": 0.35, "spread_ads": 0.25, "spread_move": 0.35, "spread_air": 0.4,
 		"spread_per_shot": 0.25, "spread_max": 0.5, "spread_free": 8, "spread_recover": 8.5,
 		"recoil_v": 0.0, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "reddot", "ads_fov": 50.0,
-		"fire_move": 0.76, "equip": 0.75, "assist": 1.0, "crosshair": "ring", "move": 1.0,
+		"fire_move": 0.86, "equip": 0.45, "assist": 1.0, "crosshair": "ring", "move": 1.05,
 		"attach": ["MUZZLE", "FOREGRIP", "STOCK"],
 	},
 	"smg": {
 		"name": "MP40", "class": "SMG", "icon": "weapon_smg", "model": "weapon_smg", "sound": "smg_shot",
 		"damage": 24.0, "min_damage": 9.6, "falloff_start": 10.9, "range": 27.1,
 		"head_mult": 3.8, "head_far_mult": 0.8, "limb_mult": 1.0, "pen": 0.1,
-		"interval": 0.066, "auto": true, "mag": 20, "reserve": 160,
-		"reload": 1.6, "pellets": 1, "spread_hip": 0.7, "spread_ads": 0.504, "spread_move": 0.3, "spread_air": 0.4,
+		"interval": 0.066, "auto": true, "mag": 28, "mag_base": 20, "reserve": 160,
+		"reload": 1.6, "reload_short": 1.216, "pellets": 1, "spread_hip": 0.7, "spread_ads": 0.504, "spread_move": 0.3, "spread_air": 0.4,
 		"spread_per_shot": 0.309, "spread_max": 0.9, "spread_free": 10, "spread_recover": 9.0,
 		"recoil_v": 0.0, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "reddot", "ads_fov": 56.0,
-		"fire_move": 0.85, "equip": 0.55, "assist": 1.15, "crosshair": "ring", "move": 1.16,
-		"attach": [],
+		"fire_move": 0.85, "equip": 0.38, "assist": 1.15, "crosshair": "ring", "move": 1.16,
+		"attach": ["MAGAZINE"],
 	},
 	"lever": {
 		"name": "M1887", "class": "SG", "icon": "weapon_lever", "model": "weapon_lever", "sound": "sg_shot",
-		"damage": 23.75, "min_damage": 7.125, "falloff_start": 9.4, "range": 23.6,
+		"damage": 23.75, "min_damage": 7.125, "falloff_start": 8.0, "range": 16.0,
 		"head_mult": 2.2, "head_far_mult": 0.8, "limb_mult": 1.0, "pen": 0.08,
 		"interval": 0.332, "auto": false, "mag": 2, "reserve": 24,
-		"reload": 1.7, "pellets": 8, "spread_hip": 2.8, "spread_ads": 2.2, "spread_move": 1.0, "spread_air": 1.4,
+		"reload": 1.7, "reload_short": 1.7, "pellets": 8, "spread_hip": 2.8, "spread_ads": 2.2, "spread_move": 1.0, "spread_air": 1.4,
 		"spread_per_shot": 0.0, "spread_max": 0.0, "spread_free": 0, "spread_recover": 8.0,
 		"recoil_v": 2.2, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "none", "ads_fov": 58.0,
-		"fire_move": 0.8, "equip": 0.75, "assist": 1.2, "crosshair": "wide", "move": 1.052,
+		"fire_move": 0.8, "equip": 0.45, "assist": 1.2, "crosshair": "wide", "move": 1.052,
 		"attach": [],
 	},
 	"sg": {
@@ -70,10 +71,10 @@ const DEFS := {
 		"damage": 21.3, "min_damage": 6.39, "falloff_start": 5.7, "range": 14.3,
 		"head_mult": 2.0, "head_far_mult": 0.8, "limb_mult": 1.0, "pen": 0.0,
 		"interval": 0.399, "auto": false, "mag": 6, "reserve": 30,
-		"reload": 2.4, "pellets": 8, "spread_hip": 2.8, "spread_ads": 2.2, "spread_move": 0.9, "spread_air": 1.4,
+		"reload": 2.4, "reload_short": 2.4, "pellets": 8, "spread_hip": 2.8, "spread_ads": 2.2, "spread_move": 0.9, "spread_air": 1.4,
 		"spread_per_shot": 0.0, "spread_max": 0.0, "spread_free": 0, "spread_recover": 8.0,
 		"recoil_v": 1.8, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "none", "ads_fov": 58.0,
-		"fire_move": 0.8, "equip": 0.75, "assist": 1.2, "crosshair": "wide", "move": 1.031,
+		"fire_move": 0.8, "equip": 0.45, "assist": 1.2, "crosshair": "wide", "move": 1.031,
 		"attach": ["STOCK"],
 	},
 	"pistol": {
@@ -81,10 +82,10 @@ const DEFS := {
 		"damage": 90.0, "min_damage": 45.0, "falloff_start": 46.29, "range": 115.71,
 		"head_mult": 4.1, "head_far_mult": 1.0, "limb_mult": 1.0, "pen": 0.0,
 		"interval": 0.533, "auto": false, "mag": 7, "reserve": 35,
-		"reload": 1.43, "pellets": 1, "spread_hip": 0.5, "spread_ads": 0.368, "spread_move": 0.35, "spread_air": 0.4,
+		"reload": 1.43, "reload_short": 1.0868, "pellets": 1, "spread_hip": 0.5, "spread_ads": 0.368, "spread_move": 0.35, "spread_air": 0.4,
 		"spread_per_shot": 0.564, "spread_max": 0.6, "spread_free": 0, "spread_recover": 7.0,
 		"recoil_v": 0.0, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "reddot", "ads_fov": 58.0,
-		"fire_move": 0.85, "equip": 0.6, "assist": 1.0, "crosshair": "ring", "move": 1.103,
+		"fire_move": 0.85, "equip": 0.3, "assist": 1.0, "crosshair": "ring", "move": 1.103,
 		"attach": [],
 	},
 	"sniper": {
@@ -92,10 +93,10 @@ const DEFS := {
 		"damage": 241.0, "min_damage": 192.8, "falloff_start": 55.94, "range": 139.86,
 		"head_mult": 2.5, "head_far_mult": 1.0, "limb_mult": 1.0, "pen": 0.1,
 		"interval": 1.799, "auto": false, "mag": 7, "mag_base": 5, "reserve": 21,
-		"reload": 2.7, "pellets": 1, "spread_hip": 6.0, "spread_ads": 0.0, "spread_move": 3.0, "spread_air": 8.0,
+		"reload": 2.7, "reload_short": 2.052, "pellets": 1, "spread_hip": 6.0, "spread_ads": 0.0, "spread_move": 3.0, "spread_air": 8.0,
 		"spread_per_shot": 0.0, "spread_max": 0.0, "spread_free": 0, "spread_recover": 8.0,
 		"recoil_v": 3.0, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "sniper", "ads_fov": 14.0,
-		"fire_move": 0.55, "equip": 0.7, "assist": 0.5, "crosshair": "dot", "move": 0.923,
+		"fire_move": 0.55, "equip": 0.6, "assist": 0.5, "crosshair": "dot", "move": 0.923,
 		"attach": ["SCOPE 8X", "MAGAZINE"],
 	},
 	"ak": {
@@ -103,10 +104,10 @@ const DEFS := {
 		"damage": 44.0, "min_damage": 26.4, "falloff_start": 41.7, "range": 104.3,
 		"head_mult": 3.5, "head_far_mult": 1.0, "limb_mult": 1.0, "pen": 0.1,
 		"interval": 0.183, "auto": true, "mag": 30, "reserve": 120,
-		"reload": 1.8, "pellets": 1, "spread_hip": 0.4, "spread_ads": 0.299, "spread_move": 0.4, "spread_air": 0.5,
+		"reload": 1.8, "reload_short": 1.368, "pellets": 1, "spread_hip": 0.4, "spread_ads": 0.299, "spread_move": 0.4, "spread_air": 0.5,
 		"spread_per_shot": 0.426, "spread_max": 0.85, "spread_free": 6, "spread_recover": 7.5,
 		"recoil_v": 0.0, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "reddot", "ads_fov": 50.0,
-		"fire_move": 0.76, "equip": 0.75, "assist": 1.0, "crosshair": "ring", "move": 1.0,
+		"fire_move": 0.76, "equip": 0.45, "assist": 1.0, "crosshair": "ring", "move": 1.0,
 		"attach": ["MUZZLE", "FOREGRIP"],
 	},
 	"groza": {
@@ -114,10 +115,10 @@ const DEFS := {
 		"damage": 38.0, "min_damage": 22.8, "falloff_start": 44.0, "range": 110.0,
 		"head_mult": 3.4, "head_far_mult": 1.0, "limb_mult": 1.0, "pen": 0.3,
 		"interval": 0.166, "auto": true, "mag": 30, "reserve": 120,
-		"reload": 1.6, "pellets": 1, "spread_hip": 0.35, "spread_ads": 0.08, "spread_move": 0.4, "spread_air": 0.5,
+		"reload": 1.6, "reload_short": 1.216, "pellets": 1, "spread_hip": 0.35, "spread_ads": 0.08, "spread_move": 0.4, "spread_air": 0.5,
 		"spread_per_shot": 0.085, "spread_max": 0.4, "spread_free": 8, "spread_recover": 8.0,
 		"recoil_v": 0.6, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "reddot", "ads_fov": 37.27,
-		"fire_move": 0.76, "equip": 0.75, "assist": 1.0, "crosshair": "ring", "move": 1.0,
+		"fire_move": 0.76, "equip": 0.45, "assist": 1.0, "crosshair": "ring", "move": 1.0,
 		"attach": ["MUZZLE", "FOREGRIP", "SCOPE 2X"],
 	},
 	"bizon": {
@@ -125,10 +126,10 @@ const DEFS := {
 		"damage": 31.0, "min_damage": 16.0, "falloff_start": 11.4, "range": 33.0,
 		"head_mult": 3.2, "head_far_mult": 0.8, "limb_mult": 1.0, "pen": 0.0,
 		"interval": 0.099, "auto": true, "mag": 25, "reserve": 150,
-		"reload": 1.8, "pellets": 1, "spread_hip": 0.6, "spread_ads": 0.302, "spread_move": 0.3, "spread_air": 0.4,
+		"reload": 1.8, "reload_short": 1.368, "pellets": 1, "spread_hip": 0.6, "spread_ads": 0.302, "spread_move": 0.3, "spread_air": 0.4,
 		"spread_per_shot": 0.228, "spread_max": 0.7, "spread_free": 10, "spread_recover": 9.0,
 		"recoil_v": 0.0, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "reddot", "ads_fov": 56.0,
-		"fire_move": 0.85, "equip": 0.55, "assist": 1.15, "crosshair": "ring", "move": 1.16,
+		"fire_move": 0.85, "equip": 0.38, "assist": 1.15, "crosshair": "ring", "move": 1.16,
 		"attach": ["MUZZLE", "STOCK"],
 	},
 	"m1917": {
@@ -136,10 +137,10 @@ const DEFS := {
 		"damage": 41.5, "min_damage": 20.75, "falloff_start": 6.0, "range": 30.0,
 		"head_mult": 3.5, "head_far_mult": 1.0, "limb_mult": 1.0, "pen": 0.2,
 		"interval": 0.166, "auto": false, "mag": 12, "reserve": 60,
-		"reload": 2.25, "pellets": 1, "spread_hip": 0.55, "spread_ads": 0.431, "spread_move": 0.35, "spread_air": 0.4,
+		"reload": 2.25, "reload_short": 2.25, "pellets": 1, "spread_hip": 0.55, "spread_ads": 0.431, "spread_move": 0.35, "spread_air": 0.4,
 		"spread_per_shot": 0.337, "spread_max": 0.7, "spread_free": 4, "spread_recover": 7.5,
 		"recoil_v": 0.9, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "reddot", "ads_fov": 58.0,
-		"fire_move": 0.85, "equip": 0.6, "assist": 1.0, "crosshair": "ring", "move": 1.103,
+		"fire_move": 0.85, "equip": 0.3, "assist": 1.0, "crosshair": "ring", "move": 1.103,
 		"attach": ["FOREGRIP", "STOCK"],
 	},
 	"sks": {
@@ -147,10 +148,10 @@ const DEFS := {
 		"damage": 95.0, "min_damage": 71.25, "falloff_start": 53.89, "range": 134.71,
 		"head_mult": 3.8, "head_far_mult": 1.0, "limb_mult": 1.0, "pen": 0.1,
 		"interval": 0.449, "auto": false, "mag": 10, "reserve": 40,
-		"reload": 2.15, "pellets": 1, "spread_hip": 0.5, "spread_ads": 0.014, "spread_move": 0.5, "spread_air": 0.8,
+		"reload": 2.15, "reload_short": 2.15, "pellets": 1, "spread_hip": 0.5, "spread_ads": 0.014, "spread_move": 0.5, "spread_air": 0.8,
 		"spread_per_shot": 0.046, "spread_max": 0.3, "spread_free": 0, "spread_recover": 7.0,
 		"recoil_v": 0.0, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "reddot", "ads_fov": 37.27,
-		"fire_move": 0.62, "equip": 0.75, "assist": 0.8, "crosshair": "ring", "move": 0.948,
+		"fire_move": 0.62, "equip": 0.5, "assist": 0.8, "crosshair": "ring", "move": 0.948,
 		"attach": ["SCOPE 2X", "MUZZLE"],
 	},
 	"kar98k": {
@@ -158,26 +159,26 @@ const DEFS := {
 		"damage": 157.5, "min_damage": 126.0, "falloff_start": 48.0, "range": 120.0,
 		"head_mult": 2.5, "head_far_mult": 1.0, "limb_mult": 1.0, "pen": 0.54,
 		"interval": 1.449, "auto": false, "mag": 5, "reserve": 20,
-		"reload": 3.0, "pellets": 1, "spread_hip": 5.5, "spread_ads": 0.0, "spread_move": 3.0, "spread_air": 8.0,
+		"reload": 3.0, "reload_short": 3.0, "pellets": 1, "spread_hip": 5.5, "spread_ads": 0.0, "spread_move": 3.0, "spread_air": 8.0,
 		"spread_per_shot": 0.0, "spread_max": 0.0, "spread_free": 0, "spread_recover": 8.0,
 		"recoil_v": 2.6, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "sniper", "ads_fov": 14.0,
-		"fire_move": 0.55, "equip": 0.7, "assist": 0.5, "crosshair": "dot", "move": 0.923,
+		"fire_move": 0.55, "equip": 0.6, "assist": 0.5, "crosshair": "dot", "move": 0.923,
 		"attach": ["SCOPE 8X"],
 	},
 	# The kit's sidearm (SIDEARM): every fighter carries it besides the round's gun and the fists,
 	# whatever gun was picked; it is never in the pick grid. A light pistol for when the gun runs
 	# dry up close (the reference roster's light 9 mm pistol's bars): clearly weaker per shot than
-	# the pickable pistols, seventeen rounds and two spare magazines, the quickest draw of any gun.
+	# the pickable pistols, seventeen rounds and two spare magazines, and no gun comes up quicker.
 	# A compact 9 mm of its own (model and icon), with teal accents.
 	"sidearm": {
 		"name": "WREN 9", "class": "PISTOL", "icon": "weapon_sidearm", "model": "weapon_sidearm", "sound": "pistol_shot", "pitch": 1.18,
-		"damage": 23.0, "min_damage": 11.5, "falloff_start": 10.0, "range": 28.0,
+		"damage": 23.0, "min_damage": 13.0, "falloff_start": 10.0, "range": 44.0,
 		"head_mult": 3.2, "head_far_mult": 1.0, "limb_mult": 1.0, "pen": 0.0,
 		"interval": 0.199, "auto": false, "mag": 17, "reserve": 34,
-		"reload": 1.15, "pellets": 1, "spread_hip": 0.5, "spread_ads": 0.385, "spread_move": 0.3, "spread_air": 0.4,
+		"reload": 1.15, "reload_short": 0.874, "pellets": 1, "spread_hip": 0.5, "spread_ads": 0.385, "spread_move": 0.3, "spread_air": 0.4,
 		"spread_per_shot": 0.3, "spread_max": 0.6, "spread_free": 4, "spread_recover": 8.0,
 		"recoil_v": 0.8, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "reddot", "ads_fov": 58.0,
-		"fire_move": 0.9, "equip": 0.5, "assist": 1.0, "crosshair": "ring", "move": 1.103,
+		"fire_move": 0.9, "equip": 0.3, "assist": 1.0, "crosshair": "ring", "move": 1.103,
 		"attach": [],
 	},
 	# The fists: 31 a punch before the armour (the vest leaves 65 %: the 20 a body punch always did).
@@ -186,7 +187,7 @@ const DEFS := {
 		"damage": 31.0, "min_damage": 31.0, "falloff_start": 2.0, "range": 2.0,
 		"head_mult": 1.9, "head_far_mult": 1.0, "limb_mult": 1.0, "pen": 0.0,
 		"interval": 0.45, "auto": true, "mag": -1, "reserve": -1,
-		"reload": 0.0, "pellets": 1, "spread_hip": 0.0, "spread_ads": 0.0, "spread_move": 0.0, "spread_air": 0.0,
+		"reload": 0.0, "reload_short": 0.0, "pellets": 1, "spread_hip": 0.0, "spread_ads": 0.0, "spread_move": 0.0, "spread_air": 0.0,
 		"spread_per_shot": 0.0, "spread_max": 0.0, "spread_free": 0, "spread_recover": 8.0,
 		"recoil_v": 0.0, "recoil_h": 0.0, "recoil_ramp": 0.0, "scope": "none", "ads_fov": 68.0,
 		"fire_move": 1.0, "equip": 0.2, "assist": 1.0, "crosshair": "dot",

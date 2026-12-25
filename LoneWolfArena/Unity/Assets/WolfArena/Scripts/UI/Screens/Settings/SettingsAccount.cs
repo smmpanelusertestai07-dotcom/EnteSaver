@@ -65,6 +65,7 @@ namespace WolfArena.UI
         /// seconds; and what the waiting screen says meanwhile.</summary>
         public const double CALL_OFF_WAIT_S = 2.0;
         public const string CALL_OFF_TEXT = "Leaving your paid room: its entry fees go back first...";
+        public const string CUP_LEAVE_TEXT = "Leaving your cups: an entry comes back first...";
 
         /// <summary>"What a save, its .bak / .tmp or a key is kept in at the top of user:// (erase_files)" (bin: the
         /// session file a match is rejoined from, Cloud.resume_path).</summary>
@@ -79,6 +80,7 @@ namespace WolfArena.UI
             + "progress back after a reinstall.\n"
             + "STAYS ON OUR SERVERS: your account with its coins, diamonds and payments, match results, bans and reports, for "
             + "payments and fair play.\n"
+            + "IN A CUP: you leave it before its start and your entry comes back; in one that runs your matches are lost.\n"
             + "Your account too? Withdraw your diamonds and ask in SUPPORT first.";
 
         public const string SURE_TEXT = "%s and all your progress will be gone for good: this cannot be undone. The game then starts again at the guest login.";
@@ -530,6 +532,7 @@ namespace WolfArena.UI
             Cloud cloud;
             ServerApi server;                     // whose paid room is called off first (null: no server's client)
             bool relayWait;
+            bool cupsLeft;                        // out of every cup that has not begun, or there is none
             bool copyAnswered;                    // copy[0]: the server answered (or there was nothing to ask)
             bool copyTold = true;                 // copy[1]: it confirmed
             bool told;                            // forget_everything(): the relay was told
@@ -563,6 +566,7 @@ namespace WolfArena.UI
                 // signs it is still here.
                 if (Services.TryGet(out server))
                     server.DropPaid();
+                CupsHooks.LeaveAll(() => cupsLeft = true);
                 // The port's own: a search on the match server ends now, and is told so while the key can still sign it.
                 LobbyHooks.Online?.CancelSearch();
                 // (a team member's goes on until its leader stops it: out of the team now, not only with ForgetMe after the wait)
@@ -590,12 +594,14 @@ namespace WolfArena.UI
                 {
                     // The relay is still connecting (or there is no internet): wait a little for it, with nobody able to
                     // reach this player meanwhile (a challenge or request is turned away).
-                    Game.Settings["challenges_from"] = GameState.CHALLENGES_NOBODY;
-                    Game.Settings["friend_requests"] = false;
+                    // (Not as Godot, which changes the two settings: a run cut short would leave them so.)
+                    cloud.TurnAway(true);
                     text.text = "Reaching our server to delete your player card...";
                 }
                 else if (CallingOff())
                     text.text = CALL_OFF_TEXT;
+                else if (!cupsLeft)
+                    text.text = CUP_LEAVE_TEXT;
                 waited = 0.0;
                 if (Waits())
                     timeLeft = WAIT_STEP_S;
@@ -603,7 +609,7 @@ namespace WolfArena.UI
                     Delete();
             }
 
-            bool Waits() => (waited < RELAY_WAIT_S && ((relayWait && cloud.Status != "online") || !copyAnswered)) || (waited < CALL_OFF_WAIT_S && CallingOff());
+            bool Waits() => (waited < RELAY_WAIT_S && ((relayWait && cloud.Status != "online") || !copyAnswered)) || (waited < CALL_OFF_WAIT_S && (CallingOff() || !cupsLeft));
 
             /// <summary>The /cancel or /leave of a paid room has no answer yet.</summary>
             bool CallingOff() => server != null && server.CallingOff;
@@ -625,7 +631,10 @@ namespace WolfArena.UI
                         return true;
                     }
                     if (Gone())
+                    {
+                        LetIn();
                         return Running = false;
+                    }
                     Delete();
                     return true;
                 }
@@ -636,6 +645,13 @@ namespace WolfArena.UI
             /// <summary>The panel was freed: it is on no live UI any more (VisualElement.panel: its scene's document
             /// went with the scene, or the panel was taken out of its parent).</summary>
             bool Gone() => panel.panel == null;
+
+            /// <summary>The run is over: challenges and requests are the settings' own matter again.</summary>
+            void LetIn()
+            {
+                if (cloud != null)
+                    cloud.TurnAway(false);
+            }
 
             void Delete()
             {
@@ -648,6 +664,7 @@ namespace WolfArena.UI
             void Finish()
             {
                 Running = false;
+                LetIn();
                 Services.TryGet(out IFileStore files);
                 EraseAll(files);
                 AllGone = files != null && Left(files).Count == 0;      // (no files folder in this run: nothing was erased)

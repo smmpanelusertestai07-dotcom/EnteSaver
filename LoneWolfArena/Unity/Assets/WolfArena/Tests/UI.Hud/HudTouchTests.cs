@@ -10,6 +10,7 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Game;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Hud.Tests
@@ -99,17 +100,17 @@ namespace WolfArena.UI.Hud.Tests
             // the default joystick: 0.23 of the 720 px unit across (r 82.8), the dynamic stick of a new install
             double r = HudLayout.Radius((GDict)hud.Layout["joystick"], Vs);
             Assert.That(r, Is.EqualTo(82.8).Within(0.001));
-            Down(0, new Vector2(200f, 500f));
+            Down(0, new Vector2(200f, 560f));                   // (pushed up from here the thumb stays below RUN's sign)
             Frame();
             Assert.That(hud.StickHeld, Is.True, "a finger in the left 40 % below the top 34 % holds the stick");
-            Assert.That(hud.StickCenter, Is.EqualTo(new Vector2(200f, 500f)), "its base where the finger went down");
+            Assert.That(hud.StickCenter, Is.EqualTo(new Vector2(200f, 560f)), "its base where the finger went down");
             Assert.That(player.Move, Is.EqualTo(Vector2.zero), "still under 0.12 of the ring");
-            Move(0, new Vector2(200f, 500f - (float)r * 0.5f));
+            Move(0, new Vector2(200f, 560f - (float)r * 0.5f));
             Frame();
             Assert.That(player.Move.x, Is.EqualTo(0f).Within(1e-5f));
             Assert.That(player.Move.y, Is.EqualTo(0.5f).Within(1e-4f), "half a ring forward walks at half the push");
             Assert.That(Calls("SetSprint"), Is.Empty);
-            Move(0, new Vector2(200f, 500f - (float)r * 1.3f));
+            Move(0, new Vector2(200f, 560f - (float)r * 1.3f));
             Frame(0.05f);
             Frame(0.05f);
             Assert.That(hud.SprintLocked, Is.False, "past the ring for 0.10 s: not yet");
@@ -124,6 +125,118 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(player.Log[player.Log.Count - 1], Is.EqualTo("SetSprint False"), "and the sprint stops once");
             Frame();
             Assert.That(Calls("SetSprint False").Count, Is.EqualTo(1));
+        }
+
+        /// The thumb lets go on RUN's sign, or far above where it came down: he runs on by himself. Lower, or when the system takes the
+        /// touch away, he stops as before.
+        [Test]
+        public void AThumbLetGoOnTheRunSignKeepsHimRunning()
+        {
+            float r = (float)HudLayout.Radius((GDict)hud.Layout["joystick"], Vs);
+            Vector2 run = CenterOf("sprint");
+            void Push(Vector2 from, Vector2 to, bool stays, string why)
+            {
+                Down(0, from);
+                Frame();
+                Move(0, to);
+                for (int i = 0; i < 4; i++)
+                    Frame(0.05f);
+                Assert.That(hud.SprintLocked, Is.True, why);
+                Assert.That(hud.RunKept, Is.EqualTo(stays), why);
+            }
+
+            Vector2 below = run + new Vector2(0f, r * 1.2f + 60f);
+            Push(below, below - new Vector2(0f, r * 1.1f), false, "60 below the sign");
+            source.Up(0);
+            Frame();
+            Assert.That(hud.AutoSprint, Is.False, "he stops");
+            Assert.That(player.Move, Is.EqualTo(Vector2.zero));
+
+            Push(below, run + new Vector2(20f, 20f), true, "on the sign");
+            source.Cancel(0);
+            Frame();
+            Assert.That(hud.AutoSprint, Is.False, "taken away by the system: he stops");
+
+            Push(below, run + new Vector2(20f, 20f), true, "on the sign again");
+            source.Up(0);
+            Frame();
+            Assert.That(hud.AutoSprint, Is.True);
+            Assert.That(player.Move, Is.EqualTo(new Vector2(0f, 1f)), "he runs on by himself");
+            Assert.That(hud.RunKept, Is.False);
+            Tap(run);
+            Assert.That(hud.AutoSprint, Is.False, "a tap on RUN ends it");
+
+            game.Settings["run_mode"] = 1L;             // (DRAG: no sign to let go on)
+            var low = new Vector2(240f, 640f);
+            Push(low, low - new Vector2(0f, 170f), false, "170 of 172.5 above");
+            Move(0, low - new Vector2(0f, 175f));
+            Frame();
+            Assert.That(hud.RunKept, Is.True, "far above where it came down");
+            source.Up(0);
+            Frame();
+            Assert.That(hud.AutoSprint, Is.True);
+        }
+
+        /// Each of these acts when the finger comes down, as always. A thumb that then slides off turns the view with what it moves
+        /// from there on; a tap that trembles does not.
+        [TestCase("jump")]
+        [TestCase("crouch")]
+        [TestCase("prone")]
+        [TestCase("scope")]
+        [TestCase("reload")]
+        [TestCase("swap")]
+        public void AThumbThatSlidesOffAButtonTurnsTheView(string id)
+        {
+            Vector2 at = CenterOf(id);
+            Down(0, at);
+            Frame();
+            int acts = player.Log.Count;
+            Assert.That(acts, Is.EqualTo(1), "at once");
+            Move(0, at + new Vector2(7.5f, 0f));
+            Frame();
+            source.Up(0);
+            Frame();
+            Assert.That(player.Log.Count, Is.EqualTo(acts), "10 pixels: a tap");
+            player.Log.Clear();
+            Down(0, at);
+            Frame();
+            player.Log.Clear();
+            Move(0, at + new Vector2(-40f, 0f));
+            Frame();
+            Move(0, at + new Vector2(-75f, 4f));
+            Frame();
+            source.Up(0);
+            Frame();
+            Assert.That(player.Log, Is.EqualTo(new[] { "LookBegin", "AddLook -35 4", "LookEnd" }), "100 pixels: it turns, and acts once");
+        }
+
+        /// While another finger turns the view (or holds FIRE), and on what is used up by a press, a sliding thumb does nothing more.
+        [Test]
+        public void ASlidingThumbLeavesTheViewToTheFingerThatHasIt()
+        {
+            Down(1, new Vector2(640f, 330f));
+            Frame();
+            Vector2 at = CenterOf("jump");
+            Down(0, at);
+            Frame();
+            player.Log.Clear();
+            Move(0, at + new Vector2(-60f, 0f));
+            Frame();
+            Assert.That(player.Log, Is.Empty);
+            source.Up(1);
+            source.Up(0);
+            Frame();
+            foreach (string id in new[] { "medkit", "wall", "grenade" })
+            {
+                Down(0, CenterOf(id));
+                Frame();
+                player.Log.Clear();
+                Move(0, CenterOf(id) + new Vector2(-60f, -10f));
+                Frame();
+                Assert.That(player.Log, Is.Empty, id);
+                source.Up(0);
+                Frame();
+            }
         }
 
         /// Pushed past the ring in a crouch the stick keeps the run ready, but he only walks: RUN is lit once he stands.
@@ -487,6 +600,39 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(hud.WeaponPicking(), Is.EqualTo("picking"));
         }
 
+        sealed class Body : IFighterView, IHudFighterView
+        {
+            public string DisplayName => "P1";
+            public bool IsPlayer => true;
+            public bool Alive => true;
+            public float Hp => 40f;
+            public int Team => 0;
+            public string PlayerId => "";
+            public Vector3 Position => Vector3.zero;
+            public float DrawnYawGodot => 0f;
+            public float HpMax => 50f;
+            public bool Healing => true;
+            public float HealLeft => 1.5f;
+            public Vector3 HeadPosition => Vector3.up * 1.6f;
+            public Vector3 ChestPosition => Vector3.up * 1.3f;
+            public float AimYawGodot => 0f;
+            public Vector3 Velocity => Vector3.zero;
+        }
+
+        /// Online the HUD is bound before the room has given the player a body: his full health and the medkit's seconds are his
+        /// own once he has one.
+        [Test]
+        public void ABodyThatComesAfterTheHudIsHisOwn()
+        {
+            var controls = new FakeControls { FighterNow = null };
+            hud.Bind(controls, arena);
+            Assert.That(hud.Player.HpMax, Is.EqualTo(200f), "no body yet");
+            Assert.That(hud.Player.HealLeft, Is.EqualTo(0f));
+            controls.FighterNow = new Body();
+            Assert.That(hud.Player.HpMax, Is.EqualTo(50f));
+            Assert.That(hud.Player.HealLeft, Is.EqualTo(1.5f));
+        }
+
         [Test]
         public void FreeLookTurnsTheCameraAloneWhileHeld()
         {
@@ -499,6 +645,14 @@ namespace WolfArena.UI.Hud.Tests
             source.Up(0);
             Frame();
             Assert.That(player.Log, Is.EqualTo(new[] { "StartFreeLook", "AddFreeLook -4 3", "EndFreeLook" }));
+            // A panel opens while the eye is held: the lift no longer comes, so the look goes back with the other fingers.
+            Down(0, at);
+            Frame();
+            player.Log.Clear();
+            hud.ReleaseAll();
+            Assert.That(player.Log, Does.Contain("EndFreeLook").And.Contain("LookEnd"));
+            source.Up(0);
+            Frame();
             game.Settings["freelook_button"] = false;
             Assert.That(hud.WidgetAt(at), Is.Not.EqualTo("freelook"), "off in the settings: no button");
         }
@@ -722,21 +876,21 @@ namespace WolfArena.UI.Hud.Tests
         // ------------------------------------------------------------------ the rest of hud.gd's API the arena calls
 
         [Test]
-        public void TheMagazineBarIsWhatIsLeftOrangeFromHalfAMagazineDown()
+        public void TheMagazinesTicksAreTheRoundsLeftLowInItsLastQuarter()
         {
-            // run_tests.gd _test_hud_close_up
-            var b1 = HUD.AmmoBar(30, 30);
-            var b2 = HUD.AmmoBar(18, 42);
-            var b3 = HUD.AmmoBar(16, 30);
-            var b4 = HUD.AmmoBar(0, 30);
-            Assert.That(b1.frac, Is.EqualTo(1.0));
-            Assert.That(b1.low, Is.False);
-            Assert.That(b2.low, Is.True);
-            Assert.That(b2.frac, Is.EqualTo(18.0 / 42.0).Within(0.001));
-            Assert.That(b3.low, Is.False);
-            Assert.That(b4.low, Is.True);
-            Assert.That(b4.frac, Is.EqualTo(0.0));
-            Assert.That(HUD.AmmoBar(3, 0).frac, Is.EqualTo(0.0));
+            // (run_tests.gd _test_hud_close_up has one bar here, orange from half a magazine down)
+            Assert.That(HUD.Ticks(30, 30), Is.EqualTo((30, 30, false)), "one for each round");
+            Assert.That(HUD.Ticks(5, 5), Is.EqualTo((5, 5, false)));
+            Assert.That(HUD.Ticks(8, 30), Is.EqualTo((30, 8, false)));
+            Assert.That(HUD.Ticks(7, 30), Is.EqualTo((30, 7, true)), "the last quarter");
+            Assert.That(HUD.Ticks(1, 5), Is.EqualTo((5, 1, true)));
+            Assert.That(HUD.Ticks(0, 30), Is.EqualTo((30, 0, true)));
+            Assert.That(HUD.Ticks(42, 42), Is.EqualTo((21, 21, false)), "over thirty: one for every two");
+            Assert.That(HUD.Ticks(41, 42), Is.EqualTo((21, 21, false)));
+            Assert.That(HUD.Ticks(1, 42), Is.EqualTo((21, 1, true)), "the last round has its tick");
+            Assert.That(HUD.Ticks(100, 100), Is.EqualTo((50, 50, false)));
+            Assert.That(HUD.Ticks(31, 30), Is.EqualTo((30, 30, false)), "never more than there are");
+            Assert.That(HUD.Ticks(3, 0), Is.EqualTo((0, 0, false)), "no magazine");
         }
 
         [Test]

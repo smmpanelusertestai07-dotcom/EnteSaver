@@ -48,6 +48,10 @@ namespace WolfArena.UI
         void AskCard(string id);
         string CardAsked(string id);
 
+        /// <summary>[Unity only] Cloud.RefuseChallengeCode: a no after ACCEPT, while the duel is still on its way: its room is left
+        /// and the challenger told.</summary>
+        void CallOffAccepted();
+
         bool PeerInMatch(string id);
         bool FriendAsked(string id);
         bool RequestFriend(string id);
@@ -146,6 +150,16 @@ namespace WolfArena.UI
 
         /// <summary>The player's emote in the lobby to his group (not in Godot; Cloud.SendGroupEmote): "" sent, else the reason.</summary>
         string SendGroupEmote(long emote) => "NO GROUP";
+
+        /// <summary>Who of the team is ready, and the bell (not in Godot; Cloud.Ready.cs; who is not has "ready" false in
+        /// GroupMembers): this player's own word, a page of the lobby that pauses it, seconds until he can ring again, his ring for
+        /// these members ("" it went, else why not), and one for him: whose.</summary>
+        bool ReadyWord() => true;
+        void SetReady(bool on) { }
+        void PauseReady(bool on) { }
+        double BellIn() => 0.0;
+        string RingBell(IReadOnlyList<string> ids) => "NO GROUP";
+        event Action<string> BellRung { add { } remove { } }
 
         /// <summary>A friend of the group makes one in his lobby: which, his id.</summary>
         event Action<int, string> GroupEmoteFrom { add { } remove { } }

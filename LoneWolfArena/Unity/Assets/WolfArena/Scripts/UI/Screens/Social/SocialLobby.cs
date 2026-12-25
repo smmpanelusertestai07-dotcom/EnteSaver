@@ -90,12 +90,13 @@ namespace WolfArena.UI
             Panel.Build(Dialogs.Root);
             Team.Build(Dialogs.Root);
             Voice = VoiceButtons.LobbyPill(this, Dialogs.Root);
-            Under(Panel.Arrow);
+            Under(Panel.Edge);
             Under(Team.Bar);
             Under(Voice);
             Link.GroupChanged += Team.OnGroupChanged;
             Link.GroupChanged += Chat.WatchGroup;
             Link.GroupEmoteFrom += OnGroupEmote;
+            Link.BellRung += Team.OnBell;
             Link.StartLobby();
             Team.OnGroupChanged();          // (a group from before this lobby: back from a match)
             Chat.WatchGroup();
@@ -180,6 +181,7 @@ namespace WolfArena.UI
             Link.GroupChanged -= Team.OnGroupChanged;
             Link.GroupChanged -= Chat.WatchGroup;
             Link.GroupEmoteFrom -= OnGroupEmote;
+            Link.BellRung -= Team.OnBell;
             Profile.OnLobbyExit();
             Panel.Unbuild();
             Team.Unbuild();
@@ -190,9 +192,14 @@ namespace WolfArena.UI
             Rooms.Exit(Env.GameCloud?.Invoke());   // (a public room's card and the live list go with the lobby)
         }
 
-        /// <summary>LobbyNet.toast: a notice at the top of the lobby (a newer one takes its place).</summary>
+        /// <summary>LobbyNet.toast: a notice at the top of the lobby (a newer one takes its place). Its tap never takes a coins page
+        /// away (an order may be on it): what it would open waits.</summary>
         public UiButton Toast(string text, string caption, Action onTap, string iconName = "v_player", float top = SocialKit.TOAST_TOP) =>
-            SocialKit.Toast(ToastSlot, Dialogs.Root, text, caption, onTap, iconName, top);
+            SocialKit.Toast(ToastSlot, Dialogs.Root, text, caption, () =>
+            {
+                if (!PopupFrames.IsCoins(Dialogs.Modal))
+                    onTap?.Invoke();
+            }, iconName, top);
 
         /// <summary>Audio.play(name, db, pitch).</summary>
         public void Play(string sound, double db, double pitch = 1.0)

@@ -8,7 +8,7 @@ import {
 import { FIGHTER } from '../src/core/gen/weapons.js';
 import MAP from '../src/core/gen/map_cargo.js';
 
-export const N = fighterNumbers({ ...FIGHTER, ...loadGolden('motion_vectors.json').constants })   // the speeds of the day they were recorded;
+export const N = fighterNumbers({ ...FIGHTER, WALK_DEFLECT: 0.45, ...loadGolden('motion_vectors.json').constants })   // the speeds of the day they were recorded;
 
 export function loadGolden(name) {
   return JSON.parse(readFileSync(new URL(`./goldens/${name}`, import.meta.url), 'utf8'));
@@ -32,7 +32,7 @@ export function mapWorld(map = MAP) {
  * tick's inputs and the step. Returns the rows the room computes, as the golden's columns.
  */
 export function replay(world, golden, run) {
-  const n = golden.constants ? fighterNumbers({ ...FIGHTER, ...golden.constants }) : N;     // (at the speeds it was recorded with)
+  const n = golden.constants ? fighterNumbers({ ...FIGHTER, WALK_DEFLECT: 0.45, ...golden.constants }) : N;     // (at the speeds it was recorded with)
   const cols = golden.row_columns;
   const at = (row, name) => row[cols.indexOf(name)];
   const mover = new Mover(world);

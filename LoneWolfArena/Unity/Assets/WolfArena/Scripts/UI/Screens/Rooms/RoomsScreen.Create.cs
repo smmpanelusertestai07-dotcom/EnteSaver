@@ -421,7 +421,7 @@ namespace WolfArena.UI
             }
             form.AddChild(grid);
             var guns = HBox(16);
-            foreach (string[] g in new[] { new[] { "pick", "PICK" }, new[] { "fixed", "ONE GUN" }, new[] { "random", "RANDOM" } })
+            foreach (string[] g in d.GunChoices())
             {
                 string key = g[0];
                 UiButton b = Radio(g[1], GV.Str(r["gun"]) == key, "Rule_gun_" + key);

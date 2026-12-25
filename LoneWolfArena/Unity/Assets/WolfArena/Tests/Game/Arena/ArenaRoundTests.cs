@@ -153,6 +153,19 @@ namespace WolfArena.Game.Tests
             return a;
         }
 
+        [Test]
+        public void QuitInTheLastMomentOfThePrepCountsNothing()
+        {
+            Arena a = NewArena();
+            a.PrepLeft = 0.1;
+            a.RecordLeft();
+            a.HoldForLeave();
+            TickFor(a, 1.0);                // (the lobby loads)
+            Assert.That(a.Phase, Is.EqualTo(ArenaPhase.Prep), "no fight begins behind the page");
+            Assert.That(a.Counted, Is.False);
+            Assert.That(GV.Int(game.Profile.Get("matches", 0L)), Is.EqualTo(0L), "nothing counted, as the page said");
+        }
+
         static void TickFor(Arena a, double seconds)
         {
             int n = (int)Math.Ceiling(seconds / FighterMotion.Dt);
@@ -181,9 +194,10 @@ namespace WolfArena.Game.Tests
             Assert.That(a.ScoreBot, Is.Zero);
             Assert.That(a.Phase, Is.EqualTo(ArenaPhase.Break));
             Assert.That(log.Lines, Is.EqualTo(new[] { "[LoneWolf] time up", "[LoneWolf] round over" }));
-            Assert.That(hud.Calls, Is.EqualTo(new[] { "MatchOver true", "ReleaseAll", "ShowBreak VICTORY|1|0|1|2|" + a.MapName + "|" }));
+            Assert.That(hud.Calls, Is.EqualTo(new[] { "MatchOver true", "ReleaseAll", "ShowBreak ROUND WON|1|0|1|2|" + a.MapName + "|" }));
             Assert.That(a.Player.Frozen && a.Bot.Frozen, Is.True, "_freeze_all");
-            Assert.That(audio.Calls.Last(), Is.EqualTo("Play victory_sting 0"));
+            TickFor(a, 0.6);
+            Assert.That(audio.Calls.Last(), Is.EqualTo("Play round_won -2.5"), "a round's own sound: the sting is the match's");
         }
 
         [Test]
@@ -192,8 +206,9 @@ namespace WolfArena.Game.Tests
             var a = Fighting();
             a.Timeout(100.0, 100.5);
             Assert.That(a.ScoreBot, Is.EqualTo(1));
-            Assert.That(hud.Calls.Last(), Is.EqualTo("ShowBreak DEFEAT|0|1|-1|2|" + a.MapName + "|"));
-            Assert.That(audio.Calls.Last(), Is.EqualTo("Play defeat_sting 0"));
+            Assert.That(hud.Calls.Last(), Is.EqualTo("ShowBreak ROUND LOST|0|1|-1|2|" + a.MapName + "|"));
+            TickFor(a, 0.6);
+            Assert.That(audio.Calls.Last(), Is.EqualTo("Play round_lost -2.5"));
             var b = Fighting();
             hud.Calls.Clear();
             b.Timeout(100.0, 100.4);
@@ -479,7 +494,7 @@ namespace WolfArena.Game.Tests
             Assert.That(r1["score_player"], Is.EqualTo(5L));
             Assert.That(r1["score_bot"], Is.EqualTo(0L));
             Assert.That(r1["hp_left"], Is.EqualTo(78L));
-            Assert.That(r1["difficulty"], Is.EqualTo("NORMAL"));
+            Assert.That(r1["difficulty"], Is.EqualTo("EASY"), "a new player's first match won: its bot was EASY");
             Assert.That(r1["taken"], Is.EqualTo(120L));
             Assert.That(r1["shots"], Is.EqualTo(40L));
             Assert.That(r1["hits"], Is.EqualTo(10L));

@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 N = 1024
-SIZE = dict(plaster=4.0, brick=2.4, planks=1.92, wood=2.0, tin=2.0, tile=2.4, steel=2.0, rust=2.0, stone=3.2, concrete=3.0, jute=1.0,
+SIZE = dict(plaster=4.0, brick=2.4, planks=1.92, wood=2.0, tin=2.0, trough=2.0, tile=2.4, steel=2.0, rust=2.0, stone=3.2, concrete=3.0, jute=1.0,
             cloth=2.0, bark=1.6, glass=1.6, rubber=1.0, chilli=1.5, thatch=1.6, soil=2.0, plain=2.0)
 _f = {}
 
@@ -86,8 +86,8 @@ def make(name):
         c, h, b = boards(12, 41); c = nails(c, [(i + s) * N / 12 for i in range(12) for s in (.28, .72)], (60, 572)); p = tone(full(0.90), (1 + 0.05 * noise(1.0, 43, 6, 200, down=5.0)) * (1 - 0.6 * step(3.6, 0.8, np.minimum(X % (N / 12), N / 12 - X % (N / 12)))) * np.clip(relief(h, 0.10), .8, 1.2) * (0.95 + 0.10 * np.random.default_rng(5).random(12)[b]))
         n = noise(1.1, 44, 4, 160, down=4.5) + 0.5 * noise(1.5, 45, 2, 10); gone = step(np.quantile(n, 0.76), np.quantile(n, 0.80), n); return coat(p, c, gone, 0.5)
     if name == 'wood': c, h, b = boards(6, 51, gap=2.0); return nails(c, [(i + .5) * N / 6 for i in range(6)], (40, 552), 3.0), one * 0
-    if name == 'tin':
-        k = 20; w = np.cos(X / N * 2 * math.pi * k); s = np.sin(X / N * 2 * math.pi * k); lit = 0.80 + 0.12 * w + 0.14 * s; c = tone(full((0.90, 0.92, 0.92)), lit * (1 + 0.05 * noise(1.4, 61, 2, 40) + 0.03 * noise(0.8, 62, 20, 200, down=8)))
+    if name in ('tin', 'trough'):          # (a large roof has wide waves: they are still seen from the ground)
+        k = 20 if name == 'tin' else 10; w = np.cos(X / N * 2 * math.pi * k); s = np.sin(X / N * 2 * math.pi * k); lit = 0.80 + 0.12 * w + 0.14 * s; c = tone(full((0.90, 0.92, 0.92)), lit * (1 + 0.05 * noise(1.4, 61, 2, 40) + 0.03 * noise(0.8, 62, 20, 200, down=8)))
         lap = np.minimum(Y % 512, 512 - Y % 512); c = tone(c, 1 - 0.45 * np.exp(-(((Y % 512) - 5) / 4.0) ** 2) + 0.14 * np.exp(-(((Y % 512) - 508) / 4.0) ** 2)); n = noise(1.2, 63, 3, 120, down=2.2) + 1.1 * step(60, 0, lap) + 0.35 * w; gone = step(np.quantile(n, 0.80), np.quantile(n, 0.90), n); return coat(c, tone(rusty(64), 0.62 + 0.5 * lit), gone, 0.25)
     if name == 'tile':
         r = np.random.default_rng(71); cols, rows = 10, 8; w, h = N / cols, N / rows; row = (Y // h).astype(int); x = (X + (row % 2) * w / 2) % N; q = (x % w) / w * 2 - 1; t = (Y % h) / h; col = (x // w).astype(int); base = np.asarray(((0.58, 0.31, 0.22), (0.64, 0.37, 0.26), (0.50, 0.28, 0.22), (0.55, 0.36, 0.28)))[r.integers(0, 4, (rows, cols))[row, col]] * (0.86 + 0.26 * r.random((rows, cols))[row, col])[..., None]

@@ -43,7 +43,7 @@ Shader "WolfArena/Bay Sky"
                 n = n * half(0.64) + SAMPLE_TEXTURE2D(_Clouds, sampler_Clouds, p * 0.31 - _Time.y * float2(0.0007, 0.0016)).r * half(0.36);
             #endif
                 half3 c = lerp(_Haze.rgb, _Top.rgb, saturate(e * half(2.1)) * (half(1.6) - half(0.6) * saturate(e * half(2.1))));
-                half cover = smoothstep(half(0.40), half(0.60), n) * saturate(e * half(7.0) - half(0.25));
+                half cover = smoothstep(half(0.46), half(0.62), n) * saturate(e * half(7.0) - half(0.25));
                 c = lerp(c, lerp(_Light.rgb, _Dark.rgb, smoothstep(half(0.46), half(0.74), n)), cover * half(0.9));
                 half band = saturate(half(1.0) - abs(e - half(0.085)) * half(11.0));
                 c += _Band.rgb * (band * band * (half(3.0) - half(2.0) * band) * (half(0.22) + half(0.78) * sun * sun));

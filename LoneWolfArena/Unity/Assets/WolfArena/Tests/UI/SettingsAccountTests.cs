@@ -229,7 +229,8 @@ namespace WolfArena.UI.Tests
                 + "history, friends, blocked players, chats, settings and button layout.\nDELETED ON OUR SERVERS: your player card, "
                 + "waiting friend requests and messages, and the copy that can bring your progress back after a reinstall.\nSTAYS ON "
                 + "OUR SERVERS: your account with its coins, diamonds and payments, match results, bans and reports, for payments and "
-                + "fair play.\nYour account too? Withdraw your diamonds and ask in SUPPORT first."));
+                + "fair play.\nIN A CUP: you leave it before its start and your entry comes back; in one that runs your matches are lost.\n"
+                + "Your account too? Withdraw your diamonds and ask in SUPPORT first."));
             Assert.That(SettingsAccount.SURE_TEXT, Is.EqualTo("%s and all your progress will be gone for good: this cannot be undone. "
                 + "The game then starts again at the guest login."));
             Assert.That(CacheCleaner.CACHE_DIRS, Is.EqualTo(new[] { "shader_cache", "vulkan" }));
@@ -840,11 +841,13 @@ namespace WolfArena.UI.Tests
             var cloud = RegisterCloud(ME, restore);
             cloud.Status = "connecting";
             var p = OpenAccount();
+            object from = game.Settings["challenges_from"], requests = game.Settings["friend_requests"];
             DeleteForever(p);
             var text = p.Q<Label>("EraseText");
             Assert.That(text.text, Is.EqualTo("Reaching our server to delete your player card..."));
-            Assert.That(game.Settings["challenges_from"], Is.EqualTo(GameState.CHALLENGES_NOBODY), "nobody can reach this player meanwhile");
-            Assert.That(game.Settings["friend_requests"], Is.EqualTo(false));
+            // (the two settings were changed here: a run cut short left them so)
+            Assert.That(cloud.RequestsAllowed(), Is.False, "nobody can reach this player meanwhile");
+            Assert.That((game.Settings["challenges_from"], game.Settings["friend_requests"]), Is.EqualTo((from, requests)), "the player's own settings stay");
             Assert.That(cloud.MyId, Is.EqualTo(ME), "nothing forgotten yet");
             // 0.25 s steps until RELAY_WAIT_S: 24 of them
             for (int i = 1; i < 24; i++)
@@ -858,6 +861,7 @@ namespace WolfArena.UI.Tests
             SettingsAccount.Step(SettingsAccount.FLUSH_S);
             Assert.That(text.text, Is.EqualTo(SettingsAccount.DoneText(false, false)),
                 "the server did not answer: it is asked again later, and the copy is never taken back here");
+            Assert.That(cloud.RequestsAllowed(), Is.True, "the run is over");
             Assert.That(files.Exists(GameState.SETTINGS_PATH), Is.False);
             // the server's answer after the notice changes nothing
             restore.Pending(true);
@@ -940,6 +944,52 @@ namespace WolfArena.UI.Tests
             finally
             {
                 Environment.SetEnvironmentVariable("LW_SERVER_URL", was);
+            }
+        }
+
+        /// <summary>A cup that has not begun: his place is given up, signed, before the account goes, and the answer is waited for,
+        /// CALL_OFF_WAIT_S at most.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ACupIsLeftBeforeTheAccountGoes(bool answered)
+        {
+            var link = new FakeCupsLink { ListSaid = FakeCupsLink.Cups("list_check") };
+            CupsHooks.Link = link;
+            try
+            {
+                var cloud = RegisterCloud(ME, new FakeRestore { On = true });
+                cloud.Status = "online";
+                int mine = link.ListSaid.List.FindAll(CupsRules.CanLeave).Count;
+                Assert.That(mine, Is.GreaterThan(0));
+                var p = OpenAccount();
+                link.Hold = true;
+                DeleteForever(p);
+                var text = p.Q<Label>("EraseText");
+                Assert.That(text.text, Is.EqualTo(SettingsAccount.CUP_LEAVE_TEXT));
+                Assert.That(link.Asked, Is.EqualTo(new[] { "list" }));
+                var done = new List<Action<CupsAnswer>>();
+                link.Hold = false;
+                link.Said[CupsRules.LEAVE] = FakeCupsLink.No("net");
+                link.Stepped = d => done.Add(d);
+                link.ListDone(link.ListSaid);
+                Assert.That(link.Asked.FindAll(x => x == CupsRules.LEAVE).Count, Is.EqualTo(mine), "out of each of them");
+                SettingsAccount.Step(0.25);
+                Assert.That(cloud.MyId, Is.EqualTo(ME), "the key is still here");
+                if (answered)
+                    done.ForEach(d => d(link.Said[CupsRules.LEAVE]));
+                for (int i = 1; i < (answered ? 1 : 7); i++)
+                {
+                    SettingsAccount.Step(0.25);
+                    Assert.That(cloud.MyId, Is.EqualTo(ME), "still waiting after " + (i + 1) + " steps");
+                }
+                SettingsAccount.Step(0.25);
+                Assert.That(cloud.MyId, Is.EqualTo(""));
+                SettingsAccount.Step(SettingsAccount.FLUSH_S);
+                Assert.That(SettingsAccount.Deleting, Is.False);
+            }
+            finally
+            {
+                CupsHooks.ResetForTests();
             }
         }
 
@@ -1109,6 +1159,7 @@ namespace WolfArena.UI.Tests
             for (int i = 0; i < 30; i++)
                 SettingsAccount.Step(0.25);
             Assert.That(SettingsAccount.Deleting, Is.False, "the run stopped at the end of the wait");
+            Assert.That(cloud.RequestsAllowed(), Is.True, "friends reach this player again");
             Assert.That(cloud.MyId, Is.EqualTo(ME), "nothing forgotten");
             Assert.That(Snapshot(files), Is.EqualTo(before), "nothing erased");
             // a panel taken out of its parent is freed as well

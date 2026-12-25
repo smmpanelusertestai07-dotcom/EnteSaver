@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { PROTO } from '../match/src/core/codec.js';
 import { NUMBERS_V } from '../match/src/core/gen/weapons.js';
-import { standingOf } from '../src/match.js';
-import { T0, clock, makeEnv, makeKeys, players, post } from './helpers.mjs';
+import { earlierBans, standingOf } from '../src/match.js';
+import { MIN, T0, audit, challenge, clock, give, makeEnv, makeKeys, players, post, q, q1, wallet } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -76,4 +76,69 @@ test('the ticket: 403 banned with until, level and reason; the owner\'s bans cou
   assert.deepEqual([free.status, free.body.err], [503, 'match_off'], 'no ban: on to the hosts (none here)');
   const left = await ticket(env, c, { leave: true });
   assert.deepEqual([left.status, left.body.left], [200, true]);
+});
+
+test('RESTORE COINS: the coins move, and the old account\'s bans move with them, with their reasons and ends; once', async () => {
+  clock.set(T0);
+  const env = makeEnv({}, { paid_restore_wait_h: 0 });
+  const [old, me, host, next] = await players(env, 4);
+  give(env, old, 100, 50);
+  const tid = await challenge(env, host);
+  const past = Date.now() - 3 * DAY_S * 1000;
+  auto(env, old, { level: 1, reason: 'AIM', at: past, until: nowS() - 2 * DAY_S });      // ended, and it counts for the next one's number
+  auto(env, old, { level: 2, reason: 'FLOOD', at: past + 5, until: nowS() + 4 * DAY_S });
+  auto(env, old, { level: 3, at: past + 6, until: 0, lifted: 1 });
+  owner(env, old, { until: nowS() + 30 * DAY_S, reason: 'cheat', at: past + 7 });
+  owner(env, old, { until: nowS() - 1, reason: 'name' });
+  owner(env, old, { until: 0, reason: 'other', lifted: 1 });
+  const of = (p) => [
+    q(env, 'SELECT level, reason, at, until, lifted FROM match_actions WHERE account = ? ORDER BY id', p.id),
+    q(env, 'SELECT reason, at, until, admin, lifted FROM player_bans WHERE account = ? ORDER BY id', p.id),
+  ];
+  const kept = [
+    [{ level: 1, reason: 'AIM', at: past, until: nowS() - 2 * DAY_S, lifted: 0 }, { level: 2, reason: 'FLOOD', at: past + 5, until: nowS() + 4 * DAY_S, lifted: 0 }],
+    [{ reason: 'cheat', at: past + 7, until: nowS() + 30 * DAY_S, admin: 'owner', lifted: 0 }],
+  ];
+  const had = { me: wallet(env, me), old: wallet(env, old) };
+  const code = (await post(env, old, '/v1/recovery/new', {})).body.recovery;
+  assert.equal((await ticket(env, me)).body.err, 'match_off', 'no ban yet: on to the hosts (none here)');
+  assert.equal((await post(env, me, '/v1/recover', { code })).status, 200);
+  assert.deepEqual(of(me), kept);
+  assert.equal(wallet(env, me).coins, q1(env, 'SELECT coins FROM accounts WHERE id = ?', me.id).coins);
+  assert.ok(wallet(env, me).coins >= had.me.coins + 50, 'the coins came');
+  const end = nowS() + 30 * DAY_S;
+  for (const [what, r] of [
+    ['the ticket', await ticket(env, me)],
+    ['a paid room made', await post(env, me, '/v1/t/create', { code: '345678', name: 'ROOM', size: 1, fee: 10 })],
+    ['a paid room joined', await post(env, me, `/v1/t/${tid}/join`, {})],
+  ]) assert.deepEqual([r.status, r.body.err, r.body.until, r.body.level, r.body.reason], [403, 'banned', end, 0, 'cheat'], what);
+  assert.equal(await earlierBans(env, me.id), 2, 'the next one is the third');
+  // the same call again: the code is used up, and no ban is there twice
+  assert.equal((await post(env, me, '/v1/recover', { code })).status, 404);
+  assert.deepEqual(of(me), kept);
+  // and on to one more phone
+  clock.add(MIN);
+  const more = (await post(env, me, '/v1/recovery/new', {})).body.recovery;
+  assert.equal((await post(env, next, '/v1/recover', { code: more })).status, 200);
+  assert.deepEqual(of(next), kept);
+  assert.equal((await ticket(env, next)).body.err, 'banned');
+  audit(env);
+  clock.set(T0);
+});
+
+test('a ban for good stays the one that holds when a shorter automatic one is written after it, as a restored account\'s', async () => {
+  clock.set(T0);
+  const env = makeEnv({}, { paid_restore_wait_h: 0 });
+  const [old, me] = await players(env, 2);
+  give(env, old, 10, 0);
+  auto(env, me, { level: 3, reason: 'AIM', until: 0 });
+  auto(env, old, { level: 1, reason: 'FLOOD', until: nowS() + DAY_S });
+  const code = (await post(env, old, '/v1/recovery/new', {})).body.recovery;
+  assert.equal((await post(env, me, '/v1/recover', { code })).status, 200);
+  assert.equal(q(env, 'SELECT id FROM match_actions WHERE account = ? AND lifted = 0', me.id).length, 2, 'both are his now');
+  const told = (b) => [b.err, b.until, b.level, b.reason];
+  assert.deepEqual(told((await ticket(env, me)).body), ['banned', 0, 3, 'aim'], 'for good, not the day that came with the coins');
+  clock.add(2 * DAY_S * 1000);
+  assert.deepEqual(told((await ticket(env, me)).body), ['banned', 0, 3, 'aim'], 'nor is it over when the short one is');
+  clock.set(T0);
 });

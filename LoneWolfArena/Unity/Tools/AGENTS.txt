@@ -183,6 +183,7 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
     Tools/build_apk.sh [--release --version-code <n> --version-name <x.y.z>] <worktree> <out.apk>
     Tools/build_apk.sh --live-test --accounts <id>[,<id>...] <worktree> <out>-LIVETEST.apk
     Tools/build_apk.sh --test-world <file with the address> <worktree> <out>-TESTWORLD.apk
+    Tools/build_apk.sh --test-world <file with the address> --test-money <worktree> <out>-MONEY-TESTWORLD.apk
                                      the integrator's build and its checks (signer, package, ABIs,
                                      alignment in the zip and inside the libraries, permissions, no
                                      hardware a phone must have, the manifest with its backup, transfer
@@ -391,14 +392,16 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
         am start -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
             --ez wa_speedtest true com.lonewolf.arena.unity
     (it starts 3 s after the login or the lobby is there). It plays TRAINING GROUND, 4 against 4 with bots,
-    turns the view the same way in every step, and measures the four graphics levels and then HIGH with one
-    thing after another off; its page and the log say what is slow and the level to play on, and every
+    turns the view the same way in every step, and measures the four graphics levels, then HIGH with one
+    thing after another off, and last MEDIUM while the player runs round the hall for 12 s, fires, reloads,
+    throws and puts up a wall; its page and the log say what is slow and the level to play on, and every
     setting is as before after it. `logcat -d -s Unity | grep SPEEDTEST`: the phone's facts, one line a step
-    ("SPEEDTEST 3/11 HIGH: fps 31.2 ms 32.1 slowest 88 over50 2 cpu 14.1 wait 16.0 draw 9.2 gpu 28.4
-    garbage 1": pictures a second, a picture's mean ms, the slowest one, how many took over 50 ms; the
+    ("SPEEDTEST 3/12 HIGH: fps 31.2 ms 32.1 slowest 88 over50 2 cpu 14.1 wait 16.0 draw 9.2 gpu 28.4
+    garbage 1 missed 0.4": pictures a second, a picture's mean ms, the slowest one, how many took over 50 ms; the
     middle ms of work of the game's thread, its wait for the screen, the work of the drawing thread and of
-    the graphics chip, "-" where the phone does not tell; collections of garbage), then SLOW PART, BEST
-    LEVEL and HELPS MOST. THE WATCH OVER LONG PICTURES, always on: one line for each picture over 50 ms
+    the graphics chip, "-" where the phone does not tell; collections of garbage; pictures a second that came
+    later than one and a half beats), then SLOW PART, BEST LEVEL, HELPS MOST and RUN AND FIRE (good: at most
+    0.5 missed and none over 80 ms). THE WATCH OVER LONG PICTURES, always on: one line for each picture over 50 ms
     outside of loading, 60 a match at most ("SLOWFRAME 134 ms: cpu 120.1 wait 3.0 draw 12.0 gpu -, garbage
     1, FIGHT 45.2 s, TeamArena, with heat, screen rate": its parts, the phase and the seconds since the
     round's fight began, the scene, and what else happened in that picture: Core/FrameMarks.cs, one mark a
@@ -730,6 +733,20 @@ TEST-WORLD BUILD (the integrator's alone: online matches of two test phones on a
   Whoever has such an APK can read the address in it: our own test phones only, never the download site (its pack
   step refuses com.lonewolf.arena.world and a version name with TESTWORLD), and delete it with its world.
   A new address needs a new APK, and both phones the same one.
+  ITS SECOND KIND, WITH MONEY, for a world whose money parts are on (server/world/CLOUDFLARE.txt): the word --test-money
+  right after the file, and a file name that ends in -MONEY-TESTWORLD.apk (no other build's name holds MONEY):
+      UW_ENV=<env.sh> Tools/build_apk.sh --test-world <file> --test-money <worktree> <out>-MONEY-TESTWORLD.apk
+  Everything above holds for it too (the same app, so it takes the other kind's place on the phone) but this: it has one
+  define more, WA_TEST_WORLD_MONEY (BuildInfo.TestWorldMoneyDefine, ServerConfig.TestWorldMoney; never without the first:
+  the release mode, check_project.py and the compiler refuse it alone), and sends ITS OWN WORLD the money's calls as well
+  (TestWorldBuild.MoneyCalls and MoneyCall: the exact list; a ticket with a tid, a cup with an entry): COINS, PAY WITH
+  UPI, TRANSACTIONS, WITHDRAW, CUSTOM ROOM with an entry fee, the cups with one, the 18+ question where the world asks
+  it. Each part's switch is that world's word. What its players type stays out of the phone's log, as in a hardened APK
+  (QuietTextInputSetup; check_java_log looks). The coins are that world's test coins and nothing is paid out, BUT BUYING
+  TAKES REAL RUPEES (the payment service has no test payments): the COINS and the PAY page say so, WITHDRAW says that
+  nothing is paid out, and the banner is TEST WORLD: TEST COINS. Its version name ends in -MONEY-TESTWORLD, older than
+  every version of the game: such a world sets no paid_min_version. uwrun hands the choice to that build's Editor alone
+  (WA_TEST_WORLD_WITH_MONEY=1, from build_apk.sh; refused from the environment or env.sh).
 
 RULES IN SHORT
   - Work only in your own worktree and change files only under LoneWolfArena/Unity/. Never push: the

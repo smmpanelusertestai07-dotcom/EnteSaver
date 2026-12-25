@@ -29,9 +29,16 @@ namespace WolfArena.UI.Tests
                 Sent.Add(req);
                 GDict answer = Next;
                 Next = null;
+                waiting = done;
                 if (answer != null)
-                    done(new HttpResp { Result = 0, Code = 200, Body = new System.Text.UTF8Encoding(false).GetBytes(GodotJson.Stringify(answer)) });
+                    Answer(answer);
             }
+
+            Action<HttpResp> waiting;
+
+            /// <summary>The answer to the request sent last.</summary>
+            public void Answer(GDict answer) =>
+                waiting(new HttpResp { Result = 0, Code = 200, Body = new System.Text.UTF8Encoding(false).GetBytes(GodotJson.Stringify(answer)) });
         }
 
         /// <summary>A phone with its key made: its calls wait for the network (which never answers).</summary>
@@ -89,6 +96,7 @@ namespace WolfArena.UI.Tests
             CoinsPage.PaidCustomShown = null;
             CoinsPage.SellerUrl = CoinsPage.SellerPage(LegalTexts.DOMAIN);
             CoinsFrame.LobbyFrame = null;
+            CoinsTexts.TestMoney = false;
             Services.Reset();
             fonts.Dispose();
         }
@@ -335,6 +343,86 @@ namespace WolfArena.UI.Tests
             Assert.That(watch.InTree, Is.False, "the first page went");
         }
 
+        /// <summary>The test-world build with money (TestWorldBuild.MoneyOn): over the packs and beside the QR the pages say that this
+        /// test app takes real money, on lines inside the page; no other build has the line.</summary>
+        [Test]
+        public void ATestAppThatTakesRealMoneySaysSoBeforeThePacksAndBesideTheQr()
+        {
+            CoinsPage.Open(host);
+            Assert.That(Find<Label>("CoinsRealMoney"), Is.Null);
+            CoinsBuy.OpenPay(frame, Order());
+            Assert.That(Find<Label>("PayRealMoney"), Is.Null);
+            CoinsTexts.TestMoney = true;
+            using var window = new GodotWindow(fonts);
+            window.Show(host);
+            foreach (string page in new[] { "Coins", "Pay" })
+            {
+                if (page == "Coins")
+                    CoinsPage.Open(host);
+                else
+                    CoinsBuy.OpenPay(frame, Order());
+                window.LayOut();
+                var line = Find<Label>(page + "RealMoney");
+                Assert.That(line, Is.Not.Null, page);
+                Assert.That(line.text, Is.EqualTo("THIS IS A TEST APP, BUT BUYING TAKES REAL MONEY. 1 RUPEE IS ENOUGH TO TRY."));
+                VisualElement next = page == "Coins" ? Find<UiGrid>("CoinsPacks") : (VisualElement)Find<Label>("PayHow");
+                Assert.That(line.worldBound.yMax, Is.LessThanOrEqualTo(next.worldBound.y + 1f), page + ": read before what comes next");
+                Assert.That(line.worldBound.xMax, Is.LessThanOrEqualTo(window.Root.worldBound.xMax));
+                VisualElement last = page == "Coins" ? Find<UiGrid>("CoinsPacks") : (VisualElement)Find<Label>("PayNote");
+                Assert.That(last.worldBound.yMax, Is.LessThanOrEqualTo(window.Root.worldBound.yMax), page + ": everything still fits the page");
+            }
+            Assert.That(Find<Label>("PayRealMoney").layout.width, Is.LessThanOrEqualTo(471f), "the right column is as wide as before");
+        }
+
+        /// <summary>.. and nothing on the COINS page there promises a payment: the DIAMONDS card, the hint and the packs' note say that
+        /// nothing is paid out, each inside its place, WITHDRAW beside the card's line; every other build says what it said.</summary>
+        [Test]
+        public void ATestAppsCoinsPagePromisesNoPayment()
+        {
+            CoinsPage.Open(host, "win");
+            Assert.That(Text("CoinsWinSub"), Is.EqualTo("YOU CAN WITHDRAW THESE"));
+            Assert.That(Text("CoinsWinHintSub"), Is.EqualTo(CoinsTexts.WIN_HINT_SUB));
+            Assert.That(Text("CoinsCheckNote"), Is.EqualTo(CoinsTexts.PAY_NOTE));
+            CoinsTexts.TestMoney = true;
+            using var window = new GodotWindow(fonts);
+            window.Show(host);
+            CoinsPage.Open(host, "win");
+            window.LayOut();
+            Assert.That(Text("CoinsWinSub"), Is.EqualTo("TEST APP: NOTHING IS PAID OUT"));
+            Assert.That(Text("CoinsWinHintSub"), Is.EqualTo("The winners of a paid match share its prize pool as diamonds. In this test app nothing is paid out."));
+            Assert.That(Text("CoinsCheckNote"), Is.EqualTo("PAY WITH ANY UPI APP. COINS ARE FOR ENTRY FEES. IN THIS TEST APP NOTHING IS PAID OUT."));
+            var card = Find<VisualElement>("CoinsWallet_diamonds");
+            var sub = Find<Label>("CoinsWinSub");
+            var go = Find<UiButton>("CoinsWithdraw");
+            Assert.That(sub.worldBound.xMax, Is.LessThanOrEqualTo(go.worldBound.xMin + 0.5f), "left of WITHDRAW");
+            Assert.That(go.worldBound.xMax, Is.LessThanOrEqualTo(card.worldBound.xMax + 0.5f), "WITHDRAW in its card");
+            Assert.That(sub.worldBound.yMax, Is.LessThanOrEqualTo(card.worldBound.yMax + 0.5f), "the line in its card");
+            Assert.That(new PageTexts(host).Faults(), Is.Empty);
+        }
+
+        /// <summary>The payment is told under LEAVE PAYMENT? too: the PAY page is gone, its last question brings the coins (+N COINS
+        /// ADDED); with the page open again (STAY) that page says it.</summary>
+        [Test]
+        public void APaymentThatComesUnderLeavePaymentIsTold()
+        {
+            api.Cloud = new KeyedPhone();
+            var added = new List<long>();
+            api.CoinsAdded += added.Add;
+            var paid = new GDict { ["ok"] = true, ["state"] = "paid", ["coins"] = 1L, ["balance"] = 201L, ["win_coins"] = 0L };
+            foreach (bool stay in new[] { true, false })
+            {
+                GDict order = Order();
+                PayWatch watch = CoinsBuy.OpenPay(frame, order);
+                watch.Step(0, ServerApi.BUY_POLL_S, out _);
+                CoinsBuy.AskLeave(frame, order);
+                if (stay)
+                    Find<UiButton>("ConfirmCancel").EmitPressed();
+                http.Answer(paid);
+                Assert.That(added, Is.EqualTo(stay ? new long[0] : new[] { 1L }), stay ? "STAY: the page itself says it" : "LEAVE PAYMENT?");
+                http.Answer(new GDict { ["ok"] = true, ["coins"] = 201L, ["win_coins"] = 0L, ["ledger"] = new List<object>() });      // (/v1/me)
+            }
+        }
+
         [Test]
         public void TheQrsPictureIsTheRightWayUp()
         {
@@ -366,6 +454,20 @@ namespace WolfArena.UI.Tests
             Assert.That(Find<VisualElement>("CoinsPage"), Is.Not.Null, "the order goes on: the COINS page");
         }
 
+        /// The app start's own check still runs as COINS opens: the page's CHECKING... ends with that check.
+        [Test]
+        public void ThePagesCheckNoteEndsWithACheckThatRanAlready()
+        {
+            api.Cloud = new KeyedPhone();
+            api.KeepOrder(Order());
+            api.CheckOrders();                                // (the first hello's, with nobody to tell)
+            Assert.That(http.Sent.Count, Is.EqualTo(1), "on its way");
+            CoinsPage.Open(host);
+            Assert.That(CoinsPage.CheckNote, Is.EqualTo(CoinsTexts.CheckingNote(1)));
+            http.Answer(new GDict { ["ok"] = true, ["state"] = "pending" });
+            Assert.That(CoinsPage.CheckNote, Is.EqualTo(CoinsTexts.CheckedNote(0)));
+        }
+
         [Test]
         public void TheOrdersEnd()
         {
@@ -376,9 +478,11 @@ namespace WolfArena.UI.Tests
             Assert.That(Text("PayEndText"), Is.EqualTo("QR EXPIRED"));
             Assert.That(page.style.opacity.value, Is.EqualTo(0.35f));
             Assert.That(Find<UiButton>("PayAgain"), Is.Not.Null);
+            Assert.That(Text("PayEndSure"), Is.EqualTo(CoinsTexts.LEAVE_TEXT), "above TRY AGAIN: a payment already made still counts");
             CoinsBuy.ShowEnd(frame, page, order, "paid");
             Assert.That(host.Query<VisualElement>("PayEnd").ToList().Count, Is.EqualTo(1), "one end shown");
             Assert.That(Text("PayEndText"), Is.EqualTo("PAYMENT RECEIVED  +100 COINS"));
+            Assert.That(Find<Label>("PayEndSure"), Is.Null);
             Assert.That(Text("PayEndSub"), Is.EqualTo("YOU HAVE -- COINS"));
             Assert.That(UiLayout.IsVisible(page), Is.False);
             Assert.That(page.parent.IndexOf(Find<VisualElement>("PayEnd")), Is.EqualTo(0));
@@ -389,6 +493,7 @@ namespace WolfArena.UI.Tests
             CoinsBuy.OpenPay(frame, order);
             CoinsBuy.ShowEnd(frame, Find<VisualElement>("PayPage"), order, "failed");
             Assert.That(Text("PayEndText"), Is.EqualTo("PAYMENT FAILED"));
+            Assert.That(Text("PayEndSure"), Is.EqualTo(CoinsTexts.LEAVE_TEXT));
             Find<UiButton>("PayAgain").EmitPressed();
             Assert.That(Text("BuyWait"), Is.EqualTo("CREATING ORDER..."));
         }

@@ -333,23 +333,27 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
-        public void TheProfilesFirstMatchShowsTheTips()
+        public void TheProfilesFirstTwoMatchesShowTheTips()
         {
-            // a new install (no GameState yet: game.gd DEFAULT_PROFILE's matches 0): hud.tips_time = 9.0 as the prep starts
+            // a new install (no GameState yet: game.gd DEFAULT_PROFILE's matches 0): hud.tips_time as the prep starts
             var hud = new RecordingHud();
             NewArena(hud);
-            Assert.That(hud.TipsTime, Is.EqualTo(9f), "the first match: the HUD's tips for 9 s");
+            Assert.That(hud.TipsTime, Is.EqualTo(12f), "the first match: the HUD's tips for 12 s of play");
 
             // the profile's matches: a counted match played, no tips (the TRAINING GROUND counts none, so it keeps them)
             var game = new GameState(new NoFiles(), null, null, new RecordingLog());
             Services.Register(game);
             hud = new RecordingHud();
             NewArena(hud);
-            Assert.That(hud.TipsTime, Is.EqualTo(9f), "matches 0");
+            Assert.That(hud.TipsTime, Is.EqualTo(12f), "matches 0");
             game.Profile["matches"] = 1L;
             hud = new RecordingHud();
             NewArena(hud);
-            Assert.That(hud.TipsTime, Is.Zero, "matches 1: none");
+            Assert.That(hud.TipsTime, Is.EqualTo(12f), "matches 1: the second match too");
+            game.Profile["matches"] = 2L;
+            hud = new RecordingHud();
+            NewArena(hud);
+            Assert.That(hud.TipsTime, Is.Zero, "matches 2: none");
         }
 
         [Test]
@@ -391,12 +395,13 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
-        public void TheZoneStartsOutsideTheWallsOffline()
+        public void TheZoneStartsJustBeyondTheFarthestFloorOffline()
         {
             var map = new GreyboxMap();
             Rect r = map.MapRect;
             double diagonal = Math.Sqrt((double)r.width * r.width + (double)r.height * r.height);
-            Assert.That(Arena.ZoneStartFor(r, 30.0, false), Is.EqualTo(0.58 * diagonal).Within(1e-5), "0.58 x the rect's diagonal");
+            Assert.That(Arena.ZoneStartFor(r, 30.0, false), Is.EqualTo(0.457 * diagonal).Within(1e-5), "0.457 x the rect's diagonal");
+            Assert.That(Arena.ZoneStartFor(r, 30.0, false, diagonal), Is.EqualTo(diagonal + 1.8).Within(1e-5), "or beyond a farther floor");
             Assert.That(Arena.ZoneStartFor(r, 30.0, true), Is.EqualTo(30.0), "online: the map's own");
             Assert.That(Arena.ZoneStartFor(new Rect(0f, 0f, 0f, 5f), 30.0, false), Is.EqualTo(30.0), "no area: the map's own");
             Assert.That(Arena.ZoneStartFor(new Rect(0f, 0f, -4f, 5f), 30.0, false), Is.EqualTo(30.0), "no area: the map's own");

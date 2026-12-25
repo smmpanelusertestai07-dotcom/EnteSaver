@@ -26,6 +26,7 @@ using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
+using WolfArena.Server;
 
 namespace WolfArena.Game.Online.Tests
 {
@@ -212,8 +213,8 @@ namespace WolfArena.Game.Online.Tests
                 Assert.That(OnlineEnd.KindOf(false, false, false, ResultReason.RoundsWon, K, ban, true), Is.EqualTo(OnlineEndKind.Banned), ban.ToString());
             Assert.That(OnlineEnd.KindOf(false, false, false, ResultReason.RoundsWon, K, MatchKick.RoomFull, false), Is.EqualTo(OnlineEndKind.RoomFull));
             Assert.That(OnlineEnd.KindOf(false, false, false, ResultReason.RoundsWon, K, MatchKick.RoomClosed, false), Is.EqualTo(OnlineEndKind.RoomClosed));
-            Assert.That(OnlineEnd.KindOf(false, false, false, ResultReason.RoundsWon, K, MatchKick.RoomClosed, true), Is.EqualTo(OnlineEndKind.Lost),
-                "a counted match's room closed on the way back: the line lost for good");
+            Assert.That(OnlineEnd.KindOf(false, false, false, ResultReason.RoundsWon, K, MatchKick.RoomClosed, true), Is.EqualTo(OnlineEndKind.EndedAway),
+                "a counted match's room closed on the way back: it was decided meanwhile, and nobody here knows for whom");
             foreach (MatchKick lost in new[] { MatchKick.Replaced, MatchKick.Left, MatchKick.Idle, MatchKick.TicketUsed, MatchKick.BadTicket })
                 Assert.That(OnlineEnd.KindOf(false, false, false, ResultReason.RoundsWon, K, lost, true), Is.EqualTo(OnlineEndKind.Lost), lost.ToString());
             foreach (MatchSocketEnd end in new[] { MatchSocketEnd.Dropped, MatchSocketEnd.Restart, MatchSocketEnd.Unreachable, MatchSocketEnd.Over })
@@ -368,6 +369,36 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(r.Get("won"), Is.EqualTo(true));
             Assert.That(r.Get("opponent_left"), Is.EqualTo(true), "a forfeit win (HISTORY: VICTORY, OPPONENT LEFT)");
             Assert.That(r.Get("mode_id"), Is.EqualTo("lonewolf"), "a SOLO room is the 1 vs 1's mode");
+        }
+
+        [Test]
+        public void WhoCameBackIntoTheFirstFightWinsWhenTheOtherSideLeavesLater()
+        {
+            Solo();
+            tick = 900;
+            Round(MatchPhase.Fight, 1, 600, 600 + 110 * 60, fightStart: 600);      // (the first word of the match here)
+            Result(0, ResultReason.OtherSideLeft, Row(0, 0), Row(1, 1, flags: ResultFlags.Left));
+            Assert.That(OnlineEnd.KindOf(false, false, true, ResultReason.OtherSideLeft, MatchSocketEnd.Over, MatchKick.None, arena.Counted),
+                Is.EqualTo(OnlineEndKind.Result), "the results, not THE MATCH DID NOT START");
+            Assert.That(hud.Words, Has.Member("ShowCenter OPPONENT LEFT|YOU WIN"));
+            GDict r = arena.FinalResult();
+            Assert.That(r.Get("won"), Is.EqualTo(true));
+            Assert.That(r.Get("xp"), Is.EqualTo(160L), "40 and 120 for the win");
+        }
+
+        [Test]
+        public void AnEndedMatchTheRoomNeverSpokeOfAgainKeepsItsNotesScore()
+        {
+            int gone = 0;
+            arena.MatchRecorded = () => gone++;
+            arena.Resume(new MatchResumeSeat { Note = MatchResume.NoteOf(true, 2, 1, "LONE WOLF", "lonewolf", 4, "RIVAL", "") });
+            arena.RecordEnded();
+            arena.RecordEnded();
+            Assert.That(gone, Is.EqualTo(1), "the seat's file goes with the record, once");
+            Assert.That(arena.Result.Get("ended"), Is.EqualTo(true));
+            Assert.That(arena.Result.Get("left"), Is.EqualTo(false));
+            Assert.That(arena.Result.Get("score_player"), Is.EqualTo(2L));
+            Assert.That(arena.Result.Get("enemy"), Is.EqualTo("RIVAL"));
         }
 
         [Test]

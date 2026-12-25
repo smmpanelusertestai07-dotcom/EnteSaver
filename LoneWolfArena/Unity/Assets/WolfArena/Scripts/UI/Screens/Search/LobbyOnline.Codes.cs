@@ -241,7 +241,7 @@ namespace WolfArena.UI
             dialogs.Notice(title, text);
             if (!onRooms)
                 return;
-            Action back = () => RoomsHost.Open(served, page);
+            Action back = () => RoomsHost.OpenAgain(served, page);
             UiLayout.SetMeta(dialogs.Modal, "rooms_live", true);
             dialogs.OnBack = back;
             if (dialogs.Modal.Q<UiButton>("NoticeOk") is UiButton ok)

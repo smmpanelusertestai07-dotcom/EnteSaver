@@ -30,7 +30,7 @@ namespace WolfArena.Server
         public void FetchCups(Action<CupsAnswer> done) => Request("GET", CupsRules.PATH, null, r =>
         {
             CupsAnswer a = AnswerOf(r);
-            a.List = a.Ok ? CupsData.ListOf(r.Data) : null;
+            a.List = a.Ok ? CupsData.ListOf(r.Data, s => Names().CleanName(s)) : null;
             done?.Invoke(a);
         });
 

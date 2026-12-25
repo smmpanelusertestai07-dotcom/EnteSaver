@@ -392,6 +392,12 @@ namespace WolfArena.UI.Hud
         {
             if (preview || hud.EditorMode)
                 return false;
+            if (bubble != null && hud.Visible && !hud.Panels.Visible && voicePopup == null && BubbleRect().Contains(position))
+            {
+                claim.Kind = KIND;         // (its own buttons press by themselves; nothing of the game lies under them)
+                claim.Id = "";
+                return true;
+            }
             if (!hud.Visible || Covered(position))
                 return false;              // (what lies over the buttons takes the tap: see Covered)
             string id = Takes(position);
@@ -399,7 +405,10 @@ namespace WolfArena.UI.Hud
             {
                 claim.Kind = KIND;
                 claim.Id = id;
-                Press(id);
+                if (id == "quickchat")
+                    CallBegins(position);  // (pushed to one side it says a phrase at once; let go it opens the panel)
+                else
+                    Press(id);
                 return true;
             }
             if (panel != null && !PanelRect().Contains(position))
@@ -409,9 +418,9 @@ namespace WolfArena.UI.Hud
                 claim.Id = "";
                 return true;
             }
-            if (bubble != null && !BubbleRect().Contains(position))
+            if (bubble != null && !hud.Plays(position))
             {
-                CloseBubble();
+                CloseBubble();             // (beside it; the stick, FIRE and the other buttons go on under the thumbs)
                 claim.Kind = KIND;
                 claim.Id = "";
                 return true;
@@ -421,6 +430,8 @@ namespace WolfArena.UI.Hud
 
         public void TouchDrag(int index, Vector2 position, Vector2 relative, ref TouchClaim claim)
         {
+            if (claim.Id == "quickchat")
+                CallMoves(position);
         }
 
         // (a release counts even after the HUD was hidden)
@@ -428,15 +439,17 @@ namespace WolfArena.UI.Hud
         {
             if (claim.Id == "talk")
                 SetTalk(false);
+            else if (claim.Id == "quickchat")
+                CallEnds(canceled);
         }
 
         /// The button a tap at `pos` presses: "" where there is none, and where one of the HUD's own buttons is nearer (a
         /// custom layout that put a control under one of these: the nearer centre takes the tap, as among the HUD's own;
-        /// with the chat panel or the bubble open the HUD takes no taps).
+        /// with the chat panel open the HUD takes no taps).
         public string Takes(Vector2 pos)
         {
             string id = ButtonAt(pos);
-            if (id.Length != 0 && panel == null && bubble == null && hud.IsProcessingInput() && CenterOf(id, out Vector2 c)
+            if (id.Length != 0 && panel == null && hud.IsProcessingInput() && CenterOf(id, out Vector2 c)
                 && hud.ButtonDistance(pos) < Vector2.Distance(pos, c) / Math.Max(Reach(id) / 1.15f, 1f))
                 return "";
             return id;
@@ -494,10 +507,7 @@ namespace WolfArena.UI.Hud
                     OpenVoicePopup();
                     break;
                 case "quickchat":
-                    if (bubble != null)
-                        CloseBubble();
-                    else
-                        OpenBubble();
+                    ToggleBubble();
                     break;
                 case "marker":
                     PlaceMarker();
@@ -555,7 +565,11 @@ namespace WolfArena.UI.Hud
         /// and a small ALL tag.
         void OnChatFrom(string text, string fromId, bool teamOnly)
         {
-            if (feedMuted || IsMuted(fromId) || Blocked(fromId))
+            if (IsMuted(fromId) || Blocked(fromId))
+                return;
+            if (text == EnemyHere)
+                foes.Said(fromId, time);       // (with the chat put away too: his mark is an enemy's)
+            if (feedMuted)
                 return;
             string who = "PLAYER";
             int num = 0;
@@ -647,11 +661,14 @@ namespace WolfArena.UI.Hud
         }
 
         /// A quick phrase by id from the bubble (TEAM or ALL as the switch says): shown as YOU in the feed.
-        public bool SendQuick(long id)
+        public bool SendQuick(long id) => Quick(id, TeamTabs() && channel == "team");
+
+        bool Quick(long id, bool toTeam)
         {
-            string why = link != null ? link.SendQuick(id, TeamTabs() && channel == "team") : "OFF";
+            string why = link != null ? link.SendQuick(id, toTeam) : "OFF";
             if (why == "")
             {
+                saidT = time;
                 AddLine("YOU", HudNetRules.QuickText(id), true);
                 CloseBubble();
                 return true;
@@ -674,9 +691,16 @@ namespace WolfArena.UI.Hud
             return false;
         }
 
-        /// MARKER: the first ground or wall point under the crosshair within Cloud.MARKER_MAX_M, to the team.
+        /// MARKER: the enemy the crosshair is on (MarkFoe), else the first ground or wall point under it within Cloud.MARKER_MAX_M,
+        /// to the team.
         public void PlaceMarker()
         {
+            IFighterView foe = FoeInSight();
+            if (foe != null)
+            {
+                MarkFoe(foe);
+                return;
+            }
             if (!AimPoint(out Vector3 p))
             {
                 Say("NOTHING TO MARK THERE");
@@ -779,6 +803,7 @@ namespace WolfArena.UI.Hud
         {
             time += delta;
             noteT = Math.Max(noteT - delta, 0.0);
+            ReadMarks();
             if (voice != null && voice.PttHeld && !hud.Visible)
                 voice.PttHeld = false;       // the pause menu or the results came over the HUD: no hidden talking
             if ((panel != null || bubble != null || voicePopup != null) && hud.Panels.Visible)
@@ -860,7 +885,8 @@ namespace WolfArena.UI.Hud
                 DrawPing(ci);
             ButtonCenters();
             for (int i = 0; i < centers.Count; i++)
-                DrawButton(ci, centers[i].Id, centers[i].C);
+                if (centers[i].Id != "marker" || !CallsShow)
+                    DrawButton(ci, centers[i].Id, centers[i].C);
         }
 
         /// What moves while it is there: the marks of the players speaking, the team's markers in the world.
@@ -872,6 +898,7 @@ namespace WolfArena.UI.Hud
             ButtonCenters();
             DrawSpeaking(ci);
             DrawMarkers(ci);
+            DrawCalls(ci);
         }
 
         /// The chat's lines and the note under the buttons.
@@ -1186,10 +1213,17 @@ namespace WolfArena.UI.Hud
             if (link == null || cam == null)
                 return;
             Vector2 vs = Size;
-            link.LiveMarkers(markers);
+            ReadMarks();
             for (int i = 0; i < markers.Count; i++)
             {
                 Vector3 w = markers[i].Value;
+                double solid = foes.Solid(markers[i].Key, time);
+                if (solid >= 0.0)
+                {
+                    if (solid > 0.0)
+                        DrawFoeMark(ci, cam, vs, w, pl.Position, Math.Max(MemberNumber(markers[i].Key), 1), (float)solid);
+                    continue;
+                }
                 bool behind = HUD.Behind(cam, w);
                 Vector2 c = HudTeam.EdgePoint(HUD.Project(cam, w, vs.y), behind, vs, 48.0, out _);
                 Color col = HudTeam.SlotColor(Math.Max(MemberNumber(markers[i].Key), 1));
@@ -1216,7 +1250,7 @@ namespace WolfArena.UI.Hud
             Vector2 vs = Size;
             double u = HudLayout.Unit(G(vs));
             Rect strip = HUD.ScoreStrip(vs, u);
-            float left = strip.xMax + (float)(0.03 * u), right = vs.x - 16f, y = strip.y + 2f;
+            float left = strip.xMax + (float)(0.015 * u), right = vs.x - 16f, y = strip.y + 5f;
             float gun = RectOf(HudLayout.WeaponMain(hud.Widget("weapons"), G(vs))).x;
             if (gun > left + 160f)
                 right = Math.Min(right, gun - 8f);

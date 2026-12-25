@@ -70,7 +70,7 @@ namespace WolfArena.App.Tests
             for (int k = 0; k < 3; k++)
                 boxes[k] = wall.MotionBoxes[k];
             Material ice = wall.Material;
-            Assert.That(wall.Visual.localScale.y, Is.EqualTo(ShieldWall.FORM_FROM), "0.04 of its height as it is put down");
+            Assert.That(wall.Visual.localScale.y, Is.EqualTo(ShieldWall.FORM_FROM), "half of its height as it is put down");
 
             // its frames raise it: white while it forms, set by FORM_TIME
             float up = 0f;

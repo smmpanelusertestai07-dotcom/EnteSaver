@@ -442,6 +442,8 @@ namespace WolfArena.UI
                 b.AddThemeColorOverride(c, UiKit.TEXT);
             if (kind == "bay")
                 b.Add(WayNote(LobbyRules.BAY_NOTE));
+            else if (kind == "counter")
+                b.Add(WayNote(LobbyRules.COUNTER_NOTE));
             b.Pressed += () => OnWay(kind);
             return b;
         }
@@ -449,7 +451,7 @@ namespace WolfArena.UI
         // a quiet word at a row's right end, where CUSTOM ROOM has its count
         static Label WayNote(string text)
         {
-            var l = UiKit.Label(text, 14, UiKit.TEXT_DIM, "semi");
+            var l = UiKit.Label(text, 13, UiKit.TEXT_DIM, "semi");
             l.name = "WayNote";
             l.pickingMode = PickingMode.Ignore;
             l.style.position = Position.Absolute;
@@ -467,9 +469,14 @@ namespace WolfArena.UI
             else if (kind == "training")
                 lobby.StartPractice();
             else if (kind == "cups")
-                CupsPage.Open(lobby);
+            {
+                if (CupsPage.Open(lobby) != null)
+                    OnBack = BackToModes;
+            }
             else if (kind == "bay")
                 lobby.StartBay();
+            else if (kind == "counter")
+                lobby.StartCounter();
             else
                 lobby.OpenFriends(kind);
         }
@@ -506,6 +513,16 @@ namespace WolfArena.UI
             }
             words.text = n > 0 ? GStr.Format("%d OPEN", (long)Math.Min(n, 99)) : "";
             UiLayout.SetVisible(tag, n > 0);
+        }
+
+        /// <summary>The way back of a page opened from SELECT MODE (CUPS, CUSTOM ROOM): that page again; the lobby for a player who came
+        /// into a group meanwhile (its leader picks the mode).</summary>
+        public void BackToModes()
+        {
+            if (IsMember())
+                CloseModal();
+            else
+                SelectMode();
         }
 
         /// <summary>how_to_play: "HOW TO PLAY from the mode page: the help (HowToPlay.page()) as a full page; its X and
@@ -861,7 +878,7 @@ namespace WolfArena.UI
             var game = Game;
             if (game == null)
                 return;
-            game.Settings["difficulty"] = (long)idx;
+            game.PickBotLevel(idx);
             Choose("training");
         }
 

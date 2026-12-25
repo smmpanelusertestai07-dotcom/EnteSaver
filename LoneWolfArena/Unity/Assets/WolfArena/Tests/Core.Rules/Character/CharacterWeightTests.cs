@@ -192,7 +192,7 @@ namespace WolfArena.Core.Rules.Tests
         {
             var m = new Man();
             var r = new Random(11);
-            double lean = 0.0, right = 0.0, tilt = 0.0, tiltRight = 0.0, hips = 0.0, chest = 0.0, rise = 0.0, wide = 0.0;
+            double lean = 0.0, right = 0.0, tilt = 0.0, tiltRight = 0.0, hips = 0.0, chest = 0.0, rise = 0.0, wide = 0.0, low = 0.0;
             m.After = () =>
             {
                 void Smooth(ref double was, double now, double most, string what)
@@ -207,12 +207,13 @@ namespace WolfArena.Core.Rules.Tests
                 Smooth(ref tiltRight, m.W.TiltRight, 2.2 * Degree, "the tilt to the side");
                 Smooth(ref hips, m.W.HipsYaw, 11.0 * Degree, "the hips");
                 Smooth(ref chest, m.W.ChestYaw, 5.0 * Degree, "the chest");
-                Smooth(ref rise, m.W.Rise, 0.013, "the hips' height");
+                Smooth(ref rise, m.W.Rise + m.W.Low, 0.013, "the hips' height");
+                Smooth(ref low, m.W.Low, 3.01 * W.CROUCH_LOW * 7.0 / 60.0, "the crouch's own (it goes with the crouch's clip: a seventh of a second)");
                 Smooth(ref wide, m.W.Wide, 0.004, "the feet's width");
                 // (PUSH_MAX: 12.6 degrees since he goes farther into a start and a stop, 8 before)
                 Assert.That(Math.Abs(m.W.TiltForward) / Degree, Is.LessThan(13.5));
                 Assert.That(Math.Abs(m.W.TiltRight) / Degree, Is.LessThan(13.5));
-                Assert.That(m.W.Rise, Is.InRange(-0.09, 0.05));
+                Assert.That(m.W.Rise + m.W.Low, Is.InRange(-0.09, 0.05));
             };
             for (int i = 0; i < 150; i++)
             {
@@ -244,11 +245,91 @@ namespace WolfArena.Core.Rules.Tests
             c.Tick(1.5);
             double sneak = FighterMotion.CROUCH_SPEED / FighterMotion.RUN_SPEED;
             Assert.That(c.W.LeanForward, Is.EqualTo(W.CROUCH_LEAN * sneak * (0.6 + 0.4 * sneak)).Within(1e-3));
-            Assert.That(c.W.Rise, Is.EqualTo(-W.CROUCH_DIP).Within(1e-3), "no higher than crouching still");
+            Assert.That(c.W.Low, Is.EqualTo(W.CROUCH_LOW).Within(1e-9), "his hips are as much lower than in the clip as his hit zones");
+            Assert.That(c.W.Rise, Is.EqualTo(-W.CROUCH_LOW - W.CROUCH_DIP).Within(1e-3), "no higher than crouching still");
             // (a crouch has only forward steps: to the side the hips go nearly all the way)
             c.Run(FighterMotion.CROUCH_SPEED, 0.0);
             c.Tick(1.5);
             Assert.That(c.W.HipsYaw, Is.EqualTo(W.HIPS_CROUCH).Within(0.01));
+        }
+
+        /// The clip takes his hips 0.4 m down, slowly at both ends of the way and fast in its middle; what the crouch has besides
+        /// comes at the ends: down and up again he goes at one pace, and is under way in the first picture.
+        [Test]
+        public void DownToACrouchAndUpFromItHeGoesAtOnePace()
+        {
+            double was = 0.0;
+            for (int i = 1; i <= 8; i++)
+            {
+                double crouch = i * 7.0 / 60.0;
+                var m = new Man { Crouch = crouch };
+                m.Tick(Dt);
+                double down = 0.41 * GunWork.Smooth(crouch) + m.W.Low;
+                Assert.That(down - was, Is.InRange(0.052, 0.074), "m in picture " + i);
+                was = down;
+            }
+        }
+
+        /// Hips so low have the knee of a leg that is far behind him in the floor: his feet are before him the way he goes, each a
+        /// little farther out, and hardly lifted. Standing, running and lying he has nothing of it; it comes and goes without a jump.
+        [Test]
+        public void WalkingLowInACrouchHisFeetAreBeforeHimTheWayHeGoes()
+        {
+            foreach ((double right, double ahead) in new[] { (0.0, 1.0), (1.0, 0.0), (-1.0, 0.0), (0.6, 0.8), (0.0, -1.0), (0.6, -0.8) })
+            {
+                string way = $"to {right}, {ahead}";
+                var m = new Man { Crouch = 1.0 };
+                m.Tick(0.5);
+                Assert.That(Math.Abs(m.W.StepForward) + Math.Abs(m.W.StepRight) + m.W.StepWide, Is.LessThan(1e-9), "crouching still");
+                Assert.That(m.W.StepLift, Is.EqualTo(1.0).Within(1e-9), "crouching still");
+                double forward = 0.0, side = 0.0;
+                m.After = () =>
+                {
+                    Assert.That(Math.Max(Math.Abs(m.W.StepForward - forward), Math.Abs(m.W.StepRight - side)), Is.LessThan(0.04), way + ": a jump");
+                    forward = m.W.StepForward;
+                    side = m.W.StepRight;
+                };
+                m.Run(right * FighterMotion.CROUCH_SPEED, ahead * FighterMotion.CROUCH_SPEED);
+                m.Tick(1.0);
+                double far = ahead < -0.3 ? -W.STEP_BACK : W.STEP_AHEAD;
+                Assert.That(m.W.StepForward, Is.EqualTo(ahead * far).Within(0.002), way);
+                Assert.That(m.W.StepRight, Is.EqualTo(right * far).Within(0.002), way);
+                Assert.That(m.W.StepWide, Is.EqualTo(W.STEP_WIDE).Within(0.001), way);
+                Assert.That(m.W.StepLift, Is.EqualTo(W.STEP_LIFT).Within(0.01), way);
+                m.Prone = 1.0;
+                m.After = null;
+                m.Tick(Dt);
+                Assert.That(Math.Abs(m.W.StepForward) + Math.Abs(m.W.StepRight) + m.W.StepWide, Is.LessThan(1e-9), way + ", lying");
+                Assert.That(m.W.StepLift, Is.EqualTo(1.0).Within(1e-9), way + ", lying");
+            }
+            var r = new Man();
+            r.Run(0.0, FighterMotion.RUN_SPEED);
+            r.Tick(1.0);
+            Assert.That(Math.Abs(r.W.StepForward) + Math.Abs(r.W.StepRight) + r.W.StepWide, Is.LessThan(1e-9), "a run");
+            Assert.That(r.W.StepLift, Is.EqualTo(1.0).Within(1e-9), "a run");
+        }
+
+        [Test]
+        public void HisLowStepsKeepTheirPlacesOnTheFloorWhileHeTurnsRound()
+        {
+            var m = new Man { Crouch = 1.0 };
+            m.Run(0.0, FighterMotion.CROUCH_SPEED);
+            m.Tick(1.0);
+            m.TurnRate = 20.0;
+            double yaw = m.Yaw, east = 0.0, north = W.STEP_AHEAD;
+            m.After = () =>
+            {
+                double e = m.W.StepRight * Math.Cos(yaw) - m.W.StepForward * Math.Sin(yaw), n = m.W.StepRight * Math.Sin(yaw) + m.W.StepForward * Math.Cos(yaw);
+                // (to a quarter turn the same way before him; beyond it he backs up, and they go to the other side of him softly)
+                Assert.That(Math.Max(Math.Abs(e - east), Math.Abs(n - north)), Is.LessThan(yaw < Math.PI * 0.5 ? 0.003 : 0.06), $"turned {yaw:F2} rad: m in one picture");
+                east = e;
+                north = n;
+                yaw = m.Yaw;
+            };
+            m.Tick(Math.PI / 20.0);
+            m.TurnRate = 0.0;
+            m.Tick(1.0);
+            Assert.That(north, Is.EqualTo(-W.STEP_BACK).Within(0.003), "backing up now: before him still");
         }
 
         [Test]

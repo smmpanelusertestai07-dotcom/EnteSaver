@@ -183,9 +183,9 @@ namespace WolfArena.UI.Tests
             Assert.That(online.Start(lobby, "team_search", 2), Is.EqualTo("A MATCH IS ALREADY STARTING"));
             cloud.InSession = false;
             Group(cloud, 2, "b");
-            Assert.That(online.Start(lobby, "team_search", 2), Is.EqualTo("ONLY THE LEADER CAN START"));
+            Assert.That(online.Start(lobby, "team_search", 2), Is.EqualTo("Only the leader can start."));
             Group(cloud, 2, "a");
-            Assert.That(online.Start(lobby, "team_search", 1), Is.EqualTo("A GROUP CANNOT PLAY 1 VS 1: EXIT GROUP OR PICK DUO / SQUAD"));
+            Assert.That(online.Start(lobby, "team_search", 1), Is.EqualTo("A team cannot play 1 VS 1. Leave it, or pick DUO or SQUAD."));
             Assert.That(desk.Asks, Is.Empty);
             Assert.That(online.SearchKind(), Is.EqualTo(""));
         }
@@ -195,8 +195,8 @@ namespace WolfArena.UI.Tests
         {
             game.Settings["team_fill"] = false;
             Assert.That(online.Start(lobby, "team_search", 2), Is.EqualTo(
-                "FILL EMPTY PLACES is off: no other players join your team, so only a whole team starts (2 players in DUO). Invite more players, or tick FILL EMPTY PLACES in the TEAM box (the team icon on the mode card)."));
-            Assert.That(online.Start(lobby, "team_search", 4), Does.Contain("(4 players in SQUAD)"));
+                "Only a whole team starts: 2 players in DUO. Invite more, or turn on FILL EMPTY PLACES."));
+            Assert.That(online.Start(lobby, "team_search", 4), Does.Contain("4 players in SQUAD."));
             Assert.That(desk.Asks, Is.Empty);
             Assert.That(LobbyOnline.FillNeeded(2, 1), Is.True);
             Assert.That(LobbyOnline.FillNeeded(2, 2), Is.False, "a DUO pair only searches for opponents");
@@ -213,7 +213,7 @@ namespace WolfArena.UI.Tests
             cloud = NewCloud();
             cloud.RoomCode = "123456";
             Assert.That(online.InRoom(), Is.True, "in_room_now counts the code");
-            Assert.That(online.Start(lobby, "team_search", 2), Does.StartWith("FILL EMPTY PLACES is off"));
+            Assert.That(online.Start(lobby, "team_search", 2), Does.StartWith("Only a whole team starts"));
             Assert.That(desk.Asks, Is.Empty);
             Assert.That(online.SearchKind(), Is.EqualTo(""));
         }
@@ -290,6 +290,95 @@ namespace WolfArena.UI.Tests
             Assert.That(lobby.Root.Q("UpdateNeeded"), Is.Not.Null);
             Assert.That(lobby.Texts(), Does.Contain(ServerApi.UPDATE_TITLE));
             Assert.That(online.SearchKind(), Is.EqualTo(""));
+        }
+
+        static GDict PayOrder() => new GDict { ["oid"] = "WA0123456789ABCDEF01234567", ["pack"] = "p10", ["coins"] = 10L, ["inr"] = "10.00", ["ttl"] = 180L };
+
+        /// The PAY page (and its question LEAVE?) is open: QUICK MATCH leaves the queue, its tab stays, and it asks again once the
+        /// page is closed.
+        [Test]
+        public void AQuickMatchWaitsWhileThePayPageIsOpen()
+        {
+            online.Start(lobby, "quick", 1);
+            desk.Wait(1);
+            CoinsBuy.OpenPay(lobby.Dialogs, PayOrder());
+            int asks = desk.Searches;
+            for (int i = 0; i < 40; i++)
+                online.Process(1.0);
+            Assert.That((desk.Leaves, desk.Searches), Is.EqualTo((1, asks)), "out of the queue, nothing asked");
+            Assert.That(online.SearchKind(), Is.EqualTo("quick"), "the search goes on in its tab");
+            CoinsBuy.AskLeave(lobby.Dialogs, PayOrder());
+            online.Process(1.0);
+            Assert.That(desk.Searches, Is.EqualTo(asks), "LEAVE? is the PAY page's own question");
+            lobby.Dialogs.CloseModal();
+            online.Process(0.25);
+            Assert.That(desk.Searches, Is.EqualTo(asks + 1), "asked again");
+            desk.Seat((int)MatchMode.Solo);
+            Assert.That(lobby.Loads, Is.EqualTo(new[] { true }));
+        }
+
+        [Test]
+        public void ASearchThatFailsOverThePayPageSaysSoLater()
+        {
+            online.Start(lobby, "team_search", 2);
+            CoinsBuy.OpenPay(lobby.Dialogs, PayOrder());
+            VisualElement page = lobby.Dialogs.Modal;
+            desk.Fail("bad");
+            online.Process(0.25);
+            Assert.That(lobby.Dialogs.Modal, Is.SameAs(page), "the PAY page stays");
+            lobby.Dialogs.CloseModal();
+            online.Process(0.25);
+            Assert.That(Notice(), Is.EqualTo(ServerApi.ErrText("bad")));
+            lobby.Dialogs.CloseModal();
+            online.Process(0.25);
+            Assert.That(Notice(), Is.Null, "said once");
+        }
+
+        /// A member who is paying: his leader's START takes no QR away, for his phone joins that search once the page is closed.
+        [Test]
+        public void AMemberWhoPaysFollowsHisLeaderOnceThePageIsClosed()
+        {
+            cloud = NewCloud();
+            Group(cloud, 2, "b");
+            online.Attach(lobby);
+            CoinsBuy.OpenPay(lobby.Dialogs, PayOrder());
+            VisualElement page = lobby.Dialogs.Modal;
+            cloud.SearchNeeded = 4;
+            for (int i = 0; i < 40; i++)
+                online.Process(1.0);
+            Assert.That(desk.Searches, Is.EqualTo(0), "nothing asked");
+            Assert.That(lobby.Dialogs.Modal, Is.SameAs(page), "the PAY page stays");
+            Assert.That(lobby.Loads, Is.Empty);
+            lobby.Dialogs.CloseModal();
+            online.Process(0.25);
+            Assert.That(desk.Searches, Is.EqualTo(1), "the leader still searches: so does this phone now");
+        }
+
+        /// A DUO / SQUAD search is stopped first: a pack's tap says so and makes no order.
+        [Test]
+        public void APackWaitsForTheEndOfATeamSearch()
+        {
+            LobbyHooks.ResetForTests();
+            try
+            {
+                LobbyHooks.Online = online;
+                var api = new ServerApi(null, new FakeClock(), new FakeFiles(), null, new FakeLog());
+                api.SetCfg(ServerApi.DefaultCfg());
+                Services.Register(api);
+                string pack = GV.Str(((GDict)api.Packs()[0])["id"]);
+                online.Start(lobby, "team_search", 2);
+                CoinsBuy.Start(lobby.Dialogs, pack);
+                Assert.That(Notice(), Is.EqualTo(LobbyRules.CANCEL_SEARCH_FIRST));
+                Assert.That(lobby.Find("BuyWait"), Is.Null);
+                online.CancelSearch();
+                CoinsBuy.Start(lobby.Dialogs, pack);
+                Assert.That(lobby.Find("BuyWait"), Is.Not.Null, "CREATING ORDER");
+                Assert.That(CoinsBuy.Paying(lobby.Dialogs.Modal), Is.True);
+            }
+            finally
+            {
+                LobbyHooks.ResetForTests();
+            }
         }
 
         [Test]
@@ -400,17 +489,17 @@ namespace WolfArena.UI.Tests
         [Test]
         public void DuelsRefusalsAndTheFriendsToInvite()
         {
-            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("A DUEL NEEDS A GROUP OF TWO"));
+            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("DUEL IS FOR TWO"));
             cloud = NewCloud();
             Group(cloud, 3, "a");
-            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("A DUEL NEEDS A GROUP OF TWO"));
+            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("DUEL IS FOR TWO"));
             Group(cloud, 2, "b");
-            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("ONLY THE LEADER CAN START"));
+            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("Only the leader can start."));
             Group(cloud, 2, "a");
             cloud.SessionMulti = true;
             Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("A MATCH IS ALREADY STARTING"));
             cloud.SessionMulti = false;
-            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("OFFLINE: THE MATCH NEEDS THE INTERNET"));
+            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo("You are offline. Turn on the internet and try again."));
             Assert.That(online.DuelWaiting(), Is.False);
             Assert.That(online.Start(lobby, "duel_invite", 1), Is.EqualTo(""));
             Assert.That(lobby.Friends, Is.EqualTo(new[] { "social" }), "the social panel's friends");

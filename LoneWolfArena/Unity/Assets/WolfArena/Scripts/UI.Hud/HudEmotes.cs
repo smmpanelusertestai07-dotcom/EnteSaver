@@ -96,7 +96,8 @@ namespace WolfArena.UI.Hud
 
         public bool TouchDown(int index, Vector2 position, ref TouchClaim claim)
         {
-            if (down || player == null || hud.EditorMode || !hud.Visible || !Shown || !hud.IsProcessingInput())
+            if (down || player == null || hud.EditorMode || !hud.Visible || !Shown || !hud.IsProcessingInput()
+                || hud.Net != null && hud.Net.Covered(position))
                 return false;
             float far = Vector2.Distance(position, Center());
             if (far > Reach || hud.ButtonDistance(position) < far / Mathf.Max(Reach / 1.15f, 1f))

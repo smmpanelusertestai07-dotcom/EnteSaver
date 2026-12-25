@@ -2,9 +2,17 @@
 // on main (46a80e5). Follow calls FollowOut first: while its player (Owner) is eliminated or won the match, this frame
 // is drawn here, else Follow draws the living view as before. An online match has no Player behind its view: its
 // eliminated frames come by Out (Game/Online/OnlineTeamView.cs), the same camera, kept out of walls the same way.
+// WHO WATCHES AIMS AT NOTHING, so here the picture may choose where it hangs from:
+//  - it hangs on the soft arm of the living view (PlayerCamera.Arm.cs, Hang): no jump at a wall, and a cut to another man is one
+//    cut, all of it at rest in its first picture;
+//  - it starts in the open: from his own eyes to the rig that follows him and on to his shoulder (never through a corner he has
+//    gone round), and from over his head where his shoulder is in something (bags put up beside him, a container's side);
+//  - WATCH_ROOM behind him wherever there is that much room: with a wall at his back the view swings to the nearest of WAYS
+//    that has it, down over him or round to his side, and back once there is room behind him again.
 using System;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Game
 {
@@ -23,6 +31,30 @@ namespace WolfArena.Game
         public const double OUT_WATCH_PITCH_MIN = -25.0;
         public const double OUT_WATCH_PITCH_MAX = 15.0;
         public const double OUT_WATCH_DOWN = 6.0;
+
+        /// <summary>The camera stays this far behind whom one watches where there is room for it (m).</summary>
+        public const float WATCH_ROOM = 1.6f;
+
+        /// <summary>His shoulder is in something: the arm starts this high over his eyes (m).</summary>
+        public const float WATCH_OVER = 0.4f;
+
+        // the ways the view may swing to (degrees: down, and to the side of his aim), the nearest to his aim first
+        static readonly Vector2[] WAYS =
+        {
+            Vector2.zero, new Vector2(16f, 0f), new Vector2(0f, 28f), new Vector2(0f, -28f), new Vector2(32f, 0f), new Vector2(10f, 50f),
+            new Vector2(10f, -50f), new Vector2(48f, 0f), new Vector2(-4f, 60f), new Vector2(-4f, -60f), new Vector2(-4f, 88f),
+            new Vector2(-4f, -88f), new Vector2(-4f, 130f), new Vector2(-4f, -130f), new Vector2(-4f, 180f),
+        };
+        const float WAY_RATE = 5f;                 // 1/s: the swing to another way
+        const float WAY_AFTER_S = 0.15f;           // there was no room for this long (s): only then it swings
+        const float WAY_BACK_ROOM = 2.2f;          // (m) this much behind him, for so long (s), before it swings back
+        const float WAY_BACK_S = 0.4f;
+        const float WAY_KEEP_S = 0.5f;             // before that (s) it only swings on, the same way round: never to and fro
+
+        int way;                                   // which of WAYS the view is on or goes to
+        Vector2 wayNow;                            // where it is between them (degrees)
+        float wayWait;                             // for how long there has been no room (s), or room behind him again (below 0)
+        float wayKept = WAY_KEEP_S;
 
         Player owner;
         FighterBase watched;                       // _watched: whom the camera followed last frame
@@ -92,7 +124,7 @@ namespace WolfArena.Game
         {
             if (!placed)
                 armYaw = yaw;                      // (no view before this one, a match come back to while out: along the aim)
-            Scoped = false;                        // (fighter.gd die: the sight is down)
+            Scoped = Sighted = false;              // (fighter.gd die: the sight is down)
             OutFrame(feet, watching ? eyeHeight + 0.02 : OUT_CAM_Y, watching, cut, turns, yaw, pitch,
                 watching ? CAM_DIST : OUT_DIST, false, delta);
         }
@@ -107,6 +139,9 @@ namespace WolfArena.Game
                 outYaw = (float)armYaw;
                 outPitch = (float)(Math.Min(Math.Max(armPitch, PITCH_MIN * DegToRad), PITCH_MAX * DegToRad) + livingPitchAdd);
                 outView = true;
+                way = 0;
+                wayNow = Vector2.zero;
+                wayKept = WAY_KEEP_S;
             }
             camY = cut ? targetY : camY + (targetY - camY) * (1.0 - Math.Exp(-10.0 * delta));
             Vector3 to = feet + Vector3.up * (float)camY;
@@ -127,10 +162,17 @@ namespace WolfArena.Game
             bool scoped = Scoped;
             double rate = 1.0 - Math.Exp(-(scoped ? 30.0 : 12.0) * delta);
             springLength = cut ? (float)dist : (float)(springLength + (dist - springLength) * rate);
+            Nearer(Stance.Stand, cut ? AT_ONCE_S : delta);
             fov += ((ads ? AdsFov : HipFov) - fov) * (1.0 - Math.Exp(-14.0 * delta));
             Camera.fieldOfView = (float)fov;
-            var view = Quaternion.Euler(GodotSpace.PitchToUnityDeg(outPitch), GodotSpace.YawToUnityDeg(outYaw), 0f);
-            Vector3 want = PivotFor(ads, scoped);
+            // (never through a corner he has just gone round: what follows him stays where his eyes see it)
+            if (Physics.Linecast(to, rigPosition, out RaycastHit corner, Layers.CamMask))
+                rigPosition = to + (rigPosition - to).normalized * Mathf.Max(corner.distance - CAM_RADIUS, 0f);
+            Vector3 shoulder = PivotFor(ads, scoped);
+            if (turns || cut)                      // (victory_cam: the view holds)
+                Turn(shoulder, (float)dist, cut, delta);
+            Quaternion view = WayView(wayNow);
+            Vector3 want = shoulder;
             bool walled = false;
             if (want != Vector3.zero)
             {
@@ -141,21 +183,95 @@ namespace WolfArena.Game
                     walled = true;
                 }
             }
-            if (walled && want.magnitude < pivot.magnitude)
+            if (cut || walled && want.magnitude < pivot.magnitude)
                 pivot = want;
             else
                 pivot = Vector3.LerpUnclamped(pivot, want, (float)rate);
-            springOrigin = rigPosition + view * Unity(pivot);
+            springOrigin = StartFor(view * Unity(pivot));
             springBack = view * Vector3.back;
-            armYaw = outYaw;
-            armPitch = outPitch;
+            armYaw = outYaw - wayNow.y * DegToRad;
+            armPitch = outPitch - wayNow.x * DegToRad;
             placed = true;
-            // the spring arm sweeps along the view drawn now when no sweep went along it (a turn, a cut to the watched)
-            if (!swept || sweptYaw != armYaw || sweptPitch != armPitch)
-                ProcessSpring();
+            frameS = delta;
+            Camera.transform.rotation = view;
+            ProcessSpring();
             swept = false;
-            HangAsSwept();
-            Camera.transform.SetPositionAndRotation(springOrigin + springBack * hitLength, view);
+            hung &= !cut;                          // (another man: the arm is at rest at once)
+            Hang();
+            ShoulderIn = false;                    // (nobody aims here: nobody stands in the way of it)
+        }
+
+        /// <summary>
+        /// While one watches, the lens is behind another man, and a third may walk through the picture: what of `man` is near it is left
+        /// out as of one's own man in life (Thinning). Once the view is one's own again he is whole.
+        /// </summary>
+        public void ThinWatched(CharacterModel man)
+        {
+            if (outView)
+                man.ThinFrom(FromLens(HitZone.CentreOnModel(man, HitZone.HeadIndex), man), frameS, cutNow);
+            else
+                man.ThinFrom(Thinning.REST_M, 0f, true);
+        }
+
+        // where the arm starts: at the shoulder; over his head where that is in something, at his eyes where that is too
+        Vector3 StartFor(Vector3 toShoulder)
+        {
+            Vector3 start = rigPosition + toShoulder;
+            if (!Physics.CheckSphere(start, LENS_CLEAR, Layers.CamMask))
+                return start;
+            start = rigPosition + Vector3.up * WATCH_OVER;
+            bool shut = Physics.CheckSphere(start, LENS_CLEAR, Layers.CamMask) || Physics.Linecast(rigPosition, start, Layers.CamMask);
+            return shut ? rigPosition : start;
+        }
+
+        Quaternion WayView(Vector2 w) =>
+            Quaternion.Euler(GodotSpace.PitchToUnityDeg(outPitch) + w.x, GodotSpace.YawToUnityDeg(outYaw) + w.y, 0f);
+
+        // how much room there is behind him on the way `w`, `reach` m at most; from where he could not be seen it counts half
+        float RoomOn(Vector2 w, Vector3 shoulder, float reach)
+        {
+            Quaternion view = WayView(w);
+            Vector3 step = view * Unity(shoulder);
+            Vector3 start = StartFor(step * CastMotion(rigPosition, step));
+            Vector3 back = view * Vector3.back;
+            float room = Mathf.Min(Contact(start, back, reach, CAM_RADIUS), LineFrom(start, back, reach));
+            return Physics.Linecast(rigPosition, start + back * room, Layers.CamMask) ? room * 0.5f : room;
+        }
+
+        // Is there room behind him on the way the view is on? If not, or once there is on his aim's own again, it swings: to the first of
+        // WAYS with WATCH_ROOM of it, or where none has that much to the one with the most.
+        void Turn(Vector3 shoulder, float reach, bool cut, float delta)
+        {
+            if (cut)
+                way = 0;
+            wayKept += delta;
+            int was = way;
+            bool settled = wayKept >= WAY_KEEP_S;
+            bool leaves = RoomOn(WAYS[way], shoulder, reach) < WATCH_ROOM;
+            bool returns = !leaves && way != 0 && RoomOn(WAYS[0], shoulder, reach) > WAY_BACK_ROOM;
+            wayWait = leaves ? Mathf.Max(wayWait, 0f) + delta : returns ? Mathf.Min(wayWait, 0f) - delta : 0f;
+            if (settled && wayWait <= -WAY_BACK_S)
+                way = 0;
+            else if (leaves && (cut || wayWait >= WAY_AFTER_S))
+            {
+                float most = 0f;
+                for (int i = settled ? 0 : was; i < WAYS.Length; i++)
+                {
+                    if (!settled && WAYS[i].y * WAYS[was].y < 0f)
+                        continue;
+                    float room = RoomOn(WAYS[i], shoulder, reach);
+                    if (room <= most + 0.1f)
+                        continue;
+                    most = room;
+                    way = i;
+                    if (room >= WATCH_ROOM + 0.2f)
+                        break;
+                }
+                wayWait = 0f;
+            }
+            if (way != was)
+                wayKept = cut ? WAY_KEEP_S : 0f;
+            wayNow = cut ? WAYS[way] : Vector2.LerpUnclamped(wayNow, WAYS[way], 1f - Mathf.Exp(-WAY_RATE * delta));
         }
     }
 }

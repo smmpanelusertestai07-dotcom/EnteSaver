@@ -87,10 +87,10 @@ namespace WolfArena.Net.Protocol
 
         /// The game goes to the background (PauseChanged): the others of the group hear it now, while this phone can still speak. A
         /// host signs it as what only he may say, under a number of its own (_group_packet: "ct", "sn", "hs"), so that the same
-        /// words said again count once. Not for a room with an entry fee: it keeps its own waits.
+        /// words said again count once.
         void SayAway()
         {
-            if (!Connected || Grp.IsEmpty() || GV.Truthy(Grp.Get("joining")) || RoomTid != "")
+            if (!Connected || Grp.IsEmpty() || GV.Truthy(Grp.Get("joining")))
                 return;
             if (InRoom() && GV.Str(Group.Get("leader", "")) == MyId)
                 Grp["ct"] = "";
@@ -98,9 +98,12 @@ namespace WolfArena.Net.Protocol
         }
 
         /// Whether the place of `id` is kept for him now, however long he is silent: he said that he goes to another app, or he may
-        /// have said it while this phone had no line. (A room with an entry fee has its own waits.)
+        /// have said it while this phone had no line.
         bool Kept(string id, long now) =>
-            (away.Holds(id, now, Peers.Get(id) is GDict p ? Ms(p, "seen", -1) : -1, GROUP_SLOW_TIMEOUT_MS) || MayBeAway(id, now)) && !RoomHasFee();
+            away.Holds(id, now, Peers.Get(id) is GDict p ? Ms(p, "seen", -1) : -1, GROUP_SLOW_TIMEOUT_MS, HoldMs()) || MayBeAway(id, now);
+
+        /// For how long a place is kept here: a room with an entry fee has its own time.
+        long HoldMs() => RoomHasFee() ? GroupAway.FEE_HOLD_MS : GroupAway.HOLD_MS;
 
         /// Whether `id` may be in another app, and his word for it lost: nothing is heard of him since this phone has a line again,
         /// neither in the group nor in the lobby (where one is heard who left the group, or whose group is over).
@@ -109,7 +112,7 @@ namespace WolfArena.Net.Protocol
             long heard = id == GV.Str(Group.Get("leader", "")) ? Ms(Grp, "leader_ms", now) : Ms(GrpTable("seen"), id, now);
             if (Peers.Get(id) is GDict p)
                 heard = Math.Max(heard, Ms(p, "seen", 0));
-            return away.MayBe(id, heard, now);
+            return away.MayBe(id, heard, now, HoldMs());
         }
 
         /// Whether `id` is shown as away for that.
@@ -183,6 +186,8 @@ namespace WolfArena.Net.Protocol
                     row["away"] = true;
                     row["guess"] = true;
                 }
+                if (id == MyId ? !ReadyNow() : m.Has("rd"))
+                    row["ready"] = false;        // [Unity only] (not ready to play: Cloud.Ready.cs)
                 list.Add(row);
             }
             return list;
@@ -578,6 +583,8 @@ namespace WolfArena.Net.Protocol
                 msg["code"] = GroupCode();       // (inside the group room's encryption: only members read it)
                 msg["cj"] = CodeJoin;
                 msg["dl"] = GV.Truthy(Group.Get("duel", false)) ? 1L : 0L;    // the leader's DUEL (1.12; older builds read DUEL from the size)
+                if (NotReady() is List<object> nr)
+                    msg["nr"] = nr;              // [Unity only] who is not ready (Cloud.Ready.cs; other builds ignore it)
             }
             else
             {
@@ -644,6 +651,7 @@ namespace WolfArena.Net.Protocol
         /// cloud.gd _group_close: leaves the group here (tell: "gleave", the leader's "gend") and forgets its keys.
         internal void GroupClose(bool tell)
         {
+            notReadyIn = "";                     // [Unity only] (into the next team he comes ready: Cloud.Ready.cs)
             if (CodeState == "in" && GV.Truthy(Grp.Get("joining", false)))
                 CodeState = "failed";            // a join by code the leader never let in (it started a match, filled up...)
             if (!Grp.IsEmpty())
@@ -811,6 +819,13 @@ namespace WolfArena.Net.Protocol
                 case "gleave":
                     if (leader == MyId)
                         GroupDrop(f);
+                    break;
+                case "gbeat":                    // [Unity only] (Cloud.Ready.cs)
+                    if (leader == MyId)
+                        HeardBeat(f, d);
+                    break;
+                case BELL_KIND:
+                    OnBell(f, d);
                     break;
                 case "gkick":
                     if (f == leader && GV.Str(d.Get("id", "")) == MyId)
@@ -1062,6 +1077,8 @@ namespace WolfArena.Net.Protocol
                         m["lk"] = lk;
                 }
             }
+            if (!InRoom())
+                TakeNotReady(d.Get("nr"), list);
             Group["members"] = list;
             away.KeepOnly(GroupHas);
             Group["status"] = gStatus;
@@ -1118,7 +1135,7 @@ namespace WolfArena.Net.Protocol
                 if (leader == MyId)
                     GroupRoster();
                 else
-                    GroupSend(new GDict { { "k", "gbeat" } });
+                    GroupSend(Beat());
             }
             GvkTick(now);
             FollowGuesses(now);
@@ -1163,6 +1180,11 @@ namespace WolfArena.Net.Protocol
                     foreach (string id in expired)
                     {
                         pending.Erase(id);
+                        if (GV.Str(RoomGuest.Get("id", "")) == id && !GroupHas(id))
+                        {
+                            RoomGuest = new GDict();    // [C#] (he never came in: the 1 vs 1's place is free again)
+                            RoomChanged?.Invoke();
+                        }
                         GroupChanged?.Invoke();
                     }
                 }

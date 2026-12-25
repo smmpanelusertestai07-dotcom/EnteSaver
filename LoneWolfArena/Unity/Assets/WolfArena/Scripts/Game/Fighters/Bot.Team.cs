@@ -2,10 +2,13 @@
 // (revive a knocked teammate nearby; keep near a human teammate) and _crawl (knocked: toward the nearest teammate still
 // up), over the team arena's IBotTeam (BotTeam.cs: the squad lane's team arena implements it). Godot space, the arena's
 // own.
+using System.Collections.Generic;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Core.Rules.Motion;
+using WolfArena.Game.World;
 
 namespace WolfArena.Game
 {
@@ -27,9 +30,9 @@ namespace WolfArena.Game
         /// within REVIVE_SEEK_M that nobody else revives: walked to, then revived (the team arena's start_revive) from
         /// within REVIVE_RANGE - 0.3 m on the floor and REVIVE_RANGE in 3-D (bot.gd b5f1a20c, lane sp-body:
         /// FighterBodies.NearEnoughToRevive; a mate lying up a slope holds the bot off with its legs farther than that in
-        /// 3-D); else (`mayFollow`) its first human teammate up kept near: past FOLLOW_M (or 4 m once on its way) it walks
-        /// to a spot 3 m behind and 1.2 m to the side its slot gives. True when it moved the bot (or stood it still to
-        /// revive).
+        /// 3-D); else (`mayFollow`, and it does not go its own way as a round starts: OwnWay) its first human teammate up kept near: past
+        /// FOLLOW_M it walks to its own place beside him (Beside) until it is there or within 4 m of him. True when it moved the bot
+        /// (or stood it still to revive).
         /// </summary>
         public bool RunTeamErrand(double delta, bool mayFollow)
         {
@@ -73,7 +76,7 @@ namespace WolfArena.Game
                     return true;
                 }
             }
-            if (!mayFollow)
+            if (!mayFollow || wayLeft > 0.0)
                 return false;
             for (int i = 0; i < Allies.Count; i++)
             {
@@ -82,13 +85,16 @@ namespace WolfArena.Game
                 if (a == null || !a.IsAlive || KnockedOf(a) || !(a is Player))
                     continue;
                 double d = motion.Position.DistanceTo(Pos(a));
-                if (d > BotRules.FOLLOW_M || (following && d > FOLLOW_NEAR_M))
+                if (d > BotRules.FOLLOW_M || (following && d > FOLLOW_NEAR_M && motion.Position.DistanceTo(beside) > THERE_BESIDE_M))
                 {
+                    besideT = following ? besideT - delta : 0.0;
                     following = true;
-                    int slot = TeamArena != null ? TeamArena.SlotOf(this) : 0;
-                    GVec3 offset = new GVec3(slot % 2 == 0 ? 1.2f : -1.2f, 0f, 3.0f);
-                    GVec3 behind = Pos(a) + BotSteer.RotY(MotionOf(a).AimYaw, offset);
-                    GVec3 goal = BrainArena() != null ? NavPoint(behind) : behind;
+                    if (besideT <= 0.0)
+                    {
+                        besideT = BESIDE_S;
+                        beside = Beside(a);
+                    }
+                    GVec3 goal = beside;
                     MoveTo(goal, delta);
                     FacePoint(goal + (goal - motion.Position) + GVec3.UP * 1.4f, delta, 0.5);
                     return true;
@@ -97,6 +103,76 @@ namespace WolfArena.Game
             }
             following = false;
             return false;
+        }
+
+        // Where each of a team walks beside its human teammate, by its place in the team (right and behind him as he looks, m): to his
+        // left, to his right, or well behind him; and the Godot game's place, where a wall leaves no room for that.
+        static readonly GVec3[] BESIDE = { new GVec3(0f, 0f, 6f), new GVec3(-3.5f, 0f, 1f), new GVec3(3.5f, 0f, 1f), new GVec3(0f, 0f, 6f) };
+        static readonly GVec3 BESIDE_ELSE = new GVec3(1.2f, 0f, 3f);
+        // How often it looks where that is (s), how near to it is there (m), and how far off the mesh it may be (m).
+        const double BESIDE_S = 0.25, THERE_BESIDE_M = 1.5, BESIDE_OFF_M = 0.8;
+        GVec3 beside;
+        double besideT;
+
+        /// <summary>Its place beside its human teammate `a` now: its own, else the one across from it, else close behind him; on the
+        /// mesh, with no wall between him and it.</summary>
+        public GVec3 Beside(FighterBase a)
+        {
+            GVec3 at = Pos(a);
+            double yaw = MotionOf(a).AimYaw;
+            int slot = TeamArena != null ? TeamArena.SlotOf(this) : 0;
+            if (BrainArena() == null)
+                return at + BotSteer.RotY(yaw, BESIDE[slot & 3]);
+            for (int i = 0; i < 2; i++)
+            {
+                GVec3 p = BESIDE[slot & 3];
+                if (i == 1)
+                    p = p.x != 0f ? new GVec3(-p.x, p.y, p.z) : new GVec3(BESIDE_ELSE.x, 0f, p.z * 0.7f);
+                GVec3 want = at + BotSteer.RotY(yaw, p), on = NavPoint(want);
+                if (Flat(on, want) < BESIDE_OFF_M && !SightBlocked(W(at + GVec3.UP), W(on + GVec3.UP)))
+                    return on;
+            }
+            return NavPoint(at + BotSteer.RotY(yaw, new GVec3(slot % 2 == 0 ? BESIDE_ELSE.x : -BESIDE_ELSE.x, 0f, BESIDE_ELSE.z)));
+        }
+
+        double wayLeft;                 // s it still goes its own way into the hall (0 or less: it does not)
+        bool wayTaken;                  // it had one this round
+
+        /// <summary>It goes into the hall by its own way, as a round starts: it follows nobody meanwhile.</summary>
+        public bool OnItsWay => wayLeft > 0.0;
+
+        // reset_for_round
+        void ResetWay()
+        {
+            wayLeft = 0.0;
+            wayTaken = false;
+        }
+
+        // Its own way into the hall: one of the map's ways (MapData.Ways), another one than its mates' as far as there are enough of
+        // them, and every round the next one. INF: it has no mates, the map has no ways, or it had its way this round.
+        GVec3 OwnWay(Arena a)
+        {
+            MapData map = GameMaps.DataOf(a.Map);
+            if (wayTaken || map == null || map.Ways.Length == 0 || TeamArena == null || Allies.Count == 0)
+                return GVec3.INF;
+            wayTaken = true;
+            wayLeft = BotRules.WAY_S;
+            IReadOnlyList<FighterBase> team = TeamArena.Members(TeamArena.TeamOf(this));
+            int place = 0;
+            for (int i = 0; i < team.Count; i++)
+                if (team[i] == this)
+                    place = i;
+            return NavPoint(map.Ways[(place + a.RoundIndex) % map.Ways.Length]);
+        }
+
+        // How much farther (m) the enemy `e` counts to it: CROWD_M when CROWD of its mates have him in sight already.
+        double Crowded(FighterBase e)
+        {
+            int on = 0;
+            for (int i = 0; i < Allies.Count; i++)
+                if (Allies[i] is Bot b && b != null && b.Target == e && b.SeeTarget && b.IsAlive && !KnockedOf(b))
+                    on++;
+            return on >= BotRules.CROWD ? BotRules.CROWD_M : 0.0;
         }
 
         partial void TeamErrand(double delta, bool mayFollow, ref bool moved)

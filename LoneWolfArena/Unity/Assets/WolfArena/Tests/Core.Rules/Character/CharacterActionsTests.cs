@@ -3,9 +3,11 @@
 // throw with the gun in the left hand, the jabs, the death and the revive; the outfits (CharacterBundles).
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using T = WolfArena.Core.Rules.Character.CharacterAnimTree;
 
@@ -166,10 +168,10 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         /// The old gun goes to the back and the new one comes from there, in the time the weapon needs to be ready.
-        [TestCase("weapon_ar", "weapon_pistol", 0.3, 0.32)]
-        [TestCase("weapon_ar", "weapon_sidearm", 0.15, 0.32)]
+        [TestCase("weapon_ar", "weapon_pistol", 0.3, 0.3)]
+        [TestCase("weapon_ar", "weapon_sidearm", 0.15, 0.3)]
         [TestCase("weapon_pistol", "weapon_sniper", 0.6, 0.6)]
-        [TestCase("weapon_smg", "", 0.2, 0.32)]
+        [TestCase("weapon_smg", "", 0.2, 0.3)]
         [TestCase("", "weapon_ar", 0.35, 0.35)]
         public void AChangeOfGunsIsOneWayToTheBackAndOneFromThere(string from, string to, double equip, double takes)
         {
@@ -206,6 +208,45 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(turns, Is.EqualTo(from.Length > 0 && to.Length > 0 ? 1 : 0), "there and back once");
             Assert.That(done, Is.EqualTo(to.Length > 0 ? takes : takes * GunWork.CHANGE_AT).Within(2.1 * Dt), "s until it is in both hands");
             Assert.That(r.M.HoldWeight, Is.EqualTo(to.Length > 0 ? 1.0 : 0.0));
+        }
+
+        /// No gun shoots before it is in both his hands, and none is there long before it can: each of them, from a gun and from
+        /// his fists.
+        [Test]
+        public void AGunIsInHisHandsWhenItMayShoot([Values("weapon_ar", "weapon_sidearm", "")] string from)
+        {
+            foreach (string id in Weapons.PICKABLE.Concat(new[] { Weapons.SIDEARM }))
+            {
+                WeaponDef d = Weapons.Def(id);
+                if (d.Model == from)
+                    continue;
+                var r = new Rig(from);
+                r.Tick(1.0);
+                if (r.M.PlaySwap(d.Model, d.Equip, r.Now))
+                    r.M.Equip(d.Model);
+                double there = -1.0;
+                for (int i = 1; i <= 60 && there < 0.0; i++)
+                {
+                    if (r.M.TakeDueEquip(r.Now, out string model))
+                        r.M.Equip(model);
+                    r.Tick(Dt);
+                    if (r.M.WeaponId == d.Model && r.M.Work.InHands && r.M.Work.FiringHand >= 1.0 && r.M.HoldWeight >= 1.0)
+                        there = i * Dt;
+                }
+                Assert.That(there, Is.EqualTo(d.Equip).Within(2.1 * Dt), id + ": s until both hands have it");
+            }
+        }
+
+        /// The gun in hand is ready in under half a second, a long one a little later, by its kind.
+        [Test]
+        public void HowLongAChangeTakesGoesByTheKindOfGun()
+        {
+            foreach (string id in Weapons.PICKABLE.Concat(new[] { Weapons.SIDEARM }))
+            {
+                WeaponDef d = Weapons.Def(id);
+                double takes = d.Class switch { "PISTOL" => 0.30, "SMG" => 0.38, "SG" => 0.45, "AR" => 0.45, "DMR" => 0.50, "SNIPER" => 0.60, _ => -1.0 };
+                Assert.That(d.Equip, Is.EqualTo(takes), id);
+            }
         }
 
         /// A hand has a long way between his fists and a gun on his back, round his side: a sixth of a second there and back.

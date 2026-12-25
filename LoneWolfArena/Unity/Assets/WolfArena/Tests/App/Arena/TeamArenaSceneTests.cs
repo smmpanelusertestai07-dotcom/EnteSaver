@@ -4,14 +4,17 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Shop;
 using WolfArena.Game;
 using WolfArena.Game.World;
 using WolfArena.Save;
 using WolfArena.UI;
+using WolfArena.UI.Hud;
 using Object = UnityEngine.Object;
 
 namespace WolfArena.App.Tests
@@ -104,6 +107,59 @@ namespace WolfArena.App.Tests
             for (int s = 1; s < 4; s++)
                 Assert.That(Weapons.PICKABLE, Does.Contain(arena.PickedBySlot[s]), "bot " + s + "'s gun");
             Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Prep), "the prep runs TEAM_PREP_S");
+        }
+
+        /// GUN COUNTER in the real scene with the real HUD: the page opens with the counter, a tap buys, READY of everybody
+        /// begins the fight and the page is gone.
+        [UnityTest]
+        public IEnumerator AMatchWithACounterOpensItsPageAndGoesOnToTheFight()
+        {
+            folder = PlatformTestKit.NewFolder();
+            var game = new GameState(new FileStore(folder, new Log()), null, null, null);
+            game.LoadAll();
+            Services.Register(game);
+            GDict match = TeamRules.OfflineMatch(4, "training", 1, "ME", "default");
+            match["shop"] = true;
+            game.TeamMatch = match;
+            UiServices.Register();          // (the scene alone, without the Bootstrap's services: the HUD draws with them)
+            ArenaEntry.NewHud = hudBefore;
+            TeamArenaEntry entry = null;
+            yield return LoadTheScene(e => entry = e);
+            Arena arena = entry.Arena;
+            float until = Time.realtimeSinceStartup + 10f;
+            while ((entry.Shop == null || !entry.Shop.Open) && Time.realtimeSinceStartup < until)
+                yield return null;
+            Assert.That(entry.Shop, Is.Not.Null, "the counter's page");
+            Assert.That(entry.Shop.Open, Is.True);
+            yield return null;
+            entry.Shop.LayOut(entry.Shop.Page.layout.size);
+            entry.Shop.Tap(entry.Shop.BoxOf(ShopRules.HELMET).center);
+            Assert.That(arena.Shop.Man(arena.MySlot).Helmet, Is.True);
+            Assert.That(arena.Player.HelmetStops, Is.EqualTo(Weapons.HELMET_REDUCTION));
+            // LOOK puts the page down; a finger on the tab that brings it back presses nothing under the tab
+            Vector2 size = entry.Shop.Page.layout.size;
+            entry.Shop.Tap(new Vector2(size.x - 60f * size.y / 720f, 50f * size.y / 720f));
+            Assert.That(entry.Shop.Open, Is.False);
+            var fingers = new ScriptedTouchSource();
+            TouchRouter router = ((HUD)entry.Hud).Router;
+            router.SetSource(fingers);
+            yield return null;
+            yield return null;
+            Rect tab = entry.Shop.Page.parent.Q("HudShopTab").layout;
+            fingers.Down(0, CanvasSpace.OfScreen(Screen.width, Screen.height).ToScreen(tab.center));
+            yield return null;
+            yield return null;
+            Assert.That(router.TryGetClaim(0, out TouchClaim held) && ReferenceEquals(held.Owner, entry.Shop), Is.True, "the tab at " + tab);
+            fingers.Up(0);
+            yield return null;
+            entry.Shop.LayOut(size);
+            entry.Shop.Tap(entry.Shop.BoxOf(ShopRules.READY).center);
+            until = Time.realtimeSinceStartup + 25f;
+            while (arena.Phase == ArenaPhase.Prep && Time.realtimeSinceStartup < until)
+                yield return null;
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+            yield return new WaitForSecondsRealtime(0.2f);
+            Assert.That(entry.Shop.Open, Is.False);
         }
 
         /// <summary>arena.gd _ready's return when the session ended during the load (Game.online, no session in it): the

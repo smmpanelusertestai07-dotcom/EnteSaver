@@ -64,6 +64,7 @@ namespace WolfArena.UI.Tests
         {
             ResultsScreen.HeroFactory = () => new ModelHeroView();
             CarryOver.ResetForTests();
+            LobbyHooks.ResetForTests();
             Services.Reset();
             fonts.Dispose();
         }
@@ -352,6 +353,27 @@ namespace WolfArena.UI.Tests
             Assert.That(TextOf(s, "LevelLabel"), Is.EqualTo("LV 2"), "it fills over the next level");
         }
 
+        /// What TODAY and the week gave with this match stands in the bar's numbers and is named beside them.
+        [TestCase(150L, 0L, "TODAY +150")]
+        [TestCase(0L, 500L, "WEEK +500")]
+        [TestCase(150L, 500L, "TODAY +150   WEEK +500")]
+        public void TodaysPointsAreInTheBarAndNamed(long day, long week, string said)
+        {
+            Assert.That(Open(Result(true)).Q("XpToday"), Is.Null, "nothing on another match");
+            var r = Result(true);
+            if (day > 0)
+                r["day_xp"] = day;
+            if (week > 0)
+                r["week_xp"] = week;
+            game.Profile["xp"] = 1130L + day + week;
+            game.LastResult = r;
+            var s = Open(r);
+            Assert.That(TextOf(s, "XpToday"), Is.EqualTo(said));
+            Assert.That(TextOf(s, "XpGain"), Is.EqualTo("+" + (250 + day + week) + " XP"));
+            Assert.That(TextOf(s, "LevelLabel"), Is.EqualTo("LV 2"), "from the 880 before this match");
+            Assert.That(TextOf(s, "XpNote"), Is.EqualTo((1130 + day + week) % 500 + " / 500 XP"));
+        }
+
         /// A new level has its moment: a band over the XP as the bar passes it, gone by itself; no tap, no second page.
         [Test]
         public void ANewLevelIsShownOverTheXpForAMomentAndGoesByItself()
@@ -380,6 +402,65 @@ namespace WolfArena.UI.Tests
             Assert.That(shownS, Is.EqualTo(ResultsScreen.LEVEL_BAND_S).Within(0.11));
             Assert.That(UiLayout.IsVisible(band), Is.False, "gone by itself");
             Assert.That(s.Page, Is.EqualTo(1));
+        }
+
+        /// A level that brings a frame shows it beside the level, and a tap anywhere ends the moment.
+        [Test]
+        public void ANewLevelShowsTheFrameItBringsAndATapEndsIt()
+        {
+            LobbyHooks.LevelFrames = true;
+            var r = Result(true);
+            game.Profile["xp"] = 2100L;                        // 1850 -> 2100: level 4 to 5
+            game.LastResult = r;
+            var s = Open(r);
+            Assert.That(TextOf(s, "LevelBandText"), Is.EqualTo("LEVEL 5"));
+            Assert.That(TextOf(s, "LevelBandNew"), Is.EqualTo("NEW FRAME: TIN"));
+            var band = s.Q("LevelBand");
+            for (int i = 0; i < 60 && !UiLayout.IsVisible(band); i++)
+            {
+                clock.Ms += 50;
+                s.Process(0.05);
+            }
+            Assert.That(UiLayout.IsVisible(band), Is.True);
+            s.EndLevelBand();
+            Assert.That(UiLayout.IsVisible(band), Is.False);
+            game.Profile["xp"] = 1130L;                        // level 2 to 3: no new frame
+            Assert.That(Open(r).Q("LevelBandNew"), Is.Null);
+        }
+
+        [Test]
+        public void TheFirstMatchEverWonSaysSo()
+        {
+            var r = Result(true);
+            Assert.That(TextOf(Open(r), "Tagline"), Is.Not.EqualTo(ResultsScreen.FIRST_WIN));
+            r["first_win"] = true;
+            Assert.That(TextOf(Open(r), "Tagline"), Is.EqualTo("YOUR FIRST WIN"));
+        }
+
+        /// After a lost match the line under the title is one that is true: what went better than the last time in that mode.
+        [Test]
+        public void ALostMatchSaysWhatWentBetterThanTheLastTime()
+        {
+            GDict Last(long score, long kills, long headshots, long damage, string mode = "training", string how = "lost") => new GDict
+            {
+                ["result"] = how, ["mode"] = mode, ["score"] = score, ["kills"] = kills, ["headshots"] = headshots, ["damage"] = damage,
+            };
+            GDict now = Result(false);                         // 412 damage, 3 kills, 1 headshot
+            now["score_player"] = 2L;
+            now["score_bot"] = 5L;
+            string Line(params GDict[] before) => ResultsRules.BetterThanLast(now, new List<object>(before), false);
+            Assert.That(Line(Last(0, 9, 9, 999)), Is.EqualTo("LAST TIME 0 ROUNDS, NOW 2"));
+            Assert.That(Line(Last(2, 1, 9, 999)), Is.EqualTo("LAST TIME 1 KILL, NOW 3"));
+            Assert.That(Line(Last(2, 3, 0, 999)), Is.EqualTo("LAST TIME 0 HEADSHOTS, NOW 1"));
+            Assert.That(Line(Last(2, 3, 1, 120)), Is.EqualTo("LAST TIME 120 DAMAGE, NOW 412"));
+            Assert.That(Line(Last(2, 3, 1, 412)), Is.EqualTo(""), "nothing was better: the old lines");
+            Assert.That(Line(), Is.EqualTo(""));
+            Assert.That(Line(Last(0, 0, 0, 0, "lonewolf"), Last(1, 9, 9, 999)), Is.EqualTo("LAST TIME 1 ROUND, NOW 2"), "of the same mode");
+            Assert.That(Line(Last(0, 0, 0, 0, "training", "left"), Last(1, 9, 9, 999)), Is.EqualTo("LAST TIME 1 ROUND, NOW 2"), "and played to its end");
+            Assert.That(ResultsRules.BetterThanLast(now, new List<object> { Last(0, 0, 0, 0), Last(1, 9, 9, 999) }, true), Is.EqualTo("LAST TIME 1 ROUND, NOW 2"),
+                "this match itself is the first of a recorded profile's");
+            game.Profile["history"] = new List<object> { Last(1, 9, 9, 999) };
+            Assert.That(TextOf(Open(now), "Tagline"), Is.EqualTo("LAST TIME 1 ROUND, NOW 2"));
         }
 
         /// No word of either page is smaller than 14: on a phone that is under a millimetre.
@@ -606,7 +687,7 @@ namespace WolfArena.UI.Tests
             Assert.That(s.RematchButton, Is.Null);
             Assert.That(s.LobbyButton.name, Is.EqualTo("BackToRoom"));
             Assert.That(s.LobbyButton.text, Is.EqualTo("BACK TO ROOM"));
-            Assert.That(s.Sides, Is.EqualTo(ResultsRules.SideNames(ResultsRules.SeedOf(Result(true)))), "the two names every match has");
+            Assert.That(s.Sides, Is.EqualTo(new[] { "NEO WOLF 7", "VIPER" }), "one against one: the two players");
             Assert.That(s.Sides, Has.None.EqualTo("BLUE").And.None.EqualTo("ORANGE"), "no colour words: the player's own bar is the blue one");
             s.ShowPage(2);
             s.LobbyButton.EmitPressed();

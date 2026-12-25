@@ -263,11 +263,20 @@ namespace WolfArena.UI
             GDict card = link?.Directory.Get(id) as GDict;
             string avatar = GV.Str(card != null ? card.Get("avatar", GameState.DEFAULT_PROFILE["avatar"]) : GameState.DEFAULT_PROFILE["avatar"]);
             Sprite art = AvatarArt(avatar, game);
+            long level = card != null ? SocialTexts.Num(card.Get("level", 0L), 0) : 0L;
             var av = new VisualElement { name = "RowAvatar", pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(av, new Vector2(60f, 64f));
             av.generateVisualContent += mgc =>
             {
                 var r = new Rect(6f, 5f, 54f, 54f);
+                if (LevelFrame.Has(level))
+                {
+                    var room = new Rect(2f, 1f, 62f, 62f);
+                    DrawAvatar(canvas, art, LevelFrame.Opening(room));
+                    LevelFrame.Draw(canvas, level, room);
+                    canvas.Paint(mgc);
+                    return;
+                }
                 canvas.DrawRect(r, new Color(0.1f, 0.09f, 0.11f));
                 DrawAvatar(canvas, art, new Rect(r.x + 2f, r.y + 2f, r.width - 4f, r.height - 4f));
                 canvas.DrawRect(r, new Color(1f, 1f, 1f, 0.85f), false, 2f);

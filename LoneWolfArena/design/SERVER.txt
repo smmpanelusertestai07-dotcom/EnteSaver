@@ -507,7 +507,7 @@ POST /v1/buy {pack}  [buy]           -> {oid, pack, coins, inr, qr_svg (base64 S
      - THE ORDER CHECKS (the cron, src/pay.js sweepOrders): an order is OPEN while it is pending or
        failed and not closed (closed_at 0), and was made from ORDERS_WATCHED_FROM on (11 Dec 2026,
        00:00 IST; an older one: below). Each cron run asks TranzUPI about the open orders whose
-       next check has come (next_check), the one due first first, at most ORDER_SWEEP_N (5) a run,
+       next check has come (next_check), the one due first first, at most ORDER_SWEEP_N (40) a run,
        for at most ORDER_SWEEP_MS (20 s), and stops after SWEEP_MISSES (2) calls in a row with no
        reply at all (TranzUPI is down: the next run tries again). The checks come ORDER_CHECKS
        after the order was made (1, 3, 10, 30 minutes, 1, 3, 6, 12, 24 hours) and, once TranzUPI
@@ -869,8 +869,9 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   same D1 batch (one transaction) as the balance change; a challenge settles once (a state guard in
   the same batch), so a repeat can never pay twice.
 
-TABLES (migrations/0001..0025, applied in order; D1 runs each file as one batch; what 0014-0018 add,
-the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBOX, is in server/README.txt)
+TABLES (migrations/0001..0027, applied in order; D1 runs each file as one batch; what 0014-0018 add,
+the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBOX, is in server/README.txt;
+the cups' tables, 0026 and 0027: design/CUPS.txt)
   accounts     id, pk, name, ver, coins, win_coins, paid_coins, last_ts, rate_win, rate_n, created,
                seen, daily_day, rec_hash, closed, closed_at, moved_to, op, blocked (0007),
                bought_paise (0009), rec_old, rec_old_until (0021)
@@ -1350,7 +1351,8 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
   SETTINGS: GET settings -> {list: [{key, value (in force), def, stored, bad, at, by}]}. POST
     settings {key, value, reason?, op}: the value is checked by the loader's own check (400 "bad"
     {field: "value", msg} says what is allowed) and stored as checked; POST settings/reset {key, op}
-    deletes the row (the default again). packs: a list with a pack that sells a coin for less than
+    deletes the row (the default again). Both take was too, the value the page showed: when another
+    one is in force by now, 409 "changed" {value} and nothing is written. packs: a list with a pack that sells a coin for less than
     Rs 1, what one diamond pays out, is refused too (admin/src/runtime.js cheapPack): with one every
     phone closes its WITHDRAW page by itself (BUY COINS, THE PACKS). A list saved before that rule
     stays in force, and HOME and SETTINGS say what it does. The server follows within about 30 s
@@ -1675,7 +1677,7 @@ CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   ORDER_CHECKS 1, 3, 10, 30 min, 1, 3, 6, 12, 24 h; FAILED_CHECKS 10 min, 1, 6, 24, 72 h;
   MISS_WAIT 5 min (doubling) up to MISS_WAIT_MAX 30 min (no reply) or ODD_WAIT_MAX 6 h (a reply
   without a usable word); ORDER_GIVE_UP 7 days (after an order's last check: then closed without
-  an answer); ORDER_SWEEP_N 5; ORDER_SWEEP_MS 20 s; ORDERS_WATCHED_FROM 11 Dec 2026, 00:00 IST
+  an answer); ORDER_SWEEP_N 40; ORDER_SWEEP_MS 20 s; ORDERS_WATCHED_FROM 11 Dec 2026, 00:00 IST
   (an unfinished order made before it is the owner's to settle by hand: no check asks about it);
   SWEEP_MISSES 2; PAY_WAIT 5 s; POLL_WAIT 3 s; BUY_WAIT 6 s; POLL_GAP 2.5 s; POLLS_A_MINUTE 30;
   SAME_UTR_WITHIN 90 days;

@@ -376,7 +376,7 @@ test('a whole DUO match whose phones drop at any moment and come back, some with
   const { host, room } = makeRoom({ perTeam: 2, rules: { rounds: 2 } });
   const errors = [];
   host.error = (e) => errors.push(String(e?.stack ?? e));
-  const phones = join(room, 4), m = room.match, rng = new C.Rng(9), fight = brawler(room, new C.Rng(8));
+  const phones = join(room, 4), m = room.match, rng = new C.Rng(9), fight = brawler(room, new C.Rng(11));
   ready(phones);
   const knows = phones.map(() => new Known()), away = [0, 0, 0, 0], empty = [false, false, false, false], blank = [0, 0, 0, 0];
   const here = () => phones.filter((p) => p.open);

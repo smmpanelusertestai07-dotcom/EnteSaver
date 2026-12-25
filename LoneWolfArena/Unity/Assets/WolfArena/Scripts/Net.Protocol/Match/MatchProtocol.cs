@@ -24,6 +24,8 @@ namespace WolfArena.Net.Protocol.Match
         public const byte Pick = 0x05;      // 2: the weapon index picked, in the PREP
         public const byte Ready = 0x06;     // 2: 0 / 1, in the LOBBY phase
         public const byte Leave = 0x07;     // 1: leaving for good (no reconnect; in a match it counts as a quit)
+        public const byte Take = 0x08;      // 3: the thing on the ground asked for, by its number (THINGS 0x8b)
+        public const byte Drop = 0x09;      // 2: what to put down (MatchDrop)
     }
 
     /// The room's messages (ROOM -> CLIENT): byte 0 of the frame.
@@ -38,7 +40,16 @@ namespace WolfArena.Net.Protocol.Match
         public const byte Kick = 0x87;      // 2: the reason; the room then closes with code 4000 + reason
         public const byte Error = 0x88;     // 3: not fatal (NOT_NOW, BAD_PICK) and the type it is about
         public const byte Result = 0x89;    // 8 + 8 x count: the end of the match; the socket closes 10 s later
+        public const byte Bay = 0x8a;       // 6 + order + places: the big map's match alone: who is left, the water as told
+        public const byte Things = 0x8b;    // 3 + 2 x gone + 11 x here: ... and what lies round your fighter, on every change
+        public const byte Shop = 0x8c;      // 7 + 11 x men: a room with a counter alone (GUN COUNTER): your own team's
     }
+
+    /// DROP 0x09's what.
+    public enum MatchDrop : byte { Gun = 0, Medkit = 1, Wall = 2, Grenade = 3 }
+
+    /// What a thing on the ground of the big map is (THINGS 0x8b).
+    public enum MatchThingKind : byte { Gun = 0, Rounds = 1, Medkit = 2, Wall = 3, Grenade = 4, Vest = 5, Helmet = 6 }
 
     /// INPUT's buttons: one tick's u16. Bits 10-15 are 0 (a phone that sets one sends an impossible value).
     public static class MatchButtons
@@ -175,6 +186,7 @@ namespace WolfArena.Net.Protocol.Match
         public const ushort Fired = 1 << 11;        // fired since the last snapshot
         public const ushort Seen = 1 << 12;         // 0: a teammate behind cover
         public const ushort MovedByRoom = 1 << 13;  // do not smooth
+        public const ushort RoundsLeft = 1 << 14;   // with Reloading: in the magazine he changes (the short reload)
     }
 
     /// SNAPSHOT byte 9: the room's queue of your input ticks (TIMING).
@@ -302,6 +314,7 @@ namespace WolfArena.Net.Protocol.Match
         Pick = 0,
         Fixed = 1,
         Random = 2,
+        Counter = 3,            // guns and armour are bought before every round (GUN COUNTER: SHOP 0x8c)
     }
 
     /// Protocol v1's numbers: versions, sizes, rates, limits and the close codes.
@@ -356,9 +369,11 @@ namespace WolfArena.Net.Protocol.Match
         public const int PickBytes = 2;
         public const int ReadyBytes = 2;
         public const int LeaveBytes = 1;
+        public const int TakeBytes = 3;
+        public const int DropBytes = 2;
         public const int WelcomeBytes = 28;
         public const int SnapshotHeadBytes = 11;        // type, tick, ack_seq, queue, phase
-        public const int MeBytes = 72;                  // YOUR STATE, from byte 11
+        public const int MeBytes = 74;                  // YOUR STATE, from byte 11
         public const int OtherBytes = 14;               // each other fighter
         public const int FragBytes = 7;                 // each frag in the air
         public const int RosterPlayerBytes = 5;         // slot, team, flags, the two lengths; + name + outfit
@@ -368,20 +383,27 @@ namespace WolfArena.Net.Protocol.Match
         public const int ErrorBytes = 3;
         public const int ResultHeadBytes = 8;           // + ResultPlayerBytes x count
         public const int ResultPlayerBytes = 8;
+        public const int BayHeadBytes = 9;              // + a byte for each place of the water's order told, one for each slot's place
+        public const int ThingsHeadBytes = 3;           // + ThingGoneBytes x gone + ThingBytes x here
+        public const int ThingGoneBytes = 2;
+        public const int ThingBytes = 11;               // id u16, kind, gun, count, pos16 x3
+        public const int BayFields = 9;                 // the places the water can take: the most a BAY's order holds
 
         /// Where SNAPSHOT's YOUR STATE starts, and its count of others (after YOUR STATE).
         public const int SnapshotMeAt = 11;
-        public const int SnapshotOthersAt = 83;
+        public const int SnapshotOthersAt = 85;
 
         public static int HelloBytes(int ticketLength) => HelloHeadBytes + ticketLength;
         public static int InputBytes(int ticks) => InputHeadBytes + TickBytes * ticks;
-        /// 11 + 72 + 1 + 14 x others + 1 + 7 x frags + 1 + the events (each its kind byte and EventBytes).
+        /// 11 + 74 + 1 + 14 x others + 1 + 7 x frags + 1 + the events (each its kind byte and EventBytes).
         public static int SnapshotBytes(int others, int frags, int eventBytes) =>
             SnapshotHeadBytes + MeBytes + 1 + OtherBytes * others + 1 + FragBytes * frags + 1 + eventBytes;
         /// 0x83, the count, then per player its 5 bytes, its name and its outfit (each at most MaxName bytes).
         public static int RosterBytes(int players, int nameAndOutfitBytes) => 2 + RosterPlayerBytes * players + nameAndOutfitBytes;
         public static int RoundBytes(int teams) => RoundHeadBytes + teams;
         public static int ResultBytes(int players) => ResultHeadBytes + ResultPlayerBytes * players;
+        public static int BayBytes(int order, int places) => BayHeadBytes + order + places;
+        public static int ThingsBytes(int gone, int here) => ThingsHeadBytes + ThingGoneBytes * gone + ThingBytes * here;
 
         /// The bytes after an event's kind byte; -1 for a kind v1 does not have (a SNAPSHOT with one is malformed).
         public static int EventBytes(byte kind)
@@ -404,7 +426,7 @@ namespace WolfArena.Net.Protocol.Match
         }
 
         /// The exact size of a message whose layout has no count and no string; 0 for one that has (HELLO, INPUT,
-        /// SNAPSHOT, ROSTER, ROUND, RESULT) and for a byte that is no type of v1.
+        /// SNAPSHOT, ROSTER, ROUND, RESULT, BAY, THINGS) and for a byte that is no type of v1.
         public static int FixedBytes(byte type)
         {
             switch (type)
@@ -414,6 +436,8 @@ namespace WolfArena.Net.Protocol.Match
                 case ClientMsg.Pick: return PickBytes;
                 case ClientMsg.Ready: return ReadyBytes;
                 case ClientMsg.Leave: return LeaveBytes;
+                case ClientMsg.Take: return TakeBytes;
+                case ClientMsg.Drop: return DropBytes;
                 case RoomMsg.Welcome: return WelcomeBytes;
                 case RoomMsg.Ping: return PingBytes;
                 case RoomMsg.Pong: return RoomPongBytes;
@@ -423,11 +447,11 @@ namespace WolfArena.Net.Protocol.Match
             }
         }
 
-        /// A type the phone sends (0x01 .. 0x07); anything else from a phone is UNKNOWN_TYPE to the room.
-        public static bool IsClientType(byte type) => type >= ClientMsg.Hello && type <= ClientMsg.Leave;
+        /// A type the phone sends (0x01 .. 0x09); anything else from a phone is UNKNOWN_TYPE to the room.
+        public static bool IsClientType(byte type) => type >= ClientMsg.Hello && type <= ClientMsg.Drop;
 
-        /// A type the room sends (0x81 .. 0x89); anything else from the room is UNKNOWN_TYPE to the phone.
-        public static bool IsRoomType(byte type) => type >= RoomMsg.Welcome && type <= RoomMsg.Result;
+        /// A type the room sends (0x81 .. 0x8c); anything else from the room is UNKNOWN_TYPE to the phone.
+        public static bool IsRoomType(byte type) => type >= RoomMsg.Welcome && type <= RoomMsg.Shop;
 
         // ------------------------------------------------------------------------------------- limits
 

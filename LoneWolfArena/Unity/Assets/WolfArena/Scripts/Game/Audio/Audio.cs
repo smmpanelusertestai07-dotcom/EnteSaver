@@ -303,6 +303,8 @@ namespace WolfArena.Game
             ("hit_body", -6.0), ("hit_head", -2.0), ("hurt", -6.0), ("grunt_1", -8.0), ("grunt_2", -8.0), ("grunt_3", -8.0),
             ("kill_confirm", 0.0), ("countdown_beep", -2.0), ("countdown_go", 0.0), ("victory_sting", 0.0), ("defeat_sting", 0.0),
             ("ui_select", -6.0), ("ui_click", -4.0), ("ui_back", -6.0),
+            // a match's big moments (RoundSounds): at these volumes none needs a stereo copy (Outgrows)
+            ("round_won", -2.5), ("round_lost", -2.5), ("match_point", -3.0), ("knock", -3.0), ("kill_2", -2.5), ("kill_3", -2.5),
             // the second and third takes (THREE_TAKES), each gun's own reload (StaysMono)
             ("ar_shot_2", IN_WORLD), ("ar_shot_3", IN_WORLD), ("smg_shot_2", IN_WORLD), ("smg_shot_3", IN_WORLD),
             ("lever_shot_2", IN_WORLD), ("lever_shot_3", IN_WORLD), ("sg_shot_2", IN_WORLD), ("sg_shot_3", IN_WORLD),
@@ -632,6 +634,7 @@ namespace WolfArena.Game
             v.Position = GodotSpace.ToUnity(godotPos);
             v.VolumeDb = volumeDb;
             v.MaxDistance = maxDistance;
+            v.FadeS = v.FadeLeft = 0.0;
             var src = v.Source;
             var ears = Ears();
             src.clip = s;
@@ -677,6 +680,17 @@ namespace WolfArena.Game
         {
             if (Holds(index, serial))
                 Release(voices3D[index]);
+        }
+
+        /// <summary>The 3D sound goes quiet over `seconds`, evenly, and is freed.</summary>
+        internal void Fade3D(int index, int serial, double seconds)
+        {
+            if (!Holds(index, serial))
+                return;
+            if (seconds <= 0.0)
+                Release(voices3D[index]);
+            else if (voices3D[index].FadeS <= 0.0)
+                voices3D[index].FadeS = voices3D[index].FadeLeft = seconds;
         }
 
         void Release(Voice3D v)
@@ -745,6 +759,8 @@ namespace WolfArena.Game
             if (!Placed(v, ears, out gain, out sinAzimuth))
                 return false;
             gain = gain * busSfx * busMaster;
+            if (v.FadeS > 0.0)
+                gain *= Math.Max(v.FadeLeft / v.FadeS, 0.0);
             return true;
         }
 
@@ -1072,7 +1088,9 @@ namespace WolfArena.Game
                 var v = voices3D[i];
                 if (!v.InUse)
                     continue;
-                if (!v.Source.loop && !IsPlaying(v.Source))
+                if (v.FadeS > 0.0)
+                    v.FadeLeft -= delta;
+                if ((!v.Source.loop && !IsPlaying(v.Source)) || (v.FadeS > 0.0 && v.FadeLeft <= 0.0))
                 {
                     Release(v);
                     continue;
@@ -1291,6 +1309,7 @@ namespace WolfArena.Game
             public Vector3 Position;      // Unity space
             public double VolumeDb;
             public double MaxDistance;
+            public double FadeS, FadeLeft;       // (Fade3D: over how long it goes quiet, and what is left of it; 0: it does not)
             public bool TwoChannels;      // its clip is stereo (the stereo copy of a loud sound): Hear's balance law
         }
 
@@ -1349,6 +1368,13 @@ namespace WolfArena.Game
         {
             if (Owner != null)
                 Owner.Free3D(Index, Serial);
+        }
+
+        /// <summary>It goes quiet over `seconds` and ends (Unity only: a reload that is done before its sound).</summary>
+        public void FadeOut(double seconds)
+        {
+            if (Owner != null)
+                Owner.Fade3D(Index, Serial, seconds);
         }
 
         /// <summary>It goes on at another place (Unity only: a reload in a runner's hands).</summary>

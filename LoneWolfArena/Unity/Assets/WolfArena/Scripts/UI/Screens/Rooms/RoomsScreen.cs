@@ -118,7 +118,7 @@ namespace WolfArena.UI
         public bool Hearing => hearing;
 
         /// <summary>The page's X: a room page asks first (CLOSE THIS ROOM? / LEAVE THIS ROOM?); a popup closes first; the create
-        /// form's goes to the list; else the lobby (the list, a join that ended).</summary>
+        /// form's goes to the list; else the lobby (the list, a join that ended), or SELECT MODE when it was opened there.</summary>
         void OnClose()
         {
             if (popup != null)
@@ -137,7 +137,7 @@ namespace WolfArena.UI
                 Show("rooms");
                 return;
             }
-            env.Close();                        // (the list's X, and a join that ended's: its page sets no on_back, X closes it)
+            (env.GoBack ?? env.Close)();        // (the list's X, and a join that ended's: its page sets no on_back, X closes it)
         }
 
         /// <summary>Android back and X: an open REPORT sheet closes, the voice's modes do; the open popup's own back, else the page's X.</summary>
@@ -421,6 +421,23 @@ namespace WolfArena.UI
             v.AddChild(row);
         }
 
+        /// <summary>Not in Godot: the host of the paid room that JOIN was tapped on is not there (RoomsFlow.Follow): the popup that waits for
+        /// him, for as long as it is open. CANCEL, X and back: the wait is over.</summary>
+        public void WaitForHost()
+        {
+            UiBox v = OpenPopup(RoomTexts.HOST_WAIT_TITLE, 720f, null);
+            popup.name = "HostWait";
+            v.AddChild(Wrapped(RoomTexts.HOST_WAIT_TEXT, 20, UiKit.TEXT, "semi", 640f, "HostWaitText"));
+            v.AddChild(UiKit.Spacer(4f));
+            v.AddChild(ButtonRow("CANCEL", Back, null, null, null, 0f, null));
+        }
+
+        public void HostWaitOver()
+        {
+            if (popup != null && popup.name == "HostWait")
+                ClosePopup();
+        }
+
         /// <summary>ROOM PASSWORD: JOIN goes with 4 or more digits (`maybe`: an empty one too). `left`: LEAVE YOUR GROUP? was asked for this
         /// room already (its ID was typed, and the room or its card said later that it has a password), so not a second time.</summary>
         public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc, bool left = false)
@@ -465,13 +482,15 @@ namespace WolfArena.UI
 
         /// <summary>_ask_leave_group: LEAVE YOUR GROUP? before a room is joined or created from a group.</summary>
         public void AskLeaveGroup(bool leads, Action then, Action back) =>
-            Ask(RoomTexts.LEAVE_GROUP_TITLE, RoomTexts.LeaveGroupText(leads), "LEAVE GROUP", then, back: back);
+            Ask(RoomTexts.LEAVE_GROUP_TITLE, RoomTexts.LeaveGroupText(leads), "LEAVE TEAM", then, back: back);
 
-        /// <summary>RoomPage.ask_leave: the host CLOSE THIS ROOM?, a player LEAVE THIS ROOM?; leaving closes or leaves the room and goes back to the list.</summary>
+        /// <summary>RoomPage.ask_leave: the host CLOSE THIS ROOM?, a player LEAVE THIS ROOM?; leaving closes or leaves the room and goes back to the list.
+        /// Not in Godot: before the START of a paid room it says what becomes of the entry fees.</summary>
         void AskLeave()
         {
             bool host = link.RoomCode != "";
-            Ask(host ? RoomTexts.LEAVE_HOST_TITLE : RoomTexts.LEAVE_PLAYER_TITLE, host ? RoomTexts.LEAVE_HOST_TEXT : RoomTexts.LEAVE_PLAYER_TEXT, "OK", () =>
+            bool fees = !server.RoomPaid().IsEmpty() && !server.PaidStartKnown();
+            Ask(host ? RoomTexts.LEAVE_HOST_TITLE : RoomTexts.LEAVE_PLAYER_TITLE, RoomTexts.LeaveText(host, fees), "OK", () =>
             {
                 if (host)
                     link.CloseRoom();

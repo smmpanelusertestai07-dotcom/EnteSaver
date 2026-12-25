@@ -188,7 +188,7 @@ namespace WolfArena.Core.Rules.Bay.Tests
         public void NoPlantHangsOverTheGroundOrGrowsThroughAThing()
         {
             BayMap map = BayMapTests.Map();
-            string[] plants = { "palm", "palm_tall", "tree", "banana_plant", "bamboo", "grass" }, soft = { "banana_plant", "bamboo", "grass" };
+            string[] plants = { "palm", "palm_tall", "tree", "banana_plant", "bamboo", "grass", "flowers" }, soft = { "banana_plant", "bamboo", "grass", "flowers" };
             BayStand[] things = Stands().All.Where(s => !List().Things[s.Thing].Plant && !List().Things[s.Thing].Name.StartsWith("banyan")).ToArray();
             int seen = 0;
             foreach (BayStand p in Stands().All)

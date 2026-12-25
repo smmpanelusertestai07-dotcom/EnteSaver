@@ -88,7 +88,8 @@ namespace WolfArena.UI
         public static readonly Color ORANGE = new Color(0.875f, 0.447f, 0.216f);
         public static readonly Color RED = UiKit.DANGER;
         public static readonly Color KILL_RED = new Color(0.792f, 0.306f, 0.259f);
-        public static readonly Color DMG_BODY = UiKit.TEXT;
+        /// a body hit's number: warm, so that it is not taken for a part of the cream crosshair and the cream marks of the hit
+        public static readonly Color DMG_BODY = new Color32(0xFF, 0xCC, 0x33, 0xFF);
         public static readonly Color DMG_HEAD = UiKit.DANGER;
         /// the verb of an elimination in the feed: marigold, the one warm mark of the match screen (a reward's colour)
         public static readonly Color FEED_ELIM = UiKit.GOLD;
@@ -412,14 +413,23 @@ namespace WolfArena.UI
             ci.DrawPolyline(DropPoints, line, (float)width, true);
         }
 
-        /// A picture of a match's score strip in `r`, for the pages that explain it: the dark house plate, `clock` in its middle, on
-        /// each side a drop for every round that wins (`rounds`), `ours` and `theirs` of them full from the clock outwards.
+        /// A picture of a match's score strip in `r`, for the pages that explain it: the dark house plate, `clock` in its middle,
+        /// beside it each side's rounds won (`ours`, `theirs`) as a number on a tab of its colour, outside it a drop for every round
+        /// that wins (`rounds`), full from the clock outwards.
         public static void StripPicture(ICanvas2D ci, Rect r, string clock, int ours, int theirs, int rounds)
         {
             double cut = r.height * 0.16, h = StripDropHeight(r, rounds), wide = Maxf(1.2, h * 0.045);
             CutPlate(ci, r, cut, UiKit.INK);
             CutEdge(ci, r, cut, Alpha(UiKit.TEXT, 0.25), 1.5);
-            Text(ci, clock, r.center, (int)(r.height * 0.42), UiKit.TEXT, 1, 0, "light");
+            Text(ci, clock, r.center, (int)(r.height * 0.42), UiKit.TEXT, 1, 0, "semi");
+            for (int side = -1; side <= 1; side += 2)
+            {
+                double w = r.height * STRIP_TAB, tall = r.height * 0.7, x = r.center.x + side * r.height * STRIP_CLOCK;
+                var tab = new Rect((float)(side < 0 ? x - w : x), (float)(r.center.y - tall * 0.5), (float)w, (float)tall);
+                Color col = side < 0 ? BLUE : ORANGE;
+                CutPlate(ci, tab, tall * 0.16, new Color(col.r * 0.8f, col.g * 0.8f, col.b * 0.8f));
+                Text(ci, GV.Str(side < 0 ? ours : theirs), tab.center, (int)(r.height * 0.6), UiKit.TEXT, 1, 2, "number", UiKit.INK);
+            }
             for (int i = 0; i < rounds; i++)
             {
                 Drop(ci, StripDrop(r, -1, i, rounds), h, i < ours ? 1.0 : 0.0, BLUE, Alpha(UiKit.TEXT, 0.7), wide);
@@ -427,13 +437,16 @@ namespace WolfArena.UI
             }
         }
 
-        /// The middle of drop `i` (0: beside the clock) of such a picture, on our side (`side` -1) or on theirs (1), and its height.
+        /// Half the clock's room, a tab's width and where the drops begin in such a picture (of its height).
+        const double STRIP_CLOCK = 0.72, STRIP_TAB = 0.62, STRIP_DROPS = 1.44;
+
+        /// The middle of drop `i` (0: beside the tab) of such a picture, on our side (`side` -1) or on theirs (1), and its height.
         public static Vector2 StripDrop(Rect r, int side, int i, int rounds)
-            => r.center + new Vector2((float)(side * (r.height * 0.6 + StripPitch(r, rounds) * (i + 0.5))), 0f);
+            => r.center + new Vector2((float)(side * (r.height * STRIP_DROPS + StripPitch(r, rounds) * (i + 0.5))), 0f);
 
         public static double StripDropHeight(Rect r, int rounds) => Minf(r.height * 0.52, StripPitch(r, rounds) * 1.15);
 
-        static double StripPitch(Rect r, int rounds) => Minf(r.height * 0.45, (r.width * 0.5 - r.height * 0.8) / rounds);
+        static double StripPitch(Rect r, int rounds) => Minf(r.height * 0.45, (r.width * 0.5 - r.height * (STRIP_DROPS + 0.2)) / rounds);
 
         // ------------------------------------------------------------------------------- plates and bands
 
@@ -461,17 +474,17 @@ namespace WolfArena.UI
             ci.DrawPolyline(Six, col, (float)width, true);
         }
 
-        /// Weapon slot background with its top-right corner cut off.
-        public static void SlotRect(ICanvas2D ci, Rect r, double chamfer, Color col)
+        /// Weapon slot background with its top-right corner cut off; with `foot` its lower left one (the match's panel).
+        public static void SlotRect(ICanvas2D ci, Rect r, double chamfer, Color col, bool foot = false)
         {
             if (col.a <= 0.003)
                 return;
             double c = Minf(chamfer, Minf(r.width, r.height) * 0.5);
             Five[0] = r.position;
-            Five[1] = new Vector2((float)(r.xMax - c), r.y);
-            Five[2] = new Vector2(r.xMax, (float)(r.y + c));
-            Five[3] = new Vector2(r.xMax, r.yMax);
-            Five[4] = new Vector2(r.x, r.yMax);
+            Five[1] = new Vector2((float)(foot ? r.xMax : r.xMax - c), r.y);
+            Five[2] = new Vector2(r.xMax, (float)(foot ? r.yMax : r.y + c));
+            Five[3] = new Vector2((float)(foot ? r.x + c : r.xMax), r.yMax);
+            Five[4] = new Vector2(r.x, (float)(foot ? r.yMax - c : r.yMax));
             ci.DrawColoredPolygon(Five, col);
         }
 

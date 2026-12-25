@@ -297,7 +297,7 @@ SIDES = [['steps', 'steps', 'bank', 'steps'], ['steps', 'steps', 'steps', 'steps
 RISER = [('clay', EARTH), ('slate', STONE), ('brick', BRICK), ('wood', PLANK), ('cream', STONE), ('clay', EARTH), ('brick', BRICK), ('moss', STONE), ('grey', CONCRETE)]
 FLOOR = [(103, 118, 72), (122, 121, 114), (150, 110, 88), (130, 110, 84), (160, 150, 128), (160, 142, 116), (128, 126, 120), (110, 122, 90), (124, 123, 118)]
 STEP = [(94, 128, 66), (110, 116, 80), (122, 104, 74), (104, 114, 70), (120, 128, 84), (130, 118, 78), (110, 118, 80), (96, 124, 76), (114, 120, 82)]
-GRASSY, PATHWAY, STONES, ASPHALT, BED, MUD, SAND = (104, 124, 70), (152, 143, 122), (170, 160, 138), (100, 103, 104), (86, 90, 80), (120, 106, 82), (186, 170, 134)
+GRASSY, PATHWAY, STONES, ASPHALT, BED, MUD, SAND = (103, 120, 75), (150, 140, 118), (163, 149, 120), (100, 103, 104), (86, 90, 80), (120, 106, 82), (186, 170, 134)
 def corners(n, k):
     """the two ends of side k of place n on its crest, left and right for one who looks out"""
     q = CREST[n]; return [(q[3], q[2]), (q[0], q[3]), (q[1], q[0]), (q[2], q[1])][k]
@@ -1079,14 +1079,6 @@ for n, spots in ((COACH, ((3, 2.7), (-8, -1), (-6.4, 2.5))), (BUS, ((9, -2.6), (
     with place(n):
         with frame(*{COACH: (0, 1), BUS: (1, -6), CHILLI: (-1, 0), MARKET: (-9, -2)}[n], a):
             for u, v in spots: crate(u, v, K, 1.15, R.choice(['wood', 'jute', 'wood']))
-with world(0, 0):                                                       # the ring road: lamps outside, trees on its slope, carts' loads as cover
-    for i, (x, z, ox, oz) in enumerate(resample(ring_line(0), 21.0)):
-        if all(math.hypot(x - m[0][0], z - m[0][1]) > 16 for m in MOUTHS.values()):
-            with world(x, z, math.atan2(ox, oz)):
-                poles.append((*W(0, 10.5), 14.05)); post(0, 10.5, 8, 14.2, .11, 'dark', PLANK); slab(-.05, 8.7, .05, 10.6, 14.1, 13.98, 'dark', PLANK, 0); lamp(0, 13.88, 8.8, .4, .18, .6, 7.5, .62, flags=0)
-                if i % 3 != 1: (palm if i % 2 else tree)(8.5, 14.2, 6.2)
-                if i % 4 == 2: crate(5.5, R.choice([4.6, 9.4]), 8.0, 1.2, R.choice(['wood', 'grey', 'wood']))
-                way((0, 7.2, 8.0), (10.5, 7.2, 8.0))
 def blob(u, v, hw, hd, y, a, col, paint):
     with frame(u, v, a): slab(-hw, -hd, hw, hd, y, -.2, col, EARTH, G, paint=paint)
 # ---- twenty landings along the shore, each with a pier, stone stairs up the bank and one way to the ring road
@@ -1129,6 +1121,16 @@ def on_line(n, k, u):
 spots, reach = [], []                                                    # reach: how far it is from the land's edge to the foot of the way over the wall
 for n, k, u in LINES: q = on_line(n, k, min(SIDE[n][k].ramps + SIDE[n][k].extra, key=lambda r: abs(r - u))); spots.append(tuple(q[:5])); reach.append(q[5])
 def bank_y(v): return 4.79 - .3729 * (v + .05)
+with world(0, 0):                                                       # the ring road: lamps outside, trees on its slope, carts' loads as cover
+    for i, (x, z, ox, oz) in enumerate(resample(ring_line(0), 21.0)):
+        if all(math.hypot(x - m[0][0], z - m[0][1]) > 16 for m in MOUTHS.values()):
+            with world(x, z, math.atan2(ox, oz)):
+                X, Z = W(0, 10.5)
+                if all(abs((X - q[0]) * q[3] - (Z - q[1]) * q[2]) > 3.2 or (X - q[0]) * q[2] + (Z - q[1]) * q[3] < -r - 1 for q, r in zip(spots, reach)):      # (never before a landing's board)
+                    poles.append((X, Z, 14.05)); post(0, 10.5, 8, 14.2, .11, 'dark', PLANK); slab(-.05, 8.7, .05, 10.6, 14.1, 13.98, 'dark', PLANK, 0); lamp(0, 13.88, 8.8, .4, .18, .6, 7.5, .62, flags=0)
+                if i % 3 != 1: (palm if i % 2 else tree)(8.5, 14.2, 6.2)
+                if i % 4 == 2: crate(5.5, R.choice([4.6, 9.4]), 8.0, 1.2, R.choice(['wood', 'grey', 'wood']))
+                way((0, 7.2, 8.0), (10.5, 7.2, 8.0))
 def room(x, z, ox, oz, lim=199.0): return min(((lim - abs(p)) / abs(q) if p * q > 0 and abs(q) > .05 else 99) for p, q in ((x, ox), (z, oz)))
 def village(name, end):
     """what the people of a river place live from; u along the shore, v out to the river, the land's edge at 0"""
@@ -1197,7 +1199,7 @@ for i, (x, z, ox, oz, deep) in enumerate(spots):
         flight(foot + .5, 4.6, head - .1, 8.06, 3.2, ground); slab(-1.6, foot - .4, 1.6, 0, 4.87, 4.4, 'cream', STONE, G, paint=STONES)
         for v in (11.5, end - .3):
             for s in (-1, 1): post(s * (wide + .1), v, -.5, 2.3, .1, 'dark', PLANK, DETAIL)
-        for s in (-1, 1): post(s * 2.0, -deep - 5.4, 7.6, 10.4, .12, 'dark', PLANK); slab(s * 2.0 - .22, -deep - 5.62, s * 2.0 + .22, -deep - 5.18, 10.8, 10.4, 'lamp', PANEL, LAMP); pools.append((*W(s * 2.0, -deep - 5.4), 10.6, 5.0, .34))
+        for s in (-1, 1): post(s * 2.0, -deep - 5.4, 7.6, 10.4, .12, 'dark', PLANK); slab(s * 2.0 - .22, -deep - 5.62, s * 2.0 + .22, -deep - 5.18, 10.8, 10.4, 'lamp', PANEL, LAMP); pools.append((*W(s * 2.0, -deep - 5.4), 10.6, 3.2, .22))
         side = -1 if i % 2 else 1; post(side * (wide + .1), end - .3, 2.2, 4.5, .07, 'dark', PLANK, DETAIL); bit(side * (wide - .15), 4.44, end - .3, .6, .06, .06, 'dark', IRON); lamp(side * (wide - .4), 4.22, end - .3, .3, .34, None, 0, 0)       # a light at the end of the pier
         for q in range(26):                                             # reeds and stones along the water
             s = P.choice((-1, 1)); u, v = s * P.uniform(3.2, 15), P.uniform(3.6, 10.6)
@@ -1205,7 +1207,7 @@ for i, (x, z, ox, oz, deep) in enumerate(spots):
             else: kept_ = R.getstate(); plant(TUFT, u, v, bank_y(v) - .08, P.uniform(1.0, 1.9), P.choice(('rice', 'grass', 'leaf', 'palm'))); R.setstate(kept_)
         n = min(range(9), key=lambda n: math.dist(W(0, -26), MID[n][:2])); w = 1.02 * .62 * len(NAMES[n]) + .9                    # over the stairs' head the name of the place that lies nearest
         with frame(0, -deep - 5.4):
-            for s in (-1, 1): post(s * 2.0, 0, 10.6, 12.5, .09, 'dark', PLANK, 0)
+            for s in (-1, 1): post(s * 2.0, 0, 10.6, 11.36, .09, 'dark', PLANK, 0)          # (up to the board, never before its words)
             slab(-w / 2, -.06, w / 2, .06, 12.5, 11.35, OWN[n], PLANK, 0)
             for e in (11.42, 12.43): panel(0, e, .065, w, .07, 'cream', flags=0)
             write_(NAMES[n], 0, 11.925, .075, .64, 'cream' if OWN[n] != 'marigold' else 'dark', w - .4, 0)
@@ -1438,7 +1440,7 @@ def heights(items):
     for top, pts in sorted(items, key=lambda q: q[0]): dr.polygon(px(pts), fill=float(top))
     return np.asarray(img).astype(float)
 def blur(a, r): return np.fft.irfft2(np.fft.rfft2(a) * np.exp(-2 * (math.pi * r) ** 2 * (np.fft.rfftfreq(a.shape[1])[None, :] ** 2 + np.fft.fftfreq(a.shape[0])[:, None] ** 2)), s=a.shape)
-SHADE = (.60, .66, .74)                                                   # what is left of the light in a shadow (the sun's part of it is gone)
+SHADE = (.52, .58, .65)                                                   # what is left of the light in a shadow (the sun's part of it is gone)
 def roofs():
     """the pitched roofs as pieces of one height each, for their shadows"""
     out = []
@@ -1464,7 +1466,7 @@ shadow = blur(shadow, .55).clip(0, 1)[..., None]
 n1, n2, n3 = noise(S, 160, 1), noise(S, 44, 2), noise(S, 330, 3)
 zz_, xx_ = np.mgrid[0:S, 0:S] / PX - 200; shore = np.maximum(np.abs(xx_), np.abs(zz_)) > 158
 bank = np.clip((gm - 2.1) / 2.3 + (n2 * .5 + n1 * .3 + n3 * .2 - .5) * 2.8, 0, 1) * shore * (np.abs(A - np.array(MUD)).sum(2) < 24)      # the river's bank: mud at the water, grass above, the one in tongues into the other
-A = A + (np.array([104, 124, 66]) + (n3[..., None] - .5) * 36 - A) * blur(bank, .5).clip(0, 1)[..., None]
+A = A + (np.array([103, 120, 73]) + (n3[..., None] - .5) * 30 - A) * blur(bank, .5).clip(0, 1)[..., None]
 mix = np.clip((n2 * .6 + n1 * .4 - .5) * 3.0, 0, 1)[..., None]; A = A * (1 - mix * .35) + np.array([106, 98, 72]) * mix * .35
 # water stands in the small hollows of all that is level, most in the lanes and on the road; round it the ground is damp. The picture's fourth number says how wet
 gz_, gx_ = np.gradient(gm); level = blur(((np.hypot(gx_, gz_) * PX < .06) & ((np.abs(gm - 2) < .1) | (np.abs(gm - 8) < .1) | ((gm > 4.6) & (gm < 5.0)))).astype(float), .8); lanes_ = blur(heights([(1, p) for t, p, c, al in strokes if 200 < sum(c) < 560 and al > 150]).clip(0, 1), 1.2)
@@ -1476,7 +1478,8 @@ glow = np.zeros((S, S))                                                 # the la
 for x, z, y, far, power in pools:
     X, Z, r = (x + 200) * PX, (z + 200) * PX, far * PX; x0, x1, z0, z1 = max(0, int(X - r)), min(S, int(X + r) + 2), max(0, int(Z - r)), min(S, int(Z + r) + 2)
     if x1 > x0 and z1 > z0: yy_, xx_ = np.mgrid[z0:z1, x0:x1]; q = np.clip(1 - np.hypot(xx_ - X, yy_ - Z) / r, 0, 1); glow[z0:z1, x0:x1] += power * q * q * (3 - 2 * q) * (gm[z0:z1, x0:x1] < y)
-glow = ((1 - np.exp(-1.15 * glow)) * .74).clip(0, .7)[..., None]; A = A * (1 + glow * np.array([.92, .52, .10])) + glow * np.array([40, 20, 2])
+roofed = blur((hm - gm > 1.9).astype(float), .8).clip(0, 1)[..., None]; glow = ((1 - np.exp(-1.15 * glow)) * .74)[..., None]      # (by daylight a lamp under the open sky shows little on the ground, one under a roof more)
+glow = glow.clip(0, .7) * roofed + glow.clip(0, .35) * (1 - roofed); A = A * (1 + glow * (np.array([.92, .52, .10]) * roofed + np.array([.55, .34, .10]) * (1 - roofed))) + glow * (np.array([40, 20, 2]) * roofed + np.array([16, 9, 2]) * (1 - roofed))
 Image.fromarray(np.dstack([np.clip(A, 0, 255), wet * 255]).astype('uint8'), 'RGBA').save(os.path.join(OUT, 'bay_ground.png'), optimize=True)
 # the map picture: the ground in flat colours and on it all that stands, seen from above, the light from the north-west
 WATER, CANAL = (70, 112, 118), (78, 126, 130); M = paint_ground(WATER, CANAL); dm = ImageDraw.Draw(M, 'RGBA'); INK = (14, 35, 41)

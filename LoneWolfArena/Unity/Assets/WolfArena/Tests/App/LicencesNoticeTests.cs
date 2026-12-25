@@ -87,7 +87,7 @@ namespace WolfArena.App.Tests
         {
             string text = Licences.Text();
             var order = new List<string> { Licences.GAME + "\n\n", Licences.CHARACTER + "\n\n", Licences.FONTS + "\n",
-                GStr.StripEdges(FontLicence()) + "\n\n", Licences.BODIES + "\n\n", Licences.PICTURES + "\n\n", Licences.SOUNDS + "\n\n",
+                GStr.StripEdges(FontLicence()) + "\n\n", Licences.BODIES + "\n\n", Licences.THINGS + "\n\n", Licences.PICTURES + "\n\n", Licences.SOUNDS + "\n\n",
                 Licences.ENGINE + "\n\n", Licences.COMPONENTS + "\n" };
             foreach (Licences.Entry e in Licences.ENTRIES)
             {
@@ -347,8 +347,8 @@ namespace WolfArena.App.Tests
                 Assert.That(Regex.IsMatch(entry, @"\b" + Regex.Escape(name) + @"\b.{1,200}?\(tools/character/\w+\.py\)"), Is.True,
                     "the entry " + head + " names " + name + " and what changed it");
             }
-            Assert.That(changed, Is.EquivalentTo(new[] { "character.glb", "orange.glb" }), "the two mended ones");
-            Assert.That(same, Is.EqualTo(5), "the clips and the other bodies");
+            Assert.That(changed, Is.EquivalentTo(new[] { "character.glb", "orange.glb", "anims_extra2.glb" }), "two mended ones and a clip more");
+            Assert.That(same, Is.EqualTo(4), "the other clips and bodies");
         }
 
         // the SHA-256 of a GLB's binary part: its meshes, without the header's text
@@ -372,7 +372,7 @@ namespace WolfArena.App.Tests
             titles.AddRange(Licences.TEXT_TITLES);
             titles.Add(Licences.UNICODE_TITLE);
             Assert.That(pages.ConvertAll(p => p.title), Is.EqualTo(titles));
-            Assert.That(pages[0].text, Is.EqualTo(string.Join("\n\n", Licences.GAME, Licences.CHARACTER, Licences.BODIES, Licences.PICTURES, Licences.SOUNDS,
+            Assert.That(pages[0].text, Is.EqualTo(string.Join("\n\n", Licences.GAME, Licences.CHARACTER, Licences.BODIES, Licences.THINGS, Licences.PICTURES, Licences.SOUNDS,
                 Licences.FONTS, Licences.ENGINE)));
             Assert.That(pages[2].text, Is.EqualTo(GStr.StripEdges(FontLicence())));
             var said = new HashSet<string>();

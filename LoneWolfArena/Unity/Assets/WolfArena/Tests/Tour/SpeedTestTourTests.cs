@@ -239,11 +239,27 @@ namespace WolfArena.Tour.Tests
                 Check(Application.targetFrameRate == SpeedTest.RATE, name + "the limit is " + Application.targetFrameRate);
                 Check(body == null || body.forceRenderingOff == (s.Off == SpeedOff.Fighters), name + "the fighters");
                 Check(arena.Phase == ArenaPhase.Fight && arena.Fighters.All(f => f.Alive), name + "everyone fights on");
+                Vector3 from1 = arena.Player.transform.position;
+                var gun = arena.Player.Weapon();
+                int rounds = gun.Ammo, walls = arena.Player.Shields, grenades = arena.Player.Grenades;
+                float ran = 0f;
+                bool fired = false;
                 while (test.Step == i)
                 {
+                    if (s.Run)
+                    {
+                        Vector3 on = arena.Player.transform.position;
+                        ran += Vector3.Distance(from1, on);
+                        from1 = on;
+                        fired |= gun.Ammo < rounds;
+                        yield return null;
+                        continue;
+                    }
                     yaws.Add((int)Math.Round(arena.Player.AimYaw / (GMath.TAU / SpeedTestRules.VIEWS)));
                     yield return null;
                 }
+                Check(!s.Run || ran > 5f && fired, name + "he ran " + ran + " m and fired: " + fired);
+                Check(!s.Run || arena.Player.Shields < walls && arena.Player.Grenades < grenades, name + "a wall and a grenade");
             }
             Check(yaws.Count == SpeedTestRules.VIEWS, "the view looks in eight directions (" + yaws.Count + ")");
             yield return Until(() => test.Page != null, "the page shows");
@@ -258,7 +274,7 @@ namespace WolfArena.Tour.Tests
             Check(page.Root.Query<Label>().ToList().Any(l => l.text == SpeedTestPage.PROMPT), "what to do with it");
             for (int i = 0; i < SpeedTestRules.STEPS.Count; i++)
             {
-                string start = "SPEEDTEST " + (i + 1) + "/11 " + SpeedTestRules.STEPS[i].Name + ": fps ";
+                string start = "SPEEDTEST " + (i + 1) + "/12 " + SpeedTestRules.STEPS[i].Name + ": fps ";
                 Check(logged.Count(l => l.StartsWith(start, StringComparison.Ordinal)) == 1, "the log has step " + (i + 1));
             }
             Check(logged.Count(l => l.StartsWith("SPEEDTEST SLOW PART: ", StringComparison.Ordinal)) == 1, "the log has the words");

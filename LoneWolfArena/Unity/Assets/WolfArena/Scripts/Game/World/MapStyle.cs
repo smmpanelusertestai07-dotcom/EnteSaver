@@ -88,6 +88,13 @@ namespace WolfArena.Game.World
         public string RampSidePicture;
         public Vector2 RampSideTile;
         public Color RampSide;
+        /// The plate one walks up the ramps on (its paint: RampPlate): how many of its picture lie on a metre, and how deep the pattern
+        /// seems (1: as the picture says).
+        public float RampTile, RampBump;
+        /// The paint of the bars across the ramps, one for each step up, and of the line along each of their long sides. They are drawn
+        /// with the floor's marks, so each is a paint over the old cream of that picture (as NumberPaint); null: neither, as in the
+        /// Godot game.
+        public Color? RampTread, RampLine;
         /// Whether a plank lies slantwise across each side of a crate.
         public bool CrateBraces;
         /// The hall's number, painted on its shutters and walls: the colour of the paint, times the old cream of the floor marks'
@@ -95,6 +102,11 @@ namespace WolfArena.Game.World
         /// is: its left half (all of it in the Godot game's, which has no number).
         public Color? NumberPaint;
         public Vector2 HatchPart = new Vector2(0.5f, 1f);
+        /// Whether that picture takes paints: the hall's number has one, or the ramps have.
+        public bool MarksArePainted => NumberPaint.HasValue || RampTread.HasValue || RampLine.HasValue;
+        /// Whether the signs (whose start it is, the arrows to the way out) stay on LOW, which leaves the small detail on the roof
+        /// and the walls out. (The Godot game takes them away with it.)
+        public bool SignsOnLow;
 
         // ---- the two starts while they are closed (WorldBarrier.shader; colours in sRGB, light added to what is behind)
         /// The curtain across a start's mouth; how strong it is: everywhere, in level bands, in an upright grid, at its foot; and
@@ -158,7 +170,7 @@ namespace WolfArena.Game.World
             Steel = Hex("6e7d76"),
             Frame = Hex("4b5852"),
             Iron = Hex("6e7d76"),
-            RampPlate = new Color(1.25f, 1.24f, 1.16f),
+            RampPlate = new Color(1.23f, 1.28f, 1.26f),          // slate, 8a9396
             Roof = new Color(0.62f, 0.66f, 0.66f),
             RoofGlow = new Color(0.24f, 0.26f, 0.26f),
             Shutter = new Color(0.64f, 0.67f, 0.66f),
@@ -166,8 +178,8 @@ namespace WolfArena.Game.World
             LampEnergy = 1.6f,
             WindowPicture = "window_view",
             WindowLight = new Color(1.2f, 1.2f, 1.2f),
-            Crate = new Color(1.09f, 1.26f, 1.48f),
-            CrateDark = new Color(0.94f, 1.07f, 1.24f),
+            Crate = new Color(1.05f, 1.20f, 1.40f),
+            CrateDark = new Color(0.63f, 0.72f, 0.83f),          // the panels inside the crates' light frames
             Pallet = new Color(1.11f, 1.29f, 1.52f),
             PalletDark = new Color(0.96f, 1.11f, 1.30f),
             WoodFloor = new Color(0.83f, 0.97f, 1.24f),
@@ -182,8 +194,13 @@ namespace WolfArena.Game.World
             RampSidePicture = "metal_painted",
             RampSideTile = new Vector2(2f, 2f),
             RampSide = Hex("b9ae97"),
+            RampTile = 0.7f,
+            RampBump = 0.5f,
+            RampTread = new Color(0.39f, 0.51f, 0.51f),          // bottle green, 55695c
+            RampLine = new Color(1f, 0.78f, 0.155f),             // marigold, f0a21c
             CrateBraces = false,
             NumberPaint = new Color(0.40f, 0.525f, 0.53f),       // bottle green
+            SignsOnLow = true,
             GateCurtain = Hex("e3efe8"),
             GateCurtainAmount = new Vector4(0.10f, 0f, 0f, 0.42f),
             GateDrift = 0.12f,

@@ -317,9 +317,9 @@ namespace WolfArena.UI.Hud.Tests
             Look();
         }
 
-        [TestCase(false, false, 9.3, 2.4)]
-        [TestCase(true, false, 17.0, 3.6)]
-        [TestCase(false, true, 17.0, 3.6)]
+        [TestCase(false, false, 18.0, 3.2)]
+        [TestCase(true, false, 28.0, 4.6)]
+        [TestCase(false, true, 28.0, 4.6)]
         public void AHitSpeaksThroughFourWedgesThatPointInwardAndTheNailsKeepTheirColour(bool head, bool killed, double length, double half)
         {
             Color mark = head || killed ? HudCross.HOT : HudCross.REST;
@@ -329,14 +329,30 @@ namespace WolfArena.UI.Hud.Tests
             {
                 Vector2 way = Way(45.0 + 90.0 * i), side = Way(135.0 + 90.0 * i);
                 Vector2 seen = Seen(way, mark, 6f, 60f);
-                Assert.That(seen.x, Is.EqualTo(r + 2.7).Within(2.0), "its point, " + i);
-                Assert.That(seen.y, Is.EqualTo(r + 2.7 + length).Within(0.4), "its foot, " + i);
-                Assert.That(Same(At(way * (float)(r + 1.7 + length) + side * (float)(half * 0.6)), mark), "wide outside, " + i);
-                Assert.That(Off(At(way * (r + 5f) + side * (float)(half * 0.75)), mark), Is.GreaterThan(0.2f), "narrow inside, " + i);
+                Assert.That(seen.x, Is.EqualTo(r + 4.0).Within(2.0), "its point, " + i);
+                Assert.That(seen.y, Is.EqualTo(r + 4.0 + length).Within(0.4), "its foot, " + i);
+                Assert.That(Same(At(way * (float)(r + 3.0 + length) + side * (float)(half * 0.6)), mark), "wide outside, " + i);
+                Assert.That(Off(At(way * (r + 6f) + side * (float)(half * 0.75)), mark), Is.GreaterThan(0.2f), "narrow inside, " + i);
             }
             foreach (double way in new[] { 0.0, 90.0, 180.0 })
                 Assert.That(Same(At(Way(way) * (r + 6f)), HudCross.REST), "a nail turned red by a hit");
             Assert.That(Same(At(Vector2.zero), HudCross.REST), "the dot turned red by a hit");
+        }
+
+        /// On the run the crosshair is wide open: the wedges of a hit begin 30 from the middle and no further.
+        [Test]
+        public void AHitsWedgesStayNearTheMiddleOfAWideOpenCrosshair([Values(false, true)] bool head)
+        {
+            player.SpreadNow = 6f;
+            hud.Process(1f);
+            Assert.That(Opening(6.0), Is.GreaterThan(45.0));
+            Hit(head, false);
+            for (int i = 0; i < 4; i++)
+            {
+                Vector2 seen = Seen(Way(45.0 + 90.0 * i), head ? HudCross.HOT : HudCross.REST, 6f, 80f);
+                Assert.That(seen.x, Is.EqualTo(30.0).Within(2.0), "its point, " + i);
+                Assert.That(seen.y, Is.EqualTo(30.0 + (head ? 28.0 : 18.0)).Within(0.4), "its foot, " + i);
+            }
         }
 
         /// A hit's mark stays 0.28 s, a headshot's 0.34, a kill's 0.5: each is whole until the last third of that, so that it is
@@ -347,7 +363,7 @@ namespace WolfArena.UI.Hud.Tests
         public void AMarkIsWholeForTwoThirdsOfItsLifeAndGoneAtItsEnd(bool head, bool killed, float life)
         {
             Color col = head || killed ? HudCross.HOT : HudCross.REST;
-            var way = Way(45.0) * (float)(Opening(1.2) + 2.7 + 7.0);
+            var way = Way(45.0) * (float)(Opening(1.2) + 4.0 + 14.0);
             Hit(head, killed);
             Assert.That(Same(At(way), col));
             hud.Process(life * 0.64f - (float)HudHits.POP_T);
@@ -421,8 +437,8 @@ namespace WolfArena.UI.Hud.Tests
             bool Red() => Same(At(Vector2.zero), HudCross.HOT);
 
             Look();
-            Assert.That(Same(At(Vector2.zero), HudCross.REST), "nobody in it: a cream bead");
-            Assert.That(Seen(Way(45.0), HudCross.REST, 0f, 12f).y, Is.EqualTo(3.0).Within(0.4), "4 pixels of 960 from its middle to its edge");
+            Assert.That(Same(At(Vector2.zero), UiKit.GOLD), "nobody in it: a marigold bead");
+            Assert.That(Seen(Way(45.0), UiKit.GOLD, 0f, 12f).y, Is.EqualTo(3.0).Within(0.4), "4 pixels of 960 from its middle to its edge");
             Assert.That(At(Way(45.0) * 3.9f).g, Is.LessThan(0.3f), "ink round it");
             player.OnTargetNow = true;
             Look();

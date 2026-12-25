@@ -344,22 +344,22 @@ describe('matches on several processes', together, () => {
     assert.equal(procs.reduce((n, p) => n + p.players, 0), 16);
   });
 
-  test('the 257th socket of one address gets 429 whatever process the others are in', async () => {
-    const h = await machine({ limits: { ...NODE, BURST: 300 } });
-    const ids = Array.from({ length: 9 }, (_, i) => `q-${i}`);
+  test('the 601st socket of one address gets 429 whatever process the others are in', async () => {
+    const h = await machine({ limits: { ...NODE, BURST: 700 } });
+    const ids = Array.from({ length: 21 }, (_, i) => `q-${i}`);
     for (const id of ids) assert.equal(await h.m.desk.make(config(id)), true);
-    assert.deepEqual(h.m.procs.map((p) => p.rooms), [3, 3, 3]);
+    assert.deepEqual(h.m.procs.map((p) => p.rooms), [7, 7, 7]);
     const open = [];
-    for (let i = 0; i < 256; i++) open.push(knock(h.port, ids[i % 9], { from: '203.0.113.7' }));
-    const in256 = await Promise.all(open);
-    assert.deepEqual([...new Set(in256.map((k) => k.status))], [101]);
-    assert.deepEqual([h.m.addresses.open, h.m.addresses.by.get('203.0.113.7').open], [256, 256]);
+    for (let i = 0; i < 600; i++) open.push(knock(h.port, ids[i % 21], { from: '203.0.113.7' }));
+    const in600 = await Promise.all(open);
+    assert.deepEqual([...new Set(in600.map((k) => k.status))], [101]);
+    assert.deepEqual([h.m.addresses.open, h.m.addresses.by.get('203.0.113.7').open], [600, 600]);
     for (const id of [ids[0], ids[1], ids[2], 'q-nobody']) assert.equal((await knock(h.port, id, { from: '203.0.113.7' })).status, 429);
     assert.equal((await knock(h.port, ids[0], { from: '203.0.113.8' })).status, 101, 'another address');
-    in256[4].socket.destroy();
-    await until(() => h.m.addresses.by.get('203.0.113.7').open === 255, 'one of them has gone, and its process said so');
+    in600[4].socket.destroy();
+    await until(() => h.m.addresses.by.get('203.0.113.7').open === 599, 'one of them has gone, and its process said so');
     assert.equal((await knock(h.port, ids[7], { from: '203.0.113.7' })).status, 101, 'its place is free');
-    for (const k of in256) k.socket.destroy();
+    for (const k of in600) k.socket.destroy();
   });
 
   test('a phone that speaks at the 101 is heard', async () => {

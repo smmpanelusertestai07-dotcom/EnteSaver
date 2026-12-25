@@ -49,6 +49,7 @@ namespace WolfArena.Game.Tests
             Services.Register<IAudio>(audio);
             game = new GameState(new EmptyFiles(), null, null, new MatchLog());
             game.LoadAll();                         // (a running game's settings)
+            game.PickBotLevel(1);                   // (a player past his first steps: NORMAL)
             Services.Register(game);
             keepClock = FighterBase.Clock;
             now = 100.0;
@@ -170,7 +171,7 @@ namespace WolfArena.Game.Tests
         {
             Player p = arena.Player;
             Bot b = BotAway(37f);
-            Assert.That(b.Level.Hear, Is.EqualTo(38.0), "NORMAL (a new install's difficulty) hears a shot 38 m off");
+            Assert.That(b.Level.Hear, Is.EqualTo(38.0), "NORMAL hears a shot 38 m off");
             Assert.That(Shoot(p, Vector3.forward), Is.True, "the player fired");
             Assert.That(b.HasInfo, Is.True, "37 m: heard (hear(shooter.global_position, 1.0))");
             Assert.That((b.LastSeenPos - G(p.transform.position)).Length(), Is.LessThan(1e-4f), "where the shot came from");

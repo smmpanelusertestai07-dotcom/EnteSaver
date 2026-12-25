@@ -110,11 +110,17 @@ namespace WolfArena.Game.Tests
             Assert.That(ShieldWall.BEND, Is.EqualTo(Golden.D(c["BEND"])));
             Assert.That(ShieldWall.THICK, Is.EqualTo(Golden.D(c["THICK"])));
             Assert.That(ShieldWall.LUMP, Is.EqualTo(Golden.D(c["LUMP"])));
-            Assert.That(ShieldWall.FORM_TIME, Is.EqualTo(Golden.D(c["FORM_TIME"])));
+            Assert.That(ShieldWall.FORM_TIME, Is.EqualTo(0.12), "our own: cover is there at once");
+            Assert.That(HIS_TIME, Is.EqualTo(Golden.D(c["FORM_TIME"])));
             Assert.That(MotionWorld.LayerShield, Is.EqualTo((int)Golden.D(c["LAYER_SHIELD"])), "fighter.gd LAYER_SHIELD");
             Assert.That(MotionWorld.LayerWorld, Is.EqualTo((int)Golden.D(c["LAYER_WORLD"])), "fighter.gd LAYER_WORLD");
-            Assert.That(ShieldWall.FORM_FROM, Is.EqualTo(Golden.F(Golden.List(Placed["visual_scale_at_ready"])[1])), "_ready's mesh height");
+            Assert.That(ShieldWall.FORM_FROM, Is.EqualTo(0.5f), "our own: half of it stands in the first picture");
+            Assert.That(HIS_FROM, Is.EqualTo(Golden.F(Golden.List(Placed["visual_scale_at_ready"])[1])), "_ready's mesh height");
         }
+
+        /// <summary>How long his wall took to come up, and its height when it was put down.</summary>
+        const double HIS_TIME = 0.28;
+        const float HIS_FROM = 0.04f;
 
         [Test]
         public void TheNoiseIsWallMeshs()
@@ -344,7 +350,7 @@ namespace WolfArena.Game.Tests
             Assert.That(visual.gameObject.layer, Is.EqualTo(Layers.World), "Godot's visual layer 1");
             Assert.That(visual.localScale, Is.EqualTo(new Vector3(1f, ShieldWall.FORM_FROM, 1f)));
             GVec3 scale = Golden.G(Placed["visual_scale_at_ready"]);
-            Assert.That(visual.localScale, Is.EqualTo(new Vector3(scale.x, scale.y, scale.z)).Using(Exact), "Godot's scale at _ready");
+            Assert.That(visual.localScale, Is.EqualTo(new Vector3(scale.x, ShieldWall.FORM_FROM, scale.z)).Using(Exact), "Godot's scale at _ready but for its height");
             Assert.That(visual.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(ShieldWallMesh.Shared));
             var renderer = visual.GetComponent<MeshRenderer>();
             Assert.That(renderer.sharedMaterial, Is.SameAs(wall.Material));
@@ -475,24 +481,25 @@ namespace WolfArena.Game.Tests
         public void TheWallRisesAsGodotsTween()
         {
             var form = Golden.Obj(G["form"]);
-            Assert.That(ShieldWall.FORM_FROM, Is.EqualTo(Golden.F(form["from"])));
+            Assert.That(HIS_FROM, Is.EqualTo(Golden.F(form["from"])));
             foreach (object o in Golden.List(form["rows"]))
             {
                 var row = Golden.List(o);
                 double at = Golden.D(row[0]);
-                Assert.That(ShieldWall.FormScaleY(at), Is.EqualTo(Golden.D(row[1])).Within(1e-6),
+                Assert.That(ShieldWall.FormScaleY(at, HIS_FROM, HIS_TIME), Is.EqualTo(Golden.D(row[1])).Within(1e-6),
                     "scale.y " + at.ToString("R", CultureInfo.InvariantCulture) + " s in (TRANS_BACK, EASE_OUT)");
             }
             Assert.That(ShieldWall.FormScaleY(0.0), Is.EqualTo(ShieldWall.FORM_FROM));
             Assert.That(ShieldWall.FormScaleY(ShieldWall.FORM_TIME), Is.EqualTo(1f), "the tween's final value");
             Assert.That(ShieldWall.FormScaleY(3.0), Is.EqualTo(1f));
-            Assert.That(ShieldWall.FormScaleY(0.16), Is.GreaterThan(1.09f), "TRANS_BACK overshoots before it sets");
+            Assert.That(ShieldWall.FormScaleY(0.16, HIS_FROM, HIS_TIME), Is.GreaterThan(1.09f), "TRANS_BACK overshoots before it sets");
+            Assert.That(ShieldWall.FormScaleY(1.0 / 30.0), Is.GreaterThan(0.85f), "nearly all of it in the second picture of a slow phone");
             // each frame's _process steps the tween with the frame's delta
             var wall = PlaceGoldens(new MotionWorld());
-            wall.Process(0.1);
-            Assert.That(wall.Visual.localScale.y, Is.EqualTo(ShieldWall.FormScaleY(0.1)));
-            wall.Process(0.06);
-            Assert.That(wall.Visual.localScale.y, Is.EqualTo(ShieldWall.FormScaleY(0.16)).Within(1e-6f));
+            wall.Process(0.04);
+            Assert.That(wall.Visual.localScale.y, Is.EqualTo(ShieldWall.FormScaleY(0.04)));
+            wall.Process(0.03);
+            Assert.That(wall.Visual.localScale.y, Is.EqualTo(ShieldWall.FormScaleY(0.07)).Within(1e-6f));
             wall.Process(0.2);
             Assert.That(wall.Visual.localScale, Is.EqualTo(Vector3.one), "set");
         }
@@ -504,6 +511,7 @@ namespace WolfArena.Game.Tests
             audio.Calls.Clear();
             var rows = Golden.List(Golden.Obj(G["life"])[run]);
             int n = 0;
+            float dust = 0f;
             foreach (object o in rows)
             {
                 var row = Golden.Obj(o);
@@ -533,10 +541,20 @@ namespace WolfArena.Game.Tests
                 // 17-digit decimal can land an ulp or so off the double it names), hence 1e-12 and not the bits
                 Assert.That(wall.Hp, Is.EqualTo(Golden.D(row["hp"])).Within(1e-12), what + ": hp");
                 Assert.That(wall.Life, Is.EqualTo(Golden.D(row["life"])).Within(1e-12), what + ": _life");
-                Assert.That(wall.Form, Is.EqualTo(Golden.D(row["form"])).Within(1e-12), what + ": _form");
+                // (Godot's wall forms in 0.35 s, this one in FORM_TIME)
+                Assert.That(wall.Form, Is.EqualTo(Math.Min(Golden.D(row["form"]) * HIS_TIME / ShieldWall.FORM_TIME, 1.0)).Within(1e-12), what + ": _form");
                 Assert.That(wall.Flash, Is.EqualTo(Golden.D(row["flash"])).Within(1e-12), what + ": _flash");
                 // the shader's parameters (unset before the first _process: the uniforms' defaults, fade 1 and damage 0)
-                Assert.That(wall.Material.GetFloat("_Flash"), Is.EqualTo(Param(row["param_flash"], 0f)), what + ": flash");
+                // (its flash is dust, as much as the wall has still to come up: Godot's rule, with this wall's time)
+                float godots = Param(row["param_flash"], 0f);
+                if (kind == "ready")
+                    dust = godots;
+                if (kind == "process")
+                {
+                    Assert.That(godots, Is.EqualTo((float)Math.Max(Golden.D(row["flash"]), 1.0 - Golden.D(row["form"]))).Within(1e-6f), what + ": Godot's rule");
+                    dust = (float)Math.Max(Golden.D(row["flash"]), 1.0 - wall.Form);
+                }
+                Assert.That(wall.Material.GetFloat("_Flash"), Is.EqualTo(dust).Within(1e-6f), what + ": flash");
                 Assert.That(wall.Material.GetFloat("_Fade"), Is.EqualTo(Param(row["param_fade"], 1f)), what + ": fade");
                 Assert.That(wall.Material.GetFloat("_Damage"), Is.EqualTo(Param(row["param_damage"], 0f)), what + ": damage");
                 Assert.That(wall.Queued, Is.EqualTo((bool)row["queued"]), what + ": is_queued_for_deletion()");

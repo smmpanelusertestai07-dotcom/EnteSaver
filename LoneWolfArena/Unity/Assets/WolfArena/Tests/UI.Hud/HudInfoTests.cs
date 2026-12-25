@@ -4,6 +4,7 @@
 // Godot 4.7.2 makes them, checked against its own output). The HUD has no canvas: it draws on a RecordingCanvas whose
 // text is half an em wide per character.
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
@@ -72,17 +73,21 @@ namespace WolfArena.UI.Hud.Tests
         {
             var guns = new[] { "ar", "smg" };
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
-            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR WEAPON"), "_last_round: an arena without last_round");
+            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR GUN"), "_last_round: an arena without last_round");
             hud.CloseWeaponPick();
 
-            var rounds = new RoundsArena { RoundNow = 1 };          // (as the online match's: no Arena)
+            var rounds = new RoundsArena { RoundNow = 1, PhaseNow = 0 };          // (the prep, and as the online match's: no Arena)
             hud.Bind(player, rounds);
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
             Assert.That(PickHeader(), Is.EqualTo("PICK FOR ROUNDS 1-2"));
             hud.CloseWeaponPick();
             rounds.RoundNow = 3;
             hud.WatchWeaponPick(guns, 10f, "Mate");
-            Assert.That(PickHeader(), Is.EqualTo("WAITING FOR MATE TO PICK FOR ROUNDS 3-4"));
+            hud.Process(0.3f);                                     // (it fades in)
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.Panels.DrawOn(canvas);
+            Assert.That(string.Concat(canvas.Calls.FindAll(c => c.Op == "draw_string").ConvertAll(c => (string)c["text"])), Does.Contain("MATE IS PICKING")
+                .And.Contain("ROUNDS 3-4"), "the other side's strip");
             hud.CloseWeaponPick();
             rounds.RoundNow = 5;
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
@@ -90,7 +95,7 @@ namespace WolfArena.UI.Hud.Tests
             hud.CloseWeaponPick();
             rounds.PracticeNow = true;
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
-            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR WEAPON"), "the target dummy");
+            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR GUN"), "the target dummy");
         }
 
         List<string> Texts()
@@ -102,6 +107,14 @@ namespace WolfArena.UI.Hud.Tests
                 if (c.Op == "draw_string")
                     texts.Add((string)c["text"]);
             return texts;
+        }
+
+        [Test]
+        public void TheLayoutEditorsSampleNamesAGunOfTheGame()
+        {
+            hud.EditorMode = true;
+            string gun = Texts().Single(t => t.StartsWith("  (", System.StringComparison.Ordinal)).Trim(' ', '(', ')');
+            Assert.That(WolfArena.Core.Rules.Combat.Weapons.DEFS.Values.Select(w => w.Name), Has.Member(gun));
         }
 
         // ------------------------------------------------------------------ hits
@@ -317,7 +330,7 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         /// What a shot did is told by its mark (ours: Tools/ported_from/cross.txt): a hit's cream, a headshot's and a kill's
-        /// vermilion, a headshot's a little longer than a hit's and the kill's the longest; a body hit's number is cream, a
+        /// vermilion, a headshot's a little longer than a hit's and the kill's the longest; a body hit's number is marigold, a
         /// headshot's vermilion (look.txt).
         [Test]
         public void AHeadshotIsToldFromABodyHitAndFromAKill()
@@ -329,6 +342,53 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(HudHits.Life("head"), Is.EqualTo(0.34).Within(1e-9), "a headshot's");
             Assert.That(HudHits.Life("kill"), Is.EqualTo(0.5).Within(1e-9), "a kill's");
             Assert.That(HudTeamTests.Apart(HudHits.NumberColor(false), HudHits.NumberColor(true)), Is.GreaterThan(0.3), "the numbers");
+            Assert.That(HudTeamTests.Apart(HudHits.NumberColor(false), HudCross.REST), Is.GreaterThan(0.15), "a number and the crosshair under it");
+        }
+
+        /// The number of a hit in the middle of the screen is born over the crosshair and a little to its right: from its first
+        /// picture on nothing of it, its ink included, is nearer to the middle than 34 of 960, and once the marks of that hit have
+        /// their size they stand under it. It rises 43 of 960 in 1.1 s.
+        [Test]
+        public void ANumberIsBornClearOfTheCrosshairAndOfItsHitsMarks([Values(1f, 31f, 100f, 200f)] float amount, [Values(false, true)] bool head)
+        {
+            player.CameraNow = HudTeamTests.MakeCamera(new Vector3(0f, 1.6f, 0f), out RenderTexture film);
+            hud.Process(1f);                                                // (the crosshair as wide as the gun opens it)
+            Vector2 middle = hud.Size * 0.5f;
+            tick++;
+            var man = new FakeFighter { At = new Vector3(0f, 0f, 9f) };
+            player.Hit(man, amount, head, new Vector3(0f, 1.6f, 9f), false);
+            Assert.That(Vector2.Distance(Seen(hud.DamageNumbers[0].Pos), middle), Is.LessThan(0.5f));
+            Rect Box()
+            {
+                List<CanvasCall> calls = Drawn();
+                string text = HudHits.NumberText(amount);
+                int i = calls.FindLastIndex(c => c.Op == "draw_string_outline" && (string)c["text"] == text);
+                var how = (Transform2D)calls[calls.FindLastIndex(i, c => c.Op == "draw_set_transform_matrix")]["xform"];
+                int fs = (int)calls[i]["font_size"], edge = (int)calls[i]["size"];
+                // (a digit is 0.72 of its size high and at most 0.6 wide; they lean by 0.22)
+                Vector2 half = new Vector2(0.3f * text.Length * fs + 0.22f * 0.36f * fs + edge, 0.36f * fs + edge) * how.X.x;
+                return new Rect(how.Origin - half, half * 2f);
+            }
+
+            Rect born = Box();
+            var near = new Vector2(Mathf.Clamp(middle.x, born.xMin, born.xMax), Mathf.Clamp(middle.y, born.yMin, born.yMax));
+            Assert.That(Vector2.Distance(near, middle), Is.GreaterThan(34f * 0.75f), "in its first picture");
+            Assert.That(born.yMax, Is.LessThan(middle.y), "over it");
+            Assert.That(born.center.x, Is.GreaterThan(middle.x + 15f), "and to its right");
+            hud.Process((float)HudHits.POP_T);
+            Rect rest = Box();
+            Color mark = HudHits.MarkerColor(head ? "head" : "body");
+            float top = middle.y;
+            foreach (CanvasCall c in Drawn())
+                if (Wedge(c, mark))
+                    foreach (Vector2 p in (Vector2[])c["points"])
+                        top = Mathf.Min(top, p.y);
+            Assert.That(top, Is.LessThan(middle.y - 20f), "the marks of the hit are there");
+            Assert.That(rest.yMax, Is.LessThan(top), "they stand under it");
+            float from = rest.center.y;
+            hud.Process((float)HudHits.FLOAT_LIFE - 0.12f);
+            Assert.That(from - Box().center.y, Is.InRange(20f, 43f * 0.75f + 1f), "it rises");
+            HudTeamTests.Drop(player.CameraNow, film);
         }
 
         [Test]
@@ -450,6 +510,31 @@ namespace WolfArena.UI.Hud.Tests
             }
         }
 
+        /// <summary>The water takes HP many times a second: with VIBRATION's row for damage on it is felt as often as it is heard.</summary>
+        [Test]
+        public void TheWaterIsFeltAsOftenAsItIsHeard()
+        {
+            var phone = new Phone();
+            Services.Register<IPlatform>(phone);
+            try
+            {
+                hud.OnDamaged(1f, Vector3.zero, false, null);
+                Assert.AreEqual(0, phone.Buzzes, "off for a new install");
+                game.Settings["vibrate_damage"] = true;
+                hud.Process(1f);
+                for (int k = 0; k < 10; k++)
+                {
+                    hud.OnDamaged(1f, Vector3.zero, false, null);
+                    hud.Process(0.1f);
+                }
+                Assert.AreEqual(2, phone.Buzzes, "ten times in a second: felt at once, and again after 0.8 s");
+            }
+            finally
+            {
+                Services.Reset();
+            }
+        }
+
         [Test]
         public void AGunshotAlertNeedsTheSettingAndAnotherShooterInRange()
         {
@@ -472,17 +557,41 @@ namespace WolfArena.UI.Hud.Tests
             var canvas = new RecordingCanvas(new HalfEm());
             hud.Process(0.016f);
             player.HpNow = 100f;
-            hud.Process(0.2f);
-            Assert.AreEqual(200.0, HpLagDrawn(canvas), 1e-3, "held for 0.35 s after the drop");
-            hud.Process(0.2f);
-            Assert.AreEqual(200.0 - 200.0 * 0.6 * 0.2, HpLagDrawn(canvas), 1e-3, "then falls hp_max x 0.6 per second");
-            hud.Process(0.5f);
-            Assert.AreEqual(200.0 - 200.0 * 0.6 * 0.7, HpLagDrawn(canvas), 1e-3);
+            hud.Process(0.25f);
+            Assert.AreEqual(200.0, HpLagDrawn(canvas), 1e-3, "it stands a moment");
+            hud.Process(0.05f);
+            double lag = HpLagDrawn(canvas);
+            Assert.That(lag, Is.InRange(110.0, 160.0), "then it goes, a long part fast");
+            hud.Process(0.05f);
+            Assert.That(HpLagDrawn(canvas), Is.LessThan(lag - 5.0));
             hud.Process(1f);
             Assert.AreEqual(100.0, HpLagDrawn(canvas), 1e-3, "never under the HP");
         }
 
-        // The end of what was just lost, in HP: the last light red block's right end on the health line.
+        /// Under steady fire the line says what is left: a hit each 0.3 s down to 9 of 200, and no more than a tenth of the line stands
+        /// over it for longer than half a second. What is gone has not the colour of what is left, in white or in light red.
+        [Test]
+        public void TheHealthLineKeepsUpWithHitAfterHit()
+        {
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.Process(0.016f);
+            double over = 0.0;
+            for (int i = 0; i < 90; i++)
+            {
+                if (i % 9 == 0)
+                    player.HpNow = Mathf.Max(player.HpNow - 35f, 9f);
+                hud.Process(1f / 30f);
+                over = HpLagDrawn(canvas) - player.HpNow > 20.0 ? over + 1.0 / 30.0 : 0.0;
+                Assert.That(over, Is.LessThan(0.5), "after " + i + " pictures");
+            }
+            Assert.That(player.HpNow, Is.EqualTo(9f));
+            Assert.AreEqual(9.0, HpLagDrawn(canvas), 1e-3);
+            float Light(Color c) => 0.2126f * Mathf.GammaToLinearSpace(c.r) + 0.7152f * Mathf.GammaToLinearSpace(c.g) + 0.0722f * Mathf.GammaToLinearSpace(c.b) + 0.05f;
+            Assert.That(Light(HUD.HP_LOW) / Light(HUD.HP_LOST), Is.GreaterThan(2.3f), "light red over dark red");
+            Assert.That(Light(HudDraw.HP_WHITE) / Light(HUD.HP_LOST), Is.GreaterThan(4f));
+        }
+
+        // The end of what was just lost, in HP: the last dark red block's right end on the health line.
         double HpLagDrawn(RecordingCanvas canvas)
         {
             List<Rect> track = HealthLine(canvas, HUD.HP_TRACK), lost = HealthLine(canvas, HUD.HP_LOST);
@@ -520,7 +629,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(HealthLine(canvas, HudDraw.HP_WHITE).Count, Is.EqualTo(10), "all full");
             Assert.That(HealthLine(canvas, HUD.HP_LOST), Is.Empty, "nothing was lost");
 
-            // a hit of 57: seven blocks and a part of the eighth are left, what is gone stands in light red for a moment
+            // a hit of 57: seven blocks and a part of the eighth are left, what is gone stands in dark red for a moment
             player.HpNow = 143f;
             hud.Process(0.1f);
             List<Rect> left = HealthLine(canvas, HudDraw.HP_WHITE), lost = HealthLine(canvas, HUD.HP_LOST);
@@ -545,6 +654,79 @@ namespace WolfArena.UI.Hud.Tests
             HUD.HpBlocks(canvas, new Rect(10f, 0f, 250f, 9f), 2.5, 50.0, 0.0, 50.0, Color.white);
             Assert.That(canvas.Calls.ConvertAll(c => (Rect)c["rect"]), Is.EqualTo(new[]
                 { new Rect(10f, 0f, 97.5f, 9f), new Rect(110f, 0f, 97.5f, 9f), new Rect(210f, 0f, 50f, 9f) }));
+        }
+
+        // ------------------------------------------------------------------ the flood's plate under the score
+
+        /// The plate comes down to its place, stands, and fades when its words are over; water to come has the flood's own sign, the red
+        /// triangle is for who stands in it.
+        [Test]
+        public void TheFloodsPlateComesDownStandsAndFades()
+        {
+            CanvasCall Said(List<CanvasCall> calls, string text) => calls.Find(c => c.Op == "draw_string" && (string)c["text"] == text);
+            bool Triangle(List<CanvasCall> calls) => calls.Exists(c => c.Op == "draw_string" && (string)c["text"] == "!");
+            hud.Process(0.5f);
+            arena.ZoneWarningNow = "WATER RISING";
+            hud.Process(0.02f);
+            CanvasCall first = Said(Drawn(), "WATER RISING");
+            hud.Process(0.2f);
+            List<CanvasCall> all = Drawn();
+            CanvasCall there = Said(all, "WATER RISING");
+            float down = ((Vector2)there["pos"]).y - ((Vector2)first["pos"]).y;
+            Assert.That(down, Is.InRange(7f, 720f * 12f / 960f + 0.01f), "from 12 of 960 above its place");
+            Assert.That(((Color)there["modulate"]), Is.EqualTo(UiKit.TEXT), "cream");
+            CanvasCall sign = all.Find(c => Shows(c, "v_zone") && Same((Color)c["modulate"], UiKit.ACCENT_LINE));
+            Assert.That(sign, Is.Not.Null, "the flood's own sign");
+            Assert.That(((Rect)sign["rect"]).xMax, Is.LessThan(((Vector2)there["pos"]).x), "before the words");
+            Assert.That(Triangle(all), Is.False);
+            Assert.That(hud.PlatesFoot, Is.EqualTo(720.0 * (0.105 + 0.05)).Within(0.1));
+            hud.Process(1f);
+            Assert.That(((Vector2)Said(Drawn(), "WATER RISING")["pos"]).y, Is.EqualTo(((Vector2)there["pos"]).y), "it stands still");
+            arena.ZoneWarningNow = "";
+            hud.Process(0.1f);
+            Assert.That(((Color)Said(Drawn(), "WATER RISING")["modulate"]).a, Is.InRange(0.3f, 0.7f), "it fades");
+            hud.Process(0.11f);
+            Assert.That(Said(Drawn(), "WATER RISING"), Is.Null);
+            Assert.That(hud.PlatesFoot, Is.EqualTo(0.0));
+            arena.ZoneRadiusNow = 30f;
+            arena.InZoneNow = false;
+            hud.Process(0.3f);
+            all = Drawn();
+            Assert.That(Said(all, "GET OUT OF THE WATER!"), Is.Not.Null);
+            Assert.That(Triangle(all), Is.True);
+        }
+
+        /// The big map's words on the same plate: a place's name alone, a call of the flood in two lines, marigold for his own place; the
+        /// kill's badge and the last man's plate stand under it.
+        [Test]
+        public void ThePlacesAndTheFloodsCallsStandOnThePlateToo()
+        {
+            CanvasCall Said(List<CanvasCall> calls, string text) => calls.Find(c => c.Op == "draw_string" && (string)c["text"] == text);
+            arena.ZoneRadiusNow = 300f;
+            hud.ShowPlace("Ferry Ghat", 2.2f);
+            hud.Process(0.3f);
+            List<CanvasCall> all = Drawn();
+            Assert.That((int)Said(all, "FERRY GHAT")["font_size"], Is.EqualTo((int)(30.0 / 960.0 * 720.0)));
+            Assert.That((Color)Said(all, "FERRY GHAT")["modulate"], Is.EqualTo(UiKit.TEXT));
+            double one = hud.PlatesFoot;
+            hud.ShowFlood("FERRY GHAT", "FLOODS IN 45 S", false, 3.4f);
+            hud.Process(0.3f);
+            all = Drawn();
+            Assert.That(Same((Color)Said(all, "FLOODS IN 45 S")["modulate"], UiKit.ACCENT_LINE), Is.True);
+            Assert.That((int)Said(all, "FLOODS IN 45 S")["font_size"], Is.EqualTo((int)(26.0 / 960.0 * 720.0)));
+            Assert.That(hud.PlatesFoot, Is.GreaterThan(one + 15.0), "two lines");
+            hud.ShowFlood("FERRY GHAT", "FLOODS IN 45 S: LEAVE NOW", true, 3.4f);
+            hud.KillBanner("Rex", true);
+            hud.Process(0.4f);
+            all = Drawn();
+            Assert.That(Same((Color)Said(all, "FLOODS IN 45 S: LEAVE NOW")["modulate"], UiKit.GOLD), Is.True);
+            CanvasCall badge = all.Find(c => Shows(c, "badge_elim"));
+            Assert.That(((Rect)badge["rect"]).yMin, Is.GreaterThanOrEqualTo((float)hud.PlatesFoot - 1f), "the badge under it");
+            hud.Process(3f);
+            Assert.That(Said(Drawn(), "FERRY GHAT"), Is.Null, "its seconds are over");
+            arena.PhaseNow = 0;
+            hud.ShowPlace("FERRY GHAT", 2.2f);
+            Assert.That(hud.Place.T, Is.EqualTo(0.0), "the prep says nothing over itself");
         }
 
         // ------------------------------------------------------------------ the bottom row reads on a pale floor
@@ -638,10 +820,63 @@ namespace WolfArena.UI.Hud.Tests
             player.ReserveNow = 180;
             List<CanvasCall> calls = Drawn();
             CanvasCall mag = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == "27");
-            CanvasCall rest = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == "/180");
+            CanvasCall rest = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == "180");
             Assert.That(new[] { mag["font"], rest["font"] }, Is.EqualTo(new object[] { "number", "number" }));
-            Assert.That(calls.FindAll(c => c.Op == "draw_string" && (string)c["font"] == "light").Count, Is.EqualTo(1), "the clock alone is in the light cut");
+            Assert.That(calls.FindAll(c => c.Op == "draw_string" && (string)c["font"] == "light").Count, Is.EqualTo(0), "no number is in the light cut");
+            Assert.That(((Vector2)rest["pos"]).x, Is.EqualTo(((Vector2)mag["pos"]).x), "the bag's under the gun's own");
+            Assert.That(((Vector2)rest["pos"]).y, Is.GreaterThan(((Vector2)mag["pos"]).y + 15f));
+            Assert.That(Same((Color)rest["modulate"], UiKit.AMBER), "in old cream");
         }
+
+        /// The panel of the gun in hand: a tick for each round, a word only while there is something to say, and nothing on it that
+        /// repeats what the hand knows; the fists are the fist alone. The numbers stay at the left, where the eye comes from.
+        [Test]
+        public void TheGunsPanelCountsItsRoundsInTicksAndSpeaksOnlyWhenItMust()
+        {
+            var vs = new GVec2(hud.Size.x, hud.Size.y);
+            GRect2 m = HudLayout.WeaponMain((GDict)hud.Layout["weapons"], vs);
+            Rect main = new Rect(m.position.x, m.position.y, m.size.x, m.size.y);
+            float u = hud.Size.y / 960f;
+            List<CanvasCall> Ticks(List<CanvasCall> calls) => calls.FindAll(c => c.Op == "draw_rect" && (bool)c["filled"] && main.Contains(((Rect)c["rect"]).center)
+                && Mathf.Abs(((Rect)c["rect"]).height - 7f * u) < 0.01f && (Same((Color)c["color"], UiKit.TEXT) || Same((Color)c["color"], UiKit.GOLD)));
+            bool Says(List<CanvasCall> calls, string word) => calls.Exists(c => c.Op == "draw_string" && string.Equals((string)c["text"], word, System.StringComparison.OrdinalIgnoreCase));
+            List<CanvasCall> now = Drawn(), ticks = Ticks(now);
+            Assert.That(ticks.Count, Is.EqualTo(30), "30 of 30");
+            Assert.That(ticks.TrueForAll(c => Same((Color)c["color"], UiKit.TEXT)), "cream");
+            for (int i = 1; i < ticks.Count; i++)
+                Assert.That(((Rect)ticks[i]["rect"]).x - ((Rect)ticks[i - 1]["rect"]).xMax, Is.EqualTo(2f * u).Within(0.02f), "2 of 960 apart");
+            Assert.That(((Rect)ticks[29]["rect"]).xMax, Is.LessThanOrEqualTo(main.xMax - 5f).And.GreaterThan(main.xMax - 0.1f * main.width), "a full magazine fills the row");
+            foreach (string word in new[] { "Reload", "Reloading", "Empty", "/120" })
+                Assert.That(Says(now, word), Is.False, word + " says nothing new");
+            Assert.That(now.Exists(c => c.Op == "draw_polyline" && main.Contains(((Vector2[])c["points"])[0])), Is.False, "no sign for endless rounds");
+            CanvasCall plate = now.Find(c => c.Op == "draw_colored_polygon" && ((Vector2[])c["points"]).Length == 5 && main.Contains(((Vector2[])c["points"])[0] + Vector2.one));
+            Assert.That(Close(((Vector2[])plate["points"])[3], new Vector2(main.x + 12f * u, main.yMax)), "its lower left corner is cut");
+
+            player.AmmoNow = 5;
+            ticks = Ticks(now = Drawn());
+            Assert.That(ticks.Count, Is.EqualTo(5));
+            Assert.That(ticks.TrueForAll(c => Same((Color)c["color"], UiKit.GOLD)), "marigold in the last quarter");
+            player.AmmoNow = 0;
+            now = Drawn();
+            Assert.That(Ticks(now), Is.Empty);
+            Assert.That(Says(now, "EMPTY"), Is.True);
+            player.ReloadingNow = true;
+            player.ReloadNow = 0.5f;
+            now = Drawn();
+            Assert.That((Says(now, "RELOADING"), Says(now, "EMPTY")), Is.EqualTo((true, false)));
+            Assert.That(Ticks(now).Count, Is.EqualTo(15), "half of it is in");
+            player.ReloadingNow = false;
+            player.AmmoNow = 30;
+
+            player.CurrentNow = 1;                               // the fists
+            now = Drawn();
+            CanvasCall fist = now.Find(c => Shows(c, "v_fist") && main.Contains(((Rect)c["rect"]).center));
+            Assert.That(Close(((Rect)fist["rect"]).center, main.center), "in the middle of the panel");
+            Assert.That(Ticks(now), Is.Empty);
+            Assert.That(now.Exists(c => c.Op == "draw_polyline" && main.Contains(((Vector2[])c["points"])[0])), Is.False);
+        }
+
+        static bool Close(Vector2 a, Vector2 b) => (a - b).magnitude < 0.05f;
 
         // ------------------------------------------------------------------ the stick
 
@@ -755,7 +990,8 @@ namespace WolfArena.UI.Hud.Tests
             Assert.AreEqual("  (AR)", k.Parts[3].Text);
             hud.Process(0.6f);
             List<string> texts = Texts();
-            CollectionAssert.IsSubsetOf(new[] { "WOLF  ", "Headshot  ", "BOT REX", "  (AR)" }, texts);
+            CollectionAssert.IsSubsetOf(new[] { "WOLF", "BOT REX" }, texts, "drawn as two names with the gun's picture (HudFeedTests)");
+            CollectionAssert.DoesNotContain(texts, "Headshot  ");
             hud.AddTeamFeed("A", true, "B", false, "AR", "weapon_ar", false, false, "REVIVED");
             Assert.AreEqual(3, hud.KillFeed[0].Parts.Length, "REVIVED names no gun");
             Assert.AreEqual(HUD.BLUE_TEXT, hud.KillFeed[0].Parts[0].Color);
@@ -768,8 +1004,8 @@ namespace WolfArena.UI.Hud.Tests
         [Test]
         public void TheVerbOfALineStandsOutAndMyOwnLinesHaveATealBar()
         {
-            hud.AddKillFeed("WOLF", "BOT REX", "AR", "weapon_ar", false, true);
-            hud.AddKillFeed("BOT REX", "WOLF", "AR", "weapon_ar", false, false);
+            hud.AddKillFeed("WOLF", "BOT REX", "AR", "", false, true);           // (a line in words: nothing to show for a gun)
+            hud.AddKillFeed("BOT REX", "WOLF", "AR", "", false, false);
             hud.Process(0.6f);
             List<CanvasCall> calls = Drawn();
             Assert.That(HudDraw.FEED_ELIM, Is.EqualTo(UiKit.GOLD));
@@ -872,9 +1108,9 @@ namespace WolfArena.UI.Hud.Tests
             double u = HudLayout.Unit(new GVec2(w, h));
             Rect strip = HUD.ScoreStrip(new Vector2(w, h), u);
             Assert.That(strip.center.x, Is.EqualTo(w * 0.5f).Within(0.01), "in the middle");
-            Assert.That(strip.x / w, Is.InRange(0.39f, 0.41f));
-            Assert.That(strip.xMax / w, Is.InRange(0.59f, 0.61f));
-            Assert.That(strip.y / u, Is.EqualTo(0.01).Within(1e-4));
+            Assert.That(strip.x / w, Is.InRange(0.37f, 0.39f), "clear of the chat, which begins right of it");
+            Assert.That(strip.xMax / w, Is.InRange(0.61f, 0.63f));
+            Assert.That(strip.y / u, Is.EqualTo(0.004).Within(1e-4));
             Assert.That(strip.yMax / u, Is.EqualTo(0.07).Within(1e-4));
             Assert.That(hud.ScoreRect().Contains(strip.min) && hud.ScoreRect().Contains(strip.max - Vector2.one * 0.01f), "a tap on it opens the scoreboard");
             var plates = new List<Vector2[]>();
@@ -1038,6 +1274,29 @@ namespace WolfArena.UI.Hud.Tests
             }
         }
 
+        /// The badge drops onto its place in 0.18 s, gives once and stands still from 0.26 s on: 130, a headshot's 140 of 960.
+        [Test]
+        public void TheBadgeDropsOntoItsPlaceAndStandsStill([Values(false, true)] bool head)
+        {
+            float Wide()
+            {
+                Texture badge = HudDraw.Tex("badge_elim");
+                return ((Rect)Drawn().Find(c => c.Op == "draw_texture_rect" && ReferenceEquals(c["texture"], badge))["rect"]).width;
+            }
+
+            float rest = (head ? 140f : 130f) * 0.75f;
+            hud.KillBanner("Bot Ghost", head);
+            hud.Process(0.09f);
+            Assert.That(Wide(), Is.EqualTo(rest * 1.175f).Within(0.5f));
+            hud.Process(0.21f);
+            Assert.That(Wide(), Is.EqualTo(rest).Within(0.01f));
+            Assert.That(hud.Badge.Life, Is.EqualTo(HUD.KILL_BANNER_TIME), "alone against one it stands longer");
+        }
+
+        /// One of a hit's wedges at the crosshair, in `mark`.
+        bool Wedge(CanvasCall c, Color mark) => c.Op == "draw_colored_polygon" && ((Vector2[])c["points"]).Length == 3 && Same((Color)c["color"], mark)
+            && Vector2.Distance(((Vector2[])c["points"])[0], hud.Size * 0.5f) < 90f;
+
         /// The red X's two lines (KILL_RED, over their dark ones).
         List<CanvasCall> KillX() => Drawn().FindAll(c => c.Op == "draw_line" && Same((Color)c["color"], HudDraw.KILL_RED));
 
@@ -1071,6 +1330,37 @@ namespace WolfArena.UI.Hud.Tests
                 Object.DestroyImmediate(eye);
                 Object.DestroyImmediate(glass);
             }
+        }
+
+        /// The X on a fallen man is no wider than his shoulders, but never under 20 of 960 each way, so that it is seen far off. It
+        /// is whole for a quarter of a second, goes in a fifth and brings no mark back at the crosshair behind it.
+        [Test]
+        public void TheRedXIsAsWideAsTheManItStandsOn([Values(2f, 5f, 15f, 40f)] float metres)
+        {
+            player.CameraNow = HudTeamTests.MakeCamera(new Vector3(0f, HudFighters.CHEST_Y, 0f), out RenderTexture film);
+            var man = new FakeFighter { At = new Vector3(0f, 0f, metres) };
+            tick++;
+            player.Hit(man, 80f, false, HudFighters.Chest(man), true);
+            List<CanvasCall> x = KillX();
+            Assert.That(x.Count, Is.EqualTo(2));
+            float shoulders = Seen(HudFighters.Chest(man) + new Vector3(0.25f, 0f, 0f)).x - Seen(HudFighters.Chest(man) - new Vector3(0.25f, 0f, 0f)).x;
+            foreach (CanvasCall line in x)
+            {
+                Vector2 from = (Vector2)line["from"], to = (Vector2)line["to"];
+                float half = Vector2.Distance(from, to) * 0.5f;
+                Assert.That(half, Is.InRange(0.020f * 720f - 0.01f, 0.040f * 720f + 0.01f));
+                Assert.That(Mathf.Abs(to.x - from.x) <= shoulders || half < 0.020f * 720f + 0.01f, Is.True, half + " on shoulders of " + shoulders);
+                Assert.That((float)line["width"], Is.GreaterThanOrEqualTo(2.99f), "4 of 960");
+            }
+            hud.Process(0.24f);
+            Assert.That(((Color)KillX()[0]["color"]).a, Is.EqualTo(1f).Within(1e-3f), "whole");
+            hud.Process(0.11f);
+            Assert.That(((Color)KillX()[0]["color"]).a, Is.InRange(0.4f, 0.6f), "going");
+            hud.Process(0.11f);
+            Assert.That(KillX(), Is.Empty);
+            Assert.That(hud.HitKind(), Is.EqualTo("kill"), "(its marks would still be there)");
+            Assert.That(Drawn().Exists(c => Wedge(c, HudCross.HOT)), Is.False);
+            HudTeamTests.Drop(player.CameraNow, film);
         }
 
         /// Two men may have one name, and mine: the X stands on the one who fell.
@@ -1111,7 +1401,7 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         [Test]
-        public void TheClockTurnsRedInTheLastTenSecondsAndThePrep()
+        public void TheClockIsRedInTheLastTenSecondsOfAStageAndTheLastFiveBeforeARound()
         {
             Color Clock(string text)
             {
@@ -1129,6 +1419,8 @@ namespace WolfArena.UI.Hud.Tests
             arena.PhaseNow = 0;
             arena.PrepLeftNow = 4f;
             Assert.That(Clock("00:04"), Is.EqualTo(UiKit.BAD));
+            arena.PrepLeftNow = 9f;
+            Assert.That(Clock("00:09"), Is.EqualTo(UiKit.TEXT), "the gun is still being picked");
             arena.PrepLeftNow = 0f;
             Assert.That(Clock("00:00"), Is.EqualTo(UiKit.TEXT), "an online match waits for its players: nothing counts down yet");
         }
@@ -1143,7 +1435,7 @@ namespace WolfArena.UI.Hud.Tests
             int size = 0;
             foreach (CanvasCall c in Drawn())
             {
-                if (c.Op == "draw_colored_polygon" && c["points"] is Vector2[] p && p.Length == 5 && strip.Contains(BoxOf(p).center))
+                if (c.Op == "draw_colored_polygon" && c["points"] is Vector2[] p && p.Length == 5 && BoxOf(p).width > strip.width * 0.9f && strip.Contains(BoxOf(p).center))
                     plate = (Color)c["color"];
                 if (c.Op == "draw_string" && (string)c["text"] == text)
                     (clock, size) = ((Color)c["modulate"], (int)c["font_size"]);
@@ -1169,7 +1461,7 @@ namespace WolfArena.UI.Hud.Tests
             Rect ours = Line(HudDraw.BLUE), theirs = Line(HudDraw.ORANGE);
             Assert.That(ours.width, Is.GreaterThan(90f));
             Assert.That(theirs.width, Is.EqualTo(ours.width).Within(0.01));
-            Assert.That(ours.xMax, Is.LessThan(theirs.xMin));
+            Assert.That(theirs.xMin - ours.xMax, Is.GreaterThan(0.5f * 13f * "FLOOD RISING".Length), "the word under the clock stands free between them");
             player.HpNow = 100f;
             arena.BotNow = new FakeFighter { HpNow = 50f };
             Rect half = Line(HudDraw.BLUE), quarter = Line(HudDraw.ORANGE);
@@ -1182,17 +1474,119 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         [Test]
-        public void TheStripHoldsNoWordsAndNoNumbersButTheClock()
+        public void TheStripHoldsTheClockWhatItCountsAndEachSidesNumber()
         {
             arena.ScorePlayerNow = 2;
             arena.ScoreBotNow = 1;
             arena.StageLeftNow = 65f;
             Rect strip = HUD.ScoreStrip(hud.Size, 720.0);
-            var texts = new List<string>();
+            List<string> OnIt()
+            {
+                var texts = new List<string>();
+                foreach (CanvasCall c in Drawn())
+                    if (c.Op == "draw_string" && strip.Contains((Vector2)c["pos"]))
+                        texts.Add((string)c["text"]);
+                return texts;
+            }
+
+            CollectionAssert.AreEqual(new[] { "01:05", "RUN IN", "2", "1" }, OnIt());
+            arena.StageNow = 2;
+            arena.ZoneStateNow = "shrinking";
+            CollectionAssert.AreEqual(new[] { "01:05", "FLOOD RISING", "2", "1" }, OnIt());
+            arena.PhaseNow = 3;
+            hud.ShowBreak("ROUND WON", 3, 1, 1, 5, "NORTH");
+            Assert.That(OnIt(), Has.Member("FIRST TO 5").And.Member("3"));
+            arena.PhaseNow = 0;
+            arena.PrepLeftNow = 4f;
+            hud.Process(1f / 60f);
+            Assert.That(OnIt(), Has.Member("PREPARE"));
+            arena.PracticeNow = true;
+            Assert.That(OnIt().Count, Is.EqualTo(1), "the target dummy: the clock alone");
+        }
+
+        /// The numbers stand on tabs in the sides' colours beside the clock, and read there; the word under the clock fits its place.
+        [TestCase(1280f)]
+        [TestCase(1600f)]
+        public void EachSidesNumberStandsOnItsTabBesideTheClock(float w)
+        {
+            hud.Size = new Vector2(w, 720f);
+            arena.ScorePlayerNow = 3;
+            arena.ScoreBotNow = 2;
+            arena.StageLeftNow = 65f;
+            arena.StageNow = 2;
+            arena.ZoneStateNow = "shrinking";
+            Rect strip = HUD.ScoreStrip(hud.Size, 720.0);
+            var tabs = new List<(Rect box, Color col)>();
+            float word = 0f;
+            var numbers = new Dictionary<string, Vector2>();
             foreach (CanvasCall c in Drawn())
+            {
+                if (c.Op == "draw_colored_polygon" && c["points"] is Vector2[] p && p.Length == 5 && strip.Contains(BoxOf(p).center) && BoxOf(p).width < 60f)
+                    tabs.Add((BoxOf(p), (Color)c["color"]));
                 if (c.Op == "draw_string" && strip.Contains((Vector2)c["pos"]))
-                    texts.Add((string)c["text"]);
-            CollectionAssert.AreEqual(new[] { "01:05" }, texts);
+                {
+                    numbers[(string)c["text"]] = (Vector2)c["pos"];
+                    if ((string)c["text"] == "FLOOD RISING")
+                        word = 0.5f * (int)c["font_size"] * 12f;
+                }
+            }
+            Assert.That(tabs.Count, Is.EqualTo(2));
+            Assert.That(tabs[0].box.xMax, Is.LessThan(w * 0.5f - 40f), "left of the clock");
+            Assert.That(tabs[1].box.xMin, Is.GreaterThan(w * 0.5f + 40f), "right of it");
+            Assert.That(tabs[0].col.b, Is.GreaterThan(tabs[0].col.r), "ours is blue");
+            Assert.That(tabs[1].col.r, Is.GreaterThan(tabs[1].col.b), "theirs is orange");
+            Assert.That(numbers["3"].x, Is.InRange(tabs[0].box.xMin, tabs[0].box.xMax));
+            Assert.That(numbers["2"].x, Is.InRange(tabs[1].box.xMin, tabs[1].box.xMax));
+            foreach ((Rect _, Color col) in tabs)
+                Assert.That(HudTeamTests.Contrast(UiKit.TEXT, col), Is.GreaterThan(3.0), "a large number reads on " + col);
+            Assert.That(word, Is.InRange(40f, tabs[1].box.xMin - tabs[0].box.xMax), "the word fits between them");
+        }
+
+        /// A match point says whose it is: on the next round's band and again while the round is prepared.
+        [TestCase(4, 2, "MATCH POINT: YOU")]
+        [TestCase(1, 4, "MATCH POINT: BOT REX")]
+        public void AMatchPointSaysWhoseItIs(int mine, int theirs, string words)
+        {
+            Color Said()
+            {
+                foreach (CanvasCall c in Drawn())
+                    if (c.Op == "draw_string" && (string)c["text"] == words)
+                    {
+                        Assert.That(0.5f * (int)c["font_size"] * words.Length, Is.LessThanOrEqualTo(391f), "it fits its place");
+                        return (Color)c["modulate"];
+                    }
+                return Color.clear;
+            }
+
+            arena.BotNow = new FakeFighter { Name = "Bot Rex" };
+            arena.PhaseNow = 3;
+            arena.ScorePlayerNow = mine;
+            arena.ScoreBotNow = theirs;
+            hud.ShowBreak("VICTORY", mine, theirs, 1, 7, "NORTH", "MATCH POINT!");
+            hud.Process((float)RoundRules.BREAK_BAND_AT + 0.4f);
+            Assert.That(Texts(), Has.No.Member("MATCH POINT!"));
+            Color col = Said();
+            Assert.That(mine > theirs ? col.b > col.r : col.r > col.b, "in its side's colour: " + col);
+            arena.PhaseNow = 0;
+            arena.PrepLeftNow = 3f;
+            hud.Process(1f / 60f);
+            Assert.That(Said().a, Is.GreaterThan(0.9f), "on the prep's plate too");
+        }
+
+        [Test]
+        public void TheLastRoundIsCalledThatOnThePrepToo()
+        {
+            arena.PhaseNow = 3;
+            arena.ScorePlayerNow = arena.ScoreBotNow = 4;
+            hud.ShowBreak("DEFEAT", 4, 4, -1, 9, "NORTH", "FINAL ROUND");
+            arena.PhaseNow = 0;
+            arena.RoundNow = 9;
+            arena.PrepLeftNow = 3f;
+            hud.Process(1f / 60f);
+            Assert.That(Texts(), Has.Member("FINAL ROUND"));
+            arena.RoundNow = 1;                         // (another match)
+            arena.ScorePlayerNow = arena.ScoreBotNow = 0;
+            Assert.That(Texts(), Has.No.Member("FINAL ROUND"));
         }
 
         [Test]
@@ -1212,7 +1606,10 @@ namespace WolfArena.UI.Hud.Tests
             arena.PhaseNow = 2;
             arena.EliminatedByNow = new GDict { ["cause"] = "gun", ["name"] = "bot rex", ["gun"] = "AR", ["gun_id"] = "ar", ["damage"] = 180L };
             List<string> texts = Texts();
-            CollectionAssert.IsSubsetOf(new[] { "ELIMINATED BY ", "BOT REX", "AR", "DMG ", "180" }, texts);
+            CollectionAssert.IsSubsetOf(new[] { "TAKEN DOWN BY ", "BOT REX", "AR", "DAMAGE TAKEN ", "180" }, texts);
+            CollectionAssert.DoesNotContain(texts, "HIS HP LEFT ", "online nobody told this phone");
+            arena.EliminatedByNow["hp"] = 34L;
+            CollectionAssert.IsSubsetOf(new[] { "TAKEN DOWN BY ", "BOT REX", "HIS HP LEFT ", "34" }, Texts());
             CollectionAssert.DoesNotContain(texts, "HP 200/200", "no HP block out of the round");
         }
 
@@ -1292,6 +1689,68 @@ namespace WolfArena.UI.Hud.Tests
                 Assert.AreEqual(want[i], px[i], "pixel " + i);
         }
 
+        /// Round the scope's tube the picture is darkened, not covered: a man who comes from the side is seen. Its middle is a marigold
+        /// bead, with an enemy in it a vermilion diamond.
+        [Test]
+        public void ThePictureGoesOnOutsideTheScope()
+        {
+            player.ScopedNow = true;
+            List<CanvasCall> calls = Drawn();
+            List<CanvasCall> shade = calls.FindAll(c => c.Op == "draw_polygon" && ((IReadOnlyList<Vector2>)c["points"]).Count == 4
+                && ((IReadOnlyList<Color>)c["colors"]).Count == 4 && Mathf.Abs(((IReadOnlyList<Color>)c["colors"])[0].a - 0.55f) < 1e-3f);
+            Assert.That(shade.Count, Is.EqualTo(48));
+            Assert.That(((IReadOnlyList<Color>)shade[0]["colors"]).Max(x => x.a), Is.EqualTo(0.80f).Within(1e-3f));
+            Vector2 mid = hud.Size * 0.5f;
+            foreach (CanvasCall c in shade)
+                foreach (Vector2 p in (IReadOnlyList<Vector2>)c["points"])
+                    Assert.That(Vector2.Distance(p, mid), Is.GreaterThan(0.42f * 720f), "the lens itself is clear");
+            bool Bead(Color col) => Drawn().Exists(c => c.Op == "draw_colored_polygon" && Same((Color)c["color"], col)
+                && ((IReadOnlyList<Vector2>)c["points"]).All(p => Vector2.Distance(p, mid) < 12f));
+            Assert.That(Bead(UiKit.GOLD), Is.True);
+            player.OnTargetNow = true;
+            Assert.That(Bead(HudCross.HOT), Is.True);
+            Assert.That(Bead(UiKit.GOLD), Is.False);
+        }
+
+        /// GROZA and SKS are aimed through a sight of metal: its picture stands in the middle with the first frame, a little small, whole a
+        /// tenth of a second later and then at rest, with a marigold nail in it and an enemy's diamond; the 1x guns keep their light ring.
+        [TestCase("groza", true)]
+        [TestCase("sks", true)]
+        [TestCase("ar", false)]
+        public void AGunWithA2xSightIsAimedThroughIt(string gun, bool has)
+        {
+            player.Kit[player.CurrentNow] = gun;
+            player.ScopeNow = "reddot";
+            Vector2 mid = hud.Size * 0.5f;
+            Rect? Picture()
+            {
+                CanvasCall c = Drawn().Find(x => x.Op == "draw_texture_rect" && (x["texture"] as Texture2D)?.name == "sight_2x");
+                return c == null ? (Rect?)null : (Rect)c["rect"];
+            }
+            Assert.That(Picture(), Is.Null, "from the hip");
+            player.AdsNow = true;
+            Rect? first = Picture();
+            Assert.That(first.HasValue, Is.EqualTo(has));
+            bool Ring() => Drawn().Exists(c => c.Op == "draw_arc" && Vector2.Distance((Vector2)c["center"], mid) < 1f
+                && Mathf.Abs((float)System.Convert.ToDouble(c["radius"]) - 0.11f * 720f) < 1f);
+            Assert.That(Ring(), Is.EqualTo(!has), "the 1x guns' light ring");
+            if (!has)
+                return;
+            Assert.That(first.Value.height, Is.EqualTo(0.92f * 2f * 290f / 960f * 720f).Within(0.5f));
+            Assert.That(Vector2.Distance(first.Value.center, mid), Is.LessThan(0.01f));
+            for (int i = 0; i < 8; i++)
+                hud.Process(1f / 60f);
+            Assert.That(Picture().Value.height, Is.EqualTo(2f * 290f / 960f * 720f).Within(0.01f));
+            bool Shows(Color col) => Drawn().Exists(c => c.Op == "draw_colored_polygon" && Same((Color)c["color"], col)
+                && ((IReadOnlyList<Vector2>)c["points"]).Any(p => Vector2.Distance(p, mid) < 8f));
+            Assert.That(Shows(UiKit.GOLD), Is.True, "the nail's point in the middle");
+            Assert.That(Shows(HudCross.HOT), Is.False);
+            player.OnTargetNow = true;
+            Assert.That(Shows(HudCross.HOT) && Shows(UiKit.GOLD), Is.True);
+            player.AliveNow = false;
+            Assert.That(Picture(), Is.Null, "who is down looks through nothing");
+        }
+
         [Test]
         public void TheScopesLensIsGodotsGradientTexture()
         {
@@ -1336,7 +1795,7 @@ namespace WolfArena.UI.Hud.Tests
                 "turned at the spawn: both short walls are on the minimap");
             var big = new Rect(-100f, -100f, 200f, 200f);
             Assert.Less(Vector2.Distance(HudMinimap.ViewCenter(spawn, big, 28.0), spawn), 0.01f, "on a big map the view follows the player");
-            Assert.AreEqual(HudMinimap.VIEW_M, HudMinimap.ViewM(big), "a map too big to show whole keeps the 28 m window");
+            Assert.AreEqual(HudMinimap.VIEW_M, HudMinimap.ViewM(big), "a map too big to show whole has the 120 m window");
             Assert.Less(Vector2.Distance(shown.center, mr.center), 0.01f, "the map sits in the middle of the view");
         }
 

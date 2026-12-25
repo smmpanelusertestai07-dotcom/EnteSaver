@@ -185,7 +185,7 @@ namespace WolfArena.UI.Tests
             GDict gates = (GDict)Value(LOBBY, "GATE_REASONS");
             Assert.That(LobbyRules.GATE_REASONS.Keys, Is.EquivalentTo(gates.Keys()), "LobbyRules.GATE_REASONS' routes");
             foreach (string route in gates.Keys())
-                Assert.That(LobbyRules.GATE_REASONS[route], Is.EqualTo((string)gates.Get(route)), "LobbyRules.GATE_REASONS[" + route + "]");
+                Assert.That(LobbyRules.GATE_REASONS[route], Is.EqualTo(OurLook.Words((string)gates.Get(route))), "LobbyRules.GATE_REASONS[" + route + "]");
         }
 
         // ------------------------------------------------------------------ lobby_dialogs.gd
@@ -210,8 +210,9 @@ namespace WolfArena.UI.Tests
                 .Select(w => ((string)w[0], (string)w[1], (string)w[2])).ToList();
             Assert.That(LobbyRules.ModeWays(true).ToList(), Is.EqualTo(godot), "LobbyRules.ModeWays(true) is " + DIALOGS + " MODE_WAYS");
             var shown = LobbyRules.LAN_SHOWN ? godot : godot.Where(w => w.Item1 != "local").ToList();
-            Assert.That(LobbyRules.MODE_WAYS.Skip(1).ToList(), Is.EqualTo(shown), "LobbyRules.MODE_WAYS: Godot's, PLAY WITHOUT INTERNET only while LAN_SHOWN");
+            Assert.That(LobbyRules.MODE_WAYS.Skip(2).ToList(), Is.EqualTo(shown), "LobbyRules.MODE_WAYS: Godot's, PLAY WITHOUT INTERNET only while LAN_SHOWN");
             Assert.That(LobbyRules.MODE_WAYS[0], Is.EqualTo(LobbyRules.BAY_WAY), "and before them the big map, which only this game has");
+            Assert.That(LobbyRules.MODE_WAYS[1], Is.EqualTo(LobbyRules.COUNTER_WAY), "and GUN COUNTER, which only this game has");
         }
 
         // ------------------------------------------------------------------ lobby_coins.gd
