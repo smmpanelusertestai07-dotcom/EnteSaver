@@ -154,7 +154,7 @@ namespace WolfArena.App.Tests
                         you.SelectWeapon(slot);
             for (int i = 0; i < Match.ListCount; i++)
             {
-                BayThing t = Match.Listed(i);
+                BayItem t = Match.Listed(i);
                 int a = BayLoot.GunWorth(m.GunA), b = BayLoot.GunWorth(m.GunB);
                 if (!t.There || t.Ammo + t.Reserve <= 0 || (a > 0 && b > 0 && BayLoot.GunWorth(t.Gun) <= System.Math.Min(a, b)) || t.Gun == m.GunA || t.Gun == m.GunB)
                     continue;

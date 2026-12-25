@@ -1,12 +1,15 @@
 // The shortest way between two points of MONSOON BAY's net of ways (BayMap.Ways), engine-free: A* with the water in it. A way
 // through deep water costs much more, a point on a bank or bridge that is gone is closed. Its lists are made once.
 using System;
+using System.Collections.Generic;
+using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Core.Rules.Bay
 {
     public sealed class BayWays
     {
         const float CELL = 10f;
+        const float HOP_M = 12f;                                  // no two parts of a place are joined from farther away
         const int ALONE = 8;                                      // fewer points than this hang together: no land, one leaves it
         readonly BayMap map;
         readonly GVec3[] at;
@@ -23,7 +26,8 @@ namespace WolfArena.Core.Rules.Bay
         public readonly int[] Region, Stands;
         public int Looked { get; private set; }                  // points the last search looked at
 
-        public BayWays(BayMap map, BayWater water)
+        /// <summary>`walls`: the map's solids (BayMap.NewWorld), to find where one hops over a knee-high thing (Hops).</summary>
+        public BayWays(BayMap map, BayWater water, MotionWorld walls = null)
         {
             this.map = map;
             at = map.Ways;
@@ -33,8 +37,6 @@ namespace WolfArena.Core.Rules.Bay
             cost = new float[n];
             came = new int[n];
             mark = new int[n];
-            heap = new int[to.Length + n + 1];
-            key = new float[heap.Length];
             Region = new int[n];
             Stands = new int[n];
             land = new int[n];
@@ -53,19 +55,129 @@ namespace WolfArena.Core.Rules.Bay
             cellItems = new int[n];
             for (int i = 0; i < n; i++)
                 cellItems[count[Cell(at[i].x, at[i].z)]++] = i;
+            var over = new List<(int, int)>();
+            var deck = new List<(float, int)>();
             foreach (BayShape s in map.Shapes)
             {
                 if (s.Group == 0 || !s.Body(out GVec3 c, out GVec3 h, out GVec3 x, out GVec3 y, out GVec3 z))
                     continue;
-                for (int i = 0; i < n; i++)
-                {
-                    GVec3 d = at[i] - c;
-                    float up = d.x * y.x + d.y * y.y + d.z * y.z;
-                    if (up > h.y - 0.15f && up < h.y + 0.5f && Math.Abs(d.x * x.x + d.y * x.y + d.z * x.z) < h.x + 0.05f
-                        && Math.Abs(d.x * z.x + d.y * z.y + d.z * z.z) < h.z + 0.05f)
+                bool bridge = map.Groups[s.Group].Kind == "bridge";
+                deck.Clear();
+                float reach = (float)Math.Sqrt(h.x * h.x + h.y * h.y + h.z * h.z) + 0.5f;
+                int x0 = Clamp((int)((c.x - reach + BayMap.HALF) / CELL)), x1 = Clamp((int)((c.x + reach + BayMap.HALF) / CELL));
+                int z0 = Clamp((int)((c.z - reach + BayMap.HALF) / CELL)), z1 = Clamp((int)((c.z + reach + BayMap.HALF) / CELL));
+                for (int row = z0; row <= z1; row++)
+                    for (int k = cellFrom[row * side + x0]; k < cellFrom[row * side + x1 + 1]; k++)
+                    {
+                        int i = cellItems[k];
+                        GVec3 d = at[i] - c;
+                        float up = d.x * y.x + d.y * y.y + d.z * y.z, a = d.x * x.x + d.y * x.y + d.z * x.z, b = d.x * z.x + d.y * z.y + d.z * z.z;
+                        if (up <= h.y - 0.15f || up >= h.y + 0.5f || Math.Abs(a) >= h.x + 0.05f || Math.Abs(b) >= h.z + 0.05f)
+                            continue;
                         Stands[i] = s.Group;
+                        if (bridge)
+                            deck.Add((h.x > h.z ? a : b, i));
+                    }
+                deck.Sort();
+                for (int k = 1; k < deck.Count; k++)
+                    if (!Joined(deck[k - 1].Item2, deck[k].Item2) && !over.Contains((deck[k - 1].Item2, deck[k].Item2)))
+                        over.Add((deck[k - 1].Item2, deck[k].Item2));
+            }
+            if (walls != null)
+                Hops(walls, over);
+            if (over.Count > 0)
+                Join(over, ref from, ref to);
+            heap = new int[to.Length + n + 1];
+            key = new float[heap.Length];
+        }
+
+        /// <summary>A straight free way leads from a to b.</summary>
+        public bool Joined(int a, int b) => Array.IndexOf(to, b, from[a], from[a + 1] - from[a]) >= 0;
+
+        // a place's ground hangs together without its bridges: where only something knee-high lies between two parts one hops over
+        void Hops(MotionWorld walls, List<(int, int)> over)
+        {
+            var part = new int[at.Length];
+            var room = new List<int>[BayPlaces.FIELDS];
+            var size = new List<int> { 0 };
+            for (int i = 0; i < at.Length; i++)
+            {
+                if (Stands[i] != 0 || Region[i] >= BayPlaces.FIELDS)
+                    continue;
+                (room[Region[i]] ??= new List<int>()).Add(i);
+                if (part[i] != 0)
+                    continue;
+                int n = 0, done = 0, name = size.Count;
+                part[line[n++] = i] = name;
+                while (done < n)
+                    for (int p = line[done++], e = from[p]; e < from[p + 1]; e++)
+                        if (part[to[e]] == 0 && Stands[to[e]] == 0 && Region[to[e]] == Region[i])
+                            part[line[n++] = to[e]] = name;
+                size.Add(n);
+            }
+            foreach (List<int> points in room)
+            {
+                if (points == null)
+                    continue;
+                int main = part[points[0]];
+                foreach (int i in points)
+                    main = size[part[i]] > size[main] ? part[i] : main;
+                while (true)
+                {
+                    int a = -1, b = -1;
+                    float best = HOP_M;
+                    foreach (int i in points)
+                        if (part[i] != main)
+                            foreach (int j in points)
+                            {
+                                float dx = at[i].x - at[j].x, dz = at[i].z - at[j].z, d = (float)Math.Sqrt(dx * dx + dz * dz);
+                                if (part[j] != main || d >= best || Math.Abs(at[i].y - at[j].y) > 1.2f || !Free(walls, at[i], at[j], d))
+                                    continue;
+                                best = d;
+                                a = i;
+                                b = j;
+                            }
+                    if (a < 0)
+                        break;
+                    over.Add((a, b));
+                    int gone = part[a];
+                    foreach (int i in points)
+                        part[i] = part[i] == gone ? main : part[i];
                 }
             }
+        }
+
+        // ground in the middle, and nothing from the hips up as wide as a man
+        static bool Free(MotionWorld walls, GVec3 a, GVec3 b, float d)
+        {
+            GVec3 mid = (a + b) * 0.5f, side = new GVec3((a.z - b.z) / d * 0.36f, 0f, (b.x - a.x) / d * 0.36f);
+            if (!walls.RayHits(mid + new GVec3(0f, 1f, 0f), mid - new GVec3(0f, 1f, 0f), MotionWorld.LayerWorld))
+                return false;
+            for (float up = 1f; up < 2f; up += 0.7f)
+                for (int k = -1; k <= 1; k++)
+                    if (walls.RayHits(a + side * k + new GVec3(0f, up, 0f), b + side * k + new GVec3(0f, up, 0f), MotionWorld.LayerWorld))
+                        return false;
+            return true;
+        }
+
+        // the points on one bridge follow each other, also where it is longer than the map's straight ways
+        static void Join(List<(int, int)> over, ref int[] from, ref int[] to)
+        {
+            int n = from.Length - 1;
+            var first = new int[n + 1];
+            var next = new int[to.Length + over.Count * 2];
+            for (int i = 0, k = 0; i < n; i++)
+            {
+                first[i] = k;
+                for (int e = from[i]; e < from[i + 1]; e++)
+                    next[k++] = to[e];
+                foreach ((int a, int b) in over)
+                    if (a == i || b == i)
+                        next[k++] = a == i ? b : a;
+                first[i + 1] = k;
+            }
+            from = first;
+            to = next;
         }
 
         readonly int[] land, line, many;

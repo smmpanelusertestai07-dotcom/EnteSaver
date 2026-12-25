@@ -3,6 +3,7 @@
 // the player settle a fight. A man near the player has a real body (IBayBody): it walks and shoots, this decides.
 using System;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Core.Rules.Bay
 {
@@ -88,12 +89,12 @@ namespace WolfArena.Core.Rules.Bay
         public BayMan Watched;
         int turn;
 
-        public BayTown(BayMap map, ulong seed, BayWater water = null)
+        public BayTown(BayMap map, ulong seed, BayWater water = null, MotionWorld walls = null)
         {
             Map = map;
             Rng.Seed = seed ^ 0xD1B54A32D192ED03UL;
             Water = water ?? BayWater.Fair(map, seed);
-            Ways = new BayWays(map, Water);
+            Ways = new BayWays(map, Water, walls);
             Loot = new BayLoot(map, Water, seed);
             for (int i = 0; i < MEN; i++)
                 Men[i] = new BayMan { Index = i, NextThink = BOATS_S + i * 0.013 };
@@ -341,7 +342,7 @@ namespace WolfArena.Core.Rules.Bay
             }
             if (m.Thing < 0 || m.WantGoal >= 0 || !Loot.Things[m.Thing].There)
                 return false;
-            BayThing t = Loot.Things[m.Thing];
+            BayItem t = Loot.Things[m.Thing];
             to = new GVec3(t.X, t.Y, t.Z);
             if (m.LastSteps < 0.0)
                 m.LastSteps = Clock;
@@ -449,7 +450,7 @@ namespace WolfArena.Core.Rules.Bay
             if (want >= 0)
             {
                 m.Thing = want;
-                BayThing t = Loot.Things[want];
+                BayItem t = Loot.Things[want];
                 m.WantGoal = Ways.Nearest(new GVec3(t.X, t.Y, t.Z), Water);
                 m.StandsUntil = 0.0;
                 return;
@@ -484,7 +485,7 @@ namespace WolfArena.Core.Rules.Bay
             double most = 0.0;
             for (int i = 0; i < Loot.Count; i++)
             {
-                BayThing t = Loot.Things[i];
+                BayItem t = Loot.Things[i];
                 if (!t.There || (i == m.Never && Clock < m.NeverUntil))
                     continue;
                 double need = Need(m, t);
@@ -509,7 +510,7 @@ namespace WolfArena.Core.Rules.Bay
 
         int WayTo(int i)
         {
-            BayThing t = Loot.Things[i];
+            BayItem t = Loot.Things[i];
             if (wayX[i] != t.X || wayZ[i] != t.Z)
             {
                 wayX[i] = t.X;
@@ -519,7 +520,7 @@ namespace WolfArena.Core.Rules.Bay
             return wayTo[i];
         }
 
-        bool Taken(BayMan m, int thing, in BayThing t)
+        bool Taken(BayMan m, int thing, in BayItem t)
         {
             for (int i = 0; i < MEN; i++)
                 if (Men[i] != m && Men[i].Alive && Men[i].Thing == thing)
@@ -527,7 +528,7 @@ namespace WolfArena.Core.Rules.Bay
             return false;
         }
 
-        static double Need(BayMan m, in BayThing t)
+        static double Need(BayMan m, in BayItem t)
         {
             switch (t.Kind)
             {
@@ -548,7 +549,7 @@ namespace WolfArena.Core.Rules.Bay
         }
 
         /// <summary>Whether walking over it takes it (a gun only when he has a hand free for it: bots; the player taps).</summary>
-        public static bool Takes(BayMan m, in BayThing t)
+        public static bool Takes(BayMan m, in BayItem t)
         {
             switch (t.Kind)
             {
@@ -815,7 +816,7 @@ namespace WolfArena.Core.Rules.Bay
         void Bundle(BayMan m)
         {
             int n = 0;
-            void Leave(BayThing t)
+            void Leave(BayItem t)
             {
                 float a = n++ * 1.05f;
                 t.X = m.At.x + MathF.Cos(a) * 0.7f;
@@ -828,26 +829,26 @@ namespace WolfArena.Core.Rules.Bay
             if (m.GunB != "")
                 Leave(Guns(m, 1));
             if (m.Medkits > 0)
-                Leave(new BayThing { Kind = BayKind.Medkit, Count = m.Medkits });
+                Leave(new BayItem { Kind = BayKind.Medkit, Count = m.Medkits });
             if (m.Vest > 0)
-                Leave(new BayThing { Kind = BayKind.Vest, Level = (byte)m.Vest, Count = 1 });
+                Leave(new BayItem { Kind = BayKind.Vest, Level = (byte)m.Vest, Count = 1 });
             if (m.Helmet > 0)
-                Leave(new BayThing { Kind = BayKind.Helmet, Level = (byte)m.Helmet, Count = 1 });
+                Leave(new BayItem { Kind = BayKind.Helmet, Level = (byte)m.Helmet, Count = 1 });
             if (m.Walls > 0)
-                Leave(new BayThing { Kind = BayKind.Wall, Count = m.Walls });
+                Leave(new BayItem { Kind = BayKind.Wall, Count = m.Walls });
             if (m.Grenades > 0)
-                Leave(new BayThing { Kind = BayKind.Grenade, Count = m.Grenades });
+                Leave(new BayItem { Kind = BayKind.Grenade, Count = m.Grenades });
         }
 
         /// <summary>A man's gun as a thing on the ground; the scene's bodies know their rounds (LeaveGun), the numbers alone do not.</summary>
-        public Func<BayMan, int, BayThing> LeaveGun;
+        public Func<BayMan, int, BayItem> LeaveGun;
 
-        BayThing Guns(BayMan m, int slot)
+        BayItem Guns(BayMan m, int slot)
         {
             if (LeaveGun != null)
                 return LeaveGun(m, slot);
             string id = slot == 0 ? m.GunA : m.GunB;
-            return new BayThing { Kind = BayKind.Gun, Gun = id, Ammo = Weapons.DEFS[id].Mag, Reserve = Weapons.DEFS[id].Mag, Count = 1 };
+            return new BayItem { Kind = BayKind.Gun, Gun = id, Ammo = Weapons.DEFS[id].Mag, Reserve = Weapons.DEFS[id].Mag, Count = 1 };
         }
     }
 }

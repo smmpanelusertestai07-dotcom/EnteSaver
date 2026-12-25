@@ -45,7 +45,7 @@ namespace WolfArena.UI.Hud
             bool news = n != shownGuns;
             for (int i = 0; i < n; i++)
             {
-                BayThing t = match.Listed(i);
+                BayItem t = match.Listed(i);
                 news |= shownGun[i] != t.Gun || shownRounds[i] != t.Ammo + t.Reserve;
                 shownGun[i] = t.Gun;
                 shownRounds[i] = t.Ammo + t.Reserve;

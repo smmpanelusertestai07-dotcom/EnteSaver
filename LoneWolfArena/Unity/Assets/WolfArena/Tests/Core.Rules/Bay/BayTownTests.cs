@@ -41,7 +41,7 @@ namespace WolfArena.Core.Rules.Bay.Tests
             }
             public void Take(BayMan m, int i)
             {
-                BayThing t = town.Loot.Things[i];
+                BayItem t = town.Loot.Things[i];
                 town.Loot.Gone(i);
                 switch (t.Kind)
                 {
@@ -72,7 +72,7 @@ namespace WolfArena.Core.Rules.Bay.Tests
 
         internal static BayTown Play(ulong seed, int level, int yours, out double ms, List<string> log = null, MotionWorld walls = null)
         {
-            var town = new BayTown(Map, seed);
+            var town = new BayTown(Map, seed, null, walls);
             if (walls != null)
                 town.Clear = (a, b) => !walls.RayHits(a, b, MotionWorld.LayerWorld);
             town.Land();
@@ -95,7 +95,7 @@ namespace WolfArena.Core.Rules.Bay.Tests
         public void AWayLeadsFromEachLandingToEachPlaceAndRoundWhatIsGone()
         {
             var water = new BayWater(Map, 2);
-            var ways = new BayWays(Map, water);
+            var ways = new BayWays(Map, water, Map.NewWorld());
             var path = new int[200];
             int on = 0, most = 0;
             foreach (int g in ways.Stands)
@@ -111,7 +111,7 @@ namespace WolfArena.Core.Rules.Bay.Tests
                     Assert.AreEqual(a, path[0]);
                     Assert.AreEqual(b, path[n - 1]);
                     for (int i = 1; i < n; i++)
-                        Assert.GreaterOrEqual(Array.IndexOf(Map.WayTo, path[i], Map.WayFrom[path[i - 1]], Map.WayFrom[path[i - 1] + 1] - Map.WayFrom[path[i - 1]]), 0);
+                        Assert.IsTrue(ways.Joined(path[i - 1], path[i]), "no way from " + path[i - 1] + " to " + path[i]);
                     most = Math.Max(most, ways.Looked);
                 }
             water.Set(300);
@@ -146,6 +146,40 @@ namespace WolfArena.Core.Rules.Bay.Tests
             Assert.AreEqual(15, count[3], "walls");
             Assert.AreEqual(15, count[4], "grenades");
             Assert.That(best, Is.InRange(9, 20));
+        }
+
+        [Test]
+        public void EachTwoNeighboursHangTogetherWhenAllTheOthersAreUnderWater()
+        {
+            MotionWorld walls = Map.NewWorld();
+            for (int a = 0; a < 9; a++)
+                for (int b = a + 1; b < 9; b++)
+                {
+                    if ((a / 3 != b / 3 || b - a != 1) && b - a != 3)
+                        continue;
+                    var order = new List<int>();
+                    for (int f = 0; f < 9; f++)
+                        if (f != a && f != b)
+                            order.Add(f);
+                    order.Add(a);
+                    order.Add(b);
+                    var water = new BayWater(Map, order.ToArray());
+                    var ways = new BayWays(Map, water, walls);
+                    water.Set(400.0);                                              // (seven are gone, the last two are not told yet)
+                    ways.Spread(water);
+                    int all = 0, most = 0;
+                    for (int i = 0; i < Map.Ways.Length; i++)
+                    {
+                        if ((ways.Region[i] != a && ways.Region[i] != b) || !ways.Dry(i))
+                            continue;
+                        all++;
+                        int n = 0;
+                        for (int j = 0; all % 40 == 1 && j < Map.Ways.Length; j++)
+                            n += (ways.Region[j] == a || ways.Region[j] == b) && ways.Dry(j) && ways.Reaches(i, j) ? 1 : 0;
+                        most = Math.Max(most, n);
+                    }
+                    Assert.Greater(most, all * 0.93, "between " + BayPlaces.Of(Map, a).Name + " and " + BayPlaces.Of(Map, b).Name + " no dry way leads: " + most + " of " + all);
+                }
         }
 
         [Test]

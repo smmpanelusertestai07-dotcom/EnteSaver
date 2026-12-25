@@ -8,7 +8,7 @@ namespace WolfArena.Core.Rules.Bay
 {
     public enum BayKind : byte { Gun, Rounds, Medkit, Wall, Grenade, Vest, Helmet }
 
-    public struct BayThing
+    public struct BayItem
     {
         public BayKind Kind;
         public byte Level;                   // a vest's or helmet's, 1 or 2
@@ -32,7 +32,7 @@ namespace WolfArena.Core.Rules.Bay
         static readonly string[] GOOD = { "ak", "ar", "sks", "lever", "pistol", "bizon" };
         static readonly string[] BEST = { "groza", "sniper", "kar98k", "ak" };
 
-        public readonly BayThing[] Things = new BayThing[MAX];
+        public readonly BayItem[] Things = new BayItem[MAX];
         public int Count { get; private set; }
         /// <summary>One up with each change: who draws them looks again.</summary>
         public int Version { get; private set; }
@@ -77,7 +77,7 @@ namespace WolfArena.Core.Rules.Bay
         void Lay(BaySpot s, BayKind kind, int worth, Pcg32 rng, float beside = 0f)
         {
             float a = (float)rng.Randf() * 6.283f;
-            var t = new BayThing { Kind = kind, X = s.X + MathF.Cos(a) * beside, Y = s.Y, Z = s.Z + MathF.Sin(a) * beside, There = true, Count = 1 };
+            var t = new BayItem { Kind = kind, X = s.X + MathF.Cos(a) * beside, Y = s.Y, Z = s.Z + MathF.Sin(a) * beside, There = true, Count = 1 };
             double r = rng.Randf();
             if (kind == BayKind.Gun)
             {
@@ -93,7 +93,7 @@ namespace WolfArena.Core.Rules.Bay
         }
 
         /// <summary>Lays a thing down; its number, or -1 when there is no room for one more.</summary>
-        public int Put(BayThing t)
+        public int Put(BayItem t)
         {
             t.There = true;
             int at = -1;

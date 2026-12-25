@@ -119,7 +119,7 @@ namespace WolfArena.Game.Bay
             return t;
         }
 
-        int Picture(in BayThing t)
+        int Picture(in BayItem t)
         {
             if (t.Kind != BayKind.Gun)
                 return 15 + (t.Kind == BayKind.Rounds ? 0 : t.Kind == BayKind.Medkit ? 1 : t.Kind == BayKind.Wall ? 2 : t.Kind == BayKind.Grenade ? 3 : t.Kind == BayKind.Vest ? 4 : 5);
@@ -130,7 +130,7 @@ namespace WolfArena.Game.Bay
         }
 
         /// <summary>The colour of a thing: a gun by its worth, armour by its level, the rest by its kind.</summary>
-        public static Color Of(in BayThing t)
+        public static Color Of(in BayItem t)
         {
             switch (t.Kind)
             {
@@ -163,7 +163,7 @@ namespace WolfArena.Game.Bay
             float time = Time.time;
             for (int k = 0; k < nearN; k++)
             {
-                ref BayThing t = ref loot.Things[near[k]];
+                ref BayItem t = ref loot.Things[near[k]];
                 var p = new Vector3(t.X, t.Y, -t.Z);
                 float d = Vector3.Distance(p, eye), there = Mathf.Clamp01((seen - d) * 0.12f), big = 1f + Mathf.Min(d, 30f) * 0.022f;
                 Color c = Of(t);
@@ -213,7 +213,7 @@ namespace WolfArena.Game.Bay
             nearN = 0;
             for (int i = 0; i < loot.Count; i++)
             {
-                ref BayThing t = ref loot.Things[i];
+                ref BayItem t = ref loot.Things[i];
                 if (!t.There)
                     continue;
                 float dx = t.X - eye.x, dz = -t.Z - eye.z, d = dx * dx + dz * dz;

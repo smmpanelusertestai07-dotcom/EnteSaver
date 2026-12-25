@@ -115,7 +115,7 @@ namespace WolfArena.App.Tests
             yield return new WaitForFixedUpdate();
             Vector3 feet = match.You.transform.localPosition;
             foreach (string gun in new[] { "ar", "smg" })
-                match.Town.Loot.Put(new BayThing { Kind = BayKind.Gun, Gun = gun, Ammo = 9, Reserve = 9, Count = 1, X = feet.x + (gun == "ar" ? 0.6f : 1.4f), Y = feet.y, Z = -feet.z });
+                match.Town.Loot.Put(new BayItem { Kind = BayKind.Gun, Gun = gun, Ammo = 9, Reserve = 9, Count = 1, X = feet.x + (gun == "ar" ? 0.6f : 1.4f), Y = feet.y, Z = -feet.z });
             yield return new WaitForSeconds(0.6f);
             VisualElement first = all.Q("BayGun0"), second = all.Q("BayGun1"), third = all.Q("BayGun2");
             Assert.IsNotNull(first, "no list for what lies at his feet");

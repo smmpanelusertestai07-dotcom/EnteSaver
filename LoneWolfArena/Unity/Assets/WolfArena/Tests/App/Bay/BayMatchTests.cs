@@ -103,18 +103,18 @@ namespace WolfArena.App.Tests
             Player you = match.You;
             BayLoot loot = match.Town.Loot;
             GVec3 feet = GodotSpace.ToGodot(you.transform.localPosition);
-            BayThing At(BayThing t, float dx)
+            BayItem At(BayItem t, float dx)
             {
                 t.X = feet.x + dx;
                 t.Y = feet.y;
                 t.Z = feet.z;
                 return t;
             }
-            loot.Put(At(new BayThing { Kind = BayKind.Rounds, Count = 1 }, 0.5f));
-            loot.Put(At(new BayThing { Kind = BayKind.Medkit, Count = 2 }, 0.4f));
-            loot.Put(At(new BayThing { Kind = BayKind.Vest, Level = 1, Count = 1 }, 0.6f));
-            int ar = loot.Put(At(new BayThing { Kind = BayKind.Gun, Gun = "ar", Ammo = 30, Reserve = 0, Count = 1 }, 1f));
-            loot.Put(At(new BayThing { Kind = BayKind.Gun, Gun = "sg", Ammo = 5, Reserve = 5, Count = 1 }, 1.8f));
+            loot.Put(At(new BayItem { Kind = BayKind.Rounds, Count = 1 }, 0.5f));
+            loot.Put(At(new BayItem { Kind = BayKind.Medkit, Count = 2 }, 0.4f));
+            loot.Put(At(new BayItem { Kind = BayKind.Vest, Level = 1, Count = 1 }, 0.6f));
+            int ar = loot.Put(At(new BayItem { Kind = BayKind.Gun, Gun = "ar", Ammo = 30, Reserve = 0, Count = 1 }, 1f));
+            loot.Put(At(new BayItem { Kind = BayKind.Gun, Gun = "sg", Ammo = 5, Reserve = 5, Count = 1 }, 1.8f));
             double bare = you.ArmorMult("body");
             for (int i = 0; i < 30; i++)
                 yield return new WaitForFixedUpdate();
@@ -133,7 +133,7 @@ namespace WolfArena.App.Tests
             match.TakeListed(0);
             Assert.AreEqual("sg", you.WeaponId(Weapons.SIDE), "the second gun into the other hand");
             you.SwitchWeapon(Weapons.SIDE);
-            loot.Put(At(new BayThing { Kind = BayKind.Gun, Gun = "smg", Ammo = 3, Reserve = 9, Count = 1 }, 0.3f));
+            loot.Put(At(new BayItem { Kind = BayKind.Gun, Gun = "smg", Ammo = 3, Reserve = 9, Count = 1 }, 0.3f));
             for (int i = 0; i < 12; i++)
                 yield return new WaitForFixedUpdate();
             match.TakeListed(0);

@@ -98,7 +98,7 @@ namespace WolfArena.Game.Bay
         // everybody of the match, each at his landing
         void MakeMen(ulong seed, int bots, int level)
         {
-            Town = new BayTown(World.Map, seed, Water) { LeaveGun = GunOf };
+            Town = new BayTown(World.Map, seed, Water, Motion) { LeaveGun = GunOf };
             Town.Clear = (a, b) => !Motion.RayHits(a, b, MotionWorld.LayerWorld | MotionWorld.LayerShield);
             Town.Out += WentOut;
             Town.FarShot += FarShot;
@@ -392,10 +392,10 @@ namespace WolfArena.Game.Bay
         public FighterBase Watched => You.SpectatingNow() is FighterBase f ? f : You;
 
         // a man's gun with its rounds, as it lies on the ground
-        BayThing GunOf(BayMan m, int slot)
+        BayItem GunOf(BayMan m, int slot)
         {
             WeaponState w = bodies[m.Index].F.BaySlot(slot == 0 ? Weapons.GUN : Weapons.SIDE);
-            return new BayThing { Kind = BayKind.Gun, Gun = w.Id, Ammo = (int)w.Ammo, Reserve = (int)w.Reserve, Count = 1 };
+            return new BayItem { Kind = BayKind.Gun, Gun = w.Id, Ammo = (int)w.Ammo, Reserve = (int)w.Reserve, Count = 1 };
         }
     }
 }

@@ -17,7 +17,7 @@ namespace WolfArena.Game.Bay
 
         /// <summary>The guns within the player's reach, the nearest first (indices into Town.Loot.Things).</summary>
         public int ListCount { get; private set; }
-        public BayThing Listed(int i) => Town.Loot.Things[list[i]];
+        public BayItem Listed(int i) => Town.Loot.Things[list[i]];
         /// <summary>What the player took last and when: for the small line on the screen.</summary>
         public string Took { get; private set; } = "";
         public double TookAt { get; private set; } = -99.0;
@@ -54,7 +54,7 @@ namespace WolfArena.Game.Bay
 
         float Off(int thing, GVec3 feet)
         {
-            ref BayThing t = ref Town.Loot.Things[thing];
+            ref BayItem t = ref Town.Loot.Things[thing];
             return (t.X - feet.x) * (t.X - feet.x) + (t.Z - feet.z) * (t.Z - feet.z);
         }
 
@@ -69,7 +69,7 @@ namespace WolfArena.Game.Bay
 
         void Take(Body b, int thing)
         {
-            BayThing t = Town.Loot.Things[thing];
+            BayItem t = Town.Loot.Things[thing];
             if (!t.There)
                 return;
             BayMan m = b.Man;
@@ -83,7 +83,7 @@ namespace WolfArena.Game.Bay
                     int slot = SlotFor(b, t.Gun);
                     WeaponState was = f.BaySlot(slot);
                     if (BayLoot.GunWorth(was.Id) > 0)
-                        Leave(m, new BayThing { Kind = BayKind.Gun, Gun = was.Id, Ammo = was.Ammo, Reserve = was.Reserve, Count = 1 });
+                        Leave(m, new BayItem { Kind = BayKind.Gun, Gun = was.Id, Ammo = was.Ammo, Reserve = was.Reserve, Count = 1 });
                     f.BayGun(slot, t.Gun, t.Ammo, t.Reserve);
                     what = Weapons.DEFS[t.Gun].Name;
                     break;
@@ -119,13 +119,13 @@ namespace WolfArena.Game.Bay
                 }
                 case BayKind.Vest:
                     if (m.Vest > 0)
-                        Leave(m, new BayThing { Kind = BayKind.Vest, Level = (byte)m.Vest, Count = 1 });
+                        Leave(m, new BayItem { Kind = BayKind.Vest, Level = (byte)m.Vest, Count = 1 });
                     m.Vest = t.Level;
                     what = t.Level > 1 ? "VEST 2" : "VEST 1";
                     break;
                 default:
                     if (m.Helmet > 0)
-                        Leave(m, new BayThing { Kind = BayKind.Helmet, Level = (byte)m.Helmet, Count = 1 });
+                        Leave(m, new BayItem { Kind = BayKind.Helmet, Level = (byte)m.Helmet, Count = 1 });
                     m.Helmet = t.Level;
                     what = t.Level > 1 ? "HELMET 2" : "HELMET 1";
                     break;
@@ -146,7 +146,7 @@ namespace WolfArena.Game.Bay
         }
 
         // what he could not carry stays
-        void Rest(BayThing t, int taken)
+        void Rest(BayItem t, int taken)
         {
             if (t.Count <= taken)
                 return;
@@ -154,7 +154,7 @@ namespace WolfArena.Game.Bay
             Town.Loot.Put(t);
         }
 
-        void Leave(BayMan m, BayThing t)
+        void Leave(BayMan m, BayItem t)
         {
             GVec3 feet = GodotSpace.ToGodot(bodies[m.Index].F.transform.localPosition);
             double a = m.Yaw + Math.PI * 0.75;                   // (behind him: he does not stand on it at once)
