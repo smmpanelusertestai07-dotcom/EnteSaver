@@ -83,6 +83,7 @@ namespace WolfArena.Game
         ScopeStay stay;                // the scope after a shot through it
         bool scopeByFire, sprintAsked; // FIRE held it open (then it does not come back); SetSprint's last word
         bool crosshairOnTarget;        // crosshair_on_target: the crosshair's line meets a fighter (the red crosshair)
+        bool scopeRed;                 // ... and a sniper's bullet, which gets no help, hits him there (the sign in the scope)
         EarlyJump earlyJump;           // JUMP pressed in the air, on its way to the floor
         readonly PlayerRecoil recoil = new PlayerRecoil();
         double shakeX, shakeY;          // the last drawn frame's shake (degrees), sideways and up
@@ -193,7 +194,7 @@ namespace WolfArena.Game
             firing = false;
             shotWait = -1.0;
             scopeHold = false;
-            crosshairOnTarget = false;
+            crosshairOnTarget = scopeRed = false;
             earlyJump.Forget();
             recoil.Reset();
             freeLook = false;
@@ -1105,9 +1106,9 @@ namespace WolfArena.Game
 
         /// <summary>
         /// The HUD's red crosshair: crosshair_on_target (the crosshair's line meets a fighter within the gun's reach), or FIRE would
-        /// catch somebody now (the aim help: Player.Assist.cs).
+        /// catch somebody now (the aim help: Player.Assist.cs). In a sniper's scope: the bullet hits (AimHelp.ScopeRed).
         /// </summary>
-        public bool CrosshairOnTarget => crosshairOnTarget || (!Feel.OldHelp && help.PullReady);
+        public bool CrosshairOnTarget => IsScoped() ? scopeRed : crosshairOnTarget || (!Feel.OldHelp && help.PullReady);
         public bool CrosshairBlocked => cover.Blocked && motion.Alive;
         public Vector3 CrosshairBlockedAt => cover.At;
 

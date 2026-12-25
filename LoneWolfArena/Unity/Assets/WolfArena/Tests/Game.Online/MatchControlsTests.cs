@@ -1824,6 +1824,49 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
+        public void InASnipersScopeTheSignIsRedWhereTheBulletHits([Values] bool oldHelp)
+        {
+            Feel.OldHelp = oldHelp;
+            AssistMatch(40f);
+            Have(Up((byte)OnlineGuns.IndexOf("sniper")));
+            Vector3 beside = foe.ChestPosition + Vector3.right * 0.7f;
+            AimAt(beside);
+            controls.Step(Frame);
+            Assert.That(controls.CrosshairOnTarget, Is.True, "from the hip: the room's own margin");
+            controls.ToggleAds();
+            for (int i = 0; i < 20; i++)
+                FrameOn();
+            Assert.That(controls.IsScoped(), Is.True);
+            AimAt(beside);
+            controls.Step(Frame);
+            Assert.That(controls.CrosshairOnTarget, Is.False, "0.7 m beside him the bullet misses");
+            Assert.That(controls.OnTarget, Is.True, "(the spread asks the room's own)");
+            foreach (Vector3 at in new[] { foe.ChestPosition, foe.HeadPosition, foe.Position + Vector3.up * 0.4f })
+            {
+                AimAt(at);
+                controls.Step(Frame);
+                Assert.That(controls.CrosshairOnTarget, Is.True, "on him, " + at.y + " m up");
+            }
+            var wall = new GameObject("a low wall (test)", typeof(BoxCollider)) { layer = Layers.World };
+            try
+            {
+                wall.transform.position = foe.Position + new Vector3(0f, 0.4f, -2f);
+                wall.transform.localScale = new Vector3(4f, 0.8f, 0.4f);
+                Physics.SyncTransforms();
+                controls.Step(Frame);
+                Assert.That(controls.CrosshairOnTarget, Is.False, "his legs are behind it");
+                AimAt(foe.ChestPosition);
+                controls.Step(Frame);
+                Assert.That(controls.CrosshairOnTarget, Is.True, "over it");
+            }
+            finally
+            {
+                Object.DestroyImmediate(wall);
+                Physics.SyncTransforms();
+            }
+        }
+
+        [Test]
         public void ASniperRifleTurnsOntoNobody()
         {
             AssistMatch();
