@@ -34,6 +34,7 @@ namespace WolfArena.UI
         public void StopDirectory(string by) => cloud.StopDirectory(by);
         public void AskCard(string id) => cloud.AskCard(id);
         public string CardAsked(string id) => cloud.CardAsked(id);
+        public void CallOffAccepted() => cloud.RefuseChallengeCode();
         public bool PeerInMatch(string id) => cloud.PeerInMatch(id);
         public bool FriendAsked(string id) => cloud.FriendAsked(id);
         public bool RequestFriend(string id) => cloud.RequestFriend(id);

@@ -32,7 +32,7 @@
 //   - ERROR BAD_PICK (not offered, or on cooldown): the panel again on the first gun the room allows, for the PREP left;
 //     ERROR NOT_NOW (wrong phase, or not yours): the panel closes. No new text: Godot never meets either.
 // THE ROUND'S FLOW: a new round's PREP (the HUD's match_over off, the first match's tips), the countdown's beeps in its
-// last 3 s, the FIGHT (round 1's: the match counted, GameState.CountMatch, and its band; "countdown_go"), the BREAK
+// last 3 s, the FIGHT (the first one here: the match counted, GameState.CountMatch; round 1's band; "countdown_go"), the BREAK
 // (show_break: VICTORY, DEFEAT or DRAW with the scores, the next round and its sub-line; the stings), the END (the HUD
 // lets go; the match's band and stings come with the RESULT: THE END). The pause menu closes at the BREAK and the END
 // (close_pause).
@@ -53,7 +53,8 @@
 //                    results open or sooner when the app goes to the background at the END (AppPaused)
 //   ShowResults      _show_results: the pause closes, the record, the results over the match (Screens.ShowResults(result,
 //                    null): no Arena behind; the app's OnlineScreens opens flow's ResultsScreen with this view's rows)
-//   RecordEnded      _end_as_ended's record: a counted match called off (a VOID) as ENDED, no win, no loss
+//   RecordEnded      _end_as_ended's record: a counted match called off (a VOID), or over while this phone was away, as
+//                    ENDED, no win, no loss
 //   Invalidate       _on_tampered: the room banned this phone's socket: INTEGRITY CHECK FAILED, the match does not count
 // THE EVENTS, as the Godot game draws them for its fighters:
 //   SHOT     another's: remote_fighter.gd remote_shot (its model's kick, the tracer from the muzzle to where the room's
@@ -258,6 +259,7 @@ namespace WolfArena.Game.Online
         // the pick
         int sentRound = -1;             // the round of the last PICK sent
         int sentGun = -1;               // its weapon index (-1: none, or the room refused it)
+        bool pickOwed;                  // it did not go out (the line was down)
         readonly KeptPick keptPick = new KeptPick();    // the player's own pick, until its file has it
         bool pickPanel;                 // the pick panel (or the watching one) is open this PREP
         bool covered;                   // the match is under its cover (Covered)
@@ -574,9 +576,16 @@ namespace WolfArena.Game.Online
                     if (newRound || was != MatchPhase.Prep)
                         StartPrep(in r, had && r.Round > 1);
                     else
+                    {
                         PickChanged(in r);
+                        // (back in the same PREP: the pick made while the line was down goes now)
+                        if (pickOwed && sentGun >= 0 && sentRound == round)
+                            SendPick(OnlineGuns.Of(sentGun).Id);
+                    }
                     break;
                 case MatchPhase.Fight:
+                    if (had && r.Round != wasRound)
+                        ResetRound(in r);           // (its PREP went by while the line was down)
                     if (newRound || was != MatchPhase.Fight)
                         StartFight(in r, had);
                     break;
@@ -598,12 +607,12 @@ namespace WolfArena.Game.Online
             picks[(int)pickRound] = id;
         }
 
-        // _next_round's mark and _start_prep: the HUD's match_over off, the pick, the first match's tips.
-        void StartPrep(in MatchRoundInfo r, bool next)
+        // a new round's marks as its PREP sets them: everyone in again, nothing of the round before, the HUD's match_over off
+        void ResetRound(in MatchRoundInfo r)
         {
             lastCount = 0;
-            pickPanel = false;
             sentGun = -1;
+            pickOwed = false;
             lastGun = r.Gun;
             Array.Clear(takenFrom, 0, Ids);
             eliminatedBy = new GDict();
@@ -612,10 +621,17 @@ namespace WolfArena.Game.Online
             for (int i = 0; i < fighters.Count; i++)
                 ((OnlineFighterView)fighters[i]).MarkUp();
             ResetSpectate();
-            if (next)
-                Mark(GStr.Format("round %d", (long)r.Round));
             if (Hud != null)
                 Hud.MatchOver = false;
+        }
+
+        // _next_round's mark and _start_prep: the round's marks, the pick, the first match's tips.
+        void StartPrep(in MatchRoundInfo r, bool next)
+        {
+            pickPanel = false;
+            ResetRound(in r);
+            if (next)
+                Mark(GStr.Format("round %d", (long)r.Round));
             pickNote = "";
             pickWaits = covered;
             if (!pickWaits)
@@ -730,11 +746,13 @@ namespace WolfArena.Game.Online
             return OnlineGuns.Of(r.Gun != MatchProtocol.None ? r.Gun : v.Welcome.Gun);
         }
 
-        // _start_fight: round 1's counts the match, a pick panel still open closes, round 1's band, the go sound. A
-        // phone that first hears of the match in a fight (it joined late) shows none of it.
+        // _start_fight: the first one this phone is in counts the match (round 1's, or a later one it came back into), a
+        // pick panel still open closes, round 1's band, the go sound. A phone that first hears of the match in a fight (it
+        // joined late) shows none of it.
         void StartFight(in MatchRoundInfo r, bool seenBefore)
         {
-            if (seenBefore && r.Round == 1 && !counted)
+            pickOwed = false;
+            if (!counted)
             {
                 counted = true;
                 if (Services.TryGet(out GameState game))
@@ -1006,7 +1024,9 @@ namespace WolfArena.Game.Online
                 return false;
             sentRound = round;
             sentGun = gun;
-            return c.Socket.SendPick((byte)gun);
+            bool sent = c.Socket.SendPick((byte)gun);
+            pickOwed = !sent;
+            return sent;
         }
 
         /// ERROR (as it arrives): about a PICK, BAD_PICK opens the panel again on the first gun the room allows, for the
@@ -1017,6 +1037,7 @@ namespace WolfArena.Game.Online
                 return;
             int wasSent = sentGun;
             sentGun = -1;
+            pickOwed = false;
             if (Hud == null)
                 return;
             MatchView v = View;
@@ -1914,13 +1935,19 @@ namespace WolfArena.Game.Online
             Mark("match left");
         }
 
-        /// _end_as_ended's record: a counted match called off goes into the profile as ENDED (no win, no loss), once.
+        /// _end_as_ended's record: a counted match called off, or over while this phone was away, goes into the profile as
+        /// ENDED (no win, no loss), once.
         public void RecordEnded()
         {
             if (!counted || resultShown || invalid)
                 return;
+            MatchRecorded?.Invoke();            // (as RecordLeft: the session file goes with it)
             resultShown = true;
-            GDict r = MatchResult(false, 0L, ShownHp());
+            MatchView v = View;
+            // (a rejoin lost before the room spoke: the saved note's score and opponent)
+            GDict r = resumed != null && (v == null || !v.HasWelcome) ? MatchResume.LeftResult(resumed) : null;
+            r ??= MatchResult(false, 0L, ShownHp());
+            r["left"] = false;
             r["ended"] = true;
             result = r;
             if (Services.TryGet(out GameState game))

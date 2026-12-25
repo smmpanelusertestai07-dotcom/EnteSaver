@@ -692,7 +692,7 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
-        public void APhoneThatJoinedInTheFightCountsAndRecordsNothing()
+        public void APhoneThatJoinedInTheFightCountsTheMatchItPlays()
         {
             NetarenaHooks.NewHud = _ => hud;
             OnlineArenaView arena = Attach();
@@ -701,12 +701,12 @@ namespace WolfArena.App.Tests
             DuoRoom(v);
             tick = 900;
             Round(v, MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600);
-            Assert.That(arena.Counted, Is.False);
-            Assert.That(Matches(), Is.EqualTo(0L));
+            Assert.That(arena.Counted, Is.True, "its first fight, whichever way it came into it");
+            Assert.That(Matches(), Is.EqualTo(1L));
             screens.RecordLeft();
-            Assert.That(game.LastResult.Count, Is.EqualTo(0), "nothing recorded");
-            Assert.That(History().Count, Is.EqualTo(0));
-            Assert.That(log.Lines, Has.No.Member("[LoneWolf] match left"));
+            Assert.That(History().Count, Is.EqualTo(1));
+            Assert.That(((GDict)History()[0]).Get("result"), Is.EqualTo("left"));
+            Assert.That(log.Lines, Has.Member("[LoneWolf] match left"));
         }
 
         [Test]

@@ -165,6 +165,11 @@ namespace WolfArena.Net.Protocol.Tests.Social
                 Assert.That(shown.Count == (c.showIt ? 1 : 0) && me.C.HasInvite() == c.showIt && saidNo != c.showIt, Is.True,
                     "challenges from " + choices[c.from] + ": " + c.what + " challenge is " + (c.showIt ? "shown" : "declined at once, never shown"));
             }
+            me.Game.Settings["challenges_from"] = GameState.CHALLENGES_EVERYONE;
+            Assert.That(me.C.ChallengeAllowed(friend, signed), Is.True);
+            me.C.TurnAway(true);
+            Assert.That(me.C.ChallengeAllowed(friend, signed), Is.False, "DELETE MY DATA waits for the relay: nobody's, whatever the setting says");
+            me.C.TurnAway(false);
         }
 
         // ---------------------------------------------------------------- net_security_unit.gd _blind_answers

@@ -122,9 +122,9 @@ export async function support(cx) {
 }
 
 // The bans of his that hold now (?2: unix s), as the page REPORT reads them (reports.js): the end of
-// the newest automatic one and of the owner's longest (0: for good; null: none).
+// the longest automatic one and of the owner's longest (0: for good; null: none).
 const BANS = `(SELECT until FROM match_actions WHERE account = a.id AND level > 0 AND lifted = 0 AND (until = 0 OR until > ?2)
-    ORDER BY id DESC LIMIT 1) AS auto_ban,
+    ORDER BY until = 0 DESC, until DESC LIMIT 1) AS auto_ban,
   (SELECT until FROM player_bans WHERE account = a.id AND lifted = 0 AND (until = 0 OR until > ?2)
     ORDER BY until = 0 DESC, until DESC LIMIT 1) AS owner_ban`;
 

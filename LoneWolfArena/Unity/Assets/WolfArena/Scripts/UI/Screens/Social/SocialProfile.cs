@@ -116,6 +116,7 @@ namespace WolfArena.UI
         {
             if (Layer != null)
             {
+                Dialogs.CloseModal();           // (the FRIENDS page over it, its BLOCKED tapped)
                 ShowTab(startTab);
                 return;
             }
@@ -194,7 +195,7 @@ namespace WolfArena.UI
 
         /// <summary>process: the name card follows the profile (the name editor, the signature, a new id), BLOCKED and an
         /// open player card follow what changes elsewhere (every 0.5 s), and the player cards are listened to while
-        /// BLOCKED or a player card opened from PROFILE shows.</summary>
+        /// BLOCKED or a player card opened from PROFILE, a room or the social panel shows (FRIENDS listens for its own).</summary>
         public void Process(double delta)
         {
             if (Layer != null)
@@ -229,7 +230,7 @@ namespace WolfArena.UI
                         ShowTab("blocked", true);
                 }
             }
-            WantDirectory(Layer != null && (Tab == "blocked" || (cardOpen && playerBack == "")));
+            WantDirectory((Layer != null && Tab == "blocked") || (cardOpen && (playerBack == "" || playerBack == "room")));
         }
 
         void WantDirectory(bool on)
@@ -1311,6 +1312,16 @@ namespace WolfArena.UI
                 nl.name = "PlayerNote";
                 playerBox.AddChild(nl);
             }
+            if (friend && !blocked && Services.TryGet(out ServerApi api) && api.GiftShown())
+            {
+                var give = SocialKit.HBox(12);                  // SEND COINS (not in Godot): only while the server has gifts on
+                give.Alignment = UiBox.AlignmentMode.End;
+                playerBox.AddChild(give);
+                var send = UiKit.Button(CoinsTexts.GIFT_TITLE, 19, "light", new Vector2(220f, 56f));
+                send.name = "PlayerGift";
+                send.Pressed += () => AskGift(api, id, who);
+                give.AddChild(send);
+            }
             var acts = SocialKit.HBox(12);
             acts.Alignment = UiBox.AlignmentMode.End;
             playerBox.AddChild(acts);
@@ -1393,6 +1404,81 @@ namespace WolfArena.UI
                 Game.RemoveFriend(id);
                 reopen();
             }, reopen, true);
+        }
+
+        const float GIFT_W = 640f, GIFT_TEXT_W = 588f;
+
+        /// <summary>SEND COINS on a friend's card (not in Godot): how many coins can go now (GET /v1/gift/limits), the server's amounts, and
+        /// the tapped one asked once more (SendGift). X, back and CANCEL go back to the card.</summary>
+        void AskGift(ServerApi api, string id, string who)
+        {
+            string back = playerBack;
+            long matchT = playerMatchT;
+            Action card = () => OpenPlayer(id, back, matchT);
+            UiBox v = GiftPopup(card, out VisualElement modal);
+            var to = SocialKit.Wrapped("TO " + who, 22, UiKit.TEXT, "heavy", GIFT_TEXT_W);
+            to.name = "GiftTo";
+            v.AddChild(to);
+            var note = SocialKit.Wrapped(CoinsTexts.TxEmptyText(-1), 18, UiKit.TEXT_DIM, "semi", GIFT_TEXT_W);
+            note.name = "GiftNote";
+            v.AddChild(note);
+            api.GiftLimits(r =>
+            {
+                if (Dialogs.Modal != modal)
+                    return;
+                note.text = r.Ok ? CoinsTexts.GiftNote(r.Data) : ServerApi.ErrText(r.Err, r.Data);
+                if (!r.Ok)
+                    return;
+                long can = CoinsTexts.GiftCan(r.Data);
+                UiBox row = null;
+                foreach (long n in api.GiftAmounts())
+                {
+                    if (row == null || row.childCount == 3)
+                    {
+                        row = SocialKit.HBox(12);
+                        row.Alignment = UiBox.AlignmentMode.Center;
+                        v.AddChild(row);
+                    }
+                    long amount = n;
+                    var b = UiKit.Button(CoinsTexts.Coins(n), 22, "primary", new Vector2(188f, UiKit.TOUCH_MIN));
+                    b.name = "Gift_" + n.ToString(CultureInfo.InvariantCulture);
+                    b.Disabled = n > can;
+                    b.Pressed += () => Dialogs.Confirm(CoinsTexts.GIFT_TITLE, CoinsTexts.GiftQuestion(amount, who), "SEND",
+                        () => SendGift(api, id, who, amount, card), card);
+                    row.AddChild(b);
+                }
+            });
+        }
+
+        /// <summary>The gift he confirmed (ServerApi.Gift: confirmed again after no answer it is still the one gift), and what became of
+        /// it; OK, X and back go back to the card.</summary>
+        void SendGift(ServerApi api, string id, string who, long amount, Action card)
+        {
+            UiBox v = GiftPopup(card, out VisualElement modal);
+            var note = SocialKit.Wrapped(CoinsTexts.SENDING, 21, UiKit.TEXT, "semi", GIFT_TEXT_W);
+            note.name = "GiftNote";
+            v.AddChild(note);
+            api.Gift(id, amount, r =>
+            {
+                if (Dialogs.Modal != modal)
+                    return;
+                note.text = r.Ok ? CoinsTexts.GiftSent(amount, who) : CoinsTexts.GiftErrText(r.Err, r.Data);
+                var row = SocialKit.HBox(12);
+                row.Alignment = UiBox.AlignmentMode.End;
+                v.AddChild(row);
+                var ok = UiKit.Button("OK", 22, "primary", new Vector2(190f, 56f));
+                ok.name = "GiftOk";
+                ok.Pressed += Dialogs.Back;
+                row.AddChild(ok);
+            });
+        }
+
+        UiBox GiftPopup(Action back, out VisualElement modal)
+        {
+            UiBox v = Dialogs.OpenModal(CoinsTexts.GIFT_TITLE, GIFT_W);
+            Dialogs.OnBack = back;
+            modal = Dialogs.Modal;
+            return v;
         }
 
         /// <summary>_ask_block: BLOCK / UNBLOCK on a player card, asked again. A block hides the player: from a list, back

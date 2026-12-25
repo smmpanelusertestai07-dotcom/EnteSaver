@@ -1148,6 +1148,8 @@ MATCHMAKING
 - QUICK MATCH: a bucket per (mode, trust). Its players wait oldest first (a group since its first
   member asked); a full set makes a room: 1 + 1 for 1 v 1, 2 + 2 for DUO, 4 + 4 for SQUAD, the sides
   filled from the oldest on (a group too big for the room left on a side waits for the next room).
+  When that fills no two sides in DUO or SQUAD, two full sides are looked for with going back over the
+  groups' sizes (every group whole), first with the oldest group, then without it and so on.
   With DUEL_GUN=deal the config of its 1 v 1 says deal: true (no other room's ever does), and the
   room keeps it over a restart, whatever the host is set to then.
   BR: up to 100, every group its own team; it starts once 100 are there, or once its oldest has
@@ -1414,8 +1416,8 @@ HOSTS AND STORAGE (free first)
     closes the socket with 1009; the room's own limits are lower: LIMITS), at most 8 pings answered
     in a second (one more closes the socket with 1008: pings never reach the room's bucket), at most
     512 KB waiting to go out to a phone that does not read (more drops
-    the socket: it comes back, RECONNECT); per address 256 sockets at once and 20 new ones a second
-    (200 at once), an IPv6 address counted by its /64; 8,192 sockets in all; an HTTP request's
+    the socket: it comes back, RECONNECT); per address 600 sockets at once and 50 new ones a second
+    (400 at once), an IPv6 address counted by its /64; 8,192 sockets in all; an HTTP request's
     headers within 10 s and all of it within 15 s. Behind a proxy on the same machine or a private
     network the address is the last one of X-Forwarded-For (the proxy must set it). A closed room
     still answers a late socket with its KICK for 2 minutes, then it is forgotten.

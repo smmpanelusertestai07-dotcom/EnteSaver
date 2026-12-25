@@ -67,6 +67,18 @@ export const COIN_INR = 1;
 /** The first pack of a checked list that sells a coin for less than COIN_INR rupees, or null. */
 export const cheapPack = (packs) => packs.find((p) => Number(p.inr) < p.coins * COIN_INR) ?? null;
 
+// A CHANGE MADE ON AN OLDER PAGE. The page sends the value it showed (was). When another one is in force
+// by now, or comes in before this change's batch, nothing is written: 409 "changed" {value: the one in
+// force}. A call without `was` is not checked (a script knows what it sends). -> what the gate binds: the
+// row's text as it was read (null: no row) and 0 (not checked), 1 (as shown) or 2 (another one).
+const seenOf = (b, r, key, before) => [r.find((x) => x.k === key)?.v ?? null, b.was === undefined ? 0 : JSON.stringify(b.was) === JSON.stringify(before) ? 1 : 2];
+const SHOWN = (text, how) => `(${how} = 0 OR (${how} = 1 AND (SELECT v FROM config WHERE k = ?5) IS ${text}))`;
+const changedError = async (cx, key) =>
+  new HttpError(409, 'changed', {
+    value: fromRows(cx.env, await rows(cx.env.DB))[key],
+    msg: 'NOT saved: this setting was changed since this page was loaded. Look at its value now, then change it again.',
+  });
+
 // What a change of a setting answers: {again, value, other?}. value: the one in force now. A retry of
 // an old change did nothing, and the setting may have been set to something else since: other: true.
 async function answered(cx, res, key, made) {
@@ -75,7 +87,8 @@ async function answered(cx, res, key, made) {
   return ok({ again, value, ...(again && JSON.stringify(value) !== JSON.stringify(made) ? { other: true } : {}) });
 }
 
-// POST settings {key, value, reason?, op} -> {again, value, other?}; 400 "bad" {field: "value", msg}.
+// POST settings {key, value, was?, reason?, op} -> {again, value, other?}; 400 "bad" {field: "value", msg};
+// 409 "changed" (see A CHANGE MADE ON AN OLDER PAGE).
 export async function setSetting(cx) {
   const b = cx.body;
   const key = keyOf(b.key);
@@ -94,44 +107,48 @@ export async function setSetting(cx) {
   if (key === 'notes' && r.value === true && !(await notesTables(db))) throw new HttpError(409, 'notes_table', { msg: NOTES_TABLE_MSG });
   if (key === 'support' && r.value === true && !(await supportTables(db))) throw new HttpError(409, 'support_table', { msg: SUPPORT_TABLE_MSG });
   if (key === 'cups' && r.value === true && !(await cupTables(db))) throw new HttpError(409, 'cups_table', { msg: CUP_TABLE_MSG });
-  const before = fromRows(cx.env, await rows(db))[key];
+  const list = await rows(db);
+  const before = fromRows(cx.env, list)[key];
   const tok = newTok();
-  // ?5 key, ?6 the value (JSON), ?7 before (JSON), ?8 reason
-  const P = [op, tok, cx.now, cx.session.user, key, JSON.stringify(r.value), JSON.stringify(before), reason];
+  // ?5 key, ?6 the value (JSON), ?7 before (JSON), ?8 reason, ?9 and ?10 seenOf
+  const P = [op, tok, cx.now, cx.session.user, key, JSON.stringify(r.value), JSON.stringify(before), reason, ...seenOf(b, list, key, before)];
   const res = await change(
     db,
     [
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
-        SELECT ?3, ?4, 'setting', ?5, json_object('before', json(?7), 'after', json(?6)), ?8, ?1, ?2 WHERE ${NEW_OP}`, P),
+        SELECT ?3, ?4, 'setting', ?5, json_object('before', json(?7), 'after', json(?6)), ?8, ?1, ?2 WHERE ${NEW_OP} AND ${SHOWN('?9', '?10')}`, P),
       stmt(db, `INSERT INTO config (k, v, at, by) SELECT ?5, ?6, ?3, ?4 WHERE ${GATED}
         ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by`, P),
     ],
     op, tok, 'setting', key,
   );
   forgetSettings(cx.env);
+  if (res.state === 'no') throw await changedError(cx, key);
   return answered(cx, res, key, r.value);
 }
 
-// POST settings/reset {key, op} -> {again, value, other?}: the key back to its default (its row
-// deleted).
+// POST settings/reset {key, was?, op} -> {again, value, other?}: the key back to its default (its row
+// deleted). 409 "changed" as above.
 export async function resetSetting(cx) {
   const b = cx.body;
   const key = keyOf(b.key);
   const op = opOf(b);
   const db = cx.env.DB;
-  const before = fromRows(cx.env, await rows(db))[key];
+  const list = await rows(db);
+  const before = fromRows(cx.env, list)[key];
   const def = defaults(cx.env)[key];
   const tok = newTok();
-  const P = [op, tok, cx.now, cx.session.user, key, JSON.stringify(def), JSON.stringify(before)];
+  const P = [op, tok, cx.now, cx.session.user, key, JSON.stringify(def), JSON.stringify(before), ...seenOf(b, list, key, before)];
   const res = await change(
     db,
     [
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
-        SELECT ?3, ?4, 'setting_reset', ?5, json_object('before', json(?7), 'after', json(?6)), '', ?1, ?2 WHERE ${NEW_OP}`, P),
+        SELECT ?3, ?4, 'setting_reset', ?5, json_object('before', json(?7), 'after', json(?6)), '', ?1, ?2 WHERE ${NEW_OP} AND ${SHOWN('?8', '?9')}`, P),
       stmt(db, `DELETE FROM config WHERE k = ?5 AND ${GATED}`, P),
     ],
     op, tok, 'setting_reset', key,
   );
   forgetSettings(cx.env);
+  if (res.state === 'no') throw await changedError(cx, key);
   return answered(cx, res, key, def);
 }

@@ -664,18 +664,26 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void NoKey_WantsThePlayerCards_WhileOpen()
+        public void NoKey_WantsTheFriendsPlayerCard_WhileOpen()
         {
             kit.Link.Keys.Remove(ann);
             social.Chat.Open(ann, "ANN", "");
-            Assert.That(kit.Link.DirectoryCalls, Does.Contain("start chat"), "the friend's key comes with their card");
+            // (every player's card was asked for here: the friend's own could be dropped among them)
+            Assert.That(kit.Link.CardAsks, Is.EqualTo(new[] { ann }), "the friend's key comes with their card, theirs alone");
+            Assert.That(kit.Link.DirectoryCalls, Is.Empty, "nobody else's");
             dialogs.CloseModal();
             social.Process(0.016);
-            Assert.That(kit.Link.DirectoryCalls, Does.Contain("stop chat"), "closed: not wanted any more");
-            kit.Link.Keys[ann] = "PUBLIC KEY";
-            kit.Link.DirectoryCalls.Clear();
+            Assert.That(kit.Link.CardAsks, Is.EqualTo(new[] { ann, "" }), "closed: not wanted any more");
+            // another page asked for somebody else meanwhile: that ask stays
             social.Chat.Open(ann, "ANN", "");
-            Assert.That(kit.Link.DirectoryCalls, Does.Not.Contain("start chat"), "a known key wants nothing");
+            dialogs.CloseModal();
+            kit.Link.AskCard("somebody");
+            social.Process(0.016);
+            Assert.That(kit.Link.CardAsks[kit.Link.CardAsks.Count - 1], Is.EqualTo("somebody"));
+            kit.Link.Keys[ann] = "PUBLIC KEY";
+            kit.Link.CardAsks.Clear();
+            social.Chat.Open(ann, "ANN", "");
+            Assert.That(kit.Link.CardAsks, Is.Empty, "a known key wants nothing");
         }
 
         [Test]

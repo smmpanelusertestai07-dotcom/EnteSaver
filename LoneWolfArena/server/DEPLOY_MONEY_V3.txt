@@ -79,9 +79,11 @@ one sees that it is on. The step that is named says how it is done; the order is
                                         address make hundreds of accounts; and before max_accounts. SEEN:
                                         status; a new player begins with 0 COINS.
     max_accounts             2000       step 8, once signup_bonus is 0. SEEN: status; HOME, PLAYERS: "of
-                                        2,000 max". From about 1,400 players on look at LAST BACKUP too:
-                                        it says when a copy could not hold them all (backup/README.txt
-                                        SIZE).
+                                        2,000 max". Look at LAST BACKUP too: it says when a copy could
+                                        not hold them all (backup/README.txt SIZE). Before this number
+                                        goes over 4,000: wa-relay with MAX_RETAINED 40000
+                                        (relay/src/hub.js: the player cards and letters it keeps, all
+                                        together) is live, and before it goes over 20,000 that is raised.
     paid_same_app            on         step 8. SEEN: the old game cannot join a paid room of the new one.
     paid_sizes               1          step 8. SEEN: status, [1]; a new PAID ROOM is one player against
                                         one.
@@ -380,6 +382,7 @@ one sees that it is on. The step that is named says how it is done; the order is
             4, 7 and 8 are c, b and d here). The Node host: its one command, its keys and ROOM_LIMITS in the
             machine's environment, and https in front of it; house/HOUSE.txt is the kit for a rented machine.
             On both, DUEL_GUN (no secret) says who picks the gun of a quick 1 v 1: README.txt MATCH SERVER.
+            And MATCH_MAPS (no secret) says which halls a custom room's host may pick: the same place.
          b. wa-api gets the same keys, and AC_RULES (wa-admin too). In its wrangler.toml the binding MATCH
             and MATCH_CF_URL for wa-match, MATCH_NODE_URL for the machine; then npx wrangler deploy. The
             change of wrangler.toml is on main first: a later deploy without it takes the host away again.
@@ -465,7 +468,8 @@ one sees that it is on. The step that is named says how it is done; the order is
   TranzUPI is told a random word with each order, no longer the player's account id.
 
 14. NOT IN THIS LIST, AND WHY
-  - wa-relay: this tree's is the live one. wa-dl: a deploy of its own, with the first release of the new
+  - wa-relay: the live one is this tree's but for MAX_RETAINED (5000 there, 40000 here): a deploy of its
+    own before max_accounts goes over 4,000 (THE FIRST PUBLIC DAY). wa-dl: a deploy of its own, with the first release of the new
     game (README.txt DOWNLOAD SITE), before step 11. wa-qa: its own paper (qa/README.txt).
   - wa-watch, the watch over all the others: its own Worker and its own database, with a paper of its own
     (watch/README.txt PUTTING IT ONLINE), once steps 1 to 9 are done.

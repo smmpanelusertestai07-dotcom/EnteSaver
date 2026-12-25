@@ -139,6 +139,11 @@ namespace WolfArena.Net.Protocol
             }
         }
 
+        /// [Unity only] While DELETE MY DATA waits for the relay every challenge and friend request is turned away. For this run
+        /// alone: the player's settings stay as they are.
+        bool turnsAway;
+        public void TurnAway(bool on) => turnsAway = on;
+
         /// DUEL CHALLENGES FROM (setting challenges_from): may this challenge (`d`, from `from`) be shown?
         /// Everyone, friends only or nobody; the rest are declined at once (the challenger reads
         /// DECLINED), so a player who wants quiet is never interrupted. Every challenge must prove its
@@ -150,7 +155,7 @@ namespace WolfArena.Net.Protocol
         {
             if (!InviteProven(d, from))
                 return false;        // whoever may challenge: only a challenge that proves its sender
-            if (game == null)
+            if (game == null || turnsAway)
                 return false;
             long whoMay = GV.Int(game.Settings.Get("challenges_from", GameState.CHALLENGES_EVERYONE));
             if (whoMay == GameState.CHALLENGES_EVERYONE)

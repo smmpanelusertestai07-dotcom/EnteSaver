@@ -841,11 +841,13 @@ namespace WolfArena.UI.Tests
             var cloud = RegisterCloud(ME, restore);
             cloud.Status = "connecting";
             var p = OpenAccount();
+            object from = game.Settings["challenges_from"], requests = game.Settings["friend_requests"];
             DeleteForever(p);
             var text = p.Q<Label>("EraseText");
             Assert.That(text.text, Is.EqualTo("Reaching our server to delete your player card..."));
-            Assert.That(game.Settings["challenges_from"], Is.EqualTo(GameState.CHALLENGES_NOBODY), "nobody can reach this player meanwhile");
-            Assert.That(game.Settings["friend_requests"], Is.EqualTo(false));
+            // (the two settings were changed here: a run cut short left them so)
+            Assert.That(cloud.RequestsAllowed(), Is.False, "nobody can reach this player meanwhile");
+            Assert.That((game.Settings["challenges_from"], game.Settings["friend_requests"]), Is.EqualTo((from, requests)), "the player's own settings stay");
             Assert.That(cloud.MyId, Is.EqualTo(ME), "nothing forgotten yet");
             // 0.25 s steps until RELAY_WAIT_S: 24 of them
             for (int i = 1; i < 24; i++)
@@ -859,6 +861,7 @@ namespace WolfArena.UI.Tests
             SettingsAccount.Step(SettingsAccount.FLUSH_S);
             Assert.That(text.text, Is.EqualTo(SettingsAccount.DoneText(false, false)),
                 "the server did not answer: it is asked again later, and the copy is never taken back here");
+            Assert.That(cloud.RequestsAllowed(), Is.True, "the run is over");
             Assert.That(files.Exists(GameState.SETTINGS_PATH), Is.False);
             // the server's answer after the notice changes nothing
             restore.Pending(true);
@@ -1156,6 +1159,7 @@ namespace WolfArena.UI.Tests
             for (int i = 0; i < 30; i++)
                 SettingsAccount.Step(0.25);
             Assert.That(SettingsAccount.Deleting, Is.False, "the run stopped at the end of the wait");
+            Assert.That(cloud.RequestsAllowed(), Is.True, "friends reach this player again");
             Assert.That(cloud.MyId, Is.EqualTo(ME), "nothing forgotten");
             Assert.That(Snapshot(files), Is.EqualTo(before), "nothing erased");
             // a panel taken out of its parent is freed as well

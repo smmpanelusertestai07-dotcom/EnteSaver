@@ -152,6 +152,19 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void ASightLooksWhereHeAimsAtOnce()
+        {
+            player.PlayEmote(Emotes.Dhol);
+            Go(2.0);
+            Assert.That(player.IsFreeLooking(), Is.True, "the view is round at his face");
+            player.ToggleAds();
+            Assert.That(player.Ads, Is.True);
+            Assert.That(player.IsFreeLooking(), Is.False, "no slow way back through the sight");
+            Go(Dt);
+            Assert.That(player.IsFreeLooking(), Is.False);
+        }
+
+        [Test]
         public void WhatHisThumbsDoNextEndsIt()
         {
             void Ends(string what, Action act, Action over)

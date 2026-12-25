@@ -62,6 +62,8 @@ export const MM = {
   BLOCKED_MAX: 200,          // accounts in an ask's block list (the game keeps so many blocks at most; wa-api reads this)
   FRIENDS_MAX: 50,           // accounts in an ask's friends-only list (the games keep 50 friends at most)
   STARTS: 8,                 // with lists in a bucket: the oldest groups a room is tried around, each ask
+  LOOKED: 24,                // DUO, SQUAD: the groups two full sides are looked for among, going back over the choices ...
+  STEPS: 400,                // ... in so many steps at most around each of them
 };
 
 // players a side and sides of the quick modes (BR: every group its own side)
@@ -393,8 +395,12 @@ export class Matchmaker {
     if (units.length === 0) return;
     if (a.mode === MODE.BR) return this._formBr(key, b, units, a, now);
     const size = SHAPE[a.mode];
-    for (const first of this._starts(units, a)) {
-      const sides = this._sides(units, first, size);
+    const starts = this._starts(units, a);
+    const looked = size > 1 ? this._looked(units, size) : [];
+    const around = size > 1 ? [...new Set([...looked.map((u) => u.at), ...starts])].sort((x, y) => x - y) : starts;
+    for (const first of around) {
+      const sides = (starts.includes(first) ? this._sides(units, first, size) : null)
+        ?? (size > 1 ? this._sidesOf(looked, units[first], size) : null);
       if (!sides) continue;
       if (this._noRoom(a.mode, 2 * size)) return;                    // (they wait on, in their order)
       const players = seatsOf(sides.map((s) => s.map((e) => ({ account: e.account, q: e.q }))));
@@ -438,6 +444,53 @@ export class Matchmaker {
       }
     }
     return null;
+  }
+
+  /**
+   * The groups _sidesOf looks among, oldest first, MM.LOOKED at most: of those without a list the oldest of each
+   * size, as many as one room can hold (more of them never help), then the oldest of the others.
+   */
+  _looked(units, size) {
+    const n = [0, 0, 0, 0, 0];
+    const out = units.filter((u) => !u.picky && ++n[u.size] <= Math.floor((2 * size) / u.size));
+    for (const u of units) {
+      if (out.length >= MM.LOOKED) break;
+      if (u.picky) out.push(u);
+    }
+    return out.sort((x, y) => x.at - y.at);
+  }
+
+  /**
+   * Two full sides with the group first and groups that came after it, or null: where _sides keeps every choice,
+   * this one goes back over them (a group on the other side, or left out), the older groups first. Every group stays
+   * whole, and none is put with one it may not meet.
+   */
+  _sidesOf(looked, first, size) {
+    const rest = looked.filter((u) => u.at > first.at);
+    const sides = [[first], []];
+    const n = [first.size, 0];
+    const taken = [first];
+    let steps = MM.STEPS;
+    const fill = (i, left) => {
+      if (n[0] === size && n[1] === size) return true;
+      if (i >= rest.length || n[0] + n[1] + left < 2 * size || --steps < 0) return false;
+      const u = rest[i];
+      if (this._fits(u, taken, taken.some((x) => x.picky))) {
+        for (let t = 0; t < 2; t++) {
+          if (n[t] + u.size > size || (t === 1 && n[0] === n[1])) continue;   // (two sides as full as each other: one try)
+          sides[t].push(u);
+          n[t] += u.size;
+          taken.push(u);
+          if (fill(i + 1, left - u.size)) return true;
+          sides[t].pop();
+          n[t] -= u.size;
+          taken.pop();
+        }
+      }
+      return fill(i + 1, left - u.size);
+    };
+    if (!fill(0, rest.reduce((s, u) => s + u.size, 0))) return null;
+    return sides.map((s) => s.flatMap((x) => x.members));
   }
 
   _formBr(key, b, units, a, now) {

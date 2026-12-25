@@ -83,6 +83,9 @@ test('the list: one row per reported player, NEEDS YOU / AUTOMATIC / ALL, the ne
   assert.equal(needs.body.next, null);
   const auto = (await admin.get('reports', { view: 'auto' })).body.list;
   assert.deepEqual(auto.map((x) => [x.name, x.counts, x.reporters, x.weighted, x.waiting, x.verdict, x.auto_ban]), [['P3', { cheat: 2 }, 2, 2, 0, 'ban', until]]);
+  autoBan(env, c, { level: 3, until: 0 });
+  autoBan(env, c, { until });
+  assert.equal((await admin.get('reports', { view: 'auto' })).body.list[0].auto_ban, 0, 'one for good holds, whatever shorter one came after it');
   const all = (await admin.get('reports', { view: 'all' })).body.list;
   assert.deepEqual(all.map((x) => [x.target, x.name, x.state]), [[c.id, 'P3', 'open'], [d.id, '', null], [b.id, 'P2', 'open']], 'a deleted player: no name');
   assert.deepEqual((await admin.get('reports', { view: 'mine' })).body.err, 'bad');
@@ -267,6 +270,30 @@ test('LIFT: the owner\'s ban or an automatic one, once; with tell the reporters 
   assert.deepEqual(logRows(env, 'bans_lift')[1].detail, { name: 'P3', kind: 'auto', ban: auto, given: T0 + MIN, ends: nowS() + DAY_S, ban_reason: 'AIM', told: 0 });
   // the detail page lists the decisions
   assert.deepEqual((await admin.get('report', { target: b.id })).body.log.map((x) => x.action), ['bans_lift', 'reports_ban']);
+});
+
+test('LIFT of an automatic ban for AIM: the score behind it goes to zero, once; no other lift touches it', async () => {
+  const env = fresh();
+  const [a, b, c] = await players(env, 3);
+  const admin = await loggedIn(env);
+  const trust = (p) => q1(env, 'SELECT t, k, low, matches FROM match_trust WHERE account = ?', p.id);
+  const low = { t: 10.8, k: 2, low: 1, matches: 4 };
+  for (const p of [a, b, c]) q(env, 'INSERT INTO match_trust (account, t, k, low, matches, updated) VALUES (?, 10.8, 2, 1, 4, 0)', p.id);
+  const id = autoBan(env, a);
+  const op = newOp();
+  assert.equal((await admin.post('bans/lift', { target: a.id, kind: 'auto', id, op })).body.again, false);
+  assert.deepEqual(trust(a), { t: 0, k: 0, low: 0, matches: 4 });
+  // (the same press again changes nothing: what his matches brought since stays)
+  q(env, 'UPDATE match_trust SET t = 3, low = 1 WHERE account = ?', a.id);
+  assert.equal((await admin.post('bans/lift', { target: a.id, kind: 'auto', id, op })).body.again, true);
+  assert.equal(trust(a).t, 3);
+  const flood = autoBan(env, b);
+  q(env, "UPDATE match_actions SET reason = 'FLOOD' WHERE id = ?", flood);
+  assert.equal((await admin.post('bans/lift', { target: b.id, kind: 'auto', id: flood, op: newOp() })).status, 200);
+  assert.deepEqual(trust(b), low, 'another reason');
+  assert.equal((await admin.post('reports/ban', { target: c.id, days: 1, reason: 'cheat', note: 'x', op: newOp() })).status, 200);
+  assert.equal((await admin.post('bans/lift', { target: c.id, kind: 'owner', id: q1(env, 'SELECT id FROM player_bans').id, op: newOp() })).status, 200);
+  assert.deepEqual(trust(c), low, 'one of the owner\'s');
 });
 
 test('LIFT with tell: only the reports the lifted ban decided read NO VIOLATION FOUND; another ban\'s stay ACTION TAKEN', async () => {

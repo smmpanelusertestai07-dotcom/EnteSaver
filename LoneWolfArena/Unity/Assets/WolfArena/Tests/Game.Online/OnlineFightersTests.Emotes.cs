@@ -139,6 +139,40 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
+        public void ASightLooksWhereHeAimsAtOnceAlsoWhileTheViewIsStillOnItsWayBack()
+        {
+            DuoFighting();
+            MatchControls controls = arena.Controls;
+            controls.Bodies = fighters;
+            void Go(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    controls.Step(0.05f);
+                    Frame();
+                }
+            }
+            Go(1);
+            Assert.That(controls.PlayEmote(Emotes.Dhol), Is.True);
+            Go(40);
+            Assert.That(controls.FreeYaw, Is.GreaterThan(2f), "the view is round at his face");
+            controls.ToggleAds();
+            Assert.That(controls.Ads, Is.True);
+            Assert.That(controls.FreeYaw, Is.EqualTo(0f), "behind him with the sight");
+            Go(1);
+            Assert.That(controls.IsFreeLooking(), Is.False);
+            controls.ToggleAds();
+
+            Assert.That(controls.PlayEmote(Emotes.Dhol), Is.True);
+            Go(40);
+            controls.EndEmote();
+            Go(2);
+            Assert.That(controls.FreeYaw, Is.GreaterThan(0.5f), "on its way back");
+            controls.ToggleAds();
+            Assert.That(controls.FreeYaw, Is.EqualTo(0f));
+        }
+
+        [Test]
         public void OneSoonAfterAnotherWaitsItsTimeAndACrouchedManGetsUp()
         {
             DuoFighting();

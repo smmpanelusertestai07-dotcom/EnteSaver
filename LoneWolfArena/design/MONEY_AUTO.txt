@@ -177,7 +177,7 @@ D4  THE WEBHOOK NEVER COMES, THE APP IS CLOSED (and other players leave unpaid o
             final check: an answered check after the order's last time closes it (a run every 5 minutes
             makes a second one pointless). The reasons read "QR expired. If you paid, your coins are added
             by themselves within a day." and "Payment received: <n> coins added." A closed order is still
-            credited by its webhook (D8). The run asks at most ORDER_SWEEP_N (5) orders, earliest due first.
+            credited by its webhook (D8). The run asks at most ORDER_SWEEP_N (40) orders, earliest due first.
     Test:   money_auto.test.mjs "D4" (no longer todo); deposits.test.mjs "the order checks": an order
             nobody pays is asked at minutes 5, 10, 30, 60, 180, 360, 720 and 1440 of a cron every 5 minutes,
             then closed, with its reason at each step; twelve orders and three newer ones: run by run, the
@@ -600,13 +600,13 @@ E2  A GATEWAY CALL THAT NEVER ANSWERS                                           
             error with one order", "the cron: the rooms part and the orders part each run".
 
 E3  MANY ROOMS OR ORDERS DUE AT ONCE                                       BUILT for orders, OK for rooms
-    Today:  5 rooms a run (src/config.js:49 CRON_BATCH, the free plan's few D1 queries a run) and 5 orders
-            a run: 60 of each an hour. Fine for the private test (at most 100 accounts); a backlog after an
+    Today:  5 rooms a run (src/config.js:49 CRON_BATCH, the free plan's few D1 queries a run) and 40
+            orders a run: 60 rooms and 480 orders an hour. Fine for the private test (at most 100 accounts); a backlog after an
             outage clears in a few runs.
     Rule:   D4's earliest-first schedule; at a bigger scale (the paid plan) a larger budget a run. Players
             never wait on it for their own room: their reads settle it.
-    Built:  for orders, D4's schedule. 5 a run is 1440 checks a day and an order nobody pays takes 8 or 9 of
-            them: about 160 unpaid orders a day keep their times; beyond that each check comes later, none
+    Built:  for orders, D4's schedule. 40 a run is 11520 checks a day and an order nobody pays takes 8 or 9 of
+            them: about 1,300 unpaid orders a day keep their times; beyond that each check comes later, none
             is passed over (paid orders end at their first SUCCESS, by the webhook or the PAY page's read,
             and leave the queue). Rooms: unchanged (STEP 3: a room nobody entered is due NOSTART after
             START, R8). Withdrawals (STEP 3): WITHDRAW_SWEEP_N (5) a run, the oldest first, in their own

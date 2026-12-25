@@ -199,6 +199,38 @@ describe('a change', () => {
     assert.equal((await b.get('home')).body.packs_cheap, false);
   });
 
+  test('a change made on an older page is refused: 409 "changed" with the value in force, nothing written; the same press again still answers again', async () => {
+    clock.set(T0);
+    const env = adminEnv({ TEST_MODE: 'false' }, {});
+    const b = await loggedIn(env);
+    const all = { buy: true, paid: true, withdraw: true, gift: true, direct_strangers: true };
+    const shown = (await b.get('settings')).body.list.find((x) => x.key === 'features').value;
+    const save = (value, was, op = newOp()) => b.post('settings', { key: 'features', value, was, op });
+    const op = newOp();
+    assert.equal((await save({ ...all, withdraw: false }, shown, op)).status, 200, 'the value the page showed is in force');
+    const rows = () => [q(env, 'SELECT * FROM config'), q1(env, 'SELECT COUNT(*) AS n FROM admin_log').n];
+    const had = rows();
+    const late = await save({ ...all, gift: false }, shown);
+    assert.deepEqual([late.status, late.body.err, late.body.value], [409, 'changed', { ...all, withdraw: false }]);
+    assert.match(late.body.msg, /^NOT saved: this setting was changed since this page was loaded\./);
+    const reset = await b.post('settings/reset', { key: 'features', was: shown, op: newOp() });
+    assert.deepEqual([reset.status, reset.body.err], [409, 'changed']);
+    assert.deepEqual(rows(), had, 'nothing written');
+    assert.deepEqual((await save({ ...all, withdraw: false }, shown, op)).body, { ok: true, again: true, value: { ...all, withdraw: false } });
+    // one that comes in between the look at the old value and the save
+    const real = env.DB.batch.bind(env.DB);
+    env.DB.batch = async (list) => {
+      env.DB.batch = real;
+      setCfg(env, 'features', { ...all, withdraw: false, buy: false });
+      return real(list);
+    };
+    const crossed = await save({ ...all, withdraw: false, gift: false }, { ...all, withdraw: false });
+    assert.deepEqual([crossed.status, crossed.body.err, crossed.body.value], [409, 'changed', { ...all, withdraw: false, buy: false }]);
+    // with the value in force it goes on
+    const now = await b.post('settings/reset', { key: 'features', was: { ...all, withdraw: false, buy: false }, op: newOp() });
+    assert.deepEqual([now.status, now.body.value], [200, all]);
+  });
+
   test('RESET puts the default back (the row goes) with an audit row', async () => {
     clock.set(T0);
     const env = adminEnv({ TEST_MODE: 'false' }, {});

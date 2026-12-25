@@ -116,7 +116,7 @@ namespace WolfArena.UI
                 CheckNote = CoinsTexts.CheckingNote(openN);
                 api.CheckOrders(paidN =>
                 {
-                    CheckNote = CoinsTexts.CheckedNote(paidN);
+                    CheckNote = CoinsTexts.CheckedNote(paidN, api.OrdersUnheard);
                     Api?.TellAccountChanged();                       // (the page says it)
                 });
             }
@@ -176,6 +176,7 @@ namespace WolfArena.UI
                 if (add)
                     Packs(frame, col);              // [sp-zones] W03: no ADD COINS packs (BUY) while they do not show
                 CoinsAccount.Fill(frame, col);
+                UiKit.DragScroll(scroll, col);      // (a finger that moves on a pack or a wallet scrolls the page, and taps nothing)
                 if (at > 0f)
                     col.schedule.Execute(() => scroll.ScrollVertical = at);
             }
@@ -398,9 +399,11 @@ namespace WolfArena.UI
             nv.AddChild(n);
             string what = gem ? "withdraw" : "buy";
             string why = button ? api.ClosedWhy(what) : "";         // [sp-zones] W03
-            var sub = UiKit.Label(why == "" ? (gem ? "YOU CAN WITHDRAW THESE" : money ? "FOR ENTRY FEES" : CoinsTexts.COINS_SAFE) : ServerApi.CLOSED_TEXT, 15,
+            var sub = UiKit.Label(why == "" ? (gem ? CoinsTexts.WinSub() : money ? "FOR ENTRY FEES" : CoinsTexts.COINS_SAFE) : ServerApi.CLOSED_TEXT, 15,
                 why == "" ? UiKit.TEXT_DIM : UiKit.ACCENT, "bold");
             sub.name = gem ? "CoinsWinSub" : "CoinsDepositSub";
+            if (gem && CoinsTexts.TestMoney)
+                sub.style.whiteSpace = WhiteSpace.Normal;           // (its line there is longer: two lines beside WITHDRAW)
             nv.AddChild(sub);
             if (!button)
                 return p;                                           // [sp-zones] W03: no ADD COINS while it does not show
@@ -477,7 +480,8 @@ namespace WolfArena.UI
             var t = UiKit.Label(CoinsTexts.WIN_HINT, 21, CoinsDraw.GEM_BLUE, "heavy");
             t.name = "CoinsWinHintText";
             v.AddChild(t);
-            var s = UiKit.Label(CoinsTexts.WIN_HINT_SUB, 15, UiKit.TEXT, "semi");
+            var s = UiKit.Label(CoinsTexts.WinHintSub(), 15, UiKit.TEXT, "semi");
+            s.name = "CoinsWinHintSub";
             s.style.whiteSpace = WhiteSpace.Normal;
             v.AddChild(s);
             UiButton go = UiKit.Button("PAID CUSTOM", 20, "light", new Vector2(210f, UiKit.TOUCH_MIN));
@@ -502,6 +506,7 @@ namespace WolfArena.UI
             UiBox head = UiKit.Section(CoinsTexts.ADD_HEAD);
             head.name = "CoinsAddHead";
             col.AddChild(head);
+            RealMoney(col, "CoinsRealMoney", 18);
             string why = api.ClosedWhy("buy");
             List<object> list = api.Packs();
             var grid = new UiGrid { name = "CoinsPacks" };
@@ -530,7 +535,7 @@ namespace WolfArena.UI
                         CoinsBuy.Start(frame, id);
                 };
             }
-            var said = UiKit.Label(CheckNote != "" ? CheckNote : CoinsTexts.PAY_NOTE, 15, CheckNote != "" ? UiKit.ACCENT : UiKit.TEXT_DIM, "bold");
+            var said = UiKit.Label(CheckNote != "" ? CheckNote : CoinsTexts.PayNote(), 15, CheckNote != "" ? UiKit.ACCENT : UiKit.TEXT_DIM, "bold");
             said.name = "CoinsCheckNote";
             said.style.whiteSpace = WhiteSpace.Normal;
             col.AddChild(said);
@@ -542,16 +547,32 @@ namespace WolfArena.UI
             seller.Pressed += () =>
             {
                 if (Services.TryGet(out IPlatform phone))
-                    phone.OpenUrl(SellerUrl);       // (a test-world build opens no page: ServerConfig.MayOpenPage)
+                    phone.OpenUrl(SellerUrl);
             };
             col.AddChild(seller);
+        }
+
+        /// <summary>The test-world build with money alone: this is a test app, but a pack takes real money (CoinsTexts.RealMoneyLine),
+        /// before anything is bought; no line in every other build. The PAY page has it too (CoinsBuy).</summary>
+        internal static void RealMoney(UiBox col, string name, int size, float width = 0f)
+        {
+            string line = CoinsTexts.RealMoneyLine();
+            if (line == "")
+                return;
+            var l = UiKit.Label(line, size, UiKit.BAD, "heavy");
+            l.name = name;
+            l.style.whiteSpace = WhiteSpace.Normal;
+            if (width > 0f)
+                l.style.width = width;              // (it wraps in a column that would grow to it)
+            col.AddChild(l);
         }
 
         /// Who sells the coins, his address and hours, and when money comes back: the game's website says it (its page /support).
         public const string SELLER_LINK = "SELLER AND REFUNDS";
 
-        /// <summary>That page's address, "" while the game has no website (no link then). A test may set it.</summary>
-        public static string SellerUrl = SellerPage(LegalTexts.DOMAIN);
+        /// <summary>That page's address, "" while the game has no website and in a build that opens no page (no link then). A test may
+        /// set it.</summary>
+        public static string SellerUrl = ServerConfig.MayOpenPage ? SellerPage(LegalTexts.DOMAIN) : "";
 
         public static string SellerPage(string domain) => domain == "" ? "" : "https://" + domain + "/support";
 

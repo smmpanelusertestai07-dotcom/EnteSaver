@@ -5,6 +5,7 @@ import { afterEach, before, describe, test } from 'node:test';
 import { NEW_ACCOUNTS_PER_IP, RESTORE_FINDS_PER_IP } from '../../src/config.js';
 import { DAY_ADDRESS } from '../../src/support.js';
 import { MADE as SERVERS_MADE, T0, audit, buyCoins, challenge, clock, coins, makeEnv, makeKeys, players, post, setCfg, startWith, sweep } from '../../test/helpers.mjs';
+import { byId, cupWorld } from '../../test/cup_kit.mjs';
 import { MADE } from '../src/checks/ledger.js';
 import { DAY, HOUR, MIN, accounts, at, dayOf, insertRow, readOnly, room, rowsOf, world } from './helpers.mjs';
 
@@ -61,6 +62,53 @@ describe('the coins fit the book', () => {
     await w.run(clock.t, 'coins', 'ledger');
     assert.deepEqual([w.says('ledger'), w.row('ledger').bad_n], ['bad more', 2], 'and it is sure after the whole book');
     assert.ok(coins(env, b) > 0);
+  });
+
+  test('a cup with an entry: what it holds and what the game kept of it is no coin that is missing', async () => {
+    await makeKeys(4);
+    clock.set(T0);
+    const c = cupWorld();
+    const w = world();
+    w.env.DB = readOnly(c.env.DB);
+    const fits = async (what) => {
+      for (const i of [1, 2]) {
+        clock.add(i === 1 ? HOUR : 5 * MIN);
+        c.sound();
+        assert.equal(await looks(w, 'ledger', clock.t), 'ok', what);
+      }
+    };
+    const [a, b] = await players(c.env, 2);
+    for (const p of [a, b]) await buyCoins(c.env, p, 'p50');
+    await fits('before');
+    const cid = c.make({ entry: 50, start: clock.t + 4 * HOUR });
+    await c.join(cid, a, b);
+    await fits('two entries are in');
+    const { start } = c.cup(cid);
+    clock.set(start - 10 * MIN);
+    await c.check(cid, a, b);
+    clock.set(start);
+    await c.tick(cid);
+    const by = byId([a, b]);
+    for (let i = 0; i < 5 && c.cup(cid).state !== 'paid'; i++) {
+      for (const g of c.games(cid).filter((x) => x.state === 'call')) await c.play(g.gid, by, { winner: a });
+      await c.tick(cid);
+    }
+    assert.deepEqual([c.cup(cid).state, c.book(cid)], ['paid', { in: 100, prize: 90, house: 10 }]);
+    await fits('paid out');
+    // coins that are really missing are seen all the same
+    c.env.DB.db.prepare('UPDATE accounts SET coins = coins - 3 WHERE id = ?').run(a.id);
+    assert.equal(await looks(w, 'ledger', clock.t + HOUR), 'bad less');
+  });
+
+  test('a database without the cups yet is looked at as before', async () => {
+    const w = world();
+    const [a] = accounts(w, 1, { created: NOW - DAY });
+    insertRow(w.db, 'ledger', { pid: a, d: 5, kind: 'start', ref: '', at: NOW, bal: 5 });
+    sql(w, 'UPDATE accounts SET coins = 5 WHERE id = ?', a);
+    w.db.db.exec('DROP TABLE IF EXISTS cup_book');
+    assert.equal(await looks(w, 'ledger'), 'ok');
+    sql(w, 'UPDATE accounts SET coins = 6 WHERE id = ?', a);
+    assert.equal(await looks(w, 'ledger'), 'bad more');
   });
 
   test('a player whose coins are not the balance of the last row; one whose balance jumped', async () => {

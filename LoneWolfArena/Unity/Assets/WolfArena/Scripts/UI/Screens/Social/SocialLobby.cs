@@ -190,9 +190,14 @@ namespace WolfArena.UI
             Rooms.Exit(Env.GameCloud?.Invoke());   // (a public room's card and the live list go with the lobby)
         }
 
-        /// <summary>LobbyNet.toast: a notice at the top of the lobby (a newer one takes its place).</summary>
+        /// <summary>LobbyNet.toast: a notice at the top of the lobby (a newer one takes its place). Its tap never takes a coins page
+        /// away (an order may be on it): what it would open waits.</summary>
         public UiButton Toast(string text, string caption, Action onTap, string iconName = "v_player", float top = SocialKit.TOAST_TOP) =>
-            SocialKit.Toast(ToastSlot, Dialogs.Root, text, caption, onTap, iconName, top);
+            SocialKit.Toast(ToastSlot, Dialogs.Root, text, caption, () =>
+            {
+                if (!PopupFrames.IsCoins(Dialogs.Modal))
+                    onTap?.Invoke();
+            }, iconName, top);
 
         /// <summary>Audio.play(name, db, pitch).</summary>
         public void Play(string sound, double db, double pitch = 1.0)

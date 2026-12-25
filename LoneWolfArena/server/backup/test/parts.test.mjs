@@ -185,7 +185,7 @@ describe('not everything fits: what is left out is named, the rest is kept', () 
   test('the same at the real limit, through the cron (1000 finished rooms with long rules); the log says what is not whole', async () => {
     const env = backupEnv();
     seed(env.DB, 0, 5);
-    for (let i = 10; i < 1010; i++) insertRow(env.DB, 'challenges', { ...rowOf(env.DB, 'challenges', i), tid: `r${i}`, state: 'refunded', rules: '\u0905'.repeat(300) });
+    for (let i = 10; i < 1010; i++) insertRow(env.DB, 'challenges', { ...rowOf(env.DB, 'challenges', i), tid: `r${i}`, state: 'refunded', rules: '\u0905'.repeat(2000) });
     assert.ok(needOf(env.DB, ['challenges']) > BACKUP_MAX_BYTES);
     const lines = await cronAt(env, sunday(0));
     assert.ok(lines.includes('log: wa-backup: run 1 partial: not whole: challenges, entries, match_paid, match_seats'), lines.join('\n'));
@@ -371,7 +371,10 @@ describe('the part size', () => {
     const many = s(PARTS_MAX, PARTS_MAX * 100, PART_BYTES);
     assert.deepEqual(how(big, { downloads: many }).left, ['downloads']);
     assert.deepEqual(how(big, { ledger: many }).cut.ledger.parts, PARTS_MAX - 6 - 4 - 6);
-    assert.equal(BACKUP_MAX_BYTES, 1000000);
+    assert.equal(BACKUP_MAX_BYTES, 5000000);
+    // the first player limit, 2,000 accounts, with a busy week (the rows as README.txt measured them): all of it
+    const week = { accounts: s(2000, 1400000, 900), withdrawals: s(200, 60000, 400), pay_orders: s(2000, 580000, 400), ledger: s(20000, 1800000, 200) };
+    assert.deepEqual([how(BACKUP_MAX_BYTES, week).left, how(BACKUP_MAX_BYTES, week).cut], [[], {}]);
     assert.deepEqual(CORE, ['accounts', 'withdrawals', 'pay_orders', 'ledger']);
   });
 });

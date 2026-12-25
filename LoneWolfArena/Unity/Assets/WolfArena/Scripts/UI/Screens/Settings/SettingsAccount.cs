@@ -594,8 +594,8 @@ namespace WolfArena.UI
                 {
                     // The relay is still connecting (or there is no internet): wait a little for it, with nobody able to
                     // reach this player meanwhile (a challenge or request is turned away).
-                    Game.Settings["challenges_from"] = GameState.CHALLENGES_NOBODY;
-                    Game.Settings["friend_requests"] = false;
+                    // (Not as Godot, which changes the two settings: a run cut short would leave them so.)
+                    cloud.TurnAway(true);
                     text.text = "Reaching our server to delete your player card...";
                 }
                 else if (CallingOff())
@@ -631,7 +631,10 @@ namespace WolfArena.UI
                         return true;
                     }
                     if (Gone())
+                    {
+                        LetIn();
                         return Running = false;
+                    }
                     Delete();
                     return true;
                 }
@@ -642,6 +645,13 @@ namespace WolfArena.UI
             /// <summary>The panel was freed: it is on no live UI any more (VisualElement.panel: its scene's document
             /// went with the scene, or the panel was taken out of its parent).</summary>
             bool Gone() => panel.panel == null;
+
+            /// <summary>The run is over: challenges and requests are the settings' own matter again.</summary>
+            void LetIn()
+            {
+                if (cloud != null)
+                    cloud.TurnAway(false);
+            }
 
             void Delete()
             {
@@ -654,6 +664,7 @@ namespace WolfArena.UI
             void Finish()
             {
                 Running = false;
+                LetIn();
                 Services.TryGet(out IFileStore files);
                 EraseAll(files);
                 AllGone = files != null && Left(files).Count == 0;      // (no files folder in this run: nothing was erased)

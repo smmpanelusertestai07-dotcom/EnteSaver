@@ -153,6 +153,19 @@ namespace WolfArena.Game.Tests
             return a;
         }
 
+        [Test]
+        public void QuitInTheLastMomentOfThePrepCountsNothing()
+        {
+            Arena a = NewArena();
+            a.PrepLeft = 0.1;
+            a.RecordLeft();
+            a.HoldForLeave();
+            TickFor(a, 1.0);                // (the lobby loads)
+            Assert.That(a.Phase, Is.EqualTo(ArenaPhase.Prep), "no fight begins behind the page");
+            Assert.That(a.Counted, Is.False);
+            Assert.That(GV.Int(game.Profile.Get("matches", 0L)), Is.EqualTo(0L), "nothing counted, as the page said");
+        }
+
         static void TickFor(Arena a, double seconds)
         {
             int n = (int)Math.Ceiling(seconds / FighterMotion.Dt);

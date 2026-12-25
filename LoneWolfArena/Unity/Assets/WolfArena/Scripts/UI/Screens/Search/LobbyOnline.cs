@@ -530,8 +530,8 @@ namespace WolfArena.UI
 
         /// Every frame (App's Pump): the searches' asks (NetMatch._process: a QUICK MATCH stops when a match started
         /// another way or the player joined a group; it waits, as _on_seeker paired nobody then, while a friend's challenge or
-        /// invite waits for this player's answer, while its own waits for theirs and while an accepted one's match is on its
-        /// way), the leader's PLAYERS n for its roster, a member's phone following its leader's search, the room tickets, the DUO / SQUAD popup, the paid invites; the lobby gone, a search still
+        /// invite waits for this player's answer, while a payment's page is open (CoinsBuy.Paying), while its own waits
+        /// for theirs and while an accepted one's match is on its way), the leader's PLAYERS n for its roster, a member's phone following its leader's search, the room tickets, the DUO / SQUAD popup, the paid invites; the lobby gone, a search still
         /// running stops. Allocates nothing but for the asks it starts and the roster a new PLAYERS n sends.
         public void Process(double delta)
         {
@@ -550,7 +550,8 @@ namespace WolfArena.UI
                     quick.Stop();
                 else
                 {
-                    quick.AnswerWaiting(c != null && (c.AnswerWaiting() || c.WaitingForId().Length != 0 || c.ChallengeRoomName().Length != 0));
+                    quick.AnswerWaiting(c != null && (c.AnswerWaiting() || c.WaitingForId().Length != 0 || c.ChallengeRoomName().Length != 0)
+                        || CoinsBuy.Paying(lobby?.Dialogs?.Modal));
                     quick.Process(delta);
                 }
             }
@@ -565,6 +566,7 @@ namespace WolfArena.UI
                     c.RaiseGroupChanged();
                 }
             }
+            SayFailedLater();
             if (c != null)
                 FollowLeader(c, delta);
             ProcessRooms(c, delta);
@@ -589,7 +591,7 @@ namespace WolfArena.UI
                 seatWaitS = 0;                          // [sp-e2e]
             int size = (int)(c.SearchNeeded / 2);
             bool wanted = !mateEnded && lobby != null && c.SearchNeeded > 0 && (size == 2 || size == 4) && InGroup(c) && !IsLeader(c)
-                && !c.InSession && !c.SessionMulti && !c.InRoom() && !RoomBusy();
+                && !c.InSession && !c.SessionMulti && !c.InRoom() && !RoomBusy() && !CoinsBuy.Paying(lobby.Dialogs?.Modal);  // (his QR stays open)
             if (wanted && (!following || team.Size != size))
             {
                 if (team == null)
@@ -636,6 +638,7 @@ namespace WolfArena.UI
                 lobby.Root.UnregisterCallback(onDetach);
             lobby = null;
             offer = null;
+            failedLater = null;
             lobbyInPanel = false;
             duelWith = "";                              // (lobby.gd's _duel_with and _match_loading go with their lobby)
             matchLoading = false;
@@ -682,6 +685,35 @@ namespace WolfArena.UI
             ISearchLobby l = lobby;
             if (l == null || l.Dialogs == null || l.StartDisabled)
                 return;
+            if (CoinsBuy.Paying(l.Dialogs.Modal))
+            {
+                failedLater = s;                        // (no notice in a payment's place: SayFailedLater)
+                failedTitle = title;
+                return;
+            }
+            SayFailed(l, s, title);
+        }
+
+        MatchSearch failedLater;                        // a search that ended without a seat while a payment's page was open, not said yet
+        string failedTitle = "";
+
+        // .. said once nothing is open over the lobby (a new search started meanwhile: no word on the old one)
+        void SayFailedLater()
+        {
+            if (failedLater == null)
+                return;
+            MatchSearch s = failedLater;
+            ISearchLobby l = lobby;
+            bool again = (quick != null && quick.Searching) || (team != null && team.Searching);
+            if (!again && l != null && l.Dialogs != null && (l.Dialogs.Modal != null || l.StartDisabled))
+                return;
+            failedLater = null;
+            if (!again && l != null && l.Dialogs != null)
+                SayFailed(l, s, failedTitle);
+        }
+
+        void SayFailed(ISearchLobby l, MatchSearch s, string title)
+        {
             if (string.Equals(s.Err, "version", StringComparison.Ordinal))
             {
                 CoinsPage.UpdatePanel(l.Dialogs);

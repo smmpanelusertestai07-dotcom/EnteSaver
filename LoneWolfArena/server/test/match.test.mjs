@@ -1319,6 +1319,43 @@ test('aim bans count with the breaker too', async () => {
   assert.equal((await ask(env, a, { mode: MODE.SOLO })).status, 200);
 });
 
+test('the breaker for AIM: with the bans it lifts, the scores behind them go to zero; nobody else\'s', async () => {
+  const { env, cf } = setup();
+  const many = await players(env, 22, 'AIM');
+  establish(env, many);
+  const score = env.DB.db.prepare('UPDATE match_trust SET t = 10.8, k = ?, low = 1 WHERE account = ?');
+  const ins = env.DB.db.prepare("INSERT INTO match_actions (report, account, at, reason, level, until, evidence, room) VALUES (?, ?, ?, 'AIM', 1, ?, '', 'q-1')");
+  for (const p of many.slice(0, 20)) {
+    score.run(0, p.id);
+    ins.run(`aim:${p.id}`, p.id, Date.now(), Math.floor(Date.now() / 1000) + DAY_S);
+  }
+  score.run(6, many[20].id);
+  score.run(2, many[21].id);                     // low by his own matches, not banned
+  await result(env, 'q-aim', [[many[20], 0, AIMBOT], [many[0], 1, measures(), { left: true }]]);
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_actions WHERE lifted = 1').n, 21, 'all 21 lifted');
+  const trust = (p) => q1(env, 'SELECT t, k, low FROM match_trust WHERE account = ?', p.id);
+  for (const p of many.slice(0, 21)) assert.deepEqual(trust(p), { t: 0, k: 0, low: 0 });
+  assert.deepEqual(trust(many[21]), { t: 10.8, k: 2, low: 1 });
+  assert.equal((await ask(env, many[0], { mode: MODE.SOLO })).status, 200);
+  assert.ok(cf);
+});
+
+test('the breaker: a ban that came along with RESTORE COINS is not counted, and it is lifted with the others', async () => {
+  const { env } = setup();
+  const many = await players(env, 23, 'MOV');
+  establish(env, many);
+  for (let i = 0; i < 19; i++) await tamper(env, many[i], 'TOO_BIG');
+  const code = (await post(env, many[0], '/v1/recovery/new', {})).body.recovery;
+  assert.equal((await post(env, many[22], '/v1/recover', { code })).status, 200);
+  assert.equal(q1(env, 'SELECT level FROM match_actions WHERE account = ?', many[22].id).level, 1);
+  await tamper(env, many[19], 'TOO_BIG');
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_breaker').n, 0, '20 bans and a copy: not yet');
+  await tamper(env, many[20], 'TOO_BIG');
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_breaker').n, 1);
+  assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_actions WHERE lifted = 0').n, 0);
+  assert.equal((await ask(env, many[22], { mode: MODE.SOLO })).status, 200);
+});
+
 // ------------------------------------------------------------ each host's own key; the room pass
 
 // wa-api and a host sign with that host's own key once it is set (MATCH_SERVER_KEY_CF,

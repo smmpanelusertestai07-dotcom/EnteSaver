@@ -59,6 +59,8 @@ namespace WolfArena.UI.Tests
         public readonly List<string> CardAsks = new List<string>();
         public string CardAnswer = "asking";
         public void AskCard(string id) => CardAsks.Add(id);
+        public int CalledOff;
+        public void CallOffAccepted() => CalledOff++;
         public string CardAsked(string id) => id != "" && CardAsks.Count > 0 && CardAsks[CardAsks.Count - 1] == id ? CardAnswer : "";
 
         public bool PeerInMatch(string id) => Peers.Get(id) is GDict p && GV.Truthy(p.Get("im", false));

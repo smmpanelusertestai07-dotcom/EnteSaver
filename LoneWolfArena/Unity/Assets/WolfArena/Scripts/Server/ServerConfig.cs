@@ -78,6 +78,20 @@ namespace WolfArena.Server
 #endif
 
         /// <summary>
+        /// THE TEST-WORLD BUILD WITH MONEY: a test-world build that sends its own world the game's money calls too (buying coins,
+        /// withdrawing, gifts, paid rooms, cups with an entry: TestWorldBuild's list), where every coin is a test coin of that
+        /// world's own database. True ONLY under the scripting define BuildInfo.TestWorldMoneyDefine (WA_TEST_WORLD_MONEY), which
+        /// the release mode sets beside TestWorldDefine for the one build Tools/build_apk.sh --test-world with --test-money asks
+        /// for. Alone it means nothing: TestWorldBuild.MoneyOn asks for both, and the release mode never sets it alone.
+        /// Tests: as TestWorld's, and Dotnet/WolfArena.TestWorldMoneyBuild.Tests (true with both defines).
+        /// </summary>
+#if WA_TEST_WORLD_MONEY
+        public const bool TestWorldMoney = true;
+#else
+        public const bool TestWorldMoney = false;
+#endif
+
+        /// <summary>
         /// Whether this build may open `url` at all: asked where each request and each socket is made (UnityHttp,
         /// StatusProbe, UnityWebSocketPeer), below every rule about what is sent. A test-world build opens its own world's
         /// addresses only (TestWorldUrl.IsMine: none without a world); every other build is left to its own gates.
@@ -128,7 +142,7 @@ namespace WolfArena.Server
         /// <summary>
         /// MaySend for one call as ServerApi's queue sends it, with its JSON body (null for a GET) and the phone's
         /// account id ("" none yet), which a live-test build's rules read too (LiveTestBuild.Refusal: the test
-        /// accounts, a custom room's ticket only), and a test-world build's (TestWorldBuild.Refusal: no paid room's ticket).
+        /// accounts, a custom room's ticket only), and a test-world build's (TestWorldBuild.Refusal: no paid room's ticket, unless it is the kind with money).
         /// Every other build: MaySend.
         /// </summary>
         public static bool MaySendCall(string method, string path, string baseUrl, GDict body, string accountId)

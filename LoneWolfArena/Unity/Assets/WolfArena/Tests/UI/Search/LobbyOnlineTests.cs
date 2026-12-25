@@ -292,6 +292,95 @@ namespace WolfArena.UI.Tests
             Assert.That(online.SearchKind(), Is.EqualTo(""));
         }
 
+        static GDict PayOrder() => new GDict { ["oid"] = "WA0123456789ABCDEF01234567", ["pack"] = "p10", ["coins"] = 10L, ["inr"] = "10.00", ["ttl"] = 180L };
+
+        /// The PAY page (and its question LEAVE?) is open: QUICK MATCH leaves the queue, its tab stays, and it asks again once the
+        /// page is closed.
+        [Test]
+        public void AQuickMatchWaitsWhileThePayPageIsOpen()
+        {
+            online.Start(lobby, "quick", 1);
+            desk.Wait(1);
+            CoinsBuy.OpenPay(lobby.Dialogs, PayOrder());
+            int asks = desk.Searches;
+            for (int i = 0; i < 40; i++)
+                online.Process(1.0);
+            Assert.That((desk.Leaves, desk.Searches), Is.EqualTo((1, asks)), "out of the queue, nothing asked");
+            Assert.That(online.SearchKind(), Is.EqualTo("quick"), "the search goes on in its tab");
+            CoinsBuy.AskLeave(lobby.Dialogs, PayOrder());
+            online.Process(1.0);
+            Assert.That(desk.Searches, Is.EqualTo(asks), "LEAVE? is the PAY page's own question");
+            lobby.Dialogs.CloseModal();
+            online.Process(0.25);
+            Assert.That(desk.Searches, Is.EqualTo(asks + 1), "asked again");
+            desk.Seat((int)MatchMode.Solo);
+            Assert.That(lobby.Loads, Is.EqualTo(new[] { true }));
+        }
+
+        [Test]
+        public void ASearchThatFailsOverThePayPageSaysSoLater()
+        {
+            online.Start(lobby, "team_search", 2);
+            CoinsBuy.OpenPay(lobby.Dialogs, PayOrder());
+            VisualElement page = lobby.Dialogs.Modal;
+            desk.Fail("bad");
+            online.Process(0.25);
+            Assert.That(lobby.Dialogs.Modal, Is.SameAs(page), "the PAY page stays");
+            lobby.Dialogs.CloseModal();
+            online.Process(0.25);
+            Assert.That(Notice(), Is.EqualTo(ServerApi.ErrText("bad")));
+            lobby.Dialogs.CloseModal();
+            online.Process(0.25);
+            Assert.That(Notice(), Is.Null, "said once");
+        }
+
+        /// A member who is paying: his leader's START takes no QR away, for his phone joins that search once the page is closed.
+        [Test]
+        public void AMemberWhoPaysFollowsHisLeaderOnceThePageIsClosed()
+        {
+            cloud = NewCloud();
+            Group(cloud, 2, "b");
+            online.Attach(lobby);
+            CoinsBuy.OpenPay(lobby.Dialogs, PayOrder());
+            VisualElement page = lobby.Dialogs.Modal;
+            cloud.SearchNeeded = 4;
+            for (int i = 0; i < 40; i++)
+                online.Process(1.0);
+            Assert.That(desk.Searches, Is.EqualTo(0), "nothing asked");
+            Assert.That(lobby.Dialogs.Modal, Is.SameAs(page), "the PAY page stays");
+            Assert.That(lobby.Loads, Is.Empty);
+            lobby.Dialogs.CloseModal();
+            online.Process(0.25);
+            Assert.That(desk.Searches, Is.EqualTo(1), "the leader still searches: so does this phone now");
+        }
+
+        /// A DUO / SQUAD search is stopped first: a pack's tap says so and makes no order.
+        [Test]
+        public void APackWaitsForTheEndOfATeamSearch()
+        {
+            LobbyHooks.ResetForTests();
+            try
+            {
+                LobbyHooks.Online = online;
+                var api = new ServerApi(null, new FakeClock(), new FakeFiles(), null, new FakeLog());
+                api.SetCfg(ServerApi.DefaultCfg());
+                Services.Register(api);
+                string pack = GV.Str(((GDict)api.Packs()[0])["id"]);
+                online.Start(lobby, "team_search", 2);
+                CoinsBuy.Start(lobby.Dialogs, pack);
+                Assert.That(Notice(), Is.EqualTo(LobbyRules.CANCEL_SEARCH_FIRST));
+                Assert.That(lobby.Find("BuyWait"), Is.Null);
+                online.CancelSearch();
+                CoinsBuy.Start(lobby.Dialogs, pack);
+                Assert.That(lobby.Find("BuyWait"), Is.Not.Null, "CREATING ORDER");
+                Assert.That(CoinsBuy.Paying(lobby.Dialogs.Modal), Is.True);
+            }
+            finally
+            {
+                LobbyHooks.ResetForTests();
+            }
+        }
+
         [Test]
         public void ABanShowsTheBanNoticeWhyAndUntilWhen()
         {

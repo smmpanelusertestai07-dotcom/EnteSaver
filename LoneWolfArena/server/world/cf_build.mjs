@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { FEES, GIFT_AMOUNTS, START_COINS } from '../src/config.js';
 import { NO_MONEY, SERVER, bindingsOf } from './world.mjs';
 
 /** The four Workers in the order they are put there: each needs the ones before it. */
@@ -15,19 +16,21 @@ export const DATABASE = 'wolf-world';
 export const MARK = 'wolf-world-kit';
 /** What only a Worker of this world knows, by its name there. */
 export const SECRETS = Object.freeze({ api: ['MATCH_TICKET_KEY', 'MATCH_SERVER_KEY_CF', 'IP_KEY'], match: ['MATCH_TICKET_KEY', 'MATCH_SERVER_KEY_CF'], relay: [], front: ['GATE'] });
+/** The key of the UPI gateway: the owner puts it into wolf-world-api by hand, and no program here ever has it (CLOUDFLARE.txt, WITH MONEY FOR A TEST). */
+export const GATEWAY_KEY = 'TRANZUPI_KEY';
 
 // What each of them is made of. from: the wrangler.toml of the game's Worker that it is (its vars, its
 // crons, its Durable Objects and its compatibility date are read there); in: the folders of server/ its
-// modules may come from; out: what its main module gives to the runtime, and no more.
+// modules may come from, or single files (of the panel only what the robot operator uses, cf_operator.js); out: what its main module gives to the runtime, and no more.
 const MADE = Object.freeze({
-  api: { from: 'wrangler.toml', in: ['src/', 'match/src/'], out: ['Day', 'default'] },
+  api: { from: 'wrangler.toml', in: ['src/', 'match/src/', ...['books', 'collusion', 'cups', 'db', 'http', 'mint', 'runtime', 'withdrawals'].map((f) => `admin/src/${f}.js`)], out: ['Day', 'default'] },
   match: { from: 'match/wrangler.toml', in: ['match/src/'], out: ['MatchRoomObject', 'MatchmakerObject', 'default'] },
   relay: { from: 'relay/wrangler.toml', in: ['relay/src/', 'src/', 'match/src/'], out: ['Hub', 'default'] },
   front: { from: 'wrangler.toml', in: [], out: ['default'] },
 });
 const MAIN = (part) => `cf_${part}.js`;
 /** The folders and files of LoneWolfArena/server that this needs of a commit. */
-export const NEEDS = Object.freeze(['src', 'match/src', 'relay/src', 'migrations', 'world', 'package.json', 'wrangler.toml', 'match/wrangler.toml', 'relay/wrangler.toml']);
+export const NEEDS = Object.freeze(['src', 'match/src', 'relay/src', 'admin/src', 'migrations', 'world', 'package.json', 'wrangler.toml', 'match/wrangler.toml', 'relay/wrangler.toml']);
 
 // the tables of a wrangler.toml that this way knows what to do with (what the last four say is said here)
 const TABLES = new Set(['', 'vars', 'd1_databases', 'services', 'durable_objects.bindings', 'durable_objects.code_update_strategy', 'triggers', 'migrations', 'observability', 'observability.logs']);
@@ -114,7 +117,7 @@ export function wrongIn(part, b, never = []) {
   const { in: from, out } = MADE[part];
   const bad = [];
   if (b.files.length !== 1 || b.files[0] !== b.file) bad.push(`it is not the one module ${b.file}: ${b.files.join(', ')}`);
-  const strange = b.inputs.filter((f) => !/^world\/cf_[a-z]+\.js$/.test(f) && !from.some((d) => f.startsWith(d)));
+  const strange = b.inputs.filter((f) => !/^world\/cf_[a-z]+\.js$/.test(f) && !from.some((d) => (d.endsWith('/') ? f.startsWith(d) : f === d)));
   if (strange.length) bad.push(`modules that do not belong there: ${strange.join(', ')}`);
   if (!b.inputs.includes(`world/${b.file}`)) bad.push(`it is not made of world/${b.file}`);
   if (b.exports.join() !== [...out].sort().join()) bad.push(`it gives the runtime ${b.exports.join(', ')}, not ${out.join(', ')}`);
@@ -152,7 +155,9 @@ export const newKeys = () => ({
  * keys, share, messages, before, gun, note, marks, without}. keys and gate null: those it has stay, and an
  * upload that finds one of them gone is refused by Cloudflare as a whole. before: what an earlier world used of
  * this day ({day, n, matches}). gun: the match server's DUEL_GUN (--gun), left out without one. without: a part
- * that is not there yet (wa-api and the match server name each other).
+ * that is not there yet (wa-api and the match server name each other). money: 'test' in a world with money for a
+ * test: test coins for everybody, and the robot operator at work. gateway: wa-api has the owner's GATEWAY_KEY, which
+ * stays (it is named, never sent).
  */
 export function settingsOf(part, o) {
   const w = wranglerOf(join(o.server, MADE[part].from));
@@ -169,7 +174,7 @@ export function settingsOf(part, o) {
   const { MATCH_NODE_URL, ...vars } = bindingsOf({ origin: o.origin }, {}, w.vars);
   const bindings = {
     api: () => [db, ...service('MATCH', 'match'), day, ...text({
-      ...vars, MATCH_CF_URL: MATCH_NODE_URL, WORLD_CRONS: JSON.stringify(w.crons), WORLD_SHARE: String(o.share), WORLD_MESSAGES: String(o.messages),
+      ...vars, ...(o.money === 'test' ? { TEST_MODE: 'true', WORLD_MONEY: 'test' } : {}), MATCH_CF_URL: MATCH_NODE_URL, WORLD_CRONS: JSON.stringify(w.crons), WORLD_SHARE: String(o.share), WORLD_MESSAGES: String(o.messages),
       ...(o.before ? { WORLD_BEFORE: JSON.stringify(o.before) } : {}),
     })],
     match: () => [db, ...service('API', 'api'), day, ...Object.entries(w.objects).map(([k, c]) => own(k, c)), ...text({ MATCH_MAPS: '1,2', ...(o.gun ? { DUEL_GUN: o.gun } : {}) })],
@@ -180,7 +185,7 @@ export function settingsOf(part, o) {
   return {
     main_module: MAIN(part),
     compatibility_date: w.compatibilityDate,
-    bindings: [...bindings, ...SECRETS[part].map(secret)],
+    bindings: [...bindings, ...SECRETS[part].map(secret), ...(part === 'api' && o.gateway ? [{ type: 'inherit', name: GATEWAY_KEY }] : [])],
     ...(classes.length ? { exports: Object.fromEntries(classes.map((c) => [c, { type: 'durable-object', storage: 'sqlite' }])) } : {}),
     ...(w.update && part !== 'front' ? { code_update_strategy: w.update } : {}),
     observability: { enabled: false },       // (the account's logs of a day are for the live game)
@@ -201,8 +206,41 @@ export const MIGRATIONS_TABLE = 'CREATE TABLE IF NOT EXISTS d1_migrations (id IN
 /** Money off, as world.mjs has it: before any Worker answers. */
 export const MONEY_OFF = `INSERT INTO config (k, v, at, by) VALUES ('features', ${quoted(JSON.stringify(NO_MONEY))}, CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'world') ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by`;
 
-/** Each room's address with its pass (the game's own setting room_pass): cf_match.js, which lets nobody else near a room. */
-export const ROOM_PASS = `INSERT INTO config (k, v, at, by) VALUES ('room_pass', 'true', CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'world') ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by`;
+/**
+ * Nobody near what is not his, in every world (two settings of the game's own). room_pass: each room's address with
+ * its pass, and cf_match.js lets in nobody without it. relay_exact_subs: the relay gives a phone only the lines the
+ * game asks for, never every room or group at once.
+ */
+export const OWN_DOORS = `INSERT INTO config (k, v, at, by) VALUES ${['room_pass', 'relay_exact_subs'].map((k) => `('${k}', 'true', CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'world')`).join(', ')} ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by`;
+
+// ---- with money for a test (cloudflare.mjs --money test)
+/** Who wrote those rows: with --money off they go again, and every setting is the game's own default. */
+const TESTER = 'money test';
+/** The settings of such a world, each as the panel would keep it (checkSetting of src/settings.js). */
+export const MONEY_TEST_SETTINGS = Object.freeze({
+  features: Object.fromEntries(Object.keys(NO_MONEY).map((k) => [k, true])),
+  cups: true, cups_paid: true, notes: true,
+  reserved_names: true,                    // (nobody calls himself SUPPORT where coins change hands)
+  packs: [{ id: 't1', coins: 1, inr: '1.00' }, { id: 't10', coins: 10, inr: '10.00' }],
+  notice: 'TEST WORLD: TEST COINS. BUYING TAKES REAL MONEY, 1 RUPEE IS ENOUGH TO TRY.',
+  fees: [...FEES], gift_amounts: [...GIFT_AMOUNTS],
+  withdraw_amounts: [5, 10, 50, 100],      // (one room of the smallest fee won is enough to try it)
+  withdraw_min_bought: 0,
+  // no wait and no age: two new phones do all of it within minutes
+  gift_hold_h: 0, gift_min_age_d: 0, gift_restore_wait_h: 0, withdraw_restore_wait_h: 0, paid_restore_wait_h: 0,
+});
+const NOW_MS = "CAST(strftime('%s', 'now') AS INTEGER) * 1000";
+export const MONEY_TEST = `INSERT INTO config (k, v, at, by) VALUES ${Object.entries(MONEY_TEST_SETTINGS).map(([k, v]) => `('${k}', ${quoted(JSON.stringify(v))}, ${NOW_MS}, '${TESTER}')`).join(', ')} ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by`;
+/** Whether such rows are there, and how they go again (MONEY_OFF has written its own over features by then). */
+export const MONEY_WAS = `SELECT COUNT(*) AS n FROM config WHERE by = '${TESTER}'`;
+export const MONEY_BACK = `DELETE FROM config WHERE by = '${TESTER}'`;
+/**
+ * The test coins of an account that was there before: what a new one gets in the test mode, once, with the same row
+ * in the ledger (no account with such a row gets them, so it may be sent twice). Two statements, one transaction.
+ */
+const NO_START = "accounts.closed = 0 AND NOT EXISTS (SELECT 1 FROM ledger l WHERE l.pid = accounts.id AND l.kind = 'start')";
+export const TEST_COINS = `UPDATE accounts SET coins = coins + ${START_COINS} WHERE ${NO_START};
+INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, ${START_COINS}, 'start', '', ${NOW_MS}, coins FROM accounts WHERE ${NO_START}`;
 
 /** The migrations of a server folder in order: [name, sql], each whole with its line in wrangler's own table, as wrangler sends it. */
 export function migrationsOf(server) {

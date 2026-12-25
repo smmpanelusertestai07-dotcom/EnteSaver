@@ -1024,7 +1024,10 @@
     try {
       await api('POST', 'logout', {});
     } catch (e) {
-      if (isAuthEnd(e)) return;
+      // (without the server's answer this login still works: the page must not say it ended)
+      if (isAuthEnd(e)) drafts.clear();
+      else toast('NOT logged out: no answer from the server. Press LOG OUT again.', 'bad');
+      return;
     }
     drafts.clear();
     loggedOut('You are logged out.');
@@ -1753,6 +1756,12 @@
             : null,
           // (its review marks, GET withdrawals: things to look at before paying; they hold nothing back)
           w.marks && w.marks.length ? h('div.meta', null, badge('CHECK', 'warm'), ' ', w.marks.map((m) => markText(m, w)).join(' · ')) : null,
+          // (its ban that holds now, else that it had one for fair play: it informs too)
+          w.ban
+            ? h('div.meta', null, badge('BANNED', 'bad'), ' ', h('a.ref', { href: reportHref(w.pid), text: `${reasonText(w.ban.reason)}, ${endText(w.ban.until)}` }))
+            : w.ban_before
+              ? h('div.meta', null, badge('CHECK', 'warm'), ' ', h('a.ref', { href: reportHref(w.pid), text: 'Had a ban for fair play before' }))
+              : null,
         ),
       );
       let end;
@@ -3905,6 +3914,15 @@
   // none): said in its CHANGE sheet, at once and again before YES, not on every row of SETTINGS.
   const oldLine = (m) => h('p.set-old', null, icon('phone'), h('span', { text: m.old }));
 
+  // Another value came in since this page was loaded: nothing was saved, and the page shows what is there now.
+  function settingChanged(e, sheet) {
+    if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'changed') return false;
+    sheet.close(true);
+    route(true);
+    toast(errText(e), 'bad');
+    return true;
+  }
+
   // CHANGE: the editor, then NOW and NEW, then YES.
   function settingSheet(s, m) {
     const ed = editorFor(s, m);
@@ -3933,10 +3951,11 @@
         if (opens) review.push(h('div.msg.msg-good', null, icon('check'), h('span', { text: 'Coins and online matches open again within 2 minutes.' })));
         if (m.old) review.push(oldLine(m));
         if (reason) review.push(h('p.help', { text: `Note: ${reason}` }));
-        return { payload: { key: s.key, value, reason }, sig: JSON.stringify([value, reason]), review, yes: 'YES, SAVE', danger: closes };
+        return { payload: { key: s.key, value, was: s.value, reason }, sig: JSON.stringify([value, reason]), review, yes: 'YES, SAVE', danger: closes };
       },
       run: (p, op) => api('POST', 'settings', { ...p, op }),
       fieldOf: { value: ed.field, reason: fNote },
+      conflict: settingChanged,
       done(r) {
         route(true);
         if (r.other) return `${m.title} was saved, and changed since: look at its value now.`;
@@ -3954,8 +3973,9 @@
       fresh: true,
       top: [h('div.diff', null, h('div', null, h('span.lbl', { text: 'NOW' }), settingView(s.key, s.value, m)), h('div.new', null, h('span.lbl', { text: 'DEFAULT' }), settingView(s.key, s.def, m)))],
       submit: 'YES, RESET',
-      check: () => ({ payload: { key: s.key }, sig: '' }),
+      check: () => ({ payload: { key: s.key, was: s.value }, sig: '' }),
       run: (p, op) => api('POST', 'settings/reset', { ...p, op }),
+      conflict: settingChanged,
       done(r) {
         route(true);
         if (r.other) return `${m.title} was reset, and changed since: look at its value now.`;

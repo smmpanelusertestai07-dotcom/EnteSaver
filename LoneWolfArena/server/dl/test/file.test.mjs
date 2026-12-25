@@ -110,17 +110,17 @@ describe('GET and HEAD', () => {
 
 describe('ranges (a download that resumes)', () => {
   const cases = [
-    ['the first byte', 'bytes=0-0', 0, 0, [[0, 'arrayBuffer']]],
-    ['the last byte', 'bytes=2499-2499', 2499, 2499, [[2, 'arrayBuffer']]],
-    ['the last byte (suffix)', 'bytes=-1', 2499, 2499, [[2, 'arrayBuffer']]],
-    ['across a part boundary', 'bytes=990-1009', 990, 1009, [[0, 'arrayBuffer'], [1, 'arrayBuffer']]],
-    ['the last byte of a part', 'bytes=999-999', 999, 999, [[0, 'arrayBuffer']]],
-    ['the first byte of a part', 'bytes=1000-1000', 1000, 1000, [[1, 'arrayBuffer']]],
+    ['the first byte', 'bytes=0-0', 0, 0, [[0, 'stream']]],
+    ['the last byte', 'bytes=2499-2499', 2499, 2499, [[2, 'stream']]],
+    ['the last byte (suffix)', 'bytes=-1', 2499, 2499, [[2, 'stream']]],
+    ['across a part boundary', 'bytes=990-1009', 990, 1009, [[0, 'stream'], [1, 'stream']]],
+    ['the last byte of a part', 'bytes=999-999', 999, 999, [[0, 'stream']]],
+    ['the first byte of a part', 'bytes=1000-1000', 1000, 1000, [[1, 'stream']]],
     ['exactly one part', 'bytes=1000-1999', 1000, 1999, [[1, 'stream']]],
-    ['three parts, the middle one whole', 'bytes=500-2100', 500, 2100, [[0, 'arrayBuffer'], [1, 'stream'], [2, 'arrayBuffer']]],
-    ['from a byte to the end', 'bytes=1500-', 1500, 2499, [[1, 'arrayBuffer'], [2, 'stream']]],
+    ['three parts, the middle one whole', 'bytes=500-2100', 500, 2100, [[0, 'stream'], [1, 'stream'], [2, 'stream']]],
+    ['from a byte to the end', 'bytes=1500-', 1500, 2499, [[1, 'stream'], [2, 'stream']]],
     ['an end past the end', 'bytes=2000-99999', 2000, 2499, [[2, 'stream']]],
-    ['the last 700 bytes', 'bytes=-700', 1800, 2499, [[1, 'arrayBuffer'], [2, 'stream']]],
+    ['the last 700 bytes', 'bytes=-700', 1800, 2499, [[1, 'stream'], [2, 'stream']]],
     ['a suffix longer than the file', 'bytes=-99999', 0, 2499, [[0, 'stream'], [1, 'stream'], [2, 'stream']]],
     ['from the first byte', 'bytes=0-', 0, 2499, [[0, 'stream'], [1, 'stream'], [2, 'stream']]],
   ];
@@ -135,6 +135,44 @@ describe('ranges (a download that resumes)', () => {
       assert.deepEqual(env.KV.partReads(), reads.map(([i, type]) => [partKey(b.entry, i), type]));
     });
   }
+
+  test('a cut part is read piece by piece: a slow phone never keeps it whole in memory, and what it does not want is not read', async () => {
+    const size = 4 * 1024 * 1024;
+    const env = dlEnv();
+    const b = await publish(env, makeBuild({ size, psize: size }));
+    env.KV.chunk = 4096;
+    let given = 0;
+    const real = env.KV.get.bind(env.KV);
+    env.KV.get = async (key, type) => {
+      const v = await real(key, type);
+      if (type === 'arrayBuffer') given += v.byteLength;
+      if (type !== 'stream') return v;
+      const from = v.getReader();
+      return new ReadableStream({
+        type: 'bytes',
+        async pull(ctl) {
+          const { value, done } = await from.read();
+          if (done) {
+            ctl.close();
+            ctl.byobRequest?.respond(0);
+            return;
+          }
+          given += value.length;
+          ctl.enqueue(value);
+        },
+      }, { highWaterMark: 0 });
+    };
+    // the phone took the head of the answer and reads nothing yet
+    const slow = await fetchDl(env, BASE + b.entry.name, { headers: { range: 'bytes=100-' } });
+    for (let i = 0; i < 200; i++) await new Promise((r) => setImmediate(r));
+    assert.ok(given <= 256 * 1024, `${given} bytes wait for a phone that reads nothing`);
+    assert.deepEqual(Buffer.from(await slow.res.arrayBuffer()), Buffer.from(b.bytes.subarray(100)));
+    await slow.ctx.settle();
+    given = 0;
+    const r = await get(env, BASE + b.entry.name, { headers: { range: 'bytes=100-199' } });
+    assert.deepEqual(r.body, Buffer.from(b.bytes.subarray(100, 200)));
+    assert.ok(given <= 256 * 1024, `${given} bytes read for 100`);
+  });
 
   test('a range that starts at or past the end, or "-0": 416 with Content-Range bytes */size, no body', async () => {
     const { env, b, url } = await site();
@@ -242,10 +280,21 @@ describe('what goes wrong', () => {
     const logged = t.mock.method(console, 'error', () => {});
     const { env, b, url } = await site();
     await env.KV.put(partKey(b.entry, 0), b.bytes.subarray(0, 900));
-    const { res, ctx } = await fetchDl(env, url, { headers: { range: 'bytes=10-19' } });
+    // (a cut part is read only as far as the range goes: the range asks for more than this part has)
+    const { res, ctx } = await fetchDl(env, url, { headers: { range: 'bytes=890-909' } });
     await assert.rejects(res.arrayBuffer());
     await ctx.settle();
     assert.match(logged.mock.calls[0].arguments.join(' '), /part 0 of [0-9a-f]{12} has 900 bytes, not 1000/);
+  });
+
+  test('a part with more bytes than it should have breaks off a range that goes to its end', async (t) => {
+    const logged = t.mock.method(console, 'error', () => {});
+    const { env, b, url } = await site();
+    await env.KV.put(partKey(b.entry, 0), Buffer.concat([b.bytes.subarray(0, 1000), Buffer.from('more')]));
+    const { res, ctx } = await fetchDl(env, url, { headers: { range: 'bytes=10-' } });
+    await assert.rejects(res.arrayBuffer());
+    await ctx.settle();
+    assert.match(logged.mock.calls[0].arguments.join(' '), /part 0 of [0-9a-f]{12} has more than 1000 bytes/);
   });
 
   test("another build's name: sent to the current build's file (302, never kept), a resume (Range) gets 404", async () => {

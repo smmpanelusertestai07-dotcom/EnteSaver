@@ -87,10 +87,10 @@ namespace WolfArena.Net.Protocol
 
         /// The game goes to the background (PauseChanged): the others of the group hear it now, while this phone can still speak. A
         /// host signs it as what only he may say, under a number of its own (_group_packet: "ct", "sn", "hs"), so that the same
-        /// words said again count once. Not for a room with an entry fee: it keeps its own waits.
+        /// words said again count once.
         void SayAway()
         {
-            if (!Connected || Grp.IsEmpty() || GV.Truthy(Grp.Get("joining")) || RoomTid != "")
+            if (!Connected || Grp.IsEmpty() || GV.Truthy(Grp.Get("joining")))
                 return;
             if (InRoom() && GV.Str(Group.Get("leader", "")) == MyId)
                 Grp["ct"] = "";
@@ -98,9 +98,12 @@ namespace WolfArena.Net.Protocol
         }
 
         /// Whether the place of `id` is kept for him now, however long he is silent: he said that he goes to another app, or he may
-        /// have said it while this phone had no line. (A room with an entry fee has its own waits.)
+        /// have said it while this phone had no line.
         bool Kept(string id, long now) =>
-            (away.Holds(id, now, Peers.Get(id) is GDict p ? Ms(p, "seen", -1) : -1, GROUP_SLOW_TIMEOUT_MS) || MayBeAway(id, now)) && !RoomHasFee();
+            away.Holds(id, now, Peers.Get(id) is GDict p ? Ms(p, "seen", -1) : -1, GROUP_SLOW_TIMEOUT_MS, HoldMs()) || MayBeAway(id, now);
+
+        /// For how long a place is kept here: a room with an entry fee has its own time.
+        long HoldMs() => RoomHasFee() ? GroupAway.FEE_HOLD_MS : GroupAway.HOLD_MS;
 
         /// Whether `id` may be in another app, and his word for it lost: nothing is heard of him since this phone has a line again,
         /// neither in the group nor in the lobby (where one is heard who left the group, or whose group is over).
@@ -109,7 +112,7 @@ namespace WolfArena.Net.Protocol
             long heard = id == GV.Str(Group.Get("leader", "")) ? Ms(Grp, "leader_ms", now) : Ms(GrpTable("seen"), id, now);
             if (Peers.Get(id) is GDict p)
                 heard = Math.Max(heard, Ms(p, "seen", 0));
-            return away.MayBe(id, heard, now);
+            return away.MayBe(id, heard, now, HoldMs());
         }
 
         /// Whether `id` is shown as away for that.
@@ -1163,6 +1166,11 @@ namespace WolfArena.Net.Protocol
                     foreach (string id in expired)
                     {
                         pending.Erase(id);
+                        if (GV.Str(RoomGuest.Get("id", "")) == id && !GroupHas(id))
+                        {
+                            RoomGuest = new GDict();    // [C#] (he never came in: the 1 vs 1's place is free again)
+                            RoomChanged?.Invoke();
+                        }
                         GroupChanged?.Invoke();
                     }
                 }
