@@ -4,6 +4,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game.Online;
 using WolfArena.Game.World;
 using WolfArena.Save;
 
@@ -159,6 +160,27 @@ namespace WolfArena.UI.Tests
             ((UiButton)m.Menu.Settings.Question.Q("ConfirmOk")).EmitPressed();
             Assert.That(m.Recorded, Is.EqualTo(1));
             Assert.That(m.Left, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ACupsMatchAndAPaidRoomsSayWhatQuittingLoses_AlsoBeforeTheFirstFight()
+        {
+            const string cup = "Quit this match? You lose it, and it counts in your cup.";
+            const string entry = "Quit this match? The other side wins and your entry is lost.";
+            foreach (bool counted in new[] { false, true })
+            {
+                Assert.That(PauseMenu.QuitQuestion(true, counted, "", MatchStake.Cup).Value.text, Is.EqualTo(cup));
+                Assert.That(PauseMenu.QuitQuestion(true, counted, "", MatchStake.Entry).Value.text, Is.EqualTo(entry));
+            }
+            Assert.That(PauseMenu.StakeOf(MatchStake.Entry, false), Is.EqualTo(MatchStake.None), "the room waits for its players: every entry comes back");
+            Assert.That(PauseMenu.StakeOf(MatchStake.Entry, true), Is.EqualTo(MatchStake.Entry));
+            Assert.That(PauseMenu.StakeOf(MatchStake.Cup, false), Is.EqualTo(MatchStake.Cup), "who waits in the lobby has won a cup's match");
+            Assert.That(PauseMenu.StakeOf(MatchStake.None, true), Is.EqualTo(MatchStake.None));
+            var m = Open(new PauseMenu.QuitState("lonewolf", true, false, false, MatchStake.Cup));
+            m.Menu.Quit.EmitPressed();
+            var words = m.Menu.Settings.Question.Query<Label>().ToList().ConvertAll(l => l.text);
+            Assert.That(words, Does.Contain(cup));
+            Assert.That((m.Recorded, m.Left), Is.EqualTo((0, 0)), "it asks first");
         }
 
         [Test]

@@ -3,6 +3,7 @@
 // after a cup's match (Back). What the page needs from the game goes through ICupsLink: GameCupsLink is the game's, tests give
 // their own.
 using System;
+using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Server;
 
@@ -107,6 +108,8 @@ namespace WolfArena.UI
 
         /// <summary>The cup whose match this phone went into ("" none): the lobby opens its page after it.</summary>
         public static string Played = "";
+        /// <summary>Played of a cup's match that was found again after the app was closed: the page opens at the cup he is in.</summary>
+        public const string FOUND = "found";
 
         static readonly ICupsLink game = new GameCupsLink();
 
@@ -121,19 +124,37 @@ namespace WolfArena.UI
         {
             string cid = Played;
             Played = "";
+            string page = cid == FOUND ? "" : cid;
             if (lobby == null)
                 return;
             lobby.schedule.Execute(() => CupBar.Attach(lobby));
             if (cid.Length == 0 || !Shown())
                 return;
-            lobby.schedule.Execute(() => Reopen(lobby, cid));
+            lobby.schedule.Execute(() => Reopen(lobby, page));
         }
 
-        /// <summary>The cup's page over the lobby, when no window is open there.</summary>
+        const long NOTICE_MS = 100;
+
+        /// <summary>The cup's page over the lobby: at once, or as soon as the window that is open there (the notice of his match) is
+        /// closed.</summary>
         public static void Reopen(Lobby lobby, string cid)
         {
-            if (lobby.panel != null && lobby.Dialogs != null && lobby.Dialogs.Modal == null)
+            if (lobby.panel == null || lobby.Dialogs == null)
+                return;
+            VisualElement notice = lobby.Dialogs.Modal;
+            bool done = AfterNotice(lobby, cid, notice);
+            if (!done)
+                lobby.schedule.Execute(() => done = done || AfterNotice(lobby, cid, notice)).Every(NOTICE_MS).Until(() => done);
+        }
+
+        /// <summary>One look: false while the `notice` is still open. The page opens when no window is there; when another one came in
+        /// the notice's place he went on by himself, and nothing opens any more.</summary>
+        public static bool AfterNotice(Lobby lobby, string cid, VisualElement notice)
+        {
+            VisualElement now = lobby.Dialogs.Modal;
+            if (now == null && lobby.panel != null)
                 CupsPage.Open(lobby, cid);
+            return now == null || now != notice || lobby.panel == null;
         }
 
         public static void ResetForTests()

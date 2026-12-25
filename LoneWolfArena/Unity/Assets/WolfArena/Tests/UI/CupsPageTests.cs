@@ -372,6 +372,21 @@ namespace WolfArena.UI.Tests
             screen.Lobby.Dialogs.Notice("A", "B");
             CupsHooks.Reopen(screen.Lobby, PAID);
             Assert.That(screen.Page, Is.Null, "not over a window that is open");
+            VisualElement notice = screen.Modal;
+            Assert.That((CupsHooks.AfterNotice(screen.Lobby, PAID, notice), screen.Page), Is.EqualTo((false, (CupsPage)null)), "he reads the notice of his match first");
+            screen.Lobby.Dialogs.CloseModal();
+            Assert.That(CupsHooks.AfterNotice(screen.Lobby, PAID, notice), Is.True);
+            screen.Settle();
+            Assert.That(screen.Page?.Cid, Is.EqualTo(PAID), "and then his cup");
+            screen.Lobby.Dialogs.OpenPage("ANOTHER PAGE", false);
+            Assert.That(CupsHooks.AfterNotice(screen.Lobby, PAID, notice), Is.True);
+            Assert.That(screen.Page, Is.Null, "he went on to another page: his stays");
+            screen.Lobby.Dialogs.CloseModal();
+            CupsHooks.Played = CupsHooks.FOUND;
+            CupsHooks.Back(screen.Lobby);
+            CupsHooks.Reopen(screen.Lobby, "");         // (a match found again after the app was closed: its cup is the one he is in)
+            screen.Settle();
+            Assert.That(link.ListSaid.List.Find(c => c.Cid == screen.Page?.Cid)?.Mine, Is.True);
         }
 
         // ------------------------------------------------------------------ by itself, and still
