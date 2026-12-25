@@ -1,9 +1,10 @@
 """MONSOON BAY, the things: puts every finished thing into the app's three files, props.jpg (one picture for all things),
-plants.png (one with cut-out edges for all plants) and things.bytes (near and far forms, solid boxes).
+plants.png (one with cut-out edges for all plants) and things.bytes (near, far and coarse forms, solid boxes).
 python3 pack.py <work folder> <folder with the finished bought things: name.glb, name_far.glb, name.jpg> <out folder> [picture size]"""
 import json, os, struct, sys
 import numpy as np
 from PIL import Image
+import afar
 
 HEROES = ['cinema', 'chimney', 'tank', 'signal', 'clock', 'bus', 'stand', 'pump', 'teashed', 'rack', 'chilli', 'banyan', 'crate', 'sacks']
 BOUGHT = ['boat', 'tea_stall', 'rickshaw', 'hand_pump', 'market_stall', 'wall_corner', 'nets', 'trailer', 'tractor', 'water_pump', 'clay_mixer', 'hand_cart', 'sack_wall', 'barrel_group', 'trolley_wood', 'jute_heap', 'brick_stack', 'brick_stack_b', 'brick_row', 'brick_row_b', 'cement_pipes']
@@ -51,16 +52,22 @@ def main(work, bought, out, size=4096):
         p = os.path.join(bought, n); pics[n] = Image.open(p + '.jpg').convert('RGB').resize((CELL, CELL), Image.LANCZOS); b = [] if n in NO_COVER else [(*q['middle'], *q['size']) for q in lists[n]['server_boxes_x_height_z_m']]; things.append((n, 0, np.array(b, float).reshape(-1, 6) * np.array((1, 1, -1, 1, 1, 1.0)), [glb(p + '.glb'), glb(p + '_far.glb')]))
     at = cells({n: im.size for n, im in pics.items()}, size // CELL); sheet = np.full((size, size, 3), 128, 'uint8')
     for n, im in pics.items(): x, y = at[n]; a = quiet(np.asarray(im)); sheet[y:y + a.shape[0], x:x + a.shape[1]] = a
-    os.makedirs(out, exist_ok=True); Image.fromarray(sheet).save(os.path.join(out, 'props.jpg'), quality=90, subsampling=0, optimize=True); Image.open(os.path.join(work, 'plants.png')).save(os.path.join(out, 'plants.png'), optimize=True); o = bytearray(b'BPT1' + struct.pack('<i', len(things) + len(PLANTS)))
+    os.makedirs(out, exist_ok=True); Image.fromarray(sheet).save(os.path.join(out, 'props.jpg'), quality=90, subsampling=0, optimize=True); o = bytearray(b'BPT2' + struct.pack('<i', len(things) + len(PLANTS)))
+    small, cards = afar.forms({n: (np.asarray(f[0][0], float), np.asarray(f[0][2], float), f[0][3], np.asarray(pics[n], np.float32) / 255) for n, _, _, f in things if n in BOUGHT + ['sacks']})          # (the landmarks keep their far form: they are seen from everywhere)
+    leaves = np.array(Image.open(os.path.join(work, 'plants.png')).convert('RGBA')); assert leaves.shape[:2] == small.shape[:2]
+    c = leaves[..., :3].astype(float); grey = c.mean(2, keepdims=True); leaves[..., :3] = np.clip((grey + (c - grey) * .84) * (.80, .77, .78), 0, 255)          # (monsoon leaves are dark; the sun of the map makes them light again)
+    Image.fromarray(np.hstack([leaves, (np.clip(small, 0, 1) * 255 + .5).astype('uint8')]), 'RGBA').save(os.path.join(out, 'plants.png'), optimize=True)
     for n, kind, boxes, forms in things:
         x, y = at[n]; w, h = pics[n].size; o += bytes([len(n)]) + n.encode() + struct.pack('<BB', kind, len(boxes)) + np.asarray(boxes, '<f4').tobytes()
-        for p, q, u, t in forms: o += struct.pack('<HH', len(p), len(t))
+        for p, q, u, t in forms + [cards.get(n, ((), (), (), ()))]: o += struct.pack('<HH', len(p), len(t))
         for p, q, u, t in forms: o += pack(p, q, np.stack([(x + np.clip(u[:, 0], 0, 1) * w) / size, 1 - (y + (1 - np.clip(u[:, 1], 0, 1)) * h) / size], 1), None, t)
-        print('%-14s near %5d far %5d triangles, %d boxes, picture %d x %d' % (n, len(forms[0][3]), len(forms[1][3]), len(boxes), w, h))
+        if n in cards: p, q, u, t = cards[n]; o += pack(p, q, u * (.5, 1) + (.5, 0), None, t)
+        print('%-14s near %5d far %5d afar %4d triangles, %d boxes, picture %d x %d' % (n, len(forms[0][3]), len(forms[1][3]), len(cards[n][3]) if n in cards else 0, len(boxes), w, h))
     for n in PLANTS:
         d = np.load(os.path.join(work, 'things', n + '.npz')); forms = [tuple(d[f + '_' + k] for k in 'pnust') for f in ('near', 'far')]; o += bytes([len(n)]) + n.encode() + struct.pack('<BB', 1, 0)
         for f in forms: o += struct.pack('<HH', len(f[0]), len(f[4]))
-        for f in forms: o += pack(*f)
+        o += struct.pack('<HH', 0, 0)
+        for p, q, u, w, t in forms: o += pack(p, q, u * (.5, 1), w, t)          # (the left half of the picture; the right one shows the things from afar)
         print('%-14s near %5d far %5d triangles' % (n, len(forms[0][4]), len(forms[1][4])))
     open(os.path.join(out, 'things.bytes'), 'wb').write(o); print('things', len(things), 'bytes', len(o), 'picture', os.path.getsize(os.path.join(out, 'props.jpg')))
 

@@ -44,7 +44,10 @@ namespace WolfArena.Core.Rules.Bay.Tests
             {
                 Assert.LessOrEqual(t.Near.Triangles, t.Plant ? 220 : 5000, t.Name);
                 Assert.LessOrEqual(t.Far.Triangles, t.Plant ? 60 : 1650, t.Name);
-                foreach (BayThingForm f in new[] { t.Near, t.Far })
+                Assert.LessOrEqual(t.Afar.Triangles, 10, t.Name);
+                if (t.Far.Triangles > 170 && !Landmarks.Contains(t.Name))
+                    Assert.Greater(t.Afar.Triangles, 0, t.Name + ": a small thing needs its cards");
+                foreach (BayThingForm f in t.Afar.Triangles == 0 ? new[] { t.Near, t.Far } : new[] { t.Near, t.Far, t.Afar })
                 {
                     Assert.LessOrEqual(f.End, List().Data.Length, t.Name);
                     int most = 0;
@@ -63,7 +66,7 @@ namespace WolfArena.Core.Rules.Bay.Tests
                     Assert.Greater(low, -.4f, t.Name);
                     Assert.Less(high, 24f, t.Name);
                 }
-                Assert.AreEqual(List().Data.Length, List().Things.Last().Far.End, "nothing behind the last thing");
+                Assert.AreEqual(List().Data.Length, List().Things.Last().Afar.End, "nothing behind the last thing");
             }
         }
 
@@ -116,5 +119,110 @@ namespace WolfArena.Core.Rules.Bay.Tests
             }
             Assert.GreaterOrEqual(plants, 8);
         }
+
+        // ------------------------------------------------------------------ what stands where
+
+        const string AGAIN = ": run LoneWolfArena/tools/map/bay/props/place.py again";
+        static readonly string[] Faces = { "teashed", "signal", "chimney", "rack", "market_stall", "chilli", "cinema", "pump", "clock" };      // what each place is known by, in the map's order
+        static BayStands stands;
+
+        static BayStands Stands() => stands ??= new BayStands(Bytes("stands.bytes"));
+
+        [Test]
+        public void TheListWasMadeForThisMap()
+        {
+            Assert.AreEqual(BayStands.Key(BayMapTests.Map()), Stands().MapKey, "the map has changed" + AGAIN);
+            Assert.AreEqual(List().Data.Length, List().Things.Last().Plant ? List().Things.Last().Far.End : List().Things.Last().Afar.End);
+        }
+
+        [Test]
+        public void EveryPlaceHasItsOwnFace()
+        {
+            BayMap map = BayMapTests.Map();
+            var kinds = new System.Collections.Generic.List<string>[map.Places.Length];
+            for (int p = 0; p < kinds.Length; p++)
+            {
+                kinds[p] = Stands().All.Where(s => s.Place == p).Select(s => List().Things[s.Thing].Name).Distinct().ToList();
+                string all = map.Places[p].Name + ": " + string.Join(", ", kinds[p]);
+                Assert.GreaterOrEqual(kinds[p].Count(k => !List().Things[List().Find(k)].Plant), p < Faces.Length ? 6 : 2, all);
+                Assert.GreaterOrEqual(kinds[p].Count, 6, all);
+                if (p < Faces.Length)
+                    CollectionAssert.Contains(kinds[p], Faces[p], all);
+            }
+            for (int p = 0; p < Faces.Length; p++)
+                for (int q = p + 1; q < Faces.Length; q++)
+                    Assert.Less(kinds[p].Intersect(kinds[q]).Count(), Math.Max(kinds[p].Count, kinds[q].Count), "two places alike");
+        }
+
+        [Test]
+        public void EveryThingStandsOnTheMapAndNoneIsHugeOrTiny()
+        {
+            foreach (BayStand s in Stands().All)
+            {
+                string name = List().Things[s.Thing].Name + " at " + s.X + ", " + s.Z;
+                Assert.Less(MathF.Abs(s.X), BayMap.HALF, name);
+                Assert.Less(MathF.Abs(s.Z), BayMap.HALF, name);
+                Assert.That(s.Y, Is.InRange(-.5f, 26f), name);
+                Assert.That(s.SizeX, Is.InRange(.3f, 2.6f), name);
+                Assert.That(s.SizeY, Is.InRange(.3f, 2.6f), name);
+                Assert.That(s.SizeZ, Is.InRange(.3f, 2.6f), name);
+            }
+        }
+
+        [Test]
+        public void ATakenShapeIsNeverGroundNorPartOfWhatTheFloodTakesAway()
+        {
+            BayMap map = BayMapTests.Map();
+            bool[] taken = Stands().Taken(map);
+            Assert.AreEqual(Stands().TakenCount, taken.Count(t => t), "each of them is one of the map's shapes");
+            for (int i = 0; i < taken.Length; i++)
+                if (taken[i])
+                {
+                    Assert.AreEqual(0, map.Shapes[i].Flags & (BayShape.GROUND | BayShape.HIDDEN), "shape " + i);
+                    Assert.AreEqual(0, map.Shapes[i].Group, "shape " + i);
+                }
+        }
+
+        [Test]
+        public void TheBodyOfAThingIsOnNoWayNoLandingAndNoLoot()
+        {
+            BayMap map = BayMapTests.Map();
+            int bodies = 0;
+            foreach (BayShape b in map.Shapes)
+            {
+                if (!BayStands.IsBody(b))
+                    continue;
+                bodies++;
+                string where = "body at " + b.Cx + ", " + b.Cz + AGAIN;
+                float cos = MathF.Cos(b.Yaw), sin = MathF.Sin(b.Yaw), foot = b.Cy - b.Hy;
+                float Off(float x, float z)
+                {
+                    float dx = x - b.Cx, dz = z - b.Cz, u = MathF.Max(MathF.Abs(dx * cos - dz * sin) - b.Hx, 0f), v = MathF.Max(MathF.Abs(dx * sin + dz * cos) - b.Hz, 0f);
+                    return MathF.Sqrt(u * u + v * v);
+                }
+                foreach (BaySpot l in map.Landings)
+                    Assert.Greater(Off(l.X, l.Z), 2.2f, where);
+                foreach (BaySpot l in map.Loot)
+                    if (MathF.Abs(l.Y - foot) < 2.4f)
+                        Assert.Greater(Off(l.X, l.Z), .3f, where);
+                for (int i = 0; i < map.Ways.Length; i++)
+                    for (int k = map.WayFrom[i]; k < map.WayFrom[i + 1]; k++)
+                    {
+                        GVec3 p = map.Ways[i], q = map.Ways[map.WayTo[k]];
+                        if (map.WayTo[k] < i || MathF.Min(MathF.Abs(p.x - b.Cx), MathF.Abs(q.x - b.Cx)) > 24f || MathF.Min(MathF.Abs(p.z - b.Cz), MathF.Abs(q.z - b.Cz)) > 24f)
+                            continue;
+                        int n = 1 + (int)(MathF.Max(MathF.Abs(q.x - p.x), MathF.Abs(q.z - p.z)) / .4f);
+                        for (int e = 0; e <= n; e++)
+                        {
+                            float f = e / (float)n, y = p.y + (q.y - p.y) * f;
+                            if (y > foot - 1.6f && y < b.Cy + b.Hy - .2f && Off(p.x + (q.x - p.x) * f, p.z + (q.z - p.z) * f) < .38f)
+                                Assert.Fail(where + ", a way at height " + y);
+                        }
+                    }
+            }
+            Debug(bodies + " bodies");
+        }
+
+        static void Debug(string line) => TestContext.WriteLine(line);
     }
 }

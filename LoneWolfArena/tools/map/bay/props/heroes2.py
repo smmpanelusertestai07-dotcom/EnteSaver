@@ -172,14 +172,26 @@ def crate():
     return t
 
 
+def sack(t, x, y, z, turn, key, w=.55, d=.275, h=.135):
+    """a full sack lying flat: closed rings, narrow and thin at its two sewn ends"""
+    with t.at(x, y, z, turn):
+        for lod, cuts, n in (('n', ((-1, .74, 0), (-.9, .93, .66), (-.55, 1, 1), (.0, .97, 1.04), (.55, 1, 1), (.9, .93, .66), (1, .74, 0)), 10), ('f', ((-1, .8, 0), (-.7, 1, .92), (.7, 1, .92), (1, .8, 0)), 6)):
+            def ring(c):
+                q = [(math.cos(2 * math.pi * (k + .5) / n), math.sin(2 * math.pi * (k + .5) / n)) for k in range(n + 1)]
+                return [((c[0] * w, d * c[1] * math.copysign(abs(a) ** .72, a), h + h * c[2] * math.copysign(abs(b) ** .8, b)), Vector((c[0] ** 5 * .9, a * .55, b)).normalized()) for a, b in q]
+            k, new = t.part(key, 2 * w, 4 * (d + h) * .8, 1.0); L = 4 * (d + h) * .8
+            for i, (a, b) in enumerate(zip(cuts, cuts[1:])):
+                A, B = ring(a), ring(b)
+                for j in range(n):
+                    if lod == 'f' and A[j][1][2] < -.5 and A[j + 1][1][2] < -.5: continue                      # (nobody sees it from below from afar)
+                    u0, u1, v0, v1 = (a[0] + 1) / 2, (b[0] + 1) / 2, j / n, (j + 1) / n; q = (A[j], A[j + 1], B[j + 1], B[j])
+                    t.face(k, [e[0] for e in q], [(u0, v0), (u0, v1), (u1, v1), (u1, v0)], [(u0 * 2 * w, v0 * L), (u0 * 2 * w, v1 * L), (u1 * 2 * w, v1 * L), (u1 * 2 * w, v0 * L)], 'jute', OLD, lod, new, [e[1] for e in q])
+
+
 def sacks():
-    """six full sacks, 1.1 m each way"""
-    t = Thing('sacks', (512, 512), foot=.3, streak=.1, moss=.2, wear=0, reach=.5, boxes=[(0, .55, 0, 1.15, 1.1, 1.1)])
-    for i, (x, y, z, a, k) in enumerate(((-.3, -.24, 0, 3, 0), (.3, -.22, 0, -4, 1), (-.28, .26, 0, -3, 2), (.3, .27, 0, 5, 0), (-.27, .02, .37, 88, 1), (.29, .0, .37, 93, 2), (.0, .03, .73, 6, 0))):
-        with t.at(x, y, z, a):
-            w, d, h = .29, .28, .40; pr = [(-d + .05, .01), (-d - .01, .13), (-d + .03, .30), (-.1, h), (.1, h), (d - .03, .30), (d + .01, .13), (d - .05, .01)]; t.sheet(pr, -w, w, 'jute', OLD, 'sack%d' % k, 'nf', q=1.0, far=[pr[0], pr[1], (-.12, h), (.12, h), pr[-2], pr[-1]]); e = [(y_, z_) for y_, z_ in pr[::-1]]
-            for s in (-1, 1): t.poly([(s * w, y_, z_) for y_, z_ in (e[::-1] if s < 0 else e)], 'jute', OLD, 'end%d' % k, 'nf', 1.0)
-            t.box((w + .02, 0, .16), (.1, .1, .09), 'jute', OLD, 'ear', 'n', 'l')
+    """seven full sacks laid crosswise, 1.1 m each way"""
+    t = Thing('sacks', (512, 512), foot=.12, streak=0, moss=.04, wear=0, reach=.35, boxes=[(0, .55, 0, 1.15, 1.1, 1.1)])
+    for i, (x, y, z, a) in enumerate(((.0, -.27, 0, 2), (.01, .28, 0, -3), (-.28, .0, .255, 88), (.27, .01, .255, 94), (.02, -.26, .51, -4), (-.01, .27, .51, 3), (.03, .02, .765, 34))): sack(t, x, y, z, a, 'sack%d' % (i // 2))
     return t
 
 
