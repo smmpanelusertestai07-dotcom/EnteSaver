@@ -1,6 +1,7 @@
 // The big map in the Arena scene: ArenaEntry makes it in its own place when the mode page asked for MONSOON BAY (BayStart).
 using UnityEngine;
 using UnityEngine.UIElements;
+using WolfArena.Core;
 using WolfArena.Core.Rules.Bay;
 using WolfArena.Game;
 using WolfArena.Game.Bay;
@@ -18,6 +19,7 @@ namespace WolfArena.App
         HUD hud;
         PauseMenu menu;
         UIDocument document;
+        IPhoneLife phone;
 
         /// <summary>The settings lie over the match, with the way out (the hall's page).</summary>
         public PauseMenu Menu => menu;
@@ -33,6 +35,8 @@ namespace WolfArena.App
             Match = BayMatch.Create(transform, camera, view, bots: BayTown.MEN - 1);
             Match.PauseAsked += Pause;
             Show();
+            if (Services.TryGet(out phone))
+                phone.CallChanged += InCall;
             Debug.Log("WolfArena: the match on " + Match.MapName + ", " + Match.World.Pieces + " pieces, " + Match.World.Triangles + " triangles");
         }
 
@@ -48,11 +52,28 @@ namespace WolfArena.App
         void OnApplicationPause(bool paused)
         {
             if (paused)
-                menu?.Settings?.AppPaused();
+                AppPaused();
+        }
+
+        void InCall(bool rings)
+        {
+            if (rings)
+                AppPaused();
+        }
+
+        /// <summary>The app goes to the background or a call comes in: a running match waits with its menu open, as in the hall.</summary>
+        public void AppPaused()
+        {
+            if (menu != null)
+                menu.Settings?.AppPaused();
+            else if (Match != null && Match.Ended == BayEnd.None && hud != null && hud.Minimap != null && !(EndPage != null && EndPage.Asking))
+                Pause();
         }
 
         void OnDestroy()
         {
+            if (phone != null)
+                phone.CallChanged -= InCall;
             if (menu != null)
                 BayMatch.Hold(false);
         }

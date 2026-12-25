@@ -69,7 +69,7 @@ namespace WolfArena.Game.Bay
         /// <summary>Whom the player watches after he is out.</summary>
         public BayMan Seen => You.Spectating != null ? You.Spectating.Man : null;
 
-        /// <summary>The next one to watch: the one who beat him, else the nearest of those left.</summary>
+        /// <summary>The next one to watch: the one who beat him, else the next of those left.</summary>
         public void WatchNext(bool another)
         {
             BayMan was = Seen, to = was != null && !was.Alive ? was.OutBy : null;
