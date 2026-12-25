@@ -55,6 +55,8 @@ namespace WolfArena.Game.Online
         public const long ASK_LATE_TICKS = 60;
         /// Seconds an ask waits when the room's clock is not known (no seqs to count).
         public const double ASK_WAIT_S = 1.0;
+        /// A heal with less than this left (s) is let run out: HEAL would come after its end, and begin another.
+        public const double HEAL_STOP_LEAST_S = 0.3;
         /// The kit's size (Weapons.GUN, FISTS, SIDE).
         public const int KIT_SIZE = 3;
 
@@ -105,6 +107,8 @@ namespace WolfArena.Game.Online
         long jumpAsk = -1;                          // a jump's from a crouch or prone: the room stands the fighter up
         double jumpAskS;
         bool stanceAskQuiet;                        // the jump's answer is the one told
+        long healAsk = -1;                          // the HEAL that stops a heal for the held scope
+        double healAskS;
         // what the controls saw last
         bool wasAlive = true, wasKnocked;
         int burst;
@@ -233,7 +237,11 @@ namespace WolfArena.Game.Online
                 // _update_item_preview: the item goes away once it cannot be used
                 if (readyItem.Length > 0 && (!me.Alive || me.HoldFire || ItemCount(readyItem) <= 0))
                     PutAwayItem();
-                if (me.Healing && ads)
+                if (!me.Healing)
+                    healAsk = -1;
+                else if (scopeHold)
+                    StopHeal(me);       // (FIRE holds the scope: the heal goes, not the sight)
+                else if (ads)
                     ads = false;        // start_heal: the sight comes down
                 FollowAsks(ref w, me);
             }
@@ -314,6 +322,16 @@ namespace WolfArena.Game.Online
             if (seq > 0 && client != null && client.Clock.Welcomed)
                 return me.Tick >= seq + client.Clock.D + (Answered(seq) ? ASK_TICKS : ASK_LATE_TICKS);
             return Time.realtimeSinceStartupAsDouble - atS > ASK_WAIT_S;
+        }
+
+        // HEAL stops the heal going on, asked once (it is a switch: a second one would begin the next heal)
+        void StopHeal(in MatchSelf me)
+        {
+            if (me.HealS < HEAL_STOP_LEAST_S || (healAsk >= 0 && !Answered(healAsk) && !AskDone(healAsk, healAskS, me)))
+                return;
+            healAsk = NextSeq();
+            healAskS = Time.realtimeSinceStartupAsDouble;
+            Press(MatchButtons.Heal);
         }
 
         // the seq the next INPUT tick takes (0: no clock, so that nothing says what YOUR STATE has in it)
@@ -582,6 +600,8 @@ namespace WolfArena.Game.Online
                     ads = true;
                     scopeHold = true;
                     firing = false;
+                    if (Healing)
+                        StopHeal(Me);           // (no FIRE goes yet, which would stop it in the room)
                 }
                 else if (!on && scopeHold)
                 {
@@ -610,6 +630,11 @@ namespace WolfArena.Game.Online
             if (!On || !Alive || Healing || Knocked || readyItem.Length > 0 || Gun.Melee)
                 return;
             EndEmote();
+            if (emoteLook.On || EmoteLook.Share(emoteLook, free) > 0f)
+            {
+                emoteLook.Drop();       // (round him, or on its way back: a sight looks where he aims)
+                free = Vector2.zero;
+            }
             ads = !ads;
             if (ads)
                 help.OpenSight();       // (somebody near the crosshair: the view turns onto him once)
@@ -734,6 +759,7 @@ namespace WolfArena.Game.Online
             if (Medkits <= 0 || me.Hp >= HpMax() || !Alive || Knocked || Reviving)
                 return;
             ads = false;
+            scopeHold = false;
             SetHeld(ref Session.Wish, MatchButtons.Sprint, false);
             SetHeld(ref Session.Wish, MatchButtons.Ads, false);
             Press(MatchButtons.Heal);

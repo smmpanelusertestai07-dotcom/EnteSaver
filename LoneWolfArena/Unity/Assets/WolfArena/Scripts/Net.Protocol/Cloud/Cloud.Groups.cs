@@ -1163,6 +1163,11 @@ namespace WolfArena.Net.Protocol
                     foreach (string id in expired)
                     {
                         pending.Erase(id);
+                        if (GV.Str(RoomGuest.Get("id", "")) == id && !GroupHas(id))
+                        {
+                            RoomGuest = new GDict();    // [C#] (he never came in: the 1 vs 1's place is free again)
+                            RoomChanged?.Invoke();
+                        }
                         GroupChanged?.Invoke();
                     }
                 }

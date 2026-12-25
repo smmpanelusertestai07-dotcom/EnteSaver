@@ -724,6 +724,21 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void AnotherGunInHandEndsTheHeldScope()
+        {
+            Player p = arena.Player;
+            p.HoldFire = false;
+            p.SetLoadout("sniper");
+            p.SetFiring(true);
+            Assert.That(p.Ads, Is.True);
+            p.SelectWeapon(Weapons.FISTS);
+            Assert.That(p.Ads, Is.False);
+            p.SetFiring(false);
+            Assert.That(p.Firing, Is.False);
+            Assert.That(p.ActsAlongAim(), Is.False, "nothing is held any more: his body and his emotes are free");
+        }
+
+        [Test]
         public void TheMedkitHealsSeventyFiveAtMostAfterItsWindUp()
         {
             Player p = arena.Player;

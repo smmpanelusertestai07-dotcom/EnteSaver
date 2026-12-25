@@ -8,6 +8,7 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 import { ITER, derive } from '../src/password.js';
 import { FAIL_ALL_MAX, FAIL_ALL_WINDOW, FAIL_IP_MAX, IDLE_MAX, LOCK, REAUTH_MAX, SESSION_MAX, SESSIONS_PER_USER, agentOf } from '../src/session.js';
 import { MIN, SEC, T0, clock, q, q1 } from '../../test/helpers.mjs';
+import { openPage } from './page.mjs';
 import { Browser, ORIGIN, PASSWORD, addAdmin, adminEnv, loggedIn } from './helpers.mjs';
 
 before(() => clock.set(T0));
@@ -366,6 +367,29 @@ describe('sessions', () => {
     assert.equal((await b.get('me')).status, 401);
     assert.equal((await other.get('me')).status, 200, 'the other session goes on');
     assert.deepEqual(q(env, "SELECT action FROM admin_log WHERE action LIKE 'log%' ORDER BY n").map((x) => x.action), ['login', 'login', 'logout']);
+  });
+
+  test('LOG OUT that got no answer says so and stays in the panel: only the server ends a login', async (t) => {
+    t.mock.method(console, 'error', () => {});
+    const env = adminEnv();
+    const b = await loggedIn(env);
+    const page = await openPage(env, b, '#/admin');
+    const out = async () => {
+      page.buttons().find((x) => page.text(x) === 'LOG OUT').click();
+      for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 20));
+    };
+    const { prepare } = env.DB;
+    env.DB.prepare = () => { throw new Error('no database'); };
+    await out();
+    env.DB.prepare = prepare;
+    assert.equal(page.toast(), 'NOT logged out: no answer from the server. Press LOG OUT again.');
+    assert.doesNotMatch(page.text(), /You are logged out/);
+    assert.ok(!page.doc.getElementById('login-pw'), 'no login page');
+    assert.equal((await b.get('me')).status, 200, 'the login still works');
+    await out();
+    assert.ok(page.doc.getElementById('login-pw'));
+    assert.match(page.text(), /You are logged out\./);
+    assert.equal((await b.get('me')).status, 401);
   });
 
   test('LOG OUT EVERYWHERE ends every session of this admin, not those of another admin', async () => {

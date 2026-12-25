@@ -258,6 +258,7 @@ namespace WolfArena.UI.Tests
         {
             view.OpenFriends("online");                         // (the FRIENDS window's challenge popup, its ACCEPT pressed)
             Challenge("PLAYER A");
+            view.Q<UiButton>("LobbyToast").EmitPressed();       // (a challenge over an open window is a notice first)
             view.Dialogs.Modal.Q<UiButton>("AcceptButton").EmitPressed();
             Assert.That(online.OtherVersion(cloud, "challenge", "555555", "a", "PLAYER A"), Is.EqualTo(Text("PLAYER A")));
             Assert.That(Said(), Is.True, "CONNECTING gave way");

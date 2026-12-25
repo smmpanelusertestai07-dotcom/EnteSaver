@@ -29,9 +29,16 @@ namespace WolfArena.UI.Tests
                 Sent.Add(req);
                 GDict answer = Next;
                 Next = null;
+                waiting = done;
                 if (answer != null)
-                    done(new HttpResp { Result = 0, Code = 200, Body = new System.Text.UTF8Encoding(false).GetBytes(GodotJson.Stringify(answer)) });
+                    Answer(answer);
             }
+
+            Action<HttpResp> waiting;
+
+            /// <summary>The answer to the request sent last.</summary>
+            public void Answer(GDict answer) =>
+                waiting(new HttpResp { Result = 0, Code = 200, Body = new System.Text.UTF8Encoding(false).GetBytes(GodotJson.Stringify(answer)) });
         }
 
         /// <summary>A phone with its key made: its calls wait for the network (which never answers).</summary>
@@ -366,6 +373,20 @@ namespace WolfArena.UI.Tests
             Assert.That(Find<VisualElement>("CoinsPage"), Is.Not.Null, "the order goes on: the COINS page");
         }
 
+        /// The app start's own check still runs as COINS opens: the page's CHECKING... ends with that check.
+        [Test]
+        public void ThePagesCheckNoteEndsWithACheckThatRanAlready()
+        {
+            api.Cloud = new KeyedPhone();
+            api.KeepOrder(Order());
+            api.CheckOrders();                                // (the first hello's, with nobody to tell)
+            Assert.That(http.Sent.Count, Is.EqualTo(1), "on its way");
+            CoinsPage.Open(host);
+            Assert.That(CoinsPage.CheckNote, Is.EqualTo(CoinsTexts.CheckingNote(1)));
+            http.Answer(new GDict { ["ok"] = true, ["state"] = "pending" });
+            Assert.That(CoinsPage.CheckNote, Is.EqualTo(CoinsTexts.CheckedNote(0)));
+        }
+
         [Test]
         public void TheOrdersEnd()
         {
@@ -376,9 +397,11 @@ namespace WolfArena.UI.Tests
             Assert.That(Text("PayEndText"), Is.EqualTo("QR EXPIRED"));
             Assert.That(page.style.opacity.value, Is.EqualTo(0.35f));
             Assert.That(Find<UiButton>("PayAgain"), Is.Not.Null);
+            Assert.That(Text("PayEndSure"), Is.EqualTo(CoinsTexts.LEAVE_TEXT), "above TRY AGAIN: a payment already made still counts");
             CoinsBuy.ShowEnd(frame, page, order, "paid");
             Assert.That(host.Query<VisualElement>("PayEnd").ToList().Count, Is.EqualTo(1), "one end shown");
             Assert.That(Text("PayEndText"), Is.EqualTo("PAYMENT RECEIVED  +100 COINS"));
+            Assert.That(Find<Label>("PayEndSure"), Is.Null);
             Assert.That(Text("PayEndSub"), Is.EqualTo("YOU HAVE -- COINS"));
             Assert.That(UiLayout.IsVisible(page), Is.False);
             Assert.That(page.parent.IndexOf(Find<VisualElement>("PayEnd")), Is.EqualTo(0));
@@ -389,6 +412,7 @@ namespace WolfArena.UI.Tests
             CoinsBuy.OpenPay(frame, order);
             CoinsBuy.ShowEnd(frame, Find<VisualElement>("PayPage"), order, "failed");
             Assert.That(Text("PayEndText"), Is.EqualTo("PAYMENT FAILED"));
+            Assert.That(Text("PayEndSure"), Is.EqualTo(CoinsTexts.LEAVE_TEXT));
             Find<UiButton>("PayAgain").EmitPressed();
             Assert.That(Text("BuyWait"), Is.EqualTo("CREATING ORDER..."));
         }

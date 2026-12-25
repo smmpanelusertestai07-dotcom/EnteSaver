@@ -4,6 +4,7 @@
 // comes to that, can be the same.
 import { AGENT, bad, ok } from '../say.js';
 import { minutes } from '../look.js';
+import { MOVED_BAN } from '../../../src/config.js';
 
 /** What a player can be put out for (the table's own list, held equal by a test): the index begins with it. */
 export const REASONS = ['BAD_MESSAGE', 'TOO_BIG', 'FLOOD', 'IMPOSSIBLE', 'AIM'];
@@ -24,7 +25,8 @@ export default {
     const hour = cx.now - minutes(60);
     const [[b], [a], [m]] = await cx.money.ask(
       ['SELECT COUNT(*) AS n FROM match_breaker WHERE until > ?1', cx.now],
-      [`SELECT COUNT(DISTINCT account) AS n FROM match_actions WHERE reason IN (${REASONS.map((r) => `'${r}'`).join(', ')}) AND at >= ?1`, hour],
+      [`SELECT COUNT(DISTINCT account) AS n FROM match_actions WHERE reason IN (${REASONS.map((r) => `'${r}'`).join(', ')}) AND at >= ?1
+        AND report NOT LIKE '${MOVED_BAN}%'`, hour],      // (a ban that came along with RESTORE COINS is no new one)
       ['SELECT COALESCE(SUM(players), 0) AS seats FROM match_results WHERE at >= ?1', hour],
     );
     const seen = { n: a.n, seats: m.seats };

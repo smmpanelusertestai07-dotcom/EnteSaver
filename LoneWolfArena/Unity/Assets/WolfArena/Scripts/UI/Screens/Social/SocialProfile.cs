@@ -116,6 +116,7 @@ namespace WolfArena.UI
         {
             if (Layer != null)
             {
+                Dialogs.CloseModal();           // (the FRIENDS page over it, its BLOCKED tapped)
                 ShowTab(startTab);
                 return;
             }
@@ -194,7 +195,7 @@ namespace WolfArena.UI
 
         /// <summary>process: the name card follows the profile (the name editor, the signature, a new id), BLOCKED and an
         /// open player card follow what changes elsewhere (every 0.5 s), and the player cards are listened to while
-        /// BLOCKED or a player card opened from PROFILE shows.</summary>
+        /// BLOCKED or a player card opened from PROFILE, a room or the social panel shows (FRIENDS listens for its own).</summary>
         public void Process(double delta)
         {
             if (Layer != null)
@@ -229,7 +230,7 @@ namespace WolfArena.UI
                         ShowTab("blocked", true);
                 }
             }
-            WantDirectory(Layer != null && (Tab == "blocked" || (cardOpen && playerBack == "")));
+            WantDirectory((Layer != null && Tab == "blocked") || (cardOpen && (playerBack == "" || playerBack == "room")));
         }
 
         void WantDirectory(bool on)

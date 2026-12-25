@@ -29,13 +29,16 @@ namespace WolfArena.Server
         /// restore moved its coins to another phone (Closed, not AccountBlocked) MONEY_MOVED; with the wallets not known, coins and
         /// diamonds in general. WITHDRAW first only while it is open and the account is not blocked. `codeKept`: this
         /// account's recovery code is still kept on this phone (ServerApi.KeptRecovery). No server (none registered):
-        /// no account, no word. While no money part shows (not in Godot: CoinsTexts.Said) it speaks of the coins alone.
+        /// no account, no word. Both wallets empty, but coins were bought once or an order is not finished (OpenOrders): money may
+        /// still come to this account, so the word in general, too. While no money part shows (not in Godot: CoinsTexts.Said) it speaks of the coins alone.
         public static string Now(ServerApi server, string myId, bool codeKept)
         {
             if (server == null || string.IsNullOrEmpty(myId) || server.NoAccount)
                 return "";
             if (server.Closed && !server.AccountBlocked)
                 return MONEY_MOVED;
+            if (server.WalletsKnown() && server.DepositCoins <= 0 && server.WinCoins <= 0 && (server.Bought > 0 || server.OpenOrders().Count > 0))
+                return CoinsTexts.Said(server, Note(false, 0, 0, codeKept));
             return CoinsTexts.Said(server, Note(server.WalletsKnown(), server.DepositCoins, server.WinCoins, codeKept,
                 server.ClosedWhy("withdraw") == "" && !server.Closed));
         }

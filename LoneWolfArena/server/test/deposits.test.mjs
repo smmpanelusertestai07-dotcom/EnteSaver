@@ -396,9 +396,9 @@ describe('the order checks (the cron)', () => {
     const g = tranz();
     try {
       const [a, b] = await players(env, 2, 'SB');
-      // 12 orders as the wa-api before 0012 left them: open, never asked by it, next_check 0
+      // orders as the wa-api before 0012 left them, more than two runs ask about: open, never asked by it, next_check 0
       const old = [];
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 2 * C.ORDER_SWEEP_N + 2; i++) {
         const oid = `WA${String(i + 1).padStart(24, '0')}`;
         q(env, `INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires)
           VALUES (?, ?, 'p10', 10, '10.00', 'vk', 'https://tranzupi.com/pay/old', 'pending', ?, ?)`, oid, a.id, T0 - 3 * C.DAY + i * MIN, T0 - 3 * C.DAY + i * MIN + 180000);
@@ -489,11 +489,11 @@ describe('the order checks (the cron)', () => {
     const env = makeEnv({ TRANZUPI_KEY: 'k-test' });
     const g = tranz();
     try {
-      const ps = await players(env, 2, 'SF');
+      const ps = await players(env, 15, 'SF');
       const oids = [];
-      for (let i = 0; i < 12; i++) {
-        oids.push(await buy(env, ps[i % 2])); // made 10 s apart: due 1 minute later
-        clock.add(10 * SEC);
+      for (let i = 0; i < 96; i++) {
+        oids.push(await buy(env, ps[i % 15])); // made 2 s apart: due 1 minute later
+        clock.add(2 * SEC);
       }
       const runs = [];
       const run = async (at) => {
@@ -503,19 +503,20 @@ describe('the order checks (the cron)', () => {
         runs.push(g.calls.slice(n).map((c) => oids.indexOf(c.oid)));
       };
       await run(T0 + 5 * MIN);
-      // the player makes three more at minute 6 (due at minute 7): they wait behind the ones due before them
+      // 24 more are made at minute 6 (due at minute 7): they wait behind the ones due before them
       clock.set(T0 + 6 * MIN);
-      for (let i = 0; i < 3; i++) oids.push(await buy(env, ps[0]));
+      for (let i = 0; i < 24; i++) oids.push(await buy(env, ps[i % 15]));
+      const of = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
       for (const m of [10, 15, 20, 25, 30]) await run(T0 + m * MIN);
       assert.deepEqual(runs, [
-        [0, 1, 2, 3, 4], // due at 1:00 to 1:40
-        [5, 6, 7, 8, 9], // due at 1:50 to 2:30 (and 0 to 4 again at 10:00 to 10:40)
-        [10, 11, 12, 13, 14], // due at 2:40, 2:50, then the new ones at 7:00
-        [0, 1, 2, 3, 4], // due at 10:00 to 10:40 (their check of 10 minutes)
-        [5, 6, 7, 8, 9], // 10:50 to 11:30
-        [12, 13, 14, 0], // 16:00, then 0 at 30:00 (1 to 4 are due at 30:10 to 30:40, after this run)
+        of(0, 39), // due at 1:00 to 2:18
+        of(40, 79), // due at 2:20 to 3:38 (and 0 to 39 again at 10:00 to 11:18)
+        of(80, 119), // due at 3:40 to 4:10, then the new ones at 7:00
+        of(0, 39), // due at 10:00 to 11:18 (their check of 10 minutes)
+        of(40, 79), // 11:20 to 12:38
+        [...of(96, 119), 0], // 16:00, then 0 at 30:00 (1 to 39 are due at 30:02 to 31:18, after this run)
       ]);
-      assert.equal(C.ORDER_SWEEP_N, 5);
+      assert.equal(C.ORDER_SWEEP_N, 40);
       audit(env);
     } finally {
       g.restore();

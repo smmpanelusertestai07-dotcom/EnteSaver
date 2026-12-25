@@ -35,9 +35,9 @@ import { SEARCHES } from '../host/searches.js';
 import { ServerSocket, WS, checkUpgrade, switching } from './ws.js';
 
 export const NODE = {
-  PER_ADDRESS: 256,          // sockets open at once from one address, at most
-  RATE: 20,                  // new sockets a second from one address, on average ...
-  BURST: 200,                // ... and at once (a whole room coming back after a restart)
+  PER_ADDRESS: 600,          // sockets open at once from one address, at most
+  RATE: 50,                  // new sockets a second from one address, on average ...
+  BURST: 400,                // ... and at once (many rooms coming back after a restart); all three as the machine's firewall has them
   SOCKETS: 8192,             // sockets open at once on the host, at most
   LINGER_MS: 120000,         // a closed room still answers a late socket with its KICK this long
   HEADERS_MS: 10000,         // an HTTP request's headers come within this ...

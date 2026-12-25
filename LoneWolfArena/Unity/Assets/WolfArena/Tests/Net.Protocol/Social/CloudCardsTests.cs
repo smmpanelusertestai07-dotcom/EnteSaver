@@ -36,6 +36,8 @@ namespace WolfArena.Net.Protocol.Tests.Social
         [TearDown]
         public void Forget()
         {
+            NetChat.ResetForTest();
+            NetChat.Link = null;
             Services.Reset();
             CarryOver.ResetForTests();
             Cloud.KeyTextsStrict = true;
@@ -436,6 +438,9 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(me.C.FriendRequests.IsEmpty() && changed == 0 && me.PublishCount() == 1
                 && Deletes(me, Cloud.ROOT + "/fr/" + me.Id + "/" + friend.Id) == 1, Is.True, "and one waiting on the relay is deleted there unread");
             me.Game.Settings["friend_requests"] = true;
+            me.C.TurnAway(true);
+            Assert.That(me.C.RequestsAllowed(), Is.False, "DELETE MY DATA waits for the relay: turned away, whatever the setting says");
+            me.C.TurnAway(false);
             Assert.That(me.C.RequestsAllowed(), Is.True);
             me.C.InboxBudget = 8.0;
             // (a straight request is the signed message too: an unsigned one, as `asker`'s, is nobody's)
@@ -596,6 +601,8 @@ namespace WolfArena.Net.Protocol.Tests.Social
         public void TheDirectoryKeepsTheNewestCardsAndAFriendsNewName()
         {
             FakeClock clock = NewClock();
+            NetChat.Link = new TestSocialLink { Autotest = "unit" };      // (chat.json is not written)
+            NetChat.ResetForTest();
             var me = new LobbyPhone(clock, 1, lobby: false, saves: true);
             CryptoKey key = RelayGolden.Key(2);
             string pk = Pem(key);
@@ -619,12 +626,15 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That((string)Entry(me.C, id)["name"] == "OLDER" && changes == 2, Is.True, "a newer one replaces it");
             me.C.CheckCard(GStr.Utf8(Cloud.CardJson(c, me.Id, me.C.PkPem, now + 5, me.C.Key)));
             Assert.That(me.C.Directory.Has(me.Id), Is.False, "never this phone's own card");
+            Assert.That(NetChat.CachedKey(id), Is.EqualTo(""), "a stranger's key is not kept");
             // A friend's card: the friend's new name, saved.
             me.Game.AddFriend(id, "OLDNAME");
             GDict renamed = c.Duplicate();
             renamed["name"] = "josé wolf";
             me.C.CheckCard(GStr.Utf8(Cloud.CardJson(renamed, id, pk, now + 2, key)));
             Assert.That(GV.Str(((GDict)((GDict)me.Game.Profile["friends"])[id])["name"]), Is.EqualTo("JOSE WOLF"), "a friend's new name");
+            me.C.Directory.Erase(id);
+            Assert.That(me.C.FriendKey(id), Is.EqualTo(pk), "a friend's key is kept: their chat needs no card any more");
             var saved = (GDict)GodotJson.ParseString(GStr.FromUtf8(me.Files.Files[GameState.PROFILE_PATH]));
             Assert.That(GV.Str(((GDict)((GDict)saved["friends"])[id])["name"]), Is.EqualTo("JOSE WOLF"), "... saved");
             GDict nameless = c.Duplicate();
