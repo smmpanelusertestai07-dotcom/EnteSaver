@@ -99,7 +99,7 @@ namespace WolfArena.UI.Tests
 
         public bool Leads(NoteGo go) => go != NoteGo.None && !NoPage.Contains(go);
 
-        public void Follow(Lobby lobby, NoteGo go) => Followed.Add(go);
+        public void Follow(Lobby lobby, NoteGo go, string id) => Followed.Add(go);
 
         // ------------------------------------------------------------------ what the server says
 

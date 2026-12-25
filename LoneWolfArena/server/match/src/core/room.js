@@ -11,7 +11,7 @@
 // socket and start() once; after a restart it makes the room with MatchRoom.restore(host, its
 // last save) instead (PERSISTENCE).
 
-import { Match, TICK_HZ, END_S, ruleFlags, pickMask, GUN_MODE } from './rules.js';
+import { Match, TICK_HZ, END_S, ruleFlags, pickMask, GUN_MODE, RESULT_REASON } from './rules.js';
 import * as C from './combat.js';
 import { MASK_SIGHT } from './world.js';
 import {
@@ -160,6 +160,7 @@ class Player {
     this.wordAt = -1;            // ms: when the line it lost last said something
     this.cut = false;            // not here since every line was lost at once, and for long (_backAt)
     this.kept = false;           // not here because of the room's own standstills, one right after the other (_stoodStill)
+    this.stayed = false;         // waited in the lobby until it ran out (_whoStayed)
     this.shown = -1;             // the newest tick its phone said it was showing (INPUT's view)
     this.heard = -1;             // the tick up to which its phone surely got everything (the PINGs it answered)
     // The room stood still and its phone's clock went on: its ticks come early until it heard so (_badTick).
@@ -631,8 +632,23 @@ export class MatchRoom {
       m.begin(this.tick);
       for (const p of this.slots) if (!p.conn) p.awaySince = now;     // the hold starts for the absent
     } else if (now - this.createdAt >= LIMITS.VOID_MS) {
+      this._whoStayed();
       m.voidMatch(this.tick);
     }
+  }
+
+  /**
+   * The lobby ran out, and the row says who waited in it (RESULTS: a cup gives him the match): whoever is here now; with nobody
+   * here any more, the last one to go. Nobody at all when it was no player's doing: the room itself went down in this lobby, or
+   * every line was lost at once and somebody did not find back for long (Player.cut).
+   */
+  _whoStayed() {
+    const all = this.slots.filter((p) => p.joined), here = all.filter((p) => p.conn && !p.left);
+    if (this.restarts || (here.length && all.some((p) => p.cut && !p.conn && !p.left))) return;
+    for (const p of here) p.stayed = true;
+    if (here.length) return;
+    const [last, before] = all.sort((a, b) => b.wordAt - a.wordAt);
+    if (last && (!before || before.left || last.left || last.wordAt - before.wordAt > LIMITS.AT_ONCE_MS)) last.stayed = true;
   }
 
   _close() {
@@ -910,7 +926,9 @@ export class MatchRoom {
     p.ready = false;
     this.rosterChanged = true;
     this.saveTick = this.tick;
+    const lobby = this.match.phase === PHASE.LOBBY;
     this.match.leave(p.slot);
+    if (lobby && this.match.phase === PHASE.VOID) this._whoStayed();      // (the last one went: the lobby is over at once)
     if (flush) this._flush(now);
   }
 
@@ -1558,9 +1576,11 @@ export class MatchRoom {
     return {
       room: this.id, mode: this.match.mode, winner: r.winner, reason: r.reason, endTick: r.tick,
       lateTicks: this.lateTicks,
+      ...(this.match.teams === 2 ? { scores: [...this.match.scores] } : {}),   // the rounds each side won (two sides only)
       players: r.players.map((x) => {
         const p = this.players[x.slot];
-        return { ...x, account: p.account, joined: p.joined, left: p.left, counts: { ...p.counts }, measures: this.measures.of(x.slot) };
+        // (stayed: of a match that was VOID only)
+        return { ...x, account: p.account, joined: p.joined, left: p.left, ...(r.reason === RESULT_REASON.VOID ? { stayed: p.stayed } : {}), counts: { ...p.counts }, measures: this.measures.of(x.slot) };
       }),
     };
   }
