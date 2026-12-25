@@ -671,8 +671,9 @@ namespace WolfArena.UI.Hud
         /// that place), a lighter teal with a dark edge, so that they stand out from the cream sign under them.
         const double ARMOR_SIGN = 0.8, ARMOR_STROKE = 0.3, ARMOR_LINE = 0.09;
         public static readonly Color ARMOR_LEVEL = UiColor.Lightened(UiKit.ACCENT, 0.25f);
-        /// The place of a block, what a hit just took, and what is left when it is under 30 % (else HudDraw.HP_WHITE).
-        public static readonly Color HP_TRACK = new Color(1f, 1f, 1f, 0.14f), HP_LOST = UiColor.WithAlpha(UiKit.BAD, 0.9f), HP_LOW = UiKit.BAD;
+        /// The place of a block, what a hit just took (dark: with the low line's own colour nobody saw where that ended), and what is
+        /// left when it is under 30 % (else HudDraw.HP_WHITE).
+        public static readonly Color HP_TRACK = new Color(1f, 1f, 1f, 0.14f), HP_LOST = UiKit.DANGER_FILL, HP_LOW = UiKit.BAD;
 
         /// `from` .. `to` HP of `full` on the health line `bar`, block by block.
         public static void HpBlocks(ICanvas2D ci, Rect bar, double gap, double full, double from, double to, Color color)
@@ -693,7 +694,7 @@ namespace WolfArena.UI.Hud
             double mx = HpFull();
             double hp = mx;
             double healingRem = 0.0;
-            double lagHp = hpLag;
+            double lagHp = hpLag.Hp;
             if (!editorMode)
             {
                 bool healing;
@@ -720,7 +721,7 @@ namespace WolfArena.UI.Hud
             string label = HpLabel();
             double x0 = g.X0, barW = g.BarW;
             Rect bar = Rc(x0 + g.Fixed, by - bh * 0.5, barW, bh);
-            // Ten blocks on their dark places: what was just lost stands in light red for a moment, green is what a medkit will give.
+            // Ten blocks on their dark places: what was just lost stands in dark red for a moment, green is what a medkit will give.
             double gap = Math.Max(1.5, HP_GAP * u);
             hp = GMath.Clampf(hp, 0.0, mx);
             // (a white line, small letters and two small signs on a pale floor: the whole block stands on ONE dark plate, from the
