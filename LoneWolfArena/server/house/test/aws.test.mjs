@@ -16,7 +16,8 @@ const COMMIT = repository().again((dir) => writeFileSync(join(dir, 'house/operat
 const HOST = '203-0-113-7.sslip.io';
 
 // What exists: is/i-1 "<kind> <zone> <state> <tag> <address>", is/eipalloc-1 "<ip> <machine> <tag>", is/sg-1 "<name> <tag>",
-// is/vpc-1. no: "<operation>|<a part of the call>|once or always|<word>|<message>", the refusals it is told to give.
+// is/vpc-1. is/i-1.why: why it ended, is/i-1.born: when it was made. later: the other window's machine, seen after a refusal;
+// beside: the same, made in the same moment as ours. no: "<operation>|<a part of the call>|once or always|<word>|<message>", the refusals it is told to give.
 const AWS = `#!/bin/bash
 printf '%q ' "$@" >>"$CLOUD/calls"; echo >>"$CLOUD/calls"
 service=$1 op=$2 all="$*" is=$CLOUD/is
@@ -26,7 +27,9 @@ while IFS='|' read -r o part often word message; do
   [ "$often" != once ] || { grep -vxF -- "$o|$part|$often|$word|$message" "$CLOUD/no" >"$CLOUD/no.n"; mv "$CLOUD/no.n" "$CLOUD/no"; }
   case $word in
     lost) lost=1 ;;
+    slow) sleep "$message" ;;
     raw) echo "$message" >&2; exit 255 ;;
+    empty) exit 0 ;;
     IdempotentParameterMismatch) [ ! -e "$CLOUD/later" ] || mv "$CLOUD/later" "$is/i-1"; no "$word" "$message" ;; # (now the other window's machine is seen)
     *) no "$word" "$message" ;;
   esac
@@ -59,12 +62,18 @@ case "$service $op" in
   'ec2 authorize-security-group-ingress')
     ! grep -qx "$(of --port)" "$is/sg-1.in" 2>/dev/null || no InvalidPermission.Duplicate 'the specified rule already exists'
     of --port >>"$is/sg-1.in" ;;
+  'ec2 describe-security-group-rules')
+    want 'SecurityGroupRules[?!IsEgress].[IpProtocol,FromPort,ToPort]'
+    sort -u "$is/$(sed -nE 's/.*Name=group-id,Values=([a-z0-9-]+).*/\\1/p' <<<"$all").in" | awk '{print "tcp\\t" $1 "\\t" $1}' ;;
   'ec2 delete-security-group')
     ! each i | grep -vq terminated || no DependencyViolation 'resource sg-1 has a dependent object'
     rm -f "$is/$(of --group-id)" "$is/$(of --group-id).in" ;;
   'ec2 describe-addresses')
+    if [[ $query == *wolf-house* ]]; then each eipalloc | awk '$4 {print $4}'; exit; fi
     each eipalloc | awk -v t="$mine" -v q="$query" '$4 == t {if (q ~ /PublicIp/) print $1 "\\t" $2 "\\t" $3; else print $1}' ;;
-  'ec2 allocate-address') put eipalloc-1 "203.0.113.7 None $(tagged "$all")"; printf 'eipalloc-1\\t203.0.113.7\\n' ;;
+  'ec2 allocate-address') put eipalloc-1 "203.0.113.7 None $(tagged "$all")"; 
+    [ -z "$lost" ] || { echo 'Read timeout on endpoint URL: "https://ec2.ap-south-1.amazonaws.com/"' >&2; exit 255; }
+    printf 'eipalloc-1\\t203.0.113.7\\n' ;;
   'ec2 associate-address')
     m=$(of --instance-id); read -r k z s t <"$is/$m"
     [ "$s" = running ] || no IncorrectInstanceState "The pending-instance-creation instance to which 'eni-1' is attached is not in a valid state for this operation"
@@ -78,24 +87,39 @@ case "$service $op" in
     grep -qxF -- "$(of --instance-type) $(of --subnet-id)" "$CLOUD/full" && no InsufficientInstanceCapacity 'We currently do not have sufficient capacity in the Availability Zone you requested'
     grep -qxF -- "$(of --instance-type)" "$CLOUD/notfree" && no InvalidParameterCombination "The specified instance type is not eligible for Free Tier. For a list of Free Tier instance types, run 'describe-instance-types' with the filter 'free-tier-eligible=true'."
     [ -e "$is/$(of --security-group-ids)" ] || no InvalidGroup.NotFound 'The security group does not exist'
-    f=$(of --user-data); n=$(($(each i | wc -l) + 1))
+    f=$(of --user-data)
+    # (AWS's own rule, ec2-api-idempotency: a word counts once in each zone, for as long as AWS keeps it, also when the machine has ended)
+    word=$CLOUD/word-$(of --subnet-id)-$(of --client-token)
+    order=$( { printf '%s\\n' "$@" | grep -v '^file://'; cat "\${f#file://}"; } | sha256sum)
+    if [ -n "$(of --client-token)" ] && [ -e "$word" ]; then
+      [ "$(sed -n 1p "$word")" = "$order" ] || no IdempotentParameterMismatch 'The request uses the same client token as a previous, but non-identical request'
+      sed -n 2p "$word"; exit
+    fi
+    n=$(($(each i | wc -l) + 1))
     z=$(awk -v s="$(of --subnet-id)" '$2 == s {print $1}' "$CLOUD/nets")
     put i-$n "$(of --instance-type) $z pending $(tagged "$all")"
     cp "\${f#file://}" "$is/i-$n.text"
+    [ -z "$(of --client-token)" ] || printf '%s\\ni-%s\\n' "$order" "$n" >"$word"
+    [ ! -e "$CLOUD/beside" ] || mv "$CLOUD/beside" "$is/i-9"
     [ -z "$lost" ] || { echo 'Read timeout on endpoint URL: "https://ec2.ap-south-1.amazonaws.com/"' >&2; exit 255; }
     echo i-$n ;;
   'ec2 describe-instances')
+    group=$(sed -nE 's/.*Name=instance.group-id,Values=([a-z0-9-]+).*/\\1/p' <<<"$all")
     states=$(sed -nE 's/.*Name=instance-state-name,Values=([a-z,-]+).*/\\1/p' <<<"$all") id=$(of --instance-ids)
     each i | while read -r i k z s t; do
       [ -z "$id" ] || [ "$i" = "$id" ] || continue
       [ -z "$mine" ] || [ "$t" = "$mine" ] || continue
+      [ -z "$group" ] || [ -e "$is/$i.in-$group" ] || continue
+      [[ "$all" != *Name=tag-key,Values=wolf-house* ]] || [ -n "$t" ] || continue
       # (what it was is told once, and by the next question it has gone on)
       case $s in pending) n=running; [ ! -e "$CLOUD/dies" ] || n=terminated ;; stopping) n=stopped ;; shutting-down) n=terminated ;; *) n=$s ;; esac
       [ "$n" = "$s" ] || put "$i" "$k $z $n $t"
       [ -n "$id" ] || [[ ",$states," == *",$s,"* ]] || continue
       case $query in
         *InstanceType*) printf '%s\\t%s\\t%s\\t%s\\n' "$i" "$k" "$z" "$s" ;;
-        *StateReason*) if [ "$s" = terminated ]; then printf '%s\\tClient.VolumeLimitExceeded: Volume limit exceeded\\n' "$s"; else printf '%s\\tNone\\n' "$s"; fi ;;
+        *LaunchTime*) printf '%s\\t%s\\n' "$(cat "$is/$i.born" 2>/dev/null || echo 2026-12-25T10:00:00+00:00)" "$i" ;;
+        *wolf-house*) echo "$t" ;;
+        *StateReason*) if [ "$s" = terminated ]; then printf '%s\\t%s\\n' "$s" "$(cat "$is/$i.why" 2>/dev/null || echo 'Client.VolumeLimitExceeded: Volume limit exceeded')"; else printf '%s\\tNone\\n' "$s"; fi ;;
         *) echo "$i" ;;
       esac
     done ;;
@@ -110,6 +134,7 @@ esac
 exit 0
 `;
 const CURL = `#!/bin/bash
+[ ! -e "$CLOUD/slow" ] || sleep 1
 while [ $# -gt 1 ]; do [ "$1" != -o ] || o=$2; shift; done
 [ ! -e "$CLOUD/hangs" ] && grep -q ' i-' "$CLOUD"/is/eipalloc-1 2>/dev/null && grep -q ' running ' "$CLOUD"/is/i-* && echo '{"state":"x"}' >"$o"
 `;
@@ -123,7 +148,7 @@ function account({ plan = FREE, vpc = true, nets = NETS, zones = 'ap-south-1a\na
   for (const d of ['is', 'bin']) mkdirSync(join(T, d));
   for (const [k, v] of Object.entries({ plan, nets, zones, full, notfree, no: no.map((l) => `${l}\n`).join(''), calls: '' })) writeFileSync(join(T, k), v);
   if (vpc) writeFileSync(join(T, 'is/vpc-1'), 'x\n');
-  for (const [k, v] of Object.entries({ aws: AWS, curl: CURL })) {
+  for (const [k, v] of Object.entries({ aws: AWS, curl: CURL, date: '#!/bin/bash\necho 2026122510\n' })) {
     writeFileSync(join(T, 'bin', k), v);
     chmodSync(join(T, 'bin', k), 0o755);
   }
@@ -182,7 +207,7 @@ test('it calls nothing but its own list, always in Mumbai, and never what ends t
     assert.equal(r.code, 0, r.said);
     return r.calls;
   });
-  const list = /^(sts get-caller-identity|ssm get-parameter|ec2 (describe-(instances|vpcs|subnets|security-groups|instance-type-offerings|addresses|volumes|instance-attribute|images)|get-console-output|(create|delete)-security-group|create-default-vpc|authorize-security-group-ingress|(allocate|associate|release)-address|(run|start|reboot|terminate)-instances)) .*--region ap-south-1 --output text ?$/;
+  const list = /^(sts get-caller-identity|ssm get-parameter|ec2 (describe-(instances|vpcs|subnets|security-groups|security-group-rules|instance-type-offerings|addresses|volumes|instance-attribute|images)|get-console-output|(create|delete)-security-group|create-default-vpc|authorize-security-group-ingress|(allocate|associate|release)-address|(run|start|reboot|terminate)-instances)) .*--region ap-south-1 --output text ?$/;
   for (const c of seen) if (!c.startsWith('freetier get-account-plan-state --region us-east-1 --output text ')) assert.match(c, list);
   assert.deepEqual(a.is(), ['vpc-1'], 'away leaves nothing that costs money');
   // and in all of the script no other service is named: no organization, no support plan, no bill, no user, no key
@@ -224,12 +249,12 @@ test('no machine to be had: it says which were asked for and why not, and nothin
 
 const WORDS = [
   ['PendingVerification', 'Your account is currently being verified.', 'AWS is still checking the new account', /wait 4 hours/],
-  ['OptInRequired', 'You are not subscribed to this service.', 'AWS has not switched the machines on for this account yet', /Wait 4 hours/],
+  ['OptInRequired', 'You are not subscribed to this service.', 'AWS has not switched the machines on for this account yet', /that the card was not accepted\? Do that first\.[^\n]*Wait 4 hours/],
   ['Blocked', 'This account is currently blocked.', 'AWS has blocked the account', /Paste nothing more/],
   ['VcpuLimitExceeded', 'You have requested more vCPU capacity than your current vCPU limit of 1 allows.', 'AWS lets this account use too few processors', /Send the line/],
   ['InvalidParameterCombination', 'The parameter x cannot be used with y.', 'AWS does not take our order as it is', /Send the line/],
   ['UnauthorizedOperation', 'You are not authorized to perform this operation. User: arn:aws:sts::123456789012:assumed-role/Owner/first.last@example.com is not authorized to perform: ec2:RunInstances. Encoded authorization failure message: AbC-dEf_123', 'this login may not do this', /mail address that opened the account/],
-  ['AuthFailure', 'AWS was not able to validate the provided access credentials', 'AWS does not accept this login, or the account is not ready for machines yet', /log in/],
+  ['AuthFailure', 'AWS was not able to validate the provided access credentials', 'AWS does not accept this login, or the account is not ready for machines yet', /that the card was not accepted\? Do that first\.[^\n]*log in[^\n]*wait 4 hours/],
   ['RequestLimitExceeded', 'Request limit exceeded.', 'AWS was asked too often in a short time', /Wait 10 minutes/],
   ['ExpiredToken', 'The security token included in the request is expired', 'the login of this shell is over', /Load the page anew/],
   ['RequestExpired', 'Request has expired.', 'the login of this shell is over', /Load the page anew/],
@@ -402,14 +427,18 @@ test('away takes only what carries our name, asks AWS whether it is gone, and ne
   a.set('bin/aws', readFileSync(join(a.T, 'bin/aws'), 'utf8').replace('! each i | grep -vq terminated ||', '! each i | grep " a1$" | grep -vq terminated ||'));
   const r = a.paste(line('away'));
   assert.equal(r.code, 0, r.said);
-  assert.equal(r.last, 'HOUSE a1 - - - AWAY, nothing is left, nothing costs');
+  assert.equal(r.last, 'HOUSE a1 - - - AWAY, nothing of it is left. STILL THERE, and costs: b1', 'one with another name costs too');
+  assert.doesNotMatch(r.said, /nothing costs/i);
   assert.deepEqual(makes(r), ['terminate-instances', 'release-address', 'delete-security-group']);
   assert.deepEqual(a.is(), ['eipalloc-7', 'i-7', 'i-8', 'sg-7', 'vpc-1']);
   assert.equal(a.paste(line('away')).last, r.last, 'and twice does no harm');
+  const alone = account();
+  alone.paste(line());
+  assert.equal(alone.paste(line('away')).last, 'HOUSE a1 - - - AWAY, nothing is left, nothing costs');
   for (const [no, last, said] of [
     ['terminate-instances||always|OperationNotPermitted|protected', /OperationNotPermitted/, /The machine stays, and costs/],
     ['release-address||always|RequestLimitExceeded|slow', /RequestLimitExceeded/, /The address stays, and costs/],
-    ['delete-security-group||always|DependencyViolation|in use', /DependencyViolation/, /It costs nothing/],
+    ['delete-security-group||always|DependencyViolation|in use', /DependencyViolation: something in the account still uses the group of rules/, /It costs nothing/],
     ['describe-instances||always|ExpiredToken|over', /ExpiredToken/, /log in/],
     ['describe-volumes||always|UnauthorizedOperation|no', /UnauthorizedOperation/, /this login/],
   ]) {
@@ -450,7 +479,9 @@ test('no machine without the line\'s parts, the operator\'s keys, and the shell 
     const r = account().paste(line(wrong));
     assert.equal(r.code, 2, wrong);
     assert.deepEqual(r.calls, []);
+    assert.match(r.said, /The line did not arrive whole\. Nothing was made\. Paste it once more, only once, and then press Enter\.\n/);
     assert.match(r.said, /aws\.sh up --api <https address>/);
+    assert.match(r.last, /^HOUSE - - - - STOPPED at: the start: the line did not arrive whole: /);
   }
   const a = account();
   const r = a.paste(line(undefined, repository().first));
@@ -459,4 +490,169 @@ test('no machine without the line\'s parts, the operator\'s keys, and the shell 
   assert.deepEqual(r.calls, []);
   rmSync(join(a.T, 'bin/aws'));
   assert.match(a.paste(line()).last, /this is not the shell of AWS$/);
+});
+
+test('a machine that was ended by hand: the same line makes a new one, whatever AWS still knows of the old order', () => {
+  const ended = (more) => {
+    const a = account();
+    assert.equal(a.paste(line()).code, 0);
+    a.set('is/i-1', 'c7i-flex.large ap-south-1a terminated a1\n');
+    a.set('is/i-1.why', 'Client.UserInitiatedShutdown: User initiated shutdown\n');
+    a.set('is/eipalloc-1', '203.0.113.7 None a1\n');
+    a.set('no', more);
+    return a.paste(line());
+  };
+  const orders = (r) => makes(r).filter((c) => c === 'run-instances').length;
+  for (const [more, times] of [
+    ['', 1], // the ended one is still shown: another word
+    ['describe-instances|shutting-down,terminated|always|empty|\n', 2], // it is not: AWS answers with the old machine
+    ['run-instances|--client-token|always|IdempotentInstanceTerminated|The request uses the same client token as a previous request for which the instance has been terminated\n', 2],
+  ]) {
+    const r = ended(more);
+    assert.equal(r.last, `HOUSE a1 ${HOST} c7i-flex.large ap-south-1a ready`, r.said);
+    assert.equal(orders(r), times);
+  }
+});
+
+test('two windows, two zones: the later machine goes back, with its address; the older one stays', () => {
+  const a = account();
+  a.set('beside', 'c7i-flex.large ap-south-1b running a1\n');
+  a.set('is/i-9.born', '2026-12-25T09:59:58+00:00\n');
+  const later = a.paste(line());
+  assert.equal(later.code, 1);
+  assert.equal(later.last, 'HOUSE a1 - - - STOPPED at: 6 of 7: the machine: another window has made this machine just now', later.said);
+  assert.deepEqual(makes(later).slice(-2), ['terminate-instances', 'release-address']);
+  assert.deepEqual(a.is().filter((f) => /^(i|eip)/.test(f) && !a.read(f).includes('shutting-down')), ['i-9']);
+  const b = account();
+  b.set('beside', 'c7i-flex.large ap-south-1b running a1\n');
+  b.set('is/i-9.born', '2026-12-25T10:00:03+00:00\n');
+  const older = b.paste(line());
+  assert.equal(older.last, `HOUSE a1 ${HOST} c7i-flex.large ap-south-1a ready (another window has made one too: look in 10 minutes)`, older.said);
+  assert.ok(!makes(older).includes('terminate-instances'));
+});
+
+test('more than one machine or address is said, and counted in the money; the one with the address is the one', () => {
+  const a = account();
+  a.paste(line());
+  a.set('is/i-0', 't3.small ap-south-1b running a1\n');
+  a.set('is/eipalloc-0', '203.0.113.9 None a1\n');
+  for (const what of ['look', 'again', undefined]) {
+    const r = a.paste(line(what));
+    assert.equal(r.last, `HOUSE a1 ${HOST} c7i-flex.large ap-south-1a ready (2 MACHINES, each costs: away takes all back) (2 ADDRESSES, each costs)`, r.said);
+    assert.match(r.said, /2 machines are there, and not one: each of them costs/);
+    assert.ok(!makes(r).includes('associate-address'), 'and the address stays where it is');
+    if (what !== 'again') assert.match(r.said, /2 machines 78\.25, 2 addresses 7\.30, disk 1\.82, together about 87 US dollars a month/);
+  }
+  assert.match(a.paste(line('away')).last, /AWAY, nothing is left, nothing costs$/);
+});
+
+test('it waits by the clock, and says its last line before the shell is closed', () => {
+  const a = account();
+  a.set('hangs', '');
+  a.set('slow', '');
+  const start = Date.now();
+  const r = a.paste(line(), { TRIES: '1000', UNTIL_SECOND: '6' });
+  assert.ok(Date.now() - start < 60000);
+  assert.match(r.last, /ready|NOT READY YET, it says: 4 Docker/i);
+  assert.match(r.last, /NOT READY YET/);
+  assert.match(readFileSync(new URL('../aws.sh', import.meta.url), 'utf8'), /SECONDS < \$\{UNTIL_SECOND:-900\}/);
+});
+
+test('what was just made and is not seen everywhere yet is asked for again', () => {
+  const a = account({ vpc: false, no: ['describe-subnets||once|empty|', 'authorize-security-group-ingress|--port 80|once|InvalidGroup.NotFound|The security group does not exist',
+    'run-instances||once|InvalidGroup.NotFound|The security group does not exist', 'associate-address||once|InvalidAllocationID.NotFound|The allocation ID does not exist'] });
+  const r = a.paste(line());
+  assert.equal(r.last, `HOUSE a1 ${HOST} c7i-flex.large ap-south-1a ready`, r.said);
+  const never = account({ no: ['run-instances||always|InvalidGroup.NotFound|The security group does not exist'] });
+  const n = never.paste(line());
+  assert.match(n.last, /InvalidGroup\.NotFound: AWS does not see yet what it has just made/);
+  assert.match(n.said, /Wait 5 minutes\. Then paste the same line again\./);
+  assert.deepEqual(never.is(), ['sg-1', 'vpc-1']);
+  const blind = account({ vpc: false, nets: '' }).paste(line());
+  assert.match(blind.last, /the new network is not to be seen yet$/);
+  assert.match(blind.said, /Only the network was made: it costs nothing\. Wait 5 minutes/);
+  assert.doesNotMatch(blind.said, /Nothing was made/);
+});
+
+test('away: a machine that somebody else has put in our group is told, and what may be left is told when AWS stops answering', () => {
+  const a = account();
+  a.paste(line());
+  a.set('is/i-7', 'c7i-flex.large ap-south-1a running \n');
+  a.set('is/i-7.in-sg-1', '');
+  const r = a.paste(line('away'));
+  assert.equal(r.code, 1);
+  assert.match(r.last, /a machine still uses our group, and costs: i-7$/, r.said);
+  assert.doesNotMatch(r.said, /costs nothing|nothing costs/i);
+  assert.ok(a.is().includes('i-7'), 'and it is not taken away');
+  const b = account();
+  b.paste(line());
+  b.set('no', 'describe-addresses||always|RequestLimitExceeded|slow\n');
+  assert.match(b.paste(line('away')).said, /\nThe machine is gone\. Its address may still be there, and costs a little\. Paste the same line again\.\n/);
+});
+
+test('an address whose answer is lost is found, and else it is said that it may be there', () => {
+  const a = account({ no: ['allocate-address||once|lost|'] });
+  const r = a.paste(line());
+  assert.equal(r.last, `HOUSE a1 ${HOST} c7i-flex.large ap-south-1a ready`, r.said);
+  assert.equal(makes(r).filter((c) => c === 'allocate-address').length, 1);
+  const b = account({ no: ['allocate-address||always|raw|Read timeout on endpoint URL: "https://ec2.ap-south-1.amazonaws.com/"'] }).paste(line());
+  assert.match(b.last, /NoAnswer: AWS does not answer now/);
+  assert.match(b.said, /\nAn address may have been made, and then it costs a little\. The same line again finds it; the line with away takes it back\.\n/);
+  const busy = account({ no: ['allocate-address||once|RequestLimitExceeded|slow'] }).paste(line());
+  assert.equal(busy.last, r.last);
+});
+
+test('a PAID plan: a machine that is off is not switched on without --paid, and again says the plan too', () => {
+  const a = account();
+  a.paste(line());
+  a.set('plan', 'PAID\tACTIVE\t80.5\tNone\n');
+  for (const what of [`up --api ${API}`, 'again']) {
+    a.set('is/i-1', 'c7i-flex.large ap-south-1a stopped a1\n');
+    const no = a.paste(line(what));
+    assert.equal(no.code, 1);
+    assert.match(no.last, /this account is on the PAID plan: AWS can charge money for a machine$/);
+    assert.deepEqual(makes(no), []);
+    const yes = a.paste(line(`${what} --paid`));
+    assert.equal(yes.last, `HOUSE a1 ${HOST} c7i-flex.large ap-south-1a ready (PAID plan)`, yes.said);
+    assert.deepEqual(makes(yes), ['start-instances']);
+  }
+  assert.match(a.paste(line('again')).last, /ready \(PAID plan\)$/, 'one that runs may be started anew');
+  // (a service that is only busy is asked again, for PAID must not slip through)
+  const busy = account({ plan: 'PAID\tACTIVE\t80.5\tNone\n', no: ['get-account-plan-state||once|ThrottlingException|slow'] }).paste(line());
+  assert.match(busy.last, /PAID plan/);
+  assert.deepEqual(makes(busy), []);
+  assert.match(account({ plan: 'None\tNone\tNone\tNone\n' }).paste(line()).said, /If it is not the Free plan, this costs money/);
+});
+
+test('the price of a t3 kind says what hard work adds', () => {
+  const r = account().paste(line(`up --api ${API} --size small`));
+  assert.match(r.said, /together about 21 US dollars a month/);
+  assert.match(r.said, /up to about 58 US dollars a month more/);
+  assert.match(r.said, /The credit is enough for about 145 days, and for about 38 when it always works hard\./);
+  assert.doesNotMatch(account().paste(line()).said, /works hard/);
+});
+
+test('a group that was there before: a port that somebody opened is said', () => {
+  const a = account();
+  a.set('is/sg-1', 'house-a1 a1\n');
+  a.set('is/sg-1.in', '22\n');
+  const r = a.paste(line());
+  assert.equal(r.last, `HOUSE a1 ${HOST} c7i-flex.large ap-south-1a ready (the group has more open: tcp 22-22)`, r.said);
+  assert.doesNotMatch(r.said, /No other one/);
+  assert.doesNotMatch(account({ no: ['describe-security-group-rules||always|UnauthorizedOperation|no'] }).paste(line()).said, /No other one/);
+});
+
+test('the login that ends in the middle, the words after many tries, and Ctrl+C: always a line that says it', () => {
+  const a = account({ no: ['describe-instances|--instance-ids|always|ExpiredToken|The security token included in the request is expired'] });
+  const r = a.paste(line());
+  assert.match(r.last, /ExpiredToken: the login of this shell is over/);
+  assert.match(r.said, /A machine may be there too\. The same line again goes on/);
+  const many = account({ no: ['run-instances||always|raw|aws: [ERROR]: An error occurred (InsufficientInstanceCapacity) when calling the RunInstances operation (reached max retries: 4): We currently do not have sufficient capacity'] }).paste(line());
+  assert.match(many.last, /AWS says: We currently do not have sufficient capacity/);
+  const c = account({ no: ['get-console-output||always|slow|5'] });
+  c.set('hangs', '');
+  const key = c.paste(`(${line().trim().replace('&& bash ', '&& exec bash ')}) & p=$!; for i in $(seq 300); do grep -q get-console "$CLOUD/calls" && break; sleep 0.1; done; kill -TERM $p; wait $p\n`);
+  assert.equal(key.code, 130, key.said);
+  assert.equal(key.last, `HOUSE a1 ${HOST} c7i-flex.large ap-south-1a STOPPED by a key at: 7 of 7: the machine sets itself up (5 to 15 minutes)`);
+  assert.match(key.said, /What is there by now stays, and may cost\./);
 });
