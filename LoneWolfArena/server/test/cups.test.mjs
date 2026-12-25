@@ -422,6 +422,24 @@ test('on the waiting list with a check-in and still no place, or banned before t
   w.sound();
 });
 
+test('the place of a player who is banned before the start goes to who waits first, not to who signs up later', async (t) => {
+  fresh(t);
+  const w = cupWorld();
+  const ps = await players(w.env, 8);
+  for (const p of ps) give(w.env, p, 10, 0);
+  const cid = w.make({ entry: 10, least: 2, most: 4 });
+  await w.join(cid, ...ps.slice(0, 7));
+  assert.deepEqual(w.players(cid).map((p) => p.st), ['in', 'in', 'in', 'in', 'wait', 'wait', 'wait']);
+  const ban = w.env.DB.db.prepare("INSERT INTO player_bans (account, at, until, reason, admin, op) VALUES (?, ?, 0, 'cheat', 'owner', ?)");
+  for (const i of [1, 2]) ban.run(ps[i].id, Date.now(), `op-${i}`);
+  assert.deepEqual(await w.push(cid), ['out']);
+  assert.deepEqual(ps.slice(0, 7).map((p) => w.of(cid, p).st), ['in', 'out', 'out', 'in', 'in', 'in', 'wait'], 'two places, the first two who waited');
+  await w.join(cid, ps[7]);
+  assert.equal(w.of(cid, ps[7]).st, 'wait', 'behind the one who waits still');
+  assert.deepEqual([1, 2].map((i) => wallet(w.env, ps[i]).coins), [10, 10]);
+  w.sound();
+});
+
 test('too few at the start: everybody gets everything back, once, whatever pushes it and however often', async (t) => {
   fresh(t);
   const w = cupWorld();

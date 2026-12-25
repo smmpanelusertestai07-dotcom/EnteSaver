@@ -466,7 +466,10 @@ export function stepStatements(db, s, step, op, now) {
   const gone = (pids, state, why) => st(`UPDATE cup_players SET st = ?5, why = ?6 WHERE cid = ?1 AND pid IN ${LISTED} AND ${GATE}`, JSON.stringify(pids), state, why);
   switch (step.do) {
     case 'out':   // before the start the entry comes back; in a cup under way it stays in, and the others move up
-      return [gateOf(db, c, op, ''), ...(step.back ? backStatements(db, c.cid, op, now, step.pids) : []), gone(step.pids, 'out', 'ban')];
+      return [
+        gateOf(db, c, op, ''), ...(step.back ? backStatements(db, c.cid, op, now, step.pids) : []), gone(step.pids, 'out', 'ban'),
+        ...(step.back ? step.pids.map(() => st(NEXT_UP)) : []),      // (his place goes to who waits, as when somebody leaves)
+      ];
     case 'close':
       return [
         gateOf(db, c, op, "state = 'set'"),

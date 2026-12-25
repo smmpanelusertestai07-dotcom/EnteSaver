@@ -44,8 +44,9 @@ THE OWNER'S PAGE   admin panel, CUPS: NEW CUP (or REPEAT NEXT WEEK), and for eac
 
 COINS THAT MOVED   who restored his coins on another phone meanwhile gets his entry or his prize there.
 
-A BAN     a banned or blocked player is out of the cup: before the start his entry comes back; after it, it stays in, his opponents go on
-  and everybody below him moves up. The owner can take a player out the same way.
+A BAN     a banned or blocked player is out of the cup: before the start his entry comes back and the first of the waiting list has
+  his place; after it, it stays in, his opponents go on and everybody below him moves up. The owner can take a player out the
+  same way.
 
 STEPS     whoever comes pushes a cup forward: a player's call, a match's report, the cron every 5 minutes. A step is one
   database batch behind the cup's own number (cups.rev): of two at once one changes something and the other nothing, and one
