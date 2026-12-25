@@ -26,7 +26,7 @@ namespace WolfArena.UI
 
         // the HUD's score strip (UI.Hud's HUD.ScoreStrip: a test keeps them the same): its width of the canvas's within a
         // least and a most of the HUD's unit, its top and its height
-        const double STRIP_W = 0.2, STRIP_MIN = 0.36, STRIP_MAX = 0.46, STRIP_TOP = 0.01, STRIP_H = 0.06;
+        const double STRIP_W = 0.3, STRIP_MIN = 0.46, STRIP_MAX = 0.58, STRIP_TOP = 0.01, STRIP_H = 0.07;
         // round the screen's middle nothing stands but the crosshair (of the HUD's unit, to each side)
         const double MIDDLE = 0.13;
         // the HP line and its numbers at the foot of the screen

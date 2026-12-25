@@ -959,6 +959,7 @@ namespace WolfArena.UI.Hud
             fireK = GMath.MoveToward(fireK, heldFireR ? 1.0 : 0.0, real / FIRE_GROW_S);
             TickHits(delta, real);
             TickCross(real);
+            TickMen(real);
             killXT = Math.Max(killXT - real, 0.0);
             killMarkT = Math.Max(killMarkT - real, 0.0);
             if (arena != null && arena.Phase <= 1)

@@ -230,7 +230,8 @@ namespace WolfArena.UI.Hud.Tests
         public string ModeName => "TRAINING GROUND";
         public bool Practice => PracticeNow;
         public bool Online => OnlineNow;
-        public int Stage() => 1;
+        public int StageNow = 1;
+        public int Stage() => StageNow;
         public float StageLeft() => StageLeftNow;
         public string ZoneState => ZoneStateNow;
         public float ZoneRadius => ZoneRadiusNow;

@@ -135,6 +135,102 @@ namespace WolfArena.UI.Hud.Tests
             Object.DestroyImmediate(rt);
         }
 
+        // ------------------------------------------------------------------ the score strip's men
+
+        static Rect BoxOf(Vector2[] pts)
+        {
+            Vector2 a = pts[0], b = pts[0];
+            foreach (Vector2 p in pts)
+                (a, b) = (Vector2.Min(a, p), Vector2.Max(b, p));
+            return new Rect(a, b - a);
+        }
+
+        /// A side's men as the strip shows them, from the clock outwards, and where each piece stands.
+        List<(string how, Rect box)> Men(bool ours)
+        {
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.DrawOn(canvas);
+            Rect strip = HUD.ScoreStrip(hud.Size, 720.0);
+            var men = new List<(string, Rect)>();
+            foreach (CanvasCall c in canvas.Calls)
+            {
+                bool full = c.Op == "draw_colored_polygon", line = c.Op == "draw_polyline";
+                if (!full && !line || !(c["points"] is Vector2[] p) || p.Length != (full ? 5 : 6))
+                    continue;
+                Rect box = BoxOf(p);
+                if (box.height > 12f || !strip.Contains(box.center) || box.center.x < strip.center.x != ours)
+                    continue;
+                var col = (Color)c["color"];
+                men.Add((line ? "down" : col.a < 0.5f ? "out" : col.g > 0.85f ? "lit" : Apart(col, ours ? HudDraw.BLUE : HudDraw.ORANGE) < 0.01f ? "up" : "?", box));
+            }
+            men.Sort((a, b) => Mathf.Abs(a.Item2.center.x - strip.center.x).CompareTo(Mathf.Abs(b.Item2.center.x - strip.center.x)));
+            return men;
+        }
+
+        static string How(List<(string how, Rect box)> men) => string.Join(" ", men.ConvertAll(m => m.how));
+
+        [Test]
+        public void EachManIsAPieceOfHisSidesLine()
+        {
+            Frame();
+            Assert.That(How(Men(true)), Is.EqualTo("up down out out"), "one stands, one is down, one is out and one left");
+            Assert.That(How(Men(false)), Is.EqualTo("up up up up"));
+            slots[4].KnockedNow = true;
+            Frame();
+            Assert.That(How(Men(false)), Is.EqualTo("up up up lit"), "the picture in which he falls: who stands stays next to the clock");
+            for (int i = 0; i < 20; i++)
+                Frame();
+            Assert.That(How(Men(false)), Is.EqualTo("up up up down"));
+            slots[4].KnockedNow = false;
+            Frame();
+            Assert.That(How(Men(false)), Is.EqualTo("up up up up"), "helped up");
+        }
+
+        [TestCase(1280f, 5)]
+        [TestCase(1600f, 5)]
+        [TestCase(1280f, 7)]
+        public void TheMenStandUnderTheDropsOutsideTheTabs(float w, int goal)
+        {
+            hud.Size = new Vector2(w, 720f);
+            arena.RoundsToWinNow = goal;
+            Frame();
+            Rect strip = HUD.ScoreStrip(hud.Size, 720.0);
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.DrawOn(canvas);
+            foreach (bool ours in new[] { true, false })
+            {
+                List<(string how, Rect box)> men = Men(ours);
+                Assert.That(men.Count, Is.EqualTo(4));
+                for (int i = 0; i < men.Count; i++)
+                {
+                    Rect box = men[i].box;
+                    Assert.That(box.width, Is.InRange(15f, 28f), "wide enough to count");
+                    Assert.That(box.xMin > strip.xMin + 4f && box.xMax < strip.xMax - 4f && box.yMax < strip.yMax - 3f, "inside the plate");
+                    if (i > 0)
+                        Assert.That(box.Overlaps(men[i - 1].box), Is.False, "a gap between two");
+                    foreach (CanvasCall c in canvas.Calls)
+                        if (c.Op == "draw_polyline" && c["points"] is Vector2[] p && p.Length > 12 && strip.Overlaps(BoxOf(p)))
+                            Assert.That(box.Overlaps(BoxOf(p)), Is.False, "clear of the drops");
+                        else if (c.Op == "draw_colored_polygon" && c["points"] is Vector2[] q && q.Length == 5 && strip.Contains(BoxOf(q).center) &&
+                                 BoxOf(q).height > 20f && BoxOf(q).width < 60f)
+                            Assert.That(box.Overlaps(BoxOf(q)), Is.False, "clear of the tabs");
+                }
+            }
+        }
+
+        /// Under the small map stands when the water comes, how long it rises and that the hall is full, in one word and a time.
+        [TestCase("stationary", 1, 19f, "FLOOD IN  0:19")]
+        [TestCase("shrinking", 2, 49f, "FLOOD RISING  0:49")]
+        [TestCase("closed", 2, 0f, "FLOOD FULL")]
+        [TestCase("stationary", 2, 49f, "NO FLOOD")]         // (a room without it)
+        public void TheStripUnderTheMapSaysWhatTheFloodDoes(string zone, int stage, float left, string line)
+        {
+            arena.ZoneStateNow = zone;
+            arena.StageNow = stage;
+            arena.ZoneNextNow = left;
+            Assert.That(string.Concat(Texts(hud.DrawOn)), Does.Contain(line));
+        }
+
         // ------------------------------------------------------------------ who beat me (the 1 vs 1 has a card for it: HudInfoTests)
 
         [TestCase("Rex", "AR", "REX")]
@@ -213,8 +309,6 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(ht.TeamRows()[1].Revive, Is.EqualTo(0.4).Within(1e-6), "a revive in progress shows on the knocked row");
             Assert.That(ht.Badge(slots[2]), Is.EqualTo(3));
             Assert.That(ht.Badge(slots[5]), Is.EqualTo(0), "an enemy has no badge");
-            Assert.That(ht.TeamHp(0), Is.EqualTo(0.5 / 4.0).Within(1e-6));
-            Assert.That(ht.TeamHp(1), Is.EqualTo(1.0).Within(1e-6), "team HP counts only the fighters UP");
             // REVIVE only with a candidate, never while knocked or after the match.
             Assert.That(ht.ReviveShown(), Is.False, "no REVIVE without a candidate");
             arena.Candidate = slots[1];

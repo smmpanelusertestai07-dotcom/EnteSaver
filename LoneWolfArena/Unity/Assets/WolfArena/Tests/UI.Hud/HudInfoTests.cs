@@ -872,10 +872,10 @@ namespace WolfArena.UI.Hud.Tests
             double u = HudLayout.Unit(new GVec2(w, h));
             Rect strip = HUD.ScoreStrip(new Vector2(w, h), u);
             Assert.That(strip.center.x, Is.EqualTo(w * 0.5f).Within(0.01), "in the middle");
-            Assert.That(strip.x / w, Is.InRange(0.39f, 0.41f));
-            Assert.That(strip.xMax / w, Is.InRange(0.59f, 0.61f));
+            Assert.That(strip.x / w, Is.InRange(0.34f, 0.38f));
+            Assert.That(strip.xMax / w, Is.InRange(0.62f, 0.66f));
             Assert.That(strip.y / u, Is.EqualTo(0.01).Within(1e-4));
-            Assert.That(strip.yMax / u, Is.EqualTo(0.07).Within(1e-4));
+            Assert.That(strip.yMax / u, Is.EqualTo(0.08).Within(1e-4));
             Assert.That(hud.ScoreRect().Contains(strip.min) && hud.ScoreRect().Contains(strip.max - Vector2.one * 0.01f), "a tap on it opens the scoreboard");
             var plates = new List<Vector2[]>();
             foreach (CanvasCall c in Drawn())
@@ -1111,7 +1111,7 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         [Test]
-        public void TheClockTurnsRedInTheLastTenSecondsAndThePrep()
+        public void TheClockIsRedInTheLastTenSecondsOfAStageAndTheLastFiveBeforeARound()
         {
             Color Clock(string text)
             {
@@ -1129,6 +1129,8 @@ namespace WolfArena.UI.Hud.Tests
             arena.PhaseNow = 0;
             arena.PrepLeftNow = 4f;
             Assert.That(Clock("00:04"), Is.EqualTo(UiKit.BAD));
+            arena.PrepLeftNow = 9f;
+            Assert.That(Clock("00:09"), Is.EqualTo(UiKit.TEXT), "the gun is still being picked");
             arena.PrepLeftNow = 0f;
             Assert.That(Clock("00:00"), Is.EqualTo(UiKit.TEXT), "an online match waits for its players: nothing counts down yet");
         }
@@ -1143,7 +1145,7 @@ namespace WolfArena.UI.Hud.Tests
             int size = 0;
             foreach (CanvasCall c in Drawn())
             {
-                if (c.Op == "draw_colored_polygon" && c["points"] is Vector2[] p && p.Length == 5 && strip.Contains(BoxOf(p).center))
+                if (c.Op == "draw_colored_polygon" && c["points"] is Vector2[] p && p.Length == 5 && BoxOf(p).width > strip.width * 0.9f && strip.Contains(BoxOf(p).center))
                     plate = (Color)c["color"];
                 if (c.Op == "draw_string" && (string)c["text"] == text)
                     (clock, size) = ((Color)c["modulate"], (int)c["font_size"]);
@@ -1182,17 +1184,72 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         [Test]
-        public void TheStripHoldsNoWordsAndNoNumbersButTheClock()
+        public void TheStripHoldsTheClockWhatItCountsAndEachSidesNumber()
         {
             arena.ScorePlayerNow = 2;
             arena.ScoreBotNow = 1;
             arena.StageLeftNow = 65f;
             Rect strip = HUD.ScoreStrip(hud.Size, 720.0);
-            var texts = new List<string>();
+            List<string> OnIt()
+            {
+                var texts = new List<string>();
+                foreach (CanvasCall c in Drawn())
+                    if (c.Op == "draw_string" && strip.Contains((Vector2)c["pos"]))
+                        texts.Add((string)c["text"]);
+                return texts;
+            }
+
+            CollectionAssert.AreEqual(new[] { "01:05", "RUN IN", "2", "1" }, OnIt());
+            arena.StageNow = 2;
+            arena.ZoneStateNow = "shrinking";
+            CollectionAssert.AreEqual(new[] { "01:05", "FLOOD RISING", "2", "1" }, OnIt());
+            arena.PhaseNow = 3;
+            hud.ShowBreak("ROUND WON", 3, 1, 1, 5, "NORTH");
+            Assert.That(OnIt(), Has.Member("FIRST TO 5").And.Member("3"));
+            arena.PhaseNow = 0;
+            arena.PrepLeftNow = 4f;
+            hud.Process(1f / 60f);
+            Assert.That(OnIt(), Has.Member("PREPARE"));
+            arena.PracticeNow = true;
+            Assert.That(OnIt().Count, Is.EqualTo(1), "the target dummy: the clock alone");
+        }
+
+        /// The numbers stand on tabs in the sides' colours beside the clock, and read there; the word under the clock fits its place.
+        [TestCase(1280f)]
+        [TestCase(1600f)]
+        public void EachSidesNumberStandsOnItsTabBesideTheClock(float w)
+        {
+            hud.Size = new Vector2(w, 720f);
+            arena.ScorePlayerNow = 3;
+            arena.ScoreBotNow = 2;
+            arena.StageLeftNow = 65f;
+            arena.StageNow = 2;
+            arena.ZoneStateNow = "shrinking";
+            Rect strip = HUD.ScoreStrip(hud.Size, 720.0);
+            var tabs = new List<(Rect box, Color col)>();
+            float word = 0f;
+            var numbers = new Dictionary<string, Vector2>();
             foreach (CanvasCall c in Drawn())
+            {
+                if (c.Op == "draw_colored_polygon" && c["points"] is Vector2[] p && p.Length == 5 && strip.Contains(BoxOf(p).center) && BoxOf(p).width < 60f)
+                    tabs.Add((BoxOf(p), (Color)c["color"]));
                 if (c.Op == "draw_string" && strip.Contains((Vector2)c["pos"]))
-                    texts.Add((string)c["text"]);
-            CollectionAssert.AreEqual(new[] { "01:05" }, texts);
+                {
+                    numbers[(string)c["text"]] = (Vector2)c["pos"];
+                    if ((string)c["text"] == "FLOOD RISING")
+                        word = 0.5f * (int)c["font_size"] * 12f;
+                }
+            }
+            Assert.That(tabs.Count, Is.EqualTo(2));
+            Assert.That(tabs[0].box.xMax, Is.LessThan(w * 0.5f - 40f), "left of the clock");
+            Assert.That(tabs[1].box.xMin, Is.GreaterThan(w * 0.5f + 40f), "right of it");
+            Assert.That(tabs[0].col.b, Is.GreaterThan(tabs[0].col.r), "ours is blue");
+            Assert.That(tabs[1].col.r, Is.GreaterThan(tabs[1].col.b), "theirs is orange");
+            Assert.That(numbers["3"].x, Is.InRange(tabs[0].box.xMin, tabs[0].box.xMax));
+            Assert.That(numbers["2"].x, Is.InRange(tabs[1].box.xMin, tabs[1].box.xMax));
+            foreach ((Rect _, Color col) in tabs)
+                Assert.That(HudTeamTests.Contrast(UiKit.TEXT, col), Is.GreaterThan(3.0), "a large number reads on " + col);
+            Assert.That(word, Is.InRange(40f, tabs[1].box.xMin - tabs[0].box.xMax), "the word fits between them");
         }
 
         [Test]

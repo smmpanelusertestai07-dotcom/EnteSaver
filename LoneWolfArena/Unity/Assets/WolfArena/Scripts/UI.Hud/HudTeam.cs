@@ -304,25 +304,6 @@ namespace WolfArena.UI.Hud
             return hud.Player.SpectatingNow();
         }
 
-        /// team_hp(t): total HP of team `t`'s fighters still UP over the team's full HP (the score bar's team bars).
-        public double TeamHp(int t)
-        {
-            IReadOnlyList<IFighterView> list = Members(t);
-            if (list.Count == 0)
-                return 0.0;
-            double sum = 0.0, full = 0.0;
-            for (int i = 0; i < list.Count; i++)
-            {
-                IFighterView f = list[i];
-                if (f == null)
-                    continue;
-                full += HudFighters.HpMax(f);
-                if (Status(f) == "up")
-                    sum += HudFighters.Hp(f);
-            }
-            return full > 0.0 ? GMath.Clampf(sum / full, 0.0, 1.0) : 0.0;
-        }
-
         // ------------------------------------------------------------------ geometry (static: the tests)
 
         /// tag_point(cam, world, vs): the canvas point of `world` for a tag; false when it is behind the camera or off
