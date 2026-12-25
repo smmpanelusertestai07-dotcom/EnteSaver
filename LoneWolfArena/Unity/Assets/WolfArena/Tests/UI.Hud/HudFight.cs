@@ -27,6 +27,7 @@ namespace WolfArena.UI.Hud.Tests
         public double LastShot = -99.0;
         public bool Blind;
         public Vector3[] Arc = Array.Empty<Vector3>();
+        public Vector3 LandsOn = Vector3.up;
 
         public int KitSize => Kit.Length;
         public int AmmoOf(int index) => index == CurrentNow ? AmmoNow : AmmoIn[index];
@@ -37,7 +38,7 @@ namespace WolfArena.UI.Hud.Tests
         public double LastShotTime => LastShot;
         public bool CanSee(Vector3 point) => !Blind;
         public Vector3[] GrenadeArc() => Arc;
-        public Vector3 ArcNormal => Vector3.up;
+        public Vector3 ArcNormal => LandsOn;
     }
 
     /// A fighter with everything the HUD can read of one.

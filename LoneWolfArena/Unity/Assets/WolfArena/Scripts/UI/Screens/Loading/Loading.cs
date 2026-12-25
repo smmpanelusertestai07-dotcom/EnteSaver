@@ -70,7 +70,7 @@ namespace WolfArena.UI
         /// the guns' new numbers (Weapons: LimbMult is 1 on every gun; Tools/ported_from/gap_keep.txt).</summary>
         public static readonly ReadOnlyCollection<string> TIPS = Array.AsReadOnly(new[]
         {
-            "Hold FIRE and drag to keep aiming while you shoot.",
+            "Crosshair red? FIRE now.",
             "Headshots hit 2 to 4.1 times harder, legs count as the body. Aim for the head.",
             "A medkit heals 75 HP over 4 seconds. Firing cancels it.",
             "One tap on WALL puts up a shield wall. Tap the frag, then FIRE to throw it.",

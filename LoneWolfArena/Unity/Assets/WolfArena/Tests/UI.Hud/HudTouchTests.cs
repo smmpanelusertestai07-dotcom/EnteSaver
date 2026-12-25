@@ -126,6 +126,36 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Calls("SetSprint False").Count, Is.EqualTo(1));
         }
 
+        /// Pushed past the ring in a crouch the stick keeps the run ready, but he only walks: RUN is lit once he stands.
+        [Test]
+        public void RunIsNotLitWhileHeCrouches()
+        {
+            var sprint = (GDict)hud.Layout["sprint"];
+            GVec2 at = HudLayout.Center(sprint, Vs);
+            Color Glyph()
+            {
+                var canvas = new RecordingCanvas();
+                hud.DrawOn(canvas);
+                CanvasCall icon = canvas.Calls.Find(c => c.Op == "draw_texture_rect" && ((Rect)c["rect"]).Contains(new Vector2(at.x, at.y))
+                    && ((Rect)c["rect"]).width < 2.0 * HudLayout.Radius(sprint, Vs));
+                return (Color)icon["modulate"];
+            }
+
+            Color rest = Glyph();
+            double r = HudLayout.Radius((GDict)hud.Layout["joystick"], Vs);
+            player.StanceNow = HudPlayer.CROUCH;
+            Down(0, new Vector2(200f, 500f));
+            Frame();
+            Move(0, new Vector2(200f, 500f - (float)r * 1.3f));
+            for (int i = 0; i < 4; i++)
+                Frame(0.05f);
+            Assert.That(hud.SprintLocked, Is.True, "ready");
+            Assert.That(Glyph(), Is.EqualTo(rest), "a crouched man does not run");
+            player.StanceNow = HudPlayer.STAND;
+            Frame(0.05f);
+            Assert.That(Glyph(), Is.Not.EqualTo(rest), "he stands: lit");
+        }
+
         [Test]
         public void TheStickKeepsItsBaseInItsZoneAndFollowsAFingerFarPastTheRing()
         {
@@ -273,6 +303,78 @@ namespace WolfArena.UI.Hud.Tests
             game.Settings["left_fire"] = 0L;
             player.AdsNow = false;
             Assert.That(hud.WidgetAt(at), Is.EqualTo("fire_l"), "always");
+        }
+
+        // ------------------------------------------------------------------ an item in hand
+
+        /// Where the X stands: beside the left throw button, which has RUN's place.
+        Vector2 TheX => CenterOf("sprint") + new Vector2(105f, 0f);
+
+        /// With an item in hand RUN's place holds a throw button and an X; both go with RUN where the player put it, the X always
+        /// towards the middle, and neither the stick nor a look gets a tap on them.
+        [Test]
+        public void AnItemInHandHasAThrowButtonAndAnXInRunsPlace()
+        {
+            foreach (string item in new[] { "grenade", "wall" })
+            {
+                player.ReadyItemNow = item;
+                Assert.That(hud.WidgetAt(CenterOf("sprint")), Is.EqualTo(HUD.ITEM_USE), item);
+                Assert.That(hud.WidgetAt(TheX), Is.EqualTo(HUD.ITEM_AWAY), item);
+                Assert.That(hud.ButtonDistance(TheX), Is.EqualTo(0f).Within(0.01f), "the network layer leaves it the tap");
+            }
+            ((GDict)hud.Layout["sprint"])["y"] = 0.75;                                      // (on the stick, and in the right half)
+            Assert.That(hud.WidgetAt(TheX), Is.EqualTo(HUD.ITEM_AWAY), "RUN moved: the X with it");
+            Down(0, TheX);
+            Frame();
+            Assert.That(hud.StickHeld, Is.False);
+            Assert.That(player.Log, Does.Contain("PutAwayItem"));
+            ((GDict)hud.Layout["sprint"])["x"] = 0.9;
+            player.ReadyItemNow = "grenade";
+            Assert.That(hud.WidgetAt(CenterOf("sprint") - new Vector2(105f, 0f)), Is.EqualTo(HUD.ITEM_AWAY), "in the right half: at its left");
+            player.ReadyItemNow = "";
+            Assert.That(hud.WidgetAt(CenterOf("sprint")), Is.EqualTo("sprint"), "nothing in hand: RUN");
+        }
+
+        /// Two thumbs: the right one holds FIRE with the grenade, the left one taps the X: it goes back, and FIRE let go asks for
+        /// nothing more than that. The left button alone throws once, when it is let go.
+        [Test]
+        public void TheXTakesTheItemBackAndTheLeftButtonThrowsIt()
+        {
+            player.ReadyItemNow = "grenade";
+            Down(0, CenterOf("fire_r"));
+            Frame();
+            Down(1, TheX);
+            Frame();
+            Assert.That(player.ReadyItemNow, Is.EqualTo(""));
+            source.Up(1);
+            source.Up(0);
+            Frame();
+            Assert.That(Calls("SetFiring").Count, Is.EqualTo(2), "held, and let go");
+            Assert.That(Calls("PutAwayItem").Count, Is.EqualTo(1));
+
+            player.Log.Clear();
+            player.ReadyItemNow = "grenade";
+            Down(2, CenterOf("sprint"));
+            Frame();
+            Frame();
+            Assert.That(player.Log, Is.EqualTo(new[] { "SetFiring True" }));
+            source.Up(2);
+            Frame();
+            Assert.That(player.Log, Is.EqualTo(new[] { "SetFiring True", "SetFiring False" }), "thrown once, and he does not run");
+        }
+
+        /// SCOPE goes while there is nothing to look through, the fists out or an item in hand, and is back in the same frame.
+        [Test]
+        public void ScopeGoesWithTheFistsOutAndWithAnItemInHand()
+        {
+            Vector2 at = CenterOf("scope");
+            Assert.That(hud.WidgetAt(at), Is.EqualTo("scope"));
+            player.ReadyItemNow = "wall";
+            Assert.That(hud.WidgetAt(at), Is.EqualTo(""), "a wall in hand");
+            player.ReadyItemNow = "";
+            Assert.That(hud.WidgetAt(at), Is.EqualTo("scope"));
+            player.CurrentNow = HudKit.FISTS;
+            Assert.That(hud.WidgetAt(at), Is.EqualTo(""), "the fists");
         }
 
         // ------------------------------------------------------------------ the buttons

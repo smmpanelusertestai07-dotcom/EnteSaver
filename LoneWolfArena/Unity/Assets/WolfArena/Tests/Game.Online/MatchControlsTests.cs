@@ -741,6 +741,26 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(controls.ReadyItem, Is.EqualTo(""), "and none is taken");
         }
 
+        /// The X beside the left throw button: put away while FIRE is held, the grenade stays in the bag, whatever finger lets go then.
+        [Test]
+        public void AnItemPutAwayWhileFireIsHeldIsNotThrown()
+        {
+            MatchSelf me = Up();
+            me.Frags = 1;
+            Have(me);
+            controls.UseGrenade();
+            controls.SetFiring(true);
+            controls.PutAwayItem();
+            Assert.That(controls.ReadyItem, Is.EqualTo(""));
+            Assert.That(controls.ItemHeld, Is.False);
+            controls.SetFiring(false);
+            Assert.That(presses, Is.Empty, "nothing is thrown");
+            Assert.That(Held(MatchButtons.Fire), Is.False);
+            Assert.That(controls.Grenades, Is.EqualTo(1));
+            controls.SetFiring(true);
+            Assert.That(Held(MatchButtons.Fire), Is.True, "the next press fires the gun");
+        }
+
         [Test]
         public void QuickWallTheHealReloadAndJumpArePresses()
         {

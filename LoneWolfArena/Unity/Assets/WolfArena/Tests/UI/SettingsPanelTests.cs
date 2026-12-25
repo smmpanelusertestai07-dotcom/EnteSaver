@@ -420,7 +420,7 @@ namespace WolfArena.UI.Tests
             buzzes.RemoveAt(1);
             AssertRows(buzzes, c["VIBRATION_ROWS"], "VIBRATION_ROWS");
             AssertStrings(SettingsPanel.PRECISION_NAMES, Golden.List(c["PRECISION_NAMES"]).ConvertAll(n => (object)Ours((string)n)), "PRECISION_NAMES");
-            AssertStrings(SettingsPanel.PRECISION_NOTES, c["PRECISION_NOTES"], "PRECISION_NOTES");
+            AssertStrings(SettingsPanel.PRECISION_NOTES, Golden.List(c["PRECISION_NOTES"]).ConvertAll(n => (object)Ours((string)n)), "PRECISION_NOTES");
             AssertStrings(SettingsPanel.LEFT_FIRE_NAMES, Golden.List(c["LEFT_FIRE_NAMES"]).ConvertAll(n => (object)Ours((string)n)), "LEFT_FIRE_NAMES");
             AssertStrings(SettingsPanel.LEFT_FIRE_NOTES, c["LEFT_FIRE_NOTES"], "LEFT_FIRE_NOTES");
             AssertStrings(SettingsPanel.RUN_MODE_NAMES, c["RUN_MODE_NAMES"], "RUN_MODE_NAMES");
@@ -628,6 +628,8 @@ namespace WolfArena.UI.Tests
         {
             ("ASSISTED", "ASSIST"), ("MANUAL IN SCOPE", "SCOPE MANUAL"), ("FULL MANUAL", "MANUAL"), ("WHEN AIMING", "AIMING"),
             ("The ring widens while you move, jump or spray", "Opens while you move, jump or spray"), ("The ring keeps one size", "Keeps one size"),
+            ("The aim sticks to an enemy and holds the head or body you drag to",
+                "Crosshair red? Press FIRE: the aim goes to the enemy. Sniper rifles aim by hand."),
         };
 
         /// <summary>The preview pane is as high as a screen of 16 : 9 over its text needs (Godot's cropped a taller picture).</summary>
@@ -643,8 +645,7 @@ namespace WolfArena.UI.Tests
         static string Ours(string godots)
         {
             foreach (var w in WORDS)
-                if (godots.Contains(w.godots))
-                    return godots.Replace(w.godots, w.ours);
+                godots = godots.Replace(w.godots, w.ours);
             return godots;
         }
 

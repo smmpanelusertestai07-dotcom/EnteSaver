@@ -79,7 +79,8 @@ NEW IN UNITY, no Godot source (the game's own look): THE MATCH SCREEN'S MARKS
   HudDraw's colours (their names stay): what is on or chosen, in place of three yellows -> light teal 3FE0C5 (GOLD,
   YELLOW, ON_INK); danger, a headshot's number and the last seconds -> E8452C (RED, DMG_HEAD); a headshot's line in
   the list of eliminations and the last rounds in a magazine -> FF7D66 (FEED_HEAD, AMMO_LOW; the marks of a hit: cross.txt);
-  a body hit's number -> cream F3EBD8 (DMG_BODY); a teammate's elimination -> A9B3AE; the health line -> F2F6F5; the grounds over the match -> 0A1A1F and 0E3B43 (PANEL_BG, SLOT_BG, CARD_BG); a
+  a body hit's number -> cream F3EBD8 (DMG_BODY); an elimination's verb in the feed -> marigold
+  F0A21C in the bold face (FEED_ELIM: a reward of its kind, the one gold of this screen), KNOCKED -> cream; the health line -> F2F6F5; the grounds over the match -> 0A1A1F and 0E3B43 (PANEL_BG, SLOT_BG, CARD_BG); a
   panel's X -> cream. Blue for us and orange for them stay.
   The pick between two rounds, its cards, SELECT and the scoreboard are the menus' plates with the house cut and without
   corner brackets or shine (HudPanels.cs); SELECT is teal with ink on it; the chosen card has a teal line and tick. The
@@ -90,17 +91,31 @@ NEW IN UNITY, no Godot source (the game's own look): THE MATCH SCREEN'S MARKS
   ARMOR_*); the rounds, the reserve and the tiles' rounds in the number face itself, 0.56 -> 0.52 of the panel (its light
   cut is the clock's alone); the medkit's arc green and 4 of 960 wide from half the health down, while a kit is left and
   none is in use (HUD.KitInvites): it stands still.
+  THE FEED IS READ AT A GLANCE. A team's line stays 3.5 s (before 6), what I did myself and who beat me 5 s (HUD.FEED_LIFE,
+  FEED_LIFE_MINE); a line about my own kill has a teal bar at the left end of its plate (HUD.Info.cs FEED_MINE).
   THE STICK SAYS HOW FAR IT IS PUSHED. Held, its thumb is cream and goes out to the ring itself (before .62 of the way, grey),
   on ink, with a dark spot at the middle (HUD.Draw.cs STICK_*); at rest it is as it was, and what it does is as it was. The
   medkit's place .1832 -> .27: right of the stick, where a thumb at full push does not touch it; a saved layout in which it was
   never moved follows (HudLayout.cs MOVED).
+  A wall or a frag in hand: RUN's place holds a button that throws it when it is let go and beside it, 140 of 960 towards the
+  middle, an X that takes it back (cream strokes of 8 on the buttons' disc, a vermilion ring of 3); both follow RUN. SCOPE is not
+  there while there is nothing to look through, the fists out or an item in hand (it was a paler button that did nothing). The
+  frag's way was white dots from .45 up without an edge: marigold 6, .8 up, on ink 8; the ring where it lands white-red ->
+  vermilion 5 on ink; on level ground a ring of 3 at .35 as far as the blast reaches, GrenadeRules.RADIUS (HUD.Info.cs
+  DrawItemAim, HUD.Draw.cs DrawItemButtons, HUD.Touch.cs ITEM_USE, ITEM_AWAY).
   Tests: Tests/UI/Canvas/HudDrawTests.cs (TheMatchScreensMarksKeepClearOfGoldAndRead), Tests/UI.Hud/HudPanelsTests.cs
   (ThePickIsMadeOfTheMenusPlates, TheScoreboardSaysWhatTheRoundsAreFor), Tests/UI.Hud/HudInfoTests.cs
   (AHeadshotIsToldFromABodyHitAndFromAKill, TheHelmetTheVestAndTheHealthLineStandOnDarkPlates,
   TheMedkitInvitesFromHalfTheHealthDown, TheRoundsAreInTheStrongNumberFace), HudDrawTests.cs
-  (ARoundButtonReadsOnThePalestFloor), Tests/UI/ModeHelpTests.cs; the stick and the medkit: HudInfoTests.cs
+  (ARoundButtonReadsOnThePalestFloor), Tests/UI/ModeHelpTests.cs; the feed: HudInfoTests.cs
+  (TheVerbOfALineStandsOutAndMyOwnLinesHaveATealBar), HudTeamTests.cs (MyOwnLinesOfTheFeedStayLonger); the stick and the
+  medkit: HudInfoTests.cs
   (TheSticksThumbGoesToTheRingAndTurnsCream), Tests/Save/HudLayoutTests.cs (TheMedkitKeepsClearOfTheStick,
-  AMedkitAtItsOldPlaceTakesTheNewOne; HisPlaces: the goldens are held with the first game's place).
+  AMedkitAtItsOldPlaceTakesTheNewOne; HisPlaces: the goldens are held with the first game's place); an item in hand:
+  HudTouchTests.cs (AnItemInHandHasAThrowButtonAndAnXInRunsPlace, TheXTakesTheItemBackAndTheLeftButtonThrowsIt,
+  ScopeGoesWithTheFistsOutAndWithAnItemInHand), HudInfoTests.cs (AFragsWayReadsOnAPaleFloorAndShowsHowFarItReaches,
+  TheXBesideTheLeftThrowButtonIsCreamOnADarkDiscWithAVermilionRing), MatchControlsTests.cs and PlayerItemsTests.cs
+  (AnItemPutAwayWhileFireIsHeldIsNotThrown).
 NEW IN UNITY, no Godot source (the game's own look): THE WARDROBE'S STRIP
   The strip under WARDROBE's items is a card of the kit over the page's ink (WardrobeRules.cs INFO_HEAD .05 .42 .48 ->
   0E3B43 at .95, INFO_BODY .06 .06 .07 -> 0A1A1F at .9), its mark EQUIPPED in 3FE0C5: the teal word did not read on the
@@ -206,6 +221,10 @@ NEW IN UNITY, no Godot source (the game's own look): WORDS AND SIGNS
   The loading page's drawings are made of the signs of the match's own buttons (Loading.cs TeachCard): SHIELD WALL shows
   the wall of sand bags, the low fighter behind it and his medkit (it was a bar, a figure of blocks and a red box); in
   THE CLOSING ZONE water stands round the ring and its floor is dry (all of it was one indigo square).
+  How the aim helps is said where it is asked for, as it is now (Tools/ported_from/aim.txt: nothing turns before FIRE or an
+  opened sight, a bolt gun is aimed by hand): AIM PRECISION's note "Crosshair red? Press FIRE: the aim goes to the enemy.
+  Sniper rifles aim by hand.", HOW TO PLAY's FIRE "Red crosshair: press FIRE. Flick up while firing for one headshot." and
+  the first loading tip "Crosshair red? FIRE now." (Settings/SettingsPanel.cs, Help/HowToPlay.cs, Loading/Loading.cs).
   Tests: Tests/UI/ModeHelpTests.cs (TheDuelsPictureShowsTheMatchsOwnStrip), Tests/UI/HowToPlayTests.cs (OurLook.Said),
   Tests/UI/LoadingTests.cs (TheWallsDrawingIsMadeOfTheMatchsOwnSigns, WaterStandsRoundTheSafeRing,
   NoDrawingHasIndigoOrPurpleInIt), Tests/UI/UiArtTests.cs (Differ), Tests/UI/Canvas/HudDrawTests.cs

@@ -803,7 +803,8 @@ namespace WolfArena.Game.Online
                 Press(MatchButtons.Throw);
         }
 
-        void PutAwayItem()
+        /// The item in hand goes back into the bag; letting go of a FIRE that is held then throws nothing.
+        public void PutAwayItem()
         {
             readyItem = "";
             itemHeld = false;
@@ -995,6 +996,8 @@ namespace WolfArena.Game.Online
         public string ReadyItem => readyItem;
         /// The HUD's red crosshair: on an enemy, or FIRE would catch one now (the help: MatchControls.Assist.cs).
         public bool CrosshairOnTarget => onTarget || (!Feel.OldHelp && help.PullReady);
+        public bool CrosshairBlocked => cover.Blocked && Alive;
+        public Vector3 CrosshairBlockedAt => cover.At;
 
         /// current_spread(): the sight's or the hip's, the run's share of the move's, the air's, the stance's, the
         /// bloom (the room's), on the target a quarter of it and a narrower cone, and half for a first bullet after a pause.

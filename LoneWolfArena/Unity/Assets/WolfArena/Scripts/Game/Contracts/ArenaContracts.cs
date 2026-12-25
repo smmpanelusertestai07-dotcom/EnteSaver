@@ -92,6 +92,7 @@ namespace WolfArena.Game
         void UseMedkit();
         void UseShield();
         void UseGrenade();
+        void PutAwayItem();                          // the item in hand goes back; a FIRE that is held then throws nothing
         void ForgetAimHold();
         void StartFreeLook();
         void AddFreeLook(Vector2 relPx);             // the eye button's drag, in screen pixels too
@@ -120,6 +121,8 @@ namespace WolfArena.Game
         int Grenades { get; }
         string ReadyItem { get; }                    // "wall" | "grenade" | ""
         bool CrosshairOnTarget { get; }
+        bool CrosshairBlocked { get; }               // cover before the muzzle stops a shot of now ...
+        Vector3 CrosshairBlockedAt { get; }          // ... here (MuzzleCover)
         float CurrentSpread();                       // degrees
         bool Firing { get; }
         bool HoldFire { get; }                       // prep: cannot shoot
