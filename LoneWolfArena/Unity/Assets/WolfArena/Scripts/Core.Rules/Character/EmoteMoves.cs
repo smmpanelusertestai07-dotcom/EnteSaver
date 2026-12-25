@@ -127,19 +127,17 @@ namespace WolfArena.Core.Rules.Character
             {
                 int step = c.Step[b];
                 k = c.At[b];
-                if (step == 0)
+                float qx = keys[k], qy = keys[k + 1], qz = keys[k + 2], qw = keys[k + 3];
+                if (step != 0)                       // (0: the bone keeps this one turn all the way)
                 {
-                    turns[o] = keys[k] * Turn;
-                    turns[o + 1] = keys[k + 1] * Turn;
-                    turns[o + 2] = keys[k + 2] * Turn;
-                    turns[o + 3] = keys[k + 3] * Turn;
-                    continue;
+                    i = Math.Min((int)at / step, (c.Frames - 1) / step - 1);
+                    f = at / step - i;
+                    k += i * 4;
+                    qx = keys[k] + (keys[k + 4] - keys[k]) * f;
+                    qy = keys[k + 1] + (keys[k + 5] - keys[k + 1]) * f;
+                    qz = keys[k + 2] + (keys[k + 6] - keys[k + 2]) * f;
+                    qw = keys[k + 3] + (keys[k + 7] - keys[k + 3]) * f;
                 }
-                i = Math.Min((int)at / step, (c.Frames - 1) / step - 1);
-                f = at / step - i;
-                k += i * 4;
-                float qx = keys[k] + (keys[k + 4] - keys[k]) * f, qy = keys[k + 1] + (keys[k + 5] - keys[k + 1]) * f;
-                float qz = keys[k + 2] + (keys[k + 6] - keys[k + 2]) * f, qw = keys[k + 3] + (keys[k + 7] - keys[k + 3]) * f;
                 float one = 1f / (float)Math.Sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
                 turns[o] = qx * one;
                 turns[o + 1] = qy * one;
