@@ -542,7 +542,7 @@ namespace WolfArena.Game.World
             for (int i = 0; i < 4; i++)
                 pts[i] = P(c + b * loc[i] + V(0, 0.01, 0));
             kit.Quad("floor", "hatch", pts, new[] { V2(0, 0), V2(1, 0), V2(1, 1), V2(0, 1) }, Vector3.up,
-                style.NumberPaint.HasValue ? Color.white : (Color?)null);
+                style.MarksArePainted ? Color.white : (Color?)null);
         }
 
         void HazardStrip(Vector3 a, Vector3 b, double width = 0.45)
@@ -1035,6 +1035,7 @@ namespace WolfArena.Game.World
             // deck (top surface flush with the collider)
             var deck = new[] { wa - sideV * hw, wa + sideV * hw, wb + sideV * hw, wb - sideV * hw };
             kit.Quad("ramps", "diamond", deck, new[] { V2(0, length), V2(width, length), V2(width, 0), V2(0, 0) }, n);
+            RampPaint(wa, d, sideV, n, length, width);
             // side plates (vertical triangles from the floor to the deck edge) + a top rail strip
             foreach (double sg in new[] { -1.0, 1.0 })
             {
@@ -1063,6 +1064,38 @@ namespace WolfArena.Game.World
             var mn = new Vector2(Math.Min(Math.Min(p0.x, p1.x), Math.Min(p2.x, p3.x)), Math.Min(Math.Min(p0.z, p1.z), Math.Min(p2.z, p3.z)));
             var mx = new Vector2(Math.Max(Math.Max(p0.x, p1.x), Math.Max(p2.x, p3.x)), Math.Max(Math.Max(p0.z, p1.z), Math.Max(p2.z, p3.z)));
             obstacles.Add(new Rect(mn, mx - mn));
+        }
+
+        /// Bars across a ramp, evenly from its foot to its top, and how wide one is, metres.
+        const int RAMP_BARS = 6;
+        const double RAMP_BAR = 0.06;
+
+        /// The line along each long side, metres wide, and how far from the deck's edge it stays.
+        const double RAMP_LINE = 0.10, RAMP_EDGE = 0.02;
+
+        /// Where the floor marks' picture is nothing but paint (inside the number's stroke).
+        static readonly Vector2[] PAINT_UV = { new Vector2(1.625f, 0.531f), new Vector2(1.641f, 0.531f), new Vector2(1.641f, 0.547f), new Vector2(1.625f, 0.547f) };
+
+        /// What is painted on a ramp's deck (MapStyle.RampTread, RampLine): the bars and the two lines, a centimetre over the plate, from
+        /// its foot (bottom edge centre `foot`) along `up`. Drawn with the floor's marks: no material and no draw call more.
+        void RampPaint(Vector3 foot, Vector3 up, Vector3 across, Vector3 n, double length, double width)
+        {
+            void Paint(double from, double to, double left, double right, Color paint)
+            {
+                Vector3 o = foot + n * 0.01f;
+                Vector3 low = up * (float)from, high = up * (float)to, l = across * (float)left, r = across * (float)right;
+                kit.Quad("floor", "hatch", new[] { o + high + l, o + high + r, o + low + r, o + low + l }, PAINT_UV, n, paint);
+            }
+            double side = width * 0.5 - RAMP_EDGE, inner = side - RAMP_LINE;
+            if (style.RampTread.HasValue)
+                for (int i = 0; i < RAMP_BARS; i++)
+                {
+                    double at = length * (i + 0.5) / RAMP_BARS;
+                    Paint(at - RAMP_BAR * 0.5, at + RAMP_BAR * 0.5, -inner, inner, style.RampTread.Value);
+                }
+            if (style.RampLine.HasValue)
+                foreach (double sg in new[] { -1.0, 1.0 })
+                    Paint(0.0, length, sg < 0.0 ? -side : inner, sg < 0.0 ? -inner : side, style.RampLine.Value);
         }
 
         /// "20 ft container leaning lengthwise: low end on the floor at `low` (bottom edge centre), long axis toward
