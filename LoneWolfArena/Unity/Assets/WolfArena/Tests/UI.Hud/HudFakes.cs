@@ -92,6 +92,11 @@ namespace WolfArena.UI.Hud.Tests
         public void UseMedkit() => Act(nameof(UseMedkit), "UseMedkit");
         public void UseShield() => Act(nameof(UseShield), "UseShield");
         public void UseGrenade() => Act(nameof(UseGrenade), "UseGrenade");
+        public void PutAwayItem()
+        {
+            Act(nameof(PutAwayItem), "PutAwayItem");
+            ReadyItemNow = "";
+        }
         public void ForgetAimHold() => Act(nameof(ForgetAimHold), "ForgetAimHold");
         public void StartFreeLook() => Log.Add("StartFreeLook");
         public void AddFreeLook(Vector2 relPx)

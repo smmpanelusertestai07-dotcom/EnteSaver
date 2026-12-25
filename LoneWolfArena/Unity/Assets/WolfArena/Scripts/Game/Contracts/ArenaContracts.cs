@@ -92,6 +92,7 @@ namespace WolfArena.Game
         void UseMedkit();
         void UseShield();
         void UseGrenade();
+        void PutAwayItem();                          // the item in hand goes back; a FIRE that is held then throws nothing
         void ForgetAimHold();
         void StartFreeLook();
         void AddFreeLook(Vector2 relPx);             // the eye button's drag, in screen pixels too

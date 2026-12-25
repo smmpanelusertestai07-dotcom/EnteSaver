@@ -89,6 +89,22 @@ namespace WolfArena.Game.Tests
             Assert.That(p.Ads, Is.False, "no sight with an item in hand");
         }
 
+        /// The X beside the left throw button: put away while FIRE is held, the grenade stays in the bag, whatever finger lets go then.
+        [Test]
+        public void AnItemPutAwayWhileFireIsHeldIsNotThrown()
+        {
+            IPlayerControls p = arena.Player;
+            arena.Player.HoldFire = false;
+            p.UseGrenade();
+            p.SetFiring(true);
+            p.PutAwayItem();
+            Assert.That(p.ReadyItem, Is.EqualTo(""));
+            p.SetFiring(false);
+            Assert.That(arena.Player.Throwing, Is.False, "nothing is thrown");
+            Assert.That(p.Grenades, Is.EqualTo(1));
+            Assert.That(p.Firing, Is.False);
+        }
+
         [Test]
         public void QuickWallPutsAWallDownAtOnceAheadAlongTheAim()
         {

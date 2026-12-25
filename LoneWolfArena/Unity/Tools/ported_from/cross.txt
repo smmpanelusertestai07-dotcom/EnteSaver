@@ -18,7 +18,7 @@ NEW IN UNITY, no Godot source (the game's own look): THE CROSSHAIR
   The reload's ring is one for every gun, 43 of 720 across, what is done in cream 4.5 wide on ink 7 wide, the magazine
   beside it 24 high with an edge of ink (before 2.4 in white, as wide as the crosshair was open). The middle of the sniper's
   scope is a cream bead, with an enemy in it a vermilion diamond 9 from its middle to its tip, both edged with ink
-  (HudCross.DrawSight; before a black dot of 2.2 that turned red). The red dot sight and the item's aim are as they were.
+  (HudCross.DrawSight; before a black dot of 2.2 that turned red). The red dot sight is as it was; the way of a throw: look.txt.
   The sign of a headshot stands at its damage number, directly at the left of it, and goes with it (HUD.DrawDamageNumbers):
   nothing of it stands at the crosshair, where the next shot is aimed (before: a red disc beside the crosshair for 0.7 s).
   Tests: Tests/UI.Hud/HudCrossTests.cs, HudRedrawTests.cs (TheCrosshairIsPaintedWhileItOpensAndNotOnceMoreWhenItIsThere).

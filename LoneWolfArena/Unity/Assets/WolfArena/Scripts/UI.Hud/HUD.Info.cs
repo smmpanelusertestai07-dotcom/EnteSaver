@@ -190,8 +190,14 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// A throw's way (of u): its dots and the ink under them, the line of the ring where it lands and that of the blast's.
+        const double WAY_DOT = 6.0 / 960.0, WAY_INK = 8.0 / 960.0, LAND_LINE = 5.0 / 960.0, BLAST_LINE = 3.0 / 960.0;
+        const double LAND_R = 0.9;
+        readonly Vector2[] ring49 = new Vector2[49];
+
         /// A wall or grenade in hand: a small centre dot instead of the crosshair; for the grenade a dotted arc to where
-        /// it would land and a ring there (the wall's preview stands in the world).
+        /// it would land and a ring there (the wall's preview stands in the world). The dots are marigold on ink, the ring vermilion
+        /// on ink, so that they read on a pale floor; on level ground a thin ring shows how far its blast reaches.
         void DrawItemAim(ICanvas2D ci, Vector2 c, double u)
         {
             ci.DrawCircle(c, (float)Math.Max(0.0045 * u, 1.5), new Color(1f, 1f, 1f, 0.9f));
@@ -201,12 +207,14 @@ namespace WolfArena.UI.Hud
             Vector3[] arc = player.GrenadeArc();
             if (cam == null || arc.Length == 0)
                 return;
-            double dot = Math.Max(0.0055 * u, 1.8);
-            for (int i = 2; i < arc.Length - 1; i += 2)
-            {
-                if (!Behind(cam, arc[i]))
-                    ci.DrawCircle(Unproject(cam, arc[i]), (float)dot, new Color(1f, 1f, 1f, (float)(0.45 + 0.5 * i / arc.Length)));
-            }
+            for (int layer = 0; layer < 2; layer++)          // (all of the ink first: far off the dots stand close)
+                for (int i = 2; i < arc.Length - 1; i += 2)
+                {
+                    if (Behind(cam, arc[i]))
+                        continue;
+                    double a = 0.8 + 0.2 * i / arc.Length;
+                    ci.DrawCircle(Unproject(cam, arc[i]), (float)((layer == 0 ? WAY_INK : WAY_DOT) * u), layer == 0 ? A(UiKit.INK, 0.6 * a) : A(UiKit.GOLD, a));
+                }
             Vector3 land = arc[arc.Length - 1];
             Vector3 nrm = player.ArcNormal;
             Vector3 t1 = Vector3.Cross(nrm, Math.Abs(nrm.x) < 0.9f ? Vector3.right : Vector3.back).normalized;
@@ -214,13 +222,50 @@ namespace WolfArena.UI.Hud
             for (int k = 0; k < 33; k++)
             {
                 double an = TAU * k / 32.0;
-                Vector3 q = land + nrm * 0.04f + (t1 * (float)Math.Cos(an) + t2 * (float)Math.Sin(an)) * 0.9f;
+                Vector3 q = land + nrm * 0.04f + (t1 * (float)Math.Cos(an) + t2 * (float)Math.Sin(an)) * (float)LAND_R;
                 if (Behind(cam, q))
                     return;
                 ring33[k] = Unproject(cam, q);
             }
-            ci.DrawPolyline(ring33, new Color(1.0f, 0.4f, 0.3f, 0.95f), (float)Math.Max(0.0045 * u, 1.5), true);
-            ci.DrawCircle(Unproject(cam, land), (float)(dot * 1.3), new Color(1.0f, 0.4f, 0.3f, 0.95f));
+            if (nrm.y > 0.9f)
+                DrawBlastRing(ci, cam, land + nrm * 0.04f, t1, t2, BLAST_LINE * u);
+            ci.DrawPolyline(ring33, A(UiKit.INK, 0.6), (float)((LAND_LINE + 2.0 * (WAY_INK - WAY_DOT)) * u), true);
+            ci.DrawPolyline(ring33, UiKit.DANGER, (float)(LAND_LINE * u), true);
+            Vector2 at = Unproject(cam, land);
+            ci.DrawCircle(at, (float)(WAY_INK * 1.3 * u), A(UiKit.INK, 0.6));
+            ci.DrawCircle(at, (float)(WAY_DOT * 1.3 * u), UiKit.DANGER);
+        }
+
+        /// Whom the frag would reach (GrenadeRules.RADIUS), and whether that is oneself: a thin pale ring on the ground. What of it
+        /// lies behind the camera, or so close before it that it would be miles beside the screen, is left out.
+        void DrawBlastRing(ICanvas2D ci, Camera cam, Vector3 land, Vector3 t1, Vector3 t2, double width)
+        {
+            Color col = A(UiKit.DANGER, 0.35);
+            Vector3 eye = cam.transform.position, ahead = cam.transform.forward;
+            int run = 0;
+            for (int k = 0; k < ring49.Length; k++)
+            {
+                double an = TAU * k / (ring49.Length - 1);
+                Vector3 q = land + (t1 * (float)Math.Cos(an) + t2 * (float)Math.Sin(an)) * (float)GrenadeRules.RADIUS;
+                if (Vector3.Dot(q - eye, ahead) < 0.5f)
+                {
+                    DrawRun(ci, run, col, width);
+                    run = 0;
+                    continue;
+                }
+                ring49[run++] = Unproject(cam, q);
+            }
+            if (run == ring49.Length)
+                ci.DrawPolyline(ring49, col, (float)width, true);
+            else
+                DrawRun(ci, run, col, width);
+        }
+
+        /// The first `n` points of ring49 as lines, one by one.
+        void DrawRun(ICanvas2D ci, int n, Color col, double width)
+        {
+            for (int i = 1; i < n; i++)
+                ci.DrawLine(ring49[i - 1], ring49[i], col, (float)width, true);
         }
 
         /// The spread's ring radius on screen, in canvas units (the camera's vertical field of view).

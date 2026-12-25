@@ -184,6 +184,80 @@ namespace WolfArena.UI.Hud.Tests
             Assert.AreEqual(last, hud.DamageNumbers[0].Pos, "over the man who fell");
         }
 
+        /// A frag's way reads on a pale floor: marigold dots, each on ink, and a vermilion ring on ink where it lands. On level
+        /// ground a thin pale ring shows how far its blast reaches, the part behind the eye left out; against a wall there is none.
+        [Test]
+        public void AFragsWayReadsOnAPaleFloorAndShowsHowFarItReaches()
+        {
+            var me = new FightPlayer { ReadyItemNow = "grenade" };
+            me.CameraNow = player.CameraNow = HudTeamTests.MakeCamera(new Vector3(0f, 1.6f, 0f), out RenderTexture film);
+            void LandsAt(float far)
+            {
+                me.Arc = new Vector3[20];
+                for (int i = 0; i < 20; i++)
+                    me.Arc[i] = new Vector3(0f, 1.4f * (1f - i / 19f), 1f + (far - 1f) * i / 19f);
+            }
+            LandsAt(12f);
+            hud.Bind(me, arena);
+            List<CanvasCall> drawn = Drawn();
+            List<CanvasCall> dots = drawn.FindAll(c => c.Op == "draw_circle" && Same(A1((Color)c["color"]), UiKit.GOLD));
+            Assert.That(dots.Count, Is.EqualTo(9));
+            foreach (CanvasCall dot in dots)
+            {
+                Assert.That((float)dot["radius"], Is.EqualTo(4.5f).Within(0.01f), "6 of 960");
+                Assert.That(((Color)dot["color"]).a, Is.GreaterThanOrEqualTo(0.8f));
+                Assert.That(drawn.Exists(c => c.Op == "draw_circle" && (float)c["radius"] > 5.9f && Same(A1((Color)c["color"]), A1(UiKit.INK))
+                    && Vector2.Distance((Vector2)c["position"], (Vector2)dot["position"]) < 0.01f), Is.True, "on ink");
+            }
+            List<CanvasCall> Rings(int points) => Drawn().FindAll(c => c.Op == "draw_polyline" && ((Vector2[])c["points"]).Length == points
+                && (Same(A1((Color)c["color"]), UiKit.DANGER) || Same(A1((Color)c["color"]), A1(UiKit.INK))));
+            List<CanvasCall> land = Rings(33), blast = Rings(49);
+            Assert.That(land.Count, Is.EqualTo(2));
+            Assert.That(Same(A1((Color)land[0]["color"]), A1(UiKit.INK)) && Same((Color)land[1]["color"], UiKit.DANGER), Is.True, "vermilion on ink");
+            Assert.That((float)land[0]["width"], Is.GreaterThan((float)land[1]["width"] + 2f));
+            Assert.That(blast.Count, Is.EqualTo(1));
+            Assert.That(Same(A1((Color)blast[0]["color"]), UiKit.DANGER) && ((Color)blast[0]["color"]).a < 0.4f, Is.True, "thin and pale");
+            var ring = (Vector2[])blast[0]["points"];
+            Vector2 near = Seen(new Vector3(0f, 0.04f, 12f - (float)WolfArena.Core.Rules.Combat.GrenadeRules.RADIUS));
+            Assert.That(System.Array.Exists(ring, p => Vector2.Distance(p, near) < 3f), Is.True, "as far as the blast reaches");
+
+            LandsAt(3f);                                                     // (he stands inside: part of the ring is behind him)
+            Assert.That(Rings(49), Is.Empty);
+            Assert.That(Drawn().FindAll(c => c.Op == "draw_line" && Same(A1((Color)c["color"]), UiKit.DANGER)).Count, Is.InRange(10, 47));
+            LandsAt(12f);
+            me.LandsOn = Vector3.back;
+            Assert.That(Rings(49), Is.Empty, "against a wall");
+            Assert.That(Rings(33).Count, Is.EqualTo(2));
+            HudTeamTests.Drop(me.CameraNow, film);
+        }
+
+        /// The X that takes an item back: cream strokes on a button's dark disc with a thin vermilion ring, and the item's picture on
+        /// the button beside it, which is where RUN was.
+        [Test]
+        public void TheXBesideTheLeftThrowButtonIsCreamOnADarkDiscWithAVermilionRing()
+        {
+            player.ReadyItemNow = "grenade";
+            List<CanvasCall> drawn = Drawn();
+            GVec2 at = HudLayout.Center((GDict)hud.Layout["sprint"], new GVec2(1280f, 720f));
+            Vector2 run = new Vector2(at.x, at.y), x = run + new Vector2(105f, 0f);
+            List<CanvasCall> strokes = drawn.FindAll(c => c.Op == "draw_line"
+                && Vector2.Distance(((Vector2)c["from"] + (Vector2)c["to"]) * 0.5f, x) < 0.5f);
+            Assert.That(strokes.Count, Is.EqualTo(2));
+            foreach (CanvasCall c in strokes)
+            {
+                Assert.That(Same(A1((Color)c["color"]), A1(UiKit.TEXT)), Is.True);
+                Assert.That((float)c["width"], Is.EqualTo(6f).Within(0.01f), "8 of 960");
+            }
+            Assert.That(drawn.Exists(c => c.Op == "draw_arc" && Vector2.Distance((Vector2)c["center"], x) < 0.5f
+                && Same(A1((Color)c["color"]), UiKit.DANGER)), Is.True, "the ring");
+            Assert.That(drawn.Exists(c => Shows(c, "item_grenade") && Vector2.Distance(((Rect)c["rect"]).center, run) < 1f), Is.True, "what it throws");
+            Assert.That(drawn.Exists(c => Shows(c, "stance_sprint")), Is.False, "RUN is away");
+            player.ReadyItemNow = "";
+            drawn = Drawn();
+            Assert.That(drawn.Exists(c => Shows(c, "stance_sprint")), Is.True);
+            Assert.That(drawn.Exists(c => c.Op == "draw_line" && Vector2.Distance(((Vector2)c["from"] + (Vector2)c["to"]) * 0.5f, x) < 0.5f), Is.False);
+        }
+
         /// A headshot's sign goes with its number, directly at its left, and fades with it: nothing of it stands at the crosshair,
         /// where the eye aims the next shot. A body hit's number has none.
         [Test]

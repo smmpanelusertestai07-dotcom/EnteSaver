@@ -124,8 +124,30 @@ namespace WolfArena.UI.Hud
 
         void DrawControl(ICanvas2D ci, string id)
         {
-            if (id == "settings" ? player != null && ControlsShown() : FightControls() && ButtonVisible(id))
+            if (id == "sprint" && ItemInHand && FightControls())
+                DrawItemButtons(ci, Vs);
+            else if (id == "settings" ? player != null && ControlsShown() : FightControls() && ButtonVisible(id))
                 DrawButton(ci, id, Vs);
+        }
+
+        /// The item in hand, on RUN's canvas: the button that throws it, with its picture, and the X that takes it back: an X in
+        /// cream on a button's disc with a thin vermilion ring.
+        void DrawItemButtons(ICanvas2D ci, GVec2 vs)
+        {
+            GDict run = W("sprint");
+            double r = HudLayout.Radius(run, vs), o = Opacity(run), px = HudLayout.Unit(vs) / 960.0;
+            string item = player.ReadyItem;
+            Disc(ci, V(ItemCenter(ITEM_USE, vs)), r, Glyph(item), o, IsPressed(ITEM_USE) || Held(ITEM_USE), false, !player.HoldFire,
+                GLYPH_SCALE.TryGetValue(item, out double gs) ? gs : 0.6, Vector2.zero, HudDraw.BTN_BG);
+            Vector2 c = V(ItemCenter(ITEM_AWAY, vs));
+            HudDraw.Disk(ci, c, r, A(HudDraw.BTN_BG, HudDraw.BTN_BG.a * o));
+            HudDraw.Ring(ci, c, r - 1.5 * px, A(UiKit.DANGER, o), 3.0 * px);
+            Color cream = A(UiKit.TEXT, o);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector2 arm = P(r * 0.3, r * 0.3 * side);
+                ci.DrawLine(c - arm, c + arm, cream, (float)(8.0 * px), true);
+            }
         }
 
         /// Over the controls: the HP block, the kill feed, the score bar, the zone.
@@ -556,7 +578,6 @@ namespace WolfArena.UI.Hud
                         break;
                     case "scope":
                         act = player.Ads;
-                        en = !HudKit.IsMelee(player.CurrentId);
                         break;
                     case "crouch":
                         act = player.Stance == HudPlayer.CROUCH;

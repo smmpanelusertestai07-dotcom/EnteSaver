@@ -87,6 +87,12 @@ NEW IN UNITY, no Godot source (the game's own look): THE MATCH SCREEN'S MARKS
   on ink, with a dark spot at the middle (HUD.Draw.cs STICK_*); at rest it is as it was, and what it does is as it was. The
   medkit's place .1832 -> .27: right of the stick, where a thumb at full push does not touch it; a saved layout in which it was
   never moved follows (HudLayout.cs MOVED).
+  A wall or a frag in hand: RUN's place holds a button that throws it when it is let go and beside it, 140 of 960 towards the
+  middle, an X that takes it back (cream strokes of 8 on the buttons' disc, a vermilion ring of 3); both follow RUN. SCOPE is not
+  there while there is nothing to look through, the fists out or an item in hand (it was a paler button that did nothing). The
+  frag's way was white dots from .45 up without an edge: marigold 6, .8 up, on ink 8; the ring where it lands white-red ->
+  vermilion 5 on ink; on level ground a ring of 3 at .35 as far as the blast reaches, GrenadeRules.RADIUS (HUD.Info.cs
+  DrawItemAim, HUD.Draw.cs DrawItemButtons, HUD.Touch.cs ITEM_USE, ITEM_AWAY).
   Tests: Tests/UI/Canvas/HudDrawTests.cs (TheMatchScreensMarksKeepClearOfGoldAndRead), Tests/UI.Hud/HudPanelsTests.cs
   (ThePickIsMadeOfTheMenusPlates, TheScoreboardSaysWhatTheRoundsAreFor), Tests/UI.Hud/HudInfoTests.cs
   (AHeadshotIsToldFromABodyHitAndFromAKill, TheHelmetTheVestAndTheHealthLineStandOnDarkPlates,
@@ -95,7 +101,11 @@ NEW IN UNITY, no Godot source (the game's own look): THE MATCH SCREEN'S MARKS
   (TheVerbOfALineStandsOutAndMyOwnLinesHaveATealBar), HudTeamTests.cs (MyOwnLinesOfTheFeedStayLonger); the stick and the
   medkit: HudInfoTests.cs
   (TheSticksThumbGoesToTheRingAndTurnsCream), Tests/Save/HudLayoutTests.cs (TheMedkitKeepsClearOfTheStick,
-  AMedkitAtItsOldPlaceTakesTheNewOne; HisPlaces: the goldens are held with the first game's place).
+  AMedkitAtItsOldPlaceTakesTheNewOne; HisPlaces: the goldens are held with the first game's place); an item in hand:
+  HudTouchTests.cs (AnItemInHandHasAThrowButtonAndAnXInRunsPlace, TheXTakesTheItemBackAndTheLeftButtonThrowsIt,
+  ScopeGoesWithTheFistsOutAndWithAnItemInHand), HudInfoTests.cs (AFragsWayReadsOnAPaleFloorAndShowsHowFarItReaches,
+  TheXBesideTheLeftThrowButtonIsCreamOnADarkDiscWithAVermilionRing), MatchControlsTests.cs and PlayerItemsTests.cs
+  (AnItemPutAwayWhileFireIsHeldIsNotThrown).
 NEW IN UNITY, no Godot source (the game's own look): THE WARDROBE'S STRIP
   The strip under WARDROBE's items is a card of the kit over the page's ink (WardrobeRules.cs INFO_HEAD .05 .42 .48 ->
   0E3B43 at .95, INFO_BODY .06 .06 .07 -> 0A1A1F at .9), its mark EQUIPPED in 3FE0C5: the teal word did not read on the

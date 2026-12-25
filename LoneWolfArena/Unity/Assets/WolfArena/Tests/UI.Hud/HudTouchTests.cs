@@ -305,6 +305,78 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(hud.WidgetAt(at), Is.EqualTo("fire_l"), "always");
         }
 
+        // ------------------------------------------------------------------ an item in hand
+
+        /// Where the X stands: beside the left throw button, which has RUN's place.
+        Vector2 TheX => CenterOf("sprint") + new Vector2(105f, 0f);
+
+        /// With an item in hand RUN's place holds a throw button and an X; both go with RUN where the player put it, the X always
+        /// towards the middle, and neither the stick nor a look gets a tap on them.
+        [Test]
+        public void AnItemInHandHasAThrowButtonAndAnXInRunsPlace()
+        {
+            foreach (string item in new[] { "grenade", "wall" })
+            {
+                player.ReadyItemNow = item;
+                Assert.That(hud.WidgetAt(CenterOf("sprint")), Is.EqualTo(HUD.ITEM_USE), item);
+                Assert.That(hud.WidgetAt(TheX), Is.EqualTo(HUD.ITEM_AWAY), item);
+                Assert.That(hud.ButtonDistance(TheX), Is.EqualTo(0f).Within(0.01f), "the network layer leaves it the tap");
+            }
+            ((GDict)hud.Layout["sprint"])["y"] = 0.75;                                      // (on the stick, and in the right half)
+            Assert.That(hud.WidgetAt(TheX), Is.EqualTo(HUD.ITEM_AWAY), "RUN moved: the X with it");
+            Down(0, TheX);
+            Frame();
+            Assert.That(hud.StickHeld, Is.False);
+            Assert.That(player.Log, Does.Contain("PutAwayItem"));
+            ((GDict)hud.Layout["sprint"])["x"] = 0.9;
+            player.ReadyItemNow = "grenade";
+            Assert.That(hud.WidgetAt(CenterOf("sprint") - new Vector2(105f, 0f)), Is.EqualTo(HUD.ITEM_AWAY), "in the right half: at its left");
+            player.ReadyItemNow = "";
+            Assert.That(hud.WidgetAt(CenterOf("sprint")), Is.EqualTo("sprint"), "nothing in hand: RUN");
+        }
+
+        /// Two thumbs: the right one holds FIRE with the grenade, the left one taps the X: it goes back, and FIRE let go asks for
+        /// nothing more than that. The left button alone throws once, when it is let go.
+        [Test]
+        public void TheXTakesTheItemBackAndTheLeftButtonThrowsIt()
+        {
+            player.ReadyItemNow = "grenade";
+            Down(0, CenterOf("fire_r"));
+            Frame();
+            Down(1, TheX);
+            Frame();
+            Assert.That(player.ReadyItemNow, Is.EqualTo(""));
+            source.Up(1);
+            source.Up(0);
+            Frame();
+            Assert.That(Calls("SetFiring").Count, Is.EqualTo(2), "held, and let go");
+            Assert.That(Calls("PutAwayItem").Count, Is.EqualTo(1));
+
+            player.Log.Clear();
+            player.ReadyItemNow = "grenade";
+            Down(2, CenterOf("sprint"));
+            Frame();
+            Frame();
+            Assert.That(player.Log, Is.EqualTo(new[] { "SetFiring True" }));
+            source.Up(2);
+            Frame();
+            Assert.That(player.Log, Is.EqualTo(new[] { "SetFiring True", "SetFiring False" }), "thrown once, and he does not run");
+        }
+
+        /// SCOPE goes while there is nothing to look through, the fists out or an item in hand, and is back in the same frame.
+        [Test]
+        public void ScopeGoesWithTheFistsOutAndWithAnItemInHand()
+        {
+            Vector2 at = CenterOf("scope");
+            Assert.That(hud.WidgetAt(at), Is.EqualTo("scope"));
+            player.ReadyItemNow = "wall";
+            Assert.That(hud.WidgetAt(at), Is.EqualTo(""), "a wall in hand");
+            player.ReadyItemNow = "";
+            Assert.That(hud.WidgetAt(at), Is.EqualTo("scope"));
+            player.CurrentNow = HudKit.FISTS;
+            Assert.That(hud.WidgetAt(at), Is.EqualTo(""), "the fists");
+        }
+
         // ------------------------------------------------------------------ the buttons
 
         [Test]

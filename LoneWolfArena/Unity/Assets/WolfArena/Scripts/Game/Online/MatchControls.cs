@@ -785,7 +785,8 @@ namespace WolfArena.Game.Online
                 Press(MatchButtons.Throw);
         }
 
-        void PutAwayItem()
+        /// The item in hand goes back into the bag; letting go of a FIRE that is held then throws nothing.
+        public void PutAwayItem()
         {
             readyItem = "";
             itemHeld = false;
