@@ -490,7 +490,7 @@ namespace WolfArena.UI.Tests
             Assert.That(link.Asked, Does.Contain("list"), "it is asked for again by itself");
             Assert.That(screen.Page.Cid, Is.EqualTo(PAID));
             link.ListSaid = No("off", true);
-            screen.After(31);
+            screen.After(61);
             Assert.That(screen.Words(), Does.Contain(CupsRules.NO_CUPS), "the cups are off: that is said");
         }
 
