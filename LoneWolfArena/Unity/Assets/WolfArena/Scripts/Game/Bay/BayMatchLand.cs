@@ -15,6 +15,8 @@ namespace WolfArena.Game.Bay
 
         /// <summary>The player still chooses: the clock stands and the boats wait.</summary>
         public bool Choosing { get; private set; }
+        /// <summary>The page of the way in still lies over it: his seconds do not run yet.</summary>
+        public bool Covered { get; set; }
         public double ChoiceLeft { get; private set; }
         /// <summary>The landing the player's boat goes to (an index into World.Map.Landings).</summary>
         public int Landing => Me.Landing;
@@ -54,6 +56,8 @@ namespace WolfArena.Game.Bay
 
         void ChoiceTick(double dt)
         {
+            if (Covered)
+                return;
             ChoiceLeft -= dt;
             if (ChoiceLeft <= 0.0)
                 Chosen();

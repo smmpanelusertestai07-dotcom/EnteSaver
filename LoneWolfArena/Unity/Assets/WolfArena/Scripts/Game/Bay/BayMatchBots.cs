@@ -95,8 +95,8 @@ namespace WolfArena.Game.Bay
         public BayMan Me => Town.Men[0];
         public bool InBoats => Many && Town.Clock < BayTown.BOATS_S;
 
-        // everybody of the match, each at his landing
-        void MakeMen(ulong seed, int bots, int level)
+        // everybody of the match, each at his landing; after each man how much is done (0..1)
+        IEnumerable<float> MakeMen(ulong seed, int bots, int level)
         {
             Town = new BayTown(World.Map, seed, Water, Motion) { LeaveGun = GunOf };
             Town.Clear = (a, b) => !Motion.RayHits(a, b, MotionWorld.LayerWorld | MotionWorld.LayerShield);
@@ -145,14 +145,16 @@ namespace WolfArena.Game.Bay
                 all.Add((IFighterView)f);
                 if (b != null)
                     nearest.Add(body);
+                yield return 0.9f * (i + 1) / (bots + 1);
             }
             fighters = all.ToArray();
             if (bots == 0)
             {
                 Me.At = GodotSpace.ToGodot(You.transform.localPosition);
-                return;
+                yield break;
             }
             lootView = new BayLootView(Town.Loot, transform, graphics < 1);
+            yield return 0.95f;
             You.ResetForRound(GodotSpace.ToUnity(Me.At), Me.Yaw);
             You.BayBare();
             Modes();

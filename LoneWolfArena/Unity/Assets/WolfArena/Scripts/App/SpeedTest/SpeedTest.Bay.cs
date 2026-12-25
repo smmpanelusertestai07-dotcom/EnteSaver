@@ -47,7 +47,7 @@ namespace WolfArena.App
                 return;
             }
             var entry = FindFirstObjectByType<BayEntry>();
-            if (entry == null || entry.Match == null || entry.Match.You == null)
+            if (entry == null || !entry.Ready)
                 return;
             bay = entry.Match;
             bay.BeginSpeedTest();
