@@ -95,6 +95,9 @@ namespace WolfArena.Game.World
         /// is: its left half (all of it in the Godot game's, which has no number).
         public Color? NumberPaint;
         public Vector2 HatchPart = new Vector2(0.5f, 1f);
+        /// Whether the signs (whose start it is, the arrows to the way out) stay on LOW, which leaves the small detail on the roof
+        /// and the walls out. (The Godot game takes them away with it.)
+        public bool SignsOnLow;
 
         // ---- the two starts while they are closed (WorldBarrier.shader; colours in sRGB, light added to what is behind)
         /// The curtain across a start's mouth; how strong it is: everywhere, in level bands, in an upright grid, at its foot; and
@@ -184,6 +187,7 @@ namespace WolfArena.Game.World
             RampSide = Hex("b9ae97"),
             CrateBraces = false,
             NumberPaint = new Color(0.40f, 0.525f, 0.53f),       // bottle green
+            SignsOnLow = true,
             GateCurtain = Hex("e3efe8"),
             GateCurtainAmount = new Vector4(0.10f, 0f, 0f, 0.42f),
             GateDrift = 0.12f,

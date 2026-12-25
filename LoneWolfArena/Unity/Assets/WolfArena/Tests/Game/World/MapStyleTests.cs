@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
@@ -405,6 +406,23 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        /// LOW leaves the small detail on the roof and the walls out, never the signs: they say whose start it is and where the way
+        /// out is.
+        [Test]
+        public void OnLow_TheSignsStayAndOnlyTheSmallDetailGoes()
+        {
+            Assert.That(MapStyle.Of(MapStyle.CARGO_CAGE).SignsOnLow && MapStyle.Of(MapStyle.COACH_SHED).SignsOnLow && !GodotRow.Row.SignsOnLow,
+                Is.True, "ours alone");
+            using (var b = new Built(MapStyle.Of(MapStyle.CARGO_CAGE)))
+                foreach (int level in new[] { 0, 1, 3, 0 })
+                {
+                    b.Map.ApplyQuality(level);
+                    Assert.That(b.Map.Batches["signs"].gameObject.activeInHierarchy, Is.True, "the signs on level " + level);
+                    foreach (string detail in new[] { "roof_detail", "wall_detail" })
+                        Assert.That(b.Map.Batches[detail].gameObject.activeInHierarchy, Is.EqualTo(level > 0), detail + " on level " + level);
+                }
+        }
+
         /// The hall's number is painted on both shutters and on both long walls, upright and the right way round for who stands
         /// before it, just in front of the metal and clear of the containers' tops; it is seen well on both, quietly, on LOW too,
         /// and it is drawn with the floor's marks: the map has no renderer and no material more than without it.
@@ -455,7 +473,9 @@ namespace WolfArena.Game.Tests.World
                     }
                     places.Add(middle);
                     Assert.That(Mathf.Abs(size.x - size.y), Is.LessThan(1e-3f), "as wide as high");
-                    Assert.That(middle.y - size.y / 2f, Is.GreaterThan(1.3f), "its foot");
+                    Assert.That(middle.y - size.y / 2f, Is.GreaterThan(2.6f), "its foot is over the containers' tops");
+                    Assert.That(middle.y + size.y / 2f, Is.LessThan(Mathf.Abs(Mathf.Abs(middle.x) - 6f) < 0.1f ? 5f : 6f),
+                        "its head: on the shutter under the door's beam, " + middle);
                     Assert.That(15f - Mathf.Abs(middle.z), Is.InRange(0.09f, 0.16f), "in front of the wall's metal, " + middle);
                     // who stands in the hall and looks at it (Unity space: his right is up x towards him, turned)
                     Vector3 right = Vector3.Cross(Vector3.up, new Vector3(0f, 0f, Mathf.Sign(middle.z)));

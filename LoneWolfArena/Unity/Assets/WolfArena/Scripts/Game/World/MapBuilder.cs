@@ -301,7 +301,7 @@ namespace WolfArena.Game.World
         /// EXTREME only (containers, ramps and the high ground always do; props flat against the walls - roll-up doors,
         /// fire cabinets - and the thin bollards never do: their shadows are hardly visible but cost two draw calls per
         /// part)." The minor decoration: the batches signs, roof_detail, wall_detail; the small props: the sets crate,
-        /// barrel, pallet, forklift, tank.
+        /// barrel, pallet, forklift, tank. The signs stay on LOW where the map's row says so (MapStyle.SignsOnLow: ours does).
         /// Godot's apply_quality also sets the sun's soft-shadow filter (directional_soft_shadow_filter_set_quality:
         /// SOFT_LOW, the Compatibility renderer's 5-tap PCF, below EXTREME; SOFT_MEDIUM, 13 taps, on EXTREME), and arena.gd
         /// turns the sun's shadows on from MEDIUM up: soft from there up in the levels' URP assets (ProjectSetup), and the
@@ -333,7 +333,7 @@ namespace WolfArena.Game.World
         void CollectQualityGroups()
         {
             foreach (string key in new[] { "signs", "roof_detail", "wall_detail" })
-                if (batchRenderers.TryGetValue(key, out MeshRenderer mr))
+                if ((key != "signs" || !style.SignsOnLow) && batchRenderers.TryGetValue(key, out MeshRenderer mr))
                     minor.Add(mr.gameObject);
             foreach (string key in new[] { "crate", "barrel", "pallet", "forklift", "tank" })
                 if (setRenderers.TryGetValue(key, out MeshRenderer[] nodes))
@@ -718,8 +718,9 @@ namespace WolfArena.Game.World
             Sign(6, V(-HX - 1.6, 1.45, AL_HW - 0.08), V(0, 0, -1), 0.75, true);
             Sign(side == 0 ? 2 : 3, V(-12.0, 4.1, -HZ + 0.1), V(0, 0, 1), 1.5);
             Sign(4, V(-HX + 0.1, 2.0, 9.0 - 1.0), V(1, 0, 0), 0.9);
-            // the hall's number: on the shutter, and on the wall three bays further
-            WallNumber(V(-6.0, 3.0, -HZ + 0.15), V(0, 0, 1), 2.9);
+            // the hall's number: on the shutter (between the top of the container before it and the door's beam, so it is whole to
+            // who stands in the hall), and on the wall three bays further
+            WallNumber(V(-6.0, 3.85, -HZ + 0.15), V(0, 0, 1), 2.0);
             WallNumber(V(12.0, 4.5, -HZ + 0.1), V(0, 0, 1), 2.4);
         }
 
