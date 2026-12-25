@@ -11,3 +11,9 @@
 #   the camera    Scripts/Game/Fighters/EmoteLook.cs: 2.62 rad round him past his right side, looking down 0.12 rad, 0.5 s for most of
 #                 the way, back at 5 a second; from the first touch it is the thumb's. PlayerCamera.Middle: he stands in the
 #                 middle of the picture then (the pivot at 0, -0.28, 0)
+Scripts/UI.Hud/HudEmotes.cs | new, not in Godot | the match's emote button under the chat sign: a tap plays the last one again, held 0.18 s or pulled 16 units it opens the wheel of eight round the thumb (radius 0.235 of the screen's height), let go on a field plays it, let go in the middle or outside plays none; asked for while he runs or shoots: STAND STILL FIRST for 1.4 s
+Scripts/Core.Rules/Character/EmoteWheel.cs | new, not in Godot | the wheel's fields: eight, the first at the top and on clockwise, which one a thumb points at; which emote lies in which (the player's own order, each of the eight once)
+Scripts/Save/GameState.cs | new key | "emotes" (settings): the wheel's order as eight numbers, kept only once the player laid one elsewhere; anything else there is the order they come in
+Scripts/UI/Screens/Lobby/Lobby.Emotes.cs | new, not in Godot | the lobby's emote button (60 units, 138 left of the own man's feet and 14 over them) and its wheel (radius 168, its middle 168 left of the button and 196 over it, always whole on the screen)
+Scripts/UI/Screens/Wardrobe/WardrobeEmotes.cs | new, not in Godot | the vault's page EMOTES: eight cards of 123 x 126 units, a tap plays it on the figure and the wheel beside it (radius 158) takes it into the field tapped next; all eight are free
+Scripts/Core.Rules/Character/Emotes.cs EmotePlay.MENU_ROUNDS | 2 | in the menus a dance goes round twice and is over; in a match it goes on until something ends it

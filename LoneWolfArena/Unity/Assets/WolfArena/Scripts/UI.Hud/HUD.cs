@@ -211,6 +211,9 @@ namespace WolfArena.UI.Hud
         /// The network layer (hud_net.gd): made by Bind for every match (it shows nothing offline), and by the HUD
         /// editor as its preview (AttachNetPreview).
         HudNet netLayer;
+
+        /// The emotes' button and its wheel (HudEmotes.cs; Unity only): null before Bind.
+        HudEmotes emotes;
         IHudNetLink netLink;
         bool uiMarked;
 
@@ -468,6 +471,12 @@ namespace WolfArena.UI.Hud
                 router?.AddFirst(team);
             }
             router?.AddFirst(netLayer);
+            DetachEmotes();
+            if (p != null)
+            {
+                emotes = new HudEmotes(this, p);
+                router?.AddFirst(emotes);
+            }
             AddLayerElements();
             feedLines = HasTeam ? 3 : 2;
         }
@@ -481,6 +490,8 @@ namespace WolfArena.UI.Hud
                 canvas.Insert(PanelsIndex(), team.MakeElement(uiFonts));
             if (netLayer != null && netLayer.Element == null)
                 canvas.Insert(PanelsIndex(), netLayer.MakeElement(uiFonts));
+            if (emotes != null && emotes.Element == null)
+                canvas.Insert(PanelsIndex(), emotes.MakeElement(uiFonts));
         }
 
         int PanelsIndex()
@@ -499,12 +510,26 @@ namespace WolfArena.UI.Hud
             netLayer = null;
         }
 
+        void DetachEmotes()
+        {
+            if (emotes == null)
+                return;
+            router?.Remove(emotes);
+            emotes.Element?.RemoveFromHierarchy();
+            emotes = null;
+        }
+
+        /// The emotes' button (null before Bind).
+        public HudEmotes EmoteButton => emotes;
+
         /// The HUD editor's HudNet.attach(hud, true, true): every network button drawn at its place (TALK with PUSH TO
         /// TALK on), no touches, no service.
         public HudNet AttachNetPreview()
         {
             DetachNet();
             netLayer = new HudNet(this, null, true, true);
+            DetachEmotes();
+            emotes = new HudEmotes(this, null);      // (it goes along with QUICK CHAT)
             AddLayerElements();
             return netLayer;
         }
@@ -922,6 +947,7 @@ namespace WolfArena.UI.Hud
                 PlaceMinimap();
                 team?.Tick(delta);         // (it draws nothing in the editor: redrawn blank)
                 netLayer?.Tick(delta);     // (the editor's preview)
+                emotes?.Tick(real);
                 QueueRedraws();
                 return;
             }
@@ -956,6 +982,7 @@ namespace WolfArena.UI.Hud
             panels.Tick(delta, real);
             team?.Tick(delta);
             netLayer?.Tick(delta);
+            emotes?.Tick(real);
             if (panels.Watching && arena != null && (!string.IsNullOrEmpty(arena.PickedWeapon) || arena.Phase != 0))
                 panels.ClosePick();            // the pick watched arrived (or the prep is over)
             if (panels.BoardOpen)
@@ -985,6 +1012,7 @@ namespace WolfArena.UI.Hud
             minimap.QueueRedraw();
             team?.QueueRedraw();
             netLayer?.QueueRedraw();
+            emotes?.QueueRedraw();
             panels.QueueRedraw();
         }
 

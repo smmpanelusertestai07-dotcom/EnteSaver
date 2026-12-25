@@ -6,6 +6,8 @@ into the bodies' meshes (Unity/Assets/WolfArena/Resources/Art/character/meshy) a
   python3 emotes_look.py measure X.npz [--clips ..] [--bodies ..] [--step 2]
           the feet (how far a standing foot's ball goes, how deep a sole is under the floor) and how deep the hands and
           forearms are in the trunk, the head, the legs or each other, in cm, with the moment it is worst
+  python3 emotes_look.py wheel X.npz [folder]      the small white pictures of the emotes on the wheel, emote_<id>.png,
+          drawn from the moves themselves at one moment each (PICTURES); without a folder Unity's Resources/Art/Hud
 
 Needs numpy and Pillow."""
 import json
@@ -15,10 +17,11 @@ import struct
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MESHY = os.path.abspath(os.path.join(HERE, "..", "..", "Unity", "Assets", "WolfArena", "Resources", "Art", "character", "meshy"))
+HUD = os.path.abspath(os.path.join(MESHY, "..", "..", "Hud"))
 BODIES = ("garaj", "cheel", "hero_75", "orange", "jugnu", "koel", "purple", "yellow")
 TYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 COUNT = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
@@ -172,6 +175,125 @@ def strip(path, out):
     print(out, sheet.size)
 
 
+# --- the pictures on the wheel ---------------------------------------------------------------------------------------
+
+# clip: moment s, turned to his left by degrees, the picture's lower edge, its height and its middle to his left in m; and
+# what is drawn beside him (0..1 of the picture, y down)
+PICTURES = {
+    "emote_wave": (0.90, 12, 0.72, 1.66, -0.02, [("arc", 0.36, 0.22, 0.19, 150, 215), ("arc", 0.36, 0.22, 0.19, 325, 390)]),
+    "emote_come": (0.80, 16, 0.70, 1.36, 0.0, [("line", 0.09, 0.40, 0.17, 0.50), ("line", 0.17, 0.50, 0.09, 0.60), ("line", 0.91, 0.40, 0.83, 0.50), ("line", 0.83, 0.50, 0.91, 0.60)]),
+    "emote_clap": (1.54, 30, 0.72, 1.36, 0.10, [("line", 0.17, 0.30, 0.11, 0.21), ("line", 0.27, 0.25, 0.26, 0.14), ("line", 0.12, 0.41, 0.03, 0.37)]),
+    "emote_laugh": (1.06, 34, 0.42, 1.36, 0.10, [("line", 0.20, 0.16, 0.12, 0.08), ("line", 0.30, 0.12, 0.27, 0.02), ("line", 0.15, 0.27, 0.05, 0.24)]),
+    "emote_salute": (0.90, 10, 0.80, 1.22, 0.0, [("star", 0.86, 0.17, 0.11)]),
+    "emote_dhol": (2.36, 18, -0.06, 2.42, 0.0, [("note", 0.86, 0.36, 0.15), ("note", 0.10, 0.62, 0.12)]),
+    "emote_rain": (4.20, 8, -0.05, 2.20, 0.0, [("drop", 0.31, 0.15, 0.11), ("drop", 0.69, 0.15, 0.11), ("drop", 0.07, 0.17, 0.09), ("drop", 0.93, 0.17, 0.09)]),
+    "emote_champion": (0.58, 14, 0.12, 2.62, 0.0, [("star", 0.13, 0.30, 0.11), ("star", 0.87, 0.26, 0.13), ("star", 0.84, 0.55, 0.08)]),
+}
+SIDE, FINE = 192, 4          # a picture's side in pixels; drawn this many times larger
+LIMBS = ("_l", "_r")
+
+
+def limb(bone):
+    """Which of six parts a bone belongs to: head 0, trunk 1, arms 2 and 3, legs 4 and 5."""
+    if bone in ("head", "neck_01"):
+        return 0
+    if bone[-2:] not in LIMBS or bone.startswith("clavicle"):
+        return 1
+    return (4 if bone.split("_")[0] in ("thigh", "calf", "foot", "ball") else 2) + LIMBS.index(bone[-2:])
+
+
+def seen(body, v, turn, low, high, mid):
+    """How near each pixel of the picture is (m, -9: nothing there) and whose it is, from the front, turned by `turn`."""
+    n = SIDE * FINE
+    a = math.radians(turn)
+    x = v[:, 0] * math.cos(a) + v[:, 1] * math.sin(a)
+    near = v[:, 0] * math.sin(a) - v[:, 1] * math.cos(a)
+    k = n / high
+    px, py = n / 2 + (x - mid) * k, n - (v[:, 2] - low) * k
+    z, who = np.full((n, n), -9.0), np.full((n, n), -1)
+    part = np.array([limb(str(b)) for b in body.main])
+    for t in body.tri:
+        X, Y, Z = px[t], py[t], near[t]
+        d = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0])
+        x0, x1 = max(0, int(X.min())), min(n - 1, int(X.max()) + 1)
+        y0, y1 = max(0, int(Y.min())), min(n - 1, int(Y.max()) + 1)
+        if abs(d) < 1e-9 or x0 > x1 or y0 > y1:
+            continue
+        gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+        b = ((gx - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (gy - Y[0])) / d
+        c = ((X[1] - X[0]) * (gy - Y[0]) - (gx - X[0]) * (Y[1] - Y[0])) / d
+        q = Z[0] + (Z[1] - Z[0]) * b + (Z[2] - Z[0]) * c
+        r = z[y0:y1 + 1, x0:x1 + 1]
+        put = (b >= -1e-6) & (c >= -1e-6) & (b + c <= 1 + 1e-6) & (q > r)
+        r[put] = q[put]
+        who[y0:y1 + 1, x0:x1 + 1][put] = part[t[0]]
+    return z, who
+
+
+def nearest(z, r):
+    """The nearest thing within r pixels of each pixel."""
+    out = z.copy()
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            if r * r + 1 >= dx * dx + dy * dy > (r - 2) * (r - 2):       # (the ring is enough: it was grown from inside)
+                m = np.full_like(z, -9.0)
+                m[max(0, dy):z.shape[0] + min(0, dy), max(0, dx):z.shape[1] + min(0, dx)] = \
+                    z[max(0, -dy):z.shape[0] + min(0, -dy), max(0, -dx):z.shape[1] + min(0, -dx)]
+                out = np.maximum(out, m)
+    return out
+
+
+def beside(dr, marks):
+    """The small marks beside him."""
+    n = SIDE * FINE
+    w = int(0.034 * n)
+    for m in marks:
+        x, y, s = m[1] * n, m[2] * n, m[3] * n
+        if m[0] == "arc":
+            dr.arc([x - s, y - s, x + s, y + s], m[4], m[5], 255, w)
+            for a in m[4:6]:
+                ex, ey = x + (s - w / 2) * math.cos(math.radians(a)), y + (s - w / 2) * math.sin(math.radians(a))
+                dr.ellipse([ex - w / 2, ey - w / 2, ex + w / 2, ey + w / 2], 255)
+        elif m[0] == "line":
+            ex, ey = m[3] * n, m[4] * n
+            dr.line([x, y, ex, ey], 255, w)
+            for px, py in ((x, y), (ex, ey)):
+                dr.ellipse([px - w / 2, py - w / 2, px + w / 2, py + w / 2], 255)
+        elif m[0] == "star":
+            dr.polygon([(x + math.sin(i * math.pi / 5) * s * (0.62 if i % 2 == 0 else 0.27), y - math.cos(i * math.pi / 5) * s * (0.62 if i % 2 == 0 else 0.27)) for i in range(10)], 255)
+        elif m[0] == "drop":
+            r = s * 0.36
+            dr.ellipse([x - r, y - r, x + r, y + r], 255)
+            dr.polygon([(x - r * 0.94, y - r * 0.34), (x + r * 0.94, y - r * 0.34), (x, y - s)], 255)
+        elif m[0] == "note":
+            r = s * 0.27
+            dr.ellipse([x - r * 1.25, y - r, x + r * 1.25, y + r], 255)
+            dr.line([x + r * 1.05, y, x + r * 1.05, y - s], 255, max(2, int(w * 0.7)))
+            dr.line([x + r * 1.05, y - s + w * 0.3, x + r * 2.5, y - s * 0.66], 255, int(w * 0.9))
+
+
+def wheel(path, folder):
+    """White shapes, as the HUD's other pictures: where a limb is before the rest of him a gap goes round it."""
+    z, bones, rest = load(path)
+    os.makedirs(folder, exist_ok=True)
+    body = bodies_of("hero_75")[0]
+    body.bind(bones, rest)
+    for clip in clips_of(z):
+        t, turn, low, high, mid, marks = PICTURES[clip]
+        d, who = seen(body, body.pose(z[clip][int(round(t * 30))]), turn, low, high, mid)
+        there = d > -8
+        cut = np.zeros_like(there)
+        for g in range(6):
+            if (who == g).any():
+                cut |= (who != g) & (nearest(np.where(who == g, d, -9.0), int(2.4 * FINE)) - d > 0.035)
+        im = Image.fromarray(np.where(there & ~cut, 255, 0).astype(np.uint8), "L").filter(ImageFilter.MedianFilter(4 * FINE + 1))
+        beside(ImageDraw.Draw(im), marks)
+        out = Image.new("RGBA", (SIDE, SIDE), (255, 255, 255, 0))
+        out.putalpha(im.resize((SIDE, SIDE), Image.BOX))
+        out.save(os.path.join(folder, clip + ".png"))
+    print(folder)
+
+
 TRUNK = ("pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "clavicle_l", "clavicle_r")
 HEAD = ("head",)
 
@@ -242,3 +364,5 @@ if __name__ == "__main__":
         strip(sys.argv[2], sys.argv[3])
     elif what == "measure":
         measure(sys.argv[2])
+    elif what == "wheel":
+        wheel(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 and sys.argv[3][:2] != "--" else HUD)
