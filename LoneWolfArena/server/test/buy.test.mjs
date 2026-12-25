@@ -277,6 +277,35 @@ test('at most 10 orders a day per player; no key: 501 soon', async () => {
   assert.equal((await post(env2, b, '/v1/buy', { pack: 'p10' })).status, 501);
 });
 
+test('no order made: one line in the log with its id and what TranzUPI said, short and never the key; the key is used without the blanks around it', async (t) => {
+  fakeGateway();
+  const made = globalThis.fetch;
+  const env = makeEnv({ TRANZUPI_KEY: ' a-key-of-the-test\r\n' });
+  const [a] = await players(env, 1, 'NOKEY');
+  assert.equal((await post(env, a, '/v1/buy', { pack: 'p10' })).status, 200);
+  assert.equal(gw.order.user_token, 'a-key-of-the-test');
+  const warn = t.mock.method(console, 'warn', () => {});
+  let sent;
+  const answers = [
+    [() => Response.json({ status: false, message: 'The token a-key-of-the-test is not known\n' }), 'status false, "The token (the key) is not known"'],
+    [() => Response.json({ status: 'ERROR', msg: 'x'.repeat(500) }), `status ERROR, "${'x'.repeat(120)}"`],
+    [() => Response.json({ status: true, result: { payment_url: 'https://elsewhere.example/pay/1' } }), 'status true, ""'],
+    [() => Response.json(['what']), 'status undefined, ""'],
+    [() => new Response('<html>busy</html>', { status: 502 }), 'no answer'],
+    [() => Promise.reject(new Error('gone')), 'no answer'],
+  ];
+  for (const [answer, said] of answers) {
+    globalThis.fetch = async (url, init) => ((sent = new URLSearchParams(String(init?.body ?? '')).get('order_id')), String(url).endsWith('/api/create-order') ? answer() : made(url, init));
+    warn.mock.resetCalls();
+    const r = await post(env, a, '/v1/buy', { pack: 'p10' });
+    assert.deepEqual([r.status, r.body.err], [502, 'pay']);
+    assert.deepEqual(warn.mock.calls.map((c) => c.arguments), [[`wa-api pay: ${sent}: TranzUPI made no order: ${said}`]]);
+  }
+  const none = makeEnv({ TRANZUPI_KEY: ' \n' });
+  const [b] = await players(none, 1, 'BLANK');
+  assert.equal((await post(none, b, '/v1/buy', { pack: 'p10' })).status, 501);
+});
+
 test('bought coins are ordinary coins (usable for entry fees) for every account', async () => {
   fakeGateway();
   const env = makeEnv({ TRANZUPI_KEY: 'k' });

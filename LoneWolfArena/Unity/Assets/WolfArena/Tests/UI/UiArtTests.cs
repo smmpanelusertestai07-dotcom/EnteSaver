@@ -176,15 +176,14 @@ namespace WolfArena.UI.Tests
 
         static Dictionary<string, object> Files() => Obj(Load("ui_art.json", PIN)["files"]);
 
-        /// <summary>Every file of the folder (its path under it, '/'-separated), but the .meta files and the
-        /// README.txt core put there; ordinal order.</summary>
+        /// <summary>Every file of the folder (its path under it, '/'-separated), but the .meta files; ordinal order.</summary>
         static List<string> Copies()
         {
             var list = new List<string>();
             foreach (var file in Directory.GetFiles(FOLDER, "*", SearchOption.AllDirectories))
             {
                 string rel = file.Replace('\\', '/').Substring(FOLDER.Length);
-                if (rel.EndsWith(".meta", StringComparison.Ordinal) || rel == "README.txt") continue;
+                if (rel.EndsWith(".meta", StringComparison.Ordinal)) continue;
                 list.Add(rel);
             }
             list.Sort(StringComparer.Ordinal);

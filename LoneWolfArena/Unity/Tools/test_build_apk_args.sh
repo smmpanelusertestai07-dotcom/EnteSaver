@@ -202,6 +202,22 @@ done << 'EOF'
 1.14.1-unity.2-TESTWORLD|WOLF ARENA|0|1
 1.14.1-unity.2|WOLF WORLD TEST|0|1
 EOF
+# (.. and its kind with money: -MONEY before that end, which no other build has)
+while IFS='|' read -r name world money want; do
+  test_world_name_problem "$name" "$([ "$world" = 1 ] && echo "WOLF WORLD TEST" || echo "WOLF ARENA")" "$world" "$money" > /dev/null
+  got=$?
+  [ "$got" != 0 ] && got=1
+  if [ "$got" = "$want" ]; then ok "version name '$name' (test world $world, with money $money): $([ "$want" = 0 ] && echo taken || echo refused)"
+  else bad "version name '$name' (test world $world, with money $money): want $want, got $got"; fi
+done << 'EOF'
+1.14.1-unity.2-MONEY-TESTWORLD|1|1|0
+1.14.1-unity.2-TESTWORLD|1|0|0
+1.14.1-unity.2-TESTWORLD|1|1|1
+1.14.1-unity.2-MONEY-TESTWORLD|1|0|1
+1.14.1-TESTWORLD-MONEY|1|1|1
+1.14.1-unity.2-MONEY|0|0|1
+1.14.1-unity.2|0|0|0
+EOF
 # A RELEASE IS BUILT FROM A COMMIT and nothing else: which files of the project are in none (uncommitted: the question uwrun
 # asks for the APK's first log line), so that a build that would be refused at its end is not begun. A change beside the
 # Unity project, a file git ignores and a project git does not know say nothing.
@@ -237,7 +253,7 @@ else bad "  (asked as uwrun asks it: commit_of)"; fi
 
 # (the script's own copies of them are the game's: BuildInfo.cs)
 for pair in "TestWorldPackage=$WORLD_PACKAGE" "TestWorldLabel=$WORLD_LABEL" "TestWorldBanner=$WORLD_BANNER" "TestWorldResource=$WORLD_TEXT" \
-  "TestWorldSuffix=-TESTWORLD"; do
+  "TestWorldSuffix=-TESTWORLD" "TestWorldMoneyMark=-MONEY" "TestWorldMoneyBanner=$WORLD_MONEY_BANNER"; do
   if grep -qF "const string ${pair%%=*} = \"${pair#*=}\";" "$here/../$BUILD_INFO"; then ok "BuildInfo.${pair%%=*} is '${pair#*=}'"
   else bad "BuildInfo.${pair%%=*} is '${pair#*=}'"; fi
 done
@@ -385,6 +401,25 @@ expect "  and in env.sh" 2 "UW_TEST_WORLD_FILE or WA_TEST_WORLD_FILE is set" \
 expect "a test-world build is never a fast build" 2 "WA_FAST" WA_FAST=1 -- --test-world "$T/world.txt" "$T/wt" "$WORLD_APK"
 expect "  nor one without frame pacing" 2 "WA_NO_PACING: this build always paces its frames" \
   WA_NO_PACING=1 -- --test-world "$T/world.txt" "$T/wt" "$WORLD_APK"
+# .. ITS KIND WITH MONEY: --test-money right after that file.
+MONEY_APK="$T/x-MONEY-TESTWORLD.apk"
+expect "--test-money after the file goes on to the build's tools" 1 "set ANDROID_BUILD_TOOLS in env.sh" \
+  -- --test-world "$T/world.txt" --test-money "$T/wt" "$MONEY_APK"
+expect "--test-money alone is refused" 2 "only a test-world build has a kind with money" -- --test-money "$T/wt" "$MONEY_APK"
+expect "  and before --test-world" 2 "only a test-world build has a kind with money" -- --test-money --test-world "$T/world.txt" "$T/wt" "$MONEY_APK"
+expect "  and with a release" 2 "only a test-world build has a kind with money" -- --release --version-code 33 --version-name 1.15.0 --test-money "$T/wt" "$MONEY_APK"
+expect "  and with a live-test build" 2 "only a test-world build has a kind with money" -- --live-test --accounts "$A1" --test-money "$T/wt" "$T/x-LIVETEST.apk"
+expect "  and a release after it" 2 "--test-world is never a release" \
+  -- --test-world "$T/world.txt" --test-money --release --version-code 33 --version-name 1.15.0 "$T/wt" "$MONEY_APK"
+expect "its APK's file name must end in -MONEY-TESTWORLD.apk" 2 "ends in -MONEY-TESTWORLD.apk" \
+  -- --test-world "$T/world.txt" --test-money "$T/wt" "$WORLD_APK"
+expect "  which the kind without money never does" 2 "only a test-world build with money" -- --test-world "$T/world.txt" "$T/wt" "$MONEY_APK"
+expect "  nor any other build" 2 "only a test-world build with money" -- "$T/wt" "$T/x-MONEY.apk"
+for value in 1 ""; do
+  expect "the switch in the environment is refused ('$value')" 2 "WA_TEST_WORLD_WITH_MONEY is set" \
+    WA_TEST_WORLD_WITH_MONEY="$value" -- --test-world "$T/world.txt" --test-money "$T/wt" "$MONEY_APK"
+  expect "  for a test build too" 2 "WA_TEST_WORLD_WITH_MONEY is set" WA_TEST_WORLD_WITH_MONEY="$value" -- "$T/wt" "$T/x.apk"
+done
 expect "a test build's command line goes on to the build's tools as before" 1 "set ANDROID_BUILD_TOOLS in env.sh" \
   -- "$T/wt" "$T/x.apk"
 expect "the release's options still come first" 2 "is only for the release" -- --version-code 33 "$T/wt" "$T/x.apk"
