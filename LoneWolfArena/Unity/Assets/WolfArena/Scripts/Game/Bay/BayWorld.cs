@@ -38,6 +38,7 @@ namespace WolfArena.Game.Bay
         readonly List<(MeshRenderer small, Vector3 middle)> small = new List<(MeshRenderer, Vector3)>();
         readonly float[] cull = new float[32];
         Material land, water, distant, sky, drops;
+        BayProps props;                              // the finished things and plants; null: the map shows its own plain ones
         MeshRenderer rain;
         Camera camera;
         float smallFar = SMALL[2], turn;
@@ -132,9 +133,11 @@ namespace WolfArena.Game.Bay
             land.SetVector("_WetLow", Haze.linear * 1.12f);
             land.SetVector("_WetCloud", CloudLight.linear * 1.05f);
             land.SetVector("_Glint", new Vector4(0.62f, 0.42f, 0.18f));
+            props = BayProps.Load(Map);
             BuildPieces();
             BuildWater();
             BuildFar();
+            props?.Build(Root.transform, land);
             BuildAir(clouds);
             BuildRain();
             Paint();
@@ -171,7 +174,7 @@ namespace WolfArena.Game.Bay
                 int key = Key(s.Cx, s.Cz), kept = s.Group > 0 ? -s.Group : key;      // what a flood takes away: one piece a group
                 if (s.Body(out var c, out var h, out var x, out var y, out var z))
                     Box(Of(solid, kept), s, U(c), h, U(x), U(y), U(z), false);
-                if ((s.Flags & BayShape.HIDDEN) != 0)
+                if ((s.Flags & BayShape.HIDDEN) != 0 || (props != null && props.Takes(i)))
                     continue;
                 bool detail = (s.Flags & BayShape.DETAIL) != 0;
                 if ((s.Flags & BayShape.GROUND) != 0)
@@ -640,6 +643,7 @@ namespace WolfArena.Game.Bay
             level = Mathf.Clamp(g, 0, 3);
             MapLook.SetLevel(g);
             smallFar = SMALL[level];
+            props?.ApplyQuality(level);
             Shader.SetGlobalVector("_BayWind", level == 0 ? Vector4.zero : new Vector4(0.12f, 2.1f, 0f, 0f));       // (LOW: the leaves are still)
             if (rain != null)
                 rain.enabled = level > 0;
@@ -676,6 +680,7 @@ namespace WolfArena.Game.Bay
             if (camera == null)
                 return;
             Vector3 at = camera.transform.position;
+            props?.Near(at);
             for (int i = 0; i < small.Count; i++)
             {
                 Vector3 d = small[i].middle - at;
@@ -697,6 +702,8 @@ namespace WolfArena.Game.Bay
             if (look)
                 MapLook.Clear();
             look = false;
+            props?.Dispose();
+            props = null;
             foreach (UnityEngine.Object o in made)
                 if (o != null)
                     UnityEngine.Object.Destroy(o);

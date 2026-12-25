@@ -235,7 +235,7 @@ def given(m, T, out, taken):
     for name, x, y, z, yaw, first, many in json.load(open(path)) if os.path.exists(path) else ():
         q = np.arange(first, first + many); i = T.no[name]; A = axes(yaw); b = m.box[q]; d = (b[:, [0, 2]] - (x, z)) @ A.T; t = b[:, 6] - yaw; c, e = np.abs(np.cos(t)), np.abs(np.sin(t)); hx, hz = b[:, 3] * c + b[:, 5] * e, b[:, 3] * e + b[:, 5] * c
         wide = np.array([(d[:, 0] + hx).max() - (d[:, 0] - hx).min(), (b[:, 1] + b[:, 4]).max() - y, (d[:, 1] + hz).max() - (d[:, 1] - hz).min()]); k = np.clip(wide / (T.hi[i] - np.minimum(T.lo[i], (99, 0, 99))), .8, 1.3)
-        out.append((i, next((n for n, p in enumerate(m.places) if max(map(abs, own(p, x, z))) < (57 if n < 9 else 30)), -1), x, y, z, yaw, *k, 1, 0)); taken.update(int(v) for v in q)
+        out.append((i, next((n for n, p in enumerate(m.places) if max(map(abs, own(p, x, z))) < (57 if n < 9 else 30)), -1), x, y, z, yaw, *k, 1, 0)); taken.update(int(v) for v in q if not m.flags[v] & HIDDEN)
 
 
 def key(m):
