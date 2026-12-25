@@ -26,8 +26,9 @@ extends RefCounted
 ## each other only with the same one (Cloud's room handshake "wv" and its join answers, Lan.PROTOCOL,
 ## the QUICK MATCH kinds): a hit is worked out on the shooter's phone and its armour on the target's.
 ## Builds up to 1.13.0 had the numbers before the 2026 values (version 1) and say none; 2 is the
-## first released with them (1.14.0); 3: longer fights, the first bullets on the dot.
-const NUMBERS_V := 3
+## first released with them (1.14.0); 3: longer fights, the first bullets on the dot; 4: a lower
+## crouch that answers at once, quicker hands, a job for every gun.
+const NUMBERS_V := 4
 
 ## `interval` is the shortest time between two trigger pulls: every weapon fires again while the
 ## trigger is held, once it is over (WeaponState). `auto` only describes the gun: nothing reads it.

@@ -112,7 +112,7 @@ PROTOCOL V1: GENERAL
 - Space is Godot's (the game's): right-handed, Y up, -Z is a yaw of 0's forward, metres, radians.
   A yaw turns about +Y; the look direction is (-sin(yaw) cos(pitch), sin(pitch), -cos(yaw) cos(pitch)).
 - Versions: PROTO = 1 (this file). NUMBERS = weapons.gd's NUMBERS_V (the numbers that decide a hit;
-  3 today). A room is made for one PROTO and one NUMBERS; HELLO must carry both, or the socket is
+  4 today). A room is made for one PROTO and one NUMBERS; HELLO must carry both, or the socket is
   closed (BAD_VERSION, BAD_NUMBERS). A layout never changes inside a version: a new field or a new
   meaning is PROTO 2, served side by side by the same Worker while phones update.
 - Quantities used below:
