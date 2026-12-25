@@ -84,7 +84,8 @@ namespace WolfArena.Save
             "crouch", W(0.964, 0.9, 0.115, 0.85, "r"),
             "prone", W(0.8952, 0.9, 0.115, 0.85, "r"),
             "sprint", W(0.136, 0.49, 0.115, 0.85, "l"),
-            "medkit", W(0.1832, 0.897, 0.108, 0.85, "l"),
+            // (ours: right of the stick, where a left thumb at full push does not touch it; the first game had it at 0.1832)
+            "medkit", W(0.27, 0.897, 0.108, 0.85, "l"),
             "grenade", W(0.7408, 0.9, 0.106, 0.85, "r"),
             // RELOAD and SWITCH (on by default): up and left of the scope, in FIRE's column above it, never between
             // the crosshair and FIRE; the size of the reference's quick buttons
@@ -107,7 +108,8 @@ namespace WolfArena.Save
         public static readonly GDict MOVED = Table(
             "prone", new List<object> { Table("x", 0.673, "y", 0.073, "a", "c") },
             "swap", new List<object> { Table("x", 0.712, "y", 0.235, "a", "r") },
-            "weapons", new List<object> { Table("x", 0.9184, "y", 0.1535, "a", "r") });
+            "weapons", new List<object> { Table("x", 0.9184, "y", 0.1535, "a", "r") },
+            "medkit", new List<object> { Table("x", 0.1832, "y", 0.897, "a", "l") });
 
         /// The default sizes until the defaults followed the reference's 16:9 layout: a saved layout made with them
         /// keeps its sizes (the size range a saved widget is held to covers both, SizeRange).

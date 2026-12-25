@@ -516,6 +516,60 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(calls.FindAll(c => c.Op == "draw_string" && (string)c["font"] == "light").Count, Is.EqualTo(1), "the clock alone is in the light cut");
         }
 
+        // ------------------------------------------------------------------ the stick
+
+        /// The stick's discs, the largest first, and its ring; a thumb holds it `push` times the ring's radius to the right.
+        List<CanvasCall> Stick(double push)
+        {
+            var source = new ScriptedTouchSource();
+            var space = new CanvasSpace(1f, 720f);
+            GameObject old = hud.gameObject;
+            hud = HUD.Create(null, source, false);
+            Object.DestroyImmediate(old);
+            hud.Size = new Vector2(1600f, 720f);
+            hud.Game = game;
+            hud.ReloadLayout();
+            hud.Bind(player, arena);
+            GDict w = (GDict)hud.Layout["joystick"];
+            var vs = new GVec2(1600f, 720f);
+            GVec2 c = HudLayout.Center(w, vs);
+            if (push >= 0.0)
+            {
+                source.Down(1, space.ToScreen(new Vector2(c.x, c.y)));
+                hud.PollTouches(space);
+                source.Move(1, space.ToScreen(new Vector2((float)(c.x + HudLayout.Radius(w, vs) * push), c.y)));
+                hud.PollTouches(space);
+            }
+            hud.Process(0.016f);
+            float r = (float)HudLayout.Radius(w, vs);
+            return Drawn().FindAll(k => (k.Op == "draw_circle" && Vector2.Distance((Vector2)k["position"], new Vector2(c.x, c.y)) < r * 1.2f)
+                || (k.Op == "draw_arc" && Vector2.Distance((Vector2)k["center"], new Vector2(c.x, c.y)) < 0.5f));
+        }
+
+        /// Held, the stick's thumb is cream and goes out to the ring itself at full push, no further; at rest it is the grey one.
+        [Test]
+        public void TheSticksThumbGoesToTheRingAndTurnsCream()
+        {
+            GDict w = (GDict)HudLayout.DEFAULTS["joystick"];
+            var vs = new GVec2(1600f, 720f);
+            GVec2 c = HudLayout.Center(w, vs);
+            float r = (float)HudLayout.Radius(w, vs);
+            CanvasCall thumb = Stick(-1.0).FindLast(k => k.Op == "draw_circle");
+            Assert.That((Vector2)thumb["position"], Is.EqualTo(new Vector2(c.x, c.y)), "nobody holds it");
+            Assert.That(((Color)thumb["color"]).b, Is.GreaterThan(((Color)thumb["color"]).r), "grey");
+            foreach (double push in new[] { 0.5, 1.0, 1.4 })
+            {
+                List<CanvasCall> stick = Stick(push);
+                thumb = stick.FindLast(k => k.Op == "draw_circle");
+                Assert.That(((Vector2)thumb["position"]).x - c.x, Is.EqualTo(r * Mathf.Min((float)push, 1f)).Within(0.6f), "pushed to " + push);
+                Assert.That((float)thumb["radius"], Is.EqualTo(r * 0.3f).Within(0.01f));
+                Color col = (Color)thumb["color"];
+                Assert.That(Same(A1(col), UiKit.TEXT), "cream");
+                Assert.That(((Color)stick.Find(k => k.Op == "draw_circle")["color"]).r, Is.LessThan(0.1f), "on ink");
+                Assert.That(((Color)stick.Find(k => k.Op == "draw_arc")["color"]).a, Is.GreaterThan(0.3f), "the ring stands out");
+            }
+        }
+
         // ------------------------------------------------------------------ texts
 
         [Test]

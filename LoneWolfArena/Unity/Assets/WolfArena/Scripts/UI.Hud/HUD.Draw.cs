@@ -739,6 +739,10 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// The stick while a thumb holds it: its thumb's radius (of the ring's) and how solid it is, the ink ground under it, the
+        /// dark spot at the middle.
+        public const double STICK_THUMB = 0.3, STICK_THUMB_A = 0.95, STICK_GROUND = 0.38, STICK_SPOT = 0.34, STICK_SPOT_A = 0.35;
+
         void DrawJoystick(ICanvas2D ci, GVec2 vs)
         {
             GDict w = W("joystick");
@@ -747,9 +751,13 @@ namespace WolfArena.UI.Hud
             bool touching = joyTouch != NoFinger && !editorMode;
             GVec2 c = touching ? joyCenter : HudLayout.Center(w, vs);
             double a = o * (touching ? 1.0 : 0.8);
-            // (the reference's stick: a faint disc, a thin ring, thin chevrons, a grey thumb in a dark ring)
-            HudDraw.Disk(ci, V(c), r, new Color(1f, 1f, 1f, (float)(0.06 * a)));
-            HudDraw.Ring(ci, V(c), r, new Color(1f, 1f, 1f, (float)(0.24 * a)), 1.5);
+            // At rest a faint disc, a thin ring, thin chevrons and a grey thumb in a dark ring. Held, it says how far it is pushed:
+            // the thumb is cream and goes out to the ring itself, a dark spot stays where the middle is, and the ground under all
+            // of it is ink, so that it reads on a pale floor too.
+            HudDraw.Disk(ci, V(c), r, touching ? A(UiKit.INK, STICK_GROUND * a) : new Color(1f, 1f, 1f, (float)(0.06 * a)));
+            if (touching)
+                HudDraw.Disk(ci, V(c), r * STICK_SPOT, A(UiKit.INK, STICK_SPOT_A * a));
+            HudDraw.Ring(ci, V(c), r, new Color(1f, 1f, 1f, (float)((touching ? 0.45 : 0.24) * a)), touching ? 2.0 : 1.5);
             for (int k = 0; k < 4; k++)
             {
                 GVec2 d = GVec2.UP.Rotated((float)(k * PI * 0.5));
@@ -760,10 +768,17 @@ namespace WolfArena.UI.Hud
                 chevron[2] = V(tip - d * (float)r * 0.07f - side);
                 ci.DrawPolyline(chevron, new Color(1f, 1f, 1f, (float)(0.42 * a)), 1.5f, true);
             }
-            GVec2 kv = touching ? joyVec.LimitLength(1f) : GVec2.ZERO;
-            GVec2 kp = c + kv * (float)r * 0.62f;
-            HudDraw.Disk(ci, V(kp), r * 0.42, new Color(0.05f, 0.05f, 0.06f, (float)(0.34 * a)));
-            HudDraw.Disk(ci, V(kp), r * 0.34, new Color(0.74f, 0.75f, 0.77f, (float)((touching ? 0.8 : 0.66) * a)));
+            if (touching)
+            {
+                Vector2 kp = V(c + joyVec.LimitLength(1f) * (float)r);
+                HudDraw.Disk(ci, kp, r * (STICK_THUMB + 0.04), A(UiKit.INK, 0.5 * a));
+                HudDraw.Disk(ci, kp, r * STICK_THUMB, A(UiKit.TEXT, STICK_THUMB_A * o));
+            }
+            else
+            {
+                HudDraw.Disk(ci, V(c), r * 0.42, new Color(0.05f, 0.05f, 0.06f, (float)(0.34 * a)));
+                HudDraw.Disk(ci, V(c), r * 0.34, new Color(0.74f, 0.75f, 0.77f, (float)(0.66 * a)));
+            }
             // Sprint lock cue above the ring (drag / mixed run mode).
             if (touching && SettingInt("run_mode", 2) != 0 && player != null)
             {
