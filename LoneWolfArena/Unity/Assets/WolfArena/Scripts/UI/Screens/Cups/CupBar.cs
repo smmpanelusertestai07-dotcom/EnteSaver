@@ -26,7 +26,7 @@ namespace WolfArena.UI
         // what the server said last, for every lobby of this run (a new lobby comes after each match)
         static List<CupCard> list;
         static bool asking, asked;
-        static long askAt;
+        static long askAt, triedAt;
         static string rung = "";
         static int version;
 
@@ -109,7 +109,7 @@ namespace WolfArena.UI
         {
             list = null;
             asking = asked = false;
-            askAt = 0;
+            askAt = triedAt = 0;
             rung = "";
             version = 0;
         }
@@ -134,9 +134,23 @@ namespace WolfArena.UI
             Show(call.Kind != CupCallKind.None && (page == null || page.Cid != call.Cid));
         }
 
+        /// <summary>The list as it was last heard (null: not yet), and a number that changes with it: the lobby's line about the next cup
+        /// (LobbyTonight) reads it.</summary>
+        internal static List<CupCard> Cups => list;
+        internal static int Version => version;
+
+        /// <summary>Asks for the list when the last try is `oldMs` or longer ago: who is in no cup is otherwise asked for once.</summary>
+        internal static void Refresh(ICupsLink link, long oldMs)
+        {
+            long now = link.NowMs;
+            if (!asking && (triedAt == 0 || now - triedAt >= oldMs || now < triedAt - LONGEST_MS))
+                Ask(link);
+        }
+
         static void Ask(ICupsLink link)
         {
             asking = true;
+            triedAt = link.NowMs;
             link.List(a =>
             {
                 asking = false;

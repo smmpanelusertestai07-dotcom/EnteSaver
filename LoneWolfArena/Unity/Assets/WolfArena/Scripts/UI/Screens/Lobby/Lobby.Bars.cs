@@ -95,7 +95,10 @@ namespace WolfArena.UI
             if (LobbyHooks.Today)
                 root.Add(new LobbyToday(this));
         }
+            {
 
+                root.Add(new LobbyTonight(this));
+            }
         /// <summary>The relay's round trip at the right end of the top bar (NetPing.lobby_chip).</summary>
         public PingChip Ping { get; private set; }
 
