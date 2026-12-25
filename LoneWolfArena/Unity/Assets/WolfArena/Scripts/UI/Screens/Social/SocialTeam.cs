@@ -430,7 +430,7 @@ namespace WolfArena.UI
             v.Alignment = UiBox.AlignmentMode.Center;
             v.pickingMode = PickingMode.Ignore;
             p.AddChild(v);
-            foreach (var (text, size, col) in new[] { ("LV", 10, UiKit.TEXT_DIM), (lv > 0 ? GStr.Num(lv) : "-", 17, UiKit.ACCENT) })
+            foreach (var (text, size, col) in new[] { ("LV", 10, UiKit.TEXT_DIM), (lv > 0 ? GStr.Num(lv, 0) : "-", 17, UiKit.ACCENT) })
             {
                 var l = UiKit.Label(text, size, col, "heavy");
                 l.style.unityTextAlign = TextAnchor.MiddleCenter;

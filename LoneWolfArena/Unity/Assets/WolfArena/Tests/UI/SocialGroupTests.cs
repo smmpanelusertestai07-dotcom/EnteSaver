@@ -228,6 +228,17 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void TeamPanel_AMembersLevelIsAWholeNumber()
+        {
+            kit.Link.Card(Id("ann"), "ANN", kit.Env.Now, 12L);
+            LeadAnnAndBob();
+            social.Team.OpenPanel();
+            List<string> Words(int n) => InModal<VisualElement>("GroupMember_" + n).Query<Label>().ToList().ConvertAll(l => l.text);
+            Assert.That(Words(2), Does.Contain("LV").And.Contain("12"));
+            Assert.That(Words(3), Does.Contain("LV").And.Contain("-"), "nothing is known of him yet");
+        }
+
+        [Test]
         public void TeamPanel_Leader_CodeRow_Members_Remove_Disband()
         {
             LeadAnnAndBob();

@@ -435,6 +435,23 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void TheListOfFriends_CountsWhatIsUnreadInWholeNumbers()
+        {
+            string bob = Id("bob");
+            kit.Game.AddFriend(bob, "BOB");
+            kit.Link.UnreadBy[bob] = 1;
+            social.Chat.Open(ann, "ANN", "");
+            var row = InChat<UiButton>("ChatPerson_" + SocialTexts.FriendCode(bob)).Q<Canvas2D>();
+            row.Size = new Vector2(240f, 60f);
+            row.PixelsPerPoint = 1f;
+            row.Rebuild();
+            var words = new List<string>();
+            foreach (var t in row.Geometry.Texts)
+                words.Add(t.Text);
+            Assert.That(words, Is.EquivalentTo(new[] { "BOB", "1" }));
+        }
+
+        [Test]
         public void TickerFriend_UnreadFirst_ThenTheLatest_NeverBlocked()
         {
             Assert.That(SocialChat.TickerFriend(kit.Game, kit.Link), Is.EqualTo(ann), "the only friend");
