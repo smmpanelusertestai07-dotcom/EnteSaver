@@ -24,7 +24,7 @@ namespace WolfArena.UI.Hud
             WeaponId, Stance, Sprinting, Ads, IsScoped, ScopeType, Healing, HealProgress, Medkits, Shields, Grenades,
             ReadyItem, CrosshairOnTarget, CurrentSpread, Firing, HoldFire, Camera, KitSize, AmmoOf, ReserveOf,
             AwaitingPick, HpMax, HealLeft, HeadPosition, ChestPosition, SpectatingNow, KitAtDeath, LastShotTime, CanSee,
-            GrenadeArc, ArcNormal, AimYaw,
+            GrenadeArc, ArcNormal, AimYaw, PutAwayItem, CrosshairBlocked, CrosshairBlockedAt,
         }
 
         /// Fighter.Stance
@@ -201,6 +201,7 @@ namespace WolfArena.UI.Hud
         public void UseMedkit() => Call(M.UseMedkit, c => c.UseMedkit());
         public void UseShield() => Call(M.UseShield, c => c.UseShield());
         public void UseGrenade() => Call(M.UseGrenade, c => c.UseGrenade());
+        public void PutAwayItem() => Call(M.PutAwayItem, c => c.PutAwayItem());
         public void StartFreeLook() => Call(M.StartFreeLook, c => c.StartFreeLook());
 
         public void AddFreeLook(Vector2 relPx)
@@ -241,6 +242,8 @@ namespace WolfArena.UI.Hud
         public int Grenades => Read(M.Grenades, c => c.Grenades, 0);
         public string ReadyItem => Read(M.ReadyItem, c => c.ReadyItem, "") ?? "";
         public bool CrosshairOnTarget => Read(M.CrosshairOnTarget, c => c.CrosshairOnTarget, false);
+        public bool CrosshairBlocked => Read(M.CrosshairBlocked, c => c.CrosshairBlocked, false);
+        public Vector3 CrosshairBlockedAt => Read(M.CrosshairBlockedAt, c => c.CrosshairBlockedAt, Vector3.zero);
         public float CurrentSpread() => Read(M.CurrentSpread, c => c.CurrentSpread(), 0f);
         public bool Firing => Read(M.Firing, c => c.Firing, false);
         public bool HoldFire => Read(M.HoldFire, c => c.HoldFire, false);

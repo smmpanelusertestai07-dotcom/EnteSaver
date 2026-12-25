@@ -15,17 +15,32 @@ NEW IN UNITY, no Godot source (the game's own look): THE CROSSHAIR
   The setting FIXED keeps 0.028. The drawn opening follows the wanted one in the HUD's frame (HUD.TickCross), nine tenths of the
   way in 0.07 s, and rests a quarter of a unit before it: from then on nothing is painted. Before it jumped there.
   Feel.OldCross brings the first crosshair and hit marker back for a while, to compare the two.
-  The reload's ring, the red dot sight and the item's aim are as they were. The sign of a headshot beside the crosshair moves
-  further out where a wide crosshair with its marks would reach into it.
+  The reload's ring is one for every gun, 43 of 720 across, what is done in cream 4.5 wide on ink 7 wide, the magazine
+  beside it 24 high with an edge of ink (before 2.4 in white, as wide as the crosshair was open). The middle of the sniper's
+  scope is a cream bead, with an enemy in it a vermilion diamond 9 from its middle to its tip, both edged with ink
+  (HudCross.DrawSight; before a black dot of 2.2 that turned red). The way of a throw: look.txt.
+  The middle of the red dot sight was a red dot in two red halos that grew by 1.4 with an enemy in it and after a hit: at rest it
+  is a marigold dot of 2.9 on ink, with an enemy in it the crosshair's vermilion diamond, after a hit as at rest
+  (HudCross.DrawSightDot). Cover before the gun, new (Game/Fighters/MuzzleCover.cs): ten times a second the two rays of a shot
+  are looked along, the crosshair's from level with the eyes and the muzzle's to what it meets; what stands in the second one's
+  way more than 0.3 m before its end for two looks running stops the shot. Then the crosshair stays cream, an enemy in it or
+  not, and a sign stands there: a nail with a vermilion bar of 26 by 6 of 960 across it, inked (HudCross.DrawBlocked). Not while
+  he runs, reloads, heals, has the fists or an item in hand or looks through the sniper's scope. FIRE and the aim's help are as
+  they were. Tests: HudCrossTests.cs (TheRedDotsMiddleIsMarigoldAndTheDiamondOverAnEnemy,
+  TheSignOfABlockedGunStandsWhereTheShotWouldEnd), MuzzleCoverTests.cs, OnlineArenaViewTests.cs
+  (ACrateBeforeTheGunIsToldToTheHud).
+  The sign of a headshot stands at its damage number, directly at the left of it, and goes with it (HUD.DrawDamageNumbers):
+  nothing of it stands at the crosshair, where the next shot is aimed (before: a red disc beside the crosshair for 0.7 s).
   Tests: Tests/UI.Hud/HudCrossTests.cs, HudRedrawTests.cs (TheCrosshairIsPaintedWhileItOpensAndNotOnceMoreWhenItIsThere).
 NEW IN UNITY, no Godot source (the game's own look): THE MARKS OF A HIT
   Four wedges that point inward, 2.7 outside the crosshair's forms, in place of four ticks (HudCross.DrawMark): a body hit's cream,
-  9.3 by 4.8; a headshot's vermilion, 12.7 by 6.1; both for 0.24 s (MARK_T; the first game stopped at 0.22, before they had
-  faded); a kill's as a headshot's for 0.5 s. A hit no longer turns the crosshair red: red means an enemy in it and nothing else.
-  The dot in the sniper's scope keeps to that rule too (HUD.DrawScope).
+  9.3 by 4.8, for 0.28 s; a headshot's vermilion, 17 by 7.2, for 0.34 s; a kill's as a headshot's for 0.5 s (HudHits.Life). Each
+  is whole until the last 35 % of that (MARK_FADE), so that a phone at 30 pictures a second shows it too. A hit no longer turns
+  the crosshair red: red means an enemy in it and nothing else. The dot in the sniper's scope keeps to that rule too
+  (HUD.DrawScope).
   Tests: Tests/UI.Hud/HudCrossTests.cs (AHitSpeaksThroughFourWedgesThatPointInwardAndTheNailsKeepTheirColour,
-  AKillsMarkStaysTwiceAsLongAsAHits, TheDotInTheSnipersScopeIsRedOverAnEnemyAndNotAfterAHit), HudInfoTests.cs
-  (AHeadshotIsToldFromABodyHitAndFromAKill).
+  AMarkIsWholeForTwoThirdsOfItsLifeAndGoneAtItsEnd, TheDotInTheSnipersScopeIsRedOverAnEnemyAndNotAfterAHit), HudInfoTests.cs
+  (AHeadshotIsToldFromABodyHitAndFromAKill, AHeadshotsSignIsAtItsNumber).
 NEW IN UNITY, no Godot source (the game's own rules): WHAT THE MATCH SAYS, AND WHEN
   The badge of a kill names the man beaten (HUD.Bands.cs DrawKillBanner; before: the player's own name). In a DUO or a SQUAD
   the badge's place names who beat the player, once a round (HUD.AddTeamFeed, DrawBeatenBanner); the 1 vs 1 has its card.

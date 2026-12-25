@@ -183,29 +183,57 @@ namespace WolfArena.UI.Tests
             return grid;
         }
 
+        /// <summary>How much wider than Godot's a "heavy" text of ours is, in whole pixels: the caps keep more room after each
+        /// letter (UiFonts.CAPS_SPACING, his embolden / 64 em), so that they do not run together on a phone.</summary>
+        static float Caps(string text, int size) =>
+            Mathf.Round(text.Length * (UiFonts.BoldSpacing("heavy") - UiFonts.VARIATIONS["heavy"].Embolden * 100f / 64f) / 100f * size);
+
         /// <summary>The shown children stand where Godot 4.7.2's do ("x,y WIDTHxHEIGHT" each, and the grid's minimum size: a
         /// GridContainer of the same children in the same fonts, sorted headless). Down to the pixel; across to
-        /// `across` pixels, because UI Toolkit rounds the letters' widths in its own way.</summary>
-        static void CellsAre(UiGrid grid, string minimum, string godots, float across = 1f, float down = 0f, string when = "")
+        /// `across` pixels, because UI Toolkit rounds the letters' widths in its own way. `wider`: how much more each column
+        /// takes here than in Godot (Caps), less than 0 for an expanding one that gives it: the columns after it move by as
+        /// much, a child as wide as its column goes with it, and a smaller one keeps its width and its place in the column.</summary>
+        static void CellsAre(UiGrid grid, string minimum, string godots, float across = 1f, float down = 0f, string when = "", float[] wider = null)
         {
-            string all = when + ": " + Cells(grid) + " (Godot: " + godots + ")";
+            wider ??= new float[grid.Columns];
+            Assert.That(wider.Length, Is.EqualTo(grid.Columns), "one number for each column");
+            string all = when + ": " + Cells(grid) + " (Godot: " + godots + "; columns wider by " + string.Join(" ", System.Array.ConvertAll(wider,
+                w => w.ToString(CultureInfo.InvariantCulture))) + ")";
             var cells = new List<VisualElement>();
             foreach (VisualElement c in grid.Children())
                 if (UiLayout.IsVisible(c)) cells.Add(c);
             string[] each = godots.Split(new[] { " | " }, System.StringSplitOptions.None);
             Assert.That(cells.Count, Is.EqualTo(each.Length), all);
+            var his = new Rect[each.Length];
+            var left = new float[grid.Columns];             // (Godot's columns: from the first child's left to the last one's right)
+            var right = new float[grid.Columns];
+            for (int c = 0; c < left.Length; c++) left[c] = float.MaxValue;
             for (int i = 0; i < each.Length; i++)
             {
                 string[] n = each[i].Split(',', ' ', 'x');
                 float N(int j) => float.Parse(n[j], CultureInfo.InvariantCulture);
+                his[i] = new Rect(N(0), N(1), N(2), N(3));
+                int c = i % grid.Columns;
+                left[c] = Mathf.Min(left[c], his[i].x);
+                right[c] = Mathf.Max(right[c], his[i].xMax);
+            }
+            for (int i = 0; i < each.Length; i++)
+            {
+                int c = i % grid.Columns;
+                float moved = 0f, free = right[c] - left[c] - his[i].width;
+                for (int k = 0; k < c; k++) moved += wider[k];
+                float x = his[i].x + moved + (free > 0f ? wider[c] * (his[i].x - left[c]) / free : 0f);
+                float width = his[i].width + (free > 0f ? 0f : wider[c]);
                 Rect r = cells[i].layout;
-                Assert.That(r.x, Is.EqualTo(N(0)).Within(across), "x of " + i + " of " + all);
-                Assert.That(r.y, Is.EqualTo(N(1)).Within(down), "y of " + i + " of " + all);
-                Assert.That(r.width, Is.EqualTo(N(2)).Within(across), "width of " + i + " of " + all);
-                Assert.That(r.height, Is.EqualTo(N(3)).Within(down), "height of " + i + " of " + all);
+                Assert.That(r.x, Is.EqualTo(x).Within(across), "x of " + i + " of " + all);
+                Assert.That(r.y, Is.EqualTo(his[i].y).Within(down), "y of " + i + " of " + all);
+                Assert.That(r.width, Is.EqualTo(width).Within(across), "width of " + i + " of " + all);
+                Assert.That(r.height, Is.EqualTo(his[i].height).Within(down), "height of " + i + " of " + all);
             }
             string[] m = minimum.Split('x');
-            Assert.That(grid.style.minWidth.value.value, Is.EqualTo(float.Parse(m[0], CultureInfo.InvariantCulture)).Within(2f * across), "the grid's own minimum across, " + all);
+            float more = 0f;
+            foreach (float w in wider) more += Mathf.Max(0f, w);        // (what an expanding column gives is no part of its minimum)
+            Assert.That(grid.style.minWidth.value.value, Is.EqualTo(float.Parse(m[0], CultureInfo.InvariantCulture) + more).Within(2f * across), "the grid's own minimum across, " + all);
             Assert.That(grid.style.minHeight.value.value, Is.EqualTo(float.Parse(m[1], CultureInfo.InvariantCulture)).Within(down), "the grid's own minimum down, " + all);
             Assert.That(grid.layout.height, Is.EqualTo(grid.style.minHeight.value.value), "the grid's height, " + all);
             for (int i = 0; i < cells.Count; i++)
@@ -236,7 +264,7 @@ namespace WolfArena.UI.Tests
                 Text("REQUEST ID", 17, "bold"), Text("100 DIAMONDS  =  " + RUPEE + "50", 19, "heavy"), Text(RUPEE, 30, "number"),
                 Text("WWWWWWWWWWWWWW", 15, "bold"), Text("i", 34, "heavy"), Text("name@bank", 16, "italic"));
             CellsAre(grid, "427x125", "0,6 170x19 | 182,2 134x27 | 328,0 99x31 | 0,46 170x22 | 182,44 134x25 | 328,35 99x44"
-                + " | 0,94 170x20 | 182,83 134x42 | 328,94 99x20", 2f, 1f);
+                + " | 0,94 170x20 | 182,83 134x42 | 328,94 99x20", 2f, 1f, wider: new[] { 0f, Caps("100 DIAMONDS  =  " + RUPEE + "50", 19), 0f });
         }
 
         /// <summary>A name of 24 of the widest letters makes its column as wide as it is; one that is cut at its edge asks for
@@ -247,7 +275,8 @@ namespace WolfArena.UI.Tests
             UiGrid grid = Table(2, 20, 6, 400f,
                 Text("ROOM", 17, "bold"), Text("WWWWWWWWWWWWWW WWWWWWWWW", 19, "heavy"),
                 Text("ROOM", 17, "bold"), UiKit.Ellipsis(Text("WWWWWWWWWWWWWW WWWWWWWWW", 19, "heavy", 100f)));
-            CellsAre(grid, "313x54", "0,1 41x22 | 61,0 252x24 | 0,31 41x22 | 61,30 252x24", 3f);
+            CellsAre(grid, "313x54", "0,1 41x22 | 61,0 252x24 | 0,31 41x22 | 61,30 252x24", 3f,
+                wider: new[] { 0f, Caps("WWWWWWWWWWWWWW WWWWWWWWW", 19) });
         }
 
         /// <summary>A text that wraps is as high as its lines at the width it gets, in an expanding column and with a width of
@@ -304,7 +333,8 @@ namespace WolfArena.UI.Tests
                 Text("ROUNDS TO WIN", 14, "heavy", 190f, 28f), Text("FIRST TO 5", 15, "heavy"),
                 Text("HP", 14, "heavy", 190f, 28f), Text("200", 15, "heavy"),
                 Text("MOVEMENT SPEED", 14, "heavy", 190f, 28f), Text("100%", 15, "heavy"));
-            CellsAre(grid, "243x92", "0,0 190x28 | 194,4 49x19 | 0,32 190x28 | 194,36 49x19 | 0,64 190x28 | 194,68 49x19");
+            CellsAre(grid, "243x92", "0,0 190x28 | 194,4 49x19 | 0,32 190x28 | 194,36 49x19 | 0,64 190x28 | 194,68 49x19",
+                wider: new[] { 0f, Caps("FIRST TO 5", 15) });
         }
 
         [Test]
@@ -316,7 +346,7 @@ namespace WolfArena.UI.Tests
                 Tall(), Text("center", 14, "bold", 0f, 0f, CENTER, CENTER), Tall(), Text("end", 14, "bold", 0f, 0f, END, END),
                 Tall(), Text("a much longer text", 14, "bold", 0f, 0f, EXPAND));
             CellsAre(grid, "164x234", "0,0 49x42 | 55,0 33x19 | 0,48 49x42 | 55,48 245x42 | 0,96 49x42 | 159,107 37x19 | 0,144 49x42 | 278,167 22x19"
-                + " | 0,192 49x42 | 55,203 245x19", 2f);
+                + " | 0,192 49x42 | 55,203 245x19", 2f, wider: new[] { Caps("TALL", 34), -Caps("TALL", 34) });
         }
 
         /// <summary>CREATE ROOM > GAME's YES / NO rules (rooms_ui.gd): rows without a size of their own.</summary>
@@ -364,30 +394,35 @@ namespace WolfArena.UI.Tests
         {
             Label entry = Text("20 COINS", 19, "heavy"), key = Text("PRIZE POOL", 17, "bold"), pool = Text("UP TO 80 DIAMONDS", 19, "heavy");
             UiGrid grid = Table(2, 24, 6, 0f, Text("ENTRY", 17, "bold"), entry, key, pool, Text("STATE", 17, "bold"), Text("WAITING", 19, "heavy"));
-            CellsAre(grid, "220x84", "0,1 80x22 | 104,0 116x24 | 0,31 80x22 | 104,30 116x24 | 0,61 80x22 | 104,60 116x24", when: "at first");
+            CellsAre(grid, "220x84", "0,1 80x22 | 104,0 116x24 | 0,31 80x22 | 104,30 116x24 | 0,61 80x22 | 104,60 116x24", when: "at first",
+                wider: new[] { 0f, Caps("UP TO 80 DIAMONDS", 19) });
             pool.text = "UP TO 1600 DIAMONDS FOR EVERY WINNER";
             window.LayOut();
-            CellsAre(grid, "350x84", "0,1 80x22 | 104,0 246x24 | 0,31 80x22 | 104,30 246x24 | 0,61 80x22 | 104,60 246x24", 2f, when: "a longer text");
+            CellsAre(grid, "350x84", "0,1 80x22 | 104,0 246x24 | 0,31 80x22 | 104,30 246x24 | 0,61 80x22 | 104,60 246x24", 2f, when: "a longer text",
+                wider: new[] { 0f, Caps("UP TO 1600 DIAMONDS FOR EVERY WINNER", 19) });
             pool.text = "NONE";
             window.LayOut();
-            CellsAre(grid, "158x84", "0,1 80x22 | 104,0 54x24 | 0,31 80x22 | 104,30 54x24 | 0,61 80x22 | 104,60 54x24", when: "a shorter one");
+            float[] coins = { 0f, Caps("20 COINS", 19) };       // (the widest of the values from here on)
+            CellsAre(grid, "158x84", "0,1 80x22 | 104,0 54x24 | 0,31 80x22 | 104,30 54x24 | 0,61 80x22 | 104,60 54x24", when: "a shorter one", wider: coins);
             UiLayout.SetVisible(key, false);
             UiLayout.SetVisible(pool, false);
             window.LayOut();
-            CellsAre(grid, "122x54", "0,1 44x22 | 68,0 54x24 | 0,31 44x22 | 68,30 54x24", when: "a row hidden");
+            CellsAre(grid, "122x54", "0,1 44x22 | 68,0 54x24 | 0,31 44x22 | 68,30 54x24", when: "a row hidden", wider: coins);
             UiLayout.SetVisible(key, true);
             UiLayout.SetVisible(pool, true);
             window.LayOut();
-            CellsAre(grid, "158x84", "0,1 80x22 | 104,0 54x24 | 0,31 80x22 | 104,30 54x24 | 0,61 80x22 | 104,60 54x24", when: "shown again");
+            CellsAre(grid, "158x84", "0,1 80x22 | 104,0 54x24 | 0,31 80x22 | 104,30 54x24 | 0,61 80x22 | 104,60 54x24", when: "shown again", wider: coins);
             grid.RemoveAt(5);
             grid.RemoveAt(4);
             entry.style.fontSize = 34;
             grid.Sort();                                    // (the frame's own: a test's panel runs no scheduler)
             window.LayOut();
-            CellsAre(grid, "199x72", "0,10 80x22 | 104,0 95x42 | 0,49 80x22 | 104,48 95x24", when: "the last row removed, a larger font");
+            CellsAre(grid, "199x72", "0,10 80x22 | 104,0 95x42 | 0,49 80x22 | 104,48 95x24", when: "the last row removed, a larger font",
+                wider: new[] { 0f, Caps("20 COINS", 34) });
             entry.text = "";
             window.LayOut();
-            CellsAre(grid, "136x72", "0,10 80x22 | 104,0 32x42 | 0,49 80x22 | 104,48 32x24", when: "an empty text keeps its line");
+            CellsAre(grid, "136x72", "0,10 80x22 | 104,0 32x42 | 0,49 80x22 | 104,48 32x24", when: "an empty text keeps its line",
+                wider: new[] { 0f, Caps("NONE", 19) });
         }
 
         /// <summary>A text that arrives in a row of the grid, not in the grid itself.</summary>

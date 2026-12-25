@@ -208,6 +208,10 @@ namespace WolfArena.Net.Protocol
                     }
                     break;
                 }
+                case EMOTE_KIND:
+                    if (InSession)
+                        OnEmote(d, opp, false);      // (Cloud.Emotes.cs)
+                    break;
                 case "vp":
                 case "vk":
                     if (InSession)

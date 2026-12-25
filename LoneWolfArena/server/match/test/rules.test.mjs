@@ -567,6 +567,10 @@ test('rulesOfText: room_rules.gd text() read back; anything else is no rules', a
   });
   for (const bad of [undefined, 5, '', 'FIRST TO 3, NO WALLS', '[2,5]', JSON.stringify([2, 5, true, false, true, false, 150, 1, 1, 'fixed', 'ar', true, false, 'x']),
     JSON.stringify([1, 5, true]), '[1, 5', `[${'1,'.repeat(250)}1]`]) assert.deepEqual(rulesOfText(bad), {}, String(bad).slice(0, 40));
+  // the map the room's host picked stands after them; the first arena, or none, says nothing
+  const picked = (...map) => rulesOfText(JSON.stringify([...JSON.parse(line), ...map])).map;
+  assert.deepEqual([picked(), picked(1), picked(2), picked(255), picked(0), picked(256), picked('2'), picked(2.5), picked(null)],
+    [undefined, undefined, 2, 255, undefined, undefined, undefined, undefined, undefined]);
   const odd = rulesOfText(JSON.stringify([1, { x: 1 }, [1], true, false, false, 100, 1, 1, 'pick', 'ar', false, false, 'n']));
   assert.equal('rounds' in odd, false, 'a value of another type is left out');
   assert.equal('ammo' in odd, false);

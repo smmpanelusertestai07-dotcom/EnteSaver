@@ -187,7 +187,7 @@ WELCOME 0x81 (28 bytes)
   0  u8   0x81          1  u8  proto        2  u16 numbers
   4  u8   you (your slot)                    5  u8  your team
   6  u8   mode (1 SOLO 1 v 1, 2 DUO, 3 SQUAD, 4 BR)
-  7  u8   map (1 CARGO CAGE: map_builder.gd)
+  7  u8   map (1 CARGO CAGE: map_builder.gd; every map's number: MATCHMAKING, THE MAP)
   8  u8   tick_hz (60)
   9  u8   snap_every (ticks between snapshots: 2 = 30 a second, 3 = 20)
   10 u8   input_batch (ticks per INPUT the room wants: 2 or 4)
@@ -1044,9 +1044,9 @@ TICKETS
   The body is at most 16 KB (16,384 bytes: src/match.js TICKET_MAX; most other calls take 4 KB,
   SERVER.txt AUTH); past it 413 "big", read no further. The largest ask this contract allows, each
   field in its form at its longest (q 64, group 4, outfit 64, code 6, rules 400, tid, blocked 200
-  and friends 50 ids, integrity 79) and every character of outfit and rules written as a 6-byte
-  \u escape, is 12,034 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character) at most
-  10,642. So a custom room's ask with both lists and a long rules text always reaches its checks
+  and friends 50 ids, integrity 79, maps 16) and every character of outfit and rules written as a 6-byte
+  \u escape, is 12,107 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character) at most
+  10,715. So a custom room's ask with both lists and a long rules text always reaches its checks
   (at 4 KB it could get 413 first).
   Every ask but leave may also carry who the player may meet (MATCHMAKING: BLOCKS AND FRIENDS
   ONLY), each field optional; an old phone sends none and nothing changes for it:
@@ -1066,6 +1066,9 @@ TICKETS
   meets only the accounts in friends (none listed: nobody), and 2 NOBODY is 403 "nobody": nobody can
   be matched with him (the game says so and does not search: "DUEL CHALLENGES FROM IS NOBODY
   (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU.").
+  Every ask but leave may also carry "maps": the maps the phone's game has, a list of their numbers
+  (1 to 255, at most 16; absent: CARGO CAGE alone), so that it is never seated on a map it has not
+  got (MATCHMAKING: THE MAP).
   THE INTEGRITY REPORT (audit B1-B3). Every ask but leave may also carry "integrity", the game's own
   check of itself: exactly "v1 sig=<ok|mismatch|unknown>" and at most 8 more " <name>=<0|1|?>"
   (a name: 2 to 5 of a-z), 80 characters at most. sig=mismatch: the APK is not signed with the
@@ -1084,7 +1087,8 @@ TICKETS
   itself honestly, so it is one sign among others, never the only one.
   Answers: a seat {"ok": true, "room", "slot", "team", "mode", "url": "wss://<host>/v1/match/<room>"
   (on the Cloudflare host "<room>_<pass>": PROTOCOL V1: GENERAL),
-  "ticket"}, of a quick 1 v 1, DUO or SQUAD with "vs", the name of a player of the other side, and
+  "ticket"}, on another map than CARGO CAGE with "map", its number (the room's WELCOME has the last
+  word), of a quick 1 v 1, DUO or SQUAD with "vs", the name of a player of the other side, and
   "with", a teammate's (the match card's VS <NAME> and WITH <NAME>: the last of each side by slot that
   has a name; none when nobody there has one); a wait {"ok": true, "wait": true, "retry_ms", and "waiting" (quick) or the lobby
   "code", "owner", "members" (custom)}: ask again with the same q after retry_ms; or {"ok": true,
@@ -1166,6 +1170,15 @@ MATCHMAKING
   room) and the seats follow the roster (each side in account order), the same on every ask of
   every member; the room is made at the first ask (its object keeps its first make, so a second
   one after a restart changes nothing).
+- THE MAP (src/core/maps.js). Each mode has a list of maps, the one it is played on first (the code's
+  own, or the host's); a room is played on the first map of the list that every phone in it has (the
+  ask's maps: TICKETS), so a new game and an old one still meet, on a map both have. A custom room
+  asks its members' phones, as it starts: it is played on the map its host picked, when this host has
+  that map open (MATCH_MAPS: HOSTS AND STORAGE) and every phone in the room has it, else as above.
+  The pick is the last value of the rules' one line of text, there only when it is another map than
+  the first arena. A paid room is made at its first player's ask, on a map his phone has, and another
+  player whose phone has not got that map gets "version". The room plays on that map (its spawns,
+  walls, barriers and safe zone), and WELCOME names it.
 - BLOCKS AND FRIENDS ONLY (the ask's blocked and friends: TICKETS). Two players never share a
   quick room, as teammates or opponents, when either blocks the other, nor when either is friends
   only and the other is not in his friends (the Godot game's NetMatch.allowed, both ways); the
@@ -1178,7 +1191,7 @@ MATCHMAKING
   CHALLENGES FROM never counts there (as in the Godot game). Paid rooms follow their roster.
 - Slots: side 0 takes the even slots, side 1 the odd ones, the oldest first (a BR: its teams in
   order). Room ids: q-<24 random hex> for quick rooms and c-<...> for custom ones.
-- What wa-api gets back: a seat {ok, room, slot, team, mode}; a wait {ok, wait, retry_ms, and
+- What wa-api gets back: a seat {ok, room, slot, team, mode} (and map: THE MAP); a wait {ok, wait, retry_ms, and
   waiting or the lobby}; or {ok: false, err}: bad (not an ask, or no such mode), version, group (a
   list without the account or too big), full, code (no such code, or gone, or a block between him
   and a member), owner (a start by a member), sides (a start with a side empty), player (not in the
@@ -1285,7 +1298,7 @@ RUNNING IT (the Node host on a day with players: all that whoever runs it has to
     MATCH_DB        the file (match.db), on a disk that outlives the process
     MATCH_PROCS     auto, on a small machine too: only the parent of SEVERAL PROCESSES starts one that died
                     again, says how all of them are, and takes no more matches than they can hold
-    When not set: MATCH_FULL_AT 70, DUEL_GUN pick, PORT 8080, MATCH_HOST 127.0.0.1, ROOM_LIMITS the code's.
+    When not set: MATCH_FULL_AT 70, DUEL_GUN pick, MATCH_MAPS 1, PORT 8080, MATCH_HOST 127.0.0.1, ROOM_LIMITS the code's.
 - IS IT UP? It logs "wa-match: machine on 127.0.0.1 port 8080; 3 processes; 0 rooms restored; DUEL_GUN=pick",
   and before it no line that begins "wa-match: no MATCH_". On the machine GET / is 404 (503: no process has
   been ready for 30 s); through the proxy GET /v1/match/x is 426 and POST /v1/mm 401. Then MATCH_NODE_URL goes
@@ -1340,6 +1353,8 @@ HOSTS AND STORAGE (free first)
 - Both hosts read DUEL_GUN, who says the gun of a quick 1 v 1: pick (a player; also when it is not
   set) or deal (the server: ROOM LIFECYCLE 3). Another word stops the start and the log says which
   there are (Cloudflare: the matchmaker's object does not start, every ask fails with that sentence).
+- Both hosts read MATCH_MAPS, the maps the host of a custom room may pick (MATCHMAKING: THE MAP): their numbers
+  with commas, "1,2"; the first arena alone when it is not set. A number without a map here stops the start.
 - WHICH HOST. wa-api makes a battle royale on the Node host, and everything else on the one the owner
   chose (the runtime setting match_host: "cf", its default, or "node"), or on the other when only that
   is set up (server/src/match.js hostFor). After a switch what goes on stays where it is: for as long

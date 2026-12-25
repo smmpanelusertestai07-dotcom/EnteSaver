@@ -105,6 +105,10 @@ namespace WolfArena.Game
         /// </summary>
         public double PitchAdd;
 
+        /// <summary>0: the camera hangs over his shoulder. 1: straight at him, he stands in the middle of the picture (an emote: EmoteLook).</summary>
+        public float Middle;
+        public static readonly Vector3 MIDDLE_PIVOT = new Vector3(0f, -0.28f, 0f);
+
         /// <summary>
         /// An online match's view (Game/Online/OnlineCamera.cs): pulled in as the match server's own rig is
         /// (server/match combat.js aimRig, the truth for what a shot hits there): a ray along the step to the pivot and
@@ -212,6 +216,8 @@ namespace WolfArena.Game
             if (FollowOut(drawnFeet, camYTarget, prone, ads, delta))
                 return;                            // eliminated or won: PlayerCamera.Out.cs
             Vector3 whole = PivotFor(ads, Scoped);
+            if (Middle > 0f && !ads)
+                whole = Vector3.LerpUnclamped(whole, MIDDLE_PIVOT, Middle);
             // lerpf in doubles, as GDScript's; the spring's length and the pivot keep Godot's float properties
             camY += (camYTarget - camY) * (1.0 - Math.Exp(-(Feel.OldView ? CAM_Y_RATE_OLD : CAM_Y_RATE) * delta));
             rigPosition = drawnFeet + Vector3.up * (float)camY;

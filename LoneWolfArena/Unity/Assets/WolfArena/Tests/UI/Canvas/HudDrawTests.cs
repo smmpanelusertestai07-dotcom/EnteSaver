@@ -145,6 +145,9 @@ namespace WolfArena.UI.Tests
 
         static string GoldenTexture(object v) => v == null ? null : (string)((Dictionary<string, object>)v)["texture"];
 
+        /// The first game's own button disc: a golden case that names no fill was drawn with it, and ours is darker (OurLook.Hud).
+        static readonly Color HisDisc = OurLook.Hud["BTN_BG"].his;
+
         /// One golden case on `ci`: the helper given exactly the arguments Godot's case gave it (the rest are the
         /// port's defaults, which must be Godot's); what it returned (null for none).
         static object Run(ICanvas2D ci, string fn, List<object> a)
@@ -156,13 +159,13 @@ namespace WolfArena.UI.Tests
                 case "ring/6": HudDraw.Ring(ci, V(a[0]), D(a[1]), C(a[2]), D(a[3]), D(a[4]), D(a[5])); return null;
                 case "disk/3": HudDraw.Disk(ci, V(a[0]), D(a[1]), C(a[2])); return null;
                 case "two_tone/3": HudDraw.TwoTone(ci, V(a[0]), D(a[1]), C(a[2])); return null;
-                case "button/4": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3])); return null;
-                case "button/5": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4])); return null;
-                case "button/6": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5])); return null;
-                case "button/7": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6])); return null;
-                case "button/8": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), D(a[7])); return null;
+                case "button/4": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), fill: HisDisc); return null;
+                case "button/5": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), fill: HisDisc); return null;
+                case "button/6": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), fill: HisDisc); return null;
+                case "button/7": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), fill: HisDisc); return null;
+                case "button/8": HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), D(a[7]), fill: HisDisc); return null;
                 case "button/9":
-                    HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), D(a[7]), V(a[8]));
+                    HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), D(a[7]), V(a[8]), HisDisc);
                     return null;
                 case "button/10":
                     HudDraw.Button(ci, V(a[0]), D(a[1]), T(a[2]), D(a[3]), B(a[4]), B(a[5]), B(a[6]), D(a[7]), V(a[8]), C(a[9]));
@@ -513,8 +516,9 @@ namespace WolfArena.UI.Tests
 
         // ----------------------------------------------------------------------------------------------- the marks
 
-        /// Gold belongs to a reward alone (coins, a level, a win), so the match screen has none: every colour of it keeps clear of
-        /// it, and what is on, chosen or gone wrong reads on the grounds it stands on (ours: Tools/ported_from/look.txt).
+        /// Gold belongs to a reward alone (coins, a level, a win), so the match screen has one mark of it: an elimination's verb in
+        /// the feed, in the house's marigold itself. Every other colour keeps clear of it, and what is on, chosen or gone wrong
+        /// reads on the grounds it stands on (ours: Tools/ported_from/look.txt).
         [Test]
         public void TheMatchScreensMarksKeepClearOfGoldAndRead()
         {
@@ -523,6 +527,11 @@ namespace WolfArena.UI.Tests
                 if (f.FieldType == typeof(Color))
                 {
                     var c = (Color)f.GetValue(null);
+                    if (f.Name == nameof(HudDraw.FEED_ELIM))
+                    {
+                        Assert.That(c, Is.EqualTo(UiKit.GOLD), "an elimination's verb");
+                        continue;
+                    }
                     Color.RGBToHSV(c, out float hue, out float sat, out float val);
                     Assert.That(sat > 0.35f && val > 0.5f && hue * 360f > 28f && hue * 360f < 70f, Is.False, f.Name + " is a gold: " + c);
                     colours++;
@@ -543,6 +552,24 @@ namespace WolfArena.UI.Tests
             var hall = new Color(0.45f, 0.45f, 0.45f);
             foreach (Color disc in new[] { HudDraw.BTN_BG, HudDraw.SMALL_BG })
                 Assert.That(PaletteTests.Contrast(HudDraw.ON_INK, PaletteTests.Over(disc, hall)), Is.GreaterThanOrEqualTo(4.5), "a glyph that is on, on its disc");
+        }
+
+        static double Lin(double v) => v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+
+        /// How bright `c` is on a ground of the brightness `under`, mixed in linear light as the match draws it.
+        static double LinearOver(Color c, double alpha, double under) =>
+            (0.2126 * Lin(c.r) + 0.7152 * Lin(c.g) + 0.0722 * Lin(c.b)) * alpha + under * (1.0 - alpha);
+
+        /// A round button's white glyph reads on its disc over the hall's palest floor, at the opacity the buttons have by
+        /// default, and the ground still shows through the disc.
+        [Test]
+        public void ARoundButtonReadsOnThePalestFloor()
+        {
+            double floor = LinearOver(new Color(155f / 255f, 146f / 255f, 131f / 255f), 1.0, 0.0);
+            double disc = LinearOver(HudDraw.BTN_BG, HudDraw.BTN_BG.a * 0.85, floor);
+            double glyph = LinearOver(HudDraw.GLYPH, HudDraw.GLYPH.a * 0.85, disc);
+            Assert.That((glyph + 0.05) / (disc + 0.05), Is.GreaterThanOrEqualTo(4.5), "white on the disc");
+            Assert.That(disc / floor, Is.InRange(0.35, 0.6), "what is under the button is still seen");
         }
 
         // ----------------------------------------------------------------------------------------------- the drop
@@ -603,9 +630,16 @@ namespace WolfArena.UI.Tests
         /// The icons that are ours (Tools/look/make_look.py, and the kill badge: Tools/look/make_pictures.py).
         static readonly string[] OurIcons = { "v_fire", "badge_elim", "v_zone" };
 
+        /// The pictures of the emotes on their wheel: only this game has them (tools/character/emotes_look.py), OWN_SIZE wide and high.
+        static readonly string[] EmoteIcons =
+        {
+            "emote_wave", "emote_come", "emote_clap", "emote_laugh", "emote_salute", "emote_dhol", "emote_rain", "emote_champion",
+        };
+        const float OWN_SIZE = 192f;
+
         /// Resources/Art/Hud holds the HUD's icons, each Godot's file byte for byte (hud_draw_helpers.json's SHA-256; but
         /// OurIcons) at Godot's size, imported as its Godot .import says (HudImport: lossless, mipmapped, sampled between
-        /// mipmaps, clamped, never shrunk) and loaded by HudDraw.Tex.
+        /// mipmaps, clamped, never shrunk) and loaded by HudDraw.Tex. The EmoteIcons beside them are imported in the same way.
         [Test]
         public void TheIconsAreGodotsFilesImportedAsGodotImportsThem()
         {
@@ -614,14 +648,23 @@ namespace WolfArena.UI.Tests
             var copied = new List<string>();
             foreach (var path in Directory.GetFiles(IconsFolder, "*.png"))
                 copied.Add(Path.GetFileNameWithoutExtension(path));
-            Assert.That(copied, Is.EquivalentTo(HudIcons), "Resources/Art/Hud holds the HUD's icons and nothing else");
+            var all = new List<string>(HudIcons);
+            all.AddRange(EmoteIcons);
+            Assert.That(copied, Is.EquivalentTo(all), "Resources/Art/Hud holds the HUD's icons, the emotes' and nothing else");
+            var emotes = new List<string>();
+            for (int e = 0; e < WolfArena.Core.Rules.Character.Emotes.Count; e++)
+                emotes.Add("emote_" + WolfArena.Core.Rules.Character.Emotes.Id(e));
+            Assert.That(EmoteIcons, Is.EqualTo(emotes), "one picture for each emote");
             using var hash = SHA256.Create();
-            foreach (var name in HudIcons)
+            foreach (var name in all)
             {
                 string path = IconsFolder + name + ".png";
-                Assert.That(sha.ContainsKey(name), name + ": one of Godot's icons (assets/ui/icons)");
+                bool own = Array.IndexOf(EmoteIcons, name) >= 0;
+                Assert.That(sha.ContainsKey(name), Is.EqualTo(!own), name + ": one of Godot's icons (assets/ui/icons), or an emote's");
                 string file = Hex(hash.ComputeHash(File.ReadAllBytes(path)));
-                if (Array.IndexOf(OurIcons, name) >= 0 || name == "v_wall")        // (the shield wall is sand bags here: make_look.py, part "bags")
+                if (own)
+                    Assert.That(sha.ContainsValue(file), Is.False, path + ": none of Godot's files under another name");
+                else if (Array.IndexOf(OurIcons, name) >= 0 || name == "v_wall")        // (the shield wall is sand bags here: make_look.py, part "bags")
                     Assert.That(file, Is.Not.EqualTo((string)sha[name]), path + ": our own file");
                 else
                     Assert.That(file, Is.EqualTo((string)sha[name]), path + ": Godot's file" + Regenerate);
@@ -647,8 +690,8 @@ namespace WolfArena.UI.Tests
                 Assert.That(ti.GetAutomaticFormat("Android"), Is.EqualTo(TextureImporterFormat.RGBA32), at + "lossless on the phone too");
                 var t = Resources.Load<Texture2D>(HudDraw.ICON_RESOURCES + name);
                 Assert.That(t, Is.Not.Null, at + "loads by name");
-                var size = (List<object>)sizes[name];
-                Assert.That(new Vector2(t.width, t.height), Is.EqualTo(new Vector2((float)D(size[0]), (float)D(size[1]))), at + "Godot's size");
+                var size = own ? new List<object> { (double)OWN_SIZE, (double)OWN_SIZE } : (List<object>)sizes[name];
+                Assert.That(new Vector2(t.width, t.height), Is.EqualTo(new Vector2((float)D(size[0]), (float)D(size[1]))), at + (own ? "the emotes' size" : "Godot's size"));
                 Assert.That(t.mipmapCount, Is.GreaterThan(1), at + "mipmapped");
                 Assert.That(t.format, Is.EqualTo(TextureFormat.RGBA32), at + "the PNG's own texels");
                 Assert.That(HudDraw.Tex(name), Is.SameAs(t), at + "HudDraw.Tex");

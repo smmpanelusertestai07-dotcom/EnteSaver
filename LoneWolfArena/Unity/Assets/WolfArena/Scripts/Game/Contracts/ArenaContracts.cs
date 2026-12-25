@@ -92,6 +92,7 @@ namespace WolfArena.Game
         void UseMedkit();
         void UseShield();
         void UseGrenade();
+        void PutAwayItem();                          // the item in hand goes back; a FIRE that is held then throws nothing
         void ForgetAimHold();
         void StartFreeLook();
         void AddFreeLook(Vector2 relPx);             // the eye button's drag, in screen pixels too
@@ -120,9 +121,16 @@ namespace WolfArena.Game
         int Grenades { get; }
         string ReadyItem { get; }                    // "wall" | "grenade" | ""
         bool CrosshairOnTarget { get; }
+        bool CrosshairBlocked { get; }               // cover before the muzzle stops a shot of now ...
+        Vector3 CrosshairBlockedAt { get; }          // ... here (MuzzleCover)
         float CurrentSpread();                       // degrees
         bool Firing { get; }
         bool HoldFire { get; }                       // prep: cannot shoot
+        /// [Unity only] Whether this player has emotes; plays one (Core.Rules' Emotes; false: not now, he does something
+        /// else); the one he makes (Emotes.None: none).
+        bool EmotesOn => false;
+        bool PlayEmote(int emote) => false;
+        int Emote => WolfArena.Core.Rules.Character.Emotes.None;
         Camera Camera { get; }
         /// hit_landed(target, amount, headshot, pos, killed): once for a shot's head part, once for its body part.
         event Action<IFighterView, float, bool, Vector3, bool> HitLanded;

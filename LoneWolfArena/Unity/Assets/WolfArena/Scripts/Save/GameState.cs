@@ -255,6 +255,9 @@ namespace WolfArena.Save
         /// Godot game too) reads such a file as any other: the profile's version is the same and the signature covers it;
         /// an older Unity build keeps the key it does not know and writes it back.
         internal const string MUTED_KEY = "muted";
+        /// [Unity only] The profile's "emotes": which emote lies in which field of the wheel (Core.Rules' EmoteWheel.Write: the
+        /// eight ids in the fields' order). It is there only when the player laid them otherwise than the game does.
+        internal const string EMOTES_KEY = "emotes";
         public const int MAX_MUTED = 200;
         public const int MAX_HISTORY = 20;
         public static readonly ReadOnlyCollection<string> HISTORY_RESULTS = Array.AsReadOnly(new[] { "won", "lost", "draw", "left", "ended" });
@@ -455,6 +458,9 @@ namespace WolfArena.Save
         }
         public bool Online { get; set; }
 
+        /// The hall picked for TRAINING GROUND (Core.Rules.Map.Maps); 0: the first. Kept while the game runs.
+        public int TrainingMap { get; set; }
+
         /// The mode START plays (a key of MODE_NAMES), kept as the setting "mode": SaveSettings() stores it. Anything
         /// else sets the default mode.
         public string Mode
@@ -634,6 +640,21 @@ namespace WolfArena.Save
         public Action StartAutoGraphicsHook { get; set; }
         public void ApplySettings() => ApplySettingsHook?.Invoke();
         public void StartAutoGraphics() => StartAutoGraphicsHook?.Invoke();
+
+        /// [Unity only] The emote in each field of the wheel (a copy: LayEmote changes it).
+        public int[] EmoteWheelNow() => EmoteWheel.Read(Profile.Get(EMOTES_KEY) as string);
+
+        /// [Unity only] WARDROBE > EMOTES: lays `emote` into `field` of the wheel, the one that lay there goes where it was, and
+        /// saves. False: it lies there already.
+        public bool LayEmote(int field, int emote)
+        {
+            int[] wheel = EmoteWheelNow();
+            if (!EmoteWheel.Lay(wheel, field, emote))
+                return false;
+            Profile[EMOTES_KEY] = EmoteWheel.Write(wheel);
+            SaveProfile();
+            return true;
+        }
 
         /// save_profile: the profile signed (Guard.SignDict) and written (WriteJson), the file's unknown keys signed and
         /// written with it (PLAN 2.5c); its first save stamps "created". Nothing is written (or stamped) by a release
@@ -1477,13 +1498,15 @@ namespace WolfArena.Save
             var unknown = new GDict();
             foreach (KeyValuePair<string, object> e in data)
             {
-                if (e.Key != MUTED_KEY && !DEFAULT_PROFILE.ContainsKey(e.Key))
+                if (e.Key != MUTED_KEY && e.Key != EMOTES_KEY && !DEFAULT_PROFILE.ContainsKey(e.Key))
                     unknown[e.Key] = e.Value;
             }
             profileUnknown = unknown;
             MergeInto(Profile, data);
             if (data.Has(MUTED_KEY))
                 Profile[MUTED_KEY] = data[MUTED_KEY];      // (SanitizeProfile cleans it, or takes it away again)
+            if (data.Has(EMOTES_KEY))
+                Profile[EMOTES_KEY] = data[EMOTES_KEY];    // (and this one)
             if (!ok)
                 guard.Flag("save");
             SanitizeProfile();
@@ -1589,6 +1612,11 @@ namespace WolfArena.Save
                 p[MUTED_KEY] = muted;
             else
                 p.Erase(MUTED_KEY);
+            string wheel = EmoteWheel.Write(EmoteWheel.Read(p.Get(EMOTES_KEY) as string));
+            if (wheel != EmoteWheel.Write(EmoteWheel.Read("")))
+                p[EMOTES_KEY] = wheel;
+            else
+                p.Erase(EMOTES_KEY);
             var history = new List<object>();
             IList savedHistory = ArrayOf(p.Get("history"));
             if (savedHistory != null)

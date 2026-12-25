@@ -198,6 +198,8 @@ namespace WolfArena.Game
             airLook = false;
             freeAir = false;
             lookSprint = false;
+            emoteNext = Emotes.None;
+            emoteLook.Drop();
             lookHeld = false;
             ResetAssist();
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
@@ -276,6 +278,7 @@ namespace WolfArena.Game
                 model.Tick(v, motion.Stance, motion.OnFloor, motion.Sprinting, motion.Ads, FighterMotion.Dt);
                 SetModelAim();
             }
+            EmoteTick();
         }
 
         /// <summary>
@@ -345,6 +348,7 @@ namespace WolfArena.Game
                 shakeY = (Pcg32.Global.Randf() - 0.5) * recoil.Shake * 0.6;
             }
             Rig.Scoped = IsScoped();
+            Rig.Middle = EmoteLook.Share(emoteLook, free);
             Rig.PitchAdd = (recoil.Pitch + shakeY + recoil.Punch) * DegToRad;
             Rig.Follow(drawn, CamYTarget(), AimYaw + free.x + (recoil.Yaw + shakeX) * DegToRad, AimPitch + free.y,
                 motion.Stance == MotionStance.Prone, motion.Ads, delta);
@@ -519,6 +523,8 @@ namespace WolfArena.Game
         // AIR_LOOK_RETURN after the run's free look, which ends once it is nearly back).
         void EaseFreeLook(float delta)
         {
+            if (emoteLook.Frame(ref free, AimPitch, !freeLook && Emote != Emotes.None, StickMoves(), delta))
+                return;
             if (airLook)
             {
                 if (motion.Sprinting)
@@ -687,6 +693,15 @@ namespace WolfArena.Game
                 return;
             float vh = Mathf.Max(viewHeight, 1f);
             double degPerPx = LookDegPerPx(viewHeight);
+            if (!fromFireButton && emoteLook.On)
+            {
+                // An emote: the camera goes round him where the thumb takes it, his aim stays (EmoteLook).
+                emoteLook.Take();
+                strokes[0].Move(rel.x / (double)vh, rel.y / (double)vh, out double about, out double over);
+                free.x = (float)(free.x - about * vh * degPerPx * DegToRad);
+                free.y = ClampFreePitch(free.y - over * vh * degPerPx * DegToRad);
+                return;
+            }
             if (!fromFireButton && lookHeld && (airLook || AirLookAllowed()))
             {
                 // The run's free look: the camera goes round, the aim (the run) stays.
@@ -888,7 +903,11 @@ namespace WolfArena.Game
         public void SetFiring(bool on)
         {
             if (on)
+            {
                 LookBegin(true, false);
+                EndEmote();
+                emoteLook.Drop();
+            }
             // A wall or grenade in hand: FIRE puts it down / throws it when it is let go (a hold aims it first, the fire
             // button's drag still turns the view).
             if (ReadyItem != "" || itemHeld)
@@ -981,6 +1000,7 @@ namespace WolfArena.Game
         {
             if (!motion.Alive || motion.Healing || motion.Knocked || ReadyItem != "" || Weapons.IsMelee(Weapon().Def))
                 return;
+            EndEmote();
             motion.Ads = !motion.Ads;
             if (motion.Ads)
                 help.OpenSight();       // (somebody near the crosshair: the view turns onto him once)
@@ -1036,6 +1056,8 @@ namespace WolfArena.Game
         /// catch somebody now (the aim help: Player.Assist.cs).
         /// </summary>
         public bool CrosshairOnTarget => crosshairOnTarget || (!Feel.OldHelp && help.PullReady);
+        public bool CrosshairBlocked => cover.Blocked && motion.Alive;
+        public Vector3 CrosshairBlockedAt => cover.At;
 
         /// <summary>player.gd current_spread() (degrees), as the HUD's crosshair draws it.</summary>
         public float CurrentSpread() => (float)SpreadNow();
@@ -1104,6 +1126,7 @@ namespace WolfArena.Game
             vDrag = 0.0;
             xDrag = 0.0;
             UpdateAimAssist(delta);
+            LookPastTheGun(delta);
             UpdateDragHead(up, side, delta);
             if (tapWaits)
             {

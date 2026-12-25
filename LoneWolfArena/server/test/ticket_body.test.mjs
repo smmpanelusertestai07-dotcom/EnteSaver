@@ -11,6 +11,7 @@ import { makeMatchmakerObject } from '../match/src/cf/mm_do.js';
 import { PROTO } from '../match/src/core/codec.js';
 import { NUMBERS_V } from '../match/src/core/gen/weapons.js';
 import { FakeCtx } from '../match/test/cf_fakes.mjs';
+import { MAPS_MAX } from '../match/src/core/maps.js';
 import { MM } from '../match/src/core/matchmaker.js';
 import { RULES_TEXT_MAX } from '../match/src/core/rules_text.js';
 import { MAX_ASK } from '../match/src/host/mm.js';
@@ -70,7 +71,7 @@ const BLOCKS = 200; // the longest block list the games keep, or are to keep
 const largestCustom = () => ({
   q: 'Q'.repeat(64), proto: PROTO, numbers: NUMBERS_V, code: 'new', team: 1, rules: WIDE.repeat(RULES_TEXT_MAX), start: false,
   outfit: WIDE.repeat(64), blocked: ids(MM.BLOCKED_MAX, 1), challenges_from: 2, friends: ids(MM.FRIENDS_MAX, 0x1000),
-  integrity: `v1 sig=mismatch${' abcde=1'.repeat(8)}`,
+  integrity: `v1 sig=mismatch${' abcde=1'.repeat(8)}`, maps: Array.from({ length: MAPS_MAX }, (_, i) => 255 - i),
 });
 // The union of every kind's fields (a tid makes it a paid room's ask).
 const everyField = () => ({ ...largestCustom(), mode: 4, proto: 0xffff, numbers: 0xffff, group: ids(4, 0x2000), code: '123456', tid: 'f'.repeat(16), leave: false });
@@ -129,14 +130,14 @@ test(`a player with ${BLOCKS} blocks starts a match: his ask is served and the h
 test('every field an ask may carry, each at its longest and every free character a 6-byte escape, fits the cap, the block list at MM.BLOCKED_MAX and at 200; one byte past the cap is 413 "big"', async (t) => {
   const { env, asks } = setup();
   const [a, b] = await players(env, 2);
-  // (35 bytes an id: its 32 letters, its quotes and a comma; 3,284 all the rest, 1,892 as the games'
+  // (35 bytes an id: its 32 letters, its quotes and a comma; 3,357 all the rest, 1,965 as the games'
   // own JSON writes it, raw UTF-8: 3 bytes for this letter)
   const fits = () => {
     const all = everyField();
     const text = asciiJson(all);
     const listed = 35 * (MM.BLOCKED_MAX + MM.FRIENDS_MAX);
-    assert.equal(bytes(text), 3284 + listed, 'the size TICKET_MAX\'s comment gives');
-    assert.equal(bytes(JSON.stringify(all)), 1892 + listed);
+    assert.equal(bytes(text), 3357 + listed, 'the size TICKET_MAX\'s comment gives');
+    assert.equal(bytes(JSON.stringify(all)), 1965 + listed);
     // (an encoder that puts a blank after every comma and colon)
     const wide = bytes(text) + [...text.matchAll(/[,:]/g)].length;
     assert.ok(wide <= TICKET_MAX, `${wide} bytes, ${MM.BLOCKED_MAX} blocks`);

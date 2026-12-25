@@ -76,6 +76,7 @@ namespace WolfArena.UI
                 throw new ArgumentNullException(nameof(lobby));
             var social = new SocialLobby(game, link, new LobbySocialDialogs(lobby), LobbyEnv(lobby, env));
             social.Ready();
+            lobby.EmoteMade += social.TellEmote;
             lobby.SearchLayer?.BringToFront();      // (lobby.gd: the search tab hangs over everything the lobby opens)
             SocialHooks.Attach(social);
             return social;
@@ -124,6 +125,7 @@ namespace WolfArena.UI
                     UiLayout.SetVisible(lobby.MainUi, on);
             };
             env.OpenOther ??= kind => OpenOther(lobby, kind);
+            env.ShowEmote ??= lobby.ShowEmote;
             env.PillPlace ??= lobby.PillPlace;                                                      // [sp-lineup] lobby.pill_place()
             env.PillWaits ??= lobby.PillWaits;
             env.WardrobeOpen ??= () => Wardrobe.IsOpenOn(lobby);                                    // [sp-lineup] lobby.wardrobe != null

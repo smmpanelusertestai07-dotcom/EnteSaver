@@ -74,8 +74,8 @@ namespace WolfArena.UI
             UiKit.Anchor(Arrow, 1f, 0.30f, 1f, 0.30f, -40f, 0f, 0f, 72f);
             Arrow.AddThemeFontOverride("heavy");
             Arrow.AddThemeFontSizeOverride(26);
-            Arrow.AddThemeColorOverride("font_color", UiKit.ACCENT);
-            var st = UiKit.Chamfer(new Color(0.02f, 0.02f, 0.025f, 0.7f), 8, 1, UiColor.WithAlpha(UiKit.ACCENT, 0.6f), 0f, new[] { "tl", "bl" });
+            Arrow.AddThemeColorOverride("font_color", UiKit.TEXT);         // (teal is what goes: PLAY)
+            var st = UiKit.Chamfer(new Color(0.02f, 0.02f, 0.025f, 0.7f), 8, 1, UiColor.WithAlpha(UiKit.TEXT, 0.35f), 0f, new[] { "tl", "bl" });
             foreach (string k in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
                 Arrow.AddThemeStyleboxOverride(k, st);
             Arrow.Pressed += () =>
@@ -456,8 +456,13 @@ namespace WolfArena.UI
             return row;
         }
 
-        /// <summary>_on_invite_sound: an invite or a challenge came in (LobbyNet.alert(true): ui_invite and a short buzz).</summary>
-        void OnInviteSound(string who) => s.Alert(true);
+        /// <summary>_on_invite_sound: an invite or a challenge came in (LobbyNet.alert(true): ui_invite and a short buzz). Not in Godot: no
+        /// sound for an invite while QUIET FOR 5 MINUTES holds (InviteCard).</summary>
+        void OnInviteSound(string who)
+        {
+            if (Link.HasInvite() || !InviteCard.Quiet(s.Env.Now()))
+                s.Alert(true);
+        }
 
         /// <summary>_on_message_sound: a message while no chat is open (LobbyNet.alert(false): ui_msg).</summary>
         void OnMessageSound(string id)
@@ -465,7 +470,8 @@ namespace WolfArena.UI
             var m = s.Dialogs.Modal;
             if (m != null && m.Q<VisualElement>("ChatWindow") != null)
                 return;                          // (the chat is open: it shows the message itself)
-            s.Alert(false);
+            if (id == "" || !s.Chat.Hushed(id))
+                s.Alert(false);
         }
 
         void OnGroupMessageSound() => OnMessageSound("");

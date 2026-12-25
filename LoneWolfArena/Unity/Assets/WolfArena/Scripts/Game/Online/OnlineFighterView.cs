@@ -290,9 +290,16 @@ namespace WolfArena.Game.Online
             }
         }
 
+        /// Another's shots told so far (OnlineArenaView.TellShot): OnlineFighters turns his drawn body to his aim for each.
+        public int Shots { get; set; }
+
+        /// His drawn body faces another way than his aim (OnlineFighters: he runs another way): his gun points there too, and a
+        /// shot told now leaves from his aim all the same.
+        public bool TurnedAway { get; set; }
+
         /// Where its shots leave the gun (see the file's head).
         public Vector3 MuzzlePosition =>
-            Model != null ? Model.MuzzlePosition() : feet + Vector3.up * (MUZZLE_Y * StanceShare()) + AimForward * MUZZLE_AHEAD;
+            Model != null && !TurnedAway ? Model.MuzzlePosition() : feet + Vector3.up * (MUZZLE_Y * StanceShare()) + AimForward * MUZZLE_AHEAD;
 
         /// The character model drawn for it (OnlineFighters puts it while it draws one; null: none, the capsule).
         public ICharacterModel Model { get; set; }

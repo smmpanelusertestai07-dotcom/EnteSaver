@@ -296,6 +296,21 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void ASearchNeverStandsAtAPointItCannotReach([Values(false, true)] bool mesh)
+        {
+            Bot b = BotAhead(10f);
+            b.Target = null;
+            b.NavReady = mesh;                          // (this hall has no mesh: with it no way is found, without it the point is over its head)
+            GVec3 above = b.Motion.Position + GVec3.UP * 2.6f;
+            b.WanderPoint = above;
+            int ticks = 0;
+            for (; ticks < 60 && b.WanderPoint == above; ticks++)
+                b.Search(Dt);
+            Assert.That(b.WanderPoint, Is.Not.EqualTo(above), "another point within a second");
+            Assert.That(ticks * Dt, Is.GreaterThan(0.4), "not at once: it may just be setting off");
+        }
+
+        [Test]
         public void TheBotTurnsToAPointAtItsLevelsRate()
         {
             Bot b = BotAhead(10f);                      // facing -X: yaw pi/2

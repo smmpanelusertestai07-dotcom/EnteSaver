@@ -151,24 +151,30 @@ namespace WolfArena.UI.Tests
             Assert.That(WardrobeRules.PoseNode("victory", ""), Is.EqualTo("Pose_random"), "the game's choice");
             Assert.That(WardrobeRules.PoseNode("lobby", "random"), Is.EqualTo("Pose_random"));
             Assert.That(WardrobeRules.PoseNode("victory", "victory_pose"), Is.EqualTo("Pose_victory_pose"));
-            Assert.That((WardrobeRules.TITLE, WardrobeRules.NOTE, WardrobeRules.EQUIP, WardrobeRules.EQUIPPED, WardrobeRules.BACK),
-                Is.EqualTo(("WARDROBE", "EVERYTHING IS FREE AND UNLOCKED", "EQUIP", "EQUIPPED", "BACK")));
+            Assert.That((WardrobeRules.TITLE, WardrobeRules.NOTE, WardrobeRules.EQUIP, WardrobeRules.EQUIPPED),
+                Is.EqualTo(("WARDROBE", "EVERYTHING IS FREE AND UNLOCKED", "EQUIP", "EQUIPPED")));
         }
 
         [Test]
         public void TheLayoutIsLobbyWardrobesOwn()
         {
-            Assert.That(WardrobeRules.CARD_SIZE, Is.EqualTo(new Vector2(168f, 222f)));
+            Assert.That(WardrobeRules.CARD_SIZE, Is.EqualTo(new Vector2(168f, 156f)), "three whole rows on a phone");
+            Rect part = WardrobeRules.CARD_PART;
+            Assert.That(part.width * 300f / (part.height * 400f), Is.EqualTo(168f / 156f).Within(0.002f), "the picture's part has the card's shape");
             Assert.That(WardrobeRules.POSE_SIZE, Is.EqualTo(new Vector2(258f, 96f)));
             Assert.That(WardrobeRules.WARD_X, Is.EqualTo(0.78f), "lobby.gd WARD_X");
             Assert.That(WardrobeRules.COL_LEFT, Is.EqualTo(188f), "26 + 150 + 12: right of the tabs");
             Assert.That(WardrobeRules.LIST_BAR, Is.EqualTo(UiScrollBar.DEFAULT_SCROLL_MIN.x), "the list's bar");
             Assert.That(WardrobeRules.COL_RIGHT, Is.EqualTo(712f + 8f), "three cards, their two gaps and the list's bar");
             Assert.That(WardrobeRules.COL_RIGHT, Is.LessThan(0.62f * 1280f), "the items end before the drag zone on a 1280 wide screen");
-            Assert.That(WardrobeRules.ROW_OFFSETS, Is.EqualTo(Rect.MinMaxRect(-460f, -80f, -20f, -14f)));
-            Assert.That(WardrobeRules.TAG_OFFSETS, Is.EqualTo(Rect.MinMaxRect(-150f, -140f, 150f, -96f)));
+            Assert.That(WardrobeRules.ROW_OFFSETS, Is.EqualTo(Rect.MinMaxRect(-260f, -80f, -20f, -14f)));
+            Assert.That(WardrobeRules.EQUIP_SIZE, Is.EqualTo(new Vector2(240f, 64f)));
             Assert.That(WardrobeRules.SHADE.Count, Is.EqualTo(4));
             Assert.That(WardrobeRules.SHADE[2].offset, Is.EqualTo(0.66f), "clear beyond 0.66 of the width");
+            foreach (var (_, color) in WardrobeRules.SHADE)
+                Assert.That(UiColor.WithAlpha(color, 1f), Is.EqualTo(UiKit.INK), "the menus' ink, also where it is clear: black there drew a dirty edge");
+            Color.RGBToHSV(WardrobeRules.ITEM_BG, out float hue, out _, out _);
+            Assert.That(hue * 360f, Is.InRange(180f, 210f), "a card's ground is the same ink, a little lighter");
         }
 
         [Test]
@@ -181,7 +187,8 @@ namespace WolfArena.UI.Tests
             Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 60f), vs), Is.False, "clear of the top bar (y > 0.1)");
             Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 90f), vs), Is.True);
             Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 480f), vs), Is.True);
-            Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 500f), vs), Is.False, "clear of EQUIP / BACK and the tag (y < 0.68)");
+            Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 600f), vs), Is.True, "down to his shoes (y < 0.86)");
+            Assert.That(WardrobeRules.InDragZone(new Vector2(1000f, 720f + WardrobeRules.ROW_OFFSETS.yMin), vs), Is.False, "clear of EQUIP");
             Assert.That(WardrobeRules.InDragZone(new Vector2(400f, 360f), vs), Is.False, "the items scroll");
             Assert.That(WardrobeRules.InDragZone(new Vector2(1500f, 400f), new Vector2(2000f, 1000f)), Is.True, "a share of any screen");
         }

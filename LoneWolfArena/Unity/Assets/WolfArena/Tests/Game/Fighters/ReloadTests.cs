@@ -292,8 +292,9 @@ namespace WolfArena.Game.Tests
                     Assert.That(m.Locomotion.Loading.On, Is.False, why);
                     if (m.Weapon == of && !(why == "a shot" && GunLoads.Of(gun).WorkedByHand))
                         Assert.That(GunNow(), Is.SameAs(whole), $"{gun}, {why}: in one piece, picture {i}");
-                    Assert.That(Vector3.Distance(m.Bone("hand_l").position, l), Is.LessThan(0.2f), $"{gun}, {why}: the left hand, picture {i}");
-                    Assert.That(Vector3.Distance(m.Bone("hand_r").position, r), Is.LessThan(0.2f), $"{gun}, {why}: the right hand, picture {i}");
+                    float most = why == "he is out" ? 0.25f : 0.2f;     // (falling, he is down in a third of a second)
+                    Assert.That(Vector3.Distance(m.Bone("hand_l").position, l), Is.LessThan(most), $"{gun}, {why}: the left hand, picture {i}");
+                    Assert.That(Vector3.Distance(m.Bone("hand_r").position, r), Is.LessThan(most), $"{gun}, {why}: the right hand, picture {i}");
                     l = m.Bone("hand_l").position;
                     r = m.Bone("hand_r").position;
                 }

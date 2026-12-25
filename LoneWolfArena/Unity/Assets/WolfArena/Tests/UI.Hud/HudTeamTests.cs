@@ -117,7 +117,7 @@ namespace WolfArena.UI.Hud.Tests
         static int Count(List<string> texts, string t) => texts.FindAll(x => x == t).Count;
 
         /// A camera rendering 1280 x 720 at `at`, looking along Unity's +z (Godot's -z), as the player's.
-        static Camera MakeCamera(Vector3 at, out RenderTexture rt)
+        internal static Camera MakeCamera(Vector3 at, out RenderTexture rt)
         {
             var go = new GameObject("HudTeamTestCamera");
             go.transform.position = at;
@@ -127,7 +127,7 @@ namespace WolfArena.UI.Hud.Tests
             return cam;
         }
 
-        static void Drop(Camera cam, RenderTexture rt)
+        internal static void Drop(Camera cam, RenderTexture rt)
         {
             cam.targetTexture = null;
             Object.DestroyImmediate(cam.gameObject);
@@ -157,6 +157,24 @@ namespace WolfArena.UI.Hud.Tests
             CollectionAssert.DoesNotContain(Texts(hud.DrawOn), "KITE", "told once a round");
             hud.Process((float)HUD.KILL_BANNER_TIME);
             Assert.That(hud.BannerKind(), Is.EqualTo(""));
+        }
+
+        /// The team's lines go after three seconds and a half; what I did myself and who beat me stay for five.
+        [Test]
+        public void MyOwnLinesOfTheFeedStayLonger()
+        {
+            slots[0].Name = "Asha";
+            hud.AddTeamFeed("Rex", false, "P1", true, "AR", "", false, false);
+            Assert.That(hud.KillFeed[0].Life, Is.EqualTo(3.5));
+            hud.AddTeamFeed("Asha", true, "Rex", false, "AR", "", false, true);
+            Assert.That(hud.KillFeed[0].Life, Is.EqualTo(5.0), "my kill");
+            slots[0].AliveNow = player.AliveNow = false;
+            hud.AddTeamFeed("Kite", false, "Asha", true, "AR", "", false, false);
+            Assert.That(hud.KillFeed[0].Life, Is.EqualTo(5.0), "my fall");
+            hud.Process(3.6f);
+            Assert.That(hud.KillFeed.Count, Is.EqualTo(2), "the mate's line is gone");
+            hud.Process(1.5f);
+            Assert.That(hud.KillFeed.Count, Is.EqualTo(0));
         }
 
         // ------------------------------------------------------------------ team_hud_unit.gd _test_rows_and_revive

@@ -105,7 +105,7 @@ namespace WolfArena.UI
         {
             var ink = new (float, Color)[stops.Length];
             for (int i = 0; i < stops.Length; i++)
-                ink[i] = (stops[i].at, new Color(0.03f, 0.03f, 0.04f, stops[i].dark));
+                ink[i] = (stops[i].at, UiColor.WithAlpha(UiKit.INK, stops[i].dark));
             var ground = UiKit.GradientRect(ink, true);
             UiKit.FullRect(ground);
             return ground;
@@ -250,14 +250,6 @@ namespace WolfArena.UI
             b.CustomMinimumSize = new Vector2(SocialTexts.TAB_W, 64f);
             b.AddThemeFontOverride("heavy");
             b.AddThemeFontSizeOverride(25);
-            b.Draw += mgc =>
-            {
-                if (key == Tab)
-                {
-                    UiKit.DrawTabSelected(canvas, b.Size);
-                    canvas.Paint(mgc);
-                }
-            };
             b.Pressed += () =>
             {
                 if (key != Tab)
@@ -267,24 +259,6 @@ namespace WolfArena.UI
                 }
             };
             return b;
-        }
-
-        /// <summary>_style_tab: the open tab yellow with dark text and the marks of a selected tab, the others dark.</summary>
-        static void StyleTab(UiButton b, bool on)
-        {
-            Color bg = on ? UiKit.ACCENT : new Color(0f, 0f, 0f, 0.55f);
-            var st = UiKit.Chamfer(bg, 10, on ? 0 : 1, new Color(1f, 1f, 1f, 0.12f), 0f, BR);
-            st.ContentMarginLeft = 24f;
-            var hover = (StyleBoxFlat)st.Duplicate();
-            hover.BgColor = on ? UiColor.Lightened(bg, 0.08f) : new Color(1f, 1f, 1f, 0.1f);
-            foreach (string state in new[] { "normal", "pressed", "hover_pressed" })
-                b.AddThemeStyleboxOverride(state, st);
-            b.AddThemeStyleboxOverride("hover", hover);
-            b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-            Color fg = on ? UiKit.INK : UiKit.TEXT;
-            foreach (string c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
-                b.AddThemeColorOverride(c, fg);
-            b.MarkDirtyRepaint();
         }
 
         /// <summary>_show_tab: a tab; again: built anew where it was scrolled to (keepScroll, BLOCKED after a change).</summary>
@@ -302,7 +276,7 @@ namespace WolfArena.UI
             foreach (string[] t in SocialTexts.PROFILE_TABS)
             {
                 if (Layer.Q<UiButton>("ProfileTab_" + t[0]) is UiButton b)
-                    StyleTab(b, t[0] == Tab);
+                    UiKit.StyleSideTab(b, t[0] == Tab);
             }
             bool career = Tab == "career";
             UiKit.Anchor(scroll, 0f, 0f, 1f, 1f, SocialTexts.WORDS_LEFT, SocialTexts.TOP,
@@ -907,7 +881,7 @@ namespace WolfArena.UI
             t.generateVisualContent += mgc =>
             {
                 var r = new Rect(Vector2.zero, t.layout.size);
-                canvas.DrawRect(r, new Color(0.075f, 0.072f, 0.07f, 0.97f));
+                canvas.DrawRect(r, WardrobeRules.ITEM_BG);
                 canvas.DrawTextureRectRegion(glow.Texture, new Rect(0f, 0f, r.width, r.height - 4f), new Rect(0f, 0f, 1f, 1f), Color.white);
                 if (pic != null)
                 {

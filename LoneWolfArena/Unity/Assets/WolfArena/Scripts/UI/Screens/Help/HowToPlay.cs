@@ -59,7 +59,7 @@ namespace WolfArena.UI
             new Group("MOVE & LOOK",
                 new Item("stance_sprint", "MOVE", "Left thumb on the joystick. Push it past the ring to sprint."),
                 new Item("v_eye", "LOOK  ·  FREE LOOK", "Drag on the right side to turn the camera. With the free look button on (SETTINGS, CONTROLS), hold the eye and drag to look all around, even at your own face."),
-                new Item("v_fire", "FIRE", "Hold the big button to shoot; keep holding and drag to aim while firing."),
+                new Item("v_fire", "FIRE", "Red crosshair: press FIRE. Flick up while firing for one headshot."),
                 new Item("v_scope", "SCOPE", "Aim down the red dot, or the sniper scope with a sniper rifle."),
                 new Item("stance_crouch", "CROUCH · PRONE · JUMP", "Crouch and prone make you a smaller target; jump onto crates."),
                 new Item("v_reload", "RELOAD", "Tap RELOAD beside FIRE or the weapon panel (or it reloads by itself when the magazine is empty)."),

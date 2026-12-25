@@ -1141,7 +1141,8 @@ old = RED FANGS
 most = 14
 near = Unity/Assets/WolfArena/Scripts/UI/Screens/Results/ResultsRules.cs
 files = Unity/**
-why = the same
+what = (?<![A-Za-z])(?:RED|RIVER) FANGS(?![A-Za-z])
+why = the same: RED FANGS in the old game and its goldens, RIVER FANGS in this one (no side's name says a colour)
 
 [word: the side GHOST PACK]
 do = WORDS
@@ -1400,6 +1401,12 @@ files = server/match/**
 what = CARGO CAGE|GROZA(?= 0\.6 degrees at the hip)
 why = made from the old game's map by its program, and its tests' titles and notes: the server sends the map's and the gun's id, and
   the app has the name
+
+[a team size in the servers' code]
+do = KEEP
+files = server/src/**
+what = (?<![A-Za-z0-9_.])MODE\.(?:SOLO|DUO|SQUAD)(?![A-Za-z0-9_])
+why = the mode's name in the servers' own code (MODE in server/match/src/core/codec.js): on the wire it is a number
 
 [objects, classes and folders with the project's name]
 do = KEEP

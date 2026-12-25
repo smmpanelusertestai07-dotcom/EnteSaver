@@ -302,9 +302,10 @@ namespace WolfArena.Game
                 throw new ArgumentNullException(nameof(world));
             if (camera == null)
                 throw new ArgumentNullException(nameof(camera));
-            bool mapWorld = map is MapBuilder;
-            if (mapWorld && world.Count < MapColliders.COUNT)
-                throw new ArgumentException("WolfArena: the world lane's map moves through its MapWorld (Arena.WorldFor)", nameof(world));
+            MapData data = GameMaps.DataOf(map);
+            bool mapWorld = data != null;
+            if (mapWorld && world.Map != data.Id)
+                throw new ArgumentException("WolfArena: " + data.Name + " moves through its own MapWorld (Arena.WorldFor)", nameof(world));
             var go = new GameObject("Arena");
             go.transform.SetParent(parent, false);
             var arena = go.AddComponent<Arena>();
@@ -357,8 +358,8 @@ namespace WolfArena.Game
         };
 
         /// <summary>
-        /// The boxes `map` moves its fighters through as data: the world lane's MapBuilder's are its collider table
-        /// (MapWorld: MapColliders, the barriers off as Godot builds them), the greybox's its own shell.
+        /// The boxes `map` moves its fighters through as data: a map of the game's are its collider table (MapWorld:
+        /// MapData.Boxes, the barriers off as Godot builds them), the greybox's its own shell.
         /// </summary>
         public static MotionWorld WorldFor(IMapBuilder map)
         {
@@ -366,8 +367,8 @@ namespace WolfArena.Game
             {
                 case null:
                     throw new ArgumentNullException(nameof(map));
-                case MapBuilder _:
-                    return MapWorld.Build();
+                case IGameMap game:
+                    return MapWorld.Build(game.Data);
                 case GreyboxMap _:
                     return GreyboxMap.NewMotionWorld();
                 default:
@@ -378,6 +379,7 @@ namespace WolfArena.Game
 
         void OnDestroy()
         {
+            ForgetEmotes();
             keptPick.Write();                   // (the match left before its round was over)
             // _exit_tree: the ambience off; then the map goes with the arena (Godot frees it with its node tree; Unity
             // keeps its meshes, materials, look and navigation until MapBuilder.Dispose), and with it the minimap
@@ -587,6 +589,8 @@ namespace WolfArena.Game
         {
             if (standsStill)
                 return;                                 // (StandStill: Arena.Round.cs)
+            if (Player != null)
+                EmotesTick(delta);                      // (Arena.Emotes.cs)
             CheckBeforeTheMatch();
             if (TeamTick(delta)) return;                // DUO / SQUAD: Arena.Team.cs
             if (worldBarriers && MapWorld.BarriersOn(World) != barriersWanted)
@@ -787,22 +791,32 @@ namespace WolfArena.Game
         /// drawn with the arena's _rng (Rng), a new one every round (online every phone draws the same from the room's key
         /// and the round: the online lanes').
         /// </summary>
-        public GVec3 ZoneFinalFor(int r) =>
-            Online ? NetZoneFinalFor(r) : ZoneFinalFor(Rng.Randi(), Map.Obstacles, GodotSpace.ToGodot(Map.ZoneCenter));
+        public GVec3 ZoneFinalFor(int r) => Online ? NetZoneFinalFor(r)
+            : ZoneFinalFor(Rng.Randi(), HallX, HallZ, Map.Obstacles, GodotSpace.ToGodot(Map.ZoneCenter));
+
+        // the hall's half length and half width (map.HX, map.HZ), inside which the last circle stays: the map's own; the
+        // first arena's for a map of no number (the greybox has its shell)
+        double HallX => GameMaps.DataOf(Map)?.HX ?? MapBuilder.HX;
+        double HallZ => GameMaps.DataOf(Map)?.HZ ?? MapBuilder.HZ;
 
         /// <summary>
         /// zone_final_for's draw from the seed `seed` (what _rng.randi() gave): a RandomNumberGenerator seeded with it draws
-        /// up to ZONE_FINAL_TRIES spots of the hall's floor (x, then z) with the last circle inside the walls (MapBuilder.HX
-        /// / HZ less ZONE_EDGE and a metre) and takes the first off the cover (no obstacle grown by 1 m holds it), else the
+        /// up to ZONE_FINAL_TRIES spots of the hall's floor (x, then z) with the last circle inside the walls (the hall's half
+        /// length and half width, `hx` and `hz`: the first arena's MapBuilder.HX / HZ without them; less ZONE_EDGE and a
+        /// metre) and takes the first off the cover (no obstacle grown by 1 m holds it), else the
         /// map's centre `zoneCenter` at y 0. (The start circle, from the map's centre, always holds the final one, and the
         /// circles of stage 2 are nested: the centre moves at most 18.9 m in stage 2, less than the 46.5 m the radius
         /// shrinks.) `obstacles` are Godot X / Z footprints (IMapBuilder.Obstacles); Godot's float32 throughout.
         /// </summary>
-        public static GVec3 ZoneFinalFor(uint seed, IReadOnlyList<Rect> obstacles, GVec3 zoneCenter)
+        public static GVec3 ZoneFinalFor(uint seed, IReadOnlyList<Rect> obstacles, GVec3 zoneCenter) =>
+            ZoneFinalFor(seed, MapBuilder.HX, MapBuilder.HZ, obstacles, zoneCenter);
+
+        /// <summary>ZoneFinalFor in a hall of half length `hx` and half width `hz`.</summary>
+        public static GVec3 ZoneFinalFor(uint seed, double hx, double hz, IReadOnlyList<Rect> obstacles, GVec3 zoneCenter)
         {
             var rng = new Pcg32(seed);
-            double mx = MapBuilder.HX - ZONE_EDGE - 1.0;
-            double mz = MapBuilder.HZ - ZONE_EDGE - 1.0;
+            double mx = hx - ZONE_EDGE - 1.0;
+            double mz = hz - ZONE_EDGE - 1.0;
             for (int i = 0; i < ZONE_FINAL_TRIES; i++)
             {
                 float x = (float)rng.RandfRange(-mx, mx);

@@ -16,14 +16,17 @@ import {
   FIGHTER, ROUND, ARENA, TEAM, ROOM, KIT, WEAPON_IDS, SHIELD, PLAYER,
 } from './gen/weapons.js';
 import CARGO from './gen/map_cargo.js';
+import COACH from './gen/map_coach.js';
 import { withSteps } from './steps.js';
+import { FIRST_MAP } from './maps.js';
 import { PHASE, MODE, EV, BTN, NONE, q } from './codec.js';
 
 export const TICK_HZ = 60;
 export const DT = 1 / TICK_HZ;
 export const ticksOf = (s) => Math.round(s * TICK_HZ);
 
-export const MAPS = { 1: withSteps(CARGO) };
+/** The maps this server has, by their number (maps.js), each with its pallets as steps (steps.js). */
+export const MAPS = { [FIRST_MAP]: withSteps(CARGO), [COACH.map]: withSteps(COACH) };
 export const DRAW = 254;                 // ROUND's last winner when a round was a draw
 /** DOWN's weapon byte when no gun did it */
 export const DOWN_BY = { FRAG: 254, ZONE: 253, FALL: 252, BLEED: 251 };
@@ -146,8 +149,8 @@ class Wall {
 }
 
 /**
- * config: { mode (MODE), map (1), teams (count), maxPlayers, players: [{slot, team}], rules (a
- * custom room's, or null), deal (true: a 1 v 1 without rules of its own whose guns are dealt, a new
+ * config: { mode (MODE), map (its number, maps.js; none: 1), teams (count), maxPlayers, players:
+ * [{slot, team}], rules (a custom room's, or null), deal (true: a 1 v 1 without rules of its own whose guns are dealt, a new
  * one for both every PICK_ROUNDS rounds, each once until all have been; the phones are told of it as
  * of a room's RANDOM), seed (from the host: where the room's random numbers start, combat.js Rng) }.
  */
@@ -167,9 +170,9 @@ export class Match {
     this.deal = config.deal === true && !this.team && !this.custom;
     if (this.deal) this.rules.gun = 'random';
     this.goal = this.mode === MODE.BR ? 1 : this.rules.rounds;
-    this.map = MAPS[config.map ?? 1];
-    if (!this.map) throw new Error(`no map ${config.map}`);
-    this.mapId = config.map ?? 1;
+    this.mapId = config.map ?? FIRST_MAP;
+    this.map = MAPS[this.mapId];
+    if (!this.map) throw new Error(`no map ${this.mapId}`);
     this.world = new World(this.map, Math.min(Math.max(32, this.maxPlayers * 2), 256));
     this.mover = new Mover(this.world);
     this.mover.fit = (m, s, force) => this._fit(m, s, force);

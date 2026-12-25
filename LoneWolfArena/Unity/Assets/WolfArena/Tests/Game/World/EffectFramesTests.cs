@@ -351,7 +351,8 @@ namespace WolfArena.Game.Tests.World
                                 + " things more than Godot");
                         }
                         int last = Arr(call["things"]).Max(t => (int)Num(Arr(Obj(t)["shown"])[1]));
-                        for (int f = 0; f <= last + 2; f++)
+                        int look = last + (name == "tracer" ? 6 : 2);           // (the game's own trail goes on longer, below)
+                        for (int f = 0; f <= look; f++)
                         {
                             FrameWith(r, fps, f, made, Make);
                             foreach (Thing t in things)
@@ -375,6 +376,9 @@ namespace WolfArena.Game.Tests.World
                                 break;
                             Thing t = things[k++];
                             double[] shown = Nums(g["shown"]);
+                            // a bullet's trail is seen for a tenth of a second (EffectsTests), Godot's for half of it
+                            if (name == "tracer")
+                                shown[1] = shown[0] + (fps == 30 ? 2 : 5);
                             // the game's own flash is seen longer than Godot's: some 67 ms (MuzzleFlashTests)
                             if (name == "muzzle_flash" && t.Class == "MeshInstance3D")
                                 shown[1] = fps == 30 ? 1 : 3;

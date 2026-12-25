@@ -318,8 +318,8 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         [TestCase(false, false, 9.3, 2.4)]
-        [TestCase(true, false, 12.7, 3.05)]
-        [TestCase(false, true, 12.7, 3.05)]
+        [TestCase(true, false, 17.0, 3.6)]
+        [TestCase(false, true, 17.0, 3.6)]
         public void AHitSpeaksThroughFourWedgesThatPointInwardAndTheNailsKeepTheirColour(bool head, bool killed, double length, double half)
         {
             Color mark = head || killed ? HudCross.HOT : HudCross.REST;
@@ -339,26 +339,27 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Same(At(Vector2.zero), HudCross.REST), "the dot turned red by a hit");
         }
 
-        [Test]
-        public void AKillsMarkStaysTwiceAsLongAsAHits()
+        /// A hit's mark stays 0.28 s, a headshot's 0.34, a kill's 0.5: each is whole until the last third of that, so that it is
+        /// seen at 30 pictures a second too, and gone at its end.
+        [TestCase(false, false, 0.28f)]
+        [TestCase(true, false, 0.34f)]
+        [TestCase(false, true, 0.5f)]
+        public void AMarkIsWholeForTwoThirdsOfItsLifeAndGoneAtItsEnd(bool head, bool killed, float life)
         {
+            Color col = head || killed ? HudCross.HOT : HudCross.REST;
             var way = Way(45.0) * (float)(Opening(1.2) + 2.7 + 7.0);
-            Hit(false, false);
-            Assert.That(Same(At(way), HudCross.REST));
-            hud.Process(0.24f - (float)HudHits.POP_T - 0.04f);
+            Hit(head, killed);
+            Assert.That(Same(At(way), col));
+            hud.Process(life * 0.64f - (float)HudHits.POP_T);
             Look();
-            Assert.That(Off(At(way), GROUND), Is.GreaterThan(0.02f), "a hit's, just before 0.24 s: going");
-            Assert.That(Off(At(way), HudCross.REST), Is.GreaterThan(0.2f));
-            hud.Process(0.041f);
+            Assert.That(Same(At(way), col), "whole");
+            hud.Process(life * 0.29f);
             Look();
-            Assert.That(Same(At(way), GROUND), "a hit's after 0.24 s");
-            Hit(false, true);
-            hud.Process(0.25f - (float)HudHits.POP_T);
+            Assert.That(Off(At(way), GROUND), Is.GreaterThan(0.02f), "going");
+            Assert.That(Off(At(way), col), Is.GreaterThan(0.2f), "going");
+            hud.Process(life * 0.08f);
             Look();
-            Assert.That(Same(At(way), HudCross.HOT), "a kill's after 0.25 s");
-            hud.Process(0.26f);
-            Look();
-            Assert.That(Same(At(way), GROUND), "a kill's after 0.5 s");
+            Assert.That(Same(At(way), GROUND), "gone");
         }
 
         // ------------------------------------------------------------------ beside them
@@ -368,9 +369,22 @@ namespace WolfArena.UI.Hud.Tests
         {
             player.ReloadingNow = true;
             player.ReloadNow = 0.5f;
-            Look();
-            Assert.That(Seen(Way(0.0), HudCross.REST, 0f, 4f).y, Is.EqualTo(1.9).Within(0.3), "the dot stays");
-            Assert.That(Seen(Way(0.0), HudCross.REST, 6f, 90f).y, Is.LessThan(Opening(1.2) + 4.0), "a ring and no nail");
+            foreach (float spread in new[] { 1.2f, 4f })
+            {
+                player.SpreadNow = spread;
+                hud.Process(1f);
+                Look();
+                Assert.That(Seen(Way(0.0), HudCross.REST, 0f, 4f).y, Is.EqualTo(1.9).Within(0.3), "the dot stays");
+                Vector2 done = Seen(Way(0.0), HudCross.REST, 6f, 90f);
+                Assert.That(done.x, Is.EqualTo(21.6 - 2.25).Within(0.7), "a ring and no nail");
+                Assert.That(done.y, Is.EqualTo(21.6 + 2.25).Within(0.7), "6 pixels of 960 wide, as large for every gun");
+                foreach (double way in new[] { 0.0, 180.0 })
+                    foreach (float beside in new[] { 21.6f - 2.9f, 21.6f + 2.9f })
+                        Assert.That(At(Way(way) * beside).g, Is.LessThan(0.3f), "ink on both sides of it");
+                Assert.That(At(Way(180.0) * 21.6f).g, Is.LessThan(0.3f), "what is not done yet is ink");
+            }
+            player.SpreadNow = 1.2f;
+            hud.Process(1f);
             game.Settings["reload_on_crosshair"] = false;
             Look();
             Assert.That(Seen(Way(0.0), HudCross.REST, 6f, 90f).y, Is.EqualTo(Opening(1.2) + 11.5).Within(0.4), "without the ring: the nails");
@@ -404,31 +418,71 @@ namespace WolfArena.UI.Hud.Tests
         {
             player.ScopedNow = true;
             player.ScopeNow = "sniper";
-            bool Red()
-            {
-                Color dot = At(Vector2.zero);
-                return dot.r > 0.8f && dot.g < 0.3f && dot.b < 0.3f;
-            }
+            bool Red() => Same(At(Vector2.zero), HudCross.HOT);
 
             Look();
-            Assert.That(Red(), Is.False, "nobody in it");
+            Assert.That(Same(At(Vector2.zero), HudCross.REST), "nobody in it: a cream bead");
+            Assert.That(Seen(Way(45.0), HudCross.REST, 0f, 12f).y, Is.EqualTo(3.0).Within(0.4), "4 pixels of 960 from its middle to its edge");
+            Assert.That(At(Way(45.0) * 3.9f).g, Is.LessThan(0.3f), "ink round it");
             player.OnTargetNow = true;
             Look();
             Assert.That(Red(), Is.True, "an enemy in it");
+            Assert.That(Seen(Way(0.0), HudCross.HOT, 0f, 14f).y, Is.EqualTo(9.0).Within(0.5), "a diamond, 12 pixels from its middle to its tip");
+            Assert.That(Off(At(Way(45.0) * 8f), HudCross.HOT), Is.GreaterThan(0.2f), "and not a disc");
             player.OnTargetNow = false;
             Hit(false, false);
             Assert.That(Red(), Is.False, "a hit, and nobody in it any more");
             Assert.That(Same(At(Way(45.0) * (float)(0.02 * U + 2.7 + 7.0)), HudCross.REST), "the hit's mark");
         }
 
+        /// The sight of most guns, aimed: a marigold dot on ink at rest and right after a hit too, the crosshair's vermilion diamond
+        /// while an enemy is in it, and nothing else in red.
         [Test]
-        public void TheRedDotSightIsAsItWas()
+        public void TheRedDotsMiddleIsMarigoldAndTheDiamondOverAnEnemy()
         {
             player.AdsNow = true;
             player.ScopeNow = "reddot";
+            float k = (float)GameState.CROSSHAIR_SCALE;
             Look();
-            Assert.That(Same(At(Vector2.zero), new Color(1f, 0.3f, 0.22f)), "its dot");
+            Assert.That(Same(At(Vector2.zero), UiKit.GOLD), "at rest");
+            Assert.That(At(new Vector2(3.4f * k, 0f)).grayscale, NUnit.Framework.Is.LessThan(0.3f), "ink round it");
             Assert.That(Seen(Way(90.0), HudCross.REST, 4f, 60f).x, Is.EqualTo(-1f), "no nail in the sight");
+            Hit(true, false);
+            Look();
+            Assert.That(Same(At(Vector2.zero), UiKit.GOLD), "after a hit");
+            player.OnTargetNow = true;
+            Look();
+            Assert.That(Same(At(Vector2.zero), HudCross.HOT), "an enemy in it");
+            Assert.That(Same(At(new Vector2(3.4f * k, 0f)), HudCross.HOT), "wider than the dot");
+            player.BlockedNow = true;
+            Look();
+            Assert.That(Same(At(Vector2.zero), UiKit.GOLD), "cover before the gun: not red");
+        }
+
+        /// Cover before the gun: the crosshair stays cream though an enemy is in it, and where the shot would end stands a cream nail
+        /// with a vermilion bar across it, inked all round.
+        [Test]
+        public void TheSignOfABlockedGunStandsWhereTheShotWouldEnd()
+        {
+            player.CameraNow = HudTeamTests.MakeCamera(new Vector3(0f, 1.6f, 0f), out RenderTexture film);
+            player.OnTargetNow = true;
+            player.BlockedAtNow = new Vector3(0.45f, 1.25f, 6f);
+            Vector3 v = player.CameraNow.WorldToViewportPoint(player.BlockedAtNow);
+            Vector2 at = new Vector2((v.x - 0.5f) * 1280f, (0.5f - v.y) * U);
+            Look();
+            Assert.That(Same(At(Vector2.zero), HudCross.HOT), "free: red over an enemy");
+            Assert.That(Same(At(at), GROUND), "and no sign");
+            player.BlockedNow = true;
+            Look();
+            Assert.That(Same(At(Vector2.zero), HudCross.REST), "blocked: cream");
+            Assert.That(Same(At(at), UiKit.DANGER), "the bar");
+            Assert.That(Same(At(at + new Vector2(8.5f, 0f)), UiKit.DANGER) && Same(At(at - new Vector2(8.5f, 0f)), UiKit.DANGER), "26 of 960 long");
+            Assert.That(Same(At(at + new Vector2(0f, 5.5f)), HudCross.REST) && Same(At(at - new Vector2(0f, 5.5f)), HudCross.REST), "the nail over and under it");
+            Assert.That(Same(At(at + new Vector2(8.5f, 6f)), GROUND), "a bar, no plate");
+            player.BlockedAtNow = new Vector3(0f, 1.6f, -3f);
+            Look();
+            Assert.That(Same(At(at), GROUND), "behind the camera: none");
+            HudTeamTests.Drop(player.CameraNow, film);
         }
 
         [Test]

@@ -408,6 +408,7 @@ namespace WolfArena.Game
             Locomotion.Sprint = sprint;
             Locomotion.Aiming = aiming;
             Locomotion.StridePhase = StridePhase();
+            emoteStands = stance == MotionStance.Stand;
             v = AsDrawn(v, delta, out double yaw);
             Locomotion.UpdateLocomotion(v, stance, onFloor, delta, now, yaw);
             if (!Locomotion.Dead && weapon != null && Locomotion.HasWeapon)
@@ -419,18 +420,27 @@ namespace WolfArena.Game
             Tick(new GVec2(v.x, v.y), (MotionStance)stance, onFloor, Locomotion.Sprint, Locomotion.Aiming, delta);
 
         /// <summary>on_jump(): the take-off.</summary>
-        public void OnJump() => Locomotion.OnJump();
+        public void OnJump()
+        {
+            EndEmote();
+            Locomotion.OnJump();
+        }
 
         /// <summary>on_fire(): the gun up along the aim and a kick, the man's (his chest's) and the gun's own (StartKick).</summary>
         public void OnFire()
         {
+            EndEmote();
             Locomotion.OnFire(Now());
             StartKick();
             TellShot(false);
         }
 
         /// <summary>raise_gun().</summary>
-        public void RaiseGun() => Locomotion.RaiseGun(Now());
+        public void RaiseGun()
+        {
+            EndEmote();
+            Locomotion.RaiseGun(Now());
+        }
 
         /// <summary>gun_up().</summary>
         public bool GunUp() => Locomotion.GunUp(Now());
@@ -550,6 +560,8 @@ namespace WolfArena.Game
                 KeepElbows();
                 ArmsOffFloor();
             }
+            if (onPage)
+                DrawEmote();
             if (ShouldersIn > 0f)
                 PagePose();
             OnSkeletonUpdated();
@@ -559,6 +571,8 @@ namespace WolfArena.Game
             TakeOutKit();
             ShowAttachments();
             Posed?.Invoke();                // [sp-zones] the fighter's hit zones go on this pose (fighter.gd _process)
+            if (!onPage)
+                DrawEmote();                // (a picture over it: CharacterModel.Emote.cs)
         }
 
         /// <summary>
@@ -699,6 +713,7 @@ namespace WolfArena.Game
             Add(GlbPath);
             foreach (string path in ExtraGlbPaths)
                 Add(path);
+            EmoteKeys();
             return clips;
 
             static void Add(string path)

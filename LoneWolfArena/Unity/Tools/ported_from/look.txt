@@ -30,11 +30,21 @@ NEW IN UNITY, no Godot source (the game's own look): THE FORMS OF THE KIT
   first choice has the cut. Wherever a page asks for a striped strip (UiKit.DrawHazard, HudQuestion.DrawHazard) it gets
   the house sign, a thin wave line. The big button (UiKit.HeroButton, DrawHero) is one plate with water at its foot, no
   gloss and no arrows; its caption stands in the middle above the water and turns cream on a dark or disabled plate
-  (HeroCaptionColor). The chosen side tab is a dark plate with cream words and a teal bar 4 px wide at its left
-  (StyleSideTab, DrawTabSelected). A popup's header is a card with the wave line at its foot (DrawPopupStrip), its close
+  (HeroCaptionColor). The open side tab is a teal plate on its darker foot with a word in ink; the closed ones are quieter
+  (the box at 55 %, no edge, the word cream at 80 %) and turn to a card under the finger (StyleSideTab: SETTINGS,
+  WARDROBE, INBOX, PROFILE). Only the mode page's list keeps a dark card with a teal bar 4 px wide at its left
+  (DrawTabSelected), because PLAY stands on that page. The open tab along a panel's top and the open sub-tab of SETTINGS
+  are the cream plate of a chosen part (SocialKit.TopTab, SUBTAB_ON; light greys before). A popup's header is a card with the wave line at its foot (DrawPopupStrip), its close
   tile and the round of close buttons an X alone. The band of a question in a match (HudQuestion.DrawDialogBand) has no
   slanted streaks.
-  Tests: Tests/UI/UiKitDrawTests.cs, UiKitControlsTests.cs, SettingsPanelTests.cs (TheOpenTabHasATealBarAtItsLeft),
+  A button that cannot be pressed is one plate for every kind: 2B3A3F, a cream edge at 18 %, no foot, word and picture
+  A9B3AE (UiKit.Button; it was each kind's own colour, darker, its word at 45 %). A held button is drawn at 0.96 of its
+  size (0.98 when wider than 300 px, not at all when wider than 640) within 0.05 s and comes back in 0.12 s, a tap shows
+  for 0.08 s at least, in a scrolling list it waits 0.06 s for the list (UiButton.PRESS_SCALE and its neighbours); the
+  place a finger can be on stays whole. The bold of the condensed caps is thinner and airier: weight 0.35 (0.75 is
+  TextCore's), 3 hundredths of an em after each letter (0.8 before; UiFonts.CAPS_WEIGHT, CAPS_SPACING).
+  Tests: Tests/UI/UiKitDrawTests.cs, UiKitControlsTests.cs, SettingsPanelTests.cs (TheChosenRowHasATealBarAtItsLeft),
+  PaletteTests.cs (AnOpenTabIsTealAndAClosedOneQuiet, AButtonThatCannotBePressedStillReads), ButtonPressTests.cs,
   HudQuestionTests.cs, ModeHelpTests.cs, KeyboardLiftTests.cs, HudEditorTests.cs, LoginTests.cs.
 NEW IN UNITY, no Godot source (the game's own look): PICTURES WITH YELLOW PAINTED IN
   Resources/Art/UI/banners/banner_3.png and banner_5.png are painted again in teal by Tools/look/make_look.py, from the
@@ -69,15 +79,43 @@ NEW IN UNITY, no Godot source (the game's own look): THE MATCH SCREEN'S MARKS
   HudDraw's colours (their names stay): what is on or chosen, in place of three yellows -> light teal 3FE0C5 (GOLD,
   YELLOW, ON_INK); danger, a headshot's number and the last seconds -> E8452C (RED, DMG_HEAD); a headshot's line in
   the list of eliminations and the last rounds in a magazine -> FF7D66 (FEED_HEAD, AMMO_LOW; the marks of a hit: cross.txt);
-  a body hit's number -> cream F3EBD8 (DMG_BODY); a teammate's elimination and the armour's signs
-  -> A9B3AE; the health line -> F2F6F5; the grounds over the match -> 0A1A1F and 0E3B43 (PANEL_BG, SLOT_BG, CARD_BG); a
+  a body hit's number -> cream F3EBD8 (DMG_BODY); an elimination's verb in the feed -> marigold
+  F0A21C in the bold face (FEED_ELIM: a reward of its kind, the one gold of this screen), KNOCKED -> cream; the health line -> F2F6F5; the grounds over the match -> 0A1A1F and 0E3B43 (PANEL_BG, SLOT_BG, CARD_BG); a
   panel's X -> cream. Blue for us and orange for them stay.
   The pick between two rounds, its cards, SELECT and the scoreboard are the menus' plates with the house cut and without
   corner brackets or shine (HudPanels.cs); SELECT is teal with ink on it; the chosen card has a teal line and tick. The
   scoreboard says ROUND n and FIRST TO n and how it is closed (TAP THE SCORE TO CLOSE).
+  THE BOTTOM ROW READS ON A PALE FLOOR. A round button's disc .44 -> .68 (HudDraw.BTN_BG: in linear light a white glyph
+  has 5 : 1 on the hall's palest floor); the helmet's and the vest's sign without discs of their own, in cream, 24 of 720
+  high and level with the health line, on ONE dark plate with it, their level two strokes in a lighter teal (HUD.Info.cs
+  ARMOR_*); the rounds, the reserve and the tiles' rounds in the number face itself, 0.56 -> 0.52 of the panel (its light
+  cut is the clock's alone); the medkit's arc green and 4 of 960 wide from half the health down, while a kit is left and
+  none is in use (HUD.KitInvites): it stands still.
+  THE FEED IS READ AT A GLANCE. A team's line stays 3.5 s (before 6), what I did myself and who beat me 5 s (HUD.FEED_LIFE,
+  FEED_LIFE_MINE); a line about my own kill has a teal bar at the left end of its plate (HUD.Info.cs FEED_MINE).
+  THE STICK SAYS HOW FAR IT IS PUSHED. Held, its thumb is cream and goes out to the ring itself (before .62 of the way, grey),
+  on ink, with a dark spot at the middle (HUD.Draw.cs STICK_*); at rest it is as it was, and what it does is as it was. The
+  medkit's place .1832 -> .27: right of the stick, where a thumb at full push does not touch it; a saved layout in which it was
+  never moved follows (HudLayout.cs MOVED).
+  A wall or a frag in hand: RUN's place holds a button that throws it when it is let go and beside it, 140 of 960 towards the
+  middle, an X that takes it back (cream strokes of 8 on the buttons' disc, a vermilion ring of 3); both follow RUN. SCOPE is not
+  there while there is nothing to look through, the fists out or an item in hand (it was a paler button that did nothing). The
+  frag's way was white dots from .45 up without an edge: marigold 6, .8 up, on ink 8; the ring where it lands white-red ->
+  vermilion 5 on ink; on level ground a ring of 3 at .35 as far as the blast reaches, GrenadeRules.RADIUS (HUD.Info.cs
+  DrawItemAim, HUD.Draw.cs DrawItemButtons, HUD.Touch.cs ITEM_USE, ITEM_AWAY).
   Tests: Tests/UI/Canvas/HudDrawTests.cs (TheMatchScreensMarksKeepClearOfGoldAndRead), Tests/UI.Hud/HudPanelsTests.cs
   (ThePickIsMadeOfTheMenusPlates, TheScoreboardSaysWhatTheRoundsAreFor), Tests/UI.Hud/HudInfoTests.cs
-  (AHeadshotIsToldFromABodyHitAndFromAKill), Tests/UI/ModeHelpTests.cs.
+  (AHeadshotIsToldFromABodyHitAndFromAKill, TheHelmetTheVestAndTheHealthLineStandOnDarkPlates,
+  TheMedkitInvitesFromHalfTheHealthDown, TheRoundsAreInTheStrongNumberFace), HudDrawTests.cs
+  (ARoundButtonReadsOnThePalestFloor), Tests/UI/ModeHelpTests.cs; the feed: HudInfoTests.cs
+  (TheVerbOfALineStandsOutAndMyOwnLinesHaveATealBar), HudTeamTests.cs (MyOwnLinesOfTheFeedStayLonger); the stick and the
+  medkit: HudInfoTests.cs
+  (TheSticksThumbGoesToTheRingAndTurnsCream), Tests/Save/HudLayoutTests.cs (TheMedkitKeepsClearOfTheStick,
+  AMedkitAtItsOldPlaceTakesTheNewOne; HisPlaces: the goldens are held with the first game's place); an item in hand:
+  HudTouchTests.cs (AnItemInHandHasAThrowButtonAndAnXInRunsPlace, TheXTakesTheItemBackAndTheLeftButtonThrowsIt,
+  ScopeGoesWithTheFistsOutAndWithAnItemInHand), HudInfoTests.cs (AFragsWayReadsOnAPaleFloorAndShowsHowFarItReaches,
+  TheXBesideTheLeftThrowButtonIsCreamOnADarkDiscWithAVermilionRing), MatchControlsTests.cs and PlayerItemsTests.cs
+  (AnItemPutAwayWhileFireIsHeldIsNotThrown).
 NEW IN UNITY, no Godot source (the game's own look): THE WARDROBE'S STRIP
   The strip under WARDROBE's items is a card of the kit over the page's ink (WardrobeRules.cs INFO_HEAD .05 .42 .48 ->
   0E3B43 at .95, INFO_BODY .06 .06 .07 -> 0A1A1F at .9), its mark EQUIPPED in 3FE0C5: the teal word did not read on the
@@ -90,11 +128,29 @@ NEW IN UNITY, no Godot source (the game's own look): THE LOBBY'S FOOT AND THE MO
   The mode page (ModePage.cs, in place of a page of cards): the modes as big words in a list at its left (27 %), the
   chosen one under a teal bar; at its right one large picture of the arena with its name, who plays and how many rounds
   win; under it the team's size (a duel, two or four a side), the bot's level where there is a bot, and PLAY. A tap on a
-  mode picks it and the page stays; X and back return to the lobby. Between the team and PLAY is the place where FREE
+  mode picks it and the page stays; X and back return to the lobby. Each mode's row shows the mode's own picture on its right
+  45 % (ModePage.RowArtOf: small copies, Resources/Art/UI/mode_lonewolf.jpg and Resources/Art/Look/practice_small.jpg, 512 x
+  256), strong in the chosen row, at 55 % in another; its word is always cream. Every other way to play is a row under them,
+  the walk through MONSOON BAY first (LobbyRules.BAY_WAY, "IN WORK" at its end; it was a tile on the picture): no tile lies on
+  the picture. A team's tile says under its word who plays: 1 VS 1, 2 VS 2, 4 VS 4, WITH A FRIEND. A DUEL without a friend turns
+  PLAY into INVITE A FRIEND, bright, here and in the lobby: it opens the page to invite one (it was a dim PLAY with the reason
+  under it). Between the team and PLAY is the place where FREE
   and PAID will stand side by side: it is built and not shown (LobbyRules.ENTRY_SHOWN). What a group, a running search
   or a missing connection allows is as it was, and the page says why PLAY cannot be pressed.
   Tests: Tests/UI/LobbyTests.cs (TheLobbyEndsInOneJoinedBarTheModeAtItsLeftAndPlayAtItsRight and the seven of the mode
   page), Tests/UI/LobbyRulesTests.cs, Tests/UI/LobbyGoldenTests.cs, Tests/Tour/Shots/MenusTour.Modes.cs.
+NEW IN UNITY, no Godot source (the game's own look): WARDROBE'S CARDS AND ITS ONE BUTTON
+  A card is 168 x 156 (it was 168 x 222), so that three whole rows are seen on a phone; it shows the clothes: the outfit's
+  picture from the cap to the belt over the whole card (WardrobeRules.CARD_PART), one glow of the outfit's colour behind the
+  chest, the name on a strip 36 high at its foot, the colour's bar under it. It showed the whole figure, small, with a second
+  light at the feet. EQUIP is the page's one button: BACK beside it is gone (the X and the phone's back leave), and so is the
+  tag with the outfit's name that lay over his shoes; the name stands in the strip under the cards. The outfit he wears: a
+  quiet plate without water, a tick in light teal before EQUIPPED (UiKit's style "worn"), said once on the page. A card that is
+  not the worn one takes the camera back from his face before he moves, so that the new clothes are seen whole. A drag turns him
+  down to his shoes (.86 of the height, clear of EQUIP). The grounds behind the lists of WARDROBE and PROFILE are the menus' ink,
+  also where they end (they were black there: a dirty edge), a card's ground its lighter tone 12303A; the lobby's lower bar and
+  the voice buttons' plate are the page's dark tone at 70 %.
+  Tests: Tests/UI/WardrobeTests.cs, Tests/UI/WardrobeRulesTests.cs, Tests/App/WardrobeSceneTests.cs.
 NEW IN UNITY, no Godot source (the game's own look): THE LOGO
   On the boot page and on the log-in the logo stands large in the middle of the sky, between the two pairs of people of
   the picture (Loading.cs MakeBigLogo, PlaceBigLogo): .32 of the page's width at most and .26 of its height, .022 from the
@@ -119,22 +175,32 @@ NEW IN UNITY, no Godot source (the game's own look): THE LOADING PAGE
   TheRisingWaterAllocatesNothing, OurBoot), Tests/UI/MatchCardTests.cs.
 NEW IN UNITY, no Godot source (the game's own look): THE LOBBY'S YARD
   The lobby's stage is a goods yard on an evening of the monsoon (LobbyStage.cs). Sky .12 .04 .32 -> slate .357 .404
-  .427 over one warm band .94 .75 .56 (SKY_CURVE .11 -> .06), sun 1 .62 .38 -> 1 .74 .48, ambient colour .58 .5 .62 ->
+  .427 over one warm band 1 .72 .42 (SKY_CURVE .11 -> .06), sun 1 .62 .38 -> 1 .74 .48, ambient colour .58 .5 .62 ->
   .54 .62 .64 at the same strength, haze .86 .58 .5 -> .60 .67 .67 (Core.Rules/LobbyLookRules.cs). The hero's cool edge
-  .3 .72 1 -> .55 .80 .86, his warm one 1 .55 .25 -> 1 .70 .42, the fill .75 .8 1 -> .76 .88 .90; the key and the face
-  light are as they were, and so are all places, strengths and ranges. The ground is wet: grey .25 .27 .27, roughness
-  .3. The stacks of containers wear worn, quiet paints and stand on soft shadows of their own; one lamp on a post with
-  its light on the wet ground replaces two floodlight masts. The podium is dark steel (.42 .42 .44 -> .16 .18 .19) with
-  a soft shadow round its foot; its edge is a thin line (.04 -> .016 m) in the menus' teal, its light on the ground less
-  than half as strong. A member's platform has one line round its upper edge, one thin ring and little light
-  on the ground (LobbyStage.Lineup.cs).
+  .3 .72 1 -> .55 .80 .86, his warm one 1 .55 .25 -> 1 .70 .42, the fill .75 .8 1 -> .76 .88 .90; the key light 2.5
+  -> 2.75 and the fill .42 -> .65 strong, so that he is seen before the yard and his white shirt keeps its folds; all places and ranges and the face light are as they
+  were. The ground is wet: grey .25 .27 .27, roughness .3. Five containers, none on another (there were seven, two high
+  either side: a grey wall), in worn paints that have a colour in the rain too (river green, turmeric, brick), stand on
+  soft shadows of their own; the long one is plain (an emblem lay behind his hand); one lamp on a post with
+  its light on the wet ground replaces two floodlight masts. The podium is worn, dull steel (.42 .42 .44 -> .30 .32 .31,
+  metallic .75 -> .35, roughness .38 -> .5) with a soft shadow round its foot; its edge is a thin line (.04 -> .016 m) of
+  slate, its light on the ground less than half as strong. A member's platform has one line round its upper edge, one
+  thin ring and little light on the ground (LobbyStage.Lineup.cs). Under each shoe of everybody on the stage lies a soft
+  shade, 34 x 16 cm, on every level (LobbyStage.Feet.cs).
+  Teal is what goes: PLAY, lit from above (1CC7B8 at its upper edge, 0FA69B at its water: UiKit.DrawHero), on a dark bed
+  over the wet ground, dark from the bar's upper edge on (Lobby.cs DrawFootBed): its plate is three times as bright as
+  what lies round it. The pluses over the empty places are cream, the arrow of FRIENDS and RECENT
+  is cream. The voice pill is there only with somebody to talk to: in a lobby group or a custom room, or while the note
+  that the microphone was refused runs (VoiceButtons.cs Wanted); it comes and goes in .15 s.
   The far card is a picture of workshops, brick stacks, rain trees and palms under slate clouds
   (Resources/Art/UI/lobby_skyline.png, rendered by Tools/look/monsoon_hall.py, view "yard"): no cranes. The sky's
   reflection (Resources/Art/Sky/lobby_sky.bytes) is baked from the new sky.
   The pictures of the stage's light in the goldens were made in the first game's colours: the tests prove the formulas
   with those (Tests/Editor/StageLightTests.cs) and hold ours to their own rules.
   Tests: Tests/App/LobbyStageLookTests.cs (TheYardIsAMonsoonsYard, EveryStackOnTheGroundLiesOnItsShadow,
-  ThePodiumIsADarkPlateWithAThinLineOnItsShadow, TheLampsLightRunsTowardTheCameraOnTheWetGround),
+  ThePodiumIsADullPlateWithAThinLineOnItsShadow, ASoftShadeLiesUnderEveryShoeAndGoesWithTheFoot,
+  TheLampsLightRunsTowardTheCameraOnTheWetGround), Tests/UI/LobbyTests.cs (ADarkBedLiesBehindPlay),
+  Tests/UI/VoiceButtonsTests.cs (Pill_OnlyWithSomebodyToTalkTo_ComesAndGoesSoftly),
   Tests/App/LobbySceneTests.cs, Tests/Editor/StageLightTests.cs
   (TheLampsColoursAreAMonsoonEvenings, TheSkysFileIsWhatTheSkyGives), Tests/Game/World/LobbyLookTests.cs.
 NEW IN UNITY, no Godot source (the game's own look): THE HEALTH LINE
@@ -163,7 +229,7 @@ NEW IN UNITY, no Godot source (the game's own look): THE PICTURES OF THE MODES
   over the wet floor of our goods hall at the evening (Resources/Art/UI/keyart_clean.jpg, 1920 x 1080 as before): two
   on the left, two on the right, the low sun and its light on the water between them, where PLAY AS GUEST stands, and
   over it the evening's sky for the logo (THE LOGO). It was a harbour under an orange and purple sky with a crane. The
-  1 VS 1 shows JUGNU and GARAJ, who aim at each other in that hall (Resources/Art/Look/duel.jpg, 1600 x 900, so that
+  1 VS 1 shows JUGNU and GARAJ, who aim at each other in that hall (Resources/Art/Look/duel.jpg, 1600 x 800, so that
   it is sharp on the mode page); the same picture, small, stands in the lists of rooms
   (Resources/Art/UI/mode_lonewolf.jpg, 640 x 360 as before). A team's match shows all four (squad.jpg;
   Lobby.TEAM_ART), TRAINING GROUND shows KOEL, who shoots at a target (practice.jpg; it was a part of the key
@@ -183,6 +249,10 @@ NEW IN UNITY, no Godot source (the game's own look): WORDS AND SIGNS
   The loading page's drawings are made of the signs of the match's own buttons (Loading.cs TeachCard): SHIELD WALL shows
   the wall of sand bags, the low fighter behind it and his medkit (it was a bar, a figure of blocks and a red box); in
   THE CLOSING ZONE water stands round the ring and its floor is dry (all of it was one indigo square).
+  How the aim helps is said where it is asked for, as it is now (Tools/ported_from/aim.txt: nothing turns before FIRE or an
+  opened sight, a bolt gun is aimed by hand): AIM PRECISION's note "Crosshair red? Press FIRE: the aim goes to the enemy.
+  Sniper rifles aim by hand.", HOW TO PLAY's FIRE "Red crosshair: press FIRE. Flick up while firing for one headshot." and
+  the first loading tip "Crosshair red? FIRE now." (Settings/SettingsPanel.cs, Help/HowToPlay.cs, Loading/Loading.cs).
   Tests: Tests/UI/ModeHelpTests.cs (TheDuelsPictureShowsTheMatchsOwnStrip), Tests/UI/HowToPlayTests.cs (OurLook.Said),
   Tests/UI/LoadingTests.cs (TheWallsDrawingIsMadeOfTheMatchsOwnSigns, WaterStandsRoundTheSafeRing,
   NoDrawingHasIndigoOrPurpleInIt), Tests/UI/UiArtTests.cs (Differ), Tests/UI/Canvas/HudDrawTests.cs

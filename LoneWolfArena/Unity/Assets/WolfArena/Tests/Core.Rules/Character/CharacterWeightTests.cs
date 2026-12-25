@@ -65,7 +65,8 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(m.W.HipsYaw, Is.EqualTo(0.0));
             m.Run(0.0, 1.85);
             m.Tick(1.5);
-            Assert.That(m.W.LeanForward, Is.EqualTo(W.RUN_LEAN * 1.85 / FighterMotion.RUN_SPEED).Within(1e-3));
+            double walk = 1.85 / FighterMotion.RUN_SPEED;
+            Assert.That(m.W.LeanForward, Is.EqualTo(W.RUN_LEAN * walk * (0.6 + 0.4 * walk)).Within(1e-3), "a walk: less than its speed's share");
             m.Run(0.0, FighterMotion.RUN_SPEED);
             m.Tick(1.5);
             Assert.That(m.W.LeanForward, Is.EqualTo(W.RUN_LEAN).Within(1e-3));
@@ -208,8 +209,9 @@ namespace WolfArena.Core.Rules.Tests
                 Smooth(ref chest, m.W.ChestYaw, 5.0 * Degree, "the chest");
                 Smooth(ref rise, m.W.Rise, 0.013, "the hips' height");
                 Smooth(ref wide, m.W.Wide, 0.004, "the feet's width");
-                Assert.That(Math.Abs(m.W.TiltForward) / Degree, Is.LessThan(9.0));
-                Assert.That(Math.Abs(m.W.TiltRight) / Degree, Is.LessThan(9.0));
+                // (PUSH_MAX: 12.6 degrees since he goes farther into a start and a stop, 8 before)
+                Assert.That(Math.Abs(m.W.TiltForward) / Degree, Is.LessThan(13.5));
+                Assert.That(Math.Abs(m.W.TiltRight) / Degree, Is.LessThan(13.5));
                 Assert.That(m.W.Rise, Is.InRange(-0.09, 0.05));
             };
             for (int i = 0; i < 150; i++)
@@ -222,7 +224,7 @@ namespace WolfArena.Core.Rules.Tests
                 for (int k = 0; k < 20; k++)
                 {
                     // (the stances and the gun come and go as CharacterLocomotion eases them)
-                    m.Crouch = GMath.MoveToward(m.Crouch, crouch, 5.0 * Dt);
+                    m.Crouch = GMath.MoveToward(m.Crouch, crouch, 7.0 * Dt);
                     m.Raised = GMath.MoveToward(m.Raised, raised, 10.0 * Dt);
                     m.Sprint = GMath.MoveToward(m.Sprint, sprint, 6.0 * Dt);
                     m.Tick(Dt);
@@ -240,7 +242,8 @@ namespace WolfArena.Core.Rules.Tests
             var c = new Man { Crouch = 1.0 };
             c.Run(0.0, FighterMotion.CROUCH_SPEED);
             c.Tick(1.5);
-            Assert.That(c.W.LeanForward, Is.EqualTo(W.CROUCH_LEAN * FighterMotion.CROUCH_SPEED / FighterMotion.RUN_SPEED).Within(1e-3));
+            double sneak = FighterMotion.CROUCH_SPEED / FighterMotion.RUN_SPEED;
+            Assert.That(c.W.LeanForward, Is.EqualTo(W.CROUCH_LEAN * sneak * (0.6 + 0.4 * sneak)).Within(1e-3));
             Assert.That(c.W.Rise, Is.EqualTo(-W.CROUCH_DIP).Within(1e-3), "no higher than crouching still");
             // (a crouch has only forward steps: to the side the hips go nearly all the way)
             c.Run(FighterMotion.CROUCH_SPEED, 0.0);
@@ -307,11 +310,18 @@ namespace WolfArena.Core.Rules.Tests
             {
                 StandInSkeleton.Zone(s, 0, out GVec3 head, out _, out _, out _);
                 StandInSkeleton.Zone(s, 2, out GVec3 chest, out _, out _, out _);
-                W.Zones(s == Stance.Crouch ? 1.0 : 0.0, out double hf, out double hr, out double cf, out double cr);
+                double crouch = s == Stance.Crouch ? 1.0 : 0.0;
+                W.Zones(crouch, 0.0, out double hf, out double hr, out double cf, out double cr);
                 Assert.That(hf, Is.EqualTo(-head.z).Within(1e-6));
                 Assert.That(hr, Is.EqualTo(head.x).Within(1e-6));
                 Assert.That(cf, Is.EqualTo(-chest.z).Within(1e-6));
                 Assert.That(cr, Is.EqualTo(chest.x).Within(1e-6));
+                // drawn a quarter turn to his left: what is ahead of the zones is to his right, what is to their right behind him
+                W.Zones(crouch, Math.PI / 2.0, out hf, out hr, out cf, out cr);
+                Assert.That(hr, Is.EqualTo(-head.z).Within(1e-6));
+                Assert.That(hf, Is.EqualTo(-head.x).Within(1e-6));
+                Assert.That(cr, Is.EqualTo(-chest.z).Within(1e-6));
+                Assert.That(cf, Is.EqualTo(-chest.x).Within(1e-6));
             }
         }
 

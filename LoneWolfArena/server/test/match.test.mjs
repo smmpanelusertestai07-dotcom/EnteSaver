@@ -48,13 +48,14 @@ class Base {
   }
 }
 
-/** A host as wa-match is: its Worker, one matchmaker object, the rooms' objects recording make(); key: its server key. */
-function fakeHost(key = SERVER_KEY) {
+/** A host as wa-match is: its Worker, one matchmaker object, the rooms' objects recording make(); key: its server key; vars: settings of its own. */
+function fakeHost(key = SERVER_KEY, vars = {}) {
   const made = [];
   const env = {
     MATCH_SERVER_KEY_CF: key,
     MATCH_TICKET_KEY: TICKET_KEY,
     ROOM: { idFromName: (name) => ({ name }), get: () => ({ make: async (config) => (made.push(config), true) }) },
+    ...vars,
   };
   const mm = new (makeMatchmakerObject(Base))(new FakeCtx(), env);
   env.MM = { idFromName: (name) => ({ name }), get: () => mm };
@@ -423,6 +424,17 @@ test('custom room: a code, its lobby, the owner\'s start; the room plays the rul
   assert.equal(cf.made[0].rules.gun, 'fixed');
   const sb = await ask(env, b, { code: o.body.code });
   assert.deepEqual([sb.body.room, sb.body.slot, sb.body.team], [s.body.room, 1, 1]);
+});
+
+test('custom room: the map its host picked goes with its rules, and the room is made on it when both phones have it', async () => {
+  const cf = fakeHost(SERVER_KEY, { MATCH_MAPS: '1,2' });
+  const { env } = setup({ MATCH: cf });
+  const [a, b] = await players(env, 2);
+  const rules = JSON.stringify([1, 5, false, false, false, true, 200, 100, 100, 'pick', 'ar', true, true, 'ROOM', 2]);
+  const o = await ask(env, a, { code: 'new', rules, maps: [1, 2] });
+  await ask(env, b, { code: o.body.code, maps: [1, 2] });
+  const s = await ask(env, a, { code: o.body.code, start: true, maps: [1, 2] });
+  assert.deepEqual([s.status, s.body.map, cf.made[0].map, cf.made[0].rules.map], [200, 2, 2, 2]);
 });
 
 // ------------------------------------------------------------ paid rooms

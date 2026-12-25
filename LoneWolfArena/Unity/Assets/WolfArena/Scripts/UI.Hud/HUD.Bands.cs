@@ -10,6 +10,7 @@ using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Game;
+using WolfArena.Game.World;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Hud
@@ -76,7 +77,7 @@ namespace WolfArena.UI.Hud
 
         /// The plate's ink and how much of the hall it holds back: as the score strip's (the world comes through as light, a
         /// thinner one is grey before a bright wall and its words are gone).
-        internal static readonly Color PLATE_INK = new Color(0.03f, 0.04f, 0.06f);
+        public static readonly Color PLATE_INK = new Color(0.03f, 0.04f, 0.06f);
         public const double PLATE = 0.93;
 
         // Where the words over the middle stand (DrawOver): a mate's name over his head and "... RECONNECTING" give way to them.
@@ -438,8 +439,8 @@ namespace WolfArena.UI.Hud
             }
         }
 
-        /// The break between rounds, step by step (show_break): the result band near the top, the dimmed screen with
-        /// the score plates, the next round's band.
+        /// The break between rounds, step by step (show_break): the result band near the top, the score there, the next round's
+        /// band.
         void DrawBreak(ICanvas2D ci, Vector2 vs, double u)
         {
             string step = BreakStep();
@@ -530,7 +531,8 @@ namespace WolfArena.UI.Hud
             HudDraw.Text(ci, "VICTORY!", P(vs.x * 0.5, cy), (int)(0.09 * u), new Color(1.0f, 0.8f, 0.22f, (float)a), 1, 4, "heavy",
                 new Color(0.35f, 0.18f, 0.0f, (float)(0.9 * a)));
             int mine = arena != null ? arena.ScorePlayer : 0, theirs = arena != null ? arena.ScoreBot : 0;
-            DrawSplitScore(ci, vs, u, cy + 0.27 * u, a, mine, theirs, 0, -1.0);      // (under QUICK CHAT and the marker)
+            Rect r = SplitBandRect(vs, u, cy + 0.27 * u);           // (under QUICK CHAT and the marker)
+            DrawSplitScore(ci, vs.x * 0.5, r, r.width * 0.12, u, a, mine, theirs, 0, -1.0);
         }
 
         /// VICTORY (yellow) / DEFEAT (grey) / DRAW, TIME UP (white) on a dark band at y 0.15 that fades at both ends,
@@ -556,20 +558,39 @@ namespace WolfArena.UI.Hud
                     new Color(1f, 1f, 1f, (float)(0.8 * a)), 1, 2, "bold");
         }
 
-        /// The break's score step, like the reference: the screen dimmed near black, one wide split band with both
-        /// numbers by our centre glyph, the names at its ends and the round's result over it; the number that changed
-        /// flashes with a burst of sparks at the tick (RoundRules.BREAK_TICK_AT).
+        /// How dark the hall is behind the break's score: a little, so that nobody waits before a black screen. Only while the
+        /// graphics level goes down behind it (PerfGovernor.LowersInThisBreak) nearly black: a picture or two take long then.
+        public static double BreakShade(bool levelGoesDown) => levelGoesDown ? 0.92 : 0.30;
+
+        /// The break's score step, on a plate at the top, where the result stood: the round's result and under it one wide split
+        /// band with both numbers by our centre glyph and the names at its ends; the number that changed flashes with a burst of
+        /// sparks at the tick (RoundRules.BREAK_TICK_AT). (The Godot game drew it across the middle of a nearly black screen:
+        /// Tools/ported_from/own_look.txt.)
         void DrawBreakScore(ICanvas2D ci, Vector2 vs, double u, double age, double left)
         {
-            double a = GMath.Clampf(age / 0.3, 0.0, 1.0) * GMath.Clampf(left / 0.3, 0.0, 1.0);
-            ci.DrawRect(new Rect(Vector2.zero, vs), new Color(0f, 0f, 0f, (float)(0.92 * a)));
+            double a = GMath.Clampf(age / 0.2, 0.0, 1.0) * GMath.Clampf(left / 0.2, 0.0, 1.0);
+            ci.DrawRect(new Rect(Vector2.zero, vs), new Color(0f, 0f, 0f, (float)(BreakShade(PerfGovernor.LowersInThisBreak) * a)));
             double tick = breakState.Age - RoundRules.BREAK_TICK_AT;
             int flashSide = tick < 0.0 ? 0 : breakState.Won;
-            DrawSplitScore(ci, vs, u, vs.y * 0.5, a, BreakScore(true), BreakScore(false), flashSide, tick);
+            Rect r = BreakBandRect(vs, u);
+            double cx = vs.x * 0.5, top = vs.y * 0.15 - 0.06 * u, fade = BREAK_FADE * u;
+            WordPlate(ci, cx, r.width * 0.5 - fade, top, r.yMax + 0.016 * u - top, fade, PLATE * a);
+            DrawSplitScore(ci, cx, r, fade, u, a, BreakScore(true), BreakScore(false), flashSide, tick);
             string title = breakState.Title ?? "";
-            HudDraw.Text(ci, title, P(vs.x * 0.5, vs.y * 0.5 - 0.15 * u), (int)(0.05 * u),
+            HudDraw.Text(ci, title, P(cx, vs.y * 0.15 - 0.026 * u), (int)(0.05 * u),
                 A(title.StartsWith("VICTORY", StringComparison.Ordinal) ? HudDraw.YELLOW : new Color(0.86f, 0.88f, 0.9f), a), 1, 3, "heavy");
         }
+
+        /// The break's split band: under the round's result, over QUICK CHAT and the marker. Its full part is as wide as CHAT and
+        /// MUTE on the left and the gun's panel on the right leave room for; its ends fade out over BREAK_FADE.
+        public static Rect BreakBandRect(Vector2 vs, double u)
+        {
+            double inset = Math.Max(HudLayout.Inset.x, HudLayout.Inset.y);
+            double half = GMath.Clampf(vs.x * 0.5 - inset - 0.46 * u, 0.3 * u, 0.75 * u) + BREAK_FADE * u;
+            return Rc(vs.x * 0.5 - half, vs.y * 0.15 + 0.022 * u, half * 2.0, 0.12 * u);
+        }
+
+        const double BREAK_FADE = 0.06;             // (of the screen's unit)
 
         /// The split score band centred at height `cy` (x 0.12-0.93 of the width).
         public static Rect SplitBandRect(Vector2 vs, double u, double cy)
@@ -578,13 +599,13 @@ namespace WolfArena.UI.Hud
             return Rc(vs.x * 0.12, cy - h * 0.5, vs.x * 0.81, h);
         }
 
-        /// The split score band: blue (yours) | orange (theirs), the numbers by the centre glyph, the names at the ends.
+        /// The split score band in `r`: blue (yours) | orange (theirs), the numbers by the centre glyph, the names at the ends,
+        /// which fade in over `fade`.
         /// `flashSide` 1: your number flashes and sparks (-1 theirs, 0 none), `tick` s after the change.
-        void DrawSplitScore(ICanvas2D ci, Vector2 vs, double u, double cy, double a, int mine, int theirs, int flashSide, double tick)
+        void DrawSplitScore(ICanvas2D ci, double cx, Rect r, double fade, double u, double a, int mine, int theirs, int flashSide,
+            double tick)
         {
-            Rect r = SplitBandRect(vs, u, cy);
-            double cx = vs.x * 0.5;
-            double fade = r.width * 0.12;
+            double cy = r.center.y;
             // (a tenth deeper than the sides' own colours and nearly solid: the names on them are white)
             Color blue = A(HudDraw.BLUE * 0.9f, 0.97 * a);
             Color orange = A(HudDraw.ORANGE * 0.9f, 0.97 * a);
@@ -627,7 +648,8 @@ namespace WolfArena.UI.Hud
                 string nm = HasTeam ? (mineSide ? "YOUR TEAM" : "THE OTHER TEAM")
                     : mineSide ? mineName.Of(player != null ? PlayerName() : "YOU") : theirName.Of(TheirName());
                 double nx = mineSide ? r.x + fade + 0.02 * u : r.xMax - fade - 0.02 * u;
-                HudDraw.Text(ci, nm, P(nx, cy), FitFs(ci, nm, (int)(0.028 * u), r.width * 0.22), new Color(1f, 1f, 1f, (float)(0.95 * a)),
+                double room = Math.Abs(nc.x - nx) - 0.045 * u;              // (up to the number)
+                HudDraw.Text(ci, nm, P(nx, cy), FitFs(ci, nm, (int)(0.028 * u), room), new Color(1f, 1f, 1f, (float)(0.95 * a)),
                     mineSide ? 0 : 2, 3, "bold");
             }
         }

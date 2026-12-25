@@ -53,7 +53,12 @@ namespace WolfArena.UI.Hud
 
         static readonly Look nail = new Look(Nail(0f), Nail(E)), shot = new Look(Bar(5.4f, 1.1f, 0f), Bar(5.4f, 1.1f, E)),
             dot = new Look(Round(DOT), Round(DOT + E)), drop = new Look(Drop(0f), Drop(E)), diamond = new Look(Diamond(DIAMOND), Diamond(DIAMOND + 1.4f * E)),
-            wedge = new Look(Wedge(9.3f, 2.4f, 0f), Wedge(9.3f, 2.4f, E)), bigWedge = new Look(Wedge(12.7f, 3.05f, 0f), Wedge(12.7f, 3.05f, E));
+            wedge = new Look(Wedge(9.3f, 2.4f, 0f), Wedge(9.3f, 2.4f, E)), bigWedge = new Look(Wedge(17f, 3.6f, 0f), Wedge(17f, 3.6f, E));
+        /// The mark of a scope: the crosshair's diamond, twice as large, and a round bead.
+        static readonly Look scopeHot = new Look(Diamond(9f), Diamond(9f + 1.4f * E)), scopeRest = new Look(Round(3f), Round(3f + 1.4f * E));
+        /// The middle of a red dot sight, and the bar of a blocked gun's sign, 26 by 6 of 960.
+        static readonly Look sightDot = new Look(Round(2.9f), Round(3.9f)), stop = new Look(Bar(19.5f, 2.25f, 0f), Bar(19.5f, 2.25f, 1.5f));
+        static readonly Vector2[] Up = { new Vector2(0f, -1f) };
         /// Which way from the middle each of them stands (x to the right, y down).
         static readonly Vector2[] Middle = { new Vector2(1f, 0f) }, NailWays = { new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(-1f, 0f) },
             ShotWays = Ways(8, 22.5), MarkWays = Ways(4, 45.0);
@@ -71,14 +76,31 @@ namespace WolfArena.UI.Hud
             (hot ? diamond : kind == Kind.Drop ? drop : dot).Draw(ci, c, Middle, 0.0, k, EDGE, col);
         }
 
+        /// The middle of a sniper's scope: a cream bead, or with an enemy in it (`hot`) the vermilion diamond; both have ink round
+        /// them, so that they read on a dark wall and on the sky.
+        public static void DrawSight(ICanvas2D ci, Vector2 c, double u, bool hot) =>
+            (hot ? scopeHot : scopeRest).Draw(ci, c, Middle, 0.0, u / UNIT, EDGE, hot ? HOT : REST);
+
+        /// The middle of a red dot sight: marigold on ink, or with an enemy in it (`hot`) the crosshair's vermilion diamond.
+        public static void DrawSightDot(ICanvas2D ci, Vector2 c, double k, bool hot) =>
+            (hot ? diamond : sightDot).Draw(ci, c, Middle, 0.0, k, EDGE, hot ? HOT : UiKit.GOLD);
+
+        /// Cover stops the shot here (MuzzleCover): a short nail with a vermilion bar across it.
+        public static void DrawBlocked(ICanvas2D ci, Vector2 at, double u)
+        {
+            double k = u / UNIT;
+            nail.Draw(ci, at, Up, -9.2 * k, 1.6 * k, EDGE, REST);
+            stop.Draw(ci, at, Middle, -9.75 * k, k, EDGE, UiKit.DANGER);
+        }
+
         /// The mark of a hit ("body", "head", "kill") `age` s old round a crosshair whose forms stand `r` px from the middle:
-        /// it starts a little larger (HudHits.PopFactor) and fades in the second half of its life (HudHits.Life).
+        /// it starts a little larger (HudHits.PopFactor) and fades at the end of its life (HudHits.Life, MARK_FADE).
         public static void DrawMark(ICanvas2D ci, Vector2 c, double u, string kind, double age, double r)
         {
             double life = HudHits.Life(kind);
             if (age < 0.0 || age >= life)
                 return;
-            float a = (float)GMath.Clampf((life - age) / (life * 0.5), 0.0, 1.0);
+            float a = (float)GMath.Clampf((life - age) / (life * HudHits.MARK_FADE), 0.0, 1.0);
             double k = u / UNIT;
             (kind == "body" ? wedge : bigWedge).Draw(ci, c, MarkWays, r + MARK_GAP * k, k * HudHits.PopFactor(kind, age),
                 UiColor.WithAlpha(EDGE, EDGE.a * a), UiColor.WithAlpha(HudHits.MarkerColor(kind), a));

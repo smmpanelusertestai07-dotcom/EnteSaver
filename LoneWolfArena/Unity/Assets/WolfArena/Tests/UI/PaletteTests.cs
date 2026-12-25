@@ -136,6 +136,71 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        /// <summary>A button that cannot be pressed is quiet, but what it would do can still be read: one plate and one word for every
+        /// kind (they were each kind's own colour at 45 %, 1.3 on teal), on a page and over a bright picture.</summary>
+        [TestCase("primary")]
+        [TestCase("light")]
+        [TestCase("dark")]
+        [TestCase("ghost")]
+        [TestCase("danger")]
+        public void AButtonThatCannotBePressedStillReads(string style)
+        {
+            using var fonts = new UiFonts();
+            Services.Reset();
+            Services.Register<IUiFonts>(fonts);
+            try
+            {
+                var b = UiKit.Button("PLAY", 22, style);
+                var box = (StyleBoxFlat)b.GetThemeStyleboxOverride("disabled");
+                foreach (var under in new[] { Palette.PageTop, Palette.PageBottom, Color.white })
+                {
+                    Reads(style + " word", b.GetThemeColor("font_disabled_color"), "its plate", Over(box.BgColor, under));
+                    Reads(style + " picture", b.GetThemeColor("icon_disabled_color"), "its plate", Over(box.BgColor, under));
+                }
+                Assert.That(Hex(box.BgColor), Is.EqualTo("2B3A3F"));
+                Assert.That((box.BorderWidthBottom, box.BorderWidthTop, box.BorderWidthLeft), Is.EqualTo((1, 1, 1)), "a thin edge all round, no foot: it does not stand up");
+            }
+            finally
+            {
+                Services.Reset();
+            }
+        }
+
+        [Test]
+        public void AnOpenTabIsTealAndAClosedOneQuiet()
+        {
+            using var fonts = new UiFonts();
+            Services.Reset();
+            Services.Register<IUiFonts>(fonts);
+            try
+            {
+                UiButton open = UiKit.SideTab("SOUND", true), closed = UiKit.SideTab("SOUND", false);
+                var plate = (StyleBoxFlat)open.GetThemeStyleboxOverride("normal");
+                Assert.That(Hex(plate.BgColor), Is.EqualTo("0FA69B"));
+                Assert.That((Hex(plate.BorderColor), plate.BorderWidthBottom), Is.EqualTo(("0A6F68", 3)), "on its darker foot");
+                foreach (string state in new[] { "", "_hover", "_pressed" })
+                {
+                    string box = state == "" ? "normal" : state.Substring(1);
+                    foreach (var page in new[] { Palette.PageTop, Palette.PageBottom })
+                    {
+                        Reads("the open tab's word", open.GetThemeColor("font" + state + "_color"), box, Over(((StyleBoxFlat)open.GetThemeStyleboxOverride(box)).BgColor, page));
+                        Reads("a closed tab's word", closed.GetThemeColor("font" + state + "_color"), box, Over(((StyleBoxFlat)closed.GetThemeStyleboxOverride(box)).BgColor, page));
+                    }
+                }
+                foreach (var tab in new[] { open, closed })
+                    Assert.That(((StyleBoxFlat)tab.GetThemeStyleboxOverride("pressed")).BgColor,
+                        Is.Not.EqualTo(((StyleBoxFlat)tab.GetThemeStyleboxOverride("normal")).BgColor), "a finger on it is seen");
+                Color ground = Palette.PageTop;
+                Assert.That(Contrast(plate.BgColor, Over(((StyleBoxFlat)closed.GetThemeStyleboxOverride("normal")).BgColor, ground)), Is.GreaterThan(4.0),
+                    "one look tells which is open");
+                Assert.That(((StyleBoxFlat)closed.GetThemeStyleboxOverride("normal")).BorderWidthBottom, Is.EqualTo(0), "a closed one has no edge");
+            }
+            finally
+            {
+                Services.Reset();
+            }
+        }
+
         [Test]
         public void ABadgesWordsRead()
         {

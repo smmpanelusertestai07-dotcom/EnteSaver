@@ -49,9 +49,11 @@ namespace WolfArena.UI.Hud
         public const int DAMAGE_STYLE = DMG_FLOAT;
         public const bool HIT_RING = false;
 
-        /// The marker's life: a hit (and a headshot), a kill.
+        /// The marker's life: a hit, a headshot, a kill; the first marker's hit and headshot. A mark is whole until the last
+        /// MARK_FADE of its life.
+        public const double BODY_T = 0.28, HEAD_T = 0.34, KILL_T = 0.5;
         public const double MARK_T = 0.24;
-        public const double KILL_T = 0.5;
+        public const double MARK_FADE = 0.35;
         /// The pop: the ticks start this much larger and settle in POP_T s.
         public const double POP_T = 0.09;
         /// Tick length as a share of HudLayout.unit.
@@ -89,7 +91,7 @@ namespace WolfArena.UI.Hud
         public static Color NumberColor(bool head) => head ? HudDraw.DMG_HEAD : DAMAGE_COLORS[DAMAGE_COLOR];
 
         /// How long a marker of this kind stays.
-        public static double Life(string kind) => kind == "kill" ? KILL_T : MARK_T;
+        public static double Life(string kind) => kind == "kill" ? KILL_T : Feel.OldCross ? MARK_T : kind == "head" ? HEAD_T : BODY_T;
 
         /// The pop factor `age` s after the hit (POP[kind] down to 1 in POP_T, eased).
         public static double PopFactor(string kind, double age)

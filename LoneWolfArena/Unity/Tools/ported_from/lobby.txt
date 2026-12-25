@@ -61,7 +61,7 @@ scripts/lobby.gd c8cd64b 85611a0   unity/sp-lineup F05, the stage's looks: _buil
   not when another page takes its place and not when a match is loaded. LobbyStage.Wardrobe.cs (ComeHome), LobbyDialogs.cs
   (PagesFade, Goes, FadeGround). Tests: AfterAPageTheLobbyComesBackSoftly, APageThePlayerClosesFades_OneThatIsReplacedDoesNot
   Two empty places stand behind a player who is alone (24 Dec; Unity's own): pale round plates left and right of him, each with a
-  small teal plus; a tap does what ADD does. None with a friend in the line-up, none in WARDROBE. LobbyStage.Places.cs,
+  small cream plus; a tap does what ADD does. None with a friend in the line-up, none in WARDROBE. LobbyStage.Places.cs,
   Lobby.Lineup.cs (IPlacesStage, EmptyPlaces). Test: AloneTwoEmptyPlacesStandBehindHim_ATapOnOneIsAdd
   The chat line (24 Dec; not as Godot's "[FRIEND] NAME: text", "[TEAM] ...", "[FRIENDS] TAP TO CHAT WITH A FRIEND"): a small word in
   teal (ROOM in marigold) says whose chat it is, FRIENDS, TEAM, ROOM or the friend's name, then the line, "YOU: ..." for this

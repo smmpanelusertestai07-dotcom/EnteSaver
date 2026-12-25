@@ -82,6 +82,7 @@
 using System;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Net.Protocol.Match
@@ -154,15 +155,15 @@ namespace WolfArena.Net.Protocol.Match
         // YOUR STATE's "long ago" (65535 ms) in ticks, as predict.test.mjs counts it: round(65535 x 60 / 1000)
         const int SinceLongAgo = 3932;
 
-        readonly MotionWorld world;
-        readonly bool cargo;        // the world is MapWorld's (its spawn barriers stand until the fight)
+        MotionWorld world;
+        readonly bool ofAMap;       // the world is MapWorld's: the map WELCOME names (its spawn barriers stand until the fight)
         bool barriersOn;
-        bool onMap = true;          // the room plays the map the world is (WELCOME's map: CARGO CAGE's for MapWorld's)
+        bool onMap = true;          // the room plays the map the world is
 
         // the shield walls standing: each one's boxes in the world, by its id (-1: none)
         readonly int[] wallBoxes = new int[256 * ShieldWallBoxes.SHAPES];
 
-        readonly MatchBodies bodies;    // the room's body rules around the step (THE BODY RULES)
+        MatchBodies bodies;             // the room's body rules around the step (THE BODY RULES)
 
         // the ticks sent, at seq % Kept, and what the step made of each
         readonly MatchInputTick[] tickAt = new MatchInputTick[Kept];
@@ -229,13 +230,13 @@ namespace WolfArena.Net.Protocol.Match
         double recoilPitch, recoilYaw, recoilPitchBefore, recoilYawBefore;
         int burst;
 
-        /// A prediction on `world`: the match's map (OnMap: `cargoCage`, MapWorld.Build's, whose spawn barriers stand
-        /// until the fight), or a world of a test's own (no barriers).
-        public MatchPrediction(MotionWorld world, bool cargoCage = false)
+        /// A prediction on `world`: a map of the game (OnMap: `ofAMap`, MapWorld.Build's, whose spawn barriers stand until
+        /// the fight; it becomes the map the room's WELCOME names), or a world of a test's own (no barriers).
+        public MatchPrediction(MotionWorld world, bool ofAMap = false)
         {
             this.world = world ?? throw new ArgumentNullException(nameof(world));
-            cargo = cargoCage;
-            barriersOn = cargo && MapWorld.BarriersOn(world);
+            this.ofAMap = ofAMap;
+            barriersOn = ofAMap && MapWorld.BarriersOn(world);
             bodies = new MatchBodies(world);
             for (int i = 0; i < numbers.Length; i++) numbers[i] = MatchGunNumbers.Of(Weapons.Def(MatchProtocol.WeaponIds[i]));
             BodyRulesOff(ref m);
@@ -249,7 +250,8 @@ namespace WolfArena.Net.Protocol.Match
         /// A room of other numbers: weapon `index` steps by `n` from now on.
         public void SetNumbers(int index, in MatchGunNumbers n) => numbers[index] = n;
 
-        /// A prediction on CARGO CAGE (WELCOME's map 1, the only one: MapWorld.Build, the boxes the room steps against).
+        /// A prediction on the room's map (MapWorld.Build, the boxes the room steps against): the first arena until a WELCOME
+        /// names another (OnWelcome).
         public static MatchPrediction OnMap() => new MatchPrediction(MapWorld.Build(), true);
 
         /// THE BODY RULES run around the step, as in the room. Off (tests): the capsule's step alone (motion.js), the lying body
@@ -345,15 +347,15 @@ namespace WolfArena.Net.Protocol.Match
         }
 
         /// A WELCOME (a socket's first message): the room's speed and jump rules (rules.js: speed / 100, sqrt(jump /
-        /// 100)), its health and its map (MapWorld's world predicts CARGO CAGE only: on another map the fighter is where
-        /// YOUR STATE says); the ticks of a socket before are forgotten (stepped already, or given again from the
+        /// 100)), its health and its map (OnMap's world becomes that map's; on a map this game has not got the fighter is
+        /// where YOUR STATE says); the ticks of a socket before are forgotten (stepped already, or given again from the
         /// WELCOME's next_seq).
         public void OnWelcome(in MatchWelcome w)
         {
             ruleSpeed = w.Speed / 100.0;
             ruleJump = Math.Sqrt(w.Jump / 100.0);
             hpMax = w.Hp;
-            onMap = !cargo || w.Map == MatchProtocol.MapCargoCage;
+            onMap = !ofAMap || PlayOn(w.Map);
             bodies.Salt = w.You * 1999 + 7;     // bodies.js initBody
             Forget();
         }
@@ -364,6 +366,25 @@ namespace WolfArena.Net.Protocol.Match
 
         /// The room plays the map this prediction's world is (WELCOME's map).
         public bool OnTheMap => onMap;
+
+        /// The map this prediction's world is (Maps' number; 0: a world of a test's own).
+        public int Map => world.Map;
+
+        // The room plays map `id`: the world is its boxes from now on (its barriers down and no shield wall standing: the
+        // room's ROUND and WALLs come after its WELCOME). False, and nothing changed: this game has not got that map.
+        bool PlayOn(int id)
+        {
+            if (world.Map == id)
+                return true;
+            MapData map = Maps.Of(id);
+            if (map == null)
+                return false;
+            world = MapWorld.Build(map);
+            barriersOn = false;
+            bodies = new MatchBodies(world);
+            Array.Fill(wallBoxes, -1);
+            return true;
+        }
 
         /// A shield wall stands at (x, y, z), facing along `yaw` (the room's WALL): the next steps meet it.
         public void WallUp(byte id, double x, double y, double z, double yaw)
@@ -981,7 +1002,7 @@ namespace WolfArena.Net.Protocol.Match
 
         void SetBarriers(bool on)
         {
-            if (!cargo || on == barriersOn) return;
+            if (!ofAMap || on == barriersOn) return;
             MapWorld.SetBarriers(world, on);
             barriersOn = on;
             bodies.MapChanged();

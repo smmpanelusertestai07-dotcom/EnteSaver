@@ -83,6 +83,9 @@ describe('a change', () => {
       ['buy_day_max_inr', 500, 500],
       ['notes', true, true],
       ['support', true, true],
+      ['cups', true, true],
+      ['cups_paid', true, true],
+      ['cup_house', 0, 0],
       ['net_stats', true, true],
       ['paid_rtt_cap_ms', 150, 150],
       ['match_host', 'node', 'node'],
@@ -246,6 +249,24 @@ test('SUPPORT is off by default and turns on only once migration 0022 is applied
   env.DB.db.exec('ALTER TABLE not_yet RENAME TO support_days');
   assert.deepEqual((await set(b, 'support', true)).body, { ok: true, again: false, value: true });
   assert.equal((await settings(env, Date.now())).support, true);
+});
+
+test('CUPS is off by default and turns on only once migration 0026 is applied', async () => {
+  clock.set(T0);
+  const env = adminEnv({ TEST_MODE: 'false' }, {});
+  const b = await loggedIn(env);
+  assert.deepEqual([defaults(env).cups, defaults(env).cups_paid, defaults(env).cup_house], [false, false, 10]);
+  assert.equal((await status(env)).cups, false, 'shown in /v1/status');
+  env.DB.db.exec('ALTER TABLE cup_book RENAME TO not_yet');
+  const r = await set(b, 'cups', true);
+  assert.deepEqual([r.status, r.body.err], [409, 'cups_table']);
+  assert.match(r.body.msg, /migration 0026/);
+  assert.equal(q1(env, "SELECT k FROM config WHERE k = 'cups'"), null, 'nothing stored');
+  assert.deepEqual((await set(b, 'cups', false)).body, { ok: true, again: false, value: false }, 'off is always taken');
+  env.DB.db.exec('ALTER TABLE not_yet RENAME TO cup_book');
+  assert.deepEqual((await set(b, 'cups', true)).body, { ok: true, again: false, value: true });
+  assert.equal((await settings(env, Date.now())).cups, true);
+  assert.equal((await set(b, 'cup_house', 31)).status, 400, 'never more than 30');
 });
 
 describe('wa-api obeys', () => {

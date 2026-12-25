@@ -1,6 +1,7 @@
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Game;
 using WolfArena.Game.World;
 using WolfArena.Save;
@@ -43,7 +44,9 @@ namespace WolfArena.App
                 camera = new GameObject("Main Camera", typeof(Camera)) { tag = "MainCamera" }.GetComponent<Camera>();
             camera.clearFlags = CameraClearFlags.Skybox;       // map_builder.gd _build_environment: the map's sky
             Hud = ArenaEntry.NewHud?.Invoke(transform);
-            Arena = Arena.CreateTeam(transform, new MapBuilder(), camera, MatchToPlay(), Hud);
+            GDict match = MatchToPlay();
+            int map = GameMaps.ToPlay(Services.TryGet(out GameState game) ? game : null, match);
+            Arena = Arena.CreateTeam(transform, GameMaps.Create(map), camera, match, Hud);
             Screens = new MatchScreens(this);
             Arena.Screens = Screens;
             FirstMoment.InMatch(this, Hud, () => Screens.ResultsView);

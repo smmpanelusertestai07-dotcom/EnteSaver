@@ -31,7 +31,7 @@ namespace WolfArena.UI.Tests
 
         static Pair[] Make()
         {
-            // the lighter and darker shades the kit makes (UiKit.Button, StyleSideTab, DrawHero ...)
+            // the lighter and darker shades the kit makes (UiKit.Button, DrawHero ...)
             float[] lighter = { 0.08f, 0.1f, 0.12f, 0.15f, 0.2f, 0.25f, 0.3f }, darker = { 0.06f, 0.08f, 0.1f, 0.12f, 0.16f, 0.2f, 0.25f, 0.3f, 0.35f, 0.4f };
             var t = new List<Pair>();
             // the kit's dark button first: the panels' colour at its own alpha
@@ -112,7 +112,7 @@ namespace WolfArena.UI.Tests
         /// A golden document as the game's own look has it: every colour in it (a list of four numbers) as Of says, or as `more`
         /// says for the colours only one page has; every StyleBox's cut corners as the house cut (UiKit.Cut: one corner or the two
         /// opposite ones that were cut by default are the upper left one now); a row of choices as one plate; a big button's caption
-        /// in the middle of its plate; a side tab as a dark plate; a slider's number in the light tone; a marked word in our accent;
+        /// in the middle of its plate; a side tab and a disabled button in our look; a slider's number in the light tone; a marked word in our accent;
         /// the few sentences that say something else here (Said).
         /// Changes and returns `golden` (each test class loads its own copy).
         /// </summary>
@@ -127,6 +127,8 @@ namespace WolfArena.UI.Tests
         public static readonly Dictionary<string, (Color his, Color ours)> Hud = new Dictionary<string, (Color, Color)>(StringComparer.Ordinal)
         {
             { "FIRE_BG", (new Color(0.09f, 0.071f, 0.051f, 0.92f), UiColor.WithAlpha(Palette.PageBottom, 0.92f)) },
+            // a round button's disc: the same grey, denser
+            { "BTN_BG", (new Color(0.075f, 0.08f, 0.09f, 0.44f), new Color(0.075f, 0.08f, 0.09f, 0.68f)) },
             // what is on, chosen or worth a look
             { "ON_INK", (new Color(0.996f, 0.886f, 0.475f), Palette.AccentLine) },
             { "GOLD", (new Color(1f, 0.8f, 0.26f), Palette.AccentLine) },
@@ -137,7 +139,7 @@ namespace WolfArena.UI.Tests
             { "FEED_HEAD", (new Color(1f, 0.6f, 0.18f), Palette.Bad) },
             // plain words, numbers and the health line
             { "DMG_BODY", (new Color(0.93f, 0.86f, 0.36f), Palette.Text) },
-            { "FEED_ELIM", (new Color(0.85f, 0.78f, 0.32f), Palette.TextDim) },
+            { "FEED_ELIM", (new Color(0.85f, 0.78f, 0.32f), Palette.Gold) },
             { "HP_WHITE", (new Color(0.933f, 0.886f, 0.851f), new Color(0.949f, 0.965f, 0.961f)) },
             // the grounds over the match
             { "PANEL_BG", (new Color(0.035f, 0.04f, 0.05f, 0.9f), UiColor.WithAlpha(Palette.PageBottom, 0.92f)) },
@@ -154,6 +156,28 @@ namespace WolfArena.UI.Tests
         {
             WalkHud(golden);
             return golden;
+        }
+
+        /// <summary>The round buttons of a golden picture (drawn with HudDraw.Button's own fill at full opacity) on today's darker
+        /// disc: both layers of the first game's BTN_BG (HudDraw.TwoToneAlphas) become those of ours. Changes `golden`.</summary>
+        public static void Discs(object golden)
+        {
+            if (golden is Dictionary<string, object> d)
+                foreach (var v in d.Values) Discs(v);
+            else if (golden is List<object> l)
+            {
+                (Color his, Color ours) = Hud["BTN_BG"];
+                if (l.Count == 4 && l[0] is double r && l[1] is double g && l[2] is double b && l[3] is double a)
+                {
+                    if (Mathf.Abs((float)r - his.r) > EPS || Mathf.Abs((float)g - his.g) > EPS || Mathf.Abs((float)b - his.b) > EPS)
+                        return;
+                    Vector2 was = HudDraw.TwoToneAlphas(his.a), now = HudDraw.TwoToneAlphas(ours.a);
+                    if (Mathf.Abs((float)a - was.x) < 0.002f) Set(l, UiColor.WithAlpha(ours, now.x));
+                    else if (Mathf.Abs((float)a - was.y) < 0.002f) Set(l, UiColor.WithAlpha(ours, now.y));
+                }
+                else
+                    foreach (var v in l) Discs(v);
+            }
         }
 
         static void WalkHud(object o)
@@ -185,10 +209,12 @@ namespace WolfArena.UI.Tests
             {
                 if (d.TryGetValue("class", out var cls) && cls as string == "StyleBoxFlat") Cut(d);
                 CloseTile(d);
+                Disabled(d);
                 List<object> kids = d.TryGetValue("children", out var ch) ? ch as List<object> : null;
                 if (kids != null && kids.Count > 0)
                 {
                     Caption(d, kids[0] as Dictionary<string, object>);
+                    if (kids.Count == 2 && ClassOf(kids[1]) == "TextureRect") Wider(kids[0] as Dictionary<string, object>, kids[1] as Dictionary<string, object>);
                     if (kids.Count > 1 && CornersOf(kids[0]) == "tl" && CornersOf(kids[kids.Count - 1]) == "br") Straight(kids[kids.Count - 1]);
                 }
                 foreach (string key in new List<string>(d.Keys))
@@ -235,6 +261,8 @@ namespace WolfArena.UI.Tests
         {
             ["Tap it, then FIRE: frozen-foam cover that soaks 600 damage for 45 seconds."] =
                 "One tap puts a wall of sand bags in front of you: it takes 600 damage and stands for 45 seconds.",
+            ["Hold the big button to shoot; keep holding and drag to aim while firing."] =
+                "Red crosshair: press FIRE. Flick up while firing for one headshot.",
 
             // the closing zone is a flood here (Tools/ported_from/flood_ring.txt)
             ["THE CLOSING ZONE"] = "THE FLOOD",
@@ -263,18 +291,63 @@ namespace WolfArena.UI.Tests
         static string Marked(string text) =>
             Words(text).Replace("[color=#f9bf06]", "[color=#" + ColorUtility.ToHtmlStringRGB(Palette.Accent).ToLowerInvariant() + "]", StringComparison.Ordinal);
 
-        /// <summary>A tab at a page's side (a Button with the meta "on"): the chosen one is a card with cream words (its teal bar is
-        /// drawn: UiKit.DrawTabSelected), the others are dark with quieter words (UiKit.StyleSideTab).</summary>
+        /// <summary>A tab at a page's side (a Button with the meta "on"): the open one is a teal plate on its darker foot with a word in
+        /// ink, the others are quieter boxes without an edge (UiKit.StyleSideTab); each has its own box under the finger.</summary>
         static void SideTab(Dictionary<string, object> d)
         {
             if (!d.TryGetValue("meta", out var m) || !(m is Dictionary<string, object> meta) || !meta.TryGetValue("on", out var on)) return;
-            bool chosen = (bool)on;
+            bool open = (bool)on;
             foreach (string state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
-                Put(d, "props/theme_override_colors:" + state, chosen ? Palette.Text : Palette.TextDim);
-            Put(d, "props/theme_override_styles:hover/bg_color", chosen ? UiColor.Lightened(Palette.Card, 0.08f) : UiColor.WithAlpha(Palette.Card, 0.7f));
-            if (chosen)
-                foreach (string state in new[] { "normal", "pressed", "hover_pressed", "disabled" })
-                    Put(d, "props/theme_override_styles:" + state + "/bg_color", Palette.Card);
+                Put(d, "props/theme_override_colors:" + state, open ? Palette.Ink : UiColor.WithAlpha(Palette.Text, UiKit.TAB_WORD));
+            var props = (Dictionary<string, object>)d["props"];
+            void Box(string state, Color bg)
+            {
+                var box = (Dictionary<string, object>)props["theme_override_styles/" + state];
+                Put(box, "bg_color", bg);
+                foreach (string side in new[] { "left", "top", "right", "bottom" }) box.Remove("border_width_" + side);
+                box.Remove("border_color");
+                if (!open) return;
+                box["border_width_bottom"] = 3.0;
+                box["border_color"] = Four(Palette.AccentEdge);
+            }
+            foreach (string state in new[] { "normal", "disabled" }) Box(state, open ? Palette.Accent : UiColor.WithAlpha(Palette.TabDark, UiKit.TAB_OFF));
+            foreach (string state in new[] { "pressed", "hover_pressed" })
+                Box(state, open ? UiColor.Darkened(Palette.Accent, UiKit.TEAL_PRESSED) : UiColor.WithAlpha(Palette.Card, UiKit.TAB_HELD));
+            Box("hover", open ? UiColor.Lightened(Palette.Accent, 0.08f) : UiColor.WithAlpha(Palette.Card, 0.7f));
+        }
+
+        /// <summary>One of the kit's buttons (its word at 45 % while it is disabled): ours has one quiet plate with a thin edge and one
+        /// quiet word for every kind (UiKit.Button).</summary>
+        static void Disabled(Dictionary<string, object> d)
+        {
+            const string WORD = "theme_override_colors/font_disabled_color", BOX = "theme_override_styles/disabled";
+            if (!d.TryGetValue(WORD, out var w) || !(w is List<object> word) || Mathf.Abs((float)(double)word[3] - 0.45f) > 1e-4f) return;
+            if (!d.TryGetValue(BOX, out var b) || !(b is Dictionary<string, object> box) || box["class"] as string != "StyleBoxFlat") return;
+            Set(word, Palette.TextDim);
+            d["theme_override_colors/icon_disabled_color"] = Four(Palette.TextDim);
+            box["bg_color"] = Four(Palette.Off);
+            foreach (string side in new[] { "left", "top", "right", "bottom" }) box["border_width_" + side] = 1.0;
+            box["border_color"] = Four(UiColor.WithAlpha(Palette.Text, UiKit.OFF_EDGE));
+        }
+
+        /// <summary>A button whose glyph and caption stand in its middle as one: our caps keep more room between their letters
+        /// (UiFonts.CAPS_SPACING, his 0.5 / 64 em), so both start half of that further left (to a quarter of a pixel).</summary>
+        static void Wider(Dictionary<string, object> caption, Dictionary<string, object> glyph)
+        {
+            var props = caption?["props"] as Dictionary<string, object>;
+            if (props == null || !props.TryGetValue("theme_override_fonts/font", out var f) || (f as Dictionary<string, object>)?["kind"] as string != "heavy") return;
+            double more = ((string)props["text"]).Length * (UiFonts.CAPS_SPACING - 0.5 * 100.0 / 64.0) / 100.0 * System.Convert.ToDouble(props["theme_override_font_sizes/font_size"]);
+            double left = System.Math.Round(more * 0.5 * 4.0) / 4.0;
+            props["offset_left"] = System.Convert.ToDouble(props["offset_left"]) - left;
+            var at = (Dictionary<string, object>)glyph["props"];
+            foreach (string side in new[] { "offset_left", "offset_right" }) at[side] = System.Convert.ToDouble(at[side]) - left;
+        }
+
+        static List<object> Four(Color c)
+        {
+            var l = new List<object> { 0.0, 0.0, 0.0, 0.0 };
+            Set(l, c);
+            return l;
         }
 
         /// <summary>The first game's big button kept room for arrows at the right of its caption; ours has water at its foot: the

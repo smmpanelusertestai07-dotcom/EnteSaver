@@ -1,5 +1,5 @@
-// WARDROBE's closer view, this game's own: a tap on the hero brings the camera to his head and chest, another one or another
-// list takes it back; a drag still turns him and is no tap.
+// WARDROBE's closer view, this game's own: a tap on the hero brings the camera to his head and chest, another one, another outfit
+// or another list takes it back; a drag still turns him and is no tap.
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -80,16 +80,21 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void AnotherListOrTheLobbyEndsTheCloserView()
+        public void AnotherOutfitAListOrTheLobbyEndsTheCloserView()
         {
             var (view, w) = Open();
             var drag = new HeroDrag();
             Tap(drag, view, At(0.8f, 0.4f));
             stage.Calls.Clear();
-            Item(w, "Bundle_blaze").EmitPressed();
+            Item(w, "Bundle_default").EmitPressed();
             w.ShowKind("outfit");
-            Assert.That(w.Closer, Is.True, "another outfit is looked at from as near");
+            Assert.That(w.Closer, Is.True, "the one he wears: as near as before");
             Assert.That(Ways(), Is.Empty);
+            Item(w, "Bundle_blaze").EmitPressed();
+            Assert.That(w.Closer, Is.False, "another outfit is seen from head to foot");
+            Assert.That(Ways(), Is.EqualTo(new[] { "camera:whole" }));
+            w.LookFrom(true);
+            stage.Calls.Clear();
             w.ShowKind("lobby");
             Assert.That(w.Closer, Is.False, "a pose is the whole of him");
             Assert.That(Ways(), Is.EqualTo(new[] { "camera:whole" }));

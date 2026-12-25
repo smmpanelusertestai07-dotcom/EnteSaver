@@ -19,6 +19,7 @@ using UnityEngine.TestTools.Constraints;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
 using WolfArena.Net.Protocol.Match;
@@ -137,10 +138,12 @@ namespace WolfArena.UI.Tests
         static void Keys(GDict ask, params string[] keys)
         {
             SortedSet<string> have = KeysOf(ask);
-            if (have.Contains("q"))                     // [sp-e2e] an ask as sent says this port's app too (MatchSearch.APP_KEY)
-            {
+            if (have.Contains("q"))                     // [sp-e2e] an ask as sent says this port's app too (MatchSearch.APP_KEY),
+            {                                           // and which maps this game has (MAPS_KEY)
                 Assert.That(ask.Get(MatchSearch.APP_KEY), Is.EqualTo(MatchSearch.APP), "TICKETS: this port's app");
                 have.Remove(MatchSearch.APP_KEY);
+                Assert.That(ask.Get(MatchSearch.MAPS_KEY), Is.EqualTo(Maps.Ids), "TICKETS: the maps");
+                have.Remove(MatchSearch.MAPS_KEY);
             }
             Assert.That(have, Is.EquivalentTo(keys), "TICKETS: the body's fields");
         }

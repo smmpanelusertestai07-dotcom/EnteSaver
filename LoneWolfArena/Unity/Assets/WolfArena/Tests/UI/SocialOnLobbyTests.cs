@@ -86,7 +86,7 @@ namespace WolfArena.UI.Tests
 
             social.Process(0.016);
             Assert.That(social.Voice, Is.Not.Null);
-            Assert.That(UiLayout.IsVisible(social.Voice), Is.True, "the voice pill shows under the hero");
+            Assert.That(UiLayout.IsVisible(social.Voice), Is.False, "alone: nobody to talk to, no voice pill");
 
             SocialOnLobby.Leave(social);
             Assert.That(SocialHooks.Current, Is.Null, "the screens go with the lobby");

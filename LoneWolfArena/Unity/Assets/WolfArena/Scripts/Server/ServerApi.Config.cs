@@ -125,6 +125,8 @@ namespace WolfArena.Server
                 output["withdraw_min_bought"] = bought;      // (WithdrawMinBought: not known without it)
             if (c.Get("adult_only") is bool only && only)
                 output["adult_only"] = true;                 // (AdultOnly: false without it)
+            if (c.Get("cups") is bool cups && cups)
+                output["cups"] = true;                       // (CupsOn: false without it)
             return output;
         }
 

@@ -4,19 +4,21 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
     /// <summary>
     /// SELECT MODE's page in the game's own arrangement (Tools/ported_from/look.txt; the rules are lobby_dialogs.gd's:
     /// LobbyDialogs, LobbyRules). At the left a list of big words (ModeList): the modes first (Mode_&lt;m&gt; in MODE_ORDER, a
-    /// small line under each says who plays there; the chosen one a card with the teal bar), under a wave line the other ways to
-    /// play (ModeWays: CUSTOM ROOM with its count of open rooms, TRAINING, HOW TO PLAY). At the right ONE large picture of the
+    /// small line under each says who plays there, its own picture stands at its right end; the chosen one a card with the teal
+    /// bar), under a wave line the other ways to play (ModeWays: MONSOON BAY's walk, CUSTOM ROOM with its count of open rooms,
+    /// TRAINING, HOW TO PLAY). At the right ONE large picture of the
     /// chosen mode (ModePicture: the arena's name, the sides and the rounds, the "?" of its picture help Help_&lt;m&gt;), under it
     /// the team (TypeTiles), for TRAINING GROUND the bot's level (LevelTiles), and PLAY (ModePlay), the lobby's own PLAY with its
     /// rules. FREE and PAID have their place beside the team where the levels are not (EntryTiles, LobbyRules.ENTRY_SHOWN).
     /// </summary>
-    public sealed class ModePage : UiBox
+    public sealed partial class ModePage : UiBox
     {
         /// <summary>The list's share of the page's width.</summary>
         public const float LIST_W = 0.27f;
@@ -33,6 +35,16 @@ namespace WolfArena.UI
 
         /// <summary>The cut of the picture's upper left corner.</summary>
         const float PICTURE_CUT = 22f;
+
+        /// <summary>A mode's picture in its row: the share of the row's width it takes at the right, how far it comes out of the
+        /// row's colour, how much of that colour stays on it, and its strength in a row that is not the chosen one.</summary>
+        public const float ROW_ART = 0.45f, ROW_FALL = 67f, ROW_VEIL = 0.1f, ROW_QUIET = 0.55f;
+
+        /// <summary>The picture of each mode's row (the small copies, sharp at a row's height) and the part of it: one of our people
+        /// from the knees up; TRAINING GROUND's with her target.</summary>
+        public static (string path, Rect part) RowArtOf(string m) => string.Equals(m, "training", StringComparison.Ordinal)
+            ? (UiKit.LOOK_DIR + "practice_small.jpg", new Rect(61f, 0f, 396f, 210f))
+            : ("mode_lonewolf.jpg", new Rect(272f, 25f, 360f, 190f));
 
         readonly Lobby lobby;
         readonly LobbyDialogs dialogs;
@@ -139,6 +151,8 @@ namespace WolfArena.UI
             list.AddChild(line);
             var ways = new UiBox(true) { name = "ModeWays" };
             ways.Separation = 6;
+            if (CupsHooks.Shown())                  // (not in Godot: only while the game's server has the cups on, design/CUPS.txt)
+                ways.AddChild(dialogs.ModeWay("cups", CupsRules.TITLE, "v_trophy"));
             foreach (var w in LobbyRules.MODE_WAYS)
                 ways.AddChild(dialogs.ModeWay(w.kind, w.text, w.icon));
             list.AddChild(ways);
@@ -150,10 +164,10 @@ namespace WolfArena.UI
         UiButton ModeRow(string m)
         {
             var game = Game;
-            var b = lobby.DrawnButton("Mode_" + m, (ci, c) => DrawRow(ci, c, string.Equals(Mode(), m, StringComparison.Ordinal)));
+            var b = lobby.DrawnButton("Mode_" + m, (ci, c) => DrawRow(ci, m, string.Equals(Mode(), m, StringComparison.Ordinal), c.IsPressed() || c.IsHovered()));
             b.CustomMinimumSize = new Vector2(0f, MODE_H);
             UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_EXPAND_FILL);
-            var title = UiKit.Ellipsis(UiKit.Label(game != null ? game.ModeName(m) : GameState.MODE_NAMES[m], 38, UiKit.TEXT, "heavy"));
+            var title = UiKit.Ellipsis(UiKit.Label(game != null ? game.ModeName(m) : GameState.MODE_NAMES[m], 36, UiKit.TEXT, "heavy"));
             title.name = "ModeTitle";
             InRow(title, 14f, 44f);
             b.Add(title);
@@ -184,21 +198,33 @@ namespace WolfArena.UI
         static readonly Vector2[] plate = new Vector2[5], line = new Vector2[6], corner = new Vector2[3], veil = new Vector2[4];
         static readonly Color[] veilCols = new Color[4];
 
-        /// <summary>A row's plate, as the kit's side tabs: the chosen mode a card with the teal bar, another one darker with a
-        /// light lower edge (a card's colour under the finger).</summary>
-        static void DrawRow(ICanvas2D ci, UiButton b, bool chosen)
+        /// <summary>A mode's row, as the kit's side tabs: the chosen one a card with the teal bar, another one darker with a light
+        /// lower edge (a card's colour under the finger, `hot`); at its right end the mode's own picture, which comes out of the
+        /// row's colour: strong in the chosen row, quieter in another.</summary>
+        public static void DrawRow(ICanvas2D ci, string m, bool chosen, bool hot)
         {
             var s = ci.Size;
-            bool hot = b.IsPressed() || b.IsHovered();
+            Color on = chosen ? hot ? UiColor.Lightened(UiKit.CARD, 0.08f) : UiKit.CARD : hot ? UiColor.WithAlpha(UiKit.CARD, 0.7f) : UiKit.TAB_DARK;
             UiKit.HeroPoints(new Rect(Vector2.zero, s), 10f, plate);
-            if (chosen)
+            ci.DrawColoredPolygon(plate, on);
+            var art = RowArtOf(m);
+            float x = Mathf.Round(s.x * (1f - ROW_ART)), fall = Mathf.Min(ROW_FALL, s.x - x);
+            if (Lobby.DrawArt(ci, art.path, art.part, new Rect(x, 0f, s.x - x, s.y), new Color(1f, 1f, 1f, chosen ? 1f : ROW_QUIET)))
             {
-                ci.DrawColoredPolygon(plate, hot ? UiColor.Lightened(UiKit.CARD, 0.08f) : UiKit.CARD);
-                UiKit.DrawTabSelected(ci, s);
-                return;
+                Color solid = UiColor.WithAlpha(UiColor.Lerp(UiKit.PAGE_BOTTOM, UiColor.WithAlpha(on, 1f), on.a), 1f);     // (as it looks on the page)
+                veil[0] = new Vector2(x, 0f);
+                veil[1] = new Vector2(x + fall, 0f);
+                veil[2] = new Vector2(x + fall, s.y);
+                veil[3] = new Vector2(x, s.y);
+                veilCols[0] = veilCols[3] = solid;
+                veilCols[1] = veilCols[2] = UiColor.WithAlpha(solid, ROW_VEIL);
+                ci.DrawPolygon(veil, veilCols);
+                ci.DrawRect(new Rect(x + fall, 0f, s.x - x - fall, s.y), veilCols[1]);
             }
-            ci.DrawColoredPolygon(plate, hot ? UiColor.WithAlpha(UiKit.CARD, 0.7f) : UiKit.TAB_DARK);
-            ci.DrawRect(new Rect(0f, s.y - 2f, s.x, 2f), new Color(1f, 1f, 1f, 0.16f));
+            if (chosen)
+                UiKit.DrawTabSelected(ci, s);
+            else
+                ci.DrawRect(new Rect(0f, s.y - 2f, s.x, 2f), new Color(1f, 1f, 1f, 0.16f));
         }
 
         // ---------------------------------------------------------------- the picture
@@ -261,7 +287,6 @@ namespace WolfArena.UI
             {
                 bool chosen = string.Equals(b.name, "Mode_" + m, StringComparison.Ordinal);
                 UiLayout.SetMeta(b, "on", chosen);
-                b.Q<Label>("ModeTitle").style.color = chosen ? UiKit.TEXT : UiKit.TEXT_DIM;
                 lobby.RedrawOf(b);
             }
             bool team = string.Equals(type, "duo", StringComparison.Ordinal) || string.Equals(type, "squad", StringComparison.Ordinal);
@@ -275,6 +300,7 @@ namespace WolfArena.UI
             }
             art.QueueRedraw();
             FillTiles(m, type);
+            FillHalls(m);
         }
 
         void Drop(VisualElement e)
@@ -347,12 +373,13 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- PLAY
 
         /// <summary>PLAY as the lobby's (LobbyDialogs.FollowModePage): greyed while a match is looked for, dimmed with the reason
-        /// when the choice cannot start now.</summary>
+        /// when the choice cannot start now, INVITE A FRIEND for a DUEL without one.</summary>
         internal void Gate(bool matching, string why)
         {
+            bool invite = LobbyRules.IsInvite(why);
             play.Button.Disabled = matching;
-            play.Caption = matching ? "MATCHING..." : LobbyRules.PLAY;
-            play.Show(matching ? "" : why);
+            play.Caption = matching ? "MATCHING..." : invite ? LobbyRules.INVITE : LobbyRules.PLAY;
+            play.Show(matching || invite ? "" : why);
         }
 
         /// <summary>A frame of the page: PLAY is drawn again, its water moves. Allocates nothing.</summary>

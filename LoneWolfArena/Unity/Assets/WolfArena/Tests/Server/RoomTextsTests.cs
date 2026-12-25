@@ -588,6 +588,53 @@ namespace WolfArena.Server.Tests
             Assert.That((RoomTexts.JOIN_QUIET_CODE, RoomTexts.CHANGE_CODE), Is.EqualTo(("OR IS THE CODE WRONG?", "CHANGE CODE")));
         }
 
+        /// Not in Godot: what COPY, INVITE and SHARE write of a room has one reader, for a copied text and for a friend's chat.
+        [Test]
+        public void ACopiedInvitationNamesItsRoomAndItsPassword()
+        {
+            const string page = "https://downloads.example.invalid/v24/get?of=123456789";
+            void Reads(string text, string code, string pin)
+            {
+                Assert.That(RoomTexts.ReadPasted(text, out string c, out string p), Is.True, text);
+                Assert.That((c, p), Is.EqualTo((code, pin)), text);
+            }
+            Reads(RoomTexts.ShareRoom("482913", true, "9044"), "482913", "9044");
+            Reads(RoomTexts.ShareRoom("048291", false, "9044"), "048291", "");
+            Reads(RoomTexts.InviteText("482913", true, "904417", page), "482913", "904417");
+            Reads(RoomTexts.InviteText("482913", false, "", page), "482913", "");
+            Reads("[25/12, 2:14 pm] Friend 7: " + RoomTexts.InviteText("482913", true, "9044", page) + "\n", "482913", "9044");
+            Reads(RoomTexts.ShareRoom("111111", true, "1111") + "\n" + RoomTexts.ShareRoom("222222", false, ""), "222222", "");
+            Reads("room id 482913\npassword 9044", "482913", "9044");
+            Reads(RoomTexts.ShareRoom("482913", true, "90441726"), "482913", "");
+            Reads("482913", "482913", "");
+            Reads(" 482 913\n", "482913", "");
+            foreach (string text in new[]
+            {
+                null, "", " ", "HELLO", "48291", "4829135", "12345 67890", "+00 12345 67890", "25/12 482913", "CALL 482913",
+                RoomTexts.ShareRoom("48291", true, "9044"), RoomTexts.ShareRoom("4829135", false, ""), "ROOM ID", "ROOM ID: ", "PASSWORD: 9044",
+            })
+            {
+                Assert.That(RoomTexts.ReadPasted(text, out string c, out string p), Is.False, text ?? "null");
+                Assert.That((c, p), Is.EqualTo(("", "")), text ?? "null");
+            }
+        }
+
+        [Test]
+        public void ASharedGroupCodeSaysWhereItGoesAndIsFoundAgain()
+        {
+            const string page = "https://downloads.example.invalid/v24/get";
+            string text = RoomTexts.ShareTeam("12 3456 7890", page);
+            Assert.That(text, Is.EqualTo("JOIN MY TEAM! GROUP CODE: 12 3456 7890. IN THE LOBBY TAP THE ARROW ON THE RIGHT, THEN GROUP CODE, THEN PASTE. "
+                + "GET THE GAME: " + page));
+            Assert.That(RoomTexts.ShareTeam("12 3456 7890", ""), Does.EndWith("THEN PASTE."));
+            Assert.That(RoomTexts.TeamCodeIn(text), Is.EqualTo("1234567890"), "not the page's digits too");
+            Assert.That(RoomTexts.TeamCodeIn("[25/12, 2:14 pm] Friend 7: " + text), Is.EqualTo("1234567890"));
+            Assert.That(RoomTexts.TeamCodeIn("48-1516 2342 99"), Is.EqualTo("481516234299"), "a number alone, however it is written");
+            Assert.That(RoomTexts.TeamCodeIn("GROUP CODE"), Is.EqualTo(""));
+            Assert.That(RoomTexts.TeamCodeIn(null), Is.EqualTo(""));
+            Assert.That(RoomTexts.ReadPasted(text, out _, out _), Is.False, "no room's ID");
+        }
+
         [Test]
         public void Page_Texts()
         {

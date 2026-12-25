@@ -360,14 +360,15 @@ namespace WolfArena.Tour.Tests
             };
         }
 
-        /// <summary>The honour checks at the end: [result, the honour it earns, the check's words].</summary>
+        /// <summary>The honour checks at the end: [result, the honour it earns, the check's words]. The last two had Godot's FIGHTER,
+        /// which everybody got who had earned nothing: there is no badge then.</summary>
         public static List<(GDict result, string honour, string what)> HonourCases() => new List<(GDict, string, string)>
         {
             (new GDict { { "headshots", 2L }, { "hp_left", 50L }, { "taken", 150L } }, "SHARPSHOOTER", "honour SHARPSHOOTER"),
             (new GDict { { "headshots", 0L }, { "hp_left", 180L }, { "taken", 20L } }, "UNTOUCHABLE", "honour UNTOUCHABLE"),
             (new GDict { { "won", true }, { "headshots", 1L }, { "hp_left", 12L }, { "taken", 188L } }, "CLUTCH", "honour CLUTCH"),
-            (new GDict { { "won", false }, { "headshots", 1L }, { "hp_left", 12L }, { "taken", 188L } }, "FIGHTER", "no CLUTCH without a win"),
-            (new GDict { { "headshots", 0L }, { "hp_left", 0L }, { "taken", 200L } }, "FIGHTER", "honour FIGHTER"),
+            (new GDict { { "won", false }, { "headshots", 1L }, { "hp_left", 12L }, { "taken", 188L } }, "", "no CLUTCH without a win"),
+            (new GDict { { "headshots", 0L }, { "hp_left", 0L }, { "taken", 200L } }, "", "no honour for nothing"),
         };
     }
 }

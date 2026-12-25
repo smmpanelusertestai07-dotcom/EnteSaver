@@ -1,0 +1,382 @@
+// What the CUPS page shows of a cup (CupsPage.cs), new in Unity (no Godot source; design/CUPS.txt): a cup's card in the list at
+// the left, its picture, how it goes, what it pays, its players or table, its tree, the player's own matches and the rules. All
+// of it is built when an answer of the server brought something new, never in a frame.
+// Node names: CupName, CupWhen, CupEntry, CupPlaces, CupMine (a card); CupPicture, CupTitle, CupFacts; CupLine, CupPay, CupPayRow,
+// CupPayIn; CupRow, CupRowName, CupRowPoints; CupRound, CupNode; CupResult; CupRule.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Server;
+
+namespace WolfArena.UI
+{
+    static class CupsDraw
+    {
+        public const float CARD_H = 94f, PICTURE_H = 132f, NODE_W = 168f;
+        const float ROW_H = 36f;
+
+        internal static readonly string[] BR = { "br" };
+
+        // ---------------------------------------------------------------- the list's cards
+
+        /// <summary>A cup in the list: its name, day and hour, what it costs, the places left and whether he is in it.</summary>
+        public static UiButton Card(Lobby lobby, int i, CupCard c, bool chosen, long now)
+        {
+            UiButton b = lobby.DrawnButton("Cup_" + GStr.Format("%d", (long)i), (ci, btn) => DrawCard(ci, btn, chosen, c.Mine));
+            b.CustomMinimumSize = new Vector2(0f, CARD_H);
+            UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_EXPAND_FILL);
+            b.Add(At(UiKit.Ellipsis(UiKit.Label(c.Name, 24, UiKit.TEXT, "heavy")), "CupName", 8f, 16f, 96f));
+            b.Add(At(UiKit.Ellipsis(UiKit.Label(CupsRules.WhenText(c.Start, now), 17, UiKit.TEXT, "semi")), "CupWhen", 38f, 16f, 96f));
+            b.Add(At(UiKit.Ellipsis(UiKit.Label(CupsRules.PlacesText(c), 15, UiKit.TEXT_DIM, "semi")), "CupPlaces", 63f, 16f, 130f));
+            VisualElement entry = Entry(c, 20);
+            entry.name = "CupEntry";
+            entry.style.position = Position.Absolute;
+            entry.style.top = 9f;
+            entry.style.right = 14f;
+            b.Add(entry);
+            string mine = CupsRules.MineText(c);
+            if (mine.Length != 0)
+            {
+                Label l = UiKit.Label(mine, 15, UiKit.ACCENT_LINE, "heavy");
+                l.name = "CupMine";
+                l.pickingMode = PickingMode.Ignore;
+                l.style.position = Position.Absolute;
+                l.style.top = 63f;
+                l.style.right = 14f;
+                b.Add(l);
+            }
+            return b;
+        }
+
+        /// <summary>FREE, or a coin and the entry.</summary>
+        public static VisualElement Entry(CupCard c, int size)
+        {
+            if (!c.Free)
+                return CoinsDraw.CoinLine(GStr.Format("%d", (long)c.Entry), size, UiKit.TEXT);
+            Label l = UiKit.Label(CupsRules.FREE, size, UiKit.ACCENT_LINE, "heavy");
+            l.pickingMode = PickingMode.Ignore;
+            return l;
+        }
+
+        static Label At(Label l, string node, float top, float left, float right)
+        {
+            l.name = node;
+            l.pickingMode = PickingMode.Ignore;
+            l.style.position = Position.Absolute;
+            l.style.top = top;
+            l.style.left = left;
+            l.style.right = right;
+            l.style.unityTextAlign = TextAnchor.UpperLeft;
+            return l;
+        }
+
+        static readonly Vector2[] plate = new Vector2[5];
+
+        // (the mode page's rows: Lobby/ModePage.cs DrawRow)
+        static void DrawCard(ICanvas2D ci, UiButton b, bool chosen, bool mine)
+        {
+            Vector2 s = ci.Size;
+            bool hot = b.IsPressed() || b.IsHovered();
+            UiKit.HeroPoints(new Rect(Vector2.zero, s), 10f, plate);
+            if (chosen)
+            {
+                ci.DrawColoredPolygon(plate, hot ? UiColor.Lightened(UiKit.CARD, 0.08f) : UiKit.CARD);
+                UiKit.DrawTabSelected(ci, s);
+                return;
+            }
+            ci.DrawColoredPolygon(plate, hot ? UiColor.WithAlpha(UiKit.CARD, 0.7f) : UiKit.TAB_DARK);
+            if (mine)
+                ci.DrawRect(new Rect(0f, 0f, 4f, s.y), UiKit.ACCENT);
+            ci.DrawRect(new Rect(0f, s.y - 2f, s.x, 2f), new Color(1f, 1f, 1f, 0.16f));
+        }
+
+        // ---------------------------------------------------------------- the cup's head
+
+        /// <summary>The game's own picture of a 1 against 1 with the cup's name and facts on it.</summary>
+        public static VisualElement Picture(CupCard c, long now)
+        {
+            var v = new VisualElement { name = "CupPicture", pickingMode = PickingMode.Ignore };
+            UiLayout.SetCustomMinimumSize(v, new Vector2(0f, PICTURE_H));
+            UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
+            var art = new Canvas2D { name = "CupPictureDraw" };
+            art.Draw += ci =>
+            {
+                var r = new Rect(Vector2.zero, ci.Size);
+                Lobby.DrawModeArt(ci, "lonewolf", r);
+                ci.DrawRect(r, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.34f));
+                ci.DrawRect(new Rect(0f, r.height - 66f, r.width, 66f), UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.62f));
+                ci.DrawRect(new Rect(0f, r.height - 3f, r.width, 3f), UiKit.ACCENT);
+            };
+            v.Add(art);
+            v.Add(OnPicture("CupTitle", c.Name, 36, "heavy", 28f));
+            v.Add(OnPicture("CupFacts", CupsRules.FactsText(c, now), 17, "semi", 9f));
+            VisualElement entry = Entry(c, 26);
+            entry.style.position = Position.Absolute;
+            entry.style.right = 18f;
+            entry.style.bottom = 18f;
+            v.Add(entry);
+            return v;
+        }
+
+        static Label OnPicture(string node, string text, int size, string font, float bottom)
+        {
+            Label l = UiKit.Shadowed(UiKit.Ellipsis(UiKit.Label(text, size, UiKit.TEXT, font)), new Vector2(0f, 2f), new Color(0f, 0f, 0f, 0.6f));
+            l.name = node;
+            l.pickingMode = PickingMode.Ignore;
+            l.style.position = Position.Absolute;
+            l.style.left = 18f;
+            l.style.right = 130f;
+            l.style.bottom = bottom;
+            return l;
+        }
+
+        // ---------------------------------------------------------------- lines
+
+        /// <summary>One line of HOW IT GOES or of the rules (`n` over 0: its number).</summary>
+        public static UiBox Bullet(string node, string text, int n)
+        {
+            var h = new UiBox(false) { name = node, pickingMode = PickingMode.Ignore };
+            h.Separation = 10;
+            Label mark = UiKit.Label(n > 0 ? GStr.Format("%d", (long)n) : "\u2022", n > 0 ? 16 : 22, UiKit.ACCENT_LINE, "heavy");
+            mark.style.unityTextAlign = TextAnchor.UpperRight;
+            UiLayout.SetCustomMinimumSize(mark, new Vector2(n > 0 ? 24f : 14f, 0f));
+            UiLayout.SetSizeFlagsVertical(mark, UiLayout.SIZE_SHRINK_BEGIN);
+            h.AddChild(mark);
+            h.AddChild(Wide(SocialKit.Wrapped(text, n > 0 ? 17 : 19, UiKit.TEXT, "semi")));
+            return h;
+        }
+
+        static T Wide<T>(T e) where T : VisualElement
+        {
+            UiLayout.SetSizeFlagsHorizontal(e, UiLayout.SIZE_EXPAND_FILL);
+            e.style.flexBasis = 0f;
+            e.style.minWidth = 0f;
+            return e;
+        }
+
+        static Label Quiet(string text, int size = 15, string font = "bold")
+        {
+            Label l = UiKit.Label(text, size, UiKit.TEXT_DIM, font);
+            l.pickingMode = PickingMode.Ignore;
+            return l;
+        }
+
+        static UiPanel Row(string node, bool bright, float h = ROW_H)
+        {
+            var p = new UiPanel { name = node };
+            StyleBoxFlat st = UiKit.Chamfer(bright ? UiKit.CARD : UiKit.ROW, 6, 0, Color.clear, 12f, BR);
+            st.ContentMarginTop = 2f;
+            st.ContentMarginBottom = 2f;
+            if (bright)
+            {
+                st.BorderWidthLeft = 4;
+                st.BorderColor = UiKit.ACCENT;
+            }
+            p.AddThemeStyleboxOverride("panel", st);
+            UiLayout.SetCustomMinimumSize(p, new Vector2(0f, h));
+            return p;
+        }
+
+        // ---------------------------------------------------------------- what it pays (only with an entry)
+
+        /// <summary>HOW IT PAYS: each place's prize with the players there are now, and with all of them; under it what came in and
+        /// what the game keeps.</summary>
+        public static VisualElement Pay(CupView v)
+        {
+            var box = new UiPanel { name = "CupPay" };
+            box.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.TAB_DARK, 10, 0, Color.clear, 14f, BR));
+            var col = new UiBox(true);
+            col.Separation = 4;
+            box.AddChild(col);
+            Label head = UiKit.Label("HOW IT PAYS", 20, UiKit.TEXT, "heavy");
+            col.AddChild(head);
+            CupPay a = v.PayNow, b = v.PayFull;
+            bool both = b != null && b.Players != a.Players && !v.Card.Began;
+            col.AddChild(PayRow("CupPayHead", "PLACE", Players(a), both ? Players(b) : "", true));
+            int n = both ? Math.Max(a.Places.Count, b.Places.Count) : a.Places.Count;
+            for (int i = 0; i < n; i++)
+                col.AddChild(PayRow("CupPayRow", GStr.Format("%d", (long)(i + 1)), Prize(a, i), both ? Prize(b, i) : "", false));
+            Label sum = SocialKit.Wrapped(GStr.Format("%d ENTRIES OF %d COINS: %d. THE GAME KEEPS %d, THE REST IS PAID OUT.", (long)a.Players, (long)v.Card.Entry, (long)a.In, (long)a.House),
+                15, UiKit.TEXT_DIM, "semi");
+            sum.name = "CupPayIn";
+            col.AddChild(sum);
+            return box;
+        }
+
+        static string Players(CupPay p) => p.Players == 1 ? "1 PLAYER" : GStr.Format("%d PLAYERS", (long)p.Players);
+
+        static string Prize(CupPay p, int i) => i < p.Places.Count && p.Places[i] > 0 ? GStr.Format("%d", (long)p.Places[i]) : "-";
+
+        static UiBox PayRow(string node, string place, string now, string full, bool head)
+        {
+            var h = new UiBox(false) { name = node, pickingMode = PickingMode.Ignore };
+            h.Separation = 6;
+            Label p = head ? Quiet(place) : UiKit.Label(place, 19, UiKit.TEXT, "heavy");
+            UiLayout.SetCustomMinimumSize(p, new Vector2(58f, 26f));
+            p.style.unityTextAlign = TextAnchor.MiddleLeft;
+            h.AddChild(p);
+            h.AddChild(PayCell(now, head));
+            if (full.Length != 0)
+                h.AddChild(PayCell(full, head));
+            return h;
+        }
+
+        static VisualElement PayCell(string text, bool head)
+        {
+            VisualElement cell = head ? Quiet(text) : text == "-" ? Quiet(text, 19) : (VisualElement)CoinsDraw.GemLine(text, 19, UiKit.TEXT);
+            return Wide(cell);
+        }
+
+        // ---------------------------------------------------------------- the players, the table
+
+        /// <summary>Who is in: before the start the names (the waiting list after them), then the table or the places.</summary>
+        public static void Players(UiBox col, CupView v, string myId)
+        {
+            bool began = v.Card.Began;
+            if (v.Players.Count == 0)
+            {
+                col.AddChild(Quiet("NOBODY YET. BE THE FIRST.", 18));
+                return;
+            }
+            bool league = v.Card.League && began;
+            if (league)
+                col.AddChild(TableRow("CupTableHead", "", "PLAYER", "PLAYED", "WON", "POINTS", "", false, true));
+            bool waits = false;
+            int n = 0;
+            foreach (CupPlayer p in v.Players)
+            {
+                if (p.St == CupsRules.WAIT && !waits)
+                {
+                    waits = true;
+                    col.AddChild(Quiet("WAITING LIST", 16));
+                    n = 0;
+                }
+                n++;
+                string place = began ? p.Place > 0 ? GStr.Format("%d", (long)p.Place) : "" : GStr.Format("%d", (long)n);
+                string prize = p.Prize > 0 ? GStr.Format("%d", (long)p.Prize) : "";
+                bool me = myId.Length != 0 && string.Equals(p.Id, myId, StringComparison.Ordinal);
+                col.AddChild(league
+                    ? TableRow("CupRow", place, p.Name, GStr.Format("%d", (long)p.Games), GStr.Format("%d", (long)p.Wins), CupsRules.PointsText(p.Points), prize, me, false)
+                    : TableRow("CupRow", place, p.Name, "", "", "", prize, me, false));
+            }
+        }
+
+        static UiPanel TableRow(string node, string place, string name, string games, string wins, string points, string prize, bool me, bool head)
+        {
+            UiPanel row = head ? new UiPanel { name = node } : Row(node, me);
+            if (head)
+            {
+                StyleBoxFlat none = UiKit.Chamfer(Color.clear, 0, 0, Color.clear, 12f, BR);
+                none.ContentMarginTop = none.ContentMarginBottom = 0f;
+                row.AddThemeStyleboxOverride("panel", none);
+            }
+            var h = new UiBox(false) { pickingMode = PickingMode.Ignore };
+            h.Separation = 8;
+            row.AddChild(h);
+            h.AddChild(Cell(place, 40f, head, UiKit.ACCENT_LINE));
+            Label l = UiKit.Ellipsis(head ? Quiet(name) : UiKit.Label(name, 18, UiKit.TEXT, "bold"));
+            l.name = "CupRowName";
+            h.AddChild(Wide(l));
+            if (games.Length != 0)
+            {
+                h.AddChild(Cell(games, 78f, head, UiKit.TEXT));
+                h.AddChild(Cell(wins, 58f, head, UiKit.TEXT));
+                Label pts = Cell(points, 78f, head, UiKit.TEXT);
+                pts.name = "CupRowPoints";
+                h.AddChild(pts);
+            }
+            if (prize.Length != 0)
+                h.AddChild(CoinsDraw.GemLine(prize, 18, UiKit.TEXT));
+            return row;
+        }
+
+        static Label Cell(string text, float w, bool head, Color col)
+        {
+            Label l = head ? Quiet(text) : UiKit.Label(text, 18, col, "heavy");
+            l.pickingMode = PickingMode.Ignore;
+            l.style.unityTextAlign = TextAnchor.MiddleLeft;
+            UiLayout.SetCustomMinimumSize(l, new Vector2(w, 0f));
+            return l;
+        }
+
+        // ---------------------------------------------------------------- the tree
+
+        /// <summary>A knock-out's tree: a column for each round, the final at the right with the match for place 3 under it.</summary>
+        public static UiBox Tree(CupView v)
+        {
+            var h = new UiBox(false) { name = "CupTree" };
+            h.Separation = 12;
+            int rounds = v.Rounds.Count;
+            for (int r = 0; r < rounds; r++)
+            {
+                var col = new UiBox(true) { name = "CupRound" };
+                col.Separation = 6;
+                h.AddChild(Wide(col));
+                col.AddChild(Quiet(CupsRules.RoundText(r + 1, rounds)));
+                foreach (CupNode n in v.Rounds[r])
+                {
+                    var room = new UiBox(true) { Alignment = UiBox.AlignmentMode.Center };
+                    UiLayout.SetSizeFlagsVertical(room, UiLayout.SIZE_EXPAND_FILL);
+                    room.AddChild(Node(n));
+                    col.AddChild(room);
+                }
+                if (r == rounds - 1 && v.Third != null)
+                {
+                    col.AddChild(Quiet("PLACE 3"));
+                    col.AddChild(Node(v.Third));
+                }
+            }
+            return h;
+        }
+
+        static UiPanel Node(CupNode n)
+        {
+            var p = new UiPanel { name = "CupNode" };
+            StyleBoxFlat st = UiKit.Chamfer(UiKit.ROW, 6, 0, Color.clear, 10f, BR);
+            st.ContentMarginTop = st.ContentMarginBottom = 3f;
+            p.AddThemeStyleboxOverride("panel", st);
+            var c = new UiBox(true);
+            c.Separation = 0;
+            p.AddChild(c);
+            c.AddChild(Side(n.A, n.RoundsA, n, 0));
+            c.AddChild(Side(n.B, n.RoundsB, n, 1));
+            return p;
+        }
+
+        static UiBox Side(string name, int rounds, CupNode n, int side)
+        {
+            var h = new UiBox(false) { pickingMode = PickingMode.Ignore };
+            h.Separation = 6;
+            bool won = n.Over && n.Win == side, lost = n.Over && n.Win != side;
+            Label l = UiKit.Ellipsis(UiKit.Label(name.Length != 0 ? name : n.Over ? "FREE PASS" : "...", 16, lost || name.Length == 0 ? UiKit.TEXT_DIM : UiKit.TEXT, won ? "heavy" : "semi"));
+            h.AddChild(Wide(l));
+            if (n.Over && n.A.Length != 0 && n.B.Length != 0)
+                h.AddChild(UiKit.Label(GStr.Format("%d", (long)rounds), 16, won ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, "heavy"));
+            UiLayout.SetCustomMinimumSize(h, new Vector2(0f, 24f));
+            return h;
+        }
+
+        // ---------------------------------------------------------------- his own matches
+
+        public static void Matches(UiBox col, CupView v)
+        {
+            if (v.Results.Count == 0)
+            {
+                col.AddChild(Quiet("NO MATCH PLAYED YET.", 18));
+                return;
+            }
+            foreach (CupResult r in v.Results)
+            {
+                UiPanel row = Row("CupResult", false, 44f);
+                var h = new UiBox(false) { pickingMode = PickingMode.Ignore };
+                h.Separation = 10;
+                row.AddChild(h);
+                h.AddChild(Wide(UiKit.Ellipsis(UiKit.Label("AGAINST " + r.Vs, 19, UiKit.TEXT, "bold"))));
+                h.AddChild(UiKit.Label(CupsRules.ResultText(r), 18, r.Won ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, "heavy"));
+                col.AddChild(row);
+            }
+        }
+    }
+}

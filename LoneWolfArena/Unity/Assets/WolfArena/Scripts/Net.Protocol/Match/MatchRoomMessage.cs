@@ -22,7 +22,7 @@ namespace WolfArena.Net.Protocol.Match
         public byte You;            // your slot
         public byte Team;           // your team
         public byte Mode;           // MatchMode
-        public byte Map;            // 1 CARGO CAGE (MatchProtocol.MapCargoCage)
+        public byte Map;            // Core.Rules.Map.Maps' number (1 CARGO CAGE: MatchProtocol.MapCargoCage)
         public byte TickHz;         // 60
         public byte SnapEvery;      // ticks between snapshots: 2 (30 a second) up to 8 players, 3 (20) above
         public byte InputBatch;     // ticks per INPUT the room wants: 2 or 4

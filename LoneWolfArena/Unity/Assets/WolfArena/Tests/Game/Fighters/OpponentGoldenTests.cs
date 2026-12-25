@@ -274,7 +274,7 @@ namespace WolfArena.Game.Tests
             string row = "";
             int ticks = 0, next = 0, shot = 0;
             bool air = false;
-            double lies = 0.0, godotLies = 0.0;
+            double lies = 0.0, godotLies = 0.0, sits = 0.0, godotSits = 0.0;
             for (int k = 0; k < rows.Count && report.Length < 1500; k++)
             {
                 clockMs = Math.Floor(t0 + k * 1000.0 / fps);
@@ -282,9 +282,11 @@ namespace WolfArena.Game.Tests
                 for (; ticks < due; ticks++)
                 {
                     it.NetTick(FighterMotion.Dt);
-                    // (he lies down in PRONE_TIME, in step with the view; Godot's took 1 / 2.6 s: each its own time, from
-                    // the same moments on)
-                    double down = it.Motion.Stance == Stance.Prone ? 1.0 : 0.0;
+                    // (he lies down in PRONE_TIME, in step with the view, and crouches in CROUCH_TIME; Godot's took 1 / 2.6 s
+                    // and 1 / 5 s: each its own time, from the same moments on)
+                    double down = it.Motion.Stance == Stance.Prone ? 1.0 : 0.0, low = it.Motion.Stance == Stance.Crouch ? 1.0 : 0.0;
+                    sits = GMath.MoveToward(sits, low, FighterMotion.Dt / CharacterGait.CROUCH_TIME);
+                    godotSits = GMath.MoveToward(godotSits, low, FighterMotion.Dt * 5.0);
                     lies = GMath.MoveToward(lies, down, FighterMotion.Dt / CharacterGait.PRONE_TIME);
                     godotLies = GMath.MoveToward(godotLies, down, FighterMotion.Dt * 2.6);
                 }
@@ -323,6 +325,7 @@ namespace WolfArena.Game.Tests
                     string[] told = parts[5].Split(' ');
                     ModelTold(it.Model, told, worst, "frame " + k, report);
                     Far(worst, 8, Math.Max(Math.Abs(it.Model.Locomotion.ProneAmount - lies), Math.Abs(godotLies - F32(told[6]))));
+                    Far(worst, 8, Math.Max(Math.Abs(it.Model.Locomotion.CrouchAmount - sits), Math.Abs(godotSits - F32(told[5]))));
                 }
             }
             var line = new StringBuilder("at " + fps + ": " + ticks + " ticks; off Godot's by at most");
@@ -364,8 +367,7 @@ namespace WolfArena.Game.Tests
             if ((l.Sprint ? "1" : "0") != row[0] || (l.Aiming ? "1" : "0") != row[1])
                 report.Append(when + ": its model's sprint " + l.Sprint + ", aiming " + l.Aiming + ", Godot " + row[0] + ", " + row[1] + "\n");
             Far(worst, 7, Math.Max(Math.Abs(l.Speed - F32(row[2])), Math.Max(Math.Abs(l.Tree.LocoPosition.x - F32(row[3])), Math.Abs(l.Tree.LocoPosition.y - F32(row[4])))));
-            Far(worst, 8, Math.Max(Math.Abs(l.CrouchAmount - F32(row[5])),
-                Math.Max(Math.Abs((double)Air.GetValue(l) - F32(row[7])), Math.Abs(l.HealAmount - F32(row[8])))));
+            Far(worst, 8, Math.Max(Math.Abs((double)Air.GetValue(l) - F32(row[7])), Math.Abs(l.HealAmount - F32(row[8]))));
             var dir = GodotSpace.ToGodot((Vector3)AimDir.GetValue(m));
             Far(worst, 9, Math.Max(Math.Max(Math.Abs(m.AimPitch - F32(row[9])), Math.Abs(m.Twist - F32(row[10]))), dir.DistanceTo(Vec(row, 11))));
         }

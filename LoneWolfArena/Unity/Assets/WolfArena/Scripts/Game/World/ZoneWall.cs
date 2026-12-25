@@ -61,7 +61,7 @@ namespace WolfArena.Game.World
             this.match = match;
             Rect r = map?.MapRect ?? default;                                       // Godot's x and z
             hall = new Rect(r.x, -r.yMax, r.width, r.height);
-            ground = WaterGround.Of((map as MapBuilder)?.Colliders, WaterSurface.LEVEL, hall);
+            ground = WaterGround.Of((map as IGameMap)?.Colliders, WaterSurface.LEVEL, hall);
         }
 
         /// The flood of this map (already built) under `parent`, hidden until the match shows it. `match`: whose fighters stand in it.

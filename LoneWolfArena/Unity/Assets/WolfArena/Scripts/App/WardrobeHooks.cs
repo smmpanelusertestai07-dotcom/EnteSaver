@@ -108,6 +108,17 @@ namespace WolfArena.App
                 Stage.Hero.PlayLobby(cheer);
         }
 
+        /// <summary>He makes the emote; Emotes.None: the one he makes ends.</summary>
+        public bool PlayEmote(int emote)
+        {
+            if (Worn == null)
+                return false;
+            if (emote >= 0)
+                return Stage.Hero.PlayEmote(emote);
+            Stage.Hero.EndEmote();
+            return true;
+        }
+
         /// <summary>model.play_victory(clip).</summary>
         public void PlayVictory(string clip)
         {

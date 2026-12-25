@@ -171,7 +171,8 @@ namespace WolfArena.Game.Tests
                     for (int i = 0; i < at.Length; i++)
                     {
                         // (a run and the shot's push take a head 8 cm and more a picture; a fall 1 m deep 14)
-                        if (Vector3.Distance(at[i], was[i]) > 0.18f)
+                        // (and he is down in a third of a second: his head goes up to 23 cm a picture)
+                        if (Vector3.Distance(at[i], was[i]) > 0.24f)
                             Assert.Fail($"{say}: {Joints[i]} moved {Vector3.Distance(at[i], was[i]):F3} m in picture {f}");
                         if (at[i].y < ground - 0.01f)
                             Assert.Fail($"{say}: {Joints[i]} {ground - at[i].y:F3} m in the floor in picture {f}");
@@ -181,7 +182,7 @@ namespace WolfArena.Game.Tests
                             Assert.Fail($"{say}: {Joints[Bones[i, 0]]} is {Vector3.Distance(at[Bones[i, 0]], at[Bones[i, 1]]):F3} m long in picture {f}, not {length[i]:F3}");
                     if (held)
                     {
-                        if (Vector3.Distance(m.Weapon.position, gunWas) > 0.2f)
+                        if (Vector3.Distance(m.Weapon.position, gunWas) > 0.26f)
                             Assert.Fail($"{say}: the gun moved {Vector3.Distance(m.Weapon.position, gunWas):F3} m in picture {f}");
                         gunWas = m.Weapon.position;
                     }
@@ -227,7 +228,9 @@ namespace WolfArena.Game.Tests
                 if (Mathf.Max(m.Bone("head").position.y, m.Bone("spine_03").position.y) > 0.45f)
                     down = t;
             }
-            Assert.That(down, Is.InRange(0.3, 0.95), "down after s");
+            // (a third of a second, not two: who is out is seen to be out before the next shot is thrown away on him)
+            Assert.That(down, Is.InRange(0.2, 0.45), "down after s");
+            Assert.That(t, Is.LessThan(1.0), "and still after s");
             if (way != FallWay.Knees)
                 Assert.That(Vector3.Dot(m.Bone("head").position - feet, fly), Is.GreaterThan(0.5f), "his head lies the way the shot flew (m from where he stood)");
         }

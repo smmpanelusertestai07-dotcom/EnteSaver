@@ -58,8 +58,10 @@ namespace WolfArena.UI
         //     glyph grows (HUD.fire_scale), its colours unchanged.
         //   SMALL utility buttons (small_disc / glyph_button): the gear, voice, chat, marker, CHANGE GUN:
         //     a smaller, a little darker two-tone disc, the same glyph rules, never a text label.
-        /// (with a widget's 85 %: the ground behind a button keeps 3/4 of its light)
-        public static readonly Color BTN_BG = new Color(0.075f, 0.08f, 0.09f, 0.44f);
+        /// (with a widget's 85 %: the ground behind a button keeps two fifths of its light, and a white glyph stands out from
+        /// the disc by more than 4.5 : 1 on the hall's palest floor. The match is drawn in linear light, where a dark cover
+        /// looks thinner than its number says.)
+        public static readonly Color BTN_BG = new Color(0.075f, 0.08f, 0.09f, 0.68f);
         /// FIRE's disc: the game's ink, almost opaque
         public static readonly Color FIRE_BG = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.92f);
         /// FIRE's ring: the game's teal, solid
@@ -88,7 +90,8 @@ namespace WolfArena.UI
         public static readonly Color KILL_RED = new Color(0.792f, 0.306f, 0.259f);
         public static readonly Color DMG_BODY = UiKit.TEXT;
         public static readonly Color DMG_HEAD = UiKit.DANGER;
-        public static readonly Color FEED_ELIM = UiKit.TEXT_DIM;
+        /// the verb of an elimination in the feed: marigold, the one warm mark of the match screen (a reward's colour)
+        public static readonly Color FEED_ELIM = UiKit.GOLD;
         public static readonly Color FEED_HEAD = UiKit.BAD;
         /// the HP fill
         public static readonly Color HP_WHITE = new Color(0.949f, 0.965f, 0.961f);
@@ -155,8 +158,7 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------------------------------- text
 
-        /// The HUD's faces: UI.font's kinds plus "light", the number face's light cut for the HUD's read-outs (the
-        /// rounds in the weapon panel and its slots, the clock): a light
+        /// The HUD's faces: UI.font's kinds plus "light", the number face's light cut for the clock: a light
         /// condensed face. Godot returns the Font; here a face is named by its kind (the canvas's fonts make
         /// it: HudFonts), and a kind UI.font does not know is "bold", as UI.font draws it.
         public static string Face(string kind)
@@ -333,6 +335,12 @@ namespace WolfArena.UI
         {
             Color col = active ? Alpha(ON_INK, 0.95 * opacity) : new Color(1f, 1f, 1f, (float)((enabled ? 0.82 : 0.3) * opacity));
             ci.DrawArc(c, (float)(r - 1.5), (float)DegToRad(96.0), (float)DegToRad(318.0), 40, col, (float)Maxf(1.6, r * 0.055), true);
+        }
+
+        /// ... the same arc in a colour and a width of its own.
+        public static void ItemArc(ICanvas2D ci, Vector2 c, double r, double opacity, Color col, double width)
+        {
+            ci.DrawArc(c, (float)(r - width * 0.5), (float)DegToRad(96.0), (float)DegToRad(318.0), 40, Alpha(col, col.a * opacity), (float)width, true);
         }
 
         /// FIRE's frame (ours): one solid teal ring along the disc's edge, inside it. Held, the caller draws the disc `grow` x its

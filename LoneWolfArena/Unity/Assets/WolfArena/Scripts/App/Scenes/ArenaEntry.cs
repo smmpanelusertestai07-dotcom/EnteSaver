@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Game;
 using WolfArena.Game.World;
 using WolfArena.Save;
@@ -63,6 +64,12 @@ namespace WolfArena.App
         // enabled yet (Camera.main would miss it); Start still runs before the scene's first frame is drawn.
         void Start()
         {
+            if (WolfArena.Game.Bay.BayStart.Take())             // MONSOON BAY was asked for: its own match in this scene
+            {
+                gameObject.AddComponent<BayEntry>();
+                enabled = false;
+                return;
+            }
             var camera = Camera.main;
             if (camera == null)
                 camera = new GameObject("Main Camera", typeof(Camera)) { tag = "MainCamera" }.GetComponent<Camera>();
@@ -70,7 +77,8 @@ namespace WolfArena.App
             camera.clearFlags = CameraClearFlags.Skybox;
             Hud = NewHud?.Invoke(transform);
             bool warmUp = WarmUpScene.Begins();
-            Arena = Arena.Create(transform, new MapBuilder(), camera, Hud, !warmUp && PracticeToPlay(), warmUp);
+            int map = warmUp || !Services.TryGet(out GameState game) ? Maps.First : GameMaps.ToPlay(game, null);
+            Arena = Arena.Create(transform, GameMaps.Create(map), camera, Hud, !warmUp && PracticeToPlay(), warmUp);
             Screens = new MatchScreens(this);
             Arena.Screens = Screens;
             WarmUp = WarmUpScene.Over(this, Arena, Screens);

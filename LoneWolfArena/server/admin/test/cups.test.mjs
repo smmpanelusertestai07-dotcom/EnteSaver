@@ -1,0 +1,221 @@
+// The panel's CUPS (src/cups.js and the pages of ui/panel.js): make a cup, see it whole, and the owner's changes: called off
+// with everything back, a player out, a prize held and let go. Each asks once more and is done once; the book is even.
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+import { MIN, T0, clock, give, makeKeys, players, q, q1, setCfg, wallet } from '../../test/helpers.mjs';
+import { byId, cupWorld } from '../../test/cup_kit.mjs';
+import { SECRET, loggedIn, logRows, newOp } from './helpers.mjs';
+import { openPage } from './page.mjs';
+
+before(async () => {
+  clock.set(T0);
+  await makeKeys(20);
+});
+after(() => clock.restore());
+
+const HOUR = 60 * MIN;
+const world = async (t, cfg = {}) => {
+  clock.set(T0);
+  t.after(() => clock.set(T0));
+  const w = cupWorld(cfg, { ADMIN_PATH: SECRET });
+  w.b = await loggedIn(w.env);
+  w.send = async (what, body, op = newOp()) => {
+    const r = await w.b.post(`cups/${what}`, { op, ...body });
+    return { status: r.status, ...r.body };
+  };
+  w.one = async (cid) => (await w.b.get('cup', { cid })).body;
+  return w;
+};
+const form = (o = {}) => ({ name: 'NIGHT CUP', kind: 'knockout', start: Date.now() + 2 * HOUR, ends: 0, entry: 10, house: 10, least: 2, most: 4, ...o });
+
+describe('the calls', () => {
+  test('a new cup: checked, made once, in the audit log; the list, coming first; the page of an empty one', async (t) => {
+    const w = await world(t);
+    for (const [k, o] of [['name', { name: '' }], ['start', { start: Date.now() }], ['entry', { entry: 5 }], ['house', { house: 40 }], ['most', { most: 5 }], ['least', { least: 9 }]]) {
+      const r = await w.send('make', form(o));
+      assert.deepEqual([r.status, r.field], [400, k]);
+    }
+    const op = newOp();
+    const r = await w.send('make', form(), op);
+    assert.deepEqual([r.status, r.again], [200, false]);
+    assert.deepEqual([(await w.send('make', form(), op)).again, (await w.send('make', form(), op)).cid], [true, r.cid]);
+    assert.equal(q(w.env, 'SELECT cid FROM cups').length, 1);
+    const [log] = logRows(w.env, 'cup_make');
+    assert.deepEqual([log.target, log.user, log.detail.cup, log.detail.entry], [r.cid, 'owner', 'NIGHT CUP', 10]);
+    const sooner = (await w.send('make', form({ kind: 'league', start: Date.now() + HOUR, ends: Date.now() + 2 * HOUR, entry: 0, most: 24 }))).cid;
+    const list = (await w.b.get('cups')).body;
+    assert.deepEqual([list.list.map((c) => c.cid), list.counts, list.on, list.paid_on, list.house, list.tables], [[sooner, r.cid], { live: 2, over: 0 }, true, true, 10, true]);
+    const page = await w.one(r.cid);
+    assert.deepEqual([page.cup.phase, page.players, page.games, page.table, page.tree], ['sign', [], [], null, null]);
+    assert.deepEqual(page.book, { in: 0, back: 0, house: 0, prize: 0, held: 0, off: 0 });
+    assert.deepEqual([(await w.b.get('cup', { cid: 'f'.repeat(16) })).status, (await w.b.get('cup', { cid: 'x' })).status, (await w.b.get('cups', { view: 'x' })).status], [404, 400, 400]);
+  });
+
+  test('before migration 0026 the page says so', async (t) => {
+    const w = await world(t);
+    for (const name of ['cups', 'cup_players', 'cup_games', 'cup_book']) w.env.DB.db.exec(`DROP TABLE ${name}`);
+    assert.deepEqual([(await w.b.get('cups')).body.tables, (await w.b.get('cup', { cid: 'a'.repeat(16) })).body.err, (await w.send('make', form())).err], [false, 'cups_table', 'cups_table']);
+  });
+
+  test('nobody without a login: 401; the wrong state: 409, nothing changed', async (t) => {
+    const w = await world(t);
+    const cid = w.make({ entry: 10, least: 2, most: 4 });
+    const [p] = await players(w.env, 1);
+    give(w.env, p, 10, 0);
+    await w.join(cid, p);
+    assert.equal((await w.b.post('cups/off', { cid, state: 'run', reason: 'x', op: newOp() })).status, 409);
+    assert.equal((await w.send('out', { cid, state: 'open', pid: 'f'.repeat(32), reason: 'x' })).status, 409);
+    assert.equal((await w.send('hold', { cid, state: 'open', pid: p.id, on: true, reason: 'x' })).status, 409, 'a prize is held once the cup runs');
+    assert.equal((await w.send('off', { cid, state: 'open', reason: '' })).status, 400);
+    assert.equal(w.cup(cid).state, 'open');
+    w.b.cookie = '';
+    for (const what of ['make', 'off', 'out', 'hold']) assert.equal((await w.send(what, {})).status, 401);
+    assert.deepEqual([(await w.b.get('cups')).status, (await w.b.get('cup', { cid })).status], [401, 401]);
+    assert.equal(logRows(w.env, 'cup_off').length, 0);
+    w.sound();
+  });
+
+  test('called off in the middle: everything back, once; a player out before the start and after it; a held prize, let go', async (t) => {
+    const w = await world(t);
+    const ps = await players(w.env, 5);
+    const by = byId(ps);
+    for (const p of ps) give(w.env, p, 4, 26);
+    const cid = w.make({ entry: 10, least: 2, most: 4, start: T0 + 10 * MIN });
+    await w.join(cid, ps[0], ps[1], ps[2], ps[3]);
+    const op = newOp();
+    const gone = await w.send('out', { cid, state: 'open', pid: ps[3].id, reason: 'asked to' }, op);
+    assert.deepEqual([gone.status, gone.players.find((p) => p.pid === ps[3].id).st, wallet(w.env, ps[3])], [200, 'out', { coins: 30, win_coins: 26, deposit: 4 }]);
+    assert.equal((await w.send('out', { cid, state: 'open', pid: ps[3].id, reason: 'asked to' }, op)).again, true);
+    assert.deepEqual([logRows(w.env, 'cup_out')[0].target, logRows(w.env, 'cup_out')[0].detail.coins_back], [ps[3].id, 10]);
+    clock.set(T0 + 10 * MIN);
+    await w.push(cid, { draw: (n) => n - 1 });   // (the draw leaves their order: the first one is through, the other two play)
+    const g = w.games(cid)[0];
+    assert.deepEqual([g.a, g.b], [ps[1].id, ps[2].id]);
+    const page = await w.one(cid);
+    assert.deepEqual([page.cup.phase, page.tree.rounds.length, page.games.length, page.book.held, page.book.off], ['run', 2, 1, 30, 0]);
+    assert.equal((await w.send('hold', { cid, state: 'run', pid: ps[0].id, on: true, reason: 'look first' })).status, 200);
+    assert.equal((await w.send('hold', { cid, state: 'run', pid: ps[0].id, on: true, reason: 'look first' })).status, 409);
+    // one of the match that is called is taken out: the other one goes on, and the final is called at once
+    const out = await w.send('out', { cid, state: 'run', pid: g.a, reason: 'changed app' });
+    assert.deepEqual([out.players.find((p) => p.pid === g.a).st, w.games(cid).length], ['out', 2]);
+    const last = w.games(cid)[1];
+    await w.play(last.gid, by, { winner: ps[0] });
+    assert.equal(w.cup(cid).state, 'done');
+    const done = await w.send('hold', { cid, state: 'done', pid: ps[0].id, on: false });
+    assert.deepEqual([done.status, done.cup.state, done.book], [200, 'paid', { in: 40, back: 10, house: 3, prize: 27, held: 0, off: 0 }]);
+    assert.equal(wallet(w.env, ps[0]).win_coins, 20 + 27);
+    w.sound();
+    const two = w.make({ entry: 10, least: 2, most: 4, start: Date.now() + 10 * MIN });
+    const was = ps.map((p) => wallet(w.env, p));
+    await w.join(two, ...ps);
+    const off = await w.send('off', { cid: two, state: 'open', reason: 'no time' });
+    assert.deepEqual([off.cup.state, off.cup.why, off.book], ['off', 'admin', { in: 50, back: 50, house: 0, prize: 0, held: 0, off: 0 }]);
+    assert.deepEqual(ps.map((p) => wallet(w.env, p)), was);
+    assert.equal((await w.send('off', { cid: two, state: 'off', reason: 'again' })).status, 409);
+    assert.equal(logRows(w.env, 'cup_off')[0].detail.coins_back, 50);
+    w.sound();
+  });
+
+  test('a player whose entry a cup holds is not deleted before the cup is over', async (t) => {
+    const w = await world(t);
+    const [p] = await players(w.env, 1);
+    give(w.env, p, 10, 0);
+    const cid = w.make({ entry: 10, least: 2, most: 4 });
+    await w.join(cid, p);
+    const name = q1(w.env, 'SELECT name FROM accounts WHERE id = ?', p.id).name;
+    const del = () => w.b.post('user/delete', { id: p.id, reason: 'asked to', confirm: name, op: newOp() });
+    const r = await del();
+    assert.deepEqual([r.status, r.body.err], [409, 'busy']);
+    assert.match(r.body.msg, /cup/);
+    await w.send('off', { cid, state: 'open', reason: 'test' });
+    assert.equal((await del()).status, 200);
+  });
+});
+
+describe('the pages', () => {
+  test('NEW CUP: the form asks once more, the cup stands in the list, its page opens', async (t) => {
+    const w = await world(t);
+    const page = await openPage(w.env, w.b, '#/cups');
+    assert.ok(page.text().includes('NO CUP'));
+    await page.press('NEW CUP');
+    page.choose('knockout');
+    page.type('NAME', '');
+    await page.press('REVIEW');
+    assert.ok(page.text(page.sheet()).includes('Write the name.'));
+    page.type('NAME', 'NIGHT CUP');
+    page.type('PLACES', '9');
+    await page.press('REVIEW');
+    assert.ok(page.text(page.sheet()).includes('4, 8 or 16 places'));
+    page.type('PLACES', '8');
+    await page.press('REVIEW');
+    assert.equal(q(w.env, 'SELECT * FROM cups').length, 0, 'not before the YES');
+    assert.ok(page.text(page.sheet()).includes('NIGHT CUP') && page.text(page.sheet()).includes('FREE'));
+    await page.press('YES, MAKE THE CUP');
+    const c = q1(w.env, 'SELECT * FROM cups');
+    assert.deepEqual([c.name, c.kind, c.entry, c.least, c.most, c.ends], ['NIGHT CUP', 'knockout', 0, 4, 8, 0]);
+    assert.equal(new Date(c.start + 330 * MIN).toISOString().slice(11, 16), '20:00', 'India time');
+    const list = await openPage(w.env, w.b, '#/cups');
+    assert.ok(list.text().includes('NIGHT CUP') && list.text().includes('0 of 8') && list.text().includes('SIGN-UP'));
+    const one = await openPage(w.env, w.b, `#/cup/${c.cid}`);
+    assert.ok(one.text().includes('Nobody has signed up yet.') && !one.text().includes('BOOK'), 'a free cup has no book');
+    await one.press('REPEAT NEXT WEEK');
+    await one.press('REVIEW');
+    await one.press('YES, MAKE THE CUP');
+    assert.deepEqual(q(w.env, 'SELECT start, name FROM cups ORDER BY start').map((x) => [x.start - c.start, x.name]), [[0, 'NIGHT CUP'], [7 * 24 * HOUR, 'NIGHT CUP']]);
+  });
+
+  test('the switches: off, the page says it; a cup with an entry while only free ones are on too', async (t) => {
+    const w = await world(t, { cups: false, cups_paid: false });
+    w.make({ entry: 10 });
+    assert.ok((await openPage(w.env, w.b, '#/cups')).text().includes('CUPS ARE OFF IN THE GAME'));
+    setCfg(w.env, 'cups', true);
+    assert.ok((await openPage(w.env, w.b, '#/cups')).text().includes('CUPS WITH AN ENTRY ARE OFF'));
+  });
+
+  test('a cup under way: the book, the tree, the players; a held prize let go, a player out and CALL OFF from the page', async (t) => {
+    const w = await world(t);
+    const ps = await players(w.env, 4);
+    const by = byId(ps);
+    for (const p of ps) give(w.env, p, 50, 0);
+    const cid = w.make({ entry: 10, least: 2, most: 4, start: T0 + 10 * MIN });
+    await w.join(cid, ...ps);
+    clock.set(T0 + 10 * MIN);
+    await w.push(cid);
+    let page = await openPage(w.env, w.b, `#/cup/${cid}`);
+    for (const x of ['BOOK', 'HELD NOW 40', 'DIFFERENCE 0', 'SEMI-FINALS', 'FINAL', 'PLACE 3', 'MATCHES']) assert.ok(page.text().includes(x), `${x}: ${page.text().slice(0, 900)}`);
+    const row = (p) => [...page.doc.querySelectorAll('.entry')].find((x) => page.text(x).startsWith(p.name) && page.names(x).includes('TAKE OUT'));
+    await page.press('HOLD THE PRIZE', row(ps[0]));
+    page.type('REASON', 'a report came in');
+    await page.press('YES, HOLD IT');
+    assert.equal(w.of(cid, ps[0]).hold, 1);
+    while (await w.playAll(cid, by, (a, b) => (ps.indexOf(a) < ps.indexOf(b) ? 0 : 1))) await w.push(cid);
+    page = await openPage(w.env, w.b, `#/cup/${cid}`);
+    assert.ok(page.text().includes('PRIZES WAIT') && page.text().includes('waits for 36 DIAMONDS'));
+    await page.press('LET THE PRIZE GO', row(ps[0]));
+    await page.press('YES, LET IT GO');
+    assert.deepEqual([w.cup(cid).state, wallet(w.env, ps[0]).win_coins], ['paid', 36]);
+    page = await openPage(w.env, w.b, `#/cup/${cid}`);
+    assert.ok(!page.names().includes('CALL OFF'), 'over: nothing to call off');
+    const two = w.make({ kind: 'league', entry: 10, least: 2, most: 8, start: Date.now() + 10 * MIN });
+    await w.join(two, ...ps);
+    page = await openPage(w.env, w.b, `#/cup/${two}`);
+    await page.press('TAKE OUT', row(ps[1]));
+    await page.press('YES, TAKE OUT');
+    assert.ok(page.text(page.sheet()).includes('Write the reason.'));
+    page.type('REASON', 'asked to');
+    await page.press('YES, TAKE OUT');
+    assert.equal(w.of(two, ps[1]).st, 'out');
+    page = await openPage(w.env, w.b, `#/cup/${two}`);
+    await page.press('CALL OFF');
+    assert.ok(page.text(page.sheet()).includes('CALL OFF WITH EVERYTHING BACK'));
+    assert.ok(page.text(page.sheet()).includes('30 COINS and DIAMONDS go back to 3 players'));
+    page.type('REASON', 'rain');
+    await page.press('YES, CALL IT OFF');
+    assert.deepEqual([w.cup(two).state, page.toast()], ['off', 'Called off.']);
+    page = await openPage(w.env, w.b, `#/cup/${two}`);
+    assert.ok(page.text().includes('CALLED OFF') && page.text().includes('given back'));
+    const log = await openPage(w.env, w.b, '#/log');
+    for (const x of ['CUP CALLED OFF', 'TAKEN OUT OF A CUP', 'PRIZE HELD', 'PRIZE LET GO']) assert.ok(log.text().toUpperCase().includes(x), x);
+    w.sound();
+  });
+});

@@ -1,0 +1,142 @@
+// The cups' one door, new in Unity (no Godot source; design/CUPS.txt): the page CUPS opens from its row on the mode page
+// (LobbyDialogs: ModeWay_cups), which is there only while the game's server says that the cups are on, and comes back by itself
+// after a cup's match (Back). What the page needs from the game goes through ICupsLink: GameCupsLink is the game's, tests give
+// their own.
+using System;
+using WolfArena.Core;
+using WolfArena.Server;
+
+namespace WolfArena.UI
+{
+    /// <summary>What the CUPS page needs from the game.</summary>
+    public interface ICupsLink
+    {
+        /// <summary>This phone's account ("" none yet): its row in a table is the bright one.</summary>
+        string MyId { get; }
+        /// <summary>The server's clock now, unix ms.</summary>
+        long NowMs { get; }
+        /// <summary>ServerApi.CupsOn: the game's server has cups now.</summary>
+        bool On { get; }
+        /// <summary>The game shows its paid rooms (RoomsHooks.PaidShown): a cup with an entry is shown too. No: only the free ones,
+        /// and those he is in.</summary>
+        bool PaidShown { get; }
+        /// <summary>ServerApi.FetchCups, FetchCup and CupStep.</summary>
+        void List(Action<CupsAnswer> done);
+        void One(string cid, Action<CupsAnswer> done);
+        void Step(string cid, string what, int entry, Action<CupsAnswer> done);
+        /// <summary>LobbyOnline's StartCup ("" when the ticket goes, else why not), AtCup and StopCup.</summary>
+        string Enter(string gid, string vs, double leftS);
+        bool AtDoor(string gid);
+        void LeaveDoor();
+        /// <summary>Before a sign-up with an entry: the question for the age, once (`go` at once when it was answered).</summary>
+        void BeforePaid(Lobby lobby, Action go, Action no);
+    }
+
+    /// <summary>The game's ICupsLink: Services' ServerApi and the lobby's own tickets (no ServerApi registered: as with no
+    /// network).</summary>
+    public sealed class GameCupsLink : ICupsLink
+    {
+        static ServerApi Api => Services.TryGet<ServerApi>(out var s) ? s : null;
+
+        static readonly CupsAnswer NoNet = new CupsAnswer { Err = "net" };
+
+        public string MyId
+        {
+            get
+            {
+                ICloudLink cloud = Api?.Cloud;
+                if (cloud == null)
+                    Services.TryGet(out cloud);
+                return cloud?.MyId ?? "";
+            }
+        }
+
+        public long NowMs => (Services.TryGet<IClock>(out var clock) ? clock.UnixMs : 0) + (Api?.ServerOffset ?? 0);
+
+        public bool On => Api?.CupsOn() ?? false;
+
+        public bool PaidShown => RoomsHooks.PaidShown(Api);
+
+        public void List(Action<CupsAnswer> done)
+        {
+            if (Api != null)
+                Api.FetchCups(done);
+            else
+                done?.Invoke(NoNet);
+        }
+
+        public void One(string cid, Action<CupsAnswer> done)
+        {
+            if (Api != null)
+                Api.FetchCup(cid, done);
+            else
+                done?.Invoke(NoNet);
+        }
+
+        public void Step(string cid, string what, int entry, Action<CupsAnswer> done)
+        {
+            ServerApi api = Api;
+            if (api == null)
+            {
+                done?.Invoke(NoNet);
+                return;
+            }
+            api.CupStep(cid, what, entry, a =>
+            {
+                if (a.Ok && entry > 0)
+                    api.FetchMe();                  // (coins went or came back: the wallet as the server has it)
+                done?.Invoke(a);
+            });
+        }
+
+        public string Enter(string gid, string vs, double leftS) =>
+            RoomTickets.Online != null ? RoomTickets.Online.StartCup(gid, vs, leftS) : RoomTickets.NOT_READY;
+
+        public bool AtDoor(string gid) => RoomTickets.Online != null && RoomTickets.Online.AtCup(gid);
+
+        public void LeaveDoor() => RoomTickets.Online?.StopCup();
+
+        public void BeforePaid(Lobby lobby, Action go, Action no) => CoinsAdult.Before(lobby.Dialogs, "paid", go, no);
+    }
+
+    /// <summary>The page's link, and the cup it comes back to after a match.</summary>
+    public static class CupsHooks
+    {
+        /// <summary>Null: the game's own (GameCupsLink).</summary>
+        public static ICupsLink Link;
+
+        /// <summary>The cup whose match this phone went into ("" none): the lobby opens its page after it.</summary>
+        public static string Played = "";
+
+        static readonly ICupsLink game = new GameCupsLink();
+
+        public static ICupsLink LinkNow() => Link ?? game;
+
+        /// <summary>The row on the mode page is there now.</summary>
+        public static bool Shown() => LinkNow().On;
+
+        /// <summary>LobbyHooks.BackInLobby: after a cup's match its page again, once the new lobby is on the screen.</summary>
+        public static void Back(Lobby lobby)
+        {
+            string cid = Played;
+            Played = "";
+            if (cid.Length == 0 || lobby == null || !Shown())
+                return;
+            lobby.schedule.Execute(() => Reopen(lobby, cid));
+        }
+
+        /// <summary>The cup's page over the lobby, when no window is open there.</summary>
+        public static void Reopen(Lobby lobby, string cid)
+        {
+            if (lobby.panel != null && lobby.Dialogs != null && lobby.Dialogs.Modal == null)
+                CupsPage.Open(lobby, cid);
+        }
+
+        public static void ResetForTests()
+        {
+            Link = null;
+            Played = "";
+            LobbyOnline.CupEnded = null;
+        }
+    }
+}

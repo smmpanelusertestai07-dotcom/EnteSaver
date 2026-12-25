@@ -108,8 +108,9 @@ namespace WolfArena.UI.Tests
             Assert.That(LobbyRules.MODE_ORDER, Is.EqualTo(new[] { "lonewolf", "training" }), "LONE WOLF first");
             // not as Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET hidden behind LAN_SHOWN
             Assert.That(LobbyRules.LAN_SHOWN, Is.False, "hidden until the LAN lane's U3 turns it on");
-            Assert.That(Ways(LobbyRules.MODE_WAYS), Is.EqualTo(new[] { "rooms CUSTOM ROOM", "training " + "TRAINING", "help HOW TO PLAY" }));
-            Assert.That(Ways(LobbyRules.ModeWays(false)), Is.EqualTo(Ways(LobbyRules.MODE_WAYS)));
+            Assert.That(Ways(LobbyRules.MODE_WAYS), Is.EqualTo(new[] { "bay MONSOON BAY", "rooms CUSTOM ROOM", "training " + "TRAINING", "help HOW TO PLAY" }),
+                "one list for every way to play, the big map first");
+            Assert.That(Ways(LobbyRules.ModeWays(false)), Is.EqualTo(new[] { "rooms CUSTOM ROOM", "training " + "TRAINING", "help HOW TO PLAY" }));
             Assert.That(Ways(LobbyRules.ModeWays(true)), Is.EqualTo(new[] { "rooms CUSTOM ROOM", "local PLAY WITHOUT INTERNET", "training " + "TRAINING", "help HOW TO PLAY" }),
                 "turned on: Godot's row, in its order");
             Assert.That(LobbyRules.ModeWays(true)[1].icon, Is.EqualTo("v_online"));
@@ -158,6 +159,8 @@ namespace WolfArena.UI.Tests
             Assert.That(LobbyRules.TileNode("duo"), Is.EqualTo("SizeTile_2"));
             Assert.That(LobbyRules.TileNode("squad"), Is.EqualTo("SizeTile_4"));
             Assert.That(LobbyRules.TileNode("duel"), Is.EqualTo("SizeTile_duel"));
+            Assert.That((LobbyRules.TypeSides("solo"), LobbyRules.TypeSides("duo"), LobbyRules.TypeSides("squad"), LobbyRules.TypeSides("duel")),
+                Is.EqualTo(("1 VS 1", "2 VS 2", "4 VS 4", "WITH A FRIEND")), "the small line on each tile: one sees that a DUEL needs a friend");
             Assert.That(LobbyRules.TypeName("duo"), Is.EqualTo("DUO"));
             Assert.That(LobbyRules.TypeName("nonsense"), Is.EqualTo("SOLO"));
             Assert.That(LobbyRules.SizeBoxAllowed(false, false), Is.True);

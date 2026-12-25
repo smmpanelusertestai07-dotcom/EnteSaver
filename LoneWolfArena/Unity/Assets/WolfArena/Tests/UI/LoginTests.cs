@@ -1017,7 +1017,7 @@ namespace WolfArena.UI.Tests
             Assert.That(vr.xMin < w * 0.15f && vr.yMax < h * 0.1f, Is.True, "the version sits small in the top-left corner (" + vr + ")");
             var lr = s.On(logo);
             Assert.That(lr.center.x, Is.EqualTo(w * 0.5f).Within(1f), "the logo in the middle (" + lr + ")");
-            Assert.That(lr.width > w * 0.24f && lr.yMax < h * 0.34f && lr.xMin > vr.xMax, Is.True, "large, in the upper third, clear of the version (" + lr + ")");
+            Assert.That((lr.width > w * 0.24f || lr.height > h * 0.24f) && lr.yMax < h * 0.34f && lr.xMin > vr.xMax, Is.True, "large, in the upper third, clear of the version (" + lr + ")");   // (a logo on two lines is as tall as it may be, a wide one as wide)
             var need = note.MeasureTextSize(note.text, note.contentRect.width, VisualElement.MeasureMode.Exactly, 0f, VisualElement.MeasureMode.Undefined);
             Assert.That(note.contentRect.height, Is.GreaterThanOrEqualTo(need.y - 0.5f), "the guest note shows all its lines");
             Assert.That(s.On(guest).center.x, Is.EqualTo(w * 0.5f).Within(0.5f), "PLAY AS GUEST in the middle (SIZE_SHRINK_CENTER)");

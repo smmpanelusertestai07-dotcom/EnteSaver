@@ -21,7 +21,7 @@ namespace WolfArena.Core.Rules.Character
         public const int Points = 18;
 
         /// He lies still after this long at the latest (s).
-        public const double LONGEST = 1.6;
+        public const double LONGEST = 1.0;
 
         /// The floor where he falls: Cells x Cells heights, CELL m from one to the next.
         public const int Cells = 5;
@@ -29,12 +29,14 @@ namespace WolfArena.Core.Rules.Character
 
         const double Tick = 1.0 / 120.0;
         const int Rounds = 6;
-        const float Pull = 12.5f;                   // m/s2 (a little more than the earth's: a fall is over in 0.6 to 0.9 s)
+        internal const double Pace = 1.7;           // his own clock goes so much faster than the game's (the times below are its own):
+                                                    // his head and his hips are down in about 0.3 s, he lies still in 0.6 to 0.9
+        const float Pull = 12.5f;                   // m/s2
         const float Far = 9f;                       // (no limit)
         const float Step1 = 0.12f;                  // m: over a higher step than this no joint slides
-        const float Topples = 0.38f;                // s: from then on a trunk that is still up goes over
+        const float Topples = 0.20f, KneelsFor = 0.30f;   // s: from then on a trunk that is still up goes over; from his knees
         const float Softly = 0.015f;                // m: so far at once a joint is led back to where it can be
-        const float Quickest = 0.08f;               // m in a tick: 9.6 m/s
+        const float Quickest = 0.065f;              // m in a tick: 7.8 m/s (13 of the game's)
         const float Lying = 0.75f;                  // m: whose head is no higher than this lies already
         const float Legs = 1.07f;                   // the trunk's mass over the legs'
         const float Cone = 0.47f;                   // the cosine of how far a thigh swings about its middle (62 degrees)
@@ -67,7 +69,7 @@ namespace WolfArena.Core.Rules.Character
 
         /// How he falls, how long he has (s), and that he lies still.
         public FallWay Way { get; private set; }
-        public double Time { get; private set; }
+        public double Time => clock / Pace;
         public bool Still { get; private set; }
 
         // where a joint was a tick ago, less what the joints' own rules moved it (that gives no speed), and truly; and where it
@@ -84,7 +86,7 @@ namespace WolfArena.Core.Rules.Character
         int loose;                                                              // which leg lies bent more
         GVec3 nods;                                                             // the head over the neck, in the chest's frame
         float giveL, giveR, stands;                                             // s until a knee gives way, and the trunk
-        double left, calm;
+        double left, calm, clock;
         readonly bool[] stuck = new bool[Points];                               // before a step too high for it
         bool lies, room;                                                        // (room: ahead of him)
         bool crouched;                                                          // he fell out of a crouch
@@ -170,8 +172,7 @@ namespace WolfArena.Core.Rules.Character
         /// He is let go, from the joints in At. `chance` (0..1) makes two falls the same way differ.
         public void Start(GVec3 shot, GVec3 run, double chance)
         {
-            Time = 0.0;
-            left = calm = 0.0;
+            left = calm = clock = 0.0;
             Still = false;
             for (int i = 0; i < bone.Length; i++)
                 bone[i] = At[BoneA[i]].DistanceTo(At[BoneB[i]]);
@@ -189,6 +190,7 @@ namespace WolfArena.Core.Rules.Character
             nods = new GVec3(nod.Dot(across), nod.Dot(up), nod.Dot(front));
 
             Way = WayOf(shot, run, chance);
+            run *= (float)(1.0 / Pace);                                         // (he goes on as fast as he ran)
             GVec3 go = new GVec3(shot.x, 0f, shot.z) * 2.2f + new GVec3(run.x, 0f, run.z) * 0.35f;
             float side = chance * 7.0 % 1.0 < 0.5 ? -1f : 1f, turn = (Way == FallWay.Side ? 2.4f : 1.2f) * side;    // rad/s about the upright
             if (Way != FallWay.Knees && go.LengthSquared() > 0.01f && RoomTo(go.Normalized()) < 0.75f)
@@ -201,14 +203,14 @@ namespace WolfArena.Core.Rules.Character
             }
             float push = 0.85f + 0.3f * (float)(chance * 11.0 % 1.0), bend = 0.88f;
             giveL = giveR = 0.10f;
-            stands = 0.30f;
+            stands = 0.05f;
             room = RoomTo(new GVec3(0f, 0f, 1f)) > 1.2f;
             if (Way == FallWay.Knees)
             {
                 push = 0.12f;
                 turn *= 0.6f;
                 giveL = giveR = 0f;
-                stands = 0.42f;
+                stands = 0.20f;
                 bend = room ? 0.78f : 0.60f;
             }
             else if (Way == FallWay.Forward)
@@ -314,7 +316,7 @@ namespace WolfArena.Core.Rules.Character
         {
             if (Still)
                 return;
-            left += Math.Min(delta, 0.1);
+            left += Math.Min(delta, 0.1) * Pace;
             while (left >= Tick && !Still)
             {
                 left -= Tick;
@@ -324,8 +326,8 @@ namespace WolfArena.Core.Rules.Character
 
         void One()
         {
-            Time += Tick;
-            float t = (float)Time;
+            clock += Tick;
+            float t = (float)clock;
             const float fall = Pull * (float)(Tick * Tick);
             // nobody stays upright: a trunk that is still high after a while goes on over, the way it leans; from a seat, back
             // from his knees
@@ -335,9 +337,9 @@ namespace WolfArena.Core.Rules.Character
             over.y = 0f;
             float lean = over.Length();
             bool high = At[Chest].y - under[Chest] > 0.3f || At[Neck].y - under[Neck] > 0.36f;     // (or he is propped on an elbow)
-            float rest = t < 0.8f ? 0.982f : Math.Max(0.982f - (t - 0.8f) * (high ? 0f : 0.25f), 0.85f);    // (he comes to rest)
-            over = t < Topples || lies || !high ? GVec3.ZERO
-                : (lean > 0.03f ? over / lean : (At[ShoulderR] - At[ShoulderL]).Normalized()) * (7f * (float)(Tick * Tick));
+            float rest = t < 0.6f ? 0.982f : Math.Max(0.982f - (t - 0.6f) * (high ? 0f : 0.5f), 0.85f);    // (he comes to rest)
+            over = t < (Way == FallWay.Knees ? KneelsFor : Topples) || lies || !high ? GVec3.ZERO
+                : (lean > 0.03f ? over / lean : (At[ShoulderR] - At[ShoulderL]).Normalized()) * ((7f + 25f * Math.Max(t - 0.4f, 0f)) * (float)(Tick * Tick));
             bool sinks = Way == FallWay.Knees && t < 0.32f;                      // (onto his knees: they go ahead and he over them)
             float onward = (room ? 8f : 2f) * (float)(Tick * Tick);
             for (int i = 0; i < Points; i++)
@@ -673,8 +675,8 @@ namespace WolfArena.Core.Rules.Character
         const double Tick = 1.0 / 120.0;
         const float Pull = 12.5f, Half = 0.024f;        // half as thick as a gun is wide (m)
 
-        /// So long his hand still holds it (s).
-        public const double HELD = 0.26;
+        /// So long his hand still holds it (s). Its clock goes with his (FallingBody.Pace).
+        public const double HELD = 0.15;
 
         public readonly GVec3[] At = new GVec3[3];
         public bool Still { get; private set; }
@@ -691,7 +693,7 @@ namespace WolfArena.Core.Rules.Character
             for (int i = 0; i < 3; i++)
             {
                 apart[i] = At[i].DistanceTo(At[(i + 1) % 3]);
-                was[i] = At[i] - v * (float)Tick;
+                was[i] = At[i] - v * (float)(Tick / FallingBody.Pace);
             }
             held = At[Grip];
         }
@@ -702,22 +704,23 @@ namespace WolfArena.Core.Rules.Character
         {
             if (Still)
                 return;
-            left += Math.Min(delta, 0.1);
+            left += Math.Min(delta, 0.1) * FallingBody.Pace;
             GVec3 from = held;
             double all = left;
             while (left >= Tick && !Still)
             {
                 left -= Tick;
-                bool holds = time < HELD;
+                const double let = HELD * FallingBody.Pace;
+                bool holds = time < let;
                 One(on);
                 if (!holds)
                     continue;
                 held = from.Lerp(hand, (float)(1.0 - left / all));
                 held.y = Math.Max(held.y, ground[Grip] + Half);
                 At[Grip] = held;
-                if (time >= HELD)
+                if (time >= let)
                     for (int i = 0; i < 3; i++)
-                        was[i] -= aside * (float)Tick;
+                        was[i] -= aside * (float)(Tick / FallingBody.Pace);
             }
         }
 

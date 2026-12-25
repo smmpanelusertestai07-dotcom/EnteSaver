@@ -54,7 +54,8 @@ namespace WolfArena.UI.Hud
             "v_splat",
         };
         public const int LEFT_FIRE_OFF = 2;          // setting left_fire: 0 always, 1 while aiming, 2 off
-        public const double FEED_LIFE = 6.0;
+        /// A line of the feed in DUO / SQUAD, and one of the player's own: what he did himself, or who beat him.
+        public const double FEED_LIFE = 3.5, FEED_LIFE_MINE = 5.0;
         public const double ROUND_BANNER_TIME = 1.9;
         public const double KILL_BANNER_TIME = 2.3;
         public const double KILL_X_TIME = 0.9;
@@ -72,10 +73,10 @@ namespace WolfArena.UI.Hud
         public static readonly double[] FEED_Y = { 0.822, 0.779, 0.736 };   // DUO / SQUAD: over the medkit's and the frag's buttons
         public const double FEED_Y_SOLO = 0.767;     // the 1 vs 1's line: the reference's place, over the bottom row
         public const double FEED_Y_SOLO2 = 0.80;     // ... and a second line at the same time stacks under it
-        public const string FEED_FONT = "semi";      // the feed's weight: lighter than the HUD's numbers, like the reference's
+        public const string FEED_FONT = "semi", FEED_VERB_FONT = "bold";      // the names' weight, and the verb's between them: it is read first
         static readonly Dictionary<string, Color> FEED_VERB_COLORS = new Dictionary<string, Color>(StringComparer.Ordinal)
         {
-            ["KNOCKED"] = new Color(1.0f, 0.5f, 0.3f), ["REVIVED"] = new Color(0.45f, 0.9f, 0.5f),
+            ["KNOCKED"] = UiKit.TEXT, ["REVIVED"] = new Color(0.45f, 0.9f, 0.5f),
             ["LEFT"] = new Color(0.7f, 0.72f, 0.76f),
         };
         /// hud_team.gd's text colours: the player's team, the other team.
@@ -211,6 +212,9 @@ namespace WolfArena.UI.Hud
         /// The network layer (hud_net.gd): made by Bind for every match (it shows nothing offline), and by the HUD
         /// editor as its preview (AttachNetPreview).
         HudNet netLayer;
+
+        /// The emotes' button and its wheel (HudEmotes.cs; Unity only): null before Bind.
+        HudEmotes emotes;
         IHudNetLink netLink;
         bool uiMarked;
 
@@ -468,6 +472,12 @@ namespace WolfArena.UI.Hud
                 router?.AddFirst(team);
             }
             router?.AddFirst(netLayer);
+            DetachEmotes();
+            if (p != null)
+            {
+                emotes = new HudEmotes(this, p);
+                router?.AddFirst(emotes);
+            }
             AddLayerElements();
             feedLines = HasTeam ? 3 : 2;
         }
@@ -481,6 +491,8 @@ namespace WolfArena.UI.Hud
                 canvas.Insert(PanelsIndex(), team.MakeElement(uiFonts));
             if (netLayer != null && netLayer.Element == null)
                 canvas.Insert(PanelsIndex(), netLayer.MakeElement(uiFonts));
+            if (emotes != null && emotes.Element == null)
+                canvas.Insert(PanelsIndex(), emotes.MakeElement(uiFonts));
         }
 
         int PanelsIndex()
@@ -499,12 +511,26 @@ namespace WolfArena.UI.Hud
             netLayer = null;
         }
 
+        void DetachEmotes()
+        {
+            if (emotes == null)
+                return;
+            router?.Remove(emotes);
+            emotes.Element?.RemoveFromHierarchy();
+            emotes = null;
+        }
+
+        /// The emotes' button (null before Bind).
+        public HudEmotes EmoteButton => emotes;
+
         /// The HUD editor's HudNet.attach(hud, true, true): every network button drawn at its place (TALK with PUSH TO
         /// TALK on), no touches, no service.
         public HudNet AttachNetPreview()
         {
             DetachNet();
             netLayer = new HudNet(this, null, true, true);
+            DetachEmotes();
+            emotes = new HudEmotes(this, null);      // (it goes along with QUICK CHAT)
             AddLayerElements();
             return netLayer;
         }
@@ -660,7 +686,7 @@ namespace WolfArena.UI.Hud
         public void AddKillFeed(string killer, string victim, string weaponName, string weaponIcon, bool headshot, bool mine,
             string verb = "")
         {
-            double life = feedLines > 2 ? FEED_LIFE : FEED_LIFE_SOLO;
+            double life = feedLines <= 2 ? FEED_LIFE_SOLO : mine ? FEED_LIFE_MINE : FEED_LIFE;
             var k = new FeedLine
             {
                 Killer = killer ?? "", Victim = victim ?? "", Weapon = weaponName ?? "", Icon = weaponIcon ?? "",
@@ -727,6 +753,7 @@ namespace WolfArena.UI.Hud
                 !player.Alive && player.Fighter is IFighterView me && string.Equals(me.DisplayName, victim, StringComparison.Ordinal))
             {
                 beatenRound = arena.RoundIndex;
+                k.T = k.Life = FEED_LIFE_MINE;
                 SetKillBanner(KILL_BANNER_TIME, k.Weapon != "" ? killer : Cause(killer), headshot, "", false, BEATEN_BY, beaten: true);
             }
         }
@@ -922,6 +949,7 @@ namespace WolfArena.UI.Hud
                 PlaceMinimap();
                 team?.Tick(delta);         // (it draws nothing in the editor: redrawn blank)
                 netLayer?.Tick(delta);     // (the editor's preview)
+                emotes?.Tick(real);
                 QueueRedraws();
                 return;
             }
@@ -956,6 +984,7 @@ namespace WolfArena.UI.Hud
             panels.Tick(delta, real);
             team?.Tick(delta);
             netLayer?.Tick(delta);
+            emotes?.Tick(real);
             if (panels.Watching && arena != null && (!string.IsNullOrEmpty(arena.PickedWeapon) || arena.Phase != 0))
                 panels.ClosePick();            // the pick watched arrived (or the prep is over)
             if (panels.BoardOpen)
@@ -985,6 +1014,7 @@ namespace WolfArena.UI.Hud
             minimap.QueueRedraw();
             team?.QueueRedraw();
             netLayer?.QueueRedraw();
+            emotes?.QueueRedraw();
             panels.QueueRedraw();
         }
 

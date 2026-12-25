@@ -243,6 +243,7 @@ namespace WolfArena.UI
             SyncLineup(false);
             PlacePlates(delta);
             LayThePlaces();
+            LayTheEmotes();
             plateT -= delta;
             if (plateT <= 0.0)
             {

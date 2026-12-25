@@ -1471,6 +1471,52 @@ namespace WolfArena.Game.Online.Tests
             return wall;
         }
 
+        /// Cover before the gun (MuzzleCover): a small crate on the way from the muzzle to the wall, which the crosshair sees past.
+        [Test]
+        public void ACrateBeforeTheGunIsToldToTheHud()
+        {
+            var others = new OtherColliders();
+            others.PutAside();
+            GameObject wall = WallAhead(), crate = new GameObject("OnlineArenaViewTests crate") { layer = Layers.World };
+            var eye = new GameObject("OnlineArenaViewTests eye", typeof(Camera));
+            Camera before = controls.ViewCamera;
+            try
+            {
+                Duo();
+                ToRoundOnesFight();
+                Heard(Armed("ar"));
+                arena.Step(1f / 60);
+                var me = (OnlineFighterView)arena.Player;
+                eye.transform.SetPositionAndRotation(me.Position + new Vector3(0.45f, 1.9f, -2.2f), Quaternion.identity);
+                controls.ViewCamera = eye.GetComponent<Camera>();
+                void Frames(int n)
+                {
+                    for (int i = 0; i < n; i++)
+                        controls.Step(1f / 60);
+                }
+                Frames(20);
+                Assert.That(controls.CrosshairBlocked, Is.False, "the gun sees the wall too");
+                Vector3 muzzle = me.MuzzleNow, end = new Vector3(eye.transform.position.x, eye.transform.position.y, 12f);
+                crate.transform.position = muzzle + (end - muzzle).normalized * 0.8f;
+                crate.AddComponent<BoxCollider>().size = Vector3.one * 0.08f;
+                Physics.SyncTransforms();
+                Frames(20);
+                Assert.That(controls.CrosshairBlocked, Is.True);
+                Assert.That(Vector3.Distance(controls.CrosshairBlockedAt, crate.transform.position), Is.LessThan(0.1f));
+                controls.StateOverride = Armed("fists");
+                Frames(1);
+                Assert.That(controls.CrosshairBlocked, Is.False, "the fists");
+            }
+            finally
+            {
+                controls.ViewCamera = before;
+                UnityEngine.Object.DestroyImmediate(eye);
+                UnityEngine.Object.DestroyImmediate(crate);
+                UnityEngine.Object.DestroyImmediate(wall);
+                others.PutBack();
+            }
+        }
+
         [Test]
         public void AShotThroughAScopeShowsNoFlash()
         {
@@ -1601,7 +1647,7 @@ namespace WolfArena.Game.Online.Tests
                 var ends = new List<Vector3>();
                 foreach (Transform t in r.transform)
                     if (t.name == "Tracer" && t.gameObject.activeSelf)
-                        ends.Add(muzzle + (t.position - muzzle) / 0.55f);       // (Effects.Tracer: its middle at 0.55 of the way)
+                        ends.Add(muzzle + (t.position - muzzle) / ((Effects.TRAIL_FROM + Effects.TRAIL_TO) * 0.5f));       // (its middle, as new)
                 Assert.That(ends.Count, Is.EqualTo(3));
                 foreach (Vector3 end in ends)
                     Assert.That(end.z, Is.EqualTo(12f).Within(0.02f), "on the wall");

@@ -129,8 +129,8 @@ namespace WolfArena.UI.Hud
                 ci.DrawLine(c + P(x, -h), c + P(x, h), ink, 1.3f, true);
                 ci.DrawLine(c + P(-x, -h), c + P(-x, h), ink, 1.3f, true);
             }
-            bool hot = player.CrosshairOnTarget || (Feel.OldCross && hitT > 0.0);      // (as the crosshair's: a hit has marks of its own)
-            HudDraw.Disk(ci, c, 2.2, hot ? new Color(1f, 0.15f, 0.1f) : new Color(0.05f, 0.05f, 0.05f));
+            // (as the crosshair's: a hit has marks of its own. A bolt gun is aimed by hand, so this sign is all that is said of him)
+            HudCross.DrawSight(ci, c, HudLayout.Unit(Vs), player.CrosshairOnTarget || (Feel.OldCross && hitT > 0.0));
         }
 
         /// hud.gd _make_lens_texture: a GradientTexture2D (the ui kit's port of Godot's), 256 px, radial from the centre
@@ -190,8 +190,14 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// A throw's way (of u): its dots and the ink under them, the line of the ring where it lands and that of the blast's.
+        const double WAY_DOT = 6.0 / 960.0, WAY_INK = 8.0 / 960.0, LAND_LINE = 5.0 / 960.0, BLAST_LINE = 3.0 / 960.0;
+        const double LAND_R = 0.9;
+        readonly Vector2[] ring49 = new Vector2[49];
+
         /// A wall or grenade in hand: a small centre dot instead of the crosshair; for the grenade a dotted arc to where
-        /// it would land and a ring there (the wall's preview stands in the world).
+        /// it would land and a ring there (the wall's preview stands in the world). The dots are marigold on ink, the ring vermilion
+        /// on ink, so that they read on a pale floor; on level ground a thin ring shows how far its blast reaches.
         void DrawItemAim(ICanvas2D ci, Vector2 c, double u)
         {
             ci.DrawCircle(c, (float)Math.Max(0.0045 * u, 1.5), new Color(1f, 1f, 1f, 0.9f));
@@ -201,12 +207,14 @@ namespace WolfArena.UI.Hud
             Vector3[] arc = player.GrenadeArc();
             if (cam == null || arc.Length == 0)
                 return;
-            double dot = Math.Max(0.0055 * u, 1.8);
-            for (int i = 2; i < arc.Length - 1; i += 2)
-            {
-                if (!Behind(cam, arc[i]))
-                    ci.DrawCircle(Unproject(cam, arc[i]), (float)dot, new Color(1f, 1f, 1f, (float)(0.45 + 0.5 * i / arc.Length)));
-            }
+            for (int layer = 0; layer < 2; layer++)          // (all of the ink first: far off the dots stand close)
+                for (int i = 2; i < arc.Length - 1; i += 2)
+                {
+                    if (Behind(cam, arc[i]))
+                        continue;
+                    double a = 0.8 + 0.2 * i / arc.Length;
+                    ci.DrawCircle(Unproject(cam, arc[i]), (float)((layer == 0 ? WAY_INK : WAY_DOT) * u), layer == 0 ? A(UiKit.INK, 0.6 * a) : A(UiKit.GOLD, a));
+                }
             Vector3 land = arc[arc.Length - 1];
             Vector3 nrm = player.ArcNormal;
             Vector3 t1 = Vector3.Cross(nrm, Math.Abs(nrm.x) < 0.9f ? Vector3.right : Vector3.back).normalized;
@@ -214,13 +222,50 @@ namespace WolfArena.UI.Hud
             for (int k = 0; k < 33; k++)
             {
                 double an = TAU * k / 32.0;
-                Vector3 q = land + nrm * 0.04f + (t1 * (float)Math.Cos(an) + t2 * (float)Math.Sin(an)) * 0.9f;
+                Vector3 q = land + nrm * 0.04f + (t1 * (float)Math.Cos(an) + t2 * (float)Math.Sin(an)) * (float)LAND_R;
                 if (Behind(cam, q))
                     return;
                 ring33[k] = Unproject(cam, q);
             }
-            ci.DrawPolyline(ring33, new Color(1.0f, 0.4f, 0.3f, 0.95f), (float)Math.Max(0.0045 * u, 1.5), true);
-            ci.DrawCircle(Unproject(cam, land), (float)(dot * 1.3), new Color(1.0f, 0.4f, 0.3f, 0.95f));
+            if (nrm.y > 0.9f)
+                DrawBlastRing(ci, cam, land + nrm * 0.04f, t1, t2, BLAST_LINE * u);
+            ci.DrawPolyline(ring33, A(UiKit.INK, 0.6), (float)((LAND_LINE + 2.0 * (WAY_INK - WAY_DOT)) * u), true);
+            ci.DrawPolyline(ring33, UiKit.DANGER, (float)(LAND_LINE * u), true);
+            Vector2 at = Unproject(cam, land);
+            ci.DrawCircle(at, (float)(WAY_INK * 1.3 * u), A(UiKit.INK, 0.6));
+            ci.DrawCircle(at, (float)(WAY_DOT * 1.3 * u), UiKit.DANGER);
+        }
+
+        /// Whom the frag would reach (GrenadeRules.RADIUS), and whether that is oneself: a thin pale ring on the ground. What of it
+        /// lies behind the camera, or so close before it that it would be miles beside the screen, is left out.
+        void DrawBlastRing(ICanvas2D ci, Camera cam, Vector3 land, Vector3 t1, Vector3 t2, double width)
+        {
+            Color col = A(UiKit.DANGER, 0.35);
+            Vector3 eye = cam.transform.position, ahead = cam.transform.forward;
+            int run = 0;
+            for (int k = 0; k < ring49.Length; k++)
+            {
+                double an = TAU * k / (ring49.Length - 1);
+                Vector3 q = land + (t1 * (float)Math.Cos(an) + t2 * (float)Math.Sin(an)) * (float)GrenadeRules.RADIUS;
+                if (Vector3.Dot(q - eye, ahead) < 0.5f)
+                {
+                    DrawRun(ci, run, col, width);
+                    run = 0;
+                    continue;
+                }
+                ring49[run++] = Unproject(cam, q);
+            }
+            if (run == ring49.Length)
+                ci.DrawPolyline(ring49, col, (float)width, true);
+            else
+                DrawRun(ci, run, col, width);
+        }
+
+        /// The first `n` points of ring49 as lines, one by one.
+        void DrawRun(ICanvas2D ci, int n, Color col, double width)
+        {
+            for (int i = 1; i < n; i++)
+                ci.DrawLine(ring49[i - 1], ring49[i], col, (float)width, true);
         }
 
         /// The spread's ring radius on screen, in canvas units (the camera's vertical field of view).
@@ -259,11 +304,11 @@ namespace WolfArena.UI.Hud
         void DrawCrosshair(ICanvas2D ci, Vector2 c, double u)
         {
             double sc = Game != null ? Game.CrosshairScale() : GameState.CROSSHAIR_SCALE;
-            bool on = player.CrosshairOnTarget;
+            bool blocked = player.CrosshairBlocked, on = player.CrosshairOnTarget && !blocked;      // (red: this shot can hit him)
             bool reloadRing = player.Reloading && SettingOn("reload_on_crosshair", true);
             double r0;
             if (player.Ads && player.ScopeType() == "reddot")
-                r0 = DrawRedDot(ci, c, u, sc, on || hitT > 0.0 || killMarkT > 0.0);
+                r0 = DrawRedDot(ci, c, u, sc, on);
             else if (Feel.OldCross)
                 r0 = DrawCrossOld(ci, c, u, sc, on || hitT > 0.0 || killMarkT > 0.0, reloadRing);
             else
@@ -271,28 +316,30 @@ namespace WolfArena.UI.Hud
                 r0 = (crossOpen < 0.0 ? CrossWanted() : crossOpen) * u;
                 HudCross.Draw(ci, c, u, HudCross.Of(HudKit.Crosshair(player.CurrentId)), r0, on, !reloadRing);
             }
-            // Reload progress on the crosshair (setting), with a small magazine mark at the upper right.
+            // Reload progress on the crosshair (setting): one ring for every gun, what is done in cream on ink, so that it reads on
+            // a pale floor and before a dark container, with the magazine at its upper right.
             if (reloadRing)
             {
-                double rr = Math.Max(r0, 0.03 * u);
-                HudDraw.Ring(ci, c, rr, new Color(0f, 0f, 0f, 0.4f), 4.4);
-                HudDraw.Ring(ci, c, rr, new Color(1f, 1f, 1f, 0.25f), 2.4);
-                HudDraw.Ring(ci, c, rr, new Color(1f, 1f, 1f, 0.95f), 2.4, player.ReloadProgress());
-                Vector2 mp = c + new Vector2(1f, -1f).normalized * (float)(rr + 0.022 * u);
-                HudDraw.Icon(ci, HudDraw.Tex("v_mag"), mp, P(0.026 * u, 0.026 * u), new Color(1f, 1f, 1f, 0.95f));
+                double k = u / HudCross.UNIT, rr = RELOAD_R * u, mag = RELOAD_MAG * u;
+                HudDraw.Ring(ci, c, rr, HudCross.EDGE, 7.0 * k);
+                HudDraw.Ring(ci, c, rr, HudCross.REST, 4.5 * k, player.ReloadProgress());
+                Vector2 mp = c + new Vector2(1f, -1f).normalized * (float)(rr + 0.026 * u);
+                Texture2D t = HudDraw.Tex("v_mag");
+                HudDraw.Icon(ci, t, mp, P(mag + 3.0 * k, mag + 3.0 * k), HudCross.EDGE);
+                HudDraw.Icon(ci, t, mp, P(mag, mag), HudCross.REST);
+                r0 = Math.Max(r0, rr + 3.5 * k);        // (the marks of a hit stand outside it)
             }
             ringR = r0;
-            if (headIconT > 0.0)
-            {
-                double ia = GMath.Clampf(headIconT / 0.25, 0.0, 1.0);
-                double pop = 1.0 + 0.4 * GMath.Clampf((headIconT - 0.55) / 0.15, 0.0, 1.0);
-                // (beside the crosshair, further out only where a wide one with its marks would reach into it)
-                Vector2 ip = c + P(0.075 * u, -0.06 * u) * (float)Math.Max(1.0, (r0 / u + 0.052) / 0.096);
-                HudDraw.Disk(ci, ip, 0.026 * u * pop, new Color(0.6f, 0.06f, 0.04f, (float)(0.75 * ia)));
-                HudDraw.Icon(ci, HudDraw.Tex("v_headshot"), ip, P(0.04 * u * pop, 0.04 * u * pop),
-                    A(UiColor.Lightened(UiKit.BAD, 0.35f), ia));
-            }
+            if (!blocked)
+                return;
+            Camera cam = player.Camera;
+            Vector3 at = player.CrosshairBlockedAt;
+            if (cam != null && !Behind(cam, at))
+                HudCross.DrawBlocked(ci, Unproject(cam, at), u);
         }
+
+        /// The reload's ring and the magazine beside it (of u).
+        public const double RELOAD_R = 0.03, RELOAD_MAG = 0.034;
 
         /// The first crosshair (Feel.OldCross): a thin circle about 7 % of the screen high with a small dot (the shotgun's
         /// is fixed with four short ticks outside it, the rifles' widen with the spray), a small circle for the fists. Returns
@@ -358,7 +405,7 @@ namespace WolfArena.UI.Hud
             string kind = HitKind();
             if (kind == "" || (kind == "kill" && !Feel.OldCross && KillXAtCross(u)))
                 return;
-            double age = kind == "kill" ? HudHits.KILL_T - killMarkT : HIT_T - hitT;
+            double age = HudHits.Life(kind) - (kind == "kill" ? killMarkT : hitT);
             HudHits.DrawMarker(ci, c, u, kind, age, ringR);
         }
 
@@ -369,10 +416,7 @@ namespace WolfArena.UI.Hud
             HudDraw.Ring(ci, c, fr, new Color(0f, 0f, 0f, 0.32f), 6.0);
             HudDraw.Ring(ci, c, fr, new Color(1f, 1f, 1f, 0.3f), 1.4);
             HudDraw.Ring(ci, c, fr * 0.97, new Color(0.4f, 0.9f, 1.0f, 0.08f), 3.0);
-            double g = hot ? 1.4 : 1.0;
-            HudDraw.Disk(ci, c, 7.5 * sc * g, new Color(1f, 0.08f, 0.06f, 0.16f));
-            HudDraw.Disk(ci, c, 4.4 * sc * g, new Color(1f, 0.12f, 0.08f, 0.42f));
-            HudDraw.Disk(ci, c, 2.5 * sc, new Color(1f, 0.3f, 0.22f));
+            HudCross.DrawSightDot(ci, c, u / HudCross.UNIT * sc, hot);
             return 12.0 * sc;
         }
 
@@ -434,6 +478,9 @@ namespace WolfArena.UI.Hud
             }
         }
 
+        /// The sign beside a headshot's damage number (of u).
+        const double HEAD_SIGN = 20.0 / 960.0;
+
         /// The damage numbers (FLOAT): each over the man it stands for, in its lane, rising; it pops as it appears and a
         /// little with every hit that is added to it.
         void DrawDamageNumbers(ICanvas2D ci, double u)
@@ -449,7 +496,17 @@ namespace WolfArena.UI.Hud
                 double a = HudHits.FloatAlpha(n.T);
                 double pop = 1.0 + GMath.Clampf(0.08 - n.T, 0.0, 0.08) * (n.Hits > 1 ? FLOAT_GROW : 4.0);
                 Vector2 sp = Unproject(cam, n.Pos) + DmgOffset(n, u);
-                HudHits.DrawNumber(ci, sp, n.Amount, n.Head, HudHits.NumberSize(n.Amount, n.Head, u), a, pop);
+                int fs = HudHits.NumberSize(n.Amount, n.Head, u);
+                HudHits.DrawNumber(ci, sp, n.Amount, n.Head, fs, a, pop);
+                if (n.Head)
+                {
+                    // A headshot's number has its sign at its left and takes it along: nothing of it stands at the crosshair.
+                    double sign = HEAD_SIGN * u;
+                    Vector2 at = sp - P((HudDraw.TextWidth(ci, HudHits.NumberText(n.Amount), fs, "number") * 0.5 + sign * 0.7) * pop, 0.0);
+                    Texture2D t = HudDraw.Tex("v_headshot");
+                    HudDraw.Icon(ci, t, at, P(sign * pop + 3.0, sign * pop + 3.0), A(HudCross.EDGE, a));
+                    HudDraw.Icon(ci, t, at, P(sign * pop, sign * pop), A(HudCross.HOT, a));
+                }
             }
         }
 
@@ -571,6 +628,10 @@ namespace WolfArena.UI.Hud
         const double HP_PLATE = 0.87;
         /// The gap after a block and the line's height (of u).
         const double HP_GAP = 0.0035, HP_H = 0.0125;
+        /// The helmet's and the vest's sign: its share of its place, and the two strokes of its level (as wide and as thick, of
+        /// that place), a lighter teal with a dark edge, so that they stand out from the cream sign under them.
+        const double ARMOR_SIGN = 0.8, ARMOR_STROKE = 0.3, ARMOR_LINE = 0.09;
+        public static readonly Color ARMOR_LEVEL = UiColor.Lightened(UiKit.ACCENT, 0.25f);
         /// The place of a block, what a hit just took, and what is left when it is under 30 % (else HudDraw.HP_WHITE).
         public static readonly Color HP_TRACK = new Color(1f, 1f, 1f, 0.14f), HP_LOST = UiColor.WithAlpha(UiKit.BAD, 0.9f), HP_LOW = UiKit.BAD;
 
@@ -623,10 +684,14 @@ namespace WolfArena.UI.Hud
             // Ten blocks on their dark places: what was just lost stands in light red for a moment, green is what a medkit will give.
             double gap = Math.Max(1.5, HP_GAP * u);
             hp = GMath.Clampf(hp, 0.0, mx);
-            // (a white line and small white letters on a pale floor: the whole block stands on a dark plate, the label's room with it)
-            double px = g.Stacked ? bar.x : x0 + g.Isz * 2.0 + 0.015 * u;
+            // (a white line, small letters and two small signs on a pale floor: the whole block stands on ONE dark plate, from the
+            // helmet to the line's end; with the label over the line the signs have a plate of their own beside it)
+            double edge = 0.006 * u, foot = by + 0.018 * u;
+            double px = g.Stacked ? bar.x : x0;
             double py = g.Stacked ? by - bh - 0.036 * u : by - 0.018 * u;
-            ci.DrawRect(Rc(px - 0.006 * u, py, bar.xMax - px + 0.012 * u, by + 0.018 * u - py), A(PLATE_INK, HP_PLATE));
+            ci.DrawRect(Rc(px - edge, py, bar.xMax - px + edge * 2.0, foot - py), A(PLATE_INK, HP_PLATE));
+            if (g.Stacked)
+                ci.DrawRect(Rc(x0 - edge, by - 0.018 * u, g.Isz * 2.0 + 0.008 * u + edge, 0.036 * u), A(PLATE_INK, HP_PLATE));
             HpBlocks(ci, bar, gap, mx, 0.0, mx, HP_TRACK);
             HpBlocks(ci, bar, gap, mx, hp, GMath.Clampf(lagHp, 0.0, mx), HP_LOST);
             HpBlocks(ci, bar, gap, mx, 0.0, hp, hp > 0.3 * mx ? HudDraw.HP_WHITE : HP_LOW);
@@ -638,18 +703,21 @@ namespace WolfArena.UI.Hud
                 HudDraw.Text(ci, label, P(bar.x - 0.012 * u, by), g.Fs, new Color(1f, 1f, 1f, 0.95f), 2, 3, "semi");
             // Helmet + vest (level 2) at the left end of the block.
             for (int k = 0; k < 2; k++)
-                ArmorIcon(ci, P(x0 + g.Isz * 0.5 + k * (g.Isz + 0.008 * u), by - g.Isz * 0.12), g.Isz, k == 0 ? "v_helmet" : "v_vest", 2);
+                ArmorIcon(ci, P(x0 + g.Isz * 0.5 + k * (g.Isz + 0.008 * u), by), g.Isz, k == 0 ? "v_helmet" : "v_vest", 2);
         }
 
-        void ArmorIcon(ICanvas2D ci, Vector2 c, double sz, string iconName, int level)
+        /// A helmet or a vest on the block's plate: its sign in cream, level with the line, its level's strokes at its lower right.
+        static void ArmorIcon(ICanvas2D ci, Vector2 c, double sz, string iconName, int level)
         {
-            HudDraw.Disk(ci, c, sz * 0.5, new Color(0f, 0f, 0f, 0.45f));
-            HudDraw.Icon(ci, HudDraw.Tex(iconName), c + P(-sz * 0.06, 0.0), P(sz * 0.6, sz * 0.6), UiKit.TEXT_DIM);
+            HudDraw.Icon(ci, HudDraw.Tex(iconName), c + P(-sz * 0.05, 0.0), P(sz * ARMOR_SIGN, sz * ARMOR_SIGN), UiKit.TEXT);
+            double wd = Math.Max(1.6, sz * ARMOR_LINE);
             for (int i = 0; i < level; i++)
             {
-                double y = c.y + sz * (0.12 + i * 0.12);
-                ci.DrawLine(P(c.x + sz * 0.16, y), P(c.x + sz * 0.36, y - sz * 0.05), new Color(1f, 1f, 1f, 0.95f),
-                    (float)Math.Max(1.5, sz * 0.06), true);
+                double y = c.y + sz * (0.14 + i * 0.17);
+                Vector2 a = P(c.x + sz * (0.48 - ARMOR_STROKE), y), b = P(c.x + sz * 0.48, y - sz * 0.06);
+                Vector2 more = (b - a).normalized * (float)(wd * 0.45);
+                ci.DrawLine(a - more, b + more, PLATE_INK, (float)(wd * 1.9), true);
+                ci.DrawLine(a, b, ARMOR_LEVEL, (float)wd, true);
             }
         }
 
@@ -660,6 +728,8 @@ namespace WolfArena.UI.Hud
         const double FEED_GUN = 2.95, FEED_PAD = 0.35, FEED_FADE = 2.0;
         /// Its plate, a little darker than the others': its letters may be small, its verb is red.
         const double FEED_PLATE = 0.97;
+        /// The teal bar at the left end of a line about the player's own kill (of u).
+        const double FEED_MINE = 4.0 / 960.0;
 
         void DrawKillFeed(ICanvas2D ci, Vector2 vs, double u)
         {
@@ -673,29 +743,31 @@ namespace WolfArena.UI.Hud
                 double a = GMath.Clampf(t / 0.5, 0.0, 1.0) * GMath.Clampf((k.Life - t) / 0.15, 0.0, 1.0);
                 bool solo = feedLines <= 2;
                 int fs = large;
-                double tw = HudDraw.PartsWidth(ci, k.Parts, fs, FEED_FONT);
+                double tw = FeedWidth(ci, k.Parts, fs);
                 double half = tw * 0.5 + fs * (solo ? (string.IsNullOrEmpty(k.Icon) ? 0.0 : FEED_GUN * 0.5) + FEED_PAD + FEED_FADE : 0.6);
                 if (half > most)
                 {
                     fs = (int)(fs * most / half);
-                    tw = HudDraw.PartsWidth(ci, k.Parts, fs, FEED_FONT);
+                    tw = FeedWidth(ci, k.Parts, fs);
                 }
                 double y = vs.y * (solo ? SoloFeedY(i, Math.Min(killFeed.Count, feedLines)) : FEED_Y[i]);
                 if (solo)
                 {
-                    DrawFeedLine(ci, k.Parts, tw, k.Icon, y, fs, a);
+                    DrawFeedLine(ci, k.Parts, tw, k.Icon, y, fs, a, k.Mine);
                     continue;
                 }
                 // A dark plate keeps the line readable over the white shirt, the pads and the floor.
-                ci.DrawRect(Rc(vs.x * 0.5 - tw * 0.5 - fs * 0.6, y - fs * 0.72, tw + fs * 1.2, fs * 1.44),
-                    A(PLATE_INK, FEED_PLATE * a));
-                HudDraw.TextParts(ci, k.Parts, P(vs.x * 0.5, y), fs, 1, 3, FEED_FONT, a);
+                double left = vs.x * 0.5 - tw * 0.5 - fs * 0.6;
+                ci.DrawRect(Rc(left, y - fs * 0.72, tw + fs * 1.2, fs * 1.44), A(PLATE_INK, FEED_PLATE * a));
+                if (k.Mine)
+                    ci.DrawRect(Rc(left - FEED_MINE * u, y - fs * 0.72, FEED_MINE * u, fs * 1.44), A(UiKit.ACCENT, a));
+                FeedText(ci, k.Parts, P(vs.x * 0.5, y), fs, a);
             }
         }
 
         /// The 1 vs 1's kill feed line, centred: the gun's (or the frag's) silhouette, then the text, on a soft
         /// highlight that fades out to both sides (darkest under the line, none at its ends).
-        void DrawFeedLine(ICanvas2D ci, TextPart[] parts, double tw, string iconName, double y, int fs, double a)
+        void DrawFeedLine(ICanvas2D ci, TextPart[] parts, double tw, string iconName, double y, int fs, double a, bool mine)
         {
             Texture2D t = !string.IsNullOrEmpty(iconName) ? HudDraw.Tex(iconName) : null;
             Vector2 isz = P(fs * 2.4, fs * 1.05);
@@ -719,7 +791,32 @@ namespace WolfArena.UI.Hud
                 HudDraw.Icon(ci, t, P(x0 + isz.x * 0.5 + 1.5, y + 1.5), isz, new Color(0f, 0f, 0f, (float)(0.7 * a)));
                 HudDraw.Icon(ci, t, P(x0 + isz.x * 0.5, y), isz, new Color(1f, 1f, 1f, (float)(0.92 * a)));
             }
-            HudDraw.TextParts(ci, parts, P(x0 + iw + tw * 0.5, y), fs, 1, 3, FEED_FONT, a);
+            if (mine)
+            {
+                double bar = FEED_MINE * HudLayout.Unit(Vs);
+                ci.DrawRect(Rc(cx - whole - bar, top, bar, bot - top), A(UiKit.ACCENT, a));
+            }
+            FeedText(ci, parts, P(x0 + iw + tw * 0.5, y), fs, a);
+        }
+
+        /// A line of the feed is the names in FEED_FONT with the verb (its second part) in FEED_VERB_FONT between them.
+        static string FeedFont(int part) => part == 1 ? FEED_VERB_FONT : FEED_FONT;
+
+        static double FeedWidth(ICanvas2D ci, TextPart[] parts, int fs)
+        {
+            double w = 0.0;
+            for (int i = 0; i < parts.Length; i++)
+                w += HudDraw.TextWidth(ci, parts[i].Text, fs, FeedFont(i));
+            return w;
+        }
+
+        /// ... drawn with its middle at `at`. Returns its width.
+        static double FeedText(ICanvas2D ci, TextPart[] parts, Vector2 at, int fs, double a)
+        {
+            double w = FeedWidth(ci, parts, fs), x = at.x - w * 0.5;
+            for (int i = 0; i < parts.Length; i++)
+                x += HudDraw.Text(ci, parts[i].Text, P(x, at.y), fs, A(parts[i].Color, parts[i].Color.a * a), 0, 3, FeedFont(i));
+            return w;
         }
 
         // ------------------------------------------------------------------ top: score bar, zone
