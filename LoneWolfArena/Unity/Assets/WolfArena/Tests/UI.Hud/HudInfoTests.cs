@@ -72,17 +72,21 @@ namespace WolfArena.UI.Hud.Tests
         {
             var guns = new[] { "ar", "smg" };
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
-            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR WEAPON"), "_last_round: an arena without last_round");
+            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR GUN"), "_last_round: an arena without last_round");
             hud.CloseWeaponPick();
 
-            var rounds = new RoundsArena { RoundNow = 1 };          // (as the online match's: no Arena)
+            var rounds = new RoundsArena { RoundNow = 1, PhaseNow = 0 };          // (the prep, and as the online match's: no Arena)
             hud.Bind(player, rounds);
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
             Assert.That(PickHeader(), Is.EqualTo("PICK FOR ROUNDS 1-2"));
             hud.CloseWeaponPick();
             rounds.RoundNow = 3;
             hud.WatchWeaponPick(guns, 10f, "Mate");
-            Assert.That(PickHeader(), Is.EqualTo("WAITING FOR MATE TO PICK FOR ROUNDS 3-4"));
+            hud.Process(0.3f);                                     // (it fades in)
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.Panels.DrawOn(canvas);
+            Assert.That(string.Concat(canvas.Calls.FindAll(c => c.Op == "draw_string").ConvertAll(c => (string)c["text"])), Does.Contain("MATE IS PICKING")
+                .And.Contain("ROUNDS 3-4"), "the other side's strip");
             hud.CloseWeaponPick();
             rounds.RoundNow = 5;
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
@@ -90,7 +94,7 @@ namespace WolfArena.UI.Hud.Tests
             hud.CloseWeaponPick();
             rounds.PracticeNow = true;
             hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
-            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR WEAPON"), "the target dummy");
+            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR GUN"), "the target dummy");
         }
 
         List<string> Texts()

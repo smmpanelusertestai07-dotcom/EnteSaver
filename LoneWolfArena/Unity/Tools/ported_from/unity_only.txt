@@ -868,6 +868,8 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 25 Dec): GUNS, the lobby's page of e
   player's own card, so its icon v_profile is not in the app); Lobby.StartPractice(gun), GameState.TryGun and Arena.TakeTryGun:
   TRY IT starts the target dummy with that gun in hand, once, without the gun pick, and the next lobby opens the page on it again.
   HudPanels (the gun pick before a match): the chosen gun's numbers are these five bars and its magazine where Godot has eight
-  stats of 100; the cards have the guns in colour where Godot has outlines.
+  stats of 100; the cards have the guns in colour where Godot has outlines; the row GUN (Godot: WEAPON) says what the gun is for (GunWords) and
+  its hits at 10 and 20 m and at the head. While the other side picks there is a strip in the top middle (HudPanels.WaitRect,
+  0.896 x 0.1 of the height, the taken gun shown for 0.75 s) where Godot opens the same window read-only.
   Tests: Tests/Core.Rules/Combat/GunFactsTests, Tests/Game/Fighters/GunFactsFightTests, Tests/Game/Arena/ArenaTryGunTests,
   Tests/UI/GunWordsTests, GunsPageTests, Tests/App/GunsSceneTests, Tests/App/Arena/ArenaStartFlowTests.
