@@ -161,6 +161,8 @@ namespace WolfArena.UI.Tests
             Color c = ((UiColorRect)page[1]).Color;
             Assert.That((c.r, c.g, c.b, c.a), Is.EqualTo((UiKit.INK.r, UiKit.INK.g, UiKit.INK.b, ink)));
             Assert.That((page[0].pickingMode, page[1].pickingMode), Is.EqualTo((PickingMode.Ignore, PickingMode.Ignore)));
+            foreach (string side in new[] { "SideHead_0", "SideHead_1" })
+                Assert.That(((StyleBoxFlat)((UiPanel)s.Find(side)).Panel).BgColor.a, Is.EqualTo(1f), side + ": nothing shines through a side's name");
         }
 
         /// The two rounds hang at each side of the match's word, level with its letters, whatever the word: clear of it, of the match's own

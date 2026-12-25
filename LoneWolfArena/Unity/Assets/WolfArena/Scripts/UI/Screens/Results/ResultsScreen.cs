@@ -671,7 +671,7 @@ namespace WolfArena.UI
             // (the winner's name stands out: the other side's colour is half ink; nothing shines through either)
             bool lost = kind == (i == 0 ? "defeat" : "victory");
             Color its = i == 0 ? UiKit.BLUE : UiKit.ORANGE;
-            head.Panel = UiKit.Box(UiColor.WithAlpha(lost ? Color.Lerp(UiKit.INK, its, 0.5f) : its, 0.92f), 0, 0, Color.clear, 10f);
+            head.Panel = UiKit.Box(lost ? Color.Lerp(UiKit.INK, its, 0.5f) : its, 0, 0, Color.clear, 10f);
             UiLayout.SetCustomMinimumSize(head, new Vector2(0f, 48f));
             var hh = new UiBox(false) { Separation = 10 };
             head.AddChild(hh);
