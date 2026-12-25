@@ -4,7 +4,7 @@
 // Plain settings a [vars] table may hold: switches and public addresses, never a secret.
 export const ALLOWED_VARS = new Set([
   'TEST_MODE', 'MAX_ACCOUNTS', 'WITHDRAW_AUTO_RETURN', 'CREDIT_ON_RETURN', 'MATCH_CF_URL',
-  'MATCH_NODE_URL', 'DUEL_GUN',
+  'MATCH_NODE_URL', 'DUEL_GUN', 'MATCH_MAPS',
 ]);
 
 // Every secret the Workers read (README.txt SECRETS, THE KEYS, THE HIDDEN NUMBERS and the rest).

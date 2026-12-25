@@ -1,6 +1,7 @@
 // What the led first round (Game/Arena/Arena.Lesson.cs) shows over its match, in a document of the match's own scene: SKIP from the
 // first second (when PLAY led here the lobby then goes on with the match he had asked for), and once the bot is beaten VICTORY with
-// the two ways on: PLAY A REAL PLAYER (the lobby searches at once) and LATER. Android back goes to the lobby. The steps themselves are
+// the three ways on: PLAY A REAL PLAYER (the lobby searches at once), 4 VS 4 WITH BOTS (a first team fight on this phone, the bots on
+// EASY) and LATER. Android back goes to the lobby. The steps themselves are
 // the HUD's (UI.Hud/HUD.Lesson.cs).
 using System;
 using UnityEngine;
@@ -13,7 +14,7 @@ namespace WolfArena.UI
 {
     public sealed class LessonScene
     {
-        public const string SKIP_TEXT = "SKIP", WON_TEXT = "VICTORY", READY_TEXT = "YOU ARE READY", PLAY_TEXT = "PLAY A REAL PLAYER", LATER_TEXT = "LATER";
+        public const string SKIP_TEXT = "SKIP", WON_TEXT = "VICTORY", READY_TEXT = "YOU ARE READY", PLAY_TEXT = "PLAY A REAL PLAYER", SQUAD_TEXT = "4 VS 4 WITH BOTS", LATER_TEXT = "LATER";
         /// The bot falls, the player cheers: the last page comes after this (s).
         public const double WON_S = 1.5;
         /// SKIP's size, and its gap to the gun's panel and to the top edge (canvas pixels, 720 high).
@@ -113,12 +114,12 @@ namespace WolfArena.UI
             UiLayout.SetVisible(skip, false);
             if (arena.Hud != null)
                 PauseMenu.ShowHud?.Invoke(arena.Hud, false);
-            won = WonPage(() => Leave(LessonAfter.RealPlayer), () => Leave(LessonAfter.Nothing));
+            won = WonPage(() => Leave(LessonAfter.RealPlayer), () => Leave(LessonAfter.Squad), () => Leave(LessonAfter.Nothing));
             root.Add(won);
         }
 
-        /// VICTORY over the darkened hall, and the two ways on.
-        public static VisualElement WonPage(Action play, Action later)
+        /// VICTORY over the darkened hall, and the three ways on.
+        public static VisualElement WonPage(Action play, Action squad, Action later)
         {
             var page = new VisualElement { name = "LessonWon" };
             UiKit.FullRect(page);
@@ -135,7 +136,13 @@ namespace WolfArena.UI
             col.AddChild(Centred(UiKit.Shadowed(UiKit.Label(READY_TEXT, 28, UiKit.TEXT, "heavy")), "LessonWonReady"));
             col.AddChild(UiKit.Spacer(34f));
             col.AddChild(Way(UiKit.HeroButton(PLAY_TEXT, 34, new Vector2(440f, 84f)), "LessonPlay", play));
-            col.AddChild(UiKit.Spacer(8f));
+            col.AddChild(UiKit.Spacer(0f));                    // (with the column's own gaps: 8)
+            UiButton team = UiKit.Button(SQUAD_TEXT, 28, "dark", new Vector2(440f, 72f));
+            foreach ((string state, Color plate) in new[] { ("normal", UiKit.INK), ("hover", UiColor.Lightened(UiKit.INK, 0.08f)),
+                ("pressed", UiColor.Darkened(UiKit.INK, 0.25f)), ("hover_pressed", UiColor.Darkened(UiKit.INK, 0.25f)) })
+                team.AddThemeStyleboxOverride(state, UiKit.Chamfer(plate, 11, 2, UiKit.ACCENT, 12f));
+            col.AddChild(Way(team, "LessonSquad", squad));
+            col.AddChild(UiKit.Spacer(0f));
             col.AddChild(Way(UiKit.Button(LATER_TEXT, 20, "dark", new Vector2(180f, 52f)), "LessonLater", later));
             return page;
         }

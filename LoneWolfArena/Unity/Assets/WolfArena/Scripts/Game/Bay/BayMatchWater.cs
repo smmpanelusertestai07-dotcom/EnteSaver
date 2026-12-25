@@ -10,6 +10,7 @@ namespace WolfArena.Game.Bay
     public sealed partial class BayMatch
     {
         const double RIVER_SAID = 10.0;             // s before a step of the river
+        const double ASHORE_QUIET_S = 5.0;          // s after the boats in which no arrow leads away
         double told = -1.0, saidUntil;
 
         /// <summary>The place whose flood is told, or -1; two at once: the one the player is in, else the first.</summary>
@@ -19,7 +20,7 @@ namespace WolfArena.Game.Bay
         /// <summary>The next water is the river's.</summary>
         public bool NextIsRiver { get; private set; }
         public bool Rising { get; private set; }
-        /// <summary>Where the nearest dry ground is while the player stands in water, else null.</summary>
+        /// <summary>Where the nearest dry ground is while the player stands in water over his hips, else null (nor right after the boats).</summary>
         public Vector3? DryGround { get; private set; }
         public float DryMetres { get; private set; }
         double dryIn;
@@ -101,27 +102,27 @@ namespace WolfArena.Game.Bay
             {
                 bool here = mine >= 0 && (mine == tells || mine == tellsToo);
                 string names = tellsToo < 0 ? NameOf(tells) : NameOf(tells) + " AND " + NameOf(tellsToo);
-                Words(names, here ? "FLOODS IN 45 S: LEAVE NOW" : tellsToo < 0 ? "FLOODS IN 45 S" : "FLOOD IN 45 S", here ? Marigold : Teal, 3.4f);
+                Words(names, here ? "FLOODS IN 45 S: LEAVE NOW" : tellsToo < 0 ? "FLOODS IN 45 S" : "FLOOD IN 45 S", here, 3.4f);
             }
             else if (breaks >= 0)
             {
                 bool last = Water.DryFields == 1;
                 Words(last ? "THE LAST DRY PLACE: " + NameOf(Water.Order[8]) : "THE WATER IS IN " + NameOf(breaks),
-                    mine == breaks ? "GET OUT" : "", mine == breaks ? Marigold : Teal, 2.6f);
+                    mine == breaks ? "GET OUT" : "", mine == breaks, 2.6f);
             }
             else
                 foreach (double at in BayWater.STEPS)
                     if (At(at - RIVER_SAID))
                     {
                         Play(WaterSounds.HORN, WaterSounds.HORN_DB - 4.0);
-                        Words("THE RIVER RISES", "THE SHORE GOES UNDER", Teal, 2.6f);
+                        Words("THE RIVER RISES", "THE SHORE GOES UNDER", false, 2.6f);
                     }
         }
 
-        void Words(string text, string sub, Color colour, float seconds)
+        void Words(string text, string sub, bool own, float seconds)
         {
             saidUntil = Clock + seconds;
-            Hud?.ShowCenter(text, seconds, colour, 56, sub);
+            Hud?.ShowFlood(text, sub, own, seconds);
         }
 
         public string NameOf(int field) => BayPlaces.Of(World.Map, field).Name;
@@ -147,7 +148,7 @@ namespace WolfArena.Game.Bay
         {
             DryGround = null;
             GVec3 you = GodotSpace.ToGodot(You.transform.localPosition);
-            if (!You.IsAlive || Water.Depth(you) <= BayWater.KNEE)
+            if (!You.IsAlive || Clock < BayTown.BOATS_S + ASHORE_QUIET_S || Water.Depth(you) < BayWater.HIP)
                 return;
             GVec3[] ways = World.Map.Ways;
             float best = float.MaxValue;

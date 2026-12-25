@@ -1,4 +1,4 @@
-CUPS: tournaments that run by themselves (server/src/cups.js, server/src/prize.js, migration 0026_cups.sql)
+CUPS: tournaments that run by themselves (server/src/cups.js, server/src/prize.js, migrations 0026_cups.sql and 0027_cup_prizes.sql)
 ===========================================================================================================
 Everything here is off until the owner turns it on. Three runtime settings (admin panel, SETTINGS):
   cups        the page CUPS in the game and its calls. Off: the list answers 404 "off"; a cup under way goes on to its end
@@ -22,11 +22,13 @@ ITS LIFE
            A free place can still be taken until the start
   start    fewer than the least: called off
   run      the matches. Both are called; at the door within 3 minutes, or the match is lost (nobody there: lost for both).
+           While one of the two still plays a match of another cup, these minutes wait for him
            The room is made once both are at the door. Who leaves its lobby again has lost the match, and who waited in it to
            the end has it. The result is the match host's signed report, never a phone's word
   done     every match over: the places and the prizes are fixed. A free cup is over at once. A cup with an entry waits, however
            long, until a person presses PAY PRIZES in the panel: yes to the places he saw (cups.rev). A player taken out, or a ban,
-           makes new places and asks again; a prize the owner holds keeps the whole cup unpaid
+           makes new places and asks again; a prize the owner holds keeps the whole cup unpaid. His yes and the prizes are one
+           batch: the log says CUP PRIZES PAID only when they were
   paid     prizes into the winners' won coins, the part of the game into the cup's book
   off      called off: too few, nobody played, our own fault, or the owner. Everybody gets everything back, every part to
            the coins it came from, once
@@ -86,9 +88,13 @@ ON THE PHONE (Unity/Assets/WolfArena/Scripts/UI/Screens/Cups, the words in Scrip
   THE CALL (CupBar.cs; when: Scripts/Server/CupsCall.cs): a bar at the top middle of the lobby and of every page over it, only
   while he must act: CHECK IN NOW, YOUR MATCH, in the last minute in vermilion. One tap checks him in, or takes him to the door.
   One sound and one short buzz for each call. No window opens by itself, no line counts down. The list is asked for every 30
-  seconds before the check-in of his cup, every 5 from there until he is out, never by a player who is in no cup.
+  seconds before the check-in of his cup, every 5 from there until he is out, once more after each sign-up, never by a player
+  who is in no cup. Over a page of the coins (buying, sending, paying out) the bar is not there; it comes when that page is closed.
+  A MATCH OF HIS OWN CHOICE: PLAY, TRAINING and PLAY AGAIN ask once, YOUR CUP STARTS AT 9:40 PM. PLAY ANYWAY?, when a cup he is
+  checked in for starts within 10 minutes (CupsCall.ASK_MS) or runs with a match of his to come.
   The mode page has the row CUPS only while the server's setting `cups` is on. The page: the cups at the left (name, day and
-  hour in India's time, FREE or the entry, the places left); at the right the chosen one with HOW IT GOES (with an entry also
+  hour in India's time, FREE or the entry, the places left), those to come first, then the ones that are over, the newest of
+  them first; at the right the chosen one with HOW IT GOES (with an entry also
   HOW IT PAYS: each place's prize with the players there are now and with all of them), PLAYERS / TABLE / TREE, MY MATCHES and
   RULES; before the start four facts, ENTRY, PLACE 1 WINS (a free cup: SIGN UP FREE, YOU PLAY FOR HONOUR), SEATS, STARTS; while his match is called YOU VS HIM
   with the round; at the foot where the player stands and the one thing he does next: SIGN UP, CHECK IN, FIND MY MATCH, PLAY, SEE
@@ -100,7 +106,11 @@ ON THE PHONE (Unity/Assets/WolfArena/Scripts/UI/Screens/Cups, the words in Scrip
   to its door by itself. STOP, or the page closed, takes that back at once. The match loads as from a room, and after it the
   cup's page comes back. Who closes the page leaves the door; the match itself stands until its three minutes are over.
   The page asks the server again by itself: every 30 seconds before the check-in, every 10 around it, every 6 while his cup
-  runs. Without the internet it says so and tries again.
+  runs. Without the internet it says so and tries again; a list that does not come leaves the cup that is open as it is.
+  Who missed the check-in reads that, and that his entry came back, also after the start.
+  QUIT MATCH in a cup's match says that the match is lost, from the moment the server counts it. When a match ends early the
+  notice says THE CUP DECIDES THIS MATCH, and its OK leads to the cup's page.
+  DELETE MY DATA leaves the cups that have not begun first, so their entries come back before the account goes.
 
 THE CALLS (every /v1 call is signed; each answer of a cup is its whole page)
   GET  /v1/cups                 the cards: to come, running, over for less than two days. Of a cup he is in also: checked, his

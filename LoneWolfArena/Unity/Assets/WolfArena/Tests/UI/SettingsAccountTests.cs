@@ -229,7 +229,8 @@ namespace WolfArena.UI.Tests
                 + "history, friends, blocked players, chats, settings and button layout.\nDELETED ON OUR SERVERS: your player card, "
                 + "waiting friend requests and messages, and the copy that can bring your progress back after a reinstall.\nSTAYS ON "
                 + "OUR SERVERS: your account with its coins, diamonds and payments, match results, bans and reports, for payments and "
-                + "fair play.\nYour account too? Withdraw your diamonds and ask in SUPPORT first."));
+                + "fair play.\nIN A CUP: you leave it before its start and your entry comes back; in one that runs your matches are lost.\n"
+                + "Your account too? Withdraw your diamonds and ask in SUPPORT first."));
             Assert.That(SettingsAccount.SURE_TEXT, Is.EqualTo("%s and all your progress will be gone for good: this cannot be undone. "
                 + "The game then starts again at the guest login."));
             Assert.That(CacheCleaner.CACHE_DIRS, Is.EqualTo(new[] { "shader_cache", "vulkan" }));
@@ -943,6 +944,52 @@ namespace WolfArena.UI.Tests
             finally
             {
                 Environment.SetEnvironmentVariable("LW_SERVER_URL", was);
+            }
+        }
+
+        /// <summary>A cup that has not begun: his place is given up, signed, before the account goes, and the answer is waited for,
+        /// CALL_OFF_WAIT_S at most.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ACupIsLeftBeforeTheAccountGoes(bool answered)
+        {
+            var link = new FakeCupsLink { ListSaid = FakeCupsLink.Cups("list_check") };
+            CupsHooks.Link = link;
+            try
+            {
+                var cloud = RegisterCloud(ME, new FakeRestore { On = true });
+                cloud.Status = "online";
+                int mine = link.ListSaid.List.FindAll(CupsRules.CanLeave).Count;
+                Assert.That(mine, Is.GreaterThan(0));
+                var p = OpenAccount();
+                link.Hold = true;
+                DeleteForever(p);
+                var text = p.Q<Label>("EraseText");
+                Assert.That(text.text, Is.EqualTo(SettingsAccount.CUP_LEAVE_TEXT));
+                Assert.That(link.Asked, Is.EqualTo(new[] { "list" }));
+                var done = new List<Action<CupsAnswer>>();
+                link.Hold = false;
+                link.Said[CupsRules.LEAVE] = FakeCupsLink.No("net");
+                link.Stepped = d => done.Add(d);
+                link.ListDone(link.ListSaid);
+                Assert.That(link.Asked.FindAll(x => x == CupsRules.LEAVE).Count, Is.EqualTo(mine), "out of each of them");
+                SettingsAccount.Step(0.25);
+                Assert.That(cloud.MyId, Is.EqualTo(ME), "the key is still here");
+                if (answered)
+                    done.ForEach(d => d(link.Said[CupsRules.LEAVE]));
+                for (int i = 1; i < (answered ? 1 : 7); i++)
+                {
+                    SettingsAccount.Step(0.25);
+                    Assert.That(cloud.MyId, Is.EqualTo(ME), "still waiting after " + (i + 1) + " steps");
+                }
+                SettingsAccount.Step(0.25);
+                Assert.That(cloud.MyId, Is.EqualTo(""));
+                SettingsAccount.Step(SettingsAccount.FLUSH_S);
+                Assert.That(SettingsAccount.Deleting, Is.False);
+            }
+            finally
+            {
+                CupsHooks.ResetForTests();
             }
         }
 

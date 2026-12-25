@@ -299,7 +299,7 @@ namespace WolfArena.Game
                 }
             }
             IFighterView heard = decided ? winner : won;
-            sounds.RoundOver(heard == null ? 0 : IsPlayer(heard) ? 1 : -1, decided, !decided && RoundSub(RoundIndex + 1) != "");
+            sounds.RoundOver(heard == null ? 0 : IsPlayer(heard) ? 1 : -1, decided, !decided && RoundSub(RoundIndex + 1) != "", !timedOut);
             CountBotRound(IsPlayer(won));
             keptPick.Write();                   // (both stand still now)
         }
@@ -567,6 +567,7 @@ namespace WolfArena.Game
         {
             FreezeAll();
             standsStill = true;
+            sounds.Drop();
             LessonIsOver();
         }
 

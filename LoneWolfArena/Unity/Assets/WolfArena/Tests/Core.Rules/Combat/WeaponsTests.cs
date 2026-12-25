@@ -3,6 +3,7 @@
 // recoil's cases the golden's burst does not reach (a held target, the pitch clamp).
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Combat;
@@ -73,12 +74,45 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(w.CanFire(), Is.True);
             Assert.That(w.StartReload(), Is.True);
             Assert.That(w.CanFire(), Is.False, "reloading");
-            Assert.That(w.Tick(0.8), Is.False);
-            Assert.That(w.ReloadProgress(), Is.EqualTo(0.5));
-            Assert.That(w.Tick(0.8), Is.True, "the reload ends");
+            Assert.That(w.Tick(0.608), Is.False);
+            Assert.That(w.ReloadProgress(), Is.EqualTo(0.5), "rounds left: 1.216 s of its 1.6");
+            Assert.That(w.Tick(0.608), Is.True, "the reload ends");
             Assert.That(w.Ammo, Is.EqualTo(30));
             Assert.That(w.Reserve, Is.EqualTo(119));
             Assert.That(w.ReloadProgress(), Is.EqualTo(0.0));
+            w.Ammo = 0;
+            Assert.That(w.StartReload(), Is.True);
+            Assert.That(w.Tick(0.8), Is.False);
+            Assert.That(w.ReloadProgress(), Is.EqualTo(0.5), "an empty magazine: the whole of it");
+            Assert.That(w.Tick(0.8), Is.True);
+            Assert.That(w.Reserve, Is.EqualTo(89));
+        }
+
+        /// With rounds left in the magazine a new one is all it needs: 0.76 of the reload, for guns that have one. Those loaded
+        /// shell by shell, with a clip or by the bolt take the same time always.
+        [Test]
+        public void AReloadWithRoundsLeftIsShorterForAGunWithAMagazine()
+        {
+            foreach (string id in Weapons.PICKABLE.Concat(new[] { Weapons.SIDEARM }))
+            {
+                WeaponDef d = Weapons.Def(id);
+                double takes = id switch
+                {
+                    "ar" or "smg" or "groza" => 1.216, "ak" or "bizon" => 1.368, "pistol" => 1.0868, "sniper" => 2.052, "sidearm" => 0.874,
+                    _ => d.Reload,
+                };
+                foreach (int left in new[] { 0, 1, d.Mag - 1 })
+                {
+                    var w = new WeaponState(id) { Ammo = left };
+                    Assert.That(w.ReloadTakes, Is.EqualTo(left > 0 ? takes : d.Reload), id + " with " + left);
+                    Assert.That(w.StartReload(), Is.True);
+                    Assert.That(w.Tick(w.ReloadTakes - 0.001), Is.False, id + " with " + left);
+                    Assert.That(w.CanFire(), Is.False, id + " with " + left);
+                    Assert.That(w.Tick(0.0011), Is.True, id + " with " + left);
+                    Assert.That(w.Ammo, Is.EqualTo(d.Mag), id);
+                    Assert.That(w.Reserve, Is.EqualTo(d.Reserve - (d.Mag - left)), id);
+                }
+            }
         }
 
         [Test]

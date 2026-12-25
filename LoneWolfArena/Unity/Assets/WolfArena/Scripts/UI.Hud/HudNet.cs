@@ -569,6 +569,8 @@ namespace WolfArena.UI.Hud
                 return;
             if (text == EnemyHere)
                 foes.Said(fromId, time);       // (with the chat put away too: his mark is an enemy's)
+            else if (text == DownHere)
+                Called(MemberNumber(fromId));
             if (feedMuted)
                 return;
             string who = "PLAYER";
@@ -669,6 +671,8 @@ namespace WolfArena.UI.Hud
             if (why == "")
             {
                 saidT = time;
+                if (id == waits)
+                    waits = -1;              // (he has said it himself: HudNet.Auto.cs)
                 AddLine("YOU", HudNetRules.QuickText(id), true);
                 CloseBubble();
                 return true;
@@ -816,6 +820,7 @@ namespace WolfArena.UI.Hud
             }
             KeepTeamChannel();               // [sp-talk] TEAM while ALL is hidden (HudNet.Talk.cs)
             StepTalk(delta);
+            StepAuto();                      // (HudNet.Auto.cs)
         }
 
         /// Its canvases and the speaking marks of its open panel ask for a redraw (the HUD, in every frame: HUD.QueueRedraws).

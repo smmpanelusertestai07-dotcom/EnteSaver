@@ -25,7 +25,8 @@ WHAT IS PUT THERE
   looked at (only the modules that belong there, no id, no key), and then it is uploaded.
   The settings are those of the world on a machine (the head of world.mjs): buying, withdrawing, gifts, paid
   rooms and the test mode are off, no payment gateway, and as many accounts as there (NEW_ACCOUNTS; all of them
-  from one address, if need be: test phones share theirs). Its three keys are made at random at the
+  from one address, if need be: test phones share theirs). The relay gives a phone only the lines the game asks
+  for, as the live one does (relay_exact_subs). Its three keys are made at random at the
   first up and are nowhere but there, as secrets of these Workers: never printed, never kept here. An update
   leaves them as they are, by name. No log is kept there (the account's logs of a day are for the live game),
   and no cron trigger is taken: the object that counts the day also has a clock, which does the sweep of wa-api
@@ -42,7 +43,8 @@ WHAT IT CANNOT TOUCH
     binding to a Worker, a database, an object or a bucket of the live game is possible.
   - The statements for the database are the tool's own few and the migrations of the commit, letter by letter.
   - There is no call for a domain, a route, DNS, another Worker's settings or secrets, the account's members,
-    its tokens or its bill in that list.
+    its tokens or its bill in that list. Of its own Worker's secrets it asks for the names (WITH MONEY FOR A
+    TEST), and no call says what one of them is.
   Of the rest of the account it reads the names of the Workers and databases, to count them and to find its
   own, and how much of each limit was used; it prints the numbers and no name. Without --go nothing that changes
   anything is sent at all. The account's id, its name at workers.dev, the gate, a key or the token are never
@@ -96,6 +98,11 @@ THE BRAKE
   relay go on after that, it is proved. If not: update <commit> --messages 1 --go. The live game shares that
   day, so this is never done without the owner's yes. In an account of its own none of this is a risk for it.
 
+  Nobody closes the world for the others. One caller has 600 requests a minute and gets 429 for the rest of it
+  (a phone that searches or plays makes about 60). Those, and the requests of somebody without the gate or
+  without a seat in the room he asks for, are a sum of their own that takes nothing of the day: status says how
+  many the front turned away. Their addresses are kept nowhere (cf_count.js, Callers).
+
   What the brake does not hold. A request to a closed world is still a request of the account: a phone that is
   left open makes up to 300 an hour. So is every request of somebody without the gate: he gets the empty 404,
   and at a room's address the word that this room is not there. No room's object is asked for him and next to
@@ -116,7 +123,7 @@ THE NUMBERS (read on Cloudflare's own pages on 22 Dec 2026, for a free account)
                 4 Workers and one database
                   https://developers.cloudflare.com/d1/platform/limits/
                   https://developers.cloudflare.com/durable-objects/platform/limits/
-  a Worker      64 MiB; these are about 220 KB (api), 370 KB (match), 55 KB (relay) and 7 KB (front)
+  a Worker      64 MiB; these are about 330 KB (api), 370 KB (match), 55 KB (relay) and 7 KB (front)
   processor     10 ms for a request, with some patience for the few that need more; 30 s for a message at an
                 object or its clock. All four Workers and the database together took, on one busy core of
                 2.1 GHz: 0.8 ms for a 404, 1.6 for a status, 4 for a lobby, 7 for a hello and 10 for a new
@@ -151,7 +158,8 @@ THE TOOL
     node world/cloudflare.mjs usage                 what the account used today of each limit (reads only)
     node world/cloudflare.mjs plan <commit>         everything up would send, and nothing sent
     node world/cloudflare.mjs up <commit> --go      the whole way, until THE WORLD IS UP
-    node world/cloudflare.mjs status                each part, the database, the day and what is left of it
+    node world/cloudflare.mjs status                each part, the database, the day and what is left of it, and
+                                                    how many matches of 1 v 1 still fit TODAY
     node world/cloudflare.mjs health                a look from outside, without an account or a match
     node world/cloudflare.mjs update <commit> --go  another commit: the address, the database, the keys stay
     node world/cloudflare.mjs down --go             all of it away: the Workers, what they keep, the database
@@ -186,6 +194,61 @@ TWO PHONES AND SIX SCRIPTED PLAYERS (README.txt, COMPANY FOR TWO PHONES, has the
   --messages stays with the world until it is said otherwise. --gun deal does not: the server deals the gun of
   a quick 1 v 1 until the next update without that word.
 
+WITH MONEY FOR A TEST (--money test)
+  Money is off in this world. For two people who want to try every part of it on their phones there is a second
+  kind, with all of it on:
+    node world/cloudflare.mjs update <commit> --money test --go
+    node world/cloudflare.mjs update <commit> --money off --go
+  up takes the word as well. It stays with the world until the other one is said; plan and status say which of
+  the two it is, and the check looks at the one that is there. The coins are test coins of this world's own
+  database, and nothing of the live game knows them. What is on:
+  - Test coins: 200 for every new account and 50 a day, and 200 once for each that was there before.
+  - Paid rooms by code from 5 coins, and gifts. Gifts are only of coins that were bought (the game's own rule):
+    one bought for 1 rupee can be given.
+  - Cups. A robot (cf_operator.js) keeps the next three on the list while somebody plays: every ten minutes one
+    for 2 to 8 players begins, one free, the next with an entry of 10 coins. It makes them with the panel's own
+    code, pays a cup out as soon as its places stand, and takes those nobody came to off the list. After a pause
+    the first one begins ten minutes after the first phone looks at the list: the game wants that long. A cup
+    that has not begun 3 minutes after its start, because everybody had closed the app, is called off, and every
+    entry is back.
+  - Withdrawals, from 5 diamonds. NOTHING IS EVER PAID OUT. The robot turns each one down after a minute or two
+    with the words TEST WORLD: NOTHING IS PAID OUT. YOUR DIAMONDS ARE BACK, and they are.
+  - The INBOX: a gift, a prize, a withdrawal that came back. And nobody can take a name of the game's team.
+  - Buying. THIS TAKES REAL RUPEES, because the gateway has no test: 1 rupee for 1 coin or 10 for 10, and no
+    other pack. The text on the lobby says so.
+  Buying wants the gateway's key, which no program here ever has. The owner puts it in by hand in the dashboard:
+  Workers & Pages > wolf-world-api > Settings > Variables and Secrets > Add, the type Secret, the name
+  TRANZUPI_KEY. Without it buying says "soon" and all the rest works. status says whether it is there
+  (Cloudflare gives its name and never what it is), and an update leaves it there by name. down takes it away
+  with the Worker: after the next up it has to be put in again.
+  The gateway tells the live game's address of a payment, because there is one for each key. An order of this
+  world is not known there: it is answered with OK and one line in the log, and nothing is written
+  (server/src/pay.js, webhook; server/pay/src only hands it on). Here the phone that shows the code asks for its
+  order until it is paid, and the sweep of this world asks for those that were left open. The page the gateway
+  opens at the end is the live game's as well, a fixed text: this world's own address is never told to anybody.
+  A payment that is confirmed only after its order was closed (a day later) gives no coins, and there is no
+  panel here to give them by hand: the owner finds it in the gateway's list by its order id or its UTR, and
+  sends the rupees back by UPI. down names the orders that are paid and open, because all that is known of them
+  goes with the database; while one is open, down --go takes nothing away (--even-with-open-orders does it all
+  the same).
+  How one sees that everything is right, after an update with --money test:
+  - The update ends with THE WORLD IS UP, and every line of its check says PASS. Those about money: "money is
+    ON for a test", "both have test coins", "buying, withdrawing and gifts are open", "the INBOX is there", "a
+    paid room by its code", "the next cups are on the list", "a cup with an entry", "a free cup". In all of them
+    every coin that goes comes back.
+  - status says money: ON FOR A TEST, that the gateway's key is there, when the robot was last at work, the cups
+    by state, how many withdrawals wait for more than 3 minutes (0 is right) and the orders, and TODAY.
+  - Whether the key is the right one only a purchase shows: 1 rupee, once, before anybody else gets the app. If
+    the game says that the payment service is busy, the Worker's live log has the reason in one line, "TranzUPI
+    made no order" (the dashboard, Workers & Pages > wolf-world-api, opened before the tap: no log is kept).
+  - After the first cup with an entry status counts it as over and paid, and a withdrawal is back within two
+    minutes, with its words in the INBOX and in TRANSACTIONS.
+  It takes its part of the day like all the rest: a match of a cup or of a paid room counts as a 1 v 1 in the
+  table above, and the robot's minute some rows. The scripted players do not play in such a world: they refuse
+  every server on which money is on.
+  With --money off the settings are the game's own again and the test mode is off; the coins stay. A withdrawal
+  or a cup that waits at that moment waits until money is on again: so wait two minutes first.
+
 AN ACCOUNT OF ITS OWN
   Whoever has a Cloudflare login that is at least seven days old may make up to five more free accounts with it,
   by hand in the dashboard (Accounts, Create Account), and they are there at once:
@@ -214,6 +277,7 @@ WHAT THE FIRST DAY HAS TO SHOW
 TRYING IT HERE
   node --test world/test/cloudflare*.test.mjs: offline. The front and the brake (cloudflare_front), what is
   counted (cloudflare_count), the whole world from its bundles with a match on it (cloudflare_world), the tool
-  against a stand-in for the account in which a live game stands that nobody may touch (cloudflare), the check
+  against a stand-in for the account in which a live game stands that nobody may touch (cloudflare), money for a
+  test (cloudflare_money, and cloudflare_money_world with a whole cup with an entry until it is paid), the check
   behind a stand-in for the edge (cloudflare_edge), the whole way of up with a match on what it sent
   (cloudflare_up), and that the numbers above are those of the code (cloudflare_text).

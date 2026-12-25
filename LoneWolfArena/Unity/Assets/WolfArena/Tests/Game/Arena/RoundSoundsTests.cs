@@ -73,13 +73,92 @@ namespace WolfArena.Game.Tests
             sounds.RoundOver(0, false, false);
             Assert.That(Over(6.0).Single(), Does.StartWith("round_lost -6 "), "a draw: softer");
 
-            foreach ((int won, string what) in new[] { (1, "victory_sting 0 "), (-1, "defeat_sting 0 "), (0, "round_lost -6 ") })
+            foreach ((int won, bool word, string what, double after) in new[]
             {
-                sounds.RoundOver(won, true, false);
-                Assert.That(heard.All.Single(), Does.StartWith(what), "the match is over: at once");
-                heard.All.Clear();
-                Assert.That(Over(6.0), Is.Empty, "and nothing else: the round that decides it has no sound of its own");
+                (1, true, "victory_sting 0", RoundRules.VICTORY_WORD_AT - RoundSounds.STING_CHORD), (1, false, "victory_sting 0", 0.0),
+                (-1, true, "defeat_sting 0", RoundSounds.DEFEAT_AFTER), (-1, false, "defeat_sting 0", RoundSounds.DEFEAT_AFTER), (0, false, "round_lost -6", 0.0),
+            })
+            {
+                heard.Now = 0.0;
+                sounds.RoundOver(won, true, false, word);
+                if (after > 0.0)
+                    Assert.That(heard.All, Is.Empty, what);
+                string one = Over(6.0).Single();                             // (alone: the round that decides the match has no sound of its own)
+                Assert.That(one, Does.StartWith(what + " "));
+                Assert.That(double.Parse(one.Substring(one.LastIndexOf(' ')), CultureInfo.InvariantCulture), Is.EqualTo(after).Within(0.08), what);
             }
+        }
+
+        /// The chord of the win's sting falls on the golden word: STING_CHORD is where the file has it.
+        [Test]
+        public void TheStingsChordFallsOnTheGoldenWord()
+        {
+            AudioClip clip = Resources.Load<AudioClip>(Audio.DIR + "victory_sting");
+            clip.LoadAudioData();
+            var data = new float[clip.samples * clip.channels];
+            Assert.That(clip.GetData(data, 0), Is.True);
+            int n = clip.frequency * clip.channels / 50, at = 0;           // (20 ms)
+            double before = 0.0, best = 0.0;
+            for (int i = 0; i + n <= data.Length; i += n)
+            {
+                double sum = 1e-9;
+                for (int k = 0; k < n; k++)
+                    sum += data[i + k] * (double)data[i + k];
+                if (i > 15 * n && sum / before > best)                       // (after its first notes)
+                {
+                    best = sum / before;
+                    at = i / n;
+                }
+                before = sum;
+            }
+            Assert.That(at * 0.02, Is.EqualTo(RoundSounds.STING_CHORD).Within(0.05));
+            Assert.That(RoundRules.VICTORY_WORD_AT - RoundSounds.STING_CHORD, Is.InRange(0.0, RoundRules.RESULTS_WIN_AT - clip.length * 0.8), "it rings out over the word");
+        }
+
+        [Test]
+        public void GoingDownAndGettingUpAreHeard()
+        {
+            sounds.Down(true);
+            Assert.That(Over(0.05).Single(), Does.StartWith("down_self -2 "), "at once");
+            sounds.Down(false);
+            sounds.Down(false);
+            Assert.That(Over(0.9).Single(), Does.StartWith("mate_down -5 "), "two of his team at once: one call");
+            sounds.Down(false);
+            Assert.That(Over(0.2), Is.Empty, "within the same second: none");
+            sounds.Down(false);
+            Assert.That(Over(0.05).Single(), Does.StartWith("mate_down -5 "));
+            sounds.Down(true);
+            Assert.That(Over(0.05).Single(), Does.StartWith("down_self "), "his own is never left out");
+            sounds.Revived();
+            Assert.That(Over(0.05).Single(), Does.StartWith("revived -4 "));
+        }
+
+        /// A drop each second of the last five that the warning over the fight names, and none twice.
+        [Test]
+        public void TheFloodsLastFiveSecondsAreHeard()
+        {
+            for (int round = 0; round < 2; round++)
+            {
+                heard.Now = 0.0;
+                for (double left = 12.0; left > -2.0; left -= Dt)
+                {
+                    heard.Now += Dt;
+                    sounds.Flood(left > 0.0 && left < 10.0, left);
+                }
+                Assert.That(heard.All, Is.EqualTo(new[] { "flood_tick -10 7.0", "flood_tick -10 8.0", "flood_tick -10 9.0", "flood_tick -10 10.0", "flood_tick -10 11.0" }));
+                heard.All.Clear();
+            }
+            sounds.Flood(false, 3.0);
+            Assert.That(heard.All, Is.Empty, "where nothing is written, nothing ticks");
+        }
+
+        [Test]
+        public void WhatStillWaitsIsNotHeardByWhoLeaves()
+        {
+            sounds.RoundOver(1, true, false);
+            Over(1.0);
+            sounds.Drop();
+            Assert.That(Over(6.0), Is.Empty);
         }
 
         [Test]
@@ -125,6 +204,10 @@ namespace WolfArena.Game.Tests
         public void AFrameMakesNothing()
         {
             heard.Quiet = true;
+            sounds.Down(true);
+            sounds.Down(false);
+            sounds.Revived();
+            sounds.Flood(true, 4.5);
             sounds.Kill(1);
             sounds.Tick(Dt);
             sounds.RoundOver(1, false, true);
@@ -134,8 +217,14 @@ namespace WolfArena.Game.Tests
                 sounds.Kill(2);
                 sounds.Kill(2);
                 sounds.RoundOver(1, false, true);
+                sounds.Down(true);
+                sounds.Down(false);
+                sounds.Revived();
                 for (int i = 0; i < 400; i++)
+                {
                     sounds.Tick(Dt);
+                    sounds.Flood(true, 5.0 - i * Dt);
+                }
             }, Is.Not.AllocatingGCMemory());
         }
 
@@ -145,17 +234,19 @@ namespace WolfArena.Game.Tests
         public void TheFilesAreShortAndEvenlyLoud()
         {
             double kill = Loudest("kill_confirm", 0.0);
-            foreach ((string name, double db, float most) in new[]
+            foreach ((string name, double db, float most, double under) in new[]
             {
-                ("kill_2", -2.5, 0.9f), ("kill_3", -2.5, 1.1f), ("knock", -3.0, 0.35f), ("round_won", -2.5, 1.2f), ("round_lost", -2.5, 1.2f),
-                ("match_point", -3.0, 0.8f),
+                ("kill_2", -2.5, 0.9f, 4.0), ("kill_3", -2.5, 1.1f, 4.0), ("knock", -3.0, 0.35f, 4.0), ("round_won", -2.5, 1.2f, 4.0),
+                ("round_lost", -2.5, 1.2f, 4.0), ("match_point", -3.0, 0.8f, 4.0), ("down_self", -2.0, 0.9f, 4.0), ("revived", -4.0, 0.7f, 4.0),
+                // (and the small ones: a mate's call, the counter, the flood's drop, the softest)
+                ("mate_down", -5.0, 0.45f, 7.0), ("shop_buy", -4.0, 0.38f, 7.0), ("shop_no", -6.0, 0.18f, 9.0), ("flood_tick", -10.0, 0.12f, 12.0),
             })
             {
                 AudioClip clip = Resources.Load<AudioClip>(Audio.DIR + name);
                 Assert.That(clip, Is.Not.Null, name);
                 Assert.That((clip.channels, clip.frequency), Is.EqualTo((1, 44100)), name);
                 Assert.That(clip.length, Is.EqualTo(most).Within(0.01f), name);
-                Assert.That(Loudest(name, db), Is.InRange(kill - 4.0, kill + 4.0), name + ": beside a kill's own sound (" + kill.ToString("0.0", CultureInfo.InvariantCulture) + " dB)");
+                Assert.That(Loudest(name, db), Is.InRange(kill - under, kill + 4.0), name + ": beside a kill's own sound (" + kill.ToString("0.0", CultureInfo.InvariantCulture) + " dB)");
             }
             double tap = Loudest("ui_click", -4.0);
             Assert.That(tap, Is.EqualTo(Loudest("ui_select", -6.0)).Within(6.0), "a tap and a pick");

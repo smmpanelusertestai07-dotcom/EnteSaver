@@ -122,6 +122,29 @@ test('weapon state: the magazine, the fire interval, the reload and the reserve 
   assert.ok(!fists.startReload());
 });
 
+test('a reload with rounds left is over once the new magazine is in: 0.76 of it, for guns with one', () => {
+  // (the others are loaded shell by shell, with a clip or by the bolt: the same time always)
+  const SHORT = { ar: 1.216, smg: 1.216, groza: 1.216, ak: 1.368, bizon: 1.368, pistol: 1.0868, sniper: 2.052, sidearm: 0.874 };
+  for (const def of WEAPONS) {
+    if (def.id === 'fists') continue;
+    for (const left of [0, 1, def.mag - 1]) {
+      const w = new C.WeaponState(id(def.id));
+      w.ammo = left;
+      const takes = left > 0 ? SHORT[def.id] ?? def.reload : def.reload;
+      assert.equal(w.reloadTakes(), takes, `${def.id} with ${left}`);
+      assert.ok(w.startReload());
+      let done = -1;
+      for (let i = 1; i <= 300 && done < 0; i++) {
+        assert.ok(!w.canFire(), `${def.id} with ${left}: no shot before it is over`);
+        if (w.tick(DT)) done = i;
+      }
+      assert.ok(done >= takes * 60 - 1e-6 && done <= takes * 60 + 1.001, `${def.id} with ${left}: ${done} ticks`);
+      assert.equal(w.ammo, def.mag);
+      assert.equal(w.reserve, def.reserve - (def.mag - left));
+    }
+  }
+});
+
 test('YOUR STATE: a reload says 0 only once it is over (one with under 0.5 ms left ends on the next tick)', () => {
   const match = makeMatch();
   const a = addFighter(match, 0, 0, 0, 0, 'sidearm');
@@ -722,15 +745,27 @@ test('the med kit: a second\'s wind-up, then 25 HP a second up to 75; a hit stop
   // 25 a second on every tick from the wind-up's end to HEAL_TIME, as fighter.gd's own float steps
   // count them: a hair over 75
   assert.ok(a.hp >= 175 && a.hp < 176, `${a.hp}`);
-  // stopped by a hit (not by the zone)
-  assert.ok(C.useMedkit(a));
-  for (let i = 0; i < 70; i++) C.updateHeal(a, DT);
-  C.takeDamage(match, a, 1, C.ZONE.STORM, null, C.CAUSE.ZONE);
+  // stopped by a hit, and by the flood outside the zone
+  for (const [amount, zone, cause] of [[10, C.ZONE.BODY, C.CAUSE.FALL], [0.1, C.ZONE.STORM, C.CAUSE.ZONE]]) {
+    a.medkits = 1;
+    assert.ok(C.useMedkit(a));
+    for (let i = 0; i < 70; i++) C.updateHeal(a, DT);
+    a.inFlood = zone === C.ZONE.STORM;
+    C.takeDamage(match, a, amount, zone, null, cause);
+    a.inFlood = false;
+    assert.ok(!a.healing, `stopped by ${amount} HP of cause ${cause}`);
+    assert.equal(a.medkits, 0, 'the wind-up was over: that kit is used');
+    assert.ok(!C.useMedkit(a), 'none left');
+  }
+  // none is begun in the flood; on dry ground again it is, and other water (the big map's) leaves it on
+  a.medkits = 1;
+  a.inFlood = true;
+  assert.ok(!C.useMedkit(a) && !a.healing, 'not in the flood');
+  a.inFlood = false;
+  assert.ok(C.useMedkit(a) && a.healing);
+  C.takeDamage(match, a, 0.1, C.ZONE.STORM, null, C.CAUSE.ZONE);
   assert.ok(a.healing);
-  C.takeDamage(match, a, 10, C.ZONE.BODY, null, C.CAUSE.FALL);
-  assert.ok(!a.healing);
-  assert.equal(a.medkits, 0, 'the wind-up was over: that kit is used');
-  assert.ok(!C.useMedkit(a), 'none left');
+  C.cancelHeal(a);
   // a second press stops it too
   a.hp = 50;
   a.medkits = 1;

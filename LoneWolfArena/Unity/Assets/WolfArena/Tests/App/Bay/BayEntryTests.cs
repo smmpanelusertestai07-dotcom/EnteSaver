@@ -92,6 +92,20 @@ namespace WolfArena.App.Tests
             Assert.IsNull(entry.Menu);
             Assert.AreEqual(1f, Time.timeScale);
 
+            entry.Map.Show(true);
+            entry.AppPaused();                                   // (a call comes, or he looks at another app)
+            Assert.IsNotNull(entry.Menu, "the bots go on while he is on the phone");
+            Assert.AreEqual(0f, Time.timeScale);
+            PauseMenu open = entry.Menu;
+            entry.AppPaused();
+            Assert.AreSame(open, entry.Menu, "a second menu over the first");
+            yield return null;
+            entry.Back();
+            yield return null;
+            Assert.AreEqual(1f, Time.timeScale);
+            entry.Map.Show(false);
+            yield return new WaitForSecondsRealtime(0.2f);
+
             entry.Match.OpenPause();
             yield return null;
             entry.Menu.Quit.EmitPressed();
@@ -103,6 +117,73 @@ namespace WolfArena.App.Tests
             Assert.IsFalse(entry.EndPage.Asking);
             Assert.AreEqual(1f, Time.timeScale);
             Assert.IsTrue(hud.IsProcessingInput());
+        }
+
+        [Test]
+        public void OnesArrowOnTheMapStandsWhereOneIsAndNeverBeyondTheEdge()
+        {
+            var map = new Rect(400f, 20f, 660f, 660f);
+            Assert.AreEqual(map.center, BayMapPage.Stands(Vector3.zero, map));
+            Vector2 east = BayMapPage.Stands(new Vector3(100f, 3f, 50f), map);          // (north is up: Unity's z)
+            Assert.AreEqual(map.center.x + 100f * map.width / (2f * BayMap.HALF), east.x, 0.01f);
+            Assert.AreEqual(map.center.y - 50f * map.width / (2f * BayMap.HALF), east.y, 0.01f);
+            foreach (var far in new[] { new Vector3(900f, 0f, 0f), new Vector3(-900f, 0f, 900f), new Vector3(BayMap.HALF, 0f, -BayMap.HALF) })
+            {
+                Vector2 at = BayMapPage.Stands(far, map);
+                Assert.That(at.x, Is.InRange(map.xMin + 25f, map.xMax - 25f));
+                Assert.That(at.y, Is.InRange(map.yMin + 25f, map.yMax - 25f));
+            }
+        }
+
+        [Test]
+        public void TheListOfGunsLiesBesideTheSightAndOverNoButton()
+        {
+            foreach (var vs in new[] { new Vector2(1280f, 576f), new Vector2(1280f, 720f), new Vector2(1600f, 720f), new Vector2(1280f, 800f) })
+                for (int i = 0; i < 3; i++)
+                {
+                    Rect row = BayHud.RowRect(vs, i);
+                    Assert.Greater(row.xMin, vs.x * 0.55f, "a row lies over the sight at " + vs);
+                    foreach (string id in new[] { "fire_r", "scope", "jump", "crouch", "prone", "wall", "grenade", "reload", "swap", "weapons" })
+                    {
+                        GRect2 b = HudLayout.HitRect(id, (GDict)HudLayout.DEFAULTS[id], new GVec2(vs.x, vs.y));
+                        Assert.IsFalse(row.Overlaps(new Rect(b.position.x, b.position.y, b.size.x, b.size.y)), "row " + i + " lies over " + id + " at " + vs);
+                    }
+                }
+        }
+
+        [UnityTest]
+        public IEnumerator WhoIsOutReadsHisPageAndTheButtonsOfTheFightAreGone()
+        {
+            BayStart.Wanted = true;
+            yield return SceneManager.LoadSceneAsync(SceneNames.Arena, LoadSceneMode.Single);
+            for (int i = 0; i < 20 && Object.FindFirstObjectByType<BayEntry>()?.Screen == null; i++)
+                yield return null;
+            var entry = Object.FindFirstObjectByType<BayEntry>();
+            BayMatch match = entry.Match;
+            var hud = Object.FindFirstObjectByType<HUD>();
+            VisualElement all = hud.Minimap.Element.parent;
+            Assert.AreEqual(0, hud.Wears(0) + hud.Wears(1), "he wears what he has not found");
+            match.Me.Vest = 2;
+            Assert.AreEqual(2, hud.Wears(1));
+            match.ClockTo(BayTown.BOATS_S);
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            var foe = (FighterBase)match.Fighters[3];
+            match.You.TakeDamage(999.0, "body", foe, foe.transform.position);
+            yield return new WaitForSecondsRealtime(3f);
+            Assert.AreEqual(BayEnd.Out, match.Ended);
+            Assert.AreEqual(DisplayStyle.Flex, all.Q("BayEnd").resolvedStyle.display, "no page");
+            foreach (string part in new[] { "Hud Gun", "Hud Stick", "Hud fire_r", "Hud Info", "BayTop" })
+                Assert.AreEqual(Visibility.Hidden, all.Q(part).resolvedStyle.visibility, part + " under the page");
+            entry.EndPage.Watch();
+            yield return null;
+            yield return null;
+            foreach (string part in new[] { "Hud Gun", "Hud Stick", "Hud fire_r" })
+                Assert.AreEqual(Visibility.Hidden, all.Q(part).resolvedStyle.visibility, part + ": he has no hands any more");
+            foreach (string part in new[] { "Hud Info", "Hud Over", "BayTop" })
+                Assert.AreEqual(Visibility.Visible, all.Q(part).resolvedStyle.visibility, part + ": whom does he watch?");
+            Rect next = all.Q("BayNEXT").worldBound, page = all.worldBound;
+            Assert.IsTrue(page.Contains(next.min) && next.yMax < page.yMin + page.height * 0.84f, "NEXT lies over the line of the watched man: " + next + " of " + page);
         }
 
         [UnityTest]

@@ -126,6 +126,7 @@ namespace WolfArena.Game
         public static IReadOnlyList<string> STICKERS => NetChat.STICKERS;
         public static string Clean(string t, long maxLen) => NetChat.Clean(t, maxLen);
         public static string QuickText(long id) => NetChat.QuickText(id);
+        public const long DOWN_HERE = NetChat.DOWN_HERE;
         public static bool StickerOk(long id) => NetChat.StickerOk(id);
 
         // ---- NetPing (net_ping.gd's rules; its drawing is the HUD's)

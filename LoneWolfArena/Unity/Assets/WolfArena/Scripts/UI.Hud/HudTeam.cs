@@ -836,6 +836,8 @@ namespace WolfArena.UI.Hud
         const double EDGE_LOW = 0.82;
         /// A knocked mate's ring, its line, the letters round it (of the unit).
         const double MARK_R = 28.0 / 960.0, MARK_LINE = 5.0 / 960.0, MARK_S_FS = 0.027, MARK_FS = 0.022, MARK_BOX = 0.0215;
+        /// ... while he calls: how much it grows, how far the ring goes out.
+        const double CALL_GROW = 0.2, CALL_WAVE = 34.0 / 960.0;
 
         readonly TeamSign[] signs = new TeamSign[MOST];
         readonly int[] signOf = new int[MOST], metres = { -1, -1, -1, -1, -1, -1, -1, -1 };
@@ -983,10 +985,17 @@ namespace WolfArena.UI.Hud
             bool helped = rv >= 0.0;
             Color col = helped ? HudDraw.HEAL_GREEN : UiKit.DANGER;
             double life = GMath.Clampf(Math.Ceiling(KnockHp(f)) / TeamRules.KNOCK_HP, 0.0, 1.0);
-            HudDraw.Disk(ci, c, r + line, A(UiKit.INK, 0.75));
-            HudDraw.Ring(ci, c, r, A(UiKit.TEXT, 0.2), line);
-            HudDraw.Ring(ci, c, r, col, line, helped ? GMath.Clampf(rv, 0.0, 1.0) : life);
-            Hand(ci, c, r, UiKit.TEXT, helped ? col : UiKit.ACCENT_LINE);
+            // (he calls: the sign grows at each beat, and a ring goes out from it)
+            double beat = hud.Net != null ? hud.Net.CallBeat(i + 1) : -1.0, big = r;
+            if (beat >= 0.0)
+            {
+                big = r * (1.0 + CALL_GROW * (1.0 - beat));
+                HudDraw.Ring(ci, c, big + line + CALL_WAVE * u * beat, A(UiKit.ACCENT_LINE, 1.0 - beat), line);
+            }
+            HudDraw.Disk(ci, c, big + line, A(UiKit.INK, 0.75));
+            HudDraw.Ring(ci, c, big, A(UiKit.TEXT, 0.2), line);
+            HudDraw.Ring(ci, c, big, col, line, helped ? GMath.Clampf(rv, 0.0, 1.0) : life);
+            Hand(ci, c, big, UiKit.TEXT, helped ? col : UiKit.ACCENT_LINE);
             int left = (int)GMath.Ceili(helped ? (1.0 - rv) * TeamRules.REVIVE_S : life * TeamRules.BLEED_S);
             if (!helped && hud.FloodAt(f.Position))
                 HudDraw.Icon(ci, HudDraw.Tex("v_zone"), P(c.x, c.y - r - 0.022 * u), P(MARK_S_FS * 1.3 * u, MARK_S_FS * 1.3 * u), UiKit.TEXT);
@@ -1027,7 +1036,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// The sign for a man who is down: a raised hand over a line of water, in a ring of radius `r`.
-        void Hand(ICanvas2D ci, Vector2 c, double r, Color col, Color water)
+        internal void Hand(ICanvas2D ci, Vector2 c, double r, Color col, Color water)
         {
             ci.DrawLine(P(c.x, c.y + r * 0.34), P(c.x, c.y), col, (float)(r * 0.26), true);
             ci.DrawRect(Rc(c.x - r * 0.25, c.y - r * 0.2, r * 0.5, r * 0.32), col);
@@ -1122,6 +1131,8 @@ namespace WolfArena.UI.Hud
                 HudDraw.Text(ci, sub, P(c.x, bar.yMax + 0.02 * u), (int)(0.022 * u), new Color(1f, 1f, 1f, 0.9f), 1, 2, "bold");
         }
 
+        const double DOWN_BEAT_S = 1.0;                // the edge beats so long after the knock
+
         /// The player's own KNOCKED overlay: a red edge, BLEEDING OUT (knock HP left, seconds) or BEING REVIVED BY
         /// <NAME> with the revive's progress. In the flood it runs out several times as fast, and faster the longer he lies there: no
         /// seconds then, but why, and where to go.
@@ -1130,8 +1141,9 @@ namespace WolfArena.UI.Hud
             IFighterView p = Player();
             if (p == null || !p.Alive || !Knocked(p))
                 return;
-            double a = 0.22 + 0.08 * Math.Sin(time * 4.0);
-            hud.EdgeGlow(ci, vs, new Color(0.75f, 0.04f, 0.04f, (float)a), vs.y * 0.2);
+            // One soft edge, a tenth of the height deep: it beats once as he goes down, then it stands still and he sees the fight.
+            double t = hud.DownFor, a = t < DOWN_BEAT_S ? 0.12 + 0.04 * Math.Sin(t * 4.0) : 0.08;
+            hud.EdgeGlow(ci, vs, A(UiKit.DANGER, a), vs.y * 0.10);
             double rv = ReviveProgress(p);
             if (rv >= 0.0)
             {

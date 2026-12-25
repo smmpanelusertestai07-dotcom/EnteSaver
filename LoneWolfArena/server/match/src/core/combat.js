@@ -108,10 +108,15 @@ export class WeaponState {
     return !this.infinite() && !this.reloading && this.ammo < this.def.mag && this.reserve > 0;
   }
 
+  /** The seconds a reload takes: with rounds left in the magazine a new one is all it needs, the bolt stays as it is. */
+  reloadTakes() {
+    return this.ammo > 0 ? this.def.reload_short : this.def.reload;
+  }
+
   startReload() {
     if (!this.canReload()) return false;
     this.reloading = true;
-    this.reloadLeft = this.def.reload;
+    this.reloadLeft = this.reloadTakes();
     return true;
   }
 
@@ -455,6 +460,7 @@ export class Fighter {
     this.reviveT = 0;
     this.revivedBy = -1;
     this.outside = 0;                  // s outside the zone this round
+    this.inFlood = false;              // outside it now (rules.js _zoneStep): no med kit there
     this.zoneHurt = 0;                 // zone damage not yet told (HURT once a second)
     this.zoneHurtT = 0;
     this.moved = false;                // put somewhere by the room (a spawn): phones do not smooth
@@ -613,7 +619,7 @@ export function resetForRound(f, x, y, z, yaw, hpMax) {
   f.pitch = 0;
   f.recoilPitch = 0; f.recoilYaw = 0;
   f.flickSpent = false; f.flickPaused = false; f.flickIdle = 0; f.flickP16 = null; f.flickKick16 = 0;
-  f.outside = 0; f.zoneHurt = 0; f.zoneHurtT = 0;
+  f.outside = 0; f.inFlood = false; f.zoneHurt = 0; f.zoneHurtT = 0;
   f.moved = true;
   resetMove(f.m, N, x, y, z, yaw);
   setLoadout(f, f.gunId === NO_WEAPON ? DEFAULT_PICK : f.gunId);
@@ -628,13 +634,13 @@ export function startReload(f) {
   return f.weapon().startReload();
 }
 
-/** player.gd use_medkit: starts a med kit, or stops the one going on. */
+/** player.gd use_medkit: starts a med kit, or stops the one going on. None in the flood outside the zone. */
 export function useMedkit(f) {
   if (f.healing) {
     cancelHeal(f);
     return true;
   }
-  if (f.medkits <= 0 || f.hp >= f.hpMax || !f.alive || f.knocked || f.reviving >= 0) return false;
+  if (f.medkits <= 0 || f.hp >= f.hpMax || !f.alive || f.knocked || f.reviving >= 0 || f.inFlood) return false;
   f.healing = true;
   f.m.sprinting = false;
   f.healT = 0;
@@ -1223,7 +1229,7 @@ export function takeDamage(match, f, amount, zone, attacker, cause) {
   const dmg = clamp(hitPoints(amount, zone, f.vest, f.helmet), 0, f.hp);
   f.hp -= dmg;
   f.stats.taken += dmg;
-  if (f.healing && zone !== ZONE.STORM) cancelHeal(f);
+  if (f.healing && (zone !== ZONE.STORM || f.inFlood)) cancelHeal(f);
   match.onHurt(f, attacker, cause, zone, dmg);
   if (f.hp <= 0.001) {
     f.hp = 0;

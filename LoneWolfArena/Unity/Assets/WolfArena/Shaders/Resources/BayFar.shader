@@ -24,6 +24,7 @@ Shader "WolfArena/Bay Far"
             {
                 Varyings o;
                 float3 at = TransformObjectToWorld(i.positionOS);
+                at.y -= 40.0 * saturate((100.0 - distance(at.xz, _WorldSpaceCameraPos.xz)) * 0.05);          // near by stands the real one: the plain one sinks into the ground
                 o.positionCS = TransformWorldToHClip(at);
                 half3 c = i.color.rgb;
                 half far = (half)saturate((distance(at.xz, _WorldSpaceCameraPos.xz) - 200.0) * 0.0045);

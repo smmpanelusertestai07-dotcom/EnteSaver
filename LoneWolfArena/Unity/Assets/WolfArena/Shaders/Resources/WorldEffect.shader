@@ -20,7 +20,7 @@
 // edge on (Effects.PuffAlpha is its C# twin); close before the camera it thins out and is gone (Effects.PuffNear). TEXCOORD1 is read
 // for them alone: no other mesh of the effects has it.
 // FLASHES (_Billboard 3, the game's own: Effects.MuzzleFlash): a billboard that keeps the model's turn about its own front, so a
-// flash is turned by chance, and never takes more than FLASH_MOST of the picture's height (Effects.FlashDrawn is its C# twin).
+// flash's tongue lies along its barrel (Effects.FlashTurn), and never takes more than FLASH_MOST of the picture's height (Effects.FlashDrawn is its C# twin).
 // TRAILS (_Billboard 4, the game's own: Effects.Tracer): a bullet's strip along the model's Z, turned to the camera about it, some
 // lines of the picture wide however far it is (Effects.TrailDrawn is its C# twin), _BaseColor in its middle and _Modulate at its
 // edges, thin where it begins; the length of the model's X says how much of it shows.
@@ -113,7 +113,7 @@ Shader "WolfArena/World Effect"
                     float3 side = cross(mul((float3x3)UNITY_MATRIX_V, way), positionVS);
                     side *= rsqrt(max(dot(side, side), 1e-6));
                     float px = 2.0 * max(-positionVS.z, 0.0) / (abs(UNITY_MATRIX_P._m11) * 960.0);
-                    positionVS += side * ((input.uv.x - 0.5) * max(0.012, 2.0 * px));       // (Effects.STREAK_WIDE, STREAK_LEAST_PX)
+                    positionVS += side * ((input.uv.x - 0.5) * max(0.020, 4.0 * px));       // (Effects.STREAK_WIDE, STREAK_LEAST_PX)
                     output.left = 1.0;
                     output.positionWS = mul(UNITY_MATRIX_I_V, float4(positionVS, 1.0)).xyz;
                     output.positionCS = TransformWViewToHClip(positionVS);
