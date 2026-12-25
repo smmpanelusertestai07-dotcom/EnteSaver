@@ -420,6 +420,102 @@ namespace WolfArena.UI.Hud.Tests
                 { new Rect(10f, 0f, 97.5f, 9f), new Rect(110f, 0f, 97.5f, 9f), new Rect(210f, 0f, 50f, 9f) }));
         }
 
+        // ------------------------------------------------------------------ the bottom row reads on a pale floor
+
+        static bool Shows(CanvasCall c, string icon) => c.Op == "draw_texture_rect" && c["texture"] is Texture t && t != null && t.name == icon;
+
+        /// The dark plates under the health line's row.
+        List<Rect> HpPlates(List<CanvasCall> calls)
+        {
+            var plates = new List<Rect>();
+            foreach (CanvasCall c in calls)
+                if (c.Op == "draw_rect" && Same(A1((Color)c["color"]), HUD.PLATE_INK) && ((Rect)c["rect"]).yMax > hud.Size.y * 0.95f)
+                    plates.Add((Rect)c["rect"]);
+            return plates;
+        }
+
+        [TestCase(1280f, false)]
+        [TestCase(1600f, false)]
+        [TestCase(1760f, false)]
+        [TestCase(1600f, true)]
+        public void TheHelmetTheVestAndTheHealthLineStandOnDarkPlates(float width, bool stacked)
+        {
+            hud.Size = new Vector2(width, 720f);
+            if (stacked)                                    // (the medkit and the frag close to the middle leave little room)
+            {
+                ((GDict)hud.Layout["medkit"])["x"] = 0.39;
+                ((GDict)hud.Layout["grenade"])["x"] = 0.59;
+            }
+            List<CanvasCall> calls = Drawn();
+            List<Rect> plates = HpPlates(calls);
+            Assert.That(plates.Count, Is.EqualTo(stacked ? 2 : 1), "one plate, or the signs' own beside it");
+            CanvasCall helmet = calls.Find(c => Shows(c, "v_helmet")), vest = calls.Find(c => Shows(c, "v_vest"));
+            Rect ground = plates[plates.Count - 1];
+            foreach (CanvasCall sign in new[] { helmet, vest })
+            {
+                var r = (Rect)sign["rect"];
+                Assert.That(ground.Contains(r.min) && ground.Contains(r.max), sign + " on " + ground);
+                Assert.That(r.center.y, Is.EqualTo(720f * 0.948f).Within(0.01f), "level with the health line");
+                Assert.That(Mathf.Max(r.width, r.height), Is.InRange(22f, 25f), "31 of 960");
+                Assert.That((Color)sign["modulate"], Is.EqualTo(UiKit.TEXT), "cream");
+                Assert.That(calls.Exists(c => c.Op == "draw_circle" && r.Contains((Vector2)c["position"])), Is.False, "no disc of its own");
+                Assert.That(calls.FindAll(c => c.Op == "draw_line" && Same((Color)c["color"], HUD.ARMOR_LEVEL) &&
+                    Vector2.Distance((Vector2)c["from"], r.center) < 20f).Count, Is.EqualTo(2), "its level, two strokes");
+            }
+            CanvasCall label = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == "HP 200/200");
+            Assert.That(plates[0].Contains((Vector2)label["pos"]), "the number on the first plate");
+            Color floor = new Color(155f / 255f, 146f / 255f, 131f / 255f);
+            Color plate = Color.Lerp(floor.linear, HUD.PLATE_INK.linear, 0.87f);
+            double Lum(Color c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+            Assert.That((Lum(HUD.ARMOR_LEVEL.linear) + 0.05) / (Lum(plate) + 0.05), Is.GreaterThanOrEqualTo(3.0), "a stroke on the plate");
+            Assert.That((Lum(UiKit.TEXT.linear) + 0.05) / (Lum(plate) + 0.05), Is.GreaterThanOrEqualTo(4.5), "a sign on it");
+        }
+
+        /// The arc round the medkit's disc.
+        CanvasCall KitArc()
+        {
+            GDict w = (GDict)hud.Layout["medkit"];
+            GVec2 c = HudLayout.Center(w, new GVec2(hud.Size.x, hud.Size.y));
+            return Drawn().Find(k => k.Op == "draw_arc" && Vector2.Distance((Vector2)k["center"], new Vector2(c.x, c.y)) < 0.01f
+                && (float)k["end_angle"] - (float)k["start_angle"] < 4.5f);
+        }
+
+        /// From half the health down a medkit that would help has a green arc, four pixels of 960 wide; it stands still.
+        [Test]
+        public void TheMedkitInvitesFromHalfTheHealthDown()
+        {
+            player.MedkitsNow = 2;
+            player.HpNow = 101f;
+            Assert.That(Same(A1((Color)KitArc()["color"]), Color.white), "more than half: white as ever");
+            player.HpNow = 100f;
+            CanvasCall arc = KitArc();
+            Assert.That(Same(A1((Color)arc["color"]), HudDraw.HEAL_GREEN), "half: green");
+            Assert.That((float)arc["width"], Is.EqualTo(3f).Within(0.01f), "4 of 960");
+            float a = ((Color)arc["color"]).a;
+            hud.Process(0.4f);
+            Assert.That(((Color)KitArc()["color"]).a, Is.EqualTo(a), "it stands still");
+            player.HealingNow = true;
+            Assert.That(Same(A1((Color)KitArc()["color"]), HudDraw.ON_INK), "one is in use");
+            player.HealingNow = false;
+            player.MedkitsNow = 0;
+            Assert.That(Same(A1((Color)KitArc()["color"]), Color.white), "none left");
+        }
+
+        static Color A1(Color c) => new Color(c.r, c.g, c.b, 1f);
+
+        /// The rounds in the gun's panel and its tiles are written in the number face, not in its light cut.
+        [Test]
+        public void TheRoundsAreInTheStrongNumberFace()
+        {
+            player.AmmoNow = 27;
+            player.ReserveNow = 180;
+            List<CanvasCall> calls = Drawn();
+            CanvasCall mag = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == "27");
+            CanvasCall rest = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == "/180");
+            Assert.That(new[] { mag["font"], rest["font"] }, Is.EqualTo(new object[] { "number", "number" }));
+            Assert.That(calls.FindAll(c => c.Op == "draw_string" && (string)c["font"] == "light").Count, Is.EqualTo(1), "the clock alone is in the light cut");
+        }
+
         // ------------------------------------------------------------------ texts
 
         [Test]

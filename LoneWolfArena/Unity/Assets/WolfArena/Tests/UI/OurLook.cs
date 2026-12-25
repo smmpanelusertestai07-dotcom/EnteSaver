@@ -127,6 +127,8 @@ namespace WolfArena.UI.Tests
         public static readonly Dictionary<string, (Color his, Color ours)> Hud = new Dictionary<string, (Color, Color)>(StringComparer.Ordinal)
         {
             { "FIRE_BG", (new Color(0.09f, 0.071f, 0.051f, 0.92f), UiColor.WithAlpha(Palette.PageBottom, 0.92f)) },
+            // a round button's disc: the same grey, denser
+            { "BTN_BG", (new Color(0.075f, 0.08f, 0.09f, 0.44f), new Color(0.075f, 0.08f, 0.09f, 0.68f)) },
             // what is on, chosen or worth a look
             { "ON_INK", (new Color(0.996f, 0.886f, 0.475f), Palette.AccentLine) },
             { "GOLD", (new Color(1f, 0.8f, 0.26f), Palette.AccentLine) },
@@ -154,6 +156,28 @@ namespace WolfArena.UI.Tests
         {
             WalkHud(golden);
             return golden;
+        }
+
+        /// <summary>The round buttons of a golden picture (drawn with HudDraw.Button's own fill at full opacity) on today's darker
+        /// disc: both layers of the first game's BTN_BG (HudDraw.TwoToneAlphas) become those of ours. Changes `golden`.</summary>
+        public static void Discs(object golden)
+        {
+            if (golden is Dictionary<string, object> d)
+                foreach (var v in d.Values) Discs(v);
+            else if (golden is List<object> l)
+            {
+                (Color his, Color ours) = Hud["BTN_BG"];
+                if (l.Count == 4 && l[0] is double r && l[1] is double g && l[2] is double b && l[3] is double a)
+                {
+                    if (Mathf.Abs((float)r - his.r) > EPS || Mathf.Abs((float)g - his.g) > EPS || Mathf.Abs((float)b - his.b) > EPS)
+                        return;
+                    Vector2 was = HudDraw.TwoToneAlphas(his.a), now = HudDraw.TwoToneAlphas(ours.a);
+                    if (Mathf.Abs((float)a - was.x) < 0.002f) Set(l, UiColor.WithAlpha(ours, now.x));
+                    else if (Mathf.Abs((float)a - was.y) < 0.002f) Set(l, UiColor.WithAlpha(ours, now.y));
+                }
+                else
+                    foreach (var v in l) Discs(v);
+            }
         }
 
         static void WalkHud(object o)

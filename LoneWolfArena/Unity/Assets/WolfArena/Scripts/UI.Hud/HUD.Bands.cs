@@ -76,7 +76,7 @@ namespace WolfArena.UI.Hud
 
         /// The plate's ink and how much of the hall it holds back: as the score strip's (the world comes through as light, a
         /// thinner one is grey before a bright wall and its words are gone).
-        internal static readonly Color PLATE_INK = new Color(0.03f, 0.04f, 0.06f);
+        public static readonly Color PLATE_INK = new Color(0.03f, 0.04f, 0.06f);
         public const double PLATE = 0.93;
 
         // Where the words over the middle stand (DrawOver): a mate's name over his head and "... RECONNECTING" give way to them.

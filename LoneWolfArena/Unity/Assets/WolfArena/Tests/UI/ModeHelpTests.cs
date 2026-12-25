@@ -224,6 +224,7 @@ namespace WolfArena.UI.Tests
                 var rec = new RecordingCanvas(new WithOurStrip(services.Fonts)) { Size = size };
                 ModeHelp.DrawPicture(rec, size, kind);
                 var his = Golden.List(c["calls"]);
+                OurLook.Discs(his);
                 if (kind == "duel")
                 {
                     // (between VS and YOU stand his two score boxes, "OBJECTIVE: 5" and ten dots, and our strip: the test below)

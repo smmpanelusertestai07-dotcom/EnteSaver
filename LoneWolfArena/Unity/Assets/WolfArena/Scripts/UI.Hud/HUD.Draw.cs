@@ -671,7 +671,10 @@ namespace WolfArena.UI.Hud
             Disc(ci, V(c), r, glyph, o, pressed, act, en, gscale, V(goff), HudDraw.BTN_BG);
             if (count >= 0)
             {
-                HudDraw.ItemArc(ci, V(c), r, o, act, en);
+                if (id == "medkit" && KitInvites())
+                    HudDraw.ItemArc(ci, V(c), r, o, HudDraw.HEAL_GREEN, KIT_ARC * HudLayout.Unit(vs));
+                else
+                    HudDraw.ItemArc(ci, V(c), r, o, act, en);
                 HudDraw.CountBadge(ci, V(c), r, count, o);
             }
             if (zl != "")
@@ -692,6 +695,14 @@ namespace WolfArena.UI.Hud
                     DrawCycleArrows(ci, c, r, mark, 1, 285.0);
             }
         }
+
+        /// The medkit invites from half the health down: its arc is green and as wide as this (of u). It stands still: a button
+        /// that moves in a fight takes the eye off it, and would be painted anew in every frame.
+        public const double KIT_LIFE = 0.5, KIT_ARC = 4.0 / 960.0;
+
+        /// Whether a medkit would help now: on his feet, a kit left, half his health or more gone and none in use.
+        bool KitInvites() => player != null && !editorMode && player.Alive && !Down() && !player.Healing && player.Medkits > 0 &&
+            player.Hp <= player.HpMax * KIT_LIFE;
 
         /// HudDraw.Button, its glyph in this HUD's grey (OFF_GLYPH) where the control has nothing to do now.
         static void Disc(ICanvas2D ci, Vector2 c, double r, Texture glyph, double o, bool pressed, bool act, bool en, double scale, Vector2 off,
@@ -819,9 +830,9 @@ namespace WolfArena.UI.Hud
             else
             {
                 Color magCol = ammo > 0 ? new Color(1f, 1f, 1f, (float)(0.98 * o)) : new Color(1.0f, 0.36f, 0.3f, (float)o);
-                double aw = HudDraw.Text(ci, Num(ammo), new Vector2((float)ax, (float)ay), (int)(s * 0.56), magCol, 0, 2, "light");
+                double aw = HudDraw.Text(ci, Num(ammo), new Vector2((float)ax, (float)ay), (int)(s * 0.52), magCol, 0, 2, ROUNDS_FACE);
                 HudDraw.Text(ci, Slash(reserve), new Vector2((float)(ax + aw + s * 0.03), (float)(ay + s * 0.08)), (int)(s * 0.3),
-                    new Color(1f, 1f, 1f, (float)(0.85 * o)), 0, 2, "light");
+                    new Color(1f, 1f, 1f, (float)(0.85 * o)), 0, 2, ROUNDS_FACE);
                 string status = "Reload";
                 var stCol = new Color(1f, 1f, 1f, (float)(0.98 * o));
                 if (reloading)
@@ -878,12 +889,16 @@ namespace WolfArena.UI.Hud
                 HudDraw.Icon(ci, HudDraw.WeaponTex(HudKit.Def(sid)), V(Mid(r) + new GVec2(0f, (float)(-s * 0.1))),
                     new Vector2((float)(r.size.x * (wi == HudKit.GUN ? 0.8 : 0.62)), (float)(r.size.y * 0.5)), new Color(1f, 1f, 1f, (float)(0.92 * o)));
                 HudDraw.Text(ci, Num(left), new Vector2((float)(r.position.x + s * 0.09), (float)(rEnd.y - s * 0.24)), (int)(s * 0.3),
-                    left > 0 ? new Color(1f, 1f, 1f, (float)(0.92 * o)) : new Color(1.0f, 0.36f, 0.3f, (float)o), 0, 2, "light");
-                // (the reference's thin line under a tile's rounds)
-                ci.DrawRect(new Rect((float)(r.position.x + s * 0.09), (float)(rEnd.y - s * 0.085), (float)(r.size.x - s * 0.18),
-                    (float)Math.Max(1.5, s * 0.025)), new Color(1f, 1f, 1f, (float)(0.5 * o)));
+                    left > 0 ? new Color(1f, 1f, 1f, (float)(0.92 * o)) : new Color(1.0f, 0.36f, 0.3f, (float)o), 0, 2, ROUNDS_FACE);
+                // (a line under a tile's rounds)
+                ci.DrawRect(new Rect((float)(r.position.x + s * 0.09), (float)(rEnd.y - s * 0.09), (float)(r.size.x - s * 0.18),
+                    (float)Math.Max(1.5, s * 0.035)), new Color(1f, 1f, 1f, (float)(0.85 * o)));
             }
         }
+
+        /// The face of the rounds in the panel and its tiles: the number face itself. Its light cut is a hair on a dark plate; the
+        /// clock keeps that.
+        const string ROUNDS_FACE = "number";
 
         /// The magazine bar's state (the thin bar under the rounds): `frac` of the magazine left, `low` (drawn orange,
         /// AMMO_LOW) from half a magazine down; an empty or a magless weapon: 0.
