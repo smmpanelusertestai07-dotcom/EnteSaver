@@ -555,10 +555,14 @@ namespace WolfArena.Game
                 GoBack();
         }
 
-        /// <summary>QUIT MATCH: nobody moves or fires while the lobby loads.</summary>
-        public void HoldForLeave() => FreezeAll();
+        /// <summary>QUIT MATCH: nobody moves or fires while the lobby loads, and no clock runs on (no fight begins, no round).</summary>
+        public void HoldForLeave()
+        {
+            FreezeAll();
+            standsStill = true;
+        }
 
-        bool standsStill;               // StandStill: no tick of this match any more
+        bool standsStill;               // StandStill, HoldForLeave: no tick of this match any more
 
         /// <summary>
         /// This match is over where it stands (new in Unity: the search behind a warm-up found the real one): an open pause menu
