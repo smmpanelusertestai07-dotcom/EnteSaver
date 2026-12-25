@@ -76,3 +76,22 @@ The start:
       the page was built (and how long the lobby's yard and its page took of that) and when it was seen, in seconds.
   Tests: Tests/UI/LoadingWayTests.cs, LoadingTests.cs, Tests/App/StartWatchTests.cs, LobbySceneTests.cs,
       Tests/Game/World/ShaderWarmupTests.Gentle.cs, ShaderWarmupFightersTests.cs.
+
+What six players of a test app saw (25 December):
+  BACK  scripts/lobby.gd go_back                      UiKit.CloseTooltip: an open "?" closes first, and nothing else with it. The list of
+      CUSTOM ROOM and CUPS, opened from SELECT MODE, go back to SELECT MODE (RoomsHost, RoomsEnv.GoBack, LobbyDialogs.BackToModes), and
+      the button editor to SETTINGS, which opens on its HUD rows (LobbyHooks.SettingsNext). Godot closes the page under the tip, and
+      from all three it goes to the bare lobby.
+  Tests: Tests/UI/UiKitControlsTests.cs, RoomsHostTests.cs, CupsPageTests.cs, HudEditorTests.cs.
+  WORDS scripts/rooms_flow.gd quick_join              RoomsFlow.QuickJoin: a phone that is offline says the page's own offline line, not that
+      no room is free. scripts/social_friends.gd's search with an empty field (SocialFriends.cs) says TYPE A NAME OR ID; Godot does nothing.
+  Tests: Tests/UI/RoomsFlowTests.cs, SocialFriendsTests.cs.
+  ROOM  scripts/lobby_social.gd build                 SocialPanel.INSET: the search field, the rows and the words of an empty list stand 14 units
+      off the panel's two edges, on every list of it; Godot's touch them.
+  Tests: Tests/UI/SocialPanelTests.cs.
+  PLATE scripts/results_screen.gd _build's head       ResultsScreen.HeadPlate: a soft dark plate behind the match's three lines (mode, hall, VS)
+      on both pages. Godot's stand bare on the picture of the hall.
+  Tests: Tests/UI/ResultsScreenFitTests.cs.
+  BAR   Godot's ScrollContainer                       UiScroll.Follow: a list's bar is measured in the frame its rows change, not in the next one: a
+      short page after a long one never shows the long one's bar.
+  Tests: Tests/UI/UiKitControlsTests.cs.

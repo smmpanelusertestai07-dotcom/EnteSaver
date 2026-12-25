@@ -177,6 +177,9 @@ namespace WolfArena.UI
         public static string Where(bool mate, bool playing, bool on) =>
             mate ? "IN YOUR TEAM" : (playing ? "IN A MATCH" : (on ? "ONLINE" : "OFFLINE"));
 
+        /// <summary>[Unity only] The search pressed with nothing to search for.</summary>
+        public const string TYPE_FIRST = "TYPE A NAME OR ID";
+
         /// <summary>
         /// friend_query: the FRIENDS tab's search text as the search uses it: a player ID (0-9 A-F, 8 to 32 of them)
         /// is kept whole, anything else is a name (Game.clean_name). The code and its 2ND PART typed with a space

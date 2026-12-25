@@ -271,6 +271,25 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void ASearchForNothingSaysWhatToTypeWithOrWithoutTheNet()
+        {
+            social.Friends.Open("friends");
+            Assert.That(Find<Label>("SearchEmpty"), Is.Null, "nothing was searched for yet");
+            foreach (string text in new[] { "", "   " })
+            {
+                Search(text);
+                Assert.That(Find<Label>("SearchEmpty").text, Is.EqualTo("TYPE A NAME OR ID"));
+                Assert.That(Find<Label>("EmptyText").text, Is.EqualTo("YOU HAVE NO FRIENDS YET"), "the page is as it was");
+            }
+            Search("QQQQ");
+            Assert.That(Find<Label>("SearchEmpty"), Is.Null, "a name was typed");
+            Search("");
+            Assert.That(Find<Label>("SearchEmpty"), Is.Not.Null);
+            social.Friends.Open("friends");
+            Assert.That(Find<Label>("SearchEmpty"), Is.Null, "the page opened again");
+        }
+
+        [Test]
         public void Search_ByNameAndById_AStartOfAnIdAsksFirst()
         {
             string y = Id("player-y"), b = Id("blocked-b");

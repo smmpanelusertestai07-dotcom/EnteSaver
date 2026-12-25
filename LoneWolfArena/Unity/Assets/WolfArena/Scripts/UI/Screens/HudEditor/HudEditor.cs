@@ -527,7 +527,8 @@ namespace WolfArena.UI
             UiKit.Play("ui_select", -4.0);
         }
 
-        /// <summary>_on_back: unsaved changes ask first (a second BACK discards them), then the lobby.</summary>
+        /// <summary>_on_back: unsaved changes ask first (a second BACK discards them), then the lobby; not as Godot, with SETTINGS open
+        /// on the page the editor was opened from.</summary>
         protected virtual void OnBack()
         {
             if (dirty && !backArmed)
@@ -536,6 +537,7 @@ namespace WolfArena.UI
                 selLabel.text = UNSAVED;
                 return;
             }
+            LobbyHooks.SettingsNext = true;
             if (Services.TryGet<ISceneFlow>(out var flow))
                 flow.GotoLobby();
         }

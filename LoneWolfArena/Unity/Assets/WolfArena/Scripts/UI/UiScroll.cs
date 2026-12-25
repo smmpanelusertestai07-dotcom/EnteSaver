@@ -51,6 +51,9 @@ namespace WolfArena.UI
         int dragPointer = PointerId.invalidPointerId;
         readonly FingerWatch finger;
 
+        readonly List<VisualElement> measured = new List<VisualElement>(1);     // the content whose size is followed (Follow)
+        readonly EventCallback<GeometryChangedEvent> onSize;
+
         /// <summary>Godot's `scroll_started` / `scroll_ended` signals (a drag past the dead zone, and its end).</summary>
         public event Action ScrollStarted, ScrollEnded;
 
@@ -66,6 +69,8 @@ namespace WolfArena.UI
             vbar = new UiScrollBar { name = "_v_scroll" };
             vbar.ValueChanged += _ => PlaceContent();
             hierarchy.Add(vbar);
+            onSize = _ => UpdateScrollbars();
+            RegisterCallback(onSize);
             finger = new FingerWatch(this, Move, OnFingerEnded);
             FingerWatch.OnePressPerFinger(this);
             RegisterCallback<PointerDownEvent>(OnPointerDown, TrickleDown.TrickleDown);
@@ -148,6 +153,7 @@ namespace WolfArena.UI
         void PlaceContent()
         {
             float top = -(float)vbar.Value;
+            Follow();
             for (int i = 0; i < viewport.childCount; i++)
             {
                 var c = viewport[i];
@@ -162,6 +168,24 @@ namespace WolfArena.UI
                 }
                 else if (c.style.right.keyword != StyleKeyword.Null) c.style.right = StyleKeyword.Null;
             }
+        }
+
+        /// <summary>The bar and its lane follow the content's size (and the container's own) as soon as the layout knows it, in the frame
+        /// it changes, not only in the next one (Tick): a page whose rows were built again never shows the bar of the page before.</summary>
+        void Follow()
+        {
+            for (int i = measured.Count - 1; i >= 0; i--)
+                if (measured[i].hierarchy.parent != viewport)
+                {
+                    measured[i].UnregisterCallback(onSize);
+                    measured.RemoveAt(i);
+                }
+            for (int i = 0; i < viewport.childCount; i++)
+                if (!measured.Contains(viewport[i]))
+                {
+                    measured.Add(viewport[i]);
+                    viewport[i].RegisterCallback(onSize);
+                }
         }
 
         // ------------------------------------------------------------------ the touch drag (gui_input)

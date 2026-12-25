@@ -201,6 +201,7 @@ namespace WolfArena.UI
                 tabs.AddChild(b);
             }
             var tools = SocialKit.HBox(6);
+            Inset(tools);
             v.AddChild(tools);
             int status = SocialTexts.Status(Game);
             var stb = UiKit.Button(SocialTexts.STATUS_NAMES[status], 13, "dark", new Vector2(132f, 56f));
@@ -226,9 +227,10 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsHorizontal(tc, UiLayout.SIZE_EXPAND_FILL);
             tc.Pressed += () => s.Env.OpenGroupCode?.Invoke();
             tools.AddChild(tc);
-            var search = new UiLineEdit { name = "SocialSearch", PlaceholderText = "SEARCH NAME OR ID", MaxLength = 24, Text = query };
-            UiLayout.SetCustomMinimumSize(search, new Vector2(0f, 56f));
-            search.AddThemeFontSizeOverride(16);
+            var search = SocialKit.TextField("SEARCH NAME OR ID", 24, 16);      // (the field of the page FRIENDS)
+            search.name = "SocialSearch";
+            search.Text = query;
+            Inset(search);
             search.TextSubmitted += t =>
             {
                 query = GStr.ToUpper(GStr.StripEdges(t));
@@ -236,6 +238,7 @@ namespace WolfArena.UI
             };
             v.AddChild(search);
             scroll = SocialKit.Scroll("SocialScroll");
+            Inset(scroll);
             v.AddChild(scroll);
             list = SocialKit.VBox(6);
             UiLayout.SetSizeFlagsHorizontal(list, UiLayout.SIZE_EXPAND_FILL);
@@ -250,6 +253,11 @@ namespace WolfArena.UI
             slideT = 0.0;
             panel.style.translate = new Translate(SLIDE_PX, 0f);
         }
+
+        /// <summary>Between the panel's edges and what stands in it under the tabs (px): no word is glued to an edge.</summary>
+        public const float INSET = 14f;
+
+        static void Inset(VisualElement e) => e.style.marginLeft = e.style.marginRight = INSET;
 
         void Listen()
         {

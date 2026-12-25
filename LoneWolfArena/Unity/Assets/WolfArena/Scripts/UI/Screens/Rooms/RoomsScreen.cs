@@ -118,7 +118,7 @@ namespace WolfArena.UI
         public bool Hearing => hearing;
 
         /// <summary>The page's X: a room page asks first (CLOSE THIS ROOM? / LEAVE THIS ROOM?); a popup closes first; the create
-        /// form's goes to the list; else the lobby (the list, a join that ended).</summary>
+        /// form's goes to the list; else the lobby (the list, a join that ended), or SELECT MODE when it was opened there.</summary>
         void OnClose()
         {
             if (popup != null)
@@ -137,7 +137,7 @@ namespace WolfArena.UI
                 Show("rooms");
                 return;
             }
-            env.Close();                        // (the list's X, and a join that ended's: its page sets no on_back, X closes it)
+            (env.GoBack ?? env.Close)();        // (the list's X, and a join that ended's: its page sets no on_back, X closes it)
         }
 
         /// <summary>Android back and X: an open REPORT sheet closes, the voice's modes do; the open popup's own back, else the page's X.</summary>
