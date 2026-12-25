@@ -204,6 +204,20 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.M.GunRaised, Is.EqualTo(1.0), "lying");
         }
 
+        /// A crouch, down and up: a seventh of a second (the rules have him low at once).
+        [Test]
+        public void HeIsDownInACrouchAndUpAgainInASeventhOfASecond()
+        {
+            var r = new Rig(true);
+            r.Tick(0f, 0f, Stance.Stand, true, 1.0);
+            r.Tick(0f, 0f, Stance.Crouch, true, 0.1);
+            Assert.That(r.M.CrouchAmount, Is.InRange(0.6, 0.85), "not in a picture");
+            r.Tick(0f, 0f, Stance.Crouch, true, 0.05);
+            Assert.That(r.M.CrouchAmount, Is.EqualTo(1.0));
+            r.Tick(0f, 0f, Stance.Stand, true, 0.15);
+            Assert.That(r.M.CrouchAmount, Is.EqualTo(0.0));
+        }
+
         /// He sneaks with the gun at the shoulder, as long as he moves.
         [Test]
         public void WalkingInACrouchTheGunIsAtTheShoulder()

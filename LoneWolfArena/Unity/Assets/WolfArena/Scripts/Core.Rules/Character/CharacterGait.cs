@@ -32,6 +32,7 @@ namespace WolfArena.Core.Rules.Character
         public const double SNEAKS = 0.3;               // m/s in a crouch from which the gun is at the shoulder,
         public const double SNEAKS_NOT = 0.15;          // and under which it goes down again
         public const double JUMP_FALL = 0.55;           // jump_air's fall part: where a walk off an edge starts it
+        public const double CROUCH_TIME = 1.0 / 7.0;    // s down to a crouch, and up from it
         public const double PRONE_UP_MAX_SPEED = 0.8;   // prone_up plays when getting up slower than this
         public const double PRONE_TIME = 0.32;          // s down to the floor, and up from it in motion
         public const double PRONE_UP_TIME = 0.5;        // s prone_up is drawn in (the clip has 1.0)

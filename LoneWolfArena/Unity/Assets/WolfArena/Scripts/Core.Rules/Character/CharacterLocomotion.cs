@@ -137,7 +137,7 @@ namespace WolfArena.Core.Rules.Character
             speed = GMath.Lerp(speed, sp, ease);
             TrackLanding(onFloor, delta, now);
             StanceClips(stance, onFloor, now);
-            crouchAmt = GMath.MoveToward(crouchAmt, stance == Stance.Crouch ? 1.0 : 0.0, delta * 5.0);
+            crouchAmt = GMath.MoveToward(crouchAmt, stance == Stance.Crouch ? 1.0 : 0.0, delta / CharacterGait.CROUCH_TIME);
             proneAmt = GMath.MoveToward(proneAmt, stance == Stance.Prone ? 1.0 : 0.0, delta / CharacterGait.PRONE_TIME);
             air = GMath.MoveToward(air, onFloor ? 0.0 : 1.0, delta * (onFloor ? Weight.LandFade : 6.0));
             gunAir = GMath.MoveToward(gunAir, onFloor ? 0.0 : 1.0, delta * 6.0);
