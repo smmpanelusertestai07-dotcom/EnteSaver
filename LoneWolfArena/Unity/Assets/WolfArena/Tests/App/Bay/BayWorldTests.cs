@@ -1,4 +1,4 @@
-// MONSOON BAY as it is drawn: what is in view from twenty places stays under the limits of the level, and the player stands.
+// MONSOON BAY as it is drawn: what is in view from its places and landings stays under the limits of the level, and the player stands.
 using System;
 using System.Collections;
 using NUnit.Framework;
@@ -51,10 +51,16 @@ namespace WolfArena.App.Tests
             camera.fieldOfView = 60f;
             match.World.Frame(1f);
             Plane[] planes = GeometryUtility.CalculateFrustumPlanes(camera);
+            float[] cull = camera.layerCullDistances;
+            Vector3 ahead = camera.transform.forward;
             int draws = 0, triangles = 0;
             foreach (MeshRenderer r in match.World.Root.GetComponentsInChildren<MeshRenderer>())
                 if (r.enabled && GeometryUtility.TestPlanesAABB(planes, r.bounds))
                 {
+                    Vector3 e = r.bounds.extents;                     // (the engine leaves out what begins behind its layer's end of the view)
+                    float near = Vector3.Dot(r.bounds.center - at, ahead) - Mathf.Abs(ahead.x) * e.x - Mathf.Abs(ahead.y) * e.y - Mathf.Abs(ahead.z) * e.z, end = cull[r.gameObject.layer];
+                    if (end > 0f && near > end)
+                        continue;
                     draws++;
                     triangles += (int)(r.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(0) / 3);
                 }
@@ -65,24 +71,28 @@ namespace WolfArena.App.Tests
         [TestCase(1, 100, 170000)]
         [TestCase(2, 120, 250000)]
         [TestCase(3, 120, 250000)]
-        public void FromTwentyPlacesNoMoreIsDrawnThanTheLevelMayCost(int level, int draws, int triangles)
+        public void FromFortyPlacesNoMoreIsDrawnThanTheLevelMayCost(int level, int draws, int triangles)
         {
             match.World.ApplyQuality(level);
             int most = 0, mostTriangles = 0;
             BayMap map = match.World.Map;
-            for (int i = 0; i < 20; i++)
+            string where = "";
+            for (int i = 0; i < 40; i++)
             {
                 BayPlace p = map.Places[i % map.Places.Length];
                 float a = i * 73f;
-                Vector3 at = new Vector3(p.X + 18f * Mathf.Sin(a), p.Field >= 0 && i < 9 ? 10.5f : 5f, -p.Z + 18f * Mathf.Cos(a));
+                Vector3 at = i < 20 ? new Vector3(p.X + 18f * Mathf.Sin(a), p.Field >= 0 && i < 9 ? 10.5f : 5f, -p.Z + 18f * Mathf.Cos(a))
+                    : new Vector3(map.Landings[i - 20].X, map.Landings[i - 20].Y + 1.6f, -map.Landings[i - 20].Z);
                 for (int turn = 0; turn < 8; turn++)
                 {
                     var (d, t) = InView(at, turn * 45f);
+                    if (d > most)
+                        where = at + " turned " + turn * 45;
                     most = Math.Max(most, d);
                     mostTriangles = Math.Max(mostTriangles, t);
                 }
             }
-            Debug.Log("bay level " + level + ": at most " + most + " draws, " + mostTriangles + " triangles of " + match.World.Triangles);
+            Debug.Log("bay level " + level + ": at most " + most + " draws, " + mostTriangles + " triangles of " + match.World.Triangles + "; most at " + where);
             Assert.LessOrEqual(most, draws);
             Assert.LessOrEqual(mostTriangles, triangles);
         }
@@ -105,7 +115,7 @@ namespace WolfArena.App.Tests
             Assert.Less(match.You.transform.localPosition.magnitude, from.magnitude - 3f, "he does not run inland from the boats");
             foreach (BayPlace p in match.World.Map.Places)
                 if (p.Field >= 0)
-                    Assert.IsTrue(Physics.Raycast(new Vector3(p.X + 17.6f, 9f, -p.Z - 17.6f), Vector3.down, 8f, 1 << Layers.World), p.Name);
+                    Assert.IsTrue(Physics.Raycast(new Vector3(p.X, 60f, -p.Z), Vector3.down, 60f, 1 << Layers.World), p.Name);
         }
     }
 }

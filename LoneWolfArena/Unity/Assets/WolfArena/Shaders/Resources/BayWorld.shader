@@ -30,7 +30,7 @@ Shader "WolfArena/Bay World"
             TEXTURE2D_ARRAY(_Detail); SAMPLER(sampler_Detail);
             TEXTURE2D(_Ground); SAMPLER(sampler_Ground);
             struct Attributes { float3 positionOS : POSITION; half3 normalOS : NORMAL; half4 color : COLOR; float4 uv : TEXCOORD0; };
-            struct Varyings { float4 positionCS : SV_POSITION; float4 uv : TEXCOORD0; half4 paint : TEXCOORD1; half3 light : TEXCOORD2; float3 positionWS : TEXCOORD3; float2 ground : TEXCOORD4; };
+            struct Varyings { float4 positionCS : SV_POSITION; float4 uv : TEXCOORD0; half4 paint : TEXCOORD1; half3 light : TEXCOORD2; float3 positionWS : TEXCOORD3; float3 ground : TEXCOORD4; };
             Varyings Vert(Attributes i)
             {
                 Varyings o;
@@ -41,15 +41,15 @@ Shader "WolfArena/Bay World"
                 o.paint = half4(c * (c * (c * half(0.305306) + half(0.682171)) + half(0.012523)), i.uv.w);
                 half y = i.normalOS.y;
                 o.light = (lerp(_Side.rgb, y > 0.0 ? _Up.rgb : _Down.rgb, abs(y)) + _Sun.rgb * saturate(dot(i.normalOS, (half3)_SunWay.xyz))) * i.color.a;
-                o.ground = o.positionWS.xz * 0.0025 + 0.5;
+                o.ground = float3(o.positionWS.xz * 0.0025 + 0.5, 1.0 - 0.36 * saturate((o.positionWS.y - 14.0) * 0.12));      // (what stands high stays in sight through the haze)
                 return o;
             }
             half4 Frag(Varyings i) : SV_Target
             {
                 half grain = SAMPLE_TEXTURE2D_ARRAY(_Detail, sampler_Detail, i.uv.xy, i.uv.z).r;
-                half3 ground = SAMPLE_TEXTURE2D(_Ground, sampler_Ground, i.ground).rgb;
+                half3 ground = SAMPLE_TEXTURE2D(_Ground, sampler_Ground, i.ground.xy).rgb;
                 half3 albedo = lerp(i.paint.rgb, ground, i.paint.a) * (grain * half(1.45));
-                half haze = WorldShortHaze((half)distance(i.positionWS, _WorldSpaceCameraPos), half(1.0));
+                half haze = WorldShortHaze((half)distance(i.positionWS, _WorldSpaceCameraPos), (half)i.ground.z);
                 return half4(WorldShortOut(albedo * i.light, half3(0.0, 0.0, 0.0), haze), 1.0);
             }
             ENDHLSL
