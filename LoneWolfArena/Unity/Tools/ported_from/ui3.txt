@@ -92,3 +92,6 @@ What six players of a test app saw (25 December):
   PLATE scripts/results_screen.gd _build's head       ResultsScreen.HeadPlate: a soft dark plate behind the match's three lines (mode, hall, VS)
       on both pages. Godot's stand bare on the picture of the hall.
   Tests: Tests/UI/ResultsScreenFitTests.cs.
+  BAR   Godot's ScrollContainer                       UiScroll.Follow: a list's bar is measured in the frame its rows change, not in the next one: a
+      short page after a long one never shows the long one's bar.
+  Tests: Tests/UI/UiKitControlsTests.cs.
