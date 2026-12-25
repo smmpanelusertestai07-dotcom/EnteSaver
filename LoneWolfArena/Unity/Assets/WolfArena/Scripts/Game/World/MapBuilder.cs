@@ -23,10 +23,11 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using WolfArena.Core.Rules.Map;
 
 namespace WolfArena.Game.World
 {
-    public sealed class MapBuilder : IMapBuilder, IDisposable
+    public sealed class MapBuilder : IGameMap
     {
         public const double HX = 21.0;                 // half length of the hall interior (x)
         public const double HZ = 15.0;                 // half width (z)
@@ -102,6 +103,8 @@ namespace WolfArena.Game.World
         public Light Sun { get; private set; }
         /// map_builder.gd `fill`: the weak shadowless counter-light.
         public Light Fill { get; private set; }
+        /// CARGO CAGE is map 1 of the game (Core.Rules.Map.Maps).
+        public MapData Data => Maps.Of(Maps.CargoCage);
         public string MapName => MAP_NAME;
         /// Minimap area: the hall interior plus both spawn alcoves (and the wall caps around them). Godot X / Z.
         public Rect MapRect => new Rect((float)(-HX - AL_D - 0.6), (float)(-HZ - 0.6), (float)((HX + AL_D + 0.6) * 2.0),

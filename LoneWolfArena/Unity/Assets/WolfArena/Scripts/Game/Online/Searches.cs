@@ -17,6 +17,7 @@
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Net.Protocol;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Save;
@@ -107,7 +108,8 @@ namespace WolfArena.Game.Online
 
         /// game.gd team_match for a seat (the online match the lobby loads, LobbyFriends._on_net_session): {size, online,
         /// mode_id}, so the scene flow opens the TeamArenaNet scene (GameScenes.ArenaScene), the 1 vs 1 too (the match
-        /// server's room plays it there; the Godot game played its phone-to-phone 1 vs 1 in the arena). And "vs", whom the
+        /// server's room plays it there; the Godot game played its phone-to-phone 1 vs 1 in the arena). "map" is the map the
+        /// room plays (MatchSeat.Map), which that scene builds (Maps.OfMatch). And "vs", whom the
         /// match card names (Loading), where this phone knows anybody: a 1 vs 1's `other` player's name (a challenge's, a
         /// DUEL's, a SOLO room's, a quick match's from its seat: MatchSeat.Vs), a DUO's or SQUAD's {"with", "vs"} from its
         /// quick match's seat (MatchSeat.With, Vs), else of the group or room it sits in (PlayersOf).
@@ -118,6 +120,7 @@ namespace WolfArena.Game.Online
             tm["size"] = (long)size;
             tm["online"] = true;
             tm["mode_id"] = size >= 4 ? "squad" : size == 2 ? "duo" : "solo";
+            tm[Maps.MATCH_KEY] = (long)(seat?.Map ?? Maps.First);
             if (size > 1)
             {
                 GDict known = GroupPlayers();

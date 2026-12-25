@@ -18,6 +18,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using NUnit.Framework;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
@@ -154,6 +155,25 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(c.Own.Cuts, Is.EqualTo(2));
             Assert.That(c.RoundResets, Is.EqualTo(1));
             Honest(room, c);
+        }
+
+        [Test]
+        public void ARoundsLookIsTheSpawnYawOfTheRoomsOwnMap()
+        {
+            var yard = new MapData(250, "YARD", 30f, 12f, new GVec3(-23f, 0f, 0f), 0.5, new GVec3(23f, 0f, 0f), 0.5 - Math.PI,
+                new GVec3(0f, 0f, 0f), 40f, new GRect2(-30f, -15f, 60f, 30f), new MapBox[0]);
+            using (Maps.WithForTests(yard))
+            {
+                MatchClient c = Joining(out _, out LoopbackRoom room, startOnReady: true);
+                room.Map = 250;
+                c.Ready(true);
+                Run(room, c, 0, 1500);
+                Assert.That(c.RoundResets, Is.EqualTo(1), "round 1's place");
+                Assert.That(c.TakeRoundReset(out double yaw), Is.True);
+                Assert.That(yaw, Is.EqualTo(0.5));
+                Assert.That(new[] { c.SpawnAYaw, c.SpawnBYaw }, Is.EqualTo(new[] { 0.5, 0.5 - Math.PI }));
+                Honest(room, c);
+            }
         }
 
         [Test]

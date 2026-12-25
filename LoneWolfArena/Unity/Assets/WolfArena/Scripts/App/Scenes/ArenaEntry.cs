@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Game;
 using WolfArena.Game.World;
 using WolfArena.Save;
@@ -70,7 +71,7 @@ namespace WolfArena.App
             camera.clearFlags = CameraClearFlags.Skybox;
             Hud = NewHud?.Invoke(transform);
             bool warmUp = WarmUpScene.Begins();
-            Arena = Arena.Create(transform, new MapBuilder(), camera, Hud, !warmUp && PracticeToPlay(), warmUp);
+            Arena = Arena.Create(transform, GameMaps.Create(Maps.First), camera, Hud, !warmUp && PracticeToPlay(), warmUp);
             Screens = new MatchScreens(this);
             Arena.Screens = Screens;
             WarmUp = WarmUpScene.Over(this, Arena, Screens);

@@ -37,6 +37,9 @@ namespace WolfArena.Core.Rules.Motion
         /// <summary>fighter.gd MASK_ROOM: what a body may never be inside besides the other fighters (the map, the walls).</summary>
         public const int RoomMask = LayerWorld | LayerShield;
 
+        /// <summary>The map whose boxes this world begins with (MapWorld.Build: Core.Rules.Map.Maps' number); 0: none's.</summary>
+        public int Map { get; internal set; }
+
         /// <summary>The fighters' bodies in this world (fighter.gd's "fighters" group as the body rules see it).</summary>
         public readonly BodyRoster Bodies = new BodyRoster();
 
