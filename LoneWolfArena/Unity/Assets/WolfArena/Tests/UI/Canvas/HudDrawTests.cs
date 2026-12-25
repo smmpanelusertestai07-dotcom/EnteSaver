@@ -555,8 +555,8 @@ namespace WolfArena.UI.Tests
         // ----------------------------------------------------------------------------------------------- the marks
 
         /// Gold belongs to a reward alone (coins, a level, a win), so the match screen has one mark of it: an elimination's verb in
-        /// the feed, in the house's marigold itself. Every other colour keeps clear of it, and what is on, chosen or gone wrong
-        /// reads on the grounds it stands on (ours: Tools/ported_from/look.txt).
+        /// the feed, in the house's marigold itself. The number of one's own hit is warm too, and paler. Every other colour keeps clear
+        /// of it, and what is on, chosen or gone wrong reads on the grounds it stands on (ours: Tools/ported_from/look.txt).
         [Test]
         public void TheMatchScreensMarksKeepClearOfGoldAndRead()
         {
@@ -568,6 +568,12 @@ namespace WolfArena.UI.Tests
                     if (f.Name == nameof(HudDraw.FEED_ELIM))
                     {
                         Assert.That(c, Is.EqualTo(UiKit.GOLD), "an elimination's verb");
+                        continue;
+                    }
+                    if (f.Name == nameof(HudDraw.DMG_BODY))
+                    {
+                        Assert.That(c, Is.EqualTo((Color)new Color32(0xFF, 0xCC, 0x33, 0xFF)), "the number of one's own hit: warm, not the crosshair's cream");
+                        Assert.That(PaletteTests.Contrast(c, UiKit.GOLD), Is.GreaterThan(1.3), "and paler than the gold of a reward");
                         continue;
                     }
                     Color.RGBToHSV(c, out float hue, out float sat, out float val);
