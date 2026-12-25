@@ -94,6 +94,11 @@ namespace WolfArena.UI.Tests
             foreach (var pair in filled)
                 Assert.That(HowToPlay.RoundsText(pair.Key), Is.EqualTo((string)pair.Value), pair.Key);
             Assert.That(HowToPlay.RoundsText("first to {rounds}, {rounds} rounds"), Is.EqualTo("first to 5, 5 rounds"), "each one");
+            // a team's match is played to its own number, and each card that says one of the two says both
+            Assert.That(HowToPlay.RoundsText("{rounds} or {team}"), Is.EqualTo(SmalluiGolden.N(GameState.ROUNDS_TO_WIN) + " or " + SmalluiGolden.N(TeamRules.TEAM_ROUNDS_TO_WIN)));
+            foreach (var g in new List<HowToPlay.Group>(HowToPlay.GROUPS) { HowToPlay.MODES })
+                foreach (var it in g.Items)
+                    Assert.That(it.Text.Contains("{team}"), Is.EqualTo(it.Text.Contains("{rounds}")), it.Title);
         }
 
         /// <summary>page(): the scroll box, MODES across the top, MOVE &amp; LOOK beside ITEMS and THE MATCH, as Godot

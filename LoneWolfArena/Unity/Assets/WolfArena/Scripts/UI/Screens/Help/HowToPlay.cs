@@ -52,8 +52,8 @@ namespace WolfArena.UI
 
         /// <summary>how_to_play.gd MODES: "MODES spans the width on top" (the two modes side by side).</summary>
         public static readonly Group MODES = new Group("MODES",
-            new Item("v_crosshair", "TRAINING GROUND", "You against a bot, first to {rounds} rounds. DUO and SQUAD put bot teammates beside you."),
-            new Item("v_player", "LONE WOLF", "Online against real players, first to {rounds}. The team icon picks SOLO, DUEL, DUO or SQUAD."));
+            new Item("v_crosshair", "TRAINING GROUND", "Against bots, in the hall you choose. SOLO is first to {rounds}, DUO and SQUAD first to {team}."),
+            new Item("v_player", "LONE WOLF", "Against real players online. SOLO and DUEL are first to {rounds}, DUO and SQUAD first to {team}."));
 
         /// <summary>how_to_play.gd GROUPS: "the other groups fill two columns under it" (the first on the left, the
         /// others on the right).</summary>
@@ -72,7 +72,7 @@ namespace WolfArena.UI
                 new Item("v_wall", "SHIELD WALL  x2", "One tap: a wall of sand bags before you. It takes 600 damage and stands for 45 seconds."),
                 new Item("item_grenade", "FRAG GRENADE  x1", "Tap it, then FIRE to throw. Up to 130 damage (a vest stops a quarter), 3 s fuse.")),
             new Group("THE MATCH",
-                new Item("v_player", "FIRST TO {rounds} ROUNDS", "1 vs 1, 200 HP each, Lv2 helmet and vest. Win {rounds} rounds to win the match."),
+                new Item("v_player", "FIRST TO {rounds} ROUNDS", "200 HP each, Lv2 helmet and vest. Win {rounds} rounds to win the match, {team} in DUO and SQUAD."),
                 new Item("weapon_sidearm", "THE KIT", "The gun, the WREN 9 sidearm (17 rounds, two spare magazines) and your fists, every round."),
                 new Item("v_timer", "PICK THE GUN", "Every 2 rounds one side, in turns, picks the gun for both. It then rests for 4 rounds."),
                 new Item("v_zone", "THE FLOOD", "After 20 seconds the water closes in: stay on dry ground. At time-out more HP wins.")),
@@ -305,7 +305,8 @@ namespace WolfArena.UI
         /// <summary>how_to_play.gd rounds_text: "A help text with {rounds} filled in (the rounds a match is played
         /// to)."</summary>
         public static string RoundsText(string t)
-            => t.Replace("{rounds}", GameState.ROUNDS_TO_WIN.ToString(CultureInfo.InvariantCulture));
+            => t.Replace("{rounds}", GameState.ROUNDS_TO_WIN.ToString(CultureInfo.InvariantCulture))
+                .Replace("{team}", Loading.TEAM_ROUNDS_TO_WIN.ToString(CultureInfo.InvariantCulture));     // (not in Godot: a DUO's or a SQUAD's)
 
         /// <summary>how_to_play.gd _item: one help line, its icon in a round dark plate, the title in the accent over
         /// the wrapped text, on a faint chamfered plate.</summary>
