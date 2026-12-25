@@ -442,6 +442,8 @@ namespace WolfArena.UI
                 b.AddThemeColorOverride(c, UiKit.TEXT);
             if (kind == "bay")
                 b.Add(WayNote(LobbyRules.BAY_NOTE));
+            else if (kind == "counter")
+                b.Add(WayNote(LobbyRules.COUNTER_NOTE));
             b.Pressed += () => OnWay(kind);
             return b;
         }
@@ -470,6 +472,8 @@ namespace WolfArena.UI
                 CupsPage.Open(lobby);
             else if (kind == "bay")
                 lobby.StartBay();
+            else if (kind == "counter")
+                lobby.StartCounter();
             else
                 lobby.OpenFriends(kind);
         }

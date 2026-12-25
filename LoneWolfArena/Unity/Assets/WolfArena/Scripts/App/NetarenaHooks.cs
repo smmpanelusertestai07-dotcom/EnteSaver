@@ -50,6 +50,7 @@ using WolfArena.Net.Protocol.Match;
 using WolfArena.Save;
 using WolfArena.Server;
 using WolfArena.UI;
+using WolfArena.UI.Hud;
 
 namespace WolfArena.App
 {
@@ -184,6 +185,7 @@ namespace WolfArena.App
             if (hud != null)
             {
                 arena.BindHud(hud);
+                arena.CounterCame = () => HudShop.Attach(hud as HUD, arena);     // (GUN COUNTER's page: Arena.Shop.cs)
                 if (stand != null)
                     stand.Session = null;        // (the HUD's touch controls drive the player now; the switch stays on)
             }

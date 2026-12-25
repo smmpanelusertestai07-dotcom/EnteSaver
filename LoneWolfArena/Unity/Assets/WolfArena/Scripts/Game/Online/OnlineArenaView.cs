@@ -416,9 +416,11 @@ namespace WolfArena.Game.Online
             v.Welcomed += onWelcomed;
             v.RoundChanged += onRound;
             v.Refused += onRefused;
+            v.ShopTold += onShop ??= TellShop;
             v.Ended += onEnded;
             v.RosterChanged += onRoster;
             RebuildFighters();
+            TellShop();
             if (v.HasRound)
                 TellRound(in v.Round);
             if (v.HasEnded)
@@ -443,6 +445,7 @@ namespace WolfArena.Game.Online
             v.Welcomed -= onWelcomed;
             v.RoundChanged -= onRound;
             v.Refused -= onRefused;
+            v.ShopTold -= onShop;
             v.Ended -= onEnded;
             v.RosterChanged -= onRoster;
         }
@@ -647,6 +650,8 @@ namespace WolfArena.Game.Online
         void StartPick(in MatchRoundInfo r, bool waited)
         {
             MatchView v = View;
+            if (HasCounter)
+                return;                             // (the guns are bought: OnlineArenaView.Shop.cs)
             float seconds = v != null ? (float)v.PhaseLeftS(RoomTick()) - 1f : 0f;
             OnlineGun forced = ForcedGun(in r);
             if (TeamMode)
@@ -1034,7 +1039,7 @@ namespace WolfArena.Game.Online
             int wasSent = sentGun;
             sentGun = -1;
             pickOwed = false;
-            if (Hud == null)
+            if (Hud == null || ShopRefused())
                 return;
             MatchView v = View;
             if (e.Code == MatchErrorCode.NotNow)

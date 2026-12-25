@@ -195,14 +195,20 @@ namespace WolfArena.UI
         public static readonly (string kind, string text, string icon) BAY_WAY = ("bay", "MONSOON BAY", "v_zone");
         public const string BAY_NOTE = "IN WORK";
 
+        /// <summary>GUN COUNTER's row: four against four with a counter before every round (Core.Rules/Shop), against bots on this
+        /// phone; with friends it is a custom room's.</summary>
+        public static readonly (string kind, string text, string icon) COUNTER_WAY = ("counter", "GUN COUNTER", "v_mag");
+        public const string COUNTER_NOTE = "4V4, FIRST TO 4";
+        public const string COUNTER_MEMBER_TEXT = "You are in a group. Leave it first, or make a CUSTOM ROOM.";
+
         /// <summary>lobby_dialogs.gd MODE_WAYS: the mode page's other ways to play [kind, caption, icon], under its modes. Not as
         /// Godot: MONSOON BAY first (BAY_WAY), and (OWNER CHANGE 15 Dec) PLAY WITHOUT INTERNET ("local") only while LAN_SHOWN,
-        /// so they are MONSOON BAY, CUSTOM ROOM, TRAINING and HOW TO PLAY.</summary>
+        /// so they are MONSOON BAY, GUN COUNTER, CUSTOM ROOM, TRAINING and HOW TO PLAY.</summary>
         public static readonly ReadOnlyCollection<(string kind, string text, string icon)> MODE_WAYS = WithTheBay(ModeWays(LAN_SHOWN));
 
         static ReadOnlyCollection<(string kind, string text, string icon)> WithTheBay(IReadOnlyList<(string kind, string text, string icon)> ways)
         {
-            var all = new List<(string kind, string text, string icon)>(ways.Count + 1) { BAY_WAY };
+            var all = new List<(string kind, string text, string icon)>(ways.Count + 2) { BAY_WAY, COUNTER_WAY };
             all.AddRange(ways);
             return all.AsReadOnly();
         }

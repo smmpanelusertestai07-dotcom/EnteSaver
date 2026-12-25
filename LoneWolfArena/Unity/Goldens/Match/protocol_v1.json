@@ -46,7 +46,8 @@
    "ERROR": 136,
    "RESULT": 137,
    "BAY": 138,
-   "THINGS": 139
+   "THINGS": 139,
+   "SHOP": 140
   },
   "buttons": {
    "FIRE": 1,
@@ -574,6 +575,39 @@
    }
   },
   {
+   "name": "shop",
+   "dir": "s2c",
+   "hex": "8c01980890010201540b06ffd00706580245032823ffff000000000000",
+   "fields": {
+    "type": 140,
+    "flags": 1,
+    "gotRound": 2200,
+    "gotKills": 400,
+    "men": [
+     {
+      "slot": 1,
+      "points": 2900,
+      "gun": 6,
+      "gunOld": 255,
+      "gunPaid": 2000,
+      "vest": 6,
+      "vestPaid": 600,
+      "flags": 69
+     },
+     {
+      "slot": 3,
+      "points": 9000,
+      "gun": 255,
+      "gunOld": 255,
+      "gunPaid": 0,
+      "vest": 0,
+      "vestPaid": 0,
+      "flags": 0
+     }
+    ]
+   }
+  },
+  {
    "name": "kick",
    "dir": "s2c",
    "hex": "870b",
@@ -908,6 +942,18 @@
    "name": "round_long",
    "dir": "s2c",
    "hex": "86010328230000ac2600000201010003ff01fe0f0000000060fe1001f0025a000000000000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "shop_short",
+   "dir": "s2c",
+   "hex": "8c01980890010201540b06ffd00706580245032823ffff0000000000",
+   "error": "MALFORMED"
+  },
+  {
+   "name": "shop_long",
+   "dir": "s2c",
+   "hex": "8c01980890010201540b06ffd00706580245032823ffff00000000000000",
    "error": "MALFORMED"
   },
   {

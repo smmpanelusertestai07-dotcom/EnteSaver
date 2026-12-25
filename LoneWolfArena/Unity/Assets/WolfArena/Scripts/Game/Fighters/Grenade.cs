@@ -11,6 +11,7 @@ using Unity.Collections;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Shop;
 using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Game
@@ -275,7 +276,7 @@ namespace WolfArena.Game
                     continue;
                 if (Physics.Linecast(pos, target, SightMask, QueryTriggerInteraction.Ignore))
                     continue;
-                double dealt = f.TakeDamage(GrenadeRules.BlastAt(d), "body", Thrower, pos, "frag");
+                double dealt = f.TakeDamage(GrenadeRules.BlastAt(d) * ShopRules.BlastMult(f.VestStops), "body", Thrower, pos, "frag");
                 if (Thrower != null && f != Thrower && dealt > 0.0)
                 {
                     Thrower.Stats.Damage += dealt;

@@ -786,9 +786,10 @@ namespace WolfArena.UI.Tests
             Assert.That(page.Q("Help_training"), Is.Not.Null, "the picture help of the mode it shows");
             var ways = page.Q("ModeWays");
             // not as Godot (OWNER CHANGE 15 Dec): no PLAY WITHOUT INTERNET while LobbyRules.LAN_SHOWN is off
-            Assert.That(Names(ways), Is.EqualTo(new[] { "ModeWay_bay", "ModeWay_rooms", "ModeWay_training", "ModeWay_help" }), "one list for every way to play");
-            Assert.That(new[] { ((UiButton)ways[0]).text, ((UiButton)ways[1]).text, ((UiButton)ways[2]).text, ((UiButton)ways[3]).text },
-                Is.EqualTo(new[] { "MONSOON BAY", "CUSTOM ROOM", "TRAINING", "HOW TO PLAY" }));
+            Assert.That(Names(ways), Is.EqualTo(new[] { "ModeWay_bay", "ModeWay_counter", "ModeWay_rooms", "ModeWay_training", "ModeWay_help" }), "one list for every way to play");
+            Assert.That(new[] { ((UiButton)ways[0]).text, ((UiButton)ways[1]).text, ((UiButton)ways[2]).text, ((UiButton)ways[3]).text, ((UiButton)ways[4]).text },
+                Is.EqualTo(new[] { "MONSOON BAY", "GUN COUNTER", "CUSTOM ROOM", "TRAINING", "HOW TO PLAY" }));
+            Assert.That(ways[1].Q<Label>("WayNote").text, Is.EqualTo("4V4, FIRST TO 4"));
             Assert.That(ways[0].Q<Label>("WayNote").text, Is.EqualTo("IN WORK"), "no match there yet: a walk");
             Assert.That(page.Q("ModePicture").Query<UiButton>().ToList().ConvertAll(b => b.name), Is.EqualTo(new[] { "Help_training", "HallTile_1", "HallTile_2" }),
                 "the picture help and the two halls to pick, no other tile lies on the picture");
@@ -902,6 +903,20 @@ namespace WolfArena.UI.Tests
             view.Dialogs.Modes.Play.EmitPressed();
             Assert.That(OpenTitle(view), Is.EqualTo("LONE WOLF SOLO"));
             Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(ServerApi.CLOSED_TEXT));
+        }
+
+        /// GUN COUNTER's row starts four against four with bots and a counter before every round; no mode of its own is kept.
+        [Test]
+        public void GunCounterStartsFromItsRowOfTheList()
+        {
+            var view = Make();
+            view.Dialogs.SelectMode();
+            Button(view.Dialogs.Modal, "ModeWay_counter").EmitPressed();
+            Assert.That(GV.Truthy(game.TeamMatch.Get("shop", false)), Is.True);
+            Assert.That(GV.Int(game.TeamMatch["size"]), Is.EqualTo(4));
+            Assert.That(((List<object>)game.TeamMatch["roster"]).Count, Is.EqualTo(8));
+            Assert.That(GameScenes.ArenaScene(game.TeamMatch), Is.EqualTo(SceneNames.TeamArena));
+            Assert.That(game.Mode, Is.EqualTo("training"));
         }
 
         /// MONSOON BAY is a row of the list, not a tile on the picture: a tap starts the walk, under TRAINING's conditions.

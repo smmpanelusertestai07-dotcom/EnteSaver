@@ -81,6 +81,9 @@ namespace WolfArena.Net.Protocol.Match
                     m.Code = r.U8();
                     m.About = r.U8();
                     break;
+                case RoomMsg.Shop:
+                    ReadShop(ref r, m.Shop);
+                    break;
                 case RoomMsg.Result:
                     ReadResult(ref r, m.Result);
                     break;
@@ -442,6 +445,9 @@ namespace WolfArena.Net.Protocol.Match
                     CheckCount(m.Things.GoneCount, "THINGS: gone");
                     CheckCount(m.Things.HereCount, "THINGS: here");
                     return MatchProtocol.ThingsBytes(m.Things.GoneCount, m.Things.HereCount);
+                case RoomMsg.Shop:
+                    CheckCount(m.Shop.Count, "SHOP: men");
+                    return MatchShop.Bytes(m.Shop.Count);
                 case RoomMsg.Welcome:
                 case RoomMsg.Ping:
                 case RoomMsg.Pong:
@@ -487,6 +493,9 @@ namespace WolfArena.Net.Protocol.Match
                 case RoomMsg.Error:
                     w.U8(m.Code);
                     w.U8(m.About);
+                    break;
+                case RoomMsg.Shop:
+                    WriteShop(ref w, m.Shop);
                     break;
                 case RoomMsg.Result:
                     WriteResult(ref w, m.Result);

@@ -146,6 +146,8 @@ namespace WolfArena.Net.Protocol.Match
         public event MatchHandler<MatchEnded> Ended;
         public event MatchHandler<MatchKicked> Kicked;
         public event MatchHandler<MatchRefused> Refused;
+        /// The counter of this phone's team changed (GUN COUNTER: Shop).
+        public event Action ShopTold;
 
         // ------------------------------------------------------------------------------------- readouts
 
@@ -199,6 +201,9 @@ namespace WolfArena.Net.Protocol.Match
 
         /// ROUND: the newest, in the game's units; the scores by team.
         public bool HasRound => hasRound;
+
+        /// The last SHOP: the counter of this phone's team as the room has it (Count 0: a room without one).
+        public MatchShop Shop { get; } = new MatchShop();
         public ref readonly MatchRoundInfo Round => ref round;
         public MatchPhase Phase => round.Phase;
         public int Score(int team) => (uint)team < (uint)round.Teams ? scores[team] : 0;
@@ -322,6 +327,10 @@ namespace WolfArena.Net.Protocol.Match
                     return true;
                 case RoomMsg.Result:
                     OnResult(m.Result);
+                    return true;
+                case RoomMsg.Shop:
+                    Shop.CopyFrom(m.Shop);
+                    ShopTold?.Invoke();
                     return true;
                 case RoomMsg.Bay:
                     Bay.OnBay(m.Bay);

@@ -22,6 +22,7 @@ export const S = {
   RESULT: 0x89,
   BAY: 0x8a,                  // the big map's match alone (core/bay/told.js): who is left, the water as far as it is told
   THINGS: 0x8b,               // ... and what lies round a phone's fighter
+  SHOP: 0x8c,                 // a room with a counter alone (core/shop.js): the counter of the reader's own team
 };
 
 // INPUT buttons (one tick's u16).
@@ -61,6 +62,7 @@ export const KICK = {
   SLOW_LINE: 17,              // a paid room's join whose round trip the room measured over the cap (ROUND TRIPS)
 };
 export const ERR = { MALFORMED: 1, UNKNOWN_TYPE: 2, NOT_NOW: 3, BAD_PICK: 4 };
+export const SHOP_FLAG = { HELMET: 1, HELMET_PAID: 2, BAGS: 4, FRAG: 8, KITS: 16, LAID: 32, READY: 64, LEFT: 128 };
 export const PHASE = { LOBBY: 0, PREP: 1, FIGHT: 2, BREAK: 3, END: 4, VOID: 5 };
 export const MODE = { SOLO: 1, DUO: 2, SQUAD: 3, BR: 4 };
 export const EV = {
@@ -321,6 +323,28 @@ const SERVER = {
   [S.ERROR]: [
     ['code', 'u8'],
     ['about', 'u8'],
+  ],
+  [S.SHOP]: [
+    ['flags', 'u8'],                    // 1: the last round, everybody has the most
+    ['gotRound', 'u16'],                // the reader's own: what the round before brought it, and its kills
+    ['gotKills', 'u16'],
+    [
+      'men',
+      [
+        'list',
+        [
+          ['slot', 'u8'],
+          ['points', 'u16'],
+          ['gun', 'u8'],                // 255: none (the side arm)
+          ['gunOld', 'u8'],             // the gun it came to the counter with
+          ['gunPaid', 'u16'],           // paid here for the gun it has now
+          ['vest', 'u8'],               // 0, 1 light, 2 full; + 4 x the one it came with
+          ['vestPaid', 'u16'],
+          ['flags', 'u8'],              // SHOP_FLAG
+        ],
+        255,
+      ],
+    ],
   ],
   [S.RESULT]: [
     ['winner', 'u8'],

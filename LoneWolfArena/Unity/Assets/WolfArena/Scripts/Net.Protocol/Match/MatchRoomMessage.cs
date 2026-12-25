@@ -344,6 +344,8 @@ namespace WolfArena.Net.Protocol.Match
         /// BAY 0x8a and THINGS 0x8b: the big map's match alone.
         public readonly MatchBay Bay = new MatchBay();
         public readonly MatchThings Things = new MatchThings();
+        /// SHOP 0x8c.
+        public readonly MatchShop Shop = new MatchShop();
 
         /// Back to nothing decoded.
         public void Clear()
@@ -361,6 +363,7 @@ namespace WolfArena.Net.Protocol.Match
             Result.Clear();
             Bay.Clear();
             Things.Clear();
+            Shop.Clear();
         }
     }
 }
