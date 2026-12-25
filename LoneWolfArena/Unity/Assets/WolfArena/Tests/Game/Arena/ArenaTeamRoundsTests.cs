@@ -665,6 +665,31 @@ namespace WolfArena.Game.Tests
             Assert.That(hud.Calls, Does.Contain("ShotHeard"), "an enemy's own shot: shown and marked");
         }
 
+        /// A bot hears the other team alone. A shot or a step of its own side is no enemy: it would run at its own mates, throw its frag at
+        /// them, and leave one who is knocked lying while another runs past.
+        [Test]
+        public void ABotHearsTheOtherTeamOnly([Values] bool shot)
+        {
+            Arena a = NewTeam(4);
+            foreach (int slot in new[] { 1, 5 })
+            {
+                var b = (Bot)a.SlotFighter(slot);
+                for (int by = 0; by < 8; by++)
+                {
+                    if (by == slot)
+                        continue;
+                    FighterBase f = a.SlotFighter(by);
+                    b.Place(f.transform.position + new Vector3(3f, 0f, 0f));
+                    b.HasInfo = false;
+                    b.LastSeenTime = -999.0;
+                    Assert.That(shot ? a.TeamOnGunshot(f) : a.TeamOnFootstep(f), Is.True);
+                    bool foe = by / 4 != slot / 4;
+                    Assert.That(b.HasInfo, Is.EqualTo(foe), "slot " + slot + " and one of slot " + by + ", three metres off");
+                    Assert.That(b.LastSeenTime, foe ? Is.GreaterThan(-999.0) : Is.EqualTo(-999.0), "when it saw an enemy last");
+                }
+            }
+        }
+
         // A shot of the bot's gun straight up from its eyes (it meets nobody)
         static bool FireUp(Bot b)
         {

@@ -602,9 +602,9 @@ namespace WolfArena.Game
         void TeamFootstep(FighterBase f) => TeamOnFootstep(f);
 
         /// <summary>
-        /// team_arena.gd on_gunshot(shooter): every bot that runs here but the shooter hears it (loudness 1); the HUD shows
-        /// and marks a shot of the other team only (reveal 2.5 s; the minimap's mark where it fired). False (nothing done)
-        /// outside a team arena: the 1 vs 1's own.
+        /// team_arena.gd on_gunshot(shooter): every bot of the other team that runs here hears it (loudness 1; the Godot game's
+        /// heard their own mates too, and took them for the enemy); the HUD shows and marks a shot of the other team only (reveal
+        /// 2.5 s; the minimap's mark where it fired). False (nothing done) outside a team arena: the 1 vs 1's own.
         /// </summary>
         public bool TeamOnGunshot(FighterBase shooter)
         {
@@ -614,7 +614,7 @@ namespace WolfArena.Game
                 return true;
             for (int i = 0; i < teamFighters.Count; i++)
             {
-                if (teamFighters[i] is Bot b && b != shooter && RunsHere(b))
+                if (teamFighters[i] is Bot b && b != shooter && !b.AllyOf(shooter) && RunsHere(b))
                     b.Hear(shooter.GodotPosition, 1.0);
             }
             if (!Ally(shooter) && Hud != null && shooter is IFighterView v)
@@ -626,8 +626,8 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// team_arena.gd on_footstep(f): every bot that runs here but `f` hears it (loudness 0.35); the HUD shows and marks a
-        /// step of the other team only (reveal 1 s). False outside a team arena.
+        /// team_arena.gd on_footstep(f): every bot of the other team that runs here hears it (loudness 0.35); the HUD shows and
+        /// marks a step of the other team only (reveal 1 s). False outside a team arena.
         /// </summary>
         public bool TeamOnFootstep(FighterBase f)
         {
@@ -637,7 +637,7 @@ namespace WolfArena.Game
                 return true;
             for (int i = 0; i < teamFighters.Count; i++)
             {
-                if (teamFighters[i] is Bot b && b != f && RunsHere(b))
+                if (teamFighters[i] is Bot b && b != f && !b.AllyOf(f) && RunsHere(b))
                     b.Hear(f.GodotPosition, 0.35);
             }
             if (!Ally(f) && Hud != null && f is IFighterView v)
