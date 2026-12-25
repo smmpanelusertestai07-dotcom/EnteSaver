@@ -110,6 +110,9 @@ namespace WolfArena.UI.Tests
                     case Dictionary<string, object> d:
                         foreach (var k in new List<string>(d.Keys))
                             d[k] = Walk(d[k]);
+                        // the page's title: as large as every other page's (his 26)
+                        if (d.TryGetValue("text", out var word) && word as string == "SETTINGS" && d.ContainsKey("theme_override_font_sizes/font_size"))
+                            d["theme_override_font_sizes/font_size"] = (double)UiKit.PAGE_TITLE;
                         return d;
                     case List<object> list:
                         for (int i = 0; i < list.Count; i++)
@@ -1752,7 +1755,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(calls[3].Op, Is.EqualTo("draw_string_outline"), what);
                 Assert.That(calls[4].Op, Is.EqualTo("draw_string"), what);
                 Assert.That(calls[4]["text"], Is.EqualTo(text), what);
-                Assert.That(calls[4]["font_size"], Is.EqualTo(12), what);
+                Assert.That(calls[4]["font_size"], Is.EqualTo(17), what);
                 Assert.That(calls[4]["modulate"], Is.EqualTo(UiKit.BAD), what + ": in the error colour");
                 Assert.That(calls[4]["pos"], Is.EqualTo(new Vector2(0f, 18f + 12f + (9f - 3f) * 0.5f)), what + ": left, under the meter");
                 Assert.That(calls[3]["size"], Is.EqualTo(2), what + ": outlined");
