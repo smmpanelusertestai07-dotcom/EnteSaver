@@ -68,8 +68,11 @@ The start:
   scripts/loading.gd _process_boot, boot_text         Loading.Way.cs, SceneFlow.Coming: the files fill the water to 70 %, and the login or
       the lobby is asked for in the moment they are in; the percent goes on with it, to 95. Godot fills to 99 with the files alone and
       then says PREPARING THE ARENA... for 0.3 s (STATUS_S, LAST_STATUS) before it asks for the page.
-  scripts/loading.gd _finish_boot (ShaderWarmup)      App StartWatch.cs: before the login the warm-up waits for that page's first picture.
-      Before the lobby it runs under the boot screen, as Godot's: the yard and the hall share one look (MapLook.cs, LobbyLook.cs), so
-      over the yard the hall's would be seen, and with the yard's other GPU programs would be made than the match needs. A line in the
-      log says when the files were in, when the page was built and when it was seen (seconds since the app's start).
-  Tests: Tests/UI/LoadingWayTests.cs, LoadingTests.cs, Tests/App/StartWatchTests.cs.
+  scripts/loading.gd _finish_boot (ShaderWarmup)      App StartWatch.cs: the warm-up waits for the next page's first picture and runs
+      behind that page (Godot's: under the boot screen, at once). Its work is spread there (ShaderWarmup.Gentle.cs): a frame for the
+      hall, one for each fighter, then one for each thing with a material of its own, seen from the third of the twelve views; the
+      twelve pictures come last, as Godot's. A match's card does what is left at once. The hall puts its look on when it is built: the
+      lobby's yard takes its own back in the same frame (LobbyStage.TakeTheLook). A line in the log says when the files were in, when
+      the page was built and when it was seen (seconds since the app's start).
+  Tests: Tests/UI/LoadingWayTests.cs, LoadingTests.cs, Tests/App/StartWatchTests.cs, LobbySceneTests.cs,
+      Tests/Game/World/ShaderWarmupTests.Gentle.cs, ShaderWarmupFightersTests.cs.

@@ -1,6 +1,6 @@
-// The start between the boot screen's files and the next page's first picture (StartWatch): before the login the shader warm-up waits
-// for that picture, before the lobby it runs under the boot screen; the log's line with the three times; and how far the scene is
-// that was asked for (SceneFlow.Coming), which the boot screen's percent goes on with (UI LoadingWayTests).
+// The start between the boot screen's files and the next page's first picture (StartWatch): the shader warm-up waits for that picture
+// (what it does to the lobby's yard: LobbySceneTests); the log's line with the three times; and how far the scene is that was asked
+// for (SceneFlow.Coming), which the boot screen's percent goes on with (UI LoadingWayTests).
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -32,7 +32,8 @@ namespace WolfArena.App.Tests
         int warmUps;
         double now;
         Func<double> nowWas;
-        Action startWas;
+        Action<Action> warmWas;
+        Action built;
         Func<bool> gpuWas;
         readonly List<Scene> made = new List<Scene>();
         Scene was;
@@ -51,10 +52,15 @@ namespace WolfArena.App.Tests
             Services.Register(game);
             GameMarks.ResetForTests();
             nowWas = StartWatch.Now;
-            startWas = Loading.StartShaderWarmup;
+            warmWas = StartWatch.WarmUp;
             gpuWas = ShaderWarmup.HasAGpu;
             StartWatch.Now = () => now;
-            Loading.StartShaderWarmup = () => warmUps++;
+            StartWatch.WarmUp = whenBuilt =>
+            {
+                warmUps++;
+                built = whenBuilt;
+            };
+            built = null;
             ShaderWarmup.HasAGpu = () => true;                          // as on a phone
             ShaderWarmup.NothingIsMade();
             warmUps = 0;
@@ -67,7 +73,7 @@ namespace WolfArena.App.Tests
         public IEnumerator NothingLeft()
         {
             StartWatch.Now = nowWas;
-            Loading.StartShaderWarmup = startWas;
+            StartWatch.WarmUp = warmWas;
             ShaderWarmup.HasAGpu = gpuWas;
             ShaderWarmup.NothingIsMade();
             GameMarks.ResetForTests();
@@ -121,19 +127,24 @@ namespace WolfArena.App.Tests
                 yield return null;
             Assert.That((warmUps, Watching), Is.EqualTo((1, false)), "once, and the watch is over");
             Assert.That(Starts().Count, Is.EqualTo(1));
+            Assert.That(built, Is.Null, "the login has no look of its own");
         }
 
         [UnityTest]
-        public IEnumerator BeforeTheLobbyItRunsUnderTheBootScreen()
+        public IEnumerator BeforeTheLobbyItWaitsToo()
         {
             game.Profile["guest_ok"] = true;
             Assert.That(SceneFlow.AfterTheBoot, Is.EqualTo(SceneNames.Lobby), "a player who has passed the login");
             now = 2.0;
             StartWatch.Begin();
-            Assert.That(warmUps, Is.EqualTo(1), "at once: the yard and the hall share one look");
+            yield return null;
+            Assert.That(warmUps, Is.Zero, "nothing holds the lobby up");
             Show(SceneNames.Lobby);
             now = 3.3;
-            for (int i = 0; i < 5; i++)
+            yield return null;
+            yield return null;
+            Assert.That(warmUps, Is.Zero, "not before its first picture");
+            for (int i = 0; i < 4; i++)
                 yield return null;
             Assert.That((warmUps, Watching), Is.EqualTo((1, false)));
             Assert.That(Starts(), Is.EqualTo(new[] { "[LoneWolf] start: files in at 2.0 s, lobby built at 3.3 s, seen at 3.3 s" }));

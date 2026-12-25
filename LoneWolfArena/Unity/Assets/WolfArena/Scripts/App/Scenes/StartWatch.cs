@@ -9,11 +9,10 @@ namespace WolfArena.App
 {
     /// <summary>
     /// The start from the moment the boot screen's files are in (Loading.FinishBoot) to the next page's first picture (not in Godot,
-    /// Tools/ported_from/ui3.txt). The arena's shader warm-up holds a phone up for a second or two, in long frames. Before the login,
-    /// a page that covers everything, it waits for that page's first picture: the page is there that much earlier. Before the lobby it
-    /// runs under the boot screen, as loading.gd has it: the yard and the hall share one look (MapLook), and the hall's programs are made
-    /// with the hall's. And one line in the log says when the files were in, when the page was built and when it was seen first, in
-    /// seconds since the app's start.
+    /// Tools/ported_from/ui3.txt). The arena's shader warm-up takes a phone a second or two, and no page can come meanwhile: so it waits
+    /// for the next page's first picture and runs behind that page, its work spread over the page's frames (ShaderWarmup.CreateGently).
+    /// The lobby's yard has its own look again as soon as the hall is built (LobbyStage.TakeTheLook). And one line in the log says when
+    /// the files were in, when the page was built and when it was seen first, in seconds since the app's start.
     /// </summary>
     public sealed class StartWatch : MonoBehaviour
     {
@@ -23,9 +22,15 @@ namespace WolfArena.App
         /// <summary>Seconds since the app's start (tests put theirs in).</summary>
         public static Func<double> Now = () => Time.realtimeSinceStartupAsDouble;
 
+        /// <summary>The shader warm-up; what it is given is told when the hall's look has come on (tests put theirs in).</summary>
+        public static Action<Action> WarmUp = built =>
+        {
+            if (ShaderWarmup.CanRun)
+                ShaderWarmup.CreateGently(built);
+        };
+
         Scene boot;                 // the boot screen's
         double files, built;
-        bool warmLater;
         int frames;
 
         /// <summary>The files are in: from here on it watches, under the root, until the next page has been seen.</summary>
@@ -36,9 +41,6 @@ namespace WolfArena.App
             var watch = go.AddComponent<StartWatch>();
             watch.boot = SceneManager.GetActiveScene();
             watch.files = Now();
-            watch.warmLater = string.Equals(SceneFlow.AfterTheBoot, SceneNames.Login, StringComparison.Ordinal);
-            if (!watch.warmLater)
-                Loading.StartShaderWarmup?.Invoke();
         }
 
         // (the page's entry builds it in its Start, before the first Update of that frame)
@@ -54,8 +56,11 @@ namespace WolfArena.App
                     GStr.ToLower(page.name), built, Now()));
             if (frames++ < FRAMES)
                 return;
-            if (warmLater && ShaderWarmup.IsMissing())
-                Loading.StartShaderWarmup?.Invoke();
+            if (ShaderWarmup.IsMissing())                   // (a match's card, faster than this, makes them itself)
+            {
+                var lobby = FindAnyObjectByType<LobbyEntry>();
+                WarmUp(lobby != null && lobby.Stage != null ? lobby.Stage.TakeTheLook : (Action)null);
+            }
             Destroy(gameObject);
         }
     }

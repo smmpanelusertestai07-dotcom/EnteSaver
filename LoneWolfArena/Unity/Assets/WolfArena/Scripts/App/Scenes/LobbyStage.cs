@@ -242,6 +242,18 @@ namespace WolfArena.App
                 camera.clearFlags = CameraClearFlags.Skybox;
         }
 
+        /// <summary>The yard's look, its sky and its air again, when something out of sight has put its own on while the yard is on the
+        /// screen (the hall of the start's shader warm-up: StartWatch). Not in Godot, where each viewport has a world of its own.</summary>
+        public void TakeTheLook()
+        {
+            if (!lookOn || Root == null)
+                return;
+            LobbyLook.Apply(LobbyLook.Level, LobbyLook.KeyLight, LobbyLook.Ambient);       // (the last one that comes on draws)
+            LobbyLook.Clear();
+            RenderSettings.skybox = Sky;
+            RenderSettings.fog = false;
+        }
+
         /// <summary>The ambient light, linear: Godot's ambient_light_color made linear, times its energy.</summary>
         public static Color AmbientLinear
         {
