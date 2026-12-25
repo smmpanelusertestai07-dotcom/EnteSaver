@@ -422,7 +422,7 @@ namespace WolfArena.Game
         /// </summary>
         public Vector3 MuzzlePosition()
         {
-            if (weapon != null && (behind != 0f || !Locomotion.ArmsUp()) && aimMuzzleOk)      // (behind: he comes round to his aim)
+            if (weapon != null && (behind != 0f || EmoteShown || !Locomotion.ArmsUp()) && aimMuzzleOk)      // (behind: he comes round to his aim)
                 return aimMuzzle;
             if (weapon != null)
                 return StillMuzzle();
@@ -661,12 +661,17 @@ namespace WolfArena.Game
         /// <summary>on_punch(): a jab, the right and left hand in turn.</summary>
         public void OnPunch()
         {
+            EndEmote();
             Locomotion.OnPunch(Now());
             TellShot(true);
         }
 
         /// <summary>play_reload(seconds): the gun loaded in its own way in the weapon's reload time.</summary>
-        public void PlayReload(float seconds) => Locomotion.PlayReload(seconds, Now());
+        public void PlayReload(float seconds)
+        {
+            EndEmote();
+            Locomotion.PlayReload(seconds, Now());
+        }
 
         /// <summary>A reload is given up with nothing else in the hands (a knock-down): the gun goes on from where it is.</summary>
         public void StopReload() => Locomotion.StopReload();
@@ -715,6 +720,7 @@ namespace WolfArena.Game
         /// </summary>
         public void PlaySwap(string modelName, float seconds)
         {
+            EndEmote();
             if (Locomotion.PlaySwap(modelName, seconds, Now()))
                 EquipWeapon(modelName);
         }
@@ -722,6 +728,7 @@ namespace WolfArena.Game
         /// <summary>play_hit(): a short flinch away from the shot (at most one each FLINCH_GAP s), both hands on the gun.</summary>
         public void PlayHit()
         {
+            EndEmote();
             Vector3 way = ShotAtMe();
             Locomotion.PlayHit(Now(), way.z, way.x);
         }
@@ -729,6 +736,7 @@ namespace WolfArena.Game
         /// <summary>play_throw(): the throw on the right arm; the left hand keeps the gun before the chest.</summary>
         public void PlayThrow()
         {
+            EndEmote();
             KeepLastThrow();
             Locomotion.PlayThrow(Now());
         }
@@ -737,6 +745,7 @@ namespace WolfArena.Game
         public void PlayDeath()
         {
             EndLobby();
+            emote.Cut();
             bool fell = StartFall();
             Locomotion.Die();
             weaponShown = gunFalls;
@@ -752,6 +761,7 @@ namespace WolfArena.Game
         public void Revive()
         {
             EndLobby();
+            emote.Cut();
             EndFall();
             Locomotion.Revive(Now());
             Playback.Stop();
@@ -763,6 +773,7 @@ namespace WolfArena.Game
         public void PlayVictory(string clip = "victory")
         {
             EndLobby();
+            EndEmote();
             weaponShown = false;
             Locomotion.ShowWeapon = false;
             holsterShown = false;

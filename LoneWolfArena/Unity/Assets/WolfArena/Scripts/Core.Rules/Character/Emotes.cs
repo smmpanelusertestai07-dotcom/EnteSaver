@@ -12,6 +12,12 @@ namespace WolfArena.Core.Rules.Character
         public const int Wave = 0, ComeOn = 1, Clap = 2, Laugh = 3, Salute = 4, Dhol = 5, RainDance = 6, Champion = 7;
         public const int Count = 8;
 
+        /// A man begins one at most this often (s), so that everybody sees the same ones: also on the wire.
+        public const double GAP = 1.5;
+
+        /// One asked for a moment too early (his last step is not done yet) is waited for this long (s).
+        public const double WAIT = 0.6;
+
         // (the ids are in saves and on the wire: never changed, never used again for another one)
         static readonly string[] ids = { "wave", "come", "clap", "laugh", "salute", "dhol", "rain", "champion" };
 
