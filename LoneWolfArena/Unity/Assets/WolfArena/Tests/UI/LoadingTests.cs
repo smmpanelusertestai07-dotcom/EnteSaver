@@ -139,14 +139,13 @@ namespace WolfArena.UI.Tests
             var numbers = new Dictionary<string, double>
             {
                 ["TIMEOUT_S"] = Loading.TIMEOUT_S, ["LOADING_S"] = Loading.LOADING_S, ["VISIBLE_MIN"] = Loading.VISIBLE_MIN,
-                ["STATUS_S"] = Loading.STATUS_S, ["MATCH_MIN_S"] = Loading.MATCH_MIN_S, ["MATCH_MAX_S"] = Loading.MATCH_MAX_S,
+                ["MATCH_MIN_S"] = Loading.MATCH_MIN_S, ["MATCH_MAX_S"] = Loading.MATCH_MAX_S,
                 ["SHOWN_MAX"] = Loading.SHOWN_MAX, ["BOOT_RATE"] = Loading.BOOT_RATE,
                 ["BOOT_DONE"] = Loading.BOOT_DONE, ["LOGO_W"] = Loading.LOGO_W, ["LOGO_MAX_H"] = Loading.LOGO_MAX_H,
                 ["LOGO_RIGHT"] = Loading.LOGO_RIGHT, ["LOGO_TOP"] = Loading.LOGO_TOP,
             };
             foreach (var pair in numbers)
                 Assert.That(pair.Value, Is.EqualTo(Golden.Num(c[pair.Key])), pair.Key);
-            Assert.That(Loading.LAST_STATUS, Is.EqualTo((string)c["LAST_STATUS"]), "LAST_STATUS");
             // PROPS as on main (loading.gd 65f9cbc): the golden pin's five guns load as every gun's model (BootLoads.Files)
             var props = Strings(c["PROPS"]);
             var guns = new[] { "weapon_ar", "weapon_smg", "weapon_sg", "weapon_pistol", "weapon_sniper" };
@@ -164,7 +163,9 @@ namespace WolfArena.UI.Tests
                 Assert.That(Loading.TOPICS[pair.Key].sub, Is.EqualTo((string)t[1]), "TOPICS " + pair.Key + " line");
             }
             Assert.That(Loading.TOPIC_KEYS, Is.EqualTo(Strings(L()["topics_order"])), "TOPICS' order (a random pick's)");
-            var known = new HashSet<string>(numbers.Keys, StringComparer.Ordinal) { "LAST_STATUS", "PROPS", "TIPS", "TOPICS" };
+            var known = new HashSet<string>(numbers.Keys, StringComparer.Ordinal) { "PROPS", "TIPS", "TOPICS" };
+            // (loading.gd's last sentence and how long it stands: ours goes on in the moment the files are in, LoadingWayTests)
+            known.UnionWith(new[] { "LAST_STATUS", "STATUS_S" });
             // (the place and size of loading.gd's line: ours is water, TheProgressIsWaterThatRises)
             known.UnionWith(new[] { "BAR_X", "BAR_W", "BAR_Y", "MATCH_BAR_Y", "MATCH_BAR_W", "TRACK", "FILL" });
             foreach (var key in c.Keys)
@@ -257,8 +258,12 @@ namespace WolfArena.UI.Tests
             foreach (var o in Golden.List(L()["boot_text"]))
             {
                 var a = Golden.List(o);
-                Assert.That(Loading.BootText(Golden.Num(a[0]), Golden.Num(a[1]), (bool)a[2]), Is.EqualTo((string)a[3]),
-                    "boot_text" + Args(a, 3));
+                bool complete = (bool)a[2];                 // (then loading.gd says a sentence; ours keeps its percent)
+                string line = Loading.BootText(Golden.Num(a[0]), Golden.Num(a[1]));
+                if (complete)
+                    Assert.That(line, Is.EqualTo("LOADING...").Or.EqualTo(Loading.PctText(Golden.Num(a[1]))), "boot_text" + Args(a, 3));
+                else
+                    Assert.That(line, Is.EqualTo((string)a[3]), "boot_text" + Args(a, 3));
             }
         }
 
@@ -291,8 +296,9 @@ namespace WolfArena.UI.Tests
         /// _process_boot as make_ui.gd's _sim_boot runs it: frame k at launch time t (k dt, the mark over the first
         /// mark_len seconds: IntroSting.playing is not (t >= mark_len)), the loads at the golden's goal for that
         /// frame, the real-time clock at t (the timeout counts launch time). Each frame's shown progress is the
-        /// golden's to the last bit; the line's text changes on the golden's frames; the load counts as done (or
-        /// times out) and the screen goes on (ISceneFlow.GotoLogin, once) on its frames; the marks are game.gd's.
+        /// golden's to the last bit, and the line's percent is that much of the files' part of the way (ours:
+        /// Loading.FILES_SHARE); the load counts as done (or times out) on the golden's frame, and in that same frame the screen
+        /// goes on (ISceneFlow.GotoLogin, once), where loading.gd shows its last sentence for STATUS_S first; the marks are game.gd's.
         /// </summary>
         [TestCase(0)]
         [TestCase(1)]
@@ -308,13 +314,6 @@ namespace WolfArena.UI.Tests
             var shown = Golden.List(tl["shown"]);
             var ev = Golden.Obj(tl["events"]);
             bool timedOut = (bool)ev["timed_out"];
-            var expectedTexts = new List<string>();
-            foreach (var o in Golden.List(tl["texts"]))
-            {
-                var a = Golden.List(o);
-                expectedTexts.Add(Golden.I(a[0]).ToString(CultureInfo.InvariantCulture) + " " + (string)a[1]);
-            }
-
             var loads = new FakeBootLoads { Pending = timedOut ? 5 : 0 };
             double t = 0.0;
             clock.Ms = 0;
@@ -324,22 +323,23 @@ namespace WolfArena.UI.Tests
             Assert.That(loads.Starts, Is.EqualTo(1), "the loads start with the screen");
             Assert.That(Marks(), Is.EqualTo(new[] { "[LoneWolf] boot screen" }));
 
-            var texts = new List<string>();
-            string last = "";
             int doneFrame = -1, leaveFrame = -1;
-            double doneT = 0.0;
+            double doneT = 0.0, seen = 0.0, stand = 0.0;
             for (int k = 1; k <= goals.Count; k++)
             {
                 t += dt;
                 clock.Ms = (long)Math.Ceiling(t * 1000.0);
                 loads.Goal = Golden.Num(goals[k - 1]);
+                if (t >= markLen)
+                    seen += dt;
                 view.Process(dt);
                 Assert.That(view.Progress, Is.EqualTo(Golden.Num(shown[k - 1])), name + ": the shown progress at frame " + k);
-                if (!string.Equals(view.Text.text, last, StringComparison.Ordinal))
-                {
-                    last = view.Text.text;
-                    texts.Add(k.ToString(CultureInfo.InvariantCulture) + " " + last);
-                }
+                Assert.That(view.Stand, Is.GreaterThanOrEqualTo(stand), name + ": never back, frame " + k);
+                stand = view.Stand;
+                if (leaveFrame < 0)
+                    Assert.That(stand, Is.EqualTo(Loading.FILES_SHARE * Golden.Num(shown[k - 1])), name + ": the files' part of the way, frame " + k);
+                Assert.That(view.Text.text, Is.EqualTo(seen < Loading.LOADING_S || stand < 0.01 ? "LOADING..." : Loading.PctText(stand)),
+                    name + ": the line's text at frame " + k);
                 if (view.Done && doneFrame < 0)
                 {
                     doneFrame = k;
@@ -355,10 +355,11 @@ namespace WolfArena.UI.Tests
                     Assert.That(view.Leaving, Is.False, name + ": not leaving yet at frame " + k);
                 }
             }
-            Assert.That(texts, Is.EqualTo(expectedTexts), name + ": the line's texts, by frame");
             Assert.That(doneFrame, Is.EqualTo(Golden.I(ev["done_frame"])), name + ": the frame the load counts as done");
-            Assert.That(leaveFrame, Is.EqualTo(Golden.I(ev["leave_frame"])), name + ": the frame the screen goes on");
-            Assert.That(t, Is.EqualTo(Golden.Num(ev["leave_t"])), name + ": the launch time it goes on at");
+            Assert.That(leaveFrame, Is.EqualTo(doneFrame), name + ": the screen goes on in that very frame");
+            Assert.That(t - doneT, Is.GreaterThanOrEqualTo(Golden.Num(Golden.Obj(L()["constants"])["STATUS_S"]) - 1e-9),
+                name + ": by loading.gd's last sentence earlier than there");
+            Assert.That(t, Is.EqualTo(Golden.Num(ev["leave_t"])), name + ": the launch time loading.gd's goes on at");
             Assert.That(loads.Polls, Is.EqualTo(doneFrame), name + ": polled each frame until done, then no more");
             Assert.That(loads.Finishes, Is.EqualTo(1), name + ": _finish_boot once");
 
@@ -383,16 +384,17 @@ namespace WolfArena.UI.Tests
                 view.Process(dt);
             }
             Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_login" }), name + ": game.gd goto_login, once");
-            Assert.That(view.Progress, Is.EqualTo(progress), name + ": the bar stays");
-            Assert.That(view.Text.text, Is.EqualTo(Loading.LAST_STATUS), name);
+            Assert.That(view.Progress, Is.EqualTo(progress), name + ": the files' progress stays");
+            Assert.That(view.Stand, Is.EqualTo(Loading.FILES_SHARE).Within(0.001), name + ": the files' part of the way, all of it");
+            Assert.That(view.Text.text, Is.EqualTo(Loading.PctText(view.Stand)), name);
             Assert.That(loads.Polls, Is.EqualTo(doneFrame), name);
         }
 
         /// <summary>
         /// tests/run_tests.gd _test_start_screens, its boot half, through the screen itself (the studio mark over
         /// the launch's first IntroSting.LENGTH seconds): a load that reports a little less now and then (the
-        /// files in at 2.0 s) reads LOADING..., then a percent that never runs back and never 100, then the last
-        /// status; a warm start (the files already in) and a cold one (2.6 s) leave the screen no later than
+        /// files in at 2.0 s) reads LOADING..., then a percent that never runs back and never 100, and nothing
+        /// after it; a warm start (the files already in) and a cold one (2.6 s) leave the screen no later than
         /// 1.11.0's boot did (its 2.4 s sting and floor, rate 6 to 0.985, a 0.4 s fade out), and not before the
         /// mark and VISIBLE_MIN.
         /// </summary>
@@ -432,8 +434,8 @@ namespace WolfArena.UI.Tests
             Assert.That(texts[0], Is.EqualTo("LOADING..."));
             Assert.That(texts[1], Does.EndWith("%"));
             Assert.That(back, Is.False, "the percent never runs back");
-            Assert.That(last, Is.LessThanOrEqualTo(99), "never 100");
-            Assert.That(view.Text.text, Is.EqualTo(Loading.LAST_STATUS), "then the last status");
+            Assert.That(last, Is.LessThanOrEqualTo(70), "never 100: the files' part of the way");
+            Assert.That(view.Text.text, Does.EndWith("%"), "and no sentence after it");
 
             double warm = LeaveSeconds(_ => 1.0, markLen);
             Assert.That(warm, Is.LessThanOrEqualTo(OldBootSeconds(_ => 1.0)), "a warm start leaves no later than 1.11.0's");
@@ -497,12 +499,9 @@ namespace WolfArena.UI.Tests
             {
                 "[LoneWolf] boot screen", "[LoneWolf] boot timeout", "[LoneWolf] boot timeout: 7 files still loading",
             }));
-            Assert.That(view.Text.text, Is.EqualTo(Loading.LAST_STATUS));
+            Assert.That(view.Text.text, Is.EqualTo("LOADING..."));
             Assert.That(view.Progress, Is.LessThan(0.01), "the bar as it was: the time floor held it");
-            view.Process(0.25);
-            Assert.That(flow.Calls, Is.Empty, "the last status sentence stays STATUS_S of the screen's own time");
-            view.Process(0.25);
-            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_login" }));
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_login" }), "and it goes on at once");
         }
 
         [Test]
@@ -519,7 +518,8 @@ namespace WolfArena.UI.Tests
                 view.Process(1.0 / 60.0);
             }
             Assert.That(view.Done, Is.True);
-            Assert.That(view.Text.text, Is.EqualTo(Loading.LAST_STATUS));
+            Assert.That(view.Text.text, Is.EqualTo(Loading.PctText(view.Stand)));
+            Assert.That(view.Stand, Is.EqualTo(Loading.FILES_SHARE * view.Progress), "the files' part of the way");
             Assert.That(flow.Calls, Is.Empty, "no way on while a test holds the screen");
             Assert.That(view.Leaving, Is.False);
             Loading.HoldForTest = false;

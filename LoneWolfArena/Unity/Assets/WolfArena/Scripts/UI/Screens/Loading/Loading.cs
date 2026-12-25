@@ -20,12 +20,12 @@ namespace WolfArena.UI
     /// the width), as on our match card; here large in the middle of the picture's sky, and on the login page too (MakeBigLogo). Also
     /// our own (Tools/ported_from/look.txt, THE LOGO, THE LOADING PAGE): the progress as water that rises at the
     /// picture's foot (DrawWater) with one line at the lower left over it (boot_text): LOADING... while the water still
-    /// stands low, then the percent, then the last status sentence once the files are in. "No tips and no version here
+    /// stands low, then the percent, with the files and on with the next page (Loading.Way.cs). "No tips and no version here
     /// (the version is on the login screen, the tips on
     /// the match card). Meanwhile the heavy resources (character + animation GLBs, the props the arena and the
     /// fighters use, every sound) load on worker threads [...] Then a cut to Game.goto_login() (the guest login, or
     /// the lobby). It never hangs: after TIMEOUT_S it moves on anyway [...] The screen's own times (LOADING_S,
-    /// VISIBLE_MIN, STATUS_S) count from when the mark is gone [...] The percent never runs backwards
+    /// VISIBLE_MIN) count from when the mark is gone [...] The percent never runs backwards
     /// (step_progress) and never reads 100 % (pct_text: the screen is cut away when the load is complete)."
     /// The loads are IBootLoads (BootLoads: Resources.LoadAsync, kept by the LoadingCache); the way on is
     /// ISceneFlow.GotoLogin (App's SceneFlow: game.gd goto_login); the studio mark is IntroSting (intro_sting.gd),
@@ -50,8 +50,6 @@ namespace WolfArena.UI
         public const double TIMEOUT_S = 12.0;
         public const double LOADING_S = 0.3;           // boot: LOADING... with the bar empty, once the mark is gone
         public const double VISIBLE_MIN = 1.0;         // boot: the bar's time floor (the screen is seen at least this long)
-        public const double STATUS_S = 0.3;            // boot: the last status sentence before the cut
-        public const string LAST_STATUS = "PREPARING THE ARENA...";
         public const double MATCH_MIN_S = 1.2;
         public const double MATCH_MAX_S = 6.0;
 
@@ -146,7 +144,6 @@ namespace WolfArena.UI
         double target;
         double t;
         double visT;                  // boot: seconds shown (the mark gone)
-        double doneAt;                // boot: visT when the load was complete
         bool leaving;
         long startMs;
         double drawnFrac = -1.0;
@@ -607,7 +604,7 @@ namespace WolfArena.UI
             UiKit.Anchor(bar, 0f, (float)(1.0 - WATER_H), 1f, 1f, 0f, 0f, 0f, -WATER_BED);
             bar.Draw += ci =>
             {
-                drawnFrac = Math.Min(Progress, SHOWN_MAX);
+                drawnFrac = Math.Min(Stand, SHOWN_MAX);
                 DrawWater(ci, ci.Size, drawnFrac);
             };
             Add(bar);
@@ -695,11 +692,9 @@ namespace WolfArena.UI
         }
 
         /// <summary>boot_text: the boot screen's one line over the water: LOADING... while the water still stands low (the
-        /// first LOADING_S shown), then the percent, then the last status sentence once the files are in.</summary>
-        public static string BootText(double visT, double shown, bool complete)
+        /// first LOADING_S shown), then the percent. (Godot's says a last sentence once the files are in: Loading.Way.cs.)</summary>
+        public static string BootText(double visT, double shown)
         {
-            if (complete)
-                return LAST_STATUS;
             if (visT < LOADING_S || shown < 0.01)
                 return "LOADING...";
             return PctText(shown);
@@ -838,7 +833,7 @@ namespace WolfArena.UI
                 ProcessCover(delta);
             else
                 ProcessMatch(delta);
-            if (Math.Min(Progress, SHOWN_MAX) != drawnFrac)
+            if (Math.Min(Stand, SHOWN_MAX) != drawnFrac)
                 bar.QueueRedraw();
             sting?.Process(delta);
         }
@@ -869,8 +864,8 @@ namespace WolfArena.UI
 
         /// <summary>_process_boot: the boot screen's own time runs from when the mark is gone: LOADING... with the
         /// bar empty for LOADING_S, then the real progress with a time floor (seen at least VISIBLE_MIN), the percent
-        /// over the bar; once the files are in, the last status sentence for STATUS_S, then a cut to the login (or
-        /// the lobby). The loads themselves run from the start, under the mark too. TIMEOUT_S counts real time
+        /// over the bar; once the files are in, the login (or the lobby) is on its way at once, and the percent goes on with it
+        /// (GoOn). The loads themselves run from the start, under the mark too. TIMEOUT_S counts real time
         /// (Time.get_ticks_msec: UiTime), so it never hangs. (The port's carry-over error, while it is open, holds
         /// the cut: the player reads it and closes it first.)</summary>
         void ProcessBoot(double delta)
@@ -885,23 +880,22 @@ namespace WolfArena.UI
                 if (BootComplete(Progress, target, visT))
                 {
                     Done = true;
-                    doneAt = visT;
                     FinishBoot();
                     ShowCarryOverNotice();      // a line that came during the boot
                 }
                 else if ((UiTime.TicksMs - startMs) / 1000.0 > TIMEOUT_S)   // real time: never hangs
                 {
                     Done = true;
-                    doneAt = visT;
                     Mark("boot timeout");
                     FinishBoot();
                     ShowCarryOverNotice();
                 }
             }
-            string line = BootText(visT, Progress, Done);
+            GoOn(delta);
+            string line = BootText(visT, way);
             if (!string.Equals(text.text, line, StringComparison.Ordinal))
                 text.text = line;
-            if (Done && !leaving && !HoldForTest && !markOn && notice == null && visT - doneAt >= STATUS_S)
+            if (Done && !leaving && !HoldForTest && !markOn && notice == null)
             {
                 leaving = true;
                 // A cut: the next screen's first frame is drawn on the project's near-black clear colour.
@@ -917,7 +911,7 @@ namespace WolfArena.UI
         /// cache holds each sound's clip without its data (the import preloads none), nothing of it read or unpacked yet.
         /// Audio.Stream does that when a sound is first asked for, a menu's at its first play, a match's under its LOADING
         /// card (Audio.ReadyForMatch); one that the import keeps packed is unpacked as it plays.
-        /// Then the arena's shader warm-up under the root (StartShaderWarmup, sp-fixnow), but not for a test that holds the
+        /// Then the arena's shader warm-up under the root (StartShaderWarmup, sp-fixnow, or as WarmUp has it), but not for a test that holds the
         /// screen or an automated run (Game.autotest: IntroSting.AutomatedRun). Not here yet:
         /// CharacterModel.extra_animations (character_model.gd waits for the hero lane, PLAN 0.2).</summary>
         void FinishBoot()
@@ -931,7 +925,7 @@ namespace WolfArena.UI
             // "The arena's shaders compile now, under the boot screen, not in a match's first frames (an online match
             // waits for a loading phone only so long). Under the root: it outlives the boot."
             if (!HoldForTest && !IntroSting.AutomatedRun)
-                StartShaderWarmup?.Invoke();
+                (WarmUp ?? StartShaderWarmup)?.Invoke();
         }
 
         /// <summary>game.gd mark(): "[LoneWolf] <what>" once per run (the emulator test reads these from the log):
