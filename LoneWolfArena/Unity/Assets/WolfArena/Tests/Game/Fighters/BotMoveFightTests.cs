@@ -321,11 +321,22 @@ namespace WolfArena.Game.Tests
             b.ResetForRound(map.SpawnB, map.SpawnBYaw);
             b = BotThatLostThePlayer(12f);
             b.SeedRng(SeedWhoseFirstDraw(true, chance));
+            b.AimYaw = Math.PI * 0.5 - 1.2;              // (69 degrees off)
             b.Think(Dt);
-            Assert.That(b.Throwing, Is.True, "the level's chance says yes: the throw's wind-up");
+            Assert.That(b.TurnsToThrow, Is.True, "the level's chance says yes");
+            Assert.That(b.Throwing, Is.False, "but it has to turn there first");
+            double yaw = b.AimYaw, rate = BotRules.DIFF[1].Turn * Math.PI / 180.0 * Dt;
+            int turned = 0;
+            for (; !b.Throwing && turned < 60; turned++)
+            {
+                b.Think(Dt);
+                Assert.That(Math.Abs(b.AimYaw - yaw), Is.LessThanOrEqualTo(rate * 1.001), "no faster than it turns in a fight");
+                yaw = b.AimYaw;
+            }
+            Assert.That(b.Throwing, Is.True, "it faces there: the throw's wind-up");
+            Assert.That(turned * Dt, Is.InRange(0.25, BotHunt.THROW_TURN_S));
             Assert.That(b.Grenades, Is.EqualTo(FighterRules.START_GRENADES - 1), "its frag spent");
-            Assert.That(BotSteer.Facing(b.AimYaw).Dot(new GVec3(-1f, 0f, 0f)), Is.GreaterThan(0.99f),
-                "the aim snapped round to where it saw the player");
+            Assert.That(BotSteer.Facing(b.AimYaw).Dot(new GVec3(-1f, 0f, 0f)), Is.GreaterThan(0.99f), "where it saw the player");
             b.Think(Dt);
             Assert.That(b.Motion.MoveDir.Length(), Is.EqualTo(0f), "its next thought: it stands for the wind-up");
             Assert.That(b.Motion.Sprinting, Is.False);
@@ -341,6 +352,25 @@ namespace WolfArena.Game.Tests
             toPlayer.y = 0f;
             v.y = 0f;
             Assert.That(Vector3.Dot(v.normalized, toPlayer.normalized), Is.GreaterThan(0.95f), "thrown toward where it saw the player");
+        }
+
+        /// The player comes in sight as it turns to throw, or it would have to turn too far: it keeps its frag.
+        [Test]
+        public void ItKeepsItsFragWhenItCannotThrowItInTime([Values] bool seen)
+        {
+            Bot b = BotThatLostThePlayer(12f);           // (its back to where it saw him: half a turn takes a NORMAL bot 0.97 s)
+            b.SeedRng(SeedWhoseFirstDraw(true, BotRules.DIFF[1].Grenade));
+            b.Think(Dt);
+            Assert.That(b.TurnsToThrow, Is.True);
+            b.PerceiveTimer = 100.0;
+            if (seen)
+                b.SeeTarget = true;
+            int ticks = 0;
+            for (; b.TurnsToThrow && ticks < 120; ticks++)
+                b.Think(Dt);
+            Assert.That(b.Throwing, Is.False);
+            Assert.That(b.Grenades, Is.EqualTo(FighterRules.START_GRENADES));
+            Assert.That(ticks * Dt, seen ? Is.LessThan(0.05) : Is.EqualTo(BotHunt.THROW_TURN_S).Within(0.05));
         }
 
         // --- _check_stuck -----------------------------------------------------------------------------------------

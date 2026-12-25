@@ -168,7 +168,8 @@ namespace WolfArena.Game
 
         /// <summary>
         /// _maybe_grenade(): with a grenade, out of sight of a target last seen 0.8 to 5 s ago 7 to 22 m away, every 2.5 s
-        /// at most: the level's chance of a frag thrown where it was seen (the aim snapped up toward it first).
+        /// at most: the level's chance of a frag thrown where it was seen, once it has turned there (TurnToThrow; the Godot game
+        /// snaps the aim round in one tick).
         /// </summary>
         partial void MaybeGrenade()
         {
@@ -181,8 +182,8 @@ namespace WolfArena.Game
             double d = motion.Position.DistanceTo(LastSeenPos);
             if (d < 7.0 || d > 22.0 || rng.Randf() >= P.Grenade)
                 return;
-            FacePoint(LastSeenPos + GVec3.UP * 1.0f, 1.0, 100.0);
-            ThrowGrenade(W(LastSeenPos));
+            throwAt = LastSeenPos;
+            throwLeft = BotHunt.THROW_TURN_S;
         }
 
         // reset_for_round: burst_left = 0, burst_pause = 0.0 (aim_err, the timers and the strafe's carry on, as Godot's)
