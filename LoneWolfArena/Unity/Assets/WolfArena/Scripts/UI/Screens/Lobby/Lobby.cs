@@ -568,13 +568,18 @@ namespace WolfArena.UI
         public static void DrawModeArt(ICanvas2D ci, string m, Rect dest, string type = "solo")
         {
             var art = ArtOf(m, type);
-            var tex = UiKit.Texture(art.path);
-            if (tex == null)
-            {
+            if (!DrawArt(ci, art.path, art.part, dest, Color.white))
                 ci.DrawRect(dest, new Color(0.12f, 0.11f, 0.1f));
-                return;
-            }
-            var src = art.part;
+        }
+
+        /// <summary>A picture's `part` over `dest`, cut to its shape (ART_UP) and multiplied with `tint`; false: there is no such
+        /// picture.</summary>
+        public static bool DrawArt(ICanvas2D ci, string path, Rect part, Rect dest, Color tint)
+        {
+            var tex = UiKit.Texture(path);
+            if (tex == null)
+                return false;
+            var src = part;
             float want = dest.width / Mathf.Max(dest.height, 1f);
             if (src.width / src.height > want)
             {
@@ -586,7 +591,8 @@ namespace WolfArena.UI
                 float h = src.width / want;
                 src = new Rect(src.x, src.y + (src.height - h) * ART_UP, src.width, h);
             }
-            ci.DrawTextureRectRegion(tex, dest, src, Color.white);
+            ci.DrawTextureRectRegion(tex, dest, src, tint);
+            return true;
         }
 
         /// <summary>The picture of a mode for a team type ("solo", "duel", "duo", "squad").</summary>
@@ -728,28 +734,7 @@ namespace WolfArena.UI
         /// </summary>
         public void StartPractice()
         {
-            if (InRoom())
-            {
-                OpenRoomPage();             // (a match here would close the room for everyone in it)
-                return;
-            }
-            if (SearchKind().Length != 0)
-            {
-                Dialogs.Notice(LobbyRules.PRACTICE_TITLE, LobbyRules.CANCEL_SEARCH_FIRST);
-                return;
-            }
-            if ((LobbyHooks.Online != null && LobbyHooks.Online.DuelWaiting())
-                || (Services.TryGet(out Cloud cloud) && cloud.WaitingForId().Length != 0))
-            {
-                Dialogs.Notice(LobbyRules.PRACTICE_TITLE, LobbyRules.WAIT_DUEL_FIRST);   // (a challenge out: its match may start any moment)
-                return;
-            }
-            if (IsMember())
-            {
-                Dialogs.Notice(LobbyRules.PRACTICE_TITLE, LobbyRules.PRACTICE_MEMBER_TEXT);
-                return;
-            }
-            if (StartButton.Disabled)
+            if (!MayGo(LobbyRules.PRACTICE_TITLE, LobbyRules.PRACTICE_MEMBER_TEXT))
                 return;
             Dialogs.CloseModal();
             var game = Game;
@@ -758,6 +743,49 @@ namespace WolfArena.UI
             game.Practice = true;
             game.TeamMatch = new GDict();
             LoadMatch();
+        }
+
+        /// <summary>The mode page's MONSOON BAY: the walk through the big map at once, under the same conditions as TRAINING.</summary>
+        public void StartBay()
+        {
+            if (!MayGo(LobbyRules.BAY_WAY.text, LobbyRules.BAY_MEMBER_TEXT))
+                return;
+            string why = Server?.LocalMatchWhy() ?? "";
+            if (why.Length != 0)
+            {
+                Dialogs.Notice(ServerApi.PAID_MATCH_TITLE, why);
+                return;
+            }
+            Dialogs.CloseModal();
+            WolfArena.Game.Bay.BayStart.Go();
+        }
+
+        // Whether the target dummy or the walk may start now: no room, no search, no duel's answer awaited, no group's member; a
+        // notice under `title` says why not.
+        bool MayGo(string title, string memberText)
+        {
+            if (InRoom())
+            {
+                OpenRoomPage();             // (a match here would close the room for everyone in it)
+                return false;
+            }
+            if (SearchKind().Length != 0)
+            {
+                Dialogs.Notice(title, LobbyRules.CANCEL_SEARCH_FIRST);
+                return false;
+            }
+            if ((LobbyHooks.Online != null && LobbyHooks.Online.DuelWaiting())
+                || (Services.TryGet(out Cloud cloud) && cloud.WaitingForId().Length != 0))
+            {
+                Dialogs.Notice(title, LobbyRules.WAIT_DUEL_FIRST);   // (a challenge out: its match may start any moment)
+                return false;
+            }
+            if (IsMember())
+            {
+                Dialogs.Notice(title, memberText);
+                return false;
+            }
+            return !StartButton.Disabled;
         }
 
         /// <summary>load_match: "The match on this phone loads now (Game.team_match set by the caller: {} for the 1 vs
@@ -828,9 +856,10 @@ namespace WolfArena.UI
                 if (why.Length == 0 && !TeamArenaIn(m, size, groupN, duel))
                     why = LobbyHooks.STUB_TEXT;
             }
-            play.Show(why);
+            bool invite = LobbyRules.IsInvite(why);         // (a DUEL without a friend: the bright button is the way to one)
+            play.Show(invite ? "" : why);
             if (!StartButton.Disabled)
-                play.Caption = room ? "IN ROOM" : LobbyRules.PLAY;
+                play.Caption = room ? "IN ROOM" : invite ? LobbyRules.INVITE : LobbyRules.PLAY;
             Dialogs.FollowModePage(member || room, matching, why);
             float dim = room ? LobbyRules.MODE_CARD_DIM : 1f;
             if (modeCardOpacity != dim)

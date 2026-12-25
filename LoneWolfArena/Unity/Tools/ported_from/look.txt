@@ -100,7 +100,13 @@ NEW IN UNITY, no Godot source (the game's own look): THE LOBBY'S FOOT AND THE MO
   The mode page (ModePage.cs, in place of a page of cards): the modes as big words in a list at its left (27 %), the
   chosen one under a teal bar; at its right one large picture of the arena with its name, who plays and how many rounds
   win; under it the team's size (a duel, two or four a side), the bot's level where there is a bot, and PLAY. A tap on a
-  mode picks it and the page stays; X and back return to the lobby. Between the team and PLAY is the place where FREE
+  mode picks it and the page stays; X and back return to the lobby. Each mode's row shows the mode's own picture on its right
+  45 % (ModePage.RowArtOf: small copies, Resources/Art/UI/mode_lonewolf.jpg and Resources/Art/Look/practice_small.jpg, 512 x
+  256), strong in the chosen row, at 55 % in another; its word is always cream. Every other way to play is a row under them,
+  the walk through MONSOON BAY first (LobbyRules.BAY_WAY, "IN WORK" at its end; it was a tile on the picture): no tile lies on
+  the picture. A team's tile says under its word who plays: 1 VS 1, 2 VS 2, 4 VS 4, WITH A FRIEND. A DUEL without a friend turns
+  PLAY into INVITE A FRIEND, bright, here and in the lobby: it opens the page to invite one (it was a dim PLAY with the reason
+  under it). Between the team and PLAY is the place where FREE
   and PAID will stand side by side: it is built and not shown (LobbyRules.ENTRY_SHOWN). What a group, a running search
   or a missing connection allows is as it was, and the page says why PLAY cannot be pressed.
   Tests: Tests/UI/LobbyTests.cs (TheLobbyEndsInOneJoinedBarTheModeAtItsLeftAndPlayAtItsRight and the seven of the mode

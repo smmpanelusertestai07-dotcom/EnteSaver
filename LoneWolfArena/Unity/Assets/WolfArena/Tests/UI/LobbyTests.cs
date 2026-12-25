@@ -552,13 +552,13 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void ADuelWithNoFriendDimsStartAndOpensTheFriends()
+        public void ADuelWithNoFriendTurnsPlayIntoInviteAFriend()
         {
             game.Mode = "lonewolf";
             game.SetTeamType("duel");
             var view = Make();
-            Assert.That(UiLayout.IsVisible(view.StartReason), Is.True, "START dimmed");
-            Assert.That(view.StartReason.text, Is.EqualTo("INVITE A FRIEND TO DUEL"));
+            Assert.That(Caption(view.StartButton), Is.EqualTo("INVITE A FRIEND"));
+            Assert.That(UiLayout.IsVisible(view.StartReason), Is.False, "bright: it does what it says");
             var got = new List<string>();
             LobbyHooks.OpenFriends = (lobby, kind) => got.Add(kind);
             view.StartButton.EmitPressed();
@@ -761,9 +761,13 @@ namespace WolfArena.UI.Tests
             Assert.That(page.Q("Help_training"), Is.Not.Null, "the picture help of the mode it shows");
             var ways = page.Q("ModeWays");
             // not as Godot (OWNER CHANGE 15 Dec): no PLAY WITHOUT INTERNET while LobbyRules.LAN_SHOWN is off
-            Assert.That(Names(ways), Is.EqualTo(new[] { "ModeWay_rooms", "ModeWay_training", "ModeWay_help" }));
-            Assert.That(new[] { ((UiButton)ways[0]).text, ((UiButton)ways[1]).text, ((UiButton)ways[2]).text },
-                Is.EqualTo(new[] { "CUSTOM ROOM", "TRAINING", "HOW TO PLAY" }));
+            Assert.That(Names(ways), Is.EqualTo(new[] { "ModeWay_bay", "ModeWay_rooms", "ModeWay_training", "ModeWay_help" }), "one list for every way to play");
+            Assert.That(new[] { ((UiButton)ways[0]).text, ((UiButton)ways[1]).text, ((UiButton)ways[2]).text, ((UiButton)ways[3]).text },
+                Is.EqualTo(new[] { "MONSOON BAY", "CUSTOM ROOM", "TRAINING", "HOW TO PLAY" }));
+            Assert.That(ways[0].Q<Label>("WayNote").text, Is.EqualTo("IN WORK"), "no match there yet: a walk");
+            Assert.That(page.Q("ModePicture").Query<UiButton>().ToList().ConvertAll(b => b.name), Is.EqualTo(new[] { "Help_training" }), "no tile lies on the picture");
+            foreach (VisualElement row in rows.Children())
+                Assert.That(row.Q<Label>("ModeTitle").style.color.value, Is.EqualTo(UiKit.TEXT), row.name + ": its word is bright, chosen or not");
             Assert.That(page.Q<UiButton>("ModeWay_local"), Is.Null);
             var rooms = page.Q<UiPanel>("RoomsOpen");
             Assert.That(rooms, Is.Not.Null, "set_rooms_count(page, 0): the tag made");
@@ -849,9 +853,9 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.IsVisible(view.Dialogs.Modes.PlayReason), Is.False, "SOLO plays");
             Button(view.Dialogs.Modal, "SizeTile_duel").EmitPressed();
             Assert.That(game.TeamType(), Is.EqualTo("duel"));
-            Assert.That(view.Dialogs.Modes.PlayReason.text, Is.EqualTo("INVITE A FRIEND TO DUEL"));
-            Assert.That(UiLayout.IsVisible(view.Dialogs.Modes.PlayReason), Is.True);
-            Assert.That(view.StartReason.text, Is.EqualTo("INVITE A FRIEND TO DUEL"), "the lobby's PLAY too");
+            Assert.That(Caption(view.Dialogs.Modes.Play), Is.EqualTo("INVITE A FRIEND"), "a DUEL needs a friend: PLAY says so and is the way to one");
+            Assert.That(UiLayout.IsVisible(view.Dialogs.Modes.PlayReason), Is.False, "bright, no reason over it");
+            Assert.That(Caption(view.StartButton), Is.EqualTo("INVITE A FRIEND"), "the lobby's PLAY too");
             view.Dialogs.Modes.Play.EmitPressed();
             Assert.That(got, Is.EqualTo(new[] { "social" }), "the way on: the friends to invite");
             // a group of three: too big for a DUEL and for SOLO
@@ -871,6 +875,91 @@ namespace WolfArena.UI.Tests
             view.Dialogs.Modes.Play.EmitPressed();
             Assert.That(OpenTitle(view), Is.EqualTo("LONE WOLF SOLO"));
             Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(ServerApi.CLOSED_TEXT));
+        }
+
+        /// MONSOON BAY is a row of the list, not a tile on the picture: a tap starts the walk, under TRAINING's conditions.
+        [Test]
+        public void TheBigMapStartsFromItsRowOfTheList()
+        {
+            var online = new FakeOnline { Searching = "quick" };
+            LobbyHooks.Online = online;
+            WolfArena.Game.Bay.BayStart.Wanted = false;
+            try
+            {
+                var view = Make();
+                view.Dialogs.SelectMode();
+                Button(view.Dialogs.Modal, "ModeWay_bay").EmitPressed();
+                Assert.That(WolfArena.Game.Bay.BayStart.Wanted, Is.False, "not while a match is looked for");
+                Assert.That(OpenTitle(view), Is.EqualTo("MONSOON BAY"));
+                Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("CANCEL THE SEARCH FIRST"));
+                online.Searching = "";
+                view.Dialogs.SelectMode();
+                Button(view.Dialogs.Modal, "ModeWay_bay").EmitPressed();
+                Assert.That(WolfArena.Game.Bay.BayStart.Wanted, Is.True, "the walk");
+                Assert.That(view.Dialogs.Modal, Is.Null, "the page goes");
+                Assert.That(game.Mode, Is.EqualTo("training"), "no mode of its own is kept");
+            }
+            finally
+            {
+                WolfArena.Game.Bay.BayStart.Wanted = false;
+            }
+        }
+
+        /// Each mode's row shows the mode's own picture at its right end: it comes out of the row's colour, strong in the chosen row
+        /// and quieter in another.
+        [Test]
+        public void AModesRowShowsItsPicture()
+        {
+            var seen = new HashSet<Texture>();
+            foreach (string m in LobbyRules.MODE_ORDER)
+            {
+                var art = ModePage.RowArtOf(m);
+                Texture2D tex = UiKit.Texture(art.path);
+                Assert.That(tex, Is.Not.Null, m + ": " + art.path);
+                Assert.That(seen.Add(tex), Is.True, m + ": its own");
+                Assert.That(Mathf.Max(tex.width, tex.height), Is.InRange(512, 640), m + ": a small copy, clean at a row's height");
+                Assert.That(art.part.xMin >= 0f && art.part.yMin >= 0f && art.part.xMax <= tex.width && art.part.yMax <= tex.height, Is.True, m + ": its part lies in it");
+                foreach (bool chosen in new[] { true, false })
+                {
+                    var ci = new RecordingCanvas { Size = new Vector2(420f, 100f) };
+                    ModePage.DrawRow(ci, m, chosen, false);
+                    var pic = ci.Calls.Find(c => c.Op == "draw_texture_rect_region");
+                    Assert.That(pic, Is.Not.Null, m);
+                    Assert.That(pic["texture"], Is.SameAs(tex));
+                    Assert.That(pic["rect"], Is.EqualTo(new Rect(231f, 0f, 189f, 100f)), "the right 45 % of the row");
+                    Assert.That(((Color)pic["modulate"]).a, Is.EqualTo(chosen ? 1f : 0.55f), m + ", chosen " + chosen);
+                    var veil = ci.Calls.Find(c => c.Op == "draw_polygon");
+                    var cols = (Color[])veil["colors"];
+                    Assert.That((cols[0].a, cols[1].a, cols[2].a, cols[3].a), Is.EqualTo((1f, 0.1f, 0.1f, 1f)), "out of the row's colour, no hard edge");
+                }
+            }
+        }
+
+        /// A longer word than PLAY is written smaller, never over the button's sides.
+        [TestCase(1280)]
+        [TestCase(1600)]
+        public void InviteAFriendFitsOnPlay(int wide)
+        {
+            game.Mode = "lonewolf";
+            game.SetTeamType("duel");
+            using var window = new GodotWindow(fonts, wide, 720);
+            var view = new Lobby();
+            view.Ready(new Vector2(wide, 720f));
+            window.Show(view);
+            window.LayOut();
+            view.Dialogs.SelectMode();
+            window.LayOut();
+            foreach (UiButton play in new[] { view.StartButton, view.Dialogs.Modes.Play })
+            {
+                var cap = (Label)UiKit.Child(play, "Caption");
+                float size = cap.style.fontSize.value.value;
+                Assert.That(UiKit.StringWidth("heavy", cap.text, (int)size), Is.LessThanOrEqualTo(play.Size.x - 32f), play.name);
+                Assert.That(size, Is.GreaterThanOrEqualTo(22f), play.name + ": still read at a glance");
+            }
+            game.SetTeamType("solo");
+            view.RefreshMode();
+            view.UpdateStartGate();
+            Assert.That(((Label)UiKit.Child(view.StartButton, "Caption")).style.fontSize.value.value, Is.EqualTo(54f), "PLAY is as large as before");
         }
 
         [Test]

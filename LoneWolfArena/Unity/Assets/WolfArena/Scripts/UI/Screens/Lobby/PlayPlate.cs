@@ -17,6 +17,10 @@ namespace WolfArena.UI
         /// <summary>The caption's size over a reason, as a share of its own; how far the reason's line stands over the lower edge.</summary>
         const float SMALLER = 0.77f, REASON_FOOT = 8f;
 
+        /// <summary>What stays free at each side of the caption: a longer one is written smaller, down to CAPTION_LEAST.</summary>
+        const float SIDE = 16f;
+        const int CAPTION_LEAST = 22;
+
         public readonly UiButton Button;
         public readonly Label Reason;
 
@@ -48,6 +52,7 @@ namespace WolfArena.UI
             Reason.pickingMode = PickingMode.Ignore;
             UiLayout.SetVisible(Reason, false);
             Button.Add(Reason);
+            Button.RegisterCallback<GeometryChangedEvent>(_ => Fit());
         }
 
         /// <summary>The button's caption ("PLAY", "IN ROOM", "LOADING", "MATCHING...").</summary>
@@ -56,9 +61,24 @@ namespace WolfArena.UI
             get => UiKit.Child(Button, "Caption") is Label cap ? cap.text : "";
             set
             {
-                if (!string.Equals(Caption, value, StringComparison.Ordinal))
-                    UiKit.SetCaption(Button, value);
+                if (string.Equals(Caption, value, StringComparison.Ordinal))
+                    return;
+                UiKit.SetCaption(Button, value);
+                Fit();
             }
+        }
+
+        // The caption as large as the button lets it be: its own size, smaller over a reason and where it would touch the sides.
+        void Fit()
+        {
+            if (!(UiKit.Child(Button, "Caption") is Label cap))
+                return;
+            int s = shown.Length != 0 ? Mathf.RoundToInt(size * SMALLER) : size;
+            float room = Mathf.Max(Button.Size.x, Button.CustomMinimumSize.x) - 2f * SIDE;
+            while (s > CAPTION_LEAST && UiKit.StringWidth("heavy", cap.text, s) > room)
+                s -= 2;
+            if (cap.style.fontSize.value.value != s)
+                cap.style.fontSize = s;
         }
 
         /// <summary>_show_gate: the plate dimmed with `why` on its lower part, the caption smaller over it and in cream (ink does
@@ -73,14 +93,12 @@ namespace WolfArena.UI
                 if (cap.style.color.value != want)
                     cap.style.color = want;
                 if (!string.Equals(shown, why, StringComparison.Ordinal))
-                {
                     cap.style.bottom = why.Length != 0 ? REASON_FOOT + 16f : (float)(Button.CustomMinimumSize.y * UiKit.HERO_WATER * 0.5);
-                    cap.style.fontSize = why.Length != 0 ? Mathf.Round(size * SMALLER) : size;
-                }
             }
             if (string.Equals(shown, why, StringComparison.Ordinal))
                 return;
             shown = why;
+            Fit();
             Reason.text = why;
             UiLayout.SetVisible(Reason, why.Length != 0);
             Button.MarkDirtyRepaint();
