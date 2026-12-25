@@ -59,7 +59,11 @@ def house(cx, cz, w, d, y, k, col, roof, rcol, floors=1, wall=PLASTER, trim='dar
         ramp(cx + p[0], cz + p[1], y, cx + q[0], cz + q[1], y + hh + 0.25, 1.5, 'cream', CONCRETE)
         b(w / 2, -d / 2 + 0.3, w / 2 + 1.6, -d / 2 + 2.35, hh + 0.05, hh + 0.25, col='cream', layer=CONCRETE)
     top = floors * (hh + 0.25) - 0.25
-    b(-w / 2 - 0.02, -d / 2 - 0.02, w / 2 + 0.02, d / 2 + 0.02, 0, 0.45, col=trim, layer=wall, flags=DETAIL)
+    o, dw = 0.02, 0.9                                                   # the skirting: a band outside, open at the doors
+    for s, at in ((1, -w / 4), (-1, w / 4)):
+        for a0, a1 in ((-w / 2 - o, at - dw), (at + dw, w / 2 + o)): b(a0, s * d / 2 - o, a1, s * d / 2 + o, 0, 0.45, col=trim, layer=wall, flags=DETAIL)
+    for s in (1, -1): b(s * w / 2 - o, -d / 2, s * w / 2 + o, d / 2, 0, 0.45, col=trim, layer=wall, flags=DETAIL)
+    b(-w / 2 + t, -d / 2 + t, w / 2 - t, d / 2 - t, 0, 0.02, col='wood' if roof == 'gable' else 'cream', layer=PLANK if roof == 'gable' else CONCRETE, flags=DETAIL)
     if roof == 'gable':
         r = d / 2 + 0.6; rise = 0.52 * r
         for s in (1, -1):
