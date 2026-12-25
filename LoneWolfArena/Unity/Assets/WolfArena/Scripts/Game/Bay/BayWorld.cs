@@ -291,8 +291,11 @@ namespace WolfArena.Game.Bay
             Mesh m = Made(new Mesh { name = "Bay " + name + key, indexFormat = p.At.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 });
             int n = p.At.Count;
             var corners = new NativeArray<Corner>(n, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            Vector3 low = n > 0 ? p.At[0] : Vector3.zero, high = low;
             for (int i = 0; i < n; i++)
             {
+                low = Vector3.Min(low, p.At[i]);
+                high = Vector3.Max(high, p.At[i]);
                 Vector3 normal = p.Normal[i];
                 Vector4 uv = p.Uv[i];
                 corners[i] = new Corner
@@ -305,6 +308,7 @@ namespace WolfArena.Game.Bay
             m.SetVertexBufferData(corners, 0, 0, n);
             corners.Dispose();
             m.SetTriangles(p.Tri, 0);
+            m.bounds = new Bounds((low + high) * 0.5f, high - low);   // (raw corners alone leave it empty: the piece would go out of view with the middle of the map)
             m.UploadMeshData(true);
             Corners += n;
             GameObject go = Child(name + key);
