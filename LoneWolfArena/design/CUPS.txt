@@ -77,13 +77,13 @@ ON THE PHONE (Unity/Assets/WolfArena/Scripts/UI/Screens/Cups, the words in Scrip
   with an entry and LEAVE are asked once more. A cup with an entry is shown only while the paid rooms are. A free cup's page
   has no word about money.
   FIND MY MATCH (a league) says every 3 seconds that this player is ready; once the server has a match for him, the phone goes
-  to its door by itself. The match loads as from a room, and after it the cup's page comes back. Who closes the page leaves
-  the door; the match itself stands until its three minutes are over.
+  to its door by itself. STOP, or the page closed, takes that back at once. The match loads as from a room, and after it the
+  cup's page comes back. Who closes the page leaves the door; the match itself stands until its three minutes are over.
   The page asks the server again by itself: every 30 seconds before the check-in, every 10 around it, every 6 while his cup
   runs. Without the internet it says so and tries again.
 
 THE CALLS (every /v1 call is signed; each answer of a cup is its whole page)
   GET  /v1/cups                 the cards: to come, running, over for less than two days
   GET  /v1/cup/<cid>            the page
-  POST /v1/cup/<cid>/join | leave | check | ready
+  POST /v1/cup/<cid>/join | leave | check | ready | stop
   POST /v1/match/ticket {.., tid: <the match>, cup: true}   {wait, retry_ms} until both are there, then the seat, as in a paid room

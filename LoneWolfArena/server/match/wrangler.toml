@@ -38,6 +38,10 @@ enabled = true
 [observability.logs]
 invocation_logs = false
 
+# the halls the host of a custom room may pick (above)
+[vars]
+MATCH_MAPS = "1,2"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "wolf-arena"

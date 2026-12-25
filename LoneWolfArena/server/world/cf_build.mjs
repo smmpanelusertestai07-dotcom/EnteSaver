@@ -172,7 +172,7 @@ export function settingsOf(part, o) {
       ...vars, MATCH_CF_URL: MATCH_NODE_URL, WORLD_CRONS: JSON.stringify(w.crons), WORLD_SHARE: String(o.share), WORLD_MESSAGES: String(o.messages),
       ...(o.before ? { WORLD_BEFORE: JSON.stringify(o.before) } : {}),
     })],
-    match: () => [db, ...service('API', 'api'), day, ...Object.entries(w.objects).map(([k, c]) => own(k, c)), ...(o.gun ? text({ DUEL_GUN: o.gun }) : [])],
+    match: () => [db, ...service('API', 'api'), day, ...Object.entries(w.objects).map(([k, c]) => own(k, c)), ...text({ MATCH_MAPS: '1,2', ...(o.gun ? { DUEL_GUN: o.gun } : {}) })],
     relay: () => [db, day, ...Object.entries(w.objects).map(([k, c]) => own(k, c))],
     front: () => [...service('API', 'api'), ...service('RELAY', 'relay'), ...service('MATCH', 'match'), day],
   }[part]();

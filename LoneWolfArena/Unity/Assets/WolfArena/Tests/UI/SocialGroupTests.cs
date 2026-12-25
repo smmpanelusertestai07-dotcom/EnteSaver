@@ -3,6 +3,8 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
@@ -546,7 +548,7 @@ namespace WolfArena.UI.Tests
             RoomFromAnn();
             VisualElement card = Find<VisualElement>(InviteCard.ROOM);
             Assert.That(CardText(InviteCard.ROOM), Is.EqualTo(TO_A_ROOM));
-            Assert.That(card.Q<Label>("InviteSmall").text, Is.EqualTo("CARGO CAGE  \u00B7  ROOM 482913"), "not on the list: no size");
+            Assert.That(card.Q<Label>("InviteSmall").text, Is.EqualTo("ROOM 482913"), "not on the list: no size and no hall");
             Assert.That(ToastText(), Is.Null, "the card says it");
             Tap("AcceptButton");
             Assert.That(joined, Is.EqualTo(new[] { "482913|9044" }));
@@ -557,6 +559,10 @@ namespace WolfArena.UI.Tests
             rooms.Listed.Add(new GDict { ["code"] = "482913", ["id"] = "h1", ["size"] = 2L, ["filled"] = 1L, ["total"] = 4L, ["sv"] = NetRooms.SIGNS });
             RoomFromAnn();
             Assert.That(Find<VisualElement>(InviteCard.ROOM).Q<Label>("InviteSmall").text, Is.EqualTo("DUO  \u00B7  2 VS 2  \u00B7  CARGO CAGE  \u00B7  ROOM 482913"));
+            rooms.Listed[0]["full_rules"] = new GDict { [RoomRules.MAP] = (long)Maps.CoachShed };
+            RoomFromAnn();
+            Assert.That(Find<VisualElement>(InviteCard.ROOM).Q<Label>("InviteSmall").text, Is.EqualTo("DUO  \u00B7  2 VS 2  \u00B7  COACH SHED  \u00B7  ROOM 482913"),
+                "the hall its rules name");
             RoomFromAnn(RoomTexts.ShareRoom("111111", false, ""));
             Assert.That(root.Query(InviteCard.ROOM).ToList().Count, Is.EqualTo(1), "one at a time: the newest");
             Tap("DeclineButton");

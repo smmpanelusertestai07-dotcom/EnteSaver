@@ -1,5 +1,5 @@
 // CUPS' calls, new in Unity (no Godot source; design/CUPS.txt, server/src/cups.js): GET /v1/cups (the list), GET /v1/cup/<cid>
-// (one cup's page) and POST /v1/cup/<cid>/join | leave | check | ready, each answered with that page; signed and through the one
+// (one cup's page) and POST /v1/cup/<cid>/join | leave | check | ready | stop, each answered with that page; signed and through the one
 // queue like every call. Whether there is anything to show at all is the server's setting `cups` (GET /v1/status), off unless it
 // says otherwise. The match itself comes through the match server's door (POST /v1/match/ticket with the match's id).
 using System;
@@ -37,7 +37,7 @@ namespace WolfArena.Server
         /// One cup's page: done(answer) with its View.
         public void FetchCup(string cid, Action<CupsAnswer> done) => Cup("GET", cid, "", null, done);
 
-        /// A step of this player in a cup (CupsRules.JOIN, LEAVE, CHECK_IN, READY). `entry`: the entry the page showed him.
+        /// A step of this player in a cup (CupsRules.JOIN, LEAVE, CHECK_IN, READY, STOP). `entry`: the entry the page showed him.
         public void CupStep(string cid, string what, int entry, Action<CupsAnswer> done) =>
             Cup("POST", cid, "/" + what, what == CupsRules.JOIN ? new GDict { ["entry"] = (long)entry } : new GDict(), done);
 

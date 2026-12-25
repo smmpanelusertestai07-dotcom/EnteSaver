@@ -363,6 +363,30 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(player.Log, Is.EqualTo(new[] { "SetFiring True", "SetFiring False" }), "thrown once, and he does not run");
         }
 
+        /// The throw button held while the pause opens: every finger is let go, so it is drawn as before the press.
+        [Test]
+        public void EveryFingerLetGoTheThrowButtonIsNotDrawnPressed()
+        {
+            string Discs()
+            {
+                var ci = new RecordingCanvas();
+                hud.DrawOn(ci);
+                return string.Join("\n", ci.Calls.Where(c => c.Op == "draw_circle" && c["position"] is Vector2 at
+                    && (at - CenterOf("sprint")).magnitude < 0.5f).Select(c => c.ToString()));
+            }
+            player.ReadyItemNow = "grenade";
+            Frame();
+            string idle = Discs();
+            Assert.That(idle, Is.Not.Empty);
+            Down(0, CenterOf("sprint"));
+            for (int i = 0; i < 30; i++)                    // (past the flash of the press itself)
+                Frame();
+            Assert.That(Discs(), Is.Not.EqualTo(idle), "held");
+            hud.ReleaseAll();
+            Frame();
+            Assert.That(Discs(), Is.EqualTo(idle), "let go");
+        }
+
         /// SCOPE goes while there is nothing to look through, the fists out or an item in hand, and is back in the same frame.
         [Test]
         public void ScopeGoesWithTheFistsOutAndWithAnItemInHand()

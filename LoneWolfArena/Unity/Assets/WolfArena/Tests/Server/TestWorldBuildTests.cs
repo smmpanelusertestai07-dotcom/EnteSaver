@@ -127,7 +127,7 @@ namespace WolfArena.Server.Tests
             foreach ((string method, string path, GDict body) in new (string, string, GDict)[]
             {
                 ("GET", "/v1/cups", null), ("GET", cup, null), ("POST", cup + "/join", Ask("entry", 0L)), ("POST", cup + "/leave", new GDict()),
-                ("POST", cup + "/check", new GDict()), ("POST", cup + "/ready", new GDict()),
+                ("POST", cup + "/check", new GDict()), ("POST", cup + "/ready", new GDict()), ("POST", cup + "/stop", new GDict()),
                 ("POST", "/v1/match/ticket", Ask("q", "abc", "tid", "0123456789abcdef", "cup", true)),
             })
             {

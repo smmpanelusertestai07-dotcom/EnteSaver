@@ -102,6 +102,7 @@ services:
       MATCH_API_URL: http://127.0.0.1:8787
       LOOPBACK: 8787:world:8787
       DUEL_GUN: "${DUEL_GUN:-}"
+      MATCH_MAPS: "1,2"
     entrypoint: [sh, -euc]
     command: ["until [ -e $$AT/packages.ready -a -e /var/tmp/match.env ]; do sleep 1; done; cd $$AT; exec node --disable-warning=ExperimentalWarning --env-file=/var/tmp/match.env --import ./world/loopback.mjs match/src/node/main.js"]
     healthcheck: { test: [CMD-SHELL, "bash $$AT/world/alive.sh 8080 / 404"], interval: 15s, timeout: 10s, retries: 4, start_period: 3m }

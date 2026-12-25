@@ -32,19 +32,14 @@ namespace WolfArena.Game.World
     {
         // (the tests' own maps: WithForTests)
         static Dictionary<int, Func<IGameMap>> others;
-        // the map whose row of the look Create turned on last
+        // the map whose row of the look Style turned on last
         static int styled = Maps.First;
 
         /// Map `id`, not built yet, and its row of the look (MapStyle) for what is made from now on; the first arena when this
         /// game has not got it.
         public static IGameMap Create(int id)
         {
-            int row = Maps.Has(id) ? id : Maps.First;
-            if (ReferenceEquals(MapStyle.Current, MapStyle.Of(styled)))      // (another row than the last map's was set on purpose: it stays)
-            {
-                MapStyle.Current = MapStyle.Of(row);
-                styled = row;
-            }
+            Style(id);
             if (others != null && others.TryGetValue(id, out Func<IGameMap> make))
                 return make();
             switch (id)
@@ -52,6 +47,17 @@ namespace WolfArena.Game.World
                 case Maps.CoachShed: return new CoachShedBuilder();
                 default: return new MapBuilder();
             }
+        }
+
+        /// Map `id`'s row of the look for what is made from now on (the first arena's when this game has not got it). The big map,
+        /// which is no hall, asks for the first's: else it would wear the last match's.
+        public static void Style(int id)
+        {
+            int row = Maps.Has(id) ? id : Maps.First;
+            if (!ReferenceEquals(MapStyle.Current, MapStyle.Of(styled)))     // (another row than the last map's was set on purpose: it stays)
+                return;
+            MapStyle.Current = MapStyle.Of(row);
+            styled = row;
         }
 
         /// The data of the map `map` is; null for one of no number (the greybox, a test's own).

@@ -7,6 +7,7 @@
 //   POST /v1/cup/<cid>/leave      LEAVE before the start (the entry comes back)
 //   POST /v1/cup/<cid>/check      CHECK IN, 15 to 5 minutes before the start
 //   POST /v1/cup/<cid>/ready      a league: "I wait for a match", asked again every few seconds
+//   POST /v1/cup/<cid>/stop       .. and "I wait no more"
 //   POST /v1/match/ticket {.., tid: <gid>}   the seat of a cup's match, through the door of a paid room (match.js ticket)
 // Every answer of a cup is its whole page (viewOf), so the app has one thing to read.
 //
@@ -33,7 +34,7 @@ import { cfgOf, isFallback, settings } from './settings.js';
 import { cleanText, randomHex, statement } from './util.js';
 
 export const CUPS_PATH = '/v1/cups';
-export const CUP_PATH = /^\/v1\/cup\/([0-9a-f]{16})(?:\/(join|leave|check|ready))?$/;
+export const CUP_PATH = /^\/v1\/cup\/([0-9a-f]{16})(?:\/(join|leave|check|ready|stop))?$/;
 
 export const CUP = Object.freeze({
   CHECK_MS: 15 * MINUTE,     // the check-in opens so long before the start
@@ -618,7 +619,12 @@ export function viewOf(s, me, now) {
       if (live(g)) out.next = { gid: g.gid, vs, at: g.at, late: g.at + CUP.LATE_MS, play: g.state === 'play' };
       else if (g.state === 'done') out.games.push({ vs, won: g.win === (first ? 0 : 1), mine: first ? g.ra : g.rb, his: first ? g.rb : g.ra, why: g.why });
     }
-    if (c.kind === LEAGUE) out.left = Math.max(0, CUP.GAMES - out.games.length - (out.next ? 1 : 0));
+    if (c.kind === LEAGUE) {
+      // (once it runs, not more than there are players he has not met who have a match to come)
+      const { met, had } = metOf(games);
+      const open = players.filter((p) => p.pid !== me && isIn(p) && (had.get(p.pid) ?? 0) < CUP.GAMES && !met.has(pairOf(me, p.pid))).length;
+      out.left = Math.max(0, Math.min(CUP.GAMES - out.games.length - (out.next ? 1 : 0), began ? open : CUP.GAMES));
+    }
   }
   return out;
 }
@@ -778,6 +784,14 @@ export async function cupReady(cx, cid) {
   const acct = await authenticate(cx);
   await cx.env.DB.prepare(`UPDATE cup_players SET ready = ?3 WHERE cid = ?1 AND pid = ?2 AND st = 'in'
     AND EXISTS (SELECT 1 FROM cups WHERE cid = ?1 AND state = 'run' AND kind = 'league')`).bind(cid, acct.id, cx.now).run().catch(known);
+  return page(cx, cid, acct.id);
+}
+
+/** STOP, or the page closed while he waited: no match is made for him any more (one already called stands). */
+export async function cupStop(cx, cid) {
+  parseJson(cx.raw);
+  const acct = await authenticate(cx);
+  await cx.env.DB.prepare('UPDATE cup_players SET ready = 0 WHERE cid = ?1 AND pid = ?2').bind(cid, acct.id).run().catch(known);
   return page(cx, cid, acct.id);
 }
 

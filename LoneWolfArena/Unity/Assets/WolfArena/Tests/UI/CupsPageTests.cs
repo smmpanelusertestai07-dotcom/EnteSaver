@@ -264,9 +264,31 @@ namespace WolfArena.UI.Tests
             screen.Tap("CupAct");
             screen.Tap("CupLeave");
             Assert.That(screen.Page.Looking, Is.False);
+            Assert.That(link.Asked[link.Asked.Count - 1], Is.EqualTo("stop"), "the server hears it");
             link.Asked.Clear();
             screen.After(20);
             Assert.That(link.Asked, Is.EqualTo(new[] { "one" }));
+            // the page closed while he waits says it too, once
+            screen.Tap("CupAct");
+            screen.Tap("Close");
+            Assert.That(link.Asked.Count(a => a == "stop"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void StopWorksWhileACallIsUnderWay_AndItsAnswerDoesNotTakeHimToTheDoor()
+        {
+            link.NowMs = START + 15 * MIN;
+            screen.Open("free_run");
+            link.Hold = true;
+            screen.Tap("CupAct");
+            System.Action<CupsAnswer> ready = link.StepDone;
+            Assert.That(ready, Is.Not.Null, "the call is under way");
+            screen.Tap("CupLeave");
+            Assert.That(screen.Page.Looking, Is.False);
+            Assert.That(link.Asked[link.Asked.Count - 1], Is.EqualTo("stop"));
+            ready(Cup("free_next"));
+            Assert.That(link.Door, Is.Empty);
+            Assert.That(screen.Caption("CupAct"), Is.EqualTo("PLAY"));
         }
 
         [Test]
