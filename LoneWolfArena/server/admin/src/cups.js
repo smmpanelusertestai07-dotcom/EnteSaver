@@ -7,14 +7,13 @@
 import { HttpError, ok } from './http.js';
 import { GATED, ID_RE, NEW_OP, PAGE, TID_RE, bad, change, cursorOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { Where } from './books.js';
-import { cupTables } from './runtime.js';
+import { CUP_TABLE_MSG, cupTables } from './runtime.js';
 import { callOff, cupOf, holdPrize, loadCup, payPrizes, phaseOf, pushCup, tableOf, takeOut, viewOf } from '../../src/cups.js';
 import { settings } from '../../src/settings.js';
 import { sha256Hex, utf8 } from '../../src/util.js';
 
 const STATES = ['open', 'set', 'run', 'done', 'paid', 'off'];
 const VIEWS = { live: "c.state NOT IN ('paid', 'off')", over: "c.state IN ('paid', 'off')" };
-const NO_TABLE = 'Apply migration 0026 (the CUPS tables) first.';
 
 const cidOf = (v) => {
   if (typeof v !== 'string' || !TID_RE.test(v)) throw bad('cid', 'No such cup.');
@@ -29,13 +28,13 @@ const pidOf = (v) => {
   return v;
 };
 async function tables(db) {
-  if (!(await cupTables(db))) throw new HttpError(409, 'cups_table', { msg: NO_TABLE });
+  if (!(await cupTables(db))) throw new HttpError(409, 'cups_table', { msg: `${CUP_TABLE_MSG}.` });
 }
 
 // GET cups?view=live|over&after= -> {list, next, counts, on, paid_on, house, tables}: live: the next to begin first; over:
 // the newest first. Of each cup the coins that came in, went back, were paid as prizes and stayed with the game, out of its
 // book, and what it holds now. counts.asks: cups whose prizes wait for a person's yes. on, paid_on: the owner's switches;
-// house: the % a new cup starts with; tables: false before 0026.
+// house: the % a new cup starts with; tables: false before 0026 and 0027.
 export async function cups(cx) {
   const s = cx.url.searchParams;
   const view = s.get('view') || 'live';

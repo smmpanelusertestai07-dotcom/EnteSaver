@@ -1,4 +1,4 @@
-CUPS: tournaments that run by themselves (server/src/cups.js, server/src/prize.js, migration 0026_cups.sql)
+CUPS: tournaments that run by themselves (server/src/cups.js, server/src/prize.js, migrations 0026_cups.sql and 0027_cup_prizes.sql)
 ===========================================================================================================
 Everything here is off until the owner turns it on. Three runtime settings (admin panel, SETTINGS):
   cups        the page CUPS in the game and its calls. Off: the list answers 404 "off"; a cup under way goes on to its end
