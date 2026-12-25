@@ -132,6 +132,21 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
+        public void TheRoomsAnswerToAnOrderIsCountedOnce()
+        {
+            Welcome(GunMode.Counter);
+            Round(MatchPhase.Prep, 2, 0, 720);
+            Told(3000, 255);
+            int yes = arena.ShopYes, no = arena.ShopNo;
+            Told(3000, 255);
+            Assert.That((arena.ShopYes, arena.ShopNo), Is.EqualTo((yes, no)), "a mate bought: his own line is as before");
+            Told(1000, 7);
+            Assert.That((arena.ShopYes, arena.ShopNo), Is.EqualTo((yes + 1, no)));
+            arena.TellRefused(new MatchRefused { About = ClientMsg.Pick, Code = MatchErrorCode.BadPick });
+            Assert.That((arena.ShopYes, arena.ShopNo), Is.EqualTo((yes + 1, no + 1)), "refused: never both");
+        }
+
+        [Test]
         public void ARoomWithoutOneHasNoTable()
         {
             Welcome(GunMode.Pick);

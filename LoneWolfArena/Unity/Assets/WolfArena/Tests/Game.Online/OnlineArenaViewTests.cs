@@ -864,7 +864,9 @@ namespace WolfArena.Game.Online.Tests
             arena.TellHurt(new MatchHurt { Cause = HurtCause.Gun, Damage = 150, From = 2 });
             arena.TellDown(new MatchDown { Victim = 0, By = 2, Weapon = 0, Flags = DownFlags.Knocked });
             Assert.That(arena.EliminatedBy.IsEmpty(), Is.True, "down is not out");
+            Assert.That(audio.Calls.FindAll(c => c.Contains("down")), Is.EqualTo(new[] { "Play down_self -2" }));
             arena.TellRevived(new MatchRevived { Slot = 0, By = 1 });
+            Assert.That(audio.Calls, Has.Member("Play revived -4"));
             arena.TellHurt(new MatchHurt { Cause = HurtCause.Gun, Damage = 120, From = 2 });
             arena.TellHurt(new MatchHurt { Cause = HurtCause.Gun, Damage = 5, From = 3 });
             arena.TellDown(new MatchDown { Victim = 0, By = 2, Weapon = 0, Flags = DownFlags.Knocked });
@@ -916,11 +918,15 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(hud.Calls, Has.Member("AddTeamFeed FOE2|0||0|||0|0|BLED OUT"));
 
             // MATE's own frag knocks it; the player revives it with the MP40 in hand
+            Assert.That(audio.Calls.Exists(c => c.Contains("down_self") || c.Contains("mate_down")), Is.False, "none of his side fell so far");
             arena.TellDown(new MatchDown { Victim = 1, By = 1, Weapon = MatchProtocol.DownByFrag, Flags = DownFlags.Knocked });
+            Assert.That(audio.Calls, Has.Member("Play mate_down -5"));
+            Assert.That(audio.Calls, Has.No.Member("Play revived -4"));
             Assert.That(hud.Calls, Has.Member("AddTeamFeed MATE|1|MATE|1|FRAG|item_grenade|0|0|KNOCKED"));
             controls.StateOverride = new MatchSelf { Gun = 1, Hand = MatchKit.Gun };
             arena.TellRevived(new MatchRevived { Slot = 1, By = 0, Mine = true });
             Assert.That(hud.Calls, Has.Member("AddTeamFeed WOLF|1|MATE|1|MP40|weapon_smg|0|1|REVIVED"));
+            Assert.That(audio.Calls, Has.Member("Play revived -4"));
             Assert.That(arena.FighterAt(1).Knocked, Is.False);
 
             // the zone takes MATE; the player's own frag takes the player (nobody's: "SELF")

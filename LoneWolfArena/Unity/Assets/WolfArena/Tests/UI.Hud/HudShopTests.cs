@@ -24,11 +24,28 @@ namespace WolfArena.UI.Hud.Tests
             public int ShopRound { get; set; } = 2;
             public string ShopName(int slot) => slot == 2 ? new string('W', GameState.NAME_MAX) : "MATE";      // (the widest there is)
 
+            public int ShopYes { get; set; }
+            public int ShopNo { get; set; }
+            public bool Late;                       // (online: the room's word comes later)
+
             public void ShopOrder(int code)
             {
                 Orders.Add(code);
-                Shop.Order(ShopMe, code);
+                if (Shop.Order(ShopMe, code) && !Late)
+                    ShopYes++;
             }
+        }
+
+        sealed class Ear : IAudio
+        {
+            public readonly List<string> All = new List<string>();
+            public void Play(string soundName, double volumeDb, double pitch) => All.Add(GStr.Format("%s %d", soundName, (long)volumeDb));
+            public void PlayAt(string soundName, GVec3 godotPos, double volumeDb, double pitch, double maxDistance) { }
+            public void PlayMusic(string soundName, double volumeDb) { }
+            public void StopMusic() { }
+            public void DuckMusic(double db) { }
+            public void PlayAmbience(string soundName, double volumeDb) { }
+            public void StopAmbience() { }
         }
 
         /// A canvas that keeps nothing.
@@ -128,6 +145,55 @@ namespace WolfArena.UI.Hud.Tests
             table.Shop.Order(2, ShopRules.LAY);
             Tap(ShopRules.TAKE + 2);
             Assert.That(table.Shop.Man(1).Gun, Is.EqualTo(Gun("ak")));
+        }
+
+        /// Bought, refused and READY sound each its own way; an order the room refuses later never sounds bought.
+        [Test]
+        public void TheCounterAnswersWithASoundOfItsOwn()
+        {
+            var ear = new Ear();
+            Services.Reset();
+            Services.Register<IAudio>(ear);
+            try
+            {
+                table.Shop.Man(1).Points = 2100;
+                Tap(Gun("ak"));
+                Tap(Gun("ak"));
+                Assert.That(ear.All, Is.EqualTo(new[] { "shop_buy -4" }), "two taps in one moment: once");
+                ear.All.Clear();
+                Tap(Gun("sniper"));
+                Assert.That(ear.All, Is.EqualTo(new[] { "shop_no -6" }), "too dear");
+                ear.All.Clear();
+                Tap(ShopRules.READY);
+                Tap(ShopRules.READY);
+                Assert.That(ear.All, Is.EqualTo(new[] { "ui_select -6", "ui_select -6" }), "ready, and not ready");
+                ear.All.Clear();
+
+                table.Late = true;
+                Tap(ShopRules.READY);
+                page.Look();
+                Assert.That(ear.All, Is.Empty, "the room has not answered");
+                table.ShopYes++;
+                page.Look();
+                page.Look();
+                Assert.That(ear.All, Is.EqualTo(new[] { "ui_select -6" }));
+                ear.All.Clear();
+                Tap(ShopRules.HELMET);
+                table.ShopNo++;
+                page.Look();
+                page.Look();
+                Assert.That(ear.All, Is.EqualTo(new[] { "shop_no -6" }), "refused: that alone");
+                ear.All.Clear();
+                table.ShopOpen = false;
+                table.ShopYes++;
+                table.ShopNo++;
+                page.Look();
+                Assert.That(ear.All, Is.Empty, "the fight has begun");
+            }
+            finally
+            {
+                Services.Reset();
+            }
         }
 
         [Test]

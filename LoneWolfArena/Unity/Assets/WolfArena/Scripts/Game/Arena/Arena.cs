@@ -729,6 +729,7 @@ namespace WolfArena.Game
             {
                 ZoneWarning = "";
             }
+            sounds.Flood(ZoneWarning.Length != 0, toStart);
             if (Elapsed >= RoundRules.STAGE1_S)
             {
                 if (ZoneState == "stationary")

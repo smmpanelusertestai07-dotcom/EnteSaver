@@ -47,6 +47,8 @@ namespace WolfArena.UI.Hud
         int shown = -1, hot = -1, roundOf = -1;
         float poorUntil;                            // the points blink: too dear
         float hints;                                // the time of the match's hints under the page (HUD.TipsTime)
+        int yes, no, asked;                         // the counter's answers heard so far; what the last order was: 0 none, 1 a thing, 2 READY
+        float boughtAt = -1f;
         bool down;                                  // the player put the page down to look around
         string roundText = "", gotText = "", fullText = "";
 
@@ -178,6 +180,7 @@ namespace WolfArena.UI.Hud
             if (Shown(small) != (on && down))
                 Tab(on && down);
             HoldTheHints();
+            Answers();
             if (!Open)
                 return;
             int now = Stamp();
@@ -195,6 +198,34 @@ namespace WolfArena.UI.Hud
             hints = Open ? Mathf.Max(hints, hud.TipsTime) : 0f;
             if (hints > 0f)
                 hud.TipsTime = hints;
+        }
+
+        // The counter's word on an order is heard: taken, cloth and metal (READY: a tick), or refused. Online the room says it a
+        // moment after the page shows the order, so an order it refuses never sounds bought.
+        void Answers()
+        {
+            bool taken = yes != table.ShopYes, refused = no != table.ShopNo;
+            yes = table.ShopYes;
+            no = table.ShopNo;
+            if (!table.ShopOpen)
+            {
+                asked = 0;
+                return;
+            }
+            if (refused)
+                UiKit.Play("shop_no", -6.0);
+            if (!taken || asked == 0)
+                return;
+            if (asked == 2)
+            {
+                UiKit.Play("ui_select", -6.0);
+            }
+            else if (Time.unscaledTime - boughtAt >= 0.12f)
+            {
+                boughtAt = Time.unscaledTime;
+                UiKit.Play("shop_buy", -4.0);
+            }
+            asked = 0;
         }
 
         void NewRound()
@@ -315,6 +346,7 @@ namespace WolfArena.UI.Hud
                 else
                 {
                     poorUntil = Time.unscaledTime + 0.35f;
+                    UiKit.Play("shop_no", -6.0);
                     Hot(i);
                 }
                 return;
@@ -323,8 +355,8 @@ namespace WolfArena.UI.Hud
 
         void Order(int code, int at)
         {
+            asked = (code & ~ShopRules.BACK) == ShopRules.READY ? 2 : 1;
             table.ShopOrder(code);
-            UiKit.Play("ui_click", -4.0);
             Hot(at);
         }
 

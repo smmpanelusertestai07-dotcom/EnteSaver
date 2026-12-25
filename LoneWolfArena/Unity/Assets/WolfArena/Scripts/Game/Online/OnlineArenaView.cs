@@ -463,6 +463,9 @@ namespace WolfArena.Game.Online
             hud.Bind(Controls, this);
         }
 
+        /// The player leaves for good: what still waits of the match's sounds is not heard while the lobby loads.
+        public void Hush() => sounds.Drop();
+
         void OnDestroy()
         {
             keptPick.Write();               // (the match left before its round was over)
@@ -901,7 +904,7 @@ namespace WolfArena.Game.Online
                 Hud?.ShowResult("VICTORY!", line);
             else
                 Hud?.ShowResult("DEFEAT", line);
-            sounds.RoundOver(draw ? 0 : won ? 1 : -1, true, false);
+            sounds.RoundOver(draw ? 0 : won ? 1 : -1, true, false, !TimedOut());
         }
 
         // the deciding round ended on the fight's clock (_timeout): its time ran out and two sides or more still had
@@ -972,6 +975,7 @@ namespace WolfArena.Game.Online
             bool quiet = QuietStageChange();
             bool fight = v.Phase == MatchPhase.Fight;
             zoneWarning = fight && closes ? ArenaRules.ZoneWarning(e, quiet) : "";
+            sounds.Flood(zoneWarning.Length != 0, RoundRules.STAGE1_S - e);
             if (fight && closes && zoneState == "stationary" && state != "stationary")
             {
                 if (!quiet)
@@ -1039,7 +1043,7 @@ namespace WolfArena.Game.Online
             int wasSent = sentGun;
             sentGun = -1;
             pickOwed = false;
-            if (Hud == null || ShopRefused())
+            if (ShopRefused() || Hud == null)
                 return;
             MatchView v = View;
             if (e.Code == MatchErrorCode.NotNow)
@@ -1565,6 +1569,8 @@ namespace WolfArena.Game.Online
                     fallDown = FallRow(cause, by == victim ? null : by, e.Weapon);
                     Array.Copy(takenFrom, fallCounted, Ids);
                 }
+                if (victim.IsPlayer || (player != null && victim.Team == player.Team))
+                    sounds.Down(victim.IsPlayer);
                 if (enemy)
                 {
                     knocksOf[by.Slot]++;
@@ -1724,6 +1730,8 @@ namespace WolfArena.Game.Online
             OnlineFighterView by = FighterAt(e.By);
             if (by != null)
                 revivesOf[by.Slot]++;
+            if (f.IsPlayer || (by != null && by.IsPlayer))
+                sounds.Revived();
             if (Hud != null)
             {
                 if (by == null)

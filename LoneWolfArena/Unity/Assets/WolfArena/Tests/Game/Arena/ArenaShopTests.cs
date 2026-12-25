@@ -104,6 +104,16 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void OnlyAnOrderThatWasTakenCounts()
+        {
+            Arena a = Make();
+            a.ShopOrder(Gun("ak"));
+            Assert.That((a.ShopYes, a.ShopNo), Is.EqualTo((0, 0)), "500 points: no rifle");
+            a.ShopOrder(ShopRules.KITS);
+            Assert.That((a.ShopYes, a.ShopNo), Is.EqualTo((1, 0)));
+        }
+
+        [Test]
         public void ATeamMatchWithoutACounterIsAsBefore()
         {
             Arena a = Make(false);
