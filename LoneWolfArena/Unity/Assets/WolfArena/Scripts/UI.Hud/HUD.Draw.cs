@@ -89,6 +89,8 @@ namespace WolfArena.UI.Hud
             DrawVignette(ci, v);
             if (scoped)
                 DrawScope(ci, c, v);
+            else if (alive && Sighted)
+                DrawSight(ci, c);
             DrawDamageDirs(ci, c, u);
             DrawAway(ci, v, u);
             if (alive)

@@ -92,7 +92,7 @@ namespace WolfArena.Game
         {
             if (!placed)
                 armYaw = yaw;                      // (no view before this one, a match come back to while out: along the aim)
-            Scoped = false;                        // (fighter.gd die: the sight is down)
+            Scoped = Sighted = false;              // (fighter.gd die: the sight is down)
             OutFrame(feet, watching ? eyeHeight + 0.02 : OUT_CAM_Y, watching, cut, turns, yaw, pitch,
                 watching ? CAM_DIST : OUT_DIST, false, delta);
         }

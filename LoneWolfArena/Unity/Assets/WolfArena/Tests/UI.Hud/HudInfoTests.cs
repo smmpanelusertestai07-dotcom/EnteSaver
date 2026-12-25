@@ -1439,6 +1439,45 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Bead(UiKit.GOLD), Is.False);
         }
 
+        /// GROZA and SKS are aimed through a sight of metal: its picture stands in the middle with the first frame, a little small, whole a
+        /// tenth of a second later and then at rest, with a marigold nail in it and an enemy's diamond; the 1x guns keep their light ring.
+        [TestCase("groza", true)]
+        [TestCase("sks", true)]
+        [TestCase("ar", false)]
+        public void AGunWithA2xSightIsAimedThroughIt(string gun, bool has)
+        {
+            player.Kit[player.CurrentNow] = gun;
+            player.ScopeNow = "reddot";
+            Vector2 mid = hud.Size * 0.5f;
+            Rect? Picture()
+            {
+                CanvasCall c = Drawn().Find(x => x.Op == "draw_texture_rect" && (x["texture"] as Texture2D)?.name == "sight_2x");
+                return c == null ? (Rect?)null : (Rect)c["rect"];
+            }
+            Assert.That(Picture(), Is.Null, "from the hip");
+            player.AdsNow = true;
+            Rect? first = Picture();
+            Assert.That(first.HasValue, Is.EqualTo(has));
+            bool Ring() => Drawn().Exists(c => c.Op == "draw_arc" && Vector2.Distance((Vector2)c["center"], mid) < 1f
+                && Mathf.Abs((float)System.Convert.ToDouble(c["radius"]) - 0.11f * 720f) < 1f);
+            Assert.That(Ring(), Is.EqualTo(!has), "the 1x guns' light ring");
+            if (!has)
+                return;
+            Assert.That(first.Value.height, Is.EqualTo(0.92f * 2f * 290f / 960f * 720f).Within(0.5f));
+            Assert.That(Vector2.Distance(first.Value.center, mid), Is.LessThan(0.01f));
+            for (int i = 0; i < 8; i++)
+                hud.Process(1f / 60f);
+            Assert.That(Picture().Value.height, Is.EqualTo(2f * 290f / 960f * 720f).Within(0.01f));
+            bool Shows(Color col) => Drawn().Exists(c => c.Op == "draw_colored_polygon" && Same((Color)c["color"], col)
+                && ((IReadOnlyList<Vector2>)c["points"]).Any(p => Vector2.Distance(p, mid) < 8f));
+            Assert.That(Shows(UiKit.GOLD), Is.True, "the nail's point in the middle");
+            Assert.That(Shows(HudCross.HOT), Is.False);
+            player.OnTargetNow = true;
+            Assert.That(Shows(HudCross.HOT) && Shows(UiKit.GOLD), Is.True);
+            player.AliveNow = false;
+            Assert.That(Picture(), Is.Null, "who is down looks through nothing");
+        }
+
         [Test]
         public void TheScopesLensIsGodotsGradientTexture()
         {

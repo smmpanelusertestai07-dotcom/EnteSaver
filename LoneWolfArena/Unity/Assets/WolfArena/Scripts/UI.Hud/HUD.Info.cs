@@ -328,7 +328,12 @@ namespace WolfArena.UI.Hud
             bool blocked = player.CrosshairBlocked, on = player.CrosshairOnTarget && !blocked;      // (red: this shot can hit him)
             bool reloadRing = player.Reloading && SettingOn("reload_on_crosshair", true);
             double r0;
-            if (player.Ads && player.ScopeType() == "reddot")
+            if (Sighted)
+            {
+                HudCross.DrawSightNail(ci, c, u, on);
+                r0 = 12.0 * sc;
+            }
+            else if (player.Ads && player.ScopeType() == "reddot")
                 r0 = DrawRedDot(ci, c, u, sc, on);
             else if (Feel.OldCross)
                 r0 = DrawCrossOld(ci, c, u, sc, on || hitT > 0.0 || killMarkT > 0.0, reloadRing);

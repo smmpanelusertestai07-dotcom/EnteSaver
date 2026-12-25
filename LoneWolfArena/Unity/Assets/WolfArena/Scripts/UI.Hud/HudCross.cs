@@ -58,7 +58,8 @@ namespace WolfArena.UI.Hud
         static readonly Look scopeHot = new Look(Diamond(9f), Diamond(9f + 1.4f * E)), scopeRest = new Look(Round(3f), Round(3f + 1.4f * E));
         /// The middle of a red dot sight, and the bar of a blocked gun's sign, 26 by 6 of 960.
         static readonly Look sightDot = new Look(Round(2.9f), Round(3.9f)), stop = new Look(Bar(19.5f, 2.25f, 0f), Bar(19.5f, 2.25f, 1.5f));
-        static readonly Vector2[] Up = { new Vector2(0f, -1f) };
+        static readonly Look sightNail = new Look(Nail(0f, 54f, 1.5f, 8f, 3.6f, 11f), Nail(1.3f, 54f, 1.5f, 8f, 3.6f, 11f));
+        static readonly Vector2[] Up = { new Vector2(0f, -1f) }, Down = { new Vector2(0f, 1f) };
         /// Which way from the middle each of them stands (x to the right, y down).
         static readonly Vector2[] Middle = { new Vector2(1f, 0f) }, NailWays = { new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(-1f, 0f) },
             ShotWays = Ways(8, 22.5), MarkWays = Ways(4, 45.0);
@@ -85,6 +86,15 @@ namespace WolfArena.UI.Hud
         public static void DrawSightDot(ICanvas2D ci, Vector2 c, double k, bool hot) =>
             (hot ? diamond : sightDot).Draw(ci, c, Middle, 0.0, k, EDGE, hot ? HOT : UiKit.GOLD);
 
+        /// The middle of a 2x sight: a marigold nail that stands upright, its point where the shot goes, and with an enemy there (`hot`)
+        /// the crosshair's vermilion diamond on it.
+        public static void DrawSightNail(ICanvas2D ci, Vector2 c, double u, bool hot)
+        {
+            sightNail.Draw(ci, c, Down, 0.0, u / UNIT, EDGE, UiKit.GOLD);
+            if (hot)
+                diamond.Draw(ci, c, Middle, 0.0, 1.4 * u / UNIT, EDGE, HOT);
+        }
+
         /// Cover stops the shot here (MuzzleCover): a short nail with a vermilion bar across it.
         public static void DrawBlocked(ICanvas2D ci, Vector2 at, double u)
         {
@@ -109,9 +119,11 @@ namespace WolfArena.UI.Hud
         // Each outline: x runs outward from where the form begins, y to its sides; `e` is how far the ink stands out.
 
         /// A nail: 11.5 long, its shaft 2.2 wide, its point 2.7 long, its head 7 by 2.
-        static Vector2[] Nail(float e)
+        static Vector2[] Nail(float e) => Nail(e, 11.5f, 1.1f, 3.5f, 2f, 2.7f);
+
+        // (LONG its length, SHAFT and HEAD half their width, THICK the head's height, POINT how long its point is)
+        static Vector2[] Nail(float e, float LONG, float SHAFT, float HEAD, float THICK, float POINT)
         {
-            const float LONG = 11.5f, SHAFT = 1.1f, HEAD = 3.5f, THICK = 2f, POINT = 2.7f;
             float w = SHAFT + e, h = HEAD + e, neck = LONG - THICK - e, end = LONG + e;
             return new[]
             {

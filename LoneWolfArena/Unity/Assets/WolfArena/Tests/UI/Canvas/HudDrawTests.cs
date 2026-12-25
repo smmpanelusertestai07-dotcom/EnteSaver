@@ -34,8 +34,8 @@ namespace WolfArena.UI.Tests
             // GLYPHS
             "v_fire", "v_scope", "stance_jump", "stance_crouch", "stance_prone", "stance_sprint", "v_medkit", "v_wall",
             "item_grenade", "v_settings", "v_eye", "v_mag", "v_fist", "v_change_gun",
-            // GLYPH_FALLBACK
-            "v_prone", "v_sprint", "v_chevron",
+            // GLYPH_FALLBACK (but PRONE's and RUN's: their own signs are always there, and every match kept the spare ones in its memory)
+            "v_chevron",
             // EXTRA_ICONS (v_fist and v_mag are above; OUT_ICONS' v_zone, v_skull and item_grenade too)
             "v_headshot", "v_helmet", "v_vest", "v_zone", "badge_elim", "v_tick", "v_scope_on", "v_skull", "v_splat",
             // Weapons.icons(), in weapons.gd's order

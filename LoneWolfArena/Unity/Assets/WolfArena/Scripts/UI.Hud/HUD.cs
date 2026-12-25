@@ -39,7 +39,7 @@ namespace WolfArena.UI.Hud
         };
         static readonly Dictionary<string, string> GLYPH_FALLBACK = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["prone"] = "v_prone", ["sprint"] = "v_sprint", ["jump"] = "v_chevron",
+            ["jump"] = "v_chevron",
         };
         static readonly Dictionary<string, double> GLYPH_SCALE = new Dictionary<string, double>(StringComparer.Ordinal)
         {
@@ -1027,6 +1027,7 @@ namespace WolfArena.UI.Hud
                 GameMarks.MarkUi("joystick", canvas, V(HudLayout.Center(W("joystick"), Vs)));
             }
             minimap?.Step(real);                   // (a HUD without a canvas has no map of its own)
+            StepSight(real);
             QueueRedraws();
         }
 

@@ -111,10 +111,20 @@ namespace WolfArena.Game.Online.Tests
                 eye.Show(new GVec3((float)D(r[Col.X]), (float)D(r[Col.X + 1]), (float)D(r[Col.X + 2])), stance, D(r[Col.Yaw]) * Deg, D(r[Col.Pitch]) * Deg,
                     D(r[Col.RecoilYaw]) * Deg, D(r[Col.RecoilPitch]) * Deg, ads, gun, Frame);
                 Transform cam = eye.ViewCamera.transform;
+                Vector3 stands = cam.position;
+                Assert.That(eye.Rig.Sighted, Is.EqualTo(ads && gun.Scope2x), what);
+                if (eye.Rig.Sighted)
+                {
+                    // (a 2x sight's picture is taken at the gun, further along the line; the aim's own camera is where the room has it)
+                    eye.Rig.CameraRay(out Vector3 aims, out _);
+                    Assert.That(Vector3.Cross(cam.position - aims, cam.forward).magnitude, Is.LessThan(0.001f), what + ": beside the aim's line");
+                    Assert.That(eye.Rig.DrawnLength, Is.LessThan(PlayerCamera.SCOPE_DIST + 0.001f), what);
+                    stands = aims;
+                }
                 var room = new Vector3((float)D(r[Col.Camera]), (float)D(r[Col.Camera + 1]), -(float)D(r[Col.Camera + 2]));
                 var line = new Vector3((float)D(r[Col.Dir]), (float)D(r[Col.Dir + 1]), -(float)D(r[Col.Dir + 2]));
                 // the crosshair's line passes where the room's does (1 mm), along it (0.2 mrad: 1 cm at 50 m)
-                Vector3 d = cam.position - room;
+                Vector3 d = stands - room;
                 float ahead = Vector3.Dot(d, line);
                 double off = (d - line * ahead).magnitude, turn = Vector3.Cross(cam.forward, line).magnitude;
                 worstOff = Math.Max(worstOff, off);

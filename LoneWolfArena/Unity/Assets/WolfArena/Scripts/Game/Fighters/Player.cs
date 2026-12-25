@@ -353,6 +353,7 @@ namespace WolfArena.Game
                 shakeY = (Pcg32.Global.Randf() - 0.5) * recoil.Shake * 0.6;
             }
             Rig.Scoped = IsScoped();
+            Rig.Sighted = motion.Ads && Sight == "2x";
             Rig.Middle = EmoteLook.Share(emoteLook, free);
             Rig.PitchAdd = (recoil.Pitch + shakeY + recoil.Punch) * DegToRad;
             Rig.Follow(drawn, CamYTarget(), AimYaw + free.x + (recoil.Yaw + shakeX) * DegToRad, AimPitch + free.y,
@@ -1092,6 +1093,9 @@ namespace WolfArena.Game
 
         /// <summary>player.gd is_scoped(): aiming through a sniper scope.</summary>
         public bool IsScoped() => motion.Ads && ScopeType() == "sniper";
+
+        /// <summary>The picture is taken at the gun, through a scope or a 2x sight: the man and his muzzle are not in it.</summary>
+        public bool LooksThrough => motion.Ads && (Sight == "2x" || IsScoped());
 
         /// <summary>player.gd scope_type(): the gun in hand's scope, "reddot", "sniper" or "none".</summary>
         public string ScopeType() => Weapon().Def.Scope;

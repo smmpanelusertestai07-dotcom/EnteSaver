@@ -1127,7 +1127,7 @@ namespace WolfArena.Game.Online
             o.Waits = true;
             o.Kept = 0;
             o.Spread = Controls != null ? Controls.CurrentSpread() : 0.0;   // (before this shot's own bloom)
-            o.Scoped = Controls != null && Controls.IsScoped();
+            o.Scoped = Controls != null && Controls.LooksThrough;
             if (Controls == null)
                 return;
             double pitch = Session.Wish.Pitch;
@@ -1242,7 +1242,7 @@ namespace WolfArena.Game.Online
                 DrawOwnShot(ref ownShown[k]);
             Vector3 aim = me != null ? me.AimForward : Vector3.forward;     // (before this shot's own kick)
             double spread = Controls != null ? Controls.CurrentSpread() : 0.0;
-            bool scoped = Controls != null && Controls.IsScoped();
+            bool scoped = Controls != null && Controls.LooksThrough;
             if (!shown)
                 Controls?.OwnShot(e.Weapon, AppSeconds());
             if (me == null)
