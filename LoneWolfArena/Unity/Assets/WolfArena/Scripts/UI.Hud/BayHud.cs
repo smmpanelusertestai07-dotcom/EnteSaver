@@ -24,6 +24,9 @@ namespace WolfArena.UI.Hud
         int shownClock = -1, shownAlive = -1, shownKills = -1, shownPlace = -2;
         bool shownRiver;
 
+        /// Where the HUD's plates begin on this map (of the height): under the place that floods next (DrawTop).
+        public const double PLATES_TOP = 0.118;
+
         BayHud(HUD hud, BayMatch match)
         {
             this.hud = hud;
@@ -33,6 +36,7 @@ namespace WolfArena.UI.Hud
             dry = Layer("BayDry", DrawDry);
             dry.style.display = DisplayStyle.None;
             top.schedule.Execute(Look).Every(50);
+            hud.PlatesTop = PLATES_TOP;
         }
 
         public static BayHud Attach(HUD hud, BayMatch match) => hud == null || hud.Minimap == null ? null : new BayHud(hud, match);
@@ -126,7 +130,8 @@ namespace WolfArena.UI.Hud
             const string TEXT = "DRY GROUND";
             string metres = HUD.Num(Mathf.Max(1, Mathf.RoundToInt(match.DryMetres)));
             float tw = (float)HudDraw.TextWidth(ci, TEXT, size, "heavy"), mw = (float)HudDraw.TextWidth(ci, metres, size, "heavy"), gap = size * 0.5f, one = (float)HudDraw.TextWidth(ci, "M", size, "heavy");
-            float whole = s * 2.6f + tw + gap + mw + gap * 0.5f + one, x = vs.x * 0.5f - whole * 0.5f, y = vs.y * 0.215f;
+            float whole = s * 2.6f + tw + gap + mw + gap * 0.5f + one, x = vs.x * 0.5f - whole * 0.5f;
+            float y = Mathf.Max(vs.y * 0.215f, (float)hud.PlatesFoot + s * 1.25f + 0.008f * u);     // (under what the HUD's plates say)
             ci.DrawRect(new Rect(x - size * 0.6f, y - s * 1.25f, whole + size * 1.2f, s * 2.5f), Ink);
             Vector2 mid = new Vector2(x + s, y);
             arrow[0] = mid + f * s;

@@ -300,12 +300,12 @@ namespace WolfArena.UI.Hud
                 case "crouch":
                     CancelAutoSprint();
                     if (!player.ToggleCrouch())
-                        NoRoom();
+                        NoRoom(id);
                     break;
                 case "prone":
                     CancelAutoSprint();
                     if (!player.ToggleProne())
-                        NoRoom();
+                        NoRoom(id);
                     break;
                 case "sprint":
                     ToggleAutoSprint();
@@ -313,7 +313,7 @@ namespace WolfArena.UI.Hud
                 case "medkit":
                     CancelAutoSprint();
                     if (HealthIsFull())
-                        ShortWord(HEALTH_FULL);
+                        ShortWord(HEALTH_FULL, id);
                     player.UseMedkit();
                     break;
                 case "wall":
@@ -538,7 +538,7 @@ namespace WolfArena.UI.Hud
                 up = player.ToggleProne();
             if (!up)
             {
-                NoRoom();                       // (no head room to get up: no sprint)
+                NoRoom("sprint");               // (no head room to get up: no sprint)
                 return;
             }
             if (player.Ads)
@@ -549,12 +549,12 @@ namespace WolfArena.UI.Hud
         const string NO_ROOM = "NO ROOM", HEALTH_FULL = "HEALTH IS FULL";
 
         /// hud.gd _no_room(): a stance button, or JUMP from prone or a crouch, the body has no room for (Fighter.set_stance:
-        /// a ceiling, a wall, a fighter in the way): a short word in the middle of the screen. Not as Godot's, it never takes
-        /// the place of another message there (ZONE SHRINKING, a player's LEFT): while one stands, it is not shown.
-        public void NoRoom() => ShortWord(NO_ROOM);
+        /// a ceiling, a wall, a fighter in the way), or a wall with no place for it: a short word. Not as Godot's it stands over the
+        /// button `id` and not in the middle of the screen, where the man is who is aimed at (HUD.Plates.cs).
+        public void NoRoom(string id) => ShortWord(NO_ROOM, id);
 
         /// MEDKIT with nothing to heal: the kit stays in the bag (FighterBase.StartHeal, the match host's useMedkit), and the
-        /// middle of the screen says why nothing happens. Knocked down no button of the fight works: nothing is said.
+        /// word over the button says why nothing happens. Knocked down no button of the fight works: nothing is said.
         bool HealthIsFull() => player.Alive && !Down() && player.Medkits > 0 && !player.Healing && player.Hp >= player.HpMax;
 
         /// The buttons that are away while he is down.
@@ -569,14 +569,6 @@ namespace WolfArena.UI.Hud
 
         /// Knocked down (DUO / SQUAD): the player crawls and looks round, and that is all.
         bool Down() => HudTeam.Knocked(player.Fighter);
-
-        /// Why a button did nothing: never over another message.
-        void ShortWord(string word)
-        {
-            if (center.T > 0.0 && center.Text != "" && center.Text != NO_ROOM && center.Text != HEALTH_FULL)
-                return;
-            ShowCenter(word, 0.9f, new Color(1f, 0.82f, 0.22f), 48);
-        }
 
         void CancelAutoSprint()
         {

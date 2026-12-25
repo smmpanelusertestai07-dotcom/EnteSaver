@@ -972,13 +972,8 @@ namespace WolfArena.Game.Online
             bool quiet = QuietStageChange();
             bool fight = v.Phase == MatchPhase.Fight;
             zoneWarning = fight && closes ? ArenaRules.ZoneWarning(e, quiet) : "";
-            if (fight && closes && zoneState == "stationary" && state != "stationary")
-            {
-                if (!quiet)
-                    Hud?.ShowCenter(ArenaRules.FloodComes, 1.6f, Arena.FloodTeal, 64);
-                if (e < RoundRules.STAGE1_S + 2.0)          // (not for who comes back into a round whose flood came long ago)
-                    Play(WaterSounds.HORN, WaterSounds.HORN_DB);
-            }
+            if (fight && closes && zoneState == "stationary" && state != "stationary" && e < RoundRules.STAGE1_S + 2.0)
+                Play(WaterSounds.HORN, WaterSounds.HORN_DB);        // (not for who comes back into a round whose flood came long ago)
             zoneState = state;
             if (fought && zoneWall != null)
             {

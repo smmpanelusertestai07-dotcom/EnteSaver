@@ -377,21 +377,21 @@ namespace WolfArena.UI.Hud.Tests
         [Test]
         public void MyFallTakesTheFightsWordsFromTheMiddle()
         {
-            const string FLOOD = "THE FLOOD IS COMING";
+            const string LEFT = "RAVI LEFT";
             void Alive(bool now)
             {
                 slots[0].AliveNow = player.AliveNow = now;
                 Frame(0.1f);
             }
             Alive(true);
-            hud.ShowCenter(FLOOD, 1.6f, null, 64);
+            hud.ShowCenter(LEFT, 1.6f, null, 64);
             Frame(0.1f);
-            Assert.That(Texts(hud.DrawOn), Has.Member(FLOOD));
+            Assert.That(Texts(hud.DrawOn), Has.Member(LEFT));
             Alive(false);
-            Assert.That(Texts(hud.DrawOn), Has.No.Member(FLOOD));
-            hud.ShowCenter(FLOOD, 1.6f, null, 64);
+            Assert.That(Texts(hud.DrawOn), Has.No.Member(LEFT));
+            hud.ShowCenter(LEFT, 1.6f, null, 64);
             Frame(0.1f);
-            Assert.That(Texts(hud.DrawOn), Has.Member(FLOOD), "while he watches a mate it is news to him too");
+            Assert.That(Texts(hud.DrawOn), Has.Member(LEFT), "while he watches a mate it is news to him too");
             Alive(true);
             hud.ShowCenter("OPPONENT LEFT", 2.5f, null, 80, "YOU WIN");
             Alive(false);

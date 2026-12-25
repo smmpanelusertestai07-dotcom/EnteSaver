@@ -990,6 +990,7 @@ namespace WolfArena.UI.Hud
             if (arena != null && arena.Phase <= 1)
                 roundClock = arena.Phase == 1 ? arena.StageLeft() : -1.0;
             center.T = Math.Max(center.T - real, 0.0);
+            TickPlates(real);
             bool up = player == null || player.Alive;
             if (wasUp && !up && string.IsNullOrEmpty(center.Sub))
                 center.T = 0.0;            // (the fight's words would stand over his own fall; what has a second line is about the match)

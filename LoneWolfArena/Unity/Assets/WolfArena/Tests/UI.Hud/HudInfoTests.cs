@@ -656,6 +656,79 @@ namespace WolfArena.UI.Hud.Tests
                 { new Rect(10f, 0f, 97.5f, 9f), new Rect(110f, 0f, 97.5f, 9f), new Rect(210f, 0f, 50f, 9f) }));
         }
 
+        // ------------------------------------------------------------------ the flood's plate under the score
+
+        /// The plate comes down to its place, stands, and fades when its words are over; water to come has the flood's own sign, the red
+        /// triangle is for who stands in it.
+        [Test]
+        public void TheFloodsPlateComesDownStandsAndFades()
+        {
+            CanvasCall Said(List<CanvasCall> calls, string text) => calls.Find(c => c.Op == "draw_string" && (string)c["text"] == text);
+            bool Triangle(List<CanvasCall> calls) => calls.Exists(c => c.Op == "draw_string" && (string)c["text"] == "!");
+            hud.Process(0.5f);
+            arena.ZoneWarningNow = "WATER RISING";
+            hud.Process(0.02f);
+            CanvasCall first = Said(Drawn(), "WATER RISING");
+            hud.Process(0.2f);
+            List<CanvasCall> all = Drawn();
+            CanvasCall there = Said(all, "WATER RISING");
+            float down = ((Vector2)there["pos"]).y - ((Vector2)first["pos"]).y;
+            Assert.That(down, Is.InRange(7f, 720f * 12f / 960f + 0.01f), "from 12 of 960 above its place");
+            Assert.That(((Color)there["modulate"]), Is.EqualTo(UiKit.TEXT), "cream");
+            CanvasCall sign = all.Find(c => Shows(c, "v_zone") && Same((Color)c["modulate"], UiKit.ACCENT_LINE));
+            Assert.That(sign, Is.Not.Null, "the flood's own sign");
+            Assert.That(((Rect)sign["rect"]).xMax, Is.LessThan(((Vector2)there["pos"]).x), "before the words");
+            Assert.That(Triangle(all), Is.False);
+            Assert.That(hud.PlatesFoot, Is.EqualTo(720.0 * (0.105 + 0.05)).Within(0.1));
+            hud.Process(1f);
+            Assert.That(((Vector2)Said(Drawn(), "WATER RISING")["pos"]).y, Is.EqualTo(((Vector2)there["pos"]).y), "it stands still");
+            arena.ZoneWarningNow = "";
+            hud.Process(0.1f);
+            Assert.That(((Color)Said(Drawn(), "WATER RISING")["modulate"]).a, Is.InRange(0.3f, 0.7f), "it fades");
+            hud.Process(0.11f);
+            Assert.That(Said(Drawn(), "WATER RISING"), Is.Null);
+            Assert.That(hud.PlatesFoot, Is.EqualTo(0.0));
+            arena.ZoneRadiusNow = 30f;
+            arena.InZoneNow = false;
+            hud.Process(0.3f);
+            all = Drawn();
+            Assert.That(Said(all, "GET OUT OF THE WATER!"), Is.Not.Null);
+            Assert.That(Triangle(all), Is.True);
+        }
+
+        /// The big map's words on the same plate: a place's name alone, a call of the flood in two lines, marigold for his own place; the
+        /// kill's badge and the last man's plate stand under it.
+        [Test]
+        public void ThePlacesAndTheFloodsCallsStandOnThePlateToo()
+        {
+            CanvasCall Said(List<CanvasCall> calls, string text) => calls.Find(c => c.Op == "draw_string" && (string)c["text"] == text);
+            arena.ZoneRadiusNow = 300f;
+            hud.ShowPlace("Ferry Ghat", 2.2f);
+            hud.Process(0.3f);
+            List<CanvasCall> all = Drawn();
+            Assert.That((int)Said(all, "FERRY GHAT")["font_size"], Is.EqualTo((int)(30.0 / 960.0 * 720.0)));
+            Assert.That((Color)Said(all, "FERRY GHAT")["modulate"], Is.EqualTo(UiKit.TEXT));
+            double one = hud.PlatesFoot;
+            hud.ShowFlood("FERRY GHAT", "FLOODS IN 45 S", false, 3.4f);
+            hud.Process(0.3f);
+            all = Drawn();
+            Assert.That(Same((Color)Said(all, "FLOODS IN 45 S")["modulate"], UiKit.ACCENT_LINE), Is.True);
+            Assert.That((int)Said(all, "FLOODS IN 45 S")["font_size"], Is.EqualTo((int)(26.0 / 960.0 * 720.0)));
+            Assert.That(hud.PlatesFoot, Is.GreaterThan(one + 15.0), "two lines");
+            hud.ShowFlood("FERRY GHAT", "FLOODS IN 45 S: LEAVE NOW", true, 3.4f);
+            hud.KillBanner("Rex", true);
+            hud.Process(0.4f);
+            all = Drawn();
+            Assert.That(Same((Color)Said(all, "FLOODS IN 45 S: LEAVE NOW")["modulate"], UiKit.GOLD), Is.True);
+            CanvasCall badge = all.Find(c => Shows(c, "badge_elim"));
+            Assert.That(((Rect)badge["rect"]).yMin, Is.GreaterThanOrEqualTo((float)hud.PlatesFoot - 1f), "the badge under it");
+            hud.Process(3f);
+            Assert.That(Said(Drawn(), "FERRY GHAT"), Is.Null, "its seconds are over");
+            arena.PhaseNow = 0;
+            hud.ShowPlace("FERRY GHAT", 2.2f);
+            Assert.That(hud.Place.T, Is.EqualTo(0.0), "the prep says nothing over itself");
+        }
+
         // ------------------------------------------------------------------ the bottom row reads on a pale floor
 
         static bool Shows(CanvasCall c, string icon) => c.Op == "draw_texture_rect" && c["texture"] is Texture t && t != null && t.name == icon;

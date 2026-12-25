@@ -177,6 +177,7 @@ namespace WolfArena.UI.Hud
             saidN = 0;
             saying = true;
             DrawZoneBanner(ci, v, u);
+            DrawPlace(ci, v, u);
             DrawLastMan(ci, v, u);
             DrawPrep(ci, v, u);
             DrawBreak(ci, v, u);
@@ -186,6 +187,7 @@ namespace WolfArena.UI.Hud
             DrawSpectating(ci, v, u);
             DrawEliminatedBy(ci, v, u);
             DrawCenterText(ci, v, u);
+            DrawButtonWord(ci, u);
             DrawTips(ci, v, u);
             saying = false;
             if (SettingOn("show_fps", false))
